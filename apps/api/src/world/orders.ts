@@ -59,13 +59,6 @@ const countsOf = (text: string): F.Counts => {
     return new Float64Array(F.ITEM_COUNT);
   }
 };
-/** How much of a member's gift counts: each good the order wants, no more than the most one member may give. */
-const countedOf = (want: F.Counts, givers: number, gave: F.Counts): number => {
-  const cap = F.capOf(want, givers);
-  let n = 0;
-  for (const k of F.ALL_ITEMS) if ((want[k] ?? 0) > 0) n += Math.min(gave[k] ?? 0, cap[k] ?? 0);
-  return n;
-};
 
 /** A town's open order as a page shows it: what it wants, what all who gave have given toward it, how many gave, and yours. */
 export interface TownShown {
@@ -214,7 +207,7 @@ export class TownOrders extends Context.Service<
           yield* sql`UPDATE town_orders SET filled_at = ${now} WHERE town = ${o.town} AND n = ${o.n}`;
           const total = gifts.reduce((n, g) => n + g.counted, 0);
           for (const g of gifts) {
-            const amount = total === 0 ? 0 : Math.floor((o.pay * g.counted) / total);
+            const amount = F.shareOf(o.pay, g.counted, total);
             if (amount > 0)
               yield* coins.post(
                 g.playerId,
@@ -297,7 +290,7 @@ export class TownOrders extends Context.Service<
               yield* late(player, o, had, gave, tier, now);
               continue;
             }
-            const counted = countedOf(want, o.givers, gave);
+            const counted = F.countedOf(want, F.capOf(want, o.givers), gave);
             if (had !== undefined && had.counted >= counted && had.given === JSON.stringify(F.tally(gave))) continue;
             yield* sql`
               INSERT INTO town_gifts (town, n, player_id, given, counted, at)

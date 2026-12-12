@@ -128,6 +128,9 @@ export {
 export {
   atTown,
   capOf,
+  countedOf,
+  mostShareOf,
+  shareOf,
   type Drawn,
   drawOrder,
   yardsMaking,

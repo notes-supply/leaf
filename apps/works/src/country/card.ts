@@ -1,6 +1,7 @@
 // What the country's interface says and offers, worked out from what the page knows: no DOM, no clock of its own.
 import { clamp, whole } from "@sequoia-leaf/core";
 import { fits, suggestedHome } from "@sequoia-leaf/country";
+import { countedOf, mostShareOf, untally } from "@sequoia-leaf/factory";
 import { type Site, STAND, type Stand, type Town, type World } from "@sequoia-leaf/world";
 import { go, type Ride, seconds } from "@sequoia-leaf/world/ride";
 
@@ -553,6 +554,20 @@ export function goodsWords(goods: Readonly<Record<string, number>>, many: (name:
 }
 const sum = (goods: Readonly<Record<string, number>>): number => Object.values(goods).reduce((a, b) => a + b, 0);
 
+/**
+ * What an order pays this member when it fills (`mostShareOf`, the rule Leaf pays by): for what they have given, and
+ * for all a member may give. Others may give past what it wants, so each is the most it pays, not a promise.
+ */
+export function shareLine(o: NonNullable<Board["order"]>): string {
+  const want = untally(o.want, 1e9);
+  const cap = untally(o.cap, 1e9);
+  const now = mostShareOf(want, o.pay, countedOf(want, cap, untally(o.yours, 1e9)));
+  const most = mostShareOf(want, o.pay, countedOf(want, cap, cap));
+  if (now === 0) return `Your share: up to ${whole(most)} Coins if you give all you can.`;
+  if (now >= most) return `Your share: up to ${whole(now)} Coins. You have given all you can.`;
+  return `Your share so far: up to ${whole(now)} Coins. Up to ${whole(most)} if you give all you can.`;
+}
+
 /** A town's order as its card says it: what it wants and how far along, how many gave, yours, its pay, and the next. No names. */
 export function orderLines(b: Board, many: (name: string) => string): string[] {
   const o = b.order;
@@ -566,6 +581,7 @@ export function orderLines(b: Board, many: (name: string) => string): string[] {
       ? `You have given ${goodsWords(o.yours, many)}. Each member gives at most ${goodsWords(o.cap, many)}.`
       : `Send it by cart from a loading dock. Each member gives at most ${goodsWords(o.cap, many)}.`,
     `Pays ${whole(o.pay)} Coins when it fills, shared by what each member gave.`,
+    shareLine(o),
     ...(b.next === null ? [] : [`Next: ${goodsWords(b.next, many)}.`]),
     ...(b.filled > 0 ? [`Orders filled here: ${whole(b.filled)}.`] : []),
   ];

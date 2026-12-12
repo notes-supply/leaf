@@ -35,6 +35,9 @@
  * as staff, `--admin`), and looks at the hall close in on both sides; then, on the PR's side alone, the board opened by
  * a press on the hall and scrolled to its end (desktop and phone), and from the capital's card, a plaque's See their
  * yard pressed (desktop).
+ * `--orders` stages the towns' orders as the play server's `orders` stage does (three neighbours have given to Saltby's,
+ * Tester's carts on the road there), waits for Tester's first carts to give, and opens Saltby's card on the desktop and
+ * on a phone: what the order wants, has, and pays.
  */
 /* oxlint-disable no-await-in-loop -- one ref after the other, and a server waited on until it answers */
 import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -117,6 +120,7 @@ const only = onlyAt >= 0 ? new RegExp(args.splice(onlyAt, 2)[1] ?? "") : null;
 const timing = given("--time");
 const playPath = offers ? "/play/works-tour/tour.html" : `/play/works/${timing ? "?meter" : ""}`;
 const thanks = given("--thanks");
+const ordersGiven = given("--orders");
 const swiftshader = given("--swiftshader");
 /** `--borders`: plot borders turned on (B) as the page opens and each time it opens afresh, so every view shows them. */
 const borders = given("--borders");
@@ -720,6 +724,26 @@ async function stageThanks(base: string): Promise<void> {
   console.log(`thanks staged: ${res.status}`);
 }
 
+/** `--orders`: Saltby's card, its order staged, on the desktop and on a phone. */
+function orderViews(world: WorldData, desk: { w: number; h: number; ratio: number }): View[] {
+  const saltby = world.towns.find((t) => t.name === "Saltby");
+  if (saltby === undefined) throw new Error("no Saltby");
+  const sq = middle(saltby.square);
+  const card = [
+    // Tester's carts nearest Saltby reach it and give, and the yard's postcard says so.
+    ["wait", 20_000],
+    ["eval", `(worksCountryAt(${sq.x}, ${sq.y}), 'looked')`],
+    ["wait", 2500],
+    ["tapAt", `worksScreenAt(${sq.x}, ${sq.y})`],
+    ["wait", 1500],
+    ["eval", "document.fonts.ready.then(() => true)"],
+  ];
+  return [
+    { name: "desk-order", what: `${saltby.name}'s card: its order`, ...desk, acts: card },
+    { name: "phone-order", what: `${saltby.name}'s card: its order`, ...PHONE, acts: card },
+  ];
+}
+
 /** The sites `--sites` names, as this checkout's world has them. */
 function closeInSites(): WorldData["sites"] {
   if (closeIn.length === 0) return [];
@@ -1071,7 +1095,18 @@ async function take(s: (typeof sides)[number]): Promise<{ vs: View[]; taken: Tak
     const home = placed(made);
     if (home === null) throw new Error(`no home taken: ${JSON.stringify(made)}`);
     if (thanks) await stageThanks(base);
-    const all = offers ? offerViews() : timing ? timedViews() : asPlayer ? yardViews(world, home) : views(world, home);
+    if (ordersGiven) {
+      console.log(`orders staged: ${JSON.stringify(await stage("orders", []))}`);
+    }
+    const all = ordersGiven
+      ? orderViews(world, { w: W, h: H, ratio: 1 })
+      : offers
+        ? offerViews()
+        : timing
+          ? timedViews()
+          : asPlayer
+            ? yardViews(world, home)
+            : views(world, home);
     // Only the PR's page has the hooks a drag aims by; main's may not.
     const wanted = all.filter((v) => only === null || only.test(v.name));
     const vs = s.side === "left" ? wanted.filter((v) => v.pan === undefined && v.mine === undefined) : wanted;
