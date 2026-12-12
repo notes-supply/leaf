@@ -233,3 +233,20 @@ export function smogTrouble(y: Yard, n: number): string | null {
   const plot = y.land.plots[n];
   return s === 0 || !plot ? null : `Smog on ${plot.name}: its machines work ${paceWords(s)}.`;
 }
+
+/** A row of a plot's corner plate: a small label and its value. */
+export type PlateRow = readonly [label: string, value: string];
+
+/**
+ * An owned plot's smog on its corner plate, as rows: what its pieces make a minute now (`madeOn`) and what it
+ * clears a minute (`smogClearsRate`); and once it slows its machines, its level and the pace they work at. Only
+ * what it clears, for a plot with no smog and none made.
+ */
+export function plateSmog(y: Yard, n: number, made = madeOn(y, n), clears = smogClearsRate(y, n)): PlateRow[] {
+  const level = y.smog.level[n] ?? 0;
+  const cleared: PlateRow = ["Cleared", perMinute(clears)];
+  if (level === 0 && made === 0) return [cleared];
+  const rows: PlateRow[] = [["Made", perMinute(made)], cleared];
+  const step = stepOf(y.land, n, level);
+  return step === 0 ? rows : [...rows, ["Smog", whole(level)], ["Pace", `${Math.floor(shareAt(step) * 100)}%`]];
+}

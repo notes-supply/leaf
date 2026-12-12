@@ -12,15 +12,19 @@ import {
   buyPlot,
   create,
   LAND,
+  machineSmogRate,
+  type PlateRow,
   plotOn,
   plotPrice,
   plotState,
   PYLON,
   setLevel,
+  smogClearsRate,
   type Yard,
 } from "@sequoia-leaf/factory";
 import { bareLand } from "@sequoia-leaf/factory/test/land.ts";
 import type { Pen } from "@sequoia-leaf/kit/pix.ts";
+import { perMinute } from "@sequoia-leaf/kit/say.ts";
 import { FakeCard, standInCanvases } from "@sequoia-leaf/kit/standin-gl.ts";
 
 import { TILE } from "./art/belts.ts";
@@ -254,7 +258,7 @@ describe("plot borders and corner smog labels", () => {
     expect(bordersAvailable(early)).toBe(true);
   });
 
-  test("plotLabel shows plot name alone before tier 5, and live smog balance from tier 5 on", () => {
+  test("plotLabel shows plot name alone before tier 5, and from tier 5 what its pieces make and what it clears as rows, and its smog and pace once slowed", () => {
     const early = create({ seed: 1, tier: 2 });
     const homeIdx = early.land.plots.findIndex((p) => early.plots.includes(p.plot));
     expect(plotLabel(early, homeIdx)).toEqual({
@@ -264,11 +268,8 @@ describe("plot borders and corner smog labels", () => {
     });
 
     const { y, n } = workingsYard(6);
-    expect(plotLabel(y, n)).toEqual({
-      name: "The Old Workings",
-      detail: "Clears 420 /min",
-      tone: "clean",
-    });
+    const cleared: PlateRow = ["Cleared", perMinute(smogClearsRate(y, n))];
+    expect(plotLabel(y, n)).toEqual({ name: "The Old Workings", detail: [cleared], tone: "clean" });
 
     // Power and place a Grade III breaker (200 /min smog) on The Old Workings.
     const [x0, z0] = LAND.origin;
@@ -278,16 +279,18 @@ describe("plot borders and corner smog labels", () => {
     if (!p) throw new Error("no plot");
     build(y, BREAKER, p.x + 1, p.y + 10, 0, Infinity);
     y.grade[at(y, p.x + 1, p.y + 10)] = 3;
+    const flat = machineSmogRate(BREAKER, 3);
     expect(plotLabel(y, n)).toEqual({
       name: "The Old Workings",
-      detail: "Smog 200 / 420 /min",
+      detail: [["Made", perMinute(flat)], cleared],
       tone: "clean",
     });
 
+    // At 2,000 its machines work at half their pace, and so make half the smog.
     setLevel(y, n, 2000);
     expect(plotLabel(y, n)).toEqual({
       name: "The Old Workings",
-      detail: "50% pace · 100 / 420 /min",
+      detail: [["Made", perMinute(flat / 2)], cleared, ["Smog", "2,000"], ["Pace", "50%"]],
       tone: "heavy",
     });
   });

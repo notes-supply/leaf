@@ -51,6 +51,9 @@
  * on a phone: what the order wants, has, and pays.
  * `--homes <n>` gives so many of the crowd a home each (the server's `--crowd`, as themselves), the capital's free sites
  * first in their order, then each town's: a country lived in, as many homes as a busy one holds.
+ * `--smog` stages a tier 6 yard (`--yard smog`: the first ring and The Old Workings bought, three grade III breakers
+ * powered on the Workings) on the tour page, and looks at a breaker's card and the breaker's card in the build bar, on
+ * the desktop and on a phone.
  */
 /* oxlint-disable no-await-in-loop -- one ref after the other, and a server waited on until it answers */
 import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -77,14 +80,16 @@ const plotShown = plotAt >= 0 ? (args.splice(plotAt, 2)[1] ?? "") : null;
 const homeAt = args.indexOf("--home");
 /** `--home <site>`: Tester's home taken there. */
 const homeGiven = homeAt >= 0 ? Number(args.splice(homeAt, 2)[1]) : null;
+const smog = given("--smog");
 const sizeAt = args.indexOf("--size");
 const yardAt = args.indexOf("--yard");
-const yardGiven = yardAt >= 0 ? (args.splice(yardAt, 2)[1] ?? "") : offers || typeGiven ? "hall" : "mid";
+const yardGiven =
+  yardAt >= 0 ? (args.splice(yardAt, 2)[1] ?? "") : offers || typeGiven ? "hall" : smog ? "smog" : "mid";
 /**
  * Yards staged by their text besides the stages: `docks` (`docked`: the large one with three docks at its south end);
  * and of before the world, one that built nothing but its depot, on two plots, and one owning every guild plot.
  */
-const MORE = ["docks", "bare", "guild", "tier6"] as const;
+const MORE = ["docks", "bare", "guild", "tier6", "smog"] as const;
 const isMore = (v: string): v is (typeof MORE)[number] => MORE.some((m) => m === v);
 if (!isStage(yardGiven) && !isMore(yardGiven)) throw new Error(`--yard: one of ${[...STAGES, ...MORE].join(", ")}`);
 const yardStage: Stage | (typeof MORE)[number] = yardGiven;
@@ -94,6 +99,7 @@ function yardNow(): F.Yard {
   if (isStage(yardStage)) return staged(yardStage);
   if (yardStage === "docks") return docked();
   if (yardStage === "tier6") return F.create({ tier: 6, seed: 3 });
+  if (yardStage === "smog") return smoggy();
   if (yardStage === "guild") {
     const y = staged("large");
     for (const p of y.land.plots) if (!y.plots.includes(p.plot)) y.plots.push(p.plot);
@@ -106,6 +112,75 @@ function yardNow(): F.Yard {
   for (let k = 0; k < 600; k++) F.step(y);
   return y;
 }
+/** Where `--smog` stands its breakers: The Old Workings, by its corner on the guild's land. */
+const WORKINGS = F.plotOn(F.LAND, "workings");
+const workingsAt = (): { x: number; y: number } => {
+  const p = F.LAND.plots.find((q) => q.plot === WORKINGS);
+  return { x: p?.x ?? 0, y: p?.y ?? 0 };
+};
+
+/** A tier 6 yard owning the first ring and The Old Workings, three grade III breakers powered on the Workings, its smog 600. */
+function smoggy(): F.Yard {
+  const y = F.create({ seed: 5, tier: 6 });
+  for (let p = y.land.plots.find((q) => q.ring === 1 && F.plotState(y, q.plot).state === "for sale"); p;) {
+    F.buyPlot(y, p.plot, F.plotPrice(y, p.plot), Infinity);
+    p = y.land.plots.find((q) => q.ring === 1 && F.plotState(y, q.plot).state === "for sale");
+  }
+  y.cleared.push(WORKINGS);
+  F.buyPlot(y, WORKINGS, F.plotPrice(y, WORKINGS), Infinity);
+  const [x0, z0] = F.LAND.origin;
+  for (const z of [10, 14, 18, 22, 26, 30]) F.build(y, F.PYLON, x0 + 10, z0 + z, 0, Infinity);
+  for (const px of [6, 2]) F.build(y, F.PYLON, x0 + px, z0 + 32, 0, Infinity);
+  const w = workingsAt();
+  for (const dx of [1, 5, 9]) {
+    if (!F.build(y, F.BREAKER, w.x + dx, w.y + 10, 0, Infinity).ok)
+      throw new Error("--smog: a breaker would not stand");
+    y.grade[F.at(y, w.x + dx, w.y + 10)] = 3;
+  }
+  F.setLevel(
+    y,
+    y.land.plots.findIndex((p) => p.plot === WORKINGS),
+    600,
+  );
+  y.history = [];
+  return y;
+}
+
+/**
+ * `--smog`: a breaker's card, opened where it stands, and the breaker's card in the build bar, its tool pointed at by the
+ * mouse on the desktop and a finger kept on it on a phone. The yard is moved onto a home site as it is placed, so each
+ * finds the breakers where the page has them (`works.where`).
+ */
+function smogViews(): View[] {
+  const first = "works.where('breaker')[0]";
+  const reset = ["eval", "(works.close(), works.pick(null), 'reset')"];
+  const tool = `(() => { const b = document.querySelector('#dock [data-tool="${F.BREAKER}"]'); b.scrollIntoView({ block: 'nearest', inline: 'center' }); const r = b.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`;
+  const card = [
+    reset,
+    ["eval", `(() => { const b = ${first}; works.look(b.x, b.y); return b; })()`],
+    ["wait", 1500],
+    ["eval", `(() => { const b = ${first}; works.card(b.x, b.y); return 'card'; })()`],
+    ["wait", 1500],
+  ];
+  const desk = { w: W, h: H, ratio: 1 };
+  return [
+    { name: "desk-smog-card", what: "a grade III breaker's card", ...desk, acts: card },
+    { name: "phone-smog-card", what: "a grade III breaker's card", ...PHONE, acts: card },
+    {
+      name: "desk-smog-tool",
+      what: "the breaker's card in the build bar, pointed at",
+      ...desk,
+      acts: [reset, ["moveAt", tool], ["wait", 1500]],
+    },
+    {
+      name: "phone-smog-tool",
+      what: "the breaker's card in the build bar, a finger kept on it",
+      ...PHONE,
+      acts: [reset, ["finger", "down", tool], ["wait", 1500]],
+    },
+  ];
+}
+
 const [W = 1440, H = 900] = (sizeAt >= 0 ? (args.splice(sizeAt, 2)[1] ?? "") : "1440x900").split("x").map(Number);
 // Named places looked at on the desktop and on a phone: `--looks seam=1292,0,16;far=2048,1024,0` (x, y in world tiles, then
 // screen pixels a tile, 0 furthest out). With `--serve right="--regions <dir>:<n>"`, that side's play server holds the
@@ -142,7 +217,7 @@ const only = onlyAt >= 0 ? new RegExp(args.splice(onlyAt, 2)[1] ?? "") : null;
 const timing = given("--time");
 const cat = given("--cat");
 /** The tour's page, with its handles (`handles.ts`), for the views that act through them. */
-const touring = offers || cat || typeGiven || plotShown !== null;
+const touring = offers || cat || typeGiven || plotShown !== null || smog;
 const playPath = touring ? "/play/works-tour/tour.html" : `/play/works/${timing ? "?meter" : ""}`;
 const thanks = given("--thanks");
 const ordersGiven = given("--orders");
@@ -1491,13 +1566,15 @@ async function take(s: (typeof sides)[number]): Promise<{ vs: View[]; taken: Tak
             ? orderViews(world, { w: W, h: H, ratio: 1 })
             : offers
               ? offerViews()
-              : timing
-                ? looks.length > 0
-                  ? timedLooks()
-                  : timedViews()
-                : asPlayer
-                  ? yardViews(world, home)
-                  : views(world, home);
+              : smog
+                ? smogViews()
+                : timing
+                  ? looks.length > 0
+                    ? timedLooks()
+                    : timedViews()
+                  : asPlayer
+                    ? yardViews(world, home)
+                    : views(world, home);
     // Only the PR's page has the hooks a drag aims by; main's may not.
     const wanted = all.filter((v) => only === null || only.test(v.name));
     const vs = s.side === "left" ? wanted.filter((v) => v.pan === undefined && v.mine === undefined) : wanted;

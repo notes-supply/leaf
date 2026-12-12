@@ -19,7 +19,8 @@ import {
   levelOn,
   madeInto,
   madeOn,
-  shareAt,
+  type PlateRow,
+  plateSmog,
   smogClearsRate,
   stepOf,
   type Yard,
@@ -27,7 +28,6 @@ import {
 import { lessMotion } from "@sequoia-leaf/kit/dom.ts";
 import { CORAL, CREAM, GOLD, INK, PAPER } from "@sequoia-leaf/kit/palette.ts";
 import type { Pen } from "@sequoia-leaf/kit/pix.ts";
-import { perMinute, whole } from "@sequoia-leaf/kit/say.ts";
 import { widthOf, write } from "@sequoia-leaf/kit/text.ts";
 import { type Ctx, makeCanvas } from "@sequoia-leaf/kit/util.ts";
 
@@ -278,10 +278,10 @@ export function drawPlanBorders(
   }
 }
 
-/** One owned plot's corner plate contents: plot name, optional smog detail line, and border tone. */
+/** One owned plot's corner plate contents: plot name, its smog as rows (`plateSmog`) or none, and border tone. */
 export interface PlotLabel {
   readonly name: string;
-  readonly detail: string | null;
+  readonly detail: readonly PlateRow[] | null;
   readonly tone: BorderTone;
 }
 
@@ -290,14 +290,9 @@ export function plotLabel(y: Yard, n: number, made = madeOn(y, n), clears = smog
   const plot = y.land.plots[n];
   if (!plot || !y.plots.includes(plot.plot)) return null;
   const level = y.smog.level[n] ?? 0;
-  const step = stepOf(y.land, n, level);
   const tone = borderTone(y.land, n, level);
   if (!isSpark(y) && level === 0 && made === 0) return { name: plot.name, detail: null, tone };
-  let detail: string;
-  if (step > 0) detail = `${Math.floor(shareAt(step) * 100)}% pace · ${whole(made)} / ${perMinute(clears)}`;
-  else if (made > 0 || level > 0) detail = `Smog ${whole(made)} / ${perMinute(clears)}`;
-  else detail = `Clears ${perMinute(clears)}`;
-  return { name: plot.name, detail, tone };
+  return { name: plot.name, detail: plateSmog(y, n, made, clears), tone };
 }
 
 /** Per-plot smog production and clearing cache, refreshed at most once a second or when the yard changes. */
@@ -384,7 +379,10 @@ export function plotLabelsKey(
 ): string {
   const placed = visibleLabels(y, { cx, cy, z, px, wide, high });
   return placed
-    .map((p) => `|B:${p.label.name}:${p.label.detail ?? ""}:${p.label.tone}@${p.left},${p.top},${p.maxW}`)
+    .map(
+      (p) =>
+        `|B:${p.label.name}:${p.label.detail?.flat().join(" ") ?? ""}:${p.label.tone}@${p.left},${p.top},${p.maxW}`,
+    )
     .join("");
 }
 
@@ -402,11 +400,11 @@ export function drawPlotLabels(
   for (const p of visibleLabels(y, { cx, cy, z, px, wide, high })) {
     const { name, detail, tone } = p.label;
     const nameW = widthOf(ctx, name, px);
-    const detW = detail ? widthOf(ctx, detail, px) : 0;
-    const showDetail = detail !== null && detW + 8 * px <= p.maxW;
-    const w = Math.max(nameW, showDetail ? detW : 0) + 8 * px;
+    // Its rows, each label and value on a line, or the value under its label where the plot's corner is narrow.
+    const lines = (detail && laidOut(ctx, detail, px, p.maxW - 8 * px)) ?? [];
+    const w = Math.max(nameW, ...lines.map((l) => l.width)) + 8 * px;
     if (w > p.maxW) continue;
-    const h = ((showDetail ? 2 : 1) * 11 + 5) * px;
+    const h = ((1 + lines.length) * 11 + 5) * px;
     const style = TONE_STYLE[tone];
     ctx.globalAlpha = 0.88;
     ctx.fillStyle = INK;
@@ -418,9 +416,36 @@ export function drawPlotLabels(
     ctx.fillStyle = style.colour;
     ctx.fillRect(p.left, p.top, w, px);
     write(ctx, name, p.left + 4 * px, p.top + 3 * px, { px, colour: CREAM, shadow: false });
-    if (showDetail && detail)
-      write(ctx, detail, p.left + 4 * px, p.top + 14 * px, { px, colour: style.text, shadow: false });
+    lines.forEach((l, k) => {
+      const top = p.top + (14 + 11 * k) * px;
+      if (l.label !== "") write(ctx, l.label, p.left + 4 * px, top, { px, colour: style.text, shadow: false });
+      if (l.value !== "") write(ctx, l.value, p.left + 4 * px + l.at, top, { px, colour: CREAM, shadow: false });
+    });
   }
+}
+
+/** A line of a plate: a row's label, its value and where the value starts after the label, and the line's width. */
+interface PlateLine {
+  readonly label: string;
+  readonly value: string;
+  readonly at: number;
+  readonly width: number;
+}
+
+/**
+ * A plate's rows laid out no wider than `most` as `ctx` writes them: a row's label and value on one line, or its
+ * value on the line under its label where both do not fit; null where a label or a value alone is wider.
+ */
+function laidOut(ctx: Ctx, rows: readonly PlateRow[], px: number, most: number): PlateLine[] | null {
+  const gap = 4 * px;
+  const out: PlateLine[] = [];
+  for (const [label, value] of rows) {
+    const [lw, vw] = [widthOf(ctx, label, px), widthOf(ctx, value, px)];
+    if (lw > most || vw > most) return null;
+    if (lw + gap + vw <= most) out.push({ label, value, at: lw + gap, width: lw + gap + vw });
+    else out.push({ label, value: "", at: 0, width: lw }, { label: "", value, at: 0, width: vw });
+  }
+  return out;
 }
 
 /** Adds visible owned plot plates to `drawWords`'s queue when borders are on, returning their cache key. */

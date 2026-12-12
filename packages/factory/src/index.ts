@@ -259,6 +259,8 @@ export {
   madeInto,
   madeOn,
   nextCleaning,
+  type PlateRow,
+  plateSmog,
   redwoodClears,
   shareOn,
   type SmogSource,
