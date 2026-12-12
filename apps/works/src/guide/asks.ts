@@ -49,12 +49,13 @@ import { countryOpen } from "@sequoia-leaf/kit/live.ts";
 import { aMinute, coinsText, num, timeText, whole } from "@sequoia-leaf/kit/say.ts";
 import { folk } from "@sequoia-leaf/town/folk.ts";
 
-import { bordersAvailable } from "../borders.ts";
+import { bordersAvailable, forSale } from "../borders.ts";
 import { isSpark, SPARK } from "../era.ts";
 import { out } from "../figure/out.ts";
 import { offered } from "../home/offer.ts";
 import { CARTS_WAIT_WORDS } from "../kinds/route-card.ts";
 import { outpostsOffered } from "../outposts/open.ts";
+import { plotAsked } from "../press.ts";
 import { wantsOf } from "../sends/docks.ts";
 import { S } from "../state.ts";
 import { usable } from "../tools.ts";
@@ -507,10 +508,7 @@ const ground: Ask = {
   id: "ground",
   ask: "see what ground a plot covers?",
   has: () => out() !== null && landForSale(S.world).length > 0,
-  about: (o) => {
-    const p = o.picked < 0 ? undefined : S.world.land.plots[S.world.land.plot[o.picked] ?? -1];
-    return p !== undefined && !S.world.plots.includes(p.plot);
-  },
+  about: () => forSale(S.world).includes(plotAsked(S.world)),
   opens: () => 0,
   answer: () => {
     const sale = landForSale(S.world);

@@ -17,6 +17,7 @@
  * on that yard (`onYard`, `yours.ts`): one press, never on the yard left, never nothing.
  */
 import { at, NONE, type Place, redwoodAt, type Yard } from "@sequoia-leaf/factory";
+import { shown } from "@sequoia-leaf/kit/card.ts";
 
 import { TILE } from "./art/belts.ts";
 import { out } from "./figure/out.ts";
@@ -67,12 +68,15 @@ export const saleSigns = (): { x: number; y: number }[] =>
 
 /**
  * The plot asked about, by its place in the land's list, or -1: the one whose sign the mouse is over, else the one whose
- * card is up. What outlines a plot for sale with plot borders off (`borders.ts`, `saleOutlined`).
+ * card is up (a plot's own card, `plotRef`, or a tile's on it). What outlines a plot for sale with plot borders off
+ * (`borders.ts`, `saleOutlined`).
  */
 export function plotAsked(w: Yard): number {
   const { land } = w;
-  const t = pointed.sign ?? (S.picked >= 0 ? { x: S.picked % land.w, y: Math.floor(S.picked / land.w) } : null);
-  return t === null ? -1 : (land.plot[at(w, t.x, t.y)] ?? -1);
+  if (pointed.sign !== null) return land.plot[at(w, pointed.sign.x, pointed.sign.y)] ?? -1;
+  const ref = shown()?.ref ?? "";
+  if (ref.startsWith("plot:")) return land.plots.findIndex((p) => p.plot === Number(ref.slice(5)));
+  return S.picked < 0 ? -1 : (land.plot[S.picked] ?? -1);
 }
 
 /**

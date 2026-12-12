@@ -68,7 +68,7 @@ const TONE_STYLE: Readonly<Record<Tone, { readonly colour: string; readonly alph
   warn: { colour: GOLD[1], alpha: 0.9, text: GOLD[2] },
   heavy: { colour: CORAL, alpha: 0.95, text: "#f4a08c" },
   // The price sign's plate, its shaded edge (`signMaker`), dimmer than an owned plot's: ground that is not yours yet.
-  sale: { colour: PAPER[0], alpha: 0.55, text: PAPER[0] },
+  sale: { colour: PAPER[0], alpha: 0.65, text: PAPER[0] },
 };
 
 interface ToneSprites {
