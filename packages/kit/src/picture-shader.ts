@@ -61,11 +61,14 @@ out vec4 vTint;
 void main() {
   vec2 corner = vec2(float(gl_VertexID & 1), float(gl_VertexID >> 1));
   vec2 pos = aBox.xy;
-  vRatio = aCut.zw / mix(aBox.zw, vec2(1), equal(aBox.zw, vec2(0)));
+  // Only a snapped quad needs a correction. Testing the quotient against one in the
+  // fragment shader can disagree here and sample a neighbour in the atlas.
+  bool snap = uEnlarged && any(notEqual(aCut.zw, aBox.zw));
+  vRatio = snap ? aCut.zw / mix(aBox.zw, vec2(1), equal(aBox.zw, vec2(0))) : vec2(0);
   vAt = pos + corner * aBox.zw;
-  if (uEnlarged && any(notEqual(aCut.zw, aBox.zw))) vAt = ceil(vAt - 0.5);
+  if (snap) vAt = ceil(vAt - 0.5);
   vCut = aCut.xy + corner * aCut.zw;
-  if (uEnlarged && any(notEqual(aCut.zw, aBox.zw))) vCut = aCut.xy + (vAt - pos) * vRatio;
+  if (snap) vCut = aCut.xy + (vAt - pos) * vRatio;
   vTint = aTint;
 
   gl_Position = vec4((vAt - uOrigin) * uView.xy + uView.zw, 0.0, 1.0);
@@ -84,7 +87,7 @@ in vec4 vTint;
 out vec4 colour;
 void main() {
   vec2 centre = uEnlarged ? floor(vAt) + 0.5 : vAt;
-  vec2 uv = uEnlarged && any(notEqual(vRatio, vec2(1))) ? vCut + (centre - vAt) * vRatio : vCut;
+  vec2 uv = vCut + (centre - vAt) * vRatio;
   float cover = uDisc.z < 0.0 ? 1.0 : clamp(uDisc.z + 0.5 - distance(centre, uDisc.xy), 0.0, 1.0);
   ivec2 pixel = clamp(ivec2(floor(uv)), ivec2(0), textureSize(uPic, 0) - 1);
   colour = texelFetch(uPic, pixel, 0) * vTint * cover;

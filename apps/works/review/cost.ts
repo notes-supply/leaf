@@ -2,9 +2,10 @@
  * One ref at a time, as pair.ts builds it. The launcher (cost-run.sh) holds a heavy slot and pins
  * the browser. Run from this checkout, without an outer lock. Two fresh launches of each timed view
  * check repeatability under load. A spread over 5% gets one retry with both slots held.
- * bun apps/works/review/cost.ts <ref> vulkan|swiftshader|firefox [--world 1|10|stress] [--seconds 2]
+ * bun apps/works/review/cost.ts <ref> vulkan|gl|swiftshader|firefox [--world 1|10|stress] [--seconds 2]
  *     [--scene all|near|yard|stand|rest|walk|pan|large|bench|zoom|visit|door|door-walk|door-zoom] [--size 1920x953] [--px 3] [--dpr 1|2]
  *     [--out dir] [--shots] [--gc] [--profile] [--uncapped] [--settle 2.5] [--exclusive]
+ * --scene door --shots also captures Town and the standalone yard after recording.
  * --scene bench --pieces 4836|14508|24180|48360 stages a running yard (1, 3, 5 or 10 times the
  * largest saved on 12 December). Add --rules for the page and server hour, tick and encode costs.
  * Use --size 1920x1080 to fit the 10x yard, if the whole view reports it was cropped.
@@ -101,7 +102,7 @@ if (
   !(Number.isInteger(height) && height > 0) ||
   !ref ||
   !machine ||
-  !["vulkan", "swiftshader", "firefox"].includes(machine) ||
+  !["vulkan", "gl", "swiftshader", "firefox"].includes(machine) ||
   (scale !== 1 && scale !== 10 && scale !== "stress") ||
   !["1", "2"].includes(values.dpr) ||
   ![
@@ -126,8 +127,10 @@ if (
   !(ms >= 500 && ms <= 120000)
 )
   throw new Error(
-    "Usage: bun apps/works/review/cost.ts <ref> vulkan|swiftshader|firefox [--world 1|10|stress] [--scene all|near|yard|stand|rest|walk|pan|large|bench|zoom|visit|door|door-walk|door-zoom] [--tiles --px 4]",
+    "Usage: bun apps/works/review/cost.ts <ref> vulkan|gl|swiftshader|firefox [--world 1|10|stress] [--scene all|near|yard|stand|rest|walk|pan|large|bench|zoom|visit|door|door-walk|door-zoom] [--tiles --px 4]",
   );
+if (machine === "gl" && process.platform === "linux" && !process.env["DISPLAY"])
+  throw new Error("ANGLE GL on Linux needs an X display");
 if (values.profile) {
   if (machine === "firefox" || scene === "all" || scene === "near" || values.gc || (zoom && !values.px))
     throw new Error("Use --profile on a single Chromium view, without --gc");
@@ -147,6 +150,7 @@ function checkHold(): void {
   // The waits after a Works navigation may overlap its settling time. Count only those in town.
   if (group) waits += 2 * 1200 + 600;
   else if (scene.startsWith("door")) waits += 600;
+  if (scene === "door" && values.shots) waits += 500 + 1200 + settle;
   if (values.tiles) waits += from ? 16000 : 8000;
   if (values.knockout) {
     views = omissionsFor(!!values.detail).length;
@@ -307,6 +311,22 @@ function steps(visit: string, country: boolean): unknown[][] {
     else {
       ev(frame + 'measure("door",' + ms + ")");
       shot("door");
+    }
+    if (scene === "door" && values.shots) {
+      ev(`(async () => {
+        town.leave();
+        const end = Date.now() + 10000;
+        while (town.door() !== "town") {
+          if (Date.now() > end) throw Error("Door never closed");
+          await new Promise(r => setTimeout(r, 50));
+        }
+        return true;
+      })()`);
+      list.push(["wait", 500], ["shot", "ui-town"]);
+      ev(`(location.href=${JSON.stringify(path)}, true)`);
+      list.push(["wait", 1200]);
+      call(`ready(${settle})`);
+      list.push(["shot", "ui-yard"]);
     }
     if (scene === "door-walk") {
       const w = "document.querySelector('.door-frame').contentWindow.works";
