@@ -116,16 +116,16 @@ export function tablesBody(redraw: () => void): HTMLElement[] {
   return mine?.place
     ? [
         el("p", "k-d", { id: "live-tables", text: "You are out of your table" }),
-        facts("listed", ["Your place", placeText(mine.place)], still),
+        facts("", ["Your place", placeText(mine.place)], still),
       ]
     : [
         el("p", "k-d", { id: "live-tables", text: "Your table is on" }),
-        facts("listed", ["Room", `${view.room + 1}`], ["Health", `${mine?.resolve ?? 0}`], still),
+        facts("", ["Room", `${view.room + 1}`], ["Health", `${mine?.resolve ?? 0}`], still),
       ];
 }
 
 type Fact = readonly [label: string, value: string];
-/** Facts a row each, in the kit's small label and value (`listed`: one under another). */
+/** Facts in the kit's small label and value: side by side, or one under another (`listed`, the narrow strip). */
 const facts = (look: "listed" | "", ...rows: readonly Fact[]): HTMLElement =>
   el(
     "div",
@@ -232,7 +232,7 @@ export function liveStrip(): HTMLElement | null {
       {},
       el("b", "k-gold", { text: "Live table" }),
       facts(
-        "",
+        "listed",
         ["Room", `${view.room + 1}`],
         ["Health", `${mine.resolve}`],
         ["Still in", `${inCount(view)} of ${CHAIRS}`],
