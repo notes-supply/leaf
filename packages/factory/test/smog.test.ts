@@ -450,14 +450,19 @@ describe("research that makes each plot's ground clear more smog", () => {
     F.reopen(y);
     throughTier(y, 6);
     expect([y.open.tier, y.open.ground]).toEqual([7, GROUNDS[1]]);
-    // A yard of tier 8 knows both; a launch leaves what is open as it was.
+    // A yard past tier 8 knows both, and "Three more lights" a step past them (12-12); a launch leaves what is open as it was.
     const pad = bareYard(32, 30, [27, 25]);
     const at = rocketPad(pad);
     pylons(pad);
     fillPad(pad, at, THREE, F.rocketSet(pad.set[at] ?? F.NONE)?.cells ?? 0);
-    expect(pad.open.ground).toBe(GROUNDS[2]);
+    const lights = F.GOALS[F.goal("threelights")]?.unlocks.ground ?? 0;
+    expect([pad.open.done[F.goal("threelights")], pad.open.ground, lights > (GROUNDS[2] ?? 0)]).toEqual([
+      1,
+      lights,
+      true,
+    ]);
     F.step(pad);
-    expect([pad.launches.ever[0], pad.open.ground]).toEqual([1, GROUNDS[2]]);
+    expect([pad.launches.ever[0], pad.open.ground]).toEqual([1, lights]);
   });
 
   test("every card says what the yard's ground clears now: 300 a minute, 450 and 600, and points to the next step once it may be studied", () => {

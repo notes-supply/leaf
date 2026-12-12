@@ -5,7 +5,16 @@
  * with what the page counted of it (`pads.ts`: the most since its last launch, and what came in over
  * the last minute). A card draws from this alone.
  */
-import { kind, padAt, type PadReading, padRockets, type Rocket, toBeat, type Yard } from "@sequoia-leaf/factory";
+import {
+  kind,
+  LAUNCH_KINDS,
+  padAt,
+  type PadReading,
+  padRockets,
+  type Rocket,
+  toBeat,
+  type Yard,
+} from "@sequoia-leaf/factory";
 
 import { type PadCounted, padCounted } from "../pads.ts";
 
@@ -19,6 +28,10 @@ export interface LaunchPrint {
   readonly counted: PadCounted | null;
   /** For a pad, the rockets the yard may set it to (`padRockets`: from tier 10, those researched too). */
   readonly rockets: readonly Rocket[];
+  /** The rockets the yard has ever launched (`Yard.launches`, of the kind every rocket but the test rocket counts as). */
+  readonly launched: number;
+  /** Whether the yard keeps a log of its launches yet ("A log of every launch", tier 10), which spends them on endless research. */
+  readonly logged: boolean;
 }
 
 /** The print of the charger or pad on its own tile `i`; nothing for any other piece. */
@@ -31,5 +44,7 @@ export function launchPrint(y: Yard, i: number): LaunchPrint | null {
     pad: padAt(y, i),
     counted: pad ? padCounted(y, i) : null,
     rockets: pad ? padRockets(y.open) : [],
+    launched: y.launches.ever[LAUNCH_KINDS.indexOf("any")] ?? 0,
+    logged: y.open.tracks,
   };
 }

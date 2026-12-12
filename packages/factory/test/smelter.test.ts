@@ -204,24 +204,25 @@ describe("the scrap smelter, by the real rules", () => {
     ]);
   });
 
-  test("short of power, works as every powered machine does: 10 drawing 1,000 of the depot's 750 work 3 ticks in 4", () => {
+  test("short of power, works as every powered machine does: 20 drawing 2,000 of the depot's 1,000 work 1 tick in 2", () => {
+    // A yard past tier 9: its depot makes 1,000 power ("Power for the town").
     const y = bareYard(40, 20, [36, 16], 10);
-    const at: [number, number][] = Array.from({ length: 10 }, (_, k) => [2 + (k % 5) * 4, 2 + Math.floor(k / 5) * 4]);
+    const at: [number, number][] = Array.from({ length: 20 }, (_, k) => [2 + (k % 5) * 4, 2 + Math.floor(k / 5) * 4]);
     for (const [x, z] of at) {
       fill(y, put(y, "smelter", [x, z], 0), SALVAGE, 400);
       crate(y, [x + 2, z], 0, COPPER, 0, true);
     }
     pylons(y);
     F.rewire(y);
-    expect([F.power(y).supply, F.power(y).demand, F.power(y).speed]).toEqual([750, 1000, 75]);
+    expect([F.power(y).supply, F.power(y).demand, F.power(y).speed]).toEqual([1000, 2000, 50]);
     until(y, y.tick + 1200);
     const made = at.reduce(
       (s, [x, z]) => s + [COPPER, INGOT, SLAG].reduce((t, n) => t + inCrate(y, [x + 2, z], n), 0),
       0,
     );
-    // 10 smelters for 1,200 ticks at 1 every 6 would give 2,000; at 750 of 1,000, 1,500, give or take one each.
-    expect(Math.abs(made - 1500)).toBeLessThanOrEqual(10);
-    expect(said(y, F.at(y, 2, 2)).line).toBe("Smelting salvage, at 75% of its pace: the yard is short of power.");
+    // 20 smelters for 1,200 ticks at 1 every 6 would give 4,000; at 1,000 of 2,000, 2,000, give or take one each.
+    expect(Math.abs(made - 2000)).toBeLessThanOrEqual(20);
+    expect(said(y, F.at(y, 2, 2)).line).toBe("Smelting salvage, at 50% of its pace: the yard is short of power.");
   });
 
   test("makes 2 smog on its plot for each thing it gives, and the yard counts what it makes and needs: 50 copper, 30 ingots, 20 slag of 100 salvage", () => {

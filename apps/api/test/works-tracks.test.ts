@@ -133,7 +133,7 @@ describe("raising a track of endless research in the Works", () => {
       [3, 1, 0, 0, 0],
       [0, 1, 0, 2, 0],
     ]);
-    expect([after.open.crate, after.open.depot]).toEqual([4096 + 409, 750 + 37]);
+    expect([after.open.crate, after.open.depot]).toEqual([4096 + 409, 1000 + 50]);
     expect(await ledger()).toEqual(ledgerBefore);
   });
 

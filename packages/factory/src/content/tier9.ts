@@ -114,7 +114,7 @@ export const TIER_9: readonly NodeInfo[] = [
     say: "The scholars have filled every Star folio. They would like something sturdier to write in.",
     want: { steelfolio: 1000 },
     pay: 300_000,
-    unlocks: {},
+    unlocks: { stops: 8 },
     needs: ["turbines"],
   },
   {
@@ -126,7 +126,7 @@ export const TIER_9: readonly NodeInfo[] = [
     say: "The guild has made everything by hand since the first gate. It would like a foundry, and the steel to build it.",
     want: { girder: 6000, turbine: 3000, steelfolio: 3000 },
     pay: 500_000,
-    unlocks: {},
+    unlocks: { ground: 130 },
     needs: ["steelfolios", "furnace2", "airworks2", "mains"],
   },
   {
@@ -138,7 +138,7 @@ export const TIER_9: readonly NodeInfo[] = [
     say: "The raid parties wade the river on the way to the far camp. They would like to stop wading.",
     want: { girder: 72_000, cable: 54_000 },
     pay: 2_000_000,
-    unlocks: {},
+    unlocks: { stops: 9 },
     needs: ["cables"],
   },
   {
@@ -150,7 +150,7 @@ export const TIER_9: readonly NodeInfo[] = [
     say: "The town's lamps run on the Works' wire. Cinfy pays for every hour of it. Cinfy would like the town to make its own.",
     want: { turbine: 45_000, cable: 54_000 },
     pay: 3_500_000,
-    unlocks: {},
+    unlocks: { depot: 1_000 },
     needs: ["turbines"],
   },
   {
@@ -162,7 +162,7 @@ export const TIER_9: readonly NodeInfo[] = [
     say: "The guild would like to see the far camp from the town. It would like a tower, taller than the redwoods.",
     want: { girder: 72_000, turbine: 45_000, steelfolio: 45_000 },
     pay: 9_000_000,
-    unlocks: {},
+    unlocks: { away: 60 },
     needs: ["bridge", "townpower"],
   },
 ];
