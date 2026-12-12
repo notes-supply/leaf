@@ -1,0 +1,10 @@
+{
+  "id": "minecraft-text",
+  "at": "2026-12-12T12:24Z",
+  "title": "the game's text got a font transplant",
+  "lines": [
+    "sentences in cards and tips are now in the Minecraft font, so the game reads in one voice. News and chat stay in Inter.",
+    "town orders on the map are rows now: progress, your limit and pay for each good. tap or hover a good under Next for its item card.",
+    "founder's gift captions sit beside the pictures on a phone, and cards fit without scrolling."
+  ]
+}
