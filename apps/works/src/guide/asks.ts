@@ -16,6 +16,9 @@ import {
   cartEvery,
   CARTS_FIRST,
   cartsMost,
+  CLOCK_LEAST,
+  clockOpenedBy,
+  drawAt,
   GOALS,
   hasClock,
   highest,
@@ -33,11 +36,13 @@ import {
   outpostPrice,
   plotPrice,
   plotState,
+  POWER,
   power,
   RISE,
   rises,
   type Route,
   routeAt,
+  SLOT_POINTS,
   slotsUsed,
   TICK_MS,
   UNDO_MOST,
@@ -49,6 +54,7 @@ import { coinsText, num, timeText, whole } from "@sequoia-leaf/kit/say.ts";
 import { folk } from "@sequoia-leaf/town/folk.ts";
 
 import { forSale } from "../borders.ts";
+import { CLOCK_BUTTON, PERCENT_ID } from "../clock/names.ts";
 import { out } from "../figure/out.ts";
 import { offered } from "../home/offer.ts";
 import { CARTS_WAIT_WORDS } from "../kinds/route-card.ts";
@@ -72,7 +78,8 @@ export const FIKA = folk("embertoe");
  * nothing is sent till the player presses Send.
  */
 export type Show =
-  | { readonly card: number; readonly button: string | null }
+  /** `lit`: parts lit beside the button, each by its selector whenever it is up while the light lasts (the Clock's way in, then its field). */
+  | { readonly card: number; readonly button: string | null; readonly lit?: readonly string[] }
   | { readonly panel: PanelId }
   | { readonly view: View }
   | { readonly part: string }
@@ -404,26 +411,30 @@ const tierUp: Ask = {
   }),
 };
 
-/** The tier of the first goal that lets a piece's clock be set, either way; past every tier for none. */
-const clockTier = (): number => GOALS.find((g) => g.unlocks.underclock || g.unlocks.overclock)?.tier ?? 99;
+/** What a piece draws at half its pace, in per cent of its own (`drawAt`). */
+const HALF_DRAWS = (100 * drawAt(POWER, { n: 1, d: 2 })) / POWER;
 
 const speed: Ask = {
   id: "speed",
   ask: "change a machine's speed?",
   has: () => S.world.open.underclock || S.world.open.overclock,
   about: (o) => hasClock(kindOpen(o) ?? -1),
-  opens: clockTier,
+  opens: () => GOALS[clockOpenedBy("underclock") ?? -1]?.tier ?? 0,
   answer: (o) => {
     const k = kindOpen(o);
     const { overclock, slots } = S.world.open;
     return {
       lines: [
-        "Click a machine, gatherer or burner and set its Clock on its card, as a percent or as items a minute.",
+        "Click a machine, gatherer or burner, press Clock on its card, and set it as a percent or as items a minute.",
         overclock
-          ? `Past 100% it uses an overclock slot for each 50 points started. This yard uses ${num(slotsUsed(S.world))} of ${num(slots)}.`
-          : "It runs from 1% to 100%. At half its pace it draws 40% of the power.",
+          ? `Past 100% it uses an overclock slot for each ${num(SLOT_POINTS)} points started. This yard uses ${num(slotsUsed(S.world))} of ${num(slots)}.`
+          : `It runs from ${num(CLOCK_LEAST)}% to 100%. At half its pace it draws ${num(HALF_DRAWS)}% of the power.`,
       ],
-      show: k !== undefined && hasClock(k) ? { card: o.picked, button: "Clock" } : null,
+      // The Clock's way in on the card, then its percent field once the Clock's card is up.
+      show:
+        k !== undefined && hasClock(k)
+          ? { card: o.picked, button: null, lit: [`.${CLOCK_BUTTON}`, `#${PERCENT_ID}`] }
+          : null,
     };
   },
 };

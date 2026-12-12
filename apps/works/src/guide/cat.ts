@@ -342,8 +342,8 @@ const onCard = (label: string): HTMLElement | null =>
     (b.textContent ?? "").trim().startsWith(label),
   ) ?? null;
 
-/** Goes to the tile, opens its card, and lights the button named on it. */
-function showCard(i: number, button: string | null): void {
+/** Goes to the tile, opens its card, and lights the button named on it, and each part `lit` names whenever it is up. */
+function showCard(i: number, button: string | null, lit: readonly string[] = []): void {
   const w = S.world.land.w;
   const [x, y] = [i % w, Math.floor(i / w)];
   if (mapShown()) countryHome();
@@ -351,6 +351,7 @@ function showCard(i: number, button: string | null): void {
   viewHooks.look(x * TILE + TILE / 2, y * TILE + TILE / 2);
   if (cardShown()?.ref !== tileRef(i)) openCard(x, y);
   if (button !== null) light(() => onCard(button));
+  for (const part of lit) light(() => document.querySelector<HTMLElement>(part));
 }
 
 /** "Show me": the thing on the page, its button lit for a moment. Nothing is spent, built or sent. */
@@ -358,7 +359,7 @@ function showMe(s: Show): void {
   shut();
   // The yard's panels and its sheet do not show on the map: back to the yard first, as for a card.
   if (mapShown() && ("panel" in s || "view" in s)) countryHome();
-  if ("card" in s) showCard(s.card, s.button);
+  if ("card" in s) showCard(s.card, s.button, s.lit);
   else if ("panel" in s) {
     if (S.panel !== s.panel) openPanel(s.panel);
   } else if ("view" in s) showView(s.view);

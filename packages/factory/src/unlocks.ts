@@ -7,6 +7,7 @@
  */
 import { coinsText, num, perMinute } from "@sequoia-leaf/core";
 
+import { CLOCK_LEAST, CLOCK_MOST, drawAt, SLOT_POINTS } from "./clocks.ts";
 import { REACH } from "./content/machines.ts";
 import { ANYWHERE, START, type Tool, type Unlocks } from "./content/nodes.ts";
 import { FELLING, RISE } from "./content/plots.ts";
@@ -116,6 +117,10 @@ export function riseLine(y: { readonly land: Land; readonly plots: readonly Plot
   return `Buying it makes the rest of your land ${by < 1 ? "less than 1" : num(Math.round(by))}% dearer.`;
 }
 
+/** What a piece draws at half its pace, in per cent of its own, and at twice it, in times its own (`drawAt`). */
+const HALF_DRAWS = (100 * drawAt(POWER, { n: 1, d: 2 })) / POWER;
+const TWICE_DRAWS = drawAt(POWER, { n: 2, d: 1 }) / POWER;
+
 /** What each unlock that is one thing or none lets the yard do, as they are listed: a splitter's flags and ways in, felling, wide mouths, the order clerk's hand-over. */
 const FLAGS = [
   {
@@ -146,14 +151,14 @@ const FLAGS = [
   {
     is: "underclock",
     name: "Clock",
-    amount: "1% to 100%",
-    says: "A machine, gatherer or burner can run slower, set on its card. At half its pace it draws 40% of the power.",
+    amount: `${num(CLOCK_LEAST)}% to 100%`,
+    says: `A machine, gatherer or burner can run slower, set on its card. At half its pace it draws ${num(HALF_DRAWS)}% of the power.`,
   },
   {
     is: "overclock",
     name: "Clock",
-    amount: "up to 250%",
-    says: "A machine, gatherer or burner can run faster, set on its card. At twice its pace it draws 2.5 times the power.",
+    amount: `up to ${num(CLOCK_MOST)}%`,
+    says: `A machine, gatherer or burner can run faster, set on its card. At twice its pace it draws ${num(TWICE_DRAWS)} times the power.`,
   },
   {
     is: "tracks",
@@ -293,7 +298,7 @@ const slotsLine = (n: number): Unlock => ({
   slots: n,
   name: "Overclock slots",
   amount: `${num(n)} more`,
-  says: `Each of your yards has ${num(n)} more overclock slot${s(n)}. A clock past 100% uses one for each 50 points begun.`,
+  says: `Each of your yards has ${num(n)} more overclock slot${s(n)}. A clock past 100% uses one for each ${num(SLOT_POINTS)} points begun.`,
 });
 
 /** The line of blueprints an unlock gives: how many, of how many pieces each, in a box of so many tiles where it says. */
