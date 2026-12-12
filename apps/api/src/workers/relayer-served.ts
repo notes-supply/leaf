@@ -1,5 +1,5 @@
-// The relayer's worker (`relaying.ts`): lays one yard on a home's land, resting after each step of it as long again and
-// a quarter, so that it keeps under half a core however long the yard takes.
+// The relayer's worker (`relaying.ts`): lays one yard on a home's land, resting after each step of a sweep's laying as
+// long again and a quarter, so that it keeps under half a core however long the yard takes; a claim's or a move's not.
 import { BunRuntime } from "@effect/platform-bun";
 import type { WorldGround } from "@sequoia-leaf/country/world";
 import { readGrey } from "@sequoia-leaf/world/png";
@@ -8,7 +8,7 @@ import { Effect, Layer } from "effect";
 import { RpcServer } from "effect/rpc";
 
 import { firstTaking, type Home, placing, relaid, siteIn } from "../world/land.ts";
-import { gateIn, lostOf } from "../world/relay-gate.ts";
+import { gateIn, lostOf, takeRefusal } from "../world/relay-gate.ts";
 import { overWorker } from "./platform.ts";
 import { type RegionSent, Relaying } from "./relaying.ts";
 
@@ -33,6 +33,8 @@ const handlers = Relaying.toLayer(
         const worked = { since: started, busy: 0 };
         // After each `WORK` ms or more, a rest a quarter longer: the worker works no more than 4 ms in every 9.
         const pace = (): void => {
+          // A claim or a move rests not at all: its player waits on it.
+          if (kind === "take") return;
           const now = performance.now();
           if (now - worked.since < WORK) return;
           worked.busy += now - worked.since;
@@ -85,10 +87,7 @@ const handlers = Relaying.toLayer(
         const gates = site === undefined ? {} : { after: gateIn(site) };
         const held = "refused" in made ? [] : lostOf(text, records, made, kind !== "take", gates);
         pace();
-        const why =
-          kind === "take"
-            ? "That home cannot hold your yard as it is, so nothing has changed. Try another home."
-            : `It would lose ${held.join(", ")}`;
+        const why = kind === "take" ? takeRefusal(text, records, held) : `It would lose ${held.join(", ")}`;
         // A claim's refusal is the claim route's own (`not_placed`, the reason said); the sweep's is `held`, by kind.
         const laid =
           held.length > 0 ? { refused: kind === "take" ? ("not_placed" as const) : ("held" as const), why } : made;

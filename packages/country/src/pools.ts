@@ -138,6 +138,7 @@ function natural(carried: Uint8Array, bed: readonly number[], w: number, h: numb
  * it), so it widens that water's banks, else in the lowest ground; each natural (`natural`), else tried from another
  * seed, and laid as two of half the size where none is. Marks each tile in `carried`. Gives how many it found no room for.
  */
+// `cuts` says of a pool whether it would close ground off from where the yard reaches it: such a pool is not laid.
 export function poolsOn(
   g: SiteGround,
   on: Laying,
@@ -145,6 +146,7 @@ export function poolsOn(
   free: (i: number) => boolean,
   n: number,
   salt: number,
+  cuts: (tiles: readonly number[]) => boolean = () => false,
 ): number {
   const near = new Int32Array(4);
   // Seeds in order: beside water that is not carried water first, then the lowest ground; ties by the site's chance.
@@ -178,7 +180,7 @@ export function poolsOn(
       if (t >= SEEDS_TRIED && size > SMALL) break;
       if (!room.has(i)) continue;
       const grown = pond(g, i, size, room, hashU(salt, k, t++));
-      if (!natural(carried, grown, g.w, g.h, apart)) continue;
+      if (!natural(carried, grown, g.w, g.h, apart) || cuts(grown)) continue;
       if (grown.length >= size * 0.75) {
         bed = grown;
         break;

@@ -1,4 +1,5 @@
 import type { PlayerId } from "@sequoia-leaf/core";
+import { builtOf } from "@sequoia-leaf/country";
 import * as F from "@sequoia-leaf/factory";
 import { Effect, Option } from "effect";
 
@@ -7,8 +8,9 @@ import { Play, type Playing, Unheld } from "../play/service.ts";
 import { PlayStore } from "../play/store.ts";
 import { homesSent, laidInWorker } from "../workers/relaying.ts";
 import { WorldClaims } from "./claims.ts";
-import { landsOf, settled } from "./land.ts";
+import { landsOf, placing, settled } from "./land.ts";
 import { WorldRegions } from "./regions.ts";
+import { gateIn, lostOf, takeRefusal } from "./relay-gate.ts";
 
 /** What a take came to: the site held with the yard placed on its land, or why not, changing nothing. */
 export type Taken =
@@ -53,9 +55,20 @@ export const homes = Effect.gen(function* () {
       const placed = yield* play.place(
         playing,
         GAMES.works,
-        // Its land made from its own region's ground, the site set in that region's tiles, in a worker (`layInWorker`).
-        (text, bodies) =>
-          Effect.map(
+        // Its land made from its own region's ground, the site set in that region's tiles: a yard that has built nothing
+        // but its depot (a new member's first take, or a move of one) here at once, a new yard's small land, gated as the
+        // worker gates a claim; any other in a worker (`layInWorker`).
+        (text, bodies) => {
+          const y = F.decode(text, landsOf(text, bodies));
+          if (y !== null && builtOf(y).fresh)
+            return Effect.sync(() => {
+              const { ground, site: local } = regions.ground(sited);
+              const made = placing(ground, local, sited.place, text, bodies, claims.waysFrom(site) ?? []);
+              if ("refused" in made) return made;
+              const held = lostOf(text, bodies, made, false, { after: gateIn(local) });
+              return held.length > 0 ? { refused: "not_placed" as const, why: takeRefusal(text, bodies, held) } : made;
+            });
+          return Effect.map(
             laidInWorker({
               kind: "take",
               text,
@@ -64,7 +77,8 @@ export const homes = Effect.gen(function* () {
               ways: claims.waysFrom(site) ?? [],
             }),
             (made) => made.laid,
-          ),
+          );
+        },
         Effect.flatMap(claims.hold(playing.playerId, site, now), (is) =>
           is === "held" ? Effect.void : Effect.fail(new Unheld(UNHELD[is])),
         ),

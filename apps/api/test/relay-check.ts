@@ -8,6 +8,30 @@ import { sameLine } from "@sequoia-leaf/factory/review/placed.ts";
 
 import { copyOf, depotGain, type Gate, gateOf, type Gates, tenMinutesOf } from "../src/world/relay-gate.ts";
 
+// The shape of its land and what a player can do with it (12-12, the lead), each must be 0, as the gate counts it.
+export const SHAPES: readonly [string, string][] = [
+  ["owned tiles", "yards with fewer real owned tiles"],
+  ["buildable", "yards with fewer owned tiles to build on"],
+  ["owned pieces", "yards with owned land in more pieces"],
+  ["plot pieces", "yards with a plot in more than one piece"],
+  ["lane", "yards with a lane to the depot's door before and none after"],
+  ["offer ground", "yards with a plot for sale not beside its dry land"],
+  ["ids", "yards with a plot id kept apart twice"],
+  ["off land", "yards with a piece off its own land"],
+  ["wet", "yards with a thing or a redwood in water"],
+  ["reach tiles", "yards reaching fewer tiles to build on"],
+  ["reach worked", "yards with fewer workable tiles of a thing"],
+  ["reach water", "yards drawing from less water"],
+  ["reach plots", "yards reaching fewer of the plots they own"],
+  ["offer worked", "yards with a plot for sale holding a thing that cannot be worked once bought"],
+  ["offer thin", "yards with a plot for sale with a part under 3 wide"],
+  ["offer band", "yards with a plot for sale that is a band"],
+  ["offer tail", "yards with a plot for sale with a tail"],
+  ["offer front", "yards with a plot for sale meeting the land along under 4 tiles"],
+  ["offer straight", "yards with a plot for sale with an edge straight over 12 tiles"],
+  ["moat", "yards with over 8 tiles on no plot between the land and the plots round it"],
+];
+
 export { NEAR, WATER_SIDE } from "../src/world/relay-gate.ts";
 
 export interface Relay extends Gate {

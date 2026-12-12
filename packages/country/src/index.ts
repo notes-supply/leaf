@@ -34,6 +34,7 @@ export {
   yardNeeds,
   yardRule,
 } from "./site.ts";
+export { fieldFails, type FieldLook, fieldLook, LOOK, moatOf } from "./look.ts";
 export { SOUND_SECONDS } from "./sound.ts";
 export {
   type CodesKept,

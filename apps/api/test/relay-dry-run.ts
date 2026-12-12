@@ -19,7 +19,7 @@ import { readWorld } from "@sequoia-leaf/world";
 
 import { type Home, houseFor, landsOf, preWorld, relaid, worldGround } from "../src/world/land.ts";
 import { gateIn, outputLost } from "../src/world/relay-gate.ts";
-import { forSale, type Relay, relayOf, spread, WATER_SIDE } from "./relay-check.ts";
+import { forSale, type Relay, relayOf, SHAPES, spread, WATER_SIDE } from "./relay-check.ts";
 
 const path = process.argv[2];
 // `--explain`: each yard that fails a line, what failed, in counts and kinds only.
@@ -54,18 +54,6 @@ const refused = new Map<string, number>();
 /** Each yard laid, as the check measured it. */
 const shapes: Relay[] = [];
 const tally = { yards: rows.length, old: 0, unreadable: 0, laid: 0, offWorld: 0, housed: 0 };
-// The shape of its land (12-12, the lead), each must be 0, as the gate counts it.
-const SHAPES: readonly [string, string][] = [
-  ["owned tiles", "yards with fewer real owned tiles"],
-  ["buildable", "yards with fewer owned tiles to build on"],
-  ["owned pieces", "yards with owned land in more pieces"],
-  ["plot pieces", "yards with a plot in more than one piece"],
-  ["lane", "yards with a lane to the depot's door before and none after"],
-  ["offer ground", "yards with a plot for sale not beside its dry land"],
-  ["ids", "yards with a plot id kept apart twice"],
-  ["off land", "yards with a piece off its own land"],
-  ["wet", "yards with a thing or a redwood in water"],
-];
 /** Yards failing each shape check, by its name. */
 const shapeFails = new Map<string, number>();
 const gate = { lost: 0, held: 0 };

@@ -14,7 +14,7 @@
  * `cleared`); the land it could buy next, never dearer (`price`); room next to what it built, never less (`room`);
  * water carried on natural (`water shape`); and what its rising land was worth (`worth`).
  */
-import { builtOf, DEPOSITS, groundIn, straightSide } from "@sequoia-leaf/country";
+import { builtOf, DEPOSITS, fieldFails, fieldLook, groundIn, LOOK, moatOf, straightSide } from "@sequoia-leaf/country";
 import * as F from "@sequoia-leaf/factory";
 import { fromBase64 } from "@sequoia-leaf/factory/bytes.ts";
 import { type KeptPiece, unpackCells } from "@sequoia-leaf/factory/cells.ts";
@@ -313,27 +313,90 @@ const offered = (y: F.Yard): F.Plotted[] =>
  */
 export function offersOf(before: F.Yard, after: F.Yard): Offers {
   const out = { plots: 0, gone: 0, price: 0, smaller: 0, fewer: 0 };
-  const there = offered(after);
-  const used = new Set<number>();
-  for (const p of offered(before)) {
+  for (const [p, q] of pairsOf(before, after)) {
     out.plots++;
-    const had = heldIn(before, p.plot);
-    const cost = F.plotPrice(before, p.plot);
-    const named = there.find((q) => q.name === p.name && !used.has(q.plot));
-    const q =
-      named ??
-      there.find((o) => !used.has(o.plot) && F.plotPrice(after, o.plot) === cost && holds(had, heldIn(after, o.plot)));
     if (q === undefined || F.plotState(after, q.plot).state !== "for sale") {
       out.gone++;
       continue;
     }
-    used.add(q.plot);
-    const has = heldIn(after, q.plot);
-    if (F.plotPrice(after, q.plot) !== cost) out.price++;
+    const [had, has] = [heldIn(before, p.plot), heldIn(after, q.plot)];
+    if (F.plotPrice(after, q.plot) !== F.plotPrice(before, p.plot)) out.price++;
     if (has.tiles < had.tiles) out.smaller++;
     if (!atLeast(had.things, has.things)) out.fewer++;
   }
   return out;
+}
+
+/**
+ * Each plot `before` could buy, was clearing or had cleared, with the plot of `after` that carries it on: found by its
+ * name; else, for a land made new, a plot of it at the same price that holds as much, each once; none where none does.
+ */
+function pairsOf(before: F.Yard, after: F.Yard): [F.Plotted, F.Plotted | undefined][] {
+  const there = offered(after);
+  const used = new Set<number>();
+  return offered(before).map((p) => {
+    const had = heldIn(before, p.plot);
+    const cost = F.plotPrice(before, p.plot);
+    const q =
+      there.find((o) => o.name === p.name && !used.has(o.plot)) ??
+      there.find((o) => !used.has(o.plot) && F.plotPrice(after, o.plot) === cost && holds(had, heldIn(after, o.plot)));
+    if (q !== undefined) used.add(q.plot);
+    return [p, q];
+  });
+}
+
+/**
+ * What a yard reaches after a laying, no less than before (12-12, the lead; `F.reachOf`, the rules' own `ground`,
+ * tunnels and gatherers): tiles to build on; of each thing in the ground, tiles a gatherer can work; the water it can
+ * draw from; the plots it owns. And each plot it could buy, counted as bought: of each thing in it, no fewer tiles a
+ * gatherer can work from its land than on the land it came from (`F.workedIn`). Buying one cuts nothing off: land
+ * bought only adds ground to step over.
+ */
+export function reachLost(before: F.Yard, after: F.Yard): [string, string][] {
+  const out: [string, string][] = [];
+  const [a, b] = [F.reachOf(before), F.reachOf(after)];
+  if (b.tiles < a.tiles) out.push(["reach tiles", `tiles it reaches to build on: ${a.tiles} before, ${b.tiles} after`]);
+  const fewer = [...a.worked].filter(([d, n]) => (b.worked.get(d) ?? 0) < n);
+  if (fewer.length > 0)
+    out.push([
+      "reach worked",
+      `tiles a gatherer can work: ${fewer.map(([d, n]) => `${F.ITEMS[d] ?? "thing"} ${n} before, ${b.worked.get(d) ?? 0} after`).join("; ")}`,
+    ]);
+  if (b.water < a.water) out.push(["reach water", `water it can draw from: ${a.water} tiles before, ${b.water} after`]);
+  if (b.plots < a.plots)
+    out.push(["reach plots", `plots it owns that it reaches: ${a.plots} before, ${b.plots} after`]);
+  let short = 0;
+  for (const [p, q] of pairsOf(before, after)) {
+    if (q === undefined) continue;
+    const [was, now] = [F.workedIn(before, p.plot), F.workedIn(after, q.plot)];
+    if ([...was].some(([d, n]) => (now.get(d) ?? 0) < n)) short++;
+  }
+  if (short > 0)
+    out.push([
+      "offer worked",
+      `plots it could buy with fewer tiles of a thing a gatherer can work once bought: ${short}`,
+    ]);
+  return out;
+}
+
+/**
+ * How the plots a re-laid yard could buy look (12-12, the lead; `look.ts`): of each plot for sale, held or cleared that
+ * is not its own, each bound it fails, by name, and how many plots fail it; and the tiles on no plot between its land
+ * and the plots round it (`moat`). A land not laid round a yard (a new yard's) has none of these.
+ */
+export function lookOf(after: F.Yard): { readonly fails: ReadonlyMap<string, number>; readonly moat: number } {
+  const fails = new Map<string, number>();
+  if (!after.land.plots.some((p) => p.id.startsWith("r-") || p.id.startsWith("n-"))) return { fails, moat: 0 };
+  const { w, h } = after.land;
+  const tilesOf = new Map<number, number[]>();
+  after.land.plot.forEach((p, i) => {
+    if (p !== F.NONE) (tilesOf.get(p) ?? tilesOf.set(p, []).get(p) ?? []).push(i);
+  });
+  const dry = (i: number): boolean => ownsAt(after, i) && after.land.water[i] !== 1 && !F.redwoodAt(after, i);
+  for (const p of offered(after))
+    for (const name of fieldFails(fieldLook(after.land.plot, w, h, p.plot, tilesOf.get(p.plot) ?? [], dry)))
+      fails.set(name, (fails.get(name) ?? 0) + 1);
+  return { fails, moat: moatOf(after.land.plot, w, h, F.NONE, (p) => F.isPlot(p) && after.plots.includes(p)) };
 }
 
 /** Where a yard's lane starts, before and after, as each land's own tiles: its site's gate, where it has one. */
@@ -513,6 +576,13 @@ export function shapeOf(before: F.Yard, after: F.Yard, gates: Gates = {}): [stri
   }
   if (off > 0) out.push(["off land", `tiles of pieces off its own land: ${off}`]);
   if (wet > 0) out.push(["wet", `tiles of its plots with a thing in the ground or a redwood in water: ${wet}`]);
+  // What a player can do with it (12-12, the lead): reach no less, and every plot it could buy a field.
+  out.push(...reachLost(before, after));
+  const look = lookOf(after);
+  for (const [name, n] of look.fails)
+    out.push([`offer ${name}`, `plots it could buy that fail the look's ${name}: ${n}`]);
+  if (look.moat > LOOK.moat)
+    out.push(["moat", `tiles on no plot between its land and the plots round it: ${look.moat}`]);
   return out;
 }
 
@@ -757,6 +827,17 @@ export function gateOf(before: F.Yard, after: F.Yard, gates: Gates = {}): Gate {
     goal: [goalCost(before), goalCost(after)],
     cheapest,
   };
+}
+
+/** Why a claim or a move is refused when its laying would lose `held`: what to change where no home can cure it. */
+export function takeRefusal(text: string, records: ReadonlyMap<string, string>, held: readonly string[]): string {
+  const y = F.decode(text, landsOf(text, records));
+  const door = y === null ? -1 : (y.land.depot[1] + 2) * y.land.w + y.land.depot[0];
+  const kind = y === null ? F.NONE : (y.kind[door] ?? F.NONE);
+  // Something standing on its depot's door: no lane reaches it on any home.
+  if (held.includes("lane") && kind !== F.NONE && F.CARRIES[kind] !== 1)
+    return `Your ${(F.KINDS[kind] ?? "piece").toLowerCase()} stands on your depot's door, so no cart could reach it. Move it, then take a home.`;
+  return "That home cannot hold your yard as it is, so nothing has changed. Try another home.";
 }
 
 /**
