@@ -29,6 +29,7 @@ import {
   SHUTS,
   SPANS,
   squared,
+  STUDIES,
   tilesOf,
   wayOut,
   waysOf,
@@ -89,6 +90,8 @@ export interface Layout {
   owned: boolean[];
   /** How many things stand in the yard, the depot left out. */
   built: number;
+  /** Whether a Study stands, even without power or research in the line. */
+  hasStudy: boolean;
 }
 
 /** Where a pylon's line is made fast: the top of its post. */
@@ -356,6 +359,7 @@ function indexTiles(y: Yard) {
   const intoDepot: number[] = [];
   const intoStop: number[] = [];
   let built = 0;
+  let hasStudy = false;
   for (let ty = 0; ty < land.h; ty++) {
     beltRows[ty] = belts.length;
     standRows[ty] = stands.length;
@@ -365,6 +369,7 @@ function indexTiles(y: Yard) {
       const k = y.kind[i] ?? NONE;
       if (k === NONE || FIXED[k] === 1) continue;
       built++;
+      if (STUDIES[k] === 1) hasStudy = true;
       const page = pageOf(k);
       const a = draws(k) ? armsAt(y, i) : 0;
       arms[i] = a;
@@ -390,6 +395,7 @@ function indexTiles(y: Yard) {
     intoDepot,
     intoStop,
     built,
+    hasStudy,
   };
 }
 
