@@ -28,7 +28,7 @@ import { RAID, TABLE_VERSION } from "@sequoia-leaf/raid/game.ts";
 import { TOWN, TOWN_VERSION } from "@sequoia-leaf/town";
 import { Effect } from "effect";
 
-import { copyYard } from "./copy.ts";
+import { copyYard, yardEncoder } from "./copy.ts";
 
 export type Attempt =
   | { readonly refused: string }
@@ -367,11 +367,14 @@ export const PLAYED_CRITTERS = played(CRITTERS);
 
 export const GAMES: Readonly<Record<GameId, Played>> = {
   raid: played(RAID),
-  works: played(FACTORY, {
-    room: (player) => visitRoom("works", player),
-    copy: copyYard,
-    homed: true,
-  }),
+  works: played(
+    { ...FACTORY, encode: yardEncoder((yard) => FACTORY.encode(yard)) },
+    {
+      room: (player) => visitRoom("works", player),
+      copy: copyYard,
+      homed: true,
+    },
+  ),
   town: played(TOWN, { room: campRoom, showsDoors: true }),
   pulls: played(PULLS, { staff: readStaffCommand }),
   critters: PLAYED_CRITTERS,
