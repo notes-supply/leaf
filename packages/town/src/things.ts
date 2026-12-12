@@ -154,15 +154,7 @@ export const THINGS: readonly Thing[] = [
       rooted: true,
     },
   ),
-  thing(
-    "trophy-shelf",
-    "Trophy shelf",
-    "home",
-    3,
-    1,
-    "Everything you have won, where visitors can see it.",
-    "Rattles.",
-  ),
+  thing("trophy-shelf", "Trophy shelf", "home", 3, 1, "Everything you have won.", "Rattles."),
 
   // Seats.
   thing("log-seat", "Log seat", "seats", 4, 1, "Room for two, three if they like each other.", "Sit down.", {

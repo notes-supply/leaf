@@ -313,10 +313,7 @@ const getHome: Ask = {
   about: () => false,
   opens: () => 0,
   answer: () => ({
-    lines: [
-      "Press Choose your home, then pick a free site on the map.",
-      "Your yard goes there with everything in it, and anybody passing sees it run.",
-    ],
+    lines: ["Press Choose your home, then pick a free site on the map.", "Your yard goes there with everything in it."],
     show: { part: "#corner .home-out" },
   }),
 };
@@ -365,7 +362,6 @@ const feed: Ask = {
       lines: [
         "Belt what the outpost's clearing asks for into its house, from any side: it takes nothing else.",
         wanted === null ? "It takes nothing until a plot there is being cleared." : `It still asks for ${wanted}.`,
-        `Fussy, like ${FIKA.name}.`,
       ],
       show: at < 0 ? null : { card: at, button: null },
     };
@@ -438,8 +434,7 @@ const stopped: Ask = {
   answer: (o) => {
     const found = troubled(S.world);
     const n = found.count;
-    const now =
-      n === 0 ? `Nothing is stopped now. ${FIKA.name} checked twice.` : `${are(n, "piece", "pieces")} stopped now.`;
+    const now = n === 0 ? "Nothing is stopped now." : `${are(n, "piece", "pieces")} stopped now.`;
     // A yard of one plot has no Trouble list yet: the stopped piece's own card says why.
     if (!o.lists)
       return {
@@ -584,7 +579,6 @@ const town: Ask = {
     lines: [
       "Press Back to town at the top right.",
       `Your yard keeps working for ${whole((S.world.open.away * TICK_MS) / 3_600_000)} hours while you are away.`,
-      `${FIKA.name} will mind it, mostly.`,
     ],
     show: { part: "#corner .way-out" },
   }),

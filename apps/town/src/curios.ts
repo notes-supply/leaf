@@ -82,7 +82,7 @@ async function buy(s: Stall, w: Ware, b: HTMLButtonElement): Promise<void> {
   }
   sfx.buy();
   fly("leaf", purseAt("leaf"), centre(b), Math.min(7, 2 + Math.floor(w.price / 200)));
-  cinfySays(s, slotOfKind(w.kind) === null ? "It is in your bag. Use it from the dock." : "Lovely. Try it on.");
+  cinfySays(s, slotOfKind(w.kind) === null ? "It is in your bag. Use it from the dock." : "Try it on.");
   if (G.player) hop(G.player);
   s.said.delete(w.id);
   await Promise.all([reloadShelf(), refreshLeaf()]);
@@ -185,7 +185,7 @@ function draw(s: Stall): void {
 
 /** The Curios tab: Cinfy's line, then a card for each item sold or held. Redraws when the shelf or the purse changes. */
 export function curios(body: HTMLElement, life: Scope): () => void {
-  const line = el("span", "", { text: "Curios for Leaf. Some you wear, some you show off." });
+  const line = el("span", "", { text: "Curios for Leaf." });
   const face = slot(G.cinfy ? faceOf(G.cinfy, 3) : null, 28);
   const list = el("div", "k-col");
   body.append(
@@ -275,7 +275,7 @@ function drawBag(bag: Bag): void {
           "k-grow k-col",
           {},
           el("span", "k-pix", { text: ware.name }),
-          el("span", "k-dim", { text: left === null ? "Yours for good." : `${left} left.` }),
+          el("span", "k-dim", { text: left === null ? "Yours." : `${left} left.` }),
           word === undefined ? null : el("span", "k-read k-coral", { text: word }),
           bag.open === ware.id ? askRow(bag) : null,
         ),

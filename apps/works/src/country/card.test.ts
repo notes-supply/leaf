@@ -15,7 +15,6 @@ import {
   FIRST_HOME,
   hasRoom,
   homeFor,
-  KEEPS,
   type Label,
   type LabelSize,
   labelsOf,
@@ -422,7 +421,7 @@ const homeless = (picked: Country["picked"], need: Need = NEW_YARD): Country => 
 describe("a built yard that stands on no site yet", () => {
   test("a free home that fits offers to move it there, whole, or later", () => {
     const card = cardOf(homeless({ site: freeSite.id })) ?? expect.unreachable("a card");
-    expect(card.lines.slice(0, 2)).toEqual([MOVE_HERE, KEEPS]);
+    expect(card.lines[0]).toBe(MOVE_HERE);
     expect(card.buttons.map((b) => [b.label, b.does])).toEqual([
       ["Move my yard here", { claim: freeSite.id }],
       ["Later", { later: true }],

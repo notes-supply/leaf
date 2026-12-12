@@ -63,9 +63,6 @@ export function showOut(view: SittingView, gained: number | null): void {
       "You are out",
       "You are out",
       el("p", "k-d", { text: `Your place: ${placeText(mine.place, view.seats.length)}.` }),
-      el("p", "k-d", {
-        text: over ? "The others played on to the end." : "You may stay and watch the others, or leave the table.",
-      }),
       ...coinsOf(view.run, gained),
       el(
         "div",

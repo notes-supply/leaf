@@ -27,6 +27,7 @@ Before a line ships, ask what the player would do differently for having read it
 - It never stands where an instruction or a value belongs. A commission's ask is a row ("Bring" 12 planks); the giver's line is beside it, not wrapped round it.
 - An instruction carries no quip. "The News tab says what changed in town. I read it for the gossip." is "The News tab says what changed in town."
 - The test above is for lines that tell or ask. For flavour the test is whether the line is worth reading twice.
+- A quip stays when only this speaker or place could say it: "I nap on the stock." A stock tag that could follow any sentence goes: "Mostly.", "Mind the gold.", "It means well.", "checked twice", "Meow.". One aside an answer at most.
 
 ## How a line is written
 

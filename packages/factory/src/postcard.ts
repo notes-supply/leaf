@@ -31,7 +31,7 @@ export function postcard(y: Yard): Postcard {
         ? `The yard is working on ${hand.title.charAt(0).toLowerCase()}${hand.title.slice(1)}.`
         : y.board.length > 0
           ? `${y.board.length} order${y.board.length === 1 ? " is" : "s are"} on the board.`
-          : "The yard is quiet. Somebody should start it up.";
+          : "The yard is quiet.";
   const sky = skyWon(y);
   const carts = townCarts(y);
   const gifts = y.gifts.map((g) => ({ town: g.town, n: g.n, gave: tally(g.gave) }));

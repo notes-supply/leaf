@@ -54,7 +54,7 @@ export const STOPS: readonly Stop[] = [
     ask: "spend Leaf?",
     lines: [
       "Cinfy runs the Treasury: tomes, aspects and LE, for Leaf.",
-      `The chest out front gives ${DAILY_CHEST} Coins once a day. Mind the gold.`,
+      `The chest out front gives ${DAILY_CHEST} Coins once a day.`,
     ],
   },
   {
@@ -79,10 +79,7 @@ export const STOPS: readonly Stop[] = [
     place: "fire",
     name: "the fire",
     ask: "meet people?",
-    lines: [
-      "Sit by the fire to wave, laugh or chat with whoever is in town.",
-      "That's Mossback. It only says glorp. It means well.",
-    ],
+    lines: ["Sit by the fire to wave, laugh or chat with whoever is in town.", "That's Mossback. It only says glorp."],
   },
   {
     place: "table",
@@ -99,7 +96,7 @@ export const STOPS: readonly Stop[] = [
     ask: "earn Coins?",
     lines: [
       "Through this door is your yard in the Works. Build belts and machines.",
-      "Machines fill orders, and orders pay Coins. Fika says it's safe. Mostly.",
+      "Machines fill orders, and orders pay Coins.",
     ],
   },
   {

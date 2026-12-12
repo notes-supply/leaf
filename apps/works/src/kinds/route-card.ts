@@ -127,7 +127,7 @@ export const HANDS_AHEAD =
 
 /** How an outpost's house is fed by cart, said on a cart dock's card there and on the house's own. */
 export const FEEDING_THE_HOUSE =
-  "The house takes only what this outpost's clearing asks for. Face a cart dock into the house, or belt it there. Anything else stops the dock and all behind it: send only what the clearing asks for.";
+  "The house takes only what this outpost's clearing asks for. Face a cart dock into the house, or belt it there. Anything else stops the dock and all behind it.";
 
 /** Why a cart dock is stopped, in words: "Stopped: the outpost house ahead does not take pipes." */
 export function stopWords(s: Stop): string {

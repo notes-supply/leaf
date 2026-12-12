@@ -68,7 +68,7 @@ function readTook(text: string): Took | null {
 
 /** What the card says of the yard in the home just taken: moved there, or started there (`fresh`). */
 const tookWords = (fresh: boolean): string =>
-  fresh ? "Your new yard stands there now." : "Your yard stands there now, with everything in it.";
+  fresh ? "Your new yard stands there now." : "Your yard stands there now.";
 
 /** The card over the yard that opened in the home just taken: its name, and one button. */
 function tookCard(took: Took, done: () => void, fresh: boolean): HTMLElement {
@@ -161,7 +161,7 @@ function card(choose: () => void, later: () => void): HTMLElement {
       "k-body",
       {},
       el("p", "k-read", {
-        text: "The country is open. Your yard will stand on a site of its own beside Guild Town, with everything in it, and anybody passing can see it run.",
+        text: "The country is open. Your yard will stand on a site of its own beside Guild Town, with everything in it.",
       }),
       el("p", "k-read", { text: "Choose where it stands. You can look before you choose." }),
       el("div", "home-card-acts", {}, button("gold", ["Choose a site"], choose), button("wood", ["Later"], later)),

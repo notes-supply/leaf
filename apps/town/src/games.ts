@@ -30,18 +30,18 @@ export const GAMES: Readonly<Record<GameId, Game>> = {
     name: WORKS_STATS.name,
     url: "../works/index.html",
     about: "Your own factory yard behind the workshop. Build belts, fill orders and earn Coins.",
-    waiting: (doors) => doors.works?.waiting ?? "The yard is quiet. Somebody should start it up.",
+    waiting: (doors) => doors.works?.waiting ?? "The yard is quiet.",
     go: "Go in",
-    shut: ["Door's stuck", "Fika has gone to find the key. The Works is not open yet."],
+    shut: ["Door's stuck", `${WORKS_STATS.name} is not open yet.`],
   },
   table: {
     id: "table",
     name: RAID_STATS.name,
     url: "../battler/index.html",
-    about: "Sequoia's auto-battler, carved right into a great stump. Draft a squad and fight.",
+    about: "Sequoia's auto-battler. Draft a squad and fight.",
     waiting: (doors) => doors.raid?.waiting ?? "The board is set out. One crab is uncounted.",
     go: "Sit down",
-    shut: ["No game yet", "Somebody is still carving the figures. Not long now."],
+    shut: ["No game yet", `${RAID_STATS.name} is not open yet.`],
   },
 };
 

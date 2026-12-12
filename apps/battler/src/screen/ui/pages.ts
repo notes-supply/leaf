@@ -316,7 +316,7 @@ function howto(): HTMLElement {
     paper,
     el("hr", ""),
     el("i", "k-read", {
-      text: "Solo rooms have no timer. Take all the time you need. The gnats are not going anywhere.",
+      text: "Solo rooms have no timer. The gnats are not going anywhere.",
     }),
   );
   return paper;

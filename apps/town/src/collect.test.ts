@@ -158,7 +158,7 @@ describe("an opened card's words", () => {
   });
   test("say how many are had, the level that makes, and what the next copy changes", () => {
     expect(copiesLines(1)).toEqual([
-      "You have 1. Level 0: as it comes.",
+      "You have 1. Level 0.",
       "The next copy makes it level 1: 3% more health and attack in a raid with your figures.",
     ]);
     expect(copiesLines(3)).toEqual([
