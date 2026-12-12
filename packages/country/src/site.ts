@@ -135,52 +135,76 @@ export function yardRule(y: Yard | null): SiteRule {
   return homeRule(built?.ran === true ? { ...built, fresh: false } : built);
 }
 
-/**
- * The box a rule's yard needs on a site: round what it built and the ground kept round it (`builtNeeds`); a new yard's
- * (or one that built nothing but its depot), the homestead's; each with `CLEAR` tiles all round.
- */
-export function ruleNeeds({ home }: SiteRule): { readonly w: number; readonly h: number } {
-  const built = home?.built;
-  return built === undefined || built === null || built.fresh
-    ? { w: HOME_BOX.w + 2 * CLEAR, h: HOME_BOX.h + 2 * CLEAR }
-    : builtNeeds(built);
+/** A box in tiles. */
+export interface Size {
+  readonly w: number;
+  readonly h: number;
+}
+/** What a yard needs of a site: the box it must have (`fits`), and the yard box that holds it with room (`roomy`). */
+export interface Needs extends Size {
+  readonly room: Size;
 }
 
-/** The box a yard needs on a site (`ruleNeeds` of `yardRule`). */
-export const yardNeeds = (y: Yard | null): { readonly w: number; readonly h: number } => ruleNeeds(yardRule(y));
-
 /**
- * Whether a home site holds a yard that needs `need` (`yardNeeds`): its yard box (`Site.yard`, by the gate, wholly on its
- * own land) is at least that both ways. Every home site holds a new yard. The take refuses `too_small` exactly where it
- * does not, without making the site's land; the page offers and suggests only the sites it holds.
+ * What a rule's yard needs on a site. It must have the box the land maker stands it in (`roomOn`): what it built and the
+ * ground kept round it (a new yard's, or one that built nothing but its depot, the homestead's), with `CLEAR` tiles all
+ * round. Its land, owned and to buy, is the generator's to lay or refuse (12-12, the lead: a first test never rules out a
+ * home the generator lays). With room (`room`), a yard box holds that and all its land too (`builtNeeds`).
  */
-export const fits = (
-  site: { readonly yard: { readonly w: number; readonly h: number } },
-  need: { readonly w: number; readonly h: number },
-): boolean => site.yard.w >= need.w && site.yard.h >= need.h;
+export function ruleNeeds({ home }: SiteRule): Needs {
+  const built = home?.built;
+  if (built === undefined || built === null || built.fresh) {
+    const box = { w: HOME_BOX.w + 2 * CLEAR, h: HOME_BOX.h + 2 * CLEAR };
+    return { ...box, room: box };
+  }
+  const kept = boxOf(built.kept, built.w) ?? { w: 3, h: 3 };
+  return { w: kept.w + 2 * CLEAR, h: kept.h + 2 * CLEAR, room: builtNeeds(built) };
+}
+
+/** What a yard needs of a site (`ruleNeeds` of `yardRule`). */
+export const yardNeeds = (y: Yard | null): Needs => ruleNeeds(yardRule(y));
 
 /**
- * The home suggested for a yard that needs `need` (`yardNeeds`): of the home sites `taken` leaves free that fit it, those
- * whose yard box is the smallest that fits, and of those the one nearest the capital's square. A small yard so never takes
- * a site only a large one fits while a smaller one is free. The page's suggestion and the rehearsal's both.
+ * Whether a home site may hold a yard that needs `need` (`yardNeeds`): the site's box is at least what it must have, both
+ * ways, so the land maker could stand it there. A first test: the generator lays it or says why not. The take refuses
+ * `too_small` exactly where it does not, without making the site's land; the page offers only the sites it may hold.
+ */
+export const fits = (site: Size, need: Size): boolean => site.w >= need.w && site.h >= need.h;
+
+/** Whether a home site's yard box (`Site.yard`, by the gate, wholly on its own land) holds a yard with room: `room` both ways. */
+export const roomy = (site: { readonly yard: Size }, room: Size): boolean =>
+  site.yard.w >= room.w && site.yard.h >= room.h;
+
+/**
+ * The home suggested for a yard that needs `need` (`yardNeeds`): of the home sites `taken` leaves free that it fits, those
+ * whose yard box holds it with room (`roomy`) first; then those whose yard box is the smallest, and of those the one
+ * nearest the capital's square. A small yard so never takes a site only a large one fits while a smaller one is free, and
+ * a large one is sent where its land has room before it is sent where the generator may refuse it. The page's suggestion,
+ * the sweep's and the rehearsal's.
  */
 export function suggestedHome(
   w: World,
-  need: { readonly w: number; readonly h: number },
+  need: Size & { readonly room?: Size },
   taken: (site: Site) => boolean,
 ): Site | undefined {
   const capital = w.towns.find((t) => t.kind === "capital") ?? w.towns[0];
   if (capital === undefined) return undefined;
   const [cx, cy] = [capital.square.x + capital.square.w / 2, capital.square.y + capital.square.h / 2];
-  const order = (s: Site): readonly [number, number] => [
+  const room = need.room ?? need;
+  const order = (s: Site): readonly [number, number, number] => [
+    roomy(s, room) ? 0 : 1,
     s.yard.w * s.yard.h,
     Math.hypot(s.x + s.w / 2 - cx, s.y + s.h / 2 - cy),
   ];
-  let best: { site: Site; by: readonly [number, number] } | undefined;
+  const before = (a: readonly number[], b: readonly number[]): boolean => {
+    const k = a.findIndex((v, i) => v !== b[i]);
+    return k >= 0 && (a[k] ?? 0) < (b[k] ?? 0);
+  };
+  let best: { site: Site; by: readonly [number, number, number] } | undefined;
   for (const site of w.sites) {
     if (site.kind !== "home" || taken(site) || !fits(site, need)) continue;
     const by = order(site);
-    if (best === undefined || by[0] < best.by[0] || (by[0] === best.by[0] && by[1] < best.by[1])) best = { site, by };
+    if (best === undefined || before(by, best.by)) best = { site, by };
   }
   return best?.site;
 }

@@ -2,7 +2,7 @@ import { describe, expect, it } from "bun:test";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
-import { fits, suggestedHome, yardNeeds, yardRule } from "@sequoia-leaf/country";
+import { fits, roomy, suggestedHome, yardNeeds, yardRule } from "@sequoia-leaf/country";
 import { siteLandText, yardLays } from "@sequoia-leaf/country/world";
 import * as F from "@sequoia-leaf/factory";
 import { staged } from "@sequoia-leaf/factory/test/yards.ts";
@@ -23,6 +23,8 @@ function spread(n: number): typeof homes {
 }
 // The home sites the tests lay yards on: 12 of them; every one with FITS_ALL=1, for whoever changes the generator.
 const sampled = process.env["FITS_ALL"] === "1" ? homes : spread(12);
+// Where the take is asked of six yards in turn, 8 of them: the generator is tried on each site a yard fits.
+const agreeing = sampled === homes ? homes : spread(8);
 /** How long a test that lays yards on them may take. */
 const LIMIT = sampled === homes ? 600_000 : 30_000;
 
@@ -54,16 +56,16 @@ function reaching(reached: string): F.Yard {
 }
 
 describe("a home site holds a yard (`fits`)", () => {
-  it("by its yard box against what a yard needs: room for what it built and all the land it owns", () => {
-    const needs = SIZES.map((s) => yardNeeds(reaching(s.reached)));
-    // More land owned, never a smaller box.
+  it("by its box against what a yard must have, what it built with its clearance; with room, all the land it owns too", () => {
+    const needs = SIZES.map((s) => yardNeeds(reaching(s.reached)).room);
+    // More land owned, never a smaller room.
     expect(needs.every((n, k) => k === 0 || n.w * n.h >= (needs[k - 1]?.w ?? 0) * (needs[k - 1]?.h ?? 0))).toBe(true);
-    expect(yardNeeds(null)).toEqual({ w: 56, h: 44 });
+    expect(yardNeeds(null)).toEqual({ w: 56, h: 44, room: { w: 56, h: 44 } });
     expect(homes.every(({ site }) => fits(site, yardNeeds(null)))).toBe(true);
   });
 
-  // The take answers `too_small` exactly where `fits` says no, and everywhere it says yes makes the site's land and sets the
-  // yard on it: a site whose box holds the stamp but whose land maker refuses it would break the contract the page relies on.
+  // The take answers `too_small` exactly where `fits` says no. Where the site's yard box holds the yard with room (`roomy`)
+  // it makes the site's land and sets the yard on it; elsewhere that fits, the generator lays it or says why not.
   for (const size of SIZES)
     it(
       `agrees with the take on every home site for a yard that reached ${size.reached.split(" ").length} plots past the homestead`,
@@ -71,13 +73,14 @@ describe("a home site holds a yard (`fits`)", () => {
         const y = reaching(size.reached);
         const text = F.encode(y);
         const need = yardNeeds(y);
-        // Where it fits, laid; or, all or held (12-11, the lead), refused for want of room for the plots it could buy, each
-        // of which is carried whole or not at all.
+        // Where it has room, laid; or, all or held (12-11, the lead), refused for want of room for the plots it could buy,
+        // each of which is carried whole or not at all.
         const whole = /could buy/;
-        const apart = sampled.flatMap(({ site, place }) => {
+        const apart = agreeing.flatMap(({ site, place }) => {
           const took = placing(ground, site, place, text, new Map());
           const said = "refused" in took ? took.refused : "placed";
-          const held = "refused" in took && took.refused === "no_room" && whole.test(took.why);
+          const room = roomy(site, need.room);
+          const held = "refused" in took && took.refused === "no_room" && (!room || whole.test(took.why));
           return said === (fits(site, need) ? "placed" : "too_small") || (fits(site, need) && held)
             ? []
             : [{ site: site.id, said }];
@@ -211,6 +214,40 @@ describe("a home's card asks the generator (whether a yard lays where `fits` let
         expect(answers.map((a) => a.card)).toEqual(answers.map((a) => a.move));
         expect(answers.map((a) => a.card === null)).toEqual([false, true]);
       }
+    },
+    LIMIT,
+  );
+});
+
+describe("the largest yards can move home (12-12: a tester's yard fitted no free home by its box)", () => {
+  it(
+    "a yard of the whole guild land, laid on a home by the sweep, is offered another estate that the move lays",
+    () => {
+      const at = (id: string) => {
+        const h = homes.find((k) => String(k.site.id) === id);
+        if (h === undefined) throw new Error(`no site ${id}`);
+        return h;
+      };
+      const home = at("188");
+      const swept = relaid({ ground, ...home }, F.encode(reachingFirst(F.LAND.plots.length)), new Map());
+      if ("refused" in swept) throw new Error(swept.why);
+      const land = F.landFromRecord(swept.record.body, swept.record.id);
+      const y = land === null ? null : F.decode(swept.text, new Map([[swept.record.id, land]]));
+      if (y === null) throw new Error("the swept yard does not read");
+      const there = at("189");
+      const took = placing(
+        ground,
+        there.site,
+        there.place,
+        swept.text,
+        new Map([[swept.record.id, swept.record.body]]),
+      );
+      // The card offers it (`fits`), its check lays it (`yardLays`), and the move does.
+      expect([
+        fits(there.site, yardNeeds(y)),
+        yardLays(ground, there.site, there.place, y),
+        "refused" in took ? took.why : null,
+      ]).toEqual([true, null, null]);
     },
     LIMIT,
   );
