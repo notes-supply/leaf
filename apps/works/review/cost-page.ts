@@ -125,7 +125,40 @@ function add(s: Sample, row: FrameRow): void {
 
 const px = () => yard().view().z * 16;
 
-const tiles = { start: 0, firstMs: -1, kept: false, warm: 0, warmLive: 0, streak: 0, waitMs: 0, draws: 0, live: 0 };
+const tiles = {
+  worstWarm: 0,
+  slowWarm: 0,
+  lastSlow: 0,
+  start: 0,
+  firstMs: -1,
+  kept: false,
+  warm: 0,
+  warmLive: 0,
+  streak: 0,
+  waitMs: 0,
+  draws: 0,
+  live: 0,
+};
+// The callback requested at preload can get lost in a new Firefox iframe. Arm the gap
+// recorder on the actual zoom request, after the frame is visible.
+function startZoom(): void {
+  tiles.start = performance.now();
+  let previous = tiles.start;
+  const frame = () => {
+    if (tiles.waitMs) return;
+    const now = performance.now();
+    const gap = now - previous;
+    previous = now;
+    tiles.worstWarm = Math.max(tiles.worstWarm, gap);
+    if (gap > 50) {
+      tiles.slowWarm++;
+      tiles.lastSlow = now - tiles.start;
+    }
+    requestAnimationFrame(frame);
+  };
+  requestAnimationFrame(frame);
+}
+
 function tileDraw(baked: boolean | null): void {
   if (!tiles.start) return;
   if (tiles.waitMs) {
@@ -221,7 +254,7 @@ async function ready(settle: number): Promise<{ facts: PlayerFacts; opened: numb
 
 let done = false;
 let steps = 0;
-async function out(only: number | null, diagnose = false, checkTiles = false): Promise<boolean> {
+async function out(only: number | null, diagnose = false, checkTiles = false, from = 0): Promise<boolean> {
   if (diagnose) {
     // Uncapped SwiftShader can queue seconds of frames in one burst. A knockout measures
     // throughput with a one-pixel readback per frame. Never sync production timing runs.
@@ -237,18 +270,21 @@ async function out(only: number | null, diagnose = false, checkTiles = false): P
   if (done) return false;
   for (let i = 0; i < 50; i++) {
     const was = px();
+    if (from && was === from) await sleep(8000);
     yard().zoom(-1);
-    if (checkTiles && only === px()) tiles.start = performance.now();
+    if (checkTiles && only === px()) startZoom();
     if (!diagnose) await sleep(350);
     if (px() === was) break;
     steps++;
     if (only !== null && px() !== only) continue;
     if (checkTiles) {
+      if (from && was !== from) throw Error("The preceding zoom was " + was + ", expected " + from);
       if (!tiles.start) throw Error("Zoom did not step immediately");
       while (performance.now() - tiles.start < 8000 || tiles.warm === 0 || (tiles.kept && tiles.streak < 12)) {
         if (performance.now() - tiles.start > 20000) throw Error("Map never settled " + JSON.stringify(tiles));
         await sleep(100);
       }
+      if (!tiles.worstWarm) throw Error("No animation frames during zoom");
     } else if (px() >= 2 && px() <= 8) await sleep(1600);
     done = only !== null;
     return true;

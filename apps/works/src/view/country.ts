@@ -660,11 +660,9 @@ const keptBox = (tx: number, ty: number, at: number): Box => {
   return { x: tx * span, y: ty * span, w: span, h: span };
 };
 
-/**
- * `?country=live`: the country below 8 pixels a tile drawn live every frame, as before it was kept (`kept-below.ts`):
- * for one release, for a card that cannot be proven here.
- */
-const LIVE_BELOW = typeof location !== "undefined" && new URLSearchParams(location.search).get("country") === "live";
+/** Below 8 pixels a tile, `?country=gradual` makes a few tiles per frame even on a zoom step.
+ * `?country=live` draws without kept tiles. Both are available for cards we cannot try here. */
+const BELOW = typeof location === "undefined" ? null : new URLSearchParams(location.search).get("country");
 
 /** What is painted into the kept tiles below 8 pixels a tile over the ground (the map's marks), and what it is painted for (`key`). */
 export interface Bake {
@@ -1341,7 +1339,7 @@ export class CountryView {
     set: (p: WebGLProgram, c?: Camera, w?: number, h?: number) => void,
     holds: boolean,
   ): boolean {
-    if (LIVE_BELOW || !this.#tilesOn) return false;
+    if (BELOW === "live" || !this.#tilesOn) return false;
     const gl = this.#gl;
     const v = below(cam, w, h, this.#below);
     const { tx0, tx1, ty0, ty1 } = v.span;
@@ -1354,14 +1352,16 @@ export class CountryView {
     const until = this.#rate.until(now);
     const most = this.#rate.allow(now, TILES_A_FRAME_BELOW, cam.scale);
     const key = this.#keyOf(v, wide);
-    // A zoom easing, or a camera moving by parts of a pixel, wants new tiles every frame: none are made for it, and
-    // those kept stay, till a frame comes on the same key as the last.
+    // A zoom step changes scale once. The page eases the picture with CSS at that scale. Make the visible
+    // tiles in place of the first live draw, or every frame pays for the whole map again until the last
+    // tile is ready. A camera moving by parts of a pixel still waits for its key to settle.
     const still = key === this.#lowKey || key === this.#lastKey;
     this.#lastKey = key;
-    if (!still) return false;
+    const step = this.#at !== v.at && BELOW !== "gradual";
+    if (!still && !step) return false;
     // A still frame, or one dragged by whole pixels within its tiles, plans nothing: the last plan, as it was.
     const book = this.#bookOf(k);
-    const planned = plan(book, key, v.span, most);
+    const planned = plan(book, key, v.span, step ? gw * gh : most);
     // The 8 step's own let go of these as it comes back (`#fromKept`), and these of its.
     this.#lowKey = book.key;
     this.#at = v.at;
@@ -1372,7 +1372,7 @@ export class CountryView {
     for (let n = 0; n < make.length; n++) {
       const t = make[n];
       if (t === undefined) continue;
-      if (made > 0 && performance.now() > until) {
+      if (!step && made > 0 && performance.now() > until) {
         // Out of the frame's time: given back, made in a later frame.
         k.at.delete(keyOf(t.tx, t.ty));
         k.free.push(t.layer);
