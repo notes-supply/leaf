@@ -1,0 +1,9 @@
+{
+  "id": "move-only-where-it-fits",
+  "at": "2026-12-12T10:53Z",
+  "title": "the move button checks first",
+  "lines": [
+    "a free home's card now checks whether your yard really lays there before offering Move.",
+    "it says \"Seeing if your yard fits here…\" for a moment. If the yard doesn't lay, you get the reason and no button."
+  ]
+}
