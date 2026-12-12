@@ -34,6 +34,12 @@ function withLaunches(y: F.Yard): F.Yard {
   return y;
 }
 
+/** A yard with clocks unlocked both ways and three overclock slots, as no content gives yet (`clocks.ts`), until a goal reopens it. */
+function clocksOpen(y: F.Yard): F.Yard {
+  y.open = { ...y.open, underclock: true, overclock: true, slots: 3 };
+  return y;
+}
+
 /**
  * The commands told from a tick by where their owner was last there (`seen`, which every command
  * moves) alone (`hand.ts`): each changes only what ticks change too. What rides a line, and what a
@@ -62,6 +68,7 @@ describe("random play", () => {
     ["a yard at tier 3", () => F.create({ seed: 13, tier: 3 })],
     ["a yard with tier 4 done", () => F.create({ seed: 14, tier: 5 })],
     ["a yard with tier 5's research done", () => F.create({ seed: 15, tier: 6 })],
+    ["a yard at tier 6, clocks unlocked", () => clocksOpen(F.create({ seed: 21, tier: 6 }))],
     ["a yard with tier 6's research done", () => F.create({ seed: 16, tier: 7 })],
     ["a yard with tier 7's research done", () => F.create({ seed: 17, tier: 8 })],
     ["a yard with tier 8's research done", () => F.create({ seed: 18, tier: 9 })],
@@ -153,6 +160,7 @@ describe("what a visitor is told", () => {
     ["a yard at tier 3", () => F.create({ seed: 23, tier: 3 }), true],
     ["a yard with tier 4 done", () => F.create({ seed: 24, tier: 5 }), true],
     ["a yard with tier 5's research done", () => F.create({ seed: 25, tier: 6 }), true],
+    ["a yard at tier 6, clocks unlocked", () => clocksOpen(F.create({ seed: 27, tier: 6 })), true],
     ["a yard with tier 10 done, launches to spend", () => withLaunches(F.create({ seed: 26, tier: 11 })), true],
     ["a delivering yard, its board filled", boardFilled, true],
     ["a yard clearing a plot, all it wants delivered", clearingFilled, true],
@@ -173,6 +181,8 @@ describe("what a visitor is told", () => {
       const shown = F.readView(F.FACTORY.visit?.(y, ctx(now)));
       const copy = shown && F.decode(shown.yard, y.land);
       if (!copy) throw new Error("the visit does not read");
+      // Clocks unlocked on both alike, as the content will unlock them.
+      if (y.open.overclock) clocksOpen(copy);
       let done = 0;
       for (let batch = 0, batches = away ? 400 : 120; batch < batches; batch++) {
         // Time passes between batches; once in a while the owner is away past the time the yard runs unwatched.
@@ -228,6 +238,9 @@ describe("what a visitor is told", () => {
         const handed = ready ? [{ do: "handClearing", plot: F.plotName(F.LAND, ready.plot), start: ready.start }] : [];
         // The board set a tier back, and forward again twenty batches on.
         const backed = batch % 20 === 12 ? [{ do: "boardBack", back: Math.floor(batch / 20) % 2 }] : [];
+        // A machine's clock set where the yard may, to 150% and to 50% by turns.
+        const clockAt = batch % 20 === 19 && y.open.overclock ? y.kind.findIndex((k) => F.hasClock(k)) : -1;
+        const clocked = clockAt >= 0 ? [{ do: "clock", tiles: [clockAt], n: batch % 40 === 19 ? 3 : 1, d: 2 }] : [];
         // A belt line with something on it cleared.
         const riding =
           batch % 20 === 17 ? y.item.findIndex((n, i) => n !== F.NONE && F.carries(y.kind[i] ?? F.NONE)) : -1;
@@ -276,6 +289,7 @@ describe("what a visitor is told", () => {
             ...allBut,
             ...sized,
             ...cleared,
+            ...clocked,
             ...raised,
             ...sent,
             ...bought,

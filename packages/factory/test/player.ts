@@ -11,6 +11,15 @@ import { buying, delivering, must, walked } from "./yards.ts";
 type Rec = Record<string, unknown>;
 /** The places for blueprints random play picks from: as many as any yard had when its replays were kept (`replayed.ts`). */
 const PLACES = 6;
+/** The clocks a player told to name everything sets: under 100%, back to it, and over it by one to three slots. */
+const CLOCKS = [
+  { n: 1, d: 3 },
+  { n: 37, d: 40 },
+  { n: 1, d: 1 },
+  { n: 3, d: 2 },
+  { n: 7, d: 4 },
+  { n: 5, d: 2 },
+] as const;
 
 /**
  * How many things, nodes and pieces of research random play names in its commands (`command`): those
@@ -245,7 +254,10 @@ export class Player {
         const made = (F.MADE_BY[y.kind[F.at(y, m.x, m.y)] ?? F.NONE] ?? [])
           .filter((r) => r.out < this.names.items)
           .map((r) => F.itemName(r.out));
-        return { do: "recipe", item: this.r() < 0.1 ? null : this.pick(this.r() < 0.7 ? made : things), ...m };
+        // Or for a player told to name everything, now and then its clock set (`clocks.ts`): the same draws either way.
+        const r = this.r();
+        if (this.every && r >= 0.9) return { do: "clock", tiles: [F.at(y, m.x, m.y)], ...this.pick(CLOCKS) };
+        return { do: "recipe", item: r < 0.1 ? null : this.pick(this.r() < 0.7 ? made : things), ...m };
       }
       case 13: {
         // Set to a thing, or to none; now and then flipped to one side or the other, or for a player
