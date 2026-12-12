@@ -598,8 +598,6 @@ a test that it reads no field of one. `tierName` is what a tier is called ("Tier
 `content/tiers.ts`; `TOOL_INFO` what each tool is called and does; `numeral` a grade as it is written.
 Nothing in the rules reads any of this: what a yard may do is `openOf` and `locked`.
 
-The research table's `what` lines are written by hand and say nothing these sentences do not.
-
 ## What a piece is doing, for a screen
 
 `condition` is the one place a piece's state, and whether it is in trouble, is decided: a number
