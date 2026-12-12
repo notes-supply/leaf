@@ -34,7 +34,7 @@ import {
   rideTo,
   ROOM_MARGIN,
   SEEING,
-  shareLine,
+  shareOf,
   signOf,
   statusOf,
   suggestHome,
@@ -169,7 +169,15 @@ describe("what the card offers", () => {
   test("a town: its free home sites of all, and Go to the square unless the trap is there", () => {
     const homes = world.sites.filter((s) => s.town === town.id && s.kind === "home").length;
     const c = at(NONE, { town: town.id });
-    expect(cardOf(c)?.lines[0]).toBe(`${homes} of ${homes} home sites free.`);
+    expect(cardOf(c)?.town).toEqual({
+      homes: { free: homes, of: homes },
+      away: rideTo(c, town.node),
+      riding: false,
+      order: null,
+    });
+    const empty = { town: world.towns.indexOf(town), order: null, next: null, filled: 0, paid: null };
+    expect(cardOf({ ...c, boards: [empty] })?.town?.order).toBeNull();
+    expect(cardOf(at(NONE, { town: capital.id }))?.town?.away).toBe(0);
     expect(labels(c)).toEqual(["Go to the square"]);
     expect(labels(at(NONE, { town: capital.id }))).toEqual([]);
   });
@@ -212,16 +220,19 @@ describe("what the card offers", () => {
       paid: null,
     };
     const card = cardOf({ ...at(NONE, { town: town.id }), boards: [board], many });
-    expect(card?.bar).toEqual({ done: 35, of: 60 });
-    expect(card?.lines.slice(0, 7)).toEqual([
-      "Order 3 wants 40 pipes and 20 pots. No deadline.",
-      "So far: 30 of 40 pipes, 5 of 20 pots. 3 members have given.",
-      "You have given 10 pipes. Each member gives at most 10 pipes and 5 pots.",
-      "Pays 1,000 Coins when it fills, shared by what each member gave.",
-      "Your share so far: up to 166 Coins. Up to 250 if you give all you can.",
-      "Next: 400 planks.",
-      "Orders filled here: 2.",
-    ]);
+    expect(card?.town?.order).toEqual({
+      n: 3,
+      bar: { done: 35, of: 60 },
+      members: 3,
+      filled: 2,
+      goods: [
+        { item: "pipe", name: "pipes", want: 40, given: 30, yours: 10, cap: 10 },
+        { item: "pot", name: "pots", want: 20, given: 5, yours: 0, cap: 5 },
+      ],
+      pay: 1_000,
+      share: { now: 166, most: 250 },
+      next: [{ item: "plank", name: "planks", count: 400 }],
+    });
   });
 });
 
@@ -238,19 +249,15 @@ describe("what an order pays you", () => {
   };
 
   test("says your share of what you gave so far and of all you may give, by the rule Leaf pays by", () => {
-    expect(shareLine(order)).toBe("Your share so far: up to 141 Coins. Up to 352 if you give all you can.");
+    expect(shareOf(order)).toEqual({ now: 141, most: 352 });
   });
 
-  test("a member who has given nothing sees only the most", () => {
-    expect(shareLine({ ...order, given: {}, members: 0, yours: {} })).toBe(
-      "Your share: up to 352 Coins if you give all you can.",
-    );
+  test("a member who has given nothing can see what is possible", () => {
+    expect(shareOf({ ...order, given: {}, members: 0, yours: {} })).toEqual({ now: 0, most: 352 });
   });
 
-  test("a member who has given all they may is told so; more than the cap counts no more", () => {
-    expect(shareLine({ ...order, yours: { ingot: 200, gear: 88, hamper: 58 } })).toBe(
-      "Your share: up to 352 Coins. You have given all you can.",
-    );
+  test("more than the cap counts no more", () => {
+    expect(shareOf({ ...order, yours: { ingot: 200, gear: 88, hamper: 58 } })).toEqual({ now: 352, most: 352 });
   });
 });
 

@@ -19,6 +19,7 @@ import {
   PIECE_PARTS,
   plotNamed,
   plotPrice,
+  plotState,
   power,
   readCommand,
   stepTo,
@@ -178,6 +179,7 @@ declare global {
       look: (x: number, y: number) => void;
       zoom: (by: number) => void;
       plot: (id: string) => boolean;
+      forSale: () => Pt | null;
       taught: (ids: string[]) => void;
       page: (x: number, y: number) => Pt;
       /** What is riding a belt on a tile, as a card's reference, if anything. */
@@ -466,6 +468,13 @@ export function installHandles(p: Page): void {
     },
     zoom(by) {
       zoom(by, window.innerWidth / 2, window.innerHeight / 2);
+    },
+    forSale() {
+      const w = S.world;
+      const plot = w.land.plots.find((tile) => plotState(w, tile.plot).state === "for sale");
+      if (!plot) return null;
+      const i = w.land.plot.indexOf(plot.plot);
+      return { x: i % w.land.w, y: Math.floor(i / w.land.w) };
     },
     plot(id) {
       const plot = plotNamed(S.world.land, id);

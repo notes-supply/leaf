@@ -36,7 +36,7 @@ export function fullNotes(parts: readonly Part[]): HTMLElement[] {
     { hidden: true },
     ...parts.flatMap((p) => [
       el("div", "k-label", { text: p.head }),
-      el("ul", "points", {}, ...p.points.map((text) => el("li", "k-read", {}, ...noteWords(text)))),
+      el("ul", "points", {}, ...p.points.map((text) => el("li", "note-body", {}, ...noteWords(text)))),
     ]),
   );
   const toggle = button("sm blue", ["Read more"], (b) => {

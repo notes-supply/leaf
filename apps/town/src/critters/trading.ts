@@ -444,7 +444,13 @@ export function makeTrades(h: TradeHost, root: HTMLElement): TradesUi {
         "cr-who",
         {},
         // "You give" where there is room, "Give" on a narrow window.
-        el("b", "cr-name k-grow", {}, el("span", "cr-you", { text: "You " }), side === "mine" ? "give" : "take"),
+        el(
+          "b",
+          "cr-name k-grow",
+          {},
+          el("span", "cr-you", { text: side === "mine" ? "You give" : "You take" }),
+          el("span", "cr-verb", { text: side === "mine" ? "Give" : "Take" }),
+        ),
         el("span", "cr-count", { text: `${things.length} of ${most()}` }),
       ),
       nodes.length > 0 ? grid(nodes) : el("div", "k-read k-dim cr-none", { text: "Nothing yet." }),

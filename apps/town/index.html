@@ -306,6 +306,9 @@
       .quest .more > .k-label {
         color: #6a2a7c;
       }
+      .quest .note-body {
+        font: var(--f-news);
+      }
       .quest .points {
         display: flex;
         flex-direction: column;
@@ -513,7 +516,6 @@
         margin: calc(var(--u) * 4) 0;
         padding: 0;
         border: 0;
-        font: inherit;
         caret-color: var(--k-gold-lt);
       }
       #chat .k-field:focus-visible {
@@ -543,6 +545,8 @@
       }
       #chat .line {
         all: unset;
+        font: var(--f-typed);
+        text-shadow: none;
         box-sizing: border-box;
         display: flex;
         gap: calc(var(--u) * 4);

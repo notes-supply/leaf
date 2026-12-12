@@ -875,6 +875,9 @@ button.cr-bagged {
   background: #ffc24722;
   box-shadow: inset 0 0 0 var(--u) var(--k-gold);
 }
+.cr-verb {
+  display: none;
+}
 .cr-half {
   flex: 1;
   display: flex;
@@ -1285,8 +1288,8 @@ button.cr-bagged {
   .cr-half .cr-you {
     display: none;
   }
-  .cr-half .cr-name {
-    text-transform: capitalize;
+  .cr-half .cr-verb {
+    display: inline;
   }
   /* What scrolls under the table and the sending does not show round their edges. */
   .cr-table {
@@ -1353,9 +1356,6 @@ button.cr-bagged {
   }
   .cr-about {
     grid-row: 1;
-  }
-  .cr-known .cr-form-name {
-    font: var(--f-read);
   }
   .cr-known .cr-forms .cr-pic {
     height: calc(var(--u) * 20);

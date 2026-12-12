@@ -2,7 +2,7 @@
  * A tier-2 pair of the Works: the same views at two commits, side by side at native size.
  *
  *     bun apps/works/review/pair.ts <left-ref> <right-ref> [out-dir] [--size WxH] [--yard <stage>|docks] [--serve <side>=<flags>]...
- *         [--titles] [--offers] [--cat] [--as-player] [--time [--swiftshader]] [--only <pattern>] [--borders]
+ *         [--titles] [--offers] [--cat] [--type] [--as-player] [--time [--swiftshader]] [--only <pattern>] [--borders]
  *
  * Each ref is checked out in a worktree of its own (`git worktree add --detach`), installed, its pages
  * built with its own world data, and played on a play server of its own (`apps/api/test/play.ts --world
@@ -40,6 +40,9 @@
  * yard pressed (desktop).
  * `--titles` opens the founder's gift and Account settings, then a neighbour's home with and without a title,
  * pressing the title where there is one, on a desktop and a phone.
+ * `--type` compares the kit's text in the Works, town and Critters, one browser per ref, a CSS pixel to a screen
+ * pixel. Run the whole sequence on the hall yard (the default): views share state. The extra News view tries
+ * Minecraft on the right. Each side's type.log records the card class, height, scroll distance and bottom in px.
  * `--orders` stages the towns' orders as the play server's `orders` stage does (three neighbours have given to Saltby's,
  * Tester's carts on the road there), waits for Tester's first carts to give, and opens Saltby's card on the desktop and
  * on a phone: what the order wants, has, and pays.
@@ -64,9 +67,10 @@ const given = (name: string): boolean => {
   return at >= 0;
 };
 const offers = given("--offers");
+const typeGiven = given("--type");
 const sizeAt = args.indexOf("--size");
 const yardAt = args.indexOf("--yard");
-const yardGiven = yardAt >= 0 ? (args.splice(yardAt, 2)[1] ?? "") : offers ? "hall" : "mid";
+const yardGiven = yardAt >= 0 ? (args.splice(yardAt, 2)[1] ?? "") : offers || typeGiven ? "hall" : "mid";
 /**
  * Yards staged by their text besides the stages: `docks` (`docked`: the large one with three docks at its south end);
  * and of before the world, one that built nothing but its depot, on two plots, and one owning every guild plot.
@@ -127,7 +131,7 @@ const onlyAt = args.indexOf("--only");
 const only = onlyAt >= 0 ? new RegExp(args.splice(onlyAt, 2)[1] ?? "") : null;
 const timing = given("--time");
 const cat = given("--cat");
-const playPath = offers || cat ? "/play/works-tour/tour.html" : `/play/works/${timing ? "?meter" : ""}`;
+const playPath = offers || cat || typeGiven ? "/play/works-tour/tour.html" : `/play/works/${timing ? "?meter" : ""}`;
 const thanks = given("--thanks");
 const ordersGiven = given("--orders");
 const titles = given("--titles");
@@ -849,6 +853,184 @@ function orderViews(world: WorldData, desk: { w: number; h: number; ratio: numbe
   ];
 }
 
+const act = (code: string) => ["eval", code];
+
+/** The same live cards across sizes, including actions in reach and words in narrow columns. */
+function typeViews(world: WorldData, home: number, after: boolean): View[] {
+  const shots: View[] = [];
+  const screens = [
+    { name: "desk", w: W, h: H },
+    { name: "phone", w: PHONE.w, h: PHONE.h },
+    { name: "narrow", w: 360, h: 800 },
+  ];
+  const click = (selector: string) => act(`(document.querySelector('${selector}').click(), true)`);
+  const scene = (name: string, start: unknown[] = [], each: (phone: boolean) => unknown[] = () => []) => {
+    for (const [i, s] of screens.entries()) {
+      const acts = [
+        act("document.getElementById('gutter')?.remove()"),
+        ...(i === 0 ? start : []),
+        ...each(i > 0),
+        ["wait", 450],
+        act("document.fonts.ready.then(() => true)"),
+        act(`({ scene: '${name}', width: innerWidth, text: document.body.innerText.slice(-650),
+          cards: [...document.querySelectorAll('.c-dock,.c-body,.k-info,.k-info-mid,.k-info-acts,.c-buttons,.k-body,.k-scroll')]
+            .filter(e => e.clientHeight).map(e => [e.className,e.offsetHeight,e.scrollHeight-e.clientHeight,Math.round(e.getBoundingClientRect().bottom)]),
+          overflow: [...document.querySelectorAll('.k-read,.k-d,.k-info,.c-body,.c-goods,.k-figures,.k-body,.k-tip,.k-card')]
+            .filter(e => e.clientWidth && e.scrollWidth > e.clientWidth + 1).map(e => [e.className,e.scrollWidth-e.clientWidth]) })`),
+      ];
+      shots.push({ ...s, name: `${s.name}-${name}`, what: name, ratio: 1, acts });
+    }
+  };
+  // An extra copy shows the panel's actual content box, inside both the timber and the padding.
+  const panel = (name: string, start: unknown[] = []) => {
+    scene(name, start);
+    scene(name + "-gutter", [], () => [
+      act(`(() => {
+        const card = document.querySelector('.c-dock');
+        const line = document.createElement('div');
+        line.id = 'gutter';
+        const gap = getComputedStyle(card).paddingTop;
+        line.style.cssText = 'position:absolute;pointer-events:none;z-index:2;outline:1px solid #53edff;inset:' + gap;
+        card.append(line);
+        return gap;
+      })()`),
+    ]);
+  };
+  panel("gift");
+  scene("hud", [click(".c-gift .c-buttons button"), ["move", 1, 1]]);
+  scene("tip", [], () => [
+    ["move", 1, 1],
+    [
+      "moveAt",
+      "(() => {const r = document.querySelector('#power').getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2}})()",
+    ],
+  ]);
+  scene("cat", [["move", 1, 1], click("#cat")]);
+  const card = (tile: string) => (phone: boolean) => {
+    const point = `(() => { const {x,y} = ${tile}; return works.page(x,y) })()`;
+    return [
+      act(`(works.close(), (({x,y}) => works.look(x,y))(${tile}), true)`),
+      ["wait", 500],
+      ...(phone
+        ? [
+            ["finger", "down", point],
+            ["wait", 60],
+            ["finger", "up", point],
+          ]
+        : [["tapAt", point]]),
+    ];
+  };
+  scene("piece", [["key", "Escape"]], card("works.where('mill')[0]"));
+  scene("plot", [], card("works.forSale()"));
+  const saltby = world.towns.find((t) => t.name === "Saltby");
+  if (!saltby) throw new Error("no Saltby");
+  const { x, y } = middle(saltby.square);
+  panel("order", [
+    act(`(works.close(), worksCountryAt(${x},${y}), true)`),
+    ["wait", 2500],
+    ["tapAt", `worksScreenAt(${x},${y})`],
+  ]);
+  const site = world.sites.find((s) => s.id === home);
+  if (!site) throw new Error("no home");
+  const yard = middle(site.yard);
+  panel("home", [
+    click(".c-dock .c-head button"),
+    act(MAP),
+    ["wait", 2500],
+    ["look", `worksCountryAt(${yard.x}, ${yard.y})`, 4],
+    ["wait", 1500],
+    ["tapAt", `worksScreenAt(${yard.x}, ${yard.y})`],
+  ]);
+  // The next order's second good, on the full map where the yard's controls are put away.
+  scene("next", [act(`worksTownCard(${world.towns.indexOf(saltby)})`)], (phone) => {
+    if (!after) return [];
+    const point = `(() => { const r = document.querySelectorAll('.c-next .k-link')[1].getBoundingClientRect();
+      return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`;
+    return [
+      act("(document.querySelector('.k-info.pinned .k-info-x')?.click(), true)"),
+      ...(phone
+        ? [
+            ["finger", "down", point],
+            ["wait", 60],
+            ["finger", "up", point],
+          ]
+        : [["moveAt", point]]),
+    ];
+  });
+  // Use the town tour's real opponents and parties, up to its first reload.
+  const battles: unknown[][] = JSON.parse(readFileSync(join(repo, "apps/town/review/critters-battles.json"), "utf8"));
+  const reload = battles.findIndex(([op, code]) => op === "eval" && String(code).includes("location.reload"));
+  scene("dock", [
+    ...battles.slice(2, reload),
+    act("(setTimeout(() => location.href = '/play/town/', 30), true)"),
+    ["wait", 5000],
+    act("(document.querySelector('#arrival .k-btn')?.click(), town.skip(5), true)"),
+    ["wait", 1200],
+  ]);
+  scene("market", [act("(town.visit('market'), town.skip(6), true)")]);
+  scene("news", [act(`(town.close(), town.open('quests'), ${button("News")}.click(), true)`)]);
+  scene("news-choice", [act("document.querySelectorAll('.note-body').forEach(e => e.className = 'k-read')")]);
+  scene("settings", [act("(town.close(), true)"), ["key", "Escape"]]);
+  const draft = (words: string) =>
+    act(`(() => {
+    const field = document.querySelector('#chat .k-field');
+    field.value = '${words}';
+    return field.dispatchEvent(new Event('input', { bubbles: true }));
+  })()`);
+  scene("chat", [
+    ["key", "Escape"],
+    ["wait", 350],
+    ["key", "t"],
+    ["wait", 350],
+    draft("Who wants to walk to the Market? I have 3,000 Coins."),
+    ["key", "Enter"],
+    ["wait", 2000],
+    draft("Meet me at the fire"),
+  ]);
+  scene("party", [
+    ["key", "Escape"],
+    act("(town.critters(), true)"),
+    ["wait", 2500],
+    click("[data-tab=hollow]"),
+    ["wait", 350],
+    click("[data-keep=edit-party]"),
+  ]);
+  scene("result", [
+    ["media", "prefers-reduced-motion", "reduce"],
+    click("[data-tab=battles]"),
+    ["wait", 500],
+    click(".cr-finds .k-btn.wide"),
+    ["wait", 2000],
+  ]);
+  for (const w of [W, 1920]) {
+    shots.push({
+      name: `letters-${w}`,
+      what: "Regular, name and heading",
+      w,
+      h: w === W ? H : 1080,
+      ratio: 1,
+      acts: [
+        act(`(() => {
+          const box = document.createElement('section');
+          box.className = 'k-panel k-col';
+          box.style.cssText = 'position:fixed;inset:30px auto auto 30px;z-index:500';
+          for (const cls of ['k-read','k-name','k-title big']) {
+            const row = document.createElement('div');
+            row.className = cls;
+            row.textContent = 'CO OC WH HW MW mm 1,234,567,890';
+            box.append(row);
+          }
+          document.getElementById('sample')?.remove();
+          box.id = 'sample';
+          document.body.append(box);
+          return document.fonts.ready.then(() => box.getBoundingClientRect().toJSON());
+        })()`),
+      ],
+    });
+  }
+  return shots;
+}
+
 /** The sites `--sites` names, as this checkout's world has them. */
 function closeInSites(): WorldData["sites"] {
   if (closeIn.length === 0) return [];
@@ -1057,7 +1239,7 @@ async function drive(base: string, vs: readonly View[], dir: string, tour: reado
   for (const v of vs)
     steps.push(
       ["size", v.w, v.h, v.ratio],
-      ["wait", 800],
+      ["wait", typeGiven ? 350 : 800],
       ...(v.fresh
         ? [...afresh(playPath), ["wait", timing ? 100 : 2000], ["eval", timing ? OPENED : SHOWN], ["wait", 8000]]
         : []),
@@ -1118,6 +1300,7 @@ async function drive(base: string, vs: readonly View[], dir: string, tour: reado
     drove.exited,
   ]);
   if (code !== 0) throw new Error(`drive.ts failed:\n${said}\n${err}`.slice(-4000));
+  if (typeGiven) writeFileSync(join(dir, "type.log"), said);
   let renderer = "?";
   let view = "";
   const scales = new Map<string, number>();
@@ -1152,7 +1335,8 @@ async function take(s: (typeof sides)[number]): Promise<{ vs: View[]; taken: Tak
   try {
     console.log(`${s.side}: ${s.ref} ${s.sha.slice(0, 8)}: install and build`);
     run(["bun", "install", "--frozen-lockfile"], tree);
-    if (offers || cat) {
+    if (typeGiven) run(["bun", "packages/kit/tools/build-pages.ts", site], tree);
+    if (offers || cat || typeGiven) {
       // Both refs get the same tour handles, each calling that ref's own cards.
       const handles = "apps/works/review/handles.ts";
       copyFileSync(join(repo, handles), join(tree, handles));
@@ -1160,10 +1344,11 @@ async function take(s: (typeof sides)[number]): Promise<{ vs: View[]; taken: Tak
     } else run(["bun", "packages/kit/tools/build-pages.ts", site], tree);
     const port = freePort();
     const base = `http://127.0.0.1:${port}`;
-    const admin = thanks ? ["--admin"] : [];
-    const crowd = homes > 0 ? ["--crowd", String(homes)] : [];
+    const flags = thanks ? ["--admin"] : typeGiven ? ["--talk"] : [];
+    const size = Math.max(homes, typeGiven ? 3 : 0);
+    const crowd = size > 0 ? ["--crowd", String(size)] : [];
     server = Bun.spawn(
-      ["bun", "apps/api/test/play.ts", String(port), site, "--world", "14", ...admin, ...crowd, ...serve[s.side]],
+      ["bun", "apps/api/test/play.ts", String(port), site, "--world", "14", ...flags, ...crowd, ...serve[s.side]],
       {
         cwd: tree,
         env,
@@ -1218,7 +1403,11 @@ async function take(s: (typeof sides)[number]): Promise<{ vs: View[]; taken: Tak
     const home = placed(made);
     if (home === null) throw new Error(`no home taken: ${JSON.stringify(made)}`);
     if (thanks) await stageThanks(base);
-    if (ordersGiven) {
+    if (typeGiven) {
+      await stage("world", [{ founder: true }]);
+      await stage("town", [{ fresh: true }, { coins: 3000 }]);
+    }
+    if (ordersGiven || typeGiven) {
       console.log(`orders staged: ${JSON.stringify(await stage("orders", []))}`);
     }
     // The crowd's homes, a town's free sites at a time until it is full; past the last town, none.
@@ -1245,17 +1434,19 @@ async function take(s: (typeof sides)[number]): Promise<{ vs: View[]; taken: Tak
     };
     const all = titles
       ? await titleHomes()
-      : ordersGiven
-        ? orderViews(world, { w: W, h: H, ratio: 1 })
-        : offers
-          ? offerViews()
-          : timing
-            ? looks.length > 0
-              ? timedLooks()
-              : timedViews()
-            : asPlayer
-              ? yardViews(world, home)
-              : views(world, home);
+      : typeGiven
+        ? typeViews(world, home, s.side === "right")
+        : ordersGiven
+          ? orderViews(world, { w: W, h: H, ratio: 1 })
+          : offers
+            ? offerViews()
+            : timing
+              ? looks.length > 0
+                ? timedLooks()
+                : timedViews()
+              : asPlayer
+                ? yardViews(world, home)
+                : views(world, home);
     // Only the PR's page has the hooks a drag aims by; main's may not.
     const wanted = all.filter((v) => only === null || only.test(v.name));
     const vs = s.side === "left" ? wanted.filter((v) => v.pan === undefined && v.mine === undefined) : wanted;
