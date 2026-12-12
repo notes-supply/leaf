@@ -182,6 +182,8 @@ export function clockSection(first: ClockView): ClockSection {
     });
     const f: Field = { input, says, asks };
     const typing: { over: () => void } = { over: () => undefined };
+    // A card put away with the field still typed in tells the field nothing: the layer goes with the field's own scope.
+    own.hold(() => typing.over());
     own.on(input, "focus", () => {
       const now = says(s.draft ?? shared(s.view), reading(s.view, s.draft));
       input.value = now === null ? "" : typed(now);
