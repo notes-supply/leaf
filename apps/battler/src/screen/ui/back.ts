@@ -40,20 +40,25 @@ export function backCard(go: BackAsks, run: RunView): HTMLElement {
       "mode-head",
       {},
       boss.kind ? figPic(portrait(boss.kind)) : null,
-      el("div", "k-col tight", {}, el("h2", "k-title big", { text: courseName("wilds") })),
+      el(
+        "div",
+        "k-col tight",
+        {},
+        el("h2", "k-title big", { text: courseName("wilds") }),
+        el(
+          "div",
+          "k-info-stats listed",
+          {},
+          ...lines.facts.map(([label, value]) =>
+            el("span", "k-info-stat", {}, el("span", "k-label", { text: label }), el("b", "", { text: value })),
+          ),
+        ),
+      ),
     ),
     el(
       "div",
       "mode-opts k-col",
       {},
-      el(
-        "div",
-        "k-info-stats listed",
-        {},
-        ...lines.facts.map(([label, value]) =>
-          el("span", "k-info-stat", {}, el("span", "k-label", { text: label }), el("b", "", { text: value })),
-        ),
-      ),
       ...(named.length > 0 ? named.map((rule) => ruleRow(rule, "k-d")) : [el("p", "k-d", { text: lines.rule })]),
     ),
     el(
