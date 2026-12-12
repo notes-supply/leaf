@@ -1528,7 +1528,7 @@ function crownOn(
       let [best, score] = [-1, -Infinity];
       for (const j of edgeOf) {
         const has = besideOf(j, g.w, g.h, by).filter((k) => k >= 0 && claim[k] === c).length;
-        const here = has + (regionAt[j] === c ? 2 : 0) - keyOf(j) / 8 - j * 1e-9;
+        const here = has + (regionAt[j] === c ? 2 : 0) - keyOf(j) / 4 - j * 1e-9;
         if (here > score) [best, score] = [j, here];
       }
       edgeOf.delete(best);
