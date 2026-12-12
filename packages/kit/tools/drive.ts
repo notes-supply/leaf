@@ -235,10 +235,22 @@ const off = (scale: number, want: number): number => (want > 0 ? Math.abs(Math.l
 /** The wheel turned over the place a step at a time, to the step nearest `want` (`["look", …]`). */
 async function lookTo(expression: string, want: number): Promise<void> {
   // A step eases in over a moment; the next is only taken, and the scale only read, after it.
+  // Each step read once it has landed: the scale moved off the one before, then the same over two reads 250 ms apart
+  // (3 s at most). A fixed read 400 ms after the wheel stopped short of the step asked on a page slow to draw.
   const turn = async (x: number, y: number, dy: number): Promise<{ x: number; y: number; scale: number }> => {
+    const before = await looked(expression);
     await wheel(x, y, dy);
-    await Bun.sleep(400);
-    return looked(expression);
+    const until = Date.now() + 3000;
+    let last = before;
+    for (;;) {
+      // oxlint-disable-next-line no-await-in-loop -- read again until the step has landed
+      await Bun.sleep(250);
+      // oxlint-disable-next-line no-await-in-loop -- read again until the step has landed
+      const now = await looked(expression);
+      const held = now.scale === last.scale && now.x === last.x && now.y === last.y;
+      if ((now.scale !== before.scale && held) || Date.now() > until) return now;
+      last = now;
+    }
   };
   let at = await looked(expression);
   for (let n = 0; n < 64 && off(at.scale, want) > 1e-3; n++) {
