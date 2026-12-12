@@ -15,7 +15,7 @@ export const breaker = kind({
     cost: 2000,
     draw: 20,
     gives: 0,
-    what: "Breaks salvage into copper, ingots, glass, slag and gears: 8, 5, 3, 3 and 1 of every 20. They leave one at a time, mixed. It stops while the next one cannot leave.",
+    what: "Breaks salvage into copper, ingots, glass, slag and gears. They leave one at a time, mixed. It stops while the next one cannot leave.",
   },
   graded: true,
   holds: true,

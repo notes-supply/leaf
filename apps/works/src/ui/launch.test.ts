@@ -96,6 +96,7 @@ test("the charger's card says it charges 60, 90 and 120 cells a minute at its gr
   expect(rowsOf(rows)).toEqual([
     ["Charges", [`${itemRef(CHARGED.plain)} `, `${itemRef(ONE)} `, `${itemRef(TWO)} `]],
     ["Gives", [`${itemRef(THREE)} `]],
+    ["Loses a bar, wherever it is, every", [`${itemRef(THREE)} 1 min`]],
   ]);
 });
 

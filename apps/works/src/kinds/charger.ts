@@ -8,9 +8,9 @@
  * Its card says what it charges a minute, as the rules' `rateOf` gives it standing, and how long until
  * every charged cell loses a bar.
  */
-import { CHARGED, isItem, kind, makes, outsAs, secondsTo } from "@sequoia-leaf/factory";
+import { CHARGED, isItem, kind, makes, outsAs, secondsTo, TICK_MS } from "@sequoia-leaf/factory";
 import type { Block, Row, Stat } from "@sequoia-leaf/kit/card.ts";
-import { perMinute } from "@sequoia-leaf/kit/say.ts";
+import { perMinute, timeText } from "@sequoia-leaf/kit/say.ts";
 
 import { chargerIcon, chargerOf, PAD, TALL } from "../art/charger.ts";
 import { LILAC } from "../art/pal.ts";
@@ -41,6 +41,10 @@ const charges = (n: number): Stat => ({ label: "Charges", value: perMinute(n) })
 const takes = (): Row[] => [
   { label: "Charges", things: CHARGED.takes.map((n) => ({ ref: itemRef(n) })) },
   { label: "Gives", things: [{ ref: itemRef(CHARGED.gives) }] },
+  {
+    label: "Loses a bar, wherever it is, every",
+    things: [{ ref: itemRef(CHARGED.gives), note: timeText((CHARGED.beat * TICK_MS) / 1000) }],
+  },
 ];
 
 /** How long until every charged cell loses a bar, as its card says it. */
