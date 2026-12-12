@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it } from "bun:test";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
-import { minecraftId, type PlayerId, playerId, PURSE_HEADER } from "@sequoia-leaf/core";
+import { minecraftId, type PlayerId, playerId, PURSE_HEADER, visitRoom } from "@sequoia-leaf/core";
 import * as F from "@sequoia-leaf/factory";
 import { staged } from "@sequoia-leaf/factory/test/yards.ts";
 import { readWorld } from "@sequoia-leaf/world";
@@ -13,6 +13,7 @@ import { PlayStore } from "../src/play/store.ts";
 import { mergeInto } from "../src/players/merge.ts";
 import { giftKey } from "../src/world/founders.ts";
 import { landsOf } from "../src/world/land.ts";
+import { LiveClient } from "./live-client.ts";
 import { fakeBackend, sessionOf, testLeaf } from "./support.ts";
 
 const alice = playerId("10000000-0000-0000-0000-000000000001");
@@ -77,6 +78,67 @@ async function open(aliceHomeless = false) {
 }
 
 describe("a founder", () => {
+  it("earns Founder on re-lay, can take it off without losing the banner, and put it back on", async () => {
+    const { leaf, relaid, send, seen } = await open();
+    await relaid(alice);
+    const home = async () => (await seen(bob)).claims.find((c) => c.player === alice);
+    const title = { id: "founder", at: T0 };
+    expect(await home()).toMatchObject({ name: "Alice", title, founder: true });
+    expect(await (await send("GET", "/v1/game/me/titles", alice)).json()).toEqual({
+      held: ["founder"],
+      worn: "founder",
+    });
+    expect((await send("DELETE", "/v1/game/me/title", alice)).status).toBe(200);
+    expect(await home()).not.toHaveProperty("title");
+    expect(await home()).toHaveProperty("founder", true);
+    await leaf.query((sql) => sql`DELETE FROM works_relaid`);
+    await relaid(alice);
+    expect(await home()).not.toHaveProperty("title");
+    expect((await send("PUT", "/v1/game/me/title/founder", alice)).status).toBe(200);
+    expect(await home()).toHaveProperty("title", title);
+  });
+
+  it("tells another player already in their yard when the title changes", async () => {
+    const { leaf, relaid, send, seen } = await open();
+    await relaid(alice);
+    const server = await leaf.serve();
+    const other = await LiveClient.open(
+      server.origin,
+      { cookie: "bob-token", origin: ORIGIN },
+      visitRoom("works", bob),
+    );
+    try {
+      await other.welcome();
+      expect((await send("DELETE", "/v1/game/me/title", alice)).status).toBe(200);
+      expect(await other.next("data")).toMatchObject({ name: "titles" });
+      expect((await seen(bob)).claims.find((c) => c.player === alice)).not.toHaveProperty("title");
+    } finally {
+      other.close();
+      await server.close();
+    }
+  });
+
+  it("cannot wear an unearned title or an award that gives no title", async () => {
+    const { leaf, send, seen } = await open();
+    await leaf.query((sql) => sql`INSERT INTO awards VALUES (${alice}, 'model-crab', ${T0})`);
+    expect(await (await send("GET", "/v1/game/me/titles", alice)).json()).toEqual({ held: [], worn: null });
+    expect((await send("PUT", "/v1/game/me/title/founder", alice)).status).toBe(409);
+    expect((await send("PUT", "/v1/game/me/title/model-crab", alice)).status).toBe(409);
+    expect((await seen(bob)).claims.find((c) => c.player === alice)).not.toHaveProperty("title");
+  });
+
+  it("keeps an explicit None through a merge and dates a shared award from the earlier win", async () => {
+    const { leaf, relaid, send, seen } = await open();
+    await relaid(alice);
+    await leaf.query((sql) => sql`INSERT INTO awards VALUES (${bob}, 'founder', ${T0 + 1})`);
+    await send("DELETE", "/v1/game/me/title", alice);
+    await leaf.run(mergeInto(alice, bob, minecraftId("b0b0b0b0-0000-4000-8000-000000000721"), T0));
+    expect((await seen(bob)).claims[0]).not.toHaveProperty("title");
+    expect(await (await send("GET", "/v1/game/me/titles", bob)).json()).toEqual({ held: ["founder"], worn: null });
+    await send("PUT", "/v1/game/me/title/founder", bob);
+    expect((await seen(bob)).claims[0]).toHaveProperty("title", { id: "founder", at: T0 });
+  });
+
   it("is a member whose yard was laid again; their home carries the mark everyone reads, for good", async () => {
     const { leaf, seen, relaid } = await open();
     await relaid(alice);
@@ -148,7 +210,9 @@ describe("a founder", () => {
     // Bob's page says the gift Alice's was paid, and pays nothing more.
     const after = await seen(bob);
     expect(after.gift).toEqual(gift);
-    expect(after.claims.filter((c) => c.player === bob)).toEqual([expect.objectContaining({ founder: true })]);
+    expect(after.claims.filter((c) => c.player === bob)).toEqual([
+      expect.objectContaining({ founder: true, title: { id: "founder", at: T0 } }),
+    ]);
     expect(
       await leaf.query((sql) => sql`SELECT count(*) AS n FROM coin_entries WHERE key LIKE ${"works:founder:%"}`),
     ).toEqual([{ n: 1 }]);

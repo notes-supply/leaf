@@ -1,4 +1,7 @@
+import { type EarnedTitle, titleOf } from "@sequoia-leaf/core";
+
 import { keepText, keptText } from "./keep.ts";
+import { ask, isRecord } from "./net.ts";
 import type { Scope } from "./scope.ts";
 
 export const SETTING_KEYS = {
@@ -145,3 +148,41 @@ class Store {
 }
 
 export const settings = new Store();
+
+// A title is kept by Leaf. Read again when Account opens, including any title earned since the page opened.
+type TitleId = EarnedTitle["id"];
+interface Titles {
+  readonly held: readonly TitleId[];
+  readonly worn: TitleId | null;
+}
+
+export function readTitles(body: unknown): Titles | null {
+  if (!isRecord(body) || !Array.isArray(body.held)) return null;
+  const held = body.held.filter((id): id is TitleId => titleOf(id) !== undefined);
+  const worn = titleOf(body.worn)?.id ?? null;
+  return { held, worn };
+}
+
+export async function titles(): Promise<Titles | null> {
+  const a = await ask("/v1/game/me/titles");
+  return a.status === 200 ? readTitles(a.body) : null;
+}
+
+export async function wearTitle(id: TitleId | null): Promise<Titles | null> {
+  const a =
+    id === null
+      ? await ask("/v1/game/me/title", { method: "DELETE" })
+      : await ask(`/v1/game/me/title/${encodeURIComponent(id)}`, { method: "PUT" });
+  return a.status === 200 ? readTitles(a.body) : null;
+}
+
+const listeners = new Set<() => void>();
+export function onTitlesChanged(fn: () => void): () => void {
+  listeners.add(fn);
+  return () => {
+    listeners.delete(fn);
+  };
+}
+export function titlesChanged(): void {
+  for (const fn of listeners) fn();
+}

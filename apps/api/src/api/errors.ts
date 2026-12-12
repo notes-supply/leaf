@@ -106,7 +106,15 @@ export class BodyTooLarge extends Schema.Error<BodyTooLarge>("BodyTooLarge")(ans
 }) {}
 
 export class Refused extends Schema.Error<Refused>("Refused")(
-  answer("not_current", "not_rerollable", "cost_changed", "insufficient_leaf", "own_camp", "no_discord"),
+  answer(
+    "not_current",
+    "not_rerollable",
+    "cost_changed",
+    "insufficient_leaf",
+    "own_camp",
+    "no_discord",
+    "title_not_held",
+  ),
   { httpApiStatus: 409 },
 ) {}
 

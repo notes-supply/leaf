@@ -1,4 +1,4 @@
-import type { PlayerId, WorldGiven } from "@sequoia-leaf/core";
+import { type AccoladeId, type PlayerId, type WorldGiven } from "@sequoia-leaf/core";
 import { landsNamed } from "@sequoia-leaf/factory";
 import { townWays } from "@sequoia-leaf/world";
 import { Context, Effect, Layer, Metric, Option, Schema } from "effect";
@@ -10,7 +10,7 @@ import { WorldRegions } from "./regions.ts";
 
 export { type Sited, WorldFile } from "./regions.ts";
 
-/** A claim, with its holder's Works `rev` and whether they are a founder (`works_founders`), read with it as a name is. */
+/** A claim, with its holder's Works `rev` and whether they hold the founder accolade, read with it as a name is. */
 const Claim = Schema.Struct({
   site: Schema.Int,
   playerId: PlayerUuid,
@@ -124,7 +124,7 @@ export class WorldClaims extends Context.Service<
         execute: () => sql`
           SELECT h.site, h.player_id AS playerId, coalesce(s.rev, 0) AS rev, f.player_id IS NOT NULL AS founder
           FROM world_homes h LEFT JOIN play_state s ON s.player_id = h.player_id AND s.game = 'works'
-          LEFT JOIN works_founders f ON f.player_id = h.player_id
+          LEFT JOIN awards f ON f.player_id = h.player_id AND f.id = ${"founder" satisfies AccoladeId}
           ORDER BY h.site
         `,
       })(undefined).pipe(Effect.orDie);

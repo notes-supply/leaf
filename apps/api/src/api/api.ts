@@ -105,6 +105,7 @@ import {
   Tally,
   ThanksShown,
   ThanksUnchanged,
+  Titles,
   TownsShown,
   Tunings,
   TuningShown,
@@ -289,6 +290,13 @@ const GameParams = { game: Schema.String };
 export class GamePeopleApi extends HttpApiGroup.make("gamePeople")
   .add(
     HttpApiEndpoint.get("me", "/me", { success: GameMe }),
+    HttpApiEndpoint.get("titles", "/me/titles", { success: Titles }),
+    HttpApiEndpoint.put("wearTitle", "/me/title/:id", {
+      params: { id: Schema.String },
+      success: Titles,
+      error: Refused,
+    }),
+    HttpApiEndpoint.delete("noTitle", "/me/title", { success: Titles, error: Refused }),
     HttpApiEndpoint.get("skin", "/skins/:uuid", {
       params: { uuid: Schema.String },
       success: Png,

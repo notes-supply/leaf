@@ -624,6 +624,13 @@ describe("a founder", () => {
     expect(cardOf(at(founders, { site: homeSite.id }))?.lines).toEqual(cardOf(at(HOME, { site: homeSite.id }))?.lines);
   });
 
+  test("wears a title beside their name only when chosen", () => {
+    const title = { id: "founder", at: 1 } as const;
+    const wearing = { ...founders, claims: founders.claims.map((c) => ({ ...c, title })) };
+    expect(cardOf(at(wearing, { site: takenSite.id }))?.lines[0]).toEqual({ name: "Bob", title });
+    expect(cardOf(at(founders, { site: takenSite.id }))?.lines[0]).toBe("Bob's home.");
+  });
+
   test("leaves the gift card however it is left, told once: closed, the card behind it shows; a press elsewhere keeps it", () => {
     const [gift, home, other] = [{ gift: 1000 }, { site: homeSite.id }, { site: takenSite.id }] as const;
     expect(nextCard(gift, null, home)).toEqual({ picked: home, told: true, shown: true });
@@ -635,7 +642,7 @@ describe("a founder", () => {
   test("is told their gift once: its pictures, the Coins it paid, a line under each, and one button", () => {
     const card = cardOf(at(founders, { gift: 12_400 }));
     expect(card?.title).toBe("A founder's gift");
-    expect(card?.lines).toEqual(["You were here before the country opened."]);
+    expect(card?.lines).toEqual(["Title: Founder"]);
     expect(card?.gift).toEqual({ coins: 12_400, says: GIFT_SAYS });
     expect(card?.buttons).toEqual([{ label: "Thanks", does: { told: true }, tone: "yes" }]);
   });

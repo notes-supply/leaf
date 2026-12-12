@@ -1,14 +1,13 @@
 // What the country's interface says and offers, worked out from what the page knows: no DOM, no clock of its own.
-import { clamp, whole } from "@sequoia-leaf/core";
+import { clamp, type PlayerName, titleOf, whole } from "@sequoia-leaf/core";
 import { fits, suggestedHome } from "@sequoia-leaf/country";
 import { countedOf, mostShareOf, untally } from "@sequoia-leaf/factory";
 import { type Site, STAND, type Stand, type Town, type World } from "@sequoia-leaf/world";
 import { go, type Ride, seconds } from "@sequoia-leaf/world/ride";
 
-export interface Claim {
+export interface Claim extends PlayerName {
   readonly site: number;
   readonly player: string;
-  readonly name: string | null;
   /** A founder's (here before the country opened): their gate flies the founder's banner, and their trap. */
   readonly founder?: boolean;
 }
@@ -130,7 +129,7 @@ export interface Button {
 export interface Card {
   readonly title: string;
   readonly under: string;
-  readonly lines: readonly string[];
+  readonly lines: readonly (string | PlayerName)[];
   readonly said: string | null;
   readonly question: string | null;
   readonly buttons: readonly Button[];
@@ -473,7 +472,9 @@ function siteCard(c: Country, site: Site, asked: Asked): Card {
         ? "Your home."
         : claim === undefined
           ? "Free."
-          : `${claim.name ?? "A member"}'s home.`;
+          : claim.title
+            ? { name: claim.name, title: claim.title }
+            : `${claim.name ?? "A member"}'s home.`;
   const refused = asked.refused;
   // A first home refused, the next is suggested: its card says why the last one was not made.
   const said =
@@ -653,7 +654,7 @@ export function giftCard(coins: number): Card {
   return {
     title: "A founder's gift",
     under: "",
-    lines: ["You were here before the country opened."],
+    lines: [`Title: ${titleOf("founder")?.title}`],
     said: null,
     question: null,
     buttons: [{ label: "Thanks", does: { told: true }, tone: "yes" }],
