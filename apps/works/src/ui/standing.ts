@@ -12,13 +12,13 @@ import {
   isNode,
   locked,
   ready,
-  STUDIES,
   STUDYING,
   studyRefusal,
   takeRefusal,
 } from "@sequoia-leaf/factory";
 
 import { researchListed } from "../figure/reach.ts";
+import { layout } from "../layout.ts";
 import { S } from "../state.ts";
 import { type Begin, type Count, type Given, givenIn, type Need, nodeKind, type Stands } from "./goal.ts";
 
@@ -86,7 +86,7 @@ export const researchOf = (): Goal[] =>
   ALL_GOALS.filter((g) => !isNode(g) && (GOALS[g]?.tier ?? 0) <= S.world.open.tier && researchListed(g));
 
 /** Whether a Study stands in the yard. */
-export const studyStands = (): boolean => S.world.kind.some((k) => STUDIES[k] === 1);
+export const studyStands = (): boolean => layout(S.world).hasStudy;
 
 /** What a goal wants, each thing with how many have come of how many: all of them, once it is done. */
 export function givenTo(g: Goal): Given {
