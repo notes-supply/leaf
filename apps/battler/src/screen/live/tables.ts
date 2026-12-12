@@ -97,6 +97,12 @@ const callWaits = (): HTMLElement[] => [
   el("p", "k-d", { text: T.asking ? "Finding this call's table." : "No table yet." }),
 ];
 
+/** Whether a table of yours is on, or you are out of one still on: its card shows the table's rows in place of its words. */
+export function tableRows(): boolean {
+  const view = liveView();
+  return view !== null && view.stage.at !== "open" && view.stage.at !== "over";
+}
+
 export function tablesBody(redraw: () => void): HTMLElement[] {
   T.redraw = redraw;
   recordIfOld();

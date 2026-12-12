@@ -17,7 +17,7 @@ import {
 
 import { type Glyph, glyph, roomIcon } from "../art/icons.ts";
 import { paintLook } from "../art/place.ts";
-import { liveStrip, tablesBody, tablesFoot, tablesRecord } from "../live/tables.ts";
+import { liveStrip, tableRows, tablesBody, tablesFoot, tablesRecord } from "../live/tables.ts";
 import { snd } from "../sounds.ts";
 import { ask, S, type Slot } from "../state.ts";
 import { backCard, backUp, showBack, wildsLaid } from "./back.ts";
@@ -340,7 +340,8 @@ function card(go: FrontAsks, mode: Mode, at: At, shown: readonly Mode[]): HTMLEl
             m.category === mode.category || (!m.tables && !mode.tables) ? "k-col tight" : "k-col tight other",
             unshown(m === mode),
             el("h2", "k-title big", { text: m.name }),
-            el("p", "k-d", { text: m.text }),
+            // While a table is on, the table's rows stand in for the words: the card cannot hold both on a phone.
+            m.tables && tableRows() ? null : el("p", "k-d", { text: m.text }),
           ),
         ),
       ),
