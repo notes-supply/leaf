@@ -90,6 +90,7 @@ import {
 import { drawRiders, foundersRiding, heardRides, ridersShown } from "./riders.ts";
 import { siteLands } from "./site-lands.ts";
 import { townStands } from "./squares.ts";
+import { standingTrap } from "./standing-trap.ts";
 import { openThanks, readThanks, type Thanks } from "./thanks.ts";
 import { artReads, drawTrap } from "./trap.ts";
 
@@ -637,7 +638,7 @@ function top(p: Painter, corner: Pt): void {
   const running = runningHome(w)?.id ?? null;
   drawCarts(p, corner, Date.now(), running === null ? [] : ownCarts(S.home, running), running);
   drawRiders(p, corner, clock(), aheadUntil(on.began));
-  const t = "at" in on.trap ? seen(w, go(w, on.trap.at, on.trap.at, 0), 0) : seen(w, on.trap.ride, clock());
+  const t = "at" in on.trap ? standingTrap(w, on.trap.at) : seen(w, on.trap.ride, clock());
   const me = member();
   const founder = on.claims.claims.some((c) => c.player === me?.id && c.founder === true);
   drawTrap(p, corner, t, clock(), me === null ? null : SKINS.of(me.id, me.name), founder);
