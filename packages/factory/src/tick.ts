@@ -200,8 +200,8 @@ const STEPS = 3;
  * each earns its unclocked tick's work times its clock (`earn`), but one holding as many finished
  * things as it may, which does nothing, as in `working`. A machine works in units of its recipe's work
  * (`clockedMaker`); any other does what it earned in one call of its kind's step, which finishes at
- * most one thing and keeps what is past it in its work for the next: none can finish one a tick, even
- * at 250% (`clocks.test.ts`).
+ * most one thing and keeps what is past it in its work for the next: none earns more than one thing's
+ * work a tick, even at 250% at its highest grade (`clocks.test.ts`), so what it keeps stays under one.
  */
 function clocked(y: Yard, wire: Wire): void {
   const workers = wire.clocked;
