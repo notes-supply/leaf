@@ -273,4 +273,4 @@ async function omit(stage: string): Promise<boolean> {
   return true;
 }
 
-Object.assign(window, { cost: { omit, ready, measure, pan, out, rest, live, resetZoom } });
+Object.assign(window, { cost: { omit, ready, measure, pan, out, px, rest, live, resetZoom } });

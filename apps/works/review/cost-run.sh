@@ -28,7 +28,7 @@ modes=(one both)
 profile=0
 for arg in "$@"; do
   if [[ $arg = --exclusive ]]; then modes=(both); fi
-  if [[ $arg = --profile || $arg = --gc || $arg = --knockout ]]; then profile=1; fi
+  if [[ $arg = --profile || $arg = --gc || $arg = --knockout || $arg = --proof ]]; then profile=1; fi
 done
 export COST_SCOPED=1
 # Take both samples in one slot when the first is short. Release between long launches.

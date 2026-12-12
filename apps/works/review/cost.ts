@@ -2,9 +2,11 @@
  * One ref at a time, as pair.ts builds it. The launcher (cost-run.sh) holds a heavy slot and pins
  * the browser. Run from this checkout, without an outer lock. Two fresh launches of each timed view
  * check repeatability under load. A spread over 5% gets one retry with both slots held.
- * bun apps/works/review/cost.ts <ref> vulkan|swiftshader|firefox [--world 1|10|stress] [--seconds 2]
+ * bun apps/works/review/cost.ts <ref> vulkan|gl|swiftshader|firefox [--world 1|10|stress] [--seconds 2]
  *     [--scene all|near|yard|stand|rest|walk|pan|large|bench|zoom|visit|door|door-walk|door-zoom] [--size 1920x953] [--px 3] [--dpr 1|2]
  *     [--out dir] [--shots] [--gc] [--profile] [--uncapped] [--settle 2.5] [--exclusive]
+ * --proof --px 4 takes ui-yard.png and ui-door.png at the same zoom in one launch without timing.
+ * The gl backend needs an X display on Linux. Use the same backend for both refs.
  * --scene bench --pieces 4836|14508|24180|48360 stages a running yard (1, 3, 5 or 10 times the
  * largest saved on 12 December). Add --rules for the page and server hour, tick and encode costs.
  * Use --size 1920x1080 to fit the 10x yard, if the whole view reports it was cropped.
@@ -53,7 +55,8 @@ const {
     size: { type: "string", default: "1920x953" },
     world: { type: "string", default: "1" },
     seconds: { type: "string", default: "2" },
-    scene: { type: "string", default: "all" },
+    scene: { type: "string" },
+    proof: { type: "boolean" },
     px: { type: "string" },
     pieces: { type: "string" },
     rules: { type: "boolean" },
@@ -74,11 +77,13 @@ const {
 const [width = 0, height = 0] = values.size.split("x").map(Number);
 const ms = Number(values.seconds) * 1000;
 const scale = values.world === "stress" ? "stress" : Number(values.world);
-const scene = values.scene;
+const scene = values.scene ?? (values.proof ? "zoom" : "all");
 const pieces = Number(values.pieces ?? 0);
 const zoom = scene === "zoom" || scene === "door-zoom";
 const settle = Number(values.settle) * 1000;
 if (
+  (values.proof &&
+    (scene !== "zoom" || !values.px || values.profile || values.gc || values.drawn || values.exclusive)) ||
   (values.pieces !== undefined && (scene !== "bench" || ![4836, 14508, 24180, 48360].includes(pieces))) ||
   (values.rules && (!pieces || values.profile || values.gc)) ||
   (values.detail && !values.knockout) ||
@@ -89,7 +94,7 @@ if (
   !(Number.isInteger(height) && height > 0) ||
   !ref ||
   !machine ||
-  !["vulkan", "swiftshader", "firefox"].includes(machine) ||
+  !["vulkan", "gl", "swiftshader", "firefox"].includes(machine) ||
   (scale !== 1 && scale !== 10 && scale !== "stress") ||
   !["1", "2"].includes(values.dpr) ||
   ![
@@ -114,8 +119,10 @@ if (
   !(ms >= 500 && ms <= 120000)
 )
   throw new Error(
-    "Usage: bun apps/works/review/cost.ts <ref> vulkan|swiftshader|firefox [--world 1|10|stress] [--scene all|near|yard|stand|rest|walk|pan|large|bench|zoom|visit|door|door-walk|door-zoom]",
+    "Usage: bun apps/works/review/cost.ts <ref> vulkan|gl|swiftshader|firefox [--proof --px 4] [--world 1|10|stress] [--scene all|near|yard|stand|rest|walk|pan|large|bench|zoom|visit|door|door-walk|door-zoom]",
   );
+if (machine === "gl" && process.platform === "linux" && !process.env["DISPLAY"])
+  throw new Error("ANGLE GL on Linux needs an X display");
 if (values.profile) {
   if (machine === "firefox" || scene === "all" || scene === "near" || values.gc || (zoom && !values.px))
     throw new Error("Use --profile on a single Chromium view, without --gc");
@@ -128,6 +135,7 @@ const yard = group || scene === "yard" || scene === "large" || scene === "bench"
  * No allowance for building, opening or the card falling behind. The HUD and extra regions can
  * only add zoom steps to the first region's ladder on a clear screen. */
 function checkHold(): void {
+  if (values.proof) return; // Two settles, no recordings.
   let views = pieces ? 3 : group ? 7 : yard || scene === "door-walk" ? 4 : 1;
   let waits = settle * (group ? 4 : scene === "visit" ? 2 : 1);
   if (pieces) waits += 1500;
@@ -178,9 +186,8 @@ const git = (...args: string[]) => run(root, "git", ...args);
 const sha = git("rev-parse", "--verify", ref + "^{commit}");
 const patch = values.patch ? resolve(values.patch) : null;
 const patchId = patch ? git("hash-object", patch) : null;
-const out = resolve(
-  values.out ?? join(tmpdir(), "cost-" + sha.slice(0, 9) + "-" + machine + "-" + scale + "-" + scene),
-);
+const part = values.proof ? `proof-${values.px}px-${values.size}@${values.dpr}` : scene;
+const out = resolve(values.out ?? join(tmpdir(), "cost-" + sha.slice(0, 9) + "-" + machine + "-" + scale + "-" + part));
 mkdirSync(out, { recursive: true });
 const scratch = mkdtempSync(join(tmpdir(), "works-cost-"));
 const tree = join(scratch, "ref");
@@ -195,7 +202,7 @@ const base = "http://127.0.0.1:" + (process.env["COST_PORT"] ?? port());
 const path = "/play/works/index.html" + (pieces ? "?running=" + pieces : scene === "bench" ? "?pieces=5500" : "");
 const door = scene === "door" || scene === "door-walk" || scene === "door-zoom";
 const omissions: string[] = [];
-const includeDoor = door || scene === "all" || scene === "near";
+const includeDoor = door || group || values.proof;
 
 function steps(visit: string, country: boolean): unknown[][] {
   const list: unknown[][] = [];
@@ -246,12 +253,19 @@ function steps(visit: string, country: boolean): unknown[][] {
     if (scene === "rest") shot("rest");
     call("rest(false)");
   }
-  const zooms = (frame: string): void => {
+  const zooms = (frame: string, place: string): void => {
     const only = values.px ? Number(values.px) : null;
     for (let i = 0; i < (only === null ? 40 : 1); i++) {
       ev(
         `${frame}out(${JSON.stringify(only)},${Boolean(values.drawn || values.knockout)}).then(next => window.toMeasure = next)`,
       );
+      if (values.proof) {
+        ev(
+          `(() => { if (!window.toMeasure || ${frame}px() !== ${only}) throw Error("Wrong zoom in ${place}"); return true })()`,
+        );
+        list.push(["shot", "ui-" + place]);
+        return;
+      }
       if (omissions.length) {
         for (const stage of omissions) {
           ev(`(document.querySelector('.door-frame').focus(), ${frame}omit("${stage}"))`);
@@ -262,8 +276,8 @@ function steps(visit: string, country: boolean): unknown[][] {
     shot("zoom");
   };
   if (scene === "all" || scene === "zoom") {
-    zooms("window.cost.");
-    if (scene === "all") call("resetZoom()");
+    zooms("window.cost.", "yard");
+    if (scene === "all" || values.proof) call("resetZoom()");
   }
   if (group || scene === "visit") {
     ev(`(location.href=${JSON.stringify(path + "?of=" + encodeURIComponent(visit))},true)`);
@@ -291,7 +305,7 @@ function steps(visit: string, country: boolean): unknown[][] {
     })()`);
     const frame = "document.querySelector('.door-frame').contentWindow.cost.";
     ev(frame + `ready(${settle})`);
-    if (scene === "door-zoom") zooms(frame);
+    if (scene === "door-zoom" || values.proof) zooms(frame, "door");
     else {
       ev(frame + 'measure("door",' + ms + ")");
       shot("door");
@@ -523,6 +537,11 @@ async function drive(visit: string, country: boolean): Promise<void> {
       )
         throw new Error("Unexpected page or renderer");
     } else samples.push(value);
+  }
+  if (values.proof) {
+    if (openings.length !== 2) throw Error("Expected both the yard and the town door");
+    console.log("Pictures at", values.px, "px in", out);
+    return;
   }
   if (!samples.length) throw new Error("No measurements");
   if (values.px && samples.some((s) => s.px !== Number(values.px))) throw Error("Zoom did not reach " + values.px);
