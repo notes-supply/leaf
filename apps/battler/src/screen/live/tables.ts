@@ -116,20 +116,20 @@ export function tablesBody(redraw: () => void): HTMLElement[] {
   return mine?.place
     ? [
         el("p", "k-d", { id: "live-tables", text: "You are out of your table" }),
-        facts("", ["Your place", placeText(mine.place)], still),
+        facts(["Your place", placeText(mine.place)], still),
       ]
     : [
         el("p", "k-d", { id: "live-tables", text: "Your table is on" }),
-        facts("", ["Room", `${view.room + 1}`], ["Health", `${mine?.resolve ?? 0}`], still),
+        facts(["Room", `${view.room + 1}`], ["Health", `${mine?.resolve ?? 0}`], still),
       ];
 }
 
 type Fact = readonly [label: string, value: string];
-/** Facts in the kit's small label and value: side by side, or one under another (`listed`, the narrow strip). */
-const facts = (look: "listed" | "", ...rows: readonly Fact[]): HTMLElement =>
+/** Facts side by side, in the kit's small label and value. */
+const facts = (...rows: readonly Fact[]): HTMLElement =>
   el(
     "div",
-    `k-info-stats ${look}`.trim(),
+    "k-info-stats",
     {},
     ...rows.map(([label, value]) =>
       el("span", "k-info-stat", {}, el("span", "k-label", { text: label }), el("b", "", { text: value })),
@@ -231,12 +231,9 @@ export function liveStrip(): HTMLElement | null {
       "what k-grow",
       {},
       el("b", "k-gold", { text: "Live table" }),
-      facts(
-        "listed",
-        ["Room", `${view.room + 1}`],
-        ["Health", `${mine.resolve}`],
-        ["Still in", `${inCount(view)} of ${CHAIRS}`],
-      ),
+      // Room and health side by side, who is still in under them: no taller than the sentence it replaced.
+      facts(["Room", `${view.room + 1}`], ["Health", `${mine.resolve}`]),
+      facts(["Still in", `${inCount(view)} of ${CHAIRS}`]),
     ),
     el("div", "k-row acts", {}, button("live-strip-carry", "Carry on", enterTable, "sm", pic(glyph("play")))),
   );
