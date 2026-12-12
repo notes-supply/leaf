@@ -413,11 +413,18 @@ function offerViews(): View[] {
   ];
   const saltby = "worksScreenAt(2011, 3235)";
   const dock = "(() => { const d = works.where('loading')[0]; return works.page(d.x, d.y); })()";
-  const troubled = "(() => { const d = works.trouble()[0]; return works.page(d.x, d.y); })()";
+  const troubled =
+    "(() => { const d = works.trouble()[0] ?? works.where('gatherer')[0]; return works.page(d.x, d.y); })()";
+  // A machine waiting on its output: the first gatherer, the tiles round it taken up, left to fill; then its card.
   const toTrouble = [
     [
       "eval",
-      "(() => { works.close(); const d = works.trouble()[0]; if (!d) return 'none in trouble'; works.look(d.x, d.y); return 'looked'; })()",
+      "(() => { works.close(); const g = works.where('gatherer')[0]; if (!g) return 'no gatherer'; for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) works.remove(g.x + dx, g.y + dy); works.look(g.x, g.y); return 'cut off'; })()",
+    ],
+    ["wait", 20000],
+    [
+      "eval",
+      "(() => { const g = works.trouble()[0] ?? works.where('gatherer')[0]; works.look(g.x, g.y); return works.trouble().length + ' in trouble'; })()",
     ],
     ["wait", 1500],
   ];
