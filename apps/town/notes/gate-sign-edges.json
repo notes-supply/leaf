@@ -1,0 +1,9 @@
+{
+  "id": "gate-sign-edges",
+  "at": "2026-12-12T22:22Z",
+  "title": "gate signs stopped borrowing pixels",
+  "lines": [
+    "the sign under the top right controls had a dark edge beside or beneath it. that's gone now.",
+    "it was sampling a neighbouring sprite by a hair, mostly in Firefox and on some graphics cards."
+  ]
+}
