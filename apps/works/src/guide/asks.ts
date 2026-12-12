@@ -1,5 +1,5 @@
 /**
- * What Sootpaw is asked in the Works, and what it answers (`cat.ts` shows them): each question in a
+ * What Fika is asked in the Works, and what it answers (`cat.ts` shows them): each question in a
  * player's words, finishing "How do I ...", listed only while the yard has what it is about. An answer
  * is the cat talking: what to do in the plainest words, then the number that matters, read from the
  * rules and your own yard, and at most a dry aside after the instructions. Where the page can show the
@@ -43,6 +43,7 @@ import {
 import { GRADES } from "@sequoia-leaf/factory/content/machines.ts";
 import { countryOpen } from "@sequoia-leaf/kit/live.ts";
 import { coinsText, num, timeText, whole } from "@sequoia-leaf/kit/say.ts";
+import { folk } from "@sequoia-leaf/town/folk.ts";
 
 import { out } from "../figure/out.ts";
 import { offered } from "../home/offer.ts";
@@ -55,6 +56,9 @@ import { troubled } from "../trouble.ts";
 import { landForSale } from "../ui/land-list.ts";
 import type { PanelId } from "../ui/panels.ts";
 import type { View } from "../ui/views.ts";
+
+/** The Works' cat, as the town knows it. */
+export const FIKA = folk("embertoe");
 
 /**
  * Where "Show me" goes: a tile's card with the button on it to light (none: the card alone), a panel, a view of the
@@ -224,7 +228,7 @@ const carts: Ask = {
       lines: [
         "Open a dock's card on the route and press Buy a cart.",
         `The next cart costs ${coinsText(price)}, then one leaves every ${timeText(cartEvery(r.length, r.carts + 1))}; this road takes ${whole(cartsMost(r.length))} at most.`,
-        "Carts never ask for a nap, which is suspicious.",
+        `${FIKA.name} once went to sleep in a cart and woke up in another town.`,
       ],
       show,
     };
@@ -288,7 +292,7 @@ const full: Ask = {
         t !== null && what !== null
           ? `${townName(t)}'s order wants ${what}.`
           : "A town with no order buys everything at full price.",
-        "I only eat what I ask for too.",
+        `${FIKA.name} only eats what ${FIKA.name} asks for, too.`,
       ],
       show: at < 0 ? null : { card: at, button: null },
     };
@@ -354,7 +358,7 @@ const feed: Ask = {
       lines: [
         "Belt what the outpost's clearing asks for into its house, from any side: it takes nothing else.",
         wanted === null ? "It takes nothing until a plot there is being cleared." : `It still asks for ${wanted}.`,
-        "Fussy, like me.",
+        `Fussy, like ${FIKA.name}.`,
       ],
       show: at < 0 ? null : { card: at, button: null },
     };
@@ -427,7 +431,8 @@ const stopped: Ask = {
   answer: (o) => {
     const found = troubled(S.world);
     const n = found.count;
-    const now = n === 0 ? "Nothing is stopped now. I checked twice." : `${are(n, "piece", "pieces")} stopped now.`;
+    const now =
+      n === 0 ? `Nothing is stopped now. ${FIKA.name} checked twice.` : `${are(n, "piece", "pieces")} stopped now.`;
     // A yard of one plot has no Trouble list yet: the stopped piece's own card says why.
     if (!o.lists)
       return {
@@ -542,7 +547,7 @@ const town: Ask = {
     lines: [
       "Press Back to town at the top right.",
       `Your yard keeps working for ${whole((S.world.open.away * TICK_MS) / 3_600_000)} hours while you are away.`,
-      "I'll mind it, mostly.",
+      `${FIKA.name} will mind it, mostly.`,
     ],
     show: { part: "#corner .way-out" },
   }),

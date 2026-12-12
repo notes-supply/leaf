@@ -17,7 +17,7 @@
   ],
   ["wait", 1000],
   ["size", 1920, 1080, 1],
-  ["eval", "(localStorage.removeItem('works.cat.v1'), setTimeout(() => location.reload(), 30), 'fresh cat')"],
+  ["eval", "(localStorage.removeItem('works.cat.v2'), setTimeout(() => location.reload(), 30), 'fresh cat')"],
   ["wait", 4000],
   [
     "eval",
@@ -52,7 +52,7 @@
   ["key", " "],
   ["wait", 2500],
   ["size", 510, 780, 1],
-  ["eval", "(localStorage.removeItem('works.cat.v1'), setTimeout(() => location.reload(), 30), 'fresh cat')"],
+  ["eval", "(localStorage.removeItem('works.cat.v2'), setTimeout(() => location.reload(), 30), 'fresh cat')"],
   ["wait", 4000],
   [
     "eval",
@@ -98,7 +98,7 @@
   ["shot", "w510-6-dock-card"],
   ["key", "Escape"],
   ["size", 390, 844, 3],
-  ["eval", "(localStorage.removeItem('works.cat.v1'), setTimeout(() => location.reload(), 30), 'fresh cat')"],
+  ["eval", "(localStorage.removeItem('works.cat.v2'), setTimeout(() => location.reload(), 30), 'fresh cat')"],
   ["wait", 4000],
   [
     "eval",
