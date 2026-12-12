@@ -1,6 +1,13 @@
 import { Atlas } from "./atlas.ts";
 import type { Blend, CustomFrame, Layer, Rgba, Sheet } from "./paint-types.ts";
-import { artFragment, artVertex, pictureFragment, pictureVertex } from "./picture-shader.ts";
+import {
+  artFragment,
+  artVertex,
+  pictureFragment,
+  pictureVertex,
+  sheetFragment,
+  washFragment,
+} from "./picture-shader.ts";
 import type { Scope } from "./scope.ts";
 
 const BATCH = 8192;
@@ -128,6 +135,10 @@ export class GlPainter {
   #made: Made;
   #using: Program;
   #fine: Program | null | undefined;
+  #plain = false;
+  #sheet: Program | null | undefined;
+  #wash: Program | null | undefined;
+  plainFallback: ((program: "sheet" | "wash") => void) | undefined;
   readonly #atlas: Atlas<object>;
   readonly #slots = new Map<
     HTMLCanvasElement,
@@ -191,6 +202,7 @@ export class GlPainter {
     }
     this.#lost = false;
     this.#fine = undefined;
+    this.#sheet = this.#wash = undefined;
     this.#using = this.#made = made;
     this.#tex = this.#made.atlas;
     this.#white();
@@ -226,8 +238,9 @@ export class GlPainter {
     this.#broken.push(told);
   }
 
-  begin(clear: string | null): boolean {
+  begin(clear: string | null, plain = false): boolean {
     if (this.#lost) return false;
+    this.#plain = plain && this.scale === 1;
     const gl = this.#gl;
     if (this.#fenced) this.#fence();
     this.sent.batches = 0;
@@ -464,7 +477,36 @@ export class GlPainter {
     this.#box(this.#made.atlas, at.x, at.y, at.w, at.h, x, y, w, h, WHOLE, a);
   }
 
+  get #plainView(): boolean {
+    return this.#plain && !this.#lost && !this.#onto && this.#disc[2] < 0;
+  }
+
+  #plainProgram(name: "sheet" | "wash"): Program | null {
+    const program = link(this.#gl, artVertex, name === "sheet" ? sheetFragment : washFragment);
+    if (!program) {
+      this.plainFallback?.(name);
+      this.plainFallback = undefined;
+    }
+    return program;
+  }
+
+  /** Draw the one box between its neighbours, with the usual vertices, colour rounding and blend. */
+  #single(p: Program, tex: Tex, x: number, y: number, w: number, h: number, tint: Rgba, a: number): void {
+    this.#flush();
+    const gl = this.#gl;
+    gl.useProgram(p.program);
+    gl.uniform4f(p.view, 2 / this.#c.width, -2 / this.#c.height, -1, 1);
+    this.#box(tex, 0, 0, p === this.#wash ? 1 : w, p === this.#wash ? 1 : h, x, y, w, h, tint, a);
+    this.#flush();
+    gl.useProgram(this.#using.program);
+  }
+
   rect(x: number, y: number, w: number, h: number, colour: string, a = 1): void {
+    if (this.#plainView && x === 0 && y === 0 && w === this.#c.width && h === this.#c.height) {
+      if (a === 0) return;
+      if (this.#wash === undefined) this.#wash = this.#plainProgram("wash");
+      if (this.#wash) return this.#single(this.#wash, this.#made.atlas, x, y, w, h, rgba(colour), a);
+    }
     this.#box(this.#made.atlas, 0, 0, 1, 1, x, y, w, h, rgba(colour), a);
   }
 
@@ -495,6 +537,10 @@ export class GlPainter {
 
   from(src: Sheet | Layer, sx: number, sy: number, w: number, h: number, x: number, y: number, a = 1): void {
     const tex = "put" in src ? this.#sheets.get(src) : this.#layers.get(src);
+    if (this.#plainView && tex && sx === 0 && sy === 0 && w === tex.w && h === tex.h && a === 1) {
+      if (this.#sheet === undefined) this.#sheet = this.#plainProgram("sheet");
+      if (this.#sheet) return this.#single(this.#sheet, tex, x, y, w, h, WHOLE, 1);
+    }
     if (tex) this.#box(tex, sx, sy, w, h, x, y, w, h, WHOLE, a);
   }
 

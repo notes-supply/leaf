@@ -1,0 +1,9 @@
+{
+  "id": "works-map-smoother",
+  "at": "2026-12-12T19:09Z",
+  "title": "the works map zoomed out got lighter",
+  "lines": [
+    "the Works map draws faster when you're zoomed far out, mostly the dusk and the whole yard plans.",
+    "on a weak machine it went from about 75 fps to about 104 in our test."
+  ]
+}

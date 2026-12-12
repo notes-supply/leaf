@@ -99,6 +99,34 @@ describe("the painter", () => {
     expect(boxes[2]?.tint.map((v) => Math.round(v * 100) / 100)).toEqual([0.5, 0.5, 0.5, 0.5]);
   });
 
+  test("a sheet and a wash keep their placement, tint and order even if the card refuses the plain programs", () => {
+    for (const refuses of [null, "compile", "link"] as const) {
+      const failures: string[] = [];
+      const p = must(Painter.open(pic(200, 100), scope(), { plainFallback: (name) => failures.push(name) }), "painter");
+      const sheet = p.sheet(64, 64, () => {});
+      const draw = (plain: boolean) => {
+        card.clear();
+        p.begin(null, plain);
+        p.rect(5, 6, 3, 3, "#eaeaea");
+        p.from(sheet, 0, 0, 64, 64, -8, 24);
+        p.rect(0, 0, 200, 100, "#200e32", 0.167);
+        p.disc(7, 9, 3);
+        p.from(sheet, 0, 0, 64, 64, 0, 0, 0.5);
+        p.end();
+        return card.batches.flatMap(({ from, blend, disc, boxes }) => boxes.map((box) => ({ from, blend, disc, box })));
+      };
+      const usual = draw(false);
+      card.refuses = refuses;
+      try {
+        expect(draw(true)).toEqual(usual);
+        expect(draw(true)).toEqual(usual);
+        expect(failures).toEqual(refuses ? ["sheet"] : []);
+      } finally {
+        card.refuses = null;
+      }
+    }
+  });
+
   test("copies a picture to the atlas once, and draws it from where it was copied", () => {
     const p = open();
     const a = pic(16, 16);

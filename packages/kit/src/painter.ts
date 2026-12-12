@@ -10,6 +10,7 @@ type Brush = GlPainter | CanvasPainter;
 export interface PainterOptions {
   readonly force2d?: boolean;
   readonly fallback?: (reason: string, renderer: string) => void;
+  readonly plainFallback?: (program: string, renderer: string) => void;
 }
 
 function rendererOf(gl: WebGL2RenderingContext): string {
@@ -54,6 +55,7 @@ export class Painter {
       const cardScope = sc.child();
       const card = GlPainter.open(c, cardScope, gl);
       if (card) {
+        card.plainFallback = (program) => options.plainFallback?.(program, renderer);
         const p = new Painter(c, card, renderer);
         p.#watch(card, cardScope, renderer, options);
         return p;
@@ -160,8 +162,9 @@ export class Painter {
   get behind(): boolean | null {
     return this.#brush instanceof GlPainter ? this.#brush.behind : null;
   }
-  begin(clear: string | null): boolean {
-    return this.#brush.begin(clear);
+  /** On frames dominated by whole sheets and a full-screen wash, draw those with simpler programs. */
+  begin(clear: string | null, plain = false): boolean {
+    return this.#brush.begin(clear, plain);
   }
   end(): void {
     this.#brush.end();

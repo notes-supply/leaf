@@ -420,6 +420,13 @@ function fallback(reason: string, renderer: string): void {
   report("error", `painter 2d: ${reason}${renderer ? " · " + renderer : ""}`);
 }
 
+function plainFallback(program: string, renderer: string): void {
+  report(
+    "error",
+    `Works painter plain: ${program} failed, using the general program${renderer ? " · " + renderer : ""}`,
+  );
+}
+
 /**
  * The 2D interface and art also need a canvas when the yard itself uses WebGL. The art is painted a
  * few milliseconds at a time, and the picture opened in a task of its own (`steps.ts`).
@@ -433,7 +440,7 @@ async function openDrawing(params: URLSearchParams, held: Scope) {
 
   // The yard's picture, shown small and enlarged by the page; over it, the words, which also take every press.
   rememberView(params.get("view"));
-  const options = { force2d: params.get("painter") === "2d", fallback };
+  const options = { force2d: params.get("painter") === "2d", fallback, plainFallback };
   // Asked again whenever the picture is opened again: the yard's ground, or with the country behind it (`country-behind.ts`) the
   // whole world round it. Known once the painter is: only one on the graphics card draws the country.
   const country = { on: false };
