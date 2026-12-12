@@ -319,12 +319,22 @@ function names(p: Painter, corner: Pt): void {
   if (!world) return;
   const k = framing.k < 1 ? Math.max(1, Math.round((window.devicePixelRatio || 1) * 1.5)) : 1;
   // In the painter's own units (the canvas's pixels over its scale), as the signs are placed and drawn.
-  const box = p.canvas.getBoundingClientRect();
   const [W, H] = [p.canvas.width / p.scale, p.canvas.height / p.scale];
-  const [kx, ky] = [W / (box.width || 1), H / (box.height || 1)];
-  const clear = joined
-    .clear()
-    .map((r): Box => [(r.left - box.left) * kx, (r.top - box.top) * ky, r.width * kx, r.height * ky]);
+  // Only a panel to keep clear of or a label to press needs the canvas's place on the page this frame.
+  const measure = () => {
+    const { left, top, width, height } = p.canvas.getBoundingClientRect();
+    return { left, top, kx: W / (width || 1), ky: H / (height || 1) };
+  };
+  const panels = joined.clear();
+  const page = panels.length ? measure() : null;
+  const clear = page
+    ? panels.map((r): Box => [
+        (r.left - page.left) * page.kx,
+        (r.top - page.top) * page.ky,
+        r.width * page.kx,
+        r.height * page.ky,
+      ])
+    : [];
   const pole = signPost();
   // As the whole sign stands (`gateSign`): its board, then its post down to the foot; a board of its own on the same post.
   const sizeOf = (l: Label): LabelSize => {
@@ -358,5 +368,6 @@ function names(p: Painter, corner: Pt): void {
     // Over the board's edge, as the whole sign's post runs, and to its own edge past the foot.
     if (l.post) p.stretch(pole.c, l.post[0], l.post[1] - k, l.post[2], l.post[3] + 2 * k);
   }
-  Object.assign(named, { placed, left: box.left, top: box.top, kx, ky });
+  named.placed = placed;
+  if (placed.length) Object.assign(named, page ?? measure());
 }
