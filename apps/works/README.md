@@ -58,7 +58,7 @@ test` over several files stops at once and says so; one file alone runs as it is
 | endless research (tier 10), on Research     | `ui/tracks.ts`; a launch pad's rockets in `kinds/launchpad.ts`                     |
 | the yard's sheet: map, trouble, makes/needs | `ui/views.ts`, `ui/table.ts`, `trouble.ts`, `walk.ts`, `flows.ts`, `arrivals.ts`   |
 | numbers a minute on a card                  | `ui/numbers.ts`                                                                    |
-| a piece's clock: the section, on its card   | `clock/section.ts`, `clock/view.ts` (a yard's clocks), `ui/clocks.ts` (the mount)  |
+| a piece's clock: its card, and the section  | `clock/section.ts`, `clock/view.ts` (a yard's clocks), `ui/clocks.ts` (the mount)  |
 | lessons and nudges                          | `teach.ts` (`nudge`, and `stepLessons` for when one is taken)                      |
 | Fika: the questions, answers, Show me       | `guide/asks.ts` (each question and its answer), `guide/cat.ts` (where it sits)     |
 | moments, walkers, sparks, sounds            | `events.ts`, `actors.ts`, `fx.ts`, `sound.ts`                                      |

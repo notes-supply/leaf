@@ -10,8 +10,9 @@
  * It is the page's own entry with this file in place of `src/main.ts`, built and photographed by
  * `review/clock-shots.ts`. `window.clock` works it: `stage` says what the yard may do and puts every
  * clock back to 100%, `card` and `marked` open a piece's card and the five mills', `open` presses a
- * phone's card for the clock's own, `say` says what
- * the section shows, `at` and `field` give places on it, `another` and `pasted` stand copies.
+ * piece's card for the clock's own and `back` goes back from it, `say` says what the section shows,
+ * `beside` and `end` where its card stands and how it ends, `at` and `field` give places on it,
+ * `another` and `pasted` stand copies.
  */
 import * as F from "@sequoia-leaf/factory";
 import { fromLeaf } from "@sequoia-leaf/kit/purse.ts";
@@ -19,7 +20,8 @@ import { fromLeaf } from "@sequoia-leaf/kit/purse.ts";
 import { CLOCK_BUTTON, CLOCK_ID, PERCENT_ID } from "../src/clock/names.ts";
 import { S } from "../src/state.ts";
 import { aimAt, hold, markEnd, markOver, markStart, pickFrom, place, setTool, takeAway } from "../src/tools.ts";
-import { closeCard, openCard, openMarked } from "../src/ui/card.ts";
+import { closeCard, openCard, openMarked, tileBox } from "../src/ui/card.ts";
+import { tileRef } from "../src/ui/refs.ts";
 import { AT, clocking, clockYard } from "../test/clock-yard.ts";
 import { installHandles } from "./handles.ts";
 
@@ -63,6 +65,8 @@ const middle = (node: Element | null | undefined): { x: number; y: number } | nu
 };
 /** Brings the page's parts up to date with the yard now, as each frame does: a headless browser draws few frames of its own. */
 const settle = (): void => window.works?.skip(0);
+/** The face a node's words are set in: its font and its colour. */
+const face = (n: Element): string => `${getComputedStyle(n).font} ${getComputedStyle(n).color}`;
 const text = (selector: string): string =>
   [...document.querySelectorAll(selector)].map((n) => n.textContent ?? "").join(" ");
 
@@ -91,17 +95,21 @@ stage({
 Object.assign(window, {
   clock: {
     stage,
-    /** A piece's card, asked for as a press on its tile asks: by a finger with `touch`. */
+    /** A piece's card, asked for as a press on its tile asks: by a finger with `touch`; else by a mouse, with the piece in view left of the middle, where a card has room beside it. */
     card(name: Named, touch = false): void {
       closeCard();
-      if (touch) byFinger();
       const [x, z] = AT[name];
+      if (touch) byFinger();
+      else window.works?.look(x + 3, z + 1);
+      settle();
       openCard(x, z);
       settle();
     },
-    /** The five mills marked with Select, and their card asked for as the line's Clock button asks. */
+    /** The five mills marked with Select, in view over the dock, and their card asked for as the line's Clock button asks. */
     marked(touch = false): void {
       closeCard();
+      window.works?.look(14, 14);
+      settle();
       setTool("select");
       markStart(...AT.five[0]);
       markOver(...(AT.five[4] ?? AT.five[0]));
@@ -152,7 +160,7 @@ Object.assign(window, {
       return [
         fields.join(" | "),
         // Every read value but the last, how much it worked, which moves with the yard.
-        [...document.querySelectorAll(".clk-val")]
+        [...document.querySelectorAll(".clk-rows > .clk-val")]
           .slice(0, -1)
           .map((n) => n.textContent ?? "")
           .join(" "),
@@ -164,10 +172,62 @@ Object.assign(window, {
     },
     /** What the line over the dock says, and the buttons of an area marked. */
     line: () => `${text("#hand .say")} [${text("#hand .acts.tight .k-btn")}]`,
-    /** A phone's card names the clock and is pressed for the clock's own card: that press. Where the section stands on the piece's card already, nothing. */
+    /** A piece's card names the clock on a button, pressed for the clock's own card: that press. */
     open(): void {
       document.querySelector<HTMLElement>(`.k-info.pinned .${CLOCK_BUTTON}`)?.click();
       settle();
+    },
+    /** Back, pressed on the clock's card: the name of the card that is up after, and whether it still has a Back. */
+    back(): string {
+      document.querySelector<HTMLElement>(".k-info.pinned .k-info-back")?.click();
+      settle();
+      // A name's grade is held to it by a space that does not break: said here as a plain one.
+      const name = text(".k-info.pinned .k-info-head .k-name").replaceAll(/\s+/g, " ").trim();
+      return `${name}${document.querySelector(".k-info.pinned .k-info-back") ? " <" : ""}`;
+    },
+    /** Whether the card that is up is a sheet, or stands clear of what it is for (a named piece, or the five mills) and whole on the screen. */
+    beside(name: Named | "five"): string {
+      const card = document.querySelector(".k-info.pinned");
+      const c = card?.getBoundingClientRect();
+      if (!card || !c) return "no card";
+      if (card.classList.contains("sheet")) return "sheet";
+      const boxes = (name === "five" ? AT.five : [AT[name]]).map(([x, z]) =>
+        tileBox(x, z, tileRef(F.at(S.world, x, z))),
+      );
+      const [x0, y0] = [Math.min(...boxes.map((b) => b.x)), Math.min(...boxes.map((b) => b.y))];
+      const [x1, y1] = [Math.max(...boxes.map((b) => b.x + b.w)), Math.max(...boxes.map((b) => b.y + b.h))];
+      const seen = x0 >= 0 && y0 >= 0 && x1 <= window.innerWidth && y1 <= window.innerHeight;
+      const clear = c.right <= x0 || c.left >= x1 || c.bottom <= y0 || c.top >= y1;
+      const whole = c.left >= 0 && c.top >= 0 && c.right <= window.innerWidth && c.bottom <= window.innerHeight;
+      return `${seen ? "in view" : "out of view"}, ${clear ? "clear" : "covered"}, ${whole ? "whole" : "cut"}`;
+    },
+    /** The card scrolled to its end: whether its last row is whole in what shows, and whether its foot still fades as with more below. */
+    async end(): Promise<string> {
+      const mid = document.querySelector(".k-info.pinned .k-info-mid");
+      const last = [...document.querySelectorAll(".clk-rows > *")].at(-1);
+      if (!mid || !last) return "no card";
+      mid.scrollTop = mid.scrollHeight;
+      // The kit hears the scroll a frame on, and says then whether more is below.
+      await new Promise((done) => setTimeout(done, 200));
+      const [m, l] = [mid.getBoundingClientRect(), last.getBoundingClientRect()];
+      const whole = l.top >= m.top && l.bottom <= m.bottom && l.bottom <= window.innerHeight;
+      return `${whole ? "whole" : "cut"}, ${mid.classList.contains("more") ? "fades" : "no fade"}`;
+    },
+    /** A locked row beside a row that is read: whether the two are set alike (label and value, each in the same face), whether the name is on the label's line or under it, and whether it is whole. */
+    lockedRow(): string {
+      const row = document.querySelector(".clk-locked");
+      const [what, val, name] = [".clk-what", ".clk-val", ".k-thing-name"].map((q) => row?.querySelector(q));
+      const [what0, val0] = [".clk-rows > .clk-what:not(:has(.k-thing))", ".clk-rows > .clk-val"].map((q) =>
+        document.querySelector(q),
+      );
+      if (!row || !what || !val || !name || !what0 || !val0) return "no row";
+      const alike = face(what) === face(what0) && face(name) === face(val0);
+      const ends = Math.round(val.getBoundingClientRect().right) === Math.round(val0.getBoundingClientRect().right);
+      const [w, v, n] = [what, val, name].map((node) => node.getBoundingClientRect());
+      const under = (v?.top ?? 0) >= (w?.bottom ?? 0) - 1;
+      // Whole: on one line of its own face, none of it cut off.
+      const whole = (n?.height ?? 0) <= val0.getBoundingClientRect().height + 1 && name.scrollWidth <= name.clientWidth;
+      return `${alike ? "alike" : "unlike"}, ${ends ? "ends with the numbers" : "ends elsewhere"}, ${under ? "name under" : "one line"}, ${whole ? "name whole" : "name cut"}`;
     },
     /** Whether the names another module points at the Clock by are there: the section's own element and its percent field, each once. */
     named: () =>

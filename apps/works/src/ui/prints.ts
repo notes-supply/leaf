@@ -83,7 +83,6 @@ import {
   unlocked,
   worthAt,
 } from "@sequoia-leaf/factory";
-import { sheetScreen } from "@sequoia-leaf/kit/measure.ts";
 import { perMinute, whole } from "@sequoia-leaf/kit/say.ts";
 
 import { clearsAt } from "../belt-line.ts";
@@ -312,7 +311,7 @@ function standingPrint(i: number, k: Kind): StandingPrint {
     mix: mixAt(k, r),
     counted: countedAt(w, i),
     launch: launchPrint(w, i),
-    clock: clocks(i, k) ? { ref: clockRef(i), inline: roomy(), says: `${shown(percentAt(w, i))}%` } : null,
+    clock: clocks(i, k) ? { ref: clockRef(i), says: `${shown(percentAt(w, i))}%` } : null,
     clocked: clockedPrint(i, k),
     visiting: S.visiting !== null,
   };
@@ -326,9 +325,6 @@ function clockedPrint(i: number, k: Kind): StandingPrint["clocked"] {
   const burns = BURNS[k];
   return { draws: drawOf(w, i) / POWER, gives: burns ? givesAt(burns.gives, c) / POWER : null };
 }
-
-/** Whether a card has the room for the Clock section on it: any but a phone's, whose card is a sheet (`screens.ts`). */
-const roomy = (): boolean => typeof window === "undefined" || !sheetScreen();
 
 /** Whether the piece on its own tile `i` has a clock to set: a kind with one, in a yard that may set clocks, and not in a visit. */
 const clocks = (i: number, k: Kind): boolean =>

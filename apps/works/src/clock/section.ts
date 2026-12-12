@@ -1,11 +1,11 @@
 /**
- * The Clock section of a piece's card: a slider, a percent field, and a field for each thing the
+ * The Clock section, on a clock's own card: a slider, a percent field, and a field for each thing the
  * piece takes and makes a minute. Changing any one sets all the others as it is changed, with what
  * the piece draws and the slots it uses beside them; the yard is asked once, when the change is
  * finished (`ClockView.set`). What it shows and means is `clock.ts`; a field's sum is `ratio.ts`.
  *
- * Mounting it (`ui/clocks.ts` does, for the card that is up): its `node` is a block of the card
- * (`{ body: section.node }`), and `show` is called with each new view. The section is one element
+ * Mounting it (`ui/clocks.ts` does, for the clock's card while it is up): its `node` is a block of the
+ * card (`{ body: section.node }`), and `show` is called with each new view. The section is one element
  * for as long as it is up, so what is typed and held stay: the card is not drawn again while it is
  * `busy`, and is drawn again through `kept`, which gives the slider its focus back.
  *
@@ -109,10 +109,11 @@ const shapeOf = (v: ClockView): string =>
     v.set === null,
   ]);
 
-/** One side of 100 while it is locked, as a row: what opens it, by its name, at the right. Nothing where nothing is said to open it. */
+/** One side of 100 while it is locked, a row as the others are: the side, and where its number would be, what opens it, by its name behind a lock. Nothing where nothing is said to open it. */
 function lockedRow(label: string, gate: Gate): Node[] {
   if (gate.open || gate.by === null) return [];
-  return [el("div", "clk-wide clk-locked", {}, icon("lock"), el("span", "k-label", { text: label }), thing(gate.by))];
+  const opens = el("b", "clk-val", {}, icon("lock"), thing(gate.by));
+  return [el("div", "clk-wide clk-locked", {}, cell("clk-what", label), opens)];
 }
 
 export function clockSection(first: ClockView): ClockSection {

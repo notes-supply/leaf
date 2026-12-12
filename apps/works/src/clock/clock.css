@@ -1,5 +1,5 @@
 /*
- * A piece's clock on its card (`section.ts`): a sheet of two columns, what a row is about and its
+ * A clock on its own card (`section.ts`): a sheet of two columns, what a row is about and its
  * number. Every number is at the right of the same column and every field is the same width, so
  * nothing moves as a clock is dragged or typed. A group's label says its unit, once.
  */
@@ -77,27 +77,27 @@
   background: #8a5a22;
 }
 /*
- * One side of 100% while it is locked, on one line at any width: a lock, the side in a label's small
- * face, and at the right the name of what opens it, which is its card. The name alone, with no
- * picture, so the longest ("A drawing board") stands whole on a phone.
+ * One side of 100% while it is locked, a row as the others are: the side, and where its number would
+ * be, a lock and the name of what opens it, which is its card. The name alone, with no picture, and
+ * always whole: where the side and the name are wider together than the card (a phone's sheet: "Under
+ * 100%" and "A drawing board" are 328 pixels, and a 360 pixel phone has 274), the name stands on the
+ * next line, still ending where the numbers end.
  */
 .clk-locked {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: var(--k-inline-gap);
-  white-space: nowrap;
+  gap: var(--k-row-gap) var(--k-inline-gap);
 }
-.clk-locked > .k-thing {
+.clk-locked > .clk-val {
   margin-left: auto;
-  min-width: 0;
+  max-width: 100%;
 }
 .clk-locked .k-thing-pic {
   display: none;
 }
 .clk-locked .k-thing-name {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  white-space: normal;
 }
 
 /*
@@ -245,7 +245,7 @@
 }
 /* The kit's lock at half its size, still a whole number of pixels to each of its own. */
 .clk-pip > .k-i,
-.clk-locked > .k-i {
+.clk-locked .clk-val > .k-i {
   width: calc(var(--w) * (var(--u) - 1px));
   height: calc(var(--h) * (var(--u) - 1px));
 }
@@ -290,9 +290,8 @@
   .clk-what:has(> .k-thing) {
     grid-column: 1 / -1;
   }
-  /* Under so short a groove the pips keep their counts, and 150 and 200 go unsaid. */
-  .clk-tick:nth-of-type(3),
-  .clk-tick:nth-of-type(4) {
+  /* Under so short a groove the pips keep their counts, and 150, 200 and 250 go unsaid: a count of two figures ran into the 250. */
+  .clk-tick:nth-of-type(n + 3) {
     display: none;
   }
 }

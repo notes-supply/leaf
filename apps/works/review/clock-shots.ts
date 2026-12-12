@@ -5,7 +5,7 @@
  *     bun apps/works/review/clock-shots.ts <out-dir> [chromium|firefox]
  *
  * It builds the page, serves it on this machine, and plays one plan at 360, 412 and 1440 pixels
- * wide: a mill's card, a workshop's, a boiler's and a gatherer's; five mills marked; a change refused
+ * wide: a mill's card and the clock's own, pressed for from it; a workshop's, a boiler's and a gatherer's; five mills marked; a change refused
  * for slots; under 100% locked; a drag held, a sum typed, a field typed in while the yard ticks,
  * copies; and the yard as every player's is today, with none of it. Chromium is driven by the kit's
  * driver (`packages/kit/tools/drive.ts`), Firefox over WebDriver BiDi here, headless. Pictures land
@@ -53,15 +53,19 @@ const WIDTHS = [
 
 function planAt(w: number, h: number): Checked[] {
   const shot = (name: string): Step => ["shot", `ui-${w}-${name}`];
-  // A phone's card is asked for by a finger, and is a sheet: it names the clock, and is pressed for the clock's own card.
+  // A phone's card is asked for by a finger, and is a sheet. At any width the piece's card names the clock on a button, pressed for the clock's own card.
   const touch = w < 660;
   const card = (name: string, label = name): Step[] => [
     // The mouse off the card first: resting on a button, it would show the button's tip.
     ["move", 2, 2],
     does(`clock.card("${name}", ${touch})`),
     ["wait", 250],
-    ...(touch ? ([shot(`${label}-card`), does("clock.open()"), ["wait", 250]] satisfies Step[]) : []),
+    shot(`${label}-card`),
+    does("clock.open()"),
+    ["wait", 250],
   ];
+  /** Where a card stands: a phone's is a sheet; any other is beside what it is for, off it, and whole. */
+  const stands = touch ? "sheet" : "in view, clear, whole";
   const marked: Step[] = [does(`clock.marked(${touch})`), ["wait", 250]];
   const stage = (to: Record<string, unknown>): Step[] => [does(`clock.stage(${JSON.stringify(to)})`), ["wait", 150]];
   return [
@@ -72,9 +76,16 @@ function planAt(w: number, h: number): Checked[] {
     ...card("mill"),
     [SAY, `100 | 50 | 50 ; 3 0 6 of 6 ; peg 100 ; pips free,free,free ; plain ; ${FULL}`],
     [["eval", "clock.named()"], "true"],
+    [["eval", "clock.beside('mill')"], stands],
     shot("mill"),
+    // Back is the piece's card again, and its button the clock's.
+    [["eval", "clock.back()"], "Mill I"],
+    [["eval", "clock.beside('mill')"], stands],
+    does("clock.open()"),
+    [["eval", "String(document.querySelectorAll('.k-info.pinned .clk').length)"], "1"],
     ...card("workshop"),
     [SAY, `100 | 20 | 40 | 20 | 20 ; 8 0 6 of 6 ; peg 100 ; pips free,free,free ; plain ; ${FULL}`],
+    [["eval", "clock.beside('workshop')"], stands],
     shot("workshop"),
     ...card("boiler"),
     [SAY, `100 | 30 ; 30 0 6 of 6 ; peg 100 ; pips free,free,free ; plain ; ${FULL}`],
@@ -86,6 +97,7 @@ function planAt(w: number, h: number): Checked[] {
     ...marked,
     [["eval", "clock.line()"], "5 pieces, 100 Coins [Move Copy Remove Save Clock]"],
     [SAY, `100 | 250 | 250 ; 15 0 6 of 6 ; peg 100 ; pips free,shut,shut ; plain ; ${FULL}`],
+    [["eval", "clock.beside('five')"], stands],
     shot("five"),
     // With 2 slots, 150% for all five is refused, in the rules' words.
     ...stage({ slots: 2 }),
@@ -99,14 +111,17 @@ function planAt(w: number, h: number): Checked[] {
     ["key", "Escape"],
     [SAY, `100 | 250 | 250 ; 15 0 2 of 2 ; peg 100 ; pips shut,shut,shut ; plain ; ${FULL}`],
     [["eval", "String(clock.up())"], "true"],
+    // The line over the dock keeps the refusal for 2.6 seconds: waited out, so the pictures after are of their own moment.
+    ["wait", 2700],
     // Under 100% locked: the stretch is shut, and the row names what opens it.
     ...stage({ slots: 6, under: false }),
     ...card("mill", "under-locked"),
     [["eval", "clock.locked()"], "Under 100%A drawing board"],
     shot("under-locked"),
-    // The row itself, at the section's foot, on one line.
-    does("document.querySelector('.clk-locked').scrollIntoView({ block: 'nearest' })"),
-    [["eval", "String(document.querySelector('.clk-locked').getBoundingClientRect().height <= 24)"], "true"],
+    // The row itself, the card's last, with the card scrolled to its end: whole, with no fade over it, and set as the rows over it are.
+    [["eval", "clock.end()"], "whole, no fade"],
+    // A phone's sheet is narrower than the side and the name together: there the name stands under, whole.
+    [["eval", "clock.lockedRow()"], `alike, ends with the numbers, ${touch ? "name under" : "one line"}, name whole`],
     shot("under-locked-row"),
     ...dragTo(100, 60),
     [SAY, `100 | 50 | 50 ; 3 0 6 of 6 ; peg 100 ; pips free,free,free ; plain ; ${FULL}`],

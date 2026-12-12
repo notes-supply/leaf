@@ -218,10 +218,9 @@ export interface StandingPrint extends SorterPrint, CratePrint {
   readonly launch: LaunchPrint | null;
   /**
    * Its clock, where it has one and the yard may set clocks (never in a visit): the clock's own card
-   * (`ClockPrint`); whether the Clock section stands on this card itself (`inline`: where a card has
-   * the room, not a phone's sheet), and what the clock is, said on the button of a card that only names it.
+   * (`ClockPrint`), and what the clock is, said on the button that opens that card.
    */
-  readonly clock: { readonly ref: string; readonly inline: boolean; readonly says: string } | null;
+  readonly clock: { readonly ref: string; readonly says: string } | null;
   /** With a clock other than 100%: what it draws, and a burner gives, at it, in power. */
   readonly clocked: { readonly draws: number; readonly gives: number | null } | null;
   readonly visiting: boolean;
@@ -329,12 +328,8 @@ export interface Hands extends LandHands {
   panel(id: "orders" | "tier" | "research" | "depot"): void;
   /** Shows another card in place of the one that is up, with a way back to it. */
   follow(ref: string): void;
-  /**
-   * The Clock section of the clock `ref` (`clocks.ts`): one element, the same each time a card is
-   * drawn. `own`: for the clock's own card; else for the piece's, which has it only once the yard
-   * has asked for that card by a press.
-   */
-  clock(ref: string, own: boolean): Node | null;
+  /** The Clock section of the clock `ref`, for the clock's own card (`clocks.ts`): one element, the same each time the card is drawn. */
+  clock(ref: string): Node | null;
 }
 
 // ---------- drawing a card from its print ----------
@@ -500,14 +495,10 @@ function heldRows(p: StandingPrint, k: Kind): Row[] {
   return [{ label, things: holding.map(([t, c]) => ({ ref: itemRef(t), count: `×${c}` })) }];
 }
 
-/**
- * A standing piece's own power in place of its kind's: at a clock other than 100%, what it draws and
- * what a burner gives at it; and with the Clock section on the card, neither, as the section says them.
- */
-const ownPower = (stats: Description["stats"], p: StandingPrint, section: boolean): (Stat | string)[] =>
+/** A standing piece's own power in place of its kind's: at a clock other than 100%, what it draws and what a burner gives at it. */
+const ownPower = (stats: Description["stats"], p: StandingPrint): (Stat | string)[] =>
   (stats ?? []).flatMap((st) => {
     if (typeof st === "string" || (st.label !== "Draws" && st.label !== "Gives")) return [st];
-    if (section) return [];
     const now = st.label === "Draws" ? p.clocked?.draws : p.clocked?.gives;
     return [now === null || now === undefined ? st : { ...st, value: num(now) }];
   });
@@ -518,7 +509,6 @@ function standingCard(art: Art, p: StandingPrint, hands: Hands): Description {
   const k = m.kind;
   const base = machineCard(art, m);
   if (m.later) return base;
-  const clock = p.clock?.inline ? hands.clock(p.clock.ref, false) : null;
   const rows: Row[] = heldRows(p, k);
   // Once the card says what it gathers a minute in a sentence, the row names the thing and no more.
   const per = p.numbers.length === 0 ? p.perMinute : null;
@@ -545,11 +535,10 @@ function standingCard(art: Art, p: StandingPrint, hands: Hands): Description {
       },
     });
   actions.push(...(own?.more?.(art, p, hands) ?? []));
-  // Where its card has no room for the Clock section (a phone's sheet), a button names the clock and opens its own card:
-  // a card's buttons stay on it however short it is, which what is between its head and them does not.
-  const named = p.clock && !p.clock.inline ? p.clock : null;
-  if (named)
-    actions.push({ label: `Clock ${named.says}`, look: `wood sm ${CLOCK_BUTTON}`, on: () => hands.follow(named.ref) });
+  // A button names the clock and opens its own card, at any width: the piece's card says its rates once and stays short.
+  const clock = p.clock;
+  if (clock)
+    actions.push({ label: `Clock ${clock.says}`, look: `wood sm ${CLOCK_BUTTON}`, on: () => hands.follow(clock.ref) });
   // The depot is land: it is neither raised, turned, taken up nor taken away.
   if (FIXED[k] !== 1) {
     // A piece of a grade the yard may build higher is raised where it stands, for the difference.
@@ -580,10 +569,7 @@ function standingCard(art: Art, p: StandingPrint, hands: Hands): Description {
   const advice = adviceOf(p);
   return {
     ...base,
-    stats: [
-      ...ownPace(ownPower(base.stats, p, clock !== null), p.flow, paceNow(own, p)),
-      ...(own?.stats?.(p, hands) ?? []),
-    ],
+    stats: [...ownPace(ownPower(base.stats, p), p.flow, paceNow(own, p)), ...(own?.stats?.(p, hands) ?? [])],
     tag: el("span", p.trouble ? "k-coral" : "", { text: saidOf(p) }),
     // What is wrong and what to do about it comes first, straight under the status; the numbers and rows are under it.
     trouble: [...(own?.trouble?.(p, hands) ?? []), ...(advice ? [{ body: advice }] : [])],
@@ -591,7 +577,6 @@ function standingCard(art: Art, p: StandingPrint, hands: Hands): Description {
       ...spareBlocks(m),
       ...(own?.blocks?.(p, hands) ?? []),
       ...(p.flow ? [{ body: flowNode(art, p.flow) }] : []),
-      ...(clock ? [{ body: clock }] : []),
       ...lines(p.numbers),
       ...wayBlocks(art, m.grade, p, hands),
     ],
@@ -687,7 +672,7 @@ function giftCard(p: GiftPrint): Description | null {
 
 /** A clock's own card: the Clock section, under whose it is. Nothing, where the page has no section for it. */
 function clockCard(art: Art, p: ClockPrint, hands: Hands): Description | null {
-  const clock = hands.clock(p.ref, true);
+  const clock = hands.clock(p.ref);
   if (!clock) return null;
   const face =
     typeof p.of === "number"
