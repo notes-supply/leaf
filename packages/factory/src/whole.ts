@@ -105,7 +105,10 @@ export function placeYard(y: Yard, print: Print, coins: number): Spent {
   for (const p of plan.up) remove(y, p.x, p.y);
   for (let i = 0; i < y.kind.length; i++) clearCarrier(y, i);
   // The pieces that stay are given the plan's clocks after those stood, as far as the yard allows (`standClocks`).
-  for (const [i] of plan.stays) setClock(y.holders, holderOf(y, pieceOf(y, i)), null);
+  for (const [i] of plan.stays) {
+    const r = holderOf(y, pieceOf(y, i));
+    if (r >= 0) setClock(y.holders, r, null);
+  }
   stand(y, plan.stood, Infinity);
   standClocks(
     y,
