@@ -2,7 +2,7 @@
  * A tier-2 pair of the Works: the same views at two commits, side by side at native size.
  *
  *     bun apps/works/review/pair.ts <left-ref> <right-ref> [out-dir] [--size WxH] [--yard <stage>|docks] [--serve <side>=<flags>]...
- *         [--titles] [--offers] [--cat] [--type] [--as-player] [--time [--swiftshader]] [--only <pattern>] [--borders] [--plot <id>] [--home <site>]
+ *         [--titles] [--offers] [--cat] [--type | --spacing] [--as-player] [--time [--swiftshader]] [--only <pattern>] [--borders] [--plot <id>] [--home <site>]
  *
  * Each ref is checked out in a worktree of its own (`git worktree add --detach`), installed, its pages
  * built with its own world data, and played on a play server of its own (`apps/api/test/play.ts --world
@@ -46,6 +46,10 @@
  * `--plot <id>` uses the tour to bring that plot into view at its sign (its middle, where not for sale) and open its card, on the desktop and
  * on a phone (`seePlot`); `--home <site>` takes Tester's home on that site instead of the first that fits; `--yard tier6`
  * is a new yard with every goal below tier 6 done, so land past the first ring is for sale.
+ * `--spacing` takes the same game views and the raid, each with a second copy outlining the
+ * visible content boxes in cyan. Each side's type.log records section height and scroll, plus the
+ * visible items, clipped labels and rendered picture sizes for each strip. The run writes strips.tsv
+ * and fails if a strip or grid wraps differently, including the trays in Storage and each offer's signs.
  * `--orders` stages the towns' orders as the play server's `orders` stage does (three neighbours have given to Saltby's,
  * Tester's carts on the road there), waits for Tester's first carts to give, and opens Saltby's card on the desktop and
  * on a phone: what the order wants, has, and pays.
@@ -76,7 +80,8 @@ const given = (name: string): boolean => {
   return at >= 0;
 };
 const offers = given("--offers");
-const typeGiven = given("--type");
+const spacing = given("--spacing");
+const typeGiven = given("--type") || spacing;
 const plotAt = args.indexOf("--plot");
 /** `--plot <id>`: the views are that plot's card, opened at its sign (`plotViews`). */
 const plotShown = plotAt >= 0 ? (args.splice(plotAt, 2)[1] ?? "") : null;
@@ -968,6 +973,120 @@ function orderViews(world: WorldData, desk: { w: number; h: number; ratio: numbe
 
 const act = (code: string) => ["eval", code];
 
+/** Outline the actual inset of each frame and its sections, clipped to their scroll windows.
+ * A fixed overlay on the document keeps the outlines out of the measured layout. */
+const gutters = act(`(() => {
+  const box = document.createElement('div');
+  box.id = 'gutter';
+  box.style.cssText = 'position:fixed;inset:0;pointer-events:none;z-index:2147483647;overflow:hidden';
+  const selector = '.k-panel:not(:has(> .k-head)),.k-panel > .k-head,.k-body,.k-settings > :not(.k-head),.k-card,.k-info,.k-tip,.k-shelf,.k-plaque,.k-say,#chat .chat-line,.cr-dock,.co-say,.cr-tray,.cr-sortbar,.k-paper,#tray,#tray .grid';
+  for (const e of document.querySelectorAll(selector)) {
+    if (!e.clientWidth || !e.checkVisibility({visibilityProperty:true,opacityProperty:true})) continue;
+    const rect = e.getBoundingClientRect();
+    const s = getComputedStyle(e);
+    let x = rect.left + e.clientLeft + parseFloat(s.paddingLeft);
+    let y = rect.top + e.clientTop + parseFloat(s.paddingTop);
+    let end = rect.left + e.clientLeft + e.clientWidth - parseFloat(s.paddingRight);
+    let foot = rect.top + e.clientTop + e.clientHeight - parseFloat(s.paddingBottom);
+    for (let p = e.parentElement; p; p = p.parentElement) {
+      if (getComputedStyle(p).overflow === 'visible') continue;
+      const r = p.getBoundingClientRect();
+      x = Math.max(x, r.left); y = Math.max(y, r.top);
+      end = Math.min(end, r.right); foot = Math.min(foot, r.bottom);
+    }
+    if (foot <= y || end <= x) continue;
+    const line = document.createElement('div');
+    line.style.cssText = 'position:absolute;outline:1px solid #53edff';
+    Object.assign(line.style, {left:x+'px', top:y+'px', width:(end-x)+'px', height:(foot-y)+'px'});
+    box.append(line);
+  }
+  // Flag close controls for inspection. Measure the button faces, excluding their extended touch areas.
+  const close = new Set();
+  const minimum = 2 * parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--u'));
+  const controls = 'button,input,textarea,select,summary,[role=button]';
+  for (const a of document.querySelectorAll(controls)) {
+    if (!a.clientWidth || !a.checkVisibility({visibilityProperty:true,opacityProperty:true})) continue;
+    const r = a.getBoundingClientRect();
+    for (const b of a.parentElement.children) {
+      if (b === a || !b.matches(controls) || !b.clientWidth || !b.checkVisibility({visibilityProperty:true,opacityProperty:true})) continue;
+      const s = b.getBoundingClientRect();
+      if (s.left < r.left || (s.left === r.left && s.top <= r.top)) continue;
+      const distance = Math.max(s.left-r.right, r.top-s.bottom, s.top-r.bottom);
+      if (distance + 0.1 < minimum) close.add([a.parentElement.id || a.parentElement.className, a.className, b.className, distance].join(' '));
+    }
+  }
+  // Count whole tools, including both rows on wide screens. A partially exposed slot is a
+  // scroll cue, not another tool. The tools use display:contents when the dock itself wraps.
+  const strips = [];
+  const visible = e => e.getClientRects().length && e.checkVisibility({visibilityProperty:true,opacityProperty:true});
+  // Check text itself. A badge, a frame or an extended tap target can project past the
+  // content box without cutting a word. Include names on cards outside the strips too.
+  const cuts = [];
+  const range = document.createRange();
+  for (const e of document.body.querySelectorAll('*')) {
+    if (!e.clientWidth || !visible(e)) continue;
+    const style = getComputedStyle(e);
+    const ellipsis = style.textOverflow === 'ellipsis' && e.scrollWidth > e.clientWidth;
+    if (ellipsis) cuts.push([e, e.textContent.trim(), true]);
+    else if (['hidden', 'clip'].includes(style.overflowX) && e.scrollWidth > e.clientWidth) {
+      const r = e.getBoundingClientRect();
+      for (const node of e.childNodes) {
+        if (node.nodeType !== Node.TEXT_NODE || !node.textContent.trim()) continue;
+        range.selectNodeContents(node);
+        const t = range.getBoundingClientRect();
+        if (t.left < r.left - .5 || t.right > r.right + .5) cuts.push([e,node.textContent.trim(),false]);
+      }
+    }
+  }
+  const pictures = [...document.querySelectorAll('canvas.k-px, img, svg, .k-i, .offer canvas, button canvas')].filter(visible);
+  // The outer strip alone misses wrapping inside a tool or card. Keep repeated strips separate,
+  // then pick up other grids, wrapped rows and horizontal scrollers in every scene.
+  const groups = new Map();
+  for (const selector of ['body', '#tools', '#books', '#corner', '#bar', '#stall', '#plan', '#dock:not(:has(#tools))',
+    '.cr-dock', '.cr-tray', '.cr-party', '.cr-sortbar', '.cr-sortbar .k-tabs', '.k-settings > .k-tabs', '#panel .k-tabs', '.menu .k-tabs',
+    '#hand .grades', '#hand .tints', '#hand .places', '.cr-grid', '.k-info-acts', '#stall .offer .traits', '#tray .list', '#tray .grid']) {
+    for (const row of document.querySelectorAll(selector)) groups.set(row, selector);
+  }
+  for (const e of document.body.querySelectorAll('*')) {
+    if (groups.has(e) || e.childElementCount < 2 || !e.clientWidth || !visible(e)) continue;
+    const s = getComputedStyle(e);
+    if (s.display.endsWith('grid') || (s.display.endsWith('flex') && s.flexWrap !== 'nowrap') ||
+        (['auto','scroll'].includes(s.overflowX) && e.scrollWidth > e.clientWidth)) {
+      groups.set(e, e.id ? '#' + e.id : e.classList.length ? '.' + e.classList[0] : e.localName);
+    }
+  }
+  const occurrences = new Map();
+  for (const [row, name] of groups) {
+    const area = getComputedStyle(row).display === 'contents' ? row.parentElement : row;
+    if (!area.clientWidth || !visible(area)) continue;
+    const frame = area.getBoundingClientRect();
+    const children = [...row.children].filter(e => e.clientWidth && visible(e));
+    if (!children.length) continue;
+    const items = children.map(e => e.getBoundingClientRect());
+    const whole = items.filter(r => r.left >= Math.max(0, frame.left) - .1 && r.right <= Math.min(innerWidth, frame.right) + .1);
+    // Layout offsets ignore the hover, drag and idle transforms on individual pictures.
+    const lines = new Map();
+    for (const child of children) {
+      if (row === document.body || ['absolute','fixed'].includes(getComputedStyle(child).position)) continue;
+      lines.set(child.offsetTop, (lines.get(child.offsetTop) || 0) + 1);
+    }
+    const rows = [...lines.keys()].sort((a,b) => a-b).map(top => lines.get(top));
+    const labels = cuts.filter(([e]) => row.contains(e));
+    const art = pictures.filter(e => row.contains(e)).map(e => {
+      const r = e.getBoundingClientRect();
+      const intrinsic = e instanceof HTMLCanvasElement ? [e.width,e.height] : e instanceof HTMLImageElement ? [e.naturalWidth,e.naturalHeight] : [];
+      return [r.width, r.height, ...intrinsic].join('x');
+    });
+    const index = (occurrences.get(name) || 0) + 1;
+    occurrences.set(name, index);
+    const selector = index === 1 ? name : name + ' [' + index + ']';
+    strips.push({selector, rows, whole:whole.length, total:items.length, width:items[0].width, height:items[0].height,
+      ellipses:labels.filter(c => c[2]).length, cut:labels.map(c => c[1]), art});
+  }
+  document.documentElement.append(box);
+  return {outlines:box.childElementCount, close:[...close], strips};
+})()`);
+
 /** The same live cards across sizes, including actions in reach and words in narrow columns. */
 function typeViews(world: WorldData, home: number, after: boolean): View[] {
   const shots: View[] = [];
@@ -986,20 +1105,23 @@ function typeViews(world: WorldData, home: number, after: boolean): View[] {
         ["wait", 450],
         act("document.fonts.ready.then(() => true)"),
         act(`({ scene: '${name}', width: innerWidth, text: document.body.innerText.slice(-650),
-          cards: [...document.querySelectorAll('.c-dock,.c-body,.k-info,.k-info-mid,.k-info-acts,.c-buttons,.k-body,.k-scroll')]
+          cards: [...document.querySelectorAll('.c-dock,.c-body,.k-info,.k-info-mid,.k-info-acts,.c-buttons,.k-body,.k-scroll,.k-panel,#shop,#tray,#tray .list,.k-head,#catsay,.cat-body,.cr-shelf,.co,.k-tabs,#dock,#chat,.k-settings-page')]
             .filter(e => e.clientHeight).map(e => [e.className,e.offsetHeight,e.scrollHeight-e.clientHeight,Math.round(e.getBoundingClientRect().bottom)]),
           fields: [...document.querySelectorAll('.k-field')].filter(e => e.clientWidth).map(e => [
             e.getAttribute('aria-label'),e.value.length,getComputedStyle(e).font,getComputedStyle(e,'::placeholder').fontFamily,
             e.clientWidth,e.scrollWidth-e.clientWidth,Math.round(e.getBoundingClientRect().right)]),
-          overflow: [...document.querySelectorAll('.k-read,.k-d,.k-info,.c-body,.c-goods,.k-figures,.k-body,.k-tip,.k-card,#chat .line,.chat-line,.cr-manage,.cr-trayhead')]
+          overflow: [...document.querySelectorAll('.k-read,.k-d,.k-info,.c-body,.c-goods,.k-figures,.k-body,.k-tip,#chat .line,.chat-line,.cr-manage,.cr-trayhead,.k-head,.k-card,.k-btn,.k-tabs,.k-field,.cr-sortbar,.cr-grid')]
             .filter(e => e.clientWidth && e.scrollWidth > e.clientWidth + 1).map(e => [e.className,e.scrollWidth-e.clientWidth]) })`),
       ];
-      shots.push({ ...s, name: `${s.name}-${name}`, what: name, ratio: 1, acts });
+      const view = { ...s, name: `${s.name}-${name}`, what: name, ratio: 1, acts };
+      shots.push(view);
+      if (spacing) shots.push({ ...view, name: view.name + "-gutter", acts: [gutters] });
     }
   };
   // An extra copy shows the panel's actual content box, inside both the timber and the padding.
   const panel = (name: string, start: unknown[] = []) => {
     scene(name, start);
+    if (spacing) return;
     scene(name + "-gutter", [], () => [
       act(`(() => {
         const card = document.querySelector('.c-dock');
@@ -1013,7 +1135,9 @@ function typeViews(world: WorldData, home: number, after: boolean): View[] {
     ]);
   };
   panel("gift");
-  scene("hud", [click(".c-dock .c-buttons button"), ["move", 1, 1]]);
+  // Let the belt hover finish opening before dismissing it. Otherwise one side can
+  // measure its brief preview and the other the expanded card with two extra stats.
+  scene("hud", [click(".c-dock .c-buttons button"), ["move", 1, 1], ["wait", 900], act("(works.close(), true)")]);
   scene("tip", [], () => [
     ["move", 1, 1],
     [
@@ -1059,7 +1183,7 @@ function typeViews(world: WorldData, home: number, after: boolean): View[] {
   ]);
   // The next order's second good, on the full map where the yard's controls are put away.
   scene("next", [act(`worksTownCard(${world.towns.indexOf(saltby)})`)], (phone) => {
-    if (!after) return [];
+    if (!after && !spacing) return [];
     const point = `(() => { const r = document.querySelectorAll('.c-next .k-link')[1].getBoundingClientRect();
       return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`;
     return [
@@ -1085,7 +1209,8 @@ function typeViews(world: WorldData, home: number, after: boolean): View[] {
   ]);
   scene("market", [act("(town.visit('market'), town.skip(6), true)")]);
   scene("news", [act(`(town.close(), town.open('quests'), ${button("News")}.click(), true)`)]);
-  scene("news-choice", [act("document.querySelectorAll('.note-body').forEach(e => e.className = 'k-read')")]);
+  if (!spacing)
+    scene("news-choice", [act("document.querySelectorAll('.note-body').forEach(e => e.className = 'k-read')")]);
   scene("settings", [act("(town.close(), true)"), ["key", "Escape"]]);
   const draft = (words: string) =>
     act(`(() => {
@@ -1135,6 +1260,43 @@ function typeViews(world: WorldData, home: number, after: boolean): View[] {
     click(".cr-finds .k-btn.wide"),
     ["wait", 2000],
   ]);
+  if (spacing) {
+    // Stage the first two home items and five different seats with the town tour's tray operation.
+    scene(
+      "storage",
+      [
+        act(`fetch('/test/play/town', { method:'POST', headers:{'Content-Type':'application/json'},
+        body: JSON.stringify({stage:[{tray:7}]}) }).then(() => (setTimeout(() => location.href = '/play/town/', 30), true))`),
+        ["wait", 5000],
+        act("(document.querySelector('#arrival .k-btn')?.click(), town.skip(5), town.camp.go(), town.skip(4), true)"),
+        ["wait", 500],
+        act("(town.skip(2), town.camp.choose('cat'), town.close(), town.skip(5), true)"),
+        ["wait", 900],
+        ["click", "#corner .k-btn[aria-label='Decorate']"],
+        ["wait", 900],
+        act("(town.skip(0.5), true)"),
+      ],
+      () => [
+        act(`(() => {
+        const grid = [...document.querySelectorAll('#tray .grid')].find(e => e.childElementCount >= 5);
+        if (!grid) throw new Error('Storage needs five items of one kind');
+        grid.parentElement.scrollIntoView({block:'start'});
+        return grid.childElementCount;
+      })()`),
+      ],
+    );
+    scene("raid", [act("(setTimeout(() => location.href = '/play/battler/', 30), true)"), ["wait", 5000]]);
+    // The shop also has a frame and a strip of controls. Enter it as the raid's stallfit tour does.
+    scene("stall", [
+      act(
+        "(async () => { const r = window.raid; await r.fresh(); r.hold(true); await r.start(11, 0); r.taught(); await r.settled(); return true; })()",
+      ),
+      ["click", "[data-pick='0']"],
+      act("window.raid.settled()"),
+      ["move", 2, 2],
+    ]);
+    return shots;
+  }
   for (const w of [W, 1920]) {
     shots.push({
       name: `letters-${w}`,
@@ -1350,7 +1512,74 @@ function dragged(w: number, h: number): unknown[] {
 const RENDERER =
   "(() => { const webgl = document.createElement('canvas').getContext('webgl2'); if (!webgl) return 'no WebGL2'; const e = webgl.getExtension('WEBGL_debug_renderer_info'); return { renderer: e ? webgl.getParameter(e.UNMASKED_RENDERER_WEBGL) : webgl.getParameter(webgl.RENDERER) }; })()";
 
+interface Strip {
+  selector: string;
+  rows: number[];
+  whole: number;
+  total: number;
+  width: number;
+  height: number;
+  ellipses: number;
+  cut: string[];
+  art: string[];
+}
+
+/** Keep the names as well as the counts. One restored name cannot pay for losing another. */
+function compareStrips(before: Map<string, Strip>, after: Map<string, Strip>): void {
+  const rows = [
+    "View\tStrip\tWhole before\tWhole after\tTotal before\tTotal after\tWidth before\tWidth after\tHeight before\tHeight after\tEllipses before\tEllipses after\tCut before\tCut after\tNew cuts\tPictures before\tPictures after\tChanged pictures\tRows before\tRows after\tItems per row before\tItems per row after\tReason for a change",
+  ];
+  const changedRows = [...after.keys()].filter((key) => !before.has(key));
+  for (const [key, a] of before) {
+    const b = after.get(key);
+    const from = a.rows.join("+");
+    const to = b?.rows.join("+");
+    const reason =
+      key === "piece 360\t.k-info-acts" && from === "6+3+2+1" && to === "7+3+2"
+        ? "The Mill keeps all 12 actions pinned. The smaller gap gives its description another row of space."
+        : "";
+    if (!b || (from !== to && !reason)) changedRows.push(key);
+    const old = [...a.cut];
+    const added = b?.cut.filter((name) => {
+      const i = old.indexOf(name);
+      if (i < 0) return true;
+      old.splice(i, 1);
+      return false;
+    });
+    const changed = Array.from({ length: Math.max(a.art.length, b?.art.length ?? 0) }, (_, i) => i).filter(
+      (i) => a.art[i] !== b?.art[i],
+    );
+    const counts =
+      a.selector === "body"
+        ? Array<string>(8).fill("")
+        : [a.whole, b?.whole, a.total, b?.total, a.width, b?.width, a.height, b?.height];
+    const row = [
+      key,
+      ...counts,
+      a.ellipses,
+      b?.ellipses,
+      a.cut.join(", "),
+      b?.cut.join(", "),
+      added?.join(", "),
+      a.art.length,
+      b?.art.length,
+      changed.length,
+      a.rows.length,
+      b?.rows.length,
+      from,
+      to,
+      reason,
+    ].join("\t");
+    rows.push(row);
+    if (!b || added?.length || changed.length || (a.selector !== "body" && b.whole < a.whole))
+      console.warn("Inspect strip:", row);
+  }
+  writeFileSync(join(out, "strips.tsv"), rows.join("\n") + "\n");
+  if (changedRows.length) throw new Error("Strip rows changed (see strips.tsv):\n" + changedRows.join("\n"));
+}
+
 interface Taken {
+  readonly strips: Map<string, Strip>;
   readonly renderer: string;
   readonly scales: Map<string, number>;
 }
@@ -1442,12 +1671,17 @@ async function drive(base: string, vs: readonly View[], dir: string, tour: reado
   if (typeGiven) writeFileSync(join(dir, "type.log"), said);
   let renderer = "?";
   let view = "";
+  const strips = new Map<string, Strip>();
   const scales = new Map<string, number>();
   for (const line of said.split("\n")) {
     const v: unknown = line.startsWith("{") ? JSON.parse(line) : null;
     if (typeof v !== "object" || v === null) continue;
     if ("renderer" in v) renderer = String(v.renderer);
     if ("view" in v) view = String(v.view);
+    if ("scene" in v && "width" in v) view = String(v.scene) + " " + String(v.width);
+    if ("strips" in v && Array.isArray(v.strips)) {
+      for (const strip of v.strips) strips.set(view + "\t" + strip.selector, strip);
+    }
     if ("scale" in v && typeof v.scale === "number") scales.set(view, v.scale);
   }
   if (timing) {
@@ -1458,7 +1692,7 @@ async function drive(base: string, vs: readonly View[], dir: string, tour: reado
     mkdirSync(dir, { recursive: true });
     writeFileSync(join(dir, "timing.json"), JSON.stringify({ renderer, opened, meter, pan }, null, 1));
   }
-  return { renderer, scales };
+  return { renderer, scales, strips };
 }
 
 /** The site a staged claim placed the home on, if it did. */
@@ -1475,6 +1709,11 @@ async function take(s: (typeof sides)[number]): Promise<{ vs: View[]; taken: Tak
     console.log(`${s.side}: ${s.ref} ${s.sha.slice(0, 8)}: install and build`);
     run(["bun", "install", "--frozen-lockfile"], tree);
     if (typeGiven) run(["bun", "packages/kit/tools/build-pages.ts", site], tree);
+    if (spacing)
+      run(
+        ["bun", "build", "review/index.html", "--outdir", join(site, "battler"), "--minify"],
+        join(tree, "apps/battler"),
+      );
     if (touring) {
       // Both refs get the same tour handles, each calling that ref's own cards.
       const handles = "apps/works/review/handles.ts";
@@ -1631,6 +1870,7 @@ try {
     for (const s of sides) console.log(`${s.side}: ${readFileSync(join(out, s.side, "timing.json"), "utf8")}`);
     process.exit(0);
   }
+  if (spacing) compareStrips(left.taken.strips, right.taken.strips);
   const CAPTION = 66;
   const panes = (name: string): string[] =>
     sides.map((s, i) => {

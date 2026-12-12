@@ -234,7 +234,7 @@ img.k-px {
 :is(div, button).k-label {
   display: flex;
   align-items: center;
-  gap: calc(var(--u) * 3);
+  gap: var(--k-row-gap);
 }
 /* A label that folds the group under it: the same label and rule, pressed anywhere along them. */
 button.k-label {
@@ -272,7 +272,7 @@ button.k-label:hover {
 }
 .k-worn {
   display: inline-block;
-  padding-block: calc(var(--u) * 2);
+  padding-block: var(--k-label-gap);
   white-space: nowrap;
   text-decoration: underline dotted var(--k-brass);
   text-underline-offset: calc(var(--u) * 1.5);
@@ -289,7 +289,7 @@ button.k-label:hover {
 .k-name.k-folk {
   display: inline-flex;
   align-items: center;
-  gap: calc(var(--u) * 2);
+  gap: var(--k-label-gap);
   color: var(--k-leaf);
 }
 /* A number cracked for the rest of a fight: its edge broken under it. */
@@ -341,10 +341,27 @@ button.k-label:hover {
   border-color: transparent;
   color: var(--k-cream);
 }
-/* A panel with a single inset around its contents, including any pinned actions.
- * A panel with edge-to-edge sections still gives its head and scrolling body their own insets. */
-.k-panel.inset {
+/* A shelf carries one tightly spaced strip of controls inside its rails. */
+.k-shelf {
+  padding: var(--k-label-gap);
+}
+/* A panel owns all four edges. A header makes it a stack of full-width sections. Give each
+ * section the same side inset, so the scroll bar can reach the timber and the words cannot. */
+.k-panel {
   padding: var(--k-gutter);
+}
+.k-panel:has(> .k-head) {
+  padding-inline: 0;
+}
+.k-panel:has(> .k-head) > * {
+  padding-inline: var(--k-gutter);
+}
+/* The last scroll window owns the bottom inset too, so its focus rings fit without scrolling. */
+.k-panel:has(> .k-head):has(> .k-body:last-child) {
+  padding-bottom: 0;
+}
+.k-panel:has(> .k-head) > .k-body:last-child {
+  padding-bottom: var(--k-gutter);
 }
 /* A gift or award marks one moment. Keep the title over the centre of the pictures, independent
  * of the close button, and the action on that same axis. Short captions share a baseline. */
@@ -452,21 +469,43 @@ button.k-plaque:hover {
 button.k-plaque:active {
   translate: 0 var(--u);
 }
+/* A row, a vertical stack (k-col), or a row that wraps. A label and its value sit closer
+ * together than two separate rows do. Headers, cards and panel bodies use the same layouts. */
+.k-row,
+.k-head,
+.k-card {
+  display: flex;
+  align-items: center;
+  gap: var(--k-inline-gap);
+}
+.k-col,
+.k-body,
+.k-settings-page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--k-row-gap);
+}
+.k-wrap {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--k-row-gap) var(--k-inline-gap);
+}
+:is(.k-row, .k-col, .k-wrap).k-tight {
+  gap: var(--k-label-gap);
+}
+
 /* Use the panel itself behind its title. The inset rule lines up with the body. */
 .k-head {
   position: relative;
   z-index: 1;
-  display: flex;
-  align-items: center;
-  gap: calc(var(--u) * 4);
-  min-height: calc(var(--u) * 26);
+  min-height: calc(var(--u) * 18);
   box-sizing: border-box;
-  padding: calc(var(--u) * 3) calc(var(--u) * 4) calc(var(--u) * 4);
+  padding-bottom: var(--k-row-gap);
 }
 .k-head::after {
   content: "";
   position: absolute;
-  inset: auto calc(var(--u) * 4) 0;
+  inset: auto var(--k-gutter) 0;
   height: var(--u);
   background: var(--k-edge);
   pointer-events: none;
@@ -475,10 +514,7 @@ button.k-plaque:active {
   flex: 1 1 0;
 }
 .k-body {
-  padding: calc(var(--u) * 4);
-  display: flex;
-  flex-direction: column;
-  gap: calc(var(--u) * 3);
+  padding-top: var(--k-label-gap);
 }
 .k-scroll {
   overflow: auto;
@@ -571,10 +607,7 @@ button.k-plaque:active {
 .k-card {
   border: calc(var(--u) * 2) solid transparent;
   border-image: var(--k-f-card) 4 fill / calc(var(--u) * 4);
-  padding: calc(var(--u) * 3) calc(var(--u) * 4);
-  display: flex;
-  align-items: center;
-  gap: calc(var(--u) * 4);
+  padding: var(--k-row-gap) var(--k-inline-gap);
   text-align: left;
 }
 button.k-card {
@@ -638,7 +671,7 @@ button.k-slot:hover {
   border: calc(var(--u) * 3) solid transparent;
   border-image: var(--k-f-paper) 4 7 9 4 fill / calc(var(--u) * 4) calc(var(--u) * 7) calc(var(--u) * 9)
     calc(var(--u) * 4) / 0 0 calc(var(--u) * 2);
-  padding: calc(var(--u) * 3) calc(var(--u) * 4);
+  padding: var(--k-row-gap) var(--k-inline-gap);
   color: var(--k-ink);
 }
 .k-panel .k-paper::before {
@@ -679,7 +712,7 @@ button.k-slot:hover {
 .k-rule {
   border: 0;
   height: var(--u);
-  margin: calc(var(--u) * 3) 0;
+  margin: var(--k-row-gap) 0;
   background: repeating-linear-gradient(90deg, #c9aa72 0 calc(var(--u) * 2), transparent 0 calc(var(--u) * 4));
 }
 
@@ -688,15 +721,15 @@ button.k-slot:hover {
   position: relative;
   border: calc(var(--u) * 3) solid transparent;
   border-image: var(--k-f-bubble) 3 fill;
-  padding: calc(var(--u) * 2) calc(var(--u) * 4);
+  padding: var(--k-label-gap) var(--k-inline-gap);
   color: var(--k-ink);
   font: var(--f-ui);
 }
 .k-say :is(b, .k-pix, .k-folk):first-child {
   display: flex;
   align-items: center;
-  gap: calc(var(--u) * 2);
-  margin-bottom: var(--u);
+  gap: var(--k-label-gap);
+  margin-bottom: var(--k-label-gap);
   font: var(--f-name);
 }
 .k-say::after {
@@ -721,7 +754,7 @@ button.k-slot:hover {
 /* What a thing is, shown while pointing at it: a small panel. */
 .k-tip {
   font: var(--f-read);
-  padding: calc(var(--u) * 2) calc(var(--u) * 3);
+  padding: var(--k-label-gap) var(--k-row-gap);
 }
 /* A tip shown beside whatever it explains (see tip.ts), over everything else on the page. */
 .k-tip.k-float {
@@ -830,6 +863,7 @@ button.k-slot:hover {
  * (`--sheet-floor`, its height). It has no rim at its sides: a beam along its top, pegged at each end.
  */
 .k-tip.k-info.sheet {
+  --k-info-gap: var(--k-row-gap);
   border-width: calc(var(--u) * 5) 0 0;
   border-image: var(--k-f-eave) 5 6 0 / calc(var(--u) * 5) calc(var(--u) * 6) 0;
   background: var(--k-plum);
@@ -1225,6 +1259,9 @@ button.k-info-stat:hover .k-label,
   flex-wrap: wrap;
   gap: var(--k-row-gap);
 }
+.k-info.sheet .k-info-acts {
+  gap: var(--k-label-gap);
+}
 .k-info-acts > .k-btn {
   flex: 1 1 auto;
 }
@@ -1243,7 +1280,7 @@ button.k-info-stat:hover .k-label,
 .k-thing {
   display: inline-flex;
   align-items: center;
-  gap: calc(var(--u) * 2);
+  gap: var(--k-label-gap);
   min-width: 0;
   font: var(--f-name);
 }
@@ -1284,7 +1321,7 @@ button.k-info-stat:hover .k-label,
 .k-thing-name + :is(.k-thing-note, .k-thing-tag),
 .k-thing-count + :is(.k-thing-note, .k-thing-tag),
 .k-thing-note + .k-thing-tag {
-  margin-left: calc(var(--u) * 2);
+  margin-left: var(--k-label-gap);
 }
 .k-thing.lit .k-thing-name {
   color: var(--k-gold-lt);
@@ -1313,9 +1350,9 @@ button.k-info-stat:hover .k-label,
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: calc(var(--u) * 3);
+  gap: var(--k-row-gap);
   min-height: calc(var(--u) * 20);
-  padding: 0 calc(var(--u) * 5);
+  padding: 0 var(--k-group-gap);
   border: solid transparent;
   border-width: calc(var(--u) * 2) calc(var(--u) * 2) calc(var(--u) * 3);
   border-image: var(--f) 2 2 5 fill / calc(var(--u) * 2) calc(var(--u) * 2) calc(var(--u) * 5) / 0 0 calc(var(--u) * 2)
@@ -1378,7 +1415,7 @@ button.k-info-stat:hover .k-label,
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: calc(var(--u) * 3);
+  gap: var(--k-row-gap);
 }
 .k-asks > .hid {
   visibility: hidden;
@@ -1400,7 +1437,7 @@ button.k-info-stat:hover .k-label,
 }
 .k-btn.sm {
   min-height: calc(var(--u) * 16);
-  padding-inline: calc(var(--u) * 3);
+  padding-inline: var(--k-row-gap);
 }
 /* A picture beside a button's words never makes the button taller than one with words alone. */
 .k-btn:not(.icon) .k-i {
@@ -1446,8 +1483,8 @@ button.k-info-stat:hover .k-label,
  */
 .k-tabs {
   display: flex;
-  gap: calc(var(--u) * 5) calc(var(--u) * 2);
-  padding: calc(var(--u) * 2) var(--u) calc(var(--u) * 3);
+  gap: var(--k-group-gap) var(--k-label-gap);
+  padding: var(--k-label-gap) 0 var(--k-row-gap);
 }
 .k-tabs > .k-btn,
 .k-tabs > .k-btn:active {
@@ -1463,15 +1500,15 @@ button.k-info-stat:hover .k-label,
 .k-tabs > .k-btn:is([aria-selected="true"], [aria-checked="true"]) {
   border-image: var(--k-f-tab-on) 5 3 3 fill / calc(var(--u) * 5) calc(var(--u) * 3) calc(var(--u) * 3) /
     calc(var(--u) * 2) var(--u) calc(var(--u) * 3);
-  padding-bottom: calc(var(--u) * 2);
+  padding-bottom: var(--k-label-gap);
   color: #2b1705;
   text-shadow: 0 1px 0 #fff6;
 }
 /* A choice with a small line under its word (`Choice.sub`): the two stacked, the line in the small type. */
 .k-tabs > .k-btn.k-two {
   flex-direction: column;
-  gap: var(--u);
-  padding-block: calc(var(--u) * 2);
+  gap: var(--k-label-gap);
+  padding-block: var(--k-label-gap);
 }
 .k-two > .k-sub {
   font: var(--f-small);
@@ -1495,7 +1532,7 @@ button.k-info-stat:hover .k-label,
 .k-cur {
   display: inline-flex;
   align-items: center;
-  gap: calc(var(--u) * 3);
+  gap: var(--k-row-gap);
   font: var(--f-name);
   white-space: nowrap;
   color: var(--k-gold);
@@ -1554,8 +1591,8 @@ button.k-info-stat:hover .k-label,
   --c: var(--k-violet);
   display: inline-flex;
   align-items: center;
-  gap: calc(var(--u) * 2);
-  padding: 0 calc(var(--u) * 3);
+  gap: var(--k-label-gap);
+  padding: 0 var(--k-row-gap);
   min-height: calc(var(--u) * 13);
   border: var(--u) solid transparent;
   border-image: var(--k-f-chip) 3 fill / calc(var(--u) * 3);
@@ -1572,7 +1609,7 @@ button.k-info-stat:hover .k-label,
 .k-chip:where(:has(> canvas:first-child)) {
   display: inline-grid;
   grid-auto-flow: column;
-  gap: 0 calc(var(--u) * 3);
+  gap: 0 var(--k-row-gap);
   padding: 0;
   min-height: 0;
   border: 0;
@@ -1597,7 +1634,7 @@ button.k-info-stat:hover .k-label,
 /* A line of news that says itself once and goes. */
 /* A line of what has just happened: in the pixel face, as everything the world says is. */
 .k-toast {
-  padding: calc(var(--u) * 2) calc(var(--u) * 4);
+  padding: var(--k-label-gap) var(--k-inline-gap);
   font: var(--f-ui);
   background: #0b0710e6;
   box-shadow: inset calc(var(--u) * 2) 0 0 var(--k-gold);
@@ -1636,7 +1673,7 @@ button.k-info-stat:hover .k-label,
   inset: 0;
   display: grid;
   place-items: center;
-  padding: calc(var(--u) * 8);
+  padding: var(--k-gutter);
   box-sizing: border-box;
   background: #0b0710cc;
 }
@@ -1660,21 +1697,21 @@ button.k-info-stat:hover .k-label,
   box-sizing: border-box;
 }
 .k-shut p {
-  margin: calc(var(--u) * 3) 0 calc(var(--u) * 5);
+  margin: var(--k-row-gap) 0 var(--k-group-gap);
 }
 /* A card with no line: its button stands as far under the title as it would under a line. */
 .k-shut .k-title + .k-btn {
-  margin-top: calc(var(--u) * 5);
+  margin-top: var(--k-group-gap);
 }
 .k-shut .k-btn + .k-btn {
-  margin-top: calc(var(--u) * 3);
+  margin-top: var(--k-row-gap);
 }
 /* A switch under the card's buttons (the Leaf role on the sign-in card): its name, and the switch at the right. */
 .k-shut-switch {
   display: flex;
   align-items: center;
-  gap: calc(var(--u) * 4);
-  margin-top: calc(var(--u) * 5);
+  gap: var(--k-inline-gap);
+  margin-top: var(--k-group-gap);
   text-align: left;
 }
 .k-shut-switch-name {
@@ -1715,7 +1752,7 @@ button.k-info-stat:hover .k-label,
 /* A field typed or pasted in, on any page. 16px at least, or a phone zooms in on it. */
 .k-field {
   box-sizing: border-box;
-  padding: calc(var(--u) * 2) calc(var(--u) * 3);
+  padding: var(--k-label-gap) var(--k-row-gap);
   border: var(--u) solid var(--k-faint);
   background: var(--k-ink);
   color: var(--k-cream);
@@ -1728,21 +1765,6 @@ button.k-info-stat:hover .k-label,
 }
 .k-field::placeholder {
   color: var(--k-faint);
-}
-.k-row {
-  display: flex;
-  align-items: center;
-  gap: calc(var(--u) * 4);
-}
-.k-col {
-  display: flex;
-  flex-direction: column;
-  gap: calc(var(--u) * 3);
-}
-.k-wrap {
-  display: flex;
-  flex-wrap: wrap;
-  gap: calc(var(--u) * 3);
 }
 
 /*
@@ -1815,7 +1837,7 @@ button.k-info-stat:hover .k-label,
 /* On a narrow panel the tabs go onto a second row rather than past its edge: none is narrower than its word. */
 .k-settings > .k-tabs {
   flex-wrap: wrap;
-  padding: calc(var(--u) * 4) calc(var(--u) * 5) 0;
+  padding-block: var(--k-row-gap) 0;
 }
 .k-settings > .k-tabs > .k-btn {
   flex: 1 0 auto;
@@ -1824,7 +1846,7 @@ button.k-info-stat:hover .k-label,
 .k-settings-out {
   flex: none;
   display: flex;
-  padding: calc(var(--u) * 3) calc(var(--u) * 5);
+  padding-block: var(--k-row-gap);
   border-top: var(--u) solid var(--k-edge);
 }
 .k-settings-out > .k-btn {
@@ -1835,8 +1857,8 @@ button.k-info-stat:hover .k-label,
   flex: none;
   display: flex;
   justify-content: center;
-  gap: calc(var(--u) * 8);
-  padding: calc(var(--u) * 2) calc(var(--u) * 5) calc(var(--u) * 3);
+  gap: var(--k-gutter);
+  padding-top: var(--k-label-gap);
   border-top: var(--u) solid var(--k-edge);
   font: var(--f-small);
 }
@@ -1849,11 +1871,9 @@ button.k-info-stat:hover .k-label,
 }
 .k-settings-page {
   flex: 1;
+  gap: var(--k-label-gap);
   min-height: 0;
-  display: flex;
-  flex-direction: column;
-  gap: calc(var(--u) * 3);
-  padding: calc(var(--u) * 4) calc(var(--u) * 5) calc(var(--u) * 5);
+  padding-block: var(--k-row-gap) var(--k-inline-gap);
 }
 .k-settings-page:focus-visible {
   outline: var(--u) solid var(--k-gold);
@@ -1863,7 +1883,7 @@ button.k-info-stat:hover .k-label,
 .k-settings-page::after {
   content: "";
   position: sticky;
-  bottom: calc(var(--u) * -5);
+  bottom: 0;
   flex: none;
   height: calc(var(--u) * 16);
   margin-top: calc(var(--u) * -16);
@@ -1876,21 +1896,21 @@ button.k-info-stat:hover .k-label,
 }
 /* A heading over a list: the game's name, or Every game, in gold on its rule. */
 .k-settings-shelf {
-  margin-top: calc(var(--u) * 4);
+  margin-top: var(--k-label-gap);
   font: var(--f-name);
   color: var(--k-gold);
   text-shadow: 0 var(--u) 0 var(--k-ink);
 }
 .k-settings-list {
   display: grid;
-  gap: calc(var(--u) * 2);
+  gap: var(--k-label-gap);
   margin: 0;
   padding: 0;
   list-style: none;
 }
 /* A kind of sound: hear it, its name, its switch. Switched off, its name dims and its button stays. */
 .k-settings-sound {
-  padding-block: calc(var(--u) * 2);
+  padding-block: var(--k-label-gap);
 }
 .k-settings-sound > .k-name {
   flex: 1;
@@ -1901,14 +1921,14 @@ button.k-info-stat:hover .k-label,
 }
 /* The volume: the speaker, the slider under its name, the level. Muted, the slider greys and the level says Off. */
 .k-settings-volume {
-  padding-block: calc(var(--u) * 4);
+  padding-block: var(--k-inline-gap);
 }
 .k-settings-label {
   flex: 1;
   min-width: 0;
   display: flex;
   align-items: center;
-  gap: calc(var(--u) * 5);
+  gap: var(--k-group-gap);
 }
 .k-settings-percent {
   min-width: calc(var(--u) * 24);
@@ -2017,13 +2037,13 @@ button.k-info-stat:hover .k-label,
   display: grid;
   grid-template-columns: calc(var(--u) * 84) minmax(0, 1fr) auto;
   align-items: center;
-  gap: calc(var(--u) * 5);
-  padding: calc(var(--u) * 2);
+  gap: var(--k-group-gap);
+  padding: var(--k-label-gap);
 }
 .k-settings-caps {
   display: flex;
   flex-wrap: wrap;
-  gap: calc(var(--u) * 2);
+  gap: var(--k-label-gap);
 }
 .k-settings-does {
   font: var(--f-ui);
@@ -2037,7 +2057,7 @@ button.k-info-stat:hover .k-label,
 .k-settings-said {
   min-height: calc(var(--t-m) * 2.4);
   margin: 0;
-  padding: calc(var(--u) * 3) calc(var(--u) * 5) 0;
+  padding-top: var(--k-row-gap);
   font: var(--f-ui);
   color: var(--k-cream);
 }
@@ -2050,14 +2070,14 @@ button.k-info-stat:hover .k-label,
   flex-wrap: wrap;
   align-items: center;
   justify-content: flex-end;
-  gap: calc(var(--u) * 3);
-  margin-top: calc(var(--u) * 4);
+  gap: var(--k-row-gap);
+  margin-top: var(--k-inline-gap);
 }
 /* The Account tab: what each line is, how it stands, and a button where there is something to do. On a narrow panel the button goes under them. */
 .k-settings-account {
   flex-wrap: wrap;
   min-height: calc(var(--u) * 24);
-  padding-block: calc(var(--u) * 2);
+  padding-block: var(--k-label-gap);
 }
 .k-settings-account > .k-name {
   flex: 1;
@@ -2071,7 +2091,7 @@ button.k-info-stat:hover .k-label,
 }
 /* The keyboard the player has, over the keys: its name, and the list it is chosen from. */
 .k-settings-keyboard {
-  padding-block: calc(var(--u) * 4);
+  padding-block: var(--k-inline-gap);
 }
 .k-settings-keyboard > .k-name {
   flex: 1;
@@ -2092,7 +2112,7 @@ button.k-info-stat:hover .k-label,
   min-width: calc(var(--u) * 72);
   min-height: calc(var(--u) * 18);
   box-sizing: border-box;
-  padding: 0 calc(var(--u) * 18) 0 calc(var(--u) * 5);
+  padding: 0 calc(var(--u) * 18) 0 var(--k-group-gap);
   border: calc(var(--u) * 2) solid transparent;
   border-image: var(--k-f-groove) 2 fill / calc(var(--u) * 2);
   background: none;
@@ -2120,7 +2140,7 @@ button.k-info-stat:hover .k-label,
   min-width: calc(var(--u) * 9);
   min-height: calc(var(--u) * 13);
   box-sizing: border-box;
-  padding: 0 calc(var(--u) * 2);
+  padding: 0 var(--k-label-gap);
   border: solid transparent;
   border-width: calc(var(--u) * 2) calc(var(--u) * 2) calc(var(--u) * 5);
   border-image: var(--k-f-cap) 2 2 5 fill / calc(var(--u) * 2) calc(var(--u) * 2) calc(var(--u) * 5);
@@ -2166,11 +2186,10 @@ button.k-cap.waiting {
 /* On a phone the panel takes the width, and a row of the Keys tab puts its keys over its words. */
 @media (max-width: 760px), (max-height: 500px) {
   .k-settings-scrim {
-    padding: calc(var(--u) * 3);
+    padding: var(--k-row-gap) 0;
   }
-  .k-settings-page,
-  .k-settings-out {
-    padding: calc(var(--u) * 3);
+  .k-settings-page {
+    padding-block: var(--k-label-gap);
   }
   .k-settings-key {
     /* Room for four keys in a row: W, A, S and D. */
@@ -2225,7 +2244,7 @@ button.k-cap.waiting {
     box-sizing: border-box;
     min-height: 100dvh;
     margin: 0;
-    padding: 0 calc(var(--u) * 8);
+    padding: 0 var(--k-gutter);
     font: var(--f-ui);
     color: var(--k-cream);
     text-align: center;

@@ -16,12 +16,12 @@
     <style>
       /* Only where the town puts things; how they look is the kit's. */
       :root {
-        --edge: max(calc(var(--u) * 4), env(safe-area-inset-left), env(safe-area-inset-right));
-        --top: max(calc(var(--u) * 4), var(--k-safe-top));
-        --bottom: max(calc(var(--u) * 4), env(safe-area-inset-bottom));
-        /* The dock: a slot's side, and how tall the whole plank stands off the bottom. */
-        --slot: min(calc(var(--u) * 21), calc((100vw - var(--u) * 28) / 13));
-        --dock: calc(var(--u) * 33 + var(--bottom));
+        --edge: max(var(--k-inline-gap), env(safe-area-inset-left), env(safe-area-inset-right));
+        --top: max(var(--k-inline-gap), var(--k-safe-top));
+        --bottom: max(var(--k-inline-gap), env(safe-area-inset-bottom));
+        /* A full slot, and the shelf height including its frame, padding and the safe area. */
+        --slot: calc(var(--u) * 21);
+        --dock: calc(var(--u) * 31 + var(--k-label-gap) * 2 + var(--bottom));
         --sheet-floor: var(--dock);
       }
       html,
@@ -52,15 +52,15 @@
         display: flex;
         flex-wrap: wrap;
         align-items: flex-end;
-        gap: calc(var(--u) * 2) calc(var(--u) * 3);
+        gap: var(--k-label-gap) var(--k-row-gap);
       }
       #purse {
         display: flex;
-        gap: calc(var(--u) * 6);
-        padding: var(--u) calc(var(--u) * 4);
+        gap: var(--k-gutter);
+        padding: var(--k-label-gap) var(--k-inline-gap);
       }
       #about {
-        padding-inline: calc(var(--u) * 4);
+        padding-inline: var(--k-inline-gap);
       }
       /* At somebody else's camp, on a line of its own under the purse: whose camp it is, and the way home. */
       #visit {
@@ -73,11 +73,11 @@
       #visit > .k-plaque {
         display: inline-flex;
         align-items: center;
-        gap: calc(var(--u) * 3);
+        gap: var(--k-row-gap);
         width: max-content;
         max-width: calc(100vw - var(--edge) * 2);
         box-sizing: border-box;
-        padding: var(--u) calc(var(--u) * 3);
+        padding: var(--k-label-gap) var(--k-row-gap);
       }
       /* Where the line is too narrow, the name gives way, never a button. */
       #visit .k-name {
@@ -103,7 +103,7 @@
       .camp-list {
         display: flex;
         flex-direction: column;
-        gap: calc(var(--u) * 3);
+        gap: var(--k-row-gap);
         flex: 1 1 auto;
         min-height: calc(var(--u) * 40);
       }
@@ -113,26 +113,26 @@
       .camp-counts {
         display: flex;
         align-items: center;
-        gap: calc(var(--u) * 2);
+        gap: var(--k-label-gap);
       }
       /* Who is about: a part for each, a row for each person, their face, name and rank. */
       .about {
         display: flex;
         flex-direction: column;
-        gap: calc(var(--u) * 2);
+        gap: var(--k-label-gap);
       }
       .about-part {
         display: flex;
         flex-direction: column;
-        gap: var(--u);
-        margin-bottom: calc(var(--u) * 2);
+        gap: var(--k-label-gap);
+        margin-bottom: var(--k-label-gap);
       }
       button.about-row {
         display: flex;
-        gap: calc(var(--u) * 4);
+        gap: var(--k-inline-gap);
         width: 100%;
         min-height: calc(var(--u) * 20);
-        padding: var(--u) calc(var(--u) * 2);
+        padding: var(--k-label-gap);
         box-sizing: border-box;
         background: none;
         border: 0;
@@ -174,7 +174,7 @@
       }
       #link > span {
         display: inline-block;
-        padding: 0 calc(var(--u) * 3);
+        padding: 0 var(--k-row-gap);
       }
       /* The member's emotes, over their own head, the picture of each one to choose. */
       #emotes {
@@ -182,8 +182,8 @@
         z-index: 9;
         translate: -50% -100%;
         display: flex;
-        gap: var(--u);
-        padding: var(--u);
+        gap: var(--k-label-gap);
+        padding: var(--k-label-gap);
       }
       #emotes .k-btn {
         min-width: calc(var(--u) * 20);
@@ -195,7 +195,7 @@
         top: var(--top);
         right: var(--edge);
         display: flex;
-        gap: calc(var(--u) * 3);
+        gap: var(--k-row-gap);
       }
 
       /* The dock: every place, one touch away. */
@@ -206,11 +206,15 @@
         translate: -50% 0;
         bottom: var(--bottom);
         display: flex;
-        gap: var(--u);
-        padding: var(--u);
+        gap: var(--k-label-gap);
       }
       #dock button {
-        width: var(--slot);
+        /* Use the actual number of places. Reserve one gap between each pair and two at the ends. */
+        width: min(
+          var(--slot),
+          calc((100vw - var(--edge) * 2 - var(--u) * 6 - var(--k-label-gap) * (var(--n) + 1)) / var(--n))
+        );
+        grid-template-columns: minmax(0, 1fr);
         height: calc(var(--u) * 21);
         padding: 0;
         background: none;
@@ -229,13 +233,14 @@
         z-index: 8;
         right: var(--edge);
         top: calc(var(--top) + var(--u) * 30);
-        width: min(calc(var(--u) * 234), 46vw);
+        width: min(calc(var(--u) * 238), 46vw);
         max-height: calc(100dvh - var(--top) - var(--u) * 34 - var(--dock));
         display: flex;
         flex-direction: column;
       }
       #panel > .k-body {
         flex: 1;
+        gap: var(--k-label-gap);
         min-height: 0;
       }
       #panel.slide {
@@ -273,7 +278,7 @@
       .quest {
         display: flex;
         flex-direction: column;
-        gap: calc(var(--u) * 2);
+        gap: var(--k-label-gap);
       }
       .quest.done {
         opacity: 0.65;
@@ -285,20 +290,20 @@
       .quest .foot {
         flex-wrap: wrap;
         justify-content: flex-end;
-        row-gap: var(--u);
+        row-gap: var(--k-label-gap);
       }
       /* Each way to finish a quest, its bar over its count, side by side. */
       .quest .ways {
         display: flex;
         align-items: flex-start;
-        gap: calc(var(--u) * 3);
+        gap: var(--k-row-gap);
       }
       /* A note's full notes, under its lines: each part's heading, then its points one under the other. */
       .quest .more {
         display: flex;
         flex-direction: column;
-        gap: calc(var(--u) * 2);
-        margin-top: var(--u);
+        gap: var(--k-label-gap);
+        margin-top: var(--k-label-gap);
       }
       .quest .more[hidden] {
         display: none;
@@ -312,14 +317,14 @@
       .quest .points {
         display: flex;
         flex-direction: column;
-        gap: calc(var(--u) * 2);
+        gap: var(--k-label-gap);
         margin: 0;
         padding: 0;
         list-style: none;
       }
       .quest .points li {
         position: relative;
-        padding-left: calc(var(--u) * 6);
+        padding-left: var(--k-gutter);
       }
       .quest .points li::before {
         content: "";
@@ -336,12 +341,12 @@
       .crabs {
         display: grid;
         grid-template-columns: repeat(3, 1fr);
-        gap: calc(var(--u) * 2);
+        gap: var(--k-label-gap);
       }
       .crabs .k-card {
         flex-direction: column;
-        gap: var(--u);
-        padding: calc(var(--u) * 2) 0;
+        gap: var(--k-label-gap);
+        padding: var(--k-label-gap) 0;
         text-align: center;
       }
       .crabs .gap {
@@ -356,10 +361,10 @@
         z-index: 4;
         left: var(--edge);
         bottom: var(--bottom);
-        width: min(calc(var(--u) * 170), calc(50vw - var(--slot) * 6.5 - var(--u) * 12));
+        width: min(calc(var(--u) * 170), calc(50vw - var(--slot) * 6.5 - var(--k-label-gap) * 7 - var(--u) * 9));
         display: flex;
         flex-direction: column;
-        gap: calc(var(--u) * 2);
+        gap: var(--k-label-gap);
         pointer-events: none;
       }
       #feed .gone {
@@ -378,13 +383,13 @@
         box-sizing: border-box;
         display: flex;
         flex-direction: column;
-        gap: calc(var(--u) * 2);
-        padding: calc(var(--u) * 2);
+        gap: var(--k-label-gap);
+        padding: var(--k-label-gap);
       }
       #tray .bar {
         display: flex;
         align-items: center;
-        gap: calc(var(--u) * 3);
+        gap: var(--k-row-gap);
         min-height: calc(var(--u) * 16);
       }
       #tray .bar .name {
@@ -405,14 +410,14 @@
         display: flex;
         flex-wrap: wrap;
         align-content: flex-start;
-        gap: calc(var(--u) * 2) var(--u);
+        gap: var(--k-label-gap);
         max-height: min(calc(var(--u) * 122), 34dvh);
         overscroll-behavior: contain;
       }
       #tray .kind {
         display: flex;
         flex-direction: column;
-        gap: var(--u);
+        gap: var(--k-label-gap);
         min-width: 0;
       }
       /* The things of one row are as tall as the tallest of them, whichever kind they are of. */
@@ -427,16 +432,16 @@
       #tray .grid {
         display: flex;
         flex-wrap: wrap;
-        gap: var(--u);
+        gap: var(--k-label-gap);
       }
       #tray .grid button {
         position: relative;
         display: flex;
         flex-direction: column;
         align-items: center;
-        gap: var(--u);
-        width: calc((100cqw - var(--u) * (var(--cols) - 1) - 1px) / var(--cols));
-        padding: var(--u) var(--u) calc(var(--u) * 2);
+        gap: var(--k-label-gap);
+        width: calc((100cqw - var(--k-label-gap) * (var(--cols) - 1) - 1px) / var(--cols));
+        padding: var(--k-label-gap) var(--k-label-gap) var(--k-label-gap);
         color: inherit;
         text-align: center;
       }
@@ -486,7 +491,7 @@
         max-height: calc(100dvh - var(--floor) - var(--top));
         display: flex;
         flex-direction: column;
-        gap: calc(var(--u) * 2);
+        gap: var(--k-label-gap);
         font: var(--f-ui);
         text-shadow: var(--u) var(--u) var(--k-ink);
       }
@@ -498,14 +503,14 @@
         display: flex;
         flex: none;
         align-items: center;
-        gap: calc(var(--u) * 3);
-        padding: var(--u) var(--u) calc(var(--u) * 3) calc(var(--u) * 5);
+        gap: var(--k-row-gap);
+        padding: var(--k-label-gap) var(--k-label-gap) var(--k-label-gap) var(--k-inline-gap);
         background: var(--k-ink);
       }
       #chat .chat-line::before {
         content: ">";
         align-self: flex-start;
-        margin-top: calc(var(--u) * 4);
+        margin-top: var(--k-inline-gap);
         color: var(--k-gold);
       }
       #chat .k-field {
@@ -513,7 +518,7 @@
         min-width: 0;
         field-sizing: content;
         max-height: 3lh;
-        margin: calc(var(--u) * 4) 0;
+        margin: var(--k-inline-gap) 0;
         padding: 0;
         border: 0;
         font: inherit;
@@ -535,29 +540,29 @@
       #chat .chat-note {
         background: var(--k-deep);
         color: var(--k-gold-lt);
-        padding: calc(var(--u) * 3) calc(var(--u) * 5);
+        padding: var(--k-row-gap) var(--k-group-gap);
       }
       #chat .log {
         --report: calc(var(--t-s) * 4.6);
         max-height: min(calc(var(--u) * 132), 34dvh);
         overscroll-behavior: contain;
-        padding: calc(var(--u) * 3);
+        padding: var(--k-row-gap);
         background: color-mix(in srgb, var(--k-deep) 85%, transparent);
       }
       #chat .line {
         all: unset;
         box-sizing: border-box;
         display: flex;
-        gap: calc(var(--u) * 4);
+        gap: var(--k-inline-gap);
         width: 100%;
-        padding: calc(var(--u) * 2);
+        padding: var(--k-label-gap);
         overflow-wrap: anywhere;
         text-wrap: pretty;
         user-select: text;
         -webkit-user-select: text;
       }
       #chat .line canvas {
-        margin-top: calc(var(--u) * 2);
+        margin-top: var(--k-label-gap);
         box-shadow: var(--u) var(--u) var(--k-ink);
       }
       /* Leave the flag its own space so selecting a message never changes its wrapping. */
@@ -605,10 +610,10 @@
       .note {
         display: flex;
         flex-direction: column;
-        gap: calc(var(--u) * 2);
+        gap: var(--k-label-gap);
       }
       .note hr {
-        margin: var(--u) 0;
+        margin: var(--k-label-gap) 0;
       }
 
       /* Somebody's card. */
@@ -620,10 +625,10 @@
         bottom: calc(var(--dock) + var(--u) * 4);
         width: min(calc(var(--u) * 150), calc(100vw - var(--edge) * 2));
         box-sizing: border-box;
-        padding: calc(var(--u) * 2);
+        padding: var(--k-label-gap);
         display: flex;
         flex-direction: column;
-        gap: calc(var(--u) * 3);
+        gap: var(--k-row-gap);
       }
       #card .top {
         align-items: flex-start;
@@ -640,7 +645,7 @@
         box-sizing: border-box;
         display: flex;
         flex-direction: column;
-        gap: calc(var(--u) * 3);
+        gap: var(--k-row-gap);
       }
       #guide.asking {
         width: min(calc(var(--u) * 200), calc(100vw - var(--edge) * 2));
@@ -651,13 +656,13 @@
       }
       #guide .guide-head {
         align-items: center;
-        gap: calc(var(--u) * 3);
+        gap: var(--k-row-gap);
       }
       #guide .guide-asks,
       #guide .guide-foot {
         display: flex;
         flex-wrap: wrap;
-        gap: calc(var(--u) * 2);
+        gap: var(--k-label-gap);
       }
       #guide .guide-foot {
         justify-content: flex-end;
@@ -675,7 +680,7 @@
       }
       .guide-replay {
         flex-wrap: wrap;
-        gap: calc(var(--u) * 3);
+        gap: var(--k-row-gap);
       }
 
       /* Arrival: the letter, to one side so the member can watch themselves walk in through the gate. */
@@ -685,7 +690,7 @@
         inset: 0;
         display: grid;
         place-items: center end;
-        padding: var(--top) max(var(--edge), 5vw) var(--bottom);
+        padding: var(--top) var(--edge) var(--bottom);
         box-sizing: border-box;
         background: linear-gradient(90deg, #1a0f1e22 30%, #1a0f1ea8 100%);
         transition: opacity 0.3s;
@@ -711,7 +716,7 @@
         }
       }
       .letter .faces {
-        gap: var(--u);
+        gap: var(--k-label-gap);
       }
 
       /* A game, over the whole town. */
@@ -746,7 +751,7 @@
         width: min(calc(var(--u) * 170), 100%);
       }
       .door-note p {
-        margin: calc(var(--u) * 3) 0 calc(var(--u) * 5);
+        margin: var(--k-row-gap) 0 var(--k-group-gap);
       }
 
       /*
@@ -804,7 +809,7 @@
       #grove .grove-leaf {
         right: var(--side);
         top: var(--head);
-        padding: var(--u) calc(var(--u) * 4);
+        padding: var(--k-label-gap) var(--k-inline-gap);
       }
       .grove-skip {
         right: var(--side);
@@ -830,7 +835,7 @@
       .grove-words {
         display: flex;
         flex-direction: column;
-        gap: calc(var(--u) * 3);
+        gap: var(--k-row-gap);
       }
       #grove .grove-words .k-row {
         flex: none;
@@ -840,8 +845,8 @@
         display: grid;
         grid-template-columns: auto calc(var(--u) * 40) auto;
         align-items: center;
-        gap: var(--u) calc(var(--u) * 4);
-        padding: var(--u) calc(var(--u) * 4);
+        gap: var(--k-label-gap) var(--k-inline-gap);
+        padding: var(--k-label-gap) var(--k-inline-gap);
         white-space: nowrap;
       }
       /* What is said under the count wraps, as wide as the count, its bar and its "?". */
@@ -880,15 +885,15 @@
         display: flex;
         flex-direction: column;
         align-items: inherit;
-        gap: var(--u);
-        padding: var(--u) calc(var(--u) * 4);
+        gap: var(--k-label-gap);
+        padding: var(--k-label-gap) var(--k-inline-gap);
         max-width: calc(var(--u) * 150);
       }
       .grove-featured {
         display: flex;
         flex-direction: column;
         align-items: inherit;
-        gap: var(--u);
+        gap: var(--k-label-gap);
       }
       .grove-featured canvas {
         height: calc(var(--u) * 28);
@@ -902,11 +907,11 @@
       .grove-pull,
       .grove-pull .k-asks > span {
         flex-direction: column;
-        gap: var(--u);
+        gap: var(--k-label-gap);
       }
       #grove .grove-pull {
         min-width: calc(var(--u) * 62);
-        padding-block: calc(var(--u) * 4) calc(var(--u) * 2);
+        padding-block: var(--k-inline-gap) var(--k-label-gap);
       }
       #grove .grove-pull .k-cur,
       #grove .grove-pull .k-sub {
@@ -921,7 +926,7 @@
       #grove .grove-end .grove-pull,
       .grove-end .grove-pull .k-asks > span {
         flex-direction: row;
-        gap: calc(var(--u) * 3);
+        gap: var(--k-row-gap);
         padding-block: 0;
       }
       /* The end's buttons; and Next where a ceremony waits, in their place, clear of the row of squares under it. */
@@ -945,15 +950,15 @@
       .grove-end {
         display: flex;
         align-items: center;
-        gap: calc(var(--u) * 4);
+        gap: var(--k-inline-gap);
       }
       /* A prize's name in the end picture, under it or over it, with its rarity's colour before it. */
       .grove-name {
         translate: -50% 0;
         display: flex;
         align-items: center;
-        gap: calc(var(--u) * 2);
-        padding: var(--u) calc(var(--u) * 2);
+        gap: var(--k-label-gap);
+        padding: var(--k-label-gap);
         max-width: calc(var(--g) * 96);
         box-sizing: border-box;
         text-align: center;
@@ -987,7 +992,7 @@
       }
       .grove-rarity {
         flex: none;
-        padding: var(--u) calc(var(--u) * 3);
+        padding: var(--k-label-gap) var(--k-row-gap);
         background: var(--c);
         color: #1a0f1e;
         font: var(--f-name);
@@ -1006,13 +1011,13 @@
       .grove-tiles {
         display: grid;
         grid-template-columns: repeat(auto-fill, minmax(calc(var(--u) * 48), 1fr));
-        gap: var(--u);
+        gap: var(--k-label-gap);
       }
       .grove-past {
         display: flex;
         flex-wrap: wrap;
         align-items: center;
-        gap: var(--u) calc(var(--u) * 3);
+        gap: var(--k-label-gap) var(--k-row-gap);
       }
       .grove-past > .k-read {
         flex-basis: 100%;
@@ -1029,7 +1034,7 @@
       .grove-ask {
         display: flex;
         flex-direction: column;
-        gap: var(--u);
+        gap: var(--k-label-gap);
       }
       .grove-ask > h3 {
         color: var(--k-gold);
@@ -1086,10 +1091,10 @@
         bottom: max(calc(var(--g) * 8), var(--bottom));
         align-items: center;
         text-align: center;
-        gap: calc(var(--u) * 2);
+        gap: var(--k-label-gap);
       }
       #grove .tall .grove-pulls .grove-pull {
-        padding-block: calc(var(--u) * 3) var(--u);
+        padding-block: var(--k-row-gap) var(--k-label-gap);
       }
       .tall .grove-panel {
         --foot: calc(var(--g) * 6);
@@ -1099,8 +1104,7 @@
       }
       /* Three tabs and the way out fit its head with nothing to spare. */
       #grove .tall .grove-panel .k-head {
-        gap: calc(var(--u) * 2);
-        padding-inline: calc(var(--u) * 2);
+        gap: var(--k-label-gap);
       }
       #grove .tall .grove-panel .k-tabs > .k-btn {
         padding-inline: 0;
@@ -1153,7 +1157,7 @@
       .k-field.many {
         flex: none;
         width: calc(var(--u) * 26);
-        padding-inline: calc(var(--u) * 2);
+        padding-inline: var(--k-label-gap);
         text-align: right;
         appearance: textfield;
       }
@@ -1185,8 +1189,8 @@
           background: linear-gradient(180deg, #1a0f1e11 35%, #1a0f1eb8 100%);
         }
         #panel {
-          left: var(--edge);
-          right: var(--edge);
+          left: max(var(--k-label-gap), env(safe-area-inset-left));
+          right: max(var(--k-label-gap), env(safe-area-inset-right));
           width: auto;
           top: auto;
           bottom: calc(var(--dock) + var(--u) * 2);
@@ -1200,7 +1204,7 @@
           display: grid;
           grid-template-columns: 1fr auto;
           align-items: center;
-          gap: var(--u) calc(var(--u) * 3);
+          gap: var(--k-label-gap) var(--k-row-gap);
         }
         .quest .ways > .k-col {
           display: contents;
@@ -1227,15 +1231,17 @@
         }
         /* The Market's four tabs share the width, each word whole. */
         #panel[data-panel="market"] .k-tabs > .k-btn {
+          flex-basis: auto;
+          font: var(--f-ui);
           min-width: 0;
-          padding-inline: var(--u);
+          padding-inline: var(--k-label-gap);
         }
         #panel .k-card.ware > .k-grow {
           flex-basis: 0;
           min-width: 0;
         }
         #purse {
-          gap: calc(var(--u) * 4);
+          gap: var(--k-inline-gap);
         }
         #feed > :nth-last-child(n + 3),
         body.panel-open #feed,
@@ -1250,13 +1256,10 @@
           display: none;
         }
         /* Four Settings tabs (Sound, Keys, Account, Guide) sit tighter on narrow screens so none clip. */
-        .k-settings > .k-tabs {
-          padding: calc(var(--u) * 3) calc(var(--u) * 3) 0;
-        }
         .k-settings > .k-tabs > .k-btn {
           flex: 1 1 auto;
           min-width: 0;
-          padding-inline: calc(var(--u) * 2);
+          padding-inline: var(--k-label-gap);
         }
       }
       /* Asked for less motion: what only decorates holds still (the keeper's nod, the sign, a panel sliding in, the letter's lines, the bars making way for a game). */
