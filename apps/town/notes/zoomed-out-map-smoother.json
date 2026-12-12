@@ -4,6 +4,6 @@
   "title": "the zoomed out map stopped crawling",
   "lines": [
     "zooming the map right out used to redraw the whole country every frame, and slower machines felt it. it now keeps what it drew and reuses it.",
-    "on a test machine with no graphics card it went from 15 to over 50 frames a second. the map looks the same."
+    "the zoomed out map no longer stutters on computers without a graphics card."
   ]
 }
