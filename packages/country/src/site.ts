@@ -875,8 +875,11 @@ function ownPlotsOn(
   });
 }
 
-/** The tiles a plot a yard could buy is first grown along the yard's land, so it meets it along a stretch (`offersOn`). */
+/** The most tiles a plot a yard could buy is first grown along the yard's land, so it meets it along a stretch (`offersOn`). */
 const CONTACT = 8;
+
+/** The chains a plot left short tries for each tile it lacks, through its neighbours (`offersOn`). */
+const CHAINS = 24;
 
 /** The ways a re-lay tries to lay the plots a yard could buy whole before it holds the yard (`offersOn`). */
 const LAYINGS = 8;
@@ -941,6 +944,7 @@ function offersOn(g: SiteGround, on: Laying, b: Built, [dx, dy]: readonly [numbe
     const laid = layOffers(
       wanted.toSorted((x, z) => Number(z.held) - Number(x.held) || way(x, z)),
       n % 2 === 1,
+      n >= LAYINGS / 2,
     );
     if (laid !== null) return laid;
     // Taken up again for the next way.
@@ -981,52 +985,82 @@ function offersOn(g: SiteGround, on: Laying, b: Built, [dx, dy]: readonly [numbe
           }
       return edge;
     };
-    // The plots next to each plot, by the shortest chain from `k`.
-    const back = new Map<number, number>([[k, -1]]);
-    const todo = [k];
-    for (let i = 0; i < todo.length; i++) {
-      const u = todo[i] ?? 0;
-      if (u !== k) {
-        const onto = free(u);
-        if (onto >= 0) {
-          // The chain back to `k`: each plot gives the one before it a tile beside it.
-          const chain: number[] = [u];
-          for (let v = back.get(u) ?? -1; v >= 0; v = back.get(v) ?? -1) chain.push(v);
-          const moves: [number, number, number][] = [];
-          for (let c = 0; c + 1 < chain.length; c++) {
-            const [giver, taker] = [chain[c] ?? 0, chain[c + 1] ?? 0];
-            const t = (grown[giver] ?? []).find(
-              (j) => besideOf(j, g.w, g.h, near).some(ours(taker)) && spares(giver, j),
-            );
-            if (t === undefined) break;
-            moves.push([giver, taker, t]);
-          }
-          if (moves.length === chain.length - 1) {
-            for (const [giver, taker, t] of moves) {
-              grown[giver] = (grown[giver] ?? []).filter((j) => j !== t);
-              grown[taker]?.push(t);
-              on.plot[t] = from + taker;
+    // The plots next to each plot, by the shortest chain from `k`; a link that cannot give (no tile it can spare beside
+    // the one it gives to) is left out and the chain sought again, a bounded number of times.
+    const banned = new Set<string>();
+    for (let tries = 0; tries < CHAINS; tries++) {
+      const back = new Map<number, number>([[k, -1]]);
+      const todo = [k];
+      let failed: string | null = null;
+      for (let i = 0; i < todo.length && failed === null; i++) {
+        const u = todo[i] ?? 0;
+        if (u !== k) {
+          const onto = free(u);
+          if (onto >= 0) {
+            // The chain back to `k`: each plot gives the one before it a tile beside it.
+            const chain: number[] = [u];
+            for (let v = back.get(u) ?? -1; v >= 0; v = back.get(v) ?? -1) chain.push(v);
+            const moves: [number, number, number][] = [];
+            for (let c = 0; c + 1 < chain.length; c++) {
+              const [giver, taker] = [chain[c] ?? 0, chain[c + 1] ?? 0];
+              const t = (grown[giver] ?? []).find(
+                (j) => besideOf(j, g.w, g.h, near).some(ours(taker)) && spares(giver, j),
+              );
+              if (t === undefined) {
+                failed = `${giver},${taker}`;
+                break;
+              }
+              moves.push([giver, taker, t]);
             }
-            on.plot[onto] = from + u;
-            grown[u]?.push(onto);
-            return true;
+            if (failed === null) {
+              for (const [giver, taker, t] of moves) {
+                grown[giver] = (grown[giver] ?? []).filter((j) => j !== t);
+                grown[taker]?.push(t);
+                on.plot[t] = from + taker;
+              }
+              on.plot[onto] = from + u;
+              grown[u]?.push(onto);
+              return true;
+            }
+            continue;
           }
         }
+        for (const t of grown[u] ?? [])
+          for (const j of besideOf(t, g.w, g.h, near)) {
+            const q = j >= 0 ? plotAt(j) : -1;
+            if (q >= 0 && q < grown.length && !back.has(q) && !banned.has(`${q},${u}`)) {
+              back.set(q, u);
+              todo.push(q);
+            }
+          }
       }
-      for (const t of grown[u] ?? [])
-        for (const j of besideOf(t, g.w, g.h, near)) {
-          const q = j >= 0 ? plotAt(j) : -1;
-          if (q >= 0 && q < grown.length && !back.has(q)) {
-            back.set(q, u);
-            todo.push(q);
-          }
-        }
+      if (failed === null) return false;
+      banned.add(failed);
     }
     return false;
   }
 
   /** The plots in `order` laid whole (`bySize`: each grows by its size a turn, else a tile), or null where one is not. */
-  function layOffers(order: readonly (typeof wanted)[number][], bySize: boolean): Carried[] | null {
+  function layOffers(order: readonly (typeof wanted)[number][], bySize: boolean, spread: boolean): Carried[] | null {
+    // Spread (`spread`): each its own stretch of the land's edge, the stretches round it in the order the plots lay round
+    // it, so none is crowded into a corner by the outline.
+    const spot = new Map<number, number>();
+    if (spread) {
+      let [cx, cz, cn] = [0, 0, 0];
+      on.plot.forEach((q, j) => {
+        if ((q ?? NONE) < from) [cx, cz, cn] = [cx + (j % g.w), cz + Math.floor(j / g.w), cn + 1];
+      });
+      [cx, cz] = [cx / Math.max(1, cn), cz / Math.max(1, cn)];
+      const bearing = (x: number, z: number): number => Math.atan2(z - cz, x - cx);
+      const edge = Array.from(on.plot.keys())
+        .filter((j) => open(j) && mine(j))
+        .toSorted((a, b) => bearing(a % g.w, Math.floor(a / g.w)) - bearing(b % g.w, Math.floor(b / g.w)) || a - b);
+      const round = order.toSorted((a, b) => bearing(a.mx, a.mz) - bearing(b.mx, b.mz) || a.p - b.p);
+      round.forEach(({ p }, k) => {
+        const at = edge[Math.floor(((k + 0.5) * edge.length) / Math.max(1, round.length))];
+        if (at !== undefined) spot.set(p, at);
+      });
+    }
     // First a tile for each, next to the yard's land, so none is left without one by those grown before it: of the tiles
     // with room round them for all of it, where it lay against the land, nearest its middle; else the free tile next to
     // the land nearest its middle; else, the land ringed, the free tile anywhere nearest its middle.
@@ -1037,13 +1071,21 @@ function offersOn(g: SiteGround, on: Laying, b: Built, [dx, dy]: readonly [numbe
         const ok = [...among].filter((j) => open(j) && by(j)).toSorted((x, z) => far(x) - far(z));
         return ok.find((j) => reaches(j, tiles) >= tiles) ?? ok[0] ?? -1;
       };
-      const seed = [nearest(lay, mine), nearest(on.plot.keys(), mine), nearest(on.plot.keys(), () => true)].find(
-        (j) => j >= 0,
-      );
+      const there = spot.get(p);
+      const seed = [
+        there !== undefined && open(there) ? there : -1,
+        nearest(lay, mine),
+        nearest(on.plot.keys(), mine),
+        nearest(on.plot.keys(), () => true),
+      ].find((j) => j >= 0);
       if (seed === undefined) return null;
       on.plot[seed] = from + seeded.length;
       seeded.push({ p, seed, tiles });
     }
+    // How far each is grown along the yard's land first: half the free tiles along it shared among them, `CONTACT` at
+    // most and two at least, so the land's edge is not taken up by the first ones grown.
+    const border = Array.from(on.plot.keys()).filter((j) => open(j) && mine(j)).length;
+    const contact = Math.max(2, Math.min(CONTACT, Math.floor(border / Math.max(1, 2 * seeded.length))));
     // Then all grown together, so none is ringed in by one grown before it, each to as many tiles as it had.
     const least = Math.min(...seeded.map(({ tiles }) => tiles));
     const grown = seeded.map(({ seed }) => [seed]);
@@ -1054,7 +1096,7 @@ function offersOn(g: SiteGround, on: Laying, b: Built, [dx, dy]: readonly [numbe
         for (let turn = bySize ? Math.max(1, Math.round(tiles / least)) : 1; turn > 0 && todo.length < tiles; turn--) {
           // Along the yard's land for its first tiles (`CONTACT`), so it meets the land along a stretch a pond or a
           // redwood cannot close; then away from it, so the land's edge is left for the others' tiles next to it.
-          const along = todo.length < CONTACT;
+          const along = todo.length < contact;
           let [outward, edge] = [-1, -1];
           for (const i of todo) {
             for (const j of besideOf(i, g.w, g.h, near))
