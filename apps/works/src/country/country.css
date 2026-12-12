@@ -138,9 +138,20 @@ body.on-map.c-picking #power * {
   border: 1px solid #6b6b66;
   background: linear-gradient(rgb(0 0 0 / 35%), rgb(0 0 0 / 35%)), var(--grass);
 }
+/* A held home hatched in its holder's colour (`home-colours.ts`, `marks.ts`), each line with its shadow: three of them. */
 .c-mark.held {
-  border: 2px solid #54331f;
-  background: linear-gradient(rgb(128 77 45 / 40%), rgb(128 77 45 / 40%)), var(--grass);
+  --line: rgb(26 15 30 / 60%);
+  border: 1px solid;
+  border-image: linear-gradient(90deg, #a75f34 34%, #589ac7 34% 67%, #bface4 67%) 1;
+  outline: 1px solid var(--line);
+  background:
+    repeating-linear-gradient(135deg, #a75f34 0 1.4px, var(--line) 1.4px 2.1px, transparent 2.1px 4.2px) left / 34% 100%
+      no-repeat,
+    repeating-linear-gradient(135deg, #589ac7 0 1.4px, var(--line) 1.4px 2.1px, transparent 2.1px 4.2px) center / 33%
+      100% no-repeat,
+    repeating-linear-gradient(135deg, #bface4 0 1.4px, var(--line) 1.4px 2.1px, transparent 2.1px 4.2px) right / 34%
+      100% no-repeat,
+    var(--grass);
 }
 .c-mark.home {
   border: 3px solid var(--k-gold);
