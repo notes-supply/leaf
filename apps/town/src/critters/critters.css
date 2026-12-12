@@ -997,17 +997,19 @@ button.cr-bagged {
   flex: 1;
   container-type: inline-size;
 }
+/* Six 60px seats and five gaps. When the tray is tighter, give the strip
+ * one step of the inset on each side so the art keeps the same pixel grid. */
+@container (width < 380px) {
+  .cr-tray {
+    margin-inline: calc(var(--k-label-gap) * -1);
+  }
+}
 @container (width < 590px) {
   .cr-seat .cr-name {
     display: none;
   }
   .cr-seat {
     padding: 0;
-  }
-  /* Share the extra inset on both sides of the tray across its six double
-   * frames. Overlap the two rims slightly so the portraits keep their size. */
-  .cr-seat .cr-pic {
-    max-width: calc(100% + (var(--k-gutter) - var(--k-inline-gap)) * 2 / 6);
   }
   .cr-sortbar .k-tabs {
     width: 100%;
