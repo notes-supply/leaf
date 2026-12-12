@@ -2,7 +2,8 @@
  * Tier 7's commission made by the real rules (`signal.ts`): a staged yard of ten growers III, each in
  * a loop of its own with the way back put first and seeded from the star crystal in the ground,
  * grows 22,000 star crystals and finishes "A dish for the ridge"; with plain splitters sending half
- * back, its growers run down to what the ground gives, and it makes under a third of it.
+ * back, the 1 of every 2 a grower takes (since 12-12, when a grower began to give 2 every run), its
+ * growers keep themselves fed, and it finishes as soon.
  */
 import { describe, expect, test } from "bun:test";
 
@@ -33,13 +34,14 @@ describe("the commission of tier 7, by the real rules", () => {
     expect(y.news.some((n) => n.kind === "done" && n.goal === "signal")).toBe(true);
   }, 120_000);
 
-  test("the same yard with plain splitters, half back, runs down to the star crystal in the ground, and makes under a third of it in the same time", () => {
+  test("the same yard with plain splitters, half back, keeps its growers fed and finishes it in the same time", () => {
     const y = signalYard(false);
-    for (let k = 0; k < 160_000; k++) F.step(y);
-    const [dishes = 0, lattices = 0, stars = 0] = given(y);
-    // Each grower nets 3 for every 1 its gatherer gives (2.4 a minute), not 10: about 24 star crystals a
-    // minute where the loops with the way back first make 108.
-    const made = dishes * 2 + lattices + stars;
-    expect([y.done.includes(SIGNAL), made > 2500 && made < 11_000 / 3]).toEqual([false, true]);
+    let ticks = 0;
+    while (!y.done.includes(SIGNAL) && ticks < 400_000) {
+      F.step(y);
+      ticks++;
+    }
+    // Half of every 2 a grower gives comes back, the 1 its next run takes: it never runs down.
+    expect([y.done.includes(SIGNAL), ticks < 160_000, given(y)]).toEqual([true, true, [0, 0, 0]]);
   }, 120_000);
 });

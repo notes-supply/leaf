@@ -1,6 +1,6 @@
 /**
- * The beat (tier 8: SPEC-2 3.5's last step). On every tick that divides by `CHARGED.beat` (200 ticks,
- * 20 seconds), in a yard that knows the charger's research, every charged cell in the yard loses a bar,
+ * The beat (tier 8: SPEC-2 3.5's last step). On every tick that divides by `CHARGED.beat` (600 ticks,
+ * a minute), in a yard that knows the charger's research, every charged cell in the yard loses a bar,
  * in one pass over everything that carries or holds: what each tile carries, what is under the ground
  * in every tunnel, and every holder's row (its finished thing, its by-product, and its counts, with the
  * count of different things it holds put right). One with 1 bar is a plain cell again. Then every

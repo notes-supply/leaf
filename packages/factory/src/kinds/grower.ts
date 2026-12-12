@@ -1,15 +1,15 @@
 /**
  * The grower, three tiles by three (tier 7): it takes star crystals and crystal feed in on the nine
  * tile-sides of its back and sides, up to 4 of each (`GROW`, `content/grow.ts`). A run takes 1 of each
- * and grows 1 star crystal, and every second run 2: 3 from every 2, so 2 of every 3 must go back into
- * it, and only the third is the yard's. What it grew leaves by the middle tile of its front; it grows
+ * and grows 2 star crystals (every `extraEvery`th run 2, the others 1): so 1 of every 2 must go back
+ * into it, and the other is the yard's. What it grew leaves by the middle tile of its front; it grows
  * nothing more while it holds any. The second of a run that gave 2 waits behind the first
  * (`Holders.more`, as an assembler's do) and leaves on a later tick.
  *
  * Its place in its runs is kept on its row (`Holders.mix`, kept and checked since tier 5): 0 for a new
- * one, whose first run gives 1; then 1 before a run that gives 2, and 2 before one that gives 1. So the
- * runs give 1, 2, 1, 2, and one that has grown any is never at 0 again, which its words read: a grower
- * waiting for star crystals is in trouble only once it has grown some. Moved, it keeps its place; a
+ * one, then round 1 and 2 (`placeAfter`), which run gives 2 read from it (`givesTwo`). One that has
+ * grown any is never at 0 again, which its words read: a grower waiting for star crystals is in
+ * trouble only once it has grown some. Moved, it keeps its place; a
  * copy or a blueprint starts new.
  */
 import type { KeptPiece } from "../cells.ts";
@@ -65,8 +65,8 @@ function work(k: Kit, y: Yard, i: number, r: number, speed: number, wire: Wire):
   for (let t = 0; t < g.takes.length; t++) k.take(h, r, g.takes[t] ?? k.NONE);
   const place = h.mix[r] ?? 0;
   h.out[r] = g.gives;
-  h.more[r] = place === g.extraEvery - 1 ? 1 : 0;
-  h.mix[r] = (place % g.extraEvery) + 1;
+  h.more[r] = k.givesTwo(g, place) ? 1 : 0;
+  h.mix[r] = k.placeAfter(g, place);
   k.roomBeside(y, i, wire.waiting);
   return true;
 }
@@ -161,7 +161,9 @@ function onto(k: Kit, y: Yard, i: number, r: number, o: KeptPiece): void {
     h.out[r] = g.gives;
     h.more[r] = Math.min(k.whole(o.more, 255) ?? 0, 1);
   }
-  h.mix[r] = k.whole(o.mix, g.extraEvery) ?? 0;
+  // A place kept under another `extraEvery` stays a place: a grower that had grown any never reads as new.
+  const kept = k.whole(o.mix, 255) ?? 0;
+  h.mix[r] = kept === 0 ? 0 : ((kept - 1) % k.places(g)) + 1;
   workOnto(k, y, r, o, g.work);
 }
 
@@ -172,7 +174,7 @@ export const grower = kind({
     cost: 12000,
     draw: 80,
     gives: 0,
-    what: "Grows star crystals: from every 2 it takes in, with 2 crystal feed, it gives 3. Send 2 of every 3 back into it.",
+    what: "Grows star crystals: for each one it takes in, with 1 crystal feed, it gives 2. Send 1 of every 2 back into it.",
   },
   graded: true,
   holds: true,

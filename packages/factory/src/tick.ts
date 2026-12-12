@@ -5,7 +5,7 @@
  * against what is drawn. Work: things on belts move along their tile, and every piece that works does
  * its work (a gatherer gathers, a machine makes, a Study studies). Handing on: every tile hands on
  * what it has finished with, each after the tile it hands to (`wire.ts`), so a full belt moves as one.
- * Then smog is counted every `SMOG.every` ticks, and on the beat, every 200 ticks in a yard that knows
+ * Then smog is counted every `SMOG.every` ticks, and on the beat, every 600 ticks in a yard that knows
  * the charger, every charged cell loses a bar (`beat.ts`). A player with outposts has each of their
  * yards do all of that in turn, on one clock (`step`).
  * Each step of a piece is its kind's (`kinds/`): this runs down the plumbing's lists and asks each

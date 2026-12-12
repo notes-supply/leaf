@@ -30,22 +30,27 @@ function tick(y: F.Yard): void {
   notePads(y);
 }
 
-test("cells of every bars that come in across two beats are all counted, those with 1 bar that go flat on a beat's tick too", () => {
+test("cells of every bars that come in across two beats are all counted over the last minute, those with 1 bar that go flat on a beat's tick too", () => {
   const y = bareYard(32, 30, [27, 25]);
   const pad = put(y, "launchpad", [14, 14], 0);
   beginCounts(y);
-  // With no power it never launches: one cell of each bars comes in on every tick, the beats' ticks too.
-  for (let k = 0; k < 400; k++) {
+  // With no power it never launches: one cell of each bars comes in on every tick, the beats' ticks too,
+  // for two beats. The first beat flattens a beat's cells with 1 bar; the second, those and the next beat's.
+  const beat = F.CHARGED.beat;
+  for (let k = 0; k < 2 * beat; k++) {
     for (const n of [ONE, TWO, THREE]) fill(y, pad, n, 1);
     tick(y);
   }
   const counted = padCounted(y, pad);
-  expect([y.tick, holding(y, pad, [F.CHARGED.plain])[0], counted?.came, counted?.sinceLaunch]).toEqual([
-    400,
-    600,
-    1200,
-    false,
-  ]);
+  // The last minute is 60 seconds of 10 ticks, the one now begun at its first tick: 591 ticks, 3 cells each.
+  const minute = y.tick - (Math.floor(y.tick / 10) - 59) * 10 + 1;
+  expect([
+    y.tick,
+    holding(y, pad, [F.CHARGED.plain])[0],
+    counted?.came,
+    counted?.seconds,
+    counted?.sinceLaunch,
+  ]).toEqual([2 * beat, 3 * beat, 3 * minute, 60, false]);
 });
 
 test("after a launch that leaves charged cells behind, only what came in after it is counted", () => {

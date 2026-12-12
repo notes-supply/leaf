@@ -77,15 +77,15 @@ function fill(y: Yard, i: number, n: number, count: number): void {
   for (let k = 0; k < count; k++) put(y.holders, holderOf(y, i), n);
 }
 
-test("the grower's card says what it gives out, takes and nets a minute at each grade: 15, 10 of each and 5 at grade I", async () => {
+test("the grower's card says what it gives out, takes and nets a minute at each grade: 20, 10 of each and 10 at grade I", async () => {
   await opened(yard(), 1_000);
-  expect([1, 2, 3].map((g) => grower.pace?.(GROWER, g)?.value)).toEqual(["5 /min", "7.5 /min", "10 /min"]);
+  expect([1, 2, 3].map((g) => grower.pace?.(GROWER, g)?.value)).toEqual(["10 /min", "15 /min", "20 /min"]);
   const print = printOf(machineRef(GROWER));
   const rows = print?.card === "machine" ? (grower.rows?.(print) ?? []) : [];
   expect(rowsOf(rows)).toEqual([
-    ["Gives out", [`${itemRef(CRYSTAL)} 15 /min`]],
+    ["Gives out", [`${itemRef(CRYSTAL)} 20 /min`]],
     ["Takes", [`${itemRef(CRYSTAL)} 10 /min`, `${itemRef(FEED)} 10 /min`]],
-    ["Net", [`${itemRef(CRYSTAL)} 5 /min`]],
+    ["Net", [`${itemRef(CRYSTAL)} 10 /min`]],
   ]);
 });
 
@@ -103,11 +103,11 @@ test("a standing grower's headline and rows are its runs as the rules give them:
   const headline = ownPace([grower.pace?.(GROWER, 3) ?? "none"], null, grower.standing?.pace?.(standing) ?? null);
   const rows = grower.standing?.rows?.(standing) ?? [];
   expect([headline, rowsOf(rows)]).toEqual([
-    [{ label: "Grows, net", value: perMinute(runs * 0.5) }],
+    [{ label: "Grows, net", value: perMinute(runs) }],
     [
-      ["Gives out", [`${itemRef(CRYSTAL)} ${perMinute(runs * 1.5)}`]],
+      ["Gives out", [`${itemRef(CRYSTAL)} ${perMinute(runs * 2)}`]],
       ["Takes", [`${itemRef(CRYSTAL)} ${perMinute(runs)}`, `${itemRef(FEED)} ${perMinute(runs)}`]],
-      ["Net", [`${itemRef(CRYSTAL)} ${perMinute(runs * 0.5)}`]],
+      ["Net", [`${itemRef(CRYSTAL)} ${perMinute(runs)}`]],
     ],
   ]);
   expect(i).toBeGreaterThan(0);
@@ -136,8 +136,8 @@ test("standing, its card says what it took in and gave out of star crystals in t
   const counted = countedAt(S.world, i);
   const standing = printOf(tileRef(i));
   if (standing?.card !== "standing" || !counted) throw new Error("not counted");
-  // In the last minute: 10 runs (each 6 seconds), 10 star crystals taken in, 15 given out, give or take a run at each end.
-  expect([counted.seconds, counted.took >= 9 && counted.took <= 11, counted.gave >= 13 && counted.gave <= 17]).toEqual([
+  // In the last minute: 10 runs (each 6 seconds), 10 star crystals taken in, 20 given out, give or take a run at each end.
+  expect([counted.seconds, counted.took >= 9 && counted.took <= 11, counted.gave >= 18 && counted.gave <= 22]).toEqual([
     60,
     true,
     true,
@@ -225,7 +225,7 @@ test("star crystal's card names the grower before it is known, from crystal feed
   const rows = print?.card === "item" ? madeRows(print) : [];
   expect(rowsOf(rows).slice(0, 3)).toEqual([
     ["Grown from", [`${itemRef(CRYSTAL)} `, `${itemRef(FEED)} `]],
-    ["In", [`${machineRef(GROWER)} 5 /min`]],
+    ["In", [`${machineRef(GROWER)} 10 /min`]],
     ["Gathered by", [`${machineRef(kind("gatherer"))} 0.4 /min`]],
   ]);
   // It lies in ten plots of the third ring and eight of the fourth, 88 tiles in all.

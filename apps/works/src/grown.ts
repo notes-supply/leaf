@@ -15,7 +15,7 @@
  * page's copy keeps the count of each grower standing in both (`keepCounts`). A yard with no grower
  * runs on as it always has (`counting`). Counting a tick makes no objects.
  */
-import { GROW_OF, held, holderOf, kind, OWN, type Yard } from "@sequoia-leaf/factory";
+import { givesTwo, GROW_OF, held, holderOf, kind, OWN, type Yard } from "@sequoia-leaf/factory";
 
 const GROWER = kind("grower");
 const GROW = GROW_OF[GROWER];
@@ -116,7 +116,7 @@ export function noteGrowers(y: Yard): void {
     const ready = h.out[r] === GROW.gives ? 1 + (h.more[r] ?? 0) : 0;
     const place = h.mix[r] ?? 0;
     const ran = place !== c.place;
-    const made = !ran ? 0 : c.place === GROW.extraEvery - 1 ? 2 : 1;
+    const made = !ran ? 0 : givesTwo(GROW, c.place) ? 2 : 1;
     if (c.second[at] !== second) {
       c.second[at] = second;
       c.took[at] = 0;

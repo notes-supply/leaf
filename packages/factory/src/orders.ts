@@ -614,7 +614,12 @@ function applyGot(y: Yard, got: Record<string, unknown>, untally: (v: unknown, m
       continue;
     }
     y.got[g] ??= counts();
-    for (const n of ALL_ITEMS) giveGoal(y, g, n, given[n] ?? 0);
+    // What it was given past what it asks now (a price lowered since: tier 8 to 10's research on 12-12)
+    // finishes it, and the rest is paid back into the till at what the depot pays for it.
+    for (const n of ALL_ITEMS) {
+      const past = (given[n] ?? 0) - giveGoal(y, g, n, given[n] ?? 0);
+      if (past > 0) y.till += past * arrivalOf(n, y.open.tier);
+    }
   }
 }
 

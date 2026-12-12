@@ -3,7 +3,7 @@
  * shells in the dark iron ramp with thin pale seams, the same dusk as the rest, darker and rounder than
  * Spark, not brighter. The depot gone over in them: it loses its chimney and its wheel, and its roof
  * becomes a low dome of dull glass with a ring turning slowly under it, a thin mast with one cream
- * light that blinks on the beat (every 20 seconds), and a small dish. Its windows are lit cream, as
+ * light that blinks on the beat (every minute), and a small dish. Its windows are lit cream, as
  * Spark's are.
  */
 import { CREAM, INK } from "@sequoia-leaf/kit/palette.ts";

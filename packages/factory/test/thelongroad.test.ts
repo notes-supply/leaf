@@ -24,10 +24,11 @@ const HOURS: readonly (readonly [string, number])[] = [
   ["launchlog", 1.78],
   ["firstheavy", 4.03],
   ["longroad", 32.22],
-  ["wirepad", 133.3],
-  ["roadpad", 133.3],
-  ["dishpad", 155.6],
-  ["heavypad", 255.6],
+  // The research at half what it was tuned to, since 12-12 (the late game's research costs half).
+  ["wirepad", 66.67],
+  ["roadpad", 66.67],
+  ["dishpad", 77.78],
+  ["heavypad", 127.8],
 ];
 const HEAVY = F.item("heavyrocket");
 const ROCKET = F.item("rocket");
@@ -225,10 +226,10 @@ describe("tier 10's tables", () => {
   test("the research: each lets a pad be set to one rocket, paid in Steel folios, the two dearest with Star folios too, each once steel hulls are made", () => {
     const research = F.RESEARCH.filter((r) => r.tier === 10);
     expect(research.map((r) => [r.id, r.unlocks.rockets, r.cost, r.needs])).toEqual([
-      ["wirepad", ["wire"], { steelfolio: 240_000 }, ["hardhulls"]],
-      ["roadpad", ["road"], { steelfolio: 240_000 }, ["hardhulls"]],
-      ["dishpad", ["dish"], { steelfolio: 210_000, star: 70_000 }, ["hardhulls"]],
-      ["heavypad", ["heavy"], { steelfolio: 340_000, star: 120_000 }, ["hardhulls"]],
+      ["wirepad", ["wire"], { steelfolio: 120_000 }, ["hardhulls"]],
+      ["roadpad", ["road"], { steelfolio: 120_000 }, ["hardhulls"]],
+      ["dishpad", ["dish"], { steelfolio: 105_000, star: 35_000 }, ["hardhulls"]],
+      ["heavypad", ["heavy"], { steelfolio: 170_000, star: 60_000 }, ["hardhulls"]],
     ]);
     for (const r of research) {
       const [u] = F.unlockedBy(F.goal(r.id), F.LAND);

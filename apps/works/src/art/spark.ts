@@ -3,7 +3,7 @@
  * and a cold cream light. The depot gone over in them, and the copper drum it wears; and the depot as
  * each era from Spark on draws it (`depotOf`, the Star era's from `star.ts`).
  */
-import { openOf, type Yard } from "@sequoia-leaf/factory";
+import { CHARGED, openOf, type Yard } from "@sequoia-leaf/factory";
 import { lessMotion } from "@sequoia-leaf/kit/dom.ts";
 import { BARK, CREAM, INK } from "@sequoia-leaf/kit/palette.ts";
 import { ell, outlined, R } from "@sequoia-leaf/kit/pix.ts";
@@ -106,8 +106,8 @@ const made = new WeakMap<Machines, { spark: EraDepot; star: EraDepot }>();
 
 /** What the depot gives at first: above it, it wears its flywheel. */
 const DEPOT_FIRST = openOf([]).depot;
-/** The beat, in ticks of the yard's clock (SPEC-2's tier 8: every 20 seconds), and how long the Star depot's mast light shows on it. */
-const BEAT = 200;
+/** The beat, in ticks of the yard's clock (`CHARGED.beat`: every minute), and how long the Star depot's mast light shows on it. */
+const BEAT = CHARGED.beat;
 const BLINK = 10;
 
 /**

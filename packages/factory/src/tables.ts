@@ -303,6 +303,15 @@ export const GROW_OF: readonly (Grow | null)[] = ALL_KINDS.map((k) => GROWS.find
 /** The things a growing piece gives in every `extraEvery` runs: one each, and one more. */
 export const grownIn = (g: Grow): number => g.extraEvery + 1;
 /**
+ * A growing piece's place in its runs (`Holders.mix`) goes round 1 to `places`, from 0 for a new one:
+ * at least 2, so that a run always moves it, even where every run gives 2 (`extraEvery` 1).
+ */
+export const places = (g: Grow): number => Math.max(2, g.extraEvery);
+/** Whether the run a growing piece does from a place gives 2: every `extraEvery`th, the 1st, 3rd ... where 2. */
+export const givesTwo = (g: Grow, place: number): boolean => place % g.extraEvery === g.extraEvery - 1;
+/** The place after a run from a place. */
+export const placeAfter = (g: Grow, place: number): number => (place % places(g)) + 1;
+/**
  * A thing a piece grows, as a recipe for planning alone (no machine makes it so): its net, 1 for every
  * `extraEvery` runs, from what those runs take beside the thing itself, at their work. So a grower is
  * counted as making half its runs from 2 crystal feed each, and star crystal is no part of it.

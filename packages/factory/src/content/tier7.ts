@@ -1,7 +1,7 @@
 /**
  * Tier 7, the signal: its research, put on the end of `RESEARCH` (`research.ts`), and its nodes, put
- * on the end of `NODES` (`nodes.ts`), each in this order. Star crystal is grown: a grower gives 3 from
- * every 2, so 2 of every 3 go back into it. The ridge's two projects want tier 6 goods and pay toward
+ * on the end of `NODES` (`nodes.ts`), each in this order. Star crystal is grown: a grower gives 2 from
+ * every 1, so 1 of every 2 goes back into it. The ridge's two projects want tier 6 goods and pay toward
  * Skyfall Edge, where most of the star crystal lies; Greg's lumps want a first grower's worth; the
  * commission wants dishes, lattices and Star folios, which are star crystal, and the long works more.
  */
@@ -13,7 +13,7 @@ export const TIER_7_RESEARCH: readonly ResearchInfo[] = [
     id: "grower",
     tier: 7,
     name: "The grower",
-    what: "Unlocks the grower: 3 by 3 tiles. From every 2 star crystals and 2 crystal feed it grows 3 star crystals. A bench makes crystal feed from 1 spirit and 1 glass.",
+    what: "Unlocks the grower: 3 by 3 tiles. From every star crystal and crystal feed it grows 2 star crystals. A bench makes crystal feed from 1 spirit and 1 glass.",
     cost: { spark: 30000 },
     needs: ["still"],
     unlocks: { kinds: ["grower"], recipes: ["feed"] },

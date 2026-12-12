@@ -31,7 +31,8 @@ function lineHours(g: F.Goal): number {
 const HOURS: readonly (readonly [string, number])[] = [
   ["ridgepath", 3.3],
   ["ridgewire", 5.0],
-  ["lumps", 0.5],
+  // Half SPEC-2's since 12-12: a grower gives 2 every run, so nets twice the star crystal.
+  ["lumps", 0.25],
   ["signal", 4.4],
   ["listening", 12],
   ["counting", 22],
@@ -105,7 +106,7 @@ describe("tier 7's tables", () => {
     expect([F.TIERS[7]?.name, F.SPAN_MOST]).toEqual(["The signal", 32]);
   });
 
-  test("star crystal is planned from the grower: its net, half its runs, from 2 crystal feed each, and no star crystal as a part", () => {
+  test("star crystal is planned from the grower: its net, 1 a run, from 1 crystal feed each, and no star crystal as a part", () => {
     const { kind, recipe } = F.makerOf(CRYSTAL);
     expect([
       F.kindName(kind),
@@ -114,7 +115,7 @@ describe("tier 7's tables", () => {
       F.makes(kind, 1, recipe),
       F.makes(kind, 3, recipe),
       F.workOf(CRYSTAL),
-    ]).toEqual(["grower", ["feed"], [2], 5, 10, 150]);
+    ]).toEqual(["grower", ["feed"], [1], 10, 20, 150]);
     expect([F.kindsMaking(CRYSTAL).map(F.kindName), F.RECIPE[CRYSTAL], F.isRaw(CRYSTAL)]).toEqual([
       ["grower"],
       null,
@@ -131,7 +132,7 @@ describe("tier 7's tables", () => {
       grown?.from.map((t) => [F.itemName(t.item), F.kindName(t.kind)]),
       F.bill(tree).some((b) => b.item === CRYSTAL && b.kind === F.GATHERING),
       kinds(tree).includes("grower"),
-    ]).toEqual(["bench", "grower", 12, [["feed", "bench"]], false, true]);
+    ]).toEqual(["bench", "grower", 6, [["feed", "bench"]], false, true]);
   });
 
   test("each new recipe is after every older recipe of its machine, and none has parts all found in another's of its machine", () => {
@@ -246,7 +247,7 @@ describe("star crystal from the ground", () => {
 });
 
 describe("the grower", () => {
-  test("gives 1, 2, 1, 2 over four runs from 4 star crystals and 4 feed, the second of a run a tick after the first", () => {
+  test("gives 2 a run over four runs from 4 star crystals and 4 feed, the second of a run a tick after the first", () => {
     const y = yard();
     const { g, out } = growerIntoBin(y);
     fill(y, g, CRYSTAL, 4);
@@ -257,15 +258,18 @@ describe("the grower", () => {
       return [F.held(y.holders, out, CRYSTAL), y.holders.mix[r] ?? 0];
     };
     // A run is 60 ticks at grade I; it grows nothing while it holds what it grew.
-    expect([at(59), at(60), at(120), at(121), at(181), at(241), at(242), at(2000)]).toEqual([
+    // Its place goes round 1 and 2, so that a run always moves it, though every run gives 2.
+    expect([at(59), at(60), at(61), at(121), at(122), at(182), at(183), at(243), at(244), at(2000)]).toEqual([
       [0, 0],
       [1, 1],
-      [2, 2],
+      [2, 1],
       [3, 2],
-      [4, 1],
-      [5, 2],
-      [6, 2],
-      [6, 2],
+      [4, 2],
+      [5, 1],
+      [6, 1],
+      [7, 2],
+      [8, 2],
+      [8, 2],
     ]);
     expect([F.held(y.holders, r, CRYSTAL), F.held(y.holders, r, FEED)]).toEqual([0, 0]);
   });
@@ -292,7 +296,7 @@ describe("the grower", () => {
     const y = yard();
     const { g, out } = growerIntoBin(y);
     const said = (): [string, boolean] => [F.status(y, g)?.line ?? "", F.status(y, g)?.trouble ?? false];
-    const SEEDS = "Waiting for star crystals. It grows 3 from every 2: send 2 of every 3 back into it.";
+    const SEEDS = "Waiting for star crystals. It grows 2 from every 1: send 1 of every 2 back into it.";
     fill(y, g, FEED, 2);
     F.step(y);
     expect(said()).toEqual([SEEDS, false]);
@@ -300,7 +304,7 @@ describe("the grower", () => {
     F.step(y);
     expect(said()).toEqual(["Growing star crystals.", false]);
     until(y, 100);
-    expect([F.held(y.holders, out, CRYSTAL), ...said()]).toEqual([1, SEEDS, true]);
+    expect([F.held(y.holders, out, CRYSTAL), ...said()]).toEqual([2, SEEDS, true]);
     const fed = yard();
     const other = piece(fed, "grower", 6, 5);
     fill(fed, other, CRYSTAL, 2);
@@ -331,11 +335,11 @@ describe("the grower", () => {
       line: "Stopped: its star crystals cannot leave by its middle way out. It grows nothing more until they do.",
       stuck: CRYSTAL,
     });
-    // Held: its seeds and what it grew, 1 from a new one's first run.
-    expect(F.growthAt(y, F.at(y, 5, 4))).toEqual({ crystals: 4, ready: 1, grown: true, lacks: [] });
+    // Held: its seeds and what it grew, 2 from a new one's first run as from every run.
+    expect(F.growthAt(y, F.at(y, 5, 4))).toEqual({ crystals: 5, ready: 2, grown: true, lacks: [] });
   });
 
-  test("what it gives a minute, as every screen says it: 10, 15 and 20 runs at its grades, 3 star crystals for every 2, 1 feed a run", () => {
+  test("what it gives a minute, as every screen says it: 10, 15 and 20 runs at its grades, 2 star crystals a run, 1 feed a run", () => {
     for (const grade of [1, 2, 3]) {
       const y = yard();
       const { g } = growerIntoBin(y, grade);
@@ -348,7 +352,7 @@ describe("the grower", () => {
       expect([grade, runs, made[CRYSTAL], needed[CRYSTAL], needed[FEED]]).toEqual([
         grade,
         [10, 15, 20][grade - 1],
-        runs * 1.5,
+        runs * 2,
         runs,
         runs,
       ]);
@@ -377,7 +381,7 @@ function looped(first: boolean): { y: F.Yard; g: number; spill: number; back: nu
 }
 
 describe("a grower fed its own way out", () => {
-  test("through a plain splitter, half back, runs down to the trickle's pace: 3 for each one the ground gives", () => {
+  test("through a plain splitter, half back, keeps itself fed: it never runs short of star crystals", () => {
     const { y, g, spill } = looped(false);
     until(y, 15 * F.MINUTE);
     const from = F.held(y.holders, spill, CRYSTAL);
@@ -387,8 +391,9 @@ describe("a grower fed its own way out", () => {
       if (F.growthAt(y, g).lacks.includes(CRYSTAL)) starved++;
     }
     const got = F.held(y.holders, spill, CRYSTAL) - from;
-    // The gatherer gives 1 in 1,500 ticks: 12 in 30 minutes, from which the loop makes 36. Flat out it would net 300.
-    expect([got, starved > 0.9 * 30 * F.MINUTE]).toEqual([36, true]);
+    // Half of every 2 it grows comes back, the 1 a run takes: it runs flat out on its own, 20 runs a minute
+    // netting 1 each, but for a tick a run while the second of the 2 waits (2 runs in 122 ticks, not 120).
+    expect([got >= 540 && got <= 600, starved]).toEqual([true, 0]);
   });
 
   test("through a splitter with the way back first, fills its loop and spills its net and the trickle", () => {
@@ -397,10 +402,9 @@ describe("a grower fed its own way out", () => {
     const from = F.held(y.holders, spill, CRYSTAL);
     until(y, 45 * F.MINUTE);
     const got = F.held(y.holders, spill, CRYSTAL) - from;
-    // 20 runs a minute net 10, and the ground's 0.4. A run that gives 2 holds the second until the
-    // splitter has passed the first on (2 ticks at grade III), and grows nothing meanwhile: 2 runs in 62
-    // ticks, not 60, so 9.7 net.
-    expect([got >= 288 && got <= 312, back.every((i) => y.item[i] === CRYSTAL)]).toEqual([true, true]);
+    // 20 runs a minute net 1 each, and the ground's 0.4. A run holds the second it grew until the
+    // splitter has passed the first on, and grows nothing meanwhile: about 18.7 net.
+    expect([got >= 540 && got <= 600, back.every((i) => y.item[i] === CRYSTAL)]).toEqual([true, true]);
     expect(F.growthAt(y, g).crystals).toBeGreaterThanOrEqual(4);
   });
 });
@@ -413,7 +417,7 @@ describe("a yard with tier 7's pieces", () => {
     fill(y, g, FEED, 4);
     until(y, 121);
     const r = F.holderOf(y, g);
-    expect([y.holders.mix[r], y.holders.out[r], y.holders.more[r]]).toEqual([2, F.NONE, 0]);
+    expect([y.holders.mix[r], y.holders.out[r], y.holders.more[r]]).toEqual([2, CRYSTAL, 0]);
     until(y, 180);
     const text = F.encode(y);
     expect([JSON.parse(text).v, F.pastTen(y)]).toEqual([F.VERSION, true]);
@@ -431,7 +435,7 @@ describe("a yard with tier 7's pieces", () => {
     expect(F.check(back)).toBe(F.check(y));
   });
 
-  test("a grower moved keeps its place; a copy of it starts new, its first run giving 1", () => {
+  test("a grower moved keeps its place; a copy of it starts new", () => {
     const y = yard();
     const { g } = growerIntoBin(y);
     fill(y, g, CRYSTAL, 1);

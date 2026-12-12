@@ -43,6 +43,9 @@ export interface Kit {
   readonly KIND_INFO: typeof Tables.KIND_INFO;
   readonly MIX_OF: typeof Tables.MIX_OF;
   readonly GROW_OF: typeof Tables.GROW_OF;
+  readonly places: typeof Tables.places;
+  readonly givesTwo: typeof Tables.givesTwo;
+  readonly placeAfter: typeof Tables.placeAfter;
   readonly GATHERING: typeof Tables.GATHERING;
   readonly GATHER_WORK: typeof Planner.GATHER_WORK;
   readonly SMOG_OF: typeof Tables.SMOG_OF;
