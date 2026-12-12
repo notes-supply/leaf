@@ -27,7 +27,7 @@ import { builtOf } from "./built.ts";
 import { FIRST_BEDS, FIRST_REDWOODS, GROWN_YARD, ROLE_IDS, STREAM_STEP, YARD_BEDS } from "./first.ts";
 import { curveCost, lineOf } from "./rings.ts";
 import { type DepositName, homeRule } from "./rule.ts";
-import { holdsOn, landOr, landParts, yardRule } from "./site.ts";
+import { holdsOn, landOr, landParts, ruleNeeds, yardRule } from "./site.ts";
 import { type WorldGround, worldSiteGround } from "./world.ts";
 
 const data = (f: string) => fileURLToPath(import.meta.resolve(`@sequoia-leaf/world/data/${f}`));
@@ -57,7 +57,26 @@ function drawn(paint: (x: number, y: number) => (typeof GROUNDS)[number] = () =>
   const height = Uint8Array.from({ length: side * side }, (_, i) => (i % side) * 2);
   return { size, ground, height, sites: null };
 }
-const site = (x: number, y: number, w: number, h: number) => ({ id: 7, x, y, w, h, gate: { x: x + w / 2, y: y + h } });
+/**
+ * A site drawn by hand, with the yard box every world site has (`Site.yard`): in the middle of its outline, as
+ * `offWorldGround` makes one, of the box the yard laid there needs (`need`, a new yard's unless given), or at `at`.
+ */
+const site = (
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  need: { readonly w: number; readonly h: number } = ruleNeeds(homeRule()),
+  at: readonly [number, number] = [Math.floor((w - need.w) / 2), Math.floor((h - need.h) / 2)],
+) => ({
+  id: 7,
+  x,
+  y,
+  w,
+  h,
+  gate: { x: x + w / 2, y: y + h },
+  yard: { x: x + at[0], y: y + at[1], w: need.w, h: need.h },
+});
 
 /**
  * Every tile of a land on a plot lies inside its outline, which holds none of the world's water, shallows, rock face or
@@ -105,13 +124,13 @@ describe("a site's land made from the world's files", () => {
 
   it("on outlines drawn by hand: an L, a site cut by a stream, and a narrow one that holds no yard", () => {
     const flat = drawn();
-    const L = site(100, 100, 200, 160);
+    const L = site(100, 100, 200, 160, ruleNeeds(homeRule()), [20, 90]);
     const inL = Uint8Array.from({ length: L.w * L.h }, (_, i) => (i % L.w >= 100 && Math.floor(i / L.w) < 80 ? 0 : 1));
     const gL = worldSiteGround(flat, L, 0, inL);
     onItsOutline(landParts(gL, homeRule()), gL.inside);
 
     const streamed = drawn((x) => (x >= 190 && x < 193 ? "water" : "grass"));
-    const S = site(100, 100, 200, 160);
+    const S = site(100, 100, 200, 160, ruleNeeds(homeRule(builtOf(builtYard(1)))));
     const gS = worldSiteGround(streamed, S, 0);
     const sParts = landParts(gS, homeRule(builtOf(builtYard(1))));
     onItsOutline(sParts, gS.inside);
@@ -195,7 +214,7 @@ describe("a site's land made from the world's files", () => {
     // A built yard carries every plot it could buy whole (12-11, the lead): a site with room for them all round its land.
     const guild = builtYard(1);
     const guildRule = yardRule(guild);
-    const laid = landParts(worldSiteGround(flat, site(200, 240, 220, 170), 0), guildRule);
+    const laid = landParts(worldSiteGround(flat, site(200, 240, 220, 170, ruleNeeds(guildRule)), 0), guildRule);
     const placed = placeOn(guild, landOf(laid), holdsOn(guildRule.home?.built ?? null, laid));
     if ("refused" in placed) throw new Error(placed.refused);
     const y = placed.yard;
