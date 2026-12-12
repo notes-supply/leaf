@@ -265,6 +265,16 @@ button.k-label:hover {
 .k-gold {
   color: var(--k-gold);
 }
+.k-worn {
+  display: inline-block;
+  padding-block: calc(var(--u) * 2);
+  white-space: nowrap;
+  text-decoration: underline dotted var(--k-brass);
+  text-underline-offset: calc(var(--u) * 1.5);
+}
+.k-worn:hover {
+  text-decoration-style: solid;
+}
 .k-leafy {
   color: var(--k-leaf);
 }

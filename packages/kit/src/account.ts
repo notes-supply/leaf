@@ -1,9 +1,13 @@
+import { titleOf } from "@sequoia-leaf/core";
+
 import { leafSite, openOutside } from "./call.ts";
+import { choices } from "./choices.ts";
 import { el } from "./dom.ts";
 import { keepText, keptText } from "./keep.ts";
 import { inCall } from "./launch.ts";
 import { linkAccount, type Member, type Notice, noticeCard, townAddress, type Where } from "./live.ts";
 import { ask, outside } from "./net.ts";
+import { titles, wearTitle } from "./settings.ts";
 
 export interface CallLink {
   readonly site: string | null;
@@ -83,6 +87,31 @@ function leafRoleRow(me: Member): HTMLElement {
   return el("li", "k-card k-settings-account", {}, el("span", "k-name", { text: name }), press);
 }
 
+async function addTitleRow(list: HTMLElement): Promise<void> {
+  const got = await titles();
+  if (!got?.held.length) return;
+  let worn = got.worn;
+  const row = el("li", "k-card k-settings-account", {}, el("span", "k-name", {}, "Title"));
+  const options = got.held.map((id) => ({ id, name: titleOf(id)?.title ?? id }));
+  const pick = choices([...options, { id: "", name: "None" }], {
+    kind: "radio",
+    name: "Title",
+    look: "sm",
+    row: "k-wrap",
+    chosen: worn ?? "",
+    choose: (id) => void change(id),
+  });
+  const change = async (id: typeof worn | ""): Promise<void> => {
+    pick.el.inert = true;
+    const saved = await wearTitle(id || null);
+    if (saved) worn = saved.worn;
+    pick.select(worn ?? "");
+    pick.el.inert = false;
+  };
+  row.append(pick.el);
+  list.prepend(row);
+}
+
 export function accountPage(me: Member, signIn: string, call: CallLink | null = callLink()): HTMLElement[] {
   const rows = accountRows(me, signIn, call).map(({ name, value, act }) =>
     el(
@@ -101,6 +130,7 @@ export function accountPage(me: Member, signIn: string, call: CallLink | null = 
   const out = el("button", "k-btn coral", { type: "button", onclick: () => void press() }, "Sign out");
   const role = me.leafRole === null ? null : leafRoleRow(me);
   const list = el("ul", "k-settings-list", {}, ...rows, role);
+  void addTitleRow(list);
   return call === null ? [list, el("div", "k-settings-foot", {}, out)] : [list];
 }
 

@@ -13,8 +13,8 @@
   pointer-events: auto;
 }
 /* On the country (anywhere but over your own land close in) the yard's interface is put away, as `body.bare` puts it (`index.html`), all but the country's own. */
-body.on-map > :not(canvas, .k-scrim, .c-root),
-body.on-map > :not(canvas, .k-scrim, .c-root) * {
+body.on-map > :not(canvas, .k-scrim, .c-root, .k-info),
+body.on-map > :not(canvas, .k-scrim, .c-root, .k-info) * {
   visibility: hidden !important;
   pointer-events: none !important;
 }

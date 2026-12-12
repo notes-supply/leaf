@@ -1,0 +1,29 @@
+{
+  "GET /v1/game/world": {
+    "request": {
+      "method": "GET",
+      "path": "/v1/game/world"
+    },
+    "status": 200,
+    "body": {
+      "claims": [
+        {
+          "site": 1,
+          "player": "10000000-0000-0000-0000-000000000001",
+          "name": "Alice",
+          "title": {
+            "id": "founder",
+            "at": 1795609800000
+          },
+          "rev": 0,
+          "founder": true
+        }
+      ],
+      "mine": null,
+      "placed": false,
+      "settled": false,
+      "picked": false,
+      "returned": []
+    }
+  }
+}

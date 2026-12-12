@@ -93,8 +93,15 @@ async function exchanges(): Promise<Record<string, Exchange>> {
   await leaf.run(runAchievementSync("recent"));
 
   const recorded: Record<string, Exchange> = {};
-  async function call(name: string, method: string, path: string, body?: unknown, session = "alice-token") {
-    const response = await app.request(path, {
+  async function call(
+    name: string,
+    method: string,
+    path: string,
+    body?: unknown,
+    session = "alice-token",
+    server = app,
+  ) {
+    const response = await server.request(path, {
       method,
       headers: { Cookie: `seq_session=${session}`, Origin: ORIGIN, "Content-Type": "application/json" },
       ...(body === undefined ? {} : { body: JSON.stringify(asPage(path, body)) }),
@@ -344,6 +351,21 @@ async function exchanges(): Promise<Record<string, Exchange>> {
   await call("POST /v1/game/admin/grants, dry", "POST", grants, { ...crab, dry: true }, "staff-token");
   await call("POST /v1/game/admin/grants", "POST", grants, crab, "staff-token");
   await app.dispose();
+  // The world open on a fresh Leaf, a founder's home seen by another player.
+  const country = testLeaf(clock, fetcher, { worldOpen: true });
+  const page = country.app();
+  await country.query((sql) => sql`INSERT INTO world_homes VALUES (1, ${alice}, ${T0})`);
+  await country.query((sql) => sql`INSERT INTO player_names VALUES (${alice}, 'Alice', ${T0}, ${T0})`);
+  await country.query(
+    (sql) =>
+      sql`INSERT INTO works_relaid (player_id, state, housed, returned, at) VALUES (${alice}, '', 0, '[]', ${T0})`,
+  );
+  await call("GET /v1/game/world", "GET", "/v1/game/world", undefined, "bob-token", page);
+  await call("GET /v1/game/me/titles", "GET", "/v1/game/me/titles", undefined, "alice-token", page);
+  await call("DELETE /v1/game/me/title", "DELETE", "/v1/game/me/title", undefined, "alice-token", page);
+  await call("PUT /v1/game/me/title/founder", "PUT", "/v1/game/me/title/founder", undefined, "alice-token", page);
+  await page.dispose();
+  await country.dispose();
   await catchingExchanges(clock.now, (name, exchange) => (recorded[name] = exchange));
   return recorded;
 }

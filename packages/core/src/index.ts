@@ -345,3 +345,13 @@ export {
   type Use,
   useOf,
 } from "./items.ts";
+export {
+  ACCOLADES,
+  type AccoladeId,
+  canWearTitle,
+  type EarnedTitle,
+  type PlayerName,
+  TITLES,
+  titleOf,
+  wornTitle,
+} from "./accolades.ts";

@@ -109,14 +109,20 @@ export const Hello = Schema.Struct({
   world: Schema.optionalKey(Schema.Boolean),
 });
 
+export const Titles = Schema.Struct({ held: Schema.Array(Schema.String), worn: Schema.NullOr(Schema.String) });
+const PlayerName = Schema.Struct({
+  name: Schema.NullOr(Schema.String),
+  title: Schema.optionalKey(Schema.Struct({ id: Schema.String, at: Schema.Int })),
+});
+
 /** A claim on a home site of the world, as a page draws its plate: the site, whose, and their name (null for one Leaf does not know). */
 export const WorldClaim = Schema.Struct({
   site: Schema.Int,
   player: Schema.String,
-  name: Schema.NullOr(Schema.String),
+  ...PlayerName.fields,
   /** The holder's Works yard's revision as stored (0 before they have one): a page asks again for a yard only when it moved. */
   rev: Schema.Int,
-  /** Said, as true, only for a founder (`works_founders`): their gate flies a founder's banner, their trap a pennant. */
+  /** Said, as true, only for a holder of the founder accolade: their gate flies a founder's banner, their trap a pennant. */
   founder: Schema.optionalKey(Schema.Boolean),
 });
 
@@ -502,6 +508,7 @@ const InGame = { played: Schema.Number, afk: Schema.Number, spent: Schema.Number
 
 export const Person = Schema.Struct({
   id: Schema.String,
+  ...PlayerName.fields,
   name: Schema.String,
   games: Schema.Record(
     Schema.String,

@@ -145,7 +145,7 @@ const moveHome = (sql: SqlClient.SqlClient, from: PlayerId, into: PlayerId, from
   });
 
 /**
- * A founder is one for good (`works_founders`): `from`'s row becomes `into`'s, the earlier of the two times, told if
+ * The founder gift ledger (`works_founders`): `from`'s row becomes `into`'s, the earlier of the two times, told if
  * either was, and the gift's key one already paid where either is (else `from`'s), so the one player is paid once.
  */
 const moveFounder = (sql: SqlClient.SqlClient, from: PlayerId, into: PlayerId) =>
@@ -203,7 +203,16 @@ const addUp = (sql: SqlClient.SqlClient, from: PlayerId, into: PlayerId, now: nu
         week = max(week, excluded.week),
         at = max(at, excluded.at)
     `;
-    yield* sql`INSERT OR IGNORE INTO awards (player_id, id, at) SELECT ${into}, id, at FROM awards WHERE player_id = ${from}`;
+    yield* sql`
+      INSERT INTO awards (player_id, id, at) SELECT ${into}, id, at FROM awards WHERE player_id = ${from}
+      ON CONFLICT (player_id, id) DO UPDATE SET at = min(at, excluded.at)
+    `;
+    // Keep an explicit choice (including None) from either player, preferring the account being kept.
+    yield* sql`
+      INSERT INTO title_choices (player_id, id) SELECT ${into}, id FROM title_choices WHERE player_id = ${from}
+      ON CONFLICT (player_id) DO NOTHING
+    `;
+    yield* sql`DELETE FROM title_choices WHERE player_id = ${from}`;
     for (const table of ["time_in", "tallies", "awards"]) {
       yield* sql`DELETE FROM ${sql(table)} WHERE player_id = ${from}`;
     }

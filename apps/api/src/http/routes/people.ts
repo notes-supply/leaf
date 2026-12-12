@@ -7,14 +7,16 @@ import { SqlClient } from "effect/sql";
 
 import { Visits } from "../../activity/visits.ts";
 import { CurrentIdentity, isGuest, LeafApi } from "../../api/api.ts";
-import { Invalid, Missing } from "../../api/errors.ts";
+import { Invalid, Missing, Refused } from "../../api/errors.ts";
 import { LeafRole } from "../../discord/roles.ts";
 import { Events } from "../../events/store.ts";
 import { GUILD_EVENT_TYPES, guildDay, guildEvents } from "../../game/guild.ts";
 import { knownAmong } from "../../game/known.ts";
 import { PlayerNames } from "../../game/names.ts";
 import { Skins } from "../../game/skins.ts";
+import { chooseTitle, myTitles, namesShown } from "../../game/titles.ts";
 import { Ledger } from "../../ledger/store.ts";
+import { Live } from "../../live/live.ts";
 import { Coins } from "../../play/coins.ts";
 import { PlayStore } from "../../play/store.ts";
 import { GuildFeed, OpenStreams } from "../streams.ts";
@@ -142,6 +144,15 @@ const gameMe = ({
     };
   });
 
+const wearTitle = (id: string | null) =>
+  Effect.gen(function* () {
+    const { playerId } = yield* CurrentIdentity;
+    const titles = yield* chooseTitle(playerId, id);
+    if (!titles) return yield* new Refused({ code: "title_not_held", message: "You do not hold that title" });
+    if (titles.changed) yield* (yield* Live).data("titles", yield* Clock.currentTimeMillis);
+    return { held: titles.held, worn: titles.worn };
+  });
+
 export const GamePeopleHandlers = HttpApiBuilder.group(LeafApi, "gamePeople", (handlers) =>
   Effect.gen(function* () {
     const ledger = yield* Ledger;
@@ -158,6 +169,9 @@ export const GamePeopleHandlers = HttpApiBuilder.group(LeafApi, "gamePeople", (h
     return (
       handlers
         .handle("me", () => gameMe({ coins, names, events, ledger }))
+        .handle("titles", () => CurrentIdentity.use(({ playerId }) => myTitles(playerId)))
+        .handle("wearTitle", ({ params }) => wearTitle(params.id))
+        .handle("noTitle", () => wearTitle(null))
         .handle("skin", ({ params }) =>
           Effect.gen(function* () {
             const playerId = parsePlayerId(params.uuid);
@@ -213,7 +227,7 @@ export const GamePeopleHandlers = HttpApiBuilder.group(LeafApi, "gamePeople", (h
             if (player === undefined || !known) {
               return yield* new Missing({ code: "no_such_player", message: "Leaf does not know that player" });
             }
-            const named = yield* names.of([player]);
+            const named = (yield* namesShown([player]))(player);
             const standings = yield* store.standingsOf(player);
             const times = yield* visits.timeOf(player);
             const spent = yield* coins.spentOf(player);
@@ -225,7 +239,8 @@ export const GamePeopleHandlers = HttpApiBuilder.group(LeafApi, "gamePeople", (h
             const all = (of: "played" | "afk") => seconds([...times.values()].reduce((sum, time) => sum + time[of], 0));
             return {
               id: player,
-              name: named.get(player) ?? "Someone",
+              ...named,
+              name: named.name ?? "Someone",
               games: Object.fromEntries(
                 games.map((game) => [
                   game,

@@ -9,6 +9,7 @@ import { CurrentIdentity, LeafApi } from "../../api/api.ts";
 import { ClaimRefused, Invalid, SlowDown, StateUnreadable, WorldMissing } from "../../api/errors.ts";
 import { AppConfig } from "../../config.ts";
 import { PlayerNames } from "../../game/names.ts";
+import { namesShown } from "../../game/titles.ts";
 import { worldClaims, worldGiveUps, worldRides } from "../../metrics.ts";
 import { Coins } from "../../play/coins.ts";
 import { GAMES } from "../../play/games.ts";
@@ -86,12 +87,12 @@ export const GameWorldHandlers = HttpApiBuilder.group(LeafApi, "gameWorld", (han
             // A yard of before the world is laid again before its standing is said.
             yield* relays.due(playingOf(identity));
             const all = yield* claims.all;
-            const named = yield* names.of(all.map((c) => c.playerId));
+            const named = yield* namesShown(all.map((c) => c.playerId));
             const body = {
               claims: all.map((c) => ({
                 site: c.site,
                 player: c.playerId,
-                name: named.get(c.playerId) ?? null,
+                ...named(c.playerId),
                 rev: c.rev,
                 ...(c.founder ? { founder: true } : {}),
               })),

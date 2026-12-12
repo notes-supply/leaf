@@ -2,6 +2,7 @@
 // for what is picked. The map draws itself and says what was pressed (`select`); this never measures it. Its look is `country.css`.
 import { whole } from "@sequoia-leaf/core";
 import { el, icon } from "@sequoia-leaf/kit/dom.ts";
+import { playerName } from "@sequoia-leaf/kit/name.ts";
 
 import {
   type Asked,
@@ -107,7 +108,7 @@ export function countryUi(root: HTMLElement, out: CountryOut): { draw(s: Shown):
     asked: NOTHING_ASKED,
     busy: false,
     keyed: false,
-    // While picking, the card last drawn ("" for none, and when not picking).
+    // Keep an unchanged pick or title on the page under the player's finger or keyboard focus.
     drawn: "",
   };
 
@@ -191,7 +192,11 @@ export function countryUi(root: HTMLElement, out: CountryOut): { draw(s: Shown):
         ),
       ),
       card.bar === undefined ? null : barOf(card.bar),
-      ...card.lines.map((l) => el("p", "k-read", {}, l)),
+      ...card.lines.map((l) =>
+        typeof l === "string"
+          ? el("p", "k-read", {}, l)
+          : el("p", "k-read", {}, "Home of ", el("span", "k-pix", {}, playerName(l))),
+      ),
       card.gift === undefined ? null : giftRow(card.gift),
       card.said === null ? null : el("p", "k-read k-coral", { role: "alert" }, card.said),
       card.land === undefined ? null : landOf(card.land),
@@ -201,6 +206,7 @@ export function countryUi(root: HTMLElement, out: CountryOut): { draw(s: Shown):
 
   function draw(s: Shown): void {
     if (state.shown !== null && keyOf(state.shown.picked) !== keyOf(s.picked)) state.asked = NOTHING_ASKED;
+    const picking = state.shown?.pick != null;
     state.shown = s;
     const status = statusOf(s);
     const goHome = status.goHome;
@@ -212,7 +218,7 @@ export function countryUi(root: HTMLElement, out: CountryOut): { draw(s: Shown):
     // While picking, the line and the card are made again only when they change: a button the keys or the mouse are
     // on is not taken away under them (the line is drawn each second while the trap rides).
     if (pick !== null) {
-      if (state.drawn === "") line.replaceChildren(...pickLine());
+      if (!picking) line.replaceChildren(...pickLine());
     } else
       line.replaceChildren(
         el("span", "k-read c-said", {}, status.text),
@@ -245,8 +251,9 @@ export function countryUi(root: HTMLElement, out: CountryOut): { draw(s: Shown):
     // While a card is open the yard's own bars give way to it on a narrow or short screen (`country.css`).
     document.body.classList.toggle("carded", card !== null);
     root.classList.toggle("keyed", state.keyed);
-    const drawn = pick === null ? "" : JSON.stringify(card);
-    if (pick === null || drawn !== state.drawn) body.replaceChildren(...(card === null ? [] : cardBody(card)));
+    const keep = pick !== null || card?.lines.some((l) => typeof l !== "string");
+    const drawn = keep ? JSON.stringify(card) : "";
+    if (!keep || drawn !== state.drawn) body.replaceChildren(...(card === null ? [] : cardBody(card)));
     state.drawn = drawn;
   }
   const pickLine = (): HTMLElement[] => [
