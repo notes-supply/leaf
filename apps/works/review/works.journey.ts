@@ -386,6 +386,10 @@ async function picker(j: Journey): Promise<void> {
   await j.until("gate map", `win.worksPicking?.().open && ${scale}<=0.375`);
   // The phone has more zoom steps after 0.375. A sign can appear while
   // the camera is still moving. Aim only once it holds still on screen.
+  await steadyCamera(j, "gate map");
+}
+
+async function steadyCamera(j: Journey, view: string): Promise<void> {
   await j.read(
     `new Promise(resolve => {
       let last, frames = 0;
@@ -400,7 +404,7 @@ async function picker(j: Journey): Promise<void> {
       check();
     })`,
     6000,
-    "gate map still moving",
+    `${view} still moving`,
   );
 }
 
@@ -434,9 +438,13 @@ async function tapGate(j: Journey): Promise<void> {
 async function phoneMap(j: Journey): Promise<void> {
   // Only the combined visit arrives from a desktop and goes on to another one.
   if (!phoneVisit) await j.input("phone", 360, 800);
+  const zoom = Number(await j.read(scale));
   await tapGate(j);
   await j.press("Back", button("Back", ".c-status button"));
-  await j.until("gate map closed", "!win.worksPicking().open");
+  // The picker closes synchronously. Firefox can still be painting the yard
+  // when the second-press check tries to hit-test it.
+  await j.until("Back restored the yard zoom", `!win.worksPicking().open && ${scale} === ${zoom}`);
+  await steadyCamera(j, "restored yard");
   if (!phoneVisit) await j.input("size", 1920, 1080);
 }
 
