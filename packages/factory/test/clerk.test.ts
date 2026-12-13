@@ -3,7 +3,7 @@
  * (`Unlocks.autohand`). Its place and price as the tables have them, at least the dearest tier 8
  * research before it; what is open before and once it is known, at tier 8 and after the first launch
  * (tier 9), kept and read back; and `locked` asked of it. That Leaf and the page refuse a hand-over
- * the page marks as its own without it, and do it as a pressed one with it, is in `play.test.ts`.
+ * the page marks as its own without it, and do it as a pressed one with it, is in `visits.test.ts`.
  */
 import { describe, expect, test } from "bun:test";
 
