@@ -21,10 +21,12 @@ import {
   isGraded,
   item,
   LAND,
+  landFrom,
   litOf,
   MILL,
   play,
   plotOn,
+  PLOTS,
   power,
   refusal,
   setFirst,
@@ -71,6 +73,17 @@ function benches(others: number): Yard {
 }
 
 describe("a card", () => {
+  test("the last lesson offers the plot on this land at its own price", () => {
+    const land = landFrom(
+      PLOTS.toReversed().map((p) => (p.id === "meadow" ? { ...p, name: "Near Field", price: 470 } : p)),
+    );
+    S.world = create({ seed: 5, tier: 1, land });
+    const card = printOf(nodeRef(goal("gears")));
+    expect(card?.card === "node" && card.gives.filter((u) => u.is === "plot")).toMatchObject([
+      { plot: plotOn(land, "meadow"), name: "Near Field", price: 470 },
+    ]);
+  });
+
   test("of a machine is kept by what it makes a minute: power run short changes it, though nothing else on the card does", () => {
     const ref = tileRef(at(S.world, ...xy(-4, -3)));
     const enough = benches(0);

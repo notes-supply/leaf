@@ -42,7 +42,7 @@ import {
 import { feed } from "./notes.ts";
 import { button, shows } from "./parts.ts";
 import { type Studied, studiedNow, studiedWants, studiedWorth } from "./research.ts";
-import { firstToStudy, given, lockOf, needsOf, nextWords, nodesOpen, researchOf } from "./standing.ts";
+import { firstToStudy, given, gives, lockOf, needsOf, nextWords, nodesOpen, researchOf } from "./standing.ts";
 
 /** What the screen asks of the rest of the page. */
 export const tierHooks: {
@@ -223,7 +223,7 @@ export function tierScreen(body: HTMLElement): () => void {
         some(
           wants(want, () => S.world.got[g] ?? null, lock !== null),
           needs(waits, { given, begin: beginButton }),
-          unlocks(g),
+          unlocks(g, gives(g)),
           leaves(g),
         ),
       );

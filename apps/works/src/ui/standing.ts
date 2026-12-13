@@ -15,12 +15,16 @@ import {
   STUDYING,
   studyRefusal,
   takeRefusal,
+  unlockedBy,
 } from "@sequoia-leaf/factory";
 
 import { researchListed } from "../figure/reach.ts";
 import { layout } from "../layout.ts";
 import { S } from "../state.ts";
 import { type Begin, type Count, type Given, givenIn, type Need, nodeKind, type Stands } from "./goal.ts";
+
+/** Plot numbers, prices and even the number of plots in a step belong to the land on the screen. */
+export const gives = (g: Goal) => unlockedBy(g, S.world.land);
 
 /** Whether the tier has a screen of its own: from tier 1 on, and not in somebody else's yard. */
 export const tierOpen = (): boolean => S.world.open.tier >= 1 && S.visiting === null;

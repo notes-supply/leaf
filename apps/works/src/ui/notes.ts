@@ -11,7 +11,7 @@ import { coins } from "../yard.ts";
 import { placeFeed } from "./feed-place.ts";
 import { head, leaves, some, unlocks } from "./goal.ts";
 import { $, button, iconButton, pic, wantWords } from "./parts.ts";
-import { nextUp, nextWords } from "./standing.ts";
+import { gives, nextUp, nextWords } from "./standing.ts";
 
 let bar: PurseBar | null = null;
 
@@ -93,7 +93,7 @@ export function banner(done: Goal, next: Goal | null): void {
       );
   putUp(node ? DONE[node.kind] : "Research known", info.id, [
     head(done, info.pay > 0 ? amount("coin", `+${whole(info.pay)}`) : null),
-    ...some(unlocks(done), leaves(done)).map((l) => l.node),
+    ...some(unlocks(done, gives(done)), leaves(done)).map((l) => l.node),
     says,
     button("wide", ["Back to work"], closeBanner),
   ]);

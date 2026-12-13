@@ -19,24 +19,13 @@
  * rules' one list of it (`unlockedBy`): nothing here, or anywhere on the page, reads a field of an
  * `Unlocks`.
  */
-import {
-  ALL_ITEMS,
-  type Counts,
-  type Goal,
-  GOALS,
-  isNode,
-  type Item,
-  LAND,
-  NODES,
-  type Unlock,
-  unlockedBy,
-} from "@sequoia-leaf/factory";
+import { ALL_ITEMS, type Counts, type Goal, GOALS, isNode, type Item, NODES, type Unlock } from "@sequoia-leaf/factory";
 import { describe, type Description, link } from "@sequoia-leaf/kit/card.ts";
 import { el, icon } from "@sequoia-leaf/kit/dom.ts";
 import { coinsText, whole } from "@sequoia-leaf/kit/say.ts";
 
 import { fitted, pic } from "./parts.ts";
-import { giftRef, itemRef, nodeRef, pictureRef, tierRef, unlockRef } from "./refs.ts";
+import { giftRef, itemRef, nodeRef, tierRef, unlockRef } from "./refs.ts";
 
 /** How many pixels of a picture a row's slot shows, and a head's. */
 const SLOT = { row: 14, head: 18 } as const;
@@ -65,7 +54,7 @@ export function setFaces(of: typeof faces.of): void {
 }
 
 /** A goal's own picture, as its head shows it, at most `size` across; nothing for a goal with none. */
-export const goalPicture = (g: Goal, size: number): Node | null => pictureOf(pictureRef(g, LAND), size);
+export const goalPicture = (g: Goal, size: number): Node | null => pictureOf(nodeRef(g), size);
 
 // ---------- a list ----------
 
@@ -324,10 +313,10 @@ function unlockLine(u: Unlock): Line {
  * What a goal unlocks, each as a thing with its picture and its card. A commission also opens the
  * next tier, which is the last row: by its number alone until it is open.
  */
-export function unlocks(g: Goal): Listed | null {
+export function unlocks(g: Goal, gives: readonly Unlock[]): Listed | null {
   const info = GOALS[g];
   const next = info?.kind === "commission" ? [{ ref: tierRef(info.tier + 1) }] : [];
-  return listed("Unlocks", [...unlockedBy(g, LAND).map(unlockLine), ...next]);
+  return listed("Unlocks", [...gives.map(unlockLine), ...next]);
 }
 
 /** What a finished goal leaves in the town, in the words its table has for it. */
@@ -365,7 +354,7 @@ export function head(g: Goal, side: Node | null = null, fold: Node | null = null
     "span",
     "gh-what",
     {},
-    el("span", "gh-pic k-slot", {}, pictureOf(pictureRef(g, LAND), SLOT.head)),
+    el("span", "gh-pic k-slot", {}, goalPicture(g, SLOT.head)),
     el("span", "gh-name k-name k-thing-name", { text: info?.title ?? "" }),
   );
   link(what, nodeRef(g));
