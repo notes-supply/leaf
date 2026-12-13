@@ -38,7 +38,7 @@ beforeAll(() => {
 });
 afterAll(() => away.take());
 
-test("the second ground link waits for the first, and a restored card gets neither old program", async () => {
+test.each(["square", "stands"])("country links in turns and forgets %s on restore", async (last) => {
   const world = readWorld(await Bun.file(new URL("../../../packages/world/data/world.json", import.meta.url)).text());
   const sc = scope();
   const p = sure(Painter.open(document.createElement("canvas"), sc), "painter");
@@ -61,6 +61,11 @@ test("the second ground link waits for the first, and a restored card gets neith
   frame();
   await Promise.resolve();
   expect(card.programs - before).toBe(2);
+  if (last === "stands") {
+    frame();
+    await Promise.resolve();
+    expect(card.programs - before).toBe(3);
+  }
   card.lose();
   card.restore();
   frame();

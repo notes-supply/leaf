@@ -679,9 +679,13 @@ function mapTime(part: WorksPart, start: number): number {
 }
 
 const squaresFor = (world: World) => squaresOf(world).map((q) => ({ square: q.town.square, across: q.cross }));
+const makeStands = (gl: WebGL2RenderingContext, world: World): Stands =>
+  new Stands(gl, (vs, fs) => program(gl, vs, fs), LIGHT_AT, townStands(world));
+
 export interface Looks {
   close?: WebGLProgram;
   square?: WebGLProgram;
+  stands?: Stands;
 }
 
 /**
@@ -698,8 +702,9 @@ export async function makeLooks(p: Painter, world: World, held: Scope): Promise<
   const reset = p.restored(() => {
     delete looks.close;
     delete looks.square;
+    delete looks.stands;
   });
-  const link = (key: keyof Looks): Promise<void> | undefined => {
+  const link = (key: "close" | "square"): Promise<void> | undefined => {
     let ready: Promise<void> | undefined;
     const start = performance.now();
     p.custom((gl) => {
@@ -733,6 +738,15 @@ export async function makeLooks(p: Painter, world: World, held: Scope): Promise<
   try {
     await link("close");
     await link("square");
+    if (!looks.square) return looks;
+    // Give the town atlas a frame of its own. Painting it in the same frame
+    // as the first region upload stalled the opening yard on integrated graphics.
+    const start = performance.now();
+    p.custom((gl) => {
+      looks.stands = makeStands(gl, world);
+    });
+    mapTime("map stands", start);
+    await new Promise<void>((done) => held.frame(() => done()));
     return looks;
   } finally {
     reset();
@@ -861,7 +875,7 @@ export class CountryView {
       { ground: (tx, ty) => country.groundAt(tx, ty), site: (tx, ty) => country.siteAt(tx, ty) ?? 0 },
     );
     took("map trees");
-    this.#stands = new Stands(gl, (vs, fs) => program(gl, vs, fs), LIGHT_AT, townStands(world));
+    this.#stands = looks.stands ?? makeStands(gl, world);
     const q = SIZE / HEIGHT_STEP;
     took("map stands");
     const nearest = (): void => {
