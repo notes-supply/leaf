@@ -1,0 +1,232 @@
+/** Pictures are cached per type, state and orientation. Only a few pixels
+ * (a tail, a fish, a curl of steam) need painting again as time passes. */
+import { type Decor, type Fitting, FITTINGS, footprint } from "@sequoia-leaf/core/interiors.ts";
+import { CAT_BLINK, CAT_SIT, CAT_SLEEP, catColours } from "@sequoia-leaf/kit/cat.ts";
+import { CREAM, GOLD, INK } from "@sequoia-leaf/kit/palette.ts";
+import { bitmap, ell, outlined, R } from "@sequoia-leaf/kit/pix.ts";
+import { type Ctx, makeCanvas } from "@sequoia-leaf/kit/util.ts";
+
+import { TILE } from "../art/belts.ts";
+import { glow } from "../art/glow.ts";
+import { citrus, fern, roses, tank } from "./garden.ts";
+import { bookcase, carpet, chair, couch, desk, trolley } from "./wood.ts";
+
+function lampstand(g: Ctx, on: boolean) {
+  ell(g, 0, -2, 7, 3, INK);
+  ell(g, 0, -3, 5, 2, "#b35b33");
+  R(g, -1, -19, 3, 17, INK);
+  R(g, 0, -18, 1, 16, GOLD[1]);
+  R(g, -2, -25, 4, 5, INK);
+  R(g, -1, -24, 2, 2, GOLD[1]);
+  if (on) ell(g, 0, -15, 4, 4, CREAM);
+  R(g, -4, -23, 8, 2, INK);
+  for (let i = 0; i < 9; i++) {
+    const w = 4 + (i >> 1);
+    R(g, -w, -22 + i, w * 2, 2, INK);
+    R(g, -w + 1, -22 + i, w * 2 - 2, 1, on ? "#ee8a38" : "#824139");
+    R(g, -w + 2, -22 + i, w - 1, 1, on ? "#ffd866" : "#9d573c");
+  }
+  R(g, -7, -15, 14, 1, on ? CREAM : GOLD[0]);
+}
+
+function globe(g: Ctx) {
+  ell(g, 0, -3, 7, 3, INK);
+  ell(g, 0, -4, 5, 2, GOLD[0]);
+  R(g, -1, -10, 3, 7, INK);
+  R(g, -1, -9, 1, 5, GOLD[1]);
+  for (const [r, c] of [
+    [10, INK],
+    [9, GOLD[0]],
+    [8, INK],
+    [7, "#275574"],
+    [6, "#4a91a1"],
+  ] as const)
+    ell(g, 0, -17, r, r, c);
+  R(g, -7, -17, 14, 1, "#add3ba66");
+  R(g, -5, -21, 2, 1, CREAM);
+  R(g, -6, -20, 1, 2, "#80caca");
+}
+
+function easel(g: Ctx, on: boolean) {
+  for (const d of [-1, 1]) {
+    for (let i = 0; i < 25; i++) {
+      const x = d * Math.floor(i * 0.25);
+      R(g, x - 1, -26 + i, 3, 3, INK);
+      R(g, x, -26 + i, 1, 2, GOLD[0]);
+    }
+  }
+  R(g, -8, -24, 16, 16, INK);
+  R(g, -7, -23, 14, 14, "#d4a871");
+  R(g, -6, -22, 12, 12, CREAM);
+  if (on) {
+    R(g, -6, -22, 12, 8, "#f39371");
+    ell(g, -2, -19, 2, 2, "#ffef9a");
+    for (let x = -6; x < 6; x++) {
+      const depth = Math.floor(5 + 2 * Math.cos(x * 0.85));
+      R(g, x, -10 - depth, 1, depth, "#735778");
+      R(g, x, -11 - Math.floor(depth * 0.6), 1, 1 + Math.floor(depth * 0.6), "#2b5a65");
+    }
+  }
+  R(g, -9, -10, 18, 2, GOLD[0]);
+}
+
+function gramophone(g: Ctx, on: boolean) {
+  R(g, -8, -11, 16, 11, INK);
+  R(g, -7, -10, 14, 9, "#7e3834");
+  R(g, -7, -6, 14, 1, GOLD[0]);
+  R(g, -2, -4, 4, 2, GOLD[1]);
+  ell(g, 0, -9, 6, 3, INK);
+  ell(g, 0, -9, 2, 1, on ? "#ff8b67" : "#aa6076");
+  R(g, -6, -21, 3, 12, INK);
+  R(g, -5, -19, 1, 10, GOLD[1]);
+  for (let i = 0; i < 8; i++) {
+    const rise = Math.floor(i * 0.7);
+    R(g, -5 + i, -20 - rise, 2, 4 + rise * 2, INK);
+    R(g, -5 + i, -19 - rise, 1, 2 + rise * 2, GOLD[0]);
+  }
+  ell(g, 4, -19, 5, 8, INK);
+  ell(g, 4, -19, 4, 7, GOLD[1]);
+  ell(g, 4, -19, 3, 5, "#b25736");
+  ell(g, 3, -19, 2, 3, "#6e3440");
+  R(g, 3, -25, 2, 1, CREAM);
+}
+
+function draw(g: Ctx, kind: Decor, side: boolean, on: boolean, w: number, h: number) {
+  switch (kind) {
+    case "rug":
+    case "runner":
+      return carpet(g, w, h, kind === "runner");
+    case "desk":
+      return desk(g, side, on);
+    case "chair":
+      return chair(g, side);
+    case "sofa":
+      return couch(g, side);
+    case "lamp":
+      return lampstand(g, on);
+    case "bookcase":
+      return bookcase(g, side);
+    case "tea":
+      return trolley(g, side, on);
+    case "easel":
+      return easel(g, on);
+    case "globe":
+      return globe(g);
+    case "gramophone":
+      return gramophone(g, on);
+    case "fern":
+      return fern(g);
+    case "citrus":
+      return citrus(g, on);
+    case "roses":
+      return roses(g, side, on);
+    case "aquarium":
+      return tank(g, side, on);
+    case "cat": {
+      ell(g, 0, -5, 9, 5, INK);
+      ell(g, 0, -6, 8, 4, "#be733e");
+      ell(g, 0, -6, 7, 3, "#872e48");
+      R(g, -4, -3, 7, 1, GOLD[1]);
+    }
+  }
+}
+
+const cache = new Map<string, HTMLCanvasElement>();
+
+function sprite(piece: Fitting) {
+  const { kind, turned, on } = piece;
+  const key = kind + Number(turned) + Number(on);
+  const known = cache.get(key);
+  if (known) return known;
+  const { w, h } = footprint(piece);
+  const { c, g } = makeCanvas(w * TILE + 10, h * TILE + 22);
+  g.translate(c.width / 2, c.height - 2);
+  if (turned && w === h && kind !== "chair") g.scale(-1, 1);
+  draw(g, kind, turned, on, w * TILE, h * TILE);
+  cache.set(key, c);
+  return c;
+}
+
+const cat = (rows: readonly string[]) => outlined(bitmap(rows, catColours(0)), INK);
+const cats: Partial<Record<"sleeping" | "sitting" | "blink", HTMLCanvasElement>> = {};
+
+function motion(g: Ctx, kind: Decor, side: boolean, on: boolean, t: number) {
+  if (kind === "cat") {
+    const sleeping = (cats.sleeping ??= cat(CAT_SLEEP));
+    const sitting = (cats.sitting ??= cat(CAT_SIT));
+    const blink = (cats.blink ??= cat(CAT_BLINK));
+    const pic = on ? (t % 3 < 0.18 ? blink : sitting) : sleeping;
+    g.drawImage(pic, -(pic.width >> 1), -pic.height - 4);
+  }
+  if (kind === "globe") {
+    for (let i = 0; i < 3; i++) {
+      const x = (((on ? Math.floor(t * 8) : 0) + 4 * i) % 11) - 5;
+      const y = -20 + 3 * i;
+      ell(g, x, y, 2, 2, "#88a747");
+      R(g, x - 1, y - 1, 2, 1, "#ffcd68");
+    }
+  }
+  if (kind === "aquarium") {
+    for (let i = 0; i < 2; i++) {
+      const a = t * (i === 0 ? 1.5 : 1) + i * 4;
+      const x = Math.round(Math.cos(a) * (side ? 3 : 10)),
+        y = (side ? -29 : -16) + i * (side ? 12 : 5);
+      const colour = i === 0 ? "#ffa34d" : "#aaf4cf";
+      R(g, x - 2, y, 4, 3, colour);
+      R(g, x + (Math.sin(a) > 0 ? 2 : -4), y, 2, 3, colour);
+      R(g, x + (Math.sin(a) > 0 ? -2 : 1), y + 1, 1, 1, INK);
+      R(g, x, y - (Math.floor(t * 6) % 5), 1, 1, "#c0f6ff");
+    }
+  }
+  if (!on) return;
+  if (kind === "tea") {
+    for (let i = 0; i < 3; i++) {
+      const age = Math.floor((t * 8 + i * 4) % 12);
+      const x = (side ? -2 : 5) + Math.round(Math.sin(age * 0.65));
+      R(g, x, (side ? -37 : -20) - age, 2, 3, age > 6 ? "#fff1c344" : "#fff7dd8b");
+    }
+  }
+  if (kind === "gramophone") {
+    const age = Math.floor((t * 8) % 11),
+      x = 9 + Math.round(Math.sin(age * 0.6) * 2),
+      y = -23 - age;
+    R(g, x, y, 1, 5, GOLD[2]);
+    R(g, x, y, 3, 1, GOLD[2]);
+    R(g, x - 2, y + 3, 3, 2, GOLD[2]);
+  }
+}
+
+export function paint(g: Ctx, piece: Fitting, x: number, y: number, t: number) {
+  const pic = sprite(piece);
+  g.drawImage(pic, x - pic.width / 2, y - pic.height + 2);
+  g.save();
+  g.translate(x, y);
+  motion(g, piece.kind, piece.turned, piece.on, t);
+  g.restore();
+}
+
+/** The cast shadow and the pool of light stay on the floor, underneath feet. */
+export function cast(g: Ctx, piece: Fitting, x: number, y: number) {
+  const { w, h } = footprint(piece);
+  const lamp = piece.kind === "lamp" && piece.on;
+  const aquarium = piece.kind === "aquarium" && piece.on;
+  if (lamp || aquarium) glow(g, x, y - h * 6, lamp ? 41 : 27, lamp ? "#ffb432ac" : "#4af5d986");
+  ell(g, x + 1, y - 4, w * 7, h * 4, "#1a102351");
+  ell(g, x, y - 3, w * 6, 3, "#22122a68");
+}
+
+export function icon(kind: Decor) {
+  const piece = { kind, turned: false, on: true, x: 0, y: 0 };
+  const { w, h } = footprint(piece);
+  const { c, g } = makeCanvas(40, 40);
+  if (FITTINGS[kind].flat) g.scale(0.5, 0.5);
+  else if (w > 2) g.scale(0.75, 0.75);
+  const scale = FITTINGS[kind].flat ? 2 : w > 2 ? 4 / 3 : 1;
+  paint(g, piece, Math.round(20 * scale), FITTINGS[kind].flat ? 40 + h * 8 : Math.round(35 * scale), 0.25);
+  return c;
+}
+
+export function centre(piece: Fitting) {
+  const { w, h } = footprint(piece);
+  return { x: (piece.x + w / 2) * TILE, y: (piece.y + h) * TILE };
+}

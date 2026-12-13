@@ -189,6 +189,7 @@ const HANDS: Hands = {
   statusRoom: (x, y) => (room.ref === tileRef(pieceOf(S.world, at(S.world, x, y))) ? room.px : 0),
   clock: clockNode,
   shares: sharesNode,
+  headquarters: () => void enterHQ(),
   design: {
     inside: (id, from) => void stepInside(id, from),
     place: placeDesign,
@@ -198,6 +199,14 @@ const HANDS: Hands = {
 
 /** The art the cards are drawn with, once the page has it (`initCard`). */
 const drawn: { art: Art | null } = { art: null };
+
+async function enterHQ() {
+  const { headquarters } = await import("../hq/headquarters.ts");
+  if (S.visiting !== null || S.inInterior) return;
+  closeCard();
+  setTool(null);
+  headquarters();
+}
 
 async function stepInside(id: number | null, from?: { x: number; y: number }): Promise<void> {
   const { workshop } = await import("../designs/workshop.ts");
