@@ -92,7 +92,7 @@ function pond(g: SiteGround, seed: number, size: number, room: ReadonlySet<numbe
   const reach = size * 1.6;
   const bed = new Set([seed]);
   const edge = new Map<number, number>();
-  const near = new Int32Array(4);
+  const near = [0, 0, 0, 0];
   const add = (i: number): void => {
     for (const j of besideOf(i, g.w, g.h, near))
       if (
@@ -124,7 +124,7 @@ function pond(g: SiteGround, seed: number, size: number, room: ReadonlySet<numbe
  * land between it and any other pool carried on (`apart`), so each keeps its own size and shore.
  */
 function natural(carried: Uint8Array, bed: readonly number[], w: number, h: number, apart: boolean): boolean {
-  const near = new Int32Array(4);
+  const near = [0, 0, 0, 0];
   if (apart && bed.some((i) => besideOf(i, w, h, near).some((j) => j >= 0 && carried[j] === 1))) return false;
   const xs = bed.map((i) => i % w);
   const zs = bed.map((i) => Math.floor(i / w));
@@ -155,7 +155,7 @@ export function poolsOn(
   salt: number,
   cuts: (tiles: readonly number[]) => boolean = () => false,
 ): number {
-  const near = new Int32Array(4);
+  const near = [0, 0, 0, 0];
   // Seeds in order: beside water that is not carried water first, then the lowest ground; ties by the site's chance.
   const joins = (i: number): number =>
     besideOf(i, g.w, g.h, near).some((j) => j >= 0 && on.water[j] === 1 && carried[j] !== 1) ? 0 : 1;

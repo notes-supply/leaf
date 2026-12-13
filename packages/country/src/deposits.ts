@@ -104,7 +104,7 @@ function toWater(water: Uint8Array, w: number, h: number, most: number): Uint8Ar
     steps[i] = 0;
     todo.push(i);
   });
-  const near = new Int32Array(4);
+  const near = [0, 0, 0, 0];
   for (let k = 0; k < todo.length; k++) {
     const t = todo[k] ?? 0;
     for (const j of besideOf(t, w, h, near))
@@ -378,7 +378,7 @@ class Laying {
 function factsOf(g: SiteGround, plots: Plotting, laying: Laying, water: Uint8Array): PlotFacts[] {
   const count = plots.rings.length;
   const touch = Array.from({ length: count }, () => new Set<number>());
-  const near = new Int32Array(4);
+  const near = [0, 0, 0, 0];
   const sums = laying.tiles.map((tiles, p) => {
     const s = { high: 0, wet: 0, woods: 0, rock: 0, marsh: 0, bank: false, x: 0, y: 0 };
     for (const i of tiles) {
@@ -700,7 +700,7 @@ export function blob(
 ): number[] {
   const [cx, cy] = [centre % w, Math.floor(centre / w)];
   const bed = [centre];
-  const near = new Int32Array(4);
+  const near = [0, 0, 0, 0];
   const edge = new Set<number>();
   const far = (i: number): number =>
     (((i % w) - cx) ** 2 + (Math.floor(i / w) - cy) ** 2) * (0.7 + 0.6 * hash(i, 1, salt));
