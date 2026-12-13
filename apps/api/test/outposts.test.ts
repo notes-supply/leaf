@@ -6,12 +6,14 @@ import { minecraftId, type PlayerId, playerId } from "@sequoia-leaf/core";
 import { gateSeams } from "@sequoia-leaf/country/world";
 import * as F from "@sequoia-leaf/factory";
 import { give } from "@sequoia-leaf/factory/test/yards.ts";
-import { readWorld } from "@sequoia-leaf/world";
+import { edgeLength, readWorld, route } from "@sequoia-leaf/world";
 import { Deferred, Effect, Schema } from "effect";
 
 import { WorldShown } from "../src/api/schemas.ts";
 import type { Settings } from "../src/config.ts";
+import { homeAlone } from "../src/play/catching.ts";
 import { Coins } from "../src/play/coins.ts";
+import { GAMES } from "../src/play/games.ts";
 import { mergeInto } from "../src/players/merge.ts";
 import { landWorkers } from "../src/workers/land.ts";
 import { landsOf } from "../src/world/land.ts";
@@ -28,11 +30,39 @@ const T0 = Date.UTC(2026, 11, 13, 12);
 const world = readWorld(
   readFileSync(fileURLToPath(import.meta.resolve("@sequoia-leaf/world/data/world.json")), "utf8"),
 );
-const [one = -1, two = -1] = world.sites.filter((s) => s.kind === "home").map((s) => s.id);
+const HOMES = world.sites.filter((s) => s.kind === "home").map((s) => s.id);
+const [one = -1, two = -1] = HOMES;
 const [gate = -1, second = -1, third = -1, fourth = -1] = world.sites
   .filter((s) => s.kind === "outpost")
   .map((s) => s.id);
 const FIRST = F.outpostPrice(0);
+
+/** The road between two sites' gates by the world's quickest way, in whole tiles: what a yard is told between its own. */
+function road(a: number, b: number): number {
+  const [x, y] = [world.sites.find((s) => s.id === a), world.sites.find((s) => s.id === b)];
+  const way = x === undefined || y === undefined ? null : route(world, x.node, y.node);
+  if (way === null) throw new Error(`no road from ${a} to ${b}`);
+  return Math.round(way.reduce((n, e) => n + (world.edges[e] === undefined ? 0 : edgeLength(world.edges[e])), 0));
+}
+/** The roads between yards the yard was told as the page opened it: its view's yard, as the page reads it. */
+const Opened = Schema.Struct({
+  state: Schema.Struct({
+    yard: Schema.fromJsonString(
+      Schema.Struct({
+        towns: Schema.Struct({
+          between: Schema.optionalKey(
+            Schema.Array(
+              Schema.Struct({ a: Schema.NullOr(Schema.Int), b: Schema.NullOr(Schema.Int), length: Schema.Int }),
+            ),
+          ),
+        }),
+      }),
+    ),
+  }),
+});
+/** The roads between yards as told, in one order: the home's first, then by site. */
+const byYards = (ways: readonly { readonly a: number | null; readonly b: number | null; readonly length: number }[]) =>
+  ways.map((w) => ({ a: w.a ?? -1, b: w.b ?? -1, length: w.length })).toSorted((p, q) => p.a - q.a || p.b - q.b);
 
 const leaves: { dispose: () => Promise<void> }[] = [];
 afterEach(async () => {
@@ -413,6 +443,57 @@ describe("an outpost", () => {
       await o.leaf.run(Deferred.succeed(done, undefined));
       await growing;
     }
+  });
+
+  it("held, tells the yard the roads between its owner's gates as it opens, and tells them anew when the home moves", async () => {
+    const o = open();
+    const { take, claim, leaf } = o;
+    // A yard that reached tier 8 before it took its home, as a real one would have: one promoted by hand once placed
+    // does not fit another home's land, so it could not show the move.
+    const tier8 = F.encode(F.create({ seed: 1, tier: 8 }));
+    await leaf.query(
+      (sql) =>
+        sql`INSERT INTO play_state ${sql.insert({ playerId: alice, game: "works", rev: 1, state: tier8, updatedAt: T0 })}`,
+    );
+    expect((await claim(alice, one)).status).toBe(200);
+    await coinsTo(leaf, alice, 10_000_000);
+    const toldNow = async () =>
+      Schema.decodeUnknownSync(Opened)(await (await o.send("GET", "/v1/game/play/works", alice)).json()).state.yard
+        .towns.between;
+    // None told with no outpost.
+    expect(await toldNow()).toBeUndefined();
+    expect((await take(alice, gate)).status).toBe(200);
+    expect((await take(alice, second, F.outpostPrice(1))).status).toBe(200);
+    const told = (home: number) =>
+      byYards([
+        { a: null, b: gate, length: road(home, gate) },
+        { a: null, b: second, length: road(home, second) },
+        { a: gate, b: second, length: road(gate, second) },
+      ]);
+    expect(byYards((await toldNow()) ?? [])).toEqual(told(one));
+    // Moved: the home's two roads are told anew, the one between the outposts as it was.
+    // The first home after hers that takes the yard as it is (a site too small for it refuses, changing nothing).
+    let moved = -1;
+    for (const site of HOMES.slice(1, 12)) {
+      // oxlint-disable-next-line no-await-in-loop -- one move at a time: the first that takes it
+      if ((await claim(alice, site)).status === 200) {
+        moved = site;
+        break;
+      }
+    }
+    expect(moved).not.toBe(-1);
+    expect(byYards((await toldNow()) ?? [])).toEqual(told(moved));
+    expect(road(moved, gate)).not.toBe(road(one, gate));
+  });
+
+  it("held, keeps its yard off the catch-up worker, which is told no world: never told less there", async () => {
+    const o = open();
+    await ready(o, alice, one);
+    const before = (await stored(o.leaf, alice)).text;
+    expect(homeAlone(before, GAMES.works.needs(before))).toBeDefined();
+    expect((await o.take(alice, gate)).status).toBe(200);
+    const after = (await stored(o.leaf, alice)).text;
+    expect(homeAlone(after, GAMES.works.needs(after))).toBeUndefined();
   });
 
   it("held, is read by its site as a home is, by its owner and by anyone: its owner's whole yard; given up, nobody's", async () => {

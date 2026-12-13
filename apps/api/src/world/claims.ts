@@ -1,6 +1,6 @@
-import { type AccoladeId, type PlayerId, type WorldGiven } from "@sequoia-leaf/core";
+import { type AccoladeId, type PlayerId, type WorldGiven, type YardWay } from "@sequoia-leaf/core";
 import { landsNamed } from "@sequoia-leaf/factory";
-import { townWays } from "@sequoia-leaf/world";
+import { edgeLength, route, townWays } from "@sequoia-leaf/world";
 import { Context, Effect, Layer, Metric, Option, Schema } from "effect";
 import { SqlClient, SqlSchema } from "effect/sql";
 
@@ -112,6 +112,38 @@ export class WorldClaims extends Context.Service<
         const made = townWays(country.world, sited.site.node).map((n) => (n === null ? null : Math.round(n)));
         waysOf.set(key, made);
         return made;
+      };
+      // The road between two sites' gates (the quickest way, `route`), in whole tiles: worked out once a pair, smaller site
+      // first, so it is the one number either way, and kept until the world grows again; null where no road joins them.
+      const roadsOf = new Map<string, number | null>();
+      const roadBetween = (a: number, b: number): number | null => {
+        const country = regions.now();
+        const [x, y] = [regions.site(Math.min(a, b)), regions.site(Math.max(a, b))];
+        if (country === null || x === undefined || y === undefined) return null;
+        const key = `${country.regions.length}:${x.site.id}:${y.site.id}`;
+        const kept = roadsOf.get(key);
+        if (kept !== undefined) return kept;
+        const way = route(country.world, x.site.node, y.site.node);
+        let length = 0;
+        for (const e of way ?? []) {
+          const edge = country.world.edges[e];
+          if (edge !== undefined) length += edgeLength(edge);
+        }
+        const tiles = Math.round(length);
+        const made = way === null || tiles <= 0 ? null : tiles;
+        roadsOf.set(key, made);
+        return made;
+      };
+      /** The roads between a member's own yards' gates (`YardWay`): the home (null) and each outpost, every two a road joins. */
+      const betweenOf = (home: number, outposts: readonly number[]): YardWay[] => {
+        const yards = [{ site: null, at: home }, ...outposts.map((site) => ({ site, at: site }))];
+        const ways: YardWay[] = [];
+        for (const [i, a] of yards.entries())
+          for (const b of yards.slice(i + 1)) {
+            const length = roadBetween(a.at, b.at);
+            if (length !== null) ways.push({ a: a.site, b: b.site, length });
+          }
+        return ways;
       };
       const carted = SqlSchema.findAll({
         Request: Schema.Void,
@@ -226,20 +258,24 @@ export class WorldClaims extends Context.Service<
         hold: write,
         waysFrom,
         carts,
+        // Told as the yard opens, so a home moved or an outpost taken or given up is told anew at its next open.
         towns: (player) =>
-          heldBy(player).pipe(
-            Effect.map(
-              Option.match({
-                onNone: () => null,
-                onSome: (h): WorldGiven | null => {
-                  const ways = waysFrom(h.site);
-                  const names = regions.now()?.world.towns.map((t) => t.name) ?? [];
-                  return ways === null ? null : { names, ways };
-                },
-              }),
-            ),
-            Effect.orDie,
-          ),
+          Effect.gen(function* () {
+            const home = yield* heldBy(player);
+            if (Option.isNone(home)) return null;
+            const ways = waysFrom(home.value.site);
+            if (ways === null) return null;
+            const names = regions.now()?.world.towns.map((t) => t.name) ?? [];
+            const posts = yield* outpostsOf(player);
+            const between =
+              posts.length === 0
+                ? []
+                : betweenOf(
+                    home.value.site,
+                    posts.map((o) => o.site),
+                  );
+            return between.length === 0 ? { names, ways } : ({ names, ways, between } satisfies WorldGiven);
+          }).pipe(Effect.orDie),
         yard: (site) =>
           regions.site(site) !== undefined
             ? keptOn(site).pipe(
