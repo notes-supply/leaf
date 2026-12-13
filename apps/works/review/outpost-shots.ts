@@ -524,11 +524,11 @@ const hoverTap = (at: string, ms = 1_200): Step[] => [["hoverAt", at], wait(300)
 /**
  * Tester holding an outpost, at it, everything with the mouse: Fika asked how a plot there is cleared (the way in five
  * steps, a Show me on each); the first step's Show me (the plot's card, Clear it lit), the card's own Show me how, Clear it
- * pressed (the card while it is cleared), and the house's card (what it still asks for).
+ * pressed at 1440 (the card while it is cleared), and the house's card (what it still asks for).
  */
 const clearHowPlan =
   (outpost: Site): Plan =>
-  (_w, shot) => [
+  (w, shot) => [
     does(`worksSeeSite(${outpost.id})`),
     wait(3_000),
     ...hoverTap(buttonAt("Build here"), 7_000),
@@ -543,8 +543,8 @@ const clearHowPlan =
     shot("plot-how"),
     ["key", "Escape"],
     wait(500),
-    ...hoverTap(buttonAt("Clear it"), 2_500),
-    shot("plot-clearing"),
+    // The play server is shared by the widths: the widest takes the clearing on, the narrower find it under way.
+    ...(w === 1440 ? [...hoverTap(buttonAt("Clear it"), 2_500), shot("plot-clearing")] : []),
     ["key", "Escape"],
     wait(500),
     ...hoverTap(HOUSE_AT, 1_500),
