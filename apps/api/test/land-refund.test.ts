@@ -126,17 +126,19 @@ async function open() {
     const y = await yardOf(player);
     for (let t = 0, k = 0; t < y.felled.length && k < prices.length; t++, k++) y.felled[t] = 1;
     await keep(player, y);
-    for (const price of prices)
-      await leaf.query((sql) =>
-        Effect.gen(function* () {
+    await leaf.query((sql) =>
+      Effect.gen(function* () {
+        yield* sql`INSERT OR IGNORE INTO coins (player_id, balance) VALUES (${player}, 0)`;
+        for (const price of prices) {
           n++;
-          yield* sql`INSERT OR IGNORE INTO coins (player_id, balance) VALUES (${player}, 0)`;
           yield* sql`INSERT INTO coin_entries (player_id, amount, reason, game, key, at, earned)
             VALUES (${player}, ${price}, 'Earned in the Works', 'works', ${`t:${n}:in`}, ${BEFORE}, 1)`;
-          return yield* sql`INSERT INTO coin_entries (player_id, amount, reason, game, key, at, earned)
+          yield* sql`INSERT INTO coin_entries (player_id, amount, reason, game, key, at, earned)
             VALUES (${player}, ${-price}, 'Felled in the Works', 'works', ${`t:${n}:fell`}, ${BEFORE}, 1)`;
-        }),
-      );
+        }
+        return [];
+      }),
+    );
     return (await yardOf(player)).felled.filter((t) => t === 1).length;
   };
   const fellPaid = (player: PlayerId) =>
