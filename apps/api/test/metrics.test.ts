@@ -283,6 +283,30 @@ const report = {
 };
 
 describe("pages' reports of their failures", () => {
+  it("counts a freeze and logs only its fixed fields even with a session", async () => {
+    const { leaf, app } = start();
+    const freeze = {
+      page: "works",
+      kind: "freeze",
+      view: "yard",
+      press: "town",
+      presses: 16,
+      version: "abc123",
+      browser: "firefox",
+      build: "a".repeat(40),
+    };
+    expect(
+      (await app.request(PAGE_ERRORS_PATH, asAlice("POST", { ...freeze, message: "ignored", stack: "ignored" })))
+        .status,
+    ).toBe(204);
+    expect(lines("page_freeze").map((l) => l.annotations)).toEqual([freeze]);
+    expect(sample(await leaf.metrics(), "leaf_page_errors_total", { page: "works", kind: "freeze" })).toBe(1);
+    expect(
+      (await app.request(PAGE_ERRORS_PATH, asAlice("POST", { ...freeze, press: "unrecognised label" }))).status,
+    ).toBe(400);
+    expect(lines("page_freeze")).toHaveLength(1);
+  });
+
   it("are logged with the player and counted by page and kind", async () => {
     const { leaf, app } = start();
 

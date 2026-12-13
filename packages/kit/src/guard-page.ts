@@ -1,5 +1,6 @@
 import { PAGES } from "@sequoia-leaf/core/page-errors.ts";
 
+import { watchTab } from "./freeze.ts";
 import { guard, ownFile } from "./guard.ts";
 
 const FILES = 'link[rel~="stylesheet"][href], script[src]:not([data-guard])';
@@ -21,6 +22,7 @@ const me = document.currentScript;
 const named = me?.dataset["page"];
 
 const root = document.documentElement;
+watchTab();
 
 guard({
   page: PAGES.find((p) => p === named) ?? null,

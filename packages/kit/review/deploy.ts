@@ -7,8 +7,9 @@ import { testBrowser } from "../tools/browser.ts";
 const tmp = process.env["TMPDIR"] ?? join(homedir(), ".cache");
 const root = join(import.meta.dir, "..", "..", "..");
 
-const given = process.argv[2];
+const given = process.argv[2] === "--freeze" ? undefined : process.argv[2];
 const site = given ?? mkdtempSync(join(tmp, "leaf-deploy-pages-"));
+const freezeOnly = process.argv.includes("--freeze");
 if (given === undefined) {
   const built = Bun.spawnSync([process.execPath, "packages/kit/tools/build-pages.ts", site], {
     cwd: root,
@@ -86,27 +87,44 @@ const CASES: Case[] = [
   },
 ];
 
-function serve(c: Case) {
-  const seen = { loads: 0, asks: 0, reports: [] as unknown[] };
+function serve(c: Case | null) {
+  const seen = { loads: 0, asks: 0, cookie: false, reports: [] as unknown[] };
   const server = Bun.serve({
     port: 0,
     async fetch(request) {
       const path = new URL(request.url).pathname;
       if (path === "/v1/game/page-errors") {
+        seen.cookie ||= request.headers.has("cookie");
         seen.reports.push(await request.json());
         return new Response(null, { status: 204 });
       }
       if (!path.startsWith("/play/"))
         return new Response("no", { status: 404, headers: { "cache-control": "no-store" } });
       const rest = path.slice("/play/".length);
+      if (!c && rest === "activity/")
+        return new Response(
+          '<iframe style="position:fixed;inset:0;border:0" src="../town/?frame_id=test&instance_id=test"></iframe>',
+          { headers: { "content-type": "text/html" } },
+        );
+      if (!c && (rest === "town/" || rest === "works/")) {
+        const town = rest === "town/";
+        const contents = town
+          ? '<div id="door"><iframe class="door-frame" src="../works/"></iframe></div>'
+          : `<button aria-label="Back to town" onclick="parent.document.querySelector('iframe').remove()">Private label</button>
+             <script>onpagehide=()=>{const end=performance.now()+9000;while(performance.now()<end){}}</script>`;
+        return new Response(
+          `<script src="../guard.js" data-guard data-page="${town ? "town" : "works"}" data-version="fixture" data-build="${"a".repeat(40)}"></script>${contents}`,
+          { headers: { "content-type": "text/html", "set-cookie": "test=1; Path=/" } },
+        );
+      }
       const file = Bun.file(join(site, rest.endsWith("/") ? `${rest}index.html` : rest));
-      if (rest === `${c.page}/`) seen.loads++;
-      if (rest.startsWith(`${c.page}/index-`) && rest.endsWith(`.${c.missing}`) && seen.asks++ < c.fails) {
+      if (c && rest === `${c.page}/`) seen.loads++;
+      if (c && rest.startsWith(`${c.page}/index-`) && rest.endsWith(`.${c.missing}`) && seen.asks++ < c.fails) {
         const keep = c.kept ? "public, max-age=31536000, immutable" : "no-store";
         return Response.json({ code: "not_found" }, { status: 404, headers: { "cache-control": keep } });
       }
       if (!(await file.exists())) return new Response("no", { status: 404, headers: { "cache-control": "no-store" } });
-      if (c.foreign && rest === `${c.page}/`) {
+      if (c?.foreign && rest === `${c.page}/`) {
         const beacon = '<script defer src="http://127.0.0.1:9/beacon.min.js/v0"></script>';
         return new Response((await file.text()).replace("</body>", `${beacon}</body>`), {
           headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-cache" },
@@ -128,7 +146,7 @@ const { browser, home, port } = testBrowser({
 process.on("exit", () => {
   browser.kill();
   rmSync(home, { recursive: true, force: true });
-  if (process.argv[2] === undefined) rmSync(site, { recursive: true, force: true });
+  if (given === undefined) rmSync(site, { recursive: true, force: true });
 });
 
 const field = (x: unknown, key: string): unknown =>
@@ -203,13 +221,47 @@ async function check(c: Case): Promise<boolean> {
   return ok;
 }
 
-let failed = 0;
-for (const c of CASES) {
+// A busy pagehide on the outgoing frame must not prevent the parent worker's report.
+async function freezeCheck(): Promise<boolean> {
+  const { server, seen } = serve(null);
+  const { send, close } = await open();
+  try {
+    await send("Page.bringToFront");
+    await send("Page.navigate", { url: `http://127.0.0.1:${server.port}/play/activity/` });
+    await Bun.sleep(1400);
+    const at = { x: 40, y: 28, button: "left", clickCount: 1 };
+    await send("Input.dispatchMouseEvent", { type: "mousePressed", ...at });
+    const up = send("Input.dispatchMouseEvent", { type: "mouseReleased", ...at });
+    await Bun.sleep(6500);
+    const [report] = seen.reports;
+    await up;
+    await send("Runtime.evaluate", { expression: "document.readyState" });
+    const ok =
+      seen.reports.length === 1 &&
+      !seen.cookie &&
+      field(report, "kind") === "freeze" &&
+      field(report, "press") === "town" &&
+      field(report, "view") === "yard" &&
+      field(report, "page") === "works" &&
+      field(report, "presses") === 1 &&
+      field(report, "build") === "a".repeat(40) &&
+      !JSON.stringify(report).includes("Private");
+    console.log(ok ? "One Works report during a frozen frame close" : "Missing or invalid frame close report");
+    if (freezeOnly) await send("Browser.close");
+    return ok;
+  } finally {
+    close();
+    await server.stop(true);
+  }
+}
+
+let failed = (await freezeCheck()) ? 0 : 1;
+for (const c of freezeOnly ? [] : CASES) {
   // oxlint-disable-next-line no-await-in-loop -- one case at a time: each waits a while on its page
   if (!(await check(c))) failed++;
 }
 console.log(failed === 0 ? "Every case did as it should." : `${failed} case(s) did not.`);
 // The profile goes once Chromium has let go of it.
-browser.kill();
+if (!freezeOnly) browser.kill();
 await browser.exited;
 process.exit(failed === 0 ? 0 : 1);

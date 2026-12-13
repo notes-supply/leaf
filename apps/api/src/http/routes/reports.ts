@@ -99,6 +99,8 @@ export const GameReportsHandlers = HttpApiBuilder.group(LeafApi, "gameReports", 
           return yield* Effect.logInfo("page_memory").pipe(Effect.annotateLogs({ player, ...payload }));
         if (payload.kind === "nowhere") return yield* Metric.update(worldNowhere({ page: payload.page }), 1);
         yield* Metric.update(pageErrors({ page: payload.page, kind: payload.kind }), 1);
+        if (payload.kind === "freeze")
+          return yield* Effect.logWarning("page_freeze").pipe(Effect.annotateLogs(payload));
         yield* logError(payload, player);
       }),
     );
