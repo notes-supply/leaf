@@ -33,7 +33,7 @@ export function surface(floor: HTMLCanvasElement) {
     g,
     put,
     start: () => put(floor, -SIDE, -TOP),
-    figure(person: Character) {
+    figure: (person: Character) => {
       const pose = posed(body, person.way, person.pose);
       put(shadeOf(false), person.drawX - 4, person.drawY - 2);
       if (pose) put(pose, person.drawX - FOOT_X, person.drawY - FOOT_Y - person.lift);

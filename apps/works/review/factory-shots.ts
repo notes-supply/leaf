@@ -154,7 +154,7 @@ const plan: Checked[] =
   what === "sheet"
     ? SHEET
     : what === "halls"
-      ? [ready("factory"), ...[7, 8, 9, 10].flatMap((tier) => [...hallAt(tier, 1440, 900), ...hallAt(tier, 360, 800)])]
+      ? [ready("factory"), ...[7, 8, 9, 10].flatMap((tier) => hallAt(tier, 1440, 900).concat(hallAt(tier, 360, 800)))]
       : [ready("factory"), ...WIDTHS.flatMap(([w, h]) => planAt(w, h))];
 const page = what === "sheet" ? "sheet-page" : "factory";
 const query = what === "sheet" ? "?sheet=factory" : "?designs";

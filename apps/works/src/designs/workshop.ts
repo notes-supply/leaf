@@ -18,6 +18,7 @@ import { button, yardIcon } from "../ui/parts.ts";
 import { doNow } from "../yard.ts";
 import { finish } from "./finish.ts";
 import { amended, atPiece, beltRun, preview } from "./layout.ts";
+import { watchBox } from "./live.ts";
 import { type Cursor, painter } from "./room.ts";
 
 type Tool = "Walk" | "Remove" | "Input" | "Output" | F.Kind;
@@ -83,6 +84,13 @@ export function workshop(art: Art, original: F.Design | null, returnToYard: (pla
   let counted = "";
   let lag = 0;
   let finishing = false;
+  function watchPlaced() {
+    return from && original && kept === original && !normalised && initial === pieces
+      ? watchBox(from, original.id)
+      : null;
+  }
+  let live = watchPlaced();
+  let tick = -1;
 
   const leave = button("wood sm", ["Leave"], () => {
     if (!finishing && pieces !== initial && !confirm) {
@@ -136,18 +144,47 @@ export function workshop(art: Art, original: F.Design | null, returnToYard: (pla
     "ws-title",
     {},
     pic(factorySmall()),
-    el("b", "", {
+    el("b", "ws-name", {
       text: original ? goods.charAt(0).toUpperCase() + goods.slice(1) || "Factory " + original.id : "New factory",
     }),
+    el("b", "ws-brief", { text: HALL_NAMES[hall].split(" ")[0] }),
     el("span", "ws-size", { text: HALL_NAMES[hall] + " · " + (w - 2) + " × " + (h - 2) }),
   );
+  function switchRun() {
+    live = live ? null : watchPlaced();
+    paused = false;
+    counted = "";
+    tick = -1;
+    tally.replaceChildren();
+    // A test never takes its deliveries or motion back into the real Factory.
+    const demo = F.testInterior(open, pieces, tall);
+    if (typeof demo !== "string") {
+      trial = demo;
+      solid = F.yardSolid(trial.yard);
+      lag = 0;
+    }
+    refresh();
+    yardSfx.turn();
+  }
   const pause = button("wood sm ws-pause", [], () => {
+    if (live) return switchRun();
     paused = !paused;
     yardSfx.turn();
     showRun();
   });
   function showRun() {
-    pause.replaceChildren(el("i", paused ? "ws-play" : "ws-stop"), paused ? "Resume" : "Test run");
+    if (live) {
+      pause.replaceChildren(el("i", "ws-live"), "Live");
+      pause.title = "Watch the yard’s clock and goods waiting to leave. Press to try the line with full supplies.";
+      pause.setAttribute("aria-label", "Test with full supplies");
+      pause.removeAttribute("aria-pressed");
+      return;
+    }
+    pause.replaceChildren(
+      el("i", paused ? "ws-play" : "ws-stop"),
+      paused ? "Resume" : "Test",
+      el("span", "ws-run", { text: paused ? "" : "run" }),
+    );
     pause.title = paused ? "Resume with test supplies" : "Pause the test. Supplies are unlimited.";
     pause.setAttribute("aria-label", paused ? "Resume test" : "Pause test");
     pause.setAttribute("aria-pressed", String(paused));
@@ -212,6 +249,9 @@ export function workshop(art: Art, original: F.Design | null, returnToYard: (pla
       if (history.length > w * h) history.shift();
     }
     pieces = next;
+    live = watchPlaced();
+    if (live) paused = false;
+    tick = -1;
     trial = made;
     solid = F.yardSolid(trial.yard);
     counted = "";
@@ -295,9 +335,9 @@ export function workshop(art: Art, original: F.Design | null, returnToYard: (pla
     refresh();
   }
   function outsideStatus() {
-    if (!from || !original || kept !== original || pieces !== initial) return "";
+    if (!live || !original) return "";
     const y = S.world;
-    const i = F.pieceOf(y, F.at(y, from.x, from.y));
+    const i = live.tile(y);
     if (F.boxDesignAt(y, i) !== original.id) return "The Factory has moved.";
     const clock = F.clockAt(y.holders, F.holderOf(y, i));
     const status = F.status(y, i);
@@ -313,6 +353,7 @@ export function workshop(art: Art, original: F.Design | null, returnToYard: (pla
   /** The test is disposable. Editing the plan always starts a fresh count with full supplies. */
   function refresh(): void {
     confirm = false;
+    showRun();
     leave.textContent = "Leave";
     const place = kept && F.boxWhy(kept) === null && pieces === initial;
     save.textContent = place ? "Place" : kept ? "Save copy" : "Save design";
@@ -347,6 +388,7 @@ export function workshop(art: Art, original: F.Design | null, returnToYard: (pla
           : pieces.length
             ? outsideStatus() || "Tap to walk or inspect. Drag to pan."
             : "Start with a working line or build your own.";
+      if (live || watchPlaced()) options.append(button("wood sm", [live ? "Test line" : "Back to live"], switchRun));
       if (!pieces.length)
         options.append(
           button("sm", [pic(art.item(gear)), "Try a gear line"], () => {
@@ -536,23 +578,46 @@ export function workshop(art: Art, original: F.Design | null, returnToYard: (pla
       }
     },
     draw(now, dt) {
-      if (!paused) lag += dt;
+      if (live) {
+        lag += live.elapsed(S.world, dt);
+        if (tick !== S.world.tick) {
+          tick = S.world.tick;
+          const outs = live.waiting(S.world);
+          const key = outs.map((o) => o.count).join();
+          if (key !== counted) {
+            counted = key;
+            tally.replaceChildren(
+              ...outs.map(({ item, count }) =>
+                el(
+                  "span",
+                  "ws-yield",
+                  { title: "Waiting to leave · " + F.ITEM_INFO[item]?.many },
+                  pic(art.item(item)),
+                  String(count),
+                ),
+              ),
+            );
+          }
+        }
+      } else if (!paused) lag += dt;
       if (lag >= F.TICK_MS) {
         trial.step();
         lag -= F.TICK_MS;
-        const out = F.ALL_ITEMS.filter((n) => (trial.outs[n] ?? 0) > 0);
-        const key = out.map((n) => [n, trial.outs[n]]).join();
-        if (key !== counted) {
-          counted = key;
-          tally.replaceChildren(
-            ...out.map((n) =>
-              el("span", "ws-yield", { title: F.ITEM_INFO[n]?.name }, pic(art.item(n)), String(trial.outs[n])),
-            ),
-          );
-          if (!greeted) {
-            greeted = true;
-            if (!original) yardSfx.arrive(3);
-            if (!lessMotion()) replay(tally, "ws-first");
+        if (!live) {
+          const out = F.ALL_ITEMS.filter((n) => (trial.outs[n] ?? 0) > 0);
+          const key = out.map((n) => [n, trial.outs[n]]).join();
+          if (key !== counted) {
+            counted = key;
+            tally.replaceChildren(
+              ...out.map((n) =>
+                el("span", "ws-yield", { title: F.ITEM_INFO[n]?.name }, pic(art.item(n)), String(trial.outs[n])),
+              ),
+            );
+            if (!greeted) {
+              greeted = true;
+              if (!original) yardSfx.arrive(3);
+              if (!lessMotion()) replay(tally, "ws-first");
+            }
           }
         }
       }
@@ -563,6 +628,7 @@ export function workshop(art: Art, original: F.Design | null, returnToYard: (pla
         lag / F.TICK_MS,
         inspect ? { tiles: F.tilesOf(trial.yard, [inspect]) } : hover,
         tool !== "Walk",
+        !!live,
       );
     },
   });

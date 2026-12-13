@@ -82,6 +82,14 @@
   flex: none;
   min-width: 3ch;
 }
+.ws-live {
+  width: 10px;
+  height: 10px;
+  background: #78e1be;
+  box-shadow:
+    inset -2px -2px #328e8e,
+    0 0 0 2px var(--k-edge);
+}
 .ws-stop {
   display: inline-block;
   width: 10px;
@@ -118,6 +126,8 @@
 .ws-options {
   flex-wrap: wrap;
 }
+.ws-brief,
+.ws-run:empty,
 .ws-options:empty,
 .ws-count:empty,
 .ws-saved .ws-head > .k-btn:last-child,
@@ -320,6 +330,20 @@
   }
 }
 @media (max-width: 520px) {
+  .ws-name,
+  .ws-run {
+    display: none;
+  }
+  .ws-brief {
+    display: block;
+  }
+  .ws-count {
+    flex-wrap: wrap;
+    max-height: 48px;
+  }
+  .ws-yield {
+    min-width: 0;
+  }
   .ws-finish {
     gap: var(--k-row-gap);
     padding: var(--k-row-gap);

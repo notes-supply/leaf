@@ -154,6 +154,13 @@ async function workshop(j: Journey): Promise<void> {
     "live yard status in the workshop",
     'document.querySelector(".ws-hint")?.innerText.startsWith("Outside")',
   );
+  await j.press("Test line", button("Test line", ".ws-options button"));
+  await j.until("a trial can run without connecting the yard", 'document.querySelector(".ws-count canvas")');
+  await j.press("Back to live", button("Back to live", ".ws-options button"));
+  await j.until(
+    "the original Factory has no exit stock",
+    'document.querySelector(".ws-count")?.innerText.trim() === "0"',
+  );
   await j.press("Fit", button("Fit", ".ws-zoom button"));
   await j.press("Line", button("Line", ".ws-zoom button"));
   await j.press("More", button("More", ".ws-dock button"));

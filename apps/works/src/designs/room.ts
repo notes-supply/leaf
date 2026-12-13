@@ -116,7 +116,15 @@ export function painter(art: Art, w: number, h: number, hall: Hall, seed: number
       if (lessMotion()) return;
       pieces.forEach((p, index) => dropping.set(F.at(yard, p.x, p.y), now + Math.min(index, 9) * 0.055));
     },
-    draw(trial: F.InteriorTest, person: Character, now: number, lead: number, hover: Cursor, building: boolean) {
+    draw(
+      trial: F.InteriorTest,
+      person: Character,
+      now: number,
+      lead: number,
+      hover: Cursor,
+      building: boolean,
+      live: boolean,
+    ) {
       const y = trial.yard;
       const t = ((y.tick + lead) * F.TICK_MS) / 1000;
       const still = lessMotion();
@@ -140,7 +148,7 @@ export function painter(art: Art, w: number, h: number, hall: Hall, seed: number
         if (k === F.CRATE) {
           drawHatch(g, art, trial, i, x, z, d, t, lead);
           const made = trial.outputs.get(F.holderOf(y, i));
-          if (!prize && made && !still) prize = { x: x + 8, y: z + 8, at: now, item: made.item };
+          if (!live && !prize && made && !still) prize = { x: x + 8, y: z + 8, at: now, item: made.item };
           continue;
         }
         const page = pageOf(k);
@@ -192,7 +200,7 @@ export function painter(art: Art, w: number, h: number, hall: Hall, seed: number
       }
       guide(g, art, w, hover);
       figure(person);
-      if (prize && now - prize.at < 1.15 && !still) {
+      if (!live && prize && now - prize.at < 1.15 && !still) {
         const age = (now - prize.at) / 1.15;
         sparks(g, prize.x, prize.y, age, true);
         const item = art.item(prize.item);
