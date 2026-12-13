@@ -530,6 +530,8 @@ async function requireCard(): Promise<void> {
     returnByValue: true,
   });
   const name = isRecord(result) && isRecord(result.result) ? result.result.value : null;
+  if (process.env.LEAF_GPU === "610m" && (typeof name !== "string" || !/0x0*13c0\b|Radeon 610M/i.test(name)))
+    throw new Error(`Expected the Radeon 610M, got ${String(name)}`);
   if (
     typeof name !== "string" ||
     !name ||

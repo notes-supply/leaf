@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 
@@ -20,6 +20,18 @@ type Options = {
   { engine: "chromium" } | { engine: "firefox"; kiosk?: boolean; prefs?: Record<string, string | number | boolean> }
 );
 
+/** The rig's integrated card. Render node numbers can swap across boots. */
+export function radeon610m(): string | undefined {
+  if (process.env.LEAF_GPU !== "610m") return;
+  const node = readdirSync("/sys/class/drm").find(
+    (name) =>
+      /^renderD\d+$/.test(name) &&
+      /^PCI_ID=1002:13c0$/im.test(readFileSync(join("/sys/class/drm", name, "device/uevent"), "utf8")),
+  );
+  if (!node) throw new Error("LEAF_GPU=610m needs the Radeon 610M on the Linux rig");
+  return join("/dev/dri", node);
+}
+
 /** A fresh profile per launch. The driver owns the process and removes home after the browser exits. */
 export function testBrowser(options: Options) {
   const env = { ...(options.env ?? process.env) };
@@ -30,6 +42,17 @@ export function testBrowser(options: Options) {
     mkdirSync(profile);
     const port = options.port === undefined ? freePort() : options.port;
     const args: string[] = [options.engine];
+    let flags = options.args ?? [];
+    // An explicit software or canvas test keeps its own renderer.
+    if (!flags.includes("--disable-gpu") && !flags.includes("--use-angle=swiftshader") && radeon610m()) {
+      env.DRI_PRIME = "1002:13c0";
+      if (options.engine === "chromium") {
+        // ANGLE otherwise prefers the discrete card, even when Sway uses the integrated one.
+        env.VK_DRIVER_FILES = "/usr/share/vulkan/icd.d/radeon_icd.json";
+        args.push("--use-angle=vulkan", "--enable-features=Vulkan");
+        flags = flags.filter((flag) => !flag.startsWith("--use-angle=") && flag !== "--enable-features=Vulkan");
+      }
+    }
     // Run the game's actual audio code, keeping sound off the shared desktop.
     if (options.engine === "chromium") {
       env.XDG_CONFIG_HOME = join(home, "config");
@@ -51,7 +74,7 @@ export function testBrowser(options: Options) {
       args.push(options.kiosk ? "--kiosk" : "--headless", "--no-remote", "--profile", profile);
     }
     if (port !== null) args.push(`--remote-debugging-port=${port}`);
-    const browser = Bun.spawn([...args, ...(options.args ?? [])], {
+    const browser = Bun.spawn([...args, ...flags], {
       stdout: "ignore",
       stderr: options.pipeErrors ? "pipe" : "ignore",
       env,

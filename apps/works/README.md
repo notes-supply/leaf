@@ -349,8 +349,10 @@ bun apps/works/review/pair.ts <left> <right>        # a tier-2 pair: the same vi
   and the land's workers answering. The state it prints says the picture's real resolution: at 4K close
   in a fresh profile draws 6 of 12 pixels to an art pixel under the 5,000,000-pixel cap. Each frame's
   row says too whether the card was behind as it began and the pixels it copied up to the card (the
-  resolution rule's own readings, below). `REFRESH=144` sets the screen's rate, `RENDER` its card (a
-  render node: `/dev/dri/renderD129` is this machine's integrated one), `BEFORE=<expression>` is run in
+  resolution rule's own readings, below). On the Linux rig, set `LEAF_GPU=610m` for the integrated
+  Radeon in both Firefox and Chromium (Vulkan). It takes precedence over Firefox's `RENDER` node.
+  For example, run `LEAF_GPU=610m bun apps/works/review/cost.ts HEAD vulkan --scene door`
+  or change `vulkan` to `firefox`. `REFRESH=144` sets the Firefox screen's rate. `BEFORE=<expression>` is run in
   the page before it is judged (`works.pixelCap(1e9)` lifts the cap, `works.noLowering()` holds the
   resolution, `works.roadStep(null)` drives roads at the furthest near step), `CLIP=<frames>` screenshots a
   held walk frame by frame instead of recording, and `KEEP=1` keeps a recording refused for its frames
