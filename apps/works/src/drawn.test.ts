@@ -14,12 +14,14 @@ import type { Pen } from "@sequoia-leaf/kit/pix.ts";
 import { scope } from "@sequoia-leaf/kit/scope.ts";
 import { FakeCard, standInCanvases } from "@sequoia-leaf/kit/standin-gl.ts";
 import { must as sure } from "@sequoia-leaf/kit/util.ts";
-import { readWorld } from "@sequoia-leaf/world";
+import { readWorld, SIZE } from "@sequoia-leaf/world";
+import { firstRegion, REGION } from "@sequoia-leaf/world/regions";
 
 import { gateSign, signBounds } from "./art/gate-sign.ts";
 import { makeGround } from "./art/ground.ts";
 import { labelIndex } from "./country-behind.ts";
 import { keptList, type Label, type LabelSize } from "./country/card.ts";
+import { Country } from "./country/regions.ts";
 import { drawPlan } from "./far.ts";
 import { groundCache } from "./ground-cache.ts";
 import { layout } from "./layout.ts";
@@ -29,7 +31,7 @@ import { dashes } from "./marks.ts";
 import { watchPicture } from "./picture-watch.ts";
 import { makePlan, paintPlan, planShown } from "./plan.ts";
 import { S } from "./state.ts";
-import { makeLooks } from "./view/country.ts";
+import { CountryView, makeLooks } from "./view/country.ts";
 import { painterBytes } from "./view/memory.ts";
 import { Wires } from "./wires.ts";
 
@@ -113,6 +115,36 @@ test.each(["square", "stands"])("country links in turns and forgets %s on restor
   frame();
   expect(await opening).toEqual({});
   sc.close();
+});
+
+test("the opening country sends the first region once, but only its overlapping squares in a shifted view", async () => {
+  const file = firstRegion(await Bun.file(new URL("../../../packages/world/data/world.json", import.meta.url)).text());
+  const ground = new Uint8Array(1);
+  const bytes = new Uint8Array(1);
+  const country = await Country.open(
+    { file, urls: ["", "", ""] },
+    Promise.resolve({ files: [], urls: [] }),
+    bytes,
+    async () => ({ ground, sites: bytes, height: bytes, far: bytes, wide: bytes, blocks: bytes }),
+    { files: async () => null, wilds: async () => null },
+  );
+  const sc = scope();
+  const p = sure(Painter.open(document.createElement("canvas"), sc), "painter");
+  const open = (x: number) => {
+    card.clear();
+    p.custom((gl) => {
+      const view = new CountryView(gl, country, { x, y: REGION });
+      expect(view.sites?.regions).toEqual(x === REGION ? [0, 0, 0, 0] : [0, -1, 0, -1]);
+    });
+    return card.copied.filter((c) => c.pic === ground).map(({ x, y, w, h }) => [x, y, w, h]);
+  };
+  expect(open(REGION)).toEqual([[0, 0, SIZE, SIZE]]);
+  expect(open(0)).toEqual([
+    [0, 0, REGION, REGION],
+    [0, REGION, REGION, REGION],
+  ]);
+  sc.close();
+  country.close();
 });
 
 test("nearby deposits share a picture, each cut clipped to the view even after a return", () => {

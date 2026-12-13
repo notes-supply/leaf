@@ -919,10 +919,13 @@ export class CountryView {
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4));
       nearest();
     });
-    // The window round where the country opens, every square of it the page holds sent at once, as the first region
-    // always was.
     this.#window = windowFor(null, { x: focus.x, y: focus.y, w: 0, h: 0 }, 0);
-    for (const c of cellsIn(this.#windowBox())) this.#send(c);
+    // At the world's origin the first region fills all four slots in texture order.
+    // Send each picture once instead of handing WebGL the same array for every square.
+    const cells = cellsIn(this.#windowBox());
+    if (this.#window[0] === 0 && this.#window[1] === 0 && country.regionOn(this.#window)?.size === SIZE)
+      this.#send(this.#window, cells);
+    else for (const c of cells) this.#send(c);
     this.#farMipmaps();
     this.#quad = this.#vao(new Float32Array([0, 0, 1, 0, 0, 1, 1, 1]));
     this.#tileQuads = this.#vao(new Float32Array([0, 0, 1, 0, 0, 1, 1, 1]));
@@ -965,9 +968,10 @@ export class CountryView {
 
   /**
    * Sends a square of the window to the card, if the page holds its bytes: a made region's (its part of the first, which
-   * covers four), or a wild square's ground a tile. Kept tiles made on it before go. False where it has none yet.
+   * covers four), or a wild square's ground a tile. `whole` lists all four slots for a single upload
+   * of the first region. Kept tiles made on it before go. False where it has none yet.
    */
-  #send(c: XY): boolean {
+  #send(c: XY, whole?: readonly XY[]): boolean {
     const gl = this.#gl;
     const country = this.#country;
     const made = country.picturesOn(c);
@@ -993,6 +997,7 @@ export class CountryView {
             }
           : null;
     if (part === null) return false;
+    const side = whole ? SIZE : REGION;
     const [sx, sy] = [(c[0] & 1) * REGION, (c[1] & 1) * REGION];
     const sub = (unit: number, format: number, type: number, bytes: Uint8Array, step: number): void => {
       gl.activeTexture(gl.TEXTURE0 + unit);
@@ -1000,7 +1005,7 @@ export class CountryView {
       gl.pixelStorei(gl.UNPACK_ROW_LENGTH, part.side / step);
       gl.pixelStorei(gl.UNPACK_SKIP_PIXELS, part.at[0] / step);
       gl.pixelStorei(gl.UNPACK_SKIP_ROWS, part.at[1] / step);
-      gl.texSubImage2D(gl.TEXTURE_2D, 0, sx / step, sy / step, REGION / step, REGION / step, format, type, bytes);
+      gl.texSubImage2D(gl.TEXTURE_2D, 0, sx / step, sy / step, side / step, side / step, format, type, bytes);
     };
     numbers(gl, () => {
       sub(0, gl.RED_INTEGER, gl.UNSIGNED_BYTE, part.ground, 1);
@@ -1011,12 +1016,14 @@ export class CountryView {
       gl.pixelStorei(gl.UNPACK_SKIP_PIXELS, 0);
       gl.pixelStorei(gl.UNPACK_SKIP_ROWS, 0);
     });
-    const slot = slotOf(c);
-    this.#slots[slot] = cellKey(c);
-    this.#filled |= 1 << slot;
+    for (const cell of whole ?? [c]) {
+      const slot = slotOf(cell);
+      this.#slots[slot] = cellKey(cell);
+      this.#filled |= 1 << slot;
+    }
     // And those beside it, whose light and shores read across its edge.
     const e = EDGE_READ;
-    this.#drop({ x: c[0] * REGION - e, y: c[1] * REGION - e, w: REGION + 2 * e, h: REGION + 2 * e });
+    this.#drop({ x: c[0] * REGION - e, y: c[1] * REGION - e, w: side + 2 * e, h: side + 2 * e });
     // Far out the far colours' smaller sizes are made again from it (`#farMipmaps`), read far from its edge: all go.
     if (this.#lowKey !== null && this.#at < 1) this.#lowKey = null;
     return true;
