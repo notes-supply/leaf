@@ -1,0 +1,9 @@
+{
+  "id": "town-orders-open-to-all",
+  "at": "2026-12-13T09:00Z",
+  "title": "town orders stop waiting for you to find three friends",
+  "lines": [
+    "six hours after a town's order opens, anyone can send whatever it still needs. one busy yard can finish it alone.",
+    "new orders are sized by what the town's yards actually make, and pay to match. a busy town asks for a lot more."
+  ]
+}

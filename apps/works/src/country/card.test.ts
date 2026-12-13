@@ -233,6 +233,7 @@ describe("what the card offers", () => {
         { item: "pot", name: "pots", want: 20, given: 5, yours: 0, cap: 5 },
       ],
       pay: 1_000,
+      anyone: false,
       share: { now: 166, most: 250 },
       next: [{ item: "plank", name: "planks", count: 400 }],
     });
