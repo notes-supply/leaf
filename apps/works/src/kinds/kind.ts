@@ -73,6 +73,8 @@ export interface Drawn {
   /** What it made beside what it finished (a by-product), waiting to leave by its own way out, or `NONE`. */
   also: number;
   making: number;
+  /** For a Factory in hand: the number of the design chosen for it; nothing for a piece that stands. */
+  design: number | null;
   work: number;
   t: number;
   pace: number;
@@ -128,6 +130,8 @@ export interface Hold {
 export interface KindPage {
   /** How it is pictured standing idle at a grade, for the dock and the cards: every kind has one. */
   readonly picture: (p: Parts, grade: number, carrying: Item) => HTMLCanvasElement;
+  /** Its picture in a dock slot, for one whose own is not known by its top (`fitted` keeps the top of a tall one): the Factory, whole at half size. */
+  readonly slot?: () => HTMLCanvasElement;
   /**
    * Draws it standing on its tile, and says where its head is, for a mark of trouble over it; nothing
    * where it lies flat with the floor (a belt, a joiner, a sorter), which then wears no mark, and is

@@ -1535,6 +1535,35 @@
       .k-card.order.ready {
         border-image-source: var(--k-f-card-lit);
       }
+      /* A design in the list of designs: rows of data, its things each with a number, and its two presses at the end. */
+      .dsg {
+        display: grid;
+        gap: var(--k-label-gap);
+      }
+      .dsg-row {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: var(--k-label-gap) var(--k-inline-gap);
+        font: var(--f-ui);
+      }
+      .dsg-thing,
+      .dsg-draw {
+        display: inline-flex;
+        align-items: center;
+        gap: var(--k-label-gap);
+      }
+      .dsg-acts {
+        display: flex;
+        justify-content: flex-end;
+        gap: var(--k-label-gap);
+      }
+      @media (max-width: 659px), (max-height: 500px) {
+        .dsg-acts > .k-btn {
+          flex: 1 1 auto;
+          min-height: 40px;
+        }
+      }
       /* The line of clearings: a row a plot, each with its presses at the end of their own line, a finger's height on a phone. */
       .q-row {
         display: grid;

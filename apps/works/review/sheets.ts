@@ -16,9 +16,11 @@ import {
   SORTER,
   SPLITTER,
 } from "@sequoia-leaf/factory";
+import { GREEN } from "@sequoia-leaf/kit/palette.ts";
 import { makeCanvas } from "@sequoia-leaf/kit/util.ts";
 
 import { arms, beltTile, woodOf } from "../src/art/belts.ts";
+import { factoryOf } from "../src/art/factory.ts";
 import { cart } from "../src/art/grade4.ts";
 import { gathererHat } from "../src/art/hats.ts";
 import { hoodOf } from "../src/art/hoods.ts";
@@ -248,9 +250,57 @@ function grades(art: Art): Entry[] {
   return out;
 }
 
+/**
+ * The Factory's picture alone (`art/factory.ts`), on the yard's grass: at 48, 16 and 8 pixels a tile, each
+ * giving one, two and three things at work, then waiting and without power; its four steps at work; and a
+ * row of twenty at 16 and at 8 pixels a tile, as a member's yard would have them, some at work and some not.
+ */
+function factorySheet(art: Art): void {
+  const things = [item("gear"), item("plank"), item("lantern")];
+  const looks = [
+    factoryOf(art.item, things.slice(0, 1), "work", 1),
+    factoryOf(art.item, things.slice(0, 2), "work", 2),
+    factoryOf(art.item, things, "work", 3),
+    factoryOf(art.item, things.slice(0, 1), "wait", 0),
+    factoryOf(art.item, things.slice(0, 1), "off", 0),
+  ];
+  const steps = [0, 1, 2, 3].map((n) => factoryOf(art.item, things.slice(0, 1), "work", n));
+  const row = Array.from({ length: 20 }, (_, n) =>
+    factoryOf(art.item, things.slice(0, 1 + (n % 3)), n % 7 === 3 ? "wait" : n % 11 === 6 ? "off" : "work", n),
+  );
+  const PAD = 16;
+  const { c, g } = makeCanvas(1100, 760);
+  g.imageSmoothingEnabled = false;
+  g.fillStyle = GREEN[1];
+  g.fillRect(0, 0, c.width, c.height);
+  const lay = (list: readonly Sprite[], x: number, y: number, zoom: number, gap: number): void =>
+    list.forEach((s, n) => g.drawImage(s.c, x + n * (48 * zoom + gap), y, s.c.width * zoom, s.c.height * zoom));
+  // 48 pixels a tile: one, two and three things at work, then waiting and without power.
+  lay(looks, PAD, PAD, 3, 24);
+  // 16 pixels a tile: the same five, and the four steps at work.
+  lay(looks, PAD, 230, 1, 12);
+  lay(steps, PAD + 5 * 60 + 40, 230, 1, 12);
+  // 8 pixels a tile: the same five.
+  lay(looks, PAD, 320, 0.5, 8);
+  // A row of twenty, at 16 and at 8 pixels a tile, wall to wall as tiles are.
+  lay(row, PAD, 400, 1, 0);
+  lay(row, PAD, 500, 0.5, 0);
+  // Two rows of ten at 48 pixels a tile would not fit: a row of six, for the teeth running on.
+  lay(row.slice(0, 6), PAD, 560, 3, 0);
+  c.style.cssText = `position:absolute;left:0;top:0;width:${c.width}px;height:${c.height}px;image-rendering:pixelated;z-index:99`;
+  document.body.style.overflow = "auto";
+  document.documentElement.style.overflow = "auto";
+  document.body.replaceChildren(c);
+  document.body.dataset.sheet = `${c.width}x${c.height}`;
+}
+
 export function sheets(art: Art, which: string): void {
   for (const id of ["top", "track", "feed", "hand", "dock", "panel", "card", "banner", "letter", "study"])
     document.getElementById(id)?.remove();
+  if (which === "factory") {
+    factorySheet(art);
+    return;
+  }
   const m = art.m;
   // `grades`, and `grades-1` for the same at one pixel to a pixel, as the farthest zoom shows it.
   if (which.startsWith("grades")) {

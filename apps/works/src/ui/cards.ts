@@ -68,12 +68,14 @@ import { exact, perMinute, powerText, whole } from "@sequoia-leaf/kit/say.ts";
 
 import type { Art } from "../art/index.ts";
 import { CLOCK_BUTTON } from "../clock/names.ts";
+import type { FactoryPrint } from "../designs/designs.ts";
 import { pageOf } from "../kinds/index.ts";
 import type { Standing } from "../kinds/kind.ts";
 import { SHARES_BUTTON } from "../shares/names.ts";
 import { yardSfx } from "../sound.ts";
 import { clearLineAction } from "./clear-line.ts";
 import type { CratePrint } from "./crate.ts";
+import { type DesignHands, designsCard, type DesignsPrint } from "./designs.ts";
 import { flowNode, ownPace } from "./flow.ts";
 import {
   type Given,
@@ -204,6 +206,8 @@ export interface StandingPrint extends SorterPrint, CratePrint {
   readonly move: boolean;
   /** For a belt, splitter, joiner, sorter or tunnel: what rides on its line now (`belt-line.ts`); none in a visit. */
   readonly clears: Load | null;
+  /** For a Factory: its design by name, and what it makes, takes and draws at its clock. */
+  readonly factory: FactoryPrint | null;
   /** What taking it away gives back, and whether it was one of the pieces to hand. */
   readonly refund: number;
   readonly free: boolean;
@@ -317,7 +321,8 @@ export type Print =
   | TierPrint
   | GiftPrint
   | ClockPrint
-  | SharesPrint;
+  | SharesPrint
+  | DesignsPrint;
 
 /** What a card's buttons do: the page's own tools, handed in, so that drawing a card reaches no yard. */
 export interface Hands extends LandHands {
@@ -354,6 +359,8 @@ export interface Hands extends LandHands {
   clock(ref: string): Node | null;
   /** The Shares section of the shares `ref`, for their own card (`shares.ts`): one element, the same each time the card is drawn. */
   shares(ref: string): Node | null;
+  /** What the designs' card does: a Factory of one taken in hand, one forgotten (`tools.ts`). */
+  readonly design: Pick<DesignHands, "place" | "forget" | "putAway">;
 }
 
 // ---------- drawing a card from its print ----------
@@ -382,7 +389,8 @@ const lines = (sentences: readonly string[]): Block[] =>
 const listBlocks = (...lists: readonly (Listed | null)[]): Block[] => some(...lists).map((l) => ({ body: l.node }));
 
 /** A machine's picture cut to a card's slot: a tall machine is known by its head. */
-const machinePic = (art: Art, k: Kind, grade = 1): HTMLCanvasElement => fitted(art.icon(k, grade), 22, 22);
+const machinePic = (art: Art, k: Kind, grade = 1): HTMLCanvasElement =>
+  fitted(pageOf(k)?.slot?.() ?? art.icon(k, grade), 22, 22);
 
 /**
  * What a kind of piece is called on its card: "Belt", and once the yard may build it higher, "Belt I"
@@ -771,5 +779,7 @@ export function cardOf(art: Art, p: Print, hands: Hands): Description | null {
       return clockCard(art, p, hands);
     case "shares":
       return sharesCard(art, p, hands);
+    case "designs":
+      return designsCard(p, { ...hands.design, refuse: (why) => hands.refuse(why) });
   }
 }

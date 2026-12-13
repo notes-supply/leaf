@@ -34,6 +34,7 @@ import { TILE } from "../art/belts.ts";
 import type { Art } from "../art/index.ts";
 import { clearLineAt } from "../belt-line.ts";
 import { type Box, pieceBox } from "../big.ts";
+import { putAwayRefused } from "../designs/designs.ts";
 import { partnerOf } from "../kinds/index.ts";
 import { giveUpHere } from "../outposts/give-up.ts";
 import { buyLand, clearLand, lineUpLand, takeInHand } from "../plots.ts";
@@ -42,7 +43,20 @@ import { buyCartHere, changeDock, dockSays, dockView } from "../sends/docks.ts";
 import { sendFrom } from "../sends/offering.ts";
 import { yardSfx } from "../sound.ts";
 import { S, toolHooks, toPage } from "../state.ts";
-import { flipAt, hold, pickFrom, raiseAt, setTool, takeAway, turnAt, turnTo, usable, wayAt } from "../tools.ts";
+import {
+  flipAt,
+  forgetDesign,
+  hold,
+  pickFrom,
+  placeDesign,
+  raiseAt,
+  setTool,
+  takeAway,
+  turnAt,
+  turnTo,
+  usable,
+  wayAt,
+} from "../tools.ts";
 import { fellAt } from "../trees.ts";
 import { mouthAt } from "../tunnel.ts";
 import { doNow } from "../yard.ts";
@@ -52,7 +66,7 @@ import { coverBoxes, coverVersion } from "./covers.ts";
 import { setFaces } from "./goal.ts";
 import { togglePanel } from "./panels.ts";
 import { printOf } from "./prints.ts";
-import { clockRef, itemRef, plotRef, tileRef } from "./refs.ts";
+import { clockRef, DESIGNS_REF, itemRef, plotRef, tileRef } from "./refs.ts";
 import { SMALL } from "./screens.ts";
 import { feedShares, sharesBusy, sharesNode } from "./shares.ts";
 import { showView } from "./views.ts";
@@ -173,6 +187,7 @@ const HANDS: Hands = {
   statusRoom: (x, y) => (room.ref === tileRef(pieceOf(S.world, at(S.world, x, y))) ? room.px : 0),
   clock: clockNode,
   shares: sharesNode,
+  design: { place: placeDesign, forget: (id) => void forgetDesign(id), putAway: putAwayRefused },
 };
 
 /** The art the cards are drawn with, once the page has it (`initCard`). */
@@ -188,6 +203,8 @@ export function rowFaceOf(ref: string): Face | null {
 export function initCard(art: Art): void {
   sheetsWhere(SMALL);
   drawn.art = art;
+  // A Factory taken up with no design chosen, and a design just saved, show the member's designs.
+  toolHooks.designs = () => void openDesigns();
   setFaces(rowFaceOf);
   // A name the player typed may need to wrap in the middle of a word.
   register("blueprint", (name) => ({ name, member: true }));
@@ -204,6 +221,7 @@ export function initCard(art: Art): void {
     "gift",
     "clock",
     "shares",
+    "designs",
   ]) {
     register(kind, (id) => {
       const p = printOf(`${kind}:${id}`);
@@ -340,6 +358,17 @@ export function openMarked(): boolean {
   const ref = clockRef("marked");
   Object.assign(asked, { ref, at: b, hud: coverVersion() });
   return pick(ref, b.x, b.y, b.w, b.h, lastVia() === "touch" && sheetScreen() ? { foot: true } : b.keep);
+}
+
+/**
+ * Pins the card of the member's designs: beside the area Select has marked, where one is, else beside the
+ * depot; a sheet for a finger.
+ */
+export function openDesigns(): boolean {
+  const [dx, dy] = S.world.land.depot;
+  const b = markBox() ?? tileBox(dx, dy);
+  Object.assign(asked, { ref: DESIGNS_REF, at: b, hud: coverVersion() });
+  return pick(DESIGNS_REF, b.x, b.y, b.w, b.h, lastVia() === "touch" && sheetScreen() ? { foot: true } : b.keep);
 }
 
 let lastKey = "";
