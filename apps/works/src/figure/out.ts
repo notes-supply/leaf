@@ -39,7 +39,7 @@ import { onMove } from "../origin.ts";
 import { S, toolHooks } from "../state.ts";
 import { stillsBeside } from "../stills/drawn.ts";
 import { walkedIn } from "../stills/watched.ts";
-import { giveWay, hearDid } from "../yard.ts";
+import { giveWay, hearDid, watchingYard } from "../yard.ts";
 import { homeAt } from "../yours.ts";
 import { drivenRoad } from "../zoom.ts";
 import { Abroad } from "./abroad.ts";
@@ -668,7 +668,7 @@ export const watchEars = (
   watching: (room) => {
     const w = walkedIn.now;
     if (w && room === w.room) w.word(performance.now());
-    else if (room === own) giveWay();
+    else if (room === own) watchingYard();
   },
 });
 
