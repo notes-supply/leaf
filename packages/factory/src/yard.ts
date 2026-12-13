@@ -325,6 +325,7 @@ export interface Yard {
   readonly shut: Uint8Array;
   readonly first: Uint8Array;
   /**
+   * On a machine with room beside its outlets, 1 to accept things there, 0 to leave its front closed.
    * A splitter's ways out turned to take things in, a bit each as `shut` has them (1 ahead, 2 left,
    * 4 right): never a shut way, nor the way it puts first. Things come in by these and from behind
    * in turn, the next of them kept in `turn` over its next way out (`inTurn`).
@@ -804,11 +805,11 @@ function clearTile(y: Yard, i: number): void {
   y.boxes.delete(i);
 }
 
-/** Sets a splitter's ways in; with none left, its next way in goes from `turn` too (`kinds/splitter.ts`). Who takes from whom changes, so the plumbing is worked out again. */
+/** Sets a machine's front inputs or a splitter's ways in; with none left, its next way in goes from `turn` too (`kinds/splitter.ts`). Who takes from whom changes, so the plumbing is worked out again. */
 export function insTo(y: Yard, i: number, ins: number): void {
   if (y.ins[i] === ins) return;
   y.ins[i] = ins;
-  if (ins === 0) y.turn[i] = (y.turn[i] ?? 0) & 3;
+  if (ins === 0 && !y.part[i]) y.turn[i] = (y.turn[i] ?? 0) & 3;
   changed(y);
 }
 

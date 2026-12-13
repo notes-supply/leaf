@@ -4,7 +4,8 @@ import { mkdirSync } from "node:fs";
 import { join, resolve } from "node:path";
 
 import * as F from "@sequoia-leaf/factory";
-import { staged } from "@sequoia-leaf/factory/test/yards.ts";
+import { near, tileNear } from "@sequoia-leaf/factory/test/near.ts";
+import { must, staged } from "@sequoia-leaf/factory/test/yards.ts";
 import { readWorld } from "@sequoia-leaf/world";
 
 import { freeGates } from "../src/outposts/gates.ts";
@@ -16,7 +17,7 @@ type Size = readonly [number, number, number];
 type Page = "clock" | "shares" | "tour" | "works";
 interface Scene {
   readonly page: Page;
-  readonly stage?: "mid" | "hall" | "orders" | "free" | "holding";
+  readonly stage?: "mid" | "input" | "hall" | "orders" | "free" | "holding";
   readonly open: (phone: boolean, site: number) => string;
   readonly visible: string;
 }
@@ -28,6 +29,20 @@ const machine = (name: string, open: boolean): Scene => ({
   open: (phone) => `clock.stage({slots:6}); clock.card("${name}",${phone}); ${open ? "clock.open()" : ""}`,
   visible: open ? ".clk-slide" : card,
 });
+
+const breaker: Scene = {
+  page: "tour",
+  stage: "input",
+  open: () => `
+    works.close();
+    works.pick(null);
+    const {x, y} = works.where("breaker")[0];
+    works.zoom(8);
+    works.zoom(-2);
+    works.look(x + 1, y + 2);
+  `,
+  visible: canvas,
+};
 
 // Add a card here. Its page is built once on each side and stays open across all widths.
 const scenes: Record<string, Scene> = {
@@ -42,6 +57,8 @@ const scenes: Record<string, Scene> = {
     visible: ".shr-blocked",
   },
   yard: { page: "works", open: () => "", visible: canvas },
+  input: breaker,
+  "input-card": breaker,
   home: { page: "tour", stage: "hall", open: () => "works.homeOffer()", visible: ".here-card" },
   offers: {
     page: "tour",
@@ -84,13 +101,36 @@ function build(): void {
   if (result.exitCode !== 0) throw new Error(`Could not build ${entry}`);
 }
 
+/** Salvage comes in beside the copper going out. Below it, aim another breaker at the same belt layout. */
+function sideFeed(): F.Yard {
+  const y = F.create({ tier: 7, seed: 3 });
+  must(y, { do: "build", kind: "breaker", ...near(-5, -1), dir: 0 });
+  // Start both pages with the same breaker from before the choice was available.
+  y.ins[tileNear(-5, -1)] = 0;
+  y.history = [];
+  for (const row of [-1, 2]) {
+    must(y, { do: "build", kind: "belt", ...near(-3, row + 1), dir: 2 });
+    must(y, { do: "build", kind: "belt", ...near(-3, row), dir: 0 });
+  }
+  must(y, { do: "build", kind: "belt", ...near(-2, -1), dir: 0 });
+  must(y, { do: "build", kind: "crate", ...near(-2, 0), dir: 2 });
+  for (let i = 0; i < 80; i++) F.put(y.holders, F.holderOf(y, tileNear(-2, 0)), F.item("salvage"));
+  return y;
+}
+
 /** Reuse the home and gate choices from the map tour. The browsers get independent live rooms. */
 async function prepare(base: string, fixture: Scene["stage"] = "mid"): Promise<{ at: number; focus?: string }> {
   const world = readWorld(await Bun.file(join(tree, "packages/world/data/world.json")).text());
   const gates = fixture === "free" || fixture === "holding";
-  const yard = gates ? F.create({ tier: 7, seed: 3 }) : staged(fixture === "orders" ? "study" : fixture);
+  const yard =
+    fixture === "input"
+      ? sideFeed()
+      : gates
+        ? F.create({ tier: 7, seed: 3 })
+        : staged(fixture === "orders" ? "study" : fixture);
   await stage(base, "works", [{ text: F.encode(yard) }]);
   const home = await placeHome(base, world, yard);
+  if (fixture === "input") await stage(base, "town", [{ coins: 10_000 }]);
   if (gates) {
     await stage(base, "town", [{ coins: 1_000_000 }]);
     const target = freeGates(world, new Set(), home)[0];
@@ -118,6 +158,44 @@ const until = (condition: string, what: string): Step => [
   `new Promise((ok,fail)=>{const end=Date.now()+25000;const check=()=>{if(${condition}) ok(true);else if(Date.now()>end) fail(Error("${what}"));else setTimeout(check,50)};check()})`,
 ];
 
+/** Older builds have no control. On builds with the choice, press the pinned card and check both settings. */
+const hasInputs =
+  scene === breaker && Object.hasOwn(await import(join(tree, "packages/factory/src/index.ts")), "EVERY_SIDE");
+function feedSteps(first: boolean): Step[] {
+  const button = (label: string) =>
+    `[...document.querySelectorAll(".k-info.pinned button")].find(b => b.innerText.startsWith("${label}"))`;
+  const press = (label: string): Step[] => [
+    until(button(label), "Missing " + label),
+    [
+      "tapAt",
+      `(() => {
+      const b = ${button(label)};
+      b.scrollIntoView({block:"nearest"});
+      const r = b.getBoundingClientRect();
+      return {x:r.x+r.width/2,y:r.y+r.height/2};
+    })()`,
+    ],
+  ];
+  return [
+    ["tapAt", "(() => {const {x, y} = works.where('breaker')[0]; return works.page(x, y)})()"],
+    until('document.querySelector(".k-info.pinned")', "Breaker did not pin"),
+    ...(hasInputs && first ? press("Take from every side") : []),
+    ...(hasInputs ? [until(button("Close front inputs"), "Front inputs stayed shut")] : []),
+    ["wait", 1400],
+    ...(name === "input-card"
+      ? [
+          ["hoverAt", "({x:1,y:1})"],
+          ["wait", 300],
+        ]
+      : [
+          ["eval", "(works.close(),works.pick('breaker', 0),true)"],
+          ["hoverAt", "(() => {const {x, y} = works.where('breaker')[0]; return works.page(x, y + 3)})()"],
+          ["wait", 300],
+          until("works.state().aim?.why === null", "Cannot place the second breaker"),
+        ]),
+  ];
+}
+
 function steps(view: Scene, at: number, focus = ""): Step[] {
   const ready = standalone
     ? `window.${entry} && window.works`
@@ -128,7 +206,7 @@ function steps(view: Scene, at: number, focus = ""): Step[] {
         : "window.worksCountryAt";
   // The camera fits a site to the space left by the card. Reframe after a
   // phone sheet moves to the desktop edge, keeping the same server and yard.
-  const reframe = standalone || view.stage === "holding" || view.stage === "orders";
+  const reframe = standalone || view.stage === "input" || view.stage === "holding" || view.stage === "orders";
   return widths.flatMap(([w, h, r], i) => [
     ["size", w, h, r],
     until(`innerWidth === ${w} && innerHeight === ${h} && devicePixelRatio === ${r}`, "Wrong viewport"),
@@ -144,6 +222,7 @@ function steps(view: Scene, at: number, focus = ""): Step[] {
     ),
     ["eval", "document.fonts.ready.then(()=>true)"],
     ["wait", standalone ? 300 : 1500],
+    ...(view.stage === "input" ? feedSteps(i === 0) : []),
     ["shot", `ui-${w}`],
   ]);
 }

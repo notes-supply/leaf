@@ -1027,6 +1027,12 @@ export function* makeMachines(): Generator<void, Machines> {
     vane: [0, 1, 2, 3].map(vane),
     pointer: [0, 1, 2, 3].map((d) => pointer(d, false)),
     pointerLit: [0, 1, 2, 3].map((d) => pointer(d, true)),
+    inlet: [0, 1, 2, 3].map((d) =>
+      bitmap(Array.from({ length: d }).reduce<readonly string[]>(quarter, ["..k.", ".kbk", "kbbk", ".kbk", "..k."]), {
+        k: INK,
+        b: WATER[3],
+      }),
+    ),
     crate: [false, true].map((big) => [false, true].map((open) => crate(big, open))),
     depot: depot(),
     fly: [0, 1, 2, 3].map((s) => outlined(wheelPic(s, GOLD[1], GOLD[0], GOLD[0], CREAM, DEPOT.wheelR), INK)),

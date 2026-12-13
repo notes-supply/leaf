@@ -191,6 +191,8 @@ export interface StandingPrint extends SorterPrint, CratePrint {
   readonly research: boolean;
   /** The grade it may be raised to where it stands, what that costs, and whether the Coins to hand cover it. */
   readonly raise: { readonly to: number; readonly cost: number; readonly enough: boolean } | null;
+  /** Whether it takes things beside its outlets, or null where there is no choice. */
+  readonly frontInputs: boolean | null;
   /** For a crate: whether it is open. */
   readonly open: boolean;
   /** For the depot: the tier whose screen is there, or nothing. */
@@ -566,6 +568,15 @@ function standingCard(art: Art, p: StandingPrint, hands: Hands): Description {
       },
     });
   actions.push(...(own?.more?.(art, p, hands) ?? []));
+  if (p.frontInputs !== null)
+    actions.push({
+      label: p.frontInputs ? "Close front inputs" : "Take from every side",
+      look: "wood sm",
+      about: "The outlets stay clear. The back and both sides always take things in.",
+      on: () => {
+        if (hands.act({ do: "frontInputs", x, y, on: !p.frontInputs })) yardSfx.belt();
+      },
+    });
   // A button names the clock and opens its own card, at any width: the piece's card says its rates once and stays short.
   const clock = p.clock;
   if (clock)
@@ -612,7 +623,11 @@ function standingCard(art: Art, p: StandingPrint, hands: Hands): Description {
   if (room > 0) said.style.minHeight = `${room}px`;
   return {
     ...base,
-    stats: [...ownPace(ownPower(base.stats, p), p.flow, paceNow(own, p)), ...(own?.stats?.(p, hands) ?? [])],
+    stats: [
+      ...ownPace(ownPower(base.stats, p), p.flow, paceNow(own, p)),
+      ...(own?.stats?.(p, hands) ?? []),
+      ...(p.frontInputs === null ? [] : [{ label: "Inputs", value: p.frontInputs ? "Every side" : "Back and sides" }]),
+    ],
     tag: said,
     // What a kind says is wrong with it comes first, straight under the status; the numbers and rows are under it.
     trouble: own?.trouble?.(p, hands) ?? [],

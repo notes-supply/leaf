@@ -20,7 +20,7 @@
 import type { Opened } from "./kinds/kind.ts";
 import { KIND_DEFS } from "./kinds/list.ts";
 import { wayNames } from "./kinds/ports.ts";
-import { BIG, item, NONE, SIZE_H, SIZE_W } from "./tables.ts";
+import { BIG, FRONT_INPUTS, item, NONE, SIZE_H, SIZE_W } from "./tables.ts";
 import type { Yard } from "./yard.ts";
 
 /** The part a tile is of a piece of more than one tile: where the piece's own tile is from it, four bits each way, 8 for none. */
@@ -150,9 +150,11 @@ export function tilesAt(k: number, x: number, z: number, d: number, w: number, h
  * The sides of a tile of a piece that take things in, a bit a way (east 1), as its kind's ports say
  * (`KindDef.ports`), those an unlock opens with it once the yard has it.
  */
-export function takesAt(y: Pick<Yard, "part" | "land" | "kind" | "dir" | "open">, i: number): number {
+export function takesAt(y: Pick<Yard, "part" | "land" | "kind" | "dir" | "open" | "ins">, i: number): number {
   const own = pieceOf(y, i);
-  const f = FACING[y.kind[own] ?? 0]?.[(y.dir[own] ?? 0) & 3];
+  const k = y.kind[own] ?? 0;
+  const dir = (y.dir[own] ?? 0) & 3;
+  const f = FACING[k]?.[dir];
   if (!f) return 0;
   const w = y.land.w;
   const dx = (i % w) - (own % w);
@@ -161,7 +163,7 @@ export function takesAt(y: Pick<Yard, "part" | "land" | "kind" | "dir" | "open">
     if (f.dx[t] !== dx || f.dy[t] !== dy) continue;
     let bits = f.takes[t] ?? 0;
     for (const o of f.opened) if (y.open[o.when]) bits |= o.takes[t] ?? 0;
-    return bits;
+    return FRONT_INPUTS[k] && !y.ins[own] ? bits & ~(1 << dir) : bits;
   }
   return 0;
 }

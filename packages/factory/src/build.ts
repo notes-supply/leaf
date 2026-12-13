@@ -23,6 +23,7 @@ import {
   CARRIES,
   FAST,
   FIXED,
+  FRONT_INPUTS,
   gradeOf,
   isKind,
   type Item,
@@ -51,6 +52,7 @@ import {
   held,
   holderOf,
   holds,
+  insTo,
   place,
   redwoodAt,
   standingTree,
@@ -231,6 +233,7 @@ export function setDown(y: Yard, k: Kind, x: number, z: number, d: Dir, coins: n
     there === NONE ? null : { item: y.item[i] ?? NONE, prog: y.prog[i] ?? 0, via: y.via[i] ?? 0, tint: y.tint[i] ?? 0 };
   if (there !== NONE && y.free[i] === 1) y.spare[there] = (y.spare[there] ?? 0) + 1;
   place(y, i, k, d, g);
+  if (FRONT_INPUTS[k]) y.ins[i] = 1;
   RULES[k]?.laid(KIT, y, i, lay);
   if ((y.spare[k] ?? 0) > 0) {
     // One of the pieces the yard has to hand.
@@ -476,6 +479,15 @@ export function setCrateHolds(y: Yard, x: number, z: number, size: number | null
 
 /** Whether a number is one of a splitter's ways out: 0 ahead, 1 left, 2 right. */
 const isWay = (way: number): boolean => way === 0 || way === 1 || way === 2;
+
+/** Changes just this machine, from any tile of it. Its outlets always stay clear. */
+export function setFrontInputs(y: Yard, x: number, z: number, on: boolean): boolean {
+  const tile = at(y, x, z);
+  const own = pieceOf(y, tile);
+  if (!FRONT_INPUTS[y.kind[own] ?? NONE]) return false;
+  insTo(y, own, on ? 1 : 0);
+  return true;
+}
 
 /**
  * Shuts or opens one of a splitter's ways out: 0 for ahead, 1 for left, 2 for right. Shutting the

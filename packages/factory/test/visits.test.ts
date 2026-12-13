@@ -111,6 +111,7 @@ describe("what a visitor is told", () => {
           return batch % 20 === 0 && g !== null && F.queueRefusal(y, g) === null;
         });
         const tipped = batch % 20 === 10 ? [{ do: "tipOut", item: null, ...player.of(F.MILL, F.BENCH, F.CRATE) }] : [];
+        const inputs = batch % 20 === 6 ? player.frontInputs() : null;
         const tunnelAt = batch % 20 === 15 && y.open.mouths ? y.kind.indexOf(F.TUNNEL) : -1;
         const mouthed =
           tunnelAt >= 0
@@ -285,6 +286,7 @@ describe("what a visitor is told", () => {
             ...sent,
             ...bought,
           ].map((c) => Object.assign(c, { tick: Math.max(0, clock - 40 + player.int(90)) })),
+          ...(inputs ? [{ ...inputs, tick: clock }] : []),
           ...mouthed.map((c) => Object.assign(c, { tick: clock })),
           // Stamped with Leaf's clock, so the play draws no more for it.
           ...named.map((c) => Object.assign(c, { tick: clock })),

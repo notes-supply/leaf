@@ -237,6 +237,7 @@ describe("the scrap smelter, by the real rules", () => {
 
   test("kept and read back mid-mix, it keeps its place in its order and its work, at the version a yard without it would have", () => {
     const { y, i } = smelterYard();
+    F.setFrontInputs(y, 4, 6, false); // Keep this fixture at its original save version.
     fill(y, i, SALVAGE, 8);
     F.rewire(y);
     until(y, y.tick + 21);

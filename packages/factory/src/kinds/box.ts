@@ -16,7 +16,7 @@ import type { BoxRun, Counts, Holders, Pace, Wire, Yard } from "../yard.ts";
 import { keep, stockOnto } from "./holder.ts";
 import { kind, type Unchecked, type Words } from "./kind.ts";
 import type { Kit } from "./kit.ts";
-import { backAndSides, front } from "./ports.ts";
+import { front, machinePorts } from "./ports.ts";
 import { as, holding, many, NO_POWER } from "./say.ts";
 
 /** A box's window in half-ticks, as a machine of grade 1 works them: two a tick. */
@@ -209,14 +209,11 @@ export const box = kind({
   graded: true,
   holds: true,
   size: [3, 3],
-  ports: {
-    in: backAndSides(3, 3),
-    out: [
-      { at: front(3, 0), sends: "out" },
-      { at: front(3, 1), sends: "out" },
-      { at: front(3, 2), sends: "out" },
-    ],
-  },
+  ports: machinePorts(3, 3, [
+    { at: front(3, 0), sends: "out" },
+    { at: front(3, 1), sends: "out" },
+    { at: front(3, 2), sends: "out" },
+  ]),
   rules: {
     next: (k, y, i) => k.portTo(y, i, 1),
     wants,

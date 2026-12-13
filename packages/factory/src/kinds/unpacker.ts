@@ -1,6 +1,6 @@
 /**
- * The unpacker, two tiles by two: takes loads (`ItemInfo.holds`) in on the six tile-sides of its back
- * and sides, holding two waiting, and hands out what they hold from the left tile of its front, up to
+ * The unpacker, two tiles by two: takes loads (`ItemInfo.holds`) in on every edge but its
+ * outlet, holding two waiting, and hands out what they hold from the left tile of its front, up to
  * 4 a tick onto a line, else 1 (`UNPACKS_MOST`). It opens the next once the last is empty, on a tick
  * the yard works: what is left of the open one is its thing and how many more of it
  * (`Holders.out`, `Holders.more`), kept exactly. Its front blocked, it waits, and nothing it holds is
@@ -14,7 +14,7 @@ import { kind, type Words } from "./kind.ts";
 import type { Kit } from "./kit.ts";
 import { everySide } from "./line.ts";
 import { outWords } from "./maker.ts";
-import { backAndSides, front } from "./ports.ts";
+import { front, machinePorts } from "./ports.ts";
 import { as, holding, many, NO_POWER, stuckAs } from "./say.ts";
 
 /** The most it hands out a tick onto a line: as many as a grade IX belt carries. */
@@ -104,7 +104,7 @@ export const unpacker = kind({
   },
   holds: true,
   size: [2, 2],
-  ports: { in: backAndSides(2, 2), out: [{ at: front(2, 0), sends: "out" }] },
+  ports: machinePorts(2, 2, [{ at: front(2, 0), sends: "out" }]),
   rules: {
     sides: everySide,
     next: firstOut,

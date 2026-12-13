@@ -37,6 +37,7 @@ import {
   ALL_KINDS,
   CARRIES,
   CRATE,
+  FRONT_INPUTS,
   goalNamed,
   GOALS,
   HALF_POWER,
@@ -313,6 +314,25 @@ export function needsClocks(y: Yard): boolean {
   if (y.blueprints.some((b) => b?.clocks !== undefined)) return true;
   if (y.history.length === 0) return false;
   return historyNamed(y.history.map(keptEntry), y.land.w * y.land.h).some((p) => p !== NEWER && p.clock);
+}
+
+/** An older Leaf would lose a machine's choice, including one kept only in a plan, a design or Undo. */
+export function needsFrontInputs(y: Yard): boolean {
+  for (const yard of [y, ...y.outposts])
+    for (let i = yard.ins.indexOf(1); i >= 0; i = yard.ins.indexOf(1, i + 1))
+      if (FRONT_INPUTS[yard.kind[i] ?? NONE]) return true;
+  const open = (k: number, ways: number | undefined): boolean =>
+    FRONT_INPUTS[k] === 1 && ((ways ?? 0) & packWays(0, 0, 1)) !== 0;
+  for (const b of y.blueprints) {
+    if (!b) continue;
+    for (let at = 0; at + PIECE_PARTS <= b.pieces.length; at += PIECE_PARTS)
+      if (open(b.pieces[at] ?? NONE, b.pieces[at + 8])) return true;
+  }
+  if (y.designs.some((d) => d.pieces.some((p) => FRONT_INPUTS[p.kind] && p.ins === 1))) return true;
+  return (
+    y.history.length > 0 &&
+    historyNamed(y.history.map(keptEntry), y.land.w * y.land.h).some((p) => p !== NEWER && open(p.kind, p.ways))
+  );
 }
 
 /** Whether a yard requires version 29 (`SHARES_KEPT`): a splitter's shares, standing in any of its yards (Undo keeps none). */

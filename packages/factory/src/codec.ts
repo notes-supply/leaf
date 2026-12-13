@@ -65,6 +65,7 @@ import {
   knownHere,
   needsClocks,
   needsCrateSizes,
+  needsFrontInputs,
   needsMouths,
   needsMouthWays,
   needsShares,
@@ -266,6 +267,8 @@ export const BOXES = 32;
  * it leaves this state as a newer Leaf's. Every other state is kept as before. The newest version this Leaf writes and reads.
  */
 export const PRINT_BOXES = 33;
+/** 34: a machine set to accept beside its outlets. Older readers would drop that setting from its ways byte. */
+export const EVERY_SIDE = 34;
 /** Whether a state is kept as version 27 keeps one: its stores of power in thousandths (`CLOCKED`, `TOWN_BUILT`, `SHARES_KEPT`). */
 const inThousandths = (v: unknown): boolean =>
   v === CLOCKED ||
@@ -274,7 +277,8 @@ const inThousandths = (v: unknown): boolean =>
   v === QUEUED ||
   v === DESIGNS ||
   v === BOXES ||
-  v === PRINT_BOXES;
+  v === PRINT_BOXES ||
+  v === EVERY_SIDE;
 /** The highest grade a Leaf of version 12 builds: a yard keeping one past it is kept as `FOURTH`. */
 const GRADE_AT_12 = 3;
 /** 10: a kind past 15 kept anywhere. It still reads; nothing keeps a yard as it now. */
@@ -341,23 +345,26 @@ export function encode(y: Yard, keep: Keep = {}): string {
   const queued = designed || keepsQueue(y) || y.outposts.some(keepsQueue);
   const shared = queued || needsShares(y);
   const built = y.built.length > 0;
-  const clocked = shared || built || needsClocks(y);
+  const frontInputs = needsFrontInputs(y);
+  const clocked = frontInputs || shared || built || needsClocks(y);
   const rec = record(y, keep, pieces, clocked);
-  const v = printed
-    ? PRINT_BOXES
-    : boxed
-      ? BOXES
-      : designed
-        ? DESIGNS
-        : queued
-          ? QUEUED
-          : shared
-            ? SHARES_KEPT
-            : built
-              ? TOWN_BUILT
-              : clocked
-                ? CLOCKED
-                : versionFor(y, rec, pieces);
+  const v = frontInputs
+    ? EVERY_SIDE
+    : printed
+      ? PRINT_BOXES
+      : boxed
+        ? BOXES
+        : designed
+          ? DESIGNS
+          : queued
+            ? QUEUED
+            : shared
+              ? SHARES_KEPT
+              : built
+                ? TOWN_BUILT
+                : clocked
+                  ? CLOCKED
+                  : versionFor(y, rec, pieces);
   return JSON.stringify({ v, ...rec });
 }
 
@@ -586,6 +593,7 @@ function firstPiece(v: unknown): KeptPiece | null {
 
 /** The versions this one reads as its own. */
 const READS: ReadonlySet<unknown> = new Set([
+  EVERY_SIDE,
   PRINT_BOXES,
   BOXES,
   DESIGNS,

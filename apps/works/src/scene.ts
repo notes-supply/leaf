@@ -54,7 +54,7 @@ import type { Art } from "./art/index.ts";
 import { DEPOT as DEPOT_ART, lookOf } from "./art/machines.ts";
 import type { Sprite } from "./art/pal.ts";
 import { depotOf, depotWears, notesOn } from "./art/spark.ts";
-import { aimBox, boxIn, drawnFrom, heldIn, markCovers, pointersOn } from "./big.ts";
+import { aimBox, boxIn, drawnFrom, heldIn, inletsOn, markCovers, pointersOn } from "./big.ts";
 import { overYard, planOutlines } from "./borders.ts";
 import {
   countryShown,
@@ -502,6 +502,7 @@ function inHand(f: Frame, grp: Group): void {
       }
     }
     drawListed(g, mark);
+    for (const p of grp.at) inletsOn(g, art, p.kind, p.dir, p.x * TILE + ox, p.y * TILE + oy, p.ins ?? 0);
     lit = before;
     // Gold over each piece that can go and coral over each that cannot; coral corners over what it takes up.
     heldMarks(g, w, grp, ox, oy);
@@ -1105,6 +1106,10 @@ function marksLayer(f: Frame): void {
         if (out) put(out.c, fx * TILE - cx + 8 - out.ax, fy * TILE - cy + TILE + 1 - out.ay, 0, 0.8);
       }
       drawListed(g, mark, false);
+      if (!bad) {
+        const i = on.y * land.w + on.x;
+        inletsOn(g, art, tool, S.dir, x, y, w.kind[i] === tool ? (w.ins[i] ?? 0) : 1);
+      }
       const col = bad ? CORAL : GOLD[2];
       if (REACHES[tool] === 1) {
         const ring = ((REACH.pylon * w.open.reach) / 10_000) * TILE;

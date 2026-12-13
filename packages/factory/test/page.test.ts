@@ -107,6 +107,7 @@ describe("what the page writes for an act", () => {
     { do: "crate", open: false, x: 6, y: 7 },
     { do: "crateHolds", most: 64, x: 6, y: 7 },
     { do: "crateHolds", most: null, x: 6, y: 7 },
+    { do: "frontInputs", on: true, x: 4, y: 5 },
     { do: "way", way: 2, open: true, x: 6, y: 7 },
     { do: "first", way: 1, x: 6, y: 7 },
     { do: "first", way: null, x: 6, y: 7 },

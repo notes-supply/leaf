@@ -360,6 +360,7 @@ describe("setting a clock", () => {
 function two(): { y: F.Yard; a: number; b: number } {
   const y = yard();
   const [a, b] = [machine(y, ASSEMBLER, 3, 14), machine(y, BENCH, 1, 20)];
+  F.setFrontInputs(y, 14, 10, false); // Keep the assembler and its clock history at version 27.
   clocked(y, a, 3, 2);
   clocked(y, b, 1, 3);
   return { y, a, b };

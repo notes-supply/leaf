@@ -375,6 +375,7 @@ const REACH: { readonly [D in Name]?: (y: Yard, a: ActOf<D>) => readonly number[
   side: one,
   sortBut: one,
   crateHolds: one,
+  frontInputs: one,
   way: one,
   first: one,
   wayIn: one,

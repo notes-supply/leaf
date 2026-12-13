@@ -467,6 +467,7 @@ describe("a yard with tier 6's pieces", () => {
     const y = yard();
     piece(y, "still", 4, 4, 3);
     piece(y, "cracker", 10, 4, 2);
+    F.setFrontInputs(y, 10, 4, false); // Keep this fixture at its original save version.
     const ph = piece(y, "powerhouse", 14, 4);
     fill(y, ph, CREOSOTE, 2);
     F.step(y);

@@ -5,7 +5,7 @@
  */
 import { BIG_MAKER } from "./big.ts";
 import { kind } from "./kind.ts";
-import { backAndSides, front } from "./ports.ts";
+import { front, machinePorts } from "./ports.ts";
 
 export const assembler = kind({
   name: "assembler",
@@ -20,6 +20,6 @@ export const assembler = kind({
   holds: true,
   as: { bench: 9, workshop: 9 },
   size: [3, 3],
-  ports: { in: backAndSides(3, 3), out: [{ at: front(3, 1), sends: "out" }] },
+  ports: machinePorts(3, 3, [{ at: front(3, 1), sends: "out" }]),
   rules: BIG_MAKER,
 });

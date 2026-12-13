@@ -2,8 +2,8 @@
  * The launch pad, five tiles by five (tier 8). It is set to a rocket (`ROCKETS`, chosen on its card;
  * kept as the thing the rocket names, `RocketInfo.sets`, in `Yard.set`), one the yard may set a pad to
  * (`locked`, `{ rocket }`: the two that come with it, and from tier 10 each a research names), and
- * takes things in on the fifteen tile-sides of its
- * back and sides: each of its rocket's parts (hull sections, rocket fuel and any load) up to the
+ * takes things in on every edge but its outlet:
+ * each of its rocket's parts (hull sections, rocket fuel and any load) up to the
  * rocket's number of it; and once it holds all of those (ready), charged cells of any bars, while it
  * holds fewer than its rocket's cells and fewer than `CLOGGED` plain cells. It never takes a plain cell.
  *
@@ -31,7 +31,7 @@ import { firstOut } from "./big.ts";
 import { keep, stockOnto } from "./holder.ts";
 import { kind, type Unchecked, type Words } from "./kind.ts";
 import type { Kit } from "./kit.ts";
-import { backAndSides, front } from "./ports.ts";
+import { front, machinePorts } from "./ports.ts";
 import { as, many, NO_POWER } from "./say.ts";
 
 /** The rocket the pad on its own tile `i` is set to, or null for no pad. */
@@ -257,7 +257,7 @@ export const launchpad = kind({
   },
   holds: true,
   size: [5, 5],
-  ports: { in: backAndSides(5, 5), out: [{ at: front(5, 2), sends: "out" }] },
+  ports: machinePorts(5, 5, [{ at: front(5, 2), sends: "out" }]),
   rules: {
     wants,
     refuses,
