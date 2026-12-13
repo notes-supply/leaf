@@ -19,7 +19,7 @@
  *   it is written;
  * - a standing, a postcard and each thing the Works logs, by the command that logs it.
  */
-import { LOGGED, type Logged } from "@sequoia-leaf/core";
+import { LOGGED, type Logged, readPostcard } from "@sequoia-leaf/core";
 import { type Row, sawLogs, Seen, versionOf } from "@sequoia-leaf/core/review/pins.ts";
 
 import { fromBase64 } from "../src/bytes.ts";
@@ -37,8 +37,8 @@ import { material } from "./state.ts";
 /**
  * For each shape, the versions the Works' writers write now. The standing, the postcard and the logs
  * keep none of their own: their 1 stands for one, the postcard's 2 for one with lights in the town's
- * sky (`sky`, from tier 8), and its 3 for a yard in a home of its own in the country (`home`), with its
- * lights if it has any.
+ * sky (`sky`, from tier 8), its 3 for a yard in a home of its own in the country (`home`), with its
+ * lights if it has any, and its 4 for a player with cart routes (`carts`, to towns or between their yards).
  */
 export const VERSIONS: Readonly<Record<string, readonly number[]>> = {
   yard: [
@@ -60,7 +60,7 @@ export const VERSIONS: Readonly<Record<string, readonly number[]>> = {
   ],
   cells: [F.VERSION, F.CLOCKED],
   standing: [1],
-  postcard: [1, 2, 3],
+  postcard: [1, 2, 3, 4],
   [LOGGED.worksPlot]: [1],
   [LOGGED.worksOrder]: [1],
   [LOGGED.worksStory]: [1],
@@ -138,8 +138,10 @@ export function watch(seen: Seen, y: F.Yard, kept?: string, read: unknown = mate
   const standing = F.FACTORY.standing?.(y);
   seen.saw("standing", 1, standing, also({ text: JSON.stringify(standing), read: standing }));
   const postcard = F.FACTORY.postcard?.(y);
-  const card = postcard?.home ? 3 : postcard?.sky ? 2 : 1;
-  seen.saw("postcard", card, postcard, also({ text: JSON.stringify(postcard), read: postcard }));
+  const card = postcard?.carts ? 4 : postcard?.home ? 3 : postcard?.sky ? 2 : 1;
+  // Read as the town reads it: what is Leaf's alone (its carts) it leaves.
+  const written = JSON.stringify(postcard);
+  seen.saw("postcard", card, postcard, also({ text: written, read: readPostcard(JSON.parse(written)) }));
 }
 // ---------- every field of a yard of each version ----------
 

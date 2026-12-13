@@ -6,6 +6,7 @@ import { CATCHING_UP, type PlayerId, playerId } from "@sequoia-leaf/core";
 import * as F from "@sequoia-leaf/factory";
 import { readWorld, townWays } from "@sequoia-leaf/world";
 
+import { siteCarts } from "../src/world/claims.ts";
 import { fakeBackend, sessionOf, testLeaf } from "./support.ts";
 
 const alice = playerId("10000000-0000-0000-0000-000000000001");
@@ -137,5 +138,26 @@ describe("routes to towns", () => {
     await command({ do: "send", town: SALTBY, ...(await dock()) }, "send-1");
     expect((await send("POST", "/v1/game/world/claim", { site: two.id }))[0]).toBe(200);
     expect((await yard())?.routes.map((r) => [r.town, r.length])).toEqual([[SALTBY, roadFrom(two, SALTBY)]]);
+  });
+});
+
+describe("a home's routes on everyone's map", () => {
+  it("name a site at each end: the home's where the postcard names none, and a route to a town from where it is loaded", () => {
+    const run = { length: 900, carts: 2, since: 1 };
+    expect(
+      siteCarts(7, [
+        { town: 3, ...run },
+        { from: 40, town: 3, ...run },
+        { from: 40, ...run },
+        { to: 41, ...run },
+        { from: 40, to: 41, ...run },
+      ]),
+    ).toEqual([
+      { site: 7, town: 3, ...run },
+      { site: 40, town: 3, ...run },
+      { site: 40, to: 7, ...run },
+      { site: 7, to: 41, ...run },
+      { site: 40, to: 41, ...run },
+    ]);
   });
 });

@@ -28,22 +28,42 @@ export type Standing =
 const Held = Schema.Struct({ site: Schema.Int });
 /** An outpost the player holds, and since when. */
 const Outpost = Schema.Struct({ site: Schema.Int, since: Schema.Int });
-/** A held site's yard's routes to towns, as its postcard says them (`TownCarts`). */
+/** A held home's routes, to towns and between its holder's yards, as its postcard says them (`RouteCarts`). */
 const Carted = Schema.Struct({ site: Schema.Int, postcard: Schema.String });
 const CartsOf = Schema.fromJsonString(
   Schema.Struct({
     carts: Schema.Array(
-      Schema.Struct({ town: Schema.Int, length: Schema.Int, carts: Schema.Int, since: Schema.Number }),
+      Schema.Struct({
+        from: Schema.optionalKey(Schema.Int),
+        town: Schema.optionalKey(Schema.Int),
+        to: Schema.optionalKey(Schema.Int),
+        length: Schema.Int,
+        carts: Schema.Int,
+        since: Schema.Number,
+      }),
     ),
   }),
 );
-/** A route's carts to a town from a held site, as the map draws them. */
-export interface SiteCarts {
+/** A route's carts from a held site, to a town or (`to`) another site of its holder's, as the map draws them. */
+export type SiteCarts = {
   readonly site: number;
-  readonly town: number;
   readonly length: number;
   readonly carts: number;
   readonly since: number;
+} & ({ readonly town: number } | { readonly to: number });
+
+/**
+ * A home's routes as the map draws them, from its postcard's (`RouteCarts`): each end a site of the world, the home's
+ * own (`home`) where the postcard names none. A route between yards whose two ends are one is left out.
+ */
+export function siteCarts(home: number, carts: readonly (typeof CartsOf.Type)["carts"][number][]): SiteCarts[] {
+  return carts.flatMap((c): SiteCarts[] => {
+    const site = c.from ?? home;
+    const run = { length: c.length, carts: c.carts, since: c.since };
+    if (c.town !== undefined) return [{ site, town: c.town, ...run }];
+    const to = c.to ?? home;
+    return to === site ? [] : [{ site, to, ...run }];
+  });
 }
 
 /**
@@ -66,7 +86,7 @@ export class WorldClaims extends Context.Service<
     readonly towns: (player: PlayerId) => Effect.Effect<WorldGiven | null>;
     /** The road from a site's gate to each town (`townWays`); none for no such site, or while shut. */
     readonly waysFrom: (site: number) => readonly (number | null)[] | null;
-    /** Every held site's routes to towns, as its yard's postcard last said them: a read, never a write. */
+    /** Every held home's routes, to towns and between its holder's yards, as its postcard last said them: a read, never a write. */
     readonly carts: Effect.Effect<readonly SiteCarts[]>;
     /**
      * Takes `site` for a player who holds none or moves theirs to it, for a placing's transaction (`homes`, `take.ts`): `taken` where another
@@ -159,7 +179,7 @@ export class WorldClaims extends Context.Service<
         rows.flatMap((row) =>
           Option.match(decodeCarts(row.postcard), {
             onNone: () => [],
-            onSome: (card) => card.carts.map((c): SiteCarts => ({ site: row.site, ...c })),
+            onSome: (card) => siteCarts(row.site, card.carts),
           }),
         ),
       );

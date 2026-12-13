@@ -52,3 +52,4 @@ yard 23 stored/yard-v23-full.json
 postcard 3 stored/postcard-v3-full.json
 yard 24 stored/yard-v24-full.json
 yard 27 stored/yard-v27-part-clock.json
+postcard 4 stored/postcard-v4-full.json

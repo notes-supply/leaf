@@ -290,12 +290,13 @@ export const TownsShown = Schema.Struct({
   ),
 });
 
-/** Every member's cart routes to towns, for the map: each from a held site to a town, its road, carts and when they began (ms). */
+/** Every member's cart routes, for the map: each from a held site to a town or another of its holder's sites (`to`), its road, carts and when they began (ms). */
 export const CartsShown = Schema.Struct({
   carts: Schema.Array(
     Schema.Struct({
       site: Schema.Int,
-      town: Schema.Int,
+      town: Schema.optionalKey(Schema.Int),
+      to: Schema.optionalKey(Schema.Int),
       length: Schema.Int,
       carts: Schema.Int,
       since: Schema.Number,

@@ -1,9 +1,9 @@
-// Everyone's carts on the roads to the towns, through the world's camera. Leaf lists every member's routes to towns as
-// their yards last said them (`/v1/game/world/carts`: a held site, a town, the road's length, the carts and when they
-// began); your own are read from your yard as it runs, so a route sent a moment ago is on the road at once. Each cart is
+// Everyone's carts on the roads, through the world's camera. Leaf lists every member's routes as their yards last said
+// them (`/v1/game/world/carts`: a held site, a town or another site of theirs, the road's length, the carts and when they
+// began); your own are read from your state as it runs, so a route sent a moment ago is on the road at once. Each cart is
 // where the rules' timetable puts it at Leaf's clock (`cartAtTime`), that share of the way along the world's quickest
-// road from the site's gate to the town's square (`route`, the way Leaf measured the route on): loaded going out, empty
-// coming back, standing at the square while its load comes off, and in a line by the gate waiting for its next. Close
+// road from the site's gate to the town's square or the other site's gate (`route`, the way Leaf measured the route on):
+// loaded going out, empty coming back, standing at the far end while its load comes off, and in a line by the gate waiting for its next. Close
 // in, the yard's own cart (`art/cart.ts`), facing the nearest of eight ways and trotting; further out, a dot. Asked of
 // Leaf every half minute, never a frame; a frame makes nothing new.
 import { CART_PACE, cartAtTime, type CartPlace, type Route, routeSince, type Yard } from "@sequoia-leaf/factory";
@@ -19,10 +19,11 @@ import { S } from "../state.ts";
 import { type Camera, inWorld, toScreen } from "../view/camera.ts";
 import { artReads } from "./trap.ts";
 
-/** A route's carts to a town as the map draws them: from a held site to a town, its road's length, carts, and when they began on Leaf's clock (ms). */
+/** A route's carts as the map draws them: from a held site to a town or another site (`to`), its road's length, carts, and when they began on Leaf's clock (ms). */
 export interface CartRoute {
   readonly site: number;
-  readonly town: number;
+  readonly town: number | null;
+  readonly to: number | null;
   readonly length: number;
   readonly carts: number;
   readonly since: number;
@@ -43,27 +44,35 @@ const TURNS = Math.min((CART_PACE * TILE) / ROLL, TURNS_A_SECOND);
 const whole = (v: unknown): v is number => typeof v === "number" && Number.isSafeInteger(v) && v >= 0;
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null;
 
-/** Leaf's list (`{ carts: [...] }`) as routes; one that does not read, or names no site or town of the world, left out. */
+/** Leaf's list (`{ carts: [...] }`) as routes; one that does not read, or names no site, town or far site of the world, left out. */
 export function heardCarts(w: World, body: unknown): CartRoute[] {
   const list = isRecord(body) && Array.isArray(body.carts) ? body.carts : [];
+  const isSite = (v: unknown): v is number => whole(v) && w.sites.some((s) => s.id === v);
   const out: CartRoute[] = [];
   for (const r of list) {
     if (out.length >= KEPT) break;
-    if (!isRecord(r) || !whole(r.site) || !whole(r.town) || !whole(r.length) || !whole(r.carts)) continue;
-    if (typeof r.since !== "number" || !Number.isFinite(r.since) || w.towns[r.town] === undefined) continue;
-    if (!w.sites.some((s) => s.id === r.site)) continue;
-    out.push({ site: r.site, town: r.town, length: r.length, carts: r.carts, since: r.since });
+    if (!isRecord(r) || !isSite(r.site) || !whole(r.length) || !whole(r.carts)) continue;
+    if (typeof r.since !== "number" || !Number.isFinite(r.since)) continue;
+    const town = whole(r.town) && w.towns[r.town] !== undefined ? r.town : null;
+    const to = town === null && isSite(r.to) ? r.to : null;
+    if (town === null && to === null) continue;
+    out.push({ site: r.site, town, to, length: r.length, carts: r.carts, since: r.since });
   }
   return out;
 }
 
-/** Your own routes to towns, from your yard as it runs, from the site you hold. */
-export const ownCarts = (y: Yard, site: number): CartRoute[] =>
-  y.routes.flatMap((r: Route) =>
-    r.town === null ? [] : [{ site, town: r.town, length: r.length, carts: r.carts, since: routeSince(y, r.since) }],
-  );
+/** Your own routes, from your state as it runs: each from its loading dock's site (`home` for the home's) to a town or its cart dock's site. */
+export const ownCarts = (y: Yard, home: number): CartRoute[] =>
+  y.routes.map((r: Route) => ({
+    site: r.from ?? home,
+    town: r.town,
+    to: r.town === null ? (r.to ?? home) : null,
+    length: r.length,
+    carts: r.carts,
+    since: routeSince(y, r.since),
+  }));
 
-/** A road from a site's gate to a town's square: its edges in order, each the way it is driven, where each begins along the road, and the whole length. */
+/** A road from a site's gate to a town's square or another site's gate: its edges in order, each the way it is driven, where each begins along the road, and the whole length. */
 interface Way {
   readonly edges: readonly Edge[];
   readonly flip: readonly boolean[];
@@ -71,14 +80,14 @@ interface Way {
   readonly total: number;
 }
 
-/** Each road worked out once, by site and town (null: no road joins them). */
+/** Each road worked out once, by site and far end (null: no road joins them). */
 const ways = new Map<string, Way | null>();
-function wayOf(w: World, site: number, town: number): Way | null {
-  const key = `${site}:${town}`;
+function wayOf(w: World, r: Pick<CartRoute, "site" | "town" | "to">): Way | null {
+  const key = r.town === null ? `${r.site}>${r.to}` : `${r.site}:${r.town}`;
   const kept = ways.get(key);
   if (kept !== undefined) return kept;
-  const s = w.sites.find((x) => x.id === site);
-  const t = w.towns[town];
+  const s = w.sites.find((x) => x.id === r.site);
+  const t = r.town === null ? w.sites.find((x) => x.id === r.to) : w.towns[r.town];
   const path = s === undefined || t === undefined ? null : route(w, s.node, t.node);
   let made: Way | null = null;
   if (path !== null && s !== undefined) {
@@ -127,7 +136,7 @@ interface Placed {
 
 /** Cart `c` of a route at Leaf's moment `nowMs`: on its road, at the square, or in the line by the gate; none where no road joins them. */
 export function cartOn(w: World, r: CartRoute, c: number, nowMs: number): Omit<Placed, "near"> | null {
-  const way = wayOf(w, r.site, r.town);
+  const way = wayOf(w, r);
   if (way === null) return null;
   const at: CartPlace = cartAtTime(r, c, nowMs);
   // Waiting in the line by the gate, a cart stands back along the road behind the one loading.
@@ -369,10 +378,16 @@ function drawOn(gl: WebGL2RenderingContext, cam: Camera, w: number, h: number, s
  * Everyone's carts on the roads to the towns, into the painter's frame: Leaf's list with your own (`own`, from the
  * site you hold) in place of what Leaf last heard of yours, each where its timetable has it at Leaf's moment `nowMs`.
  */
-export function drawCarts(p: Painter, corner: Pt, nowMs: number, own: readonly CartRoute[], mine: number | null): void {
+export function drawCarts(
+  p: Painter,
+  corner: Pt,
+  nowMs: number,
+  own: readonly CartRoute[],
+  mine: readonly number[],
+): void {
   const w = held.world;
   if (w === null) return;
-  const routes = mine === null ? held.routes : [...held.routes.filter((r) => r.site !== mine), ...own];
+  const routes = mine.length === 0 ? held.routes : [...held.routes.filter((r) => !mine.includes(r.site)), ...own];
   if (routes.length === 0) return;
   const screen = (S.view.z / S.view.dpr) * TILE;
   inWorld(p, corner, (gl, cam, fw, fh) => {
