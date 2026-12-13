@@ -1,0 +1,20 @@
+{
+  "id": "great-estates",
+  "at": "2026-12-13T15:20Z",
+  "post": "now",
+  "title": "The Works: the country grew, with room to sprawl",
+  "lines": [
+    "the country is growing. every new region has two great estates, about 90,000 tiles of land each, twice the biggest home before.",
+    "if you bought land and ran out of room, you can move now. any free site with at least 1.5 times your land will take you."
+  ],
+  "more": [
+    {
+      "head": "Moving",
+      "points": [
+        "everything you built and every plot you own comes with you.",
+        "when a free site is too small for a yard that bought land, its card says how many tiles it needs.",
+        "the home you left takes you back if it's still free and you haven't built wider since."
+      ]
+    }
+  ]
+}

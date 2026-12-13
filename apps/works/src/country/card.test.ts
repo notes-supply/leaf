@@ -64,6 +64,7 @@ const NONE: Claims = {
   mine: null,
   placed: false,
   settled: false,
+  stood: [],
   housed: false,
   returned: [],
 };
@@ -117,14 +118,13 @@ describe("what the card offers", () => {
     expect(told("lays")?.buttons.map((b) => b.label)).toEqual(["Go", "Move my home here"]);
   });
 
-  test("a yard that has bought a plot of its site's land says so on a free site, in one line, and offers no move; at home, no giving up", () => {
-    const free = at(SETTLED, { site: freeSite.id });
-    expect(cardOf(free)?.lines).toContain(
-      `You have bought a plot of ${homeSite.name}'s land, so your yard stays there.`,
-    );
-    expect(labels(free)).not.toContain("Move my home here");
+  test("a yard that has bought land moves where the move lays it, told what a site must hold where not; at home, no giving up", () => {
+    const why = "Your yard has bought land, so it moves only to a site of 9,113 tiles or more. This one has 7,299.";
+    const free = (lays: Lays) => ({ ...at(SETTLED, { site: freeSite.id }), lays: () => lays });
+    expect(labels(free("lays"))).toContain("Move my home here");
+    expect(cardOf(free({ refused: why }))?.lines).toContain(why);
+    expect(labels(free({ refused: why }))).not.toContain("Move my home here");
     expect(labels(at(SETTLED, { site: homeSite.id }))).not.toContain("Give up this home");
-    expect(labels(at({ ...HOME, placed: true }, { site: freeSite.id }))).toContain("Move my home here");
   });
 
   test("somebody else's home, and an outpost: only Go", () => {
@@ -161,7 +161,7 @@ describe("what the card offers", () => {
     };
     expect(said(200, { site: freeSite.id })).toBeNull();
     expect(said(409, { code: "settled" })).toBe(
-      "You have bought a plot of this site's land, so your yard stays where it is.",
+      "Your yard has bought land, so it moves only to a site half as large again as its land.",
     );
     expect(said(409, { code: "too_small" })).toBe("This site cannot hold all your yard's plots.");
     expect(said(409, { code: "no_room" })).toBe("This site has no room for your yard. Choose another.");

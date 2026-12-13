@@ -30,7 +30,7 @@ const Count = Schema.Struct({ n: Schema.Int });
  * moves over; where both have one, the one played last stays and the other is kept in save history,
  * for staff to bring back. Coins, counters and time add up; likes, stays, events and the places and
  * answers at the raid's sittings move (`sittings/merge.ts`); the world home site follows the Works yard
- * kept (`moveHome`), and its outposts with it (`moveOutposts`); items held add up (`moveItems`); a founder stays one (`moveFounder`); a land refund settled stays so (`moveRefund`); `into`'s name and skin stay. The merge is recorded in `merges`. Run it in the transaction that links the
+ * kept (`moveHome`), and its outposts and the homes it stood on with it (`moveOutposts`, `moveStood`); items held add up (`moveItems`); a founder stays one (`moveFounder`); a land refund settled stays so (`moveRefund`); `into`'s name and skin stay. The merge is recorded in `merges`. Run it in the transaction that links the
  * account. A database failure is a defect.
  */
 export const mergeInto = Effect.fnUntraced(function* (
@@ -85,6 +85,7 @@ export const mergeInto = Effect.fnUntraced(function* (
   yield* moveItems(sql, from, into);
   yield* moveHome(sql, from, into, fromPlaced && games["works"] !== "older");
   yield* moveOutposts(sql, from, into, games["works"] === "moved" || games["works"] === "newer");
+  yield* moveStood(sql, from, into, games["works"] === "moved" || games["works"] === "newer");
   yield* moveFounder(sql, from, into);
   yield* moveRefund(sql, from, into);
   yield* sql`
@@ -155,6 +156,13 @@ const moveOutposts = (sql: SqlClient.SqlClient, from: PlayerId, into: PlayerId, 
   Effect.gen(function* () {
     yield* sql`DELETE FROM world_outposts WHERE player_id = ${fromsYard ? into : from}`;
     yield* sql`UPDATE world_outposts SET player_id = ${into} WHERE player_id = ${from}`;
+  });
+
+/** Where a Works yard has stood (`world_stood`) is the yard's, as its outposts are (`moveOutposts`). */
+const moveStood = (sql: SqlClient.SqlClient, from: PlayerId, into: PlayerId, fromsYard: boolean) =>
+  Effect.gen(function* () {
+    yield* sql`DELETE FROM world_stood WHERE player_id = ${fromsYard ? into : from}`;
+    yield* sql`UPDATE world_stood SET player_id = ${into} WHERE player_id = ${from}`;
   });
 
 /**

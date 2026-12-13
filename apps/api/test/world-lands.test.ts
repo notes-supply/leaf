@@ -243,12 +243,18 @@ describe("a home taken on the world", () => {
   });
 
   it("moves while the yard holds none of its site's own plots, its stamp laid on the new site's land", async () => {
-    const { stored, claim } = await open();
+    const { leaf, stored, claim } = await open();
     await claim(one);
     const [first] = F.landsNamed((await stored())?.state ?? "");
     expect(await claim(two)).toEqual([200, { site: two }]);
     const [second] = F.landsNamed((await stored())?.state ?? "");
     expect([typeof second, second === first]).toEqual(["string", false]);
+    // The home it left keeps the box it left with (`world_stood`), so it may come back to it with one no larger.
+    const stood = await leaf.query<{ site: number; player: string; w: number }>(
+      (sql) => sql`SELECT site, player_id AS player, w FROM world_stood`,
+    );
+    expect(stood).toEqual([{ site: one, player: alice, w: expect.any(Number) }]);
+    expect(await claim(one)).toEqual([200, { site: one }]);
   });
 
   it("is settled once the yard holds a plot of its site's own land: no move and no giving up", async () => {

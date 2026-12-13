@@ -6,7 +6,7 @@ import * as F from "@sequoia-leaf/factory";
 import { bought, clearedFor, must, staged } from "@sequoia-leaf/factory/test/yards.ts";
 import { readWorld } from "@sequoia-leaf/world";
 
-import { landsOf, placing, relaid, worldGround } from "../src/world/land.ts";
+import { keptBox, landsOf, placing, relaid, settled, worldGround } from "../src/world/land.ts";
 import { gateOf, GROWN_TRIPWIRE, lostOf } from "../src/world/relay-gate.ts";
 
 const world = readWorld(
@@ -264,4 +264,40 @@ describe("a yard moved and moved back fits where it stood (13-12: a carried plot
       was = y;
     }
   }, 300_000);
+});
+
+describe("a yard that has bought land moves to grow (13-12: a site half as large again as its land), and back", () => {
+  it("is refused a site smaller than that, laid on one as large losing nothing, and taken back on the home it stood on", () => {
+    const ground = worldGround(world.size);
+    const home = (id: number) => {
+      const site = world.sites.find((s) => s.id === id);
+      if (site === undefined) throw new Error(`no site ${id}`);
+      return { ground, site, place: world.sites.indexOf(site) };
+    };
+    const read = (made: ReturnType<typeof placing>) => {
+      if ("refused" in made) throw new Error(made.why);
+      const bodies = new Map([[made.record.id, made.record.body]]);
+      const y = F.decode(made.text, landsOf(made.text, bodies));
+      if (y === null) throw new Error("does not read back");
+      return { y, text: made.text, bodies };
+    };
+    // Laid on site 9 (6,110 tiles inside), it buys a plot of that land's own: settled there.
+    const at = read(relaid(home(9), F.encode(streamYard(10005)), new Map()));
+    const sale = at.y.land.plots.find((p) => p.id.startsWith("n-") && F.plotState(at.y, p.plot).state === "for sale");
+    if (sale === undefined) throw new Error("nothing for sale");
+    bought(at.y, sale.id);
+    expect(settled(at.y)).toBe(true);
+    const text = F.encode(at.y);
+    const to = (id: number, from = text, bodies = at.bodies, stood: ReturnType<typeof keptBox> = null) => {
+      const h = home(id);
+      return placing(ground, h.site, h.place, from, bodies, [], stood);
+    };
+    // Site 78 (7,299) is under half as large again as its land; site 17 (9,145) is not.
+    expect(to(78)).toMatchObject({ refused: "settled" });
+    const there = read(to(17));
+    expect(gateOf(at.y, there.y).lost).toEqual([]);
+    // Back on site 9 with the box it left with: laid, nothing lost.
+    const back = read(to(9, there.text, there.bodies, keptBox(at.y)));
+    expect(gateOf(there.y, back.y).lost).toEqual([]);
+  }, 120_000);
 });

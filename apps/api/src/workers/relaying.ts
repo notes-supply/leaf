@@ -25,7 +25,7 @@ export const Laying = Schema.Struct({
   /**
    * `relay`: a yard of before the world laid again round what it built on its home, `homes`' one (none: off the world);
    * `house`: the same for a yard with no home, on the first of `homes` with room for it, else off the world; `take`: the
-   * yard moved to `homes`' one, its routes as long as `ways`.
+   * yard moved to `homes`' one, its routes as long as `ways`, back with the box it left it with if it stood there (`stood`).
    */
   kind: Schema.Literals(["relay", "house", "take"]),
   text: Schema.String,
@@ -33,6 +33,7 @@ export const Laying = Schema.Struct({
   regions: Schema.Array(RegionSent),
   homes: Schema.Array(HomeSent),
   ways: Schema.Array(Schema.NullOr(Schema.Number)),
+  stood: Schema.optional(Schema.NullOr(Schema.Struct({ w: Schema.Int, h: Schema.Int }))),
 });
 
 export const Laid = Schema.Struct({

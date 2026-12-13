@@ -17,8 +17,10 @@ export interface Claims {
   readonly mine: number | null;
   /** The player's yard stands on its site's land: its home is not given up. */
   readonly placed: boolean;
-  /** It holds a plot of that land's own as well: it does not move. */
+  /** It holds a plot of that land's own as well: it moves only to a site half as large again as its land. */
   readonly settled: boolean;
+  /** Each home its yard stood on and left, with the box it left with: it comes back to one with no clear ground asked. */
+  readonly stood: readonly { readonly site: number; readonly w: number; readonly h: number }[];
   /** Leaf picked this home for the yard as it laid it on the world (12-10): said once, on its card. */
   readonly housed: boolean;
   /** Pieces the yard's new land could not hold where they stood, given back as it was laid there: said once, on its card. */
@@ -112,6 +114,8 @@ export interface Country {
   readonly homeless?: boolean;
   /** The box the member's yard needs on a site (`yardNeeds`): a free site that does not fit it is not offered. */
   readonly need: Need;
+  /** What the yard needs of a home it stood on and comes back to (`backTo`), where that is less than `need`. */
+  readonly needAt?: (site: number) => Need | undefined;
   /** Whether the member's yard lays on a free home that fits it, as the move there lays it: Move is offered only where it does. */
   readonly lays?: (site: number) => Lays;
   /** Whether a free home has room for the member's yard as the move lays it (`yardRoom`); undefined till known. */
@@ -213,7 +217,7 @@ const REFUSED: Readonly<Record<Refusal, string>> = {
   taken: "Somebody took it a moment ago.",
   gone: "This account was joined to another. Sign in again.",
   outpost: "Outposts come later.",
-  settled: "You have bought a plot of this site's land, so your yard stays where it is.",
+  settled: "Your yard has bought land, so it moves only to a site half as large again as its land.",
   too_small: "This site cannot hold all your yard's plots.",
   no_room: "This site has no room for your yard. Choose another.",
   not_placed: "Your yard cannot be set on this site.",
@@ -572,16 +576,10 @@ function siteCard(c: Country, site: Site, asked: Asked): Card {
         : c.first === true || c.homeless === true
           ? `${siteOf(c.world, refused.site)?.name ?? "That site"}: ${REFUSED[refused.why]}`
           : null;
-  // A yard that has bought a plot of its site's land stays: said once, on a free site it could otherwise have moved to.
-  const stays = home !== undefined && !mine && claim === undefined && site.kind === "home" && c.claims.settled;
   const card = {
     title: site.name,
     under: townOf(c.world, site.town)?.name ?? "",
-    lines: [
-      who,
-      ...(stays ? [`You have bought a plot of ${home.name}'s land, so your yard stays there.`] : []),
-      rideLine(c, site.node),
-    ],
+    lines: [who, rideLine(c, site.node)],
     said,
   };
   // An outpost of yours: Build here builds on it, Home on your home again (`outposts/building.ts`).
@@ -599,15 +597,17 @@ function siteCard(c: Country, site: Site, asked: Asked): Card {
     };
   }
   // A free home that does not hold the member's yard says so, with both sizes, and offers no take or move.
-  if (site.kind === "home" && claim === undefined && !mine && !fits(site, c.need))
+  const need = c.needAt?.(site.id) ?? c.need;
+  if (site.kind === "home" && claim === undefined && !mine && !fits(site, need))
     return {
       ...card,
-      lines: [who, tooSmall(site, c.need), rideLine(c, site.node)],
+      lines: [who, tooSmall(site, need), rideLine(c, site.node)],
       question: null,
       buttons: goButton(c, site.node, "Go"),
     };
   // Whether the member's yard lays on a free home it could be moved to: seen first, as the move lays it.
-  const layable = site.kind === "home" && claim === undefined && !stays && (home !== undefined || c.homeless === true);
+  // A yard that has bought land is told here what a site it moves to must hold (`settledRefusal`), as the move tells it.
+  const layable = site.kind === "home" && claim === undefined && (home !== undefined || c.homeless === true);
   const lays = layable && c.lays !== undefined ? c.lays(site.id) : "lays";
   const layLine = lays === "lays" ? [] : [lays === "seeing" ? SEEING : lays.refused];
   const moveYard: Button[] =
@@ -658,7 +658,7 @@ function siteCard(c: Country, site: Site, asked: Asked): Card {
       buttons: picked ? [{ label: "Map", does: { map: true }, tone: "go" }] : goButton(c, site.node, "Go"),
     };
   const offer: Button[] =
-    site.kind === "outpost" || (claim !== undefined && !mine) || stays || (mine && c.claims.placed)
+    site.kind === "outpost" || (claim !== undefined && !mine) || (mine && c.claims.placed)
       ? []
       : mine
         ? [{ label: "Give up this home", does: { askGiveUp: site.id }, tone: "plain" }]

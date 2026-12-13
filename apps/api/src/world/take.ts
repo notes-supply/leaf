@@ -7,7 +7,7 @@ import { Play, type Playing, Unheld } from "../play/service.ts";
 import { PlayStore } from "../play/store.ts";
 import { homesSent, laidInWorker } from "../workers/relaying.ts";
 import { WorldClaims } from "./claims.ts";
-import { landsOf, placing, settled } from "./land.ts";
+import { type Box, keptBox, landsOf, placing, settled } from "./land.ts";
 import { WorldRegions } from "./regions.ts";
 import { gatesAt, lostOf, takeRefusal } from "./relay-gate.ts";
 
@@ -51,6 +51,10 @@ export const homes = Effect.gen(function* () {
       // The site already held changes nothing, but for a yard not placed on its land yet (a merge kept an unplaced yard): placed there now.
       if ((yield* claims.mine(playing.playerId)) === site && (yield* standing(playing.playerId)).placed)
         return { is: "held", site } satisfies Taken;
+      // A home it stood on takes it back with the box it left with (`world_stood`); the box it leaves with now is kept.
+      const had = (yield* claims.stoodOf(playing.playerId)).find((s) => s.site === site);
+      const stood = had === undefined ? null : { w: had.w, h: had.h };
+      let left: Box | null = null;
       const placed = yield* play.place(
         playing,
         GAMES.works,
@@ -59,10 +63,11 @@ export const homes = Effect.gen(function* () {
         // a claim; any other in a worker (`layInWorker`).
         (text, bodies) => {
           const y = F.decode(text, landsOf(text, bodies));
+          left = y === null ? null : keptBox(y);
           if (y !== null && y.plots.length <= 1)
             return Effect.sync(() => {
               const { ground, site: local } = regions.ground(sited);
-              const made = placing(ground, local, sited.place, text, bodies, claims.waysFrom(site) ?? []);
+              const made = placing(ground, local, sited.place, text, bodies, claims.waysFrom(site) ?? [], stood);
               if ("refused" in made) return made;
               const held = lostOf(text, bodies, made, false, gatesAt({ ground, site: local, place: sited.place }));
               return held.length > 0 ? { refused: "not_placed" as const, why: takeRefusal(text, bodies, held) } : made;
@@ -74,12 +79,14 @@ export const homes = Effect.gen(function* () {
               bodies: [...bodies],
               ...homesSent(regions.now()?.regions ?? [], [sited]),
               ways: claims.waysFrom(site) ?? [],
+              stood,
             }),
             (made) => made.laid,
           );
         },
-        Effect.flatMap(claims.hold(playing.playerId, site, now), (is) =>
-          is === "held" ? Effect.void : Effect.fail(new Unheld(UNHELD[is])),
+        Effect.flatMap(
+          Effect.suspend(() => claims.hold(playing.playerId, site, now, left)),
+          (is) => (is === "held" ? Effect.void : Effect.fail(new Unheld(UNHELD[is]))),
         ),
       );
       yield* claims.recount;

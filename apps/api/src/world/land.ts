@@ -2,13 +2,14 @@
  * A Works yard set on a home site's land (LAND-2): the site's land made from the world's files under the rule for what
  * the yard holds (`packages/country`: the stamp of the guild plots it holds, natural plots round them), kept as a land
  * record (`works_lands`, named by the SHA-256 of its text), and the yard placed on it (`placeOn`), nothing it holds
- * moved but by the stamp's offset. A yard that holds anything of its site's own land (a natural plot: owns, has cleared,
- * or is clearing one) is settled there: it is never moved again, nor its home given up.
+ * moved but by the stamp's offset. A yard that has bought a plot of its site's own land is settled there: its home is never
+ * given up, and it moves only to a site with room to grow (`SETTLED_ROOM`), or back to a home it stood on.
  */
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
 import {
+  backTo,
   builtOf,
   fits,
   holdsOn,
@@ -16,6 +17,7 @@ import {
   landOr,
   outpostRule,
   ruleNeeds,
+  settledRefusal,
   suggestedHome,
   yardNeeds,
   yardRule,
@@ -24,6 +26,8 @@ import { offWorldGround, type WorldGround, worldSiteGround } from "@sequoia-leaf
 import * as F from "@sequoia-leaf/factory";
 import type { Site, World } from "@sequoia-leaf/world";
 import { readGrey } from "@sequoia-leaf/world/png";
+
+export { keptBox, settled } from "@sequoia-leaf/country";
 
 import type { Bodies } from "../play/games.ts";
 
@@ -57,15 +61,6 @@ export type Placing =
   | { readonly refused: Unplaced; readonly why: string };
 
 const GUILD = new Set(F.LAND.plots.map((p) => p.id));
-/**
- * Whether a yard has bought a plot of its site's own land, one the guild land has not and that had a price (a plot its
- * land was laid with is its own at no price): settled there for good.
- */
-export const settled = (y: F.Yard): boolean =>
-  y.plots.some((p) => {
-    const plot = y.land.plots[p];
-    return plot !== undefined && !GUILD.has(plot.id) && plot.price > 0;
-  });
 
 /**
  * Whether a yard stands on land of before the world (12-10): the guild land, or a land with guild plots laid on it. Such
@@ -92,9 +87,19 @@ export function landsOf(text: string, bodies: Bodies): F.Lands {
 export const keptLengths = (y: F.Yard, ways: readonly (number | null)[] = []): number[] =>
   y.routes.map((r) => (r.town === null ? r.length : (ways[r.town] ?? r.length)));
 
+/** A box across and down, in tiles. */
+export interface Box {
+  readonly w: number;
+  readonly h: number;
+}
+
 const idOf = (body: string): string => new Bun.CryptoHasher("sha256").update(body).digest("hex");
 
-/** A yard's text set on a site's land, with that land's record, its routes to towns as long as the site's roads (`ways`); or why not. */
+/**
+ * A yard's text set on a site's land, with that land's record, its routes to towns as long as the site's roads (`ways`); or
+ * why not. `stood` is the box it left this site with, where it stood here before (`world_stood`): back with a box no
+ * larger, its box is asked no clear ground round it (`SiteRule.home.back`), and a settled yard no room to grow.
+ */
 export function placing(
   world: WorldGround,
   site: Site,
@@ -102,16 +107,20 @@ export function placing(
   text: string,
   bodies: Bodies,
   ways: readonly (number | null)[] = [],
+  stood: Box | null = null,
   pace: () => void = still,
 ): Placing {
   const y = F.decode(text, landsOf(text, bodies));
   if (y === null) return { refused: "unreadable", why: "That yard does not read" };
-  if (settled(y)) return { refused: "settled", why: "Your yard has bought a plot of its site's land: it stays there" };
-  const rule = yardRule(y);
+  const back = backTo(y, stood);
+  const rule = yardRule(y, back);
   // The page's own rule (`fits`), asked before any land is made: a site it does not offer is never built to refuse it.
   if (!fits(site, ruleNeeds(rule)))
     return { refused: "too_small", why: "That site cannot hold all your yard has built" };
-  return laidOn(y, worldSiteGround(world, site, place), rule, "now", ways, pace);
+  const ground = worldSiteGround(world, site, place);
+  const settledWhy = settledRefusal(ground, y, back);
+  if (settledWhy !== null) return { refused: "settled", why: settledWhy };
+  return laidOn(y, ground, rule, "now", ways, pace);
 }
 
 /**

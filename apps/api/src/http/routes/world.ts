@@ -130,6 +130,7 @@ export const GameWorldHandlers = HttpApiBuilder.group(LeafApi, "gameWorld", (han
               mine: all.find((c) => c.playerId === playerId)?.site ?? null,
               my_outposts: yield* myOutposts(playerId),
               ...(yield* standing(playerId)),
+              stood: yield* claims.stoodOf(playerId),
               ...(yield* relays.housed(playerId)),
               // A founder's gift is paid the first time they ask after their yard was laid again, and said till told.
               ...(yield* founderGift(playerId)),

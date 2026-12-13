@@ -28,21 +28,23 @@ function summed(inside: Uint8Array, w: number, h: number): Int32Array {
 
 /**
  * Where a box of `w` by `h` tiles whose depot is `depot` from its corner lies on a site, its corner in the site's box, or
- * null where none does: wholly inside the outline with `CLEAR` tiles all round; of the places that hold it, within the
+ * null where none does: wholly inside the outline with `clear` tiles all round (`CLEAR`; none on a home the yard stood
+ * on, `SiteRule.home.back`); of the places that hold it, within the
  * box the world gives the site's yard if any does, the one whose depot is nearest the gate, then the furthest north and
  * west.
  */
 export function roomOn(
   site: Pick<SiteGround, "w" | "h" | "inside" | "gate" | "yard">,
   box: { readonly w: number; readonly h: number; readonly depot: readonly [number, number] },
+  clear: number = CLEAR,
 ): { readonly x: number; readonly y: number } | null {
   const { w, h, inside, gate, yard } = site;
   const sum = summed(inside, w, h);
   const at = (px: number, py: number): number => sum[py * (w + 1) + px] ?? 0;
   let best: { x: number; y: number; far: number; mine: boolean } | null = null;
-  for (let y = CLEAR; y + box.h + CLEAR <= h; y++)
-    for (let x = CLEAR; x + box.w + CLEAR <= w; x++) {
-      const [x0, y0, x1, y1] = [x - CLEAR, y - CLEAR, x + box.w + CLEAR, y + box.h + CLEAR];
+  for (let y = clear; y + box.h + clear <= h; y++)
+    for (let x = clear; x + box.w + clear <= w; x++) {
+      const [x0, y0, x1, y1] = [x - clear, y - clear, x + box.w + clear, y + box.h + clear];
       if (at(x1, y1) - at(x0, y1) - at(x1, y0) + at(x0, y0) !== (x1 - x0) * (y1 - y0)) continue;
       const mine =
         yard !== undefined && x0 >= yard[0] && y0 >= yard[1] && x1 <= yard[0] + yard[2] && y1 <= yard[1] + yard[3];

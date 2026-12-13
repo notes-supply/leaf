@@ -9,8 +9,9 @@
  * `["land", id, text | null, refused | null, ms]`, the land's record or why the site cannot carry it, and the
  * milliseconds it took. One job at a time, in the order asked.
  *
- * Asked `["lays", id, site, place, urls, text, lands]` for a member with a yard (its state and the land records it names
- * as `[id, land]` pairs): whether it lays there as the move lays it (`yardLays`, seconds for a large yard). Answers
+ * Asked `["lays", id, site, place, urls, text, lands, stood]` for a member with a yard (its state, the land records it
+ * names as `[id, land]` pairs, and `[w, h]`, the box it left this site with, or null): whether it lays there as the move
+ * lays it (`yardLays`, seconds for a large yard). Answers
  * `["lays", id, why | null, fault]`. Only the last asked is laid: one
  * asked before it, or dropped (`["drop"]`, its card closed), is skipped when its turn comes.
  *
@@ -72,13 +73,14 @@ async function lay(
   place: number,
   urls: readonly string[] | null,
   yard: Yarded,
+  stood: { readonly w: number; readonly h: number } | null,
 ): Promise<void> {
   if (held.wanted !== id) return;
   try {
     const world = await groundOf(urls);
     const y = decode(yard.text, new Map(yard.lands));
     if (held.wanted !== id) return;
-    answer(y === null ? ["lays", id, null, true] : ["lays", id, yardLays(world, site, place, y), false]);
+    answer(y === null ? ["lays", id, null, true] : ["lays", id, yardLays(world, site, place, y, stood), false]);
   } catch (error) {
     console.error(`The site-land worker could not lay a yard on site ${id}`, error);
     held.grounds.clear();
@@ -110,7 +112,7 @@ const answer = workerSide((said) => {
   if (!Array.isArray(said)) return;
   if (said[0] === "drop") held.wanted = null;
   if (said[0] !== "land" && said[0] !== "lays" && said[0] !== "room") return;
-  const [kind, id, raw, place, given, text, lands] = said;
+  const [kind, id, raw, place, given, text, lands, back] = said;
   const [w, h] = [text, lands];
   const site = siteOf(raw);
   const urls = Array.isArray(given) && given.every((u) => typeof u === "string") ? given : null;
@@ -120,6 +122,10 @@ const answer = workerSide((said) => {
     held.last = held.last.then(() => room(id, site, place, urls, w, h));
   else if (typeof text === "string" && isLands(lands)) {
     held.wanted = id;
-    held.last = held.last.then(() => lay(id, site, place, urls, { text, lands }));
+    const stood =
+      Array.isArray(back) && typeof back[0] === "number" && typeof back[1] === "number"
+        ? { w: back[0], h: back[1] }
+        : null;
+    held.last = held.last.then(() => lay(id, site, place, urls, { text, lands }, stood));
   }
 });

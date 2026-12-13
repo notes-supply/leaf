@@ -22,7 +22,9 @@ export {
   type SiteRule,
 } from "./rule.ts";
 export {
+  backTo,
   fits,
+  keptBox,
   type Needs,
   roomy,
   type HomeParts,
@@ -31,6 +33,9 @@ export {
   landParts,
   REGROWN_MOST,
   ruleNeeds,
+  settled,
+  SETTLED_ROOM,
+  settledRefusal,
   siteLand,
   siteLandOr,
   suggestedHome,
