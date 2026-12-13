@@ -176,6 +176,8 @@ const flagOf = (f: (d: KindDef) => unknown): Uint8Array => Uint8Array.from(KIND_
 export const GRADED = flagOf((d) => d.graded);
 export const HOLDS = flagOf((d) => d.holds);
 export const SHUTS = flagOf((d) => d.shuts);
+/** Machines with room for an input beside an outlet. Other pieces keep their own rules for sides. */
+export const FRONT_INPUTS = flagOf((d) => d.ports?.out.length && d.ports.in.some(([, , side]) => side === 0));
 export const CARRIES = flagOf((d) => d.carries);
 /** The kinds with a line's colour, with their line (`LINED`) or alone; and those that hand by ways (ahead, left, right). */
 export const TINTED = flagOf((d) => d.tint);

@@ -16,6 +16,7 @@ import {
   isDir,
   remove,
   setFirst,
+  setFrontInputs,
   setIn,
   setMouth,
   setRecipe,
@@ -167,6 +168,7 @@ interface Carries extends SorterCarries, CrateCarries, PrintCarries, DesignCarri
   /** `was`: for a launch pad, the rocket its card showed it set to, by what it counts as (`kinds/launchpad.ts`). */
   recipe: At & { readonly item: Item | null; readonly was?: Item };
   tipOut: At & { readonly item: Item | null };
+  frontInputs: At & { readonly on: boolean };
   way: At & { readonly way: number; readonly open: boolean };
   first: At & { readonly way: number | null };
   wayIn: At & { readonly way: number; readonly on: boolean };
@@ -468,6 +470,12 @@ export const COMMANDS: { readonly [D in Name]: Spec<D> } = {
     act: (y, a, _coins, no) => (tipOut(y, a.x, a.y, a.item) > 0 ? done() : no("There is nothing to tip out")),
   },
   ...CRATE_COMMANDS,
+  frontInputs: {
+    refused: "cannot_set_inputs",
+    read: (v, f) => (f.spot && typeof v.on === "boolean" ? { do: "frontInputs", on: v.on, ...f.spot } : null),
+    write: (a) => ({ on: a.on, ...spot(a) }),
+    act: (y, a, _coins, no) => (setFrontInputs(y, a.x, a.y, a.on) ? done() : no("That piece has no choice of inputs")),
+  },
   way: {
     refused: "not_a_splitter",
     read: (v, f) =>

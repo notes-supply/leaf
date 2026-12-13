@@ -30,6 +30,20 @@ const machine = (name: string, open: boolean): Scene => ({
   visible: open ? ".clk-slide" : card,
 });
 
+const breaker: Scene = {
+  page: "tour",
+  stage: "input",
+  open: () => `
+    works.close();
+    works.pick(null);
+    const {x, y} = works.where("breaker")[0];
+    works.zoom(8);
+    works.zoom(-2);
+    works.look(x + 1, y + 2);
+  `,
+  visible: canvas,
+};
+
 // Add a card here. Its page is built once on each side and stays open across all widths.
 const scenes: Record<string, Scene> = {
   clock: machine("mill", true),
@@ -43,18 +57,8 @@ const scenes: Record<string, Scene> = {
     visible: ".shr-blocked",
   },
   yard: { page: "works", open: () => "", visible: canvas },
-  input: {
-    page: "tour",
-    stage: "input",
-    open: () => `
-      const {x, y} = works.where("breaker")[0];
-      works.zoom(8);
-      works.zoom(-2);
-      works.look(x + 1, y + 2);
-      works.pick("breaker", 0);
-    `,
-    visible: canvas,
-  },
+  input: breaker,
+  "input-card": breaker,
   home: { page: "tour", stage: "hall", open: () => "works.homeOffer()", visible: ".here-card" },
   offers: {
     page: "tour",
@@ -101,6 +105,9 @@ function build(): void {
 function sideFeed(): F.Yard {
   const y = F.create({ tier: 7, seed: 3 });
   must(y, { do: "build", kind: "breaker", ...near(-5, -1), dir: 0 });
+  // Start both pages with the same breaker from before the choice was available.
+  y.ins[tileNear(-5, -1)] = 0;
+  y.history = [];
   for (const row of [-1, 2]) {
     must(y, { do: "build", kind: "belt", ...near(-3, row + 1), dir: 2 });
     must(y, { do: "build", kind: "belt", ...near(-3, row), dir: 0 });
@@ -151,6 +158,44 @@ const until = (condition: string, what: string): Step => [
   `new Promise((ok,fail)=>{const end=Date.now()+25000;const check=()=>{if(${condition}) ok(true);else if(Date.now()>end) fail(Error("${what}"));else setTimeout(check,50)};check()})`,
 ];
 
+/** Older builds have no control. On builds with the choice, press the pinned card and check both settings. */
+const hasInputs =
+  scene === breaker && Object.hasOwn(await import(join(tree, "packages/factory/src/index.ts")), "EVERY_SIDE");
+function feedSteps(first: boolean): Step[] {
+  const button = (label: string) =>
+    `[...document.querySelectorAll(".k-info.pinned button")].find(b => b.innerText.startsWith("${label}"))`;
+  const press = (label: string): Step[] => [
+    until(button(label), "Missing " + label),
+    [
+      "tapAt",
+      `(() => {
+      const b = ${button(label)};
+      b.scrollIntoView({block:"nearest"});
+      const r = b.getBoundingClientRect();
+      return {x:r.x+r.width/2,y:r.y+r.height/2};
+    })()`,
+    ],
+  ];
+  return [
+    ["tapAt", "(() => {const {x, y} = works.where('breaker')[0]; return works.page(x, y)})()"],
+    until('document.querySelector(".k-info.pinned")', "Breaker did not pin"),
+    ...(hasInputs && first ? press("Take from every side") : []),
+    ...(hasInputs ? [until(button("Close front inputs"), "Front inputs stayed shut")] : []),
+    ["wait", 1400],
+    ...(name === "input-card"
+      ? [
+          ["hoverAt", "({x:1,y:1})"],
+          ["wait", 300],
+        ]
+      : [
+          ["eval", "(works.close(),works.pick('breaker', 0),true)"],
+          ["hoverAt", "(() => {const {x, y} = works.where('breaker')[0]; return works.page(x, y + 3)})()"],
+          ["wait", 300],
+          until("works.state().aim?.why === null", "Cannot place the second breaker"),
+        ]),
+  ];
+}
+
 function steps(view: Scene, at: number, focus = ""): Step[] {
   const ready = standalone
     ? `window.${entry} && window.works`
@@ -177,13 +222,7 @@ function steps(view: Scene, at: number, focus = ""): Step[] {
     ),
     ["eval", "document.fonts.ready.then(()=>true)"],
     ["wait", standalone ? 300 : 1500],
-    ...(view.stage === "input"
-      ? [
-          ["hoverAt", "(() => {const {x, y} = works.where('breaker')[0]; return works.page(x, y + 3)})()"],
-          ["wait", 300],
-          until("works.state().aim?.why === null", "Cannot place the second breaker"),
-        ]
-      : []),
+    ...(view.stage === "input" ? feedSteps(i === 0) : []),
     ["shot", `ui-${w}`],
   ]);
 }

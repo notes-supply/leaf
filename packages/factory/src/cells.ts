@@ -14,7 +14,7 @@ import { boxDesignAt } from "./boxes.ts";
  *   4 out (byte)   8 work (varint)   16 making (byte)   32 turn (byte)   64 what it is set to (byte)
  *   128 span (a byte, `spanByte`), and for a way-in mouth a thing (byte) and its progress (byte) for each tile under
  *   256 a shut crate   512 fuel (byte)   1024 one of the pieces to hand   2048 tint (byte)
- *   4096 a splitter's ways (byte: its shut ways, the way it puts first and its ways in, `packWays`), or a
+ *   4096 a machine's front inputs or a splitter's ways (byte: its shut ways, the way it puts first and its ways in, `packWays`), or a
  *        sorter's right side (the same byte, as the way it puts first)   8192 a grade above 1 (byte)
  *   16384 a kind past 15: its bits above the first byte's four (byte)   32768 a by-product held (byte)
  *   65536 more of its finished thing waiting behind the first (byte, `Holders.more`)
@@ -49,6 +49,7 @@ import {
   BOX,
   CARRIES,
   FIXED,
+  FRONT_INPUTS,
   type Goal,
   isItem,
   keptKind,
@@ -57,6 +58,7 @@ import {
   SPAN_MOST,
   TINTS,
 } from "./tables.ts";
+import { unpackWays } from "./tiles.ts";
 import { KIT } from "./wire.ts";
 import { held, holderOf, type Holders, tunnelOf, type Yard } from "./yard.ts";
 
@@ -505,6 +507,8 @@ function underOnto(y: Yard, i: number, o: KeptPiece): void {
  * `studied`, the research first in line; work only toward what is being made (`workFor`).
  */
 export function keptOnto(y: Yard, i: number, o: KeptPiece, studied: Goal | undefined): void {
+  // Older machines have no ways byte. Keep their front closed until its owner opens it.
+  if (FRONT_INPUTS[o.kind]) y.ins[i] = unpackWays(o.ways ?? 0).ins === 1 ? 1 : 0;
   carriedOnto(y, i, o);
   const r = holderOf(y, i);
   RULES[y.kind[i] ?? NONE]?.onto(KIT, y, i, r, o, studied);

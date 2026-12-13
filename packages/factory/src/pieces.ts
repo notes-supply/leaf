@@ -32,6 +32,7 @@ import { cornerOf, FACING, isBig, OWN, pieceOf, sizeOf } from "./sizes.ts";
 import {
   BELT,
   FIXED,
+  FRONT_INPUTS,
   gradeOf,
   highest,
   isGraded,
@@ -66,7 +67,7 @@ export interface Kept {
    * sorter, 2 where it sends the thing it is set to to its right; with none, it sends it left.
    */
   readonly first?: number;
-  /** For a splitter, its ways out turned to take things in, a bit each as `shut` has them: never a shut way, nor the way put first. */
+  /** For a machine, 1 to take beside its outlets. For a splitter, its ways out turned to take things in, a bit each as `shut` has them: never a shut way, nor the way put first. */
   readonly ins?: number;
   /** For a splitter, its shares, packed (`shares.ts`): never on a shut way nor one turned in; with them, no way is put first. */
   readonly shares?: number;
@@ -88,17 +89,19 @@ export interface Piece extends Kept {
   readonly span: number;
 }
 
-/** A splitter's ways on a tile as one byte (`packWays`), or a sorter's side; 0 for any other piece. */
+/** A piece's settings for its sides as one byte (`packWays`). */
 export const waysOn = (y: Yard, i: number): number => packWays(y.shut[i] ?? 0, y.first[i] ?? 0, y.ins[i] ?? 0);
 
 /** Sets the ways a piece keeps on the tile it stands on, as far as the yard may have them, as its kind says (`Hooks.waysTo`). */
 export function waysTo(y: Yard, i: number, k: Kind, kept: Kept): void {
-  RULES[k]?.waysTo(KIT, y, i, kept);
+  if (FRONT_INPUTS[k]) y.ins[i] = kept.ins ?? 0;
+  else RULES[k]?.waysTo(KIT, y, i, kept);
 }
 
 /** What a record has of what a piece keeps, if that kind of piece may keep it, as its kind says (`Hooks.keeps`); and a clock, for a kind with one. */
 export function keptOf(v: { readonly [K in keyof Kept]?: unknown }, k: Kind): Kept {
-  const kept = RULES[k]?.keeps(KIT, k, v) ?? {};
+  const settings = RULES[k]?.keeps(KIT, k, v) ?? {};
+  const kept = FRONT_INPUTS[k] && v.ins === 1 ? { ...settings, ins: 1 } : settings;
   const c = hasClock(k) ? clockIn(v.clock) : null;
   return c === null || isFull(c) ? kept : { ...kept, clock: c };
 }

@@ -493,6 +493,7 @@ describe("what a yard of tier 10 keeps", () => {
   test("a raised track, a pad set to a dish rocket and a steel hull on a belt: version 12 (launches), read back as itself; with none of tier 10's, as main's tier 9 yard", () => {
     const y = raised(launched(bareYard(32, 30, [27, 25], 11)), ["crates", "nights"]);
     put(y, "launchpad", [14, 14], 0);
+    F.setFrontInputs(y, 14, 14, false); // Keep this fixture at its original save version.
     must(y, { do: "recipe", x: 14, y: 14, item: "dish", was: "testrocket" });
     put(y, "belt", [4, 4], 0);
     y.item[F.at(y, 4, 4)] = STEEL_HULL;

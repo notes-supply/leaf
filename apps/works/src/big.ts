@@ -8,6 +8,7 @@ import {
   DX,
   DY,
   FACING,
+  FRONT_INPUTS,
   isItem,
   NONE,
   OWN,
@@ -110,12 +111,12 @@ export function boxIn(at: Drawn, k: number, d: number, x: number, top: number): 
 }
 
 /** Mark the inputs of a large machine in hand, from the same rotated edges that accept belts. */
-export function inletsOn(g: Painter, art: Art, k: number, d: number, x: number, top: number): void {
+export function inletsOn(g: Painter, art: Art, k: number, d: number, x: number, top: number, ins: number): void {
   const facing = FACING[k]?.[d & 3];
   if (!facing || facing.takes.length === 1 || !facing.outs.length) return;
   for (const [t, sides] of facing.takes.entries()) {
     for (let side = 0; side < 4; side++) {
-      if (!(sides & (1 << side))) continue;
+      if (!(sides & (1 << side)) || (side === d && FRONT_INPUTS[k] && !ins)) continue;
       const arrow = art.m.inlet[side];
       if (!arrow) continue;
       const cx = x + (facing.dx[t] ?? 0) * TILE + 8 + (DX[side] ?? 0) * 8;

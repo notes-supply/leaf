@@ -196,14 +196,7 @@ function refusedBy(k: Kit, y: Yard, i: number, n: Item, also: boolean): string |
  * never takes it, or nothing does. `closed` is the ways shut or turned in, a splitter's own; a sorter
  * says it has none, as its bit in `ins` turns no way in.
  */
-export function nowhere(
-  k: Kit,
-  y: Yard,
-  i: number,
-  n: Item,
-  also = false,
-  closed = (y.shut[i] ?? 0) | (y.ins[i] ?? 0),
-): string {
+export function nowhere(k: Kit, y: Yard, i: number, n: Item, also = false, closed = k.closedOf(y, i)): string {
   const refused = refusedBy(k, y, i, n, also);
   if (refused !== null) return refused;
   if (sendings(k, y, i, n, also).some(({ to }) => fullAndShut(k, y, to)))

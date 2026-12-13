@@ -415,6 +415,7 @@ describe("a yard with tier 7's pieces", () => {
   test("is kept as the version the Leaf of version 10 leaves alone, reads back as itself, and its growers keep their place in their runs", () => {
     const y = yard();
     const { g } = growerIntoBin(y);
+    F.setFrontInputs(y, 6, 5, false); // Keep this fixture at its original save version.
     fill(y, g, CRYSTAL, 4);
     fill(y, g, FEED, 4);
     until(y, 121);

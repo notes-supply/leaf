@@ -522,6 +522,7 @@ describe("a yard with the assembler is a later Leaf's", () => {
       const y = plain();
       learn(y, F.goal("assembler"));
       F.build(y, ASSEMBLER, 20, 10, 0, Infinity);
+      F.setFrontInputs(y, 20, 10, false); // Keep this fixture at its original save version.
       y.history = [];
       return y;
     };

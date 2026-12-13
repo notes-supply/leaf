@@ -63,6 +63,7 @@ export const VERSIONS: Readonly<Record<string, readonly number[]>> = {
     F.DESIGNS,
     F.BOXES,
     F.PRINT_BOXES,
+    F.EVERY_SIDE,
   ],
   cells: [F.VERSION, F.CLOCKED, F.SHARES_KEPT, F.BOXES],
   standing: [1],
@@ -701,6 +702,8 @@ export function partYard(part: Part, land: F.Land = F.LAND): { y: F.Yard; read: 
   });
   if (!did.ok) throw new Error(`a ${part.kind} for ${part.name} does not stand: ${did.why}`);
   const i = F.at(y, x, z);
+  // The original single-part pins predate front inputs. Keep each with only its named part.
+  if (F.FRONT_INPUTS[k]) y.ins[i] = 0;
   // One of the pieces to hand stood here goes back to hand: the part says whether it is one.
   if (y.free[i] === 1) {
     y.free[i] = 0;
@@ -764,6 +767,14 @@ export function cases(seen: Seen): void {
   watch(seen, designedYard(), "designed");
   watch(seen, boxedYard(), "boxed");
   watch(seen, printBoxedYard(), "print-boxed");
+  // Version 34 keeps the full yard with a front input beside the furnace's steel and slag outlets.
+  const machine = fullV9();
+  opened(machine, ["air", "breaker"]);
+  stood(machine, "breaker", -7, -5);
+  machine.holders.mix[F.holderOf(machine, F.at(machine, ...xyOf(machine, -7, -5)))] = 2;
+  stood(machine, "furnace", -7, 6);
+  machine.holders.also[F.holderOf(machine, F.at(machine, ...xyOf(machine, -7, 6)))] = F.item("slag");
+  watch(seen, machine, "front-inputs");
   for (const part of PART_CASES) {
     const { y, read } = partYard(part);
     watch(seen, y, `part-${part.name}`, read);

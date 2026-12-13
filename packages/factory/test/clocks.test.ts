@@ -371,6 +371,7 @@ const clockOn = (y: F.Yard, x: number): F.Clock | null =>
 describe("a clock is kept", () => {
   test("in the yard's bytes, with what it carries, as version 27; a yard with none is kept as before", () => {
     const { y, a } = two();
+    F.setFrontInputs(y, 14, 10, false); // Keep this fixture at its original save version.
     for (let t = 0; t < 7; t++) F.step(y);
     const text = F.encode(y);
     expect(JSON.parse(text).v).toBe(F.CLOCKED);

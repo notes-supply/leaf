@@ -65,6 +65,53 @@ describe("the breaker", () => {
     expect(y.holders.out[rowOf(y, i)]).toBe(F.item("copper"));
   });
 
+  test("a saved breaker with no front inputs waits for its own switch, even after reloading and undoing", () => {
+    const y = yard();
+    breaker(y, 4, 4);
+    breaker(y, 8, 4);
+    for (const x of [4, 8]) {
+      must(y, { do: "frontInputs", x, y: 4, on: false });
+      must(y, { do: "build", kind: "belt", x: x + 2, y: 5, dir: 2 });
+      y.item[F.at(y, x + 2, 5)] = SALVAGE;
+    }
+    y.history = [];
+    const old = F.encode(y);
+    expect(JSON.parse(old).v).toBeLessThan(F.EVERY_SIDE);
+    const back = F.decode(old, y.land);
+    if (!back) throw Error("No saved yard");
+    expect(F.encode(back)).toBe(old);
+    const loads = () => [6, 10].map((x) => back.item[F.at(back, x, 5)]);
+    for (let t = 0; t < 60; t++) F.step(back);
+    expect(loads()).toEqual([SALVAGE, SALVAGE]);
+    must(back, { do: "frontInputs", x: 5, y: 5, on: true });
+    const text = F.encode(back);
+    expect(JSON.parse(text).v).toBe(F.EVERY_SIDE);
+    const again = F.decode(text, y.land);
+    if (!again) throw Error("No reloaded yard");
+    const feeds = () => F.takes(again, F.at(again, 5, 5), F.at(again, 6, 5));
+    expect(feeds()).toBe(true);
+    must(again, { do: "undo", entry: again.history.at(-1)?.id });
+    expect(feeds()).toBe(false);
+    for (let t = 0; t < 60; t++) F.step(back);
+    expect(loads()).toEqual([F.NONE, SALVAGE]);
+  });
+
+  test("blueprint codes keep both input choices through rotation", () => {
+    const y = yard();
+    breaker(y, 4, 4);
+    breaker(y, 8, 4);
+    must(y, { do: "frontInputs", x: 4, y: 4, on: false });
+    must(y, { do: "saveBlueprint", slot: 0, tiles: F.within(y, 4, 4, 9, 5) });
+    const print = y.blueprints[0];
+    if (!print) throw Error("No blueprint");
+    must(y, { do: "pasteBlueprint", slot: 1, code: F.blueprintCode(print) });
+    must(y, { do: "placeBlueprint", slot: 1, x: 12, y: 2, turns: 1 });
+    for (const z of [3, 7]) {
+      expect(F.takes(y, F.at(y, 12, z), F.at(y, 12, z + 1))).toBe(z === 7);
+      expect(F.takes(y, F.at(y, 13, z), F.at(y, 13, z + 1))).toBe(false);
+    }
+  });
+
   test("gives the 20 things of its mix in the table's order, one a run of 6 ticks at grade I, and starts again", () => {
     const y = yard();
     const i = breaker(y, 4, 4);
@@ -262,7 +309,7 @@ describe("a yard keeping tier 5's things", () => {
   test("is kept as the version a Leaf of version 10 leaves alone: a breaker, salvage in a crate", () => {
     const y = yard();
     breaker(y, 4, 4);
-    expect(v(y)).toBe(F.VERSION);
+    expect(v(y)).toBe(F.EVERY_SIDE);
     const crate = beforeReach(F.create({ land: bareLand(30, 12, [], [25, 5]), tier: 4, seed: 1 }));
     must(crate, { do: "build", kind: "crate", x: 4, y: 4, dir: 0 });
     expect(v(crate)).toBe(F.PLACED);
