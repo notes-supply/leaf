@@ -92,7 +92,7 @@ export type Sliced =
       readonly running: Running | null;
     } & Left);
 
-function within(ms: number): () => boolean {
+export function within(ms: number): () => boolean {
   const until = performance.now() + ms;
   let steps = 0;
   return () => steps++ === 0 || (steps & 31) !== 0 || performance.now() < until;

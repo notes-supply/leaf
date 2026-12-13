@@ -122,7 +122,7 @@ const targetOf = (m: Means, job: Job, from: number, was: number): number => {
 const board = Schema.decodeUnknownOption(Schema.fromJsonString(Schema.Struct({ w: Schema.Int, h: Schema.Int })));
 const MAX_BYTES = 1024 * 1024;
 const MAX_TILES = 131_072;
-const fits = (body: string, stood: Stood) =>
+export const fitsHomeSlice = (body: string, stood: Pick<Stood, "text" | "postcard">) =>
   Buffer.byteLength(body) + Buffer.byteLength(stood.text) + Buffer.byteLength(stood.postcard ?? "") <= MAX_BYTES &&
   Option.exists(board(body), ({ w, h }) => w > 0 && h > 0 && w * h <= MAX_TILES);
 
@@ -154,7 +154,7 @@ const slicesOf = (m: Means, catchups: Catchups, c: Catch) =>
             yield* unread(job.lane.played, job.lane.player, stood.rev, stood.text, bodies);
             return true;
           }
-          if (!fits(body, stood)) return false;
+          if (!fitsHomeSlice(body, stood)) return false;
           land = { id: c.home, body };
         }
         const where = { at: asked.toward, text: stood.text, postcard: stood.postcard, due: stood.due };
@@ -193,7 +193,7 @@ const singleHome = Schema.decodeUnknownOption(
   Schema.fromJsonString(Schema.Struct({ land: Schema.String, outposts: empty, routes: empty })),
 );
 
-function homeAlone(state: string, ids: readonly string[]): string | undefined {
+export function homeAlone(state: string, ids: readonly string[]): string | undefined {
   const [id] = ids;
   return ids.length === 1 && id !== undefined && Option.exists(singleHome(state), (home) => home.land === id)
     ? id
