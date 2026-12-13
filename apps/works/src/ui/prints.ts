@@ -36,6 +36,7 @@ import {
   held,
   highest,
   holderOf,
+  HOUSE,
   isBare,
   isDir,
   isFilled,
@@ -103,6 +104,7 @@ import { countedAt } from "../grown.ts";
 import { WORKS_KEYS } from "../keymap.ts";
 import { pageOf } from "../kinds/index.ts";
 import { layout, sendsAllBut, sendsRight } from "../layout.ts";
+import { onRoadTo, stillAsked } from "../outposts/clearing-way.ts";
 import { clerkGoal, mayLineUp, mayQueue, placeOf, queueView } from "../queue.ts";
 import { isSeam, seamAt } from "../seams.ts";
 import { hasShares, sharesOpenedBy, sharesView } from "../shares/shares.ts";
@@ -364,6 +366,8 @@ function standingPrint(i: number, k: Kind): StandingPrint {
     clock: clocks(i, k) ? { ref: clockRef(i), says: `${shown(percentAt(w, i))}%` } : null,
     clocked: clockedPrint(i, k),
     ...sharesOn(i, k),
+    // An outpost's house: what its clearing still asks for, and what the carts bring it.
+    ...(k === HOUSE ? { house: { asks: stillAsked(w), road: onRoadTo(w.site) } } : {}),
     visiting: S.visiting !== null,
   };
 }
@@ -526,6 +530,7 @@ function clearingPrint(id: Plot): ClearingPrint | null {
     given: ALL_ITEMS.flatMap((k) => ((want[k] ?? 0) > 0 ? [[k, filled?.[k] ?? 0, want[k] ?? 0] as const] : [])),
     other: other?.name ?? null,
     cart: w.site !== null,
+    road: w.site !== null && state === "clearing" ? onRoadTo(w.site) : [],
   };
 }
 

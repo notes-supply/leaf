@@ -4,11 +4,12 @@
  * sale. A part of the yard's cards (`cards.ts`).
  */
 import type { Item, Plot } from "@sequoia-leaf/factory";
-import { type Action, type Block, close, type Description, type Row, type Section } from "@sequoia-leaf/kit/card.ts";
+import { type Action, type Block, close, type Description, type Row } from "@sequoia-leaf/kit/card.ts";
 import { amount, el, icon } from "@sequoia-leaf/kit/dom.ts";
 import { coinsText, num, tilesText, whole } from "@sequoia-leaf/kit/say.ts";
 
 import type { RouteHands } from "../kinds/route-card.ts";
+import { type Goods, WAY_SECTION } from "../outposts/clearing-way.ts";
 import { itemRef } from "./refs.ts";
 
 /** A tile with nothing on it that has a card: the stream, or a redwood. */
@@ -70,6 +71,8 @@ export interface ClearingPrint {
   readonly other: string | null;
   /** Whether its goods come by cart from home, into an outpost's house; else they are delivered to the depot. */
   readonly cart: boolean;
+  /** While it is being cleared at an outpost, what the carts bring its house now; else none. */
+  readonly road: Goods;
 }
 
 /** What a button that buys says once it has been pressed: the second press buys. */
@@ -89,6 +92,8 @@ export interface LandHands extends RouteHands {
   refuse(why: string): void;
   /** Gives up the outpost you build on: its house's card, its second press (`outposts/give-up.ts`). */
   giveUp(): void;
+  /** Opens Fika's answer on how an outpost's plot is cleared (`guide/asks.ts`). */
+  how(): void;
 }
 
 export function groundCard(p: GroundPrint, hands: Pick<LandHands, "fell" | "refuse">): Description {
@@ -133,16 +138,12 @@ const clearButton = (plot: Plot, other: string | null, hands: Pick<LandHands, "c
   on: () => (other === null ? void hands.clear(plot) : hands.refuse(`You are clearing ${other} already`)),
 });
 
-/** How an outpost's clearing gets its goods, on a plot's card there: the way from home, a numbered row each step. */
-export const BY_CART: Section = {
-  s: "says",
-  label: "By cart from home",
-  lines: [
-    { text: "1. A loading dock at home" },
-    { text: "2. A cart dock here" },
-    { text: "3. The house, facing it or by a belt" },
-  ],
-};
+/** Opens Fika's answer on how an outpost's plot is cleared, a Show me on each step: on a plot's card there, and the house's. */
+const howButton = (hands: Pick<LandHands, "how">): Action => ({
+  label: "Show me how",
+  look: "wood sm wide",
+  on: () => hands.how(),
+});
 
 /** What a plot's clearing says on its card: what it wants before it is taken on (at an outpost, how its goods come), or that it is being cleared. */
 function clearingBlocks(c: ClearingPrint | null): Block[] {
@@ -162,6 +163,9 @@ const deliveredRow = (c: ClearingPrint | null): Row[] =>
           label: "Delivered",
           things: c.given.map(([k, have, of]) => ({ ref: itemRef(k), note: `${num(have)} of ${num(of)}` })),
         },
+        ...(c.road.length === 0
+          ? []
+          : [{ label: "On the road", things: c.road.map(([k, n]) => ({ ref: itemRef(k), note: whole(n) })) }]),
       ]
     : [];
 
@@ -232,7 +236,7 @@ const seamsRow = (p: PlotPrint): Row[] =>
 
 export function plotCard(
   p: PlotPrint,
-  hands: Pick<LandHands, "buy" | "clear" | "lineUp" | "takeOut" | "refuse">,
+  hands: Pick<LandHands, "buy" | "clear" | "lineUp" | "takeOut" | "refuse" | "how">,
 ): Description {
   const c = p.clearing;
   const open = p.state === "for sale" && !p.visiting;
@@ -254,6 +258,8 @@ export function plotCard(
     label: "In the ground",
     things: p.ground.map(([raw, tiles]) => ({ ref: itemRef(raw), note: tilesText(tiles) })),
   };
+  // At an outpost, until it is cleared, the way its goods come from home.
+  const way = c?.cart === true && c.state !== "cleared";
   const clears =
     lines.length > 0 ? lines : open && c?.state === "to clear" ? [clearButton(p.plot, c.other, hands)] : [];
   return {
@@ -262,8 +268,9 @@ export function plotCard(
     tag: p.why,
     ...plotAside(p),
     blocks: plotBlocks(p, buys),
-    ...(c?.state === "to clear" && c.cart ? { sections: [BY_CART] } : {}),
+    ...(way ? { sections: [WAY_SECTION] } : {}),
     rows: [...deliveredRow(c), ...needs, ...seamsRow(p), ground],
-    actions: buys ? [buyButton(p, hands)] : clears,
+    // Show me how stays first: pressing Clear it or Buy under it leaves nothing pressable where that was.
+    actions: [...(way && !p.visiting ? [howButton(hands)] : []), ...(buys ? [buyButton(p, hands)] : clears)],
   };
 }

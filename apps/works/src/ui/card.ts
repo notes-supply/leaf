@@ -139,6 +139,9 @@ function keepStatusRoom(): void {
 }
 
 /** What a card's buttons do: the page's own tools. */
+/** What a card asks of Fika, the Works' cat (`guide/cat.ts` sets it as the cat is put on the page): its answer to a question, opened. */
+export const catHooks: { answer: (id: string) => void } = { answer: () => undefined };
+
 const HANDS: Hands = {
   act: (a) => !("refused" in doNow(a)),
   turn: (x, y) => void turnAt(x, y),
@@ -162,6 +165,7 @@ const HANDS: Hands = {
   },
   take: (g) => void takeInHand(g),
   giveUp: () => void giveUpHere(said),
+  how: () => catHooks.answer("feed"),
   dockAt: dockView,
   // "Send to…" takes the view to the map to pick a town on, the dock's card put away; or says why not over the dock.
   send: (x, y) => {

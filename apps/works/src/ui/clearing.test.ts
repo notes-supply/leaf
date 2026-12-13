@@ -21,12 +21,13 @@ import { scope } from "@sequoia-leaf/kit/scope.ts";
 import { aPage, Part, press } from "@sequoia-leaf/kit/standin.ts";
 
 import { type FakeLeaf, isRecord, opened, until, useFakeLeaf } from "../../test/fake-leaf.ts";
+import { WAY_SECTION } from "../outposts/clearing-way.ts";
 import { clearLand, lineUpLand } from "../plots.ts";
 import { clerkGoal, lineWith, lineWithout } from "../queue.ts";
 import { S } from "../state.ts";
 import { setTool } from "../tools.ts";
 import { clearingCard, queueCard } from "./clearing.ts";
-import { BY_CART, plotCard, type PlotPrint } from "./land.ts";
+import { plotCard, type PlotPrint } from "./land.ts";
 import { printOf } from "./prints.ts";
 import { nodeRef, plotRef } from "./refs.ts";
 
@@ -66,6 +67,7 @@ const hands = {
   clear: clearLand,
   lineUp: (plot: Plot): boolean => lineUpLand(lineWith(S.world, plot)),
   takeOut: (plot: Plot): boolean => lineUpLand(lineWithout(S.world, plot)),
+  how: () => undefined,
   refuse: (why: string): void => void said.push(why),
 };
 /** The words of a card's blocks. */
@@ -109,14 +111,17 @@ test("a plot to clear: its card says what it wants and its price, and offers Cle
   page.done();
 });
 
-test("a plot to clear at an outpost: its goods go to the house, and its card says how they come by cart from home", async () => {
+test("a plot to clear at an outpost: its goods go to the house, its card tells the way from home, and Show me how stays first", async () => {
   const page = aPage();
   await opened(nine(), 1_000_000);
   const home = card("workings");
   const p = { ...home, clearing: home.clearing && { ...home.clearing, cart: true } };
   expect(bodies(p)[0]).toBe("Clear it: 600 lanterns and 900 pipes, delivered to the house. Then it can be bought.");
-  expect(plotCard(p, hands).sections).toEqual([BY_CART]);
-  expect(plotCard(p, hands).actions?.map((a) => a.label)).toEqual(["Clear it"]);
+  expect(plotCard(p, hands).sections).toEqual([WAY_SECTION]);
+  expect(plotCard(p, hands).actions?.map((a) => a.label)).toEqual(["Show me how", "Clear it"]);
+  // Taken on, Clear it goes and nothing takes its place; Show me how is where it was.
+  const being = { ...p, clearing: p.clearing && { ...p.clearing, state: "clearing" as const } };
+  expect(plotCard(being, hands).actions?.map((a) => a.label)).toEqual(["Show me how"]);
   page.done();
 });
 

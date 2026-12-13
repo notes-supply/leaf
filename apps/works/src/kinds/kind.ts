@@ -11,7 +11,7 @@
  * from its print alone (`cards.test.ts`) and the frame from its own state.
  */
 import type { Dir, Item, Kind, Yard } from "@sequoia-leaf/factory";
-import type { Action, Block, Row, Stat } from "@sequoia-leaf/kit/card.ts";
+import type { Action, Block, Row, Section, Stat } from "@sequoia-leaf/kit/card.ts";
 
 import type { Arms } from "../art/belts.ts";
 import type { Art } from "../art/index.ts";
@@ -101,6 +101,8 @@ export interface LampsAt {
 /** A standing piece's own parts of its card: rows, buttons, blocks over its numbers, and the sentence under its name. */
 export interface Standing {
   readonly rows?: (p: StandingPrint) => Row[];
+  /** Its own sections, after its kind's: the house's way from home. */
+  readonly sections?: (p: StandingPrint) => Section[];
   readonly actions?: (art: Art, p: StandingPrint, hands: Hands) => Action[];
   /** Its buttons after Empty, before those every piece has (Raise, Rotate, ...): for the depot, in place of those. */
   readonly more?: (art: Art, p: StandingPrint, hands: Hands) => Action[];
