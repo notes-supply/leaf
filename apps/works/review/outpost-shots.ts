@@ -511,6 +511,46 @@ const wayHomePlan =
         ]),
   ];
 
+/** Where the Show me of step `n` of Fika's answer is on the screen. */
+const stepAt = (n: number): string =>
+  `(() => { const r = document.querySelectorAll("#catsay .cat-step")[${n}].querySelector("button").getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`;
+/** Where Fika sits, and where the yard's house is (brought into view). */
+const CAT_AT = `(() => { const r = document.querySelector("#cat").getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`;
+const HOUSE_AT = `(({ x, y }) => worksYardTileAt(x + 1, y + 1))(worksPieces("Outpost house")[0])`;
+
+/** The mouse onto a place on the screen, and pressed there. */
+const hoverTap = (at: string, ms = 1_200): Step[] => [["hoverAt", at], wait(300), ["tapAt", at], wait(ms)];
+
+/**
+ * Tester holding an outpost, at it, everything with the mouse: Fika asked how a plot there is cleared (the way in five
+ * steps, a Show me on each); the first step's Show me (the plot's card, Clear it lit), the card's own Show me how, Clear it
+ * pressed (the card while it is cleared), and the house's card (what it still asks for).
+ */
+const clearHowPlan =
+  (outpost: Site): Plan =>
+  (_w, shot) => [
+    does(`worksSeeSite(${outpost.id})`),
+    wait(3_000),
+    ...hoverTap(buttonAt("Build here"), 7_000),
+    CLOSE_CARD,
+    wait(500),
+    ...hoverTap(CAT_AT, 600),
+    ...hoverTap(buttonAt("clear a plot at my outpost?"), 800),
+    shot("fika"),
+    ...hoverTap(stepAt(0), 2_000),
+    shot("plot"),
+    ...hoverTap(buttonAt("Show me how"), 800),
+    shot("plot-how"),
+    ["key", "Escape"],
+    wait(500),
+    ...hoverTap(buttonAt("Clear it"), 2_500),
+    shot("plot-clearing"),
+    ["key", "Escape"],
+    wait(500),
+    ...hoverTap(HOUSE_AT, 1_500),
+    shot("house"),
+  ];
+
 /** Where the visible button whose words are exactly `text` is on the screen: the last of them. */
 const exactAt = (text: string): string =>
   `(() => { const b = [...document.querySelectorAll("button")].findLast((b) => b.innerText.trim() === ${JSON.stringify(text)} && b.getBoundingClientRect().width > 0); const r = b.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`;
@@ -1010,6 +1050,14 @@ if (stagings.has("pay")) {
 }
 if (stagings.has("wayhome"))
   await shoot(site, "wayhome", wayHomePlan(held), async (base) => {
+    await stage(base, "works", [{ text: TESTER }]);
+    await takeHome(base);
+    await stage(base, "town", [{ coins: 1_000_000 }]);
+    const said = await stage(base, "world", [{ outpost: held.id, price: FIRST }]);
+    if (!isRecord(said) || said.is !== "done") throw new Error(`no outpost taken: ${JSON.stringify(said)}`);
+  });
+if (stagings.has("clearhow"))
+  await shoot(site, "clearhow", clearHowPlan(held), async (base) => {
     await stage(base, "works", [{ text: TESTER }]);
     await takeHome(base);
     await stage(base, "town", [{ coins: 1_000_000 }]);

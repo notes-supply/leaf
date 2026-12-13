@@ -17,6 +17,7 @@ import {
   cartEvery,
   CARTS_FIRST,
   cartsMost,
+  clearingState,
   CLOCK_LEAST,
   clockOpenedBy,
   drawAt,
@@ -425,9 +426,13 @@ const feed: Ask = {
     if (o === null) return { lines: [], show: null };
     const asks = stillAsked(o);
     const road = onRoadTo(S.home, o.site);
-    // The plot being cleared, else the nearest for sale: its card has Clear it.
+    // The plot being cleared, else the nearest for sale that is cleared before it is bought: its card has Clear it.
     const being = o.land.plots.find((p) => p.plot === o.clearing?.plot)?.name;
-    const plot = landForSale(o).find((p) => being === undefined || p.name === being);
+    const toClear = (name: string): boolean => {
+      const p = o.land.plots.find((q) => q.name === name);
+      return p !== undefined && clearingState(o, p.plot) === "to clear";
+    };
+    const plot = landForSale(o).find((p) => (being === undefined ? toClear(p.name) : p.name === being));
     const dock = loadingDock(S.home);
     const free = dock >= 0 && routeAt(S.home, dock, true) === null;
     return {
