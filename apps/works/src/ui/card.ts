@@ -433,6 +433,7 @@ export function refreshCard(): void {
  */
 export function followCards(pan: (dx: number, dy: number) => void): void {
   let was = -1;
+  let returnView: (() => void) | undefined;
   const own = scope();
   watch(() => {
     // Pinning a hovered piece adds its buttons without changing its print.
@@ -441,11 +442,13 @@ export function followCards(pan: (dx: number, dy: number) => void): void {
     const now = S.picked;
     if (now === was) return;
     was = now;
+    if (now < 0) returnView?.();
+    returnView = undefined;
     if (now < 0) return;
     sfx.tap();
     own.frame(() => {
       const sheet = document.querySelector(".k-info.sheet");
-      if (!sheet || S.picked < 0) return;
+      if (!sheet || S.picked !== now) return;
       const ref = partnerOf(S.world, S.picked) < 0 ? undefined : tileRef(S.picked);
       const short = cut(sheet);
       if (!short && !ref) return;
@@ -464,7 +467,20 @@ export function followCards(pan: (dx: number, dy: number) => void): void {
         if (!short && first >= top && last <= floor && (last <= r.top || first >= r.bottom)) return;
         y = last - first + sheetMinimum(r.height, window.innerHeight) + GAP <= floor - top ? first : other.y;
       }
+      const cam = S.cam;
+      const before = cam.y;
       pan(0, top - y);
+      // When the order returns it would cover the piece we just lifted.
+      // Put it back unless the player has moved, zoomed or changed yards.
+      if (!other && before !== cam.y && style.getPropertyValue("--sheet-top") === style.getPropertyValue("--toph")) {
+        const { x, y: lifted } = cam;
+        const { z, dpr, w, h } = S.view;
+        returnView = () => {
+          if (cam !== S.cam || cam.x !== x || cam.y !== lifted) return;
+          if (z === S.view.z && dpr === S.view.dpr && w === S.view.w && h === S.view.h)
+            pan(0, ((lifted - before) * z) / dpr);
+        };
+      }
       moveCard(canvasCard, box());
     });
   });
