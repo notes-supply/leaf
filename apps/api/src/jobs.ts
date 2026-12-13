@@ -1,5 +1,5 @@
 import { DEFAULT_RULES, RULE_CHANGES } from "@sequoia-leaf/core";
-import { Cause, Clock, type Duration, Effect, Layer, Match, Option, Ref, Schedule } from "effect";
+import { Cause, Clock, type Duration, Effect, Latch, Layer, Match, Option, Ref, Schedule } from "effect";
 
 import { runAchievementSync } from "./achievements/run.ts";
 import { Visits } from "./activity/visits.ts";
@@ -194,10 +194,15 @@ export const scheduledSweeps = <T, R = never>(
   Effect.gen(function* () {
     yield* Effect.sleep("1 minute");
     if (relay) {
-      // Let the first land worker close before tending starts the catch-up pool.
-      // Later sweeps keep their own clocks.
-      yield* relay;
-      yield* Effect.forkChild(Effect.forever(Effect.delay(relay, RELAY_EVERY)));
+      // Give the land worker a minute to close before tending starts the catch-up pool.
+      // Only the wait expires. The re-lay keeps running on its own schedule.
+      const firstDone = yield* Latch.make(false);
+      yield* relay.pipe(
+        Effect.andThen(firstDone.open),
+        Effect.andThen(Effect.forever(Effect.delay(relay, RELAY_EVERY))),
+        Effect.forkChild,
+      );
+      yield* Effect.timeoutOption(firstDone.await, "1 minute");
     }
     yield* Effect.repeat(tend, Schedule.spaced(TEND_EVERY));
   });

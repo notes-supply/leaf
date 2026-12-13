@@ -53,6 +53,25 @@ describe("the scheduled sweeps", () => {
     expect(tends).toEqual([68_000, 78_000, 88_000]);
   });
 
+  it("starts tending after a minute of waiting and lets the slow re-lay finish", async () => {
+    const starts: number[] = [];
+    const finishes: number[] = [];
+    const tends: number[] = [];
+    await Effect.runPromise(
+      Effect.gen(function* () {
+        const relay = recordSweep(starts).pipe(
+          Effect.andThen(Effect.sleep("75 seconds")),
+          Effect.andThen(recordSweep(finishes)),
+        );
+        yield* Effect.forkChild(scheduledSweeps(recordSweep(tends), relay));
+        yield* TestClock.adjust("146 seconds");
+      }).pipe(Effect.provide(TestClock.layer())),
+    );
+    expect(tends).toEqual([120_000, 130_000, 140_000]);
+    expect(finishes).toEqual([135_000]);
+    expect(starts).toEqual([60_000, 145_000]);
+  });
+
   it("starts tending after one minute when the world is closed", async () => {
     const tends: number[] = [];
     await Effect.runPromise(
