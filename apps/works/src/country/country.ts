@@ -319,7 +319,7 @@ export function countryUi(root: HTMLElement, out: CountryOut): { draw(s: Shown):
     el(
       "button",
       TONE[b.tone],
-      { type: "button", disabled: state.busy && !("go" in b.does), onclick: () => press(b.does) },
+      { type: "button", disabled: b.off === true || (state.busy && !("go" in b.does)), onclick: () => press(b.does) },
       b.label,
     );
 
@@ -414,15 +414,35 @@ export function countryUi(root: HTMLElement, out: CountryOut): { draw(s: Shown):
     const picking = state.shown?.pick != null;
     state.shown = s;
     const status = statusOf(s);
-    const goHome = status.goHome;
+    const { goHome, buildAtHome } = status;
+    // Each kept in its place, greyed where it does not apply (`Status`).
     const home = [
       ...(goHome === null
         ? []
-        : [el("button", "k-btn sm", { type: "button", onclick: () => out.go(goHome) }, icon("home"), "Go home")]),
+        : [
+            el(
+              "button",
+              "k-btn sm",
+              { type: "button", disabled: goHome.off, onclick: () => out.go(goHome.node) },
+              icon("home"),
+              "Go home",
+            ),
+          ]),
       // Each outpost of yours, one press away from anywhere on the map, as home is.
       ...status.goOutposts.map((o) =>
-        el("button", "k-btn sm", { type: "button", onclick: () => out.go(o.node) }, `Go to ${o.name}`),
+        el("button", "k-btn sm", { type: "button", disabled: o.off, onclick: () => out.go(o.node) }, `Go to ${o.name}`),
       ),
+      // Holding an outpost, the way back to building at home, from anywhere on the map.
+      ...(buildAtHome === null
+        ? []
+        : [
+            el(
+              "button",
+              "k-btn sm green",
+              { type: "button", disabled: buildAtHome.off, onclick: () => out.home() },
+              "Build at home",
+            ),
+          ]),
     ];
     const pick = s.pick;
     // While picking, the line and the card are made again only when they change: a button the keys or the mouse are

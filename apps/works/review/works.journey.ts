@@ -259,7 +259,7 @@ async function find(j: Journey): Promise<void> {
   await j.until("gate in view", `${scale}>=16`);
 }
 
-async function switchYard(j: Journey, label: "Build here" | "Home"): Promise<void> {
+async function switchYard(j: Journey, label: "Build here" | "Build at home"): Promise<void> {
   const old = await j.point(box);
   // Move from the point on the map across to the button before pressing it.
   const to = await j.point(centre(button(label, dock)));
@@ -279,7 +279,7 @@ async function switchYard(j: Journey, label: "Build here" | "Home"): Promise<voi
 async function selectGate(j: Journey): Promise<void> {
   const at = await j.point(gate);
   await j.input("tap", at.x, at.y);
-  await j.until("your outpost", `(${button("Home", dock)})||(${button("Build here", dock)})`);
+  await j.until("your outpost", `(${button("Build at home", dock)})||(${button("Build here", dock)})`);
 }
 
 async function ride(j: Journey): Promise<void> {
@@ -288,7 +288,7 @@ async function ride(j: Journey): Promise<void> {
   await j.until("view followed the trap", `${scale}>=16`);
   await Bun.sleep(800);
   await switchYard(j, "Build here");
-  await switchYard(j, "Home");
+  await switchYard(j, "Build at home");
 }
 
 export async function visit(j: Journey): Promise<void> {
@@ -311,7 +311,7 @@ export async function visit(j: Journey): Promise<void> {
       ["Drag to four corners from the outpost", () => corners(j)],
       ["N frames the country", () => map(j, true)],
       ["Select the gate", () => selectGate(j)],
-      ["Home", () => switchYard(j, "Home")],
+      ["Build at home", () => switchYard(j, "Build at home")],
       ["Laptop viewport for the ride", () => j.input("size", 1440, 900)],
       ["Map again", () => map(j, true)],
       ["Select the gate to ride there", () => selectGate(j)],

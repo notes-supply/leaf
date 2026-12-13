@@ -1,0 +1,10 @@
+{
+  "id": "build-at-home-button",
+  "at": "2026-12-13T18:11Z",
+  "title": "a way home from your outpost",
+  "lines": [
+    "holding an outpost, the map's line now has Build at home, so you can get back to your home yard from anywhere.",
+    "your home's card has Build here too, and the outpost's old Home button is now called Build at home.",
+    "buttons on the cards and the line stay put now and grey out when they don't apply."
+  ]
+}
