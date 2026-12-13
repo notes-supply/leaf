@@ -31,6 +31,7 @@ import { standingIn } from "../yours.ts";
 import { abroadBar, trapWords } from "./abroad.ts";
 import { foldedCard } from "./folds.ts";
 import { goalPicture, nodeKind, wantsShort } from "./goal.ts";
+import { noticeTip, unreadNotices } from "./notes.ts";
 import { closePanel, openPanel, type PanelId, togglePanel } from "./panels.ts";
 import { $, button, iconButton, pic, shows, when, type YardIcon, yardIcon } from "./parts.ts";
 import { orderRef } from "./refs.ts";
@@ -239,6 +240,7 @@ const saidLine = (is: Next["is"] | undefined, line: string): HTMLElement =>
  * which is open or nudged.
  */
 export const booksPrint = () => ({
+  notices: unreadNotices(),
   ready: readyCount(S.world),
   open: takeable().length,
   study: studiable().length,
@@ -281,6 +283,7 @@ export function bookNames(
   title: (id: PanelId) => string,
 ): Map<PanelId | "yard", string> {
   return new Map<PanelId | "yard", string>([
+    ["notices", said(title("notices"), p.notices, "unread")],
     ["orders", said(title("orders"), p.ready, "ready")],
     ["board", title("board")],
     ["tier", said(title("tier"), p.open, "to take")],
@@ -335,7 +338,16 @@ function bookButtons(): () => void {
     () => trapNow()?.tip ?? "",
   );
   host.append(trapBtn, bordersBtn, bareButton());
+  const mail = iconButton("wood pip", icon("mail"), "Notices", () => togglePanel("notices"));
+  mail.dataset.book = "notices";
+  mail.setAttribute("aria-live", "polite");
+  tip(mail, () => "Notices", noticeTip);
+  books.set("notices", mail);
+  titles.set("notices", () => "Notices");
+  if (!S.visiting) host.append(mail);
   return shows(booksPrint, (p) => {
+    set(mail, p.notices > 0 ? String(p.notices) : null);
+    mail.classList.toggle("wood", !p.notices);
     set(ordersBtn, p.ready > 0 ? String(p.ready) : null);
     set(tierBtn, p.open > 0 ? String(p.open) : null);
     set(researchBtn, p.study > 0 ? String(p.study) : null);

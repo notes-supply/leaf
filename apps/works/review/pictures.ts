@@ -46,6 +46,7 @@ const breaker: Scene = {
 
 // Add a card here. Its page is built once on each side and stays open across all widths.
 const scenes: Record<string, Scene> = {
+  notices: { page: "works", stage: "free", open: () => "", visible: canvas },
   "first-home": { page: "works", stage: "first", open: () => "", visible: ".c-dock button" },
   depot: {
     page: "tour",
@@ -281,6 +282,9 @@ function steps(view: Scene, at: number, focus = ""): Step[] {
     ),
     ["eval", "document.fonts.ready.then(()=>true)"],
     ["wait", standalone ? 300 : 1500],
+    ...(name === "notices"
+      ? [until('document.querySelector("#banner:not([hidden]),[data-book=notices][data-n]")', "No Outposts notice")]
+      : []),
     ...(view.stage === "input" ? feedSteps(i === 0) : []),
     ...(view.stage === "bench" ? turnBench() : []),
     ...(view.stage === "depot"
