@@ -7,3 +7,6 @@ data
 *.md
 **/dist
 **/review
+
+# Local operator commands are never run by the server.
+apps/api/scripts/leaf-*.py
