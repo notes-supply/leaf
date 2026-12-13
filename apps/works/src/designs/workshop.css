@@ -25,6 +25,9 @@
 .ws-context,
 .ws-options,
 .ws-tools,
+.ws-finish,
+.ws-result,
+.ws-next,
 .ws-dock {
   display: flex;
   align-items: center;
@@ -120,8 +123,40 @@
 }
 .ws-options:empty,
 .ws-count:empty,
+.ws-saved .ws-head > .k-btn:last-child,
+.ws-saved .ws-price,
+.ws-saved .ws-context,
+.ws-saved .ws-dock,
 .ws-more[hidden] {
   display: none;
+}
+.ws-finish {
+  justify-self: center;
+  justify-content: center;
+  max-width: 100%;
+  margin-bottom: var(--bottom);
+  flex-wrap: wrap;
+  gap: var(--k-group-gap);
+}
+.ws-result {
+  flex-direction: column;
+  align-items: flex-start;
+  max-width: calc(100vw - 120px);
+}
+.ws-result b {
+  color: var(--k-gold);
+  font: var(--f-name);
+}
+.ws-mini canvas {
+  width: 60px;
+  height: auto;
+}
+.ws-yield canvas {
+  width: calc(var(--u) * 8);
+  height: auto;
+}
+.ws-next .k-btn {
+  min-height: 42px;
 }
 .ws-stage {
   position: relative;
@@ -293,6 +328,20 @@
   }
 }
 @media (max-width: 520px) {
+  .ws-finish,
+  .ws-next .k-btn {
+    font-size: 16px;
+  }
+  .ws-finish {
+    gap: 5px;
+    padding: 5px;
+  }
+  .ws-mini canvas {
+    width: 38px;
+  }
+  .ws-result b {
+    font-size: 19px;
+  }
   .ws-price {
     display: none;
   }
@@ -359,11 +408,9 @@
 }
 @keyframes ws-enter {
   0% {
-    opacity: 0.3;
-    clip-path: inset(42% 42%);
+    clip-path: inset(0 46%);
   }
   100% {
-    opacity: 1;
     clip-path: inset(0);
   }
 }

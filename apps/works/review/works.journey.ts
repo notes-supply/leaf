@@ -130,23 +130,44 @@ async function workshop(j: Journey): Promise<void> {
   await j.until("the Designs review flag", 'new URL(win.location.href).searchParams.has("designs")');
   await j.press("Designs");
   await j.press("New factory");
+  await j.until("working floor", button("Try a gear line"));
+  await j.until("doors fully open", 'document.querySelector(".workshop")?.getAnimations().length === 0');
+  await j.picture("ui-workshop-empty");
   await j.press("Try a gear line");
   await j.until("a gear leaving the test line", 'document.querySelector(".ws-count canvas")');
   await j.picture("ui-workshop");
+  await j.press("Pause test");
+  await j.press("Resume test");
   await j.press("Save design");
-  const place = '[...document.querySelectorAll(".dsg-acts button")].find(b => b.innerText.startsWith("Place"))';
+  const place = '[...document.querySelectorAll(".ws-finish button")].find(b => b.innerText.startsWith("Place"))';
   await j.until("Leaf measured the design", place, 30000);
+  await j.picture("ui-workshop-ready");
   await j.press("Place", place);
   const x = Math.round(960 - Number(await j.read(scale)) * 4);
   await j.input("tap", x, 520);
   await j.input("key", "Escape");
   await j.input("tap", x, 520);
   await j.press("Step inside", button("Step inside", ".k-info-acts button"));
+  await j.until(
+    "live yard status in the workshop",
+    'document.querySelector(".ws-hint")?.innerText.startsWith("Outside")',
+  );
+  await j.press("Fit", button("Fit", ".ws-zoom button"));
+  await j.press("Line", button("Line", ".ws-zoom button"));
+  await j.press("More", button("More", ".ws-dock button"));
+  await j.until("workshop drawer", button("Mill", ".ws-more button"));
+  await j.input("key", "Escape");
   await j.press("Belt", button("Belt", ".ws-tools button"));
   const at = await j.point(centre('document.querySelector(".ws-stage")'));
-  await j.input("tap", at.x - 100, at.y + 100);
+  await j.input("down", at.x - 260, at.y + 180);
+  await j.input("move", at.x - 160, at.y + 180);
+  await j.input("move", at.x + 120, at.y + 245);
+  await j.picture("ui-workshop-run");
+  await j.input("up", at.x + 120, at.y + 245);
   await j.until("edit can be undone", button("Undo", ".workshop button:enabled"));
+  await j.until("the original is kept", button("Save copy", ".ws-head button:enabled"));
   await j.press("Undo", button("Undo", ".workshop button"));
+  await j.until("one undo returns to the saved design", button("Place", ".ws-head button:enabled"));
   await j.press("Leave");
   await j.until("returned to the yard", '!document.querySelector(".workshop")');
 }

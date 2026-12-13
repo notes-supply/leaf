@@ -2,6 +2,7 @@
  * The yard keeps running behind it. Save is the only command it can send. */
 import * as F from "@sequoia-leaf/factory";
 import { amount, el, lessMotion, pic, replay } from "@sequoia-leaf/kit/dom.ts";
+import { exact } from "@sequoia-leaf/kit/say.ts";
 import { scope } from "@sequoia-leaf/kit/scope.ts";
 import { clamp, makeCanvas, type Pt } from "@sequoia-leaf/kit/util.ts";
 
@@ -17,6 +18,7 @@ import { S, toolHooks } from "../state.ts";
 import { button, yardIcon } from "../ui/parts.ts";
 import { doNow } from "../yard.ts";
 import { camera } from "./camera.ts";
+import { finish } from "./finish.ts";
 import { amended, atPiece, beltRun, preview } from "./layout.ts";
 import { type Cursor, painter } from "./room.ts";
 
@@ -41,7 +43,7 @@ function example(x: number, y: number): F.Piece[] {
   ];
 }
 
-export function workshop(art: Art, original: F.Design | null, returnToYard: (place?: number) => void): void {
+export function workshop(art: Art, original: F.Design | null, returnToYard: (place?: number) => void, from?: Pt): void {
   const { open } = S.world;
   const room = open.designs;
   if (!room || S.inWorkshop) return;
@@ -53,8 +55,8 @@ export function workshop(art: Art, original: F.Design | null, returnToYard: (pla
   // Set short designs under the wheel. The rest of the floor extends south.
   const bay = Math.min(h, Math.max(14, (original?.h ?? 0) + 2));
   let pieces = original ? F.inside(original, w, bay) : [];
-  const initial = pieces;
-  const placeable = original && F.boxWhy(original) === null;
+  let initial = pieces;
+  let kept = original;
   const firstTrial = F.testInterior(open, pieces, tall);
   if (typeof firstTrial === "string") return toolHooks.said(firstTrial);
   let trial = firstTrial;
@@ -63,7 +65,7 @@ export function workshop(art: Art, original: F.Design | null, returnToYard: (pla
   const life = scope();
   const controls = life.turns();
   letGo();
-  const person = new Character(w * 8 - 36, Math.min(h - 0.5, 10.5) * TILE, idle, {
+  const person = new Character(w * 8 - 52, Math.min(h - 0.5, 11) * TILE, idle, {
     step: idle,
     pullUp: idle,
     bump: idle,
@@ -88,9 +90,10 @@ export function workshop(art: Art, original: F.Design | null, returnToYard: (pla
   let greeted = false;
   let counted = "";
   let lag = 0;
+  let finishing = false;
 
   const leave = button("wood sm", ["Leave"], () => {
-    if (pieces !== initial && !confirm) {
+    if (!finishing && pieces !== initial && !confirm) {
       confirm = true;
       leave.textContent = "Discard?";
       hint.textContent = "Leave without saving? Press Discard or keep building.";
@@ -99,17 +102,36 @@ export function workshop(art: Art, original: F.Design | null, returnToYard: (pla
     }
     life.close();
   });
+  function exit(place?: number) {
+    life.close();
+    returnToYard(place);
+  }
   const save = button("sm", [], () => {
-    if (original && placeable && pieces === initial) {
-      life.close();
-      returnToYard(original.id);
-      return;
-    }
+    if (kept && !F.boxWhy(kept) && pieces === initial) return exit(kept.id);
     const did = doNow({ do: "saveInterior", layout: pieces, tall });
     if ("refused" in did) return refuse(did.why);
     yardSfx.plan();
-    life.close();
-    returnToYard();
+    const plan = F.designOf(S.home, S.home.designsMade);
+    if (!plan || S.alone) return exit();
+    pick("Walk");
+    finishing = true;
+    root.classList.add("ws-saved");
+    const run = life.child();
+    const panel = finish(run, art, plan, exit, (d) => {
+      run.close();
+      root.classList.remove("ws-saved");
+      finishing = false;
+      if (d) {
+        kept = d;
+        initial = pieces;
+        history.length = 0;
+      }
+      refresh();
+      root.focus();
+    });
+    run.hold(() => panel.remove());
+    root.append(panel);
+    root.focus();
   });
   const price = el("span", "ws-price");
   const goods = original
@@ -195,7 +217,6 @@ export function workshop(art: Art, original: F.Design | null, returnToYard: (pla
   document.body.append(root);
   root.focus();
   life.hold(() => root.remove());
-  const lens = camera(life, stage, view.c, original ?? { w: 5, h: 4 });
   function refuse(why: string) {
     hint.textContent = why;
     if (!lessMotion()) replay(hint, "ws-no");
@@ -294,13 +315,29 @@ export function workshop(art: Art, original: F.Design | null, returnToYard: (pla
     yardSfx.turn();
     refresh();
   }
+  function outsideStatus() {
+    if (!from || !original || kept !== original || pieces !== initial) return "";
+    const y = S.world;
+    const i = F.pieceOf(y, F.at(y, from.x, from.y));
+    if (F.boxDesignAt(y, i) !== original.id) return "The Factory has moved.";
+    const clock = F.clockAt(y.holders, F.holderOf(y, i));
+    const status = F.status(y, i);
+    const speed = clock ? exact((clock.n * 100) / clock.d) : "100";
+    return "Outside · " + speed + "% · " + (status?.state === "working" ? "Running" : (status?.line ?? "Idle"));
+  }
+  if (from)
+    life.every(500, () => {
+      if (finishing || confirm || inspect || tool !== "Walk" || normalised) return;
+      const line = outsideStatus();
+      if (line && hint.textContent !== line) hint.textContent = line;
+    });
   /** The test is disposable. Editing the plan always starts a fresh count with full supplies. */
   function refresh(): void {
     confirm = false;
     leave.textContent = "Leave";
-    const place = placeable && pieces === initial;
-    save.textContent = place ? "Place" : original ? "Save copy" : "Save design";
-    save.disabled = !pieces.length || (pieces === initial && !place && !normalised);
+    const place = kept && F.boxWhy(kept) === null && pieces === initial;
+    save.textContent = place ? "Place" : kept ? "Save copy" : "Save design";
+    save.disabled = !pieces.length || (pieces === initial && !place && !(normalised && kept === original));
     undo.disabled = !history.length;
     const cost = F.piecesPrice({ pieces: pieces.filter((p) => p.kind !== F.CRATE) });
     price.replaceChildren(el("span", "ws-cost", { text: "To place" }), amount("coin", cost));
@@ -326,15 +363,15 @@ export function workshop(art: Art, original: F.Design | null, returnToYard: (pla
       } else hint.textContent = label(p.kind) + " · " + (F.status(y, i)?.line ?? "");
     } else if (tool === "Walk") {
       hint.textContent =
-        normalised && !history.length
+        normalised && kept === original && !history.length
           ? "Boosted machines run at 100% in this copy. Your original is unchanged."
           : pieces.length
-            ? "Tap to walk or inspect · Drag to look around"
+            ? outsideStatus() || "Tap to walk or inspect. Drag to pan."
             : "Start with a working line or build your own.";
       if (!pieces.length)
         options.append(
           button("sm", [pic(art.item(gear)), "Try a gear line"], () => {
-            const line = example(Math.floor(w / 2) - 1, 6);
+            const line = example(Math.floor(w / 2) - 1, 7);
             if (change(line, true, line)) {
               paused = false;
               showRun();
@@ -403,7 +440,7 @@ export function workshop(art: Art, original: F.Design | null, returnToYard: (pla
     if (!p) return;
     if (F.hasClock(p.kind) && open.underclock) {
       const percent = p.clock ? (p.clock.n * 100) / p.clock.d : 100;
-      const clock = button("wood sm", [yardIcon("dial"), +percent.toFixed(2) + "%"], () => {
+      const clock = button("wood sm", [yardIcon("dial"), exact(percent) + "%"], () => {
         const n = [75, 50, 25].find((slower) => slower < percent) ?? 100;
         alter({ ...p, clock: { n, d: 100 } });
       });
@@ -413,6 +450,7 @@ export function workshop(art: Art, original: F.Design | null, returnToYard: (pla
     options.append(button("sm", ["Done"], () => pick("Walk")));
   }
   refresh();
+  const lens = camera(life, stage, view.c, original ?? { w: 5, h: 4 });
 
   function use({ x, y }: Pt) {
     const yard = trial.yard;
@@ -429,6 +467,10 @@ export function workshop(art: Art, original: F.Design | null, returnToYard: (pla
     }
     if (i < 0) return;
     const was = atPiece(yard, pieces, i);
+    if (finishing) {
+      person.goTo(solid, x * TILE + 8, y * TILE + 10, squaresOf(w, h));
+      return;
+    }
     if (tool === "Walk") {
       inspect = was;
       refresh();
@@ -537,6 +579,10 @@ export function workshop(art: Art, original: F.Design | null, returnToYard: (pla
       keys.add(key);
       steering();
       if (e.repeat) return;
+      if (finishing) {
+        if (key === "escape") leave.click();
+        return;
+      }
       if (key === "escape") {
         e.preventDefault();
         if (!more.hidden) closeDrawer();

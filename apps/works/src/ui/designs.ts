@@ -33,7 +33,7 @@ export interface DesignsPrint {
 
 /** What the card's buttons do. */
 export interface DesignHands {
-  inside(id: number | null): void;
+  inside(id: number | null, from?: { x: number; y: number }): void;
   place(id: number): void;
   forget(id: number): void;
   /** Puts a refused save's row away. */

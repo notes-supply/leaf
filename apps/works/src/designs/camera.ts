@@ -8,6 +8,14 @@ import { FOOT, SIDE, TOP } from "../art/workfloor.ts";
 
 const roundDown = (n: number) => Math.floor(n * 4) / 4;
 
+/** Leave space for the signs beyond the outer hatches. A larger line can extend
+ * past a phone's edges, where Fit still shows the whole floor at once. */
+export function openingZoom(w: number, h: number, line: { w: number; h: number }) {
+  const across = Math.max(10, line.w + 5) * TILE;
+  const visible = Math.max(12, line.h + 4) * TILE;
+  return clamp(roundDown(Math.min(h / (visible + 85), w / across)), 1.5, 5);
+}
+
 export function camera(life: Scope, stage: HTMLElement, canvas: HTMLCanvasElement, line: { w: number; h: number }) {
   const width = canvas.width - SIDE * 2;
   const height = canvas.height - TOP - FOOT;
@@ -31,10 +39,7 @@ export function camera(life: Scope, stage: HTMLElement, canvas: HTMLCanvasElemen
   const whole = () => Math.min(sw / (width + 24), sh / (height + TOP + 28));
   function fit(everything: boolean): void {
     all = everything;
-    const visible = Math.max(12, line.h + 4) * TILE;
-    const across = Math.max(10, line.w + 5) * TILE;
-    const ratio = Math.min(sh / (visible + 85), sw / across);
-    zoom = all ? whole() : clamp(roundDown(ratio), Math.min(2, sw / 160), 5);
+    zoom = all ? whole() : openingZoom(sw, sh, line);
     x = width / 2;
     y = all ? (height + 28 - TOP) / 2 : sh / zoom / 2 - 85;
     position();

@@ -190,7 +190,7 @@ const HANDS: Hands = {
   clock: clockNode,
   shares: sharesNode,
   design: {
-    inside: (id) => void stepInside(id),
+    inside: (id, from) => void stepInside(id, from),
     place: placeDesign,
     forget: (id) => void forgetDesign(id),
     putAway: putAwayRefused,
@@ -200,14 +200,14 @@ const HANDS: Hands = {
 /** The art the cards are drawn with, once the page has it (`initCard`). */
 const drawn: { art: Art | null } = { art: null };
 
-async function stepInside(id: number | null): Promise<void> {
+async function stepInside(id: number | null, from?: { x: number; y: number }): Promise<void> {
   const { workshop } = await import("../designs/workshop.ts");
   if (S.visiting !== null || !drawn.art || !designsLit(S.world)) return;
   const design = id === null ? null : designsOf(S.world).find((d) => d.id === id);
   if (design === undefined) return;
   closeCard();
   setTool(null);
-  workshop(drawn.art, design, (place) => (place === undefined ? openDesigns() : placeDesign(place)));
+  workshop(drawn.art, design, (place) => (place === undefined ? openDesigns() : placeDesign(place)), from);
 }
 
 /** What a row of a list shows of a thing, from its print: its name and picture as its card has them, and nothing else of the card. */

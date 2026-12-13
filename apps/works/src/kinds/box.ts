@@ -111,7 +111,7 @@ export const box: KindPage = {
   standing: {
     actions: (_art, p, hands) => {
       const id = p.factory?.inside;
-      return id == null ? [] : [{ label: "Step inside", on: () => hands.design.inside(id) }];
+      return id == null ? [] : [{ label: "Step inside", on: () => hands.design.inside(id, { x: p.x, y: p.y }) }];
     },
     said: (p) => (p.factory ? `${p.factory.said}.` : ""),
     rows: (p) => (p.factory ? [...row("Makes", p.factory.makes), ...row("Takes", p.factory.takes)] : []),
