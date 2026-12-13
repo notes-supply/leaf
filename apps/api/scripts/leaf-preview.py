@@ -1,7 +1,9 @@
 """Rehearse a Works yard against a committed tree using a disposable test account."""
 import argparse
+import base64
 from contextlib import contextmanager
 from io import BytesIO
+import json
 import os
 from pathlib import Path
 import runpy
@@ -19,12 +21,10 @@ git, kube = gate["git"], gate["kube"]
 # The published image includes the API dependencies, but excludes all tests. Install just
 # the requested sources, using the local rehearsal's entry point on older revisions.
 INSTALL = """
-import { cpSync, mkdirSync, readdirSync, rmSync, symlinkSync } from "node:fs";
+import { mkdirSync, readdirSync, rmSync, symlinkSync } from "node:fs";
 const bytes = Buffer.from(await Bun.stdin.arrayBuffer());
 rmSync("src", { recursive: true, force: true });
 await new Bun.Archive(bytes).extract("src");
-// Keep the first region from the same signed image as the snapshot, even on a map PR.
-cpSync("/app/packages/world/data", "src/packages/world/data", { recursive: true });
 mkdirSync("src/node_modules/@sequoia-leaf", { recursive: true });
 for (const name of readdirSync("src/packages")) {
   symlinkSync("../../packages/" + name, "src/node_modules/@sequoia-leaf/" + name);
@@ -62,13 +62,26 @@ process.exit(await server.exited);
 """
 
 
-def bundle(sha):
+# The page embeds the first region. Build it and the API against the same public
+# files from the signed image, even if a revision changes the map.
+MAP_FILES = ("world.json", "ground.png", "sites.png", "height.png")
+PUBLIC_MAP = """
+import { readFileSync } from "node:fs";
+const files = process.argv.slice(1).map(name => readFileSync("/app/packages/world/data/" + name, "base64"));
+console.log(JSON.stringify(files));
+"""
+
+
+def bundle(pod, sha):
     # No player data here. Only source and public assets cross the wire.
     with tempfile.TemporaryDirectory() as work:
         root = Path(work)
         source = git("archive", sha, "apps", "packages", "package.json", "tsconfig.base.json")
         with tarfile.open(fileobj=BytesIO(source)) as archive:
             archive.extractall(root, filter="data")
+        files = kube("exec", pod, "-c", "gate", "--", "bun", "-e", PUBLIC_MAP, *MAP_FILES)
+        for name, body in zip(MAP_FILES, json.loads(files), strict=True):
+            (root / "packages/world/data" / name).write_bytes(base64.b64decode(body, validate=True))
         modules = root / "node_modules"
         (modules / "@sequoia-leaf").mkdir(parents=True)
         for package in (root / "packages").iterdir():
@@ -90,7 +103,7 @@ def bundle(sha):
 @contextmanager
 def opened(pod, sha, hour=False, outposts=False):
     """Serve one revision inside the caller's snapshot until the caller closes stdin."""
-    payload = bundle(sha)
+    payload = bundle(pod, sha)
     with socket.socket() as sock:
         sock.bind(("127.0.0.1", 0))
         port = str(sock.getsockname()[1])
