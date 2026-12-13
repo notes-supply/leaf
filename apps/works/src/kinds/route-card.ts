@@ -121,8 +121,8 @@ function joinedStats(r: RouteView, load: boolean): Stat[] {
         ...(r.order
           ? [
               { label: "You gave", value: `${whole(r.order.gave)} of ${whole(r.order.may)}` },
-              // So far, of the most it pays you: "120 of 8,876 Coins".
-              { label: "Your share", value: `${whole(r.order.now)} of ${whole(r.order.most)} Coins` },
+              // Paid when the order fills, by what you gave so far, of the most it pays you: "120 of 8,876 Coins".
+              { label: "Your share when full", value: `${whole(r.order.now)} of ${whole(r.order.most)} Coins` },
             ]
           : []),
         ...(r.half ? [{ label: "Sells for half", value: r.half }] : []),
