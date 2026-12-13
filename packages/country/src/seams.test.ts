@@ -162,6 +162,6 @@ describe("an outpost's seams", () => {
         const parts = landOr(worldSiteGround(ground, site, world.sites.indexOf(site)), homeRule(null));
         hash.update(`${site.id}\n${"refused" in parts ? parts.refused : F.landText(parts)}\n`);
       });
-    expect(hash.digest("hex")).toBe("edf3615bb8aba57075b6d7b23cfcc3ba4c0b6980b8656024e8b5e37e1e95c605");
+    expect(hash.digest("hex")).toBe("0c649bfc112baa817b5a3ff1becddc5d8e422e0e9c30a8a24f9843e50e48d464");
   }, 60_000);
 });

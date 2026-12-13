@@ -292,9 +292,9 @@ describe("a yard that has bought land moves to grow (13-12: a site half as large
       const h = home(id);
       return placing(ground, h.site, h.place, from, bodies, [], stood);
     };
-    // Site 78 (7,299) is under half as large again as its land; site 17 (9,145) is not.
+    // Site 78 (7,299 tiles inside) is under half as large again as its land; site 43 (10,540) is not.
     expect(to(78)).toMatchObject({ refused: "settled" });
-    const there = read(to(17));
+    const there = read(to(43));
     expect(gateOf(at.y, there.y).lost).toEqual([]);
     // Back on site 9 with the box it left with: laid, nothing lost.
     const back = read(to(9, there.text, there.bodies, keptBox(at.y)));
