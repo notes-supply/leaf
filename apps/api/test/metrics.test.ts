@@ -86,41 +86,15 @@ describe("requests", () => {
     expect(JSON.stringify(report)).not.toContain("private");
   });
 
-  it("logs the surge before one collection and rearms only below 512 MiB", async () => {
+  it("reports a surge and never collects by hand", async () => {
     const mb = 1024 * 1024;
     const memory = new Tripwire(700 * mb);
     const { leaf } = start(0, {}, "Warn", memory);
-    const after = { rss: 600 * mb, heapUsed: 80 * mb, external: 12 * mb, committed: 110 * mb };
-    const order: string[] = [];
-    const collect = () => {
-      order.push(String(logged.at(-1)?.message));
-      return { after, pauseMs: 10 };
-    };
-    const read = (n: number) => memory.check(n * mb, collect);
-    await leaf.run(read(768));
-    expect(order).toEqual(["memory_surge"]);
-    expect(logged.at(-1)?.message).toBe("memory_collected");
-    expect(logged.at(-1)?.annotations).toMatchObject({
-      before: {
-        rss: 768 * mb,
-        heapUsed: expect.any(Number),
-        external: expect.any(Number),
-        committed: expect.any(Number),
-      },
-      after,
-      pauseMs: 10,
-    });
-    await leaf.run(Effect.forEach([601, 590, 591, 800, 512, 820], read));
+    await leaf.run(Effect.forEach([768, 601, 590, 591, 800, 512, 820], (n) => memory.check(n * mb)));
     expect(lines("memory_surge").map((line) => line.annotations.rss)).toEqual(
-      [768, 601, 591, 800, 820].map((n) => n * mb),
+      [768, 800, 820].map((n) => n * mb),
     );
-    const next = lines("memory_surge")[1]?.annotations;
-    expect(next?.commitGrowth).toBe(Number(next?.committed) - after.committed);
-    expect(order).toHaveLength(1);
-    expect(lines("memory_collected")).toHaveLength(1);
-    await leaf.run(Effect.forEach([511, 768], read));
-    expect(order).toEqual(["memory_surge", "memory_surge"]);
-    expect(lines("memory_collected")).toHaveLength(2);
+    expect(lines("memory_collected")).toHaveLength(0);
   });
 
   it("follows a rising run until it stops and catches gradual growth near the limit", () => {
