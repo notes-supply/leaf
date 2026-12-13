@@ -158,6 +158,18 @@ README of its own.
   that ended without a trade (declined, withdrawn, void or run out) is deleted 30 days after it ended,
   as offers are read and made, at most once an hour.
 
+### Check a release from this checkout
+
+Run `./leaf status` with Python 3 and kubectl access to thasus. It reads Flux, the Deployment and the
+serving container, then reports its start, restarts, last exit and numeric memory events. Error counts
+cover only the last 15 minutes or 2 MiB of current and previous logs. Missing logs mean unknown.
+No exec, raw log lines or cluster writes.
+
+After a merge, `git fetch origin main` and run `./leaf status <merge-sha> --wait 180`. Exit 0 requires
+the signed source and applied artifact to agree, one ready pod running the pinned image and the requested
+commit or a descendant verified in local Git. A later commit can contain a revert. Omit the wait for a
+single read. To roll back, revert by PR after checking save and migration compatibility.
+
 ## License
 
 GNU Affero General Public License, version 3 only (`AGPL-3.0-only`). See [LICENSE](LICENSE).
