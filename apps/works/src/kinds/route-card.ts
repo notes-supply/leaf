@@ -77,7 +77,13 @@ export interface Stop {
  * a loading dock free to send here; and whether it stands at an outpost, where a cart dock feeds the house.
  */
 export type DockView = (
-  { readonly joined: RouteView } | { readonly joined: null; readonly loading: readonly string[] }
+  | { readonly joined: RouteView }
+  | {
+      readonly joined: null;
+      readonly loading: readonly string[];
+      /** Whether you hold another yard a loading dock here could send to. */
+      readonly yards: boolean;
+    }
 ) & { readonly outpost: boolean };
 
 /** What a dock's card reads and does through its hands. */
@@ -175,7 +181,13 @@ export function routeBlocks(x: number, y: number, load: boolean, hands: RouteHan
   if (!load) return cartDockBlocks(d);
   if (d.joined !== null) return joinedBlocks(d.joined);
   return [
-    { body: "Not sending anywhere yet. Send to… opens the map: pick a town there." },
+    {
+      body: d.outpost
+        ? "Not sending anywhere yet. Send to… opens the map: pick another of your yards there."
+        : d.yards
+          ? "Not sending anywhere yet. Send to… opens the map: pick a town there, or another of your yards."
+          : "Not sending anywhere yet. Send to… opens the map: pick a town there.",
+    },
     { body: `The first cart leaves ${CARTS_WAIT_WORDS} after you send it.` },
   ];
 }

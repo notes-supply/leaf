@@ -1,6 +1,6 @@
 import { clamp, whole } from "@sequoia-leaf/core";
 import { yardNeeds } from "@sequoia-leaf/country";
-import { ITEM_INFO, itemNamed } from "@sequoia-leaf/factory";
+import { ITEM_INFO, itemNamed, NONE as NOTHING } from "@sequoia-leaf/factory";
 // The country's interface on the Works page, only while Leaf has the world open (hello's `world`) and the painter draws
 // the country (`countryFor`): one view from the yard out to the whole country, presses on it, Leaf's claims, the yard on
 // its home site, the trap's ride and the marks. Shut, `openWorldUi` does nothing and every other function here is a no-op.
@@ -67,6 +67,7 @@ import {
   PLATES_FROM,
   type Refusal,
   refusalOf,
+  type Room,
   saidOf,
   secondsLeft,
   signOf,
@@ -92,7 +93,7 @@ import {
   pickPress,
   pickSend,
   pickShown,
-  townsAsk,
+  sendAsk,
   unpick,
 } from "./pick.ts";
 import { drawRiders, foundersRiding, heardRides, ridersShown } from "./riders.ts";
@@ -143,6 +144,8 @@ const on: {
   alone: () => void;
   /** Whether the member's yard lays on a site, laid in the site-land worker (`siteLands`); none till the country is up. */
   lays: ((site: number) => Lays) | null;
+  /** Whether a free home has room for the member's yard as the move lays it, measured in the same worker; none till then. */
+  room: Room | null;
 } = {
   world: null,
   claims: NONE,
@@ -160,6 +163,7 @@ const on: {
   rebound: () => undefined,
   alone: () => undefined,
   lays: null,
+  room: null,
 };
 
 /** Screen pixels a tile from which your yard's building is to hand, while your land is in view. */
@@ -627,7 +631,7 @@ function marksFor(w: World, grown: ReturnType<typeof countryWorld>, yards: boole
   };
   const all: SiteMark[] = [];
   // The marks, which the key reads, out where the key shows; the site picked at every step.
-  for (const m of mapShown() ? marksOf(w, on.claims, need()) : []) {
+  for (const m of mapShown() ? marksOf(w, on.claims, need(), on.room ?? undefined) : []) {
     const b = box(m.site);
     if (b === undefined) continue;
     if (m.is === "held") {
@@ -713,7 +717,7 @@ export async function openWorldUi(w: World, rebound: () => void, alone: () => vo
     countryMarksMoved(marksMoved(bakedTold.marks, baked));
     bakedTold.marks = baked;
   };
-  sendHooks.pick = (towns, send) => openPick(townsAsk(w, towns, send));
+  sendHooks.pick = (offer) => openPick(sendAsk(w, offer));
   Object.assign(pickHooks, {
     world: () => on.world,
     home: () => (S.visiting ? undefined : w.sites.find((s) => s.id === on.claims.mine)),
@@ -773,6 +777,8 @@ export async function openWorldUi(w: World, rebound: () => void, alone: () => vo
   // Each site's land as a first yard would stand on it, made in a worker: the card says so till it comes.
   const sited = siteLands(w, life, draw, countrySiteIn);
   on.lays = (site) => sited.lays(site, S.home);
+  // The map's free homes and the suggested one, by the room the move needs, not by their box alone.
+  on.room = (site) => sited.room(site, need());
   // A first home refused, the next nearest free one is suggested, but none already refused.
   const refused = new Set<number>();
   const claim = async (site: number): Promise<Refusal | null> => {
@@ -790,7 +796,7 @@ export async function openWorldUi(w: World, rebound: () => void, alone: () => vo
     // Refused for a moment (`slow_down`, no answer): the same site again. Refused for good: the next one that fits.
     if (why !== null && !movesOn(why)) return why;
     refused.add(site);
-    const next = suggestHome(w, on.claims, need(), refused);
+    const next = suggestHome(w, on.claims, need(), refused, on.room ?? undefined);
     on.picked = next === undefined ? (homeless.on ? nowhere() : null) : { site: next.id };
     if (next !== undefined) lookAt(next.x + next.w / 2, next.y + next.h / 2);
     draw();
@@ -945,6 +951,39 @@ export async function openWorldUi(w: World, rebound: () => void, alone: () => vo
       scale: TILE * S.view.z,
     };
   });
+  // For a review page: `n` tiles of the yard you build in a piece could go on, nearest its depot and apart: on a plot it
+  // owns, with nothing on, under or beside them (the eight round each clear too), so a script builds where a player could.
+  Reflect.set(globalThis, "worksFreeTiles", (n: number): { x: number; y: number }[] => {
+    const y = S.world;
+    const { w, h, depot } = y.land;
+    const clear = (x: number, z: number): boolean => {
+      const i = z * w + x;
+      const plot = y.land.plots[y.land.plot[i] ?? -1]?.plot;
+      return (
+        x >= 0 &&
+        z >= 0 &&
+        x < w &&
+        z < h &&
+        y.kind[i] === NOTHING &&
+        y.land.deposit[i] === NOTHING &&
+        y.land.water[i] === 0 &&
+        plot !== undefined &&
+        y.plots.includes(plot)
+      );
+    };
+    const free: { x: number; y: number; d: number }[] = [];
+    for (let z = 1; z < h - 1; z++)
+      for (let x = 1; x < w - 1; x++)
+        if ([-1, 0, 1].every((dz) => [-1, 0, 1].every((dx) => clear(x + dx, z + dz))))
+          free.push({ x, y: z, d: Math.hypot(x - depot[0], z - depot[1]) });
+    // Nearest first, each three tiles or more from those before it, so pieces of up to two tiles stand on them apart.
+    const picked: { x: number; y: number }[] = [];
+    for (const t of free.toSorted((a, b) => a.d - b.d)) {
+      if (picked.length >= n) break;
+      if (picked.every((p) => Math.max(Math.abs(p.x - t.x), Math.abs(p.y - t.y)) >= 3)) picked.push({ x: t.x, y: t.y });
+    }
+    return picked;
+  });
   // A home Leaf picked for the yard, or pieces given back as it was laid there: its card shown once on this device (kept
   // as shown when it shows), the yard opening as it always does.
   const mine = on.claims.mine;
@@ -1008,7 +1047,8 @@ const nowhere = (): { nowhere: true } => {
  * picked (a site already held, where a merge left the yard unplaced), the view over it and the square.
  */
 function suggestFirst(w: World): void {
-  const site = homeless.on ? homeFor(w, on.claims, need()) : suggestHome(w, on.claims, need());
+  const room = on.room ?? undefined;
+  const site = homeless.on ? homeFor(w, on.claims, need(), room) : suggestHome(w, on.claims, need(), new Set(), room);
   // A built yard no free home holds is told so, on a card whose one button plays it alone for now.
   on.picked = site !== undefined ? { site: site.id } : homeless.on ? nowhere() : null;
   if (site !== undefined) overHome(w, site);

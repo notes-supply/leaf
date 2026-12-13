@@ -401,6 +401,16 @@ describe("a yard too large for most home sites", () => {
     expect(marks.filter((m) => m.is === "free").every((m) => fitting.some((s) => s.id === m.site))).toBe(true);
   });
 
+  test("is neither marked free nor suggested a home its box fits but the move finds no room on (13-12)", () => {
+    const first = suggestHome(world, NONE, LARGE) ?? expect.unreachable("a site that holds it");
+    // The move's room, as the site-land worker measures it: none on the first home its box fits, unknown elsewhere.
+    const room = (site: number): boolean | undefined => (site === first.id ? false : undefined);
+    expect(marksOf(world, NONE, LARGE, room).find((m) => m.site === first.id)?.is).toBe("small");
+    expect(suggestHome(world, NONE, LARGE, new Set(), room)?.id).not.toBe(first.id);
+    // Till the worker answers, only the box is judged, as before.
+    expect(marksOf(world, NONE, LARGE, () => undefined).find((m) => m.site === first.id)?.is).toBe("free");
+  });
+
   test("a free home too small for it says both sizes and offers no take, first home or not", () => {
     for (const first of [true, false]) {
       const card = cardOf({ ...at(NONE, { site: small.id }), need: LARGE, first }) ?? expect.unreachable("a card");

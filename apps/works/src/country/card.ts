@@ -114,6 +114,8 @@ export interface Country {
   readonly need: Need;
   /** Whether the member's yard lays on a free home that fits it, as the move there lays it: Move is offered only where it does. */
   readonly lays?: (site: number) => Lays;
+  /** Whether a free home has room for the member's yard as the move lays it (`yardRoom`); undefined till known. */
+  readonly room?: Room;
   /** The towns' boards, by the town's place, once Leaf has told them. */
   readonly boards?: readonly Board[];
   /** A good's name as many of it ("pipes"); its own name where none is given. */
@@ -121,6 +123,11 @@ export interface Country {
   /** Whether the board in the capital's hall has plaques: the capital's card opens it. */
   readonly hall?: boolean;
 }
+/** Whether a site has room for the member's yard as the move lays it: undefined till known, when only its box is judged. */
+export type Room = (site: number) => boolean | undefined;
+/** Whether a free home holds a yard needing `need`: its box (`fits`), and its room as the move lays it where known. */
+const holds = (s: Site, need: Size, room: Room | undefined): boolean => fits(s, need) && room?.(s.id) !== false;
+
 /** Whether a yard lays on a site: still being seen, it lays, or why not in Leaf's words. */
 export type Lays = "seeing" | "lays" | { readonly refused: string };
 /** Said on a free home's card while the page lays the member's yard there. */
@@ -268,12 +275,12 @@ export function statusOf(c: Country): Status {
 }
 
 /** What the map marks for this member: their home, or every free home site while they have none, those too small for their yard (`need`) apart. */
-export function marksOf(w: World, claims: Claims, need: Size): Mark[] {
+export function marksOf(w: World, claims: Claims, need: Size, room?: Room): Mark[] {
   const others: Mark[] = claims.claims.filter((c) => c.site !== claims.mine).map((c) => ({ site: c.site, is: "held" }));
   if (claims.mine !== null) return [...others, { site: claims.mine, is: "home" }];
   const held = new Set(claims.claims.map((c) => c.site));
   const free = w.sites.filter((s) => s.kind === "home" && !held.has(s.id));
-  return [...others, ...free.map((s): Mark => ({ site: s.id, is: fits(s, need) ? "free" : "small" }))];
+  return [...others, ...free.map((s): Mark => ({ site: s.id, is: holds(s, need, room) ? "free" : "small" }))];
 }
 
 /** Where else a label's post may stand, and which way its board goes from there: under it, or off to its left or right. */
@@ -806,15 +813,17 @@ export const suggestHome = (
   claims: Claims,
   need: Need,
   skip: ReadonlySet<number> = new Set(),
-): Site | undefined => suggestedHome(w, need, (s) => skip.has(s.id) || claimOn(claims, s.id) !== undefined);
+  room?: Room,
+): Site | undefined =>
+  suggestedHome(w, need, (s) => skip.has(s.id) || claimOn(claims, s.id) !== undefined || room?.(s.id) === false);
 
 /**
  * The home suggested to a built yard on no site (`homeless`): the site it already holds, where a merge left it unplaced,
  * if that holds it; else the nearest free home that does. None where no free home fits it.
  */
-export function homeFor(w: World, claims: Claims, need: Need): Site | undefined {
+export function homeFor(w: World, claims: Claims, need: Need, room?: Room): Site | undefined {
   const held = claims.mine === null ? undefined : siteOf(w, claims.mine);
-  return held !== undefined && fits(held, need) ? held : suggestHome(w, claims, need);
+  return held !== undefined && holds(held, need, room) ? held : suggestHome(w, claims, need, new Set(), room);
 }
 
 /** Whether a refused take means this site will not do, so the next one that fits is suggested; any other is asked again here. */

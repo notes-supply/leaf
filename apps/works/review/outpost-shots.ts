@@ -10,16 +10,20 @@
  * gate of its kind), and at tier 7 holding an outpost taken through Leaf (a gate refused for the tier, the outpost's
  * card with Build here, the page built on it with Home, and its house's give-up warning); and a third (`switch`) where
  * another member holds the gate beside Tester's outpost: built on with no page load, the neighbour's outpost drawn
- * beside, Tester's home drawn from the outpost, and Home again, the page never loaded afresh. The whole tour holds
- * one heavy slot, its memory capped. Pictures land in `<out-dir>/<browser>/<width>-<name>.png`; `WIDTHS=412,1440`
- * shoots only those widths.
- */ /* oxlint-disable no-await-in-loop -- one site staged, one browser run at a time */
+ * beside, Tester's home drawn from the outpost, and Home again, the page never loaded afresh; and a fourth (`docks`) on
+ * a yard of real size (the factory's large staged yard, tier 7's goals done): a gate taken, loading docks and an unpacker
+ * built at the outpost and cart docks at home through the dock, a loading dock joined home by Send to, its route card,
+ * the unpacker's card, the carts on the road between the two yards once they begin, and Home. The whole tour holds
+ * one heavy slot, its memory capped. Pictures land in `<out-dir>/<browser>/<width>-<name>.png`; `WIDTHS=1440,412`
+ * shoots only those widths, in that order.
+ */ /* oxlint-disable no-await-in-loop -- one site staged, one browser run in its slot, at a time */
 import { mkdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
 import * as F from "@sequoia-leaf/factory";
 import { crowdName } from "@sequoia-leaf/factory/test/crowd.ts";
+import { staged } from "@sequoia-leaf/factory/test/yards.ts";
 import { readWorld, type Site } from "@sequoia-leaf/world";
 
 import { freeGates } from "../src/outposts/gates.ts";
@@ -54,8 +58,10 @@ const ALL_WIDTHS = [
   [1440, 900, 1],
   [1920, 1080, 1],
 ] as const;
-const widthsAsked = new Set((process.env.WIDTHS ?? "").split(",").filter(Boolean).map(Number));
-const WIDTHS = ALL_WIDTHS.filter(([w]) => widthsAsked.size === 0 || widthsAsked.has(w));
+/** The widths asked for (`WIDTHS=1440,412`), in the order asked; every width unless said. */
+const widthsAsked = (process.env.WIDTHS ?? "").split(",").filter(Boolean).map(Number);
+const WIDTHS =
+  widthsAsked.length === 0 ? ALL_WIDTHS : widthsAsked.flatMap((w) => ALL_WIDTHS.filter(([width]) => width === w));
 const PAGE = "/play/works/";
 const READY =
   "new Promise((ok, bad) => { const t0 = Date.now(); const t = setInterval(() => { if (typeof worksFindOutpost === 'function') { clearInterval(t); ok('ready'); } else if (Date.now() - t0 > 60000) { clearInterval(t); bad(new Error('the world never opened')); } }, 200); })";
@@ -86,7 +92,7 @@ const OTHERS = Array.from({ length: 8 }, (_, n) => ({
 /** The first outpost's price. */
 const FIRST = F.outpostPrice(0);
 
-const takeHome = (base: string, as?: string) => placeHome(base, world, TESTER_YARD, as);
+const takeHome = (base: string, as?: string, yard = TESTER_YARD) => placeHome(base, world, yard, as);
 
 /** What a staging shows at one width, its pictures named after the width. */
 type Plan = (w: number, shot: (name: string) => Step) => Step[];
@@ -185,6 +191,149 @@ const switching =
     shot("home"),
   ];
 
+/** A yard of real size that may take an outpost: the factory's large staged yard, every goal of tier 7 done. */
+function bigYard(): F.Yard {
+  const y = staged("large");
+  y.done = [...new Set([...y.done, ...F.create({ tier: 7 }).done])];
+  F.reopen(y);
+  return y;
+}
+const BIG_YARD = bigYard();
+
+/** Presses the visible button whose first line is `text` exactly: the last of them. */
+const pressExactly = (text: string): Step => [
+  "eval",
+  `(() => { const all = [...document.querySelectorAll("button")].filter((b) => b.innerText.trim().split("\\n")[0] === ${JSON.stringify(text)} && b.getBoundingClientRect().width > 0); all.at(-1)?.click(); return "pressed " + ${JSON.stringify(text)} + " of " + all.length; })()`,
+];
+/** A tile of the yard you build in kept by the page under `key` (`worksFreeTiles`), where it lies on the screen. */
+const kept = (key: string, n: number): string =>
+  `(() => { const t = JSON.parse(localStorage.getItem(${JSON.stringify(key)}) ?? "[]")[${n}]; return worksYardTileAt(t.x, t.y); })()`;
+/** A kind's slot in the dock (`aria-label` its name), brought into view, where it lies on the screen. */
+const slot = (name: string): string =>
+  `(() => { const b = document.querySelector('#dock [aria-label="${name}"]'); b.scrollIntoView({ block: "nearest", inline: "center" }); const r = b.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`;
+/** Builds a piece of the kind named `name` on the kept tile: its slot taken up, the tile pressed, the slot put down. */
+const build = (name: string, key: string, n: number): Step[] => [
+  ["tapAt", slot(name)],
+  wait(700),
+  ["tapAt", kept(key, n)],
+  wait(1_500),
+  ["tapAt", slot(name)],
+  wait(600),
+];
+/** Puts away the card that is up, by its close button (Escape with no card up would open the settings). */
+const CLOSE_CARD = does(
+  "[...document.querySelectorAll('button[aria-label=\"Close\"]')].filter((b) => b.getBoundingClientRect().width > 0).at(-1)?.click()",
+);
+/** Your outpost's site, as Leaf says it, kept on the page as `window.__op`. */
+const OUTPOST_SITE = does(
+  "fetch('/v1/game/world').then((r) => r.json()).then((b) => (window.__op = b.my_outposts?.outposts?.[0]?.site ?? null))",
+);
+
+/**
+ * Tester on a yard of real size: its first run takes a gate, builds on it (two loading docks and an unpacker), builds two
+ * cart docks at home, joins a loading dock home by Send to, and shows its route card, the unpacker's card, the carts on
+ * the map once they begin (`withCarts`) and Home; a later run shows the picker from the dock left free, and its cards.
+ */
+const docking = (withCarts: (w: number) => boolean): Plan => {
+  let run = 0;
+  return (w, shot) => {
+    const first = run++ === 0;
+    const onOutpost: Step[] = [
+      OUTPOST_SITE,
+      does("worksSeeSite(window.__op)"),
+      wait(3_000),
+      press("Build here"),
+      wait(7_000),
+    ];
+    if (!first)
+      return [
+        ...onOutpost,
+        ["tapAt", kept("proof-outpost", 1)],
+        wait(2_000),
+        shot("dock-card"),
+        press("Send to"),
+        wait(5_000),
+        ["key", "ArrowDown"],
+        wait(2_000),
+        shot("send-home"),
+        pressExactly("Back"),
+        wait(2_000),
+        ["tapAt", kept("proof-outpost", 2)],
+        wait(2_000),
+        shot("unpacker-card"),
+      ];
+    return [
+      does("(window.__notLoaded = 'kept')"),
+      does("worksFindOutpost()"),
+      wait(5_000),
+      ["key", "ArrowDown"],
+      wait(2_000),
+      shot("gate"),
+      press("Take for"),
+      wait(4_000),
+      ...onOutpost,
+      does(
+        "(localStorage.setItem('proof-outpost', JSON.stringify(worksFreeTiles(3))), localStorage.getItem('proof-outpost'))",
+      ),
+      ...build("Loading dock", "proof-outpost", 0),
+      ...build("Loading dock", "proof-outpost", 1),
+      ...build("Unpacker", "proof-outpost", 2),
+      shot("outpost-built"),
+      does("worksSeeSite(window.__op)"),
+      wait(3_000),
+      pressExactly("Home"),
+      wait(7_000),
+      does(
+        "(localStorage.setItem('proof-home', JSON.stringify(worksFreeTiles(2))), localStorage.getItem('proof-home'))",
+      ),
+      ...build("Cart dock", "proof-home", 0),
+      ...build("Cart dock", "proof-home", 1),
+      shot("home-docks"),
+      ...onOutpost,
+      ["tapAt", kept("proof-outpost", 0)],
+      wait(2_000),
+      shot("dock-card"),
+      press("Send to"),
+      wait(5_000),
+      shot("send-to"),
+      ["key", "ArrowDown"],
+      wait(2_000),
+      shot("send-home"),
+      press("Send here"),
+      wait(4_000),
+      shot("joined"),
+      ["tapAt", kept("proof-outpost", 0)],
+      wait(2_000),
+      shot("route-card"),
+      CLOSE_CARD,
+      wait(800),
+      ["tapAt", kept("proof-outpost", 2)],
+      wait(2_000),
+      shot("unpacker-card"),
+      CLOSE_CARD,
+      // Once its carts have begun, the road between the two yards framed by the free dock's picker, the carts on it.
+      ...(withCarts(w)
+        ? [
+            wait(190_000),
+            ["tapAt", kept("proof-outpost", 1)] as Step,
+            wait(2_000),
+            press("Send to"),
+            wait(5_000),
+            shot("carts-on-road"),
+            pressExactly("Back"),
+            wait(2_000),
+          ]
+        : []),
+      does("worksSeeSite(window.__op)"),
+      wait(3_000),
+      pressExactly("Home"),
+      wait(6_000),
+      does("window.__notLoaded ?? 'loaded afresh'"),
+      shot("home"),
+    ];
+  };
+};
+
 /** Each width's run of a plan, the page opened afresh at its size and building on the home. */
 const steps = (plan: Plan, w: number, h: number, ratio: number): Step[] => [
   ["size", w, h, ratio],
@@ -198,13 +347,19 @@ const steps = (plan: Plan, w: number, h: number, ratio: number): Step[] => [
   ...plan(w, (name) => ["shot", `${w}-${name}`]),
 ];
 
-async function shoot(site: string, name: string, plan: Plan, setUp: (base: string) => Promise<void>): Promise<void> {
+async function shoot(
+  site: string,
+  name: string,
+  plan: Plan,
+  setUp: (base: string) => Promise<void>,
+  browser = only,
+): Promise<void> {
   const { base, stop } = await serve(repo, site, PAGE, ["--crowd", "31"], true);
   try {
     await setUp(base);
     const signIn = `${base}/sign-in?return_to=${encodeURIComponent(base + PAGE)}`;
     const actions = () => WIDTHS.flatMap(([w, h, r]) => steps(plan, w, h, r));
-    if (only !== "firefox") {
+    if (browser !== "firefox") {
       const dir = join(out, "chromium");
       mkdirSync(dir, { recursive: true });
       const file = join(scratch, `${name}-chromium.json`);
@@ -217,7 +372,7 @@ async function shoot(site: string, name: string, plan: Plan, setUp: (base: strin
       });
       if ((await child.exited) !== 0) throw new Error("Chromium failed");
     }
-    if (only !== "chromium") {
+    if (browser !== "chromium") {
       const dir = join(scratch, name);
       mkdirSync(dir, { recursive: true });
       console.log(`firefox: ${name}`);
@@ -262,6 +417,23 @@ if (stagings.has("free"))
       await takeHome(base, other.name);
     }
   });
+if (stagings.has("docks")) {
+  // The chosen tiles live in localStorage. Each browser needs its own first
+  // build and server. Later widths in that browser reuse the resulting yard.
+  for (const browser of only ? [only] : ["chromium", "firefox"]) {
+    await shoot(
+      site,
+      "docks",
+      docking((w) => w >= 1_000),
+      async (base) => {
+        await stage(base, "works", [{ text: F.encode(BIG_YARD) }]);
+        await takeHome(base, undefined, BIG_YARD);
+        await stage(base, "town", [{ coins: 1_000_000 }]);
+      },
+      browser,
+    );
+  }
+}
 if (stagings.has("switch")) {
   // The gate beside Tester's: another of the same town, which a member of the crowd holds.
   const beside = world.sites.find((s) => s.kind === "outpost" && s.town === held.town && s.id !== held.id);

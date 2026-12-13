@@ -375,7 +375,10 @@ for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"] as const)
   });
 
 type CostStep =
-  ["size", number, number, number] | ["eval" | "shot", string] | ["wait", number] | ["keyDown" | "keyUp", "d", "KeyD"];
+  | ["size", number, number, number]
+  | ["eval" | "shot" | "tapAt" | "click" | "key", string]
+  | ["wait", number]
+  | ["keyDown" | "keyUp", "d", "KeyD"];
 
 function isCostStep(step: unknown): step is CostStep {
   if (!Array.isArray(step)) return false;
@@ -384,7 +387,15 @@ function isCostStep(step: unknown): step is CostStep {
   if (kind === "keyDown" || kind === "keyUp") return step.length === 3 && arg === "d" && code === "KeyD";
   if (step.length !== 2) return false;
   if (kind === "wait") return typeof arg === "number" && Number.isFinite(arg) && arg >= 0;
-  return typeof arg === "string" && arg.trim() !== "" && (kind === "eval" || (kind === "shot" && !arg.includes("/")));
+  return (
+    typeof arg === "string" &&
+    arg.trim() !== "" &&
+    (kind === "eval" ||
+      kind === "tapAt" ||
+      kind === "click" ||
+      kind === "key" ||
+      (kind === "shot" && !arg.includes("/")))
+  );
 }
 
 function costSteps(): CostStep[] {
@@ -421,6 +432,25 @@ async function until(expr: string, most: number): Promise<boolean> {
   return false;
 }
 
+/** A plan presses a key by name or taps the point found on the page. */
+const KEYS: Readonly<Record<string, string>> = { ArrowDown: "\uE015", Escape: "\uE00C", Enter: "\uE007" };
+
+async function tap(at: string): Promise<void> {
+  const p = await ev<unknown>(at);
+  if (!p || typeof p !== "object" || !("x" in p) || !("y" in p) || typeof p.x !== "number" || typeof p.y !== "number")
+    throw new Error("Nothing to tap");
+  const pointer = [
+    { type: "pointerMove", x: Math.round(p.x), y: Math.round(p.y) },
+    { type: "pointerDown", button: 0 },
+    { type: "pause", duration: 30 },
+    { type: "pointerUp", button: 0 },
+  ];
+  await bidi.send("input.performActions", {
+    context,
+    actions: [{ type: "pointer", id: "mouse", parameters: { pointerType: "mouse" }, actions: pointer }],
+  });
+}
+
 /** A timing run uses the caller's page and probes, including in its frames. */
 async function cost(): Promise<void> {
   // Firefox reports exceptions in a preload as page errors, after addPreloadScript has succeeded.
@@ -444,6 +474,26 @@ async function cost(): Promise<void> {
   if (bidi.errors.length) throw new Error(bidi.errors.join("\n"));
   for (const [kind, arg, y, scale] of steps) {
     if (kind === "size") await resize(arg, y, scale);
+    else if (kind === "key") {
+      const value = KEYS[arg] ?? arg;
+      await bidi.send("input.performActions", {
+        context,
+        actions: [
+          {
+            type: "key",
+            id: "keys",
+            actions: [
+              { type: "keyDown", value },
+              { type: "keyUp", value },
+            ],
+          },
+        ],
+      });
+    } else if (kind === "tapAt") await tap(arg);
+    else if (kind === "click")
+      await tap(
+        `(() => { const r = document.querySelector(${JSON.stringify(arg)})?.getBoundingClientRect(); return r ? {x:r.x+r.width/2,y:r.y+r.height/2} : null; })()`,
+      );
     else if (kind === "eval") console.log(JSON.stringify(await ev<unknown>(arg, seconds * 1000 + COMMAND_MS)));
     else if (kind === "wait") await Bun.sleep(arg);
     else if (kind === "shot") {
