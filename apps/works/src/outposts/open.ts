@@ -1,15 +1,13 @@
 /**
  * Outposts opening to a member (the owner's call, 12-08; taken on the map since the calls of 12-13). The moment their
- * yard may take its first, by the rules' own test (`may.ts`), it is told once, as a tier's opening is: the notice over
- * the yard (`ui/notes.ts`'s `tellOpened`), kept as told with the lessons taken (`yard.ts`'s screen). From then the
+ * yard may take its first, by the rules' own test (`may.ts`), it is told once, as a tier's opening is: the yard’s
+ * Notices (`ui/notes.ts`'s `tellOpened`), kept as told with the lessons taken (`yard.ts`'s screen). From then the
  * tier's screen carries the same line while they hold fewer outposts than they may (`ui/tier.ts`). Each has Find an
  * outpost: the map's picker on the free gates (`find.ts`). Nothing of it while outposts are shut on Leaf, in
  * a visit, in a yard alone, or before a home is taken.
  */
-import { homeAsked } from "../home/offer.ts";
 import { S } from "../state.ts";
-import { feed, tellOpened } from "../ui/notes.ts";
-import { $ } from "../ui/parts.ts";
+import { canAnnounce, feed, tellOpened } from "../ui/notes.ts";
 import { keepScreen, screen } from "../yard.ts";
 import { outpostsOpen } from "./calls.ts";
 import { mayTakeOutpost } from "./may.ts";
@@ -48,12 +46,9 @@ export async function showFind(): Promise<void> {
   if (why !== null) feed(why, "coral");
 }
 
-/** Whether something else is being said over the yard: the letter of a time away, a home asked or told, another notice. */
-const saying = (): boolean => S.world.away !== null || !$("letter").hidden || homeAsked() || !$("banner").hidden;
-
 /** Tells a member once that outposts are open to them, the first moment they are and nothing else is being said. */
 export function tellOutpostsOnce(): void {
-  if (screen.taught.includes(TOLD) || !outpostsOffered() || saying()) return;
+  if (screen.taught.includes(TOLD) || !outpostsOffered() || !canAnnounce()) return;
   screen.taught.push(TOLD);
   keepScreen();
   tellOpened(OUTPOSTS_OPEN, OUTPOSTS_LINE, { words: FIND, act: () => void showFind() });

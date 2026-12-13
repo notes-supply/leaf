@@ -24,7 +24,9 @@ async function enter(j: Journey): Promise<void> {
   );
   await Bun.sleep(550);
   j.inside = true;
-  await j.press("Back to work");
+  if (await j.read('!document.querySelector("#letter").hidden')) await j.press("Back to work");
+  if (await j.read('document.getElementById("banner") !== null')) await j.press("Back to work");
+  else await j.until("Outposts notice delivered", 'document.querySelector("[data-book=notices]")?.dataset.n');
 }
 
 async function leave(j: Journey): Promise<void> {
@@ -283,7 +285,17 @@ export async function visit(j: Journey): Promise<void> {
       ["Every step of the wheel", () => zoom(j)],
       ["Drag to four corners from home", () => corners(j)],
       ["Yard", () => returnToYard(j)],
-      ["N opens the map", () => map(j, true)],
+      [
+        "Read the Outposts notice, then open the map with N",
+        async () => {
+          if (await j.read('!!document.querySelector("[data-book=notices]")')) {
+            await j.press("Notices", 'document.querySelector("[data-book=notices]")');
+            await j.until("outposts in Notices", button("Find an outpost", "#panel button"));
+          }
+          await map(j, true);
+          await j.until("yard book closed on the map", 'document.querySelector("#panel").hidden');
+        },
+      ],
       ["Ride the post from Guild Town to Saltby and match the seal", () => post(j)],
       ["Back to the yard", () => returnToYard(j)],
       ["Move from a gate to its card and take it", () => find(j)],

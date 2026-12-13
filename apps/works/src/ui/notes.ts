@@ -1,16 +1,19 @@
 /** What the yard says in passing: the purse and Coins flying to it, a line of news, and the notice when the node in hand is finished. */
 
 import { type Goal, GOALS, isNode, NODES } from "@sequoia-leaf/factory";
-import { amount, el, icon, replay } from "@sequoia-leaf/kit/dom.ts";
+import { shown } from "@sequoia-leaf/kit/card.ts";
+import { dialogOpen } from "@sequoia-leaf/kit/dialog.ts";
+import { amount, el } from "@sequoia-leaf/kit/dom.ts";
 import { fly, type PurseBar, purseBar } from "@sequoia-leaf/kit/pursebar.ts";
 import { whole } from "@sequoia-leaf/kit/say.ts";
-import { sfx } from "@sequoia-leaf/kit/sound.ts";
 import type { Pt } from "@sequoia-leaf/kit/util.ts";
 
+import { homeAsked } from "../home/offer.ts";
+import { S } from "../state.ts";
 import { coins } from "../yard.ts";
 import { placeFeed } from "./feed-place.ts";
 import { head, leaves, some, unlocks } from "./goal.ts";
-import { $, button, iconButton, pic, wantWords } from "./parts.ts";
+import { $, button, pic, wantWords } from "./parts.ts";
 import { gives, nextUp, nextWords } from "./standing.ts";
 
 let bar: PurseBar | null = null;
@@ -53,94 +56,102 @@ export function feed(text: string, tone: Tone = "gold"): void {
   }, 7500);
 }
 
-let bannerTimer = 0;
+/** The book owns one slot in the toolbar. Nothing arriving may open it or change a page being read. */
+interface Notice {
+  readonly title: string;
+  readonly line: string;
+  readonly body: (close: () => void) => HTMLElement[];
+}
+const pending: Notice[] = [];
+const delivered: Notice[] = [];
+let unread = 0;
 
-/** Puts the notice away. Says whether there was one up to put away. */
-export function closeBanner(): boolean {
-  window.clearTimeout(bannerTimer);
-  const notice = $("banner");
-  const up = !notice.hidden;
-  notice.hidden = true;
-  return up;
+export function resetNotices(): void {
+  pending.length = delivered.length = unread = 0;
+}
+
+export const unreadNotices = (): number => unread;
+
+// The square zooms back in, so leaving the map alone does not mean we're home.
+export const inYard = (): boolean =>
+  S.visiting === null && !document.body.matches(".on-map,.carded,.c-picking,.at-post,.far,.abroad,.yardless,.bare");
+
+export const canAnnounce = (): boolean =>
+  inYard() &&
+  !S.panel &&
+  !shown() &&
+  !dialogOpen() &&
+  !homeAsked() &&
+  S.world.away === null &&
+  $("letter").hidden &&
+  $("catsay").hidden === true;
+
+export function deliverNotices(): void {
+  if (!pending.length || !canAnnounce()) return;
+  unread += pending.length;
+  delivered.unshift(...pending.toReversed());
+  pending.length = 0;
+}
+
+export const noticeTip = (): string => delivered[0]?.line ?? "Lessons, rewards and new things to try this visit.";
+
+export function noticeBook(body: HTMLElement, close: () => void): () => void {
+  unread = 0;
+  if (!delivered.length) body.append(el("p", "k-read", { text: "Notices from this visit will appear here." }));
+  for (const note of delivered) {
+    body.append(el("section", "k-card goal", {}, el("div", "k-label", { text: note.title }), ...note.body(close)));
+  }
+  return () => {};
 }
 
 /** The head of the notice for a goal finished, by what it was. */
 const DONE = { lesson: "Lesson done", project: "Project done", commission: "Commission done" } as const;
 
-/**
- * A goal is finished: the node in hand filled, or research known. The sheet says what it is, what it
- * paid, what it unlocked (each a thing with its picture and its card; for a commission the tier it
- * opened and the land now for sale among them), what it left in the town, and what comes next: the
- * node now in hand, or the research now being studied. It stays until it is put away or a while has
- * passed.
- */
-export function banner(done: Goal, next: Goal | null): void {
+/** Record the reward and the next step at the moment the goal is finished. */
+export function goalNotice(done: Goal, next: Goal | null): void {
   const info = GOALS[done];
   if (!info) return;
   const node = isNode(done) ? NODES[done] : undefined;
+  const title = node ? DONE[node.kind] : "Research known";
+  const rewards = gives(done);
   const then = next === null ? undefined : GOALS[next];
   const from = next === null ? undefined : NODES[next]?.from;
-  const says = node
+  const heading = node ? (then && from ? `Next, from ${from}` : "Next") : "The Study";
+  const step = node
     ? then && from
-      ? el("div", "k-say", {}, el("b", "", { text: `Next, from ${from}` }), `${then.title}: ${wantWords(then.want)}.`)
-      : el("div", "k-say", {}, el("b", "", { text: "Next" }), nextLine())
-    : el(
-        "div",
-        "k-say",
-        {},
-        el("b", "", { text: "The Study" }),
-        then ? `Studied next: ${then.title}.` : "Nothing is studied next. Choose in Research.",
-      );
-  putUp(node ? DONE[node.kind] : "Research known", info.id, [
-    head(done, info.pay > 0 ? amount("coin", `+${whole(info.pay)}`) : null),
-    ...some(unlocks(done, gives(done)), leaves(done)).map((l) => l.node),
-    says,
-    button("wide", ["Back to work"], closeBanner),
-  ]);
+      ? `${then.title}: ${wantWords(then.want)}.`
+      : nextLine()
+    : then
+      ? `Studied next: ${then.title}.`
+      : "Nothing is studied next. Choose in Research.";
+  pending.push({
+    title,
+    line: `${title}: ${info.title}.`,
+    body: () => [
+      head(done, info.pay > 0 ? amount("coin", `+${whole(info.pay)}`) : null),
+      ...some(unlocks(done, rewards), leaves(done)).map((l) => l.node),
+      el("div", "k-say", {}, el("b", "", { text: heading }), step),
+    ],
+  });
 }
 
-/**
- * Puts the notice up, titled `title` with what it says (`body`), until it is put away or, where `passes`,
- * a while has passed; `id`, what it is about.
- */
-function putUp(title: string, id: string, body: readonly HTMLElement[], passes = true): void {
-  const b = $("banner");
-  const close = iconButton("wood sm", icon("close"), "Close", closeBanner);
-  b.replaceChildren(
-    el("header", "k-head", {}, icon("check"), el("h2", "k-title", { text: title }), close),
-    el("div", "k-body", {}, ...body),
-  );
-  b.dataset.goal = id;
-  b.hidden = false;
-  replay(b, "k-rise");
-  window.clearTimeout(bannerTimer);
-  if (passes) bannerTimer = window.setTimeout(closeBanner, 16000);
-  sfx.open();
-}
-
-/**
- * Something newly open to the member, told once in the notice as a tier's opening is (`outposts/open.ts`):
- * what it is, a button that goes to it (`go`), and Back to work. Told once, it stays until it is put away.
- */
+/** Something newly open to the member, with the way there. */
 export function tellOpened(
   title: string,
   line: string,
   go: { readonly words: string; readonly act: () => void },
 ): void {
-  const act = (): void => {
-    closeBanner();
-    go.act();
-  };
-  putUp(
+  pending.push({
     title,
-    "opened",
-    [
+    line: `${title}.`,
+    body: (close) => [
       el("p", "k-read", { text: line }),
-      button("wide", [go.words], act),
-      button("wood wide", ["Back to work"], closeBanner),
+      button("wide", [go.words], () => {
+        close();
+        go.act();
+      }),
     ],
-    false,
-  );
+  });
 }
 
 /** With nothing in hand, what comes next in the corner's words, as one line: "Take a project. 3 ready." */

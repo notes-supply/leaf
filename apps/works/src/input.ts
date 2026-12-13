@@ -70,7 +70,6 @@ import { setWayIn } from "./tunnel.ts";
 import { closeCard, openCard, pointTile, stillPointer } from "./ui/card.ts";
 import { openTools, refreshDock } from "./ui/dock.ts";
 import { toggleBorders } from "./ui/hud.ts";
-import { closeBanner } from "./ui/notes.ts";
 import { closePanel, togglePanel } from "./ui/panels.ts";
 import { beyondYard, foldLadder } from "./ui/rungs.ts";
 import { hasViews, toggleView } from "./ui/views.ts";
@@ -548,7 +547,7 @@ export function initInput(canvas: InputSurface): void {
 
 /**
  * Escape (or Enter, `enter`) for the yard, once no card took it: what is uppermost put away, the
- * letter, else the card, the panel, the hand or the notice, one a press, and a key held down does
+ * letter, else the card, the panel or the hand, one a press, and a key held down does
  * nothing more; with none of those, Escape opens the settings menu.
  */
 function escape(e: KeyboardEvent, enter: boolean): void {
@@ -570,7 +569,7 @@ function escape(e: KeyboardEvent, enter: boolean): void {
   if (shown()) closeCard();
   else if (S.panel) closePanel();
   else if (S.hand.is !== "idle") cancel();
-  else if (!closeBanner()) inputHooks.settings();
+  else inputHooks.settings();
 }
 
 /**

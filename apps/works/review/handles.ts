@@ -69,7 +69,7 @@ import { troubled } from "../src/trouble.ts";
 import { closeCard, openCard, riderAt } from "../src/ui/card.ts";
 import { refreshDock } from "../src/ui/dock.ts";
 import { landForSale } from "../src/ui/land-list.ts";
-import { closeBanner } from "../src/ui/notes.ts";
+import { resetNotices } from "../src/ui/notes.ts";
 import { closePanel, openPanel, type PanelId } from "../src/ui/panels.ts";
 import { $ } from "../src/ui/parts.ts";
 import { place as siteAt } from "../src/view/camera.ts";
@@ -261,7 +261,8 @@ export function installHandles(p: Page): void {
       forget();
       tipOff();
       $("feed").replaceChildren();
-      closeBanner();
+      const newYard = ops.some((op) => "yard" in op || "text" in op);
+      if (newYard) resetNotices();
       closeCard();
       closePanel();
       setTool(null);
@@ -269,7 +270,7 @@ export function installHandles(p: Page): void {
       // A yard put in place of another starts its lessons as a new one does, or with them taken; a
       // step within the same yard (a time away, an order filled, a feed) leaves what has been taught.
       p.restaged(
-        ops.some((op) => "yard" in op || "text" in op)
+        newYard
           ? ops.some((op) => "yard" in op && op.yard === "new")
             ? []
             : ["planks", "pylon", "bench", "board", "select", "short", "starved"]
