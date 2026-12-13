@@ -43,9 +43,10 @@ function onFile<A, E>(path: string, program: Effect.Effect<A, E, SqlClient.SqlCl
   return Effect.runPromise(program.pipe(Effect.provide(database)));
 }
 
-/** Undoes migrations 76 to 66: no homes stood on, no switch history, town orders not marked by how they were sized, no outposts held, nothing sold to towns' building, no land refunds, nothing told us, no titles chosen, no founders, and no yard of before the world kept as it was laid again. */
+/** Undoes migrations 77 to 66: no felling refunds, no homes stood on, no switch history, town orders not marked by how they were sized, no outposts held, nothing sold to towns' building, no land refunds, nothing told us, no titles chosen, no founders, and no yard of before the world kept as it was laid again. */
 const beforeRelaid = (sql: SqlClient.SqlClient) =>
   Effect.all([
+    sql`DROP TABLE works_fell_refunds`,
     sql`DROP TABLE world_stood`,
     sql`DROP TABLE world_switches`,
     sql`ALTER TABLE town_orders DROP COLUMN sized`,
@@ -379,6 +380,7 @@ describe("the database", () => {
       { migration_id: 74, name: "town_orders_sized" },
       { migration_id: 75, name: "world_switches" },
       { migration_id: 76, name: "world_stood" },
+      { migration_id: 77, name: "works_fell_refunds" },
     ]);
     expect(await query(path, (sql) => sql`SELECT name, started_at, cursor FROM sync_state ORDER BY name`)).toEqual([
       { name: "achievements", started_at: null, cursor: null },
@@ -402,6 +404,7 @@ describe("the database", () => {
         yield* sql`DROP TABLE town_built`;
         yield* sql`DROP TABLE world_switches`;
         yield* sql`DROP TABLE world_stood`;
+        yield* sql`DROP TABLE works_fell_refunds`;
         yield* sql`ALTER TABLE town_orders DROP COLUMN sized`;
         yield* sql`DELETE FROM effect_sql_migrations WHERE migration_id >= 68`;
         yield* sql`INSERT INTO works_founders VALUES (${alice}, ${FOUGHT_AT}, ${LATER}, 'original')`;
@@ -493,6 +496,7 @@ describe("the database", () => {
           "works_founders",
           "works_land_refunds",
           "works_flat_land_refunds",
+          "works_fell_refunds",
           "world_outposts",
           "works_relaid",
           "feedback",
@@ -511,7 +515,7 @@ describe("the database", () => {
 
     expect(account.balance).toBe(110);
     expect(await query(path, (sql) => sql`SELECT max(migration_id) AS latest FROM effect_sql_migrations`)).toEqual([
-      { latest: 76 },
+      { latest: 77 },
     ]);
     expect(await query(path, (sql) => sql`SELECT count(*) AS n FROM announcements`)).toEqual([{ n: 0 }]);
     expect(await query(path, (sql) => sql`SELECT count(*) AS n FROM saves`)).toEqual([{ n: 0 }]);

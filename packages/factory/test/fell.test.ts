@@ -86,10 +86,10 @@ describe("felling a redwood", () => {
     expect(TILES.map((i) => F.redwoodAt(y, i))).toEqual([true, true, true, true]);
   });
 
-  test("felling wording says each tree after costs 50% more than the last", () => {
-    const expected = "Each one after costs 50% more than the last, rounded down to a whole 100.";
+  test("felling wording says the first ten rise by 50% and every one after costs the flat price, as a number", () => {
     const perk = F.unlocked({ felling: true }, F.LAND)[0];
-    expect(perk?.says).toContain(expected);
+    expect(perk?.says).toContain("each of the first 10 costs 50% more than the last, rounded down to a whole 100.");
+    expect(perk?.says).toContain("Every one after costs 36,600 Coins.");
     expect(perk?.says).not.toContain("half as much again");
   });
 
@@ -110,7 +110,7 @@ describe("felling a redwood", () => {
     expect(F.LAND.trees.filter((_, t) => y.felled[t] === 1)).toEqual([TILES]);
   });
 
-  test("each after costs half as much again as the one before, rounded down to a whole 100 Coins", () => {
+  test("each of the first ten costs half as much again as the one before, rounded down to a whole 100 Coins; every one after the tenth's", () => {
     const y = everywhere();
     const owned = (tiles: readonly number[]): boolean =>
       y.land.plots.some((p, n) => n === y.land.plot[tiles[0] ?? 0] && y.plots.includes(p.plot));
@@ -121,10 +121,26 @@ describe("felling a redwood", () => {
     expect(paid).toEqual(PRICES.slice(0, FIRST_TREES.length).map((p) => -p));
     // All 9 felled: the next would cost 36,600.
     expect([FIRST_TREES.length, F.fellPrice(y)]).toEqual([9, 36_600]);
-    // By the count alone, whichever were felled: 2,107,900 for the 20th.
+    // By the count alone, whichever were felled: the 10th's 36,600 for every one after it.
     const counted = (n: number): number => F.fellPrice({ ...y, felled: Uint8Array.from({ length: n }, () => 1) });
     expect(Array.from({ length: 10 }, (_, n) => counted(n))).toEqual(PRICES);
-    expect([counted(15), counted(19)]).toEqual([416_400, 2_107_900]);
+    expect([counted(10), counted(15), counted(19), counted(10_000)]).toEqual([36_600, 36_600, 36_600, 36_600]);
+    expect(F.FELL_FLAT).toBe(36_600);
+  });
+
+  test("what the redwoods felled cost today: the first ten as they rise, each after at the flat price, home and outposts apart", () => {
+    const sum10 = PRICES.reduce((a, b) => a + b, 0);
+    expect([F.felledCost(0), F.felledCost(1), F.felledCost(10), F.felledCost(12)]).toEqual([
+      0,
+      1000,
+      sum10,
+      sum10 + 2 * 36_600,
+    ]);
+    const y = everywhere();
+    const twelve = { ...y, felled: Uint8Array.from({ length: 12 }, () => 1), outposts: [] };
+    expect(F.fellingCost(twelve)).toBe(F.felledCost(12));
+    const outpost = { ...y, felled: Uint8Array.from({ length: 3 }, () => 1), outposts: [] };
+    expect(F.fellingCost({ ...twelve, outposts: [outpost] })).toBe(F.felledCost(12) + F.felledCost(3));
   });
 
   test("counts the redwoods felled before it was research: a yard kept with 8 felled pays 24,400 for its 9th", () => {
