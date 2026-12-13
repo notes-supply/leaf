@@ -56,6 +56,7 @@ import { seamWords } from "../outposts/gate-card.ts";
 import { openHooks, outpostsLive } from "../outposts/open.ts";
 import { bindYardPlace, locateYard } from "../outposts/view.ts";
 import { seamAt, seamCounts } from "../seams.ts";
+import { townOrderHooks } from "../sends/docks.ts";
 import { sendHooks } from "../sends/offering.ts";
 import { S } from "../state.ts";
 import { setTool } from "../tools.ts";
@@ -864,9 +865,13 @@ export async function openWorldUi(w: World, alone: () => void): Promise<void> {
     built: (town: number) => on.boards.find((b) => b.town === town)?.built ?? null,
     pays: (town: number) => {
       const order = on.boards.find((b) => b.town === town)?.order;
-      return order ? { all: order.pay, most: shareOf(order).most } : null;
+      const count = (goods: Readonly<Record<string, number>>): number =>
+        Object.values(goods).reduce((a, b) => a + b, 0);
+      return order ? { all: order.pay, ...shareOf(order), gave: count(order.yours), may: count(order.cap) } : null;
     },
   });
+  // A dock's route to a town says the same of its order as the map's card (`sends/docks.ts`).
+  townOrderHooks.yours = (town) => pickHooks.pays(town);
   openHooks.find = findOutpost;
   Object.assign(findHooks, {
     world: () => on.world,
