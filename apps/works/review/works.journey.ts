@@ -390,7 +390,7 @@ async function keepers(j: Journey): Promise<void> {
     ["music", "Mi", "So", "La", "So", "Do", "Mi"],
     ["cone", "Cream", "Berry", "Mint"],
   ] as const;
-  await j.input("size", 360, 800);
+  await j.input("phone", 360, 800);
   await j.until("the small phone", "win.innerWidth === 360 && win.innerHeight === 800");
   await j.press("Help out", button("Help out", tabs));
   for (const [shop, ...keys] of jobs) {
@@ -454,7 +454,7 @@ async function signs(j: Journey): Promise<void> {
     [360, 800],
     [412, 915],
   ] as const) {
-    await j.input("size", w, h);
+    await j.input("phone", w, h);
     await j.until("phone yard", `win.innerWidth === ${w} && win.innerHeight === ${h}`);
     const depot = await j.point('(({x,y})=>win.worksYardAt(x,y))(win.worksPieces("Depot")[0])');
     await j.input("tap", depot.x, depot.y);
@@ -463,7 +463,7 @@ async function signs(j: Journey): Promise<void> {
     await j.press("Signs", button("Signs", ".k-info.sheet button"));
     await j.until("letter still on the depot", home("Sealed letter"));
     await j.picture("sign-rack-" + w);
-    await j.input("key", "Escape");
+    await j.press("Close", button("Close", ".k-info.sheet button"));
     await j.until("shelf closed", '!document.querySelector(".depot-signs")');
   }
   await j.input("size", 1920, 1080);
