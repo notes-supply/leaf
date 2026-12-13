@@ -5,6 +5,7 @@ import type * as Beat from "../beat.ts";
  * with the plumbing, as `KIT` in `wire.ts`; this says what is in it. A kind that needs more of the
  * rules adds it here and there, where the rest of the rules can see it.
  */
+import type * as Boxes from "../boxes.ts";
 import type * as Burning from "../burns.ts";
 import type * as Clocks from "../clocks.ts";
 import type * as Land from "../land.ts";
@@ -142,6 +143,9 @@ export interface Kit {
   readonly sendOut: typeof Wire.sendOut;
   readonly sendPort: typeof Wire.sendPort;
   readonly sendHeld: typeof Wire.sendHeld;
+  readonly sendMade: typeof Wire.sendMade;
+  /** A box doing the player's design of a number (`boxes.ts`). */
+  readonly boxRun: typeof Boxes.boxRun;
   readonly portTo: typeof Wire.portTo;
   readonly outsOf: typeof Wire.outsOf;
   readonly sendsThing: typeof Wire.sendsThing;

@@ -6,6 +6,7 @@
  */
 import { coinsText } from "@sequoia-leaf/core";
 
+import { boxDesignAt, boxPrice } from "./boxes.ts";
 import { FELLING } from "./content/plots.ts";
 import { coverRefusal } from "./footprint.ts";
 import type { Setters } from "./kinds/kind.ts";
@@ -18,6 +19,7 @@ import { isBig, pieceOf } from "./sizes.ts";
 import {
   ALL_ITEMS,
   ALL_KINDS,
+  BOX,
   CARRIES,
   FAST,
   FIXED,
@@ -84,19 +86,22 @@ export interface Lay {
   readonly mouth?: { readonly shut: number; readonly far: 0 | 1 | 2; readonly ins: number };
   /** Pasting a blueprint or copy (`stand` without `joins`): an identical tunnel may stand over itself so carried items clear. */
   readonly paste?: boolean;
+  /** For a box, the design it does, by its number (`boxes.ts`). */
+  readonly design?: number;
 }
 
 /**
  * What it costs to stand one more of a kind at a grade, a tunnel under `span` tiles: its price, less
  * the plain price of one (grade 1, as short as its kind is priced alike) while the yard has one to hand (`spare`).
  */
-export const costOf = (y: Yard, k: Kind, g = 1, spare: Uint8Array = y.spare, span = 0): number =>
-  price(k, gradeOf(k, g), span) - ((spare[k] ?? 0) > 0 ? price(k, gradeOf(k)) : 0);
+export const costOf = (y: Yard, k: Kind, g = 1, spare: Uint8Array = y.spare, span = 0, design?: number): number =>
+  k === BOX ? boxPrice(y, design) : price(k, gradeOf(k, g), span) - ((spare[k] ?? 0) > 0 ? price(k, gradeOf(k)) : 0);
 
 /** What comes back for the piece on a tile taken away: what it cost at its grade and span, less the plain price of one for one the yard had to hand. */
 export function worthAt(y: Yard, t: number): number {
   const i = pieceOf(y, t);
   const k = y.kind[i] ?? NONE;
+  if (k === BOX) return boxPrice(y, boxDesignAt(y, i));
   return price(k, y.grade[i] ?? 0, y.span[i] ?? 0) - (y.free[i] === 1 ? price(k, gradeOf(k)) : 0);
 }
 
@@ -108,14 +113,23 @@ export const replaces = (k: number, there: number): boolean => there !== k && (O
  * over one of its kind, what its grade costs more (or, lower, gives back), at the span it has; else
  * its cost, less what a replaced piece gives back.
  */
-export function priceAt(y: Yard, k: Kind, x: number, z: number, g = 1, spare: Uint8Array = y.spare, span = 0): number {
+export function priceAt(
+  y: Yard,
+  k: Kind,
+  x: number,
+  z: number,
+  g = 1,
+  spare: Uint8Array = y.spare,
+  span = 0,
+  design?: number,
+): number {
   const t = at(y, x, z);
   const i = t < 0 ? t : pieceOf(y, t);
   const there = i < 0 ? NONE : (y.kind[i] ?? NONE);
-  if (there === NONE) return costOf(y, k, g, spare, span);
+  if (there === NONE) return costOf(y, k, g, spare, span, design);
   const has = y.span[i] ?? 0;
-  if (there === k) return price(k, gradeOf(k, g), has) - price(k, y.grade[i] ?? 0, has);
-  return costOf(y, k, g, spare, span) - worthAt(y, i);
+  if (there === k && k !== BOX) return price(k, gradeOf(k, g), has) - price(k, y.grade[i] ?? 0, has);
+  return costOf(y, k, g, spare, span, design) - worthAt(y, i);
 }
 
 /** How many tiles a piece set down here facing `d` runs under: for a tunnel, the span asked for, or the nearest it can come up at; 0 for the rest. */
@@ -162,7 +176,7 @@ export function refusal(
   if (FIXED[there] === 1) return `The ${lower(there)} stands here`;
   const why = standsOver(y, k, i, d, g, lay);
   if (why !== null) return why;
-  if (coins < priceAt(y, k, x, z, g, y.spare, spanFor(y, k, x, z, d, lay))) return "Not enough Coins";
+  if (coins < priceAt(y, k, x, z, g, y.spare, spanFor(y, k, x, z, d, lay), lay.design)) return "Not enough Coins";
   return null;
 }
 
@@ -207,7 +221,7 @@ export function setDown(y: Yard, k: Kind, x: number, z: number, d: Dir, coins: n
   const i = at(y, x, z);
   const there = y.kind[i] ?? NONE;
   const g = gradeOf(k, lay.grade);
-  const cost = priceAt(y, k, x, z, g, y.spare, spanFor(y, k, x, z, d, lay));
+  const cost = priceAt(y, k, x, z, g, y.spare, spanFor(y, k, x, z, d, lay), lay.design);
   if (there === k) {
     relay(y, k, i, d, g, lay);
     return { ok: true, cost, laid: [] };

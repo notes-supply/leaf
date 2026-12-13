@@ -22,6 +22,8 @@ cells 27
   clock: 01 90 02 82 80 80 20 03 08 05
 cells 29
   shares: 01 90 02 85 80 80 40 d1 20 04
+cells 32
+  boxed: 01 90 02 8f 88 80 81 01 64 01 01 01 03
 postcard 1
   till
   waiting
@@ -1859,6 +1861,79 @@ yard 31
   seen.till
   serial
   sold
+  swapAt
+  tick
+  till
+  told
+  v
+yard 32
+  at
+  bank
+  board
+  board[].filled
+  board[].from
+  board[].id
+  board[].line
+  board[].pay
+  board[].starts
+  board[].title
+  board[].want
+  board[].want.*
+  cells
+  cells[].carry
+  cells[].clock
+  cells[].clock.d
+  cells[].clock.n
+  cells[].dealt
+  cells[].design
+  cells[].dir
+  cells[].free
+  cells[].held
+  cells[].high
+  cells[].kind
+  cells[].made
+  cells[].recipe
+  cells[].shares
+  cells[].tile
+  cells[].work
+  charge
+  depot
+  designs
+  designsMade
+  designs[].draw
+  designs[].edges
+  designs[].h
+  designs[].id
+  designs[].in
+  designs[].in.brick
+  designs[].in.ingot
+  designs[].out
+  designs[].out.gear
+  designs[].pieces
+  designs[].shares
+  designs[].stamp
+  designs[].w
+  done
+  got
+  hand
+  handed
+  history
+  land
+  land.h
+  land.w
+  land.x
+  land.y
+  line
+  paid
+  plots
+  seed
+  seen
+  seen.depot
+  seen.tick
+  seen.till
+  serial
+  sold
+  stamp
   swapAt
   tick
   till

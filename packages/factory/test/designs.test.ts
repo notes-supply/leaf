@@ -10,8 +10,10 @@ import { describe, expect, test } from "bun:test";
 import * as F from "../src/index.ts";
 import { benchBlock, benchDesign, designYard, put, tell } from "./designed.ts";
 import { learn } from "./goals.ts";
+import { must } from "./yards.ts";
 
 const counted = (c: F.Counts): Record<string, number> => F.tally(c);
+const sum = (c: F.Counts): number => c.reduce((a, b) => a + b, 0);
 /** The things a goal's unlocks open the recipes of. */
 const opens = (g: F.Goal): F.Item[] => (F.GOALS[g]?.unlocks.recipes ?? []).map((name) => F.item(name));
 
@@ -31,7 +33,9 @@ describe("a design", () => {
       { x: 3, y: 1, dir: 0, feeds: false },
     ]);
     // What a box of it costs: its pieces' prices, every one.
-    expect(F.designPrice(d)).toBe(d.pieces.reduce((sum, p) => sum + F.price(p.kind, F.gradeOf(p.kind, p.grade)), 0));
+    expect(F.designPrice(d)).toBe(
+      d.pieces.reduce((total, p) => total + F.price(p.kind, F.gradeOf(p.kind, p.grade)), 0),
+    );
     expect(F.designReading(d)).toEqual({
       draw: 4,
       ins: [
@@ -139,23 +143,95 @@ describe("a design", () => {
     );
   });
 
-  test("is kept by number, at most 16, and forgotten by number; no number is given twice", () => {
+  test("is kept by number, at most 64, and forgotten by number; no number is given twice", () => {
     const y = designYard();
     const tiles = benchBlock(y);
     for (let k = 0; k < F.DESIGNS_MOST; k++) expect(F.saveDesign(y, tiles)).toBeNull();
-    expect(F.saveDesign(y, tiles)).toBe("You keep 16 designs, the most there may be: forget one first");
+    expect(F.saveDesign(y, tiles)).toBe("You keep 64 designs, the most there may be: forget one first");
     const tick = y.tick;
     expect(F.play(y, { do: "forgetDesign", design: 3, tick })).not.toHaveProperty("refused");
     expect(F.play(y, { do: "forgetDesign", design: 3, tick })).toMatchObject({ refused: "no_design" });
     expect(F.play(y, { do: "saveDesign", tiles, tick })).not.toHaveProperty("refused");
+    const most = F.DESIGNS_MOST;
     expect([y.designs.length, y.designsMade, y.designs.map((d) => d.id).includes(3), y.designs.at(-1)?.id]).toEqual([
-      16,
-      17,
+      most,
+      most + 1,
       false,
-      17,
+      most + 1,
     ]);
     // Neither moves a tile, so Undo's history is as it was; nor a Coin.
     expect(y.history).toEqual([]);
+  });
+});
+
+describe("a design is kept only once it settles", () => {
+  test("one where something piles up with no way out is refused, and names it", () => {
+    const y = designYard();
+    const tiles = benchBlock(y);
+    // Its gears onto a belt of 100 tiles that ends inside it, at 5% of its pace: 18 gears in 12 minutes, never all held.
+    F.setClocks(y, [F.at(y, 10, 5)], { n: 1, d: 20 });
+    const snake: number[] = [];
+    for (let r = 0; r < 4; r++)
+      for (let c = 0; c < 25; c++) {
+        const x = r % 2 === 0 ? 11 + c : 35 - c;
+        put(y, "belt", x, 5 + r, c === 24 && r < 3 ? 1 : r % 2 === 0 ? 0 : 2);
+        snake.push(F.at(y, x, 5 + r));
+      }
+    expect(F.saveDesign(y, [...tiles.filter((t) => t !== F.at(y, 11, 5)), ...snake])).toBe(
+      `${F.ITEM_INFO[F.item("gear")]?.name} piles up inside it with no way out`,
+    );
+  });
+
+  test("one that never runs alike from one 12 minutes to the next is refused: a bench at 1% makes 3.6 gears in 12", () => {
+    const y = designYard();
+    const tiles = benchBlock(y);
+    F.setClocks(y, [F.at(y, 10, 5)], { n: 1, d: 100 });
+    expect(F.saveDesign(y, tiles)).toBe("It never settles: no two 12 minutes of it run alike");
+  });
+
+  test("one that charges cells takes in one cell for each it gives out: cells waiting to come in lose no bars", () => {
+    const y = designYard();
+    put(y, "belt", 8, 5, 0);
+    put(y, "belt", 9, 5, 0);
+    put(y, "charger", 10, 5, 0);
+    put(y, "belt", 12, 5, 0);
+    put(y, "belt", 13, 5, 0);
+    expect(F.saveDesign(y, [F.at(y, 9, 5), F.at(y, 10, 5), F.at(y, 12, 5)])).toBeNull();
+    const d = y.designs[0];
+    expect(d && [sum(d.made.ins) > 0, sum(d.made.ins) - sum(d.made.outs)]).toEqual([true, 0]);
+  });
+});
+
+describe("a design's edges", () => {
+  test("feed a line only what a sorter on it sends to a piece that takes it", () => {
+    const y = designYard();
+    put(y, "belt", 8, 5, 0);
+    put(y, "belt", 9, 5, 0);
+    put(y, "sorter", 10, 5, 0);
+    expect(F.setSort(y, 10, 5, F.item("ore"))).toBe(true);
+    // Ore to its left, to a mill making bricks, which no stone reaches; the rest ahead, to a mill making planks.
+    // Fed stone, the line would stop at the mill making planks.
+    put(y, "mill", 10, 4, 3);
+    tell(y, 10, 4, "brick");
+    put(y, "mill", 11, 5, 0);
+    tell(y, 11, 5, "plank");
+    put(y, "belt", 12, 5, 0);
+    put(y, "belt", 13, 5, 0);
+    const tiles = [9, 10, 11, 12].map((x) => F.at(y, x, 5));
+    expect(F.saveDesign(y, [...tiles, F.at(y, 10, 4)])).toBeNull();
+    const d = y.designs[0];
+    expect(d && [counted(d.made.ins), counted(d.made.outs)]).toEqual([{ deadfall: 600 }, { plank: 600 }]);
+  });
+
+  test("are refused where another of its pieces hands toward a piece beside it that does not take from it", () => {
+    const y = designYard();
+    // A splitter outside takes from behind only: the belt handing into its side is no line out, and the crate lifted out there would take it.
+    put(y, "splitter", 10, 5, 0);
+    put(y, "belt", 9, 5, 0);
+    put(y, "belt", 10, 6, 3);
+    expect(F.saveDesign(y, [F.at(y, 9, 5), F.at(y, 10, 6)])).toBe(
+      "A piece just outside it meets it at more than one tile: take it in, or leave it out",
+    );
   });
 });
 
@@ -195,14 +271,29 @@ describe("a kept design", () => {
     ]);
   });
 
-  test("is measured again under other rules: never thrown away, and what it does is these rules'", () => {
+  test("is measured again under other rules once it is used: never thrown away, and what a box does is these rules'", () => {
     const y = designYard();
     expect(F.saveDesign(y, benchBlock(y))).toBeNull();
     const kept = JSON.parse(F.encode(y));
     // Kept under other rules, with counts these would not give.
     for (const d of kept.designs) Object.assign(d, { stamp: "older", out: { gear: 999 } });
-    const older = kept;
-    const back = F.decode(JSON.stringify(older), y.land);
-    expect([back?.designs[0]?.made, back?.designs.length]).toEqual([y.designs[0]?.made, 1]);
+    const back = F.decode(JSON.stringify(kept), y.land);
+    if (!back) throw new Error("does not read");
+    expect([
+      back.designs.length,
+      back.designs[0] && F.isFresh(back.designs[0]),
+      back.designs[0]?.made.outs[F.item("gear")],
+    ]).toEqual([1, false, 999]);
+    // A box of it set down measures it again first.
+    must(back, { do: "build", kind: "box", x: 36, y: 15, dir: 0, design: 1 });
+    expect([back.designs[0] && F.isFresh(back.designs[0]), back.designs[0]?.made]).toEqual([true, y.designs[0]?.made]);
+    // And read under other rules with a box of it standing, it is measured again as it is read.
+    const boxed = JSON.parse(F.encode(back));
+    for (const d of boxed.designs) Object.assign(d, { stamp: "older", out: { gear: 999 } });
+    const again = F.decode(JSON.stringify(boxed), y.land);
+    expect([again?.designs[0]?.made, again?.boxes.get(F.at(y, 36, 15))?.pace?.outEach[0]]).toEqual([
+      y.designs[0]?.made,
+      360,
+    ]);
   });
 });

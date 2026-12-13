@@ -1,3 +1,4 @@
+import { boxDesignAt } from "./boxes.ts";
 /**
  * Pieces as bytes: the yard's own (`codec.ts`, its `cells`), and what an Undo puts back
  * (`history.ts`), in one format. A piece is read off its tile as a kept piece first (`keptPiece`),
@@ -20,7 +21,8 @@
  *   131072 its place in a mix (byte, `Holders.mix`)   262144 a byte kept while smog slowed pieces
  *        (until 2026-12-12), read past and never written   524288 its clock (`clocks.ts`): its numerator,
  *        its denominator and what it carries (varints)   1048576 a splitter's shares (`shares.ts`): packed
- *        (varint) and its place in their round (byte)
+ *        (varint) and its place in their round (byte)   2097152 a box's design (`boxes.ts`): its number (varint),
+ *        and how many of each thing it gives out it has made that wait to leave (a count, then each, varints)
  *
  * A piece of more than one tile is kept once, on its own tile (`sizes.ts`), and stands over the rest
  * of its tiles again as it is read back. A yard with no kind past 15 and no by-product has exactly the
@@ -44,6 +46,7 @@ import { OWN } from "./sizes.ts";
 import {
   ACROSS,
   ALL_ITEMS,
+  BOX,
   CARRIES,
   FIXED,
   type Goal,
@@ -76,7 +79,7 @@ function packAlong(along: number): number {
 }
 
 /** The parts a piece's bytes may say follow, a bit each: any other is a newer Leaf's. */
-export const PARTS = 0x1ffffe;
+export const PARTS = 0x3ffffe;
 /** The parts kept since a kind could pass 15 and a piece hold a by-product, after all the others. */
 const HIGH = 0x4000;
 const ALSO = 0x8000;
@@ -92,6 +95,8 @@ export const PASSED = QUARTER;
 const CLOCK = 0x80000;
 /** A splitter's shares and its place in their round (`shares.ts`): a yard with none has the bytes it had before. */
 const SHARES = 0x100000;
+/** A box's design and what it has made waiting (`boxes.ts`): a yard with no box has the bytes it had before. */
+const BOXED = 0x200000;
 /** The most kinds of thing, and of one thing, a piece's bytes may say it holds: past these the bytes are no yard's. */
 const KINDS_MOST = 255;
 const MANY_MOST = 1_000_000;
@@ -127,6 +132,9 @@ export interface KeptPiece {
   readonly grade?: number;
   readonly clock?: Clock;
   readonly carry?: number;
+  /** A box's design, by its number, and how many of each thing it gives out it has made that wait to leave (`boxes.ts`). */
+  readonly design?: number;
+  readonly made?: readonly number[];
 }
 type Building = { -readonly [K in keyof KeptPiece]: KeptPiece[K] };
 
@@ -187,6 +195,7 @@ export function setAt(y: Yard, i: number): Partial<Building> {
   const [recipe, tint, ways, grade] = [y.set[i] ?? NONE, y.tint[i] ?? 0, waysOn(y, i), y.grade[i] ?? 0];
   const clock = clockAt(y.holders, holderOf(y, i));
   const shares = sharesAt(y, i);
+  const design = boxDesignAt(y, i);
   return {
     ...(recipe === NONE ? {} : { recipe }),
     ...(SHUTS[y.kind[i] ?? NONE] === 1 && y.holders.open[holderOf(y, i)] === 0 ? { closed: true } : {}),
@@ -196,6 +205,7 @@ export function setAt(y: Yard, i: number): Partial<Building> {
     ...(grade > 1 ? { grade } : {}),
     ...(clock === null ? {} : { clock }),
     ...(shares === 0 ? {} : { shares }),
+    ...(design === undefined ? {} : { design }),
   };
 }
 
@@ -203,7 +213,13 @@ export function setAt(y: Yard, i: number): Partial<Building> {
 function settingsAt(y: Yard, i: number): Partial<Building> {
   const turn = y.turn[i] ?? 0;
   const dealt = y.shares.get(i)?.dealt ?? 0;
-  return { ...(turn === 0 ? {} : { turn }), ...(dealt === 0 ? {} : { dealt }), ...setAt(y, i) };
+  const run = y.kind[i] === BOX ? y.boxes.get(i) : undefined;
+  return {
+    ...(turn === 0 ? {} : { turn }),
+    ...(dealt === 0 ? {} : { dealt }),
+    ...(run ? { made: Array.from(run.made.subarray(0, run.pace?.outs.length ?? 0)) } : {}),
+    ...setAt(y, i),
+  };
 }
 
 function spanAt(y: Yard, i: number): Partial<Building> {
@@ -259,6 +275,7 @@ function partsOf(p: KeptPiece): number {
   if (p.mix !== undefined) flags |= MIX;
   if (p.clock !== undefined) flags |= CLOCK;
   if (p.shares !== undefined) flags |= SHARES;
+  if (p.design !== undefined) flags |= BOXED;
   return flags;
 }
 
@@ -316,6 +333,12 @@ function writeKept(o: Writer, p: KeptPiece): void {
   if (p.shares !== undefined) {
     o.varint(p.shares);
     o.byte(p.dealt ?? 0);
+  }
+  if (p.design !== undefined) {
+    o.varint(p.design);
+    const made = p.made ?? [];
+    o.varint(made.length);
+    for (const c of made) o.varint(c);
   }
 }
 
@@ -383,7 +406,19 @@ function readHeldOut(r: Reader, p: Building, f: number): void {
   if (f & QUARTER) r.byte();
   if (f & CLOCK) Object.assign(p, { clock: { n: r.varint(), d: r.varint() }, carry: r.varint() });
   if (f & SHARES) Object.assign(p, { shares: r.varint(), dealt: r.byte() });
+  if (f & BOXED) {
+    const design = r.varint();
+    const made: number[] = [];
+    for (let k = 0, n = r.varint(); k < n && !r.over; k++) {
+      const c = r.varint();
+      if (k < MADE_MOST) made.push(c);
+    }
+    Object.assign(p, { design, made });
+  }
 }
+
+/** The most counts of what a box has made a piece's bytes may carry: one for each way out of its front. */
+const MADE_MOST = 3;
 
 /** Reads a kind's bits past four onto a piece, as only a kind past 15 has; false for none, which no Leaf keeps. Past 15 they make a kind past 255, which no Leaf here has. */
 function readHigh(r: Reader, p: Building): boolean {

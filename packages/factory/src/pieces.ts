@@ -1,3 +1,4 @@
+import { boxDesignAt } from "./boxes.ts";
 /**
  * Many pieces at once: standing a set all or none (a run of belt, a copy, a blueprint set down),
  * moving a set as one, taking a set away, and the yard's blueprints. Each is built on what a single
@@ -30,6 +31,7 @@ import { sharesAt } from "./shares.ts";
 import { cornerOf, FACING, isBig, OWN, pieceOf, sizeOf } from "./sizes.ts";
 import {
   BELT,
+  BOX,
   FIXED,
   gradeOf,
   highest,
@@ -73,6 +75,8 @@ export interface Kept {
   readonly grade?: number;
   /** Its clock, where it has one other than 100% (`clocks.ts`). */
   readonly clock?: Clock;
+  /** For a box, the design it does, by its number (`boxes.ts`). */
+  readonly design?: number;
 }
 
 /** A piece as it is asked for: what, on which tile, which way, and what it keeps. */
@@ -118,6 +122,7 @@ export function keptAt(y: Yard, i: number): Kept {
       shares: sharesAt(y, i),
       grade: y.grade[i],
       clock: clockAt(h, r),
+      design: boxDesignAt(y, i),
     },
     k,
   );
@@ -262,7 +267,7 @@ function wholeIn(
  */
 export function priceOf(
   y: Yard,
-  pieces: readonly Pick<Piece, "kind" | "x" | "y" | "grade" | "span">[],
+  pieces: readonly Pick<Piece, "kind" | "x" | "y" | "grade" | "span" | "design">[],
   bare = false,
 ): number {
   const spare = Uint8Array.from(y.spare);
@@ -271,7 +276,9 @@ export function priceOf(
     const t = bare ? -1 : at(y, p.x, p.y);
     const i = t < 0 ? t : pieceOf(y, t);
     const there = i < 0 ? NONE : (y.kind[i] ?? NONE);
-    cost += bare ? costOf(y, p.kind, p.grade, spare, p.span) : priceAt(y, p.kind, p.x, p.y, p.grade, spare, p.span);
+    cost += bare
+      ? costOf(y, p.kind, p.grade, spare, p.span, p.design)
+      : priceAt(y, p.kind, p.x, p.y, p.grade, spare, p.span, p.design);
     if (there === p.kind) continue;
     if (there !== NONE && y.free[i] === 1) spare[there] = (spare[there] ?? 0) + 1;
     if ((spare[p.kind] ?? 0) > 0) spare[p.kind] = (spare[p.kind] ?? 0) - 1;
@@ -443,9 +450,11 @@ export function move(y: Yard, tiles: readonly number[], turns: number, x: number
   const why = refusals(y, to, left).find((r) => r !== null);
   if (why !== undefined) return why;
   const lifted = left.map((i) => PARTS.map((part) => y[part][i] ?? 0));
-  // A splitter's shares go with it, as its ways do: they are its own, whichever way it faces.
+  // A splitter's shares go with it, as its ways do: they are its own, whichever way it faces; and a box's design and what it made.
   const shared = left.map((i) => y.shares.get(i));
+  const boxed = left.map((i) => y.boxes.get(i));
   for (const i of left) y.shares.delete(i);
+  for (const i of left) y.boxes.delete(i);
   for (const i of left) {
     for (const part of PARTS)
       y[part][i] = part === "kind" || part === "item" || part === "set" ? NONE : part === "row" ? -1 : 0;
@@ -459,6 +468,8 @@ export function move(y: Yard, tiles: readonly number[], turns: number, x: number
     PARTS.forEach((part, n) => (y[part][i] = parts[n] ?? 0));
     const s = shared[k];
     if (s) y.shares.set(i, s);
+    const b = boxed[k];
+    if (b) y.boxes.set(i, b);
     y.dir[i] = ways[k] ?? y.dir[i] ?? 0;
     y.via[i] = 0;
     const r = holderOf(y, i);
@@ -496,9 +507,13 @@ export function clear(y: Yard, tiles: readonly number[]): Refund {
 
 // ---------- blueprints ----------
 
+/** Why a box cannot be kept in a blueprint or a plan: a blueprint keeps no design. */
+export const BOX_NOT_KEPT = "A blueprint cannot keep a box yet: place it from its design";
+
 /** Why a set of pieces cannot be kept as a yard's blueprint in a place, or nothing if it can: each one, how many, and its box. */
 export function blueprintRefusal(open: Open, slot: number, pieces: readonly Piece[]): string | null {
   if (pieces.length === 0) return "There is nothing here to save";
+  if (pieces.some((p) => p.kind === BOX)) return BOX_NOT_KEPT;
   const { w, h } = boxOf(pieces);
   for (const p of pieces) {
     const why = pieceRefusal(open, p);

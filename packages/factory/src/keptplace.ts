@@ -6,6 +6,7 @@
  * its own land, every piece built again through the rules as a home's are, before the player's
  * history is read (`docs/COUNTRY.md` 10).
  */
+import { boxPrice } from "./boxes.ts";
 import { build, isDir, plotClearing, refusal } from "./build.ts";
 import { fromBase64, toBase64 } from "./bytes.ts";
 import { keptOnto, type KeptPiece, keptPieces, packKept, unpackCells } from "./cells.ts";
@@ -20,6 +21,7 @@ import { emptyPlace, emptyYard } from "./newyard.ts";
 import { outpostOf, standHouse } from "./outposts.ts";
 import {
   ALL_ITEMS,
+  BOX,
   type Goal,
   highest,
   HOLDS,
@@ -86,9 +88,11 @@ export function keptClearing(y: Yard): {
 export const felledTiles = (y: Yard): number[] =>
   y.land.trees.flatMap((tiles, t) => (y.felled[t] === 1 && tiles[0] !== undefined ? [tiles[0]] : []));
 
-/** What a kept piece was paid for at the grade it was kept at, in thousandths of a Coin, at today's prices: one to hand was paid nothing. */
-const paidFor = (o: KeptPiece): number =>
-  o.free === true || !isKind(o.kind) ? 0 : price(o.kind, Math.max(1, o.grade ?? 1), o.span ?? 0) * MILLI;
+/** What a kept piece was paid for at the grade it was kept at, in thousandths of a Coin, at today's prices: one to hand was paid nothing; a box, its design's pieces. */
+const paidFor = (y: Yard, o: KeptPiece): number =>
+  o.free === true || !isKind(o.kind)
+    ? 0
+    : (o.kind === BOX ? boxPrice(y, o.design) : price(o.kind, Math.max(1, o.grade ?? 1), o.span ?? 0)) * MILLI;
 
 /**
  * Stands each kept piece again through the rules, as play would build it, and gives it the parts it
@@ -117,7 +121,7 @@ export function stand(
     if (i !== null && isFarMouth(o)) far.push(o);
     else {
       const stood = i === null ? null : standOne(y, i, o, ungraded, preTransport);
-      if (i === null || stood === null) owed += paidFor(o);
+      if (i === null || stood === null) owed += paidFor(y, o);
       else {
         kept.push([i, o]);
         owed += stood;
@@ -152,7 +156,8 @@ function standOne(y: Yard, i: number, o: KeptPiece, ungraded: boolean, preTransp
   const x = i % y.land.w;
   const z = (i - x) / y.land.w;
   const kept = regraded(k, o.grade, ungraded, preTransport, REGRADED, () => highest(y.open, k));
-  const parts = (grade: number) => (SPANS[k] === 1 ? { span, grade } : { grade });
+  const parts = (grade: number) =>
+    SPANS[k] === 1 ? { span, grade } : k === BOX && o.design !== undefined ? { grade, design: o.design } : { grade };
   const may = (grade: number): boolean => y.kind[i] === NONE && refusal(y, k, x, z, Infinity, d, parts(grade)) === null;
   const top = Math.min(kept, Math.max(1, highest(y.open, k)));
   const grade = may(kept) ? kept : top < kept && may(top) ? top : null;

@@ -162,6 +162,8 @@ export function material(y: F.Yard): Material {
     // A player's designs, only where they have kept one (`designs.ts`): each as it measures under these rules.
     ...(y.designsMade > 0 ? { designs: { made: y.designsMade, kept: y.designs.map(design) } } : {}),
     pieces,
+    // Each box standing, by its tile: the design it does and what it has made waiting (`boxes.ts`).
+    ...(y.boxes.size > 0 ? { boxes: [...y.boxes].map(([i, b]) => [placeOf(y, i), b.design, Array.from(b.made)]) } : {}),
     // A player's outposts, each its own place by its site (`outposts.ts`): nothing for a yard with none.
     ...(y.outposts.length > 0 ? { outposts: y.outposts.map(outpostMaterial) } : {}),
   };

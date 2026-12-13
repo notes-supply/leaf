@@ -10,6 +10,7 @@
  * each of their hooks, since a kind's module imports nothing of the rules (`kinds/kind.ts`).
  */
 import { toBeat } from "./beat.ts";
+import { boxRun } from "./boxes.ts";
 import { BURNS } from "./burns.ts";
 import { clockAt, drawOf, givesAt } from "./clocks.ts";
 import { BUFFER } from "./content/machines.ts";
@@ -430,6 +431,22 @@ export function sendHeld(y: Yard, i: number, r: number, port: number, n: number,
   return true;
 }
 
+/**
+ * A piece of more than one tile (its own tile `i`) hands one of a thing it has made but does not hold
+ * in its row, `n`, by its way out `port` to the tile ahead of that way: a box's (`kinds/box.ts`), which
+ * counts what it has made itself. Says whether it did. One refused does not wait: it tries again next tick.
+ */
+export function sendMade(y: Yard, i: number, port: number, n: number, wire: Wire): boolean {
+  const o = outsOf(y, i)[port];
+  if (!o) return false;
+  const to = toward(y.land, i + o.dx + o.dy * y.land.w, o.way);
+  const side = (o.way + 2) & 3;
+  if (!accepts(y, to, n, side, wire)) return false;
+  handTo(y, to, n, side, 0, 0, true, wire, 0);
+  roomRound(y, i, wire.waiting);
+  return true;
+}
+
 /** Why the piece on a tile never takes the thing `n`, as its kind says it, or null where it says nothing more than that it does not. */
 export function refusing(y: Yard, to: number, n: number): string | null {
   const r = to < 0 ? undefined : rulesAt(y, to);
@@ -704,6 +721,8 @@ export const KIT: Kit = {
   sendOut,
   sendPort,
   sendHeld,
+  sendMade,
+  boxRun,
   portTo,
   outsOf,
   sendsThing,

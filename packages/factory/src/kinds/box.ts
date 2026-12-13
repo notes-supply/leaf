@@ -1,0 +1,218 @@
+/**
+ * The box, 3 by 3 tiles: one of its player's designs (`designs.ts`) done in one piece, ticking no inside
+ * (`boxes.ts` says how it keeps to its design's window). It takes the things its design took in on the
+ * nine tile-sides of its back and sides, holding up to a minute's worth of each, and gives each thing
+ * its design gave out by its own way out of its front: the middle for one, the ends for two, all three
+ * for three. It holds up to a minute's worth of each it has made, and goes on no further while one is
+ * full or a thing it takes is short. It has one grade, so a clock, which it runs below 100% at most
+ * (`clocks.ts`); it draws its design's draw on the clock's curve.
+ */
+import type { Lay } from "../build.ts";
+import type { KeptPiece } from "../cells.ts";
+import { DESIGN_WINDOW } from "../content/machines.ts";
+import type { Kept } from "../pieces.ts";
+import type { Item } from "../tables.ts";
+import type { BoxRun, Counts, Holders, Pace, Wire, Yard } from "../yard.ts";
+import { keep, stockOnto } from "./holder.ts";
+import { kind, type Unchecked, type Words } from "./kind.ts";
+import type { Kit } from "./kit.ts";
+import { backAndSides, front } from "./ports.ts";
+import { as, holding, many, NO_POWER } from "./say.ts";
+
+/** A box's window in half-ticks, as a machine of grade 1 works them: two a tick. */
+const HALVES = 2 * DESIGN_WINDOW;
+/** The most it hands out of one way a tick onto a line, as any holder of more than one tile (`big.ts`). */
+const SENDS_MOST = 8;
+
+/** The place among what a box takes in of the thing `n`, or -1. */
+function inAt(p: Pace, n: number): number {
+  for (let a = 0; a < p.ins.length; a++) if (p.ins[a] === n) return a;
+  return -1;
+}
+
+/** How many of `each` a window falls due in its half-tick from `t` to `t + 1`: floor((t + 1) × each / W) less floor(t × each / W). */
+const due = (each: number, t: number): number =>
+  Math.floor(((t + 1) * each) / HALVES) - Math.floor((t * each) / HALVES);
+
+/**
+ * Goes on one half-tick from `t`, where it holds every thing falling due in it and has room for every
+ * thing it makes in it: takes them, and counts what it made. Says whether it went on.
+ */
+function goes(k: Kit, h: Holders, r: number, run: BoxRun, p: Pace, t: number): boolean {
+  for (let a = 0; a < p.ins.length; a++) if (k.held(h, r, p.ins[a] ?? 0) < due(p.inEach[a] ?? 0, t)) return false;
+  for (let a = 0; a < p.outs.length; a++)
+    if ((run.made[a] ?? 0) + due(p.outEach[a] ?? 0, t) > (p.outMost[a] ?? 0)) return false;
+  for (let a = 0; a < p.ins.length; a++) {
+    const d = due(p.inEach[a] ?? 0, t);
+    if (d > 0) k.take(h, r, p.ins[a] ?? 0, d);
+  }
+  for (let a = 0; a < p.outs.length; a++) run.made[a] = (run.made[a] ?? 0) + due(p.outEach[a] ?? 0, t);
+  return true;
+}
+
+/** Its work this tick: as many half-ticks of its window as it earned (`speed`), each while it may go on. Says whether it went on at all. */
+function work(k: Kit, y: Yard, i: number, r: number, speed: number, wire: Wire): boolean {
+  const run = y.boxes.get(i);
+  const p = run?.pace;
+  if (!run || !p) return false;
+  const h = y.holders;
+  let t = h.work[r] ?? 0;
+  let went = false;
+  for (let s = 0; s < speed && goes(k, h, r, run, p, t); s++) {
+    t = t + 1 === HALVES ? 0 : t + 1;
+    went = true;
+  }
+  h.work[r] = t;
+  if (went) k.roomBeside(y, i, wire.waiting);
+  return went;
+}
+
+/** It hands what it has made of each thing by that thing's way out: as many as the line there takes, up to `SENDS_MOST`, or one. */
+function hands(k: Kit, y: Yard, i: number, wire: Wire): void {
+  const run = y.boxes.get(i);
+  const p = run?.pace;
+  if (!run || !p) return;
+  for (let a = 0; a < p.outs.length; a++) {
+    const port = p.ports[a] ?? 0;
+    const sends = k.carries(y.kind[k.portTo(y, i, port)] ?? k.NONE) ? SENDS_MOST : 1;
+    for (let sent = 0; sent < sends && (run.made[a] ?? 0) >= 1; sent++) {
+      if (!k.sendMade(y, i, port, p.outs[a] ?? 0, wire)) break;
+      run.made[a] = (run.made[a] ?? 0) - 1;
+    }
+  }
+}
+
+/** Whether it has made something for the tile `to`: by the way out to it. */
+function ready(k: Kit, y: Yard, i: number, to: number): boolean {
+  const run = y.boxes.get(i);
+  const p = run?.pace;
+  if (!run || !p) return false;
+  for (let a = 0; a < p.outs.length; a++)
+    if ((run.made[a] ?? 0) >= 1 && k.portTo(y, i, p.ports[a] ?? 0) === to) return true;
+  return false;
+}
+
+/** Whether it takes the thing `n`: one its design took in. */
+function wants(_k: Kit, y: Yard, i: number, n: number): boolean {
+  const p = y.boxes.get(i)?.pace;
+  return p !== null && p !== undefined && inAt(p, n) >= 0;
+}
+
+/** How many of the thing `n` it holds at most: a minute's worth of what its design took in. */
+function most(_k: Kit, y: Yard, i: number, n: number): number {
+  const p = y.boxes.get(i)?.pace;
+  const a = p ? inAt(p, n) : -1;
+  return p && a >= 0 ? (p.inMost[a] ?? 0) : 0;
+}
+
+/** Whether it has room for the thing `n`: while it holds fewer than it holds at most. */
+const room = (k: Kit, y: Yard, i: number, n: number): boolean =>
+  k.held(y.holders, k.holderOf(y, i), n) < most(k, y, i, n);
+
+function condition(k: Kit, y: Yard, i: number, lit: boolean): number {
+  if (!lit) return as("unpowered", true);
+  const run = y.boxes.get(i);
+  const p = run?.pace;
+  if (!run || !p) return as("idle");
+  for (let a = 0; a < p.outs.length; a++) if ((run.made[a] ?? 0) >= (p.outMost[a] ?? 0)) return as("blocked", true);
+  const h = y.holders;
+  const r = k.holderOf(y, i);
+  for (let a = 0; a < p.ins.length; a++) if (k.held(h, r, p.ins[a] ?? 0) === 0) return as("waiting");
+  return as("working");
+}
+
+function words(k: Kit, y: Yard, i: number, state: string): Words {
+  if (state === "unpowered") return { line: NO_POWER };
+  const run = y.boxes.get(i);
+  const p = run?.pace;
+  if (!run || !p) return { line: "Its player keeps no such design." };
+  const r = k.holderOf(y, i);
+  const held = (y.holders.count[r] ?? 0) > 0 ? ` Holds ${holding(k, y, r)}.` : "";
+  const missing = Array.from(p.ins).filter((n): n is Item => k.isItem(n) && k.held(y.holders, r, n) === 0);
+  if (state === "blocked") {
+    const stuck = Array.from(p.outs).find(
+      (n, a): n is Item => k.isItem(n) && (run.made[a] ?? 0) >= (p.outMost[a] ?? 0),
+    );
+    return {
+      line: `Full of ${stuck === undefined ? "what it makes" : many(k, stuck)}: nothing takes it.`,
+      ...(stuck === undefined ? {} : { stuck }),
+    };
+  }
+  if (state === "waiting") return { line: `Waiting for ${missing.map((n) => many(k, n)).join(", ")}.${held}`, missing };
+  return { line: `Does design ${run.design}.${held}` };
+}
+
+/** What it adds a minute: its design's counts in and out, a window's to a minute's, at its clock. */
+function flow(k: Kit, y: Yard, i: number, made: Counts, needed: Counts): void {
+  const p = y.boxes.get(i)?.pace;
+  if (!p) return;
+  const c = k.clockAt(y.holders, k.holderOf(y, i));
+  const per = (k.MINUTE / DESIGN_WINDOW) * (c ? c.n / c.d : 1);
+  p.outs.forEach((n, a) => (made[n] = (made[n] ?? 0) + (p.outEach[a] ?? 0) * per));
+  p.ins.forEach((n, a) => (needed[n] = (needed[n] ?? 0) + (p.inEach[a] ?? 0) * per));
+}
+
+/** Why it cannot be set down: it does one of its player's designs, by its number. */
+function refusal(_k: Kit, y: Yard, _i: number, _d: number, lay: Lay): string | null {
+  if (lay.design === undefined) return "Choose the design the box does";
+  return (y.home ?? y).designs.some((d) => d.id === lay.design) ? null : "There is no such design";
+}
+
+/** Set down, it does the design it was set down with, and has made nothing yet. */
+function laid(k: Kit, y: Yard, i: number, lay: Lay): void {
+  if (lay.design !== undefined) y.boxes.set(i, k.boxRun(y, lay.design));
+}
+
+/** A kept box: its design, what it held, how far through its window it was, and what it had made waiting. */
+function onto(k: Kit, y: Yard, i: number, r: number, o: KeptPiece): void {
+  const id = k.whole(o.design, 1e9);
+  if (id !== null) y.boxes.set(i, k.boxRun(y, id, o.made));
+  stockOnto(k, y, i, r, o, 1e6);
+  y.holders.work[r] = k.whole(o.work, HALVES - 1) ?? 0;
+}
+
+/** What a box keeps in a copy: the design it does. */
+function keeps(k: Kit, _kind: number, v: Unchecked): Kept {
+  const id = k.whole(v.design, 1e9);
+  return id === null || id === 0 ? {} : { design: id };
+}
+
+export const box = kind({
+  name: "box",
+  info: {
+    name: "Box",
+    cost: 0,
+    draw: 0,
+    gives: 0,
+    what: "Does one of your designs in 3 by 3 tiles: what it took in and gave out in 12 minutes, every 12 minutes. It costs what its design's pieces cost. Its clock may slow it, never speed it.",
+  },
+  graded: true,
+  holds: true,
+  size: [3, 3],
+  ports: {
+    in: backAndSides(3, 3),
+    out: [
+      { at: front(3, 0), sends: "out" },
+      { at: front(3, 1), sends: "out" },
+      { at: front(3, 2), sends: "out" },
+    ],
+  },
+  rules: {
+    next: (k, y, i) => k.portTo(y, i, 1),
+    wants,
+    room,
+    give: keep,
+    hands,
+    ready,
+    work,
+    condition,
+    words,
+    flow,
+    refusal,
+    laid,
+    over: () => "A box stands here",
+    most,
+    onto,
+    keeps,
+  },
+});

@@ -26,7 +26,7 @@ import { fromBase64 } from "../src/bytes.ts";
 import { unpackCells } from "../src/cells.ts";
 import * as F from "../src/index.ts";
 import { keptOn } from "../src/keptland.ts";
-import { benchBlock, put } from "../test/designed.ts";
+import { benchBlock, benchDesign, put } from "../test/designed.ts";
 import { beforeReach } from "../test/goals.ts";
 import { bareLand } from "../test/land.ts";
 import { near } from "../test/near.ts";
@@ -61,8 +61,9 @@ export const VERSIONS: Readonly<Record<string, readonly number[]>> = {
     F.SHARES_KEPT,
     F.QUEUED,
     F.DESIGNS,
+    F.BOXES,
   ],
-  cells: [F.VERSION, F.CLOCKED, F.SHARES_KEPT],
+  cells: [F.VERSION, F.CLOCKED, F.SHARES_KEPT, F.BOXES],
   standing: [1],
   postcard: [1, 2, 3, 4],
   [LOGGED.worksPlot]: [1],
@@ -518,6 +519,22 @@ function designedYard(): F.Yard {
 }
 
 /**
+ * A player kept as version 32 (`BOXES`): version 31's, with a box of its design standing by the depot at half its
+ * pace, part-way through its window, holding parts and with gears made that wait to leave.
+ */
+function boxedYard(): F.Yard {
+  const y = designedYard();
+  const [x, z] = xyOf(y, 4, 4);
+  const design = y.designs[0]?.id ?? 0;
+  sent(y, { do: "build", kind: "box", x, y: z, dir: 0, design });
+  sent(y, { do: "clock", tiles: [F.at(y, x, z)], n: 1, d: 2 });
+  const r = F.holderOf(y, F.at(y, x, z));
+  for (let k = 0; k < 12; k++) for (const n of ["ingot", "brick"] as const) F.put(y.holders, r, F.item(n));
+  for (let t = 0; t < 130; t++) F.step(y);
+  return y;
+}
+
+/**
  * A player kept as version 24: version 23's with a crate in its home told to hold at most 16, kept so
  * in a blueprint and told 256 and back for Undo, and the crate in its first outpost told to hold 64.
  */
@@ -553,6 +570,9 @@ interface Part {
   readonly wire?: true;
   /** The version whose pieces' bytes first keep it, past the first that kept parts (`F.VERSION`). */
   readonly version?: number;
+  /** The tier the part yard opens below, where not 6; and what it is given before its piece stands, and the piece with (a box's design). */
+  readonly tier?: number;
+  readonly before?: (y: F.Yard) => F.Lay;
 }
 /** A machine told to make a thing and making it, holding what its recipe takes, `work` half-ticks on. */
 function making(y: F.Yard, i: number, r: number, n: F.Item, work: number): void {
@@ -624,6 +644,24 @@ export const PART_CASES: readonly Part[] = [
       });
     },
   },
+  {
+    bit: 2097152,
+    name: "boxed",
+    kind: "box",
+    version: F.BOXES,
+    tier: 7,
+    before: (y) => {
+      const d = benchDesign();
+      y.designs = [d];
+      y.designsMade = d.id;
+      return { design: d.id };
+    },
+    set: (y, i, r) => {
+      const run = y.boxes.get(i);
+      if (run) run.made[0] = 3;
+      y.holders.work[r] = 100;
+    },
+  },
 ];
 
 /**
@@ -637,7 +675,7 @@ export const PART_LAND = bareLand(24, 16, [], [5, 8]);
  * tier 6 open: on the guild's land, or another (`PART_LAND`); and what it must read as.
  */
 export function partYard(part: Part, land: F.Land = F.LAND): { y: F.Yard; read: unknown } {
-  const y = F.create({ seed: 1, tier: 6, land });
+  const y = F.create({ seed: 1, tier: part.tier ?? 6, land });
   // Every research of tier 6 and below known, so that every kind may stand.
   opened(
     y,
@@ -645,9 +683,11 @@ export function partYard(part: Part, land: F.Land = F.LAND): { y: F.Yard; read: 
   );
   const [x, z] = xyOf(y, 3, 3);
   const k = F.kind(part.kind);
+  const lay = part.before?.(y) ?? {};
   const did = F.build(y, k, x, z, 0, Infinity, {
     grade: part.grade ?? 1,
     ...(part.span === undefined ? {} : { span: part.span }),
+    ...lay,
   });
   if (!did.ok) throw new Error(`a ${part.kind} for ${part.name} does not stand: ${did.why}`);
   const i = F.at(y, x, z);
@@ -712,6 +752,7 @@ export function cases(seen: Seen): void {
   watch(seen, fullV24(), "full");
   watch(seen, queuedYard(), "queued");
   watch(seen, designedYard(), "designed");
+  watch(seen, boxedYard(), "boxed");
   for (const part of PART_CASES) {
     const { y, read } = partYard(part);
     watch(seen, y, `part-${part.name}`, read);

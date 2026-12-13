@@ -27,7 +27,7 @@
 import { BURNS } from "./burns.ts";
 import { RULES } from "./kinds/list.ts";
 import { pieceOf } from "./sizes.ts";
-import { ALL_GOALS, ALL_KINDS, drawnAt, type Goal, GOALS, HALF_POWER, isGraded, NONE } from "./tables.ts";
+import { ALL_GOALS, ALL_KINDS, BOX, drawnAt, type Goal, GOALS, HALF_POWER, isGraded, NONE } from "./tables.ts";
 import { changed, holderOf, type Holders, type Yard } from "./yard.ts";
 
 /** A clock as a fraction of 100%, in its lowest terms: 1/1 is 100%, which no piece keeps. */
@@ -164,7 +164,10 @@ export const drawAt = (base: number, c: Clock | null): number =>
 
 /** What the piece on its own tile `i` draws where power reaches it, in thousandths of a power: its grade's draw, on its clock's curve. */
 export const drawOf = (y: Yard, i: number): number =>
-  drawAt(drawnAt(y.kind[i] ?? NONE, y.grade[i] ?? 0), clockAt(y.holders, holderOf(y, i)));
+  drawAt(
+    y.kind[i] === BOX ? (y.boxes.get(i)?.pace?.draw ?? 0) : drawnAt(y.kind[i] ?? NONE, y.grade[i] ?? 0),
+    clockAt(y.holders, holderOf(y, i)),
+  );
 
 /** What a burner that gives `gives` a tick gives at a clock: as much times the clock, rounded down to the thousandth. */
 export const givesAt = (gives: number, c: Clock): number => Math.floor((gives * c.n) / c.d);
@@ -191,6 +194,7 @@ export const clocksRefusal = (y: Yard, tiles: readonly number[], c: Clock): stri
  */
 export function eachRefusal(y: Yard, asked: readonly (readonly [number, Clock])[]): string | null {
   if (asked.length === 0) return "There is nothing here with a clock";
+  if (asked.some(([i, c]) => y.kind[i] === BOX && c.n > c.d)) return "A box runs at 100% at most";
   const h = y.holders;
   if (asked.every(([i, c]) => sameClock(clockAt(h, holderOf(y, i)), c))) return "That is its clock already";
   const used = slotsUsed(y);
@@ -278,8 +282,10 @@ export function placeClocks(y: Yard, asked: readonly (readonly [number, Clock | 
   const h = y.holders;
   let free = y.open.slots - slotsUsed(y);
   let moved = false;
-  for (const [tile, c] of asked) {
+  for (const [tile, asks] of asked) {
     const i = tile >= 0 && tile < y.kind.length ? pieceOf(y, tile) : -1;
+    // A box runs at 100% at most: asked more, it runs at 100%.
+    const c = y.kind[i] === BOX && asks !== null && asks.n > asks.d ? null : asks;
     const r = i < 0 || !hasClock(y.kind[i] ?? NONE) ? -1 : holderOf(y, i);
     const now = r < 0 ? null : clockAt(h, r);
     if (r < 0 || sameClock(now, c)) continue;

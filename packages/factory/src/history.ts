@@ -59,6 +59,7 @@
  */
 import type { CoinChange } from "@sequoia-leaf/core";
 
+import { boxRun } from "./boxes.ts";
 import { at, type Dir, insTo, isDir, otherMouth, tunnelExit } from "./build.ts";
 import { fromBase64, NEWER, type Newer, Reader, spanByte, spanOfByte, toBase64, Writer } from "./bytes.ts";
 import { type Clock, restoreClocks } from "./clocks.ts";
@@ -83,7 +84,7 @@ import { PAID_IN } from "./reasons.ts";
 import { legPiece } from "./route.ts";
 import { OWN, pieceOf, piecesTiles, tilesAt } from "./sizes.ts";
 import { stampsOf } from "./stamps.ts";
-import { FIXED, gradeOf, isKind, keptKind, type Kind, NONE, SHUTS, SPAN_MOST, SPANS } from "./tables.ts";
+import { BOX, FIXED, gradeOf, isKind, keptKind, type Kind, NONE, SHUTS, SPAN_MOST, SPANS } from "./tables.ts";
 import { ground } from "./tiles.ts";
 import {
   changed,
@@ -104,7 +105,16 @@ export const UNDO_ENTRY = 16 * 1024;
 export const UNDO_BYTES = 2 * UNDO_ENTRY;
 
 /** The commands that change a piece or the Coins with no Undo, which forget every entry. */
-const FORGETS: ReadonlySet<string> = new Set(["recipe", "sort", "crate", "buyPlot", "fell", "shares"]);
+const FORGETS: ReadonlySet<string> = new Set([
+  "recipe",
+  "sort",
+  "crate",
+  "buyPlot",
+  "fell",
+  "shares",
+  "swapBox",
+  "forgetDesign",
+]);
 
 /** In what a command did to a piece (`masks`): it took it up. The settings it changed are the bits above. */
 const UP = 1;
@@ -255,6 +265,8 @@ function packSettings(o: Writer, was: readonly Setting[]): void {
       o.varint(k.clock.n);
       o.varint(k.clock.d);
     }
+    // A box, last, the design it does (`boxes.ts`): every box has one, so it needs no part of its own.
+    if (s.kind === BOX) o.varint(k.design ?? 0);
   }
 }
 
@@ -293,12 +305,13 @@ function readSetting(r: Reader, tile: number, seen?: Seen): Setting | null {
   // A kind's bits past four that are none no Leaf keeps; past 15 they make a kind no Leaf here has.
   const clock = f & CLOCK_PART ? { n: r.varint(), d: r.varint() } : undefined;
   const [kind, dir] = [(kd & 15) | (high << 4), (kd >> 4) & 3];
+  const design = kind === BOX ? r.varint() : undefined;
   if (r.over || (f & 64 && high === 0) || !isDir(dir)) return null;
   const spans = span === undefined ? 0 : spanOfByte(span);
   seen?.({ kind, span: spans, recipe, grade, ways, clock: clock !== undefined });
   if (!standsBack(kind, spans)) return null;
   const kept = keptOf(
-    { ...unpackWays(ways ?? 0), recipe, tint, grade, open: closed === undefined ? undefined : false, clock },
+    { ...unpackWays(ways ?? 0), recipe, tint, grade, open: closed === undefined ? undefined : false, clock, design },
     kind,
   );
   return { tile, kind, dir, span: spans, free: (kd & 64) !== 0, kept };
@@ -714,6 +727,7 @@ function takeAway(y: Yard, t: number): void {
  */
 function standBack(y: Yard, s: Setting, clocks: (readonly [number, Clock | null])[]): void {
   place(y, s.tile, s.kind, s.dir, s.kept.grade ?? 1);
+  if (s.kind === BOX && s.kept.design !== undefined) y.boxes.set(s.tile, boxRun(y, s.kept.design));
   for (const part of SETTINGS) part.to(y, s.tile, part.of(s), s);
   if (s.kept.clock) clocks.push([s.tile, s.kept.clock]);
   y.span[s.tile] = s.span;

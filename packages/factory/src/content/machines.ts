@@ -75,7 +75,15 @@ export const DESIGN_KINDS = [
   "smelter",
   "unpacker",
 ] as const;
-/** How many designs a player keeps at most. */
-export const DESIGNS_MOST = 16;
+/** The ticks a design is run before it is counted, two minutes; and the window it is counted over, and a box paced over, twelve. */
+export const DESIGN_WARM = 1_200;
+export const DESIGN_WINDOW = 7_200;
+/** The highest number a design is given (`Yard.designsMade`). */
+export const DESIGN_ID_MOST = 1_000_000_000;
+/**
+ * How many designs a player keeps at most: measured (12-13) at about 1.6 KB of save and 3.5 KiB held for a design of
+ * 100 pieces, so 64 of them add some 100 KB to a save, 0.5 ms to writing it and 220 KiB to a yard held.
+ */
+export const DESIGNS_MOST = 64;
 /** The most pieces one `stand` command carries: Leaf reads a command of at most 16 KiB. */
 export const STAND_MOST = 160;

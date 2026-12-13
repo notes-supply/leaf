@@ -189,6 +189,29 @@ export class Player {
     });
     return { do: "stand", pieces: this.named(pieces) };
   }
+  /**
+   * A box of one of its designs, drawing nothing: where a box stands it swaps to another design, kept
+   * first where there is none (`designBlock`); else one is built on the first tile it may stand on,
+   * facing east. None with no design.
+   */
+  designBox(): Rec | null {
+    const y = this.y;
+    const [first, second] = y.designs;
+    if (!first) return null;
+    const [standing] = y.boxes.entries();
+    if (standing) {
+      const [i, run] = standing;
+      const to = run.design === first.id ? second : first;
+      if (!to) return this.designBlock();
+      return { do: "swapBox", x: i % y.land.w, y: Math.floor(i / y.land.w), design: to.id };
+    }
+    const at = y.kind.findIndex(
+      (_k, i) =>
+        F.refusal(y, F.BOX, i % y.land.w, Math.floor(i / y.land.w), Infinity, 0, { design: first.id }) === null,
+    );
+    if (at < 0) return null;
+    return { do: "build", kind: "box", x: at % y.land.w, y: Math.floor(at / y.land.w), dir: 0, design: first.id };
+  }
   /** Pieces as the wire names them. */
   named(pieces: readonly F.Piece[]): Rec[] {
     return pieces.map((p) => ({
@@ -261,7 +284,8 @@ export class Player {
         // then (`every`) kept as a design instead, from the same draws.
         const slot = this.int(PLACES);
         const tiles = this.box();
-        if (this.every && r < 0.4) return this.designBlock() ?? { do: "saveDesign", tiles };
+        if (this.every && r >= 0.35 && r < 0.4) return this.designBox() ?? { do: "saveDesign", tiles };
+        if (this.every && r < 0.35) return this.designBlock() ?? { do: "saveDesign", tiles };
         return { do: "saveBlueprint", slot, tiles, ...this.printName() };
       }
       case 8: {

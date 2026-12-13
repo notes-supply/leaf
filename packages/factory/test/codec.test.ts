@@ -196,7 +196,7 @@ describe("decode refuses whole", () => {
       "",
       "not json",
       "[]",
-      JSON.stringify({ ...rec, v: F.DESIGNS + 1 }),
+      JSON.stringify({ ...rec, v: F.BOXES + 1 }),
       JSON.stringify({ ...rec, v: 5 }),
       JSON.stringify({ ...rec, cells: undefined }),
       JSON.stringify({ ...rec, cells: "!!!!" }),
@@ -264,7 +264,7 @@ describe("decode refuses whole", () => {
     const good = F.encode(F.create({ seed: 1 }));
     // The lowest bit; the one past the highest this Leaf keeps, as a newer Leaf keeps a part after
     // them all; and one no Leaf has ever kept. What follows each is past reading.
-    for (const bit of [1, 0x200000, 0x400000, 2 ** 40]) {
+    for (const bit of [1, 0x400000, 0x800000, 2 ** 40]) {
       const text = withCells(good, [1, 5, F.BELT | 128, ...varint(bit), 7, 7, 7]);
       expect([bit, F.decode(text), F.keptLater(text)]).toEqual([bit, null, true]);
     }
