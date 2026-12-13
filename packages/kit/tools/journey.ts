@@ -43,13 +43,13 @@ export class Journey {
   }
 
   // The deadline belongs outside the renderer. A blocked input dispatch cannot start a page timer.
-  private async bounded<T>(work: Promise<T>): Promise<T> {
+  private async bounded<T>(work: Promise<T>, ms = 2000, reason = "no frame in 2 seconds"): Promise<T> {
     let timer: ReturnType<typeof setTimeout> | undefined;
     try {
       return await Promise.race([
         work,
         new Promise<never>((_, reject) => {
-          timer = setTimeout(() => reject(Error(`${this.title}: ${this.error() || "no frame in 2 seconds"}`)), 2000);
+          timer = setTimeout(() => reject(Error(`${this.title}: ${this.error() || reason}`)), ms);
         }),
       ]);
     } finally {
@@ -57,17 +57,22 @@ export class Journey {
     }
   }
 
-  async read(expression: string): Promise<unknown> {
+  async read(expression: string, ms = 2000, reason = "no answer in 2 seconds"): Promise<unknown> {
     this.check();
     const win = this.inside ? "document.querySelector('iframe.door-frame').contentWindow" : "window";
-    const value = await this.bounded(this.evaluate(`(win => (document => (${expression}))(win.document))(${win})`));
+    const value = await this.bounded(
+      this.evaluate(`(win => (document => (${expression}))(win.document))(${win})`),
+      ms,
+      reason,
+    );
     this.check();
     return value;
   }
 
   async until(what: string, expression: string, ms = 6000): Promise<void> {
     const until = Date.now() + ms;
-    while (!(await this.read(`Boolean(${expression})`))) {
+    // The press already got a frame. Give a loading document its own deadline, including the read itself.
+    while (!(await this.read(`Boolean(${expression})`, until - Date.now(), `expected ${what}`))) {
       if (Date.now() >= until) throw Error(`${this.title}: expected ${what}`);
       await Bun.sleep(65);
     }
