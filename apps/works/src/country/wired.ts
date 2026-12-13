@@ -299,6 +299,7 @@ function draw(): void {
     first: firstHome.on,
     homeless: homeless.on,
     need: need(),
+    needAt: (site) => (backAt(site) ? backNeed() : undefined),
     ...(on.lays === null || firstHome.on ? {} : { lays: on.lays }),
     boards: on.boards,
     many: manyOf,
@@ -545,6 +546,21 @@ export function tickCountry(): void {
   }
 }
 
+/** The box the member's yard left home `site` with, where it stood there (`world_stood`). */
+const stoodOn = (site: number) => on.claims.stood.find((t) => t.site === site) ?? null;
+/** Whether the member's yard comes back to home `site` (`backTo`), worked out once a yard and site: never for one it never stood on. */
+const backs = new WeakMap<object, Map<number, boolean>>();
+function backAt(site: number): boolean {
+  const stood = stoodOn(site);
+  if (stood === null) return false;
+  const had = backs.get(S.home) ?? new Map<number, boolean>();
+  backs.set(S.home, had);
+  const known = had.get(site);
+  if (known !== undefined) return known;
+  const is = backTo(S.home, stood);
+  had.set(site, is);
+  return is;
+}
 /** The box the member's yard needs back on a home it stood on (`SiteRule.home.back`), worked out once a yard. */
 const backNeeds = new WeakMap<object, ReturnType<typeof yardNeeds>>();
 function backNeed(): ReturnType<typeof yardNeeds> {
@@ -794,10 +810,9 @@ export async function openWorldUi(w: World, rebound: () => void, alone: () => vo
   // Each site's land as a first yard would stand on it, made in a worker: the card says so till it comes.
   const sited = siteLands(w, life, draw, countrySiteIn);
   // A home the yard stood on is asked with the box it left with (`world_stood`), as the move asks it.
-  const stoodOn = (site: number) => on.claims.stood.find((t) => t.site === site) ?? null;
   on.lays = (site) => sited.lays(site, S.home, stoodOn(site));
   // The map's free homes and the suggested one, by the room the move needs, not by their box alone.
-  on.room = (site) => sited.room(site, backTo(S.home, stoodOn(site)) ? backNeed() : need());
+  on.room = (site) => sited.room(site, backAt(site) ? backNeed() : need());
   // A first home refused, the next nearest free one is suggested, but none already refused.
   const refused = new Set<number>();
   const claim = async (site: number): Promise<Refusal | null> => {

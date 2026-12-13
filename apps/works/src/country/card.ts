@@ -114,6 +114,8 @@ export interface Country {
   readonly homeless?: boolean;
   /** The box the member's yard needs on a site (`yardNeeds`): a free site that does not fit it is not offered. */
   readonly need: Need;
+  /** What the yard needs of a home it stood on and comes back to (`backTo`), where that is less than `need`. */
+  readonly needAt?: (site: number) => Need | undefined;
   /** Whether the member's yard lays on a free home that fits it, as the move there lays it: Move is offered only where it does. */
   readonly lays?: (site: number) => Lays;
   /** Whether a free home has room for the member's yard as the move lays it (`yardRoom`); undefined till known. */
@@ -595,10 +597,11 @@ function siteCard(c: Country, site: Site, asked: Asked): Card {
     };
   }
   // A free home that does not hold the member's yard says so, with both sizes, and offers no take or move.
-  if (site.kind === "home" && claim === undefined && !mine && !fits(site, c.need))
+  const need = c.needAt?.(site.id) ?? c.need;
+  if (site.kind === "home" && claim === undefined && !mine && !fits(site, need))
     return {
       ...card,
-      lines: [who, tooSmall(site, c.need), rideLine(c, site.node)],
+      lines: [who, tooSmall(site, need), rideLine(c, site.node)],
       question: null,
       buttons: goButton(c, site.node, "Go"),
     };

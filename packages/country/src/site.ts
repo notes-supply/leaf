@@ -176,8 +176,9 @@ export function keptBox(y: Yard): Size | null {
  * move, so the box of what it keeps may come back a few tiles larger with nothing more built.
  */
 export function backTo(y: Yard, stood: Size | null): boolean {
+  if (stood === null) return false;
   const box = keptBox(y);
-  return stood !== null && box !== null && box.w <= stood.w + 2 * CLEAR && box.h <= stood.h + 2 * CLEAR;
+  return box !== null && box.w <= stood.w + 2 * CLEAR && box.h <= stood.h + 2 * CLEAR;
 }
 
 /**
