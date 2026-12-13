@@ -374,6 +374,7 @@ describe("a clock is kept", () => {
     for (let t = 0; t < 7; t++) F.step(y);
     const text = F.encode(y);
     expect(JSON.parse(text).v).toBe(F.CLOCKED);
+    expect(F.keptLater(text, land)).toBe(false);
     const back = F.decode(text, land);
     if (!back) throw new Error("does not read");
     expect([clockOn(back, 14), clockOn(back, 20)]).toEqual([
