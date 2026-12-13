@@ -50,9 +50,11 @@ export const PLOT_H = 12;
  * Land past the first ring is dear, and dearer with what is owned of it: every `worth` Coins of base
  * price of the plots of ring `from` or further a yard owns make the land of those rings it has yet to
  * buy `percent` per cent dearer, a part of `worth` a part of that, so any order of buying comes to the
- * same (`plotPrice`, in `land.ts`). Plots nearer keep their own price and count for nothing.
+ * same (`plotPrice`, in `land.ts`). Plots nearer keep their own price and count for nothing. After
+ * `steps` of them (`steps` times `worth` owned: 2.152 times the base) it rises no more, and every plot
+ * after pays that (13-12, the lead: the rise had become a wall, not a price).
  */
-export const RISE = { from: 2, percent: 8, worth: 500_000 } as const;
+export const RISE = { from: 2, percent: 8, worth: 500_000, steps: 10 } as const;
 
 /** How many tiles a plot of the guild land has. */
 export const PLOT_TILES = PLOT_W * PLOT_H;

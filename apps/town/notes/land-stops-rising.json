@@ -1,0 +1,18 @@
+{
+  "id": "land-stops-rising",
+  "at": "2026-12-13T06:10Z",
+  "title": "land stops getting dearer",
+  "lines": [
+    "in The Works, land past the first ring now tops out at 2.152 times its starting price. every plot after that costs the same multiple.",
+    "if you paid more than that for land you own, the difference is back in your Coins. the card says how much."
+  ],
+  "more": [
+    {
+      "head": "how it works",
+      "points": [
+        "the first 5,000,000 Coins of land, at starting prices, still make the rest 8% dearer each 500,000.",
+        "after that the price stops climbing. bare land still costs half."
+      ]
+    }
+  ]
+}

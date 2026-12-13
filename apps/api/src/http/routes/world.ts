@@ -122,6 +122,8 @@ export const GameWorldHandlers = HttpApiBuilder.group(LeafApi, "gameWorld", (han
                 message: "Homes are being claimed faster than Leaf makes them",
               });
             const had = yield* claims.mine(identity.playerId);
+            // A yard that moves may leave land behind: its land refund is settled first, on the land it owns now.
+            if (had !== null) yield* landRefund(identity.playerId);
             const taken = yield* take(playingOf(identity), payload.site, now);
             switch (taken.is) {
               case "held":

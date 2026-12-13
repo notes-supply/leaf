@@ -382,42 +382,55 @@ export function besideWater(land: Land, i: number): boolean {
 /** Whether two plots of a land share an edge of a tile (`Land.touch`). */
 export const touching = (land: Land, a: Plot, b: Plot): boolean => land.touch[a]?.includes(b) === true;
 
+/** How much dearer land that rises is one step on from `r` thousandths: `RISE.percent` per cent, rounded down. */
+const stepOn = (r: number): number => Math.floor((r * RISE.percent) / 100);
+
 /**
  * How much dearer land that rises is, in thousandths, with `n` times `RISE.worth` of it owned: 1,000 with
  * none; at each whole `n` the last whole one's `RISE.percent` per cent more, rounded down to a whole
- * thousandth; in a straight line between.
+ * thousandth; in a straight line between; from `RISE.steps` on, what it came to there (`RISE_TOP`).
  */
 export function rise(n: number): number {
   let r = 1000;
-  const whole = Math.floor(n);
-  for (let k = 0; k < whole; k++) r += Math.floor((r * RISE.percent) / 100);
-  return r + Math.floor((r * RISE.percent) / 100) * (n - whole);
+  const whole = Math.min(Math.floor(n), RISE.steps);
+  for (let k = 0; k < whole; k++) r += stepOn(r);
+  return whole === RISE.steps ? r : r + stepOn(r) * (n - whole);
 }
+
+/** The rise past `RISE.steps`, in thousandths: 2,152, what every Coin of base pays there. */
+export const RISE_TOP = rise(RISE.steps);
+
+/** The worth owned at which the rise stops (`RISE.steps` times `RISE.worth`). */
+const JOIN = RISE.steps * RISE.worth;
 
 /**
  * The rise summed from no land owned to `n` times `RISE.worth` of it (the area under `rise`), in
- * thousandths: a whole step's is the mean of its ends, a part's its start and half its climb.
+ * thousandths, for `n` up to `RISE.steps`: a whole step's is the mean of its ends, a part's its start and half its climb.
  */
 function risenTo(n: number): number {
   let [r, sum] = [1000, 0];
   const whole = Math.floor(n);
   for (let k = 0; k < whole; k++) {
-    const step = Math.floor((r * RISE.percent) / 100);
+    const step = stepOn(r);
     sum += r + step / 2;
     r += step;
   }
   const f = n - whole;
-  return sum + r * f + (Math.floor((r * RISE.percent) / 100) * f * f) / 2;
+  return sum + r * f + (stepOn(r) * f * f) / 2;
 }
 
 /**
  * What land that rises costs, of a base price, with `worth` of it owned (`risingWorth`): each Coin of
  * its base at the rise the yard comes to as that Coin is bought, so what a yard has paid depends only on
- * what it owns, in any order. In whole thousands of Coins, by + - x / and floor alone, so page and
- * server agree to the Coin.
+ * what it owns, in any order. Past `JOIN` each Coin pays `RISE_TOP`, in whole numbers. In whole thousands of
+ * Coins, floored once a plot, by + - x / and floor alone, so page and server agree to the Coin.
  */
-export const risen = (base: number, worth: number): number =>
-  Math.floor((RISE.worth * (risenTo((worth + base) / RISE.worth) - risenTo(worth / RISE.worth))) / 1_000_000) * 1000;
+export function risen(base: number, worth: number): number {
+  const [below, upTo] = [Math.min(worth, JOIN), Math.min(worth + base, JOIN)];
+  const flat = Math.max(0, worth + base - JOIN) - Math.max(0, worth - JOIN);
+  const climb = upTo > below ? RISE.worth * (risenTo(upTo / RISE.worth) - risenTo(below / RISE.worth)) : 0;
+  return Math.floor((climb + RISE_TOP * flat) / 1_000_000) * 1000;
+}
 
 /** Whether a plot is of the land that rises in price, and counts toward the rise (`RISE`). */
 export const rises = (p: Plotted): boolean => p.ring >= RISE.from;

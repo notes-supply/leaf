@@ -1,7 +1,7 @@
 // What the country's interface says and offers, worked out from what the page knows: no DOM, no clock of its own.
 import { clamp, type PlayerName, whole } from "@sequoia-leaf/core";
 import { fits, suggestedHome } from "@sequoia-leaf/country";
-import { countedOf, mostShareOf, untally } from "@sequoia-leaf/factory";
+import { countedOf, mostShareOf, RISE_TOP, untally } from "@sequoia-leaf/factory";
 import { type Site, STAND, type Stand, type Town, type World } from "@sequoia-leaf/world";
 import { go, type Ride, seconds } from "@sequoia-leaf/world/ride";
 
@@ -25,8 +25,8 @@ export interface Claims {
   readonly returned: readonly { readonly piece: string; readonly count: number }[];
   /** A founder's gift their page has yet to say: the Coins it paid; none (or null) for none. */
   readonly gift?: { readonly coins: number } | null;
-  /** A land refund their page has yet to say: the Coins it paid; none (or null) for none. */
-  readonly refund?: { readonly coins: number } | null;
+  /** Land refunds their page has yet to say: the Coins they paid, `flat` where land stopping its rise paid some; none (or null) for none. */
+  readonly refund?: { readonly coins: number; readonly flat?: boolean } | null;
 }
 /** A town's board as Leaf tells it (`GET /v1/game/world/towns`): its open order, its next, how many have filled, what you were paid. */
 export interface Board {
@@ -55,7 +55,7 @@ export type Picked =
   | { readonly town: number }
   | { readonly nowhere: true }
   | { readonly gift: number }
-  | { readonly refund: number }
+  | { readonly refund: number; readonly flat?: boolean }
   | null;
 /** A card said once, till it is left: Leaf is told by its kind (`POST /v1/game/world/<kind>`). */
 export type Said = "gift" | "refund";
@@ -723,12 +723,18 @@ export function nextCard(
 /** The Coins a card gives, as its value says them beside the coin picture: "+5,401,000 Coins". */
 export const coinsGiven = (coins: number): string => `+${whole(coins)} Coins`;
 
-/** The card a member whose land got cheaper is shown once, the first time they open the Works after it was paid back. */
-export function refundCard(coins: number): Card {
+/** Why a refund came back, on its card, where land stopping its rise at step 10 paid it (13-12). */
+export const FLAT_REFUND = `Land stops rising at ${RISE_TOP / 1000} times its starting price, so what you paid above that came back.`;
+
+/**
+ * The card a member whose land got cheaper is shown once, the first time they open the Works after it was paid back:
+ * what came back, and why where land stopping its rise paid it (`flat`).
+ */
+export function refundCard(coins: number, flat = false): Card {
   return {
     title: "Land got cheaper",
     under: "",
-    lines: [],
+    lines: flat ? [FLAT_REFUND] : [],
     said: null,
     question: null,
     buttons: [{ label: "Thanks", does: { told: true }, tone: "yes" }],
@@ -779,7 +785,7 @@ export const NO_FIT = "No free site holds your yard yet. More homes come as the 
 export function cardOf(c: Country, asked: Asked = NOTHING_ASKED): Card | null {
   if (c.picked === null) return null;
   if ("gift" in c.picked) return giftCard(c.picked.gift);
-  if ("refund" in c.picked) return refundCard(c.picked.refund);
+  if ("refund" in c.picked) return refundCard(c.picked.refund, c.picked.flat === true);
   if ("nowhere" in c.picked)
     return {
       title: "No home yet",

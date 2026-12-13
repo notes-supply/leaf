@@ -719,6 +719,15 @@ describe("land that got cheaper", () => {
     expect(card?.gift).toBeUndefined();
   });
 
+  test("paid because land stops rising at step 10, says why in one line", () => {
+    const card = cardOf(at(HOME, { refund: 90_223_000, flat: true }));
+    expect(card?.title).toBe("Land got cheaper");
+    expect(card?.lines).toEqual([
+      "Land stops rising at 2.152 times its starting price, so what you paid above that came back.",
+    ]);
+    expect(card?.given).toBe(90_223_000);
+  });
+
   test("comes after a founder's gift, each told by its own kind, and the card they held back last", () => {
     const [gift, refund, home] = [{ gift: 1000 }, { refund: 5000 }, { site: homeSite.id }] as const;
     expect(nextCard(gift, null, refund)).toEqual({ picked: refund, told: "gift", shown: true });

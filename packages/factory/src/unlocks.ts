@@ -14,7 +14,7 @@ import { FELLING, RISE } from "./content/plots.ts";
 import { LAUNCH_KINDS, ROCKETS } from "./content/rockets.ts";
 import { TIERS } from "./content/tiers.ts";
 import { TRACKS } from "./content/tracks.ts";
-import { basePrice, type Land, type Plotted, raisesBy, risen, rises } from "./land.ts";
+import { basePrice, type Land, type Plotted, raisesBy, RISE_TOP, risen, rises } from "./land.ts";
 import { type Rocket, ROCKETS_N } from "./launch.ts";
 import { carried, makes } from "./planner.ts";
 import {
@@ -109,11 +109,12 @@ export type Unlock = Said &
   );
 
 /** How land that rises in price rises, where it is put up for sale. */
-export const RISE_LINE = `Every ${num(RISE.worth)} Coins of land you buy, at its starting price, makes the rest ${RISE.percent}% dearer.`;
+export const RISE_LINE = `Every ${num(RISE.worth)} Coins of land you buy, at its starting price, makes the rest ${RISE.percent}% dearer, up to ${RISE_TOP / 1000} times its starting price.`;
 
 /** What buying a plot that rises does to the land the yard has yet to buy (`raisesBy`), on its card. */
 export function riseLine(y: { readonly land: Land; readonly plots: readonly Plot[] }, id: Plot): string {
   const by = raisesBy(y, id);
+  if (by === 0) return `Your land is at ${RISE_TOP / 1000} times its starting price, the most it rises.`;
   return `Buying it makes the rest of your land ${by < 1 ? "less than 1" : num(Math.round(by))}% dearer.`;
 }
 

@@ -143,8 +143,11 @@ export const WorldShown = Schema.Struct({
   returned: Schema.Array(Schema.Struct({ piece: Schema.String, count: Schema.Int })),
   /** A founder's gift their page has yet to say (`world/founders.ts`): the Coins it paid. Said till `POST /world/gift`. */
   gift: Schema.optionalKey(Schema.Struct({ coins: Schema.Int })),
-  /** A land refund their page has yet to say (`world/land-refund.ts`): the Coins it paid. Said till `POST /world/refund`. */
-  refund: Schema.optionalKey(Schema.Struct({ coins: Schema.Int })),
+  /**
+   * Land refunds their page has yet to say (`world/land-refund.ts`): the Coins they paid, `flat` where the second (land
+   * stops rising at step 10) paid some. Said till `POST /world/refund`.
+   */
+  refund: Schema.optionalKey(Schema.Struct({ coins: Schema.Int, flat: Schema.optionalKey(Schema.Boolean) })),
 });
 
 /** `POST /world/gift`: whether there was a founder's gift to say, now said. */
