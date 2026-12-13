@@ -116,9 +116,10 @@ function runOn(y: Yard, now: number, more: () => boolean, c?: Command): boolean 
 }
 
 function advance(y: Yard, ctx: Ctx): Yard {
+  const before = y.towns;
   y.towns = townsFrom(y, ctx);
   // A road Leaf tells a new length of (a home moved, a road made faster): its route takes it now.
-  relengthRoutes(y);
+  relengthRoutes(y, ctx.world === undefined ? null : before);
   runOn(y, ctx.now, () => true);
   if (y.tick >= stillAt(y)) y.at = ctx.now;
   return y;
