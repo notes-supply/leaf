@@ -325,6 +325,9 @@ bun apps/works/review/pair.ts <left> <right>        # a tier-2 pair: the same vi
   `ui/shares.ts`), on a small yard of the page's own (`test/shares-yard.ts`: a full line split ahead
   and left, twelve tiles of belt each way). `bun review/shares-shots.ts <out-dir> [chromium|firefox]`
   plays its plan the same way (`review/shots.ts` builds, serves and drives for both).
+- `review/queue.ts`: the line of clearings (`src/queue.ts`, drawn by `ui/clearing.ts` and `ui/land.ts`,
+  bought by `queue-buys.ts`) on the game's own land, a yard that owns the first ring with a line of
+  three. `bun review/queue-shots.ts <out-dir> [chromium|firefox]` plays its plan the same way.
 - The movement lab: how moving looks, as numbers. A scene (`review/lab.ts`) is what a player does at
   moments of its own clock (keys, a tap, the trap called or sent along stops); it is played on a rig
   at frames of 60 or 144 a second or jittering between 8 and 33 ms, and each frame records the

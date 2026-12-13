@@ -47,6 +47,7 @@ import {
   kindsMaking,
   LEFT,
   LINE,
+  lineUpRefusal,
   locked,
   type MachineRate,
   machineRate,
@@ -95,6 +96,7 @@ import { countedAt } from "../grown.ts";
 import { WORKS_KEYS } from "../keymap.ts";
 import { pageOf } from "../kinds/index.ts";
 import { layout, sendsAllBut, sendsRight } from "../layout.ts";
+import { clerkGoal, mayLineUp, mayQueue, placeOf, queueView } from "../queue.ts";
 import { hasShares, sharesOpenedBy, sharesView } from "../shares/shares.ts";
 import { draws, S } from "../state.ts";
 import { usable } from "../tools.ts";
@@ -441,7 +443,21 @@ function plotPrint(id: Plot): PlotPrint | null {
     short: Math.max(0, cost - coins()),
     visiting: S.visiting !== null,
     clearing: state === "owned" || plot.step > w.open.land ? null : clearingPrint(id),
+    ...linedPrint(id, plot.step <= w.open.land),
   };
+}
+
+/** A plot's place in the line of clearings and whether it can join it (`queue.ts`), for its card; nothing of either in a visit, or for a plot whose step of the land is not open. */
+function linedPrint(id: Plot, open: boolean): Pick<PlotPrint, "lined" | "lineUp" | "clerk"> {
+  const w = S.world;
+  const by = clerkGoal();
+  const clerk = by === null ? null : nodeRef(by);
+  if (S.visiting !== null || !open) return { lined: null, lineUp: null, clerk };
+  const place = placeOf(w, id);
+  const waits = queueView(w)?.line.find((l) => l.plot === id && l.is === "lined up")?.waits ?? null;
+  const lined = place > 0 ? { place, of: w.clearQueue.length, waits } : null;
+  const takes = !w.clearQueue.includes(id) && lineUpRefusal(w, [...w.clearQueue, id]) === null;
+  return { lined, lineUp: mayLineUp(w, id) ? "may" : takes && !mayQueue(w) ? "locked" : null, clerk };
 }
 
 /** A plot's clearing, for its card: null for a plot Coins alone buy. */

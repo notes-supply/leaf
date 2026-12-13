@@ -6,6 +6,7 @@
 
 import { goalNamed, isFilled, isNode, item, ITEM_INFO, type News, NODES, type Standing } from "@sequoia-leaf/factory";
 import { CREAM, GOLD } from "@sequoia-leaf/kit/palette.ts";
+import { coinsText } from "@sequoia-leaf/kit/say.ts";
 import { tell } from "@sequoia-leaf/kit/shell.ts";
 import { hash, type Pt } from "@sequoia-leaf/kit/util.ts";
 
@@ -18,6 +19,8 @@ import { siteGateOf } from "./figure/gate.ts";
 import { burst, sparkle } from "./fx.ts";
 import { layout } from "./layout.ts";
 import { tellOutpostsOnce } from "./outposts/open.ts";
+import { buyLand } from "./plots.ts";
+import { buyDue } from "./queue-buys.ts";
 import { yardSfx } from "./sound.ts";
 import { S, toPage } from "./state.ts";
 import { banner, coinsFrom, feed } from "./ui/notes.ts";
@@ -190,13 +193,20 @@ export function handOver(id: number, auto = false): boolean {
 const TOSS_MOST = 6 * TILE;
 
 /**
- * A moment at the gate, a few times a second: somebody comes for each filled order, and with the
- * switch on, the page hands one waiting over itself (`handOverDue`). Not while `letter`, the letter
- * about a time away, is up.
+ * A moment at the gate, a few times a second: somebody comes for each filled order, with the
+ * switch on, the page hands one waiting over itself (`handOverDue`), and a plot the queue cleared is
+ * bought (`buyDue`). Not while `letter`, the letter about a time away, is up.
  */
 export function atTheGate(letter: boolean): void {
   callers();
   handOverDue(letter, (order) => handOver(order, true));
+  // The plots the queue cleared are bought as a plot bought by hand is, and said: what, and for how much.
+  buyDue(letter, (plot, price) => {
+    const bought = buyLand(plot, price);
+    if (bought)
+      feed(`Bought ${S.world.land.plots[plot]?.name ?? ""} for ${coinsText(price)}: your queue cleared it.`, "gold");
+    return bought;
+  });
 }
 
 /** What the screen makes of the yard's news. */

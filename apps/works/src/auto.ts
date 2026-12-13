@@ -49,9 +49,9 @@ export interface Tried {
   readonly reads: number;
 }
 
-/** Whether an order may be tried (again): never tried, or tried fewer than `AUTO.tries` times and Leaf's yard read since. */
-const mayTry = (t: Tried | undefined, reads: number): boolean =>
-  t === undefined || (t.times < AUTO.tries && reads > t.reads);
+/** Whether an order may be tried (again): never tried, or tried fewer than `most` times and Leaf's yard read since. */
+export const mayTry = (t: Tried | undefined, reads: number, most: number = AUTO.tries): boolean =>
+  t === undefined || (t.times < most && reads > t.reads);
 
 /** The orders to hand over now, of those ready (filled, counting, their caller at the gate), in the board's order: none unless the switch is on and the yard has unlocked it. */
 export function due(m: Moment, ready: readonly number[], tried: ReadonlyMap<number, Tried>): number[] {

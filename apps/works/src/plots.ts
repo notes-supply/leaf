@@ -106,6 +106,19 @@ export function stopClearing(plot: Plot, start: string): boolean {
   return true;
 }
 
+/** Lines plots up to clear after the one being cleared, the whole list in its order (`clearQueue`); none empties the line. */
+export function lineUpLand(plots: readonly Plot[]): boolean {
+  const { land } = S.world;
+  const no = does({ do: "clearQueue", plots: plots.map((p) => plotName(land, p)) });
+  if (no !== null) {
+    yardSfx.no();
+    toolHooks.said(`${no}.`);
+    return false;
+  }
+  yardSfx.plan();
+  return true;
+}
+
 /** Each frame: leaves fly where the undergrowth is coming down, on the plot's own tiles, and a cleared plot is done with. */
 export function stepClearing(): void {
   const { land } = S.world;

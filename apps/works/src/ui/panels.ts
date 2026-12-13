@@ -39,7 +39,7 @@ import { pressKey, S } from "../state.ts";
 import { doNow, screen } from "../yard.ts";
 import { autoHandRows } from "./autohand.ts";
 import { board } from "./board.ts";
-import { clearingCard, clearingLine } from "./clearing.ts";
+import { clearingCard, clearingLine, queueCard, queueLine } from "./clearing.ts";
 import {
   goalCard,
   leaves,
@@ -149,6 +149,8 @@ export function ordersPrint(): {
   /** Whether the yard has unlocked that (the order clerk); until it has, the switch is locked and nothing goes. */
   readonly autoOpen: boolean;
   readonly clearing: ReturnType<typeof clearingLine>;
+  /** The line of clearings and what the page bought for it (`clearing.ts`): drawn again when any of it changes. */
+  readonly queue: ReturnType<typeof queueLine>;
 } {
   const w = S.world;
   return {
@@ -175,6 +177,7 @@ export function ordersPrint(): {
     auto: screen.autoHandOver === true,
     autoOpen: autoOpen(w),
     clearing: clearingLine(),
+    queue: queueLine(),
   };
 }
 
@@ -337,8 +340,13 @@ function orders(_art: Art, body: HTMLElement, life: Scope): () => void {
         ),
       );
     }
-    // Before the side orders: when they open, or the plot being cleared.
-    kids.push(...boardStart(p), ...clearingCard(life, () => draw(ordersPrint()), live), ...boardRows(p));
+    // Before the side orders: when they open, or the plot being cleared and the line after it.
+    kids.push(
+      ...boardStart(p),
+      ...clearingCard(life, () => draw(ordersPrint()), live),
+      ...queueCard(),
+      ...boardRows(p),
+    );
     const shown = placed(places, p.orders);
     places = shown.map((s) => s.id);
     for (const s of shown) {

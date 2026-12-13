@@ -26,6 +26,7 @@ import {
   isBare,
   isGraded,
   ITEM_INFO,
+  keepsQueue,
   type Kind,
   KIND_INFO,
   kindName,
@@ -38,6 +39,7 @@ import {
   plotState,
   POWER,
   power,
+  QUEUE_MOST,
   RISE,
   RISE_TOP,
   rises,
@@ -63,6 +65,7 @@ import { offered } from "../home/offer.ts";
 import { CARTS_WAIT_WORDS } from "../kinds/route-card.ts";
 import { outpostsOffered } from "../outposts/open.ts";
 import { plotAsked } from "../press.ts";
+import { clerkGoal, mayQueue } from "../queue.ts";
 import { buildsOf, wantsOf } from "../sends/docks.ts";
 import { SHARES_BUTTON, SHARES_ID } from "../shares/names.ts";
 import { hasShares, sharesOpenedBy } from "../shares/shares.ts";
@@ -489,6 +492,22 @@ const faster: Ask = {
   },
 };
 
+const clearings: Ask = {
+  id: "clearings",
+  ask: "clear several plots while I am away?",
+  has: () => mayQueue(S.world),
+  about: (o) => o.panel === "orders" && keepsQueue(S.world),
+  opens: () => GOALS[clerkGoal() ?? -1]?.tier ?? 0,
+  answer: () => ({
+    lines: [
+      "Start one plot's clearing, then open another plot's card and press Line it up.",
+      `Each is handed over once it has all it wants and the next begins, while you are away. ${num(QUEUE_MOST)} can wait in line.`,
+      "A cleared plot is bought when you are next here, at its price then. Orders shows the line and its total.",
+    ],
+    show: { panel: "orders" },
+  }),
+};
+
 /** The splitter the question is about: the one whose card is open, else the first standing in the yard; -1 for none. */
 function splitterFor(open: Open): number {
   const w = S.world;
@@ -756,6 +775,7 @@ export const ASKS: readonly Ask[] = [
   speed,
   faster,
   shares,
+  clearings,
   tierUp,
   more,
   filled,
