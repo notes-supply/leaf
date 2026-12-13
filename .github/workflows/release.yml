@@ -1,6 +1,6 @@
 name: Release
 
-# Every push to main, as soon as it lands: the image, built from the Dockerfile and pushed to GHCR, and
+# Every change to what runs on main: the image, built from the Dockerfile and pushed to GHCR, and
 # deploy/, pinned to that image by digest and pushed beside it as one OCI artifact, signed keyless as
 # this workflow. The cluster (thasus-gitops, apps/leaf) follows the artifact's `main` tag, applies it
 # only if this file on refs/heads/main signed it, and is told to look as the run ends, so a merge runs
@@ -44,6 +44,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 32
       - if: steps.current.outputs.publish
         uses: docker/login-action@abd2ef45e78c5afb21d64d4ca52ee8550d9572c7 # v4.5.1
         with:
@@ -53,6 +54,26 @@ jobs:
       - if: steps.current.outputs.publish
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
       - if: steps.current.outputs.publish
+        name: Has anything changed since the last promotion?
+        id: changed
+        run: |
+          # A previous build may have failed or been overtaken. Comparing with HEAD^ or
+          # filtering the push event would strand that change on a docs-only merge.
+          previous=$(docker buildx imagetools inspect "${ARTIFACT#oci://}:main" --raw |
+            jq -er '.annotations["org.opencontainers.image.revision"] | sub("^main@sha1:"; "")') || previous=
+          if [[ $previous =~ ^[0-9a-f]{40}$ ]] &&
+            git merge-base --is-ancestor "$previous" HEAD &&
+            git diff --quiet "$previous" HEAD -- . \
+              ':!docs/' ':!infra/' ':!contracts/' ':!leaf' ':!*.md' ':!LICENSE' \
+              ':!apps/api/scripts/' ':!**/test/**' ':!**/review/**' ':!*.test.ts' \
+              ':!.github/workflows/ci.yml' ':!.github/workflows/news.yml' \
+              ':!.github/workflows/note.yml' ':!.github/workflows/infra.yml'; then
+            echo "No runtime change since $previous. Leaving Leaf running." | tee -a "$GITHUB_STEP_SUMMARY"
+          else
+            # Unknown or older than the checkout window: publish as usual.
+            echo "publish=true" >> "$GITHUB_OUTPUT"
+          fi
+      - if: steps.changed.outputs.publish
         name: Build and push the image
         id: image
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
@@ -66,16 +87,18 @@ jobs:
           labels: org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
-      - if: steps.current.outputs.publish
+      - if: steps.changed.outputs.publish
         uses: jdx/mise-action@f5be966e4a917d54244728e6a5fdcd1d93a35e6c # v5.2.6
         with:
           version: "2026.10.17"
           sha256: fe6dd17e68e09682b31d2e7bb7bb755d22636ac1af5d94621e300f2ca9e9fe8a
           install_args: aqua:fluxcd/flux2 aqua:sigstore/cosign
-      - if: steps.current.outputs.publish
+      - if: steps.changed.outputs.publish
+        id: promote
         name: Publish deploy/, pinned to the image, and sign it
         env:
           DIGEST: ${{ steps.image.outputs.digest }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           work=$(mktemp -d)
           cp -R deploy "$work/manifests"
@@ -90,11 +113,22 @@ jobs:
           signed="${ARTIFACT#oci://}@$(jq -er .digest <<< "$pushed")"
           # Flux 2.8 verifies cosign's classic .sig signature; cosign 3's default bundle, which GHCR
           # keeps under a referrers tag, it does not find.
-          cosign sign --yes --new-bundle-format=false --use-signing-config=false "$signed"
+          # A transient transparency log error must not strand a release. Never tag on failure.
+          for attempt in 1 2 3; do
+            if cosign sign --yes --new-bundle-format=false --use-signing-config=false "$signed"; then break; fi
+            if [ "$attempt" = 3 ]; then exit 1; fi
+            sleep "$((attempt * 5))"
+          done
+          head=$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_REF_NAME" --jq .sha)
+          if [ "$head" != "$GITHUB_SHA" ]; then
+            echo "Signed $GITHUB_SHA. Leaving promotion to $head." | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
           flux tag artifact "$ARTIFACT:$GITHUB_SHA" --tag "$GITHUB_REF_NAME"
-          echo "released $GITHUB_SHA as $signed, running $IMAGE@$DIGEST"
+          echo "promoted=true" >> "$GITHUB_OUTPUT"
+          echo "Promoted $GITHUB_SHA as $signed, image $IMAGE@$DIGEST" | tee -a "$GITHUB_STEP_SUMMARY"
       # Without it the cluster finds the release at its next poll, within ten minutes.
-      - if: steps.current.outputs.publish
+      - if: steps.promote.outputs.promoted
         name: Tell the cluster
         env:
           RECEIVER: ${{ secrets.THASUS_RECEIVER_URL }}
