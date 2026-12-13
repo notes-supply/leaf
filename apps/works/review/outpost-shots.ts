@@ -545,6 +545,30 @@ const cornerPlan: Plan = (_w, shot) => [
   shot("map"),
 ];
 
+/**
+ * Tester at home, Saltby posting an order three neighbours have given toward (`stage-orders.ts`), everything with the
+ * mouse: a loading dock built, its Send to, Saltby's mark, Send here; then the dock pressed again and its route's card:
+ * the order's wants, what Tester gave of the most they may, their share so far and at most.
+ */
+const routePlan =
+  (town: { x: number; y: number }): Plan =>
+  (w, shot) => [
+    ...payPlan(town)(w, shot),
+    ["hoverAt", buttonAt("Send here")],
+    wait(300),
+    ["tapAt", buttonAt("Send here")],
+    wait(4_000),
+    CLOSE_CARD,
+    wait(500),
+    does(kept("proof-home", 0)),
+    wait(800),
+    ["hoverAt", kept("proof-home", 0)],
+    wait(300),
+    ["tapAt", kept("proof-home", 0)],
+    wait(2_500),
+    shot("route-card"),
+  ];
+
 /** A tile the page keeps as `window.__s.<which>[0]`, brought to the middle of the view (clear of a phone's bars), and where it lies on the screen. */
 const seamTile = (which: "seams" | "beds" | "forSale"): string =>
   `(() => { const t = window.__s.${which}[0]; return worksYardTileAt(t.x, t.y); })()`;
@@ -878,6 +902,21 @@ if (stagings.has("corner"))
     await takeHome(base);
     await stage(base, "town", [{ coins: 1_000_000 }]);
   });
+if (stagings.has("route")) {
+  const saltby = world.towns.find((t) => t.name === "Saltby")?.square;
+  if (saltby === undefined) throw new Error("no Saltby on the map");
+  await shoot(site, "route", routePlan({ x: saltby.x + saltby.w / 2, y: saltby.y + saltby.h / 2 }), async (base) => {
+    await stage(base, "works", [{ text: TESTER }]);
+    await takeHome(base);
+    await stage(base, "town", [{ coins: 1_000_000 }]);
+    for (const other of OTHERS.slice(0, 4)) {
+      await stage(base, "works", [{ text: F.encode(OTHER_YARD) }], other.name);
+      await takeHome(base, other.name);
+    }
+    const said = await stage(base, "orders", []);
+    if (!isRecord(said) || typeof said.saltby !== "number") throw new Error(`no order: ${JSON.stringify(said)}`);
+  });
+}
 if (stagings.has("holding"))
   await shoot(site, "holding", holding(near, held), async (base) => {
     await stage(base, "works", [{ text: TESTER }]);

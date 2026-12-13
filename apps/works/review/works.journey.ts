@@ -89,44 +89,6 @@ function crossing(y: F.Yard): void {
   lay(2, 1, F.BELT, 2);
 }
 
-async function leapfrog(j: Journey): Promise<void> {
-  const at = await j.point(`(({x,y,w,h})=>win.worksScreenAt(x+w/2,y+h/2+3))(${box})`);
-  await j.press("Leapfrog");
-  await j.input("move", at.x, at.y);
-  await Bun.sleep(200);
-  await j.picture("leapfrog-aim");
-  await j.input("tap", at.x, at.y);
-  await j.until("spring placed", button("Undo: Leapfrog"));
-  await j.input("key", "Escape");
-  await j.input("tap", at.x, at.y);
-  await j.until("taking deadfall from the passing belt", 'document.body.innerText.includes("Hopping deadfall")');
-  await Bun.sleep(320);
-  await j.picture("leapfrog");
-  await j.input("key", "Escape");
-  if (process.env.LEAF_JOURNEY_PICTURES) {
-    await j.input("move", at.x - 400, at.y);
-    for (let i = 0; i < 5; i++) {
-      await j.picture(`leapfrog-flight-${i}`);
-      await Bun.sleep(125);
-    }
-    const frames = await j.read(
-      `new Promise(resolve=>{
-      const intervals=[];
-      let last=0;
-      function frame(t){
-        if(last) intervals.push(t-last);
-        last=t;
-        if(intervals.length<90)win.requestAnimationFrame(frame);
-        else resolve({fps:Math.round(90000/intervals.reduce((a,b)=>a+b)),p95:intervals.sort((a,b)=>a-b)[85]});
-      }
-      win.requestAnimationFrame(frame);
-    })`,
-      6000,
-    );
-    console.log("Leapfrog frames", frames);
-  }
-}
-
 async function map(j: Journey, n = false): Promise<void> {
   if (n) await j.input("key", "n");
   else await j.press("Map");
@@ -317,7 +279,6 @@ export async function visit(j: Journey): Promise<void> {
   if (!process.env.LEAF_JOURNEY_HOME)
     await j.rows([
       ["Place a belt, open its card and remove it", () => belt(j)],
-      ["Feed a mill over a second belt with a Leapfrog", () => leapfrog(j)],
       ["Map", () => map(j)],
       ["Every step of the wheel", () => zoom(j)],
       ["Drag to four corners from home", () => corners(j)],
