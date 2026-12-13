@@ -19,7 +19,7 @@ import { onTitlesChanged } from "@sequoia-leaf/kit/settings.ts";
 import { sfx } from "@sequoia-leaf/kit/sound.ts";
 import { tip } from "@sequoia-leaf/kit/tip.ts";
 import type { Pt } from "@sequoia-leaf/kit/util.ts";
-import { type Site, siteAt, type Town, type World } from "@sequoia-leaf/world";
+import { type Rect, type Site, siteAt, type Town, type World } from "@sequoia-leaf/world";
 import { regionOfSite } from "@sequoia-leaf/world/regions";
 import { go, type Ride, seconds, seen } from "@sequoia-leaf/world/ride";
 
@@ -509,6 +509,12 @@ function showShop(w: World, at: number | null): void {
   frameAt(n, yardPx({ x: plot.x + plot.w / 2, y: plot.y + plot.h / 2 }));
 }
 
+function leaveMarket(): void {
+  if (on.market === null) return;
+  pickCard(null);
+  draw();
+}
+
 function rideToNode(w: World, node: number): void {
   if (activeYard.leaving) return;
   on.market = null;
@@ -532,6 +538,7 @@ const mapButton: { now: HTMLButtonElement | null; words: HTMLElement | null } = 
 export function toMap(): void {
   const w = on.world;
   if (w === null || firstHome.on || homeless.on) return;
+  leaveMarket();
   setTool(null);
   takeTo(furthestStep(), () => ({ x: (w.size / 2 - place.x) * TILE, y: (w.size / 2 - place.y) * TILE }));
 }
@@ -555,6 +562,7 @@ function stepped(to: View): void {
 /** Back to the yard, eased: the size that suits the screen over your figure, which the view takes hold of again; in a visit, where you have none, over the yard's depot. */
 function toYard(): void {
   if (firstHome.on) return;
+  leaveMarket();
   const [dx, dy] = S.world.land.depot;
   const there = youAt(false) ?? { x: dx * TILE + 8, y: dy * TILE + 8 };
   takeTo(
@@ -633,9 +641,8 @@ function siteUnder(w: World, at: Pt): Site | undefined {
 }
 
 /** A rider who panned away or went back to work keeps their view. */
-function inSight(town: Town): boolean {
+function inSight(q: Rect): boolean {
   const cam = worldCamera();
-  const q = town.square;
   return (
     Math.abs(cam.x - q.x - q.w / 2) * cam.scale < innerWidth / 2 &&
     Math.abs(cam.y - q.y - q.h / 2) * cam.scale < innerHeight / 2
@@ -663,7 +670,14 @@ export function tickCountry(): void {
     on.trap = { at: ride.to };
     releaseRide();
     const town = w.towns.find((t) => t.node === ride.to);
-    if (town && on.picked && "town" in on.picked && on.picked.town === town.id && on.view === "yard" && inSight(town)) {
+    if (
+      town &&
+      on.picked &&
+      "town" in on.picked &&
+      on.picked.town === town.id &&
+      on.view === "yard" &&
+      inSight(town.square)
+    ) {
       toSquare(town);
       sfx.bell();
     }
@@ -1134,7 +1148,12 @@ export async function openWorldUi(w: World, alone: () => void): Promise<void> {
   life.observe([...root.children], "size", () => cameraHooks.remeasure());
   // A phone can turn while a letter is waiting. The old desktop step can be a map step on a phone.
   life.on(window, "resize", () => {
-    if (on.market !== null) return showShop(w, on.market);
+    if (on.market !== null) {
+      const town = atSquare(w);
+      const plot = town && streetOf(w, town)[on.market];
+      if (plot && !mapShown() && inSight(plot)) showShop(w, on.market);
+      return;
+    }
     const dest = deliveryAt(w);
     if (dest) {
       cameraHooks.remeasure();

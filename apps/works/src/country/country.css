@@ -449,6 +449,10 @@ body.at-post :is(#dock, #hand, #coach, #track, #study, #walk, #abroad) * {
 }
 /* The books run down the right edge on a phone, over the outermost box. */
 @media (max-width: 760px) {
+  /* When the books return, a second press on Close must miss their column. */
+  body.at-post .c-head {
+    max-width: calc(100% - var(--side, 0px));
+  }
   body.at-post #books,
   body.at-post #books * {
     visibility: hidden !important;
@@ -475,7 +479,7 @@ body.at-post .c-status .c-said {
 }
 .c-album figure {
   text-align: center;
-  font-size: 0.73em;
+  font: var(--f-small);
   margin: 0;
   overflow-wrap: anywhere;
 }
@@ -493,11 +497,8 @@ body.at-post .c-status .c-said {
     gap: var(--k-row-gap);
   }
   .c-album {
-    gap: var(--k-row-gap) var(--u);
+    gap: var(--k-row-gap) var(--k-label-gap);
     padding-block: var(--k-row-gap);
-  }
-  .c-album figure {
-    font-size: min(0.73em, 2.85vw);
   }
 }
 .c-envelope {
