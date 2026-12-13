@@ -376,6 +376,36 @@ async function market(j: Journey): Promise<void> {
   await j.picture("post-return");
   await j.press("Market", button("Market", tabs));
   await j.until("the print shop", 'document.querySelector(".c-post")?.innerText.includes("Print shop")');
+}
+
+async function keepers(j: Journey): Promise<void> {
+  const tabs = ".c-post button";
+  const jobs = [
+    ["printer", "Left", "Middle", "Right", "Right"],
+    ["bakery", "2 oz", "8 oz"],
+    ["clocks", "Both +3", "Left +1", "Left +1", "Right +1"],
+    ["ducks", "Yellow", "Red", "Blue", "Yellow", "Red", "Blue"],
+    ["trees", "1 ft", "2 ft", "3 ft", "4 ft"],
+    ["lights", "2", "3", "5"],
+    ["music", "Mi", "So", "La", "So", "Do", "Mi"],
+    ["cone", "Cream", "Berry", "Mint"],
+  ] as const;
+  await j.press("Help out", button("Help out", tabs));
+  for (const [shop, ...keys] of jobs) {
+    if (shop !== "printer") await j.press("Next shop", button("Next shop", tabs));
+    await j.until(shop + " tools", centre(button(keys[0], ".c-tools button")));
+    await j.picture("counter-" + shop);
+    for (const key of keys) await j.press(key, button(key, ".c-tools button"));
+    const hang = button("Hang at depot", ".c-buttons button:not(:disabled)");
+    await j.until(shop + " sign from Leaf", centre(hang));
+    if (shop === "bakery") {
+      await j.press("Hang at depot", hang);
+      await j.until("the loaf on the depot", button("On depot", ".c-buttons button"));
+      await j.picture("counter-reward");
+    }
+  }
+  await j.press("Market", button("Market", tabs));
+  await j.until("the stamp book again", 'document.querySelector(".c-album")');
   await j.input("size", 1920, 1080);
   await Bun.sleep(550);
   await j.picture("market-desktop");
@@ -383,6 +413,30 @@ async function market(j: Journey): Promise<void> {
   await j.until("the next letter", centre(button("Ride to Stonebridge", dock)));
   await j.press("Close", button("Close", ".c-dock button"));
   await map(j, true);
+}
+
+async function signs(j: Journey): Promise<void> {
+  const p = await j.point('(({x,y})=>win.worksYardAt(x+1,y+1))(win.worksPieces("Depot")[0])');
+  await j.picture("loaf-at-home");
+  await j.input("tap", p.x, p.y);
+  await j.press("Signs", button("Signs", ".k-info.pinned button"));
+  const home = (what: string) => button("Saltby " + what, ".depot-signs [aria-pressed=true]");
+  await j.until(
+    "all 8 signs and the baker's loaf on the depot",
+    `document.querySelectorAll(".depot-signs button").length === 8 && ${home("Golden loaf")}`,
+  );
+  await j.picture("sign-rack");
+  await j.press("Saltby Purple duck");
+  await j.until("duck on the depot", home("Purple duck"));
+  await j.press("Take down");
+  await j.until(
+    "no sign on the depot",
+    'document.querySelector(".depot-signs") && !document.querySelector(".depot-signs [aria-pressed=true]")',
+  );
+  await j.press("Saltby Sealed letter");
+  await j.until("letter on the depot", home("Sealed letter"));
+  await j.input("key", "Escape");
+  await j.until("signs closed", '!document.querySelector(".depot-signs")');
 }
 
 async function picker(j: Journey): Promise<void> {
@@ -1373,7 +1427,9 @@ const visits = {
       ["Ride the post from Guild Town to Saltby and match the seal", () => post(j)],
       ["Read the receipt for the first cart at Saltby", () => cartPay(j)],
       ["Visit Saltby’s printer and bakery and see the stamp from Guild Town", () => market(j)],
+      ["Help all 8 keepers and hang the baker’s sign", () => keepers(j)],
       ["Back to the yard", () => returnToYard(j)],
+      ["Change, take down and hang a sign at the depot", () => signs(j)],
     ]),
   phone: (j: Journey) => j.rows([["First touch on a phone gate", () => phoneMap(j)]]),
   outposts: (j: Journey) =>
@@ -1477,6 +1533,11 @@ if (import.meta.main) {
     // Only the post visit needs an incoming cart. Leave the other yards and their timetables alone.
     const receipt = part === "post" || (!part && !phone && !process.env.LEAF_JOURNEY_HOME);
     await stage(base, "orders", receipt ? [{ cart: true }] : []);
+    if (receipt) {
+      // A mature street for the eight counters. No staged earnings or signs.
+      const town = world.towns.findIndex((t) => t.name === "Saltby");
+      await stage(base, "world", [{ built: { town, sold: { glass: 21_870 } } }]);
+    }
     const purse = phone ? 1_000_000_000 : 25_000_000;
     await stage(base, "town", [{ coins: flights ? purse : tour ? 1_000 : 1_000_000 }]);
     if (neighbours) await pinNeighbours(base);
