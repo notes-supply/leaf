@@ -9,7 +9,7 @@
  * pixels (`Countryside.run`, `origin.ts`), the camera, you, the people and the floor's chunks going
  * with them, so nothing on the screen moves and no ground is painted again; its
  * land's art, made while it was drawn beside, comes in; and what the page held of the yard it left
- * (what is in hand, a pinned card, a plot being cleared) is let go (`yoursHooks.crossed`). From then
+ * (what is in hand, a pinned card, a plot being cleared) is let go (`activeYard`). From then
  * each command names its site (`doNow`). Nothing loads: through its gate, the yard is read from Leaf
  * as at any gate of yours.
  *
@@ -31,6 +31,7 @@ import type { Laid } from "./art/sited.ts";
 import { type Countryside, countryside } from "./countryside.ts";
 import { layout } from "./layout.ts";
 import { toCountry } from "./origin.ts";
+import { activeYard } from "./outposts/active.ts";
 import { type AskSite, outpostName, type YourPlace, yourPlaceAt, yourPlaces } from "./places.ts";
 import { S } from "./state.ts";
 import type { StillDrawn } from "./stills/drawn.ts";
@@ -121,9 +122,6 @@ export function whereWords(site: number | null): string {
   return name === ANOTHER ? "at another of your yards" : `at the ${name.charAt(0).toLowerCase()}${name.slice(1)}`;
 }
 
-/** What the rest of the page does as you come to build in another yard of yours: lets go of what it held of the one left, and shows the one come to. */
-export const yoursHooks: { crossed: () => void } = { crossed: () => {} };
-
 /** The yard of yours whose land a place of the page is on (one of its plots), as the state has it now; none for none. */
 function placeAt(places: readonly YourPlace[], at: Pt): YourPlace | null {
   const c = toCountry(at.x, at.y);
@@ -163,10 +161,9 @@ function cross(c: Crossing, art: RunningArt, p: YourPlace, yard: Yard): boolean 
   if (made === null) return false;
   // The art of the yard left is kept for it, drawn beside from now on.
   keepLandArt(c.ground.land, { trunks: art.trunks, under: art.under });
-  S.site = yard.site;
+  activeYard.enter(yard.site);
   c.run(yard.land, cornerOf(p));
   Object.assign(art, made);
-  yoursHooks.crossed();
   return true;
 }
 

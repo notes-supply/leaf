@@ -36,13 +36,21 @@ export const place = { x: 0, y: 0 };
 /** The box round the regions made, in world tiles (the first region's till the country comes): the camera keeps to it. */
 export const madeBox = { x: 0, y: 0, w: SIZE, h: SIZE };
 
-/** The whole world in the yard's pixels, for a camera that goes anywhere in it. */
-export const worldBox = (): Box => ({
-  x: (madeBox.x - place.x) * TILE,
-  y: (madeBox.y - place.y) * TILE,
-  w: madeBox.w * TILE,
-  h: madeBox.h * TILE,
-});
+/** Live bounds: the yard can move the origin, and the world can grow after the camera opens. */
+export const worldBox: Box = {
+  get x() {
+    return (madeBox.x - place.x) * TILE;
+  },
+  get y() {
+    return (madeBox.y - place.y) * TILE;
+  },
+  get w() {
+    return madeBox.w * TILE;
+  },
+  get h() {
+    return madeBox.h * TILE;
+  },
+};
 
 /** Where a yard kept off the world stands (a member choosing a first home): 128 squares past the corner, far past any region grown. */
 export const OFF_WORLD = -(1 << 18);

@@ -266,22 +266,23 @@ function icons(parts: Parts): Art["icon"] {
   };
 }
 
+/** The only part of the picture that belongs to a particular yard. */
+export function yardArt(land: Land, trees: Pick<Art, "trunks" | "under">) {
+  return { ...trees, ground: makeGround(land), sited: makeGround(land, true) };
+}
+
 /** The art, made in steps (`steps.ts`): the machines a few at a time, the rest of the sprites, and each redwood. */
 function* paintArt(land: Land): Generator<void, Art> {
   const m = yield* makeMachines();
   const item = makeItems();
   const sorter = sorterTops(makePlain());
   yield;
-  const trunks = yield* redwoods(land);
   return {
-    ground: makeGround(land),
-    sited: makeGround(land, true),
+    ...yardArt(land, yield* landArt(land)),
     item,
     m,
-    trunks,
     shade: rootShade(),
     growth: undergrowthPictures(),
-    under: undergrowth(land),
     bang: bm(["rr", "rr", "rr", "rr", "..", "rr"], 1, 6),
     bolt: bm(["..yy", ".yy.", "yyyy", ".yy.", "yy..", "y..."], 2, 6),
     zed: bm(["www", ".w.", "www"], 1, 3),

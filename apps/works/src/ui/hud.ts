@@ -24,6 +24,7 @@ import { bareButton } from "../bare.ts";
 import { livePositionOf } from "../figure/others.ts";
 import { callTrap, out } from "../figure/out.ts";
 import { WORKS_KEYS, type WorksAction } from "../keymap.ts";
+import { activeYard } from "../outposts/active.ts";
 import { S } from "../state.ts";
 import { collect, keepScreen } from "../yard.ts";
 import { standingIn } from "../yours.ts";
@@ -362,6 +363,7 @@ function bookButtons(): () => void {
 
 /** Leaves for the town (with `camp`, on to that player's camp): what is in the till goes into the purse on the way out. */
 export function toTown(camp?: string): void {
+  activeYard.depart();
   collect();
   keepScreen();
   sfx.close();

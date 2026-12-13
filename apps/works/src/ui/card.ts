@@ -24,6 +24,7 @@ import {
   type Spot,
   watch,
 } from "@sequoia-leaf/kit/card.ts";
+import { unask } from "@sequoia-leaf/kit/dom.ts";
 import { keepText, keptText } from "@sequoia-leaf/kit/keep.ts";
 import { sheetScreen, sheetsWhere } from "@sequoia-leaf/kit/measure.ts";
 import { GAP, sheetMinimum } from "@sequoia-leaf/kit/place.ts";
@@ -36,6 +37,7 @@ import { clearLineAt } from "../belt-line.ts";
 import { type Box, pieceBox } from "../big.ts";
 import { putAwayRefused } from "../designs/designs.ts";
 import { partnerOf } from "../kinds/index.ts";
+import { activeYard } from "../outposts/active.ts";
 import { giveUpHere } from "../outposts/give-up.ts";
 import { buyLand, clearLand, lineUpLand, takeInHand } from "../plots.ts";
 import { lineWith, lineWithout } from "../queue.ts";
@@ -201,6 +203,14 @@ export function rowFaceOf(ref: string): Face | null {
 
 /** Says what every kind of thing in the yard is: each card drawn from its print, and each row of a list from its print's face. */
 export function initCard(art: Art): void {
+  activeYard.use((life) =>
+    life.hold(() => {
+      closeCard();
+      unask();
+      lastKey = "";
+      stilled.at = null;
+    }),
+  );
   sheetsWhere(SMALL);
   drawn.art = art;
   // A Factory taken up with no design chosen, and a design just saved, show the member's designs.

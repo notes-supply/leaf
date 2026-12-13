@@ -38,6 +38,7 @@ import type { Art } from "../art/index.ts";
 import { out } from "../figure/out.ts";
 import { cellOf, flowRows, said, SHORT, yardFlows } from "../flows.ts";
 import { layout } from "../layout.ts";
+import { activeYard } from "../outposts/active.ts";
 import { alarm, makePlan, overPlan, paintPlan, type Plan } from "../plan.ts";
 import { plotAsked } from "../press.ts";
 import { eyeX, eyeY, S } from "../state.ts";
@@ -123,6 +124,11 @@ function showPlace(i: number, card: boolean): void {
 
 /** The walk (`walk.ts`): the one value the bar and the page's look follow. */
 let walking: Walk = NOT_WALKING;
+activeYard.use((life) =>
+  life.hold(() => {
+    if (walking.is === "walking") walk({ do: "stop" });
+  }),
+);
 /** The bar, made the first time a walk begins. */
 let bar: {
   el: HTMLElement;

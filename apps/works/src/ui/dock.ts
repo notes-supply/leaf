@@ -37,6 +37,7 @@ import type { Stage } from "../hand.ts";
 import { turns, WORKS_KEYS, type WorksAction } from "../keymap.ts";
 import { flips, pageOf } from "../kinds/index.ts";
 import type { Hold } from "../kinds/kind.ts";
+import { activeYard } from "../outposts/active.ts";
 import {
   askSave,
   copyable,
@@ -589,6 +590,10 @@ let dockKey: (() => void) | null = null;
 let handKey: (() => void) | null = null;
 
 export function initDock(art: Art): void {
+  activeYard.use(() => {
+    message = "";
+    messageUntil = 0;
+  });
   dockKey = when(
     () =>
       `${openTools().join()}|${usable("select")}|${usable("paint")}|${S.tool}|${S.design}|${S.nudge?.tool}|${openTools()
