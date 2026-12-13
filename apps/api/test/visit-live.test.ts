@@ -201,6 +201,9 @@ describe("a visit's room", () => {
     expect((await collect("a-5")).status).toBe(200);
     await bobs.next("did");
     expect(await told()).toBe(1);
+    const line = await services?.run(Live.use((live) => live.line));
+    expect(line?.rooms).toBe(1);
+    expect(JSON.stringify(line)).not.toContain(alice);
     bobs.close();
     await closedThrough();
     await liveTick();

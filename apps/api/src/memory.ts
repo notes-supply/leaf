@@ -1,11 +1,10 @@
-import { memoryUsage } from "bun:jsc";
 import { Buffer } from "node:buffer";
 
 import { Reader } from "@sequoia-leaf/factory/bytes.ts";
 import { TICK_MS } from "@sequoia-leaf/factory/clock.ts";
 import { Clock, Context, Effect, Layer, Metric } from "effect";
 
-import { readOnAsk } from "./metrics.ts";
+import { containerSample, readOnAsk } from "./metrics.ts";
 import type { Copies } from "./play/copies.ts";
 import type { Copy, Lane } from "./play/lanes.ts";
 import { landWorkers } from "./workers/land.ts";
@@ -14,6 +13,9 @@ const MiB = 1024 * 1024;
 // From here a run of small rises is followed too: it can reach the limit without one 150 MiB step.
 const NEAR_LIMIT = 768 * MiB;
 const MAX_JOBS = 32;
+const INTERVAL = 5_000;
+const MINUTE = 60_000;
+const cgroup = containerSample("/sys/fs/cgroup");
 
 // The first varint in the saved cells counts pieces. Don't decode a yard or copy a whole
 // base64 string when the process is already short of memory.
@@ -85,13 +87,12 @@ export class Tripwire {
   readonly #routes: { route: string; bytes: number | null }[] = [];
   #rising = false;
   #last: number;
-  // On Linux this is mimalloc's commit across the process. It can include
-  // backing stores absent from the serving isolate's external count.
-  #committed = memoryUsage().currentCommit;
+  readonly #recent: { at: number; rss: number }[];
   play?: ReturnType<typeof retained>;
   rooms?: () => number;
 
-  constructor(initial: number) {
+  constructor(initial: number, at = performance.now()) {
+    this.#recent = [{ at, rss: initial }];
     this.#last = initial;
   }
 
@@ -100,26 +101,26 @@ export class Tripwire {
     this.#routes.push({ route, bytes });
   }
 
-  sample(rss: number) {
-    const { currentCommit: committed, peakCommit } = memoryUsage();
-    const commitGrowth = committed - this.#committed;
-    this.#committed = committed;
+  sample(rss: number, at = performance.now()) {
+    // Look back to the low point so a short dip doesn't hide a climb between samples.
+    let low = rss;
+    // Keep twelve intervals, allowing for timer drift but never a whole missed sample.
+    for (const point of this.#recent) if (at - point.at < MINUTE + INTERVAL) low = Math.min(low, point.rss);
+    if (this.#recent.length === MINUTE / INTERVAL) this.#recent.shift();
+    this.#recent.push({ at, rss });
+    const minuteGrowth = rss - low;
     const growth = rss - this.#last;
     this.#last = rss;
-    this.#rising = growth > 0 && (this.#rising || growth > 150 * MiB || rss >= NEAR_LIMIT);
+    this.#rising = growth > 0 && (this.#rising || growth > 150 * MiB || minuteGrowth >= 200 * MiB || rss >= NEAR_LIMIT);
     if (!this.#rising) return;
-    const { heapUsed, external, arrayBuffers } = process.memoryUsage();
     const jobs = this.play?.jobs() ?? [];
     const counts = this.play?.counts();
     return {
       rss,
       growth,
-      committed,
-      commitGrowth,
-      peakCommit,
-      heapUsed,
-      external,
-      arrayBuffers,
+      minuteGrowth,
+      // Batch copies can show up in this isolate's buffers. This is only a clue to allocations.
+      arrayBuffers: process.memoryUsage().arrayBuffers,
       background: Object.fromEntries([...this.background].map(([job, state]) => [job, { ...state }])),
       gateway: this.gateway && {
         ageMs: Math.round(performance.now() - this.gateway.since),
@@ -135,11 +136,13 @@ export class Tripwire {
     };
   }
 
-  // It only reports. A forced full collection here stopped the serving thread for good on 13 Dec
-  // (the process answered nothing for 90 s and was killed), so memory is never collected by hand.
+  // Observe only. The serving isolate's heap and allocator commit do not measure resident memory.
   check(rss: number) {
     const report = this.sample(rss);
-    return report ? Effect.logWarning("memory_surge").pipe(Effect.annotateLogs(report)) : Effect.void;
+    if (!report) return Effect.void;
+    return Effect.flatMap(cgroup, (reading) =>
+      Effect.logWarning("memory_surge").pipe(Effect.annotateLogs({ ...report, ...reading })),
+    );
   }
 }
 
@@ -166,7 +169,7 @@ export const MemoryLive = Layer.effect(MemoryWatch)(
   Effect.gen(function* () {
     const watch = new Tripwire(process.memoryUsage.rss());
     const check = Effect.suspend(() => watch.check(process.memoryUsage.rss()));
-    yield* Effect.forkScoped(Effect.forever(Effect.andThen(Effect.sleep("5 seconds"), check)));
+    yield* Effect.forkScoped(Effect.forever(Effect.andThen(Effect.sleep(INTERVAL), check)));
     yield* readOnAsk([
       [Metric.gauge("leaf_play_held_copies"), () => watch.play?.counts().copies ?? 0],
       [Metric.gauge("leaf_play_held_text_bytes"), () => watch.play?.counts().textBytes ?? 0],

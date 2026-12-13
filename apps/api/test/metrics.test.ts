@@ -69,9 +69,8 @@ describe("requests", () => {
     const report = reports[0]?.annotations;
     expect(report).toMatchObject({
       growth: 180 * mb,
-      committed: expect.any(Number),
-      commitGrowth: expect.any(Number),
-      peakCommit: expect.any(Number),
+      minuteGrowth: 190 * mb,
+      arrayBuffers: expect.any(Number),
       rss: 390 * mb,
       lanes: 0,
       copies: 0,
@@ -96,21 +95,24 @@ describe("requests", () => {
     expect(lines("memory_collected")).toHaveLength(0);
   });
 
-  it("follows a rising run until it stops and catches gradual growth near the limit", () => {
+  it("reports 200 MiB of growth within a minute even across a dip, then follows the rise", () => {
     const mb = 1024 * 1024;
-    const watch = new Tripwire(200 * mb);
-    expect([370, 371, 369, 400, 500, 600, 700, 768, 770, 768].map((n) => Boolean(watch.sample(n * mb)))).toEqual([
-      true,
-      true,
-      false,
-      false,
-      false,
-      false,
-      false,
-      true,
-      true,
-      false,
-    ]);
+    const watch = new Tripwire(300 * mb, 0);
+    for (const [i, n] of [240, 260, 280, 300, 320, 340, 360, 380, 400, 390, 410, 439].entries())
+      expect(watch.sample(n * mb, (i + 1) * 5000)).toBeUndefined();
+    expect(watch.sample(440 * mb, 65_020)).toMatchObject({ growth: mb, minuteGrowth: 200 * mb });
+    expect(watch.sample(441 * mb, 70_000)?.rss).toBe(441 * mb);
+    expect(watch.sample(440 * mb, 75_000)).toBeUndefined();
+  });
+
+  it("forgets an old low and still reports small rises near the limit", () => {
+    const mb = 1024 * 1024;
+    const watch = new Tripwire(500 * mb, 0);
+    expect(watch.sample(610 * mb, 5_000)).toBeUndefined();
+    expect(watch.sample(710 * mb, 65_000)).toBeUndefined();
+    expect(watch.sample(768 * mb, 70_000)?.rss).toBe(768 * mb);
+    expect(watch.sample(770 * mb, 75_000)?.rss).toBe(770 * mb);
+    expect(watch.sample(768 * mb, 80_000)).toBeUndefined();
   });
 
   it("are counted by method, route template and status, with how long they took; /metrics is not on Leaf's own port", async () => {

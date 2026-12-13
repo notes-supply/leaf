@@ -1,4 +1,4 @@
-import { BunRuntime, BunSocket } from "@effect/platform-bun";
+import { BunFileSystem, BunRuntime, BunSocket } from "@effect/platform-bun";
 import { Cause, Effect, Exit, Layer, Logger, Metric, References, Runtime } from "effect";
 
 import { serveLeaf, Services } from "./app.ts";
@@ -35,7 +35,7 @@ Layer.mergeAll(
   ),
 ).pipe(
   Layer.provide(Stop.begins("services").pipe(Layer.provideMerge(Services))),
-  Layer.provide(MemoryLive),
+  Layer.provide(MemoryLive.pipe(Layer.provide(BunFileSystem.layer))),
   Layer.provide(Stop.layer({ deadline: "2 seconds", overdue: Effect.sync(() => process.exit(1)) })),
   Layer.provide(Logger.layer([Logger.consoleJson])),
   Layer.provide(Layer.succeed(Metric.MetricRegistry)(new Map())),

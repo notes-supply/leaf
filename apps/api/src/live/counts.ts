@@ -24,7 +24,7 @@ export interface Census {
   readonly rooms: Readonly<Record<string, number>>;
 }
 
-export type LiveLine = Census & Readonly<Minute> & { readonly told: number };
+export type LiveLine = Omit<Census, "rooms"> & Readonly<Minute> & { readonly rooms: number; readonly told: number };
 
 export class LiveCounts {
   minute = noMinute();
@@ -111,12 +111,18 @@ export const reportLive = (
       ],
     );
     let toldBefore = told();
-    const line = Effect.sync((): LiveLine => ({
-      ...census(),
-      ...counts.minute,
-      refused: { ...counts.minute.refused },
-      told: told() - toldBefore,
-    }));
+    const line = Effect.sync((): LiveLine => {
+      // Visit room names include the owner's id. Only their count belongs in a log.
+      const { players, connected, rooms } = census();
+      return {
+        players,
+        connected,
+        rooms: Object.keys(rooms).length,
+        ...counts.minute,
+        refused: { ...counts.minute.refused },
+        told: told() - toldBefore,
+      };
+    });
     const report = Effect.flatMap(line, (said) => {
       counts.minute = noMinute();
       toldBefore += said.told;
