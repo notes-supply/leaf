@@ -1,6 +1,6 @@
 // The country's interface over the map: one status line with Go home and the way back to your yard, and one docked card
 // for what is picked. The map draws itself and says what was pressed (`select`); this never measures it. Its look is `country.css`.
-import { whole } from "@sequoia-leaf/core";
+import { POST, POST_RUNS, whole } from "@sequoia-leaf/core";
 import { itemNamed } from "@sequoia-leaf/factory";
 import { link } from "@sequoia-leaf/kit/card.ts";
 import { el, icon, pic } from "@sequoia-leaf/kit/dom.ts";
@@ -23,6 +23,8 @@ import {
   type View,
 } from "./card.ts";
 import { type PickShown, pickWords } from "./pick.ts";
+import { postRows } from "./post-card.ts";
+import type { Run } from "./post.ts";
 
 export interface CountryOut {
   select(p: Picked): void;
@@ -46,6 +48,8 @@ export interface CountryOut {
   land(site: number): HTMLCanvasElement | string;
   /** The board in the capital's hall up. */
   hall(): void;
+  post(run: Run): void;
+  follow(town: number): void;
   /** While a loading dock picks a town (`pick.ts`): its carts sent to the town on the card; Back. */
   send(town: number): void;
   back(): void;
@@ -117,7 +121,10 @@ function townRows(
 ): HTMLElement[] {
   const { homes, order } = town;
   const last = el("div", "c-pair", {}, stat("Homes free", `${whole(homes.free)} of ${whole(homes.of)}`), travel);
-  if (!order) return [last];
+  const post = town.post
+    ? postRows(town.post, town.away === 0 && (!town.post.route?.carrying || town.post.route.destination))
+    : [];
+  if (!order) return [...post, last];
   const { n, members, filled, goods, pay, anyone, share, next } = order;
   const progress = el("div", "c-goods");
   for (const g of goods) {
@@ -188,7 +195,47 @@ function townRows(
         }),
       ),
     );
-  return [...rows, el("p", "k-read", {}, "Send it by cart from a loading dock."), last];
+  rows.push(el("p", "k-read", {}, "Send it by cart from a loading dock."));
+  if (!town.post) return [...rows, last];
+  const fold = el(
+    "details",
+    "c-orders",
+    {},
+    el("summary", "", {}, el("span", "k-row", {}, "Order", barOf(order.bar))),
+    el(
+      "div",
+      "k-col",
+      {},
+      ...rows,
+      el(
+        "span",
+        "k-s k-dim",
+        {},
+        `Festival marks · 1 per ${whole(POST.goodsPerMark)} goods, up to ${whole(POST_RUNS)} per order.`,
+      ),
+    ),
+  );
+  return [...post, fold, last];
+}
+
+/** On a crowded map the post is reachable without aiming at a small square. */
+function postButtons(s: Shown, out: CountryOut): HTMLElement[] {
+  const post = s.post;
+  if (!post || s.first || s.homeless || s.claims.mine === null) return [];
+  const run = post.riding;
+  if (run) return [el("button", "k-btn sm gold", { type: "button", onclick: () => out.follow(run.to) }, "Follow post")];
+  const node = "at" in s.trap ? s.trap.at : s.trap.ride.to;
+  const open = (i: number) => (post.sent[i] ?? 0) < POST_RUNS;
+  const town = s.world.towns.find((t, i) => t.node === node && open(i)) ?? s.world.towns.find((_, i) => open(i));
+  if (!town) return [];
+  return [
+    el(
+      "button",
+      "k-btn sm gold",
+      { type: "button", onclick: () => out.select({ town: town.id }) },
+      `${POST.passenger} Post`,
+    ),
+  ];
 }
 
 /** The interface in `root`; `draw` shows it as `s` says, as often as the page likes (each second while riding). */
@@ -249,6 +296,8 @@ export function countryUi(root: HTMLElement, out: CountryOut): { draw(s: Shown):
     else if ("askMove" in d) ask({ asking: { move: d.askMove }, refused: null });
     else if ("askGiveUp" in d) ask({ asking: { giveUp: d.askGiveUp }, refused: null });
     else if ("hall" in d) out.hall();
+    else if ("post" in d) out.post(d.post);
+    else if ("follow" in d) out.follow(d.follow);
     else if ("send" in d) out.send(d.send);
     else if ("take" in d) out.take(d.take);
     else if ("nextGate" in d) out.nextGate(d.nextGate);
@@ -307,7 +356,13 @@ export function countryUi(root: HTMLElement, out: CountryOut): { draw(s: Shown):
           {},
           el("h2", "k-title", {}, card.title),
           card.under
-            ? el("div", "c-sub k-dim", {}, card.under, card.town?.order ? barOf(card.town.order.bar) : null)
+            ? el(
+                "div",
+                "c-sub k-dim",
+                {},
+                card.under,
+                card.town?.order && !card.town.post ? barOf(card.town.order.bar) : null,
+              )
             : null,
         ),
         el(
@@ -377,6 +432,7 @@ export function countryUi(root: HTMLElement, out: CountryOut): { draw(s: Shown):
     } else
       line.replaceChildren(
         el("span", "k-read c-said", {}, status.text),
+        ...postButtons(s, out),
         ...home,
         // With no yard yet there is none to go back to.
         ...(s.first === true
@@ -399,6 +455,7 @@ export function countryUi(root: HTMLElement, out: CountryOut): { draw(s: Shown):
       );
     const card = pick === null ? cardOf(s, state.asked) : pick.card;
     dock.hidden = card === null;
+    document.body.classList.toggle("at-post", card?.town?.post !== undefined);
     // A card said once (a founder's gift, a land refund) is a moment: centred, on the kit's moment panel.
     dock.classList.toggle("moment", card?.gift !== undefined || card?.given !== undefined);
     key.hidden = s.view !== "map" || pick !== null;
@@ -415,10 +472,12 @@ export function countryUi(root: HTMLElement, out: CountryOut): { draw(s: Shown):
       const time = away === 0 ? "Here" : `${whole(away)} s`;
       if (travelLabel.textContent !== label) travelLabel.textContent = label;
       if (travelTime.textContent !== time) travelTime.textContent = time;
-      drawn = JSON.stringify([state.busy, { ...card, town }]);
+      drawn = JSON.stringify([state.busy, { ...card, town }, town.post && away === 0]);
     } else if (pick !== null || card?.lines.some((l) => typeof l !== "string")) drawn = JSON.stringify(card);
     if (drawn === "" || drawn !== state.drawn) {
+      const reading = body.querySelector(".c-orders[open]") && body.querySelector("h2")?.textContent === card?.title;
       body.replaceChildren(...(card === null ? [] : cardBody(card)));
+      if (reading) body.querySelector(".c-orders")?.setAttribute("open", "");
     }
     // A claims or board response between down and up must not take Home out from under the pointer.
     // Replace actions only when their labels, destinations or enabled state actually change.

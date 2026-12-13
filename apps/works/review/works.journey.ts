@@ -121,6 +121,33 @@ async function returnToYard(j: Journey): Promise<void> {
   await j.until("yard close up", `${scale}>=96 && !${onMap}`, 12000);
 }
 
+async function post(j: Journey): Promise<void> {
+  await j.press("Crab Post");
+  await j.picture("post-map");
+  await j.press("Go to the square", button("Go to the square", dock));
+  const takePost = button("Ride to Saltby", dock);
+  await j.until("a passenger at Guild Town", centre(takePost), 40000);
+  await Bun.sleep(1250);
+  await j.picture("post-start");
+  await j.press("Ride to Saltby", takePost);
+  await j.until("a letter for Saltby", button("Follow post", dock));
+  await Bun.sleep(2300);
+  await j.picture("post-road");
+  await j.until("three boxes in Saltby", 'document.querySelectorAll(".c-box").length === 3', 35000);
+  await Bun.sleep(1400);
+  await j.picture("post-arrival");
+  await j.press("Star box");
+  await j.until("wrong box", 'document.querySelector(".c-dock [role=alert]")');
+  await j.press("Sun box");
+  await j.until(
+    "Saltby received the letter",
+    'document.querySelector(".c-post")?.innerText.includes("Arrivals 1") && !document.querySelector(".c-box")',
+  );
+  await j.picture("post-delivered");
+  await j.press("Close", button("Close", ".c-dock button"));
+  await map(j, true);
+}
+
 async function find(j: Journey): Promise<void> {
   await j.press("tier", 'document.querySelector("button[data-book=tier]")');
   await Bun.sleep(350);
@@ -200,6 +227,7 @@ export async function visit(j: Journey): Promise<void> {
       ["Drag to four corners from home", () => corners(j)],
       ["Yard", () => returnToYard(j)],
       ["N opens the map", () => map(j, true)],
+      ["Ride the post from Guild Town to Saltby and match the seal", () => post(j)],
       ["Back to the yard", () => returnToYard(j)],
       ["Move from a gate to its card and take it", () => find(j)],
       ["Build here", () => switchYard(j, "Build here")],

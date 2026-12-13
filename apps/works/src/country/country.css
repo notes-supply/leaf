@@ -440,3 +440,79 @@ body.on-map.c-picking #power * {
   height: auto;
   min-height: calc(var(--u) * 18);
 }
+
+/* Let the square fill the space the building tools normally take. */
+body.at-post :is(#dock, #hand, #coach, #track, #study, #walk, #abroad),
+body.at-post :is(#dock, #hand, #coach, #track, #study, #walk, #abroad) * {
+  visibility: hidden !important;
+  pointer-events: none !important;
+}
+body.at-post .c-status .c-said {
+  display: none;
+}
+.c-post {
+  gap: var(--k-group-gap);
+}
+.c-envelope {
+  background: var(--k-mid);
+  padding: var(--k-inline-gap);
+  border-block: var(--u) solid var(--k-edge);
+}
+.c-envelope .k-col {
+  flex: 1;
+  min-width: 0;
+}
+.c-envelope b {
+  color: var(--k-cream);
+}
+.c-post q {
+  color: var(--k-dim);
+}
+.c-orders > summary {
+  cursor: pointer;
+  padding-block: var(--k-row-gap);
+  color: var(--k-gold);
+}
+.c-orders > summary > span {
+  display: inline-flex;
+  width: calc(100% - 1.6em);
+}
+.c-orders[open] > .k-col {
+  margin-block: var(--k-row-gap);
+}
+.c-box {
+  position: absolute;
+  top: 0;
+  left: 0;
+  border: none;
+  padding: 0;
+  background: transparent;
+  cursor: pointer;
+}
+.c-box::before {
+  content: "";
+  position: absolute;
+  top: -12px;
+  left: calc(50% - 6px);
+  width: 12px;
+  height: 8px;
+  background: var(--k-gold);
+  clip-path: polygon(
+    0 0,
+    100% 0,
+    100% 40%,
+    75% 40%,
+    75% 70%,
+    60% 70%,
+    60% 100%,
+    40% 100%,
+    40% 70%,
+    25% 70%,
+    25% 40%,
+    0 40%
+  );
+}
+.c-box:hover,
+.c-box:focus-visible {
+  outline: 2px solid var(--k-gold);
+}

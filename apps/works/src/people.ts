@@ -9,7 +9,7 @@ import type { Ctx } from "@sequoia-leaf/kit/util.ts";
 import { HOP, walkers } from "./actors.ts";
 import type { Art } from "./art/index.ts";
 import { countryShown, countryWorld, joined } from "./country-behind.ts";
-import { townLife } from "./country/life.ts";
+import { type Glow, townLife } from "./country/life.ts";
 import { drawOthers, otherNameplates as visitorsPlates } from "./figure/others.ts";
 import { crowdNameplates, drawCrowd, drawSigns } from "./figure/out-draw.ts";
 import { drawYou, type Put } from "./figure/you.ts";
@@ -34,7 +34,7 @@ export function otherNameplates(
 }
 
 /** Lists everybody in the yard to be drawn (`put`), the picture's corner at `cx`, `cy` in the yard. */
-export function eachPerson(art: Art, cx: number, cy: number, put: Put): void {
+export function eachPerson(art: Art, cx: number, cy: number, put: Put, light: Glow): void {
   // The gnomes who come to the gate, and the yard's own: waddling, or standing; arms up under a crate.
   const m = art.m;
   for (const a of walkers) {
@@ -55,7 +55,8 @@ export function eachPerson(art: Art, cx: number, cy: number, put: Put): void {
   drawCrowd(put, view, seenFrom);
   // The towns round you lived in: their townsfolk, their chimneys (`country/life.ts`).
   const world = countryWorld();
-  if (world !== null && countryShown()) townLife(world, art.m, put, view, seenFrom, S.t, joined.heldIn);
+  if (world !== null && countryShown())
+    townLife(world, art.m, put, view, seenFrom, S.t, joined.heldIn, joined.posts, light);
   // The sign at each claimed site's gate in view, whose yard it is, its words as big as the page's; and a held site's fence, its yard not drawn.
   drawSigns(put, view, () => wordPixels(S.view.dpr), S.view.z);
   drawAwaited(put, view);

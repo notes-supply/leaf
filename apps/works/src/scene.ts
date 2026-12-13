@@ -949,7 +949,7 @@ function standingLayer(f: Frame, others: readonly Still[]): void {
   );
 
   // The gnomes, and the member in their own yard.
-  eachPerson(art, cx, cy, put);
+  eachPerson(art, cx, cy, put, light);
 
   drawListed(g, 0);
 

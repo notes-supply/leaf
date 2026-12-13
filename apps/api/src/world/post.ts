@@ -102,10 +102,8 @@ export class PostRuns extends Context.Service<
         Effect.gen(function* () {
           const count = towns().length;
           const runs = yield* runsOf(player);
-          const sent = Array.from(
-            { length: count },
-            (_, t) => runs.filter((r) => r.origin === t && r.delivered).length,
-          );
+          const sent = Array.from({ length: count }, () => 0);
+          for (const r of runs) if (r.delivered && r.origin < count) sent[r.origin] = (sent[r.origin] ?? 0) + 1;
           const received = Array.from({ length: count }, () => 0);
           for (const r of yield* receivedAll(undefined)) if (r.town < count) received[r.town] = r.received;
           const on = runs.find((r) => !r.delivered);

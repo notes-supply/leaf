@@ -5,6 +5,8 @@ import { countedOf, FELL_FLAT, FELLING, mostShareOf, RISE_TOP, untally } from "@
 import { type Site, STAND, type Stand, type Town, type World } from "@sequoia-leaf/world";
 import { go, type Ride, seconds } from "@sequoia-leaf/world/ride";
 
+import { type Post, postAt, type PostCard, type Run } from "./post.ts";
+
 export interface Claim extends PlayerName {
   readonly site: number;
   readonly player: string;
@@ -124,6 +126,8 @@ export interface Country {
   readonly room?: Room;
   /** The towns' boards, by the town's place, once Leaf has told them. */
   readonly boards?: readonly Board[];
+  readonly post?: Post | null;
+  readonly postError?: string | null;
   /** A good's name as many of it ("pipes"); its own name where none is given. */
   readonly many?: (name: string) => string;
   /** Whether the board in the capital's hall has plaques: the capital's card opens it. */
@@ -155,6 +159,8 @@ export type Does =
   | { readonly cancel: true }
   | { readonly later: true }
   | { readonly hall: true }
+  | { readonly post: Run }
+  | { readonly follow: number }
   /** A loading dock's carts sent to the town (its place among the world's towns) while it picks one (`pick.ts`). */
   | { readonly send: number }
   /** An outpost gate taken at the price its card shows; the next free gate of its kind; built on; home built on again (`outposts/`). */
@@ -189,6 +195,7 @@ export interface Card {
     readonly away: number;
     readonly riding: boolean;
     readonly order: ReturnType<typeof orderOf>;
+    readonly post?: PostCard;
   };
   /** The captions under the three pictures of a founder's gift. */
   readonly gift?: { readonly banner: string; readonly trap: string; readonly coins: string };
@@ -754,20 +761,43 @@ function townCard(c: Country, town: Town): Card {
   const free = homes.filter((s) => !held.has(s.id)).length;
   const board = c.boards?.find((b) => b.town === c.world.towns.indexOf(town));
   const away = rideTo(c, town.node);
+  const post =
+    c.post && c.claims.mine !== null && !c.homeless && !c.first ? postAt(c.world, town, c.post, board) : null;
+  const route = post?.route;
+  const buttons = goButton(c, town.node, "Go to the square");
+  if (route?.carrying) {
+    if (route.node !== town.node || away === 0 || ("ride" in c.trap && c.trap.ride.to === route.node)) {
+      buttons.push({
+        label: standing(c) === route.node ? "Show boxes" : "Follow post",
+        does: { follow: route.run.to },
+        tone: "send",
+      });
+    }
+  } else if (away === 0 && route) {
+    buttons.push({ label: `Ride to ${route.to}`, does: { post: route.run }, tone: "send" });
+  }
   return {
     title: town.name,
-    under: town.kind === "capital" ? "The capital" : "A town",
+    under: {
+      capital: "The capital",
+      harbour: "Harbour",
+      crossing: "River crossing",
+      hills: "Hill town",
+      "wood-edge": "Woodland",
+      open: "Farmland",
+    }[town.kind],
     lines: board?.order === null ? ["No order on the board yet."] : [],
     town: {
       homes: { free, of: homes.length },
       away,
       riding: away > 0 && "ride" in c.trap && c.trap.ride.to === town.node,
       order: board === undefined ? null : orderOf(board, c.many ?? ((name) => name)),
+      ...(post ? { post } : {}),
     },
-    said: null,
+    said: post ? (c.postError ?? null) : null,
     question: null,
     buttons: [
-      ...goButton(c, town.node, "Go to the square"),
+      ...buttons,
       ...(town.kind === "capital" && c.hall === true
         ? [{ label: "Town hall", does: { hall: true }, tone: "plain" } as const]
         : []),

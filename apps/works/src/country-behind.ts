@@ -17,6 +17,7 @@ import { gatePost, gateSign, signBounds, signPost, signSize } from "./art/gate-s
 import { gate } from "./art/machines.ts";
 import type { Sprite } from "./art/pal.ts";
 import { type Box, type Label, type LabelSize, type Placed, placeLabels, widestOf } from "./country/card.ts";
+import type { PostScene } from "./country/post.ts";
 import type { Country, SiteIn } from "./country/regions.ts";
 import { framing, inWorld, madeBox, place, signsAt } from "./view/camera.ts";
 import { type Bake, CountryView, type Looks, makeLooks, type SiteTiles } from "./view/country.ts";
@@ -57,6 +58,7 @@ export const joined: {
   sign: (site: Site) => { readonly text: string; readonly held: boolean; readonly founder: boolean };
   /** How many homes are held in a town (by its id), from the claims the page has read. */
   heldIn: (town: number) => number;
+  posts: ReadonlyMap<number, PostScene>;
   /** Drawn under the names, in the frame's pixels (`names`): a loading dock's way to a town (`country/pick.ts`). */
   under: (p: Painter, toScreen: (x: number, y: number) => Pt, unit: number) => void;
   /** Before the country is drawn: what changed of the marks painted into its kept tiles is said (`countryMarksMoved`). */
@@ -76,6 +78,7 @@ export const joined: {
   clear: () => [],
   sign: (site) => ({ text: site.name, held: false, founder: false }),
   heldIn: () => 0,
+  posts: new Map(),
   under: () => undefined,
   before: () => undefined,
   bake: null,

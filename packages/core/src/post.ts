@@ -4,6 +4,7 @@ export const POST = {
   numbers: [1, 2, 3, 4, 5, 6, 8, 9, 7],
   boxes: ["Sun", "Moon", "Star"],
   pay: 120,
+  goodsPerMark: 10,
 } as const;
 export const POST_RUNS = POST.numbers.length;
 export const POST_PAY = POST.pay;
@@ -28,3 +29,13 @@ export const postPassenger = (from: number, n: number): number => POST.numbers[(
 
 /** The seal on the envelope names the matching box in the square. */
 export const postBox = (from: number, n: number): number => (from + n - 1) % POST.boxes.length;
+
+/** A full order keeps its marks when the next one opens. Goods sold to a building count for ever. */
+export function postMarks(received: number, built: number, filled: number, given: number): number {
+  return (
+    received +
+    Math.floor(built / POST.goodsPerMark) +
+    POST_RUNS * filled +
+    Math.min(POST_RUNS, Math.floor(given / POST.goodsPerMark))
+  );
+}

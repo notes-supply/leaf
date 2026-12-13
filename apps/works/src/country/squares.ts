@@ -9,6 +9,8 @@
  */
 import { along, edgeLength, STAND, type Stand, type StandKind, type Town, type World } from "@sequoia-leaf/world";
 
+import { boxesAt } from "./post.ts";
+
 /** A place on the square, in tiles. */
 export interface Spot {
   readonly x: number;
@@ -89,6 +91,7 @@ function laid(town: Town, world: World, ways: readonly Spot[]): Square {
   const redwood = world.stands.find((s) => s.kind === "redwood" && inside(s, sq));
   const moved = world.stands.filter((s) => s.kind !== "redwood" && inside(s, sq));
   const there = world.stands.filter((s) => !moved.includes(s) && near(coverOf(s), round, 0));
+  const boxes = boxesAt(town).map((p) => ({ x: p.x - 0.55, y: p.y - 1.5, w: 1.1, h: 1.5 }));
   const taken: Stand[] = [];
   const counter = { n: 0 };
   const r = (): number => hash(town.id, counter.n++, 911);
@@ -106,6 +109,7 @@ function laid(town: Town, world: World, ways: readonly Spot[]): Square {
     if (box.x - CLEAR < cx && box.x + box.w + CLEAR > cx) return false;
     if (box.y - CLEAR < cy && box.y + box.h + CLEAR > cy) return false;
     if (lines.some((p) => near({ x: p.x, y: p.y, w: 0, h: 0 }, box, CLEAR))) return false;
+    if (boxes.some((b) => near(b, box, 0.25))) return false;
     if (there.some((o) => near(coverOf(o), box, 1))) return false;
     return !taken.some((o) => near(coverOf(o), box, gap));
   };

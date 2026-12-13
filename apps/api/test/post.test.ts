@@ -40,6 +40,7 @@ afterEach(async () => {
 });
 const towns = Schema.decodeUnknownSync(TownsShown);
 const done = Schema.decodeUnknownSync(PostDone);
+const code = async (res: Response) => [res.status, Reflect.get(Object(await res.json()), "code")];
 
 /** A Leaf with the world open (on a database file where one is given); Alice holding a home, Bob none. */
 async function open(databasePath?: string, now = T0) {
@@ -64,7 +65,6 @@ async function open(databasePath?: string, now = T0) {
   const post = async (player: PlayerId) => towns(await (await send("GET", "/v1/game/world/towns", player)).json()).post;
   const act = (player: PlayerId, body: { from: number; to: number; n: number; action: string; box: number }) =>
     send("POST", "/v1/game/world/post", player, body);
-  const code = async (res: Response) => [res.status, Reflect.get(Object(await res.json()), "code")];
   const ride = (from: number, n: number, player = alice) =>
     act(player, { from, to: postTo(from, n, TOWNS), n, action: "ride", box: 0 });
   const deliver = (from: number, n: number, box = postBox(from, n), player = alice) =>
@@ -74,7 +74,7 @@ async function open(databasePath?: string, now = T0) {
       (sql) =>
         sql`SELECT key, amount FROM coin_entries WHERE player_id = ${player} AND key LIKE 'works:post:%' ORDER BY key`,
     );
-  return { leaf, clock, send, post, act, code, ride, deliver, paid };
+  return { leaf, clock, send, post, act, ride, deliver, paid };
 }
 
 describe("the towns' post", () => {
@@ -88,7 +88,7 @@ describe("the towns' post", () => {
   });
 
   it("rides on Leaf's clock and pays once, delivered at its box after the ride is over: the purse after on the answer", async () => {
-    const { clock, post, code, ride, deliver, paid } = await open();
+    const { clock, post, ride, deliver, paid } = await open();
     const to = postTo(0, 1, TOWNS);
     const ms = rideMs(0, to);
     expect(ms).toBeGreaterThan(0);
@@ -113,7 +113,7 @@ describe("the towns' post", () => {
   });
 
   it("never pays twice: delivered again, or from two tabs at once, or the run ridden again, it is refused", async () => {
-    const { clock, code, ride, deliver, paid } = await open();
+    const { clock, ride, deliver, paid } = await open();
     await ride(0, 1);
     clock.now += rideMs(0, postTo(0, 1, TOWNS));
     const both = await Promise.all([deliver(0, 1), deliver(0, 1)]);
@@ -124,7 +124,7 @@ describe("the towns' post", () => {
   });
 
   it("takes runs in order, one under way at a time, to where each is addressed; needs a Works home", async () => {
-    const { act, code, ride, deliver } = await open();
+    const { act, ride, deliver } = await open();
     expect(await code(await ride(0, 3))).toEqual([400, "not_next"]);
     expect(
       await code(await act(alice, { from: 0, to: (postTo(0, 1, TOWNS) + 1) % TOWNS, n: 1, action: "ride", box: 0 })),
@@ -148,7 +148,7 @@ describe("the towns' post", () => {
   });
 
   it("ends at the square's last run, each run paid once; another member's runs count toward what a town received", async () => {
-    const { clock, post, code, ride, deliver, paid } = await open();
+    const { clock, post, ride, deliver, paid } = await open();
     for (let n = 1; n <= POST_RUNS; n++) {
       expect((await ride(2, n)).status).toBe(200);
       clock.now += rideMs(2, postTo(2, n, TOWNS));
@@ -175,7 +175,7 @@ describe("the towns' post", () => {
       await Promise.all(leaves.splice(0).map((l) => l.dispose()));
       const again = await open(file, T0 + ms - 500);
       expect((await again.post(alice)).riding).toEqual({ from: 0, to: postTo(0, 1, TOWNS), n: 1, ms: 500 });
-      expect(await again.code(await again.deliver(0, 1))).toEqual([400, "early"]);
+      expect(await code(await again.deliver(0, 1))).toEqual([400, "early"]);
       again.clock.now += 500;
       expect((await again.deliver(0, 1)).status).toBe(200);
       expect(await again.paid(alice)).toEqual([{ key: postKey(alice, 0, 1), amount: POST_PAY }]);
