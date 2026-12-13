@@ -196,6 +196,8 @@ export const GameWorldHandlers = HttpApiBuilder.group(LeafApi, "gameWorld", (han
             yield* open;
             const identity = yield* CurrentIdentity;
             const site = SITE.test(params.site) ? Number(params.site) : -1;
+            // Settled first, while the outpost's plots still count as owned: given up, they are never paid back.
+            yield* landRefund(identity.playerId);
             return yield* outpostAnswer(identity.playerId, yield* outpost.giveUp(playingOf(identity), site));
           }),
         )

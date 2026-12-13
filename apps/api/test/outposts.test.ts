@@ -265,6 +265,44 @@ describe("an outpost", () => {
     expect(y.outposts.map((o) => o.site)).toEqual([gate]);
   });
 
+  it("given up after a plot was bought on it, pays nothing back for that plot as a land refund", async () => {
+    const o = open();
+    const { leaf, send, take, giveUp, seen } = o;
+    await ready(o, alice, one);
+    expect((await take(alice, gate)).status).toBe(200);
+    // The first plot by the house cleared, so the next may be bought.
+    await changed(leaf, alice, (y) => {
+      const post = F.yardAt(y, gate);
+      const plot = post?.land.plots.find((p) => F.clearRefusal(post, p.plot) === null);
+      if (post === null || plot === undefined) throw new Error("nothing to clear");
+      expect(F.takeClearing(post, plot.plot, "clear-1")).toBe(true);
+      const { clearing } = post;
+      if (clearing === null) throw new Error("no clearing taken");
+      clearing.filled.set(clearing.want);
+      expect(F.handClearing(post, plot.plot, "clear-1")).toBeNull();
+    });
+    await o.settle(alice);
+    const { y } = await stored(leaf, alice);
+    const post = F.yardAt(y, gate);
+    const plot = post?.land.plots.find(
+      (p) => F.plotPrice(post, p.plot) > 0 && F.plotRefusal(post, p.plot, F.plotPrice(post, p.plot), 1e9) === null,
+    );
+    if (post === null || plot === undefined) throw new Error("nothing to buy");
+    const price = F.plotPrice(post, plot.plot);
+    const command = { id: "buy-1", do: "buyPlot", site: gate, price, plot: plot.id, tick: y.tick };
+    const [status, bought] = await answer(
+      send("POST", "/v1/game/play/works", alice, { player: alice, on: "1", commands: [command] }),
+    );
+    expect([status, bought]).toEqual([
+      200,
+      expect.objectContaining({ results: [{ id: "buy-1", notes: expect.any(Array) }] }),
+    ]);
+    const coins = await purse(leaf, alice);
+    expect((await giveUp(alice, gate)).status).toBe(200);
+    expect((await seen(alice)).refund).toBeUndefined();
+    expect(await purse(leaf, alice)).toBe(coins);
+  });
+
   it("is given up only with nothing but its house standing, for no Coins back, its gate free again", async () => {
     const o = open();
     const { leaf, take, giveUp, seen } = o;
