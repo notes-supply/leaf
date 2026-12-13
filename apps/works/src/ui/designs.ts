@@ -33,6 +33,7 @@ export interface DesignsPrint {
 
 /** What the card's buttons do. */
 export interface DesignHands {
+  inside(id: number | null): void;
   place(id: number): void;
   forget(id: number): void;
   /** Puts a refused save's row away. */
@@ -128,6 +129,7 @@ function designBlock(d: DesignRow, alone: boolean, hands: DesignHands): Block {
       "dsg-acts",
       {},
       d.state === "refused" ? null : button("sm", ["Place", amount("coin", d.price)], () => hands.place(d.id)),
+      button("wood sm", ["Step inside"], () => hands.inside(d.id)),
       forget,
     ),
   );
@@ -140,10 +142,11 @@ export function designsCard(p: DesignsPrint, hands: DesignHands): Description {
     name: "Designs",
     icon: yardIcon("orders"),
     tag: `${num(p.rows.length)} of ${num(p.most)} kept`,
+    actions: [{ label: "New factory", on: () => hands.inside(null) }],
     blocks: [
       ...p.refused.map((r) => refusedBlock(r, hands)),
       ...(p.rows.length === 0
-        ? [{ body: "None yet. Mark a block of your yard with Select and press Save as a design." }]
+        ? [{ body: "Start inside a new factory, or mark a block of your yard with Select and save it as a design." }]
         : p.rows.map((d) => designBlock(d, p.alone, hands))),
     ],
   };

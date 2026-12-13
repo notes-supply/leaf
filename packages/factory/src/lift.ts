@@ -51,7 +51,7 @@ export const BEAT = CHARGED.beat;
 
 /** The lands designs are lifted onto, by size: all one owned plot, nothing on them. */
 const LANDS = new Map<number, Land>();
-function bare(w: number, h: number): Land {
+export function bare(w: number, h: number): Land {
   const key = w * 4096 + h;
   const known = LANDS.get(key);
   if (known) return known;
@@ -195,11 +195,12 @@ export function lift(
   edges: readonly Edge[],
   designs: readonly Design[] = [],
   given?: readonly (readonly Item[])[],
+  corner = { x: 1, y: 1 },
 ): Lifted | string {
   const y = emptyYard(bare(w + 2, h + 2), 0, false);
   y.open = EVERYTHING;
   y.designs = [...designs];
-  const did = stand(y, placed(pieces, 0, 1, 1), Infinity);
+  const did = stand(y, placed(pieces, 0, corner.x, corner.y), Infinity);
   if (!did.ok) return did.why;
   const crates = edges.map((e) => {
     const i = at(y, e.x + 1, e.y + 1);

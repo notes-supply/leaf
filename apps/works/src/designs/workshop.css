@@ -1,0 +1,142 @@
+.workshop {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: grid;
+  grid-template-rows: auto auto minmax(0, 1fr) auto auto auto;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--k-row-gap);
+  padding: var(--top) var(--edge) var(--bottom);
+  color: var(--k-cream);
+  background: #17101e;
+  font: var(--f-ui);
+  outline: none;
+  isolation: isolate;
+}
+.workshop canvas {
+  image-rendering: pixelated;
+}
+.ws-head,
+.ws-title,
+.ws-zoom,
+.ws-read,
+.ws-count,
+.ws-bar,
+.ws-options,
+.ws-tools,
+.ws-dock {
+  display: flex;
+  align-items: center;
+  gap: var(--k-inline-gap);
+}
+.ws-head,
+.ws-bar {
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+.ws-title {
+  font: var(--f-head);
+}
+.ws-size {
+  color: var(--k-dim);
+  font: var(--f-ui);
+}
+.ws-read,
+.ws-hint {
+  padding: var(--k-row-gap);
+  text-align: center;
+}
+.ws-hint,
+.ws-options,
+.ws-dock {
+  justify-self: center;
+  max-width: 100%;
+}
+.ws-options {
+  justify-content: center;
+  flex-wrap: wrap;
+}
+.ws-options:empty,
+.ws-count:empty {
+  display: none;
+}
+.ws-stage {
+  position: relative;
+  overflow: hidden;
+  touch-action: none;
+  cursor: crosshair;
+}
+.ws-stage canvas {
+  position: absolute;
+  max-width: none;
+  max-height: none;
+}
+.ws-tools {
+  overflow-x: auto;
+  padding-bottom: var(--k-row-gap);
+  scrollbar-color: var(--k-gold-dk) var(--k-deep);
+  scrollbar-width: thin;
+}
+.ws-tools canvas {
+  max-width: 36px;
+  max-height: 36px;
+  object-fit: contain;
+}
+.ws-tools .k-btn {
+  min-height: 44px;
+}
+.ws-options select {
+  font: var(--f-ui);
+  color: var(--k-cream);
+  background: var(--k-mid);
+  border: 2px solid var(--k-edge);
+  padding: 4px;
+  max-width: min(240px, 55vw);
+}
+.ws-dock > .k-btn {
+  flex: none;
+}
+@media (max-width: 659px) {
+  .ws-title {
+    font: var(--f-ui);
+  }
+  .ws-title canvas,
+  .ws-size {
+    display: none;
+  }
+  .ws-head {
+    gap: 4px;
+  }
+  .ws-title {
+    order: -1;
+    flex-basis: 100%;
+    justify-content: center;
+  }
+  .ws-count {
+    gap: 2px;
+  }
+  .ws-read {
+    font: var(--f-ui);
+    max-width: 100%;
+    flex-wrap: wrap;
+  }
+  .ws-tools .k-btn {
+    flex-direction: column;
+    min-height: 64px;
+  }
+  .workshop .k-btn {
+    min-height: 40px;
+  }
+}
+@media (max-height: 560px) {
+  .ws-title canvas,
+  .ws-hint {
+    display: none;
+  }
+  .ws-title {
+    font: var(--f-ui);
+  }
+  .workshop {
+    gap: 2px;
+  }
+}

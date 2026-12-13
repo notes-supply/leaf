@@ -109,6 +109,7 @@ export function designRows(y: Yard): DesignRow[] {
 
 /** A standing Factory as its card says it: its design by name, what it makes and takes a minute at its clock, and what it draws at it, in power. */
 export interface FactoryPrint {
+  readonly inside: number | null;
   readonly said: string;
   readonly makes: DesignRow["makes"];
   readonly takes: DesignRow["takes"];
@@ -123,6 +124,7 @@ export function factoryPrint(y: Yard, i: number): FactoryPrint | null {
   const r = designReading(d);
   const paced = (list: DesignRow["makes"]): DesignRow["makes"] => list.map((t) => ({ item: t.item, a: t.a * share }));
   return {
+    inside: designsLit(y) ? d.id : null,
     said: designName(d, designsOf(y)),
     makes: paced(r.outs),
     takes: paced(r.ins),

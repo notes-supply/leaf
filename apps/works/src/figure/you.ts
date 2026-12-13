@@ -61,6 +61,9 @@ const here: { you: You | null } = { you: null };
 /** Your figure, or nothing: in a visit, on a review page's own yard, or before the yard has opened. */
 export const you = (): OnFoot | null => here.you?.character ?? null;
 
+/** The same figure on a workshop floor, without moving the one outside. */
+export const yourLook = (): Body | null => here.you?.body ?? null;
+
 /** Where you stand when the Works opens: on the doorstep of the depot. */
 export const doorOf = (land: Land): Place => ({ x: land.depot[0] * TILE_PX + 8, y: (land.depot[1] + 2) * TILE_PX + 3 });
 

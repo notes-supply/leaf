@@ -73,6 +73,7 @@ describe("what the page writes for an act", () => {
     { do: "saveBlueprint", slot: 0, tiles: [13, 14] },
     { do: "saveBlueprint", slot: 0, tiles: [13, 14], name: "Iron line" },
     { do: "saveYard", slot: 1 },
+    { do: "saveInterior", tall: false, layout: [{ kind: F.BELT, x: 2, y: 2, dir: 0, span: 0 }] },
     { do: "saveDesign", tiles: [13, 14] },
     { do: "forgetDesign", design: 3 },
     { do: "build", kind: F.BOX, x: 6, y: 7, dir: 0, grade: 1, design: 3 },

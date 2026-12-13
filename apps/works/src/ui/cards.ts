@@ -366,7 +366,7 @@ export interface Hands extends LandHands {
   /** The Shares section of the shares `ref`, for their own card (`shares.ts`): one element, the same each time the card is drawn. */
   shares(ref: string): Node | null;
   /** What the designs' card does: a Factory of one taken in hand, one forgotten (`tools.ts`). */
-  readonly design: Pick<DesignHands, "place" | "forget" | "putAway">;
+  readonly design: Pick<DesignHands, "inside" | "place" | "forget" | "putAway">;
 }
 
 // ---------- drawing a card from its print ----------

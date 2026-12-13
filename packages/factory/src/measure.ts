@@ -41,7 +41,7 @@ import { type Counts, counts, held, take } from "./yard.ts";
  * each emptied one emptied. On a tick its cells lose a bar, they do in the design, and not in its feeding
  * crates: what comes in from beside it is fed as it is asked for.
  */
-function tick(l: Lifted, ins: Counts | null, outs: Counts | null): void {
+export function tick(l: Lifted, ins: Counts | null, outs: Counts | null): void {
   const { y, feeds, sinks } = l;
   const h = y.holders;
   for (const f of feeds) f.things.forEach((n, j) => (f.before[j] = left(h, f.row, n)));
