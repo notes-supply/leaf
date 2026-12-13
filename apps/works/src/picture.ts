@@ -4,6 +4,7 @@ import type { Scope } from "@sequoia-leaf/kit/scope.ts";
 
 import { watchPicture } from "./picture-watch.ts";
 import { chooseView } from "./view-choice.ts";
+import { forgetStorage } from "./view/storage.ts";
 
 /**
  * The picture. The page shows this canvas itself, and no bigger than the ground and the light that
@@ -35,6 +36,7 @@ export function openPicture(
     mount(p.canvas);
   };
   p.restored(() => {
+    forgetStorage(picture.canvas);
     surface();
     wipe();
   });

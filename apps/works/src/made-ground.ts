@@ -83,6 +83,16 @@ export class MadeGround implements GroundOnCard {
     this.#p = p;
   }
 
+  get memory() {
+    let floorSheets = 0;
+    let floorBytes = 0;
+    for (const parts of this.#made.values()) {
+      floorSheets += parts.size;
+      for (const part of parts.values()) floorBytes += part.w * part.h * 4;
+    }
+    return { floorSheets, floorBytes, cpuFloor: 1 };
+  }
+
   /** The part of the ground a frame of `view` (the page's art pixels) reads (`readBy`), laid at the picture's corner. */
   lay(view: Box, hands: Hands): void {
     this.layFloor(view, hands);
@@ -234,6 +244,8 @@ export class MadeGround implements GroundOnCard {
 
 /** The ground under the yard, whichever way it is drawn: on the card by its shader, or made on the CPU (the 2D painter). */
 export interface GroundOnCard {
+  /** The CPU backing sheets, whether in use or standing in during compilation. */
+  readonly memory: { floorSheets: number; floorBytes: number; cpuFloor: number };
   lay(view: Box, hands: Hands): void;
   /**
    * Makes what a frame of `view` lays and has not made yet, while `until` lasts (a part at least), and
@@ -335,6 +347,10 @@ export class ShaderGround implements GroundOnCard {
   #by = -1;
   /** Whether this frame's floor is the one made on the card (else the stand-in). */
   #onCard = false;
+
+  get memory() {
+    return { ...this.#made.memory, cpuFloor: Number(!this.#onCard) };
+  }
 
   constructor(src: Ground, p: Painter) {
     this.#src = src;
@@ -587,6 +603,7 @@ export function family(renderer: string): string {
 }
 
 const made = new WeakMap<Ground, GroundOnCard>();
+export const floorMemory = (src: Ground | null) => (src ? made.get(src)?.memory : undefined);
 /** Lets go of what is kept of a ground's floor on the card (its parts' layers), as when the yard is drawn on another ground. */
 export const letFloorGo = (src: Ground): void => made.get(src)?.drop();
 /** The ground on a painter, one for each ground as long as it is: on the card while the painter has one (not after it falls back to 2D), else made on the CPU. */

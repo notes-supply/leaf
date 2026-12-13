@@ -27,6 +27,7 @@ import { dashes } from "./marks.ts";
 import { makePlan, paintPlan, planShown } from "./plan.ts";
 import { S } from "./state.ts";
 import { makeLooks } from "./view/country.ts";
+import { painterBytes } from "./view/memory.ts";
 import { Wires } from "./wires.ts";
 
 const card = new FakeCard();
@@ -85,11 +86,15 @@ test("the CPU floor releases distant sheets and retains one part for a short rev
   expect(pan(0)).toBe(0);
   expect(pan(256)).toBe(1);
   expect(p.memory.sheets).toBe(2 * part);
+  expect(floor.memory).toEqual({ cpuFloor: 1, floorBytes: 2 * part, floorSheets: 2 });
+  expect(painterBytes(p)).toMatchObject({ sheets: 2, sheetBytes: 2 * part, glTextureBytes: p.memory.atlas + 2 * part });
   expect(pan(0)).toBe(1);
   expect(pan(768)).toBe(1);
   expect(p.memory.sheets).toBe(part);
   floor.drop();
   expect(p.memory.sheets).toBe(0);
+  expect(floor.memory.floorSheets).toBe(0);
+  expect(painterBytes(p).sheets).toBe(0);
   sc.close();
 });
 

@@ -3,7 +3,7 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { type Browser, browserOf, PAGE_ERRORS_PATH } from "@sequoia-leaf/core";
 
 import { restart } from "./live.ts";
-import { AGAIN_MS, failedToOpen, heardLive, MOST, plain, watchPage } from "./report.ts";
+import { AGAIN_MS, failedToOpen, heardLive, MOST, plain, watchMemory, watchPage } from "./report.ts";
 import { HELLO, type Reply, type Standin, standin, TESTER } from "./standin.ts";
 
 let world: Standin | null = null;
@@ -48,6 +48,35 @@ describe("a page's reports of its failures", () => {
       },
     ]);
     expect(w.sent.find((s) => s.path === PAGE_ERRORS_PATH)?.keepalive).toBe(true);
+  });
+
+  test("one out-of-memory reading survives a full allowance and is taken at the failure", async () => {
+    const { world: w, target } = open();
+    let sheets = 1;
+    const stop = watchMemory(() => ({ sheets, floorBytes: sheets * 65536, px: 16 }));
+    for (let i = 0; i < MOST; i++) target.dispatchEvent(new ErrorEvent("error", { message: "fallback " + i }));
+    sheets = 44;
+    for (const message of ["out of memory", "Error: Out of memory", "another error"])
+      target.dispatchEvent(new ErrorEvent("error", { message }));
+    stop();
+    await settle();
+    expect(reported(w)).toHaveLength(MOST + 1);
+    expect(reported(w).at(-1)).toMatchObject({
+      kind: "error",
+      message: "out of memory",
+      memory: { sheets: 44, floorBytes: 44 * 65536, px: 16 },
+    });
+  });
+
+  test("a failed reading cannot swallow the error it was meant to explain", async () => {
+    const { world: w, target } = open();
+    const stop = watchMemory(() => {
+      throw new Error("failed");
+    });
+    target.dispatchEvent(new ErrorEvent("error", { message: "out of memory" }));
+    stop();
+    await settle();
+    expect(reported(w)).toEqual([expect.objectContaining({ message: "out of memory" })]);
   });
 
   test("a promise rejected that nothing handled is reported, each thing once, at most a few a load", async () => {

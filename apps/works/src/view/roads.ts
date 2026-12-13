@@ -8,9 +8,11 @@
  * worn middle, a spur is bare earth and narrower; over water a way is a bridge of planks across it between rails. The
  * ride across a square is not drawn. Its pixels are marked in their alpha (`MARK`) for the fade below 16 a tile.
  */
+
 import { type EdgeKind, SIZE, WIDTH, type World } from "@sequoia-leaf/world";
 
 import type { Camera } from "./camera.ts";
+import { storage } from "./storage.ts";
 import { GROUND_ART } from "./yard-ground.ts";
 
 /** Each kind of way's style as the shader numbers it (a square's way is not drawn). */
@@ -246,6 +248,7 @@ export class Roads {
     gl.vertexAttribPointer(corner, 2, gl.FLOAT, false, 0, 0);
     this.#buffer = gl.createBuffer();
     gl.bindBuffer(gl.ARRAY_BUFFER, this.#buffer);
+    storage(gl).buffers.roads = 32 + pieces.byteLength;
     gl.bufferData(gl.ARRAY_BUFFER, pieces.byteLength, gl.DYNAMIC_DRAW);
     for (const [name, off] of [
       ["geo", 0],

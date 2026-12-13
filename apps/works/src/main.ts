@@ -54,6 +54,7 @@ import { askCountry, countryFor } from "./country-behind.ts";
 import { thanksUp } from "./country/thanks.ts";
 import { firstHome, homeless, openWorldUi, tickCountry } from "./country/wired.ts";
 import { atTheGate, callers, handOver, onNews, yardFirsts } from "./events.ts";
+import { planBytes } from "./far.ts";
 import { arrive, onTheWay } from "./figure/you.ts";
 import { updateFx } from "./fx.ts";
 import { initCat, placeCat } from "./guide/cat.ts";
@@ -65,7 +66,7 @@ import { openPicture, picture, stage } from "./picture.ts";
 import { paintInDaylight } from "./plan.ts";
 import { stepClearing } from "./plots.ts";
 import { drawingFor } from "./resolution.ts";
-import { drawYard, wipe } from "./scene.ts";
+import { drawYard, groundMemory, wipe } from "./scene.ts";
 import { murmur, yardSfx } from "./sound.ts";
 import { gapParts, lap, spent, WorksWindow } from "./spent.ts";
 import { builds, eyeX, eyeY, S } from "./state.ts";
@@ -85,6 +86,7 @@ import { startSettings } from "./ui/settings.ts";
 import { viewHooks } from "./ui/views.ts";
 import { rememberView } from "./view-choice.ts";
 import { worldBox } from "./view/camera.ts";
+import { painterBytes, watchPictures } from "./view/memory.ts";
 import { drawWords } from "./words.ts";
 import { gate, keepScreen, keepZoom, leadAt, onRefused, openYard, runYard, screen, zoomKept } from "./yard.ts";
 import { openingZoom } from "./zoom.ts";
@@ -450,6 +452,22 @@ async function openDrawing(params: URLSearchParams, held: Scope) {
   const canvas = must(document.querySelector<HTMLCanvasElement>("#words"), "canvas");
   const ctx = canvas.getContext("2d");
   if (!ctx) return null;
+  watchPictures(held, () => {
+    const { z, w, h, dpr } = S.view;
+    return {
+      px: z * TILE,
+      viewportWidth: window.innerWidth,
+      viewportHeight: window.innerHeight,
+      viewWidth: w,
+      viewHeight: h,
+      dpr,
+      width: picture.canvas.width,
+      height: picture.canvas.height,
+      ...groundMemory(),
+      planBytes: planBytes(),
+      ...(stage.on ? painterBytes(stage.on.p) : {}),
+    };
+  });
   const art = await openArt(S.world.land, held);
   // What a change of the yard built on swaps in the page (`outposts/building.ts`).
   buildingHooks.art = () => art;

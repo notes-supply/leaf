@@ -24,6 +24,7 @@ import {
   FRAME_WATCH_LIMIT_SECONDS,
   type FrameReport,
   PAGE_BUILD_SHA,
+  PAGE_MEMORY_KEYS,
   SLOW_BUCKETS,
   WORKS_PARTS,
   WORKS_RENDERERS,
@@ -370,7 +371,16 @@ const PageReportFields = {
   browser: Schema.Literals(BROWSERS),
 };
 
+const Memory = Schema.Record(
+  Schema.Literals(PAGE_MEMORY_KEYS),
+  Schema.optionalKey(Schema.Number.check(Schema.isBetween({ minimum: 0, maximum: Number.MAX_SAFE_INTEGER }))),
+);
+const MemoryDetail = Schema.optionalKey(
+  Schema.NullOr(Memory).pipe(Schema.catchDecoding(() => Effect.succeed(Option.some(null)))),
+);
+const MemoryBody = Schema.Struct({ ...PageReportFields, kind: Schema.Literal("memory"), memory: Memory });
 const PageErrorBody = Schema.Struct({
+  memory: MemoryDetail,
   ...PageReportFields,
   kind: Schema.Literals(PAGE_ERROR_KINDS),
   message: Schema.String.check(Schema.isMaxLength(PAGE_ERROR_MESSAGE)),
@@ -420,6 +430,7 @@ export function frameDetail(report: FrameReport, works: typeof FrameDetail.Type 
 }
 
 const SlowFrameBody = Schema.Struct({
+  memory: MemoryDetail,
   ...PageReportFields,
   kind: Schema.Literal("slow"),
   works: Schema.optionalKey(FrameDetail),
@@ -484,7 +495,7 @@ const SlowFrameBody = Schema.Struct({
 const NowhereBody = Schema.Struct({ ...PageReportFields, kind: Schema.Literal("nowhere") });
 
 export type SlowFrame = typeof SlowFrameBody.Type;
-export const PageReportBody = Schema.Union([PageErrorBody, SlowFrameBody, NowhereBody]);
+export const PageReportBody = Schema.Union([PageErrorBody, SlowFrameBody, NowhereBody, MemoryBody]);
 
 const Seen = Schema.Struct({
   id: Schema.String,

@@ -154,6 +154,12 @@ export class Painter {
   get atlas() {
     return this.#brush.atlas;
   }
+  get sheetCount(): number {
+    return this.#sheets.size;
+  }
+  get bufferBytes(): number {
+    return this.#brush instanceof GlPainter ? this.#brush.bufferBytes : 0;
+  }
   get memory() {
     return this.#brush.memory;
   }
