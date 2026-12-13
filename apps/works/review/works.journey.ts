@@ -159,9 +159,12 @@ async function find(j: Journey): Promise<void> {
 }
 
 async function switchYard(j: Journey, label: "Build here" | "Home"): Promise<void> {
-  const old = Number(await j.read(`${box}.x`));
+  const old = await j.point(box);
+  // Move from the point on the map across to the button before pressing it.
+  const to = await j.point(centre(button(label, dock)));
+  await j.input("hoverAt", `({x:${to.x},y:${to.y}})`);
   await j.press(label, button(label, dock));
-  await j.until("yard changed", `${box}.x !== ${old}`);
+  await j.until("yard changed", `${box}.x !== ${old.x} || ${box}.y !== ${old.y}`);
   const visible = `(({x,y,w,h})=>{
     const a=win.worksScreenAt(x,y), b=win.worksScreenAt(x+w,y+h);
     return Math.min(innerWidth,b.x)-Math.max(0,a.x)>32 && Math.min(innerHeight,b.y)-Math.max(0,a.y)>32;
