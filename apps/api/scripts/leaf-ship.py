@@ -23,6 +23,29 @@ def api(path, *args):
     return json.loads(run("gh", "api", f"repos/{REPO}/{path}", *args))
 
 
+def check_state(rollup):
+    state = rollup.get("state", "MISSING")
+    contexts = rollup.get("contexts", {})
+    jobs = contexts.get("nodes", [])
+    # Labelling a new PR no-note cancels the writer and replaces it with a
+    # skipped run on the same head. GitHub still counts the cancelled copy.
+    if state == "FAILURE" and not contexts.get("pageInfo", {}).get("hasNextPage"):
+        skipped = {j.get("name") for j in jobs if j.get("conclusion") == "SKIPPED"}
+        replaced = [j for j in jobs if j.get("conclusion") == "CANCELLED"
+                    and j.get("name") in {"write", "land"} & skipped]
+        if replaced:
+            results = {j.get("conclusion", j.get("state")) for j in jobs if j not in replaced}
+            other = results - {"SUCCESS", "SKIPPED"}
+            if other <= {None, "EXPECTED", "PENDING"}:
+                state = "PENDING" if other else "SUCCESS"
+    if state == "SUCCESS" and not any(
+        j.get("name", j.get("context")) == "ci" and j.get("conclusion", j.get("state")) == "SUCCESS"
+        for j in jobs
+    ):
+        return "AWAITING_CI"
+    return state
+
+
 def read(number, *, reviews=True):
     data = json.loads(run("gh", "api", "graphql", "-F", f"number={number}",
                           "-F", f"reviews={str(reviews).lower()}", "-f", """
@@ -31,11 +54,12 @@ def read(number, *, reviews=True):
             pullRequest(number:$number) {
               headRefOid baseRefName state isDraft reviewDecision mergeCommit {oid}
               headRefName baseRefOid isCrossRepository
+              baseRef @include(if:$reviews) {target {oid}}
               potentialMergeCommit @include(if:$reviews) {
                 oid tree {oid} parents(first:2) {nodes {oid}}
               }
               commits(last:1) {nodes {commit {oid statusCheckRollup {
-                state contexts(first:100) {nodes {
+                state contexts(first:100) {pageInfo {hasNextPage} nodes {
                   ... on CheckRun {
                     name conclusion
                     steps(first:4) @include(if:$reviews) {nodes {name}}
@@ -52,13 +76,7 @@ def read(number, *, reviews=True):
         }
     """.strip()))["data"]["repository"]["pullRequest"]
     commit = data["commits"]["nodes"][0]["commit"]
-    rollup = commit["statusCheckRollup"] or {}
-    checks = rollup.get("state", "MISSING")
-    if checks == "SUCCESS" and not any(
-        c.get("name", c.get("context")) == "ci" and c.get("conclusion", c.get("state")) == "SUCCESS"
-        for c in rollup["contexts"]["nodes"]
-    ):
-        checks = "AWAITING_CI"
+    checks = check_state(commit["statusCheckRollup"] or {})
     if not reviews:
         return data, checks
     findings = []
@@ -148,6 +166,9 @@ def journeys(data):
     jobs = data["commits"]["nodes"][0]["commit"]["statusCheckRollup"]["contexts"]["nodes"]
     if not any(j.get("name", "").startswith("journeys (") for j in jobs):
         return None, False
+    current = data["baseRef"]["target"]["oid"]
+    if current != data["baseRefOid"]:
+        sys.exit(f"GitHub still proposes main {data['baseRefOid'][:9]}, now {current[:9]}. Update the branch with main.")
     merge = data["potentialMergeCommit"]
     if not merge or [p["oid"] for p in merge["parents"]["nodes"]] != [data["baseRefOid"], data["headRefOid"]]:
         sys.exit("GitHub has no merge of this head with current main. Check for conflicts and try again.")

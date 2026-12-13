@@ -18,6 +18,7 @@ class Ship(unittest.TestCase):
         self.request = {
             "baseRefName": "main", "headRefOid": self.head, "state": "OPEN", "isDraft": False,
             "baseRefOid": self.main, "headRefName": "splitter", "isCrossRepository": False,
+            "baseRef": {"target": {"oid": self.main}},
             "potentialMergeCommit": {"oid": "1" * 40, "tree": {"oid": self.tree},
                                      "parents": {"nodes": [{"oid": self.main}, {"oid": self.head}]}},
             "reviewDecision": None, "commits": {"nodes": [{"commit": {"oid": self.head, "statusCheckRollup": None}}]},
@@ -95,6 +96,31 @@ class Ship(unittest.TestCase):
             self.ship(1, self.head)
         self.assertFalse(self.merges)
 
+    def test_only_a_replaced_note_cancellation_can_be_dropped(self):
+        state = self.ship.__globals__["check_state"]
+        jobs = [{"name": "ci", "conclusion": "SUCCESS"}, {"name": "write", "conclusion": "CANCELLED"}]
+        contexts = {"nodes": jobs, "pageInfo": {"hasNextPage": False}}
+        rollup = {"state": "FAILURE", "contexts": contexts}
+        self.assertEqual(state(rollup), "FAILURE")
+        jobs.append({"name": "write", "conclusion": "SKIPPED"})
+        self.assertEqual(state(rollup), "SUCCESS")
+        contexts["pageInfo"]["hasNextPage"] = True
+        self.assertEqual(state(rollup), "FAILURE")
+        contexts["pageInfo"]["hasNextPage"] = False
+        jobs.append({"name": "journeys (firefox, phone)", "conclusion": None})
+        self.assertEqual(state(rollup), "PENDING")
+        for result in ("CANCELLED", "FAILURE", "TIMED_OUT"):
+            jobs[-1]["conclusion"] = result
+            self.assertEqual(state(rollup), "FAILURE")
+
+    def test_host_can_call_a_merge_clean_while_main_has_already_moved(self):
+        self.played = [self.tree]
+        self.request["baseRef"]["target"]["oid"] = "9" * 40
+        with self.assertRaisesRegex(SystemExit, "Update the branch"):
+            self.ship(1, self.head)
+        self.assertFalse(self.merges)
+        self.assertFalse(self.dispatches)
+
     def test_a_finding_after_waiting_needs_judgment(self):
         self.checks = ["PENDING"]
         self.request["reviewThreads"]["nodes"].append({
@@ -141,6 +167,7 @@ class Ship(unittest.TestCase):
     def test_stale_merge_parents_or_an_external_merge_cannot_ship(self):
         self.played = [self.tree, self.tree]
         self.request["baseRefOid"] = "0" * 40
+        self.request["baseRef"]["target"]["oid"] = "0" * 40
         with self.assertRaisesRegex(SystemExit, "no merge"):
             self.ship(1, self.head)
         self.request["potentialMergeCommit"]["parents"]["nodes"][0]["oid"] = "0" * 40
