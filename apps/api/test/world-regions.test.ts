@@ -81,6 +81,8 @@ describe("the world as it grows", () => {
     const free = await first.leaf.run(WorldGrowth.use((g) => g.free));
     expect(free.homes).toBeGreaterThanOrEqual(RESERVE.homes);
     expect(free.estates).toBeGreaterThanOrEqual(RESERVE.estates);
+    // Great estates too (13-12): the first region has none, so the world grows one region at least for them.
+    expect(free.great).toBeGreaterThanOrEqual(RESERVE.great);
     // And another look grows none.
     expect(await first.leaf.run(WorldGrowth.use((g) => g.look))).toBe(0);
   });

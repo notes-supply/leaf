@@ -6,7 +6,8 @@
  */
 import { roomy, yardNeeds } from "@sequoia-leaf/country";
 import * as F from "@sequoia-leaf/factory";
-import { WORLD_SEED } from "@sequoia-leaf/world/regions";
+import { ESTATE_YARD, GREAT, type Site } from "@sequoia-leaf/world";
+import { type Grown, regionOfSite, WORLD_SEED } from "@sequoia-leaf/world/regions";
 import { Clock, Context, Duration, Effect, Layer, Metric, Queue, Schema, Semaphore } from "effect";
 import { SqlClient, SqlSchema } from "effect/sql";
 
@@ -18,8 +19,11 @@ import { landsOf } from "./land.ts";
 import { WorldRegions } from "./regions.ts";
 import { worldSwitch } from "./switch.ts";
 
-/** The free homes the world keeps: homes a new yard fits, and estates the largest yards there are fit. */
-export const RESERVE = { homes: 40, estates: 4 } as const;
+/**
+ * The free homes the world keeps: homes a new yard fits, estates the largest yards there are fit, and great estates
+ * (13-12, the lead: a grown region's, `GREAT`), where a yard several times today's largest has room to move.
+ */
+export const RESERVE = { homes: 40, estates: 4, great: GREAT.count } as const;
 /** The largest yard box a grown region makes room for: its largest stamp, 112 by 84, with 4 tiles clear all round. */
 const LARGEST = { w: 120, h: 92 } as const;
 /** How often Leaf looks besides; and the most regions one look grows before it looks again. */
@@ -31,8 +35,14 @@ export interface Free {
   readonly homes: number;
   readonly estates: number;
   readonly estate: { readonly w: number; readonly h: number };
+  readonly great: number;
 }
-export const short = (free: Free): boolean => free.homes < RESERVE.homes || free.estates < RESERVE.estates;
+export const short = (free: Free): boolean =>
+  free.homes < RESERVE.homes || free.estates < RESERVE.estates || free.great < RESERVE.great;
+
+/** Whether a home site is a great estate: a grown region's, its yard box the largest yard's (`ESTATE_YARD`, `GREAT`). */
+export const isGreat = (w: Grown, site: Site): boolean =>
+  (regionOfSite(w, site.id)?.region ?? 0) > 0 && site.yard.w >= ESTATE_YARD.w && site.yard.h >= ESTATE_YARD.h;
 
 /**
  * The estate the reserve keeps free: as wide as the widest yard's need and as deep as the deepest's, so that one holds
@@ -87,7 +97,7 @@ export class WorldGrowth extends Context.Service<
       });
       const free = Effect.gen(function* () {
         const country = regions.now();
-        if (country === null) return { homes: 0, estates: 0, estate: LARGEST };
+        if (country === null) return { homes: 0, estates: 0, estate: LARGEST, great: 0 };
         const taken = new Set((yield* held).map((h) => h.site));
         const estate = yield* largest;
         const homes = country.world.sites.filter((s) => s.kind === "home" && !taken.has(s.id));
@@ -95,6 +105,7 @@ export class WorldGrowth extends Context.Service<
           homes: homes.filter((s) => roomy(s, yardNeeds(null).room)).length,
           estates: homes.filter((s) => roomy(s, estate)).length,
           estate,
+          great: homes.filter((s) => isGreat(country.world, s)).length,
         };
       });
       const growOne = Effect.gen(function* () {
