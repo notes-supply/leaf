@@ -735,6 +735,7 @@ async function workshop(j: Journey): Promise<void> {
   await j.picture("ui-workshop-ready");
   await j.press("Place", place);
   await j.until("the new Factory in hand", inHand("Factory"));
+  await j.picture("ui-workshop-place");
   const atHome = await j.point(tileAt(spot));
   await j.input("tap", atHome.x, atHome.y);
   await j.until("another Factory set down", button("Undo: Factory"));

@@ -355,7 +355,7 @@ export interface Hands extends LandHands {
   study(g: Goal, into: boolean): void;
   panel(id: "orders" | "tier" | "research" | "depot"): void;
   /** Shows another card in place of the one that is up, with a way back to it. */
-  follow(ref: string): void;
+  follow(ref: string, from: HTMLButtonElement): void;
   /**
    * The height in pixels to keep for the status of the piece on a tile: the tallest its status has
    * been while its card has been up (`card.ts`); 0 for a card not pinned, which keeps none.
@@ -584,14 +584,18 @@ function standingCard(art: Art, p: StandingPrint, hands: Hands): Description {
   // A button names the clock and opens its own card, at any width: the piece's card says its rates once and stays short.
   const clock = p.clock;
   if (clock)
-    actions.push({ label: `Clock ${clock.says}`, look: `wood sm ${CLOCK_BUTTON}`, on: () => hands.follow(clock.ref) });
+    actions.push({
+      label: `Clock ${clock.says}`,
+      look: `wood sm ${CLOCK_BUTTON}`,
+      on: (b) => hands.follow(clock.ref, b),
+    });
   // A splitter's shares the same way: the button says them where it has any, and opens their own card.
   const shares = p.shares;
   if (shares)
     actions.push({
       label: shares.says === null ? "Shares" : `Shares ${shares.says}`,
       look: `wood sm ${SHARES_BUTTON}`,
-      on: () => hands.follow(shares.ref),
+      on: (b) => hands.follow(shares.ref, b),
     });
   // The depot is land: it is neither raised, turned, taken up nor taken away.
   if (FIXED[k] !== 1) {
