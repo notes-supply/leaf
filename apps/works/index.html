@@ -2032,9 +2032,11 @@
           gap: var(--k-row-gap);
           margin-left: 0;
         }
-        #hand > .end .k-btn.icon.sm {
-          width: calc(var(--u) * 18);
-          min-height: calc(var(--u) * 18);
+        /* Pressing Build, Put away or Rotate should be as easy as picking a tool. */
+        #hand > .end .k-btn.sm,
+        #hand .row .acts > .k-btn.sm {
+          min-width: 44px;
+          min-height: 44px;
         }
         /* A name's field takes the whole first line; what is left of it, Save and Cancel go under it. */
         #hand .k-field.name {
@@ -2069,9 +2071,6 @@
           flex-wrap: wrap;
           justify-content: flex-start;
           gap: var(--k-row-gap);
-        }
-        #hand .row .acts > .k-btn.sm {
-          min-height: calc(var(--u) * 18);
         }
         #hand .row .acts > .k-btn:not(.icon) {
           flex: 1 1 auto;

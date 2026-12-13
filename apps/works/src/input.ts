@@ -336,16 +336,23 @@ function lift(e: PointerEvent): void {
 /** What input uses of the yard's canvas: its events, holding a press, and marking it for the cards. */
 export type InputSurface = EventTarget & Pick<HTMLCanvasElement, "setPointerCapture" | "dataset">;
 
+/** A tool can be a member's first touch, before they ever point at the yard. */
+function inputBy(finger: boolean): void {
+  if (S.finger === finger) return;
+  S.finger = finger;
+  if (finger) {
+    S.hover = null;
+    mouse = null;
+  }
+  refreshDock();
+}
+
 /** A press begins on the yard: by a finger, it waits to ask what it rests on, in a scope of its own (`hold`) under `life`. */
 function pressed(e: PointerEvent, canvas: InputSurface, life: Scope): void {
   // A new press ends every other's wait to ask.
   for (const o of downs.values()) o.hold.close();
   const finger = e.pointerType !== "mouse";
-  if (S.finger !== finger) {
-    S.finger = finger;
-    if (finger) S.hover = null;
-    refreshDock();
-  }
+  inputBy(finger);
   mouse = finger ? null : { x: e.clientX, y: e.clientY };
   const t = tileAt(e.clientX, e.clientY);
   const d: Down = {
@@ -475,7 +482,15 @@ export function initInput(canvas: InputSurface): void {
   const life = scope();
   // The interface put away, a press already on the yard (the right button taking pieces away) goes no further.
   bareHooks.hidden = dropPresses;
-  life.on(document, "pointerdown", () => unlock(), { capture: true });
+  life.on(
+    document,
+    "pointerdown",
+    (e) => {
+      unlock();
+      if (e.target instanceof Element && e.target.closest("#dock")) inputBy(e.pointerType !== "mouse");
+    },
+    { capture: true },
+  );
 
   // A press on the yard is read here: the cards do not put themselves away for it.
   surface(canvas, true);

@@ -9,6 +9,7 @@ import { readWorld } from "@sequoia-leaf/world";
 import { button, centre, type Journey } from "../../../packages/kit/tools/journey.ts";
 import { itemRef } from "../src/ui/refs.ts";
 import { countryRests, mapFar, natural, ZOOM } from "../src/zoom.ts";
+import { buildAndClock, buyPlot } from "./phone-work.ts";
 import { placeHome, serve, stage } from "./stage.ts";
 
 const frame = 'document.querySelector("iframe.door-frame")';
@@ -211,7 +212,7 @@ async function post(j: Journey): Promise<void> {
   await j.until("three boxes in Saltby", 'document.querySelectorAll(".c-box").length === 3', 35000);
   await Bun.sleep(1400);
   await j.picture("post-arrival");
-  await j.input("size", 412, 915);
+  if (!phone) await j.input("size", 412, 915);
   await Bun.sleep(450);
   await j.press("Show boxes", button("Show boxes", dock));
   await Bun.sleep(1300);
@@ -829,9 +830,14 @@ export async function visit(j: Journey): Promise<void> {
   await j.rows([["Enter the Works through Town", () => enter(j)]]);
   if (phone && !process.env.LEAF_JOURNEY_HOME) {
     await j.rows([
+      ["Build a Mill and set its clock to half speed", () => buildAndClock(j)],
+      ["Buy a plot by its sign", () => buyPlot(j)],
       ["Tap Green Field on the phone map", () => tapGate(j)],
       ["Take it and reach Build here", async () => takeGate(j, await j.point(centre(take)))],
       ["Build here and at home, clear of the tools", () => phoneYards(j)],
+      ["Open the map", () => map(j)],
+      ["Deliver a letter for Crab Post", () => post(j)],
+      ["Leave the square", () => j.press("Close", button("Close", ".c-dock button"))],
       ["Back to town by touch", () => leave(j)],
     ]);
     return;
