@@ -49,7 +49,7 @@ import {
 import { runOn } from "./catch-up.ts";
 import { yardSfx } from "./sound.ts";
 import { S, toolHooks } from "./state.ts";
-import { cancel, place, setTool, undo } from "./tools.ts";
+import { cancel, dragEnd, place, runOver, runStart, setTool, undo } from "./tools.ts";
 import { letters } from "./ui/letter.ts";
 import {
   again,
@@ -64,6 +64,8 @@ import {
   openYard,
   runYard,
   TOO_MUCH,
+  watchingYard,
+  yardReads,
 } from "./yard.ts";
 
 useFakeLeaf();
@@ -115,7 +117,7 @@ class Part extends Listened {
  * Made after the yard is opened, so that the kit hears nothing of it.
  */
 function page(): { window: EventTarget; letter: Part } {
-  const win = new EventTarget();
+  const win = Object.assign(new EventTarget(), { setTimeout: () => 0 });
   const letter = new Part();
   const doc = {
     createElement: () => new Part(),
@@ -355,6 +357,39 @@ describe("the yard, on Leaf", () => {
     await Bun.sleep(5);
     expect([fake.leaf.reads.length, differences()]).toEqual([2, 1]);
   });
+
+  for (const timing of ["before", "after"] as const) {
+    test(`rejoining the yard keeps a belt drag released ${timing} the read comes back`, async () => {
+      const yard = create({ seed: 5, tier: 2 });
+      yard.at = ctx().now;
+      const fake = await opened(yard, 100);
+      page();
+      const held = holding(fake, "GET /v1/game/play/works");
+      setTool(BELT);
+      runStart(...xy(-6, -5), 1);
+      runOver(...xy(-3, -5), 1);
+      watchingYard();
+      runYard(1000);
+      await until(() => held.length === 1);
+      expect(S.run?.legs.length).toBe(4);
+      if (timing === "before") dragEnd(1);
+      held.shift()?.();
+      if (timing === "after") {
+        await until(() => yardReads() === 2);
+        dragEnd(1);
+      }
+      await until(() => fake.leaf.posts > 0);
+      await Bun.sleep(5);
+      if (timing === "before") {
+        runYard(3100);
+        await until(() => held.length === 1);
+        held.shift()?.();
+        await until(() => yardReads() === 2);
+      }
+      expect([yardReads(), fake.leaf.commands.length, differences(), net.world?.reloaded.count]).toEqual([2, 1, 0, 0]);
+      for (let x = -6; x <= -3; x++) expect(kindOn(fake.leaf.yard, near(x, -5))).toBe("belt");
+    });
+  }
 
   test("a read of Leaf's yard that fails is asked again a couple of seconds on, and nothing is sent meanwhile", async () => {
     const fake = await opened();

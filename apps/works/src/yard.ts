@@ -103,7 +103,17 @@ import { type Follow, followTo, tell, unfollowed, VISIT_HOLD, VISIT_SLACK } from
 import { fetchLands, holdsLands, lands, ownLands } from "./lands.ts";
 import { buildsOn } from "./outposts/builds-on.ts";
 import { S } from "./state.ts";
-import { askDue, leafOf, type Link, type LinkEvent, type Room, type RoomEvent, roomStep, step } from "./sync.ts";
+import {
+  ASK_EVERY,
+  askDue,
+  leafOf,
+  type Link,
+  type LinkEvent,
+  type Room,
+  type RoomEvent,
+  roomStep,
+  step,
+} from "./sync.ts";
 import { ZOOM } from "./zoom.ts";
 
 const SCREEN = "works.screen.v1";
@@ -237,6 +247,14 @@ let collectedAt = 0;
 const refusalHearers: ((why: string) => void)[] = [];
 /** Puts away whatever the member has under way, as the yard stops taking input (`gate`). */
 let putAway = (): void => undefined;
+const rejoining = { askAt: Infinity };
+
+/** A welcome alone says nothing changed. Keep the owner's tool while checking the yard.
+ * A command can overtake this read, so try again until a full answer arrives. */
+export function watchingYard(): void {
+  if (link.is === "inStep" && !follow && S.hand.is !== "idle") rejoining.askAt = -Infinity;
+  else giveWay();
+}
 /**
  * The land the page's art was made for: the yard's as the page opened (`main.ts` makes the art, the
  * floor's ground and the camera's bounds from it). A yard on another land comes in by loading the
@@ -352,7 +370,7 @@ function listen(of: string): void {
     welcome: (youId, _room, roster) => {
       onLiveWelcome(youId, roster);
       enter({ do: "welcome" });
-      giveWay();
+      watchingYard();
     },
     joined: onLiveJoined,
     left: onLiveLeft,
@@ -447,6 +465,7 @@ function take(): boolean {
   }
   // A visit's copy that has begun a batch Leaf kept after this read is further on than it: it stays.
   const rev = leaf.rev;
+  rejoining.askAt = Infinity;
   if (follow && link.is === "inStep" && rev < follow.upTo) return true;
   const hold = held();
   // Leaf's clock further behind what was shown than Leaf does a command ahead of it is a yard put in
@@ -482,6 +501,7 @@ function take(): boolean {
 
 /** The copy must give way to Leaf's yard: it takes no input and stands still until that has come. `differs` is a fault's tick. */
 export function giveWay(differs?: number): void {
+  rejoining.askAt = Infinity;
   const began = link.is === "inStep";
   go({ do: "giveWay", now: performance.now(), ...(differs === undefined ? {} : { differs }) });
   if (began) putAway();
@@ -665,6 +685,10 @@ export function runYard(now: number): News[] {
     ask(now);
     return [];
   }
+  if (now >= rejoining.askAt && !leaf.waiting()) {
+    rejoining.askAt = now + ASK_EVERY;
+    void leaf.refresh();
+  }
   // A visit does what Leaf told it was done, each at its tick, on the way. Far behind (back from
   // another tab), the copy runs on a slice of each frame, its news told as it goes.
   const caught = forward(w, tick, performance.now() + RUN_MS);
@@ -770,6 +794,7 @@ export function letGo(): void {
   go({ do: "close" });
   found = reads = shown = seen = 0;
   forHome.held = false;
+  rejoining.askAt = Infinity;
   putAway = (): void => undefined;
   drawn.land = null;
   S.site = null;
