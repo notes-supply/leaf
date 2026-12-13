@@ -284,7 +284,24 @@ async function picker(j: Journey): Promise<void> {
   // the flight, out of the yard to the plan and from the plan to the gates.
   await j.until("picker open and camera out to the plan", `win.worksPicking?.().open && ${scale} <= 8`);
   await j.until("gate map", `win.worksPicking?.().open && ${scale}<=0.375`);
-  await Bun.sleep(1100);
+  // The phone has more zoom steps after 0.375. A sign can appear while
+  // the camera is still moving. Aim only once it holds still on screen.
+  await j.read(
+    `new Promise(resolve => {
+      let last, frames = 0;
+      function check() {
+        const p = win.worksScreenAt(0, 0);
+        const here = [Math.round(p.x), Math.round(p.y), ${scale}].join();
+        frames = here === last ? frames + 1 : 0;
+        last = here;
+        if (frames >= 6) resolve(true);
+        else win.requestAnimationFrame(check);
+      }
+      check();
+    })`,
+    6000,
+    "gate map still moving",
+  );
 }
 
 /** The first tap must select the sign that was under the finger when it went down. */
@@ -292,15 +309,25 @@ async function tapGate(j: Journey): Promise<void> {
   await picker(j);
   const sign = 'win.worksPicking().signs.find(s => s.name === "Green Field")';
   await j.until("Green Field sign", sign);
-  const at = await j.point(sign);
   await j.picture("phone-picker");
   const touches = 'win.performance.getEntriesByName("yard-touch").length';
   const before = Number(await j.read(touches));
+  const at = await j.point(sign);
   await j.input("tap", at.x, at.y);
-  await j.until(
-    "Take at the gate tapped",
-    `${touches} === ${before + 1} && win.worksPicking().shown === "Green Field" && ${take}?.innerText.startsWith("Take") && ${centre(take)}`,
-  );
+  const touched = `${touches} === ${before + 1}`;
+  const selected = 'win.worksPicking().shown === "Green Field"';
+  const offered = `${take}?.innerText.startsWith("Take") && ${centre(take)}`;
+  try {
+    await j.until("Take at the gate tapped", `${touched} && ${selected} && ${offered}`);
+  } catch (error) {
+    console.error("First touch", {
+      at,
+      now: await j.read(sign),
+      touched: await j.read(touched),
+      selected: await j.read(selected),
+    });
+    throw error;
+  }
   await j.picture("phone-gate");
 }
 
