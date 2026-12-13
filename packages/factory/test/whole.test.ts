@@ -136,7 +136,7 @@ describe("the research", () => {
     must(y, { do: "saveYard", slot: 0 });
     y.done = y.done.filter((g) => g !== WHOLE);
     F.reopen(y);
-    const locked = { refused: F.LOCKED, why: "A plan of the whole yard is not unlocked yet" };
+    const locked = { refused: F.LOCKED, why: expect.stringContaining("A plan of the whole yard") };
     expect(give(y, { do: "saveYard", slot: 1 })).toEqual(locked);
     must(y, { do: "clear", tiles: all(y) });
     const text = F.encode(y);

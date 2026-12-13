@@ -316,14 +316,14 @@ describe("tools", () => {
     const belt = { kind: "belt", x: cx + 2, y: cy - 3, dir: 0, span: 0 };
     expect(give(y, { do: "stand", pieces: [{ ...belt, tint: 2 }] })).toMatchObject({
       refused: "cannot_stand",
-      why: "Paint is not unlocked yet",
+      why: expect.stringContaining("Signs for the paths"),
     });
     must(y, { do: "stand", pieces: [belt] });
     const z = without(4, "chain", "drawing");
     must(z, { do: "build", kind: "belt", x: cx + 2, y: cy - 3, dir: 0 });
     expect(give(z, upgrading(z, [F.at(z, cx + 2, cy - 3)]))).toMatchObject({
       refused: F.LOCKED,
-      why: "Select is not unlocked yet",
+      why: expect.stringContaining("A surveyor's chain"),
     });
     expect(z.grade[F.at(z, cx + 2, cy - 3)]).toBe(1);
   });

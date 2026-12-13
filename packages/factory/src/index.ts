@@ -320,7 +320,6 @@ export {
   padRockets,
   ROCKET_OF,
   type Rocket,
-  rocketLocked,
   ROCKETS_N,
   rocketSet,
 } from "./launch.ts";

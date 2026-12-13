@@ -12,7 +12,7 @@ import { learn } from "./goals.ts";
 import { give } from "./yards.ts";
 
 const CLERK = F.goal("clerk");
-const LOCKED_WHY = "Handing orders over automatically is not unlocked yet";
+const LOCKED_WHY = expect.stringContaining("The order clerk");
 /** Every folio a goal wants, together. */
 const folios = (g: F.Goal): number => F.FOLIOS.reduce((sum, f) => sum + (F.GOALS[g]?.want[f] ?? 0), 0);
 /** Whether a yard's page may hand orders over by itself, as the rules say it, and as `open` holds it. */
@@ -49,7 +49,7 @@ describe("the order clerk", () => {
     const did = give(y, { do: "study", research: "clerk" });
     expect("refused" in did && did.refused).toBe("cannot_study");
     expect(may(y)).toEqual([false, false]);
-    expect(F.locked(y.open, { autohand: true })).toBe(LOCKED_WHY);
+    expect(F.locked(y.open, { autohand: true })).toEqual(LOCKED_WHY);
   });
 
   test("unlocks it only once known: not with tier 8 open, nor with the first launch made without it; known, it stays so read back and after the launch", () => {

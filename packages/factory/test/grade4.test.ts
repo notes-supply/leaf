@@ -149,7 +149,7 @@ describe("Upgrade", () => {
     const y = bare4(["upgrading", "starfolio"], 7);
     expect([F.highest(y.open, F.BELT), F.highest(y.open, F.GATHERER)]).toEqual([7, 3]);
     const did = give(y, { do: "build", kind: "belt", x: 3, y: 8, dir: 0, grade: 8 });
-    expect("refused" in did ? did.why : null).toBe("A grade 8 belt is not unlocked yet");
+    expect("refused" in did ? did.why : null).toContain("Star-iron lines");
   });
 });
 
@@ -185,7 +185,7 @@ describe("a higher-grade piece in hand", () => {
     const early = bare4(["planchest"], 7);
     must(early, { do: "pasteBlueprint", slot: 0, code });
     const did = give(early, { do: "placeBlueprint", slot: 0, turns: 0, x: 3, y: 2 });
-    expect("refused" in did ? did.why : null).toContain("A grade 8 belt is not unlocked yet");
+    expect("refused" in did ? did.why : null).toContain("Star-iron lines");
   });
 
   test("laid as a run is undone whole, its Coins given back", () => {

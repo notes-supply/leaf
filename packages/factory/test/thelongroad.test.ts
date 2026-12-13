@@ -211,12 +211,12 @@ describe("tier 10's tables", () => {
       "launchlog",
     ]);
     const y = F.create({ seed: 4, tier: 10 });
-    expect(F.locked(y.open, { make: STEEL_HULL })).toBe("The recipe for steel hulls is not unlocked yet");
+    expect(F.locked(y.open, { make: STEEL_HULL })).toContain("Bolted on");
     must(y, { do: "take", node: "hullplates" });
     fillHand(y);
     expect([F.locked(y.open, { make: STEEL_HULL }), F.locked(y.open, { tracks: true })]).toEqual([
       null,
-      "Endless research is not unlocked yet",
+      expect.stringContaining("A log of every launch"),
     ]);
     for (const id of ["hardhulls", "launchlog"]) {
       must(y, { do: "take", node: id });
@@ -288,11 +288,11 @@ describe("a launch pad and the rockets of tier 10", () => {
       const item = F.itemName(r.sets);
       expect(give(y, { do: "recipe", ...at, item, was })).toMatchObject({
         refused: "cannot_set_recipe",
-        why: `The ${r.name.toLowerCase()} is not unlocked yet.`,
+        why: expect.stringContaining(F.GOALS[F.goal(research)]?.title ?? research),
       });
       // A pad set to it, stood again where none stands (as an Undo of a removal would), is refused too.
-      expect(F.pieceRefusal(y.open, { kind: PAD, x: 3, y: 3, dir: 0, span: 0, recipe: r.sets })).toBe(
-        `The ${r.name.toLowerCase()} is not unlocked yet`,
+      expect(F.pieceRefusal(y.open, { kind: PAD, x: 3, y: 3, dir: 0, span: 0, recipe: r.sets })).toContain(
+        F.GOALS[F.goal(research)]?.title ?? research,
       );
       reach(y, research);
       must(y, { do: "recipe", ...at, item, was });
@@ -351,7 +351,7 @@ describe("endless research", () => {
     const y = launched(bareYard(40, 30, [35, 25], 10));
     expect(give(y, { do: "raiseTrack", track: "crates", from: 0 })).toMatchObject({
       refused: "locked",
-      why: "Endless research is not unlocked yet",
+      why: expect.stringContaining("A log of every launch"),
     });
   });
 

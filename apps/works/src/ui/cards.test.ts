@@ -368,7 +368,13 @@ describe("the cards of tiers 2 and 3", () => {
     const belt = tileRef(at(S.world, ...xy(-2, -3)));
     expect(printOf(belt)).toMatchObject({ raise: null, machine: { grade: 1, graded: false } });
     // Grade II costs 2, less the 1 of a belt to hand, as setting one down charges and its button says.
-    expect(printOf(machineRef(BELT, 2))).toMatchObject({ grade: 2, graded: true, open: false, price: 1, spare: 0 });
+    expect(printOf(machineRef(BELT, 2))).toMatchObject({
+      grade: 2,
+      graded: true,
+      lock: expect.stringContaining("Planed boards for the lines"),
+      price: 1,
+      spare: 0,
+    });
     S.world = counted(2);
     // The same price a marked area would be raised for; and the Coins to hand say whether they cover it.
     const cost = upgradePrice(S.world, [at(S.world, ...xy(-2, -3))]);
@@ -378,7 +384,7 @@ describe("the cards of tiers 2 and 3", () => {
     coinsAre(cost);
     expect(printOf(belt)).toMatchObject({ raise: { to: 2, cost, enough: true } });
     expect(cardKey(belt)).not.toBe(short);
-    expect(printOf(machineRef(BELT, 2))).toMatchObject({ grade: 2, open: true, numbers: [] });
+    expect(printOf(machineRef(BELT, 2))).toMatchObject({ grade: 2, lock: null, numbers: [] });
     // A bench has one grade until research gives it another: plain "Bench", and nothing to raise.
     expect(printOf(tileRef(at(S.world, ...xy(-4, -3))))).toMatchObject({ raise: null, machine: { graded: false } });
     coinsAre(0);

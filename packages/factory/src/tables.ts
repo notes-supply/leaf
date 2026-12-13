@@ -18,7 +18,7 @@ import { RECIPES } from "./content/recipes.ts";
 import { RESEARCH } from "./content/research.ts";
 import type { KindDef, KindInfo } from "./kinds/kind.ts";
 import { KIND_DEFS, type KindName } from "./kinds/list.ts";
-import { PLANNED, rocketLocked, rocketsOpen } from "./launch.ts";
+import { PLANNED, rocketOpen, ROCKETS_N, rocketsOpen } from "./launch.ts";
 
 export type { KindInfo, KindName };
 /** The kinds' names, in kind order: a kind is its number here (`kinds/list.ts`). */
@@ -809,27 +809,80 @@ export type Lock =
   /** Keep a blueprint in a place, of so many pieces in a box of so many tiles across and down. */
   | { readonly blueprint: number; readonly pieces?: number; readonly w?: number; readonly h?: number };
 
-const TOOL_NAME: Readonly<Record<Tool, string>> = {
-  paint: "Paint",
-  select: "Select",
-  upgrade: "Upgrading an area",
-  whole: "A plan of the whole yard",
-};
-/** The locks that are one thing open or not: by what is asked, what of `Open` says, and why not. */
-const FLAG_LOCKS = [
-  { ask: "first", open: "first", why: "Putting a way first is not unlocked yet" },
-  { ask: "ins", open: "ins", why: "Ways in for splitters are not unlocked yet" },
-  { ask: "fell", open: "felling", why: "Felling is not unlocked yet" },
-  { ask: "mouths", open: "mouths", why: "Wide mouths are not unlocked yet" },
-  { ask: "autohand", open: "autohand", why: "Handing orders over automatically is not unlocked yet" },
-  { ask: "tracks", open: "tracks", why: "Endless research is not unlocked yet" },
-  { ask: "underclock", open: "underclock", why: "Clocks below 100% are not unlocked yet" },
-  { ask: "overclock", open: "overclock", why: "Clocks above 100% are not unlocked yet" },
+/** The same goal that opens a thing supplies its name and tier on the card and in the refusal.
+ * Make these lines once. Even choosing a grade on an open yard asks about every higher grade. */
+function unlockStep(by: GoalInfo, purpose?: string): string {
+  const action =
+    by.kind === "research"
+      ? `study "${by.title}" in tier ${by.tier}`
+      : by.kind === "lesson"
+        ? `finish the lesson "${by.title}"`
+        : `finish the tier ${by.tier} ${by.kind} "${by.title}"`;
+  return purpose ? `${purpose}, ${action}` : action.charAt(0).toUpperCase() + action.slice(1);
+}
+
+function opensWith(gives: (u: Unlocks) => boolean | undefined, purpose?: string): string {
+  const by = GOALS.find((g) => gives(g.unlocks));
+  if (!by) throw new Error(`Missing unlock for ${purpose ?? "a locked action"}`);
+  return unlockStep(by, purpose);
+}
+
+const FLAGS = [
+  ["first", "first", "To put a way first"],
+  ["ins", "ins", "To turn a splitter's ways in"],
+  ["fell", "felling"],
+  ["mouths", "mouths"],
+  ["autohand", "autohand", "To hand orders over automatically"],
+  ["tracks", "tracks", "To start endless research"],
+  ["underclock", "underclock", "To set a clock below 100%"],
+  ["overclock", "overclock", "To set a clock above 100%"],
 ] as const;
+const FLAG_LOCKS = FLAGS.map(([ask, open, purpose]) => ({
+  ask,
+  open,
+  why: opensWith((u) => u[open], purpose),
+}));
+
+const TOOL_LOCKS = new Map(
+  TOOLS.map((t) => [
+    t,
+    opensWith((u) => u.tools?.includes(t), t === "paint" ? "To paint" : t === "select" ? "To use Select" : undefined),
+  ]),
+);
+const BLUEPRINT_LOCK = opensWith((u) => u.blueprints?.count === 1, "To save blueprints");
+const RECIPE_LOCKS = ALL_ITEMS.map((k) =>
+  LOCKED.has(k) ? opensWith((u) => u.recipes?.includes(itemName(k)), `To make ${ITEM_INFO[k]?.many}`) : null,
+);
+const kindWord = (k: Kind): string => (KIND_INFO[k]?.name ?? "").toLowerCase();
+const BUILD_LOCKS = ALL_KINDS.map((k) => {
+  if (k === CARTDOCK || k === UNPACKER) return `Take an outpost to use the ${kindWord(k)}`;
+  if (FIXED[k] || k === BOX || START.kinds?.includes(kindName(k))) return null;
+  return opensWith((u) => u.kinds?.includes(kindName(k)));
+});
+// Goal order isn't grade order. A grant of grade III can also be the first way to build II.
+const GRADE_LOCKS = ALL_KINDS.map((k) => {
+  if (!isGraded(k)) return [];
+  const name = kindName(k);
+  const grades = GOALS.filter((g) => g.unlocks.grades?.[name]).toSorted(
+    (a, b) => (a.unlocks.grades?.[name] ?? 0) - (b.unlocks.grades?.[name] ?? 0),
+  );
+  return Array.from({ length: TOP + 1 }, (_, grade) => {
+    if (grade < 2) return undefined;
+    const by = grades.find((g) => (g.unlocks.grades?.[name] ?? 0) >= grade);
+    return by && unlockStep(by, `For a grade ${grade} ${kindWord(k)}`);
+  });
+});
+
+const ROCKET_LOCKS = ROCKETS_N.map((r) => (r.withPad ? null : opensWith((u) => u.rockets?.includes(r.id))));
+/** A pad starts with the plain rockets. Each other rocket names the research that opens it. */
+export function rocketLocked(open: Pick<Open, "rockets">, n: number): string | null {
+  const r = ROCKETS_N[n];
+  if (!r) return "A launch pad launches no such rocket";
+  return rocketOpen(open, r.n) ? null : (ROCKET_LOCKS[n] ?? "Build a launch pad first");
+}
 
 /** A tool used with another: an area is raised, and the whole yard kept, with Select. */
 const TOOL_WITH: Partial<Record<Tool, Tool>> = { upgrade: "select", whole: "select" };
-const kindWord = (k: Kind): string => (KIND_INFO[k]?.name ?? "").toLowerCase();
 
 /**
  * Why a yard may not do something yet, or nothing if it may: the one place that says which kinds of
@@ -848,21 +901,23 @@ export function locked(open: Open, ask: Lock): string | null {
           ? "A Factory has one grade"
           : null;
     const top = open.kinds[ask.build] ?? 0;
-    if (top === 0) return `The ${kindWord(ask.build)} is not unlocked yet`;
-    return g > top ? `A grade ${g} ${kindWord(ask.build)} is not unlocked yet` : null;
+    if (top === 0) return BUILD_LOCKS[ask.build] ?? `The ${kindWord(ask.build)} cannot be built`;
+    return g > top ? (GRADE_LOCKS[ask.build]?.[g] ?? `The ${kindWord(ask.build)} has no grade ${g}`) : null;
   }
   if ("make" in ask) {
     // A thing a mix gives is made where its maker may stand.
     const r = OWN[ask.make];
     const many = ITEM_INFO[ask.make]?.many ?? "";
     if (!r) return `Nothing makes ${many}`;
-    return open.recipes[ask.make] === 1 ? locked(open, { build: r.by }) : `The recipe for ${many} is not unlocked yet`;
+    return open.recipes[ask.make] === 1
+      ? locked(open, { build: r.by })
+      : (RECIPE_LOCKS[ask.make] ?? `Nothing makes ${many}`);
   }
   if ("use" in ask) {
     const first = TOOL_WITH[ask.use];
     const before = first === undefined ? null : locked(open, { use: first });
     if (before !== null) return before;
-    return (open.tools & toolBit(ask.use)) === 0 ? `${TOOL_NAME[ask.use]} is not unlocked yet` : null;
+    return (open.tools & toolBit(ask.use)) === 0 ? (TOOL_LOCKS.get(ask.use) ?? "No such tool") : null;
   }
   if ("stops" in ask)
     return ask.stops > open.stops ? `The yard may have ${open.stops} cart stop${open.stops === 1 ? "" : "s"}` : null;
@@ -875,7 +930,7 @@ export function locked(open: Open, ask: Lock): string | null {
 /** Why a yard may not keep a blueprint in a place, of so many pieces in a box of so many tiles. */
 function blueprintLocked(open: Open, ask: Extract<Lock, { blueprint: number }>): string | null {
   const { blueprint: slot, pieces = 0, w = 0, h = 0 } = ask;
-  if (open.blueprints === 0) return "Blueprints are not unlocked yet";
+  if (open.blueprints === 0) return BLUEPRINT_LOCK;
   if (slot < 0 || slot >= open.blueprints) return "There is no such blueprint";
   if (pieces > open.pieces) return `A blueprint holds at most ${open.pieces} pieces. This is ${pieces}`;
   if (w > open.box.w || h > open.box.h)
