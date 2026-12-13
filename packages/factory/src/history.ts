@@ -698,6 +698,22 @@ export function removedByUndo(y: Yard): number[] {
 }
 
 /**
+ * What Undo would do to the pieces of the yard its newest entry was made in (`y`, that yard), read from the entry and the
+ * yard as it stands, without doing it: the kinds it would take away, and the kinds it would stand again where they stood
+ * and no longer stand. None where there is no entry of this yard, or it does not read; both empty for a change of a
+ * piece's settings alone. What a page says Undo will do (the Works' Undo button), at no cost but the entry's own reading.
+ */
+export function undoneOf(y: Yard): { readonly gone: number[]; readonly back: number[] } | null {
+  const top = y.history.at(-1);
+  if (!top || top.site !== y.site) return null;
+  const u = readEntry(top.bytes, y.kind.length);
+  if (u === null) return null;
+  const gone = u.back ? [] : [...goneFrom(y, u, keptOn(u))].map((i) => y.kind[i] ?? NONE);
+  const back = u.was.filter((s) => y.kind[s.tile] !== s.kind).map((s) => s.kind);
+  return { gone: gone.filter((k) => k !== NONE), back };
+}
+
+/**
  * Whether every piece an entry knows stood before its command stands again where it stood, as Undo
  * puts it: each tile of it as it stood (its own tile, kind and way) on the land, the yard's own ground,
  * no other's of them, and bare once Undo has taken away the pieces it takes away and let the pieces it

@@ -210,7 +210,7 @@ export {
 } from "./named.ts";
 export * from "./game.ts";
 export { handOf, sameHand, sameYardHand, yardHandOf } from "./hand.ts";
-export { removedByUndo, UNDO_BYTES, UNDO_ENTRY, UNDO_MOST } from "./history.ts";
+export { removedByUndo, UNDO_BYTES, UNDO_ENTRY, UNDO_MOST, undoneOf } from "./history.ts";
 export * from "./land.ts";
 export { landFromRecord, landPartsOf, landText } from "./landrecord.ts";
 export { type Holds, placeOn, type Placing, reachedPlots, type Returned, type Seen } from "./place.ts";

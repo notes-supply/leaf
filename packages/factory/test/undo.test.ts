@@ -507,6 +507,15 @@ function linesIn(y: F.Yard, n: number): number[] {
 const xyOf = (y: F.Yard, i: number): Rec => ({ x: i % y.land.w, y: Math.floor(i / y.land.w) });
 
 describe("what Undo puts back", () => {
+  test("is read from the entry before it is done: a piece built is taken away, a piece taken away stands again", () => {
+    const y = laid();
+    must(y, { do: "remove", ...near(5, -4) });
+    expect(F.undoneOf(y)).toEqual({ gone: [], back: [F.CRATE] });
+    undo(y);
+    must(y, { do: "build", kind: "crate", ...near(5, 4), dir: 0 });
+    expect(F.undoneOf(y)).toEqual({ gone: [F.CRATE], back: [] });
+  });
+
   test("a piece taken away comes back as new, holding nothing; pieces moved go back with what they hold now", () => {
     const y = laid();
     const crate = F.at(y, ...xy(5, -4));

@@ -115,13 +115,6 @@ export function nameWords(site: number | null): string {
   return outpostNamed(site) ?? ANOTHER;
 }
 
-/** Where a yard of yours is, as a sentence ends: "at home", or "at the outpost in Stonehill" (`nameWords`); before Leaf has said where it stands, "at another of your yards". */
-export function whereWords(site: number | null): string {
-  if (site === null) return "at home";
-  const name = nameWords(site);
-  return name === ANOTHER ? "at another of your yards" : `at the ${name.charAt(0).toLowerCase()}${name.slice(1)}`;
-}
-
 /** The yard of yours whose land a place of the page is on (one of its plots), as the state has it now; none for none. */
 function placeAt(places: readonly YourPlace[], at: Pt): YourPlace | null {
   const c = toCountry(at.x, at.y);

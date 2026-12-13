@@ -336,7 +336,7 @@ interface HandPrint {
   /** Flip, for a sorter in hand. */
   readonly flip: boolean;
   readonly undo: boolean;
-  /** What Undo says it will undo and where, before it is pressed, when that is in another yard of yours than the one you stand in (`undo-where.ts`). */
+  /** What Undo says it will undo before it is pressed, short, and where when that is another yard of yours (`undo-where.ts`). */
   readonly undoSays: string | null;
   /** A blueprint held, and whether its bin asks to be pressed again. */
   readonly bin: { readonly slot: number; readonly asking: boolean } | null;
