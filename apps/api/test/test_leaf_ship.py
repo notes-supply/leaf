@@ -5,6 +5,7 @@ import io
 import json
 from pathlib import Path
 import runpy
+import subprocess
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -17,7 +18,7 @@ class Ship(unittest.TestCase):
         self.tree = "f" * 40
         self.request = {
             "baseRefName": "main", "headRefOid": self.head, "state": "OPEN", "isDraft": False,
-            "baseRefOid": self.main, "headRefName": "splitter", "isCrossRepository": False,
+            "baseRefOid": self.main, "headRefName": "splitter", "isCrossRepository": False, "mergeable": "MERGEABLE",
             "baseRef": {"target": {"oid": self.main}},
             "potentialMergeCommit": {"oid": "1" * 40, "tree": {"oid": self.tree},
                                      "parents": {"nodes": [{"oid": self.main}, {"oid": self.head}]}},
@@ -33,6 +34,9 @@ class Ship(unittest.TestCase):
         self.delays = 0
         self.dispatches = []
         self.played = []
+        self.pushes = []
+        self.bases = []
+        self.cached = None
 
         def api(path, *args):
             if path.startswith("actions/"):
@@ -46,21 +50,43 @@ class Ship(unittest.TestCase):
             if cmd[:2] == ("git", "rev-parse"):
                 return str(self.common)
             if cmd[:2] == ("git", "ls-remote"):
-                return self.main + " refs/heads/main"
+                return (self.bases.pop(0) if self.bases else self.main) + " refs/heads/main"
+            if cmd[:2] == ("git", "fetch"):
+                return ""
+            if cmd[:2] == ("git", "merge-base"):
+                return self.request["baseRefOid"]
+            if cmd[:2] == ("git", "merge-tree"):
+                return "8" * 40
+            if cmd[:2] == ("git", "commit-tree"):
+                return "2" * 40
+            if cmd[:2] == ("git", "push"):
+                self.pushes.append(cmd)
+                self.cached = json.dumps({"data": {"repository": {"pullRequest": self.request}}})
+                self.head = self.request["headRefOid"] = "2" * 40
+                self.request["commits"]["nodes"][0]["commit"]["oid"] = self.head
+                self.request["baseRefOid"] = self.request["baseRef"]["target"]["oid"] = self.main
+                merge = self.request["potentialMergeCommit"]
+                merge["parents"]["nodes"] = [{"oid": self.main}, {"oid": self.head}]
+                self.tree = merge["tree"]["oid"] = "8" * 40
+                return ""
             if cmd[:3] == ("gh", "workflow", "run"):
                 self.dispatches.append(cmd)
                 return ""
             self.assertEqual(cmd[:3], ("gh", "api", "graphql"))
+            if self.cached:
+                cached, self.cached = self.cached, None
+                return cached
             state = self.checks.pop(0) if self.checks else "SUCCESS"
             if state == "MOVED":
                 self.request["headRefOid"] = "e" * 40
                 state = "SUCCESS"
             ci = {"name": "ci", "conclusion": state}
             jobs = [] if state == "AWAITING_CI" else [ci]
-            if self.played and "reviews=true" in cmd:
-                stamp = "Check all jobs including journeys on " + self.played.pop(0)
+            if "reviews=true" in cmd:
+                if self.played:
+                    jobs.append({"name": "journeys (firefox, yard)", "conclusion": "SUCCESS"})
+                stamp = "Check all jobs including journeys on " + (self.played.pop(0) if self.played else self.tree)
                 ci["steps"] = {"nodes": [{"name": stamp}]}
-                jobs.append({"name": "journeys (firefox, yard)", "conclusion": "SUCCESS"})
             commit = self.request["commits"]["nodes"][0]["commit"]
             commit["statusCheckRollup"] = {
                 "state": "SUCCESS" if state == "AWAITING_CI" else state,
@@ -113,13 +139,36 @@ class Ship(unittest.TestCase):
             jobs[-1]["conclusion"] = result
             self.assertEqual(state(rollup), "FAILURE")
 
-    def test_host_can_call_a_merge_clean_while_main_has_already_moved(self):
-        self.played = [self.tree]
-        self.request["baseRef"]["target"]["oid"] = "9" * 40
-        with self.assertRaisesRegex(SystemExit, "Update the branch"):
+    def test_old_proposal_refreshes_once_even_with_a_cached_read_and_pending_ci(self):
+        self.main = self.request["baseRef"]["target"]["oid"] = "9" * 40
+        self.checks = ["SUCCESS", "SUCCESS", "PENDING"]
+        self.played = [self.tree, "8" * 40]
+        self.ship(1, self.head)
+        self.assertEqual((len(self.pushes), self.delays, len(self.merges)), (1, 3, 1))
+        self.assertFalse(self.dispatches)
+
+    def test_red_refresh_loses_its_place_without_merging(self):
+        self.main = "9" * 40
+        self.checks = ["SUCCESS", "SUCCESS", "FAILURE"]
+        with self.assertRaisesRegex(SystemExit, "FAILURE"):
+            self.ship(1, self.head)
+        self.assertEqual(len(self.pushes), 1)
+        self.assertFalse(self.merges)
+        self.assertFalse(list((self.common / "leaf-ship-queue").glob("*-1")))
+
+    def test_an_unrelated_push_during_refresh_stops_the_ship(self):
+        self.main = "9" * 40
+        self.checks = ["SUCCESS", "SUCCESS", "MOVED"]
+        with self.assertRaisesRegex(SystemExit, "head moved"):
             self.ship(1, self.head)
         self.assertFalse(self.merges)
-        self.assertFalse(self.dispatches)
+
+    def test_wait_zero_never_publishes_an_update(self):
+        self.main = "9" * 40
+        with self.assertRaisesRegex(SystemExit, "Still waiting"):
+            self.ship(1, self.head, wait=0)
+        self.assertFalse(self.pushes)
+        self.assertFalse(self.merges)
 
     def test_a_finding_after_waiting_needs_judgment(self):
         self.checks = ["PENDING"]
@@ -141,6 +190,7 @@ class Ship(unittest.TestCase):
         with self.assertRaises(SystemExit):
             self.ship(1, self.head, base="c" * 40)
         self.assertFalse(self.merges)
+        self.assertFalse(self.pushes)
 
     def test_a_green_head_on_an_old_tree_needs_a_new_green_merge(self):
         self.played = ["0" * 40, "0" * 40, self.tree]
@@ -164,17 +214,76 @@ class Ship(unittest.TestCase):
         self.assertFalse(self.dispatches)
         self.assertEqual(len(self.merges), 1)
 
-    def test_stale_merge_parents_or_an_external_merge_cannot_ship(self):
-        self.played = [self.tree, self.tree]
-        self.request["baseRefOid"] = "0" * 40
-        self.request["baseRef"]["target"]["oid"] = "0" * 40
-        with self.assertRaisesRegex(SystemExit, "no merge"):
-            self.ship(1, self.head)
+    def test_stale_parents_or_conflicts_cannot_ship(self):
         self.request["potentialMergeCommit"]["parents"]["nodes"][0]["oid"] = "0" * 40
-        with self.assertRaisesRegex(SystemExit, "Main moved"):
+        with self.assertRaisesRegex(SystemExit, "Still waiting"):
+            self.ship(1, self.head, wait=0)
+        self.request["mergeable"] = "CONFLICTING"
+        with self.assertRaisesRegex(SystemExit, "conflict"):
             self.ship(1, self.head)
         self.assertFalse(self.merges)
         self.assertFalse(self.dispatches)
+
+    def test_main_moves_during_status_even_on_a_pr_without_journeys(self):
+        self.bases = [self.main]
+        self.main = "9" * 40
+        self.ship(1, self.head)
+        self.assertEqual((len(self.pushes), len(self.merges)), (1, 1))
+
+    def test_fifo_skips_a_dead_owner_and_advances_on_exit(self):
+        ticket = self.ship.__globals__["ticket"]
+        ahead = self.ship.__globals__["ahead"]
+        with contextlib.ExitStack() as line:
+            with ticket(self.common, 7) as first:
+                dead = first.parent / "00000000000000000000-99"
+                dead.touch()
+                second = line.enter_context(ticket(self.common, 2))
+                third = line.enter_context(ticket(self.common, 1))
+                self.assertIsNone(ahead(first))
+                self.assertEqual((ahead(second), ahead(third)), ("7", "7"))
+            self.assertIsNone(ahead(second))
+            self.assertEqual(ahead(third), "2")
+
+
+class Refresh(unittest.TestCase):
+    def test_only_the_expected_remote_head_can_gain_main(self):
+        # Two bare repositories, so updating a branch cannot depend on a checkout.
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            remote, local = root / "remote", root / "local"
+
+            def git(repo, *args, data=""):
+                return subprocess.check_output(["git", "-C", repo, *args], input=data, text=True).strip()
+
+            for repo in [local, remote]:
+                repo.mkdir()
+                git(repo, "init", "--quiet", "--bare")
+                git(repo, "config", "user.name", "Ship test")
+                git(repo, "config", "user.email", "test@example.org")
+            git(local, "remote", "add", "origin", str(remote))
+            root_tree = git(remote, "mktree")
+            start = git(remote, "commit-tree", root_tree, "-m", "root")
+            blob = git(remote, "hash-object", "-w", "--stdin", data="test")
+
+            def branch(name):
+                tree = git(remote, "mktree", data=f"100644 blob {blob}\t{name}\n")
+                sha = git(remote, "commit-tree", tree, "-p", start, "-m", name)
+                git(remote, "update-ref", "refs/heads/" + name, sha)
+                return sha
+
+            main, head = branch("main"), branch("yard")
+            data = {"headRefOid": head, "headRefName": "yard", "isCrossRepository": False}
+            refresh = runpy.run_path(str(Path(__file__).parents[1] / "scripts/leaf-ship.py"))["refresh"]
+            refresh.__globals__["ROOT"] = local
+            updated = refresh(data, main)
+            self.assertEqual(git(remote, "rev-parse", "yard"), updated)
+            self.assertEqual(git(remote, "show", "-s", "--format=%P", updated), head + " " + main)
+            self.assertEqual(git(remote, "ls-tree", "--name-only", updated).splitlines(), ["main", "yard"])
+            # A reset to a shared ancestor would allow a normal fast-forward.
+            git(remote, "update-ref", "refs/heads/yard", start)
+            with self.assertRaisesRegex(SystemExit, "current head"):
+                refresh(data, main)
+            self.assertEqual(git(remote, "rev-parse", "yard"), start)
 
 
 if __name__ == "__main__":
