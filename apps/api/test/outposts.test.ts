@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
 import { minecraftId, type PlayerId, playerId } from "@sequoia-leaf/core";
+import { gateSeams } from "@sequoia-leaf/country/world";
 import * as F from "@sequoia-leaf/factory";
 import { give } from "@sequoia-leaf/factory/test/yards.ts";
 import { readWorld } from "@sequoia-leaf/world";
@@ -167,6 +168,28 @@ describe("an outpost", () => {
       price: F.outpostPrice(1),
       open: true,
     });
+  });
+
+  it("is laid with the seams its gate holds: its town's two things, as many tiles each, as rich as its road", async () => {
+    const o = open();
+    await ready(o, alice, one);
+    expect((await o.take(alice, gate)).status).toBe(200);
+    const post = F.yardAt((await stored(o.leaf, alice)).y, gate);
+    const site = world.sites.find((s) => s.id === gate);
+    if (post === null || site === undefined) throw new Error("no outpost");
+    const at = gateSeams(world, site);
+    const { deposit, rich = new Uint8Array(deposit.length) } = post.land;
+    const tiles = new Map<number, number>();
+    const riches = new Set<number>();
+    for (let i = 0; i < deposit.length; i++) {
+      const r = rich[i] ?? 0;
+      if (r <= 1) continue;
+      riches.add(r);
+      const d = deposit[i] ?? F.NONE;
+      tiles.set(d, (tiles.get(d) ?? 0) + 1);
+    }
+    expect(Object.fromEntries(tiles)).toEqual(Object.fromEntries(at.tiles.map(([d, n]) => [F.item(d), n])));
+    expect([...riches]).toEqual([at.rich]);
   });
 
   it("taken again, answers as before and pays nothing more", async () => {

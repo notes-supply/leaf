@@ -58,12 +58,12 @@ export const Laid = Schema.Struct({
   took: Schema.Number,
 });
 
-/** An outpost gate's land to make (`outpostLand`): its site as `homes`' one, its town's kind of land, and its share. */
+/** An outpost gate's land to make (`outpostLand`): its site as `homes`' one, its town's kind and its seams' richness (`gateSeams`). */
 export const OutpostLaying = Schema.Struct({
   regions: Schema.Array(RegionSent),
   homes: Schema.Array(HomeSent),
-  kind: Schema.Literals(["hills", "harbour", "wood-edge", "crossing", "open"]),
-  share: Schema.Number,
+  kind: Schema.Literals(["metropolis", "hills", "harbour", "wood-edge", "crossing", "open"]),
+  rich: Schema.Literals([20, 30, 40]),
 });
 
 export const OutpostLaid = Schema.Struct({

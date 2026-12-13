@@ -40,12 +40,12 @@ const homeIn = (
 const handlers = Relaying.toLayer(
   Relaying.of({
     // An outpost's land, for a take its player waits on: no rests.
-    Outpost: ({ regions, homes, kind, share }) =>
+    Outpost: ({ regions, homes, kind, rich }) =>
       Effect.sync(() => {
         const started = performance.now();
         const home = homes[0] === undefined ? null : homeIn(regions, homes[0]);
         const laid =
-          home === null ? { refused: "no_room" as const, why: "No such outpost" } : outpostLand(home, kind, share);
+          home === null ? { refused: "no_room" as const, why: "No such outpost" } : outpostLand(home, { kind, rich });
         const took = performance.now() - started;
         return { laid, busy: took, took };
       }),

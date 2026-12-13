@@ -6,9 +6,8 @@ import type { PlayerId } from "@sequoia-leaf/core";
  * held, the outpost's land kept, the yard and its Coins written together. The rules move the Coins, keyed to the yard,
  * so nothing pays twice. Giving one up asks only that nothing but its house stands there; nothing is paid back.
  */
-import { shareAt } from "@sequoia-leaf/country";
+import { gateSeams } from "@sequoia-leaf/country/world";
 import * as F from "@sequoia-leaf/factory";
-import { townWays } from "@sequoia-leaf/world";
 import { Effect } from "effect";
 
 import { Coins } from "../play/coins.ts";
@@ -16,7 +15,7 @@ import { GAMES } from "../play/games.ts";
 import { Play, type Playing, Unheld } from "../play/service.ts";
 import { homesSent, outpostLandInWorker } from "../workers/relaying.ts";
 import { WorldClaims } from "./claims.ts";
-import { landsOf, outpostKind } from "./land.ts";
+import { landsOf } from "./land.ts";
 import { type Sited, WorldRegions } from "./regions.ts";
 
 /** Why an outpost was not taken or given up, as the route answers it (`OutpostRefused`). */
@@ -86,13 +85,12 @@ export const outposts = Effect.gen(function* () {
   const play = yield* Play;
   const coins = yield* Coins;
 
-  /** The land kind and share of an outpost gate's land: its town's, its share by the road from the capital's square. */
+  /** What an outpost gate's land holds (`gateSeams`: its town's two things, as rich as its road from the capital's square). */
   const landOf = (sited: Sited) => {
     const world = regions.now()?.world;
-    const town = world?.towns[sited.site.town];
-    const capital = world?.towns.find((t) => t.kind === "capital");
-    const road = world === undefined || capital === undefined ? null : townWays(world, capital.node)[sited.site.town];
-    return { kind: outpostKind(town?.kind ?? "open"), share: shareAt(road ?? 0) };
+    if (world === undefined) return null;
+    const { kind, rich } = gateSeams(world, sited.site);
+    return { kind, rich };
   };
 
   /** The member's outpost on `site` taken at `price` Coins, the price their page showed. */
@@ -119,9 +117,11 @@ export const outposts = Effect.gen(function* () {
             // The rules asked first with Coins aside, so no land is made for a take they refuse whatever the purse.
             const first = F.outpostRefusal(y, Number.MAX_SAFE_INTEGER, price);
             if (first !== null) return { refused: first.code, why: first.why };
+            const landing = landOf(sited);
+            if (landing === null) return { refused: "no_room", why: "The world is not open" };
             const made = yield* outpostLandInWorker({
               ...homesSent(regions.now()?.regions ?? [], [sited]),
-              ...landOf(sited),
+              ...landing,
             });
             if ("refused" in made) return made;
             const land = F.landFromRecord(made.record.body, made.record.id);
