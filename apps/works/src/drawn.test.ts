@@ -67,6 +67,45 @@ test("the second ground link waits for the first, and a restored card gets neith
   sc.close();
 });
 
+test("nearby deposits share a picture, each cut clipped to the view even after a return", () => {
+  const land = bareLand(
+    32,
+    32,
+    [
+      [4, 4, "coal"],
+      [5, 4, "ore"],
+    ],
+    [24, 24],
+  );
+  const ground = makeGround(land, true);
+  const seen: { c: HTMLCanvasElement; sx: number; sy: number; w: number; h: number; x: number; y: number }[] = [];
+  const draw = (left: number, width: number) => {
+    seen.length = 0;
+    ground.drawThings(
+      { part: (c, sx, sy, w, h, x, y) => void seen.push({ c, sx, sy, w, h, x, y }) },
+      { x: left, y: 48, w: width, h: 48 },
+      () => false,
+    );
+    return [...seen];
+  };
+  const full = draw(48, 64);
+  expect(full).toHaveLength(2);
+  const [a, b] = full;
+  if (!a || !b) throw new Error("Missing deposit");
+  expect(a.c).toBe(b.c);
+  expect(a.sx !== b.sx || a.sy !== b.sy).toBe(true);
+  expect(b.x - a.x).toBe(16);
+  const cut = draw(64, 30);
+  expect(cut).toHaveLength(2);
+  for (const [i, p] of cut.entries()) {
+    const whole = sure(full[i], "whole picture");
+    expect(p.c).toBe(whole.c);
+    expect(p.sx - p.x).toBe(whole.sx - whole.x + 16);
+    expect(p.x + p.w).toBeLessThanOrEqual(30);
+  }
+  expect(draw(48, 64)).toEqual(full);
+});
+
 test("the CPU floor reuses painted sheets across a pan and releases them on drop", () => {
   const sc = scope();
   const p = sure(Painter.open(document.createElement("canvas"), sc), "painter");
