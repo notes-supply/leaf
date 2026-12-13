@@ -25,7 +25,7 @@ import { $, button, yardIcon } from "../ui/parts.ts";
 import { wander } from "../wander.ts";
 import { member, saveForHome } from "../yard.ts";
 import { Chooser, type Took } from "./chooser.ts";
-import { staysWhy } from "./land.ts";
+import { ROOM_TO_MOVE } from "./moving.ts";
 
 /** Where the time the card was last put off is kept, beside the screen's other settings. */
 export const KEPT = "works.home.v1";
@@ -214,7 +214,7 @@ export function offerHome(): void {
   homeButton.setAttribute("aria-label", words);
   tip(homeButton, words, () =>
     offer === "move"
-      ? (staysWhy(S.home) ?? "Move your yard to another site, with everything in it. You can move once a day.")
+      ? `Move your yard to another site. ${ROOM_TO_MOVE}`
       : "Choose the site in the country your yard will stand on.",
   );
   $("corner").prepend(homeButton);

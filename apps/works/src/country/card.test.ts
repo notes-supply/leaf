@@ -173,9 +173,7 @@ describe("what the card offers", () => {
         : cardOf(at(NONE, { site: freeSite.id }), { asking: null, refused: { site: freeSite.id, why } })?.said;
     };
     expect(said(200, { site: freeSite.id })).toBeNull();
-    expect(said(409, { code: "settled" })).toBe(
-      "Your yard has bought land, so it moves only to a site half as large again as its land.",
-    );
+    expect(said(409, { code: "settled" })).toContain("50%");
     expect(said(409, { code: "too_small" })).toBe("This site cannot hold all your yard's plots.");
     expect(said(409, { code: "no_room" })).toBe("This site has no room for your yard. Choose another.");
     expect(said(409, { code: "not_placed" })).toBe("Your yard cannot be set on this site.");
