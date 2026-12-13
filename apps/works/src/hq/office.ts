@@ -41,6 +41,11 @@ interface Host {
   go(at: number, from: Door | "out"): void;
 }
 
+// Size the button to both captions so its neighbours stay put when the label changes.
+function captions(pair: readonly [string, string]) {
+  return pair.map((label) => el("span", "", {}, label));
+}
+
 export function office(
   life: Scope,
   root: HTMLElement,
@@ -64,18 +69,24 @@ export function office(
   const actions = el("div", "hq-actions");
   const read = el("div", "hq-options");
   const board = el("div", "hq-board", {}, stage, drawer);
-  const back = button("wood sm", [icon("back"), room.parent < 0 ? "Leave" : "Back"], () => go("out"));
+  const back = button("wood sm", [icon("back"), el("span", "", {}, "Back")], () => go("out"));
+  const leave = button("wood sm", [icon("close"), el("span", "", {}, "Leave")], () => go("out"));
+  back.disabled = room.parent < 0;
+  leave.disabled = !back.disabled;
+  back.setAttribute("aria-label", "Back");
+  leave.setAttribute("aria-label", "Leave");
   const head = el(
     "header",
     "hq-head",
     {},
-    back,
+    el("div", "hq-nav", {}, back, leave),
     el("div", "hq-who", {}, title, whose),
     button("wood sm", [icon("visit"), "Company"], () => switchPanel("Company")),
   );
-  const fit = button("wood sm", ["Close up"], () => {
-    fit.textContent = view.toggle() ? "Close up" : "Fit";
+  const fit = button("wood sm hq-toggle", captions(["Close up", "Fit"]), () => {
+    fit.classList.toggle("on", !view.toggle());
   });
+  const use = button("sm hq-toggle", [], () => edit({ action: "use", room: at, index: selected }));
   const zoom = el(
     "div",
     "hq-zoom",
@@ -95,7 +106,7 @@ export function office(
     key: press,
     canWalk: () => !sheet && !hand && selected === -1 && !host.busy(),
     moved: () => {
-      fit.textContent = "Fit";
+      fit.classList.add("on");
     },
   });
   const welcome = () => {
@@ -250,8 +261,11 @@ export function office(
     const info = FITTINGS[item.kind];
     say(info.name);
     read.append(sample(item.kind));
-    if (info.use)
-      read.append(button("sm", [info.use[item.on ? 1 : 0]], () => edit({ action: "use", room: at, index })));
+    if (info.use) {
+      use.replaceChildren(...captions(info.use));
+      use.classList.toggle("on", item.on);
+      read.append(use);
+    }
     read.append(button("wood sm", ["Move"], () => hold({ kind: item.kind, turned: item.turned, index })));
     const below = occupant(room, item, true);
     if (below !== -1 && below !== index) read.append(button("wood sm", ["Underneath"], () => inspect(below)));
@@ -337,8 +351,8 @@ export function office(
           panel("Rooms");
           message("Door shut. Everything inside stays where it is.");
         } else if (change.action === "use") {
-          inspect(change.index);
           const item = room.items[change.index];
+          if (item && selected === change.index) use.classList.toggle("on", item.on);
           if (item?.kind === "gramophone" && item.on) yardSfx.record();
           else yardSfx.turn();
         } else if (change.action === "repair") {

@@ -74,46 +74,57 @@ export function keyring(book: Directory, keys: readonly CompanyKey[], open: (id:
   return area;
 }
 
-function confirm(label: string, submit: string, act: () => void) {
-  const box = el("div", "hq-choice");
-  const reset = () =>
-    box.replaceChildren(
-      button("wood sm", [label], () => {
-        box.replaceChildren(button("wood sm", ["Cancel"], reset), button("sm", [submit], act));
-      }),
-    );
-  reset();
-  return box;
-}
-
 export function roster(book: Directory, hq: Headquarters, invite: () => void) {
   const { founder, roster: members, id, rev } = hq;
   const mine = book.me === founder;
   const list = el(
-    "div",
-    "hq-list",
+    "fieldset",
+    "hq-list hq-roster",
     {},
     person(book, founder, "Founder", ...(mine ? [button("sm", ["Invite"], invite)] : [])),
   );
+  // Keep the answer below the scrollable names, even after a row disappears.
+  const note = el("small", "", {}, "Everyone on the roster can build. The founder holds the invitations.");
+  const choice = el("div", "hq-choice", {}, note);
+  function confirm(label: string, question: string, submit: string, order: CompanyOrder) {
+    return button("wood sm", [label], (ask) => {
+      list.disabled = true;
+      const cancel = button("wood sm", ["Cancel"], () => {
+        choice.replaceChildren(note);
+        list.disabled = false;
+        ask.focus({ preventScroll: true });
+      });
+      const accept = button("sm", [submit], () => book.act(order));
+      const prompt = el("small", "", { role: "status" }, question);
+      choice.append(el("div", "hq-confirm", {}, prompt, el("div", "hq-actions", {}, cancel, accept)));
+      cancel.focus({ preventScroll: true });
+    });
+  }
   for (const { player, joined } of members) {
     const status = joined ? "Employee" : "Invited";
     const own = book.me === player;
     const actions = mine
       ? [
-          confirm(joined ? "Remove" : "Withdraw", joined ? "Remove now" : "Withdraw now", () =>
-            book.act({ action: "dismiss", player, id, rev }),
+          confirm(
+            joined ? "Remove" : "Withdraw",
+            joined
+              ? "Remove " + nameOf(book, player) + " from the company?"
+              : "Withdraw the invitation to " + nameOf(book, player) + "?",
+            joined ? "Remove now" : "Withdraw now",
+            { action: "dismiss", player, id, rev },
           ),
         ]
       : own
-        ? [confirm("Leave company", "Leave now", () => book.act({ action: "leave", id }))]
+        ? [
+            confirm("Leave company", "Leave " + nameOf(book, founder) + "’s company?", "Leave now", {
+              action: "leave",
+              id,
+            }),
+          ]
         : [];
     list.append(person(book, player, status + (own ? " · You" : ""), ...actions));
   }
-  list.append(
-    el("small", "", {}, "Everyone on the roster can build. The founder holds the invitations."),
-    button("wood sm", ["My companies"], book.switchCompany),
-  );
-  return list;
+  return el("div", "hq-list", {}, list, choice, button("wood sm", ["My companies"], book.switchCompany));
 }
 
 export function invitees(book: Directory, hq: Headquarters, back: () => void) {
