@@ -2,6 +2,8 @@
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 
+import { testBrowser } from "../../../packages/kit/tools/browser.ts";
+
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null;
 const errMsg = (err: Record<string, unknown>): string =>
   typeof err.message === "string" ? err.message : JSON.stringify(err);
@@ -695,18 +697,11 @@ export async function launchChromium(
   height = 760,
   gpuArgs: readonly string[] = ["--use-angle=gl"],
 ): Promise<ProbeTab> {
-  const port = 9450 + Math.floor(Math.random() * 400);
-  const tmpRoot = shortTmpRoot();
-  const home = `${tmpRoot}/c-${port}-${process.pid}`;
-  mkdirSync(`${home}/config`, { recursive: true });
-  const browser = Bun.spawn(
-    [
-      "chromium",
-      "--headless=new",
-      // Silent: a test browser never plays the game's sounds on the desk it runs beside.
-      "--mute-audio",
-      `--remote-debugging-port=${port}`,
-      `--user-data-dir=${home}/profile`,
+  const { browser, port, home } = testBrowser({
+    engine: "chromium",
+    pipeErrors: true,
+    env: { ...process.env, TMPDIR: shortTmpRoot() },
+    args: [
       "--hide-scrollbars",
       ...gpuArgs,
       "--disable-renderer-backgrounding",
@@ -719,8 +714,7 @@ export async function launchChromium(
       "--enable-precise-memory-info",
       "about:blank",
     ],
-    { stdout: "ignore", stderr: "pipe", env: { ...process.env, TMPDIR: tmpRoot, XDG_CONFIG_HOME: `${home}/config` } },
-  );
+  });
   const stderrText = new Response(browser.stderr).text();
   const kill = (): void => {
     browser.kill();
@@ -1002,41 +996,21 @@ const BIDI_KEYS: Readonly<Record<string, string>> = {
 };
 
 export async function launchFirefox(width = 1280, height = 760, dpr = 1): Promise<ProbeTab> {
-  const port = 9900 + Math.floor(Math.random() * 80);
-  const tmpRoot = shortTmpRoot();
-  const home = `${tmpRoot}/f-${port}-${process.pid}`;
-  mkdirSync(`${home}/profile`, { recursive: true });
-  const prefs: Record<string, unknown> = {
-    "browser.shell.checkDefaultBrowser": false,
-    "datareporting.policy.dataSubmissionEnabled": false,
-    "toolkit.telemetry.reportingpolicy.firstRun": false,
-    "browser.aboutwelcome.enabled": false,
-    "app.update.enabled": false,
-    "extensions.update.enabled": false,
-    "dom.min_background_timeout_value": 4,
-    // Silent: sound is made as ever and played at nothing, so a test browser is never heard on the desk it runs beside.
-    "media.volume_scale": "0.0",
-    ...(dpr !== 1 ? { "layout.css.devPixelsPerPx": String(dpr) } : {}),
-  };
-  await Bun.write(
-    `${home}/profile/user.js`,
-    Object.entries(prefs)
-      .map(([k, v]) => `user_pref(${JSON.stringify(k)}, ${JSON.stringify(v)});`)
-      .join("\n"),
-  );
-  const browser = Bun.spawn(
-    [
-      "firefox",
-      "--headless",
-      "--no-remote",
-      "--profile",
-      `${home}/profile`,
-      `--remote-debugging-port=${port}`,
-      `--width=${Math.round(width * dpr)}`,
-      `--height=${Math.round((height + 160) * dpr)}`,
-    ],
-    { stdout: "ignore", stderr: "pipe", env: { ...process.env, TMPDIR: tmpRoot } },
-  );
+  const { browser, port, home } = testBrowser({
+    engine: "firefox",
+    pipeErrors: true,
+    env: { ...process.env, TMPDIR: shortTmpRoot() },
+    prefs: {
+      "datareporting.policy.dataSubmissionEnabled": false,
+      "toolkit.telemetry.reportingpolicy.firstRun": false,
+      "browser.aboutwelcome.enabled": false,
+      "app.update.enabled": false,
+      "extensions.update.enabled": false,
+      "dom.min_background_timeout_value": 4,
+      ...(dpr !== 1 ? { "layout.css.devPixelsPerPx": String(dpr) } : {}),
+    },
+    args: [`--width=${Math.round(width * dpr)}`, `--height=${Math.round((height + 160) * dpr)}`],
+  });
   const stderrText = new Response(browser.stderr).text();
   const kill = (): void => {
     browser.kill();

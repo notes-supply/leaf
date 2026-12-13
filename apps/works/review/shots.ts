@@ -8,6 +8,8 @@
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 
+import { testBrowser } from "../../../packages/kit/tools/browser.ts";
+
 /** A step of a plan, as the kit's driver takes them; with what its `eval` is to say, a check. */
 export type Step = readonly unknown[];
 export type Checked = Step | readonly [Step, string];
@@ -106,28 +108,7 @@ export async function playShots(page: string, out: string, only: string, plan: r
     `(() => { const r = document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`;
 
   async function firefox(to: string): Promise<string[]> {
-    const port = 9500 + Math.floor(Math.random() * 300);
-    const profile = join(out, "firefox-profile");
-    rmSync(profile, { recursive: true, force: true });
-    mkdirSync(profile, { recursive: true });
-    // Focus as in a window a player has in front of them, and the page's own pixels whatever the desktop's text scale.
-    const prefs = {
-      "focusmanager.testmode": true,
-      "ui.textScaleFactor": 100,
-      "browser.shell.checkDefaultBrowser": false,
-      // Silent: sound is made as ever and played at nothing, so a test browser is never heard on the desk it runs beside.
-      "media.volume_scale": "0.0",
-    };
-    await Bun.write(
-      join(profile, "user.js"),
-      Object.entries(prefs)
-        .map(([k, v]) => `user_pref(${JSON.stringify(k)}, ${JSON.stringify(v)});`)
-        .join("\n"),
-    );
-    const browser = Bun.spawn(
-      ["firefox", "--headless", "--no-remote", "--profile", profile, `--remote-debugging-port=${port}`],
-      { stdout: "ignore", stderr: "ignore" },
-    );
+    const { browser, port, home } = testBrowser({ engine: "firefox", prefs: { "focusmanager.testmode": true } });
     const said: string[] = [];
     try {
       const ws = await (async (): Promise<WebSocket> => {
@@ -235,7 +216,7 @@ export async function playShots(page: string, out: string, only: string, plan: r
     } finally {
       browser.kill();
       await browser.exited;
-      rmSync(profile, { recursive: true, force: true });
+      rmSync(home, { recursive: true, force: true });
     }
     return said;
   }

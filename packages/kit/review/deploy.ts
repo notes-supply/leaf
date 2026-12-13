@@ -2,6 +2,8 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 
+import { testBrowser } from "../tools/browser.ts";
+
 const tmp = process.env["TMPDIR"] ?? join(homedir(), ".cache");
 const root = join(import.meta.dir, "..", "..", "..");
 
@@ -119,21 +121,10 @@ function serve(c: Case) {
   return { server, seen };
 }
 
-const port = 9400 + Math.floor(Math.random() * 400);
-const home = join(tmp, `leaf-deploy-${port}-${process.pid}`);
-const browser = Bun.spawn(
-  [
-    "chromium",
-    "--headless=new",
-    // Silent: a test browser never plays the game's sounds on the desk it runs beside.
-    "--mute-audio",
-    `--remote-debugging-port=${port}`,
-    `--user-data-dir=${home}/profile`,
-    "--disable-extensions",
-    "about:blank",
-  ],
-  { stdout: "ignore", stderr: "ignore", env: { ...process.env, XDG_CONFIG_HOME: `${home}/config` } },
-);
+const { browser, home, port } = testBrowser({
+  engine: "chromium",
+  args: ["--disable-extensions", "about:blank"],
+});
 process.on("exit", () => {
   browser.kill();
   rmSync(home, { recursive: true, force: true });

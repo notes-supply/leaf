@@ -79,6 +79,7 @@ import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSyn
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import { testBrowser } from "../../../packages/kit/tools/browser.ts";
 import { type Asked, framesNotAsPlayers, notAsPlayers, type PlayerFacts, stateOf } from "./as-players.ts";
 import type { Recording } from "./record.ts";
 
@@ -284,21 +285,8 @@ async function startBrowser(): Promise<{
   stop: () => Promise<void>;
 }> {
   const dir = mkdtempSync(join(tmpdir(), "real-firefox-run-"));
-  const profile = join(dir, "profile");
   const run = join(dir, "run");
-  mkdirSync(profile);
   mkdirSync(run, { mode: 0o700 });
-  // Keep the desktop's text scale out of the requested pixel ratio, even in a sway of our own.
-  writeFileSync(
-    join(profile, "user.js"),
-    [
-      `user_pref("layout.css.devPixelsPerPx", "${dpr}.0");`,
-      'user_pref("ui.textScaleFactor", 100);',
-      'user_pref("browser.shell.checkDefaultBrowser", false);',
-      // Silent: sound is made as ever and played at nothing, so a test browser is never heard on the desk it runs beside.
-      'user_pref("media.volume_scale", "0.0");',
-    ].join("\n"),
-  );
   writeFileSync(
     join(dir, "sway.cfg"),
     [
@@ -331,21 +319,23 @@ async function startBrowser(): Promise<{
     if (socket === null)
       throw new Error("Sway never opened its display: is sway installed, and the render node right (RENDER)?");
     const profiled = process.env.PROFILE;
-    firefox = Bun.spawn(
-      ["firefox", "--kiosk", "--no-remote", "--profile", profile, "--remote-debugging-port=0", "about:blank"],
-      {
-        // The display by its socket's whole path: a client takes one as it is.
-        env: envWith({
-          WAYLAND_DISPLAY: socket,
-          MOZ_ENABLE_WAYLAND: "1",
-          ...(profiled === undefined ? {} : profilerEnv(profiled)),
-        }),
-        stdout: "ignore",
-        stderr: "ignore",
-      },
-    );
+    const launched = testBrowser({
+      engine: "firefox",
+      kiosk: true,
+      root: dir,
+      port: 0,
+      prefs: { "layout.css.devPixelsPerPx": `${dpr}.0` },
+      args: ["about:blank"],
+      // The display by its socket's whole path: a client takes one as it is.
+      env: envWith({
+        WAYLAND_DISPLAY: socket,
+        MOZ_ENABLE_WAYLAND: "1",
+        ...(profiled === undefined ? {} : profilerEnv(profiled)),
+      }),
+    });
+    firefox = launched.browser;
     // Let Firefox bind a free port and read it from this profile only.
-    const server = Bun.file(join(profile, "WebDriverBiDiServer.json"));
+    const server = Bun.file(join(launched.profile, "WebDriverBiDiServer.json"));
     for (let k = 0; k < 120 && firefox.exitCode === null; k++) {
       const info: unknown = await server.json().catch(() => null);
       const port = typeof info === "object" && info !== null && "ws_port" in info ? info.ws_port : null;

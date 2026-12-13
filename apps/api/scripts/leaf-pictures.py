@@ -53,7 +53,8 @@ def driver_key(engines):
     for part in (str(engines), read("bun", "--revision"), os.getenv("RENDER", ""), os.getenv("DRIVE_ANGLE", ""),
                  *(read(browser, "--version") for browser in engines)):
         h.update(part.encode() + b"\0")
-    for src in (Path(__file__), REVIEW / "real-firefox.ts", ROOT / "packages/kit/tools/drive.ts"):
+    for src in (Path(__file__), REVIEW / "real-firefox.ts", ROOT / "packages/kit/tools/drive.ts",
+                ROOT / "packages/kit/tools/browser.ts"):
         h.update(src.read_bytes())
     h.update(subprocess.check_output(["bun", "build", "--target=bun", PLAN], cwd=ROOT))
     return h

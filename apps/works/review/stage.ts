@@ -4,6 +4,8 @@ import { fits, yardNeeds } from "@sequoia-leaf/country";
 import type { Yard } from "@sequoia-leaf/factory";
 import type { Site, World } from "@sequoia-leaf/world";
 
+import { freePort } from "../../../packages/kit/tools/browser.ts";
+
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null;
 
 /** Stages on the play server at `base`: the game's ops, as Tester or as a member of the crowd named `as`. */
@@ -38,12 +40,7 @@ export async function placeHome(base: string, world: World, yard: Yard, as?: str
   throw new Error("No suitable home was available");
 }
 
-export function freePort(): number {
-  const probe = Bun.listen({ hostname: "127.0.0.1", port: 0, socket: { data: () => undefined } });
-  const port = probe.port;
-  probe.stop(true);
-  return port;
-}
+export { freePort };
 
 /** A play server on `site`'s pages; stopped by the returned function. */
 export async function serve(
