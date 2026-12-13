@@ -4,6 +4,7 @@ import { OUTPOST_TIERS, outpostPrice } from "@sequoia-leaf/factory";
 import { Clock, Effect, Metric } from "effect";
 import { HttpServerRequest } from "effect/http";
 import { HttpApiBuilder, HttpApiSchema } from "effect/http-api";
+import { SqlClient } from "effect/sql";
 
 import { Visits } from "../../activity/visits.ts";
 import { Allowances } from "../../allowance.ts";
@@ -27,6 +28,7 @@ import { type OutpostDone, outposts } from "../../world/outposts.ts";
 import { WorldRegions } from "../../world/regions.ts";
 import { Relays } from "../../world/relay.ts";
 import { Rides } from "../../world/rides.ts";
+import { worldSwitch } from "../../world/switch.ts";
 import { homes } from "../../world/take.ts";
 import { playingOf } from "./shared.ts";
 
@@ -52,6 +54,7 @@ const refusal = (code: string): (typeof REFUSALS)[number] => REFUSALS.find((r) =
 export const GameWorldHandlers = HttpApiBuilder.group(LeafApi, "gameWorld", (handlers) =>
   Effect.gen(function* () {
     const { worldOpen, worldOutposts } = yield* AppConfig;
+    const offered = worldSwitch(yield* SqlClient.SqlClient, "WORLD_OUTPOSTS", worldOutposts);
     const claims = yield* WorldClaims;
     const orders = yield* TownOrders;
     const names = yield* PlayerNames;
@@ -84,10 +87,10 @@ export const GameWorldHandlers = HttpApiBuilder.group(LeafApi, "gameWorld", (han
     const outpost = yield* outposts;
     /** The caller's outposts, the next one's price (none past the rules' last), and whether takes are open. */
     const myOutposts = (player: PlayerId) =>
-      Effect.map(claims.outpostsOf(player), (held) => ({
+      Effect.map(Effect.all([claims.outpostsOf(player), offered]), ([held, enabled]) => ({
         outposts: held.map(({ site, since }) => ({ site, since })),
         price: held.length < OUTPOST_TIERS.length ? outpostPrice(held.length) : null,
-        open: worldOutposts,
+        open: enabled,
       }));
     /** A take's or a giving up's answer: the caller's outposts after it, or why not. */
     const outpostAnswer = (player: PlayerId, done: OutpostDone) => {
@@ -174,7 +177,7 @@ export const GameWorldHandlers = HttpApiBuilder.group(LeafApi, "gameWorld", (han
         .handle("takeOutpost", ({ payload }) =>
           Effect.gen(function* () {
             yield* open;
-            if (!worldOutposts)
+            if (!(yield* offered))
               return yield* new OutpostRefused({ code: "outposts_shut", message: "Outposts are not offered yet" });
             const identity = yield* CurrentIdentity;
             const now = yield* Clock.currentTimeMillis;

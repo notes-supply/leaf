@@ -16,6 +16,7 @@ import { PlayStore } from "../play/store.ts";
 import { growInWorker } from "../workers/growing.ts";
 import { landsOf } from "./land.ts";
 import { WorldRegions } from "./regions.ts";
+import { worldSwitch } from "./switch.ts";
 
 /** The free homes the world keeps: homes a new yard fits, and estates the largest yards there are fit. */
 export const RESERVE = { homes: 40, estates: 4 } as const;
@@ -124,10 +125,11 @@ export class WorldGrowth extends Context.Service<
         return grew;
       }).pipe(Effect.orDie, one.withPermits(1));
       // Off, nothing looks by itself: a look is only one asked for (a test, a tool).
-      if (!worldOpen || !worldGrow) return WorldGrowth.of({ nudge: Effect.void, free, look });
+      if (!worldOpen) return WorldGrowth.of({ nudge: Effect.void, free, look });
       // One look at a time: a nudge while one is waiting is the same nudge.
       const asked = yield* Queue.dropping<void>(1);
-      const safely = look.pipe(
+      const enabled = worldSwitch(sql, "WORLD_GROW", worldGrow);
+      const safely = Effect.flatMap(enabled, (active) => (active ? look : Effect.succeed(0))).pipe(
         Effect.catchCause((cause) =>
           Effect.logError("The world could not grow a region (Leaf looks again later)", cause).pipe(
             Effect.andThen(Metric.update(worldGrowth.failed, 1)),

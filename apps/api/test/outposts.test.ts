@@ -569,6 +569,18 @@ describe("an outpost", () => {
     expect((await yardAt(one, bob))[0]).toBe(200);
   });
 
+  it("reads a switch on the next request and restores the deployment default", async () => {
+    const { leaf, seen, take } = open({ worldOutposts: true });
+    const set = (value: number | null) =>
+      leaf.query((sql) => sql`INSERT INTO world_switches(name, value, at) VALUES ('WORLD_OUTPOSTS', ${value}, ${T0})`);
+    expect((await seen()).my_outposts.open).toBe(true);
+    await set(0);
+    expect((await seen()).my_outposts.open).toBe(false);
+    expect(await answer(take(alice, gate))).toEqual([409, expect.objectContaining({ code: "outposts_shut" })]);
+    await set(null);
+    expect((await seen()).my_outposts.open).toBe(true);
+  });
+
   it("is not taken while outposts are shut, but one held is shown and may be given up", async () => {
     const o = open({ worldOutposts: false });
     const { leaf, take, giveUp, seen } = o;
