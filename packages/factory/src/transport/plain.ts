@@ -17,7 +17,7 @@ import { farDir, otherMouth, WAY_TURN } from "../tiles.ts";
 import { tunnelOf, type Wire, type Yard } from "../yard.ts";
 import { farOnTurn, farRoom } from "./farline.ts";
 import { clampedProg, clampedSlot, itemWant } from "./line.ts";
-import { clearTunnelSlot, type Delivery, sentAt, tunnelItem, tunnelProg } from "./shared.ts";
+import { clearTunnelSlot, type Delivery, sentAt, sentOver, tunnelItem, tunnelProg } from "./shared.ts";
 import { finishTunnel, lockTunnelNode, moveTunnelSlot, stepFarMouth, syncTunnelFromFar } from "./tunnel.ts";
 
 // ---------- carriers of one tile ----------
@@ -41,7 +41,8 @@ function splitOut(
     const outDir = (d + (WAY_TURN[first] ?? 0)) & 3;
     const to = toward(land, i, outDir);
     const side = (outDir + 2) & 3;
-    if (del.accepts(y, to, n, side, wire)) return handed(y, to, n, side, over, v, fromWait, wire, del, depth);
+    if (del.accepts(y, to, n, side, wire))
+      return sentOver(closed, handed(y, to, n, side, over, v, fromWait, wire, del, depth), over);
   }
   const turn = (y.turn[i] ?? 0) & 3;
   for (let w = 0; w < 3; w++) {
@@ -52,7 +53,7 @@ function splitOut(
     const side = (outDir + 2) & 3;
     if (!del.accepts(y, to, n, side, wire)) continue;
     y.turn[i] = ((y.turn[i] ?? 0) & ~3) | ((way + 1) % 3);
-    return handed(y, to, n, side, over, v, fromWait, wire, del, depth);
+    return sentOver(closed, handed(y, to, n, side, over, v, fromWait, wire, del, depth), over);
   }
   return -1;
 }

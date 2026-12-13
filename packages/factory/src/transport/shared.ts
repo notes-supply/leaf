@@ -187,6 +187,17 @@ export function sentAt(y: Yard, to: number, over: number, v: number, waited: boo
   return v <= ACROSS && waited && joinerLine(y, to, wire) ? arrivesAt(y, to, over, v, true, wire) : over;
 }
 
+/**
+ * How far past its edge a splitter or sorter, whose ways out `closed` shuts, says its thing went
+ * (`at`, where it was placed; -1 where refused): with another way out open, as far as it could have
+ * gone, since its next thing may go there, and one the way it chose cannot take that far goes on to
+ * the next way, as at every grade and whichever way the tick steps it.
+ */
+export function sentOver(closed: number, at: number, over: number): number {
+  const open = ~closed & 7;
+  return at < 0 || (open & (open - 1)) === 0 ? at : over;
+}
+
 /** Whether `to` is a joiner, or a carrier whose room a joiner's line pulled up this tick (`Wire.nodePulled`). */
 export function joinerLine(y: Yard, to: number, wire: Wire): boolean {
   if (to < 0) return false;

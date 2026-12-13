@@ -22,6 +22,7 @@ import {
   MAX_DEPTH,
   merges,
   pulledOn,
+  sentOver,
   SINGLES,
   tunnelItem,
   tunnelProg,
@@ -101,17 +102,6 @@ function giveMerging(
   const at = intoMerging(y, to, n, side, over, v, fromWait, wire, del, depth);
   if (at >= 0) del.hand(y, to, n, side, over, v, fromWait, wire, depth);
   return at;
-}
-
-/**
- * How far past its edge a splitter or sorter, whose ways out `closed` shuts, says its thing went
- * (`at`, where `give` placed it; -1 where refused): with another way out open, as far as it could have
- * gone, since its next thing may go there, and one the way it chose cannot take that far goes on to
- * the next way, as at every grade.
- */
-function sentOver(closed: number, at: number, over: number): number {
-  const open = ~closed & 7;
-  return at < 0 || (open & (open - 1)) === 0 ? at : over;
 }
 
 function routeSplitter(
