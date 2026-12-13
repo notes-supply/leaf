@@ -31,7 +31,7 @@ class Storage {
     riders: 0,
     marks: 0,
   };
-  readonly marks = [0, 0];
+  readonly marks: number[] = [];
   readonly hedges: number[] = [];
   readonly bushes: number[] = [];
   depth = 0;

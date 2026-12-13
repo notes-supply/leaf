@@ -166,6 +166,7 @@ interface Held {
 }
 /** A program and the marks it draws. */
 interface Pass {
+  readonly slot: number;
   readonly p: WebGLProgram;
   readonly held: readonly [Held, Held];
   /** The marks last sent (the list, and its floats), and which of the two buffers holds them. */
@@ -224,11 +225,13 @@ function make(gl: WebGL2RenderingContext, use: MarksUse): Made {
     programs.set(gl, shared);
   }
   const { corners } = shared;
-  const pass = (p: WebGLProgram): Pass => {
+  // Two buffers per pass, two passes per use. Only the corners are shared.
+  const first = use === "live" ? 0 : 4;
+  const pass = (p: WebGLProgram, slot: number): Pass => {
     const sent = { marks: null, v: new Float32Array(0), at: 0 as const };
-    return { p, held: [held(gl, p, corners), held(gl, p, corners)], sent };
+    return { p, slot, held: [held(gl, p, corners), held(gl, p, corners)], sent };
   };
-  const m: Made = { plain: pass(shared.plain), band: pass(shared.band), split: null };
+  const m: Made = { plain: pass(shared.plain, first), band: pass(shared.band, first + 2), split: null };
   const uses = made.get(gl) ?? new Map<MarksUse, Made>();
   uses.set(use, m);
   made.set(gl, uses);
@@ -288,7 +291,7 @@ function drawPass(
     else {
       const at = pass.sent.at === 0 ? 1 : 0;
       gl.bindBuffer(gl.ARRAY_BUFFER, pass.held[at].buf);
-      storage(gl).marks[at] = v.byteLength;
+      storage(gl).marks[pass.slot + at] = v.byteLength;
       gl.bufferData(gl.ARRAY_BUFFER, v, gl.DYNAMIC_DRAW);
       pass.sent = { marks, v, at };
     }
