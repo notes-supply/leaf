@@ -569,6 +569,22 @@ const routePlan =
     shot("route-card"),
   ];
 
+/**
+ * Tester at home with Coins: the finder, the mouse from the nearest gate's sign to its Take and pressed; and a moment
+ * later the view stepped in to the gate, the feed's "The outpost … is yours" note where it can be read.
+ */
+const takenPlan: Plan = (_w, shot) => [
+  pressExactly("Back to work"),
+  does("worksTownCard(-1)"),
+  wait(300),
+  does("worksFindOutpost()"),
+  wait(5_000),
+  ...pointTo("Take for"),
+  ["tapAt", "window.__button"],
+  wait(4_000),
+  shot("taken"),
+];
+
 /** A tile the page keeps as `window.__s.<which>[0]`, brought to the middle of the view (clear of a phone's bars), and where it lies on the screen. */
 const seamTile = (which: "seams" | "beds" | "forSale"): string =>
   `(() => { const t = window.__s.${which}[0]; return worksYardTileAt(t.x, t.y); })()`;
@@ -917,6 +933,12 @@ if (stagings.has("route")) {
     if (!isRecord(said) || typeof said.saltby !== "number") throw new Error(`no order: ${JSON.stringify(said)}`);
   });
 }
+if (stagings.has("taken"))
+  await shoot(site, "taken", takenPlan, async (base) => {
+    await stage(base, "works", [{ text: TESTER }]);
+    await takeHome(base);
+    await stage(base, "town", [{ coins: 1_000_000 }]);
+  });
 if (stagings.has("holding"))
   await shoot(site, "holding", holding(near, held), async (base) => {
     await stage(base, "works", [{ text: TESTER }]);
