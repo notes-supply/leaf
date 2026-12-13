@@ -1,10 +1,11 @@
-// leaf-dry: play_state works_lands -> yards unreadable outposts changed ore crystal sand salvage deadfall resin clay tar stone coal mostOne gatherers working unpowered blocked otherState stalled
+// leaf-dry: play_state works_lands -> yards unreadable outposts changed ore crystal sand salvage deadfall resin clay tar stone coal mostOne gatherers working unpowered blocked otherState aheadCarries aheadOther aheadNothing stalled
 // bun apps/api/test/bed-seams-dry-run.ts <database path>
 // An outpost's house's beds read back as seams (13-12, the lead; `Land.rich`), on a database opened read-only: only counts
 // leave (no player, no name, no id). For each held outpost: the tiles of its beds that are seams now, by thing, and the
 // most of one thing on one outpost. Then the gatherers standing on such a tile, and of those, the ones in trouble after
 // ten minutes (6,000 ticks) that were not in trouble on a copy whose beds stay ordinary: what a load would stop. Each
-// such gatherer's state as read (working, unpowered, blocked, or another).
+// such gatherer's state as read (working, unpowered, blocked, or another), and what is ahead of it: a piece that carries
+// (a belt and its like, which carry a load as any thing), another piece, or nothing.
 import { Database } from "bun:sqlite";
 
 import * as F from "@sequoia-leaf/factory";
@@ -55,6 +56,9 @@ const n = {
   unpowered: 0,
   blocked: 0,
   otherState: 0,
+  aheadCarries: 0,
+  aheadOther: 0,
+  aheadNothing: 0,
   stalled: 0,
 };
 
@@ -87,6 +91,12 @@ for (const { state } of db
       const state = y.outposts[k] === undefined ? undefined : F.status(y.outposts[k], i)?.state;
       if (state === "working" || state === "unpowered" || state === "blocked") n[state]++;
       else n.otherState++;
+      const p = y.outposts[k];
+      const next = p === undefined ? -1 : F.ahead(p, i);
+      const kind = next < 0 || p === undefined ? F.NONE : (p.kind[next] ?? F.NONE);
+      if (kind === F.NONE) n.aheadNothing++;
+      else if (F.carries(kind)) n.aheadCarries++;
+      else n.aheadOther++;
     }
   }
   if (on.every((tiles) => tiles.length === 0)) continue;
