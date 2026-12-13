@@ -9,11 +9,18 @@ name: Release
 on:
   push:
     branches: [main]
+  workflow_dispatch:
+    inputs:
+      rush:
+        type: boolean
+        description: Publish main now even during a hold
+        default: false
 
 permissions: {}
 
 jobs:
   publish:
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
@@ -27,6 +34,7 @@ jobs:
     env:
       IMAGE: ghcr.io/notes-supply/leaf
       ARTIFACT: oci://ghcr.io/notes-supply/manifests/leaf
+      RUSH: ${{ inputs.rush || false }}
     steps:
       # A run that waited behind a newer push, or a rerun of an old one, must not move the tag back.
       - name: Check that this commit is still the branch's head
@@ -34,6 +42,17 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          cat > "$RUNNER_TEMP/held" <<'SH'
+          set -eu
+          if [ "$RUSH" = true ]; then echo false; exit; fi
+          gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/heads/leaf-release-hold" \
+            --jq 'any(.[]; .ref == "refs/heads/leaf-release-hold")'
+          SH
+          held=$(bash "$RUNNER_TEMP/held")
+          if [ "$held" = true ]; then
+            echo "held=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
           head=$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_REF_NAME" --jq .sha)
           if [ "$head" = "$GITHUB_SHA" ]; then
             echo "publish=true" >> "$GITHUB_OUTPUT"
@@ -68,11 +87,15 @@ jobs:
               ':!apps/api/scripts/' ':!**/test/**' ':!**/review/**' ':!*.test.ts' \
               ':!.github/workflows/ci.yml' ':!.github/workflows/news.yml' \
               ':!.github/workflows/note.yml' ':!.github/workflows/infra.yml'; then
+            echo "retained=$previous" >> "$GITHUB_OUTPUT"
             echo "No runtime change since $previous. Leaving Leaf running." | tee -a "$GITHUB_STEP_SUMMARY"
           else
             # Unknown or older than the checkout window: publish as usual.
             echo "publish=true" >> "$GITHUB_OUTPUT"
           fi
+      - name: Retained signed release ${{ steps.changed.outputs.retained }}
+        if: steps.changed.outputs.retained
+        run: echo "No rollout needed."
       - if: steps.changed.outputs.publish
         name: Build and push the image
         id: image
@@ -124,9 +147,17 @@ jobs:
             echo "Signed $GITHUB_SHA. Leaving promotion to $head." | tee -a "$GITHUB_STEP_SUMMARY"
             exit 0
           fi
+          held=$(bash "$RUNNER_TEMP/held")
+          if [ "$held" = true ]; then
+            echo "held=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
           flux tag artifact "$ARTIFACT:$GITHUB_SHA" --tag "$GITHUB_REF_NAME"
           echo "promoted=true" >> "$GITHUB_OUTPUT"
           echo "Promoted $GITHUB_SHA as $signed, image $IMAGE@$DIGEST" | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Release held
+        if: steps.current.outputs.held || steps.promote.outputs.held
+        run: echo "Automatic promotion is on hold. Use ./leaf rush or ./leaf resume." >> "$GITHUB_STEP_SUMMARY"
       # Without it the cluster finds the release at its next poll, within ten minutes.
       - if: steps.promote.outputs.promoted
         name: Tell the cluster
