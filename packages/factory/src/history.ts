@@ -357,6 +357,7 @@ const REACH: { readonly [D in Name]?: (y: Yard, a: ActOf<D>) => readonly number[
   upgrade: inArea,
   turn: (y, a) => [tileOf(y, a), ...turnedTo(y, a)],
   clock: inArea,
+  clocks: inArea,
   paint: (y, a) => lineOf(y, tileOf(y, a)),
   side: one,
   sortBut: one,

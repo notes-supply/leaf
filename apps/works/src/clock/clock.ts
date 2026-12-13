@@ -9,6 +9,7 @@
  */
 import { asClock, type Clock, CLOCK_LEAST, CLOCK_MOST, SLOT_POINTS, slotsFor } from "@sequoia-leaf/factory";
 
+import type { Matched } from "./match.ts";
 import { asNumber, over, pair, plus, type Ratio, ratio, same, times } from "./ratio.ts";
 
 /** A piece's own pace, in percent. */
@@ -48,6 +49,8 @@ export interface Clocked {
   readonly gives: ((clock: Clock) => number) | null;
   /** How much of the last minute it worked, 0 to 1; null where none of it has been counted. */
   readonly worked: number | null;
+  /** What Match would set it to, or why it has nothing to set (`match.ts`). */
+  readonly match: Matched;
 }
 
 /** Whether the yard may set a clock one side of 100, and where it may not, the card of what opens it (null where nothing is said to). */
@@ -70,6 +73,13 @@ export interface ClockView {
    * let go, a field entered), never while one is made. Null where nothing may be set.
    */
   readonly set: ((clock: Clock) => void) | null;
+  /**
+   * Each piece its own clock, in the pieces' order, null for one left as it is: why the yard would not
+   * set them (whole or not at all, in the rules' words; null if it would), and the setting of them, as
+   * one change. Match's.
+   */
+  readonly refusalEach: (clocks: readonly (Clock | null)[]) => string | null;
+  readonly setEach: ((clocks: readonly (Clock | null)[]) => void) | null;
 }
 
 /** The slots the view's pieces use now. */
@@ -96,6 +106,23 @@ export function judge(v: ClockView, percent: Ratio): Verdict {
   if (clock === null) return { ok: false, why: null, needs: 0 };
   const why = v.refusal(clock);
   return why === null ? { ok: true, clock } : { ok: false, why, needs: slotsFor(clock) * v.pieces.length };
+}
+
+/**
+ * What a press of Match would do: each piece that waited set to what it did (`clocks`, in the pieces'
+ * order, null for one left as it is); or with none to set, why, by the piece that came nearest:
+ * counting still, never waited, or nothing arrived and nothing was taken.
+ */
+export type Matching =
+  { readonly is: "to"; readonly clocks: readonly (Clock | null)[] } | { readonly is: "counting" | "even" | "none" };
+
+export function matching(v: ClockView): Matching {
+  const clocks = v.pieces.map((p) =>
+    p.match.is === "to" && !same(p.match.clock, p.clock) ? asRules(p.match.clock) : null,
+  );
+  if (clocks.some((c) => c !== null)) return { is: "to", clocks };
+  const all = new Set(v.pieces.map((p) => p.match.is));
+  return { is: all.has("counting") ? "counting" : all.has("even") || all.has("to") ? "even" : "none" };
 }
 
 /** One thing's total a minute over the pieces. */

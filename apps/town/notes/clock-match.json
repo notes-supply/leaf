@@ -1,0 +1,10 @@
+{
+  "id": "clock-match",
+  "at": "2026-12-13T06:08Z",
+  "title": "match the clock to what it did",
+  "lines": [
+    "the Clock card has a Match button now. it sets each piece that waited in the last minute to the pace it actually kept.",
+    "a mill asking 50 a minute of a gatherer making 40 goes to 80%. it only lowers, so raising is still the slider's job.",
+    "works on a selection too, and one Undo puts it all back."
+  ]
+}

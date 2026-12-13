@@ -80,6 +80,14 @@ describe("what the page writes for an act", () => {
     { do: "namePrint", slot: 2, name: "" },
     { do: "turn", dir: 3, x: 47, y: 0 },
     { do: "clock", tiles: [12, 13], n: 5, d: 2 },
+    {
+      do: "clocks",
+      tiles: [12, 13],
+      each: [
+        { n: 5, d: 2 },
+        { n: 2, d: 3 },
+      ],
+    },
     { do: "paint", tint: 6, x: 2, y: 2 },
     { do: "paint", tint: 0, x: 2, y: 2 },
     { do: "paint", tint: 3, x: 2, y: 2, onto: "0h5c3g4e0o0y-1" },

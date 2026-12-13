@@ -32,6 +32,10 @@
 .clk-head > .k-label {
   flex: 1;
 }
+/* Match, at the end of the first group's rule: dimmed while it has nothing to set, and still pressed for why. */
+.clk-match[hidden] {
+  display: none;
+}
 .clk-what {
   min-width: 0;
   color: var(--k-dim);

@@ -243,6 +243,97 @@ describe("setting a clock", () => {
     expect(tries(1, 1)).toBe("That is its clock already");
     expect(tries(1, 2)).toBe("done");
   });
+  test("sets pieces each to its own clock in one command, whole or refused whole, and one Undo puts them all back", () => {
+    const y = yard(3);
+    const [a, b] = [machine(y, ASSEMBLER, 3, 14), machine(y, ASSEMBLER, 3, 20)];
+    const clocks = (): (F.Clock | null)[] => [a, b].map((i) => F.clockAt(y.holders, F.holderOf(y, i)));
+    const tries = (tiles: number[], each: F.Clock[]): string => {
+      const did = give(y, { id: `e${y.history.length}`, do: "clocks", tiles, each });
+      return "refused" in did ? did.why : "done";
+    };
+    // Together they would use 4 slots of 3: neither is set.
+    expect(
+      tries(
+        [a, b],
+        [
+          { n: 5, d: 2 },
+          { n: 3, d: 2 },
+        ],
+      ),
+    ).toBe("That uses 4 overclock slots. The yard has 3 free");
+    expect(clocks()).toEqual([null, null]);
+    expect(
+      tries(
+        [a, b],
+        [
+          { n: 3, d: 5 },
+          { n: 2, d: 3 },
+        ],
+      ),
+    ).toBe("done");
+    expect(clocks()).toEqual([
+      { n: 3, d: 5 },
+      { n: 2, d: 3 },
+    ]);
+    expect(
+      tries(
+        [a, b],
+        [
+          { n: 3, d: 5 },
+          { n: 2, d: 3 },
+        ],
+      ),
+    ).toBe("That is its clock already");
+    // A tile with no clock, a piece named twice, and a clock for each tile or none of it is read.
+    expect(
+      tries(
+        [a, F.at(y, 2, 2)],
+        [
+          { n: 1, d: 2 },
+          { n: 1, d: 2 },
+        ],
+      ),
+    ).toBe("There is nothing here with a clock");
+    expect(
+      tries(
+        [a, a],
+        [
+          { n: 1, d: 2 },
+          { n: 1, d: 3 },
+        ],
+      ),
+    ).toBe("There is nothing here with a clock");
+    expect(F.readCommand({ tick: 0, do: "clocks", tiles: [a, b], each: [{ n: 1, d: 2 }] })).toBeNull();
+    expect(F.readCommand({ tick: 0, do: "clocks", tiles: [a], each: [{ n: 1, d: 101 }] })).toBeNull();
+    // Each side of 100% is asked of the yard, as the clock command asks it.
+    y.open = { ...y.open, overclock: false };
+    expect(
+      tries(
+        [a, b],
+        [
+          { n: 1, d: 2 },
+          { n: 3, d: 2 },
+        ],
+      ),
+    ).toBe("Clocks above 100% are not unlocked yet");
+    y.open = { ...y.open, overclock: true, underclock: false };
+    expect(
+      tries(
+        [a, b],
+        [
+          { n: 1, d: 2 },
+          { n: 3, d: 2 },
+        ],
+      ),
+    ).toBe("Clocks below 100% are not unlocked yet");
+    y.open = { ...y.open, underclock: true };
+    expect(clocks()).toEqual([
+      { n: 3, d: 5 },
+      { n: 2, d: 3 },
+    ]);
+    must(y, { id: "u-each", do: "undo", entry: y.history.at(-1)?.id ?? "" });
+    expect(clocks()).toEqual([null, null]);
+  });
   test("sets a selection whole or refuses it whole, frees slots as clocks are lowered, pieces taken away and commands undone", () => {
     const y = yard(3);
     const [a, b] = [machine(y, ASSEMBLER, 3, 14), machine(y, ASSEMBLER, 3, 20)];

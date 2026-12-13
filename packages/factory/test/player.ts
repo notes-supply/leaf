@@ -254,9 +254,13 @@ export class Player {
         const made = (F.MADE_BY[y.kind[F.at(y, m.x, m.y)] ?? F.NONE] ?? [])
           .filter((r) => r.out < this.names.items)
           .map((r) => F.itemName(r.out));
-        // Or for a player told to name everything, now and then its clock set (`clocks.ts`): the same draws either way.
+        // Or for a player told to name everything, now and then its clock set (`clocks.ts`), by the command for
+        // one clock or the one that gives each tile its own: the same draws, and the same yard, either way.
         const r = this.r();
-        if (this.every && r >= 0.9) return { do: "clock", tiles: [F.at(y, m.x, m.y)], ...this.pick(CLOCKS) };
+        if (this.every && r >= 0.9) {
+          const [tiles, c] = [[F.at(y, m.x, m.y)], this.pick(CLOCKS)];
+          return r >= 0.95 ? { do: "clocks", tiles, each: [{ ...c }] } : { do: "clock", tiles, ...c };
+        }
         return { do: "recipe", item: r < 0.1 ? null : this.pick(this.r() < 0.7 ? made : things), ...m };
       }
       case 13: {

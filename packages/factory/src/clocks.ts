@@ -178,17 +178,43 @@ export const clockOpenedBy = (flag: "underclock" | "overclock"): Goal | null =>
  * when it would use more overclock slots than the yard has. A yard using more than it has (a clock
  * kept from before what gave its slots changed) keeps that, and may lower it, never raise it.
  */
-export function clocksRefusal(y: Yard, tiles: readonly number[], c: Clock): string | null {
-  const own = clockedOn(y, tiles);
-  if (own.length === 0) return "There is nothing here with a clock";
+export const clocksRefusal = (y: Yard, tiles: readonly number[], c: Clock): string | null =>
+  eachRefusal(
+    y,
+    clockedOn(y, tiles).map((i) => [i, c]),
+  );
+
+/**
+ * Why a yard may not set pieces each to a clock of its own (`asked`: a piece's own tile and its
+ * clock), or nothing if it may: the same rule as one clock for them all (`clocksRefusal`), counted
+ * over what they would use together, so they are set whole or refused whole.
+ */
+export function eachRefusal(y: Yard, asked: readonly (readonly [number, Clock])[]): string | null {
+  if (asked.length === 0) return "There is nothing here with a clock";
   const h = y.holders;
-  if (own.every((i) => sameClock(clockAt(h, holderOf(y, i)), c))) return "That is its clock already";
+  if (asked.every(([i, c]) => sameClock(clockAt(h, holderOf(y, i)), c))) return "That is its clock already";
   const used = slotsUsed(y);
-  const rest = used - own.reduce((n, i) => n + slotsFor(clockAt(h, holderOf(y, i))), 0);
-  const need = slotsFor(c) * own.length;
+  const rest = used - asked.reduce((n, [i]) => n + slotsFor(clockAt(h, holderOf(y, i))), 0);
+  const need = asked.reduce((n, [, c]) => n + slotsFor(c), 0);
   if (rest + need <= Math.max(y.open.slots, used)) return null;
   const free = Math.max(0, y.open.slots - rest);
   return `That uses ${need} overclock slot${need === 1 ? "" : "s"}. The yard has ${free} free`;
+}
+
+/**
+ * The pieces with a clock among some tiles, each with the clock asked for its tile (`each`, in the
+ * tiles' order), by its own tile, each once: null where a tile has no piece with a clock, or two
+ * tiles name one piece.
+ */
+export function eachOn(y: Yard, tiles: readonly number[], each: readonly Clock[]): [number, Clock][] | null {
+  const own = new Map<number, Clock>();
+  for (const [k, t] of tiles.entries()) {
+    const i = t >= 0 && t < y.kind.length ? pieceOf(y, t) : -1;
+    const c = each[k];
+    if (i < 0 || !c || own.has(i) || !hasClock(y.kind[i] ?? NONE) || holderOf(y, i) < 0) return null;
+    own.set(i, c);
+  }
+  return [...own];
 }
 
 /** The pieces with a clock on some tiles, each once, by its own tile. */
@@ -231,6 +257,12 @@ export function restoreClocks(y: Yard, asked: readonly (readonly [number, Clock 
 /** Sets the pieces with a clock on some tiles to it, all of them, once `clocksRefusal` has let it. */
 export function setClocks(y: Yard, tiles: readonly number[], c: Clock): void {
   for (const i of clockedOn(y, tiles)) setClock(y, i, c);
+  changed(y);
+}
+
+/** Sets pieces each to its own clock (`asked`: a piece's own tile and its clock), all of them, once `eachRefusal` has let it. */
+export function setEach(y: Yard, asked: readonly (readonly [number, Clock])[]): void {
+  for (const [i, c] of asked) setClock(y, i, c);
   changed(y);
 }
 

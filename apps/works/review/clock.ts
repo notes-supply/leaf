@@ -11,14 +11,16 @@
  * clock back to 100%, `card` and `marked` open a piece's card and the five mills', `open` presses a
  * piece's card for the clock's own and `back` goes back from it, `say` says what the section shows,
  * `beside` and `end` where its card stands and how it ends, `at` and `field` give places on it,
- * `another` and `pasted` stand copies.
+ * `another` and `pasted` stand copies; `run` runs the yard on tick by tick, `area` marks any area and
+ * asks for its Clock, `match` says how Match stands, and `undo` is Undo.
  */
 import * as F from "@sequoia-leaf/factory";
 import { fromLeaf } from "@sequoia-leaf/kit/purse.ts";
 
-import { CLOCK_BUTTON, CLOCK_ID, PERCENT_ID } from "../src/clock/names.ts";
+import { CLOCK_BUTTON, CLOCK_ID, MATCH_ID, PERCENT_ID } from "../src/clock/names.ts";
+import { noteTick } from "../src/counters.ts";
 import { S } from "../src/state.ts";
-import { aimAt, hold, markEnd, markOver, markStart, pickFrom, place, setTool, takeAway } from "../src/tools.ts";
+import { aimAt, hold, markEnd, markOver, markStart, pickFrom, place, setTool, takeAway, undo } from "../src/tools.ts";
 import { closeCard, openCard, openMarked, tileBox } from "../src/ui/card.ts";
 import { tileRef } from "../src/ui/refs.ts";
 import { AT, clocking, clockYard } from "../test/clock-yard.ts";
@@ -36,8 +38,13 @@ fromLeaf({ coins: 1_000_000, leaf: 0, version: 0 });
 const { page } = await import("../src/main.ts");
 const opened = await page;
 if (opened) installHandles(opened);
+/** The yard run on a tick, and the page's own counts noted of it, as the page's copy is run (`catch-up.ts`). */
+function tick(): void {
+  F.stepTo(S.world, S.world.tick + 1);
+  noteTick(S.world);
+}
 setInterval(() => {
-  if (!S.held) F.stepTo(S.world, S.world.tick + 1);
+  if (!S.held) tick();
 }, F.TICK_MS);
 
 type Named = "gatherer" | "mill" | "workshop" | "boiler";
@@ -112,6 +119,48 @@ Object.assign(window, {
       if (touch) byFinger();
       openMarked();
       settle();
+    },
+    /** Any area marked with Select, corner to corner, and its card asked for as the line's Clock button asks. */
+    area(x0: number, z0: number, x1: number, z1: number, touch = false): void {
+      closeCard();
+      window.works?.look((x0 + x1) / 2 + 5, (z0 + z1) / 2);
+      settle();
+      setTool("select");
+      markStart(x0, z0);
+      markOver(x1, z1);
+      markEnd();
+      if (touch) byFinger();
+      openMarked();
+      settle();
+    },
+    /** The yard run on so many ticks at once, each counted as the page counts its own, and the page brought up to date. */
+    run(ticks: number): void {
+      for (let k = 0; k < ticks; k++) tick();
+      settle();
+    },
+    /** How Match stands: there to press, dimmed with why as its title, or not there. */
+    match(): string {
+      settle();
+      const b = document.getElementById(MATCH_ID);
+      if (!b || b.hidden) return "no Match";
+      return b.classList.contains("off") ? `Match off: ${b.title}` : "Match on";
+    },
+    /** Undo, as its key does it: each named piece's clock after, and the boiler's gatherer's. */
+    undo(): string {
+      undo();
+      settle();
+      return this.clocks();
+    },
+    /** The clocks of the gatherer, the mill, the workshop, the boiler and the boiler's own gatherer, as the rules hold them. */
+    clocks(): string {
+      const at = [AT.gatherer, AT.mill, AT.workshop, AT.boiler, [6, 14]] as const;
+      return at.map((xz) => clockOf(tileOf(xz))).join(",");
+    },
+    /** What the section's fields say, in order. */
+    fields(): string {
+      settle();
+      const fields = [...document.querySelectorAll<HTMLInputElement>(".clk-field")];
+      return fields.map((f) => f.value || f.placeholder).join(" | ");
     },
     /** Sets the clock of a piece by the rules' command, as its card would: what it comes to. */
     set(name: Named, n: number, d: number): string {
