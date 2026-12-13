@@ -770,8 +770,12 @@ async function workshop(j: Journey): Promise<void> {
  * targets use the live canvas and the same art pixels as a pointer. */
 async function headquarters(j: Journey): Promise<void> {
   await putAway(j);
+  // A ride leaves the outpost card above the yard while the desktop frame resizes.
+  const close = button("Close", ".c-dock button");
+  if (await j.read(`Boolean(${close})`)) await j.press("Close", close);
+  await j.until("back at the home yard", `win.innerWidth===1920 && !${onMap} && win.worksPieces("Bench").length`);
   j.inside = false;
-  await j.read('(history.replaceState(null,"","?designs&interiors"),true)');
+  await j.read('(history.replaceState(null,"","?interiors"),true)');
   j.inside = true;
   const depot = await j.read('win.worksPieces("Depot")[0]');
   if (!isTile(depot)) throw Error("No Depot in the yard");
@@ -779,7 +783,9 @@ async function headquarters(j: Journey): Promise<void> {
     await bring(j, depot);
     const p = await j.point(tileAt(depot));
     await j.input("tap", p.x, p.y);
-    await j.press("Headquarters", button("Headquarters", ".k-info button"));
+    await j.until("Depot open", button("Headquarters", ".k-info.pinned button"));
+    await j.picture("hq-depot");
+    await j.press("Headquarters", button("Headquarters", ".k-info.pinned button"));
   };
   const walk = async (x: number, y: number) => {
     const p = await j.point(
@@ -886,6 +892,9 @@ async function headquarters(j: Journey): Promise<void> {
   await j.press("Back", button("Back", ".hq button"));
   await j.press("Leave", button("Leave", ".hq button"));
   await j.until("back in the yard", '!document.querySelector(".hq")');
+  j.inside = false;
+  await j.read('(history.replaceState(null,"",location.pathname),true)');
+  j.inside = true;
 }
 
 // Each key gets a fresh Town, yard and browser in its own CI job. Add an independent
