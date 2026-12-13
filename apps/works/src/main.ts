@@ -163,8 +163,9 @@ function sideLeft(): number {
       const r = e.getBoundingClientRect();
       return r.width > 0 ? [r.left] : [];
     }),
-    // A fixed column's own place, its slide (a `translate`, `index.html`) not counted.
-    ...(getComputedStyle(books).position === "fixed" ? [books.offsetLeft] : []),
+    // A fixed column's own place, its slide (a `translate`, `index.html`) not counted; none where the books are no box of
+    // their own (an upright phone's side column holds them: `display: contents`).
+    ...(books.offsetWidth > 0 && getComputedStyle(books).position === "fixed" ? [books.offsetLeft] : []),
   ];
   return Math.min(window.innerWidth, ...lefts);
 }
