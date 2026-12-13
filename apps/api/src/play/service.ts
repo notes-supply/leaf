@@ -336,7 +336,18 @@ export class Play extends Context.Service<
         });
 
       const now = () => clock.currentTimeMillisUnsafe();
-      const away = catchingUp({ catchups, store, coins, write, inSqlite, coded, nanos, now, pace: catchupPace });
+      const away = catchingUp({
+        catchups,
+        store,
+        coins,
+        roads: claims.towns,
+        write,
+        inSqlite,
+        coded,
+        nanos,
+        now,
+        pace: catchupPace,
+      });
       const afterAway = (job: Job, seen: Option.Option<StoredAt>) =>
         Effect.flatMap(away(job, seen), (went) =>
           went && job.lane.copy?.rev !== Option.getOrUndefined(seen)?.rev

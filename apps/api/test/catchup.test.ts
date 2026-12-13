@@ -404,7 +404,7 @@ describe("a cold Works home on its own land", () => {
       player: alice,
       guest: false,
       text: FACTORY.encode(yard),
-      land: { id, body },
+      lands: [{ id, body }],
       postcard: null,
       due: true,
       at: T0 + MINUTE,
@@ -416,7 +416,7 @@ describe("a cold Works home on its own land", () => {
     if (first.status !== "kept" || !first.further) throw new Error("Expected an unfinished slice");
     const resume = { ...ask, text: first.text };
     // Either a retained game or a retained land would let this invalid body pass.
-    expect(slice({ ...resume, land: { id, body: "{}" } })).toEqual({ status: "unreadable" });
+    expect(slice({ ...resume, lands: [{ id, body: "{}" }] })).toEqual({ status: "unreadable" });
     expect(slice(resume).status).toBe("kept");
   });
 
@@ -496,7 +496,7 @@ describe("a cold Works home on its own land", () => {
     try {
       const sliced = await run(1);
       expect(asks.length).toBeGreaterThan(2);
-      for (const ask of asks) expect(ask.land).toEqual({ id, body });
+      for (const ask of asks) expect(ask.lands).toEqual([{ id, body }]);
       const resumed = decode(asks[1]?.text, yard.land);
       if (!resumed) throw new Error("Unreadable slice");
       const row = holderOf(resumed, i);
@@ -576,7 +576,7 @@ describe("a cold Works home on its own land", () => {
     );
     release();
     await swept;
-    expect(asked.map((a) => a.land?.id)).toEqual([old.yard.land.id, moved.yard.land.id]);
+    expect(asked.map((a) => a.lands?.[0]?.id)).toEqual([old.yard.land.id, moved.yard.land.id]);
     const [row] = (await kept(leaf)).states;
     expect(row?.["rev"]).toBe(3);
     expect(decode(String(row?.["state"]), moved.yard.land)?.land.id).toBe(moved.yard.land.id);
@@ -598,7 +598,7 @@ describe("a cold Works home on its own land", () => {
     await leaf.dispose();
   });
 
-  it("leaves player opens and batches, hot copies, outposts and town routes on the serving thread", async () => {
+  it("sends a cold outpost to the worker while player jobs, hot copies and town routes stay local", async () => {
     const { yard, body, copy } = await running(39);
     const { asked, catchup, release } = asking();
     release();
@@ -620,7 +620,8 @@ describe("a cold Works home on its own land", () => {
     expect((await collect(leaf, owner(2), "collect")).status).toBe("done");
     clock.now += MINUTE;
     await sweep(leaf);
-    expect(asked).toHaveLength(0);
+    expect(asked.map((a) => a.player)).toEqual([owner(3)]);
+    expect(asked[0]?.lands).toHaveLength(2);
     expect((await kept(leaf)).states).toMatchObject(
       Array.from({ length: 4 }, () => ({ due_at: clock.now + TEND_AFTER })),
     );

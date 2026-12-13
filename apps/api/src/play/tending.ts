@@ -1,4 +1,11 @@
-import { type GameId, NO_POSTCARDS, type PlayerId, type Running, type Standing } from "@sequoia-leaf/core";
+import {
+  type GameId,
+  NO_POSTCARDS,
+  type PlayerId,
+  type Running,
+  type Standing,
+  type YardWay,
+} from "@sequoia-leaf/core";
 import { Context } from "effect";
 
 import { ctxOf, type Given, type Held, NOTHING_GIVEN, type Opened, type Played } from "./games.ts";
@@ -76,7 +83,8 @@ export interface TendAsked {
 export interface SliceAsked extends TendAsked {
   readonly id: number;
   readonly ms: number;
-  readonly land?: { readonly id: string; readonly body: string };
+  readonly lands?: readonly { readonly id: string; readonly body: string }[];
+  readonly between?: readonly YardWay[];
 }
 
 export type Sliced =
@@ -109,7 +117,11 @@ export function sliceOf(played: Played, held: Held, asked: SliceAsked): Sliced {
   const further = ran && held.run(running, from === null ? () => true : within(asked.ms));
   if (!ran && held.unposted() === null) return { status: "unchanged" };
   const keptAt = further ? (held.running(at)?.at ?? at) : at;
-  const game = held.open(ctxOf({ playerId: player, guest }, keptAt, 0, asked.room, given));
+  // Play runs the elapsed ticks on the old roads. A move changes lengths
+  // when the yard opens at the target, never at an intermediate save.
+  const opening =
+    !further && asked.between ? { ...given, world: { names: [], ways: [], between: asked.between } } : given;
+  const game = held.open(ctxOf({ playerId: player, guest }, keptAt, 0, asked.room, opening));
   const kept = left(played, held, game, game.text(), asked.text, given, player, guest, keptAt);
   return { status: "kept", stood, further, at: keptAt, from, running: held.running(at), ...kept };
 }
@@ -120,10 +132,10 @@ export function slicer(playedOf: (game: GameId) => Played): (asked: SliceAsked) 
   const kept = new Map<number, { readonly held: Held; readonly text: string }>();
   return (asked) => {
     const played = playedOf(asked.game);
-    // A land and the yard on it belong to this turn alone. A later turn can
-    // run on any worker from the saved text and the same immutable record.
-    if (asked.land) {
-      const bodies = new Map([[asked.land.id, asked.land.body]]);
+    // The home and its outposts belong to this turn alone. A later turn can
+    // run on any worker from the saved text and the same immutable records.
+    if (asked.lands) {
+      const bodies = new Map(asked.lands.map(({ id, body }) => [id, body]));
       const held = played.read(asked.text, asked.postcard, bodies, "once");
       return held === null ? { status: "unreadable" } : sliceOf(played, held, asked);
     }
