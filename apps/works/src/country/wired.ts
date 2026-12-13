@@ -652,10 +652,11 @@ function marksFor(w: World, grown: ReturnType<typeof countryWorld>, yards: boole
 function top(p: Painter, corner: Pt): void {
   const w = on.world;
   if (w === null) return;
-  // Everyone's carts on the roads to the towns, under the traps; then other members' traps, yours over them. The running
-  // yard's own (yours, or in a visit its owner's) from the yard as it runs, from the site it stands on.
+  // Everyone's carts on the roads, under the traps; then other members' traps, yours over them. The running state's own
+  // (yours, or in a visit its owner's) from the state as it runs, from the sites its yards stand on.
   const running = runningHome(w)?.id ?? null;
-  drawCarts(p, corner, Date.now(), running === null ? [] : ownCarts(S.home, running), running);
+  const sites = running === null ? [] : [running, ...S.home.outposts.flatMap((o) => (o.site === null ? [] : [o.site]))];
+  drawCarts(p, corner, Date.now(), running === null ? [] : ownCarts(S.home, running), sites);
   drawRiders(p, corner, clock(), aheadUntil(on.began));
   const t = "at" in on.trap ? standingTrap(w, on.trap.at) : seen(w, on.trap.ride, clock());
   const me = member();

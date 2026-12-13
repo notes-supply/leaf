@@ -147,6 +147,14 @@ describe("a route", () => {
     expect(half?.along).toBeCloseTo(((now?.along ?? 0) + (next?.along ?? 0)) / 2, 9);
   });
 
+  it("is on the player's postcard for everyone's map: from the outpost's site to the home, as long, with its carts and when they began", () => {
+    const { y } = player(9_000);
+    const r = route(y);
+    expect(F.postcard(y).carts).toEqual([
+      { from: SITE, length: 9_000, carts: r.carts, since: F.routeSince(y, r.since) },
+    ]);
+  });
+
   it("has its carts where the timetable says, and the same loads however its ticks are cut up and kept", () => {
     const { y } = player(240);
     const r = route(y);

@@ -5,8 +5,9 @@ export interface Postcard {
   readonly till: number;
   readonly sky?: readonly string[];
   readonly home?: true;
-  // A Works yard's cart routes to towns, for everyone's map of the world (Leaf reads them; the town does not).
-  readonly carts?: readonly TownCarts[];
+  // A Works player's cart routes, to towns and between their yards, for everyone's map of the world (Leaf reads them; the
+  // town does not).
+  readonly carts?: readonly RouteCarts[];
   // A Works yard's gifts to towns' orders, each by town, order and thing (Leaf tallies them), and the tier it has reached.
   readonly gifts?: readonly TownGifts[];
   readonly tier?: number;
@@ -27,9 +28,13 @@ export interface TownGifts {
   readonly gave: Readonly<Record<string, number>>;
 }
 
-// A route's carts to a town as the world's map draws them: the town by its place, the road's length in tiles, how many carts, and when they began on Leaf's clock (ms).
-export interface TownCarts {
-  readonly town: number;
+// A route's carts as the world's map draws them: the yard of its loading dock (`from`, an outpost's site; none for the
+// home), its far end (a town by its place, or `to`, the yard of its cart dock: an outpost's site, none for the home), the
+// road's length in tiles, how many carts, and when they began on Leaf's clock (ms).
+export interface RouteCarts {
+  readonly from?: number;
+  readonly town?: number;
+  readonly to?: number;
   readonly length: number;
   readonly carts: number;
   readonly since: number;
