@@ -11,7 +11,7 @@ import { Deferred, Effect, Schema } from "effect";
 
 import { WorldShown } from "../src/api/schemas.ts";
 import type { Settings } from "../src/config.ts";
-import { homeAlone } from "../src/play/catching.ts";
+import { ownYards } from "../src/play/catching.ts";
 import { Coins } from "../src/play/coins.ts";
 import { GAMES } from "../src/play/games.ts";
 import { mergeInto } from "../src/players/merge.ts";
@@ -489,14 +489,14 @@ describe("an outpost", () => {
     expect(road(moved, gate)).not.toBe(road(one, gate));
   });
 
-  it("held, keeps its yard off the catch-up worker, which is told no world: never told less there", async () => {
+  it("keeps its home eligible for a cold worker turn when a gate is taken", async () => {
     const o = open();
     await ready(o, alice, one);
     const before = (await stored(o.leaf, alice)).text;
-    expect(homeAlone(before, GAMES.works.needs(before))).toBeDefined();
+    expect(ownYards(before, GAMES.works.needs(before))).toBe(true);
     expect((await o.take(alice, gate)).status).toBe(200);
     const after = (await stored(o.leaf, alice)).text;
-    expect(homeAlone(after, GAMES.works.needs(after))).toBeUndefined();
+    expect(ownYards(after, GAMES.works.needs(after))).toBe(true);
   });
 
   it("is not given up while more routes join its owner's yards than the outposts left allow, in the rules' words", async () => {

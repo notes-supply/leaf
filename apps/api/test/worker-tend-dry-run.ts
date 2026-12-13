@@ -22,7 +22,7 @@ import homes from "../migrations/0059_world_homes.ts";
 import orders from "../migrations/0065_town_orders.ts";
 import townBuilt from "../migrations/0072_town_built.ts";
 import worldOutposts from "../migrations/0073_world_outposts.ts";
-import { CATCHUP_PACE, fitsHomeSlice, homeAlone } from "../src/play/catching.ts";
+import { CATCHUP_PACE, fitsHomeSlice, ownYards } from "../src/play/catching.ts";
 import { Coins } from "../src/play/coins.ts";
 import { yardEncoder } from "../src/play/copy.ts";
 import { type Bodies, ctxOf, GAMES, type Given, played } from "../src/play/games.ts";
@@ -41,6 +41,9 @@ const Header = Schema.Struct({
   format: Schema.Literal("worker-tend-v1"),
   regions: Schema.Array(Schema.Struct({ file: Schema.String })),
   tables: Schema.Struct({
+    world_outposts: Schema.optionalKey(
+      Schema.Array(Schema.Struct({ site: Schema.Int, player_id: PlayerUuid, taken_at: Schema.Int })),
+    ),
     world_homes: Schema.Array(Schema.Struct({ site: Schema.Int, player_id: PlayerUuid, moved_at: Schema.Int })),
     play_state: Schema.NonEmptyArray(
       Schema.Struct({
@@ -137,6 +140,7 @@ const snapshot = Effect.gen(function* () {
     Effect.gen(function* () {
       const regions = yield* sql`SELECT file FROM world_regions ORDER BY region`;
       const tables = {
+        world_outposts: yield* sql`SELECT site, player_id, taken_at FROM world_outposts`,
         world_homes: yield* sql`SELECT site, player_id, moved_at FROM world_homes`,
         play_state:
           yield* sql`SELECT player_id, game, rev, '' AS state, updated_at FROM play_state WHERE game = 'works' ORDER BY player_id`,
@@ -263,7 +267,7 @@ function sideBySide(ask: SliceAsked, bodies: Bodies, given: Given, turn: Turn) {
     const previous = slices > 1 ? worker.text : null;
     // If a later save outgrows the worker budget, Play reads that cut once locally
     // and finishes without any more save boundaries.
-    const localFinish = previous !== null && ask.land && !fitsHomeSlice(ask.land.body, worker);
+    const localFinish = previous !== null && ask.lands && !fitsHomeSlice(ask.lands, worker, ask.between);
     const step = turn({ ...ask, text: worker.text, postcard: worker.postcard, ms: localFinish ? Infinity : ms });
     if (step.status === "unreadable") throw new Error();
     if (step.status === "rests") worker.dueAt = null;
@@ -387,7 +391,14 @@ function transport(a: F.Yard, b: F.Yard) {
 
 const record = Schema.decodeUnknownSync(Schema.fromJsonString(Schema.Record(Schema.String, Schema.Unknown)));
 type Finished = Effect.Success<ReturnType<typeof finish>>;
-function diagnostic(start: string, clocked: boolean, a: Finished, b: Finished, previous: string | null) {
+function diagnostic(
+  lands: F.Lands,
+  start: string,
+  clocked: boolean,
+  a: Finished,
+  b: Finished,
+  previous: string | null,
+) {
   const version = Schema.decodeUnknownSync(Schema.Int)(record(start).v);
   const pieces = Math.round(keptPieces(a.yard).length / 100) * 100;
   const x = record(a.saved.text);
@@ -400,7 +411,7 @@ function diagnostic(start: string, clocked: boolean, a: Finished, b: Finished, p
     return xh.size !== yh.size || xh[key].subarray(0, n).some((v, i) => v !== yh[key][i]);
   });
   // Only a matching cut can tell us whether the discrepancy was visible before the next tick.
-  const reread = previous === null ? null : F.decode(previous, a.yard.land);
+  const reread = previous === null ? null : F.decode(previous, lands);
   return {
     clocked: Number(clocked),
     version,
@@ -429,8 +440,8 @@ const inspect = (home: Home, hour: boolean, totals: Totals, turn: Turn) =>
     const given = { awards, postcards: NO_POSTCARDS };
     const ids = GAMES.works.needs(text);
     const bodies = new Map(home.bodies);
-    const id = homeAlone(text, ids);
-    if (id === undefined) {
+    const accepted = ownYards(text, ids);
+    if (!accepted) {
       const shape = Option.getOrUndefined(shapeOf(text));
       if (shape?.routes?.length) totals.routes++;
       if (shape?.outposts?.length) totals.outposts++;
@@ -449,10 +460,15 @@ const inspect = (home: Home, hour: boolean, totals: Totals, turn: Turn) =>
       holders.den.subarray(0, holders.size).some((d) => d !== 0),
     );
     if (clocked) totals.clocked++;
-    if (id === undefined) return;
-    const body = bodies.get(id);
-    if (body === undefined) throw new Error();
-    if (!fitsHomeSlice(body, { text, postcard })) {
+    if (!accepted) return;
+    const records = ids.map((id) => {
+      const body = bodies.get(id);
+      if (body === undefined) throw new Error();
+      return { id, body };
+    });
+    const world = yield* (yield* WorldClaims).towns(player);
+    const between = ids.length > 1 ? world?.between : undefined;
+    if (!fitsHomeSlice(records, { text, postcard }, between)) {
       totals.overLimit++;
       return;
     }
@@ -469,7 +485,8 @@ const inspect = (home: Home, hour: boolean, totals: Totals, turn: Turn) =>
       at,
       due: true,
       ms: CATCHUP_PACE.sliceMs,
-      land: { id, body },
+      lands: records,
+      ...(between && { between }),
       awards: given.awards,
       room,
     };
@@ -477,7 +494,6 @@ const inspect = (home: Home, hour: boolean, totals: Totals, turn: Turn) =>
     // before assessing the worker's gifts, then leave the same snapshot for the next home.
     const sql = yield* SqlClient.SqlClient;
     yield* sql`SAVEPOINT home`;
-    const world = yield* (yield* WorldClaims).towns(player);
     const told =
       world === null ? given : { ...given, world: { ...world, orders: yield* (yield* TownOrders).told(at) } };
     const { worker, local, slices, previous } = sideBySide(ask, bodies, told, turn);
@@ -488,7 +504,7 @@ const inspect = (home: Home, hour: boolean, totals: Totals, turn: Turn) =>
     yield* sql`ROLLBACK TO home`;
     yield* sql`RELEASE home`;
     if (compare(totals.differences, a.saved, b.saved))
-      totals.diagnostics.push(diagnostic(text, clocked, a, b, previous));
+      totals.diagnostics.push(diagnostic(lands, text, clocked, a, b, previous));
     totals.compared++;
   });
 
