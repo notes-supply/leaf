@@ -1,56 +1,42 @@
 #!/usr/bin/env bash
-# ssh blackbox "ssh sequoia 'bash -s -- [minutes]'" < apps/api/scripts/world-watch.sh
-# Opening day at a glance, over the last `minutes` (default 15): homes held; claims, moves, give-ups and rides by result;
-# pages that found no free home fitting their member's yard; `catching_up` answers; the work of keeping yards live; and
-# Leaf's own health beside them (docs/opening-the-world.md says what each means and when to close the world again).
-# Read-only: it asks the server's Prometheus (sequoia-monitor) and nothing else, and names no player.
-set -u
-w=${1:-15}
-p=$(docker ps --format '{{.Names}}' | grep -i prometheus | head -1)
-[ -n "$p" ] || { echo "no Prometheus container on this server"; exit 1; }
-
-# Each series of a query as "labels value", one a line; "-" where the query has none.
-q() {
-  local out
-  out=$(docker exec "$p" wget -qO- --post-data="query=$1" "http://localhost:9090/api/v1/query" 2>/dev/null |
-    grep -o '"metric":{[^}]*},"value":\[[^]]*\]' |
-    sed -E 's/"metric":\{([^}]*)\},"value":\[[^,]*,"([^"]*)"\]/\1 \2/; s/"([a-z_]+)":"([^"]*)"/\1=\2/g; s/,/ /g')
-  if [ -z "$out" ]; then echo "  -"; else echo "$out" | awk '{ v = $NF; $NF = ""; printf "  %-40s %s\n", ($0 == "" ? "(all)" : $0), v }'; fi
+# Read thasus metrics in Apollo's Mimir, including pods replaced during the window.
+set -euo pipefail
+minutes=${1:-15}
+[[ $# -le 1 && $minutes =~ ^[1-9][0-9]{0,2}$ ]] || { echo "usage: $0 [minutes, 1-999]" >&2; exit 2; }
+source='cluster="thasus",job="leaf"'
+window="[${minutes}m]"
+query=
+# One time and one trip to Mimir for the whole report. Preserve a row's name through aggregation.
+row() {
+  query+="${query:+ or }label_replace(($2), \"reading\", \"$1\", \"\", \"\")"
 }
-r="[${w}m]"
-# A counter's first count is not in increase() (it has no sample before it), so the world's counters are shown both ways:
-# over the window, and in all since Leaf last started.
+row scrape "max(up{$source})"
+row homes "max(leaf_world_homes{$source})"
+row regions "max(leaf_world_regions{$source})"
+for name in claims give_ups rides outpost_takes nowhere growth_failed; do
+  counter="leaf_world_${name}_total{$source}"
+  row "$name" "round(sum by (result) (increase($counter$window)))"
+  # A first event before the first scrape is invisible to increase().
+  row "${name}_since_start" "sum by (result) ($counter)"
+done
+row catching_up "round(sum by (route) (increase(http_requests_total{$source,status=\"202\"}$window)))"
+row world_errors "round(sum by (route,status) (increase(http_requests_total{$source,route=~\"/v1/game/world.*\",status=~\"5..\"}$window)))"
+row cores "sum by (kind) (rate(leaf_play_job_seconds_sum{$source,kind=~\"keep|tend\",phase!=\"queue\"}$window))"
+row simulations_per_second "sum by (kind) (rate(leaf_play_job_seconds_count{$source,kind=~\"keep|tend\",phase=\"simulation\"}$window))"
+row overdue_seconds "max by (game) (leaf_play_overdue_seconds{$source})"
+row event_loop_p99_seconds "max(leaf_event_loop_delay_p99_seconds{$source})"
+row rss_MiB "round(max(process_resident_memory_bytes{$source}) / 1048576)"
+row current_MiB "round(max(leaf_container_memory_current_bytes{$source}) / 1048576)"
+row limit_MiB "round(max(leaf_container_memory_limit_bytes{$source}) / 1048576)"
+row boot_peak_MiB "round(max by (pod) (max_over_time(leaf_container_memory_peak_bytes{$source}$window)) / 1048576)"
+row alerts 'count by (alertname) (ALERTS{cluster="thasus",alertstate="firing",alertname=~"Leaf.*"})'
 
-echo "Leaf's world, the last $w minutes, at $(date -u +%H:%M) UTC"
-echo "homes held now:"
-q 'leaf_world_homes'
-echo "claims by result (held a first home, moved, again the same site, or the refusal):"
-q "sum by (result) (round(increase(leaf_world_claims_total$r)))"
-echo "  since Leaf started:"
-q "sum by (result) (leaf_world_claims_total)"
-echo "give-ups by result:"
-q "sum by (result) (round(increase(leaf_world_give_ups_total$r)))"
-echo "  since Leaf started:"
-q "sum by (result) (leaf_world_give_ups_total)"
-echo "rides sent by result:"
-q "sum by (result) (round(increase(leaf_world_rides_total$r)))"
-echo "  since Leaf started:"
-q "sum by (result) (leaf_world_rides_total)"
-echo "pages that found no free home fitting their member's yard:"
-q "sum(round(increase(leaf_world_nowhere_total$r)))"
-echo "  since Leaf started:"
-q "sum(leaf_world_nowhere_total)"
-echo "catching_up answers (202), by route:"
-q "sum by (route) (round(increase(http_requests_total{service=\"sequoia-leaf\",status=\"202\"}$r)))"
-echo "world routes answered 5xx, by route and status:"
-q "sum by (route, status) (round(increase(http_requests_total{service=\"sequoia-leaf\",route=~\"/v1/game/world.*\",status=~\"5..\"}$r)))"
-echo "keeping yards live: cores spent (the queue's wait left out), and keeps a second:"
-q "sum(rate(leaf_play_job_seconds_sum{kind=\"keep\",phase!=\"queue\"}$r))"
-q "sum(rate(leaf_play_job_seconds_count{kind=\"keep\",phase=\"simulation\"}$r))"
-echo "longest overdue tend, seconds, by game:"
-q 'max by (game) (leaf_play_overdue_seconds)'
-echo "event loop delay p99 now, seconds; resident memory, MB:"
-q 'max(leaf_event_loop_delay_p99_seconds)'
-q 'max(process_resident_memory_bytes{service="sequoia-leaf"}) / 1e6'
-echo "Leaf's alerts firing:"
-q 'ALERTS{alertstate="firing",alertname=~"Leaf.*"}'
+path=/api/v1/namespaces/monitoring/services/http:mimir:9009/proxy/prometheus/api/v1/query
+echo "Leaf on thasus, $minutes min to $(date -u +%H:%M) UTC. Only sampled series are shown."
+kubectl --context apollo --request-timeout=20s get --raw "$path?query=$(jq -rn --arg q "$query" '$q|@uri')" |
+  jq -er '
+    if .status != "success" or (.warnings | length) > 0 then error("Incomplete metrics query") else .data.result end
+    | if any(.[]; .metric.reading == "scrape" and .value[1] == "1") then . else error("No healthy Leaf scrape") end
+    | sort_by(.metric.reading, .metric.result, .metric.pod)[]
+    | [.metric.reading, (.metric | .result, .kind, .game, .route, .status, .pod, .alertname), .value[1]]
+    | map(select(. != null)) | @tsv'
