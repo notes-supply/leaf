@@ -1,4 +1,4 @@
-// bun apps/api/test/load/post-stage.ts <new fixture file> [scale 1|3] [routes 0|12|15|24]
+// bun apps/api/test/load/post-stage.ts <new fixture file> [scale 1|3] [routes 0|12|15|24] [town]
 // Only synthetic data. Build separately so creating four lands cannot inflate the service peak.
 import { existsSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -7,6 +7,7 @@ import { landOr } from "@sequoia-leaf/country";
 import { gateRule, gateSeams, worldSiteGround } from "@sequoia-leaf/country/world";
 import * as F from "@sequoia-leaf/factory";
 import { keptPieces } from "@sequoia-leaf/factory/cells.ts";
+import { push, WAITING } from "@sequoia-leaf/factory/kinds/rings.ts";
 import { running } from "@sequoia-leaf/factory/test/running.ts";
 import * as W from "@sequoia-leaf/world";
 import { readGrey } from "@sequoia-leaf/world/png";
@@ -274,7 +275,7 @@ function attach(y: F.Yard, ends: Parameters<typeof F.joinYards>[1], length: numb
   r.carts = F.cartsMost(length);
   if (r.carts !== 60 || length !== r.length) throw Error("cart limit");
 }
-async function stage(scale: number, n: number) {
+async function stage(scale: number, n: number, town: boolean) {
   const gates = n ? gatesOf() : [];
   const target = 4836 * scale;
   const trimmed = n ? (n === 24 ? 23 : n === 15 ? 22 : 21) : 0;
@@ -312,6 +313,7 @@ async function stage(scale: number, n: number) {
   if (n) {
     for (let a = start - 1; a < x - 1; a += 6) for (let b = 2; b <= 48; b += 8) put(y, F.PYLON, a, b);
     for (let a = 1; a < start; a += 8) put(y, F.PYLON, a, h + 2);
+    if (town) put(y, F.LOADING, 39, h + 5);
     const left = target - count(y);
 
     if (left < 0) throw Error("short " + left);
@@ -329,14 +331,37 @@ async function stage(scale: number, n: number) {
     F.stepTo(y, y.tick + 8000);
     if (y.routes.length !== n || y.routes.some((r) => !r.sizes.slice(1, 61).some(Boolean))) throw Error("empty fleet");
   }
+  if (town) {
+    // Load the cart under the last order. Play refreshes the world on arrival at the target.
+    y.towns = {
+      ...y.towns,
+      names: ["Town"],
+      ways: [2600],
+      orders: [{ n: 1, want: F.untally({ pipe: 1600 }, 1600), cap: F.untally({ pipe: 400 }, 400), last: [] }],
+      builds: [[F.item("tarmac")]],
+    };
+    const why = F.sendToTown(y, null, (h + 5) * y.land.w + 39, 0);
+    if (why) throw Error(why);
+    const route = need(y.routes.at(-1));
+    route.carts = F.cartsMost(route.length);
+    F.stepTo(y, route.since - 1);
+    push(route, WAITING, F.item("pipe"));
+    push(route, WAITING, F.item("tarmac"));
+  }
   return save(y, bodies);
 }
 
 if (import.meta.main) {
-  const [path, s = "1", r = "12"] = process.argv.slice(2);
-  if (!path || existsSync(path) || !["1", "3"].includes(s) || !["0", "12", "15", "24"].includes(r))
+  const [path, s = "1", r = "12", trade] = process.argv.slice(2);
+  if (
+    !path ||
+    (trade !== undefined && (trade !== "town" || r === "0")) ||
+    existsSync(path) ||
+    !["1", "3"].includes(s) ||
+    !["0", "12", "15", "24"].includes(r)
+  )
     throw Error("Expected unused file name, scale (1 or 3) and routes (0, 12, 15 or 24)");
-  const yard = await stage(Number(s), Number(r));
+  const yard = await stage(Number(s), Number(r), trade === "town");
   await Bun.write(path, JSON.stringify([yard, ...(await neighbours())]));
 }
 
