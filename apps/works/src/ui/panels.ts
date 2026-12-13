@@ -55,14 +55,14 @@ import {
   wantsIn,
   wantsOrder,
 } from "./goal.ts";
-import { feed } from "./notes.ts";
+import { feed, inYard, noticeBook } from "./notes.ts";
 import { $, button, iconButton, shows, wantWords, yardIcon } from "./parts.ts";
 import { researchHooks, researchScreen } from "./research.ts";
 import { given, gives as rewards, needsOf, type Next, nextUp, nextWords, researchOpen, tierOpen } from "./standing.ts";
 import { beginButton, tierHooks, tierScreen } from "./tier.ts";
 import { sheet, sheetIcon, sheetTitle } from "./views.ts";
 
-export type PanelId = "orders" | "board" | "tier" | "research" | "depot" | "power";
+export type PanelId = "notices" | "orders" | "board" | "tier" | "research" | "depot" | "power";
 
 /** What the panels ask of the rest of the screen. */
 export const panelHooks: {
@@ -73,6 +73,7 @@ export const panelHooks: {
 
 /** What each panel is called: the tier's screen, by the tier. */
 const TITLES: Record<PanelId, () => string> = {
+  notices: () => "Notices",
   orders: () => "Orders",
   board: () => "Top yards",
   tier: () => tierName(S.world.open.tier),
@@ -523,6 +524,7 @@ function powerBook(_art: Art, body: HTMLElement): () => void {
 
 /** Each panel's builder: from its body and what it holds while it is open (`life`), how to bring it up to date. */
 const BUILD: Record<PanelId, (art: Art, body: HTMLElement, life: Scope) => () => void> = {
+  notices: (_art, body) => noticeBook(body, closePanel),
   orders,
   board,
   tier: (_art, body) => tierScreen(body),
@@ -531,6 +533,7 @@ const BUILD: Record<PanelId, (art: Art, body: HTMLElement, life: Scope) => () =>
   power: powerBook,
 };
 const HEAD: Record<PanelId, () => Node> = {
+  notices: () => icon("mail"),
   orders: () => yardIcon("orders"),
   board: () => yardIcon("board"),
   tier: () => yardIcon("projects"),
@@ -539,7 +542,7 @@ const HEAD: Record<PanelId, () => Node> = {
   power: () => yardIcon("bolt"),
 };
 /** The panels that are a full sheet on a phone: each is a screen of its own, with rows to tap. */
-const FULL: ReadonlySet<PanelId> = new Set<PanelId>(["tier", "research"]);
+const FULL: ReadonlySet<PanelId> = new Set<PanelId>(["tier", "research", "notices"]);
 
 /** The panel open: how it is brought up to date, and what it holds while it is open (a Swap waiting for its second press), closed as it shuts or another opens. */
 let open: { readonly refresh: () => void; readonly life: Scope } | null = null;
@@ -619,6 +622,7 @@ export function togglePanel(id: PanelId): void {
 }
 
 export function refreshPanel(): void {
+  if (S.panel === "notices" && !inYard()) return closePanel();
   open?.refresh();
 }
 

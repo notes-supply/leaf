@@ -377,9 +377,10 @@ for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"] as const)
     void (stopping.now?.() ?? Promise.resolve()).finally(() => process.exit(130));
   });
 
+type MouseStep = "tapAt" | "hoverAt" | "downAt" | "moveAt" | "upAt";
 type CostStep =
   | ["size", number, number, number]
-  | ["eval" | "shot" | "tapAt" | "hoverAt" | "click" | "key", string]
+  | ["eval" | "shot" | MouseStep | "click" | "key", string]
   | ["wait", number]
   | ["keyDown" | "keyUp", "d", "KeyD"];
 
@@ -394,8 +395,7 @@ function isCostStep(step: unknown): step is CostStep {
     typeof arg === "string" &&
     arg.trim() !== "" &&
     (kind === "eval" ||
-      kind === "tapAt" ||
-      kind === "hoverAt" ||
+      isMouseStep(kind) ||
       kind === "click" ||
       kind === "key" ||
       (kind === "shot" && !arg.includes("/")))
@@ -439,16 +439,18 @@ async function until(expr: string, most: number): Promise<boolean> {
 /** A plan presses a key by name or taps the point found on the page. */
 const KEYS: Readonly<Record<string, string>> = { ArrowDown: "\uE015", Escape: "\uE00C", Enter: "\uE007" };
 
-async function tap(at: string, hover = false): Promise<void> {
+function isMouseStep(kind: unknown): kind is MouseStep {
+  return kind === "tapAt" || kind === "hoverAt" || kind === "downAt" || kind === "moveAt" || kind === "upAt";
+}
+
+async function tap(at: string, kind: MouseStep = "tapAt"): Promise<void> {
   const p = await ev<unknown>(at);
   if (!p || typeof p !== "object" || !("x" in p) || !("y" in p) || typeof p.x !== "number" || typeof p.y !== "number")
     throw new Error("Nothing to tap");
-  const pointer = [
-    { type: "pointerMove", x: Math.round(p.x), y: Math.round(p.y) },
-    { type: "pointerDown", button: 0 },
-    { type: "pause", duration: 30 },
-    { type: "pointerUp", button: 0 },
-  ];
+  const pointer: object[] = [{ type: "pointerMove", x: Math.round(p.x), y: Math.round(p.y) }];
+  if (kind === "downAt" || kind === "tapAt") pointer.push({ type: "pointerDown", button: 0 });
+  if (kind === "tapAt") pointer.push({ type: "pause", duration: 30 });
+  if (kind === "upAt" || kind === "tapAt") pointer.push({ type: "pointerUp", button: 0 });
   await bidi.send("input.performActions", {
     context,
     actions: [
@@ -456,7 +458,7 @@ async function tap(at: string, hover = false): Promise<void> {
         type: "pointer",
         id: "mouse",
         parameters: { pointerType: "mouse" },
-        actions: hover ? pointer.slice(0, 1) : pointer,
+        actions: pointer,
       },
     ],
   });
@@ -475,7 +477,7 @@ async function journeyInput(step: Input): Promise<void> {
     await bidi.send("browsingContext.setViewport", { context, viewport: { width: x, height: y }, devicePixelRatio: 1 });
     return;
   }
-  if (kind === "hoverAt") return tap(x, true);
+  if (kind === "hoverAt") return tap(x, kind);
   if (kind === "tap") return tap(`({x:${x},y:${y}})`);
   if (kind === "key" || kind === "keyDown" || kind === "keyUp") {
     const value = KEYS[x] ?? x;
@@ -553,13 +555,13 @@ async function cost(): Promise<void> {
           },
         ],
       });
-    } else if (kind === "tapAt" || kind === "hoverAt") await tap(arg, kind === "hoverAt");
+    } else if (kind === "wait") await Bun.sleep(arg);
+    else if (isMouseStep(kind)) await tap(arg, kind);
     else if (kind === "click")
       await tap(
         `(() => { const r = document.querySelector(${JSON.stringify(arg)})?.getBoundingClientRect(); return r ? {x:r.x+r.width/2,y:r.y+r.height/2} : null; })()`,
       );
     else if (kind === "eval") console.log(JSON.stringify(await ev<unknown>(arg, seconds * 1000 + COMMAND_MS)));
-    else if (kind === "wait") await Bun.sleep(arg);
     else if (kind === "shot") await picture(arg);
     else await keyD(kind);
     if (bidi.errors.length) throw new Error(bidi.errors.join("\n"));

@@ -24,7 +24,7 @@ import { buyLand } from "./plots.ts";
 import { buyDue } from "./queue-buys.ts";
 import { yardSfx } from "./sound.ts";
 import { S, toPage } from "./state.ts";
-import { banner, coinsFrom, feed } from "./ui/notes.ts";
+import { coinsFrom, deliverNotices, feed, goalNotice } from "./ui/notes.ts";
 import { doNow } from "./yard.ts";
 import { homeAt } from "./yours.ts";
 
@@ -220,12 +220,12 @@ export function onNews(news: readonly News[]): void {
       // Research known: the sheet says what it unlocked, and what is studied next.
       if (!isNode(g)) {
         yardSfx.ready();
-        banner(g, w.line[0] ?? null);
+        goalNotice(g, w.line[0] ?? null);
         continue;
       }
       const gift = NODES[g]?.gift;
       yardSfx.order();
-      banner(g, w.hand === -1 ? null : w.hand);
+      goalNotice(g, w.hand === -1 ? null : w.hand);
       // The yard's hand carries the last crate out of the door, along the lane and through the gate.
       const s = spots();
       const p = walker(HAND.name, HAND.hat, { x: s.door.x, y: s.door.y - 4 });
@@ -262,6 +262,7 @@ let firsts: number[] | null = null;
 export function yardFirsts(): void {
   capstones();
   tellOutpostsOnce();
+  deliverNotices();
 }
 
 /** Tells the town the first time a Beacon or a clockwork crab is made. */

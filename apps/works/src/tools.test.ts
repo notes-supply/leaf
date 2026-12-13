@@ -598,6 +598,28 @@ describe("a tunnel's mouths, drawn", () => {
   });
 });
 
+test("a run over standing belts explains where to start the turn without sending an empty command", async () => {
+  const y = yardAt(6);
+  expect(build(y, BELT, ...xy(-6, -5), 0, Infinity).ok).toBe(true);
+  expect(build(y, BELT, ...xy(-5, -5), 1, Infinity).ok).toBe(true);
+  expect(build(y, kind("mill"), ...xy(-4, -5), 0, Infinity).ok).toBe(true);
+  const fake = await opened(y);
+  const said: string[] = [];
+  toolHooks.said = (text) => void said.push(text);
+  setTool(BELT);
+  const corner = at(S.world, ...xy(-5, -5));
+  runStart(...xy(-6, -5));
+  runOver(...xy(-4, -5));
+  dragEnd(0);
+  expect(said).toHaveLength(1);
+  expect(S.world.dir[corner]).toBe(1);
+  expect(fake.leaf.commands).toEqual([]);
+  runStart(...xy(-5, -5));
+  runOver(...xy(-4, -5));
+  dragEnd(0);
+  expect(S.world.dir[corner]).toBe(0);
+});
+
 describe("a long tunnel the purse is short for", () => {
   test("shows its own price, and turns good once the purse covers it, with the pointer still", async () => {
     await opened(create({ seed: 5, tier: 6 }), 15);

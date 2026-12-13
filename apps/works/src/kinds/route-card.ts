@@ -48,6 +48,11 @@ export interface RouteView {
   readonly wants?: string | null;
   /** For a town's route, the goods on it its town is not asking for, which sell for half (as many: "stone"). */
   readonly half?: string | null;
+  /**
+   * For a town's route, its order as it stands for you (the map's town card's numbers): the goods you have given of the
+   * most you may, and your share for them so far and at most, in Coins; none with no order, or before Leaf has told it.
+   */
+  readonly order?: { readonly gave: number; readonly may: number; readonly now: number; readonly most: number } | null;
   readonly length: number;
   readonly carts: number;
   /** A cart's time there and back, its stands with it, in seconds. */
@@ -113,6 +118,13 @@ function joinedStats(r: RouteView, load: boolean): Stat[] {
   const far: Stat[] = r.town
     ? [
         ...(r.wants ? [{ label: "Wants", value: r.wants }] : []),
+        ...(r.order
+          ? [
+              { label: "You gave", value: `${whole(r.order.gave)} of ${whole(r.order.may)}` },
+              // So far, of the most it pays you: "120 of 8,876 Coins".
+              { label: "Your share", value: `${whole(r.order.now)} of ${whole(r.order.most)} Coins` },
+            ]
+          : []),
         ...(r.half ? [{ label: "Sells for half", value: r.half }] : []),
       ]
     : load

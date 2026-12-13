@@ -295,7 +295,7 @@ function factorySheet(art: Art): void {
 }
 
 export function sheets(art: Art, which: string): void {
-  for (const id of ["top", "track", "feed", "hand", "dock", "panel", "card", "banner", "letter", "study"])
+  for (const id of ["top", "track", "feed", "hand", "dock", "panel", "card", "letter", "study"])
     document.getElementById(id)?.remove();
   if (which === "factory") {
     factorySheet(art);

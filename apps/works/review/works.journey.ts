@@ -24,7 +24,13 @@ async function enter(j: Journey): Promise<void> {
   );
   await Bun.sleep(550);
   j.inside = true;
-  await j.press("Back to work");
+  if (await j.read('!document.querySelector("#letter").hidden')) await j.press("Back to work");
+  if (await j.read('document.getElementById("banner") !== null')) await j.press("Back to work");
+  else
+    await j.until(
+      "Outposts notice delivered",
+      'document.querySelector("[data-book=notices]")?.dataset.n',
+    );
 }
 
 async function leave(j: Journey): Promise<void> {
@@ -33,7 +39,8 @@ async function leave(j: Journey): Promise<void> {
   await j.input("tap", aim.x, aim.y);
   await j.until("the closed door", `!${frame} && window.town.door() === "town"`);
   // The door frame disappears before Town accepts keys, especially when several browsers share a GPU.
-  if (await j.read("!!window.town.mayAct")) await j.until("Town accepts keys", "window.town.mayAct()");
+  if (await j.read("!!window.town.mayAct"))
+    await j.until("Town accepts keys", "window.town.mayAct()");
   else await Bun.sleep(800); // --ref against an older Town
   const x = Number(await j.read("window.town.me().x"));
   await j.input("keyDown", "d");
@@ -89,51 +96,19 @@ function crossing(y: F.Yard): void {
   lay(2, 1, F.BELT, 2);
 }
 
-async function leapfrog(j: Journey): Promise<void> {
-  const at = await j.point(`(({x,y,w,h})=>win.worksScreenAt(x+w/2,y+h/2+3))(${box})`);
-  await j.press("Leapfrog");
-  await j.input("move", at.x, at.y);
-  await Bun.sleep(200);
-  await j.picture("leapfrog-aim");
-  await j.input("tap", at.x, at.y);
-  await j.until("spring placed", button("Undo: Leapfrog"));
-  await j.input("key", "Escape");
-  await j.input("tap", at.x, at.y);
-  await j.until("taking deadfall from the passing belt", 'document.body.innerText.includes("Hopping deadfall")');
-  await Bun.sleep(320);
-  await j.picture("leapfrog");
-  await j.input("key", "Escape");
-  if (process.env.LEAF_JOURNEY_PICTURES) {
-    await j.input("move", at.x - 400, at.y);
-    for (let i = 0; i < 5; i++) {
-      await j.picture(`leapfrog-flight-${i}`);
-      await Bun.sleep(125);
-    }
-    const frames = await j.read(
-      `new Promise(resolve=>{
-      const intervals=[];
-      let last=0;
-      function frame(t){
-        if(last) intervals.push(t-last);
-        last=t;
-        if(intervals.length<90)win.requestAnimationFrame(frame);
-        else resolve({fps:Math.round(90000/intervals.reduce((a,b)=>a+b)),p95:intervals.sort((a,b)=>a-b)[85]});
-      }
-      win.requestAnimationFrame(frame);
-    })`,
-      6000,
-    );
-    console.log("Leapfrog frames", frames);
-  }
-}
-
 async function workshop(j: Journey): Promise<void> {
   await j.press("Select");
-  await j.until("the Designs review flag", 'new URL(win.location.href).searchParams.has("designs")');
+  await j.until(
+    "the Designs review flag",
+    'new URL(win.location.href).searchParams.has("designs")',
+  );
   await j.press("Designs");
   await j.press("New factory");
   await j.until("working floor", button("Try a gear line"));
-  await j.until("doors fully open", 'document.querySelector(".workshop")?.getAnimations().length === 0');
+  await j.until(
+    "doors fully open",
+    'document.querySelector(".workshop")?.getAnimations().length === 0',
+  );
   await j.picture("ui-workshop-empty");
   await j.press("Try a gear line");
   await j.until("a gear leaving the test line", 'document.querySelector(".ws-count canvas")');
@@ -141,7 +116,8 @@ async function workshop(j: Journey): Promise<void> {
   await j.press("Pause test");
   await j.press("Resume test");
   await j.press("Save design");
-  const place = '[...document.querySelectorAll(".ws-finish button")].find(b => b.innerText.startsWith("Place"))';
+  const place =
+    '[...document.querySelectorAll(".ws-finish button")].find(b => b.innerText.startsWith("Place"))';
   await j.until("Leaf measured the design", place, 30000);
   await j.picture("ui-workshop-ready");
   await j.press("Place", place);
@@ -155,7 +131,10 @@ async function workshop(j: Journey): Promise<void> {
     'document.querySelector(".ws-hint")?.innerText.startsWith("Outside")',
   );
   await j.press("Test line", button("Test line", ".ws-options button"));
-  await j.until("a trial can run without connecting the yard", 'document.querySelector(".ws-count canvas")');
+  await j.until(
+    "a trial can run without connecting the yard",
+    'document.querySelector(".ws-count canvas")',
+  );
   await j.press("Back to live", button("Back to live", ".ws-options button"));
   await j.until(
     "the original Factory has no exit stock",
@@ -305,7 +284,8 @@ async function find(j: Journey): Promise<void> {
   // The card is reachable from the gate itself, including on pages without the sign probe.
   await Bun.sleep(1100);
   const start = await j.point(gate);
-  const hover = (x: number, y: number) => j.input("hoverAt", `({x:${Math.round(x)},y:${Math.round(y)}})`);
+  const hover = (x: number, y: number) =>
+    j.input("hoverAt", `({x:${Math.round(x)},y:${Math.round(y)}})`);
   await hover(start.x, start.y);
   await j.until(
     "Take on Green Field",
@@ -325,11 +305,15 @@ async function find(j: Journey): Promise<void> {
   const since = 'win.performance.getEntriesByName("gate-taken").at(-1)?.startTime';
   await j.until("gate taken", since);
   const build = centre(button("Build here", dock));
-  await j.until("Build here or its deadline", `(${build}) || win.performance.now() - ${since} >= 1000`);
+  await j.until(
+    "Build here or its deadline",
+    `(${build}) || win.performance.now() - ${since} >= 1000`,
+  );
   const ms = Number(await j.read(`Math.round(win.performance.now() - ${since})`));
   const reached = await j.read(`Boolean(${build})`);
   await j.picture("ui-taken");
-  if (!reached || ms > 1000) throw Error("No reachable Build here within 1 second of taking the gate");
+  if (!reached || ms > 1000)
+    throw Error("No reachable Build here within 1 second of taking the gate");
   console.log(`Build here reachable ${ms} ms after Take`);
   await j.until("gate in view", `${scale}>=16`);
 }
@@ -348,18 +332,25 @@ async function switchYard(j: Journey, label: "Build here" | "Build at home"): Pr
   await Bun.sleep(2200);
   const at = await j.point(`(({x,y,w,h})=>win.worksScreenAt(x+w/2,y+h/2))(${box})`);
   console.log(label, at, await j.read(scale));
-  if (!(await j.read(visible))) j.fail(`${label} changed the yard but left it at ${at.x},${at.y} outside the view`);
+  if (!(await j.read(visible)))
+    j.fail(`${label} changed the yard but left it at ${at.x},${at.y} outside the view`);
 }
 
 async function selectGate(j: Journey): Promise<void> {
   const at = await j.point(gate);
   await j.input("tap", at.x, at.y);
-  await j.until("your outpost", `(${button("Build at home", dock)})||(${button("Build here", dock)})`);
+  await j.until(
+    "your outpost",
+    `(${button("Build at home", dock)})||(${button("Build here", dock)})`,
+  );
 }
 
 async function ride(j: Journey): Promise<void> {
   await j.press("Go", button("Go", dock));
-  await j.until("trap on the road", 'document.querySelector(".c-status").textContent.includes("Riding")');
+  await j.until(
+    "trap on the road",
+    'document.querySelector(".c-status").textContent.includes("Riding")',
+  );
   await j.until("view followed the trap", `${scale}>=16`);
   await Bun.sleep(800);
   await switchYard(j, "Build here");
@@ -371,13 +362,22 @@ export async function visit(j: Journey): Promise<void> {
   if (!process.env.LEAF_JOURNEY_HOME)
     await j.rows([
       ["Place a belt, open its card and remove it", () => belt(j)],
-      ["Feed a mill over a second belt with a Leapfrog", () => leapfrog(j)],
       ["Build, save, place and step inside a Factory", () => workshop(j)],
       ["Map", () => map(j)],
       ["Every step of the wheel", () => zoom(j)],
       ["Drag to four corners from home", () => corners(j)],
       ["Yard", () => returnToYard(j)],
-      ["N opens the map", () => map(j, true)],
+      [
+        "Read the Outposts notice, then open the map with N",
+        async () => {
+          if (await j.read('!!document.querySelector("[data-book=notices]")')) {
+            await j.press("Notices", 'document.querySelector("[data-book=notices]")');
+            await j.until("outposts in Notices", button("Find an outpost", "#panel button"));
+          }
+          await map(j, true);
+          await j.until("yard book closed on the map", 'document.querySelector("#panel").hidden');
+        },
+      ],
       ["Ride the post from Guild Town to Saltby and match the seal", () => post(j)],
       ["Back to the yard", () => returnToYard(j)],
       ["Move from a gate to its card and take it", () => find(j)],

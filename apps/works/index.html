@@ -1930,17 +1930,10 @@
         }
       }
 
-      /* An order filled: what it paid, what it opened, what is asked for next. */
-      #banner {
-        position: fixed;
-        z-index: 12;
-        right: var(--edge);
-        top: calc(var(--toph, calc(var(--top) + var(--u) * 24)) + var(--u) * 3);
-        width: min(calc(var(--u) * 184), calc(100vw - var(--edge) * 2));
-        box-sizing: border-box;
-      }
-      #banner .k-body {
-        gap: var(--k-label-gap);
+      /* Close on leaving the yard. Keep the book out of hit testing even between panel refreshes. */
+      body:is(.on-map, .carded, .c-picking, .at-post, .far, .abroad, .yardless, .bare)
+        :is(#panel[data-panel="notices"], #books [data-book="notices"]) {
+        visibility: hidden;
       }
 
       /* The letter about an absence. */
@@ -2221,6 +2214,10 @@
           gap: var(--k-row-gap);
           direction: rtl;
           pointer-events: none;
+        }
+        /* Notices stay just after the corner even as more books unlock. */
+        #books > :not([data-book="notices"]) {
+          order: 1;
         }
         /* Only the column runs right to left: the way out stays before the gear where they are a row. */
         #corner,
@@ -2800,7 +2797,6 @@
     <nav id="dock" class="k-shelf" aria-label="Tools"><div id="tools"></div></nav>
     <div id="abroad" class="k-plaque" hidden></div>
     <aside id="panel" class="k-panel" role="dialog" aria-labelledby="panel-title" hidden></aside>
-    <div id="banner" class="k-panel" hidden></div>
     <div id="coach" class="k-say" hidden></div>
     <!-- `data-cards`: a press on the cat or in its bubble leaves the card that is up as it is, so its questions come first. -->
     <button id="cat" type="button" aria-expanded="false" data-cards hidden></button>

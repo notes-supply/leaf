@@ -35,9 +35,10 @@ For a new dry run, commit `apps/api/test/NAME-dry-run.ts` with a line like this 
   a data copy without indexes, triggers or constraints. The deployed image supplies the first region
   and API dependencies. Request `world_regions` for the regions grown since.
 - Print one JSON object with exactly those keys and nonnegative safe integer values. Use exit 0 for
-  success or 1 for a failed check whose counts should still be seen. Only the checked totals leave
-  the Job. Extra output, text, member rows and stack traces stay inside. The original felling script
-  has a reader for its two summary lines. Test new scripts on a synthetic fixture to see errors.
+  success or 1 for a failed check whose counts should still be seen. On a crash, the Job returns
+  the exception kind and up to 8 source locations. The command recovers literal error messages from
+  the selected revision. Dynamic values, member rows and the script’s raw logs stay in the Job.
+  The original felling script has a reader for its two summary lines.
 - Run `./leaf gate HEAD --dry NAME` before pushing or replace HEAD with the PR number. The same
   slot and time limit apply. Code and snapshot share 128 MiB of temporary storage.
 

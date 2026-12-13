@@ -44,7 +44,7 @@ import {
 } from "@sequoia-leaf/factory";
 
 import type { PickTown, PickYard } from "../country/pick.ts";
-import type { DockView, Stop } from "../kinds/route-card.ts";
+import type { DockView, RouteView, Stop } from "../kinds/route-card.ts";
 import { S } from "../state.ts";
 import { feed } from "../ui/notes.ts";
 import { yourSite } from "../world-known.ts";
@@ -57,6 +57,11 @@ const onRoad = (r: Route): number => {
   let n = 0;
   for (let c = 0; c < r.carts; c++) n += ringSize(r, 1 + c);
   return n;
+};
+
+/** A town's order as it stands for you, as the map reads it from Leaf (`country/wired.ts` sets it once the world is open). */
+export const townOrderHooks: { yours: (town: number) => NonNullable<RouteView["order"]> | null } = {
+  yours: () => null,
 };
 
 /** What town `town`'s order wants, as many of each ("pipes, pots and lanterns"); none with no order. */
@@ -190,7 +195,7 @@ export function dockView(x: number, y: number, load: boolean): DockView {
       ...(to ? { landing: dockPlace(to, r.drop) } : {}),
       far: r.town !== null ? (S.home.towns.names[r.town] ?? "a town") : nameWords(load ? r.to : r.from),
       town: r.town !== null,
-      ...(r.town === null ? {} : { wants: wantsOf(r.town), half: halfWords(r) }),
+      ...(r.town === null ? {} : { wants: wantsOf(r.town), half: halfWords(r), order: townOrderHooks.yours(r.town) }),
       length: r.length,
       carts: r.carts,
       round: roundTrip(r.length),
