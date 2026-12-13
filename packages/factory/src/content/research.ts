@@ -421,6 +421,6 @@ export const RESEARCH: readonly ResearchInfo[] = [
     name: "Overclocking",
     cost: { star: 25000 },
     needs: ["starfolio"],
-    unlocks: { overclock: true, slots: 6 },
+    unlocks: { overclock: true, slots: 12 },
   },
 ];

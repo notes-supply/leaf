@@ -1,8 +1,8 @@
 // bun apps/api/test/clock-unlock-dry-run.ts <database path>
 // What unlocking the clock gives the Works' yards the day it ships (`packages/factory/src/clocks.ts`), on a database opened
 // read-only: nothing is written, and only numbers are said (no player, no name, no id). The drawing board gives clocks
-// below 100% at once; Overclocking, new research, gives clocks above it and 6 overclock slots; Three more lights gives 6
-// slots and the foundry 12, waiting for that research; Mainspring, a new track, 2 a level for heavy launches. It counts
+// below 100% at once; Overclocking, new research, gives clocks above it and 12 overclock slots; Three more lights gives 12
+// slots and the foundry 24, waiting for that research; Mainspring, a new track, 4 a level for heavy launches. It counts
 // the yards that can set a clock below 100% at once, the yards holding either work (slots waiting), and each yard's
 // heavy launches not yet spent, with the Mainspring levels they would buy on day one. Nothing is taken from any yard:
 // the unlocks only open what was shut (the goldens and stored rows hold every yard's text). Exits 1 if a yard is unreadable.
