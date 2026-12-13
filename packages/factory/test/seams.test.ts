@@ -3,14 +3,14 @@
  * and each thing it finishes is one load, a thing that holds 20, 30 or 40 of what lies there. Loads are
  * ordinary things to everything that carries or holds them, and the unpacker opens them: it hands out
  * what they hold, up to 4 a tick onto a line, keeps what is left of an open one exactly, waits with
- * its front blocked and loses nothing. A load is worth what it holds, and fills no goal or order. A
+ * its front blocked and loses nothing. A load is worth what it holds: the depot takes one as all it holds. A
  * land that says no richness gathers as it always has.
  */
 import { describe, expect, test } from "bun:test";
 
 import * as F from "../src/index.ts";
 import { LOADS_WAITING } from "../src/kinds/unpacker.ts";
-import { must } from "./yards.ts";
+import { give, must } from "./yards.ts";
 
 const TAR = F.item("tar");
 const GROUND = F.GROUND.map((g) => F.item(g));
@@ -249,6 +249,54 @@ describe("the unpacker", () => {
   });
 });
 
+describe("an unpacker loses and doubles nothing", () => {
+  test("clocked never, short of power, its front blocked, a plan of it over it, kept and read back: every tar of its loads reaches the depot, once", () => {
+    let y = yardOn(recorded([], 26));
+    build(y, { kind: "crate", x: 19, y: 10 });
+    build(y, { kind: "unpacker", x: 20, y: 10 });
+    for (let x = 22; x < 25; x++) build(y, { kind: "belt", x, y: 10, grade: 9 });
+    const load = F.seamLoad(TAR, 40) ?? F.NONE;
+    for (let k = 0; k < 12; k++) F.put(y.holders, F.holderOf(y, F.at(y, 19, 10)), load);
+    const u = F.at(y, 20, 10);
+    const said = (c: Record<string, unknown>): string => {
+      const r = give(y, c);
+      return "refused" in r ? r.why : "done";
+    };
+    // It has no clock to set, one at a time or with others.
+    expect([
+      said({ do: "clock", tiles: [u], n: 5, d: 2 }),
+      said({ do: "clocks", tiles: [u], each: [{ n: 5, d: 2 }] }),
+    ]).toEqual(["There is nothing here with a clock", "There is nothing here with a clock"]);
+    let all = 480;
+    const steps = (ticks: number): void => {
+      for (let t = 0; t < ticks; t++) {
+        F.step(y);
+        if (tarIn(y) !== all) throw new Error(`tick ${y.tick}: ${tarIn(y)} tar of ${all}`);
+      }
+    };
+    steps(25);
+    // A plan of it set over it, as a copy is: it stays the piece it was, with what it holds, for nothing.
+    const till = y.till;
+    expect([said({ do: "copy", tiles: [u], turns: 0, x: 20, y: 10 }), y.till]).toEqual(["done", till]);
+    // Short of power: some, then none (it opens nothing, and hands on what is open), then all again.
+    for (const depot of [10, 0, 10_000]) {
+      y.open = { ...y.open, depot };
+      F.changed(y);
+      steps(40);
+    }
+    // Its front taken up, with what rode it, and stood again.
+    all -= asTar(y.item[F.at(y, 22, 10)] ?? F.NONE);
+    must(y, { do: "remove", x: 22, y: 10 });
+    steps(60);
+    build(y, { kind: "belt", x: 22, y: 10, grade: 9 });
+    const copy = F.decode(F.encode(y), landsOf(y));
+    if (!copy) throw new Error("not read back");
+    y = copy;
+    steps(600);
+    expect(y.depot[TAR]).toBe(all);
+  });
+});
+
 describe("kept and read back with a load half open, it runs on as the yard kept", () => {
   test.each(SIZES)("loads of %i, gathered at grade IV and 250%, into a grade I line", (size) => {
     const y = line(size, 4, [5, 2], 1);
@@ -285,21 +333,21 @@ describe("a load sold", () => {
     }
   });
 
-  test("the depot pays for one what all it holds would sell for, and it fills no goal or order", () => {
+  test("the depot takes one as all it holds: its Coins, its books, and toward the goal in hand that wants it", () => {
     const y = yardOn(land(20, null));
-    const load = F.seamLoad(TAR, 40) ?? F.NONE;
-    const was = { sold: y.sold, till: y.till };
-    F.deliver(y, load, 1);
-    expect([y.sold - was.sold, y.till - was.till]).toEqual([
-      40 * F.arrivalOf(TAR, y.open.tier),
-      40 * F.arrivalOf(TAR, y.open.tier),
+    const coal = F.item("coal");
+    const g = F.goal("coal");
+    y.hand = g;
+    y.got[g] = F.countsOf({});
+    const was = { sold: y.sold, till: y.till, depot: y.depot[coal] ?? 0 };
+    F.deliver(y, F.seamLoad(coal, 40) ?? F.NONE, 1);
+    const pays = 40 * F.arrivalOf(coal, y.open.tier);
+    expect([y.sold - was.sold, y.till - was.till, (y.depot[coal] ?? 0) - was.depot, y.got[g]?.[coal]]).toEqual([
+      pays,
+      pays,
+      40,
+      40,
     ]);
-    const order = y.board[0];
-    if (order) {
-      const filled = JSON.stringify(order.filled);
-      F.deliver(y, load, 1);
-      expect(JSON.stringify(order.filled)).toBe(filled);
-    }
   });
 });
 

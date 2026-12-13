@@ -135,12 +135,23 @@ export function takeOutpost(
   return { ok: true, outpost: addOutpost(home, land, site), coins: paid };
 }
 
-/** Why an outpost may not be given up: none of that site, or something standing on it but its house; null if it may. */
+/** Why an outpost may not be given up: none of that site, something standing on it but its house, or more routes between the player's yards than the outposts left allow; null if it may. */
 export function giveUpRefusal(home: Yard, site: number): string | null {
   const o = yardAt(home, site);
   if (o === null || o === home) return "You have no outpost there";
-  return o.kind.some((k) => k !== NONE && k !== HOUSE) ? "Take up everything on the outpost first" : null;
+  if (o.kind.some((k) => k !== NONE && k !== HOUSE)) return "Take up everything on the outpost first";
+  // Its docks taken up, its own routes have ended: those left between the player's yards are counted against the outposts left.
+  const over = betweenYards(home) - ROUTES_EACH * (home.outposts.length - 1);
+  return over > 0
+    ? `Take up ${over} route${over === 1 ? "" : "s"} between your yards first: you may have ${ROUTES_EACH} for each outpost you hold`
+    : null;
 }
+
+/** The routes a player may have between their yards for each outpost they hold: four, twelve with three (the balance pass, `docs/COUNTRY.md` 10). */
+export const ROUTES_EACH = 4;
+
+/** How many of the player's routes join two of their yards: a route to a town is not one. */
+export const betweenYards = (home: Yard): number => home.routes.filter((r) => r.town === null).length;
 
 /** Gives up an outpost, for no Coins back, letting go of what Undo would undo: refused, saying why (`giveUpRefusal`), or done. */
 export function giveUpOutpost(home: Yard, site: number): string | null {

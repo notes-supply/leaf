@@ -75,6 +75,36 @@ describe("the docks", () => {
   });
 });
 
+describe("the count rule", () => {
+  it("an outpost is not given up while it would leave more routes between the player's yards than the rest allow; with them taken up, it is", () => {
+    const y = F.create({ seed: 3, tier: 5 });
+    const o = F.addOutpost(y, LAND, SITE);
+    F.addOutpost(y, LAND, SITE + 1);
+    // Eight routes from the first outpost home, all that two outposts allow; the second holds only its house.
+    const loads = free(o).filter(
+      (i) => F.refusal(o, F.LOADING, i % o.land.w, Math.floor(i / o.land.w), Infinity) === null,
+    );
+    const drops = free(y).filter(
+      (i) => F.refusal(y, F.CARTDOCK, i % y.land.w, Math.floor(i / y.land.w), Infinity) === null,
+    );
+    for (let k = 0; k < 2 * F.ROUTES_EACH; k++) {
+      const [load, drop] = [loads[k] ?? 0, drops[k] ?? 0];
+      must(y, { do: "build", kind: "loading", x: load % o.land.w, y: Math.floor(load / o.land.w), dir: 0, site: SITE });
+      must(y, { do: "build", kind: "cartdock", x: drop % y.land.w, y: Math.floor(drop / y.land.w), dir: 0 });
+      expect(F.joinDocks(y, { from: SITE, load, to: null, drop }, 500)).toBeNull();
+    }
+    expect(F.giveUpOutpost(y, SITE + 1)).toBe(
+      "Take up 4 routes between your yards first: you may have 4 for each outpost you hold",
+    );
+    for (const drop of drops.slice(0, 3)) must(y, { do: "remove", x: drop % y.land.w, y: Math.floor(drop / y.land.w) });
+    expect(F.giveUpOutpost(y, SITE + 1)).toBe(
+      "Take up 1 route between your yards first: you may have 4 for each outpost you hold",
+    );
+    must(y, { do: "remove", x: (drops[3] ?? 0) % y.land.w, y: Math.floor((drops[3] ?? 0) / y.land.w) });
+    expect([F.giveUpOutpost(y, SITE + 1), y.outposts.length, y.routes.length]).toEqual([null, 1, F.ROUTES_EACH]);
+  });
+});
+
 describe("a route", () => {
   it("takes what the loading dock takes, by cart, to the cart dock and on, in the order it came", () => {
     const { y, crate } = player();
