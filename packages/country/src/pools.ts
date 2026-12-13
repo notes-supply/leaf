@@ -183,7 +183,15 @@ export function poolsOn(
     if (size <= 0) continue;
     const small = size < POND_LEAST;
     const room = new Set(order.filter((i) => free(i) && (!small || anywhere || besideWater(i))));
-    if (room.size === 0) break;
+    if (room.size === 0) {
+      // A small pool with no tile beside water is laid anywhere instead: its water is never left out.
+      if (small && !anywhere) {
+        anywhere = true;
+        sizes.unshift(size);
+        continue;
+      }
+      break;
+    }
     // The first seeds in order that are free yet, grown to most of the size where they have the room; else the largest grown.
     let best: number[] | null = null;
     let bed: number[] | null = null;
