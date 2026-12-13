@@ -1,8 +1,8 @@
-import { CRAB_A, CRAB_B } from "@sequoia-leaf/kit/crab.ts";
 import { BARK, CREAM, GOLD, INK, WATER } from "@sequoia-leaf/kit/palette.ts";
 import { bitmap, outlined, R } from "@sequoia-leaf/kit/pix.ts";
 import { makeCanvas } from "@sequoia-leaf/kit/util.ts";
 
+import { PASSENGERS } from "../country/passengers.ts";
 import { CLAY, LILAC, PAL } from "./pal.ts";
 
 const SEALS = [
@@ -70,15 +70,15 @@ function garland(lit: boolean): HTMLCanvasElement {
 
 function makePostArt() {
   const seals = SEALS.map((s) => bitmap(s, PAL));
-  const crabs = [CRAB_A, CRAB_B].map((s) => outlined(bitmap(s, PAL), INK));
+  const steps = PASSENGERS.steps.map((s) => outlined(bitmap(s, PAL), INK));
 
   const letters = seals.map((s) => {
     const { c, g } = makeCanvas(28, 22);
     g.drawImage(letter(s), 0, 0);
-    if (crabs[0]) g.drawImage(crabs[0], 17, 14);
+    if (steps[0]) g.drawImage(steps[0], 17, 14);
     return c;
   });
-  return { crabs, letters, boxes: seals.map(mailbox), lanterns: garland(true), flags: garland(false) };
+  return { steps, letters, boxes: seals.map(mailbox), lanterns: garland(true), flags: garland(false) };
 }
 const kept: { art?: ReturnType<typeof makePostArt> } = {};
 export const postArt = () => (kept.art ??= makePostArt());

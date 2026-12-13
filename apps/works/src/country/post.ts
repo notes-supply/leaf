@@ -1,4 +1,4 @@
-import { POST, POST_RUNS, postBox, postPassenger, postTo } from "@sequoia-leaf/core";
+import { POST, POST_RUNS, postBox, postTo } from "@sequoia-leaf/core";
 import { marksAt, nextShop, SHOPS } from "@sequoia-leaf/core/keepers.ts";
 import { isRecord } from "@sequoia-leaf/kit/net.ts";
 import type { Town, World } from "@sequoia-leaf/world";
@@ -100,7 +100,6 @@ export function postAt(
             to: dest.name,
             destination: dest === town,
             node: dest.node,
-            passenger: postPassenger(run.from, run.n),
             box: postBox(run.from, run.n),
           },
   };
