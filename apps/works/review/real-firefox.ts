@@ -79,7 +79,7 @@ import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSyn
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { testBrowser } from "../../../packages/kit/tools/browser.ts";
+import { radeon610m, testBrowser } from "../../../packages/kit/tools/browser.ts";
 import { type Asked, framesNotAsPlayers, notAsPlayers, type PlayerFacts, stateOf } from "./as-players.ts";
 import type { Recording } from "./record.ts";
 
@@ -299,7 +299,7 @@ async function startBrowser(): Promise<{
       XDG_RUNTIME_DIR: run,
       WLR_BACKENDS: "headless",
       WLR_RENDERER: "gles2",
-      WLR_RENDER_DRM_DEVICE: process.env.RENDER ?? "/dev/dri/renderD128",
+      WLR_RENDER_DRM_DEVICE: radeon610m() ?? process.env.RENDER ?? "/dev/dri/renderD128",
       WLR_LIBINPUT_NO_DEVICES: "1",
     }),
     stdout: "ignore",
