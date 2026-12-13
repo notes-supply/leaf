@@ -21,6 +21,8 @@ import {
   LOOP_BIT,
   MAX_DEPTH,
   merges,
+  pulledOn,
+  sentOver,
   SINGLES,
   tunnelItem,
   tunnelProg,
@@ -100,17 +102,6 @@ function giveMerging(
   const at = intoMerging(y, to, n, side, over, v, fromWait, wire, del, depth);
   if (at >= 0) del.hand(y, to, n, side, over, v, fromWait, wire, depth);
   return at;
-}
-
-/**
- * How far past its edge a splitter or sorter, whose ways out `closed` shuts, says its thing went
- * (`at`, where `give` placed it; -1 where refused): with another way out open, as far as it could have
- * gone, since its next thing may go there, and one the way it chose cannot take that far goes on to
- * the next way, as at every grade.
- */
-function sentOver(closed: number, at: number, over: number): number {
-  const open = ~closed & 7;
-  return at < 0 || (open & (open - 1)) === 0 ? at : over;
 }
 
 function routeSplitter(
@@ -235,12 +226,14 @@ export function stepJunction(y: Yard, i: number, wire: Wire, del: Delivery): voi
     return;
   }
   const over = next - ACROSS;
-  if (routeOut(y, i, n, over, v, wasWait, wire, del, 0)) {
+  const at = routeOut(y, i, n, over, v, wasWait, wire, del, 0);
+  if (at >= 0) {
     y.item[i] = NONE;
     y.prog[i] = 0;
     y.via[i] = 0;
     del.roomBeside(y, i, wire.waiting);
-    setNode(wire, node, over, over < v ? over : v - 1);
+    setNode(wire, node, at, at < v ? at : v - 1);
+    pulledOn(wire, node, at, over);
     return;
   }
   y.prog[i] = ACROSS;
@@ -275,6 +268,7 @@ function stepJunctionMerging(y: Yard, i: number, wire: Wire, del: Delivery): voi
     y.prog[i] = 0;
     y.via[i] = 0;
     del.roomBeside(y, i, wire.waiting);
+    if (v <= ACROSS) pulledOn(wire, node, at, over);
     opened(y, i, node, at, at < v ? at : v - 1, wire, del);
     return;
   }

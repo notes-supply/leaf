@@ -1,0 +1,9 @@
+{
+  "id": "joiners-carry-full-lines",
+  "at": "2026-12-13T10:35Z",
+  "title": "joiners stopped skimming off the top",
+  "lines": [
+    "lines that feed into a collecting line through joiners now carry as much as the same line built with belts.",
+    "before, a full line through joiners lost 50 to 100 wire a minute. a grade IV line with gatherers made 400 out of 450."
+  ]
+}

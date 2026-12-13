@@ -11,13 +11,17 @@ import {
   arrivalPos,
   capHeadroom,
   type Delivery,
+  joinerLine,
   LEN_MASK,
   LOOP_BIT,
   MAX_DEPTH,
   merges,
+  pulledOn,
   pullFor,
   segViaAt,
+  sentAt,
   targetAt,
+  TOOK_HEAD,
   TOOK_TAIL,
   waitsOn,
 } from "./shared.ts";
@@ -80,8 +84,14 @@ function stepLoop(y: Yard, s: number, len: number, wire: Wire): void {
 
 // ---------- shared 1D line helpers ----------
 
-export const itemWant = (k: number, p: number, v: number, limit: number): number => {
-  const delta = p === ACROSS ? (v > ACROSS ? v - ACROSS : 0) : v;
+/**
+ * Where along its line the thing at `p` in its tile `k` goes in a tick at `v`, no further than `limit`:
+ * one held at its edge as far as one that waited does (`moves`). Behind a thing the next carrier pulled
+ * on this tick (`pulled`, `sentAt`), one that waited on a line a tile a tick or slower comes up behind it
+ * as far as it went, so a line held at a joiner starts again as close behind as it stood.
+ */
+export const itemWant = (k: number, p: number, v: number, limit: number, pulled: boolean): number => {
+  const delta = p === ACROSS ? (pulled ? v - 1 : v > ACROSS ? v - ACROSS : 0) : v;
   const want = k * ACROSS + p + delta;
   return want > limit ? limit : want;
 };
@@ -189,7 +199,7 @@ function tryExitSeg(
   const at =
     wire.waysIn.length === 0
       ? del.accepts(y, out, n, side, wire)
-        ? over
+        ? sentAt(y, out, over, v, p === ACROSS, wire)
         : -1
       : intoMerging(y, out, n, side, over, v, p === ACROSS, wire, del, 0);
   if (at < 0) return -1;
@@ -214,6 +224,7 @@ function stepOpenSegment(
   waiting: Uint8Array,
   del: Delivery,
   took: number,
+  pulledTo: number,
 ): void {
   const start = uAt(wire.segStart, s);
   const tiles = wire.segTiles;
@@ -227,11 +238,14 @@ function stepOpenSegment(
   const progs = y.prog;
   const hadTail = items[t0] !== NONE || took >= 0;
 
-  let limit = took >= 0 ? end + took - ACROSS : end + v;
+  let limit = took >= 0 ? end + took - ACROSS : pulledTo >= 0 ? end + pulledTo - ACROSS : end + v;
   let blockedK = len;
   let hadAny = took >= 0;
   let moved = took >= 0;
   let headRefused = false;
+  // A joiner took its last thing in before it stepped, pulled on (`TOOK_HEAD`): those that waited behind it come up behind it (`itemWant`).
+  let pulled = pulledTo >= 0;
+  if (pulled) pulledOn(wire, s, pulledTo, 0);
 
   for (let k = len - 1; k >= 0; k--) {
     const t = tiles[start + k] ?? 0;
@@ -239,10 +253,15 @@ function stepOpenSegment(
     if (n === NONE) continue;
     hadAny = true;
     const p = progs[t] ?? 0;
-    let want = itemWant(k, p, v, limit);
+    let want = itemWant(k, p, v, limit, pulled);
     if (want >= end) {
       const at = tryExitSeg(y, t, n, p, out, side, want - end, v, wire, del);
       if (at >= 0) {
+        // Pulled on into a joiner's line: those that waited behind it come up behind it (`itemWant`).
+        if (at > want - end && joinerLine(y, out, wire)) {
+          pulledOn(wire, s, at, want - end);
+          pulled = true;
+        }
         limit = end + at - ACROSS;
         moved = true;
         continue;
@@ -323,7 +342,16 @@ export function stepSegment(y: Yard, s: number, wire: Wire, waiting: Uint8Array,
     stepSelfLoopSegment(y, s, len, wire, waiting, del);
     return;
   }
-  stepOpenSegment(y, s, len, wire, waiting, del, (took & TOOK_TAIL) === 0 ? -1 : took & ~TOOK_TAIL);
+  stepOpenSegment(
+    y,
+    s,
+    len,
+    wire,
+    waiting,
+    del,
+    (took & TOOK_TAIL) === 0 ? -1 : took & ~TOOK_TAIL,
+    (took & TOOK_HEAD) === 0 ? -1 : took & ~TOOK_HEAD,
+  );
 }
 
 function placeInSegment(
@@ -390,7 +418,7 @@ export function handIntoSegment(
 
 // ---------- where nothing merges fast ----------
 
-/** `tryExitSeg` where nothing merges fast (`stepSegmentPlain`): whether the thing went. */
+/** `tryExitSeg` where nothing merges fast (`stepSegmentPlain`): how far past the end the thing went (`sentAt`), or -1 where it did not go. */
 function exitPlain(
   y: Yard,
   t: number,
@@ -402,13 +430,14 @@ function exitPlain(
   v: number,
   wire: Wire,
   del: Delivery,
-): boolean {
-  if (!del.accepts(y, out, n, side, wire)) return false;
+): number {
+  if (!del.accepts(y, out, n, side, wire)) return -1;
+  const at = sentAt(y, out, over, v, p === ACROSS, wire);
   y.item[t] = NONE;
   y.prog[t] = 0;
   y.via[t] = 0;
   del.hand(y, out, n, side, over, v, p === ACROSS, wire, 0);
-  return true;
+  return at;
 }
 
 /** `stepOpenSegment` where nothing merges fast (`stepSegmentPlain`). */
@@ -430,6 +459,7 @@ function stepOpenPlain(y: Yard, s: number, len: number, wire: Wire, waiting: Uin
   let hadAny = false;
   let moved = false;
   let headRefused = false;
+  let pulled = false;
 
   for (let k = len - 1; k >= 0; k--) {
     const t = tiles[start + k] ?? 0;
@@ -437,10 +467,13 @@ function stepOpenPlain(y: Yard, s: number, len: number, wire: Wire, waiting: Uin
     if (n === NONE) continue;
     hadAny = true;
     const p = progs[t] ?? 0;
-    let want = itemWant(k, p, v, limit);
+    let want = itemWant(k, p, v, limit, pulled);
     if (want >= end) {
-      if (exitPlain(y, t, n, p, out, side, want - end, v, wire, del)) {
-        limit = want - ACROSS;
+      const at = exitPlain(y, t, n, p, out, side, want - end, v, wire, del);
+      if (at >= 0) {
+        pulledOn(wire, s, at, want - end);
+        pulled ||= at > want - end;
+        limit = end + at - ACROSS;
         moved = true;
         continue;
       }

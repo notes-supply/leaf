@@ -287,7 +287,7 @@ function stepTunnelChain(
     if (n === NONE) continue;
     hadAny = true;
     const p = tunnelProg(y, wayInTile, far, at, span, k);
-    let want = itemWant(k, p, v, limit);
+    let want = itemWant(k, p, v, limit, false);
     if (want >= end) {
       if (tryExitTunnel(y, wayInTile, far, at, span, k, n, p, out, side, want - end, v, wire, del, turns)) {
         limit = want - ACROSS;
