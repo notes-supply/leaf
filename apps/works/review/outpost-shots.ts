@@ -17,7 +17,8 @@
  * built at the outpost and cart docks at home through the dock, a loading dock joined home by Send to, its route card,
  * the unpacker's card, the carts on the road between the two yards once they begin, and Home. The whole tour holds
  * one heavy slot, its memory capped. Pictures land in `<out-dir>/<browser>/<width>-<name>.png`; `WIDTHS=1440,412`
- * shoots only those widths, in that order.
+ * shoots only those widths, in that order. 1859 and 3379 are also available for desktop hover checks.
+ * Set `SKIP_CART_WAIT=1` for the dock tour without the 3-minute wait for carts.
  */ /* oxlint-disable no-await-in-loop -- one site staged, one browser run in its slot, at a time */
 import { mkdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -63,7 +64,11 @@ const ALL_WIDTHS = [
 /** The widths asked for (`WIDTHS=1440,412`), in the order asked; every width unless said. */
 const widthsAsked = (process.env.WIDTHS ?? "").split(",").filter(Boolean).map(Number);
 const WIDTHS =
-  widthsAsked.length === 0 ? ALL_WIDTHS : widthsAsked.flatMap((w) => ALL_WIDTHS.filter(([width]) => width === w));
+  widthsAsked.length === 0
+    ? ALL_WIDTHS
+    : widthsAsked.flatMap((w) =>
+        [...ALL_WIDTHS, [3379, 1275, 1] as const, [1859, 1088, 1] as const].filter(([width]) => width === w),
+      );
 const PAGE = "/play/works/";
 const READY =
   "new Promise((ok, bad) => { const t0 = Date.now(); const t = setInterval(() => { if (typeof worksFindOutpost === 'function') { clearInterval(t); ok('ready'); } else if (Date.now() - t0 > 60000) { clearInterval(t); bad(new Error('the world never opened')); } }, 200); })";
@@ -74,6 +79,32 @@ const press = (text: string): Step => [
 ];
 const wait = (ms: number): Step => ["wait", ms];
 const does = (js: string): Step => ["eval", `(async () => { const r = await (${js}); return r ?? "done"; })()`];
+
+/** Move a mouse from the painted sign to the button, without pressing the sign or using the keys.
+ * Check both the sign under the resting mouse and the choice after crossing the map. */
+function pointTo(action: string): Step[] {
+  return [
+    ["hoverAt", "(window.__sign = worksPicking().signs[0])"],
+    wait(650),
+    does(`(() => {
+      const { signs, pointed } = worksPicking();
+      const start = window.__sign;
+      const sign = signs.find(s => s.name === start.name);
+      if (pointed !== start.name || sign?.x !== start.x || sign.y !== start.y) throw Error("Sign moved under the mouse");
+      const button = [...document.querySelectorAll(".c-buttons button")].find(b => b.innerText.startsWith("${action}"));
+      const r = button.getBoundingClientRect();
+      window.__button = { x: r.x + r.width / 2, y: r.y + r.height / 2 };
+    })()`),
+    ["hoverAt", "({x: (window.__sign.x + window.__button.x)/2, y: (window.__sign.y + window.__button.y)/2})"],
+    wait(60),
+    ["hoverAt", "window.__button"],
+    wait(400),
+    does(`(() => {
+      if (worksPicking().shown !== window.__sign.name || !document.elementFromPoint(window.__button.x, window.__button.y)?.closest(".c-buttons button")?.innerText.startsWith("${action}"))
+        throw Error("Lost the chosen card on the way to its button");
+    })()`),
+  ];
+}
 
 /** The yard Tester is staged with: tier 7, so a first outpost may be taken and a second waits on tier 7's commission. */
 const TESTER_YARD = F.create({ tier: 7, seed: 3 });
@@ -105,7 +136,7 @@ type Plan = (w: number, shot: (name: string) => Step) => Step[];
  */
 const free = (near: Site, gones: readonly Site[]): Plan => {
   let run = 0;
-  return (_w, shot) => {
+  return (w, shot) => {
     const [gone, other] = [gones[run % gones.length], OTHERS[run % OTHERS.length]];
     run++;
     if (gone === undefined || other === undefined) throw new Error("no gate to take");
@@ -113,8 +144,7 @@ const free = (near: Site, gones: readonly Site[]): Plan => {
       does("worksFindOutpost()"),
       wait(4_000),
       shot("map"),
-      does(`worksPickGate(${near.id})`),
-      wait(1_500),
+      ...(w > 760 ? pointTo("Take for") : [does(`worksPickGate(${near.id})`), wait(1_500)]),
       shot("free"),
       does(`worksPickGate(${gone.id})`),
       wait(1_000),
@@ -243,14 +273,8 @@ const docking = (withCarts: (w: number) => boolean): Plan => {
     // On a phone the opening notice and the site sheet cover the places
     // we need to tap. Put them away before working in either yard.
     const clearYard = [pressExactly("Back to work"), does("worksTownCard(-1)"), wait(300)];
-    const onOutpost: Step[] = [
-      OUTPOST_SITE,
-      does("worksSeeSite(window.__op)"),
-      wait(3_000),
-      press("Build here"),
-      wait(7_000),
-      ...clearYard,
-    ];
+    const buildHere: Step[] = [press("Build here"), wait(7_000), ...clearYard];
+    const onOutpost: Step[] = [OUTPOST_SITE, does("worksSeeSite(window.__op)"), wait(3_000), ...buildHere];
     if (!first)
       return [
         ...onOutpost,
@@ -272,12 +296,13 @@ const docking = (withCarts: (w: number) => boolean): Plan => {
       does("(window.__notLoaded = 'kept')"),
       does("worksFindOutpost()"),
       wait(5_000),
-      ["key", "ArrowDown"],
-      wait(2_000),
+      ...(w > 760 ? pointTo("Take for") : [["key", "ArrowDown"], wait(2_000)]),
       shot("gate"),
-      press("Take for"),
+      w > 760 ? ["tapAt", "window.__button"] : press("Take for"),
       wait(4_000),
-      ...onOutpost,
+      OUTPOST_SITE,
+      shot("taken-gate"),
+      ...buildHere,
       does(
         "(localStorage.setItem('proof-outpost', JSON.stringify(worksFreeTiles(3))), localStorage.getItem('proof-outpost'))",
       ),
@@ -303,10 +328,9 @@ const docking = (withCarts: (w: number) => boolean): Plan => {
       press("Send to"),
       wait(5_000),
       shot("send-to"),
-      ["key", "ArrowDown"],
-      wait(2_000),
+      ...(w > 760 ? pointTo("Send here") : [["key", "ArrowDown"], wait(2_000)]),
       shot("send-home"),
-      press("Send here"),
+      w > 760 ? ["tapAt", "window.__button"] : press("Send here"),
       wait(4_000),
       shot("joined"),
       ["tapAt", kept("proof-outpost", 0)],
@@ -425,10 +449,10 @@ async function provePreview(revision: string) {
       "carts-on-road": `worksCarts().drawn > 0 ? "carts-drawn" : "no-carts"`,
     };
     const actions = [
-      ["size", 1440, 900, 1],
+      ["size", 3379, 1275, 1],
       ["eval", READY],
       wait(3_000),
-      ...plan(1440, (name) => ["eval", checks[name] ?? JSON.stringify(name)]),
+      ...plan(3379, (name) => ["eval", checks[name] ?? JSON.stringify(name)]),
     ];
     const file = join(scratch, "preview.json");
     writeFileSync(file, JSON.stringify(actions));
@@ -502,7 +526,7 @@ if (stagings.has("docks")) {
     await shoot(
       site,
       "docks",
-      docking((w) => w >= 1_000),
+      docking((w) => w >= 1_000 && process.env["SKIP_CART_WAIT"] !== "1"),
       async (base) => {
         await stage(base, "works", [{ text: F.encode(BIG_YARD) }]);
         await takeHome(base, undefined, BIG_YARD);

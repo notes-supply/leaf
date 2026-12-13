@@ -591,7 +591,12 @@ function siteCard(c: Country, site: Site, asked: Asked): Card {
       ...(building === site.id ? [] : [{ label: "Build here", does: { buildHere: site.id }, tone: "yes" } as const]),
       ...(building === null ? [] : [{ label: "Home", does: { home: true }, tone: "go" } as const]),
     ];
-    return { ...card, question: null, buttons: [...goButton(c, site.node, "Go"), ...build] };
+    return {
+      ...card,
+      lines: [...card.lines, "Put a gatherer on a seam. Belt its loads into a loading dock and press Send to…"],
+      question: null,
+      buttons: [...goButton(c, site.node, "Go"), ...build],
+    };
   }
   // A free home that does not hold the member's yard says so, with both sizes, and offers no take or move.
   if (site.kind === "home" && claim === undefined && !mine && !fits(site, c.need))

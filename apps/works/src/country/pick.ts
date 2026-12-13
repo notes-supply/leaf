@@ -4,7 +4,7 @@
  * with its name, a cart's time there and back and the goods it is about (`art/town-mark.ts`); other places are as on
  * the plain map. Pointing at a place, tapping it or giving it the keys' focus shows its way, the road from your gate to
  * it along the world's roads in your home's gold, and its card in the map's own dock (`country.ts`), as the use makes
- * it. A press picks a place and keeps its card up; it never acts, for what a card commits has no Undo. Enter on a place
+ * it. The card stays up when the mouse leaves. A press picks a place at once; it never acts, for what a card commits has no Undo. Enter on a place
  * acts as its card's main button does. Back, Escape or an act done puts the view back exactly where it was, its zoom
  * kept as the yard's never the picker's (`keepView`). Shut, nothing here runs: no frame pays for it.
  */
@@ -109,12 +109,10 @@ export const PICK_WORDS = "Pick a town for this dock's carts";
 
 const up: {
   ask: PickAsk | null;
-  /** The place under the mouse, by its place in the ask's places, and since when; the one picked (pressed, tapped, focused). */
+  /** The place under the mouse, by its place in the ask's places, and since when; the one picked (pointed at, pressed, tapped, focused). */
   pointed: number | null;
   since: number;
   picked: number | null;
-  /** The place whose way and card are shown, as last drawn. */
-  shown: number | null;
   said: string | null;
   back: (() => void) | null;
   layered: (() => void) | null;
@@ -131,7 +129,6 @@ const up: {
   pointed: null,
   since: 0,
   picked: null,
-  shown: null,
   said: null,
   back: null,
   layered: null,
@@ -270,7 +267,12 @@ export function sendAsk(w: World, o: SendOffer): PickAsk {
       return {
         title: p.name,
         under: y === undefined ? "" : "A yard of yours",
-        lines: why === null ? [] : [`${why}.`],
+        lines:
+          why !== null
+            ? [`${why}.`]
+            : y?.site === null
+              ? ["At home, belt loads from the cart dock into an unpacker."]
+              : [],
         facts: t !== undefined ? cardFacts(t) : y !== undefined ? yardFacts(y) : [],
         said,
         question: null,
@@ -297,10 +299,9 @@ export function openPick(ask: PickAsk): boolean {
   if (w === null || home === undefined || root === null || ask.places.length === 0) return false;
   closePick();
   // Your home may have moved since the ways were worked out.
-  const fresh = { pointed: null, picked: null, shown: null, said: null, reveal: 0, keyed: false, mouse: null };
+  const fresh = { pointed: null, picked: null, said: null, reveal: 0, keyed: false, mouse: null };
   Object.assign(up, { ask, ...fresh, ways: new Map() });
   up.back = keepView();
-  frame(home, ask.places);
   up.list = placeList(ask);
   root.prepend(up.list);
   up.layered = layer(() => root, closePick, keys);
@@ -308,9 +309,14 @@ export function openPick(ask: PickAsk): boolean {
   Reflect.set(globalThis, "worksPicking", () => {
     const name = (i: number | null): string | null => (i === null ? null : (ask.places[i]?.name ?? null));
     return {
+      signs: named.placed.flatMap(({ text, board: [x, y, width, height], sign }) =>
+        sign && ask.places.some((p) => p.name === text)
+          ? [{ name: text, x: named.left + (x + width / 2) / named.kx, y: named.top + (y + height / 2) / named.ky }]
+          : [],
+      ),
       pointed: name(up.pointed),
       picked: name(up.picked),
-      shown: name(up.shown),
+      shown: name(up.picked),
       said: up.said,
       open: picking(),
     };
@@ -320,6 +326,8 @@ export function openPick(ask: PickAsk): boolean {
   root.focus({ preventScroll: true });
   document.body.classList.add("c-picking");
   pickHooks.redraw();
+  const dock = docked() ? root.querySelector(".c-dock") : null;
+  frame(home, ask.places, dock ? innerWidth - dock.getBoundingClientRect().left : 0);
   return true;
 }
 
@@ -376,10 +384,10 @@ function keys(e: KeyboardEvent): boolean {
 }
 
 /** The place at `i` of the ask's picked: its way and card shown, brought into view if the card covers it. */
-function pick(i: number | null): void {
+function pick(i: number | null, bringIntoView = true): void {
   if (up.picked !== i) up.said = null;
   up.picked = i;
-  up.reveal = i === null ? 0 : 2;
+  up.reveal = i !== null && bringIntoView ? 2 : 0;
   redraw();
 }
 
@@ -421,15 +429,7 @@ export const unpick = (): void => (up.picked === null ? closePick() : pick(null)
 
 /** The card shown drawn again: what it says may have changed (an answer come). */
 export function redraw(): void {
-  up.shown = shownNow();
   pickHooks.redraw();
-}
-
-/** The place shown: the one pointed at, once it has rested there while another is picked; else the one picked. */
-function shownNow(): number | null {
-  const { pointed, picked } = up;
-  if (pointed === null || up.keyed) return picked;
-  return picked === null || performance.now() - up.since >= RESTS_MS ? pointed : picked;
 }
 
 /** A world point as the yard's pixels, for the camera. */
@@ -451,7 +451,7 @@ const markPx = (): number => markScale() / (window.devicePixelRatio || 1);
  * the line over the map; on a wide screen, of the card docked at the side too (`country.css`), which then never covers
  * a place.
  */
-function frame(home: Site, places: readonly PickPlace[]): void {
+function frame(home: Site, places: readonly PickPlace[], side: number): void {
   const boxes = [home, ...places.map((p) => p.box)];
   const x0 = Math.min(...boxes.map((b) => b.x));
   const y0 = Math.min(...boxes.map((b) => b.y));
@@ -461,7 +461,6 @@ function frame(home: Site, places: readonly PickPlace[]): void {
   const marks = places.map((p) => townMark(p.mark, false));
   const markW = Math.max(...marks.map((c) => c.width)) * k;
   const markH = (Math.max(...marks.map((c) => c.height)) + 11) * k;
-  const side = docked() ? 154 * u : 0;
   const room = {
     l: markW / 2 + 4 * u,
     t: 30 * u + markH,
@@ -486,13 +485,7 @@ function frame(home: Site, places: readonly PickPlace[]): void {
 }
 
 /** What `pickLabels` reads besides the world: the labels are the same while these are. */
-export const pickInputs = (): readonly unknown[] => [
-  up.ask,
-  up.shown,
-  up.pointed,
-  up.picked,
-  framing.k < 1 ? markScale() : 0,
-];
+export const pickInputs = (): readonly unknown[] => [up.ask, up.pointed, up.picked, framing.k < 1 ? markScale() : 0];
 
 /** The places' marks for the Map's labels (`joined.labels`), nearest first, each over its place and kept, lit where shown or pointed at. */
 export function pickLabels(): Label[] {
@@ -501,7 +494,7 @@ export function pickLabels(): Label[] {
   const scale = framing.k < 1 ? markScale() : undefined;
   return ask.places.map((p, i) => {
     const q = p.box;
-    const lit = i === up.shown || i === up.pointed || i === up.picked;
+    const lit = i === up.pointed || i === up.picked;
     const label: Label = {
       text: p.name,
       x: p.at.x,
@@ -562,9 +555,11 @@ export function tickPick(mouse: Pt | null): void {
     up.pointed = at;
     up.since = performance.now();
     document.body.classList.toggle("c-pointing", at !== null);
-    pickHooks.redraw();
   }
-  if (shownNow() !== up.shown) redraw();
+  // Keep the last card on the way to its button. Only a deliberate stop on another sign replaces it.
+  // Never move the map to reveal a hover target under a stationary mouse.
+  if (!up.keyed && at !== null && at !== up.picked && (up.picked === null || performance.now() - up.since >= RESTS_MS))
+    pick(at, false);
   if (up.reveal > 0 && --up.reveal === 0) reveal();
 }
 
@@ -584,7 +579,7 @@ function reveal(): void {
 export function pickShown(): PickShown | null {
   const ask = up.ask;
   if (ask === null) return null;
-  const p = up.shown === null ? undefined : ask.places[up.shown];
+  const p = up.picked === null ? undefined : ask.places[up.picked];
   if (p === undefined) return { card: docked() ? ask.idle : null };
   return { card: ask.card(p, up.said) };
 }
@@ -621,7 +616,7 @@ const cells: number[] = [];
  * the road, gold over an ink edge, as your home is marked on the map. Only what is on the frame is laid.
  */
 export function drawWay(p: Painter, toScreen: (x: number, y: number) => Pt, unit: number): void {
-  const shown = up.shown === null ? undefined : up.ask?.places[up.shown];
+  const shown = up.picked === null ? undefined : up.ask?.places[up.picked];
   if (shown === undefined) return;
   const [w, home] = [pickHooks.world(), up.ask?.from ?? pickHooks.home()];
   if (w === null || home === undefined) return;

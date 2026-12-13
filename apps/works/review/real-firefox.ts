@@ -368,7 +368,7 @@ for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"] as const)
 
 type CostStep =
   | ["size", number, number, number]
-  | ["eval" | "shot" | "tapAt" | "click" | "key", string]
+  | ["eval" | "shot" | "tapAt" | "hoverAt" | "click" | "key", string]
   | ["wait", number]
   | ["keyDown" | "keyUp", "d", "KeyD"];
 
@@ -384,6 +384,7 @@ function isCostStep(step: unknown): step is CostStep {
     arg.trim() !== "" &&
     (kind === "eval" ||
       kind === "tapAt" ||
+      kind === "hoverAt" ||
       kind === "click" ||
       kind === "key" ||
       (kind === "shot" && !arg.includes("/")))
@@ -427,7 +428,7 @@ async function until(expr: string, most: number): Promise<boolean> {
 /** A plan presses a key by name or taps the point found on the page. */
 const KEYS: Readonly<Record<string, string>> = { ArrowDown: "\uE015", Escape: "\uE00C", Enter: "\uE007" };
 
-async function tap(at: string): Promise<void> {
+async function tap(at: string, hover = false): Promise<void> {
   const p = await ev<unknown>(at);
   if (!p || typeof p !== "object" || !("x" in p) || !("y" in p) || typeof p.x !== "number" || typeof p.y !== "number")
     throw new Error("Nothing to tap");
@@ -439,7 +440,14 @@ async function tap(at: string): Promise<void> {
   ];
   await bidi.send("input.performActions", {
     context,
-    actions: [{ type: "pointer", id: "mouse", parameters: { pointerType: "mouse" }, actions: pointer }],
+    actions: [
+      {
+        type: "pointer",
+        id: "mouse",
+        parameters: { pointerType: "mouse" },
+        actions: hover ? pointer.slice(0, 1) : pointer,
+      },
+    ],
   });
 }
 
@@ -481,7 +489,7 @@ async function cost(): Promise<void> {
           },
         ],
       });
-    } else if (kind === "tapAt") await tap(arg);
+    } else if (kind === "tapAt" || kind === "hoverAt") await tap(arg, kind === "hoverAt");
     else if (kind === "click")
       await tap(
         `(() => { const r = document.querySelector(${JSON.stringify(arg)})?.getBoundingClientRect(); return r ? {x:r.x+r.width/2,y:r.y+r.height/2} : null; })()`,
