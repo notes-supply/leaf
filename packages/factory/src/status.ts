@@ -117,6 +117,9 @@ export function flow(y: Yard, made: Counts, needed: Counts): void {
   const wire = y.wire ?? rewire(y);
   const { work, burners } = wire;
   for (let c = 0; c < work.length; c++) flowAt(y, work[c] ?? 0, made, needed);
+  // A reactor is in the plumbing's heat lists, not its work: its rods in and spent rods out (`Wire.heat`).
+  const { reactors } = wire.heat;
+  for (let c = 0; c < reactors.length; c++) flowAt(y, reactors[c] ?? 0, made, needed);
   // Each kind's fuel once, as many as burn it now, each at its clock, times what one burns, in the tables' order.
   for (const k of BURNING)
     for (const f of BURNS[k]?.fuels ?? []) {

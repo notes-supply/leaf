@@ -81,6 +81,9 @@ const OWN: Readonly<Record<Exclude<ItemName, LoadName>, string>> = {
   steelfolio: "#8794aa",
   // Tier 10: the steel hull a pale steel, between the hull section's and steel's.
   steelhull: "#aeb5c4",
+  // A fuel rod, star crystal's lilac paler through its steel; spent, the dull iron of what is left.
+  rod: "#d0c4ea",
+  spent: "#55505c",
 };
 
 /** Each thing's own colour on a plan, a load's that of what it holds. */

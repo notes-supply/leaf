@@ -126,8 +126,8 @@ describe("the scrap smelter's tables", () => {
 
   test("its research comes after tier 9's: the smelter for 25,000 Steel folios once the Steel folio's lesson is done, and its grades on the scale of the furnace's", () => {
     const ids = F.GOALS.map((g) => g.id);
-    // Only tier 10's research (`thelongroad.test.ts`), the plan archive and Overclocking come after it.
-    const tens = F.RESEARCH.filter((r) => r.tier === 10).length + 2;
+    // Only tier 10's research (`thelongroad.test.ts`), the plan archive, Overclocking and the reactor's come after it.
+    const tens = F.RESEARCH.filter((r) => r.tier === 10).length + 3;
     expect(ids.slice(-3 - tens, -tens)).toEqual(RESEARCH.map(([id]) => id));
     expect(ids.indexOf("smelting")).toBe(ids.indexOf("steelcrates") + 1);
     for (const [id, hours] of RESEARCH) {

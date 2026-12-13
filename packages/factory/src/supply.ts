@@ -1,5 +1,6 @@
 import { BURNS } from "./burns.ts";
 import { drawOf } from "./clocks.ts";
+import { heatGiven } from "./heat.ts";
 /**
  * The yard's power book: where its power comes from and goes, counted once from what stands, as every
  * screen says it. What gives power is counted by kind, by how it gives (`kinds/`): what gives it
@@ -9,7 +10,7 @@ import { drawOf } from "./clocks.ts";
 import { RULES } from "./kinds/list.ts";
 import { litAt, litOf } from "./power.ts";
 import { OWN } from "./sizes.ts";
-import { ALL_KINDS, DRAW, GIVES, type Kind, NONE, POWER } from "./tables.ts";
+import { ALL_KINDS, DRAW, GENERATOR, GIVES, type Kind, NONE, POWER } from "./tables.ts";
 import { KIT, type Power, power, rewire } from "./wire.ts";
 import type { Yard } from "./yard.ts";
 
@@ -51,8 +52,10 @@ export interface PowerSummary extends Power {
 
 /** The kinds that draw power, in the tables' order. */
 const DRAWS: readonly Kind[] = ALL_KINDS.filter((k) => (DRAW[k] ?? 0) > 0);
-/** The kinds that give power steadily where power reaches them, and those that burn for it, in the tables' order. */
-const GIVERS: readonly Kind[] = ALL_KINDS.filter((k) => RULES[k]?.steady !== null || BURNS[k] !== null);
+/** The kinds that give power steadily where power reaches them, those that burn for it, and the generator, in the tables' order. */
+const GIVERS: readonly Kind[] = ALL_KINDS.filter(
+  (k) => RULES[k]?.steady !== null || BURNS[k] !== null || k === GENERATOR,
+);
 
 export function powerSummary(y: Yard): PowerSummary {
   const p = power(y);
@@ -70,11 +73,19 @@ export function powerSummary(y: Yard): PowerSummary {
     given[k] = of(given, k) + (firedGives[b] ?? 0);
     byClocks += firedGives[b] ?? 0;
   }
-  const burnt = burntBy(t, y.supply - wire.steady - byClocks);
+  // A generator gives the heat it took (`heat.ts`): counted as its own, never as burners'.
+  const heat = heatGiven(y, wire.heat);
+  let taking = 0;
+  for (let g = 0; g < wire.heat.generators.length; g++)
+    if ((y.holders.fuel[KIT.holderOf(y, wire.heat.generators[g] ?? 0)] ?? 0) > 0) taking++;
+  const burnt = burntBy(t, y.supply - wire.steady - byClocks - heat);
   return {
     ...p,
     depot: y.open.depot,
     gives: GIVERS.filter((k) => of(t.lit, k) + of(t.dark, k) > 0).map((k) => {
+      // One out of reach is idle; one in reach with no heat to take is neither.
+      if (k === GENERATOR)
+        return { kind: k, burns: false, giving: taking, idle: of(t.dark, k), dark: 0, gives: heat / POWER };
       const burns = BURNS[k] !== null;
       const giving = burns ? of(burnt, k) + of(clocked, k) : of(t.giving, k);
       return {

@@ -28,6 +28,7 @@ import type { Art } from "../src/art/index.ts";
 import { FLAG_AT, lookOf } from "../src/art/machines.ts";
 import { meetingTile } from "../src/art/meeting.ts";
 import type { Sprite } from "../src/art/pal.ts";
+import { generatorOf, reactorOf, type ReactorState } from "../src/art/reactor.ts";
 import { type Entry, showSheet } from "./sheet.ts";
 
 const pics = (list: readonly (Sprite | undefined)[]): HTMLCanvasElement[] => list.flatMap((s) => (s ? [s.c] : []));
@@ -294,11 +295,127 @@ function factorySheet(art: Art): void {
   document.body.dataset.sheet = `${c.width}x${c.height}`;
 }
 
+/**
+ * The reactor and its generator alone (`?sheet=reactor`): at 48 pixels a tile the reactor cold, burning alone, burning
+ * beside others, burning with heat piling up, running hot and blocked, then the generator across and away, still and
+ * turning; the same at 16 pixels a tile, with the dial filling port by port, and the two rods; and the block members
+ * build, four reactors ringed by eight generators, at 16 and at 48 pixels a tile: at work, mixed, and cold. (At 8
+ * pixels a tile the yard is its plan: `reactor-shots.ts` takes that from the page.)
+ */
+function reactorSheet(art: Art): void {
+  const looks = [
+    reactorOf("cold", 0, 0),
+    reactorOf("burning", 3, 0, 0),
+    reactorOf("burning", 1, 1, 1),
+    reactorOf("burning", 8, 1, 2),
+    reactorOf("hot", 10, 0),
+    reactorOf("blocked", 5, 0),
+  ];
+  const sets = [
+    generatorOf("across", 0, 0),
+    generatorOf("across", 2, 1),
+    generatorOf("across", 3, 2),
+    generatorOf("away", 0, 0),
+    generatorOf("away", 3, 1),
+  ];
+  const dial = Array.from({ length: 11 }, (_, n) => reactorOf("burning", n, n));
+  const { c, g } = makeCanvas(1900, 1160);
+  g.imageSmoothingEnabled = false;
+  g.fillStyle = GREEN[1];
+  g.fillRect(0, 0, c.width, c.height);
+  // A sprite by its foot's middle, `zoom` screen pixels to each of its own.
+  const stand = (s: Sprite, x: number, foot: number, zoom: number): void =>
+    g.drawImage(s.c, Math.round(x - s.ax * zoom), Math.round(foot - s.ay * zoom), s.c.width * zoom, s.c.height * zoom);
+  const row = (list: readonly Sprite[], x: number, foot: number, zoom: number, pitch: number): void =>
+    list.forEach((s, n) => stand(s, x + n * pitch * zoom, foot, zoom));
+  // 48 pixels a tile.
+  row(looks, 90, 210, 3, 54);
+  row(sets, 1100, 210, 3, 54);
+  // 16 pixels a tile: the same, and the dial from empty to full.
+  row(looks, 40, 300, 1, 54);
+  row(sets, 400, 300, 1, 54);
+  row(dial, 720, 300, 1, 54);
+  // The two rods, large and as they ride a belt.
+  for (const [n, name] of (["rod", "spent"] as const).entries()) {
+    const pic = art.item(item(name));
+    if (!pic) continue;
+    g.drawImage(pic, 1400 + n * 110, 240, pic.width * 6, pic.height * 6);
+    g.drawImage(pic, 1400 + n * 110 + 60, 268, pic.width * 2, pic.height * 2);
+    g.drawImage(pic, 1400 + n * 110 + 60, 248, pic.width, pic.height);
+  }
+  /**
+   * The block: four reactors, each as `states` says, ringed by eight generators with `lamps` lit, its corner tile at
+   * (x, y), drawn back to front as the yard draws.
+   */
+  const block = (
+    x: number,
+    y: number,
+    zoom: number,
+    states: readonly (readonly [ReactorState, number])[],
+    lamps: number,
+    t: number,
+  ): void => {
+    const T = 16 * zoom;
+    const pieces: { s: Sprite; cx: number; foot: number }[] = [];
+    for (const [n, [state, heat]] of states.entries())
+      pieces.push({
+        s: reactorOf(state, heat, t + n, 1),
+        cx: 2 + (n % 2) * 3 + 1.5,
+        foot: 2 + Math.floor(n / 2) * 3 + 3,
+      });
+    for (const [n, tx] of [2, 5].entries()) {
+      pieces.push({ s: generatorOf("across", lamps, t + n), cx: tx + 1.5, foot: 2 });
+      pieces.push({ s: generatorOf("across", lamps, t + n + 1), cx: tx + 1.5, foot: 10 });
+      pieces.push({ s: generatorOf("away", lamps, t + n + 2), cx: 1, foot: tx + 3 });
+      pieces.push({ s: generatorOf("away", lamps, t + n), cx: 9, foot: tx + 3 });
+    }
+    for (const p of pieces.toSorted((a, b) => a.foot - b.foot)) stand(p.s, x + p.cx * T, y + p.foot * T, zoom);
+  };
+  // A block with its whole ring: every unit of heat is taken, so its dials are nearly empty and its eyes burn hot.
+  const burning = [
+    ["burning", 1],
+    ["burning", 0],
+    ["burning", 1],
+    ["burning", 2],
+  ] as const;
+  const mixed = [
+    ["burning", 9],
+    ["hot", 10],
+    ["blocked", 4],
+    ["cold", 0],
+  ] as const;
+  const cold = [
+    ["cold", 0],
+    ["cold", 0],
+    ["cold", 0],
+    ["cold", 0],
+  ] as const;
+  // 16 pixels a tile: at work, mixed, cold; and two blocks side by side, as a member with room builds them.
+  block(30, 340, 1, burning, 3, 0);
+  block(210, 340, 1, mixed, 2, 1);
+  block(390, 340, 1, cold, 0, 0);
+  block(620, 340, 1, burning, 3, 1);
+  block(780, 340, 1, burning, 3, 2);
+  // 48 pixels a tile: at work, mixed, cold.
+  block(10, 560, 3, burning, 3, 0);
+  block(520, 560, 3, mixed, 2, 1);
+  block(1030, 560, 3, cold, 0, 0);
+  c.style.cssText = `position:absolute;left:0;top:0;width:${c.width}px;height:${c.height}px;image-rendering:pixelated;z-index:99`;
+  document.body.style.overflow = "auto";
+  document.documentElement.style.overflow = "auto";
+  document.body.replaceChildren(c);
+  document.body.dataset.sheet = `${c.width}x${c.height}`;
+}
+
 export function sheets(art: Art, which: string): void {
   for (const id of ["top", "track", "feed", "hand", "dock", "panel", "card", "letter", "study"])
     document.getElementById(id)?.remove();
   if (which === "factory") {
     factorySheet(art);
+    return;
+  }
+  if (which === "reactor") {
+    reactorSheet(art);
     return;
   }
   const m = art.m;

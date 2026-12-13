@@ -40,8 +40,9 @@ describe("the clock's unlocks", () => {
     );
   });
 
-  test("Overclocking is tier 7's research, priced at the median of the rest of tier 7's, in Star folios, and last in the list", () => {
-    const research = F.RESEARCH.at(-1);
+  test("Overclocking is tier 7's research, priced at the median of the rest of tier 7's, in Star folios, and last in the list but the reactor's", () => {
+    const research = F.RESEARCH.at(-2);
+    expect(F.RESEARCH.at(-1)?.id).toBe("reactor");
     expect(research?.id).toBe("overclocking");
     const rest = F.RESEARCH.filter((r) => r.tier === 7 && r.id !== "overclocking")
       .map((r) => Object.values(r.cost).reduce((n, c) => n + (c ?? 0), 0))

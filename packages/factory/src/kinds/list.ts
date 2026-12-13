@@ -18,6 +18,7 @@ import { crate } from "./crate.ts";
 import { depot } from "./depot.ts";
 import { furnace } from "./furnace.ts";
 import { gatherer } from "./gatherer.ts";
+import { generator } from "./generator.ts";
 import { grower } from "./grower.ts";
 import { house } from "./house.ts";
 import { joiner } from "./joiner.ts";
@@ -29,6 +30,7 @@ import { loading } from "./loading.ts";
 import { mill } from "./mill.ts";
 import { powerhouse } from "./powerhouse.ts";
 import { pylon } from "./pylon.ts";
+import { reactor } from "./reactor.ts";
 import { smelter } from "./smelter.ts";
 import { sorter } from "./sorter.ts";
 import { splitter } from "./splitter.ts";
@@ -74,6 +76,8 @@ export const KIND_DEFS = [
   unpacker,
   box,
   leapfrog,
+  reactor,
+  generator,
 ] as const satisfies readonly KindDef[];
 export type KindName = (typeof KIND_DEFS)[number]["name"];
 

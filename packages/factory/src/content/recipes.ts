@@ -93,4 +93,6 @@ export const RECIPES: readonly RecipeInfo[] = [
   // Tier 10, the long road: a bench bolts a girder to a hull section, as long at it as a workshop is
   // at the hull, so a rocket of steel hulls is as many line-hours as one of hull sections.
   { out: "steelhull", from: { hull: 1, girder: 1 }, by: "bench", ticks: 40 },
+  // The reactor (`reactor.ts`): a fuel rod, of star crystal in a steel can.
+  { out: "rod", from: { crystal: 4, steel: 1 }, by: "workshop", ticks: 80 },
 ];
