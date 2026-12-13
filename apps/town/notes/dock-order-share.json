@@ -1,0 +1,10 @@
+{
+  "id": "dock-order-share",
+  "at": "2026-12-13T18:40Z",
+  "title": "docks know what you've given",
+  "lines": [
+    "a loading dock's card for a route to a town now shows where you stand on that town's order.",
+    "under Wants there are two new rows: You gave, like 1,200 of 7,016, and Your share, like 120 of 8,876 Coins.",
+    "no order, no rows. you no longer have to open the map to check."
+  ]
+}
