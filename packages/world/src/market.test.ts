@@ -10,7 +10,7 @@ import { readGrey } from "../tools/png.ts";
 import { growNext, type GrownRegion, type RegionData } from "./grow.ts";
 import { MARKET_MOST, MARKET_PLOT, type MarketPlot, marketStreet } from "./market.ts";
 import { firstRegion, joinRegions } from "./regions.ts";
-import { GROUNDS, type Rect, type World } from "./world.ts";
+import { GROUNDS, type Rect, STAND, type World } from "./world.ts";
 
 const DATA = join(import.meta.dir, "../data");
 const picture = (f: string): Uint8Array => readGrey(readFileSync(join(DATA, f))).bytes;
@@ -43,7 +43,10 @@ function sound(w: World, at: (x: number, y: number) => number | undefined, town:
   for (const [k, p] of plots.entries()) {
     expect(meets(p, t.square)).toBe(false);
     for (const other of plots.slice(k + 1)) expect(meets(p, other, 1)).toBe(false);
-    for (const r of [...w.sites, ...w.stands, ...w.features]) expect(meets(p, r, 1)).toBe(false);
+    for (const r of [...w.sites, ...w.features]) expect(meets(p, r, 1)).toBe(false);
+    // A stand's picture rises north of its foot (`STAND.reach`): never over a plot.
+    for (const s of w.stands)
+      expect(meets(p, { x: s.x, y: s.y - STAND[s.kind].reach, w: s.w, h: s.h + STAND[s.kind].reach }, 1)).toBe(false);
     for (let y = p.y; y < p.y + p.h; y++)
       for (let x = p.x; x < p.x + p.w; x++)
         expect(["road", "water", "shallows", "marsh", "face"]).not.toContain(GROUNDS[(at(x, y) ?? 0) & 15]);

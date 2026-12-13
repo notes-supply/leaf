@@ -7,7 +7,7 @@
  * never changes a town's street.
  */
 import { REGION } from "./regions.ts";
-import { GROUNDS, type Point, type Rect, SIZE, type Town, type World } from "./world.ts";
+import { GROUNDS, type Point, type Rect, SIZE, STAND, type Town, type World } from "./world.ts";
 
 /** A plot of a market street: its box, its door (a tile of the plot on the side facing the square), the way back. */
 export interface MarketPlot extends Rect {
@@ -69,7 +69,9 @@ export function marketStreet(
   const blocks: Rect[] = [
     ...world.sites.filter((s) => meets(s, around) && meets(s, region)),
     ...world.features.filter((f) => meets(f, around) && meets(f, region)),
-    ...world.stands.filter((s) => meets(s, around) && meets(s, region)),
+    ...world.stands
+      .filter((s) => meets(s, around) && meets(s, region))
+      .map((s) => ({ x: s.x, y: s.y - STAND[s.kind].reach, w: s.w, h: s.h + STAND[s.kind].reach })),
   ];
   // What a footpath may not cross: stands' feet, ponds and sites.
   const walls: Rect[] = [
