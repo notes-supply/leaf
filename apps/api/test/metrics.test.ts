@@ -4,11 +4,12 @@ import { LIVE_PATH, livePath, PAGE_ERRORS_PATH, playerId } from "@sequoia-leaf/c
 import type { FrameReport } from "@sequoia-leaf/core/page-errors.ts";
 import { readView as readYardView } from "@sequoia-leaf/factory";
 import { near } from "@sequoia-leaf/factory/test/near.ts";
-import { Effect } from "effect";
+import { Effect, FileSystem } from "effect";
 
 import type { Settings } from "../src/config.ts";
 import { scheduledSync } from "../src/jobs.ts";
 import { background, Tripwire } from "../src/memory.ts";
+import { containerSample } from "../src/metrics.ts";
 import { LiveClient } from "./live-client.ts";
 import { asPage, fakeBackend, type Fetcher, type LogLine, rejection, sample, sessionOf, testLeaf } from "./support.ts";
 
@@ -517,6 +518,36 @@ describe("pages' reports of their frames", () => {
 });
 
 describe("the metrics listener", () => {
+  it("reports the whole container and omits unavailable or unlimited readings", async () => {
+    const { leaf } = start();
+    const readings = await leaf.run(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const fs = yield* FileSystem.FileSystem;
+          const root = yield* fs.makeTempDirectoryScoped();
+          const sampleMemory = containerSample(root);
+          const absent = yield* sampleMemory;
+          yield* fs.writeFileString(root + "/memory.current", "2048\n");
+          yield* fs.writeFileString(root + "/memory.max", "max\n");
+          const unlimited = yield* sampleMemory;
+          yield* fs.writeFileString(root + "/memory.max", "8192\n");
+          yield* fs.writeFileString(root + "/memory.peak", "4096\n");
+          const capped = yield* sampleMemory;
+          return [absent, unlimited, capped];
+        }),
+      ),
+    );
+    expect(readings).toEqual([
+      undefined,
+      { current: 2048, peak: undefined, limit: undefined },
+      { current: 2048, peak: 4096, limit: 8192 },
+    ]);
+    const text = await leaf.metrics();
+    expect(sample(text, "leaf_container_memory_current_bytes")).toBe(2048);
+    expect(sample(text, "leaf_container_memory_peak_bytes")).toBe(4096);
+    expect(sample(text, "leaf_container_memory_limit_bytes")).toBe(8192);
+  });
+
   it("serves /metrics on a port of its own, and nothing else there", async () => {
     const port = freePort();
     const { leaf, app } = start(0, { metrics: { hostname: "127.0.0.1", port } });
