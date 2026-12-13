@@ -101,10 +101,15 @@ function serve(c: Case | null) {
       if (!path.startsWith("/play/"))
         return new Response("no", { status: 404, headers: { "cache-control": "no-store" } });
       const rest = path.slice("/play/".length);
+      if (!c && rest === "activity/")
+        return new Response(
+          '<iframe style="position:fixed;inset:0;border:0" src="../town/?frame_id=test&instance_id=test"></iframe>',
+          { headers: { "content-type": "text/html" } },
+        );
       if (!c && (rest === "town/" || rest === "works/")) {
         const town = rest === "town/";
         const contents = town
-          ? '<iframe class="door-frame" src="../works/"></iframe>'
+          ? '<div id="door"><iframe class="door-frame" src="../works/"></iframe></div>'
           : `<button aria-label="Back to town" onclick="parent.document.querySelector('iframe').remove()">Private label</button>
              <script>onpagehide=()=>{const end=performance.now()+9000;while(performance.now()<end){}}</script>`;
         return new Response(
@@ -222,7 +227,7 @@ async function freezeCheck(): Promise<boolean> {
   const { send, close } = await open();
   try {
     await send("Page.bringToFront");
-    await send("Page.navigate", { url: `http://127.0.0.1:${server.port}/play/town/` });
+    await send("Page.navigate", { url: `http://127.0.0.1:${server.port}/play/activity/` });
     await Bun.sleep(1400);
     const at = { x: 40, y: 28, button: "left", clickCount: 1 };
     await send("Input.dispatchMouseEvent", { type: "mousePressed", ...at });
@@ -230,6 +235,7 @@ async function freezeCheck(): Promise<boolean> {
     await Bun.sleep(6500);
     const [report] = seen.reports;
     await up;
+    await send("Runtime.evaluate", { expression: "document.readyState" });
     const ok =
       seen.reports.length === 1 &&
       !seen.cookie &&
@@ -241,6 +247,7 @@ async function freezeCheck(): Promise<boolean> {
       field(report, "build") === "a".repeat(40) &&
       !JSON.stringify(report).includes("Private");
     console.log(ok ? "One Works report during a frozen frame close" : "Missing or invalid frame close report");
+    if (freezeOnly) await send("Browser.close");
     return ok;
   } finally {
     close();
@@ -255,6 +262,6 @@ for (const c of freezeOnly ? [] : CASES) {
 }
 console.log(failed === 0 ? "Every case did as it should." : `${failed} case(s) did not.`);
 // The profile goes once Chromium has let go of it.
-browser.kill();
+if (!freezeOnly) browser.kill();
 await browser.exited;
 process.exit(failed === 0 ? 0 : 1);

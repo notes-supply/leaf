@@ -1,6 +1,7 @@
 import { browserOf, type FreezeReport, type PageReport, PAGES } from "@sequoia-leaf/core/page-errors.ts";
 
 import { Scope } from "./scope.ts";
+import { inTown } from "./shell.ts";
 import { startWorker } from "./worker.ts";
 
 const names = new Map<string, FreezeReport["press"]>([
@@ -37,7 +38,8 @@ function view(doc: Document, { page }: PageReport): FreezeReport["view"] {
 
 /** One worker for the whole tab. It must outlive the game's frame when Town takes it down. */
 export function watchTab(): void {
-  if (window !== window.top) return;
+  // Discord embeds Town itself. Only the game behind Town's door shares its parent's worker.
+  if (inTown()) return;
   const top = pageOf(document);
   if (!top) return;
   const scope = new Scope();
