@@ -393,6 +393,20 @@ export function makePlan(px: number, sited = false): Plan {
   return p;
 }
 
+/** In the 5 bits a tile's number has for what stands on it: the mark that the kind is kept in the line's bits instead. */
+const WIDE = 31;
+/**
+ * What stands on a tile, in its number. Its 5 bits hold the first 30 kinds; a later one is marked there (`WIDE`) and
+ * kept in the line's 7 bits, which only what carries uses, so nothing that carries may be numbered so late
+ * (`plan.test.ts` holds that).
+ */
+export const kindBits = (k: number): number => (k + 1 < WIDE ? (k + 1) << 10 : (WIDE << 10) | ((k & 127) << 23));
+/** The kind a tile's number holds (`kindBits`); -1 for none. */
+export function kindOf(n: number): number {
+  const low = (n >> 10) & 31;
+  return low === WIDE ? (n >> 23) & 127 : low - 1;
+}
+
 /**
  * A tile as one number: everything its picture is painted from. From the low bits: whose ground (2),
  * a plot's edges (2), water, a redwood, what lies in it (4, `liesOf`), what stands on it (5), a belt's
@@ -421,7 +435,7 @@ function numberOf(s: Seen, y: Yard, L: Layout, i: number, depot: number, sited: 
     (liesOf(lies) << 6) |
     ((s.under[i] ?? 0) << 30);
   if (k === NONE) return n >>> 0;
-  n |= (k + 1) << 10;
+  n |= kindBits(k);
   if (carries(k)) {
     const tint = y.tint[i] ?? 0;
     const load = s.carried[i] ?? NONE;
@@ -474,7 +488,7 @@ function tile(g: TilePen, P: number, x: number, y: number, n: number): void {
   const ground = n & 3;
   const edge = (n >> 2) & 3;
   const lies = (n >> 6) & 15;
-  const kind = ((n >> 10) & 31) - 1;
+  const kind = kindOf(n);
   const detail = (n >> 15) & 255;
   // A line's width and the ground left either side of it: 1 and 1 of 3 pixels, 2 and 1 of 4, 4 and 2 of 8;
   // at 2 (the map of a large land, `ui/mapprice.ts`), the whole tile, its bed no wider so as not to spill onto the next.
