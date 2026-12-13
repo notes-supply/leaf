@@ -80,27 +80,29 @@ describe("the count rule", () => {
     const y = F.create({ seed: 3, tier: 5 });
     const o = F.addOutpost(y, LAND, SITE);
     F.addOutpost(y, LAND, SITE + 1);
-    // Eight routes from the first outpost home, all that two outposts allow; the second holds only its house.
-    const loads = free(o).filter(
-      (i) => F.refusal(o, F.LOADING, i % o.land.w, Math.floor(i / o.land.w), Infinity) === null,
-    );
-    const drops = free(y).filter(
-      (i) => F.refusal(y, F.CARTDOCK, i % y.land.w, Math.floor(i / y.land.w), Infinity) === null,
-    );
+    // Sixteen routes from the first outpost home, all that two outposts allow; the second holds only its house.
+    // The next empty tile of a yard a dock of `kind` may stand on, row by row.
+    const spot = (z: F.Yard, kind: F.Kind): number =>
+      Array.from(z.kind.keys()).find(
+        (i) => z.kind[i] === F.NONE && F.refusal(z, kind, i % z.land.w, Math.floor(i / z.land.w), Infinity) === null,
+      ) ?? -1;
+    const drops: number[] = [];
     for (let k = 0; k < 2 * F.ROUTES_EACH; k++) {
-      const [load, drop] = [loads[k] ?? 0, drops[k] ?? 0];
+      const load = spot(o, F.LOADING);
       must(y, { do: "build", kind: "loading", x: load % o.land.w, y: Math.floor(load / o.land.w), dir: 0, site: SITE });
+      const drop = spot(y, F.CARTDOCK);
       must(y, { do: "build", kind: "cartdock", x: drop % y.land.w, y: Math.floor(drop / y.land.w), dir: 0 });
       expect(F.joinDocks(y, { from: SITE, load, to: null, drop }, 500)).toBeNull();
+      drops.push(drop);
     }
     expect(F.giveUpOutpost(y, SITE + 1)).toBe(
-      "Take up 4 routes between your yards first: you may have 4 for each outpost you hold",
+      "Take up 8 routes between your yards first: you may have 8 for each outpost you hold",
     );
-    for (const drop of drops.slice(0, 3)) must(y, { do: "remove", x: drop % y.land.w, y: Math.floor(drop / y.land.w) });
+    for (const drop of drops.slice(0, 7)) must(y, { do: "remove", x: drop % y.land.w, y: Math.floor(drop / y.land.w) });
     expect(F.giveUpOutpost(y, SITE + 1)).toBe(
-      "Take up 1 route between your yards first: you may have 4 for each outpost you hold",
+      "Take up 1 route between your yards first: you may have 8 for each outpost you hold",
     );
-    must(y, { do: "remove", x: (drops[3] ?? 0) % y.land.w, y: Math.floor((drops[3] ?? 0) / y.land.w) });
+    must(y, { do: "remove", x: (drops[7] ?? 0) % y.land.w, y: Math.floor((drops[7] ?? 0) / y.land.w) });
     expect([F.giveUpOutpost(y, SITE + 1), y.outposts.length, y.routes.length]).toEqual([null, 1, F.ROUTES_EACH]);
   });
 });
@@ -385,7 +387,7 @@ describe("a route", () => {
     expect(back.routes.map((r) => r.id)).toEqual([2]);
   });
 
-  it("is one of at most four for each outpost", () => {
+  it("is one of at most eight for each outpost", () => {
     const { y, o } = player();
     const [mine, theirs] = [free(y), free(o)];
     for (let r = 1; r <= F.ROUTES_EACH; r++) {
@@ -393,7 +395,7 @@ describe("a route", () => {
       must(y, { do: "build", kind: "loading", x: load % o.land.w, y: Math.floor(load / o.land.w), dir: 0, site: SITE });
       must(y, { do: "build", kind: "cartdock", x: drop % y.land.w, y: Math.floor(drop / y.land.w), dir: 0 });
       const why = F.joinDocks(y, { from: SITE, load, to: null, drop }, 100);
-      expect(why).toBe(r < F.ROUTES_EACH ? null : "You may have 4 routes for each outpost you hold");
+      expect(why).toBe(r < F.ROUTES_EACH ? null : "You may have 8 routes for each outpost you hold");
     }
     expect(y.routes.length).toBe(F.ROUTES_EACH);
   });
@@ -463,6 +465,6 @@ describe("where a loading dock may send", () => {
       dir: 0,
       site: SITE,
     });
-    expect(F.sendsFrom(y, SITE, another).why).toBe("You may have 4 routes for each outpost you hold");
+    expect(F.sendsFrom(y, SITE, another).why).toBe("You may have 8 routes for each outpost you hold");
   });
 });

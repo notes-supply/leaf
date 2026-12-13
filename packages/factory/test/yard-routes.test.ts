@@ -135,20 +135,20 @@ describe("the command", () => {
     expect(said(join(y, SITE, [20, 10], null, [dx - 4, dz + 4]))).toBe("cannot_join: That dock has a route already");
   });
 
-  test("four routes for each outpost held, counted across all the player's yards: none at 0, 4 at 1, 12 at 3", () => {
+  test("eight routes for each outpost held, counted across all the player's yards: none at 0, 8 at 1, 24 at 3", () => {
     const home = F.create({ seed: 3, tier: 5 });
     expect(F.joinRefusal(home, { from: null, load: 0, to: SITE, drop: 0 })).toBe(
-      "You may have 4 routes for each outpost you hold",
+      "You may have 8 routes for each outpost you hold",
     );
     for (const outposts of [1, 3]) {
       const y = F.create({ seed: 3, tier: 5 });
       for (let k = 0; k < outposts; k++) F.addOutpost(y, LAND, SITE + k);
       tell(y, 500);
-      const drops = free(y, F.CARTDOCK, 4 * outposts + 1, y.land.depot[0] - 12, y.land.depot[1] - 8);
+      const drops = free(y, F.CARTDOCK, 8 * outposts + 1, y.land.depot[0] - 12, y.land.depot[1] - 8);
       for (const [x, z] of drops) must(y, { do: "build", kind: "cartdock", x, y: z, dir: 0 });
-      // Each outpost's loading docks, five each: one more than its share.
+      // Each outpost's loading docks, nine each: one more than its share.
       const loads = y.outposts.flatMap((o) =>
-        free(o, F.LOADING, 5, 6, 6).map(([x, z]) => {
+        free(o, F.LOADING, 9, 6, 6).map(([x, z]) => {
           must(y, { do: "build", kind: "loading", x, y: z, dir: 0, site: o.site ?? 0 });
           return [o.site, [x, z] as const] as const;
         }),
@@ -157,8 +157,8 @@ describe("the command", () => {
         const r = join(y, site, at, null, drops[k] ?? [0, 0]);
         return "refused" in r ? r.why : "joined";
       });
-      expect(said.filter((w) => w === "joined").length).toBe(4 * outposts);
-      expect(said.at(-1)).toBe("You may have 4 routes for each outpost you hold");
+      expect(said.filter((w) => w === "joined").length).toBe(8 * outposts);
+      expect(said.at(-1)).toBe("You may have 8 routes for each outpost you hold");
     }
   });
 });

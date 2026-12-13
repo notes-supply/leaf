@@ -511,7 +511,7 @@ describe("an outpost", () => {
     await coinsTo(leaf, alice, 10_000_000);
     expect((await take(alice, gate)).status).toBe(200);
     expect((await take(alice, second, F.outpostPrice(1))).status).toBe(200);
-    // Eight routes from the first outpost home, all that two outposts allow (`ROUTES_EACH`); the second holds only its house.
+    // As many routes from the first outpost home as two outposts allow (`ROUTES_EACH` each); the second holds only its house.
     await changed(leaf, alice, (y) => {
       const post = F.yardAt(y, gate);
       if (post === null) throw new Error("no outpost");
@@ -538,7 +538,7 @@ describe("an outpost", () => {
       409,
       {
         code: "routes",
-        message: "Take up 4 routes between your yards first: you may have 4 for each outpost you hold",
+        message: `Take up ${F.ROUTES_EACH} routes between your yards first: you may have ${F.ROUTES_EACH} for each outpost you hold`,
       },
     ]);
     expect(await everything(leaf)).toEqual(before);
