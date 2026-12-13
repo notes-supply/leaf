@@ -32,3 +32,22 @@ test("a view taken elsewhere comes back to its place and zoom, the yard's kept z
   back();
   expect(S.cam.x).not.toBe(was.x);
 });
+
+test("pagehide keeps the fitted zoom without consulting the closing frame", async () => {
+  await opened();
+  const { resize, setCamera, setYardZoom } = await import("./camera.ts");
+  const frame = { innerWidth: 1920, innerHeight: 1080, devicePixelRatio: 1 };
+  Object.assign(window, frame);
+  setCamera({ width: 1, height: 1, style: { transform: "" } }, { x: 0, y: 0, w: 8192, h: 8192 }, true);
+  setYardZoom(1);
+  resize();
+  expect(yardZoomSteps()).toBe(1);
+  Object.assign(window, { innerWidth: 0, innerHeight: 0 });
+  resize();
+  Object.defineProperty(window, "innerWidth", {
+    get() {
+      throw new Error("the frame has gone");
+    },
+  });
+  expect(yardZoomSteps()).toBe(1);
+});

@@ -60,6 +60,8 @@ type Picture = Pick<HTMLCanvasElement, "width" | "height"> & { readonly style: P
 let ground: Box | null = null;
 /** Steps of zoom the member has asked for, over or under the size that suits the screen. */
 let steps = 0;
+// Last fitted yard zoom. Firefox can already have removed the frame at pagehide.
+let fittedYardSteps = 0;
 /** A zoom kept as the yard's steps (`setYardZoom`), taken onto the country's ladder at its next sizing; null once taken. */
 const yardKept: { steps: number | null } = { steps: null };
 let canvas: Picture | null = null;
@@ -186,6 +188,8 @@ export function resize(): void {
     steps = zoomFor(base, steps, farSteps(yard.w, yard.h, cw, clear)) - base;
     z = tilePx(base + steps) / 16;
   }
+  if (framing.map && window.innerWidth > 0 && window.innerHeight > 0 && viewKept.now === null)
+    fittedYardSteps = yardStepFor(base, z, yardFar(cw, clear));
   S.view = { w: Math.ceil(cw / z), h: Math.ceil(ch / z), z, dpr };
   resolution.origin.x = resolution.origin.y = resolution.from.x = resolution.from.y = 0;
   raster.marks = Math.min(markSize(base, z), markSize(base, 1 / 4));
@@ -510,15 +514,12 @@ export function setYardZoom(n: number): void {
 
 /** The zoom to keep as the yard's steps: with the country, the yard alone's step drawn at the rest stood at, or the nearest closer. A view kept to come back to (`keepView`) is the one kept. */
 export function yardZoomSteps(): number {
-  const was = viewKept.now;
-  if (!framing.map) return was?.steps ?? steps;
-  const { cw, base, clear } = screen();
-  return yardStepFor(base, was?.z ?? S.view.z, yardFar(cw, clear));
+  return framing.map ? fittedYardSteps : (viewKept.now?.steps ?? steps);
 }
 
 /** The view as it stood before it was taken elsewhere for a while (`keepView`); null while none is kept. */
 const viewKept: {
-  now: { readonly x: number; readonly y: number; readonly steps: number; readonly z: number } | null;
+  now: { readonly x: number; readonly y: number; readonly steps: number } | null;
 } = { now: null };
 
 /**
@@ -528,7 +529,7 @@ const viewKept: {
  */
 export function keepView(): () => void {
   const withYou = following();
-  const was = { x: S.cam.x, y: S.cam.y, steps, z: S.view.z };
+  const was = { x: S.cam.x, y: S.cam.y, steps };
   const res = { origin: { ...resolution.origin }, from: { ...resolution.from } };
   viewKept.now = was;
   return () => {

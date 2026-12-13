@@ -73,9 +73,16 @@ export function boundCorner(at: number, g0: number, g: number, view: number, bef
 export const keptStep = (rests: readonly number[], at: number, z: number): number => Math.max(0, rests.indexOf(z)) - at;
 
 export function mapFar(cw: number, clear: number, side = SIZE): number[] {
-  const whole = Math.min(cw, clear) / side;
+  // A closing iframe can already be smaller than its controls. A negative
+  // target would leave the loop halving zero forever.
+  const whole = Math.max(1, Math.min(cw, clear)) / side;
   const out: number[] = [];
-  for (let px = 8; px > whole; px /= 2) out.push(px, px * 0.75);
+  // Even a single pixel covers a world up to 2³² tiles across in 35 halvings.
+  for (let level = 0; level < 35; level++) {
+    const px = 8 / 2 ** level;
+    if (px <= whole) break;
+    out.push(px, px * 0.75);
+  }
   return [...out.filter((px) => px > whole), whole];
 }
 
