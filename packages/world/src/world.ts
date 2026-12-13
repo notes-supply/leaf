@@ -215,9 +215,15 @@ function edgesAt(w: World): number[][] {
 /** The node not yet done that is soonest reached, or -1 when none is reached. */
 function soonest(seconds: Float64Array, done: Uint8Array): number {
   let [n, best] = [-1, Infinity];
-  seconds.forEach((t, i) => {
-    if (done[i] === 0 && t < best) [n, best] = [i, t];
-  });
+  // Finding a gate scans the frontier once per node. Keep the lower node number first
+  // on a tie, without calling a function for every pair of nodes.
+  for (let i = 0; i < seconds.length; i++) {
+    const t = seconds[i] ?? Infinity;
+    if (done[i] === 0 && t < best) {
+      n = i;
+      best = t;
+    }
+  }
   return n;
 }
 
