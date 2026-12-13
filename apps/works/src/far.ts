@@ -54,6 +54,12 @@ import { mapCovers } from "./ui/covers.ts";
 const plans = new Map<number, Plan>();
 const shown = new Map<Plan, Shown>();
 
+export function planBytes(): number {
+  let bytes = 0;
+  for (const p of plans.values()) bytes += p.c.width * p.c.height * 4 + p.drawn.byteLength;
+  return bytes;
+}
+
 /** A plan's picture on the card: its sheet, and which painting of the plan it shows, -1 once the card took it back. */
 class Shown {
   painted = -1;

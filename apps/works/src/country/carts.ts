@@ -6,6 +6,7 @@
 // loaded going out, empty coming back, standing at the far end while its load comes off, and in a line by the gate waiting for its next. Close
 // in, the yard's own cart (`art/cart.ts`), facing the nearest of eight ways and trotting; further out, a dot. Asked of
 // Leaf every half minute, never a frame; a frame makes nothing new.
+
 import { CART_PACE, cartAtTime, type CartPlace, type Route, routeSince, type Yard } from "@sequoia-leaf/factory";
 import type { Painter } from "@sequoia-leaf/kit/painter.ts";
 import { makeCanvas, type Pt } from "@sequoia-leaf/kit/util.ts";
@@ -17,6 +18,7 @@ import { ROLL, TURNS_A_SECOND } from "../art/trap.ts";
 import { faceOf } from "../figure/trap-face.ts";
 import { S } from "../state.ts";
 import { type Camera, inWorld, toScreen } from "../view/camera.ts";
+import { storage } from "../view/storage.ts";
 import { artReads } from "./trap.ts";
 
 /** A route's carts as the map draws them: from a held site to a town or another site (`to`), its road's length, carts, and when they began on Leaf's clock (ms). */
@@ -263,7 +265,10 @@ function onCard(gl: WebGL2RenderingContext): OnCard {
   gl.bindTexture(gl.TEXTURE_2D, art);
   const premultiplied = gl.getParameter(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL) === true;
   gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
-  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, atlas().canvas);
+  const image = atlas().canvas;
+  storage(gl).buffers.carts = 32;
+  storage(gl).textures.carts = image.width * image.height * 4;
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, image);
   gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, premultiplied);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);

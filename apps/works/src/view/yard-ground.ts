@@ -3,6 +3,7 @@
  * an art pixel at a time, from a texture of the land's tiles (what lies in the ground, the stream and its
  * fords, and whether the yard has cleared the plot). The same hashes and noise as the art, so it reads the same.
  */
+
 import type { Land } from "@sequoia-leaf/factory";
 import { keepText, keptText } from "@sequoia-leaf/kit/keep.ts";
 import { isRecord } from "@sequoia-leaf/kit/net.ts";
@@ -17,6 +18,7 @@ import { CLAY, COAL, DEEP, IRON, LILAC } from "../art/pal.ts";
 import type { Box, Cleared } from "../ground-source.ts";
 import { FAR, type Lane } from "../lane.ts";
 import { BUSH_IN, BUSH_OUT, BUSH_VERTEX, Bushes, HEDGE_PAINT, nearCleared, placeBushes, yardRow } from "./hedge.ts";
+import { storage } from "./storage.ts";
 
 const vec3 = (hex: string): string =>
   `vec3(${[1, 3, 5].map((i) => (Number.parseInt(hex.slice(i, i + 2), 16) / 255).toFixed(5)).join(", ")})`;
@@ -523,6 +525,7 @@ export class YardFloor {
         gl.UNSIGNED_BYTE,
         yardTiles(land, from.cleared),
       );
+      storage(gl).textures.land = land.w * land.h * 4;
       gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, premultiplied);
       this.#whose = from.whose;
     }
@@ -589,6 +592,7 @@ export class YardFloor {
         gl.UNSIGNED_BYTE,
         has ? lane.field : Uint8Array.of(FAR),
       );
+      storage(gl).textures.lane = has ? lane.box.w * lane.box.h : 1;
       gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, premultiplied);
       this.#lane = lane;
     }
@@ -618,7 +622,7 @@ export class YardFloor {
     gl.uniform1i(at("up"), Number(frame.up));
     gl.uniform3f(at("disc"), ...frame.disc);
     gl.uniform4i(at("part"), Math.floor(part.x), Math.floor(part.y), Math.ceil(part.w), Math.ceil(part.h));
-    this.#drawn ??= new Bushes(gl);
+    this.#drawn ??= new Bushes(gl, "bushes");
     this.#drawn.draw(placed, (stage) => gl.uniform1i(at("stage"), stage));
   }
 
@@ -696,6 +700,7 @@ export class YardFloor {
     gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([0, 0, 1, 0, 0, 1, 1, 1]), gl.STATIC_DRAW);
     gl.enableVertexAttribArray(0);
     gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+    storage(gl).buffers.floor = 32;
     this.#tiles = gl.createTexture();
     gl.bindTexture(gl.TEXTURE_2D, this.#tiles);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);

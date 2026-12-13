@@ -44,7 +44,46 @@ export interface PageReport {
   readonly browser: Browser;
 }
 
+/** Aggregate backing stores in bytes and pixels. A canvas can also be a sheet or a plan.
+ * The view has dimensions and scale only, never a position or any contents. */
+export const PAGE_MEMORY_KEYS = [
+  "px",
+  "width",
+  "height",
+  "dpr",
+  "viewportWidth",
+  "viewportHeight",
+  "viewWidth",
+  "viewHeight",
+  "cpuFloor",
+  "floorSheets",
+  "floorBytes",
+  "sheets",
+  "sheetBytes",
+  "layerBytes",
+  "atlasBytes",
+  "planBytes",
+  "tileBytes",
+  "canvases",
+  "canvasPixels",
+  "largestCanvasPixels",
+  "canvasOverflow",
+  "glTextureBytes",
+  "glBufferBytes",
+  "glDepthBytes",
+  "jsUsed",
+  "jsTotal",
+  "jsLimit",
+  "agentBytes",
+] as const;
+export type PageMemory = Partial<Record<(typeof PAGE_MEMORY_KEYS)[number], number>>;
+export interface MemoryReport extends PageReport {
+  readonly kind: "memory";
+  readonly memory: PageMemory;
+}
+
 export interface PageError extends PageReport {
+  readonly memory?: PageMemory | null;
   readonly kind: PageErrorKind;
   readonly message: string;
   readonly stack: string;
@@ -147,6 +186,7 @@ export interface WorksFrames extends DrawingPaths {
 }
 
 export interface FrameReport extends PageReport {
+  readonly memory?: PageMemory | null;
   readonly kind: "slow";
   readonly works?: WorksFrames;
   readonly watchedSeconds: number;
