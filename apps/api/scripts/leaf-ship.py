@@ -1,0 +1,135 @@
+#!/usr/bin/env python3
+"""Ship one checked Leaf head. The merge and the wait share a lock across local worktrees."""
+import argparse
+import fcntl
+import json
+import re
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[3]
+REPO = "notes-supply/leaf"
+
+
+def run(*cmd):
+    return subprocess.check_output(cmd, cwd=ROOT, text=True, timeout=30).strip()
+
+
+def api(path, *args):
+    return json.loads(run("gh", "api", f"repos/{REPO}/{path}", *args))
+
+
+def read(number):
+    data = json.loads(run("gh", "api", "graphql", "-F", f"number={number}", "-f", """
+        query=query($number:Int!) {
+          repository(owner:"notes-supply",name:"leaf") {
+            pullRequest(number:$number) {
+              headRefOid baseRefName state isDraft reviewDecision mergeCommit {oid}
+              commits(last:1) {nodes {commit {oid statusCheckRollup {
+                state contexts(first:100) {nodes {
+                  ... on CheckRun { name conclusion }
+                  ... on StatusContext { context state }
+                }}
+              }}}}
+              reviewThreads(first:100) {
+                nodes {isResolved isOutdated path line comments(first:1) {nodes {bodyText author {login}}}}
+                pageInfo {hasNextPage}
+              }
+            }
+          }
+        }
+    """.strip()))["data"]["repository"]["pullRequest"]
+    commit = data["commits"]["nodes"][0]["commit"]
+    rollup = commit["statusCheckRollup"] or {}
+    checks = rollup.get("state", "MISSING")
+    if checks == "SUCCESS" and not any(
+        c.get("name", c.get("context")) == "ci" and c.get("conclusion", c.get("state")) == "SUCCESS"
+        for c in rollup["contexts"]["nodes"]
+    ):
+        checks = "AWAITING_CI"
+    findings = []
+    for thread in data["reviewThreads"]["nodes"]:
+        if thread["isResolved"] or thread["isOutdated"]:
+            continue
+        comment = thread["comments"]["nodes"][0]
+        author = (comment["author"] or {}).get("login", "review")
+        summary = " ".join(comment["bodyText"].split())[:160]
+        findings.append(f'{author} {thread["path"]}:{thread["line"]} {summary}')
+    if data["reviewThreads"]["pageInfo"]["hasNextPage"]:
+        findings.append("more threads on GitHub")
+    print(f'#{number} {data["state"]} {data["headRefOid"]} checks={checks} '
+          f'review={data["reviewDecision"] or "-"} findings={len(findings)}', *findings, sep=" | ", flush=True)
+    return data, checks
+
+
+def rollout(sha):
+    # A docs-only merge intentionally leaves the current signed artifact in place.
+    deadline = time.monotonic() + 240
+    while time.monotonic() < deadline:
+        runs = api(f"actions/workflows/release.yml/runs?head_sha={sha}&event=push&per_page=1")["workflow_runs"]
+        if runs and runs[0]["status"] == "completed":
+            run_id = runs[0]["id"]
+            if runs[0]["conclusion"] != "success":
+                sys.exit(f"Merged {sha}, release {run_id} {runs[0]['conclusion']}")
+            jobs = api(f"actions/runs/{run_id}/jobs")["jobs"]
+            steps = {s["name"]: s["conclusion"] for job in jobs for s in job.get("steps", [])}
+            if steps.get("Has anything changed since the last promotion?") == "success" and (
+                steps.get("Build and push the image") == "skipped"
+            ):
+                print("No runtime change. Checking the existing release.", flush=True)
+                sha = ""
+            break
+        time.sleep(5)
+    else:
+        sys.exit(f"Merged {sha}, no completed Release run within 240 s")
+    run("git", "fetch", "--quiet", "origin", "main")
+    status = subprocess.run([ROOT / "leaf", "status", *([sha] if sha else []), "--wait", "180"],
+                            cwd=ROOT, stdout=subprocess.PIPE, text=True)
+    print(status.stdout, end="")
+    if status.returncode or not re.search(r"^current, .*errors=0 ", status.stdout, re.M):
+        sys.exit("Merge complete. Check the rollout or the current boot's errors above.")
+
+
+def ship(number, expected):
+    common = run("git", "rev-parse", "--path-format=absolute", "--git-common-dir")
+    with (Path(common) / "leaf-ship.lock").open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        data, checks = read(number)
+        if data["baseRefName"] != "main" or data["headRefOid"] != expected:
+            sys.exit("Wrong base or head moved. Read the current PR.")
+        if data["state"] == "MERGED":
+            return rollout(data["mergeCommit"]["oid"])
+        if data["commits"]["nodes"][0]["commit"]["oid"] != expected:
+            sys.exit("Head and checks disagree.")
+        if data["state"] != "OPEN" or data["isDraft"] or checks != "SUCCESS" or data["reviewDecision"] in (
+            "CHANGES_REQUESTED", "REVIEW_REQUIRED"
+        ):
+            sys.exit("This head is not ready to ship.")
+        latest = api("actions/workflows/release.yml/runs?branch=main&event=push&per_page=1")["workflow_runs"]
+        if latest and latest[0]["status"] != "completed":
+            sys.exit("Another release is in flight.")
+        subprocess.run([ROOT / "leaf", "status"], cwd=ROOT, check=True, stdout=subprocess.DEVNULL)
+        result = api(f"pulls/{number}/merge", "--method", "PUT", "-f", "merge_method=squash", "-f", "sha=" + expected)
+        if not result.get("merged"):
+            sys.exit("The merge did not complete.")
+        print(f'Merged {result["sha"]}', flush=True)
+        rollout(result["sha"])
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("number", type=int)
+    parser.add_argument("sha", nargs="?")
+    parser.add_argument("--read", action="store_true")
+    args = parser.parse_args()
+    try:
+        if args.read:
+            read(args.number)
+        elif args.sha and re.fullmatch("[a-f0-9]{40}", args.sha):
+            ship(args.number, args.sha)
+        else:
+            parser.error("pass the full head from ./leaf read NUMBER")
+    except (OSError, subprocess.SubprocessError, KeyError, ValueError, TypeError) as error:
+        sys.exit(f"Could not complete the request ({type(error).__name__}). Check ./leaf read {args.number}.")
