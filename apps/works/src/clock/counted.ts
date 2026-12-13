@@ -34,7 +34,7 @@ import { ratio } from "./ratio.ts";
 const EVERY = 10;
 const SECONDS = 60;
 
-/** What is counted of a piece's last minute: how much of it the piece worked, 0 to 1 (null where none is counted), and what Match would set it to. */
+/** What is counted of a piece's last minute: how much of it the piece worked, 0 to 1 (null until a second of it is counted: a tick or two say nothing), and what Match would set it to. */
 export interface Counted {
   readonly worked: number | null;
   readonly match: Matched;
@@ -164,7 +164,7 @@ export function countedOf(y: Yard, i: number): Counted {
   const stood = Uint8Array.from({ length: c.tick - c.from }, (_, k) => c.stood[(c.from + 1 + k) % MINUTE] ?? OUT);
   const clock = c.clock === null ? ratio(100) : ratio(100 * c.clock.n, c.clock.d);
   return {
-    worked: ticks === 0 ? null : c.worked.reduce((n, w) => n + w, 0) / ticks,
+    worked: ticks < EVERY ? null : c.worked.reduce((n, w) => n + w, 0) / ticks,
     match: matchOf(clock, stood, c.tick - c.from >= MINUTE),
   };
 }

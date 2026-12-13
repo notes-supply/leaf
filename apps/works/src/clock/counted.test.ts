@@ -27,8 +27,11 @@ test("a mill asking 50 a minute of a gatherer's 40 matches to 80%, and its gathe
   // Not watched: nothing is counted, and the yard is not run a tick at a time for it.
   expect([counting(y), countedOf(y, mill)]).toEqual([false, { worked: null, match: { is: "counting" } }]);
   watch(y, [mill, gatherer]);
+  // A tick or two say nothing of how much it worked: none is said until a second is counted.
+  run(y, 9);
+  expect(countedOf(y, mill).worked).toBeNull();
   // Four seconds: two turns of the mill's work and waiting are enough.
-  run(y, 40);
+  run(y, 31);
   expect(countedOf(y, mill).match).toEqual({ is: "to", clock: ratio(80) });
   expect(countedOf(y, gatherer).match).toEqual({ is: "counting" });
   run(y, 600);
