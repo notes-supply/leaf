@@ -9,6 +9,11 @@
  * Counted in `leaf_works_relaid_total` by result (`relaid`, `housed`, `off_world`, `held`, or why not), what a held one
  * would have lost in `leaf_works_relay_held_total` by kind, and
  * `leaf_works_old_yards` says how many are left.
+ *
+ * Once no old yard is left to look at, the sweep looks at one yard of the world at a time whose land it has not (13-12,
+ * `holes.ts`): a land that left ground inside its home's outline on no plot has its holes filled in the worker, gated,
+ * and the yard as it was kept (`works_filled`); a whole land is marked looked at. Counted in the same series as
+ * `filled`, `whole` or `held`.
  */
 import type { PlayerId } from "@sequoia-leaf/core";
 import * as F from "@sequoia-leaf/factory";
@@ -109,6 +114,73 @@ export class Relays extends Context.Service<
         execute: () =>
           sql`SELECT player_id AS playerId, guest FROM play_state WHERE game = 'works' AND player_id NOT IN (SELECT player_id FROM works_relaid)`,
       });
+      const unfilled = SqlSchema.findAll({
+        Request: Schema.Void,
+        Result: Row,
+        execute: () => sql`
+          SELECT s.player_id AS playerId, s.guest FROM play_state s JOIN world_homes h ON h.player_id = s.player_id
+          WHERE s.game = 'works' AND s.player_id NOT IN (SELECT player_id FROM works_filled) ORDER BY s.player_id
+        `,
+      });
+      /** Players whose land this Leaf has looked at for holes: filled, found whole, or held (looked at again on a later release). */
+      const holesLooked = new Set<PlayerId>();
+      const filledAs = (player: PlayerId, state: string | null, at: number) =>
+        sql`INSERT INTO works_filled (player_id, state, at) VALUES (${player}, ${state}, ${at}) ON CONFLICT (player_id) DO NOTHING`.pipe(
+          Effect.asVoid,
+          Effect.orDie,
+        );
+
+      /** The player's land's holes filled, in its lane, its land made in a worker from the yard as it stands (`holes.ts`). */
+      const fill = (playing: Playing) =>
+        Effect.gen(function* () {
+          const player = playing.playerId;
+          const country = regions.now();
+          const mine = yield* claims.mine(player);
+          const sited = mine === null ? undefined : regions.site(mine);
+          if (country === null || sited === undefined) return;
+          const now = yield* Clock.currentTimeMillis;
+          const made: { was: string; held: readonly string[] } = { was: "", held: [] };
+          const placed = yield* play.place(
+            playing,
+            GAMES.works,
+            (standing, records) =>
+              Effect.map(
+                laidInWorker({
+                  kind: "holes",
+                  text: standing,
+                  bodies: [...records],
+                  ...homesSent(country.regions, [sited]),
+                  ways: [],
+                }),
+                ({ laid, held }) => {
+                  Object.assign(made, { was: standing, held });
+                  return laid;
+                },
+              ),
+            Effect.suspend(() => filledAs(player, made.was, now)),
+          );
+          const result =
+            placed.status === "placed"
+              ? "filled"
+              : placed.status === "refused"
+                ? placed.code === "unchanged"
+                  ? "whole"
+                  : placed.code
+                : "unreadable";
+          if (result === "whole") yield* filledAs(player, null, now);
+          // A worker that failed is looked at again on a later sweep.
+          if (result === "not_laid") holesLooked.delete(player);
+          yield* Metric.update(worksRelaid({ result: `holes_${result}` }), 1);
+          for (const reason of made.held) yield* Metric.update(worksRelayHeld({ reason }), 1);
+          if (result !== "filled" && result !== "whole") {
+            const stored = yield* store.read(player, GAMES.works.id);
+            const land = Option.isSome(stored) ? (F.landsNamed(stored.value.state)[0] ?? "") : "";
+            yield* Effect.logWarning("works_fill_held").pipe(
+              Effect.annotateLogs({ result, held: made.held.join(","), land: land.slice(0, 8) }),
+            );
+          }
+        });
+
       const kept = (player: PlayerId, state: string, housed: boolean, returned: string, at: number) =>
         sql`INSERT INTO works_relaid (player_id, state, housed, returned, at) VALUES (${player}, ${state}, ${housed ? 1 : 0}, ${returned}, ${at}) ON CONFLICT (player_id) DO NOTHING`.pipe(
           Effect.asVoid,
@@ -253,7 +325,13 @@ export class Relays extends Context.Service<
         for (const r of next) yield* due({ playerId: r.playerId, guest: r.guest === 1 });
         const unlooked = rows.filter((r) => !looked.has(r.playerId)).length;
         yield* Metric.update(worksOldYards, unlooked + stuck.size);
-        return next.length > 0 ? ("done" as const) : ("idle" as const);
+        if (next.length > 0) return "done" as const;
+        // No old yard left to look at: one land of the world looked at for holes, one at a time.
+        const holed = (yield* unfilled(undefined).pipe(Effect.orDie)).find((r) => !holesLooked.has(r.playerId));
+        if (holed === undefined || regions.now() === null) return "idle" as const;
+        holesLooked.add(holed.playerId);
+        yield* oneAtATime.withPermits(1)(fill({ playerId: holed.playerId, guest: holed.guest === 1 }));
+        return "done" as const;
       });
 
       return { due, opening, sweep, housed };

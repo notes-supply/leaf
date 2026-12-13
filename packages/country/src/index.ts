@@ -23,6 +23,7 @@ export {
 } from "./rule.ts";
 export {
   backTo,
+  filledParts,
   fits,
   keptBox,
   type Needs,

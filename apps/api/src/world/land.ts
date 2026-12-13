@@ -11,6 +11,7 @@ import { fileURLToPath } from "node:url";
 import {
   backTo,
   builtOf,
+  filledParts,
   fits,
   holdsOn,
   homeRule,
@@ -145,6 +146,42 @@ export function relaid(home: Home | null, text: string, bodies: Bodies, pace: ()
       : worldSiteGround(home.ground, home.site, home.place);
   // Laid again for its owner, not by them: their time away is what it was.
   return laidOn(y, ground, rule, "kept", [], pace);
+}
+
+/**
+ * A yard of the world on its own home with its land's holes filled (`filledParts`): every tile on a plot as it was, natural
+ * plots for sale grown over ground inside the outline that was on none (12-13, `holesOf`).
+ */
+export function filledHome(home: Home, text: string, bodies: Bodies, pace: () => void = still): Placing {
+  const y = F.decode(text, landsOf(text, bodies));
+  const body = y?.land.id === undefined ? undefined : bodies.get(y.land.id);
+  const parts = body === undefined ? null : F.landPartsOf(body);
+  if (y === null || parts === null) return { refused: "unreadable", why: "That yard does not read" };
+  pace();
+  const filled = filledParts(worldSiteGround(home.ground, home.site, home.place), parts, yardRule(y), y.plots);
+  pace();
+  const record = F.landText(filled);
+  const id = idOf(record);
+  const land = F.landFromRecord(record, id);
+  if (land === null) throw new Error("A land made for a yard does not read back");
+  const placed = F.placeOn(
+    y,
+    land,
+    null,
+    y.routes.map((r) => r.length),
+    "kept",
+  );
+  if ("refused" in placed) return { refused: "not_placed", why: placed.refused };
+  return { text: F.encode(placed.yard), record: { id, body: record }, returned: placed.returned ?? [] };
+}
+
+/** Dry tiles inside a home's outline on no plot of a land laid there: ground the page calls off the map. */
+export function holesOf(home: Home, land: F.Land): number {
+  const g = worldSiteGround(home.ground, home.site, home.place);
+  if (land.w !== g.w || land.h !== g.h) return 0;
+  let n = 0;
+  for (let i = 0; i < g.w * g.h; i++) if (g.inside[i] === 1 && land.plot[i] === F.NONE && land.water[i] !== 1) n++;
+  return n;
 }
 
 /** A home site as its land is made: its region's ground, the site set in that region's tiles, and its place there. */

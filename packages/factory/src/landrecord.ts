@@ -262,6 +262,15 @@ function partsOf(raw: unknown): LandParts | null {
     : null;
 }
 
+/** A record's parts as made, read back (`landText` writes them again): null for text that is no record. */
+export function landPartsOf(body: string): LandParts | null {
+  try {
+    return partsOf(JSON.parse(body));
+  } catch {
+    return null;
+  }
+}
+
 /**
  * The land a record holds, named by its id (the SHA-256 of `body`, as Leaf names it): null for text
  * that is no record, or parts that are no land (a plot with no tiles, a tile on a plot not listed).

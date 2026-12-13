@@ -231,7 +231,7 @@ function goalCost(y: F.Yard): number {
 }
 
 /** The cheapest plot for sale now, or -1. */
-function cheapestOf(y: F.Yard): number {
+export function cheapestOf(y: F.Yard): number {
   const sale = y.land.plots.filter((p) => F.plotState(y, p.plot).state === "for sale");
   return sale.length === 0 ? -1 : Math.min(...sale.map((p) => F.plotPrice(y, p.plot)));
 }
@@ -968,9 +968,12 @@ export function tenMinutesOf(y: F.Yard): F.Yard {
   return F.FACTORY.advance(woke, ctxAt(woke.at + TEN_MINUTES));
 }
 
-/** A copy of a yard, read back from its text on its own land. */
+/** A copy of a yard, read back from its text on its own land and its outposts' (12-13: one with an outpost read no land). */
 export function copyOf(y: F.Yard): F.Yard {
-  const z = F.decode(F.encode(y), new Map(y.land.id === undefined ? [] : [[y.land.id, y.land]]));
+  const lands = [y, ...y.outposts].flatMap((o): [string, F.Land][] =>
+    o.land.id === undefined ? [] : [[o.land.id, o.land]],
+  );
+  const z = F.decode(F.encode(y), new Map(lands));
   if (z === null) throw new Error("A yard does not read back.");
   return z;
 }
