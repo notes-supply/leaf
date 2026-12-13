@@ -311,7 +311,7 @@ function draw(): void {
     pick: pickShown(),
     outposts: {
       live: outpostsLive(),
-      mine: S.home.outposts.flatMap((o) => (o.site === null ? [] : [o.site])),
+      mine: yourOutposts(),
       building: S.site,
       holder: gateHolder,
     },
@@ -375,6 +375,10 @@ function sayPaid(w: World, boards: readonly Board[]): void {
     feed(`${name}'s order is filled. Your share: ${whole(b.paid.coins)} Coins.`, "gold");
   }
 }
+
+/** Your outposts' sites, in the order taken: none in a visit, where the state is its owner's. */
+const yourOutposts = (): number[] =>
+  S.visiting === null ? S.home.outposts.flatMap((o) => (o.site === null ? [] : [o.site])) : [];
 
 /** Asks Leaf who holds which site, and lays the yard on the member's home. */
 async function refresh(): Promise<void> {
@@ -725,14 +729,18 @@ export async function openWorldUi(w: World, rebound: () => void, alone: () => vo
     const scale = TILE * S.view.z;
     const signs = signsAt(S.view.z);
     const picks = picking() ? pickInputs() : [];
-    return keptLabels([world, on.claims, on.picked, scale >= PLATES_FROM, signs, picking(), ...picks], () => {
-      const all = labelsOf(world, on.claims, on.picked, scale, signs);
-      if (!picking()) return all;
-      // While a place is picked (a town for a dock, an outpost gate), each place offered is named by its mark, first (`pick.ts`).
-      const marks = pickLabels();
-      const marked = new Set(marks.map((m) => m.text));
-      return [...marks, ...all.filter((l) => !marked.has(l.text))];
-    });
+    const outposts = yourOutposts();
+    return keptLabels(
+      [world, on.claims, on.picked, scale >= PLATES_FROM, signs, picking(), outposts.join(), ...picks],
+      () => {
+        const all = labelsOf(world, on.claims, on.picked, scale, signs, outposts);
+        if (!picking()) return all;
+        // While a place is picked (a town for a dock, an outpost gate), each place offered is named by its mark, first (`pick.ts`).
+        const marks = pickLabels();
+        const marked = new Set(marks.map((m) => m.text));
+        return [...marks, ...all.filter((l) => !marked.has(l.text))];
+      },
+    );
   };
   joined.under = drawWay;
   // The marks painted into the country's kept tiles below 8 pixels a tile, the same as drawn over it, at the page's
@@ -796,7 +804,7 @@ export async function openWorldUi(w: World, rebound: () => void, alone: () => vo
   };
   joined.sign = (s) => {
     const claim = on.claims.claims.find((c) => c.site === s.id);
-    return { text: signOf(s, on.claims), held: claim !== undefined, founder: claim?.founder === true };
+    return { text: signOf(s, on.claims, yourOutposts()), held: claim !== undefined, founder: claim?.founder === true };
   };
   joined.clear = () => on.ui?.clear() ?? [];
   const root = el("div", "c-root");

@@ -359,10 +359,15 @@ export function countryUi(root: HTMLElement, out: CountryOut): { draw(s: Shown):
     state.shown = s;
     const status = statusOf(s);
     const goHome = status.goHome;
-    const home =
-      goHome === null
+    const home = [
+      ...(goHome === null
         ? []
-        : [el("button", "k-btn sm", { type: "button", onclick: () => out.go(goHome) }, icon("home"), "Go home")];
+        : [el("button", "k-btn sm", { type: "button", onclick: () => out.go(goHome) }, icon("home"), "Go home")]),
+      // Each outpost of yours, one press away from anywhere on the map, as home is.
+      ...status.goOutposts.map((o) =>
+        el("button", "k-btn sm", { type: "button", onclick: () => out.go(o.node) }, `Go to ${o.name}`),
+      ),
+    ];
     const pick = s.pick;
     // While picking, the line and the card are made again only when they change: a button the keys or the mouse are
     // on is not taken away under them (the line is drawn each second while the trap rides).

@@ -331,6 +331,7 @@ describe("the status line", () => {
     expect(statusOf(at(NONE, null))).toEqual({
       text: `At ${capital.name} square. Press a free site to make it your home.`,
       goHome: null,
+      goOutposts: [],
     });
   });
 
@@ -338,8 +339,17 @@ describe("the status line", () => {
     expect(statusOf(at(HOME, null))).toEqual({
       text: `At ${capital.name} square. Your home: ${homeSite.name}, ${capital.name}.`,
       goHome: homeSite.node,
+      goOutposts: [],
     });
     expect(statusOf(at(HOME, null, { at: homeSite.node })).goHome).toBeNull();
+  });
+
+  test("with outposts, each is one press away as home is, but the one the trap stands at", () => {
+    const yours = { live: true, mine: [outpost.id], building: null, holder: () => null };
+    expect(statusOf({ ...at(HOME, null), outposts: yours }).goOutposts).toEqual([
+      { node: outpost.node, name: outpost.name },
+    ]);
+    expect(statusOf({ ...at(HOME, null, { at: outpost.node }), outposts: yours }).goOutposts).toEqual([]);
   });
 
   test("riding, it counts the ride's own seconds down; riding home, no Go home", () => {
@@ -541,6 +551,14 @@ describe("the Map's labels, best first", () => {
     for (const scale of [PLATES_FROM, 4, 7.9])
       expect(texts(scale).slice(0, towns.length + 1)).toEqual([...towns, homeLabel]);
     expect(texts(0.25)).toEqual([...towns, "Your home"]);
+  });
+
+  test("your outposts are signed as your home is, in your words, at every step", () => {
+    const at = (scale: number): string[] => labelsOf(world, HOME, null, scale, false, [outpost.id]).map((l) => l.text);
+    expect(at(0.25)).toEqual([...towns, "Your home", "Your outpost"]);
+    expect(at(4).slice(0, towns.length + 2)).toEqual([...towns, homeLabel, `${outpost.name}: your outpost`]);
+    expect(at(4).filter((t) => t === outpost.name)).toEqual([]);
+    expect(signOf(outpost, HOME, [outpost.id])).toBe(`${outpost.name}: your outpost`);
   });
 
   test("where the gate signs are drawn, they are the sites' names: no site has a label, your home included", () => {
