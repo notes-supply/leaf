@@ -381,6 +381,12 @@ function stepAbout(by: number, about: Pt, withYou: boolean): boolean {
 export const furthestStep = (): number => -screen().at;
 
 /** With the country, the CSS pixels a tile at the zoom step `n` (as `zoomSteps` counts), and the step nearest in. */
+/** The country's rests as the wheel steps through them now, far to near, in CSS pixels a tile (what the interface leaves free). */
+export function restsShown(): number[] {
+  const { dpr, rests } = screen();
+  return rests.map((r) => (r * 16) / dpr);
+}
+
 export function restAt(n: number): { scale: number; closest: number } {
   const { dpr, rests, at } = screen();
   return { scale: ((rests[clamp(at + n, 0, rests.length - 1)] ?? 1) * 16) / dpr, closest: rests.length - 1 - at };

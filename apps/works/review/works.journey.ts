@@ -8,7 +8,6 @@ import { readWorld } from "@sequoia-leaf/world";
 
 import { button, centre, type Journey } from "../../../packages/kit/tools/journey.ts";
 import { itemRef } from "../src/ui/refs.ts";
-import { countryRests, mapFar, natural, ZOOM } from "../src/zoom.ts";
 import { buildAndClock, buyPlot } from "./phone-work.ts";
 import { placeHome, serve, stage } from "./stage.ts";
 
@@ -65,9 +64,8 @@ const box = "win.worksYardBox()";
 const onMap = 'document.body.classList.contains("on-map")';
 const dock = ".c-buttons button";
 const take = 'document.querySelector(".c-buttons button")';
-const green = readWorld(
-  await Bun.file(join(import.meta.dir, "../../../packages/world/data/world.json")).text(),
-).sites.find((s) => s.kind === "outpost" && s.name === "Green Field");
+const testWorld = readWorld(await Bun.file(join(import.meta.dir, "../../../packages/world/data/world.json")).text());
+const green = testWorld.sites.find((s) => s.kind === "outpost" && s.name === "Green Field");
 if (!green) throw Error("No Green Field on the test map");
 const gate = `win.worksScreenAt(${green.x + green.w / 2},${green.y + green.h / 2})`;
 
@@ -146,6 +144,25 @@ async function leapfrog(j: Journey): Promise<void> {
   await close();
 }
 
+/** A press on the middle of a town's sign on the map opens that town's card: one over a home, where there is one. */
+async function townSign(j: Journey): Promise<void> {
+  // Every town is signed on the map's first view: none behind its line or a card, nor left off for want of room.
+  await j.until(
+    "every town's sign on the map",
+    `win.worksSigns().filter(s => "town" in s.of).length === ${testWorld.towns.length}`,
+  );
+  const pick = `(() => { const all = win.worksSigns().filter(s => "town" in s.of); return all.find(s => s.over) ?? all[0] ?? null; })()`;
+  const at = await j.point(pick);
+  const name = String(await j.read(`${pick}.text`));
+  await j.input("hoverAt", `({x:${at.x},y:${at.y}})`);
+  await j.input("tap", at.x, at.y);
+  await j.until(
+    `${name}'s card`,
+    `document.querySelector(".c-dock")?.innerText.trim().startsWith(${JSON.stringify(name)})`,
+  );
+  await j.press("Close", button("Close", ".c-dock button"));
+}
+
 async function map(j: Journey, n = false): Promise<void> {
   if (n) await j.input("key", "n");
   else await j.press("Map");
@@ -158,18 +175,24 @@ async function wheel(j: Journey, px: number, delta: number): Promise<void> {
   await j.until(`zoom to ${px} px/tile`, `Math.abs(${scale}-${px})<0.0001`, 2000);
 }
 
+/** The page's rests as the wheel steps through them now, far to near, in pixels a tile (`worksRests`): what the map's line and card leave free decides the furthest. */
+async function rests(j: Journey): Promise<number[]> {
+  const read = await j.read("win.worksRests()");
+  return Array.isArray(read) ? read.filter((x): x is number => typeof x === "number") : [];
+}
+
 async function zoom(j: Journey): Promise<void> {
-  const rungs = countryRests(mapFar(1920, 1008), natural(1920, 1080) + ZOOM.in)
-    .slice(1)
-    .map((z) => 16 * z);
+  const rungs = (await rests(j)).slice(1);
+  if (rungs.length === 0) throw Error("No rests on the map");
   for (const px of rungs) await wheel(j, px, -100);
   for (const px of rungs.slice(0, -1).toReversed()) await wheel(j, px, 100);
 }
 
 async function corners(j: Journey): Promise<void> {
+  const steps = await rests(j);
   while (Number(await j.read(scale)) < 0.75) {
     const now = Number(await j.read(scale));
-    await wheel(j, [0.25, 0.375, 0.5, 0.75].find((x) => x > now) ?? 0.75, -100);
+    await wheel(j, steps.find((x) => x > now + 0.0001) ?? 0.75, -100);
   }
   for (const [x, y] of [
     [0, 0],
@@ -803,6 +826,9 @@ const visits = {
       ["Every step of the wheel", () => zoom(j)],
       ["Drag to four corners from home", () => corners(j)],
       ["Yard", () => returnToYard(j)],
+      ["The map again, as it first opens", () => map(j)],
+      ["Press the middle of a town's sign", () => townSign(j)],
+      ["Back to the yard from the map", () => returnToYard(j)],
     ]),
   post: (j: Journey) =>
     j.rows([

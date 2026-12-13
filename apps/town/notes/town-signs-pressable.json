@@ -1,0 +1,9 @@
+{
+  "id": "town-signs-pressable",
+  "at": "2026-12-13T19:21Z",
+  "title": "town signs take a press now",
+  "lines": [
+    "on the map, pressing anywhere on a town's sign opens that town's card. the middle of it used to do nothing.",
+    "a sign sitting over a home now wins too, so you get the town instead of the house under it."
+  ]
+}
