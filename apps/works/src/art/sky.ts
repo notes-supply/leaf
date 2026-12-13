@@ -1,13 +1,16 @@
 /** A telescope paints the cliffs and buildings just once per choice. Only water, lights,
  * the skyfarer and a flight sit on the moving layer. Nothing is kept for another island. */
+import { seedOf } from "@sequoia-leaf/country";
 import type { SkyChoice } from "@sequoia-leaf/factory";
 import { CREAM, GOLD } from "@sequoia-leaf/kit/palette.ts";
 import { R } from "@sequoia-leaf/kit/pix.ts";
 import { type Ctx, makeCanvas } from "@sequoia-leaf/kit/util.ts";
 
 import { glow } from "./glow.ts";
-import { GARDEN, HEIGHT, highland, LAWN, LOOKOUT, star, WIDTH } from "./highlands.ts";
+import { above, HEIGHT, star, WIDTH } from "./highlands.ts";
 import { building } from "./island-buildings.ts";
+import { paintLand } from "./island-land.ts";
+import { type IslandShape, islandShape } from "./island-shape.ts";
 import { launchRocket } from "./launchpad.ts";
 import { skyfarer } from "./skyfarers.ts";
 
@@ -40,12 +43,13 @@ export function cargoPic(c: SkyChoice): HTMLCanvasElement {
   return canvas;
 }
 
-function island(n: number, parts: readonly SkyChoice[]) {
+function island(n: number, shape: IslandShape, parts: readonly SkyChoice[]) {
   const { c, g } = makeCanvas(WIDTH, HEIGHT);
-  highland(g, n);
+  above(g, n);
+  paintLand(g, shape);
   const [lookout, garden] = parts;
-  if (lookout) building(g, lookout.id, LOOKOUT, LAWN - 1);
-  if (garden) building(g, garden.id, GARDEN, LAWN);
+  if (lookout) building(g, lookout.id, shape.lookout.x, shape.lookout.y);
+  if (garden) building(g, garden.id, shape.garden.x, shape.garden.y);
   return c;
 }
 
@@ -58,25 +62,31 @@ const points = [
   [47, 78],
   [130, 109],
 ];
-function lights(g: Ctx, t: number): void {
+function lights(g: Ctx, shape: IslandShape, t: number): void {
   for (const [i, [x = 0, y = 0]] of points.entries()) {
     if (Math.sin(t * 1.7 + i * 2.7) > 0.6) star(g, x, y, CREAM);
   }
   for (let i = 0; i < 11; i++) {
-    const x = 94 + Math.round(4 * Math.sin(i * 3 + t)) + i * 3;
-    const y = 77 + Math.round(3 * Math.cos(i * 8 + t * 1.7)) - (i % 5) * 2;
+    const x = Math.round(
+      shape.garden.x + ((shape.lookout.x - shape.garden.x) * (i + 1)) / 12 + 4 * Math.sin(i * 3 + t),
+    );
+    const y =
+      Math.round(shape.garden.y + ((shape.lookout.y - shape.garden.y) * (i + 1)) / 12 + 3 * Math.cos(i * 8 + t * 1.7)) -
+      (i % 5) * 2;
     R(g, x, y, 1, 1, GOLD[2]);
   }
-  for (let i = 0; i < 14; i++) {
-    const x = i < 10 ? 95 + i : 150 + i - 10;
-    const y = (i < 10 ? 86 : 84) + Math.floor((t * 18 + i * 11) % 24);
-    R(g, x, y, 1, 2, "#cafbffaf");
+  for (const fall of shape.falls) {
+    for (let i = 0; i < fall.width; i++) {
+      const y = fall.y + Math.floor((t * 18 + i * 11) % (fall.length - 4));
+      R(g, fall.x + i, y, 1, 2, "#cafbffaf");
+    }
   }
 }
 
-function fly(g: Ctx, step: number, t: number): void {
-  const x = step === 1 ? LOOKOUT : step === 2 ? GARDEN : 42;
-  const y = step === 3 ? 27 : 51;
+function fly(g: Ctx, shape: IslandShape, step: number, t: number): void {
+  const site = step === 1 ? shape.lookout : step === 2 ? shape.garden : shape.farer;
+  const x = site.x;
+  const y = step === 3 ? site.y : site.y - 25;
   if (t < 0.7) {
     const foot = HEIGHT + 12 - Math.round((HEIGHT + 12 - y) * (t / 0.7) ** 2);
     const rocket = launchRocket(false);
@@ -99,16 +109,23 @@ function fly(g: Ctx, step: number, t: number): void {
 }
 
 /** From a still to the plate with the flight just arriving. Time in seconds, zero for the still. */
-export function telescope(n: number, parts: readonly SkyChoice[], arriving = false) {
-  const plate = island(n, parts);
-  let before = arriving ? island(n, parts.slice(0, -1)) : null;
+export function telescope(owner: string, n: number, parts: readonly SkyChoice[], arriving = false) {
+  const shape = islandShape(seedOf(owner), n);
+  const plate = island(n, shape, parts);
+  let before = arriving ? island(n, shape, parts.slice(0, -1)) : null;
   const farer = parts[2];
   return (g: Ctx, t: number): void => {
     if (t >= 0.7) before = null;
     g.drawImage(before ?? plate, 0, 0);
-    lights(g, t);
+    lights(g, shape, t);
     if (farer && !before)
-      skyfarer(g, farer.id, 37 + Math.round(6 * Math.sin(t * 0.52)), 24 + Math.round(3 * Math.cos(t * 1.4)), t);
-    if (arriving && t < 1.6) fly(g, parts.length, t);
+      skyfarer(
+        g,
+        farer.id,
+        shape.farer.x + Math.round(Math.min(6, shape.farer.x - 26) * Math.sin(t * 0.52)),
+        shape.farer.y + Math.round(3 * Math.cos(t * 1.4)),
+        t,
+      );
+    if (arriving && t < 1.6) fly(g, shape, parts.length, t);
   };
 }

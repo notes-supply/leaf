@@ -1,6 +1,5 @@
-/** The islands above the Works. One small plate per open telescope. The island number
- * alone sets the light and the land, so a visitor can paint it without an owner's seed. */
-import { CREAM, GOLD, INK } from "@sequoia-leaf/kit/palette.ts";
+/** The sky, the planet and the valley stay with the name, even as the ground changes. */
+import { CREAM, GOLD } from "@sequoia-leaf/kit/palette.ts";
 import { ell, R } from "@sequoia-leaf/kit/pix.ts";
 import { type Ctx, pick, rng } from "@sequoia-leaf/kit/util.ts";
 
@@ -9,9 +8,6 @@ import { strut } from "./skyline.ts";
 
 export const WIDTH = 216;
 export const HEIGHT = 128;
-export const LOOKOUT = 133;
-export const GARDEN = 78;
-export const LAWN = 77;
 
 const skies = [
   ["#100f31", "#302665", "#574588", "#c9729b", "#ffba81", "#764582", "#462e6a", "#251c50"],
@@ -52,7 +48,7 @@ export function star(g: Ctx, x: number, y: number, colour: string): void {
   R(g, x, y, 1, 1, CREAM);
 }
 
-function above(g: Ctx, n: number): void {
+export function above(g: Ctx, n: number): void {
   const rand = rng(n * 7919);
   const c = skies[(n - 1) % skies.length] ?? skies[0];
   const sky = g.createLinearGradient(0, 0, 0, 97);
@@ -87,88 +83,5 @@ function above(g: Ctx, n: number): void {
       ell(g, x, y + 2, h + 4, h, shade);
       R(g, x, y, 7, HEIGHT - y, shade);
     }
-  }
-}
-
-function islet(g: Ctx, x: number, y: number, r: number, rand: () => number): void {
-  const rock = ["#231b38", "#392443", "#55304e", "#743950", "#98555a"];
-  for (let i = -r; i < r; i += 2) {
-    const depth = 1 + Math.round((r - Math.abs(i)) * (0.46 + rand() * 0.38));
-    R(g, x + i, y, 2, depth + 1, INK);
-    R(g, x + i, y, 2, depth, pick(rock, rand() * 0.75));
-    R(g, x + i, y, 1, Math.ceil(depth / 2), pick(rock, 0.35 + rand() * 0.65));
-  }
-  ell(g, x, y, r + 1, Math.max(1, r / 7), INK);
-  ell(g, x, y - 1, r, Math.max(1, r / 7), "#72945a");
-  for (let i = 0; i < r; i++) {
-    const high = Math.floor((rand() * r) / 3);
-    R(g, x + Math.floor((rand() - 0.5) * r * 1.6), y - high - 1, 1, high + 1, "#325967");
-  }
-}
-
-/** The upper terraces, broken columns of rock, and two waterfalls that fall out of the picture. */
-export function highland(g: Ctx, n: number): void {
-  above(g, n);
-  const rand = rng(n * 241);
-  islet(g, 26, 66 + Math.round(rand() * 15), 10, rand);
-  islet(g, 195, 86 + Math.round(rand() * 15), 13, rand);
-  const x = WIDTH / 2;
-  for (let i = -61; i <= 61; i += 3) {
-    const bank = Math.round(Math.sqrt(1 - (i / 62) ** 2) * 9);
-    const depth = Math.round((63 - Math.abs(i)) * (0.31 + rand() * 0.37)) + bank;
-    const top = LAWN + bank;
-    R(g, x + i, LAWN, 4, depth + 1, INK);
-    R(g, x + i, top, 3, depth - bank, pick(["#302047", "#472750", "#62345a"], rand()));
-    R(g, x + i, top, 1, Math.ceil((depth - bank) * 0.72), pick(["#71375e", "#a25262", "#945778"], rand()));
-    if (i % 2 === 0) R(g, x + i, top + 2, 2, 4, "#543453");
-    if (i % 4 === 0) {
-      R(g, x + i, top + 3, 1, Math.round(rand() * 12), "#277680");
-      R(g, x + i + 1, top + 1, 1, Math.round(rand() * 7), "#51b594");
-    }
-    if (rand() < 0.17) R(g, x + i, top + 6, 1, 2, "#fdb966");
-  }
-  ell(g, x, LAWN, 62, 11, "#254150");
-  ell(g, x, LAWN - 1, 62, 10, "#387362");
-  ell(g, x, LAWN - 3, 60, 8, "#6aac60");
-  ell(g, x, LAWN - 4, 56, 7, "#a4c665");
-  for (let i = 0; i < 115; i++) {
-    const dx = Math.round((rand() - 0.5) * 112);
-    const y = LAWN + Math.round((rand() - 0.5) * 12 * Math.sqrt(1 - (dx / 60) ** 2));
-    R(g, x + dx, y, 2, 1, pick(["#6aab59", "#e6de80", "#c9d16f"], rand()));
-  }
-  // The footpath follows the lip of the stream with a little wooden crossing.
-  ell(g, 111, LAWN + 1, 35, 3, "#d69c5c");
-  R(g, 97, LAWN - 7, 8, 18, "#3c9eb2");
-  R(g, 98, LAWN - 7, 3, 16, "#87e4d7");
-  for (let i = 92; i < 110; i += 3) {
-    R(g, i, LAWN + 1, 3, 5, "#5b3736");
-    R(g, i, LAWN, 2, 4, "#fad27a");
-  }
-  for (const [a, top, w] of [
-    [95, 86, 10],
-    [150, 84, 5],
-  ] as const) {
-    for (let i = 0; i < w; i++) {
-      const len = 19 + Math.floor(rand() * 21);
-      const col = pick(["#a6ffed", "#70d5e5", "#339ebb", "#427cb0"], rand());
-      R(g, a + i, top, 1, len, col);
-      R(g, a + i, top + Math.floor(len * 0.52), 1, len, "#635bafaa");
-      R(g, a + i, top, 1, 1 + Math.round(rand() * 4), "#c9ffec");
-    }
-  }
-  for (const edge of [51, 60, 151, 161, 167]) {
-    const h = Math.floor(rand() * 10) + 4;
-    R(g, edge, LAWN - h, 1, h + 1, INK);
-    for (let j = 0; j < h - 1; j++) {
-      const w = Math.round(j / 4);
-      R(g, edge - w, LAWN - h + j, w * 2 + 1, 1, j % 3 === 0 ? "#417854" : "#23574c");
-    }
-  }
-  // Small path lights.
-  for (const i of [63, 91, 109, 152]) {
-    R(g, i, LAWN - 1, 1, 6, INK);
-    R(g, i - 1, LAWN - 3, 3, 3, "#7a463a");
-    R(g, i, LAWN - 3, 1, 2, CREAM);
-    glow(g, i, LAWN - 2, 6, "#ffbf4499");
   }
 }

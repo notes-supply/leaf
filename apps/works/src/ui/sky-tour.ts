@@ -26,7 +26,7 @@ export function tourButton(top: readonly Row[], open: (tour: Tour) => void): HTM
   const first = stops[0];
   if (!first) return null;
   const detail = stops.length === 1 ? `By ${first.owner.name}` : `${stops.length} pinned islands`;
-  const link = skyLink("Sky tour", detail, first.island, first.parts, () => {
+  const link = skyLink("Sky tour", detail, first.owner.id, first.island, first.parts, () => {
     open((body, life) => travel(body, life, stops));
   });
   link.classList.replace("wood", "blue");
@@ -47,7 +47,7 @@ function travel(body: HTMLElement, life: Scope, stops: readonly Stop[]): void {
     const { owner, island, parts } = stop;
     previous.disabled = to === 0;
     next.disabled = to === stops.length - 1;
-    show(island, parts);
+    show(owner.id, island, parts);
     slots(parts, parts.length);
     controls.replaceChildren(
       el("div", "k-dim", { text: `Sky tour · ${to + 1} of ${stops.length}` }),
