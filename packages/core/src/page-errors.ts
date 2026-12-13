@@ -17,6 +17,7 @@ export const PAGE_ERROR_KINDS = [
   "live",
   "assets",
   "call",
+  "field",
 ] as const;
 export type PageErrorKind = (typeof PAGE_ERROR_KINDS)[number];
 

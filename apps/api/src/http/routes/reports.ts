@@ -62,6 +62,14 @@ const logError = ({ kind, message, stack, ...page }: PageError, player: string |
     ? Effect.logInfo("call_trouble").pipe(Effect.annotateLogs({ player, ...page, trouble: message }))
     : Effect.logWarning("page_error").pipe(Effect.annotateLogs({ player, ...page, kind, message, stack }));
 
+// Open tabs from before the field kind still send these measurements as
+// errors. The floor's actual failure has the same prefix but no compile tally.
+const oldMeasurement = (p: PageError): boolean =>
+  p.page === "works" &&
+  p.kind === "error" &&
+  !p.stack &&
+  /^(?:Works view (?:fine|art): |Works floor: [^;]+; parallel compile (?:yes|no); )/.test(p.message);
+
 /** Reports from Leaf's own pages, capped by sort, whether the player has signed in or not. */
 export const GameReportsHandlers = HttpApiBuilder.group(LeafApi, "gameReports", (handlers) =>
   Effect.gen(function* () {
@@ -98,6 +106,8 @@ export const GameReportsHandlers = HttpApiBuilder.group(LeafApi, "gameReports", 
         if (payload.kind === "memory")
           return yield* Effect.logInfo("page_memory").pipe(Effect.annotateLogs({ player, ...payload }));
         if (payload.kind === "nowhere") return yield* Metric.update(worldNowhere({ page: payload.page }), 1);
+        if (payload.kind === "field" || (payload.kind === "error" && oldMeasurement(payload)))
+          return yield* Effect.logInfo("page_report").pipe(Effect.annotateLogs({ player, ...payload }));
         yield* Metric.update(pageErrors({ page: payload.page, kind: payload.kind }), 1);
         if (payload.kind === "freeze")
           return yield* Effect.logWarning("page_freeze").pipe(Effect.annotateLogs(payload));

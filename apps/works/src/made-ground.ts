@@ -553,9 +553,9 @@ export function tellFloor(p: Painter, longest: number, parts: string): void {
     if (made?.ms == null) return `${ready}; first view not made yet`;
     return `${ready}; first view made on the card in ${Math.round(made.ms)} ms (${made.parts} parts)`;
   };
-  report("error", `${card}; ${now()}; ${frame}`);
+  report("field", `${card}; ${now()}; ${frame}`);
   // Made later (a slow compile, the number the report is for), or kept on the CPU after all: said on a line of its own when it is.
-  if (floor.onCpu === null && floor.firstMade?.ms == null) floor.whenMade = () => report("error", `${card}; ${now()}`);
+  if (floor.onCpu === null && floor.firstMade?.ms == null) floor.whenMade = () => report("field", `${card}; ${now()}`);
 }
 
 /** A renderer's family: who made the card and what the browser draws through, without the model. */
