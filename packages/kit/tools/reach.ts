@@ -3,7 +3,7 @@ import { join } from "node:path";
 
 import { built, entries, root, typed } from "./graph.ts";
 import { baseCommit } from "./ratchet.ts";
-import { runTests } from "./tests.ts";
+import { runTests, withTests } from "./tests.ts";
 
 const RULES = "packages/{core,factory,raid,town,pulls,land,country}/**";
 
@@ -99,6 +99,8 @@ export type How = "changed" | "added" | "removed";
 
 export function reach(repo: Repository, file: string, how: How): Set<string> {
   const out = new Set<string>();
+  // The local operator commands run outside the game and its test suites.
+  if (file === "leaf" || new Bun.Glob("apps/api/scripts/{leaf-*.py,world-watch.sh}").match(file)) return out;
   for (const [reader, pattern] of READS) if (new Bun.Glob(pattern).match(file)) out.add(reader);
   const at = home(file, repo.workspaces);
   if (at !== null) out.add(at);
@@ -137,24 +139,16 @@ export function changes(base: string): [string, How][] {
 
 export async function reached(changed: readonly (readonly [string, How])[]): Promise<Map<string, string>> {
   const out = new Map<string, string>();
+  const tested = withTests();
   try {
     const repo = await repository();
     for (const [file, how] of changed) for (const w of reach(repo, file, how)) if (!out.has(w)) out.set(w, file);
   } catch (e) {
     console.error(`No graph to read the change against, so every workspace is reached: ${String(e).slice(0, 2000)}`);
-    for (const w of everyWorkspace()) out.set(w, "(no graph)");
+    for (const w of tested.keys()) out.set(w, "(no graph)");
   }
-  return new Map([...out].filter(([w]) => tested(w)).toSorted(([a], [b]) => a.localeCompare(b)));
+  return new Map([...out].filter(([w]) => tested.has(w)).toSorted(([a], [b]) => a.localeCompare(b)));
 }
-
-const everyWorkspace = (): string[] =>
-  [...new Bun.Glob("{apps,packages}/*/package.json").scanSync({ cwd: root })].map((m) =>
-    m.split("/").slice(0, 2).join("/"),
-  );
-
-const TESTS = "**/*{.test,.spec,_test_,_spec_}.{js,ts,jsx,tsx}";
-
-const tested = (w: string): boolean => new Bun.Glob(TESTS).scanSync({ cwd: join(root, w) }).next().done !== true;
 
 if (import.meta.main) {
   const all = process.argv.includes("--all");
@@ -165,12 +159,7 @@ if (import.meta.main) {
   }
   const found =
     all || base === null
-      ? new Map(
-          everyWorkspace()
-            .filter(tested)
-            .toSorted()
-            .map((w) => [w, "(all)"]),
-        )
+      ? new Map([...withTests().keys()].toSorted().map((w) => [w, "(all)"]))
       : await reached(changes(base));
   const json = process.argv.includes("--json");
   for (const [w, by] of found) (json ? console.error : console.log)(`${w.padEnd(18)} reached by ${by}`);
