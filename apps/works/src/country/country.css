@@ -43,8 +43,9 @@ body.on-map #corner > * * {
 }
 /*
  * Beside your Coins and power, or under them where too little is left beside (`--linel`, `--linet`: `main.ts`), never
- * behind them, and left of the books and the corner (`--liner`), never where a yard's button is: centred in the width
- * it has, wrapping where it must, nothing of it hidden.
+ * behind them, and left of the books and the corner (`--liner`), never where a yard's button is: hung from its right
+ * end, its buttons last, so that as its words change (a ride's seconds) its buttons stay where they are; wrapping
+ * where it must, nothing of it hidden.
  */
 .c-status {
   position: absolute;
@@ -52,11 +53,11 @@ body.on-map #corner > * * {
   left: calc(var(--linel, 0px) + var(--u) * 4);
   right: calc(var(--liner, 0px) + var(--u) * 4);
   width: fit-content;
-  margin-inline: auto;
+  margin-inline: auto 0;
   box-sizing: border-box;
   display: flex;
   flex-wrap: wrap;
-  justify-content: center;
+  justify-content: flex-end;
   align-items: center;
   gap: var(--k-label-gap) var(--k-inline-gap);
   padding: var(--k-label-gap) var(--k-inline-gap);
