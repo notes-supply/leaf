@@ -22,7 +22,6 @@ import {
   RequestBodyErrors,
   RerollBodyErrors,
   RideBodyErrors,
-  RoadGiftBodyErrors,
   Session,
   SessionCookie,
   TalkReportBodyErrors,
@@ -412,16 +411,6 @@ export const PostBodyErrorsLive = Layer.succeed(PostBodyErrors)(
       code: "invalid_post",
       message:
         'Send the post as { "from": <town>, "to": <town>, "n": <run>, "action": "ride" | "deliver", "box": <box> }',
-    }),
-  ),
-);
-
-/** A gift to a road whose body is not `{ "coins": <whole Coins>, "id": <the member's own id for it> }` gets `invalid_road_gift`. */
-export const RoadGiftBodyErrorsLive = Layer.succeed(RoadGiftBodyErrors)(
-  payloadError(
-    new Invalid({
-      code: "invalid_road_gift",
-      message: 'Send the gift as { "coins": <whole Coins>, "id": <your own id for this gift> }',
     }),
   ),
 );

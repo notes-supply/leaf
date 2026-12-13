@@ -148,8 +148,6 @@ describe("HTTP", () => {
       "/v1/game/world/regions/{region}/{picture}",
       "/v1/game/world/ride",
       "/v1/game/world/rides",
-      "/v1/game/world/roads",
-      "/v1/game/world/roads/{road}",
       "/v1/game/world/thanks",
       "/v1/game/world/towns",
       "/v1/game/world/yard/{site}",

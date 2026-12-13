@@ -40,7 +40,6 @@ import {
   RequestRefused,
   RequestsUnavailable,
   RequestUnknown,
-  RoadRefused,
   SlowDown,
   StaffOnly,
   StateUnreadable,
@@ -109,9 +108,6 @@ import {
   RideBody,
   RideKept,
   RidesShown,
-  RoadAfterGift,
-  RoadGiftBody,
-  RoadsShown,
   Standings,
   TalkRead,
   TalkReportBody,
@@ -209,11 +205,6 @@ export class SittingBodyErrors extends HttpApiMiddleware.Service<SittingBodyErro
 
 /** Answers a post command whose body is not `{ "from", "to", "n", "action", "box" }` with `invalid_post`. */
 export class PostBodyErrors extends HttpApiMiddleware.Service<PostBodyErrors>()("leaf/api/PostBodyErrors", {
-  error: Invalid,
-}) {}
-
-/** Answers a gift to a road whose body is not `{ "coins", "id" }` with `invalid_road_gift`. */
-export class RoadGiftBodyErrors extends HttpApiMiddleware.Service<RoadGiftBodyErrors>()("leaf/api/RoadGiftBodyErrors", {
   error: Invalid,
 }) {}
 
@@ -743,13 +734,6 @@ export class GameWorldApi extends HttpApiGroup.make("gameWorld")
       success: HttpApiSchema.WithHeaders(PostDone, PurseBeside),
       error: [Invalid, WorldMissing, PostRefused],
     }).middleware(PostBodyErrors),
-    HttpApiEndpoint.get("roads", "/world/roads", { success: RoadsShown, error: WorldMissing }),
-    HttpApiEndpoint.post("giveRoad", "/world/roads/:road", {
-      params: { road: Schema.String },
-      payload: RoadGiftBody,
-      success: HttpApiSchema.WithHeaders(RoadAfterGift, PurseBeside),
-      error: [Invalid, WorldMissing, RoadRefused],
-    }).middleware(RoadGiftBodyErrors),
     HttpApiEndpoint.get("thanks", "/world/thanks", { success: [ThanksShown, ThanksUnchanged], error: WorldMissing }),
     HttpApiEndpoint.get("regions", "/world/regions", { success: WorldRegionsShown, error: WorldMissing }),
     HttpApiEndpoint.get("regionFile", "/world/regions/:region/world.json", {

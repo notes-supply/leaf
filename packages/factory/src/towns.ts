@@ -2,8 +2,7 @@
  * The towns' end of a cart route (`routes.ts`): a route from a loading dock in the player's home to a
  * town's square, along the world's roads. Leaf tells the yard as it opens it (`Ctx.world`) how long
  * the road is from its home's gate to each town (`Towns.ways`), and each town's order (`TownOrder`); a
- * route takes the length told as the yard is opened (`relengthRoutes`: a road made faster counts as shorter), and the
- * rules never read the world. With them, how long the
+ * route keeps the length it was joined at, and the rules never read the world. With them, how long the
  * roads are between the player's own yards' gates (`Towns.between`), which a route between two of
  * their yards is as long as (`wayBetween`).
  *

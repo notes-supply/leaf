@@ -16,7 +16,6 @@ import {
   Invalid,
   OutpostRefused,
   PostRefused,
-  RoadRefused,
   SlowDown,
   StateUnreadable,
   WorldMissing,
@@ -41,7 +40,6 @@ import { type PostCode, PostRuns } from "../../world/post.ts";
 import { WorldRegions } from "../../world/regions.ts";
 import { Relays } from "../../world/relay.ts";
 import { Rides } from "../../world/rides.ts";
-import { type RoadCode, WorldRoads } from "../../world/roads.ts";
 import { worldSwitch } from "../../world/switch.ts";
 import { homes } from "../../world/take.ts";
 import { playingOf } from "./shared.ts";
@@ -74,15 +72,6 @@ const POST_WHY: Readonly<Record<PostCode, string>> = {
   wrong_box: "That is not the box its seal names",
   no_way: "No road joins those squares",
 };
-
-/** What each refused gift to a road says (`RoadRefused`). */
-const ROAD_WHY: Readonly<Record<RoadCode, string>> = {
-  roads_shut: "Road works are not open yet",
-  no_such_road: "The world has no such road",
-  finished: "This road is as fast as a cart goes",
-  bad_amount: "Give a whole number of Coins, with an id for the gift",
-  not_enough_coins: "You do not have that many Coins",
-};
 const REFUSALS = ["taken", "gone", "settled", "too_small", "no_room", "not_placed", "not_laid"] as const;
 /** A placing's refusal as the claim answers it: `not_placed` for any the answer does not name. */
 const refusal = (code: string): (typeof REFUSALS)[number] => REFUSALS.find((r) => r === code) ?? "not_placed";
@@ -90,8 +79,7 @@ const refusal = (code: string): (typeof REFUSALS)[number] => REFUSALS.find((r) =
 /** `/v1/game/world`: every claim with its holder's name, the caller's own taken, moved or given up; all `404` while shut. */
 export const GameWorldHandlers = HttpApiBuilder.group(LeafApi, "gameWorld", (handlers) =>
   Effect.gen(function* () {
-    const { worldOpen, worldOutposts, worldRoads } = yield* AppConfig;
-    const roads = yield* WorldRoads;
+    const { worldOpen, worldOutposts } = yield* AppConfig;
     const open = worldOpen ? Effect.void : Effect.fail(shut);
     const companies = yield* Companies;
     const companyUse = new Allowances([{ rate: 4, burst: 32 }], 1000);
@@ -431,29 +419,6 @@ export const GameWorldHandlers = HttpApiBuilder.group(LeafApi, "gameWorld", (han
               return yield* new PostRefused({ code: done.refused, message: POST_WHY[done.refused] });
             return HttpApiSchema.withHeaders({
               body: { post: done.post, paid: done.paid },
-              headers: { [PURSE_HEADER]: yield* coins.balances(playerId) },
-            });
-          }),
-        )
-        // Every road of the Guild Works, as everyone sees it, with what the caller gave.
-        .handle("roads", () =>
-          Effect.gen(function* () {
-            yield* open;
-            const { playerId } = yield* CurrentIdentity;
-            return { open: worldOpen && worldRoads, roads: yield* roads.shown(playerId) };
-          }),
-        )
-        // A gift of Coins to a road, under the member's own id for it: sent again, it moves nothing more.
-        .handle("giveRoad", ({ params, payload }) =>
-          Effect.gen(function* () {
-            yield* open;
-            const { playerId } = yield* CurrentIdentity;
-            const road = /^\d{1,9}$/.test(params.road) ? Number(params.road) : -1;
-            const done = yield* roads.give(playerId, road, payload.coins, payload.id, yield* Clock.currentTimeMillis);
-            if ("refused" in done)
-              return yield* new RoadRefused({ code: done.refused, message: ROAD_WHY[done.refused] });
-            return HttpApiSchema.withHeaders({
-              body: { road: done.road },
               headers: { [PURSE_HEADER]: yield* coins.balances(playerId) },
             });
           }),

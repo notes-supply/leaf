@@ -25,7 +25,6 @@ import { Coins } from "../play/coins.ts";
 import { PlayerUuid } from "../wire.ts";
 import { cartReceipt, countsOf } from "./cart-pay.ts";
 import { WorldRegions } from "./regions.ts";
-import { WorldRoads } from "./roads.ts";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -112,7 +111,6 @@ export class TownOrders extends Context.Service<
       const sql = yield* SqlClient.SqlClient;
       const coins = yield* Coins;
       const regions = yield* WorldRegions;
-      const roads = yield* WorldRoads;
       const orders = SqlSchema.findAll({
         Request: Schema.Void,
         Result: OrderRow,
@@ -355,14 +353,11 @@ export class TownOrders extends Context.Service<
           for (const b of said) {
             if (b.town < 0) continue;
             for (const [thing, sold] of Object.entries(F.tally(F.untally(b.sold, F.BUILT_MOST)))) {
-              const before = had.get(`${b.town}:${thing}`) ?? 0;
-              if (sold <= before) continue;
+              if (sold <= (had.get(`${b.town}:${thing}`) ?? 0)) continue;
               yield* sql`
                 INSERT INTO town_built (town, thing, player_id, sold, at) VALUES (${b.town}, ${thing}, ${player}, ${sold}, ${now})
                 ON CONFLICT (town, thing, player_id) DO UPDATE SET sold = max(sold, excluded.sold), at = excluded.at
               `;
-              // The new part counts for the town's road too (`WorldRoads.sold`): a town's goods build its road.
-              yield* roads.sold(player, b.town, thing, sold - before, now);
             }
           }
         });
