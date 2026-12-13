@@ -16,7 +16,7 @@ import {
   RIGHT,
   SPLITTER,
 } from "@sequoia-leaf/factory";
-import { BARK, CORAL, CREAM, GOLD, INK, PAPER, SKY } from "@sequoia-leaf/kit/palette.ts";
+import { BARK, CORAL, CREAM, GOLD, INK, SKY } from "@sequoia-leaf/kit/palette.ts";
 import { R } from "@sequoia-leaf/kit/pix.ts";
 import { whole } from "@sequoia-leaf/kit/say.ts";
 import type { Scope } from "@sequoia-leaf/kit/scope.ts";
@@ -28,6 +28,7 @@ import type { Parts } from "../kinds/kind.ts";
 import { shapes } from "../shapes.ts";
 import { atOnce, inSteps } from "../steps.ts";
 import { arms, TILE } from "./belts.ts";
+import { BOARD, SIGN_POST, SIGN_WORDS_AT, signBoard, signPostUnder } from "./gate-sign.ts";
 import { type Ground, makeGround } from "./ground.ts";
 import { type ItemArt, makeItems, makePlain } from "./items.ts";
 import { type Machines, makeMachines } from "./machines.ts";
@@ -143,19 +144,17 @@ function signMaker(): (price: number) => Sprite {
     const probe = makeCanvas(4, 4).g;
     const tw = widthOf(probe, text, 1);
     const w = tw + 13;
-    const { c, g } = makeCanvas(w, 22);
+    // The board every sign has (`gate-sign.ts`): a price's comma has its tail on the paper too.
+    const { c, g } = makeCanvas(w, BOARD + SIGN_POST);
     const post = Math.floor(w / 2) - 1;
-    R(g, post, 11, 3, 11, BARK[1]);
-    R(g, post, 11, 1, 11, BARK[3]);
-    R(g, 0, 0, w, 12, BARK[1]);
-    R(g, 1, 1, w - 2, 10, PAPER[1]);
-    R(g, 1, 10, w - 2, 1, PAPER[0]);
+    signPostUnder(g, post);
+    signBoard(g, w);
     R(g, 3, 3, 3, 5, GOLD[1]);
     R(g, 2, 4, 5, 3, GOLD[1]);
     R(g, 3, 4, 1, 1, CREAM);
     R(g, 5, 6, 1, 1, GOLD[0]);
-    write(g, text, 9, 2, { px: 1, colour: INK, shadow: false });
-    const s = spr(c, post + 1, 22);
+    write(g, text, 9, SIGN_WORDS_AT, { px: 1, colour: INK, shadow: false });
+    const s = spr(c, post + 1, BOARD + SIGN_POST);
     made.set(price, s);
     return s;
   };
