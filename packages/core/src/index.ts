@@ -284,6 +284,7 @@ export {
   visitPath,
   type WorldGiven,
   type WorldOrder,
+  type YardWay,
 } from "./play.ts";
 export {
   ACT_EVERY_MS,

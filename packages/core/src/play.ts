@@ -18,12 +18,24 @@ export interface Ctx {
 }
 
 // Each town of the world by its place: its name, the road from a Works home's gate to it in tiles (null where none
-// joins them), its order (null for none), and the goods it builds with for ever, by name.
+// joins them), its order (null for none), and the goods it builds with for ever, by name. And the roads between the
+// member's own Works yards (`between`): one for each two of their yards a road joins, either way the same; none told
+// where it is absent.
 export interface WorldGiven {
   readonly names: readonly string[];
   readonly ways: readonly (number | null)[];
   readonly orders?: readonly (WorldOrder | null)[];
   readonly builds?: readonly (readonly string[])[];
+  readonly between?: readonly YardWay[];
+}
+
+// A road between two of a member's Works yards, by their sites (null for the home), its length in road tiles from one
+// yard's gate to the other's: what a cart route between their docks is as long as. Leaf works it out from the world's
+// roads; the rules never read the world.
+export interface YardWay {
+  readonly a: number | null;
+  readonly b: number | null;
+  readonly length: number;
 }
 
 // A town's order as Leaf tells a yard: its number, how many of each thing it wants and the most this member may give of

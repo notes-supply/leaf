@@ -2,7 +2,9 @@
  * The towns' end of a cart route (`routes.ts`): a route from a loading dock in the player's home to a
  * town's square, along the world's roads. Leaf tells the yard as it opens it (`Ctx.world`) how long
  * the road is from its home's gate to each town (`Towns.ways`), and each town's order (`TownOrder`); a
- * route keeps the length it was joined at, and the rules never read the world.
+ * route keeps the length it was joined at, and the rules never read the world. With them, how long the
+ * roads are between the player's own yards' gates (`Towns.between`), which a route between two of
+ * their yards is as long as (`wayBetween`).
  *
  * A cart reaching a town's square gives the town all it carries; a town takes everything, so no route
  * is ever stuck and no load is lost:
@@ -20,7 +22,7 @@
  * gifts make it, pays each by their share in Coins, and tells the yard the next order. It adds what the yard has sold to
  * each town's building since its last word (`built`) to the town's public count; it pays nothing for it.
  */
-import type { Ctx, WorldOrder } from "@sequoia-leaf/core";
+import type { Ctx, WorldOrder, YardWay } from "@sequoia-leaf/core";
 
 import { TOWN_BUILDS, TOWN_ORDERS } from "./content/towns.ts";
 import { tally, untally } from "./counted.ts";
@@ -38,13 +40,16 @@ export interface TownOrder {
 }
 /**
  * What Leaf tells a yard of the world's towns, by each town's place: its name, the road's length from the home's gate to
- * it in tiles (null where no road joins them), its order (null for none), and the goods it builds with (none told: none).
+ * it in tiles (null where no road joins them), its order (null for none), and the goods it builds with (none told: none);
+ * and the roads between the player's own yards (`YardWay`: two sites, null the home, and the road's length between
+ * their gates), one for each two a road joins, absent where it told none.
  */
 export interface Towns {
   readonly names: readonly string[];
   readonly ways: readonly (number | null)[];
   readonly orders: readonly (TownOrder | null)[];
   readonly builds?: readonly (readonly Item[])[];
+  readonly between?: readonly YardWay[];
 }
 /** What the player has given a town's order: the town, the order's number, how many of each thing. */
 export interface Gift {
@@ -99,23 +104,53 @@ export function townsFrom(y: Yard, ctx: Ctx): Towns {
   const w = ctx.world;
   if (w === undefined) return y.towns;
   const builds = buildsFrom(w.builds);
+  const between = betweenRead(w.between);
   return {
     names: w.names,
     ways: w.ways,
     orders: (w.orders ?? []).map(orderFrom),
     ...(builds.some((b) => b.length > 0) ? { builds } : {}),
+    ...(between ? { between } : {}),
   };
 }
 
 /** The goods a town of kind `kind` builds with, by name (`TOWN_BUILDS`), as Leaf tells a yard them; none for a kind with none. */
 export const buildsOfKind = (kind: string): readonly string[] => TOWN_BUILDS.builds[kind] ?? [];
 
-/** The towns as kept and as a page is shown them (`Keep.towns`). */
+/** The most roads between a player's yards a yard is told of: every two of a home and as many outposts as a site's number may be. */
+const BETWEEN_MOST = 4096;
+/** A yard's site as told: null for the home, else a whole number. */
+const isSite = (v: unknown): v is number | null =>
+  v === null || (Number.isSafeInteger(v) && typeof v === "number" && v >= 0);
+
+/** The roads between a player's yards as told or kept, read: each of two yards and a whole length; none if absent, or any does not read. */
+function betweenRead(v: unknown): YardWay[] | null {
+  if (!Array.isArray(v) || v.length === 0 || v.length > BETWEEN_MOST) return null;
+  const read = v.map((w: unknown): YardWay | null => {
+    if (!isRecord(w) || !isSite(w.a) || !isSite(w.b) || w.a === w.b) return null;
+    const { length } = w;
+    return typeof length === "number" && Number.isSafeInteger(length) && length > 0 ? { a: w.a, b: w.b, length } : null;
+  });
+  return read.every((w): w is YardWay => w !== null) ? read : null;
+}
+
+/** The road's length between the player's yards of sites `a` and `b` (null the home), either way, as Leaf told it; null where it told none. */
+export function wayBetween(home: Yard, a: number | null, b: number | null): number | null {
+  const between = home.towns.between ?? [];
+  for (let k = 0; k < between.length; k++) {
+    const w = between[k];
+    if (w !== undefined && ((w.a === a && w.b === b) || (w.a === b && w.b === a))) return w.length;
+  }
+  return null;
+}
+
+/** The towns as kept and as a page is shown them (`Keep.towns`): the roads between the player's yards only where it was told any. */
 export const townsKept = (t: Towns): Record<string, unknown> => ({
   names: t.names,
   ways: t.ways,
   ...(t.orders.length > 0 ? { orders: t.orders.map(orderTo) } : {}),
   ...(t.builds !== undefined && t.builds.length > 0 ? { builds: t.builds.map((b) => b.map(itemName)) } : {}),
+  ...(t.between === undefined ? {} : { between: t.between }),
 });
 
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null;
@@ -124,6 +159,7 @@ const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "obj
 export function townsRead(v: unknown): Towns {
   if (!isRecord(v)) return NO_TOWNS;
   const { names, ways } = v;
+  const between = betweenRead(v.between);
   if (!Array.isArray(names) || !Array.isArray(ways) || names.length !== ways.length || names.length > TOWNS_MOST)
     return NO_TOWNS;
   const named = names.every((n): n is string => typeof n === "string" && n.length <= NAME_MOST);
@@ -136,7 +172,13 @@ export function townsRead(v: unknown): Towns {
     return orderFrom({ n: o.n, want: isRecord(o.want) ? o.want : {}, cap: isRecord(o.cap) ? o.cap : {}, last });
   });
   const builds = buildsFrom(v.builds);
-  return { names, ways, orders, ...(builds.some((b) => b.length > 0) ? { builds } : {}) };
+  return {
+    names,
+    ways,
+    orders,
+    ...(builds.some((b) => b.length > 0) ? { builds } : {}),
+    ...(between ? { between } : {}),
+  };
 }
 
 /** What the yard has sold to towns' building as kept: each town's by name, only towns it has sold any. */
