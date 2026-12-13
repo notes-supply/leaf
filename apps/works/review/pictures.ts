@@ -51,6 +51,19 @@ const openDepot = () =>
 const scenes: Record<string, Scene> = {
   notices: { page: "works", stage: "free", open: () => "", visible: canvas },
   "first-home": { page: "works", stage: "first", open: () => "", visible: ".c-dock button" },
+  "belt-turn": {
+    page: "tour",
+    stage: "bench",
+    open: () => `
+      works.close();
+      const {x,y} = works.where("bench")[0];
+      works.zoom(8);
+      works.zoom(-3);
+      works.look(x-1,y);
+      works.pick("belt",0);
+    `,
+    visible: canvas,
+  },
   depot: {
     page: "tour",
     stage: "depot",
@@ -156,6 +169,10 @@ function blockedBench(): F.Yard {
   const y = F.create({ tier: 1, seed: 3 });
   must(y, { do: "build", kind: "bench", ...near(-3, 0), dir: 0 });
   must(y, { do: "build", kind: "mill", ...near(-3, 1), dir: 0 });
+  if (name === "belt-turn") {
+    must(y, { do: "build", kind: "belt", ...near(-5, 0), dir: 0 });
+    must(y, { do: "build", kind: "belt", ...near(-4, 0), dir: 1 });
+  }
   const h = F.holderOf(y, tileNear(-3, 0));
   for (let i = 0; i < 4; i++) {
     F.put(y.holders, h, F.item("plank"));
@@ -165,7 +182,17 @@ function blockedBench(): F.Yard {
   return y;
 }
 
+const benchTile = (dx: number) => `(() => {const {x,y}=works.where("bench")[0];return works.page(x+${dx},y)})()`;
+
 function turnBench(): Step[] {
+  if (name === "belt-turn") {
+    return [
+      ["downAt", benchTile(-2)],
+      ["moveAt", benchTile(-1)],
+      ["upAt", benchTile(0)],
+      ["wait", 300],
+    ];
+  }
   const at = "(() => {const {x,y}=works.where('bench')[0];return works.page(x,y)})()";
   return [["hoverAt", at], ["wait", 450], ["tapAt", at], ...press("Rotate"), ["wait", 500]];
 }
