@@ -7,12 +7,16 @@ import { makeCanvas, must } from "./util.ts";
 const page = scope();
 
 const owed = new Set<() => void>();
-let mouseDown = false;
+let held = false;
 
-// Chromium makes no click when what a mouse press began on is replaced before the release, so nothing is drawn again under a held button.
-export function mouseHeld(down: boolean): void {
-  mouseDown = down;
-  if (down || owed.size === 0) return;
+// Replacing a button before release can swallow the click or send it to a new
+// button that never saw the press. Wait for the click before redrawing it.
+export function pressHeld(down: Pick<PointerEvent, "pointerType" | "target"> | null): void {
+  // A touch on the yard itself must still let the hand follow the finger.
+  held =
+    down !== null &&
+    (down.pointerType === "mouse" || (down.target instanceof Element && !!down.target.closest(CONTROLS)));
+  if (held || owed.size === 0) return;
   page.after(0, () => {
     const due = [...owed];
     owed.clear();
@@ -23,14 +27,14 @@ export function mouseHeld(down: boolean): void {
 export const unheld =
   (fn: () => void): (() => void) =>
   () => {
-    if (mouseDown) owed.add(fn);
+    if (held) owed.add(fn);
     else fn();
   };
 
 export function when(key: () => string, draw: () => void): () => void {
   let last: string | null = null;
   return () => {
-    if (last !== null && mouseDown) return;
+    if (last !== null && held) return;
     const k = key();
     if (k === last) return;
     last = k;
@@ -338,7 +342,7 @@ if (typeof window !== "undefined") {
     window,
     "pointerdown",
     (e) => {
-      if (e.pointerType === "mouse") mouseHeld(true);
+      pressHeld(e);
       heard({ is: "down", on: e.target });
     },
     first,
@@ -346,7 +350,7 @@ if (typeof window !== "undefined") {
   page.on(window, "keydown", (key) => heard({ is: "key", key }), first);
   page.on(window, "click", (e) => heard({ is: "click", on: e.target }), first);
   const up = (): void => {
-    mouseHeld(false);
+    pressHeld(null);
     heard({ is: "up" });
   };
   page.on(window, "pointerup", up, first);
@@ -354,7 +358,7 @@ if (typeof window !== "undefined") {
     window,
     "pointercancel",
     () => {
-      mouseHeld(false);
+      pressHeld(null);
       heard({ is: "cancel" });
     },
     first,

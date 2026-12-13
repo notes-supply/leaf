@@ -449,13 +449,13 @@ function isMouseStep(kind: unknown): kind is MouseStep {
   return kind === "tapAt" || kind === "hoverAt" || kind === "downAt" || kind === "moveAt" || kind === "upAt";
 }
 
-async function tap(at: string, kind: MouseStep = "tapAt"): Promise<void> {
+async function tap(at: string, kind: MouseStep = "tapAt", ms = 30): Promise<void> {
   const p = await ev<unknown>(at);
   if (!p || typeof p !== "object" || !("x" in p) || !("y" in p) || typeof p.x !== "number" || typeof p.y !== "number")
     throw new Error("Nothing to tap");
   const pointer: object[] = [{ type: "pointerMove", x: Math.round(p.x), y: Math.round(p.y) }];
   if (kind === "downAt" || kind === "tapAt") pointer.push({ type: "pointerDown", button: 0 });
-  if (kind === "tapAt") pointer.push({ type: "pause", duration: 30 });
+  if (kind === "tapAt") pointer.push({ type: "pause", duration: ms });
   if (kind === "upAt" || kind === "tapAt") pointer.push({ type: "pointerUp", button: 0 });
   await bidi.send("input.performActions", {
     context,
@@ -489,7 +489,7 @@ async function journeyInput(step: Input): Promise<void> {
     return;
   }
   if (kind === "hoverAt") return tap(x, kind);
-  if (kind === "tap") return tap(`({x:${x},y:${y}})`);
+  if (kind === "tap") return tap(`({x:${x},y:${y}})`, "tapAt", step[3]);
   if (kind === "key" || kind === "keyDown" || kind === "keyUp") {
     const value = KEYS[x] ?? x;
     await perform(

@@ -5,8 +5,8 @@ import {
   asksAgain,
   el,
   heard,
-  mouseHeld,
   pressedTwice,
+  pressHeld,
   type Spend,
   tappedTwice,
   unask,
@@ -358,6 +358,31 @@ describe("on a page, the second press is only on a button that shows the questio
     expect(pressedTwice(panel, PULL, pull.draw)).toBe(true);
   });
 
+  test("a card refresh during the second tap keeps the price under the finger through the click", async () => {
+    page = aPage();
+    noKeysHeld();
+    const plot = shelf(page.body, MEADOW, "Buy", "Press again to buy");
+    const refresh = unheld(plot.draw);
+    expect(pressOn(plot.button(), panel, MEADOW, plot.draw)).toBe(false);
+    await over();
+    const price = plot.button().querySelector(".k-question");
+    pressHeld({ pointerType: "touch", target: price });
+    press(price);
+    refresh();
+    pressHeld(null);
+    heard({ is: "up" });
+    heard({ is: "click", on: plot.button() });
+    expect(pressedTwice(panel, MEADOW, plot.draw)).toBe(true);
+    await over();
+    expect(asking(MEADOW)).toBe(false);
+
+    pressHeld({ pointerType: "touch", target: el("canvas") });
+    const before = plot.draws();
+    refresh();
+    pressHeld(null);
+    expect(plot.draws()).toBe(before + 1);
+  });
+
   test("a spend taken by taps is done by two taps in a row on the yard, and not past a press on a button", async () => {
     page = aPage();
     noKeysHeld();
@@ -436,7 +461,7 @@ describe("on a page, the second press is only on a button that shows the questio
   });
 });
 
-describe("nothing is drawn again under a held mouse button", () => {
+describe("nothing is drawn again under a held button", () => {
   test("a part and a card wait for the button to lift, the card until after the click it ends in", async () => {
     let says = "a";
     const drawn: string[] = [];
@@ -446,13 +471,13 @@ describe("nothing is drawn again under a held mouse button", () => {
     );
     const card = unheld(() => drawn.push("card"));
     part();
-    mouseHeld(true);
+    pressHeld({ pointerType: "mouse", target: null });
     says = "b";
     part();
     card();
     card();
     expect(drawn).toEqual(["a"]);
-    mouseHeld(false);
+    pressHeld(null);
     expect(drawn).toEqual(["a"]);
     await Bun.sleep(1);
     expect(drawn).toEqual(["a", "card"]);
@@ -462,12 +487,12 @@ describe("nothing is drawn again under a held mouse button", () => {
 
   test("a part's first drawing does not wait: nothing was under the button", () => {
     const drawn: number[] = [];
-    mouseHeld(true);
+    pressHeld({ pointerType: "mouse", target: null });
     when(
       () => "x",
       () => drawn.push(1),
     )();
-    mouseHeld(false);
+    pressHeld(null);
     expect(drawn).toEqual([1]);
   });
 });

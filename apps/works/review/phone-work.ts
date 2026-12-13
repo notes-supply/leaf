@@ -49,8 +49,18 @@ export async function buyPlot(j: Journey): Promise<void> {
   const before = await j.read("JSON.stringify(win.worksYardBox())");
   await j.picture("phone-sign");
   await j.input("tap", at.x, at.y);
-  await j.press("Buy", '[...document.querySelectorAll("button")].find(b=>b.innerText.startsWith("Buy for"))');
+  const buy = '[...document.querySelectorAll(".k-info button")].find(b=>b.innerText.startsWith("Buy for"))';
+  await j.until("Buy on the plot card", centre(buy));
+  const price = await j.point(centre(buy));
+  // Two taps in the same place span the quarter-second card refresh.
+  await j.input("tap", price.x, price.y, 180);
+  const confirm = button("Press again to buy");
+  await j.until(
+    "confirmation under the finger",
+    `${confirm}?.contains(document.elementFromPoint(${price.x},${price.y}))`,
+  );
   await j.picture("phone-price");
-  await j.press("Press again to buy");
+  await j.input("tap", price.x, price.y, 180);
   await j.until("the yard grew", `JSON.stringify(win.worksYardBox()) !== ${JSON.stringify(before)}`);
+  await j.picture("phone-bought");
 }
