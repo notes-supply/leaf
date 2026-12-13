@@ -172,6 +172,14 @@ export const yardNeeds = (y: Yard | null): Needs => ruleNeeds(yardRule(y));
  */
 export const fits = (site: Size, need: Size): boolean => site.w >= need.w && site.h >= need.h;
 
+/**
+ * Whether a site's ground has room for a yard that needs `need` (`ruleNeeds`): the box of what it keeps, `CLEAR` tiles all
+ * round, wholly inside the site's outline, as its land is laid there (`roomOn`, which `relaidParts` lays it by). The
+ * move's own test, and so the map's (`yardRoom`): a site that passes `fits` by its box alone may have no such room.
+ */
+export const holdsYard = (g: Pick<SiteGround, "w" | "h" | "inside" | "gate" | "yard">, need: Size): boolean =>
+  roomOn(g, { w: need.w - 2 * CLEAR, h: need.h - 2 * CLEAR, depot: [0, 0] }) !== null;
+
 /** Whether a home site's yard box (`Site.yard`, by the gate, wholly on its own land) holds a yard with room: `room` both ways. */
 export const roomy = (site: { readonly yard: Size }, room: Size): boolean =>
   site.yard.w >= room.w && site.yard.h >= room.h;

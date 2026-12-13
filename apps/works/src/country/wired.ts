@@ -67,6 +67,7 @@ import {
   PLATES_FROM,
   type Refusal,
   refusalOf,
+  type Room,
   saidOf,
   secondsLeft,
   signOf,
@@ -143,6 +144,8 @@ const on: {
   alone: () => void;
   /** Whether the member's yard lays on a site, laid in the site-land worker (`siteLands`); none till the country is up. */
   lays: ((site: number) => Lays) | null;
+  /** Whether a free home has room for the member's yard as the move lays it, measured in the same worker; none till then. */
+  room: Room | null;
 } = {
   world: null,
   claims: NONE,
@@ -160,6 +163,7 @@ const on: {
   rebound: () => undefined,
   alone: () => undefined,
   lays: null,
+  room: null,
 };
 
 /** Screen pixels a tile from which your yard's building is to hand, while your land is in view. */
@@ -627,7 +631,7 @@ function marksFor(w: World, grown: ReturnType<typeof countryWorld>, yards: boole
   };
   const all: SiteMark[] = [];
   // The marks, which the key reads, out where the key shows; the site picked at every step.
-  for (const m of mapShown() ? marksOf(w, on.claims, need()) : []) {
+  for (const m of mapShown() ? marksOf(w, on.claims, need(), on.room ?? undefined) : []) {
     const b = box(m.site);
     if (b === undefined) continue;
     if (m.is === "held") {
@@ -773,6 +777,8 @@ export async function openWorldUi(w: World, rebound: () => void, alone: () => vo
   // Each site's land as a first yard would stand on it, made in a worker: the card says so till it comes.
   const sited = siteLands(w, life, draw, countrySiteIn);
   on.lays = (site) => sited.lays(site, S.home);
+  // The map's free homes and the suggested one, by the room the move needs, not by their box alone.
+  on.room = (site) => sited.room(site, need());
   // A first home refused, the next nearest free one is suggested, but none already refused.
   const refused = new Set<number>();
   const claim = async (site: number): Promise<Refusal | null> => {
@@ -790,7 +796,7 @@ export async function openWorldUi(w: World, rebound: () => void, alone: () => vo
     // Refused for a moment (`slow_down`, no answer): the same site again. Refused for good: the next one that fits.
     if (why !== null && !movesOn(why)) return why;
     refused.add(site);
-    const next = suggestHome(w, on.claims, need(), refused);
+    const next = suggestHome(w, on.claims, need(), refused, on.room ?? undefined);
     on.picked = next === undefined ? (homeless.on ? nowhere() : null) : { site: next.id };
     if (next !== undefined) lookAt(next.x + next.w / 2, next.y + next.h / 2);
     draw();
@@ -1008,7 +1014,8 @@ const nowhere = (): { nowhere: true } => {
  * picked (a site already held, where a merge left the yard unplaced), the view over it and the square.
  */
 function suggestFirst(w: World): void {
-  const site = homeless.on ? homeFor(w, on.claims, need()) : suggestHome(w, on.claims, need());
+  const room = on.room ?? undefined;
+  const site = homeless.on ? homeFor(w, on.claims, need(), room) : suggestHome(w, on.claims, need(), new Set(), room);
   // A built yard no free home holds is told so, on a card whose one button plays it alone for now.
   on.picked = site !== undefined ? { site: site.id } : homeless.on ? nowhere() : null;
   if (site !== undefined) overHome(w, site);
