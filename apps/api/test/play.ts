@@ -1,6 +1,6 @@
 // bun apps/api/test/play.ts <port> <public-dir> [--guest] [--down] [--busy] [--admin] [--spending] [--talk] [--crowd <n>] [--at <place>:<n>[:<away>],...] [--dice <n>] [--leaf <n>] [--origin <url>] [--world <n> [--riders <n>] [--regions <dir>:<n>]]
 // Leaf on this machine for trying the game: the real app on a database in memory, seeded with a day of play for Tester, serving the built pages under `/play`. The backend, Sierra and Mojang are stand-ins, so nothing leaves the machine.
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 
 import { CLIENT_HZ, Flag, leaf as leafOf, type PlayerId, playerId, TALK_DEFAULT, utcDay } from "@sequoia-leaf/core";
@@ -831,6 +831,25 @@ const others = [
 ];
 // Neighbours' homes are placed before the server answers, so a page never opens on a country half seeded.
 if (neighbours.length > 0) await leaf.run(seedNeighbours(neighbours));
+// A private preview starts with one Works yard on the test account. The rehearsal only
+// needs its land records. Sign-ins, money and all other state still come from this rig.
+const preview = process.env["LEAF_PREVIEW_YARD"];
+if (preview) {
+  const state = readFileSync(preview, "utf8");
+  const lands = join(preview, "..", "lands");
+  await leaf.run(
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      for (const file of readdirSync(lands)) {
+        const body = readFileSync(join(lands, file), "utf8");
+        yield* sql`INSERT OR IGNORE INTO works_lands (id, body, made_at)
+          VALUES (${file.slice(0, -4)}, ${body}, ${clock.now})`;
+      }
+      yield* sql`INSERT INTO play_state (player_id, game, rev, state, updated_at, placed)
+        VALUES (${tester.id}, 'works', 1, ${state}, ${clock.now}, 1)`;
+    }),
+  );
+}
 const served = await leaf.serve(
   port,
   Layer.mergeAll(
