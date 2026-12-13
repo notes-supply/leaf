@@ -1,7 +1,7 @@
 /** The shopkeepers. A finished job leaves a sign in the member's collection. Changing a sign
  * is a separate, reversible choice. Neither operation reads or rewrites a factory save. */
 import type { PlayerId } from "@sequoia-leaf/core";
-import { keeperJob, marksAt, sameSign, shopsAt, type ShopSign, type Signs } from "@sequoia-leaf/core/keepers.ts";
+import { keeperJob, sameSign, shopsAt, type ShopSign, type Signs } from "@sequoia-leaf/core/keepers.ts";
 import { Effect, Option, Schema } from "effect";
 import { SqlClient, SqlSchema } from "effect/sql";
 
@@ -65,13 +65,12 @@ export const keepers = Effect.gen(function* () {
             if (here?.town !== town || here.arrivesAt > now) return { refused: "away" as const };
             const letter = yield* post.shown(player, now);
             if (letter.riding) return { refused: "away" as const };
-            const board = (yield* orders.shown(player, now))[town];
-            const marks = marksAt(board, letter.received[town] ?? 0);
+            const marks = yield* orders.marks(town, letter.received[town] ?? 0, now);
             if (shop >= shopsAt(marks, regions.marketPlots(town))) return { refused: "shop_shut" as const };
             yield* sql`
-          INSERT INTO market_signs (player_id, town, shop, earned_at) VALUES (${player}, ${town}, ${shop}, ${now})
-          ON CONFLICT (player_id, town, shop) DO NOTHING
-        `;
+              INSERT INTO market_signs (player_id, town, shop, earned_at) VALUES (${player}, ${town}, ${shop}, ${now})
+              ON CONFLICT (player_id, town, shop) DO NOTHING
+            `;
           }
           return yield* signs(player);
         }),

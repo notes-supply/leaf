@@ -351,7 +351,7 @@ function standingPrint(i: number, k: Kind): StandingPrint {
     frontInputs: FRONT_INPUTS[k] ? w.ins[i] === 1 : null,
     goods,
     tier: tierOpen() ? w.open.tier : null,
-    ...(k === DEPOT && S.visiting === null && shelf.signs?.earned.length ? { signs: true } : {}),
+    ...(k === DEPOT && w === S.home && S.visiting === null && shelf.signs?.earned.length ? { signs: true } : {}),
     yardTier: w.open.tier,
     hints: buttonHints(k),
     move: usable("select"),
@@ -667,7 +667,7 @@ export function printOf(ref: string): Print | null {
     case "shares":
       return sharesPrint(id);
     case "signs":
-      return S.visiting === null && shelf.signs?.earned.length
+      return S.world === S.home && S.visiting === null && shelf.signs?.earned.length
         ? { card: "signs", signs: shelf.signs, names: shelf.towns.map((t) => t.name) }
         : null;
     case "designs":

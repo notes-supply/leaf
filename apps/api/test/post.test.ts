@@ -20,6 +20,7 @@ import {
   postTo,
   PURSE_HEADER,
 } from "@sequoia-leaf/core";
+import { marksAt } from "@sequoia-leaf/core/keepers.ts";
 import { readWorld } from "@sequoia-leaf/world";
 import { go, seconds } from "@sequoia-leaf/world/ride";
 import { Schema } from "effect";
@@ -299,6 +300,35 @@ describe("the shopkeepers", () => {
     expect(await signs(bob)).toEqual({ earned: [print], hung: print });
     expect(await answer(await job({ action: "clear" }, bob))).toEqual({ earned: [print], hung: null });
     expect((await neighbour()).claims[0]?.sign).toBeUndefined();
+  });
+
+  it("opens on the same good at the counter and on the board, counting a letter, a sale and the current order", async () => {
+    const { leaf, clock, job, send, ride, deliver } = await open();
+    await ride(0, 1);
+    clock.now += rideMs(0, 1);
+    expect((await deliver(0, 1)).status).toBe(200);
+    const marks = async () => {
+      const shown = towns(await (await send("GET", "/v1/game/world/towns", alice)).json());
+      return marksAt(shown.towns[1], shown.post.received[1] ?? 0);
+    };
+    expect(await marks()).toBe(1);
+    await leaf.query((sql) => sql`INSERT INTO town_built VALUES (1, 'glass', ${alice}, 10, ${clock.now})`);
+    await leaf.query((sql) => sql`UPDATE town_orders SET want = '{"glass":120}' WHERE town=1 AND n=1`);
+    await leaf.query(
+      (sql) => sql`
+      INSERT INTO town_gifts (town, n, player_id, given, counted, at)
+      VALUES (1, 1, ${alice}, '{"glass":9}', 9, ${clock.now})
+    `,
+    );
+    expect(await marks()).toBe(2);
+    expect(await code(await job(bread))).toEqual([400, "shop_shut"]);
+    await leaf.query(
+      (sql) => sql`
+      UPDATE town_gifts SET given = '{"glass":10}', counted = 10 WHERE town=1 AND n=1
+    `,
+    );
+    expect(await marks()).toBe(3);
+    expect(await answer(await job(bread))).toEqual({ earned: [loaf], hung: null });
   });
 
   it("takes a normal ride too, on Leaf's clock, even after reloading halfway, and a new destination ends the visit", async () => {

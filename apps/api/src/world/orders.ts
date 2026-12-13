@@ -16,7 +16,7 @@
  * building for ever (`built`), and each keep raises the member's count to it (`town_built`), never lowering it: a save
  * told again or late adds nothing. A town's count of a thing is the sum of its members'. No Coins move here for it.
  */
-import type { PlayerId, WorldOrder } from "@sequoia-leaf/core";
+import { type PlayerId, postMarks, type WorldOrder } from "@sequoia-leaf/core";
 import * as F from "@sequoia-leaf/factory";
 import { Context, Effect, Layer, Option, Schema } from "effect";
 import { SqlClient, SqlSchema } from "effect/sql";
@@ -92,6 +92,17 @@ export interface TownShown {
   readonly built: { readonly all: Record<string, number>; readonly yours: Record<string, number> };
 }
 
+/** Count exactly the goods on the board, including a member's cap and the last part of a want. */
+function onBoard(want: F.Counts, cap: F.Counts, to: readonly GiftRow[]): F.Counts {
+  const given = new Float64Array(F.ITEM_COUNT);
+  for (const g of to) {
+    const c = countsOf(g.given);
+    for (const k of F.ALL_ITEMS) given[k] = (given[k] ?? 0) + Math.min(c[k] ?? 0, cap[k] ?? 0);
+  }
+  for (const k of F.ALL_ITEMS) given[k] = Math.min(given[k] ?? 0, want[k] ?? 0);
+  return given;
+}
+
 export class TownOrders extends Context.Service<
   TownOrders,
   {
@@ -101,6 +112,8 @@ export class TownOrders extends Context.Service<
     readonly keep: (player: PlayerId, postcard: string, now: number) => Effect.Effect<void>;
     /** Every town's open order, next order and filled count, as the player's page shows them. */
     readonly shown: (player: PlayerId, now: number) => Effect.Effect<readonly TownShown[]>;
+    /** Marks at a single square for a shopkeeper, without reading the whole guild's boards. */
+    readonly marks: (town: number, received: number, now: number) => Effect.Effect<number>;
     /** The goods each town of the world builds with, by the town's place, by name (`F.TOWN_BUILDS`), as a yard is told them. */
     readonly builds: () => readonly (readonly string[])[];
   }
@@ -394,6 +407,31 @@ export class TownOrders extends Context.Service<
           yield* built(player, card.value.built ?? [], now);
         }).pipe(Effect.orDie);
 
+      const street = SqlSchema.findOne({
+        Request: Schema.Int,
+        Result: Schema.Struct({ built: Schema.Int, filled: Schema.Int, n: Schema.NullOr(Schema.Int) }),
+        execute: (town) => sql`
+          SELECT (SELECT coalesce(sum(sold), 0) FROM town_built WHERE town = ${town}) AS built,
+            count(filled_at) AS filled, min(n) FILTER (WHERE filled_at IS NULL) AS n
+          FROM town_orders WHERE town = ${town}
+        `,
+      });
+      const marks = (town: number, received: number, now: number) =>
+        Effect.gen(function* () {
+          const { built, filled, n } = yield* street(town);
+          const open = n === null ? undefined : Option.getOrUndefined(yield* orderOf({ town, n }));
+          if (!open) return postMarks(received, built, filled, 0);
+          const want = countsOf(open.want);
+          const cap = F.capAt(want, open.givers, open.openedAt, now);
+          const given = onBoard(want, cap, yield* giftsTo({ town, n: open.n }));
+          return postMarks(
+            received,
+            built,
+            filled,
+            given.reduce((a, b) => a + b, 0),
+          );
+        }).pipe(Effect.orDie);
+
       const shown = (player: PlayerId, now: number) =>
         Effect.gen(function* () {
           yield* told(now);
@@ -408,12 +446,7 @@ export class TownOrders extends Context.Service<
             const to = open === undefined ? [] : gifts.filter((g) => g.town === place && g.n === open.n);
             const want = open === undefined ? new Float64Array(F.ITEM_COUNT) : countsOf(open.want);
             const cap = open === undefined ? F.capOf(want, 1) : F.capAt(want, open.givers, open.openedAt, now);
-            const given = new Float64Array(F.ITEM_COUNT);
-            for (const g of to) {
-              const c = countsOf(g.given);
-              for (const k of F.ALL_ITEMS) given[k] = (given[k] ?? 0) + Math.min(c[k] ?? 0, cap[k] ?? 0);
-            }
-            for (const k of F.ALL_ITEMS) given[k] = Math.min(given[k] ?? 0, want[k] ?? 0);
+            const given = onBoard(want, cap, to);
             const yours = to.find((g) => g.playerId === player);
             const paid = gifts
               .filter((g) => g.town === place && g.playerId === player && (g.paid ?? 0) > 0)
@@ -444,7 +477,7 @@ export class TownOrders extends Context.Service<
 
       const builds = () => (regions.now()?.world.towns ?? []).map((t) => F.buildsOfKind(t.kind));
 
-      return TownOrders.of({ told, keep, shown, builds });
+      return TownOrders.of({ told, keep, shown, marks, builds });
     }),
   );
 }

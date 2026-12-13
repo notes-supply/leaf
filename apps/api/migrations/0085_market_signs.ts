@@ -31,4 +31,13 @@ export default Effect.gen(function* () {
       arrives_at INTEGER NOT NULL
     ) STRICT, WITHOUT ROWID
   `;
+  // A rider already at the box when the shops open needn't ride again.
+  yield* sql`
+    INSERT INTO market_stop (player_id, town, arrives_at)
+    SELECT player_id, dest, delivered_at FROM (
+      SELECT player_id, dest, delivered_at,
+        row_number() OVER (PARTITION BY player_id ORDER BY delivered_at DESC, origin, n) AS latest
+      FROM post_runs WHERE delivered_at IS NOT NULL AND covered_at IS NULL
+    ) WHERE latest = 1
+  `;
 });
