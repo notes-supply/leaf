@@ -6,15 +6,17 @@ import { minecraftId, type PlayerId, playerId } from "@sequoia-leaf/core";
 import * as F from "@sequoia-leaf/factory";
 import { give } from "@sequoia-leaf/factory/test/yards.ts";
 import { readWorld } from "@sequoia-leaf/world";
-import { Effect, Schema } from "effect";
+import { Deferred, Effect, Schema } from "effect";
 
 import { WorldShown } from "../src/api/schemas.ts";
 import type { Settings } from "../src/config.ts";
 import { Coins } from "../src/play/coins.ts";
 import { mergeInto } from "../src/players/merge.ts";
+import { landWorkers } from "../src/workers/land.ts";
 import { landsOf } from "../src/world/land.ts";
 import { outposts } from "../src/world/outposts.ts";
-import { fakeBackend, sessionOf, testLeaf } from "./support.ts";
+import { fakeBackend, type Fakes, sessionOf, testLeaf } from "./support.ts";
+import { until } from "./waits.ts";
 
 const alice = playerId("10000000-0000-0000-0000-000000000001");
 const bob = playerId("10000000-0000-0000-0000-000000000002");
@@ -37,13 +39,13 @@ afterEach(async () => {
 });
 
 /** A Leaf with the world open and outposts offered (unless told otherwise), Alice and Bob signed in. */
-function open(config: Partial<Settings> = {}) {
+function open(config: Partial<Settings> = {}, fakes: Fakes = {}) {
   const clock = { now: T0 };
   const { fetcher } = fakeBackend({
     "alice-token": () => Response.json(sessionOf(alice, "Alice", "CAPTAIN")),
     "bob-token": () => Response.json(sessionOf(bob, "Bob", "RECRUIT")),
   });
-  const leaf = testLeaf(clock, fetcher, { worldOpen: true, worldOutposts: true, ...config });
+  const leaf = testLeaf(clock, fetcher, { worldOpen: true, worldOutposts: true, ...config }, fakes);
   const app = leaf.app();
   leaves.push(leaf, app);
   const send = (method: string, path: string, player: PlayerId = alice, body?: unknown) =>
@@ -328,6 +330,28 @@ describe("an outpost", () => {
     await other.query((sql) => sql`UPDATE play_state SET updated_at = ${T0 + 10 ** 9} WHERE player_id = ${bob}`);
     await other.run(mergeInto(alice, bob, minecraftId("b0b0b0b0-0000-4000-8000-000000000569"), T0 + 1));
     expect(await other.query((sql) => sql`SELECT site FROM world_outposts`)).toEqual([]);
+  });
+
+  it("is not taken, and nothing changes, when the land turn does not come within 2 seconds", async () => {
+    const o = open({}, { testClock: true });
+    await ready(o, alice, one);
+    const before = await everything(o.leaf);
+    const done = Deferred.makeUnsafe<void>();
+    const growing = o.leaf.run(landWorkers.run("grow")(Deferred.await(done)));
+    try {
+      await until(() => landWorkers.status().active?.kind === "grow", "growth started");
+      const taking = o.take(alice, gate);
+      await until(() => landWorkers.status().waiting === 1, "the take waiting");
+      await o.leaf.adjust("2 seconds");
+      expect(await answer(taking)).toEqual([
+        409,
+        { code: "not_laid", message: "Leaf could not make that land just now. Try again." },
+      ]);
+      expect(await everything(o.leaf)).toEqual(before);
+    } finally {
+      await o.leaf.run(Deferred.succeed(done, undefined));
+      await growing;
+    }
   });
 
   it("is not taken while outposts are shut, but one held is shown and may be given up", async () => {

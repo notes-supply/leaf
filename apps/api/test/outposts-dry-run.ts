@@ -42,9 +42,7 @@ for (const { state } of db
   if (again === null || F.check(again) !== F.check(y) || F.encode(again) !== text) n.unstable++;
 }
 const table = db.query("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'world_outposts'").get() !== null;
-const held = table
-  ? (db.query<{ n: number }, []>("SELECT count(*) AS n FROM world_outposts").get()?.n ?? 0)
-  : 0;
+const held = table ? (db.query<{ n: number }, []>("SELECT count(*) AS n FROM world_outposts").get()?.n ?? 0) : 0;
 
 console.log(`Works yards read: ${n.yards}; unreadable ${n.unreadable}; read back differently ${n.unstable}.`);
 console.log(`Yards holding an outpost: ${n.holding} (${n.outposts} outposts).`);

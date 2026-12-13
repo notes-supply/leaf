@@ -140,7 +140,7 @@ export const outpostLandInWorker = (laying: typeof OutpostLaying.Type) =>
     }),
   ).pipe(
     Effect.provide(pool(new URL("./relayer.ts", import.meta.url), "land")),
-    landWorkers.run("take"),
+    landWorkers.run("outpost"),
     Effect.map((made) => made.laid),
     Effect.catchTag("TimeoutError", () => Effect.succeed(later.laid)),
     Effect.catchCause((cause) =>

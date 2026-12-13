@@ -1,10 +1,11 @@
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+
 // bun apps/api/test/load/outpost-memory.ts. One outpost taken through the play service by a busy home, beside 45 other
 // held yards: the process's memory sampled every 2 ms through the take, from a baseline after the home was taken.
 import * as F from "@sequoia-leaf/factory";
 import { readWorld } from "@sequoia-leaf/world";
 import { Array as Arr, Effect } from "effect";
-import { readFileSync } from "node:fs";
-import { fileURLToPath } from "node:url";
 
 import { Tripwire } from "../../src/memory.ts";
 import { Coins } from "../../src/play/coins.ts";
