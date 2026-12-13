@@ -1,10 +1,23 @@
 import { describe, expect, test } from "bun:test";
 
-import { ALL_ITEMS, at, BELT, create, item, ITEM_INFO, itemName, NONE, step, type Yard } from "@sequoia-leaf/factory";
+import {
+  ALL_ITEMS,
+  ALL_KINDS,
+  at,
+  BELT,
+  carries,
+  create,
+  item,
+  ITEM_INFO,
+  itemName,
+  NONE,
+  step,
+  type Yard,
+} from "@sequoia-leaf/factory";
 import { bareLand } from "@sequoia-leaf/factory/test/land.ts";
 import { lay, must } from "@sequoia-leaf/factory/test/yards.ts";
 
-import { carriedAt, hueOf, liesOf, lineColour, lineField, LYING } from "./plan.ts";
+import { carriedAt, hueOf, kindBits, kindOf, liesOf, lineColour, lineField, LYING } from "./plan.ts";
 
 const plank = item("plank");
 
@@ -92,5 +105,22 @@ describe("the map's colours", () => {
     expect(raws.map(liesOf)).toEqual(raws.map((_, k) => k + 1));
     expect([raws.includes(item("salvage")), raws.includes(item("tar")), raws.length <= 15]).toEqual([true, true, true]);
     expect([liesOf(item("plank")), liesOf(NONE)]).toEqual([0, 0]);
+  });
+});
+
+describe("what stands on a tile", () => {
+  test("every kind is read back from a tile's number, the later ones too, with what a line keeps beside it untouched", () => {
+    // Five bits held the first 31 kinds: the Factory, the Leapfrog, the reactor and its generator were painted as others.
+    expect(ALL_KINDS.length).toBeGreaterThan(31);
+    for (const k of ALL_KINDS) {
+      expect(kindOf(kindBits(k))).toBe(k);
+      // A tunnel under it (the top two bits) and its ground (the low ten) stay its own.
+      expect(kindOf((kindBits(k) | (3 << 30) | 1023) >>> 0)).toBe(k);
+    }
+    expect(kindOf(0)).toBe(-1);
+  });
+
+  test("nothing that carries is numbered so late that its kind would lie in its line's bits", () => {
+    expect(ALL_KINDS.filter((k) => carries(k) && k + 1 >= 31)).toEqual([]);
   });
 });
