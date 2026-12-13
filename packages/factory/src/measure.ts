@@ -194,7 +194,7 @@ export function runBox(
   pace.ins.forEach((n, a) => {
     for (let k = 0; k < (lines[a] ?? 1); k++) if (isItem(n)) things.push([n]);
   });
-  if (things.length > sides.length) return "It takes in more than a box's sides bring";
+  if (things.length > sides.length) return "It takes in more than a Factory's sides bring";
   const feeds = sides.slice(0, things.length).map((s): Edge => ({ x: s.from.x, y: s.from.y, dir: s.dir, feeds: true }));
   // Its ways out onto lines of the same, east to a crate each.
   const out = Array.from(pace.ports).flatMap((port) =>

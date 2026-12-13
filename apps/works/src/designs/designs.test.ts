@@ -8,6 +8,7 @@
 import { expect, test } from "bun:test";
 
 import * as F from "@sequoia-leaf/factory";
+import { keep } from "@sequoia-leaf/factory/test/designed.ts";
 
 import { factoryYard } from "../../test/factory-yard.ts";
 import {
@@ -30,7 +31,7 @@ test("a design is named by what it makes and how fast, and by its number only wh
   };
   expect([named(gears), named(coils)]).toEqual(["Gears, 30 a minute", "Coils and bulbs, 540 a minute each"]);
   // The same block saved again: two designs alike, told apart by their numbers.
-  expect(F.saveDesign(y, block)).toBeNull();
+  expect(keep(y, block)).toBeNull();
   const again = designsOf(y).at(-1)?.id ?? -1;
   expect([named(gears), named(again)]).toEqual([
     `Gears, 30 a minute, design ${gears}`,
@@ -77,10 +78,17 @@ test("a design with no counts yet is being measured, named by its number; a refu
   const { y, gears } = factoryYard();
   const like = designsOf(y).find((d) => d.id === gears);
   if (!like) throw new Error("no gears");
-  y.designs.push({ ...like, id: 9, made: { ...like.made, ins: F.counts(), outs: F.counts() } });
+  y.designs.push({ ...like, id: 9, made: { ...like.made, stamp: "", ins: F.counts(), outs: F.counts() } });
   const [row] = designRows(y);
   expect([row?.id, row?.state, row?.name]).toEqual([9, "measuring", "Design 9"]);
   expect(designRows(y).find((r) => r.id === gears)?.state).toBe("ready");
+  // One Leaf's measure refused: its row says why, by its number.
+  y.designs.push({ ...like, id: 10, made: { ...like.made, ins: F.counts(), outs: F.counts(), why: "Gear piles up" } });
+  expect(designRows(y).find((r) => r.id === 10)).toMatchObject({
+    state: "refused",
+    name: "Design 10",
+    why: "Gear piles up",
+  });
 
   putAwayRefused();
   keepRefused("There is nothing here to save");

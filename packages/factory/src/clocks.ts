@@ -194,7 +194,7 @@ export const clocksRefusal = (y: Yard, tiles: readonly number[], c: Clock): stri
  */
 export function eachRefusal(y: Yard, asked: readonly (readonly [number, Clock])[]): string | null {
   if (asked.length === 0) return "There is nothing here with a clock";
-  if (asked.some(([i, c]) => y.kind[i] === BOX && c.n > c.d)) return "A box runs at 100% at most";
+  if (asked.some(([i, c]) => y.kind[i] === BOX && c.n > c.d)) return "A Factory runs at 100% at most";
   const h = y.holders;
   if (asked.every(([i, c]) => sameClock(clockAt(h, holderOf(y, i)), c))) return "That is its clock already";
   const used = slotsUsed(y);

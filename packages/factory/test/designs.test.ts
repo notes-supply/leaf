@@ -91,6 +91,11 @@ describe("a design", () => {
     expect(keep(y, [...tiles, F.at(y, 11, 6)])).toBe("A design cannot hold a Boiler");
     put(y, "bench", 12, 6, 0);
     expect(keep(y, [...tiles, F.at(y, 12, 6)])).toBe("Tell the Bench what to make first");
+    // Each refusal says the tile of the piece it names, for the page to show it on.
+    expect(F.saveDesignWhy(y, [...tiles, F.at(y, 12, 6)])).toEqual({
+      why: "Tell the Bench what to make first",
+      tile: F.at(y, 12, 6),
+    });
   });
 
   test("makes only what tiers whose commissions are finished make", () => {
@@ -139,6 +144,7 @@ describe("a design", () => {
     expect(keep(y, [F.at(y, 5, 5), F.at(y, 6, 6)])).toBe(
       "A piece just outside it meets it at more than one tile: take it in, or leave it out",
     );
+    expect(F.saveDesignWhy(y, [F.at(y, 5, 5), F.at(y, 6, 6)])?.tile).toBe(F.at(y, 6, 5));
   });
 
   test("is kept by number, at most 64, and forgotten by number; no number is given twice", () => {

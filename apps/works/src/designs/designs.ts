@@ -19,6 +19,7 @@ import {
   designReading,
   drawAt,
   holderOf,
+  isMeasuring,
   type Item,
   ITEM_INFO,
   POWER,
@@ -65,11 +66,13 @@ export function designName(d: Design, all: readonly Design[]): string {
 /**
  * A design as its row says it: its name, what it makes and takes a minute, its block's size, its draw in
  * power, its price, and how many Factories of it stand. One still being measured (it has no counts yet,
- * and no Factory of it can be set down) is `measuring`: its row says so in place of its numbers.
+ * and no Factory of it can be set down) is `measuring`: its row says so in place of its numbers. One Leaf's
+ * measure refused is `refused`, with why (`Measured.why`): it does nothing, and may only be forgotten.
  */
 export interface DesignRow {
   readonly id: number;
-  readonly state: "ready" | "measuring";
+  readonly state: "ready" | "measuring" | "refused";
+  readonly why: string | null;
   readonly name: string;
   readonly makes: readonly { readonly item: Item; readonly a: number }[];
   readonly takes: readonly { readonly item: Item; readonly a: number }[];
@@ -86,10 +89,12 @@ export function designRows(y: Yard): DesignRow[] {
   return all
     .map((d): DesignRow => {
       const r = designReading(d);
+      const state = isMeasuring(d) ? "measuring" : d.made.why === undefined ? "ready" : "refused";
       return {
         id: d.id,
-        state: isMeasured(d) ? "ready" : "measuring",
-        name: isMeasured(d) ? designName(d, all) : `Design ${d.id}`,
+        state,
+        why: d.made.why ?? null,
+        name: state === "ready" ? designName(d, all) : `Design ${d.id}`,
         makes: r.outs,
         takes: r.ins,
         w: d.w,
@@ -124,9 +129,6 @@ export function factoryPrint(y: Yard, i: number): FactoryPrint | null {
     draws: (c ? drawAt(d.made.draw, c) : d.made.draw) / POWER,
   };
 }
-
-/** Whether a design has its counts: one saved and not yet measured has none, and makes nothing a Factory could do. */
-const isMeasured = (d: Design): boolean => designReading(d).outs.length > 0;
 
 /** A save the rules refused, kept for the session with their reason: a row of its own in the list, until it is put away. */
 export interface Refused {

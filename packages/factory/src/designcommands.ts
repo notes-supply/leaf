@@ -7,7 +7,7 @@
 import { swapBox } from "./boxes.ts";
 import type { Spec } from "./commands.ts";
 import { DESIGN_ID_MOST } from "./content/machines.ts";
-import { forgetDesign, saveDesign } from "./designs.ts";
+import { forgetDesign, saveDesignWhy } from "./designs.ts";
 import { done, doneUnless, priced } from "./did.ts";
 import { type At, spot, tilesOnWire } from "./fields.ts";
 import { REASON } from "./reasons.ts";
@@ -30,7 +30,10 @@ export const DESIGN_COMMANDS: { readonly [D in keyof DesignCarries]: Spec<D> } =
     refused: "cannot_save_design",
     read: (_v, f) => (f.tiles && f.tiles.length > 0 ? { do: "saveDesign", tiles: f.tiles } : null),
     write: (a) => ({ tiles: tilesOnWire(a.tiles) }),
-    act: (y, a, _coins, no) => doneUnless(saveDesign(y, a.tiles), no),
+    act: (y, a, _coins, no) => {
+      const why = saveDesignWhy(y, a.tiles);
+      return why === null ? done() : { ...no(why.why), ...(why.tile === null ? {} : { tile: why.tile }) };
+    },
   },
   forgetDesign: {
     refused: "no_design",

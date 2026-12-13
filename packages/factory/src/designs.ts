@@ -168,13 +168,19 @@ const meets = (y: Yard, from: number, to: number): boolean => handsTo(y, from).i
 
 const MEETS_TWICE = "A piece just outside it meets it at more than one tile: take it in, or leave it out";
 
+/** Why some tiles of a yard cannot be kept as a design (`saveDesignWhy`), and the tile it is about where it is one: a piece in them, or one just outside. */
+export interface DesignWhy {
+  readonly why: string;
+  readonly tile: number | null;
+}
+
 /**
  * Where lines cross a set of pieces in their yard, from the corner of their box: each tile beside them
  * where a piece hands into one of them, or takes from one of them. Says why not where a piece beside
  * them meets them at more than one tile, or both ways, or where another of them hands toward it: the
  * crate lifted out there would take what the piece beside it did not.
  */
-function edgesOf(y: Yard, pieces: readonly Piece[], box: { x: number; y: number }): Edge[] | string {
+function edgesOf(y: Yard, pieces: readonly Piece[], box: { x: number; y: number }): Edge[] | DesignWhy {
   const inside = new Set(tilesOf(y, pieces));
   const edges = new Map<number, Edge>();
   const meeting = new Map<number, number>();
@@ -186,7 +192,7 @@ function edgesOf(y: Yard, pieces: readonly Piece[], box: { x: number; y: number 
       const feeds = meets(y, o, t);
       const goes = meets(y, t, o);
       if (!feeds && !goes) continue;
-      if ((feeds && goes) || edges.has(o)) return MEETS_TWICE;
+      if ((feeds && goes) || edges.has(o)) return { why: MEETS_TWICE, tile: pieceOf(y, o) };
       const dir = feeds ? (d + 2) & 3 : d;
       if (!isDir(dir)) continue;
       edges.set(o, { x: (o % W) - box.x, y: Math.floor(o / W) - box.y, dir, feeds });
@@ -195,7 +201,8 @@ function edgesOf(y: Yard, pieces: readonly Piece[], box: { x: number; y: number 
   for (const [o, own] of meeting)
     for (let d = 0; d < 4; d++) {
       const t = toward(y.land, o, d);
-      if (t >= 0 && inside.has(t) && pieceOf(y, t) !== own && handsTo(y, t).includes(o)) return MEETS_TWICE;
+      if (t >= 0 && inside.has(t) && pieceOf(y, t) !== own && handsTo(y, t).includes(o))
+        return { why: MEETS_TWICE, tile: pieceOf(y, o) };
     }
   return [...edges.values()];
 }
@@ -377,34 +384,38 @@ export function landedNow(y: Yard): void {
 
 /**
  * Keeps the pieces on some tiles of a yard as a design of its player's, to be measured (`isMeasuring`): says why
- * not, or nothing once it is kept. Leaf's worker measures it, and it is kept or let go as the measure lands.
+ * not, and the tile it is about where it is one, or nothing once it is kept. Leaf's worker measures it, and it is
+ * kept or let go as the measure lands.
  */
-export function saveDesign(y: Yard, tiles: readonly number[]): string | null {
+export function saveDesignWhy(y: Yard, tiles: readonly number[]): DesignWhy | null {
+  const no = (why: string, tile: number | null = null): DesignWhy => ({ why, tile });
   const room = designRoom(y.open);
-  if (room === null) return "Designs open once tier 6's commission is finished";
+  if (room === null) return no("Designs open once tier 6's commission is finished");
   const found = piecesAt(y, tiles);
-  if (found.length === 0) return "There is nothing here to save";
+  if (found.length === 0) return no("There is nothing here to save");
   if (y.designs.length >= DESIGNS_MOST)
-    return `You keep ${DESIGNS_MOST} designs, the most there may be: forget one first`;
+    return no(`You keep ${DESIGNS_MOST} designs, the most there may be: forget one first`);
   const box = boxOf(found);
   if (!fits(box.w, box.h, room))
-    return `A design is at most ${room.w} by ${room.h} tiles: this is ${box.w} by ${box.h}`;
+    return no(`A design is at most ${room.w} by ${room.h} tiles: this is ${box.w} by ${box.h}`);
   for (const p of found) {
     const why = pieceWhy(y.open, p, room.upTo);
-    if (why !== null) return why;
+    if (why !== null) return no(why, p.y * y.land.w + p.x);
   }
   const edges = edgesOf(y, found, box);
-  if (typeof edges === "string") return edges;
+  if (!Array.isArray(edges)) return edges;
   const pieces = placed(found, 0, 0, 0);
   const l = lift(pieces, box.w, box.h, edges);
-  if (typeof l === "string") return l;
+  if (typeof l === "string") return no(l);
   const fed = new Set(l.feeds.flatMap((f) => f.things)).size;
-  if (fed > room.ins) return `It would take in ${fed} kinds of things: a design takes in at most ${room.ins}`;
+  if (fed > room.ins) return no(`It would take in ${fed} kinds of things: a design takes in at most ${room.ins}`);
   // Measured by Leaf's worker, off the thread that serves (`toMeasure`), and kept or let go as the measure lands.
   y.designsMade++;
   y.designs.push({ id: y.designsMade, w: box.w, h: box.h, pieces, edges, made: UNMEASURED() });
   return null;
 }
+/** `saveDesignWhy`, saying only why not. */
+export const saveDesign = (y: Yard, tiles: readonly number[]): string | null => saveDesignWhy(y, tiles)?.why ?? null;
 
 /** Forgets one of the player's designs, by its number: not while boxes of it stand. Says why not, or nothing once it is forgotten. */
 export function forgetDesign(y: Yard, id: number): string | null {
@@ -412,7 +423,7 @@ export function forgetDesign(y: Yard, id: number): string | null {
   if (k < 0) return "There is no such design";
   const standing = boxesOf(y, id);
   if (standing > 0)
-    return `${standing === 1 ? "A box of it stands" : `${standing} boxes of it stand`}: take them up or swap them to another design first`;
+    return `${standing === 1 ? "A Factory of it stands" : `${standing} Factories of it stand`}: take them up or swap them to another design first`;
   y.designs.splice(k, 1);
   return null;
 }
@@ -547,7 +558,7 @@ export function printPieces(y: Yard, print: Print): Piece[] | string {
     const b = print.boxes?.find((o) => o.x === p.x && o.y === p.y);
     const marked = b ? designs.filter((d) => designMark(d) === b.mark) : [];
     const d = marked.find((o) => o.id === b?.design) ?? marked[0];
-    if (!d) return `A box in it does a design you do not keep${b ? ` (design ${b.design})` : ""}`;
+    if (!d) return `A Factory in it does a design you do not keep${b ? ` (design ${b.design})` : ""}`;
     pieces[k] = { ...p, design: d.id };
   }
   return pieces;

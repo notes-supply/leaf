@@ -8,7 +8,7 @@
  */
 import * as F from "@sequoia-leaf/factory";
 import { coilsAndBulbs } from "@sequoia-leaf/factory/test/boxproof.ts";
-import { benchBlock, designYard, put } from "@sequoia-leaf/factory/test/designed.ts";
+import { benchBlock, designYard, keep, put } from "@sequoia-leaf/factory/test/designed.ts";
 
 /** Where the Factories stand, by what they do: the corner each was built from. */
 export const STANDS = {
@@ -29,7 +29,7 @@ export function factoryYard(): { y: F.Yard; block: number[]; gears: number; coil
   const y = designYard();
   y.open = { ...y.open, underclock: true };
   const block = benchBlock(y);
-  const why = F.saveDesign(y, block);
+  const why = keep(y, block);
   const gears = y.designs.at(-1)?.id;
   if (why !== null || gears === undefined) throw new Error(why ?? "no design");
   y.designsMade++;

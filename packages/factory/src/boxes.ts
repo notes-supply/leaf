@@ -113,7 +113,7 @@ export function swapBox(y: Yard, x: number, z: number, id: number, coins: number
   const t = at(y, x, z);
   const i = t < 0 ? t : pieceOf(y, t);
   const run = i < 0 || y.kind[i] !== BOX ? undefined : y.boxes.get(i);
-  if (!run) return { ok: false, why: "There is no box there" };
+  if (!run) return { ok: false, why: "There is no Factory there" };
   if (run.design === id) return { ok: false, why: "It does that design already" };
   const d = designOf(y, id);
   if (d === null) return { ok: false, why: "There is no such design" };

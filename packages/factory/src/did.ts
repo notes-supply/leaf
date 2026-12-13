@@ -10,8 +10,8 @@ import { NO_RETIRED } from "./retired.ts";
 import { MILLI } from "./tables.ts";
 import { collect, type Yard } from "./yard.ts";
 
-/** A command the rules turned down: the code Leaf answers, and the sentence the page says. */
-export type Turned = Refused & { readonly why: string };
+/** A command the rules turned down: the code Leaf answers, the sentence the page says, and where one is, the tile it is about. */
+export type Turned = Refused & { readonly why: string; readonly tile?: number };
 
 /** What a command did: the Coins it moved and what it logged, or the rules' refusal. */
 export type Did = { readonly coins: CoinChange[]; readonly log: Logged[] } | Turned;

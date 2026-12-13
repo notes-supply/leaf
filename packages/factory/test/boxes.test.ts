@@ -44,7 +44,7 @@ describe("a box", () => {
     expect(counted(third.outs)).toEqual({ gear: 600 });
     const { y, i } = boxed();
     expect(F.power(y).demand).toBe(4);
-    expect(F.clocksRefusal(y, [i], { n: 3, d: 2 })).toBe("A box runs at 100% at most");
+    expect(F.clocksRefusal(y, [i], { n: 3, d: 2 })).toBe("A Factory runs at 100% at most");
     F.setClocks(y, [i], { n: 1, d: 2 });
     expect(F.power(y).demand).toBe(F.drawAt(4 * F.POWER, { n: 1, d: 2 }) / F.POWER);
     // Placed asked for more, it runs at 100%.
@@ -91,14 +91,14 @@ describe("a box", () => {
     const taken = F.play(y, { do: "remove", x: 25, y: 15, tick: y.tick });
     expect("coins" in taken && taken.coins.reduce((sum, c) => sum + c.amount, 0)).toBe(price);
     // A box with no design, or one its player keeps not, is no box.
-    expect(F.refusal(y, F.BOX, 25, 15, Infinity, 0, {})).toBe("Choose the design the box does");
+    expect(F.refusal(y, F.BOX, 25, 15, Infinity, 0, {})).toBe("Choose the design the Factory does");
     expect(F.refusal(y, F.BOX, 25, 15, Infinity, 0, { design: 9 })).toBe("There is no such design");
   });
 
   test("stands only once tier 6's commission is finished", () => {
     const early = designYard(6);
     expect(F.refusal(early, F.BOX, 25, 15, Infinity, 0, { design: 1 })).toBe(
-      "Boxes open once tier 6's commission is finished",
+      "Factories open once tier 6's commission is finished",
     );
   });
 
@@ -125,7 +125,7 @@ describe("a box", () => {
 
   test("keeps its design while it stands: the design is not forgotten, and the box swaps to another, paying the difference", () => {
     const { y, d } = boxed();
-    expect(F.forgetDesign(y, d.id)).toBe("A box of it stands: take them up or swap them to another design first");
+    expect(F.forgetDesign(y, d.id)).toBe("A Factory of it stands: take them up or swap them to another design first");
     // A second design: the bench block with a belt more, so it costs a belt more.
     const tiles = benchBlock(y, 10, 15);
     put(y, "belt", 8, 14, 1);

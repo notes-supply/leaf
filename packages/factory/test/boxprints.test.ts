@@ -51,7 +51,7 @@ describe("a blueprint", () => {
     must(other, { do: "pasteBlueprint", slot: 0, code });
     expect(F.play(other, { do: "placeBlueprint", slot: 0, turns: 0, x: 30, y: 5, tick: other.tick })).toMatchObject({
       refused: "cannot_place_blueprint",
-      why: "A box in it does a design you do not keep (design 1)",
+      why: "A Factory in it does a design you do not keep (design 1)",
     });
     // Once they keep the same design, under another number, the box does theirs.
     for (let k = 0; k < 2; k++) expect(keep(other, benchBlock(other, 10, 20 - 5 * k))).toBeNull();

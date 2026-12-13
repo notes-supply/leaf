@@ -804,9 +804,9 @@ export function locked(open: Open, ask: Lock): string | null {
     // A box stands once designs are open (`Open.designs`), at its one grade.
     if (ask.build === BOX)
       return open.designs === null
-        ? "Boxes open once tier 6's commission is finished"
+        ? "Factories open once tier 6's commission is finished"
         : g > 1
-          ? "A box has one grade"
+          ? "A Factory has one grade"
           : null;
     const top = open.kinds[ask.build] ?? 0;
     if (top === 0) return `The ${kindWord(ask.build)} is not unlocked yet`;

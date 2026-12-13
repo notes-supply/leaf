@@ -174,7 +174,7 @@ function flow(k: Kit, y: Yard, i: number, made: Counts, needed: Counts): void {
 
 /** Why it cannot be set down: it does one of its player's designs, by its number. */
 function refusal(_k: Kit, y: Yard, _i: number, _d: number, lay: Lay): string | null {
-  if (lay.design === undefined) return "Choose the design the box does";
+  if (lay.design === undefined) return "Choose the design the Factory does";
   const d = (y.home ?? y).designs.find((o) => o.id === lay.design);
   if (!d) return "There is no such design";
   // Saved and not yet measured (`designs.ts`'s `isMeasuring`), or measured to nothing: no box does it.
@@ -203,7 +203,7 @@ function keeps(k: Kit, _kind: number, v: Unchecked): Kept {
 export const box = kind({
   name: "box",
   info: {
-    name: "Box",
+    name: "Factory",
     cost: 0,
     draw: 0,
     gives: 0,
@@ -230,7 +230,7 @@ export const box = kind({
     flow,
     refusal,
     laid,
-    over: () => "A box stands here",
+    over: () => "A Factory stands here",
     most,
     onto,
     keeps,

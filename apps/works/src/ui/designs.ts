@@ -100,27 +100,34 @@ function designBlock(d: DesignRow, alone: boolean, hands: DesignHands): Block {
       if (pressedTwice(life, ask, () => undefined)) hands.forget(d.id);
     },
   );
+  // One Leaf's measure refused says why in place of its numbers, and may only be forgotten.
+  const data =
+    d.state === "refused"
+      ? [el("div", "k-d k-coral", { text: `${d.why ?? ""}.` })]
+      : [
+          things("Makes", d.makes),
+          things("Takes", d.takes),
+          el(
+            "div",
+            "dsg-row",
+            {},
+            el("span", "k-label", { text: "Block" }),
+            el("b", "", { text: `${num(d.w)} by ${num(d.h)}` }),
+            el("span", "k-label", { text: "Draws" }),
+            el("b", "dsg-draw", {}, yardIcon("bolt"), powerText(d.draw)),
+          ),
+        ];
   const body = el(
     "div",
     "dsg",
     { "data-design": String(d.id) },
-    things("Makes", d.makes),
-    things("Takes", d.takes),
-    el(
-      "div",
-      "dsg-row",
-      {},
-      el("span", "k-label", { text: "Block" }),
-      el("b", "", { text: `${num(d.w)} by ${num(d.h)}` }),
-      el("span", "k-label", { text: "Draws" }),
-      el("b", "dsg-draw", {}, yardIcon("bolt"), powerText(d.draw)),
-    ),
+    ...data,
     stands === null ? null : el("div", "k-d", { text: `${stands}.` }),
     el(
       "div",
       "dsg-acts",
       {},
-      button("sm", ["Place", amount("coin", d.price)], () => hands.place(d.id)),
+      d.state === "refused" ? null : button("sm", ["Place", amount("coin", d.price)], () => hands.place(d.id)),
       forget,
     ),
   );
