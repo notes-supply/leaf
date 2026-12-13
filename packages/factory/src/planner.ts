@@ -5,7 +5,7 @@
  * held up; nothing that moves the yard reads it.
  */
 import { ACROSS, TICKS } from "./content/machines.ts";
-import { TIER_TARGETS } from "./content/tiers.ts";
+import { EARLY_TIER_MINUTES, TIER_TARGETS } from "./content/tiers.ts";
 import { gatheredAt, type Land } from "./land.ts";
 import { CHARGED, ROCKET_OF } from "./launch.ts";
 import {
@@ -235,3 +235,30 @@ export function wantedPerMinute(tier: number, n: Item): number | null {
   if (target === undefined) return null;
   return (TIER_WANTS[tier]?.[n] ?? 0) / ((target.minutes[0] + target.minutes[1]) / 2);
 }
+
+/** The middle of how long a tier is meant to take, in minutes (`EARLY_TIER_MINUTES`, `TIER_TARGETS`); null for none. */
+function tierMinutes(tier: number): number | null {
+  const range = TIER_TARGETS[tier]?.minutes ?? EARLY_TIER_MINUTES[tier];
+  return range === undefined ? null : (range[0] + range[1]) / 2;
+}
+
+/**
+ * How many of each thing a yard of each tier makes a minute, by tier and then thing: all its tier's goals want of it
+ * over the tier's length (`tierMinutes`), and never less than a tier before it, since a yard keeps the lines it built.
+ */
+const MADE: readonly Float64Array[] = (() => {
+  const made: Float64Array[] = [];
+  for (let t = 0; t < TIER_WANTS.length; t++) {
+    const row = new Float64Array(ALL_ITEMS.length);
+    const minutes = tierMinutes(t);
+    const before = made[t - 1];
+    for (const n of ALL_ITEMS)
+      row[n] = Math.max(before?.[n] ?? 0, minutes === null ? 0 : (TIER_WANTS[t]?.[n] ?? 0) / minutes);
+    made.push(row);
+  }
+  return made;
+})();
+
+/** How many of thing `n` a yard of `tier` makes a minute, as the tiers are pitched (`MADE`): a tier past the last as the last. */
+export const madePerMinute = (tier: number, n: Item): number =>
+  MADE[Math.max(0, Math.min(tier, MADE.length - 1))]?.[n] ?? 0;

@@ -850,7 +850,7 @@ const served = await leaf.serve(
     stagingRoute("tally", () => stageTally(tester.id, others, clock.now)),
     stagingRoute("sittings", stageTheSittings),
     stagingRoute("world", (ops, who) => stageWorld(who, ops)),
-    stagingRoute("orders", (_ops, who) => stageOrders(who.id)),
+    stagingRoute("orders", (ops, who) => stageOrders(who.id, ops)),
   ),
 );
 

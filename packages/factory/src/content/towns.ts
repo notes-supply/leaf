@@ -8,15 +8,18 @@ export const TOWN_ORDERS = {
   capShare: 0.25,
   /** The mix's parts, largest first: three goods, 3 : 2 : 1. */
   parts: [3, 2, 1],
-  /** An order's worth (each good's `worth` times how many) for each yard played in the last `activeDays`. */
-  worthPerYard: 100,
-  /** The least and most worth an order has, however many yards are active. */
+  /** Minutes of what a yard of its tier makes (`madePerMinute`) each active yard puts into an order's size, split among its goods by their parts. */
+  minutesPerYard: 20,
+  /** The least worth an order has (each good's `worth` times how many), however few yards are active. */
   leastWorth: 300,
-  mostWorth: 30_000,
+  /** The most of one good an order asks for. */
+  mostEach: 1_000_000,
   /** Days since its owner last played that a yard still counts as active. */
   activeDays: 7,
   /** Coins paid among the members who gave, when an order fills, for each unit of its worth. */
   payPerWorth: 2,
+  /** Hours an order is open before a member may give past their share: then anyone may give whatever is still wanted. */
+  shareHours: 6,
   /** The goods an order may ask for: worth at least this, and no more than this (no capstones, no raw stuff). */
   leastGoodWorth: 0.3,
   mostGoodWorth: 16,

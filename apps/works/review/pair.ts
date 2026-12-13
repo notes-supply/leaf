@@ -55,7 +55,7 @@
  * and fails if a strip or grid wraps differently, including the trays in Storage and each offer's signs.
  * `--orders` stages the towns' orders as the play server's `orders` stage does (three neighbours have given to Saltby's,
  * Tester's carts on the road there), waits for Tester's first carts to give, and opens Saltby's card on the desktop and
- * on a phone: what the order wants, has, and pays.
+ * on a phone: what the order wants, has, and pays. With `--anyone`, the order opened seven hours ago, open to all.
  * `--homes <n>` holds n homes in all: Tester's, the 14 neighbours' and one each for n - 15 of the crowd (the server's
  * `--crowd`, staged as themselves), the capital's free sites first in their order, then each town's (at most 215).
  * `--seconds <n>` times each view for n seconds standing and n dragged (20 unless given). `--profile` (with `--time`)
@@ -321,6 +321,8 @@ const touring = offers || cat || typeGiven || plotShown !== null || hand || tunn
 const playPath = touring ? "/play/works-tour/tour.html" : `/play/works/${timing ? "?meter" : ""}`;
 const thanks = given("--thanks");
 const ordersGiven = given("--orders");
+/** `--anyone` (with `--orders`): Saltby's order opened seven hours ago, so it is open to all. */
+const anyoneGiven = given("--anyone");
 const titles = given("--titles");
 const swiftshader = given("--swiftshader");
 /** `--borders`: plot borders turned on (B) as the page opens and each time it opens afresh, so every view shows them. */
@@ -2086,7 +2088,7 @@ async function take(s: (typeof sides)[number]): Promise<{ vs: View[]; taken: Tak
       await stage("town", [{ fresh: true }, { coins: 3000 }]);
     }
     if (ordersGiven || typeGiven) {
-      console.log(`orders staged: ${JSON.stringify(await stage("orders", []))}`);
+      console.log(`orders staged: ${JSON.stringify(await stage("orders", anyoneGiven ? [{ anyone: true }] : []))}`);
     }
     // The crowd's homes, a town's free sites at a time until it is full; past the last town, none.
     for (let n = 0, town = 0; n < homes && town < 64;) {
