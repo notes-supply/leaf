@@ -25,7 +25,6 @@ export class Catching extends RpcGroup.make(
       game: Schema.Literals(GAME_IDS),
       player: PlayerUuid,
       guest: Schema.Boolean,
-      land: Schema.optionalKey(Schema.Struct({ id: Schema.String, body: Schema.String })),
       text: Schema.String,
       postcard: Schema.NullOr(Schema.String),
       due: Schema.Boolean,
