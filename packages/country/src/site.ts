@@ -13,6 +13,7 @@
  * what they are (`names.ts`). The plots are numbered the stamp's first, in the guild land's order (a new yard's
  * oval yard plot, then its role plots), then the natural plots ring by ring, the nearest the depot first.
  */
+import { tilesText, whole } from "@sequoia-leaf/core";
 import { hashU } from "@sequoia-leaf/core/plane.ts";
 import {
   type Holds,
@@ -191,8 +192,7 @@ export function settledRefusal(g: Pick<SiteGround, "inside">, y: Yard, back: boo
   let has = 0;
   for (const t of g.inside) has += t;
   if (has >= need) return null;
-  const n = (v: number) => v.toLocaleString("en-US");
-  return `Your yard has bought land, so it moves only to a site of ${n(need)} tiles or more. This one has ${n(has)}.`;
+  return `Your yard has bought land, so it moves only to a site of ${tilesText(need)} or more. This one has ${whole(has)}.`;
 }
 /** What a yard needs of a site: the box it must have (`fits`), and the yard box that holds it with room (`roomy`). */
 export interface Needs extends Size {
