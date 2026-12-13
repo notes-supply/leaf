@@ -27,7 +27,6 @@ import {
   STUDY,
   studyRefusal,
   TROUBLE,
-  unlockedBy,
 } from "@sequoia-leaf/factory";
 import { describe } from "@sequoia-leaf/kit/card.ts";
 import { el } from "@sequoia-leaf/kit/dom.ts";
@@ -54,7 +53,7 @@ import {
 } from "./goal.ts";
 import { $, button, fitted, shows } from "./parts.ts";
 import { itemRef, machineRef } from "./refs.ts";
-import { given, lockOf, needsOf, researchOf, studyStands } from "./standing.ts";
+import { given, gives, lockOf, needsOf, researchOf, studyStands } from "./standing.ts";
 import { type TracksPrint, tracksPrint, tracksSection } from "./tracks.ts";
 
 /** What the screen asks of the rest of the page: everything over the yard brought up to date. */
@@ -243,7 +242,7 @@ function studyCard(o: Open): Kept {
     wants(o.wants, got(g), o.lock !== null),
     worthOf(g, o.lock !== null),
     needs(o.needs, { given }),
-    unlocks(g),
+    unlocks(g, gives(g)),
   );
   const parts = lists.map((l) => l.node);
   const node = el(
@@ -285,7 +284,7 @@ export function researchScreen(body: HTMLElement, life: Scope): () => void {
     const first = p.first;
     if (first === null) kids.push(nothingStudied(p.left));
     else {
-      const [only, more] = unlockedBy(first.goal, S.world.land);
+      const [only, more] = gives(first.goal);
       pace = el("div", "k-read k-dim");
       kids.push(
         el(
@@ -295,7 +294,7 @@ export function researchScreen(body: HTMLElement, life: Scope): () => void {
           head(first.goal, out(first.goal)),
           // What it is, in the sentence of the one thing it unlocks; several are shown as things below.
           only && !more ? el("div", "k-read k-dim", { text: only.says }) : null,
-          ...lists(studiedWants(first), studiedWorth(first), unlocks(first.goal)),
+          ...lists(studiedWants(first), studiedWorth(first), unlocks(first.goal, gives(first.goal))),
           pace,
         ),
       );

@@ -32,7 +32,6 @@ import {
   type Tool,
   type Unlock,
   unlocked,
-  unlockedBy,
 } from "@sequoia-leaf/factory";
 
 export const itemRef = (k: Item): string => `item:${k}`;
@@ -114,8 +113,7 @@ export const rocketUnlock = (n: number, land: Land): Unlock | null =>
  * The thing whose picture stands for a goal: the first thing it unlocks, which is what the yard gets
  * for it; for a goal that unlocks nothing, the first thing it asks for.
  */
-export function pictureRef(g: Goal, land: Land): string | null {
-  const [first] = unlockedBy(g, land);
+export function pictureRef(g: Goal, [first]: readonly Unlock[]): string | null {
   if (first) return unlockRef(first);
   const want = GOALS[g]?.want;
   const wanted = ALL_ITEMS.find((k) => (want?.[k] ?? 0) > 0);
