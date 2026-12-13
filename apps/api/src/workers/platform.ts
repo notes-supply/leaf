@@ -160,6 +160,10 @@ export function watchServing(beatMs = 2500) {
     ref: false,
     argv: [String(beatMs)],
   });
-  worker.addEventListener("message", () => worker.postMessage("pong", []));
+  // Only this isolate can read its heap. Leave the comparison and logging to the watchdog.
+  worker.addEventListener("message", () => {
+    const { heapUsed, heapTotal } = process.memoryUsage();
+    worker.postMessage({ heapUsed, heapTotal }, []);
+  });
   return worker;
 }
