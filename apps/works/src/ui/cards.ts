@@ -38,7 +38,6 @@ import {
   itemName,
   type Kind,
   KIND_INFO,
-  LAND,
   type Load,
   loadHolds,
   NODES,
@@ -52,7 +51,6 @@ import {
   type Tool,
   TOOL_INFO,
   type Unlock,
-  unlockedBy,
 } from "@sequoia-leaf/factory";
 import {
   type Action,
@@ -263,6 +261,7 @@ export interface SharesPrint {
 /** A goal: a lesson, a project, a commission or a piece of research. */
 export interface NodePrint {
   readonly card: "node";
+  readonly gives: readonly Unlock[];
   readonly goal: Goal;
   readonly done: boolean;
   readonly inHand: boolean;
@@ -649,8 +648,8 @@ function standingCard(art: Art, p: StandingPrint, hands: Hands): Description {
 }
 
 /** A goal's picture: that of the thing that stands for it, or a note for a goal with nothing to show. */
-function goalPic(g: Goal): Node {
-  const ref = pictureRef(g, LAND);
+function goalPic(p: NodePrint): Node {
+  const ref = pictureRef(p.goal, p.gives);
   return (ref === null ? null : describe(ref)?.icon) ?? yardIcon("orders");
 }
 
@@ -674,11 +673,11 @@ function nodeCard(p: NodePrint, hands: Hands): Description | null {
   // A node says what whoever asked says; research, what it is, in the sentence of the one thing it
   // unlocks. Of several, each is a row below with its own card: run together, the sentences would not
   // say whose each is.
-  const [only, more] = unlockedBy(g, LAND);
+  const [only, more] = p.gives;
   const says = node ? node.say : only && !more ? only.says : "";
   return {
     name: info.title,
-    icon: goalPic(g),
+    icon: goalPic(p),
     tag: node ? `${nodeKind(g)}, from ${node.from}` : `Tier ${info.tier} research`,
     ...(info.pay > 0 ? { aside: amount("coin", info.pay) } : {}),
     blocks: [
@@ -693,7 +692,7 @@ function nodeCard(p: NodePrint, hands: Hands): Description | null {
       ...listBlocks(
         wantsGiven(p.wants, p.lock !== null),
         needs(p.needs, { given: () => ({ have, of }) }),
-        unlocks(g),
+        unlocks(g, p.gives),
         leaves(g),
       ),
     ],
@@ -765,7 +764,7 @@ export function rowFace(art: Art, p: Print, hands: Hands, faceOf: (ref: string) 
   if (p.card === "item") return itemFace(art, p.item);
   if (p.card === "machine") return machineFace(art, p);
   if (p.card !== "node") return cardOf(art, p, hands);
-  const ref = pictureRef(p.goal, LAND);
+  const ref = pictureRef(p.goal, p.gives);
   const info = GOALS[p.goal];
   return info ? { name: info.title, icon: (ref === null ? null : faceOf(ref)?.icon) ?? yardIcon("orders") } : null;
 }

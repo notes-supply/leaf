@@ -76,6 +76,7 @@ import {
   type Room,
   saidOf,
   secondsLeft,
+  shareOf,
   signOf,
   suggestHome,
   type Trap,
@@ -835,6 +836,10 @@ export async function openWorldUi(w: World, alone: () => void): Promise<void> {
     root: () => root,
     redraw: draw,
     built: (town: number) => on.boards.find((b) => b.town === town)?.built ?? null,
+    pays: (town: number) => {
+      const order = on.boards.find((b) => b.town === town)?.order;
+      return order ? { all: order.pay, most: shareOf(order).most } : null;
+    },
   });
   openHooks.find = findOutpost;
   Object.assign(findHooks, {

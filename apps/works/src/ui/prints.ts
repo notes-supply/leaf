@@ -131,7 +131,7 @@ import { launchPrint } from "./launch.ts";
 import { flowOf, numbersOf, saysNumbers } from "./numbers.ts";
 import { clockRef, nodeRef, orderRef, rocketUnlock, sharesRef } from "./refs.ts";
 import type { FarOutPrint, MouthInPrint, WaysPrint } from "./splitter.ts";
-import { given, givenTo, lockOf, needsOf, nextUp, researchOpen, tierOpen } from "./standing.ts";
+import { given, givenTo, gives, lockOf, needsOf, nextUp, researchOpen, tierOpen } from "./standing.ts";
 import { steady } from "./steady.ts";
 
 /** A number read back out of a reference, if it is a whole one. */
@@ -529,6 +529,7 @@ function nodePrint(g: Goal): NodePrint | null {
   return {
     card: "node",
     goal: g,
+    gives: gives(g),
     done,
     inHand,
     may: node && !done && !inHand && info.kind !== "lesson" && ready(w.open, g),

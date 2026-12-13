@@ -126,7 +126,7 @@ describe("a picture for everything a screen shows", () => {
   test("every goal: a lesson, a project, a commission and a piece of research each stand for a thing that has one", () => {
     for (const g of ALL_GOALS) {
       const id = GOALS[g]?.id ?? "";
-      const ref = pictureRef(g, LAND);
+      const ref = pictureRef(g, unlockedBy(g, LAND));
       expect([id, ref !== null]).toEqual([id, true]);
       // Research is known by what it unlocks: a piece of it that unlocked nothing would have only a folio to show.
       if (!isNode(g)) expect([id, unlockedBy(g, LAND).length > 0]).toEqual([id, true]);
