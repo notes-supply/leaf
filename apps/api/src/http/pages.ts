@@ -136,7 +136,7 @@ const packed = (request: HttpServerRequest.HttpServerRequest, response: HttpServ
     });
   });
 
-const pagesFrom = (root: string, gzipPages: boolean) =>
+export const pagesFrom = (root: string, gzipPages: boolean) =>
   Layer.effectDiscard(
     Effect.gen(function* () {
       const router = yield* HttpRouter.HttpRouter;

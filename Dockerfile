@@ -48,7 +48,8 @@ RUN bun packages/kit/tools/build-pages.ts /app/public
 RUN bun build apps/town/src/video/main.ts --target bun --outdir /app/render --external sharp \
       --external '@skia-canvas/darwin-*' --external '@skia-canvas/win32-*' \
       --external '@skia-canvas/linux-arm64-*' --external '@skia-canvas/linux-x64-musl' \
-  && cp -r packages/kit/src/fonts /app/render/fonts
+  && cp -r packages/kit/src/fonts /app/render/fonts \
+  && find /app/render -exec touch -d @0 {} +
 
 # ffmpeg for the clips of pulls' videos (apps/town/src/video/render.ts), built with only what they use: raw pictures
 # and sound in, scaled, H.264 (Debian's libx264) and AAC out, in MP4. Debian's own ffmpeg added 483 MB to the image.
@@ -110,12 +111,13 @@ COPY packages/world packages/world
 # A home's land maker (packages/country), which reads its grounds' numbers from packages/land (`ground.ts`).
 COPY packages/land packages/land
 COPY packages/country packages/country
-COPY --from=pages /app/public /app/public
-COPY --from=pages /app/render /app/render
 
 # The database lives in /data, which production mounts as a volume. Creating
 # it here, owned by the unprivileged user, makes a new volume writable.
 RUN mkdir /data && chown bun:bun /data
+COPY --from=pages /app/render /app/render
+# Keep the pages in the final filesystem layer so a release can compare every server layer.
+COPY --from=pages /app/public /app/public
 ENV DATABASE_PATH=/data/leaf.db PORT=3000 NODE_ENV=production PUBLIC_DIR=/app/public \
   LEAF_VIDEO_RENDERER=/app/render/main.js LEAF_VIDEO_FONTS=/app/render/fonts
 USER bun
