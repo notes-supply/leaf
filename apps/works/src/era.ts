@@ -15,3 +15,21 @@ export const STAR = 7;
 
 /** Whether a yard is in the Star era. */
 export const isStar = (y: Yard): boolean => y.open.tier >= STAR;
+
+/** Architectural changes within Star follow the same commissions that unlock
+ * the machinery. A room belongs to the player stepping in, never to the age of
+ * a throwaway test yard or a saved design. */
+export function factoryHall(tier: number) {
+  if (tier >= 10) return "assembly";
+  if (tier >= 9) return "foundry";
+  if (tier >= 8) return "launch";
+  return "signal";
+}
+export type Hall = ReturnType<typeof factoryHall>;
+
+export const HALL_NAMES: Record<Hall, string> = {
+  signal: "Signal hall",
+  launch: "Launch bay",
+  foundry: "Foundry",
+  assembly: "Assembly hall",
+};

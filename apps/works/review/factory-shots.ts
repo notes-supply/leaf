@@ -2,7 +2,9 @@
  * Pictures of designs and the Factory (the rules' box), with what the page says checked at each step,
  * in Chromium and in Firefox:
  *
- *     bun apps/works/review/factory-shots.ts <out-dir> [chromium|firefox] [sheet]
+ *     bun apps/works/review/factory-shots.ts <out-dir> [chromium|firefox] [sheet|halls]
+ *
+ * With `halls`, the four Factory interiors at the commissions that open them.
  *
  * With `sheet`, the Factory's picture alone (`sheets.ts`, `?sheet=factory`): at 48, 16 and 8 pixels a
  * tile, at work, waiting and without power, and in a row of twenty. Else the page (`review/factory.ts`,
@@ -131,7 +133,29 @@ function planAt(w: number, h: number): Checked[] {
   ];
 }
 
-const plan: Checked[] = what === "sheet" ? SHEET : [ready("factory"), ...WIDTHS.flatMap(([w, h]) => planAt(w, h))];
+function hallAt(tier: number, w: number, h: number): Checked[] {
+  const design = tier === 7 ? "gears" : "coils";
+  return [
+    ["size", w, h],
+    ["wait", 300],
+    does(`factory.tier(${tier})`),
+    does(`factory.card("${design}",${w < 660})`),
+    ...press("factory.button('Step inside')"),
+    ["wait", 1350],
+    says(
+      "String(!!document.querySelector('.workshop canvas') && document.querySelector('.ws-hint')?.innerText.startsWith('Outside'))",
+      "true",
+    ),
+    ["shot", `hall-${tier}-${w}`],
+    does("document.querySelector('.ws-head button').click()"),
+  ];
+}
+const plan: Checked[] =
+  what === "sheet"
+    ? SHEET
+    : what === "halls"
+      ? [ready("factory"), ...[7, 8, 9, 10].flatMap((tier) => [...hallAt(tier, 1440, 900), ...hallAt(tier, 360, 800)])]
+      : [ready("factory"), ...WIDTHS.flatMap(([w, h]) => planAt(w, h))];
 const page = what === "sheet" ? "sheet-page" : "factory";
 const query = what === "sheet" ? "?sheet=factory" : "?designs";
 process.exit((await playShots(page, resolve(outArg), only, plan, query)) ? 1 : 0);

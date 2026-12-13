@@ -10,6 +10,7 @@ import { TILE } from "../art/belts.ts";
 import { factorySmall } from "../art/factory.ts";
 import { hatch } from "../art/fittings.ts";
 import type { Art } from "../art/index.ts";
+import { factoryHall, HALL_NAMES } from "../era.ts";
 import { enter, visit, walker } from "../interiors/visit.ts";
 import { yardSfx } from "../sound.ts";
 import { S, toolHooks } from "../state.ts";
@@ -48,7 +49,7 @@ export function workshop(art: Art, original: F.Design | null, returnToYard: (pla
   if (!size) return;
   const { w, h } = size;
   const normalised = original?.pieces.some(F.boosted);
-  // Set short designs under the wheel. The rest of the floor extends south.
+  // Set short designs below the gantry. The rest of the floor extends south.
   const bay = Math.min(h, Math.max(14, (original?.h ?? 0) + 2));
   let pieces = original ? F.inside(original, w, bay) : [];
   let initial = pieces;
@@ -61,7 +62,8 @@ export function workshop(art: Art, original: F.Design | null, returnToYard: (pla
   const life = scope();
   const controls = life.turns();
   const person = walker(w * 8 - 52, Math.min(h - 0.5, 11) * TILE);
-  const view = painter(art, w, h, original ? F.designMark(original) : 43);
+  const hall = factoryHall(open.tier);
+  const view = painter(art, w, h, hall, original ? F.designMark(original) : 43);
   const stage = el("div", "ws-stage", {}, view.c);
   const tally = el("div", "ws-count");
   const hint = el("div", "ws-hint", { role: "status" });
@@ -137,7 +139,7 @@ export function workshop(art: Art, original: F.Design | null, returnToYard: (pla
     el("b", "", {
       text: original ? goods.charAt(0).toUpperCase() + goods.slice(1) || "Factory " + original.id : "New factory",
     }),
-    el("span", "ws-size", { text: w - 2 + " × " + (h - 2) }),
+    el("span", "ws-size", { text: HALL_NAMES[hall] + " · " + (w - 2) + " × " + (h - 2) }),
   );
   const pause = button("wood sm ws-pause", [], () => {
     paused = !paused;
@@ -192,7 +194,7 @@ export function workshop(art: Art, original: F.Design | null, returnToYard: (pla
     dock,
     more,
   );
-  view.c.setAttribute("aria-label", "Factory floor");
+  view.c.setAttribute("aria-label", HALL_NAMES[hall] + " floor");
   enter(life, root);
   function refuse(why: string) {
     hint.textContent = why;

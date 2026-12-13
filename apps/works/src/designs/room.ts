@@ -8,18 +8,22 @@ import { write } from "@sequoia-leaf/kit/text.ts";
 import type { Ctx } from "@sequoia-leaf/kit/util.ts";
 
 import { ALONG, marchAt, ride, TILE } from "../art/belts.ts";
-import { clockwork } from "../art/clockwork.ts";
+import { factoryFloor } from "../art/factory-floor.ts";
 import { drawHatch, hatch, sill, sparks } from "../art/fittings.ts";
+import { plant } from "../art/gantry.ts";
 import type { Art } from "../art/index.ts";
+import { jig } from "../art/jig.ts";
 import { lookOf } from "../art/machines.ts";
-import { workfloor } from "../art/workfloor.ts";
 import { boxIn, drawnFrom, heldIn, pointersOn } from "../big.ts";
+import type { Hall } from "../era.ts";
 import type { Character } from "../figure/character.ts";
 import { corners, grid, surface } from "../interiors/floor.ts";
 import { pageOf } from "../kinds/index.ts";
 import type { Drawn } from "../kinds/kind.ts";
 import { flatBelt } from "../kinds/tunnel.ts";
 import { beltDir, cameFrom, dirAt, hooded } from "../tiles.ts";
+
+const assembler = F.kind("assembler");
 
 export interface Cursor {
   readonly tiles: readonly number[];
@@ -41,7 +45,7 @@ function guide(g: Ctx, art: Art, w: number, cursor: Cursor) {
       const area = F.boxOf([p]);
       const cx = (area.x + area.w * 0.5) * TILE;
       if (p.kind !== F.BELT && p.kind !== F.TUNNEL) {
-        const img = art.icon(p.kind, p.grade);
+        const img = p.kind === assembler ? jig(p.grade ?? 1, 0) : art.icon(p.kind, p.grade);
         g.drawImage(img, cx - (img.width >> 1), (area.y + area.h) * TILE - img.height);
       }
       const pointer = art.m.pointerLit[p.dir];
@@ -53,10 +57,10 @@ function guide(g: Ctx, art: Art, w: number, cursor: Cursor) {
   g.globalAlpha = 1;
 }
 
-export function painter(art: Art, w: number, h: number, seed: number) {
-  const floor = workfloor(w, h, seed);
+export function painter(art: Art, w: number, h: number, hall: Hall, seed: number) {
+  const floor = factoryFloor(w, h, hall, seed);
   const marks = grid(w, h, 1);
-  const wheel = clockwork();
+  const overhead = plant(hall);
   const cat = sill(w * 8);
   const dropping = new Map<number, number>();
   let prize: { x: number; y: number; at: number; item: F.Item } | null = null;
@@ -117,7 +121,11 @@ export function painter(art: Art, w: number, h: number, seed: number) {
       const t = ((y.tick + lead) * F.TICK_MS) / 1000;
       const still = lessMotion();
       start();
-      wheel(g, w * 8, still ? 0 : t);
+      let flash = 0;
+      if (!still)
+        for (const delivery of trial.outputs.values())
+          flash = Math.max(flash, 1 - (y.tick - delivery.tick + lead) * 0.35);
+      overhead(g, w * 8, still ? 0 : t, flash);
       cat.draw(g, now, still);
       if (building) put(marks, 0, 0);
       const steps = marchAt(t);
@@ -169,7 +177,12 @@ export function painter(art: Art, w: number, h: number, seed: number) {
         at.working = F.STATES[F.condition(y, i) % F.TROUBLE] === "working";
         boxIn(at, k, at.d, (i % w) * TILE, Math.floor(i / w) * TILE);
         heldIn(at, y, F.holderOf(y, i));
-        page.draw(art, y, at);
+        if (k === assembler) {
+          const beat = !still && at.working ? 1 + (Math.floor(t * 12) % 8) : 0;
+          put(jig(at.grade, beat), at.x, at.top);
+          const item = F.isItem(at.making) ? at.making : at.out;
+          if (F.isItem(item) && beat !== 5) centre(art.item(item), at.cx, at.foot - 21);
+        } else page.draw(art, y, at);
         if (page.pointer) pointersOn(art, at, k, false, false);
       }
       for (const [i, began] of dropping) {

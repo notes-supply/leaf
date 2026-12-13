@@ -74,6 +74,11 @@ const xz = (t: number): readonly [number, number] => [t % S.world.land.w, Math.f
 
 Object.assign(window, {
   factory: {
+    /** Walk through the commissions using the same designs. */
+    tier(tier: number): void {
+      S.world.open = F.openOf(F.goalsBelow(tier));
+      S.world.rev++;
+    },
     /** What is up is put away and nothing is in hand. */
     rest(): void {
       closeCard();
