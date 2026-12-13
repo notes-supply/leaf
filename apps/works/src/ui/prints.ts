@@ -9,12 +9,16 @@ import {
   ALL_ITEMS,
   arrivalOf,
   besideOf,
+  BOX,
+  boxDesignAt,
+  boxPrice,
   BURNS,
   clearingState,
   clearingWant,
   clockAt,
   clockedOn,
   costOf,
+  DESIGNS_MOST,
   drawOf,
   farDir,
   fellPrice,
@@ -87,11 +91,13 @@ import {
   wayShare,
   worthAt,
 } from "@sequoia-leaf/factory";
+import { asking } from "@sequoia-leaf/kit/dom.ts";
 import { perMinute, whole } from "@sequoia-leaf/kit/say.ts";
 
 import { clearsAt } from "../belt-line.ts";
 import { shown } from "../clock/ratio.ts";
 import { clockShare, mayClock, percentAt } from "../clock/view.ts";
+import { designRows, designsLit, factoryPrint, refusedSaves } from "../designs/designs.ts";
 import { countedAt } from "../grown.ts";
 import { WORKS_KEYS } from "../keymap.ts";
 import { pageOf } from "../kinds/index.ts";
@@ -115,6 +121,7 @@ import type {
   TierPrint,
 } from "./cards.ts";
 import { sizePrint } from "./crate.ts";
+import { type DesignsPrint, forgetKey } from "./designs.ts";
 import { openTools } from "./dock.ts";
 import { givenIn } from "./goal.ts";
 import type { ClearingPrint, GroundPrint, PlotPrint } from "./land.ts";
@@ -289,7 +296,11 @@ function standingPrint(i: number, k: Kind): StandingPrint {
     card: "standing",
     x,
     y,
-    machine: machinePrint(k, Math.max(1, grade), w.span[i], clockShare(w, i)),
+    // A Factory costs what its design's pieces cost, not its kind's nothing.
+    machine: {
+      ...machinePrint(k, Math.max(1, grade), w.span[i], clockShare(w, i)),
+      ...(k === BOX ? { price: boxPrice(w, boxDesignAt(w, i)) } : {}),
+    },
     line: st?.line ?? null,
     turns: takesTurns(w, i),
     trouble: st?.trouble ?? false,
@@ -319,6 +330,7 @@ function standingPrint(i: number, k: Kind): StandingPrint {
     hints: buttonHints(k),
     move: usable("select"),
     clears: clearsAt(i),
+    factory: k === BOX ? factoryPrint(w, i) : null,
     refund: worthAt(w, i),
     free: w.free[i] === 1,
     // A piece whose ways out its card presses, a step at a time (a splitter's).
@@ -350,6 +362,21 @@ function sharesOn(i: number, k: Kind): Pick<StandingPrint, "shares" | "sharesLoc
   if (!mayShare()) return { shares: null, sharesLocked: by === null ? null : nodeRef(by) };
   const says = view.set ? view.ways.map((way) => (way.sends ? String(way.share) : "–")).join(":") : null;
   return { shares: { ref: sharesRef(i), says }, sharesLocked: null };
+}
+
+/** The member's designs, listed, where designs are offered and this is no visit. */
+function designsPrint(): DesignsPrint | null {
+  const w = S.world;
+  if (S.visiting !== null || !designsLit(w)) return null;
+  const rows = designRows(w);
+  return {
+    card: "designs",
+    rows,
+    refused: refusedSaves(),
+    alone: S.alone,
+    most: DESIGNS_MOST,
+    asking: rows.find((d) => asking(forgetKey(d.id)))?.id ?? -1,
+  };
 }
 
 /** A splitter's shares' own card, where it has shares to set. */
@@ -603,6 +630,8 @@ export function printOf(ref: string): Print | null {
       return clockPrint(id);
     case "shares":
       return sharesPrint(id);
+    case "designs":
+      return designsPrint();
     default:
       return null;
   }

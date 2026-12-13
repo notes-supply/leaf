@@ -190,7 +190,11 @@ export function moveHand(e: HandEvent): void {
 export const pressKey = (target: string, price = 0): Spend => ({ on: `${target}@${S.world.rev}`, price });
 
 /** Called whenever the tool in hand, or what it is aimed at, changes, and to say something: the interface listens (`dock.ts`). */
-export const toolHooks: { changed: () => void; said: (text: string) => void } = { changed: () => {}, said: () => {} };
+export const toolHooks: { changed: () => void; said: (text: string) => void; designs: () => void } = {
+  changed: () => {},
+  said: () => {},
+  designs: () => {},
+};
 
 /** The tile whose card is pinned open, as the kit's cards have it: the one source of what the yard marks. -1 for none. */
 function pinnedTile(): number {
@@ -255,6 +259,8 @@ export const S: {
   right: boolean;
   /** The clock of the piece the kind in hand was picked from (Another): what the next ones are stood at; null for 100%, or a kind picked from the dock. */
   clock: Clock | null;
+  /** The design the Factory in hand does (the rules' box), by its number: null with none chosen. */
+  design: number | null;
   /** The grade each kind of piece is built at when it is in hand, by kind: 0 for one never chosen, which is the first (`gradeInHand`). */
   grades: Uint8Array;
   /** The colour on the brush, 1 to 6, or 0 to take colour off: kept while the page is open. */
@@ -329,6 +335,7 @@ export const S: {
   dir: 0,
   right: false,
   clock: null,
+  design: null,
   grades: new Uint8Array(KIND_COUNT),
   tint: 1,
   hover: null,

@@ -144,6 +144,8 @@ test("a point along the slider is the nearest whole percent, held at 50, 100, 15
   expect(pointed(104.2 / 250, hold)).toBe(104);
   expect(pointed(147 / 250, hold)).toBe(150);
   expect(pointed(-3, hold)).toBe(1);
+  // A scale that ends at 100 (a Factory's): its end is 100, its middle 50, and no hold past it.
+  expect([pointed(1, hold, 100), pointed(0.5, hold, 100), pointed(0.73, hold, 100)]).toEqual([100, 50, 73]);
   expect(pointed(9, hold)).toBe(250);
 });
 

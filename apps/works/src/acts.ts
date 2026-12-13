@@ -6,6 +6,7 @@
 import {
   type Act,
   at,
+  BOX,
   boxOf,
   type Dir,
   hasClock,
@@ -48,6 +49,8 @@ export const buildAct = (kind: Kind, x: number, y: number): Act => ({
   ...sideInHand(kind),
   // Another's clock, of the piece the kind was picked from: the rules give it as far as the yard allows.
   ...(S.clock && hasClock(kind) ? { clock: S.clock } : {}),
+  // A Factory does the design chosen for it.
+  ...(kind === BOX && S.design !== null ? { design: S.design } : {}),
 });
 
 /** Laying a run of belt, and turning the belt it starts from to meet it, all of it or none. */

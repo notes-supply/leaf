@@ -325,6 +325,10 @@ bun apps/works/review/pair.ts <left> <right>        # a tier-2 pair: the same vi
   `ui/shares.ts`), on a small yard of the page's own (`test/shares-yard.ts`: a full line split ahead
   and left, twelve tiles of belt each way). `bun review/shares-shots.ts <out-dir> [chromium|firefox]`
   plays its plan the same way (`review/shots.ts` builds, serves and drives for both).
+- `review/factory.ts`: designs and the Factory (the rules' box; `src/designs/`, `kinds/box.ts`, `art/factory.ts`) on a
+  yard of the page's own (`test/factory-yard.ts`), opened with `?designs`, which lights them for review.
+  `bun review/factory-shots.ts <out-dir> [chromium|firefox]` plays its plan; with `sheet`, the Factory's
+  picture alone (`?sheet=factory`) at 48, 16 and 8 pixels a tile and in a row of twenty.
 - `review/queue.ts`: the line of clearings (`src/queue.ts`, drawn by `ui/clearing.ts` and `ui/land.ts`,
   bought by `queue-buys.ts`) on the game's own land, a yard that owns the first ring with a line of
   three. `bun review/queue-shots.ts <out-dir> [chromium|firefox]` plays its plan the same way.

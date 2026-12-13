@@ -8,6 +8,7 @@
  */
 import {
   ALL_ITEMS,
+  BOX,
   BURNS,
   type Clock,
   clockAt,
@@ -148,7 +149,10 @@ export function clockView(
     pieces: own.map((i) => clocked(y, i, counted(i))),
     slots: { free: Math.max(0, y.open.slots - slotsUsed(y)), of: y.open.slots },
     under: gate(y.open.underclock, "underclock"),
-    above: gate(y.open.overclock, "overclock"),
+    // Factories run at 100% at most (the rules refuse more): with nothing else, the scale ends at 100 and no side above it is offered.
+    ...(own.every((i) => y.kind[i] === BOX)
+      ? { above: { open: false, by: null }, most: 100 }
+      : { above: gate(y.open.overclock, "overclock") }),
     // The command's own two refusals, in its order: what is not unlocked, then the slots. A clock every piece has already is no change, and none.
     refusal: (c) =>
       (c.n === c.d ? null : locked(y.open, c.n < c.d ? { underclock: true } : { overclock: true })) ??

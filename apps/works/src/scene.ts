@@ -329,6 +329,7 @@ const onTile: Drawn = {
   out: NONE,
   also: NONE,
   making: NONE,
+  design: null,
   work: 0,
   t: 0,
   pace: 1,
@@ -1092,7 +1093,10 @@ function marksLayer(f: Frame): void {
         const top = gradedTop(page.top?.(art, null, -1, S.dir, S.right), grade, tool);
         if (top) g.pic(top, x, y, 0.8);
       }
+      // A Factory in hand is drawn doing the design chosen for it.
+      onTile.design = S.design;
       piece(art, w, on.y * land.w + on.x, tool, S.dir, grade, 1, true, x, y, now, bad ? 0.5 : 0.8);
+      onTile.design = null;
       const far = S.aim.far ?? -1;
       if (far >= 0) {
         const out = page?.far?.(art, grade, S.dir);

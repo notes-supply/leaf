@@ -62,17 +62,24 @@ export async function servePage(page: string, site: string, directory = app) {
 }
 
 /**
- * Builds the review page `page`, plays `plan` on it in each browser (or `only` one), and says how
- * many checks hold; true where any failed.
+ * Builds the review page `page`, plays `plan` on it in each browser (or `only` one), opened with
+ * `query` (`?sheet=factory`), and says how many checks hold; true where any failed.
  */
-export async function playShots(page: string, out: string, only: string, plan: readonly Checked[]): Promise<boolean> {
+export async function playShots(
+  page: string,
+  out: string,
+  only: string,
+  plan: readonly Checked[],
+  query = "",
+): Promise<boolean> {
   const steps = plan.map((p) => (isChecked(p) ? p[0] : p));
   const expected = plan.flatMap((p) => (isChecked(p) ? [p[1]] : []));
 
   // ---------- the page, built and served ----------
 
   const site = join(out, "site");
-  const { url, stop } = await servePage(page, site);
+  const served = await servePage(page, site);
+  const [url, stop] = [`${served.url}${query}`, served.stop];
 
   // ---------- Chromium: the kit's driver ----------
 
