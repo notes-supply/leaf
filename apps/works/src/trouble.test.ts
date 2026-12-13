@@ -141,6 +141,6 @@ describe("what is wrong, in groups", () => {
     const row = y.row[at(y, 9, 7)] ?? -1;
     for (let n = 0; n < 4; n++) put(y.holders, row, item("plank"));
     for (let k = 0; k < 40; k++) step(y);
-    expect(troubleGroups(y).map((g) => g.title)).toEqual(["Full of planks and waiting for ingots"]);
+    expect(troubleGroups(y).map((g) => g.title)).toEqual(["Full of planks. Waiting for ingots"]);
   });
 });

@@ -14,6 +14,7 @@ import * as clocked from "./clock/counted.ts";
 import { keepLaunches } from "./fx.ts";
 import * as grown from "./grown.ts";
 import * as pads from "./pads.ts";
+import { keepSteady } from "./ui/steady.ts";
 
 /** Whether the page counts a tick at a time for a state: while any yard of it has a grower or a pad, or pieces whose clock's card is up. */
 export const counting = (y: Yard): boolean =>
@@ -53,5 +54,7 @@ export function keepCounts(from: Yard, into: Yard): void {
     pads.keepCounts(was, now);
     clocked.keepCounts(was, now);
     keepLaunches(was, now);
+    // How its pieces stand, as their cards say it, is held over the read too (`ui/steady.ts`).
+    keepSteady(was, now);
   }
 }

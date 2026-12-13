@@ -45,6 +45,7 @@ import {
   routeAt,
   SLOT_POINTS,
   slotsUsed,
+  status,
   TICK_MS,
   UNDO_MOST,
   wayTo,
@@ -127,6 +128,9 @@ function tierOfKind(k: Kind): number {
 /** The tier of the first goal that opens a second grade of anything. */
 const gradesTier = (): number =>
   GOALS.find((g) => Object.values(g.unlocks.grades ?? {}).some((n) => (n ?? 0) >= 2))?.tier ?? 0;
+
+/** No card and no panel open: a question asked of the yard as a whole. */
+const NONE_OPEN: Open = { picked: -1, panel: null, lists: true };
 
 /** The kind standing on the tile whose card is open, if any. */
 const kindOpen = (open: Open): number | undefined => (open.picked < 0 ? undefined : S.world.kind[open.picked]);
@@ -482,6 +486,41 @@ const faster: Ask = {
   },
 };
 
+/** The machine full of one part while it waits for another that the question is about: the one whose card is open, else the first the yard lists in trouble. */
+function filledUp(open: Open): number {
+  const full = (i: number): boolean => i >= 0 && status(S.world, i)?.spare !== undefined;
+  if (full(open.picked)) return open.picked;
+  const found = troubled(S.world);
+  for (let c = 0; c < found.count; c++) if (full(found.tiles[c] ?? -1)) return found.tiles[c] ?? -1;
+  return -1;
+}
+
+const filled: Ask = {
+  id: "filled",
+  ask: "stop a machine filling up with one part?",
+  has: () => filledUp(NONE_OPEN) >= 0,
+  about: (o) => o.picked >= 0 && filledUp(o) === o.picked,
+  // Listed only while a machine is full: it is about the yard as it is now, so with the yard's newest.
+  opens: () => S.world.open.tier,
+  answer: (o) => {
+    const i = filledUp(o);
+    const st = i < 0 ? null : status(S.world, i);
+    const name = (KIND_INFO[S.world.kind[i] ?? -1]?.name ?? "machine").toLowerCase();
+    const many = (n: number): string => ITEM_INFO[n]?.many ?? "";
+    const [spare, missing] = [st?.spare, st?.missing ?? []];
+    return {
+      lines: [
+        `${/^[aeiou]/.test(name) ? "An" : "A"} ${name} takes things in at its back and both sides.`,
+        spare === undefined
+          ? "Bring each part in its own way, and it cannot fill up with the wrong one."
+          : `Bring ${many(spare)} in one way and ${missing.map(many).join(" and ")} another, and it cannot fill up with the wrong one.`,
+      ],
+      // Its card, with Empty lit: that clears what it is full of now.
+      show: i < 0 ? null : { card: i, button: "Empty" },
+    };
+  },
+};
+
 const stopped: Ask = {
   id: "stopped",
   ask: "fix a stopped machine?",
@@ -689,6 +728,7 @@ export const ASKS: readonly Ask[] = [
   faster,
   tierUp,
   more,
+  filled,
   stopped,
   coins,
   getHome,

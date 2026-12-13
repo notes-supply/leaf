@@ -33,13 +33,14 @@ import {
 import { xy } from "@sequoia-leaf/factory/test/near.ts";
 import { deck } from "@sequoia-leaf/kit/card.ts";
 
+import { asked } from "./guide/asks.ts";
 import { PAGES } from "./kinds/index.ts";
 import type { Lamp } from "./lamps.ts";
 import { markedTiles, pinBoxes } from "./pinned.ts";
 import { blockColour } from "./plan.ts";
 import { DRAWN, draws, S } from "./state.ts";
 import { itemRef, tileRef } from "./ui/card.ts";
-import { adviceOf, saidOf } from "./ui/cards.ts";
+import { saidOf } from "./ui/cards.ts";
 import { madeSays } from "./ui/flow.ts";
 import { printOf } from "./ui/prints.ts";
 
@@ -184,7 +185,7 @@ describe("the assembler on the page", () => {
     expect(flow?.parts[0]?.by?.count).toBeCloseTo(now / (mill * share), 9);
   });
 
-  test("full of one part, says the rules' own diagnosis, and its advice names the assembler", () => {
+  test("full of one part, says the rules' two facts, and Fika's answer about it names the assembler", () => {
     const y = hall(1, null);
     const own = at(y, ...xy(-6, -4));
     expect(setRecipe(y, ...xy(-6, -4), null)).toBeNull();
@@ -194,7 +195,15 @@ describe("the assembler on the page", () => {
     if (p?.card !== "standing") throw new Error("no card");
     expect([p.state, p.trouble]).toEqual(["starved", true]);
     expect(saidOf(p)).toBe(p.line ?? "");
-    expect(saidOf(p).startsWith("Full of glass")).toBe(true);
-    expect(adviceOf(p)?.startsWith("An assembler takes things in at its back and both sides.")).toBe(true);
+    expect(saidOf(p)).toMatch(/^Full of glass\. Waiting for [a-z ,]+\.$/);
+    // What to do about it is behind the cat's question, which is about this card and shows its Empty button.
+    const ask = asked({ picked: own, panel: null, lists: true })[0];
+    expect(ask?.id).toBe("filled");
+    const answer = ask?.answer({ picked: own, panel: null, lists: true });
+    expect(answer?.lines[0]).toBe("An assembler takes things in at its back and both sides.");
+    expect(answer?.lines[1]).toMatch(
+      /^Bring glass in one way and .+ another, and it cannot fill up with the wrong one\.$/,
+    );
+    expect(answer?.show).toEqual({ card: own, button: "Empty" });
   });
 });

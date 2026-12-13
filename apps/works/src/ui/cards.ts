@@ -329,6 +329,11 @@ export interface Hands extends LandHands {
   panel(id: "orders" | "tier" | "research" | "depot"): void;
   /** Shows another card in place of the one that is up, with a way back to it. */
   follow(ref: string): void;
+  /**
+   * The height in pixels to keep for the status of the piece on a tile: the tallest its status has
+   * been while its card has been up (`card.ts`); 0 for a card not pinned, which keeps none.
+   */
+  statusRoom(x: number, y: number): number;
   /** The Clock section of the clock `ref`, for the clock's own card (`clocks.ts`): one element, the same each time the card is drawn. */
   clock(ref: string): Node | null;
 }
@@ -348,7 +353,8 @@ const STEPS = ["From the ground", "Worked once", "Put together", "The guild's go
 
 const nameOf = (k: number): string => KIND_INFO[k]?.name ?? "";
 /** A kind as a sentence starts with one: "A bench", "An assembler". */
-const aKind = (k: number): string => `${/^[AEIOU]/.test(nameOf(k)) ? "An" : "A"} ${nameOf(k).toLowerCase()}`;
+/** The class of the line on a standing piece's card that says how it stands: what the page measures to keep the card's size (`card.ts`). */
+export const STATUS = "said";
 const many = (k: number): string => ITEM_INFO[k]?.many ?? "";
 
 /** Sentences as one block of a card, each on a line of its own. */
@@ -462,12 +468,6 @@ function takeUp(p: StandingPrint, hands: Hands): Action[] {
   ];
 }
 
-/** What a machine full of one part says to do about it, naming its kind; nothing for any other. */
-export const adviceOf = (p: StandingPrint): string | null =>
-  p.state === "starved" && p.spare !== null
-    ? `${aKind(p.machine.kind)} takes things in at its back and both sides. Bring ${many(p.spare)} in one way and ${p.missing.map(many).join(" and ")} another, and it cannot fill up with the wrong one.`
-    : null;
-
 /**
  * The line under a standing piece's name. What is wrong with it is the rules' to say, as the Trouble
  * list says it; a machine waiting for its parts, which it is short of is in its rows, not in a
@@ -571,13 +571,17 @@ function standingCard(art: Art, p: StandingPrint, hands: Hands): Description {
       on: () => hands.remove(x, y),
     });
   }
-  const advice = adviceOf(p);
+  // How it stands (`STATUS`): room for two lines where the card has it, and while the card is up never less than its
+  // tallest status has taken (`Hands.statusRoom`), so the card is one size whatever it says.
+  const said = el("span", p.trouble ? `${STATUS} k-coral` : STATUS, { text: saidOf(p) });
+  const room = hands.statusRoom(x, y);
+  if (room > 0) said.style.minHeight = `${room}px`;
   return {
     ...base,
     stats: [...ownPace(ownPower(base.stats, p), p.flow, paceNow(own, p)), ...(own?.stats?.(p, hands) ?? [])],
-    tag: el("span", p.trouble ? "k-coral" : "", { text: saidOf(p) }),
-    // What is wrong and what to do about it comes first, straight under the status; the numbers and rows are under it.
-    trouble: [...(own?.trouble?.(p, hands) ?? []), ...(advice ? [{ body: advice }] : [])],
+    tag: said,
+    // What a kind says is wrong with it comes first, straight under the status; the numbers and rows are under it.
+    trouble: own?.trouble?.(p, hands) ?? [],
     blocks: [
       ...spareBlocks(m),
       ...(own?.blocks?.(p, hands) ?? []),

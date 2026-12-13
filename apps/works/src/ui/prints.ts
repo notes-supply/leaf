@@ -117,6 +117,7 @@ import { flowOf, numbersOf, saysNumbers } from "./numbers.ts";
 import { clockRef, orderRef, rocketUnlock } from "./refs.ts";
 import type { FarOutPrint, MouthInPrint, WaysPrint } from "./splitter.ts";
 import { given, givenTo, lockOf, needsOf, nextUp, researchOpen, tierOpen } from "./standing.ts";
+import { steady } from "./steady.ts";
 
 /** A number read back out of a reference, if it is a whole one. */
 const numberIn = (id: string): number => (/^\d+$/.test(id) ? Number(id) : -1);
@@ -259,7 +260,10 @@ function standingPrint(i: number, k: Kind): StandingPrint {
   const w = S.world;
   const x = i % w.land.w;
   const y = Math.floor(i / w.land.w);
-  const st = status(w, i);
+  // How it stands, held steady (`steady.ts`): its words, its trouble and what its buttons are of do not change with the ticks.
+  const told = status(w, i);
+  const st = told && steady(w, i, told);
+  const flow = flowOf(w, i, saysNumbers(w));
   const rate = machineRate(w, i);
   const h = w.holders;
   const r = holderOf(w, i);
@@ -285,7 +289,8 @@ function standingPrint(i: number, k: Kind): StandingPrint {
     most: holdsUp(k, i),
     count: r < 0 ? 0 : (h.count[r] ?? 0),
     making: making ? making.out : null,
-    flow: flowOf(w, i, saysNumbers(w)),
+    // Its recipe as it is now, but whether it waits for its parts: that is as its status says, held steady with it.
+    flow: flow && st ? { ...flow, waiting: st.state === "waiting" || st.state === "starved" } : flow,
     gathering: k === GATHERING ? asItem(gatheredAt(w.land, i)) : null,
     ...madeNow(rate),
     numbers: saysNumbers(w) ? numbersOf(w, i) : [],
