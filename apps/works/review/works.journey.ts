@@ -88,7 +88,7 @@ function crossing(y: F.Yard): void {
 }
 
 async function leapfrog(j: Journey): Promise<void> {
-  const at = await j.point(`(({x,y,w,h})=>win.worksScreenAt(x+w/2+0.5,y+h/2+3.5))(${box})`);
+  const at = await j.point(`(({x,y,w,h})=>win.worksScreenAt(x+w/2,y+h/2+3))(${box})`);
   await j.press("Leapfrog");
   await j.input("move", at.x, at.y);
   await Bun.sleep(200);
@@ -100,7 +100,13 @@ async function leapfrog(j: Journey): Promise<void> {
   await j.until("taking deadfall from the passing belt", 'document.body.innerText.includes("Hopping deadfall")');
   await Bun.sleep(320);
   await j.picture("leapfrog");
+  await j.input("key", "Escape");
   if (process.env.LEAF_JOURNEY_PICTURES) {
+    await j.input("move", at.x - 400, at.y);
+    for (let i = 0; i < 5; i++) {
+      await j.picture(`leapfrog-flight-${i}`);
+      await Bun.sleep(125);
+    }
     const frames = await j.read(
       `new Promise(resolve=>{
       const intervals=[];
@@ -117,7 +123,6 @@ async function leapfrog(j: Journey): Promise<void> {
     );
     console.log("Leapfrog frames", frames);
   }
-  await j.input("key", "Escape");
 }
 
 async function map(j: Journey, n = false): Promise<void> {

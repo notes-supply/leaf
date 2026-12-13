@@ -149,9 +149,12 @@ export class Player {
     const home = y.home ?? y;
     const docks = this.every || home.outposts.length > 0;
     const open = F.ALL_KINDS.filter(
-      (k) => (y.open.kinds[k] ?? 0) > 0 && (k !== F.LOADING || docks) && (this.every || k !== F.LEAPFROG),
+      (k) => (y.open.kinds[k] ?? 0) > 0 && (k !== F.LOADING || docks) && k !== F.LEAPFROG,
     );
-    const kind = only ?? this.pick(open) ?? F.BELT;
+    // Try the new piece on the first yard that can build it, then keep
+    // the seeded draws for older pieces (including the rare Factory swap).
+    const spring = this.every && !this.took.has("piece leapfrog") && y.open.kinds[F.LEAPFROG];
+    const kind = only ?? (spring ? F.LEAPFROG : this.pick(open)) ?? F.BELT;
     // A waterwheel stands only beside the stream: it takes many tries to find a tile for one.
     for (let tries = 0; tries < 200; tries++) {
       const { x, y: z } = this.anywhere();
