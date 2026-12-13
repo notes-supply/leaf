@@ -76,21 +76,54 @@ export function follow(
   };
 }
 
+/** How long an ended land worker may take to say it closed before its turn is let go anyway, logged. */
+export const CLOSING_MS = 10_000;
+
+/** A worker as its stopping sees it: whether it has spoken, its closing, asking it to stop, and ending it. */
+export interface Stoppable {
+  readonly ready: () => boolean;
+  readonly closed: Deferred.Deferred<void>;
+  readonly ask: () => void;
+  readonly end: () => void;
+}
+
+/**
+ * A worker stopped: asked, and ended where it does not stop within `STOPPING_MS`. A land worker's (`waitForClose`) waits
+ * for it to close too, so its turn is not given while it still holds its memory; but only `closingMs`. Bun now and then
+ * ends a worker without ever saying it closed, and a turn held for good would stop every take, move and region after it.
+ */
+export const stopping = (worker: Stoppable, waitForClose: boolean, closingMs = CLOSING_MS) => {
+  const stop = Effect.suspend(() => {
+    if (!worker.ready()) return Effect.sync(worker.end);
+    worker.ask();
+    return Deferred.await(worker.closed);
+  }).pipe(
+    Effect.interruptible,
+    Effect.timeout(STOPPING_MS),
+    Effect.catchCause(() => Effect.sync(worker.end)),
+  );
+  if (!waitForClose) return stop;
+  const closed = Deferred.await(worker.closed).pipe(
+    Effect.interruptible,
+    Effect.timeout(closingMs),
+    Effect.catchCause(() => Effect.logError("A land worker was ended and never said it closed: its turn is let go")),
+  );
+  return Effect.andThen(stop, closed);
+};
+
 const platform = Worker.makePlatform<globalThis.Worker>()({
   setup: ({ scope, worker }) => {
     const heard = hear(worker);
-    const stop = Effect.suspend(() => {
-      if (!heard.ready) return Effect.sync(() => worker.terminate());
-      // oxlint-disable-next-line unicorn/require-post-message-target-origin -- a worker's postMessage takes no origin
-      worker.postMessage([1]);
-      return Deferred.await(heard.closed);
-    }).pipe(
-      Effect.interruptible,
-      Effect.timeout(STOPPING_MS),
-      Effect.catchCause(() => Effect.sync(() => worker.terminate())),
+    const stopped = stopping(
+      {
+        ready: () => heard.ready,
+        closed: heard.closed,
+        // oxlint-disable-next-line unicorn/require-post-message-target-origin -- a worker's postMessage takes no origin
+        ask: () => worker.postMessage([1]),
+        end: () => worker.terminate(),
+      },
+      heard.waitForClose === true,
     );
-    // terminate() only asks Bun to stop. Keep the land turn until even a failed worker has closed.
-    const stopped = heard.waitForClose ? Effect.andThen(stop, Deferred.await(heard.closed)) : stop;
     return Effect.as(Scope.addFinalizer(scope, stopped), worker);
   },
   listen: ({ deferred, emit, port, scope }) =>
