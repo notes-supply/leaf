@@ -61,6 +61,7 @@ import {
   type Heard,
   hearNames,
   isGraded,
+  isMeasuring,
   keepLast,
   kindName,
   kindNamed,
@@ -132,6 +133,11 @@ const target: { tick: number; told: News[] } = { tick: 0, told: [] };
 
 /** How often the till is paid in while it holds a whole Coin. */
 const COLLECT_EVERY = 60_000;
+/** While a design waits for its measure, how often Leaf is asked (well inside the time a measure is on its way), and for how long before the minute's collect is left to find it. */
+const MEASURE_EVERY = 2_000;
+const MEASURE_FOR = 90_000;
+/** When the member's designs began to wait for a measure, on the page's clock; -1 while none does. */
+const measuring = { since: -1 };
 /** How often a visit reads the yard from Leaf again: now and then while Leaf tells it what it does, often while it does not. */
 const VISIT_EVERY = { live: 5 * 60_000, alone: 15_000 };
 /** What the screen itself remembers between visits: nudges already taken, the zoom, and the grade chosen for each kind of piece, by its name. */
@@ -713,8 +719,14 @@ export function runYard(now: number): News[] {
   // the page collects whether or not the till holds a Coin: it keeps Leaf's yard in step with one
   // being watched, so that a yard earning nothing is not taken for one its owner left.
   const empty = w.open.board && w.board.length < w.open.hooks;
+  // A design saved waits for Leaf's measure, which lands a few seconds after Leaf has it (`LANDS_AFTER`). Asked every
+  // couple of seconds meanwhile, the page hears of the measure on its way (`hang`) and lands it at Leaf's tick, its
+  // news told. Not heard in time, it is found at the next collect, and Leaf's yard is taken with nothing told.
+  const measured = w.designs.some(isMeasuring);
+  measuring.since = !measured ? -1 : measuring.since < 0 ? now : measuring.since;
+  const every = measured && now - measuring.since < MEASURE_FOR ? MEASURE_EVERY : COLLECT_EVERY;
   // Not while a letter about a time away waits to be read: putting it away is what collects.
-  if (!waiting && !w.away && (empty || now - collectedAt >= COLLECT_EVERY)) collect();
+  if (!waiting && !w.away && (empty || now - collectedAt >= every)) collect();
   return news;
 }
 

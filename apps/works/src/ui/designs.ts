@@ -4,8 +4,8 @@
  * size of its block, what it draws, what a Factory of it costs. Place takes a Factory of it in hand;
  * Forget asks to be pressed again and forgets it. While Factories of it stand the rules refuse that:
  * the row says how many stand before the press, and Forget is dimmed. A design still being measured says
- * so in place of its numbers; a save the rules refused has a row of its own with their reason, for the
- * session, until it is put away.
+ * so in place of its numbers; one Leaf's measure refused says why, and may only be forgotten; one that runs
+ * unevenly says how far it was rounded down.
  */
 import type { Block, Description } from "@sequoia-leaf/kit/card.ts";
 import { thing } from "@sequoia-leaf/kit/card.ts";
@@ -13,7 +13,7 @@ import { amount, asking, asksAgain, el, pressedTwice } from "@sequoia-leaf/kit/d
 import { num, perMinute, powerText } from "@sequoia-leaf/kit/say.ts";
 import { scope } from "@sequoia-leaf/kit/scope.ts";
 
-import { type DesignRow, type Refused, standsSaid } from "../designs/designs.ts";
+import { cutSaid, type DesignRow, standsSaid } from "../designs/designs.ts";
 import { pressKey } from "../state.ts";
 import { button, yardIcon } from "./parts.ts";
 import { itemRef } from "./refs.ts";
@@ -22,8 +22,6 @@ import { itemRef } from "./refs.ts";
 export interface DesignsPrint {
   readonly card: "designs";
   readonly rows: readonly DesignRow[];
-  /** The saves the rules refused this session, each with their reason, until put away. */
-  readonly refused: readonly Refused[];
   readonly most: number;
   /** The design whose Forget asks to be pressed again, or -1. */
   readonly asking: number;
@@ -35,8 +33,6 @@ export interface DesignsPrint {
 export interface DesignHands {
   place(id: number): void;
   forget(id: number): void;
-  /** Puts a refused save's row away. */
-  putAway(n: number): void;
   refuse(why: string): void;
 }
 
@@ -54,25 +50,6 @@ const things = (label: string, list: DesignRow["makes"]): HTMLElement =>
     el("span", "k-label", { text: label }),
     ...list.map((t) => el("span", "dsg-thing", {}, thing(itemRef(t.item)), el("b", "", { text: perMinute(t.a) }))),
   );
-
-/** A refused save's block: the rules' reason, kept on a row of its own for the session, and the press that puts it away. */
-function refusedBlock(r: Refused, hands: DesignHands): Block {
-  return {
-    title: "Not saved",
-    body: el(
-      "div",
-      "dsg",
-      { "data-refused": String(r.n) },
-      el("div", "k-d k-coral", { text: `${r.why}.` }),
-      el(
-        "div",
-        "dsg-acts",
-        {},
-        button("wood sm", ["Put away"], () => hands.putAway(r.n)),
-      ),
-    ),
-  };
-}
 
 /** A design still being measured: no numbers yet, and no Factory of it to place. Leaf measures it: a page without Leaf says it cannot. */
 const measuringBlock = (d: DesignRow, alone: boolean): Block => ({
@@ -100,6 +77,7 @@ function designBlock(d: DesignRow, alone: boolean, hands: DesignHands): Block {
       if (pressedTwice(life, ask, () => undefined)) hands.forget(d.id);
     },
   );
+  const cut = cutSaid(d.cut);
   // One Leaf's measure refused says why in place of its numbers, and may only be forgotten.
   const data =
     d.state === "refused"
@@ -116,6 +94,7 @@ function designBlock(d: DesignRow, alone: boolean, hands: DesignHands): Block {
             el("span", "k-label", { text: "Draws" }),
             el("b", "dsg-draw", {}, yardIcon("bolt"), powerText(d.draw)),
           ),
+          cut === null ? null : el("div", "k-d", { text: `${cut}.` }),
         ];
   const body = el(
     "div",
@@ -140,11 +119,9 @@ export function designsCard(p: DesignsPrint, hands: DesignHands): Description {
     name: "Designs",
     icon: yardIcon("orders"),
     tag: `${num(p.rows.length)} of ${num(p.most)} kept`,
-    blocks: [
-      ...p.refused.map((r) => refusedBlock(r, hands)),
-      ...(p.rows.length === 0
+    blocks:
+      p.rows.length === 0
         ? [{ body: "None yet. Mark a block of your yard with Select and press Save as a design." }]
-        : p.rows.map((d) => designBlock(d, p.alone, hands))),
-    ],
+        : p.rows.map((d) => designBlock(d, p.alone, hands)),
   };
 }

@@ -5,22 +5,23 @@
  *
  * It is the page's own entry with this file in place of `src/main.ts`, built and photographed by
  * `review/factory-shots.ts`. `window.factory` works it: `mark` marks the bench block with Select and
- * `line` says the line over the dock, `unsavable` marks a block the rules refuse and `unmeasured` keeps
- * a design with no counts yet, `list` opens the designs and `says` says them, `place` takes a
+ * `line` says the line over the dock, `unsavable` marks a piece the rules will not keep in a design and
+ * `pointed` says what is said over it, `measure` does Leaf's measuring of what was saved and `uneven` has a
+ * design rounded down, `list` opens the designs and `says` says them, `place` takes a
  * Factory of a design in hand and `aim` aims it (its ports showing), `put` sets it down, `card` opens
  * a standing Factory's card and `reads` says it, `clock` presses it for its Clock and says how far it
  * goes (`rail` gives a point along it, `clocked` the clock the rules hold), `button` gives a button's place by its words, and `cat` asks Fika.
  */
 import * as F from "@sequoia-leaf/factory";
+import { answerAsks } from "@sequoia-leaf/factory/test/designed.ts";
 import { fromLeaf } from "@sequoia-leaf/kit/purse.ts";
 
 import { CLOCK_BUTTON } from "../src/clock/names.ts";
 import { noteTick } from "../src/counters.ts";
-import { putAwayRefused } from "../src/designs/designs.ts";
-import { S } from "../src/state.ts";
+import { S, tilePointed } from "../src/state.ts";
 import { aimAt, markEnd, markOver, markStart, place, setTool, takeAway } from "../src/tools.ts";
 import { closeCard, openCard } from "../src/ui/card.ts";
-import { factoryYard, FREE, PYLON, STANDS } from "../test/factory-yard.ts";
+import { factoryYard, FREE, STANDS } from "../test/factory-yard.ts";
 import { installHandles } from "./handles.ts";
 
 // What stops the page as it opens is kept for whoever drives it (`factory-shots.ts` waits for the handles).
@@ -80,7 +81,7 @@ Object.assign(window, {
       if (y.kind[F.pieceOf(y, F.at(y, ...FREE))] === F.BOX) takeAway(...FREE, true);
       y.designs.length = 2;
       y.designsMade = 2;
-      putAwayRefused();
+      S.pointed = null;
       y.rev++;
       document.getElementById("feed")?.replaceChildren();
       settle();
@@ -102,28 +103,41 @@ Object.assign(window, {
       settle();
       return this.line();
     },
-    /** A pylon alone marked with Select: a block the rules will not save, for the reason they give. */
+    /** A standing Factory marked with Select: a piece the rules will not keep in a design, and say so of. */
     unsavable(): string {
       closeCard();
-      const [x, z] = PYLON;
-      window.works?.look(x - 3, z - 3);
+      const [x, z] = STANDS.gears[0];
+      window.works?.look(x + 4, z + 2);
       settle();
       setTool("select");
-      markStart(x, z);
-      markOver(x, z);
+      markStart(x - 1, z - 1);
+      markOver(x + 1, z + 1);
       markEnd();
       settle();
       return this.line();
     },
-    /** One more design kept that has no counts yet, as one waiting for Leaf's measure has none; then the designs listed. */
-    unmeasured(): void {
+    /** What is said over a tile of the yard for a refusal about it, and the tile. */
+    pointed(): string {
+      const p = tilePointed();
+      return p ? `${p.text} @ ${p.x}, ${p.y}` : "nothing";
+    },
+    /** Leaf's part, done here: each design waiting is measured, and its measure lands. */
+    measure(): void {
+      answerAsks(S.world);
+      for (let k = 0; k < F.LANDS_AFTER + 2; k++) tick();
+      settle();
+    },
+    /** The newest design measured as one that runs unevenly, rounded down by 1 an hour. */
+    uneven(): void {
       const y = S.world;
-      const [like] = y.designs;
-      if (!like) return;
-      y.designsMade++;
-      y.designs.push({ ...like, id: y.designsMade, made: { ...like.made, ins: F.counts(), outs: F.counts() } });
+      const d = y.designs.at(-1);
+      const [out] = d ? F.designReading(d).outs : [];
+      if (!d || !out) return;
+      const cut = F.counts();
+      cut[out.item] = 1;
+      y.designs[y.designs.length - 1] = { ...d, made: { ...d.made, cut } };
       y.rev++;
-      this.list();
+      settle();
     },
     /** The designs listed, from the Select line's own button. */
     list(): void {

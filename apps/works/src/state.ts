@@ -218,6 +218,7 @@ const yardFields = () => ({
   clearing: new Map<Plot, { at: number; x: number; y: number; reach: number }>(),
   felling: new Map<number, number>(),
   nudge: null,
+  pointed: null,
 });
 
 export const S: {
@@ -302,6 +303,8 @@ export const S: {
   panel: string | null;
   /** The nudge being said (`teach.ts`): over its tile, or beside the part of the interface it is about. */
   nudge: Nudge | null;
+  /** A refusal said over the tile it is about (a save as a design the rules refuse for one piece), until `until` on the screen's clock. */
+  pointed: { readonly text: string; readonly x: number; readonly y: number; readonly until: number } | null;
   /** The place of the blueprint in hand whose code was just copied, for a moment while it is held (`ui/code.ts`), or -1. */
   copied: number;
   /** Whether owned plot borders and per-plot plates are shown over the yard (`borders.ts`). */
@@ -386,9 +389,13 @@ export interface Tip {
   readonly under: number;
 }
 
-/** The lesson being said over a tile of the yard, as words pointing at it. */
+/** The tile a refusal is being said over, while it is. */
+export const tilePointed = (): NonNullable<typeof S.pointed> | null =>
+  S.pointed !== null && S.t < S.pointed.until ? S.pointed : null;
+
+/** What is being said over a tile of the yard, as words pointing at it: a refusal about it first, else the lesson. */
 export function tileTip(): Tip | null {
-  const n = tileNudge();
+  const n = tilePointed() ?? tileNudge();
   return n === null ? null : { text: n.text, x: n.x * TILE + 8, y: n.y * TILE - 6, under: n.y * TILE + 28 };
 }
 

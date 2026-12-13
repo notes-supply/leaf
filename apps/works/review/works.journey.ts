@@ -3,6 +3,7 @@
 import { join } from "node:path";
 
 import * as F from "@sequoia-leaf/factory";
+import { benchBlock } from "@sequoia-leaf/factory/test/designed.ts";
 import { readWorld } from "@sequoia-leaf/world";
 
 import { button, centre, type Journey } from "../../../packages/kit/tools/journey.ts";
@@ -100,7 +101,9 @@ function crossing(y: F.Yard): void {
 }
 
 async function leapfrog(j: Journey): Promise<void> {
-  const tile = (dx: number, dy: number) => j.point(`(({x,y,w,h})=>win.worksScreenAt(x+w/2+${dx},y+h/2+${dy}))(${box})`);
+  // From the depot, as `crossing` builds: the page has the yard as Leaf laid it, whatever else stands in it.
+  const tile = (dx: number, dy: number) =>
+    j.point(`(({x,y})=>win.worksYardAt(x+${dx},y+${dy}))(win.worksPieces("Depot")[0])`);
   const held = (n: F.Item) => `document.querySelector('.k-info.pinned .k-info-rows [data-ref="${itemRef(n)}"]')`;
   const close = async () => {
     await j.input("key", "Escape");
@@ -317,12 +320,288 @@ async function ride(j: Journey): Promise<void> {
   await switchYard(j, "Build at home");
 }
 
+// ---------- designs and Factories ----------
+
+/**
+ * Tester's yard: tier 6's commission done, so the rules let it keep designs; the Clock's down side open; and a bench
+ * making gears between its belts on the yard's own ground, for a block to save. Leaf lays the yard on its home's
+ * land, so where its pieces stand is asked of the page (`worksPieces`).
+ */
+function testerYard(): F.Yard {
+  const y = F.create({ tier: 7, seed: 3 });
+  const under = F.clockOpenedBy("underclock");
+  if (under !== null && !y.done.includes(under)) y.done.push(under);
+  F.reopen(y);
+  const { w, h } = y.land;
+  const clear = (x: number, z: number): boolean => {
+    const i = z * w + x;
+    const plot = y.land.plots[y.land.plot[i] ?? -1]?.plot;
+    const mine = x >= 0 && z >= 0 && x < w && z < h && plot !== undefined && y.plots.includes(plot);
+    return mine && y.kind[i] === F.NONE && y.land.deposit[i] === F.NONE && y.land.water[i] === 0;
+  };
+  const all = (x0: number, z0: number, wide: number, high: number): boolean =>
+    Array.from({ length: wide * high }, (_, k) => clear(x0 + (k % wide), z0 + Math.floor(k / wide))).every(Boolean);
+  const tiles = Array.from({ length: w * h }, (_, i): [number, number] => [i % w, Math.floor(i / w)]);
+  // The bench, the two belts into its back, the two into its side and the two out of its front (`benchBlock`).
+  const bench = tiles.find(([x, z]) => all(x - 2, z, 5, 1) && all(x, z - 2, 1, 2));
+  if (!bench) throw Error("No clear ground for the bench");
+  // Built beside the pieces the yard has to hand, not from them: the other rows find those as they were.
+  const toHand = Uint8Array.from(y.spare);
+  y.spare.fill(0);
+  benchBlock(y, ...bench);
+  y.spare.set(toHand);
+  y.history = [];
+  return y;
+}
+const TESTER = testerYard();
+/** Whether the rules have unlocked the Factory for Tester's yard: until they do, nothing of designs may show at the Town's own address, and `?designs` lights them. */
+const OFFERED = (TESTER.open.kinds[F.BOX] ?? 0) > 0;
+
+interface Tile {
+  readonly x: number;
+  readonly y: number;
+}
+const isTile = (v: unknown): v is Tile =>
+  typeof v === "object" && v !== null && "x" in v && "y" in v && typeof v.x === "number" && typeof v.y === "number";
+/** A tile of the yard, where it lies on the screen, the camera left as it is. */
+const tileAt = (t: Tile, dx = 0, dz = 0): string => `win.worksYardAt(${t.x + dx}, ${t.y + dz})`;
+/** The bench's own tile, as the page has the yard. */
+async function benchTile(j: Journey): Promise<Tile> {
+  const bench = await j.read('win.worksPieces("Bench")[0]');
+  if (!isTile(bench)) throw Error("No bench in the yard");
+  return bench;
+}
+/** Where a Factory goes: the middle of three clear tiles by three with nothing beside them, the nearest the depot. Or where one stands. */
+async function factoryTile(j: Journey, standing = false): Promise<Tile> {
+  const spot = await j.read(standing ? 'win.worksPieces("Factory")[0]' : "win.worksFreeTiles(1)[0]");
+  if (!isTile(spot)) throw Error(standing ? "No Factory in the yard" : "No clear ground for a Factory");
+  return spot;
+}
+const SLOT = `document.querySelector('#dock [aria-label="Factory"]')`;
+const said = 'document.querySelector("#hand .say")?.innerText.trim()';
+const line = (label: string): string => button(label, "#hand button");
+const card = '(document.querySelector(".k-info.pinned")?.innerText ?? "").replaceAll(/\\s+/g, " ")';
+const cardNamed = (name: string): string =>
+  `document.querySelector(".k-info.pinned .k-name")?.innerText.trim() === ${JSON.stringify(name)}`;
+const startsWith = (words: string, root: string): string =>
+  `[...document.querySelectorAll(${JSON.stringify(root)})].filter(e => e.offsetWidth && e.innerText.trim().startsWith(${JSON.stringify(words)})).at(-1)`;
+const inHand = (tool: string): string => `${button(tool)}?.getAttribute("aria-pressed") === "true"`;
+
+/** Drags the yard, nothing in hand, until a tile is near the middle of what the interface leaves clear. */
+async function bring(j: Journey, t: Tile): Promise<void> {
+  for (let n = 0; n < 8; n++) {
+    const p = await j.point(tileAt(t));
+    const [dx, dy] = [960 - p.x, 460 - p.y];
+    if (Math.abs(dx) <= 220 && Math.abs(dy) <= 130) return;
+    const [mx, my] = [Math.max(-600, Math.min(600, dx)), Math.max(-300, Math.min(300, dy))];
+    await j.input("down", 960, 460);
+    await j.input("move", 960 + Math.round(mx / 3), 460 + Math.round(my / 3));
+    await j.input("move", 960 + mx, 460 + my);
+    await j.input("up", 960 + mx, 460 + my);
+    await Bun.sleep(300);
+  }
+  throw Error(`Tile ${t.x}, ${t.y} never came into view`);
+}
+
+/** Select taken and the bench's block marked by a drag across it. */
+async function markBlock(j: Journey): Promise<void> {
+  const bench = await benchTile(j);
+  await bring(j, bench);
+  await j.press("Select");
+  await j.until("Select in hand", inHand("Select"));
+  const from = await j.point(tileAt(bench, -1, -1));
+  const to = await j.point(tileAt(bench, 1, 0));
+  await j.input("down", from.x, from.y);
+  await j.input("move", Math.round((from.x + to.x) / 2), Math.round((from.y + to.y) / 2));
+  await j.input("move", to.x, to.y);
+  await j.input("up", to.x, to.y);
+  await j.until("the block marked: 4 pieces", `${said}?.startsWith("4 pieces")`);
+}
+
+/** Escape until Select has nothing marked and is put away: a card first, then the mark, then the tool. */
+async function putAway(j: Journey): Promise<void> {
+  for (let n = 0; n < 3; n++) {
+    if (!(await j.read(inHand("Select")))) return;
+    await j.input("key", "Escape");
+    await Bun.sleep(250);
+  }
+  await j.until("Select put away", `!(${inHand("Select")})`);
+}
+
+/** Fika asked for her questions: whether the one about Factories is among them; then put away. */
+async function fikaAsks(j: Journey): Promise<boolean> {
+  await j.press("Fika", 'document.querySelector("#cat")');
+  await j.until("Fika's questions", 'document.querySelector("#catsay button")');
+  const more = button("More", "#catsay button");
+  if (await j.read(`Boolean(${more})`)) {
+    await j.press("More", more);
+    await j.until("every question", `!(${more})`);
+  }
+  const asks = await j.read(
+    '[...document.querySelectorAll("#catsay button")].some(b => /make a Factory/.test(b.innerText))',
+  );
+  await j.press("Never mind");
+  await j.until("Fika put away", '!document.querySelector("#catsay button")');
+  return asks === true;
+}
+
+/** At the Town's own address, before Factories are offered: nothing of them in the dock, on Select's line, or asked of Fika. */
+async function nothingOfFactories(j: Journey): Promise<void> {
+  await markBlock(j);
+  const shown = await j.read(
+    `[${SLOT} ? "a slot in the dock" : "", (${line("Save as a design")}) ? "Save as a design" : ""].filter(Boolean).join(", ")`,
+  );
+  await j.input("key", "Escape");
+  await j.until("the mark put away", `!(${said}?.startsWith("4 pieces"))`);
+  const listed = await j.read(`Boolean(${line("Designs")})`);
+  await putAway(j);
+  const asked = await fikaAsks(j);
+  const leaks = [shown, listed ? "Designs" : "", asked ? "Fika's question" : ""].filter(Boolean).join(", ");
+  if (leaks !== "") throw Error(`Before Factories are offered the page shows: ${leaks}`);
+}
+
+/** `?designs` put on the Town's address, as a reviewer types it: the Works inside the door offers designs. */
+async function light(j: Journey): Promise<void> {
+  const close = button("Close", ".c-dock button");
+  if (await j.read(`Boolean(${close})`)) await j.press("Close", close);
+  if (!OFFERED) {
+    j.inside = false;
+    await j.read('(history.replaceState(null, "", "?designs"), true)');
+    j.inside = true;
+  }
+  await bring(j, await benchTile(j));
+  await j.press("Select");
+  await j.until("the Factory's slot in the dock", SLOT);
+  await j.until("Designs on Select's line", line("Designs"));
+  await putAway(j);
+  if (!(await fikaAsks(j))) throw Error("Fika has no question about Factories");
+}
+
+/** The block marked, the mouse moved from it onto Save as a design, and pressed: its row says measuring, then ready. */
+async function saveDesign(j: Journey): Promise<void> {
+  await markBlock(j);
+  const save = centre(line("Save as a design"));
+  await j.until("Save as a design on the line", save);
+  const start = await j.point(tileAt(await benchTile(j)));
+  const end = await j.point(save);
+  for (let i = 1; i <= 6; i++)
+    await j.input(
+      "hoverAt",
+      `({x:${Math.round(start.x + ((end.x - start.x) * i) / 6)},y:${Math.round(start.y + ((end.y - start.y) * i) / 6)}})`,
+    );
+  await j.until("Save as a design still under the mouse", save);
+  await j.input("tap", end.x, end.y);
+  await j.until(
+    "Designs, its row being measured",
+    `${cardNamed("Designs")} && ${card}.includes("Being measured. It can be placed once it is.")`,
+  );
+  await j.picture("factory-measuring");
+  await j.until(
+    "its row ready: Gears, 30 a minute, with Place",
+    `${card}.includes("Gears, 30 a minute") && (${startsWith("Place", ".dsg-acts button")})`,
+    45_000,
+  );
+  await j.until(
+    "the news of its measure",
+    'document.querySelector("#feed")?.innerText.includes("Gears, 30 a minute: ready in Designs.")',
+    3000,
+  );
+  await j.picture("factory-ready");
+}
+
+/** Designs opened from Select's line, Place, and a Factory set down where its ghost shows its ports. */
+async function placeFactory(j: Journey): Promise<void> {
+  await putAway(j);
+  const spot = await factoryTile(j);
+  await bring(j, spot);
+  await j.press("Select");
+  await j.press("Designs", line("Designs"));
+  await j.until("the designs listed", `${cardNamed("Designs")} && ${card}.includes("1 of 64 kept")`);
+  await j.press("Place", startsWith("Place", ".dsg-acts button"));
+  await j.until("a Factory in hand", `${inHand("Factory")} && ${said}?.startsWith("Factory")`);
+  const at = await j.point(tileAt(spot));
+  await j.input("hoverAt", `({x:${at.x},y:${at.y}})`);
+  await Bun.sleep(400);
+  await j.picture("factory-ghost");
+  await j.input("tap", at.x, at.y);
+  await j.until("the Factory set down", button("Undo: Factory"));
+  await j.input("key", "Escape");
+  await j.until("nothing in hand", `!(${inHand("Factory")})`);
+}
+
+/** The Factory's card by a press on it, and its Clock, which goes down only, dragged to 50%. */
+async function clockDown(j: Journey): Promise<void> {
+  const at = await j.point(tileAt(await factoryTile(j, true)));
+  await j.input("tap", at.x, at.y);
+  await j.until(
+    "the Factory's card: what it makes and takes",
+    `${cardNamed("Factory")} && ${card}.includes("Makes Gear") && ${card}.includes("Takes Brick")`,
+  );
+  await j.picture("factory-card");
+  await j.press("Clock", 'document.querySelector(".k-info.pinned .clk-open")');
+  const slide = 'document.querySelector("#clock .clk-slide")';
+  await j.until(
+    "its Clock, to 100% and no further",
+    `${slide}?.getAttribute("aria-valuemax") === "100" && document.querySelector("#clock.slotless")`,
+  );
+  const rail =
+    '(() => { const r = document.querySelector("#clock .clk-rail").getBoundingClientRect(); return { x: r.x, y: r.y + r.height / 2, w: r.width }; })()';
+  const r = await j.read(rail);
+  if (typeof r !== "object" || r === null || !("w" in r) || typeof r.w !== "number") throw Error("No Clock rail");
+  const from = await j.point(rail);
+  await j.input("down", from.x + Math.round(r.w), from.y);
+  await j.input("move", from.x + Math.round(r.w * 0.75), from.y);
+  await j.input("move", from.x + Math.round(r.w / 2), from.y);
+  await j.input("up", from.x + Math.round(r.w / 2), from.y);
+  await j.until("the Clock at 50%", 'document.querySelector("#clock-percent")?.value === "50"');
+  await j.picture("factory-clock");
+  await j.input("key", "Escape");
+  await j.until("the Clock put away", '!document.querySelector("#clock")');
+}
+
+/** Forget on the design while its Factory stands: the row says so before the press, and the press forgets nothing. */
+async function forgetRefused(j: Journey): Promise<void> {
+  const stands = "1 Factory stands: take it up first.";
+  await j.press("Select");
+  await j.press("Designs", line("Designs"));
+  const forget = startsWith("Forget", ".dsg-acts button");
+  await j.until(
+    "its row says a Factory stands, Forget dimmed",
+    `${card}.includes(${JSON.stringify(stands)}) && (${forget})?.classList.contains("off")`,
+  );
+  await j.press("Forget", forget);
+  await j.until("the refusal on the line", `${said} === ${JSON.stringify(stands)}`);
+  if (!(await j.read(`${card}.includes("Gears, 30 a minute")`)))
+    throw Error("The design was forgotten while its Factory stands");
+  await j.input("key", "Escape");
+  await j.until("the designs put away", `!(${cardNamed("Designs")})`);
+}
+
+/** The Factory marked and saved as a design: refused in the rules' words, on the line and over the piece. */
+async function saveRefused(j: Journey): Promise<void> {
+  const factory = await factoryTile(j, true);
+  // A drag marks the pieces wholly inside it: across all nine tiles.
+  const from = await j.point(tileAt(factory, -1, -1));
+  const to = await j.point(tileAt(factory, 1, 1));
+  await j.input("down", from.x, from.y);
+  await j.input("move", Math.round((from.x + to.x) / 2), Math.round((from.y + to.y) / 2));
+  await j.input("move", to.x, to.y);
+  await j.input("up", to.x, to.y);
+  await j.until("the Factory marked", `${said}?.startsWith("1 piece")`);
+  await j.press("Save as a design", line("Save as a design"));
+  await j.until("the refusal on the line", `${said} === "A design cannot hold a Factory."`);
+  await j.picture("factory-refused");
+  await putAway(j);
+}
+
 export async function visit(j: Journey): Promise<void> {
   await j.rows([["Enter the Works through Town", () => enter(j)]]);
   if (!process.env.LEAF_JOURNEY_HOME)
     await j.rows([
       ["Place a belt, open its card and remove it", () => belt(j)],
       ["Feed a mill over a second belt with a Leapfrog", () => leapfrog(j)],
+      // Until they are offered: nothing of them at the Town's own address.
+      ...(OFFERED ? [] : [["Nothing of Factories before they are offered", () => nothingOfFactories(j)] as const]),
       ["Map", () => map(j)],
       ["Every step of the wheel", () => zoom(j)],
       ["Drag to four corners from home", () => corners(j)],
@@ -353,6 +632,12 @@ export async function visit(j: Journey): Promise<void> {
       ["Select the gate to ride there", () => selectGate(j)],
       ["Go, Build here and Home during the ride", () => ride(j)],
       ["Restore desktop before closing the frame", () => j.input("size", 1920, 1080)],
+      ["Designs offered: the slot, Select's line, Fika's question", () => light(j)],
+      ["Mark a block, move to Save as a design: measuring, then ready", () => saveDesign(j)],
+      ["Designs, Place, and a Factory set down", () => placeFactory(j)],
+      ["The Factory's card, and its Clock moved down", () => clockDown(j)],
+      ["Forget is refused while it stands", () => forgetRefused(j)],
+      ["Saving a Factory is refused over the piece", () => saveRefused(j)],
     ]);
   await j.rows([["Back in Town and walking", () => leave(j)]]);
 }
@@ -363,7 +648,7 @@ if (import.meta.main) {
   const world = readWorld(await Bun.file(join(repo, "packages/world/data/world.json")).text());
   const { base, stop } = await serve(repo, site, "/play/town/", [], true);
   try {
-    const yard = F.create({ tier: 7, seed: 3 });
+    const yard = TESTER;
     crossing(yard);
     await stage(base, "works", [{ text: F.encode(yard) }]);
     await placeHome(base, world, yard);
