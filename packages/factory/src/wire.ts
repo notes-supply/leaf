@@ -112,6 +112,7 @@ import {
   stepTunnel,
   tileList,
   turnAfter,
+  waitsOn,
 } from "./transport.ts";
 import {
   changed,
@@ -334,10 +335,11 @@ function mouthBehind(y: Yard, i: number, waiting: Uint8Array): void {
 /**
  * The tile at `i` could not hand on what it holds to the tile at `to`, which had no room for it: it
  * waits. Not at a tile whose ways in take turns, which may let it in once the thing whose turn it is
- * goes another way, with nothing beside that tile changed; there it tries again each tick.
+ * goes another way, with nothing beside that tile changed, nor at a fast one more than one thing
+ * hands into (`waitsOn`); there it tries again each tick.
  */
 export function refused(y: Yard, i: number, to: number, wire: Wire): void {
-  if (!takesTurns(y, to)) wire.waiting[i] = 1;
+  if (waitsOn(y, to, wire, DELIVERY)) wire.waiting[i] = 1;
 }
 
 /**

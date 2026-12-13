@@ -34,8 +34,10 @@
  * whether the tiles it hands to have room but a goal finished in it, which may let a crate hold more:
  * that lets the plumbing go (`changed`), and every waiting tile with it, at once, so no tile later in
  * the tick is passed over. A change from outside the tick works the plumbing out again, or is a
- * command, and either forgets every waiting tile. A thing refused by a tile whose ways in take turns
- * does not wait (`refused`).
+ * command, and either forgets every waiting tile. A thing refused by a tile whose ways in take turns,
+ * or by a fast one more than one thing hands into, does not wait (`waitsOn`): there the refusal is
+ * itself part of the tick. So a tile passed over does nothing a step would, and a yard read back, which
+ * knows of no tile that waits, runs on as the one kept (`parity.test.ts`).
  *
  * This is the hot path: it loops over the plumbing's lists, which hold only tiles where something
  * stands, and makes no arrays, objects, closures or strings (but for the rare order filled). A kind's

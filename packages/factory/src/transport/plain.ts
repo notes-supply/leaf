@@ -231,11 +231,13 @@ export function stepTunnelPlain(y: Yard, far: number, wire: Wire, waiting: Uint8
   wire.tunnelBlocked[tRow] = 0;
   lockTunnelNode(wire, wire.nodeOf[far] ?? -1);
   if (wire.tunnelTurns[tRow] === 1) {
-    // The far mouth first, as a joiner steps before what feeds it; it waits only while nothing in the tunnel moves.
+    // The far mouth first, as a joiner steps before what feeds it; it waits only while nothing in the
+    // tunnel moves and the tunnel is full to its way-in mouth (`stepWithTurns`).
     const stuck = stepFarMouth(y, far, wire, del);
     lockTunnelNode(wire, wire.nodeOf[wayInTile] ?? -1);
     wire.tunnelBlocked[tRow] = 0;
-    if (!stepTunnelChain(y, wayInTile, far, tRow, span, wire, waiting, del, true) && stuck) waiting[far] = 1;
+    const moved = stepTunnelChain(y, wayInTile, far, tRow, span, wire, waiting, del, true);
+    if (stuck && !moved && wire.tunnelBlocked[tRow] === 0) waiting[far] = 1;
     return;
   }
   lockTunnelNode(wire, wire.nodeOf[wayInTile] ?? -1);

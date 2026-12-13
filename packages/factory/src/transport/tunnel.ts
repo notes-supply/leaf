@@ -23,6 +23,7 @@ import {
   TOOK_IN,
   tunnelItem,
   tunnelProg,
+  waitsOn,
 } from "./shared.ts";
 
 // ---------- a far mouth's ways in, taking turns ----------
@@ -88,7 +89,7 @@ export function stepFarMouth(y: Yard, far: number, wire: Wire, del: Delivery): b
     y.prog[far] = ACROSS;
     // Shut, and how far past its edge it could have gone, as a joiner keeps it (`blockedOver`).
     wire.nodeHeadroom[node] = -2 - over;
-    return !del.takesTurns(y, out);
+    return waitsOn(y, out, wire, del);
   }
   del.hand(y, out, n, side, over, v, wasWait, wire, 0);
   y.item[far] = NONE;
@@ -202,7 +203,7 @@ export function finishTunnel(
   // With turns the far mouth stepped as its own carrier (`stepFarMouth`), and says when it waits.
   if (turns) return;
   updateFarHeadroom(y, far, farNode, exited, farExitLimit, len, v, wire);
-  finishFarMouth(y, far, out, hadFar, blockedK === 0 && !moved && headRefused, waiting, del);
+  finishFarMouth(y, far, out, hadFar, blockedK === 0 && !moved && headRefused, wire, del);
 }
 
 /** The far mouth of a tunnel that is one line: those beside it may hand on once it is empty, and it waits while all of it is stuck. */
@@ -212,11 +213,11 @@ function finishFarMouth(
   out: number,
   hadFar: boolean,
   stuck: boolean,
-  waiting: Uint8Array,
+  wire: Wire,
   del: Delivery,
 ): void {
-  if (hadFar && y.item[far] === NONE) del.roomBeside(y, far, waiting);
-  if (stuck && y.item[far] !== NONE && !del.takesTurns(y, out)) waiting[far] = 1;
+  if (hadFar && y.item[far] === NONE) del.roomBeside(y, far, wire.waiting);
+  if (stuck && y.item[far] !== NONE && waitsOn(y, out, wire, del)) wire.waiting[far] = 1;
 }
 
 export function moveTunnelSlot(
@@ -375,7 +376,10 @@ const tookAt = (took: number): number => ((took & TOOK_IN) === 0 ? -1 : took & ~
  * A tunnel whose far mouth's ways in take turns: the far mouth first, as a joiner steps before what
  * feeds it, then where it merges fast the carriers of one tile beside it (`drain`), then the tunnel,
  * as if what the far mouth took in from it as it stepped had gone on (`farline.ts`). The far mouth
- * waits only while nothing in the tunnel moves.
+ * waits only while nothing in the tunnel moves and the tunnel is full to its way-in mouth, so that
+ * nothing can come in behind it: a tunnel passed over steps nothing, and a thing handed into its
+ * way-in mouth that tick would go no further than the mouth, where the tunnel stepped would have
+ * carried it on. A yard read back, which knows of no tile that waits, steps it.
  */
 function stepWithTurns(
   y: Yard,
@@ -392,8 +396,8 @@ function stepWithTurns(
   lockTunnelNode(wire, wire.nodeOf[wayInTile] ?? -1);
   const took = wire.tunnelBlocked[tRow] ?? 0;
   wire.tunnelBlocked[tRow] = 0;
-  if (!stepTunnelChain(y, wayInTile, far, tRow, span, wire, waiting, del, true, tookAt(took)) && stuck)
-    waiting[far] = 1;
+  const moved = stepTunnelChain(y, wayInTile, far, tRow, span, wire, waiting, del, true, tookAt(took));
+  if (stuck && !moved && wire.tunnelBlocked[tRow] === 0) waiting[far] = 1;
 }
 
 function placeInTunnel(
