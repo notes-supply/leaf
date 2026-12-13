@@ -271,7 +271,9 @@ function sheetsRead(): {
     inset: {
       top: Math.max(
         narrow ? Math.max(top.bottom, track.bottom, study.bottom) : top.bottom,
-        across(status) ? (status?.bottom ?? 0) : 0,
+        // The map's line, wherever it stands along the top: the world framed below it, so that nothing of the map (a
+        // town's sign least of all) is behind it.
+        status?.bottom ?? 0,
       ),
       // A visit has nothing along the bottom but the map's card, docked across it on a narrow screen.
       bottom: Math.max(

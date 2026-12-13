@@ -65,9 +65,8 @@ const box = "win.worksYardBox()";
 const onMap = 'document.body.classList.contains("on-map")';
 const dock = ".c-buttons button";
 const take = 'document.querySelector(".c-buttons button")';
-const green = readWorld(
-  await Bun.file(join(import.meta.dir, "../../../packages/world/data/world.json")).text(),
-).sites.find((s) => s.kind === "outpost" && s.name === "Green Field");
+const testWorld = readWorld(await Bun.file(join(import.meta.dir, "../../../packages/world/data/world.json")).text());
+const green = testWorld.sites.find((s) => s.kind === "outpost" && s.name === "Green Field");
 if (!green) throw Error("No Green Field on the test map");
 const gate = `win.worksScreenAt(${green.x + green.w / 2},${green.y + green.h / 2})`;
 
@@ -148,6 +147,11 @@ async function leapfrog(j: Journey): Promise<void> {
 
 /** A press on the middle of a town's sign on the map opens that town's card: one over a home, where there is one. */
 async function townSign(j: Journey): Promise<void> {
+  // Every town is signed on the map's first view: none behind its line or a card, nor left off for want of room.
+  await j.until(
+    "every town's sign on the map",
+    `win.worksSigns().filter(s => "town" in s.of).length === ${testWorld.towns.length}`,
+  );
   const pick = `(() => { const all = win.worksSigns().filter(s => "town" in s.of); return all.find(s => s.over) ?? all[0] ?? null; })()`;
   const at = await j.point(pick);
   const name = String(await j.read(`${pick}.text`));

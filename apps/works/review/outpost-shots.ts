@@ -601,6 +601,11 @@ const signsPlan: Plan = (_w, shot) => [
   wait(300),
   ["tapAt", buttonAt("Map")],
   wait(4_000),
+  // Every town signed on the map's first view, at this width.
+  does(
+    `(() => { const n = worksSigns().filter((s) => "town" in s.of).length; if (n !== ${world.towns.length}) throw Error("towns signed: " + n); })()`,
+  ),
+  shot("map"),
   ["hoverAt", signMiddle("Stonebridge")],
   wait(400),
   ["tapAt", signMiddle("Stonebridge")],

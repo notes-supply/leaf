@@ -390,13 +390,26 @@ export function onHall(stands: readonly Stand[], at: { readonly x: number; reado
   });
 }
 
-/** A town's name, standing over its square's middle, above the roofs of the row fronting its north side. */
+/**
+ * A town's name, standing over its square's middle, above the roofs of the row fronting its north side; where that is
+ * covered (the map's line, a card), under its square, or beside it: a town is never left off the map for want of a spot.
+ */
 export function townLabel(w: World, t: Town): Label {
   const q = t.square;
   const roofs = w.stands
     .filter((s) => s.x + s.w > q.x && s.x < q.x + q.w && s.y + s.h <= q.y && s.y + s.h >= q.y - FRONTING)
     .map((s) => s.y - STAND[s.kind].reach);
-  return { text: t.name, x: q.x + q.w / 2, y: Math.min(q.y, ...roofs), of: { town: t.id } };
+  return {
+    text: t.name,
+    x: q.x + q.w / 2,
+    y: Math.min(q.y, ...roofs),
+    of: { town: t.id },
+    otherwise: [
+      { x: q.x + q.w / 2, y: q.y + q.h, way: "down" },
+      { x: q.x, y: q.y + q.h / 2, way: "left" },
+      { x: q.x + q.w, y: q.y + q.h / 2, way: "right" },
+    ],
+  };
 }
 
 /**
