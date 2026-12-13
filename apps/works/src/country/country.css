@@ -237,7 +237,8 @@ body.on-map.c-picking #power * {
   body:not(.at-post) .c-dock:not(.moment) .c-head {
     max-width: calc(100% - var(--side, 0px) + var(--k-gutter));
   }
-  body:not(.at-post) .c-head .k-btn.icon {
+  .c-head .k-btn.icon,
+  .c-post .k-btn.sm {
     min-width: 44px;
     min-height: 44px;
   }
