@@ -234,7 +234,7 @@ export function islands(body: HTMLElement, life: Scope): () => void {
       else yardSfx.plan();
       refresh();
     });
-    const bill = el("div", "sky-bill k-name", {}, el("span", "", { text: rockets(launches) }), amount("coin", price));
+    const bill = el("div", "sky-bill", {}, el("span", "", { text: rockets(launches) }), amount("coin", price));
     const guide = el("div", "sky-hint k-dim", { text: "Tap a picture to swap it. Each flight is final." });
     const note = el("div", "sky-hint k-dim", {
       text: S.home.launches.ever[ANY_ROCKET]

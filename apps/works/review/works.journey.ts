@@ -1139,6 +1139,9 @@ async function reactor(j: Journey): Promise<void> {
   await j.input("key", "Escape");
 }
 
+// A first flight for a new launcher. On a phone use the widest fare, when a wrap
+// could put Pin where a thumb just confirmed the 150 million Coin flight.
+const skyIsland = phone ? 10 : 1;
 async function sky(j: Journey): Promise<void> {
   const ready = () => j.until("the book has opened", 'document.querySelector("#panel").getAnimations().length === 0');
   const book = async (shot: string) => {
@@ -1196,6 +1199,11 @@ async function sky(j: Journey): Promise<void> {
     await j.picture("sky-land-" + id);
   };
   await book("sky-board");
+  if (skyIsland > 1) await j.press("Start another island");
+  await j.until(
+    "the full fare before any payment",
+    `document.querySelector(".sky-number").innerText === "Island ${skyIsland}" && document.querySelector(".sky-total").innerText.includes("${skyIsland === 10 ? "200,000,000" : "20,000,000"}")`,
+  );
   await j.until("a free preview", 'document.querySelector(".sky-label:not([hidden])")');
   await j.picture("sky-preview");
   await j.press("Change garden", `document.querySelector('[data-lot="1"]')`);
@@ -1214,8 +1222,8 @@ async function sky(j: Journey): Promise<void> {
   await j.until("island on show", button("Pin this one", ".sky-pins button:disabled"));
   await j.press("Start another island");
   await j.until(
-    "no launch left for island two",
-    'document.querySelector(".sky-number").innerText === "Island 2" && document.querySelector("[data-sky-send]:disabled")',
+    "no launch left for the next island",
+    `document.querySelector(".sky-number").innerText === "Island ${skyIsland + 1}" && document.querySelector("[data-sky-send]:disabled")`,
   );
   await j.picture("sky-next");
   await j.press("Previous island");
@@ -1345,7 +1353,14 @@ if (import.meta.main) {
     const yard = part === "sky" ? F.create({ tier: 9, seed: 3 }) : TESTER;
     if (part !== "sky") crossing(yard);
     const flights = part === "sky" || (!part && !phone && !process.env.LEAF_JOURNEY_HOME);
-    if (flights) yard.launches.ever[F.ANY_ROCKET] = 18;
+    if (flights) {
+      yard.launches.ever[F.ANY_ROCKET] = skyIsland * 18;
+      for (let from = 0; from < (skyIsland - 1) * F.FLIGHTS; from++) {
+        const { lot, launches, price } = F.nextFlight(from);
+        const did = F.play(yard, { do: "flyIsland", cargo: lot.choices[1].id, from, price, launches, tick: 0 });
+        if ("refused" in did) throw Error(did.why);
+      }
+    }
     if (!part || part === "reactor") (process.env.LEAF_JOURNEY_LIVE ? liveRods : reactorBlock)(yard);
     await stage(base, "works", [{ text: F.encode(yard) }]);
     await placeHome(base, world, yard);
@@ -1357,7 +1372,8 @@ if (import.meta.main) {
     // Only the post visit needs an incoming cart. Leave the other yards and their timetables alone.
     const receipt = part === "post" || (!part && !phone && !process.env.LEAF_JOURNEY_HOME);
     await stage(base, "orders", receipt ? [{ cart: true }] : []);
-    await stage(base, "town", [{ coins: flights ? 25_000_000 : 1_000_000 }]);
+    const purse = phone ? 1_000_000_000 : 25_000_000;
+    await stage(base, "town", [{ coins: flights ? purse : 1_000_000 }]);
     const url = base + "/sign-in?return_to=" + encodeURIComponent(base + "/play/town/");
     // Let the new land arrive after the yard response, as it does on a real connection.
     const init = join(site, `journey-init-${engine}.js`);

@@ -20,7 +20,7 @@
 .sky-hint {
   font: var(--f-small);
 }
-.sky-total,
+.sky-bill,
 .sky-controls > .k-col:first-child .sky-hint {
   font: var(--f-ui);
 }
@@ -147,7 +147,12 @@
   --answer: max(44px, calc(var(--u) * 20));
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  grid-template-rows: minmax(var(--fare), auto) var(--answer) minmax(var(--answer), auto) minmax(var(--fare), auto);
+  /* The guide and full fare can take two button heights. Keep that room after landing
+   * too, so another press of Confirm lands in the status, clear of the pin buttons. */
+  grid-template-rows: minmax(max(88px, var(--fare)), auto) var(--answer) minmax(var(--answer), auto) minmax(
+      var(--fare),
+      auto
+    );
   align-items: center;
   text-align: center;
   gap: var(--k-inline-gap);
