@@ -152,3 +152,14 @@ export const pool = (entry: URL, size: number | "land") =>
   );
 
 export const overWorker = RpcServer.layerProtocolWorkerRunner.pipe(Layer.provide(BunWorkerRunner.layer));
+
+// A single outstanding ping keeps the queue bounded even when the server stops answering.
+export function watchServing(beatMs = 2500) {
+  const worker = new globalThis.Worker(new URL("./watchdog.ts", import.meta.url), {
+    name: "leaf-watchdog",
+    ref: false,
+    argv: [String(beatMs)],
+  });
+  worker.addEventListener("message", () => worker.postMessage("pong", []));
+  return worker;
+}

@@ -8,6 +8,7 @@ import { EveryMinute, Startup } from "./jobs.ts";
 import { MemoryLive } from "./memory.ts";
 import { MetricsListener, RuntimeMetrics } from "./metrics.ts";
 import { Stop } from "./stop.ts";
+import { watchServing } from "./workers/platform.ts";
 
 const Server = Layer.unwrap(
   Effect.gen(function* () {
@@ -18,6 +19,12 @@ const Server = Layer.unwrap(
 
 Layer.mergeAll(
   Startup,
+  Layer.effectDiscard(
+    Effect.acquireRelease(
+      Effect.sync(() => watchServing()),
+      (worker) => Effect.sync(() => worker.terminate()),
+    ),
+  ),
   MetricsListener,
   RuntimeMetrics,
   BotPresence.pipe(Layer.provide(BunSocket.layerWebSocketConstructor)),
