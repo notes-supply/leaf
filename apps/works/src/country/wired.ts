@@ -1,4 +1,4 @@
-import { clamp, whole } from "@sequoia-leaf/core";
+import { clamp, POST, postBox, whole } from "@sequoia-leaf/core";
 import { backTo, ruleNeeds, yardNeeds, yardRule } from "@sequoia-leaf/country";
 import { ITEM_INFO, itemNamed, NONE as NOTHING, yardAt } from "@sequoia-leaf/factory";
 // The country's interface on the Works page, only while Leaf has the world open (hello's `world`) and the painter draws
@@ -16,11 +16,12 @@ import type { Painter } from "@sequoia-leaf/kit/painter.ts";
 import { reportNowhere } from "@sequoia-leaf/kit/report.ts";
 import { scope } from "@sequoia-leaf/kit/scope.ts";
 import { onTitlesChanged } from "@sequoia-leaf/kit/settings.ts";
+import { sfx } from "@sequoia-leaf/kit/sound.ts";
 import { tip } from "@sequoia-leaf/kit/tip.ts";
 import type { Pt } from "@sequoia-leaf/kit/util.ts";
-import { type Site, siteAt, type World } from "@sequoia-leaf/world";
+import { type Site, siteAt, type Town, type World } from "@sequoia-leaf/world";
 import { regionOfSite } from "@sequoia-leaf/world/regions";
-import { go, type Ride, seen } from "@sequoia-leaf/world/ride";
+import { go, type Ride, seconds, seen } from "@sequoia-leaf/world/ride";
 
 import { TILE } from "../art/belts.ts";
 import { cameraHooks, furthestStep, holdView, inset, releaseRide, restAt, takeTo, zoomSteps } from "../camera.ts";
@@ -48,7 +49,7 @@ import { seamAt, seamCounts } from "../seams.ts";
 import { sendHooks } from "../sends/offering.ts";
 import { S } from "../state.ts";
 import { setTool } from "../tools.ts";
-import { feed } from "../ui/notes.ts";
+import { coinsFrom, feed } from "../ui/notes.ts";
 import { $, button } from "../ui/parts.ts";
 import { inWorld, OFF_WORLD, place, signsAt, YARD_ART_FROM, YARDS_FROM } from "../view/camera.ts";
 import { lookAt, worldAt, worldCamera, zoomTo } from "../world-camera.ts";
@@ -103,6 +104,8 @@ import {
   sendAsk,
   unpick,
 } from "./pick.ts";
+import { postBoxes } from "./post-boxes.ts";
+import { marksAt, type Post, readPost, type Run } from "./post.ts";
 import { drawRiders, foundersRiding, heardRides, ridersShown } from "./riders.ts";
 import { siteLands } from "./site-lands.ts";
 import { townStands } from "./squares.ts";
@@ -133,6 +136,10 @@ const on: {
   claims: Claims;
   /** The towns' boards as Leaf last told them (`/v1/game/world/towns`). */
   boards: readonly Board[];
+  post: Post | null;
+  postError: string | null;
+  receipt: number;
+  boxes: ReturnType<typeof postBoxes> | null;
   /** The board in Guild Town's hall as Leaf last told it (`/v1/game/world/thanks`). */
   thanks: Thanks | null;
   trap: Trap;
@@ -155,6 +162,10 @@ const on: {
   world: null,
   claims: NONE,
   boards: [],
+  post: null,
+  postError: null,
+  receipt: 0,
+  boxes: null,
   thanks: null,
   trap: { at: 0 },
   picked: null,
@@ -308,6 +319,9 @@ function draw(): void {
     needAt: (site) => (backAt(site) ? backNeed() : undefined),
     ...(on.lays === null || firstHome.on ? {} : { lays: on.lays }),
     boards: on.boards,
+    post: on.post,
+    postError: on.postError,
+    receipt: on.receipt,
     many: manyOf,
     hall: hallOpens(),
     pick: pickShown(),
@@ -415,8 +429,12 @@ async function change(init: RequestInit): Promise<Refusal | null> {
 
 /** The trap's place as a ride leaves from: the node it stands at, or the ride it is on. */
 const from = (t: Trap): number | Ride => ("at" in t ? t.at : t.ride);
+// Look a little way ahead of the passenger to allow for the camera easing behind it.
+// At full gallop the lag alone would carry the trap off a phone screen.
 const trapAt = (w: World): Pt =>
-  "at" in on.trap ? (w.nodes[on.trap.at] ?? { x: 0, y: 0 }) : seen(w, on.trap.ride, clock());
+  "at" in on.trap
+    ? (w.nodes[on.trap.at] ?? { x: 0, y: 0 })
+    : seen(w, on.trap.ride, clock() + (on.post?.riding ? 0.12 : 0));
 
 /** A world point as the yard's pixels, for the camera. */
 const yardPx = (p: Pt): Pt => ({ x: (p.x - place.x) * TILE, y: (p.y - place.y) * TILE });
@@ -426,7 +444,32 @@ function toTrapArt(w: World): void {
   let n = Math.max(zoomSteps(), 0);
   while (n > -40 && artReads(restAt(n - 1).scale)) n--;
   while (n < restAt(0).closest && !artReads(restAt(n).scale)) n++;
+  if (on.post?.riding) {
+    while (n < restAt(0).closest && restAt(n).scale < 24) n++;
+  }
   takeTo(n, () => yardPx(trapAt(w)), "ride");
+}
+
+/** Frame the square on arrival. The boxes on its south side fit even with the card open on a phone. */
+function toSquare(town: Town): void {
+  const q = town.square;
+  const room = Math.min(
+    (innerWidth - inset.left - inset.right) / 16,
+    (innerHeight - inset.top - inset.bottom) / 10,
+    48,
+  );
+  let n = restAt(0).closest;
+  while (n > -40 && restAt(n).scale > Math.max(16, room)) n--;
+  takeTo(n, () => yardPx({ x: q.x + q.w / 2, y: q.y + q.h - 3.5 }));
+}
+
+function rideToNode(w: World, node: number): void {
+  if (activeYard.leaving) return;
+  on.trap = { ride: go(w, from(on.trap), node, clock()) };
+  keepTrap();
+  tellRide(on.trap.ride);
+  toTrapArt(w);
+  draw();
 }
 
 /** The Map button in the yard's corner, once the country is open round a yard on its site; null till then. */
@@ -522,6 +565,16 @@ function siteUnder(w: World, at: Pt): Site | undefined {
   return n === undefined ? siteAt(w, at.x, at.y) : w.sites[n - 1];
 }
 
+/** A rider who panned away or went back to work keeps their view. */
+function inSight(town: Town): boolean {
+  const cam = worldCamera();
+  const q = town.square;
+  return (
+    Math.abs(cam.x - q.x - q.w / 2) * cam.scale < innerWidth / 2 &&
+    Math.abs(cam.y - q.y - q.h / 2) * cam.scale < innerHeight / 2
+  );
+}
+
 /** The ride continues whether or not the camera follows it. Keep its end and refresh its countdown. */
 export function tickCountry(): void {
   on.began = performance.now();
@@ -542,6 +595,11 @@ export function tickCountry(): void {
   if (left === 0) {
     on.trap = { at: ride.to };
     releaseRide();
+    const town = w.towns.find((t) => t.node === ride.to);
+    if (town && on.picked && "town" in on.picked && on.picked.town === town.id && on.view === "yard" && inSight(town)) {
+      toSquare(town);
+      sfx.bell();
+    }
     keepTrap();
     tellRide(null);
   }
@@ -706,7 +764,20 @@ function top(p: Painter, corner: Pt): void {
   const t = "at" in on.trap ? standingTrap(w, on.trap.at) : seen(w, on.trap.ride, clock());
   const me = member();
   const founder = on.claims.claims.some((c) => c.player === me?.id && c.founder === true);
-  drawTrap(p, corner, t, clock(), me === null ? null : SKINS.of(me.id, me.name), founder);
+  const run = on.post?.riding;
+  drawTrap(p, corner, t, clock(), me === null ? null : SKINS.of(me.id, me.name), founder, !!run);
+  const dest = run && w.towns[run.to];
+  on.boxes?.(
+    dest &&
+      "at" in on.trap &&
+      on.trap.at === dest.node &&
+      !picking() &&
+      on.picked &&
+      "town" in on.picked &&
+      on.picked.town === dest.id
+      ? dest
+      : null,
+  );
 }
 
 /** Joins the interface to the page once the country's world is open, if Leaf has it open. */
@@ -848,6 +919,86 @@ export async function openWorldUi(w: World, alone: () => void): Promise<void> {
     pickCard(null);
     draw();
   };
+  let sending = false;
+  let version = 0;
+  // A local flourish, like a bell. Try ringing all three boxes on a single visit.
+  const bells = new Set<number>();
+  function heardPost(post: Post, landed?: { town: number; box: number }): void {
+    on.post = post;
+    joined.posts = new Map(
+      w.towns.map((t, i) => {
+        const received = post.received[i] ?? 0;
+        const landing =
+          landed?.town === i
+            ? { landing: { start: S.t, box: landed.box, dance: bells.size === POST.boxes.length } }
+            : {};
+        return [t.id, { received, marks: marksAt(on.boards[i], received), ...landing }];
+      }),
+    );
+  }
+  function follow(i: number): void {
+    const town = w.towns[i];
+    if (!town || activeYard.leaving) return;
+    pickCard({ town: town.id });
+    draw();
+    if ("at" in on.trap && on.trap.at === town.node) {
+      cameraHooks.remeasure();
+      toSquare(town);
+    } else if ("ride" in on.trap && on.trap.ride.to === town.node) toTrapArt(w);
+    else rideToNode(w, town.node);
+  }
+  async function sendPost(run: Run, point?: Pt, box = 0): Promise<void> {
+    if (sending || activeYard.leaving) return;
+    const { from: origin, to, n } = run;
+    const town = w.towns[point ? to : origin];
+    if (!town || !("at" in on.trap) || on.trap.at !== town.node) return;
+    const action = point ? "deliver" : "ride";
+    sending = true;
+    version++;
+    on.postError = null;
+    const answer = await ask("/v1/game/world/post", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ from: origin, to, n, action, box }),
+    });
+    sending = false;
+    const post = readPost(answer.body);
+    if (answer.status !== 200 || !post) {
+      const code = isRecord(answer.body) ? answer.body.code : null;
+      if (code === "wrong_box") {
+        bells.add(box);
+        on.postError = `Look for the ${POST.boxes[postBox(origin, n)]} box.`;
+        if (box === 2) sfx.bell();
+        else sfx.ding();
+      } else {
+        on.postError =
+          code === "early" ? "Still on the road. Try again in a moment." : "Couldn’t send the post. Try again.";
+        void boarding();
+      }
+      draw();
+      return;
+    }
+    if (point) bells.add(box);
+    heardPost(post, point ? { town: to, box } : undefined);
+    if (point) {
+      const paid = isRecord(answer.body) && typeof answer.body.paid === "number" ? answer.body.paid : 0;
+      if (paid > 0) {
+        coinsFrom(point, paid);
+        on.receipt = paid;
+        if (bells.size === POST.boxes.length) sfx.fanfare();
+        else sfx.coin();
+      }
+      bells.clear();
+    } else if (post.riding) {
+      bells.clear();
+      sfx.ding();
+      follow(to);
+    }
+    draw();
+  }
+  on.boxes = postBoxes(root, (box, pt) => {
+    if (on.post?.riding) void sendPost(on.post.riding, pt, box);
+  });
   on.ui = countryUi(root, {
     select: (p) => {
       // While a dock picks a town, the card's close puts that town's card away.
@@ -857,15 +1008,9 @@ export async function openWorldUi(w: World, alone: () => void): Promise<void> {
       pickCard(p);
       draw();
     },
-    go: (node) => {
-      if (activeYard.leaving) return;
-      on.trap = { ride: go(w, from(on.trap), node, clock()) };
-      keepTrap();
-      tellRide(on.trap.ride);
-      // The view eases to the trap at the nearest step where it is drawn as art (`artReads`), and follows it.
-      toTrapArt(w);
-      draw();
-    },
+    go: (node) => rideToNode(w, node),
+    post: (run) => void sendPost(run),
+    follow,
     claim,
     giveUp: () => change({ method: "DELETE" }),
     again: () => void refresh(),
@@ -962,14 +1107,32 @@ export async function openWorldUi(w: World, alone: () => void): Promise<void> {
   void carting();
   life.every(CARTS_EVERY, () => void carting());
   // The towns' boards, asked for as often as the carts: what a town's card shows, and what you were paid.
-  const boarding = async (): Promise<void> => {
+  async function boarding(): Promise<void> {
     if (document.visibilityState !== "visible") return;
+    if (sending) return;
+    const before = version;
     const answer = await ask("/v1/game/world/towns");
-    if (answer.status !== 200) return;
+    if (answer.status !== 200 || version !== before) return;
     on.boards = boardsOf(answer.body);
+    const post = readPost(answer.body);
+    if (post) {
+      const run = post.riding;
+      // A new device can pick up the server's unfinished journey, with no local trap record.
+      if (on.post === null && run && keptTrap(w) === null) {
+        const a = w.towns[run.from],
+          b = w.towns[run.to];
+        if (a && b) {
+          const ride = go(w, a.node, b.node, clock());
+          on.trap =
+            run.ms === 0 ? { at: b.node } : { ride: { ...ride, left: ride.left - seconds(w, ride) + run.ms / 1000 } };
+          keepTrap();
+        }
+      }
+      heardPost(post);
+    }
     sayPaid(w, on.boards);
     draw();
-  };
+  }
   // The board in Guild Town's hall, asked for with the towns' boards.
   const thanking = async (): Promise<void> => {
     if (document.visibilityState !== "visible") return;
@@ -1106,6 +1269,8 @@ const waiting: { queue: Picked[]; housed: number | null } = { queue: [], housed:
  * left tells Leaf once, and the card it held back shows when it is closed or waits for a later open (`nextCard`).
  */
 function pickCard(p: Picked): void {
+  on.postError = null;
+  on.receipt = 0;
   const [after = null, ...rest] = waiting.queue;
   const next = nextCard(on.picked, p, after);
   if (next.told !== null) {

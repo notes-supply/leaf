@@ -9,6 +9,7 @@ import { makeCanvas, type Pt } from "@sequoia-leaf/kit/util.ts";
 import type { Seen } from "@sequoia-leaf/world/ride";
 
 import { TILE } from "../art/belts.ts";
+import { postArt } from "../art/post.ts";
 import {
   IDLE,
   type Layers,
@@ -103,7 +104,14 @@ function cellOf(face: Face, k: number, row: number, founder: boolean): Layers {
 }
 
 /** One face's cells (each moment and place of the spokes: a column of the atlas) drawn into `g` at `x` across, its driver sitting between the trap's two layers; a founder's trap. */
-function faceInto(g: CanvasRenderingContext2D, x: number, k: number, driver: Body | null, founder: boolean): void {
+function faceInto(
+  g: CanvasRenderingContext2D,
+  x: number,
+  k: number,
+  driver: Body | null,
+  founder: boolean,
+  post = false,
+): void {
   const face = FACES[k];
   if (face === undefined) return;
   const s = seat(face);
@@ -114,13 +122,23 @@ function faceInto(g: CanvasRenderingContext2D, x: number, k: number, driver: Bod
     g.drawImage(under.c, ox - under.ax, oy - under.ay);
     if (sitting) g.drawImage(sitting, ox + s.x - FOOT_X, oy - s.up - FOOT_Y);
     g.drawImage(over.c, ox - over.ax, oy - over.ay);
+    if (post) {
+      // The hind rail, clear of the driver, clacking on each step.
+      const crab = postArt().crabs[row % 2];
+      if (crab)
+        g.drawImage(
+          crab,
+          ox + (face.view === "side" ? (face.left ? 8 : -19) : 0),
+          oy - (face.view === "side" ? 16 - Math.round(13 * face.slope) : 22),
+        );
+    }
   }
 }
 
 /** Every face, moment and place of the spokes in one canvas (`faceInto`, a face a column). */
-function atlas(driver: Body | null, founder: boolean): HTMLCanvasElement {
+function atlas(driver: Body | null, founder: boolean, post: boolean): HTMLCanvasElement {
   const { c, g } = makeCanvas(CELL_W * FACES.length, CELL_H * MOMENTS * SPOKES);
-  for (let k = 0; k < FACES.length; k++) faceInto(g, k * CELL_W, k, driver, founder);
+  for (let k = 0; k < FACES.length; k++) faceInto(g, k * CELL_W, k, driver, founder, post);
   return c;
 }
 
@@ -213,9 +231,10 @@ interface OnCard {
 }
 /** Made on each card the first time the trap is drawn on it (a card lost and restored is a new context). */
 const cards = new WeakMap<WebGL2RenderingContext, OnCard>();
-const drawn: { atlas: HTMLCanvasElement | null; driver: Body | null | undefined; founder: boolean } = {
+const drawn: { atlas: HTMLCanvasElement | null; driver: Body | null | undefined; founder: boolean; post: boolean } = {
   atlas: null,
   driver: undefined,
+  post: false,
   founder: false,
 };
 
@@ -227,12 +246,12 @@ function shader(gl: WebGL2RenderingContext, p: WebGLProgram, type: number, src: 
   if (gl.getShaderParameter(s, gl.COMPILE_STATUS) !== true) throw new Error(gl.getShaderInfoLog(s) ?? "shader");
   gl.attachShader(p, s);
 }
-function onCard(gl: WebGL2RenderingContext, driver: Body | null, founder: boolean): OnCard {
+function onCard(gl: WebGL2RenderingContext, driver: Body | null, founder: boolean, post: boolean): OnCard {
   const kept = cards.get(gl);
-  const same = drawn.driver === driver && drawn.founder === founder;
+  const same = drawn.driver === driver && drawn.founder === founder && drawn.post === post;
   if (kept !== undefined && same) return kept;
   if (!same || drawn.atlas === null)
-    [drawn.atlas, drawn.driver, drawn.founder] = [atlas(driver, founder), driver, founder];
+    [drawn.atlas, drawn.driver, drawn.founder, drawn.post] = [atlas(driver, founder, post), driver, founder, post];
   const program = kept?.program ?? gl.createProgram();
   if (kept === undefined) {
     shader(gl, program, gl.VERTEX_SHADER, VS);
@@ -307,6 +326,7 @@ export function drawTrapOn(
   screen: number,
   driver: Body | null = null,
   founder = false,
+  post = false,
 ): void {
   const [fx, fy] = toScreen(cam, w, h, seen.x, seen.y);
   const [sx, sy] = [Math.round(fx), Math.round(fy)];
@@ -315,7 +335,7 @@ export function drawTrapOn(
   const [px, css] = [far ? 0 : Math.max(1, Math.round(cam.scale / TILE)), cam.scale / screen];
   const reach = far ? PULSE * css : CELL_W * px;
   if (sx < -reach || sy < -reach || sx > w + reach || sy > h + reach) return;
-  const c = onCard(gl, driver, founder);
+  const c = onCard(gl, driver, founder, post);
   gl.viewport(0, 0, w, h);
   gl.useProgram(c.program);
   gl.bindVertexArray(c.quad);
@@ -386,10 +406,11 @@ export function drawTrap(
   now: number,
   driver: Body | null = null,
   founder = false,
+  post = false,
 ): void {
   // CSS pixels a tile on the screen, as the world's camera has it (`worldCamera`).
   const screen = (S.view.z / S.view.dpr) * TILE;
-  inWorld(p, corner, (gl, cam, w, h) => drawTrapOn(gl, cam, w, h, seen, now, screen, driver, founder));
+  inWorld(p, corner, (gl, cam, w, h) => drawTrapOn(gl, cam, w, h, seen, now, screen, driver, founder, post));
 }
 
 /**

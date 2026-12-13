@@ -6,14 +6,19 @@
  * the more homes are held in the town (`joined.heldIn`), and a few even in a town with none. None stops on a way's
  * line: they cross the ride's road, never stand on it; and none is drawn while behind what stands.
  */
+import { POST_RUNS } from "@sequoia-leaf/core";
 import { lessMotion } from "@sequoia-leaf/kit/dom.ts";
 import { along, edgeLength, type Stand, type Town, type World } from "@sequoia-leaf/world";
 
 import type { Machines } from "../art/machine-set.ts";
+import { postArt } from "../art/post.ts";
 import type { Put } from "../figure/you.ts";
 import { smoke } from "../fx.ts";
 import { place } from "../view/camera.ts";
+import { boxesAt, FESTIVAL, type PostScene, streetAt } from "./post.ts";
 import { type Spot, squaresOf, townStands } from "./squares.ts";
+
+export type Glow = (x: number, y: number, radius: number, power: number) => void;
 
 /** How many townsfolk a town has at most, by its kind, and how many with no home held there. */
 const MOST: Record<string, number> = { capital: 42, harbour: 22, crossing: 22 };
@@ -43,6 +48,9 @@ type Role =
 /** A town's townsfolk: its square's seats and open places, what hides them, and each one's part, in the order they come out. */
 interface Folk {
   readonly town: Town;
+  readonly centre: Spot;
+  readonly boxes: ReturnType<typeof boxesAt>;
+  readonly stalls: readonly Stand[];
   readonly houses: readonly Stand[];
   readonly stands: readonly Stand[];
   readonly seats: readonly Spot[];
@@ -98,6 +106,9 @@ function folkOf(world: World): readonly Folk[] {
       offWay,
     );
     const houses = world.stands.filter((s) => near(town, s.x, s.y, 40) && s.kind === "house");
+    const distance = (s: Stand) =>
+      Math.hypot(s.x - town.square.x - town.square.w / 2, s.y - town.square.y - town.square.h / 2);
+    houses.sort((a, b) => distance(a) - distance(b));
     const seats = sq?.seats ?? [];
     const most = MOST[town.kind] ?? MOST_ELSE;
     // In the order they come out: two walk, two stand in a group, one sits, and again; groups of three, or two.
@@ -125,7 +136,18 @@ function folkOf(world: World): readonly Folk[] {
       const own = open.filter((_spot, n) => n % groups === g);
       return own.length > 0 ? own : open;
     });
-    return { town, houses, stands, seats, open, spots, roles };
+    return {
+      town,
+      centre: world.nodes[town.node] ?? town.square,
+      boxes: boxesAt(town),
+      stalls: stands.filter((s) => s.kind === "stall"),
+      houses,
+      stands,
+      seats,
+      open,
+      spots,
+      roles,
+    };
   });
   made.set(world, out);
   return out;
@@ -195,6 +217,64 @@ function folkAt(f: Folk, k: number, t: number): Now | null {
   return now.step === null ? { ...now, left: ox > 0 } : now;
 }
 
+/** Post boxes by the road, strings on stall awnings and a sideways procession. The first
+ * arrivals stay around their boxes. Once the square has its parade they dance in a wave. */
+function postLife(
+  f: Folk,
+  post: PostScene,
+  t: number,
+  draw: (c: HTMLCanvasElement, x: number, y: number, up: number, lamp?: number) => void,
+): void {
+  const art = postArt();
+  for (const p of f.boxes) {
+    const box = art.boxes[p.box];
+    if (box) draw(box, p.x, p.y, 0, 27);
+  }
+  for (const [i, s] of f.stalls.entries()) {
+    if (post.marks < FESTIVAL[0].at) break;
+    const x = s.x + s.w / 2;
+    const y = s.y + s.h;
+    draw(art.lanterns, x, y, 14, 53);
+    if (post.marks >= FESTIVAL[1].at) draw(art.flags, x, y, 32);
+    if (i >= post.marks - 1) break;
+  }
+  // Once the market fills, each successive street lights up, from the square outward.
+  for (let i = 0; i < f.houses.length; i++) {
+    if (post.marks < streetAt(i)) break;
+    const h = f.houses[i];
+    if (h) draw(art.lanterns, h.x + h.w / 2, h.y + h.h, 17, 44);
+  }
+  const q = f.town.square;
+  const landed = post.landing;
+  const age = landed && t > 0 ? t - landed.start : Infinity;
+  const parade = post.marks >= FESTIVAL[2].at || (landed?.dance && age >= 1 && age < 13);
+  const count = parade ? POST_RUNS : Math.min(post.received, POST_RUNS);
+  // The travelling crab leaps down at its own box before joining the residents.
+  if (landed && age >= 0 && age < 1) {
+    const target = f.boxes[landed.box];
+    const c = art.crabs[1];
+    if (target && c) {
+      const x = f.centre.x + (target.x - f.centre.x) * age;
+      const y = f.centre.y + (target.y + 0.25 - f.centre.y) * age;
+      draw(c, x, y, Math.round(14 * (1 - age) + Math.sin(age * Math.PI) * 32));
+    }
+  }
+  for (let k = 0; k < count; k++) {
+    if (k === count - 1 && age >= 0 && age < 1) continue;
+    const box = f.boxes[k % f.boxes.length];
+    if (!box) continue;
+    const wave = t * 4 - k * 0.7;
+    const x = parade
+      ? q.x + q.w / 2 + (k - (count - 1) / 2) * 1.25 + Math.sin(t * 1.6) * 1.6
+      : box.x + Math.sin(t + k) * 0.8;
+    const y = parade
+      ? q.y + q.h - (f.town.kind === "capital" ? 3.8 : 2.4) + Math.sin(wave) * 0.2
+      : box.y + 0.25 + Math.floor(k / 3) * 0.42;
+    const crab = art.crabs[Math.sin(wave) > 0 ? 1 : 0];
+    if (crab) draw(crab, x, y, parade ? Math.round(Math.max(0, Math.sin(wave)) * 5) : 0);
+  }
+}
+
 /**
  * The towns in a view (`view`, the page's pixels) lived in: their townsfolk (the yard's gnomes, `look`), as many as
  * the homes held there bring out (`held`), drawn among what stands (`put`, the frame's corner at the view's; `seen`
@@ -208,6 +288,8 @@ export function townLife(
   seen: (v: number) => number,
   t: number,
   held: (town: number) => number,
+  posts: ReadonlyMap<number, PostScene>,
+  light: Glow,
 ): void {
   const m = 64;
   const inView = (p: { x: number; y: number }): boolean =>
@@ -217,6 +299,16 @@ export function townLife(
     const sq = f.town.square;
     const [a, b] = [onPage(sq.x - 48, sq.y - 48), onPage(sq.x + sq.w + 48, sq.y + sq.h + 48)];
     if (b.x < view.x || a.x > view.x + view.w || b.y < view.y || a.y > view.y + view.h) continue;
+    const post = posts.get(f.town.id);
+    if (post)
+      postLife(f, post, still ? 0 : t, (c, x, y, up, lamp) => {
+        const p = onPage(x, y);
+        if (!inView(p)) return;
+        const px = seen(p.x) - view.x;
+        const py = seen(p.y) - view.y - up;
+        put(c, px - Math.floor(c.width / 2), py - c.height, p.y + 0.1);
+        if (lamp) light(px, py - Math.floor(c.height / 2), lamp, 0.94);
+      });
     const out = Math.min(f.roles.length, (FEW[f.town.kind] ?? FEW_ELSE) + EACH_HOME * held(f.town.id));
     for (let k = 0; k < out; k++) {
       const at = folkAt(f, k, still ? 0 : t);

@@ -13,6 +13,7 @@ import {
   ClaimRefused,
   Invalid,
   OutpostRefused,
+  PostRefused,
   RoadRefused,
   SlowDown,
   StateUnreadable,
@@ -33,6 +34,7 @@ import { WorldGrowth } from "../../world/growth.ts";
 import { landRefund, landRefundTold } from "../../world/land-refund.ts";
 import { TownOrders } from "../../world/orders.ts";
 import { type OutpostDone, outposts } from "../../world/outposts.ts";
+import { type PostCode, PostRuns } from "../../world/post.ts";
 import { WorldRegions } from "../../world/regions.ts";
 import { Relays } from "../../world/relay.ts";
 import { Rides } from "../../world/rides.ts";
@@ -55,6 +57,20 @@ const RIDES = { rate: 1, burst: 10 } as const;
 const SITE = /^(0|[1-9]\d{0,8})$/;
 /** A region's files never change once made: kept a year by the page, asked for again only by tag. */
 const KEPT = "private, max-age=31536000, immutable";
+/** What each refused post command says (`PostRefused`). */
+const POST_WHY: Readonly<Record<PostCode, string>> = {
+  no_home: "Take a home in the Works first",
+  no_such_town: "The world has no such town, or a ride takes box 0",
+  not_next: "That is not your next run from that square",
+  all_done: "You have ridden every run from that square",
+  wrong_town: "That run is not addressed there",
+  riding: "You have a run under way",
+  not_riding: "You have no such run under way",
+  early: "Your ride is not there yet",
+  wrong_box: "That is not the box its seal names",
+  no_way: "No road joins those squares",
+};
+
 /** What each refused gift to a road says (`RoadRefused`). */
 const ROAD_WHY: Readonly<Record<RoadCode, string>> = {
   roads_shut: "Road works are not open yet",
@@ -72,6 +88,7 @@ export const GameWorldHandlers = HttpApiBuilder.group(LeafApi, "gameWorld", (han
   Effect.gen(function* () {
     const { worldOpen, worldOutposts, worldRoads } = yield* AppConfig;
     const roads = yield* WorldRoads;
+    const post = yield* PostRuns;
     const offered = worldSwitch(yield* SqlClient.SqlClient, "WORLD_OUTPOSTS", worldOutposts);
     const claims = yield* WorldClaims;
     const orders = yield* TownOrders;
@@ -345,7 +362,27 @@ export const GameWorldHandlers = HttpApiBuilder.group(LeafApi, "gameWorld", (han
           Effect.gen(function* () {
             yield* open;
             const { playerId } = yield* CurrentIdentity;
-            return { towns: yield* orders.shown(playerId, yield* Clock.currentTimeMillis) };
+            const now = yield* Clock.currentTimeMillis;
+            return { post: yield* post.shown(playerId, now), towns: yield* orders.shown(playerId, now) };
+          }),
+        )
+        // A post run started or delivered, on Leaf's clock: the member's post after, what it paid, and the purse after.
+        .handle("post", ({ payload }) =>
+          Effect.gen(function* () {
+            yield* open;
+            const { playerId } = yield* CurrentIdentity;
+            const now = yield* Clock.currentTimeMillis;
+            const { from, to, n, box } = payload;
+            const done =
+              payload.action === "ride"
+                ? yield* post.ride(playerId, from, to, n, box, now)
+                : yield* post.deliver(playerId, from, to, n, box, now);
+            if ("refused" in done)
+              return yield* new PostRefused({ code: done.refused, message: POST_WHY[done.refused] });
+            return HttpApiSchema.withHeaders({
+              body: { post: done.post, paid: done.paid },
+              headers: { [PURSE_HEADER]: yield* coins.balances(playerId) },
+            });
           }),
         )
         // Every road of the Guild Works, as everyone sees it, with what the caller gave.

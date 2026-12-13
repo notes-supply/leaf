@@ -58,6 +58,7 @@ export class Invalid extends Schema.Error<Invalid>("Invalid")(
     "invalid_offer",
     "invalid_feedback",
     "invalid_outpost",
+    "invalid_post",
     "invalid_road_gift",
   ),
   { httpApiStatus: 400 },
@@ -145,6 +146,29 @@ export class OutpostRefused extends Schema.Error<OutpostRefused>("OutpostRefused
 export class RoadRefused extends Schema.Error<RoadRefused>("RoadRefused")(
   answer("roads_shut", "no_such_road", "finished", "bad_amount", "not_enough_coins"),
   { httpApiStatus: 409 },
+) {}
+
+/**
+ * A post run not started or not delivered, changing nothing and paying nothing (`world/post.ts`): `no_home` no Works home;
+ * `no_such_town` a town the world has not, or a ride's box not 0; `not_next` not the member's next run from that square
+ * (out of order, or ridden already); `all_done` past the square's last run; `wrong_town` not where the run is addressed;
+ * `riding` a run already under way; `not_riding` no such run under way (delivered already, or never ridden); `early` its
+ * ride not over on Leaf's clock; `wrong_box` not the box its seal names; `no_way` no road joins the two squares.
+ */
+export class PostRefused extends Schema.Error<PostRefused>("PostRefused")(
+  answer(
+    "no_home",
+    "no_such_town",
+    "not_next",
+    "all_done",
+    "wrong_town",
+    "riding",
+    "not_riding",
+    "early",
+    "wrong_box",
+    "no_way",
+  ),
+  { httpApiStatus: 400 },
 ) {}
 
 export class BodyTooLarge extends Schema.Error<BodyTooLarge>("BodyTooLarge")(answer("body_too_large"), {

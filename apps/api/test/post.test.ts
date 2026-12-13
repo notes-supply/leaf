@@ -1,0 +1,187 @@
+/* oxlint-disable no-await-in-loop -- a square's runs are ridden one after another, as a member rides them */
+/**
+ * The towns' post (`world/post.ts`): a member with a Works home rides run `n` from a square to the town it is addressed
+ * to, on Leaf's clock, and delivers it there at its box for `POST_PAY` Coins, once. Out of order, again, early, at the
+ * wrong box or with no ride under way pays nothing; a run's Coins are keyed by member, origin and run.
+ */
+import { afterEach, describe, expect, it } from "bun:test";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+
+import { type PlayerId, playerId, POST_PAY, POST_RUNS, postBox, postTo, PURSE_HEADER } from "@sequoia-leaf/core";
+import { readWorld } from "@sequoia-leaf/world";
+import { go, seconds } from "@sequoia-leaf/world/ride";
+import { Schema } from "effect";
+
+import { PostDone, TownsShown } from "../src/api/schemas.ts";
+import { postKey } from "../src/world/post.ts";
+import { fakeBackend, sessionOf, testLeaf } from "./support.ts";
+
+const alice = playerId("80000000-0000-0000-0000-000000000001");
+const bob = playerId("80000000-0000-0000-0000-000000000002");
+const SESSIONS: Record<PlayerId, string> = { [alice]: "alice-token", [bob]: "bob-token" };
+const ORIGIN = "https://leaf.seqwawa.com";
+const T0 = Date.UTC(2026, 11, 13, 18);
+
+const world = readWorld(
+  readFileSync(fileURLToPath(import.meta.resolve("@sequoia-leaf/world/data/world.json")), "utf8"),
+);
+const TOWNS = world.towns.length;
+const home = world.sites.find((s) => s.kind === "home");
+/** How long the trap takes from one town's square to another's, on Leaf's clock (ms). */
+const rideMs = (from: number, to: number): number =>
+  Math.ceil(seconds(world, go(world, world.towns[from]?.node ?? 0, world.towns[to]?.node ?? 0, 0)) * 1000);
+
+const leaves: { dispose: () => Promise<void> }[] = [];
+afterEach(async () => {
+  await Promise.all(leaves.splice(0).map((l) => l.dispose()));
+});
+const towns = Schema.decodeUnknownSync(TownsShown);
+const done = Schema.decodeUnknownSync(PostDone);
+const code = async (res: Response) => [res.status, Reflect.get(Object(await res.json()), "code")];
+
+/** A Leaf with the world open (on a database file where one is given); Alice holding a home, Bob none. */
+async function open(databasePath?: string, now = T0) {
+  const clock = { now };
+  const { fetcher } = fakeBackend({
+    "alice-token": () => Response.json(sessionOf(alice, "Alice", "CAPTAIN")),
+    "bob-token": () => Response.json(sessionOf(bob, "Bob", "RECRUIT")),
+  });
+  const leaf = testLeaf(clock, fetcher, { worldOpen: true, ...(databasePath === undefined ? {} : { databasePath }) });
+  const app = leaf.app();
+  leaves.push(leaf, app);
+  const send = (method: string, path: string, player: PlayerId, body?: unknown) =>
+    Promise.resolve(
+      app.request(path, {
+        method,
+        headers: { Cookie: `seq_session=${SESSIONS[player]}`, Origin: ORIGIN, "Content-Type": "application/json" },
+        ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+      }),
+    );
+  if (home === undefined) throw new Error("no home site");
+  if (now === T0) expect((await send("POST", "/v1/game/world/claim", alice, { site: home.id })).status).toBe(200);
+  const post = async (player: PlayerId) => towns(await (await send("GET", "/v1/game/world/towns", player)).json()).post;
+  const act = (player: PlayerId, body: { from: number; to: number; n: number; action: string; box: number }) =>
+    send("POST", "/v1/game/world/post", player, body);
+  const ride = (from: number, n: number, player = alice) =>
+    act(player, { from, to: postTo(from, n, TOWNS), n, action: "ride", box: 0 });
+  const deliver = (from: number, n: number, box = postBox(from, n), player = alice) =>
+    act(player, { from, to: postTo(from, n, TOWNS), n, action: "deliver", box });
+  const paid = (player: PlayerId) =>
+    leaf.query<{ key: string; amount: number }>(
+      (sql) =>
+        sql`SELECT key, amount FROM coin_entries WHERE player_id = ${player} AND key LIKE 'works:post:%' ORDER BY key`,
+    );
+  return { leaf, clock, send, post, act, ride, deliver, paid };
+}
+
+describe("the towns' post", () => {
+  it("is shown on the towns' answer: nothing sent or received, nothing under way, a count for every town", async () => {
+    const { post } = await open();
+    expect(await post(alice)).toEqual({
+      sent: Array<number>(TOWNS).fill(0),
+      received: Array<number>(TOWNS).fill(0),
+      riding: null,
+    });
+  });
+
+  it("rides on Leaf's clock and pays once, delivered at its box after the ride is over: the purse after on the answer", async () => {
+    const { clock, post, ride, deliver, paid } = await open();
+    const to = postTo(0, 1, TOWNS);
+    const ms = rideMs(0, to);
+    expect(ms).toBeGreaterThan(0);
+    const started = done(await (await ride(0, 1)).json());
+    expect(started).toEqual({ post: expect.objectContaining({ riding: { from: 0, to, n: 1, ms } }), paid: 0 });
+    // Time passes on Leaf's clock alone: a page waiting earns nothing, and early is refused.
+    clock.now += ms - 1;
+    expect((await post(alice)).riding?.ms).toBe(1);
+    expect(await code(await deliver(0, 1))).toEqual([400, "early"]);
+    clock.now += 1;
+    expect(await code(await deliver(0, 1, (postBox(0, 1) + 1) % 3))).toEqual([400, "wrong_box"]);
+    expect(await paid(alice)).toEqual([]);
+    const res = await deliver(0, 1);
+    expect(res.status).toBe(200);
+    const after = done(await res.json());
+    expect(after.paid).toBe(POST_PAY);
+    expect(after.post.sent[0]).toBe(1);
+    expect(after.post.received[to]).toBe(1);
+    expect(after.post.riding).toBeNull();
+    expect(JSON.parse(res.headers.get(PURSE_HEADER) ?? "null")).toMatchObject({ coins: 300 + POST_PAY });
+    expect(await paid(alice)).toEqual([{ key: postKey(alice, 0, 1), amount: POST_PAY }]);
+  });
+
+  it("never pays twice: delivered again, or from two tabs at once, or the run ridden again, it is refused", async () => {
+    const { clock, ride, deliver, paid } = await open();
+    await ride(0, 1);
+    clock.now += rideMs(0, postTo(0, 1, TOWNS));
+    const both = await Promise.all([deliver(0, 1), deliver(0, 1)]);
+    expect(both.map((r) => r.status).toSorted((a, b) => a - b)).toEqual([200, 400]);
+    expect(await code(await deliver(0, 1))).toEqual([400, "not_riding"]);
+    expect(await code(await ride(0, 1))).toEqual([400, "not_next"]);
+    expect(await paid(alice)).toEqual([{ key: postKey(alice, 0, 1), amount: POST_PAY }]);
+  });
+
+  it("takes runs in order, one under way at a time, to where each is addressed; needs a Works home", async () => {
+    const { act, ride, deliver } = await open();
+    expect(await code(await ride(0, 3))).toEqual([400, "not_next"]);
+    expect(
+      await code(await act(alice, { from: 0, to: (postTo(0, 1, TOWNS) + 1) % TOWNS, n: 1, action: "ride", box: 0 })),
+    ).toEqual([400, "wrong_town"]);
+    expect(await code(await act(alice, { from: 0, to: postTo(0, 1, TOWNS), n: 1, action: "ride", box: 1 }))).toEqual([
+      400,
+      "no_such_town",
+    ]);
+    expect(await code(await act(alice, { from: TOWNS, to: 0, n: 1, action: "ride", box: 0 }))).toEqual([
+      400,
+      "no_such_town",
+    ]);
+    expect(await code(await deliver(0, 1))).toEqual([400, "not_riding"]);
+    expect((await ride(0, 1)).status).toBe(200);
+    expect(await code(await ride(1, 1))).toEqual([400, "riding"]);
+    expect(await code(await ride(0, 1, bob))).toEqual([400, "no_home"]);
+    expect(await code(await act(alice, { from: 0, to: 1, n: 1, action: "fly", box: 0 }))).toEqual([
+      400,
+      "invalid_post",
+    ]);
+  });
+
+  it("ends at the square's last run, each run paid once; another member's runs count toward what a town received", async () => {
+    const { clock, post, ride, deliver, paid } = await open();
+    for (let n = 1; n <= POST_RUNS; n++) {
+      expect((await ride(2, n)).status).toBe(200);
+      clock.now += rideMs(2, postTo(2, n, TOWNS));
+      expect((await deliver(2, n)).status).toBe(200);
+    }
+    expect(await code(await ride(2, POST_RUNS + 1))).toEqual([400, "all_done"]);
+    expect((await paid(alice)).length).toBe(POST_RUNS);
+    const mine = await post(alice);
+    expect(mine.sent[2]).toBe(POST_RUNS);
+    expect(mine.received.reduce((a, b) => a + b, 0)).toBe(POST_RUNS);
+    // Bob sees the towns' totals too, and his own sends at none.
+    const his = await post(bob);
+    expect(his.received).toEqual(mine.received);
+    expect(his.sent).toEqual(Array<number>(TOWNS).fill(0));
+  });
+
+  it("keeps a ride under way through a restart of Leaf: still on Leaf's clock, delivered and paid once after", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "post-"));
+    try {
+      const file = join(dir, "leaf.db");
+      const first = await open(file);
+      expect((await first.ride(0, 1)).status).toBe(200);
+      const ms = rideMs(0, postTo(0, 1, TOWNS));
+      await Promise.all(leaves.splice(0).map((l) => l.dispose()));
+      const again = await open(file, T0 + ms - 500);
+      expect((await again.post(alice)).riding).toEqual({ from: 0, to: postTo(0, 1, TOWNS), n: 1, ms: 500 });
+      expect(await code(await again.deliver(0, 1))).toEqual([400, "early"]);
+      again.clock.now += 500;
+      expect((await again.deliver(0, 1)).status).toBe(200);
+      expect(await again.paid(alice)).toEqual([{ key: postKey(alice, 0, 1), amount: POST_PAY }]);
+    } finally {
+      await Promise.all(leaves.splice(0).map((l) => l.dispose()));
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});

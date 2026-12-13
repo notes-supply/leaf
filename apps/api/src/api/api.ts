@@ -32,6 +32,7 @@ import {
   NotYou,
   NoYard,
   OutpostRefused,
+  PostRefused,
   PurchaseRefused,
   Refused,
   RequestRefused,
@@ -82,6 +83,8 @@ import {
   PlayerLeaf,
   PlayShown,
   Png,
+  PostBody,
+  PostDone,
   PresenceBody,
   Present,
   PurchaseBody,
@@ -195,6 +198,11 @@ export class PlayBodyErrors extends HttpApiMiddleware.Service<PlayBodyErrors>()(
 }) {}
 
 export class SittingBodyErrors extends HttpApiMiddleware.Service<SittingBodyErrors>()("leaf/api/SittingBodyErrors", {
+  error: Invalid,
+}) {}
+
+/** Answers a post command whose body is not `{ "from", "to", "n", "action", "box" }` with `invalid_post`. */
+export class PostBodyErrors extends HttpApiMiddleware.Service<PostBodyErrors>()("leaf/api/PostBodyErrors", {
   error: Invalid,
 }) {}
 
@@ -703,6 +711,11 @@ export class GameWorldApi extends HttpApiGroup.make("gameWorld")
     HttpApiEndpoint.post("refund", "/world/refund", { success: RefundTold, error: WorldMissing }),
     HttpApiEndpoint.get("carts", "/world/carts", { success: CartsShown, error: WorldMissing }),
     HttpApiEndpoint.get("towns", "/world/towns", { success: TownsShown, error: WorldMissing }),
+    HttpApiEndpoint.post("post", "/world/post", {
+      payload: PostBody,
+      success: HttpApiSchema.WithHeaders(PostDone, PurseBeside),
+      error: [Invalid, WorldMissing, PostRefused],
+    }).middleware(PostBodyErrors),
     HttpApiEndpoint.get("roads", "/world/roads", { success: RoadsShown, error: WorldMissing }),
     HttpApiEndpoint.post("giveRoad", "/world/roads/:road", {
       params: { road: Schema.String },

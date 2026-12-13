@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
+import { POST_RUNS } from "@sequoia-leaf/core";
 import { fits, yardNeeds } from "@sequoia-leaf/country";
 import { aPage } from "@sequoia-leaf/kit/standin.ts";
 import { readWorld, type Site, STAND } from "@sequoia-leaf/world";
@@ -183,6 +184,20 @@ describe("what the card offers", () => {
     expect(said(502, null)).toBe("Leaf did not answer. Try again.");
   });
 
+  test("only at the square with a home, a passenger for the next town, once per run", () => {
+    const picked = { town: capital.id };
+    const post = { sent: [0], received: [0], riding: null };
+    const here = { ...at(HOME, picked), post };
+    const passenger = (c: Country) => cardOf(c)?.buttons.find((b) => "post" in b.does)?.does;
+    expect(passenger({ ...at(NONE, picked), post })).toBeUndefined();
+    expect(passenger({ ...here, trap: { at: homeSite.node } })).toBeUndefined();
+    expect(passenger(here)).toEqual({ post: { from: 0, to: 1, n: 1 } });
+    expect(passenger({ ...here, post: { ...post, sent: [POST_RUNS] } })).toBeUndefined();
+    const riding = { ...here, post: { ...post, riding: { from: 0, to: 1, n: 1, ms: 10 } } };
+    expect(passenger(riding)).toBeUndefined();
+    expect(cardOf(riding)?.buttons.some((b) => "follow" in b.does)).toBe(true);
+  });
+
   test("a town: its free home sites of all, and Go to the square unless the trap is there", () => {
     const homes = world.sites.filter((s) => s.town === town.id && s.kind === "home").length;
     const c = at(NONE, { town: town.id });
@@ -271,6 +286,8 @@ describe("what the card offers", () => {
         gift: idle,
         land: idle,
         hall: idle,
+        post: idle,
+        follow: idle,
         send: idle,
         back: idle,
         take: idle,
