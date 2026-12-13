@@ -19,10 +19,12 @@ git, kube = gate["git"], gate["kube"]
 # The published image includes the API dependencies, but excludes all tests. Install just
 # the requested sources, using the local rehearsal's entry point on older revisions.
 INSTALL = """
-import { mkdirSync, readdirSync, rmSync, symlinkSync } from "node:fs";
+import { cpSync, mkdirSync, readdirSync, rmSync, symlinkSync } from "node:fs";
 const bytes = Buffer.from(await Bun.stdin.arrayBuffer());
 rmSync("src", { recursive: true, force: true });
 await new Bun.Archive(bytes).extract("src");
+// Keep the first region from the same signed image as the snapshot, even on a map PR.
+cpSync("/app/packages/world/data", "src/packages/world/data", { recursive: true });
 mkdirSync("src/node_modules/@sequoia-leaf", { recursive: true });
 for (const name of readdirSync("src/packages")) {
   symlinkSync("../../packages/" + name, "src/node_modules/@sequoia-leaf/" + name);
@@ -34,11 +36,9 @@ for (const name of ["effect","@effect"]) {
 
 SERVE = """
 import { readdirSync } from "node:fs";
-const [number, port, advance, outposts] = process.argv.slice(1);
-const files = readdirSync("yards").filter(f => f.endsWith(".json")).sort();
-const name = files[Number(number)-1];
-if (!name) process.exit(2);
-const path = "/work/yards/" + name;
+const [port, advance, outposts] = process.argv.slice(1);
+const path = "/work/yards/yard.json";
+const regions = readdirSync("/work/regions").length;
 const F = await import("./src/packages/factory/src/index.ts");
 const R = await import("./src/packages/factory/review/exact.ts");
 const yard = F.FACTORY.decode(R.forgetting(R.yardText(path)), R.landsBeside(path));
@@ -49,8 +49,11 @@ next.at = Date.now();
 // A second revision must see the same input, even after an hour's rehearsal.
 const staged = "/work/yards/current.preview";
 await Bun.write(staged,F.FACTORY.encode(next));
-const server = Bun.spawn(["bun","apps/api/test/play.ts",port,"public"], {
-  cwd: "/work/src", env: {...process.env, LEAF_PREVIEW_YARD:staged, WORLD_OUTPOSTS:outposts, WORLD_OPEN:outposts},
+const claim = {home: await Bun.file("/work/yards/home").json(), outposts: next.outposts.map(o => o.site)};
+await Bun.write("/work/yards/claims", JSON.stringify(claim));
+const server = Bun.spawn(["bun","apps/api/test/play.ts",port,"public",
+  "--world","0","--regions","/work/regions:"+regions], {
+  cwd: "/work/src", env: {...process.env, LEAF_PREVIEW_YARD:staged, WORLD_OUTPOSTS:outposts},
   stdin:"ignore", stdout:"ignore", stderr:"ignore"
 });
 // End this server before the next extraction into the same disposable Job.
@@ -85,7 +88,7 @@ def bundle(sha):
 
 
 @contextmanager
-def opened(pod, sha, yard, hour=False, outposts=False):
+def opened(pod, sha, hour=False, outposts=False):
     """Serve one revision inside the caller's snapshot until the caller closes stdin."""
     payload = bundle(sha)
     with socket.socket() as sock:
@@ -93,7 +96,7 @@ def opened(pod, sha, yard, hour=False, outposts=False):
         port = str(sock.getsockname()[1])
     kube("exec", "-i", pod, "-c", "gate", "--", "bun", "-e", INSTALL, data=payload)
     base = [*gate["KUBE"], "--request-timeout=905s"]
-    cmd = [*base, "exec", "-i", pod, "-c", "gate", "--", "bun", "-e", SERVE, str(yard),
+    cmd = [*base, "exec", "-i", pod, "-c", "gate", "--", "bun", "-e", SERVE,
            port, "hour" if hour else "now", "1" if outposts else "0"]
     server = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     forward = None
@@ -137,8 +140,9 @@ def opened(pod, sha, yard, hour=False, outposts=False):
 def serve(args):
     git("fetch", "--quiet", "origin", "main")
     sha = gate["revision"](args.revision)
-    with gate["session"](seconds=900, cores=2) as pod:
-        with opened(pod, sha, args.yard, args.hour, args.outposts) as (url, server, forward):
+    ordinal = args.yard if args.yard is not None else (0 if args.outposts else 1)
+    with gate["session"](seconds=900, cores=2, preview=ordinal) as pod:
+        with opened(pod, sha, args.hour, args.outposts) as (url, server, forward):
             print(f"{sha[:10]} {url}  (private, 15 min maximum)", flush=True)
             while server.poll() is None and forward.poll() is None:
                 time.sleep(1)
@@ -147,12 +151,12 @@ def serve(args):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("revision")
-    parser.add_argument("--yard", type=int, default=1)
+    parser.add_argument("--yard", type=int, help="exact gate ordinal, default 1 or a settled eligible yard with --outposts")
     parser.add_argument("--hour", action="store_true")
-    parser.add_argument("--outposts", action="store_true")
+    parser.add_argument("--outposts", action="store_true", help="open gates and fund the test purse")
     try:
         args = parser.parse_args()
-        if args.yard < 1:
+        if args.yard is not None and args.yard < 1:
             parser.error("yard ordinals start at 1")
         serve(args)
     except KeyboardInterrupt:

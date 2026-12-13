@@ -5,6 +5,8 @@
  *
  *     bun apps/works/review/outpost-shots.ts <out-dir> [chromium|firefox]
  *
+ * For a private rehearsal without pictures, run `bun apps/works/review/outpost-shots.ts --preview HEAD`.
+ *
  * Two stagings of Tester, each a play server of its own: at tier 7 with Coins (the map marked with the free gates, the
  * nearest gate's card with its take, a gate another member takes through Leaf while its card is up, and the next free
  * gate of its kind), and at tier 7 holding an outpost taken through Leaf (a gate refused for the tier, the outpost's
@@ -391,7 +393,78 @@ async function shoot(
   }
 }
 
+/** Drive the dock tour without keeping pictures or printing any page contents. */
+async function provePreview(revision: string) {
+  const started = Date.now();
+  const preview = Bun.spawn(["./leaf", "preview", revision, "--outposts"], {
+    cwd: repo,
+    stdout: "pipe",
+    stderr: "inherit",
+  });
+  try {
+    const link = await preview.stdout.getReader().read();
+    const [sha, url] = new TextDecoder().decode(link.value).split(" ");
+    if (!url?.startsWith("http://127.0.0.1:")) throw new Error("No private sign-in link");
+    console.log(sha, "link ready in", (Date.now() - started) / 1000, "s");
+
+    const carts = process.env["PREVIEW_CARTS"] === "1";
+    const plan = docking(() => carts);
+    const checks: Record<string, string> = {
+      gate: `(() => {
+        document.addEventListener("click", () => { window.__take = Date.now() }, {once: true, capture: true});
+        return "gate";
+      })()`,
+      "route-card": String.raw`(async () => {
+        const body = await (await fetch("/v1/game/world")).json();
+        if (!body.placed || !Number.isInteger(body.mine) || body.my_outposts.outposts.length !== 1) return "no-claim";
+        const text = document.body.innerText;
+        if (!/Sends to\s*Home/i.test(text)) return "no-route";
+        if (!/Carts\s*[1-9]/i.test(text)) return "no-carts";
+        return "joined-home-" + window.__take;
+      })()`,
+      "carts-on-road": `worksCarts().drawn > 0 ? "carts-drawn" : "no-carts"`,
+    };
+    const actions = [
+      ["size", 1440, 900, 1],
+      ["eval", READY],
+      wait(3_000),
+      ...plan(1440, (name) => ["eval", checks[name] ?? JSON.stringify(name)]),
+    ];
+    const file = join(scratch, "preview.json");
+    writeFileSync(file, JSON.stringify(actions));
+    const child = Bun.spawn([process.execPath, join(repo, "packages/kit/tools/drive.ts"), url, scratch, file], {
+      env: { ...process.env, DRIVE_PORT: String(freePort()), DRIVE_PACED: "1" },
+      stdout: "pipe",
+      stderr: "ignore",
+    });
+    const output = await new Response(child.stdout).text();
+    const clicked = output.match(/"joined-home-(\d+)"/)?.[1];
+    if ((await child.exited) !== 0 || !clicked) {
+      const last = output
+        .match(/"(?:ready|gate|outpost-built|home-docks|dock-card|send-home|joined|no-claim|no-route|no-carts)"/g)
+        ?.at(-1);
+      throw new Error("No verified route. Last step " + (last ?? "sign in"));
+    }
+    console.log(
+      "First click in",
+      (Number(clicked) - started) / 1000,
+      "s. Took a gate and joined a loading dock to Home with carts.",
+    );
+    if (carts) {
+      if (!output.includes('"carts-drawn"')) throw new Error("No carts visible on the road");
+      console.log("Verified carts drawn on the map.");
+    }
+  } finally {
+    preview.kill("SIGINT");
+    await preview.exited;
+  }
+}
+
 mkdirSync(scratch, { recursive: true });
+if (outArg === "--preview") {
+  await provePreview(only || "HEAD");
+  process.exit(0);
+}
 const site = join(scratch, "site");
 console.log("build the pages");
 const built = Bun.spawnSync(["bun", "packages/kit/tools/build-pages.ts", site], {
