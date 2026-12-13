@@ -203,6 +203,12 @@ export interface Wire {
   readonly nodePull: Uint8Array;
   readonly nodeStepped: Uint8Array;
   /**
+   * For each node, the tick (`phase`) its room was last set by a thing it sent that was pulled on into a
+   * joiner, or into a carrier so set itself (`transport/shared.ts`'s `sentAt`): the line behind a joiner
+   * comes up behind what went on into it.
+   */
+  readonly nodePulled: Uint8Array;
+  /**
    * Carriers of one tile faster than a tile a tick (joiners, splitters, sorters, belts of one tile, far
    * mouths that take turns), downstream first, for the end of handing on (`transport/catchup.ts`).
    */

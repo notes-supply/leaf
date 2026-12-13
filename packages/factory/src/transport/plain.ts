@@ -17,7 +17,7 @@ import { farDir, otherMouth, WAY_TURN } from "../tiles.ts";
 import { tunnelOf, type Wire, type Yard } from "../yard.ts";
 import { farOnTurn, farRoom } from "./farline.ts";
 import { clampedProg, clampedSlot, itemWant } from "./line.ts";
-import { clearTunnelSlot, type Delivery, tunnelItem, tunnelProg } from "./shared.ts";
+import { clearTunnelSlot, type Delivery, sentAt, tunnelItem, tunnelProg } from "./shared.ts";
 import { finishTunnel, lockTunnelNode, moveTunnelSlot, stepFarMouth, syncTunnelFromFar } from "./tunnel.ts";
 
 // ---------- carriers of one tile ----------
@@ -33,7 +33,7 @@ function splitOut(
   wire: Wire,
   del: Delivery,
   depth: number,
-): boolean {
+): number {
   const closed = (y.shut[i] ?? 0) | (y.ins[i] ?? 0);
   const land = y.land;
   const first = (y.first[i] ?? 0) - 1;
@@ -41,10 +41,7 @@ function splitOut(
     const outDir = (d + (WAY_TURN[first] ?? 0)) & 3;
     const to = toward(land, i, outDir);
     const side = (outDir + 2) & 3;
-    if (del.accepts(y, to, n, side, wire)) {
-      del.hand(y, to, n, side, over, v, fromWait, wire, depth);
-      return true;
-    }
+    if (del.accepts(y, to, n, side, wire)) return handed(y, to, n, side, over, v, fromWait, wire, del, depth);
   }
   const turn = (y.turn[i] ?? 0) & 3;
   for (let w = 0; w < 3; w++) {
@@ -55,13 +52,30 @@ function splitOut(
     const side = (outDir + 2) & 3;
     if (!del.accepts(y, to, n, side, wire)) continue;
     y.turn[i] = ((y.turn[i] ?? 0) & ~3) | ((way + 1) % 3);
-    del.hand(y, to, n, side, over, v, fromWait, wire, depth);
-    return true;
+    return handed(y, to, n, side, over, v, fromWait, wire, del, depth);
   }
-  return false;
+  return -1;
 }
 
-/** `routeJunction` where nothing merges fast: whether item `n` went out of the single-tile carrier `i`, `over` past its edge. */
+/** Hands item `n` to `to`, which takes it, and says how far past its edge it went there (`sentAt`). */
+function handed(
+  y: Yard,
+  to: number,
+  n: number,
+  side: number,
+  over: number,
+  v: number,
+  fromWait: boolean,
+  wire: Wire,
+  del: Delivery,
+  depth: number,
+): number {
+  const at = sentAt(y, to, over, v, fromWait, wire);
+  del.hand(y, to, n, side, over, v, fromWait, wire, depth);
+  return at;
+}
+
+/** `routeJunction` where nothing merges fast: how far past its edge item `n` went out of the single-tile carrier `i` (`sentAt`), or -1 where it could not go. */
 export function routeOut(
   y: Yard,
   i: number,
@@ -72,7 +86,7 @@ export function routeOut(
   wire: Wire,
   del: Delivery,
   depth: number,
-): boolean {
+): number {
   const k = y.kind[i] ?? NONE;
   const d = y.dir[i] ?? 0;
   if (k === SPLITTER) return splitOut(y, i, d, n, over, v, fromWait, wire, del, depth);
@@ -81,16 +95,12 @@ export function routeOut(
     const outDir = (d + (WAY_TURN[way] ?? 0)) & 3;
     const to = toward(y.land, i, outDir);
     const side = (outDir + 2) & 3;
-    if (!del.accepts(y, to, n, side, wire)) return false;
-    del.hand(y, to, n, side, over, v, fromWait, wire, depth);
-    return true;
+    return del.accepts(y, to, n, side, wire) ? handed(y, to, n, side, over, v, fromWait, wire, del, depth) : -1;
   }
   const outDir = SPANS[k] === 1 && (y.span[i] ?? 0) < 0 ? farDir(y, i) : d;
   const to = toward(y.land, i, outDir);
   const side = (outDir + 2) & 3;
-  if (!del.accepts(y, to, n, side, wire)) return false;
-  del.hand(y, to, n, side, over, v, fromWait, wire, depth);
-  return true;
+  return del.accepts(y, to, n, side, wire) ? handed(y, to, n, side, over, v, fromWait, wire, del, depth) : -1;
 }
 
 /** `passThroughSingle` where nothing merges fast: a thing handed into the carrier of one tile `to` (its node) goes straight on through it. */
@@ -107,7 +117,7 @@ export function passOn(
   del: Delivery,
   depth: number,
 ): boolean {
-  if (!routeOut(y, to, n, over2, v, false, wire, del, depth + 1)) return false;
+  if (routeOut(y, to, n, over2, v, false, wire, del, depth + 1) < 0) return false;
   wire.nodeHeadroom[node] = over2;
   if (over2 < pull) wire.nodePull[node] = over2 > 0 ? over2 : 0;
   if (isFar) syncTunnelFromFar(y, to, false, over2, wire);
@@ -176,7 +186,7 @@ function stepTunnelChain(
     if (n === NONE) continue;
     hadAny = true;
     const p = tunnelProg(y, wayInTile, far, at, span, k);
-    let want = itemWant(k, p, v, limit);
+    let want = itemWant(k, p, v, limit, false);
     if (want >= end) {
       if (exitTunnel(y, wayInTile, far, at, span, k, n, p, out, side, want - end, v, wire, del, turns)) {
         limit = want - ACROSS;

@@ -20,13 +20,16 @@ import {
   type Delivery,
   FEEDS,
   fullBefore,
+  joinerLine,
   LEN_MASK,
   merges,
   MERGING,
   moves,
   owedOf,
   reach,
+  sentAt,
   SINGLES,
+  TOOK_HEAD,
   TOOK_IN,
   TOOK_TAIL,
   tunnelItem,
@@ -131,8 +134,10 @@ function takeCrossing(
   const over = crossingOver(y, src, node, d, wire);
   const waited = lineThing(y, src, node, d, wire, true) >= ACROSS;
   const vFrom = CARRY[y.grade[src] ?? 0] ?? 0;
-  if (node < wire.segCount) takenFromBelt(y, node, d, landsAt(y, to, side, over, vFrom, waited, wire, del), wire, del);
-  else takenFromTunnel(y, src, d, over, wire);
+  if (node < wire.segCount) {
+    const at = landsAt(y, to, side, over, vFrom, waited, wire, del);
+    takenFromBelt(y, node, d, at, waited && at > over && joinerLine(y, to, wire), wire, del);
+  } else takenFromTunnel(y, src, d, over, wire);
   wire.waiting[src] = 0;
   del.hand(y, to, n, side, over, vFrom, waited, wire, depth);
 }
@@ -148,18 +153,25 @@ function landsAt(
   wire: Wire,
   del: Delivery,
 ): number {
-  if (vFrom <= ACROSS) return over;
+  if (vFrom <= ACROSS) return sentAt(y, to, over, vFrom, waited, wire);
   return arrivesAt(y, to, over, vFrom, waited || joins(y, to, wire.nodeOf[to] ?? -1, side, wire, del), wire);
 }
 
-/** Clears the thing `d` places back on the belt (its node) a merge took in; from its first tile, the belt steps as if it had gone on as it stepped, landing `at` past its end, and what feeds it may have room. */
-function takenFromBelt(y: Yard, node: number, d: number, at: number, wire: Wire, del: Delivery): void {
+/**
+ * Clears the thing `d` places back on the belt (its node) a merge took in; from its first tile, the belt
+ * steps as if it had gone on as it stepped, landing `at` past its end, and what feeds it may have room.
+ * Its last, which waited and was `pulled` on into a joiner's line, is marked so (`TOOK_HEAD`).
+ */
+function takenFromBelt(y: Yard, node: number, d: number, at: number, pulled: boolean, wire: Wire, del: Delivery): void {
   const len = (wire.segLen[node] ?? 0) & LEN_MASK;
   const t = wire.segTiles[(wire.segStart[node] ?? 0) + len - 1 - d] ?? 0;
   y.item[t] = NONE;
   y.prog[t] = 0;
   y.via[t] = 0;
-  if (d !== len - 1) return;
+  if (d !== len - 1) {
+    if (d === 0 && pulled) wire.segBlocked[node] = TOOK_HEAD | at;
+    return;
+  }
   wire.segBlocked[node] = TOOK_TAIL | at;
   del.roomBeside(y, t, wire.waiting);
 }
@@ -556,7 +568,7 @@ export function intoMerging(
 ): number {
   comeFirst(y, to, side, over, vFrom, fromWait, wire, del, depth);
   if (!del.accepts(y, to, n, side, wire)) return -1;
-  if (vFrom <= ACROSS) return over;
+  if (vFrom <= ACROSS) return sentAt(y, to, over, vFrom, fromWait, wire);
   return arrivesAt(y, to, over, vFrom, fromWait || joins(y, to, wire.nodeOf[to] ?? -1, side, wire, del), wire);
 }
 

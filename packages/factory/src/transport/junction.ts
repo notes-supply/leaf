@@ -21,6 +21,7 @@ import {
   LOOP_BIT,
   MAX_DEPTH,
   merges,
+  pulledOn,
   SINGLES,
   tunnelItem,
   tunnelProg,
@@ -235,12 +236,14 @@ export function stepJunction(y: Yard, i: number, wire: Wire, del: Delivery): voi
     return;
   }
   const over = next - ACROSS;
-  if (routeOut(y, i, n, over, v, wasWait, wire, del, 0)) {
+  const at = routeOut(y, i, n, over, v, wasWait, wire, del, 0);
+  if (at >= 0) {
     y.item[i] = NONE;
     y.prog[i] = 0;
     y.via[i] = 0;
     del.roomBeside(y, i, wire.waiting);
-    setNode(wire, node, over, over < v ? over : v - 1);
+    setNode(wire, node, at, at < v ? at : v - 1);
+    pulledOn(wire, node, at, over);
     return;
   }
   y.prog[i] = ACROSS;
@@ -275,6 +278,7 @@ function stepJunctionMerging(y: Yard, i: number, wire: Wire, del: Delivery): voi
     y.prog[i] = 0;
     y.via[i] = 0;
     del.roomBeside(y, i, wire.waiting);
+    if (v <= ACROSS) pulledOn(wire, node, at, over);
     opened(y, i, node, at, at < v ? at : v - 1, wire, del);
     return;
   }

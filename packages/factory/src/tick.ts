@@ -381,6 +381,7 @@ function handOn(y: Yard, wire: Wire, waiting: Uint8Array): void {
   wire.phase = (wire.phase + 1) & 255;
   if (wire.phase === 0) {
     wire.nodeStepped.fill(0);
+    wire.nodePulled.fill(0);
     // The stamps of what came in and what is owed this tick, as `nodeStepped`'s (`transport/arrival.ts`).
     wire.nodeIn.fill(0);
     wire.nodeOwed.fill(0);

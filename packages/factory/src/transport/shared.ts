@@ -1,7 +1,7 @@
 /**
  * Shared constants, interfaces, and zero-allocation helpers for the 1D transport-line belt engine.
  */
-import { ACROSS, CARRY, NONE } from "../tables.ts";
+import { ACROSS, CARRY, JOINER, NONE } from "../tables.ts";
 import type { TileList, Wire, Yard } from "../yard.ts";
 
 /** Maximum pass-through hops in one tick: guards pure-junction cycles without limiting real lines. */
@@ -12,6 +12,14 @@ export const MAX_DEPTH = 16;
  * exit keeps room behind it): the belt steps as if that thing had gone on then (`stepSegment`).
  */
 export const TOOK_TAIL = 0x8000;
+/**
+ * Set in `Wire.segBlocked` where a fast carrier took a belt's last thing, which waited at the belt's end,
+ * in before the belt stepped, pulling it on into a joiner's line (`joinerLine`) further than its own move
+ * took it, with where it landed past the end below it: the things that waited behind it come up behind
+ * it as the belt steps (`stepSegment`, `itemWant`), so a line held at a joiner starts again as close
+ * behind as it stood.
+ */
+export const TOOK_HEAD = 0x4000;
 /**
  * Set in `Wire.tunnelBlocked` where a fast carrier took the thing in a tunnel's way-in mouth, the last
  * in it, before the tunnel stepped (`arrival.ts`), with how far past its end it went below it: the
@@ -112,6 +120,7 @@ export interface CompiledTransport {
   readonly nodeHeadroom: Int16Array;
   readonly nodePull: Uint8Array;
   readonly nodeStepped: Uint8Array;
+  readonly nodePulled: Uint8Array;
   readonly fast: TileList;
   readonly waysIn: Uint16Array;
   readonly nodeIn: Uint8Array;
@@ -154,15 +163,41 @@ export function arrivalPos(
 
 /**
  * Where in the carrier `to` a thing handed to it `over` past its edge at `vFrom` comes to by the tick's
- * end, where it came from a carrier faster than a tile a tick and as fast as `to`: as `to` places it
- * (`arrivalPos`), further where it waited and `to` pulls it up behind what went before, and less where
- * `to` holds it back. What handed it keeps room behind it from there; `over` for anything else.
+ * end, where it came from a carrier as fast as `to`, faster than a tile a tick or having waited at its
+ * edge (`sentAt`): as `to` places it (`arrivalPos`), further where it waited and `to` pulls it up behind
+ * what went before, and less where `to` holds it back. What handed it keeps room behind it from there;
+ * `over` for anything else.
  */
 export function arrivesAt(y: Yard, to: number, over: number, vFrom: number, fromWait: boolean, wire: Wire): number {
-  if (vFrom <= ACROSS) return over;
+  if (vFrom <= ACROSS && !fromWait) return over;
   const node = wire.nodeOf.length > 0 ? (wire.nodeOf[to] ?? -1) : -1;
   if (node < 0 || wire.nodeStepped[node] !== wire.phase || (CARRY[y.grade[to] ?? 0] ?? 0) !== vFrom) return over;
   return arrivalPos(over, vFrom, vFrom, fromWait, wire.nodePull[node] ?? 0, wire.nodeHeadroom[node] ?? 0);
+}
+
+/**
+ * How far past its edge a thing a carrier of speed `v` sends into `to` comes to there, where nothing
+ * merges fast or `v` is a tile a tick or slower: one that waited at its edge, going into a joiner or into
+ * a carrier whose own room a joiner set so this tick (`Wire.nodePulled`), as far as `to` pulls it up
+ * behind what went before (`arrivesAt`); else `over`. What sent it keeps room behind it from there
+ * (`pulledOn`), so a line held while its joiner took a thing from a side starts again as close behind as
+ * it stood, as one belt's things do, and carries as much as the belt would.
+ */
+export function sentAt(y: Yard, to: number, over: number, v: number, waited: boolean, wire: Wire): number {
+  return v <= ACROSS && waited && joinerLine(y, to, wire) ? arrivesAt(y, to, over, v, true, wire) : over;
+}
+
+/** Whether `to` is a joiner, or a carrier whose room a joiner's line pulled up this tick (`Wire.nodePulled`). */
+export function joinerLine(y: Yard, to: number, wire: Wire): boolean {
+  if (to < 0) return false;
+  if (y.kind[to] === JOINER) return true;
+  const node = wire.nodeOf.length > 0 ? (wire.nodeOf[to] ?? -1) : -1;
+  return node >= 0 && wire.nodePulled[node] === wire.phase;
+}
+
+/** Marks the carrier (its node) whose thing, sent `over` past its edge by its own move, was pulled on to `at` in a joiner's line (`sentAt`): its room is so pulled up this tick. */
+export function pulledOn(wire: Wire, node: number, at: number, over: number): void {
+  if (node >= 0 && at > over) wire.nodePulled[node] = wire.phase;
 }
 
 /** Where in a carrier of speed `v` a thing comes to by the tick's end, `over` past its edge at `vFrom`, before what is ahead stops it. */
