@@ -183,7 +183,7 @@ export function routeBlocks(x: number, y: number, load: boolean, hands: RouteHan
   return [
     {
       body: d.outpost
-        ? "Not sending anywhere yet. Send to… opens the map: pick another of your yards there."
+        ? "Build a cart dock in the yard you want to send to. Press Send to… and pick that yard on the map."
         : d.yards
           ? "Not sending anywhere yet. Send to… opens the map: pick a town there, or another of your yards."
           : "Not sending anywhere yet. Send to… opens the map: pick a town there.",

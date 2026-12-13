@@ -8,7 +8,7 @@ type Step =
   | ["size", number, number, number?]
   | ["wait", number]
   | ["tap", number, number]
-  | ["tapAt", string]
+  | ["tapAt" | "hoverAt", string]
   | ["down" | "move" | "up", number, number]
   | ["downAt" | "moveAt" | "upAt", string]
   | ["finger", "down" | "move" | "up", string]
@@ -62,6 +62,7 @@ function isStep(v: unknown): v is Step {
       kind === "shot" ||
       kind === "eval" ||
       kind === "tapAt" ||
+      kind === "hoverAt" ||
       kind === "click" ||
       kind === "downAt" ||
       kind === "moveAt" ||
@@ -352,6 +353,11 @@ async function run(step: Step): Promise<void> {
     case "move":
     case "up":
       return mouse(step[0], step[1], step[2]);
+    case "hoverAt": {
+      const { x, y } = await where(step[1]);
+      await send("Input.dispatchMouseEvent", { type: "mouseMoved", x: Math.round(x), y: Math.round(y), buttons: 0 });
+      return;
+    }
     case "downAt":
     case "moveAt":
     case "upAt": {

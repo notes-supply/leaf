@@ -92,7 +92,7 @@ export async function findOutpost(): Promise<string | null> {
     idle: {
       title: "Find an outpost",
       under: "",
-      lines: ["Point at a gate to see what its seams hold and what it costs."],
+      lines: ["Point at a gate to see its seams and price. Press Take on its card to claim it."],
       said: null,
       question: null,
       buttons: [],
@@ -127,7 +127,7 @@ export function takeGate(site: number): string | null {
     if (answer.is === "taken") {
       await again();
       closePick();
-      feed(`The outpost at ${s.name} is yours. Build here to build on it.`, "gold");
+      feed(`The outpost at ${s.name} is yours. Press Build here to start.`, "gold");
       findHooks.show(site);
       return true;
     }

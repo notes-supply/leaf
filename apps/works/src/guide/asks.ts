@@ -51,6 +51,7 @@ import {
   status,
   TICK_MS,
   UNDO_MOST,
+  UNPACKER,
   wayTo,
 } from "@sequoia-leaf/factory";
 import { GRADES } from "@sequoia-leaf/factory/content/machines.ts";
@@ -191,7 +192,7 @@ function townOf(open: Open): number | null {
 const townName = (t: number): string => S.home.towns.names[t] ?? "The town";
 
 /** Whether the yard may send to towns: the loading dock open, and a home in the country that knows of a town. */
-const sends = (): boolean => usable(LOADING) && S.home.towns.names.length > 0;
+const sends = (): boolean => S.world.site === null && usable(LOADING) && S.home.towns.names.length > 0;
 
 /** The highest grade any kind may be built at here. */
 const topGrade = (): number => Math.max(0, ...ALL_KINDS.map((k) => (isGraded(k) ? highest(S.world.open, k) : 0)));
@@ -385,6 +386,26 @@ const outpost: Ask = {
     ],
     show: { outposts: true },
   }),
+};
+
+const loads: Ask = {
+  id: "loads",
+  ask: "bring loads home from my outpost?",
+  has: () => S.home.outposts.length > 0,
+  about: (o) => [LOADING, CARTDOCK, UNPACKER].some((k) => kindOpen(o) === k),
+  opens: () => OUTPOST_TIERS[0] ?? 0,
+  answer: () => {
+    const home = S.world.site === null;
+    const at = home ? tileOf(CARTDOCK) : loadingDock();
+    return {
+      lines: [
+        "Build a cart dock at home and belt its loads into an unpacker.",
+        "At the outpost, belt loads from a gatherer on a seam into a loading dock.",
+        "Press Send to… on the loading dock, pick Home and press Send here.",
+      ],
+      show: at < 0 ? { part: `#dock [data-tool="${home ? CARTDOCK : LOADING}"]` } : { card: at, button: null },
+    };
+  },
 };
 
 const feed: Ask = {
@@ -767,6 +788,7 @@ export const ASKS: readonly Ask[] = [
   full,
   builds,
   outpost,
+  loads,
   feed,
   land,
   ground,

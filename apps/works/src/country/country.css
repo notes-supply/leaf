@@ -77,6 +77,8 @@ body.on-map #power * {
   flex-direction: column;
 }
 @media (min-width: 761px) {
+  /* Reserve the facts card's width before the first hover. Changing it moves the map under the mouse. */
+  .c-picking .c-dock,
   .c-dock:has(.c-goods) {
     width: 22em;
   }
