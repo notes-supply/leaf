@@ -2,16 +2,14 @@
  * slotted brass rail for hatches. The rug, boards and stair runner are all walkable. */
 import { CREAM, GOLD, INK } from "@sequoia-leaf/kit/palette.ts";
 import { ell, R } from "@sequoia-leaf/kit/pix.ts";
-import { type Ctx, makeCanvas, pick, rng } from "@sequoia-leaf/kit/util.ts";
+import { type Ctx, pick, rng } from "@sequoia-leaf/kit/util.ts";
 
+import { backdrop, FOOT, SIDE, TOP } from "../interiors/floor.ts";
 import { TILE } from "./belts.ts";
 import { glow, pendant } from "./clockwork.ts";
 import { loft, rafter } from "./loft.ts";
 import { gear } from "./machines.ts";
 
-export const SIDE = 112;
-export const TOP = 92;
-export const FOOT = 48;
 const oak = ["#975038", "#a0573c", "#ad6142", "#995035", "#b0623a", "#a95c3d"] as const;
 
 function boards(g: Ctx, width: number, height: number, random: () => number) {
@@ -179,10 +177,8 @@ function stair(g: Ctx, mid: number, h: number) {
 export function workfloor(w: number, h: number, seed: number) {
   const width = w * TILE,
     height = h * TILE;
-  const { c, g } = makeCanvas(width + SIDE * 2, height + TOP + FOOT);
+  const { c, g } = backdrop(w, h);
   const random = rng(seed);
-  R(g, 0, 0, c.width, c.height, "#120e1c");
-  g.translate(SIDE, TOP);
   g.save();
   g.beginPath();
   g.rect(0, 0, width, height);

@@ -2,21 +2,20 @@
  * Belts, machines and the member use the same poses as outside. */
 import * as F from "@sequoia-leaf/factory";
 import { lessMotion } from "@sequoia-leaf/kit/dom.ts";
-import { CORAL, CREAM, GOLD } from "@sequoia-leaf/kit/palette.ts";
+import { GOLD } from "@sequoia-leaf/kit/palette.ts";
 import { R } from "@sequoia-leaf/kit/pix.ts";
-import { bake, FOOT_X, FOOT_Y, lookFor, paintSkin, posed } from "@sequoia-leaf/kit/skin.ts";
-import { type Ctx, makeCanvas } from "@sequoia-leaf/kit/util.ts";
+import { write } from "@sequoia-leaf/kit/text.ts";
+import type { Ctx } from "@sequoia-leaf/kit/util.ts";
 
 import { ALONG, marchAt, ride, TILE } from "../art/belts.ts";
 import { clockwork } from "../art/clockwork.ts";
 import { drawHatch, hatch, sill, sparks } from "../art/fittings.ts";
 import type { Art } from "../art/index.ts";
 import { lookOf } from "../art/machines.ts";
-import { SIDE, TOP, workfloor } from "../art/workfloor.ts";
+import { workfloor } from "../art/workfloor.ts";
 import { boxIn, drawnFrom, heldIn, pointersOn } from "../big.ts";
 import type { Character } from "../figure/character.ts";
-import { out } from "../figure/out.ts";
-import { shadeOf, yourLook } from "../figure/you.ts";
+import { corners, grid, surface } from "../interiors/floor.ts";
 import { pageOf } from "../kinds/index.ts";
 import type { Drawn } from "../kinds/kind.ts";
 import { flatBelt } from "../kinds/tunnel.ts";
@@ -28,32 +27,9 @@ export interface Cursor {
   readonly blocked?: boolean;
 }
 
-/** The cross marks come out only while building. */
-function grid(w: number, h: number) {
-  const { c, g } = makeCanvas(w * TILE, h * TILE);
-  for (let x = TILE; x < c.width; x += TILE) {
-    for (let y = TILE; y < c.height; y += TILE) {
-      R(g, x - 1, y, 3, 1, "#ffe9a692");
-      R(g, x, y - 1, 1, 3, "#ffe9a692");
-    }
-  }
-  g.strokeStyle = "#ffcf7e94";
-  g.strokeRect(TILE + 0.5, TILE + 0.5, c.width - 2 * TILE - 1, c.height - 2 * TILE - 1);
-  return c;
-}
-
 function guide(g: Ctx, art: Art, w: number, cursor: Cursor) {
-  const colour = cursor.blocked ? CORAL : GOLD[2];
   for (const i of cursor.tiles) {
-    if (i < 0) continue;
-    const x = (i % w) * TILE,
-      z = Math.floor(i / w) * TILE;
-    R(g, x, z, TILE, TILE, colour + "56");
-    for (const a of [0, 15])
-      for (const b of [0, 15]) {
-        R(g, x + a, z + b, a ? -4 : 4, 1, colour);
-        R(g, x + a, z + b, 1, b ? -4 : 4, colour);
-      }
+    if (i >= 0) corners(g, (i % w) * TILE, Math.floor(i / w) * TILE, cursor.blocked);
   }
   if (!cursor.place) return;
   g.globalAlpha = cursor.blocked ? 0.42 : 0.82;
@@ -79,15 +55,12 @@ function guide(g: Ctx, art: Art, w: number, cursor: Cursor) {
 
 export function painter(art: Art, w: number, h: number, seed: number) {
   const floor = workfloor(w, h, seed);
-  const marks = grid(w, h);
+  const marks = grid(w, h, 1);
   const wheel = clockwork();
   const cat = sill(w * 8);
   const dropping = new Map<number, number>();
   let prize: { x: number; y: number; at: number; item: F.Item } | null = null;
-  const body = out()?.abroad.body ?? yourLook() ?? bake(paintSkin(lookFor("Pipwick")));
-  const { c, g } = makeCanvas(floor.width, floor.height, true);
-  g.translate(SIDE, TOP);
-  const put = (pic: HTMLCanvasElement, x: number, y: number) => g.drawImage(pic, Math.round(x), Math.round(y));
+  const { c, g, put, start, figure } = surface(floor);
   const centre = (pic: HTMLCanvasElement, x: number, y: number) =>
     put(pic, x - (pic.width >> 1), y - (pic.height >> 1));
   let last: F.Yard | null = null;
@@ -143,13 +116,12 @@ export function painter(art: Art, w: number, h: number, seed: number) {
       const y = trial.yard;
       const t = ((y.tick + lead) * F.TICK_MS) / 1000;
       const still = lessMotion();
-      put(floor, -SIDE, -TOP);
+      start();
       wheel(g, w * 8, still ? 0 : t);
       cat.draw(g, now, still);
       if (building) put(marks, 0, 0);
       const steps = marchAt(t);
       const fresh = y !== last;
-      if (fresh) prize = null;
       last = y;
       for (let i = 0; i < y.kind.length; i++) {
         const k = y.kind[i] ?? F.NONE;
@@ -200,15 +172,13 @@ export function painter(art: Art, w: number, h: number, seed: number) {
         page.draw(art, y, at);
         if (page.pointer) pointersOn(art, at, k, false, false);
       }
-      for (const [i, start] of dropping) {
-        const age = (now - start) / 0.38;
+      for (const [i, began] of dropping) {
+        const age = (now - began) / 0.38;
         if (age > 1) dropping.delete(i);
         else sparks(g, (i % w) * TILE + 8, Math.floor(i / w) * TILE + 10, age);
       }
       guide(g, art, w, hover);
-      const pose = posed(body, person.way, person.pose);
-      put(shadeOf(false), person.drawX - 4, person.drawY - 2);
-      if (pose) put(pose, person.drawX - FOOT_X, person.drawY - FOOT_Y - person.lift);
+      figure(person);
       if (prize && now - prize.at < 1.15 && !still) {
         const age = (now - prize.at) / 1.15;
         sparks(g, prize.x, prize.y, age, true);
@@ -216,10 +186,12 @@ export function painter(art: Art, w: number, h: number, seed: number) {
         const x = prize.x,
           v = prize.y - 17 - Math.round(14 * Math.sin(age * Math.PI * 0.65));
         g.globalAlpha = Math.min(1, (1 - age) * 4);
-        R(g, x - 10, v - 10, 20, 20, "#301f2c");
-        R(g, x - 8, v - 11, 16, 22, CREAM);
-        R(g, x - 9, v - 9, 18, 18, GOLD[1]);
-        g.drawImage(item, x - item.width, v - item.height, item.width * 2, item.height * 2);
+        R(g, x - 16, v - 8, 32, 16, "#291b2e");
+        R(g, x - 15, v - 9, 30, 18, "#291b2e");
+        R(g, x - 14, v - 8, 28, 16, GOLD[1]);
+        R(g, x - 13, v - 7, 26, 14, "#302539");
+        g.drawImage(item, x - 12, v - (item.height >> 1));
+        write(g, "+1", x + 1, v - 5, { colour: GOLD[2] });
         g.globalAlpha = 1;
       }
     },

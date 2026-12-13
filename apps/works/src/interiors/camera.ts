@@ -1,10 +1,10 @@
-/** The workshop opens on the line under the windows. The full floor is always
+/** Rooms open on the activity under the windows. The full floor is always
  * one press away. All positions are in the same pixels as the player's feet. */
 import type { Scope } from "@sequoia-leaf/kit/scope.ts";
 import { clamp, type Pt } from "@sequoia-leaf/kit/util.ts";
 
 import { TILE } from "../art/belts.ts";
-import { FOOT, SIDE, TOP } from "../art/workfloor.ts";
+import { FOOT, SIDE, TOP } from "./floor.ts";
 
 const roundDown = (n: number) => Math.floor(n * 4) / 4;
 
@@ -54,7 +54,7 @@ export function camera(life: Scope, stage: HTMLElement, canvas: HTMLCanvasElemen
   life.observe(stage, "size", resize);
   resize();
 
-  function point(e: MouseEvent): Pt {
+  function point(e: Pick<MouseEvent, "clientX" | "clientY">): Pt {
     const bounds = canvas.getBoundingClientRect();
     return { x: (e.clientX - bounds.left) / zoom - SIDE, y: (e.clientY - bounds.top) / zoom - TOP };
   }

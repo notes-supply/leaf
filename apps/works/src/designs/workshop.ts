@@ -4,20 +4,17 @@ import * as F from "@sequoia-leaf/factory";
 import { amount, el, lessMotion, pic, replay } from "@sequoia-leaf/kit/dom.ts";
 import { exact } from "@sequoia-leaf/kit/say.ts";
 import { scope } from "@sequoia-leaf/kit/scope.ts";
-import { clamp, makeCanvas, type Pt } from "@sequoia-leaf/kit/util.ts";
+import { makeCanvas, type Pt } from "@sequoia-leaf/kit/util.ts";
 
 import { TILE } from "../art/belts.ts";
 import { factorySmall } from "../art/factory.ts";
 import { hatch } from "../art/fittings.ts";
 import type { Art } from "../art/index.ts";
-import { Character } from "../figure/character.ts";
-import { squaresOf } from "../figure/way.ts";
-import { letGo } from "../input.ts";
+import { enter, visit, walker } from "../interiors/visit.ts";
 import { yardSfx } from "../sound.ts";
 import { S, toolHooks } from "../state.ts";
 import { button, yardIcon } from "../ui/parts.ts";
 import { doNow } from "../yard.ts";
-import { camera } from "./camera.ts";
 import { finish } from "./finish.ts";
 import { amended, atPiece, beltRun, preview } from "./layout.ts";
 import { type Cursor, painter } from "./room.ts";
@@ -26,7 +23,6 @@ type Tool = "Walk" | "Remove" | "Input" | "Output" | F.Kind;
 const label = (tool: Tool) => (typeof tool === "string" ? tool : (F.KIND_INFO[tool]?.name ?? ""));
 const names = ["East", "South", "West", "North"] as const;
 const gear = F.item("gear");
-const idle = () => undefined;
 
 /** An optional first line, made with the same pieces the member can pick up one at a time. */
 function example(x: number, y: number): F.Piece[] {
@@ -46,7 +42,7 @@ function example(x: number, y: number): F.Piece[] {
 export function workshop(art: Art, original: F.Design | null, returnToYard: (place?: number) => void, from?: Pt): void {
   const { open } = S.world;
   const room = open.designs;
-  if (!room || S.inWorkshop) return;
+  if (!room || S.inInterior) return;
   const tall = !!original && original.h > room.h;
   const size = F.interiorSize(open, tall);
   if (!size) return;
@@ -64,13 +60,7 @@ export function workshop(art: Art, original: F.Design | null, returnToYard: (pla
   const history: F.Piece[][] = [];
   const life = scope();
   const controls = life.turns();
-  letGo();
-  const person = new Character(w * 8 - 52, Math.min(h - 0.5, 11) * TILE, idle, {
-    step: idle,
-    pullUp: idle,
-    bump: idle,
-    aside: idle,
-  });
+  const person = walker(w * 8 - 52, Math.min(h - 0.5, 11) * TILE);
   const view = painter(art, w, h, original ? F.designMark(original) : 43);
   const stage = el("div", "ws-stage", {}, view.c);
   const tally = el("div", "ws-count");
@@ -170,11 +160,6 @@ export function workshop(art: Art, original: F.Design | null, returnToYard: (pla
       yardSfx.undo();
     }
   });
-  const zoomBy = (delta: number, anchor?: Pt) => {
-    lens.zoomBy(delta, anchor);
-    fit.textContent = "Fit";
-    hover = { tiles: [] };
-  };
   const fit = button("wood sm", ["Fit"], () => {
     fit.textContent = lens.toggle() ? "Line" : "Fit";
     hover = { tiles: [] };
@@ -184,9 +169,9 @@ export function workshop(art: Art, original: F.Design | null, returnToYard: (pla
     "div",
     "ws-zoom",
     {},
-    button("wood sm", ["−"], () => zoomBy(-1)),
+    button("wood sm", ["−"], () => lens.zoomBy(-1)),
     fit,
-    button("wood sm", ["+"], () => zoomBy(1)),
+    button("wood sm", ["+"], () => lens.zoomBy(1)),
   );
   const header = el("div", "ws-head", {}, leave, title, readout, price, zooms, save);
   const drawer = button("wood sm", [yardIcon("projects"), "More"], () => {
@@ -208,17 +193,7 @@ export function workshop(art: Art, original: F.Design | null, returnToYard: (pla
     more,
   );
   view.c.setAttribute("aria-label", "Factory floor");
-  // Keep the outside simulation in step, but give its camera, shortcuts and buttons a rest.
-  S.inWorkshop = true;
-  const outside = [...document.body.children].filter((n): n is HTMLElement => n instanceof HTMLElement && !n.inert);
-  for (const n of outside) n.inert = true;
-  life.hold(() => {
-    S.inWorkshop = false;
-    for (const n of outside) n.inert = false;
-  });
-  document.body.append(root);
-  root.focus();
-  life.hold(() => root.remove());
+  enter(life, root);
   function refuse(why: string) {
     hint.textContent = why;
     if (!lessMotion()) replay(hint, "ws-no");
@@ -452,7 +427,6 @@ export function workshop(art: Art, original: F.Design | null, returnToYard: (pla
     options.append(button("sm", ["Done"], () => pick("Walk")));
   }
   refresh();
-  const lens = camera(life, stage, view.c, original ?? { w: 5, h: 4 });
 
   function use({ x, y }: Pt) {
     const yard = trial.yard;
@@ -470,14 +444,14 @@ export function workshop(art: Art, original: F.Design | null, returnToYard: (pla
     if (i < 0) return;
     const was = atPiece(yard, pieces, i);
     if (finishing) {
-      person.goTo(solid, x * TILE + 8, y * TILE + 10, squaresOf(w, h));
+      lens.walk(x, y);
       return;
     }
     if (tool === "Walk") {
       inspect = was;
       refresh();
       if (was) yardSfx.pick();
-      else person.goTo(solid, x * TILE + 8, y * TILE + 10, squaresOf(w, h));
+      else lens.walk(x, y);
       return;
     }
     const p = piece(x, y);
@@ -490,97 +464,53 @@ export function workshop(art: Art, original: F.Design | null, returnToYard: (pla
       else yardSfx.place();
     }
   }
-  let down: { x: number; y: number; start: Pt; id: number; drag: boolean; belt: boolean } | null = null;
-  let last: Pt | null = null;
-  life.on(stage, "pointerdown", (e) => {
-    if (down || e.button !== 0) return;
-    if (!more.hidden) {
+  const lens = visit(life, {
+    w,
+    h,
+    stage,
+    canvas: view.c,
+    person,
+    focus: original ?? { w: 5, h: 4 },
+    solid: () => solid,
+    dismiss() {
+      if (more.hidden) return false;
       closeDrawer();
-      return;
-    }
-    const start = lens.tile(e);
-    const i = F.at(trial.yard, start.x, start.y);
-    const belt = tool === F.BELT && i >= 0 && trial.yard.kind[i] === F.NONE;
-    down = { x: e.clientX, y: e.clientY, start, id: e.pointerId, drag: false, belt };
-    stage.setPointerCapture(e.pointerId);
-    last = null;
-  });
-  const pointAt = (e: PointerEvent) => {
-    const { x, y } = lens.tile(e);
-    if (last && last.x === x && last.y === y) return;
-    last = { x, y };
-    const yard = trial.yard;
-    const i = F.at(yard, x, y);
-    const p = piece(x, y);
-    const was = atPiece(yard, pieces, i);
-    if (down?.drag && down.belt) hover = preview(yard, beltRun(yard, down.start, { x, y }, grade));
-    else if (p) hover = preview(yard, [p], was?.kind === p.kind ? was : undefined);
-    else hover = { tiles: was ? F.tilesOf(yard, [was]) : [], blocked: tool === "Remove" };
-  };
-  life.on(stage, "pointermove", (e) => {
-    if (down && e.pointerId === down.id) {
-      const dx = e.clientX - down.x,
-        dy = e.clientY - down.y;
-      if (Math.hypot(dx, dy) > 6) down.drag = true;
-      if (down.drag && !down.belt) {
-        lens.pan(dx, dy);
-        down.x = e.clientX;
-        down.y = e.clientY;
-        fit.textContent = "Fit";
+      return true;
+    },
+    moved() {
+      fit.textContent = "Fit";
+    },
+    drag(start) {
+      const i = F.at(trial.yard, start.x, start.y);
+      return tool === F.BELT && i >= 0 && trial.yard.kind[i] === F.NONE;
+    },
+    hover(tile, start) {
+      if (!tile) {
         hover = { tiles: [] };
         return;
       }
-    }
-    pointAt(e);
-  });
-  function clearPointer() {
-    down = last = null;
-    hover = { tiles: [] };
-  }
-  life.on(stage, "pointerup", (e) => {
-    if (e.pointerId !== down?.id) return;
-    const pos = lens.point(e);
-    const tile = lens.tile(e);
-    if (down.drag && down.belt && (down.start.x !== tile.x || down.start.y !== tile.y)) {
-      const run = beltRun(trial.yard, down.start, tile, grade);
+      const { x, y } = tile;
+      const yard = trial.yard;
+      const i = F.at(yard, x, y);
+      const p = piece(x, y);
+      const was = atPiece(yard, pieces, i);
+      if (start) hover = preview(yard, beltRun(yard, start, tile, grade));
+      else if (p) hover = preview(yard, [p], was?.kind === p.kind ? was : undefined);
+      else hover = { tiles: was ? F.tilesOf(yard, [was]) : [], blocked: tool === "Remove" };
+    },
+    run(start, tile) {
+      const run = beltRun(trial.yard, start, tile, grade);
       if (!run.length) refuse("There is no clear way for a belt.");
       else if (change([...pieces, ...run], true, run)) yardSfx.belt(run.length);
-    } else if (!down.drag || down.belt) {
+    },
+    tap(tile, pos) {
       if (view.cat.at(pos.x, pos.y)) {
         view.cat.pet(performance.now() / 1000);
         yardSfx.arrive(2);
       } else if (Math.hypot(pos.x - w * 8, pos.y + 40) <= 27) pause.click();
       else use(tile);
-    }
-    clearPointer();
-  });
-  life.on(stage, "pointercancel", clearPointer);
-  life.on(stage, "pointerleave", () => {
-    if (!down) clearPointer();
-  });
-  life.on(
-    stage,
-    "wheel",
-    (e) => {
-      e.preventDefault();
-      zoomBy(-Math.sign(e.deltaY), lens.point(e));
     },
-    { passive: false },
-  );
-  const keys = new Set<string>();
-  const on = (a: string, b: string) => Number(keys.has(a) || keys.has(b));
-  const steering = () =>
-    person.steer(on("d", "arrowright") - on("a", "arrowleft"), on("s", "arrowdown") - on("w", "arrowup"));
-  life.on(
-    window,
-    "keydown",
-    (e) => {
-      e.stopImmediatePropagation();
-      if (e.target instanceof HTMLSelectElement) return;
-      const key = e.key.toLowerCase();
-      keys.add(key);
-      steering();
-      if (e.repeat) return;
+    key(key, e, last) {
       if (finishing) {
         if (key === "escape") leave.click();
         return;
@@ -603,53 +533,35 @@ export function workshop(art: Art, original: F.Design | null, returnToYard: (pla
         undo.click();
       }
     },
-    { capture: true },
-  );
-  life.on(window, "keyup", (e) => {
-    keys.delete(e.key.toLowerCase());
-    steering();
-  });
-  life.on(window, "blur", () => {
-    clearPointer();
-    keys.clear();
-    steering();
-  });
-
-  let previous = performance.now();
-  function frame(now: number): void {
-    const dt = clamp(now - previous, 0, 100);
-    previous = now;
-    if (!paused) lag += dt;
-    if (lag >= F.TICK_MS) {
-      trial.step();
-      lag -= F.TICK_MS;
-      const out = F.ALL_ITEMS.filter((n) => (trial.outs[n] ?? 0) > 0);
-      const key = out.map((n) => [n, trial.outs[n]]).join();
-      if (key !== counted) {
-        counted = key;
-        tally.replaceChildren(
-          ...out.map((n) =>
-            el("span", "ws-yield", { title: F.ITEM_INFO[n]?.name }, pic(art.item(n)), String(trial.outs[n])),
-          ),
-        );
-        if (!greeted) {
-          greeted = true;
-          if (!original) yardSfx.arrive(3);
-          if (!lessMotion()) replay(tally, "ws-first");
+    draw(now, dt) {
+      if (!paused) lag += dt;
+      if (lag >= F.TICK_MS) {
+        trial.step();
+        lag -= F.TICK_MS;
+        const out = F.ALL_ITEMS.filter((n) => (trial.outs[n] ?? 0) > 0);
+        const key = out.map((n) => [n, trial.outs[n]]).join();
+        if (key !== counted) {
+          counted = key;
+          tally.replaceChildren(
+            ...out.map((n) =>
+              el("span", "ws-yield", { title: F.ITEM_INFO[n]?.name }, pic(art.item(n)), String(trial.outs[n])),
+            ),
+          );
+          if (!greeted) {
+            greeted = true;
+            if (!original) yardSfx.arrive(3);
+            if (!lessMotion()) replay(tally, "ws-first");
+          }
         }
       }
-    }
-    person.step(dt / 1000, solid);
-    if (person.moving) lens.follow(person.drawX, person.drawY);
-    view.draw(
-      trial,
-      person,
-      now / 1000,
-      lag / F.TICK_MS,
-      inspect ? { tiles: F.tilesOf(trial.yard, [inspect]) } : hover,
-      tool !== "Walk",
-    );
-    life.frame(frame);
-  }
-  life.frame(frame);
+      view.draw(
+        trial,
+        person,
+        now / 1000,
+        lag / F.TICK_MS,
+        inspect ? { tiles: F.tilesOf(trial.yard, [inspect]) } : hover,
+        tool !== "Walk",
+      );
+    },
+  });
 }

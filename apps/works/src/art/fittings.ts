@@ -120,7 +120,8 @@ export function sill(mid: number) {
   }));
   let x = mid - 61,
     stroked = -Infinity,
-    since = 0;
+    walk = 0,
+    previous = 0;
   return {
     at: (u: number, v: number) => Math.abs(u - x) <= 11 && Math.abs(v + 14) <= 10,
     pet(t: number) {
@@ -135,7 +136,9 @@ export function sill(mid: number) {
           R(g, u, v, 1, 1, Math.sin(t * 2 + m.height) > 0.4 ? "#ffe69ec9" : "#efd39443");
         }
       const love = t - stroked;
-      const round = still ? 0 : (t - since) % 22;
+      if (!still && love >= 1.4) walk += Math.min(0.1, t - previous);
+      previous = t;
+      const round = walk % 22;
       const forward = round > 4 && round < 6,
         back = round > 16 && round < 18;
       const frame = Math.floor(t * 7) % 2;
@@ -150,7 +153,6 @@ export function sill(mid: number) {
         if (round >= 6.5 && round < 15.5) pose = sleep;
       } else {
         pose = blink;
-        since = t;
       }
       const lift = still || love > 0.36 ? 0 : Math.round(Math.sin((love * Math.PI) / 0.36) * 4);
       ell(g, x, -10, 6, 1, "#482631a0");
