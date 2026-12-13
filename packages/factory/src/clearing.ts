@@ -22,7 +22,7 @@ import { goodsIn } from "./kinds/say.ts";
 import { isFilled } from "./orders.ts";
 import { ALL_ITEMS, locked, type Plot } from "./tables.ts";
 import { KIT } from "./wire.ts";
-import { counts, type Yard } from "./yard.ts";
+import { changed, counts, type Yard } from "./yard.ts";
 
 /** Where a plot's clearing stands: none is needed, it is still to clear, it is being cleared, or it is cleared. */
 export type ClearingState = "none" | "to clear" | "clearing" | "cleared";
@@ -174,7 +174,11 @@ export function queueOn(y: Yard): void {
   queueHandsOver(y);
 }
 
-/** The clearing being done is handed over as `handClearing` hands it over, its plot kept for the page to buy (`queueCleared`), and the next lined up that can begin begins. */
+/**
+ * The clearing being done is handed over as `handClearing` hands it over, its plot kept for the page to
+ * buy (`queueCleared`), and the next lined up that can begin begins: what an outpost's house takes changes
+ * with it, so what waited to hand into it is woken (`changed`), as a command's change wakes it.
+ */
 function queueHandsOver(y: Yard): void {
   const c = y.clearing;
   if (!c) return;
@@ -182,10 +186,11 @@ function queueHandsOver(y: Yard): void {
   y.queueCleared.push(c.plot);
   y.clearing = null;
   beginNext(y);
+  changed(y);
 }
 
-/** After a plot is bought: with none being cleared, the next lined up that can begin now (one that waited for that plot) begins. */
-export function queueAfterBuying(y: Yard): void {
+/** After a command that may let a plot lined up begin (a plot bought, a clearing stopped): with none being cleared, the next lined up that can begin now begins. */
+export function queueResumes(y: Yard): void {
   if (y.clearing === null && y.clearQueue.length > 0 && locked(y.open, CLERK) === null) beginNext(y);
 }
 

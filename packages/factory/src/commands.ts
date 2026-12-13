@@ -30,7 +30,7 @@ import {
   lineUp,
   lineUpRefusal,
   QUEUE_MOST,
-  queueAfterBuying,
+  queueResumes,
   stopClearing,
   takeClearing,
 } from "./clearing.ts";
@@ -504,7 +504,7 @@ export const COMMANDS: { readonly [D in Name]: Spec<D> } = {
         const did = buyPlot(y, p, a.price, coins);
         if (!did.ok) return no(did.why);
         // A plot lined up to clear that waited for this one may begin now.
-        queueAfterBuying(y);
+        queueResumes(y);
         return done(priced(y, did.cost, REASON.buyPlot), [
           { kind: LOGGED.worksPlot, data: { plot: a.plot, price: did.cost } },
         ]);
@@ -535,13 +535,15 @@ export const COMMANDS: { readonly [D in Name]: Spec<D> } = {
     refused: "not_cleared",
     read: oneClearing("handClearing"),
     write: writeClearing,
-    act: (y, a, _coins, no) => onPlot(y, a.plot, no, (p) => doneUnless(handClearing(y, p, a.start), no)),
+    act: (y, a, _coins, no) =>
+      onPlot(y, a.plot, no, (p) => doneUnless(handClearing(y, p, a.start), no, () => queueResumes(y))),
   },
   stopClearing: {
     refused: "not_clearing",
     read: oneClearing("stopClearing"),
     write: writeClearing,
-    act: (y, a, _coins, no) => onPlot(y, a.plot, no, (p) => doneUnless(stopClearing(y, p, a.start), no)),
+    act: (y, a, _coins, no) =>
+      onPlot(y, a.plot, no, (p) => doneUnless(stopClearing(y, p, a.start), no, () => queueResumes(y))),
   },
   fell: {
     refused: "cannot_fell",

@@ -97,6 +97,15 @@ describe("the clearing queue", () => {
     expect([y.clearing?.plot, y.clearing?.queued, y.clearQueue]).toEqual([after, true, []]);
   });
 
+  test("a clearing it began stopped by its owner, the next lined up begins", () => {
+    const y = yard();
+    const [a, b] = plotsOf(y).now;
+    if (a === undefined || b === undefined) throw new Error("two plots to clear");
+    expect(lined(y, [a, b])).toBe("done");
+    must(y, { do: "stopClearing", plot: name(a), start: y.clearing?.start });
+    expect([y.clearing?.plot, y.clearing?.queued, y.clearQueue]).toEqual([b, true, []]);
+  });
+
   test("kept and read back mid-queue, it goes on as the one kept; a yard with none keeps no queue", () => {
     const y = yard();
     const [a, b] = plotsOf(y).now;

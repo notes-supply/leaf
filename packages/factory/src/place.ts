@@ -139,6 +139,9 @@ function readOnto(
     const ids = (v: unknown): string[] => (Array.isArray(v) ? v.flatMap((id) => to(id) ?? []) : []);
     rec.plots = ids(rec.plots);
     rec.cleared = ids(rec.cleared);
+    // Its clearing queue too, lined up and handed over (`clearing.ts`): a move keeps what it was told to clear and buy.
+    if (rec.clearQueue !== undefined) rec.clearQueue = ids(rec.clearQueue);
+    if (rec.queueCleared !== undefined) rec.queueCleared = ids(rec.queueCleared);
     const clearing = rec.clearing;
     const plot = isRec(clearing) ? to(clearing.plot) : undefined;
     if (isRec(clearing) && plot !== undefined) rec.clearing = { ...clearing, plot };
