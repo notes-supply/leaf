@@ -29,6 +29,7 @@ import {
   PLOTS,
   power,
   refusal,
+  reopen,
   setFirst,
   setMouth,
   setRecipe,
@@ -428,6 +429,20 @@ describe("the cards of tiers 2 and 3", () => {
       { goal: workshop, stands: "being studied" },
       { goal: goal("brassfolio"), stands: "not begun" },
     ]);
+  });
+
+  test("a plan chest tells how to get Select until the surveyor's chain has been earned", () => {
+    const y = create({ seed: 5, tier: 3 });
+    y.done = [...y.done.filter((g) => g !== goal("chain") && g !== goal("drawing")), goal("planchest")];
+    reopen(y);
+    S.world = y;
+    const plan = "perk:blueprints.3.400";
+    const before = cardKey(plan);
+    expect(printOf(plan)).toMatchObject({ unlock: { says: expect.stringContaining("A surveyor's chain") } });
+    y.done = [...y.done, goal("chain")];
+    reopen(y);
+    expect(cardKey(plan)).not.toBe(before);
+    expect(printOf(plan)).toMatchObject({ unlock: { says: expect.stringContaining("Save") } });
   });
 
   test("of a number, a tool, a tier and what a goal leaves are the rules' own: a number says what it was before", () => {

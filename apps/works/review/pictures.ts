@@ -102,6 +102,12 @@ const scenes: Record<string, Scene> = {
     open: (phone) => `shares.stage(); shares.card(${phone}); shares.open()`,
     visible: ".shr-blocked",
   },
+  plans: {
+    page: "tour",
+    stage: "study",
+    open: () => 'works.close(); works.open("research");',
+    visible: "[data-research=planchest] .gl-what",
+  },
   yard: { page: "works", open: () => "", visible: canvas },
   input: breaker,
   "input-card": breaker,
@@ -243,6 +249,12 @@ async function prepare(base: string, fixture: Scene["stage"] = "mid"): Promise<{
           : gates
             ? F.create({ tier: 7, seed: 3 })
             : staged(fixture === "orders" ? "study" : fixture);
+  if (name === "plans") {
+    yard.done = yard.done.filter((g) => g !== F.goal("chain") && g !== F.goal("drawing"));
+    yard.line = yard.line.filter((g) => g !== F.goal("planchest"));
+    yard.told = yard.done.length;
+    F.reopen(yard);
+  }
   await stage(base, "works", [{ text: F.encode(yard) }]);
   const home = await placeHome(base, world, yard);
   if (fixture === "input") await stage(base, "town", [{ coins: 10_000 }]);
@@ -348,6 +360,21 @@ function steps(view: Scene, at: number, focus = ""): Step[] {
     ["wait", entry === "factory" ? 1600 : standalone ? 300 : 1500],
     ...(name === "notices"
       ? [until('document.querySelector("#banner:not([hidden]),[data-book=notices][data-n]")', "No Outposts notice")]
+      : []),
+    ...(name === "plans"
+      ? [
+          ["eval", `(document.querySelector('[data-research=planchest]').scrollIntoView({block:'center'}),true)`],
+          ["wait", 300],
+          [
+            "tapAt",
+            `(() => {
+            const r = [...document.querySelectorAll('[data-research=planchest] .gl-what')].at(-1).getBoundingClientRect();
+            return {x:r.x+r.width/2,y:r.y+r.height/2};
+          })()`,
+          ],
+          until('document.querySelector(".k-info.pinned")', "Plan chest did not pin"),
+          ["wait", 400],
+        ]
       : []),
     ...(view.stage === "input" ? feedSteps(i === 0) : []),
     ...(view.stage === "bench" ? turnBench() : []),
