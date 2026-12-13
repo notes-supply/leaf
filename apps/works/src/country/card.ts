@@ -199,6 +199,8 @@ export interface Status {
   readonly text: string;
   /** The home's gate, when Go home is offered. */
   readonly goHome: number | null;
+  /** Your outposts' gates the trap may go to, each with its site's name: none where it stands or is going. */
+  readonly goOutposts: readonly { readonly node: number; readonly name: string }[];
 }
 /** A box in tiles. */
 export interface Size {
@@ -267,14 +269,21 @@ export function statusOf(c: Country): Status {
     at === null && "ride" in c.trap
       ? `Riding to ${placeAt(c.world, c.trap.ride.to)}: ${secondsText(secondsLeft(c, c.trap.ride))}.`
       : `At ${placeAt(c.world, at ?? -1)}.`;
-  if (c.homeless === true) return { text: `${where} ${NO_HOME_YET}`, goHome: null };
+  if (c.homeless === true) return { text: `${where} ${NO_HOME_YET}`, goHome: null, goOutposts: [] };
   const home = c.claims.mine === null ? undefined : siteOf(c.world, c.claims.mine);
-  if (home === undefined) return { text: `${where} Press a free site to make it your home.`, goHome: null };
+  if (home === undefined)
+    return { text: `${where} Press a free site to make it your home.`, goHome: null, goOutposts: [] };
   const town = townOf(c.world, home.town)?.name ?? "";
-  const going = "ride" in c.trap && c.trap.ride.to === home.node;
+  // Where the trap stands, or is riding to, it is not offered again.
+  const there = (node: number): boolean => at === node || (at === null && "ride" in c.trap && c.trap.ride.to === node);
+  const goOutposts = (c.outposts?.mine ?? []).flatMap((id) => {
+    const s = siteOf(c.world, id);
+    return s === undefined || there(s.node) ? [] : [{ node: s.node, name: s.name }];
+  });
   return {
     text: `${where} Your home: ${home.name}, ${town}.`,
-    goHome: at === home.node || (at === null && going) ? null : home.node,
+    goHome: there(home.node) ? null : home.node,
+    goOutposts,
   };
 }
 
@@ -362,17 +371,27 @@ export function townLabel(w: World, t: Town): Label {
  * sites and free ones where their boxes have room for their kind's names. Where the gate signs are drawn (`signs`,
  * `signsAt`), they are the sites' names: no site's label.
  */
-export function labelsOf(w: World, claims: Claims, picked: Picked, scale: number, signs: boolean): Label[] {
+export function labelsOf(
+  w: World,
+  claims: Claims,
+  picked: Picked,
+  scale: number,
+  signs: boolean,
+  outposts: readonly number[] = [],
+): Label[] {
   const home = claims.mine === null ? undefined : siteOf(w, claims.mine);
   const named = (s: Site): Label => ({ text: plateOf(s, claims), x: s.x + s.w / 2, y: s.y + s.h / 2 });
   const out = w.towns.map((t) => townLabel(w, t));
   if (signs) return out;
-  if (home) out.push(homeLabel(home, scale));
+  if (home) out.push(yoursLabel(home, scale, "home"));
+  // Your outposts, as your home is: signed at every step of the map, in your words.
+  const yours = outposts.flatMap((id) => siteOf(w, id) ?? []);
+  out.push(...yours.map((s) => yoursLabel(s, scale, "outpost")));
   const pick = picked !== null && "site" in picked ? siteOf(w, picked.site) : undefined;
-  if (pick !== undefined && pick !== home) out.push(named(pick));
+  if (pick !== undefined && pick !== home && !yours.includes(pick)) out.push(named(pick));
   if (scale < PLATES_FROM) return out;
   const held = { has: (site: number): boolean => claimOn(claims, site) !== undefined };
-  const others = w.sites.filter((s) => s !== home && s !== pick);
+  const others = w.sites.filter((s) => s !== home && s !== pick && !yours.includes(s));
   const roomy = (s: Site): Label => {
     const among = held.has(s.id) ? "held" : "free";
     return { text: plateOf(s, claims), x: s.x + s.w / 2, y: s.y + s.h / 2, room: { tiles: s.w, among } };
@@ -382,11 +401,14 @@ export function labelsOf(w: World, claims: Claims, picked: Picked, scale: number
   return out;
 }
 
-/** Your home's label: over its site, else below it, left or right of it; where no site is named, two words on its gold mark. */
-function homeLabel(s: Site, scale: number): Label {
+/**
+ * Your home's label, or an outpost of yours: over its site, else below it, left or right of it; where no site is named,
+ * two words ("Your home", "Your outpost"). An outpost's is kept however crowded the map.
+ */
+function yoursLabel(s: Site, scale: number, what: "home" | "outpost"): Label {
   const [mx, my] = [s.x + s.w / 2, s.y + s.h / 2];
   return {
-    text: scale < PLATES_FROM ? "Your home" : `${s.name}: your home`,
+    text: scale < PLATES_FROM ? `Your ${what}` : `${s.name}: your ${what}`,
     x: mx,
     y: s.y,
     otherwise: [
@@ -394,6 +416,8 @@ function homeLabel(s: Site, scale: number): Label {
       { x: s.x, y: my, way: "left" },
       { x: s.x + s.w, y: my, way: "right" },
     ],
+    // An outpost is placed though every spot is taken: on a narrow map the towns' names would otherwise drop it.
+    ...(what === "outpost" ? { keep: true } : {}),
   };
 }
 
@@ -527,8 +551,13 @@ export function plateOf(site: { readonly id: number; readonly name: string }, cl
   return held === undefined || held.site === claims.mine ? site.name : `${site.name}: ${held.name ?? "a member"}`;
 }
 
-/** What a site's signpost at its gate says: its name, and whose it is where it is held, your own too. */
-export function signOf(site: { readonly id: number; readonly name: string }, claims: Claims): string {
+/** What a site's signpost at its gate says: its name, and whose it is where it is held, your own too; an outpost of yours (`outposts`), that it is yours. */
+export function signOf(
+  site: { readonly id: number; readonly name: string },
+  claims: Claims,
+  outposts: readonly number[] = [],
+): string {
+  if (outposts.includes(site.id)) return `${site.name}: your outpost`;
   const held = claims.claims.find((c) => c.site === site.id);
   return held === undefined ? site.name : `${site.name}: ${held.name ?? "a member"}`;
 }

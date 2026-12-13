@@ -416,6 +416,37 @@ const docking = (withCarts: (w: number) => boolean): Plan => {
 };
 
 /** Each width's run of a plan, the page opened afresh at its size and building on the home. */
+/** Where the visible button whose words begin with `text` is on the screen: the last of them. */
+const buttonAt = (text: string): string =>
+  `(() => { const b = [...document.querySelectorAll("button")].findLast((b) => b.innerText.trim().startsWith(${JSON.stringify(text)}) && b.getBoundingClientRect().width > 0); const r = b.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`;
+
+/**
+ * Tester holding an outpost: the map far out, the outpost signed as the home is; the mouse moved from the map onto Go to
+ * its site in the line and pressed (none on a page from before them, `BEFORE=1`), the trap riding there; and close in,
+ * its signpost.
+ */
+const signedPlan =
+  (outpost: Site): Plan =>
+  (_w, shot) => [
+    ["key", "n"],
+    wait(4_000),
+    shot("map"),
+    ...(process.env.BEFORE === "1"
+      ? []
+      : [
+          ["hoverAt", `({ x: innerWidth / 2, y: innerHeight / 2 })`] as Step,
+          wait(300),
+          ["hoverAt", buttonAt(`Go to ${outpost.name}`)] as Step,
+          wait(500),
+          ["tapAt", buttonAt(`Go to ${outpost.name}`)] as Step,
+          wait(2_500),
+          shot("riding"),
+        ]),
+    does(`worksSeeSite(${outpost.id})`),
+    wait(3_500),
+    shot("near"),
+  ];
+
 const steps = (plan: Plan, w: number, h: number, ratio: number): Step[] => [
   ["size", w, h, ratio],
   [
@@ -539,14 +570,17 @@ if (outArg === "--preview") {
   await provePreview(only || "HEAD");
   process.exit(0);
 }
-const site = join(scratch, "site");
-console.log("build the pages");
-const built = Bun.spawnSync(["bun", "packages/kit/tools/build-pages.ts", site], {
-  cwd: repo,
-  stdout: "pipe",
-  stderr: "pipe",
-});
-if (built.exitCode !== 0) throw new Error(built.stderr.toString().slice(-3000));
+// Pages built elsewhere (`SITE`, another revision's, for a before), or this checkout's.
+const site = process.env.SITE ?? join(scratch, "site");
+if (process.env.SITE === undefined) {
+  console.log("build the pages");
+  const built = Bun.spawnSync(["bun", "packages/kit/tools/build-pages.ts", site], {
+    cwd: repo,
+    stdout: "pipe",
+    stderr: "pipe",
+  });
+  if (built.exitCode !== 0) throw new Error(built.stderr.toString().slice(-3000));
+}
 
 // The gates as Tester's home sees them, nearest first: the nearest shown, the next taken by somebody meanwhile, one held.
 const homeGuess = world.sites.find((s) => s.kind === "home" && s.town === 0);
@@ -609,6 +643,14 @@ if (stagings.has("switch")) {
     },
   );
 }
+if (stagings.has("signed"))
+  await shoot(site, "signed", signedPlan(held), async (base) => {
+    await stage(base, "works", [{ text: TESTER }]);
+    await takeHome(base);
+    await stage(base, "town", [{ coins: 1_000_000 }]);
+    const said = await stage(base, "world", [{ outpost: held.id, price: FIRST }]);
+    if (!isRecord(said) || said.is !== "done") throw new Error(`no outpost taken: ${JSON.stringify(said)}`);
+  });
 if (stagings.has("holding"))
   await shoot(site, "holding", holding(near, held), async (base) => {
     await stage(base, "works", [{ text: TESTER }]);
