@@ -10,6 +10,29 @@
 .sky-link > .k-i {
   margin-left: auto;
 }
+.sky-link > .k-col {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.sky-tour {
+  align-items: center;
+  gap: var(--k-gutter);
+  padding-block: var(--k-gutter);
+}
+.sky-host,
+.sky-rank {
+  display: flex;
+  gap: var(--k-inline-gap);
+  align-items: center;
+}
+.sky-host {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+.sky-rank {
+  color: var(--k-gold-lt);
+  font: var(--f-small);
+}
 .sky-link canvas {
   width: min(30%, 108px);
   height: auto;

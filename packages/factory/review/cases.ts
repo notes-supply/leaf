@@ -71,7 +71,7 @@ export const VERSIONS: Readonly<Record<string, readonly number[]>> = {
     F.SKY_ISLANDS,
   ],
   cells: [F.VERSION, F.CLOCKED, F.SHARES_KEPT, F.BOXES, F.GOODS_STUDIED],
-  standing: [1],
+  standing: [1, 2],
   postcard: [1, 2, 3, 4],
   [LOGGED.worksPlot]: [1],
   [LOGGED.worksOrder]: [1],
@@ -145,10 +145,11 @@ export function watch(seen: Seen, y: F.Yard, kept?: string, read: unknown = mate
   const as = (row: Row): ({ readonly as: string } & Row) | undefined =>
     kept === undefined ? undefined : { as: kept, ...row };
   seen.saw("yard", versionOf(text), pinValue(text, y.land), as({ text, read }));
-  // A standing and a postcard are kept of the full yards alone: they have no branches of their own.
+  // Keep the full yards' standings and postcards, and the standing of a yard with a pinned island.
   const also = (row: Row): ({ readonly as: string } & Row) | undefined => (kept === "full" ? as(row) : undefined);
   const standing = F.FACTORY.standing?.(y);
-  seen.saw("standing", 1, standing, also({ text: JSON.stringify(standing), read: standing }));
+  const rank = { text: JSON.stringify(standing), read: standing };
+  seen.saw("standing", y.sky.show ? 2 : 1, standing, y.sky.show ? as(rank) : also(rank));
   const postcard = F.FACTORY.postcard?.(y);
   const card = postcard?.carts ? 4 : postcard?.home ? 3 : postcard?.sky ? 2 : 1;
   // Read as the town reads it: what is Leaf's alone (its carts) it leaves.
@@ -823,6 +824,10 @@ export function cases(seen: Seen): void {
   sent(sky, { do: "flyIsland", from: 0, cargo: "observatory", price: 1_000_000, launches: 1 });
   sent(sky, { do: "showIsland", island: 1 });
   watch(seen, sky, "sky");
+  sky.launches.ever[F.ANY_ROCKET] = (sky.launches.ever[F.ANY_ROCKET] ?? 0) + 17;
+  sent(sky, { do: "flyIsland", from: 1, cargo: "glasshouse", price: 4_000_000, launches: 5 });
+  sent(sky, { do: "flyIsland", from: 2, cargo: "whale", price: 15_000_000, launches: 12 });
+  watch(seen, sky);
   for (const part of PART_CASES) {
     const { y, read } = partYard(part);
     watch(seen, y, `part-${part.name}`, read);

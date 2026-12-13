@@ -19,6 +19,7 @@ import { RAID_STATS } from "@sequoia-leaf/raid/stats.ts";
 import type { Art } from "../art/index.ts";
 import { toTown } from "./hud.ts";
 import { button, pic, when } from "./parts.ts";
+import { type Tour, tourButton } from "./sky-tour.ts";
 
 /** How often the board is read again while it is open. */
 const EVERY_MS = 60_000;
@@ -61,15 +62,19 @@ function line(r: Row): HTMLElement {
   return row;
 }
 
-export function board(_art: Art, body: HTMLElement): () => void {
+export function board(_art: Art, body: HTMLElement, open: (tour: Tour) => void): () => void {
   let shown: Board | "unread" | null = null;
   let readAt = -Infinity;
   const list = el("div", "board");
   body.append(list);
+  let tour: HTMLButtonElement | null = null;
   const read = async (): Promise<void> => {
     readAt = Date.now();
     const a = await waitingLook(list, ask("/v1/game/play/works/standings"));
     shown = (a.status === 200 ? readBoard(a.body) : null) ?? "unread";
+    tour?.remove();
+    tour = shown === "unread" ? null : tourButton(shown.top, open);
+    if (tour) list.before(tour);
   };
   const draw = when(
     () => `${facesCame()}|${JSON.stringify(shown)}`,

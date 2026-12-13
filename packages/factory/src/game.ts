@@ -13,6 +13,7 @@ import { type Act, type ActOf, COMMANDS, LOCKED, readAct, type Spec } from "./co
 import { keptDesign, landMeasure, measureResult, toMeasure } from "./designs.ts";
 import { type Did, payback, type Turned } from "./did.ts";
 import { after, before, isId } from "./history.ts";
+import { pinnedSky } from "./islands.ts";
 import type { KeptOrder } from "./keptboard.ts";
 import { LAND, type Land } from "./land.ts";
 import { landFromRecord } from "./landrecord.ts";
@@ -268,7 +269,10 @@ export const FACTORY: Game<Yard, Command, View, News, Short, Land> = {
   // The page collects once a minute while the yard is watched, whether or not anybody is; and, with
   // its switch on, hands over each filled order itself, marked so (`auto`).
   chore: (c) => c.do === "collect" || (c.do === "handOver" && c.auto === true),
-  standing: (y) => ({ score: Math.floor((y.sold + y.paid) / MILLI), also: { tier: y.open.tier } }),
+  standing: (y) => ({
+    score: Math.floor((y.sold + y.paid) / MILLI),
+    also: { tier: y.open.tier, ...pinnedSky(y.sky) },
+  }),
   // A model of each capstone the depot has taken in, for the member's camp.
   awards: (y) => capstonesMade(y).map((k) => `model-${k}`),
   // What is waiting at the gate and the Coins in the till, for the town's door and its letter.

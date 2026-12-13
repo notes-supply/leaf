@@ -52,6 +52,14 @@ standing 1
   also
   also.tier
   score
+standing 2
+  also
+  also.skyFarer
+  also.skyGarden
+  also.skyIsland
+  also.skyLookout
+  also.tier
+  score
 works_order 1
   order
   pay

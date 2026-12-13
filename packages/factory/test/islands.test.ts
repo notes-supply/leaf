@@ -110,6 +110,27 @@ describe("Sky Islands", () => {
     expect(F.play(home, flight)).toHaveProperty("refused");
   });
 
+  test("Top yards carries only the chosen island, and takes it down when the pin is cleared", () => {
+    const y = launched(F.create({ tier: 11, seed: 1 }), [96]);
+    const standing = () => F.FACTORY.standing?.(y)?.also ?? {};
+    const original = standing();
+    expect(F.islandOnShow(original)).toBeNull();
+    for (let from = 0; from < 7; from++) {
+      const { lot, price, launches, island } = F.nextFlight(from);
+      const cargo = lot.choices[island - 1]?.id ?? lot.choices[0].id;
+      expect(F.play(y, { ...flight, from, price, launches, cargo })).not.toHaveProperty("refused");
+    }
+    expect(standing()).toEqual(original);
+    for (const island of [2, 1, 3]) {
+      expect(F.play(y, { do: "showIsland", island, tick: 0 })).not.toHaveProperty("refused");
+      const onShow = standing();
+      expect(F.islandOnShow(onShow)).toEqual({ island, parts: F.onIsland(y.sky, island) });
+      expect(F.islandOnShow({ ...onShow, skyGarden: -1 })).toBeNull();
+    }
+    expect(F.play(y, { do: "showIsland", island: 0, tick: 0 })).not.toHaveProperty("refused");
+    expect(standing()).toEqual(original);
+  });
+
   test("unknown cargo and invalid quotes cannot enter a batch", () => {
     for (const bad of [{ from: -1 }, { price: -1 }, { launches: 1.5 }, { cargo: "unknown" }, { cargo: 1 }])
       expect(F.readCommand({ ...flight, ...bad })).toBeNull();

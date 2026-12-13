@@ -32,6 +32,35 @@ export function onIsland(s: Sky, island: number): SkyChoice[] {
   return SKY_LOTS.flatMap((lot, n) => lot.choices.find((c) => c.mark === s.flights[start + n]) ?? []);
 }
 
+/** Top yards carries numbers only. Send just the pinned island's number and its three
+ * permanent letter codes, so the telescope never opens another member's running yard. */
+const MARKS = ["skyLookout", "skyGarden", "skyFarer"] as const;
+export function pinnedSky(s: Sky): Record<string, number> {
+  if (!s.show) return {};
+  const out: Record<string, number> = { skyIsland: s.show };
+  const start = (s.show - 1) * FLIGHTS;
+  for (const [i, key] of MARKS.entries()) {
+    const mark = s.flights[start + i];
+    if (mark) out[key] = mark.charCodeAt(0);
+  }
+  return out;
+}
+
+/** An old board, an unpinned island or cargo this page cannot draw has no stop on the tour. */
+export function islandOnShow(also: Readonly<Record<string, number>>) {
+  const island = also.skyIsland;
+  if (!island || !Number.isSafeInteger(island) || island < 1) return null;
+  const parts: SkyChoice[] = [];
+  for (const [i, key] of MARKS.entries()) {
+    const mark = also[key];
+    if (mark === undefined) continue;
+    const part = SKY_LOTS[i]?.choices.find((c) => c.mark.charCodeAt(0) === mark);
+    if (!part || parts.length !== i) return null;
+    parts.push(part);
+  }
+  return parts.length ? { island, parts } : null;
+}
+
 /** Every paid choice must read. Neither a missing island nor a misplaced cargo may be silently dropped. */
 export function readSky(v: unknown): Sky | null {
   if (typeof v !== "object" || v === null || !("flights" in v) || !("show" in v)) return null;
