@@ -660,31 +660,21 @@ const placesPlan: Plan = (_w, shot) => [
 ];
 
 /**
- * A big staged yard at home, with the mouse: Select taken up, dragged across the view, Remove pressed; then the line over
- * the dock with Select still in hand: its hint, and what Undo would undo, said short (`undo-where.ts`).
+ * A big staged yard at home whose newest entry took a whole yard's pieces away (`clear`): Select taken up with the mouse,
+ * and the line over the dock with its hint and what Undo would stand again, said short (`undo-where.ts`).
  */
-const undoLongPlan: Plan = (w, shot) => {
-  const [left, top, right, bottom] = w < 760 ? [30, 260, w - 30, 600] : [80, 200, w - 260, 640];
-  return [
-    pressExactly("Back to work"),
-    does("worksTownCard(-1)"),
-    wait(300),
-    ["hoverAt", slot("Select")],
-    wait(200),
-    ["tapAt", slot("Select")],
-    wait(600),
-    ["down", left, top],
-    ["move", Math.round((left + right) / 2), Math.round((top + bottom) / 2)],
-    ["move", right, bottom],
-    ["up", right, bottom],
-    wait(1_000),
-    ["hoverAt", buttonAt("Remove")],
-    wait(300),
-    ["tapAt", buttonAt("Remove")],
-    wait(2_000),
-    shot("undo-long"),
-  ];
-};
+const undoLongPlan: Plan = (_w, shot) => [
+  pressExactly("Back to work"),
+  does("worksTownCard(-1)"),
+  wait(300),
+  ["hoverAt", slot("Select")],
+  wait(200),
+  ["tapAt", slot("Select")],
+  wait(1_200),
+  ["hoverAt", "({ x: innerWidth / 2, y: innerHeight / 3 })"],
+  wait(600),
+  shot("undo-long"),
+];
 
 /** A tile the page keeps as `window.__s.<which>[0]`, brought to the middle of the view (clear of a phone's bars), and where it lies on the screen. */
 const seamTile = (which: "seams" | "beds" | "forSale"): string =>
@@ -1058,7 +1048,13 @@ if (stagings.has("places"))
   });
 if (stagings.has("undolong"))
   await shoot(site, "undolong", undoLongPlan, async (base) => {
-    const big = staged("study");
+    const big = staged("large");
+    const cleared = F.play(big, {
+      do: "clear",
+      tiles: F.within(big, 0, 0, big.land.w - 1, big.land.h - 1),
+      tick: big.tick,
+    });
+    if ("refused" in cleared) throw new Error(`no clear: ${cleared.refused}`);
     await stage(base, "works", [{ text: F.encode(big) }]);
     await takeHome(base, undefined, big);
   });
