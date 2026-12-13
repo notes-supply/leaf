@@ -17,7 +17,7 @@ import { type Lane, laneTd } from "../lane.ts";
 import { shapes } from "../shapes.ts";
 import { YardBushes } from "../view/hedge.ts";
 import { TILE } from "./belts.ts";
-import { lie, LYING, patchOf, rawAt } from "./lying.ts";
+import { lie, LYING, type Lying, patchOf, rawAt } from "./lying.ts";
 import { nearFerns, trunkBox, trunkPixel } from "./nature.ts";
 import { DEEP, PAL, tone } from "./pal.ts";
 
@@ -448,9 +448,46 @@ function done<T>(steps: Generator<void, T, undefined>): T {
 /** How wide a section of the ferns along the clearing's near edge is, in art pixels. */
 const FERNS = 128;
 
+// A branch or rock can reach a few pixels over its tile. Leave four pixels on
+// every side, and pack the deposits of one square in a single immutable picture.
+// The painter uploads a picture on its first use, so fill every cut before then.
+const PAD = 4;
+const CUT = TILE + 2 * PAD;
+const BLOCK = 16;
+
+interface DepositPic {
+  readonly c: HTMLCanvasElement;
+  readonly sx: number;
+  readonly sy: number;
+}
+
+const depositPics = new WeakMap<Land, Map<number, DepositPic>>();
+
+function paintBlock(land: Land, pics: Map<number, DepositPic>, tx: number, ty: number): void {
+  const x0 = tx - (tx % BLOCK);
+  const y0 = ty - (ty % BLOCK);
+  const tiles: { x: number; y: number; kind: Lying }[] = [];
+  for (let y = y0; y < Math.min(y0 + BLOCK, land.h); y++)
+    for (let x = x0; x < Math.min(x0 + BLOCK, land.w); x++) {
+      const kind = rawAt(land, y * land.w + x);
+      if (kind) tiles.push({ x, y, kind });
+    }
+
+  const cols = Math.ceil(Math.sqrt(tiles.length));
+  const { c, g } = makeCanvas(cols * CUT, Math.ceil(tiles.length / cols) * CUT);
+  for (const [k, { x, y, kind }] of tiles.entries()) {
+    const sx = (k % cols) * CUT;
+    const sy = Math.floor(k / cols) * CUT;
+    g.setTransform(1, 0, 0, 1, sx + PAD - x * TILE, sy + PAD - y * TILE);
+    lie(g, kind, x, y);
+    pics.set(y * land.w + x, { c, sx, sy });
+  }
+}
+
 /** What stands on a land's floor, drawn a picture at a time over a view (`Ground.drawThings`), clipped to the ground's bounds: no flower on its lane. */
 function thingsOn(land: Land, e: Box, ranks: readonly Trunk[], lane: () => Lane | null): Ground["drawThings"] {
-  const lying = new Map<number, HTMLCanvasElement>();
+  const lying = depositPics.get(land) ?? new Map<number, DepositPic>();
+  depositPics.set(land, lying);
   const standing = new Map<Trunk, HTMLCanvasElement>();
   const ferns: Box = { x: e.x, y: land.h * TILE - 12, w: e.w, h: 70 };
   const fernParts = new Map<number, HTMLCanvasElement>();
@@ -458,13 +495,10 @@ function thingsOn(land: Land, e: Box, ranks: readonly Trunk[], lane: () => Lane 
   const painting = new Map<Trunk, Generator<void, HTMLCanvasElement, undefined>>();
   return (p, view, owned, until) => {
     let whole = true;
-    const lay = (c: HTMLCanvasElement, x: number, y: number): void => {
+    const lay = (c: HTMLCanvasElement, x: number, y: number, sx = 0, sy = 0, w = c.width, h = c.height): void => {
       const [x0, y0] = [Math.max(x, e.x, view.x), Math.max(y, e.y, view.y)];
-      const [x1, y1] = [
-        Math.min(x + c.width, e.x + e.w, view.x + view.w),
-        Math.min(y + c.height, e.y + e.h, view.y + view.h),
-      ];
-      if (x1 > x0 && y1 > y0) p.part(c, x0 - x, y0 - y, x1 - x0, y1 - y0, x0 - view.x, y0 - view.y);
+      const [x1, y1] = [Math.min(x + w, e.x + e.w, view.x + view.w), Math.min(y + h, e.y + e.h, view.y + view.h)];
+      if (x1 > x0 && y1 > y0) p.part(c, sx + x0 - x, sy + y0 - y, x1 - x0, y1 - y0, x0 - view.x, y0 - view.y);
     };
     const t = tilesUnder(land, view);
     if (FLOWER_PICS.length === 0) FLOWER_PICS.push(...FLOWERS.map((rows) => bitmap(rows, PAL)));
@@ -493,13 +527,12 @@ function thingsOn(land: Land, e: Box, ranks: readonly Trunk[], lane: () => Lane 
         if (!d || worn?.[i] === 1) continue;
         let pic = lying.get(i);
         if (pic === undefined) {
-          // A tile's things reach past it: a tile's room each way.
-          const { c, g } = makeCanvas(TILE * 3, TILE * 3);
-          g.translate(TILE - tx * TILE, TILE - ty * TILE);
-          lie(g, d, tx, ty);
-          lying.set(i, (pic = c));
+          paintBlock(land, lying, tx, ty);
+          pic = lying.get(i);
         }
-        lay(pic, (tx - 1) * TILE, (ty - 1) * TILE);
+        if (pic) {
+          lay(pic.c, tx * TILE - PAD, ty * TILE - PAD, pic.sx, pic.sy, CUT, CUT);
+        }
       }
     for (const r of ranks) {
       if (!meets(r, view)) continue;
