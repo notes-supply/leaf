@@ -9,6 +9,7 @@ import type { KeptPiece } from "../cells.ts";
 import type { Yard } from "../yard.ts";
 import { kind, type Words } from "./kind.ts";
 import type { Kit } from "./kit.ts";
+import { secondsTo } from "./launchpad.ts";
 import { as, NO_POWER } from "./say.ts";
 
 /** The power a generator gave last tick, in whole power. */
@@ -20,10 +21,43 @@ function condition(k: Kit, y: Yard, i: number, lit: boolean): number {
   return generatorGives(k, y, i) > 0 ? as("giving") : as("cold", true);
 }
 
+/**
+ * Whether the generator on tile `i` took more heat last tick than its reactors make, from what they had stored: how
+ * many ticks the store lasts at that rate, and the power it gives after, what they make up to what it takes. Null
+ * when it does not. The tick's own lists say who touches whom and which neighbours burn (`Wire.heat`); where another
+ * generator shares a reactor, the store runs down sooner than this says.
+ */
+function fromStore(k: Kit, y: Yard, i: number, took: number): { ticks: number; after: number } | null {
+  const heat = y.wire?.heat;
+  const g = heat ? heat.generators.indexOf(i) : -1;
+  if (!heat || g < 0) return null;
+  const info = k.REACTOR_INFO;
+  let stored = 0;
+  let made = 0;
+  for (let f = heat.fromAt[g] ?? 0; f < (heat.fromAt[g + 1] ?? 0); f++) {
+    const at = heat.from[f] ?? 0;
+    const row = k.holderOf(y, heat.reactors[at] ?? 0);
+    stored += y.holders.fuel[row] ?? 0;
+    // One with its rod alight makes heat again as soon as it has room: one full waits a tick with it.
+    if ((y.holders.work[row] ?? 0) === 0) continue;
+    let alongside = 0;
+    for (let n = heat.nearAt[at] ?? 0; n < (heat.nearAt[at + 1] ?? 0); n++)
+      alongside += heat.burns[heat.near[n] ?? 0] ?? 0;
+    made += info.heat * (1 + Math.min(info.neighbours, alongside));
+  }
+  if (stored === 0 || took <= made) return null;
+  return { ticks: Math.ceil(stored / (took - made)), after: Math.min(made, info.takes) * info.unit };
+}
+
 function words(k: Kit, y: Yard, i: number, state: string): Words {
   if (state === "unpowered") return { line: NO_POWER };
   const gives = generatorGives(k, y, i);
-  return { line: gives > 0 ? `Making ${num(gives)} power.` : "No reactor beside it gives heat." };
+  if (gives === 0) return { line: "No reactor beside it gives heat." };
+  // Heat a reactor stored while nothing took it runs out: the card counts it down, so the drop is no surprise.
+  const store = fromStore(k, y, i, gives / k.REACTOR_INFO.unit);
+  if (store === null) return { line: `Making ${num(gives)} power.` };
+  const after = store.after === 0 ? "none" : num(store.after);
+  return { line: `Making ${num(gives)} power from stored heat: ${secondsTo(store.ticks)} left, then ${after}.` };
 }
 
 /** A kept generator: the heat it took last tick. */

@@ -94,6 +94,24 @@ describe("a reactor", () => {
     expect([gives(y, g), line(y, cool)]).toEqual([[1000], "Burning a fuel rod."]);
   });
 
+  test("a generator laid by one running hot gives out its stored heat, counting it down, then what it makes", () => {
+    const y = reactorYard();
+    const r = put(y, "reactor", 10, 10, 0);
+    fuel(y, r, 2);
+    run(y, 200);
+    const g = put(y, "generator", 12, 10, 1);
+    run(y, 1);
+    // 240 stored, 6 taken a tick: 234 left, then 4 a tick over what the rod makes, 59 ticks.
+    expect([gives(y, g), line(y, g)]).toEqual([
+      [3000],
+      "Making 3,000 power from stored heat: 6 seconds left, then 1,000.",
+    ]);
+    run(y, 30);
+    expect(line(y, g)).toBe("Making 3,000 power from stored heat: 3 seconds left, then 1,000.");
+    run(y, 30);
+    expect([gives(y, g), line(y, g)]).toEqual([[1000], "Making 1,000 power."]);
+  });
+
   test("begins no rod while it holds two spent rods, and says so", () => {
     const y = reactorYard();
     const r = put(y, "reactor", 10, 10, 0);
