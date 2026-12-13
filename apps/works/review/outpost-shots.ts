@@ -647,6 +647,18 @@ const hatsPlan: Plan = (_w, shot) => [
   ...[0, 1, 2].flatMap((n): Step[] => [does(depositTile(n)), wait(1_500), shot(`gatherer-${n}`)]),
 ];
 
+/** Tester at home, a tier 7 yard past the plan room: the mouse onto the Select slot and pressed, and the places for blueprints in the line. */
+const placesPlan: Plan = (_w, shot) => [
+  pressExactly("Back to work"),
+  does("worksTownCard(-1)"),
+  wait(300),
+  ["hoverAt", slot("Select")],
+  wait(300),
+  ["tapAt", slot("Select")],
+  wait(1_500),
+  shot("places"),
+];
+
 /** A tile the page keeps as `window.__s.<which>[0]`, brought to the middle of the view (clear of a phone's bars), and where it lies on the screen. */
 const seamTile = (which: "seams" | "beds" | "forSale"): string =>
   `(() => { const t = window.__s.${which}[0]; return worksYardTileAt(t.x, t.y); })()`;
@@ -1011,6 +1023,11 @@ if (stagings.has("hats"))
     await stage(base, "works", [{ text: TESTER }]);
     await takeHome(base);
     await stage(base, "town", [{ coins: 1_000_000 }]);
+  });
+if (stagings.has("places"))
+  await shoot(site, "places", placesPlan, async (base) => {
+    await stage(base, "works", [{ text: TESTER }]);
+    await takeHome(base);
   });
 if (stagings.has("holding"))
   await shoot(site, "holding", holding(near, held), async (base) => {

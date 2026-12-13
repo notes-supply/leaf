@@ -198,6 +198,13 @@ async function sendBack(j: Journey): Promise<void> {
   await j.until("destination map closed", "!win.worksPicking().open");
 }
 
+/** Select taken up: the line over the dock shows a place for each blueprint the yard may keep, the plan room's twelve; put down again. */
+async function blueprintPlaces(j: Journey): Promise<void> {
+  await j.press("Select", `document.querySelector('#dock [aria-label="Select"]')`);
+  await j.until("the twelve places", 'document.querySelectorAll("#hand .places > .place").length === 12');
+  await j.input("key", "Escape");
+}
+
 async function map(j: Journey, n = false): Promise<void> {
   if (n) await j.input("key", "n");
   else await j.press("Map");
@@ -1140,6 +1147,7 @@ const visits = {
       ["The map again, as it first opens", () => map(j)],
       ["Press the middle of a town's sign", () => townSign(j)],
       ["Back to the yard from the map", () => returnToYard(j)],
+      ["Select shows the plan room's twelve places", () => blueprintPlaces(j)],
     ]),
   post: (j: Journey) =>
     j.rows([

@@ -13,7 +13,7 @@ const STEPS: readonly (readonly [string, F.Numbered | "blueprints", number])[] =
   ["warmhats", "stops", 7],
   ["testfiring", "reach", 180],
   ["launch", "crate", 3072],
-  ["moonlumps", "blueprints", 16],
+  ["moonlumps", "blueprints", 24],
   ["skyroad", "away", 54],
   ["steelfolios", "stops", 8],
   ["bridge", "stops", 9],
@@ -63,7 +63,7 @@ describe("tier 8 and 9's works unlock a step further", () => {
       done("skyroad"),
     ]).toEqual([21, true, false]);
     const o = y.open;
-    expect([o.stops, o.reach, o.crate, o.blueprints, o.away / 36_000]).toEqual([7, 180, 3072, 16, 48]);
+    expect([o.stops, o.reach, o.crate, o.blueprints, o.away / 36_000]).toEqual([7, 180, 3072, 24, 48]);
     // Read back again, it is the same yard.
     const again = F.decode(F.encode(y), y.land);
     expect(again && F.check(again)).toBe(F.check(y));

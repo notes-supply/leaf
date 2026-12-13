@@ -131,7 +131,8 @@ export const TIER_8: readonly NodeInfo[] = [
     say: "Greg has heard there are shiny lumps on the moon. Greg has packed.",
     want: { rocket: 5 },
     pay: 500000,
-    unlocks: { blueprints: { count: 16, pieces: 1200, w: 40, h: 30 } },
+    // A step past the plan archive's sixteen (13-12).
+    unlocks: { blueprints: { count: 24, pieces: 1200, w: 40, h: 30 } },
     gift: { id: "moon-lump", line: "A shiny lump from the moon sits on Greg's shelf." },
   },
   {
