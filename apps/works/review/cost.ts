@@ -16,6 +16,8 @@
  * ground and sites together (land), then all map draws. --detail excludes land and varies each
  * overlay, then excludes ground and varies each site pass. Knockouts read one pixel back per frame
  * to count completed draws with an uncapped software renderer. Use for attribution only.
+ * At --px 16, --knockout measures the near yard after six seconds for the floor to settle.
+ * Add --detail to separate the layers of the floor, standing pieces and lamplight.
  * --drawn with --px uses the same one-pixel readback on the unmodified page, with both A/A
  * launches. Compare like with like. This includes the readback and prevents frames queuing up.
  * --patch <file> applies a local git diff to the measured ref. Both controls must use the same diff.
@@ -100,7 +102,7 @@ if (
   (values.detail && !values.knockout) ||
   (values.drawn && (!values.px || values.profile || values.gc)) ||
   (values.knockout &&
-    (scene !== "door-zoom" || Number(values.px) !== 4 || values.gc || values.profile || values.shots)) ||
+    (scene !== "door-zoom" || ![4, 16].includes(Number(values.px)) || values.gc || values.profile || values.shots)) ||
   !(Number.isInteger(width) && width > 0) ||
   !(Number.isInteger(height) && height > 0) ||
   !ref ||
@@ -157,7 +159,8 @@ function checkHold(): void {
   if (scene === "door" && values.shots) waits += 500 + 400 + 1200 + settle;
   if (values.tiles) waits += from ? 16000 : 8000;
   if (values.knockout) {
-    views = omissionsFor(!!values.detail).length;
+    views = omissionsFor(!!values.detail, Number(values.px)).length;
+    if (Number(values.px) === 16) waits += 6000;
     waits += views * 600;
   } else if ((zoom || scene === "all") && !values.px) {
     const w = width * Number(values.dpr);
@@ -273,6 +276,7 @@ function steps(visit: string, country: boolean): unknown[][] {
         `${frame}out(${JSON.stringify(only)},${Boolean(values.drawn || values.knockout)},${Boolean(values.tiles)},${from}).then(next => window.toMeasure = next)`,
       );
       if (omissions.length) {
+        if (only === 16) list.push(["wait", 6000]);
         for (const stage of omissions) {
           ev(`(document.querySelector('.door-frame').focus(), ${frame}omit("${stage}"))`);
           ev(`${frame}measure("${stage}",${ms})`);
@@ -765,7 +769,7 @@ async function measure(population: 1 | 10 | "stress"): Promise<void> {
       copyFileSync(join(root, builder), join(tree, builder));
       if (zoom) await splitMapLaps();
     }
-    if (values.knockout) omissions.push(...stages(tree, Boolean(values.detail)));
+    if (values.knockout) omissions.push(...stages(tree, Boolean(values.detail), Number(values.px)));
     if (values.tiles) {
       // Check the draw itself. The camera can be at the right scale for seconds before the map
       // stops drawing live. The hook exists only in this temporary staging tree.
