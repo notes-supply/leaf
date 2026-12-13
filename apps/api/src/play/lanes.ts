@@ -33,6 +33,8 @@ export const storedCopy = (stored: Stored, held: Held, at: number): Copy => ({
 });
 
 export interface Job {
+  action?: string;
+  ticks?: () => { asked: number; done: number };
   readonly kind: Kind;
   readonly lane: Lane;
   readonly seq: number;
@@ -60,6 +62,7 @@ export interface Lane {
 }
 
 export interface Progress {
+  text?: string;
   readonly id: number;
   from: number | null;
   at: number;

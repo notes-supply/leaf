@@ -21,7 +21,8 @@ import {
 } from "@sequoia-leaf/core";
 import { rulesVersions } from "@sequoia-leaf/core/build/rules.ts" with { type: "macro" };
 import { CRITTERS, CRITTERS_VERSION } from "@sequoia-leaf/critters";
-import { FACTORY } from "@sequoia-leaf/factory/game.ts";
+import { stillAt } from "@sequoia-leaf/factory/clock.ts";
+import { clockOf, FACTORY, LEAD } from "@sequoia-leaf/factory/game.ts";
 import { keptLater } from "@sequoia-leaf/factory/later.ts";
 import { PULLS, PULLS_VERSION, readStaffCommand } from "@sequoia-leaf/pulls";
 import { RAID, TABLE_VERSION } from "@sequoia-leaf/raid/game.ts";
@@ -54,6 +55,7 @@ export interface Opened {
 }
 
 export interface Held {
+  readonly ticks?: (now: number, raw?: unknown) => () => { asked: number; done: number };
   readonly run: (ctx: Ctx, more: () => boolean, command?: unknown) => boolean;
   readonly open: (ctx: Ctx) => Opened;
   readonly unposted: () => string | null;
@@ -73,7 +75,7 @@ export interface Played<Deal = never, Made = unknown> {
   // The version of its rules Leaf runs (core's `rulesVersion`), made as Leaf started: every answer says it, for the page to check its own.
   readonly rules: string;
   readonly create: (ctx: Ctx) => string;
-  readonly reads: (command: unknown) => boolean;
+  readonly action: (command: unknown) => string | null;
   readonly chore: (command: unknown) => boolean;
   // The records stored text names: the bodies of all of them are given to `read` and `still`, whatever is kept read, so
   // that whether a read succeeds never hangs on what was read before it.
@@ -140,6 +142,7 @@ const NO_BODIES: Bodies = new Map();
 const RECORDS_KEPT = 64;
 
 export interface PlayedWith<State, Command> {
+  readonly ticks?: (state: State, now: number, command: Command | null) => () => { asked: number; done: number };
   readonly room?: (player: PlayerId) => string | null;
   readonly showsDoors?: boolean;
   readonly staff?: (raw: unknown) => Command | null;
@@ -166,7 +169,14 @@ const choreOf = <Command>(game: { readonly chore?: (command: Command) => boolean
 
 export function played<State, Command, View, Note, Short, Rec, Deal = never, Made = never>(
   game: Game<State, Command, View, Note, Short, Rec, Deal, Made>,
-  { room = () => null, showsDoors = false, staff = () => null, copy, homed = false }: PlayedWith<State, Command> = {},
+  {
+    room = () => null,
+    showsDoors = false,
+    staff = () => null,
+    copy,
+    homed = false,
+    ticks,
+  }: PlayedWith<State, Command> = {},
 ): Played<Deal, Made> {
   const commandOf = readerOf((raw) => game.command(raw), staff);
   const needs = (text: string): readonly string[] => game.needs?.(text) ?? [];
@@ -235,6 +245,7 @@ export function played<State, Command, View, Note, Short, Rec, Deal = never, Mad
       awards: () => game.awards?.(current()) ?? [],
     };
     const holding: Held = {
+      ...(ticks ? { ticks: (now: number, raw?: unknown) => ticks(state, now, commandOf(raw)) } : {}),
       run: (ctx, more, raw) => game.tend?.(current(), ctx, more, commandOf(raw) ?? undefined) ?? false,
       open: (ctx) => {
         state = game.advance(current(), ctx);
@@ -276,7 +287,12 @@ export function played<State, Command, View, Note, Short, Rec, Deal = never, Mad
     id: game.id,
     rules: RULES[game.id],
     create: (ctx) => game.encode(game.create(ctx)),
-    reads: (command) => commandOf(command) !== null,
+    action: (raw) => {
+      // Only a discriminant from the game's decoder, never a field from the request.
+      const command = commandOf(raw);
+      if (command === null) return null;
+      return typeof command === "object" && "do" in command && typeof command.do === "string" ? command.do : "command";
+    },
     chore: (raw) => choreOf(game, commandOf(raw)),
     needs,
     read: (text, postcard, bodies = NO_BODIES) => {
@@ -372,6 +388,12 @@ export const GAMES: Readonly<Record<GameId, Played>> = {
     {
       room: (player) => visitRoom("works", player),
       copy: copyYard,
+      ticks: (yard, now, command) => {
+        const from = yard.tick;
+        const clock = clockOf(yard, now);
+        const target = command ? Math.min(command.tick, clock + LEAD) : clock - LEAD;
+        return () => ({ asked: Math.max(0, Math.min(stillAt(yard), target) - from), done: yard.tick - from });
+      },
       homed: true,
     },
   ),

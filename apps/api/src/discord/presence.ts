@@ -1,4 +1,6 @@
 // A close code Discord never takes the bot back after stops it for good: Discord allows 1,000 identifies a day, so it never loops on one.
+import { Buffer } from "node:buffer";
+
 import {
   Clock,
   Data,
@@ -17,6 +19,7 @@ import {
 import { Socket } from "effect/socket";
 
 import { AppConfig } from "../config.ts";
+import { MemoryWatch } from "../memory.ts";
 import { Interactions } from "./interactions.ts";
 
 export const GATEWAY = new URL("wss://gateway.discord.gg");
@@ -160,11 +163,22 @@ const hold = (
       }
     };
 
+    const watch = yield* MemoryWatch;
+    const received = { since: performance.now(), frames: 0, bytes: 0 };
+    if (watch) watch.gateway = received;
     const listen = Effect.forever(
       Effect.flatMap(pull, (texts) =>
-        Effect.forEach(texts, (text) => Option.match(readFrame(text), { onNone: () => Effect.void, onSome: take }), {
-          discard: true,
-        }),
+        Effect.forEach(
+          texts,
+          (text) => {
+            received.frames++;
+            received.bytes += typeof text === "string" ? Buffer.byteLength(text) : text.byteLength;
+            return Option.match(readFrame(text), { onNone: () => Effect.void, onSome: take });
+          },
+          {
+            discard: true,
+          },
+        ),
       ),
     );
     const keep = Effect.gen(function* () {
@@ -178,7 +192,12 @@ const hold = (
       );
       return yield* heartbeats(interval, acked, beat);
     });
-    return yield* Effect.raceFirst(listen, keep);
+    return yield* Effect.ensuring(
+      Effect.raceFirst(listen, keep),
+      Effect.sync(() => {
+        if (watch?.gateway === received) watch.gateway = null;
+      }),
+    );
   });
 
 const opened = (

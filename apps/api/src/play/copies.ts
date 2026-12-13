@@ -1,3 +1,5 @@
+import { Buffer } from "node:buffer";
+
 // A copy is in here or in its lane, never both: one job at a time has it.
 export class Copies<C extends { readonly text: string }> {
   readonly #copies = new Map<string, C>();
@@ -26,5 +28,13 @@ export class Copies<C extends { readonly text: string }> {
   }
   get bytes(): number {
     return this.#bytes;
+  }
+  get size(): number {
+    return this.#copies.size;
+  }
+  get textBytes(): number {
+    let n = 0;
+    for (const copy of this.#copies.values()) n += Buffer.byteLength(copy.text);
+    return n;
   }
 }

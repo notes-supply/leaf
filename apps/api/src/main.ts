@@ -5,6 +5,7 @@ import { serveLeaf, Services } from "./app.ts";
 import { AppConfig } from "./config.ts";
 import { BotPresence } from "./discord/presence.ts";
 import { EveryMinute, Startup } from "./jobs.ts";
+import { MemoryLive } from "./memory.ts";
 import { MetricsListener, RuntimeMetrics } from "./metrics.ts";
 import { Stop } from "./stop.ts";
 
@@ -27,6 +28,7 @@ Layer.mergeAll(
   ),
 ).pipe(
   Layer.provide(Stop.begins("services").pipe(Layer.provideMerge(Services))),
+  Layer.provide(MemoryLive),
   Layer.provide(Stop.layer({ deadline: "2 seconds", overdue: Effect.sync(() => process.exit(1)) })),
   Layer.provide(Logger.layer([Logger.consoleJson])),
   Layer.provide(Layer.succeed(Metric.MetricRegistry)(new Map())),
