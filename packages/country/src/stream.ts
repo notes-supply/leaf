@@ -105,7 +105,7 @@ export function poolsFor(
   side: () => Uint8Array,
 ): number {
   const may = mayOf(on, g);
-  const near = new Int32Array(4);
+  const near = [0, 0, 0, 0];
   const bank = (i: number): boolean =>
     on.water[i] === 0 && besideOf(i, g.w, g.h, near).some((j) => j >= 0 && on.water[j] === 1);
   // Banks on the yard's side, reached without crossing the stream, as a waterwheel there is built.

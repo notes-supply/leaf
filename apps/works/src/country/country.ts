@@ -113,6 +113,9 @@ function barOf(bar: { readonly done: number; readonly of: number }): HTMLElement
 const stat = (label: string | Text, value: string | Text): HTMLElement =>
   el("div", "k-info-stat", {}, el("span", "k-label", {}, label), el("b", "", {}, value));
 
+const freeHomes = (homes: NonNullable<Card["town"]>["homes"]): HTMLElement =>
+  stat("Homes free", `${whole(homes.free)} of ${whole(homes.of)}`);
+
 /** Keep the same two counts in the same columns across all the goods, including ones you haven't sent yet. */
 function townRows(
   town: NonNullable<Card["town"]>,
@@ -120,11 +123,9 @@ function townRows(
   travel: HTMLElement,
 ): HTMLElement[] {
   const { homes, order } = town;
-  const last = el("div", "c-pair", {}, stat("Homes free", `${whole(homes.free)} of ${whole(homes.of)}`), travel);
-  const post = town.post
-    ? postRows(town.post, town.away === 0 && (!town.post.route?.carrying || town.post.route.destination))
-    : [];
-  if (!order) return [...post, last];
+  const last = () => el("div", "c-pair", {}, freeHomes(homes), travel);
+  const here = town.away === 0 && (!town.post?.route?.carrying || town.post.route.destination);
+  if (!order) return town.post ? postRows(town.post, here) : [last()];
   const { n, members, filled, goods, pay, anyone, share, next } = order;
   const progress = el("div", "c-goods");
   for (const g of goods) {
@@ -196,7 +197,7 @@ function townRows(
       ),
     );
   rows.push(el("p", "k-read", {}, "Send it by cart from a loading dock."));
-  if (!town.post) return [...rows, last];
+  if (!town.post) return [...rows, last()];
   const fold = el(
     "details",
     "c-orders",
@@ -215,7 +216,7 @@ function townRows(
       ),
     ),
   );
-  return [...post, fold, last];
+  return postRows(town.post, here, fold);
 }
 
 /** On a crowded map the post is reachable without aiming at a small square. */
@@ -365,6 +366,7 @@ export function countryUi(root: HTMLElement, out: CountryOut): { draw(s: Shown):
               )
             : null,
         ),
+        ...(card.town?.post ? card.buttons.filter((b) => "hall" in b.does).map(button) : []),
         el(
           "button",
           "k-btn icon sm slate",
@@ -454,10 +456,10 @@ export function countryUi(root: HTMLElement, out: CountryOut): { draw(s: Shown):
         el("span", "k-read c-said", {}, status.text),
         ...postButtons(s, out),
         ...home,
-        // With no yard yet there is none to go back to.
-        ...(s.first === true
-          ? []
-          : [el("button", "k-btn sm wood", { type: "button", onclick: () => out.yard() }, "Yard")]),
+        // Back to the yard is the corner's Yard, where Map was (`wired.ts`); a yard on no site has no Map there.
+        ...(s.homeless === true
+          ? [el("button", "k-btn sm wood", { type: "button", onclick: () => out.yard() }, "Yard")]
+          : []),
         // On a narrow screen the key opens from here, so that it covers none of the map till asked (`country.css`).
         el(
           "button",
@@ -501,9 +503,23 @@ export function countryUi(root: HTMLElement, out: CountryOut): { draw(s: Shown):
     }
     // A claims or board response between down and up must not take Home out from under the pointer.
     // Replace actions only when their labels, destinations or enabled state actually change.
-    const actions = JSON.stringify([state.busy, card?.buttons]);
+    const town = card?.town?.post ? card.town : null;
+    const actions = JSON.stringify([state.busy, card?.buttons, town?.homes]);
     if (actions !== state.actions) {
-      buttons.replaceChildren(...(card?.buttons ?? []).map(button));
+      buttons.classList.toggle("c-journey", town !== null);
+      const options = card?.buttons ?? [];
+      if (town) {
+        // Going to a square and accepting its next letter have separate places. The free
+        // side shows the trap and homes, including while the trap is on its way.
+        const trips = options.filter((b) => !("hall" in b.does) && !b.off);
+        const facts = el("div", "k-col k-tight", {}, freeHomes(town.homes), travel);
+        const first = trips[0];
+        if (!first) buttons.replaceChildren(facts);
+        else if (trips.length > 1) buttons.replaceChildren(...trips.map(button));
+        else if ("post" in first.does || ("follow" in first.does && !town.post?.route?.destination))
+          buttons.replaceChildren(facts, button(first));
+        else buttons.replaceChildren(button(first), facts);
+      } else buttons.replaceChildren(...options.map(button));
       state.actions = actions;
     }
     state.drawn = drawn;

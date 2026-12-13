@@ -24,7 +24,17 @@ import { regionOfSite } from "@sequoia-leaf/world/regions";
 import { go, type Ride, seconds, seen } from "@sequoia-leaf/world/ride";
 
 import { TILE } from "../art/belts.ts";
-import { cameraHooks, furthestStep, holdView, inset, releaseRide, restAt, takeTo, zoomSteps } from "../camera.ts";
+import {
+  cameraHooks,
+  frameAt,
+  furthestStep,
+  holdView,
+  inset,
+  releaseRide,
+  restAt,
+  takeTo,
+  zoomSteps,
+} from "../camera.ts";
 import {
   countryBaked,
   countryMarksMoved,
@@ -105,7 +115,7 @@ import {
   unpick,
 } from "./pick.ts";
 import { postBoxes } from "./post-boxes.ts";
-import { marksAt, type Post, readPost, type Run } from "./post.ts";
+import { boxesAt, marksAt, type Post, readPost, type Run } from "./post.ts";
 import { drawRiders, foundersRiding, heardRides, ridersShown } from "./riders.ts";
 import { siteLands } from "./site-lands.ts";
 import { townStands } from "./squares.ts";
@@ -450,17 +460,24 @@ function toTrapArt(w: World): void {
   takeTo(n, () => yardPx(trapAt(w)), "ride");
 }
 
-/** Frame the square on arrival. The boxes on its south side fit even with the card open on a phone. */
-function toSquare(town: Town): void {
-  const q = town.square;
+/** Centre the three letter boxes as a group. Their spacing is asymmetric around the main road.
+ * Leave a tap's width clear of the screen edges, and keep the boxes above the sheet and the cat. */
+function toSquare(town: Town, snap = false): void {
+  const xs = boxesAt(town).map((b) => b.x);
+  const left = Math.min(...xs);
+  const right = Math.max(...xs);
   const room = Math.min(
-    (innerWidth - inset.left - inset.right) / 16,
+    (innerWidth - inset.left - inset.right - 80) / (right - left),
     (innerHeight - inset.top - inset.bottom) / 10,
     48,
   );
   let n = restAt(0).closest;
   while (n > -40 && restAt(n).scale > Math.max(16, room)) n--;
-  takeTo(n, () => yardPx({ x: q.x + q.w / 2, y: q.y + q.h - 3.5 }));
+  // The boxes are painted at full art size, and each tap target needs at least 40 CSS pixels.
+  while (n < restAt(0).closest && restAt(n).scale < Math.max(13, TILE / S.view.dpr)) n++;
+  const at = () => yardPx({ x: (left + right) / 2, y: town.square.y + town.square.h - 3 });
+  if (snap) frameAt(n, at());
+  else takeTo(n, at);
 }
 
 function rideToNode(w: World, node: number): void {
@@ -472,12 +489,15 @@ function rideToNode(w: World, node: number): void {
   draw();
 }
 
-/** The Map button in the yard's corner, once the country is open round a yard on its site; null till then. */
-const mapButton: { now: HTMLButtonElement | null } = { now: null };
+/**
+ * The corner's way between the yard and the map, once the country is open round a yard on its site; null till then. One
+ * button in one place both ways: Map in the yard, Yard on the map, so a second press only takes you back.
+ */
+const mapButton: { now: HTMLButtonElement | null; words: HTMLElement | null } = { now: null, words: null };
 
 /**
- * Out to the whole country, eased a step at a time about its middle, your home marked on it (`marksOf`); Yard on the
- * map's line brings you back (`toYard`). Nothing where the country is not the page's, or while a home is chosen on it.
+ * Out to the whole country, eased a step at a time about its middle, your home marked on it (`marksOf`); Yard in the
+ * corner, where Map was, brings you back (`toYard`). Nothing where the country is not the page's, or while a home is chosen on it.
  */
 export function toMap(): void {
   const w = on.world;
@@ -489,8 +509,11 @@ export function toMap(): void {
 /** The view steps out past the yard's own steps, or back in: the yard's building put away out there, nothing of it in hand. */
 function stepped(to: View): void {
   on.view = to;
-  // On the map its line says Yard; in the yard, the corner says Map.
-  if (mapButton.now !== null) mapButton.now.hidden = to === "map";
+  // The corner's one button: Map in the yard, Yard on the map, in the same place.
+  if (mapButton.now !== null && mapButton.words !== null) {
+    mapButton.words.textContent = to === "map" ? "Yard" : "Map";
+    mapButton.now.setAttribute("aria-label", to === "map" ? "Yard" : "Map");
+  }
   document.body.classList.toggle("on-map", to === "map");
   if (to === "map") {
     setTool(null);
@@ -764,20 +787,23 @@ function top(p: Painter, corner: Pt): void {
   const t = "at" in on.trap ? standingTrap(w, on.trap.at) : seen(w, on.trap.ride, clock());
   const me = member();
   const founder = on.claims.claims.some((c) => c.player === me?.id && c.founder === true);
+  drawTrap(p, corner, t, clock(), me === null ? null : SKINS.of(me.id, me.name), founder, !!on.post?.riding);
+  on.boxes?.(deliveryAt(w));
+}
+
+/** The square whose boxes the player can use right now, including after a change of screen size. */
+function deliveryAt(w: World): Town | null {
   const run = on.post?.riding;
-  drawTrap(p, corner, t, clock(), me === null ? null : SKINS.of(me.id, me.name), founder, !!run);
   const dest = run && w.towns[run.to];
-  on.boxes?.(
-    dest &&
-      "at" in on.trap &&
-      on.trap.at === dest.node &&
-      !picking() &&
-      on.picked &&
-      "town" in on.picked &&
-      on.picked.town === dest.id
-      ? dest
-      : null,
-  );
+  return dest &&
+    "at" in on.trap &&
+    on.trap.at === dest.node &&
+    on.picked &&
+    "town" in on.picked &&
+    on.picked.town === dest.id &&
+    !picking()
+    ? dest
+    : null;
 }
 
 /** Joins the interface to the page once the country's world is open, if Leaf has it open. */
@@ -876,13 +902,20 @@ export async function openWorldUi(w: World, alone: () => void): Promise<void> {
   life.hold(onTitlesChanged(() => void refresh()));
   // The way out to the whole country, beside Back to town: not while a home is chosen, which is on the map already.
   if (!firstHome.on && !homeless.on) {
-    const map = button("wood map-out", [el("span", "", { text: "Map" })], toMap);
-    map.setAttribute("aria-label", "Map");
+    const words = el("span", "", { text: on.view === "map" ? "Yard" : "Map" });
+    const map = button("wood map-out", [words], () => (on.view === "map" ? toYard() : toMap()));
+    map.setAttribute("aria-label", on.view === "map" ? "Yard" : "Map");
     const key = WORKS_KEYS.name("map");
-    tip(map, "Map", () => `The whole country, your home marked.${key ? ` Key ${key}.` : ""} Yard brings you back.`);
-    map.hidden = on.view === "map";
+    tip(
+      map,
+      () => (on.view === "map" ? "Yard" : "Map"),
+      () =>
+        on.view === "map"
+          ? "Back to your yard, close in."
+          : `The whole country, your home marked.${key ? ` Key ${key}.` : ""} Yard, here, brings you back.`,
+    );
     $("corner").prepend(map);
-    mapButton.now = map;
+    [mapButton.now, mapButton.words] = [map, words];
   }
   // Each site's land as a first yard would stand on it, made in a worker: the card says so till it comes.
   const sited = siteLands(w, life, draw, countrySiteIn);
@@ -943,7 +976,7 @@ export async function openWorldUi(w: World, alone: () => void): Promise<void> {
     draw();
     if ("at" in on.trap && on.trap.at === town.node) {
       cameraHooks.remeasure();
-      toSquare(town);
+      toSquare(town, true);
     } else if ("ride" in on.trap && on.trap.ride.to === town.node) toTrapArt(w);
     else rideToNode(w, town.node);
   }
@@ -1043,6 +1076,14 @@ export async function openWorldUi(w: World, alone: () => void): Promise<void> {
   });
   // The world rests in what the status line and a card leave free (`camera.ts`): measured again as they come, go or grow.
   life.observe([...root.children], "size", () => cameraHooks.remeasure());
+  // A phone can turn while a letter is waiting. The old desktop step can be a map step on a phone.
+  life.on(window, "resize", () => {
+    const dest = deliveryAt(w);
+    if (dest) {
+      cameraHooks.remeasure();
+      toSquare(dest, true);
+    }
+  });
   // For a review page: where a world point is on the page, after looking at it (only while the world is open).
   Reflect.set(globalThis, "worksCountryAt", (x: number, y: number): { x: number; y: number; scale: number } => {
     lookAt(x, y, true);

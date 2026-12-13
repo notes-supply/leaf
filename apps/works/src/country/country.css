@@ -32,30 +32,38 @@ body.on-map #power,
 body.on-map #power * {
   visibility: visible !important;
 }
-/* On an upright phone the status line takes the top bar's width: there they give way to it. */
-@media (max-width: 659px) {
-  body.on-map #purse,
-  body.on-map #purse *,
-  body.on-map #power,
-  body.on-map #power * {
-    visibility: hidden !important;
-  }
+/*
+ * And the corner, where it always is: Map (hidden out here), Back to town and the gear. Nothing of the map's stands where
+ * they do, so a press on the map or a picker's Back never leaves Back to town under the mouse as the yard comes back.
+ */
+body.on-map #corner > *,
+body.on-map #corner > * * {
+  visibility: visible !important;
+  pointer-events: auto !important;
+}
+/* While a place is picked, the picker's Back is the way back: the corner's Yard keeps its place, unseen and unpressed. */
+body.c-picking #corner > .map-out,
+body.c-picking #corner > .map-out * {
+  visibility: hidden !important;
+  pointer-events: none !important;
 }
 /*
  * Beside your Coins and power, or under them where too little is left beside (`--linel`, `--linet`: `main.ts`), never
- * behind them: centred in the width it has, wrapping where it must, nothing of it hidden.
+ * behind them, and left of the books and the corner (`--liner`), never where a yard's button is: hung from its right
+ * end, its buttons last, so that as its words change (a ride's seconds) its buttons stay where they are; wrapping
+ * where it must, nothing of it hidden.
  */
 .c-status {
   position: absolute;
   top: calc(var(--linet, 0px) + var(--u) * 4);
   left: calc(var(--linel, 0px) + var(--u) * 4);
-  right: calc(var(--u) * 4);
+  right: calc(var(--liner, 0px) + var(--u) * 4);
   width: fit-content;
-  margin-inline: auto;
+  margin-inline: auto 0;
   box-sizing: border-box;
   display: flex;
   flex-wrap: wrap;
-  justify-content: center;
+  justify-content: flex-end;
   align-items: center;
   gap: var(--k-label-gap) var(--k-inline-gap);
   padding: var(--k-label-gap) var(--k-inline-gap);
@@ -193,14 +201,6 @@ body.on-map.c-picking #power * {
   display: none;
 }
 
-/* On an upright phone your Coins and power give way to it (above): the line takes the top bar's width. */
-@media (max-width: 659px) {
-  .c-status {
-    top: calc(var(--u) * 2);
-    left: calc(var(--u) * 2);
-    right: calc(var(--u) * 2);
-  }
-}
 @media (max-width: 760px) {
   .c-dock {
     top: auto;
@@ -473,8 +473,28 @@ body.at-post .c-status .c-said {
 .c-envelope b {
   color: var(--k-cream);
 }
-.c-post q {
+.c-passenger {
   color: var(--k-dim);
+}
+.c-buttons.c-journey {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: center;
+  min-height: calc(var(--u) * 28);
+}
+.c-journey > .k-btn {
+  white-space: normal;
+  line-height: 1.1;
+  padding-inline: var(--k-row-gap);
+  min-height: calc(var(--u) * 26);
+}
+.c-journey > .k-col:only-child {
+  grid-column: 1 / -1;
+  flex-direction: row;
+  justify-content: space-between;
+}
+.c-journey > .k-col:nth-child(2) .k-info-stat {
+  justify-content: flex-end;
 }
 .c-orders > summary {
   cursor: pointer;

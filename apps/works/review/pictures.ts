@@ -44,16 +44,19 @@ const breaker: Scene = {
   visible: canvas,
 };
 
+const openDepot = () =>
+  "works.close(); works.pick(null); works.zoom(8); works.zoom(-2); works.look(...works.state().land.depot);";
+
 // Add a card here. Its page is built once on each side and stays open across all widths.
 const scenes: Record<string, Scene> = {
   "first-home": { page: "works", stage: "first", open: () => "", visible: ".c-dock button" },
   depot: {
     page: "tour",
     stage: "depot",
-    open: () =>
-      "works.close(); works.pick(null); works.zoom(8); works.zoom(-2); works.look(...works.state().land.depot);",
+    open: openDepot,
     visible: canvas,
   },
+  drawing: { page: "tour", stage: "depot", open: openDepot, visible: canvas },
   bench: {
     page: "tour",
     stage: "bench",
@@ -173,6 +176,15 @@ function turnBench(): Step[] {
   return [["hoverAt", at], ["wait", 450], ["tapAt", at], ...press("Rotate"), ["wait", 500]];
 }
 
+function depotYard(): F.Yard {
+  if (name !== "drawing") return F.create({ tier: 1, seed: 3 });
+  const y = F.create({ tier: 3, seed: 3 });
+  y.done = [...y.done.filter((g) => g !== F.goal("drawing")), F.goal("planchest")];
+  y.told = y.done.length;
+  F.reopen(y);
+  return y;
+}
+
 /** Reuse the home and gate choices from the map tour. The browsers get independent live rooms. */
 async function prepare(base: string, fixture: Scene["stage"] = "mid"): Promise<{ at: number; focus?: string }> {
   if (fixture === "first") return { at: 0 };
@@ -180,7 +192,7 @@ async function prepare(base: string, fixture: Scene["stage"] = "mid"): Promise<{
   const gates = fixture === "free" || fixture === "holding";
   const yard =
     fixture === "depot"
-      ? F.create({ tier: 1, seed: 3 })
+      ? depotYard()
       : fixture === "bench"
         ? blockedBench()
         : fixture === "input"
@@ -296,6 +308,15 @@ function steps(view: Scene, at: number, focus = ""): Step[] {
           ...press("Tier"),
           until("document.querySelector('#panel[data-panel=tier]:not([hidden])')", "Tier did not open"),
           ["wait", 330],
+        ]
+      : []),
+    ...(name === "drawing"
+      ? [
+          [
+            "eval",
+            `(document.querySelector('#panel [data-goal="drawing"]').closest('.goal').scrollIntoView({block:'center'}),true)`,
+          ],
+          ["wait", 300],
         ]
       : []),
     ["shot", `ui-${w}`],

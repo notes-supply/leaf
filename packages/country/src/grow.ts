@@ -35,7 +35,7 @@ const WIDE = 7;
 const ROOM = 7;
 
 /** The eight tiles round a tile in a box `w` by `h` (the four beside it, then the four corners), or -1 off the box. */
-function roundOf(i: number, w: number, h: number, out: Int32Array): Int32Array {
+function roundOf(i: number, w: number, h: number, out: number[]): number[] {
   const [x, y] = [i % w, Math.floor(i / w)];
   [
     [-1, 0],
@@ -53,8 +53,11 @@ function roundOf(i: number, w: number, h: number, out: Int32Array): Int32Array {
   return out;
 }
 
-/** The four tiles beside a tile in a box `w` by `h` (west, east, north, south), or -1 off the box. */
-export function besideOf(i: number, w: number, h: number, out: Int32Array): Int32Array {
+/**
+ * The four tiles beside a tile in a box `w` by `h` (west, east, north, south), or -1 off the box, into `out`: a plain
+ * array, which a loop walks many times faster than a typed one (12-13: half a great estate's laying was that walk).
+ */
+export function besideOf(i: number, w: number, h: number, out: number[]): number[] {
   const x = i % w;
   out[0] = x > 0 ? i - 1 : -1;
   out[1] = x < w - 1 ? i + 1 : -1;
@@ -127,7 +130,7 @@ function grow(field: Field, starts: readonly number[], within: (i: number) => bo
     of[t] = n;
     heap.push(t);
   });
-  const near = new Int32Array(8);
+  const near = [0, 0, 0, 0, 0, 0, 0, 0];
   for (let key = heap.pop(); key !== undefined; key = heap.pop()) {
     const [c, t] = [Math.floor(key / KEY), key % KEY];
     if (c > (cost[t] ?? 0)) continue;
@@ -146,7 +149,7 @@ function grow(field: Field, starts: readonly number[], within: (i: number) => bo
 function nearer(field: Field, from: number, within: (i: number) => boolean, steps: Int32Array): void {
   const todo = [from];
   steps[from] = 0;
-  const near = new Int32Array(4);
+  const near = [0, 0, 0, 0];
   for (let k = 0; k < todo.length; k++) {
     const t = todo[k] ?? 0;
     for (const j of besideOf(t, field.w, field.h, near))
@@ -217,7 +220,7 @@ function piecesOf(field: Field): number[][] {
   const { free, w, h } = field;
   const seen = new Uint8Array(w * h);
   const pieces: number[][] = [];
-  const near = new Int32Array(4);
+  const near = [0, 0, 0, 0];
   for (let i = 0; i < w * h; i++) {
     if (free[i] !== 1 || seen[i] === 1) continue;
     seen[i] = 1;
@@ -298,7 +301,7 @@ function mendOnce(field: Field, of: Int32Array, count: number): boolean {
   const { w, h } = field;
   const piece = new Int32Array(of.length).fill(-1);
   const pieces: { plot: number; tiles: number[] }[] = [];
-  const near = new Int32Array(4);
+  const near = [0, 0, 0, 0];
   for (let i = 0; i < of.length; i++) {
     const p = of[i] ?? -1;
     if (p < 0 || piece[i] !== -1) continue;
@@ -347,7 +350,7 @@ function tilesOf(of: Int32Array, count: number): number[][] {
 function bordersOf(field: Field, of: Int32Array, count: number): { shared: Map<number, number>[]; open: Uint8Array } {
   const shared = Array.from({ length: count }, () => new Map<number, number>());
   const open = new Uint8Array(count);
-  const near = new Int32Array(4);
+  const near = [0, 0, 0, 0];
   of.forEach((p, i) => {
     if (p < 0) return;
     for (const j of besideOf(i, field.w, field.h, near)) {

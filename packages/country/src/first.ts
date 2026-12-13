@@ -245,7 +245,7 @@ export function rolePlotsOn(
   free: Uint8Array,
   salt: number,
 ): number[][] {
-  const near = new Int32Array(4);
+  const near = [0, 0, 0, 0];
   const beside = (i: number): boolean => besideOf(i, g.w, g.h, near).some((j) => j >= 0 && yard[j] === 1);
   const at = (i: number): [number, number] => [i % g.w, Math.floor(i / g.w)];
   const far2 = (i: number, [x, y]: readonly [number, number]): number => (at(i)[0] - x) ** 2 + (at(i)[1] - y) ** 2;

@@ -32,7 +32,9 @@ async function leave(j: Journey): Promise<void> {
   j.inside = false;
   await j.input("tap", aim.x, aim.y);
   await j.until("the closed door", `!${frame} && window.town.door() === "town"`);
-  await Bun.sleep(800);
+  // The door frame disappears before Town accepts keys, especially when several browsers share a GPU.
+  if (await j.read("!!window.town.mayAct")) await j.until("Town accepts keys", "window.town.mayAct()");
+  else await Bun.sleep(800); // --ref against an older Town
   const x = Number(await j.read("window.town.me().x"));
   await j.input("keyDown", "d");
   try {
@@ -232,6 +234,7 @@ async function post(j: Journey): Promise<void> {
   await j.press("Order", order);
   await j.until("the full order", 'document.querySelector(".c-orders[open] .c-goods")');
   await j.press("Order", order);
+  await j.picture("post-go");
   await j.press("Go to the square", button("Go to the square", dock));
   const takePost = button("Ride to Saltby", dock);
   await j.until("a passenger at Guild Town", centre(takePost), 40000);
@@ -249,12 +252,30 @@ async function post(j: Journey): Promise<void> {
   await j.press("Show boxes", button("Show boxes", dock));
   await Bun.sleep(1300);
   await j.picture("post-phone");
-  await j.until(
-    "the three boxes are clear on a phone",
-    ["Sun", "Moon", "Star"].map((name) => centre(button(name + " box"))).join(" && "),
-  );
+  try {
+    await j.until(
+      "the three boxes are clear on a phone",
+      ["Sun", "Moon", "Star"].map((name) => centre(button(name + " box"))).join(" && "),
+    );
+  } catch (error) {
+    // Record only control geometry and what took the press on the synthetic visit.
+    console.error(
+      "Phone post targets",
+      await j.read(`JSON.stringify({
+      w: win.innerWidth, h: win.innerHeight, scale: ${scale}, view: document.body.className,
+      boxes: [...document.querySelectorAll(".c-box,.c-dock,.c-buttons button")].map(b => {
+        const r = b.getBoundingClientRect(), x = r.x + r.width / 2, y = r.y + r.height / 2;
+        const stack = document.elementsFromPoint(x, y).slice(0, 5).map(e => [e.tagName,e.id,e.className]);
+        return [b.className, b.ariaLabel, x, y, stack];
+      })
+    })`),
+    );
+    throw error;
+  }
   await j.press("Star box");
   await j.until("wrong box", 'document.querySelector(".c-dock [role=alert]")');
+  await j.press("Moon box");
+  await j.until("the letter is still waiting", 'document.querySelectorAll(".c-box").length === 3');
   await j.press("Sun box");
   await j.until(
     "Saltby received the letter",
