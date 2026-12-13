@@ -26,7 +26,7 @@ import { el, icon, unit } from "@sequoia-leaf/kit/dom.ts";
 import { keepText, keptText } from "@sequoia-leaf/kit/keep.ts";
 import { CREAM, INK } from "@sequoia-leaf/kit/palette.ts";
 import { penOn } from "@sequoia-leaf/kit/pix.ts";
-import { PER_MINUTE, perMinute, whole } from "@sequoia-leaf/kit/say.ts";
+import { PER_MINUTE, perMinute, powerText, whole } from "@sequoia-leaf/kit/say.ts";
 import { scope } from "@sequoia-leaf/kit/scope.ts";
 import { sfx } from "@sequoia-leaf/kit/sound.ts";
 import { widthOf } from "@sequoia-leaf/kit/text.ts";
@@ -372,7 +372,7 @@ function mapView(_art: Art, host: HTMLElement): () => void {
 /** The trouble view's row for power, while the yard is short of it: power used, made, and the speed machines work at (the rules' `speed`). */
 export function shortRow(y: Yard): readonly [string, string, string] | null {
   const p = power(y);
-  return p.speed < 100 ? [String(p.demand), String(p.supply), `${p.speed}%`] : null;
+  return p.speed < 100 ? [powerText(p.demand), powerText(p.supply), `${p.speed}%`] : null;
 }
 
 function troubleView(art: Art, host: HTMLElement): () => void {

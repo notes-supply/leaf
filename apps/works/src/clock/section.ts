@@ -30,7 +30,7 @@ import { CLOCK_MOST, SLOT_POINTS } from "@sequoia-leaf/factory";
 import { lastVia, thing } from "@sequoia-leaf/kit/card.ts";
 import { layer } from "@sequoia-leaf/kit/dialog.ts";
 import { el, icon, replay } from "@sequoia-leaf/kit/dom.ts";
-import { num, PER_MINUTE, whole } from "@sequoia-leaf/kit/say.ts";
+import { exact, PER_MINUTE, whole } from "@sequoia-leaf/kit/say.ts";
 import { type Scope, scope } from "@sequoia-leaf/kit/scope.ts";
 
 import { yardSfx } from "../sound.ts";
@@ -460,9 +460,9 @@ export function clockSection(first: ClockView): ClockSection {
     });
     cells.push(el("i", "clk-rule clk-wide"));
     if (v.pieces.some((p) => p.draws !== null))
-      cells.push(...reads("Draws", (now) => num(now.draws), yardIcon("bolt")));
+      cells.push(...reads("Draws", (now) => exact(now.draws), yardIcon("bolt")));
     if (v.pieces.some((p) => p.gives !== null))
-      cells.push(...reads("Gives", (now) => num(now.gives), yardIcon("bolt")));
+      cells.push(...reads("Gives", (now) => exact(now.gives), yardIcon("bolt")));
     // Slots are said once the yard may go above 100. Refused for them, the two rows say what the change needs and what there is; else what it uses and leaves.
     const spare = (now: Reading): number => s.view.slots.free + used(s.view) - (s.wants === null ? now.slots : 0);
     if (v.above.open)
