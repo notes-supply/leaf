@@ -187,6 +187,21 @@ const relaying = Relays.use((r) => r.sweep).pipe(
   ),
 );
 
+export const scheduledSweeps = <T, R = never>(
+  tend: Effect.Effect<unknown, never, T>,
+  relay?: Effect.Effect<unknown, never, R>,
+) =>
+  Effect.gen(function* () {
+    yield* Effect.sleep("1 minute");
+    if (relay) {
+      // Let the first land worker close before tending starts the catch-up pool.
+      // Later sweeps keep their own clocks.
+      yield* relay;
+      yield* Effect.forkChild(Effect.forever(Effect.delay(relay, RELAY_EVERY)));
+    }
+    yield* Effect.repeat(tend, Schedule.spaced(TEND_EVERY));
+  });
+
 const everyMinute = <R>(job: Effect.Effect<void, never, R>, after: Duration.Input = 0) =>
   Effect.sleep(after).pipe(Effect.andThen(job.pipe(Effect.repeat(Schedule.cron("* * * * *")))), Effect.forkScoped);
 
@@ -198,21 +213,13 @@ export const EveryMinute = Layer.merge(
       yield* everyMinute(yield* snapshots);
       yield* everyMinute(silentVisits);
       yield* everyMinute(leafRoles);
-      yield* Effect.sleep("1 minute").pipe(
-        Effect.andThen(tending.pipe(Effect.repeat(Schedule.spaced(TEND_EVERY)))),
-        Effect.forkScoped,
-      );
+      yield* Effect.forkScoped(scheduledSweeps(tending, (yield* AppConfig).worldOpen ? relaying : undefined));
       yield* everyMinute(sittingsSweep, "1 minute");
       yield* Effect.sleep("1 minute").pipe(
         Effect.andThen(minding.pipe(Effect.repeat(Schedule.spaced(MIND_EVERY)))),
         Effect.forkScoped,
       );
       yield* everyMinute(restanding, "1 minute");
-      if ((yield* AppConfig).worldOpen)
-        yield* Effect.sleep("1 minute").pipe(
-          Effect.andThen(relaying.pipe(Effect.repeat(Schedule.spaced(RELAY_EVERY)))),
-          Effect.forkScoped,
-        );
     }),
   ),
   Layer.unwrap(
