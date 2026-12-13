@@ -67,7 +67,7 @@ test("the second ground link waits for the first, and a restored card gets neith
   sc.close();
 });
 
-test("the CPU floor releases distant sheets and retains one part for a short reversal", () => {
+test("the CPU floor reuses painted sheets across a pan and releases them on drop", () => {
   const sc = scope();
   const p = sure(Painter.open(document.createElement("canvas"), sc), "painter");
   const src = makeGround(bareLand(64, 32, [], [12, 18]), true);
@@ -85,12 +85,12 @@ test("the CPU floor releases distant sheets and retains one part for a short rev
   expect(pan(128)).toBe(1);
   expect(pan(0)).toBe(0);
   expect(pan(256)).toBe(1);
-  expect(p.memory.sheets).toBe(2 * part);
-  expect(floor.memory).toEqual({ cpuFloor: 1, floorBytes: 2 * part, floorSheets: 2 });
-  expect(painterBytes(p)).toMatchObject({ sheets: 2, sheetBytes: 2 * part, glTextureBytes: p.memory.atlas + 2 * part });
-  expect(pan(0)).toBe(1);
+  expect(p.memory.sheets).toBe(3 * part);
+  expect(floor.memory).toEqual({ cpuFloor: 1, floorBytes: 3 * part, floorSheets: 3 });
+  expect(painterBytes(p)).toMatchObject({ sheets: 3, sheetBytes: 3 * part, glTextureBytes: p.memory.atlas + 3 * part });
+  expect(pan(0)).toBe(0);
   expect(pan(768)).toBe(1);
-  expect(p.memory.sheets).toBe(part);
+  expect(p.memory.sheets).toBe(4 * part);
   floor.drop();
   expect(p.memory.sheets).toBe(0);
   expect(floor.memory.floorSheets).toBe(0);

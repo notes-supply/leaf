@@ -75,7 +75,6 @@ export class MadeGround implements GroundOnCard {
   readonly #made = new Map<string, Map<string, Part>>();
   /** The lane the parts were made with: where it moves, the parts it touched are made again (`#laneNow`). */
   #lane: Lane | null = null;
-  #ring: Box | null = null;
   #paint: ReturnType<typeof makeCanvas> | null = null;
 
   constructor(src: Ground, p: Painter) {
@@ -102,13 +101,13 @@ export class MadeGround implements GroundOnCard {
   /** The floor alone a frame of `view` reads. */
   layFloor(view: Box, hands: Hands): void {
     const box = readBy(view);
-    this.#trim(box, hands);
+    this.#forgetCleared(hands);
     this.#lay(box, box, hands);
   }
 
   ahead(view: Box, hands: Hands, until: number): boolean {
     const box = readBy(view);
-    this.#trim(box, hands);
+    this.#forgetCleared(hands);
     if (!this.#aheadFloor(box, hands, until)) return false;
     // What stands on it a part at a time: a view's lying things and ferns, made in one call, took a frame of 170 ms.
     for (const part of partsIn(box, this.#src.bounds))
@@ -140,32 +139,14 @@ export class MadeGround implements GroundOnCard {
   }
 
   drop(): void {
-    this.#ring = null;
     this.#paint = null;
     // A Map goes on past what is deleted from it as it is walked.
     for (const whose of this.#made.keys()) this.#forget(whose);
   }
 
-  /** Keep just the last near view and one part past each edge. At the plan rungs we
-   * reuse that same near view on the way back in. Neither panning nor a clearing
-   * should leave a trail of sheets on the painter. */
-  #trim(view: Box, hands: Hands): void {
+  #forgetCleared(hands: Hands): void {
     if (hands.clearing.length === 0 && (this.#made.size > 1 || !this.#made.has(hands.whose)))
       for (const whose of this.#made.keys()) if (whose !== hands.whose) this.#forget(whose);
-    const b = this.#src.bounds;
-    const x = b.x + (Math.floor((view.x - b.x) / PART) - 1) * PART;
-    const y = b.y + (Math.floor((view.y - b.y) / PART) - 1) * PART;
-    const w = (Math.ceil((view.x + view.w - x) / PART) + 1) * PART;
-    const h = (Math.ceil((view.y + view.h - y) / PART) + 1) * PART;
-    const ring = this.#ring;
-    if (ring && x === ring.x && y === ring.y && w === ring.w && h === ring.h) return;
-    this.#ring = { x, y, w, h };
-    for (const parts of this.#made.values())
-      for (const [key, part] of parts)
-        if (!meets(part, this.#ring)) {
-          this.#p.drop(part.sheet);
-          parts.delete(key);
-        }
   }
 
   /** The parts made for one line of whose the land is, let go with their sheets: one emptied (the card lost) or no longer kept. */
