@@ -495,13 +495,13 @@ export class Player {
       if (!alone) throw new Error("the yard does not read back");
       F.stepTo(alone, tick);
       const did = F.play(y, c);
-      // What Leaf's worker does after a command, at once: a design asked to be measured, measured and on its way.
-      answerAsks(y);
       if ("refused" in did) expect([F.check(y), F.encode(y)]).toEqual([F.check(alone), F.encode(alone)]);
       else {
         this.took.set(c.do, (this.took.get(c.do) ?? 0) + 1);
         if (handedApartFromSeen(alone, y)) this.took.set(`hand ${c.do}`, 1);
       }
+      // What Leaf's worker does after a batch, refused or not, at once: a design asked to be measured, measured and on its way.
+      answerAsks(y);
       for (const kind of y.kind) if (F.isKind(kind)) this.took.set(`piece ${F.kindName(kind)}`, 1);
       // Ticks never change what is in the owner's hand (`hand.ts`).
       const hand = F.handOf(y);

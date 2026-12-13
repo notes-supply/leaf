@@ -468,6 +468,9 @@ export function forgetDesign(y: Yard, id: number): string | null {
   if (standing > 0)
     return `${standing === 1 ? "A Factory of it stands" : `${standing} Factories of it stand`}: take them up or swap them to another design first`;
   y.designs.splice(k, 1);
+  // Its measure on its way goes with it, as a yard read back has none for a design it does not keep (`landingRead`).
+  const home = y.home ?? y;
+  home.landing = home.landing.filter((l) => l.design !== id);
   return null;
 }
 
