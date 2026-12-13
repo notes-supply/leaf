@@ -74,6 +74,8 @@ import * as F from "@sequoia-leaf/factory";
 import { crowdName } from "@sequoia-leaf/factory/test/crowd.ts";
 import { docked, isStage, must, type Stage, staged, STAGES } from "@sequoia-leaf/factory/test/yards.ts";
 
+import { stage as stageGame } from "./stage.ts";
+
 const args = process.argv.slice(2);
 /** A bare flag: whether it was given, taken out of the arguments. */
 const given = (name: string): boolean => {
@@ -2047,20 +2049,7 @@ async function take(s: (typeof sides)[number]): Promise<{ vs: View[]; taken: Tak
       const taken = await drive(url, [], join(out, s.side), tour);
       return { vs, taken };
     }
-    const stage = async (game: string, ops: unknown[], as?: string): Promise<unknown> => {
-      const res = await fetch(`${base}/test/play/${game}`, {
-        method: "POST",
-        headers: {
-          "content-type": "application/json",
-          origin: base,
-          ...(as === undefined ? {} : { cookie: `seq_session=as-${as.toLowerCase()}` }),
-        },
-        body: JSON.stringify({ stage: ops }),
-      });
-      if (!res.ok) throw new Error(`staging ${game}: ${res.status}`);
-      const body: unknown = await res.json();
-      return typeof body === "object" && body !== null && "made" in body ? body.made : null;
-    };
+    const stage = stageGame.bind(null, base);
     // Staged as its text, made by this checkout's stages: a side whose own list lacks the stage stages it all the same.
     await stage("works", [{ text: F.encode(yardNow()) }]);
     const world: WorldData = JSON.parse(readFileSync(join(tree, "packages/world/data/world.json"), "utf8"));

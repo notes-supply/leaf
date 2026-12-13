@@ -374,11 +374,13 @@ for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"] as const)
     void (stopping.now?.() ?? Promise.resolve()).finally(() => process.exit(130));
   });
 
-type CostStep = ["eval" | "shot", string] | ["wait", number] | ["keyDown" | "keyUp", "d", "KeyD"];
+type CostStep =
+  ["size", number, number, number] | ["eval" | "shot", string] | ["wait", number] | ["keyDown" | "keyUp", "d", "KeyD"];
 
 function isCostStep(step: unknown): step is CostStep {
   if (!Array.isArray(step)) return false;
   const [kind, arg, code] = step;
+  if (kind === "size") return step.length === 4 && step.slice(1).every((n) => Number.isInteger(n) && n > 0);
   if (kind === "keyDown" || kind === "keyUp") return step.length === 3 && arg === "d" && code === "KeyD";
   if (step.length !== 2) return false;
   if (kind === "wait") return typeof arg === "number" && Number.isFinite(arg) && arg >= 0;
@@ -424,17 +426,25 @@ async function cost(): Promise<void> {
   // Firefox reports exceptions in a preload as page errors, after addPreloadScript has succeeded.
   await bidi.send("session.subscribe", { events: ["log.entryAdded"], contexts: [context] });
   await bidi.send("script.addPreloadScript", { functionDeclaration: `() => {\n${init}\n}` });
+  // A phone is narrower than Firefox's minimum window. Size the tab before navigation,
+  // then change it between pictures without restarting the GPU or reconnecting the yard.
+  const resize = (width: number, height: number, devicePixelRatio: number) =>
+    bidi.send("browsingContext.setViewport", { context, viewport: { width, height }, devicePixelRatio });
+  const first = steps[0];
+  const [width, height, ratio] = first?.[0] === "size" ? [first[1], first[2], first[3]] : [w, h, dpr];
+  if (first?.[0] === "size") await resize(width, height, ratio);
   await bidi.send("browsingContext.navigate", { context, url: base, wait: "complete" });
   if (
     !(await until(
-      `document.hasFocus() && innerWidth === ${w} && innerHeight === ${h} && devicePixelRatio === ${dpr}`,
+      `document.hasFocus() && innerWidth === ${width} && innerHeight === ${height} && devicePixelRatio === ${ratio}`,
       5,
     ))
   )
-    throw new Error(`Expected a focused ${size}@${dpr} tab`);
+    throw new Error(`Expected a focused ${width}x${height}@${ratio} tab`);
   if (bidi.errors.length) throw new Error(bidi.errors.join("\n"));
-  for (const [kind, arg] of steps) {
-    if (kind === "eval") console.log(JSON.stringify(await ev<unknown>(arg, seconds * 1000 + COMMAND_MS)));
+  for (const [kind, arg, y, scale] of steps) {
+    if (kind === "size") await resize(arg, y, scale);
+    else if (kind === "eval") console.log(JSON.stringify(await ev<unknown>(arg, seconds * 1000 + COMMAND_MS)));
     else if (kind === "wait") await Bun.sleep(arg);
     else if (kind === "shot") {
       const shot = await bidi.send("browsingContext.captureScreenshot", { context });

@@ -1,0 +1,186 @@
+/** A named picture uses the same page, fixtures and browser steps as the longer review tours.
+ * The leaf command supplies a temporary copy of the revision and collects native pairs. */
+import { mkdirSync } from "node:fs";
+import { join, resolve } from "node:path";
+
+import * as F from "@sequoia-leaf/factory";
+import { staged } from "@sequoia-leaf/factory/test/yards.ts";
+import { readWorld } from "@sequoia-leaf/world";
+
+import { freeGates } from "../src/outposts/gates.ts";
+import { shootFirefox } from "./shot-firefox.ts";
+import { servePage, type Step } from "./shots.ts";
+import { freePort, placeHome, serve, stage } from "./stage.ts";
+
+type Size = readonly [number, number, number];
+type Page = "clock" | "shares" | "tour" | "works";
+interface Scene {
+  readonly page: Page;
+  readonly stage?: "mid" | "hall" | "orders" | "free" | "holding";
+  readonly open: (phone: boolean, site: number) => string;
+  readonly visible: string;
+}
+
+const card = ".k-info.pinned";
+const canvas = "body > canvas:not(#words)";
+const machine = (name: string, open: boolean): Scene => ({
+  page: "clock",
+  open: (phone) => `clock.stage({slots:6}); clock.card("${name}",${phone}); ${open ? "clock.open()" : ""}`,
+  visible: open ? ".clk-slide" : card,
+});
+
+// Add a card here. Its page is built once on each side and stays open across all widths.
+const scenes: Record<string, Scene> = {
+  clock: machine("mill", true),
+  mill: machine("mill", false),
+  boiler: machine("boiler", false),
+  workshop: machine("workshop", false),
+  gatherer: machine("gatherer", false),
+  shares: {
+    page: "shares",
+    open: (phone) => `shares.stage(); shares.card(${phone}); shares.open()`,
+    visible: ".shr-blocked",
+  },
+  yard: { page: "works", open: () => "", visible: canvas },
+  home: { page: "tour", stage: "hall", open: () => "works.homeOffer()", visible: ".here-card" },
+  offers: {
+    page: "tour",
+    stage: "hall",
+    open: () => "works.sendTo()",
+    visible: ".send-card, .c-towns, .c-status, .here-card",
+  },
+  town: { page: "works", stage: "orders", open: (_, site) => `worksTownCard(${site})`, visible: ".c-dock" },
+  map: { page: "works", stage: "free", open: () => "await worksFindOutpost()", visible: ".c-status" },
+  gate: {
+    page: "works",
+    stage: "free",
+    open: (_, site) => `await worksFindOutpost(); worksPickGate(${site})`,
+    visible: ".c-dock, .here-card",
+  },
+  outpost: { page: "works", stage: "holding", open: (_, site) => `worksSeeSite(${site})`, visible: ".c-dock" },
+};
+
+const repo = resolve(import.meta.dir, "../../..");
+const [name = "", tree = "", to = "", sizes = "", browsers = "", preview] = process.argv.slice(2);
+if (name === "--list") {
+  console.log(Object.keys(scenes).join(" "));
+  process.exit(0);
+}
+const scene = scenes[name];
+if (!Object.hasOwn(scenes, name) || !scene) throw new Error("Unknown view");
+const site = join(tree, "public");
+const widths: Size[] = sizes.split(",").map((size) => {
+  const [w, h, dpr] = size.split("x").map(Number);
+  if (!w || !h || !dpr) throw new Error("Expected width, height and pixel ratio");
+  return [w, h, dpr];
+});
+const entry = scene.page;
+const standalone = entry === "clock" || entry === "shares";
+const path = entry === "tour" ? "/play/works-tour/tour.html" : "/play/works/";
+
+function build(): void {
+  const cmd = entry === "tour" ? "apps/works/review/build-tour.ts" : "packages/kit/tools/build-pages.ts";
+  const result = Bun.spawnSync([process.execPath, cmd, site], { cwd: tree, stderr: "inherit" });
+  if (result.exitCode !== 0) throw new Error(`Could not build ${entry}`);
+}
+
+/** Reuse the home and gate choices from the map tour. The browsers get independent live rooms. */
+async function prepare(base: string, fixture: Scene["stage"] = "mid"): Promise<number> {
+  const world = readWorld(await Bun.file(join(tree, "packages/world/data/world.json")).text());
+  const gates = fixture === "free" || fixture === "holding";
+  const yard = gates ? F.create({ tier: 7, seed: 3 }) : staged(fixture === "orders" ? "study" : fixture);
+  await stage(base, "works", [{ text: F.encode(yard) }]);
+  const home = await placeHome(base, world, yard);
+  if (gates) {
+    await stage(base, "town", [{ coins: 1_000_000 }]);
+    const target = freeGates(world, new Set(), home)[0];
+    if (!target) throw new Error("No free gate");
+    if (fixture === "holding") {
+      const result = await stage(base, "world", [{ outpost: target.id, price: F.outpostPrice(0) }]);
+      if (!result || typeof result !== "object" || !("is" in result) || result.is !== "done")
+        throw new Error("Could not stage an outpost");
+    }
+    return target.id;
+  }
+  if (fixture === "orders") {
+    const orders = await stage(base, "orders", []);
+    if (!orders || typeof orders !== "object" || !("saltby" in orders) || typeof orders.saltby !== "number")
+      throw new Error("Could not stage town orders");
+    return orders.saltby;
+  }
+  return home.id;
+}
+
+const until = (condition: string, what: string): Step => [
+  "eval",
+  `new Promise((ok,fail)=>{const end=Date.now()+25000;const check=()=>{if(${condition}) ok(true);else if(Date.now()>end) fail(Error("${what}"));else setTimeout(check,50)};check()})`,
+];
+
+function steps(view: Scene, at: number): Step[] {
+  const ready = standalone
+    ? `window.${entry} && window.works`
+    : entry === "tour"
+      ? "window.works"
+      : view.visible === canvas
+        ? "true"
+        : "window.worksCountryAt";
+  return widths.flatMap(([w, h, r], i) => [
+    ["size", w, h, r],
+    until(`innerWidth === ${w} && innerHeight === ${h} && devicePixelRatio === ${r}`, "Wrong viewport"),
+    until(
+      `${ready} && [...document.querySelectorAll("${canvas}")].some(c=>c.width && c.style.visibility!=="hidden")`,
+      "Page never opened",
+    ),
+    ["wait", standalone ? 350 : 900],
+    ["eval", `(async()=>{${i && !standalone ? "" : view.open(w < 660, at)};return true})()`],
+    until(
+      `[...document.querySelectorAll("${view.visible}")].some(e=>e.getBoundingClientRect().width>0)`,
+      "Card did not open",
+    ),
+    ["eval", "document.fonts.ready.then(()=>true)"],
+    ["wait", standalone ? 300 : 1500],
+    ["shot", `ui-${w}`],
+  ]);
+}
+
+async function take(browser: string, url: string, plan: Step[]): Promise<void> {
+  const dir = join(to, browser);
+  mkdirSync(dir, { recursive: true });
+  const first = widths[0];
+  if (!first) throw new Error("No widths");
+  if (browser === "firefox") return shootFirefox(url, plan, dir);
+  const file = join(dir, "steps.json");
+  await Bun.write(file, JSON.stringify(plan));
+  const child = Bun.spawn([process.execPath, join(repo, "packages/kit/tools/drive.ts"), url, dir, file], {
+    env: {
+      ...process.env,
+      DRIVE_PORT: String(freePort()),
+      DRIVE_SIZE: `${first[0]}x${first[1]}`,
+      DRIVE_DPR: String(first[2]),
+      DRIVE_PACED: "1",
+    },
+    stdout: "ignore",
+    stderr: preview ? "ignore" : "inherit",
+  });
+  if ((await child.exited) !== 0) throw new Error("Chromium failed");
+}
+
+async function shoot(browser: string, view: Scene, url?: string): Promise<void> {
+  if (url) return take(browser, url, steps(view, 0));
+  const { base, stop } = await serve(tree, site, path, [], view.stage === "free" || view.stage === "holding");
+  try {
+    const at = await prepare(base, view.stage);
+    await take(browser, `${base}/sign-in?return_to=${encodeURIComponent(base + path)}`, steps(view, at));
+  } finally {
+    await stop();
+  }
+}
+
+const page = standalone ? await servePage(entry, site, join(tree, "apps/works")) : null;
+try {
+  if (!preview && !page) build();
+  const results = await Promise.allSettled(browsers.split(",").map((b) => shoot(b, scene, page?.url ?? preview)));
+  for (const r of results) if (r.status === "rejected") throw r.reason;
+} finally {
+  await page?.stop();
+}

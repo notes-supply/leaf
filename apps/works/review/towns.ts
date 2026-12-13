@@ -11,14 +11,14 @@
  * stone (`stage-orders.ts`). The kit's drive (`packages/kit/tools/drive.ts`) looks and takes each picture. A heavy run:
  * start it under a memory cap and a slot, as the project's rules say. The server and build go when it ends.
  */
-/* oxlint-disable no-await-in-loop -- a server waited on until it answers */
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 
-import { fits, yardNeeds } from "@sequoia-leaf/country";
 import { staged as stagedYard } from "@sequoia-leaf/factory/test/yards.ts";
-import type { Site } from "@sequoia-leaf/world";
+import { readWorld } from "@sequoia-leaf/world";
+
+import { freePort, placeHome, serve, stage as stageGame } from "./stage.ts";
 
 const repo = resolve(import.meta.dir, "..", "..", "..");
 const tmp = process.env["TMPDIR"] ?? join(homedir(), ".cache");
@@ -42,14 +42,6 @@ interface WorldData {
 
 const field = (v: unknown, k: string): unknown => (typeof v === "object" && v !== null ? Reflect.get(v, k) : undefined);
 
-type WorldSites = { readonly towns: readonly { readonly id: number }[]; readonly sites: readonly Site[] };
-
-function freePort(): number {
-  const probe = Bun.listen({ hostname: "127.0.0.1", port: 0, socket: { data: () => undefined } });
-  const { port } = probe;
-  probe.stop(true);
-  return port;
-}
 function run(cmd: string[]): void {
   const done = Bun.spawnSync(cmd, { cwd: repo, env, stdout: "pipe", stderr: "pipe" });
   if (done.exitCode !== 0) throw new Error(`${cmd.join(" ")} failed:\n${done.stderr.toString()}`.slice(-4000));
@@ -59,48 +51,20 @@ const READY =
   "new Promise((ok, bad) => { const t0 = Date.now(); const t = setInterval(() => { if (typeof worksTownCard === 'function') { clearInterval(t); ok('ready'); } else if (Date.now() - t0 > 60000) { clearInterval(t); bad(new Error('worksTownCard never came: is the world open?')); } }, 200); })";
 
 const site = join(scratch, "site");
-let server: Bun.Subprocess<"ignore", "ignore", "pipe"> | null = null;
+let server: Awaited<ReturnType<typeof serve>> | undefined;
 try {
   console.log("build");
   run(["bun", "packages/kit/tools/build-pages.ts", site]);
-  const port = freePort();
-  const base = `http://127.0.0.1:${port}`;
-  server = Bun.spawn(["bun", "apps/api/test/play.ts", String(port), site, "--world", "14"], {
-    cwd: repo,
-    env,
-    stdout: "ignore",
-    stderr: "pipe",
-  });
-  const up = Date.now();
-  while (
-    !(await fetch(`${base}/play/works/`).then(
-      (r) => r.ok,
-      () => false,
-    ))
-  ) {
-    if (server.exitCode !== null || Date.now() - up > 90_000)
-      throw new Error(`the play server did not come up: ${(await new Response(server.stderr).text()).slice(-2000)}`);
-    await Bun.sleep(300);
-  }
-  const stage = async (game: string, ops: unknown[]): Promise<unknown> => {
-    const res = await fetch(`${base}/test/play/${game}`, {
-      method: "POST",
-      headers: { "content-type": "application/json", origin: base },
-      body: JSON.stringify({ stage: ops }),
-    });
-    if (!res.ok) throw new Error(`staging ${game}: ${res.status}`);
-    const body: unknown = await res.json();
-    return typeof body === "object" && body !== null && "made" in body ? body.made : null;
-  };
+  server = await serve(repo, site, "/play/works/");
+  const { base } = server;
+  const stage = stageGame.bind(null, base);
   // A yard past tier 2's commission, which opens the loading dock, on the first home site that fits it.
   await stage("works", [{ yard: "study" }]);
-  const sites: WorldSites = JSON.parse(readFileSync(join(repo, "packages/world/data/world.json"), "utf8"));
-  const need = yardNeeds(stagedYard("study"));
-  const home = sites.towns
-    .flatMap((t) => sites.sites.filter((s) => s.kind === "home" && s.town === t.id))
-    .find((s) => fits(s, need));
-  if (home === undefined) throw new Error("no home site fits a study yard");
-  await stage("world", [{ home: home.id }]);
+  await placeHome(
+    base,
+    readWorld(readFileSync(join(repo, "packages/world/data/world.json"), "utf8")),
+    stagedYard("study"),
+  );
   const staged = await stage("orders", []);
   console.log(JSON.stringify(staged));
   const saltby = Number(field(staged, "saltby"));
@@ -168,7 +132,6 @@ try {
   if (code !== 0) throw new Error(`drive.ts failed:\n${err}`.slice(-4000));
   console.log(`pictures in ${out}`);
 } finally {
-  server?.kill();
-  await server?.exited;
+  await server?.stop();
   rmSync(scratch, { recursive: true, force: true });
 }

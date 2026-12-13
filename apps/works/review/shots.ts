@@ -27,27 +27,18 @@ export const ready = (handles: string): Step => [
   `new Promise((ready, never) => { const began = Date.now(); const t = setInterval(() => { if (window.${handles} && window.works) { clearInterval(t); ready(0); } else if (window.${handles}Fault || Date.now() - began > 20000) { clearInterval(t); never(new Error(String(window.${handles}Fault ?? "the page did not open"))); } }, 50); })`,
 ];
 
-/**
- * Builds the review page `page`, plays `plan` on it in each browser (or `only` one), and says how
- * many checks hold; true where any failed.
- */
-export async function playShots(page: string, out: string, only: string, plan: readonly Checked[]): Promise<boolean> {
-  const steps = plan.map((p) => (isChecked(p) ? p[0] : p));
-  const expected = plan.flatMap((p) => (isChecked(p) ? [p[1]] : []));
-
-  // ---------- the page, built and served ----------
-
-  const site = join(out, "site");
+/** One build and one loopback server for all browsers and sizes of a standalone review page. */
+export async function servePage(page: string, site: string, directory = app) {
   rmSync(site, { recursive: true, force: true });
   mkdirSync(site, { recursive: true });
-  const entry = join(app, `${page}.html`);
+  const entry = join(directory, `${page}.html`);
   writeFileSync(
     entry,
-    (await Bun.file(join(app, "index.html")).text()).replace("./src/main.ts", `./review/${page}.ts`),
+    (await Bun.file(join(directory, "index.html")).text()).replace("./src/main.ts", `./review/${page}.ts`),
   );
   try {
     const built = Bun.spawnSync([process.execPath, "build", `${page}.html`, "--outdir", site], {
-      cwd: app,
+      cwd: directory,
       stderr: "inherit",
     });
     if (built.exitCode !== 0) throw new Error("The page did not build");
@@ -64,6 +55,22 @@ export async function playShots(page: string, out: string, only: string, plan: r
     },
   });
   const url = `http://127.0.0.1:${server.port}/${page}.html`;
+
+  return { url, stop: () => server.stop(true) };
+}
+
+/**
+ * Builds the review page `page`, plays `plan` on it in each browser (or `only` one), and says how
+ * many checks hold; true where any failed.
+ */
+export async function playShots(page: string, out: string, only: string, plan: readonly Checked[]): Promise<boolean> {
+  const steps = plan.map((p) => (isChecked(p) ? p[0] : p));
+  const expected = plan.flatMap((p) => (isChecked(p) ? [p[1]] : []));
+
+  // ---------- the page, built and served ----------
+
+  const site = join(out, "site");
+  const { url, stop } = await servePage(page, site);
 
   // ---------- Chromium: the kit's driver ----------
 
@@ -252,7 +259,7 @@ export async function playShots(page: string, out: string, only: string, plan: r
     console.log(`${name}: ${expected.length - wrong} of ${expected.length} checks hold. Pictures in ${to}`);
     failed ||= wrong > 0;
   }
-  await server.stop(true);
+  await stop();
   rmSync(site, { recursive: true, force: true });
   return failed;
 }
