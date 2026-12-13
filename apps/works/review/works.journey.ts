@@ -32,7 +32,9 @@ async function leave(j: Journey): Promise<void> {
   j.inside = false;
   await j.input("tap", aim.x, aim.y);
   await j.until("the closed door", `!${frame} && window.town.door() === "town"`);
-  await Bun.sleep(800);
+  // The door frame disappears before Town accepts keys, especially when several browsers share a GPU.
+  if (await j.read("!!window.town.mayAct")) await j.until("Town accepts keys", "window.town.mayAct()");
+  else await Bun.sleep(800); // --ref against an older Town
   const x = Number(await j.read("window.town.me().x"));
   await j.input("keyDown", "d");
   try {
