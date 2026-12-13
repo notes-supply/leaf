@@ -98,7 +98,8 @@
         "clock": 0,
         "tick": 0,
         "check": 4131339950,
-        "hung": []
+        "hung": [],
+        "landing": []
       },
       "purse": {
         "coins": 300,
@@ -184,7 +185,8 @@
             "filled": {},
             "starts": 50
           }
-        ]
+        ],
+        "landing": []
       },
       "purse": {
         "coins": 300,

@@ -104,6 +104,12 @@ function newsOf(n: unknown): News | null {
   if (!isRecord(n)) return null;
   if (n.kind === "cleared") return clearedOf(n);
   if (n.kind === "named") return namedOf(n);
+  // A design's measure landing in the ticks a command ran over (`landedNow`).
+  if (n.kind === "measured") return whole(n.design, 1e9) ? { kind: "measured", design: n.design } : null;
+  if (n.kind === "unmeasured")
+    return whole(n.design, 1e9) && typeof n.why === "string"
+      ? { kind: "unmeasured", design: n.design, why: n.why }
+      : null;
   if (typeof n.title !== "string" || !whole(n.pay, 1e9)) return null;
   const { title, pay } = n;
   if (n.kind === "done")

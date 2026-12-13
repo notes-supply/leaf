@@ -307,5 +307,11 @@ describe("a kept design", () => {
       false,
       { kind: "measured", design: 1 },
     ]);
+    // The page reads the news of a measure landing back, as a command's notes carry it.
+    const news: F.News[] = [
+      { kind: "measured", design: 1 },
+      { kind: "unmeasured", design: 2, why: "Gear piles up inside it with no way out" },
+    ];
+    expect(F.readNotes(JSON.parse(JSON.stringify(news)))).toEqual(news);
   });
 });

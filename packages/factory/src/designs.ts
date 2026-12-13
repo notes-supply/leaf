@@ -29,7 +29,8 @@ import {
 import { tally, untally } from "./counted.ts";
 import { KIND_DEFS, RULES } from "./kinds/list.ts";
 import { toward } from "./land.ts";
-import { FILL, handsTo, lift } from "./lift.ts";
+import { CHARGED } from "./launch.ts";
+import { EVERYTHING, FILL, handsTo, lift } from "./lift.ts";
 import {
   boxOf,
   clocksOf,
@@ -52,14 +53,17 @@ import {
   DRAW,
   FIXED,
   GOALS,
+  GROW_OF,
   isKind,
   type Item,
   ITEM_COUNT,
   ITEM_INFO,
   itemNamed,
+  kind,
   KIND_COUNT,
   KIND_INFO,
   kindNamed,
+  loadHolds,
   makesThing,
   MIX_OF,
   NONE,
@@ -67,6 +71,8 @@ import {
   PACE,
   POWER,
   RECIPE,
+  recipesFor,
+  UNPACKER,
   WORK_OF,
 } from "./tables.ts";
 import { unpackWays } from "./tiles.ts";
@@ -238,8 +244,21 @@ export function designStamp(d: Design): string {
     [DESIGN_WARM, DESIGN_WINDOW, DESIGN_WINDOWS_MOST, FILL, ACROSS, BUFFER],
     GRADES,
     PACE,
-    kinds.map((k) => [k, DRAW[k], sizeOf(k, 0), WORK_OF[k], KIND_DEFS[k]?.as ?? null, MIX_OF[k] ?? null]),
+    // A machine told nothing (the airworks) makes what its kind may: its recipes are read as a told one's are.
+    kinds.map((k) => [
+      k,
+      DRAW[k],
+      sizeOf(k, 0),
+      WORK_OF[k],
+      KIND_DEFS[k]?.as ?? null,
+      MIX_OF[k] ?? null,
+      GROW_OF[k] ?? null,
+      RULES[k]?.set.recipe ? null : recipesFor(EVERYTHING, k),
+    ]),
     recipes.map((n) => [n, RECIPE[n] ?? null]),
+    // What chargers and unpackers read beyond their kinds: the charge's times, and what each load holds.
+    kinds.includes(kind("charger")) ? CHARGED : null,
+    kinds.includes(UNPACKER) ? ALL_ITEMS.map(loadHolds) : null,
   ]);
   let h = 0x811c9dc5;
   for (let k = 0; k < read.length; k++) h = Math.imul(h ^ read.charCodeAt(k), 0x01000193);
