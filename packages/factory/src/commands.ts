@@ -48,6 +48,7 @@ import {
 } from "./clocks.ts";
 import { STAND_MOST } from "./content/machines.ts";
 import { CRATE_COMMANDS, type CrateCarries } from "./crates.ts";
+import { DESIGN_COMMANDS, type DesignCarries } from "./designcommands.ts";
 import { type Did, done, doneUnless, payIn, priced, refunded, spent, type Turned } from "./did.ts";
 import {
   type At,
@@ -121,8 +122,8 @@ import {
 import { placeYard } from "./whole.ts";
 import type { Yard } from "./yard.ts";
 
-/** What each command carries, by its name; the sorter's are in `sorters.ts`, the crate's in `crates.ts`, those that keep blueprints in `printcommands.ts`, and raising a track of endless research in `raisetrack.ts`. */
-interface Carries extends SorterCarries, CrateCarries, PrintCarries, TrackCarries {
+/** What each command carries, by its name; the sorter's are in `sorters.ts`, the crate's in `crates.ts`, those that keep blueprints in `printcommands.ts`, those that keep designs in `designcommands.ts`, and raising a track of endless research in `raisetrack.ts`. */
+interface Carries extends SorterCarries, CrateCarries, PrintCarries, DesignCarries, TrackCarries {
   /** `clock`: what the piece runs at, as far as the yard allows it (`placeClocks`): Another's, of the piece it was picked from. */
   build: At & {
     readonly kind: Kind;
@@ -385,6 +386,7 @@ export const COMMANDS: { readonly [D in Name]: Spec<D> } = {
     act: (y, a, coins, no) => spent(y, upgradeAs(y, a.tiles, a.price, coins, a.raise), REASON.upgrade, no),
   },
   ...PRINT_COMMANDS,
+  ...DESIGN_COMMANDS,
   turn: {
     refused: "cannot_turn",
     read: (v, f) => (f.spot && isDir(v.dir) ? { do: "turn", dir: v.dir, ...f.spot } : null),

@@ -207,6 +207,28 @@ describe("what a visitor is told", () => {
           track === undefined || !y.open.tracks
             ? []
             : [{ do: "raiseTrack", track: F.TRACK_IDS[track], from: y.launches.levels[track] ?? 0 }];
+        // Once, where the yard may keep designs, a mill making planks, fed across the block's edge, built on the first
+        // tiles in a row it may stand on and kept as a design; forgotten twenty batches on (drawing nothing).
+        const fits = (i: number): boolean =>
+          (["belt", "mill", "belt", "belt"] as const).every((k, along) => {
+            const [x, z] = [(i % y.land.w) + along, Math.floor(i / y.land.w)];
+            return x < y.land.w && F.refusal(y, F.kind(k), x, z, Infinity, 0) === null;
+          });
+        const blockAt = batch === 16 && F.designRoom(y.open) !== null ? y.kind.findIndex((_k, i) => fits(i)) : -1;
+        const [bx, bz] = [blockAt % y.land.w, Math.floor(blockAt / y.land.w)];
+        const designed =
+          blockAt >= 0
+            ? [
+                { do: "build", kind: "belt", x: bx, y: bz, dir: 0 },
+                { do: "build", kind: "mill", x: bx + 1, y: bz, dir: 0 },
+                { do: "recipe", item: "plank", x: bx + 1, y: bz },
+                { do: "build", kind: "belt", x: bx + 2, y: bz, dir: 0 },
+                { do: "build", kind: "belt", x: bx + 3, y: bz, dir: 0 },
+                { do: "saveDesign", tiles: [blockAt + 1, blockAt + 2] },
+              ]
+            : [];
+        const kept = batch === 36 ? y.designs[0] : undefined;
+        const forgot = kept ? [{ do: "forgetDesign", design: kept.id }] : [];
         // A kept blueprint named, which a visitor is told with no name. The name: a tab and spaces to clean.
         const print = batch % 20 === 3 ? y.blueprints.findIndex((b) => b !== null) : -1;
         const named = print >= 0 ? [{ do: "namePrint", slot: print, name: ` Line \t${batch} ` }] : [];
@@ -236,6 +258,7 @@ describe("what a visitor is told", () => {
           ...mouthed.map((c) => Object.assign(c, { tick: clock })),
           // Stamped with Leaf's clock, so the play draws no more for it.
           ...named.map((c) => Object.assign(c, { tick: clock })),
+          ...[...designed, ...forgot].map((c) => Object.assign(c, { tick: clock })),
         ];
         const batched = leafBatch(y, commands, now);
         done += batched.did.length;

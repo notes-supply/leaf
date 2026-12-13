@@ -26,6 +26,7 @@ import { fromBase64 } from "../src/bytes.ts";
 import { unpackCells } from "../src/cells.ts";
 import * as F from "../src/index.ts";
 import { keptOn } from "../src/keptland.ts";
+import { benchBlock, put } from "../test/designed.ts";
 import { beforeReach } from "../test/goals.ts";
 import { bareLand } from "../test/land.ts";
 import { near } from "../test/near.ts";
@@ -59,6 +60,7 @@ export const VERSIONS: Readonly<Record<string, readonly number[]>> = {
     F.CLOCKED,
     F.SHARES_KEPT,
     F.QUEUED,
+    F.DESIGNS,
   ],
   cells: [F.VERSION, F.CLOCKED, F.SHARES_KEPT],
   standing: [1],
@@ -499,6 +501,23 @@ function queuedYard(): F.Yard {
 }
 
 /**
+ * A player kept as version 31 (`DESIGNS`): a bench making gears, at three quarters of its pace and handing onto a
+ * splitter with shares, kept as a design twice, and the first forgotten: the count kept past the designs.
+ */
+function designedYard(): F.Yard {
+  const y = F.create({ seed: 1, tier: 9 });
+  const [x, z] = xyOf(y, -5, -2);
+  const tiles = benchBlock(y, x, z);
+  F.setClocks(y, [F.at(y, x, z)], { n: 3, d: 4 });
+  put(y, "splitter", x + 1, z, 0);
+  sent(y, { do: "shares", x: x + 1, y: z, each: [2, 1, 0], spill: true });
+  sent(y, { do: "saveDesign", tiles });
+  sent(y, { do: "saveDesign", tiles });
+  sent(y, { do: "forgetDesign", design: 1 });
+  return y;
+}
+
+/**
  * A player kept as version 24: version 23's with a crate in its home told to hold at most 16, kept so
  * in a blueprint and told 256 and back for Undo, and the crate in its first outpost told to hold 64.
  */
@@ -692,6 +711,7 @@ export function cases(seen: Seen): void {
   watch(seen, fullV23(), "full");
   watch(seen, fullV24(), "full");
   watch(seen, queuedYard(), "queued");
+  watch(seen, designedYard(), "designed");
   for (const part of PART_CASES) {
     const { y, read } = partYard(part);
     watch(seen, y, `part-${part.name}`, read);
