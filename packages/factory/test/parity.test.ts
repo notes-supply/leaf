@@ -168,3 +168,38 @@ test("a fast tunnel whose far mouth takes turns runs on alike read back every ti
   ].map((y) => apart(y, 200, () => 1));
   expect(seen).toEqual(seen.map(() => -1));
 });
+
+/**
+ * A crate behind a fast tunnel; past its far mouth a splitter sends half down a slow belt to the depot
+ * and half round a loop back into the way-in mouth's south side. The way-in mouth is fast and more than
+ * one thing hands into it, and the belt into its side comes before the tunnel in the tick's order (the
+ * loop brings it round): refused while the tunnel is full, it steps again each tick.
+ */
+function loopBack(o: { grade: number; span: number; drain: number }): F.Yard {
+  const y = F.create({ land: bareLand(24, 12, [], [21, 5]), tier: F.TIERS.length, seed: 1 });
+  y.done = [...F.ALL_GOALS];
+  F.reopen(y);
+  const b = (kind: string, x: number, z: number, dir: number, grade = o.grade): void =>
+    must(y, { do: "build", kind, x, y: z, dir, grade });
+  const far = 7 + o.span;
+  must(y, F.writeAct({ do: "lay", legs: [{ tunnel: true, x: 6, y: 5, dir: 0, span: o.span, grade: o.grade }] }));
+  must(y, { do: "build", kind: "crate", x: 5, y: 5, dir: 0 });
+  b("splitter", far + 1, 5, 0);
+  for (let x = far + 2; x < 20; x++) b("belt", x, 5, 0, o.drain);
+  b("belt", far + 1, 6, 1);
+  for (let x = far + 1; x > 6; x--) b("belt", x, 7, 2);
+  b("belt", 6, 7, 3);
+  b("belt", 6, 6, 3);
+  for (let k = 0; k < 400; k++) F.put(y.holders, y.row[F.at(y, 5, 5)] ?? -1, F.item("plank"));
+  return y;
+}
+
+test("a fast way-in mouth fed from behind and by a loop into its side runs on alike read back every tick", () => {
+  const r = rng(13);
+  const pick = (n: number): number => Math.floor(r() * n);
+  const seen = [
+    loopBack({ grade: 6, span: 1, drain: 1 }),
+    ...Array.from({ length: 8 }, () => loopBack({ grade: 6 + pick(4), span: 1 + pick(3), drain: 1 + pick(2) })),
+  ].map((y) => apart(y, 300, () => 1));
+  expect(seen).toEqual(seen.map(() => -1));
+});
