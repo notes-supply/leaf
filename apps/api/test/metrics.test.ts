@@ -383,6 +383,22 @@ const works: NonNullable<FrameReport["works"]> = {
 };
 
 describe("pages' reports of their frames", () => {
+  it("takes fixed counts on a minute, a frame window and an error, preserving errors without a good reading", async () => {
+    const { leaf, app } = start(0, {}, "Info");
+    const counts = { px: 0.375, glTextureBytes: 48000000, floorSheets: 44, canvasPixels: 1200 };
+    const memory = { ...counts, extra: "discard" };
+    const error = { ...report, message: "out of memory", page: "works" };
+    const put = (payload: object) => app.request(PAGE_ERRORS_PATH, asAlice("POST", payload));
+    expect((await put({ ...error, memory })).status).toBe(204);
+    expect((await put({ ...error, memory: { floorSheets: -1 } })).status).toBe(204);
+    expect((await put({ ...frameReport, memory })).status).toBe(204);
+    expect((await put({ ...frameReport, kind: "memory", memory })).status).toBe(204);
+    expect(lines("page_error").map((l) => l.annotations.memory)).toEqual([counts, null]);
+    expect(lines("page_slow").map((l) => l.annotations.memory)).toEqual([counts]);
+    expect(lines("page_memory").map((l) => l.annotations.memory)).toEqual([counts]);
+    expect(await leaf.metrics()).not.toContain("glTextureBytes");
+  });
+
   it("logs the player and diagnostics, and adds bounded series for both slow and quiet windows", async () => {
     const { leaf, app } = start(0, {}, "Info");
     const quiet = {

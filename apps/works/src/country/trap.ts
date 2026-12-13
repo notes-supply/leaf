@@ -2,6 +2,7 @@
 // trap (`art/trap.ts`) facing the way it heads in sixteen ways, its wheels turning as it rolls, its legs in step and
 // its driver on the bench; further out, where the art would be too small to read, a marker: riding, a drop pointing
 // the way it goes, pulsing; standing, a still mark of a trap. Drawn over the ground and under the names, with a soft shadow; nothing off the frame.
+
 import type { Painter } from "@sequoia-leaf/kit/painter.ts";
 import { type Body, type Dir, FOOT_X, FOOT_Y, POSE, posed } from "@sequoia-leaf/kit/skin.ts";
 import { makeCanvas, type Pt } from "@sequoia-leaf/kit/util.ts";
@@ -22,6 +23,7 @@ import {
 } from "../art/trap.ts";
 import { S } from "../state.ts";
 import { type Camera, inWorld, toScreen } from "../view/camera.ts";
+import { storage } from "../view/storage.ts";
 
 /** A way it faces: which picture, slanted how far (`slanted`: down the screen for a slope above 0), turned over to its left side. */
 interface Face {
@@ -254,6 +256,8 @@ function onCard(gl: WebGL2RenderingContext, driver: Body | null, founder: boolea
   // Colours with their alpha multiplied in, as the painter blends; the card's own setting put back after.
   const premultiplied = gl.getParameter(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL) === true;
   gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
+  storage(gl).buffers.trap = 32;
+  storage(gl).textures.trap = drawn.atlas.width * drawn.atlas.height * 4;
   gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, drawn.atlas);
   gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, premultiplied);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
@@ -441,6 +445,8 @@ function figureOn(gl: WebGL2RenderingContext, body: Body | null, founder = false
   gl.activeTexture(gl.TEXTURE0);
   gl.bindTexture(gl.TEXTURE_2D, art);
   const [aw, ah] = [CELL_W * FACES.length, CELL_H * MOMENTS * SPOKES];
+  storage(gl).buffers.riders = 32;
+  storage(gl).textures.figures += aw * ah * 4;
   gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, aw, ah, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);

@@ -10,13 +10,20 @@ import {
   type PageErrorKind,
 } from "@sequoia-leaf/core";
 import { rulesVersions } from "@sequoia-leaf/core/build/rules.ts" with { type: "macro" };
-import type { FrameReport, NowhereReport, PageReport } from "@sequoia-leaf/core/page-errors.ts";
+import type {
+  FrameReport,
+  MemoryReport,
+  NowhereReport,
+  PageMemory,
+  PageReport,
+} from "@sequoia-leaf/core/page-errors.ts";
 
 import { watchFrames } from "./frame-report.ts";
 import { start, type Where } from "./live.ts";
 import { ask, outside } from "./net.ts";
 import type { Trouble } from "./play.ts";
 import type { LiveStatus } from "./realtime.ts";
+import { type Release, type Scope, scope } from "./scope.ts";
 
 // The version of each game's rules this page was built with, made as it was built.
 const RULES = fromMacro("rulesVersions", () => rulesVersions());
@@ -36,6 +43,10 @@ export function plain(text: string, most: number): string {
 }
 
 interface Watch {
+  memory?: () => PageMemory;
+  readonly sc: Scope;
+  memoryTimer?: Release;
+  outOfMemory?: boolean;
   readonly page: Page;
   readonly said: Set<string>;
   readonly liveDownMs: number;
@@ -45,13 +56,55 @@ interface Watch {
 
 let watch: Watch | null = null;
 
+/** Active pages already send a frame report each minute. A resting page can
+ * still be holding pictures. Tell once a minute there too, while visible. */
+export function watchMemory(read: () => PageMemory): () => void {
+  const w = watch;
+  if (!w) return () => {};
+  w.memory = read;
+  afterMinute(w);
+  return () => {
+    if (w.memory === read) {
+      w.memoryTimer?.();
+      delete w.memory;
+    }
+  };
+}
+
+function afterMinute(w: Watch): void {
+  if (!w.memory) return;
+  w.memoryTimer?.();
+  w.memoryTimer = w.sc.after(61_000, () => {
+    if (typeof document === "undefined" || !document.hidden) {
+      const memory = sampleMemory(w);
+      if (memory) post({ ...pageReport(w.page), kind: "memory", memory });
+    }
+    afterMinute(w);
+  });
+}
+
+function sampleMemory(w: Watch): PageMemory | undefined {
+  try {
+    return w.memory?.();
+  } catch {
+    // Even a failed reading must leave the original report intact.
+    return undefined;
+  }
+}
+
 export function report(kind: PageErrorKind, message: string, stack = ""): void {
-  if (watch === null || watch.said.size >= MOST) return;
+  if (!watch) return;
+  // A painter can have filled the ordinary allowance with fallback notices.
+  const oom = !!watch.memory && (kind === "error" || kind === "rejection") && /out of memory/i.test(message);
+  if (oom ? watch.outOfMemory : watch.said.size >= MOST) return;
+  if (oom) watch.outOfMemory = true;
   const key = `${kind} ${message}`;
   if (watch.said.has(key)) return;
   watch.said.add(key);
+  const memory = oom ? sampleMemory(watch) : undefined;
   post({
     ...pageReport(watch.page),
+    ...(memory ? { memory } : {}),
     kind,
     message: plain(message, PAGE_ERROR_MESSAGE),
     stack: plain(stack, PAGE_ERROR_STACK),
@@ -79,7 +132,7 @@ export function reportNowhere(): void {
   post({ ...pageReport(watch.page), kind: "nowhere" });
 }
 
-function post(body: PageError | FrameReport | NowhereReport): void {
+function post(body: PageError | FrameReport | NowhereReport | MemoryReport): void {
   void ask(PAGE_ERRORS_PATH, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -133,16 +186,22 @@ export function watchPage(
   target.addEventListener("error", onError);
   target.addEventListener("unhandledrejection", onRejection);
   const stopFrames = watchFrames(
-    (sample) => post({ ...pageReport(page), ...sample, kind: "slow" }),
+    (sample) => {
+      const memory = sampleMemory(mine);
+      post({ ...pageReport(page), ...sample, kind: "slow", ...(memory ? { memory } : {}) });
+      afterMinute(mine);
+    },
     (leave) => outside.leaving(leave),
   );
   const mine: Watch = {
+    sc: scope(),
     page,
     said: new Set(),
     liveDownMs: options.liveDownMs ?? LIVE_DOWN_MS,
     liveTimer: null,
     stop: () => {
       stopFrames();
+      mine.sc.close();
       target.removeEventListener("error", onError);
       target.removeEventListener("unhandledrejection", onRejection);
       if (mine.liveTimer !== null) clearTimeout(mine.liveTimer);

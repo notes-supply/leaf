@@ -77,7 +77,16 @@ import { farBend, flatBelt } from "./kinds/tunnel.ts";
 import { DUSK, DUSK_COLOUR, duskAt, lamplight, type Light, type LightLaid, lightMask, SPARK } from "./lamplight.ts";
 import { eachLamp, lampReach, pageLights } from "./lamps.ts";
 import { armsAt, asIf, isOpenAt, type Layout, layout, pylonTop, rowEnd, rowStart } from "./layout.ts";
-import { CLEARS, type GroundOnCard, type Hands, handsNow, letFloorGo, madeFor, plainFloor } from "./made-ground.ts";
+import {
+  CLEARS,
+  floorMemory,
+  type GroundOnCard,
+  type Hands,
+  handsNow,
+  letFloorGo,
+  madeFor,
+  plainFloor,
+} from "./made-ground.ts";
 import { boxCorners, corners, dashes, pixelRing } from "./marks.ts";
 import { neighboursIn, yoursIn } from "./neighbours.ts";
 import { origin } from "./origin.ts";
@@ -245,6 +254,7 @@ let mem = memory(0);
 let drawn: Yard | null = null;
 /** The ground the yard was last drawn on (`Art.ground` or `Art.sited`): the other's floor is let go. When the page first went to draw it, and whether it has. */
 const drawnOn: { ground: Ground | null; asked: number; once: boolean } = { ground: null, asked: -1, once: false };
+export const groundMemory = () => floorMemory(drawnOn.ground);
 /** How long the page's first picture waits for its floor at most: the town gives a game 4.5 s to say it is ready (`READY_WAIT`). */
 const FIRST_WAIT_MS = 3000;
 

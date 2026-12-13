@@ -5,12 +5,14 @@
  * stands in front. A tree whose picture would leave the woods stands back, so no crown crosses a lane
  * or a plot's fence: undergrowth in its place where that fits.
  */
+
 import { makeCanvas } from "@sequoia-leaf/kit/util.ts";
 import { SIZE } from "@sequoia-leaf/world";
 
 import type { Sprite } from "../art/pal.ts";
 import { type WoodPictures, woodPictures } from "../art/woods.ts";
 import type { Camera } from "./camera.ts";
+import { storage } from "./storage.ts";
 import { GROUND_ART } from "./yard-ground.ts";
 
 const LISTS = ["broad", "pines", "birches", "giants", "under"] as const satisfies readonly (keyof WoodPictures)[];
@@ -166,6 +168,7 @@ export class Woods {
     gl.bindTexture(gl.TEXTURE_2D, this.#atlas);
     const premultiplied = gl.getParameter(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL) === true;
     gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+    storage(gl).textures.woods = a.canvas.width * a.canvas.height * 4;
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, a.canvas);
     gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, premultiplied);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);

@@ -9,6 +9,7 @@
  * near the line (`placeBushes`); the card draws each as an instance, shades first, then the bushes in the cells' order
  * (a later one in front), so a pixel with no bush on it costs nothing; the CPU floor (`YardBushes`) the same bushes.
  */
+
 import { type Land, NONE } from "@sequoia-leaf/factory";
 import { BARK, GREEN } from "@sequoia-leaf/kit/palette.ts";
 import { hash, vnoise } from "@sequoia-leaf/kit/util.ts";
@@ -18,6 +19,7 @@ import { DEEP } from "../art/pal.ts";
 import { WOODS } from "../art/woods.ts";
 import type { Cleared } from "../ground-source.ts";
 import type { Camera } from "./camera.ts";
+import { storage } from "./storage.ts";
 
 const rgb = (hex: string): string =>
   `vec3(${[1, 3, 5].map((i) => (Number.parseInt(hex.slice(i, i + 2), 16) / 255).toFixed(5)).join(", ")})`;
@@ -131,7 +133,12 @@ export class Bushes {
   readonly #ring: readonly { readonly vao: WebGLVertexArrayObject; readonly buf: WebGLBuffer }[];
   #next = 0;
 
-  constructor(gl: WebGL2RenderingContext) {
+  readonly #bytes: number[];
+  constructor(gl: WebGL2RenderingContext, slot: "hedges" | "bushes" = "hedges") {
+    this.#bytes = storage(gl)[slot];
+    this.#bytes.length = 0;
+    // Each ring shares a single four-corner quad.
+    this.#bytes[RING] = 32;
     this.#gl = gl;
     const corners = gl.createBuffer();
     gl.bindBuffer(gl.ARRAY_BUFFER, corners);
@@ -165,6 +172,7 @@ export class Bushes {
   draw(placed: Float32Array, stage: (n: number) => void): void {
     const gl = this.#gl;
     if (placed.length === 0) return;
+    this.#bytes[this.#next] = placed.byteLength;
     const r = this.#ring[this.#next];
     this.#next = (this.#next + 1) % RING;
     if (r === undefined) return;

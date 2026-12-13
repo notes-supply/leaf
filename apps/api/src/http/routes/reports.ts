@@ -38,7 +38,7 @@ const allowances = (now: number) => ({
 
 /** Counts a report let go of past an allowance of its sort. */
 const drop = (kind: string, limit: "player" | "overall") =>
-  Metric.update((kind === "slow" ? pageFramesDropped : pageErrorsDropped)({ limit }), 1);
+  Metric.update((kind === "slow" || kind === "memory" ? pageFramesDropped : pageErrorsDropped)({ limit }), 1);
 
 const logFrames = Effect.fnUntraced(function* ({ works, ...payload }: SlowFrame, player: string | null) {
   const labels = { page: payload.page, browser: payload.browser };
@@ -84,7 +84,7 @@ export const GameReportsHandlers = HttpApiBuilder.group(LeafApi, "gameReports", 
         // Counted against everybody's allowance before the session is asked about, so that reports
         // with made-up sessions ask the backend no more often than that.
         const now = yield* Clock.currentTimeMillis;
-        const limit = payload.kind === "slow" ? limits.frames : limits.errors;
+        const limit = payload.kind === "slow" || payload.kind === "memory" ? limits.frames : limits.errors;
         if (!limit.overall.take(now)) return yield* drop(payload.kind, "overall");
         // With two session cookies, neither is believed (`sessionChecks`): the report is nobody's.
         const token = sessionCookies(request.headers["cookie"]) === 1 ? Redacted.value(yield* cookie) : "";
@@ -95,6 +95,8 @@ export const GameReportsHandlers = HttpApiBuilder.group(LeafApi, "gameReports", 
         const player = who?.status === "ok" ? who.identity.playerId : (Option.getOrNull(signedIn)?.playerId ?? null);
         if (!limit.players.take(player ?? "", now, [1])) return yield* drop(payload.kind, "player");
         if (payload.kind === "slow") return yield* logFrames(payload, player);
+        if (payload.kind === "memory")
+          return yield* Effect.logInfo("page_memory").pipe(Effect.annotateLogs({ player, ...payload }));
         if (payload.kind === "nowhere") return yield* Metric.update(worldNowhere({ page: payload.page }), 1);
         yield* Metric.update(pageErrors({ page: payload.page, kind: payload.kind }), 1);
         yield* logError(payload, player);

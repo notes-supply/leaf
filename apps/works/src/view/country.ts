@@ -3,6 +3,7 @@
  * ground.png by a shader (light from height.png, a grain of art pixels near in, the map's averaged
  * colours far out), a hedge round each site's outline (sites.png) in it, and the names on a canvas of their own above.
  */
+
 import type { WorksPart } from "@sequoia-leaf/core/page-errors.ts";
 import { aheadUntil, ScreenPace } from "@sequoia-leaf/kit/pace.ts";
 import type { Painter } from "@sequoia-leaf/kit/painter.ts";
@@ -35,6 +36,7 @@ import {
 } from "./kept-below.ts";
 import { MARK, Roads } from "./roads.ts";
 import { Stands } from "./stands.ts";
+import { mipBytes, storage } from "./storage.ts";
 import { laidOver, Woods } from "./woods.ts";
 import { GROUND_ART } from "./yard-ground.ts";
 
@@ -866,6 +868,11 @@ export class CountryView {
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
     };
+    const memory = storage(gl);
+    memory.textures.map = 2 * SIZE * SIZE + 256 * 4 + q * q + mipBytes(q, q);
+    memory.textures.haze = 1;
+    memory.textures.wide = 4;
+    memory.buffers.quads = 2 * 8 * Float32Array.BYTES_PER_ELEMENT;
     this.#textures[0] = texture(gl, 0, () => {
       gl.texStorage2D(gl.TEXTURE_2D, 1, gl.R8UI, SIZE, SIZE);
       nearest();
@@ -1053,6 +1060,7 @@ export class CountryView {
     this.#hazed = true;
     gl.activeTexture(gl.TEXTURE9);
     gl.bindTexture(gl.TEXTURE_2D, this.#textures[9] ?? null);
+    storage(gl).textures.haze = z.cw * z.ch;
     numbers(gl, () => gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, z.cw, z.ch, 0, gl.RED, gl.UNSIGNED_BYTE, z.bytes));
     for (const [k, v] of [
       [gl.TEXTURE_MIN_FILTER, gl.LINEAR],
@@ -1081,6 +1089,7 @@ export class CountryView {
     gl.deleteTexture(this.#textures[10] ?? null);
     this.#textures[10] = texture(gl, 10, () => {
       const [qw, qh] = [extent.w / WIDE_BLOCK, extent.h / WIDE_BLOCK];
+      storage(gl).textures.wide = mipBytes(qw, qh) + 2 * qw * qh;
       gl.texStorage2D(gl.TEXTURE_2D, Math.floor(Math.log2(Math.max(qw, qh))) + 1, gl.RGBA8, qw, qh);
       numbers(gl, () =>
         gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, qw, qh, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(qw * qh * 4)),
@@ -1402,6 +1411,7 @@ export class CountryView {
     }
     gl.activeTexture(gl.TEXTURE5);
     gl.bindTexture(gl.TEXTURE_2D, k.index);
+    storage(gl).textures.index = 2 * gw * gh;
     numbers(gl, () => gl.texImage2D(gl.TEXTURE_2D, 0, gl.R16I, gw, gh, 0, gl.RED_INTEGER, gl.SHORT, index));
     gl.activeTexture(gl.TEXTURE4);
     gl.bindTexture(gl.TEXTURE_2D_ARRAY, k.tiles);
@@ -1568,6 +1578,7 @@ export class CountryView {
         list[at++] = layer;
       }
       gl.bindBuffer(gl.ARRAY_BUFFER, this.#tileList);
+      storage(gl).buffers.list = list.byteLength;
       gl.bufferData(gl.ARRAY_BUFFER, list, gl.DYNAMIC_DRAW);
       this.#tilesListed = list;
     }
@@ -1718,6 +1729,8 @@ export class CountryView {
       gl.deleteRenderbuffer(had.depth);
     }
     this.#tiles = null;
+    const memory = storage(gl);
+    memory.textures.tiles = memory.textures.index = memory.textures.scratch = memory.depth = 0;
     if (layers < n) return null;
     const tiles = gl.createTexture();
     gl.activeTexture(gl.TEXTURE4);
@@ -1764,6 +1777,9 @@ export class CountryView {
       report("error", "Works country: the card could not keep the country's tiles; it is made as it is drawn");
       return null;
     }
+    memory.textures.tiles = layers * KEPT_SIDE * KEPT_SIDE * 4;
+    memory.textures.scratch = KEPT_SIDE * KEPT_SIDE * 4;
+    memory.depth = KEPT_SIDE * KEPT_SIDE * 2;
     this.#tiles = {
       tiles,
       layers,

@@ -11,6 +11,7 @@ import { countryPictures } from "../art/country/sprites.ts";
 import { trunk } from "../art/nature.ts";
 import { DEEP, spr, type Sprite, tone } from "../art/pal.ts";
 import type { Camera } from "./camera.ts";
+import { storage } from "./storage.ts";
 import { laidOver } from "./woods.ts";
 
 /** A redwood's crown `w` wide and `h` tall: a spire widening down in drooping tiers, rounded off at its foot. */
@@ -188,7 +189,10 @@ export class Stands {
     gl.enableVertexAttribArray(corner);
     gl.vertexAttribPointer(corner, 2, gl.FLOAT, false, 0, 0);
     gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
-    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(placed.flat()), gl.STATIC_DRAW);
+    const data = new Float32Array(placed.flat());
+    storage(gl).textures.stands = c.width * c.height * 4;
+    storage(gl).buffers.stands = 32 + data.byteLength;
+    gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW);
     const stand = gl.getAttribLocation(this.program, "stand");
     gl.enableVertexAttribArray(stand);
     gl.vertexAttribPointer(stand, 3, gl.FLOAT, false, 0, 0);

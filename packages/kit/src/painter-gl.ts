@@ -153,6 +153,7 @@ export class GlPainter {
   originX = 0;
   originY = 0;
   #made: Made;
+  #streamBytes = 0;
   #using: Program;
   #fine: Program | null | undefined;
   #plain = false;
@@ -215,6 +216,7 @@ export class GlPainter {
     const gl = this.#gl;
     this.#atlas.empty();
     this.#slots.clear();
+    this.#streamBytes = 0;
     const made = make(gl, this.#atlas.size, this.#made.indexed);
     if (!made) {
       if (!gl.isContextLost()) for (const told of this.#broken) told();
@@ -337,7 +339,8 @@ export class GlPainter {
     this.#count = 0;
     const gl = this.#gl;
     gl.bindTexture(gl.TEXTURE_2D, this.#tex.t);
-    gl.bufferData(gl.ARRAY_BUFFER, this.#floats, gl.STREAM_DRAW, 0, (n * BYTES) / 4);
+    this.#streamBytes = n * BYTES;
+    gl.bufferData(gl.ARRAY_BUFFER, this.#floats, gl.STREAM_DRAW, 0, this.#streamBytes / 4);
     if (this.#made.indexed) gl.drawElements(gl.TRIANGLES, (n / 4) * 6, gl.UNSIGNED_SHORT, 0);
     else gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, n);
     this.sent.batches++;
@@ -630,6 +633,10 @@ export class GlPainter {
 
   texture(layer: Layer): WebGLTexture | null {
     return this.#layers.get(layer)?.t ?? null;
+  }
+
+  get bufferBytes(): number {
+    return this.#streamBytes + (this.#made.indexed ? (BATCH / 4) * 6 * Uint16Array.BYTES_PER_ELEMENT : 0);
   }
 
   get memory(): { atlas: number; sheets: number; layers: number; boxes: number } {
