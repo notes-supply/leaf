@@ -27,6 +27,8 @@ const world = readWorld(
 );
 const [one = -1, two = -1] = world.sites.filter((s) => s.kind === "home").map((s) => s.id);
 const outpost = world.sites.find((s) => s.kind === "outpost")?.id ?? -1;
+// The caller's outposts while they hold none and new takes are shut.
+const NO_OUTPOSTS = { outposts: [], price: 50_000, open: false };
 
 const leaves: { dispose: () => Promise<void> }[] = [];
 afterEach(async () => {
@@ -89,7 +91,9 @@ describe("the world's home sites", () => {
     expect(await (await send("GET", "/v1/game/hello")).json()).toMatchObject({ world: true });
     expect(await seen()).toEqual({
       claims: [],
+      outposts: [],
       mine: null,
+      my_outposts: NO_OUTPOSTS,
       placed: false,
       settled: false,
       picked: false,
@@ -99,7 +103,9 @@ describe("the world's home sites", () => {
     // Taking it set Alice's yard on its land: a new yard, written once.
     expect(await seen(bob)).toEqual({
       claims: [{ site: one, player: alice, name: "Alice", rev: 1 }],
+      outposts: [],
       mine: null,
+      my_outposts: NO_OUTPOSTS,
       placed: false,
       settled: false,
       picked: false,
@@ -180,7 +186,9 @@ describe("the world's home sites", () => {
     expect(await answer(claim(alice, "one"))).toEqual([400, expect.objectContaining({ code: "invalid_site" })]);
     expect(await seen()).toEqual({
       claims: [],
+      outposts: [],
       mine: null,
+      my_outposts: NO_OUTPOSTS,
       placed: false,
       settled: false,
       picked: false,

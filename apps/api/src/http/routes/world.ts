@@ -1,4 +1,5 @@
 import { PURSE_HEADER } from "@sequoia-leaf/core";
+import { outpostPrice } from "@sequoia-leaf/factory";
 import { Clock, Effect, Metric } from "effect";
 import { HttpServerRequest } from "effect/http";
 import { HttpApiBuilder, HttpApiSchema } from "effect/http-api";
@@ -6,7 +7,7 @@ import { HttpApiBuilder, HttpApiSchema } from "effect/http-api";
 import { Visits } from "../../activity/visits.ts";
 import { Allowances } from "../../allowance.ts";
 import { CurrentIdentity, LeafApi } from "../../api/api.ts";
-import { ClaimRefused, Invalid, SlowDown, StateUnreadable, WorldMissing } from "../../api/errors.ts";
+import { ClaimRefused, Invalid, OutpostRefused, SlowDown, StateUnreadable, WorldMissing } from "../../api/errors.ts";
 import { AppConfig } from "../../config.ts";
 import { PlayerNames } from "../../game/names.ts";
 import { namesShown } from "../../game/titles.ts";
@@ -48,7 +49,7 @@ const refusal = (code: string): (typeof REFUSALS)[number] => REFUSALS.find((r) =
 /** `/v1/game/world`: every claim with its holder's name, the caller's own taken, moved or given up; all `404` while shut. */
 export const GameWorldHandlers = HttpApiBuilder.group(LeafApi, "gameWorld", (handlers) =>
   Effect.gen(function* () {
-    const { worldOpen } = yield* AppConfig;
+    const { worldOpen, worldOutposts } = yield* AppConfig;
     const claims = yield* WorldClaims;
     const orders = yield* TownOrders;
     const names = yield* PlayerNames;
@@ -97,7 +98,9 @@ export const GameWorldHandlers = HttpApiBuilder.group(LeafApi, "gameWorld", (han
                 rev: c.rev,
                 ...(c.founder ? { founder: true } : {}),
               })),
+              outposts: [],
               mine: all.find((c) => c.playerId === playerId)?.site ?? null,
+              my_outposts: { outposts: [], price: outpostPrice(0), open: worldOutposts },
               ...(yield* standing(playerId)),
               ...(yield* relays.housed(playerId)),
               // A founder's gift is paid the first time they ask after their yard was laid again, and said till told.
@@ -141,6 +144,18 @@ export const GameWorldHandlers = HttpApiBuilder.group(LeafApi, "gameWorld", (han
                 return yield* new ClaimRefused({ code: refusal(taken.code), message: taken.why });
             }
           }).pipe(Effect.tapError((e) => counted(worldClaims, e.code))),
+        )
+        .handle("takeOutpost", () =>
+          Effect.gen(function* () {
+            yield* open;
+            return yield* new OutpostRefused({ code: "outposts_shut", message: "Outposts are not offered yet" });
+          }),
+        )
+        .handle("giveUpOutpost", () =>
+          Effect.gen(function* () {
+            yield* open;
+            return yield* new OutpostRefused({ code: "not_yours", message: "You have no outpost there" });
+          }),
         )
         .handle("yard", ({ params }) =>
           Effect.gen(function* () {

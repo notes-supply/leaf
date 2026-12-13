@@ -43,6 +43,7 @@ describe("settings", () => {
       gameLeafSpending: false,
       worldOpen: false,
       worldGrow: false,
+      worldOutposts: false,
       liveMostPlayers: LIVE_MOST_PLAYERS,
       playWorkers: 1,
       activity: undefined,

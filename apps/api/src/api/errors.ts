@@ -57,6 +57,7 @@ export class Invalid extends Schema.Error<Invalid>("Invalid")(
     "invalid_item",
     "invalid_offer",
     "invalid_feedback",
+    "invalid_outpost",
   ),
   { httpApiStatus: 400 },
 ) {}
@@ -104,6 +105,32 @@ export class WorldMissing extends Schema.Error<WorldMissing>("WorldMissing")(
 // `too_small`: the site cannot hold every plot the yard holds; `not_placed`: the rules would not set the yard there.
 export class ClaimRefused extends Schema.Error<ClaimRefused>("ClaimRefused")(
   answer("taken", "gone", "outpost", "settled", "too_small", "no_room", "not_placed", "not_laid"),
+  { httpApiStatus: 409 },
+) {}
+
+/**
+ * An outpost not taken or not given up, changing nothing and paying nothing: `outposts_shut` while new takes are off;
+ * `not_outpost` a home site; `taken` held by another; `gone` an account joined to another; `no_home` the caller's yard
+ * not on its home's land yet; `too_many`, `not_yet`, `price_moved`, `not_enough_coins` the rules' (`outpostRefusal`);
+ * `no_room`, `not_laid` its land not made (the second: try again); `not_yours` none of the caller's there; `not_bare`
+ * something stands on it but its house.
+ */
+export class OutpostRefused extends Schema.Error<OutpostRefused>("OutpostRefused")(
+  answer(
+    "outposts_shut",
+    "not_outpost",
+    "taken",
+    "gone",
+    "no_home",
+    "too_many",
+    "not_yet",
+    "price_moved",
+    "not_enough_coins",
+    "no_room",
+    "not_laid",
+    "not_yours",
+    "not_bare",
+  ),
   { httpApiStatus: 409 },
 ) {}
 

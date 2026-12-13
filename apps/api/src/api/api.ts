@@ -31,6 +31,7 @@ import {
   NotAMember,
   NotYou,
   NoYard,
+  OutpostRefused,
   PurchaseRefused,
   Refused,
   RequestRefused,
@@ -70,7 +71,9 @@ import {
   Me,
   MuteBody,
   MuteShown,
+  MyOutposts,
   MySite,
+  OutpostBody,
   PageReportBody,
   Person,
   PlayBody,
@@ -188,6 +191,11 @@ export class PlayBodyErrors extends HttpApiMiddleware.Service<PlayBodyErrors>()(
 }) {}
 
 export class SittingBodyErrors extends HttpApiMiddleware.Service<SittingBodyErrors>()("leaf/api/SittingBodyErrors", {
+  error: Invalid,
+}) {}
+
+/** Answers an outpost take whose body is not `{ "site", "price" }` with `invalid_outpost`. */
+export class OutpostBodyErrors extends HttpApiMiddleware.Service<OutpostBodyErrors>()("leaf/api/OutpostBodyErrors", {
   error: Invalid,
 }) {}
 
@@ -661,6 +669,16 @@ export class GameWorldApi extends HttpApiGroup.make("gameWorld")
       error: [Invalid, WorldMissing, ClaimRefused, StateUnreadable, SlowDown],
     }).middleware(ClaimBodyErrors),
     HttpApiEndpoint.delete("giveUp", "/world/claim", { success: MySite, error: [WorldMissing, ClaimRefused] }),
+    HttpApiEndpoint.post("takeOutpost", "/world/outposts", {
+      payload: OutpostBody,
+      success: MyOutposts,
+      error: [Invalid, WorldMissing, OutpostRefused, StateUnreadable, SlowDown],
+    }).middleware(OutpostBodyErrors),
+    HttpApiEndpoint.delete("giveUpOutpost", "/world/outposts/:site", {
+      params: { site: Schema.String },
+      success: MyOutposts,
+      error: [WorldMissing, OutpostRefused, StateUnreadable],
+    }),
     HttpApiEndpoint.get("yard", "/world/yard/:site", {
       params: { site: Schema.String },
       success: [WorldYard, YardUnchanged],

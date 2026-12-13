@@ -358,6 +358,7 @@ const leaf = testLeaf(
     gameLeafSpending: spending,
     worldOpen: process.env["WORLD_OPEN"] === "1" || worldAt >= 0,
     worldGrow: process.env["WORLD_GROW"] === "1",
+    worldOutposts: process.env["WORLD_OUTPOSTS"] === "1",
   },
   {
     mojang: mojang.service,

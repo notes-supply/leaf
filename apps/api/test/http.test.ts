@@ -136,6 +136,8 @@ describe("HTTP", () => {
       "/v1/game/world/carts",
       "/v1/game/world/claim",
       "/v1/game/world/gift",
+      "/v1/game/world/outposts",
+      "/v1/game/world/outposts/{site}",
       "/v1/game/world/refund",
       "/v1/game/world/regions",
       "/v1/game/world/regions/{region}/world.json",
