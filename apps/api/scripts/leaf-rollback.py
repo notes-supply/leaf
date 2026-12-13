@@ -1,12 +1,9 @@
 """Revert one main commit without changing the working tree or restoring SQLite."""
 import argparse
-from contextlib import redirect_stdout
-from io import StringIO
 import re
 import runpy
 import subprocess
 import sys
-import time
 from pathlib import Path
 
 ops = runpy.run_path(str(Path(__file__).with_name("leaf-ship.py")))
@@ -51,21 +48,7 @@ def rollback(ref, dark, rehearse):
               *(["--label", "no-note"] if dark else []), "--title", title, "--body", "Revert " + sha + " on " + main + ". The private yard comparison passed.")
     print(url, flush=True)
     number = int(url.split("/")[-1])
-    deadline = time.monotonic() + 900
-    while time.monotonic() < deadline:
-        with redirect_stdout(StringIO()) as receipt:
-            data, checks = ops["read"](number)
-        if data["state"] != "OPEN" or data["headRefOid"] != head:
-            sys.exit("The rollback PR changed. Check its current head and checks.")
-        if checks == "SUCCESS":
-            if any(not t["isResolved"] and not t["isOutdated"] for t in data["reviewThreads"]["nodes"]):
-                print(receipt.getvalue(), end="")
-                sys.exit(f"Read the findings above before ./leaf ship {number} {head}.")
-            return ops["ship"](number, head, base=main)
-        if checks in ("FAILURE", "ERROR"):
-            break
-        time.sleep(15)
-    sys.exit(f"Rollback PR is open. Check ./leaf read {number}.")
+    return ops["ship"](number, head, base=main)
 
 
 if __name__ == "__main__":

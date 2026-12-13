@@ -129,6 +129,9 @@ jobs:
       - name: Imports
         if: *code
         run: bun run imports
+      - name: Shipping checks
+        if: *code
+        run: python3 apps/api/test/test_leaf_ship.py
 
   # Bun partitions the same files that a local test run discovers. Its four workers
   # isolate each file. No include list to maintain when someone adds a test.
