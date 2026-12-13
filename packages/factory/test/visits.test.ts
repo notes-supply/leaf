@@ -243,12 +243,15 @@ describe("what a visitor is told", () => {
                 { do: "build", kind: "belt", x: bx + 2, y: bz, dir: 0 },
                 { do: "build", kind: "belt", x: bx + 3, y: bz, dir: 0 },
                 { do: "saveDesign", tiles: [blockAt + 1, blockAt + 2] },
-                { do: "saveDesign", tiles: [blockAt + 1, blockAt + 2] },
               ]
             : [];
         // Kept twice, two designs alike. Ten batches on, a box of the first built on the first tile it may stand on;
         // six more on, swapped to the second; and the first design forgotten, which no box does any more.
         const [first, second] = y.designs;
+        const copied =
+          batch === 17 && first
+            ? [F.writeAct({ do: "saveInterior", layout: F.inside(first, first.w + 2, first.h + 2), tall: false })]
+            : [];
         const boxAt =
           batch === 26 && first
             ? y.kind.findIndex(
@@ -308,7 +311,7 @@ describe("what a visitor is told", () => {
           ...mouthed.map((c) => Object.assign(c, { tick: clock })),
           // Stamped with Leaf's clock, so the play draws no more for it.
           ...named.map((c) => Object.assign(c, { tick: clock })),
-          ...[...designed, ...boxedUp, ...swapped, ...forgot].map((c) => Object.assign(c, { tick: clock })),
+          ...[...designed, ...copied, ...boxedUp, ...swapped, ...forgot].map((c) => Object.assign(c, { tick: clock })),
         ];
         const batched = leafBatch(y, commands, now);
         done += batched.did.length;

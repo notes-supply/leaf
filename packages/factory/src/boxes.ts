@@ -10,10 +10,13 @@
  * gives that back taken away.
  */
 import type { Design, Measured } from "./designs.ts";
+import { boxWhy } from "./kinds/box.ts";
 import { pieceOf } from "./sizes.ts";
 import { ALL_ITEMS, BOX, gradeOf, price } from "./tables.ts";
 import { at } from "./tiles.ts";
 import { type BoxRun, changed, held, holderOf, type Pace, take, type Yard } from "./yard.ts";
+
+export { boosted, boxWhy } from "./kinds/box.ts";
 
 /** The most things a box gives out of, one by each way out of its front. */
 export const BOX_OUTS = 3;
@@ -67,7 +70,7 @@ export function boxRun(y: Yard, id: number, made?: readonly number[]): BoxRun {
 }
 
 /** What a design's pieces cost, every one at its price: what a box of it costs, and gives back taken away. */
-export const piecesPrice = (d: Design): number =>
+export const piecesPrice = (d: Pick<Design, "pieces">): number =>
   d.pieces.reduce((sum, p) => sum + price(p.kind, gradeOf(p.kind, p.grade ?? 1), p.span), 0);
 
 /** What a box of the player's design of a number costs: its design's pieces; nothing where they keep no such design. */
@@ -116,8 +119,8 @@ export function swapBox(y: Yard, x: number, z: number, id: number, coins: number
   if (run.design === id) return { ok: false, why: "It does that design already" };
   const d = designOf(y, id);
   if (d === null) return { ok: false, why: "There is no such design" };
-  if (d.made.stamp === "") return { ok: false, why: "Its design is still being measured" };
-  if (d.made.why !== undefined) return { ok: false, why: d.made.why };
+  const why = boxWhy(d);
+  if (why !== null) return { ok: false, why };
   const cost = boxPrice(y, id) - boxPrice(y, run.design);
   if (cost > coins) return { ok: false, why: `Not enough Coins: ${cost - coins} short` };
   const next = boxRun(y, id);

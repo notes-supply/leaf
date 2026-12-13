@@ -35,6 +35,7 @@ import { TILE } from "../art/belts.ts";
 import type { Art } from "../art/index.ts";
 import { clearLineAt } from "../belt-line.ts";
 import { type Box, pieceBox } from "../big.ts";
+import { designsLit, designsOf } from "../designs/designs.ts";
 import { partnerOf } from "../kinds/index.ts";
 import { activeYard } from "../outposts/active.ts";
 import { giveUpHere } from "../outposts/give-up.ts";
@@ -188,11 +189,25 @@ const HANDS: Hands = {
   statusRoom: (x, y) => (room.ref === tileRef(pieceOf(S.world, at(S.world, x, y))) ? room.px : 0),
   clock: clockNode,
   shares: sharesNode,
-  design: { place: placeDesign, forget: (id) => void forgetDesign(id) },
+  design: {
+    inside: (id, from) => void stepInside(id, from),
+    place: placeDesign,
+    forget: (id) => void forgetDesign(id),
+  },
 };
 
 /** The art the cards are drawn with, once the page has it (`initCard`). */
 const drawn: { art: Art | null } = { art: null };
+
+async function stepInside(id: number | null, from?: { x: number; y: number }): Promise<void> {
+  const { workshop } = await import("../designs/workshop.ts");
+  if (S.visiting !== null || !drawn.art || !designsLit(S.world)) return;
+  const design = id === null ? null : designsOf(S.world).find((d) => d.id === id);
+  if (design === undefined) return;
+  closeCard();
+  setTool(null);
+  workshop(drawn.art, design, (place) => (place === undefined ? openDesigns() : placeDesign(place)), from);
+}
 
 /** What a row of a list shows of a thing, from its print: its name and picture as its card has them, and nothing else of the card. */
 export function rowFaceOf(ref: string): Face | null {

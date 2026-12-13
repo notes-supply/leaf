@@ -31,6 +31,7 @@ import { sharesAt } from "./shares.ts";
 import { cornerOf, FACING, isBig, OWN, pieceOf, sizeOf } from "./sizes.ts";
 import {
   BELT,
+  BOX,
   FIXED,
   FRONT_INPUTS,
   gradeOf,
@@ -329,8 +330,9 @@ export function refusals(
     const shared = tiles.some((i) => taken.has(i));
     for (const i of tiles) taken.add(i);
     if (moving && tiles.some((i) => i >= 0 && y.kind[i] !== NONE)) return "Something is here already";
-    const why =
-      refusal(y, p.kind, p.x, p.y, Infinity, p.dir, paste ? { ...p, paste: true } : p) ?? pieceRefusal(y.open, p);
+    // A move keeps the very same Factory, including one whose design may no longer be placed.
+    const lay = paste ? { ...p, paste: true } : moving && p.kind === BOX ? { ...p, kept: true } : p;
+    const why = refusal(y, p.kind, p.x, p.y, Infinity, p.dir, lay) ?? pieceRefusal(y.open, p);
     if (why === null && MOST[p.kind] === "stops" && y.kind[tiles[0] ?? -1] !== p.kind) {
       const most = locked(y.open, { stops: ++stopping });
       if (most !== null) return most;

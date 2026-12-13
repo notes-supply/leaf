@@ -10,7 +10,8 @@
 import type { Lay } from "../build.ts";
 import type { KeptPiece } from "../cells.ts";
 import { DESIGN_SPAN_MOST } from "../content/machines.ts";
-import type { Kept } from "../pieces.ts";
+import type { Design } from "../designs.ts";
+import type { Kept, Piece } from "../pieces.ts";
 import type { Item } from "../tables.ts";
 import type { BoxRun, Counts, Holders, Pace, Wire, Yard } from "../yard.ts";
 import { keep, stockOnto } from "./holder.ts";
@@ -172,6 +173,16 @@ function flow(k: Kit, y: Yard, i: number, made: Counts, needed: Counts): void {
   p.ins.forEach((n, a) => (needed[n] = (needed[n] ?? 0) + (p.inEach[a] ?? 0) * per));
 }
 
+/** Slots belong to the machines standing in the yard. A design may keep a slower clock. */
+export const boosted = (p: Piece): boolean => !!p.clock && p.clock.n > p.clock.d;
+
+/** A design kept before the clock limit still runs where it stood, but cannot give its boost to another Factory. */
+export function boxWhy(d: Design): string | null {
+  if (d.made.stamp === "") return "Its design is still being measured";
+  if (d.made.why !== undefined) return d.made.why;
+  return d.pieces.some(boosted) ? "Step inside and save a copy at 100% before placing another Factory" : null;
+}
+
 /** Why it cannot be set down: it does one of its player's designs, by its number. */
 function refusal(_k: Kit, y: Yard, _i: number, _d: number, lay: Lay): string | null {
   if (lay.design === undefined) return "Choose the design the Factory does";
@@ -180,7 +191,7 @@ function refusal(_k: Kit, y: Yard, _i: number, _d: number, lay: Lay): string | n
   // Saved and not yet measured (`designs.ts`'s `isMeasuring`), or measured to nothing: no box is set down to do it,
   // but one standing is read back as it stood.
   if (lay.kept === true) return null;
-  return d.made.stamp === "" ? "Its design is still being measured" : (d.made.why ?? null);
+  return boxWhy(d);
 }
 
 /** Set down, it does the design it was set down with, and has made nothing yet. */

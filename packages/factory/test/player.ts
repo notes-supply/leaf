@@ -183,8 +183,13 @@ export class Player {
   designBlock(): Rec | null {
     const y = this.y;
     const [mill, belt] = this.block;
-    if (mill !== undefined && belt !== undefined && y.kind[mill] === F.MILL && y.kind[belt] === F.BELT)
+    if (mill !== undefined && belt !== undefined && y.kind[mill] === F.MILL && y.kind[belt] === F.BELT) {
+      // Reopen the first design and keep a copy, without changing the seeded draws.
+      const first = y.designs[0];
+      if (first && !this.took.has("saveInterior"))
+        return F.writeAct({ do: "saveInterior", layout: F.inside(first, first.w + 2, first.h + 2), tall: false });
       return { do: "saveDesign", tiles: this.block };
+    }
     const row = [F.BELT, F.MILL, F.BELT, F.BELT];
     const fits = (i: number): boolean =>
       row.every((k, dx) => {

@@ -149,8 +149,8 @@ export function clockView(
     pieces: own.map((i) => clocked(y, i, counted(i))),
     slots: { free: Math.max(0, y.open.slots - slotsUsed(y)), of: y.open.slots },
     under: gate(y.open.underclock, "underclock"),
-    // Factories run at 100% at most (the rules refuse more): with nothing else, the scale ends at 100 and no side above it is offered.
-    ...(own.every((i) => y.kind[i] === BOX)
+    // The shared clock must fit every piece in the selection, including its Factories.
+    ...(own.some((i) => y.kind[i] === BOX)
       ? { above: { open: false, by: null }, most: 100 }
       : { above: gate(y.open.overclock, "overclock") }),
     // The command's own two refusals, in its order: what is not unlocked, then the slots. A clock every piece has already is no change, and none.
