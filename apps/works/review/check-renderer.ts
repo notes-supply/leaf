@@ -5,9 +5,11 @@ import { join, resolve } from "node:path";
 
 import { Scope } from "@sequoia-leaf/kit/scope.ts";
 
+import { testBrowser } from "../../../packages/kit/tools/browser.ts";
+
 const app = resolve(import.meta.dir, "..");
 
-async function run(site: string, profile: string, backend: "swiftshader" | "canvas"): Promise<void> {
+async function run(site: string, backend: "swiftshader" | "canvas"): Promise<void> {
   const result = Promise.withResolvers<string>();
   const server = Bun.serve({
     hostname: "127.0.0.1",
@@ -28,22 +30,19 @@ async function run(site: string, profile: string, backend: "swiftshader" | "canv
       ? ["--disable-gpu", "--disable-webgl"]
       : ["--use-angle=swiftshader", "--enable-unsafe-swiftshader"];
   try {
-    const chromium = Bun.spawn(
-      [
-        "chromium",
-        "--headless=new",
-        // Silent: a test browser never plays the game's sounds on the desk it runs beside.
-        "--mute-audio",
+    const { browser: chromium } = testBrowser({
+      engine: "chromium",
+      port: null,
+      root: temp,
+      args: [
         ...flags,
         "--disable-extensions",
         "--disable-background-networking",
         "--no-first-run",
         "--window-size=900,630",
-        "--user-data-dir=" + profile,
         server.url.href + "?expect=" + backend,
       ],
-      { stdout: "ignore", stderr: "ignore" },
-    );
+    });
     try {
       sc.after(30_000, () => result.resolve("Timed out waiting for the yard"));
       const message = await Promise.race([result.promise, chromium.exited.then((code) => "Chromium exited " + code)]);
@@ -79,8 +78,8 @@ try {
     ],
   });
   if (!build.success) throw new Error(build.logs.map((entry) => entry.message).join("\n"));
-  await run(site, join(temp, "swiftshader"), "swiftshader");
-  await run(site, join(temp, "canvas"), "canvas");
+  await run(site, "swiftshader");
+  await run(site, "canvas");
 } finally {
   rmSync(temp, { recursive: true, force: true });
 }

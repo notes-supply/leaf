@@ -1,7 +1,7 @@
 import { mkdirSync, rmSync } from "node:fs";
-import { homedir } from "node:os";
 
 import { audit } from "./audit.ts";
+import { freePort, testBrowser } from "./browser.ts";
 import { gcStart } from "./gc.ts";
 
 type Step =
@@ -77,22 +77,16 @@ if (!Array.isArray(parsed) || !parsed.every(isStep)) throw new Error("steps must
 const steps: Step[] = parsed;
 mkdirSync(outDir, { recursive: true });
 
-const port = Number(process.env["DRIVE_PORT"] ?? "") || 9400 + Math.floor(Math.random() * 400);
 const paced = process.env["DRIVE_PACED"] === "1";
 const quiet = paced || Boolean(process.env["DRIVE_INIT"]);
 // On Linux, ANGLE's GL backend opens the default X display even in headless mode. Vulkan needs no X server.
 const angle = process.env["DRIVE_ANGLE"] ?? (process.platform === "linux" ? "vulkan" : "gl");
-// Chromium's profile, about 15 MB, and an empty config folder, so the machine's own Chromium flags and extensions stay out of it.
-const home = `${process.env["TMPDIR"] ?? `${homedir()}/.cache`}/grove-drive-${port}-${process.pid}`;
-mkdirSync(`${home}/config`, { recursive: true });
-const browser = Bun.spawn(
-  [
-    "chromium",
-    "--headless=new",
-    // Silent: a test browser never plays the game's sounds on the desk it runs beside.
-    "--mute-audio",
-    `--remote-debugging-port=${port}`,
-    `--user-data-dir=${home}/profile`,
+const port = Number(process.env["DRIVE_PORT"]) || freePort();
+const { browser, home } = testBrowser({
+  engine: "chromium",
+  port,
+  pipeErrors: true,
+  args: [
     "--hide-scrollbars",
     // `DRIVE_ANGLE=swiftshader` draws on the CPU, as a slow phone's card is timed here; the machine's card otherwise.
     `--use-angle=${angle}`,
@@ -107,8 +101,7 @@ const browser = Bun.spawn(
     ...(paced ? [] : ["--disable-gpu-vsync", "--disable-frame-rate-limit"]),
     "about:blank",
   ],
-  { stdout: "ignore", stderr: "pipe", env: { ...process.env, XDG_CONFIG_HOME: `${home}/config` } },
-);
+});
 const said = new Response(browser.stderr).text();
 process.on("exit", () => {
   browser.kill();
