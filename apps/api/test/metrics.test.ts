@@ -92,9 +92,7 @@ describe("requests", () => {
     const memory = new Tripwire(700 * mb);
     const { leaf } = start(0, {}, "Warn", memory);
     await leaf.run(Effect.forEach([768, 601, 590, 591, 800, 512, 820], (n) => memory.check(n * mb)));
-    expect(lines("memory_surge").map((line) => line.annotations.rss)).toEqual(
-      [768, 800, 820].map((n) => n * mb),
-    );
+    expect(lines("memory_surge").map((line) => line.annotations.rss)).toEqual([768, 800, 820].map((n) => n * mb));
     expect(lines("memory_collected")).toHaveLength(0);
   });
 

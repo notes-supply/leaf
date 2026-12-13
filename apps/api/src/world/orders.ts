@@ -7,6 +7,9 @@
  * their share of what counted (no more of each good than the most one member may give), and the order after the next is
  * drawn. Gifts to an order that has filled (a yard that ran on while its owner was away, not yet told) are paid at the
  * depot's worth instead. Every Coins entry is keyed by the order and the member, so a keep tried again pays nothing twice.
+ * A member gives no more than their share of each good for an order's first hours (`F.TOWN_ORDERS.shareHours`, from when
+ * it opened: posted, or the order before it filled, whichever is later); after that anyone may give all it still wants,
+ * so one member can finish it (`F.capAt`).
  *
  * Each town also builds for ever with the goods of its kind (`F.TOWN_BUILDS`), which a yard is told with the orders
  * (`builds`); the rules pay for those at the town. The postcard says how many of each the yard has sold to each town's
@@ -31,6 +34,8 @@ const OrderRow = Schema.Struct({
   pay: Schema.Int,
   givers: Schema.Int,
   filledAt: Schema.NullOr(Schema.Int),
+  openedAt: Schema.Int,
+  sized: Schema.Int,
 });
 type OrderRow = typeof OrderRow.Type;
 const GiftRow = Schema.Struct({
@@ -81,6 +86,8 @@ export interface TownShown {
     readonly yours: Record<string, number>;
     readonly cap: Record<string, number>;
     readonly pay: number;
+    /** Whether its first hours are over, so any member may give whatever it still wants (`F.capAt`). */
+    readonly anyone: boolean;
   } | null;
   readonly next: Record<string, number> | null;
   readonly filled: number;
@@ -113,14 +120,18 @@ export class TownOrders extends Context.Service<
         Request: Schema.Void,
         Result: OrderRow,
         execute: () => sql`
-          SELECT town, n, want, pay, givers, filled_at AS filledAt FROM town_orders ORDER BY town, n
+          SELECT o.town, o.n, o.want, o.pay, o.givers, o.filled_at AS filledAt, o.sized,
+            max(o.posted_at, coalesce((SELECT p.filled_at FROM town_orders p WHERE p.town = o.town AND p.n = o.n - 1), 0)) AS openedAt
+          FROM town_orders o ORDER BY o.town, o.n
         `,
       });
       const orderOf = SqlSchema.findOneOption({
         Request: Schema.Struct({ town: Schema.Int, n: Schema.Int }),
         Result: OrderRow,
         execute: ({ town, n }) => sql`
-          SELECT town, n, want, pay, givers, filled_at AS filledAt FROM town_orders WHERE town = ${town} AND n = ${n}
+          SELECT o.town, o.n, o.want, o.pay, o.givers, o.filled_at AS filledAt, o.sized,
+            max(o.posted_at, coalesce((SELECT p.filled_at FROM town_orders p WHERE p.town = o.town AND p.n = o.n - 1), 0)) AS openedAt
+          FROM town_orders o WHERE o.town = ${town} AND o.n = ${n}
         `,
       });
       const giftsTo = SqlSchema.findAll({
@@ -177,11 +188,27 @@ export class TownOrders extends Context.Service<
         Effect.gen(function* () {
           const drawn = F.drawOrder({ town, kind, n, tiers: yield* guild(now) });
           yield* sql`
-            INSERT INTO town_orders (town, n, want, pay, givers, posted_at) VALUES
-            (${town}, ${n}, ${JSON.stringify(F.tally(drawn.want))}, ${drawn.pay}, ${drawn.givers}, ${now})
+            INSERT INTO town_orders (town, n, want, pay, givers, posted_at, sized) VALUES
+            (${town}, ${n}, ${JSON.stringify(F.tally(drawn.want))}, ${drawn.pay}, ${drawn.givers}, ${now}, 1)
             ON CONFLICT DO NOTHING
           `;
         });
+      /** Draws order `n` of town `town` again, shown but not yet open, drawn by its worth before and given nothing. */
+      const redraw = (town: number, kind: string, n: number, now: number) =>
+        Effect.gen(function* () {
+          const drawn = F.drawOrder({ town, kind, n, tiers: yield* guild(now) });
+          yield* sql`
+            UPDATE town_orders SET want = ${JSON.stringify(F.tally(drawn.want))}, pay = ${drawn.pay},
+              givers = ${drawn.givers}, sized = 1
+            WHERE town = ${town} AND n = ${n} AND sized = 0 AND filled_at IS NULL
+              AND NOT EXISTS (SELECT 1 FROM town_gifts g WHERE g.town = ${town} AND g.n = ${n})
+          `;
+        });
+      /** A town's orders shown in advance and drawn by their worth before (`sized` 0): drawn again by what the yards make. */
+      const unsized = (rows: readonly OrderRow[], town: number): OrderRow[] =>
+        openOf(rows, town)
+          .slice(1)
+          .filter((r) => r.sized === 0);
       /** Every town of the world with an open order and the next shown: those missing posted. */
       const ensure = (now: number) =>
         Effect.gen(function* () {
@@ -192,6 +219,7 @@ export class TownOrders extends Context.Service<
             const open = mine.filter((r) => r.filledAt === null).length;
             const top = mine.reduce((m, r) => Math.max(m, r.n), 0);
             for (let k = open; k < 2; k++) yield* post(place, t.kind, top + 1 + (k - open), now);
+            for (const r of unsized(rows, place)) yield* redraw(place, t.kind, r.n, now);
           }
         });
       /** Each town's open orders, the first open first, from the rows. */
@@ -201,7 +229,7 @@ export class TownOrders extends Context.Service<
         Effect.gen(function* () {
           const towns = regions.now()?.world.towns ?? [];
           let rows = yield* orders(undefined);
-          if (towns.some((_t, place) => openOf(rows, place).length < 2)) {
+          if (towns.some((_t, place) => openOf(rows, place).length < 2 || unsized(rows, place).length > 0)) {
             yield* sql.withTransaction(ensure(now));
             rows = yield* orders(undefined);
           }
@@ -211,13 +239,13 @@ export class TownOrders extends Context.Service<
             const want = countsOf(open.want);
             const last = rows.find((r) => r.town === place && r.n === open.n - 1);
             const lastGoods = last === undefined ? [] : Object.keys(F.tally(countsOf(last.want)));
-            return { n: open.n, want: F.tally(want), cap: F.tally(F.capOf(want, open.givers)), last: lastGoods };
+            const cap = F.capAt(want, open.givers, open.openedAt, now);
+            return { n: open.n, want: F.tally(want), cap: F.tally(cap), last: lastGoods };
           });
         }).pipe(Effect.orDie);
 
       /** Whether the members' gifts to an order make all it wants. */
-      const made = (want: F.Counts, givers: number, gifts: readonly GiftRow[]): boolean => {
-        const cap = F.capOf(want, givers);
+      const made = (want: F.Counts, cap: F.Counts, gifts: readonly GiftRow[]): boolean => {
         return F.ALL_ITEMS.every((k) => {
           const w = want[k] ?? 0;
           if (w <= 0) return true;
@@ -332,7 +360,8 @@ export class TownOrders extends Context.Service<
               yield* late(player, o, had, gave, tier, now);
               continue;
             }
-            const counted = F.countedOf(want, F.capOf(want, o.givers), gave);
+            const cap = F.capAt(want, o.givers, o.openedAt, now);
+            const counted = F.countedOf(want, cap, gave);
             if (had !== undefined && had.counted >= counted && had.given === JSON.stringify(F.tally(gave))) continue;
             yield* sql`
               INSERT INTO town_gifts (town, n, player_id, given, counted, at)
@@ -341,7 +370,7 @@ export class TownOrders extends Context.Service<
                 given = excluded.given, counted = max(counted, excluded.counted), at = excluded.at
             `;
             const after = yield* giftsTo({ town: o.town, n: o.n });
-            if (made(want, o.givers, after)) yield* fill(o, after, now);
+            if (made(want, cap, after)) yield* fill(o, after, now);
           }
           yield* built(player, card.value.built ?? [], now);
         }).pipe(Effect.orDie);
@@ -359,7 +388,7 @@ export class TownOrders extends Context.Service<
             const [open, next] = openOf(rows, place);
             const to = open === undefined ? [] : gifts.filter((g) => g.town === place && g.n === open.n);
             const want = open === undefined ? new Float64Array(F.ITEM_COUNT) : countsOf(open.want);
-            const cap = F.capOf(want, open?.givers ?? 1);
+            const cap = open === undefined ? F.capOf(want, 1) : F.capAt(want, open.givers, open.openedAt, now);
             const given = new Float64Array(F.ITEM_COUNT);
             for (const g of to) {
               const c = countsOf(g.given);
@@ -383,6 +412,7 @@ export class TownOrders extends Context.Service<
                       yours: yours === undefined ? {} : F.tally(countsOf(yours.given)),
                       cap: F.tally(cap),
                       pay: open.pay,
+                      anyone: now >= F.sharedUntil(open.openedAt),
                     },
               next: next === undefined ? null : F.tally(countsOf(next.want)),
               filled: rows.filter((r) => r.town === place && r.filledAt !== null).length,

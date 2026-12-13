@@ -67,8 +67,8 @@ async function open() {
   };
   await leaf.query(
     (sql) => sql`
-      INSERT INTO town_orders (town, n, want, pay, givers, posted_at) VALUES
-      (${SALTBY}, 1, ${JSON.stringify(WANT)}, ${PAY}, 4, ${T0}), (${SALTBY}, 2, ${JSON.stringify({ plank: 400 })}, ${PAY}, 4, ${T0})
+      INSERT INTO town_orders (town, n, want, pay, givers, posted_at, sized) VALUES
+      (${SALTBY}, 1, ${JSON.stringify(WANT)}, ${PAY}, 4, ${T0}, 1), (${SALTBY}, 2, ${JSON.stringify({ plank: 400 })}, ${PAY}, 4, ${T0}, 1)
     `,
   );
   for (const m of MEMBERS) {
@@ -285,5 +285,104 @@ describe("a town's building", () => {
       Cornton: ["lattice", "dish"],
       Wheatley: ["lattice", "dish"],
     });
+  });
+});
+
+describe("an order open to all", () => {
+  const HOUR = 60 * 60 * 1000;
+  const solo = playerId("60000000-0000-0000-0000-000000000001");
+  const other = playerId("60000000-0000-0000-0000-000000000002");
+  /** A Leaf with Saltby's order 1 posted at `T0` (want as `WANT`, four members at most), and order 2 shown. */
+  async function posted() {
+    const leaf = testLeaf({ now: T0 }, fakeBackend({}).fetcher, { worldOpen: true });
+    leaves.push(leaf);
+    await leaf.query(
+      (sql) => sql`
+        INSERT INTO town_orders (town, n, want, pay, givers, posted_at) VALUES
+        (${SALTBY}, 1, ${JSON.stringify(WANT)}, ${PAY}, 4, ${T0}), (${SALTBY}, 2, ${JSON.stringify({ plank: 400 })}, ${PAY}, 4, ${T0})
+      `,
+    );
+    const card = (gave: Record<string, number>): string =>
+      JSON.stringify({ waiting: "", till: 0, tier: 5, gifts: [{ town: SALTBY, n: 1, gave }] });
+    const keep = (player: typeof solo, gave: Record<string, number>, at: number) =>
+      leaf.run(TownOrders.use((o) => o.keep(player, card(gave), at)));
+    const told = (at: number) => leaf.run(TownOrders.use((o) => o.told(at))).then((t) => t[SALTBY]);
+    const shown = (at: number) => leaf.run(TownOrders.use((o) => o.shown(solo, at))).then((t) => t[SALTBY]);
+    const paid = async (player: typeof solo) =>
+      (
+        await leaf.query<{ n: number }>(
+          (sql) =>
+            sql`SELECT coalesce(sum(amount), 0) AS n FROM coin_entries WHERE player_id = ${player} AND key LIKE 'works:town%'`,
+        )
+      )[0]?.n ?? 0;
+    const filled = async () =>
+      (
+        await leaf.query<{ at: number | null }>(
+          (sql) => sql`SELECT filled_at AS at FROM town_orders WHERE town = ${SALTBY} AND n = 1`,
+        )
+      )[0]?.at ?? null;
+    return { leaf, keep, told, shown, paid, filled };
+  }
+
+  it("holds each member to their share for six hours, then tells every yard it may give all the order wants", async () => {
+    const { told, shown } = await posted();
+    expect((await told(T0 + 6 * HOUR - 1))?.cap).toEqual({ pipe: 10, pot: 5, lantern: 2 });
+    expect((await shown(T0 + 6 * HOUR - 1))?.order).toMatchObject({
+      cap: { pipe: 10, pot: 5, lantern: 2 },
+      anyone: false,
+    });
+    expect((await told(T0 + 6 * HOUR))?.cap).toEqual(WANT);
+    expect((await shown(T0 + 6 * HOUR))?.order).toMatchObject({ cap: WANT, anyone: true });
+  });
+
+  it("is filled by one member after six hours and paid once, whatever is saved again or late", async () => {
+    const { keep, paid, filled } = await posted();
+    await keep(solo, WANT, T0 + HOUR);
+    expect(await filled()).toBeNull();
+    await keep(solo, WANT, T0 + 7 * HOUR);
+    expect(await filled()).toBe(T0 + 7 * HOUR);
+    expect(await paid(solo)).toBe(PAY);
+    // The same save again, and an older one, pay nothing more.
+    await keep(solo, WANT, T0 + 8 * HOUR);
+    await keep(solo, { pipe: 30 }, T0 + 9 * HOUR);
+    expect(await paid(solo)).toBe(PAY);
+  });
+
+  it("shares the pay by what counted when another member gave in the first hours", async () => {
+    const { keep, paid } = await posted();
+    await keep(other, WANT, T0 + HOUR);
+    await keep(solo, WANT, T0 + 7 * HOUR);
+    // The other member's 17 counted under the cap; the order's 68 from the member who finished it.
+    expect([await paid(other), await paid(solo)]).toEqual([
+      Math.floor((PAY * 17) / (17 + 68)),
+      Math.floor((PAY * 68) / (17 + 68)),
+    ]);
+  });
+
+  it("counts its six hours from when it opened: the order before it filled, for an order shown in advance", async () => {
+    const { leaf, told } = await posted();
+    await leaf.query(
+      (sql) => sql`UPDATE town_orders SET filled_at = ${T0 + 10 * HOUR} WHERE town = ${SALTBY} AND n = 1`,
+    );
+    expect((await told(T0 + 15 * HOUR))?.cap).toEqual({ plank: 100 });
+    expect((await told(T0 + 16 * HOUR))?.cap).toEqual({ plank: 400 });
+  });
+
+  it("is drawn again by what the yards make where it was shown in advance by the worth rule; the open order stays", async () => {
+    const { leaf, keep, told } = await posted();
+    await keep(solo, { pipe: 3 }, T0);
+    const rows = () =>
+      leaf.query<{ n: number; want: string; sized: number }>(
+        (sql) => sql`SELECT n, want, sized FROM town_orders WHERE town = ${SALTBY} ORDER BY n`,
+      );
+    expect((await rows()).map((r) => r.sized)).toEqual([0, 0]);
+    expect((await told(T0))?.want).toEqual(WANT);
+    const [open, next] = await rows();
+    expect(open).toEqual({ n: 1, want: JSON.stringify(WANT), sized: 0 });
+    expect(next?.sized).toBe(1);
+    expect(next?.want).not.toBe(JSON.stringify({ plank: 400 }));
+    // Drawn once: told again, it stays.
+    await told(T0 + HOUR);
+    expect((await rows())[1]).toEqual(next);
   });
 });
