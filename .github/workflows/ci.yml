@@ -39,6 +39,7 @@ jobs:
       times: ${{ steps.changed.outputs.times }}
       journeys: ${{ steps.changed.outputs.journeys }}
       visits: ${{ steps.visits.outputs.names }}
+      tree: ${{ steps.visits.outputs.tree }}
       tests: ${{ steps.reach.outputs.tests }}
     steps:
       - &checkout
@@ -58,6 +59,10 @@ jobs:
       - name: Decide what to check
         id: changed
         run: |
+          if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ] && [ "$(git rev-parse HEAD^2)" != "$GITHUB_SHA" ]; then
+            echo 'The branch moved before CI started. This merge belongs to a different head.'
+            exit 1
+          fi
           files=$(git diff --name-only HEAD^1 HEAD)
           has() { grep -q "$@" <<< "$files" && echo true || echo false; }
           if [ -n "$ACT" ] || [ "$GITHUB_EVENT_NAME" = push ]; then printf '%s=true\n' code infra contract rules times ask journeys | tee -a "$GITHUB_OUTPUT"; exit; fi
@@ -91,6 +96,7 @@ jobs:
           names=$(./leaf journeys --list)
           jq -e 'length > 0 and all(.[]; test("^[a-z][a-z0-9-]*$"))' <<< "$names"
           echo "names=$names" >> "$GITHUB_OUTPUT"
+          echo "tree=$(git rev-parse 'HEAD^{tree}')" >> "$GITHUB_OUTPUT"
       - name: Which workspaces' tests the change reaches
         id: reach
         run: |
@@ -371,7 +377,9 @@ jobs:
     permissions:
       statuses: write # a run started by hand reports to the pull request
     steps:
-      - name: Every job passed or was not needed
+      # Ship reads this step on the green ci job. A PR's head can stay
+      # fixed while the tree GitHub proposes to merge underneath it moves.
+      - name: ${{ needs.changes.outputs.tree && format('Check all jobs including journeys on {0}', needs.changes.outputs.tree) || 'Every job passed or was not needed' }}
         id: all
         env:
           NEEDS: ${{ toJSON(needs) }}
