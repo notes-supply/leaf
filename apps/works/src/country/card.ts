@@ -100,8 +100,14 @@ export interface Country {
   readonly now: number;
   /** A new member with no yard yet (`no_yard`): a free home's card offers it as where their yard is made, and nothing else. */
   readonly first?: boolean;
-  /** Outposts: whether they are offered (dark till the server holds them), the sites of yours, and the one you build on (none: your home). */
-  readonly outposts?: { readonly live: boolean; readonly mine: readonly number[]; readonly building: number | null };
+  /** Outposts: whether they are offered (dark till the server holds them), the sites of yours, the one you build on (none: your home), and who holds a gate. */
+  readonly outposts?: {
+    readonly live: boolean;
+    readonly mine: readonly number[];
+    readonly building: number | null;
+    /** Who holds a gate, by Leaf's last word (`outposts/calls.ts`); none for a free one. */
+    readonly holder: (site: number) => string | null;
+  };
   /** A built yard that stands on no site yet (with the world open): the site suggested offers to move it there, or later. */
   readonly homeless?: boolean;
   /** The box the member's yard needs on a site (`yardNeeds`): a free site that does not fit it is not offered. */
@@ -534,13 +540,16 @@ function siteCard(c: Country, site: Site, asked: Asked): Card {
   const home = c.claims.mine === null ? undefined : siteOf(c.world, c.claims.mine);
   const mine = c.claims.mine === site.id || claim?.player === c.me;
   const yourOutpost = site.kind === "outpost" && (c.outposts?.mine.includes(site.id) ?? false);
+  const holder = site.kind === "outpost" ? (c.outposts?.holder(site.id) ?? null) : null;
   const who =
     site.kind === "outpost"
       ? yourOutpost
         ? "Your outpost."
-        : c.outposts?.live === true
-          ? "An outpost gate."
-          : "Outposts come later."
+        : holder !== null
+          ? `${holder}'s outpost.`
+          : c.outposts?.live === true
+            ? "An outpost gate."
+            : "Outposts come later."
       : mine
         ? "Your home."
         : claim === undefined

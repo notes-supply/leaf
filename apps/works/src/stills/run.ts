@@ -53,9 +53,13 @@ export type RunSource = (
   clock: () => number,
 ) => { readonly lead: number } | undefined;
 
-/** The rules' own tick, from where the still stands, as far as the frame's time allows. */
+/**
+ * The rules' own tick, from where the still stands, as far as the frame's time allows. An outpost runs as its holder's
+ * whole state does: its clock is its home's, and the rules tick a state from its home (`step`).
+ */
 export const byTheRules: RunSource = (y, tick, until, _now, clock) => {
-  while (y.tick < Math.min(tick, stillAt(y)) && clock() < until) stepTo(y, y.tick + 1);
+  const home = y.home ?? y;
+  while (home.tick < Math.min(tick, stillAt(home)) && clock() < until) stepTo(home, home.tick + 1);
   return undefined;
 };
 

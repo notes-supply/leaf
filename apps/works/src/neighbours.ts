@@ -1,15 +1,18 @@
 /**
  * The neighbours' yards on their sites, while the country is behind the yard (`country-behind.ts`):
- * which (the claimed home sites in or beside the view, not the member's own, from Leaf's claims, read
- * again every half minute), and what (each yard as Leaf kept it, its still, asked for nearest the view
- * first, two at a time, and asked again only when its claim's revision moved). How they are drawn is
- * `kept-yards.ts`: each made once into kept pictures, nothing of them worked out again each frame.
+ * which (the claimed home sites and held outpost gates in or beside the view, not the member's own, from
+ * Leaf's claims, read again every half minute), and what (each yard as Leaf kept it, its still, asked for
+ * nearest the view first, two at a time, and asked again only when its claim's revision moved: an outpost
+ * is its holder's whole state, drawn at the outpost's yard, and runs as that state does). How they are
+ * drawn is `kept-yards.ts`: each made once into kept pictures, nothing of them worked out again each frame.
+ * And your own other yards beside the one you build in (`yoursIn`): your state's own, live, never asked for.
  */
-import { FACTORY, type Yard } from "@sequoia-leaf/factory";
+import { FACTORY, stillAt, type Yard, yardAt, yardsOf } from "@sequoia-leaf/factory";
 import { ask, isRecord } from "@sequoia-leaf/kit/net.ts";
 import type { Site, World } from "@sequoia-leaf/world";
 
 import { TILE } from "./art/belts.ts";
+import { yoursTag } from "./art/sited.ts";
 import { countryWorld, joined } from "./country-behind.ts";
 import { siteGateOf, tellGate } from "./figure/gate.ts";
 import type { Box } from "./ground-source.ts";
@@ -20,8 +23,9 @@ import { S } from "./state.ts";
 import type { StillDrawn } from "./stills/drawn.ts";
 import { artOf } from "./stills/land-art.ts";
 import { place } from "./view/camera.ts";
+import { yourSite } from "./world-known.ts";
 
-/** A claim as Leaf lists it: the site, who holds it, and their yard's revision. */
+/** A claim as Leaf lists it: the site (a home's, or an outpost gate's), who holds it, and their yard's revision. */
 interface Claim {
   readonly site: number;
   readonly player: string;
@@ -87,7 +91,7 @@ const on: {
 /** Changes when a neighbour held changes: a still come, or more of one made ready, so whether it is drawn (`neighbourDrawn`). */
 export const neighboursVersion = (): number => on.version;
 
-/** The world's home sites, found once. */
+/** The world's sites a member may hold (homes and outpost gates), found once. */
 const homes = new WeakMap<World, readonly Site[]>();
 
 const readClaim = (v: unknown): Claim | null =>
@@ -98,7 +102,9 @@ const readClaim = (v: unknown): Claim | null =>
 async function readClaims(): Promise<void> {
   const { status, body } = await ask("/v1/game/world");
   if (status !== 200 || !isRecord(body) || !Array.isArray(body.claims)) return;
-  on.claims = body.claims.map(readClaim).filter((c): c is Claim => c !== null);
+  // The held outpost gates beside the homes: one site, one holder, as for a home.
+  const outposts = Array.isArray(body.outposts) ? body.outposts : [];
+  on.claims = [...body.claims, ...outposts].map(readClaim).filter((c): c is Claim => c !== null);
   on.mine = typeof body.mine === "number" ? body.mine : null;
 }
 
@@ -115,7 +121,10 @@ async function askStill(c: Claim, held: Held): Promise<void> {
     // A yard on its site's land names that land's record: fetched and held while the still is, as the member's own is.
     const text = body.still.yard;
     const taken = await takeLands(text);
-    const yard: Yard | null = taken.whole ? FACTORY.decode(text, lands) : null;
+    const state: Yard | null = taken.whole ? FACTORY.decode(text, lands) : null;
+    // An outpost's still is its holder's whole state: its yard is the outpost's (`yardAt`), the home's for a home.
+    const outpost = state?.outposts.some((o) => o.site === c.site) === true;
+    const yard = state !== null && outpost ? yardAt(state, c.site) : state;
     // Let go meanwhile (another holder came): what it took is given back.
     if (yard === null || on.held.get(c.site) !== held) {
       giveLands(taken.ids);
@@ -124,7 +133,9 @@ async function askStill(c: Claim, held: Held): Promise<void> {
     giveLands(held.lands);
     held.lands = taken.ids;
     const rev = typeof body.rev === "number" ? body.rev : c.rev;
-    held.still = { yard, at: { x: 0, y: 0 }, t: S.t, lead: 0, runs: false, art: null, tag: `${held.player}:${rev}` };
+    // A holder's home and outpost are kept apart by their tags: each its own pictures.
+    const tag = outpost ? `${held.player}:${rev}@${c.site}` : `${held.player}:${rev}`;
+    held.still = { yard, at: { x: 0, y: 0 }, t: S.t, lead: 0, runs: false, art: null, tag };
     held.laid = held.ground = false;
   } finally {
     held.asking = false;
@@ -134,30 +145,45 @@ async function askStill(c: Claim, held: Held): Promise<void> {
   }
 }
 
-/** The home sites, not the member's own, in or beside `view` (by half a view, so that a yard is there as it comes into view), where their land lies on the page; worked out again only as the view moves a step or the member's yard moves. */
+/** Where a site's land lies on the page, in its pixels: from the running yard's site corner (`place`). */
+const boxOf = (s: Site): Box => ({
+  x: (s.x - place.x) * TILE,
+  y: (s.y - place.y) * TILE,
+  w: s.w * TILE,
+  h: s.h * TILE,
+});
+
+/** Whether a land's box on the page lies in or beside `view`: within half a view and a step of it. */
+function beside(box: Box, view: Box): boolean {
+  const [gx, gy] = [view.w / 2 + STEP, view.h / 2 + STEP];
+  if (box.x > view.x + view.w + gx || box.y > view.y + view.h + gy || box.x + box.w < view.x - gx) return false;
+  return box.y + box.h >= view.y - gy;
+}
+
+/** The sites a member may hold, not the member's own, in or beside `view` (by half a view, so that a yard is there as it comes into view), where their land lies on the page; worked out again only as the view moves a step or the member's yard moves. */
 function sitesNear(world: World, view: Box): ReadonlyMap<number, Box> {
   const key = [
     place.x,
     place.y,
     on.mine,
     S.visiting?.id,
+    S.home.outposts.length,
     Math.floor(view.x / STEP),
     Math.floor(view.y / STEP),
     view.w,
     view.h,
   ].join();
   if (key === on.near.key) return on.near.sites;
-  const all = homes.get(world) ?? world.sites.filter((s) => s.kind === "home");
+  const all = homes.get(world) ?? world.sites.filter((s) => s.kind === "home" || s.kind === "outpost");
   homes.set(world, all);
-  const [gx, gy] = [view.w / 2 + STEP, view.h / 2 + STEP];
   const sites = new Map<number, Box>();
   for (const s of all) {
-    // The running yard's site is its own to draw; your home too, but in a visit, where it is a neighbour's like any other.
-    if ((S.visiting === null && s.id === on.mine) || (s.x === place.x && s.y === place.y)) continue;
-    const box = { x: (s.x - place.x) * TILE, y: (s.y - place.y) * TILE, w: s.w * TILE, h: s.h * TILE };
-    if (box.x > view.x + view.w + gx || box.y > view.y + view.h + gy || box.x + box.w < view.x - gx) continue;
-    if (box.y + box.h < view.y - gy) continue;
-    sites.set(s.id, box);
+    // The running yard's site is its own to draw; your home and outposts too (`yoursIn`), but in a visit, where they are a
+    // neighbour's like any other.
+    if (S.visiting === null && (s.id === on.mine || yardAt(S.home, s.id) !== null)) continue;
+    if (s.x === place.x && s.y === place.y) continue;
+    const box = boxOf(s);
+    if (beside(box, view)) sites.set(s.id, box);
   }
   on.near = { key, sites };
   return sites;
@@ -257,4 +283,43 @@ function ready(held: Held, at: Box, until: number): StillDrawn | null {
     return null;
   }
   return still;
+}
+
+/** Your other yards beside the one you build in, by the yard: each made ready as a neighbour's is (`ready`). */
+const yoursHeld = new WeakMap<Yard, Held>();
+/** Counts the times a yard of yours is laid somewhere new: its tag, so its pictures are made again as it now is. */
+const yoursLaid = { n: 0 };
+
+/**
+ * Every yard of yours but the one you build in, in or beside `view` (the page's pixels), made ready as a neighbour's is
+ * (its land's art, kept as the page had it for the yard you left, `building.ts`; its layout; its ground): your state's
+ * own yard, live, at the page's moment and `lead` into its next tick. Never run here (your state runs whole, every yard
+ * of it each tick) and never asked of Leaf. Laid afresh each time it lies somewhere new on the page (you built in it,
+ * and come away), so its pictures are of it as it is. None in a visit, alone, or before Leaf has said where your home is.
+ */
+export function yoursIn(view: Box, lead: number): readonly StillDrawn[] {
+  if (S.home.outposts.length === 0 || S.visiting !== null || S.alone) return [];
+  if (countryWorld() === null || !joined.behind()) return [];
+  const until = performance.now() + READY_MS;
+  const out: StillDrawn[] = [];
+  for (const yard of yardsOf(S.home)) {
+    const s = yard === S.world ? undefined : yourSite(yard.site);
+    if (s === undefined) continue;
+    const box = boxOf(s);
+    if (!beside(box, view)) continue;
+    if (siteGateOf(yard.land) === null) tellGate(yard.land, s.gate.x - s.x, s.gate.y - s.y);
+    let held = yoursHeld.get(yard);
+    const at = held?.still?.at;
+    if (held === undefined || at === undefined || at.x !== box.x || at.y !== box.y) {
+      const tag = `${yoursTag(yard.land)}:${++yoursLaid.n}`;
+      const still: StillDrawn = { yard, at: { x: box.x, y: box.y }, t: S.t, lead, runs: true, art: null, tag };
+      held = { player: "", asked: 0, still, lands: [], asking: false, laid: false, ground: false };
+      yoursHeld.set(yard, held);
+    }
+    const still = ready(held, box, until);
+    if (still === null) continue;
+    Object.assign(still, { t: S.t, lead, runs: yard.tick < stillAt(yard) });
+    out.push(still);
+  }
+  return out;
 }

@@ -9,8 +9,11 @@
  * Two stagings of Tester, each a play server of its own: at tier 7 with Coins (the map marked with the free gates, the
  * nearest gate's card with its take, a gate another member takes through Leaf while its card is up, and the next free
  * gate of its kind), and at tier 7 holding an outpost taken through Leaf (a gate refused for the tier, the outpost's
- * card with Build here, the page built on it with Home, and its house's give-up warning). Each browser's run holds one
- * heavy slot, its memory capped. Pictures land in `<out-dir>/<browser>/<width>-<name>.png`.
+ * card with Build here, the page built on it with Home, and its house's give-up warning); and a third (`switch`) where
+ * another member holds the gate beside Tester's outpost: built on with no page load, the neighbour's outpost drawn
+ * beside, Tester's home drawn from the outpost, and Home again, the page never loaded afresh. Each browser's run holds
+ * one heavy slot, its memory capped. Pictures land in `<out-dir>/<browser>/<width>-<name>.png`; `WIDTHS=412,1440`
+ * shoots only those widths.
  */ /* oxlint-disable no-await-in-loop -- one site staged, one browser run in its slot, at a time */
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -123,19 +126,21 @@ const scratch = join(process.env.TMPDIR ?? tmpdir(), "outpost-shots");
 const locks = join(process.env.XDG_RUNTIME_DIR ?? `/run/user/${process.getuid?.() ?? 1000}`, "sequoia-heavy");
 const world = readWorld(await Bun.file(join(repo, "packages/world/data/world.json")).text());
 
-const WIDTHS = [
+const ALL_WIDTHS = [
   [360, 800, 2],
   [412, 915, 2],
   [1440, 900, 1],
   [1920, 1080, 1],
 ] as const;
+const widthsAsked = new Set((process.env.WIDTHS ?? "").split(",").filter(Boolean).map(Number));
+const WIDTHS = ALL_WIDTHS.filter(([w]) => widthsAsked.size === 0 || widthsAsked.has(w));
 const PAGE = "/play/works/";
 const READY =
   "new Promise((ok, bad) => { const t0 = Date.now(); const t = setInterval(() => { if (typeof worksFindOutpost === 'function') { clearInterval(t); ok('ready'); } else if (Date.now() - t0 > 60000) { clearInterval(t); bad(new Error('the world never opened')); } }, 200); })";
-/** Presses the visible button whose first line begins with `text`. */
+/** Presses the visible button whose first line begins with `text`: the last of them (a card's, over the page's own), saying how many there were. */
 const press = (text: string): Step => [
   "eval",
-  `(() => { const b = [...document.querySelectorAll("button")].find((b) => b.innerText.trim().split("\\n")[0].startsWith(${JSON.stringify(text)}) && b.getBoundingClientRect().width > 0); b?.click(); return b ? "pressed " + ${JSON.stringify(text)} : "no " + ${JSON.stringify(text)}; })()`,
+  `(() => { const all = [...document.querySelectorAll("button")].filter((b) => b.innerText.trim().split("\\n")[0].startsWith(${JSON.stringify(text)}) && b.getBoundingClientRect().width > 0); const b = all.at(-1); b?.click(); return b ? "pressed " + ${JSON.stringify(text)} + " of " + all.length : "no " + ${JSON.stringify(text)}; })()`,
 ];
 const wait = (ms: number): Step => ["wait", ms];
 const does = (js: string): Step => ["eval", `(async () => { const r = await (${js}); return r ?? "done"; })()`];
@@ -319,6 +324,35 @@ const holding =
     shot("give-up"),
   ];
 
+/**
+ * Tester at tier 7 holding an outpost, another member the gate beside it: Build here with no page load (a mark left on
+ * the page is still there after), the outpost with the neighbour's beside it, Tester's home seen from the outpost (drawn
+ * from Tester's own state), and Home again.
+ */
+const switching =
+  (outpost: Site, beside: Site, home: () => Site | undefined): Plan =>
+  (_w, shot) => [
+    does("(window.__notLoaded = 'kept')"),
+    does(`worksSeeSite(${outpost.id})`),
+    wait(3_000),
+    press("Build here"),
+    wait(4_000),
+    does("window.__notLoaded ?? 'loaded afresh'"),
+    shot("built"),
+    does(`worksSeeSite(${beside.id})`),
+    wait(4_000),
+    shot("neighbour"),
+    does(`worksSeeSite(${home()?.id ?? -1})`),
+    wait(5_000),
+    shot("home-beside"),
+    does(`worksSeeSite(${outpost.id})`),
+    wait(3_000),
+    press("Home"),
+    wait(4_000),
+    does("window.__notLoaded ?? 'loaded afresh'"),
+    shot("home"),
+  ];
+
 /** Each width's run of a plan, the page opened afresh at its size and building on the home. */
 const steps = (plan: Plan, w: number, h: number, ratio: number, size: boolean): Step[] => [
   ...(size ? [["size", w, h, ratio]] : []),
@@ -426,6 +460,29 @@ if (stagings.has("free"))
       await takeHome(base, other.name);
     }
   });
+if (stagings.has("switch")) {
+  // The gate beside Tester's: another of the same town, which a member of the crowd holds.
+  const beside = world.sites.find((s) => s.kind === "outpost" && s.town === held.town && s.id !== held.id);
+  const other = OTHERS[0];
+  if (beside === undefined || other === undefined) throw new Error("no gate beside the held one");
+  const homes: { tester?: Site } = {};
+  await shoot(
+    site,
+    "switch",
+    switching(held, beside, () => homes.tester),
+    async (base) => {
+      await stage(base, "works", [{ text: TESTER }]);
+      homes.tester = await takeHome(base);
+      await stage(base, "town", [{ coins: 1_000_000 }]);
+      const mine = await stage(base, "world", [{ outpost: held.id, price: FIRST }]);
+      if (!isRecord(mine) || mine.is !== "done") throw new Error(`no outpost taken: ${JSON.stringify(mine)}`);
+      await stage(base, "works", [{ text: F.encode(OTHER_YARD) }], other.name);
+      await takeHome(base, other.name);
+      const theirs = await stage(base, "world", [{ outpost: beside.id, price: FIRST, by: other.id }]);
+      if (!isRecord(theirs) || theirs.is !== "done") throw new Error(`no outpost beside: ${JSON.stringify(theirs)}`);
+    },
+  );
+}
 if (stagings.has("holding"))
   await shoot(site, "holding", holding(near, held), async (base) => {
     await stage(base, "works", [{ text: TESTER }]);

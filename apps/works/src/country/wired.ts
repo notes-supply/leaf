@@ -38,8 +38,8 @@ import { SKINS } from "../figure/skins.ts";
 import { youAt } from "../figure/you.ts";
 import { WORKS_KEYS } from "../keymap.ts";
 import { neighbourDrawn, neighboursVersion } from "../neighbours.ts";
-import { buildOn } from "../outposts/building.ts";
-import { heardWorld } from "../outposts/calls.ts";
+import { buildingHooks, buildOn } from "../outposts/building.ts";
+import { gateHolder, heardWorld } from "../outposts/calls.ts";
 import { findHooks, findOutpost, nextGate } from "../outposts/find.ts";
 import { openHooks, outpostsLive } from "../outposts/open.ts";
 import { sendHooks } from "../sends/offering.ts";
@@ -49,6 +49,7 @@ import { feed } from "../ui/notes.ts";
 import { $, button } from "../ui/parts.ts";
 import { inWorld, OFF_WORLD, place, signsAt, YARD_ART_FROM, YARDS_FROM } from "../view/camera.ts";
 import { lookAt, worldAt, worldCamera, zoomTo } from "../world-camera.ts";
+import { worldKnown } from "../world-known.ts";
 import {
   type Board,
   type Claim,
@@ -295,6 +296,7 @@ function draw(): void {
       live: outpostsLive(),
       mine: S.home.outposts.flatMap((o) => (o.site === null ? [] : [o.site])),
       building: S.site,
+      holder: gateHolder,
     },
   });
 }
@@ -366,6 +368,7 @@ async function refresh(): Promise<void> {
   heardWorld(answer);
   if (w === null || got === null) return;
   [on.claims, on.read] = [got, true];
+  worldKnown.mine = got.mine;
   foundersRiding(new Set(got.claims.flatMap((c) => (c.founder === true ? [c.player] : []))));
   placeYard(w);
   on.rebound();
@@ -719,6 +722,13 @@ export async function openWorldUi(w: World, rebound: () => void, alone: () => vo
     built: (town: number) => on.boards.find((b) => b.town === town)?.built ?? null,
   });
   openHooks.find = findOutpost;
+  // Another yard of yours built on (`outposts/building.ts`): laid on its site, its gate told, and the view on it.
+  buildingHooks.placed = () => {
+    placeYard(w);
+    const site = S.site ?? on.claims.mine;
+    if (site !== null) seeYard(site);
+    draw();
+  };
   Object.assign(findHooks, {
     world: () => on.world,
     home: () => (S.visiting ? undefined : w.sites.find((s) => s.id === on.claims.mine)),

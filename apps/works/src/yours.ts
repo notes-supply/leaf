@@ -13,7 +13,7 @@
  * each command names its site (`doNow`). Nothing loads: through its gate, the yard is read from Leaf
  * as at any gate of yours.
  *
- * Every other yard of yours near the view is drawn beside it (`yoursBeside`) live: a yard of the one
+ * Every other yard of yours near the view is drawn beside it (`yoursIn`, `neighbours.ts`) live: a yard of the one
  * state, running with it, never a still and never fetched. One far out of view runs with your state
  * just the same (the rules tick every yard of it each tick), and nothing of it is drawn: no frame, and
  * no art made for it. Its land record is held as the home's is, by the same count as any still's
@@ -22,21 +22,20 @@
  * Which yards are yours and where is the places' one answer (`places.ts`), asked of Leaf again only
  * when the yards of the state change (an outpost taken or given up).
  */
-import { type Land, stillAt, type Yard, yardAt, yardsOf } from "@sequoia-leaf/factory";
+import { type Land, type Yard, yardAt, yardsOf } from "@sequoia-leaf/factory";
 import type { Pt } from "@sequoia-leaf/kit/util.ts";
 
 import { TILE } from "./art/belts.ts";
 import type { Art } from "./art/index.ts";
-import { type Laid, yoursTag } from "./art/sited.ts";
+import type { Laid } from "./art/sited.ts";
 import { type Countryside, countryside } from "./countryside.ts";
-import type { Box } from "./ground-source.ts";
 import { layout } from "./layout.ts";
-import { fromCountry, toCountry } from "./origin.ts";
+import { toCountry } from "./origin.ts";
 import { type AskSite, outpostName, type YourPlace, yourPlaceAt, yourPlaces } from "./places.ts";
 import { S } from "./state.ts";
 import type { StillDrawn } from "./stills/drawn.ts";
 import { artOf, keepLandArt } from "./stills/land-art.ts";
-import { worldKnown } from "./world-known.ts";
+import { worldKnown, yourSite } from "./world-known.ts";
 
 /** How long a frame may spend making the land art of the yard you are stepping onto, in milliseconds. */
 const ART_MS = 2;
@@ -73,12 +72,14 @@ const cornerOf = (p: YourPlace): Pt => ({ x: p.where.box.x * TILE, y: p.where.bo
 /** The yard of a place as the state has it now (a place may have been said of a state read before): none where it is gone. */
 const liveYard = (p: YourPlace): Yard | null => yardAt(S.home, p.site);
 
-/** Where your home's land's corner lies on the page now, in its pixels: 0, 0 while you build in it. */
+/**
+ * Where your home's land's corner lies on the page now, in its pixels: 0, 0 while you build in it; on an outpost, as far
+ * from the outpost's corner as the two sites stand apart in the world (the page's pixels are the running yard's).
+ */
 export function homeAt(): Pt {
-  const home = known.places.find((p) => p.site === null);
-  if (S.world === S.home || home === undefined) return { x: 0, y: 0 };
-  const c = cornerOf(home);
-  return fromCountry(c.x, c.y);
+  const [home, here] = [yourSite(null), yourSite(S.world.site)];
+  if (S.world === S.home || home === undefined || here === undefined) return { x: 0, y: 0 };
+  return { x: (home.x - here.x) * TILE, y: (home.y - here.y) * TILE };
 }
 
 /**
@@ -188,35 +189,6 @@ export function crossFirst(
   const yard = there === null ? null : liveYard(there);
   if (mine === null || there?.site !== mine.site || yard === null || yard.land === c.ground.land) return false;
   return cross(c, art, there, yard);
-}
-
-/** Each yard of yours drawn beside, by the yard. */
-const drawnOf = new WeakMap<Yard, StillDrawn>();
-
-/** Whether a site's box (the country's tiles) lies within `reach` tiles of a box of them. */
-const near = (b: Box, tiles: Box, reach: number): boolean =>
-  b.x < tiles.x + tiles.w + reach &&
-  b.y < tiles.y + tiles.h + reach &&
-  b.x + b.w > tiles.x - reach &&
-  b.y + b.h > tiles.y - reach;
-
-/**
- * Every yard of yours but the one you build in whose site lies within `reach` tiles of `tiles` (the
- * view, in the country's tiles), as the scene draws it once its land's art is made (`until`): live,
- * the state's own yard, at the page's moment and `lead` into its next tick.
- */
-export function yoursBeside(tiles: Box, reach: number, until: number, lead: number): StillDrawn[] {
-  if (S.visiting !== null || S.alone) return [];
-  return placesNow().flatMap((p) => {
-    const yard = liveYard(p);
-    if (yard === null || yard === S.world || !near(p.where.box, tiles, reach)) return [];
-    const art = artOf(yard.land, until);
-    if (art === null) return [];
-    const d = drawnOf.get(yard) ?? { yard, at: cornerOf(p), art, tag: yoursTag(yard.land), t: S.t, lead, runs: true };
-    drawnOf.set(yard, d);
-    Object.assign(d, { t: S.t, lead, runs: yard.tick < stillAt(yard) });
-    return [d];
-  });
 }
 
 /** What of a yard of yours drawn beside its ground is laid again for: which plots it owns and has cleared. */

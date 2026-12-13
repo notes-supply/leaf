@@ -5,6 +5,7 @@
 import { describe, expect, test } from "bun:test";
 
 import { TICK_MS, type Yard } from "@sequoia-leaf/factory";
+import { together } from "@sequoia-leaf/factory/test/four-yards.ts";
 import { staged } from "@sequoia-leaf/factory/test/yards.ts";
 
 import type { Box } from "../ground-source.ts";
@@ -43,6 +44,21 @@ const looking = (step: number) => {
   const at = { ms: 0 };
   return (): number => (at.ms += step);
 };
+
+describe("a neighbour's outpost", () => {
+  test("runs as its holder's whole state does: its home's machines work too", () => {
+    const home = together();
+    home.seen = { ...home.seen, tick: home.tick };
+    const outpost = home.outposts[0];
+    if (outpost === undefined) throw new Error("no outpost");
+    const d = drawnAt(outpost);
+    const [from, prog] = [home.tick, [...home.prog].join()];
+    for (let now = 0; now <= 2000; now += 100) runInView([d], onDepotOf(d), true, now, standing(now));
+    expect(home.tick).toBeGreaterThan(from);
+    expect(outpost.tick).toBe(home.tick);
+    expect([...home.prog].join()).not.toBe(prog);
+  });
+});
 
 describe("the neighbour's yard you are in", () => {
   test("is the one whose land holds the view's middle", () => {
