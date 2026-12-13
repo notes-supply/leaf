@@ -390,10 +390,19 @@ async function keepers(j: Journey): Promise<void> {
     ["music", "Mi", "So", "La", "So", "Do", "Mi"],
     ["cone", "Cream", "Berry", "Mint"],
   ] as const;
+  await j.input("size", 360, 800);
+  await j.until("the small phone", "win.innerWidth === 360 && win.innerHeight === 800");
   await j.press("Help out", button("Help out", tabs));
   for (const [shop, ...keys] of jobs) {
     if (shop !== "printer") await j.press("Next shop", button("Next shop", tabs));
     await j.until(shop + " tools", centre(button(keys[0], ".c-tools button")));
+    await j.until(
+      shop + " tools clear of the sheet edge",
+      `[...document.querySelectorAll(".c-tools button")].every(b => {
+        const r = b.getBoundingClientRect();
+        return r.height >= 44 && [r.y + 2, r.bottom - 2].every(y => b.contains(document.elementFromPoint(r.x + r.width / 2, y)));
+      })`,
+    );
     await j.picture("counter-" + shop);
     for (const key of keys) await j.press(key, button(key, ".c-tools button"));
     const hang = button("Hang at depot", ".c-buttons button:not(:disabled)");

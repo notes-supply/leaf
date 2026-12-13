@@ -41,15 +41,9 @@ function task(job: KeeperJob): [string, string] {
     case "lamps":
       return ["Light all 5 lamps.", "Each switch flips its neighbours too."];
     case "song":
-      return [
-        "Play the tune from left to right.",
-        job.want.map((m, i) => (i < job.done ? "·" : job.keys[m])).join("  "),
-      ];
+      return ["Play the tune left to right.", job.want.map((m, i) => (i < job.done ? "·" : job.keys[m])).join("  ")];
     case "cone":
-      return [
-        "Copy the cone from the bottom up.",
-        job.want.map((m, i) => (i < job.done ? "·" : job.keys[m])).join("  "),
-      ];
+      return ["Copy the cone, bottom first.", job.want.map((m, i) => (i < job.done ? "·" : job.keys[m])).join("  ")];
   }
 }
 
@@ -97,7 +91,7 @@ export function makeCounter(sign: ShopSign, town: Town) {
   const title = el("div", "k-read");
   const score = el("div", "k-read k-gold", { role: "status" });
   const tools = el("div", "c-tools");
-  const body = el("div", "c-work", {}, title, shown(c), score, tools);
+  const body = el("div", "c-work", {}, title, shown(c), score);
   let moves: number[] = [];
   let job = must(keeperJob(sign, moves), "job");
   let saving = false;
@@ -188,5 +182,5 @@ export function makeCounter(sign: ShopSign, town: Town) {
     sync();
   }
   refresh();
-  return { sign, body, reward, hang, sync };
+  return { sign, body, tools, reward, hang, sync };
 }

@@ -544,6 +544,9 @@ body.at-post .c-status .c-said {
     padding-block: var(--k-row-gap);
   }
 }
+.c-body:has(.c-work) {
+  overflow-x: hidden;
+}
 .c-body:has(.c-work),
 .c-post:has(.c-work) {
   flex: 1;
@@ -565,17 +568,20 @@ body.at-post .c-status .c-said {
   display: grid;
   align-items: center;
   min-height: 2lh;
+  line-height: 1.1;
 }
+/* Switching to a shop with longer words must never put the tools below the fold. */
 .c-tools {
   display: flex;
+  grid-column: 1 / -1;
   width: 100%;
   gap: var(--k-row-gap);
 }
 .c-tools .k-btn.sm {
-  flex: 1 1 0;
-  min-width: 0;
+  flex: 1 1 auto;
+  min-width: 44px;
   min-height: 44px;
-  padding-inline: var(--u);
+  padding-inline: 0;
   white-space: normal;
   line-height: 1.1;
 }

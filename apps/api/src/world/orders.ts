@@ -418,15 +418,15 @@ export class TownOrders extends Context.Service<
       });
       const marks = (town: number, received: number, now: number) =>
         Effect.gen(function* () {
-          const { built, filled, n } = yield* street(town);
+          const { built: sold, filled, n } = yield* street(town);
           const open = n === null ? undefined : Option.getOrUndefined(yield* orderOf({ town, n }));
-          if (!open) return postMarks(received, built, filled, 0);
+          if (!open) return postMarks(received, sold, filled, 0);
           const want = countsOf(open.want);
           const cap = F.capAt(want, open.givers, open.openedAt, now);
           const given = onBoard(want, cap, yield* giftsTo({ town, n: open.n }));
           return postMarks(
             received,
-            built,
+            sold,
             filled,
             given.reduce((a, b) => a + b, 0),
           );

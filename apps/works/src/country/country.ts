@@ -571,7 +571,7 @@ export function countryUi(root: HTMLElement, out: CountryOut): { draw(s: Shown):
     if (actions !== state.actions) {
       buttons.classList.toggle("c-journey", town !== null);
       const options = card?.buttons ?? [];
-      if (counter) buttons.replaceChildren(counter.reward, counter.hang);
+      if (counter) buttons.replaceChildren(counter.tools, counter.reward, counter.hang);
       else if (town) {
         // Going to a square and accepting its next letter have separate places. The free
         // side shows the trap and homes, including while the trap is on its way.

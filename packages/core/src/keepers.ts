@@ -12,7 +12,7 @@ export const SHOPS = [
   { at: 729, name: "Music shop", sign: "Songbird", job: "song", words: "The town band is a cat and a tin." },
   {
     at: 2187,
-    name: "Ice cream shop",
+    name: "Ice cream",
     sign: "Triple scoop",
     job: "cone",
     words: "We tried a cone of every flavour. Send help.",
