@@ -134,6 +134,12 @@ export class Player {
     const i = this.r() < 0.8 ? this.pick(tiles) : undefined;
     return i === undefined ? this.spot() : { x: i % w, y: Math.floor(i / w) };
   }
+  /** Switch the first machine with room beside its outlets, without drawing another random number. */
+  frontInputs(): Rec | null {
+    const y = this.y;
+    const i = y.kind.findIndex((k, t) => F.FRONT_INPUTS[k] === 1 && y.part[t] === F.OWN);
+    return i < 0 ? null : { do: "frontInputs", x: i % y.land.w, y: Math.floor(i / y.land.w), on: y.ins[i] === 0 };
+  }
   /** A piece of some kind the yard may build (or of `only`), on a tile where it may stand, if one is found soon; else any. */
   where(only?: F.Kind): Rec {
     const y = this.y;
@@ -343,7 +349,8 @@ export class Player {
         // Opened or shut, or for a player told to name everything, now and then told the most it holds: the same draws either way.
         const r = this.r();
         if (this.every && r >= 0.8) return { do: "crateHolds", most: r >= 0.95 ? null : 64, ...this.of(F.CRATE) };
-        return { do: "crate", open: r < 0.5, ...this.of(F.CRATE) };
+        const crate = { do: "crate", open: r < 0.5, ...this.of(F.CRATE) };
+        return this.every && r < 0.2 ? (this.frontInputs() ?? crate) : crate;
       }
       case 16: {
         // Opened or shut, or now and then turned to take things in, or a tunnel mouth side toggled (`every`): the same draws either way.
