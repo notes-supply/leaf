@@ -88,6 +88,8 @@ const NEAR_CAPITAL = 1300;
 const RIDE = 59;
 /** Tiles past a great estate's levelled yard box over which its ground eases back to the land's own heights. */
 const EASE = 24;
+/** How far the land's noise moves the distance a great estate's ground eases by, at most, in tiles (`addEstates`). */
+const WARP = 20;
 /** An estate's land, for its yard box's area. */
 const LAND_PER_BOX = 2.4;
 /** The least land an estate has, for its box's area; and the most of its bounds its land fills (a box fills all). */
@@ -977,8 +979,16 @@ export function addEstates(
       sites.push(site);
       added.push(site);
       // Level across it: the texels whose middles lie on it. A great estate's yard box and 4 tiles round it alone, eased
-      // back into the land over `EASE` tiles past them, so its wide land keeps its slopes and no edge of the levelling shows.
-      const off = (t: number): number => (anywhere ? fromRect(box, t % N, Math.floor(t / N)) : 0);
+      // back into the land over `EASE` tiles past them, so its wide land keeps its slopes. The distance is the box's
+      // through a warp of the land's own noise (`WARP` tiles at most), so the levelled pad is rounded and broken, never a
+      // square seen from close in; the box itself is always level.
+      const warped = (t: number): number => {
+        const [x, y] = [t % N, Math.floor(t / N)];
+        if (fromRect(box, x, y) === 0) return 0;
+        const [wx, wy] = [(noise(x / 48, y / 48, 93) - 0.5) * 2 * WARP, (noise(x / 48, y / 48, 94) - 0.5) * 2 * WARP];
+        return fromRect(box, x + wx, y + wy);
+      };
+      const off = (t: number): number => (anywhere ? warped(t) : 0);
       const level: number[] = [];
       for (let j = y0 >> 2; j <= y1 >> 2; j++)
         for (let i = x0 >> 2; i <= x1 >> 2; i++) {
@@ -994,7 +1004,9 @@ export function addEstates(
             const d = off(t);
             if (!mine.has(t) || d <= 4 || d >= 4 + EASE) continue;
             const k = j * Q + i;
-            const f = (d - 4) / EASE;
+            // Smoothly, so no crease marks where the easing begins or ends.
+            const u = (d - 4) / EASE;
+            const f = u * u * (3 - 2 * u);
             height[k] = Math.round(mean + ((height[k] ?? mean) - mean) * f);
           }
       // What the next estate keeps off.
