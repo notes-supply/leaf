@@ -14,6 +14,7 @@ import {
   at,
   CART_HOLDS,
   CARTDOCK,
+  cartDocks,
   holderOf,
   type Item,
   ITEM_INFO,
@@ -38,6 +39,7 @@ import {
   wayBetween,
   wayTo,
   type Yard,
+  yardAt,
   yardsOf,
 } from "@sequoia-leaf/factory";
 
@@ -48,6 +50,7 @@ import { feed } from "../ui/notes.ts";
 import { yourSite } from "../world-known.ts";
 import { coins, doNow } from "../yard.ts";
 import { nameWords } from "../yours.ts";
+import { dockChoice, dockPlace } from "./choice.ts";
 
 /** How many things ride a route's carts now. */
 const onRoad = (r: Route): number => {
@@ -95,7 +98,7 @@ export function sendsOf(x: number, y: number): { towns: PickTown[]; refused: str
 
 /**
  * Your other yards the loading dock on tile (`x`, `y`) of the yard you build in can be joined to, nearest by road first
- * (the rules' `sendsFrom`: each at its first cart dock free of a route, or why none), and why the dock may be joined to
+ * (the rules' `sendsFrom`: each with its cart docks, or why none), and why the dock may be joined to
  * none (too many routes, no dock, one joined already). A yard whose site the page does not know yet is left out.
  */
 export function joinsOf(x: number, y: number): { yards: PickYard[]; refused: string | null } {
@@ -103,11 +106,9 @@ export function joinsOf(x: number, y: number): { yards: PickYard[]; refused: str
   const { why, yards } = sendsFrom(home, from, at(S.world, x, y));
   const out = yards.flatMap((s): PickYard[] => {
     const where = yourSite(s.site);
-    const there = s.site === null ? home : home.outposts.find((o) => o.site === s.site);
-    if (where === undefined || there === undefined) return [];
-    const drop = s.drop === null ? null : { x: s.drop % there.land.w, y: Math.floor(s.drop / there.land.w) };
+    if (where === undefined) return [];
     const length = wayBetween(home, from, s.site);
-    return [{ site: s.site, where, name: nameWords(s.site), length, drop, why: s.why }];
+    return [{ site: s.site, where, name: nameWords(s.site), length, docks: s.docks, why: s.why }];
   });
   out.sort((a, b) => (a.length ?? Infinity) - (b.length ?? Infinity));
   return { yards: out, refused: why === null ? null : `${why}.` };
@@ -157,13 +158,21 @@ export function dockView(x: number, y: number, load: boolean): DockView {
   const outpost = w.site !== null;
   if (r === null) {
     const loading = load ? [] : yardsOf(S.home).filter((o) => o.site !== w.site && freeLoading(o));
-    return { joined: null, loading: loading.map((o) => nameWords(o.site)), yards: S.home.outposts.length > 0, outpost };
+    return {
+      ...(!load ? { landing: dockPlace(w, i) } : {}),
+      joined: null,
+      loading: loading.map((o) => nameWords(o.site)),
+      yards: S.home.outposts.length > 0,
+      outpost,
+    };
   }
+  const to = r.town === null ? yardAt(S.home, r.to) : null;
   const price = nextCart(r);
   return {
     outpost,
     joined: {
       route: r.id,
+      ...(to ? { landing: dockPlace(to, r.drop) } : {}),
       far: r.town !== null ? (S.home.towns.names[r.town] ?? "a town") : nameWords(load ? r.to : r.from),
       town: r.town !== null,
       ...(r.town === null ? {} : { wants: wantsOf(r.town), half: halfWords(r) }),
@@ -204,4 +213,43 @@ export function buyCartHere(route: number, price: number, say: (words: string) =
   }
   const carts = routeNamed(S.home, route)?.carts ?? 0;
   feed(`Another cart is on the road: ${carts} on this route.`, "gold");
+}
+
+/** A free landing, or an explicit exchange with the route already using it. */
+export function chooseDock(
+  y: Yard,
+  docks: readonly number[],
+  current: Route | null,
+  send: (i: number, swap: number | null) => void,
+): void {
+  const origin = y.site === null ? "depot" : "house";
+  dockChoice(
+    "Choose a cart dock",
+    `${nameWords(y.site)} · Tiles from the ${origin}`,
+    docks.map((i) => {
+      const other = routeAt(y, i, false);
+      const where = dockPlace(y, i);
+      if (other && current === other) return { label: `${where} · Current dock`, choose: null };
+      if (other && !current) return { label: `${where} · From ${nameWords(other.from)}`, choose: null };
+      return {
+        label: other ? `Swap with ${nameWords(other.from)} · ${where}` : where,
+        choose: () => send(i, other?.id ?? null),
+      };
+    }),
+  );
+}
+
+export function changeDock(route: number, say: (words: string) => void): void {
+  const r = routeNamed(S.home, route);
+  if (!r || r.town !== null) return;
+  const y = yardAt(S.home, r.to);
+  if (!y) return;
+  const docks = cartDocks(y);
+  if (docks.length < 2) return say(`Build another cart dock at ${nameWords(y.site)} first.`);
+  chooseDock(y, docks, r, (tile, swap) => {
+    const drop = { x: tile % y.land.w, y: Math.floor(tile / y.land.w) };
+    const did = doNow({ do: "changeDock", route, drop, swap });
+    if ("refused" in did) say(`${did.why}.`);
+    else feed(swap === null ? "The carts now go to the new dock." : "The routes swapped cart docks.");
+  });
 }

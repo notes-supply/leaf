@@ -46,6 +46,7 @@ import {
   priceOf,
   refusal,
   refusals,
+  removedByUndo,
   replaces,
   RIGHT,
   route,
@@ -57,6 +58,7 @@ import {
   upgradePrice,
   within,
   worthAt,
+  yardAt,
 } from "@sequoia-leaf/factory";
 import { close as closeCards } from "@sequoia-leaf/kit/card.ts";
 import { GOLD, SKY } from "@sequoia-leaf/kit/palette.ts";
@@ -71,6 +73,7 @@ import { flips } from "./kinds/index.ts";
 import { sendsRight, sortsOtherwise } from "./layout.ts";
 import { aimed, DUST, landed, paid, refused } from "./outcome.ts";
 import { aimYard, isWhole, matchingYardChanged, piecesInHand, pressYard } from "./plans.ts";
+import { askBeforeRemoving } from "./sends/choice.ts";
 import { yardSfx } from "./sound.ts";
 import {
   type Aim,
@@ -333,6 +336,11 @@ export function raiseAt(tx: number, ty: number): boolean {
 
 /** Takes away whatever stands on a tile, and gives back what it cost. */
 export function takeAway(x: number, y: number, quiet = false): boolean {
+  if (askBeforeRemoving([at(S.world, x, y)], () => removeOne(x, y, quiet))) return false;
+  return removeOne(x, y, quiet);
+}
+
+function removeOne(x: number, y: number, quiet: boolean): boolean {
   const w = S.world;
   const i = at(w, x, y);
   const did = doNow({ do: "remove", x, y });
@@ -493,7 +501,15 @@ export function pickFrom(tx: number, ty: number): boolean {
  * undo it twice. The rules' reason is said when it is not done. Gives back whether it was.
  */
 export function undo(): boolean {
-  const did = doNow({ do: "undo", entry: S.world.history.at(-1)?.id ?? "" });
+  const last = S.home.history.at(-1);
+  const entry = last?.id ?? "";
+  const w = yardAt(S.home, last?.site);
+  if (w && w.routes.length && askBeforeRemoving(removedByUndo(w), () => undoEntry(entry), w)) return false;
+  return undoEntry(entry);
+}
+
+function undoEntry(entry: string): boolean {
+  const did = doNow({ do: "undo", entry });
   if (refused(did)) return false;
   yardSfx.undo();
   // What was marked or in hand may be what was undone.
@@ -896,6 +912,11 @@ function landWave(pieces: readonly Piece[], aim: Tile): void {
 export function clearMark(): boolean {
   const m = remarked();
   if (!m || groupOf(S.hand)) return false;
+  if (askBeforeRemoving(m.tiles, () => removeMarked(m))) return false;
+  return removeMarked(m);
+}
+
+function removeMarked(m: Mark): boolean {
   const did = doNow({ do: "clear", tiles: m.tiles });
   if (refused(did)) return false;
   for (const p of m.pieces) puff(p.x * TILE + 8, (p.y + 1) * TILE - 4, 3, DUST, 9);

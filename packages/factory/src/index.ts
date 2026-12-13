@@ -122,6 +122,7 @@ export {
   cartsMostWords,
   CARTS_WAIT,
   cartRefusal,
+  cartDocks,
   type Dock,
   dockOf,
   joinDocks,
@@ -206,7 +207,7 @@ export {
 } from "./named.ts";
 export * from "./game.ts";
 export { handOf, sameHand, sameYardHand, yardHandOf } from "./hand.ts";
-export { UNDO_BYTES, UNDO_ENTRY, UNDO_MOST } from "./history.ts";
+export { removedByUndo, UNDO_BYTES, UNDO_ENTRY, UNDO_MOST } from "./history.ts";
 export * from "./land.ts";
 export { landFromRecord, landText } from "./landrecord.ts";
 export { type Holds, placeOn, type Placing, reachedPlots, type Returned, type Seen } from "./place.ts";

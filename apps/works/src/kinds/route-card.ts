@@ -40,6 +40,7 @@ export const fromWords = (name: string): string =>
 /** A route as a dock's card says it: its own name (`Route.id`, what Leaf knows it by), the far yard's name, the road, carts, what is where, and the next cart's price. */
 export interface RouteView {
   readonly route: number;
+  readonly landing?: string;
   readonly far: string;
   /** Whether it ends at a town's square (`far` the town's name), not a cart dock in another of your yards. */
   readonly town: boolean;
@@ -80,6 +81,7 @@ export type DockView = (
   | { readonly joined: RouteView }
   | {
       readonly joined: null;
+      readonly landing?: string;
       readonly loading: readonly string[];
       /** Whether you hold another yard a loading dock here could send to. */
       readonly yards: boolean;
@@ -94,6 +96,7 @@ export interface RouteHands {
   send(x: number, y: number): void;
   /** Buys the route of a name another cart at the price its card shows. */
   cart(route: number, price: number): void;
+  changeDock(route: number): void;
   refuse(why: string): void;
 }
 
@@ -117,6 +120,7 @@ function joinedStats(r: RouteView, load: boolean): Stat[] {
       : [{ label: "Waiting there", value: `${whole(r.waiting)} of ${whole(CART_HOLDS)}` }];
   return [
     { label: load ? "Sends to" : "Comes from", value: r.far },
+    ...(r.landing ? [{ label: "Cart dock", value: r.landing }] : []),
     { label: "Road", value: tilesText(r.length) },
     { label: "Carts", value: whole(r.carts) },
     { label: "A cart carries", value: whole(CART_HOLDS) },
@@ -169,7 +173,9 @@ export function stopWords(s: Stop): string {
 /** What a cart dock's card says of how it hands on: its route, its way, and at an outpost how the house is fed (what stops it is `routeTrouble`). */
 function cartDockBlocks(d: DockView): Block[] {
   return [
-    ...(d.joined === null ? notJoined(d.loading) : joinedBlocks(d.joined)),
+    ...(d.joined === null
+      ? [{ body: `${d.landing} of the ${d.outpost ? "house" : "depot"}.` }, ...notJoined(d.loading)]
+      : joinedBlocks(d.joined)),
     { body: HANDS_AHEAD },
     ...(d.outpost ? [{ body: FEEDING_THE_HOUSE }] : []),
   ];
@@ -208,10 +214,14 @@ export function routeActions(x: number, y: number, load: boolean, hands: RouteHa
     return load ? [{ label: "Send to…", look: "sm wide", hint: "Send to…", on: () => hands.send(x, y) }] : [];
   const r = d.joined;
   const price = r.price;
-  if (price === null) return [];
+  const change: Action[] = r.town
+    ? []
+    : [{ label: "Change cart dock", look: "sm wide", on: () => hands.changeDock(r.route) }];
+  if (price === null) return change;
   const about = `With another cart, one leaves every ${every(r, r.carts + 1)} instead of every ${every(r, r.carts)}.`;
   const enough = r.short === 0;
   return [
+    ...change,
     {
       label: "Buy a cart",
       look: enough ? "sm wide" : "sm wide off",

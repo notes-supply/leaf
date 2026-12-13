@@ -460,7 +460,17 @@ export function move(y: Yard, tiles: readonly number[], turns: number, x: number
   }
   const ways = to.flatMap((p): Dir[] => cellsOf(p).map(() => p.dir));
   const covered = PARTS.indexOf("part");
-  tilesOf(y, to).forEach((i, k) => {
+  const destinations = tilesOf(y, to);
+  // A move takes the dock with its route, including a pair of docks trading places.
+  if (y.routes.length) {
+    const moved = (i: number): number => destinations[left.indexOf(i)] ?? i;
+    y.routes = y.routes.map((r) => {
+      const load = r.from === y.site ? moved(r.load) : r.load;
+      const drop = r.town === null && r.to === y.site ? moved(r.drop) : r.drop;
+      return load === r.load && drop === r.drop ? r : { ...r, load, drop };
+    });
+  }
+  destinations.forEach((i, k) => {
     const parts = lifted[k];
     // The rest of a piece of more than one tile is laid over its tiles, turned, below.
     if (!parts || i < 0 || (parts[covered] !== 0 && parts[covered] !== OWN)) return;

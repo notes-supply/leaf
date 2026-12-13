@@ -38,7 +38,7 @@ import { partnerOf } from "../kinds/index.ts";
 import { giveUpHere } from "../outposts/give-up.ts";
 import { buyLand, clearLand, lineUpLand, takeInHand } from "../plots.ts";
 import { lineWith, lineWithout } from "../queue.ts";
-import { buyCartHere, dockSays, dockView } from "../sends/docks.ts";
+import { buyCartHere, changeDock, dockSays, dockView } from "../sends/docks.ts";
 import { sendFrom } from "../sends/offering.ts";
 import { yardSfx } from "../sound.ts";
 import { S, toolHooks, toPage } from "../state.ts";
@@ -153,6 +153,7 @@ const HANDS: Hands = {
     if (why === null) close();
     else said(why);
   },
+  changeDock: (route) => changeDock(route, said),
   cart: (route, price) => buyCartHere(route, price, said),
   // The rules say why a piece of research cannot go in the line, on the line over the dock.
   study: (g, into) => {

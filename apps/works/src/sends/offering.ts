@@ -6,13 +6,15 @@
  * your home's docks send to towns: an outpost's go to your other yards alone. Where the dock may send nowhere, why is
  * said instead, and the map is not opened.
  */
+import { yardAt } from "@sequoia-leaf/factory";
+
 import type { PickTown, PickYard, SendOffer } from "../country/pick.ts";
 import { CARTS_WAIT_WORDS } from "../kinds/route-card.ts";
 import { S } from "../state.ts";
 import { feed } from "../ui/notes.ts";
 import { yourSite } from "../world-known.ts";
 import { doNow } from "../yard.ts";
-import { joinsOf, sendsOf } from "./docks.ts";
+import { chooseDock, joinsOf, sendsOf } from "./docks.ts";
 
 /** Opens the map's picker on what a dock can send to (`country/pick.ts`'s `sendAsk`, set once the map is open, `wired.ts`): false where there is no map. */
 export const sendHooks: { pick: (offer: SendOffer) => boolean } = { pick: () => false };
@@ -45,10 +47,21 @@ export function sendFrom(x: number, y: number): string | null {
       return null;
     },
     join: (to: PickYard) => {
-      if (to.drop === null) return to.why === null ? null : `${to.why}.`;
-      const did = doNow({ do: "join", x, y, to: to.site, drop: to.drop });
-      if ("refused" in did) return `${did.why}.`;
-      feed(`The dock sends to ${toWords(to.name)}. The first cart leaves in ${CARTS_WAIT_WORDS}.`, "gold");
+      const there = yardAt(S.home, to.site);
+      const first = to.docks[0];
+      if (!there || first === undefined) return "Build a cart dock there first.";
+      const join = (i: number): string | null => {
+        const drop = { x: i % there.land.w, y: Math.floor(i / there.land.w) };
+        const did = doNow({ do: "join", x, y, to: to.site, drop });
+        if ("refused" in did) return `${did.why}.`;
+        feed(`The dock sends to ${toWords(to.name)}. The first cart leaves in ${CARTS_WAIT_WORDS}.`, "gold");
+        return null;
+      };
+      if (to.docks.length === 1) return join(first);
+      chooseDock(there, to.docks, null, (i) => {
+        const why = join(i);
+        if (why) feed(why);
+      });
       return null;
     },
   };

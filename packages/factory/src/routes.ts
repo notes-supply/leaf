@@ -55,10 +55,10 @@ import {
 } from "./kinds/rings.ts";
 import { betweenYards, ROUTES_EACH, yardAt, yardsOf } from "./outposts.ts";
 import { REASON } from "./reasons.ts";
-import { CARTDOCK, ITEM_COUNT, LOADING, MILLI } from "./tables.ts";
+import { CARTDOCK, ITEM_COUNT, LOADING, MILLI, NONE } from "./tables.ts";
 import { atTown, TOWN_ROUTES, wayBetween, wayTo } from "./towns.ts";
 import { roomAt } from "./wire.ts";
-import type { Yard } from "./yard.ts";
+import { holderOf, type Yard } from "./yard.ts";
 
 export {
   ARRIVED,
@@ -414,25 +414,42 @@ export function loadRefusal(home: Yard, from: number | null, load: number): stri
   return home.routes.some((r) => r.from === from && r.load === load) ? "That dock has a route already" : null;
 }
 
-/** The cart dock a route into the yard of `site` joins: its first standing free of a route, reading the yard row by row; or why there is none. */
-function dropIn(home: Yard, y: Yard): { readonly drop: number | null; readonly why: string | null } {
-  const docks = Array.from(y.kind.keys()).filter((i) => docked(home, y.site, i, CARTDOCK));
-  if (docks.length === 0) return { drop: null, why: "Build a cart dock there first" };
-  const drop = docks.find((i) => !home.routes.some((r) => r.to === y.site && r.drop === i));
-  return drop === undefined ? { drop: null, why: "Every cart dock there has a route already" } : { drop, why: null };
+/** All cart docks in reading order. A joined dock belongs to just one route. */
+export function cartDocks(y: Yard): number[] {
+  const tiles: number[] = [];
+  for (let i = 0; i < y.kind.length; i++) if (y.kind[i] === CARTDOCK && y.part[i] === 0) tiles.push(i);
+  return tiles;
 }
 
-/** A yard a loading dock may send to: its site (null: the home), the cart dock a route would join there, or why none. */
+/** Change only the landing in the same yard. A swap must name both routes. The first arrived
+ * item may already be in the dock's hand, ahead of the rest of the route's arrived queue. */
+export function changeDrop(home: Yard, id: number, drop: number, swap: number | null): string | null {
+  const r = routeNamed(home, id);
+  if (!r || r.town !== null) return "There is no such route between your yards";
+  const y = yardAt(home, r.to);
+  if (!y || !docked(home, r.to, drop, CARTDOCK)) return "There is no cart dock there";
+  if (r.drop === drop) return "That route already arrives here";
+  const other = home.routes.find((q) => q.to === r.to && q.drop === drop);
+  if ((other?.id ?? null) !== swap) return "The route at that cart dock has changed";
+  const out = y.holders.out;
+  const a = holderOf(y, r.drop);
+  const b = holderOf(y, drop);
+  [out[a], out[b]] = [out[b] ?? NONE, out[a] ?? NONE];
+  home.routes = home.routes.map((q) => (q === r ? { ...q, drop } : q === other ? { ...q, drop: r.drop } : q));
+  home.rev++;
+  return null;
+}
+
+/** A yard a loading dock may send to and its cart docks, or why none are free. */
 export interface Send {
   readonly site: number | null;
-  readonly drop: number | null;
+  readonly docks: readonly number[];
   readonly why: string | null;
 }
 
 /**
  * Where the loading dock in the yard of `from`, on tile `load`, may send: why it may send nowhere, if
- * so (`loadRefusal`), and every other yard of the player's, home first, each at the cart dock a route
- * would join (`dropIn`) or why it cannot be. A route's length is the plan's, which Leaf works out.
+ * so (`loadRefusal`), and every other yard of the player's, home first, with its cart docks or why none is free. A route's length is the plan's, which Leaf works out.
  */
 export function sendsFrom(
   home: Yard,
@@ -442,8 +459,14 @@ export function sendsFrom(
   const yards = yardsOf(home)
     .filter((y) => y.site !== from)
     .map((y): Send => {
-      const { drop, why } = dropIn(home, y);
-      return { site: y.site, drop, why };
+      const docks = cartDocks(y);
+      const why =
+        docks.length === 0
+          ? "Build a cart dock there first"
+          : docks.some((i) => !home.routes.some((r) => r.to === y.site && r.drop === i))
+            ? null
+            : "Every cart dock there has a route already";
+      return { site: y.site, docks, why };
     });
   return { why: loadRefusal(home, from, load), yards };
 }
