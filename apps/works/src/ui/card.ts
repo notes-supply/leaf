@@ -35,6 +35,7 @@ import { TILE } from "../art/belts.ts";
 import type { Art } from "../art/index.ts";
 import { clearLineAt } from "../belt-line.ts";
 import { type Box, pieceBox } from "../big.ts";
+import { chooseSign } from "../country/signs.ts";
 import { designsLit, designsOf } from "../designs/designs.ts";
 import { partnerOf } from "../kinds/index.ts";
 import { activeYard } from "../outposts/active.ts";
@@ -199,6 +200,11 @@ const HANDS: Hands = {
   clock: clockNode,
   shares: sharesNode,
   headquarters: () => void enterHQ(),
+  sign: async (s) => {
+    const why = await chooseSign(s ? { action: "hang", ...s } : { action: "clear" });
+    if (why) said(why);
+    else sfx.clank();
+  },
   design: {
     inside: (id, from) => void stepInside(id, from),
     place: placeDesign,
@@ -264,6 +270,7 @@ export function initCard(art: Art): void {
     "clock",
     "shares",
     "designs",
+    "signs",
   ]) {
     register(kind, (id) => {
       const p = printOf(`${kind}:${id}`);

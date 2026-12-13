@@ -10,6 +10,16 @@ export function marketRows(market: MarketView, marks: number): HTMLElement[] {
   const count = shopsAt(marks, plots);
   const next = count < plots ? SHOPS[count] : undefined;
   const shop = count > 0 ? SHOPS[at ?? 0] : undefined;
+  const front = el(
+    "div",
+    "c-pair",
+    {},
+    el("strong", "k-gold", {}, shop?.name ?? "Market square"),
+    count > 1
+      ? el("button", "k-btn sm wood", { type: "button", onclick: () => visit(((at ?? 0) + 1) % count) }, "Next shop")
+      : null,
+  );
+  if (market.counter) return [front, market.counter.body];
   const page = el("div", "c-album");
   let collected = 0;
   for (const [i, town] of towns.entries()) {
@@ -31,15 +41,7 @@ export function marketRows(market: MarketView, marks: number): HTMLElement[] {
     );
   }
   return [
-    el(
-      "div",
-      "c-pair",
-      {},
-      el("strong", "k-gold", {}, shop?.name ?? "Market square"),
-      count > 1
-        ? el("button", "k-btn sm wood", { type: "button", onclick: () => visit(((at ?? 0) + 1) % count) }, "Next shop")
-        : null,
-    ),
+    front,
     el(
       "div",
       "c-pair k-s",

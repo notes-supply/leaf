@@ -7,14 +7,17 @@
  * drawn is `kept-yards.ts`: each made once into kept pictures, nothing of them worked out again each frame.
  * And your own other yards beside the one you build in (`yoursIn`): your state's own, live, never asked for.
  */
+import { sameSign, type ShopSign } from "@sequoia-leaf/core/keepers.ts";
 import { FACTORY, stillAt, type Yard, yardAt, yardsOf } from "@sequoia-leaf/factory";
 import { ask, isRecord } from "@sequoia-leaf/kit/net.ts";
 import type { Site, World } from "@sequoia-leaf/world";
 
 import { TILE } from "./art/belts.ts";
+import { signTag } from "./art/signs.ts";
 import { yoursTag } from "./art/sited.ts";
 import { countryWorld, joined } from "./country-behind.ts";
 import { keepClaims } from "./country/claims.ts";
+import { isSign, shelf } from "./country/signs.ts";
 import { siteGateOf, tellGate } from "./figure/gate.ts";
 import type { Box } from "./ground-source.ts";
 import { groundOf } from "./kept-yards.ts";
@@ -31,6 +34,7 @@ interface Claim {
   readonly site: number;
   readonly player: string;
   readonly rev: number;
+  readonly sign: ShopSign | null;
 }
 
 /**
@@ -93,14 +97,19 @@ const homes = new WeakMap<World, readonly Site[]>();
 
 const readClaim = (v: unknown): Claim | null =>
   isRecord(v) && typeof v.site === "number" && typeof v.rev === "number" && typeof v.player === "string"
-    ? { site: v.site, player: v.player, rev: v.rev }
+    ? { site: v.site, player: v.player, rev: v.rev, sign: isSign(v.sign) ? v.sign : null }
     : null;
+
+const signs = new Map<string, ShopSign>();
+export const visitingSign = (id: string) => signs.get(id) ?? null;
 
 export function neighbourClaims(body: unknown): void {
   if (!isRecord(body) || !Array.isArray(body.claims)) return;
   // The held outpost gates beside the homes: one site, one holder, as for a home.
   const outposts = Array.isArray(body.outposts) ? body.outposts : [];
   on.claims = [...body.claims, ...outposts].map(readClaim).filter((c): c is Claim => c !== null);
+  signs.clear();
+  for (const claim of on.claims) if (claim.sign) signs.set(claim.player, claim.sign);
   on.mine = typeof body.mine === "number" ? body.mine : null;
 }
 
@@ -130,8 +139,8 @@ async function askStill(c: Claim, held: Held): Promise<void> {
     held.lands = taken.ids;
     const rev = typeof body.rev === "number" ? body.rev : c.rev;
     // A holder's home and outpost are kept apart by their tags: each its own pictures.
-    const tag = outpost ? `${held.player}:${rev}@${c.site}` : `${held.player}:${rev}`;
-    held.still = { yard, at: { x: 0, y: 0 }, t: S.t, lead: 0, runs: false, art: null, tag };
+    const tag = outpost ? `${held.player}:${rev}@${c.site}` : `${held.player}:${rev}#${signTag(c.sign)}`;
+    held.still = { yard, sign: c.sign, at: { x: 0, y: 0 }, t: S.t, lead: 0, runs: false, art: null, tag };
     held.laid = held.ground = false;
   } finally {
     held.asking = false;
@@ -223,6 +232,11 @@ export function neighboursIn(view: Box): readonly StillDrawn[] {
       held = { player: c.player, asked: -1, still: null, lands: [], asking: false, laid: false, ground: false };
       on.held.set(c.site, held);
     }
+    // A changed sign needs a new picture, never a new yard read.
+    if (held.still && !sameSign(held.still.sign ?? null, c.sign)) {
+      held.still = { ...held.still, sign: c.sign, tag: held.still.tag.split("#")[0] + "#" + signTag(c.sign) };
+      on.version++;
+    }
     if (!held.asking && held.asked !== c.rev && asking < ASKING) {
       asking++;
       void askStill(c, held);
@@ -303,9 +317,16 @@ export function yoursIn(view: Box, lead: number): readonly StillDrawn[] {
     if (siteGateOf(yard.land) === null) tellGate(yard.land, s.gate.x - s.x, s.gate.y - s.y);
     let held = yoursHeld.get(yard);
     const at = held?.still?.at;
-    if (held === undefined || at === undefined || at.x !== box.x || at.y !== box.y) {
+    const sign = yard === S.home ? (shelf.signs?.hung ?? null) : null;
+    if (
+      held === undefined ||
+      at === undefined ||
+      at.x !== box.x ||
+      at.y !== box.y ||
+      !sameSign(held.still?.sign ?? null, sign)
+    ) {
       const tag = `${yoursTag(yard.land)}:${++yoursLaid.n}`;
-      const still: StillDrawn = { yard, at: { x: box.x, y: box.y }, t: S.t, lead, runs: true, art: null, tag };
+      const still: StillDrawn = { yard, sign, at: { x: box.x, y: box.y }, t: S.t, lead, runs: true, art: null, tag };
       held = { player: "", asked: 0, still, lands: [], asking: false, laid: false, ground: false };
       yoursHeld.set(yard, held);
     }

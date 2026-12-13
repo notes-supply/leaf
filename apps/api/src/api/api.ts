@@ -27,6 +27,7 @@ import {
   InternalError,
   Invalid,
   ItemRefused,
+  JobRefused,
   MembersOnly,
   Missing,
   Moved,
@@ -70,6 +71,7 @@ import {
   ItemGranted,
   ItemsShown,
   ItemsUnchanged,
+  KeeperBody,
   LeafRoleAnswer,
   Me,
   MuteBody,
@@ -108,6 +110,7 @@ import {
   RideBody,
   RideKept,
   RidesShown,
+  Signs,
   Standings,
   TalkRead,
   TalkReportBody,
@@ -196,6 +199,10 @@ export class PlayBodyErrors extends HttpApiMiddleware.Service<PlayBodyErrors>()(
 }) {}
 
 export class CompanyBodyErrors extends HttpApiMiddleware.Service<CompanyBodyErrors>()("leaf/api/CompanyBodyErrors", {
+  error: Invalid,
+}) {}
+
+export class KeeperBodyErrors extends HttpApiMiddleware.Service<KeeperBodyErrors>()("leaf/api/KeeperBodyErrors", {
   error: Invalid,
 }) {}
 
@@ -729,6 +736,11 @@ export class GameWorldApi extends HttpApiGroup.make("gameWorld")
     HttpApiEndpoint.post("refund", "/world/refund", { success: RefundTold, error: WorldMissing }),
     HttpApiEndpoint.get("carts", "/world/carts", { success: CartsShown, error: WorldMissing }),
     HttpApiEndpoint.get("towns", "/world/towns", { success: TownsShown, error: WorldMissing }),
+    HttpApiEndpoint.post("keeper", "/world/keeper", {
+      payload: KeeperBody,
+      success: Signs,
+      error: [Invalid, WorldMissing, SlowDown, JobRefused],
+    }).middleware(KeeperBodyErrors),
     HttpApiEndpoint.post("post", "/world/post", {
       payload: PostBody,
       success: HttpApiSchema.WithHeaders(PostDone, PurseBeside),

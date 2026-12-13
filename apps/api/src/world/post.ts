@@ -15,6 +15,7 @@ import { SqlClient, SqlSchema } from "effect/sql";
 import { Coins } from "../play/coins.ts";
 import { WorldClaims } from "./claims.ts";
 import { WorldRegions } from "./regions.ts";
+import { marketStop } from "./rides.ts";
 
 /** What the Coins entry of a delivered run says. */
 export const POST_REASON = "A post run delivered";
@@ -195,6 +196,7 @@ export class PostRuns extends Context.Service<
                 INSERT INTO post_received (town, received) VALUES (${to}, 1)
                 ON CONFLICT (town) DO UPDATE SET received = received + 1
               `;
+              yield* marketStop(sql, player, to, now);
               return { paid };
             }),
           );

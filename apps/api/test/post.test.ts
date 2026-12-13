@@ -20,11 +20,12 @@ import {
   postTo,
   PURSE_HEADER,
 } from "@sequoia-leaf/core";
+import { marksAt } from "@sequoia-leaf/core/keepers.ts";
 import { readWorld } from "@sequoia-leaf/world";
 import { go, seconds } from "@sequoia-leaf/world/ride";
 import { Schema } from "effect";
 
-import { PostDone, TownsShown } from "../src/api/schemas.ts";
+import { PostDone, Signs, TownsShown, WorldShown } from "../src/api/schemas.ts";
 import { mergeInto } from "../src/players/merge.ts";
 import { postKey } from "../src/world/post.ts";
 import { fakeBackend, sessionOf, testLeaf } from "./support.ts";
@@ -85,7 +86,9 @@ async function open(databasePath?: string, now = T0) {
         sql`SELECT key, amount FROM coin_entries WHERE player_id = ${player} AND key LIKE 'works:post:%' ORDER BY key`,
     );
   const link = () => leaf.run(mergeInto(alice, bob, minecraftId("b0b0b0b0-0000-4000-8000-000000000950"), clock.now));
-  return { leaf, clock, send, post, act, ride, deliver, paid, link };
+  const job = (body: unknown, player = alice) => send("POST", "/v1/game/world/keeper", player, body);
+  const signs = async (player = alice) => towns(await (await send("GET", "/v1/game/world/towns", player)).json()).signs;
+  return { leaf, clock, send, post, act, ride, deliver, paid, link, job, signs };
 }
 
 describe("the towns' post", () => {
@@ -249,6 +252,131 @@ describe("the towns' post", () => {
       again.clock.now += 500;
       expect((await again.deliver(0, 1)).status).toBe(200);
       expect(await again.paid(alice)).toEqual([{ key: postKey(alice, 0, 1), amount: POST_PAY }]);
+    } finally {
+      await Promise.all(leaves.splice(0).map((l) => l.dispose()));
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
+
+const answer = async (res: Response) => Schema.decodeUnknownSync(Signs)(await res.json());
+
+describe("the shopkeepers", () => {
+  const print = { town: 1, shop: 0 };
+  const loaf = { town: 1, shop: 1 };
+  const work = { action: "finish", ...print, moves: [0, 1, 2, 2] };
+  const bread = { action: "finish", ...loaf, moves: [1, 3] };
+  const hang = { action: "hang", ...print };
+
+  it("checks the square, the open door and each press, and keeps one sign through two tabs and an account link", async () => {
+    const { leaf, clock, send, job, ride, deliver, signs, link } = await open();
+    expect(await signs()).toEqual({ earned: [], hung: null });
+    expect(await code(await job(work, bob))).toEqual([400, "no_home"]);
+    expect(await code(await job(work))).toEqual([400, "away"]);
+    expect(await code(await job(hang))).toEqual([400, "not_earned"]);
+    expect(await code(await job({ ...work, moves: "solved" }))).toEqual([400, "invalid_job"]);
+    await ride(0, 1);
+    clock.now += rideMs(0, 1);
+    expect(await code(await job(work))).toEqual([400, "away"]);
+    expect((await deliver(0, 1)).status).toBe(200);
+    const yard = () =>
+      leaf.query((sql) => sql`SELECT rev, state FROM play_state WHERE game = 'works' AND player_id = ${alice}`);
+    const cash = () => leaf.query((sql) => sql`SELECT balance FROM coins WHERE player_id = ${alice}`);
+    const before = [await yard(), await cash()];
+    expect(await code(await job({ ...work, moves: [0, 2] }))).toEqual([400, "unfinished"]);
+    expect(await code(await job(bread))).toEqual([400, "shop_shut"]);
+    const both = await Promise.all([job(work).then(answer), job(work).then(answer)]);
+    expect(both).toEqual([
+      { earned: [print], hung: null },
+      { earned: [print], hung: null },
+    ]);
+    expect(await answer(await job(hang))).toEqual({ earned: [print], hung: print });
+    expect([await yard(), await cash()]).toEqual(before);
+    const neighbour = async () =>
+      Schema.decodeUnknownSync(WorldShown)(await (await send("GET", "/v1/game/world", bob)).json());
+    expect((await neighbour()).claims[0]?.sign).toEqual(print);
+    expect(await signs(bob)).toEqual({ earned: [], hung: null });
+    expect((await link()).status).toBe("merged");
+    expect(await signs(bob)).toEqual({ earned: [print], hung: print });
+    expect(await answer(await job({ action: "clear" }, bob))).toEqual({ earned: [print], hung: null });
+    expect((await neighbour()).claims[0]?.sign).toBeUndefined();
+  });
+
+  it("opens on the same good at the counter and on the board, counting a letter, a sale and the current order", async () => {
+    const { leaf, clock, job, send, ride, deliver } = await open();
+    await ride(0, 1);
+    clock.now += rideMs(0, 1);
+    expect((await deliver(0, 1)).status).toBe(200);
+    const marks = async () => {
+      const shown = towns(await (await send("GET", "/v1/game/world/towns", alice)).json());
+      return marksAt(shown.towns[1], shown.post.received[1] ?? 0);
+    };
+    expect(await marks()).toBe(1);
+    await leaf.query((sql) => sql`INSERT INTO town_built VALUES (1, 'glass', ${alice}, 10, ${clock.now})`);
+    await leaf.query((sql) => sql`UPDATE town_orders SET want = '{"glass":120}' WHERE town=1 AND n=1`);
+    await leaf.query(
+      (sql) => sql`
+      INSERT INTO town_gifts (town, n, player_id, given, counted, at)
+      VALUES (1, 1, ${alice}, '{"glass":9}', 9, ${clock.now})
+    `,
+    );
+    expect(await marks()).toBe(2);
+    expect(await code(await job(bread))).toEqual([400, "shop_shut"]);
+    await leaf.query(
+      (sql) => sql`
+      UPDATE town_gifts SET given = '{"glass":10}', counted = 10 WHERE town=1 AND n=1
+    `,
+    );
+    expect(await marks()).toBe(3);
+    expect(await answer(await job(bread))).toEqual({ earned: [loaf], hung: null });
+  });
+
+  it("takes a normal ride too, on Leaf's clock, even after reloading halfway, and a new destination ends the visit", async () => {
+    const { send, leaf, job, clock, signs } = await open();
+    await leaf.query((sql) => sql`INSERT INTO post_received (town, received) VALUES (1, 3)`);
+    const road = (from: number, to: number, ago = 0) => {
+      const r = go(world, world.towns[from]?.node ?? 0, world.towns[to]?.node ?? 0, clock.now / 1000);
+      return send("PUT", "/v1/game/world/ride", alice, { ride: { from: r.from, to: r.to, ago } });
+    };
+    expect((await road(0, 1, 500)).status).toBe(200);
+    const ms = rideMs(0, 1);
+    clock.now += ms - 300;
+    expect(await code(await job(work))).toEqual([400, "away"]);
+    await road(0, 1, (ms - 300) / 1000);
+    clock.now += 300;
+    await send("PUT", "/v1/game/world/ride", alice, { ride: null });
+    expect((await job(bread)).status).toBe(200);
+    expect(await signs()).toEqual({ earned: [loaf], hung: null });
+    await road(1, 0);
+    expect(await code(await job(work))).toEqual([400, "away"]);
+    expect(await answer(await job({ action: "hang", ...loaf }))).toEqual({ earned: [loaf], hung: loaf });
+  });
+
+  it("keeps all 8 town editions and the chosen one after a restart", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "signs-"));
+    try {
+      const file = join(dir, "leaf.db");
+      const first = await open(file);
+      await first.ride(0, 1);
+      first.clock.now += rideMs(0, 1);
+      await first.deliver(0, 1);
+      await first.leaf.query((sql) => sql`UPDATE post_received SET received = 2187 WHERE town = 1`);
+      const jobs = [
+        work.moves,
+        bread.moves,
+        [1, 0, 0, 2],
+        [0, 2, 1, 2, 0, 1],
+        [1, 2, 0, 3],
+        [1, 2, 4],
+        [1, 2, 3, 2, 0, 1],
+        [2, 1, 0],
+      ];
+      for (const [shop, moves] of jobs.entries()) expect((await first.job({ ...work, shop, moves })).status).toBe(200);
+      await first.job(hang);
+      await first.job({ action: "hang", ...loaf });
+      await Promise.all(leaves.splice(0).map((l) => l.dispose()));
+      const again = await open(file, first.clock.now + 1);
+      expect(await again.signs()).toEqual({ earned: jobs.map((_, shop) => ({ town: 1, shop })), hung: loaf });
     } finally {
       await Promise.all(leaves.splice(0).map((l) => l.dispose()));
       rmSync(dir, { recursive: true, force: true });

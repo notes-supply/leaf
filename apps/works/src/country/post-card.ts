@@ -44,14 +44,25 @@ export function postRows(
           el(
             "button",
             "k-btn sm gold",
-            { type: "button", disabled: market.at !== null, onclick: () => market.visit(0) },
+            {
+              type: "button",
+              disabled: market.at !== null && !market.counter,
+              onclick: () => (market.counter ? market.help?.(false) : market.visit(0)),
+            },
             "Market",
           ),
         )
       : el("strong", "k-gold", {}, `${POST.passenger} Post`),
-    post.receipt > 0
-      ? el("strong", "k-gold", { role: "status" }, `+${whole(post.receipt)} Coins`)
-      : el("span", "k-s k-dim", {}, `Sent ${whole(sent)} / ${whole(POST_RUNS)}`),
+    market?.help
+      ? el(
+          "button",
+          "k-btn sm green",
+          { type: "button", disabled: !!market.counter, onclick: () => market.help?.(true) },
+          "Help out",
+        )
+      : post.receipt > 0
+        ? el("strong", "k-gold", { role: "status" }, `+${whole(post.receipt)} Coins`)
+        : el("span", "k-s k-dim", {}, `Sent ${whole(sent)} / ${whole(POST_RUNS)}`),
   );
   const next = FESTIVAL.find((f) => f.at > marks);
   const goal = el(

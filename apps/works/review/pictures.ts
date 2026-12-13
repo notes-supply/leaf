@@ -177,6 +177,7 @@ const scenes: Record<string, Scene> = {
     visible: ".c-picking .c-dock .c-goods",
   },
   town: { page: "works", stage: "orders", open: (_, site) => `worksTownCard(${site})`, visible: ".c-dock" },
+  keeper: { page: "works", stage: "orders", open: (_, site) => `worksTownCard(${site})`, visible: ".c-dock" },
   map: { page: "works", stage: "free", open: () => "await worksFindOutpost()", visible: ".c-status" },
   "take-home": {
     page: "works",
@@ -317,7 +318,9 @@ async function prepare(base: string, fixture: Scene["stage"] = "mid"): Promise<{
     F.reopen(yard);
   }
   await stage(base, "works", [{ text: F.encode(yard) }]);
-  const home = await placeHome(base, world, yard);
+  // Give the printer a neighbour who can reach the market in a short ride.
+  const town = world.towns.find((t) => t.name === "Saltby");
+  const home = await placeHome(base, name === "keeper" && town ? { ...world, towns: [town] } : world, yard);
   if (fixture === "input" || name === "send-to") await stage(base, "town", [{ coins: 10_000 }]);
   if (gates) {
     await stage(base, "town", [{ coins: 1_000_000 }]);
@@ -334,6 +337,7 @@ async function prepare(base: string, fixture: Scene["stage"] = "mid"): Promise<{
     const orders = await stage(base, "orders", []);
     if (!orders || typeof orders !== "object" || !("saltby" in orders) || typeof orders.saltby !== "number")
       throw new Error("Could not stage town orders");
+    if (name === "keeper") await stage(base, "world", [{ built: { town: orders.saltby, sold: { glass: 21_870 } } }]);
     const square = world.towns[orders.saltby]?.square;
     if (!square) throw new Error("No square for the staged town");
     return { at: orders.saltby, focus: `worksCountryAt(${square.x + square.w / 2}, ${square.y + square.h / 2})` };
@@ -351,7 +355,13 @@ const hasInputs =
   scene === breaker && Object.hasOwn(await import(join(tree, "packages/factory/src/index.ts")), "EVERY_SIDE");
 const button = (label: string) => {
   const selector =
-    name === "take-home" ? ".c-buttons button" : name === "fika" ? "#catsay button" : ".k-info.pinned button";
+    name === "take-home"
+      ? ".c-buttons button"
+      : name === "keeper"
+        ? ".c-dock button"
+        : name === "fika"
+          ? "#catsay button"
+          : ".k-info.pinned button";
   return `[...document.querySelectorAll("${selector}")].find(b => !b.disabled && b.innerText.trim().startsWith("${label}"))`;
 };
 const press = (label: string): Step[] => [
@@ -368,6 +378,7 @@ const press = (label: string): Step[] => [
 ];
 /** On main the Depot is as far as this player can go. The new build has the
  * door. Found once, then let the same room adapt as the screen changes size. */
+const hasJobs = name === "keeper" && (await Bun.file(join(tree, "apps/works/src/country/keeper.ts")).exists());
 const hasHall = name === "headquarters" && (await Bun.file(join(tree, "apps/works/src/hq/headquarters.ts")).exists());
 function depotSteps(first: boolean): Step[] {
   const tap: Step = ["tapAt", "works.page(...works.state().land.depot)"];
@@ -429,7 +440,7 @@ function steps(view: Scene, at: number, focus = ""): Step[] {
     view.stage === "bench" ||
     view.stage === "input" ||
     view.stage === "holding" ||
-    view.stage === "orders";
+    (view.stage === "orders" && name !== "keeper");
   return widths.flatMap(([w, h, r], i) => [
     ["size", w, h, r],
     until(`innerWidth === ${w} && innerHeight === ${h} && devicePixelRatio === ${r}`, "Wrong viewport"),
@@ -438,13 +449,22 @@ function steps(view: Scene, at: number, focus = ""): Step[] {
       "Page never opened",
     ),
     ["wait", standalone ? 350 : 900],
-    ["eval", `(async()=>{${focus};${i && !reframe ? "" : view.open(w < 660, at)};return true})()`],
+    ["eval", `(async()=>{${i && !reframe ? "" : focus + ";" + view.open(w < 660, at)};return true})()`],
     until(
       `[...document.querySelectorAll("${view.visible}")].some(e=>e.getBoundingClientRect().width>0)`,
       "Card did not open",
     ),
     ["eval", "document.fonts.ready.then(()=>true)"],
     ["wait", entry === "factory" ? 1600 : standalone ? 300 : 1500],
+    ...(name === "keeper" && i === 0
+      ? [
+          ...press("Go to the square"),
+          ...press("Market"),
+          ...(hasJobs ? press("Help out") : []),
+          until(`document.querySelector('${hasJobs ? ".c-work" : ".c-album"}')`, "Printer did not open"),
+          ["wait", 900],
+        ]
+      : []),
     ...(name === "fika"
       ? [
           [

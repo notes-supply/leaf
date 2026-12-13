@@ -16,6 +16,15 @@ export const depot: KindPage = {
       ...(p.tier !== null ? [{ label: `Tier ${p.tier}`, on: () => hands.panel("tier") }] : []),
       { label: "Items", on: () => hands.panel("depot") },
       ...(worldOpen() && reviewed("interiors") ? [{ label: "Headquarters", on: hands.headquarters }] : []),
+      ...(p.signs
+        ? [
+            {
+              label: "Signs",
+              look: "wood sm depot-open-signs",
+              on: (b: HTMLButtonElement) => hands.follow("signs:all", b),
+            },
+          ]
+        : []),
     ],
     blocks: (p) => [
       {

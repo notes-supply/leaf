@@ -16,6 +16,8 @@ const Claim = Schema.Struct({
   playerId: PlayerUuid,
   rev: Schema.Int,
   founder: Schema.BooleanFromBit,
+  signTown: Schema.NullOr(Schema.Int),
+  signShop: Schema.NullOr(Schema.Int),
 });
 /** The yard on a held site as stored: its `rev` and text, or none (0 and null) for a holder who has no Works yard yet. */
 const Kept = Schema.Struct({ playerId: PlayerUuid, rev: Schema.Int, state: Schema.NullOr(Schema.String) });
@@ -202,9 +204,11 @@ export class WorldClaims extends Context.Service<
         Request: Schema.Void,
         Result: Claim,
         execute: () => sql`
-          SELECT h.site, h.player_id AS playerId, coalesce(s.rev, 0) AS rev, f.player_id IS NOT NULL AS founder
+          SELECT h.site, h.player_id AS playerId, coalesce(s.rev, 0) AS rev, f.player_id IS NOT NULL AS founder,
+            d.town AS signTown, d.shop AS signShop
           FROM world_homes h LEFT JOIN play_state s ON s.player_id = h.player_id AND s.game = 'works'
           LEFT JOIN awards f ON f.player_id = h.player_id AND f.id = ${"founder" satisfies AccoladeId}
+          LEFT JOIN depot_sign d ON d.player_id = h.player_id
           ORDER BY h.site
         `,
       })(undefined).pipe(Effect.orDie);
@@ -212,7 +216,8 @@ export class WorldClaims extends Context.Service<
         Request: Schema.Void,
         Result: Claim,
         execute: () => sql`
-          SELECT o.site, o.player_id AS playerId, coalesce(s.rev, 0) AS rev, f.player_id IS NOT NULL AS founder
+          SELECT o.site, o.player_id AS playerId, coalesce(s.rev, 0) AS rev, f.player_id IS NOT NULL AS founder,
+            NULL AS signTown, NULL AS signShop
           FROM world_outposts o LEFT JOIN play_state s ON s.player_id = o.player_id AND s.game = 'works'
           LEFT JOIN awards f ON f.player_id = o.player_id AND f.id = ${"founder" satisfies AccoladeId}
           ORDER BY o.site

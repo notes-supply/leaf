@@ -14,6 +14,7 @@ import {
   surface,
 } from "./card.ts";
 import { el } from "./dom.ts";
+import { placeFloating } from "./floating.ts";
 import { aPage, Part } from "./standin.ts";
 
 const WINDOW = { innerWidth: 1280, innerHeight: 800, matchMedia: () => ({ matches: false }) };
@@ -34,6 +35,34 @@ const isCard = (at: Part): boolean => at.className.split(" ").includes("k-info")
 const cards = (body: Part): Part[] => body.kids.filter(isCard);
 
 describe("a card drawn again", () => {
+  test("a small step home keeps the depot buttons under the pointer at the project panel", () => {
+    const card = el("section");
+    const page: Parameters<typeof placeFloating>[0] = { corner: null, side: null };
+    const room = { w: 1920, h: 1080 };
+    const size = { w: 660, h: 493 };
+    const project = { x: 12, y: 126, w: 396, h: 132 };
+    const tools = { x: 85, y: 843, w: 1750, h: 96 };
+    const keep = { preferBeside: true, clear: () => [project, tools] };
+    const place = (x: number, y: number) =>
+      placeFloating(
+        page,
+        card,
+        { side: false },
+        page.side ? "follow" : "new",
+        { x, y, w: 288, h: 288, keep },
+        size,
+        room,
+      );
+    place(822, 186);
+    place(816, 180);
+    const before = page.corner;
+    expect(page.side).toBe("left");
+    place(816, 174);
+    expect(page.corner).toEqual(before);
+    // If a real pan takes away the space on the left, the card can still move.
+    place(640, 126);
+    expect(page.side).toBe("right");
+  });
   test("as what it says changes, four times a second, keeps its node and its place: no card goes on the page without one", () => {
     const page = shown.page;
     if (!page) throw new Error("no page");

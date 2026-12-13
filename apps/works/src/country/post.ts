@@ -1,4 +1,5 @@
-import { POST, POST_RUNS, postBox, postMarks, postPassenger, postTo } from "@sequoia-leaf/core";
+import { POST, POST_RUNS, postBox, postPassenger, postTo } from "@sequoia-leaf/core";
+import { marksAt } from "@sequoia-leaf/core/keepers.ts";
 import { isRecord } from "@sequoia-leaf/kit/net.ts";
 import type { Town, World } from "@sequoia-leaf/world";
 
@@ -29,10 +30,7 @@ export function readPost(body: unknown): Post | null {
     : null;
 }
 
-const goods = (xs: Readonly<Record<string, number>> = {}) => Object.values(xs).reduce((a, b) => a + b, 0);
-export function marksAt(board: Board | undefined, received: number): number {
-  return postMarks(received, goods(board?.built?.all), board?.filled ?? 0, goods(board?.order?.given));
-}
+export { marksAt };
 
 /** New streets light up in groups of four houses as the guild grows. */
 export const streetAt = (house: number) => POST_RUNS * 3 ** (1 + Math.floor(house / 4));

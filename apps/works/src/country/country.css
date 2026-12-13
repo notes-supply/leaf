@@ -532,16 +532,98 @@ body.at-post .c-status .c-said {
 }
 @media (max-width: 760px) {
   /* Leave both rows of stamp names in view below the two rows of 44px buttons. */
-  .c-dock:has(.c-album) {
+  .c-dock:has(.c-album, .c-work) {
     max-height: 62%;
+    height: 62%;
   }
-  .c-post:has(.c-album) {
+  .c-post:has(.c-album, .c-work) {
     gap: var(--k-row-gap);
   }
   .c-album {
     gap: var(--k-row-gap) var(--k-label-gap);
     padding-block: var(--k-row-gap);
   }
+}
+.c-body:has(.c-work) {
+  overflow-x: hidden;
+}
+.c-body:has(.c-work),
+.c-post:has(.c-work) {
+  flex: 1;
+}
+.c-work {
+  display: grid;
+  flex: 1;
+  align-content: space-evenly;
+  justify-items: center;
+  text-align: center;
+  gap: var(--k-row-gap);
+}
+.c-work canvas {
+  max-width: 100%;
+  height: auto !important;
+}
+.c-work > [role="status"] {
+  white-space: pre-wrap;
+  display: grid;
+  align-items: center;
+  min-height: 2lh;
+  line-height: 1.1;
+}
+/* Switching to a shop with longer words must never put the tools below the fold. */
+.c-tools {
+  display: flex;
+  grid-column: 1 / -1;
+  width: 100%;
+  gap: var(--k-row-gap);
+}
+.c-tools .k-btn.sm {
+  flex: 1 1 auto;
+  min-width: 44px;
+  min-height: 44px;
+  padding-inline: 0;
+  white-space: normal;
+  line-height: 1.1;
+}
+.c-reward strong {
+  display: block;
+  color: var(--k-gold);
+  font: var(--f-ui);
+  line-height: 1.05;
+}
+/* A long rack scrolls between the order and the tools. Without that room the
+   floating card falls back over Power, directly under its Close button. */
+.k-info.pinned:not(.sheet):has(.depot-signs) {
+  max-height: max(calc(var(--u) * 112), calc(var(--handt, 100dvh) - var(--trackb, 0px) - var(--u) * 8));
+}
+.k-info.pinned:not(.sheet) .depot-signs {
+  grid-template-columns: repeat(auto-fit, minmax(calc(var(--u) * 43), 1fr));
+}
+.k-info.pinned:not(.sheet) .depot-signs .k-btn.sm {
+  padding: var(--k-label-gap) 0;
+  gap: var(--k-label-gap);
+}
+/* The sheet follows the depot in place. A second tap on Signs must miss Take down. */
+.k-info.sheet .k-info-acts:has(> :is(.depot-open-signs, .depot-take-down)) {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.k-info.sheet .depot-open-signs {
+  grid-column: 2;
+}
+.k-info.sheet .depot-take-down {
+  padding-inline: 0;
+  white-space: normal;
+}
+.depot-signs {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(calc(var(--u) * 50), 1fr));
+  gap: var(--k-row-gap);
+}
+.depot-signs .k-btn.sm {
+  flex-direction: column;
+  white-space: normal;
+  padding-block: var(--k-row-gap);
 }
 .c-envelope {
   background: var(--k-mid);

@@ -5,8 +5,19 @@ import type { PlayerId } from "@sequoia-leaf/core";
 import { edgeLength, type World } from "@sequoia-leaf/world";
 import { type Ride, seconds } from "@sequoia-leaf/world/ride";
 import { Context, Effect, Layer } from "effect";
+import type { SqlClient } from "effect/sql";
 
 import { WorldRegions } from "./regions.ts";
+
+/** Only the latest stop is needed by a shopkeeper. A ride resumed after a reload keeps its original
+ * arrival. A turn towards any other node changes the destination immediately (-1 off the squares). */
+export function marketStop(sql: SqlClient.SqlClient, player: PlayerId, town: number, arrival: number) {
+  return sql`
+    INSERT INTO market_stop (player_id, town, arrives_at) VALUES (${player}, ${town}, ${arrival})
+    ON CONFLICT (player_id) DO UPDATE SET town = excluded.town,
+      arrives_at = CASE WHEN town = excluded.town THEN min(arrives_at, excluded.arrives_at) ELSE excluded.arrives_at END
+  `;
+}
 
 /** A ride as it is sent and read: where it leaves from (on a way, going which way how fast), the node it goes to, and seconds since it left. */
 export interface RideWire {
@@ -89,7 +100,12 @@ export class Rides extends Context.Service<
     /** The world's graph the rides go over as it is now, while it is open; null while shut. */
     readonly world: () => World | null;
     /** Keeps a member's ride, or forgets it (null: arrived or stopped); why not, where the ride does not read. */
-    readonly keep: (player: PlayerId, name: string, wire: RideWire | null, now: number) => string | null;
+    readonly keep: (
+      player: PlayerId,
+      name: string,
+      wire: RideWire | null,
+      now: number,
+    ) => string | null | { readonly arrival: number };
     /** Every ride but `caller`'s, of members `present`, not over by `now`: with how long ago each left. */
     readonly shown: (caller: PlayerId, present: ReadonlySet<string>, now: number) => readonly RideShown[];
   }
@@ -119,7 +135,8 @@ export class Rides extends Context.Service<
           if ("refused" in checked) return checked.refused;
           sent.n += 1;
           kept.set(player, { ...checked, name, n: sent.n });
-          return null;
+          // The age on the wire helps other pages draw the trap. It cannot shorten a first visit.
+          return { arrival: Math.ceil(checked.ends + wire.ago * 1000) };
         },
         shown: (caller, present, now) => {
           over(now);
