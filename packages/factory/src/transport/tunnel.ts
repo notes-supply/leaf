@@ -375,7 +375,10 @@ const tookAt = (took: number): number => ((took & TOOK_IN) === 0 ? -1 : took & ~
  * A tunnel whose far mouth's ways in take turns: the far mouth first, as a joiner steps before what
  * feeds it, then where it merges fast the carriers of one tile beside it (`drain`), then the tunnel,
  * as if what the far mouth took in from it as it stepped had gone on (`farline.ts`). The far mouth
- * waits only while nothing in the tunnel moves.
+ * waits only while nothing in the tunnel moves and the tunnel is full to its way-in mouth, so that
+ * nothing can come in behind it: a tunnel passed over steps nothing, and a thing handed into its
+ * way-in mouth that tick would go no further than the mouth, where the tunnel stepped would have
+ * carried it on. A yard read back, which knows of no tile that waits, steps it.
  */
 function stepWithTurns(
   y: Yard,
@@ -392,8 +395,8 @@ function stepWithTurns(
   lockTunnelNode(wire, wire.nodeOf[wayInTile] ?? -1);
   const took = wire.tunnelBlocked[tRow] ?? 0;
   wire.tunnelBlocked[tRow] = 0;
-  if (!stepTunnelChain(y, wayInTile, far, tRow, span, wire, waiting, del, true, tookAt(took)) && stuck)
-    waiting[far] = 1;
+  const moved = stepTunnelChain(y, wayInTile, far, tRow, span, wire, waiting, del, true, tookAt(took));
+  if (stuck && !moved && wire.tunnelBlocked[tRow] === 0) waiting[far] = 1;
 }
 
 function placeInTunnel(
