@@ -51,6 +51,8 @@ describe("an outpost's seams", () => {
       const laid = seamsLaid(parts, parts.deposit, rich, parts.depot);
       const want = at.tiles.reduce((n, [, k]) => n + k, 0);
       expect([gate.site.id, laid.tiles, laid.reached]).toEqual([gate.site.id, Object.fromEntries(at.tiles), want]);
+      // Two starter seams of each thing on the house's plot, every one within the house's power.
+      expect([gate.site.id, laid.starters, laid.powered]).toEqual([gate.site.id, 4, 4]);
       const things = new Set<number>(OUTPOST_THINGS[at.kind].map((d) => F.item(d)));
       const beds = { tiles: 0, other: 0 };
       for (let i = 0; i < parts.w * parts.h; i++) {
@@ -93,6 +95,12 @@ describe("an outpost's seams", () => {
     expect(text).toContain('"rich":');
     if (land === null || land.rich === undefined) throw new Error("the record does not read back");
     expect(F.landText({ ...parts, rich: land.rich })).toBe(text);
+    // A land that says 1 for an ordinary tile (`Land.rich`) writes the same record: 1 is kept as none, and it reads back.
+    const ones = Uint8Array.from(parts.rich ?? [], (r) => (r === 0 ? 1 : r));
+    expect(F.landText({ ...parts, rich: ones })).toBe(text);
+    expect(F.landFromRecord(F.landText({ ...parts, rich: ones }), "ones")?.rich).toEqual(parts.rich);
+    // And one with no seam at all, every tile 1, writes no richness.
+    expect(F.landText({ ...parts, rich: new Uint8Array(parts.w * parts.h).fill(1) })).not.toContain('"rich"');
   });
 
   it("an old record, made before seams, reads as a land with none and writes back byte for byte the same", () => {
@@ -104,10 +112,17 @@ describe("an outpost's seams", () => {
     expect(land?.rich).toBeUndefined();
     expect(createHash("sha256").update(body).digest("hex")).toBe(name.replace(".txt", ""));
     expect(body).not.toContain('"rich"');
-    // A record whose richness is no seam's size is no record.
+    // A record whose richness is no seam's size is no record: a layer of 25 every tile, as no writer makes it.
     const parts = made(gate(0));
-    const odd = Uint8Array.from(parts.rich ?? [], (r) => (r === 0 ? 0 : 25));
-    expect(F.landFromRecord(F.landText({ ...parts, rich: odd }), "odd")).toBeNull();
+    const raw: unknown = JSON.parse(F.landText(parts));
+    const run = [25];
+    for (let v = parts.w * parts.h - 1; ; v = Math.floor(v / 0x80)) {
+      run.push(v >= 0x80 ? (v % 0x80) | 0x80 : v);
+      if (v < 0x80) break;
+    }
+    if (typeof raw !== "object" || raw === null) throw new Error("a record that is no object");
+    const odd = JSON.stringify({ ...raw, rich: F.toBase64(Uint8Array.from(run)) });
+    expect(F.landFromRecord(odd, "odd")).toBeNull();
   });
 
   it("a gatherer stood on a seam made by the house finishes the load SEAMS names for its thing and size", () => {

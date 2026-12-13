@@ -24,9 +24,9 @@ const ground: WorldGround = {
 };
 
 let failed = 0;
-const totals = { gates: 0, tiles: 0, reached: 0 };
-console.log("| site | town kind | road tiles | rich | seam tiles | reached | plots |");
-console.log("|---|---|---:|---:|---|---:|---|");
+const totals = { gates: 0, tiles: 0, reached: 0, starters: 0, powered: 0 };
+console.log("| site | town kind | road tiles | rich | seam tiles | reached | starters in the house's power | plots |");
+console.log("|---|---|---:|---:|---|---:|---:|---|");
 for (const [place, site] of world.sites.entries()) {
   if (site.kind !== "outpost") continue;
   totals.gates++;
@@ -36,22 +36,25 @@ for (const [place, site] of world.sites.entries()) {
   const ms = Math.round(performance.now() - t0);
   if ("refused" in parts) {
     failed++;
-    console.log(`| ${site.id} | ${at.kind} | ${at.road ?? "none"} | ${at.rich} | refused: ${parts.refused} | | |`);
+    console.log(`| ${site.id} | ${at.kind} | ${at.road ?? "none"} | ${at.rich} | refused: ${parts.refused} | | | |`);
     continue;
   }
   const laid = seamsLaid(parts, parts.deposit, parts.rich ?? new Uint8Array(parts.w * parts.h), parts.depot);
   const want = at.tiles.reduce((s, [, n]) => s + n, 0);
   const got = at.tiles.map(([d, n]) => `${laid.tiles[d] ?? 0}/${n} ${d}`).join(", ");
-  const whole = at.tiles.every(([d, n]) => (laid.tiles[d] ?? 0) === n) && laid.reached === want;
+  const whole =
+    at.tiles.every(([d, n]) => (laid.tiles[d] ?? 0) === n) && laid.reached === want && laid.powered === laid.starters;
   if (!whole) failed++;
   totals.tiles += want;
   totals.reached += laid.reached;
+  totals.starters += laid.starters;
+  totals.powered += laid.powered;
   const onPlots = laid.plots.filter((p) => p !== NONE).join(" ");
   console.log(
-    `| ${site.id} | ${at.kind} | ${at.road ?? "none"} | ${at.rich} | ${got} | ${laid.reached}/${want}${whole ? "" : " FAIL"} | ${onPlots} (${ms} ms) |`,
+    `| ${site.id} | ${at.kind} | ${at.road ?? "none"} | ${at.rich} | ${got} | ${laid.reached}/${want} | ${laid.powered}/${laid.starters}${whole ? "" : " FAIL"} | ${onPlots} (${ms} ms) |`,
   );
 }
 console.log(
-  `\n${totals.gates} gates; ${totals.gates - failed} whole; ${totals.reached} of ${totals.tiles} seam tiles reached from the house`,
+  `\n${totals.gates} gates; ${totals.gates - failed} whole; ${totals.reached} of ${totals.tiles} seam tiles reached from the house; ${totals.powered} of ${totals.starters} starter seams within the house's power`,
 );
 if (failed > 0) process.exit(1);

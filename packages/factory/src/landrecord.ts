@@ -118,12 +118,21 @@ export function landText(parts: LandParts): string {
     plots: parts.plots.map(keptPlot),
     ground: runsOf(ground),
     plot: runsOf(plot),
-    ...(parts.rich?.some((r) => r !== 0) === true ? { rich: runsOf(parts.rich) } : {}),
+    ...richOf(parts.rich),
   });
 }
 
 /** Whether a byte is a tile's richness as a record keeps it: 0, or a seam's size. */
 const SEAMED = new Set<number>([0, ...SEAM_SIZES]);
+
+/**
+ * A land's richness as its record keeps it, canonically: each tile a seam's size or 0, anything else (1, an ordinary
+ * tile, `Land.rich`) written as 0; and no layer at all for a land with no seam.
+ */
+function richOf(rich: Uint8Array | undefined): { rich?: string } {
+  const kept = rich === undefined ? undefined : Uint8Array.from(rich, (r) => (SEAMED.has(r) ? r : 0));
+  return kept?.some((r) => r !== 0) === true ? { rich: runsOf(kept) } : {};
+}
 
 type Rec = Record<string, unknown>;
 const isRec = (v: unknown): v is Rec => typeof v === "object" && v !== null && !Array.isArray(v);

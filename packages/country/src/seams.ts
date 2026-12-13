@@ -21,10 +21,15 @@ const JOIN_EVERY = 9;
 /** How many times seams the house cannot reach are taken up and laid further on, at most. */
 const ROUNDS = 8;
 
-/** What an outpost's seams came to: the tiles of each thing laid and reached, and the plots (by place) they lie on. */
+/**
+ * What an outpost's seams came to: the tiles of each thing laid and reached, the starter seams on the house's plot and how
+ * many of them lie within its power, and the plots (by place) they lie on.
+ */
 export interface SeamsLaid {
   readonly tiles: Readonly<Partial<Record<DepositName, number>>>;
   readonly reached: number;
+  readonly starters: number;
+  readonly powered: number;
   readonly plots: readonly number[];
 }
 
@@ -81,8 +86,9 @@ export function laySeams(
         const lanes = at.map((j) => j + step);
         if (!lanes.every((j) => open(j) && !nearHouse(j))) continue;
         const [cx, cy] = [(i % w) + (want - 1) / 2, Math.floor(i / w)];
-        const powered = (cx - hx) ** 2 + (cy - hy) ** 2 <= HOUSE_REACH ? 0 : 1e6;
-        const score = powered + (cx - bx) ** 2 + (cy - by) ** 2;
+        // Within the house's power, every tile of it: a gatherer goes down at once.
+        const unpowered = at.every((j) => powered(j, w, house)) ? 0 : 1e6;
+        const score = unpowered + (cx - bx) ** 2 + (cy - by) ** 2;
         if (best === null || score < best.score) best = { at, lanes, score };
       }
     }
@@ -130,6 +136,10 @@ export function laySeams(
     throw new Refusal(`This outpost's land has room for ${short[1]} fewer seam tiles of ${short[0]} than it holds.`);
   return { parts: { ...parts, deposit, rich }, laid: seamsLaid(parts, deposit, rich, house) };
 }
+
+/** Whether a tile lies within the house's power (`REACH.depot`, squared tiles from its middle, as `layHouse` reads it). */
+const powered = (i: number, w: number, house: readonly [number, number]): boolean =>
+  ((i % w) - house[0]) ** 2 + (Math.floor(i / w) - house[1]) ** 2 <= HOUSE_REACH;
 
 /** Each thing that lies in the ground, by its item. */
 const DEPOSIT_OF = new Map<number, DepositName>(DEPOSITS.map((d) => [item(d), d]));
@@ -214,13 +224,23 @@ export function seamsLaid(
   const reached = reachedFrom(parts, deposit, house);
   const tiles: Partial<Record<DepositName, number>> = {};
   const plots = new Set<number>();
-  let near = 0;
+  let [near, starters, inPower] = [0, 0, 0];
   for (let i = 0; i < w * h; i++) {
     if ((rich[i] ?? 0) <= 1) continue;
     const d = DEPOSIT_OF.get(deposit[i] ?? NONE);
     if (d !== undefined) tiles[d] = (tiles[d] ?? 0) + 1;
     plots.add(plot[i] ?? NONE);
     if (besideReached(i, w, h, reached)) near++;
+    if (plot[i] === 0) {
+      starters++;
+      if (powered(i, w, house)) inPower++;
+    }
   }
-  return { tiles, reached: near, plots: [...plots].toSorted((a, b) => a - b) };
+  return {
+    tiles,
+    reached: near,
+    starters,
+    powered: inPower,
+    plots: [...plots].toSorted((a, b) => a - b),
+  };
 }
