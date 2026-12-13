@@ -45,7 +45,7 @@ import { flipAt, hold, pickFrom, raiseAt, setTool, takeAway, turnAt, turnTo, usa
 import { fellAt } from "../trees.ts";
 import { mouthAt } from "../tunnel.ts";
 import { doNow } from "../yard.ts";
-import { cardOf, type Face, type Hands, rowFace } from "./cards.ts";
+import { cardOf, type Face, type Hands, rowFace, STATUS } from "./cards.ts";
 import { clockBusy, clockNode, feedClock, keepClock } from "./clocks.ts";
 import { coverBoxes, coverVersion } from "./covers.ts";
 import { setFaces } from "./goal.ts";
@@ -99,6 +99,27 @@ const said = (why: string): void => {
   toolHooks.said(why);
 };
 
+/**
+ * The room kept for the status of the pinned card's piece (`STATUS`): the tallest it has been while
+ * that card has been up. A status that goes back to fewer lines leaves the card the size it was, so a
+ * card grows once at most, and never jumps back. A finger's sheet keeps none: it is one size whatever
+ * it says (a long status goes to its scrolling middle, `fitHead`), and its head has no room to spare.
+ */
+const room = { ref: "", wide: 0, px: 0 };
+
+/** Each time the card is drawn: the pinned card's status is measured, and its room kept; another card's, a window of another width, or none, begins again. */
+function keepStatusRoom(): void {
+  const up = shown();
+  const ref = up?.pinned ? up.ref : "";
+  const said = ref === "" ? null : document.querySelector<HTMLElement>(`.k-info.pinned:not(.sheet) .${STATUS}`);
+  if (ref !== room.ref || window.innerWidth !== room.wide) {
+    Object.assign(room, { ref, wide: window.innerWidth, px: 0 });
+    // What was kept was another card's, or this one's at another width: it is measured as it is.
+    said?.style.removeProperty("min-height");
+  }
+  if (said) room.px = Math.max(room.px, Math.ceil(said.getBoundingClientRect().height));
+}
+
 /** What a card's buttons do: the page's own tools. */
 const HANDS: Hands = {
   act: (a) => !("refused" in doNow(a)),
@@ -144,6 +165,7 @@ const HANDS: Hands = {
     showView("needs");
   },
   follow: (ref) => void deck.follow(ref),
+  statusRoom: (x, y) => (room.ref === tileRef(pieceOf(S.world, at(S.world, x, y))) ? room.px : 0),
   clock: clockNode,
 };
 
@@ -312,6 +334,7 @@ export function refreshCard(): void {
   if (key === lastKey || clockBusy()) return;
   lastKey = key;
   keepClock(refresh);
+  keepStatusRoom();
 }
 
 /**

@@ -64,13 +64,16 @@ const IDLE = STATES.indexOf("idle");
 
 /**
  * What is wrong with the piece on a tile, as the head of a group: the rules' sentence for it
- * (`status`), as far as its first stop, colon or ", so": "Full of planks and waiting for pots",
- * "Nowhere to send its gears", "No power here", "Not connected to a pylon", "Out of fuel". A machine
- * holding what no recipe uses together has a sentence that counts what it holds, which is no group's.
+ * (`status`), as far as its first stop, colon or ", so": "Nowhere to send its gears", "No power here",
+ * "Not connected to a pylon", "Out of fuel". A machine full of one part says two facts, and both are
+ * its group's: "Full of planks. Waiting for pots". A machine holding what no recipe uses together
+ * has a sentence that counts what it holds, which is no group's.
  */
 function titleOf(y: Yard, i: number): string {
   if (condition(y, i) % TROUBLE === IDLE) return "Holds things no recipe uses together";
-  return (status(y, i)?.line ?? "").split(/[.:]|, so /)[0] ?? "";
+  const st = status(y, i);
+  if (st?.spare !== undefined) return st.line.replace(/\.$/, "");
+  return (st?.line ?? "").split(/[.:]|, so /)[0] ?? "";
 }
 
 /**

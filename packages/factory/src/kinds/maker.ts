@@ -309,7 +309,7 @@ function words(k: Kit, y: Yard, i: number, state: string): Words {
   const full = rec.from.find((n) => fullOf(k, y, i, n));
   if (state === "starved" && full !== undefined)
     return {
-      line: `Full of ${many(k, full)} and waiting for ${list(k, missing)}. If both come in on one belt, the ${many(k, full)} will be blocking it.`,
+      line: `Full of ${many(k, full)}. Waiting for ${list(k, missing)}.`,
       spare: full,
       missing,
     };

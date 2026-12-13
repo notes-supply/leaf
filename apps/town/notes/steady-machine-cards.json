@@ -1,0 +1,10 @@
+{
+  "id": "steady-machine-cards",
+  "at": "2026-12-13T10:44Z",
+  "title": "machine cards stopped jittering",
+  "lines": [
+    "a machine's card no longer changes its words, buttons or size every tick. a fast assembler used to resize its window constantly.",
+    "the status now reads \"Full of lamp oil. Waiting for spirit.\" The long advice moved to Fika.",
+    "ask \"How do I stop a machine filling up with one part?\" while a machine is full."
+  ]
+}

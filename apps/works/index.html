@@ -804,6 +804,18 @@
       .k-btn.all-research {
         align-self: flex-end;
       }
+      /*
+       * How a standing piece stands, on its card (`STATUS` in `ui/cards.ts`): a block of its own, with room for
+       * two lines on a card that stands free, so a status of one line and one of two are the same card; there
+       * the page also keeps the tallest the status has been while the card is up (`ui/card.ts`). A finger's
+       * sheet is one size already, and keeps its room for its buttons.
+       */
+      .k-info .said {
+        display: block;
+      }
+      .k-info.pinned:not(.sheet) .said {
+        min-height: 2lh;
+      }
       /* A card's sentences, each on a line of its own. */
       .said {
         display: flex;

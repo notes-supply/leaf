@@ -182,7 +182,7 @@ describe("the assembler", () => {
     expect(y.item[tile(y, 18, 10)]).toBe(F.item("glass"));
     const said = F.status(y, tile(y, 20, 10));
     expect([said?.state, said?.trouble, said?.spare]).toEqual(["starved", true, F.item("glass")]);
-    expect(said?.line.startsWith("Full of glass and waiting for")).toBe(true);
+    expect(said?.line.startsWith("Full of glass. Waiting for")).toBe(true);
   });
 
   test("a run of belt aimed at any of its tiles ends at the nearest tile-side that takes things in, facing any way", () => {
