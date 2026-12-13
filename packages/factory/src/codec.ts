@@ -378,26 +378,26 @@ export function encode(y: Yard, keep: Keep = {}): string {
   const v = studied
     ? GOODS_STUDIED
     : spanned
-    ? SPANNED
-    : landing
-      ? LANDING
-      : frontInputs
-        ? EVERY_SIDE
-        : printed
-          ? PRINT_BOXES
-          : boxed
-            ? BOXES
-            : designed
-              ? DESIGNS
-              : queued
-                ? QUEUED
-                : shared
-                  ? SHARES_KEPT
-                  : built
-                    ? TOWN_BUILT
-                    : clocked
-                      ? CLOCKED
-                      : versionFor(y, rec, pieces);
+      ? SPANNED
+      : landing
+        ? LANDING
+        : frontInputs
+          ? EVERY_SIDE
+          : printed
+            ? PRINT_BOXES
+            : boxed
+              ? BOXES
+              : designed
+                ? DESIGNS
+                : queued
+                  ? QUEUED
+                  : shared
+                    ? SHARES_KEPT
+                    : built
+                      ? TOWN_BUILT
+                      : clocked
+                        ? CLOCKED
+                        : versionFor(y, rec, pieces);
   return JSON.stringify({ v, ...rec });
 }
 

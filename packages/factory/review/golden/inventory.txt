@@ -62,3 +62,5 @@ yard 33 stored/yard-v33-print-boxed.json
 yard 34 stored/yard-v34-front-inputs.json
 yard 35 stored/yard-v35-landing.json
 yard 36 stored/yard-v36-spanned.json
+yard 37 stored/yard-v37-goods.json
+yard 37 stored/yard-v37-part-goods.json
