@@ -126,10 +126,15 @@ export function sharesSection(first: SharesView): SharesSection {
     r.input.blur();
   }
 
+  /** A step, from the row's share: a number typed in it and not yet entered is what it steps from. */
   function step(r: Row, by: number): void {
-    const each = withShare(eachOf(s.view), r.way, (eachOf(s.view)[r.way] ?? 0) + by);
+    const typed = s.dirty === r ? askedOf(r) : null;
+    const from = typed && "each" in typed ? typed.each : eachOf(s.view);
+    const each = withShare(from, r.way, (from[r.way] ?? 0) + by);
     const why = refusal(each);
     if (why !== null) return s.view.refuse(why);
+    s.dirty = null;
+    r.input.classList.remove("bad");
     send(each, s.view.spill);
   }
 
@@ -189,7 +194,6 @@ export function sharesSection(first: SharesView): SharesSection {
   function paint(): void {
     const v = s.view;
     const each = now();
-    const own = eachOf(v);
     for (const r of s.rows) {
       const share = each[r.way] ?? 0;
       if (s.dirty !== r) r.input.value = String(share);
@@ -201,9 +205,8 @@ export function sharesSection(first: SharesView): SharesSection {
       r.rate.replaceChildren(led ? perMinuteNode(aMinute(v, share, each)) : "No belt");
       r.rate.classList.toggle("none", !led);
       // A step that would leave no way a share, or take one past the most, is not there to press.
-      const stood = own[r.way] ?? 0;
-      r.less.disabled = !may() || refusal(withShare(own, r.way, stood - 1)) !== null;
-      r.more.disabled = !may() || stood >= SHARE_MOST;
+      r.less.disabled = !may() || refusal(withShare(each, r.way, share - 1)) !== null;
+      r.more.disabled = !may() || share >= SHARE_MOST;
     }
     node.classList.toggle("ro", !may());
     turns.disabled = !may() || !v.set;

@@ -70,8 +70,13 @@ function planAt(w: number, h: number): Checked[] {
       "shares.say()",
       `1 of 2 75/min | 1 of 2 75/min | 0 of 2 No belt -off ; all send ; in turn ; ${held} ; in turn`,
     ),
-    // Left stepped up four times: 1 and 5, each step a command.
-    ...[1, 2, 3, 4].flatMap(() => press("shares.more(1)")),
+    // Left stepped up twice, 3 typed over it and not entered, and stepped twice more from that: 1 and 5, each step a command.
+    ...[1, 2].flatMap(() => press("shares.more(1)")),
+    ...press("shares.field(1)"),
+    ...type("3"),
+    ...[1, 2].flatMap(() => press("shares.more(1)")),
+    ["key", "Escape"],
+    ["wait", 100],
     says(
       "shares.say()",
       `1 of 6 25/min | 5 of 6 125/min | 0 of 6 No belt -off ; all send ; In turn ; ${held} ; 1,5,0 passes`,
