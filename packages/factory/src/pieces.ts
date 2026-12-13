@@ -26,6 +26,7 @@ import {
 import { type Clock, clockAt, clockIn, hasClock, isFull, placeClocks } from "./clocks.ts";
 import { RULES } from "./kinds/list.ts";
 import { join } from "./lines.ts";
+import { sharesAt } from "./shares.ts";
 import { cornerOf, FACING, isBig, OWN, pieceOf, sizeOf } from "./sizes.ts";
 import {
   BELT,
@@ -66,6 +67,8 @@ export interface Kept {
   readonly first?: number;
   /** For a splitter, its ways out turned to take things in, a bit each as `shut` has them: never a shut way, nor the way put first. */
   readonly ins?: number;
+  /** For a splitter, its shares, packed (`shares.ts`): never on a shut way nor one turned in; with them, no way is put first. */
+  readonly shares?: number;
   /** Its grade, when it is above 1. */
   readonly grade?: number;
   /** Its clock, where it has one other than 100% (`clocks.ts`). */
@@ -112,6 +115,7 @@ export function keptAt(y: Yard, i: number): Kept {
       shut: y.shut[i],
       first: (y.first[i] ?? 0) - 1,
       ins: y.ins[i],
+      shares: sharesAt(y, i),
       grade: y.grade[i],
       clock: clockAt(h, r),
     },
@@ -439,6 +443,9 @@ export function move(y: Yard, tiles: readonly number[], turns: number, x: number
   const why = refusals(y, to, left).find((r) => r !== null);
   if (why !== undefined) return why;
   const lifted = left.map((i) => PARTS.map((part) => y[part][i] ?? 0));
+  // A splitter's shares go with it, as its ways do: they are its own, whichever way it faces.
+  const shared = left.map((i) => y.shares.get(i));
+  for (const i of left) y.shares.delete(i);
   for (const i of left) {
     for (const part of PARTS)
       y[part][i] = part === "kind" || part === "item" || part === "set" ? NONE : part === "row" ? -1 : 0;
@@ -450,6 +457,8 @@ export function move(y: Yard, tiles: readonly number[], turns: number, x: number
     // The rest of a piece of more than one tile is laid over its tiles, turned, below.
     if (!parts || i < 0 || (parts[covered] !== 0 && parts[covered] !== OWN)) return;
     PARTS.forEach((part, n) => (y[part][i] = parts[n] ?? 0));
+    const s = shared[k];
+    if (s) y.shares.set(i, s);
     y.dir[i] = ways[k] ?? y.dir[i] ?? 0;
     y.via[i] = 0;
     const r = holderOf(y, i);

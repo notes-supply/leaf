@@ -57,8 +57,9 @@ export const VERSIONS: Readonly<Record<string, readonly number[]>> = {
     F.NAMED_ROUTES,
     F.CRATE_SIZE,
     F.CLOCKED,
+    F.SHARES_KEPT,
   ],
-  cells: [F.VERSION, F.CLOCKED],
+  cells: [F.VERSION, F.CLOCKED, F.SHARES_KEPT],
   standing: [1],
   postcard: [1, 2, 3, 4],
   [LOGGED.worksPlot]: [1],
@@ -570,6 +571,19 @@ export const PART_CASES: readonly Part[] = [
     set: (y, _, r) => {
       F.setClock(y, y.holders.tile[r] ?? 0, { n: 3, d: 8 });
       y.holders.carry[r] = 5;
+    },
+  },
+  {
+    bit: 1048576,
+    name: "shares",
+    kind: "splitter",
+    version: F.SHARES_KEPT,
+    set: (y, i) => {
+      y.shares.set(i, {
+        packed: F.packShares([1, 5, 0], true),
+        order: F.dealOrder(F.packShares([1, 5, 0], true)),
+        dealt: 4,
+      });
     },
   },
 ];

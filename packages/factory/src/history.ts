@@ -104,7 +104,7 @@ export const UNDO_ENTRY = 16 * 1024;
 export const UNDO_BYTES = 2 * UNDO_ENTRY;
 
 /** The commands that change a piece or the Coins with no Undo, which forget every entry. */
-const FORGETS: ReadonlySet<string> = new Set(["recipe", "sort", "crate", "buyPlot", "fell"]);
+const FORGETS: ReadonlySet<string> = new Set(["recipe", "sort", "crate", "buyPlot", "fell", "shares"]);
 
 /** In what a command did to a piece (`masks`): it took it up. The settings it changed are the bits above. */
 const UP = 1;

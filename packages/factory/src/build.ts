@@ -484,6 +484,12 @@ export function setFirst(y: Yard, x: number, z: number, way: number | null): str
   return s ? s.set(KIT, y, s.i, way) : "There is no splitter there";
 }
 
+/** Sets a splitter's shares (packed, `shares.ts`), or with null none, so it sends in turn. Says why not, or nothing. */
+export function setSharesAt(y: Yard, x: number, z: number, packed: number | null): string | null {
+  const s = setter(y, x, z, "shares");
+  return s ? s.set(KIT, y, s.i, packed) : "There is no splitter there";
+}
+
 /**
  * Turns one of a splitter's ways out (0 ahead, 1 left, 2 right) to take things in, as it does from
  * behind, or with `on` false back to sending them out. A way turned in is neither shut nor put first.

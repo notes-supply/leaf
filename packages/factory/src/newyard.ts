@@ -79,6 +79,7 @@ export function emptyPlace(land: Land): YardPlace {
     row: new Int32Array(n).fill(-1),
     made: new Uint8Array(n),
     holders: holders(16),
+    shares: new Map(),
     tunnels: tunnels(8),
     lit: new Uint8Array(n),
     powered: false,

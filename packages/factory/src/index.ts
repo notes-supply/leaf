@@ -12,6 +12,7 @@ export { check } from "./check.ts";
 export { blueprintCode, cleanCode, CODE_MOST, CODE_PREFIX, codePieces, codeRefusal, packedCode } from "./code.ts";
 export * from "./clock.ts";
 export * from "./clocks.ts";
+export { dealOrder, isShares, packShares, SHARE_MOST, type Shares, sharesAt, spills, wayShare } from "./shares.ts";
 export { type Act, type ActOf, COMMANDS, LOCKED, REFUSED, type Wired, writeAct } from "./commands.ts";
 export { type Turned } from "./did.ts";
 export { readLeg, readPiece, TILES } from "./fields.ts";
@@ -45,6 +46,7 @@ export {
   BLUEPRINT_NAMES,
   BOARD_BACK,
   CLOCKED,
+  SHARES_KEPT,
   TOWN_BUILT,
   CRATE_SIZE,
   decode,

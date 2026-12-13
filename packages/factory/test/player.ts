@@ -299,6 +299,14 @@ export class Player {
           if (y.open.ins && !y.kind.includes(F.SPLITTER)) return { do: "build", ...this.where(F.SPLITTER) };
           return { do: "wayIn", way, on: r < 0.18, ...this.of(F.SPLITTER) };
         }
+        // Now and then (`every`) given shares, from the draws already made, or none again.
+        if (this.every && y.open.first && r >= 0.55 && r < 0.62)
+          return {
+            do: "shares",
+            each: r < 0.6 ? [1 + (way % 3), way, 2] : null,
+            spill: r < 0.58,
+            ...this.of(F.SPLITTER),
+          };
         return { do: "way", way, open: r < 0.55, ...this.of(F.SPLITTER) };
       }
       case 17: {
