@@ -82,12 +82,16 @@ export function sharesSection(first: SharesView): SharesSection {
   const may = (): boolean => s.view.ask !== null;
   const now = (): Each => s.draft ?? eachOf(s.view);
 
-  /** Asks the yard for shares, unless they are its own already. */
+  /**
+   * Asks the yard for shares, unless they are what it shows already: its own, or sending in turn, the
+   * 1 each that turns are read as, passed on. So the number a field shows typed again, or the switch
+   * pressed where it stands, changes nothing.
+   */
   function send(each: Each, spill: boolean): void {
     const v = s.view;
     const own = eachOf(v);
     s.draft = null;
-    if (v.set && spill === v.spill && each.every((n, w) => n === own[w])) return paint();
+    if (spill === v.spill && each.every((n, w) => n === own[w])) return paint();
     v.ask?.(each, spill);
     paint();
   }

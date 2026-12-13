@@ -60,6 +60,16 @@ function planAt(w: number, h: number): Checked[] {
       `1 of 2 75/min | 1 of 2 75/min | 0 of 2 No belt -off ; all send ; in turn ; ${held} ; in turn`,
     ),
     shot("turns"),
+    // The switch pressed where it stands, and a field's own number entered again, change nothing: it sends in turn still.
+    ...press("shares.middle('.shr-blocked > .k-btn:last-child')"),
+    ...press("shares.field(0)"),
+    ...type("1"),
+    ["key", "Enter"],
+    ["wait", 100],
+    says(
+      "shares.say()",
+      `1 of 2 75/min | 1 of 2 75/min | 0 of 2 No belt -off ; all send ; in turn ; ${held} ; in turn`,
+    ),
     // Left stepped up four times: 1 and 5, each step a command.
     ...[1, 2, 3, 4].flatMap(() => press("shares.more(1)")),
     says(
