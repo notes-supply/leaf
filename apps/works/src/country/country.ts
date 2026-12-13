@@ -217,13 +217,14 @@ export function countryUi(root: HTMLElement, out: CountryOut): { draw(s: Shown):
     keyLine("trap other", "Others' traps"),
   );
   root.append(line, dock, key);
-  const state: { shown: Shown | null; asked: Asked; busy: boolean; keyed: boolean; drawn: string } = {
+  const state: { shown: Shown | null; asked: Asked; busy: boolean; keyed: boolean; drawn: string; actions: string } = {
     shown: null,
     asked: NOTHING_ASKED,
     busy: false,
     keyed: false,
     // Keep unchanged picks, titles and town goods on the page under the player's finger or keyboard focus.
     drawn: "",
+    actions: "",
   };
 
   const redraw = (): void => {
@@ -418,7 +419,13 @@ export function countryUi(root: HTMLElement, out: CountryOut): { draw(s: Shown):
     } else if (pick !== null || card?.lines.some((l) => typeof l !== "string")) drawn = JSON.stringify(card);
     if (drawn === "" || drawn !== state.drawn) {
       body.replaceChildren(...(card === null ? [] : cardBody(card)));
+    }
+    // A claims or board response between down and up must not take Home out from under the pointer.
+    // Replace actions only when their labels, destinations or enabled state actually change.
+    const actions = JSON.stringify([state.busy, card?.buttons]);
+    if (actions !== state.actions) {
       buttons.replaceChildren(...(card?.buttons ?? []).map(button));
+      state.actions = actions;
     }
     state.drawn = drawn;
   }

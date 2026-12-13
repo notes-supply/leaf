@@ -86,9 +86,24 @@ export function sendsOf(x: number, y: number): { towns: PickTown[]; refused: str
   const home = S.home;
   const towns = home.towns.names.flatMap((name, town): PickTown[] => {
     const length = wayTo(home, town);
-    return length === null
-      ? []
-      : [{ town, name, length, wants: wantedOf(town), words: wantsOf(town), builds: buildsOf(town) }];
+    if (length === null) return [];
+    // The picker can outlive an order. Read the current goods whenever the card is drawn.
+    return [
+      {
+        town,
+        name,
+        length,
+        get wants() {
+          return wantedOf(town);
+        },
+        get words() {
+          return wantsOf(town);
+        },
+        get builds() {
+          return buildsOf(town);
+        },
+      },
+    ];
   });
   towns.sort((a, b) => a.length - b.length);
   const first = towns[0];

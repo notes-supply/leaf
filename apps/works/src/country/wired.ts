@@ -36,7 +36,7 @@ import {
 import { SKINS } from "../figure/skins.ts";
 import { youAt } from "../figure/you.ts";
 import { WORKS_KEYS } from "../keymap.ts";
-import { neighbourDrawn, neighboursVersion } from "../neighbours.ts";
+import { neighbourClaims, neighbourDrawn, neighboursVersion } from "../neighbours.ts";
 import { activeYard } from "../outposts/active.ts";
 import { buildOn } from "../outposts/building.ts";
 import { gateHolder, heardWorld } from "../outposts/calls.ts";
@@ -53,6 +53,7 @@ import { $, button } from "../ui/parts.ts";
 import { inWorld, OFF_WORLD, place, signsAt, YARD_ART_FROM, YARDS_FROM } from "../view/camera.ts";
 import { lookAt, worldAt, worldCamera, zoomTo } from "../world-camera.ts";
 import { worldKnown } from "../world-known.ts";
+import { yardReads } from "../yard.ts";
 import {
   type Board,
   type Claim,
@@ -80,6 +81,7 @@ import {
   type View,
 } from "./card.ts";
 import { cartsShown, drawCarts, heardAll, ownCarts } from "./carts.ts";
+import { keepClaims, onClaims, refreshClaims as refresh } from "./claims.ts";
 import { countryUi, type Shown } from "./country.ts";
 import { giftPictures } from "./gift.ts";
 import { HOME_COLOURS, homeColourOf } from "./home-colours.ts";
@@ -137,6 +139,7 @@ const on: {
   view: View;
   ui: { draw(s: Shown): void; clear(): DOMRect[] } | null;
   second: number;
+  yard: number;
   /** Whether Leaf's claims have been read since the page opened. */
   read: boolean;
   /** When this frame began (`performance.now`), for what is made ahead in it (`aheadUntil`). */
@@ -157,6 +160,7 @@ const on: {
   view: "yard",
   ui: null,
   second: -1,
+  yard: -1,
   read: false,
   began: 0,
   alone: () => undefined,
@@ -288,6 +292,7 @@ function placeYard(w: World): void {
 
 function draw(): void {
   if (on.world === null || on.ui === null) return;
+  on.yard = yardReads();
   on.ui.draw({
     world: on.world,
     claims: on.claims,
@@ -384,11 +389,11 @@ function outpostSeams(site: number): Fact[] {
   return seamCounts(y).map((c): Fact => [ITEM_INFO[c.thing]?.name ?? "", seamWords(c.now, c.all)]);
 }
 
-/** Asks Leaf who holds which site, and lays the yard on the member's home. */
-async function refresh(): Promise<void> {
+/** Every read of the world updates the map, the open card and the neighbours together. */
+function claimed(answer: unknown): void {
   const w = on.world;
-  const answer = (await ask("/v1/game/world")).body;
   const got = readClaims(answer);
+  neighbourClaims(answer);
   // The held outpost gates and whether new takes are open, as the same answer says (`outposts/calls.ts`).
   heardWorld(answer);
   if (w === null || got === null) return;
@@ -522,6 +527,11 @@ export function tickCountry(): void {
   const w = on.world;
   const view: View = mapShown() ? "map" : "yard";
   if (view !== on.view) stepped(view);
+  if (w !== null) {
+    if (on.picked !== null || picking()) keepClaims(on.began);
+    // Taking an outpost can deliver the yard's land after the map card opened.
+    if (on.yard !== yardReads()) draw();
+  }
   if (w === null || !("ride" in on.trap)) return;
   const ride = on.trap.ride;
   const left = secondsLeft(
@@ -786,6 +796,7 @@ export async function openWorldUi(w: World, alone: () => void): Promise<void> {
   const root = el("div", "c-root");
   document.body.append(root);
   const life = scope();
+  life.hold(onClaims(claimed));
   life.hold(onTitlesChanged(() => void refresh()));
   // The way out to the whole country, beside Back to town: not while a home is chosen, which is on the map already.
   if (!firstHome.on && !homeless.on) {

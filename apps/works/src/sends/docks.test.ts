@@ -33,10 +33,13 @@ test("each town says what it builds with, where Leaf told it, as many of each", 
   S.world = home;
   const [dx, y] = home.land.depot;
   must(home, { do: "build", kind: "loading", x: dx + 4, y, dir: 0 });
-  expect(sendsOf(dx + 4, y).towns.map((t) => [t.name, t.builds])).toEqual([
+  const { towns } = sendsOf(dx + 4, y);
+  expect(towns.map((t) => [t.name, t.builds])).toEqual([
     ["Windhill", "girders and turbines"],
     ["Saltby", "hull sections and steel hulls"],
   ]);
+  home.towns = { ...home.towns, builds: [[], [], [item("hull")]] };
+  expect(towns[0]?.builds).toBe("hull sections");
 });
 
 test("a dock joins your other yards: each with its cart docks, by the road Leaf told, or why not", () => {

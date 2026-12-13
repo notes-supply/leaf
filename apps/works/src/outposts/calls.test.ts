@@ -2,7 +2,8 @@ import { describe, expect, test } from "bun:test";
 
 import { pretend } from "@sequoia-leaf/kit/net.ts";
 
-import { heardWorld, leafCalls, outpostsOpen, REFUSED } from "./calls.ts";
+import { onClaims, refreshClaims } from "../country/claims.ts";
+import { gateHolder, heardWorld, leafCalls, outpostsOpen, REFUSED } from "./calls.ts";
 
 /** Leaf answering each ask as `answer` says for its path and method, the asks kept. */
 function leaf(answer: (path: string, method: string) => readonly [number, unknown]): {
@@ -29,6 +30,32 @@ const open = {
 };
 
 describe("Leaf's outposts, as the page asks them", () => {
+  test("a gate taken just before the press shows its holder until freed, even if an old read arrives last", async () => {
+    const old = Promise.withResolvers<Response>();
+    let reads = 0;
+    const off = onClaims(heardWorld);
+    const restore = pretend({
+      fetch: (_path, init) => {
+        if (init?.method === "POST") return Promise.resolve(Response.json({ code: "taken" }, { status: 409 }));
+        if (++reads === 1) return old.promise;
+        return Promise.resolve(Response.json(reads === 2 ? open : { ...open, outposts: [] }));
+      },
+    });
+    try {
+      const late = refreshClaims();
+      expect(await leafCalls.take(91, 50_000)).toEqual({ is: "gone", holder: "Fernhollow" });
+      expect(gateHolder(91)).toBe("Fernhollow");
+      await refreshClaims();
+      expect(gateHolder(91)).toBeNull();
+      old.resolve(Response.json(open));
+      await late;
+      expect(gateHolder(91)).toBeNull();
+    } finally {
+      restore();
+      off();
+    }
+  });
+
   test("Leaf's open in the world's answer is what lights outposts; an answer without my_outposts changes nothing", () => {
     heardWorld(shut);
     expect(outpostsOpen()).toBe(false);

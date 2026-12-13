@@ -80,6 +80,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { radeon610m, testBrowser } from "../../../packages/kit/tools/browser.ts";
+import { type Input, Journey } from "../../../packages/kit/tools/journey.ts";
 import { type Asked, framesNotAsPlayers, notAsPlayers, type PlayerFacts, stateOf } from "./as-players.ts";
 import type { Recording } from "./record.ts";
 
@@ -129,9 +130,13 @@ class Bidi {
     ws.addEventListener("message", (e) => {
       const m: unknown = JSON.parse(String(e.data));
       if (typeof m !== "object" || m === null) return;
+      if ("method" in m && m.method === "browsingContext.userPromptOpened")
+        this.errors.push("Unexpected browser dialog");
       if ("method" in m && m.method === "log.entryAdded") {
         const entry = Reflect.get(m, "params");
         if (entry.type === "javascript" && entry.level === "error") this.errors.push(String(entry.text));
+        if (process.env.LEAF_JOURNEY && entry.type === "console" && entry.level === "error")
+          this.errors.push("console.error");
       }
       if (!("id" in m) || typeof m.id !== "number") return;
       const answer: Record<string, unknown> = { ...m };
@@ -294,12 +299,17 @@ async function startBrowser(): Promise<{
       "default_border none",
     ].join("\n"),
   );
+  const software = process.env.LEAF_JOURNEY && process.env.DRIVE_ANGLE === "swiftshader";
   const sway = Bun.spawn(["sway", "--unsupported-gpu", "-c", join(dir, "sway.cfg")], {
     env: envWith({
       XDG_RUNTIME_DIR: run,
       WLR_BACKENDS: "headless",
-      WLR_RENDERER: "gles2",
-      WLR_RENDER_DRM_DEVICE: radeon610m() ?? process.env.RENDER ?? "/dev/dri/renderD128",
+      ...(software
+        ? { WLR_RENDERER: "pixman" }
+        : {
+            WLR_RENDERER: "gles2",
+            WLR_RENDER_DRM_DEVICE: radeon610m() ?? process.env.RENDER ?? "/dev/dri/renderD128",
+          }),
       WLR_LIBINPUT_NO_DEVICES: "1",
     }),
     stdout: "ignore",
@@ -324,12 +334,13 @@ async function startBrowser(): Promise<{
       kiosk: true,
       root: dir,
       port: 0,
-      prefs: { "layout.css.devPixelsPerPx": `${dpr}.0` },
+      prefs: { "layout.css.devPixelsPerPx": `${dpr}.0`, ...(software && { "webgl.force-enabled": true }) },
       args: ["about:blank"],
       // The display by its socket's whole path: a client takes one as it is.
       env: envWith({
         WAYLAND_DISPLAY: socket,
         MOZ_ENABLE_WAYLAND: "1",
+        ...(software && { LIBGL_ALWAYS_SOFTWARE: "1" }),
         ...(profiled === undefined ? {} : profilerEnv(profiled)),
       }),
     });
@@ -451,6 +462,59 @@ async function tap(at: string, hover = false): Promise<void> {
   });
 }
 
+const perform = (type: string, actions: object[]) =>
+  bidi.send("input.performActions", {
+    context,
+    actions: [{ type, id: type, actions }],
+  });
+
+async function journeyInput(step: Input): Promise<void> {
+  const [kind, x, y] = step;
+  if (kind === "shot") return picture(x);
+  if (kind === "size") {
+    await bidi.send("browsingContext.setViewport", { context, viewport: { width: x, height: y }, devicePixelRatio: 1 });
+    return;
+  }
+  if (kind === "hoverAt") return tap(x, true);
+  if (kind === "tap") return tap(`({x:${x},y:${y}})`);
+  if (kind === "key" || kind === "keyDown" || kind === "keyUp") {
+    const value = KEYS[x] ?? x;
+    await perform(
+      "key",
+      (kind === "key" ? ["keyDown", "keyUp"] : [kind]).map((type) => ({ type, value })),
+    );
+  } else if (kind === "wheel") {
+    await perform("wheel", [{ type: "scroll", x, y, deltaX: 0, deltaY: step[3], duration: 0 }]);
+  } else {
+    const actions: object[] = [{ type: "pointerMove", x, y, duration: 0 }];
+    if (kind !== "move") actions.push({ type: kind === "down" ? "pointerDown" : "pointerUp", button: 0 });
+    await perform("pointer", actions);
+  }
+}
+
+async function journey(): Promise<void> {
+  const preload = process.env.DRIVE_INIT;
+  if (preload)
+    await bidi.send("script.addPreloadScript", { functionDeclaration: `() => {\n${readFileSync(preload, "utf8")}\n}` });
+  await bidi.send("session.subscribe", {
+    events: ["log.entryAdded", "browsingContext.userPromptOpened"],
+    contexts: [context],
+  });
+  await bidi.send("browsingContext.setViewport", { context, viewport: { width: w, height: h }, devicePixelRatio: 1 });
+  await bidi.send("browsingContext.navigate", { context, url: base, wait: "complete" });
+  const { visit } = await import("./works.journey.ts");
+  const j = new Journey(ev, journeyInput, () => bidi.errors[0]);
+  await visit(j);
+  j.finish();
+}
+
+async function picture(name: string): Promise<void> {
+  const shot = await bidi.send("browsingContext.captureScreenshot", { context });
+  const data = Reflect.get(Reflect.get(shot, "result") ?? {}, "data");
+  if (typeof data !== "string") throw new Error(`No screenshot for ${name}`);
+  writeFileSync(join(out, `${name}.png`), Buffer.from(data, "base64"));
+}
+
 /** A timing run uses the caller's page and probes, including in its frames. */
 async function cost(): Promise<void> {
   // Firefox reports exceptions in a preload as page errors, after addPreloadScript has succeeded.
@@ -496,12 +560,8 @@ async function cost(): Promise<void> {
       );
     else if (kind === "eval") console.log(JSON.stringify(await ev<unknown>(arg, seconds * 1000 + COMMAND_MS)));
     else if (kind === "wait") await Bun.sleep(arg);
-    else if (kind === "shot") {
-      const shot = await bidi.send("browsingContext.captureScreenshot", { context });
-      const data = Reflect.get(Reflect.get(shot, "result") ?? {}, "data");
-      if (typeof data !== "string") throw new Error(`No screenshot for ${arg}`);
-      writeFileSync(join(out, `${arg}.png`), Buffer.from(data, "base64"));
-    } else await keyD(kind);
+    else if (kind === "shot") await picture(arg);
+    else await keyD(kind);
     if (bidi.errors.length) throw new Error(bidi.errors.join("\n"));
   }
 }
@@ -720,6 +780,7 @@ const ASKS: Readonly<Record<Scene, Omit<Asked, "screen">>> = {
 };
 
 const run = async (): Promise<void> => {
+  if (process.env.LEAF_JOURNEY) return journey();
   if (scene === "cost") return cost();
   await play();
   // What the review sets on the page first: the pixel cap lifted, or no lowering.

@@ -14,6 +14,7 @@ import type { Site, World } from "@sequoia-leaf/world";
 import { TILE } from "./art/belts.ts";
 import { yoursTag } from "./art/sited.ts";
 import { countryWorld, joined } from "./country-behind.ts";
+import { keepClaims } from "./country/claims.ts";
 import { siteGateOf, tellGate } from "./figure/gate.ts";
 import type { Box } from "./ground-source.ts";
 import { groundOf } from "./kept-yards.ts";
@@ -52,15 +53,12 @@ interface Held {
 const ASKING = 2;
 /** How long a frame may spend making ready a neighbour that has come (its land's art, its layout, its ground), in milliseconds: one of those at least. */
 const READY_MS = 2;
-/** How often the claims are read again while a home site other than the member's own is in or beside the view, in milliseconds. */
-const CLAIMS_MS = 30_000;
 /** How far the view moves before the sites beside it are looked for again, in art pixels. */
 const STEP = 512;
 
 const on: {
   claims: readonly Claim[];
   mine: number | null;
-  readAt: number;
   held: Map<number, Held>;
   /** How many stills are being asked for now. */
   asking: number;
@@ -80,7 +78,6 @@ const on: {
 } = {
   claims: [],
   mine: null,
-  readAt: -CLAIMS_MS,
   held: new Map(),
   asking: 0,
   version: 0,
@@ -99,9 +96,8 @@ const readClaim = (v: unknown): Claim | null =>
     ? { site: v.site, player: v.player, rev: v.rev }
     : null;
 
-async function readClaims(): Promise<void> {
-  const { status, body } = await ask("/v1/game/world");
-  if (status !== 200 || !isRecord(body) || !Array.isArray(body.claims)) return;
+export function neighbourClaims(body: unknown): void {
+  if (!isRecord(body) || !Array.isArray(body.claims)) return;
   // The held outpost gates beside the homes: one site, one holder, as for a home.
   const outposts = Array.isArray(body.outposts) ? body.outposts : [];
   on.claims = [...body.claims, ...outposts].map(readClaim).filter((c): c is Claim => c !== null);
@@ -201,10 +197,7 @@ export function neighboursIn(view: Box): readonly StillDrawn[] {
   if (world === null || !joined.behind()) return [];
   const near = sitesNear(world, view);
   if (near.size === 0) return [];
-  if (performance.now() - on.readAt > CLAIMS_MS) {
-    on.readAt = performance.now();
-    void readClaims();
-  }
+  keepClaims(performance.now());
   // The claims round the view, nearest its middle first, worked out as the view crosses a step or the claims change; and
   // once all of them are drawn, the same list till then or till a neighbour changes: a frame does no work a home.
   if (on.claimed.claims !== on.claims || on.claimed.sites !== near) {
