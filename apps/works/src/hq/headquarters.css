@@ -42,6 +42,16 @@
     var(--beam) bottom / 100% calc(var(--u) * 4) no-repeat,
     #261626;
 }
+.hq-head:has(.hq-nav) {
+  display: grid;
+  grid-template-columns: minmax(max-content, 1fr) minmax(0, auto) minmax(max-content, 1fr);
+}
+.hq-head > .k-btn {
+  justify-self: end;
+}
+.hq-nav :disabled .k-i {
+  opacity: 0.5;
+}
 .hq-name,
 .hq-sheet-head b,
 .hq-intro b {
@@ -251,6 +261,7 @@
 }
 .hq-roster {
   min-width: 0;
+  min-height: 4em;
   margin: 0;
   border: none;
   padding: 0;
@@ -258,17 +269,14 @@
 }
 .hq-choice {
   display: grid;
-  align-items: end;
-}
-.hq-choice > * {
-  grid-area: 1 / 1;
-}
-.hq-choice > small:not(:only-child) {
-  visibility: hidden;
+  align-items: center;
+  text-align: center;
+  text-wrap: balance;
+  /* Two lines for the question and one row of buttons. */
+  min-height: calc(2.3em + var(--k-row-gap) + 40px);
 }
 .hq-confirm {
   display: grid;
-  text-align: center;
   gap: var(--k-row-gap);
   overflow-wrap: anywhere;
 }
@@ -332,6 +340,9 @@
     min-width: 40px;
     min-height: 40px;
   }
+  .hq-options .k-btn.sm {
+    font: var(--f-typed);
+  }
   .hq-zoom .k-btn {
     min-width: 31px;
   }
@@ -379,6 +390,13 @@
   }
   .hq-row .hq-who {
     min-width: 72px;
+  }
+  .hq-roster .hq-row .hq-who {
+    min-width: 7em;
+  }
+  .hq-roster .k-btn.sm {
+    min-height: 40px;
+    margin-left: auto;
   }
 }
 @media (max-width: 359px) {

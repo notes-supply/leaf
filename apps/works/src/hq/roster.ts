@@ -86,43 +86,36 @@ export function roster(book: Directory, hq: Headquarters, invite: () => void) {
   // Keep the answer below the scrollable names, even after a row disappears.
   const note = el("small", "", {}, "Everyone on the roster can build. The founder holds the invitations.");
   const choice = el("div", "hq-choice", {}, note);
-  function confirm(label: string, question: string, submit: string, order: CompanyOrder) {
-    return button("wood sm", [label], (ask) => {
+  function confirm(verb: "Withdraw" | "Remove" | "Leave", question: string, order: CompanyOrder) {
+    return button("wood sm", [verb === "Leave" ? "Leave company" : verb], (ask) => {
       list.disabled = true;
       const cancel = button("wood sm", ["Cancel"], () => {
         choice.replaceChildren(note);
         list.disabled = false;
         ask.focus({ preventScroll: true });
       });
-      const accept = button("sm", [submit], () => book.act(order));
+      const accept = button("sm", [verb + " now"], () => book.act(order));
       const prompt = el("small", "", { role: "status" }, question);
-      choice.append(el("div", "hq-confirm", {}, prompt, el("div", "hq-actions", {}, cancel, accept)));
+      choice.replaceChildren(el("div", "hq-confirm", {}, prompt, el("div", "hq-actions", {}, cancel, accept)));
       cancel.focus({ preventScroll: true });
     });
   }
   for (const { player, joined } of members) {
     const status = joined ? "Employee" : "Invited";
     const own = book.me === player;
-    const actions = mine
-      ? [
-          confirm(
-            joined ? "Remove" : "Withdraw",
-            joined
-              ? "Remove " + nameOf(book, player) + " from the company?"
-              : "Withdraw the invitation to " + nameOf(book, player) + "?",
-            joined ? "Remove now" : "Withdraw now",
-            { action: "dismiss", player, id, rev },
-          ),
-        ]
-      : own
-        ? [
-            confirm("Leave company", "Leave " + nameOf(book, founder) + "’s company?", "Leave now", {
-              action: "leave",
-              id,
-            }),
-          ]
-        : [];
-    list.append(person(book, player, status + (own ? " · You" : ""), ...actions));
+    const row = person(book, player, status + (own ? " · You" : ""));
+    if (mine) {
+      const name = nameOf(book, player);
+      const dismiss: CompanyOrder = { action: "dismiss", player, id, rev };
+      row.append(
+        joined
+          ? confirm("Remove", "Remove " + name + " from the company?", dismiss)
+          : confirm("Withdraw", "Withdraw the invitation to " + name + "?", dismiss),
+      );
+    } else if (own) {
+      row.append(confirm("Leave", "Leave " + nameOf(book, founder) + "’s company?", { action: "leave", id }));
+    }
+    list.append(row);
   }
   return el("div", "hq-list", {}, list, choice, button("wood sm", ["My companies"], book.switchCompany));
 }
