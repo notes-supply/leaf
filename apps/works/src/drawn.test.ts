@@ -26,6 +26,7 @@ import { layout } from "./layout.ts";
 import { handsOf, MadeGround } from "./made-ground.ts";
 import { FarYards } from "./map/yards.ts";
 import { dashes } from "./marks.ts";
+import { watchPicture } from "./picture-watch.ts";
 import { makePlan, paintPlan, planShown } from "./plan.ts";
 import { S } from "./state.ts";
 import { makeLooks } from "./view/country.ts";
@@ -38,6 +39,46 @@ beforeAll(() => {
   away.take = standInCanvases(card);
 });
 afterAll(() => away.take());
+
+test("the painter reads its test pixel once the card has caught up, including after a restore", () => {
+  const sc = scope();
+  const p = sure(Painter.open(document.createElement("canvas"), sc), "painter");
+  const child = sc.child.bind(sc);
+  sc.child = () => {
+    const read = child();
+    read.frame = () => () => {};
+    return read;
+  };
+  const rows: number[] = [];
+  p.custom((gl) => {
+    gl.readPixels = (_x, y) => void rows.push(y);
+  });
+  const check = watchPicture(p, sc);
+  const draw = () => {
+    p.begin(null);
+    check(null);
+    p.end();
+  };
+  function opening() {
+    const before = rows.length;
+    for (let i = 0; i < 10; i++) draw();
+    expect(p.behind).toBe(true);
+    expect(rows).toHaveLength(before);
+    card.catchUp();
+    draw();
+    expect(p.behind).toBe(false);
+    expect(rows).toHaveLength(before + 1);
+    card.catchUp();
+    draw();
+    expect(rows).toHaveLength(before + 1);
+    expect(rows[before]).toBe(p.canvas.height - 1);
+  }
+  opening();
+  card.lose();
+  card.restore();
+  opening();
+  sc.close();
+});
 
 test.each(["square", "stands"])("country links in turns and forgets %s on restore", async (last) => {
   const world = readWorld(await Bun.file(new URL("../../../packages/world/data/world.json", import.meta.url)).text());

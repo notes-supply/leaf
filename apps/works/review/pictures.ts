@@ -17,7 +17,7 @@ type Size = readonly [number, number, number];
 type Page = "clock" | "shares" | "tour" | "works";
 interface Scene {
   readonly page: Page;
-  readonly stage?: "bench" | "depot" | "mid" | "input" | "hall" | "orders" | "study" | "free" | "holding";
+  readonly stage?: "first" | "bench" | "depot" | "mid" | "input" | "hall" | "orders" | "study" | "free" | "holding";
   readonly open: (phone: boolean, site: number) => string;
   readonly visible: string;
 }
@@ -46,6 +46,7 @@ const breaker: Scene = {
 
 // Add a card here. Its page is built once on each side and stays open across all widths.
 const scenes: Record<string, Scene> = {
+  "first-home": { page: "works", stage: "first", open: () => "", visible: ".c-dock button" },
   depot: {
     page: "tour",
     stage: "depot",
@@ -167,6 +168,7 @@ function turnBench(): Step[] {
 
 /** Reuse the home and gate choices from the map tour. The browsers get independent live rooms. */
 async function prepare(base: string, fixture: Scene["stage"] = "mid"): Promise<{ at: number; focus?: string }> {
+  if (fixture === "first") return { at: 0 };
   const world = readWorld(await Bun.file(join(tree, "packages/world/data/world.json")).text());
   const gates = fixture === "free" || fixture === "holding";
   const yard =

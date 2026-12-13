@@ -64,6 +64,7 @@ import { forSale } from "../borders.ts";
 import { CLOCK_BUTTON, PERCENT_ID } from "../clock/names.ts";
 import { designsLit } from "../designs/designs.ts";
 import { out } from "../figure/out.ts";
+import { ROOM_TO_MOVE } from "../home/moving.ts";
 import { offered } from "../home/offer.ts";
 import { CARTS_WAIT_WORDS } from "../kinds/route-card.ts";
 import { outpostsOffered } from "../outposts/open.ts";
@@ -355,8 +356,8 @@ const getHome: Ask = {
   about: () => false,
   opens: () => 0,
   answer: () => ({
-    lines: ["Press Choose your home, then pick a free site on the map.", "Your yard goes there with everything in it."],
-    show: { part: "#corner .home-out" },
+    lines: ["Press Map and pick a free home site.", "Your yard goes there with everything in it."],
+    show: { part: "#corner .map-out" },
   }),
 };
 
@@ -368,10 +369,11 @@ const moveHome: Ask = {
   opens: () => 0,
   answer: () => ({
     lines: [
-      "Press Move your home, then pick a free site on the map.",
-      "It moves with everything in it, once a day, until you buy one of its site's own plots.",
+      "Press Map, pick a free home site and press Move my home here.",
+      ROOM_TO_MOVE,
+      "You can also move back to a former home if it is free and your yard still fits.",
     ],
-    show: { part: "#corner .home-out" },
+    show: { part: "#corner .map-out" },
   }),
 };
 

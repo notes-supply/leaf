@@ -5,6 +5,7 @@ import { countedOf, FELL_FLAT, FELLING, mostShareOf, RISE_TOP, untally } from "@
 import { type Site, STAND, type Stand, type Town, type World } from "@sequoia-leaf/world";
 import { go, type Ride, seconds } from "@sequoia-leaf/world/ride";
 
+import { ROOM_TO_MOVE } from "../home/moving.ts";
 import { type Post, postAt, type PostCard, type Run } from "./post.ts";
 
 export interface Claim extends PlayerName {
@@ -229,7 +230,7 @@ const REFUSED: Readonly<Record<Refusal, string>> = {
   taken: "Somebody took it a moment ago.",
   gone: "This account was joined to another. Sign in again.",
   outpost: "Outposts come later.",
-  settled: "Your yard has bought land, so it moves only to a site half as large again as its land.",
+  settled: ROOM_TO_MOVE,
   too_small: "This site cannot hold all your yard's plots.",
   no_room: "This site has no room for your yard. Choose another.",
   not_placed: "Your yard cannot be set on this site.",
@@ -809,8 +810,7 @@ function townCard(c: Country, town: Town): Card {
 }
 
 /** Said on the card of a home that fits a built yard on no site yet: what moving it there does, and what it keeps. */
-export const MOVE_HERE =
-  "Your yard will stand here, with everything on it. You can move it until you buy your first plot of its land.";
+export const MOVE_HERE = `Your whole yard moves here. ${ROOM_TO_MOVE}`;
 /** The status line while a built yard stands on no site. */
 export const NO_HOME_YET = "Your yard has no home yet. Press a site that fits to move it there.";
 
@@ -867,15 +867,14 @@ export function refundCard(coins: number, flat = false, felled = false): Card {
 }
 
 /** Said on the card of a home Leaf picked for a yard as it laid it on the world. */
-export const PICKED =
-  "Leaf picked this home for your yard. You can move it to any free site that fits until you buy your first plot here.";
+export const PICKED = `Leaf picked this home for your yard. You can move it on the Map. ${ROOM_TO_MOVE}`;
 
 /** What the card of a yard's home says of the pieces its new land could not hold: which came back, and how. */
 export const givenBack = (pieces: readonly { readonly piece: string; readonly count: number }[]): string =>
   `Your yard's new land could not hold ${pieces.map((p) => `${whole(p.count)} ${p.piece}`).join(", ")}: pieces you had to hand are in your hand again, and the rest were paid back in Coins.`;
 
 /** Said on a free home's card to a member with no yard yet: what taking it does. */
-export const FIRST_HOME = "Your yard will stand here. You can move it until you buy your first plot.";
+export const FIRST_HOME = `Your yard goes here. You can move later. ${ROOM_TO_MOVE}`;
 
 /** What a free home too small for the member's yard says: what it holds, and what the yard needs, in tiles. */
 export const tooSmall = (holds: Size, need: Size): string =>
