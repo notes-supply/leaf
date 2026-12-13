@@ -98,11 +98,16 @@ export const CARTDOCK = kind("cartdock");
 export const UNPACKER = kind("unpacker");
 export const BOX = kind("box");
 export const LEAPFROG = kind("leapfrog");
+/** The reactor and its generator (`heat.ts`), and what a reactor burns and leaves. */
+export const REACTOR = kind("reactor");
+export const GENERATOR = kind("generator");
 export const STUDY = kind("study");
 export const STOP = kind("stop");
 export const BREAKER = kind("breaker");
 export const SORTER = kind("sorter");
 export const DEADFALL = item("deadfall");
+export const ROD = item("rod");
+export const SPENT = item("spent");
 
 /** Every number of a table, in its order. */
 const all = <T extends number>(count: number, guard: (n: number) => n is T): T[] => {

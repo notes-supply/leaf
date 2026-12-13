@@ -40,7 +40,10 @@ const lineHours = (g: F.Goal): number =>
 const LATER: ReadonlySet<string> = new Set(["smelting", "smelter2", "smelter3"]);
 /** A tier's own line-hours, its nodes' and its research's, but those put on it since. */
 function tierHours(tier: number): { nodes: number; research: number } {
-  const goals = F.ALL_GOALS.filter((g) => F.GOALS[g]?.tier === tier && !LATER.has(F.GOALS[g]?.id ?? ""));
+  // The reactor's research, added since tier 9 as scrap smelting was, is counted apart too.
+  const goals = F.ALL_GOALS.filter(
+    (g) => F.GOALS[g]?.tier === tier && !LATER.has(F.GOALS[g]?.id ?? "") && F.GOALS[g]?.id !== "reactor",
+  );
   const sum = (node: boolean): number =>
     goals.filter((g) => F.isNode(g) === node).reduce((s, g) => s + lineHours(g), 0);
   return { nodes: sum(true), research: sum(false) };
@@ -97,8 +100,8 @@ describe("tier 10's tables", () => {
     expect(ids.indexOf("hullplates")).toBe(ids.indexOf("tower") + 1);
     // After tier 9's research and its scrap smelting's.
     expect(ids.indexOf("wirepad")).toBe(ids.indexOf("smelter3") + 1);
-    // Only the plan archive, tier 8's, and Overclocking, tier 7's, come after its research.
-    expect(ids.slice(-6)).toEqual([...HOURS.slice(-4).map(([id]) => id), "planarchive", "overclocking"]);
+    // Only the plan archive, tier 8's, Overclocking, tier 7's, and the reactor's (`reactor.test.ts`) come after its research.
+    expect(ids.slice(-7)).toEqual([...HOURS.slice(-4).map(([id]) => id), "planarchive", "overclocking", "reactor"]);
     expect(
       F.ALL_GOALS.filter((g) => F.GOALS[g]?.tier === 10 && F.GOALS[g]?.kind !== "research").map(
         (g) => F.GOALS[g]?.kind,
@@ -110,8 +113,8 @@ describe("tier 10's tables", () => {
   });
 
   test("the steel hull is the one new thing, at the end of the list: a bench bolts 1 hull section to 1 girder in 40 ticks, as long as a workshop takes over a hull", () => {
-    // Last but for the loads, one for each thing from the ground and seam size (`SEAMS`).
-    expect(F.ITEMS.at(-1 - F.GROUND.length * F.SEAM_SIZES.length)).toBe("steelhull");
+    // Last but for the loads, one for each thing from the ground and seam size (`SEAMS`), and the reactor's two after them.
+    expect(F.ITEMS.at(-3 - F.GROUND.length * F.SEAM_SIZES.length)).toBe("steelhull");
     expect(F.ITEM_COUNT).toBeLessThan(F.NONE);
     const r = F.RECIPE[STEEL_HULL];
     if (!r) throw new Error("no recipe for steel hulls");

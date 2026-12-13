@@ -1,0 +1,137 @@
+/**
+ * The reactor and its generators (`heat.ts`, `content/reactor.ts`): a burning reactor's heat is power only where a
+ * generator beside it takes it; each burning reactor beside it adds as much again; one whose heat nobody takes runs
+ * hot and waits with its rod, and is no neighbour's; each rod leaves a spent rod, and one full of them begins no
+ * other. All on a yard as it reads back.
+ */
+import { describe, expect, test } from "bun:test";
+
+import * as F from "../src/index.ts";
+import { KIT } from "../src/wire.ts";
+import { designYard } from "./designed.ts";
+
+/** A yard with every goal below tier 10 done, the reactor's research too, and pylons from the depot along row 14. */
+function reactorYard(): F.Yard {
+  const y = designYard(10);
+  for (const x of [35, 27, 19, 11]) {
+    const did = F.build(y, F.kind("pylon"), x, 14, 0, Infinity, {});
+    if (!did.ok) throw new Error(did.why);
+  }
+  return y;
+}
+
+/** Builds a piece for nothing, or throws why not. */
+function put(y: F.Yard, kind: "reactor" | "generator", x: number, z: number, d: number): number {
+  const did = F.build(y, F.kind(kind), x, z, d as F.Dir, Infinity, {});
+  if (!did.ok) throw new Error(`${kind} at ${x}, ${z}: ${did.why}`);
+  return F.at(y, x, z);
+}
+
+/** Puts fuel rods into a reactor's row. */
+const fuel = (y: F.Yard, i: number, rods: number): void => {
+  for (let k = 0; k < rods; k++) F.put(y.holders, F.holderOf(y, i), F.ROD);
+};
+const run = (y: F.Yard, ticks: number): void => {
+  for (let t = 0; t < ticks; t++) F.step(y);
+};
+/** What each generator gave on the last tick, in power. */
+const gives = (y: F.Yard, ...at: number[]): number[] => at.map((i) => F.generatorGives(KIT, y, i));
+const line = (y: F.Yard, i: number): string | undefined => F.status(y, i)?.line;
+
+describe("a reactor", () => {
+  test("burns a rod for 3 minutes, its heat power only by the generator beside it: 1,000 a tick", () => {
+    const y = reactorYard();
+    const r = put(y, "reactor", 10, 10, 0);
+    // A generator 2 by 3 against its east side.
+    const g = put(y, "generator", 12, 10, 1);
+    fuel(y, r, 3);
+    run(y, 10);
+    expect([gives(y, g), line(y, r), line(y, g)]).toEqual([
+      [1000],
+      "Burning a fuel rod. 2 rods wait.",
+      "Making 1,000 power.",
+    ]);
+    // A rod lasts 1,800 ticks: then a spent rod waits at its front, and it takes the next.
+    run(y, F.REACTOR_INFO.rodTicks - 9);
+    const h = y.holders;
+    const row = F.holderOf(y, r);
+    expect([F.spentAt(KIT, y, row), F.held(h, row, F.ROD), h.work[row]]).toEqual([1, 1, F.REACTOR_INFO.rodTicks - 1]);
+  });
+
+  test("with a burning reactor beside it makes twice the heat a rod: two side by side, each with two generators, 4,000", () => {
+    const y = reactorYard();
+    const [a, b] = [put(y, "reactor", 10, 10, 0), put(y, "reactor", 13, 10, 0)];
+    const g = [
+      put(y, "generator", 7, 10, 1),
+      put(y, "generator", 10, 7, 0),
+      put(y, "generator", 15, 10, 1),
+      put(y, "generator", 13, 7, 0),
+    ];
+    fuel(y, a, 1);
+    fuel(y, b, 1);
+    run(y, 10);
+    const total = gives(y, ...g).reduce((s, v) => s + v, 0);
+    expect(total).toBe(4000);
+  });
+
+  test("runs hot where nobody takes its heat, and waits with its rod: no neighbour of one that does", () => {
+    const y = reactorYard();
+    const hot = put(y, "reactor", 10, 10, 0);
+    const cool = put(y, "reactor", 13, 10, 0);
+    const g = put(y, "generator", 15, 10, 1);
+    fuel(y, hot, 1);
+    fuel(y, cool, 1);
+    // Heat builds in the one with no generator until it is full, and its rod waits.
+    run(y, 200);
+    const row = F.holderOf(y, hot);
+    const burnt = F.REACTOR_INFO.rodTicks - (y.holders.work[row] ?? 0);
+    run(y, 100);
+    expect([F.REACTOR_INFO.rodTicks - (y.holders.work[row] ?? 0), line(y, hot)]).toEqual([
+      burnt,
+      "Running hot: no generator takes its heat.",
+    ]);
+    // Its neighbour burns alone: its generator takes 1,000 a tick, and it is not running hot.
+    expect([gives(y, g), line(y, cool)]).toEqual([[1000], "Burning a fuel rod."]);
+  });
+
+  test("begins no rod while it holds two spent rods, and says so", () => {
+    const y = reactorYard();
+    const r = put(y, "reactor", 10, 10, 0);
+    const g = put(y, "generator", 12, 10, 1);
+    fuel(y, r, 3);
+    run(y, 2 * F.REACTOR_INFO.rodTicks + 5);
+    expect([line(y, r), gives(y, g), F.held(y.holders, F.holderOf(y, r), F.ROD)]).toEqual([
+      "Full of spent rods: nothing takes them.",
+      [0],
+      1,
+    ]);
+  });
+
+  test("hands its spent rods out of its front onto a belt, and burns on: three rods, all burnt", () => {
+    const y = reactorYard();
+    const r = put(y, "reactor", 10, 10, 0);
+    const g = put(y, "generator", 7, 10, 1);
+    for (let x = 12; x <= 16; x++) F.build(y, F.BELT, x, 10, 0, Infinity, {});
+    fuel(y, r, 3);
+    run(y, 3 * F.REACTOR_INFO.rodTicks + 10);
+    const row = F.holderOf(y, r);
+    const onBelt = [12, 13, 14, 15, 16].filter((x) => y.item[F.at(y, x, 10)] === F.SPENT).length;
+    expect([F.spentAt(KIT, y, row), onBelt, line(y, r), gives(y, g)]).toEqual([0, 3, "Cold: no fuel rods.", [0]]);
+  });
+
+  test("reads back as it stood, mid-burn, hot and with spent rods waiting, and runs on alike", () => {
+    const y = reactorYard();
+    const [a, b] = [put(y, "reactor", 10, 10, 0), put(y, "reactor", 13, 10, 0)];
+    put(y, "generator", 15, 10, 1);
+    fuel(y, a, 4);
+    fuel(y, b, 4);
+    run(y, F.REACTOR_INFO.rodTicks + 300);
+    const text = F.encode(y);
+    const back = F.decode(text, y.land);
+    if (!back) throw new Error("does not read back");
+    expect([F.check(back), F.encode(back)]).toEqual([F.check(y), text]);
+    run(y, 500);
+    run(back, 500);
+    expect(F.check(back)).toBe(F.check(y));
+  });
+});

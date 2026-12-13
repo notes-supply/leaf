@@ -6,6 +6,7 @@ import { GRADE_4_RESEARCH } from "./grade4.ts";
 import type { Wants } from "./items.ts";
 import { LINE_RESEARCH } from "./lines.ts";
 import type { Unlocks } from "./nodes.ts";
+import { REACTOR_RESEARCH } from "./reactor.ts";
 import { SMELTING_RESEARCH } from "./smelting.ts";
 import { TIER_7_RESEARCH } from "./tier7.ts";
 import { TIER_8_LATE_RESEARCH, TIER_8_RESEARCH } from "./tier8.ts";
@@ -423,4 +424,6 @@ export const RESEARCH: readonly ResearchInfo[] = [
     needs: ["starfolio"],
     unlocks: { overclock: true, slots: 12 },
   },
+  // The reactor (`reactor.ts`), last for the same reason.
+  ...REACTOR_RESEARCH,
 ];

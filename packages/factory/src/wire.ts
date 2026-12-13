@@ -14,6 +14,8 @@ import { boxRun } from "./boxes.ts";
 import { BURNS } from "./burns.ts";
 import { clockAt, drawOf, givesAt } from "./clocks.ts";
 import { BUFFER } from "./content/machines.ts";
+import { REACTOR_INFO } from "./content/reactor.ts";
+import { heatGiven, heatOf } from "./heat.ts";
 import { alight } from "./kinds/burner.ts";
 import { keep } from "./kinds/holder.ts";
 import type { Kit } from "./kinds/kit.ts";
@@ -50,6 +52,7 @@ import {
   FIXED,
   FOLIOS,
   GATHERING,
+  GENERATOR,
   givenWorth,
   givesTwo,
   GOALS,
@@ -78,12 +81,15 @@ import {
   placeAfter,
   places,
   POWER,
+  REACTOR,
   RECIPE,
   recipesFor,
   RESEARCH_WORTH,
+  ROD,
   SINKS,
   SPAN_MOST,
   SPANS,
+  SPENT,
   SPLITTER,
   TIMES_MOST,
   timesOf,
@@ -511,6 +517,8 @@ export function rewire(y: Yard): Wire {
   const clocked: number[] = [];
   const fired: number[] = [];
   const gives: number[] = [];
+  const reactors: number[] = [];
+  const generators: number[] = [];
   // Power in thousandths: a piece draws its kind's power once for each power its grade draws (`drawnAt`), on its clock's curve (`drawOf`).
   let steady = y.open.depot * POWER;
   let demand = 0;
@@ -522,7 +530,9 @@ export function rewire(y: Yard): Wire {
     if ((y.part[i] === 0 ? lit[i] : litBig(y, lit, i)) !== 1) continue;
     const c = clockAt(y.holders, holderOf(y, i));
     const burns = BURNS[k];
-    if (r.work !== null) {
+    if (k === REACTOR) reactors.push(i);
+    else if (k === GENERATOR) generators.push(i);
+    else if (r.work !== null) {
       work.push(i);
       (c ? clocked : plain).push(i);
       demand += drawOf(y, i);
@@ -560,6 +570,7 @@ export function rewire(y: Yard): Wire {
     allowsRecipe: allowedRecipes(recipes, ITEM_COUNT),
     steady,
     demand,
+    heat: heatOf(y, reactors, generators),
     waiting: new Uint8Array(n),
     waitingFrom: y.rev,
     phase: 0,
@@ -567,7 +578,7 @@ export function rewire(y: Yard): Wire {
   y.wire = wire;
   y.demand = demand;
   const { paced } = wire;
-  y.supply = steady + burningNow(y, paced.burners);
+  y.supply = steady + burningNow(y, paced.burners) + heatGiven(y, wire.heat);
   for (let b = 0; b < paced.fired.length; b++) if (paced.gave[b] === 1) y.supply += paced.gives[b] ?? 0;
   return wire;
 }
@@ -721,6 +732,9 @@ export const KIT: Kit = {
   rocketSet,
   FIRST_ROCKET,
   PAD_HOLDS,
+  REACTOR_INFO,
+  ROD,
+  SPENT,
   toBeat,
   whole,
   // The yard's reads and writes.

@@ -8,6 +8,7 @@ import type * as Beat from "../beat.ts";
 import type * as Boxes from "../boxes.ts";
 import type * as Burning from "../burns.ts";
 import type * as Clocks from "../clocks.ts";
+import type * as Reactor from "../content/reactor.ts";
 import type * as Land from "../land.ts";
 import type * as Launch from "../launch.ts";
 import type * as Orders from "../orders.ts";
@@ -87,6 +88,10 @@ export interface Kit {
   readonly rocketSet: typeof Launch.rocketSet;
   readonly FIRST_ROCKET: typeof Launch.FIRST_ROCKET;
   readonly PAD_HOLDS: typeof Launch.PAD_HOLDS;
+  /** The reactor's numbers, and what it burns and leaves (`content/reactor.ts`). */
+  readonly REACTOR_INFO: typeof Reactor.REACTOR_INFO;
+  readonly ROD: typeof Tables.ROD;
+  readonly SPENT: typeof Tables.SPENT;
   /** Ticks to the yard's next beat, from its tick alone (`beat.ts`). */
   readonly toBeat: typeof Beat.toBeat;
   readonly whole: (v: unknown, most: number) => number | null;

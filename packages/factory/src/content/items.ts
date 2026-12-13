@@ -142,6 +142,9 @@ export const ITEMS = [
   "coal20",
   "coal30",
   "coal40",
+  // The reactor's (`reactor.ts`), after every load so that no thing's number moves.
+  "rod",
+  "spent",
 ] as const;
 export type ItemName = (typeof ITEMS)[number];
 
@@ -274,6 +277,10 @@ const OWN: Record<Exclude<ItemName, LoadName>, ItemInfo> = {
   steelfolio: { name: "Steel folio", many: "Steel folios", step: 4, worth: 76, folio: true },
   // Tier 10, the long road (`tier10.ts`): about 0.1 Coins for each tick of work in it, past tier 9's 0.09.
   steelhull: { name: "Steel hull", many: "steel hulls", step: 4, worth: 60 },
+  // The reactor (`reactor.ts`): a fuel rod, which it burns for heat, and the spent rod each leaves, which the town buys
+  // back for a little and the board never asks for. A spent rod's work is the rod's (`workOf` cannot see a reactor's).
+  rod: { name: "Fuel rod", many: "fuel rods", step: 3, worth: 74 },
+  spent: { name: "Spent rod", many: "spent rods", step: 4, worth: 8, noAsk: true, work: 820 },
 };
 
 /**

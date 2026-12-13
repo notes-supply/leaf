@@ -16,4 +16,4 @@ yard foundry | tier 9, 97 pieces, 145 goals done, 22127 delivered, 1795174 Coins
 yard foundry without slag | tier 9, 96 pieces, 145 goals done, 21980 delivered, 1792851 Coins earned, 0 in the till | start e82a0bf0aab2 end c66d0133336b
 yard smelting | tier 9, 45 pieces, 143 goals done, 10100 delivered, 1651360 Coins earned, 0 in the till | start 96cadc3c04d6 end 4f672c595fbf
 yard smelting into the depot | tier 9, 49 pieces, 143 goals done, 10103 delivered, 1651360 Coins earned, 0 in the till | start 8d1d98f8e8ed end e9536a8eb067
-yard long road | tier 10, 63 pieces, 162 goals done, 3009 delivered, 3166040 Coins earned, 0 in the till | start 04f7043db349 end dba07c2a99a5
+yard long road | tier 10, 63 pieces, 163 goals done, 3009 delivered, 3166040 Coins earned, 0 in the till | start c74cea3f9cf7 end 22c5e5d95002
