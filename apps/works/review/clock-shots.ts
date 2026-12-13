@@ -2,14 +2,18 @@
  * Pictures of the Clock section on the page's own cards (`review/clock.ts`: a small yard of the page's
  * own, told it may set clocks), with what it shows checked at each step, in Chromium and in Firefox:
  *
- *     bun apps/works/review/clock-shots.ts <out-dir> [chromium|firefox]
+ *     bun apps/works/review/clock-shots.ts <out-dir> [chromium|firefox] [taps]
  *
- * It builds the page, serves it on this machine, and plays one plan at 360, 412 and 1440 pixels
+ * It builds the page, serves it on this machine, and plays one plan at 360, 412, 1440 and 1920 pixels
  * wide: a mill's card and the clock's own, pressed for from it; a workshop's, a boiler's and a gatherer's; five mills marked; a change refused
  * for slots; under 100% locked; a drag held, a sum typed, a field typed in while the yard ticks,
- * copies; and the yard as every player's is today, with none of it. Chromium is driven by the kit's
- * driver (`packages/kit/tools/drive.ts`), Firefox over WebDriver BiDi here, headless. Pictures land
- * in `<out-dir>/<browser>/ui-<width>-<name>.png`.
+ * copies; Match on a starved mill, a blocked gatherer and an area; and the yard as every player's is
+ * today, with none of it. Chromium is driven by the kit's driver (`packages/kit/tools/drive.ts`),
+ * Firefox over WebDriver BiDi here, headless. Pictures land in `<out-dir>/<browser>/ui-<width>-<name>.png`.
+ *
+ * With `taps`, no pictures: ten times at 360 wide, a drag of the slider let go and a field tapped
+ * straight after, each a little later than the last, and whether the field took the keyboard (a tap
+ * that once did not, in Firefox).
  */
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
@@ -17,8 +21,8 @@ import { join, resolve } from "node:path";
 type Step = readonly unknown[];
 type Checked = Step | readonly [Step, string];
 
-const [outArg = "", only = ""] = process.argv.slice(2);
-if (outArg === "") throw new Error("Usage: bun apps/works/review/clock-shots.ts <out-dir> [chromium|firefox]");
+const [outArg = "", only = "", mode = ""] = process.argv.slice(2);
+if (outArg === "") throw new Error("Usage: bun apps/works/review/clock-shots.ts <out-dir> [chromium|firefox] [taps]");
 const out = resolve(outArg);
 const app = resolve(import.meta.dir, "..");
 const repo = resolve(app, "..", "..");
@@ -49,6 +53,7 @@ const WIDTHS = [
   [360, 800],
   [412, 915],
   [1440, 900],
+  [1920, 1080],
 ] as const;
 
 function planAt(w: number, h: number): Checked[] {
@@ -173,6 +178,67 @@ function planAt(w: number, h: number): Checked[] {
       `150 | 75 | 75 ; 5.1 1 3 of 6 ; peg 150 ; pips used,free,free ; plain ; clocks 1/1,3/2,1/1,1/1 five 1/1,1/1,1/1,1/1,1/1`,
     ],
     shot("copies"),
+    // Match. A mill asking 50 a minute of a gatherer that gathers 40 waits a fifth of its ticks: one press sets it to 80%.
+    ...stage({ slots: 6 }),
+    does("clock.run(300)"),
+    ...card("mill", "match-starved"),
+    does("clock.run(60)"),
+    [["eval", "clock.match()"], "Match on"],
+    [["eval", "clock.fields()"], "100 | 50 | 50"],
+    shot("match-starved-before"),
+    ["tapAt", "clock.middle('#clock-match')"],
+    ["wait", 200],
+    [["eval", "clock.fields() + ' ; ' + clock.clocks()"], "80 | 40 | 40 ; 1/1,4/5,1/1,1/1,1/1"],
+    [["eval", "clock.match()"], "Match off: Still counting what arrives and what is taken"],
+    shot("match-starved-after"),
+    // A minute on it has not waited once: nothing to set, and pressed, it says so on the line.
+    does("clock.run(620)"),
+    [["eval", "clock.match()"], "Match off: It did not wait in the last minute"],
+    ["tapAt", "clock.middle('#clock-match')"],
+    ["wait", 150],
+    [["eval", "clock.line().split(' [')[0]"], "It did not wait in the last minute."],
+    // The line keeps what it said for 2.6 seconds: waited out, so the pictures after are of their own moment.
+    ["wait", 2700],
+    // One press is one Undo.
+    [["eval", "clock.undo()"], "1/1,1/1,1/1,1/1,1/1"],
+    // A gatherer whose mill takes 25 a minute of its 40 stands with its thing in hand: one press sets it to 62.5%.
+    [["eval", "clock.set('mill', 1, 2)"], "1/2"],
+    does("clock.run(300)"),
+    ...card("gatherer", "match-blocked"),
+    does("clock.run(100)"),
+    [["eval", "clock.match()"], "Match on"],
+    [["eval", "clock.fields()"], "100 | 40"],
+    shot("match-blocked-before"),
+    ["tapAt", "clock.middle('#clock-match')"],
+    ["wait", 200],
+    [["eval", "clock.fields() + ' ; ' + clock.clocks()"], "62.5 | 25 ; 5/8,1/2,1/1,1/1,1/1"],
+    shot("match-blocked-after"),
+    // An area: each piece that waited to what it did, the rest left, in one command and so one Undo.
+    ...stage({ slots: 6 }),
+    does("clock.run(300)"),
+    does(`clock.area(6, 6, 8, 14, ${touch})`),
+    ["wait", 250],
+    does("clock.run(100)"),
+    [["eval", "clock.match()"], "Match on"],
+    ["tapAt", "clock.middle('#clock-match')"],
+    ["wait", 200],
+    [["eval", "clock.clocks()"], "1/1,4/5,1/1,1/1,3/4"],
+    shot("match-area-after"),
+    [["eval", "clock.undo()"], "1/1,1/1,1/1,1/1,1/1"],
+    // Five mills with nothing to saw: nothing arrived and nothing was taken.
+    ...marked,
+    does("clock.run(620)"),
+    [["eval", "clock.match()"], "Match off: Nothing arrived and nothing was taken in the last minute"],
+    // A field entered and not typed in since says the clock an Undo put back, not what was typed before it.
+    ...stage({ slots: 6 }),
+    ...card("mill", "undone"),
+    ...typeIn(0, "75"),
+    ["key", "Enter"],
+    ["wait", 150],
+    [["eval", "clock.clocks()"], "1/1,3/4,1/1,1/1,1/1"],
+    [["eval", "clock.undo()"], "1/1,1/1,1/1,1/1,1/1"],
+    [["eval", "document.getElementById('clock-percent').value"], "100"],
+    ["key", "Escape"],
     // The yard as every player's is today: no section on a card, and no Clock on the line.
     ...stage({ dark: true }),
     ...card("mill", "dark-mill"),
@@ -189,7 +255,32 @@ const READY: Step = [
   "eval",
   `new Promise((ready, never) => { const began = Date.now(); const t = setInterval(() => { if (window.clock && window.works) { clearInterval(t); ready(0); } else if (window.clockFault || Date.now() - began > 20000) { clearInterval(t); never(new Error("the review page did not open: " + (window.clockFault ?? "nothing said"))); } }, 50); })`,
 ];
-const plan: Checked[] = [READY, ...WIDTHS.flatMap(([w, h]) => planAt(w, h))];
+/** Ten times on a phone: the slider dragged and let go, and the planks' field tapped so many milliseconds after; what has the keyboard then. */
+function tapsPlan(): Checked[] {
+  const focused =
+    "(() => { const a = document.activeElement; return a === document.querySelectorAll('.clk-field')[2] ? 'the field' : (a?.tagName ?? 'nothing') + '.' + (a?.className ?? ''); })()";
+  return [
+    ["size", 360, 800],
+    ["wait", 400],
+    ...Array.from({ length: 10 }, (_, k): Checked[] => [
+      does("clock.stage({ slots: 6 })"),
+      ["wait", 150],
+      ["move", 2, 2],
+      does('clock.card("mill", true)'),
+      ["wait", 250],
+      does("clock.open()"),
+      ["wait", 250],
+      ...dragTo(100, 120, 137),
+      ["upAt", "clock.at(137)"],
+      ["wait", 20 * k],
+      ["tapAt", "clock.field(2)"],
+      ["wait", 80],
+      [["eval", focused], "the field"],
+    ]).flat(),
+  ];
+}
+
+const plan: Checked[] = [READY, ...(mode === "taps" ? tapsPlan() : WIDTHS.flatMap(([w, h]) => planAt(w, h)))];
 const isChecked = (p: Checked): p is readonly [Step, string] => typeof p[1] === "string" && Array.isArray(p[0]);
 const steps = plan.map((p) => (isChecked(p) ? p[0] : p));
 const expected = plan.flatMap((p) => (isChecked(p) ? [p[1]] : []));

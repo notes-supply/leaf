@@ -25,7 +25,17 @@ import {
 } from "./build.ts";
 import { clearRefusal, handClearing, stopClearing, takeClearing } from "./clearing.ts";
 import { CLEAR_LINE } from "./clearline.ts";
-import { asClock, type Clock, clockIn, clocksRefusal, placeClocks, setClocks } from "./clocks.ts";
+import {
+  asClock,
+  type Clock,
+  clockIn,
+  clocksRefusal,
+  eachOn,
+  eachRefusal,
+  placeClocks,
+  setClocks,
+  setEach,
+} from "./clocks.ts";
 import { STAND_MOST } from "./content/machines.ts";
 import { CRATE_COMMANDS, type CrateCarries } from "./crates.ts";
 import { type Did, done, doneUnless, payIn, priced, refunded, spent, type Turned } from "./did.ts";
@@ -91,6 +101,7 @@ import {
   kindName,
   kindNamed,
   type Lock,
+  locked,
   MILLI,
   type Plot,
   TINTS,
@@ -128,6 +139,12 @@ interface Carries extends SorterCarries, CrateCarries, PrintCarries, TrackCarrie
    * in its lowest terms (`clocks.ts`): all of them or none.
    */
   clock: { readonly tiles: readonly number[]; readonly n: number; readonly d: number };
+  /**
+   * Sets pieces each to a clock of its own: the piece on `tiles[k]` to `each[k]` (a card's Match on a
+   * selection, each piece to what it did). Every tile a piece with a clock, no piece twice; all of
+   * them or none, by the clock command's rule (`clocks.ts`).
+   */
+  clocks: { readonly tiles: readonly number[]; readonly each: readonly Clock[] };
   /** `onto`: the stroke this adds to, by its first command's id: the newest entry (`history.ts`). */
   paint: At & { readonly tint: number; readonly onto?: string };
   /** `was`: for a launch pad, the rocket its card showed it set to, by what it counts as (`kinds/launchpad.ts`). */
@@ -360,6 +377,26 @@ export const COMMANDS: { readonly [D in Name]: Spec<D> } = {
     },
     write: (a) => ({ tiles: tilesOnWire(a.tiles), n: a.n, d: a.d }),
     act: (y, a, _coins, no) => doneUnless(clocksRefusal(y, a.tiles, a), no, () => setClocks(y, a.tiles, a)),
+  },
+  clocks: {
+    refused: "cannot_clock",
+    // Below 100% first, as the clock command asks; where some are above it too, that is asked as it is done.
+    lock: (a) =>
+      a.each.some((c) => c.n < c.d) ? { underclock: true } : a.each.some((c) => c.n > c.d) ? { overclock: true } : null,
+    read: (v, f) => {
+      const each = Array.isArray(v.each) ? v.each.map(clockIn) : [];
+      const clocks = each.filter((c) => c !== null);
+      return f.tiles && clocks.length === each.length && each.length === f.tiles.length && each.length > 0
+        ? { do: "clocks", tiles: f.tiles, each: clocks }
+        : null;
+    },
+    write: (a) => ({ tiles: tilesOnWire(a.tiles), each: a.each.map((c) => ({ n: c.n, d: c.d })) }),
+    act: (y, a, _coins, no) => {
+      const asked = eachOn(y, a.tiles, a.each);
+      if (!asked) return no("There is nothing here with a clock");
+      const above = a.each.some((c) => c.n > c.d) ? locked(y.open, { overclock: true }) : null;
+      return doneUnless(above ?? eachRefusal(y, asked), no, () => setEach(y, asked));
+    },
   },
   paint: {
     refused: "nothing_to_paint",

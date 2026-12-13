@@ -10,6 +10,7 @@ import {
   floor,
   HOLDS,
   judge,
+  matching,
   pointed,
   reach,
   reading,
@@ -29,6 +30,7 @@ const piece = (clock: Ratio, over: Partial<Clocked> = {}): Clocked => ({
   draws: (c) => (4 * c.n) / c.d,
   gives: null,
   worked: 1,
+  match: { is: "even" },
   ...over,
 });
 
@@ -48,6 +50,8 @@ function view(pieces: readonly Clocked[], free: number, locked: { under?: boolea
     refusal,
     refuse: () => undefined,
     set: null,
+    refusalEach: () => null,
+    setEach: null,
   };
 }
 
@@ -148,4 +152,16 @@ test("a step from between two whole percents goes to the next whole one that way
   expect(stepped(ratio(100, 3), -1)).toBe(33);
   expect(stepped(ratio(100), 10)).toBe(110);
   expect(stepped(ratio(100), -10)).toBe(90);
+});
+
+test("Match sets each piece that waited to what it did and leaves the rest; with none to set it says which reason is nearest", () => {
+  const waited = piece(ratio(100), { match: { is: "to", clock: ratio(80) } });
+  const steady = piece(ratio(150), { match: { is: "even" } });
+  // One already at what it did is left as it is, as one that never waited is.
+  const there = piece(ratio(200, 3), { match: { is: "to", clock: ratio(200, 3) } });
+  expect(matching(view([waited, steady, there], 6))).toEqual({ is: "to", clocks: [{ n: 4, d: 5 }, null, null] });
+  expect(matching(view([steady, there], 6))).toEqual({ is: "even" });
+  expect(matching(view([steady, piece(ratio(100), { match: { is: "counting" } })], 6))).toEqual({ is: "counting" });
+  expect(matching(view([piece(ratio(100), { match: { is: "none" } })], 6))).toEqual({ is: "none" });
+  expect(matching(view([steady, piece(ratio(100), { match: { is: "none" } })], 6))).toEqual({ is: "even" });
 });

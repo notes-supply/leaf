@@ -18,6 +18,7 @@ import {
   counts,
   drawAt,
   drawnAt,
+  eachRefusal,
   flowAtFull,
   GATHERING,
   givesAt,
@@ -32,6 +33,7 @@ import {
 
 import { itemRef, nodeRef } from "../ui/refs.ts";
 import { type Clocked, type ClockView, FULL, type Gate, type Rate } from "./clock.ts";
+import type { Counted } from "./counted.ts";
 import { type Ratio, ratio } from "./ratio.ts";
 
 /** The share of its grade's pace the piece on a tile runs at, as the rules hold its clock: 1 with none. */
@@ -72,8 +74,8 @@ const ratesOf = (label: string, of: Counts): Rate[] =>
     perMinute: fraction(of[n] ?? 0),
   }));
 
-/** The piece on its own tile `i`, as the section counts it. `worked`: how much of the last minute it worked, where that is counted. */
-function clocked(y: Yard, i: number, worked: number | null): Clocked {
+/** The piece on its own tile `i`, as the section counts it, with what is counted of its last minute. */
+function clocked(y: Yard, i: number, counted: Counted): Clocked {
   const k = y.kind[i] ?? NONE;
   const [made, needed] = [counts(), counts()];
   flowAtFull(y, i, made, needed);
@@ -84,7 +86,8 @@ function clocked(y: Yard, i: number, worked: number | null): Clocked {
     rates: [...ratesOf(burns ? "Burns" : "Takes", needed), ...ratesOf(k === GATHERING ? "Gathers" : "Makes", made)],
     draws: base > 0 ? (c) => drawAt(base, c) / POWER : null,
     gives: burns ? (c) => givesAt(burns.gives, c) / POWER : null,
-    worked,
+    worked: counted.worked,
+    match: counted.match,
   };
 }
 
@@ -95,28 +98,39 @@ function gate(open: boolean, flag: "underclock" | "overclock"): Gate {
   return { open: false, by: by === null ? null : nodeRef(by) };
 }
 
-/** What the page does for the section: sets a clock on some tiles, and says why something was refused. */
+/** What the page does for the section: sets a clock on some tiles, or each of some pieces its own (a piece's own tile and its clock), and says why something was refused. */
 export interface ClockHands {
   readonly set: (tiles: readonly number[], c: Clock) => void;
+  readonly setEach: (sets: readonly (readonly [number, Clock])[]) => void;
   readonly refuse: (why: string) => void;
 }
 
 /**
  * The clocks of the pieces on some tiles, or null where none of them has one or the yard may set
- * none. `worked` gives how much of the last minute a piece worked, by its own tile. With no hands
+ * none. `counted` gives what is counted of a piece's last minute, by its own tile. With no hands
  * (`null`), nothing may be set.
  */
 export function clockView(
   y: Yard,
   tiles: readonly number[],
-  worked: (i: number) => number | null,
+  counted: (i: number) => Counted,
   hands: ClockHands | null,
 ): ClockView | null {
   const own = mayClock(y) ? clockedOn(y, tiles) : [];
   if (own.length === 0) return null;
   const h = y.holders;
+  /** The pieces given a clock of their own, each with it, by its own tile. */
+  const sets = (clocks: readonly (Clock | null)[]): [number, Clock][] =>
+    own.flatMap((i, k): [number, Clock][] => {
+      const c = clocks[k];
+      return c ? [[i, c]] : [];
+    });
+  /** Each side of 100% some clock is on, asked of the yard as the command asks it: below first. */
+  const lockedFor = (clocks: readonly Clock[]): string | null =>
+    (clocks.some((c) => c.n < c.d) ? locked(y.open, { underclock: true }) : null) ??
+    (clocks.some((c) => c.n > c.d) ? locked(y.open, { overclock: true }) : null);
   return {
-    pieces: own.map((i) => clocked(y, i, worked(i))),
+    pieces: own.map((i) => clocked(y, i, counted(i))),
     slots: { free: Math.max(0, y.open.slots - slotsUsed(y)), of: y.open.slots },
     under: gate(y.open.underclock, "underclock"),
     above: gate(y.open.overclock, "overclock"),
@@ -126,5 +140,10 @@ export function clockView(
       (own.every((i) => sameClock(clockAt(h, holderOf(y, i)), c)) ? null : clocksRefusal(y, own, c)),
     refuse: hands?.refuse ?? (() => undefined),
     set: hands ? (c) => hands.set(own, c) : null,
+    refusalEach: (clocks) => {
+      const asked = sets(clocks);
+      return lockedFor(asked.map(([, c]) => c)) ?? eachRefusal(y, asked);
+    },
+    setEach: hands ? (clocks) => hands.setEach(sets(clocks)) : null,
   };
 }

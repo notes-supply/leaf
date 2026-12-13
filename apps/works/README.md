@@ -58,7 +58,7 @@ test` over several files stops at once and says so; one file alone runs as it is
 | endless research (tier 10), on Research     | `ui/tracks.ts`; a launch pad's rockets in `kinds/launchpad.ts`                     |
 | the yard's sheet: map, trouble, makes/needs | `ui/views.ts`, `ui/table.ts`, `trouble.ts`, `walk.ts`, `flows.ts`, `arrivals.ts`   |
 | numbers a minute on a card                  | `ui/numbers.ts`                                                                    |
-| a piece's clock: its card, and the section  | `clock/section.ts`, `clock/view.ts` (a yard's clocks), `ui/clocks.ts` (the mount)  |
+| a piece's clock: its card, section, Match   | `clock/section.ts`, `clock/match.ts`, `clock/view.ts`, `ui/clocks.ts` (the mount)  |
 | lessons and nudges                          | `teach.ts` (`nudge`, and `stepLessons` for when one is taken)                      |
 | Fika: the questions, answers, Show me       | `guide/asks.ts` (each question and its answer), `guide/cat.ts` (where it sits)     |
 | moments, walkers, sparks, sounds            | `events.ts`, `actors.ts`, `fx.ts`, `sound.ts`                                      |
@@ -292,11 +292,11 @@ bun apps/works/review/pair.ts <left> <right>        # a tier-2 pair: the same vi
   borders, signs and a clearing on them.
 - `review/sheet-page.ts`: the art laid out with names (`?sheet=machines`, `items`, `grades`).
 - `review/clock.ts`: the Clock section on the page's own cards (`src/clock/`, mounted by
-  `ui/clocks.ts`), on a small yard of the page's own (`test/clock-yard.ts`) that the review alone
-  tells it may set clocks: no goal gives a yard that yet, so no player's card shows it.
-  `bun review/clock-shots.ts <out-dir> [chromium|firefox]` builds it, plays one plan on it at 360, 412
-  and 1440 pixels wide in both browsers, checks what the section shows at each step, and leaves the
-  pictures.
+  `ui/clocks.ts`), on a small yard of the page's own (`test/clock-yard.ts`) whose clock the review
+  opens as each picture needs.
+  `bun review/clock-shots.ts <out-dir> [chromium|firefox]` builds it, plays one plan on it at 360, 412,
+  1440 and 1920 pixels wide in both browsers, checks what the section shows at each step, and leaves
+  the pictures.
 - The movement lab: how moving looks, as numbers. A scene (`review/lab.ts`) is what a player does at
   moments of its own clock (keys, a tap, the trap called or sent along stops); it is played on a rig
   at frames of 60 or 144 a second or jittering between 8 and 33 ms, and each frame records the

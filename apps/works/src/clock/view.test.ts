@@ -11,11 +11,12 @@ import * as F from "@sequoia-leaf/factory";
 import { AT, clocking, clockYard } from "../../test/clock-yard.ts";
 import { itemRef, nodeRef } from "../ui/refs.ts";
 import { asRules, type ClockView, reading } from "./clock.ts";
+import type { Counted } from "./counted.ts";
 import { type Ratio, ratio, shown } from "./ratio.ts";
 import { clockShare, clockView, fraction, mayClock } from "./view.ts";
 
 const tile = (y: F.Yard, [x, z]: readonly [number, number]): number => F.at(y, x, z);
-const never = (): null => null;
+const never = (): Counted => ({ worked: null, match: { is: "counting" } });
 /** The view of the pieces on some tiles, which the yard is to have. */
 function viewOf(y: F.Yard, tiles: readonly number[]): ClockView {
   const v = clockView(y, tiles, never, null);
@@ -133,12 +134,38 @@ test("a clock is sent as a share of the piece's own pace, to the pieces with a c
   const sent: string[] = [];
   const hands = {
     set: (tiles: readonly number[], c: F.Clock) => void sent.push(`${tiles.join()} ${c.n}/${c.d}`),
+    setEach: (sets: readonly (readonly [number, F.Clock])[]) =>
+      void sent.push(sets.map(([i, c]) => `${i} ${c.n}/${c.d}`).join(", ")),
     refuse: () => undefined,
   };
   const [mill, belt] = [tile(y, AT.mill), F.at(y, 9, 6)];
   const c = asRules(ratio(100, 3));
   if (c) clockView(y, [belt, mill], never, hands)?.set?.(c);
   expect(sent).toEqual([`${mill} 1/3`]);
+});
+
+test("pieces are each given a clock of their own as one change, by their own tiles, and refused whole in the rules' words", () => {
+  const y = clockYard();
+  clocking(y, { slots: 2 });
+  const sent: string[] = [];
+  const hands = {
+    set: () => undefined,
+    setEach: (sets: readonly (readonly [number, F.Clock])[]) =>
+      void sent.push(sets.map(([i, c]) => `${i} ${c.n}/${c.d}`).join(", ")),
+    refuse: () => undefined,
+  };
+  const five = AT.five.map((at) => tile(y, at));
+  const v = clockView(y, five, never, hands);
+  // The first and the third of the five, each its own; the rest are left as they are.
+  const some = [{ n: 4, d: 5 }, null, { n: 2, d: 3 }, null, null];
+  expect(v?.refusalEach(some)).toBeNull();
+  v?.setEach?.(some);
+  expect(sent).toEqual([`${five[0]} 4/5, ${five[2]} 2/3`]);
+  // Three slots asked of two, in the rules' words; and with a side of 100% locked, that first.
+  const over = [{ n: 2, d: 1 }, { n: 3, d: 2 }, null, null, null];
+  expect(v?.refusalEach(over)).toBe("That uses 3 overclock slots. The yard has 2 free");
+  clocking(y, { under: false, slots: 2 });
+  expect(clockView(y, five, never, hands)?.refusalEach(some)).toBe("Clocks below 100% are not unlocked yet");
 });
 
 test("every rate the rules give is read back as the very fraction it is", () => {

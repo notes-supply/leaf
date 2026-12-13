@@ -18,9 +18,13 @@
  * The slider snaps to whole percents and holds within `HOLD_PX` of its marks. A drag, or a key held,
  * is shown as it goes and sent when it is let go; a double click, or the 100% button, is 100.
  *
- * The section's own element has the id `CLOCK_ID`, and its percent field `PERCENT_ID` (`names.ts`,
- * with the class of the button that opens the clock's own card): the names another module points at
- * it by, which stay as they are whatever the clock is.
+ * Match, at the end of the first group's rule, sets each piece that waited in the last minute to what
+ * it did (`match.ts`), all of them as one change. With nothing to set it stands dimmed with why as
+ * its title, and pressed, says why as any refusal is said.
+ *
+ * The section's own element has the id `CLOCK_ID`, its percent field `PERCENT_ID` and its Match
+ * button `MATCH_ID` (`names.ts`, with the class of the button that opens the clock's own card): the
+ * names another module points at it by, which stay as they are whatever the clock is.
  */
 import { CLOCK_MOST, SLOT_POINTS } from "@sequoia-leaf/factory";
 import { lastVia, thing } from "@sequoia-leaf/kit/card.ts";
@@ -39,6 +43,8 @@ import {
   type Gate,
   HOLDS,
   judge,
+  type Matching,
+  matching,
   MOST_SLOTS,
   pointed,
   reach,
@@ -49,7 +55,7 @@ import {
   stepped,
   used,
 } from "./clock.ts";
-import { CLOCK_ID, PERCENT_ID } from "./names.ts";
+import { CLOCK_ID, MATCH_ID, PERCENT_ID } from "./names.ts";
 import { asNumber, type Ratio, ratio, same, shown, sum, typed } from "./ratio.ts";
 
 /** How near a hold the pointer is held to it, in CSS pixels each side. */
@@ -109,6 +115,13 @@ const shapeOf = (v: ClockView): string =>
     v.set === null,
   ]);
 
+/** Why Match has nothing to set, for one piece or several: said as its title, and on the line when it is pressed. */
+function matchWhy(m: Exclude<Matching, { is: "to" }>, pieces: number): string {
+  if (m.is === "counting") return "Still counting what arrives and what is taken";
+  if (m.is === "none") return "Nothing arrived and nothing was taken in the last minute";
+  return pieces === 1 ? "It did not wait in the last minute" : "None of them waited in the last minute";
+}
+
 /** One side of 100 while it is locked, a row as the others are: the side, and where its number would be, what opens it, by its name behind a lock. Nothing where nothing is said to open it. */
 function lockedRow(label: string, gate: Gate): Node[] {
   if (gate.open || gate.by === null) return [];
@@ -138,6 +151,7 @@ export function clockSection(first: ClockView): ClockSection {
   // ---------- the parts that are always there ----------
 
   const reset = el("button", "k-btn wood sm", { type: "button", text: "100%" });
+  const match = el("button", "k-btn sm clk-match", { type: "button", id: MATCH_ID, text: "Match" });
   const head = el("div", "clk-head", {}, el("div", "k-label", { text: "Clock %" }), reset);
   const groove = el("i", "clk-groove");
   const fill = el("i", "clk-fill");
@@ -366,6 +380,16 @@ export function clockSection(first: ClockView): ClockSection {
   life.on(slide, "keyup", () => s.keyed && letGo(true));
   life.on(slide, "blur", () => s.keyed && letGo(true));
   life.on(reset, "click", () => send(FULL));
+  // Match: each piece that waited to what it did, as one change the yard takes whole or refuses whole; with nothing to set, why.
+  life.on(match, "click", () => {
+    const v = s.view;
+    const m = matching(v);
+    const why = m.is === "to" ? v.refusalEach(m.clocks) : matchWhy(m, v.pieces.length);
+    if (m.is !== "to" || why !== null) return v.refuse(why ?? "");
+    s.draft = null;
+    s.wants = null;
+    v.setEach?.(m.clocks);
+  });
   for (const key of keys.children) {
     // A sign's key leaves the field its focus, and so the keyboard up.
     life.on(key, "mousedown", (e) => e.preventDefault());
@@ -415,8 +439,16 @@ export function clockSection(first: ClockView): ClockSection {
     const cells: Node[] = [head, clockField.input, el("div", "clk-top", {}, slide, keys)];
     let label = "";
     reading(v, null).totals.forEach((t, i) => {
-      // Each group's label says its unit, once for the fields under it.
-      if (t.label !== label) cells.push(el("div", "k-label clk-wide", { text: `${(label = t.label)} ${PER_MINUTE}` }));
+      // Each group's label says its unit, once for the fields under it; Match stands at the end of the first one's rule.
+      if (t.label !== label) {
+        label = t.label;
+        const text = `${label} ${PER_MINUTE}`;
+        cells.push(
+          i === 0
+            ? el("div", "clk-head clk-wide", {}, el("div", "k-label", { text }), match)
+            : el("div", "k-label clk-wide", { text }),
+        );
+      }
       const f = fieldOf(
         own,
         `${t.label} ${PER_MINUTE}`,
@@ -450,9 +482,17 @@ export function clockSection(first: ClockView): ClockSection {
     const clock = s.draft ?? own;
     const r = reading(v, s.draft);
     for (const f of s.fields) {
-      if (f.input === document.activeElement) continue;
       const now = f.says(clock, r);
-      f.input.value = now === null ? "" : shown(now);
+      if (f.input !== document.activeElement) f.input.value = now === null ? "" : shown(now);
+      // The field with the keyboard keeps what is typed in it. Entered and not typed in since, it says
+      // the clock as it now is (an Undo's, a Match's), whole, to be typed over.
+      else if (s.dirty !== f) {
+        const text = now === null ? "" : typed(now);
+        if (f.input.value !== text) {
+          f.input.value = text;
+          f.input.select();
+        }
+      }
     }
     for (const row of read.rows) row(r);
     node.classList.toggle("refused", s.wants !== null);
@@ -461,6 +501,11 @@ export function clockSection(first: ClockView): ClockSection {
     node.classList.toggle("slotless", !v.above.open);
     for (const f of s.fields) f.input.readOnly = !may();
     reset.disabled = !may() || (clock !== null && same(clock, FULL));
+    const m = matching(v);
+    match.hidden = !may();
+    match.classList.toggle("off", m.is !== "to");
+    match.setAttribute("aria-disabled", String(m.is !== "to"));
+    match.title = m.is === "to" ? "" : matchWhy(m, v.pieces.length);
     // The slider: its peg and its gold where the clock is, the stretches it may not go, and a pip for each slot.
     const percent = clock === null ? 100 : asNumber(clock);
     slide.style.setProperty("--at", at(percent));

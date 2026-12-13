@@ -241,9 +241,14 @@ describe("what a visitor is told", () => {
         const handed = ready ? [{ do: "handClearing", plot: F.plotName(F.LAND, ready.plot), start: ready.start }] : [];
         // The board set a tier back, and forward again twenty batches on.
         const backed = batch % 20 === 12 ? [{ do: "boardBack", back: Math.floor(batch / 20) % 2 }] : [];
-        // A machine's clock set where the yard may, to 150% and to 50% by turns.
+        // A machine's clock set where the yard may, to 150% and to 50% by turns: the second by the command that gives each tile its own.
         const clockAt = batch % 20 === 19 && y.open.overclock ? y.kind.findIndex((k) => F.hasClock(k)) : -1;
-        const clocked = clockAt >= 0 ? [{ do: "clock", tiles: [clockAt], n: batch % 40 === 19 ? 3 : 1, d: 2 }] : [];
+        const clocked =
+          clockAt < 0
+            ? []
+            : batch % 40 === 19
+              ? [{ do: "clock", tiles: [clockAt], n: 3, d: 2 }]
+              : [{ do: "clocks", tiles: [clockAt], each: [{ n: 1, d: 2 }] }];
         // A belt line with something on it cleared.
         const riding =
           batch % 20 === 17 ? y.item.findIndex((n, i) => n !== F.NONE && F.carries(y.kind[i] ?? F.NONE)) : -1;
