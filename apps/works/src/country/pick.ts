@@ -1,6 +1,6 @@
 /**
- * A place picked on the map: a town for a loading dock's carts (`sends/offering.ts`), or a free outpost gate to take
- * (`outposts/find.ts`). The view is taken out until your home and every place offered are in sight, and each is marked
+ * A place picked on the map: a town or another yard of yours for a loading dock's carts (`sends/offering.ts`), or a free
+ * outpost gate to take (`outposts/find.ts`). The view is taken out until your home and every place offered are in sight, and each is marked
  * with its name, a cart's time there and back and the goods it is about (`art/town-mark.ts`); other places are as on
  * the plain map. Pointing at a place, tapping it or giving it the keys' focus shows its way, the road from your gate to
  * it along the world's roads in your home's gold, and its card in the map's own dock (`country.ts`), as the use makes
@@ -8,7 +8,7 @@
  * acts as its card's main button does. Back, Escape or an act done puts the view back exactly where it was, its zoom
  * kept as the yard's never the picker's (`keepView`). Shut, nothing here runs: no frame pays for it.
  */
-import { CART_HOLDS, CARTS_FIRST, type Item, roundTrip } from "@sequoia-leaf/factory";
+import { CART_HOLDS, CARTS_FIRST, CARTS_WAIT, type Item, roundTrip, TICK_MS } from "@sequoia-leaf/factory";
 import { layer } from "@sequoia-leaf/kit/dialog.ts";
 import { el, unit } from "@sequoia-leaf/kit/dom.ts";
 import type { Painter } from "@sequoia-leaf/kit/painter.ts";
@@ -39,6 +39,20 @@ export interface PickTown {
   readonly builds: string | null;
 }
 
+/**
+ * Another yard of yours a loading dock can be joined to: its site's number (none: your home) and site, its name ("Home",
+ * "Outpost in Stonehill"), the road between the two yards in tiles (none where Leaf told none), and the cart dock a route
+ * would join there (its tile in that yard), or why there is none ("Build a cart dock there first").
+ */
+export interface PickYard {
+  readonly site: number | null;
+  readonly where: Site;
+  readonly name: string;
+  readonly length: number | null;
+  readonly drop: Pt | null;
+  readonly why: string | null;
+}
+
 /** How many of each good a town's building has been sold, by name, by all members and by you (`GET /v1/game/world/towns`). */
 export interface Built {
   readonly all: Readonly<Record<string, number>>;
@@ -66,6 +80,8 @@ export interface PickPlace {
  */
 export interface PickAsk {
   readonly words: string;
+  /** The site the ways run from: the yard the dock stands in; none, your home. */
+  readonly from?: Site;
   readonly idle: Card | null;
   readonly places: readonly PickPlace[];
   card(p: PickPlace, said: string | null): Card;
@@ -164,16 +180,44 @@ const cardFacts = (t: PickTown): readonly Fact[] => [
   ...CART_FACTS,
 ];
 
+/** A route to another yard of yours, a row each: the time there and back, the road, when its first cart leaves, and the carts. */
+const yardFacts = (y: PickYard): readonly Fact[] =>
+  y.length === null
+    ? CART_FACTS
+    : [
+        ["There and back", timeText(roundTrip(y.length))],
+        ["Road", tilesText(y.length)],
+        ["First cart leaves", timeText((CARTS_WAIT * TICK_MS) / 1000)],
+        ...CART_FACTS,
+      ];
+
+/** Why a route to a yard of yours cannot be joined, if it cannot: no road Leaf told of, or no cart dock free there. */
+const yardWhy = (y: PickYard): string | null => (y.length === null ? "No road joins those two yards" : y.why);
+
+/** A yard of yours as a place to pick: keyed apart from the towns (whose keys are their places, 0 up) by its site. */
+const yardKey = (y: PickYard): number => -1 - y.where.id;
+
 /** Whether the card is docked beside the map (a wide screen, `country.css`) rather than a sheet along the foot. */
 export const docked = (): boolean => innerWidth > 760;
 
+/** What a loading dock's picker offers: the yard it stands in, the towns a cart of yours can reach and your other yards, nearest first, and what a pick does (why not, or null once done). */
+export interface SendOffer {
+  readonly from: Site | undefined;
+  readonly towns: readonly PickTown[];
+  readonly yards: readonly PickYard[];
+  send(t: PickTown): string | null;
+  join(y: PickYard): string | null;
+}
+
 /**
- * The picker for a loading dock's carts: the towns a cart of yours can reach, nearest first, each card its road, time
- * and what its order wants, Send here sending; the send says why not or null once done.
+ * The picker for a loading dock's carts: the towns a cart of yours can reach, each card its road, time and what its
+ * order wants; and your other yards, each card its road, time and when the first cart leaves, or why a route cannot
+ * join there. Send here sends, or joins the dock to the yard's cart dock; either says why not or null once done.
  */
-export function townsAsk(w: World, towns: readonly PickTown[], send: (t: PickTown) => string | null): PickAsk {
-  const of = new Map(towns.map((t) => [t.town, t] as const));
-  const places = towns.flatMap((t): PickPlace[] => {
+export function sendAsk(w: World, o: SendOffer): PickAsk {
+  const towns = new Map(o.towns.map((t) => [t.town, t] as const));
+  const yards = new Map(o.yards.map((y) => [yardKey(y), y] as const));
+  const townPlaces = o.towns.flatMap((t): PickPlace[] => {
     const town = w.towns[t.town];
     if (town === undefined) return [];
     const q = town.square;
@@ -190,33 +234,56 @@ export function townsAsk(w: World, towns: readonly PickTown[], send: (t: PickTow
       },
     ];
   });
+  const yardPlaces = o.yards.map((y): PickPlace => {
+    const s = y.where;
+    const why = yardWhy(y);
+    return {
+      key: yardKey(y),
+      name: y.name,
+      box: { x: s.x, y: s.y, w: s.w, h: s.h },
+      at: { x: s.x + s.w / 2, y: s.y },
+      node: s.node,
+      end: s.gate,
+      mark: { name: y.name, time: y.length === null ? "" : timeText(roundTrip(y.length)), wants: [] },
+      aria: `${y.name}, a yard of yours. ${factWords(yardFacts(y))} ${why === null ? "Enter sends here." : `${why}.`}`,
+      keep: true,
+    };
+  });
+  const what = o.towns.length === 0 ? "a yard of yours" : o.yards.length === 0 ? "a town" : "a town or a yard of yours";
   return {
-    words: PICK_WORDS,
+    words: o.yards.length === 0 ? PICK_WORDS : "Pick where this dock's carts go",
+    ...(o.from === undefined ? {} : { from: o.from }),
     idle: {
-      title: "Send to a town",
+      title: `Send to ${what}`,
       under: "",
-      lines: ["Point at a town to see its road and what it wants."],
+      lines: [`Point at ${what} to see its road${o.towns.length === 0 ? "" : " and what it wants"}.`],
       facts: CART_FACTS,
       said: null,
       question: null,
       buttons: [],
     },
-    places,
+    places: [...townPlaces, ...yardPlaces],
     card: (p, said) => {
-      const t = of.get(p.key);
+      const t = towns.get(p.key);
+      const y = yards.get(p.key);
+      const why = y === undefined ? null : yardWhy(y);
       return {
         title: p.name,
-        under: "",
-        lines: [],
-        facts: t === undefined ? [] : cardFacts(t),
+        under: y === undefined ? "" : "A yard of yours",
+        lines: why === null ? [] : [`${why}.`],
+        facts: t !== undefined ? cardFacts(t) : y !== undefined ? yardFacts(y) : [],
         said,
         question: null,
-        buttons: [{ label: "Send here", does: { send: p.key }, tone: "send" }],
+        buttons: why === null ? [{ label: "Send here", does: { send: p.key }, tone: "send" }] : [],
       };
     },
     act: (p) => {
-      const t = of.get(p.key);
-      return t === undefined ? null : send(t);
+      const t = towns.get(p.key);
+      const y = yards.get(p.key);
+      if (t !== undefined) return o.send(t);
+      if (y === undefined) return null;
+      const why = yardWhy(y);
+      return why === null ? o.join(y) : `${why}.`;
     },
   };
 }
@@ -226,7 +293,7 @@ export function townsAsk(w: World, towns: readonly PickTown[], send: (t: PickTow
  * on this page, no home, no place to pick), and nothing changes.
  */
 export function openPick(ask: PickAsk): boolean {
-  const [w, home, root] = [pickHooks.world(), pickHooks.home(), pickHooks.root()];
+  const [w, home, root] = [pickHooks.world(), ask.from ?? pickHooks.home(), pickHooks.root()];
   if (w === null || home === undefined || root === null || ask.places.length === 0) return false;
   closePick();
   // Your home may have moved since the ways were worked out.
@@ -556,7 +623,7 @@ const cells: number[] = [];
 export function drawWay(p: Painter, toScreen: (x: number, y: number) => Pt, unit: number): void {
   const shown = up.shown === null ? undefined : up.ask?.places[up.shown];
   if (shown === undefined) return;
-  const [w, home] = [pickHooks.world(), pickHooks.home()];
+  const [w, home] = [pickHooks.world(), up.ask?.from ?? pickHooks.home()];
   if (w === null || home === undefined) return;
   const way = wayOf(w, home, shown);
   const v = Math.max(1, Math.round(unit / 2));

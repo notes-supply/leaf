@@ -1,10 +1,15 @@
 import { expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 
-import { create, item } from "@sequoia-leaf/factory";
+import { addOutpost, create, item } from "@sequoia-leaf/factory";
+import { LAND } from "@sequoia-leaf/factory/test/routed.ts";
 import { must } from "@sequoia-leaf/factory/test/yards.ts";
+import { readWorld } from "@sequoia-leaf/world";
 
 import { S } from "../state.ts";
-import { sendsOf } from "./docks.ts";
+import { worldKnown } from "../world-known.ts";
+import { joinsOf, sendsOf } from "./docks.ts";
 
 test("the towns a cart can reach come nearest first, each with its own number, and a town without a road is left out", () => {
   const home = create({ seed: 3, tier: 3 });
@@ -32,4 +37,37 @@ test("each town says what it builds with, where Leaf told it, as many of each", 
     ["Windhill", "girders and turbines"],
     ["Saltby", "hull sections and steel hulls"],
   ]);
+});
+
+test("a dock joins your other yards: each at its first cart dock free, by the road Leaf told, or why not", () => {
+  const world = readWorld(
+    readFileSync(fileURLToPath(import.meta.resolve("@sequoia-leaf/world/data/world.json")), "utf8"),
+  );
+  const [home, gate] = [world.sites.find((s) => s.kind === "home"), world.sites.find((s) => s.kind === "outpost")];
+  if (home === undefined || gate === undefined) throw new Error("no sites");
+  Object.assign(worldKnown, { now: world, mine: home.id });
+  const y = create({ seed: 3, tier: 5 });
+  addOutpost(y, LAND, gate.id);
+  y.towns = { ...y.towns, between: [{ a: null, b: gate.id, length: 900 }] };
+  S.world = y;
+  const [dx, dy] = y.land.depot;
+  must(y, { do: "build", kind: "loading", x: dx + 4, y: dy, dir: 0 });
+  // No cart dock at the outpost yet: listed, saying why.
+  expect(joinsOf(dx + 4, dy)).toEqual({
+    yards: [
+      {
+        site: gate.id,
+        where: gate,
+        name: expect.any(String),
+        length: 900,
+        drop: null,
+        why: "Build a cart dock there first",
+      },
+    ],
+    refused: null,
+  });
+  must(y, { do: "build", kind: "cartdock", x: 30, y: 18, dir: 0, site: gate.id });
+  expect(joinsOf(dx + 4, dy).yards[0]?.drop).toEqual({ x: 30, y: 18 });
+  // Not a loading dock: why, for every yard.
+  expect(joinsOf(dx + 8, dy).refused).toBe("There is no loading dock there.");
 });

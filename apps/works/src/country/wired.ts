@@ -1,6 +1,6 @@
 import { clamp, whole } from "@sequoia-leaf/core";
 import { yardNeeds } from "@sequoia-leaf/country";
-import { ITEM_INFO, itemNamed } from "@sequoia-leaf/factory";
+import { ITEM_INFO, itemNamed, NONE as NOTHING } from "@sequoia-leaf/factory";
 // The country's interface on the Works page, only while Leaf has the world open (hello's `world`) and the painter draws
 // the country (`countryFor`): one view from the yard out to the whole country, presses on it, Leaf's claims, the yard on
 // its home site, the trap's ride and the marks. Shut, `openWorldUi` does nothing and every other function here is a no-op.
@@ -93,7 +93,7 @@ import {
   pickPress,
   pickSend,
   pickShown,
-  townsAsk,
+  sendAsk,
   unpick,
 } from "./pick.ts";
 import { drawRiders, foundersRiding, heardRides, ridersShown } from "./riders.ts";
@@ -717,7 +717,7 @@ export async function openWorldUi(w: World, rebound: () => void, alone: () => vo
     countryMarksMoved(marksMoved(bakedTold.marks, baked));
     bakedTold.marks = baked;
   };
-  sendHooks.pick = (towns, send) => openPick(townsAsk(w, towns, send));
+  sendHooks.pick = (offer) => openPick(sendAsk(w, offer));
   Object.assign(pickHooks, {
     world: () => on.world,
     home: () => (S.visiting ? undefined : w.sites.find((s) => s.id === on.claims.mine)),
@@ -950,6 +950,39 @@ export async function openWorldUi(w: World, rebound: () => void, alone: () => vo
       y: (at.y - cam.y) * cam.scale + innerHeight / 2,
       scale: TILE * S.view.z,
     };
+  });
+  // For a review page: `n` tiles of the yard you build in a piece could go on, nearest its depot and apart: on a plot it
+  // owns, with nothing on, under or beside them (the eight round each clear too), so a script builds where a player could.
+  Reflect.set(globalThis, "worksFreeTiles", (n: number): { x: number; y: number }[] => {
+    const y = S.world;
+    const { w, h, depot } = y.land;
+    const clear = (x: number, z: number): boolean => {
+      const i = z * w + x;
+      const plot = y.land.plots[y.land.plot[i] ?? -1]?.plot;
+      return (
+        x >= 0 &&
+        z >= 0 &&
+        x < w &&
+        z < h &&
+        y.kind[i] === NOTHING &&
+        y.land.deposit[i] === NOTHING &&
+        y.land.water[i] === 0 &&
+        plot !== undefined &&
+        y.plots.includes(plot)
+      );
+    };
+    const free: { x: number; y: number; d: number }[] = [];
+    for (let z = 1; z < h - 1; z++)
+      for (let x = 1; x < w - 1; x++)
+        if ([-1, 0, 1].every((dz) => [-1, 0, 1].every((dx) => clear(x + dx, z + dz))))
+          free.push({ x, y: z, d: Math.hypot(x - depot[0], z - depot[1]) });
+    // Nearest first, each three tiles or more from those before it, so pieces of up to two tiles stand on them apart.
+    const picked: { x: number; y: number }[] = [];
+    for (const t of free.toSorted((a, b) => a.d - b.d)) {
+      if (picked.length >= n) break;
+      if (picked.every((p) => Math.max(Math.abs(p.x - t.x), Math.abs(p.y - t.y)) >= 3)) picked.push({ x: t.x, y: t.y });
+    }
+    return picked;
   });
   // A home Leaf picked for the yard, or pieces given back as it was laid there: its card shown once on this device (kept
   // as shown when it shows), the yard opening as it always does.

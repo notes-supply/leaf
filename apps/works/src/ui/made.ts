@@ -12,6 +12,7 @@ import {
   isRaw,
   type Item,
   type Kind,
+  loadHolds,
   makersOf,
   makes,
   MIX_OF,
@@ -20,6 +21,7 @@ import {
   outsAs,
   RECIPE,
   ROCKET_OF,
+  UNPACKER,
   wayNames,
 } from "@sequoia-leaf/factory";
 import type { Entry, Row } from "@sequoia-leaf/kit/card.ts";
@@ -44,8 +46,8 @@ function mixer(m: Kind, k: Item): Entry {
  * one of grade 1 makes a minute; for a thing a mix gives, what is broken or distilled for it and in
  * what, each with how many of it one of grade 1 gives a minute, first where its recipes only turn one
  * of the mix's things into another (creosote from pitch), and so for each mix that gives it, in the
- * order its machines are named (copper broken in a breaker, then smelted in a scrap smelter); or for a
- * thing from the ground, who gathers it and where it lies.
+ * order its machines are named (copper broken in a breaker, then smelted in a scrap smelter); for a load,
+ * what it holds, what fills it and what opens it; or for a thing from the ground, who gathers it and where it lies.
  */
 export function madeRows(p: ItemPrint): Row[] {
   const k = p.item;
@@ -81,8 +83,19 @@ export function madeRows(p: ItemPrint): Row[] {
     return mix && recipe.from.every((part) => mix.gives.includes(part)) ? [...mixed, ...made] : [...made, ...mixed];
   }
   if (mix) return mixed;
+  const holds = loadHolds(k);
+  if (holds !== null) return loadRows(holds);
   if (!isRaw(k)) return launchRows(p);
   return [...grownRows(p), ...gatheredRows(p)];
+}
+
+/** For a load (`ItemInfo.holds`): what it holds and how many, the gatherer that fills it on a seam, and the unpacker that opens it. */
+function loadRows(holds: { readonly thing: Item; readonly n: number }): Row[] {
+  return [
+    { label: "Holds", things: [{ ref: itemRef(holds.thing), count: `×${whole(holds.n)}` }] },
+    { label: "Filled by", things: [{ ref: machineRef(GATHERING), note: "on a seam" }] },
+    { label: "Opened by", things: [{ ref: machineRef(UNPACKER) }] },
+  ];
 }
 
 /**
