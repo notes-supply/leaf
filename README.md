@@ -18,8 +18,10 @@ bun fmt          # format everything
 ```
 
 For a PR, run `./leaf check` and any focused tests or pictures you need. CI runs lint and tests on
-the proposed merge. If a change reaches game tests, CI runs all workspaces, including a fresh world
-from seed. Wait for the combined `ci` result. For a full local run, use `bun run verify` once.
+the proposed merge. If a change reaches game tests, CI runs all workspaces, checking the world from seed
+whenever the world files or toolchain change. Only that one comparison can reuse a previous
+pass on identical inputs. Wait for the combined `ci` result.
+For a full local run, use `bun run verify` once.
 Both `changed` and `verify` see untracked tests. Changes to the local operator commands alone reach
 no game tests. `verify` still runs them all.
 

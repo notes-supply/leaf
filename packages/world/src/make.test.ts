@@ -9,9 +9,9 @@ const DATA = join(import.meta.dir, "../data");
 const picture = (f: string): Uint8Array => readGrey(readFileSync(join(DATA, f))).bytes;
 
 // The land maker every grown region is made by is the one the country was made by: from seed 3 it makes the first
-// region as data/ holds it, every byte of its file and pictures. CI gives this its own runner so that it can finish beside
-// the other suites. A local run always includes it.
-const remake = process.env.CI !== "true" || process.env.WORLD_REMAKE === "true";
+// region as data/ holds it, every byte of its file and pictures. CI reuses only a pass with identical world files and tooling.
+// A local run or a missing receipt always makes it again.
+const remake = process.env.CI !== "true" || process.env.WORLD_REMAKE !== "false";
 it.skipIf(!remake)(
   "makes the first region from seed 3 exactly as data/ holds it",
   () => {
