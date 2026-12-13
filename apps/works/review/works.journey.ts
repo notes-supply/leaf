@@ -23,16 +23,23 @@ async function enter(j: Journey): Promise<void> {
   await Bun.sleep(400);
   await j.press("Go in");
   await j.until("the Town door", frame, 4000);
+  // Town says "inside" when it starts uncovering the frame. Let the
+  // browser finish the reveal before asking the yard about its first card.
   await j.until(
-    "Works ready inside Town",
-    `window.town.door()==="inside" && ${frame}?.contentWindow.worksScreenAt`,
+    "Works visible inside Town",
+    `window.town.door()==="inside" && ${frame}?.contentWindow.worksScreenAt && !${frame}.getAnimations().length`,
     20000,
   );
-  await Bun.sleep(550);
   j.inside = true;
-  if (await j.read('!document.querySelector("#letter").hidden')) await j.press("Back to work");
-  if (await j.read('document.getElementById("banner") !== null')) await j.press("Back to work");
-  else await j.until("Outposts notice delivered", 'document.querySelector("[data-book=notices]")?.dataset.n');
+  const letter = 'document.querySelector("#letter:not([hidden])")';
+  const banner = 'document.getElementById("banner")'; // --ref before the Notices book
+  const book = 'document.querySelector("[data-book=notices]")?.dataset.n';
+  await j.until("welcome letter or Outposts notice", `${letter} || ${banner} || ${book}`);
+  if (await j.read(`!!${letter}`, 2000, "could not read the welcome letter")) {
+    await j.press("Back to work");
+    await j.until("Outposts notice delivered", `${banner} || ${book}`);
+  }
+  if (await j.read(`!!${banner}`, 2000, "could not read the Outposts notice")) await j.press("Back to work");
 }
 
 async function leave(j: Journey): Promise<void> {
