@@ -23,12 +23,14 @@ export const shows = <E extends Panel>(e: E | null, visibility: (e: E) => string
 /** What covers the map as last read (CSS pixels, and the screen's own at a pixel ratio), none once the interface has changed; how many times the page was read for it; and whether it changed since `coversChanged` was last asked. */
 const kept: {
   css: Box[] | null;
+  yard: Box[] | null;
   screen: { dpr: number; at: Bounds[] } | null;
   reads: number;
   moved: boolean;
   version: number;
 } = {
   css: null,
+  yard: null,
   screen: null,
   reads: 0,
   moved: false,
@@ -38,6 +40,7 @@ const kept: {
 /** The interface has changed (laid out again, the rung, a fade, the key): what covers the map is read again when next asked. */
 export function coversMoved(): void {
   kept.css = null;
+  kept.yard = null;
   kept.screen = null;
   kept.moved = true;
   kept.version++;
@@ -73,6 +76,16 @@ export function coverBoxes(): Box[] {
     return r.width === 0 || r.height === 0 ? [] : [{ x: r.left, y: r.top, w: r.width, h: r.height }];
   });
   return kept.css;
+}
+
+/** The first change on a pinned card brings back Undo. Leave the hand's
+ * space from the start so the whole card doesn't jump to the other side. */
+export function yardCardBoxes(): Box[] {
+  if (kept.yard !== null) return kept.yard;
+  const boxes = coverBoxes();
+  const hand = document.querySelector("#hand.quiet")?.getBoundingClientRect();
+  kept.yard = hand ? [...boxes, { x: hand.left, y: hand.top, w: hand.width, h: hand.height }] : boxes;
+  return kept.yard;
 }
 
 /** Where the parts of the interface over the map show now, in the screen's own pixels: what the map's names keep clear of. */

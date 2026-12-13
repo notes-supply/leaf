@@ -64,7 +64,7 @@ import { mouthAt } from "../tunnel.ts";
 import { doNow } from "../yard.ts";
 import { cardOf, type Face, type Hands, rowFace, STATUS } from "./cards.ts";
 import { clockBusy, clockNode, feedClock, keepClock } from "./clocks.ts";
-import { coverBoxes, coverVersion } from "./covers.ts";
+import { coverVersion, yardCardBoxes } from "./covers.ts";
 import { setFaces } from "./goal.ts";
 import { openPanel } from "./panels.ts";
 import { printOf } from "./prints.ts";
@@ -286,7 +286,7 @@ function onPage(b: Box): Spot {
   return { ...toPage(b.x * TILE, b.y * TILE), w: b.w * scale, h: b.h * scale };
 }
 
-const hud = { clear: coverBoxes, preferBeside: true };
+const hud = { clear: yardCardBoxes, preferBeside: true };
 
 /** A yard card keeps clear of the HUD and, first, its own tile and any separate partner. */
 export function tileBox(x: number, y: number, ref?: string): Spot {
