@@ -629,6 +629,9 @@ export function swap(y: Yard, id: number): boolean {
   return true;
 }
 
+/** The most of one thing a piece of research is read back as given: past any ask paid wholly in the cheapest good. */
+const RESEARCH_GIVEN_MOST = 1e9;
+
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 
 function applyGot(y: Yard, got: Record<string, unknown>, untally: (v: unknown, max: number) => Counts): void {
@@ -636,7 +639,8 @@ function applyGot(y: Yard, got: Record<string, unknown>, untally: (v: unknown, m
     if (y.done.includes(g)) continue;
     const raw = got[GOALS[g]?.id ?? ""];
     if (!isObj(raw)) continue;
-    const given = untally(raw, 1e6);
+    // Research paid in goods may be given far more than a million of a cheap one (a tier 10 ask in deadfall is 150 million).
+    const given = untally(raw, isResearch(g) ? RESEARCH_GIVEN_MOST : 1e6);
     // A line grade's goal that counts as done by a higher one (`openOf`) gives back what it was given.
     if (y.open.done[g] === 1) {
       for (const n of ALL_ITEMS) y.depot[n] = (y.depot[n] ?? 0) + (given[n] ?? 0);

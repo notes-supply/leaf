@@ -166,6 +166,12 @@ function onto(k: Kit, y: Yard, i: number, r: number, o: KeptPiece, studied: Goal
   y.holders.goods[r] = o.goods === true ? 1 : 0;
   stockOnto(k, y, i, r, o, 1e6);
   if (o.goods === true) return;
+  // Goods it took while its switch was on and held when it was turned off stay its own: read back, not let go.
+  for (const [n, kept] of o.held ?? []) {
+    if (!k.isItem(n) || k.isFolio(n) || (k.RESEARCH_WORTH[n] ?? 0) <= 0) continue;
+    const c = k.whole(kept, 1e6) ?? 0;
+    for (let m = Math.min(c, studyHolds(y.grade[i] ?? 1)) - k.held(y.holders, r, n); m > 0; m--) k.put(y.holders, r, n);
+  }
   const m = o.making;
   const wants = m !== undefined && studied !== undefined && k.isFolio(m) && (k.GOALS[studied]?.want[m] ?? 0) > 0;
   const making = wants && m !== undefined && k.held(y.holders, r, m) > 0 ? m : k.NONE;

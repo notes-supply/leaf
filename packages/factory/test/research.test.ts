@@ -201,6 +201,24 @@ describe("a Study", () => {
     expect(JSON.parse(F.encode(y)).v).not.toBe(F.GOODS_STUDIED);
   });
 
+  test("read back, keeps all a research was given of a cheap good, past a million, and the goods an off Study holds", () => {
+    const { y } = studies([]);
+    must(y, { do: "study", research: idOf(big) });
+    const rec: unknown = JSON.parse(F.encode(y));
+    if (typeof rec !== "object" || rec === null) throw new Error("not a kept yard");
+    const back = F.decode(JSON.stringify({ ...rec, got: { [idOf(big)]: { deadfall: 2_000_000 } } }), y.land);
+    // Two million deadfall (worth 200,000) pay its ask: it is known as it is read back, not let go as more than a million.
+    expect(back?.open.done[big]).toBe(1);
+    // Planks taken while its switch was on, then turned off: still its own once read back.
+    const plank = F.item("plank");
+    const off = studies([]);
+    must(off.y, { do: "studyGoods", x: 5, y: 7, on: true });
+    for (let m = 0; m < 5; m++) F.put(off.y.holders, off.rows[0] ?? -1, plank);
+    must(off.y, { do: "studyGoods", x: 5, y: 7, on: false });
+    const read = F.decode(F.encode(off.y), off.y.land);
+    expect(read && F.held(read.holders, read.row[F.at(read, 5, 7)] ?? -1, plank)).toBe(5);
+  });
+
   test("takes folios in from a belt, and keeps up to 20 of each kind", () => {
     const { y, rows } = studies([]);
     must(y, { do: "build", kind: "crate", x: 3, y: 7, dir: 0 });

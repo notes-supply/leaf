@@ -368,7 +368,8 @@ export function stripPrint(): {
   const w = S.world;
   const g = w.line[0] ?? null;
   const idle = g === null && studyStands() && researchOf().some((r) => w.open.done[r] !== 1);
-  const far = g === null ? { have: 0, of: 0 } : given(g);
+  // How far in worth, so goods a Study took count as folios do (`ASK`, `givenWorth`).
+  const far = g === null ? { have: 0, of: 0 } : { have: givenOf(g)(), of: askOf(g) };
   return { hidden: S.visiting !== null || (g === null && !idle), goal: g, have: far.have, of: far.of };
 }
 
