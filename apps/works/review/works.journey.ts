@@ -8,6 +8,7 @@ import { benchBlock } from "@sequoia-leaf/factory/test/designed.ts";
 import { readWorld } from "@sequoia-leaf/world";
 
 import { button, centre, type Journey } from "../../../packages/kit/tools/journey.ts";
+import { POST_NAME } from "../src/country/passengers.ts";
 import { itemRef } from "../src/ui/refs.ts";
 import { buildAndClock, buyPlot } from "./phone-work.ts";
 import { placeHome, serve, stage } from "./stage.ts";
@@ -282,7 +283,7 @@ async function returnToYard(j: Journey): Promise<void> {
 }
 
 async function post(j: Journey): Promise<void> {
-  await j.press("Crab Post");
+  await j.press(POST_NAME);
   await j.until("the next shop on the town card", 'document.querySelector(".c-opening canvas")');
   await j.picture("post-map");
   const order = 'document.querySelector(".c-orders > summary")';
@@ -1521,7 +1522,7 @@ export async function visit(j: Journey): Promise<void> {
       ["Take it and reach Build here", async () => takeGate(j, await j.point(centre(take)))],
       ["Build here and at home, clear of the tools", () => phoneYards(j)],
       ["Open the map", () => map(j)],
-      ["Deliver a letter for Crab Post", () => post(j)],
+      [`Deliver a letter for ${POST_NAME}`, () => post(j)],
       ["Leave the square", () => j.press("Close", button("Close", ".c-dock button"))],
       ["Back to town by touch", () => leave(j)],
     ]);

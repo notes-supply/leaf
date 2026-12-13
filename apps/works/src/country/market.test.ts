@@ -4,6 +4,7 @@ import { POST_RUNS, postMarks } from "@sequoia-leaf/core";
 import { nextShop } from "@sequoia-leaf/core/keepers.ts";
 
 import { shopsAt, stampInk } from "./market.ts";
+import { PASSENGERS, postPassenger } from "./passengers.ts";
 
 describe("The market outside the square", () => {
   test("a first letter or a load for the building opens the printer, then the street fills from the square", () => {
@@ -30,6 +31,14 @@ describe("The market outside the square", () => {
     expect(nextShop(undefined, 2187, 8)).toBeNull();
     expect(shopsAt(40000, 5)).toBe(5);
     expect(shopsAt(10, 0)).toBe(0);
+  });
+  test("every square gives every passenger a turn before one rides again", () => {
+    const count = PASSENGERS.letters.length;
+    for (let from = 0; from < 12; from++) {
+      const first = Array.from({ length: count }, (_, n) => postPassenger(from, n + 1));
+      expect(new Set(first)).toEqual(new Set(PASSENGERS.letters));
+      expect(postPassenger(from, count + 1)).toEqual(postPassenger(from, 1));
+    }
   });
   test("the stamp is coloured from the first completed run until the last makes it gold", () => {
     expect(stampInk(0)).toBe("empty");

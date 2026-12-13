@@ -1,4 +1,4 @@
-import { clamp, POST, postBox, whole } from "@sequoia-leaf/core";
+import { clamp, POST, POST_RUNS, postBox, whole } from "@sequoia-leaf/core";
 import { backTo, ruleNeeds, yardNeeds, yardRule } from "@sequoia-leaf/country";
 import {
   isItem,
@@ -1121,7 +1121,7 @@ export async function openWorldUi(w: World, alone: () => void): Promise<void> {
         const marks = isRecord(answer.body) && typeof answer.body.marks === "number" ? answer.body.marks : 0;
         on.receipt = { town: to, paid, marks };
         coinsFrom(point, paid);
-        if (n === 1 || n === POST.numbers.length) on.stamp = origin;
+        if (n === 1 || n === POST_RUNS) on.stamp = origin;
         if (bells.size === POST.boxes.length) sfx.fanfare();
         else sfx.coin();
       }
