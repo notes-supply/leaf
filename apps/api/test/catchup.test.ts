@@ -2,7 +2,24 @@ import { afterAll, beforeAll, describe, expect, it } from "bun:test";
 import { join } from "node:path";
 
 import { type PlayerId, playerId } from "@sequoia-leaf/core";
-import { FACTORY, here, type Yard } from "@sequoia-leaf/factory";
+import {
+  addOutpost,
+  check,
+  clockAt,
+  decode,
+  FACTORY,
+  GATHERER,
+  here,
+  holderOf,
+  LOADING,
+  MILLI,
+  play as playYard,
+  sendToTown,
+  stepTo,
+  untally,
+  type Yard,
+} from "@sequoia-leaf/factory";
+import { running } from "@sequoia-leaf/factory/test/running.ts";
 import { saved, SAVES, staged, STAGES } from "@sequoia-leaf/factory/test/yards.ts";
 import { Effect } from "effect";
 
@@ -37,7 +54,7 @@ beforeAll(async () => {
 afterAll(() => pool.close());
 
 function leafWith(
-  pass: Pass,
+  pass: { readonly pace: { readonly sliceMs: number } },
   workers: number,
   catchup?: (real: Catchups | null) => Catchups | null,
   databasePath = ":memory:",
@@ -60,8 +77,8 @@ function keep(leaf: Leaf, player: PlayerId, yard: Yard, at = T0) {
   const state = FACTORY.encode(yard);
   return leaf.query(
     (sql) => sql`
-      INSERT INTO play_state (player_id, game, rev, state, updated_at, due_at)
-      VALUES (${player}, 'works', 1, ${state}, ${at}, ${at + TEND_AFTER})
+      INSERT INTO play_state (player_id, game, rev, state, updated_at, due_at, placed)
+      VALUES (${player}, 'works', 1, ${state}, ${at}, ${at + TEND_AFTER}, ${yard.land.id ? 1 : 0})
     `,
   );
 }
@@ -324,3 +341,197 @@ for (const pass of PASSES)
       expect(results[1]?.metrics).toMatch(/^leaf_play_catchup_dropped_total\{game="works"\} 1$/m);
     });
   });
+
+const keepLand = (leaf: Leaf, yard: Yard, body: string) =>
+  leaf.query((sql) => sql`INSERT INTO works_lands (id, body, made_at) VALUES (${yard.land.id}, ${body}, ${T0})`);
+
+describe("a cold Works home on its own land", () => {
+  it("resumes a clocked yard on a second worker with its fractions and carry, paying a past route's gift once", async () => {
+    const { yard, body } = await running(39);
+    const id = yard.land.id;
+    if (!id) throw new Error("Missing home");
+    const i = yard.kind.indexOf(GATHERER);
+    const j = yard.kind.lastIndexOf(GATHERER);
+    for (const [tile, n, d] of [
+      [i, 2, 7],
+      [j, 3, 2],
+    ] as const) {
+      const did = playYard(yard, { do: "clock", tick: yard.tick, tiles: [tile], n, d });
+      if ("refused" in did) throw new Error(did.why);
+    }
+    stepTo(yard, yard.tick + 1);
+    yard.routesMade = 1;
+    yard.gifts = [{ town: 0, n: 1, gave: untally({ pipe: 400 }, 400) }];
+    const second = await warmCatchups();
+    const asks: SliceAsked[] = [];
+    const switching = (real: Catchups | null) =>
+      real &&
+      slicesWatched(real, (ask, slice) => {
+        asks.push(ask);
+        if (asks.length !== 2) return slice;
+        return Effect.scoped(
+          Effect.flatMap(
+            second.catchups.turn(ask.id, () => ({ waiting: false, begun: true, left: 0, seq: 0 })),
+            (turn) => turn.slice(ask),
+          ),
+        );
+      });
+    const run = async (workers: number) => {
+      const { clock, leaf } = leafWith({ pace: { sliceMs: 0 } }, workers, switching);
+      try {
+        await keepLand(leaf, yard, body);
+        await keep(leaf, alice, yard);
+        await leaf.query(
+          (sql) => sql`
+          INSERT INTO town_orders (town, n, want, pay, givers, posted_at, filled_at)
+          VALUES (0, 1, '{"pipe":1600}', 100, 4, ${T0}, ${T0})`,
+        );
+        clock.now += MINUTE + 23;
+        await sweep(leaf);
+        const result = await kept(leaf);
+        const back = decode(String(result.states[0]?.["state"]), yard.land);
+        if (!back) throw new Error("Unreadable home");
+        return {
+          saved: asRules(result),
+          check: check(back),
+          coins: await leaf.query((sql) => sql`SELECT key, amount FROM coin_entries WHERE game = 'works' ORDER BY id`),
+          gifts: await leaf.query((sql) => sql`SELECT given, counted, paid, late FROM town_gifts`),
+        };
+      } finally {
+        await leaf.dispose();
+      }
+    };
+    try {
+      const sliced = await run(1);
+      expect(asks.length).toBeGreaterThan(2);
+      for (const ask of asks) expect(ask.land).toEqual({ id, body });
+      const resumed = decode(asks[1]?.text, yard.land);
+      if (!resumed) throw new Error("Unreadable slice");
+      const row = holderOf(resumed, i);
+      expect(clockAt(resumed.holders, row)).toEqual({ n: 2, d: 7 });
+      expect(clockAt(resumed.holders, holderOf(resumed, j))).toEqual({ n: 3, d: 2 });
+      expect(resumed.holders.carry[row]).toBeGreaterThan(0);
+      expect(sliced.gifts).toHaveLength(1);
+      expect(sliced.coins).toHaveLength(1);
+      expect(sliced.saved.states).toMatchObject([{ due_at: T0 + MINUTE + 23 + TEND_AFTER, stoodAsStored: true }]);
+      expect(sliced).toEqual(await run(0));
+    } finally {
+      await second.close();
+    }
+  }, 60_000);
+
+  it("hands the final slice to a waiting collect on the same placing and pays once", async () => {
+    const { yard, body } = await running(78);
+    yard.till = 7 * MILLI;
+    const { asked, first, catchup, release } = asking();
+    const clock = { now: T0 };
+    let reads = 0;
+    const leaf = testLeaf(
+      clock,
+      fakeBackend().fetcher,
+      {},
+      {
+        catchup: () => catchup(pool.catchups),
+        play: (store) => ({
+          ...store,
+          lands: (ids) => Effect.tap(store.lands(ids), () => Effect.sync(() => void reads++)),
+        }),
+      },
+    );
+    await keepLand(leaf, yard, body);
+    await keep(leaf, alice, yard);
+    clock.now += MINUTE;
+    const swept = sweep(leaf);
+    await first;
+    const sent = leaf.run(
+      Play.use((p) =>
+        p.send(
+          { playerId: alice, guest: false },
+          GAMES.works,
+          [{ do: "collect", tick: yard.tick, id: "collect" }],
+          "1",
+        ),
+      ),
+    );
+    expect(await waiting(sent)).toBe(true);
+    release();
+    const [, answer] = await Promise.all([swept, sent]);
+    expect(asked).toHaveLength(1);
+    expect(reads).toBe(1);
+    expect(answer).toMatchObject({ status: "done", on: "1", rev: 2 });
+    expect((await kept(leaf)).states).toMatchObject([{ rev: 2 }]);
+    expect(await leaf.query((sql) => sql`SELECT amount FROM coin_entries WHERE game = 'works'`)).toEqual([
+      { amount: 7 },
+    ]);
+    await leaf.dispose();
+  });
+
+  it("drops a stale worker result and reads the new home's land on retry", async () => {
+    const old = await running(39);
+    const moved = await running(117);
+    const { asked, first, catchup, release } = asking();
+    const { clock, leaf } = leafWith(PASSES[0], 1, catchup);
+    await keepLand(leaf, old.yard, old.body);
+    await keepLand(leaf, moved.yard, moved.body);
+    await keep(leaf, alice, old.yard);
+    clock.now += MINUTE;
+    const swept = sweep(leaf);
+    await first;
+    moved.yard.at = T0;
+    await leaf.query(
+      (sql) => sql`
+      UPDATE play_state SET rev = 2, placed = 2, state = ${FACTORY.encode(moved.yard)} WHERE player_id = ${alice}`,
+    );
+    release();
+    await swept;
+    expect(asked.map((a) => a.land?.id)).toEqual([old.yard.land.id, moved.yard.land.id]);
+    const [row] = (await kept(leaf)).states;
+    expect(row?.["rev"]).toBe(3);
+    expect(decode(String(row?.["state"]), moved.yard.land)?.land.id).toBe(moved.yard.land.id);
+    await leaf.dispose();
+  });
+
+  it("leaves a missing land due even if a decoder has kept it", async () => {
+    const { yard, body } = await running(39);
+    const { asked, catchup, release } = asking();
+    release();
+    const { clock, leaf } = leafWith(PASSES[0], 1, catchup);
+    await keep(leaf, alice, yard);
+    expect(GAMES.works.read(FACTORY.encode(yard), null, new Map([[yard.land.id ?? "", body]]))).not.toBeNull();
+    const before = await kept(leaf);
+    clock.now += MINUTE;
+    await sweep(leaf);
+    expect(asked).toHaveLength(0);
+    expect(await kept(leaf)).toEqual(before);
+    await leaf.dispose();
+  });
+
+  it("leaves player opens and batches, hot copies, outposts and town routes on the serving thread", async () => {
+    const { yard, body, copy } = await running(39);
+    const { asked, catchup, release } = asking();
+    release();
+    const { clock, leaf } = leafWith(PASSES[0], 1, catchup);
+    await keepLand(leaf, yard, body);
+    await keep(leaf, owner(1), yard);
+    await keep(leaf, owner(2), yard);
+    const several = copy();
+    addOutpost(several, yard.land, 2);
+    await keep(leaf, owner(3), several);
+    const routed = copy();
+    routed.towns = { names: ["Town"], ways: [10], orders: [] };
+    const made = playYard(routed, { do: "build", kind: LOADING, x: 1, y: 1, dir: 0, grade: 1, tick: routed.tick });
+    if ("refused" in made) throw new Error(made.why);
+    expect(sendToTown(routed, null, routed.kind.indexOf(LOADING), 0)).toBeNull();
+    await keep(leaf, owner(4), routed);
+    clock.now += MINUTE;
+    expect((await open(leaf, owner(1))).status).toBe("open");
+    expect((await collect(leaf, owner(2), "collect")).status).toBe("done");
+    clock.now += MINUTE;
+    await sweep(leaf);
+    expect(asked).toHaveLength(0);
+    expect((await kept(leaf)).states).toMatchObject(
+      Array.from({ length: 4 }, () => ({ due_at: clock.now + TEND_AFTER })),
+    );
+    await leaf.dispose();
+  });
+});
