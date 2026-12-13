@@ -123,16 +123,40 @@ jobs:
           DIGEST: ${{ steps.image.outputs.digest }}
           GH_TOKEN: ${{ github.token }}
         run: |
+          # Include every filesystem layer except the final public/ copy, and all runtime
+          # configuration. If either image has a different layout, roll both as usual.
+          set -o pipefail
+          server() {
+            docker buildx imagetools inspect "$IMAGE@$1" --format '{{json .Image}}' |
+              jq -ecS '
+                [.history[] | select(.empty_layer != true)] as $layers |
+                select(.rootfs.type == "layers" and (.config | type) == "object" and
+                  (.rootfs.diff_ids | length) == ($layers | length) and ($layers | length) > 1 and
+                  $layers[-1].created_by == "COPY /app/public /app/public # buildkit") |
+                {architecture,os,variant,config,server:.rootfs.diff_ids[:-1]}' |
+              sha256sum | cut -d' ' -f1
+          }
+          api=$DIGEST
+          previous=$(docker buildx imagetools inspect "${ARTIFACT#oci://}:main" --raw |
+            jq -er '.annotations["io.seqwawa.leaf.api"]') || previous=
+          if [[ $previous =~ ^sha256:[0-9a-f]{64}$ ]] &&
+            before=$(server "$previous") && after=$(server "$DIGEST") && [ "$before" = "$after" ]; then
+            api=$previous
+            echo "Same server layers, renderer and runtime settings. Keeping $api." >> "$GITHUB_STEP_SUMMARY"
+          fi
           work=$(mktemp -d)
           cp -R deploy "$work/manifests"
           cat >> "$work/manifests/kustomization.yaml" <<EOF
           images:
             - name: leaf
               newName: $IMAGE
+              digest: $api
+            - name: leaf-pages
+              newName: $IMAGE
               digest: $DIGEST
           EOF
           pushed=$(flux push artifact "$ARTIFACT:$GITHUB_SHA" --path "$work/manifests" --reproducible \
-            --source "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" --revision "$GITHUB_REF_NAME@sha1:$GITHUB_SHA" --output json)
+            --source "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" --revision "$GITHUB_REF_NAME@sha1:$GITHUB_SHA" --annotations "io.seqwawa.leaf.api=$api" --output json)
           signed="${ARTIFACT#oci://}@$(jq -er .digest <<< "$pushed")"
           # Flux 2.8 verifies cosign's classic .sig signature; cosign 3's default bundle, which GHCR
           # keeps under a referrers tag, it does not find.
@@ -154,7 +178,7 @@ jobs:
           fi
           flux tag artifact "$ARTIFACT:$GITHUB_SHA" --tag "$GITHUB_REF_NAME"
           echo "promoted=true" >> "$GITHUB_OUTPUT"
-          echo "Promoted $GITHUB_SHA as $signed, image $IMAGE@$DIGEST" | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "Promoted $GITHUB_SHA as $signed, API $api, pages $DIGEST" | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Release held
         if: steps.current.outputs.held || steps.promote.outputs.held
         run: echo "Automatic promotion is on hold. Use ./leaf rush or ./leaf resume." >> "$GITHUB_STEP_SUMMARY"

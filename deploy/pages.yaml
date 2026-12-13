@@ -26,7 +26,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: pages
-          image: leaf
+          image: leaf-pages
           command: [bun, apps/api/src/pages-main.ts]
           ports:
             - name: http
