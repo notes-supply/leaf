@@ -1,16 +1,19 @@
-// bun apps/api/test/worker-tend-dry-run.ts <db> [--hour]
-// Ten minutes per home by default. Close the read-only source before simulation. Rejection reasons
-// can overlap. A differing home stops at its first differing save. Only fixed field names, the
-// stored version, an installed clock flag and a rounded size may accompany the counts.
+// bun worker-tend-dry-run.js --snapshot <db> > <private file>
+// bun worker-tend-dry-run.js --replay <private file> [--hour]
+// Snapshot output contains private saves. Only replay prints counts and masked diagnostics. A home
+// stops at its first differing save. Rejection reasons can overlap. Default away time is ten minutes.
+import { pipeline } from "node:stream/promises";
+import { isatty } from "node:tty";
+
 import { SqliteClient } from "@effect/sql-sqlite-bun";
-import type { PlayerId } from "@sequoia-leaf/core";
+import { NO_POSTCARDS, type PlayerId } from "@sequoia-leaf/core";
 import * as F from "@sequoia-leaf/factory";
 import { keptPieces } from "@sequoia-leaf/factory/cells.ts";
 import { needsClocks } from "@sequoia-leaf/factory/named.ts";
 import first from "@sequoia-leaf/world/data/world.json" with { type: "json" };
 import { firstRegion, joinRegions, readRegion } from "@sequoia-leaf/world/regions";
 import { Effect, Exit, Layer, Option, Schema } from "effect";
-import { SqlClient, SqlSchema } from "effect/sql";
+import { SqlClient } from "effect/sql";
 
 import playTables from "../migrations/0017_play.ts";
 import earned from "../migrations/0018_earned.ts";
@@ -29,8 +32,83 @@ import { landsOf } from "../src/world/land.ts";
 import { TownOrders } from "../src/world/orders.ts";
 import { WorldRegions } from "../src/world/regions.ts";
 
-// Inspect the saved moment without decoding the yard under the source transaction. The target is
-// measured from the point from which a tend runs (LEAD ticks behind Leaf), subject to the usual away cap.
+// Keep the metadata used by WorldClaims and TownOrders separate from the saves. The shared
+// play_state rows have no save text and also give the complete roster expected on replay.
+const Works = Schema.Literal("works");
+const Header = Schema.Struct({
+  format: Schema.Literal("worker-tend-v1"),
+  regions: Schema.Array(Schema.Struct({ file: Schema.String })),
+  tables: Schema.Struct({
+    world_homes: Schema.Array(Schema.Struct({ site: Schema.Int, player_id: PlayerUuid, moved_at: Schema.Int })),
+    play_state: Schema.NonEmptyArray(
+      Schema.Struct({
+        player_id: PlayerUuid,
+        game: Works,
+        rev: Schema.Int,
+        state: Schema.Literal(""),
+        updated_at: Schema.Int,
+      }),
+    ),
+    standings: Schema.Array(
+      Schema.Struct({
+        player_id: PlayerUuid,
+        game: Works,
+        score: Schema.Int,
+        also: Schema.String,
+        guest: Schema.Int,
+        updated_at: Schema.Int,
+      }),
+    ),
+    town_orders: Schema.Array(
+      Schema.Struct({
+        town: Schema.Int,
+        n: Schema.Int,
+        want: Schema.String,
+        pay: Schema.Int,
+        givers: Schema.Int,
+        posted_at: Schema.Int,
+        filled_at: Schema.NullOr(Schema.Int),
+      }),
+    ),
+    town_gifts: Schema.Array(
+      Schema.Struct({
+        town: Schema.Int,
+        n: Schema.Int,
+        player_id: PlayerUuid,
+        given: Schema.String,
+        counted: Schema.Int,
+        paid: Schema.NullOr(Schema.Int),
+        late: Schema.Int,
+        at: Schema.Int,
+      }),
+    ),
+    coins: Schema.Array(Schema.Struct({ player_id: PlayerUuid, balance: Schema.Int })),
+    coin_entries: Schema.Array(
+      Schema.Struct({
+        player_id: PlayerUuid,
+        amount: Schema.Int,
+        reason: Schema.String,
+        game: Works,
+        key: Schema.String,
+        at: Schema.Int,
+        earned: Schema.Int,
+      }),
+    ),
+  }),
+});
+const Target = Schema.Struct({ at: Schema.Natural, awards: Schema.Array(Schema.String), room: Schema.Natural });
+const Home = Schema.Struct({
+  player: PlayerUuid,
+  state: Schema.String,
+  guest: Schema.Boolean,
+  postcard: Schema.NullOr(Schema.String),
+  bodies: Schema.Array(Schema.Tuple([Schema.String, Schema.String])),
+  ten: Target,
+  hour: Target,
+});
+type Home = typeof Home.Type;
+
+// Inspect the saved moment without running the yard. The target starts LEAD ticks behind Leaf.
 const shapeOf = Schema.decodeUnknownOption(
   Schema.fromJsonString(
     Schema.Struct({
@@ -40,51 +118,72 @@ const shapeOf = Schema.decodeUnknownOption(
     }),
   ),
 );
+const startAt = (text: string) => Math.max(0, Option.getOrUndefined(shapeOf(text))?.at ?? 0) + F.LEAD * F.TICK_MS;
+const TEN = 600_000;
+const HOUR = 3_600_000;
 
-const snapshot = (away: number) =>
-  Effect.gen(function* () {
-    const sql = yield* SqlClient.SqlClient;
-    const store = yield* PlayStore;
-    const coins = yield* Coins;
-    return yield* sql.withTransaction(
-      Effect.gen(function* () {
-        const players = yield* SqlSchema.findAll({
-          Request: Schema.Void,
-          Result: Schema.Struct({ player: PlayerUuid }),
-          execute: () => sql`SELECT player_id AS player FROM play_state WHERE game = 'works' ORDER BY player_id`,
-        })(undefined);
-        const yards = yield* Effect.forEach(players, ({ player }) =>
-          Effect.gen(function* () {
-            const row = Option.getOrThrow(yield* store.read(player, "works"));
-            const ids = GAMES.works.needs(row.state);
-            const bodies = yield* store.lands(ids);
-            const shape = Option.getOrUndefined(shapeOf(row.state));
-            const at = Math.max(0, shape?.at ?? 0) + F.LEAD * F.TICK_MS + away;
-            const given = yield* store.given(player, false, at);
-            return { player, row, ids, bodies, at, given, room: yield* coins.room(player, at) };
-          }),
-        );
-        const regions = yield* sql<{ file: string }>`SELECT file FROM world_regions ORDER BY region`;
-        // Only the columns needed to draw orders, account for earlier gifts and deduplicate payments.
-        const tables = {
-          world_homes: yield* sql`SELECT site, player_id, moved_at FROM world_homes`,
-          play_state:
-            yield* sql`SELECT player_id, game, rev, '' AS state, updated_at FROM play_state WHERE game = 'works'`,
-          standings:
-            yield* sql`SELECT player_id, game, score, also, guest, updated_at FROM standings WHERE game = 'works'`,
-          town_orders: yield* sql`SELECT town, n, want, pay, givers, posted_at, filled_at FROM town_orders`,
-          town_gifts: yield* sql`SELECT town, n, player_id, given, counted, paid, late, at FROM town_gifts`,
-          coins:
-            yield* sql`SELECT player_id, 0 AS balance FROM coins WHERE player_id IN (SELECT player_id FROM play_state WHERE game = 'works')`,
-          coin_entries:
-            yield* sql`SELECT player_id, amount, reason, game, key, at, earned FROM coin_entries WHERE game = 'works' AND key LIKE 'works:town%'`,
-        };
-        return { yards, regions, tables };
-      }),
-    );
-  });
-type Snapshot = Effect.Success<ReturnType<typeof snapshot>>;
-type Home = Snapshot["yards"][number];
+const snapshot = Effect.gen(function* () {
+  const sql = yield* SqlClient.SqlClient;
+  const store = yield* PlayStore;
+  const coins = yield* Coins;
+  const target = (player: PlayerId, at: number) =>
+    Effect.gen(function* () {
+      const { awards } = yield* store.given(player, false, at);
+      return { at, awards, room: yield* coins.room(player, at) };
+    });
+  return yield* sql.withTransaction(
+    Effect.gen(function* () {
+      const regions = yield* sql`SELECT file FROM world_regions ORDER BY region`;
+      const tables = {
+        world_homes: yield* sql`SELECT site, player_id, moved_at FROM world_homes`,
+        play_state:
+          yield* sql`SELECT player_id, game, rev, '' AS state, updated_at FROM play_state WHERE game = 'works' ORDER BY player_id`,
+        standings:
+          yield* sql`SELECT player_id, game, score, also, guest, updated_at FROM standings WHERE game = 'works'`,
+        town_orders: yield* sql`SELECT town, n, want, pay, givers, posted_at, filled_at FROM town_orders`,
+        town_gifts: yield* sql`SELECT town, n, player_id, given, counted, paid, late, at FROM town_gifts`,
+        coins:
+          yield* sql`SELECT player_id, 0 AS balance FROM coins WHERE player_id IN (SELECT player_id FROM play_state WHERE game = 'works')`,
+        coin_entries:
+          yield* sql`SELECT player_id, amount, '' AS reason, game, key, at, earned FROM coin_entries WHERE game = 'works' AND key LIKE 'works:town%'`,
+      };
+      const header = Schema.decodeUnknownSync(Header)({ format: "worker-tend-v1", regions, tables });
+      const yards = yield* Effect.forEach(header.tables.play_state, ({ player_id: player }) =>
+        Effect.gen(function* () {
+          const { state, guest, postcard } = Option.getOrThrow(yield* store.read(player, "works"));
+          const bodies = yield* store.lands(GAMES.works.needs(state));
+          const start = startAt(state);
+          return {
+            player,
+            state,
+            guest,
+            postcard,
+            bodies: Array.from(bodies),
+            ten: yield* target(player, start + TEN),
+            hour: yield* target(player, start + HOUR),
+          } satisfies Home;
+        }),
+      );
+      return { header, yards };
+    }),
+  );
+});
+
+// One JSON array, one record per line. Emit nothing until the transaction and the connection close.
+function* linesOf({ header, yards }: Effect.Success<typeof snapshot>) {
+  yield "[\n" + JSON.stringify(header);
+  for (const home of yards) yield ",\n" + JSON.stringify(home);
+  yield "\n]\n";
+}
+
+async function capture(filename: string) {
+  if (isatty(1)) throw new Error();
+  const source = SqliteClient.layer({ filename, readonly: true, disableWAL: true });
+  const data = await Effect.runPromise(
+    snapshot.pipe(Effect.provide(Layer.merge(PlayStore.layer, Coins.layer).pipe(Layer.provideMerge(source)))),
+  );
+  await pipeline(linesOf(data), process.stdout);
+}
 
 const counts = () => ({
   yards: 0,
@@ -156,6 +255,8 @@ function sideBySide(ask: SliceAsked, bodies: Bodies, given: Given, turn: Turn) {
   const still = rests(held, player, guest);
   let ran = false;
   for (let slices = 1; ; slices++) {
+    // Drop the temporary decoder and its typed arrays even during a long synchronous run.
+    if (slices % 8 === 0) Bun.gc(true);
     const previous = slices > 1 ? worker.text : null;
     const step = turn({ ...ask, text: worker.text, postcard: worker.postcard });
     if (step.status === "unreadable") throw new Error();
@@ -315,10 +416,13 @@ function compare<T extends object>(differences: Record<keyof T, number>, a: T, b
   return differs;
 }
 
-const inspect = (home: Home, totals: Totals, turn: Turn) =>
+const inspect = (home: Home, hour: boolean, totals: Totals, turn: Turn) =>
   Effect.gen(function* () {
-    const { player, row, ids, bodies, at, given, room } = home;
-    const { state: text, guest, postcard } = row;
+    const { player, state: text, guest, postcard } = home;
+    const { at, awards, room } = hour ? home.hour : home.ten;
+    const given = { awards, postcards: NO_POSTCARDS };
+    const ids = GAMES.works.needs(text);
+    const bodies = new Map(home.bodies);
     const id = homeAlone(text, ids);
     if (id === undefined) {
       const shape = Option.getOrUndefined(shapeOf(text));
@@ -379,7 +483,13 @@ const inspect = (home: Home, totals: Totals, turn: Turn) =>
   });
 
 // No connection to the source remains here. Even asking for open orders can post missing ones.
-function replay({ yards, regions, tables }: Snapshot, totals: Totals, turn: Turn) {
+function replay(
+  { regions, tables }: typeof Header.Type,
+  next: Effect.Effect<Home>,
+  hour: boolean,
+  totals: Totals,
+  turn: Turn,
+) {
   const world = joinRegions([firstRegion(JSON.stringify(first)), ...regions.map((r) => readRegion(r.file))]);
   const country = Layer.succeed(WorldRegions, {
     now: () => ({ world, regions: [] }),
@@ -412,25 +522,77 @@ function replay({ yards, regions, tables }: Snapshot, totals: Totals, turn: Turn
   );
   return Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient;
-    for (const home of yards) {
-      const done = yield* Effect.exit(sql.withTransaction(inspect(home, totals, turn)));
-      if (Exit.isFailure(done)) totals.unreadable++;
+    const inspectNext = Effect.flatMap(next, (home) =>
+      Effect.exit(sql.withTransaction(inspect(home, hour, totals, turn))),
+    );
+    for (let i = 0; i < totals.yards; i++) {
+      if (Exit.isFailure(yield* inspectNext)) totals.unreadable++;
+      Bun.gc(true);
     }
   }).pipe(Effect.provide(services));
+}
+
+// Pull from the file only as each yard is requested. Bound read-ahead even when one yard
+// runs for a long time. A record can span many chunks, including inside a UTF-8 character.
+async function* snapshotLines(filename: string) {
+  const chunks = Bun.file(filename)
+    .stream()
+    .pipeThrough(new TextDecoderStream("utf-8", { fatal: true }));
+  let rest = "";
+  for await (const chunk of chunks) {
+    let start = 0;
+    for (let end = chunk.indexOf("\n"); end !== -1; end = chunk.indexOf("\n", start)) {
+      yield rest + chunk.slice(start, end);
+      rest = "";
+      start = end + 1;
+    }
+    rest += chunk.slice(start);
+  }
+  if (rest) yield rest;
+}
+
+// Read exactly the framing written by linesOf. Truncation, duplicates, trailing records
+// and a missing target all fail the gate.
+async function offline(filename: string, hour: boolean, totals: Totals, turn: Turn) {
+  const rows = snapshotLines(filename);
+  try {
+    const line = async () => {
+      const row = await rows.next();
+      if (row.done) throw new Error();
+      return row.value;
+    };
+    const entry = async (comma: boolean) => {
+      const row = await line();
+      if (row.endsWith(",") !== comma) throw new Error();
+      return comma ? row.slice(0, -1) : row;
+    };
+    if ((await line()) !== "[") throw new Error();
+    const header = Schema.decodeUnknownSync(Schema.fromJsonString(Header))(await entry(true));
+    totals.yards = header.tables.play_state.length;
+    const remaining = new Set(header.tables.play_state.map((p) => p.player_id));
+    if (remaining.size !== totals.yards) throw new Error();
+    const read = Schema.decodeUnknownSync(Schema.fromJsonString(Home));
+    const next = Effect.promise(async () => {
+      const home = read(await entry(remaining.size > 1));
+      const start = startAt(home.state);
+      if (!remaining.delete(home.player) || home.ten.at !== start + TEN || home.hour.at !== start + HOUR)
+        throw new Error();
+      return home;
+    });
+    await Effect.runPromise(replay(header, next, hour, totals, turn));
+    if (remaining.size || (await line()) !== "]" || !(await rows.next()).done) throw new Error();
+  } finally {
+    await rows.return();
+  }
 }
 
 export async function dryRun(args: readonly string[], turn: Turn = cold) {
   const totals = counts();
   try {
-    const [filename, flag] = args;
-    if (!filename || args.length > 2 || (flag !== undefined && flag !== "--hour")) throw new Error();
-    const away = (flag === "--hour" ? 60 : 10) * 60_000;
-    const source = SqliteClient.layer({ filename, readonly: true, disableWAL: true });
-    const data = await Effect.runPromise(
-      snapshot(away).pipe(Effect.provide(Layer.merge(PlayStore.layer, Coins.layer).pipe(Layer.provideMerge(source)))),
-    );
-    totals.yards = data.yards.length;
-    await Effect.runPromise(replay(data, totals, turn));
+    const [mode, filename, flag] = args;
+    if (mode !== "--replay" || !filename || args.length > 3 || (flag !== undefined && flag !== "--hour"))
+      throw new Error();
+    await offline(filename, flag === "--hour", totals, turn);
   } catch {
     totals.errors++;
   }
@@ -445,7 +607,18 @@ export async function dryRun(args: readonly string[], turn: Turn = cold) {
 }
 
 if (import.meta.main) {
-  const { code, report } = await dryRun(process.argv.slice(2));
-  console.log(JSON.stringify(report));
-  process.exitCode = code;
+  const args = process.argv.slice(2);
+  if (args[0] === "--snapshot") {
+    try {
+      if (args.length !== 2 || !args[1]) throw new Error();
+      await capture(args[1]);
+    } catch {
+      console.error(JSON.stringify({ errors: 1 }));
+      process.exitCode = 1;
+    }
+  } else {
+    const { code, report } = await dryRun(args);
+    console.log(JSON.stringify(report));
+    process.exitCode = code;
+  }
 }

@@ -1,10 +1,12 @@
 import { expect, it } from "bun:test";
-import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import { EARNINGS } from "@sequoia-leaf/core";
 import * as F from "@sequoia-leaf/factory";
 import { running } from "@sequoia-leaf/factory/test/running.ts";
+import { Array as Arr } from "effect";
 
 import { ctxOf, played } from "../src/play/games.ts";
 import { slicer } from "../src/play/tending.ts";
@@ -12,7 +14,17 @@ import { ownerId } from "./load/shared.ts";
 import { noNetwork, testLeaf } from "./support.ts";
 import { dryRun } from "./worker-tend-dry-run.ts";
 
-it("compares a clocked home including an old gift, reports exclusions and never changes or names its source", async () => {
+async function bundle(dir: string) {
+  const build = await Bun.build({
+    entrypoints: [join(import.meta.dir, "worker-tend-dry-run.ts")],
+    target: "bun",
+    outdir: dir,
+  });
+  expect(build.success).toBe(true);
+  return [process.execPath, join(dir, "worker-tend-dry-run.js")];
+}
+
+it("snapshots without changing the source and replays both targets offline with masked diagnostics", async () => {
   const dir = mkdtempSync(join(tmpdir(), "worker-tend-"));
   const file = join(dir, "private.sqlite");
   const now = Date.UTC(2026, 10, 29);
@@ -24,25 +36,36 @@ it("compares a clocked home including an old gift, reports exclusions and never 
     VALUES (${ownerId(n)}, 'works', 1, ${state}, ${now}, ${now})`,
     );
   try {
-    const build = await Bun.build({
-      entrypoints: [join(import.meta.dir, "worker-tend-dry-run.ts")],
-      target: "bun",
-      outdir: dir,
-    });
-    expect(build.success).toBe(true);
+    const cli = await bundle(dir);
+    const command = (...args: string[]) => Bun.spawnSync([...cli, ...args], { cwd: dir });
+    const doc = join(dir, "private.json");
+    const capture = () => {
+      const result = command("--snapshot", file);
+      expect(result.exitCode).toBe(0);
+      expect(result.stderr.length).toBe(0);
+      expect(Array.isArray(JSON.parse(result.stdout.toString()))).toBe(true);
+      writeFileSync(doc, result.stdout, { mode: 0o600 });
+    };
     const run = (path: string, exit: number, ...args: string[]) => {
-      const result = Bun.spawnSync([process.execPath, join(dir, "worker-tend-dry-run.js"), path, ...args], {
-        cwd: dir,
-      });
+      const result = command("--replay", path, ...args);
       expect(result.stderr.toString()).toBe("");
       expect(result.stdout.toString()).toMatch(/^(\{"[a-zA-Z]+":[0-9{},":a-zA-Z[\].]+\})\n$/);
       expect(result.stdout.toString()).not.toContain(ownerId(1));
+      expect(result.stdout.toString()).not.toContain("private");
       expect(result.exitCode).toBe(exit);
       return JSON.parse(result.stdout.toString());
     };
     const absent = join(dir, "absent.sqlite");
-    expect(run(absent, 1)).toMatchObject({ errors: 1 });
+    const missingDb = command("--snapshot", absent);
+    expect(missingDb.exitCode).toBe(1);
+    expect(missingDb.stderr.toString()).toBe('{"errors":1}\n');
+    expect(missingDb.stdout.length).toBe(0);
     expect(existsSync(absent)).toBe(false);
+    expect(run(absent, 1)).toMatchObject({ errors: 1 });
+    for (const invalid of ["", "[]", "{}", '[\n{"format":"private"},\n{}\n]']) {
+      writeFileSync(doc, invalid, { mode: 0o600 });
+      expect(run(doc, 1)).toMatchObject({ errors: 1 });
+    }
     const { yard, body, copy } = await running(39);
     const other = await running(78);
     const tile = yard.kind.indexOf(F.GATHERER);
@@ -76,8 +99,18 @@ it("compares a clocked home including an old gift, reports exclusions and never 
     const guild = F.create();
     guild.charge = 1; // Clock format without a clock installed.
     await save(4, F.encode(guild));
-    const before = readFileSync(file);
-    expect(run(file, 0)).toEqual({
+    await leaf.query(
+      (sql) => sql`INSERT INTO awards (player_id, id, at) VALUES (${ownerId(1)}, 'synthetic', ${yard.at})`,
+    );
+    await leaf.query(
+      (sql) => sql`INSERT INTO coin_entries (player_id, amount, reason, game, key, at, earned)
+      VALUES (${ownerId(1)}, 123, 'test', 'works', 'test', ${yard.at}, 1)`,
+    );
+    // SQLite may checkpoint the open fixture. data_version tracks commits from other connections.
+    const before = await leaf.query((sql) => sql`PRAGMA data_version`);
+    capture();
+    expect(command(file).exitCode).toBe(1);
+    expect(run(doc, 0)).toEqual({
       yards: 4,
       accepted: 1,
       rejected: 3,
@@ -95,13 +128,17 @@ it("compares a clocked home including an old gift, reports exclusions and never 
       errors: 0,
       differences: { text: 0, check: 0, dueAt: 0, awards: 0, standing: 0, postcard: 0, gifts: 0, coins: 0 },
     });
-    expect(run(file, 0, "--hour")).toMatchObject({ compared: 1, errors: 0 });
-    expect(run(file, 1, "--invalid")).toMatchObject({ compared: 0, errors: 1 });
+    expect(run(doc, 0, "--hour")).toMatchObject({ compared: 1, errors: 0 });
+    expect(run(doc, 1, "--invalid")).toMatchObject({ compared: 0, errors: 1 });
 
     // A cold handoff corrupts carry and transport on the second turn. A key from the save must never become a label.
     let turns = 0;
     let target = 0;
-    const fault = await dryRun([file], (ask) => {
+    let room = 0;
+    let awards: readonly string[] = [];
+    const fault = await dryRun(["--replay", doc], (ask) => {
+      room = ask.room;
+      awards = ask.awards;
       turns++;
       target = ask.at;
       const step = slicer(() => played(F.FACTORY))({ ...ask, ms: 0 });
@@ -119,6 +156,8 @@ it("compares a clocked home including an old gift, reports exclusions and never 
     });
     expect(target).toBe(yard.at + F.LEAD * F.TICK_MS + 600_000);
     expect(turns).toBe(2);
+    expect(room).toBe(EARNINGS.hourly - 123);
+    expect(awards).toEqual(["synthetic"]);
     expect(fault).toMatchObject({
       code: 1,
       report: {
@@ -142,13 +181,35 @@ it("compares a clocked home including an old gift, reports exclusions and never 
     });
     expect(JSON.stringify(fault)).not.toContain(ownerId(1));
     expect(JSON.stringify(fault)).not.toContain("private");
-    expect(readFileSync(file)).toEqual(before);
+    const long = await dryRun(["--replay", doc, "--hour"], (ask) => {
+      target = ask.at;
+      room = ask.room;
+      awards = ask.awards;
+      return slicer(() => played(F.FACTORY))(ask);
+    });
+    expect(long.code).toBe(0);
+    expect(target).toBe(yard.at + F.LEAD * F.TICK_MS + 3_600_000);
+    expect(room).toBe(EARNINGS.hourly);
+    expect(awards).toEqual(["synthetic"]);
+    expect(await leaf.query((sql) => sql`PRAGMA data_version`)).toEqual(before);
+    const good = readFileSync(doc, "utf8");
+    for (const invalid of [
+      good.slice(0, -3),
+      good + "{}",
+      good.replace('"hour":', '"missing":'),
+      good.replace('"ten":{"at":', '"ten":{"at":1'),
+      good.replace(`"player":"${ownerId(2)}"`, `"player":"${ownerId(1)}"`),
+    ]) {
+      writeFileSync(doc, invalid);
+      expect(run(doc, 1)).toMatchObject({ errors: 1 });
+    }
     expect(await leaf.query((sql) => sql`SELECT count(*) AS n FROM town_gifts`)).toEqual([{ n: 0 }]);
     expect(await leaf.query((sql) => sql`SELECT count(*) AS n FROM town_orders`)).toEqual([{ n: 1 }]);
     // Give to a missing order. Only the serving side posts it on read, so this must trip the gate.
     yard.gifts = [{ town: 1, n: 1, gave: F.untally({ pipe: 400 }, 400) }];
     await leaf.query((sql) => sql`UPDATE play_state SET state = ${F.encode(yard)} WHERE player_id = ${ownerId(1)}`);
-    expect(run(file, 1)).toMatchObject({
+    capture();
+    expect(run(doc, 1)).toMatchObject({
       compared: 1,
       unreadable: 0,
       errors: 0,
@@ -162,7 +223,8 @@ it("compares a clocked home including an old gift, reports exclusions and never 
     await save(5, F.encode(outpost));
     await save(6, "not a save");
     await save(7, F.encode(missing.yard));
-    expect(run(file, 1)).toMatchObject({
+    capture();
+    expect(run(doc, 1)).toMatchObject({
       yards: 7,
       accepted: 1,
       compared: 1,
@@ -244,3 +306,81 @@ it("resumes a mill mid-recipe after a move with carry, with the same save as an 
   if (!resumed || !saved) throw new Error();
   expect(F.check(resumed)).toBe(F.check(saved));
 }, 30_000);
+
+// WORKER_TEND_PROFILE=1 bun test apps/api/test/worker-tend-dry-run.test.ts -t "measures"
+if (process.env.WORKER_TEND_PROFILE === "1") {
+  it("measures standalone snapshot and replay peaks for 46 running homes", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "worker-tend-profile-"));
+    const file = join(dir, "synthetic.sqlite");
+    const doc = join(dir, "synthetic.json");
+    const now = Date.UTC(2026, 10, 29);
+    try {
+      const cli = await bundle(dir);
+      const leaf = testLeaf({ now }, noNetwork, { databasePath: file });
+      try {
+        const small = await running(39);
+        const large = await running(4_836);
+        await leaf.query(
+          (sql) => sql`INSERT INTO works_lands (id, body, made_at)
+            VALUES (${small.yard.land.id}, ${small.body}, ${now}), (${large.yard.land.id}, ${large.body}, ${now})`,
+        );
+        const rows = Arr.makeBy(46, (i) => ({
+          player_id: ownerId(i + 1),
+          game: "works",
+          rev: 1,
+          state: F.encode(i % 15 === 0 ? large.yard : small.yard),
+          updated_at: now,
+          due_at: now,
+        }));
+        await leaf.query((sql) => sql`INSERT INTO play_state ${sql.insert(rows)}`);
+      } finally {
+        await leaf.dispose();
+      }
+      // resourceUsage.maxRSS includes the test runner's memory at fork. Sample the new process image.
+      const measure = async (...args: string[]) => {
+        const start = performance.now();
+        const child = Bun.spawn([...cli, ...args], { cwd: dir, stdout: "pipe", stderr: "pipe" });
+        let peakKiB = 0;
+        const timer = setInterval(() => {
+          try {
+            const status = readFileSync(`/proc/${child.pid}/status`, "utf8");
+            peakKiB = Math.max(peakKiB, Number(/VmHWM:\s+(\d+)/.exec(status)?.[1] ?? 0));
+          } catch {
+            // The child exited between samples.
+          }
+        }, 5);
+        try {
+          const [code, stdout, stderr] = await Promise.all([child.exited, child.stdout.bytes(), child.stderr.bytes()]);
+          expect(code).toBe(0);
+          expect(stderr.length).toBe(0);
+          expect(peakKiB).toBeGreaterThan(0);
+          return { stdout, peakKiB, ms: Math.round(performance.now() - start) };
+        } finally {
+          clearInterval(timer);
+        }
+      };
+      const before = Bun.hash(readFileSync(file));
+      const shot = await measure("--snapshot", file);
+      expect(Bun.hash(readFileSync(file))).toBe(before);
+      writeFileSync(doc, shot.stdout, { mode: 0o600 });
+      rmSync(file);
+      const replay = async (...args: string[]) => {
+        const { stdout, peakKiB, ms } = await measure("--replay", doc, ...args);
+        const report = JSON.parse(new TextDecoder().decode(stdout));
+        expect(report).toMatchObject({ yards: 46, accepted: 46, compared: 46, unreadable: 0, errors: 0 });
+        return { slices: report.slices, peakKiB, ms };
+      };
+      console.log(
+        JSON.stringify({
+          bytes: shot.stdout.length,
+          peakKiB: shot.peakKiB,
+          ms: shot.ms,
+          ten: await replay(),
+          hour: await replay("--hour"),
+        }),
+      );
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }, 165_000);
+}
