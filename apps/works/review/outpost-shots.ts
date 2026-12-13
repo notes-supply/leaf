@@ -238,12 +238,16 @@ const docking = (withCarts: (w: number) => boolean): Plan => {
   let run = 0;
   return (w, shot) => {
     const first = run++ === 0;
+    // On a phone the opening notice and the site sheet cover the places
+    // we need to tap. Put them away before working in either yard.
+    const clearYard = [pressExactly("Back to work"), does("worksTownCard(-1)"), wait(300)];
     const onOutpost: Step[] = [
       OUTPOST_SITE,
       does("worksSeeSite(window.__op)"),
       wait(3_000),
       press("Build here"),
       wait(7_000),
+      ...clearYard,
     ];
     if (!first)
       return [
@@ -283,6 +287,7 @@ const docking = (withCarts: (w: number) => boolean): Plan => {
       wait(3_000),
       pressExactly("Home"),
       wait(7_000),
+      ...clearYard,
       does(
         "(localStorage.setItem('proof-home', JSON.stringify(worksFreeTiles(2))), localStorage.getItem('proof-home'))",
       ),
