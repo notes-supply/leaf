@@ -505,3 +505,24 @@ export function clerkFilled(clerk: boolean, seed = 31): F.Yard {
   for (const o of y.board) for (const n of F.ALL_ITEMS) o.filled[n] = o.want[n] ?? 0;
   return y;
 }
+
+/**
+ * A yard with launches of every kind to spend on endless research (tier 10), as many as its pads might
+ * have launched: so that raising a track is tried with launches to spend, and not only refused.
+ */
+export function withLaunches(y: F.Yard): F.Yard {
+  y.launches.ever.set([60, 20, 20, 20, 20]);
+  return y;
+}
+
+/** A yard with clocks unlocked both ways and three overclock slots, as no content gives yet (`clocks.ts`), until a goal reopens it. */
+export function clocksOpen(y: F.Yard): F.Yard {
+  y.open = { ...y.open, underclock: true, overclock: true, slots: 3 };
+  return y;
+}
+
+/**
+ * Every command but joining two of a player's yards by cart (`join`), which needs an outpost: random play's yards have
+ * none, as they build none of a route's docks. `yard-routes.test.ts` plays it.
+ */
+export const outpostless = (k: string): boolean => k !== "join";
