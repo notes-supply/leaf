@@ -1,5 +1,5 @@
 import { DEFAULT_RULES, RULE_CHANGES } from "@sequoia-leaf/core";
-import { Cause, Clock, type Duration, Effect, Layer, Match, Option, Ref, Schedule } from "effect";
+import { Cause, Clock, type Duration, Effect, Latch, Layer, Match, Option, Ref, Schedule } from "effect";
 
 import { runAchievementSync } from "./achievements/run.ts";
 import { Visits } from "./activity/visits.ts";
@@ -187,6 +187,26 @@ const relaying = Relays.use((r) => r.sweep).pipe(
   ),
 );
 
+export const scheduledSweeps = <T, R = never>(
+  tend: Effect.Effect<unknown, never, T>,
+  relay?: Effect.Effect<unknown, never, R>,
+) =>
+  Effect.gen(function* () {
+    yield* Effect.sleep("1 minute");
+    if (relay) {
+      // Give the land worker a minute to close before tending starts the catch-up pool.
+      // Only the wait expires. The re-lay keeps running on its own schedule.
+      const firstDone = yield* Latch.make(false);
+      yield* relay.pipe(
+        Effect.andThen(firstDone.open),
+        Effect.andThen(Effect.forever(Effect.delay(relay, RELAY_EVERY))),
+        Effect.forkChild,
+      );
+      yield* Effect.timeoutOption(firstDone.await, "1 minute");
+    }
+    yield* Effect.repeat(tend, Schedule.spaced(TEND_EVERY));
+  });
+
 const everyMinute = <R>(job: Effect.Effect<void, never, R>, after: Duration.Input = 0) =>
   Effect.sleep(after).pipe(Effect.andThen(job.pipe(Effect.repeat(Schedule.cron("* * * * *")))), Effect.forkScoped);
 
@@ -198,21 +218,13 @@ export const EveryMinute = Layer.merge(
       yield* everyMinute(yield* snapshots);
       yield* everyMinute(silentVisits);
       yield* everyMinute(leafRoles);
-      yield* Effect.sleep("1 minute").pipe(
-        Effect.andThen(tending.pipe(Effect.repeat(Schedule.spaced(TEND_EVERY)))),
-        Effect.forkScoped,
-      );
+      yield* Effect.forkScoped(scheduledSweeps(tending, (yield* AppConfig).worldOpen ? relaying : undefined));
       yield* everyMinute(sittingsSweep, "1 minute");
       yield* Effect.sleep("1 minute").pipe(
         Effect.andThen(minding.pipe(Effect.repeat(Schedule.spaced(MIND_EVERY)))),
         Effect.forkScoped,
       );
       yield* everyMinute(restanding, "1 minute");
-      if ((yield* AppConfig).worldOpen)
-        yield* Effect.sleep("1 minute").pipe(
-          Effect.andThen(relaying.pipe(Effect.repeat(Schedule.spaced(RELAY_EVERY)))),
-          Effect.forkScoped,
-        );
     }),
   ),
   Layer.unwrap(

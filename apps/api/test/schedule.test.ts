@@ -1,10 +1,11 @@
 import { describe, expect, it } from "bun:test";
 
 import { playerId } from "@sequoia-leaf/core";
-import { Redacted } from "effect";
+import { Clock, Effect, Redacted } from "effect";
+import { TestClock } from "effect/testing";
 
 import { runCreditSync } from "../src/earning/run.ts";
-import { scheduledSync } from "../src/jobs.ts";
+import { scheduledSweeps, scheduledSync } from "../src/jobs.ts";
 import { DAY, MINUTE, testLeaf } from "./support.ts";
 
 const alice = playerId("10000000-0000-0000-0000-000000000001");
@@ -34,6 +35,54 @@ function backend(): { requests: Request[]; fetcher: (url: string, init: RequestI
     },
   };
 }
+
+const recordSweep = (times: number[]) => Effect.map(Clock.currentTimeMillis, (now) => times.push(now));
+
+describe("the scheduled sweeps", () => {
+  it("waits for the first re-lay, then tends independently of later re-lays", async () => {
+    const relays: number[] = [];
+    const tends: number[] = [];
+    await Effect.runPromise(
+      Effect.gen(function* () {
+        const relay = Effect.andThen(recordSweep(relays), Effect.sleep("8 seconds"));
+        yield* Effect.forkChild(scheduledSweeps(recordSweep(tends), relay));
+        yield* TestClock.adjust("89 seconds");
+      }).pipe(Effect.provide(TestClock.layer())),
+    );
+    expect(relays).toEqual([60_000, 78_000]);
+    expect(tends).toEqual([68_000, 78_000, 88_000]);
+  });
+
+  it("starts tending after a minute of waiting and lets the slow re-lay finish", async () => {
+    const starts: number[] = [];
+    const finishes: number[] = [];
+    const tends: number[] = [];
+    await Effect.runPromise(
+      Effect.gen(function* () {
+        const relay = recordSweep(starts).pipe(
+          Effect.andThen(Effect.sleep("75 seconds")),
+          Effect.andThen(recordSweep(finishes)),
+        );
+        yield* Effect.forkChild(scheduledSweeps(recordSweep(tends), relay));
+        yield* TestClock.adjust("146 seconds");
+      }).pipe(Effect.provide(TestClock.layer())),
+    );
+    expect(tends).toEqual([120_000, 130_000, 140_000]);
+    expect(finishes).toEqual([135_000]);
+    expect(starts).toEqual([60_000, 145_000]);
+  });
+
+  it("starts tending after one minute when the world is closed", async () => {
+    const tends: number[] = [];
+    await Effect.runPromise(
+      Effect.gen(function* () {
+        yield* Effect.forkChild(scheduledSweeps(recordSweep(tends)));
+        yield* TestClock.adjust("71 seconds");
+      }).pipe(Effect.provide(TestClock.layer())),
+    );
+    expect(tends).toEqual([60_000, 70_000]);
+  });
+});
 
 describe("the scheduled run", () => {
   it("reads the backend's credit feed and pays the Leaf it lists", async () => {
