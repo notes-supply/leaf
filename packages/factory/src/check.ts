@@ -340,6 +340,12 @@ function mixPieces(y: Yard, mix: (v: number) => void): void {
     mix(tileFromCorner(y.land, i));
     mix(pieceWord(y, i));
     mix(settingsWord(y, i));
+    // A splitter's shares and its place in their round, only where it has them, so a yard with none checks as before.
+    const s = y.shares.size === 0 ? undefined : y.shares.get(i);
+    if (s !== undefined) {
+      mix(0x90000 | s.packed);
+      mix(s.dealt);
+    }
     const t = tunnelOf(y, i);
     if (t >= 0) {
       const row = Math.max(ROW_MIXED, y.span[i] ?? 0);

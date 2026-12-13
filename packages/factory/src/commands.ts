@@ -19,6 +19,7 @@ import {
   setIn,
   setMouth,
   setRecipe,
+  setSharesAt,
   setWay,
   tipOut,
   turn,
@@ -92,6 +93,7 @@ import { RAISE_TRACK, type TrackCarries } from "./raisetrack.ts";
 import { REASON } from "./reasons.ts";
 import { type Leg, legPiece } from "./route.ts";
 import { buyCart, joinYards, sendToTown } from "./routes.ts";
+import { packShares, SHARE_MOST } from "./shares.ts";
 import { SORTER_COMMANDS, type SorterCarries } from "./sorters.ts";
 import {
   type Goal,
@@ -154,6 +156,8 @@ interface Carries extends SorterCarries, CrateCarries, PrintCarries, TrackCarrie
   way: At & { readonly way: number; readonly open: boolean };
   first: At & { readonly way: number | null };
   wayIn: At & { readonly way: number; readonly on: boolean };
+  /** A splitter's shares, ahead, left and right, each a whole number to `SHARE_MOST`, or none to send in turn; `spill`: a way that cannot take its thing gives it to the next that can (`shares.ts`). */
+  shares: At & { readonly each: readonly [number, number, number] | null; readonly spill: boolean };
   mouth: At & { readonly dir: Dir; readonly open: boolean };
   /** At the price the player was shown: refused if it is not the price now. */
   buyPlot: { readonly plot: string; readonly price: number };
@@ -445,6 +449,22 @@ export const COMMANDS: { readonly [D in Name]: Spec<D> } = {
     read: (v, f) => (f.spot && (v.way === null || whole(v.way, 2)) ? { do: "first", way: v.way, ...f.spot } : null),
     write: (a) => ({ way: a.way, ...spot(a) }),
     act: (y, a, _coins, no) => doneUnless(setFirst(y, a.x, a.y, a.way), no),
+  },
+  shares: {
+    refused: "cannot_set_shares",
+    lock: needs({ first: true }),
+    read: (v, f) => {
+      if (!f.spot || typeof v.spill !== "boolean") return null;
+      if (v.each === null) return { do: "shares", each: null, spill: false, ...f.spot };
+      if (!Array.isArray(v.each) || v.each.length !== 3) return null;
+      const [a, l, r]: unknown[] = v.each;
+      return whole(a, SHARE_MOST) && whole(l, SHARE_MOST) && whole(r, SHARE_MOST)
+        ? { do: "shares", each: [a, l, r], spill: v.spill, ...f.spot }
+        : null;
+    },
+    write: (a) => ({ each: a.each, spill: a.spill, ...spot(a) }),
+    act: (y, a, _coins, no) =>
+      doneUnless(setSharesAt(y, a.x, a.y, a.each === null ? null : packShares(a.each, a.spill)), no),
   },
   wayIn: {
     refused: "not_a_splitter",

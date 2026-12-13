@@ -19,7 +19,8 @@
  *   65536 more of its finished thing waiting behind the first (byte, `Holders.more`)
  *   131072 its place in a mix (byte, `Holders.mix`)   262144 a byte kept while smog slowed pieces
  *        (until 2026-12-12), read past and never written   524288 its clock (`clocks.ts`): its numerator,
- *        its denominator and what it carries (varints)
+ *        its denominator and what it carries (varints)   1048576 a splitter's shares (`shares.ts`): packed
+ *        (varint) and its place in their round (byte)
  *
  * A piece of more than one tile is kept once, on its own tile (`sizes.ts`), and stands over the rest
  * of its tiles again as it is read back. A yard with no kind past 15 and no by-product has exactly the
@@ -38,6 +39,7 @@ import { NEWER, type Newer, Reader, spanByte, spanOfByte, Writer } from "./bytes
 import { type Clock, clockAt, clockIn, hasClock, isFull } from "./clocks.ts";
 import { RULES } from "./kinds/list.ts";
 import { waysOn } from "./pieces.ts";
+import { sharesAt } from "./shares.ts";
 import { OWN } from "./sizes.ts";
 import {
   ACROSS,
@@ -74,7 +76,7 @@ function packAlong(along: number): number {
 }
 
 /** The parts a piece's bytes may say follow, a bit each: any other is a newer Leaf's. */
-export const PARTS = 0xffffe;
+export const PARTS = 0x1ffffe;
 /** The parts kept since a kind could pass 15 and a piece hold a by-product, after all the others. */
 const HIGH = 0x4000;
 const ALSO = 0x8000;
@@ -88,6 +90,8 @@ const QUARTER = 0x40000;
 export const PASSED = QUARTER;
 /** A piece's clock, kept only by a yard of version 27 (`CLOCKED`). */
 const CLOCK = 0x80000;
+/** A splitter's shares and its place in their round (`shares.ts`): a yard with none has the bytes it had before. */
+const SHARES = 0x100000;
 /** The most kinds of thing, and of one thing, a piece's bytes may say it holds: past these the bytes are no yard's. */
 const KINDS_MOST = 255;
 const MANY_MOST = 1_000_000;
@@ -117,6 +121,9 @@ export interface KeptPiece {
   readonly free?: boolean;
   readonly tint?: number;
   readonly ways?: number;
+  /** A splitter's shares, packed (`shares.ts`), and its place in their round. */
+  readonly shares?: number;
+  readonly dealt?: number;
   readonly grade?: number;
   readonly clock?: Clock;
   readonly carry?: number;
@@ -179,6 +186,7 @@ function heldBy(h: Holders, r: number): Partial<Building> {
 export function setAt(y: Yard, i: number): Partial<Building> {
   const [recipe, tint, ways, grade] = [y.set[i] ?? NONE, y.tint[i] ?? 0, waysOn(y, i), y.grade[i] ?? 0];
   const clock = clockAt(y.holders, holderOf(y, i));
+  const shares = sharesAt(y, i);
   return {
     ...(recipe === NONE ? {} : { recipe }),
     ...(SHUTS[y.kind[i] ?? NONE] === 1 && y.holders.open[holderOf(y, i)] === 0 ? { closed: true } : {}),
@@ -187,13 +195,15 @@ export function setAt(y: Yard, i: number): Partial<Building> {
     ...(ways === 0 ? {} : { ways }),
     ...(grade > 1 ? { grade } : {}),
     ...(clock === null ? {} : { clock }),
+    ...(shares === 0 ? {} : { shares }),
   };
 }
 
-/** How the piece on a tile is set, as kept: as its owner set it (`setAt`), and the way a splitter sends next, which ticks move on. */
+/** How the piece on a tile is set, as kept: as its owner set it (`setAt`), and the way a splitter sends next and its place in its shares' round, which ticks move on. */
 function settingsAt(y: Yard, i: number): Partial<Building> {
   const turn = y.turn[i] ?? 0;
-  return { ...(turn === 0 ? {} : { turn }), ...setAt(y, i) };
+  const dealt = y.shares.get(i)?.dealt ?? 0;
+  return { ...(turn === 0 ? {} : { turn }), ...(dealt === 0 ? {} : { dealt }), ...setAt(y, i) };
 }
 
 function spanAt(y: Yard, i: number): Partial<Building> {
@@ -245,6 +255,7 @@ function partsOf(p: KeptPiece): number {
     [MORE, p.more],
     [MIX, p.mix],
     [CLOCK, p.clock],
+    [SHARES, p.shares],
   ];
   return has.reduce((f, [bit, v]) => (v === undefined || v === false ? f : f | bit), 0);
 }
@@ -299,6 +310,10 @@ function writeKept(o: Writer, p: KeptPiece): void {
     o.varint(p.clock.n);
     o.varint(p.clock.d);
     o.varint(p.carry ?? 0);
+  }
+  if (p.shares !== undefined) {
+    o.varint(p.shares);
+    o.byte(p.dealt ?? 0);
   }
 }
 
@@ -365,6 +380,7 @@ function readHeldOut(r: Reader, p: Building, f: number): void {
   if (f & MIX) p.mix = r.byte();
   if (f & QUARTER) r.byte();
   if (f & CLOCK) Object.assign(p, { clock: { n: r.varint(), d: r.varint() }, carry: r.varint() });
+  if (f & SHARES) Object.assign(p, { shares: r.varint(), dealt: r.byte() });
 }
 
 /** Reads a kind's bits past four onto a piece, as only a kind past 15 has; false for none, which no Leaf keeps. Past 15 they make a kind past 255, which no Leaf here has. */

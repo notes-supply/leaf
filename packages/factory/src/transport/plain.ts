@@ -12,6 +12,7 @@
  */
 import { sortedWay } from "../kinds/sorter.ts";
 import { toward } from "../land.ts";
+import { dealOn, dueWay, spills, wayShare } from "../shares.ts";
 import { ACROSS, CARRY, NONE, SORTER, SPAN_MOST, SPANS, SPLITTER } from "../tables.ts";
 import { farDir, otherMouth, WAY_TURN } from "../tiles.ts";
 import { tunnelOf, type Wire, type Yard } from "../yard.ts";
@@ -36,6 +37,22 @@ function splitOut(
 ): number {
   const closed = (y.shut[i] ?? 0) | (y.ins[i] ?? 0);
   const land = y.land;
+  // With shares, the way whose turn it is in their round, or where it spills the next with a share that takes it (`shares.ts`).
+  const s = y.shares.size === 0 ? undefined : y.shares.get(i);
+  if (s !== undefined) {
+    const due = dueWay(s);
+    for (let w = 0; w < 3 && (w === 0 || spills(s.packed)); w++) {
+      const way = (due + w) % 3;
+      if (wayShare(s.packed, way) === 0 || ((closed >> way) & 1) !== 0) continue;
+      const outDir = (d + (WAY_TURN[way] ?? 0)) & 3;
+      const to = toward(land, i, outDir);
+      const side = (outDir + 2) & 3;
+      if (!del.accepts(y, to, n, side, wire)) continue;
+      dealOn(s);
+      return sentOver(closed, handed(y, to, n, side, over, v, fromWait, wire, del, depth), over);
+    }
+    return -1;
+  }
   const first = (y.first[i] ?? 0) - 1;
   if (first >= 0 && ((closed >> first) & 1) === 0) {
     const outDir = (d + (WAY_TURN[first] ?? 0)) & 3;

@@ -57,6 +57,7 @@ import {
   needsCrateSizes,
   needsMouths,
   needsMouthWays,
+  needsShares,
   needsSortBut,
   needsTransport,
   pastTen,
@@ -224,8 +225,14 @@ export const CLOCKED = 27;
  * writes and reads.
  */
 export const TOWN_BUILT = 28;
-/** Whether a state is kept as version 27 keeps one: its stores of power in thousandths (`CLOCKED`, `TOWN_BUILT`). */
-const inThousandths = (v: unknown): boolean => v === CLOCKED || v === TOWN_BUILT;
+/**
+ * 29: a player with a splitter's shares (`shares.ts`) standing in the home or an outpost (`needsShares`), kept as version 28 keeps a state, its splitters with their shares and their place in their
+ * rounds. A Leaf of version 28 would send their things in turn and let the shares go; it leaves this state as a
+ * newer Leaf's. Every other state is kept as before. The newest version this Leaf writes and reads.
+ */
+export const SHARES_KEPT = 29;
+/** Whether a state is kept as version 27 keeps one: its stores of power in thousandths (`CLOCKED`, `TOWN_BUILT`, `SHARES_KEPT`). */
+const inThousandths = (v: unknown): boolean => v === CLOCKED || v === TOWN_BUILT || v === SHARES_KEPT;
 /** The highest grade a Leaf of version 12 builds: a yard keeping one past it is kept as `FOURTH`. */
 const GRADE_AT_12 = 3;
 /** 10: a kind past 15 kept anywhere. It still reads; nothing keeps a yard as it now. */
@@ -286,10 +293,12 @@ export interface Keep {
  */
 export function encode(y: Yard, keep: Keep = {}): string {
   const pieces = keptPieces(y);
+  const shared = needsShares(y);
   const built = y.built.length > 0;
-  const clocked = built || needsClocks(y);
+  const clocked = shared || built || needsClocks(y);
   const rec = record(y, keep, pieces, clocked);
-  return JSON.stringify({ v: built ? TOWN_BUILT : clocked ? CLOCKED : versionFor(y, rec, pieces), ...rec });
+  const v = shared ? SHARES_KEPT : built ? TOWN_BUILT : clocked ? CLOCKED : versionFor(y, rec, pieces);
+  return JSON.stringify({ v, ...rec });
 }
 
 /**
@@ -516,6 +525,7 @@ function firstPiece(v: unknown): KeptPiece | null {
 
 /** The versions this one reads as its own. */
 const READS: ReadonlySet<unknown> = new Set([
+  SHARES_KEPT,
   TOWN_BUILT,
   CLOCKED,
   TOWN_GIFTS,

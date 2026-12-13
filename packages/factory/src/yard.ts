@@ -12,6 +12,7 @@ import type { Land } from "./land.ts";
 import type { Launches } from "./launches.ts";
 import type { Retired } from "./retired.ts";
 import type { Route } from "./routes.ts";
+import type { Shares } from "./shares.ts";
 import { FACING, layOver, pieceOf } from "./sizes.ts";
 import {
   type Goal,
@@ -313,6 +314,8 @@ export interface Yard {
    */
   readonly made: Uint8Array;
   holders: Holders;
+  /** Each splitter's shares, by its tile (`shares.ts`); none for a splitter that sends its things in turn. */
+  readonly shares: Map<number, Shares>;
   tunnels: Tunnels;
   /** Which tiles power reaches, 1 for each, while `powered`; worked out again when next read after a change. */
   readonly lit: Uint8Array;
@@ -749,6 +752,7 @@ function clearTile(y: Yard, i: number): void {
   y.grade[i] = 0;
   y.free[i] = 0;
   y.span[i] = 0;
+  y.shares.delete(i);
 }
 
 /** Sets a splitter's ways in; with none left, its next way in goes from `turn` too (`kinds/splitter.ts`). Who takes from whom changes, so the plumbing is worked out again. */

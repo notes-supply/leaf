@@ -67,6 +67,8 @@ export interface Setters {
   readonly first?: (k: Kit, y: Yard, i: number, way: number | null) => string | null;
   /** One of a splitter's ways turned to take things in, or back (`wayIn`). */
   readonly in?: (k: Kit, y: Yard, i: number, way: number, on: boolean) => void;
+  /** A splitter's shares, packed (`shares.ts`), or none to send its things in turn (`shares`). Says why not, or nothing. */
+  readonly shares?: (k: Kit, y: Yard, i: number, packed: number | null) => string | null;
   /** One side of a tunnel mouth opened or shut for intake (`mouth`). Says why not, or nothing. */
   readonly mouth?: (k: Kit, y: Yard, i: number, dir: Dir, open: boolean) => string | null;
 }

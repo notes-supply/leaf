@@ -255,6 +255,20 @@ describe("what a visitor is told", () => {
             : batch % 40 === 19
               ? [{ do: "clock", tiles: [clockAt], n: 3, d: 2 }]
               : [{ do: "clocks", tiles: [clockAt], each: [{ n: 1, d: 2 }] }];
+        // A splitter given shares where the yard may, ahead and left by one and two (drawing nothing, so play goes as before).
+        const splitAt = batch % 20 === 11 && y.open.first ? y.kind.indexOf(F.SPLITTER) : -1;
+        const shared =
+          splitAt < 0
+            ? []
+            : [
+                {
+                  do: "shares",
+                  each: [1, 2, 0],
+                  spill: true,
+                  x: splitAt % y.land.w,
+                  y: Math.floor(splitAt / y.land.w),
+                },
+              ];
         // A belt line with something on it cleared.
         const riding =
           batch % 20 === 17 ? y.item.findIndex((n, i) => n !== F.NONE && F.carries(y.kind[i] ?? F.NONE)) : -1;
@@ -303,6 +317,7 @@ describe("what a visitor is told", () => {
             ...allBut,
             ...sized,
             ...cleared,
+            ...shared,
             ...clocked,
             ...raised,
             ...sent,

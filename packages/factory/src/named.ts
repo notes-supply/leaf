@@ -313,6 +313,9 @@ export function needsClocks(y: Yard): boolean {
   return historyNamed(y.history.map(keptEntry), y.land.w * y.land.h).some((p) => p !== NEWER && p.clock);
 }
 
+/** Whether a yard requires version 29 (`SHARES_KEPT`): a splitter's shares, standing in any of its yards (Undo keeps none). */
+export const needsShares = (y: Yard): boolean => y.shares.size > 0 || y.outposts.some((o) => o.shares.size > 0);
+
 /**
  * Whether a yard requires version 15 (`MOUTHS`): any tunnel with a sideways far mouth (left or
  * right) standing in the yard, kept in a blueprint or plan of the whole yard, or in an Undo entry.
