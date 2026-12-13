@@ -92,12 +92,6 @@ export interface Settings {
    */
   readonly worldOutposts: boolean;
   /**
-   * Whether members may give to the Guild Works' road upgrades (`WORLD_ROADS`, off by default): Coins to a road, and the
-   * goods of its town counted for it (`world/roads.ts`). Off, a gift is refused (`roads_shut`) and no goods are counted;
-   * steps already reached keep carts faster.
-   */
-  readonly worldRoads: boolean;
-  /**
    * The most players Live holds at once, connected or in their grace; more are turned away
    * (`live_full`) until some go. Read as Leaf starts: a new number takes a restart.
    */
@@ -251,7 +245,6 @@ export const settings: Config.Config<Settings> = Config.all({
   worldOpen: Config.Boolean("WORLD_OPEN").pipe(Config.withDefault(false)),
   worldGrow: Config.Boolean("WORLD_GROW").pipe(Config.withDefault(false)),
   worldOutposts: Config.Boolean("WORLD_OUTPOSTS").pipe(Config.withDefault(false)),
-  worldRoads: Config.Boolean("WORLD_ROADS").pipe(Config.withDefault(false)),
   gzipPages: Config.Boolean("GZIP_PAGES").pipe(Config.withDefault(false)),
   liveMostPlayers: Config.schema(Schema.Int.check(Schema.isGreaterThan(0)), "LIVE_MOST_PLAYERS").pipe(
     Config.withDefault(LIVE_MOST_PLAYERS),
@@ -306,7 +299,6 @@ export const settings: Config.Config<Settings> = Config.all({
       worldOpen: read.worldOpen,
       worldGrow: read.worldGrow,
       worldOutposts: read.worldOutposts,
-      worldRoads: read.worldRoads,
       liveMostPlayers: read.liveMostPlayers,
       playWorkers: read.playWorkers,
       activity:

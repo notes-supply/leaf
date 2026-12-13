@@ -1,13 +1,12 @@
 import { type AccoladeId, type PlayerId, type WorldGiven, type YardWay } from "@sequoia-leaf/core";
 import { landsNamed } from "@sequoia-leaf/factory";
-import { route, townWays, wayLength } from "@sequoia-leaf/world";
+import { edgeLength, route, townWays } from "@sequoia-leaf/world";
 import { Context, Effect, Layer, Metric, Option, Schema } from "effect";
 import { SqlClient, SqlSchema } from "effect/sql";
 
 import { worldHomes } from "../metrics.ts";
 import { PlayerUuid } from "../wire.ts";
 import { WorldRegions } from "./regions.ts";
-import { WorldRoads } from "./roads.ts";
 
 export { type Sited, WorldFile } from "./regions.ts";
 
@@ -129,7 +128,6 @@ export class WorldClaims extends Context.Service<
     Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;
       const regions = yield* WorldRegions;
-      const roads = yield* WorldRoads;
       // Homes held, counted as Leaf starts and again after each claim and giving up, for opening day (`metrics.ts`).
       const recount = sql<{ readonly n: number }>`SELECT count(*) AS n FROM world_homes`.pipe(
         Effect.flatMap(([row]) => Metric.update(worldHomes, row?.n ?? 0)),
@@ -137,19 +135,16 @@ export class WorldClaims extends Context.Service<
       );
       yield* recount;
       // Each site's roads to the towns of the world as grown so far, worked out the first time a yard on it is opened:
-      // one search of the graph, kept until the world grows again or a road's step changes (a road made faster counts as
-      // shorter for a cart, `WorldRoads.faster`).
+      // one search of the graph, kept until the world grows again.
       const waysOf = new Map<string, readonly (number | null)[]>();
       const waysFrom = (site: number): readonly (number | null)[] | null => {
         const country = regions.now();
         const sited = regions.site(site);
         if (country === null || sited === undefined) return null;
-        const key = `${country.regions.length}:${roads.version()}:${site}`;
+        const key = `${country.regions.length}:${site}`;
         const kept = waysOf.get(key);
         if (kept !== undefined) return kept;
-        const made = townWays(country.world, sited.site.node, roads.faster).map((n) =>
-          n === null ? null : Math.max(1, Math.round(n)),
-        );
+        const made = townWays(country.world, sited.site.node).map((n) => (n === null ? null : Math.round(n)));
         waysOf.set(key, made);
         return made;
       };
@@ -160,11 +155,16 @@ export class WorldClaims extends Context.Service<
         const country = regions.now();
         const [x, y] = [regions.site(Math.min(a, b)), regions.site(Math.max(a, b))];
         if (country === null || x === undefined || y === undefined) return null;
-        const key = `${country.regions.length}:${roads.version()}:${x.site.id}:${y.site.id}`;
+        const key = `${country.regions.length}:${x.site.id}:${y.site.id}`;
         const kept = roadsOf.get(key);
         if (kept !== undefined) return kept;
         const way = route(country.world, x.site.node, y.site.node);
-        const tiles = way === null ? 0 : Math.max(1, Math.round(wayLength(country.world, way, roads.faster)));
+        let length = 0;
+        for (const e of way ?? []) {
+          const edge = country.world.edges[e];
+          if (edge !== undefined) length += edgeLength(edge);
+        }
+        const tiles = Math.round(length);
         const made = way === null || tiles <= 0 ? null : tiles;
         roadsOf.set(key, made);
         return made;

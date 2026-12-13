@@ -914,38 +914,3 @@ export const ItemGranted = Schema.Struct({
   held: Holding,
   by: Schema.Struct({ id: Schema.String, name: Schema.String }),
 });
-
-/** `POST /world/roads/:road`: a gift of whole Coins to a road, under the member's own id for it (a gift sent again with the same id moves nothing more). */
-export const RoadGiftBody = Schema.Struct({ coins: Schema.Int, id: Schema.String });
-
-/** What all members, or you, have given a road: Coins, its town's goods by thing, and those goods' worth in whole Coins at the depot's price. */
-const RoadGiven = Schema.Struct({
-  coins: Schema.Int,
-  goods: Schema.Record(Schema.String, Schema.Int),
-  worth: Schema.Int,
-});
-
-/**
- * A road of the Guild Works (`world/roads.ts`), as everyone is shown it: its key (its lowest edge index in the world),
- * the town it leads to (null for one between junctions), its length in tiles, its step, how many times as fast carts go
- * on it, whether finished, what its next step still asks (Coins, and goods worth Coins; null once finished), all given,
- * how many members gave, and what you gave.
- */
-export const RoadShown = Schema.Struct({
-  road: Schema.Int,
-  town: Schema.NullOr(Schema.Int),
-  length: Schema.Int,
-  step: Schema.Int,
-  faster: Schema.Number,
-  finished: Schema.Boolean,
-  next: Schema.NullOr(Schema.Struct({ coins: Schema.Int, goods: Schema.Int })),
-  given: RoadGiven,
-  members: Schema.Int,
-  yours: RoadGiven,
-});
-
-/** `GET /world/roads`: every road of the world as grown so far, and whether gifts are open (`WORLD_ROADS`). */
-export const RoadsShown = Schema.Struct({ open: Schema.Boolean, roads: Schema.Array(RoadShown) });
-
-/** `POST /world/roads/:road`: the road after the gift (the purse after in the answer's header). */
-export const RoadAfterGift = Schema.Struct({ road: RoadShown });
