@@ -13,8 +13,13 @@ from unittest.mock import patch
 class Ship(unittest.TestCase):
     def setUp(self):
         self.head = "a" * 40
+        self.main = "d" * 40
+        self.tree = "f" * 40
         self.request = {
             "baseRefName": "main", "headRefOid": self.head, "state": "OPEN", "isDraft": False,
+            "baseRefOid": self.main, "headRefName": "splitter", "isCrossRepository": False,
+            "potentialMergeCommit": {"oid": "1" * 40, "tree": {"oid": self.tree},
+                                     "parents": {"nodes": [{"oid": self.main}, {"oid": self.head}]}},
             "reviewDecision": None, "commits": {"nodes": [{"commit": {"oid": self.head, "statusCheckRollup": None}}]},
             "reviewThreads": {"nodes": [], "pageInfo": {"hasNextPage": False}},
         }
@@ -25,6 +30,8 @@ class Ship(unittest.TestCase):
         self.releases = []
         self.merges = []
         self.delays = 0
+        self.dispatches = []
+        self.played = []
 
         def api(path, *args):
             if path.startswith("actions/"):
@@ -38,17 +45,25 @@ class Ship(unittest.TestCase):
             if cmd[:2] == ("git", "rev-parse"):
                 return str(self.common)
             if cmd[:2] == ("git", "ls-remote"):
-                return "d" * 40 + " refs/heads/main"
+                return self.main + " refs/heads/main"
+            if cmd[:3] == ("gh", "workflow", "run"):
+                self.dispatches.append(cmd)
+                return ""
             self.assertEqual(cmd[:3], ("gh", "api", "graphql"))
             state = self.checks.pop(0) if self.checks else "SUCCESS"
             if state == "MOVED":
                 self.request["headRefOid"] = "e" * 40
                 state = "SUCCESS"
             ci = {"name": "ci", "conclusion": state}
+            jobs = [] if state == "AWAITING_CI" else [ci]
+            if self.played and "reviews=true" in cmd:
+                stamp = "Check all jobs including journeys on " + self.played.pop(0)
+                ci["steps"] = {"nodes": [{"name": stamp}]}
+                jobs.append({"name": "journeys (firefox, yard)", "conclusion": "SUCCESS"})
             commit = self.request["commits"]["nodes"][0]["commit"]
             commit["statusCheckRollup"] = {
                 "state": "SUCCESS" if state == "AWAITING_CI" else state,
-                "contexts": {"nodes": [] if state == "AWAITING_CI" else [ci]},
+                "contexts": {"nodes": jobs},
             }
             response = self.request.copy()
             if "reviews=false" in cmd:
@@ -100,6 +115,39 @@ class Ship(unittest.TestCase):
         with self.assertRaises(SystemExit):
             self.ship(1, self.head, base="c" * 40)
         self.assertFalse(self.merges)
+
+    def test_a_green_head_on_an_old_tree_needs_a_new_green_merge(self):
+        self.played = ["0" * 40, "0" * 40, self.tree]
+        self.checks = ["SUCCESS", "SUCCESS", "SUCCESS", "SUCCESS", "PENDING"]
+        self.ship(1, self.head)
+        self.assertEqual((self.delays, len(self.merges)), (3, 1))
+        self.assertEqual(len(self.dispatches), 1)
+        self.assertEqual(self.dispatches[0][-4:], ("--ref", "splitter", "-f", "merge=" + "1" * 40))
+
+    def test_a_failed_visit_on_the_new_merge_blocks_the_old_green_head(self):
+        self.played = ["0" * 40]
+        self.checks = ["SUCCESS", "SUCCESS", "FAILURE"]
+        with self.assertRaisesRegex(SystemExit, "FAILURE"):
+            self.ship(1, self.head)
+        self.assertEqual(len(self.dispatches), 1)
+        self.assertFalse(self.merges)
+
+    def test_current_tree_does_not_repeat_the_visit(self):
+        self.played = [self.tree]
+        self.ship(1, self.head, wait=0)
+        self.assertFalse(self.dispatches)
+        self.assertEqual(len(self.merges), 1)
+
+    def test_stale_merge_parents_or_an_external_merge_cannot_ship(self):
+        self.played = [self.tree, self.tree]
+        self.request["baseRefOid"] = "0" * 40
+        with self.assertRaisesRegex(SystemExit, "no merge"):
+            self.ship(1, self.head)
+        self.request["potentialMergeCommit"]["parents"]["nodes"][0]["oid"] = "0" * 40
+        with self.assertRaisesRegex(SystemExit, "Main moved"):
+            self.ship(1, self.head)
+        self.assertFalse(self.merges)
+        self.assertFalse(self.dispatches)
 
 
 if __name__ == "__main__":

@@ -5,7 +5,9 @@
 3. The command checks the head, CI and reviews again under the local worktree lock. If it waited and there are findings, it stops for your judgment. Address anything players would hit. If the head is still good, repeat the command. It squash-merges at that SHA, waits for Release, then checks the signed revision, running images and recent errors with `./leaf status`.
 4. If interrupted after merging, run the same command again. It resumes the release check. A later release may include this commit. For a merge that changed no runtime inputs, the command verifies the existing pod.
 
-Shipping needs Python 3, Git, an authenticated GitHub CLI and access to thasus. The commands read and merge only in notes-supply/leaf.
+For a PR with Works journeys, the green CI job records the Git tree the browsers played. If main has changed the proposed tree, ship starts CI on the new merge and releases the lock while it waits. It keeps your head unchanged. A conflict, a fork that needs updating or a last-second change outside the lock stops the merge.
+
+Shipping needs Python 3, Git, an authenticated GitHub CLI with access to run Actions, and access to thasus. The commands read and merge only in notes-supply/leaf.
 
 ## Group several merges
 

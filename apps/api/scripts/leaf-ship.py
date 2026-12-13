@@ -30,9 +30,16 @@ def read(number, *, reviews=True):
           repository(owner:"notes-supply",name:"leaf") {
             pullRequest(number:$number) {
               headRefOid baseRefName state isDraft reviewDecision mergeCommit {oid}
+              headRefName baseRefOid isCrossRepository
+              potentialMergeCommit @include(if:$reviews) {
+                oid tree {oid} parents(first:2) {nodes {oid}}
+              }
               commits(last:1) {nodes {commit {oid statusCheckRollup {
                 state contexts(first:100) {nodes {
-                  ... on CheckRun { name conclusion }
+                  ... on CheckRun {
+                    name conclusion
+                    steps(first:4) @include(if:$reviews) {nodes {name}}
+                  }
                   ... on StatusContext { context state }
                 }}
               }}}}
@@ -136,10 +143,25 @@ def acquire(lock):
         return False
 
 
+def journeys(data):
+    """Return the proposed merge and whether its tree still needs a visit."""
+    jobs = data["commits"]["nodes"][0]["commit"]["statusCheckRollup"]["contexts"]["nodes"]
+    if not any(j.get("name", "").startswith("journeys (") for j in jobs):
+        return None, False
+    merge = data["potentialMergeCommit"]
+    if not merge or [p["oid"] for p in merge["parents"]["nodes"]] != [data["baseRefOid"], data["headRefOid"]]:
+        sys.exit("GitHub has no merge of this head with current main. Check for conflicts and try again.")
+    stamp = "Check all jobs including journeys on " + merge["tree"]["oid"]
+    tested = any(step["name"] == stamp for j in jobs if j.get("name") == "ci" and j["conclusion"] == "SUCCESS"
+                 for step in j["steps"]["nodes"])
+    return merge, not tested
+
+
 def ship(number, expected, *, base=None, wait=900):
     common = run("git", "rev-parse", "--path-format=absolute", "--git-common-dir")
     deadline = time.monotonic() + wait
     previous = None
+    requested = set()
     with (Path(common) / "leaf-ship.lock").open("a") as lock:
         # Never queue a green PR behind another builder's tests. Only read the
         # review threads at the end, while checking the head again under lock.
@@ -154,10 +176,32 @@ def ship(number, expected, *, base=None, wait=900):
                     return rollout(data["mergeCommit"]["oid"])
                 runs = api("actions/workflows/release.yml/runs?branch=main&per_page=10")["workflow_runs"]
                 busy = next((r for r in runs if r["status"] != "completed"), None)
-                if not busy:
-                    break
+                if busy:
+                    reason = f"release {busy['id']}"
+                else:
+                    data, checks = read(number)
+                    validate(data, expected)
+                    if data["state"] == "MERGED":
+                        return rollout(data["mergeCommit"]["oid"])
+                    if checks != "SUCCESS":
+                        sys.exit("Checks changed while waiting. Read the current PR.")
+                    if base and data["baseRefOid"] != base:
+                        sys.exit(f"Main moved since the rollback gate. Review ./leaf read {number} before shipping.")
+                    merge, stale = journeys(data)
+                    if not stale:
+                        break
+                    # The normal CI dispatch also checks patch-note commits.
+                    # Never move the builder's head, or reuse a green run on a
+                    # different tree while the new check is getting started.
+                    tree = merge["tree"]["oid"]
+                    reason = f"journeys on {tree[:9]} with main {data['baseRefOid'][:9]}"
+                    if tree not in requested:
+                        if data["isCrossRepository"] or time.monotonic() >= deadline:
+                            sys.exit(f"Need {reason}. Update the branch with main before shipping.")
+                        run("gh", "workflow", "run", "ci.yml", "--repo", REPO,
+                            "--ref", data["headRefName"], "-f", "merge=" + merge["oid"])
+                        requested.add(tree)
                 fcntl.flock(lock, fcntl.LOCK_UN)
-                reason = f"release {busy['id']}"
             elif checks in ("PENDING", "EXPECTED", "MISSING", "AWAITING_CI"):
                 reason = f"checks ({remaining(data, checks)})"
             else:
@@ -170,12 +214,6 @@ def ship(number, expected, *, base=None, wait=900):
                 sys.exit(f"Still waiting for {reason}. No merge requested.")
             time.sleep(min(left, 10))
 
-        data, checks = read(number)
-        validate(data, expected)
-        if data["state"] == "MERGED":
-            return rollout(data["mergeCommit"]["oid"])
-        if checks != "SUCCESS":
-            sys.exit("Checks changed while waiting. Read the current PR.")
         threads = data["reviewThreads"]
         if (previous or base) and (threads["pageInfo"]["hasNextPage"] or any(
             not t["isResolved"] and not t["isOutdated"] for t in threads["nodes"]
@@ -185,9 +223,9 @@ def ship(number, expected, *, base=None, wait=900):
         if reason:
             print(reason, flush=True)
         subprocess.run([ROOT / "leaf", "status"], cwd=ROOT, check=True, stdout=subprocess.DEVNULL)
-        # Another worktree can finish a release while a rollback waits for this lock.
-        if base and run("git", "ls-remote", "--refs", "origin", "refs/heads/main").split()[0] != base:
-            sys.exit(f"Main moved since the rollback gate. Review ./leaf read {number} before shipping.")
+        # A merge outside the local lock can move main during the status check.
+        if (merge or base) and run("git", "ls-remote", "--refs", "origin", "refs/heads/main").split()[0] != data["baseRefOid"]:
+            sys.exit("Main moved during the final check. Run the same ship command again.")
         result = api(f"pulls/{number}/merge", "--method", "PUT", "-f", "merge_method=squash", "-f", "sha=" + expected)
         if not result.get("merged"):
             sys.exit("The merge did not complete.")
