@@ -1,0 +1,9 @@
+{
+  "id": "yard-return-smooth",
+  "at": "2026-12-13T13:58Z",
+  "title": "the yard stopped hiccuping",
+  "lines": [
+    "going back to the yard with N on a CPU floor used to stall for about half a second. it's smooth again.",
+    "a recent change made the game throw away floor pieces it still needed. it keeps them now."
+  ]
+}
