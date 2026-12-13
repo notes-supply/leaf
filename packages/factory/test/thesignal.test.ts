@@ -274,7 +274,7 @@ describe("the grower", () => {
     expect([F.held(y.holders, r, CRYSTAL), F.held(y.holders, r, FEED)]).toEqual([0, 0]);
   });
 
-  test("takes star crystals and feed on the nine tile-sides of its back and sides, none at its front, 4 of each at most", () => {
+  test("takes star crystals and feed everywhere except its way out, 4 of each at most", () => {
     const y = yard();
     const g = piece(y, "grower", 6, 5);
     const sides: string[] = [];
@@ -284,7 +284,9 @@ describe("the grower", () => {
         const into = [F.at(y, x + 1, z), F.at(y, x - 1, z), F.at(y, x, z + 1), F.at(y, x, z - 1)];
         if (into.some((t) => F.pieceOf(y, t) === g && F.takes(y, t, F.at(y, x, z)))) sides.push(`${x},${z}`);
       }
-    expect(sides.toSorted()).toEqual(["4,4", "4,5", "4,6", "5,3", "5,7", "6,3", "6,7", "7,3", "7,7"].toSorted());
+    expect(sides.toSorted()).toEqual(
+      ["4,4", "4,5", "4,6", "5,3", "5,7", "6,3", "6,7", "7,3", "7,7", "8,4", "8,6"].toSorted(),
+    );
     fill(y, g, CRYSTAL, 3);
     const room = (n: F.Item): boolean => F.RULES[GROWER]?.room(F.KIT, y, g, n, 2, F.rewire(y)) ?? false;
     expect([room(CRYSTAL), room(FEED), F.wants(y, g, F.item("plank"))]).toEqual([true, true, false]);

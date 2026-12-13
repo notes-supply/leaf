@@ -32,7 +32,7 @@ function breaker(y: F.Yard, x: number, z: number, grade = 1): number {
 const rowOf = (y: F.Yard, i: number): number => F.holderOf(y, i);
 
 describe("the breaker", () => {
-  test("is two tiles by two, takes salvage on its back and sides only, and holds up to 8", () => {
+  test("is two tiles by two and holds up to 8 salvage", () => {
     const y = yard();
     const i = breaker(y, 4, 4);
     for (const [x, z] of [
@@ -50,6 +50,19 @@ describe("the breaker", () => {
     expect(room()).toBe(false);
     F.take(y.holders, r, SALVAGE);
     expect(room()).toBe(true);
+  });
+
+  test("a belt feeds the spare front tile, but cannot feed back through the outlet", () => {
+    const y = yard();
+    const i = breaker(y, 4, 4);
+    expect(F.route(y, [6, 5], [4, 4])).toEqual([{ tunnel: false, x: 6, y: 5, dir: 2, grade: 1 }]);
+    for (const z of [4, 5]) {
+      must(y, { do: "build", kind: "belt", x: 6, y: z, dir: 2 });
+      y.item[F.at(y, 6, z)] = SALVAGE;
+    }
+    for (let k = 0; k < 60; k++) F.step(y);
+    expect([y.item[F.at(y, 6, 4)], y.item[F.at(y, 6, 5)]]).toEqual([SALVAGE, F.NONE]);
+    expect(y.holders.out[rowOf(y, i)]).toBe(F.item("copper"));
   });
 
   test("gives the 20 things of its mix in the table's order, one a run of 6 ticks at grade I, and starts again", () => {

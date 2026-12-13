@@ -1,12 +1,12 @@
 /**
- * The breaker, two tiles by two (tier 5): it takes salvage in on the six tile-sides of its back and
- * sides and breaks it into copper, ingots, glass, slag and gears, 8, 5, 3, 3 and 1 of every 20, in the
+ * The breaker, two tiles by two (tier 5): it takes salvage in on every edge but its outlet
+ * and breaks it into copper, ingots, glass, slag and gears, 8, 5, 3, 3 and 1 of every 20, in the
  * order of its mix (`content/mixes.ts`), one at a time out of the left tile of its front. It holds one
  * finished thing and breaks nothing more until that has left, so whatever stops one stops all five.
  */
 import { kind } from "./kind.ts";
 import { MIXER } from "./mix.ts";
-import { backAndSides, front } from "./ports.ts";
+import { front, machinePorts } from "./ports.ts";
 
 export const breaker = kind({
   name: "breaker",
@@ -20,6 +20,6 @@ export const breaker = kind({
   graded: true,
   holds: true,
   size: [2, 2],
-  ports: { in: backAndSides(2, 2), out: [{ at: front(2, 0), sends: "out" }] },
+  ports: machinePorts(2, 2, [{ at: front(2, 0), sends: "out" }]),
   rules: MIXER,
 });

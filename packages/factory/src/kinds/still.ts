@@ -10,7 +10,7 @@ import type { Yard } from "../yard.ts";
 import { kind, type Words } from "./kind.ts";
 import type { Kit } from "./kit.ts";
 import { MIXER } from "./mix.ts";
-import { backAndSides, front } from "./ports.ts";
+import { front, machinePorts } from "./ports.ts";
 import { as, asItem, heldAs, heldWords, NO_POWER } from "./say.ts";
 
 /**
@@ -43,13 +43,10 @@ export const still = kind({
   graded: true,
   holds: true,
   size: [3, 3],
-  ports: {
-    in: backAndSides(3, 3),
-    out: [
-      { at: front(3, 0), sends: "out", only: "pitch" },
-      { at: front(3, 1), sends: "out", only: "creosote" },
-      { at: front(3, 2), sends: "out", only: "spirit" },
-    ],
-  },
+  ports: machinePorts(3, 3, [
+    { at: front(3, 0), sends: "out", only: "pitch" },
+    { at: front(3, 1), sends: "out", only: "creosote" },
+    { at: front(3, 2), sends: "out", only: "spirit" },
+  ]),
   rules: { ...MIXER, condition, words },
 });

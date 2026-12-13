@@ -1,6 +1,6 @@
 /**
- * The charger, two tiles by two (tier 8): it takes cells, and charged cells with 1 or 2 bars, in on the
- * six tile-sides of its back and sides, up to 4 in all (`CHARGE`, `content/charge.ts`), and charges one
+ * The charger, two tiles by two (tier 8): it takes cells, and charged cells with 1 or 2 bars, in on
+ * every edge but its outlet, up to 4 in all (`CHARGE`, `content/charge.ts`), and charges one
  * at a time. A charge done uses a cell if it holds one, else one with 1 bar, else one with 2, and it
  * holds a charged cell with 3 bars, charging nothing more until that has left by the left tile of its
  * front. Set against a launch pad's back or side, it hands straight into it. On the beat what it holds
@@ -15,7 +15,7 @@ import { keep, stockOnto, workOnto } from "./holder.ts";
 import { kind, type Words } from "./kind.ts";
 import type { Kit } from "./kit.ts";
 import { outWords } from "./maker.ts";
-import { backAndSides, front } from "./ports.ts";
+import { front, machinePorts } from "./ports.ts";
 import { as, asItem, NO_POWER, rateOf, slow, stuckAs } from "./say.ts";
 
 /** Whether it takes the thing `n`: a cell of any charge but a full one. */
@@ -111,7 +111,7 @@ export const charger = kind({
   size: [2, 2],
   // Its own work, a charge, in half-ticks at grade 1, as the planner reads it (`makes`).
   work: CHARGE.ticks * 2,
-  ports: { in: backAndSides(2, 2), out: [{ at: front(2, 0), sends: "out" }] },
+  ports: machinePorts(2, 2, [{ at: front(2, 0), sends: "out" }]),
   rules: {
     wants,
     room,

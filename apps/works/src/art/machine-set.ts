@@ -46,6 +46,8 @@ export interface Machines {
   /** pointer[dir], dim and bright. */
   pointer: Canvas[];
   pointerLit: Canvas[];
+  /** A small arrow pointing into a machine in hand, by the side it takes from. */
+  inlet: Canvas[];
   /** crate[big ? 1 : 0][open ? 1 : 0]. */
   crate: Sprite[][];
   depot: Sprite;

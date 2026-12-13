@@ -456,7 +456,7 @@ describe("the air works", () => {
 });
 
 describe("the blast furnace", () => {
-  test("takes its parts in on the nine tile-sides of its back and sides, none at its front; sends its metal out of the middle of its front and its slag out of the right", () => {
+  test("takes parts even on the left of its front, keeping the middle for metal and the right for slag", () => {
     const { y, i } = furnaceYard();
     expect(F.outsOf(y, i).map((o) => [o.dx, o.dy, o.also, o.name])).toEqual([
       [1, 0, false, "middle"],
@@ -465,7 +465,7 @@ describe("the blast furnace", () => {
     const tiles = F.tilesAt(FURNACE, AT[0], AT[1], 0, y.land.w, y.land.h);
     const sides = tiles.reduce((n, t) => n + [0, 1, 2, 3].filter((w) => (sidesTaken(y, t) >> w) & 1).length, 0);
     const front = tiles.filter((t) => sidesTaken(y, t) & 1);
-    expect([sides, front]).toEqual([9, []]);
+    expect([sides, front]).toEqual([10, [i + 1 - y.land.w]]);
     expect((["ingot", "coal", "oxygen", "copper"] as const).map((n) => F.wants(y, i, F.item(n)))).toEqual([
       true,
       true,

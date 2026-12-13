@@ -4,7 +4,8 @@ import { mkdirSync } from "node:fs";
 import { join, resolve } from "node:path";
 
 import * as F from "@sequoia-leaf/factory";
-import { staged } from "@sequoia-leaf/factory/test/yards.ts";
+import { near, tileNear } from "@sequoia-leaf/factory/test/near.ts";
+import { must, staged } from "@sequoia-leaf/factory/test/yards.ts";
 import { readWorld } from "@sequoia-leaf/world";
 
 import { freeGates } from "../src/outposts/gates.ts";
@@ -16,7 +17,7 @@ type Size = readonly [number, number, number];
 type Page = "clock" | "shares" | "tour" | "works";
 interface Scene {
   readonly page: Page;
-  readonly stage?: "mid" | "hall" | "orders" | "free" | "holding";
+  readonly stage?: "mid" | "input" | "hall" | "orders" | "free" | "holding";
   readonly open: (phone: boolean, site: number) => string;
   readonly visible: string;
 }
@@ -42,6 +43,15 @@ const scenes: Record<string, Scene> = {
     visible: ".shr-blocked",
   },
   yard: { page: "works", open: () => "", visible: canvas },
+  input: {
+    page: "tour",
+    stage: "input",
+    open: () => {
+      const { x, y } = near(-5, 2);
+      return `works.zoom(8); works.look(${x + 1}, ${y - 1}); works.pick("breaker", 0); works.aim(${x}, ${y})`;
+    },
+    visible: canvas,
+  },
   home: { page: "tour", stage: "hall", open: () => "works.homeOffer()", visible: ".here-card" },
   offers: {
     page: "tour",
@@ -84,11 +94,30 @@ function build(): void {
   if (result.exitCode !== 0) throw new Error(`Could not build ${entry}`);
 }
 
+/** Salvage comes in beside the copper going out. Below it, aim another breaker at the same belt layout. */
+function sideFeed(): F.Yard {
+  const y = F.create({ tier: 7, seed: 3 });
+  must(y, { do: "build", kind: "breaker", ...near(-5, -1), dir: 0 });
+  for (const row of [-1, 2]) {
+    must(y, { do: "build", kind: "belt", ...near(-3, row + 1), dir: 2 });
+    must(y, { do: "build", kind: "belt", ...near(-3, row), dir: 0 });
+  }
+  must(y, { do: "build", kind: "belt", ...near(-2, -1), dir: 0 });
+  must(y, { do: "build", kind: "crate", ...near(-2, 0), dir: 2 });
+  for (let i = 0; i < 80; i++) F.put(y.holders, F.holderOf(y, tileNear(-2, 0)), F.item("salvage"));
+  return y;
+}
+
 /** Reuse the home and gate choices from the map tour. The browsers get independent live rooms. */
 async function prepare(base: string, fixture: Scene["stage"] = "mid"): Promise<{ at: number; focus?: string }> {
   const world = readWorld(await Bun.file(join(tree, "packages/world/data/world.json")).text());
   const gates = fixture === "free" || fixture === "holding";
-  const yard = gates ? F.create({ tier: 7, seed: 3 }) : staged(fixture === "orders" ? "study" : fixture);
+  const yard =
+    fixture === "input"
+      ? sideFeed()
+      : gates
+        ? F.create({ tier: 7, seed: 3 })
+        : staged(fixture === "orders" ? "study" : fixture);
   await stage(base, "works", [{ text: F.encode(yard) }]);
   const home = await placeHome(base, world, yard);
   if (gates) {

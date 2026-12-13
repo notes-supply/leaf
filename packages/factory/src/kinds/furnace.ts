@@ -1,8 +1,8 @@
 /**
  * The blast furnace, three tiles by three (tier 9): a machine, as the cracker is (`BIG_MAKER`), of
  * its own two recipes: steel from 2 ingots, 2 coal and 1 oxygen, with 1 slag beside each (`also`), and
- * annealed copper from 2 copper and 1 coal. It takes its parts in on the nine tile-sides of its back
- * and sides, as a still does, and sends what it makes out of the middle tile of its front and its slag
+ * annealed copper from 2 copper and 1 coal. It takes its parts in on every edge but its two outlets,
+ * and sends what it makes out of the middle tile of its front and its slag
  * out of the right. It holds one of each ready and begins nothing more until both have left, so slag
  * with nowhere to go stops it, as the still stops (`maker.ts`).
  */
@@ -10,7 +10,7 @@ import type { Yard } from "../yard.ts";
 import { BIG_MAKER } from "./big.ts";
 import { kind, type Words } from "./kind.ts";
 import type { Kit } from "./kit.ts";
-import { backAndSides, front } from "./ports.ts";
+import { front, machinePorts } from "./ports.ts";
 import { heldWords } from "./say.ts";
 
 /**
@@ -37,12 +37,9 @@ export const furnace = kind({
   graded: true,
   holds: true,
   size: [3, 3],
-  ports: {
-    in: backAndSides(3, 3),
-    out: [
-      { at: front(3, 1), sends: "out" },
-      { at: front(3, 2), sends: "also" },
-    ],
-  },
+  ports: machinePorts(3, 3, [
+    { at: front(3, 1), sends: "out" },
+    { at: front(3, 2), sends: "also" },
+  ]),
   rules: { ...BIG_MAKER, words },
 });

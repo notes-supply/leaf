@@ -54,7 +54,7 @@ import type { Art } from "./art/index.ts";
 import { DEPOT as DEPOT_ART, lookOf } from "./art/machines.ts";
 import type { Sprite } from "./art/pal.ts";
 import { depotOf, depotWears, notesOn } from "./art/spark.ts";
-import { aimBox, boxIn, drawnFrom, heldIn, markCovers, pointersOn } from "./big.ts";
+import { aimBox, boxIn, drawnFrom, heldIn, inletsOn, markCovers, pointersOn } from "./big.ts";
 import { overYard, planOutlines } from "./borders.ts";
 import {
   countryShown,
@@ -1101,6 +1101,7 @@ function marksLayer(f: Frame): void {
         if (out) put(out.c, fx * TILE - cx + 8 - out.ax, fy * TILE - cy + TILE + 1 - out.ay, 0, 0.8);
       }
       drawListed(g, mark, false);
+      if (!bad) inletsOn(g, art, tool, S.dir, x, y);
       const col = bad ? CORAL : GOLD[2];
       if (REACHES[tool] === 1) {
         const ring = ((REACH.pylon * w.open.reach) / 10_000) * TILE;

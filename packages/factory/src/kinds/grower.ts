@@ -1,6 +1,6 @@
 /**
- * The grower, three tiles by three (tier 7): it takes star crystals and crystal feed in on the nine
- * tile-sides of its back and sides, up to 4 of each (`GROW`, `content/grow.ts`). A run takes 1 of each
+ * The grower, three tiles by three (tier 7): it takes star crystals and crystal feed in on every
+ * edge but its outlet, up to 4 of each (`GROW`, `content/grow.ts`). A run takes 1 of each
  * and grows 2 star crystals (every `extraEvery`th run 2, the others 1): so 1 of every 2 must go back
  * into it, and the other is the yard's. What it grew leaves by the middle tile of its front; it grows
  * nothing more while it holds any. The second of a run that gave 2 waits behind the first
@@ -19,7 +19,7 @@ import { firstOut, handPorts, readyPorts } from "./big.ts";
 import { keep, stockOnto, workOnto } from "./holder.ts";
 import { kind, type Words } from "./kind.ts";
 import type { Kit } from "./kit.ts";
-import { backAndSides, front } from "./ports.ts";
+import { front, machinePorts } from "./ports.ts";
 import { as, asItem, heldAs, heldWords, list, many, NO_POWER, rateOf, slow } from "./say.ts";
 
 /** What the piece on a tile grows, or null. */
@@ -179,7 +179,7 @@ export const grower = kind({
   graded: true,
   holds: true,
   size: [3, 3],
-  ports: { in: backAndSides(3, 3), out: [{ at: front(3, 1), sends: "out" }] },
+  ports: machinePorts(3, 3, [{ at: front(3, 1), sends: "out" }]),
   rules: {
     wants,
     room,

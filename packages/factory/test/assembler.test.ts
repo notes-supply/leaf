@@ -1,7 +1,7 @@
 /**
  * The assembler: a crafting hall of 3 by 3 tiles that makes what a bench or a workshop makes, as fast
  * as 9 of them at its grade, keeping 9 times their parts, drawing 9 times their power. It takes parts
- * on its back and both sides and none of its front, hands out of the middle of its front, and is
+ * on every edge except its way out in the middle of its front, and is
  * built, priced, raised, moved, copied, kept in blueprints and plans, undone, kept and read back as
  * one piece. A yard holding one, or its research, is kept as a version the last Leaf of version 10
  * leaves alone.
@@ -358,7 +358,7 @@ describe("the assembler", () => {
     expect(F.held(y.holders, r, plank)).toBe(36);
   });
 
-  test("takes parts on its back and both sides, 9 tile-sides, none on its front; hands out of the middle of its front alone", () => {
+  test("takes parts everywhere except the middle of its front, where it hands out", () => {
     const y = alone(ASSEMBLER, 1);
     // It covers 19 to 21 across and 9 to 11 down, facing east.
     expect(covers(y, 19, 9, 21, 11, 20, 10)).toBe(true);
@@ -366,7 +366,7 @@ describe("the assembler", () => {
     const back = [9, 10, 11].map((z) => takes(19, z, 18, z));
     const sides = [19, 20, 21].flatMap((x) => [takes(x, 9, x, 8), takes(x, 11, x, 12)]);
     const front = [9, 10, 11].map((z) => takes(21, z, 22, z));
-    expect([back, sides, front]).toEqual([[true, true, true], Array(6).fill(true), [false, false, false]]);
+    expect([back, sides, front]).toEqual([[true, true, true], Array(6).fill(true), [true, false, true]]);
 
     // Planks on its back and ingots on its north side make tools, which leave by (22, 10), onto belts to the depot;
     // with belts by the other two tiles of its front alone, nothing leaves, and it says so.
