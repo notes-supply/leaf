@@ -7,13 +7,17 @@
 import { swapBox } from "./boxes.ts";
 import type { Spec } from "./commands.ts";
 import { DESIGN_ID_MOST } from "./content/machines.ts";
-import { forgetDesign, saveDesignWhy } from "./designs.ts";
+import { forgetDesign, packedLayout, saveDesignWhy } from "./designs.ts";
 import { done, doneUnless, priced } from "./did.ts";
 import { type At, spot, tilesOnWire } from "./fields.ts";
+import { readInterior, saveInterior } from "./interior.ts";
+import type { Piece } from "./pieces.ts";
 import { REASON } from "./reasons.ts";
 
 /** What each of them carries, by its name. */
 export interface DesignCarries {
+  /** Only the layout leaves a workshop, including its input and output hatches. */
+  saveInterior: { readonly layout: readonly Piece[]; readonly tall: boolean };
   /** The tiles of the pieces to keep as one design. */
   saveDesign: { readonly tiles: readonly number[] };
   /** The design's number (`Design.id`): not while boxes of it stand. */
@@ -26,6 +30,15 @@ const isId = (v: unknown): v is number => typeof v === "number" && Number.isInte
 
 /** The designs' commands, by name, in the table's order. */
 export const DESIGN_COMMANDS: { readonly [D in keyof DesignCarries]: Spec<D> } = {
+  saveInterior: {
+    refused: "cannot_save_design",
+    read: (v) => {
+      const layout = readInterior(v);
+      return layout && typeof v.tall === "boolean" ? { do: "saveInterior", layout, tall: v.tall } : null;
+    },
+    write: (a) => ({ ...packedLayout(a.layout), tall: a.tall }),
+    act: (y, a, _coins, no) => doneUnless(saveInterior(y, a.layout, a.tall), no),
+  },
   saveDesign: {
     refused: "cannot_save_design",
     read: (_v, f) => (f.tiles && f.tiles.length > 0 ? { do: "saveDesign", tiles: f.tiles } : null),

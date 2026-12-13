@@ -12,7 +12,7 @@
  * its pieces and the rules alone: it runs with everything open, so one block measures the same for
  * every member.
  */
-import { boxesOf, piecesPrice, refreshBoxes } from "./boxes.ts";
+import { boosted, boxesOf, piecesPrice, refreshBoxes } from "./boxes.ts";
 import { type Dir, isDir } from "./build.ts";
 import { fromBase64, toBase64 } from "./bytes.ts";
 import {
@@ -79,7 +79,7 @@ import {
 } from "./tables.ts";
 import { behind, unpackWays } from "./tiles.ts";
 import { nextOf, takes } from "./wire.ts";
-import { type Counts, counts, type Landing, type Print, type PrintBox, type Yard } from "./yard.ts";
+import { type Counts, counts, holderOf, type Landing, type Print, type PrintBox, type Yard } from "./yard.ts";
 
 export { DESIGN_WARM, DESIGN_WINDOW } from "./content/machines.ts";
 
@@ -154,10 +154,18 @@ const HOLDS = (() => {
   return out;
 })();
 
+/** Copy at the machine's grade or slower. Leave the source and its overclock slots alone. */
+export function forDesign(p: Piece): Piece {
+  if (!boosted(p)) return p;
+  const { clock: _clock, ...copy } = p;
+  return copy;
+}
+
 /** Why a piece cannot go in a design of a member with what is open, who may make things of tiers up to `upTo`; or nothing. */
-function pieceWhy(open: Open, p: Piece, upTo: number): string | null {
+export function pieceWhy(open: Open, p: Piece, upTo: number): string | null {
   const name = KIND_INFO[p.kind]?.name ?? "piece";
   if (HOLDS[p.kind] !== 1) return `A design cannot hold a ${name}`;
+  if (boosted(p)) return "Machines inside a Factory run at 100% at most";
   const locked = pieceRefusal(open, p);
   if (locked !== null) return locked;
   const rules = RULES[p.kind];
@@ -194,7 +202,12 @@ export interface DesignWhy {
  * them meets them at more than one tile, or both ways, or where another of them hands toward it: the
  * crate lifted out there would take what the piece beside it did not.
  */
-function edgesOf(y: Yard, pieces: readonly Piece[], box: { x: number; y: number }): Edge[] | DesignWhy {
+function edgesOf(
+  y: Yard,
+  pieces: readonly Piece[],
+  box: { x: number; y: number },
+  hatches?: readonly number[],
+): Edge[] | DesignWhy {
   const inside = new Set(tilesOf(y, pieces));
   // Measuring substitutes adjacent crates at the boundary. Keep each
   // spring's pickup and landing inside so neither can become a probe.
@@ -211,8 +224,10 @@ function edgesOf(y: Yard, pieces: readonly Piece[], box: { x: number; y: number 
     for (let d = 0; d < 4; d++) {
       const o = toward(y.land, t, d);
       if (o < 0 || inside.has(o) || (y.kind[o] ?? NONE) === NONE) continue;
-      const feeds = meets(y, o, t);
+      const input = hatches !== undefined && y.holders.open[holderOf(y, o)] === 1;
+      const feeds = (!hatches || input) && meets(y, o, t);
       const goes = meets(y, t, o);
+      if (input && goes) return { why: "An input hatch cannot take things back", tile: o };
       if (!feeds && !goes) continue;
       if ((feeds && goes) || edges.has(o)) return { why: MEETS_TWICE, tile: pieceOf(y, o) };
       const dir = feeds ? (d + 2) & 3 : d;
@@ -226,6 +241,17 @@ function edgesOf(y: Yard, pieces: readonly Piece[], box: { x: number; y: number 
       if (t >= 0 && inside.has(t) && pieceOf(y, t) !== own && handsTo(y, t).includes(o))
         return { why: MEETS_TWICE, tile: pieceOf(y, o) };
     }
+  if (hatches) {
+    // When lines can take several ingredients, their order breaks ties. Preserve the test run's order.
+    const ordered: Edge[] = [];
+    for (const tile of hatches) {
+      const edge = edges.get(tile);
+      if (!edge) return { why: "Connect every hatch to a machine or belt", tile };
+      ordered.push(edge);
+    }
+    if (!ordered.some((e) => !e.feeds)) return { why: "Point a machine or belt into an output hatch", tile: null };
+    return ordered;
+  }
   return [...edges.values()];
 }
 
@@ -439,11 +465,16 @@ export function landedNow(y: Yard): void {
  * not, and the tile it is about where it is one, or nothing once it is kept. Leaf's worker measures it, and it is
  * kept or let go as the measure lands.
  */
-export function saveDesignWhy(y: Yard, tiles: readonly number[]): DesignWhy | null {
+export function saveDesignWhy(
+  y: Yard,
+  tiles: readonly number[],
+  workshop?: { floor: Yard; hatches: readonly number[] },
+): DesignWhy | null {
+  const floor = workshop?.floor ?? y;
   const no = (why: string, tile: number | null = null): DesignWhy => ({ why, tile });
   const room = designRoom(y.open);
   if (room === null) return no("Designs open once tier 6's commission is finished");
-  const found = piecesAt(y, tiles);
+  const found = piecesAt(floor, tiles).map(forDesign);
   if (found.length === 0) return no("There is nothing here to save");
   if (y.designs.length >= DESIGNS_MOST)
     return no(`You keep ${DESIGNS_MOST} designs, the most there may be: forget one first`);
@@ -452,9 +483,9 @@ export function saveDesignWhy(y: Yard, tiles: readonly number[]): DesignWhy | nu
     return no(`A design is at most ${room.w} by ${room.h} tiles: this is ${box.w} by ${box.h}`);
   for (const p of found) {
     const why = pieceWhy(y.open, p, room.upTo);
-    if (why !== null) return no(why, p.y * y.land.w + p.x);
+    if (why !== null) return no(why, p.y * floor.land.w + p.x);
   }
-  const edges = edgesOf(y, found, box);
+  const edges = edgesOf(floor, found, box, workshop?.hatches);
   if (!Array.isArray(edges)) return edges;
   const pieces = placed(found, 0, 0, 0);
   const l = lift(pieces, box.w, box.h, edges);
@@ -514,13 +545,12 @@ const KEPT = new WeakMap<Design, Record<string, unknown>>();
 export function keptDesign(d: Design): Record<string, unknown> {
   const known = KEPT.get(d);
   if (known) return known;
-  const shares = d.pieces.flatMap((p, k) => (p.shares === undefined ? [] : [[k, p.shares]]));
+
   const kept = {
     id: d.id,
     w: d.w,
     h: d.h,
-    pieces: toBase64(packPrint(packPieces(d.pieces), false, clocksOf(d.pieces))),
-    ...(shares.length > 0 ? { shares } : {}),
+    ...packedLayout(d.pieces),
     edges: d.edges.map((e) => [e.x, e.y, e.dir, e.feeds ? 1 : 0]),
     ...keptMeasured(d.made),
   };
@@ -534,10 +564,16 @@ const whole = (v: unknown, least: number, most: number): v is number =>
 /** The most a design measures of a thing, and its draw in thousandths. */
 const COUNT_MOST = 1e9;
 
-/** A kept design read back, as it was measured; null for one that is not a design. */
-export function designRead(v: unknown): Design | null {
-  if (!isRec(v) || !whole(v.id, 1, 1e9) || !whole(v.w, 1, 255) || !whole(v.h, 1, 255)) return null;
-  const { id, w, h } = v;
+/** The layout alone crosses the wire from the workshop. No measurements or inventory. */
+export function packedLayout(pieces: readonly Piece[]) {
+  const shares = pieces.flatMap((p, k) => (p.shares === undefined ? [] : [[k, p.shares]]));
+  return {
+    pieces: toBase64(packPrint(packPieces(pieces), false, clocksOf(pieces))),
+    ...(shares.length > 0 ? { shares } : {}),
+  };
+}
+
+export function readLayout(v: Record<string, unknown>, w: number, h: number): Piece[] | null {
   const print = typeof v.pieces === "string" ? unpackPrint(fromBase64(v.pieces)) : null;
   if (!print || print.length === 0) return null;
   const shares = new Map<number, number>();
@@ -552,6 +588,15 @@ export function designRead(v: unknown): Design | null {
     const kept = { recipe, open: p.open ? undefined : false, tint, ...ways, grade, clock, shares: shares.get(k) };
     pieces.push({ kind, x: p.x, y: p.y, dir: p.dir, span: p.span, ...keptOf(kept, kind) });
   }
+  return pieces;
+}
+
+/** A kept design read back, as it was measured; null for one that is not a design. */
+export function designRead(v: unknown): Design | null {
+  if (!isRec(v) || !whole(v.id, 1, 1e9) || !whole(v.w, 1, 255) || !whole(v.h, 1, 255)) return null;
+  const { id, w, h } = v;
+  const pieces = readLayout(v, w, h);
+  if (!pieces) return null;
   const edges: Edge[] = [];
   for (const e of Array.isArray(v.edges) ? v.edges : []) {
     if (!Array.isArray(e) || !whole(e[0], -1, w) || !whole(e[1], -1, h) || !isDir(e[2])) return null;

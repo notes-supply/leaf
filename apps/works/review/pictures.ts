@@ -14,7 +14,7 @@ import { servePage, type Step } from "./shots.ts";
 import { freePort, placeHome, serve, stage } from "./stage.ts";
 
 type Size = readonly [number, number, number];
-type Page = "clock" | "shares" | "tour" | "works";
+type Page = "factory" | "clock" | "shares" | "tour" | "works";
 interface Scene {
   readonly page: Page;
   readonly stage?: "first" | "bench" | "depot" | "mid" | "input" | "hall" | "orders" | "study" | "free" | "holding";
@@ -85,6 +85,13 @@ const scenes: Record<string, Scene> = {
     `,
     visible: canvas,
   },
+  interior: {
+    page: "factory",
+    open: (phone) => `document.querySelector(".workshop .ws-head button")?.click();
+      factory.card("coils",${phone});
+      [...document.querySelectorAll(".k-info.pinned button")].find(b => b.innerText.trim()==="Step inside")?.click();`,
+    visible: ".workshop, .k-info.pinned",
+  },
   clock: machine("mill", true),
   mill: machine("mill", false),
   boiler: machine("boiler", false),
@@ -150,7 +157,7 @@ const widths: Size[] = sizes.split(",").map((size) => {
   return [w, h, dpr];
 });
 const entry = scene.page;
-const standalone = entry === "clock" || entry === "shares";
+const standalone = entry === "factory" || entry === "clock" || entry === "shares";
 const path = entry === "tour" ? "/play/works-tour/tour.html" : "/play/works/";
 
 function build(): void {
@@ -340,7 +347,7 @@ function steps(view: Scene, at: number, focus = ""): Step[] {
       "Card did not open",
     ),
     ["eval", "document.fonts.ready.then(()=>true)"],
-    ["wait", standalone ? 300 : 1500],
+    ["wait", entry === "factory" ? 1600 : standalone ? 300 : 1500],
     ...(name === "notices"
       ? [until('document.querySelector("#banner:not([hidden]),[data-book=notices][data-n]")', "No Outposts notice")]
       : []),
@@ -414,7 +421,7 @@ async function take(browser: string, url: string, plan: Step[]): Promise<void> {
 }
 
 async function shoot(browser: string, view: Scene, url?: string): Promise<void> {
-  if (url) return take(browser, url, steps(view, 0));
+  if (url) return take(browser, entry === "factory" ? url + "?designs" : url, steps(view, 0));
   const { base, stop } = await serve(tree, site, path, [], view.stage === "free" || view.stage === "holding");
   try {
     const { at, focus } = await prepare(base, view.stage);

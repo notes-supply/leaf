@@ -13,6 +13,7 @@ import {
   BOX,
   boxDesignAt,
   boxesOf,
+  boxWhy,
   clockAt,
   type Design,
   designOf,
@@ -101,11 +102,12 @@ export function designRows(y: Yard): DesignRow[] {
   return all
     .map((d): DesignRow => {
       const r = designReading(d);
-      const state = isMeasuring(d) ? "measuring" : d.made.why === undefined ? "ready" : "refused";
+      const why = isMeasuring(d) ? null : boxWhy(d);
+      const state = isMeasuring(d) ? "measuring" : why === null ? "ready" : "refused";
       return {
         id: d.id,
         state,
-        why: d.made.why ?? null,
+        why,
         name: state === "ready" ? designName(d, all) : `Design ${d.id}`,
         makes: r.outs,
         takes: r.ins,
@@ -126,6 +128,7 @@ export function designRows(y: Yard): DesignRow[] {
  * and what it draws at it, in power.
  */
 export interface FactoryPrint {
+  readonly inside: number | null;
   readonly said: string;
   readonly makes: DesignRow["makes"];
   readonly takes: DesignRow["takes"];
@@ -141,6 +144,7 @@ export function factoryPrint(y: Yard, i: number): FactoryPrint | null {
   const paced = (list: DesignRow["makes"]): DesignRow["makes"] => list.map((t) => ({ item: t.item, a: t.a * share }));
   const cut = cutSaid(r.cut);
   return {
+    inside: designsLit(y) ? d.id : null,
     said: d.made.why ?? `${designName(d, designsOf(y))}${cut === null ? "" : `. ${cut}`}`,
     makes: paced(r.outs),
     takes: paced(r.ins),

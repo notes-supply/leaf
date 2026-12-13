@@ -13,6 +13,8 @@ import {
   drain,
   FACTORY as WORKS,
   GOALS,
+  inside,
+  isMeasuring,
   item,
   LEAD,
   ORDER_WAITS,
@@ -23,6 +25,7 @@ import {
   within,
   type Yard,
 } from "@sequoia-leaf/factory";
+import { benchDesign, measureAll } from "@sequoia-leaf/factory/test/designed.ts";
 import { near, xy } from "@sequoia-leaf/factory/test/near.ts";
 import { staged } from "@sequoia-leaf/factory/test/yards.ts";
 import type { Trouble } from "@sequoia-leaf/kit/play.ts";
@@ -178,6 +181,23 @@ describe("the yard, on Leaf", () => {
     doNow(act({ do: "build", kind: "belt", dir: 0, ...a }));
     await until(() => fake.leaf.posts >= 1);
     expect([...(net.world?.store.map.keys() ?? [])].filter((k) => k.startsWith("works.save"))).toEqual([]);
+  });
+
+  test("a workshop hears the worker while its owner waits for Place without making another move", async () => {
+    const y = create({ tier: 7, seed: 3 });
+    y.at = ctx().now;
+    const fake = await opened(y);
+    const layout = inside(benchDesign(), 18, 14);
+    expect(doNow({ do: "saveInterior", layout, tall: false })).not.toHaveProperty("refused");
+    await until(() => fake.leaf.yard.designs.length === 1);
+    expect(S.home.designs.some(isMeasuring)).toBe(true);
+    expect(measureAll(fake.leaf.yard)).toHaveLength(1);
+    runBoth(fake, 3000);
+    await until(() => S.home.designs.length === 1 && !S.home.designs.some(isMeasuring));
+    const reads = yardReads();
+    runBoth(fake, 8000);
+    expect(yardReads()).toBe(reads);
+    expect(S.home.designs[0]?.made.outs[item("gear")]).toBeGreaterThan(0);
   });
 
   test("with no Leaf answering, there is no yard", async () => {

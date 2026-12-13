@@ -224,6 +224,7 @@ export * from "./orders.ts";
 export * from "./page.ts";
 export * from "./pieces.ts";
 export * from "./designs.ts";
+export * from "./interior.ts";
 export * from "./measure.ts";
 export * from "./boxes.ts";
 export * from "./planner.ts";

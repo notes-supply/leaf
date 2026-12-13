@@ -109,6 +109,10 @@ export const box: KindPage = {
     return at.foot - 60;
   },
   standing: {
+    actions: (_art, p, hands) => {
+      const id = p.factory?.inside;
+      return id == null ? [] : [{ label: "Step inside", on: () => hands.design.inside(id, { x: p.x, y: p.y }) }];
+    },
     said: (p) => (p.factory ? `${p.factory.said}.` : ""),
     rows: (p) => (p.factory ? [...row("Makes", p.factory.makes), ...row("Takes", p.factory.takes)] : []),
     stats: (p): Stat[] => (p.factory ? [{ label: "Draws", value: powerText(p.factory.draws) }] : []),

@@ -94,7 +94,7 @@ export function yardPlan(
     if ((spare[p.kind] ?? 0) > 0) spare[p.kind] = (spare[p.kind] ?? 0) - 1;
   }
   const clocks = plan.flatMap((p) => (hasClock(p.kind) ? [[at(y, p.x, p.y), p.clock ?? null] as const] : []));
-  return { up, tiles, stays: [...stays], clocks, stood, why: refusals(y, stood, tiles), price };
+  return { up, tiles, stays: [...stays], clocks, stood, why: refusals(y, stood, tiles, true), price };
 }
 
 /** Whether any carrier standing in the yard holds an item. */

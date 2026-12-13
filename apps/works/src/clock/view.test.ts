@@ -9,6 +9,7 @@ import { expect, test } from "bun:test";
 import * as F from "@sequoia-leaf/factory";
 
 import { AT, clocking, clockYard } from "../../test/clock-yard.ts";
+import { factoryYard, STANDS } from "../../test/factory-yard.ts";
 import { itemRef, nodeRef } from "../ui/refs.ts";
 import { asRules, type ClockView, reading } from "./clock.ts";
 import type { Counted } from "./counted.ts";
@@ -29,6 +30,14 @@ function setTo(y: F.Yard, tiles: readonly number[], percent: Ratio): void {
   if (!c) throw new Error("not a clock");
   F.setClocks(y, tiles, c);
 }
+
+test("a shared clock stops at 100% as soon as the selection includes a Factory", () => {
+  const { y, block } = factoryYard();
+  y.open = { ...y.open, overclock: true, slots: 5 };
+  expect(viewOf(y, block).above.open).toBe(true);
+  const group = viewOf(y, [...block, tile(y, STANDS.coils) + 1]);
+  expect([group.above.open, group.under.open, group.most]).toEqual([false, true, 100]);
+});
 
 test("a yard that may set no clock has no clocks to show", () => {
   const y = clockYard();

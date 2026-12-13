@@ -251,6 +251,8 @@ export const S: {
   /** Seconds the screen has been running, and whether its clock is being stepped by hand from outside. */
   t: number;
   held: boolean;
+  /** An interior covers the yard. Only its picture is suspended. */
+  inInterior: boolean;
   /** The top-left corner of what is on screen, in the yard's pixels. */
   cam: Pt;
   /**
@@ -325,6 +327,7 @@ export const S: {
   alone: false,
   t: 0,
   held: false,
+  inInterior: false,
   ...yardFields(),
   get tool() {
     return toolOf(S.hand);

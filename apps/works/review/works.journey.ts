@@ -651,6 +651,65 @@ async function saveRefused(j: Journey): Promise<void> {
   await putAway(j);
 }
 
+async function workshop(j: Journey): Promise<void> {
+  const spot = await factoryTile(j);
+  await bring(j, spot);
+  await j.press("Select");
+  await j.press("Designs", line("Designs"));
+  await j.press("New factory");
+  await j.until("working floor", button("Try a gear line"));
+  await j.until("doors fully open", 'document.querySelector(".workshop")?.getAnimations().length === 0');
+  await j.picture("ui-workshop-empty");
+  await j.press("Try a gear line");
+  await j.until("a gear leaving the test line", 'document.querySelector(".ws-count canvas")');
+  await j.picture("ui-workshop");
+  await j.press("Pause test");
+  await j.press("Resume test");
+  await j.press("Save design");
+  const place = '[...document.querySelectorAll(".ws-finish button")].find(b => b.innerText.startsWith("Place"))';
+  await j.until("Leaf measured the design", place, 30000);
+  await j.picture("ui-workshop-ready");
+  await j.press("Place", place);
+  await j.until("the new Factory in hand", inHand("Factory"));
+  const atHome = await j.point(tileAt(spot));
+  await j.input("tap", atHome.x, atHome.y);
+  await j.until("another Factory set down", button("Undo: Factory"));
+  await j.input("key", "Escape");
+  await j.until("a free hand", `!(${inHand("Factory")})`);
+  await j.input("tap", atHome.x, atHome.y);
+  await j.press("Step inside", button("Step inside", ".k-info-acts button"));
+  await j.until(
+    "live yard status in the workshop",
+    'document.querySelector(".ws-hint")?.innerText.startsWith("Outside")',
+  );
+  await j.press("Test line", button("Test line", ".ws-options button"));
+  await j.until("a trial can run without connecting the yard", 'document.querySelector(".ws-count canvas")');
+  await j.press("Back to live", button("Back to live", ".ws-options button"));
+  await j.until(
+    "the original Factory has no exit stock",
+    'document.querySelector(".ws-count")?.innerText.trim() === "0"',
+  );
+  await j.press("Fit", button("Fit", ".ws-zoom button"));
+  await j.press("Line", button("Line", ".ws-zoom button"));
+  await j.press("More", button("More", ".ws-dock button"));
+  await j.until("workshop drawer", button("Mill", ".ws-more button"));
+  await j.input("key", "Escape");
+  await j.press("Belt", button("Belt", ".ws-tools button"));
+  const at = await j.point(centre('document.querySelector(".ws-stage")'));
+  await j.input("down", at.x - 260, at.y + 180);
+  await j.input("move", at.x - 160, at.y + 180);
+  await j.input("move", at.x + 120, at.y + 245);
+  await j.picture("ui-workshop-run");
+  await j.input("up", at.x + 120, at.y + 245);
+  await j.until("edit can be undone", button("Undo", ".workshop button:enabled"));
+  await j.until("the original is kept", button("Save copy", ".ws-head button:enabled"));
+  await j.press("Undo", button("Undo", ".workshop button"));
+  await j.until("one undo returns to the saved design", button("Place", ".ws-head button:enabled"));
+  await j.press("Leave");
+  await j.until("returned to the yard", '!document.querySelector(".workshop")');
+  await j.input("key", "Escape");
+}
+
 export async function visit(j: Journey): Promise<void> {
   await j.rows([["Enter the Works through Town", () => enter(j)]]);
   if (phone && !process.env.LEAF_JOURNEY_HOME) {
@@ -708,6 +767,7 @@ export async function visit(j: Journey): Promise<void> {
       ["The Factory's card, and its Clock moved down", () => clockDown(j)],
       ["Forget is refused while it stands", () => forgetRefused(j)],
       ["Saving a Factory is refused over the piece", () => saveRefused(j)],
+      ["Build, save, place and step inside a Factory", () => workshop(j)],
     ]);
   await j.rows([["Back in Town and walking", () => leave(j)]]);
 }
