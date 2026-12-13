@@ -96,7 +96,7 @@ export class Journey {
   }
 
   // The deadline belongs outside the renderer. A blocked input dispatch cannot start a page timer.
-  private async bounded<T>(work: Promise<T>, ms = 2000, reason = "no frame in 2 seconds"): Promise<T> {
+  private async bounded<T>(work: Promise<T>, ms: number, reason: string): Promise<T> {
     let timer: ReturnType<typeof setTimeout> | undefined;
     try {
       return await Promise.race([
@@ -153,6 +153,8 @@ export class Journey {
           delete window.repeatPress;
         })))`,
       ),
+      2000,
+      `second-press check stalled after input ${this.actions}`,
     );
     if (changed === null) return;
     if (
@@ -175,6 +177,8 @@ export class Journey {
     if (kind === "tap" || kind === "down")
       await this.bounded(
         this.evaluate(`(${arm.toString()})(${JSON.stringify(CONTROLS + ", input, textarea, label[for]")})`),
+        2000,
+        `could not arm pointer before input ${this.actions + 1}`,
       );
     if (kind === "down") this.down = { x, y };
     this.actions++;

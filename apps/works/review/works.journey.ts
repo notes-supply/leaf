@@ -386,6 +386,10 @@ async function picker(j: Journey): Promise<void> {
   await j.until("gate map", `win.worksPicking?.().open && ${scale}<=0.375`);
   // The phone has more zoom steps after 0.375. A sign can appear while
   // the camera is still moving. Aim only once it holds still on screen.
+  await steadyCamera(j, "gate map");
+}
+
+async function steadyCamera(j: Journey, view: string): Promise<void> {
   await j.read(
     `new Promise(resolve => {
       let last, frames = 0;
@@ -400,7 +404,7 @@ async function picker(j: Journey): Promise<void> {
       check();
     })`,
     6000,
-    "gate map still moving",
+    `${view} still moving`,
   );
 }
 
@@ -434,9 +438,13 @@ async function tapGate(j: Journey): Promise<void> {
 async function phoneMap(j: Journey): Promise<void> {
   // Only the combined visit arrives from a desktop and goes on to another one.
   if (!phoneVisit) await j.input("phone", 360, 800);
+  const zoom = Number(await j.read(scale));
   await tapGate(j);
   await j.press("Back", button("Back", ".c-status button"));
-  await j.until("gate map closed", "!win.worksPicking().open");
+  // The picker closes synchronously. Firefox can still be painting the yard
+  // when the second-press check tries to hit-test it.
+  await j.until("Back restored the yard zoom", `!win.worksPicking().open && ${scale} === ${zoom}`);
+  await steadyCamera(j, "restored yard");
   if (!phoneVisit) await j.input("size", 1920, 1080);
 }
 
@@ -863,7 +871,8 @@ async function workshop(j: Journey): Promise<void> {
   await j.until("one undo returns to the saved design", button("Place", ".ws-head button:enabled"));
   await j.press("Leave");
   await j.until("returned to the yard", '!document.querySelector(".workshop")');
-  await j.input("key", "Escape");
+  // Leave already returns to the yard. Escape would open Settings over the tools.
+  await j.until("yard tools reachable after Leave", centre(button("Belt", "#dock button")));
 }
 
 /** A key opens the same building on a second visit. Door, repair and furniture
@@ -1050,6 +1059,8 @@ function reactorGround(y: F.Yard, wide: number, high: number, left: number, up: 
   F.reopen(y);
   const { w, h, depot } = y.land;
   const clear = (x: number, z: number): boolean => {
+    // sendBack builds a loading dock three tiles west of the depot.
+    if (x === depot[0] - 3 && z === depot[1]) return false;
     const i = z * w + x;
     const plot = y.land.plots[y.land.plot[i] ?? -1]?.plot;
     const mine = x >= 0 && z >= 0 && x < w && z < h && plot !== undefined && y.plots.includes(plot);
@@ -1121,6 +1132,7 @@ async function steer(j: Journey, dir: string): Promise<void> {
 async function reactor(j: Journey): Promise<void> {
   const r = await j.read('win.worksPieces("Reactor")[0]');
   if (!isTile(r)) throw Error("No reactor in the yard");
+  await bring(j, { x: r.x, y: r.y + 2 });
   const at = await j.point(tileAt(r, 0, 2));
   await j.press("Generator");
   await j.input("move", at.x, at.y);
@@ -1243,7 +1255,6 @@ async function sky(j: Journey): Promise<void> {
 // Each key gets a fresh Town, yard and browser in its own CI job. Add an independent
 // visit here. Only put rows together when they need what the earlier presses did.
 const visits = {
-  sky: (j: Journey) => j.rows([["Build a Sky Island and put it on show", () => sky(j)]]),
   yard: (j: Journey) =>
     j.rows([
       ["Place a belt, rotate it and remove it", () => turnPiece(j, "Belt")],
@@ -1295,6 +1306,8 @@ const visits = {
       ["Restore desktop before closing the frame", () => j.input("size", 1920, 1080)],
     ]),
   headquarters: (j: Journey) => j.rows([["Found, restore, furnish and revisit a company HQ", () => headquarters(j)]]),
+  // Place the generator before the Factories pick the nearest empty 3 by 3 blocks.
+  reactor: (j: Journey) => j.rows([["Lay a generator by a burning reactor and read its power", () => reactor(j)]]),
   factory: (j: Journey) =>
     j.rows([
       // Until they are offered: nothing of them at the Town's own address.
@@ -1307,7 +1320,8 @@ const visits = {
       ["Saving a Factory is refused over the piece", () => saveRefused(j)],
       ["Build, save, place and step inside a Factory", () => workshop(j)],
     ]),
-  reactor: (j: Journey) => j.rows([["Lay a generator by a burning reactor and read its power", () => reactor(j)]]),
+  // The trip through Town to revisit a pinned island ends the first visit and its notices.
+  sky: (j: Journey) => j.rows([["Build a Sky Island and put it on show", () => sky(j)]]),
 };
 
 export async function visit(j: Journey): Promise<void> {
