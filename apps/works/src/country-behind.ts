@@ -146,8 +146,8 @@ export function placedUnder(x: number, y: number, which: (l: Placed) => boolean 
 
 /** What the sign under a point of the page names (CSS pixels): a name placed over the map, or a site's signpost close in. */
 export function signUnder(x: number, y: number): Named | null {
-  const named_ = placedUnder(x, y, (l) => l.of !== undefined)?.of;
-  if (named_ !== undefined) return named_;
+  const label = placedUnder(x, y, (l) => l.of !== undefined)?.of;
+  if (label !== undefined) return label;
   const [px, py] = [(x - named.left) * named.kx, (y - named.top) * named.ky];
   return named.posts.findLast((p) => holds(p.box, px, py))?.of ?? null;
 }
