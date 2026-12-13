@@ -118,8 +118,11 @@ def incident(name, running):
 def main():
     root = Path(__file__).resolve().parent
     tools = {p.stem.removeprefix("leaf-"): p for p in (root / "apps/api/scripts").glob("leaf-*.py")}
+    train = tools.pop("train", None)
+    if train:
+        tools.update(dict.fromkeys(("hold", "rush", "resume"), train))
     if len(sys.argv) > 1 and sys.argv[1] in tools:
-        os.execv(sys.executable, [sys.executable, str(tools[sys.argv[1]]), *sys.argv[2:]])
+        os.execv(sys.executable, [sys.executable, str(tools[sys.argv[1]]), *sys.argv[1 if tools[sys.argv[1]] == train else 2:]])
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("command", choices=["status", *sorted(tools)])
     parser.add_argument("sha", nargs="?", help="expected full or short Leaf commit (at least 8 digits)")

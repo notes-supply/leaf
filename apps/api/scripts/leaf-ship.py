@@ -75,11 +75,18 @@ def rollout(sha):
                 sys.exit(f"Merged {sha}, release {run_id} {runs[0]['conclusion']}")
             jobs = api(f"actions/runs/{run_id}/jobs")["jobs"]
             steps = {s["name"]: s["conclusion"] for job in jobs for s in job.get("steps", [])}
+            if steps.get("Release held") == "success":
+                sys.exit(f"Merged {sha}. Release held. Use ./leaf rush or ./leaf resume.")
             if steps.get("Has anything changed since the last promotion?") == "success" and (
                 steps.get("Build and push the image") == "skipped"
             ):
-                print("No runtime change. Checking the existing release.", flush=True)
-                sha = ""
+                # Flux may still be catching up to the tag seen by the release workflow.
+                retained = [name.split()[-1] for name, result in steps.items()
+                            if result == "success" and re.fullmatch(r"Retained signed release [0-9a-f]{40}", name)]
+                if len(retained) != 1:
+                    sys.exit("No runtime change, but could not identify the retained release. Check ./leaf status.")
+                sha = retained[0]
+                print(f"No runtime change. Checking {sha}.", flush=True)
             break
         time.sleep(5)
     else:
