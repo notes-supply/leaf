@@ -43,6 +43,7 @@ import {
   countrySites,
   countryWorld,
   joined,
+  streetOf,
 } from "../country-behind.ts";
 import { SKINS } from "../figure/skins.ts";
 import { youAt } from "../figure/you.ts";
@@ -98,6 +99,7 @@ import { keepClaims, onClaims, refreshClaims as refresh } from "./claims.ts";
 import { countryUi, type Shown } from "./country.ts";
 import { giftPictures } from "./gift.ts";
 import { HOME_COLOURS, homeColourOf } from "./home-colours.ts";
+import { shopsAt } from "./market.ts";
 import { drawMarks, type Hatching, marksMoved, type SiteMark } from "./marks.ts";
 import {
   closePick,
@@ -150,6 +152,8 @@ const on: {
   post: Post | null;
   postError: string | null;
   receipt: number;
+  stamp: number | null;
+  market: number | null;
   boxes: ReturnType<typeof postBoxes> | null;
   /** The board in Guild Town's hall as Leaf last told it (`/v1/game/world/thanks`). */
   thanks: Thanks | null;
@@ -176,6 +180,8 @@ const on: {
   post: null,
   postError: null,
   receipt: 0,
+  stamp: null,
+  market: null,
   boxes: null,
   thanks: null,
   trap: { at: 0 },
@@ -331,8 +337,10 @@ function draw(): void {
     ...(on.lays === null || firstHome.on ? {} : { lays: on.lays }),
     boards: on.boards,
     post: on.post,
+    market: on.market,
     postError: on.postError,
     receipt: on.receipt,
+    stamp: on.stamp,
     many: manyOf,
     hall: hallOpens(),
     pick: pickShown(),
@@ -481,8 +489,29 @@ function toSquare(town: Town, snap = false): void {
   else takeTo(n, at);
 }
 
+function atSquare(w: World): Town | undefined {
+  const { picked, trap } = on;
+  if (!picked || !("town" in picked) || !("at" in trap) || !on.post || on.post.riding) return;
+  return w.towns.find((t) => t.id === picked.town && t.node === trap.at);
+}
+
+function showShop(w: World, at: number | null): void {
+  const town = atSquare(w);
+  if (!town) return;
+  on.market = at;
+  draw();
+  cameraHooks.remeasure();
+  const plot = at === null ? null : streetOf(w, town)[at];
+  if (!plot || !joined.posts.get(town.id)?.marks) return toSquare(town, true);
+  const room = Math.min((innerWidth - inset.left - inset.right) / 8, (innerHeight - inset.top - inset.bottom) / 8, 64);
+  let n = restAt(0).closest;
+  while (n > -40 && restAt(n).scale > Math.max(16, room)) n--;
+  frameAt(n, yardPx({ x: plot.x + plot.w / 2, y: plot.y + plot.h / 2 }));
+}
+
 function rideToNode(w: World, node: number): void {
   if (activeYard.leaving) return;
+  on.market = null;
   on.trap = { ride: go(w, from(on.trap), node, clock()) };
   keepTrap();
   tellRide(on.trap.ride);
@@ -577,6 +606,20 @@ export function countryPress(pageX: number, pageY: number): boolean {
     return true;
   }
   const site = siteUnder(w, at);
+  if (!site && TILE * S.view.z >= YARD_ART_FROM) {
+    for (const t of w.towns) {
+      const q = t.square;
+      const marks = joined.posts.get(t.id)?.marks;
+      if (!marks || at.x < q.x - 24 || at.x > q.x + q.w + 24 || at.y < q.y - 24 || at.y > q.y + q.h + 24) continue;
+      const plots = streetOf(w, t);
+      const i = plots.findIndex((p) => at.x >= p.x && at.x < p.x + p.w && at.y >= p.y && at.y < p.y + p.h);
+      if (i < 0 || i >= shopsAt(marks, plots.length)) continue;
+      pickCard({ town: t.id });
+      if (atSquare(w)) showShop(w, i);
+      else draw();
+      return true;
+    }
+  }
   const town = site === undefined ? townAt(w, at, pageX, pageY) : null;
   pickCard(site !== undefined ? { site: site.id } : town !== null ? { town } : null);
   draw();
@@ -824,11 +867,16 @@ export async function openWorldUi(w: World, alone: () => void): Promise<void> {
     const signs = signsAt(S.view.z);
     const picks = picking() ? pickInputs() : [];
     const outposts = yourOutposts();
+    // The north shop fronts the town's sign. Its card already names the town.
+    const browsing = on.market !== null && scale >= YARD_ART_FROM;
     return keptLabels(
-      [world, on.claims, on.picked, scale >= PLATES_FROM, signs, picking(), outposts.join(), ...picks],
+      [world, on.claims, on.picked, scale >= PLATES_FROM, signs, browsing, picking(), outposts.join(), ...picks],
       () => {
         const all = labelsOf(world, on.claims, on.picked, scale, signs, outposts);
-        if (!picking()) return all;
+        if (!picking()) {
+          const inside = browsing ? atSquare(world) : undefined;
+          return inside ? all.filter((l) => l.text !== inside.name) : all;
+        }
         // While a place is picked (a town for a dock, an outpost gate), each place offered is named by its mark, first (`pick.ts`).
         const marks = pickLabels();
         const marked = new Set(marks.map((m) => m.text));
@@ -1023,6 +1071,7 @@ export async function openWorldUi(w: World, alone: () => void): Promise<void> {
       if (paid > 0) {
         coinsFrom(point, paid);
         on.receipt = paid;
+        if (n === 1 || n === POST.numbers.length) on.stamp = origin;
         if (bells.size === POST.boxes.length) sfx.fanfare();
         else sfx.coin();
       }
@@ -1048,6 +1097,8 @@ export async function openWorldUi(w: World, alone: () => void): Promise<void> {
     },
     go: (node) => rideToNode(w, node),
     post: (run) => void sendPost(run),
+    market: (at) => showShop(w, at),
+    plots: (town) => streetOf(w, town).length,
     follow,
     claim,
     giveUp: () => change({ method: "DELETE" }),
@@ -1083,6 +1134,7 @@ export async function openWorldUi(w: World, alone: () => void): Promise<void> {
   life.observe([...root.children], "size", () => cameraHooks.remeasure());
   // A phone can turn while a letter is waiting. The old desktop step can be a map step on a phone.
   life.on(window, "resize", () => {
+    if (on.market !== null) return showShop(w, on.market);
     const dest = deliveryAt(w);
     if (dest) {
       cameraHooks.remeasure();
@@ -1315,8 +1367,10 @@ const waiting: { queue: Picked[]; housed: number | null } = { queue: [], housed:
  * left tells Leaf once, and the card it held back shows when it is closed or waits for a later open (`nextCard`).
  */
 function pickCard(p: Picked): void {
+  on.market = null;
   on.postError = null;
   on.receipt = 0;
+  on.stamp = null;
   const [after = null, ...rest] = waiting.queue;
   const next = nextCard(on.picked, p, after);
   if (next.told !== null) {

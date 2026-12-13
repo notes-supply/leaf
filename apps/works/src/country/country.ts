@@ -5,6 +5,7 @@ import { itemNamed } from "@sequoia-leaf/factory";
 import { link } from "@sequoia-leaf/kit/card.ts";
 import { el, icon, pic } from "@sequoia-leaf/kit/dom.ts";
 import { playerName } from "@sequoia-leaf/kit/name.ts";
+import type { Town } from "@sequoia-leaf/world";
 
 import { makeItems } from "../art/items.ts";
 import { itemRef } from "../ui/refs.ts";
@@ -22,6 +23,7 @@ import {
   statusOf,
   type View,
 } from "./card.ts";
+import type { MarketView } from "./market.ts";
 import { type PickShown, pickWords } from "./pick.ts";
 import { postRows } from "./post-card.ts";
 import type { Run } from "./post.ts";
@@ -49,6 +51,8 @@ export interface CountryOut {
   /** The board in the capital's hall up. */
   hall(): void;
   post(run: Run): void;
+  readonly market: (at: number | null) => void;
+  plots(town: Town): number;
   follow(town: number): void;
   /** While a loading dock picks a town (`pick.ts`): its carts sent to the town on the card; Back. */
   send(town: number): void;
@@ -60,6 +64,8 @@ export interface CountryOut {
   home(): void;
 }
 export interface Shown extends Country {
+  readonly market?: number | null;
+  readonly stamp?: number | null;
   readonly view: View;
   /** A loading dock picking a town: the line says so with Back, and the card is the town's shown (`pick.ts`). */
   readonly pick: PickShown | null;
@@ -121,11 +127,12 @@ function townRows(
   town: NonNullable<Card["town"]>,
   picture: (item: string) => Node | null,
   travel: HTMLElement,
+  market: MarketView | undefined,
 ): HTMLElement[] {
   const { homes, order } = town;
   const last = () => el("div", "c-pair", {}, freeHomes(homes), travel);
   const here = town.away === 0 && (!town.post?.route?.carrying || town.post.route.destination);
-  if (!order) return town.post ? postRows(town.post, here) : [last()];
+  if (!order || market?.at != null) return town.post ? postRows(town.post, here, market) : [last()];
   const { n, members, filled, goods, pay, anyone, share, next } = order;
   const progress = el("div", "c-goods");
   for (const g of goods) {
@@ -216,7 +223,7 @@ function townRows(
       ),
     ),
   );
-  return postRows(town.post, here, fold);
+  return postRows(town.post, here, market, fold);
 }
 
 /** On a crowded map the post is reachable without aiming at a small square. */
@@ -345,7 +352,7 @@ export function countryUi(root: HTMLElement, out: CountryOut): { draw(s: Shown):
       figure(icon("coin", 2), el("span", "k-title", {}, gift.coins)),
     );
   };
-  const cardBody = (card: Card): Node[] =>
+  const cardBody = (card: Card, market: MarketView | undefined): Node[] =>
     [
       el(
         "header",
@@ -389,7 +396,7 @@ export function countryUi(root: HTMLElement, out: CountryOut): { draw(s: Shown):
               el("div", "c-pair", {}, el("span", "k-label", {}, label), el("b", "", {}, value)),
             ),
           ),
-      ...(card.town ? townRows(card.town, goodPicture, travel) : []),
+      ...(card.town ? townRows(card.town, goodPicture, travel, market) : []),
       card.gift === undefined ? null : giftRow(card.gift),
       // Coins a card gives (a land refund): the coin picture over its value, as the gift's Coins are drawn.
       card.given === undefined
@@ -486,6 +493,7 @@ export function countryUi(root: HTMLElement, out: CountryOut): { draw(s: Shown):
     // While a card is open the yard's own bars give way to it on a narrow or short screen (`country.css`).
     document.body.classList.toggle("carded", card !== null);
     root.classList.toggle("keyed", state.keyed);
+    let market: MarketView | undefined;
     let drawn = "";
     if (card?.town) {
       // A ride changes just the travel stat. Replacing the Next links would close a good's open card.
@@ -494,11 +502,31 @@ export function countryUi(root: HTMLElement, out: CountryOut): { draw(s: Shown):
       const time = away === 0 ? "Here" : `${whole(away)} s`;
       if (travelLabel.textContent !== label) travelLabel.textContent = label;
       if (travelTime.textContent !== time) travelTime.textContent = time;
-      drawn = JSON.stringify([state.busy, { ...card, town }, town.post && away === 0]);
+      if (town.post && s.post && !s.post.riding && away === 0 && s.picked && "town" in s.picked) {
+        const id = s.picked.town;
+        const here = s.world.towns.find((t) => t.id === id);
+        if (here)
+          market = {
+            at: s.market ?? null,
+            stamp: s.stamp ?? null,
+            plots: s.market == null ? 0 : out.plots(here),
+            visit: out.market,
+            towns: s.world.towns,
+            sent: s.post.sent,
+          };
+      }
+      drawn = JSON.stringify([
+        state.busy,
+        { ...card, town },
+        town.post && away === 0,
+        market?.at,
+        market?.plots,
+        market?.at != null && market.sent,
+      ]);
     } else if (pick !== null || card?.lines.some((l) => typeof l !== "string")) drawn = JSON.stringify(card);
     if (drawn === "" || drawn !== state.drawn) {
       const reading = body.querySelector(".c-orders[open]") && body.querySelector("h2")?.textContent === card?.title;
-      body.replaceChildren(...(card === null ? [] : cardBody(card)));
+      body.replaceChildren(...(card === null ? [] : cardBody(card, market)));
       if (reading) body.querySelector(".c-orders")?.setAttribute("open", "");
     }
     // A claims or board response between down and up must not take Home out from under the pointer.
