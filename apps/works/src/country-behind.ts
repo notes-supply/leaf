@@ -17,7 +17,15 @@ import { TILE } from "./art/belts.ts";
 import { gatePost, gateSign, signBounds, signPost, signSize } from "./art/gate-sign.ts";
 import { gate } from "./art/machines.ts";
 import type { Sprite } from "./art/pal.ts";
-import { type Box, type Label, type LabelSize, type Placed, placeLabels, widestOf } from "./country/card.ts";
+import {
+  type Box,
+  type Label,
+  type LabelSize,
+  type Named,
+  type Placed,
+  placeLabels,
+  widestOf,
+} from "./country/card.ts";
 import type { PostScene } from "./country/post.ts";
 import type { Country, SiteIn } from "./country/regions.ts";
 import { framing, inWorld, madeBox, place, signsAt } from "./view/camera.ts";
@@ -103,14 +111,46 @@ const bakeJoined: Bake = {
   draw: (gl, cam, w, h) => joined.bake?.draw(gl, cam, w, h),
 };
 
-/** The names as the last frame placed them, and where its pixels lie on the page: what a press on a town's mark finds. */
-export const named: { placed: readonly Placed[]; left: number; top: number; kx: number; ky: number } = {
+/**
+ * The names as the last frame placed them, the sites' signposts as it drew them close in (`signposts`), each in the
+ * frame's pixels, and where those pixels lie on the page: the one place a press finds a sign (`signUnder`).
+ */
+export const named: {
+  placed: readonly Placed[];
+  posts: { readonly of: Named; readonly box: Box }[];
+  left: number;
+  top: number;
+  kx: number;
+  ky: number;
+} = {
   placed: [],
+  posts: [],
   left: 0,
   top: 0,
   kx: 1,
   ky: 1,
 };
+
+/** Whether box `b` (left, top, width, height) holds the point (`x`, `y`). */
+const holds = (b: Box | null, x: number, y: number): boolean =>
+  b !== null && x >= b[0] && y >= b[1] && x < b[0] + b[2] && y < b[1] + b[3];
+
+/**
+ * The name placed under a point of the page (CSS pixels), board or post, as the last frame drew it: the one drawn last
+ * (on top) of those `which` keeps. What a sign shows is what a press on it finds, anywhere on it.
+ */
+export function placedUnder(x: number, y: number, which: (l: Placed) => boolean = () => true): Placed | null {
+  const [px, py] = [(x - named.left) * named.kx, (y - named.top) * named.ky];
+  return named.placed.findLast((l) => which(l) && (holds(l.board, px, py) || holds(l.post, px, py))) ?? null;
+}
+
+/** What the sign under a point of the page names (CSS pixels): a name placed over the map, or a site's signpost close in. */
+export function signUnder(x: number, y: number): Named | null {
+  const named_ = placedUnder(x, y, (l) => l.of !== undefined)?.of;
+  if (named_ !== undefined) return named_;
+  const [px, py] = [(x - named.left) * named.kx, (y - named.top) * named.ky];
+  return named.posts.findLast((p) => holds(p.box, px, py))?.of ?? null;
+}
 
 /**
  * Whether the page is the world: with the world open, wherever the painter can draw it (`drawable`, the graphics card's).
@@ -252,6 +292,7 @@ const pictures: { arch: Sprite | null; post: Sprite | null } = { arch: null, pos
  * smaller than the page's (`signSize`), as large as them out where the yard is its plan, as a label's.
  */
 function signposts(corner: Pt, z: number, view: { readonly w: number; readonly h: number }, lay: Lay): void {
+  named.posts = [];
   const world = shown.world;
   if (!world || !signsAt(z)) return;
   const words = Math.max(1, Math.round((window.devicePixelRatio || 1) * 1.5));
@@ -278,6 +319,9 @@ function signposts(corner: Pt, z: number, view: { readonly w: number; readonly h
     const s = gateSign(text, true, founder);
     const at = signpostAt(site, (s.ax * by) / fk / TILE);
     put(s, at.x, at.y, by, OVER_ALL + (at.y - place.y) * TILE);
+    // Where it stands, for a press on it (`signUnder`).
+    const [fx, fy] = [((at.x - place.x) * TILE - corner.x) * fk, ((at.y - place.y) * TILE - corner.y) * fk];
+    named.posts.push({ of: { site: site.id }, box: [fx - s.ax * by, fy - s.ay * by, s.c.width * by, s.c.height * by] });
   }
 }
 
@@ -393,5 +437,6 @@ function names(p: Painter, corner: Pt): void {
     if (l.post) p.stretch(pole.c, l.post[0], l.post[1] - k, l.post[2], l.post[3] + 2 * k);
   }
   named.placed = placed;
-  if (placed.length) Object.assign(named, page ?? measure());
+  // Where the canvas lies on the page, for a press on a name or a signpost (`signUnder`).
+  if (placed.length || named.posts.length) Object.assign(named, page ?? measure());
 }

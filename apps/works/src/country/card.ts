@@ -331,10 +331,15 @@ export interface Spot {
   readonly way: "down" | "left" | "right";
 }
 /** A label over the Map: its words, and the world point its sign stands on. */
+/** What a label or sign names, so that a press anywhere on it picks that: a site, or a town. */
+export type Named = { readonly site: number } | { readonly town: number };
+
 export interface Label {
   readonly text: string;
   readonly x: number;
   readonly y: number;
+  /** What it names (none for a mark that names nothing to press). */
+  readonly of?: Named;
   /**
    * For a held or free site's name: its box's width in tiles, which must carry the widest name among its kind with
    * margin (`hasRoom`), so that a step names every site of a kind clear of other labels, or none.
@@ -391,7 +396,7 @@ export function townLabel(w: World, t: Town): Label {
   const roofs = w.stands
     .filter((s) => s.x + s.w > q.x && s.x < q.x + q.w && s.y + s.h <= q.y && s.y + s.h >= q.y - FRONTING)
     .map((s) => s.y - STAND[s.kind].reach);
-  return { text: t.name, x: q.x + q.w / 2, y: Math.min(q.y, ...roofs) };
+  return { text: t.name, x: q.x + q.w / 2, y: Math.min(q.y, ...roofs), of: { town: t.id } };
 }
 
 /**
@@ -408,7 +413,12 @@ export function labelsOf(
   outposts: readonly number[] = [],
 ): Label[] {
   const home = claims.mine === null ? undefined : siteOf(w, claims.mine);
-  const named = (s: Site): Label => ({ text: plateOf(s, claims), x: s.x + s.w / 2, y: s.y + s.h / 2 });
+  const named = (s: Site): Label => ({
+    text: plateOf(s, claims),
+    x: s.x + s.w / 2,
+    y: s.y + s.h / 2,
+    of: { site: s.id },
+  });
   const out = w.towns.map((t) => townLabel(w, t));
   if (signs) return out;
   if (home) out.push(yoursLabel(home, scale, "home"));
@@ -422,7 +432,13 @@ export function labelsOf(
   const others = w.sites.filter((s) => s !== home && s !== pick && !yours.includes(s));
   const roomy = (s: Site): Label => {
     const among = held.has(s.id) ? "held" : "free";
-    return { text: plateOf(s, claims), x: s.x + s.w / 2, y: s.y + s.h / 2, room: { tiles: s.w, among } };
+    return {
+      text: plateOf(s, claims),
+      x: s.x + s.w / 2,
+      y: s.y + s.h / 2,
+      room: { tiles: s.w, among },
+      of: { site: s.id },
+    };
   };
   out.push(...others.filter((s) => held.has(s.id)).map(roomy));
   out.push(...others.filter((s) => !held.has(s.id)).map(roomy));
@@ -439,6 +455,7 @@ function yoursLabel(s: Site, scale: number, what: "home" | "outpost"): Label {
     text: scale < PLATES_FROM ? `Your ${what}` : `${s.name}: your ${what}`,
     x: mx,
     y: s.y,
+    of: { site: s.id },
     otherwise: [
       { x: mx, y: s.y + s.h, way: "down" },
       { x: s.x, y: my, way: "left" },
@@ -456,6 +473,8 @@ export interface Placed {
   readonly text: string;
   readonly board: Box;
   readonly post: Box | null;
+  /** What it names (`Label.of`). */
+  readonly of?: Named;
   /** Its own board, where it has one (`Label.sign`). */
   readonly sign?: HTMLCanvasElement;
 }
@@ -520,7 +539,12 @@ export function placeLabels(
     const put = found ?? kept;
     if (put === undefined) continue;
     taken.push(put.at.board, ...(put.at.post ? [put.at.post] : []));
-    out.push({ text: l.text, ...put.at, ...(put.look.sign ? { sign: put.look.sign } : {}) });
+    out.push({
+      text: l.text,
+      ...put.at,
+      ...(put.look.sign ? { sign: put.look.sign } : {}),
+      ...(l.of ? { of: l.of } : {}),
+    });
   }
   return out;
 }

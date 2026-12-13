@@ -146,6 +146,20 @@ async function leapfrog(j: Journey): Promise<void> {
   await close();
 }
 
+/** A press on the middle of a town's sign on the map opens that town's card: one over a home, where there is one. */
+async function townSign(j: Journey): Promise<void> {
+  const pick = `(() => { const all = win.worksSigns().filter(s => "town" in s.of); return all.find(s => s.over) ?? all[0] ?? null; })()`;
+  const at = await j.point(pick);
+  const name = String(await j.read(`${pick}.text`));
+  await j.input("hoverAt", `({x:${at.x},y:${at.y}})`);
+  await j.input("tap", at.x, at.y);
+  await j.until(
+    `${name}'s card`,
+    `document.querySelector(".c-dock")?.innerText.trim().startsWith(${JSON.stringify(name)})`,
+  );
+  await j.press("Close", button("Close", ".c-dock button"));
+}
+
 async function map(j: Journey, n = false): Promise<void> {
   if (n) await j.input("key", "n");
   else await j.press("Map");
@@ -782,6 +796,7 @@ const visits = {
       ["Place a belt, open its card and remove it", () => belt(j)],
       ["Feed a mill over a second belt with a Leapfrog", () => leapfrog(j)],
       ["Map", () => map(j)],
+      ["Press the middle of a town's sign", () => townSign(j)],
       ["Every step of the wheel", () => zoom(j)],
       ["Drag to four corners from home", () => corners(j)],
       ["Yard", () => returnToYard(j)],
