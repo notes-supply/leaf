@@ -7,6 +7,8 @@
 import {
   ALL_GOALS,
   ALL_ITEMS,
+  ASK,
+  givenWorth,
   type Goal,
   GOALS,
   isNode,
@@ -113,6 +115,12 @@ export function givenTo(g: Goal): Given {
   if (!want) return [];
   return givenIn(want, S.world.open.done[g] === 1 ? want : (S.world.got[g] ?? null));
 }
+
+/** Folios and other goods both pay towards the same worth, held in tenths. */
+export const researchWorth = (g: Goal): Count => ({
+  have: Math.floor(givenWorth(S.world.got[g]) / 10),
+  of: Math.floor((ASK[g] ?? 0) / 10),
+});
 
 /** How much of what a goal wants it has been given, of how much, over everything it wants. */
 export function given(g: Goal): Count {

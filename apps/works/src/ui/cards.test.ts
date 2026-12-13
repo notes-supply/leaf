@@ -17,6 +17,7 @@ import {
   create,
   DEPOT,
   GATHERER,
+  giveResearch,
   goal,
   isGraded,
   item,
@@ -54,6 +55,7 @@ import { xy } from "@sequoia-leaf/factory/test/near.ts";
 import { fromLeaf } from "@sequoia-leaf/kit/purse.ts";
 
 import { depot } from "../kinds/depot.ts";
+import { study as studyPage } from "../kinds/study.ts";
 import { draws, S } from "../state.ts";
 import { cardKey, itemRef, machineRef, nodeRef, orderRef, plotRef, tileRef } from "./card.ts";
 import { printOf } from "./prints.ts";
@@ -400,6 +402,29 @@ describe("the cards of tiers 2 and 3", () => {
     expect(printOf(tileRef(at(y, ...xy(-2, -3))))).toMatchObject({ machine: { stops: [1, y.open.stops] } });
     expect(printOf(machineRef(STOP))).toMatchObject({ stops: [1, y.open.stops] });
     expect(printOf(tileRef(at(y, ...xy(0, -3))))).toMatchObject({ studying: null, research: true });
+  });
+
+  test("only folios use the Study's clock when it switches between folios and goods", () => {
+    const y = create({ seed: 5, tier: 3 });
+    S.world = y;
+    const [x, z] = xy(-4, -3);
+    build(y, STUDY, x, z, 0, Infinity);
+    const research = goal("workshop");
+    study(y, research);
+    const ref = tileRef(at(y, x, z));
+    const intake = () => {
+      const p = printOf(ref);
+      if (p?.card !== "standing") throw Error("No Study");
+      return studyPage.standing?.pace?.(p) ?? studyPage.pace?.(STUDY, 1);
+    };
+    const folios = intake();
+    play(y, { do: "studyGoods", x, y: z, on: true, tick: y.tick });
+    expect(intake()).not.toEqual(folios);
+    const before = cardKey(ref);
+    giveResearch(y, research, item("glass"), 120);
+    expect(cardKey(ref)).not.toBe(before);
+    play(y, { do: "studyGoods", x, y: z, on: false, tick: y.tick });
+    expect(intake()).toEqual(folios);
   });
 
   test("of a goal print how each thing it waits on stands, and what may be done with research now", () => {

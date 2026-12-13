@@ -131,7 +131,18 @@ import { launchPrint } from "./launch.ts";
 import { flowOf, numbersOf, saysNumbers } from "./numbers.ts";
 import { clockRef, nodeRef, orderRef, rocketUnlock, sharesRef } from "./refs.ts";
 import type { FarOutPrint, MouthInPrint, WaysPrint } from "./splitter.ts";
-import { given, givenTo, gives, lockOf, needsOf, nextUp, researchOpen, savingPlans, tierOpen } from "./standing.ts";
+import {
+  given,
+  givenTo,
+  gives,
+  lockOf,
+  needsOf,
+  nextUp,
+  researchOpen,
+  researchWorth,
+  savingPlans,
+  tierOpen,
+} from "./standing.ts";
 import { steady } from "./steady.ts";
 
 /** A number read back out of a reference, if it is a whole one. */
@@ -294,6 +305,11 @@ function standingPrint(i: number, k: Kind): StandingPrint {
   const raise = isGraded(k) && grade > 0 && grade < highest(w.open, k) ? priceAt(w, k, x, y, grade + 1) : null;
   // A sorter is told one thing of what the yard can make, or has had at the depot.
   const can = sets(k, "sort") ? new Set(makeable(w)) : null;
+  const studying = STUDIES[k] === 1 ? (w.line[0] ?? null) : null;
+  const goods = r >= 0 && h.goods[r] === 1;
+  // The Studying row already names the project. Changing intake must not
+  // grow the header by another paragraph and put Clock under the pointer.
+  const worth = goods && studying !== null && st?.state === "working" ? researchWorth(studying) : null;
   return {
     card: "standing",
     x,
@@ -303,7 +319,7 @@ function standingPrint(i: number, k: Kind): StandingPrint {
       ...machinePrint(k, Math.max(1, grade), w.span[i], clockShare(w, i)),
       ...(k === BOX ? { price: boxPrice(w, boxDesignAt(w, i)) } : {}),
     },
-    line: st?.line ?? null,
+    line: worth ? `Goods worth ${whole(worth.have)}\u00a0/\u00a0${whole(worth.of)}` : (st?.line ?? null),
     turns: takesTurns(w, i),
     trouble: st?.trouble ?? false,
     state: st?.state ?? null,
@@ -324,12 +340,12 @@ function standingPrint(i: number, k: Kind): StandingPrint {
     right: sendsRight(w, i),
     but: sendsAllBut(w, i),
     size: sizePrint(w, i, k),
-    studying: STUDIES[k] === 1 ? (w.line[0] ?? null) : null,
+    studying,
     research: researchOpen() && S.panel !== "research",
     raise: raise === null ? null : { to: grade + 1, cost: raise, enough: coins() >= raise },
     open: r < 0 || h.open[r] === 1,
     frontInputs: FRONT_INPUTS[k] ? w.ins[i] === 1 : null,
-    goods: r >= 0 && h.goods[r] === 1,
+    goods,
     tier: tierOpen() ? w.open.tier : null,
     yardTier: w.open.tier,
     hints: buttonHints(k),
