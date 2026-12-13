@@ -43,6 +43,7 @@ import {
   rises,
   type Route,
   routeAt,
+  SHARE_MOST,
   SLOT_POINTS,
   slotsUsed,
   status,
@@ -63,6 +64,8 @@ import { CARTS_WAIT_WORDS } from "../kinds/route-card.ts";
 import { outpostsOffered } from "../outposts/open.ts";
 import { plotAsked } from "../press.ts";
 import { buildsOf, wantsOf } from "../sends/docks.ts";
+import { SHARES_BUTTON, SHARES_ID } from "../shares/names.ts";
+import { hasShares, sharesOpenedBy } from "../shares/shares.ts";
 import { S } from "../state.ts";
 import { usable } from "../tools.ts";
 import { troubled } from "../trouble.ts";
@@ -486,6 +489,32 @@ const faster: Ask = {
   },
 };
 
+/** The splitter the question is about: the one whose card is open, else the first standing in the yard; -1 for none. */
+function splitterFor(open: Open): number {
+  const w = S.world;
+  return hasShares(kindOpen(open) ?? -1) ? open.picked : w.kind.findIndex((k) => hasShares(k));
+}
+
+const shares: Ask = {
+  id: "shares",
+  ask: "send a share of a line each way?",
+  has: () => S.world.open.first,
+  about: (o) => hasShares(kindOpen(o) ?? -1),
+  opens: () => GOALS[sharesOpenedBy() ?? -1]?.tier ?? 0,
+  answer: (o) => {
+    const i = splitterFor(o);
+    return {
+      lines: [
+        `Click a splitter and press Shares on its card. Each way that sends takes a whole number, 0 to ${num(SHARE_MOST)}.`,
+        "1 ahead and 5 left sends 1 of every 6 things ahead and 5 left.",
+        "A way that cannot take its thing passes it on or holds the line: the switch under the shares sets which.",
+      ],
+      // The Shares button on a splitter's card, then the section once its own card is up.
+      show: i < 0 ? null : { card: i, button: null, lit: [`.${SHARES_BUTTON}`, `#${SHARES_ID}`] },
+    };
+  },
+};
+
 /** The machine full of one part while it waits for another that the question is about: the one whose card is open, else the first the yard lists in trouble. */
 function filledUp(open: Open): number {
   const full = (i: number): boolean => i >= 0 && status(S.world, i)?.spare !== undefined;
@@ -726,6 +755,7 @@ export const ASKS: readonly Ask[] = [
   bare,
   speed,
   faster,
+  shares,
   tierUp,
   more,
   filled,

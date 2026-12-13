@@ -72,6 +72,7 @@ import {
   riseLine,
   rises,
   RULES,
+  sharesAt,
   SPANS,
   status,
   stops,
@@ -82,6 +83,7 @@ import {
   toward,
   type Unlock,
   unlocked,
+  wayShare,
   worthAt,
 } from "@sequoia-leaf/factory";
 import { perMinute, whole } from "@sequoia-leaf/kit/say.ts";
@@ -93,6 +95,7 @@ import { countedAt } from "../grown.ts";
 import { WORKS_KEYS } from "../keymap.ts";
 import { pageOf } from "../kinds/index.ts";
 import { layout, sendsAllBut, sendsRight } from "../layout.ts";
+import { hasShares, sharesOpenedBy, sharesView } from "../shares/shares.ts";
 import { draws, S } from "../state.ts";
 import { usable } from "../tools.ts";
 import { coins } from "../yard.ts";
@@ -105,6 +108,7 @@ import type {
   NodePrint,
   OrderPrint,
   Print,
+  SharesPrint,
   StandingPrint,
   TierPrint,
 } from "./cards.ts";
@@ -114,7 +118,7 @@ import { givenIn } from "./goal.ts";
 import type { ClearingPrint, GroundPrint, PlotPrint } from "./land.ts";
 import { launchPrint } from "./launch.ts";
 import { flowOf, numbersOf, saysNumbers } from "./numbers.ts";
-import { clockRef, orderRef, rocketUnlock } from "./refs.ts";
+import { clockRef, nodeRef, orderRef, rocketUnlock, sharesRef } from "./refs.ts";
 import type { FarOutPrint, MouthInPrint, WaysPrint } from "./splitter.ts";
 import { given, givenTo, lockOf, needsOf, nextUp, researchOpen, tierOpen } from "./standing.ts";
 import { steady } from "./steady.ts";
@@ -201,6 +205,10 @@ function machinePrint(k: Kind, grade = 1, span = 0, clock = 1): MachinePrint {
   };
 }
 
+/** Each way's share of packed shares, ahead, left and right; null for none. */
+const wayShares = (packed: number): WaysPrint["shares"] =>
+  packed === 0 ? null : [wayShare(packed, 0), wayShare(packed, 1), wayShare(packed, 2)];
+
 /** A splitter's ways out (ahead, left, right) as its card shows them: its picture, each way shut and led somewhere, and the way put first. */
 function waysPrint(i: number): WaysPrint {
   const w = S.world;
@@ -215,6 +223,7 @@ function waysPrint(i: number): WaysPrint {
     ins: sides.map((_, n) => (((w.ins[i] ?? 0) >> n) & 1) === 1),
     led: sides.map((side) => takes(w, toward(w.land, i, side), i)),
     first: (w.first[i] ?? 0) - 1,
+    shares: wayShares(sharesAt(w, i)),
   };
 }
 
@@ -319,8 +328,35 @@ function standingPrint(i: number, k: Kind): StandingPrint {
     launch: launchPrint(w, i),
     clock: clocks(i, k) ? { ref: clockRef(i), says: `${shown(percentAt(w, i))}%` } : null,
     clocked: clockedPrint(i, k),
+    ...sharesOn(i, k),
     visiting: S.visiting !== null,
   };
+}
+
+/** Whether the yard may set a splitter's shares: where it may put a way first. */
+const mayShare = (): boolean => locked(S.world.open, { first: true }) === null;
+
+/**
+ * A splitter's shares on its card: their own card and what they are ("1:5:0": ahead, left and right,
+ * with a dash for a way that sends nothing), where the yard may set them and this is no visit; locked,
+ * the goal that opens them.
+ */
+function sharesOn(i: number, k: Kind): Pick<StandingPrint, "shares" | "sharesLocked"> {
+  const view = S.visiting === null ? sharesView(S.world, i, null) : null;
+  if (!view || !hasShares(k)) return { shares: null, sharesLocked: null };
+  const by = sharesOpenedBy();
+  if (!mayShare()) return { shares: null, sharesLocked: by === null ? null : nodeRef(by) };
+  const says = view.set ? view.ways.map((way) => (way.sends ? String(way.share) : "–")).join(":") : null;
+  return { shares: { ref: sharesRef(i), says }, sharesLocked: null };
+}
+
+/** A splitter's shares' own card, where it has shares to set. */
+function sharesPrint(id: string): SharesPrint | null {
+  const w = S.world;
+  const i = numberIn(id);
+  const k = i < 0 ? NONE : (w.kind[i] ?? NONE);
+  if (!isKind(k) || sharesOn(i, k).shares === null) return null;
+  return { card: "shares", ref: sharesRef(i), of: machinePrint(k, Math.max(1, w.grade[i] ?? 0), w.span[i]) };
 }
 
 /** What a piece with a clock other than 100% draws, and a burner gives, at it (the rules' numbers, in power): null at 100%, or with no clock. */
@@ -549,6 +585,8 @@ export function printOf(ref: string): Print | null {
       return isGoal(n) ? giftPrint(n) : null;
     case "clock":
       return clockPrint(id);
+    case "shares":
+      return sharesPrint(id);
     default:
       return null;
   }

@@ -28,13 +28,13 @@
  */
 import { CLOCK_MOST, SLOT_POINTS } from "@sequoia-leaf/factory";
 import { lastVia, thing } from "@sequoia-leaf/kit/card.ts";
-import { layer } from "@sequoia-leaf/kit/dialog.ts";
 import { el, icon, replay } from "@sequoia-leaf/kit/dom.ts";
 import { exact, PER_MINUTE, whole } from "@sequoia-leaf/kit/say.ts";
 import { type Scope, scope } from "@sequoia-leaf/kit/scope.ts";
 
 import { yardSfx } from "../sound.ts";
 import { yardIcon } from "../ui/parts.ts";
+import { typedField } from "../ui/typed.ts";
 import {
   clockFor,
   type ClockView,
@@ -208,51 +208,27 @@ export function clockSection(first: ClockView): ClockSection {
       enterkeyhint: "done",
     });
     const f: Field = { input, says, asks };
-    const typing: { over: () => void } = { over: () => undefined };
-    // A card put away with the field still typed in tells the field nothing: the layer goes with the field's own scope.
-    own.hold(() => typing.over());
-    own.on(input, "focus", () => {
-      const now = says(s.draft ?? shared(s.view), reading(s.view, s.draft));
-      input.value = now === null ? "" : typed(now);
-      input.select();
-      node.classList.toggle("typing", lastVia() === "touch");
-      // While it is typed in, the field is what Escape puts away, before the card it is on (`dialog.ts`):
-      // what was typed is dropped, and the layer let go first, so the focus is not given back to the field.
-      typing.over();
-      typing.over = layer(
-        () => null,
-        () => {
-          s.dirty = null;
-          typing.over();
-          input.blur();
-        },
-      );
+    typedField(own, input, {
+      entered() {
+        const now = says(s.draft ?? shared(s.view), reading(s.view, s.draft));
+        input.value = now === null ? "" : typed(now);
+        input.select();
+        node.classList.toggle("typing", lastVia() === "touch");
+      },
+      typed: () => typedIn(f),
+      done: () => entered(f),
+      dropped: () => (s.dirty = null),
+      left() {
+        node.classList.remove("typing");
+        input.classList.remove("bad");
+        const asked = s.dirty === f ? askedOf(f) : null;
+        s.dirty = null;
+        s.wants = null;
+        if (asked?.is === "fits" && node.isConnected) send(asked.clock);
+        else s.draft = held() ? s.draft : null;
+        paint();
+      },
     });
-    own.on(input, "input", () => typedIn(f));
-    own.on(input, "keydown", (e) => {
-      // What is typed in a field is the field's: no key of it reaches the yard.
-      e.stopPropagation();
-      if (e.key !== "Enter") return;
-      entered(f);
-      e.preventDefault();
-    });
-    own.on(input, "blur", () => {
-      typing.over();
-      node.classList.remove("typing");
-      input.classList.remove("bad");
-      const asked = s.dirty === f ? askedOf(f) : null;
-      s.dirty = null;
-      s.wants = null;
-      if (asked?.is === "fits" && node.isConnected) send(asked.clock);
-      else s.draft = held() ? s.draft : null;
-      paint();
-    });
-    // A phone's keyboard coming up leaves less of the screen: the field typed in stays in view.
-    const screen = typeof visualViewport === "undefined" ? null : visualViewport;
-    if (screen)
-      own.on(screen, "resize", () => {
-        if (document.activeElement === input) input.scrollIntoView({ block: "nearest", inline: "nearest" });
-      });
     return f;
   }
 
