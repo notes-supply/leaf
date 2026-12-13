@@ -20,7 +20,8 @@ def main():
     if args.home:
         os.environ["LEAF_JOURNEY_HOME"] = "1"
     if not os.environ.get("GITHUB_ACTIONS") and not os.environ.get("LEAF_JOURNEY_BATCH"):
-        os.execvpe("sequoia-heavy", ["sequoia-heavy", "--memory", "5G", "--seconds", "300", "--",
+        # One browser at a time. Stay within the short batch slot even for both visits.
+        os.execvpe("sequoia-heavy", ["sequoia-heavy", "--memory", "3G", "--seconds", "300", "--",
                                      sys.executable, __file__, *sys.argv[1:]], {**os.environ, "LEAF_JOURNEY_BATCH": "1"})
     with tempfile.TemporaryDirectory() as tmp:
         tree = ROOT

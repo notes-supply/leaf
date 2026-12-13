@@ -177,7 +177,9 @@ def main():
         sides = [(sha, picture_key(driver, sha, args.view, widths)) for sha in commits]
     if not args.batch and (args.preview or args.refresh or any(not complete(d, engines, widths) for _, d in sides)):
         # Pin the two revisions before entering the shared queue, even when main advances.
-        os.execvp("sequoia-heavy", ["sequoia-heavy", "--memory", "7G", "--seconds", "300", "--",
+        # Synthetic pairs fit the short batch slot. Keep the larger allowance for a private replay.
+        memory = "7G" if args.preview else "4G"
+        os.execvp("sequoia-heavy", ["sequoia-heavy", "--memory", memory, "--seconds", "300", "--",
                   sys.executable, __file__, *sys.argv[1:], "--batch", "--base", commits[0], "--head", commits[1]])
     if args.preview:
         return private_pair(args, commits, engines, widths)
