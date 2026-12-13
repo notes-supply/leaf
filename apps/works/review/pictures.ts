@@ -49,10 +49,9 @@ const scenes: Record<string, Scene> = {
     open: () => `
       const {x, y} = works.where("breaker")[0];
       works.zoom(8);
-      works.look(x + 1, y + 1);
+      works.zoom(-2);
+      works.look(x + 1, y + 2);
       works.pick("breaker", 0);
-      works.aim(x, y + 3);
-      if (works.state().aim?.why !== null) throw Error(JSON.stringify(works.state().aim));
     `,
     visible: canvas,
   },
@@ -162,7 +161,7 @@ function steps(view: Scene, at: number, focus = ""): Step[] {
         : "window.worksCountryAt";
   // The camera fits a site to the space left by the card. Reframe after a
   // phone sheet moves to the desktop edge, keeping the same server and yard.
-  const reframe = standalone || view.stage === "holding" || view.stage === "orders";
+  const reframe = standalone || view.stage === "input" || view.stage === "holding" || view.stage === "orders";
   return widths.flatMap(([w, h, r], i) => [
     ["size", w, h, r],
     until(`innerWidth === ${w} && innerHeight === ${h} && devicePixelRatio === ${r}`, "Wrong viewport"),
@@ -178,6 +177,13 @@ function steps(view: Scene, at: number, focus = ""): Step[] {
     ),
     ["eval", "document.fonts.ready.then(()=>true)"],
     ["wait", standalone ? 300 : 1500],
+    ...(view.stage === "input"
+      ? [
+          ["hoverAt", "(() => {const {x, y} = works.where('breaker')[0]; return works.page(x, y + 3)})()"],
+          ["wait", 300],
+          until("works.state().aim?.why === null", "Cannot place the second breaker"),
+        ]
+      : []),
     ["shot", `ui-${w}`],
   ]);
 }
