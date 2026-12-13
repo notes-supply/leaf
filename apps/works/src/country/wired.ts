@@ -945,7 +945,9 @@ export async function openWorldUi(w: World, alone: () => void): Promise<void> {
       const order = on.boards.find((b) => b.town === town)?.order;
       const count = (goods: Readonly<Record<string, number>>): number =>
         Object.values(goods).reduce((a, b) => a + b, 0);
-      return order ? { all: order.pay, ...shareOf(order), gave: count(order.yours), may: count(order.cap) } : null;
+      return order
+        ? { all: order.pay, cartPay: order.cartPay, ...shareOf(order), gave: count(order.yours), may: count(order.cap) }
+        : null;
     },
   });
   // A dock's route to a town says the same of its order as the map's card (`sends/docks.ts`).

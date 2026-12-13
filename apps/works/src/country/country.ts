@@ -147,9 +147,16 @@ function townRows(
       ),
     );
   }
-  const paid = stat("Pays", `${whole(pay)} Coins`);
+  const paid = stat("Bonus when full", `${whole(pay)} Coins`);
   const mine = stat("Your share", `up to ${whole(share.most)}`);
-  paid.append(el("span", "k-label", {}, "When full, by goods given"));
+  paid.append(el("span", "k-label", {}, "Shared by goods given"));
+  const payRows = el("div", "c-pair c-pay");
+  if (order.cartPay !== undefined) {
+    const receipt = stat("Your carts earned", `${whole(order.cartPay)} ${order.cartPay === 1 ? "Coin" : "Coins"}`);
+    receipt.dataset.cartPay = String(order.cartPay);
+    payRows.append(stat("On arrival", "1 Coin each"), receipt);
+  }
+  payRows.append(paid, mine);
   mine.append(
     el(
       "span",
@@ -180,7 +187,7 @@ function townRows(
       ),
     ),
     progress,
-    el("div", "c-pair c-pay", {}, paid, mine),
+    payRows,
   ];
   if (next.length)
     rows.push(

@@ -59,6 +59,7 @@ export interface Pays {
   readonly most: number;
   /** Your share for what you have given so far, in Coins; and the goods you have given, of the most you may. */
   readonly now: number;
+  readonly cartPay?: number;
   readonly gave: number;
   readonly may: number;
 }

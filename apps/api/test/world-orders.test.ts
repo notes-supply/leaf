@@ -163,18 +163,19 @@ describe("a town's order", () => {
         given: { pipe: 30, pot: 15, lantern: 6 },
         members: 3,
         yours: { pipe: 10, pot: 5, lantern: 2 },
+        cartPay: 17,
       },
       next: { plank: 400 },
       filled: 0,
       paid: null,
     });
-    expect(await coins(ada)).toBe(0);
+    expect(await coins(ada)).toBe(17);
     await batch(di, []);
     const [filled] = await leaf.query<{ at: number | null }>(
       (sql) => sql`SELECT filled_at AS at FROM town_orders WHERE town = ${SALTBY} AND n = 1`,
     );
     expect(filled?.at).not.toBeNull();
-    expect(await Promise.all(MEMBERS.map(coins))).toEqual(MEMBERS.map(() => PAY / 4));
+    expect(await Promise.all(MEMBERS.map(coins))).toEqual(MEMBERS.map(() => 17 + PAY / 4));
     const after = await towns(bo);
     expect(after.saltby).toMatchObject({
       order: { n: 2, want: { plank: 400 } },
@@ -335,17 +336,43 @@ describe("an order open to all", () => {
     expect((await shown(T0 + 6 * HOUR))?.order).toMatchObject({ cap: WANT, anyone: true });
   });
 
+  it("pays each counted good on arrival, including earlier carts, once across stale saves and a change of cap", async () => {
+    const { leaf, keep, shown, paid } = await posted();
+    await leaf.query(
+      (sql) => sql`
+      INSERT INTO town_gifts (town, n, player_id, given, counted, at)
+      VALUES (${SALTBY}, 1, ${solo}, '{"pipe":3}', 3, ${T0}), (${SALTBY}, 1, ${other}, '{"pot":2}', 2, ${T0})
+    `,
+    );
+    await keep(solo, { pipe: 3 }, T0);
+    expect(await paid(solo)).toBe(3);
+    await keep(solo, { pipe: 10, pot: 1 }, T0 + HOUR);
+    await keep(solo, { pipe: 1 }, T0 + HOUR);
+    await keep(solo, { pipe: 10, pot: 1 }, T0 + HOUR);
+    expect(await paid(solo)).toBe(11);
+    expect(await shown(T0 + HOUR)).toMatchObject({
+      order: { cartPay: 11, yours: { pipe: 10, pot: 1 } },
+      paid: null,
+      filled: 0,
+    });
+    await keep(solo, WANT, T0 + 7 * HOUR);
+    // The other member had not returned since their old cart. Both get the full bonus for their share.
+    expect(await paid(other)).toBe(2 + Math.floor((PAY * 2) / 70));
+    expect(await paid(solo)).toBe(68 + Math.floor((PAY * 68) / 70));
+    expect((await shown(T0 + 7 * HOUR))?.order?.cartPay).toBe(0);
+  });
+
   it("is filled by one member after six hours and paid once, whatever is saved again or late", async () => {
     const { keep, paid, filled } = await posted();
     await keep(solo, WANT, T0 + HOUR);
     expect(await filled()).toBeNull();
     await keep(solo, WANT, T0 + 7 * HOUR);
     expect(await filled()).toBe(T0 + 7 * HOUR);
-    expect(await paid(solo)).toBe(PAY);
+    expect(await paid(solo)).toBe(68 + PAY);
     // The same save again, and an older one, pay nothing more.
     await keep(solo, WANT, T0 + 8 * HOUR);
     await keep(solo, { pipe: 30 }, T0 + 9 * HOUR);
-    expect(await paid(solo)).toBe(PAY);
+    expect(await paid(solo)).toBe(68 + PAY);
   });
 
   it("shares the pay by what counted when another member gave in the first hours", async () => {
@@ -354,8 +381,8 @@ describe("an order open to all", () => {
     await keep(solo, WANT, T0 + 7 * HOUR);
     // The other member's 17 counted under the cap; the order's 68 from the member who finished it.
     expect([await paid(other), await paid(solo)]).toEqual([
-      Math.floor((PAY * 17) / (17 + 68)),
-      Math.floor((PAY * 68) / (17 + 68)),
+      17 + Math.floor((PAY * 17) / (17 + 68)),
+      68 + Math.floor((PAY * 68) / (17 + 68)),
     ]);
   });
 

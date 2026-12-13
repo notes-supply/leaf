@@ -43,6 +43,7 @@ export const stageOrders = (asker: PlayerId, ops: readonly unknown[] = []) =>
     const saltby = world?.towns.findIndex((t) => t.name === "Saltby") ?? -1;
     if (world === undefined || saltby < 0) return { is: "no_saltby" };
     const anyone = ops.some((op) => typeof op === "object" && op !== null && Reflect.get(op, "anyone") === true);
+    const cart = ops.some((op) => typeof op === "object" && op !== null && Reflect.get(op, "cart") === true);
     const first = yield* orders.told(now);
     if (anyone && first[saltby])
       yield* sql`
@@ -101,6 +102,17 @@ export const stageOrders = (asker: PlayerId, ops: readonly unknown[] = []) =>
         const since = y.tick - Math.round(1.5 * F.routeRound(r.length, CARTS)) - 37 * k;
         const spread = F.routeOf({ ...r, since });
         spread.carts = CARTS;
+        if (cart && c.playerId === asker && n === 0) {
+          // A real cart, two seconds from the square. Leaf settles it as the yard runs.
+          const name = Object.keys(shares).find((key) => Number(shares[key]) >= 20);
+          const item = name === undefined ? null : F.itemNamed(name);
+          if (item === null) throw new Error("No order for 20 goods");
+          const load = F.routeOf({ ...r, since: y.tick, phase: Math.max(0, F.oneWay(r.length) - 20) });
+          load.carts = CARTS;
+          for (let s = 0; s < 20; s++) F.push(load, 1, item);
+          F.push(load, ORDER, 0);
+          return load;
+        }
         if (c.playerId === asker && n === 1) {
           // The asker's second route: stone on its first cart and waiting at its dock, which Saltby never asks for.
           for (let s = 0; s < 120; s++) F.push(spread, 1, F.item("stone"));

@@ -52,7 +52,13 @@ export interface RouteView {
    * For a town's route, its order as it stands for you (the map's town card's numbers): the goods you have given of the
    * most you may, and your share for them so far and at most, in Coins; none with no order, or before Leaf has told it.
    */
-  readonly order?: { readonly gave: number; readonly may: number; readonly now: number; readonly most: number } | null;
+  readonly order?: {
+    readonly cartPay?: number;
+    readonly gave: number;
+    readonly may: number;
+    readonly now: number;
+    readonly most: number;
+  } | null;
   readonly length: number;
   readonly carts: number;
   /** A cart's time there and back, its stands with it, in seconds. */
@@ -121,6 +127,15 @@ function joinedStats(r: RouteView, load: boolean): Stat[] {
         ...(r.order
           ? [
               { label: "You gave", value: `${whole(r.order.gave)} of ${whole(r.order.may)}` },
+              ...(r.order.cartPay === undefined
+                ? []
+                : [
+                    { label: "On arrival", value: "1 Coin each" },
+                    {
+                      label: "Your carts earned",
+                      value: `${whole(r.order.cartPay)} ${r.order.cartPay === 1 ? "Coin" : "Coins"}`,
+                    },
+                  ]),
               // Paid when the order fills, by what you gave so far, of the most it pays you: "120 of 8,876 Coins".
               { label: "Your share when full", value: `${whole(r.order.now)} of ${whole(r.order.most)} Coins` },
             ]

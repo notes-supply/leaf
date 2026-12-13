@@ -24,6 +24,7 @@ import townBuilt from "../migrations/0072_town_built.ts";
 import worldOutposts from "../migrations/0073_world_outposts.ts";
 import ordersSized from "../migrations/0074_town_orders_sized.ts";
 import roadWorks from "../migrations/0079_road_works.ts";
+import cartPay from "../migrations/0082_town_cart_pay.ts";
 import { AppConfig } from "../src/config.ts";
 import { CATCHUP_PACE, fitsHomeSlice, yardScope } from "../src/play/catching.ts";
 import { Coins } from "../src/play/coins.ts";
@@ -97,6 +98,7 @@ const Header = Schema.Struct({
         player_id: PlayerUuid,
         given: Schema.String,
         counted: Schema.Int,
+        cart_pay: Schema.optional(Schema.Int),
         paid: Schema.NullOr(Schema.Int),
         late: Schema.Int,
         at: Schema.Int,
@@ -163,7 +165,7 @@ const snapshot = Effect.gen(function* () {
           yield* sql`SELECT player_id, game, score, also, guest, updated_at FROM standings WHERE game = 'works'`,
         town_orders: yield* sql`SELECT town, n, want, pay, givers, posted_at, filled_at FROM town_orders`,
         town_built: yield* sql`SELECT town, thing, player_id, sold, at FROM town_built`,
-        town_gifts: yield* sql`SELECT town, n, player_id, given, counted, paid, late, at FROM town_gifts`,
+        town_gifts: yield* sql`SELECT * FROM town_gifts`,
         coins:
           yield* sql`SELECT player_id, 0 AS balance FROM coins WHERE player_id IN (SELECT player_id FROM play_state WHERE game = 'works')`,
         coin_entries:
@@ -326,7 +328,7 @@ const finish = (player: PlayerId, lands: F.Lands, out: Outcome) =>
     }>`SELECT coalesce(max(id), 0) AS before FROM coin_entries`;
     for (const card of out.cards) yield* towns.keep(player, card.postcard, card.at);
     const built = yield* sql`SELECT town, thing, sold FROM town_built WHERE player_id=${player} ORDER BY town, thing`;
-    const gifts = yield* sql`SELECT town, n, player_id, given, counted, paid, late FROM town_gifts
+    const gifts = yield* sql`SELECT town, n, player_id, given, counted, paid, late, cart_pay FROM town_gifts
       WHERE (town, n) IN (SELECT town, n FROM town_gifts WHERE player_id = ${player})
       ORDER BY town, n, player_id`;
     const entries = yield* sql`SELECT player_id, key, amount FROM coin_entries WHERE id > ${before} ORDER BY key`;
@@ -580,6 +582,7 @@ function replay(
       yield* orders;
       yield* townBuilt;
       yield* ordersSized;
+      yield* cartPay;
       yield* roadWorks;
       // Outposts held, read as each yard is told its roads between gates (`WorldClaims.towns`): none on a lone home.
       yield* worldOutposts;

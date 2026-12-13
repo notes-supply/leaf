@@ -44,6 +44,7 @@ export interface Board {
     readonly yours: Readonly<Record<string, number>>;
     readonly cap: Readonly<Record<string, number>>;
     readonly pay: number;
+    readonly cartPay?: number;
     /** Its first hours are over: any member may give all it still wants (none from a Leaf before it). */
     readonly anyone?: boolean;
   } | null;
@@ -789,6 +790,7 @@ function orderOf(b: Board, many: (name: string) => string) {
       cap: o.cap[item] ?? 0,
     })),
     pay: o.pay,
+    cartPay: o.cartPay,
     anyone: o.anyone === true,
     share: shareOf(o),
     next: Object.entries(b.next ?? {})
