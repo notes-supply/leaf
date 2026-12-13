@@ -20,6 +20,7 @@ import { guideNow } from "./guide.ts";
 import { closePanel } from "./hud.ts";
 import { again, town as kept } from "./leaf.ts";
 import { emote, leafNow, liveHandles, livePlayers } from "./players.ts";
+import { mayAct } from "./screen.ts";
 import type { Stood } from "./stage.ts";
 import { crabs, flown, hung, lastTouches, placeCrabs, table } from "./town.ts";
 import type { Town } from "./townscene.ts";
@@ -55,6 +56,7 @@ export interface Outside {
   bench: () => number;
   inside: (id: GameId) => void;
   door: () => "town" | "closing in" | ReturnType<Visit["state"]>;
+  mayAct: () => boolean;
   leave: () => void;
   hold: (on: boolean) => void;
   purse: () => { leaf: number; coins: number };
@@ -253,6 +255,7 @@ export function lookFromOutside(o: Lent): void {
       const s = o.stood();
       return s.at === "inside" ? s.visit.state() : s.at === "closing" ? "closing in" : "town";
     },
+    mayAct: () => G.home && mayAct(o.stood()),
     leave() {
       const s = o.stood();
       if (s.at === "closing" || s.at === "inside") s.visit.leave();
