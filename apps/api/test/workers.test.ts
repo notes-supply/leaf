@@ -47,6 +47,26 @@ const loadsWith = (path: string): string[] =>
     .map((i) => i.path);
 
 describe("Leaf's workers", () => {
+  it("writes repeated warnings from the watchdog while the serving thread cannot answer", () => {
+    const child = Bun.spawnSync([process.execPath, join(import.meta.dir, "workers", "blocked.ts")], { timeout: 5000 });
+    expect(child.exitCode).toBe(0);
+    const lines = child.stdout.toString().trim().split("\n");
+    const warnings = lines.slice(lines.indexOf("blocked") + 1, lines.indexOf("resumed"));
+    expect(lines).toContain("blocked");
+    expect(lines).toContain("resumed");
+    expect(warnings.length).toBeGreaterThanOrEqual(2);
+    const reports = warnings.map((line) => JSON.parse(line).annotations);
+    expect(reports[0].rss).toBeGreaterThan(0);
+    expect(reports[1].silentMs).toBeGreaterThan(reports[0].silentMs);
+    expect(reports[1].intervalMs).toBeGreaterThan(0);
+    if (process.platform === "linux")
+      expect(reports[0].threads).toContainEqual({
+        tid: reports[0].servingTid,
+        name: expect.any(String),
+        cpuMs: expect.any(Number),
+      });
+  });
+
   it("each start on two small files, their own modules loaded after Bun's start-up collection", () => {
     const entries = workerEntries();
     expect(entries.map((e) => e.slice(SRC.length + 1))).toEqual([
@@ -55,7 +75,7 @@ describe("Leaf's workers", () => {
       "workers/grower.ts",
       "workers/relayer.ts",
     ]);
-    for (const entry of entries)
+    for (const entry of [...entries, join(SRC, "workers/watchdog.ts")])
       expect([entry, loadsWith(entry).map((p) => basename(p))]).toEqual([entry, ["start.ts"]]);
     expect(loadsWith(join(SRC, "workers", "start.ts"))).toEqual([]);
     const sources = [...new Bun.Glob("**/*.ts").scanSync({ cwd: SRC })].map((file) => ({
