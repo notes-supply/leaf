@@ -18,7 +18,6 @@ import {
   HEIGHT_STEP,
   type Rect,
   type Site,
-  SIZE,
   STAND,
   WIDTH,
   type World,
@@ -42,10 +41,21 @@ export interface EstateOptions {
   readonly total?: number;
   /** The yard box each holds. */
   readonly yard?: { readonly w: number; readonly h: number };
+  /** An estate's land, for its yard box's area (`LAND_PER_BOX` unless said): a great estate's is 5 (13-12, the lead). */
+  readonly land?: number;
+  /**
+   * Where the open places by a crossroads have no room, every place in the country, the most open first, before it gives
+   * up (a grown region's great estates). Unsaid, it gives up there, as the first region's estates were laid.
+   */
+  readonly anywhere?: boolean;
+  /** Tiles every estate keeps from the country's edge, at least (24 unless said; a grown region's sites keep 56). */
+  readonly border?: number;
+  /** The most a yard box's ground may rise across it, in height steps (`LEVEL` unless said): levelled, it steps no more. */
+  readonly level?: number;
+  /** Names the world has given already, besides the country's own: none is given again. */
+  readonly names?: ReadonlySet<string>;
 }
 
-const N = SIZE;
-const Q = N / HEIGHT_STEP;
 const G = (g: (typeof GROUNDS)[number]): number => GROUNDS.indexOf(g);
 /** Ground a site's outline never takes: wet, a cliff, a way, or a town's green. */
 const NEVER = new Set([G("water"), G("shallows"), G("marsh"), G("face"), G("road"), G("green")]);
@@ -76,6 +86,8 @@ const NEAR = 1100;
 const NEAR_CAPITAL = 1300;
 /** Its gate this much inside the minute's ride from the capital's square. */
 const RIDE = 59;
+/** Tiles past a great estate's levelled yard box over which its ground eases back to the land's own heights. */
+const EASE = 24;
 /** An estate's land, for its yard box's area. */
 const LAND_PER_BOX = 2.4;
 /** The least land an estate has, for its box's area; and the most of its bounds its land fills (a box fills all). */
@@ -150,7 +162,7 @@ function distanceTo(mask: Uint8Array, side: number): Float32Array {
 }
 
 /** Summed counts of a byte a tile, one row and column more than the map: what any rectangle holds, at once. */
-function summed(of: (t: number) => number): Int32Array {
+function summed(N: number, of: (t: number) => number): Int32Array {
   const sum = new Int32Array((N + 1) * (N + 1));
   for (let y = 0; y < N; y++) {
     let row = 0;
@@ -161,7 +173,7 @@ function summed(of: (t: number) => number): Int32Array {
   }
   return sum;
 }
-const countIn = (sum: Int32Array, x0: number, y0: number, x1: number, y1: number): number => {
+const countIn = (N: number, sum: Int32Array, x0: number, y0: number, x1: number, y1: number): number => {
   const at = (x: number, y: number): number => sum[y * (N + 1) + x] ?? 0;
   return at(x1, y1) - at(x0, y1) - at(x1, y0) + at(x0, y0);
 };
@@ -189,7 +201,7 @@ const straightFrom = (e: Edge, n: number, d: number): boolean => {
   return true;
 };
 /** The longest run of a set of tiles' outline along a row or a column, in tiles. */
-function longestRun(tiles: ReadonlySet<number>): number {
+function longestRun(N: number, tiles: ReadonlySet<number>): number {
   let most = 0;
   const runs = new Map<string, number>();
   // North to south, west to east: the tile before each along a side is counted first.
@@ -200,9 +212,9 @@ function longestRun(tiles: ReadonlySet<number>): number {
       [-1, 0],
       [1, 0],
     ] as const) {
-      if (tiles.has(t + dy * SIZE + dx)) continue;
+      if (tiles.has(t + dy * N + dx)) continue;
       // A side of the outline: its run carries on from the tile before it along the side.
-      const back = dy === 0 ? t - SIZE : t - 1;
+      const back = dy === 0 ? t - N : t - 1;
       const key = (u: number): string => `${u},${dx},${dy}`;
       const len = (runs.get(key(back)) ?? 0) + 1;
       runs.set(key(t), len);
@@ -227,8 +239,12 @@ export function addEstates(
   c: Country,
   options: EstateOptions,
 ): { readonly file: WorldFile; readonly added: Site[]; readonly warnings: readonly string[] } {
-  const { seed, perTown = 1, total = 14, yard = ESTATE_YARD } = options;
+  const { seed, perTown = 1, total = 14, yard = ESTATE_YARD, land = LAND_PER_BOX, anywhere = false } = options;
+  const { level: flat = LEVEL, names: before = new Set<string>() } = options;
   const { ground, height, sites: owner } = c;
+  // Tiles a side: the first region's `SIZE`, a grown region's `REGION`, as its ground is.
+  const N = Math.round(Math.sqrt(ground.length));
+  const Q = N / HEIGHT_STEP;
   const holds = (s: Site): boolean => s.kind === "home" && s.yard.w >= yard.w && s.yard.h >= yard.h;
   const had = c.file.sites.filter(holds);
   if (had.length >= total) return { file: c.file, added: [], warnings: [] };
@@ -282,7 +298,7 @@ export function addEstates(
   towns.forEach((t) => keepOff(squareZone(t), 50, 30, 11));
   features.forEach((f) => keepOff(f, 5, 6, 12));
   stands.forEach((s) => keepOff(standRect(s), 4, 4, 13));
-  const BORDER = 24;
+  const BORDER = options.border ?? 24;
   /** Whether an estate may take a tile at all (the town's own land aside). */
   const near = new Uint8Array(N * N);
   const markNearSites = (x0: number, y0: number, x1: number, y1: number): void => {
@@ -610,7 +626,7 @@ export function addEstates(
     return (((brow * 32 + across) * 32 + along3) * 2 + (wood(y * N + x) ? 1 : 0)) >>> 0;
   };
   function outlineOf(town: number, box: Rect, inward: XY, gate: XY, lane: Set<number>): number[] | null {
-    const want = Math.round(box.w * box.h * LAND_PER_BOX);
+    const want = Math.round(box.w * box.h * land);
     const may = (t: number): boolean =>
       free(t) && !lane.has(t) && keepWhole[t] === 0 && apart(town, t % N, Math.floor(t / N));
     // The enclosures within reach of its box.
@@ -814,8 +830,8 @@ export function addEstates(
 
   // ---- The places a yard box may stand: every 8 tiles, the box on ground it may stand on, its margin free, level enough.
   const boxSum = (): { yardOk: Int32Array; freeOk: Int32Array } => ({
-    yardOk: summed((t) => (free(t) && !NOT_UNDER_YARD.has((ground[t] ?? 0) & 15) ? 1 : 0)),
-    freeOk: summed((t) => (free(t) ? 1 : 0)),
+    yardOk: summed(N, (t) => (free(t) && !NOT_UNDER_YARD.has((ground[t] ?? 0) & 15) ? 1 : 0)),
+    freeOk: summed(N, (t) => (free(t) ? 1 : 0)),
   });
   let sums = boxSum();
   const spaced: Rect[] = [];
@@ -824,9 +840,9 @@ export function addEstates(
     const [W, H] = [yard.w, yard.h];
     for (let y = BORDER + MARGIN; y + H + MARGIN < N - BORDER; y += 8)
       for (let x = BORDER + MARGIN; x + W + MARGIN < N - BORDER; x += 8) {
-        if (countIn(sums.yardOk, x, y, x + W, y + H) !== W * H) continue;
+        if (countIn(N, sums.yardOk, x, y, x + W, y + H) !== W * H) continue;
         if (
-          countIn(sums.freeOk, x - MARGIN, y - MARGIN, x + W + MARGIN, y + H + MARGIN) !==
+          countIn(N, sums.freeOk, x - MARGIN, y - MARGIN, x + W + MARGIN, y + H + MARGIN) !==
           (W + 2 * MARGIN) * (H + 2 * MARGIN)
         )
           continue;
@@ -849,9 +865,10 @@ export function addEstates(
         for (let j = y >> 2; j <= (y + H) >> 2; j++)
           for (let i = x >> 2; i <= (x + W) >> 2; i++)
             [lo, hi] = [Math.min(lo, height[j * Q + i] ?? 0), Math.max(hi, height[j * Q + i] ?? 0)];
-        if (hi - lo > LEVEL) continue;
+        if (hi - lo > flat) continue;
         // How open the land round it is: free tiles within 80 of it.
         const open = countIn(
+          N,
           sums.freeOk,
           Math.max(0, x - 80),
           Math.max(0, y - 80),
@@ -865,7 +882,7 @@ export function addEstates(
 
   const added: Site[] = [];
   const warnings: string[] = [];
-  const used = new Set([...towns.map((t) => t.name), ...sites.map((s) => s.name)]);
+  const used = new Set([...before, ...towns.map((t) => t.name), ...sites.map((s) => s.name)]);
   /** Tries the places in order till one takes an estate whole; adds it. Whether one did. */
   function place(order: readonly { box: Rect; town: number }[]): boolean {
     const tried: Rect[] = [];
@@ -930,7 +947,7 @@ export function addEstates(
       // Judged on the ground with its lane painted.
       const painted = ground.slice();
       paintWays(painted, N, [...edges, edge], [...nodes, gate], [edges.length]);
-      if (!smooth(mine, painted) || longestRun(mine) > STRAIGHTEST) continue;
+      if (!smooth(mine, painted) || longestRun(N, mine) > STRAIGHTEST) continue;
       // Taken: the lane, the node at its gate, the site.
       const id = sites.length;
       nodes.push(gate);
@@ -959,13 +976,27 @@ export function addEstates(
       };
       sites.push(site);
       added.push(site);
-      // Level across it: the texels whose middles lie on it.
+      // Level across it: the texels whose middles lie on it. A great estate's yard box and 4 tiles round it alone, eased
+      // back into the land over `EASE` tiles past them, so its wide land keeps its slopes and no edge of the levelling shows.
+      const off = (t: number): number => (anywhere ? fromRect(box, t % N, Math.floor(t / N)) : 0);
       const level: number[] = [];
       for (let j = y0 >> 2; j <= y1 >> 2; j++)
-        for (let i = x0 >> 2; i <= x1 >> 2; i++)
-          if (mine.has((j * HEIGHT_STEP + 2) * N + i * HEIGHT_STEP + 2)) level.push(j * Q + i);
+        for (let i = x0 >> 2; i <= x1 >> 2; i++) {
+          const t = (j * HEIGHT_STEP + 2) * N + i * HEIGHT_STEP + 2;
+          if (mine.has(t) && off(t) <= 4) level.push(j * Q + i);
+        }
       const mean = Math.round(level.reduce((n, k) => n + (height[k] ?? 0), 0) / Math.max(1, level.length));
       for (const k of level) height[k] = mean;
+      if (anywhere)
+        for (let j = y0 >> 2; j <= y1 >> 2; j++)
+          for (let i = x0 >> 2; i <= x1 >> 2; i++) {
+            const t = (j * HEIGHT_STEP + 2) * N + i * HEIGHT_STEP + 2;
+            const d = off(t);
+            if (!mine.has(t) || d <= 4 || d >= 4 + EASE) continue;
+            const k = j * Q + i;
+            const f = (d - 4) / EASE;
+            height[k] = Math.round(mean + ((height[k] ?? mean) - mean) * f);
+          }
       // What the next estate keeps off.
       markNearSites(x0 - 1, y0 - 1, x1 + 1, y1 + 1);
       const f = farFrom[town];
@@ -1003,7 +1034,8 @@ export function addEstates(
     const median = byJoin.map((p) => p.open).toSorted((a, b) => a - b)[Math.floor(byJoin.length / 2)] ?? 0;
     const far = (b: Rect): number => Math.hypot(b.x + b.w / 2 - kx, b.y + b.h / 2 - ky);
     const order = byJoin.filter((p) => p.open >= median).toSorted((a, b) => far(a.box) - far(b.box));
-    if (!place(order)) {
+    const elsewhere = (): boolean => anywhere && place(candidates().toSorted((a, b) => b.open - a.open));
+    if (!place(order) && !elsewhere()) {
       warnings.push(`room for ${added.length} estates, not ${total - had.length}`);
       break;
     }

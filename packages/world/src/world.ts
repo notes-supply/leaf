@@ -93,6 +93,13 @@ export interface Site extends Rect {
  * a test pins the two together). A home site whose yard box holds it holds every such yard.
  */
 export const ESTATE_YARD = { w: 152, h: 116 } as const;
+/**
+ * A grown region's great estates (13-12, the lead): how many each region adds, and their land for their yard box's area
+ * (an `ESTATE_YARD` box, 17,632 tiles, five times over), room for a yard several times today's largest; kept as far
+ * from the region's edge as its other sites (`border`), on ground that rises across its yard box at most `level` height
+ * steps, so levelling it makes no cliff steeper than a farmstead's.
+ */
+export const GREAT = { count: 2, land: 5, border: 56, level: 24 } as const;
 /** What stands in a town, and the picture each kind has (`apps/works` checks its pictures fit). */
 export const STAND_KINDS = [
   "hall",
