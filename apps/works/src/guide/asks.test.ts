@@ -89,6 +89,7 @@ describe("the answers", () => {
       "Every 500,000 Coins of land you own past the first ring makes the rest 8% dearer.",
       "A dear plot raises prices more than a cheap one.",
       "So the order you buy in does not change what you pay in total.",
+      "It stops at 2.152 times a plot's starting price.",
     ]);
     const shown = said?.show;
     if (!shown || !("card" in shown)) throw new Error("no card shown");
