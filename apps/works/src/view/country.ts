@@ -5,8 +5,10 @@
  */
 import type { WorksPart } from "@sequoia-leaf/core/page-errors.ts";
 import { aheadUntil, ScreenPace } from "@sequoia-leaf/kit/pace.ts";
+import type { Painter } from "@sequoia-leaf/kit/painter.ts";
 import { BARK, EARTH, GREEN, PAPER, STONE, WATER } from "@sequoia-leaf/kit/palette.ts";
 import { report } from "@sequoia-leaf/kit/report.ts";
+import type { Scope } from "@sequoia-leaf/kit/scope.ts";
 import { bridged, groundOf, HEIGHT_STEP, ROAD_UNDER, SIZE, type World } from "@sequoia-leaf/world";
 import { REGION, type XY } from "@sequoia-leaf/world/regions";
 
@@ -666,6 +668,75 @@ const keptBox = (tx: number, ty: number, at: number): Box => {
  * `?country=live` draws without kept tiles. Both are available for cards we cannot try here. */
 const BELOW = typeof location === "undefined" ? null : new URLSearchParams(location.search).get("country");
 
+function mapTime(part: WorksPart, start: number): number {
+  const now = performance.now();
+  spent.window?.add(part, now - start);
+  const parts = spent.frames?.at(-1)?.parts;
+  if (parts) parts[part] = (parts[part] ?? 0) + now - start;
+  return now;
+}
+
+const squaresFor = (world: World) => squaresOf(world).map((q) => ({ square: q.town.square, across: q.cross }));
+export interface Looks {
+  close?: WebGLProgram;
+  square?: WebGLProgram;
+}
+
+/**
+ * The first question about a road's inputs can wait for every program sent before it.
+ * Give each of the two expensive ground links a turn of its own while the yard is playable.
+ * A frame alone can pass before the driver catches up. Poll a fence without blocking,
+ * falling through to the usual link checks if it fails or the card never signals it.
+ * ?country=instant keeps the previous single batch available.
+ */
+export async function makeLooks(p: Painter, world: World, held: Scope): Promise<Looks> {
+  const looks: Looks = {};
+  if (!p.webgl || BELOW === "instant") return looks;
+  // A restored context needs fresh programs, even if it is the same WebGL object.
+  const reset = p.restored(() => {
+    delete looks.close;
+    delete looks.square;
+  });
+  const link = (key: keyof Looks): Promise<void> | undefined => {
+    let ready: Promise<void> | undefined;
+    const start = performance.now();
+    p.custom((gl) => {
+      looks[key] = program(gl, QUAD, closeLook(key === "close" ? null : squaresFor(world)));
+      const fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+      if (!fence) return;
+      gl.flush();
+      ready = new Promise<void>((done) => {
+        const release = held.hold(() => {
+          if (looks[key] && !gl.isContextLost()) gl.deleteSync(fence);
+        });
+        const check = (): void => {
+          if (
+            looks[key] &&
+            !gl.isContextLost() &&
+            performance.now() - start < 3000 &&
+            gl.clientWaitSync(fence, 0, 0) === gl.TIMEOUT_EXPIRED
+          ) {
+            held.frame(check);
+            return;
+          }
+          release();
+          done();
+        };
+        held.frame(check);
+      });
+    });
+    mapTime("map programs", start);
+    return ready;
+  };
+  try {
+    await link("close");
+    await link("square");
+    return looks;
+  } finally {
+    reset();
+  }
+}
+
 /** What is painted into the kept tiles below 8 pixels a tile over the ground (the map's marks), and what it is painted for (`key`). */
 export interface Bake {
   key(): string;
@@ -748,23 +819,24 @@ export class CountryView {
   /** A square of no sites, for the wild land's. */
   #none: Uint8Array | null = null;
 
-  constructor(gl: WebGL2RenderingContext, country: Country, focus: { readonly x: number; readonly y: number }) {
+  constructor(
+    gl: WebGL2RenderingContext,
+    country: Country,
+    focus: { readonly x: number; readonly y: number },
+    looks: Looks = {},
+  ) {
     // The country arrives between animation frames. Time only the synchronous setup
     // of its view so the opening report can separate it from the rest of the gap.
-    const parts = spent.frames?.at(-1)?.parts;
     let at = performance.now();
     const took = (part: WorksPart): void => {
-      const now = performance.now();
-      spent.window?.add(part, now - at);
-      if (parts) parts[part] = (parts[part] ?? 0) + now - at;
-      at = now;
+      at = mapTime(part, at);
     };
     this.#gl = gl;
     this.#country = country;
     const { world } = country;
-    const squares = squaresOf(world).map((q) => ({ square: q.town.square, across: q.cross }));
-    this.#close = program(gl, QUAD, closeLook(null));
-    this.#square = program(gl, QUAD, closeLook(squares));
+    const squares = squaresFor(world);
+    this.#close = looks.close ?? program(gl, QUAD, closeLook(null));
+    this.#square = looks.square ?? program(gl, QUAD, closeLook(squares));
     this.#squares = squares.map((q) => q.square);
     this.#tinted = program(gl, QUAD, TINTED);
     this.#far = program(gl, QUAD, FAR);

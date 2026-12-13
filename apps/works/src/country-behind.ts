@@ -7,6 +7,7 @@
  */
 import type { Land, Yard } from "@sequoia-leaf/factory";
 import type { Painter } from "@sequoia-leaf/kit/painter.ts";
+import type { Scope } from "@sequoia-leaf/kit/scope.ts";
 import type { Pt } from "@sequoia-leaf/kit/util.ts";
 import type { Site, World } from "@sequoia-leaf/world";
 import type { Grown } from "@sequoia-leaf/world/regions";
@@ -18,7 +19,7 @@ import type { Sprite } from "./art/pal.ts";
 import { type Box, type Label, type LabelSize, type Placed, placeLabels, widestOf } from "./country/card.ts";
 import type { Country, SiteIn } from "./country/regions.ts";
 import { framing, inWorld, madeBox, place, signsAt } from "./view/camera.ts";
-import { type Bake, CountryView, type SiteTiles } from "./view/country.ts";
+import { type Bake, CountryView, type Looks, makeLooks, type SiteTiles } from "./view/country.ts";
 
 const shown: {
   view: CountryView | null;
@@ -106,14 +107,20 @@ export const countryFor = (o: {
 }): boolean => o.open && (o.drawable || o.choosing);
 
 /** The country asked for: it opens at the yard's first frame (`drawCountry`), then `opened`, or `failed` with why. */
-export function askCountry(p: Painter, opened: (world: World) => unknown, failed: (e: unknown) => void): void {
-  shown.asked = (): void => void openCountry(p).then(opened, failed);
+export function askCountry(
+  p: Painter,
+  held: Scope,
+  opened: (world: World) => unknown,
+  failed: (e: unknown) => void,
+): void {
+  shown.asked = (): void => void openCountry(p, held).then(opened, failed);
 }
 
 /** The world fetched and laid on the painter's card (again whenever the card is restored), the yard placed on its site. */
-async function openCountry(p: Painter): Promise<Grown> {
+async function openCountry(p: Painter, held: Scope): Promise<Grown> {
   const country = await (await import("./country-data.ts")).countryData();
   const { world } = country;
+  const looks = await makeLooks(p, world, held);
   const capital = world.towns.find((t) => t.kind === "capital") ?? world.towns[0];
   const near = (s: { x: number; y: number }): number =>
     capital ? Math.hypot(s.x - capital.square.x, s.y - capital.square.y) : 0;
@@ -122,14 +129,14 @@ async function openCountry(p: Painter): Promise<Grown> {
   Object.assign(madeBox, country.made);
   shown.world = world;
   shown.country = country;
-  const lay = (): void => {
+  const lay = (prepared?: Looks): void => {
     shown.view = null;
     p.custom((gl) => {
-      shown.view = new CountryView(gl, country, place);
+      shown.view = new CountryView(gl, country, place, prepared);
       shown.view.bake = bakeJoined;
     });
   };
-  lay();
+  lay(looks);
   p.restored(lay);
   return world;
 }

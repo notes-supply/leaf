@@ -482,6 +482,7 @@ async function openDrawing(params: URLSearchParams, held: Scope) {
   if (country.on)
     askCountry(
       stage.on.p,
+      held,
       (world) => {
         camera(picture.canvas);
         // Put off ("Later"), a built yard on no site is played alone this open, as with no country.
