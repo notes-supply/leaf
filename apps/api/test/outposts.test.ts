@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 import { minecraftId, type PlayerId, playerId } from "@sequoia-leaf/core";
 import { gateSeams } from "@sequoia-leaf/country/world";
 import * as F from "@sequoia-leaf/factory";
-import { give } from "@sequoia-leaf/factory/test/yards.ts";
+import { give, must } from "@sequoia-leaf/factory/test/yards.ts";
 import { edgeLength, readWorld, route } from "@sequoia-leaf/world";
 import { Deferred, Effect, Schema } from "effect";
 
@@ -292,8 +292,11 @@ describe("an outpost", () => {
     const revs = (await everything(leaf)).revs;
     const answers = await Promise.all([answer(take(alice, gate)), answer(take(bob, gate))]);
     expect(answers.map(([status]) => status).toSorted((a, b) => a - b)).toEqual([200, 409]);
+    // The loser is refused, changing nothing: `taken`, or `not_laid` where it waited out the land turn the winner held.
     const lost = answers.find(([status]) => status === 409);
-    expect(lost?.[1]).toMatchObject({ code: "taken" });
+    expect(["taken", "not_laid"]).toContain(
+      Schema.decodeUnknownSync(Schema.Struct({ code: Schema.String }))(lost?.[1]).code,
+    );
     const after = await everything(leaf);
     expect(after.outposts).toHaveLength(1);
     const winner = after.outposts[0]?.["player_id"];
@@ -494,6 +497,51 @@ describe("an outpost", () => {
     expect((await o.take(alice, gate)).status).toBe(200);
     const after = (await stored(o.leaf, alice)).text;
     expect(homeAlone(after, GAMES.works.needs(after))).toBeUndefined();
+  });
+
+  it("is not given up while more routes join its owner's yards than the outposts left allow, in the rules' words", async () => {
+    const o = open();
+    const { leaf, claim, take, giveUp } = o;
+    const tier8 = F.encode(F.create({ seed: 1, tier: 8 }));
+    await leaf.query(
+      (sql) =>
+        sql`INSERT INTO play_state ${sql.insert({ playerId: alice, game: "works", rev: 1, state: tier8, updatedAt: T0 })}`,
+    );
+    expect((await claim(alice, one)).status).toBe(200);
+    await coinsTo(leaf, alice, 10_000_000);
+    expect((await take(alice, gate)).status).toBe(200);
+    expect((await take(alice, second, F.outpostPrice(1))).status).toBe(200);
+    // Eight routes from the first outpost home, all that two outposts allow (`ROUTES_EACH`); the second holds only its house.
+    await changed(leaf, alice, (y) => {
+      const post = F.yardAt(y, gate);
+      if (post === null) throw new Error("no outpost");
+      // An empty tile, every fourth each way, so no two docks touch and each is its own.
+      const spot = (at: F.Yard, kind: F.Kind): number => {
+        for (let z = 0; z < at.land.h; z += 4)
+          for (let x = 0; x < at.land.w; x += 4)
+            if (at.kind[z * at.land.w + x] === F.NONE && F.refusal(at, kind, x, z, Infinity) === null)
+              return z * at.land.w + x;
+        throw new Error("nowhere to build");
+      };
+      for (let k = 0; k < 2 * F.ROUTES_EACH; k++) {
+        const load = spot(post, F.LOADING);
+        const [lx, lz] = [load % post.land.w, Math.floor(load / post.land.w)];
+        must(y, { do: "build", kind: "loading", x: lx, y: lz, dir: 0, site: gate });
+        const drop = spot(y, F.CARTDOCK);
+        must(y, { do: "build", kind: "cartdock", x: drop % y.land.w, y: Math.floor(drop / y.land.w), dir: 0 });
+        expect([k, F.joinDocks(y, { from: gate, load, to: null, drop }, 500)]).toEqual([k, null]);
+      }
+    });
+    await o.settle(alice);
+    const before = await everything(leaf);
+    expect(await answer(giveUp(alice, second))).toEqual([
+      409,
+      {
+        code: "routes",
+        message: "Take up 4 routes between your yards first: you may have 4 for each outpost you hold",
+      },
+    ]);
+    expect(await everything(leaf)).toEqual(before);
   });
 
   it("held, is read by its site as a home is, by its owner and by anyone: its owner's whole yard; given up, nobody's", async () => {

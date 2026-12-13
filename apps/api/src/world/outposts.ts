@@ -31,7 +31,8 @@ export type OutpostCode =
   | "no_room"
   | "not_laid"
   | "not_yours"
-  | "not_bare";
+  | "not_bare"
+  | "routes";
 const CODES: readonly OutpostCode[] = [
   "not_outpost",
   "taken",
@@ -45,6 +46,7 @@ const CODES: readonly OutpostCode[] = [
   "not_laid",
   "not_yours",
   "not_bare",
+  "routes",
 ];
 
 /** What a take or a giving up came to: done, or why not, changing nothing. */
@@ -54,6 +56,16 @@ export type OutpostDone =
   | { readonly is: "refused"; readonly code: OutpostCode; readonly why: string };
 
 const refusedAs = (code: OutpostCode, why: string): OutpostDone => ({ is: "refused", code, why });
+
+/**
+ * Which of the rules' refusals to give an outpost up (`giveUpRefusal`) it was, its words theirs: none of the member's
+ * there, something standing on it but its house, or else more routes between their yards than the outposts left allow.
+ */
+const givenUpRefusal = (home: F.Yard, site: number): OutpostCode => {
+  const post = F.yardAt(home, site);
+  if (post === null || post === home) return "not_yours";
+  return post.kind.some((k) => k !== F.NONE && k !== F.HOUSE) ? "not_bare" : "routes";
+};
 
 /** A take whose yard holds the outpost already: done, by the take before it. */
 const AGAIN = "again";
@@ -151,7 +163,7 @@ export const outposts = Effect.gen(function* () {
             const y = F.decode(text, landsOf(text, bodies));
             if (y === null) return { refused: "unreadable", why: "Your yard does not read" };
             const why = F.giveUpOutpost(y, site);
-            if (why !== null) return { refused: F.yardAt(y, site) === null ? "not_yours" : "not_bare", why };
+            if (why !== null) return { refused: givenUpRefusal(y, site), why };
             return { text: F.encode(y), stays: true as const };
           }),
         Effect.flatMap(claims.freeOutpost(playing.playerId, site), (freed) =>
