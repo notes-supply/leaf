@@ -19,6 +19,7 @@ import type { Play } from "../src/play/service.ts";
 import type { PlayStore } from "../src/play/store.ts";
 import type { Quests } from "../src/quests/store.ts";
 import type { WorldClaims } from "../src/world/claims.ts";
+import { Companies } from "../src/world/companies.ts";
 import type { TownOrders } from "../src/world/orders.ts";
 import { WorldRegions } from "../src/world/regions.ts";
 import { Rides } from "../src/world/rides.ts";
@@ -729,6 +730,7 @@ const stagingRoute = (
     | Quests
     | Coins
     | WorldClaims
+    | Companies
     | WorldRegions
     | PlayerNames
     | Play
@@ -886,6 +888,18 @@ const served = await leaf.serve(
     stagingRoute("sittings", stageTheSittings),
     stagingRoute("world", (ops, who) => stageWorld(who, ops)),
     stagingRoute("orders", (ops, who) => stageOrders(who.id, ops)),
+    stagingRoute("company", (_, who) =>
+      Effect.gen(function* () {
+        const founder = neighbours[0]?.id;
+        if (!founder) return false;
+        const companies = yield* Companies;
+        const made = yield* companies.change(founder, { action: "found" }, clock.now);
+        if ("refused" in made || !made.hq) return false;
+        const { id, rev } = made.hq;
+        const invited = yield* companies.change(founder, { action: "invite", id, rev, player: who.id }, clock.now);
+        return "hq" in invited && !!invited.hq;
+      }),
+    ),
   ),
 );
 

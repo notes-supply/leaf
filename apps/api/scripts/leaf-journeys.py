@@ -15,18 +15,33 @@ ROOT = Path(__file__).resolve().parents[3]
 PLAN = ROOT / "apps/works/review/works.journey.ts"
 
 
-def run_visit(command, engine, part, row, timeout):
+def run_visit(command, engine, part, row, timeout, deadline, startup=60):
     # A wedged browser cannot report its own deadline. Keep the last row outside
     # the browser and stop the private server and driver along with the plan.
-    row.write_text("starting the play server and browser")
     env = {**os.environ, "LEAF_JOURNEY_ROW": str(row)}
+    started = time.monotonic()
     with subprocess.Popen(command, cwd=ROOT, env=env, start_new_session=True) as visit:
+        # The driver creates this file at the first row. A cold browser can
+        # spend 53 seconds opening Town before the first press on a hosted runner.
+        until = min(started + startup, deadline)
+        while not row.exists() and time.monotonic() < until:
+            try:
+                return visit.wait(0.1)
+            except subprocess.TimeoutExpired:
+                pass
+        now = time.monotonic()
+        playing = row.exists()
+        if playing:
+            print(f"{engine} ready in {now - started:.1f}s", flush=True)
+            until = min(now + timeout, deadline)
         try:
-            return visit.wait(timeout)
+            return visit.wait(max(0, until - now))
         except subprocess.TimeoutExpired:
             os.killpg(visit.pid, signal.SIGKILL)
-            print(f"{engine} Works journey ({part}) timed out after {timeout}s "
-                  f"on row: {row.read_text()}", file=sys.stderr, flush=True)
+            where = f"on row: {row.read_text()}" if playing else "starting the play server and browser"
+            elapsed = time.monotonic() - (now if playing else started)
+            print(f"{engine} Works journey ({part}) timed out after {elapsed:.0f}s {where}",
+                  file=sys.stderr, flush=True)
             return 1
 
 
@@ -76,10 +91,10 @@ def main():
         engines = ["chromium", "firefox"] if args.browser == "both" else [args.browser]
 
         def play(engine):
-            timeout = min(240 if part == "full" else 120, int(deadline - time.monotonic()))
-            if timeout < 1:
+            if deadline - time.monotonic() < 1:
                 sys.exit(f"No time left in the batch to start {engine} ({part}).")
-            return run_visit(["bun", PLAN, tree, public, engine], engine, part, Path(tmp) / engine, timeout)
+            return run_visit(["bun", PLAN, tree, public, engine], engine, part, Path(tmp) / engine,
+                             240 if part == "full" else 120, deadline)
 
         with ThreadPoolExecutor(max_workers=2 if together else 1) as pool:
             results = list(pool.map(play, engines))

@@ -64,8 +64,15 @@ export function camera(life: Scope, stage: HTMLElement, canvas: HTMLCanvasElemen
       const p = point(e);
       return { x: Math.floor(p.x / TILE), y: Math.floor(p.y / TILE) };
     },
-    toggle() {
-      fit(!all);
+    toggle(near?: Pt) {
+      if (all && near) {
+        // A close-up of a person must always be closer than the room overview.
+        all = false;
+        zoom = Math.max(whole() * 1.5, 2);
+        x = near.x;
+        y = near.y;
+        position();
+      } else fit(!all);
       return all;
     },
     zoomBy(n: number, anchor?: Pt) {

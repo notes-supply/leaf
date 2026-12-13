@@ -15,10 +15,12 @@ import type { Asker } from "../backend/requests.ts";
 import { FeedbackBody, FeedbackRead, FeedbackSent } from "../feedback/wire.ts";
 import { OfferBody, OfferShown, TradeableShown, TradeShown, TradesShown } from "../trade/wire.ts";
 import type { DiscordId } from "../wire.ts";
+import { CompaniesListed, CompanyBody, CompanyFloor, CompanyRead, Visiting } from "./companies.ts";
 import {
   BadOrigin,
   BodyTooLarge,
   ClaimRefused,
+  CompanyRefused,
   FeedbackFull,
   GrantRefused,
   IdentityUnavailable,
@@ -194,6 +196,10 @@ export class RerollBodyErrors extends HttpApiMiddleware.Service<RerollBodyErrors
 }) {}
 
 export class PlayBodyErrors extends HttpApiMiddleware.Service<PlayBodyErrors>()("leaf/api/PlayBodyErrors", {
+  error: Invalid,
+}) {}
+
+export class CompanyBodyErrors extends HttpApiMiddleware.Service<CompanyBodyErrors>()("leaf/api/CompanyBodyErrors", {
   error: Invalid,
 }) {}
 
@@ -680,6 +686,27 @@ export class GameWorldApi extends HttpApiGroup.make("gameWorld")
       success: HttpApiSchema.WithHeaders(WorldShown, PurseBeside),
       error: WorldMissing,
     }),
+    HttpApiEndpoint.get("companies", "/world/companies", {
+      success: CompaniesListed,
+      error: [WorldMissing, SlowDown],
+    }),
+    HttpApiEndpoint.get("headquarters", "/world/companies/:id", {
+      params: { id: Schema.String },
+      query: { differs: Schema.optional(Schema.String) },
+      success: CompanyRead,
+      error: [WorldMissing, CompanyRefused, SlowDown],
+    }),
+    HttpApiEndpoint.post("visitCompany", "/world/companies/:id/visit", {
+      params: { id: Schema.String },
+      payload: Visiting,
+      success: CompanyFloor,
+      error: [Invalid, WorldMissing, CompanyRefused, SlowDown],
+    }).middleware(CompanyBodyErrors),
+    HttpApiEndpoint.post("company", "/world/companies", {
+      payload: CompanyBody,
+      success: CompanyRead,
+      error: [Invalid, WorldMissing, CompanyRefused, SlowDown],
+    }).middleware(CompanyBodyErrors),
     HttpApiEndpoint.post("claim", "/world/claim", {
       payload: ClaimBody,
       success: MySite,

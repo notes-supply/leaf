@@ -25,6 +25,13 @@ export const yardSfx = {
     noise(0.09, 420, { vol: 0.09, q: 0.9 });
     noise(0.12, 2600, { vol: 0.025, at: 0.05, q: 0.8 });
   },
+  /** The gramophone plays a short phrase for the person who wound it. */
+  record(): void {
+    if (!heard(WORKS.building)) return;
+    noise(0.1, 1200, { vol: 0.02, q: 1.4 });
+    for (const [i, step] of [2, 4, 5, 3, 2, 0].entries())
+      tone(penta(step), i === 5 ? 0.38 : 0.16, { vol: 0.04, type: "triangle", at: 0.08 + i * 0.14 });
+  },
   /** A length of belt: lighter, a wooden clack. `i` raises it a little along a run. */
   belt(i = 0): void {
     if (!heard(WORKS.building)) return;

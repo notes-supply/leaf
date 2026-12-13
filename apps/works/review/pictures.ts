@@ -84,6 +84,12 @@ const scenes: Record<string, Scene> = {
     open: openDepot,
     visible: canvas,
   },
+  headquarters: {
+    page: "tour",
+    stage: "depot",
+    open: () => 'history.replaceState(null,"","?interiors");' + openDepot(),
+    visible: canvas,
+  },
   drawing: { page: "tour", stage: "depot", open: openDepot, visible: canvas },
   bench: {
     page: "tour",
@@ -95,6 +101,20 @@ const scenes: Record<string, Scene> = {
       works.act({do:"turn",x,y,dir:0});
       works.zoom(8);
       works.zoom(-2);
+      works.look(x, y);
+    `,
+    visible: canvas,
+  },
+  rates: {
+    page: "tour",
+    stage: "bench",
+    open: () => `
+      works.close();
+      works.pick(null);
+      works.taught(["board","tier","starved","short"]);
+      const {x,y} = works.where("bench")[0];
+      works.zoom(8);
+      works.zoom(-3);
       works.look(x, y);
     `,
     visible: canvas,
@@ -199,7 +219,7 @@ function sideFeed(): F.Yard {
 
 /** A turn from bare ground towards a mill shortens the warning by a line. */
 function blockedBench(): F.Yard {
-  const y = F.create({ tier: 1, seed: 3 });
+  const y = F.create({ tier: name === "rates" ? 2 : 1, seed: 3 });
   must(y, { do: "build", kind: "bench", ...near(-3, 0), dir: 0 });
   must(y, { do: "build", kind: "mill", ...near(-3, 1), dir: 0 });
   if (name === "belt-turn") {
@@ -218,6 +238,13 @@ function blockedBench(): F.Yard {
 const benchTile = (dx: number) => `(() => {const {x,y}=works.where("bench")[0];return works.page(x+${dx},y)})()`;
 
 function turnBench(): Step[] {
+  if (name === "rates") {
+    return [
+      ["tapAt", benchTile(0)],
+      until('works.state().nudge === "numbers" && document.querySelector(".k-info.pinned")', "No rate lesson"),
+      ["wait", 500],
+    ];
+  }
   if (name === "belt-turn") {
     return [
       ["downAt", benchTile(-2)],
@@ -310,6 +337,31 @@ const press = (label: string): Step[] => [
     })()`,
   ],
 ];
+/** On main the Depot is as far as this player can go. The new build has the
+ * door. Found once, then let the same room adapt as the screen changes size. */
+const hasHall = name === "headquarters" && (await Bun.file(join(tree, "apps/works/src/hq/headquarters.ts")).exists());
+function depotSteps(first: boolean): Step[] {
+  const tap: Step = ["tapAt", "works.page(...works.state().land.depot)"];
+  if (name !== "headquarters")
+    return [
+      tap,
+      ...press("Tier"),
+      until("document.querySelector('#panel[data-panel=tier]:not([hidden])')", "Tier did not open"),
+      ["wait", 330],
+    ];
+  if (!hasHall) return [tap, until(button("Tier"), "Depot did not open"), ["wait", 330]];
+  if (!first) return [];
+  const found = '[...document.querySelectorAll(".hq button")].find(b=>b.innerText.trim()==="Found company")';
+  return [
+    tap,
+    ...press("Headquarters"),
+    until(found, "No company keys"),
+    ["tapAt", `(()=>{const r=${found}.getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2}})()`],
+    until('document.querySelector(".hq-canvas")', "No hall"),
+    ["wait", 850],
+  ];
+}
+
 function feedSteps(first: boolean): Step[] {
   return [
     ["tapAt", "(() => {const {x, y} = works.where('breaker')[0]; return works.page(x, y)})()"],
@@ -344,7 +396,7 @@ function steps(view: Scene, at: number, focus = ""): Step[] {
   const reframe =
     standalone ||
     view.stage === "small" ||
-    view.stage === "depot" ||
+    (view.stage === "depot" && !hasHall) ||
     view.stage === "bench" ||
     view.stage === "input" ||
     view.stage === "holding" ||
@@ -395,14 +447,7 @@ function steps(view: Scene, at: number, focus = ""): Step[] {
     ...(view.stage === "input" ? feedSteps(i === 0) : []),
     ...(view.stage === "bench" ? turnBench() : []),
     ...(view.stage === "small" ? [until('works.state().nudge === "bench"', "No Bench lesson")] : []),
-    ...(view.stage === "depot"
-      ? [
-          ["tapAt", "works.page(...works.state().land.depot)"],
-          ...press("Tier"),
-          until("document.querySelector('#panel[data-panel=tier]:not([hidden])')", "Tier did not open"),
-          ["wait", 330],
-        ]
-      : []),
+    ...(view.stage === "depot" ? depotSteps(i === 0) : []),
     ...(name === "take-home" && i === 0
       ? [
           ...press("Take for"),

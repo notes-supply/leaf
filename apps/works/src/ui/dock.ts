@@ -248,7 +248,10 @@ function handLine(): { text: string; bad: boolean } {
   const tool = S.tool;
   const f = S.finger;
   if (tool === "select") return selectLine(f);
-  if (tool === null) return idleLine(f);
+  if (tool === null) {
+    if (S.picked >= 0 && S.nudge?.part === "numbers") return { text: S.nudge.text, bad: false };
+    return idleLine(f);
+  }
   if (tool === "remove") {
     if (S.aim?.why && (f || S.aim.why !== "Nothing to remove here")) return { text: S.aim.why, bad: true };
     return { text: f ? fingerLine(true, "") : "Click a piece to remove it.", bad: false };
