@@ -514,6 +514,7 @@ describe("the counters' first counts", () => {
       await before.query((sql) => sql`ALTER TABLE play_state DROP COLUMN due_at`);
       await before.query((sql) => sql`ALTER TABLE play_state DROP COLUMN born`);
       await before.query((sql) => sql`DROP TABLE world_switches`);
+      await before.query((sql) => sql`DROP TABLE world_stood`);
       await before.query((sql) => sql`DROP TABLE tallies`);
       await before.query((sql) => sql`DROP TABLE camp_visits`);
       await before.query((sql) => sql`DROP TABLE camp_likes`);
