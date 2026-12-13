@@ -33,8 +33,6 @@ const HALVINGS = 3;
 const WIDE = 7;
 /** Tiles across a square of a plot's own that some tile of it, at least, is the middle of. */
 const ROOM = 7;
-/** Past any cost a grown site reaches: a key is its cost times this, and its tile. */
-const KEY = 1 << 17;
 
 /** The eight tiles round a tile in a box `w` by `h` (the four beside it, then the four corners), or -1 off the box. */
 function roundOf(i: number, w: number, h: number, out: Int32Array): Int32Array {
@@ -119,6 +117,9 @@ export interface Field {
  */
 function grow(field: Field, starts: readonly number[], within: (i: number) => boolean, of: Int32Array): void {
   const { kinds, bands, w, h } = field;
+  // A key is a tile's cost times the field's tiles, plus the tile: one number, ordered by cost and then by tile, for a
+  // field of any size (12-13: one of 1 << 17 tiles dropped every tile past it, the far side of a great estate).
+  const KEY = w * h;
   const cost = new Float64Array(w * h).fill(Infinity);
   const heap = new Heap();
   starts.forEach((t, n) => {
