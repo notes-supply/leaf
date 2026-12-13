@@ -1,9 +1,12 @@
+import { Buffer } from "node:buffer";
+
 import { catchingSaid } from "@sequoia-leaf/core";
-import { Context, Deferred, Effect, Exit, Metric, Option } from "effect";
+import { Context, Deferred, Effect, Exit, Metric, Option, Schema } from "effect";
 
 import { playSliceSeconds } from "../metrics.ts";
 import { catchupDropped, type Catchups } from "./catchup.ts";
 import type { Coins } from "./coins.ts";
+import { unread } from "./games.ts";
 import { failedAway, type Job, type jobTimes, type Lane, onWorkers, type Progress } from "./lanes.ts";
 import type { Weighed } from "./slices.ts";
 import type { PlayStore, Stored, StoredAt } from "./store.ts";
@@ -58,6 +61,7 @@ interface Catch {
   readonly job: Job;
   readonly progress: Progress;
   readonly asking: Omit<SliceAsked, "text" | "postcard" | "due">;
+  readonly home: string | undefined;
   readonly theirs: boolean;
   readonly found: Stored;
 }
@@ -73,14 +77,16 @@ const written = (m: Means, c: Catch, stood: Stood, value: Kept) => {
   );
 };
 
-const lastKept = (m: Means, c: Catch, stood: Stood, value: Kept) =>
+const lastKept = (m: Means, c: Catch, stood: Stood, value: Kept, land: SliceAsked["land"]) =>
   Effect.gen(function* () {
     const { lane } = c.job;
     if (!c.theirs && lane.jobs.length === 1) {
       yield* written(m, c, stood, value);
       return true;
     }
-    const held = m.coded(c.job, () => lane.played.read(value.text, stood.postcard));
+    const held = m.coded(c.job, () =>
+      lane.played.read(value.text, stood.postcard, land && new Map([[land.id, land.body]])),
+    );
     if (held === null) return false;
     const { guest, born, placed } = c.found;
     lane.copy = {
@@ -111,6 +117,15 @@ const targetOf = (m: Means, job: Job, from: number, was: number): number => {
   return Math.max(from, was, Math.min(now, ...answered.map((other) => other.at)));
 };
 
+// A short run of identical tiles can describe a large board. Bound both
+// the wire and the grid. Anything larger still runs locally, as before.
+const board = Schema.decodeUnknownOption(Schema.fromJsonString(Schema.Struct({ w: Schema.Int, h: Schema.Int })));
+const MAX_BYTES = 1024 * 1024;
+const MAX_TILES = 131_072;
+const fits = (body: string, stood: Stood) =>
+  Buffer.byteLength(body) + Buffer.byteLength(stood.text) + Buffer.byteLength(stood.postcard ?? "") <= MAX_BYTES &&
+  Option.exists(board(body), ({ w, h }) => w > 0 && h > 0 && w * h <= MAX_TILES);
+
 const slicesOf = (m: Means, catchups: Catchups, c: Catch) =>
   Effect.scoped(
     Effect.gen(function* () {
@@ -126,12 +141,25 @@ const slicesOf = (m: Means, catchups: Catchups, c: Catch) =>
       const first = { rev: found.rev, text: found.state, postcard: found.postcard, due: found.dueAt !== null };
       for (let stood: Stood = first; ;) {
         progress.text = stood.text;
-        const began = m.nanos();
-        job.waited += began - asked.at;
-        yield* sliceTimed(job, "queue", began - asked.at);
+        const queued = m.nanos() - asked.at;
+        job.waited += queued;
+        yield* sliceTimed(job, "queue", queued);
         asked.toward = targetOf(m, job, asking.at, asked.toward);
+        // Fetch only after acquiring a worker. No queued yard holds a land body.
+        let land: SliceAsked["land"];
+        if (c.home !== undefined) {
+          const bodies = yield* m.inSqlite(job, m.store.lands([c.home]));
+          const body = bodies.get(c.home);
+          if (body === undefined) {
+            yield* unread(job.lane.played, job.lane.player, stood.rev, stood.text, bodies);
+            return true;
+          }
+          if (!fits(body, stood)) return false;
+          land = { id: c.home, body };
+        }
         const where = { at: asked.toward, text: stood.text, postcard: stood.postcard, due: stood.due };
-        const sliced = yield* Effect.exit(turn.slice({ ...asking, ...where }));
+        const began = m.nanos();
+        const sliced = yield* Effect.exit(turn.slice({ ...asking, ...where, ...(land && { land }) }));
         const ran = m.nanos() - began;
         job.simulated += ran;
         yield* sliceTimed(job, "simulation", ran);
@@ -141,7 +169,8 @@ const slicesOf = (m: Means, catchups: Catchups, c: Catch) =>
           yield* m.inSqlite(job, m.store.rest(job.lane.player, job.lane.played.id, stood.rev, true));
         if (value.status !== "kept") return value.status !== "unreadable";
         progressed(progress, value, Number(m.nanos() - began) / 1e6);
-        if (!value.further) return yield* lastKept(m, c, stood, value);
+        if (!value.further) return yield* lastKept(m, c, stood, value, land);
+        land = undefined;
         job.lane.copy = undefined;
         const rev = yield* written(m, c, stood, value);
         stood = { rev, text: value.text, postcard: value.postcard ?? stood.postcard, due: value.dueAt !== null };
@@ -158,6 +187,19 @@ const sliceTimed = (job: Job, phase: "queue" | "simulation", ns: bigint) =>
 export const dueAway = (job: Job, seen: Option.Option<StoredAt>): boolean =>
   Option.exists(seen, (at) => at.dueAt !== null && at.dueAt <= job.at && at.rev !== job.lane.copy?.rev);
 
+// A home without routes needs no town orders and keeps no refreshed towns. Ended routes leave an empty list.
+const empty = Schema.optionalKey(Schema.Array(Schema.Unknown).check(Schema.isMaxLength(0)));
+const singleHome = Schema.decodeUnknownOption(
+  Schema.fromJsonString(Schema.Struct({ land: Schema.String, outposts: empty, routes: empty })),
+);
+
+function homeAlone(state: string, ids: readonly string[]): string | undefined {
+  const [id] = ids;
+  return ids.length === 1 && id !== undefined && Option.exists(singleHome(state), (home) => home.land === id)
+    ? id
+    : undefined;
+}
+
 export const catchingUp = (m: Means) => {
   const begun = { catchups: 0 };
   return (job: Job, seen?: Option.Option<StoredAt>) =>
@@ -169,7 +211,14 @@ export const catchingUp = (m: Means) => {
       if (seen !== undefined && (job.kind === "tend" || !dueAway(job, seen))) return false;
       const found = yield* m.inSqlite(job, m.store.read(player, played.id));
       if (Option.isNone(found)) return false;
-      if (played.needs(found.value.state).length > 0) return false;
+      const { state, dueAt } = found.value;
+      const ids = played.needs(state);
+      let home: string | undefined;
+      if (ids.length > 0) {
+        if (played.id !== "works" || job.kind !== "tend" || dueAt === null || dueAt > job.at) return false;
+        home = homeAlone(state, ids);
+        if (home === undefined) return false;
+      }
       const { awards } = yield* m.store.given(player, false, job.at);
       const room = yield* m.coins.room(player, job.at);
       const id = ++begun.catchups;
@@ -185,7 +234,7 @@ export const catchingUp = (m: Means) => {
       lane.catching = progress;
       const { guest } = found.value;
       const asking = { id, game: played.id, player, guest, at: job.at, awards, room, ms: m.pace.sliceMs };
-      const c: Catch = { job, progress, asking, theirs: seen !== undefined, found: found.value };
+      const c: Catch = { job, progress, asking, home, theirs: seen !== undefined, found: found.value };
       return yield* slicesOf(m, catchups, c).pipe(
         Effect.ensuring(
           Effect.sync(() => {
