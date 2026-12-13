@@ -285,7 +285,8 @@ export function wayLength(w: World, way: readonly number[], faster: (edge: numbe
 /**
  * A road a cart may be made faster on (the Guild Works' road upgrades): a run of road edges between two nodes where it
  * does not simply go on, a junction of roads or an end, keyed by its lowest edge index; its edges, its length in tiles,
- * and the town nearest its end that is no junction (none where both ends are junctions).
+ * and the town nearest its end that is no junction (between two junctions, the nearest its first end; none only in a
+ * world with no town).
  */
 export interface Road {
   readonly key: number;
@@ -323,8 +324,9 @@ export function roadsOf(w: World): Road[] {
       ends.push(n);
     }
     const length = wayLength(w, edges);
-    // The town nearest the end where the road meets no other road: the one it leads to.
-    const out = ends.find((n) => (at.get(n) ?? []).length === 1);
+    // The town nearest the end where the road meets no other road: the one it leads to. A road between two junctions
+    // (as a grown world has) takes the town nearest its first end, so every road has a town whose goods build it.
+    const out = ends.find((n) => (at.get(n) ?? []).length === 1) ?? ends[0];
     const p = out === undefined ? undefined : w.nodes[out];
     let town: number | null = null;
     let best = Infinity;

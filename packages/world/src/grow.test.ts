@@ -6,7 +6,7 @@ import { readGrey } from "../tools/png.ts";
 import { edgesBeside, growNext, type GrownRegion, madeEdges, placesNext, type RegionData, roadChecks } from "./grow.ts";
 import { chance, coastAt, frameOf, inlandOf, noiseOf, portOf, wildLand } from "./make.ts";
 import { cellsOf, endOf, firstRegion, joinRegions, REGION } from "./regions.ts";
-import { along, edgeLength, ESTATE_YARD, GREAT, groundOf, HEIGHT_STEP, reach, readWorld } from "./world.ts";
+import { along, edgeLength, ESTATE_YARD, GREAT, groundOf, HEIGHT_STEP, reach, readWorld, roadsOf } from "./world.ts";
 
 // The first region as data/ holds it, and two regions grown from it as Leaf grows them.
 const DATA = join(import.meta.dir, "../data");
@@ -320,5 +320,13 @@ describe("the world grown past the first region", () => {
         // And never flat along the world's edge.
         expect(Math.min(...shore)).toBeGreaterThan(60);
       }
+  });
+});
+
+describe("a grown world's roads (the Guild Works)", () => {
+  it("each have a town whose goods build them, a road between two junctions too", () => {
+    const roads = roadsOf(world);
+    expect(roads.length).toBeGreaterThan(9);
+    expect(roads.filter((r) => r.town === null)).toEqual([]);
   });
 });
