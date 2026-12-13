@@ -23,8 +23,13 @@ import { layout } from "../layout.ts";
 import { S } from "../state.ts";
 import { type Begin, type Count, type Given, givenIn, type Need, nodeKind, type Stands } from "./goal.ts";
 
-/** Plot numbers, prices and even the number of plots in a step belong to the land on the screen. */
-export const gives = (g: Goal) => unlockedBy(g, S.world.land);
+/** Use this land's prices. The Study can already have opened more room than a project gives. */
+export function gives(g: Goal) {
+  const { open, land } = S.world;
+  return unlockedBy(g, land).filter(
+    (u) => u.is !== "blueprints" || u.count >= open.blueprints || u.pieces > open.pieces,
+  );
+}
 
 /** Whether the tier has a screen of its own: from tier 1 on, and not in somebody else's yard. */
 export const tierOpen = (): boolean => S.world.open.tier >= 1 && S.visiting === null;
