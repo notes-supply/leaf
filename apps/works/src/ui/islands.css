@@ -18,7 +18,11 @@
 .sky-caption,
 .sky-funds,
 .sky-hint {
-  font: var(--f-prose);
+  font: var(--f-small);
+}
+.sky-total,
+.sky-controls > .k-col:first-child .sky-hint {
+  font: var(--f-ui);
 }
 #panel[data-panel="sky"] .k-body > * {
   flex: none;
@@ -89,7 +93,7 @@
   bottom: var(--k-label-gap);
   right: var(--k-label-gap);
   background: var(--k-plum);
-  font: var(--f-prose);
+  font: var(--f-small);
   padding: var(--k-label-gap) var(--k-row-gap);
   color: var(--k-gold-lt);
 }
@@ -131,7 +135,7 @@
 }
 .sky-empty {
   color: var(--k-faint);
-  font: var(--f-prose);
+  font: var(--f-small);
 }
 .sky-pick.sky-next {
   --f: var(--k-f-btn-blue);
@@ -143,7 +147,7 @@
   --answer: max(44px, calc(var(--u) * 20));
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  grid-template-rows: minmax(var(--fare), auto) var(--answer) var(--answer) minmax(var(--fare), auto);
+  grid-template-rows: minmax(var(--fare), auto) var(--answer) minmax(var(--answer), auto) minmax(var(--fare), auto);
   align-items: center;
   text-align: center;
   gap: var(--k-inline-gap);
@@ -166,9 +170,4 @@
   justify-content: space-evenly;
   align-items: center;
   gap: var(--k-label-gap);
-}
-@media (max-width: 460px) {
-  .sky-caption {
-    font-size: 13px;
-  }
 }

@@ -244,8 +244,14 @@ export function islands(body: HTMLElement, life: Scope): () => void {
     // Cancel stands where Send stood. The final press costs a fortune and takes a different target.
     const all = SKY_LOTS.map((_, i) => nextFlight(from - built.length + i));
     const cost = rockets(all.reduce((sum, f) => sum + f.launches, 0));
-    const total = coinsText(all.reduce((sum, f) => sum + f.price, 0));
-    const summary = el("div", "sky-hint k-dim", {}, "Whole island", el("div", "", {}, cost + " · " + total));
+    const total = all.reduce((sum, f) => sum + f.price, 0);
+    const summary = el(
+      "div",
+      "sky-hint k-dim",
+      {},
+      "Whole island",
+      el("div", "sky-bill sky-total", {}, cost, amount("coin", total)),
+    );
     const slot = el("div", "sky-answer");
     function redraw(): void {
       if (!controls.contains(ask)) return;
