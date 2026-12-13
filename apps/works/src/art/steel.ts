@@ -4,7 +4,7 @@ import { R } from "@sequoia-leaf/kit/pix.ts";
 import type { Ctx } from "@sequoia-leaf/kit/util.ts";
 
 import type { Hall } from "../era.ts";
-import { glow } from "./clockwork.ts";
+import { glow } from "./glow.ts";
 import { strut } from "./skyline.ts";
 
 export const steel = ["#19172b", "#29263c", "#3a3b54", "#505970", "#748297", "#a4b1b5"] as const;

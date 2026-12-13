@@ -7,7 +7,7 @@ import { type Ctx, rng } from "@sequoia-leaf/kit/util.ts";
 import type { Hall } from "../era.ts";
 import { backdrop, SIDE } from "../interiors/floor.ts";
 import { TILE } from "./belts.ts";
-import { glow } from "./clockwork.ts";
+import { glow } from "./glow.ts";
 import { gear } from "./machines.ts";
 import { skyline, strut } from "./skyline.ts";
 import { beacon, copper, hazard, plate, steel, trim, truss } from "./steel.ts";

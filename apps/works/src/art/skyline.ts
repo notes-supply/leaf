@@ -5,7 +5,7 @@ import { ell, R } from "@sequoia-leaf/kit/pix.ts";
 import { type Ctx, rng } from "@sequoia-leaf/kit/util.ts";
 
 import type { Hall } from "../era.ts";
-import { glow } from "./clockwork.ts";
+import { glow } from "./glow.ts";
 
 const colours = {
   signal: ["#111639", "#272357", "#473975", "#835691", "#ec91a3", "#ffc490", "#984889", "#553975", "#292953"],

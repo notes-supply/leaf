@@ -4,7 +4,7 @@ import { CREAM, GOLD, INK } from "@sequoia-leaf/kit/palette.ts";
 import { ell, R } from "@sequoia-leaf/kit/pix.ts";
 import { makeCanvas } from "@sequoia-leaf/kit/util.ts";
 
-import { glow } from "./clockwork.ts";
+import { glow } from "./glow.ts";
 import { gear } from "./machines.ts";
 import { copper, hazard, plate, steel } from "./steel.ts";
 

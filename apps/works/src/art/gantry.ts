@@ -5,7 +5,7 @@ import { ell, R } from "@sequoia-leaf/kit/pix.ts";
 import { type Ctx, makeCanvas } from "@sequoia-leaf/kit/util.ts";
 
 import type { Hall } from "../era.ts";
-import { glow } from "./clockwork.ts";
+import { glow } from "./glow.ts";
 import { strut } from "./skyline.ts";
 import { beacon, copper, hazard, plate, steel, trim, truss } from "./steel.ts";
 

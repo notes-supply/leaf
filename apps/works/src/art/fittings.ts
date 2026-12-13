@@ -6,7 +6,7 @@ import { CREAM, GOLD, INK } from "@sequoia-leaf/kit/palette.ts";
 import { bitmap, ell, flipped, outlined, R } from "@sequoia-leaf/kit/pix.ts";
 import { type Ctx, rng } from "@sequoia-leaf/kit/util.ts";
 
-import { glow } from "./clockwork.ts";
+import { glow } from "./glow.ts";
 import type { Art } from "./index.ts";
 
 const aqua = "#71f0c2";
