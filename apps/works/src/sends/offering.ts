@@ -1,33 +1,56 @@
 /**
- * A loading dock's "Send to…": the towns Leaf told the yard of that a cart from your home can reach, picked on the map
- * (`country/pick.ts`), and the pick sending the dock there by the rules' own command (`send`), done on the page's copy
- * at once and sent to Leaf with the rest. Its refusal is said on the town's card; done, the map goes and the feed says
- * when the first cart leaves. Where the dock may send nowhere, why is said instead, and the map is not opened.
+ * A loading dock's "Send to…": the towns Leaf told the yard of that a cart from your home can reach, and your other
+ * yards, picked on the map (`country/pick.ts`); the pick sending the dock to a town (`send`) or joining it to the cart
+ * dock of a yard of yours (`join`) by the rules' own commands, done on the page's copy at once and sent to Leaf with the
+ * rest. A refusal is said on the place's card; done, the map goes and the feed says when the first cart leaves. Only
+ * your home's docks send to towns: an outpost's go to your other yards alone. Where the dock may send nowhere, why is
+ * said instead, and the map is not opened.
  */
-import type { PickTown } from "../country/pick.ts";
+import type { PickTown, PickYard, SendOffer } from "../country/pick.ts";
 import { CARTS_WAIT_WORDS } from "../kinds/route-card.ts";
+import { S } from "../state.ts";
 import { feed } from "../ui/notes.ts";
+import { yourSite } from "../world-known.ts";
 import { doNow } from "../yard.ts";
-import { sendsOf } from "./docks.ts";
+import { joinsOf, sendsOf } from "./docks.ts";
 
-/** Opens the map's picker on the towns (`country/pick.ts`'s `townsAsk`, set once the map is open, `wired.ts`): false where there is no map. */
-export const sendHooks: { pick: (towns: readonly PickTown[], send: (t: PickTown) => string | null) => boolean } = {
-  pick: () => false,
-};
+/** Opens the map's picker on what a dock can send to (`country/pick.ts`'s `sendAsk`, set once the map is open, `wired.ts`): false where there is no map. */
+export const sendHooks: { pick: (offer: SendOffer) => boolean } = { pick: () => false };
+
+/** How a sentence names a yard of yours it sends to: "home", "the outpost in Stonehill". */
+const toWords = (name: string): string =>
+  name === "Home" ? "home" : `the ${name.charAt(0).toLowerCase()}${name.slice(1)}`;
 
 /**
  * Opens "Send to…" for the loading dock on tile (`x`, `y`) of the yard you build in (its card's button): the map, to
- * pick a town on. Null once it is open; else why it cannot be.
+ * pick a town or a yard of yours on. Null once it is open; else why it cannot be.
  */
 export function sendFrom(x: number, y: number): string | null {
-  const { towns, refused } = sendsOf(x, y);
-  if (towns.length === 0) return "Take a home on the map first: carts go from its gate along the roads.";
-  if (refused !== null) return refused;
-  const open = sendHooks.pick(towns, (t) => {
-    const did = doNow({ do: "send", town: t.town, x, y });
-    if ("refused" in did) return `${did.why}.`;
-    feed(`The dock sends to ${t.name}. The first cart leaves in ${CARTS_WAIT_WORDS}.`, "gold");
-    return null;
-  });
-  return open ? null : "Carts are sent to a town from the map, which is not open here.";
+  const atHome = S.world.site === null;
+  const towns = atHome ? sendsOf(x, y) : { towns: [], refused: null };
+  const yards = S.home.outposts.length > 0 ? joinsOf(x, y) : { yards: [], refused: null };
+  const [toTowns, toYards] = [towns.refused === null ? towns.towns : [], yards.refused === null ? yards.yards : []];
+  if (toTowns.length === 0 && toYards.length === 0) {
+    if (towns.refused !== null || yards.refused !== null) return towns.refused ?? yards.refused;
+    return "Take a home on the map first: carts go from its gate along the roads.";
+  }
+  const offer: SendOffer = {
+    from: yourSite(S.world.site),
+    towns: toTowns,
+    yards: toYards,
+    send: (t: PickTown) => {
+      const did = doNow({ do: "send", town: t.town, x, y });
+      if ("refused" in did) return `${did.why}.`;
+      feed(`The dock sends to ${t.name}. The first cart leaves in ${CARTS_WAIT_WORDS}.`, "gold");
+      return null;
+    },
+    join: (to: PickYard) => {
+      if (to.drop === null) return to.why === null ? null : `${to.why}.`;
+      const did = doNow({ do: "join", x, y, to: to.site, drop: to.drop });
+      if ("refused" in did) return `${did.why}.`;
+      feed(`The dock sends to ${toWords(to.name)}. The first cart leaves in ${CARTS_WAIT_WORDS}.`, "gold");
+      return null;
+    },
+  };
+  return sendHooks.pick(offer) ? null : "Carts are sent from the map, which is not open here.";
 }
