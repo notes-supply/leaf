@@ -1,8 +1,7 @@
 /** The gnomes' hats: each gatherer's by what it gathers and its grade, the gate's visitors', Pipwick's. */
-import { ALL_ITEMS, isRaw, type Item, itemName } from "@sequoia-leaf/factory";
-import { GOLD, GREEN, SKY, WATER } from "@sequoia-leaf/kit/palette.ts";
+import { ALL_ITEMS, isRaw, type Item, type ItemName, itemName } from "@sequoia-leaf/factory";
+import { CREAM, GOLD, GREEN, SKY, STONE, WATER } from "@sequoia-leaf/kit/palette.ts";
 
-import { HUE } from "./hues.ts";
 import { CLAY, IRON, LILAC } from "./pal.ts";
 
 /** A hat's colours: where the light falls on it, its brim in shade, and the pixel at its tip. */
@@ -34,11 +33,29 @@ export const GATHERED: readonly Item[] = ALL_ITEMS.filter(isRaw);
 export const GATHERER_GRADES = [1, 2, 3, 4] as const;
 
 /**
- * A gatherer's hat on the land: its cone and tip in the colour of what he gathers, as a plan draws that thing's line
- * (`HUE`), so which gatherer is on what is seen at a glance; its brim his grade's, as the grade's own hat's brim was.
+ * The colour of a gatherer's hat by what he gathers: each its own and clear of the others, a hint of the thing where one
+ * reads (leaves for deadfall, chalk for stone, the sea for sand, lilac for star crystal), and bright or pale enough to
+ * stand out on the ground it lies in, as the thing's own colour on a plan would not (a stone hat grey on grey stone).
+ */
+const THING_HAT: Readonly<Partial<Record<ItemName, string>>> = {
+  deadfall: GREEN[4],
+  stone: CREAM,
+  ore: GOLD[0],
+  clay: CLAY[3],
+  sand: WATER[3],
+  resin: GOLD[2],
+  salvage: SKY[4],
+  tar: IRON[4],
+  crystal: LILAC[4],
+  coal: STONE[3],
+};
+
+/**
+ * A gatherer's hat on the land: its cone and tip in the colour of what he gathers (`THING_HAT`), so which gatherer is on
+ * what is seen at a glance; its brim his grade's, as the grade's own hat's brim was.
  */
 export function thingHat(thing: Item, grade: number): Hat {
-  const own = HUE[itemName(thing)];
+  const own = THING_HAT[itemName(thing)] ?? CREAM;
   const band = HATS[gathererHat(grade)]?.[1] ?? CLAY[1];
   return [own, band, own];
 }
