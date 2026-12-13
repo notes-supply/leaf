@@ -193,7 +193,7 @@ function itemPrint(k: Item): ItemPrint {
 /** A kind of piece at a grade: the first, unless the card names a higher or the piece stands at one; a tunnel priced by the tiles it runs under (`span`). */
 function machinePrint(k: Kind, grade = 1, span = 0, clock = 1): MachinePrint {
   const w = S.world;
-  const key = S.visiting ? null : WORKS_KEYS.names("tool")[openTools().indexOf(k)];
+  const key = S.visiting || S.finger ? null : WORKS_KEYS.names("tool")[openTools().indexOf(k)];
   return {
     card: "machine",
     kind: k,

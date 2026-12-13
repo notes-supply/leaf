@@ -3,18 +3,17 @@ import { button, centre, type Journey } from "../../../packages/kit/tools/journe
 
 const mill = "(({x,y,w,h}) => win.worksScreenAt(x+w/2-2,y+h/2+1))(win.worksYardBox())";
 
-async function handButton(j: Journey, name: string): Promise<void> {
-  const b = button(name, "#hand button");
+async function thumbButton(j: Journey, name: string, b = button(name, "#hand button")): Promise<void> {
   await j.until(`${name} within reach`, `${centre(b)} && ${b}.offsetHeight >= 44 && ${b}.offsetWidth >= 44`);
 }
 
 export async function buildAndClock(j: Journey): Promise<void> {
   await j.press("Mill");
-  await handButton(j, "Put away");
+  await thumbButton(j, "Put away");
   await j.picture("phone-tool");
   const tile = await j.point(mill);
   await j.input("tap", tile.x, tile.y);
-  await handButton(j, "Build");
+  await thumbButton(j, "Build");
   await j.picture("phone-aim");
   await j.press("Build", button("Build", "#hand button"));
   await j.until("the new Mill", button("Undo: Mill"));
@@ -22,13 +21,39 @@ export async function buildAndClock(j: Journey): Promise<void> {
   await j.press("Put away");
   const placed = await j.point(mill);
   await j.input("tap", placed.x, placed.y);
-  await j.press("Clock", "document.querySelector('.clk-open')");
+  const clock = 'document.querySelector(".k-info.sheet .clk-open")';
+  await thumbButton(j, "Clock", clock);
+  await j.until(
+    "the Mill's rates fit above the buttons",
+    `(() => {
+      const row = document.querySelector(".k-info.sheet .k-info-stats")?.getBoundingClientRect();
+      const mid = document.querySelector(".k-info.sheet .k-info-mid")?.getBoundingClientRect();
+      return row && mid && row.top >= mid.top && row.bottom <= mid.bottom;
+    })()`,
+  );
+  await j.picture("phone-mill");
+  await j.press("Clock", clock);
   const half = await j.point(centre("document.querySelector('.clk-rail .half')"));
   await j.input("tap", half.x, half.y);
   await j.until("the clock change was applied", button("Undo: Change"));
-  await j.until("Mill running at half speed", 'document.querySelector(".clk-slide")?.ariaValueText === "50%"');
+  const halfSpeed = 'document.querySelector(".clk-slide")?.ariaValueText === "50%"';
+  await j.until("Mill running at half speed", halfSpeed);
   await j.picture("phone-clock");
-  await j.press("Close", button("Close", ".k-info button"));
+  // Return to the machine, then tap Clock twice. The second press used to
+  // move the slider at 360 px and press 100% at 412 px.
+  const back = 'document.querySelector(".k-info-back")';
+  await thumbButton(j, "Back", back);
+  await j.press("Back", back);
+  await thumbButton(j, "Clock", clock);
+  const again = await j.point(centre(clock));
+  await j.input("tap", again.x, again.y);
+  await j.until("Clock reopened at half speed", halfSpeed);
+  await j.input("tap", again.x, again.y);
+  await j.picture("phone-clock-again");
+  if (!(await j.read(halfSpeed))) j.fail("A second tap on Clock changed the Mill's speed");
+  const close = button("Close", ".k-info button");
+  await thumbButton(j, "Close", close);
+  await j.press("Close", close);
 }
 
 export async function buyPlot(j: Journey): Promise<void> {
@@ -50,11 +75,12 @@ export async function buyPlot(j: Journey): Promise<void> {
   await j.picture("phone-sign");
   await j.input("tap", at.x, at.y);
   const buy = '[...document.querySelectorAll(".k-info button")].find(b=>b.innerText.startsWith("Buy for"))';
-  await j.until("Buy on the plot card", centre(buy));
+  await thumbButton(j, "Buy", buy);
   const price = await j.point(centre(buy));
   // Two taps in the same place span the quarter-second card refresh.
   await j.input("tap", price.x, price.y, 180);
   const confirm = button("Press again to buy");
+  await thumbButton(j, "Confirm purchase", confirm);
   await j.until(
     "confirmation under the finger",
     `${confirm}?.contains(document.elementFromPoint(${price.x},${price.y}))`,

@@ -74,6 +74,22 @@ function benches(others: number): Yard {
 }
 
 describe("a card", () => {
+  test("the Mill shows its shortcut with a keyboard and leaves that space for rates on touch", () => {
+    S.world = create({ seed: 5, tier: 2 });
+    const ref = machineRef(MILL);
+    const finger = S.finger;
+    try {
+      S.finger = false;
+      const keyboard = printOf(ref);
+      if (keyboard?.card !== "machine") throw new Error("Missing Mill card");
+      expect(keyboard.key).toBeString();
+      S.finger = true;
+      expect(printOf(ref)).toEqual({ ...keyboard, key: null });
+    } finally {
+      S.finger = finger;
+    }
+  });
+
   test("the last lesson offers the plot on this land at its own price", () => {
     const plots = PLOTS.toReversed();
     const index = plots.findIndex((p) => p.id === "meadow");
