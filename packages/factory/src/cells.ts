@@ -234,30 +234,32 @@ export const packCells = (y: Yard): Uint8Array => packKept(keptPieces(y));
 
 /** Every piece of the yard as kept, in tile order, each once, by its own tile: all but the depot. */
 export function keptPieces(y: Yard): KeptPiece[] {
-  const own = (i: number): boolean => y.part[i] === 0 || y.part[i] === OWN;
-  const at = Array.from(y.kind.keys()).filter((i) => y.kind[i] !== NONE && FIXED[y.kind[i] ?? NONE] !== 1 && own(i));
-  return at.map((i) => keptPiece(y, i));
+  const pieces: KeptPiece[] = [];
+  for (let i = 0; i < y.kind.length; i++) {
+    const kind = y.kind[i] ?? NONE;
+    if (kind !== NONE && FIXED[kind] !== 1 && (y.part[i] === 0 || y.part[i] === OWN)) pieces.push(keptPiece(y, i));
+  }
+  return pieces;
 }
 
 // ---------- writing ----------
 
 /** Which parts follow a kept piece's first byte: those it has. */
 function partsOf(p: KeptPiece): number {
-  const has: readonly (readonly [number, unknown])[] = [
-    [2, p.held],
-    ...EARLY.map(([bit, key]) => [bit, p[key]] as const),
-    [128, p.span],
-    [256, p.closed],
-    ...LATE.map(([bit, key]) => [bit, p[key]] as const),
-    [1024, p.free],
-    [HIGH, p.kind > 15 ? true : undefined],
-    [ALSO, p.also],
-    [MORE, p.more],
-    [MIX, p.mix],
-    [CLOCK, p.clock],
-    [SHARES, p.shares],
-  ];
-  return has.reduce((f, [bit, v]) => (v === undefined || v === false ? f : f | bit), 0);
+  let flags = 0;
+  if (p.held !== undefined) flags |= 2;
+  for (const [bit, key] of EARLY) if (p[key] !== undefined) flags |= bit;
+  if (p.span !== undefined) flags |= 128;
+  if (p.closed) flags |= 256;
+  for (const [bit, key] of LATE) if (p[key] !== undefined) flags |= bit;
+  if (p.free) flags |= 1024;
+  if (p.kind > 15) flags |= HIGH;
+  if (p.also !== undefined) flags |= ALSO;
+  if (p.more !== undefined) flags |= MORE;
+  if (p.mix !== undefined) flags |= MIX;
+  if (p.clock !== undefined) flags |= CLOCK;
+  if (p.shares !== undefined) flags |= SHARES;
+  return flags;
 }
 
 /** Writes what a holder holds: how many kinds, then each thing and how many. */

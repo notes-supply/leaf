@@ -6,7 +6,7 @@
  */
 import { describe, expect, test } from "bun:test";
 
-import { unpackCells } from "../src/cells.ts";
+import { type KeptPiece, packKept, unpackCells } from "../src/cells.ts";
 import * as F from "../src/index.ts";
 import { beforeReach } from "./goals.ts";
 import { bareLand } from "./land.ts";
@@ -47,6 +47,41 @@ const wide = (high: number): number[] => [1, 5, F.SPLITTER | 128, 0x80, 0x80, 0x
 /** A kept yard with its pieces' bytes put in place of its own. */
 const withCells = (good: string, bytes: Uint8Array | readonly number[]): string =>
   JSON.stringify({ ...record(good), cells: F.toBase64(Uint8Array.from(bytes)) });
+
+test("packed pieces keep zero-valued numbers and omit false flags", () => {
+  const bare = { tile: 2, kind: F.BELT, dir: 0 };
+  const pieces: KeptPiece[] = [
+    bare,
+    {
+      tile: 9,
+      kind: 17,
+      dir: 2,
+      held: [],
+      out: 0,
+      work: 0,
+      making: 0,
+      turn: 0,
+      recipe: 0,
+      closed: true,
+      fuel: 0,
+      free: true,
+      tint: 0,
+      ways: 0,
+      grade: 2,
+      also: 0,
+      more: 0,
+      mix: 0,
+      clock: { n: 2, d: 3 },
+      carry: 1,
+      shares: 0,
+      dealt: 0,
+    },
+    { tile: 20, kind: F.BELT, dir: 3 },
+  ];
+  const bytes = packKept(pieces);
+  expect(packKept([{ ...bare, closed: false, free: false }, ...pieces.slice(1)])).toEqual(bytes);
+  expect(unpackCells(bytes, 21)).toEqual(pieces);
+});
 
 describe("decode(encode(yard))", () => {
   test("is the same yard, with the same check: new, generated, running, and delivering", () => {
