@@ -2,8 +2,9 @@
  * A member's designs as the page says them (`designs.ts`), against the rules themselves on a yard of
  * their building (`test/factory-yard.ts`): a design is named by what it makes and how fast, with its
  * number only where two are alike; its row is its measurement, its price and the Factories of it that
- * stand; Forget says how many stand before the rules refuse it; a design with no counts yet is being
- * measured; and a refused save's reason is kept for the session until it is put away.
+ * stand; Forget says how many stand before the rules refuse it; a design not yet measured is being
+ * measured, one Leaf's measure refused says why, and one that runs unevenly says how far it was rounded
+ * down, on its row and on its Factory's card.
  */
 import { expect, test } from "bun:test";
 
@@ -11,16 +12,7 @@ import * as F from "@sequoia-leaf/factory";
 import { keep } from "@sequoia-leaf/factory/test/designed.ts";
 
 import { factoryYard } from "../../test/factory-yard.ts";
-import {
-  designName,
-  designRows,
-  designsLit,
-  designsOf,
-  keepRefused,
-  putAwayRefused,
-  refusedSaves,
-  standsSaid,
-} from "./designs.ts";
+import { cutSaid, designName, designRows, designsLit, designsOf, factoryPrint, standsSaid } from "./designs.ts";
 
 test("a design is named by what it makes and how fast, and by its number only where another is named alike", () => {
   const { y, block, gears, coils } = factoryYard();
@@ -66,7 +58,7 @@ test("Forget says how many Factories stand before the press, and the rules refus
 test("designs are offered where the rules let the yard keep them and its dock has the Factory", () => {
   const { y } = factoryYard();
   expect(y.open.designs).not.toBeNull();
-  // Dark: nothing unlocks the Factory in any dock yet.
+  // Dark until the rules unlock the Factory in a dock.
   expect(designsLit(y)).toBe((y.open.kinds[F.BOX] ?? 0) > 0);
   const kinds = Uint8Array.from(y.open.kinds);
   kinds[F.BOX] = 1;
@@ -74,7 +66,7 @@ test("designs are offered where the rules let the yard keep them and its dock ha
   expect(designsLit({ ...y, open: { ...y.open, kinds, designs: null } })).toBe(false);
 });
 
-test("a design with no counts yet is being measured, named by its number; a refused save's reason is kept until put away", () => {
+test("a design not yet measured is being measured, named by its number; one Leaf's measure refused says why", () => {
   const { y, gears } = factoryYard();
   const like = designsOf(y).find((d) => d.id === gears);
   if (!like) throw new Error("no gears");
@@ -89,16 +81,38 @@ test("a design with no counts yet is being measured, named by its number; a refu
     name: "Design 10",
     why: "Gear piles up",
   });
+});
 
-  putAwayRefused();
-  keepRefused("There is nothing here to save");
-  keepRefused("It never settles: no two 12 minutes of it run alike");
-  expect(refusedSaves().map((r) => r.why)).toEqual([
-    "It never settles: no two 12 minutes of it run alike",
-    "There is nothing here to save",
-  ]);
-  putAwayRefused(refusedSaves()[0]?.n);
-  expect(refusedSaves().map((r) => r.why)).toEqual(["There is nothing here to save"]);
-  putAwayRefused();
-  expect(refusedSaves()).toEqual([]);
+test("a design that runs unevenly says how far it was rounded down, on its row and its Factory's card", () => {
+  const { y, gears } = factoryYard();
+  const like = designsOf(y).find((d) => d.id === gears);
+  if (!like) throw new Error("no gears");
+  const gear = F.item("gear");
+  const coil = F.item("coil");
+  expect(cutSaid([])).toBeNull();
+  expect(cutSaid([{ item: gear, a: 1 }])).toBe("Rounded down by 1 an hour: it runs unevenly");
+  expect(
+    cutSaid([
+      { item: gear, a: 8 },
+      { item: coil, a: 8 },
+    ]),
+  ).toBe("Rounded down by 8 an hour each: it runs unevenly");
+  expect(
+    cutSaid([
+      { item: gear, a: 8 },
+      { item: coil, a: 4 },
+    ]),
+  ).toBe("Rounded down an hour: gears by 8, coils by 4: it runs unevenly");
+
+  // The gears design measured as rounded down by 1 an hour: its row carries it, and the card of a Factory of it says it.
+  const cut = F.counts();
+  cut[gear] = 1;
+  const k = y.designs.findIndex((d) => d.id === gears);
+  y.designs[k] = { ...like, made: { ...like.made, cut } };
+  expect(designRows(y).find((r) => r.id === gears)?.cut).toEqual([{ item: gear, a: 1 }]);
+  const stands = F.pieceOf(y, F.at(y, 14, 20));
+  expect(factoryPrint(y, stands)?.said).toBe("Gears, 30 a minute. Rounded down by 1 an hour: it runs unevenly");
+  // One whose design Leaf's measure then refused says why in place of its name.
+  y.designs[k] = { ...like, made: { ...like.made, why: "Nothing comes out of it" } };
+  expect(factoryPrint(y, stands)?.said).toBe("Nothing comes out of it");
 });

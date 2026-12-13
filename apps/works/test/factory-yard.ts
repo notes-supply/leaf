@@ -22,8 +22,6 @@ export const STANDS = {
 } as const;
 /** A free place for one more, with room round it for its ports. */
 export const FREE = [32, 9] as const;
-/** The pylon at the line's far end: alone, a block the rules will not save. */
-export const PYLON = [40, 25] as const;
 
 export function factoryYard(): { y: F.Yard; block: number[]; gears: number; coils: number } {
   const y = designYard();

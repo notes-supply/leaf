@@ -9,8 +9,8 @@
  * lit with `?designs`) at 360, 412, 1440 and 1920 pixels wide: a block marked and saved as a design;
  * the designs listed, one with Factories standing; a Factory in hand with its ports showing, and set
  * down; its card, its Clock, and the cards of one that makes two things and one without power; the
- * row standing in the yard; the cat's answer; and the designs' other two states, a save the rules
- * refused and a design not yet measured. Pictures land in `<out-dir>/<browser>/`.
+ * row standing in the yard; the cat's answer; a design waiting for its measure and one rounded down;
+ * and a save the rules refuse, said over the piece they name. Pictures land in `<out-dir>/<browser>/`.
  */
 import { resolve } from "node:path";
 
@@ -35,9 +35,6 @@ const WIDTHS = [
 ] as const;
 
 const says = (js: string, want: string): Checked => [["eval", js], want];
-/** The designs' card with a save refused and a design not yet measured: its head and its first two rows. */
-const REFUSED =
-  "Designs: 3 of 64 kept || Not saved ; Nothing came out of it in 12 minutes of running. ; Put away || Design 3 ; It cannot be measured without Leaf.";
 const press = (at: string): Step[] => [
   ["tapAt", at],
   ["wait", 200],
@@ -60,9 +57,14 @@ function planAt(w: number, h: number): Checked[] {
     shot("marked"),
     ...press("factory.button('Save as a design')"),
     ["wait", 300],
+    // Saved, it waits for its measure (this page has no Leaf); measured, it is ready; one that runs unevenly says so.
+    says("factory.says().split(' || ')[1]", "Design 3 ; It cannot be measured without Leaf."),
+    shot("measuring"),
+    does("factory.measure()"),
+    does("factory.uneven()"),
     says(
       "factory.says()",
-      "Designs: 3 of 64 kept || Gears, 30 a minute, design 3 ; MakesGear30 /min ; TakesBrick30 /minIngot30 /min ; Block3 by 2Draws4 ; Place43 / ForgetForget? || Coils and bulbs, 540 a minute each ; MakesCoil540 /minBulb540 /min ; TakesIngot540 /minGlass540 /minWire1,620 /min ; Block5 by 9Draws144 ; 1 Factory stands: take it up first. ; Place7,900 / ForgetForget? (off) || Gears, 30 a minute, design 1 ; MakesGear30 /min ; TakesBrick30 /minIngot30 /min ; Block3 by 2Draws4 ; 4 Factories stand: take them up first. ; Place43 / ForgetForget? (off)",
+      "Designs: 3 of 64 kept || Gears, 30 a minute, design 3 ; MakesGear30 /min ; TakesBrick30 /minIngot30 /min ; Block3 by 2Draws4 ; Rounded down by 1 an hour: it runs unevenly. ; Place43 / ForgetForget? || Coils and bulbs, 540 a minute each ; MakesCoil540 /minBulb540 /min ; TakesIngot540 /minGlass540 /minWire1,620 /min ; Block5 by 9Draws144 ; 1 Factory stands: take it up first. ; Place7,900 / ForgetForget? (off) || Gears, 30 a minute, design 1 ; MakesGear30 /min ; TakesBrick30 /minIngot30 /min ; Block3 by 2Draws4 ; 4 Factories stand: take them up first. ; Place43 / ForgetForget? (off)",
     ),
     shot("designs"),
     // Place: a Factory of the newest design in hand, aimed, its ports showing; then set down.
@@ -78,7 +80,7 @@ function planAt(w: number, h: number): Checked[] {
     ["wait", 300],
     says(
       "factory.reads()",
-      "Box ; No power here. Place a pylon near it. ; Draws4 ; MakesGear30 /minTakesBrick30 /minIngot30 /min ; Clock 100% / Rotate / Another / Move / Remove+43",
+      "Factory ; No power here. Place a pylon near it. ; Draws4 ; MakesGear30 /minTakesBrick30 /minIngot30 /min ; Clock 100% / Rotate / Another / Move / Remove+43",
     ),
     shot("card"),
     says("factory.clock()", "to 100 ; no slots ; marks 50, 100"),
@@ -94,14 +96,14 @@ function planAt(w: number, h: number): Checked[] {
     ["wait", 300],
     says(
       "factory.reads()",
-      "Box ; Coils and bulbs, 540 a minute each. ; Draws144 ; HoldsIngot×NGlass×NWire×NMakesCoil540 /minBulb540 /minTakesIngot540 /minGlass540 /minWire1,620 /min ; Clock 100% / Rotate / Another / Move / Remove+7,900",
+      "Factory ; Coils and bulbs, 540 a minute each. ; Draws144 ; HoldsIngot×NGlass×NWire×NMakesCoil540 /minBulb540 /minTakesIngot540 /minGlass540 /minWire1,620 /min ; Clock 100% / Rotate / Another / Move / Remove+7,900",
     ),
     shot("card-two"),
     does(`factory.card("dark", ${touch})`),
     ["wait", 300],
     says(
       "factory.reads()",
-      "Box ; No power here. Place a pylon near it. ; Draws4 ; MakesGear30 /minTakesBrick30 /minIngot30 /min ; Clock 100% / Rotate / Another / Move / Remove+43",
+      "Factory ; No power here. Place a pylon near it. ; Draws4 ; MakesGear30 /minTakesBrick30 /minIngot30 /min ; Clock 100% / Rotate / Another / Move / Remove+43",
     ),
     shot("card-dark"),
     // The row standing in the yard.
@@ -124,19 +126,17 @@ function planAt(w: number, h: number): Checked[] {
     says("factory.said()", "4 Factories stand: take them up first."),
     // The refusal leaves the line.
     ["wait", 2800],
-    // A block the rules will not save: their reason stays on a row of its own. And a design not yet measured.
+    // A piece the rules will not keep in a design: they say why on the line, and over the piece.
     ["move", 2, 2],
     says(
       "factory.unsavable().split(' / ').includes('Save as a design') ? 'offers Save as a design' : 'does not'",
       "offers Save as a design",
     ),
     ...press("factory.button('Save as a design')"),
-    does("factory.unmeasured()"),
+    says("factory.said()", "A design cannot hold a Factory."),
+    says("factory.pointed()", "A design cannot hold a Factory. @ 14, 20"),
     ["wait", 300],
-    says("factory.says().split(' || ').slice(0, 3).join(' || ')", REFUSED),
-    shot("states"),
-    ...press("factory.button('Put away')"),
-    says("factory.says().split(' || ')[1]", "Design 3 ; It cannot be measured without Leaf."),
+    shot("refused"),
     ["wait", 2800],
     does("factory.rest()"),
     ["wait", 300],

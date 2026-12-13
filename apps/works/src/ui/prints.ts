@@ -98,7 +98,7 @@ import { perMinute, whole } from "@sequoia-leaf/kit/say.ts";
 import { clearsAt } from "../belt-line.ts";
 import { shown } from "../clock/ratio.ts";
 import { clockShare, mayClock, percentAt } from "../clock/view.ts";
-import { designRows, designsLit, factoryPrint, refusedSaves } from "../designs/designs.ts";
+import { designRows, designsLit, factoryPrint } from "../designs/designs.ts";
 import { countedAt } from "../grown.ts";
 import { WORKS_KEYS } from "../keymap.ts";
 import { pageOf } from "../kinds/index.ts";
@@ -377,7 +377,6 @@ function designsPrint(): DesignsPrint | null {
   return {
     card: "designs",
     rows,
-    refused: refusedSaves(),
     alone: S.alone,
     most: DESIGNS_MOST,
     asking: rows.find((d) => asking(forgetKey(d.id)))?.id ?? -1,

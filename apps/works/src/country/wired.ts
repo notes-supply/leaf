@@ -1,6 +1,6 @@
 import { clamp, POST, postBox, whole } from "@sequoia-leaf/core";
 import { backTo, ruleNeeds, yardNeeds, yardRule } from "@sequoia-leaf/country";
-import { ITEM_INFO, itemNamed, NONE as NOTHING, yardAt } from "@sequoia-leaf/factory";
+import { ITEM_INFO, itemNamed, KIND_INFO, NONE as NOTHING, pieceOf, yardAt } from "@sequoia-leaf/factory";
 // The country's interface on the Works page, only while Leaf has the world open (hello's `world`) and the painter draws
 // the country (`countryFor`): one view from the yard out to the whole country, presses on it, Leaf's claims, the yard on
 // its home site, the trap's ride and the marks. Shut, `openWorldUi` does nothing and every other function here is a no-op.
@@ -1213,6 +1213,23 @@ export async function openWorldUi(w: World, alone: () => void): Promise<void> {
       y: (at.y - cam.y) * cam.scale + innerHeight / 2,
       scale: TILE * S.view.z,
     };
+  });
+  // For a journey: where a tile of the yard you build in lies on the screen, the camera left as it is; and the own
+  // tiles of the pieces of a kind standing in it, by the kind's name, so a script presses where the page drew them.
+  Reflect.set(globalThis, "worksYardAt", (x: number, y: number): { x: number; y: number } => {
+    const cam = worldCamera();
+    return {
+      x: (place.x + x + 0.5 - cam.x) * cam.scale + innerWidth / 2,
+      y: (place.y + y + 0.5 - cam.y) * cam.scale + innerHeight / 2,
+    };
+  });
+  Reflect.set(globalThis, "worksPieces", (name: string): { x: number; y: number }[] => {
+    const y = S.world;
+    const found: { x: number; y: number }[] = [];
+    for (let i = 0; i < y.kind.length; i++)
+      if (KIND_INFO[y.kind[i] ?? NOTHING]?.name === name && pieceOf(y, i) === i)
+        found.push({ x: i % y.land.w, y: Math.floor(i / y.land.w) });
+    return found;
   });
   // For a review page: `n` tiles of the yard you build in a piece could go on, nearest its depot and apart: on a plot it
   // owns, with nothing on, under or beside them (the eight round each clear too), so a script builds where a player could.

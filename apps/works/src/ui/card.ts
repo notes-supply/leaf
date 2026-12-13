@@ -35,7 +35,6 @@ import { TILE } from "../art/belts.ts";
 import type { Art } from "../art/index.ts";
 import { clearLineAt } from "../belt-line.ts";
 import { type Box, pieceBox } from "../big.ts";
-import { putAwayRefused } from "../designs/designs.ts";
 import { partnerOf } from "../kinds/index.ts";
 import { activeYard } from "../outposts/active.ts";
 import { giveUpHere } from "../outposts/give-up.ts";
@@ -189,7 +188,7 @@ const HANDS: Hands = {
   statusRoom: (x, y) => (room.ref === tileRef(pieceOf(S.world, at(S.world, x, y))) ? room.px : 0),
   clock: clockNode,
   shares: sharesNode,
-  design: { place: placeDesign, forget: (id) => void forgetDesign(id), putAway: putAwayRefused },
+  design: { place: placeDesign, forget: (id) => void forgetDesign(id) },
 };
 
 /** The art the cards are drawn with, once the page has it (`initCard`). */

@@ -6,7 +6,7 @@
 
 import { goalNamed, isFilled, isNode, item, ITEM_INFO, type News, NODES, type Standing } from "@sequoia-leaf/factory";
 import { CREAM, GOLD } from "@sequoia-leaf/kit/palette.ts";
-import { coinsText } from "@sequoia-leaf/kit/say.ts";
+import { coinsText, num } from "@sequoia-leaf/kit/say.ts";
 import { tell } from "@sequoia-leaf/kit/shell.ts";
 import { hash, type Pt } from "@sequoia-leaf/kit/util.ts";
 
@@ -15,6 +15,7 @@ import { TILE } from "./art/belts.ts";
 import { MARGIN } from "./art/ground.ts";
 import { PIPWICK_HAT } from "./art/hats.ts";
 import { handOverAct, handOverDue } from "./auto.ts";
+import { designName, designsLit, designsOf, wasAwaited } from "./designs/designs.ts";
 import { siteGateOf } from "./figure/gate.ts";
 import { burst, sparkle } from "./fx.ts";
 import { layout } from "./layout.ts";
@@ -250,8 +251,23 @@ export function onNews(news: readonly News[]): void {
         "gold",
       );
       callers();
-    }
+    } else if (n.kind === "measured" || n.kind === "unmeasured") measureNews(n);
   }
+}
+
+/** A design's measure landed: one saved on this page is said ready, by its name; one Leaf's measure refused says why. */
+function measureNews(n: Extract<News, { kind: "measured" | "unmeasured" }>): void {
+  const w = S.world;
+  const awaited = wasAwaited(n.design);
+  if (!designsLit(w)) return;
+  if (n.kind === "unmeasured") {
+    yardSfx.no();
+    return feed(`Design ${num(n.design)} does nothing: ${n.why}.`, "coral");
+  }
+  const d = designsOf(w).find((o) => o.id === n.design);
+  if (!awaited || !d) return;
+  yardSfx.ready();
+  feed(`${designName(d, designsOf(w))}: ready in Designs.`, "gold");
 }
 
 /** The two things that take the whole yard, and what has ever come in of each, to notice the first of each. */
