@@ -1,4 +1,5 @@
 /** Your own collection. Empty spaces cost nothing and occupy no tiles. */
+import { whole } from "@sequoia-leaf/core";
 import { sameSign, SHOPS, type ShopSign, type Signs } from "@sequoia-leaf/core/keepers.ts";
 import type { Block, Description } from "@sequoia-leaf/kit/card.ts";
 import { el, pic } from "@sequoia-leaf/kit/dom.ts";
@@ -43,7 +44,7 @@ export function signCard({ signs, names }: SignPrint, hang: SignHands): Descript
   }
   return {
     name: "Depot signs",
-    tag: `${earned.length} / ${names.length * SHOPS.length}`,
+    tag: `${whole(earned.length)} ${earned.length === 1 ? "sign" : "signs"}`,
     brief: "Pick a sign to hang above the door.",
     blocks,
     actions: [

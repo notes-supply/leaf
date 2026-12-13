@@ -534,7 +534,7 @@ body.at-post .c-status .c-said {
   /* Leave both rows of stamp names in view below the two rows of 44px buttons. */
   .c-dock:has(.c-album, .c-work) {
     max-height: 62%;
-    height: min(62%, calc(var(--u) * 260));
+    height: 62%;
   }
   .c-post:has(.c-album, .c-work) {
     gap: var(--k-row-gap);
@@ -544,8 +544,14 @@ body.at-post .c-status .c-said {
     padding-block: var(--k-row-gap);
   }
 }
+.c-body:has(.c-work),
+.c-post:has(.c-work) {
+  flex: 1;
+}
 .c-work {
   display: grid;
+  flex: 1;
+  align-content: space-evenly;
   justify-items: center;
   text-align: center;
   gap: var(--k-row-gap);
@@ -576,7 +582,8 @@ body.at-post .c-status .c-said {
 .c-reward strong {
   display: block;
   color: var(--k-gold);
-  margin-top: var(--k-label-gap);
+  font: var(--f-ui);
+  line-height: 1.05;
 }
 .depot-signs {
   display: grid;

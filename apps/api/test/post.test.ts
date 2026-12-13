@@ -258,13 +258,14 @@ describe("the towns' post", () => {
   });
 });
 
+const answer = async (res: Response) => Schema.decodeUnknownSync(Signs)(await res.json());
+
 describe("the shopkeepers", () => {
   const print = { town: 1, shop: 0 };
   const loaf = { town: 1, shop: 1 };
   const work = { action: "finish", ...print, moves: [0, 1, 2, 2] };
   const bread = { action: "finish", ...loaf, moves: [1, 3] };
   const hang = { action: "hang", ...print };
-  const answer = async (res: Response) => Schema.decodeUnknownSync(Signs)(await res.json());
 
   it("checks the square, the open door and each press, and keeps one sign through two tabs and an account link", async () => {
     const { leaf, clock, send, job, ride, deliver, signs, link } = await open();

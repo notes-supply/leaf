@@ -60,6 +60,7 @@ export function shopsAt(marks: number, plots: number): number {
 
 /** A player can experiment and start over. Leaf checks the actual presses, never a claimed result. */
 export const MOST_MOVES = 96;
+const hour = (n: number) => ((n + 11) % 12) + 1;
 const weights = [1, 2, 4, 8];
 const lamps = [0, 1, 2, 3, 4];
 const primary = ["Red", "Blue", "Yellow"];
@@ -88,7 +89,6 @@ export function keeperJob({ town, shop }: ShopSign, moves: readonly number[]) {
     }
     case "clocks": {
       if (!fits(3)) return null;
-      const hour = (n: number) => ((n + 11) % 12) + 1;
       const want = 3 + 3 * (town % 4);
       const both = 3 * uses(1);
       const left = hour(want + 8 - (town % 3) + both + uses(0));

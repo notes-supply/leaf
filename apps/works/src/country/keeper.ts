@@ -66,7 +66,9 @@ function sound(job: KeeperJob, key: number) {
     case "song":
       sfx.pluck([0, 2, 3, 4][key] ?? 0);
       break;
-    default:
+    case "dye":
+    case "trees":
+    case "cone":
       sfx.pop();
   }
 }

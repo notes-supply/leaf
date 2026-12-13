@@ -416,9 +416,11 @@ async function keepers(j: Journey): Promise<void> {
 }
 
 async function signs(j: Journey): Promise<void> {
-  const p = await j.point('(({x,y})=>win.worksYardAt(x+1,y+1))(win.worksPieces("Depot")[0])');
+  const p = await j.point('(({x,y})=>win.worksYardAt(x,y))(win.worksPieces("Depot")[0])');
   await j.picture("loaf-at-home");
   await j.input("tap", p.x, p.y);
+  await j.until("depot open", button("Items", ".k-info.pinned button"));
+  await j.picture("depot-actions");
   await j.press("Signs", button("Signs", ".k-info.pinned button"));
   const home = (what: string) => button("Saltby " + what, ".depot-signs [aria-pressed=true]");
   await j.until(
