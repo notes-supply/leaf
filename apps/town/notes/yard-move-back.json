@@ -1,0 +1,9 @@
+{
+  "id": "yard-move-back",
+  "at": "2026-12-13T10:39Z",
+  "title": "moving your yard back works now",
+  "lines": [
+    "moving a yard and then moving it back used to grow its land a little each time. big yards could end up with \"This site has no room for your yard\" at the site they just left.",
+    "a moved yard now keeps its tiles, and plots for sale stay close to their size. going back fits where you stood."
+  ]
+}

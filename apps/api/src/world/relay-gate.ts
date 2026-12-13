@@ -319,7 +319,8 @@ const offered = (y: F.Yard): F.Plotted[] =>
 
 /**
  * Each plot `before` could buy, was clearing or had cleared (12-11, the lead): carried whole to `after`, for sale there
- * at the same Coin, with no fewer tiles and no less of each thing that lay in it. Found by its name; else, for a land
+ * at the same Coin, with no fewer tiles than it had or counts (`Plotted.tiles`), whichever is less, and no less of each
+ * thing that lay in it. Found by its name; else, for a land
  * made new (a yard that built nothing but its depot takes a new yard's first land), a plot of it at the same price that
  * holds as much, each once.
  */
@@ -333,7 +334,8 @@ export function offersOf(before: F.Yard, after: F.Yard): Offers {
     }
     const [had, has] = [heldIn(before, p.plot), heldIn(after, q.plot)];
     if (F.plotPrice(after, q.plot) !== F.plotPrice(before, p.plot)) out.price++;
-    if (has.tiles < had.tiles) out.smaller++;
+    // Held to the tiles it counts (13-12, the lead): it may come back toward them, never below them.
+    if (has.tiles < Math.min(had.tiles, p.tiles)) out.smaller++;
     if (!atLeast(had.things, has.things)) out.fewer++;
   }
   return out;

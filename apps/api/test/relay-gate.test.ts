@@ -236,3 +236,49 @@ describe("a yard laid again keeps what its land counts for (12-12: bare land at 
     expect(new Set(worth).size).toBe(1);
   }, 240_000);
 });
+
+describe("a yard moved and moved back fits where it stood (13-12: a carried plot keeps its tiles, at most a tenth more)", () => {
+  it("A to B to A: every move lays and loses nothing, its land and each plot it could buy held to the tiles they count", () => {
+    // 13-12: a member's large yard moved and found the home it had left saying it had no room for it.
+    const before = staged("large");
+    for (const p of before.land.plots) if (p.ring <= 3 && !before.plots.includes(p.plot)) before.plots.push(p.plot);
+    const ground = worldGround(world.size);
+    const home = (id: number) => {
+      const site = world.sites.find((s) => s.id === id);
+      if (site === undefined) throw new Error(`no site ${id}`);
+      return { ground, site, place: world.sites.indexOf(site) };
+    };
+    const counted = (y: F.Yard): { owned: number; offers: { tiles: number; area: number }[] } => {
+      const count = new Map<number, number>();
+      for (const q of y.land.plot) if (q !== F.NONE) count.set(q, (count.get(q) ?? 0) + 1);
+      const owned = y.plots.reduce((n, p) => n + (count.get(p) ?? 0), 0);
+      // Each plot it could buy carried on (`n-`): its tiles laid, and the tiles it counts (`Plotted.tiles`).
+      const offers = y.land.plots.flatMap((p) =>
+        p.id.startsWith("n-") && !y.plots.includes(p.plot) ? [{ tiles: count.get(p.plot) ?? 0, area: p.tiles }] : [],
+      );
+      return { owned, offers };
+    };
+    // What its plots count: the guild land's plots it owns, at their tiles.
+    const owns = before.plots.reduce((n, p) => n + (before.land.plots[p]?.tiles ?? 0), 0);
+    let [text, bodies] = [F.encode(before), new Map<string, string>()];
+    let was = before;
+    for (const id of [0, 201, 0]) {
+      const at = home(id);
+      const made = bodies.size === 0 ? relaid(at, text, bodies) : placing(ground, at.site, at.place, text, bodies);
+      if ("refused" in made) throw new Error(`site ${id}: ${made.why}`);
+      bodies = new Map([[made.record.id, made.record.body]]);
+      text = made.text;
+      const y = F.decode(text, landsOf(text, bodies));
+      if (y === null) throw new Error("does not read back");
+      expect(gateOf(was, y).lost).toEqual([]);
+      // Never fewer tiles than it owned, never more than a tenth past what its plots count (or than it owned).
+      const [had, now] = [counted(was).owned, counted(y)];
+      expect(now.owned).toBeGreaterThanOrEqual(had);
+      expect(now.owned).toBeLessThanOrEqual(Math.max(had, Math.floor(owns * 1.1)));
+      // The plots it could buy, all told, at most a tenth past what they count.
+      const [laid, count] = now.offers.reduce(([l, c], o) => [l + o.tiles, c + o.area], [0, 0]);
+      expect(laid).toBeLessThanOrEqual(Math.floor(count * 1.1));
+      was = y;
+    }
+  }, 300_000);
+});

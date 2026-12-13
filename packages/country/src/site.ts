@@ -408,6 +408,192 @@ function sway(x: number, y: number, salt: number): number {
   return top + (at(0, 1) + (at(1, 1) - at(0, 1)) * sx - top) * sy;
 }
 
+/** The most a re-laid yard's owned land, and each plot it could buy, may come to, for the tiles they count (`heldTo`, `heldOffers`). */
+const OWN_MOST = 1.1;
+
+/**
+ * Each plot a re-laid yard could buy (places `from` to `to` on `parts.plot`) held to at most `OWN_MOST` times the tiles it
+ * counts (`area`, 13-12, the lead): its tiles furthest from the yard's land go to a natural plot past it that they touch,
+ * else to another plot it could buy still short of its own most, never one holding anything (a thing in the ground,
+ * water, a redwood) and never one whose going would part it.
+ */
+function heldOffers(g: SiteGround, parts: LandParts, from: number, to: number): void {
+  const { plot } = parts;
+  const near = new Int32Array(4);
+  const count = new Map<number, number>();
+  for (const q of plot) if (q !== NONE) count.set(q, (count.get(q) ?? 0) + 1);
+  const mostOf = (q: number): number => {
+    const area = parts.plots[q]?.area;
+    return area === undefined ? Infinity : Math.floor(area * OWN_MOST);
+  };
+  for (let pass = 0; pass < 3; pass++)
+    for (let q = from; q < to; q++) {
+      const most = mostOf(q);
+      if ((count.get(q) ?? 0) <= most) continue;
+      shed(q, most);
+    }
+  function shed(q: number, most: number): void {
+    const tiles: number[] = [];
+    for (let i = 0; i < plot.length; i++) if (plot[i] === q) tiles.push(i);
+    // Steps from its tiles beside the yard's land, through its own.
+    const far = new Int32Array(plot.length).fill(-1);
+    const todo = tiles.filter((i) => besideOf(i, g.w, g.h, near).some((j) => j >= 0 && (plot[j] ?? NONE) < from));
+    for (const i of todo) far[i] = 0;
+    for (let k = 0; k < todo.length; k++)
+      for (const j of besideOf(todo[k] ?? 0, g.w, g.h, near))
+        if (j >= 0 && plot[j] === q && far[j] === -1) {
+          far[j] = (far[todo[k] ?? 0] ?? 0) + 1;
+          todo.push(j);
+        }
+    const holds = (i: number): boolean =>
+      (parts.deposit[i] ?? NONE) !== NONE || parts.water[i] === 1 || parts.trunk[i] === 1;
+    for (const i of tiles.toSorted((a, z) => (far[z] ?? 0) - (far[a] ?? 0) || z - a)) {
+      if ((count.get(q) ?? 0) <= most) break;
+      // Nor one beside a thing it holds: the ground a gatherer there is worked from.
+      if (holds(i) || besideOf(i, g.w, g.h, near).some((j) => j >= 0 && holds(j)) || partsOf(g, plot, q, i)) continue;
+      // A natural plot it touches first (by how much), else a plot it could buy with room left.
+      const by = new Map<number, number>();
+      for (const j of besideOf(i, g.w, g.h, near)) {
+        const p = j < 0 ? NONE : (plot[j] ?? NONE);
+        const room = p >= to || (p >= from && p !== q && (count.get(p) ?? 0) < mostOf(p));
+        if (p !== NONE && room) by.set(p, (by.get(p) ?? 0) + (p >= to ? 8 : 1));
+      }
+      const into = [...by].toSorted((a, z) => z[1] - a[1] || a[0] - z[0])[0]?.[0];
+      if (into === undefined) continue;
+      plot[i] = into;
+      count.set(q, (count.get(q) ?? 0) - 1);
+      count.set(into, (count.get(into) ?? 0) + 1);
+    }
+  }
+}
+
+/**
+ * A re-laid yard's owned land (places below `owns` on `parts.plot`) held to at most `most` tiles once its land is made,
+ * the hollows it closes in given it: its tiles furthest from what it keeps (`kept`) go to the plot past it they touch most,
+ * never one holding anything, one it keeps, or one whose going would part its plot.
+ */
+function heldOwned(g: SiteGround, parts: LandParts, owns: number, to: number, kept: Uint8Array, most: number): void {
+  const { plot } = parts;
+  const near = new Int32Array(4);
+  const count = new Map<number, number>();
+  for (const q of plot) if (q !== NONE) count.set(q, (count.get(q) ?? 0) + 1);
+  // A plot it could buy takes a tile only while under its own most (`heldOffers`); a natural plot past them, always.
+  const room = (p: number): boolean => {
+    const area = parts.plots[p]?.area;
+    return p >= to || area === undefined || (count.get(p) ?? 0) < Math.floor(area * OWN_MOST);
+  };
+  let have = 0;
+  for (const q of plot) if (q !== NONE && q < owns) have++;
+  if (have <= most) return;
+  const far = new Int32Array(plot.length).fill(-1);
+  const todo: number[] = [];
+  for (let i = 0; i < plot.length; i++)
+    if (kept[i] === 1 && (plot[i] ?? NONE) < owns) {
+      far[i] = 0;
+      todo.push(i);
+    }
+  for (let k = 0; k < todo.length; k++)
+    for (const j of besideOf(todo[k] ?? 0, g.w, g.h, near))
+      if (j >= 0 && (plot[j] ?? NONE) < owns && far[j] === -1) {
+        far[j] = (far[todo[k] ?? 0] ?? 0) + 1;
+        todo.push(j);
+      }
+  const holds = (i: number): boolean =>
+    (parts.deposit[i] ?? NONE) !== NONE || parts.water[i] === 1 || parts.trunk[i] === 1;
+  for (const i of todo.filter((t) => kept[t] !== 1).toSorted((a, z) => (far[z] ?? 0) - (far[a] ?? 0) || z - a)) {
+    if (have <= most) break;
+    const q = plot[i] ?? NONE;
+    // Nor one beside a thing it holds, nor one a plot it could buy meets its land by.
+    const beside = besideOf(i, g.w, g.h, near);
+    const meets = beside.some((j) => j >= 0 && (holds(j) || ((plot[j] ?? NONE) >= owns && (plot[j] ?? NONE) < to)));
+    if (holds(i) || meets || partsOf(g, plot, q, i)) continue;
+    const by = new Map<number, number>();
+    for (const j of besideOf(i, g.w, g.h, near)) {
+      const p = j < 0 ? NONE : (plot[j] ?? NONE);
+      if (p !== NONE && p >= owns && room(p)) by.set(p, (by.get(p) ?? 0) + (p >= to ? 8 : 1));
+    }
+    const into = [...by].toSorted((a, z) => z[1] - a[1] || a[0] - z[0])[0]?.[0];
+    if (into === undefined) continue;
+    plot[i] = into;
+    count.set(into, (count.get(into) ?? 0) + 1);
+    have--;
+  }
+}
+
+/** Whether taking tile `i` from plot `q` would part the tiles of `q` round it: more than one run of them among its eight. */
+function partsOf(g: SiteGround, plot: Uint8Array, q: number, i: number): boolean {
+  const [x, y] = [i % g.w, Math.floor(i / g.w)];
+  const ring = [
+    [-1, -1],
+    [0, -1],
+    [1, -1],
+    [1, 0],
+    [1, 1],
+    [0, 1],
+    [-1, 1],
+    [-1, 0],
+  ] as const;
+  const at = ring.map(([ex, ey]) => {
+    const [a, c] = [x + ex, y + ey];
+    return a >= 0 && c >= 0 && a < g.w && c < g.h && plot[c * g.w + a] === q;
+  });
+  let runs = 0;
+  for (let k = 0; k < 8; k++) if (at[k] && !at[(k + 7) % 8]) runs++;
+  return runs > 1;
+}
+
+/**
+ * Takes `own` back to at most `most` tiles: the tiles furthest from what it keeps (`kept`, across and down through what
+ * it owns) first, so lobes go from their tips, and never one whose going would part the tiles round it, so its land stays
+ * in as many pieces as it was. What it keeps is never taken.
+ */
+function heldTo(g: SiteGround, own: Uint8Array, kept: Uint8Array, most: number): void {
+  let have = own.reduce((n, v) => n + v, 0);
+  if (have <= most) return;
+  const far = new Int32Array(g.w * g.h).fill(-1);
+  const todo: number[] = [];
+  for (let i = 0; i < own.length; i++)
+    if (own[i] === 1 && kept[i] === 1) {
+      far[i] = 0;
+      todo.push(i);
+    }
+  const near = new Int32Array(4);
+  for (let k = 0; k < todo.length; k++)
+    for (const j of besideOf(todo[k] ?? 0, g.w, g.h, near))
+      if (j >= 0 && own[j] === 1 && far[j] === -1) {
+        far[j] = (far[todo[k] ?? 0] ?? 0) + 1;
+        todo.push(j);
+      }
+  // Round a tile, its eight neighbours in order: owned runs among them more than one, and taking it would part them.
+  const ring = [
+    [-1, -1],
+    [0, -1],
+    [1, -1],
+    [1, 0],
+    [1, 1],
+    [0, 1],
+    [-1, 1],
+    [-1, 0],
+  ] as const;
+  const parts = (i: number): boolean => {
+    const [x, y] = [i % g.w, Math.floor(i / g.w)];
+    const at = ring.map(([ex, ey]) => {
+      const [a, c] = [x + ex, y + ey];
+      return a >= 0 && c >= 0 && a < g.w && c < g.h && own[c * g.w + a] === 1;
+    });
+    let runs = 0;
+    for (let k = 0; k < 8; k++) if (at[k] === true && at[(k + 7) % 8] !== true) runs++;
+    return runs > 1;
+  };
+  const order = todo.filter((i) => kept[i] !== 1).toSorted((a, z) => (far[z] ?? 0) - (far[a] ?? 0) || z - a);
+  for (const i of order) {
+    if (have <= most) break;
+    if (parts(i)) continue;
+    own[i] = 0;
+    have--;
+  }
+}
+
 /**
  * Grows `own` over the site's outline until it holds `want` tiles: always the free tile it reaches cheapest, a step
  * costing more where the land sways in, so it grows in lobes along the land rather than as a ring, and its front swells
@@ -523,12 +709,18 @@ function relaidParts(g: SiteGround, rule: SiteRule, b: Built): HomeParts {
     on.trunk[j] = b.trunk[i] ?? 0;
   }
   const kept = own.slice();
+  // Never fewer tiles than it owns, and no more than `OWN_MOST` times what its plots count (`area`, carried unchanged from
+  // land to land), or than it owns where that is more already (13-12, the lead): a yard laid again never grows past where
+  // it stood, so it fits again where it stood, and never gives up land it had.
+  const counted = b.plots.reduce((n, p) => n + (p.owned ? p.tiles : 0), 0);
+  const most = Math.max(b.owned, Math.floor(counted * OWN_MOST));
   // Its edge grown out unevenly and rounded, so the land kept round what it built is no box.
   roundedOut(g, on, own, salt);
   growOwn(g, on, own, b.owned, salt);
   bumped(g, on, own, salt);
   // Its owned land in no more pieces than it was (12-12, the lead): pieces apart joined by the shortest way over the site.
   joinedUp(g, on, own, b.pieces);
+  heldTo(g, own, kept, most);
   const carried = new Uint8Array(g.w * g.h);
   const depot: [number, number] = [b.depot[0] + dx, b.depot[1] + dy];
   const ours = ownPlotsOn(g, on, own, b, [dx, dy], salt);
@@ -682,6 +874,8 @@ function relaidParts(g: SiteGround, rule: SiteRule, b: Built): HomeParts {
     const to = most(theirs) ?? most(ours0);
     if (closed && to !== undefined) for (const t of piece) plot[t] = to;
   }
+  heldOffers(g, parts, ours.length, ours.length + crown.offers.length);
+  heldOwned(g, parts, ours.length, ours.length + crown.offers.length, kept, most);
   if (
     moatOf(parts.plot, g.w, g.h, NONE, mine) > LOOK.moat ||
     pocketsOf(parts.plot, parts.water, g.w, g.h, NONE, round, g.inside) > 0
@@ -1943,6 +2137,14 @@ function crownOn(
   for (const tiles of regionOf) tiles.sort((a, z) => keyOf(a) - keyOf(z) || a - z);
   const claim = new Int32Array(n).fill(-1);
   const tilesOf: number[][] = fronts.map(() => []);
+  /**
+   * Whether a field is a plot it could buy already at `OWN_MOST` times its tiles (13-12, the lead): it takes no more, so
+   * a plot carried from land to land keeps its tiles, never fewer and at most a tenth more.
+   */
+  const full = (c: number): boolean => {
+    const f = fronts[c];
+    return f !== undefined && f.k >= 0 && (tilesOf[c]?.length ?? 0) >= Math.floor(f.tiles * OWN_MOST);
+  };
   const take = (c: number, t: number): void => {
     const was = claim[t] ?? -1;
     if (was >= 0 && was !== c) tilesOf[was] = (tilesOf[was] ?? []).filter((u) => u !== t);
@@ -2062,7 +2264,7 @@ function crownOn(
     for (const t of piece)
       for (const j of besideOf(t, g.w, g.h, near)) {
         const o = j < 0 ? -1 : owned(j) ? -2 : (claim[j] ?? -1);
-        if (o !== c && o !== -1) by.set(o, (by.get(o) ?? 0) + 1);
+        if (o !== c && o !== -1 && !full(o)) by.set(o, (by.get(o) ?? 0) + 1);
       }
     const to = [...by].toSorted((a, z) => z[1] - a[1] || a[0] - z[0])[0]?.[0] ?? -1;
     const gone = new Set(piece);
@@ -2172,7 +2374,8 @@ function crownOn(
       if (claim[i] !== -1) continue;
       const count = new Map<number, number>();
       for (const j of besideOf(i, g.w, g.h, by))
-        if (j >= 0 && (claim[j] ?? -1) >= 0) count.set(claim[j] ?? 0, (count.get(claim[j] ?? 0) ?? 0) + 1);
+        if (j >= 0 && (claim[j] ?? -1) >= 0 && !full(claim[j] ?? 0))
+          count.set(claim[j] ?? 0, (count.get(claim[j] ?? 0) ?? 0) + 1);
       const to = [...count].toSorted((a, z) => z[1] - a[1] || a[0] - z[0])[0]?.[0];
       if (to === undefined) continue;
       take(to, i);
