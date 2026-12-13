@@ -68,6 +68,63 @@ async function belt(j: Journey): Promise<void> {
   await j.until("piece removed", `!(${remove})`);
 }
 
+/** Two independent lines leave a gap between them. The third, to the mill, goes over one. */
+function crossing(y: F.Yard): void {
+  const [x, z] = y.land.depot;
+  function lay(dx: number, dy: number, k: F.Kind, dir: F.Dir): void {
+    const build = F.build(y, k, x + dx, z + dy, dir, Infinity);
+    if (!build.ok) throw Error(build.why);
+  }
+  for (const dx of [-1, 1]) {
+    lay(dx, 4, F.CRATE, 3);
+    const r = F.holderOf(y, F.at(y, x + dx, z + 4));
+    for (let n = 0; n < 80; n++) F.put(y.holders, r, dx < 0 ? F.DEADFALL : F.item("ingot"));
+    lay(dx, 3, F.BELT, 3);
+    lay(dx, 2, F.BELT, 3);
+  }
+  lay(2, 3, F.MILL, 3);
+  lay(2, 2, F.BELT, 3);
+  lay(2, 1, F.BELT, 2);
+}
+
+async function leapfrog(j: Journey): Promise<void> {
+  const at = await j.point(`(({x,y,w,h})=>win.worksScreenAt(x+w/2,y+h/2+3))(${box})`);
+  await j.press("Leapfrog");
+  await j.input("move", at.x, at.y);
+  await Bun.sleep(200);
+  await j.picture("leapfrog-aim");
+  await j.input("tap", at.x, at.y);
+  await j.until("spring placed", button("Undo: Leapfrog"));
+  await j.input("key", "Escape");
+  await j.input("tap", at.x, at.y);
+  await j.until("taking deadfall from the passing belt", 'document.body.innerText.includes("Hopping deadfall")');
+  await Bun.sleep(320);
+  await j.picture("leapfrog");
+  await j.input("key", "Escape");
+  if (process.env.LEAF_JOURNEY_PICTURES) {
+    await j.input("move", at.x - 400, at.y);
+    for (let i = 0; i < 5; i++) {
+      await j.picture(`leapfrog-flight-${i}`);
+      await Bun.sleep(125);
+    }
+    const frames = await j.read(
+      `new Promise(resolve=>{
+      const intervals=[];
+      let last=0;
+      function frame(t){
+        if(last) intervals.push(t-last);
+        last=t;
+        if(intervals.length<90)win.requestAnimationFrame(frame);
+        else resolve({fps:Math.round(90000/intervals.reduce((a,b)=>a+b)),p95:intervals.sort((a,b)=>a-b)[85]});
+      }
+      win.requestAnimationFrame(frame);
+    })`,
+      6000,
+    );
+    console.log("Leapfrog frames", frames);
+  }
+}
+
 async function map(j: Journey, n = false): Promise<void> {
   if (n) await j.input("key", "n");
   else await j.press("Map");
@@ -195,6 +252,7 @@ export async function visit(j: Journey): Promise<void> {
   if (!process.env.LEAF_JOURNEY_HOME)
     await j.rows([
       ["Place a belt, open its card and remove it", () => belt(j)],
+      ["Feed a mill over a second belt with a Leapfrog", () => leapfrog(j)],
       ["Map", () => map(j)],
       ["Every step of the wheel", () => zoom(j)],
       ["Drag to four corners from home", () => corners(j)],
@@ -225,6 +283,7 @@ if (import.meta.main) {
   const { base, stop } = await serve(repo, site, "/play/town/", [], true);
   try {
     const yard = F.create({ tier: 7, seed: 3 });
+    crossing(yard);
     await stage(base, "works", [{ text: F.encode(yard) }]);
     await placeHome(base, world, yard);
     await stage(base, "town", [{ coins: 1_000_000 }]);

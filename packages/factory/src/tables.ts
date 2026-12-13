@@ -97,6 +97,7 @@ export const LOADING = kind("loading");
 export const CARTDOCK = kind("cartdock");
 export const UNPACKER = kind("unpacker");
 export const BOX = kind("box");
+export const LEAPFROG = kind("leapfrog");
 export const STUDY = kind("study");
 export const STOP = kind("stop");
 export const BREAKER = kind("breaker");

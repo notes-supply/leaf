@@ -212,6 +212,8 @@ export interface Wire {
   readonly paced: Paced;
   /** For each tile, the sides it takes things in from, a bit each (`sidesTaken`). */
   readonly taken: Uint8Array;
+  /** Directions to powered Leapfrogs picking from each belt, or null without taps. */
+  readonly taps: Uint8Array | null;
   /** For each kind of machine, the recipes it may make (`recipesFor`): all a machine reads of what is unlocked. */
   readonly recipes: readonly (readonly Recipe[])[];
   /** Bitset (`(ITEM_COUNT + 7) >> 3` bytes per kind) where bit `out` is 1 if kind `k` may make output `out`. */

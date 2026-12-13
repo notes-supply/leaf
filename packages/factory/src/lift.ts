@@ -19,13 +19,14 @@ import {
   goal,
   type Item,
   ITEM_COUNT,
+  LEAPFROG,
   NONE,
   type Open,
   openOf,
   RECIPE,
   SPANS,
 } from "./tables.ts";
-import { at, otherMouth } from "./tiles.ts";
+import { ahead, at, otherMouth } from "./tiles.ts";
 import { nextOf, portTo, sendsOf, takes, wants, wayOut, waysOf, wireOf } from "./wire.ts";
 import { changed, held, holderOf, type Holders, place, type Yard } from "./yard.ts";
 /**
@@ -106,6 +107,13 @@ function reached(y: Yard, from: number, ours: ReadonlySet<number>, n: Item | nul
     const k = y.kind[i] ?? NONE;
     if (k === NONE || seen.has(i) || ours.has(i)) continue;
     seen.add(i);
+    if (k === LEAPFROG) {
+      const o = nextOf(y, i);
+      if (o >= 0 && takes(y, o, ahead(y, i))) next.push(o);
+      continue;
+    }
+    const taps = wireOf(y).taps?.[i] ?? 0;
+    for (let d = 0; taps >> d !== 0; d++) if (taps & (1 << d)) next.push(toward(y.land, i, d));
     if (CARRIES[k] !== 1) {
       if (n === null || wants(y, i, n)) found.push(i);
       continue;

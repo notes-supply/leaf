@@ -24,6 +24,7 @@ import { house } from "./house.ts";
 import { joiner } from "./joiner.ts";
 import type { KindPage } from "./kind.ts";
 import { launchpad } from "./launchpad.ts";
+import { leapfrog } from "./leapfrog.ts";
 import { loading } from "./loading.ts";
 import { mill } from "./mill.ts";
 import { powerhouse } from "./powerhouse.ts";
@@ -72,6 +73,7 @@ export const PAGES: Readonly<Record<KindName, KindPage>> = {
   cartdock,
   unpacker,
   box,
+  leapfrog,
 };
 
 /** Each kind's page module, by the kind's number. */

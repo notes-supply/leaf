@@ -24,6 +24,7 @@ import { joiner } from "./joiner.ts";
 import { gradeKept, tintKept } from "./kept.ts";
 import type { Hooks, KindDef } from "./kind.ts";
 import { launchpad } from "./launchpad.ts";
+import { leapfrog } from "./leapfrog.ts";
 import { loading } from "./loading.ts";
 import { mill } from "./mill.ts";
 import { powerhouse } from "./powerhouse.ts";
@@ -72,6 +73,7 @@ export const KIND_DEFS = [
   cartdock,
   unpacker,
   box,
+  leapfrog,
 ] as const satisfies readonly KindDef[];
 export type KindName = (typeof KIND_DEFS)[number]["name"];
 

@@ -143,6 +143,8 @@ export interface Kit {
   readonly stepTunnel: typeof Wire.stepTunnelOf;
   /** Whether it is the turn of a tunnel's far mouth's way in `slot` (0 the tunnel, 1 its left, 2 its right), with wide mouths (`transport/tunnel.ts`). */
   readonly farOnTurn: (y: Yard, far: number, slot: number, wire: Yards.Wire) => boolean;
+  readonly pluck: typeof Wire.pluck;
+  readonly landHop: typeof Wire.landHop;
   readonly sendOut: typeof Wire.sendOut;
   readonly sendPort: typeof Wire.sendPort;
   readonly sendHeld: typeof Wire.sendHeld;

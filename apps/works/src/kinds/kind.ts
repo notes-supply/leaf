@@ -78,6 +78,7 @@ export interface Drawn {
   work: number;
   t: number;
   pace: number;
+  lead: number;
   seenX: number;
   seenY: number;
   mem: Remembered;

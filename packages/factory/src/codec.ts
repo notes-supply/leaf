@@ -67,6 +67,7 @@ import {
   needsCrateSizes,
   needsFrontInputs,
   needsGoods,
+  needsLeapfrog,
   needsMouths,
   needsMouthWays,
   needsShares,
@@ -286,10 +287,11 @@ export const SPANNED = 36;
 /**
  * 37: a player with a Study that takes any goods, not folios alone (`Holders.goods`, `needsGoods`), in the home or an
  * outpost, kept as version 36 keeps a state, the Study with its switch on. A Leaf of version 36 would let it take
- * folios alone; it leaves this state as a newer Leaf's. Every other state is kept as before. The newest version this
- * Leaf writes and reads.
+ * folios alone; it leaves this state as a newer Leaf's. Every other state is kept as before.
  */
 export const GOODS_STUDIED = 37;
+/** Version 38 keeps a Leapfrog. Older readers must leave even a design with one alone. */
+export const HOPPING = 38;
 /** Whether a state is kept as version 27 keeps one: its stores of power in thousandths (`CLOCKED`, `TOWN_BUILT`, `SHARES_KEPT`). */
 const inThousandths = (v: unknown): boolean =>
   v === CLOCKED ||
@@ -302,7 +304,8 @@ const inThousandths = (v: unknown): boolean =>
   v === EVERY_SIDE ||
   v === LANDING ||
   v === SPANNED ||
-  v === GOODS_STUDIED;
+  v === GOODS_STUDIED ||
+  v === HOPPING;
 /** The highest grade a Leaf of version 12 builds: a yard keeping one past it is kept as `FOURTH`. */
 const GRADE_AT_12 = 3;
 /** 10: a kind past 15 kept anywhere. It still reads; nothing keeps a yard as it now. */
@@ -369,35 +372,38 @@ export function encode(y: Yard, keep: Keep = {}): string {
   const boxed = printed || y.boxes.size > 0 || y.outposts.some((o) => o.boxes.size > 0);
   const designed = boxed || y.designsMade > 0;
   const queued = designed || keepsQueue(y) || y.outposts.some(keepsQueue);
-  const studied = needsGoods(y);
+  const hopping = needsLeapfrog(y);
+  const studied = hopping || needsGoods(y);
   const shared = studied || queued || needsShares(y);
   const built = y.built.length > 0;
   const frontInputs = needsFrontInputs(y);
   const clocked = frontInputs || shared || built || needsClocks(y);
   const rec = record(y, keep, pieces, clocked);
-  const v = studied
-    ? GOODS_STUDIED
-    : spanned
-      ? SPANNED
-      : landing
-        ? LANDING
-        : frontInputs
-          ? EVERY_SIDE
-          : printed
-            ? PRINT_BOXES
-            : boxed
-              ? BOXES
-              : designed
-                ? DESIGNS
-                : queued
-                  ? QUEUED
-                  : shared
-                    ? SHARES_KEPT
-                    : built
-                      ? TOWN_BUILT
-                      : clocked
-                        ? CLOCKED
-                        : versionFor(y, rec, pieces);
+  const v = hopping
+    ? HOPPING
+    : studied
+      ? GOODS_STUDIED
+      : spanned
+        ? SPANNED
+        : landing
+          ? LANDING
+          : frontInputs
+            ? EVERY_SIDE
+            : printed
+              ? PRINT_BOXES
+              : boxed
+                ? BOXES
+                : designed
+                  ? DESIGNS
+                  : queued
+                    ? QUEUED
+                    : shared
+                      ? SHARES_KEPT
+                      : built
+                        ? TOWN_BUILT
+                        : clocked
+                          ? CLOCKED
+                          : versionFor(y, rec, pieces);
   return JSON.stringify({ v, ...rec });
 }
 
@@ -627,6 +633,7 @@ function firstPiece(v: unknown): KeptPiece | null {
 
 /** The versions this one reads as its own. */
 const READS: ReadonlySet<unknown> = new Set([
+  HOPPING,
   GOODS_STUDIED,
   SPANNED,
   LANDING,

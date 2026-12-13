@@ -5,7 +5,7 @@
  */
 import { RULES } from "../kinds/list.ts";
 import { outsOf, OWN, pieceOf } from "../sizes.ts";
-import { ACROSS, BELT, CARRIES, CARRY, NONE, SORTER, SPANS, SPLITTER, WAYS } from "../tables.ts";
+import { ACROSS, BELT, CARRIES, CARRY, LEAPFROG, NONE, SORTER, SPANS, SPLITTER, WAYS } from "../tables.ts";
 import { ahead, farMouth, farOut, otherMouth } from "../tiles.ts";
 import { type TileList, tunnelOf, type Yard } from "../yard.ts";
 import { mergeSide, mergeSource } from "./pull.ts";
@@ -68,7 +68,7 @@ function countPieceInputs(y: Yard, i: number, k: number, taken: Uint8Array, ins:
     return;
   }
   if (SPANS[k] === 1 && (y.span[i] ?? 0) > 0) return;
-  bumpInput(y, taken, ins, i, del.nextOf(y, i));
+  bumpInput(y, taken, ins, k === LEAPFROG ? ahead(y, i) : i, del.nextOf(y, i));
 }
 
 /** Counts how many handing pieces feed each tile `to` on a side `to` takes from, and on which sides. */
@@ -182,7 +182,12 @@ function emptyTransport(y: Yard, del: Delivery): CompiledTransport {
   };
 }
 
-function linkBelts(y: Yard, taken: Uint8Array, inCount: Uint8Array): { next: Int32Array; prev: Int32Array } {
+function linkBelts(
+  y: Yard,
+  taken: Uint8Array,
+  inCount: Uint8Array,
+  taps: Uint8Array | null,
+): { next: Int32Array; prev: Int32Array } {
   const n = y.kind.length;
   const next = new Int32Array(n).fill(-1);
   const prev = new Int32Array(n).fill(-1);
@@ -192,6 +197,9 @@ function linkBelts(y: Yard, taken: Uint8Array, inCount: Uint8Array): { next: Int
     if (to < 0 || to === i || y.kind[to] !== BELT) continue;
     const side = ((y.dir[i] ?? 0) + 2) & 3;
     if ((((taken[to] ?? 0) >> side) & 1) === 0) continue;
+    // A tapped belt is a single node. Neither crossing nor extracting
+    // its item can bypass a hand-off or invalidate a segment's headroom.
+    if (taps && (taps[i] || taps[to])) continue;
     if (y.grade[to] !== y.grade[i] || inCount[to] !== 1) continue;
     next[i] = to;
     prev[to] = i;
@@ -406,7 +414,12 @@ function fastOf(y: Yard, order: TileList, nodeOf: Int16Array, segCount: number, 
 }
 
 /** Compiles multi-tile same-grade belt segments (`len >= 2`), carrier nodes, fast merge list, and `order`. */
-export function compileTransport(y: Yard, taken: Uint8Array, del: Delivery): CompiledTransport {
+export function compileTransport(
+  y: Yard,
+  taken: Uint8Array,
+  del: Delivery,
+  taps: Uint8Array | null,
+): CompiledTransport {
   const n = y.kind.length;
   let hasCarrier = false;
   for (let i = 0; i < n; i++)
@@ -418,7 +431,7 @@ export function compileTransport(y: Yard, taken: Uint8Array, del: Delivery): Com
 
   const ins = countInputs(y, taken, del);
   const inCount = ins.count;
-  const { next, prev } = linkBelts(y, taken, inCount);
+  const { next, prev } = linkBelts(y, taken, inCount, taps);
   const { nodeOf, tiles, starts, lens, heads, outs } = traceSegments(y, next, prev);
 
   const segCount = starts.length;

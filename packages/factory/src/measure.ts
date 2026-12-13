@@ -22,6 +22,7 @@ import {
   isItem,
   type Item,
   ITEM_COUNT,
+  LEAPFROG,
   NONE,
   RECIPE,
   type Recipe,
@@ -249,7 +250,7 @@ function hasUntold(l: Lifted, makes: ReadonlyMap<number, Recipe>, n: Item): bool
   for (let r = 0; r < h.size; r++) {
     const t = h.tile[r] ?? -1;
     const kind = y.kind[t] ?? NONE;
-    if (ours.has(t) || makes.has(t) || !RULES[kind]?.work) continue;
+    if (kind === LEAPFROG || ours.has(t) || makes.has(t) || !RULES[kind]?.work) continue;
     const recipes = recipesFor(EVERYTHING, kind);
     if (recipes.length === 0 || recipes.some((rec) => rec.out === n || rec.also === n)) return true;
   }
