@@ -347,7 +347,7 @@ function plotEveryTile(g: SiteGround, parts: HomeParts, own = (q: number): boole
   const { plot, water, plots } = parts;
   const loose = (i: number): boolean => g.inside[i] === 1 && plot[i] === NONE && water[i] !== 1;
   const rank = (q: number): number => (own(q) ? 2 : plots[q]?.area === undefined ? 0 : 1);
-  const near4 = new Int32Array(4);
+  const near4 = [0, 0, 0, 0];
   const seen = new Uint8Array(g.w * g.h);
   for (let i = 0; i < g.w * g.h; i++) {
     if (seen[i] === 1 || !loose(i)) continue;
@@ -462,7 +462,7 @@ function laneWay(g: SiteGround, on: Laying, stands: Uint8Array, door: readonly [
 /** Each piece of the land `own` marks, by its tiles, the largest first. */
 function ownPiecesOf(g: SiteGround, own: Uint8Array): number[][] {
   const seen = new Uint8Array(own.length);
-  const near = new Int32Array(4);
+  const near = [0, 0, 0, 0];
   const out: number[][] = [];
   for (let i = 0; i < own.length; i++) {
     if (own[i] !== 1 || seen[i] === 1) continue;
@@ -485,7 +485,7 @@ function ownPiecesOf(g: SiteGround, own: Uint8Array): number[][] {
  * site's water between them), it stops: the gate holds such a yard.
  */
 function joinedUp(g: SiteGround, on: Laying, own: Uint8Array, most: number): void {
-  const near = new Int32Array(4);
+  const near = [0, 0, 0, 0];
   for (let pieces = ownPiecesOf(g, own); pieces.length > Math.max(1, most); pieces = ownPiecesOf(g, own)) {
     const main = new Set(pieces[0]);
     const back = new Map<number, number>();
@@ -513,7 +513,7 @@ function joinedUp(g: SiteGround, on: Laying, own: Uint8Array, most: number): voi
  * and each tile of the rest given to an owned plot it lies beside, till none is left apart.
  */
 function onePiece(g: SiteGround, on: Laying, owns: number): void {
-  const near = new Int32Array(4);
+  const near = [0, 0, 0, 0];
   for (let round = 0; round < 8; round++) {
     let moved = false;
     for (let q = 0; q < owns; q++) {
@@ -567,7 +567,7 @@ const OWN_MOST = 1.1;
  */
 function heldOffers(g: SiteGround, parts: LandParts, from: number, to: number): void {
   const { plot } = parts;
-  const near = new Int32Array(4);
+  const near = [0, 0, 0, 0];
   const count = new Map<number, number>();
   for (const q of plot) if (q !== NONE) count.set(q, (count.get(q) ?? 0) + 1);
   const mostOf = (q: number): number => {
@@ -622,7 +622,7 @@ function heldOffers(g: SiteGround, parts: LandParts, from: number, to: number): 
  */
 function heldOwned(g: SiteGround, parts: LandParts, owns: number, to: number, kept: Uint8Array, most: number): void {
   const { plot } = parts;
-  const near = new Int32Array(4);
+  const near = [0, 0, 0, 0];
   const count = new Map<number, number>();
   for (const q of plot) if (q !== NONE) count.set(q, (count.get(q) ?? 0) + 1);
   // A plot it could buy takes a tile only while under its own most (`heldOffers`); a natural plot past them, always.
@@ -705,7 +705,7 @@ function heldTo(g: SiteGround, own: Uint8Array, kept: Uint8Array, most: number):
       far[i] = 0;
       todo.push(i);
     }
-  const near = new Int32Array(4);
+  const near = [0, 0, 0, 0];
   for (let k = 0; k < todo.length; k++)
     for (const j of besideOf(todo[k] ?? 0, g.w, g.h, near))
       if (j >= 0 && own[j] === 1 && far[j] === -1) {
@@ -751,7 +751,7 @@ function growOwn(g: SiteGround, on: Laying, own: Uint8Array, want: number, salt:
   let have = own.reduce((n, v) => n + v, 0);
   const cost = new Float64Array(g.w * g.h).fill(Infinity);
   const heap = new MinHeap();
-  const near = new Int32Array(4);
+  const near = [0, 0, 0, 0];
   const open = (j: number): boolean => j >= 0 && own[j] === 0 && g.inside[j] === 1 && on.water[j] === 0;
   const reach = (i: number): void => {
     for (const j of besideOf(i, g.w, g.h, near)) {
@@ -842,7 +842,7 @@ function relaidParts(g: SiteGround, rule: SiteRule, b: Built): HomeParts {
   const salt = hashU(g.salt, rule.version, 0x5174e);
   const own = new Uint8Array(g.w * g.h);
   const fell = new Uint8Array(g.w * g.h);
-  const near4 = new Int32Array(4);
+  const near4 = [0, 0, 0, 0];
   // Water stays where something stands on it or beside it (a waterwheel draws from it); the rest is carried on by count.
   const drawn = (i: number): boolean =>
     b.stand[i] === 1 || besideOf(i, b.w, b.h, near4).some((j) => j >= 0 && b.stand[j] === 1);
@@ -881,7 +881,7 @@ function relaidParts(g: SiteGround, rule: SiteRule, b: Built): HomeParts {
     if (v === 1) stands[(Math.floor(i / b.w) + dy) * g.w + (i % b.w) + dx] = 1;
   });
   for (const i of laneWay(g, on, stands, [b.depot[0] + dx, b.depot[1] + dy + 2])) kept[i] = 1;
-  const lay: Lay = { g, on, kept, carried, owns: ours.length, near: new Int32Array(4), depot, span: b.span };
+  const lay: Lay = { g, on, kept, carried, owns: ours.length, near: [0, 0, 0, 0], depot, span: b.span };
   // What it owns and could buy laid so it reaches all of it and can work every thing in the ground (12-12, the lead): a
   // laying that would close ground off is laid again by another chance, `LAYS` times at most, else the home refuses.
   const was = keptLaying(on, own, carried);
@@ -1101,7 +1101,7 @@ function layAll(
     if (q >= sale) return false;
     const walks = (j: number): boolean =>
       j >= 0 && g.inside[j] === 1 && on.water[j] === 0 && on.trunk[j] === 0 && on.plot[j] === q;
-    const near = new Int32Array(4);
+    const near = [0, 0, 0, 0];
     const fromLand = (): number[] =>
       Array.from(on.plot.keys()).filter(
         (j) => walks(j) && besideOf(j, g.w, g.h, near).some((k) => k >= 0 && reachedNow[k] === 1),
@@ -1135,26 +1135,41 @@ function closes(
   walks: (i: number) => boolean,
   starts: () => readonly number[],
 ): (tiles: readonly number[]) => boolean {
-  const near = new Int32Array(4);
-  const count = (off: ReadonlySet<number>): number => {
-    const seen = new Uint8Array(g.w * g.h);
-    const todo = starts().filter((i) => walks(i) && !off.has(i));
-    for (const i of todo) seen[i] = 1;
-    for (let k = 0; k < todo.length; k++)
-      for (const j of besideOf(todo[k] ?? 0, g.w, g.h, near))
-        if (j >= 0 && seen[j] === 0 && walks(j) && !off.has(j)) {
+  const near = [0, 0, 0, 0];
+  // One mark a tile (1 reached, 2 off) and one queue for every count, the marks cleared from the tiles queued.
+  const seen = new Uint8Array(g.w * g.h);
+  const todo = new Int32Array(g.w * g.h + 64);
+  const count = (from: readonly number[], off: readonly number[]): number => {
+    for (const i of off) seen[i] = 2;
+    let n = 0;
+    // Every start not off is counted, as often as it is named; the walk from them, each tile once.
+    for (const i of from)
+      if (seen[i] !== 2 && walks(i)) {
+        seen[i] = 1;
+        todo[n++] = i;
+      }
+    for (let k = 0; k < n; k++) {
+      besideOf(todo[k] ?? 0, g.w, g.h, near);
+      for (let m = 0; m < 4; m++) {
+        const j = near[m] ?? -1;
+        if (j >= 0 && seen[j] === 0 && walks(j)) {
           seen[j] = 1;
-          todo.push(j);
+          todo[n++] = j;
         }
-    return todo.length;
+      }
+    }
+    for (let k = 0; k < n; k++) seen[todo[k] ?? 0] = 0;
+    for (const i of off) seen[i] = 0;
+    return n;
   };
   return (tiles) => {
     // One tile whose ground beside it is one stretch round it closes nothing off.
     if (tiles.length === 1 && single(g, walks, tiles[0] ?? 0)) return false;
-    const off = new Set(tiles);
-    const had = count(new Set());
+    // The starts are read once: nothing changes between the two counts.
+    const from = starts();
+    const had = count(from, []);
     const lost = tiles.filter((i) => walks(i)).length;
-    return count(off) < had - lost;
+    return count(from, tiles) < had - lost;
   };
 }
 
@@ -1181,7 +1196,7 @@ const FIELD_LAYS = 6;
  * anything by tunnel as far as its tunnels run (`span`, as the rules' `reach.ts` steps): 1 on each.
  */
 function ownReached(g: SiteGround, on: Laying, owns: number, depot: readonly [number, number], span = 0): Uint8Array {
-  const near = new Int32Array(4);
+  const near = [0, 0, 0, 0];
   const mine = (i: number): boolean =>
     i >= 0 && g.inside[i] === 1 && on.water[i] === 0 && on.trunk[i] === 0 && (on.plot[i] ?? NONE) < owns;
   const out = new Uint8Array(g.w * g.h);
@@ -1225,7 +1240,7 @@ function ownReached(g: SiteGround, on: Laying, owns: number, depot: readonly [nu
  * land its depot reaches (`reached`), across and down through such tiles of it.
  */
 function fieldReached(g: SiteGround, on: Laying, reached: Uint8Array, q: number, tiles: readonly number[]): boolean {
-  const near = new Int32Array(4);
+  const near = [0, 0, 0, 0];
   const walks = (i: number): boolean =>
     i >= 0 && g.inside[i] === 1 && on.water[i] === 0 && on.trunk[i] === 0 && (on.plot[i] ?? NONE) === q;
   const mine = (i: number): boolean => i >= 0 && reached[i] === 1;
@@ -1257,7 +1272,7 @@ function reachOn(
   span: number,
 ): { readonly reached: Uint8Array; readonly plots: ReadonlySet<number>; readonly offers: boolean } {
   const reached = ownReached(g, on, owns, depot, span);
-  const near4r = new Int32Array(4);
+  const near4r = [0, 0, 0, 0];
   const plots = new Set<number>();
   for (let i = 0; i < reached.length; i++) if (reached[i] === 1) plots.add(on.plot[i] ?? NONE);
   // Each plot it could buy, from its own land its depot reaches.
@@ -1326,7 +1341,7 @@ function holdingOf(
  * owned (`own`); fewer where the outline has no more.
  */
 function growPlot(g: SiteGround, on: Laying, own: Uint8Array | null, q: number, n: number): number {
-  const near = new Int32Array(4);
+  const near = [0, 0, 0, 0];
   const seen = new Uint8Array(on.plot.length);
   const todo = Array.from(on.plot.keys()).filter((i) => on.plot[i] === q);
   for (const i of todo) seen[i] = 1;
@@ -1378,7 +1393,7 @@ interface Lay {
   readonly carried: Uint8Array;
   /** How many plots are the yard's own (numbered below), and a buffer for the tiles beside one. */
   readonly owns: number;
-  readonly near: Int32Array;
+  readonly near: number[];
   /** Where its depot stands, which its land is reached from, and how far its tunnels run under. */
   readonly depot: readonly [number, number];
   readonly span: number;
@@ -1578,7 +1593,7 @@ function moreLand(g: SiteGround, on: Laying, own: Uint8Array, owns: number, n: n
   } catch (e) {
     if (!(e instanceof Refusal)) throw e;
   }
-  const near = new Int32Array(4);
+  const near = [0, 0, 0, 0];
   const todo = Array.from(on.plot.keys()).filter((i) => own[i] === 1 && (on.plot[i] ?? NONE) < owns);
   for (let k = 0; k < todo.length; k++)
     for (const j of besideOf(todo[k] ?? 0, g.w, g.h, near))
@@ -1628,7 +1643,7 @@ function ownPlotsOn(
     const k = place.get(b.plot[z * b.w + x] ?? NONE);
     if (k !== undefined) label[j] = k;
   }
-  const near = new Int32Array(4);
+  const near = [0, 0, 0, 0];
   /** Each owned tile's steps from the nearest labelled one, across and down through owned tiles. */
   const steps = (): Int32Array => {
     const out = new Int32Array(label.length).fill(-1);
@@ -1704,7 +1719,7 @@ const workedOf = new WeakMap<Built, Map<number, boolean>>();
 
 function workedFrom(b: Built, p: number): boolean {
   const reached = oldReached(b, p);
-  const near = new Int32Array(4);
+  const near = [0, 0, 0, 0];
   for (let i = 0; i < reached.length; i++)
     if (
       b.plot[i] === p &&
@@ -1747,7 +1762,7 @@ function drawnOf(
   deposit: ArrayLike<number>,
   reached: ArrayLike<number>,
 ): { readonly water: number; readonly worked: ReadonlyMap<number, number> } {
-  const near = new Int32Array(4);
+  const near = [0, 0, 0, 0];
   const worked = new Map<number, number>();
   const seen = new Uint8Array(w * h);
   let drawn = 0;
@@ -1808,7 +1823,7 @@ function oldReached(b: Built, p: number): Uint8Array {
   const start = b.depot[1] * b.w + b.depot[0];
   const todo = mine(start) ? [start] : [];
   for (const i of todo) reached[i] = 1;
-  const near = new Int32Array(4);
+  const near = [0, 0, 0, 0];
   for (let k = 0; k < todo.length; k++) {
     const i = todo[k] ?? 0;
     const [x, z] = [i % b.w, Math.floor(i / b.w)];
@@ -1949,7 +1964,7 @@ function crownOn(
   salt: number,
 ): Crown {
   const n = g.w * g.h;
-  const near = new Int32Array(4);
+  const near = [0, 0, 0, 0];
   const open = (i: number): boolean => i >= 0 && g.inside[i] === 1 && on.plot[i] === NONE && on.water[i] === 0;
   const owned = (i: number): boolean => i >= 0 && (on.plot[i] ?? NONE) < from;
   const dry = (i: number): boolean => owned(i) && on.water[i] === 0 && on.trunk[i] === 0;
@@ -2300,7 +2315,7 @@ function crownOn(
     claim[t] = c;
     tilesOf[c]?.push(t);
   };
-  const by = new Int32Array(4);
+  const by = [0, 0, 0, 0];
   // A field grown from its front over its own ground (`regionAt`) no field has, the lowest `keyOf` first, to `want` tiles.
   const claimOwn = (c: number, want: number): void => {
     for (const e of fronts[c]?.edge ?? []) if (claim[e] === -1) take(c, e);
@@ -2836,7 +2851,7 @@ function yardSide(g: SiteGround, on: Laying, of: Int32Array, plots: readonly num
   const may = (i: number): boolean => on.water[i] === 0 && (on.plot[i] !== NONE || plots.includes(of[i] ?? -1));
   const todo = Array.from(on.plot.keys()).filter((i) => on.plot[i] !== NONE && on.water[i] === 0);
   for (const i of todo) side[i] = 1;
-  const near = new Int32Array(4);
+  const near = [0, 0, 0, 0];
   for (let k = 0; k < todo.length; k++)
     for (const j of besideOf(todo[k] ?? 0, g.w, g.h, near))
       if (j >= 0 && side[j] === 0 && may(j)) {
@@ -2860,7 +2875,7 @@ function beltSteps(
   const start = depot[1] * g.w + depot[0];
   const todo = [start];
   steps[start] = 0;
-  const near = new Int32Array(4);
+  const near = [0, 0, 0, 0];
   for (let k = 0; k < todo.length; k++) {
     const i = todo[k] ?? 0;
     for (const j of besideOf(i, g.w, g.h, near))
@@ -2940,7 +2955,7 @@ function workableBeds(
   laid: Laid[],
 ): void {
   const n = g.w * g.h;
-  const near = new Int32Array(4);
+  const near = [0, 0, 0, 0];
   const count = steps.length;
   // Each tile's plot as one number: a natural plot as itself, a first plot not owned after them; owned land -1.
   const owned = (q: number): boolean => firsts[q]?.id === YARD_PLOT || (firsts[q]?.id.startsWith("r-") ?? false);
@@ -3266,7 +3281,7 @@ function ringsOf(
   if (ringAt !== undefined) return ringsByBox(of, count, g, ringAt);
   const steps: number[] = Array.from({ length: count }, () => -1);
   const touch = Array.from({ length: count }, () => new Set<number>());
-  const near = new Int32Array(4);
+  const near = [0, 0, 0, 0];
   const todo: number[] = [];
   of.forEach((p, i) => {
     if (p < 0) return;
@@ -3301,7 +3316,7 @@ function ringsByBox(of: Int32Array, count: number, g: SiteGround, ringAt: (x: nu
   const rings = sums.map((s) => (s.n === 0 ? 0 : ringAt(Math.floor(s.x / s.n), Math.floor(s.y / s.n))));
   const furthest = Math.max(1, ...rings);
   const touch = Array.from({ length: count }, () => new Set<number>());
-  const near = new Int32Array(4);
+  const near = [0, 0, 0, 0];
   of.forEach((p, i) => {
     if (p < 0) return;
     for (const j of besideOf(i, g.w, g.h, near)) {
@@ -3334,7 +3349,7 @@ function factsOf(
   about: number,
 ): Facts[] {
   const sums = laid.map(() => ({ n: 0, x: 0, y: 0, xx: 0, yy: 0, xy: 0, wood: 0, high: 0, bank: false }));
-  const near = new Int32Array(4);
+  const near = [0, 0, 0, 0];
   of.forEach((p, i) => {
     const s = sums[p];
     if (s === undefined) return;
