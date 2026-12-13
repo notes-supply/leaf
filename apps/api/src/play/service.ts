@@ -239,18 +239,13 @@ export class Play extends Context.Service<
       const mayMake = (played: Played, placing: boolean): boolean => placing || !(worldOpen && played.homed);
       const claims = yield* WorldClaims;
       // What a game is given as it is played; a state made only where its home is taken is told its home's roads to the towns too.
-      const worldFor = (player: PlayerId, at: number, trading = true) =>
-        Effect.gen(function* () {
-          const world = yield* claims.towns(player);
-          if (!world) return null;
-          if (!trading) return world.between ? { names: [], ways: [], between: world.between } : null;
-          return { ...world, orders: yield* towns.told(at), builds: towns.builds() };
-        });
       const givenTo = (played: Played, player: PlayerId, doors: boolean, at: number) =>
         Effect.gen(function* () {
           const given = yield* store.given(player, doors, at);
-          const world = played.homed ? yield* worldFor(player, at) : null;
-          return world === null ? given : { ...given, world };
+          const world = played.homed ? yield* claims.towns(player) : null;
+          return world === null
+            ? given
+            : { ...given, world: { ...world, orders: yield* towns.told(at), builds: towns.builds() } };
         });
       const random = yield* SecureRandom.SecureRandom;
       const clock = yield* Clock.Clock;
@@ -345,7 +340,7 @@ export class Play extends Context.Service<
         catchups,
         store,
         coins,
-        worldFor,
+        roads: claims.towns,
         write,
         inSqlite,
         coded,

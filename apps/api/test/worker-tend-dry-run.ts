@@ -22,7 +22,7 @@ import homes from "../migrations/0059_world_homes.ts";
 import orders from "../migrations/0065_town_orders.ts";
 import townBuilt from "../migrations/0072_town_built.ts";
 import worldOutposts from "../migrations/0073_world_outposts.ts";
-import { CATCHUP_PACE, fitsHomeSlice, yardScope } from "../src/play/catching.ts";
+import { CATCHUP_PACE, fitsHomeSlice, ownYards } from "../src/play/catching.ts";
 import { Coins } from "../src/play/coins.ts";
 import { yardEncoder } from "../src/play/copy.ts";
 import { type Bodies, ctxOf, GAMES, type Given, played } from "../src/play/games.ts";
@@ -74,17 +74,6 @@ const Header = Schema.Struct({
         posted_at: Schema.Int,
         filled_at: Schema.NullOr(Schema.Int),
       }),
-    ),
-    town_built: Schema.optionalKey(
-      Schema.Array(
-        Schema.Struct({
-          town: Schema.Int,
-          thing: Schema.String,
-          player_id: PlayerUuid,
-          sold: Schema.Int,
-          at: Schema.Int,
-        }),
-      ),
     ),
     town_gifts: Schema.Array(
       Schema.Struct({
@@ -158,7 +147,6 @@ const snapshot = Effect.gen(function* () {
         standings:
           yield* sql`SELECT player_id, game, score, also, guest, updated_at FROM standings WHERE game = 'works'`,
         town_orders: yield* sql`SELECT town, n, want, pay, givers, posted_at, filled_at FROM town_orders`,
-        town_built: yield* sql`SELECT town, thing, player_id, sold, at FROM town_built`,
         town_gifts: yield* sql`SELECT town, n, player_id, given, counted, paid, late, at FROM town_gifts`,
         coins:
           yield* sql`SELECT player_id, 0 AS balance FROM coins WHERE player_id IN (SELECT player_id FROM play_state WHERE game = 'works')`,
@@ -220,7 +208,7 @@ const counts = () => ({
   slices: 0,
   unreadable: 0,
   errors: 0,
-  differences: { text: 0, check: 0, dueAt: 0, awards: 0, standing: 0, postcard: 0, gifts: 0, built: 0, coins: 0 },
+  differences: { text: 0, check: 0, dueAt: 0, awards: 0, standing: 0, postcard: 0, gifts: 0, coins: 0 },
   diagnostics: new Array<ReturnType<typeof diagnostic>>(),
 });
 type Totals = ReturnType<typeof counts>;
@@ -241,8 +229,7 @@ function kept(out: Outcome, value: Left, at: number) {
   for (const id of value.won) out.awards.add(id);
   if (value.postcard !== null) {
     out.postcard = value.postcard;
-    if (value.postcard.includes('"gifts":') || value.postcard.includes('"built":'))
-      out.cards.push({ postcard: value.postcard, at });
+    if (value.postcard.includes('"gifts":')) out.cards.push({ postcard: value.postcard, at });
   }
 }
 
@@ -250,11 +237,11 @@ function result(ask: SliceAsked): Outcome {
   return { text: ask.text, dueAt: null, standing: null, awards: new Set(), postcard: ask.postcard, cards: [] };
 }
 
-// A fresh worker may take any slice. Only the save, land records and explicit world context travel with it.
+// A fresh worker may take any slice. No town context or record cache crosses the cut.
 const cold = (ask: SliceAsked) => slicer(() => played({ ...F.FACTORY, encode: yardEncoder(F.encode) }))(ask);
 type Turn = (ask: SliceAsked) => Sliced;
 
-function sideBySide(ask: SliceAsked, bodies: Bodies, given: Given, turn: Turn, trading: boolean) {
+function sideBySide(ask: SliceAsked, bodies: Bodies, given: Given, turn: Turn) {
   const { text, postcard, player, guest, room, ms } = ask;
   const worker = result(ask);
   const local = result(ask);
@@ -280,14 +267,11 @@ function sideBySide(ask: SliceAsked, bodies: Bodies, given: Given, turn: Turn, t
     const previous = slices > 1 ? worker.text : null;
     // If a later save outgrows the worker budget, Play reads that cut once locally
     // and finishes without any more save boundaries.
-    const localFinish = previous !== null && ask.lands && !fitsHomeSlice(ask.lands, worker, ask.world);
+    const localFinish = previous !== null && ask.lands && !fitsHomeSlice(ask.lands, worker, ask.between);
     const step = turn({ ...ask, text: worker.text, postcard: worker.postcard, ms: localFinish ? Infinity : ms });
     if (step.status === "unreadable") throw new Error();
     if (step.status === "rests") worker.dueAt = null;
-    if (step.status === "kept") {
-      if (step.further && trading) worker.text = step.text;
-      else kept(worker, step, step.at);
-    }
+    if (step.status === "kept") kept(worker, step, step.at);
     const further = step.status === "kept" && step.further;
     const at = further ? step.at : ask.at;
     const ctx = ctxOf(who, at, 0, 0, given);
@@ -321,24 +305,13 @@ const finish = (player: PlayerId, lands: F.Lands, out: Outcome) =>
       before: number;
     }>`SELECT coalesce(max(id), 0) AS before FROM coin_entries`;
     for (const card of out.cards) yield* towns.keep(player, card.postcard, card.at);
-    const built = yield* sql`SELECT town, thing, sold FROM town_built WHERE player_id=${player} ORDER BY town, thing`;
     const gifts = yield* sql`SELECT town, n, player_id, given, counted, paid, late FROM town_gifts
       WHERE (town, n) IN (SELECT town, n FROM town_gifts WHERE player_id = ${player})
       ORDER BY town, n, player_id`;
     const entries = yield* sql`SELECT player_id, key, amount FROM coin_entries WHERE id > ${before} ORDER BY key`;
     return {
       yard: y,
-      saved: {
-        text,
-        check: F.check(y),
-        dueAt,
-        standing,
-        awards,
-        postcard,
-        gifts,
-        built,
-        coins: { till: y.till, entries },
-      },
+      saved: { text, check: F.check(y), dueAt, standing, awards, postcard, gifts, coins: { till: y.till, entries } },
     };
   });
 
@@ -384,7 +357,6 @@ const fields = [
   "routes",
   "towns",
   "gifts",
-  "built",
 ];
 const arrays = [
   "tile",
@@ -468,7 +440,7 @@ const inspect = (home: Home, hour: boolean, totals: Totals, turn: Turn) =>
     const given = { awards, postcards: NO_POSTCARDS };
     const ids = GAMES.works.needs(text);
     const bodies = new Map(home.bodies);
-    const accepted = yardScope(text, ids);
+    const accepted = ownYards(text, ids);
     if (!accepted) {
       const shape = Option.getOrUndefined(shapeOf(text));
       if (shape?.routes?.length) totals.routes++;
@@ -495,22 +467,8 @@ const inspect = (home: Home, hour: boolean, totals: Totals, turn: Turn) =>
       return { id, body };
     });
     const world = yield* (yield* WorldClaims).towns(player);
-    // Telling a yard about towns can post missing orders. Start both paths
-    // from the same orders when the worker is told about them as well.
-    const sql = yield* SqlClient.SqlClient;
-    yield* sql`SAVEPOINT home`;
-    const towns = yield* TownOrders;
-    const trading = accepted === "town";
-    const market = world === null ? null : { ...world, orders: yield* towns.told(at), builds: towns.builds() };
-    const told = market === null ? given : { ...given, world: market };
-    const sent = trading
-      ? market
-      : ids.length > 1 && world?.between
-        ? { names: [], ways: [], between: world.between }
-        : undefined;
-    if (!fitsHomeSlice(records, { text, postcard }, sent)) {
-      yield* sql`ROLLBACK TO home`;
-      yield* sql`RELEASE home`;
+    const between = ids.length > 1 ? world?.between : undefined;
+    if (!fitsHomeSlice(records, { text, postcard }, between)) {
       totals.overLimit++;
       return;
     }
@@ -528,15 +486,20 @@ const inspect = (home: Home, hour: boolean, totals: Totals, turn: Turn) =>
       due: true,
       ms: CATCHUP_PACE.sliceMs,
       lands: records,
-      ...(sent !== undefined && { world: sent }),
+      ...(between && { between }),
       awards: given.awards,
       room,
     };
-    if (trading) yield* sql`SAVEPOINT market`;
-    const { worker, local, slices, previous } = sideBySide(ask, bodies, told, turn, trading);
+    // Telling a yard about towns can post missing orders. Roll those and every payment back
+    // before assessing the worker's gifts, then leave the same snapshot for the next home.
+    const sql = yield* SqlClient.SqlClient;
+    yield* sql`SAVEPOINT home`;
+    const told =
+      world === null ? given : { ...given, world: { ...world, orders: yield* (yield* TownOrders).told(at) } };
+    const { worker, local, slices, previous } = sideBySide(ask, bodies, told, turn);
     totals.slices += slices;
     const b = yield* finish(player, lands, local);
-    yield* trading ? sql`ROLLBACK TO market` : sql`ROLLBACK TO home`;
+    yield* sql`ROLLBACK TO home`;
     const a = yield* finish(player, lands, worker);
     yield* sql`ROLLBACK TO home`;
     yield* sql`RELEASE home`;
