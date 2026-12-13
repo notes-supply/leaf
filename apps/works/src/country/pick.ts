@@ -22,6 +22,7 @@ import { type MarkSays, townMark } from "../art/town-mark.ts";
 import { furthestStep, inset, inView, keepView, restAt, takeTo } from "../camera.ts";
 import { named, placedUnder } from "../country-behind.ts";
 import { WORKS_KEYS } from "../keymap.ts";
+import { townOffer } from "../ui/town-pay.ts";
 import { framing, place } from "../view/camera.ts";
 import { lookAt, worldAt, worldCamera } from "../world-camera.ts";
 import { type Card, type Fact, factWords, type Label, townLabel } from "./card.ts";
@@ -53,7 +54,7 @@ export interface PickYard {
   readonly why: string | null;
 }
 
-/** What a town's order pays in Coins when it fills: in all, and to you at most, giving all you may (`shareOf`). */
+/** The order's completion bonus for the guild and your share, separate from Coins for carts already delivered. */
 export interface Pays {
   readonly all: number;
   readonly most: number;
@@ -187,23 +188,18 @@ function buildFacts(t: PickTown): readonly Fact[] {
         ] as const)),
   ];
 }
-/** What a town's order pays, in all and to you at most, before you send it anything. */
+/** What a cart earns on arrival and the bonuses when this order fills. */
 function payFacts(t: PickTown): readonly Fact[] {
   const pays = t.words === null ? null : pickHooks.pays(t.town);
-  return pays === null
-    ? []
-    : [
-        ["Order pays", `${whole(pays.all)} Coins`],
-        ["Your share", `up to ${whole(pays.most)} Coins`],
-      ];
+  return pays === null ? [] : townOffer(pays).map(({ label, value }) => [label, value]);
 }
-/** A town's route, a row each: the time there and back, the road, what its order wants and pays, what it builds with, and the carts. */
+/** Keep both prices together above the road and cart details on a phone. */
 const cardFacts = (t: PickTown): readonly Fact[] => [
   ["There and back", timeText(roundTrip(t.length))],
-  ["Road", tilesText(t.length)],
   ...(t.words === null ? [] : [["Wants", t.words] as const]),
   ...payFacts(t),
   ...buildFacts(t),
+  ["Road", tilesText(t.length)],
   ...CART_FACTS,
 ];
 
