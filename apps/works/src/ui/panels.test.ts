@@ -469,6 +469,21 @@ describe("the tier's screen", () => {
     expect(tierPrint().research).toMatchObject({ known: 1, all: 11 });
   });
 
+  test("the tier 5 commission offers each step through the shared Spark folio prerequisite once", () => {
+    const y = yardAt(5);
+    buildStudy(y);
+    learn(y, goal("breaker"));
+    for (const [i, id] of ["windings", "bulbs", "sparkfolio", "telegraphy", "lightstrings"].entries()) {
+      const card = tierPrint().commission;
+      const left = card?.needs.filter((n) => n.stands !== "known") ?? [];
+      expect(left).toHaveLength(5 - i);
+      expect(card?.lock).toBe(`${left.length} research left`);
+      expect(left.find((n) => n.begin === "study")?.goal).toBe(goal(id));
+      learn(y, goal(id));
+    }
+    expect(tierPrint().commission).toMatchObject({ lock: null, needs: [] });
+  });
+
   test("with nothing in hand, says what comes next: projects to take, the goal waited on and what opens it, or everything done", () => {
     const y = yardAt(2);
     expect(nextWords(nextUp())).toEqual({
