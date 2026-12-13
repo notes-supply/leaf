@@ -18,6 +18,29 @@ const Standing = Schema.Struct({
 
 const Running = Schema.Struct({ at: Schema.Number, until: Schema.Number });
 
+const Items = Schema.Record(Schema.String, Schema.Unknown);
+const Order = Schema.Struct({
+  n: Schema.Int,
+  want: Items,
+  cap: Items,
+  last: Schema.Array(Schema.String),
+});
+const World = Schema.Struct({
+  names: Schema.Array(Schema.String),
+  ways: Schema.Array(Schema.NullOr(Schema.Number)),
+  between: Schema.optionalKey(
+    Schema.Array(
+      Schema.Struct({
+        a: Schema.NullOr(Schema.Int),
+        b: Schema.NullOr(Schema.Int),
+        length: Schema.Int,
+      }),
+    ),
+  ),
+  builds: Schema.optionalKey(Schema.Array(Schema.Array(Schema.String))),
+  orders: Schema.optionalKey(Schema.Array(Schema.NullOr(Order))),
+});
+
 export class Catching extends RpcGroup.make(
   Rpc.make("Slice", {
     payload: {
@@ -26,15 +49,7 @@ export class Catching extends RpcGroup.make(
       player: PlayerUuid,
       guest: Schema.Boolean,
       lands: Schema.optionalKey(Schema.Array(Schema.Struct({ id: Schema.String, body: Schema.String }))),
-      between: Schema.optionalKey(
-        Schema.Array(
-          Schema.Struct({
-            a: Schema.NullOr(Schema.Int),
-            b: Schema.NullOr(Schema.Int),
-            length: Schema.Int,
-          }),
-        ),
-      ),
+      world: Schema.optionalKey(Schema.NullOr(World)),
       text: Schema.String,
       postcard: Schema.NullOr(Schema.String),
       due: Schema.Boolean,

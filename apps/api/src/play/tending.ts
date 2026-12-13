@@ -4,7 +4,7 @@ import {
   type PlayerId,
   type Running,
   type Standing,
-  type YardWay,
+  type WorldGiven,
 } from "@sequoia-leaf/core";
 import { Context } from "effect";
 
@@ -84,7 +84,7 @@ export interface SliceAsked extends TendAsked {
   readonly id: number;
   readonly ms: number;
   readonly lands?: readonly { readonly id: string; readonly body: string }[];
-  readonly between?: readonly YardWay[];
+  readonly world?: WorldGiven | null;
 }
 
 export type Sliced =
@@ -117,10 +117,9 @@ export function sliceOf(played: Played, held: Held, asked: SliceAsked): Sliced {
   const further = ran && held.run(running, from === null ? () => true : within(asked.ms));
   if (!ran && held.unposted() === null) return { status: "unchanged" };
   const keptAt = further ? (held.running(at)?.at ?? at) : at;
-  // Play runs the elapsed ticks on the old roads. A move changes lengths
-  // when the yard opens at the target, never at an intermediate save.
-  const opening =
-    !further && asked.between ? { ...given, world: { names: [], ways: [], between: asked.between } } : given;
+  // Travel and pay for the elapsed ticks under the earlier roads and orders.
+  // Refresh only at the target, as when Play opens a yard on the serving thread.
+  const opening = !further && asked.world ? { ...given, world: asked.world } : given;
   const game = held.open(ctxOf({ playerId: player, guest }, keptAt, 0, asked.room, opening));
   const kept = left(played, held, game, game.text(), asked.text, given, player, guest, keptAt);
   return { status: "kept", stood, further, at: keptAt, from, running: held.running(at), ...kept };
