@@ -39,9 +39,11 @@ export function stockOnto(k: Kit, y: Yard, i: number, r: number, o: KeptPiece, r
   const h = y.holders;
   const has = k.counts();
   for (const [n, c] of o.held ?? []) if (k.isItem(n) && (k.whole(c, 1e6) ?? 0) > 0) has[n] = c;
-  for (const n of k.ALL_ITEMS)
-    for (let c = Math.min(Math.floor(has[n] ?? 0), k.mostHeld(y, i, n)); c > 0 && (h.count[r] ?? 0) < room; c--)
-      k.put(h, r, n);
+  for (const n of k.ALL_ITEMS) {
+    const amount = has[n] ?? 0;
+    if (amount === 0) continue;
+    for (let c = Math.min(amount, k.mostHeld(y, i, n)); c > 0 && (h.count[r] ?? 0) < room; c--) k.put(h, r, n);
+  }
   h.idle[r] = 0;
 }
 
