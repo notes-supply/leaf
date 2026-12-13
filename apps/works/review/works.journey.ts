@@ -6,6 +6,7 @@ import * as F from "@sequoia-leaf/factory";
 import { readWorld } from "@sequoia-leaf/world";
 
 import { button, centre, type Journey } from "../../../packages/kit/tools/journey.ts";
+import { itemRef } from "../src/ui/refs.ts";
 import { countryRests, mapFar, natural, ZOOM } from "../src/zoom.ts";
 import { placeHome, serve, stage } from "./stage.ts";
 
@@ -72,6 +73,11 @@ async function belt(j: Journey): Promise<void> {
   await j.until("piece removed", `!(${remove})`);
 }
 
+const sources = [
+  [1, "ingot"],
+  [-1, "deadfall"],
+] as const;
+
 /** Two independent lines leave a gap between them. The third, to the mill, goes over one. */
 function crossing(y: F.Yard): void {
   const [x, z] = y.land.depot;
@@ -79,16 +85,51 @@ function crossing(y: F.Yard): void {
     const build = F.build(y, k, x + dx, z + dy, dir, Infinity);
     if (!build.ok) throw Error(build.why);
   }
-  for (const dx of [-1, 1]) {
+  for (const [dx, item] of sources) {
     lay(dx, 4, F.CRATE, 3);
+    // The yard runs from staging, including browser startup and the walk through Town.
+    F.setOpen(y, x + dx, z + 4, false);
     const r = F.holderOf(y, F.at(y, x + dx, z + 4));
-    for (let n = 0; n < 80; n++) F.put(y.holders, r, dx < 0 ? F.DEADFALL : F.item("ingot"));
+    for (let n = 0; n < 80; n++) F.put(y.holders, r, F.item(item));
     lay(dx, 3, F.BELT, 3);
     lay(dx, 2, F.BELT, 3);
   }
   lay(2, 3, F.MILL, 3);
-  lay(2, 2, F.BELT, 3);
-  lay(2, 1, F.BELT, 2);
+  lay(2, 2, F.CRATE, 3);
+  F.setOpen(y, x + 2, z + 2, false);
+}
+
+async function leapfrog(j: Journey): Promise<void> {
+  const tile = (dx: number, dy: number) => j.point(`(({x,y,w,h})=>win.worksScreenAt(x+w/2+${dx},y+h/2+${dy}))(${box})`);
+  const held = (n: F.Item) => `document.querySelector('.k-info.pinned .k-info-rows [data-ref="${itemRef(n)}"]')`;
+  const close = async () => {
+    await j.input("key", "Escape");
+    await j.until("card closed", '!document.querySelector(".k-info.pinned")');
+  };
+  for (const [dx, item] of sources) {
+    const source = await tile(dx, 4);
+    await j.input("tap", source.x, source.y);
+    await j.until(`${item} in the source crate`, held(F.item(item)));
+    await j.press("Open it");
+    await j.until("crate open", button("Shut it"));
+    await close();
+  }
+  await j.press("Leapfrog");
+  const at = await tile(0, 3);
+  await j.input("move", at.x, at.y);
+  await j.picture("leapfrog-aim");
+  await j.input("tap", at.x, at.y);
+  await j.until("spring placed", button("Undo: Leapfrog"));
+  await j.input("key", "Escape");
+  await j.until("empty hand", button("Leapfrog", 'button[aria-pressed="false"]'));
+
+  // The mill has no other feed. Its first plank stays in the shut crate, even between hops.
+  const output = await tile(2, 2);
+  await j.input("tap", output.x, output.y);
+  await j.until("the mill's crate", button("Open it"));
+  await j.until("a plank from the mill", held(F.item("plank")));
+  await j.picture("leapfrog");
+  await close();
 }
 
 async function map(j: Journey, n = false): Promise<void> {
@@ -281,6 +322,7 @@ export async function visit(j: Journey): Promise<void> {
   if (!process.env.LEAF_JOURNEY_HOME)
     await j.rows([
       ["Place a belt, open its card and remove it", () => belt(j)],
+      ["Feed a mill over a second belt with a Leapfrog", () => leapfrog(j)],
       ["Map", () => map(j)],
       ["Every step of the wheel", () => zoom(j)],
       ["Drag to four corners from home", () => corners(j)],
