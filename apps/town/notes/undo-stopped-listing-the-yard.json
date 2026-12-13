@@ -1,0 +1,9 @@
+{
+  "id": "undo-stopped-listing-the-yard",
+  "at": "2026-12-13T22:22Z",
+  "title": "undo stopped reading out the whole yard",
+  "lines": [
+    "selecting a big yard made Undo list every piece it would put back, and the Select hint got squeezed down to one word a row.",
+    "now Undo names two kinds at most, like \"mill and 2 belts\". past that it just says \"32 pieces\"."
+  ]
+}

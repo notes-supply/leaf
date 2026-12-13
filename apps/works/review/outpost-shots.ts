@@ -659,6 +659,36 @@ const placesPlan: Plan = (_w, shot) => [
   shot("places"),
 ];
 
+/**
+ * The large staged yard at home, with the mouse: Select taken up, dragged across the yard round the depot (many kinds of
+ * piece), Remove pressed; then Select's line again: its hint, and what Undo would stand again, said short (`undo-where.ts`).
+ */
+const undoLongPlan: Plan = (w, shot) => {
+  const [left, top, right, bottom] = w < 760 ? [60, 300, w - 60, 600] : [400, 240, w - 340, 620];
+  return [
+    pressExactly("Back to work"),
+    does("worksTownCard(-1)"),
+    wait(300),
+    ["hoverAt", slot("Select")],
+    wait(200),
+    ["tapAt", slot("Select")],
+    wait(800),
+    ["down", left, top],
+    ["move", Math.round((left + right) / 2), Math.round((top + bottom) / 2)],
+    ["move", right, bottom],
+    ["up", right, bottom],
+    wait(1_000),
+    shot("marked"),
+    ["hoverAt", buttonAt("Remove")],
+    wait(300),
+    ["tapAt", buttonAt("Remove")],
+    wait(1_500),
+    ["hoverAt", "({ x: innerWidth / 2, y: innerHeight / 3 })"],
+    wait(600),
+    shot("undo-long"),
+  ];
+};
+
 /** A tile the page keeps as `window.__s.<which>[0]`, brought to the middle of the view (clear of a phone's bars), and where it lies on the screen. */
 const seamTile = (which: "seams" | "beds" | "forSale"): string =>
   `(() => { const t = window.__s.${which}[0]; return worksYardTileAt(t.x, t.y); })()`;
@@ -1028,6 +1058,12 @@ if (stagings.has("places"))
   await shoot(site, "places", placesPlan, async (base) => {
     await stage(base, "works", [{ text: TESTER }]);
     await takeHome(base);
+  });
+if (stagings.has("undolong"))
+  await shoot(site, "undolong", undoLongPlan, async (base) => {
+    const big = staged("large");
+    await stage(base, "works", [{ text: F.encode(big) }]);
+    await takeHome(base, undefined, big);
   });
 if (stagings.has("holding"))
   await shoot(site, "holding", holding(near, held), async (base) => {

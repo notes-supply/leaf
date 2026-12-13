@@ -157,9 +157,13 @@
         width: auto;
         padding-inline: var(--k-row-gap);
       }
+      /* Never wider than a short name: what the line says beside it keeps its room (a whole yard placed is "2,935 pieces"). */
       .undo .undo-where {
         margin-left: var(--k-label-gap);
         white-space: nowrap;
+        max-width: calc(var(--u) * 70);
+        overflow: hidden;
+        text-overflow: ellipsis;
       }
       /* The books and the way out, together: at the right end of the first row here, a column on a phone (below). */
       #side,
