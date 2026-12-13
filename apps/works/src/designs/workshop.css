@@ -140,6 +140,10 @@
 .ws-saved .ws-head > .k-btn:last-child {
   visibility: hidden;
 }
+.workshop.ws-saved {
+  /* Place returns to the yard. Keep the row for its tools below the press. */
+  grid-template-rows: auto minmax(0, 1fr) auto var(--dockh, 0px);
+}
 .ws-finish {
   justify-self: center;
   justify-content: center;

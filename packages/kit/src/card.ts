@@ -33,6 +33,8 @@ export type Via = "mouse" | "touch" | "key";
 
 export interface Open {
   readonly stack: readonly Ref[];
+  /** The button that opened the current page. Leave it clear of the new controls. */
+  readonly avoid?: Box | null;
   readonly pinned: boolean;
   readonly via: Via;
   readonly at: Spot | object;
@@ -192,12 +194,12 @@ export class Deck {
     return true;
   }
 
-  follow(ref: Ref): boolean {
+  follow(ref: Ref, avoid: Box | null = null): boolean {
     const o = this.open;
     if (!o || o.stack.at(-1) === ref) return false;
     const d = this.describe(ref);
     if (!d) return false;
-    this.#set({ ...o, stack: [...o.stack, ref], pinned: true, preview: false, glance: false }, d);
+    this.#set({ ...o, stack: [...o.stack, ref], avoid, pinned: true, preview: false, glance: false }, d);
     return true;
   }
 
@@ -206,7 +208,7 @@ export class Deck {
     if (!o || o.stack.length < 2) return false;
     const stack = o.stack.slice(0, -1);
     const d = this.describe(stack.at(-1) ?? "");
-    this.#set(d ? { ...o, stack } : null, d);
+    this.#set(d ? { ...o, stack, avoid: null } : null, d);
     return d !== null;
   }
 
@@ -381,7 +383,10 @@ function placeNow(card: HTMLElement, o: Open, how: "keep" | "follow" | "new"): b
 function floatCard(card: HTMLElement, o: Open, how: "keep" | "follow" | "new", spot: Spot | null): boolean {
   const moving = CANVAS.framed && o.from === CANVAS;
   const mode = moving && !o.pinned && how === "keep" ? "follow" : how;
-  return placeFloating(page, card, o, mode, spot, measured.size, measured.room, moving);
+  // Keep the original piece and its button clear even when there is no
+  // space left that also clears every panel. A second piece comes first.
+  const at = o.avoid && spot?.keep && !spot.keep.partner ? { ...spot, keep: { ...spot.keep, partner: o.avoid } } : spot;
+  return placeFloating(page, card, o, mode, at, measured.size, measured.room, moving);
 }
 const measured = { size: { w: 0, h: 0 }, room: { w: 0, h: 0, floor: 0, ceiling: 0 } };
 
