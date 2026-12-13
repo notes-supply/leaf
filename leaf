@@ -124,6 +124,18 @@ def incident(name, running):
 def main():
     root = Path(__file__).resolve().parent
     tools = {p.stem.removeprefix("leaf-"): p for p in (root / "apps/api/scripts").glob("leaf-*.py")}
+    if sys.argv[1:2] == ["check"]:
+        if len(sys.argv) != 2:
+            sys.exit("Usage: ./leaf check")
+        for args in (["fmt", "--check"], ["check", "--build"], ["run", "imports"], ["run", "pages"]):
+            try:
+                result = subprocess.run(["bun", *args], cwd=root)
+            except OSError as error:
+                sys.exit(f"Could not run bun: {error}")
+            if result.returncode:
+                return result.returncode
+        print("Local checks passed. CI verifies the merge, including lint and tests.")
+        return 0
     train = tools.pop("train", None)
     if train:
         tools.update(dict.fromkeys(("hold", "rush", "resume"), train))
@@ -132,6 +144,7 @@ def main():
     if len(sys.argv) == 1 or sys.argv[1] in ("help", "-h", "--help"):
         print("Leaf on thasus    ./leaf COMMAND [options]\n")
         commands = {
+            "check": ("", "Local format, types, imports and page build before pushing"),
             "status": ("[SHA] [--wait SECONDS]", "Check the release, pages, writer and memory"),
             "read": ("PR", "Read the checked head and review findings"),
             "gate": ("PR|REF [--base REF]", "Compare one hour on every live Works yard"),
@@ -144,7 +157,7 @@ def main():
             "flip": ("NAME on|off|default", "Set an outpost or growth override"),
         }
         for name, (usage, detail) in commands.items():
-            if name == "status" or name in tools:
+            if name in ("status", "check") or name in tools:
                 print(f"  {name:9} {usage:23} {detail}")
         print("\nUse ./leaf COMMAND --help for options.")
         return 0

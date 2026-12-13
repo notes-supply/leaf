@@ -157,10 +157,11 @@ if (import.meta.main) {
     console.error("No base to read the change against: `git fetch origin main`, then run it again.");
     process.exit(1);
   }
+  const selected = all || base === null ? null : await reached(changes(base));
   const found =
-    all || base === null
+    !selected || (process.argv.includes("--verify") && selected.size > 0)
       ? new Map([...withTests().keys()].toSorted().map((w) => [w, "(all)"]))
-      : await reached(changes(base));
+      : selected;
   const json = process.argv.includes("--json");
   for (const [w, by] of found) (json ? console.error : console.log)(`${w.padEnd(18)} reached by ${by}`);
   if (found.size === 0) (json ? console.error : console.log)("No workspace's tests are reached.");
