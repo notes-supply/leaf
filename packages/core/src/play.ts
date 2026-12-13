@@ -18,11 +18,12 @@ export interface Ctx {
 }
 
 // Each town of the world by its place: its name, the road from a Works home's gate to it in tiles (null where none
-// joins them), and its order (null for none).
+// joins them), its order (null for none), and the goods it builds with for ever, by name.
 export interface WorldGiven {
   readonly names: readonly string[];
   readonly ways: readonly (number | null)[];
   readonly orders?: readonly (WorldOrder | null)[];
+  readonly builds?: readonly (readonly string[])[];
 }
 
 // A town's order as Leaf tells a yard: its number, how many of each thing it wants and the most this member may give of

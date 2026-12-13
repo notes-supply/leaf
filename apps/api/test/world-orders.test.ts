@@ -6,6 +6,7 @@ import { fileURLToPath } from "node:url";
 import { CATCHING_UP, playerId } from "@sequoia-leaf/core";
 import * as F from "@sequoia-leaf/factory";
 import { readWorld } from "@sequoia-leaf/world";
+import { Effect } from "effect";
 
 import { TownOrders } from "../src/world/orders.ts";
 import { fakeBackend, sessionOf, testLeaf } from "./support.ts";
@@ -114,7 +115,7 @@ async function open() {
     return { status, results: Array.isArray(results) ? results : [] };
   };
   /** Sends a member's dock to Saltby, then puts the mix on its loading dock as if its belt had handed it in. */
-  const sendMix = async (m: (typeof MEMBERS)[number], mix: typeof MIX) => {
+  const sendMix = async (m: (typeof MEMBERS)[number], mix: readonly Parameters<typeof F.item>[0][]) => {
     const before = await stored(m);
     const i = before.y?.kind.findIndex((k, j) => k === F.LOADING && (before.y?.part[j] ?? 0) === 0) ?? -1;
     const w = before.y?.land.w ?? 1;
@@ -217,5 +218,72 @@ describe("gifts to an order that filled before the yard was told", () => {
     // A keep that says nothing new pays nothing again.
     await keep(sliced, 400);
     expect(await paid(sliced)).toEqual([{ n: expected }]);
+  });
+});
+
+describe("a town's building", () => {
+  it("is told to each yard by the town's kind; what a yard sells to it is counted for the town and the member, and no Coins move on Leaf", async () => {
+    const { clock, batch, sendMix, coins, towns, stored } = await open();
+    const hulls = Array.from({ length: 7 }, () => "hull" as const);
+    await sendMix(ada, [...hulls, "steelhull"]);
+    await sendMix(bo, hulls.slice(0, 3));
+    expect((await stored(ada)).y?.towns.builds?.[SALTBY]?.map(F.itemName)).toEqual(["hull", "steelhull"]);
+    clock.now += 15 * 60 * 1000;
+    await batch(ada, []);
+    await batch(bo, []);
+    expect(F.builtFor((await stored(ada)).y ?? F.create(), SALTBY)[F.item("hull")]).toBe(7);
+    expect((await towns(ada)).saltby).toMatchObject({
+      built: { all: { hull: 10, steelhull: 1 }, yours: { hull: 7, steelhull: 1 } },
+    });
+    expect((await towns(di)).saltby).toMatchObject({ built: { all: { hull: 10, steelhull: 1 }, yours: {} } });
+    expect(await Promise.all([ada, bo].map(coins))).toEqual([0, 0]);
+  });
+
+  it("counts each save's new part once: a save told again, or one older than the last, adds nothing; a save that says none, nothing", async () => {
+    const leaf = testLeaf({ now: T0 }, fakeBackend({}).fetcher, { worldOpen: true });
+    leaves.push(leaf);
+    const [one, two] = [
+      playerId("50000000-0000-0000-0000-000000000001"),
+      playerId("50000000-0000-0000-0000-000000000002"),
+    ];
+    const card = (sold: Record<string, number>): string =>
+      JSON.stringify({ waiting: "", till: 0, built: [{ town: SALTBY, sold }] });
+    const keep = (player: typeof one, text: string) => leaf.run(TownOrders.use((o) => o.keep(player, text, T0)));
+    await keep(one, card({ hull: 5 }));
+    await keep(one, card({ hull: 5 }));
+    await keep(one, card({ hull: 3, steelhull: 1 }));
+    await keep(two, card({ hull: 2, "no-such-thing": 9 }));
+    await keep(two, JSON.stringify({ waiting: "", till: 0 }));
+    const counts = () =>
+      leaf.query<{ thing: string; player: string; sold: number }>(
+        (sql) =>
+          sql`SELECT thing, player_id AS player, sold FROM town_built WHERE town = ${SALTBY} ORDER BY thing, player_id`,
+      );
+    expect(await counts()).toEqual([
+      { thing: "hull", player: one, sold: 5 },
+      { thing: "hull", player: two, sold: 2 },
+      { thing: "steelhull", player: one, sold: 1 },
+    ]);
+    await keep(one, card({ hull: 9, steelhull: 1 }));
+    const shown = await leaf.run(TownOrders.use((o) => o.shown(one, T0)));
+    expect(shown[SALTBY]?.built).toEqual({ all: { hull: 11, steelhull: 1 }, yours: { hull: 9, steelhull: 1 } });
+    expect(shown.filter((t) => t.town !== SALTBY).every((t) => Object.keys(t.built.all).length === 0)).toBe(true);
+    const paid = await leaf.query<{ n: number }>((sql) => sql`SELECT count(*) AS n FROM coin_entries`);
+    expect(paid).toEqual([{ n: 0 }]);
+  });
+
+  it("tells a yard each town's goods by its kind, as data: roads, signals, hulls and bridges", async () => {
+    const leaf = testLeaf({ now: T0 }, fakeBackend({}).fetcher, { worldOpen: true });
+    leaves.push(leaf);
+    const builds = await leaf.run(TownOrders.use((o) => Effect.succeed(o.builds())));
+    expect(Object.fromEntries(world.towns.map((t, k) => [t.name, builds[k]]))).toEqual({
+      "Guild Town": ["tarmac", "sleeper", "varnish"],
+      Saltby: ["hull", "steelhull"],
+      Stonebridge: ["tarmac", "sleeper", "varnish"],
+      Windhill: ["girder", "turbine"],
+      Birchley: ["lattice", "dish"],
+      Cornton: ["lattice", "dish"],
+      Wheatley: ["lattice", "dish"],
+    });
   });
 });

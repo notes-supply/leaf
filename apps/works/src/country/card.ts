@@ -43,6 +43,8 @@ export interface Board {
   readonly next: Readonly<Record<string, number>> | null;
   readonly filled: number;
   readonly paid: { readonly n: number; readonly coins: number } | null;
+  /** How many of each good it builds with members have sold to its building for ever, and you (none from a Leaf before it). */
+  readonly built?: { readonly all: Readonly<Record<string, number>>; readonly yours: Readonly<Record<string, number>> };
 }
 /** Where the trap is: standing at a node, or on a ride (`left` on the same clock as `now`). */
 export type Trap = { readonly at: number } | { readonly ride: Ride };

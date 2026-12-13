@@ -36,7 +36,9 @@ const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "obj
 /**
  * Stages the asker's home: `{ "home": <site> }` takes or moves it there, `{ "home": { "town": <id> } }`
  * to that town's first free home site, `{ "home": null }` gives it up. `{ "founder": true }` makes them a founder, as
- * the re-lay of a yard of before the world does (`works_relaid`, `world/relay.ts`), `{ "refund": <coins> }` gives them a land refund to be told, and `{ "ride": { "from": <node>,
+ * the re-lay of a yard of before the world does (`works_relaid`, `world/relay.ts`), `{ "refund": <coins> }` gives them a land refund to be told,
+ * `{ "built": { "town": <place>, "sold": { <thing>: <n> }, "by"?: <player id> } }` has them (or that member) have sold so
+ * many of each thing to the town's building (`town_built`, `world/orders.ts`), and `{ "ride": { "from": <node>,
  * "to": <node> } }` sends their trap from one node of the world to another now, as their page would (another member's,
  * with `"by": <player id>, "name": <name>`). Answers what the last claim came to.
  */
@@ -67,6 +69,17 @@ export const stageWorld = (who: { readonly id: PlayerId; readonly name: string }
           INSERT INTO works_land_refunds (player_id, coins, at) VALUES (${player}, ${op.refund}, ${now})
           ON CONFLICT (player_id) DO UPDATE SET coins = excluded.coins, told_at = NULL
         `;
+      // Sold to a town's building, as a keep counts it (`world/orders.ts`).
+      const built = op.built;
+      if (isRecord(built) && typeof built.town === "number" && isRecord(built.sold)) {
+        const by = (typeof built.by === "string" ? parsePlayerId(built.by) : undefined) ?? player;
+        for (const [thing, sold] of Object.entries(built.sold))
+          if (typeof sold === "number")
+            yield* sql`
+              INSERT INTO town_built (town, thing, player_id, sold, at) VALUES (${built.town}, ${thing}, ${by}, ${sold}, ${now})
+              ON CONFLICT (town, thing, player_id) DO UPDATE SET sold = excluded.sold
+            `;
+      }
       const world = rides.world();
       const ride = op.ride;
       if (isRecord(ride) && typeof ride.from === "number" && typeof ride.to === "number" && world !== null) {

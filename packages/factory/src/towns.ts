@@ -10,15 +10,19 @@
  *   one member may give of it (`cap`); past that, the town buys it as the depot does (`deliver`);
  * - a thing the order before it asked for, the town buys as the depot does, so loads on the road when
  *   an order fills sell as they would have;
+ * - a thing the town builds with (`TOWN_BUILDS`, by its kind, as Leaf tells it: `Towns.builds`) that is not a gift, it
+ *   buys at twice what the depot pays (`build`), and the yard counts it as sold to that town's building (`built`);
  * - anything else the town buys at half the depot's worth (`sellHalf`): only asked goods fill the bar.
- * - A yard told no orders (none yet, or a town with none) has the town buy everything as the depot does.
+ * - A yard told no orders (none yet, or a town with none) has the town buy everything as the depot does, but what it
+ *   builds with, at twice that.
  *
  * Leaf tallies each member's gifts from the yard's postcard (`gifts`), fills the order when the members'
- * gifts make it, pays each by their share in Coins, and tells the yard the next order.
+ * gifts make it, pays each by their share in Coins, and tells the yard the next order. It adds what the yard has sold to
+ * each town's building since its last word (`built`) to the town's public count; it pays nothing for it.
  */
 import type { Ctx, WorldOrder } from "@sequoia-leaf/core";
 
-import { TOWN_ORDERS } from "./content/towns.ts";
+import { TOWN_BUILDS, TOWN_ORDERS } from "./content/towns.ts";
 import { tally, untally } from "./counted.ts";
 import { first, ORDER, ringSize, type Route, shift } from "./kinds/rings.ts";
 import { arrivalOf, deliver, itemTier } from "./orders.ts";
@@ -32,11 +36,15 @@ export interface TownOrder {
   readonly cap: Counts;
   readonly last: readonly Item[];
 }
-/** What Leaf tells a yard of the world's towns, by each town's place: its name, the road's length from the home's gate to it in tiles (null where no road joins them), and its order (null for none). */
+/**
+ * What Leaf tells a yard of the world's towns, by each town's place: its name, the road's length from the home's gate to
+ * it in tiles (null where no road joins them), its order (null for none), and the goods it builds with (none told: none).
+ */
 export interface Towns {
   readonly names: readonly string[];
   readonly ways: readonly (number | null)[];
   readonly orders: readonly (TownOrder | null)[];
+  readonly builds?: readonly (readonly Item[])[];
 }
 /** What the player has given a town's order: the town, the order's number, how many of each thing. */
 export interface Gift {
@@ -44,12 +52,19 @@ export interface Gift {
   readonly n: number;
   readonly gave: Counts;
 }
+/** How many of each thing the yard has sold to a town's building, for ever (`build`). */
+export interface Built {
+  readonly town: number;
+  readonly sold: Counts;
+}
 /** A yard told nothing of the towns: on no site, or not opened by Leaf since it was read. */
 export const NO_TOWNS: Towns = { names: [], ways: [], orders: [] };
 /** The most towns, and the longest name, a page is told of; the most of a thing an order wants. */
 const TOWNS_MOST = 64;
 const NAME_MOST = 40;
 const WANT_MOST = 1e7;
+/** The most of a thing a yard is read as having sold to one town's building: more than a yard could sell in an age. */
+export const BUILT_MOST = 1e15;
 
 /** The routes to towns a player may have at once. */
 export const TOWN_ROUTES = 8;
@@ -64,18 +79,43 @@ function orderFrom(o: WorldOrder | null | undefined): TownOrder | null {
 const orderTo = (o: TownOrder | null): WorldOrder | null =>
   o === null ? null : { n: o.n, want: tally(o.want), cap: tally(o.cap), last: o.last.map(itemName) };
 
+/** The goods towns build with as Leaf says them, by name, read: those that are no thing, and loads, let go, each town's at most once. */
+function buildsFrom(v: unknown): Item[][] {
+  if (!Array.isArray(v)) return [];
+  return v.slice(0, TOWNS_MOST).map((names: unknown) => {
+    if (!Array.isArray(names)) return [];
+    const things: Item[] = [];
+    for (const name of names) {
+      const k = typeof name === "string" ? itemNamed(name) : null;
+      // A load is never a good a town builds with: it sells as what it holds (`townSells`).
+      if (k !== null && k !== undefined && loadHolds(k) === null && !things.includes(k)) things.push(k);
+    }
+    return things;
+  });
+}
+
 /** What Leaf tells the yard as it opens it (`advance`): the towns as it says them, else as the yard was told before. */
 export function townsFrom(y: Yard, ctx: Ctx): Towns {
   const w = ctx.world;
   if (w === undefined) return y.towns;
-  return { names: w.names, ways: w.ways, orders: (w.orders ?? []).map(orderFrom) };
+  const builds = buildsFrom(w.builds);
+  return {
+    names: w.names,
+    ways: w.ways,
+    orders: (w.orders ?? []).map(orderFrom),
+    ...(builds.some((b) => b.length > 0) ? { builds } : {}),
+  };
 }
+
+/** The goods a town of kind `kind` builds with, by name (`TOWN_BUILDS`), as Leaf tells a yard them; none for a kind with none. */
+export const buildsOfKind = (kind: string): readonly string[] => TOWN_BUILDS.builds[kind] ?? [];
 
 /** The towns as kept and as a page is shown them (`Keep.towns`). */
 export const townsKept = (t: Towns): Record<string, unknown> => ({
   names: t.names,
   ways: t.ways,
   ...(t.orders.length > 0 ? { orders: t.orders.map(orderTo) } : {}),
+  ...(t.builds !== undefined && t.builds.length > 0 ? { builds: t.builds.map((b) => b.map(itemName)) } : {}),
 });
 
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null;
@@ -95,7 +135,24 @@ export function townsRead(v: unknown): Towns {
     const last = o.last.filter((name): name is string => typeof name === "string");
     return orderFrom({ n: o.n, want: isRecord(o.want) ? o.want : {}, cap: isRecord(o.cap) ? o.cap : {}, last });
   });
-  return { names, ways, orders };
+  const builds = buildsFrom(v.builds);
+  return { names, ways, orders, ...(builds.some((b) => b.length > 0) ? { builds } : {}) };
+}
+
+/** What the yard has sold to towns' building as kept: each town's by name, only towns it has sold any. */
+export const builtKept = (built: readonly Built[]): Record<string, unknown>[] =>
+  built.map((b) => ({ town: b.town, sold: tally(b.sold) }));
+
+/** What the yard has sold to towns' building read back: none for a yard kept before it sold any, or what does not read. */
+export function builtRead(v: unknown): Built[] {
+  if (!Array.isArray(v)) return [];
+  const seen = new Set<number>();
+  return v.flatMap((b: unknown): Built[] => {
+    if (!isRecord(b) || typeof b.town !== "number" || !Number.isSafeInteger(b.town) || b.town < 0) return [];
+    if (b.town >= TOWNS_MOST || seen.has(b.town)) return [];
+    seen.add(b.town);
+    return [{ town: b.town, sold: untally(b.sold, BUILT_MOST) }];
+  });
 }
 
 /** The player's gifts as kept: each town's order by number, with what was given, by name. */
@@ -148,6 +205,46 @@ export function townSells(k: number, tier: number): number {
   return holds === null ? Math.floor(arrivalOf(k, tier) / 2) : holds.n * Math.floor(arrivalOf(holds.thing, tier) / 2);
 }
 
+/** Whether town `town` builds with thing `k`, as Leaf told the yard. */
+export function townBuilds(home: Yard, town: number, k: number): boolean {
+  const b = home.towns.builds?.[town];
+  if (b === undefined) return false;
+  for (let i = 0; i < b.length; i++) if (b[i] === k) return true;
+  return false;
+}
+
+/** What the yard has sold to town `town`'s building, by thing; none for a town it has sold none. */
+export const builtFor = (home: Yard, town: number): Counts => home.built.find((b) => b.town === town)?.sold ?? counts();
+
+/**
+ * The town builds with thing `k`: bought as the depot buys it (its books, and toward whatever wants it), and as much
+ * again (`TOWN_BUILDS.pays`), into the till; counted as sold to the town's building.
+ */
+function build(home: Yard, town: number, k: number): void {
+  deliver(home, k, 1);
+  const more = arrivalOf(k, home.open.tier) * (TOWN_BUILDS.pays - 1);
+  earn(home, more);
+  home.sold += more;
+  const { sold } = builtTo(home, town);
+  sold[k] = (sold[k] ?? 0) + 1;
+}
+
+/** What the yard has sold to town `town`'s building, begun the first time it sells any. */
+function builtTo(home: Yard, town: number): Built {
+  for (let i = 0; i < home.built.length; i++) {
+    const b = home.built[i];
+    if (b !== undefined && b.town === town) return b;
+  }
+  return begunBuilt(home, town);
+}
+
+/** The yard's first sale to a town's building: its count begun, once a town, kept in the towns' order. */
+function begunBuilt(home: Yard, town: number): Built {
+  const made: Built = { town, sold: counts() };
+  home.built = [...home.built, made].toSorted((x, y) => x.town - y.town);
+  return made;
+}
+
 /** The town buys thing `k` it is not asking for: at `townSells`, into the till, and toward nothing. */
 function sellHalf(home: Yard, k: number): void {
   const coins = townSells(k, home.open.tier);
@@ -155,12 +252,11 @@ function sellHalf(home: Yard, k: number): void {
   home.sold += coins;
 }
 
-/** The town takes thing `k`: toward its order while the player may give more of it, else bought as the depot buys it; one it is not asking for at half. */
+/**
+ * The town takes thing `k`: toward its order while the player may give more of it; else one it builds with at twice what
+ * the depot pays; else one it asks for as the depot buys it; else at half.
+ */
 function give(home: Yard, town: number, k: number): void {
-  if (!townAsks(home, town, k)) {
-    sellHalf(home, k);
-    return;
-  }
   const order = home.towns.orders[town] ?? null;
   if (order !== null && (order.want[k] ?? 0) > 0) {
     const gift = giftTo(home, town, order.n);
@@ -169,7 +265,9 @@ function give(home: Yard, town: number, k: number): void {
       return;
     }
   }
-  deliver(home, k, 1);
+  if (townBuilds(home, town, k)) build(home, town, k);
+  else if (townAsks(home, town, k)) deliver(home, k, 1);
+  else sellHalf(home, k);
 }
 
 /** Cart `c` of a town's route reaches the square: if its load was taken first of those aboard, the town takes all of it, in order. */

@@ -468,6 +468,7 @@ describe("the counters' first counts", () => {
         "title_choices",
         "works_land_refunds",
         "works_flat_land_refunds",
+        "town_built",
         "works_founders",
         "works_relaid",
         "feedback",

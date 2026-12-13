@@ -233,7 +233,9 @@ export class Play extends Context.Service<
         Effect.gen(function* () {
           const given = yield* store.given(player, doors, at);
           const world = played.homed ? yield* claims.towns(player) : null;
-          return world === null ? given : { ...given, world: { ...world, orders: yield* towns.told(at) } };
+          return world === null
+            ? given
+            : { ...given, world: { ...world, orders: yield* towns.told(at), builds: towns.builds() } };
         });
       const random = yield* SecureRandom.SecureRandom;
       const clock = yield* Clock.Clock;

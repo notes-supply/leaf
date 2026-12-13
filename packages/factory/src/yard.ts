@@ -29,7 +29,7 @@ import {
   SPAN_MOST,
   SPANS,
 } from "./tables.ts";
-import type { Gift, Towns } from "./towns.ts";
+import type { Built, Gift, Towns } from "./towns.ts";
 import { raisedBy } from "./tracks.ts";
 
 /** A count of each thing, by its number. */
@@ -407,6 +407,8 @@ export interface Yard {
   towns: Towns;
   /** What the player has given towns' orders, by town and order (`towns.ts`). */
   gifts: Gift[];
+  /** What the player has sold to towns' building for ever, by town (`towns.ts`). */
+  built: Built[];
   /** The outpost this yard is, by its site's number; null for the home (`outposts.ts`). */
   readonly site: number | null;
   /** An outpost's home, whose clock, Coins, goals, board, blueprints and history are its own too; null for the home. */

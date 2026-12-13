@@ -45,6 +45,7 @@ export {
   BLUEPRINT_NAMES,
   BOARD_BACK,
   CLOCKED,
+  TOWN_BUILT,
   CRATE_SIZE,
   decode,
   encode,
@@ -129,6 +130,11 @@ export {
 } from "./routes.ts";
 export {
   atTown,
+  type Built,
+  builtFor,
+  BUILT_MOST,
+  buildsOfKind,
+  townBuilds,
   capOf,
   countedOf,
   mostShareOf,
@@ -148,7 +154,7 @@ export {
   townSells,
   wayTo,
 } from "./towns.ts";
-export { TOWN_ORDERS } from "./content/towns.ts";
+export { TOWN_BUILDS, TOWN_ORDERS } from "./content/towns.ts";
 export { tally, untally } from "./counted.ts";
 export { type KeptBlueprint, type KeptPrint } from "./prints.ts";
 export {

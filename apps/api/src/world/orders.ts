@@ -7,6 +7,11 @@
  * their share of what counted (no more of each good than the most one member may give), and the order after the next is
  * drawn. Gifts to an order that has filled (a yard that ran on while its owner was away, not yet told) are paid at the
  * depot's worth instead. Every Coins entry is keyed by the order and the member, so a keep tried again pays nothing twice.
+ *
+ * Each town also builds for ever with the goods of its kind (`F.TOWN_BUILDS`), which a yard is told with the orders
+ * (`builds`); the rules pay for those at the town. The postcard says how many of each the yard has sold to each town's
+ * building for ever (`built`), and each keep raises the member's count to it (`town_built`), never lowering it: a save
+ * told again or late adds nothing. A town's count of a thing is the sum of its members'. No Coins move here for it.
  */
 import type { PlayerId, WorldOrder } from "@sequoia-leaf/core";
 import * as F from "@sequoia-leaf/factory";
@@ -38,8 +43,10 @@ const GiftRow = Schema.Struct({
   late: Schema.Int,
 });
 type GiftRow = typeof GiftRow.Type;
+const BuiltRow = Schema.Struct({ town: Schema.Int, thing: Schema.String, sold: Schema.Int });
+type BuiltRow = typeof BuiltRow.Type;
 const Active = Schema.Struct({ also: Schema.NullOr(Schema.String) });
-/** The gifts a yard's postcard says, and the tier it has reached. */
+/** The gifts a yard's postcard says, the tier it has reached, and what it has sold to towns' building. */
 const Card = Schema.fromJsonString(
   Schema.Struct({
     gifts: Schema.optional(
@@ -48,6 +55,9 @@ const Card = Schema.fromJsonString(
       ),
     ),
     tier: Schema.optional(Schema.Int),
+    built: Schema.optional(
+      Schema.Array(Schema.Struct({ town: Schema.Int, sold: Schema.Record(Schema.String, Schema.Number) })),
+    ),
   }),
 );
 
@@ -76,6 +86,8 @@ export interface TownShown {
   readonly filled: number;
   /** The Coins you were paid when this town's last order you gave to filled. */
   readonly paid: { readonly n: number; readonly coins: number } | null;
+  /** How many of each good it builds with members have sold to its building for ever (`all`), and you (`yours`). */
+  readonly built: { readonly all: Record<string, number>; readonly yours: Record<string, number> };
 }
 
 export class TownOrders extends Context.Service<
@@ -87,6 +99,8 @@ export class TownOrders extends Context.Service<
     readonly keep: (player: PlayerId, postcard: string, now: number) => Effect.Effect<void>;
     /** Every town's open order, next order and filled count, as the player's page shows them. */
     readonly shown: (player: PlayerId, now: number) => Effect.Effect<readonly TownShown[]>;
+    /** The goods each town of the world builds with, by the town's place, by name (`F.TOWN_BUILDS`), as a yard is told them. */
+    readonly builds: () => readonly (readonly string[])[];
   }
 >()("leaf/TownOrders") {
   static readonly layer = Layer.effect(
@@ -125,6 +139,16 @@ export class TownOrders extends Context.Service<
           JOIN town_orders o ON o.town = g.town AND o.n = g.n
           WHERE o.filled_at IS NULL OR g.paid IS NOT NULL ORDER BY g.town, g.n, g.player_id
         `,
+      });
+      const builtBy = SqlSchema.findAll({
+        Request: PlayerUuid,
+        Result: BuiltRow,
+        execute: (player) => sql`SELECT town, thing, sold FROM town_built WHERE player_id = ${player}`,
+      });
+      const builtAll = SqlSchema.findAll({
+        Request: Schema.Void,
+        Result: BuiltRow,
+        execute: () => sql`SELECT town, thing, sum(sold) AS sold FROM town_built GROUP BY town, thing`,
       });
       const active = SqlSchema.findAll({
         Request: Schema.Int,
@@ -272,6 +296,24 @@ export class TownOrders extends Context.Service<
             ON CONFLICT (town, n, player_id) DO UPDATE SET given = excluded.given, late = excluded.late, at = excluded.at
           `;
         });
+      /**
+       * What a yard's postcard says it has sold to towns' building for ever: each count of a real thing above the
+       * member's kept raises it to that; one at or below it (a save told again, or late) changes nothing.
+       */
+      const built = (player: PlayerId, said: readonly { town: number; sold: Record<string, number> }[], now: number) =>
+        Effect.gen(function* () {
+          const had = new Map((yield* builtBy(player)).map((r) => [`${r.town}:${r.thing}`, r.sold]));
+          for (const b of said) {
+            if (b.town < 0) continue;
+            for (const [thing, sold] of Object.entries(F.tally(F.untally(b.sold, F.BUILT_MOST)))) {
+              if (sold <= (had.get(`${b.town}:${thing}`) ?? 0)) continue;
+              yield* sql`
+                INSERT INTO town_built (town, thing, player_id, sold, at) VALUES (${b.town}, ${thing}, ${player}, ${sold}, ${now})
+                ON CONFLICT (town, thing, player_id) DO UPDATE SET sold = max(sold, excluded.sold), at = excluded.at
+              `;
+            }
+          }
+        });
       const decodeCard = Schema.decodeUnknownOption(Card);
       const keep = (player: PlayerId, postcard: string, now: number) =>
         Effect.gen(function* () {
@@ -301,6 +343,7 @@ export class TownOrders extends Context.Service<
             const after = yield* giftsTo({ town: o.town, n: o.n });
             if (made(want, o.givers, after)) yield* fill(o, after, now);
           }
+          yield* built(player, card.value.built ?? [], now);
         }).pipe(Effect.orDie);
 
       const shown = (player: PlayerId, now: number) =>
@@ -309,6 +352,9 @@ export class TownOrders extends Context.Service<
           const rows = yield* orders(undefined);
           const gifts = yield* allGifts(undefined);
           const towns = regions.now()?.world.towns ?? [];
+          const [all, mine] = [yield* builtAll(undefined), yield* builtBy(player)];
+          const builtAt = (rows: readonly BuiltRow[], town: number): Record<string, number> =>
+            Object.fromEntries(rows.filter((r) => r.town === town && r.sold > 0).map((r) => [r.thing, r.sold]));
           return towns.map((_t, place): TownShown => {
             const [open, next] = openOf(rows, place);
             const to = open === undefined ? [] : gifts.filter((g) => g.town === place && g.n === open.n);
@@ -341,11 +387,14 @@ export class TownOrders extends Context.Service<
               next: next === undefined ? null : F.tally(countsOf(next.want)),
               filled: rows.filter((r) => r.town === place && r.filledAt !== null).length,
               paid: paid === undefined ? null : { n: paid.n, coins: paid.paid ?? 0 },
+              built: { all: builtAt(all, place), yours: builtAt(mine, place) },
             };
           });
         }).pipe(Effect.orDie);
 
-      return TownOrders.of({ told, keep, shown });
+      const builds = () => (regions.now()?.world.towns ?? []).map((t) => F.buildsOfKind(t.kind));
+
+      return TownOrders.of({ told, keep, shown, builds });
     }),
   );
 }

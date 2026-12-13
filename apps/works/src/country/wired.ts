@@ -699,6 +699,7 @@ export async function openWorldUi(w: World, rebound: () => void, alone: () => vo
     home: () => (S.visiting ? undefined : w.sites.find((s) => s.id === on.claims.mine)),
     root: () => root,
     redraw: draw,
+    built: (town: number) => on.boards.find((b) => b.town === town)?.built ?? null,
   });
   // Homes held in each town, counted again only when the claims are read again.
   const held = { for: on.claims, by: new Map<number, number>() };

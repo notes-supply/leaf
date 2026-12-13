@@ -32,7 +32,8 @@
  * `--cat` plays each ref's `cat.json` (it stages its own yard and resets that cat's greeting) and pairs the cat at
  * rest, the questions and the answer about carts. The tour's remaining pictures stay in each side's folder.
  * `--offers` uses the tour on a hall yard for the loading dock's Send to and a short home-site offer, then the dock
- * sending to a town and its card (`offerViews`). Give each server `--regions <dir>:<n>` for a grown world's towns.
+ * sending to a town and its card (`offerViews`), Tester and another member having sold hull sections and steel hulls
+ * to Saltby's building. Give each server `--regions <dir>:<n>` for a grown world's towns.
  * `dock-end` scrolls the right side to the end.
  * `--thanks` stages eleven invented plaques on the board in Guild Town's hall through the tuning route (the play server
  * as staff, `--admin`), and looks at the hall close in on both sides; then, on the PR's side alone, the board opened by
@@ -2070,6 +2071,15 @@ async function take(s: (typeof sides)[number]): Promise<{ vs: View[]; taken: Tak
     }
     if (home === null) throw new Error(`no home taken: ${JSON.stringify(made)}`);
     if (thanks) await stageThanks(base);
+    // Saltby's building, sold to by Tester and by another member, for the town's card in Send to (a side without it skips it).
+    if (offers) {
+      const saltby = world.towns.findIndex((t) => t.name === "Saltby");
+      const other = "30000000-0000-0000-0000-000000000001";
+      await stage("world", [
+        { built: { town: saltby, sold: { hull: 640, steelhull: 12 } } },
+        { built: { town: saltby, sold: { hull: 2_760, steelhull: 108 }, by: other } },
+      ]);
+    }
     if (plotShown === "sale") await stage("town", [{ coins: 1500 }]);
     if (typeGiven) {
       await stage("world", [{ founder: true }]);

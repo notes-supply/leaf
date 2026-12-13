@@ -160,7 +160,7 @@ describe("decode refuses whole", () => {
       "",
       "not json",
       "[]",
-      JSON.stringify({ ...rec, v: F.CLOCKED + 1 }),
+      JSON.stringify({ ...rec, v: F.TOWN_BUILT + 1 }),
       JSON.stringify({ ...rec, v: 5 }),
       JSON.stringify({ ...rec, cells: undefined }),
       JSON.stringify({ ...rec, cells: "!!!!" }),
@@ -532,6 +532,8 @@ describe("the check", () => {
     ]).toEqual([true, true, true, true, true]);
     // A gift to a town's order.
     y.gifts = [{ town: 1, n: 2, gave: F.untally({ pipe: 3 }, 9) }];
+    // What it has sold to a town's building.
+    y.built = [{ town: 1, sold: F.untally({ hull: 3 }, 9) }];
     // And a town's order, as Leaf tells it.
     const want = F.untally({ pipe: 40 }, 99);
     y.towns = { names: ["Saltby"], ways: [900], orders: [{ n: 2, want, cap: F.capOf(want, 4), last: [] }] };

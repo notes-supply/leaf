@@ -125,7 +125,7 @@ describe("a route to a town", () => {
     ]);
     expect(back && F.check(back)).toBe(F.check(y));
     expect(F.keptLater(text)).toBe(false);
-    expect(F.keptLater(JSON.stringify({ ...JSON.parse(text), v: F.CLOCKED + 1 }))).toBe(true);
+    expect(F.keptLater(JSON.stringify({ ...JSON.parse(text), v: F.TOWN_BUILT + 1 }))).toBe(true);
   });
 
   it("buys another cart by a command at the price shown, and refuses one at a price moved since", () => {
@@ -336,5 +336,126 @@ describe("a member's share of an order", () => {
     const total = 4 * F.countedOf(want, cap, cap);
     expect(total).toBeGreaterThanOrEqual(970);
     expect(F.shareOf(1_400, F.countedOf(want, cap, cap), total)).toBeLessThanOrEqual(352);
+  });
+});
+
+describe("a town's building", () => {
+  /** Saltby's order 4 as in "a town's order", and Saltby building with hull sections, steel hulls and, for the test, pipes. */
+  const BUILDING = {
+    names: TOWNS.names,
+    ways: WAYS,
+    orders: [null, { n: 4, want: { pipe: 40, pot: 20 }, cap: { pipe: 10, pot: 5 }, last: ["glass"] }],
+    builds: [[], ["hull", "steelhull", "pipe", "glass", "no-such-thing"], ["girder"]],
+  };
+  /** A home told `world`, sending to Saltby, its carts begun; and a copy of it, to run beside it with nothing sent. */
+  function sending(world: Ctx["world"] = BUILDING): { readonly y: F.Yard; readonly r: F.Route; readonly twin: F.Yard } {
+    const { y, dock } = home();
+    F.FACTORY.advance(y, ctx(y.at, world));
+    must(y, { do: "send", town: 1, x: dock[0], y: dock[1] });
+    const r = y.routes[0];
+    const twin = F.decode(F.FACTORY.view(y, ctx(y.at)).yard);
+    if (!r || !twin) throw new Error("no route");
+    twin.seed = y.seed;
+    return { y, r, twin };
+  }
+  /** What the town paid into the till for what the cart carried: the yard's Coins less its copy's, run as long with nothing sent. */
+  const paidBy = (y: F.Yard, r: F.Route, twin: F.Yard): number => {
+    const [till, twinTill] = [y.till, twin.till];
+    arrived(y, r);
+    while (twin.tick < y.tick) F.step(twin);
+    return y.till - till - (twin.till - twinTill);
+  };
+  const arrival = (y: F.Yard, name: Parameters<typeof F.item>[0]): number => F.arrivalOf(F.item(name), y.open.tier);
+
+  it("takes a gift to the order first, buys what it builds with at twice the depot's price second, and the rest at half last", () => {
+    const { y, r, twin } = sending();
+    for (let k = 0; k < 12; k++) F.push(r, F.WAITING, F.item("pipe"));
+    for (let k = 0; k < 3; k++) F.push(r, F.WAITING, F.item("hull"));
+    F.push(r, F.WAITING, F.item("plank"));
+    const paid = paidBy(y, r, twin);
+    expect(F.gaveTo(y, 1, 4)[F.item("pipe")]).toBe(10);
+    const sold = F.builtFor(y, 1);
+    expect([sold[F.item("pipe")], sold[F.item("hull")], sold[F.item("plank")]]).toEqual([2, 3, 0]);
+    // Exact, in thousandths of a Coin: 2 pipes and 3 hull sections at twice the depot's price, and a plank at half.
+    const twice = 2 * (2 * arrival(y, "pipe") + 3 * arrival(y, "hull"));
+    expect(paid).toBe(twice + Math.floor(arrival(y, "plank") / 2));
+    // Bought as the depot buys them, then as much again: in its books, and toward whatever wants them.
+    expect(y.depot[F.item("hull")]).toBe(3);
+  });
+
+  it("buys what it builds with at twice the depot's price where it would buy at the depot's: the order before's goods, and a town told no order", () => {
+    const { y, r, twin } = sending();
+    for (let k = 0; k < 4; k++) F.push(r, F.WAITING, F.item("glass"));
+    expect(paidBy(y, r, twin)).toBe(4 * 2 * arrival(y, "glass"));
+    expect(F.builtFor(y, 1)[F.item("glass")]).toBe(4);
+    const none = sending({ ...BUILDING, orders: [] });
+    F.push(none.r, F.WAITING, F.item("steelhull"));
+    F.push(none.r, F.WAITING, F.item("brick"));
+    expect(paidBy(none.y, none.r, none.twin)).toBe(2 * arrival(none.y, "steelhull") + arrival(none.y, "brick"));
+    expect(F.builtFor(none.y, 1)[F.item("steelhull")]).toBe(1);
+  });
+
+  it("builds only with what Leaf told the yard it builds with: a yard told none sells as before", () => {
+    const { y, r, twin } = sending({ names: BUILDING.names, ways: BUILDING.ways, orders: BUILDING.orders });
+    F.push(r, F.WAITING, F.item("hull"));
+    expect(paidBy(y, r, twin)).toBe(Math.floor(arrival(y, "hull") / 2));
+    expect(y.built).toEqual([]);
+    expect(F.townBuilds(y, 1, F.item("hull"))).toBe(false);
+  });
+
+  it("never builds with a load, whatever Leaf names: a load it is not asking for sells as what it holds, at half", () => {
+    const stone = F.seamLoad(F.item("tar"), 20);
+    if (stone === null) throw new Error("no tar load");
+    const { y, r, twin } = sending({ ...BUILDING, builds: [[], [F.itemName(stone), "hull"], []] });
+    expect(F.townBuilds(y, 1, stone)).toBe(false);
+    F.push(r, F.WAITING, stone);
+    expect(paidBy(y, r, twin)).toBe(F.townSells(stone, y.open.tier));
+    expect(y.built).toEqual([]);
+  });
+
+  it("is told by Leaf as it opens the yard, each thing once and only real things, and shown to the page", () => {
+    const { y } = sending();
+    expect(y.towns.builds?.map((b) => b.map(F.itemName))).toEqual([
+      [],
+      ["hull", "steelhull", "pipe", "glass"],
+      ["girder"],
+    ]);
+    const shown = F.decode(F.FACTORY.view(y, ctx(y.at)).yard);
+    expect(shown?.towns.builds).toEqual(y.towns.builds);
+    expect(F.buildsOfKind("harbour")).toEqual(["hull", "steelhull"]);
+    expect(F.buildsOfKind("no-such-kind")).toEqual([]);
+  });
+
+  it("is kept with what the yard sold to it as version 28, read back the same, and told to Leaf on the postcard", () => {
+    const { y, r } = sending();
+    for (let k = 0; k < 3; k++) F.push(r, F.WAITING, F.item("hull"));
+    arrived(y, r);
+    const text = F.encode(y);
+    expect(JSON.parse(text).v).toBe(F.TOWN_BUILT);
+    const back = F.decode(text);
+    expect(back && F.builtFor(back, 1)[F.item("hull")]).toBe(3);
+    expect(back && F.check(back)).toBe(F.check(y));
+    expect(back && F.encode(back)).toBe(text);
+    expect(F.postcard(y).built).toEqual([{ town: 1, sold: { hull: 3 } }]);
+  });
+
+  it("reads a yard kept before it as having sold nothing, and keeps it as before till it sells", () => {
+    const { y } = sending();
+    const text = F.encode(y);
+    expect(JSON.parse(text).v).toBe(F.TOWN_GIFTS);
+    expect(JSON.parse(text)).not.toHaveProperty("built");
+    expect(F.decode(text)?.built).toEqual([]);
+    expect(F.postcard(y)).not.toHaveProperty("built");
+  });
+
+  it("changes the check as the yard sells to it, so a page that sold otherwise asks for Leaf's yard", () => {
+    const { y, r } = sending();
+    F.push(r, F.WAITING, F.item("hull"));
+    arrived(y, r);
+    const before = F.check(y);
+    const sold = y.built[0]?.sold;
+    if (sold === undefined) throw new Error("nothing sold");
+    sold[F.item("hull")] = 2;
+    expect(F.check(y)).not.toBe(before);
   });
 });

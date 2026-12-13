@@ -9,7 +9,7 @@
  * Back, Escape or a send puts the view back exactly where it was, its zoom kept as the yard's never the picker's
  * (`keepView`). Shut, nothing here runs: no frame pays for it.
  */
-import { CART_HOLDS, CARTS_FIRST, type Item, roundTrip } from "@sequoia-leaf/factory";
+import { CART_HOLDS, CARTS_FIRST, type Item, ITEM_INFO, itemNamed, roundTrip } from "@sequoia-leaf/factory";
 import { layer } from "@sequoia-leaf/kit/dialog.ts";
 import { el, unit } from "@sequoia-leaf/kit/dom.ts";
 import type { Painter } from "@sequoia-leaf/kit/painter.ts";
@@ -27,13 +27,23 @@ import { framing, place } from "../view/camera.ts";
 import { lookAt, worldAt, worldCamera } from "../world-camera.ts";
 import { type Card, type Label, townLabel } from "./card.ts";
 
-/** A town a loading dock can send to: its place among the world's towns, name, road in tiles, and its order's goods (none with no order) and those as words. */
+/**
+ * A town a loading dock can send to: its place among the world's towns, name, road in tiles, its order's goods (none
+ * with no order) and those as words, and what it builds with as words (none where Leaf told none).
+ */
 export interface PickTown {
   readonly town: number;
   readonly name: string;
   readonly length: number;
   readonly wants: readonly Item[];
   readonly words: string | null;
+  readonly builds: string | null;
+}
+
+/** How many of each good a town's building has been sold, by name, by all members and by you (`GET /v1/game/world/towns`). */
+export interface Built {
+  readonly all: Readonly<Record<string, number>>;
+  readonly yours: Readonly<Record<string, number>>;
 }
 
 /** What the picker is opened with: the towns, nearest first, and the send, which says why not or null once done. */
@@ -53,7 +63,8 @@ export const pickHooks: {
   home: () => Site | undefined;
   root: () => HTMLElement | null;
   redraw: () => void;
-} = { world: () => null, home: () => undefined, root: () => null, redraw: () => undefined };
+  built: (town: number) => Built | null;
+} = { world: () => null, home: () => undefined, root: () => null, redraw: () => undefined, built: () => null };
 
 /** How long the pointer rests on another town before its card takes the place of the one picked (ms): crossing a town on the way to the card changes nothing. */
 const RESTS_MS = 250;
@@ -105,11 +116,35 @@ const CART_FACTS: readonly Fact[] = [
   ["A route costs", "nothing"],
   ["Carts to start", whole(CARTS_FIRST)],
 ];
-/** A town's route, a row each: the time there and back, the road, what its order wants, and the carts. */
+/** Counts by a good's name as words: "1,200 hull sections and 30 steel hulls"; "0" for none. */
+function countWords(c: Readonly<Record<string, number>>): string {
+  const all = Object.entries(c).flatMap(([name, n]) => {
+    const k = itemNamed(name);
+    return n > 0 ? [`${whole(n)} ${k === null ? name : (ITEM_INFO[k]?.many ?? name)}`] : [];
+  });
+  return all.length <= 1 ? (all[0] ?? "0") : `${all.slice(0, -1).join(", ")} and ${all.at(-1) ?? ""}`;
+}
+/** What a town builds with, what it pays for it, and how many have been sold to its building, by all and by you. */
+function buildFacts(t: PickTown): readonly Fact[] {
+  if (t.builds === null) return [];
+  const built = pickHooks.built(t.town);
+  return [
+    ["Builds with", t.builds],
+    ["Pays for them", "twice the depot's price"],
+    ...(built === null
+      ? []
+      : ([
+          ["Built so far", countWords(built.all)],
+          ["Yours", countWords(built.yours)],
+        ] as const)),
+  ];
+}
+/** A town's route, a row each: the time there and back, the road, what its order wants, what it builds with, and the carts. */
 const cardFacts = (t: PickTown): readonly Fact[] => [
   ["There and back", timeText(roundTrip(t.length))],
   ["Road", tilesText(t.length)],
   ...(t.words === null ? [] : [["Wants", t.words] as const]),
+  ...buildFacts(t),
   ...CART_FACTS,
 ];
 /** The rows as a screen reader says them. */

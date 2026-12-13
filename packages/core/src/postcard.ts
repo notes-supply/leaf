@@ -10,6 +10,14 @@ export interface Postcard {
   // A Works yard's gifts to towns' orders, each by town, order and thing (Leaf tallies them), and the tier it has reached.
   readonly gifts?: readonly TownGifts[];
   readonly tier?: number;
+  // What a Works yard has sold to each town's building for ever, by the thing's name (Leaf counts it; it pays nothing).
+  readonly built?: readonly TownBuilt[];
+}
+
+// What a Works yard has sold to one town's building, by the thing's name.
+export interface TownBuilt {
+  readonly town: number;
+  readonly sold: Readonly<Record<string, number>>;
 }
 
 // What a Works player has given one town's order, by the thing's name.
