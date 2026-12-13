@@ -52,18 +52,25 @@ const boxOf = (r: { left: number; top: number; width: number; height: number }):
   h: r.height,
 });
 
-/** The tools and the line over them, while the tools show; the line keeps its place with nothing to say, and says something without moving. */
-function toolBoxes(): Box[] {
-  const dock = document.querySelector<HTMLElement>("#dock");
-  if (!shows(dock, (e) => getComputedStyle(e).visibility)) return [];
-  return [dock, document.querySelector("#hand")].flatMap((e) => (e ? [boxOf(e.getBoundingClientRect())] : []));
+/** On a phone the country card takes the tools' place and Fika sits on its top edge.
+ * Include the question mark, which sticks out above the cat. */
+function visibleBoxes(selectors: readonly string[]): Box[] {
+  return selectors.flatMap((selector) => {
+    const e = document.querySelector<HTMLElement>(selector);
+    if (!shows(e, (node) => getComputedStyle(node).visibility)) return [];
+    return [boxOf(e.getBoundingClientRect())];
+  });
 }
 
-/** Near in: the feed where the page's style has it, unless the tools or the line over them stand there; then above them. */
+/** Stand clear of the bars and their contents, even with the tools put away. */
 function placeNear(f: HTMLElement): void {
   const r = f.getBoundingClientRect();
   if (r.width === 0) return;
-  const at = feedPlace(r.width, r.height, r.left, r.top + r.height, toolBoxes(), GAP * 2, window.innerWidth - GAP * 2);
+  const boxes = visibleBoxes([".c-dock", "#cat", "#cat .ask", ".k-info.pinned", "#panel"]);
+  const dock = document.querySelector<HTMLElement>("#dock");
+  if (shows(dock, (e) => getComputedStyle(e).visibility))
+    boxes.push(boxOf(dock.getBoundingClientRect()), ...visibleBoxes(["#hand"]));
+  const at = feedPlace(r.width, r.height, r.left, r.top + r.height, boxes, GAP * 2, window.innerWidth - GAP * 2);
   if (at === null || (at.x === r.left && at.foot === r.top + r.height)) return;
   Object.assign(f.style, { left: `${Math.round(at.x)}px`, bottom: `${Math.round(window.innerHeight - at.foot)}px` });
   placed.on = true;
@@ -81,7 +88,7 @@ export function placeFeed(): void {
     return;
   }
   const card = document.querySelector(".k-info:not([hidden])");
-  const boxes: Box[] = [...coverBoxes()];
+  const boxes: Box[] = [...coverBoxes(), ...visibleBoxes([".c-dock", "#cat .ask"])];
   if (card !== null) {
     const r = card.getBoundingClientRect();
     if (r.width > 0) boxes.push({ x: r.left, y: r.top, w: r.width, h: r.height });

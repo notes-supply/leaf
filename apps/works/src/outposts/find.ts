@@ -129,7 +129,7 @@ export function takeGate(site: number): string | null {
       closePick("stay");
       feed(
         S.home.outposts.some((o) => o.site === site)
-          ? `The outpost at ${s.name} is yours. Press Build here to start.`
+          ? `The outpost at ${s.name} is yours.`
           : `The outpost at ${s.name} is yours. Waiting for its land.`,
         "gold",
       );
