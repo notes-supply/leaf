@@ -194,7 +194,9 @@ describe("what is unlocked", () => {
     // Tier 6's commission puts the fourth ring up the same way. By then a yard owns plots of the second
     // and third rings (two at least, to reach it), which have raised every price: no base is said, and
     // each plot's sign says what it costs.
+    // It opens designs too, and the Factory that does one.
     expect(F.unlockedBy(F.goal("roadbed"), F.LAND)).toEqual([
+      { is: "kind", kind: F.BOX, name: "Factory", says: F.KIND_INFO[F.BOX]?.what ?? "" },
       {
         is: "land",
         plots: F.LAND.plots

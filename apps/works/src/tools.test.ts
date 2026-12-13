@@ -358,9 +358,9 @@ describe("the kinds this page draws", () => {
     expect([n >= 0, after.intoStop[n]]).toEqual([true, at(S.world, ...xy(-4, -5))]);
   });
 
-  test("the Factory is in the dock only where designs are offered, not as its commission is finished", async () => {
+  test("the Factory is in the dock once tier 6's commission is finished, as designs are offered", async () => {
     await opened(factoryYard().y);
-    expect([S.world.open.designs !== null, usable(BOX)]).toEqual([true, false]);
+    expect([S.world.open.designs !== null, usable(BOX)]).toEqual([true, true]);
   });
 
   for (const tier of [0, 1, 2])
