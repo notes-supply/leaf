@@ -169,10 +169,12 @@ export class WorldRoads extends Context.Service<
       };
       yield* load;
       const faster = (edge: number): number => {
+        roads();
         if (speeds.grown !== cached.grown) refresh();
         return speeds.by.get(edge) ?? 1;
       };
       const version = (): number => {
+        roads();
         if (speeds.grown !== cached.grown) refresh();
         return speeds.version * 1000 + cached.grown;
       };

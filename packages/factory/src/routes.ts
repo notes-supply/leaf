@@ -472,9 +472,10 @@ export function sendsFrom(
 }
 
 /**
- * Each route between two of the player's yards takes the length Leaf now tells of the road between
- * them (`wayBetween`: a home moved), at once, as the yard is opened; one Leaf tells nothing of, and a
- * route to a town, keeps the length it was joined at. Before a route's carts begin (`since`) only its
+ * Each route takes the length Leaf now tells of its road, at once, as the yard is opened: one between
+ * two of the player's yards the road between them (`wayBetween`: a home moved), one to a town the road
+ * to it (`wayTo`); both a road made faster by the Guild Works counts as shorter (`roads.ts`). One Leaf
+ * tells nothing of keeps the length it was joined at. Before a route's carts begin (`since`) only its
  * length changes. After, its timetable is set again from the tick it is told at (`since` that tick,
  * `phase` where cart 0 is then, both never negative, so a save always holds them) so that each cart is
  * as far round its new round as it was round its old (its place scaled by the new over the old, rounded down), with
@@ -486,7 +487,7 @@ export function sendsFrom(
 export function relengthRoutes(home: Yard): void {
   for (let k = 0; k < home.routes.length; k++) {
     const r = home.routes[k];
-    const told = r === undefined || r.town !== null ? null : wayBetween(home, r.from, r.to);
+    const told = r === undefined ? null : r.town !== null ? wayTo(home, r.town) : wayBetween(home, r.from, r.to);
     if (r === undefined || told === null || told === r.length) continue;
     const length = Math.max(1, Math.round(told));
     // The same route, its rings and so what it carries kept: only its length and timetable change.
