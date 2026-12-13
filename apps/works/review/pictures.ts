@@ -132,6 +132,12 @@ const scenes: Record<string, Scene> = {
     open: () => "works.sendTo()",
     visible: ".send-card, .c-towns, .c-status, .here-card",
   },
+  "send-to": {
+    page: "tour",
+    stage: "orders",
+    open: (_, town) => `works.sendTo(); worksPickGate(${town})`,
+    visible: ".c-picking .c-dock .c-goods",
+  },
   town: { page: "works", stage: "orders", open: (_, site) => `worksTownCard(${site})`, visible: ".c-dock" },
   map: { page: "works", stage: "free", open: () => "await worksFindOutpost()", visible: ".c-status" },
   "take-home": {
@@ -262,7 +268,7 @@ async function prepare(base: string, fixture: Scene["stage"] = "mid"): Promise<{
   }
   await stage(base, "works", [{ text: F.encode(yard) }]);
   const home = await placeHome(base, world, yard);
-  if (fixture === "input") await stage(base, "town", [{ coins: 10_000 }]);
+  if (fixture === "input" || name === "send-to") await stage(base, "town", [{ coins: 10_000 }]);
   if (gates) {
     await stage(base, "town", [{ coins: 1_000_000 }]);
     const target = freeGates(world, new Set(), home)[0];
