@@ -79,11 +79,13 @@ import { initBoard } from "./ui/board.ts";
 import { followCards, initCard, keepCardBeside, refreshCard } from "./ui/card.ts";
 import { coversMoved, shows } from "./ui/covers.ts";
 import { initDock, refreshDock } from "./ui/dock.ts";
+import { placeFeed } from "./ui/feed-place.ts";
 import { initHud, myYard, refreshHud, sheetFloor } from "./ui/hud.ts";
 import { letters } from "./ui/letter.ts";
 import { feed, initNotes, tickNotes } from "./ui/notes.ts";
 import { initPanels, panelHooks, refreshPanel } from "./ui/panels.ts";
 import { $ } from "./ui/parts.ts";
+import { measureAgain, measureRung, rungHooks } from "./ui/rungs.ts";
 import { startSettings } from "./ui/settings.ts";
 import { viewHooks } from "./ui/views.ts";
 import { rememberView } from "./view-choice.ts";
@@ -133,17 +135,25 @@ function measure(): void {
   // Every box read first, then what changed written: a read after a write would lay the page out again.
   const read = sheetsRead();
   const root = document.documentElement.style;
+  let changed = false;
   for (const [name, value] of Object.entries(read.props)) {
     if (measured.get(name) === value) continue;
     measured.set(name, value);
     root.setProperty(name, value);
+    changed = true;
   }
   Object.assign(inset, read.inset);
   placeCat();
   // Keep an active Replace? confirmation slot in view when rotating between portrait and landscape strips.
   $("hand").querySelector(".place.asking")?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
   coversMoved();
+  // What stands where the page's properties say is read again after the next frame is drawn, the page laid out by then.
+  if (changed) measureAgain();
+  // The corner feed: near in clear of the tools, at the far rungs clear of what covers the map (`ui/feed-place.ts`).
+  placeFeed();
 }
+// A rung changed (the yard's building stepped back or forward): the page measured again after the frame (`ui/rungs.ts`).
+rungHooks.changed = measure;
 
 /** The least width, in units, the map's status line is given beside your Coins and power before it goes under them. */
 const LINE_BESIDE = 120;
@@ -765,6 +775,9 @@ async function boot(): Promise<Page | null> {
     if (!S.held) advance(dt, now);
     lap("page");
     const pictured = document.body.classList.contains("choosing") || draw(now);
+    // What a rung changed over the page, read after the frame is drawn, the page laid out by then (`tellRung`): the
+    // feed placed again with it, so a note said on the map is not left behind the tools once the view steps back in.
+    measureRung();
     // The town opens its door on the yard's first picture.
     if (told || !pictured) return;
     told = true;
