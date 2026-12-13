@@ -1,9 +1,10 @@
 import { Buffer } from "node:buffer";
 
-import { catchingSaid, type PlayerId, type WorldGiven } from "@sequoia-leaf/core";
+import { catchingSaid } from "@sequoia-leaf/core";
 import { Context, Deferred, Effect, Exit, Metric, Option, Schema } from "effect";
 
 import { playSliceSeconds } from "../metrics.ts";
+import type { WorldClaims } from "../world/claims.ts";
 import { catchupDropped, type Catchups } from "./catchup.ts";
 import type { Coins } from "./coins.ts";
 import { type Bodies, unread } from "./games.ts";
@@ -41,7 +42,7 @@ const leftOf = (p: Progress): number => {
 export interface Means {
   readonly catchups: Catchups | null;
   readonly store: PlayStore["Service"];
-  readonly worldFor: (player: PlayerId, at: number, trading: boolean) => Effect.Effect<WorldGiven | null>;
+  readonly roads: WorldClaims["Service"]["towns"];
   readonly coins: Coins["Service"];
   readonly write: ReturnType<typeof writer>;
   readonly inSqlite: ReturnType<typeof jobTimes>["inSqlite"];
@@ -64,7 +65,6 @@ interface Catch {
   readonly asking: Omit<SliceAsked, "text" | "postcard" | "due">;
   readonly ids: readonly string[];
   readonly theirs: boolean;
-  readonly trading: boolean;
   readonly found: Stored;
 }
 
@@ -125,12 +125,12 @@ const MAX_TILES = 131_072;
 export function fitsHomeSlice(
   lands: NonNullable<SliceAsked["lands"]>,
   stood: Pick<Stood, "text" | "postcard">,
-  world?: SliceAsked["world"],
+  between?: SliceAsked["between"],
 ) {
   let bytes =
     Buffer.byteLength(stood.text) +
     Buffer.byteLength(stood.postcard ?? "") +
-    (world ? Buffer.byteLength(JSON.stringify(world)) : 0);
+    (between ? Buffer.byteLength(JSON.stringify(between)) : 0);
   let tiles = 0;
   for (const { id, body } of lands) {
     bytes += Buffer.byteLength(id) + Buffer.byteLength(body);
@@ -155,7 +155,6 @@ const slicesOf = (m: Means, catchups: Catchups, c: Catch) =>
       const asked = { at: m.nanos(), toward: asking.at };
       const turn = yield* catchups.turn(progress.id, weigh);
       const first = { rev: found.rev, text: found.state, postcard: found.postcard, due: found.dueAt !== null };
-      let initial: Kept["stood"] | undefined;
       for (let stood: Stood = first; ;) {
         progress.text = stood.text;
         const queued = m.nanos() - asked.at;
@@ -176,7 +175,7 @@ const slicesOf = (m: Means, catchups: Catchups, c: Catch) =>
             }
             records.push({ id, body });
           }
-          if (!fitsHomeSlice(records, stood, asking.world)) return false;
+          if (!fitsHomeSlice(records, stood, asking.between)) return false;
           lands = records;
         }
         const where = { at: asked.toward, text: stood.text, postcard: stood.postcard, due: stood.due };
@@ -191,22 +190,12 @@ const slicesOf = (m: Means, catchups: Catchups, c: Catch) =>
           yield* m.inSqlite(job, m.store.rest(job.lane.player, job.lane.played.id, stood.rev, true));
         if (value.status !== "kept") return value.status !== "unreadable";
         progressed(progress, value, Number(m.nanos() - began) / 1e6);
-        if (!value.further) {
-          if (initial === undefined) return yield* lastKept(m, c, stood, value, bodies);
-          return yield* lastKept(m, c, first, { ...value, stood: initial }, bodies);
-        }
+        if (!value.further) return yield* lastKept(m, c, stood, value, bodies);
         lands = undefined;
         bodies = undefined;
         job.lane.copy = undefined;
-        if (c.trading) {
-          // An intermediate postcard could fill an order before the rest of this
-          // trip arrives. Commit gifts once, against the original revision.
-          if (initial === undefined) initial = value.stood;
-          stood = { ...first, text: value.text };
-        } else {
-          const rev = yield* written(m, c, stood, value);
-          stood = { rev, text: value.text, postcard: value.postcard ?? stood.postcard, due: value.dueAt !== null };
-        }
+        const rev = yield* written(m, c, stood, value);
+        stood = { rev, text: value.text, postcard: value.postcard ?? stood.postcard, due: value.dueAt !== null };
         asked.at = m.nanos();
         yield* turn.pass;
       }
@@ -220,23 +209,24 @@ const sliceTimed = (job: Job, phase: "queue" | "simulation", ns: bigint) =>
 export const dueAway = (job: Job, seen: Option.Option<StoredAt>): boolean =>
   Option.exists(seen, (at) => at.dueAt !== null && at.dueAt <= job.at && at.rev !== job.lane.copy?.rev);
 
-// Every board must name its own land. Town routes also need the current orders and building goods.
+// Each of the four boards must name its own input. Routes to towns
+// also need Leaf's orders and prices, so keep those yards here.
 const own = Schema.decodeUnknownOption(
   Schema.fromJsonString(
     Schema.Struct({
       land: Schema.String,
       outposts: Schema.optionalKey(Schema.Array(Schema.Struct({ land: Schema.String })).check(Schema.isMaxLength(3))),
-      routes: Schema.optionalKey(Schema.Array(Schema.Struct({ town: Schema.optionalKey(Schema.Int) }))),
+      routes: Schema.optionalKey(Schema.Array(Schema.Struct({ town: Schema.optionalKey(Schema.Never) }))),
     }),
   ),
 );
 
-export function yardScope(state: string, ids: readonly string[]) {
-  const shape = Option.getOrUndefined(own(state));
-  if (!shape) return;
-  const { land, outposts = [], routes = [] } = shape;
-  if (ids.length !== 1 + outposts.length || ids[0] !== land || outposts.some((o, i) => o.land !== ids[i + 1])) return;
-  return routes.some((r) => r.town !== undefined) ? "town" : "own";
+export function ownYards(state: string, ids: readonly string[]): boolean {
+  return Option.exists(
+    own(state),
+    ({ land, outposts = [] }) =>
+      ids.length === 1 + outposts.length && ids[0] === land && outposts.every((o, i) => o.land === ids[i + 1]),
+  );
 }
 
 export const catchingUp = (m: Means) => {
@@ -252,15 +242,12 @@ export const catchingUp = (m: Means) => {
       if (Option.isNone(found)) return false;
       const { state, dueAt } = found.value;
       const ids = played.needs(state);
-      let trading = false;
       if (ids.length > 0) {
         if (played.id !== "works" || job.kind !== "tend" || dueAt === null || dueAt > job.at) return false;
-        const scope = yardScope(state, ids);
-        if (scope === undefined) return false;
-        trading = scope === "town";
+        if (!ownYards(state, ids)) return false;
       }
       const { awards } = yield* m.store.given(player, false, job.at);
-      const world = trading || ids.length > 1 ? yield* m.worldFor(player, job.at, trading) : undefined;
+      const between = ids.length > 1 ? (yield* m.roads(player))?.between : undefined;
       const room = yield* m.coins.room(player, job.at);
       const id = ++begun.catchups;
       const progress: Progress = {
@@ -283,17 +270,9 @@ export const catchingUp = (m: Means) => {
         awards,
         room,
         ms: m.pace.sliceMs,
-        ...(world !== undefined && { world }),
+        ...(between && { between }),
       };
-      const c: Catch = {
-        job,
-        progress,
-        asking,
-        ids,
-        trading,
-        theirs: seen !== undefined,
-        found: found.value,
-      };
+      const c: Catch = { job, progress, asking, ids, theirs: seen !== undefined, found: found.value };
       return yield* slicesOf(m, catchups, c).pipe(
         Effect.ensuring(
           Effect.sync(() => {
