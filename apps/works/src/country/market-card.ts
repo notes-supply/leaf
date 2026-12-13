@@ -51,7 +51,12 @@ export function marketRows(market: MarketView, marks: number): HTMLElement[] {
         ? `${next.name} · ${whole(marks)} / ${whole(next.at)} ${next.at === 1 ? "mark" : "marks"}`
         : `${whole(marks)} marks`,
     ),
-    el("div", "k-s k-dim", {}, `1 mark per arrival or ${POST.goodsPerMark} goods sold here.`),
+    el(
+      "div",
+      "k-s k-dim",
+      {},
+      `1 mark per letter or ${POST.goodsPerMark} goods. +${POST.marksPerOrder} per full order.`,
+    ),
     el("div", "c-pair", {}, el("strong", "", {}, "Stamp book"), `${whole(collected)} / ${whole(towns.length)}`),
     page,
     el("div", "k-s", {}, `Send 1 letter from a town for its stamp. ${whole(POST_RUNS)} for gold.`),

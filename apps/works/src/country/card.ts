@@ -6,7 +6,7 @@ import { type Site, STAND, type Stand, type Town, type World } from "@sequoia-le
 import { go, type Ride, seconds } from "@sequoia-leaf/world/ride";
 
 import { ROOM_TO_MOVE } from "../home/moving.ts";
-import { type Post, postAt, type PostCard, type Run } from "./post.ts";
+import { type Post, postAt, type PostCard, type PostReceipt, type Run } from "./post.ts";
 
 export interface Claim extends PlayerName {
   readonly site: number;
@@ -50,6 +50,8 @@ export interface Board {
   } | null;
   readonly next: Readonly<Record<string, number>> | null;
   readonly filled: number;
+  /** All goods credited to orders, including earlier ones. Absent on older boards. */
+  readonly orderGoods?: number;
   readonly paid: { readonly n: number; readonly coins: number } | null;
   /** How many of each good it builds with members have sold to its building for ever, and you (none from a Leaf before it). */
   readonly built?: { readonly all: Readonly<Record<string, number>>; readonly yours: Readonly<Record<string, number>> };
@@ -128,9 +130,11 @@ export interface Country {
   readonly room?: Room;
   /** The towns' boards, by the town's place, once Leaf has told them. */
   readonly boards?: readonly Board[];
+  /** A town's ground may have room for a shorter street. */
+  readonly plots?: (town: Town) => number;
   readonly post?: Post | null;
   readonly postError?: string | null;
-  readonly receipt?: number;
+  readonly receipt?: PostReceipt | null;
   /** A good's name as many of it ("pipes"); its own name where none is given. */
   readonly many?: (name: string) => string;
   /** Whether the board in the capital's hall has plaques: the capital's card opens it. */
@@ -844,7 +848,7 @@ function townCard(c: Country, town: Town): Card {
   const away = rideTo(c, town.node);
   const post =
     c.post && c.claims.mine !== null && !c.homeless && !c.first
-      ? postAt(c.world, town, c.post, board, c.receipt)
+      ? postAt(c.world, town, c.post, board, c.receipt, c.plots?.(town))
       : null;
   const route = post?.route;
   const buttons = goButton(c, town.node, "Go to the square");

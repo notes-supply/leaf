@@ -166,6 +166,7 @@ describe("a town's order", () => {
         cartPay: 17,
       },
       next: { plank: 400 },
+      orderGoods: 51,
       filled: 0,
       paid: null,
     });
@@ -179,6 +180,7 @@ describe("a town's order", () => {
     const after = await towns(bo);
     expect(after.saltby).toMatchObject({
       order: { n: 2, want: { plank: 400 } },
+      orderGoods: 68,
       filled: 1,
       paid: { n: 1, coins: PAY / 4 },
     });
@@ -219,6 +221,9 @@ describe("gifts to an order that filled before the yard was told", () => {
     // A keep that says nothing new pays nothing again.
     await keep(sliced, 400);
     expect(await paid(sliced)).toEqual([{ n: expected }]);
+    // Late sales are worth the depot rate. They never add another cart to Market Street.
+    const boards = await leaf.run(TownOrders.use((o) => o.shown(sliced, T0)));
+    expect(boards[SALTBY]?.orderGoods).toBe(0);
   });
 });
 

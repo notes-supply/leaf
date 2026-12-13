@@ -109,6 +109,7 @@ export const serveLeaf = (options: {
 
 /** The world's claims, one store for the routes and the towns' post (`world/post.ts`). */
 const Claims = WorldClaims.layer;
+const Orders = TownOrders.layer.pipe(Layer.provide(Coins.layer));
 
 export const Stores = Layer.mergeAll(
   Quests.layer,
@@ -126,8 +127,8 @@ export const Stores = Layer.mergeAll(
   LeafRole.layer,
   Claims,
   Companies.layer,
-  PostRuns.layer.pipe(Layer.provide([Coins.layer, Claims])),
-  TownOrders.layer.pipe(Layer.provide(Coins.layer)),
+  Orders,
+  PostRuns.layer.pipe(Layer.provide([Coins.layer, Claims, Orders])),
   Rides.layer,
   Feedback.layer,
   Layer.mergeAll(Talk.layer, Moderator.layer, Items.layer).pipe(Layer.provideMerge(Tuning.layer)),

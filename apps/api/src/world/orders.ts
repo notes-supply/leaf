@@ -86,6 +86,8 @@ export interface TownShown {
   } | null;
   readonly next: Record<string, number> | null;
   readonly filled: number;
+  /** Every order receipt, including closed orders. Late sales earn depot rates and never add to this count. */
+  readonly orderGoods: number;
   /** The Coins you were paid when this town's last order you gave to filled. */
   readonly paid: { readonly n: number; readonly coins: number } | null;
   /** How many of each good it builds with members have sold to its building for ever (`all`), and you (`yours`). */
@@ -112,8 +114,8 @@ export class TownOrders extends Context.Service<
     readonly keep: (player: PlayerId, postcard: string, now: number) => Effect.Effect<void>;
     /** Every town's open order, next order and filled count, as the player's page shows them. */
     readonly shown: (player: PlayerId, now: number) => Effect.Effect<readonly TownShown[]>;
-    /** Marks at a single square for a shopkeeper, without reading the whole guild's boards. */
-    readonly marks: (town: number, received: number, now: number) => Effect.Effect<number>;
+    /** A single square as the keeper or a delivery sees it, without reading every town's board. */
+    readonly marks: (town: number) => Effect.Effect<number>;
     /** The goods each town of the world builds with, by the town's place, by name (`F.TOWN_BUILDS`), as a yard is told them. */
     readonly builds: () => readonly (readonly string[])[];
   }
@@ -159,13 +161,22 @@ export class TownOrders extends Context.Service<
           WHERE town = ${town} AND n = ${n} ORDER BY player_id
         `,
       });
-      const allGifts = SqlSchema.findAll({
-        Request: Schema.Void,
+      // Only open orders and the member's own bonuses need individual receipts on a board.
+      const boardGifts = SqlSchema.findAll({
+        Request: PlayerUuid,
         Result: GiftRow,
-        execute: () => sql`
+        execute: (player) => sql`
           SELECT g.town, g.n, g.player_id AS playerId, g.given, g.counted, g.cart_pay AS cartPay, g.paid, g.late FROM town_gifts g
           JOIN town_orders o ON o.town = g.town AND o.n = g.n
-          WHERE o.filled_at IS NULL OR g.paid IS NOT NULL ORDER BY g.town, g.n, g.player_id
+          WHERE o.filled_at IS NULL OR (g.player_id = ${player} AND g.paid > 0) ORDER BY g.town, g.n, g.player_id
+        `,
+      });
+      // One total per town, even when two carts brought the last few together. A late sale never raises counted.
+      const trade = SqlSchema.findAll({
+        Request: Schema.Void,
+        Result: Schema.Struct({ town: Schema.Int, goods: Schema.Int }),
+        execute: () => sql`
+          SELECT town, sum(counted) AS goods FROM town_gifts GROUP BY town
         `,
       });
       const builtBy = SqlSchema.findAll({
@@ -409,34 +420,27 @@ export class TownOrders extends Context.Service<
 
       const street = SqlSchema.findOne({
         Request: Schema.Int,
-        Result: Schema.Struct({ built: Schema.Int, filled: Schema.Int, n: Schema.NullOr(Schema.Int) }),
+        Result: Schema.Struct({ built: Schema.Int, filled: Schema.Int, orderGoods: Schema.Int, received: Schema.Int }),
         execute: (town) => sql`
           SELECT (SELECT coalesce(sum(sold), 0) FROM town_built WHERE town = ${town}) AS built,
-            count(filled_at) AS filled, min(n) FILTER (WHERE filled_at IS NULL) AS n
+            coalesce((SELECT received FROM post_received WHERE town = ${town}), 0) AS received,
+            (SELECT coalesce(sum(counted), 0) FROM town_gifts WHERE town = ${town}) AS orderGoods,
+            count(filled_at) AS filled
           FROM town_orders WHERE town = ${town}
         `,
       });
-      const marks = (town: number, received: number, now: number) =>
-        Effect.gen(function* () {
-          const { built: sold, filled, n } = yield* street(town);
-          const open = n === null ? undefined : Option.getOrUndefined(yield* orderOf({ town, n }));
-          if (!open) return postMarks(received, sold, filled, 0);
-          const want = countsOf(open.want);
-          const cap = F.capAt(want, open.givers, open.openedAt, now);
-          const given = onBoard(want, cap, yield* giftsTo({ town, n: open.n }));
-          return postMarks(
-            received,
-            sold,
-            filled,
-            given.reduce((a, b) => a + b, 0),
-          );
-        }).pipe(Effect.orDie);
+      const marks = (town: number) =>
+        street(town).pipe(
+          Effect.map(({ built: sold, filled, orderGoods, received }) => postMarks(received, sold, filled, orderGoods)),
+          Effect.orDie,
+        );
 
       const shown = (player: PlayerId, now: number) =>
         Effect.gen(function* () {
           yield* told(now);
           const rows = yield* orders(undefined);
-          const gifts = yield* allGifts(undefined);
+          const gifts = yield* boardGifts(player);
+          const credited = new Map((yield* trade(undefined)).map((r) => [r.town, r.goods]));
           const towns = regions.now()?.world.towns ?? [];
           const [all, mine] = [yield* builtAll(undefined), yield* builtBy(player)];
           const builtAt = (rows: readonly BuiltRow[], town: number): Record<string, number> =>
@@ -469,6 +473,7 @@ export class TownOrders extends Context.Service<
                     },
               next: next === undefined ? null : F.tally(countsOf(next.want)),
               filled: rows.filter((r) => r.town === place && r.filledAt !== null).length,
+              orderGoods: credited.get(place) ?? 0,
               paid: paid === undefined ? null : { n: paid.n, coins: paid.paid ?? 0 },
               built: { all: builtAt(all, place), yours: builtAt(mine, place) },
             };

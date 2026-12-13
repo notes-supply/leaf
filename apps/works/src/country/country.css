@@ -510,6 +510,10 @@ body.at-post .c-status .c-said {
   min-height: calc(var(--u) * 18);
   align-items: center;
 }
+/* Help out joins the rail at an open shop. Post and Market keep their places. */
+.c-post-head .k-tabs > .k-btn {
+  flex: none;
+}
 .c-album {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -531,12 +535,16 @@ body.at-post .c-status .c-said {
   height: auto !important;
 }
 @media (max-width: 760px) {
+  /* Leave the stamp or passenger under the next shop in view. No new height while delivering. */
+  .c-dock:has(.c-opening) {
+    max-height: 65%;
+  }
   /* Leave both rows of stamp names in view below the two rows of 44px buttons. */
   .c-dock:has(.c-album, .c-work) {
     max-height: 62%;
     height: 62%;
   }
-  .c-post:has(.c-album, .c-work) {
+  .c-post:has(.k-tabs) {
     gap: var(--k-row-gap);
   }
   .c-album {
@@ -624,6 +632,10 @@ body.at-post .c-status .c-said {
   flex-direction: column;
   white-space: normal;
   padding-block: var(--k-row-gap);
+}
+.c-opening {
+  border-top: var(--u) solid var(--k-edge);
+  padding-top: var(--k-row-gap);
 }
 .c-envelope {
   background: var(--k-mid);

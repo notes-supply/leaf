@@ -25,9 +25,11 @@ test("each square sends every passenger once and uses every seal", () => {
   }
 });
 
-test("an order closing keeps the festival and every new arrival still counts", () => {
-  expect(postMarks(0, 0, 0, POST.goodsPerMark)).toBe(1);
-  expect(postMarks(1, POST.goodsPerMark * 2, 0, 100000)).toBe(3 + POST_RUNS);
-  expect(postMarks(1, POST.goodsPerMark * 2, 1, 0)).toBe(3 + POST_RUNS);
-  expect(postMarks(2, POST.goodsPerMark * 2, 1, 0)).toBe(4 + POST_RUNS);
+test("every cart counts, including the end of one order and the start of the next", () => {
+  expect(postMarks(0, 0, 0, 90)).toBe(9);
+  expect(postMarks(0, 0, 0, 100)).toBe(10);
+  expect(postMarks(0, 4, 0, 105)).toBe(10);
+  expect(postMarks(0, 4, 1, 105)).toBe(10 + POST.marksPerOrder);
+  expect(postMarks(0, 4, 1, 106)).toBe(11 + POST.marksPerOrder);
+  expect(postMarks(1, 20, 1, 100_000)).toBe(10_003 + POST.marksPerOrder);
 });
