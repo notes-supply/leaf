@@ -38,6 +38,7 @@ import { Ledger } from "../src/ledger/store.ts";
 import { Live, LiveMeter, LiveTuning, type TickTimes } from "../src/live/live.ts";
 import { LivePlayers } from "../src/live/players.ts";
 import { Watchers } from "../src/live/watchers.ts";
+import { MemoryWatch, type Tripwire } from "../src/memory.ts";
 import { MetricsListener, metricsText, RuntimeMetrics } from "../src/metrics.ts";
 import { CATCHUP_PACE, CatchupPace } from "../src/play/catching.ts";
 import { type Catchups, catchupsOf, CatchupWorkers } from "../src/play/catchup.ts";
@@ -104,6 +105,7 @@ export function testConfig(overrides: Partial<Settings> = {}): Settings {
 }
 
 export interface Fakes {
+  readonly memory?: Tripwire;
   readonly mojang?: Mojang["Service"];
   readonly ledger?: (real: Ledger["Service"]) => Ledger["Service"];
   readonly events?: (real: Events["Service"]) => Events["Service"];
@@ -270,6 +272,7 @@ export function testLeaf(clock: TestClock, fetcher: Fetcher, config: Partial<Set
     Layer.provideMerge(Watchers.layer),
     Layer.provideMerge(LivePlayers.layer),
     Layer.provideMerge(Layer.succeed(References.MaxOpsBeforeYield)(fakes.stepsBeforeYield ?? 2048)),
+    Layer.provideMerge(Layer.succeed(MemoryWatch)(fakes.memory ?? null)),
   );
   const memoMap = Layer.makeMemoMapUnsafe();
   const runtime = ManagedRuntime.make(layer, { memoMap });

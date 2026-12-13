@@ -1,6 +1,7 @@
 import { Cause, Clock, Context, Effect, Exit, Metric, Option, Schema } from "effect";
-import { HttpRouter, HttpServerRequest, type HttpServerResponse } from "effect/http";
+import { HttpBody, HttpRouter, HttpServerRequest, type HttpServerResponse } from "effect/http";
 
+import { MemoryWatch } from "../memory.ts";
 import { httpDuration, httpRequests } from "../metrics.ts";
 
 export interface RequestNote {
@@ -14,9 +15,13 @@ const SLOW_MS = 1000;
 export const since = (began: bigint) =>
   Clock.clockWith((clock) => Effect.sync(() => Number(clock.monotonicTimeNanosUnsafe() - began) / 1e9));
 
-export const countRequest = (method: string, route: string, status: number, seconds: number) => {
+export const countRequest = (method: string, route: string, status: number, seconds: number, bytes: number | null) => {
   const labels = { method: METHODS.has(method) ? method : "OTHER", route, status: String(status) };
-  return Effect.andThen(Metric.update(httpRequests(labels), 1), Metric.update(httpDuration(labels), seconds));
+  return Effect.gen(function* () {
+    (yield* MemoryWatch)?.answered(route, bytes);
+    yield* Metric.update(httpRequests(labels), 1);
+    yield* Metric.update(httpDuration(labels), seconds);
+  });
 };
 
 const readCode = Schema.decodeUnknownOption(Schema.fromJsonString(Schema.Struct({ code: Schema.String })));
@@ -39,8 +44,15 @@ export const Observed = HttpRouter.middleware((httpEffect) =>
     const exit = yield* Effect.exit(Effect.provideService(httpEffect, RequestNote, note));
     if (Exit.isFailure(exit) && Cause.hasInterruptsOnly(exit.cause)) return yield* exit;
     const status = Exit.isSuccess(exit) ? exit.value.status : 500;
+    const body = Exit.isSuccess(exit) ? exit.value.body : null;
+    const bytes =
+      method === "HEAD" || body === HttpBody.empty
+        ? 0
+        : body && "contentLength" in body
+          ? (body.contentLength ?? null)
+          : null;
     const seconds = yield* since(began);
-    yield* countRequest(method, route, status, seconds);
+    yield* countRequest(method, route, status, seconds, bytes);
     const said = { method, route, status, ms: Math.round(seconds * 1000) };
     if (status >= 500) {
       const code = Exit.isSuccess(exit) ? codeOf(exit.value) : null;

@@ -125,6 +125,7 @@ const slicesOf = (m: Means, catchups: Catchups, c: Catch) =>
       const turn = yield* catchups.turn(progress.id, weigh);
       const first = { rev: found.rev, text: found.state, postcard: found.postcard, due: found.dueAt !== null };
       for (let stood: Stood = first; ;) {
+        progress.text = stood.text;
         const began = m.nanos();
         job.waited += began - asked.at;
         yield* sliceTimed(job, "queue", began - asked.at);

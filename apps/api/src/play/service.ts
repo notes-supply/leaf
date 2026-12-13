@@ -18,6 +18,7 @@ import { Allowances } from "../allowance.ts";
 import { AppConfig } from "../config.ts";
 import { Ledger } from "../ledger/store.ts";
 import { Watchers } from "../live/watchers.ts";
+import { MemoryWatch, retained } from "../memory.ts";
 import { playOutcome } from "../metrics.ts";
 import { WorldClaims } from "../world/claims.ts";
 import { TownOrders } from "../world/orders.ts";
@@ -130,6 +131,7 @@ type Side = "a" | "b";
 const SIDES: readonly Side[] = ["a", "b"];
 
 interface Sent {
+  readonly action: string;
   readonly id: string;
   readonly command: unknown;
 }
@@ -153,8 +155,9 @@ function sentOf(played: Played, commands: readonly unknown[]): readonly Sent[] |
     }
     const { id } = command;
     if (sent.some((other) => other.id === id)) return "Two commands in the batch have the same id";
-    if (!played.reads(command)) return `Command ${id} is not one of the game's`;
-    sent.push({ id, command });
+    const action = played.action(command);
+    if (action === null) return `Command ${id} is not one of the game's`;
+    sent.push({ id, command, action });
   }
   return sent;
 }
@@ -263,6 +266,8 @@ export class Play extends Context.Service<
       };
       let arrivals = 0;
       const copies = new Copies<Copy>(HELD_TEXT_BYTES);
+      const watch = yield* MemoryWatch;
+      if (watch) watch.play = retained(lanes, liveCopies, copies);
 
       const nanos = () => clock.monotonicTimeNanosUnsafe();
       const slice = yield* budget(nanos, scope);
@@ -310,7 +315,12 @@ export class Play extends Context.Service<
           const ctx = ctxOf({ playerId: job.lane.player, guest: copy.guest }, copy.at, 0, 0, given);
           if (!copy.held.run(ctx, () => false, command)) return;
           copy.unsaved = true;
-          for (let more = true; more;) more = yield* slice(job, (time) => copy.held.run(ctx, time, command));
+          if (watch && copy.held.ticks) job.ticks = copy.held.ticks(copy.at, command);
+          try {
+            for (let more = true; more;) more = yield* slice(job, (time) => copy.held.run(ctx, time, command));
+          } finally {
+            delete job.ticks;
+          }
         });
 
       const now = () => clock.currentTimeMillisUnsafe();
@@ -391,7 +401,8 @@ export class Play extends Context.Service<
               leaving.push(...(yield* kept.of(played.id, player, did.pieces)));
               return { id, notes: did.notes };
             });
-          for (const { id, command } of sent) {
+          for (const { id, command, action } of sent) {
+            job.action = action;
             const before = yield* store.answered(player, played.id, id);
             if (Option.isSome(before)) {
               results.push({ id, ...readKept(before.value) });
@@ -757,6 +768,7 @@ export class Play extends Context.Service<
               played,
               (job) =>
                 Effect.gen(function* () {
+                  job.action = sent[0]?.action ?? "empty";
                   const got = yield* brought(job, playing);
                   if (!got) return (): Batch => ({ status: got === undefined ? "homeless" : "unreadable" });
                   // A batch the page played on another land than the state now stands on (its home moved since): none of it is done.

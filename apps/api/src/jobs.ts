@@ -13,6 +13,7 @@ import { LeafRole } from "./discord/roles.ts";
 import { Renderer } from "./discord/videos.ts";
 import { runCreditSync } from "./earning/run.ts";
 import { payMissedLevels } from "./levels/check.ts";
+import { background } from "./memory.ts";
 import { type JobRun, jobRun, jobSucceededAt } from "./metrics.ts";
 import { GAMES } from "./play/games.ts";
 import { restandAll } from "./play/restand.ts";
@@ -26,6 +27,7 @@ const DEEP_SYNC_MINUTE = 17;
 
 const step = <R>(job: string, what: string, effect: Effect.Effect<JobRun, unknown, R>) =>
   effect.pipe(
+    background(job),
     Effect.flatMap((run) => jobRun(job, run)),
     Effect.catchCause((cause) =>
       Cause.hasInterruptsOnly(cause)
@@ -165,6 +167,7 @@ const leafRoles = step(
 
 const MIND_EVERY = "5 seconds";
 const minding = Sittings.use((sittings) => sittings.mind).pipe(
+  background("minding"),
   Effect.flatMap((n) =>
     n > 0 ? Effect.annotateLogs(Effect.logInfo("sittings_minded"), { sittings: n }) : Effect.void,
   ),
@@ -178,6 +181,7 @@ const restanding = step("restand", "Working out where states stand", restandAll)
 /** How often a few Works yards of before the world are laid again (`world/relay.ts`). */
 const RELAY_EVERY = "10 seconds";
 const relaying = Relays.use((r) => r.sweep).pipe(
+  background("relaying"),
   Effect.catchCause((cause) =>
     Cause.hasInterruptsOnly(cause) ? Effect.interrupt : Effect.logError("Laying old Works yards again failed", cause),
   ),

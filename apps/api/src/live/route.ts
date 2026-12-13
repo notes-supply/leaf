@@ -16,15 +16,16 @@ export const LiveRoute = Layer.unwrap(
     const live = yield* Live;
     const handler = Effect.gen(function* () {
       const began = yield* Clock.clockWith((clock) => clock.monotonicTimeNanos);
-      const counted = (status: number) =>
-        Effect.flatMap(since(began), (seconds) => countRequest("GET", LIVE_PATH, status, seconds));
+      const counted = (status: number, bytes: number | null = 0) =>
+        Effect.flatMap(since(began), (seconds) => countRequest("GET", LIVE_PATH, status, seconds, bytes));
       let player: string | null = null;
       const refuse = (status: number, code: string, message: string) =>
         Effect.gen(function* () {
           yield* live.refused(code);
-          yield* counted(status);
+          const response = answer(status, code, message);
+          yield* counted(status, "contentLength" in response.body ? (response.body.contentLength ?? null) : null);
           yield* Effect.logWarning("live_refused").pipe(Effect.annotateLogs({ code, status, player }));
-          return answer(status, code, message);
+          return response;
         });
       return yield* Effect.gen(function* () {
         const request = yield* HttpServerRequest.HttpServerRequest;

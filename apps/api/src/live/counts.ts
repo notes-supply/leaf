@@ -1,5 +1,6 @@
 import { Duration, Effect, Metric, Schedule, type Scope } from "effect";
 
+import { MemoryWatch } from "../memory.ts";
 import { live as metrics, liveRefused, readOnAsk } from "../metrics.ts";
 
 export type Closed = "page" | "drop" | "leaf";
@@ -86,6 +87,8 @@ export const reportLive = (
 ): Effect.Effect<Effect.Effect<LiveLine>, never, Scope.Scope> =>
   Effect.gen(function* () {
     const { totals } = counts;
+    const watch = yield* MemoryWatch;
+    if (watch) watch.rooms = () => Object.keys(census().rooms).length;
     yield* readOnAsk(
       [
         [metrics.players, () => census().players],

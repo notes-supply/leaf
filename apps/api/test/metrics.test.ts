@@ -8,6 +8,7 @@ import { Effect } from "effect";
 
 import type { Settings } from "../src/config.ts";
 import { scheduledSync } from "../src/jobs.ts";
+import { background, Tripwire } from "../src/memory.ts";
 import { LiveClient } from "./live-client.ts";
 import { asPage, fakeBackend, type Fetcher, type LogLine, rejection, sample, sessionOf, testLeaf } from "./support.ts";
 
@@ -20,12 +21,12 @@ let logged: LogLine[] = [];
 let started: { leaf: ReturnType<typeof testLeaf>; app: ReturnType<ReturnType<typeof testLeaf>["app"]> } | null = null;
 const closing: (() => unknown)[] = [];
 
-function start(slow = 0, config: Partial<Settings> = {}, logLevel: "Info" | "Warn" = "Warn") {
+function start(slow = 0, config: Partial<Settings> = {}, logLevel: "Info" | "Warn" = "Warn", memory?: Tripwire) {
   clock.now = T0;
   logged = [];
   const fake = fakeBackend({ "alice-token": () => Response.json(sessionOf(alice, "Alice", "CAPTAIN")) });
   const fetcher: Fetcher = (url, init) => Bun.sleep(slow).then(() => fake.fetcher(url, init));
-  const leaf = testLeaf(clock, fetcher, config, { logged, logLevel });
+  const leaf = testLeaf(clock, fetcher, config, { logged, logLevel, ...(memory ? { memory } : {}) });
   started = { leaf, app: leaf.app() };
   return started;
 }
@@ -53,6 +54,52 @@ const asAlice = (method: string, body?: unknown, headers: Record<string, string>
 });
 
 describe("requests", () => {
+  it("reports a memory jump once, with bounded route templates and no request values", async () => {
+    const mb = 1024 * 1024;
+    const memory = new Tripwire(200 * mb);
+    const { leaf, app } = start(0, {}, "Warn", memory);
+    await Promise.all(Array.from({ length: 20 }, () => app.request("/healthz")));
+    const reply = await app.request(`/v1/game/people/${alice}?secret=private`);
+    const bytes = (await reply.arrayBuffer()).byteLength;
+    memory.gateway = { since: performance.now(), frames: 3, bytes: 713 };
+    await leaf.run(Effect.forEach([210, 390, 390, 381], (n) => memory.check(n * mb)).pipe(background("tend_sweep")));
+    const reports = lines("memory_surge");
+    expect(reports).toHaveLength(1);
+    const report = reports[0]?.annotations;
+    expect(report).toMatchObject({
+      growth: 180 * mb,
+      rss: 390 * mb,
+      lanes: 0,
+      copies: 0,
+      rooms: 0,
+      jobs: [],
+      background: { tend_sweep: { startedAt: T0, running: true } },
+      gateway: { frames: 3, bytes: 713 },
+    });
+    expect(memory.background.get("tend_sweep")?.running).toBe(false);
+    expect(report?.routes).toHaveLength(20);
+    expect(report?.routes).toContainEqual({ route: "/v1/game/people/:player", bytes });
+    expect(JSON.stringify(report)).not.toContain(alice);
+    expect(JSON.stringify(report)).not.toContain("private");
+  });
+
+  it("follows a rising run until it stops and catches gradual growth near the limit", () => {
+    const mb = 1024 * 1024;
+    const watch = new Tripwire(200 * mb);
+    expect([370, 371, 369, 400, 500, 600, 700, 768, 770, 768].map((n) => Boolean(watch.sample(n * mb)))).toEqual([
+      true,
+      true,
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+      true,
+      false,
+    ]);
+  });
+
   it("are counted by method, route template and status, with how long they took; /metrics is not on Leaf's own port", async () => {
     const { leaf, app } = start();
     await app.request("/healthz");
