@@ -1,7 +1,7 @@
 /** Trusted input in a top-level page or its full-screen, same-origin game frame. */
 /* oxlint-disable no-await-in-loop -- each input depends on what the last one did */
 export type Input =
-  | ["tap" | "move" | "down" | "up" | "size", number, number]
+  | ["tap" | "move" | "down" | "up" | "size" | "phone", number, number]
   | ["hoverAt" | "key" | "keyDown" | "keyUp" | "shot", string]
   | ["wheel", number, number, number];
 

@@ -9,7 +9,7 @@ import { Journey } from "./journey.ts";
 type Step =
   | ["size", number, number, number?]
   | ["wait", number]
-  | ["tap", number, number]
+  | ["tap" | "phone", number, number]
   | ["tapAt" | "hoverAt", string]
   | ["down" | "move" | "up", number, number]
   | ["downAt" | "moveAt" | "upAt", string]
@@ -49,7 +49,7 @@ function isStep(v: unknown): v is Step {
   if (kind === "panTo") return typeof a === "string";
   if (kind === "size")
     return typeof a === "number" && typeof b === "number" && (c === undefined || typeof c === "number");
-  if (kind === "tap" || kind === "down" || kind === "move" || kind === "up")
+  if (kind === "tap" || kind === "phone" || kind === "down" || kind === "move" || kind === "up")
     return typeof a === "number" && typeof b === "number";
   if (kind === "wait") return typeof a === "number";
   if (kind === "hold")
@@ -174,8 +174,9 @@ async function answer(paused: Record<string, unknown>): Promise<void> {
   });
 }
 
+let phone = visiting && Boolean(process.env.LEAF_JOURNEY_PHONE);
 const metrics = (w: number, h: number, ratio = 1): Promise<unknown> =>
-  send("Emulation.setDeviceMetricsOverride", { width: w, height: h, deviceScaleFactor: ratio, mobile: false });
+  send("Emulation.setDeviceMetricsOverride", { width: w, height: h, deviceScaleFactor: ratio, mobile: phone });
 
 await send("Page.enable");
 if (visiting) {
@@ -192,6 +193,7 @@ if (visiting) {
   await send("Runtime.enable");
 }
 await send("Page.bringToFront");
+if (phone) await send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 5 });
 await send("Emulation.setFocusEmulationEnabled", { enabled: true });
 const init = process.env["DRIVE_INIT"];
 if (init) await send("Page.addScriptToEvaluateOnNewDocument", { source: await Bun.file(init).text() });
@@ -205,6 +207,12 @@ await send("Page.navigate", { url });
 await Bun.sleep(1500);
 
 async function tap(x: number, y: number): Promise<void> {
+  if (phone) {
+    await mouse("down", x, y);
+    await Bun.sleep(75);
+    await mouse("up", x, y);
+    return;
+  }
   const at = { x: Math.round(x), y: Math.round(y), button: "left", clickCount: 1 };
   await send("Input.dispatchMouseEvent", { type: "mouseMoved", ...at });
   await send("Input.dispatchMouseEvent", { type: "mousePressed", ...at });
@@ -216,6 +224,13 @@ const MOUSE = { down: "mousePressed", move: "mouseMoved", up: "mouseReleased" } 
 const TOUCH = { down: "touchStart", move: "touchMove", up: "touchEnd" } as const;
 
 async function mouse(part: keyof typeof MOUSE, x: number, y: number): Promise<void> {
+  if (phone) {
+    await send("Input.dispatchTouchEvent", {
+      type: TOUCH[part],
+      touchPoints: part === "up" ? [] : [{ x, y, id: 1, radiusX: 9, radiusY: 9 }],
+    });
+    return;
+  }
   const at = { x: Math.round(x), y: Math.round(y), button: "left", buttons: part === "up" ? 0 : 1, clickCount: 1 };
   if (part === "down") await send("Input.dispatchMouseEvent", { type: "mouseMoved", ...at, buttons: 0 });
   await send("Input.dispatchMouseEvent", { type: MOUSE[part], ...at });
@@ -409,8 +424,13 @@ async function run(step: Step): Promise<void> {
       return lookTo(step[1], step[2]);
     case "panTo":
       return panTo(step[1]);
+    case "phone":
     case "size":
-      await metrics(step[1], step[2], step[3]);
+      if (phone !== (step[0] === "phone")) {
+        phone = step[0] === "phone";
+        await send("Emulation.setTouchEmulationEnabled", { enabled: phone, maxTouchPoints: 5 });
+      }
+      await metrics(step[1], step[2], phone ? 2 : step[3]);
       await Bun.sleep(300);
       return;
     case "wait":

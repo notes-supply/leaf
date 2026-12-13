@@ -521,6 +521,9 @@ function stepped(to: View): void {
     closeCards();
   }
   draw();
+  // The yard bars change visibility, not size. Don't wait for the next resize
+  // (often the first finger going down) to centre the map without them.
+  cameraHooks.remeasure();
 }
 
 /** Back to the yard, eased: the size that suits the screen over your figure, which the view takes hold of again; in a visit, where you have none, over the yard's depot. */
