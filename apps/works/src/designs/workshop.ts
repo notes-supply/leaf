@@ -1,20 +1,24 @@
 /** A full-screen workshop. Its unsaved layout is a tool, like a blueprint in hand.
  * The yard keeps running behind it. Save is the only command it can send. */
 import * as F from "@sequoia-leaf/factory";
-import { amount, el, pic } from "@sequoia-leaf/kit/dom.ts";
+import { amount, el, lessMotion, pic, replay } from "@sequoia-leaf/kit/dom.ts";
 import { scope } from "@sequoia-leaf/kit/scope.ts";
-import { clamp, makeCanvas } from "@sequoia-leaf/kit/util.ts";
+import { clamp, makeCanvas, type Pt } from "@sequoia-leaf/kit/util.ts";
 
 import { TILE } from "../art/belts.ts";
 import { factorySmall } from "../art/factory.ts";
+import { hatch } from "../art/fittings.ts";
 import type { Art } from "../art/index.ts";
 import { Character } from "../figure/character.ts";
 import { squaresOf } from "../figure/way.ts";
 import { letGo } from "../input.ts";
+import { yardSfx } from "../sound.ts";
 import { S, toolHooks } from "../state.ts";
-import { button } from "../ui/parts.ts";
+import { button, yardIcon } from "../ui/parts.ts";
 import { doNow } from "../yard.ts";
-import { hatch, painter } from "./room.ts";
+import { camera } from "./camera.ts";
+import { amended, atPiece, beltRun, preview } from "./layout.ts";
+import { type Cursor, painter } from "./room.ts";
 
 type Tool = "Walk" | "Remove" | "Input" | "Output" | F.Kind;
 const label = (tool: Tool) => (typeof tool === "string" ? tool : (F.KIND_INFO[tool]?.name ?? ""));
@@ -37,7 +41,7 @@ function example(x: number, y: number): F.Piece[] {
   ];
 }
 
-export function workshop(art: Art, original: F.Design | null, saved: () => void): void {
+export function workshop(art: Art, original: F.Design | null, returnToYard: (place?: number) => void): void {
   const { open } = S.world;
   const room = open.designs;
   if (!room || S.inWorkshop) return;
@@ -46,92 +50,138 @@ export function workshop(art: Art, original: F.Design | null, saved: () => void)
   if (!size) return;
   const { w, h } = size;
   const normalised = original?.pieces.some(F.boosted);
-  let pieces = original ? F.inside(original, w, h) : [];
-  const start = F.testInterior(open, pieces, tall);
-  if (typeof start === "string") return toolHooks.said(start);
-  let trial = start;
+  // Set short designs under the wheel. The rest of the floor extends south.
+  const bay = Math.min(h, Math.max(14, (original?.h ?? 0) + 2));
+  let pieces = original ? F.inside(original, w, bay) : [];
+  const initial = pieces;
+  const placeable = original && F.boxWhy(original) === null;
+  const firstTrial = F.testInterior(open, pieces, tall);
+  if (typeof firstTrial === "string") return toolHooks.said(firstTrial);
+  let trial = firstTrial;
   let solid = F.yardSolid(trial.yard);
   const history: F.Piece[][] = [];
   const life = scope();
   const controls = life.turns();
   letGo();
-  const person = new Character(
-    w * 8,
-    Math.min(h - 0.5, h / 2 + Math.max(3, (original?.h ?? 0) / 2 + 1.5)) * TILE,
-    idle,
-    { step: idle, pullUp: idle, bump: idle, aside: idle },
-  );
-  const view = painter(art, w, h);
+  const person = new Character(w * 8 - 36, Math.min(h - 0.5, 10.5) * TILE, idle, {
+    step: idle,
+    pullUp: idle,
+    bump: idle,
+    aside: idle,
+  });
+  const view = painter(art, w, h, original ? F.designMark(original) : 43);
   const stage = el("div", "ws-stage", {}, view.c);
   const tally = el("div", "ws-count");
-  const hint = el("div", "ws-hint k-plaque");
+  const hint = el("div", "ws-hint", { role: "status" });
   const tools = el("div", "ws-tools");
+  const more = el("div", "ws-more k-shelf");
   const options = el("div", "ws-options");
   let tool: Tool = "Walk";
   let dir: F.Dir = 0;
   let grade = 1;
   let recipe: F.Item | undefined;
   let span = 1;
-  let hover: number[] = [];
-  let zoom = 2;
-  let panX = 0,
-    panY = 0;
+  let hover: Cursor = { tiles: [] };
+  let inspect: F.Piece | undefined;
   let confirm = false;
+  let paused = false;
+  let greeted = false;
+  let counted = "";
+  let lag = 0;
+
   const leave = button("wood sm", ["Leave"], () => {
-    if (history.length && !confirm) {
+    if (pieces !== initial && !confirm) {
       confirm = true;
       leave.textContent = "Discard?";
       hint.textContent = "Leave without saving? Press Discard or keep building.";
+      yardSfx.no();
       return;
     }
     life.close();
   });
-  const save = button("sm", [original ? "Save copy" : "Save design"], () => {
-    const did = doNow({ do: "saveInterior", layout: pieces, tall });
-    if ("refused" in did) {
-      hint.textContent = did.why;
+  const save = button("sm", [], () => {
+    if (original && placeable && pieces === initial) {
+      life.close();
+      returnToYard(original.id);
       return;
     }
+    const did = doNow({ do: "saveInterior", layout: pieces, tall });
+    if ("refused" in did) return refuse(did.why);
+    yardSfx.plan();
     life.close();
-    saved();
+    returnToYard();
   });
   const price = el("span", "ws-price");
+  const goods = original
+    ? F.designReading(original)
+        .outs.map(({ item }) => F.ITEM_INFO[item]?.many)
+        .join(" & ")
+    : "";
   const title = el(
     "div",
     "ws-title",
     {},
     pic(factorySmall()),
-    el("b", "", { text: original ? "Factory " + original.id : "New factory" }),
+    el("b", "", { text: original ? goods || "Factory " + original.id : "New factory" }),
     el("span", "ws-size", { text: w - 2 + " × " + (h - 2) }),
   );
-  const readout = el("div", "ws-read k-plaque", {}, el("span", "k-gold", { text: "Test run" }), tally);
-  const header = el("div", "ws-head", {}, leave, title, save);
-  const undo = button("wood sm", ["Undo"], () => {
-    const previous = history.pop();
-    if (previous) change(previous, false);
+  const pause = button("wood sm ws-pause", [], () => {
+    paused = !paused;
+    yardSfx.turn();
+    showRun();
   });
-  const zoomBy = (delta: number) => {
-    zoom = clamp(zoom + delta, 1, 5);
-    position();
+  function showRun() {
+    pause.replaceChildren(el("i", paused ? "ws-play" : "ws-stop"), paused ? "Resume" : "Test run");
+    pause.title = paused ? "Resume with test supplies" : "Pause the test. Supplies are unlimited.";
+    pause.setAttribute("aria-label", paused ? "Resume test" : "Pause test");
+    pause.setAttribute("aria-pressed", String(paused));
+  }
+  showRun();
+  const readout = el("div", "ws-read", {}, pause, tally);
+  const undo = button("wood sm", [yardIcon("undo"), "Undo"], () => {
+    const previous = history.pop();
+    if (previous) {
+      inspect = undefined;
+      change(previous, false);
+      yardSfx.undo();
+    }
+  });
+  const zoomBy = (delta: number, anchor?: Pt) => {
+    lens.zoomBy(delta, anchor);
+    fit.textContent = "Fit";
+    hover = { tiles: [] };
   };
+  const fit = button("wood sm", ["Fit"], () => {
+    fit.textContent = lens.toggle() ? "Line" : "Fit";
+    hover = { tiles: [] };
+  });
+  fit.title = "Switch between the whole floor and the line";
   const zooms = el(
     "div",
     "ws-zoom",
     {},
     button("wood sm", ["−"], () => zoomBy(-1)),
+    fit,
     button("wood sm", ["+"], () => zoomBy(1)),
   );
-  const dock = el("div", "ws-dock k-shelf", {}, tools, undo);
+  const header = el("div", "ws-head", {}, leave, title, readout, price, zooms, save);
+  const drawer = button("wood sm", [yardIcon("projects"), "More"], () => {
+    more.hidden = !more.hidden;
+    drawer.setAttribute("aria-expanded", String(!more.hidden));
+    yardSfx.pick();
+  });
+  more.hidden = true;
+  drawer.setAttribute("aria-expanded", "false");
+  const dock = el("div", "ws-dock k-shelf", {}, tools, drawer, undo);
   const root = el(
     "section",
     "workshop",
     { role: "dialog", "aria-label": "Factory workshop", "aria-modal": "true", tabindex: -1 },
     header,
-    el("div", "ws-bar", {}, readout, price, zooms),
     stage,
-    hint,
-    options,
+    el("div", "ws-context", {}, hint, options),
     dock,
+    more,
   );
   view.c.setAttribute("aria-label", "Factory floor");
   // Keep the outside simulation in step, but give its camera, shortcuts and buttons a rest.
@@ -145,36 +195,17 @@ export function workshop(art: Art, original: F.Design | null, saved: () => void)
   document.body.append(root);
   root.focus();
   life.hold(() => root.remove());
-
-  function position(): void {
-    const limitX = Math.max(0, (view.c.width * zoom - stage.clientWidth) / 2);
-    const limitY = Math.max(0, (view.c.height * zoom - stage.clientHeight) / 2);
-    panX = clamp(panX, -limitX, limitX);
-    panY = clamp(panY, -limitY, limitY);
-    view.c.style.width = view.c.width * zoom + "px";
-    view.c.style.height = view.c.height * zoom + "px";
-    view.c.style.left = Math.round((stage.clientWidth - view.c.width * zoom) / 2 + panX) + "px";
-    view.c.style.top = Math.round((stage.clientHeight - view.c.height * zoom) / 2 + panY) + "px";
+  const lens = camera(life, stage, view.c, original ?? { w: 5, h: 4 });
+  function refuse(why: string) {
+    hint.textContent = why;
+    if (!lessMotion()) replay(hint, "ws-no");
+    yardSfx.no();
   }
-  // Fit the height on a phone, keeping a tile wide enough for a finger. Keep the chosen
-  // magnification when a tool adds a row above the shelf.
-  let fittedWidth = 0;
-  function fit(): void {
-    if (fittedWidth !== stage.clientWidth) {
-      fittedWidth = stage.clientWidth;
-      const fitHeight = stage.clientHeight / (h * TILE + 60);
-      const fitWidth = stage.clientWidth / (w * TILE + 24);
-      zoom = clamp(Math.floor(Math.min(fitWidth, fitHeight) * 4) / 4, fittedWidth < 660 ? 2 : 1.25, 4);
-    }
-    position();
-  }
-  life.observe(stage, "size", fit);
-  fit();
-  function change(next: F.Piece[], keep = true): void {
+  function change(next: F.Piece[], keep = true, placed: readonly F.Piece[] = []): boolean {
     const made = F.testInterior(open, next, tall);
     if (typeof made === "string") {
-      hint.textContent = made;
-      return;
+      refuse(made);
+      return false;
     }
     if (keep) {
       history.push(pieces);
@@ -184,8 +215,12 @@ export function workshop(art: Art, original: F.Design | null, saved: () => void)
     trial = made;
     solid = F.yardSolid(trial.yard);
     counted = "";
+    lag = 0;
     tally.replaceChildren();
+    hover = { tiles: [] };
+    view.placed(trial.yard, placed, performance.now() / 1000);
     refresh();
+    return true;
   }
   function piece(x: number, y: number): F.Piece | null {
     if (tool === "Walk" || tool === "Remove") return null;
@@ -201,41 +236,20 @@ export function workshop(art: Art, original: F.Design | null, saved: () => void)
       ...(recipe !== undefined ? { recipe } : {}),
     };
   }
-  function use(x: number, y: number): void {
-    const yard = trial.yard;
-    const i = F.at(yard, x, y);
-    if (tool === "Walk" && y === h && (x === w / 2 || x === w / 2 - 1)) {
-      leave.click();
-      return;
-    }
-    if (i < 0) return;
-    const was = pieces.find((p) => F.tilesOf(yard, [p]).includes(i));
-    if (tool === "Walk") {
-      if (was?.kind === F.CRATE) {
-        const feed = trial.inputs.get(F.holderOf(yard, i));
-        hint.textContent = feed
-          ? "Input · " + (feed.map((n) => F.ITEM_INFO[n]?.name).join(", ") || "No line to feed")
-          : "Output hatch";
-      } else if (was) hint.textContent = label(was.kind) + " · " + (F.status(yard, i)?.line ?? "");
-      else person.goTo(solid, x * TILE + 8, y * TILE + 10, squaresOf(w, h));
-      return;
-    }
-    const p = piece(x, y);
-    if (!p && !was) return;
-    if (p && was && was.kind !== p.kind) {
-      hint.textContent = "Remove the piece here first.";
-      return;
-    }
-    const rest = pieces.filter((o) => o !== was);
-    change(p ? [...rest, p] : rest);
+  function closeDrawer() {
+    more.hidden = true;
+    drawer.setAttribute("aria-expanded", "false");
   }
-  const pick = (which: Tool) => {
+  function pick(which: Tool) {
+    closeDrawer();
+    inspect = undefined;
     tool = which;
-    hover = [];
+    hover = { tiles: [] };
     grade = 1;
     recipe = which === F.BENCH ? gear : typeof which === "number" ? recipes(which)[0] : undefined;
     refresh();
-  };
+    yardSfx.pick();
+  }
   function recipes(kind: F.Kind): F.Item[] {
     if (kind === F.SORTER) return [...F.ALL_ITEMS];
     return F.recipesFor(open, kind).flatMap(({ out }) =>
@@ -243,167 +257,276 @@ export function workshop(art: Art, original: F.Design | null, saved: () => void)
     );
   }
   const buttons = new Map<Tool, HTMLButtonElement>();
-  function add(which: Tool): void {
-    const kids: (string | Node)[] = [];
-    if (typeof which === "number") kids.push(pic(art.icon(which)));
-    if (which === "Input" || which === "Output") {
+  function add(which: Tool, shelf: HTMLElement): void {
+    let image: HTMLCanvasElement;
+    if (typeof which === "number") image = pic(art.icon(which));
+    else if (which === "Walk" || which === "Remove") image = yardIcon(which === "Walk" ? "lookAt" : "spade");
+    else {
       const { g, c } = makeCanvas(16, 16);
       hatch(g, 0, 0, 0, which === "Input");
-      kids.push(pic(c));
+      image = pic(c);
     }
-    kids.push(label(which));
-    const b = button("wood sm", kids, () => pick(which));
+    const b = button("wood sm", [image, el("span", "", { text: label(which) })], () => pick(which));
+    b.title = label(which);
+    b.setAttribute("aria-label", label(which));
     buttons.set(which, b);
-    tools.append(b);
+    shelf.append(b);
   }
-  add("Walk");
-  add("Input");
-  add(F.BELT);
-  add(F.BENCH);
-  add("Output");
-  add("Remove");
+  for (const k of ["Walk", "Input", F.BELT, F.BENCH, "Output", "Remove"] as const) add(k, tools);
   for (const name of F.DESIGN_KINDS) {
     const k = F.kind(name);
     if (buttons.has(k) || k === F.PYLON || !F.highest(open, k)) continue;
     const first = recipes(k)[0];
-    if (
-      F.pieceWhy(
-        open,
-        { kind: k, x: 1, y: 1, span: 0, dir: 0, ...(first !== undefined ? { recipe: first } : {}) },
-        room.upTo,
-      ) === null
-    )
-      add(k);
+    const p = { kind: k, x: 1, y: 1, span: 0, dir: 0, ...(first !== undefined ? { recipe: first } : {}) } as const;
+    if (F.pieceWhy(open, p, room.upTo) === null) add(k, more);
+  }
+
+  function alter(p: F.Piece) {
+    if (!inspect) return;
+    const was = inspect;
+    inspect = p;
+    if (change(amended(pieces, was, [p]), true, [p])) yardSfx.turn();
+    else inspect = was;
   }
   function turn(): void {
+    if (inspect) return alter({ ...inspect, dir: F.right(inspect.dir) });
     dir = F.right(dir);
+    yardSfx.turn();
     refresh();
   }
+  /** The test is disposable. Editing the plan always starts a fresh count with full supplies. */
   function refresh(): void {
     confirm = false;
     leave.textContent = "Leave";
-    save.disabled = !pieces.length || (!!original && !history.length && !normalised);
+    const place = placeable && pieces === initial;
+    save.textContent = place ? "Place" : original ? "Save copy" : "Save design";
+    save.disabled = !pieces.length || (pieces === initial && !place && !normalised);
     undo.disabled = !history.length;
     const cost = F.piecesPrice({ pieces: pieces.filter((p) => p.kind !== F.CRATE) });
-    price.replaceChildren("Cost to place ", amount("coin", cost));
+    price.replaceChildren(el("span", "ws-cost", { text: "To place" }), amount("coin", cost));
     for (const [which, b] of buttons) {
       b.classList.toggle("wood", which !== tool);
       b.setAttribute("aria-pressed", String(which === tool));
     }
+    drawer.classList.toggle("wood", buttons.get(tool)?.parentNode !== more);
     const choices = controls({});
     options.replaceChildren();
-    if (tool === "Walk") {
+    const p = inspect;
+    const kind = p?.kind ?? tool;
+    if (p) {
+      const y = trial.yard,
+        i = F.at(y, p.x, p.y);
+      if (p.kind === F.CRATE) {
+        const r = F.holderOf(y, i);
+        const feed = trial.inputs.get(r);
+        const delivery = trial.outputs.get(r);
+        hint.textContent = feed
+          ? "Input · " + (feed.map((n) => F.ITEM_INFO[n]?.name).join(", ") || "No line to feed")
+          : "Output · " + (delivery ? F.ITEM_INFO[delivery.item]?.name : "Waiting for a delivery");
+      } else hint.textContent = label(p.kind) + " · " + (F.status(y, i)?.line ?? "");
+    } else if (tool === "Walk") {
       hint.textContent =
         normalised && !history.length
-          ? "This copy runs overclocked machines at 100%. Your original is unchanged."
+          ? "Boosted machines run at 100% in this copy. Your original is unchanged."
           : pieces.length
-            ? "Tap to walk or inspect. Drag to look around."
-            : "Join an input to a machine and an output.";
+            ? "Tap to walk or inspect · Drag to look around"
+            : "Start with a working line or build your own.";
       if (!pieces.length)
-        options.append(button("sm", ["Try a gear line"], () => change(example(Math.floor(w / 2), Math.floor(h / 2)))));
+        options.append(
+          button("sm", [pic(art.item(gear)), "Try a gear line"], () => {
+            const line = example(Math.floor(w / 2) - 1, 6);
+            if (change(line, true, line)) {
+              paused = false;
+              showRun();
+              yardSfx.place();
+            }
+          }),
+        );
       return;
-    }
-    if (tool === "Remove") {
+    } else if (tool === "Remove") {
       hint.textContent = "Tap a piece or hatch to take it up.";
       return;
+    } else {
+      hint.textContent =
+        tool === "Input"
+          ? "Input · Point into the line. It gets what it needs."
+          : tool === "Output"
+            ? "Output · Feed a belt or machine into this hatch."
+            : tool === F.BELT
+              ? "Belt · Tap for one or drag a whole run"
+              : label(tool) + " · Tap to build";
     }
-    const arrow = art.m.pointerLit[dir];
-    options.append(button("wood sm", [arrow ? pic(arrow) : null, "Rotate", names[dir]], turn));
-    hint.textContent =
-      tool === "Input"
-        ? "Point into the line. It gets the things it needs."
-        : tool === "Output"
-          ? "Point a belt or machine into this hatch."
-          : label(tool) + " · Tap to build. Rotate with R.";
-    if (typeof tool !== "number") return;
-    const top = F.highest(open, tool);
-    if (top > 1)
+    const face = p?.dir ?? dir;
+    const arrow = art.m.pointerLit[face];
+    const rotate = button("wood sm", [arrow ? pic(arrow) : null, "Rotate"], turn);
+    rotate.title = names[face] + " · R";
+    options.append(rotate);
+    if (typeof kind !== "number") return;
+    const top = F.highest(open, kind);
+    const level = p ? (p.grade ?? 1) : grade;
+    if (top > 1 && kind !== F.CRATE)
       options.append(
-        button("wood sm", ["Grade " + grade], () => {
-          grade = (grade % top) + 1;
+        button("wood sm", ["Grade " + level], () => {
+          const next = (level % top) + 1;
+          if (p) return alter({ ...p, grade: next });
+          grade = next;
           refresh();
         }),
       );
-    if (tool === F.TUNNEL)
+    if (kind === F.TUNNEL)
       options.append(
-        button("wood sm", ["Span " + span], () => {
-          span = (span % F.SPAN_MOST) + 1;
+        button("wood sm", ["Span " + (p?.span ?? span)], () => {
+          const next = ((p?.span ?? span) % F.SPAN_MOST) + 1;
+          if (p) return alter({ ...p, span: next });
+          span = next;
           refresh();
         }),
       );
-    if (recipe !== undefined) {
+    const current = p ? p.recipe : recipe;
+    if (current !== undefined || kind === F.SORTER) {
       const select = el("select", "", { "aria-label": "Recipe" });
-      for (const n of recipes(tool)) {
+      for (const n of recipes(kind)) {
         const o = el("option", "", { text: F.ITEM_INFO[n]?.name ?? "", value: String(n) });
-        o.selected = recipe === n;
+        o.selected = current === n;
         select.append(o);
       }
       choices.on(select, "change", () => {
         const n = Number(select.value);
-        if (F.isItem(n)) recipe = n;
+        if (!F.isItem(n)) return;
+        if (p) return alter({ ...p, recipe: n });
+        recipe = n;
         refresh();
       });
-      options.append(pic(art.item(recipe)), select);
+      if (current !== undefined) options.append(pic(art.item(current)));
+      options.append(select);
     }
+    if (!p) return;
+    if (F.hasClock(p.kind) && open.underclock) {
+      const percent = p.clock ? (p.clock.n * 100) / p.clock.d : 100;
+      const clock = button("wood sm", [yardIcon("dial"), +percent.toFixed(2) + "%"], () => {
+        const n = [75, 50, 25].find((slower) => slower < percent) ?? 100;
+        alter({ ...p, clock: { n, d: 100 } });
+      });
+      clock.title = "Slow this machine down or return to 100%";
+      options.append(clock);
+    }
+    options.append(button("sm", ["Done"], () => pick("Walk")));
   }
   refresh();
 
-  function tile(e: PointerEvent) {
-    const bounds = view.c.getBoundingClientRect();
-    return {
-      x: Math.floor(((e.clientX - bounds.left) / zoom - view.wall) / TILE),
-      y: Math.floor(((e.clientY - bounds.top) / zoom - view.wall) / TILE),
-    };
+  function use({ x, y }: Pt) {
+    const yard = trial.yard;
+    const i = F.at(yard, x, y);
+    if (
+      tool === "Walk" &&
+      y >= h - 2 &&
+      y <= h + 1 &&
+      (x === w / 2 || x === w / 2 - 1) &&
+      (i < 0 || yard.kind[i] === F.NONE)
+    ) {
+      leave.click();
+      return;
+    }
+    if (i < 0) return;
+    const was = atPiece(yard, pieces, i);
+    if (tool === "Walk") {
+      inspect = was;
+      refresh();
+      if (was) yardSfx.pick();
+      else person.goTo(solid, x * TILE + 8, y * TILE + 10, squaresOf(w, h));
+      return;
+    }
+    const p = piece(x, y);
+    if (!p && !was) return;
+    if (p && was && was.kind !== p.kind) return refuse("Remove the piece here first.");
+    const added = p ? [p] : [];
+    if (change(amended(pieces, was, added), true, added)) {
+      if (!p) yardSfx.take();
+      else if (p.kind === F.BELT) yardSfx.belt();
+      else yardSfx.place();
+    }
   }
-  let down: { x: number; y: number; px: number; py: number; id: number; drag: boolean } | null = null;
+  let down: { x: number; y: number; start: Pt; id: number; drag: boolean; belt: boolean } | null = null;
+  let last: Pt | null = null;
   life.on(stage, "pointerdown", (e) => {
     if (down || e.button !== 0) return;
-    down = { x: e.clientX, y: e.clientY, px: panX, py: panY, id: e.pointerId, drag: false };
+    if (!more.hidden) {
+      closeDrawer();
+      return;
+    }
+    const start = lens.tile(e);
+    const i = F.at(trial.yard, start.x, start.y);
+    const belt = tool === F.BELT && i >= 0 && trial.yard.kind[i] === F.NONE;
+    down = { x: e.clientX, y: e.clientY, start, id: e.pointerId, drag: false, belt };
     stage.setPointerCapture(e.pointerId);
+    last = null;
   });
+  const pointAt = (e: PointerEvent) => {
+    const { x, y } = lens.tile(e);
+    if (last && last.x === x && last.y === y) return;
+    last = { x, y };
+    const yard = trial.yard;
+    const i = F.at(yard, x, y);
+    const p = piece(x, y);
+    const was = atPiece(yard, pieces, i);
+    if (down?.drag && down.belt) hover = preview(yard, beltRun(yard, down.start, { x, y }, grade));
+    else if (p) hover = preview(yard, [p], was?.kind === p.kind ? was : undefined);
+    else hover = { tiles: was ? F.tilesOf(yard, [was]) : [], blocked: tool === "Remove" };
+  };
   life.on(stage, "pointermove", (e) => {
     if (down && e.pointerId === down.id) {
       const dx = e.clientX - down.x,
         dy = e.clientY - down.y;
       if (Math.hypot(dx, dy) > 6) down.drag = true;
-      if (down.drag) {
-        panX = down.px + dx;
-        panY = down.py + dy;
-        position();
-        hover = [];
+      if (down.drag && !down.belt) {
+        lens.pan(dx, dy);
+        down.x = e.clientX;
+        down.y = e.clientY;
+        fit.textContent = "Fit";
+        hover = { tiles: [] };
         return;
       }
     }
-    const { x, y } = tile(e);
-    const p = piece(x, y);
-    hover = p ? F.tilesOf(trial.yard, [p]) : [F.at(trial.yard, x, y)];
+    pointAt(e);
   });
+  function clearPointer() {
+    down = last = null;
+    hover = { tiles: [] };
+  }
   life.on(stage, "pointerup", (e) => {
     if (e.pointerId !== down?.id) return;
-    const { x, y } = tile(e);
-    if (!down.drag) use(x, y);
-    down = null;
+    const pos = lens.point(e);
+    const tile = lens.tile(e);
+    if (down.drag && down.belt && (down.start.x !== tile.x || down.start.y !== tile.y)) {
+      const run = beltRun(trial.yard, down.start, tile, grade);
+      if (!run.length) refuse("There is no clear way for a belt.");
+      else if (change([...pieces, ...run], true, run)) yardSfx.belt(run.length);
+    } else if (!down.drag || down.belt) {
+      if (view.cat.at(pos.x, pos.y)) {
+        view.cat.pet(performance.now() / 1000);
+        yardSfx.arrive(2);
+      } else if (Math.hypot(pos.x - w * 8, pos.y + 40) <= 27) pause.click();
+      else use(tile);
+    }
+    clearPointer();
   });
-  life.on(stage, "pointercancel", () => {
-    down = null;
-  });
+  life.on(stage, "pointercancel", clearPointer);
   life.on(stage, "pointerleave", () => {
-    hover = [];
+    if (!down) clearPointer();
   });
   life.on(
     stage,
     "wheel",
     (e) => {
       e.preventDefault();
-      zoomBy(-Math.sign(e.deltaY));
+      zoomBy(-Math.sign(e.deltaY), lens.point(e));
     },
     { passive: false },
   );
   const keys = new Set<string>();
   const on = (a: string, b: string) => Number(keys.has(a) || keys.has(b));
-  const steering = () => {
+  const steering = () =>
     person.steer(on("d", "arrowright") - on("a", "arrowleft"), on("s", "arrowdown") - on("w", "arrowup"));
-  };
   life.on(
     window,
     "keydown",
@@ -416,10 +539,17 @@ export function workshop(art: Art, original: F.Design | null, saved: () => void)
       if (e.repeat) return;
       if (key === "escape") {
         e.preventDefault();
-        if (tool !== "Walk") pick("Walk");
+        if (!more.hidden) closeDrawer();
+        else if (tool !== "Walk" || inspect) pick("Walk");
         else leave.click();
       }
-      if (key === "r" && tool !== "Walk" && tool !== "Remove") turn();
+      if (key === "r" && (inspect || (tool !== "Walk" && tool !== "Remove"))) {
+        turn();
+        if (last) {
+          const p = piece(last.x, last.y);
+          if (p) hover = preview(trial.yard, [p]);
+        }
+      }
       if (key === "z" && (e.metaKey || e.ctrlKey)) {
         e.preventDefault();
         undo.click();
@@ -432,16 +562,16 @@ export function workshop(art: Art, original: F.Design | null, saved: () => void)
     steering();
   });
   life.on(window, "blur", () => {
+    clearPointer();
     keys.clear();
     steering();
   });
-  let previous = performance.now(),
-    lag = 0,
-    counted = "";
+
+  let previous = performance.now();
   function frame(now: number): void {
     const dt = clamp(now - previous, 0, 100);
     previous = now;
-    lag += dt;
+    if (!paused) lag += dt;
     if (lag >= F.TICK_MS) {
       trial.step();
       lag -= F.TICK_MS;
@@ -449,20 +579,28 @@ export function workshop(art: Art, original: F.Design | null, saved: () => void)
       const key = out.map((n) => [n, trial.outs[n]]).join();
       if (key !== counted) {
         counted = key;
-        tally.replaceChildren(...out.flatMap((n) => [pic(art.item(n)), String(trial.outs[n])]));
+        tally.replaceChildren(
+          ...out.map((n) =>
+            el("span", "ws-yield", { title: F.ITEM_INFO[n]?.name }, pic(art.item(n)), String(trial.outs[n])),
+          ),
+        );
+        if (!greeted) {
+          greeted = true;
+          if (!original) yardSfx.arrive(3);
+          if (!lessMotion()) replay(tally, "ws-first");
+        }
       }
     }
     person.step(dt / 1000, solid);
-    if (person.moving) {
-      const dx = (w * 8 - person.drawX) * zoom,
-        dy = (h * 8 - person.drawY) * zoom;
-      const marginX = stage.clientWidth / 4,
-        marginY = stage.clientHeight / 4;
-      panX = clamp(panX, dx - marginX, dx + marginX);
-      panY = clamp(panY, dy - marginY, dy + marginY);
-      position();
-    }
-    view.draw(trial.yard, trial.inputs, person, now / 1000, lag / F.TICK_MS, hover);
+    if (person.moving) lens.follow(person.drawX, person.drawY);
+    view.draw(
+      trial,
+      person,
+      now / 1000,
+      lag / F.TICK_MS,
+      inspect ? { tiles: F.tilesOf(trial.yard, [inspect]) } : hover,
+      tool !== "Walk",
+    );
     life.frame(frame);
   }
   life.frame(frame);

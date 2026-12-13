@@ -207,7 +207,7 @@ async function stepInside(id: number | null): Promise<void> {
   if (design === undefined) return;
   closeCard();
   setTool(null);
-  workshop(drawn.art, design, openDesigns);
+  workshop(drawn.art, design, (place) => (place === undefined ? openDesigns() : placeDesign(place)));
 }
 
 /** What a row of a list shows of a thing, from its print: its name and picture as its card has them, and nothing else of the card. */

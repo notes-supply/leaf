@@ -6,7 +6,7 @@ import { bare, FILL, fill, supply } from "./lift.ts";
 import { tickInterior } from "./measure.ts";
 import { emptyYard } from "./newyard.ts";
 import { cellsOf, type Piece, stand, tilesOf } from "./pieces.ts";
-import { CRATE, type Open, SPAN_MOST, SPANS } from "./tables.ts";
+import { CRATE, type Item, type Open, SPAN_MOST, SPANS } from "./tables.ts";
 import { counts, type Yard } from "./yard.ts";
 
 const SIDE = Math.max(...DESIGN_ROOMS.flatMap((r) => [r.w, r.h])) + 2;
@@ -87,5 +87,11 @@ export function testInterior(open: Open, layout: readonly Piece[], tall: boolean
   for (const f of l.feeds) for (const n of f.things) fill(l.y.holders, f.row, n, FILL);
   const outs = counts();
   const inputs = new Map(l.feeds.map((f) => [f.row, f.things]));
-  return { yard: floor, inputs, outs, step: () => tickInterior(l, null, outs) };
+  const outputs = new Map<number, { item: Item; tick: number; count: number }>();
+  const collect = (row: number, item: Item, count: number) => {
+    outputs.set(row, { item, tick: floor.tick, count: (outputs.get(row)?.count ?? 0) + count });
+  };
+  return { yard: floor, inputs, outputs, outs, step: () => tickInterior(l, null, outs, collect) };
 }
+
+export type InteriorTest = Exclude<ReturnType<typeof testInterior>, string>;

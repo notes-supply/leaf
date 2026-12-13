@@ -105,6 +105,7 @@ test("a workshop runs on test supplies and saves only the machinery for Leaf to 
   if (typeof trial === "string") throw new Error(trial);
   for (let t = 0; t < 620; t++) trial.step();
   expect(trial.outs[gear]).toBe(30);
+  expect(trial.outputs.get(F.holderOf(trial.yard, F.at(trial.yard, 3, 2)))).toMatchObject({ item: gear, count: 30 });
   expect(F.encode(y)).toEqual(before);
   expect(save(y, line)).toMatchObject({ coins: [] });
   expect(F.toMeasure(y)).toHaveLength(1);
