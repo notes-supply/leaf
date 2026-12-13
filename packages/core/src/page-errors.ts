@@ -58,6 +58,7 @@ export const PAGE_MEMORY_KEYS = [
   "cpuFloor",
   "floorSheets",
   "floorBytes",
+  "groundBytes",
   "sheets",
   "sheetBytes",
   "layerBytes",

@@ -57,6 +57,7 @@ import { atTheGate, callers, handOver, onNews, yardFirsts } from "./events.ts";
 import { planBytes } from "./far.ts";
 import { arrive, onTheWay } from "./figure/you.ts";
 import { updateFx } from "./fx.ts";
+import { groundCache } from "./ground-cache.ts";
 import { initCat, placeCat } from "./guide/cat.ts";
 import { initInput, inputHooks, pointInFrame, stepInput } from "./input.ts";
 import { floorOn, tellFloor } from "./made-ground.ts";
@@ -452,6 +453,7 @@ async function openDrawing(params: URLSearchParams, held: Scope) {
   const canvas = must(document.querySelector<HTMLCanvasElement>("#words"), "canvas");
   const ctx = canvas.getContext("2d");
   if (!ctx) return null;
+  held.hold(() => groundCache.clear());
   watchPictures(held, () => {
     const { z, w, h, dpr } = S.view;
     return {
@@ -464,6 +466,7 @@ async function openDrawing(params: URLSearchParams, held: Scope) {
       width: picture.canvas.width,
       height: picture.canvas.height,
       ...groundMemory(),
+      groundBytes: groundCache.bytes,
       planBytes: planBytes(),
       ...(stage.on ? painterBytes(stage.on.p) : {}),
     };

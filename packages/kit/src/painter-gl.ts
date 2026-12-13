@@ -161,7 +161,7 @@ export class GlPainter {
   #wash: Program | null | undefined;
   plainFallback: ((program: "sheet" | "wash") => void) | undefined;
   readonly #atlas: Atlas<object>;
-  readonly #slots = new Map<
+  #slots = new WeakMap<
     HTMLCanvasElement,
     { readonly x: number; readonly y: number; readonly w: number; readonly h: number }
   >();
@@ -215,7 +215,7 @@ export class GlPainter {
   #remake(): void {
     const gl = this.#gl;
     this.#atlas.empty();
-    this.#slots.clear();
+    this.#slots = new WeakMap();
     this.#streamBytes = 0;
     const made = make(gl, this.#atlas.size, this.#made.indexed);
     if (!made) {
@@ -448,7 +448,7 @@ export class GlPainter {
     while (!place) {
       this.#flush();
       this.#atlas.restart();
-      this.#slots.clear();
+      this.#slots = new WeakMap();
       this.#white();
       place = this.#atlas.place(c, w, h);
     }
