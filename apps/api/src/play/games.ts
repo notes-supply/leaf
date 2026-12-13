@@ -81,7 +81,8 @@ export interface Played<Deal = never, Made = unknown> {
   // that whether a read succeeds never hangs on what was read before it.
   readonly needs: (text: string) => readonly string[];
   // Stored text as held, read with the records it names: each read once from its body and kept, a record never changing.
-  readonly read: (text: string, postcard: string | null, bodies?: Bodies) => Held | null;
+  // A worker reads a cold home's records for just one slice. Only the serving thread keeps them for later.
+  readonly read: (text: string, postcard: string | null, bodies?: Bodies, use?: "once") => Held | null;
   // What anybody is shown of stored text as it was kept, at its own moment and run on to none (`Game.still`); null where it does not read.
   readonly still: (text: string, bodies?: Bodies) => { readonly view: unknown } | null;
   // Whether stored text is a newer Leaf's (`NEWER`), which `read` refuses: it is left exactly as it is.
@@ -181,8 +182,8 @@ export function played<State, Command, View, Note, Short, Rec, Deal = never, Mad
   const commandOf = readerOf((raw) => game.command(raw), staff);
   const needs = (text: string): readonly string[] => game.needs?.(text) ?? [];
   // Records read, the latest used last: one past `RECORDS_KEPT` lets go of the one used least lately.
-  const records = new Map<string, Rec>();
-  const recordsOf = (text: string, bodies: Bodies): ReadonlyMap<string, Rec> | null => {
+  const keptRecords = new Map<string, Rec>();
+  const recordsOf = (text: string, bodies: Bodies, records: Map<string, Rec>): ReadonlyMap<string, Rec> | null => {
     const out = new Map<string, Rec>();
     for (const id of needs(text)) {
       const body = bodies.get(id);
@@ -195,8 +196,8 @@ export function played<State, Command, View, Note, Short, Rec, Deal = never, Mad
     for (const id of records.keys()) if (records.size > RECORDS_KEPT) records.delete(id);
     return out;
   };
-  const stateOf = (text: string, bodies: Bodies): State | null => {
-    const recs = recordsOf(text, bodies);
+  const stateOf = (text: string, bodies: Bodies, records = keptRecords): State | null => {
+    const recs = recordsOf(text, bodies, records);
     return recs === null ? null : game.decode(text, recs);
   };
   const keeping = keeperOf(game, copy);
@@ -295,8 +296,8 @@ export function played<State, Command, View, Note, Short, Rec, Deal = never, Mad
     },
     chore: (raw) => choreOf(game, commandOf(raw)),
     needs,
-    read: (text, postcard, bodies = NO_BODIES) => {
-      const state = stateOf(text, bodies);
+    read: (text, postcard, bodies = NO_BODIES, use) => {
+      const state = stateOf(text, bodies, use === "once" ? new Map() : keptRecords);
       return state === null ? null : held(state, postcard);
     },
     still: (text, bodies = NO_BODIES) => {

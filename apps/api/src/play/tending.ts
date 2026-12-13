@@ -76,6 +76,7 @@ export interface TendAsked {
 export interface SliceAsked extends TendAsked {
   readonly id: number;
   readonly ms: number;
+  readonly land?: { readonly id: string; readonly body: string };
 }
 
 export type Sliced =
@@ -91,7 +92,7 @@ export type Sliced =
       readonly running: Running | null;
     } & Left);
 
-function within(ms: number): () => boolean {
+export function within(ms: number): () => boolean {
   const until = performance.now() + ms;
   let steps = 0;
   return () => steps++ === 0 || (steps & 31) !== 0 || performance.now() < until;
@@ -119,6 +120,13 @@ export function slicer(playedOf: (game: GameId) => Played): (asked: SliceAsked) 
   const kept = new Map<number, { readonly held: Held; readonly text: string }>();
   return (asked) => {
     const played = playedOf(asked.game);
+    // A land and the yard on it belong to this turn alone. A later turn can
+    // run on any worker from the saved text and the same immutable record.
+    if (asked.land) {
+      const bodies = new Map([[asked.land.id, asked.land.body]]);
+      const held = played.read(asked.text, asked.postcard, bodies, "once");
+      return held === null ? { status: "unreadable" } : sliceOf(played, held, asked);
+    }
     const was = kept.get(asked.id);
     kept.delete(asked.id);
     const held = was?.text === asked.text ? was.held : played.read(asked.text, asked.postcard);
