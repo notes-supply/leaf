@@ -1,8 +1,10 @@
 import { mkdirSync, rmSync } from "node:fs";
+import { resolve as fullPath } from "node:path";
 
 import { audit } from "./audit.ts";
 import { freePort, testBrowser } from "./browser.ts";
 import { gcStart } from "./gc.ts";
+import { Journey } from "./journey.ts";
 
 type Step =
   | ["size", number, number, number?]
@@ -73,7 +75,8 @@ function isStep(v: unknown): v is Step {
 
 const [url, outDir, stepsPath, siteDir] = process.argv.slice(2);
 if (!url || !outDir || !stepsPath) throw new Error("usage: drive.ts <url> <out-dir> <steps.json> [<site-dir>]");
-const parsed: unknown = await Bun.file(stepsPath).json();
+const visiting = stepsPath.endsWith(".journey.ts");
+const parsed: unknown = visiting ? [] : await Bun.file(stepsPath).json();
 if (!Array.isArray(parsed) || !parsed.every(isStep)) throw new Error("steps must be a list of steps");
 const steps: Step[] = parsed;
 mkdirSync(outDir, { recursive: true });
@@ -133,9 +136,18 @@ const ws = new WebSocket(await target());
 await new Promise((r) => ws.addEventListener("open", r, { once: true }));
 let id = 0;
 const pending = new Map<number, (v: unknown) => void>();
+let journey: Journey | undefined;
+let fault: string | undefined;
 ws.addEventListener("message", (e) => {
   const msg: unknown = JSON.parse(String(e.data));
   if (!isRecord(msg)) return;
+  if (
+    visiting &&
+    ["Page.javascriptDialogOpening", "Runtime.exceptionThrown", "Inspector.targetCrashed"].includes(String(msg.method))
+  )
+    fault = String(msg.method);
+  if (visiting && msg.method === "Runtime.consoleAPICalled" && isRecord(msg.params) && msg.params.type === "error")
+    fault = "console.error";
   if (typeof msg.id === "number") pending.get(msg.id)?.(msg.result);
   else if (msg.method === "Fetch.requestPaused" && isRecord(msg.params)) void answer(msg.params);
   else if (msg.method === "Page.screencastFrame" && isRecord(msg.params)) screencast.frame?.(msg.params);
@@ -164,6 +176,19 @@ const metrics = (w: number, h: number, ratio = 1): Promise<unknown> =>
   send("Emulation.setDeviceMetricsOverride", { width: w, height: h, deviceScaleFactor: ratio, mobile: false });
 
 await send("Page.enable");
+if (visiting) {
+  journey = new Journey(
+    async (expression) => {
+      const result = await send("Runtime.evaluate", { expression, returnByValue: true, awaitPromise: true });
+      if (!isRecord(result) || !isRecord(result.result) || result.exceptionDetails)
+        throw Error("Cannot read " + expression.slice(0, 200));
+      return result.result.value;
+    },
+    run,
+    () => fault,
+  );
+  await send("Runtime.enable");
+}
 await send("Page.bringToFront");
 await send("Emulation.setFocusEmulationEnabled", { enabled: true });
 const init = process.env["DRIVE_INIT"];
@@ -545,6 +570,12 @@ try {
   if (angle !== "swiftshader") await requireCard();
   const gc = process.env["DRIVE_GC"];
   const finish = gc ? await gcStart(port) : null;
+  if (journey) {
+    const plan: unknown = await import(fullPath(stepsPath));
+    if (!isRecord(plan) || typeof plan.visit !== "function") throw Error("Expected a journey with visit()");
+    await plan.visit(journey);
+    journey.finish();
+  }
   await steps.reduce<Promise<void>>((prev, step) => prev.then(() => run(step)), Promise.resolve());
   if (gc && finish) await Bun.write(gc, JSON.stringify(await finish()));
 } catch (e) {

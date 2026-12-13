@@ -1,0 +1,266 @@
+/** ./leaf journeys. Stage once before opening Town. From here on only the browser delivers input. */
+/* oxlint-disable no-await-in-loop -- a visit is ordered */
+import { join } from "node:path";
+
+import * as F from "@sequoia-leaf/factory";
+import { readWorld } from "@sequoia-leaf/world";
+
+import { button, centre, type Journey } from "../../../packages/kit/tools/journey.ts";
+import { countryRests, mapFar, natural, ZOOM } from "../src/zoom.ts";
+import { placeHome, serve, stage } from "./stage.ts";
+
+const frame = 'document.querySelector("iframe.door-frame")';
+async function enter(j: Journey): Promise<void> {
+  await j.press("Into town");
+  await Bun.sleep(500);
+  await j.press("The Works");
+  await Bun.sleep(400);
+  await j.press("Go in");
+  await j.until("the Town door", frame, 4000);
+  await j.until(
+    "Works ready inside Town",
+    `window.town.door()==="inside" && ${frame}?.contentWindow.worksScreenAt`,
+    20000,
+  );
+  await Bun.sleep(550);
+  j.inside = true;
+  await j.press("Back to work");
+}
+
+async function leave(j: Journey): Promise<void> {
+  const aim = await j.point(centre(button("Back to town")));
+  j.inside = false;
+  await j.input("tap", aim.x, aim.y);
+  await j.until("the closed door", `!${frame} && window.town.door() === "town"`);
+  await Bun.sleep(800);
+  const x = Number(await j.read("window.town.me().x"));
+  await j.input("keyDown", "d");
+  try {
+    await j.until("Town walks east after the frame is gone", `window.town.me().x > ${x} + 2`, 1700);
+  } finally {
+    await j.input("keyUp", "d");
+  }
+}
+
+// The camera probes project world coordinates without changing the camera.
+const scale = "(win.worksScreenAt(1,0).x-win.worksScreenAt(0,0).x)";
+const box = "win.worksYardBox()";
+const onMap = 'document.body.classList.contains("on-map")';
+const dock = ".c-buttons button";
+const take = 'document.querySelector(".c-buttons button")';
+const green = readWorld(
+  await Bun.file(join(import.meta.dir, "../../../packages/world/data/world.json")).text(),
+).sites.find((s) => s.kind === "outpost" && s.name === "Green Field");
+if (!green) throw Error("No Green Field on the test map");
+const gate = `win.worksScreenAt(${green.x + green.w / 2},${green.y + green.h / 2})`;
+
+async function belt(j: Journey): Promise<void> {
+  const size = Number(await j.read(scale));
+  const x = Math.round(960 - size * 3);
+  await j.press("Belt");
+  await j.input("tap", x, 520);
+  await j.until("piece placed", button("Undo"));
+  await j.input("key", "Escape");
+  await j.input("tap", x, 520);
+  const remove = button("Remove", "button:not(.k-slot)");
+  await j.until("belt card", remove);
+  await j.press("Remove", remove);
+  await j.until("piece removed", `!(${remove})`);
+}
+
+async function map(j: Journey, n = false): Promise<void> {
+  if (n) await j.input("key", "n");
+  else await j.press("Map");
+  await j.until("the whole map", `${onMap} && ${scale} < 0.25`, 12000);
+  await Bun.sleep(350);
+}
+
+async function wheel(j: Journey, px: number, delta: number): Promise<void> {
+  await j.input("wheel", 960, 500, delta);
+  await j.until(`zoom to ${px} px/tile`, `Math.abs(${scale}-${px})<0.0001`, 2000);
+}
+
+async function zoom(j: Journey): Promise<void> {
+  const rungs = countryRests(mapFar(1920, 1008), natural(1920, 1080) + ZOOM.in)
+    .slice(1)
+    .map((z) => 16 * z);
+  for (const px of rungs) await wheel(j, px, -100);
+  for (const px of rungs.slice(0, -1).toReversed()) await wheel(j, px, 100);
+}
+
+async function corners(j: Journey): Promise<void> {
+  while (Number(await j.read(scale)) < 0.75) {
+    const now = Number(await j.read(scale));
+    await wheel(j, [0.25, 0.375, 0.5, 0.75].find((x) => x > now) ?? 0.75, -100);
+  }
+  for (const [x, y] of [
+    [0, 0],
+    [4096, 0],
+    [4096, 4096],
+    [0, 4096],
+  ] as const) {
+    const at = `win.worksScreenAt(${x},${y})`;
+    for (let n = 0; n < 10; n++) {
+      const before = await j.point(at);
+      const dx = Math.max(-680, Math.min(680, 960 - before.x));
+      const dy = Math.max(-385, Math.min(385, 540 - before.y));
+      await j.input("down", 960, 540);
+      await j.input("move", 960 + Math.round(dx / 3), 540 + Math.round(dy / 3));
+      await j.input("move", 960 + dx, 540 + dy);
+      await j.input("up", 960 + dx, 540 + dy);
+      const p = await j.point(at);
+      if (p.x >= -2 && p.x <= 1922 && p.y >= -2 && p.y <= 1082) break;
+      if (n === 9 || (p.x === before.x && p.y === before.y))
+        throw Error(`Corner ${x},${y} out of reach at ${p.x},${p.y}`);
+    }
+  }
+}
+
+async function returnToYard(j: Journey): Promise<void> {
+  await j.press("Yard");
+  await j.until("yard close up", `${scale}>=96 && !${onMap}`, 12000);
+}
+
+async function find(j: Journey): Promise<void> {
+  await j.press("tier", 'document.querySelector("button[data-book=tier]")');
+  await Bun.sleep(350);
+  await j.press("Find an outpost");
+  await j.until("gate map", `win.worksPicking?.().open && ${scale}<=0.375`);
+  // The card is reachable from the gate itself, including on pages without the sign probe.
+  await Bun.sleep(1100);
+  const start = await j.point(gate);
+  const hover = (x: number, y: number) => j.input("hoverAt", `({x:${Math.round(x)},y:${Math.round(y)}})`);
+  await hover(start.x, start.y);
+  await j.until(
+    "Take on Green Field",
+    `win.worksPicking().shown === "Green Field" && ${take}?.innerText.startsWith("Take")`,
+  );
+  const end = await j.point(centre(take));
+  for (let i = 1; i <= 6; i++)
+    await hover(start.x + ((end.x - start.x) * i) / 6, start.y + ((end.y - start.y) * i) / 6);
+  await Bun.sleep(350);
+  if (
+    !(await j.read(
+      `win.worksPicking().shown === "Green Field" && document.elementFromPoint(${end.x},${end.y})?.closest("button")?.innerText.startsWith("Take")`,
+    ))
+  )
+    throw Error("Lost the selected gate card on the way to Take");
+  await j.input("tap", end.x, end.y);
+  const since = 'win.performance.getEntriesByName("gate-taken").at(-1)?.startTime';
+  await j.until("gate taken", since);
+  const build = centre(button("Build here", dock));
+  await j.until("Build here or its deadline", `(${build}) || win.performance.now() - ${since} >= 1000`);
+  const ms = Number(await j.read(`Math.round(win.performance.now() - ${since})`));
+  const reached = await j.read(`Boolean(${build})`);
+  await j.picture("ui-taken");
+  if (!reached || ms > 1000) throw Error("No reachable Build here within 1 second of taking the gate");
+  console.log(`Build here reachable ${ms} ms after Take`);
+  await j.until("gate in view", `${scale}>=16`);
+}
+
+async function switchYard(j: Journey, label: "Build here" | "Home"): Promise<void> {
+  const old = Number(await j.read(`${box}.x`));
+  await j.press(label, button(label, dock));
+  await j.until("yard changed", `${box}.x !== ${old}`);
+  const visible = `(({x,y,w,h})=>{
+    const a=win.worksScreenAt(x,y), b=win.worksScreenAt(x+w,y+h);
+    return Math.min(innerWidth,b.x)-Math.max(0,a.x)>32 && Math.min(innerHeight,b.y)-Math.max(0,a.y)>32;
+  })(${box})`;
+  await Bun.sleep(2200);
+  const at = await j.point(`(({x,y,w,h})=>win.worksScreenAt(x+w/2,y+h/2))(${box})`);
+  console.log(label, at, await j.read(scale));
+  if (!(await j.read(visible))) j.fail(`${label} changed the yard but left it at ${at.x},${at.y} outside the view`);
+}
+
+async function selectGate(j: Journey): Promise<void> {
+  const at = await j.point(gate);
+  await j.input("tap", at.x, at.y);
+  await j.until("your outpost", `(${button("Home", dock)})||(${button("Build here", dock)})`);
+}
+
+async function ride(j: Journey): Promise<void> {
+  await j.press("Go", button("Go", dock));
+  await j.until("trap on the road", 'document.querySelector(".c-status").textContent.includes("Riding")');
+  await j.until("view followed the trap", `${scale}>=16`);
+  await Bun.sleep(800);
+  await switchYard(j, "Build here");
+  await switchYard(j, "Home");
+}
+
+export async function visit(j: Journey): Promise<void> {
+  await j.rows([["Enter the Works through Town", () => enter(j)]]);
+  if (!process.env.LEAF_JOURNEY_HOME)
+    await j.rows([
+      ["Place a belt, open its card and remove it", () => belt(j)],
+      ["Map", () => map(j)],
+      ["Every step of the wheel", () => zoom(j)],
+      ["Drag to four corners from home", () => corners(j)],
+      ["Yard", () => returnToYard(j)],
+      ["N opens the map", () => map(j, true)],
+      ["Back to the yard", () => returnToYard(j)],
+      ["Move from a gate to its card and take it", () => find(j)],
+      ["Build here", () => switchYard(j, "Build here")],
+      ["Close the card", () => j.press("Close", button("Close", ".c-dock button"))],
+      ["Map from the outpost", () => map(j)],
+      ["Drag to four corners from the outpost", () => corners(j)],
+      ["N frames the country", () => map(j, true)],
+      ["Select the gate", () => selectGate(j)],
+      ["Home", () => switchYard(j, "Home")],
+      ["Laptop viewport for the ride", () => j.input("size", 1440, 900)],
+      ["Map again", () => map(j, true)],
+      ["Select the gate to ride there", () => selectGate(j)],
+      ["Go, Build here and Home during the ride", () => ride(j)],
+      ["Restore desktop before closing the frame", () => j.input("size", 1920, 1080)],
+    ]);
+  await j.rows([["Back in Town and walking", () => leave(j)]]);
+}
+
+if (import.meta.main) {
+  const [repo = "", site = "", engine = ""] = process.argv.slice(2);
+  console.log(`Works journey in ${engine}`);
+  const world = readWorld(await Bun.file(join(repo, "packages/world/data/world.json")).text());
+  const { base, stop } = await serve(repo, site, "/play/town/", [], true);
+  try {
+    const yard = F.create({ tier: 7, seed: 3 });
+    await stage(base, "works", [{ text: F.encode(yard) }]);
+    await placeHome(base, world, yard);
+    await stage(base, "town", [{ coins: 1_000_000 }]);
+    const url = base + "/sign-in?return_to=" + encodeURIComponent(base + "/play/town/");
+    // Let the new land arrive after the yard response, as it does on a real connection.
+    const init = join(site, "journey-init.js");
+    await Bun.write(
+      init,
+      `{
+      const request = window.fetch;
+      window.fetch = async (...args) => {
+        const reply = await request(...args);
+        const path = new URL(reply.url).pathname;
+        if (path === "/v1/game/world/outposts" && reply.ok) performance.mark("gate-taken");
+        if (path.startsWith("/land/")) await new Promise(done => setTimeout(done, 350));
+        return reply;
+      };
+    }`,
+    );
+    const output = process.env.LEAF_JOURNEY_PICTURES ?? site;
+    const args =
+      engine === "firefox"
+        ? [join(import.meta.dir, "real-firefox.ts"), url, "drive-home", "1920x1080", "1", output]
+        : ["packages/kit/tools/drive.ts", url, output, import.meta.path];
+    const child = Bun.spawn([process.execPath, ...args], {
+      stdout: "inherit",
+      stderr: "inherit",
+      env: {
+        ...process.env,
+        LEAF_JOURNEY: "1",
+        DRIVE_PACED: "1",
+        DRIVE_INIT: init,
+        DRIVE_SIZE: "1920x1080",
+        PATH: `${process.env.HOME}/.cache/sequoia-rig/sway-local/bin:${process.env.PATH}`,
+        ...(process.env.GITHUB_ACTIONS ? { DRIVE_ANGLE: "swiftshader" } : {}),
+      },
+    });
+    process.exitCode = await child.exited;
+  } finally {
+    await stop();
+  }
+}

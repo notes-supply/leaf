@@ -151,6 +151,7 @@ def main():
             "read": ("PR", "Read the checked head and review findings"),
             "gate": ("PR|REF [--dry NAME]", "Compare Works rules or run a dry run on a private snapshot"),
             "pictures": ("VIEW [--base REF] [--head REF]", "Compare one view at native size in both browsers"),
+            "journeys": ("[--ref REF]", "Play the Works with trusted mouse, wheel and key input"),
             "preview": ("PR|REF [--outposts]", "Open a private Works rehearsal on localhost"),
             "ship": ("PR FULL_HEAD_SHA [--wait SECONDS]", "Wait for green, merge once and verify the signed release"),
             "hold": ("[--by ROLE --why REASON --until UTC] [--all]", "Hold writer restarts or all releases"),

@@ -37,6 +37,7 @@ jobs:
       contract: ${{ steps.changed.outputs.contract }}
       rules: ${{ steps.changed.outputs.rules }}
       times: ${{ steps.changed.outputs.times }}
+      journeys: ${{ steps.changed.outputs.journeys }}
       tests: ${{ steps.reach.outputs.tests }}
     steps:
       - &checkout
@@ -58,11 +59,12 @@ jobs:
         run: |
           files=$(git diff --name-only HEAD^1 HEAD)
           has() { grep -q "$@" <<< "$files" && echo true || echo false; }
-          if [ -n "$ACT" ] || [ "$GITHUB_EVENT_NAME" = push ]; then printf '%s=true\n' code infra contract rules times ask | tee -a "$GITHUB_OUTPUT"; exit; fi
+          if [ -n "$ACT" ] || [ "$GITHUB_EVENT_NAME" = push ]; then printf '%s=true\n' code infra contract rules times ask journeys | tee -a "$GITHUB_OUTPUT"; exit; fi
           code=$(has -vE '\.md$|^infra/|^\.github/workflows/infra\.yml$')
           ask=$(if [ "$code" = true ]; then echo true; else has -E '^(apps|packages)/'; fi)
           tee -a "$GITHUB_OUTPUT" <<EOF
           code=$code
+          journeys=$(has -E '^(apps/works/|packages/kit/|apps/api/scripts/leaf-journeys\.py$|\.github/workflows/ci\.yml$)')
           infra=$(has -E '^(infra/|mise\.toml$|\.github/workflows/ci\.yml$)')
           contract=$(has -E '^(contracts/leaf-api-v1\.json|\.github/workflows/ci\.yml)$')
           rules=$(has -E '^(packages/(factory|core)/.*\.ts|bun\.lock|\.github/workflows/ci\.yml)$')
@@ -320,9 +322,34 @@ jobs:
           docker logs "$id"
           exit 1
 
+  journeys:
+    needs: changes
+    if: ${{ needs.changes.outputs.journeys == 'true' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chromium, firefox]
+    steps:
+      - *checkout
+      - *mise
+      - *install
+      - name: Use Chrome from the runner
+        if: matrix.browser == 'chromium'
+        run: |
+          ln -s "$(command -v google-chrome)" "$RUNNER_TEMP/chromium"
+          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
+      - name: Give Firefox a private Wayland display
+        if: matrix.browser == 'firefox'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends sway libgl1-mesa-dri
+      - run: ./leaf journeys --browser ${{ matrix.browser }}
+
   # The one check that says all of it passed: every job above passed or was not needed.
   ci:
-    needs: [changes, checks, test, rules, times, contract, infra, image]
+    needs: [changes, checks, test, rules, times, contract, infra, image, journeys]
     if: ${{ always() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
