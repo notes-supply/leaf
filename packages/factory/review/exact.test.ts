@@ -6,10 +6,12 @@ import { describe, expect, test } from "bun:test";
 
 import * as F from "../src/index.ts";
 import { staged } from "../test/yards.ts";
-import { compare, forgetting, type Line, newerIn, readRecording, recording, TICKS, UNCHANGED } from "./exact.ts";
+import { compare, forgetting, gate, type Line, newerIn, readRecording, recording, TICKS, UNCHANGED } from "./exact.ts";
 import { sitedLand } from "./sited.ts";
 
 const text = F.FACTORY.encode(staged("small"));
+
+const record = (item: Line) => recording(UNCHANGED, [item]);
 
 describe("the unchanged check", () => {
   const line = UNCHANGED.line("small", text);
@@ -34,6 +36,28 @@ describe("the unchanged check", () => {
     expect(compare(a, recording(UNCHANGED, [])).map((d) => `${d.yard} ${d.field} ${d.b}`)).toEqual([
       "small (yard) missing",
     ]);
+  });
+
+  test("a private gate counts complete hours and reports changed fields without names or saved values", () => {
+    const good = record(line);
+    const empty = recording(UNCHANGED, []);
+    expect(gate([], empty, empty).passed).toBe(false);
+    expect(gate(["small"], good, good).passed).toBe(true);
+    for (const skip of [{ newer: true }, { read: null }, { refused: "closed" }, { ...line, ran: 1 }]) {
+      const bad = record({ ...skip, yard: "small" });
+      expect(gate(["small"], bad, bad).passed).toBe(false);
+    }
+    expect(() => gate(["small"], good, empty)).toThrow();
+    expect(() => gate(["small"], good, recording(UNCHANGED, [line, line]))).toThrow();
+    expect(gate(["small"], good, record({ ...line, till: "private" }))).toEqual({
+      yards: 1,
+      compared: 1,
+      newer: 0,
+      unreadable: 0,
+      differences: 1,
+      changes: [{ ordinal: 1, field: "till" }],
+      passed: false,
+    });
   });
 
   test("Undo's history, which no other rules read, is let go before the yard is read", () => {

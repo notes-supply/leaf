@@ -12,8 +12,8 @@
  * two functions that say where a plot stands (`plotState`, `plotPrice`), so the same file records with
  * any version of the rules it is copied beside.
  *
- * A yard is a file holding its stored text, or a stored row (`{ "text": ... }`), named for it: a real
- * yard by the first 8 characters of its owner's id. The land records the yards name (a yard on a land
+ * A yard is a file holding its stored text, or a stored row (`{ "text": ... }`), named for it: use unrelated
+ * sequence numbers for private yards. The land records the yards name (a yard on a land
  * of its own, and a player's outposts) are in a folder `lands` beside them, each named by its id. Its line holds what the yard came to and never its
  * text: the check number read and after the hour, its tick, till and earnings, the Coins the command
  * moved, the goals done, the orders on the board, each plot of its land by name
@@ -217,6 +217,7 @@ export function readRecording(text: string): { check: Check; lines: Map<string, 
   for (const l of rest) {
     const v: unknown = JSON.parse(l);
     if (!isRec(v) || typeof v.yard !== "string") throw new Error(`not a yard's line: ${l.slice(0, 80)}`);
+    if (lines.has(v.yard)) throw new Error("duplicate yard in recording");
     lines.set(v.yard, { ...v, yard: v.yard });
   }
   return { check, lines };
@@ -241,6 +242,46 @@ export function compare(a: string, b: string): Difference[] {
     if (l["newer"] === true || r["newer"] === true) return [];
     return x.check.differ(l, r);
   });
+}
+
+/** Private gates require evidence for every input, even if both versions skipped the same yard. */
+export function gate(expected: readonly string[], a: string, b: string) {
+  const yards = expected.length;
+  const [left, right] = [readRecording(a), readRecording(b)];
+  if (new Set(expected).size !== yards || left.lines.size !== yards || right.lines.size !== yards)
+    throw new Error("recording size mismatch");
+  let compared = 0;
+  let newer = 0;
+  let unreadable = 0;
+  let differences = 0;
+  const changes: { ordinal: number; field: string; delta?: number }[] = [];
+  for (const [index, name] of expected.entries()) {
+    const l = left.lines.get(name);
+    const r = right.lines.get(name);
+    if (!l || !r) throw new Error("recording incomplete");
+    if (l.newer || r.newer) newer++;
+    else if (l.ran !== TICKS || r.ran !== TICKS || !l.text || !r.text) unreadable++;
+    else {
+      compared++;
+      const apart = left.check.differ(l, r);
+      if (apart.length) differences++;
+      for (const { field } of apart) {
+        const before = l[field];
+        const after = r[field];
+        const delta = typeof before === "number" && typeof after === "number" ? after - before : undefined;
+        changes.push({ ordinal: index + 1, field, ...(delta === undefined ? {} : { delta }) });
+      }
+    }
+  }
+  return {
+    yards,
+    compared,
+    newer,
+    unreadable,
+    differences,
+    changes,
+    passed: yards > 0 && compared === yards && differences === 0,
+  };
 }
 
 const cut = (s: string): string => (s.length > 160 ? `${s.slice(0, 157)}...` : s);
@@ -275,10 +316,25 @@ const JOBS = Math.max(1, Math.min(16, navigator.hardwareConcurrency - 1));
 
 if (import.meta.main) {
   const [how, x = "", z = ""] = process.argv.slice(2);
-  if (how === "one") {
+  if (how === "gate") {
+    try {
+      const after = process.argv[5];
+      if (!after) throw new Error();
+      const result = gate(
+        yardsIn(x).map(({ yard }) => yard),
+        readFileSync(z, "utf8"),
+        readFileSync(after, "utf8"),
+      );
+      console.log(JSON.stringify(result));
+      process.exitCode = result.passed ? 0 : 1;
+    } catch {
+      console.log(JSON.stringify({ passed: false, incomplete: true }));
+      process.exitCode = 1;
+    }
+  } else if (how === "one") {
     process.stdout.write(JSON.stringify(UNCHANGED.line(x, yardText(z), landsBeside(z))));
   } else if (how === "record" && x) {
-    process.stdout.write(recording(UNCHANGED, await record(x, JOBS)));
+    process.stdout.write(recording(UNCHANGED, await record(x, z === "--private" ? 1 : JOBS)));
   } else if (how === "compare" && x && z) {
     const apart = compare(readFileSync(x, "utf8"), readFileSync(z, "utf8"));
     for (const d of apart) console.log(inWords(d));
@@ -291,7 +347,9 @@ if (import.meta.main) {
     const without = process.argv.includes("--without") ? Number(process.argv.at(-1)) : 0;
     process.exit(await placedOver(x, without, JOBS));
   } else {
-    console.error("bun review/exact.ts record <folder> | compare <a> <b> | placed <folder> [--without n]");
+    console.error(
+      "bun review/exact.ts record <folder> [--private] | gate <folder> <a> <b> | compare <a> <b> | placed <folder> [--without n]",
+    );
     process.exit(2);
   }
 }
