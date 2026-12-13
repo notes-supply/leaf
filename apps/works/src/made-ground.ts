@@ -64,7 +64,8 @@ interface Part extends Box {
 /** How large a part of the ground made whole is, in art pixels: a view makes the few it shows as they come into it. */
 const PART = 128;
 
-const WIDE = typeof location === "undefined" || new URLSearchParams(location.search).get("wide") !== "classic";
+// Opt in until prepared sheets are bounded to the view and its margin.
+const WIDE = typeof location !== "undefined" && new URLSearchParams(location.search).get("wide") === "worker";
 
 /**
  * One screen at one screen pixel per art pixel. Zoom follows the walker, often a little off centre
@@ -131,10 +132,10 @@ export class MadeGround implements GroundOnCard {
   /** On a site staying on the CPU, keep the flowers and deposits with the floor, as the card does. */
   readonly #together: boolean;
 
-  constructor(src: Ground, p: Painter, permanent = false) {
+  constructor(src: Ground, p: Painter, wide = false) {
     this.#src = src;
     this.#p = p;
-    this.#together = permanent && WIDE && src.sited;
+    this.#together = wide && src.sited;
   }
 
   /** The part of the ground a frame of `view` (the page's art pixels) reads (`readBy`), laid at the picture's corner. */
@@ -675,7 +676,7 @@ export function madeFor(src: Ground, p: Painter): GroundOnCard {
   const card = p.webgl && fits && floorOn(p).onCpu === null;
   const had = made.get(src);
   if (had && had instanceof ShaderGround === card) return had;
-  const m = card ? new ShaderGround(src, p) : new MadeGround(src, p, true);
+  const m = card ? new ShaderGround(src, p) : new MadeGround(src, p, WIDE);
   made.set(src, m);
   return m;
 }
