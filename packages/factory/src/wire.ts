@@ -19,13 +19,14 @@ import type { Kit } from "./kinds/kit.ts";
 import { anything, empty, lay } from "./kinds/line.ts";
 import { RULES, TAKES_TURNS } from "./kinds/list.ts";
 import { allowedRecipes, room as makerRoom, wants as makerWants } from "./kinds/maker.ts";
-import { besideWater, toward } from "./land.ts";
+import { besideWater, gatheredAt, toward } from "./land.ts";
 import { CHARGED, FIRST_ROCKET, PAD_HOLDS, rocketSet } from "./launch.ts";
 import { deliver, giveClearing, giveGoal } from "./orders.ts";
 import {
   carried,
   GATHER_WORK,
   gathers,
+  gathersAt,
   grownPerRun,
   growPerMinute,
   makes,
@@ -54,6 +55,7 @@ import {
   isFolio,
   isItem,
   isKind,
+  isLoad,
   isMaker,
   isRaw,
   ITEM_COUNT,
@@ -61,6 +63,7 @@ import {
   JOINER,
   type Kind,
   KIND_INFO,
+  loadHolds,
   locked,
   makesThing,
   MIX_OF,
@@ -621,6 +624,8 @@ export const KIT: Kit = {
   isItem,
   isKind,
   isRaw,
+  isLoad,
+  loadHolds,
   isFolio,
   isMaker,
   drawnAt,
@@ -637,6 +642,7 @@ export const KIT: Kit = {
   mixPerMinute,
   mixShare,
   gathers,
+  gathersAt,
   growPerMinute,
   grownPerRun,
   MINUTE,
@@ -671,6 +677,7 @@ export const KIT: Kit = {
   ground,
   toward,
   besideWater,
+  gatheredAt,
   ahead,
   behind,
   wayIn,

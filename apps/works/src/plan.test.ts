@@ -86,7 +86,8 @@ describe("the map's colours", () => {
   });
 
   test("everything that lies in the ground shows where it lies, salvage and tar too: a raw each, in the 4 bits the map keeps", () => {
-    const raws = ALL_ITEMS.filter((n) => ITEM_INFO[n]?.step === 0);
+    // From the ground: a load (`ItemInfo.holds`) lies nowhere, a gatherer on a seam makes it.
+    const raws = ALL_ITEMS.filter((n) => ITEM_INFO[n]?.step === 0 && ITEM_INFO[n]?.holds === undefined);
     expect(LYING).toEqual(raws);
     expect(raws.map(liesOf)).toEqual(raws.map((_, k) => k + 1));
     expect([raws.includes(item("salvage")), raws.includes(item("tar")), raws.length <= 15]).toEqual([true, true, true]);

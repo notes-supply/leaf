@@ -271,13 +271,13 @@ function carriedAhead(k: Kit, y: Yard, i: number): number {
 
 /**
  * What the piece of a kind at a grade on the tile `i` turns out a minute flat out, for `recipe` (a
- * machine's): a gatherer what lies under it, at that thing's own pace (`gathers`); a Study its own
+ * machine's): a gatherer what it finishes, at what lies under it's own pace (`gathersAt`); a Study its own
  * pace's worth; a thing a run for one that breaks a mix (`mixPerMinute`); runs, for one that grows a
  * thing (`growPerMinute`); or its recipe's; else nothing.
  */
 function flatOut(k: Kit, y: Yard, i: number, kind: number, grade: number, recipe: Recipe | null): number {
   if (!k.isKind(kind)) return 0;
-  if (kind === k.GATHERING) return k.gathers(y.land.deposit[i] ?? k.NONE, grade);
+  if (kind === k.GATHERING) return k.gathersAt(y.land, i, grade);
   if ((k.WORK_OF[kind] ?? 0) > 0) return k.makes(kind, grade, null);
   if (k.MIX_OF[kind]) return k.mixPerMinute(kind, grade);
   if (k.GROW_OF[kind]) return k.growPerMinute(kind, grade);

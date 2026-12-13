@@ -145,6 +145,7 @@ export {
   type Towns,
   townsFrom,
   townAsks,
+  townSells,
   wayTo,
 } from "./towns.ts";
 export { TOWN_ORDERS } from "./content/towns.ts";

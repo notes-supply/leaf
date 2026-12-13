@@ -40,6 +40,7 @@ import {
   KIND_INFO,
   LAND,
   type Load,
+  loadHolds,
   NODES,
   numeral,
   type Plot,
@@ -63,7 +64,7 @@ import {
   type Stat,
 } from "@sequoia-leaf/kit/card.ts";
 import { amount, el } from "@sequoia-leaf/kit/dom.ts";
-import { exact, num, whole } from "@sequoia-leaf/kit/say.ts";
+import { exact, num, perMinute, whole } from "@sequoia-leaf/kit/say.ts";
 
 import type { Art } from "../art/index.ts";
 import { CLOCK_BUTTON } from "../clock/names.ts";
@@ -513,6 +514,10 @@ function standingCard(art: Art, p: StandingPrint, hands: Hands): Description {
   // Once the card says what it gathers a minute in a sentence, the row names the thing and no more.
   const per = p.numbers.length === 0 ? p.perMinute : null;
   if (p.gathering !== null) rows.push({ label: "Gathering", things: [{ ref: itemRef(p.gathering), note: per ?? "" }] });
+  // A load a seam gives (`ItemInfo.holds`): what that is in things a minute.
+  const holds = p.gathering === null ? null : loadHolds(p.gathering);
+  if (holds !== null)
+    rows.push({ label: "Inside", things: [{ ref: itemRef(holds.thing), note: perMinute((p.rate ?? 0) * holds.n) }] });
   if (p.studying !== null) rows.push({ label: "Studying", things: [{ ref: nodeRef(p.studying) }] });
   const page = pageOf(k);
   const own = page?.standing;

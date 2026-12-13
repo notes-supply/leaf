@@ -8,7 +8,7 @@
  * tile. A number becomes one only through its guard (`isItem`, `isKind`, ...), which checks it.
  */
 import { GROW, type GrowInfo } from "./content/grow.ts";
-import { DEPOT_SHARES, ITEM, type ItemName, ITEMS, type Wants } from "./content/items.ts";
+import { DEPOT_SHARES, ITEM, type ItemInfo, type ItemName, ITEMS, SEAM_SIZES, type Wants } from "./content/items.ts";
 import { ladderDone } from "./content/lines.ts";
 import { BLUEPRINT, BUFFER, GRADES, TICKS } from "./content/machines.ts";
 export { ACROSS } from "./content/machines.ts";
@@ -95,6 +95,7 @@ export const HOUSE = kind("house");
 /** A route's two docks (`routes.ts`). */
 export const LOADING = kind("loading");
 export const CARTDOCK = kind("cartdock");
+export const UNPACKER = kind("unpacker");
 export const STUDY = kind("study");
 export const STOP = kind("stop");
 export const BREAKER = kind("breaker");
@@ -115,15 +116,49 @@ export const kindName = (n: Kind): KindName => KINDS[n] ?? "belt";
 
 /** What each thing is worth, how many machines deep it is, and how it is spoken of. */
 export const ITEM_INFO = ALL_ITEMS.map((n) => ITEM[itemName(n)]);
+/** Each load's thing and count, by its number; null for every other thing. */
+const LOAD_HOLDS = ITEM_INFO.map((i) => {
+  const thing = i?.holds === undefined ? null : itemNamed(i.holds.thing);
+  return i?.holds === undefined || thing === null ? null : { thing, n: i.holds.n };
+});
+/** The seams' sizes, as numbers: a size's place among them is its slot in `SEAMED`. */
+const SIZES: readonly number[] = SEAM_SIZES;
+/** The load of each thing from the ground at each seam size, by `thing * SIZES.length + slot`; -1 where there is none. */
+const SEAMED = new Int16Array(ITEM_COUNT * SIZES.length).fill(-1);
+for (const n of ALL_ITEMS) {
+  const holds = ITEM_INFO[n]?.holds;
+  const thing = holds === undefined ? null : itemNamed(holds.thing);
+  if (holds !== undefined && thing !== null) SEAMED[thing * SIZES.length + SIZES.indexOf(holds.n)] = n;
+}
+/** The load of `size` of the thing from the ground `thing` (`SEAMS`), or null where there is none: not from the ground, or not a seam's size. */
+export function seamLoad(thing: number, size: number): Item | null {
+  const slot = SIZES.indexOf(size);
+  const n = slot < 0 || !isItem(thing) ? -1 : (SEAMED[thing * SIZES.length + slot] ?? -1);
+  return isItem(n) ? n : null;
+}
 export const KIND_INFO: readonly KindInfo[] = KIND_DEFS.map((d) => d.info);
 /** Coins are counted in whole thousandths. */
 export const MILLI = 1000;
 /** The base share of a thing's worth the depot pays on arrival (steps 0 and 1). */
 export const DEPOT_SHARE = 0.01;
+/**
+ * What one of each thing pays at `share` of its worth, in thousandths of a Coin: a load what all it
+ * holds pays, to the thousandth (`ItemInfo.holds`).
+ */
+export function paysAt(share: (i: ItemInfo | undefined) => number): number[] {
+  const one = (i: ItemInfo | undefined): number => Math.round((i?.worth ?? 0) * MILLI * share(i));
+  return ITEM_INFO.map((i) => {
+    const thing = i?.holds === undefined ? undefined : ITEM[i.holds.thing];
+    return i?.holds === undefined ? one(i) : i.holds.n * one(thing);
+  });
+}
 /** What the depot pays for one of each thing on arrival, in thousandths of a Coin (`DEPOT_SHARES`). */
-export const ARRIVAL = ITEM_INFO.map((i) => Math.round((i?.worth ?? 0) * MILLI * (DEPOT_SHARES[i?.step ?? 0] ?? 0.01)));
-/** Whether a thing comes from the ground, and whether it is a folio. */
-export const isRaw = (n: Item): boolean => ITEM_INFO[n]?.step === 0;
+export const ARRIVAL = paysAt((i) => DEPOT_SHARES[i?.step ?? 0] ?? 0.01);
+/** Whether a thing is a load (`ItemInfo.holds`): what it holds, a thing from the ground, and how many; else null. */
+export const loadHolds = (n: number): { readonly thing: Item; readonly n: number } | null => LOAD_HOLDS[n] ?? null;
+export const isLoad = (n: number): boolean => loadHolds(n) !== null;
+/** Whether a thing comes from the ground, a load aside; and whether it is a folio. */
+export const isRaw = (n: Item): boolean => ITEM_INFO[n]?.step === 0 && ITEM_INFO[n]?.holds === undefined;
 export const isFolio = (n: number): boolean => isItem(n) && ITEM_INFO[n]?.folio === true;
 export const FOLIOS = ALL_ITEMS.filter(isFolio);
 /** What the next one of a kind costs when none is to hand, and the power it draws and gives. */

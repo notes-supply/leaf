@@ -6,6 +6,7 @@
  */
 import { ACROSS, TICKS } from "./content/machines.ts";
 import { TIER_TARGETS } from "./content/tiers.ts";
+import { gatheredAt, type Land } from "./land.ts";
 import { CHARGED, ROCKET_OF } from "./launch.ts";
 import {
   ALL_ITEMS,
@@ -17,6 +18,7 @@ import {
   type Item,
   ITEM_INFO,
   type Kind,
+  loadHolds,
   MIX_OF,
   PACE,
   type Recipe,
@@ -46,11 +48,21 @@ export function makes(k: Kind, grade: number, r: Recipe | null): number {
  */
 export const GATHER_WORK = Uint16Array.from(ALL_ITEMS, (n) => (ITEM_INFO[n]?.gather ?? TICKS.gather) * 2);
 
-/** How many of a thing from the ground a gatherer of a grade gathers a minute, at the thing's own pace (`GATHER_WORK`). */
+/** How many of a thing from the ground a gatherer of a grade gathers a minute, at the thing's own pace (`GATHER_WORK`): a load at what it holds' pace. */
 export function gathers(n: number, grade: number): number {
   const work = GATHER_WORK[n] ?? WORK_OF[GATHERING] ?? 0;
   return work > 0 ? (MINUTE * (PACE[grade] ?? 0)) / work : 0;
 }
+
+/**
+ * What a gatherer of a grade on the tile `i` finishes a minute flat out, at 100%: what lies under it,
+ * or on a seam its loads (`gatheredAt`). The one count of a gatherer's things a minute: its card, its
+ * flow and its Clock card's rows read it, and `inThings` says what loads are in things.
+ */
+export const gathersAt = (land: Land, i: number, grade: number): number => gathers(gatheredAt(land, i), grade);
+
+/** What `perMinute` of the thing `n` is in things from the ground: a load's, times what it holds; anything else, itself. */
+export const inThings = (n: number, perMinute: number): number => perMinute * (loadHolds(n)?.n ?? 1);
 
 /** How many runs a minute a kind that grows a thing (`GROW_OF`) makes at a grade, flat out: each takes 1 of each of what it takes. */
 export function growPerMinute(k: Kind, grade: number): number {

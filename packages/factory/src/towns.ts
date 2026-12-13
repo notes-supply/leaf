@@ -22,7 +22,7 @@ import { TOWN_ORDERS } from "./content/towns.ts";
 import { tally, untally } from "./counted.ts";
 import { first, ORDER, ringSize, type Route, shift } from "./kinds/rings.ts";
 import { arrivalOf, deliver, itemTier } from "./orders.ts";
-import { ALL_ITEMS, type Item, ITEM_INFO, itemName, itemNamed } from "./tables.ts";
+import { ALL_ITEMS, type Item, ITEM_INFO, itemName, itemNamed, loadHolds } from "./tables.ts";
 import { type Counts, counts, earn, type Yard } from "./yard.ts";
 
 /** A town's order as a yard is told it: its number, how many of each thing it wants, the most this member may give of each, and the goods of the order before it. */
@@ -142,9 +142,15 @@ export function townAsks(home: Yard, town: number, k: number): boolean {
   return false;
 }
 
-/** The town buys thing `k` it is not asking for: at half what the depot pays, into the till, and toward nothing. */
+/** What a town pays for one of thing `k` it is not asking for, at `tier`: half what the depot pays; for a load, that for each it holds (`ItemInfo.holds`). */
+export function townSells(k: number, tier: number): number {
+  const holds = loadHolds(k);
+  return holds === null ? Math.floor(arrivalOf(k, tier) / 2) : holds.n * Math.floor(arrivalOf(holds.thing, tier) / 2);
+}
+
+/** The town buys thing `k` it is not asking for: at `townSells`, into the till, and toward nothing. */
 function sellHalf(home: Yard, k: number): void {
-  const coins = Math.floor(arrivalOf(k, home.open.tier) / 2);
+  const coins = townSells(k, home.open.tier);
   earn(home, coins);
   home.sold += coins;
 }

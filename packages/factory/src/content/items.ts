@@ -20,6 +20,11 @@
  * be set to only once they are researched take in place of hull sections (`content/rockets.ts`).
  * Nothing here fells a living tree: wood is deadfall, picked up off the forest floor.
  *
+ * Then the loads: one for each thing from the ground and each size a seam may be (`SEAMS`). A
+ * gatherer on a seam finishes a load where it would have finished one thing: a load of 20, 30 or 40
+ * of what lies there, one thing to everything that carries or holds it, which an unpacker opens
+ * (`kinds/unpacker.ts`). It is worth what it holds; no goal and no order asks for one.
+ *
  * A new thing goes at the end of the list: a thing riding a belt is kept by its place in it.
  */
 
@@ -30,6 +35,16 @@ export const DEPOT_SHARES = [0.01, 0.01, 0.04, 0.12, 0.25, 0.4] as const;
 
 export const RAW = ["deadfall", "stone", "ore", "clay", "sand", "resin"] as const;
 export type RawName = (typeof RAW)[number];
+
+/** Every thing that lies in the ground, in the list's order: what a gatherer may gather, and what a load may hold. */
+export const GROUND = [...RAW, "salvage", "tar", "crystal", "coal"] as const;
+export type GroundName = (typeof GROUND)[number];
+/** The sizes a seam may be (`Land.rich`): each thing a gatherer gathers on one is a load of that many. */
+export const SEAM_SIZES = [20, 30, 40] as const;
+export type SeamSize = (typeof SEAM_SIZES)[number];
+export type LoadName = `${GroundName}${SeamSize}`;
+/** The name of the load of `size` of a thing from the ground: "tar20". */
+export const loadName = (thing: GroundName, size: SeamSize): LoadName => `${thing}${size}` as const;
 
 export const ITEMS = [
   ...RAW,
@@ -97,6 +112,36 @@ export const ITEMS = [
   "turbine",
   "steelfolio",
   "steelhull",
+  "deadfall20",
+  "deadfall30",
+  "deadfall40",
+  "stone20",
+  "stone30",
+  "stone40",
+  "ore20",
+  "ore30",
+  "ore40",
+  "clay20",
+  "clay30",
+  "clay40",
+  "sand20",
+  "sand30",
+  "sand40",
+  "resin20",
+  "resin30",
+  "resin40",
+  "salvage20",
+  "salvage30",
+  "salvage40",
+  "tar20",
+  "tar30",
+  "tar40",
+  "crystal20",
+  "crystal30",
+  "crystal40",
+  "coal20",
+  "coal30",
+  "coal40",
 ] as const;
 export type ItemName = (typeof ITEMS)[number];
 
@@ -124,9 +169,11 @@ export interface ItemInfo {
   readonly work?: number;
   /** Ticks a gatherer at grade 1 takes over one, for a thing from the ground: `TICKS.gather` if not said. */
   readonly gather?: number;
+  /** For a load: the thing from the ground it holds and how many (`SEAMS`). An unpacker hands them out. */
+  readonly holds?: { readonly thing: GroundName; readonly n: SeamSize };
 }
 
-export const ITEM: Record<ItemName, ItemInfo> = {
+const OWN: Record<Exclude<ItemName, LoadName>, ItemInfo> = {
   deadfall: { name: "Deadfall", many: "deadfall", step: 0, worth: 0.1 },
   stone: { name: "Stone", many: "stone", step: 0, worth: 0.1 },
   ore: { name: "Ore", many: "ore", step: 0, worth: 0.1 },
@@ -227,4 +274,75 @@ export const ITEM: Record<ItemName, ItemInfo> = {
   steelfolio: { name: "Steel folio", many: "Steel folios", step: 4, worth: 76, folio: true },
   // Tier 10, the long road (`tier10.ts`): about 0.1 Coins for each tick of work in it, past tier 9's 0.09.
   steelhull: { name: "Steel hull", many: "steel hulls", step: 4, worth: 60 },
+};
+
+/**
+ * A load of `n` of a thing from the ground: from the ground too, gathered at that thing's own pace,
+ * worth all it holds, and never asked for.
+ */
+function load(thing: GroundName, n: SeamSize): ItemInfo {
+  const of = OWN[thing];
+  return {
+    name: `Load of ${n} ${of.many}`,
+    many: `loads of ${n} ${of.many}`,
+    step: 0,
+    worth: of.worth * n,
+    noAsk: true,
+    holds: { thing, n },
+    ...(of.gather === undefined ? {} : { gather: of.gather }),
+  };
+}
+
+export const ITEM: Record<ItemName, ItemInfo> = {
+  ...OWN,
+  deadfall20: load("deadfall", 20),
+  deadfall30: load("deadfall", 30),
+  deadfall40: load("deadfall", 40),
+  stone20: load("stone", 20),
+  stone30: load("stone", 30),
+  stone40: load("stone", 40),
+  ore20: load("ore", 20),
+  ore30: load("ore", 30),
+  ore40: load("ore", 40),
+  clay20: load("clay", 20),
+  clay30: load("clay", 30),
+  clay40: load("clay", 40),
+  sand20: load("sand", 20),
+  sand30: load("sand", 30),
+  sand40: load("sand", 40),
+  resin20: load("resin", 20),
+  resin30: load("resin", 30),
+  resin40: load("resin", 40),
+  salvage20: load("salvage", 20),
+  salvage30: load("salvage", 30),
+  salvage40: load("salvage", 40),
+  tar20: load("tar", 20),
+  tar30: load("tar", 30),
+  tar40: load("tar", 40),
+  crystal20: load("crystal", 20),
+  crystal30: load("crystal", 30),
+  crystal40: load("crystal", 40),
+  coal20: load("coal", 20),
+  coal30: load("coal", 30),
+  coal40: load("coal", 40),
+};
+
+/** What the land builder lays seams by: the sizes a seam may be, and the load a gatherer finishes on each, by the thing that lies there. */
+export const SEAMS: {
+  readonly sizes: typeof SEAM_SIZES;
+  readonly loads: Readonly<Record<GroundName, Readonly<Record<SeamSize, LoadName>>>>;
+} = {
+  sizes: SEAM_SIZES,
+  loads: {
+    deadfall: { 20: "deadfall20", 30: "deadfall30", 40: "deadfall40" },
+    stone: { 20: "stone20", 30: "stone30", 40: "stone40" },
+    ore: { 20: "ore20", 30: "ore30", 40: "ore40" },
+    clay: { 20: "clay20", 30: "clay30", 40: "clay40" },
+    sand: { 20: "sand20", 30: "sand30", 40: "sand40" },
+    resin: { 20: "resin20", 30: "resin30", 40: "resin40" },
+    salvage: { 20: "salvage20", 30: "salvage30", 40: "salvage40" },
+    tar: { 20: "tar20", 30: "tar30", 40: "tar40" },
+    crystal: { 20: "crystal20", 30: "crystal30", 40: "crystal40" },
+    coal: { 20: "coal20", 30: "coal30", 40: "coal40" },
+  },
 };

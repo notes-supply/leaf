@@ -34,6 +34,7 @@ import { still } from "./still.ts";
 import { stop } from "./stop.ts";
 import { study } from "./study.ts";
 import { tunnel } from "./tunnel.ts";
+import { unpacker } from "./unpacker.ts";
 import { wheel } from "./wheel.ts";
 import { workshop } from "./workshop.ts";
 
@@ -68,6 +69,7 @@ export const KIND_DEFS = [
   house,
   loading,
   cartdock,
+  unpacker,
 ] as const satisfies readonly KindDef[];
 export type KindName = (typeof KIND_DEFS)[number]["name"];
 

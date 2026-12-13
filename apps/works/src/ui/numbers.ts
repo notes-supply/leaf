@@ -12,6 +12,7 @@ import {
   countedFor,
   DOES,
   feeders,
+  gatheredAt,
   GATHERING,
   held,
   highest,
@@ -62,8 +63,8 @@ export function numbersOf(w: Yard, i: number): string[] {
   const does = DOES[k];
   if (!does) return [];
   if (k !== GATHERING) return [`${does[0]} ${perMinute(effective, does[1])}: ${SHORT}.`];
-  const raw = w.land.deposit[i] ?? NONE;
-  return isItem(raw) ? [`${does[0]} ${perMinute(effective, called(effective, raw))}: ${SHORT}.`] : [];
+  const got = gatheredAt(w.land, i);
+  return isItem(got) ? [`${does[0]} ${perMinute(effective, called(effective, got))}: ${SHORT}.`] : [];
 }
 
 /** The machines that make so many of a part a minute: of the first grade, and of the highest the yard may build. */

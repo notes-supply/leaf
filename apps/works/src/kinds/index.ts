@@ -34,6 +34,7 @@ import { still } from "./still.ts";
 import { stop } from "./stop.ts";
 import { study } from "./study.ts";
 import { tunnel } from "./tunnel.ts";
+import { unpacker } from "./unpacker.ts";
 import { wheel } from "./wheel.ts";
 import { workshop } from "./workshop.ts";
 
@@ -68,6 +69,7 @@ export const PAGES: Readonly<Record<KindName, KindPage>> = {
   house,
   loading,
   cartdock,
+  unpacker,
 };
 
 /** Each kind's page module, by the kind's number. */

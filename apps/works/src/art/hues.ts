@@ -2,13 +2,13 @@
  * Each thing's own colour on a plan (`plan.ts`): the line that carries it, and, quietly, where it lies
  * in the ground. Each thing in the tables has one: a new one without a colour does not build.
  */
-import type { ItemName } from "@sequoia-leaf/factory";
+import type { ItemName, LoadName } from "@sequoia-leaf/factory";
 import { BARK, CREAM, GOLD, GREEN, PAPER, SKY, STONE, WATER } from "@sequoia-leaf/kit/palette.ts";
 
 import { CLAY } from "./pal.ts";
 
 /** Each thing's own colour on a plan: the line that carries it, and, quietly, where it lies in the ground. */
-export const HUE: Readonly<Record<ItemName, string>> = {
+const OWN: Readonly<Record<Exclude<ItemName, LoadName>, string>> = {
   deadfall: BARK[4],
   stone: STONE[2],
   ore: GOLD[0],
@@ -81,4 +81,39 @@ export const HUE: Readonly<Record<ItemName, string>> = {
   steelfolio: "#8794aa",
   // Tier 10: the steel hull a pale steel, between the hull section's and steel's.
   steelhull: "#aeb5c4",
+};
+
+/** Each thing's own colour on a plan, a load's that of what it holds. */
+export const HUE: Readonly<Record<ItemName, string>> = {
+  ...OWN,
+  deadfall20: OWN.deadfall,
+  deadfall30: OWN.deadfall,
+  deadfall40: OWN.deadfall,
+  stone20: OWN.stone,
+  stone30: OWN.stone,
+  stone40: OWN.stone,
+  ore20: OWN.ore,
+  ore30: OWN.ore,
+  ore40: OWN.ore,
+  clay20: OWN.clay,
+  clay30: OWN.clay,
+  clay40: OWN.clay,
+  sand20: OWN.sand,
+  sand30: OWN.sand,
+  sand40: OWN.sand,
+  resin20: OWN.resin,
+  resin30: OWN.resin,
+  resin40: OWN.resin,
+  salvage20: OWN.salvage,
+  salvage30: OWN.salvage,
+  salvage40: OWN.salvage,
+  tar20: OWN.tar,
+  tar30: OWN.tar,
+  tar40: OWN.tar,
+  crystal20: OWN.crystal,
+  crystal30: OWN.crystal,
+  crystal40: OWN.crystal,
+  coal20: OWN.coal,
+  coal30: OWN.coal,
+  coal40: OWN.coal,
 };

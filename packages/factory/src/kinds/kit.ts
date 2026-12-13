@@ -52,6 +52,8 @@ export interface Kit {
   readonly GRADED: typeof Tables.GRADED;
   readonly isItem: typeof Tables.isItem;
   readonly isKind: typeof Tables.isKind;
+  readonly isLoad: typeof Tables.isLoad;
+  readonly loadHolds: typeof Tables.loadHolds;
   readonly isRaw: typeof Tables.isRaw;
   readonly isFolio: typeof Tables.isFolio;
   readonly isMaker: typeof Tables.isMaker;
@@ -70,6 +72,7 @@ export interface Kit {
   readonly mixPerMinute: typeof Planner.mixPerMinute;
   readonly mixShare: typeof Planner.mixShare;
   readonly gathers: typeof Planner.gathers;
+  readonly gathersAt: typeof Planner.gathersAt;
   readonly growPerMinute: typeof Planner.growPerMinute;
   readonly grownPerRun: typeof Planner.grownPerRun;
   readonly MINUTE: typeof Planner.MINUTE;
@@ -114,6 +117,7 @@ export interface Kit {
   readonly otherMouth: typeof Tiles.otherMouth;
   readonly toward: typeof Land.toward;
   readonly besideWater: typeof Land.besideWater;
+  readonly gatheredAt: typeof Land.gatheredAt;
 
   // Who hands to whom, and the one rule of handing a thing on.
   readonly nextOf: typeof Wire.nextOf;
