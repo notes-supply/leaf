@@ -632,7 +632,7 @@ export function commitRun(): boolean {
   if (!run) return false;
   if (run.why !== null || run.legs.length + run.turns.length === 0) {
     yardSfx.no();
-    if (run.why) toolHooks.said(`${run.why}.`);
+    toolHooks.said(run.why ? `${run.why}.` : "No change. Drag from a belt to turn it.");
     toolHooks.changed();
     return false;
   }
