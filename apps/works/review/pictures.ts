@@ -113,6 +113,12 @@ const scenes: Record<string, Scene> = {
   },
   town: { page: "works", stage: "orders", open: (_, site) => `worksTownCard(${site})`, visible: ".c-dock" },
   map: { page: "works", stage: "free", open: () => "await worksFindOutpost()", visible: ".c-status" },
+  "take-home": {
+    page: "works",
+    stage: "free",
+    open: (_, site) => `await worksFindOutpost(); worksPickGate(${site})`,
+    visible: ".c-dock",
+  },
   gate: {
     page: "works",
     stage: "free",
@@ -266,8 +272,10 @@ const until = (condition: string, what: string): Step => [
 /** Older builds have no control. On builds with the choice, press the pinned card and check both settings. */
 const hasInputs =
   scene === breaker && Object.hasOwn(await import(join(tree, "packages/factory/src/index.ts")), "EVERY_SIDE");
-const button = (label: string) =>
-  `[...document.querySelectorAll(".k-info.pinned button")].find(b => b.innerText.startsWith("${label}"))`;
+const button = (label: string) => {
+  const selector = name === "take-home" ? ".c-buttons button" : ".k-info.pinned button";
+  return `[...document.querySelectorAll("${selector}")].find(b => !b.disabled && b.innerText.trim().startsWith("${label}"))`;
+};
 const press = (label: string): Step[] => [
   until(button(label), "Missing " + label),
   [
@@ -359,6 +367,15 @@ function steps(view: Scene, at: number, focus = ""): Step[] {
           ...press("Tier"),
           until("document.querySelector('#panel[data-panel=tier]:not([hidden])')", "Tier did not open"),
           ["wait", 330],
+        ]
+      : []),
+    ...(name === "take-home" && i === 0
+      ? [
+          ...press("Take for"),
+          ...press("Build here"),
+          ...press("Build at home"),
+          until('document.querySelector(".c-dock").innerText.includes("Your home.")', "Not back home"),
+          ["wait", 1200],
         ]
       : []),
     ...(name === "drawing"

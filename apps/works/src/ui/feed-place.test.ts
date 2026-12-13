@@ -37,11 +37,12 @@ const narrow = {
   dock: part({ left: 500, top: 814, width: 376, height: 78 }),
   hand: part({ left: 438, top: 746, width: 500, height: 64 }),
 };
+const country: Record<string, ReturnType<typeof part>> = {};
 const parts: { dock: ReturnType<typeof part>; hand: ReturnType<typeof part> } = { ...wide };
 
 beforeAll(() => {
   const page = {
-    querySelector: (q: string) => ({ "#feed": feed, "#dock": parts.dock, "#hand": parts.hand })[q] ?? null,
+    querySelector: (q: string) => ({ "#feed": feed, "#dock": parts.dock, "#hand": parts.hand, ...country })[q] ?? null,
     body: { classList: { contains: () => false } },
   };
   Object.defineProperty(globalThis, "document", { value: page, configurable: true });
@@ -64,6 +65,18 @@ describe("the corner feed, near in", () => {
     Object.assign(parts, narrow);
     placeFeed();
     expect(feed.style).toEqual({ left: "", bottom: "" });
+  });
+
+  test("after Build here and Home, clears both the country card and the cat above it", () => {
+    Object.assign(parts, { dock: part(narrow.dock.getBoundingClientRect(), "hidden") });
+    country[".c-dock"] = part({ left: 0, top: 714, width: 412, height: 186 });
+    country["#cat"] = part({ left: 10, top: 681, width: 28, height: 36 });
+    country["#cat .ask"] = part({ left: 44, top: 670, width: 24, height: 24 });
+    placeFeed();
+    expect(feed.style.bottom).toBe("238px");
+    for (const q of Object.keys(country)) delete country[q];
+    placeFeed();
+    expect(feed.style.bottom).toBe("");
   });
 
   test("stays where the page's style puts it while the tools are not shown (out of the gate)", () => {
