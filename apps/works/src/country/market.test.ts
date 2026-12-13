@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import { POST_RUNS, postMarks } from "@sequoia-leaf/core";
+import { nextShop } from "@sequoia-leaf/core/keepers.ts";
 
 import { shopsAt, stampInk } from "./market.ts";
 
@@ -10,12 +11,23 @@ describe("The market outside the square", () => {
     expect(shopsAt(postMarks(1, 0, 0, 0), 8)).toBe(1);
     expect(shopsAt(postMarks(0, 10, 0, 0), 8)).toBe(1);
     expect(shopsAt(postMarks(1, 10, 0, 10), 8)).toBe(2);
-    expect(shopsAt(postMarks(0, 0, 0, 900), 8)).toBe(3);
+    expect(shopsAt(postMarks(0, 0, 0, 900), 8)).toBe(5);
     expect(shopsAt(postMarks(0, 0, 1, 0), 8)).toBe(3);
     expect(shopsAt(2186, 8)).toBe(7);
     expect(shopsAt(2187, 8)).toBe(8);
   });
+  test("a half load counts towards the next door, together with letters and sales to the building", () => {
+    const trade = { filled: 0, orderGoods: 23, order: { given: { glass: 23 } }, built: { all: { plank: 6 } } };
+    expect(nextShop(trade, 0, 8)).toEqual({ shop: 1, name: "Bakery", goods: 1, letters: 1 });
+    expect(nextShop(trade, 1, 8)).toMatchObject({ shop: 2, goods: 51, letters: 6 });
+    expect(nextShop({ ...trade, orderGoods: 24 }, 0, 8)).toMatchObject({ shop: 2, goods: 60, letters: 6 });
+    expect(nextShop({ ...trade, order: null, filled: 1 }, 0, 8)).toMatchObject({ shop: 3, goods: 151, letters: 16 });
+    expect(nextShop(undefined, 0, 8)).toMatchObject({ shop: 0, goods: 10, letters: 1 });
+  });
   test("a short street never promises a plot past its last one", () => {
+    expect(nextShop(undefined, 81, 5)).toBeNull();
+    expect(nextShop(undefined, 0, 0)).toBeNull();
+    expect(nextShop(undefined, 2187, 8)).toBeNull();
     expect(shopsAt(40000, 5)).toBe(5);
     expect(shopsAt(10, 0)).toBe(0);
   });

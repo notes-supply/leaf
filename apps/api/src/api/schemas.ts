@@ -312,7 +312,7 @@ export const PostBody = Schema.Struct({
 });
 
 /** `POST /world/post`: the member's post after, and the Coins it paid (0 for a ride). */
-export const PostDone = Schema.Struct({ post: PostShown, paid: Schema.Int });
+export const PostDone = Schema.Struct({ post: PostShown, paid: Schema.Int, marks: Schema.optional(Schema.Int) });
 
 export const TownsShown = Schema.Struct({
   signs: Signs,
@@ -335,6 +335,7 @@ export const TownsShown = Schema.Struct({
       ),
       next: Schema.NullOr(Goods),
       filled: Schema.Int,
+      orderGoods: Schema.Int,
       paid: Schema.NullOr(Schema.Struct({ n: Schema.Int, coins: Schema.Int })),
       built: Schema.Struct({ all: Goods, yours: Goods }),
     }),

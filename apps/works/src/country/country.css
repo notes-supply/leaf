@@ -531,6 +531,10 @@ body.at-post .c-status .c-said {
   height: auto !important;
 }
 @media (max-width: 760px) {
+  /* Leave the stamp or passenger under the next shop in view. No new height while delivering. */
+  .c-dock:has(.c-opening) {
+    max-height: 65%;
+  }
   /* Leave both rows of stamp names in view below the two rows of 44px buttons. */
   .c-dock:has(.c-album, .c-work) {
     max-height: 62%;
@@ -624,6 +628,10 @@ body.at-post .c-status .c-said {
   flex-direction: column;
   white-space: normal;
   padding-block: var(--k-row-gap);
+}
+.c-opening {
+  border-top: var(--u) solid var(--k-edge);
+  padding-top: var(--k-row-gap);
 }
 .c-envelope {
   background: var(--k-mid);

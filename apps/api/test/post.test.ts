@@ -197,6 +197,21 @@ describe("the towns' post", () => {
     expect(await paid(bob)).toEqual([{ key: postKey(bob, 0, 2), amount: POST_PAY }]);
   });
 
+  it("only one of two letters delivered together opens the bakery", async () => {
+    const { leaf, clock, ride, deliver, send } = await open();
+    const site = world.sites.find((s) => s.kind === "home" && s.id !== home?.id);
+    expect((await send("POST", "/v1/game/world/claim", bob, { site: site?.id })).status).toBe(200);
+    const to = postTo(0, 1, TOWNS);
+    await leaf.query((sql) => sql`INSERT INTO town_built VALUES (${to}, 'glass', ${alice}, 20, ${clock.now})`);
+    for (const player of [alice, bob]) expect((await ride(0, 1, player)).status).toBe(200);
+    clock.now += rideMs(0, to);
+    const both = await Promise.all(
+      [alice, bob].map(async (player) => done(await (await deliver(0, 1, postBox(0, 1), player)).json())),
+    );
+    expect(both.map((r) => r.marks ?? 0).toSorted((a, b) => a - b)).toEqual([3, 4]);
+    expect(both.map((r) => r.paid)).toEqual([POST_PAY, POST_PAY]);
+  });
+
   it("counts a letter once across two books, keeps both arrivals and finishes both distinct rides", async () => {
     const { clock, post, ride, deliver, send, link } = await open();
     const site = world.sites.find((s) => s.kind === "home" && s.id !== home?.id);
@@ -313,7 +328,7 @@ describe("the shopkeepers", () => {
     };
     expect(await marks()).toBe(1);
     await leaf.query((sql) => sql`INSERT INTO town_built VALUES (1, 'glass', ${alice}, 10, ${clock.now})`);
-    await leaf.query((sql) => sql`UPDATE town_orders SET want = '{"glass":120}' WHERE town=1 AND n=1`);
+    await leaf.query((sql) => sql`UPDATE town_orders SET want = '{"glass":1000}' WHERE town=1 AND n=1`);
     await leaf.query(
       (sql) => sql`
       INSERT INTO town_gifts (town, n, player_id, given, counted, at)
@@ -329,6 +344,18 @@ describe("the shopkeepers", () => {
     );
     expect(await marks()).toBe(3);
     expect(await answer(await job(bread))).toEqual({ earned: [loaf], hung: null });
+    const dye = { action: "finish", town: 1, shop: 3, moves: [0, 2, 1, 2, 0, 1] };
+    const credit = (glass: number) =>
+      leaf.query(
+        (sql) =>
+          sql`UPDATE town_gifts SET given = ${JSON.stringify({ glass })}, counted = ${glass} WHERE town=1 AND n=1`,
+      );
+    await credit(249);
+    expect(await marks()).toBe(26);
+    expect(await code(await job(dye))).toEqual([400, "shop_shut"]);
+    await credit(250);
+    expect(await marks()).toBe(27);
+    expect((await job(dye)).status).toBe(200);
   });
 
   it("takes a normal ride too, on Leaf's clock, even after reloading halfway, and a new destination ends the visit", async () => {

@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import { POST_RUNS } from "@sequoia-leaf/core";
+import { POST_PAY, POST_RUNS } from "@sequoia-leaf/core";
 import { fits, yardNeeds } from "@sequoia-leaf/country";
 import { aPage } from "@sequoia-leaf/kit/standin.ts";
 import { readWorld, type Site, STAND } from "@sequoia-leaf/world";
@@ -197,6 +197,20 @@ describe("what the card offers", () => {
     const riding = { ...here, post: { ...post, riding: { from: 0, to: 1, n: 1, ms: 10 } } };
     expect(passenger(riding)).toBeUndefined();
     expect(cardOf(riding)?.buttons.some((b) => "follow" in b.does)).toBe(true);
+  });
+
+  test("Market keeps the shop your letter opened even when the next delivery comes in", () => {
+    const atCapital = { ...at(HOME, { town: capital.id }), plots: () => 8 };
+    const arrival = (marks: number, received: number) =>
+      cardOf({
+        ...atCapital,
+        post: { sent: [0], received: [received], riding: null },
+        receipt: { town: 0, paid: POST_PAY, marks },
+      })?.town?.post;
+    expect(arrival(3, 4)).toMatchObject({ marks: 4, opened: 1 });
+    expect(arrival(2, 3)).toMatchObject({ marks: 3, opened: -1 });
+    // The local board hasn't heard from the cart yet. The receipt already knows about it.
+    expect(arrival(3, 1)).toMatchObject({ marks: 3, opened: 1, opening: null });
   });
 
   test("a town: its free home sites of all, and Go to the square, greyed where the trap is", () => {

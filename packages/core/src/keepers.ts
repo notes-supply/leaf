@@ -1,4 +1,4 @@
-import { postMarks } from "./post.ts";
+import { POST, postMarks } from "./post.ts";
 
 /** A street opens from the square outwards. A sign belongs to one trade in one town.
  * The positions are permanent, like the numbers of the towns. Append new trades at the end. */
@@ -35,18 +35,30 @@ export const sameSign = (a: ShopSign | null, b: ShopSign | null): boolean =>
 type Goods = Readonly<Record<string, number>>;
 const goods = (xs: Goods = {}) => Object.values(xs).reduce((a, b) => a + b, 0);
 
+interface Trade {
+  readonly built?: { readonly all: Goods };
+  readonly filled: number;
+  readonly orderGoods?: number;
+  readonly order: { readonly given: Goods } | null;
+}
+
+/** Older boards tell us only the current order. */
+const ordered = (board?: Trade) => board?.orderGoods ?? goods(board?.order?.given);
+
 /** The same marks open a shop on the map and at its counter. */
-export function marksAt(
-  board:
-    | {
-        readonly built?: { readonly all: Goods };
-        readonly filled: number;
-        readonly order: { readonly given: Goods } | null;
-      }
-    | undefined,
-  received: number,
-): number {
-  return postMarks(received, goods(board?.built?.all), board?.filled ?? 0, goods(board?.order?.given));
+export function marksAt(board: Trade | undefined, received: number): number {
+  return postMarks(received, goods(board?.built?.all), board?.filled ?? 0, ordered(board));
+}
+
+/** The next keeper can open early from a mix of letters and goods, including a partial cart. */
+export function nextShop(board: Trade | undefined, received: number, plots: number) {
+  const marks = marksAt(board, received);
+  const shop = shopsAt(marks, plots);
+  const next = shop < plots ? SHOPS[shop] : undefined;
+  if (!next) return null;
+  const letters = next.at - marks;
+  const part = (goods(board?.built?.all) + ordered(board)) % POST.goodsPerMark;
+  return { shop, name: next.name, letters, goods: letters * POST.goodsPerMark - part };
 }
 
 export function shopsAt(marks: number, plots: number): number {

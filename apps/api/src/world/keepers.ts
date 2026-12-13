@@ -65,7 +65,7 @@ export const keepers = Effect.gen(function* () {
             if (here?.town !== town || here.arrivesAt > now) return { refused: "away" as const };
             const letter = yield* post.shown(player, now);
             if (letter.riding) return { refused: "away" as const };
-            const marks = yield* orders.marks(town, letter.received[town] ?? 0, now);
+            const marks = yield* orders.marks(town);
             if (shop >= shopsAt(marks, regions.marketPlots(town))) return { refused: "shop_shut" as const };
             yield* sql`
               INSERT INTO market_signs (player_id, town, shop, earned_at) VALUES (${player}, ${town}, ${shop}, ${now})

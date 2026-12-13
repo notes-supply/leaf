@@ -56,7 +56,7 @@ export interface CountryOut {
   hall(): void;
   post(run: Run): void;
   readonly market: (at: number | null) => void;
-  plots(town: Town): number;
+  readonly plots: (town: Town) => number;
   follow(town: number): void;
   /** While a loading dock picks a town (`pick.ts`): its carts sent to the town on the card; Back. */
   send(town: number): void;
@@ -217,7 +217,7 @@ function townRows(
         "span",
         "k-s k-dim",
         {},
-        `Festival marks · 1 per ${whole(POST.goodsPerMark)} goods, up to ${whole(POST_RUNS)} per order.`,
+        `Market Street · 1 mark per ${whole(POST.goodsPerMark)} goods. +${whole(POST.marksPerOrder)} when full.`,
       ),
     ),
   );
@@ -483,7 +483,7 @@ export function countryUi(root: HTMLElement, out: CountryOut): { draw(s: Shown):
           "Key",
         ),
       );
-    const card = pick === null ? cardOf(s, state.asked) : pick.card;
+    const card = pick === null ? cardOf({ ...s, plots: out.plots }, state.asked) : pick.card;
     dock.hidden = card === null;
     document.body.classList.toggle("at-post", card?.town?.post !== undefined);
     // A card said once (a founder's gift, a land refund) is a moment: centred, on the kit's moment panel.
@@ -508,7 +508,7 @@ export function countryUi(root: HTMLElement, out: CountryOut): { draw(s: Shown):
         const here = s.world.towns.find((t) => t.id === id);
         if (here) {
           const at = s.market ?? null;
-          const plots = at === null ? 0 : out.plots(here);
+          const plots = town.post.plots;
           const trade =
             at !== null && shelf.signs && at < shopsAt(town.post.marks, plots)
               ? { town: s.world.towns.indexOf(here), shop: at }

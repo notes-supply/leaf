@@ -14,6 +14,7 @@ import { SqlClient, SqlSchema } from "effect/sql";
 
 import { Coins } from "../play/coins.ts";
 import { WorldClaims } from "./claims.ts";
+import { TownOrders } from "./orders.ts";
 import { WorldRegions } from "./regions.ts";
 import { marketStop } from "./rides.ts";
 
@@ -75,7 +76,9 @@ export class PostRuns extends Context.Service<
       n: number,
       box: number,
       now: number,
-    ) => Effect.Effect<{ readonly post: PostShown; readonly paid: number } | { readonly refused: PostCode }>;
+    ) => Effect.Effect<
+      { readonly post: PostShown; readonly paid: number; readonly marks: number } | { readonly refused: PostCode }
+    >;
   }
 >()("leaf/PostRuns") {
   static readonly layer = Layer.effect(
@@ -85,6 +88,7 @@ export class PostRuns extends Context.Service<
       const coins = yield* Coins;
       const regions = yield* WorldRegions;
       const claims = yield* WorldClaims;
+      const orders = yield* TownOrders;
       // Like past land purchases, runs stay under the id that made them. Read through account links,
       // including earlier links. A delivered letter wins over another copy still riding. Distinct rides
       // already on the road before linking can be finished in arrival order, one at a time.
@@ -197,11 +201,12 @@ export class PostRuns extends Context.Service<
                 ON CONFLICT (town) DO UPDATE SET received = received + 1
               `;
               yield* marketStop(sql, player, to, now);
-              return { paid };
+              // Stamp this letter's own total before another cart or letter can open the next shop.
+              return { paid, marks: yield* orders.marks(to) };
             }),
           );
           if ("code" in done) return { refused: done.code };
-          return { post: yield* shown(player, now), paid: done.paid };
+          return { post: yield* shown(player, now), ...done };
         }).pipe(Effect.orDie);
 
       return PostRuns.of({ shown, ride, deliver });
