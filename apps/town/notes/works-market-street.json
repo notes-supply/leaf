@@ -1,0 +1,18 @@
+{
+  "id": "works-market-street",
+  "at": "2026-12-13T19:03Z",
+  "title": "the first letter opens a print shop",
+  "lines": [
+    "the first letter into a town opens a print shop. more post and goods from the guild bring more shops.",
+    "press Market at the square to see your stamp book. the printer would like you to stop licking the window."
+  ],
+  "more": [
+    {
+      "head": "the stamp book",
+      "points": [
+        "deliver 1 letter from a town for its stamp. deliver all 9 from there for gold.",
+        "letters you've already delivered count."
+      ]
+    }
+  ]
+}

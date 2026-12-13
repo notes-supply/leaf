@@ -1,0 +1,28 @@
+import { describe, expect, test } from "bun:test";
+
+import { POST_RUNS, postMarks } from "@sequoia-leaf/core";
+
+import { shopsAt, stampInk } from "./market.ts";
+
+describe("The market outside the square", () => {
+  test("a first letter or a load for the building opens the printer, then the street fills from the square", () => {
+    expect(shopsAt(0, 8)).toBe(0);
+    expect(shopsAt(postMarks(1, 0, 0, 0), 8)).toBe(1);
+    expect(shopsAt(postMarks(0, 10, 0, 0), 8)).toBe(1);
+    expect(shopsAt(postMarks(1, 10, 0, 10), 8)).toBe(2);
+    expect(shopsAt(postMarks(0, 0, 0, 900), 8)).toBe(3);
+    expect(shopsAt(postMarks(0, 0, 1, 0), 8)).toBe(3);
+    expect(shopsAt(2186, 8)).toBe(7);
+    expect(shopsAt(2187, 8)).toBe(8);
+  });
+  test("a short street never promises a plot past its last one", () => {
+    expect(shopsAt(40000, 5)).toBe(5);
+    expect(shopsAt(10, 0)).toBe(0);
+  });
+  test("the stamp is coloured from the first completed run until the last makes it gold", () => {
+    expect(stampInk(0)).toBe("empty");
+    expect(stampInk(1)).toBe("colour");
+    expect(stampInk(POST_RUNS - 1)).toBe("colour");
+    expect(stampInk(POST_RUNS)).toBe("gold");
+  });
+});

@@ -291,6 +291,8 @@ describe("what the card offers", () => {
         land: idle,
         hall: idle,
         post: idle,
+        market: idle,
+        plots: idle,
         follow: idle,
         send: idle,
         back: idle,

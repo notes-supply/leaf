@@ -248,8 +248,30 @@ async function post(j: Journey): Promise<void> {
   await j.until("the delivery receipt", 'document.querySelector(".c-post [role=status]")');
   await Bun.sleep(1300);
   await j.picture("post-delivered");
+}
+
+async function market(j: Journey): Promise<void> {
+  const tabs = ".c-post button";
+  await j.press("Market", button("Market", tabs));
+  await j.until(
+    "Guild Town stamp on the first page",
+    'document.querySelector(".c-album [data-ink=colour] figcaption")?.innerText === "Guild Town" && document.querySelectorAll(".c-album [data-ink=colour]").length === 1',
+  );
+  await Bun.sleep(600);
+  await j.picture("market-phone");
+  await j.press("Next shop", button("Next shop", tabs));
+  await j.until("the bakery next to the printer", 'document.querySelector(".c-post")?.innerText.includes("Bakery")');
+  await Bun.sleep(500);
+  await j.picture("market-bakery");
+  await j.press("Post", button("Post", tabs));
+  await j.until("back at the square", centre(button("Market", tabs)));
+  await j.press("Market", button("Market", tabs));
+  await j.until("the print shop", 'document.querySelector(".c-post")?.innerText.includes("Print shop")');
   await j.input("size", 1920, 1080);
-  await Bun.sleep(350);
+  await Bun.sleep(550);
+  await j.picture("market-desktop");
+  await j.press("Post", button("Post", tabs));
+  await j.until("the next letter", centre(button("Ride to Stonebridge", dock)));
   await j.press("Close", button("Close", ".c-dock button"));
   await map(j, true);
 }
@@ -660,6 +682,7 @@ const visits = {
         },
       ],
       ["Ride the post from Guild Town to Saltby and match the seal", () => post(j)],
+      ["Visit Saltby’s printer and bakery and see the stamp from Guild Town", () => market(j)],
       ["Back to the yard", () => returnToYard(j)],
     ]),
   phone: (j: Journey) => j.rows([["First touch on a phone gate", () => phoneMap(j)]]),
@@ -731,6 +754,8 @@ if (import.meta.main) {
     crossing(yard);
     await stage(base, "works", [{ text: F.encode(yard) }]);
     await placeHome(base, world, yard);
+    // Neighbours have sent goods to Saltby. It has a second shop to visit.
+    await stage(base, "orders", []);
     await stage(base, "town", [{ coins: 1_000_000 }]);
     const url = base + "/sign-in?return_to=" + encodeURIComponent(base + "/play/town/");
     // Let the new land arrive after the yard response, as it does on a real connection.
