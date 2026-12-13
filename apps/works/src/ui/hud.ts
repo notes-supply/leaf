@@ -13,6 +13,7 @@ import { clearingReady, type Goal, GOALS, isFilled, power, TICK_MS, tierName, ty
 import { link } from "@sequoia-leaf/kit/card.ts";
 import { el, icon } from "@sequoia-leaf/kit/dom.ts";
 import { outside } from "@sequoia-leaf/kit/net.ts";
+import { powerText } from "@sequoia-leaf/kit/say.ts";
 import { scope } from "@sequoia-leaf/kit/scope.ts";
 import { leave } from "@sequoia-leaf/kit/shell.ts";
 import { faceFor, facesCame } from "@sequoia-leaf/kit/skin.ts";
@@ -87,16 +88,18 @@ export function powerPlaque(): () => void {
   tip(host, "Power", () => {
     const p = plaquePrint();
     const which = p.yard ?? "The yard";
+    const [used, made] = [powerText(p.demand), powerText(p.supply)];
     return p.speed < 100
-      ? `${which} uses ${p.demand} power and makes ${p.supply}. Every machine works at ${p.speed}% speed.`
-      : `${which} uses ${p.demand} of the ${p.supply} power it makes.`;
+      ? `${which} uses ${used} power and makes ${made}. Every machine works at ${p.speed}% speed.`
+      : `${which} uses ${used} of the ${made} power it makes.`;
   });
   plaque.redraw = shows(plaquePrint, (p) => {
     const short = p.speed < 100;
     yard.textContent = p.yard ?? "";
     yard.hidden = p.yard === null;
     host.classList.toggle("named", p.yard !== null);
-    nums.textContent = short ? `${p.demand} / ${p.supply} · ${p.speed}%` : `${p.demand} / ${p.supply}`;
+    const used = `${powerText(p.demand)} / ${powerText(p.supply)}`;
+    nums.textContent = short ? `${used} · ${p.speed}%` : used;
     host.setAttribute("aria-label", `${p.yard === null ? "" : `${p.yard}: `}Power ${nums.textContent}`);
     nums.classList.toggle("short", short);
     host.classList.toggle("short", short);

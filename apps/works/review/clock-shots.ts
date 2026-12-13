@@ -135,13 +135,13 @@ function planAt(w: number, h: number): Checked[] {
     ...stage({ slots: 6 }),
     ...card("mill", "drag"),
     ...dragTo(100, 120, 137),
-    [SAY, `137 | 68.5 | 68.5 ; 4.5 1 5 of 6 ; peg 137 ; pips used,free,free ; plain ; ${FULL}`],
+    [SAY, `137 | 68.5 | 68.5 ; 4.548 1 5 of 6 ; peg 137 ; pips used,free,free ; plain ; ${FULL}`],
     shot("drag"),
     ["upAt", "clock.at(137)"],
     ["wait", 150],
     [
       SAY,
-      `137 | 68.5 | 68.5 ; 4.5 1 5 of 6 ; peg 137 ; pips used,free,free ; plain ; clocks 1/1,137/100,1/1,1/1 five 1/1,1/1,1/1,1/1,1/1`,
+      `137 | 68.5 | 68.5 ; 4.548 1 5 of 6 ; peg 137 ; pips used,free,free ; plain ; clocks 1/1,137/100,1/1,1/1 five 1/1,1/1,1/1,1/1,1/1`,
     ],
     // A sum typed where the planks are; while it is typed in the yard ticks on, and the field keeps what was typed.
     ...typeIn(2, "75/2"),
@@ -155,14 +155,14 @@ function planAt(w: number, h: number): Checked[] {
     ],
     [
       SAY,
-      `75 | 37.5 | 75/2 ; 2.1 0 6 of 6 ; peg 75 ; pips free,free,free ; plain ; clocks 1/1,137/100,1/1,1/1 five 1/1,1/1,1/1,1/1,1/1`,
+      `75 | 37.5 | 75/2 ; 2.05 0 6 of 6 ; peg 75 ; pips free,free,free ; plain ; clocks 1/1,137/100,1/1,1/1 five 1/1,1/1,1/1,1/1,1/1`,
     ],
     shot("sum"),
     ["key", "Enter"],
     ["wait", 150],
     [
       SAY,
-      `75 | 37.5 | 37.5 ; 2.1 0 6 of 6 ; peg 75 ; pips free,free,free ; plain ; clocks 1/1,3/4,1/1,1/1 five 1/1,1/1,1/1,1/1,1/1`,
+      `75 | 37.5 | 37.5 ; 2.05 0 6 of 6 ; peg 75 ; pips free,free,free ; plain ; clocks 1/1,3/4,1/1,1/1 five 1/1,1/1,1/1,1/1,1/1`,
     ],
     // Undo undoes it, as any command.
     ["key", "Escape"],
@@ -175,7 +175,7 @@ function planAt(w: number, h: number): Checked[] {
     ...card("mill", "copies"),
     [
       SAY,
-      `150 | 75 | 75 ; 5.1 1 3 of 6 ; peg 150 ; pips used,free,free ; plain ; clocks 1/1,3/2,1/1,1/1 five 1/1,1/1,1/1,1/1,1/1`,
+      `150 | 75 | 75 ; 5.127 1 3 of 6 ; peg 150 ; pips used,free,free ; plain ; clocks 1/1,3/2,1/1,1/1 five 1/1,1/1,1/1,1/1,1/1`,
     ],
     shot("copies"),
     // Match. A mill asking 50 a minute of a gatherer that gathers 40 waits a fifth of its ticks: one press sets it to 80%.

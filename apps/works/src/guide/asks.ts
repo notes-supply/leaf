@@ -51,7 +51,7 @@ import {
 } from "@sequoia-leaf/factory";
 import { GRADES } from "@sequoia-leaf/factory/content/machines.ts";
 import { countryOpen } from "@sequoia-leaf/kit/live.ts";
-import { coinsText, num, timeText, whole } from "@sequoia-leaf/kit/say.ts";
+import { coinsText, num, powerText, timeText, whole } from "@sequoia-leaf/kit/say.ts";
 import { folk } from "@sequoia-leaf/town/folk.ts";
 
 import { forSale } from "../borders.ts";
@@ -521,7 +521,7 @@ const more: Ask = {
         givers.length === 0
           ? "Finish your lessons: the first thing that makes power opens soon."
           : `Build a ${givers.join(" or a ")}, and pylons so its power reaches your machines.`,
-        `You make ${whole(p.supply)} power and use ${whole(p.demand)}.`,
+        `You make ${powerText(p.supply)} power and use ${powerText(p.demand)}.`,
       ],
       show: { panel: "power" },
     };

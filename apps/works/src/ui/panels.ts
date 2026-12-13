@@ -27,7 +27,7 @@ import {
 } from "@sequoia-leaf/factory";
 import { choices } from "@sequoia-leaf/kit/choices.ts";
 import { amount, asking, asksAgain, el, icon, pressedTwice, replay, type Spend } from "@sequoia-leaf/kit/dom.ts";
-import { num, whole } from "@sequoia-leaf/kit/say.ts";
+import { exact, whole } from "@sequoia-leaf/kit/say.ts";
 import { type Scope, scope } from "@sequoia-leaf/kit/scope.ts";
 import { sfx } from "@sequoia-leaf/kit/sound.ts";
 import { tip, tipOff } from "@sequoia-leaf/kit/tip.ts";
@@ -419,7 +419,7 @@ const row = (name: string, about: string, n: number, lit = false): HTMLElement[]
   el("span", "", { text: name }),
   el("span", "k-s k-dim", { text: about }),
   el("span"),
-  el("span", lit ? "num k-gold" : "num", { text: String(n) }),
+  el("span", lit ? "num k-gold" : "num", { text: exact(n) }),
 ];
 
 /** A row of the power book: what it is of, what it says of them, and the power they give or draw. */
@@ -456,7 +456,7 @@ export function powerPrint(): {
     }),
     draws: s.draws.map((d) => {
       const [least, most] = d.each;
-      const each = least === most ? num(least) : `${num(least)} to ${num(most)}`;
+      const each = least === most ? exact(least) : `${exact(least)} to ${exact(most)}`;
       // What one draws is said of those in reach only: one in the dark draws nothing.
       return {
         kind: d.kind,
@@ -485,9 +485,9 @@ function powerBook(_art: Art, body: HTMLElement): () => void {
         {},
         "Lit tiles have power. The depot and every pylon connected to it light the tiles around them. A machine on a dark tile does not work and uses no power.",
       ),
-      el("div", "k-dim", { text: `Made: ${p.supply}` }),
+      el("div", "k-dim", { text: `Made: ${exact(p.supply)}` }),
       el("div", "rows", {}, ...gives),
-      el("div", "k-dim", { text: `Used: ${p.demand}` }),
+      el("div", "k-dim", { text: `Used: ${exact(p.demand)}` }),
       draws.length > 0 ? el("div", "rows", {}, ...draws) : el("div", "k-dim", { text: "Nothing is using power yet." }),
       el(
         "div",
@@ -501,7 +501,7 @@ function powerBook(_art: Art, body: HTMLElement): () => void {
           el("div", "k-d", {
             text: short
               ? "To make more power, build a waterwheel beside the stream or a boiler fed with deadfall. To use less, remove machines that are doing nothing."
-              : `${p.supply - p.demand} power to spare.`,
+              : `${exact(p.supply - p.demand)} power to spare.`,
           }),
         ),
       ),

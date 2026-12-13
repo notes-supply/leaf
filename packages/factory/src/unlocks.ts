@@ -5,7 +5,7 @@
  * numbers and the tables'. A screen gives each a picture and a card, and reads no field of an
  * `Unlocks` itself. Nothing in the rules reads this: what a yard may do is `openOf` and `locked`.
  */
-import { coinsText, num, perMinute } from "@sequoia-leaf/core";
+import { coinsText, num, perMinute, powerText } from "@sequoia-leaf/core";
 
 import { CLOCK_LEAST, CLOCK_MOST, drawAt, SLOT_POINTS } from "./clocks.ts";
 import { REACH } from "./content/machines.ts";
@@ -190,6 +190,8 @@ const before = (to: number, read: (u: Unlocks) => number | undefined): number =>
 
 const s = (n: number): string => (n === 1 ? "" : "s");
 const upFrom = (was: number, unit = ""): string => (was > 0 ? `, up from ${num(was)}${unit}` : "");
+/** The same of power, said as every read-out of power says it (`powerText`). */
+const upFromPower = (was: number): string => (was > 0 ? `, up from ${powerText(was)}` : "");
 /** A list in words: "a, b and c". */
 const listed = (parts: readonly string[]): string =>
   parts.length > 1 ? `${parts.slice(0, -1).join(", ")} and ${parts.at(-1) ?? ""}` : (parts[0] ?? "");
@@ -224,7 +226,7 @@ export function gradeSays(k: Kind, grade: number, span = 0): string {
   const cost = `${PER_TILE[k] === 1 ? "A tile costs" : "Costs"} ${coinsText(price(k, grade, span))}.`;
   if (carries(k)) return `Carries up to ${perMinute(carried(grade), "items")}${upFrom(carried(grade - 1))}. ${cost}`;
   const draw = (g: number): number => drawnAt(k, g) / POWER;
-  const power = `draws ${num(draw(grade))} power${upFrom(draw(grade - 1))}`;
+  const power = `draws ${powerText(draw(grade))} power${upFromPower(draw(grade - 1))}`;
   const does = DOES[k];
   if (does)
     return `${does[0]} ${perMinute(makes(k, grade, null), does[1])}${upFrom(makes(k, grade - 1, null))}, and ${power}. ${cost}`;
@@ -255,8 +257,8 @@ function number(of: Numbered, to: number): Unlock {
       case "depot":
         return {
           name: "The depot makes",
-          amount: `${num(to)} power`,
-          says: `The depot makes ${num(to)} power${upFrom(was)}.`,
+          amount: `${powerText(to)} power`,
+          says: `The depot makes ${powerText(to)} power${upFromPower(was)}.`,
         };
       case "span":
         return {

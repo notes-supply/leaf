@@ -64,7 +64,7 @@ import {
   type Stat,
 } from "@sequoia-leaf/kit/card.ts";
 import { amount, el } from "@sequoia-leaf/kit/dom.ts";
-import { exact, num, perMinute, whole } from "@sequoia-leaf/kit/say.ts";
+import { exact, perMinute, powerText, whole } from "@sequoia-leaf/kit/say.ts";
 
 import type { Art } from "../art/index.ts";
 import { CLOCK_BUTTON } from "../clock/names.ts";
@@ -426,8 +426,8 @@ function machineCard(art: Art, p: MachinePrint): Description {
   if (p.later) return { ...machineFace(art, p), tag: what };
   const stats: Stat[] = [];
   const draw = drawnAt(k, grade) / POWER;
-  if (draw > 0) stats.push({ label: "Draws", value: num(draw) });
-  if ((GIVES[k] ?? 0) > 0) stats.push({ label: "Gives", value: String(p.gives) });
+  if (draw > 0) stats.push({ label: "Draws", value: powerText(draw) });
+  if ((GIVES[k] ?? 0) > 0) stats.push({ label: "Gives", value: powerText(p.gives) });
   if (p.stops) stats.push({ label: "Built", value: `${p.stops[0]} of ${p.stops[1]}` });
   const pace = paceOf(k, grade, p.clock);
   if (pace) stats.push(pace);
@@ -501,7 +501,7 @@ const ownPower = (stats: Description["stats"], p: StandingPrint): (Stat | string
   (stats ?? []).flatMap((st) => {
     if (typeof st === "string" || (st.label !== "Draws" && st.label !== "Gives")) return [st];
     const now = st.label === "Draws" ? p.clocked?.draws : p.clocked?.gives;
-    return [now === null || now === undefined ? st : { ...st, value: num(now) }];
+    return [now === null || now === undefined ? st : { ...st, value: powerText(now) }];
   });
 
 /** A machine standing in the yard: its kind's card, with what this one is doing and holds, and what can be done with it. */

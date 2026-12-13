@@ -10,6 +10,7 @@ export {
   num,
   PER_MINUTE,
   perMinute,
+  powerText,
   tilesText,
   timeText,
   whole,

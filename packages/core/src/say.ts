@@ -16,6 +16,16 @@ export function num(v: number): string {
 // A value that must not be rounded to a tenth.
 export const exact = (v: number): string => THOUSANDTHS.format(rounded(v, 3));
 
+/**
+ * Power as a read-out says it: from 1,000 up a whole number, below it at most one decimal, with
+ * separators. Every read-out of power says it so; where a player works a piece's power out (a clock's
+ * card, the power book) it is said to the thousandth it is kept in (`exact`).
+ */
+export function powerText(v: number): string {
+  const tenth = rounded(v, 1);
+  return Math.abs(tenth) >= 1000 || Number.isInteger(tenth) ? whole(tenth) : tenth.toFixed(1);
+}
+
 export const aMinute = (v: number): string => `${num(v)} a minute`;
 
 export const PER_MINUTE = "/min";

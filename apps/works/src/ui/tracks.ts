@@ -24,7 +24,7 @@ import {
   type Yard,
 } from "@sequoia-leaf/factory";
 import { el } from "@sequoia-leaf/kit/dom.ts";
-import { num } from "@sequoia-leaf/kit/say.ts";
+import { num, powerText } from "@sequoia-leaf/kit/say.ts";
 
 import { yardSfx } from "../sound.ts";
 import { S } from "../state.ts";
@@ -74,7 +74,7 @@ function says(raises: Raised, n: number): string {
     case "stops":
       return `The yard may have ${num(n)} cart stops.`;
     case "depot":
-      return `The depot makes ${num(n)} power.`;
+      return `The depot makes ${powerText(n)} power.`;
     case "away":
       return `The yard runs ${+(n / 36_000).toFixed(1)} hours after you leave.`;
     case "crate":
