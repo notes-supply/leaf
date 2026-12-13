@@ -9,7 +9,15 @@ import { SqlClient } from "effect/sql";
 import { Visits } from "../../activity/visits.ts";
 import { Allowances } from "../../allowance.ts";
 import { CurrentIdentity, LeafApi } from "../../api/api.ts";
-import { ClaimRefused, Invalid, OutpostRefused, SlowDown, StateUnreadable, WorldMissing } from "../../api/errors.ts";
+import {
+  ClaimRefused,
+  Invalid,
+  OutpostRefused,
+  RoadRefused,
+  SlowDown,
+  StateUnreadable,
+  WorldMissing,
+} from "../../api/errors.ts";
 import { AppConfig } from "../../config.ts";
 import { PlayerNames } from "../../game/names.ts";
 import { namesShown } from "../../game/titles.ts";
@@ -28,6 +36,7 @@ import { type OutpostDone, outposts } from "../../world/outposts.ts";
 import { WorldRegions } from "../../world/regions.ts";
 import { Relays } from "../../world/relay.ts";
 import { Rides } from "../../world/rides.ts";
+import { type RoadCode, WorldRoads } from "../../world/roads.ts";
 import { worldSwitch } from "../../world/switch.ts";
 import { homes } from "../../world/take.ts";
 import { playingOf } from "./shared.ts";
@@ -46,6 +55,14 @@ const RIDES = { rate: 1, burst: 10 } as const;
 const SITE = /^(0|[1-9]\d{0,8})$/;
 /** A region's files never change once made: kept a year by the page, asked for again only by tag. */
 const KEPT = "private, max-age=31536000, immutable";
+/** What each refused gift to a road says (`RoadRefused`). */
+const ROAD_WHY: Readonly<Record<RoadCode, string>> = {
+  roads_shut: "Road works are not open yet",
+  no_such_road: "The world has no such road",
+  finished: "This road is as fast as a cart goes",
+  bad_amount: "Give a whole number of Coins, with an id for the gift",
+  not_enough_coins: "You do not have that many Coins",
+};
 const REFUSALS = ["taken", "gone", "settled", "too_small", "no_room", "not_placed", "not_laid"] as const;
 /** A placing's refusal as the claim answers it: `not_placed` for any the answer does not name. */
 const refusal = (code: string): (typeof REFUSALS)[number] => REFUSALS.find((r) => r === code) ?? "not_placed";
@@ -53,7 +70,8 @@ const refusal = (code: string): (typeof REFUSALS)[number] => REFUSALS.find((r) =
 /** `/v1/game/world`: every claim with its holder's name, the caller's own taken, moved or given up; all `404` while shut. */
 export const GameWorldHandlers = HttpApiBuilder.group(LeafApi, "gameWorld", (handlers) =>
   Effect.gen(function* () {
-    const { worldOpen, worldOutposts } = yield* AppConfig;
+    const { worldOpen, worldOutposts, worldRoads } = yield* AppConfig;
+    const roads = yield* WorldRoads;
     const offered = worldSwitch(yield* SqlClient.SqlClient, "WORLD_OUTPOSTS", worldOutposts);
     const claims = yield* WorldClaims;
     const orders = yield* TownOrders;
@@ -328,6 +346,29 @@ export const GameWorldHandlers = HttpApiBuilder.group(LeafApi, "gameWorld", (han
             yield* open;
             const { playerId } = yield* CurrentIdentity;
             return { towns: yield* orders.shown(playerId, yield* Clock.currentTimeMillis) };
+          }),
+        )
+        // Every road of the Guild Works, as everyone sees it, with what the caller gave.
+        .handle("roads", () =>
+          Effect.gen(function* () {
+            yield* open;
+            const { playerId } = yield* CurrentIdentity;
+            return { open: worldOpen && worldRoads, roads: yield* roads.shown(playerId) };
+          }),
+        )
+        // A gift of Coins to a road, under the member's own id for it: sent again, it moves nothing more.
+        .handle("giveRoad", ({ params, payload }) =>
+          Effect.gen(function* () {
+            yield* open;
+            const { playerId } = yield* CurrentIdentity;
+            const road = /^\d{1,9}$/.test(params.road) ? Number(params.road) : -1;
+            const done = yield* roads.give(playerId, road, payload.coins, payload.id, yield* Clock.currentTimeMillis);
+            if ("refused" in done)
+              return yield* new RoadRefused({ code: done.refused, message: ROAD_WHY[done.refused] });
+            return HttpApiSchema.withHeaders({
+              body: { road: done.road },
+              headers: { [PURSE_HEADER]: yield* coins.balances(playerId) },
+            });
           }),
         )
         // The board in Guild Town's hall: each plaque with the site its member holds now, if any; never the member.

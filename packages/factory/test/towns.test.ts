@@ -144,6 +144,30 @@ describe("a route to a town", () => {
   });
 });
 
+describe("a town route told a shorter road (a road made faster)", () => {
+  it("takes the length told as the yard is opened, each cart as far round its new round, every load kept and given", () => {
+    const { y, dock } = home();
+    F.FACTORY.advance(y, ctx(y.at, { names: TOWNS.names, ways: WAYS }));
+    must(y, { do: "send", town: 1, x: dock[0], y: dock[1] });
+    const r = y.routes[0];
+    if (!r) throw new Error("no route");
+    for (let k = 0; k < 40; k++) F.push(r, F.WAITING, F.item("plank"));
+    while (y.tick < r.since + F.oneWay(r.length)) F.step(y);
+    const aboard = (q: F.Route): number =>
+      Array.from({ length: q.carts + 2 }, (_, c) => F.ringSize(q, c)).reduce((a, b) => a + b, 0);
+    const [had, place] = [aboard(r), F.cartAt(r, 0, y.tick).along];
+    F.FACTORY.advance(y, ctx(y.at, { names: TOWNS.names, ways: [null, 1_000, 3_200] }));
+    const now = y.routes[0];
+    if (!now) throw new Error("route lost");
+    expect([now.length, now.town, aboard(now)]).toEqual([1_000, 1, had]);
+    expect(Math.abs(F.cartAt(now, 0, y.tick).along - place)).toBeLessThan(0.05);
+    // Told the same again, it changes nothing.
+    const kept = JSON.stringify(now);
+    F.FACTORY.advance(y, ctx(y.at, { names: TOWNS.names, ways: [null, 1_000, 3_200] }));
+    expect(JSON.stringify(y.routes[0])).toBe(kept);
+  });
+});
+
 describe("Leaf telling the towns", () => {
   it("as it opens the yard: the roads it says, or, saying none, the roads told before; never kept, always shown", () => {
     const y = F.create({ seed: 3, tier: 3 });

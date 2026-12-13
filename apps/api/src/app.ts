@@ -59,6 +59,7 @@ import { TownOrders } from "./world/orders.ts";
 import { WorldRegions } from "./world/regions.ts";
 import { Relays } from "./world/relay.ts";
 import { Rides } from "./world/rides.ts";
+import { WorldRoads } from "./world/roads.ts";
 
 export const Routes = Layer.mergeAll(
   Layer.mergeAll(ApiRoutes, Pages, LandRoute, NotFound, SignInRoutes, ActivityRoutes).pipe(
@@ -105,6 +106,9 @@ export const serveLeaf = (options: {
     ),
   );
 
+/** The Guild Works' roads, one store for the yards' ways, the towns' keeps and the routes (`world/roads.ts`). */
+const Roads = WorldRoads.layer.pipe(Layer.provide(Coins.layer));
+
 export const Stores = Layer.mergeAll(
   Quests.layer,
   ActivityReport.layer.pipe(Layer.provideMerge(Visits.layer)),
@@ -119,8 +123,8 @@ export const Stores = Layer.mergeAll(
   Purchases.layer,
   SignIns.layer,
   LeafRole.layer,
-  WorldClaims.layer,
-  TownOrders.layer.pipe(Layer.provide(Coins.layer)),
+  WorldClaims.layer.pipe(Layer.provideMerge(Roads)),
+  TownOrders.layer.pipe(Layer.provide([Coins.layer, Roads])),
   Rides.layer,
   Feedback.layer,
   Layer.mergeAll(Talk.layer, Moderator.layer, Items.layer).pipe(Layer.provideMerge(Tuning.layer)),

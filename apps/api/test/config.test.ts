@@ -44,6 +44,7 @@ describe("settings", () => {
       worldOpen: false,
       worldGrow: false,
       worldOutposts: false,
+      worldRoads: false,
       liveMostPlayers: LIVE_MOST_PLAYERS,
       playWorkers: 1,
       activity: undefined,
