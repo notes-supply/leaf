@@ -213,6 +213,8 @@ describe("allocation", () => {
       "begunGift",
       // The first thing a player sells to a town's building: its count begun, once a town.
       "begunBuilt",
+      // A queued clearing given all it wants, handed over, and the next lined up begun (`clearing.ts`): once a clearing.
+      "queueHandsOver",
     ]);
     const tick = reached("tick.ts", "step", excused);
     for (const f of ["orders.ts:deliver", "orders.ts:offer", "land.ts:toward", "yard.ts:put", "wire.ts:nextOf"])

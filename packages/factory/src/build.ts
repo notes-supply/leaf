@@ -618,6 +618,8 @@ export function buyPlot(y: Yard, id: Plot, shown: number, coins: number): Spent 
   // Its price before it is the yard's: owned, it would count toward its own rise.
   const cost = plotPrice(y, id);
   y.plots.push(id);
+  // A plot the clearing queue handed over is bought: the page has no more to buy for it.
+  if (y.queueCleared.includes(id)) y.queueCleared = y.queueCleared.filter((p) => p !== id);
   changed(y);
   return { ok: true, cost };
 }

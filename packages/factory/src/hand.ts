@@ -28,6 +28,7 @@
  * and finds its hand the same, and gives every command the rules have and finds it changed.
  */
 import { setAt } from "./cells.ts";
+import { linedUp } from "./clearing.ts";
 import { keptLandOf } from "./keptland.ts";
 import type { Route } from "./kinds/rings.ts";
 import { yardAt } from "./outposts.ts";
@@ -45,7 +46,13 @@ function setOf(y: Yard): unknown[] {
     pieces.push([i, k, y.dir[i] ?? 0, y.span[i] ?? 0, setAt(y, i)]);
   }
   const clearing = y.clearing && [y.clearing.plot, y.clearing.start];
-  return [y.land.id ?? keptLandOf(y.land), y.site, y.plots, y.cleared, clearing, y.begun, [...y.felled], pieces];
+  // With a clearing queue, its plots as lined up, which its ticks hand over and begin (`clearing.ts`); what
+  // they move, the clearing being done, the plots it cleared and the count of starts, is left out.
+  const lined = linedUp(y);
+  if (lined === null)
+    return [y.land.id ?? keptLandOf(y.land), y.site, y.plots, y.cleared, clearing, y.begun, [...y.felled], pieces];
+  const cleared = y.cleared.filter((p) => !y.queueCleared.includes(p) && p !== y.clearing?.plot);
+  return [y.land.id ?? keptLandOf(y.land), y.site, y.plots, cleared, null, null, [...y.felled], pieces, lined];
 }
 
 /** A cart route as Leaf and its owner set it (`routes.ts`): its ends (a town's, for one to a town), length, carts and timetable; not what rides it. */

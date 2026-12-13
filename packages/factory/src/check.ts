@@ -159,7 +159,11 @@ function mixLand(y: Yard, mix: (v: number) => void): void {
     mixText(mix, y.clearing.start);
     mixTally(mix, y.clearing.want);
     mixTally(mix, y.clearing.filled);
+    if (y.clearing.queued) mix(0x70000);
   }
+  // The clearing queue, only where there is one, so a yard with none checks as before (`clearing.ts`).
+  for (let k = 0; k < y.clearQueue.length; k++) mix(0x80000 + (y.clearQueue[k] ?? 0));
+  for (let k = 0; k < y.queueCleared.length; k++) mix(0x90000 + (y.queueCleared[k] ?? 0));
   for (let t = 0; t < y.felled.length; t++)
     if (y.felled[t] === 1) {
       mix(0x10000);

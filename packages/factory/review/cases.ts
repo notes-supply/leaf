@@ -58,6 +58,7 @@ export const VERSIONS: Readonly<Record<string, readonly number[]>> = {
     F.CRATE_SIZE,
     F.CLOCKED,
     F.SHARES_KEPT,
+    F.QUEUED,
   ],
   cells: [F.VERSION, F.CLOCKED, F.SHARES_KEPT],
   standing: [1],
@@ -480,6 +481,24 @@ function fullV23(): F.Yard {
 }
 
 /**
+ * A player kept as version 30 (`QUEUED`): every goal done, the order clerk known, the first ring bought,
+ * and two plots lined up to clear, the first of them begun by the queue.
+ */
+function queuedYard(): F.Yard {
+  const y = F.create({ seed: 1, tier: F.TIERS.length });
+  y.done = [...F.ALL_GOALS];
+  F.reopen(y);
+  for (const p of F.LAND.plots)
+    if (F.plotState(y, p.plot).state === "for sale" && !F.plotClearing(F.LAND, p.plot))
+      sent(y, { do: "buyPlot", plot: p.id, price: F.plotPrice(y, p.plot) });
+  const ready = F.LAND.plots.filter(
+    (p) => F.clearingState(y, p.plot) === "to clear" && F.clearRefusal(y, p.plot) === null,
+  );
+  sent(y, { do: "clearQueue", plots: ready.slice(0, 2).map((p) => p.id) });
+  return y;
+}
+
+/**
  * A player kept as version 24: version 23's with a crate in its home told to hold at most 16, kept so
  * in a blueprint and told 256 and back for Undo, and the crate in its first outpost told to hold 64.
  */
@@ -672,6 +691,7 @@ export function cases(seen: Seen): void {
   watch(seen, fullV21(), "full");
   watch(seen, fullV23(), "full");
   watch(seen, fullV24(), "full");
+  watch(seen, queuedYard(), "queued");
   for (const part of PART_CASES) {
     const { y, read } = partYard(part);
     watch(seen, y, `part-${part.name}`, read);

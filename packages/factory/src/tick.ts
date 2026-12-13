@@ -1,3 +1,5 @@
+import { beat, beats } from "./beat.ts";
+import { BURNS, type Burns } from "./burns.ts";
 /**
  * Moving the yard on by one tick. Ten ticks are a second.
  *
@@ -43,8 +45,7 @@
  * stands, and makes no arrays, objects, closures or strings (but for the rare order filled). A kind's
  * step is looked up in a table by the kind's number, one call for each piece that has a step.
  */
-import { beat, beats } from "./beat.ts";
-import { BURNS, type Burns } from "./burns.ts";
+import { queueOn } from "./clearing.ts";
 import { handOut } from "./kinds/holder.ts";
 import { carryOn } from "./kinds/line.ts";
 import { RULES } from "./kinds/list.ts";
@@ -102,6 +103,8 @@ function run(y: Yard, wire: Wire, waiting: Uint8Array): void {
   }
   handOn(y, wire, waiting);
   if (beats(y)) beat(y, wire);
+  // A queued clearing with all it wants is handed over, and the next lined up begun (`clearing.ts`).
+  if (y.clearing !== null && (y.clearing.queued === true || y.clearQueue.length > 0)) queueOn(y);
 }
 
 /**
