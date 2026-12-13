@@ -96,7 +96,9 @@ export function routeOut(
     const outDir = (d + (WAY_TURN[way] ?? 0)) & 3;
     const to = toward(y.land, i, outDir);
     const side = (outDir + 2) & 3;
-    return del.accepts(y, to, n, side, wire) ? handed(y, to, n, side, over, v, fromWait, wire, del, depth) : -1;
+    return del.accepts(y, to, n, side, wire)
+      ? sentOver(y.shut[i] ?? 0, handed(y, to, n, side, over, v, fromWait, wire, del, depth), over)
+      : -1;
   }
   const outDir = SPANS[k] === 1 && (y.span[i] ?? 0) < 0 ? farDir(y, i) : d;
   const to = toward(y.land, i, outDir);
