@@ -22,7 +22,6 @@
  * Which yards are yours and where is the places' one answer (`places.ts`), asked of Leaf again only
  * when the yards of the state change (an outpost taken or given up).
  */
-import { townNames } from "@sequoia-leaf/country";
 import { type Land, stillAt, type Yard, yardAt, yardsOf } from "@sequoia-leaf/factory";
 import type { Pt } from "@sequoia-leaf/kit/util.ts";
 
@@ -33,10 +32,11 @@ import { type Countryside, countryside } from "./countryside.ts";
 import type { Box } from "./ground-source.ts";
 import { layout } from "./layout.ts";
 import { fromCountry, toCountry } from "./origin.ts";
-import { type AskSite, placeName, type YourPlace, yourPlaceAt, yourPlaces } from "./places.ts";
+import { type AskSite, outpostName, type YourPlace, yourPlaceAt, yourPlaces } from "./places.ts";
 import { S } from "./state.ts";
 import type { StillDrawn } from "./stills/drawn.ts";
 import { artOf, keepLandArt } from "./stills/land-art.ts";
+import { worldKnown } from "./world-known.ts";
 
 /** How long a frame may spend making the land art of the yard you are stepping onto, in milliseconds. */
 const ART_MS = 2;
@@ -81,39 +81,36 @@ export function homeAt(): Pt {
   return fromCountry(c.x, c.y);
 }
 
-/** The towns' names, worked out once. */
-const towns: { names: ReadonlyMap<number, string> | null } = { names: null };
-
 /**
- * What the yard you build in is called, while you hold more than one: "Home", or by its town ("Outpost
- * in Stonehill", `placeName`), as the list of your places calls it. None with one yard, in a visit, or
- * before Leaf has said where they stand.
+ * What an outpost of yours is called by the world's own sites: "Outpost in Stonehill", "Second outpost in Stonehill"
+ * (`outpostName`), in the order taken among yours in its town; none before the world has come.
  */
-export function standingIn(): string | null {
-  const c = countryside();
-  if (c === null || S.visiting !== null || yardsOf(S.home).length < 2) return null;
-  const places = placesNow();
-  const p = places.find((q) => q.site === S.world.site);
-  if (p === undefined) return null;
-  towns.names ??= townNames(c.region.region.layout.towns);
-  return placeName(p, places, towns.names);
+function outpostNamed(site: number): string | null {
+  const w = worldKnown.now;
+  const s = w?.sites.find((x) => x.id === site);
+  if (w === null || s === undefined) return null;
+  const inTown = S.home.outposts.flatMap((o) =>
+    w.sites.some((x) => x.id === o.site && x.town === s.town) && o.site !== null ? [o.site] : [],
+  );
+  return outpostName(Math.max(0, inTown.indexOf(site)), w.towns[s.town]?.name ?? "the country");
 }
 
-/** What a yard of yours is called before Leaf has said where it stands. */
+/**
+ * What the yard you build in is called, while you hold more than one: "Home", or by its town ("Outpost in Stonehill",
+ * `nameWords`). None with one yard, or in a visit.
+ */
+export function standingIn(): string | null {
+  if (S.visiting !== null || yardsOf(S.home).length < 2) return null;
+  return nameWords(S.world.site);
+}
+
+/** What a yard of yours is called before the world has said where it stands. */
 const ANOTHER = "Another of your yards";
 
-/**
- * What a yard of yours is called: "Home", or by its town ("Outpost in Stonehill", "Second outpost in
- * Stonehill", `placeName`); before Leaf has said where it stands, "Another of your yards".
- */
+/** What a yard of yours is called: "Home", or by its town ("Outpost in Stonehill", "Second outpost in Stonehill"); before the world has come, "Another of your yards". */
 export function nameWords(site: number | null): string {
   if (site === null) return "Home";
-  const c = countryside();
-  const places = placesNow();
-  const p = places.find((q) => q.site === site);
-  if (c === null || p === undefined) return ANOTHER;
-  towns.names ??= townNames(c.region.region.layout.towns);
-  return placeName(p, places, towns.names);
+  return outpostNamed(site) ?? ANOTHER;
 }
 
 /** Where a yard of yours is, as a sentence ends: "at home", or "at the outpost in Stonehill" (`nameWords`); before Leaf has said where it stands, "at another of your yards". */

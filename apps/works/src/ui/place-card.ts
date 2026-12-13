@@ -20,7 +20,7 @@
  * how far is left of that drive (`tilesLeftSaid`). What it says is made again when that changes: the
  * claims the map hears, how far it is, what its button would do.
  */
-import { type DepositName, townNames } from "@sequoia-leaf/country";
+import { type DepositName, OUTPOST_THINGS, townNames } from "@sequoia-leaf/country";
 import { item, ITEM_INFO, outpostRefusal, yardsOf } from "@sequoia-leaf/factory";
 import {
   type Action,
@@ -41,10 +41,7 @@ import { offering as homeOffer } from "../home/offer.ts";
 import type { MapPlace } from "../map/country.ts";
 import { markPlaces } from "../map/pressed.ts";
 import { fromCountry, toCountry } from "../origin.ts";
-import { thingsOf } from "../outposts/card.ts";
-import { heardDrives, outpostsOn } from "../outposts/leaf.ts";
 import { mayTakeOutpost } from "../outposts/may.ts";
-import { offerOutpost } from "../outposts/offer.ts";
 import {
   type Drive,
   drivingOn,
@@ -118,6 +115,12 @@ const held: {
   towns: { places: [], seen: false },
 };
 
+/** The two things an outpost in a town is rich in, as this card has always said them; none for the capital. */
+const thingsOf = (plan: Plan, town: number): readonly [DepositName, DepositName] | null => {
+  const t = plan.towns[town];
+  return t === undefined ? null : OUTPOST_THINGS[t.kind];
+};
+
 /** A thing's name as the rules say it. */
 const named = (d: DepositName): string => ITEM_INFO[item(d)]?.name ?? d;
 
@@ -160,16 +163,8 @@ export const drivesYou = (name: string): string => `The trap waits at your gate.
 /** Whether you are at home: within Home's walk of your home's gate, where Leaf measures its drives from (#516). */
 const atHome = (o: Pick<Out, "homeTiles">): boolean => o.homeTiles() <= HOME_WALK;
 
-/** How far a place is, as the card says it (`wayFrom`): the page's own way from where you stand (`parts`), walked or driven, and at home Leaf's drive to its site where Leaf gave one (`heardDrives`). */
-const wayOf = (o: Going, place: MapPlace, parts: Drive, walk: boolean): Way =>
-  wayFrom(atHome(o), place.is === "site" ? heardDrives.get(place.site.n) : undefined, parts, walk);
-
-/** At home, Leaf is asked for its drives to an outpost town's sites, as the site's offer asks (`outposts/leaf.ts`): the card says it once it comes. */
-function askDrive(plan: Plan, place: MapPlace): void {
-  const o = out();
-  if (place.is !== "site" || o === null || !atHome(o) || heardDrives.has(place.site.n)) return;
-  if (thingsOf(plan, place.site.town) !== null) void outpostsOn().choices(place.site.town);
-}
+/** How far a place is, as the card says it (`wayFrom`): the page's own way from where you stand (`parts`), walked or driven. */
+const wayOf = (o: Going, parts: Drive, walk: boolean): Way => wayFrom(atHome(o), undefined, parts, walk);
 
 /** Where going to a place sends you, in the page's pixels: your home's gate as Home has it, else the place's door. */
 const sentTo = (o: Pick<Out, "homeAt">, place: MapPlace, door: { x: number; y: number }) =>
@@ -194,7 +189,7 @@ function goingTo(o: Going | null, place: MapPlace): WayThere | null {
   // Off, it says what it would be once it can: driven while the trap comes for you, else as near or far.
   const near = Math.hypot(door.x - at.x, door.y - at.y) / 16 <= HOME_WALK;
   const walks = way === "walk" || (near && way !== "drive" && way !== "coming" && way !== "up");
-  return { door, tiles: tilesOf(parts), way, walks, far: wayOf(o, place, parts, walks) };
+  return { door, tiles: tilesOf(parts), way, walks, far: wayOf(o, parts, walks) };
 }
 
 /**
@@ -287,10 +282,10 @@ function offerOf(plan: Plan, place: Extract<MapPlace, { is: "site" }>): Action |
   const p = place.site;
   if (place.look !== "free" || place.holder !== null || !forYou(plan, p)) return null;
   const chooser = homeOffer.chooser;
-  // What it opens, told what brings this card back once an outpost is taken from it (`backAsYours`).
+  // An outpost site is taken on the map (`outposts/find.ts`), not from this card.
   const open: readonly [string, (back: (() => void) | null) => void] | null =
     thingsOf(plan, p.town) !== null
-      ? ["Outpost offer", (back) => offerOutpost(p.n, back)]
+      ? null
       : wander.yardless
         ? ["Start your yard here", () => hereOffer.show(p.n)]
         : chooser === null
@@ -414,7 +409,6 @@ export function showPlace(
     state: stateOf(place, out()),
   });
   remark(out());
-  askDrive(region.layout, place);
   // Beside the place on the side with most room, clear of the interface; on a phone a sheet at the foot (`Keep`).
   return pick(refOf(place), box.x, box.y, box.w, box.h, keep);
 }

@@ -17,6 +17,7 @@ import { SqlClient } from "effect/sql";
 
 import { PlayerNames } from "../src/game/names.ts";
 import { WorldClaims, WorldFile } from "../src/world/claims.ts";
+import { outposts } from "../src/world/outposts.ts";
 import { WorldRegions } from "../src/world/regions.ts";
 import { Rides } from "../src/world/rides.ts";
 import { homes } from "../src/world/take.ts";
@@ -40,7 +41,8 @@ const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "obj
  * `{ "built": { "town": <place>, "sold": { <thing>: <n> }, "by"?: <player id> } }` has them (or that member) have sold so
  * many of each thing to the town's building (`town_built`, `world/orders.ts`), and `{ "ride": { "from": <node>,
  * "to": <node> } }` sends their trap from one node of the world to another now, as their page would (another member's,
- * with `"by": <player id>, "name": <name>`). Answers what the last claim came to.
+ * with `"by": <player id>, "name": <name>`). `{ "outpost": <site>, "price": <coins> }` takes that gate as Leaf takes one
+ * (`world/outposts.ts`), for them or, with `"by"`, another member. Answers what the last claim came to.
  */
 export const stageWorld = (who: { readonly id: PlayerId; readonly name: string }, ops: readonly unknown[]) =>
   Effect.gen(function* () {
@@ -48,6 +50,7 @@ export const stageWorld = (who: { readonly id: PlayerId; readonly name: string }
     const { take } = yield* homes;
     const sql = yield* SqlClient.SqlClient;
     const rides = yield* Rides;
+    const outpost = yield* outposts;
     const player = who.id;
     const member = { playerId: player, guest: false };
     const now = yield* Clock.currentTimeMillis;
@@ -87,6 +90,13 @@ export const stageWorld = (who: { readonly id: PlayerId; readonly name: string }
         const [rider, name] =
           by === undefined ? [player, who.name] : [by, typeof ride.name === "string" ? ride.name : ""];
         rides.keep(rider, name, { from: go(world, ride.from, ride.to, now / 1000).from, to: ride.to, ago: 0 }, now);
+      }
+      // A gate taken as Leaf takes one (`world/outposts.ts`), at the price given, by the asker or another member (`by`).
+      if (typeof op.outpost === "number") {
+        const by = typeof op.by === "string" ? parsePlayerId(op.by) : undefined;
+        const price = typeof op.price === "number" ? op.price : 50_000;
+        said = yield* outpost.take({ playerId: by ?? player, guest: false }, op.outpost, price, now);
+        continue;
       }
       if (!("home" in op)) continue;
       const home = op.home;

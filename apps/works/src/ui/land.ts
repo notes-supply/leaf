@@ -77,7 +77,7 @@ export interface LandHands extends RouteHands {
   /** Fells a redwood at the price its card shows. */
   fell(x: number, y: number, price: number): boolean;
   refuse(why: string): void;
-  /** Gives up the outpost you stand in: its house's card, its second press (`outposts/offer.ts`). */
+  /** Gives up the outpost you build on: its house's card, its second press (`outposts/give-up.ts`). */
   giveUp(): void;
 }
 

@@ -1,6 +1,6 @@
 /**
  * What is drawn of the country round you out of your gate (`out.ts`), among what stands and over it:
- * the sign at each claimed gate (a held site whose yard is not drawn says it is coming, `stills/awaited.ts`) and at each free outpost site's (`outposts/offer.ts`), over all of it; the country's people (`crowd.ts`), the carts on the roads
+ * the sign at each claimed gate (a held site whose yard is not drawn says it is coming, `stills/awaited.ts`), over all of it; the country's people (`crowd.ts`), the carts on the roads
  * (`carts/`), the lanterns of whoever drives, and the people's name plates.
  */
 import type { Place } from "@sequoia-leaf/factory";
@@ -8,7 +8,6 @@ import type { Ctx } from "@sequoia-leaf/kit/util.ts";
 
 import { gateSign, signSize } from "../art/gate-sign.ts";
 import type { Light } from "../lamplight.ts";
-import { outpostSigns, SIGN_WORDS } from "../outposts/offer.ts";
 import { awaitedAt, heldWords } from "../stills/awaited.ts";
 import type { View } from "./crowd.ts";
 import { out } from "./out.ts";
@@ -23,20 +22,17 @@ const OVER_ALL = 1e9;
 
 /**
  * Lists the sign at each claimed gate in view over all that stands (`put`, the frame's corner at the
- * view's): whose yard it is, clear of an outpost's house (`sign-clear.ts`); and each free outpost site's.
+ * view's): whose yard it is, clear of an outpost's house (`sign-clear.ts`).
  * Each is enlarged so its words are no smaller than the page's (`signSize`, `px` asked only when a sign
  * is there), its post's foot where it stands.
  */
 export function drawSigns(put: Put, view: View, px: () => number, z: number): void {
-  const named = [
-    ...(out()?.claims() ?? []).flatMap((c) => {
-      // A held site whose yard is not drawn says so (`stills/awaited.ts`): coming, or its holder's name alone.
-      const held = awaitedAt(c.site);
-      const words = held === undefined ? c.name : heldWords(c.name, held.coming);
-      return words === null ? [] : [{ x: c.gate.x + SIGN_BESIDE, y: c.gate.y + 4, words, clear: true }];
-    }),
-    ...outpostSigns().map((g) => ({ x: g.foot.x, y: g.foot.y, words: SIGN_WORDS, clear: false })),
-  ];
+  const named = (out()?.claims() ?? []).flatMap((c) => {
+    // A held site whose yard is not drawn says so (`stills/awaited.ts`): coming, or its holder's name alone.
+    const held = awaitedAt(c.site);
+    const words = held === undefined ? c.name : heldWords(c.name, held.coming);
+    return words === null ? [] : [{ x: c.gate.x + SIGN_BESIDE, y: c.gate.y + 4, words, clear: true }];
+  });
   if (named.length === 0) return;
   const k = signSize(px(), z);
   const houses = housesDrawn();

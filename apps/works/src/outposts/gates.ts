@@ -1,0 +1,96 @@
+/**
+ * An outpost gate as the map shows it (the lead designer's calls of 12-13, "Seams and loads" and "Outposts"): what its
+ * seams hold and how big a load is there, as the rules lay its land (`gateSeams`, the one answer the page and Leaf's
+ * land record share), how far it is from your home by road, when its first load would come home, the rate each of its
+ * things gives worked full, its price, and what stops you taking it. Every number from the rules' own.
+ */
+import type { DepositName } from "@sequoia-leaf/country";
+import { gateSeams } from "@sequoia-leaf/country/world";
+import {
+  CARTS_WAIT,
+  GATHERER,
+  oneWay,
+  outpostPrice,
+  type OutpostRefusal,
+  outpostRefusal,
+  PACE,
+  WORK,
+  type Yard,
+} from "@sequoia-leaf/factory";
+import { edgeLength, route, type Site, type World } from "@sequoia-leaf/world";
+
+/** Ticks a second, and a minute's. */
+const TICKS = 10;
+const MINUTE = 60 * TICKS;
+
+/** The road between two nodes of the world, in tiles: none where no road joins them. */
+export function roadBetween(w: World, from: number, to: number): number | null {
+  const path = route(w, from, to);
+  if (path === null) return null;
+  let tiles = 0;
+  for (const i of path) {
+    const e = w.edges[i];
+    if (e !== undefined) tiles += edgeLength(e);
+  }
+  return tiles;
+}
+
+/** Seconds from a route's joining to its first load at the far end, `road` tiles away: its carts' wait, then one way. */
+export const firstLoadSeconds = (road: number): number => (CARTS_WAIT + oneWay(road)) / TICKS;
+
+/** Things a minute one of a member's gatherers gives on a seam tile with loads of `load`: at the best grade the member may build. */
+export function seamRate(home: Pick<Yard, "open">, load: number): number {
+  const grade = home.open.kinds[GATHERER] ?? 0;
+  return (MINUTE * (PACE[grade] ?? 0) * load) / WORK.gather;
+}
+
+/** A thing a gate's seams hold: its name, its seam tiles, and the things a minute it gives worked full. */
+export interface Seam {
+  readonly thing: DepositName;
+  readonly tiles: number;
+  readonly rate: number;
+}
+
+/** A gate as its card and mark show it. */
+export interface Gate {
+  readonly site: Site;
+  /** Its town's name. */
+  readonly town: string;
+  /** Its two things' seams, as the rules lay them (`gateSeams`). */
+  readonly seams: readonly Seam[];
+  readonly things: readonly DepositName[];
+  /** The things in each of its loads: its seams' richness, by its road from the capital. */
+  readonly load: number;
+  /** The road from your home's gate, in tiles, and the seconds to its first load home; none with no road. */
+  readonly road: number | null;
+  readonly first: number | null;
+  /** What the next outpost costs you, and what stops you taking one now (none). */
+  readonly price: number;
+  readonly stops: OutpostRefusal | null;
+}
+
+/** A gate (`site`, an outpost site of the world) as your yard (`yard`, with `coins` to spend) sees it from `home`, your home's site. */
+export function gateOf(w: World, site: Site, home: Pick<Site, "node"> | undefined, yard: Yard, coins: number): Gate {
+  const laid = gateSeams(w, site);
+  const road = home === undefined ? null : roadBetween(w, home.node, site.node);
+  const seams = laid.tiles.map(([thing, tiles]) => ({ thing, tiles, rate: tiles * seamRate(yard, laid.rich) }));
+  return {
+    site,
+    town: w.towns[site.town]?.name ?? "the country",
+    seams,
+    things: seams.map((x) => x.thing),
+    load: laid.rich,
+    road,
+    first: road === null ? null : firstLoadSeconds(road),
+    price: outpostPrice(yard.outposts.length),
+    stops: outpostRefusal(yard, coins),
+  };
+}
+
+/** The world's outpost gates nobody holds (`held`, the public list's sites, yours among them), nearest your home by road first. */
+export function freeGates(w: World, held: ReadonlySet<number>, home: Pick<Site, "node"> | undefined): Site[] {
+  const free = w.sites.filter((s) => s.kind === "outpost" && !held.has(s.id));
+  if (home === undefined) return free;
+  const road = new Map(free.map((s) => [s.id, roadBetween(w, home.node, s.node) ?? Number.POSITIVE_INFINITY]));
+  return free.toSorted((a, b) => (road.get(a.id) ?? 0) - (road.get(b.id) ?? 0) || a.id - b.id);
+}

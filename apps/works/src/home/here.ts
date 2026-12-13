@@ -61,8 +61,7 @@ export interface HereCard {
 }
 
 /**
- * A site offered on the page, as a card: its name over what is said of it and its buttons. The one card
- * for every site offered, a home's (`hereCard`) and an outpost's (`outposts/offer.ts`).
+ * A site offered on the page, as a card: its name over what is said of it and its buttons (`hereCard`).
  */
 export function offerCard(title: string, body: readonly HTMLElement[], foot: readonly HTMLElement[]): HTMLElement {
   return el(

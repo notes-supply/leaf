@@ -20,6 +20,7 @@ import { type Box, type Label, type LabelSize, type Placed, placeLabels, widestO
 import type { Country, SiteIn } from "./country/regions.ts";
 import { framing, inWorld, madeBox, place, signsAt } from "./view/camera.ts";
 import { type Bake, CountryView, type Looks, makeLooks, type SiteTiles } from "./view/country.ts";
+import { worldKnown } from "./world-known.ts";
 
 const shown: {
   view: CountryView | null;
@@ -128,6 +129,7 @@ async function openCountry(p: Painter, held: Scope): Promise<Grown> {
   if (site) Object.assign(place, { x: site.x, y: site.y });
   Object.assign(madeBox, country.made);
   shown.world = world;
+  worldKnown.now = world;
   shown.country = country;
   const lay = (prepared?: Looks): void => {
     shown.view = null;

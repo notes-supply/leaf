@@ -74,7 +74,8 @@ export const FIKA = folk("embertoe");
 
 /**
  * Where "Show me" goes: a tile's card with the button on it to light (none: the card alone), a panel, a view of the
- * yard's sheet, a button of the page, the towns on the map, or the map picking a town for the loading dock on a tile
+ * yard's sheet, a button of the page, the map picking a free outpost gate (`outposts/find.ts`), which takes nothing till
+ * a gate's take is pressed, or the map picking a town for the loading dock on a tile
  * (`sends/offering.ts`), which sends nothing till a town is sent; or the settings menu at "Tell us what broke", where
  * nothing is sent till the player presses Send.
  */
@@ -84,7 +85,7 @@ export type Show =
   | { readonly panel: PanelId }
   | { readonly view: View }
   | { readonly part: string }
-  | { readonly towns: true }
+  | { readonly outposts: true }
   | { readonly send: number }
   | { readonly tell: true };
 
@@ -369,10 +370,10 @@ const outpost: Ask = {
   opens: () => OUTPOST_TIERS[S.home.outposts.length] ?? 0,
   answer: () => ({
     lines: [
-      "Drive to a town that takes outposts and press the Outpost site sign at a free site's gate.",
+      "Press Show me, then pick a free gate on the map: its card says what its seams hold and what it costs.",
       `Your next one costs ${coinsText(outpostPrice(S.home.outposts.length))}, and you may hold ${whole(OUTPOST_TIERS.length)}.`,
     ],
-    show: { towns: true },
+    show: { outposts: true },
   }),
 };
 
