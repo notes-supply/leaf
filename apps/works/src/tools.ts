@@ -18,6 +18,7 @@
 import {
   at,
   BELT,
+  boosted,
   BOX,
   boxDesignAt,
   boxOf,
@@ -984,6 +985,7 @@ export function placeDesign(id: number): void {
 /** Saves the area Select has marked as a design: the rules measure it once, and say in their own words why not. */
 export function saveMarkedAsDesign(): boolean {
   const tiles = S.mark?.tiles ?? [];
+  const overclocked = piecesAt(S.world, tiles).some(boosted);
   const did = doNow({ do: "saveDesign", tiles: [...tiles] });
   if ("refused" in did) {
     yardSfx.no();
@@ -995,6 +997,7 @@ export function saveMarkedAsDesign(): boolean {
   }
   yardSfx.plan();
   toolHooks.designs();
+  if (overclocked) toolHooks.said("Overclocked machines run at 100% in the design. Your yard keeps its clocks.");
   return true;
 }
 

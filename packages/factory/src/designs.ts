@@ -12,7 +12,7 @@
  * its pieces and the rules alone: it runs with everything open, so one block measures the same for
  * every member.
  */
-import { boxesOf, piecesPrice, refreshBoxes } from "./boxes.ts";
+import { boosted, boxesOf, piecesPrice, refreshBoxes } from "./boxes.ts";
 import { type Dir, isDir } from "./build.ts";
 import { fromBase64, toBase64 } from "./bytes.ts";
 import {
@@ -154,10 +154,18 @@ const HOLDS = (() => {
   return out;
 })();
 
+/** Copy at the machine's grade or slower. Leave the source and its overclock slots alone. */
+export function forDesign(p: Piece): Piece {
+  if (!boosted(p)) return p;
+  const { clock: _clock, ...copy } = p;
+  return copy;
+}
+
 /** Why a piece cannot go in a design of a member with what is open, who may make things of tiers up to `upTo`; or nothing. */
 export function pieceWhy(open: Open, p: Piece, upTo: number): string | null {
   const name = KIND_INFO[p.kind]?.name ?? "piece";
   if (HOLDS[p.kind] !== 1) return `A design cannot hold a ${name}`;
+  if (boosted(p)) return "Machines inside a Factory run at 100% at most";
   const locked = pieceRefusal(open, p);
   if (locked !== null) return locked;
   const rules = RULES[p.kind];
@@ -466,7 +474,7 @@ export function saveDesignWhy(
   const no = (why: string, tile: number | null = null): DesignWhy => ({ why, tile });
   const room = designRoom(y.open);
   if (room === null) return no("Designs open once tier 6's commission is finished");
-  const found = piecesAt(floor, tiles);
+  const found = piecesAt(floor, tiles).map(forDesign);
   if (found.length === 0) return no("There is nothing here to save");
   if (y.designs.length >= DESIGNS_MOST)
     return no(`You keep ${DESIGNS_MOST} designs, the most there may be: forget one first`);

@@ -12,6 +12,7 @@ import {
   BOX,
   boxDesignAt,
   boxesOf,
+  boxWhy,
   clockAt,
   type Design,
   designOf,
@@ -89,11 +90,12 @@ export function designRows(y: Yard): DesignRow[] {
   return all
     .map((d): DesignRow => {
       const r = designReading(d);
-      const state = isMeasuring(d) ? "measuring" : d.made.why === undefined ? "ready" : "refused";
+      const why = isMeasuring(d) ? null : boxWhy(d);
+      const state = isMeasuring(d) ? "measuring" : why === null ? "ready" : "refused";
       return {
         id: d.id,
         state,
-        why: d.made.why ?? null,
+        why,
         name: state === "ready" ? designName(d, all) : `Design ${d.id}`,
         makes: r.outs,
         takes: r.ins,

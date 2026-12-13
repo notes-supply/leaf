@@ -45,6 +45,7 @@ export function workshop(art: Art, original: F.Design | null, saved: () => void)
   const size = F.interiorSize(open, tall);
   if (!size) return;
   const { w, h } = size;
+  const normalised = original?.pieces.some(F.boosted);
   let pieces = original ? F.inside(original, w, h) : [];
   const start = F.testInterior(open, pieces, tall);
   if (typeof start === "string") return toolHooks.said(start);
@@ -281,7 +282,7 @@ export function workshop(art: Art, original: F.Design | null, saved: () => void)
   function refresh(): void {
     confirm = false;
     leave.textContent = "Leave";
-    save.disabled = !pieces.length || (!!original && !history.length);
+    save.disabled = !pieces.length || (!!original && !history.length && !normalised);
     undo.disabled = !history.length;
     const cost = F.piecesPrice({ pieces: pieces.filter((p) => p.kind !== F.CRATE) });
     price.replaceChildren("Cost to place ", amount("coin", cost));
@@ -292,9 +293,12 @@ export function workshop(art: Art, original: F.Design | null, saved: () => void)
     const choices = controls({});
     options.replaceChildren();
     if (tool === "Walk") {
-      hint.textContent = pieces.length
-        ? "Tap to walk or inspect. Drag to look around."
-        : "Join an input to a machine and an output.";
+      hint.textContent =
+        normalised && !history.length
+          ? "This copy runs overclocked machines at 100%. Your original is unchanged."
+          : pieces.length
+            ? "Tap to walk or inspect. Drag to look around."
+            : "Join an input to a machine and an output.";
       if (!pieces.length)
         options.append(button("sm", ["Try a gear line"], () => change(example(Math.floor(w / 2), Math.floor(h / 2)))));
       return;

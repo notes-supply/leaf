@@ -1,7 +1,7 @@
 /** A workshop is a plan. Its hatches stand in for the lines crossing a yard selection.
  * Only the finished design goes into the yard, through the same checks and worker as a selection. */
 import { DESIGN_ROOMS } from "./content/machines.ts";
-import { type Design, pieceWhy, readLayout, saveDesignWhy } from "./designs.ts";
+import { type Design, forDesign, pieceWhy, readLayout, saveDesignWhy } from "./designs.ts";
 import { bare, FILL, fill, supply } from "./lift.ts";
 import { tickInterior } from "./measure.ts";
 import { emptyYard } from "./newyard.ts";
@@ -30,7 +30,7 @@ export function inside(d: Design, w: number, h: number): Piece[] {
   const x = Math.floor((w - d.w) / 2);
   const y = Math.floor((h - d.h) / 2);
   return [
-    ...d.pieces.map((p) => ({ ...p, x: x + p.x, y: y + p.y })),
+    ...d.pieces.map((p) => ({ ...forDesign(p), x: x + p.x, y: y + p.y })),
     ...d.edges.map((e): Piece => ({
       kind: CRATE,
       x: x + e.x,
