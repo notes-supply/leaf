@@ -583,6 +583,8 @@ const takenPlan: Plan = (_w, shot) => [
   ["tapAt", "window.__button"],
   wait(4_000),
   shot("taken"),
+];
+
 /** The middle of the town's sign named `name` as the map last drew it (`worksSigns`). */
 const signMiddle = (name: string): string =>
   `(() => { const s = worksSigns().find((x) => x.text === ${JSON.stringify(name)}); if (!s) throw Error("no sign for ${name}"); return { x: s.x, y: s.y }; })()`;
@@ -966,6 +968,7 @@ if (stagings.has("taken"))
     await stage(base, "works", [{ text: TESTER }]);
     await takeHome(base);
     await stage(base, "town", [{ coins: 1_000_000 }]);
+  });
 if (stagings.has("signs"))
   await shoot(site, "signs", signsPlan, async (base) => {
     await stage(base, "works", [{ text: TESTER }]);
