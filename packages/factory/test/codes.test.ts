@@ -283,29 +283,29 @@ describe("a blueprint's code", () => {
     expect(line?.says).toBe("Keep 4 blueprints of up to 1,000 pieces each, in a box of up to 40 tiles by 25.");
   });
 
-  test("the plan archive keeps 12 blueprints as large as the plan room's, Greg's moon lumps 16; a 17th is refused as a 7th is without them", () => {
+  test("the plan room keeps 12 blueprints, the plan archive 16 as large, Greg's moon lumps 24; a 25th is refused as a 13th is without them", () => {
     const archive = F.goal("planarchive");
     const lumps = F.goal("moonlumps");
     const without = F.create({ land: bareLand(56, 40, [], [52, 4]), tier: 8, seed: 1 });
     without.open = F.openOf(F.ALL_GOALS.filter((g) => g !== archive && g !== lumps));
-    expect([without.open.blueprints, without.open.pieces, without.open.box]).toEqual([6, 1200, { w: 40, h: 30 }]);
+    expect([without.open.blueprints, without.open.pieces, without.open.box]).toEqual([12, 1200, { w: 40, h: 30 }]);
     put(without, "belt", 1, 1);
-    expect(give(without, { do: "saveBlueprint", slot: 6, tiles: F.within(without, 1, 1, 1, 1) })).toEqual({
+    expect(give(without, { do: "saveBlueprint", slot: 12, tiles: F.within(without, 1, 1, 1, 1) })).toEqual({
       refused: "cannot_save_blueprint",
       why: "There is no such blueprint",
     });
     const archived = F.create({ land: bareLand(56, 40, [], [52, 4]), tier: 8, seed: 1 });
     archived.open = F.openOf(F.ALL_GOALS.filter((g) => g !== lumps));
-    expect(archived.open.blueprints).toBe(12);
+    expect(archived.open.blueprints).toBe(16);
     const y = big();
-    expect([y.open.blueprints, y.open.pieces, y.open.box]).toEqual([16, 1200, { w: 40, h: 30 }]);
+    expect([y.open.blueprints, y.open.pieces, y.open.box]).toEqual([24, 1200, { w: 40, h: 30 }]);
     put(y, "belt", 1, 1);
-    for (let slot = 0; slot < 16; slot++) must(y, { do: "saveBlueprint", slot, tiles: F.within(y, 1, 1, 1, 1) });
-    expect(F.readCommand({ tick: 0, do: "saveBlueprint", slot: 16, tiles: [0] })).toBeNull();
+    for (let slot = 0; slot < 24; slot++) must(y, { do: "saveBlueprint", slot, tiles: F.within(y, 1, 1, 1, 1) });
+    expect(F.readCommand({ tick: 0, do: "saveBlueprint", slot: 24, tiles: [0] })).toBeNull();
     const line = F.unlockedBy(archive, F.LAND).find((u) => u.is === "blueprints");
-    expect(line?.says).toBe("Keep 12 blueprints of up to 1,200 pieces each, in a box of up to 40 tiles by 30.");
+    expect(line?.says).toBe("Keep 16 blueprints of up to 1,200 pieces each, in a box of up to 40 tiles by 30.");
     expect(F.unlockedBy(lumps, F.LAND).find((u) => u.is === "blueprints")?.says).toBe(
-      "Keep 16 blueprints of up to 1,200 pieces each, in a box of up to 40 tiles by 30.",
+      "Keep 24 blueprints of up to 1,200 pieces each, in a box of up to 40 tiles by 30.",
     );
   });
 

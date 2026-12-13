@@ -311,8 +311,9 @@ const BEFORE_RETIRED: readonly ResearchInfo[] = [
     name: "A plan room",
     cost: { spark: 12000, timber: 12000 },
     needs: ["shelves", "sparkfolio"],
-    // As large as a blueprint's code may be and still be pasted in one command (`CODE_MOST`).
-    unlocks: { blueprints: { count: 6, pieces: 1200, w: 40, h: 30 } },
+    // As large as a blueprint's code may be and still be pasted in one command (`CODE_MOST`). Twelve places: a place to
+    // keep a blueprint costs nobody anything (13-12; it was six, and big yards threw designs away for room).
+    unlocks: { blueprints: { count: 12, pieces: 1200, w: 40, h: 30 } },
   }, // Tier 6, the still.
   {
     id: "still",
@@ -413,7 +414,8 @@ export const RESEARCH: readonly ResearchInfo[] = [
     name: "A plan archive",
     cost: { star: 60000 },
     needs: ["planroom"],
-    unlocks: { blueprints: { count: 12, pieces: 1200, w: 40, h: 30 } },
+    // A step past the plan room's twelve (13-12).
+    unlocks: { blueprints: { count: 16, pieces: 1200, w: 40, h: 30 } },
   },
   // Tier 7's overclocking, last for the same reason: priced at the median of tier 7's research, in Star folios.
   {
