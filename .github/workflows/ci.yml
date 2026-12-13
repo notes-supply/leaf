@@ -38,6 +38,7 @@ jobs:
       rules: ${{ steps.changed.outputs.rules }}
       times: ${{ steps.changed.outputs.times }}
       journeys: ${{ steps.changed.outputs.journeys }}
+      visits: ${{ steps.visits.outputs.names }}
       tests: ${{ steps.reach.outputs.tests }}
     steps:
       - &checkout
@@ -83,6 +84,13 @@ jobs:
       - name: Install dependencies
         if: ${{ steps.changed.outputs.ask == 'true' }}
         run: bun install --frozen-lockfile
+      - name: Discover independent Works visits
+        id: visits
+        if: ${{ steps.changed.outputs.journeys == 'true' }}
+        run: |
+          names=$(./leaf journeys --list)
+          jq -e 'length > 0 and all(.[]; test("^[a-z][a-z0-9-]*$"))' <<< "$names"
+          echo "names=$names" >> "$GITHUB_OUTPUT"
       - name: Which workspaces' tests the change reaches
         id: reach
         run: |
@@ -331,6 +339,7 @@ jobs:
       fail-fast: false
       matrix:
         browser: [chromium, firefox]
+        part: ${{ fromJSON(needs.changes.outputs.visits) }}
     steps:
       - *checkout
       - *mise
@@ -345,7 +354,7 @@ jobs:
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y --no-install-recommends sway libgl1-mesa-dri
-      - run: ./leaf journeys --browser ${{ matrix.browser }}
+      - run: ./leaf journeys --browser ${{ matrix.browser }} --part ${{ matrix.part }}
 
   # The one check that says all of it passed: every job above passed or was not needed.
   ci:

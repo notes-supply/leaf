@@ -13,7 +13,8 @@ import { placeHome, serve, stage } from "./stage.ts";
 
 const frame = 'document.querySelector("iframe.door-frame")';
 const phone = Number(process.env.LEAF_JOURNEY_PHONE);
-const viewport = phone ? (phone === 360 ? "360x800" : "412x915") : "1920x1080";
+const viewport =
+  process.env.LEAF_JOURNEY_PART === "phone" ? "360x800" : phone ? (phone === 360 ? "360x800" : "412x915") : "1920x1080";
 async function enter(j: Journey): Promise<void> {
   await j.press("Into town");
   await Bun.sleep(500);
@@ -257,6 +258,9 @@ async function picker(j: Journey): Promise<void> {
   await j.press("tier", 'document.querySelector("button[data-book=tier]")');
   await Bun.sleep(350);
   await j.press("Find an outpost");
+  // This can now be the first map opened in the browser. Check both legs of
+  // the flight, out of the yard to the plan and from the plan to the gates.
+  await j.until("picker open and camera out to the plan", `win.worksPicking?.().open && ${scale} <= 8`);
   await j.until("gate map", `win.worksPicking?.().open && ${scale}<=0.375`);
   await Bun.sleep(1100);
 }
@@ -504,9 +508,10 @@ async function light(j: Journey): Promise<void> {
     await j.read('(history.replaceState(null, "", "?designs"), true)');
     j.inside = true;
   }
+  // The new slot changes the width of the dock. Aim at Select after it arrives.
+  await j.until("the Factory's slot in the dock", SLOT);
   await bring(j, await benchTile(j));
   await j.press("Select");
-  await j.until("the Factory's slot in the dock", SLOT);
   await j.until("Designs on Select's line", line("Designs"));
   await putAway(j);
   if (!(await fikaAsks(j))) throw Error("Fika has no question about Factories");
@@ -629,29 +634,20 @@ async function saveRefused(j: Journey): Promise<void> {
   await putAway(j);
 }
 
-export async function visit(j: Journey): Promise<void> {
-  await j.rows([["Enter the Works through Town", () => enter(j)]]);
-  if (phone && !process.env.LEAF_JOURNEY_HOME) {
-    await j.rows([
-      ["Tap Green Field on the phone map", () => tapGate(j)],
-      ["Take it and reach Build here", async () => takeGate(j, await j.point(centre(take)))],
-      ["Build here", () => switchYard(j, "Build here")],
-      ["Build at home", () => switchYard(j, "Build at home")],
-      ["Close the card", () => j.press("Close", button("Close", ".c-dock button"))],
-      ["Back to town by touch", () => leave(j)],
-    ]);
-    return;
-  }
-  if (!process.env.LEAF_JOURNEY_HOME)
-    await j.rows([
+// Each key gets a fresh Town, yard and browser in its own CI job. Add an independent
+// visit here. Only put rows together when they need what the earlier presses did.
+const visits = {
+  yard: (j: Journey) =>
+    j.rows([
       ["Place a belt, open its card and remove it", () => belt(j)],
       ["Feed a mill over a second belt with a Leapfrog", () => leapfrog(j)],
-      // Until they are offered: nothing of them at the Town's own address.
-      ...(OFFERED ? [] : [["Nothing of Factories before they are offered", () => nothingOfFactories(j)] as const]),
       ["Map", () => map(j)],
       ["Every step of the wheel", () => zoom(j)],
       ["Drag to four corners from home", () => corners(j)],
       ["Yard", () => returnToYard(j)],
+    ]),
+  post: (j: Journey) =>
+    j.rows([
       [
         "Read the Outposts notice, then open the map with N",
         async () => {
@@ -665,7 +661,10 @@ export async function visit(j: Journey): Promise<void> {
       ],
       ["Ride the post from Guild Town to Saltby and match the seal", () => post(j)],
       ["Back to the yard", () => returnToYard(j)],
-      ["First touch on a phone gate", () => phoneMap(j)],
+    ]),
+  phone: (j: Journey) => j.rows([["First touch on a phone gate", () => phoneMap(j)]]),
+  outposts: (j: Journey) =>
+    j.rows([
       ["Move from a gate to its card and take it", () => find(j)],
       ["Build here", () => switchYard(j, "Build here")],
       ["Close the card", () => j.press("Close", button("Close", ".c-dock button"))],
@@ -679,17 +678,50 @@ export async function visit(j: Journey): Promise<void> {
       ["Select the gate to ride there", () => selectGate(j)],
       ["Go, Build here and Home during the ride", () => ride(j)],
       ["Restore desktop before closing the frame", () => j.input("size", 1920, 1080)],
+    ]),
+  factory: (j: Journey) =>
+    j.rows([
+      // Until they are offered: nothing of them at the Town's own address.
+      ...(OFFERED ? [] : [["Nothing of Factories before they are offered", () => nothingOfFactories(j)] as const]),
       ["Designs offered: the slot, Select's line, Fika's question", () => light(j)],
       ["Mark a block, move to Save as a design: measuring, then ready", () => saveDesign(j)],
       ["Designs, Place, and a Factory set down", () => placeFactory(j)],
       ["The Factory's card, and its Clock moved down", () => clockDown(j)],
       ["Forget is refused while it stands", () => forgetRefused(j)],
       ["Saving a Factory is refused over the piece", () => saveRefused(j)],
+    ]),
+};
+
+export async function visit(j: Journey): Promise<void> {
+  const part = process.env.LEAF_JOURNEY_PART;
+  await j.rows([["Enter the Works through Town", () => enter(j)]]);
+  if (phone && !process.env.LEAF_JOURNEY_HOME) {
+    await j.rows([
+      ["Tap Green Field on the phone map", () => tapGate(j)],
+      ["Take it and reach Build here", async () => takeGate(j, await j.point(centre(take)))],
+      ["Build here", () => switchYard(j, "Build here")],
+      ["Build at home", () => switchYard(j, "Build at home")],
+      ["Close the card", () => j.press("Close", button("Close", ".c-dock button"))],
+      ["Back to town by touch", () => leave(j)],
     ]);
+    return;
+  }
+  // The full local visit also checks transitions between routes in the same frame.
+  if (!process.env.LEAF_JOURNEY_HOME) {
+    for (const [name, play] of Object.entries(visits)) {
+      if (!part || part === name) await play(j);
+    }
+  }
   await j.rows([["Back in Town and walking", () => leave(j)]]);
 }
 
 if (import.meta.main) {
+  if (process.argv[2] === "--list") {
+    console.log(JSON.stringify(Object.keys(visits)));
+    process.exit(0);
+  }
+  const part = process.env.LEAF_JOURNEY_PART;
+  if (part && !Object.hasOwn(visits, part)) throw Error(`Unknown Works journey: ${part}`);
   const [repo = "", site = "", engine = ""] = process.argv.slice(2);
   console.log(`Works journey in ${engine}`);
   const world = readWorld(await Bun.file(join(repo, "packages/world/data/world.json")).text());
@@ -702,7 +734,7 @@ if (import.meta.main) {
     await stage(base, "town", [{ coins: 1_000_000 }]);
     const url = base + "/sign-in?return_to=" + encodeURIComponent(base + "/play/town/");
     // Let the new land arrive after the yard response, as it does on a real connection.
-    const init = join(site, "journey-init.js");
+    const init = join(site, `journey-init-${engine}.js`);
     await Bun.write(
       init,
       `{
@@ -731,6 +763,7 @@ if (import.meta.main) {
       env: {
         ...process.env,
         LEAF_JOURNEY: "1",
+        LEAF_JOURNEY_ENGINE: engine,
         DRIVE_PACED: "1",
         DRIVE_INIT: init,
         DRIVE_SIZE: viewport,
