@@ -1,0 +1,10 @@
+{
+  "id": "splitter-shares",
+  "at": "2026-12-13T12:50Z",
+  "title": "splitters can do 1 of 6 now",
+  "lines": [
+    "splitters have a Shares button on their card. give each way a number from 0 to 12 and things get dealt out in that ratio.",
+    "1 ahead and 5 left sends 1 of every 6 things ahead. each row shows what it comes to a minute.",
+    "a switch picks what a blocked way does: Hold the line or Pass it on. In turn goes back to plain turns."
+  ]
+}
