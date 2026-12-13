@@ -47,6 +47,26 @@ const loadsWith = (path: string): string[] =>
     .map((i) => i.path);
 
 describe("Leaf's workers", () => {
+  it("reports growing capacity once per unchanged serving heap and ignores a quiet heap", () => {
+    const child = Bun.spawnSync([process.execPath, join(import.meta.dir, "workers", "heap-pongs.ts")], {
+      timeout: 5000,
+    });
+    expect(child.exitCode).toBe(0);
+    const reports = child.stdout
+      .toString()
+      .trim()
+      .split("\n")
+      .map((line) => JSON.parse(line))
+      .filter((line) => line.message === "heap_stalled")
+      .map((line) => line.annotations);
+    expect(reports.map((row) => row.heapUsed)).toEqual([19 * 1024 * 1024, 23 * 1024 * 1024]);
+    for (const row of reports) {
+      expect(row.rss).toBeGreaterThan(0);
+      expect(row.unchangedMs).toBeGreaterThanOrEqual(40);
+      expect(row.growth).toBe(row.heapTotal - 32 * 1024 * 1024);
+    }
+  });
+
   it("reports CPU and repeated warnings while the serving thread cannot answer", () => {
     const child = Bun.spawnSync([process.execPath, join(import.meta.dir, "workers", "blocked.ts")], { timeout: 5000 });
     expect(child.exitCode).toBe(0);
