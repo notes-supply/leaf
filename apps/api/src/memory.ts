@@ -1,3 +1,4 @@
+import { memoryUsage } from "bun:jsc";
 import { Buffer } from "node:buffer";
 
 import { Reader } from "@sequoia-leaf/factory/bytes.ts";
@@ -19,7 +20,7 @@ function fullCollection() {
   Bun.gc(true);
   const pauseMs = performance.now() - start;
   const { rss, heapUsed, external } = process.memoryUsage();
-  return { pauseMs, after: { rss, heapUsed, external } };
+  return { pauseMs, after: { rss, heapUsed, external, committed: memoryUsage().currentCommit } };
 }
 
 // The first varint in the saved cells counts pieces. Don't decode a yard or copy a whole
@@ -93,6 +94,9 @@ export class Tripwire {
   #rising = false;
   #collected = false;
   #last: number;
+  // On Linux this is mimalloc's commit across the process. It can include
+  // backing stores absent from the serving isolate's external count.
+  #committed = memoryUsage().currentCommit;
   play?: ReturnType<typeof retained>;
   rooms?: () => number;
 
@@ -106,6 +110,9 @@ export class Tripwire {
   }
 
   sample(rss: number) {
+    const { currentCommit: committed, peakCommit } = memoryUsage();
+    const commitGrowth = committed - this.#committed;
+    this.#committed = committed;
     const growth = rss - this.#last;
     this.#last = rss;
     // Rearm only on a later timer sample. A brief dip during collection cannot trigger a loop.
@@ -119,6 +126,9 @@ export class Tripwire {
     return {
       rss,
       growth,
+      committed,
+      commitGrowth,
+      peakCommit,
       heapUsed,
       external,
       arrayBuffers,
@@ -144,9 +154,10 @@ export class Tripwire {
     if (rss < COLLECT_AT || this.#collected) return surge;
     return Effect.andThen(surge, () => {
       this.#collected = true;
-      const before = { rss, heapUsed: report.heapUsed, external: report.external };
+      const before = { rss, heapUsed: report.heapUsed, external: report.external, committed: report.committed };
       const { after, pauseMs } = collect();
       this.#last = after.rss;
+      this.#committed = after.committed;
       return Effect.logWarning("memory_collected").pipe(Effect.annotateLogs({ before, after, pauseMs }));
     });
   }
