@@ -91,6 +91,43 @@ function crossing(y: F.Yard): void {
   lay(2, 1, F.BELT, 2);
 }
 
+/** A reactor beside the depot, holding fuel rods, the reactor's research done: it burns and runs hot until a generator is laid. */
+function reactorBlock(y: F.Yard): void {
+  y.done = [...y.done, F.goal("reactor")];
+  F.reopen(y);
+  const [x, z] = y.land.depot;
+  const built = F.build(y, F.REACTOR, x - 5, z, 0, Infinity);
+  if (!built.ok) throw Error(built.why);
+  const r = F.holderOf(y, F.at(y, x - 5, z));
+  for (let n = 0; n < 4; n++) F.put(y.holders, r, F.ROD);
+}
+
+/** The yard the journey stages, made again where a row needs its tiles: a yard's world place is its owned plots' box less their corner. */
+const STAGED = { tier: 7, seed: 3 } as const;
+
+/** A generator laid along the top of the burning reactor takes its heat: its card says the power it makes. */
+async function reactor(j: Journey): Promise<void> {
+  const y = F.create(STAGED);
+  const owned = y.land.plots.filter((p) => y.plots.includes(p.plot));
+  const [x0, y0] = [Math.min(...owned.map((p) => p.x)), Math.min(...owned.map((p) => p.y))];
+  const [x, z] = y.land.depot;
+  const at = await j.point(`(({x,y})=>win.worksScreenAt(x-${x0}+${x - 5 + 0.5},y-${y0}+${z - 3 + 0.5}))(${box})`);
+  await j.press("Generator");
+  await j.input("move", at.x, at.y);
+  await Bun.sleep(200);
+  await j.input("tap", at.x, at.y);
+  await j.until("generator placed", button("Undo: Generator"));
+  await j.input("key", "Escape");
+  await j.input("tap", at.x, at.y);
+  await j.until(
+    "making power from the reactor",
+    'document.body.innerText.includes("power.") && document.body.innerText.includes("Making")',
+    8000,
+  );
+  await j.picture("reactor");
+  await j.input("key", "Escape");
+}
+
 async function map(j: Journey, n = false): Promise<void> {
   if (n) await j.input("key", "n");
   else await j.press("Map");
@@ -281,6 +318,7 @@ export async function visit(j: Journey): Promise<void> {
   if (!process.env.LEAF_JOURNEY_HOME)
     await j.rows([
       ["Place a belt, open its card and remove it", () => belt(j)],
+      ["Lay a generator by a burning reactor and read its power", () => reactor(j)],
       ["Map", () => map(j)],
       ["Every step of the wheel", () => zoom(j)],
       ["Drag to four corners from home", () => corners(j)],
@@ -321,8 +359,9 @@ if (import.meta.main) {
   const world = readWorld(await Bun.file(join(repo, "packages/world/data/world.json")).text());
   const { base, stop } = await serve(repo, site, "/play/town/", [], true);
   try {
-    const yard = F.create({ tier: 7, seed: 3 });
+    const yard = F.create(STAGED);
     crossing(yard);
+    reactorBlock(yard);
     await stage(base, "works", [{ text: F.encode(yard) }]);
     await placeHome(base, world, yard);
     await stage(base, "town", [{ coins: 1_000_000 }]);
