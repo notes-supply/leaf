@@ -125,6 +125,82 @@ describe("a Study", () => {
     expect(given(y, big)).toBe(2);
   });
 
+  test("puts what it holds toward the research at once, each thing at its worth: a folio at a folio's, a plank at a plank's", () => {
+    const plank = F.item("plank");
+    const { y, rows } = studies([
+      [folio, 3],
+      [plank, 5],
+    ]);
+    must(y, { do: "study", research: idOf(big) });
+    // Only with its switch on: off, it takes folios alone, as it always has.
+    must(y, { do: "studyGoods", x: 5, y: 7, on: true });
+    run(y, 1);
+    const worth = (n: F.Item): number => F.RESEARCH_WORTH[n] ?? 0;
+    expect(F.givenWorth(y.got[big])).toBe(3 * worth(folio) + 5 * worth(plank));
+    expect([F.held(y.holders, rows[0] ?? -1, folio), F.held(y.holders, rows[0] ?? -1, plank)]).toEqual([0, 0]);
+  });
+
+  test("asks what its folios come to, and is known once given that in any goods; a load counts as what it holds; nothing the town does not buy counts", () => {
+    const g = big;
+    expect(F.ASK[g]).toBe(wants(g) * (F.RESEARCH_WORTH[folio] ?? 0));
+    const slag = F.item("slag");
+    expect(F.RESEARCH_WORTH[slag]).toBe(0);
+    const load = F.ALL_ITEMS.find((n) => F.loadHolds(n) !== null);
+    if (load !== undefined) {
+      const holds = F.loadHolds(load);
+      expect(F.RESEARCH_WORTH[load]).toBe((holds?.n ?? 0) * (F.RESEARCH_WORTH[holds?.thing ?? F.NONE] ?? 0));
+    }
+    const y = F.create({ tier, seed: 1 });
+    must(y, { do: "study", research: idOf(g) });
+    expect(F.giveResearch(y, g, slag, 10)).toBe(0);
+    const plank = F.item("plank");
+    const each = F.RESEARCH_WORTH[plank] ?? 1;
+    const planks = Math.ceil((F.ASK[g] ?? 0) / each);
+    expect(F.giveResearch(y, g, plank, planks - 1)).toBe(planks - 1);
+    expect(y.open.done[g]).not.toBe(1);
+    // The last plank finishes it; more are not taken.
+    expect(F.giveResearch(y, g, plank, 10)).toBe(1);
+    expect(y.open.done[g]).toBe(1);
+  });
+
+  test("keeps what a research was given in folios before research was paid in worth, at the folios' worth: nothing given is lost", () => {
+    const { y } = studies([]);
+    must(y, { do: "study", research: idOf(big) });
+    const rec: unknown = JSON.parse(F.encode(y));
+    if (typeof rec !== "object" || rec === null) throw new Error("not a kept yard");
+    const half = Math.floor(wants(big) / 2);
+    const back = F.decode(JSON.stringify({ ...rec, got: { [idOf(big)]: { [F.itemName(folio)]: half } } }), y.land);
+    if (!back) throw new Error("the yard does not read back");
+    expect(F.givenWorth(back.got[big])).toBe(half * (F.RESEARCH_WORTH[folio] ?? 0));
+    expect(back.open.done[big]).not.toBe(1);
+  });
+
+  test("takes other goods off a belt only once its card's switch is on, kept with the yard as version 34; folios always", () => {
+    const plank = F.item("plank");
+    const { y, rows } = studies([]);
+    must(y, { do: "build", kind: "crate", x: 3, y: 7, dir: 0 });
+    must(y, { do: "build", kind: "belt", x: 4, y: 7, dir: 0 });
+    const crate = y.row[F.at(y, 3, 7)] ?? -1;
+    for (let m = 0; m < 10; m++) F.put(y.holders, crate, plank);
+    run(y, 300);
+    // Off, as every Study is till its owner turns it on: the planks stay where they were.
+    expect([F.held(y.holders, rows[0] ?? -1, plank), JSON.parse(F.encode(y)).v]).toEqual([0, expect.any(Number)]);
+    expect(JSON.parse(F.encode(y)).v).not.toBe(F.GOODS_STUDIED);
+    expect(give(y, { do: "studyGoods", x: 3, y: 7, on: true })).toMatchObject({ refused: "not_a_study" });
+    must(y, { do: "studyGoods", x: 5, y: 7, on: true });
+    run(y, 300);
+    expect(F.held(y.holders, crate, plank)).toBe(0);
+    // Kept with its switch on, and read back so.
+    const text = F.encode(y);
+    expect(JSON.parse(text).v).toBe(F.GOODS_STUDIED);
+    const back = F.decode(text, y.land);
+    expect(back?.holders.goods[back.row[F.at(back, 5, 7)] ?? -1]).toBe(1);
+    expect(back && F.check(back)).toBe(F.check(y));
+    // Turned off again, the yard is kept as before.
+    must(y, { do: "studyGoods", x: 5, y: 7, on: false });
+    expect(JSON.parse(F.encode(y)).v).not.toBe(F.GOODS_STUDIED);
+  });
+
   test("takes folios in from a belt, and keeps up to 20 of each kind", () => {
     const { y, rows } = studies([]);
     must(y, { do: "build", kind: "crate", x: 3, y: 7, dir: 0 });

@@ -107,6 +107,7 @@ import { type Leg, legPiece } from "./route.ts";
 import { buyCart, changeDrop, joinYards, routeNamed, sendToTown } from "./routes.ts";
 import { packShares, SHARE_MOST } from "./shares.ts";
 import { SORTER_COMMANDS, type SorterCarries } from "./sorters.ts";
+import { STUDY_COMMANDS, type StudyCarries } from "./studies.ts";
 import {
   BOX,
   type Goal,
@@ -126,7 +127,7 @@ import { placeYard } from "./whole.ts";
 import type { Yard } from "./yard.ts";
 
 /** What each command carries, by its name; the sorter's are in `sorters.ts`, the crate's in `crates.ts`, those that keep blueprints in `printcommands.ts`, those that keep designs in `designcommands.ts`, and raising a track of endless research in `raisetrack.ts`. */
-interface Carries extends SorterCarries, CrateCarries, PrintCarries, DesignCarries, TrackCarries {
+interface Carries extends SorterCarries, CrateCarries, StudyCarries, PrintCarries, DesignCarries, TrackCarries {
   /** `clock`: what the piece runs at, as far as the yard allows it (`placeClocks`): Another's, of the piece it was picked from. */
   build: At & {
     readonly kind: Kind;
@@ -467,6 +468,7 @@ export const COMMANDS: { readonly [D in Name]: Spec<D> } = {
     write: (a) => ({ on: a.on, ...spot(a) }),
     act: (y, a, _coins, no) => (setFrontInputs(y, a.x, a.y, a.on) ? done() : no("That piece has no choice of inputs")),
   },
+  ...STUDY_COMMANDS,
   way: {
     refused: "not_a_splitter",
     read: (v, f) =>

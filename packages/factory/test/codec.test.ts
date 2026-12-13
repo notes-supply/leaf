@@ -196,7 +196,7 @@ describe("decode refuses whole", () => {
       "",
       "not json",
       "[]",
-      JSON.stringify({ ...rec, v: F.SPANNED + 1 }),
+      JSON.stringify({ ...rec, v: F.GOODS_STUDIED + 1 }),
       JSON.stringify({ ...rec, v: 5 }),
       JSON.stringify({ ...rec, cells: undefined }),
       JSON.stringify({ ...rec, cells: "!!!!" }),
@@ -264,7 +264,7 @@ describe("decode refuses whole", () => {
     const good = F.encode(F.create({ seed: 1 }));
     // The lowest bit; the one past the highest this Leaf keeps, as a newer Leaf keeps a part after
     // them all; and one no Leaf has ever kept. What follows each is past reading.
-    for (const bit of [1, 0x400000, 0x800000, 2 ** 40]) {
+    for (const bit of [1, 0x800000, 0x1000000, 2 ** 40]) {
       const text = withCells(good, [1, 5, F.BELT | 128, ...varint(bit), 7, 7, 7]);
       expect([bit, F.decode(text), F.keptLater(text)]).toEqual([bit, null, true]);
     }
@@ -575,6 +575,14 @@ describe("the check", () => {
     // And a town's order, as Leaf tells it.
     const want = F.untally({ pipe: 40 }, 99);
     y.towns = { names: ["Saltby"], ways: [900], orders: [{ n: 2, want, cap: F.capOf(want, 4), last: [] }] };
+    // And a Study whose switch takes any goods (`Holders.goods`), mixed only where one is on.
+    const spot = [...y.kind.keys()].find(
+      (i) => y.kind[i] === F.NONE && F.refusal(y, F.STUDY, i % y.land.w, Math.floor(i / y.land.w), Infinity) === null,
+    );
+    if (spot === undefined) throw new Error("no room for a Study");
+    const [sx, sz] = [spot % y.land.w, Math.floor(spot / y.land.w)];
+    expect(F.setDown(y, F.STUDY, sx, sz, 0, 1e9).ok).toBe(true);
+    y.holders.goods[F.holderOf(y, F.at(y, sx, sz))] = 1;
     // And a design kept (`designs.ts`).
     y.designs = [benchDesign()];
     y.designsMade = 1;

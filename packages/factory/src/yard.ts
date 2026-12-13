@@ -68,6 +68,8 @@ export interface Holders {
   idle: Uint8Array;
   /** 1 while a crate lets things out. */
   open: Uint8Array;
+  /** 1 while a Study takes any goods toward research, not folios alone: its card's switch, off till its owner presses it (13-12). */
+  goods: Uint8Array;
   /** Ticks a boiler will go on burning what it last took. */
   fuel: Uint8Array;
   /** How many different things it holds, how many in all, and how many of each (`ITEM_COUNT` a row). */
@@ -502,6 +504,7 @@ export const holders = (cap: number): Holders => ({
   mix: new Uint8Array(cap),
   idle: new Uint8Array(cap),
   open: new Uint8Array(cap),
+  goods: new Uint8Array(cap),
   fuel: new Uint8Array(cap),
   kinds: new Uint8Array(cap),
   count: new Uint16Array(cap),
@@ -633,6 +636,7 @@ const ROW_PARTS = [
   "mix",
   "idle",
   "open",
+  "goods",
   "fuel",
   "kinds",
   "count",
@@ -661,6 +665,7 @@ export function holderRow(y: Yard, tile: number): number {
   h.mix[r] = 0;
   h.idle[r] = 0;
   h.open[r] = 1;
+  h.goods[r] = 0;
   h.fuel[r] = 0;
   h.kinds[r] = 0;
   h.count[r] = 0;

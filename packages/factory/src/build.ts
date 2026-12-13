@@ -472,6 +472,13 @@ export function setOpen(y: Yard, x: number, z: number, open: boolean): boolean {
   return s !== null;
 }
 
+/** Turns a Study's switch: on, it takes any goods toward research; off, folios alone. Says whether there was a Study. */
+export function setStudyGoods(y: Yard, x: number, z: number, on: boolean): boolean {
+  const s = setter(y, x, z, "goods");
+  s?.set(KIT, y, s.i, on);
+  return s !== null;
+}
+
 /** Tells a crate the most it holds: one of the sizes, or with none all a crate holds. Says whether there was a crate. */
 export function setCrateHolds(y: Yard, x: number, z: number, size: number | null): boolean {
   const s = setter(y, x, z, "holds");

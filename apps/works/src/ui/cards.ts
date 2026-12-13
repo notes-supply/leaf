@@ -198,6 +198,8 @@ export interface StandingPrint extends SorterPrint, CratePrint {
   readonly frontInputs: boolean | null;
   /** For a crate: whether it is open. */
   readonly open: boolean;
+  /** For a Study: whether its switch is on, so it takes any goods toward research, not folios alone. */
+  readonly goods: boolean;
   /** For the depot: the tier whose screen is there, or nothing. */
   readonly tier: number | null;
   /** The yard's current tier, even when the tier screen is hidden (such as during a visit). */

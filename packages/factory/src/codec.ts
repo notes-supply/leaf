@@ -66,6 +66,7 @@ import {
   needsClocks,
   needsCrateSizes,
   needsFrontInputs,
+  needsGoods,
   needsMouths,
   needsMouthWays,
   needsShares,
@@ -282,6 +283,13 @@ export const LANDING = 35;
  * Leaf writes and reads.
  */
 export const SPANNED = 36;
+/**
+ * 37: a player with a Study that takes any goods, not folios alone (`Holders.goods`, `needsGoods`), in the home or an
+ * outpost, kept as version 36 keeps a state, the Study with its switch on. A Leaf of version 36 would let it take
+ * folios alone; it leaves this state as a newer Leaf's. Every other state is kept as before. The newest version this
+ * Leaf writes and reads.
+ */
+export const GOODS_STUDIED = 37;
 /** Whether a state is kept as version 27 keeps one: its stores of power in thousandths (`CLOCKED`, `TOWN_BUILT`, `SHARES_KEPT`). */
 const inThousandths = (v: unknown): boolean =>
   v === CLOCKED ||
@@ -293,7 +301,8 @@ const inThousandths = (v: unknown): boolean =>
   v === PRINT_BOXES ||
   v === EVERY_SIDE ||
   v === LANDING ||
-  v === SPANNED;
+  v === SPANNED ||
+  v === GOODS_STUDIED;
 /** The highest grade a Leaf of version 12 builds: a yard keeping one past it is kept as `FOURTH`. */
 const GRADE_AT_12 = 3;
 /** 10: a kind past 15 kept anywhere. It still reads; nothing keeps a yard as it now. */
@@ -360,12 +369,15 @@ export function encode(y: Yard, keep: Keep = {}): string {
   const boxed = printed || y.boxes.size > 0 || y.outposts.some((o) => o.boxes.size > 0);
   const designed = boxed || y.designsMade > 0;
   const queued = designed || keepsQueue(y) || y.outposts.some(keepsQueue);
-  const shared = queued || needsShares(y);
+  const studied = needsGoods(y);
+  const shared = studied || queued || needsShares(y);
   const built = y.built.length > 0;
   const frontInputs = needsFrontInputs(y);
   const clocked = frontInputs || shared || built || needsClocks(y);
   const rec = record(y, keep, pieces, clocked);
-  const v = spanned
+  const v = studied
+    ? GOODS_STUDIED
+    : spanned
     ? SPANNED
     : landing
       ? LANDING
@@ -615,6 +627,7 @@ function firstPiece(v: unknown): KeptPiece | null {
 
 /** The versions this one reads as its own. */
 const READS: ReadonlySet<unknown> = new Set([
+  GOODS_STUDIED,
   SPANNED,
   LANDING,
   EVERY_SIDE,

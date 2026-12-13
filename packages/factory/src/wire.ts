@@ -22,7 +22,7 @@ import { RULES, TAKES_TURNS } from "./kinds/list.ts";
 import { allowedRecipes, room as makerRoom, wants as makerWants } from "./kinds/maker.ts";
 import { besideWater, gatheredAt, toward } from "./land.ts";
 import { CHARGED, FIRST_ROCKET, PAD_HOLDS, rocketSet } from "./launch.ts";
-import { deliver, giveClearing, giveGoal } from "./orders.ts";
+import { deliver, giveClearing, giveGoal, giveResearch } from "./orders.ts";
 import {
   carried,
   GATHER_WORK,
@@ -41,6 +41,7 @@ import {
   ACROSS,
   ALL_ITEMS,
   ALL_KINDS,
+  ASK,
   CARRIES,
   CARRY,
   DEADFALL,
@@ -48,6 +49,7 @@ import {
   FIXED,
   FOLIOS,
   GATHERING,
+  givenWorth,
   givesTwo,
   GOALS,
   GRADED,
@@ -76,6 +78,7 @@ import {
   POWER,
   RECIPE,
   recipesFor,
+  RESEARCH_WORTH,
   SINKS,
   SPAN_MOST,
   SPANS,
@@ -617,6 +620,9 @@ export const KIT: Kit = {
   RECIPE,
   GOALS,
   FOLIOS,
+  RESEARCH_WORTH,
+  ASK,
+  givenWorth,
   DEADFALL,
   PACE,
   PACE_MOST,
@@ -735,6 +741,7 @@ export const KIT: Kit = {
   deliver,
   giveClearing,
   giveGoal,
+  giveResearch,
   litOf,
   litAt,
   pace: (y: Yard): number => power(y).pace,

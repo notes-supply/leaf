@@ -347,8 +347,10 @@ export class Player {
           ...this.of(F.MILL, F.BENCH, F.WORKSHOP, F.CRATE, F.BOILER, F.STUDY),
         };
       case 15: {
-        // Opened or shut, or for a player told to name everything, now and then told the most it holds: the same draws either way.
+        // Opened or shut, or for a player told to name everything, now and then told the most it holds, or a Study's
+        // switch turned: the same draws either way.
         const r = this.r();
+        if (this.every && r >= 0.9 && r < 0.95) return { do: "studyGoods", on: r < 0.925, ...this.of(F.STUDY) };
         if (this.every && r >= 0.8) return { do: "crateHolds", most: r >= 0.95 ? null : 64, ...this.of(F.CRATE) };
         const crate = { do: "crate", open: r < 0.5, ...this.of(F.CRATE) };
         return this.every && r < 0.2 ? (this.frontInputs() ?? crate) : crate;

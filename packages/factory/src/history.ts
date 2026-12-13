@@ -112,6 +112,7 @@ const FORGETS: ReadonlySet<string> = new Set([
   "buyPlot",
   "fell",
   "shares",
+  "studyGoods",
   "swapBox",
   "forgetDesign",
 ]);

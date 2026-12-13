@@ -224,6 +224,19 @@ export const wants = (want: Wants, got: () => Counts | null, locked = false): Li
     ),
   );
 
+/**
+ * What a piece of research asks in worth, the other way to pay it (13-12): any good counts at its worth, so a row of
+ * "Or goods worth" under its folios, with a bar of what it has been given in all, folios at theirs.
+ */
+export const wantsWorth = (ref: string, of: number, have: () => number, locked = false): Listed | null =>
+  of <= 0
+    ? null
+    : listed(null, [
+        locked
+          ? { ref, name: "Or goods worth", locked: of }
+          : { ref, name: "Or goods worth", count: () => ({ have: have(), of }) },
+      ]);
+
 const givenLines = (given: Given, locked = false): Line[] =>
   given.map(([k, have, of]): Line =>
     locked ? { ref: itemRef(k), locked: of } : { ref: itemRef(k), count: () => ({ have, of }) },
