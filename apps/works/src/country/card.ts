@@ -176,6 +176,11 @@ export interface Button {
   readonly label: string;
   readonly does: Does;
   readonly tone: "go" | "yes" | "no" | "plain" | "send";
+  /**
+   * Greyed where it does not apply now (Go where the trap is, or rides to; Build here where you build), kept in its place:
+   * a press never leaves another button where the one pressed was.
+   */
+  readonly off?: boolean;
 }
 /** A card's row: its label, and its one value. */
 export type Fact = readonly [label: string, value: string];
@@ -208,12 +213,15 @@ export interface Card {
 }
 export interface Status {
   readonly text: string;
-  /** The home's gate, when Go home is offered. */
-  readonly goHome: number | null;
-  /** Your outposts' gates the trap may go to, each with its site's name: none where it stands or is going. */
-  readonly goOutposts: readonly { readonly node: number; readonly name: string }[];
-  /** Whether you build at an outpost now: Build at home is offered, from anywhere on the map. */
-  readonly buildAtHome: boolean;
+  /**
+   * The line's own buttons, each kept in its place and greyed where it does not apply, so that a press never leaves
+   * another where it was: Go home to the home's gate (none with no home), greyed where the trap stands or is going.
+   */
+  readonly goHome: { readonly node: number; readonly off: boolean } | null;
+  /** Your outposts' gates the trap may go to, each with its site's name: greyed where it stands or is going. */
+  readonly goOutposts: readonly { readonly node: number; readonly name: string; readonly off: boolean }[];
+  /** Build at home, while you hold an outpost, from anywhere on the map: greyed while you build at home. */
+  readonly buildAtHome: { readonly off: boolean } | null;
 }
 /** A box in tiles. */
 export interface Size {
@@ -282,27 +290,28 @@ export function statusOf(c: Country): Status {
     at === null && "ride" in c.trap
       ? `Riding to ${placeAt(c.world, c.trap.ride.to)}: ${secondsText(secondsLeft(c, c.trap.ride))}.`
       : `At ${placeAt(c.world, at ?? -1)}.`;
-  if (c.homeless === true) return { text: `${where} ${NO_HOME_YET}`, goHome: null, goOutposts: [], buildAtHome: false };
+  if (c.homeless === true) return { text: `${where} ${NO_HOME_YET}`, goHome: null, goOutposts: [], buildAtHome: null };
   const home = c.claims.mine === null ? undefined : siteOf(c.world, c.claims.mine);
   if (home === undefined)
     return {
       text: `${where} Press a free site to make it your home.`,
       goHome: null,
       goOutposts: [],
-      buildAtHome: false,
+      buildAtHome: null,
     };
   const town = townOf(c.world, home.town)?.name ?? "";
-  // Where the trap stands, or is riding to, it is not offered again.
+  // Where the trap stands, or is riding to, its Go is greyed.
   const there = (node: number): boolean => at === node || (at === null && "ride" in c.trap && c.trap.ride.to === node);
-  const goOutposts = (c.outposts?.mine ?? []).flatMap((id) => {
+  const mine = c.outposts?.mine ?? [];
+  const goOutposts = mine.flatMap((id) => {
     const s = siteOf(c.world, id);
-    return s === undefined || there(s.node) ? [] : [{ node: s.node, name: s.name }];
+    return s === undefined ? [] : [{ node: s.node, name: s.name, off: there(s.node) }];
   });
   return {
     text: `${where} Your home: ${home.name}, ${town}.`,
-    goHome: there(home.node) ? null : home.node,
+    goHome: { node: home.node, off: there(home.node) },
     goOutposts,
-    buildAtHome: (c.outposts?.building ?? null) !== null,
+    buildAtHome: mine.length > 0 ? { off: (c.outposts?.building ?? null) === null } : null,
   };
 }
 
@@ -589,10 +598,15 @@ function rideLine(c: Country, node: number): string {
   return going ? `On the way: ${secondsText(n)}.` : `${secondsText(n)} away.`;
 }
 
-const goButton = (c: Country, node: number, label: string): Button[] =>
-  rideTo(c, node) === 0 || ("ride" in c.trap && c.trap.ride.to === node)
-    ? []
-    : [{ label, does: { go: node }, tone: "go" }];
+/** Go: greyed where the trap stands or rides to already, so that the buttons after it keep their places. */
+const goButton = (c: Country, node: number, label: string): Button[] => [
+  {
+    label,
+    does: { go: node },
+    tone: "go",
+    ...(rideTo(c, node) === 0 || ("ride" in c.trap && c.trap.ride.to === node) ? { off: true } : {}),
+  },
+];
 
 function siteCard(c: Country, site: Site, asked: Asked): Card {
   const claim = c.claims.claims.find((k) => k.site === site.id);
@@ -633,9 +647,15 @@ function siteCard(c: Country, site: Site, asked: Asked): Card {
   // An outpost of yours: Build here builds on it, Build at home on your home again (`outposts/building.ts`).
   if (yourOutpost) {
     const building = c.outposts?.building ?? null;
+    // Both always, each greyed where you build already: pressed, neither leaves the other in its place.
     const build: Button[] = [
-      ...(building === site.id ? [] : [{ label: "Build here", does: { buildHere: site.id }, tone: "yes" } as const]),
-      ...(building === null ? [] : [{ label: "Build at home", does: { home: true }, tone: "go" } as const]),
+      {
+        label: "Build here",
+        does: { buildHere: site.id },
+        tone: "yes",
+        ...(building === site.id ? { off: true } : {}),
+      },
+      { label: "Build at home", does: { home: true }, tone: "go", ...(building === null ? { off: true } : {}) },
     ];
     const seams = c.outposts?.seams?.(site.id) ?? [];
     return {
@@ -717,9 +737,18 @@ function siteCard(c: Country, site: Site, asked: Asked): Card {
           : lays === "lays"
             ? [{ label: "Move my home here", does: { askMove: site.id }, tone: "yes" }]
             : [];
-  // Your home, while you build at an outpost: Build here builds on it again, as an outpost's card does.
+  // Your home, while you hold an outpost: Build here builds on it again, as an outpost's card does; greyed while you do.
   const buildHome: Button[] =
-    mine && (c.outposts?.building ?? null) !== null ? [{ label: "Build here", does: { home: true }, tone: "yes" }] : [];
+    mine && (c.outposts?.mine.length ?? 0) > 0
+      ? [
+          {
+            label: "Build here",
+            does: { home: true },
+            tone: "yes",
+            ...((c.outposts?.building ?? null) === null ? { off: true } : {}),
+          },
+        ]
+      : [];
   return {
     ...card,
     lines: [...card.lines.slice(0, -1), ...layLine, ...card.lines.slice(-1)],
