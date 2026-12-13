@@ -132,6 +132,7 @@ import {
 import { postBoxes } from "./post-boxes.ts";
 import { boxesAt, marksAt, type Post, readPost, type Run } from "./post.ts";
 import { drawRiders, foundersRiding, heardRides, ridersShown } from "./riders.ts";
+import { hearSigns, shelf } from "./signs.ts";
 import { siteLands } from "./site-lands.ts";
 import { townStands } from "./squares.ts";
 import { standingTrap } from "./standing-trap.ts";
@@ -1261,8 +1262,10 @@ export async function openWorldUi(w: World, alone: () => void): Promise<void> {
     if (document.visibilityState !== "visible") return;
     if (sending) return;
     const before = version;
+    const beforeSigns = shelf.version;
     const answer = await ask("/v1/game/world/towns");
     if (answer.status !== 200 || version !== before) return;
+    hearSigns(answer.body, w.towns, beforeSigns);
     on.boards = boardsOf(answer.body);
     const post = readPost(answer.body);
     if (post) {

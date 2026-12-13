@@ -14,6 +14,7 @@ import {
   ClaimRefused,
   CompanyRefused,
   Invalid,
+  JobRefused,
   OutpostRefused,
   PostRefused,
   SlowDown,
@@ -33,13 +34,14 @@ import { WorldClaims } from "../../world/claims.ts";
 import { Companies } from "../../world/companies.ts";
 import { founderGift, founderTold } from "../../world/founders.ts";
 import { WorldGrowth } from "../../world/growth.ts";
+import { keepers } from "../../world/keepers.ts";
 import { landRefund, landRefundTold } from "../../world/land-refund.ts";
 import { TownOrders } from "../../world/orders.ts";
 import { type OutpostDone, outposts } from "../../world/outposts.ts";
 import { type PostCode, PostRuns } from "../../world/post.ts";
 import { WorldRegions } from "../../world/regions.ts";
 import { Relays } from "../../world/relay.ts";
-import { Rides } from "../../world/rides.ts";
+import { marketStop, Rides } from "../../world/rides.ts";
 import { worldSwitch } from "../../world/switch.ts";
 import { homes } from "../../world/take.ts";
 import { playingOf } from "./shared.ts";
@@ -92,6 +94,9 @@ export const GameWorldHandlers = HttpApiBuilder.group(LeafApi, "gameWorld", (han
       return { playerId, now };
     });
     const post = yield* PostRuns;
+    const keeper = yield* keepers;
+    const jobUse = new Allowances([{ rate: 2, burst: 12 }], 1000);
+    const sql = yield* SqlClient.SqlClient;
     const offered = worldSwitch(yield* SqlClient.SqlClient, "WORLD_OUTPOSTS", worldOutposts);
     const claims = yield* WorldClaims;
     const orders = yield* TownOrders;
@@ -160,6 +165,7 @@ export const GameWorldHandlers = HttpApiBuilder.group(LeafApi, "gameWorld", (han
               ...named(c.playerId),
               rev: c.rev,
               ...(c.founder ? { founder: true } : {}),
+              ...(c.signTown !== null && c.signShop !== null ? { sign: { town: c.signTown, shop: c.signShop } } : {}),
             });
             const body = {
               claims: all.map(shown),
@@ -315,8 +321,12 @@ export const GameWorldHandlers = HttpApiBuilder.group(LeafApi, "gameWorld", (han
             const now = yield* Clock.currentTimeMillis;
             if (!riding.take(identity.playerId, now, [1]))
               return yield* new SlowDown({ code: "slow_down", message: "Rides are sent faster than anybody rides" });
-            const why = rides.keep(identity.playerId, identity.username, payload.ride, now);
-            if (why !== null) return yield* new Invalid({ code: "invalid_ride", message: why });
+            const checked = rides.keep(identity.playerId, identity.username, payload.ride, now);
+            if (typeof checked === "string") return yield* new Invalid({ code: "invalid_ride", message: checked });
+            if (checked && payload.ride) {
+              const town = regions.now()?.world.towns.findIndex((t) => t.node === payload.ride?.to) ?? -1;
+              yield* marketStop(sql, identity.playerId, town, checked.arrival).pipe(Effect.orDie);
+            }
             yield* counted(worldRides, payload.ride === null ? "ended" : "kept");
             return { kept: payload.ride !== null };
           }).pipe(Effect.tapError((e) => counted(worldRides, e.code))),
@@ -401,7 +411,32 @@ export const GameWorldHandlers = HttpApiBuilder.group(LeafApi, "gameWorld", (han
             yield* open;
             const { playerId } = yield* CurrentIdentity;
             const now = yield* Clock.currentTimeMillis;
-            return { post: yield* post.shown(playerId, now), towns: yield* orders.shown(playerId, now) };
+            return {
+              post: yield* post.shown(playerId, now),
+              towns: yield* orders.shown(playerId, now),
+              signs: yield* keeper.signs(playerId),
+            };
+          }),
+        )
+        .handle("keeper", ({ payload }) =>
+          Effect.gen(function* () {
+            yield* open;
+            const { playerId } = yield* CurrentIdentity;
+            const now = yield* Clock.currentTimeMillis;
+            if (!jobUse.take(playerId, now, [1]))
+              return yield* new SlowDown({ code: "slow_down", message: "Give the keeper a moment" });
+            const answer = yield* keeper.change(playerId, payload, now);
+            if ("refused" in answer) {
+              const messages = {
+                no_home: "Take a home in the Works first",
+                away: "Ride to this square and finish any post run first",
+                shop_shut: "That shop has not opened here",
+                unfinished: "The keeper needs the finished job",
+                not_earned: "Earn that sign at its shop first",
+              };
+              return yield* new JobRefused({ code: answer.refused, message: messages[answer.refused] });
+            }
+            return answer;
           }),
         )
         // A post run started or delivered, on Leaf's clock: the member's post after, what it paid, and the purse after.

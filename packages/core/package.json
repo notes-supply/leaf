@@ -5,6 +5,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./interiors.ts": "./src/interiors.ts",
+    "./keepers.ts": "./src/keepers.ts",
     "./page-errors.ts": "./src/page-errors.ts",
     "./plane.ts": "./src/plane.ts",
     "./review/*": "./review/*",

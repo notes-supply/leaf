@@ -96,6 +96,7 @@ import type { Flow } from "./numbers.ts";
 import { fitted, TOOL_ICON, yardIcon } from "./parts.ts";
 import { perkCard } from "./perks.ts";
 import { itemRef, machineRef, nodeRef, pictureRef } from "./refs.ts";
+import { signCard, type SignHands, type SignPrint } from "./signs.ts";
 import type { SorterPrint } from "./sorter.ts";
 import { type FarOutPrint, type MouthInPrint, wayBlocks, type WaysPrint } from "./splitter.ts";
 
@@ -203,6 +204,8 @@ export interface StandingPrint extends SorterPrint, CratePrint {
   readonly tier: number | null;
   /** The yard's current tier, even when the tier screen is hidden (such as during a visit). */
   readonly yardTier: number;
+  /** Signs earned in the markets, on the home depot only. */
+  readonly signs?: true;
   /**
    * The tips of its buttons, each with its key as the player's keyboard calls it where it has one
    * (`keymap.ts`): Another's only where it can be picked up as the tool in hand.
@@ -331,6 +334,7 @@ export type Print =
   | GiftPrint
   | ClockPrint
   | SharesPrint
+  | SignPrint
   | DesignsPrint;
 
 /** What a card's buttons do: the page's own tools, handed in, so that drawing a card reaches no yard. */
@@ -370,6 +374,7 @@ export interface Hands extends LandHands {
   shares(ref: string): Node | null;
   /** What the designs' card does: a Factory of one taken in hand, one forgotten (`tools.ts`). */
   readonly headquarters: () => void;
+  readonly sign: SignHands;
   readonly design: Pick<DesignHands, "inside" | "place" | "forget">;
 }
 
@@ -809,6 +814,8 @@ export function cardOf(art: Art, p: Print, hands: Hands): Description | null {
       return clockCard(art, p, hands);
     case "shares":
       return sharesCard(art, p, hands);
+    case "signs":
+      return signCard(p, hands.sign);
     case "designs":
       return designsCard(p, { ...hands.design, refuse: (why) => hands.refuse(why) });
   }

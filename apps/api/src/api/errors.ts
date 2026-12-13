@@ -59,6 +59,7 @@ export class Invalid extends Schema.Error<Invalid>("Invalid")(
     "invalid_feedback",
     "invalid_outpost",
     "invalid_post",
+    "invalid_job",
     "invalid_company",
   ),
   { httpApiStatus: 400 },
@@ -158,6 +159,11 @@ export class PostRefused extends Schema.Error<PostRefused>("PostRefused")(
     "wrong_box",
     "no_way",
   ),
+  { httpApiStatus: 400 },
+) {}
+
+export class JobRefused extends Schema.Error<JobRefused>("JobRefused")(
+  answer("no_home", "away", "shop_shut", "unfinished", "not_earned"),
   { httpApiStatus: 400 },
 ) {}
 

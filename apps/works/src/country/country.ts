@@ -1,6 +1,7 @@
 // The country's interface over the map: one status line with Go home and the way back to your yard, and one docked card
 // for what is picked. The map draws itself and says what was pressed (`select`); this never measures it. Its look is `country.css`.
 import { POST, POST_RUNS, whole } from "@sequoia-leaf/core";
+import { sameSign, shopsAt } from "@sequoia-leaf/core/keepers.ts";
 import { itemNamed } from "@sequoia-leaf/factory";
 import { link } from "@sequoia-leaf/kit/card.ts";
 import { el, icon, pic } from "@sequoia-leaf/kit/dom.ts";
@@ -24,10 +25,12 @@ import {
   statusOf,
   type View,
 } from "./card.ts";
+import { type Counter, makeCounter } from "./keeper.ts";
 import type { MarketView } from "./market.ts";
 import { type PickShown, pickWords } from "./pick.ts";
 import { postRows } from "./post-card.ts";
 import type { Run } from "./post.ts";
+import { shelf } from "./signs.ts";
 
 export interface CountryOut {
   select(p: Picked): void;
@@ -250,6 +253,8 @@ export function countryUi(root: HTMLElement, out: CountryOut): { draw(s: Shown):
   const travelLabel = document.createTextNode("");
   const travelTime = document.createTextNode("");
   const travel = stat(travelLabel, travelTime);
+  let counter: Counter | null = null;
+  let helping = false;
   let items: ReturnType<typeof makeItems> | undefined;
   const goodPicture = (name: string): Node | null => {
     const item = itemNamed(name);
@@ -501,15 +506,33 @@ export function countryUi(root: HTMLElement, out: CountryOut): { draw(s: Shown):
       if (town.post && s.post && !s.post.riding && away === 0 && s.picked && "town" in s.picked) {
         const id = s.picked.town;
         const here = s.world.towns.find((t) => t.id === id);
-        if (here)
+        if (here) {
+          const at = s.market ?? null;
+          const plots = at === null ? 0 : out.plots(here);
+          const trade =
+            at !== null && shelf.signs && at < shopsAt(town.post.marks, plots)
+              ? { town: s.world.towns.indexOf(here), shop: at }
+              : null;
+          if (trade && helping) {
+            if (!counter || !sameSign(counter.sign, trade)) counter = makeCounter(trade, here);
+            else counter.sync();
+          }
           market = {
-            at: s.market ?? null,
+            at,
             stamp: s.stamp ?? null,
-            plots: s.market == null ? 0 : out.plots(here),
+            plots,
+            counter: trade && helping ? counter : null,
+            help: trade
+              ? (open) => {
+                  helping = open;
+                  out.market(at);
+                }
+              : null,
             visit: out.market,
             towns: s.world.towns,
             sent: s.post.sent,
           };
+        }
       }
       drawn = JSON.stringify([
         state.busy,
@@ -517,9 +540,15 @@ export function countryUi(root: HTMLElement, out: CountryOut): { draw(s: Shown):
         town.post && away === 0,
         market?.at,
         market?.plots,
+        !!market?.help,
+        market?.counter?.sign,
         market?.at != null && market.sent,
       ]);
     } else if (pick !== null || card?.lines.some((l) => typeof l !== "string")) drawn = JSON.stringify(card);
+    if (!market?.counter) {
+      counter = null;
+      helping = false;
+    }
     if (drawn === "" || drawn !== state.drawn) {
       const reading = body.querySelector(".c-orders[open]") && body.querySelector("h2")?.textContent === card?.title;
       const rows = card === null ? [] : cardBody(card, market);
@@ -538,11 +567,12 @@ export function countryUi(root: HTMLElement, out: CountryOut): { draw(s: Shown):
     // A claims or board response between down and up must not take Home out from under the pointer.
     // Replace actions only when their labels, destinations or enabled state actually change.
     const town = card?.town?.post ? card.town : null;
-    const actions = JSON.stringify([state.busy, card?.buttons, town?.homes]);
+    const actions = JSON.stringify([state.busy, card?.buttons, town?.homes, counter?.sign]);
     if (actions !== state.actions) {
       buttons.classList.toggle("c-journey", town !== null);
       const options = card?.buttons ?? [];
-      if (town) {
+      if (counter) buttons.replaceChildren(counter.reward, counter.hang);
+      else if (town) {
         // Going to a square and accepting its next letter have separate places. The free
         // side shows the trap and homes, including while the trap is on its way.
         const trips = options.filter((b) => !("hall" in b.does) && !b.off);

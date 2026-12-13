@@ -5,6 +5,7 @@ import { SqlClient, SqlSchema } from "effect/sql";
 
 import { LIVE_TABLE, moveSittings, seatedEither } from "../sittings/merge.ts";
 import { moveCompanies } from "../world/companies.ts";
+import { moveSigns } from "../world/keepers.ts";
 
 /** What a merge did with each game's state: moved over, kept beside the other's, or given up for it. */
 export type GameMoved = "moved" | "newer" | "older";
@@ -85,6 +86,7 @@ export const mergeInto = Effect.fnUntraced(function* (
   yield* moveSittings(sql, from, into);
   yield* moveItems(sql, from, into);
   yield* moveCompanies(sql, from, into);
+  yield* moveSigns(sql, from, into);
   yield* moveHome(sql, from, into, fromPlaced && games["works"] !== "older");
   yield* moveOutposts(sql, from, into, games["works"] === "moved" || games["works"] === "newer");
   yield* moveStood(sql, from, into, games["works"] === "moved" || games["works"] === "newer");

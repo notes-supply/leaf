@@ -54,6 +54,7 @@ import { drawHops, hop, SILL } from "./art/hops.ts";
 import type { Art } from "./art/index.ts";
 import { DEPOT as DEPOT_ART, lookOf } from "./art/machines.ts";
 import type { Sprite } from "./art/pal.ts";
+import { enamelSign, signTag } from "./art/signs.ts";
 import { depotOf, depotWears, notesOn } from "./art/spark.ts";
 import { aimBox, boxIn, drawnFrom, heldIn, inletsOn, markCovers, pointersOn } from "./big.ts";
 import { overYard, planOutlines } from "./borders.ts";
@@ -66,6 +67,7 @@ import {
   standSignposts,
   yardOnCountry,
 } from "./country-behind.ts";
+import { shelf } from "./country/signs.ts";
 import { drawPlan, drawPlanMarks, farStillGone } from "./far.ts";
 import { bits, rings, smoke, smokeTap } from "./fx.ts";
 import type { Box } from "./ground-source.ts";
@@ -89,7 +91,7 @@ import {
   plainFloor,
 } from "./made-ground.ts";
 import { boxCorners, corners, dashes, pixelRing } from "./marks.ts";
-import { neighboursIn, yoursIn } from "./neighbours.ts";
+import { neighboursIn, visitingSign, yoursIn } from "./neighbours.ts";
 import { origin } from "./origin.ts";
 import { eachPerson } from "./people.ts";
 import { picture, resizeSurface, stage } from "./picture.ts";
@@ -895,6 +897,8 @@ function flatLayer(f: Frame): void {
   }
 }
 
+const homeSign = () => (S.visiting ? visitingSign(S.visiting.id) : (shelf.signs?.hung ?? null));
+
 /** Everything that stands up, far to near; then what hops into the depot, the lines between pylons and the bits that fly. */
 /**
  * Lists what stands on a yard's land, far to near among everything else: its pieces, its depot with
@@ -939,6 +943,8 @@ function listYard(f: Frame, trunks: () => void): void {
     }
     // What it wears as it is now: its flywheel while it gives more than at first, its mast light on the beat.
     for (const [pic, x, z] of depotWears(era, w, S.t)) put(pic, dl + x, dt + z, dz + 0.1);
+    const sign = !era.house && (w === S.home ? homeSign() : stillNow.of?.d.sign);
+    if (sign) put(enamelSign(sign), dl + 14, dt + 16, dz + 0.2);
   }
   trunks();
   // A neighbour's still is drawn only on its site.
@@ -1273,7 +1279,7 @@ const yardsHeld: { n: number } = { n: 0 };
 function ownStill(w: Yard, art: Art): StillDrawn {
   let id = yardIds.get(w);
   if (id === undefined) yardIds.set(w, (id = ++yardsHeld.n));
-  const tag = `own:${id}:${w.rev}`;
+  const tag = `own:${id}:${w.rev}#${w === S.home ? signTag(homeSign()) : ""}`;
   const had = ownStills.get(w);
   if (had?.tag === tag) return had;
   const o = origin();

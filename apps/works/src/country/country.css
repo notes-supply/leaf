@@ -532,16 +532,61 @@ body.at-post .c-status .c-said {
 }
 @media (max-width: 760px) {
   /* Leave both rows of stamp names in view below the two rows of 44px buttons. */
-  .c-dock:has(.c-album) {
+  .c-dock:has(.c-album, .c-work) {
     max-height: 62%;
+    height: min(62%, calc(var(--u) * 260));
   }
-  .c-post:has(.c-album) {
+  .c-post:has(.c-album, .c-work) {
     gap: var(--k-row-gap);
   }
   .c-album {
     gap: var(--k-row-gap) var(--k-label-gap);
     padding-block: var(--k-row-gap);
   }
+}
+.c-work {
+  display: grid;
+  justify-items: center;
+  text-align: center;
+  gap: var(--k-row-gap);
+}
+.c-work canvas {
+  max-width: 100%;
+  height: auto !important;
+}
+.c-work > [role="status"] {
+  white-space: pre-wrap;
+  display: grid;
+  align-items: center;
+  min-height: 2lh;
+}
+.c-tools {
+  display: flex;
+  width: 100%;
+  gap: var(--k-row-gap);
+}
+.c-tools .k-btn.sm {
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 44px;
+  padding-inline: var(--u);
+  white-space: normal;
+  line-height: 1.1;
+}
+.c-reward strong {
+  display: block;
+  color: var(--k-gold);
+  margin-top: var(--k-label-gap);
+}
+.depot-signs {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(calc(var(--u) * 50), 1fr));
+  gap: var(--k-row-gap);
+}
+.depot-signs .k-btn.sm {
+  flex-direction: column;
+  white-space: normal;
+  padding-block: var(--k-row-gap);
 }
 .c-envelope {
   background: var(--k-mid);

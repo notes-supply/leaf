@@ -12,6 +12,7 @@ import {
   type Identity,
   isGuest,
   ItemBodyErrors,
+  KeeperBodyErrors,
   MuteBodyErrors,
   OutpostBodyErrors,
   PageErrorBodyErrors,
@@ -402,6 +403,10 @@ export const OutpostBodyErrorsLive = Layer.succeed(OutpostBodyErrors)(
       message: 'Send the outpost as { "site": <its id>, "price": <Coins shown> }',
     }),
   ),
+);
+
+export const KeeperBodyErrorsLive = Layer.succeed(KeeperBodyErrors)(
+  payloadError(new Invalid({ code: "invalid_job", message: "Send the job and its moves, or the choice of sign" })),
 );
 
 /** A post command whose body is not `{ "from", "to", "n", "action": "ride" | "deliver", "box" }` gets `invalid_post`. */

@@ -8,6 +8,7 @@ import { fileURLToPath } from "node:url";
 
 import type { WorldGround } from "@sequoia-leaf/country/world";
 import type { Site } from "@sequoia-leaf/world";
+import { marketStreet } from "@sequoia-leaf/world/market";
 import { readGrey } from "@sequoia-leaf/world/png";
 import { firstRegion, type Grown, joinRegions, readRegion, type RegionFile } from "@sequoia-leaf/world/regions";
 import { Context, Effect, Layer, Metric, Schema } from "effect";
@@ -78,6 +79,8 @@ export class WorldRegions extends Context.Service<
     readonly now: () => Country | null;
     /** A site of the world, while it is open. */
     readonly site: (id: number) => Sited | undefined;
+    /** Number of shop plots on a town's own ground, unchanged as regions grow. */
+    readonly marketPlots: (town: number) => number;
     /**
      * The ground a site's land is made from (`worldSiteGround`): its region's ground, heights and sites, and the site
      * set in that region's own tiles. Decoded when first asked; the first region's and the last few others' are kept.
@@ -132,7 +135,25 @@ export class WorldRegions extends Context.Service<
         for (const k of grounds.keys()) if (grounds.size > KEPT_GROUNDS && k !== 0) grounds.delete(k);
         return made;
       };
+      const streets = new Map<number, number>();
+      const marketPlots = (town: number): number => {
+        const kept = streets.get(town);
+        if (kept !== undefined) return kept;
+        const region = country?.regions.find(
+          ({ file: f }) => town >= f.from.towns && town < f.from.towns + f.towns.length,
+        );
+        if (!country || !region) return 0;
+        const {
+          at: [x0, y0],
+          size,
+        } = region.file;
+        const { ground } = groundOf(region, region.file.region);
+        const n = marketStreet(country.world, town, (x, y) => ground[(y - y0) * size + x - x0]).length;
+        streets.set(town, n);
+        return n;
+      };
       return WorldRegions.of({
+        marketPlots,
         now: () => country,
         site: (id) => country?.sited.get(id),
         ground: ({ site, region: n }) => {
