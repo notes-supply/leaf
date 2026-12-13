@@ -253,9 +253,11 @@ async function post(j: Journey): Promise<void> {
 async function cartPay(j: Journey): Promise<void> {
   const order = 'document.querySelector(".c-orders > summary")';
   await j.press("Order", order);
+  await j.until("the full order", 'document.querySelector(".c-orders[open] .c-goods")');
+  await j.input("wheel", 210, 715, 160);
   await j.until(
-    "20 goods paid before the order fills",
-    `document.querySelector('.c-orders[open] [data-cart-pay="20"]')`,
+    "the receipt for 20 goods is in view before the order fills",
+    centre(`document.querySelector('.c-orders[open] [data-cart-pay="20"]')`),
   );
   await j.picture("cart-pay");
   await j.press("Order", order);
