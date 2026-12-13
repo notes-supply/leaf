@@ -80,3 +80,16 @@ logged and tried again at the next look; members still have the reserve meanwhil
 Pages load the world by region: every region's file as the country opens (its places and ways, for rides, cards and
 the suggested home), and a region's pictures only once it comes into view, kept by the browser by tag. Past the regions
 made, a page draws the wild land from the world's seed and a haze that thickens away from the homes.
+
+## Outposts
+
+New outposts are taken behind a third switch, `WORLD_OUTPOSTS` (off by default; read as Leaf starts). Gates held are
+in `world_outposts` (`apps/api/src/world/outposts.ts`), one holder a gate, and `/v1/game/world` lists them for everyone.
+
+- **On**, a member whose yard stands on its home may take an outpost gate (`POST /v1/game/world/outposts`) as the
+  rules allow (`takeOutpost`: up to 3, after the commissions of tiers 6, 7 and 8). Its land is made in the land
+  worker's turn (`outpost`, waiting at most 2 s, else `not_laid` and nothing changes); `leaf_world_outpost_takes_total`
+  counts takes by result.
+- **Off**, a take is refused (`outposts_shut`). Every outpost held still shows, runs, and may be given up.
+- Before production: `bun apps/api/test/outposts-dry-run.ts <copy of the database>` reads every yard read-only and
+  says how many hold an outpost or read back otherwise (exit 1 on any).

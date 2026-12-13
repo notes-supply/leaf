@@ -64,8 +64,8 @@ export interface Writers {
 }
 
 export const writer = ({ sql, store, coins, ledger, kept, gifts }: Writers) => {
-  const unmoved = (player: PlayerId, at: number, { answers, against }: Done) =>
-    answers.length === 0
+  const unmoved = (player: PlayerId, at: number, { answers, entries, against }: Done) =>
+    answers.length === 0 && entries.length === 0
       ? Effect.succeed(true)
       : Effect.gen(function* () {
           if ((yield* coins.balance(player)) !== against.coins) return false;

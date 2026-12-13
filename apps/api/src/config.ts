@@ -87,6 +87,11 @@ export interface Settings {
    */
   readonly worldGrow: boolean;
   /**
+   * Whether new outposts may be taken while the world is open (`WORLD_OUTPOSTS`, off by default). Off, a take is refused
+   * (`outposts_shut`); every outpost held is shown, runs and may be given up as ever.
+   */
+  readonly worldOutposts: boolean;
+  /**
    * The most players Live holds at once, connected or in their grace; more are turned away
    * (`live_full`) until some go. Read as Leaf starts: a new number takes a restart.
    */
@@ -239,6 +244,7 @@ export const settings: Config.Config<Settings> = Config.all({
   gameLeafSpending: Config.Boolean("GAME_LEAF_SPENDING").pipe(Config.withDefault(false)),
   worldOpen: Config.Boolean("WORLD_OPEN").pipe(Config.withDefault(false)),
   worldGrow: Config.Boolean("WORLD_GROW").pipe(Config.withDefault(false)),
+  worldOutposts: Config.Boolean("WORLD_OUTPOSTS").pipe(Config.withDefault(false)),
   gzipPages: Config.Boolean("GZIP_PAGES").pipe(Config.withDefault(false)),
   liveMostPlayers: Config.schema(Schema.Int.check(Schema.isGreaterThan(0)), "LIVE_MOST_PLAYERS").pipe(
     Config.withDefault(LIVE_MOST_PLAYERS),
@@ -292,6 +298,7 @@ export const settings: Config.Config<Settings> = Config.all({
       gameLeafSpending: read.gameLeafSpending,
       worldOpen: read.worldOpen,
       worldGrow: read.worldGrow,
+      worldOutposts: read.worldOutposts,
       liveMostPlayers: read.liveMostPlayers,
       playWorkers: read.playWorkers,
       activity:

@@ -7,7 +7,7 @@ import { firstRegion, readRegion } from "@sequoia-leaf/world/regions";
 import { Effect, Layer } from "effect";
 import { RpcServer } from "effect/rpc";
 
-import { firstTaking, type Home, placing, relaid, siteIn } from "../world/land.ts";
+import { firstTaking, type Home, outpostLand, placing, relaid, siteIn } from "../world/land.ts";
 import { gatesAt, lostOf, takeRefusal } from "../world/relay-gate.ts";
 import { overWorker } from "./platform.ts";
 import { type RegionSent, Relaying } from "./relaying.ts";
@@ -25,8 +25,30 @@ const groundOf = (sent: typeof RegionSent.Type, size: number): WorldGround => ({
   sites: readGrey(sent.sites).bytes,
 });
 
+/** A home or outpost site of `regions` as the land maker reads it: its region's ground, the site set in its tiles. */
+const homeIn = (
+  regions: readonly (typeof RegionSent.Type)[],
+  { region, place }: { readonly region: number; readonly place: number },
+): Home | null => {
+  const sent = regions[region];
+  if (sent === undefined) return null;
+  const file = sent.first ? firstRegion(sent.text) : readRegion(sent.text);
+  const site = file.sites[place];
+  return site === undefined ? null : { ground: groundOf(sent, file.size), site: siteIn(site, file.at), place };
+};
+
 const handlers = Relaying.toLayer(
   Relaying.of({
+    // An outpost's land, for a take its player waits on: no rests.
+    Outpost: ({ regions, homes, kind, rich }) =>
+      Effect.sync(() => {
+        const started = performance.now();
+        const home = homes[0] === undefined ? null : homeIn(regions, homes[0]);
+        const laid =
+          home === null ? { refused: "no_room" as const, why: "No such outpost" } : outpostLand(home, { kind, rich });
+        const took = performance.now() - started;
+        return { laid, busy: took, took };
+      }),
     Lay: ({ kind, text, bodies, regions, homes, ways }) =>
       Effect.sync(() => {
         const started = performance.now();

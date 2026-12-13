@@ -14,6 +14,7 @@ import {
   holdsOn,
   homeRule,
   landOr,
+  outpostRule,
   ruleNeeds,
   suggestedHome,
   yardNeeds,
@@ -166,6 +167,28 @@ function laidOn(
   pace();
   if ("refused" in placed) return { refused: "not_placed", why: placed.refused };
   return { text: F.encode(placed.yard), record: { id, body }, returned: placed.returned ?? [] };
+}
+
+/** An outpost gate's land kind and seams' richness, as `gateSeams` says them, which the land maker reads. */
+export type OutpostLanding = {
+  readonly kind: Parameters<typeof outpostRule>[0];
+  readonly rich: Parameters<typeof outpostRule>[1];
+};
+
+/** An outpost gate's land, made by the outpost rule for what its gate holds (`gateSeams`, `outpostRule`), as a land record; or why not. */
+export function outpostLand(
+  home: Home,
+  { kind, rich }: OutpostLanding,
+  pace: () => void = still,
+):
+  | { readonly record: { readonly id: string; readonly body: string } }
+  | { readonly refused: "no_room"; readonly why: string } {
+  pace();
+  const parts = landOr(worldSiteGround(home.ground, home.site, home.place), outpostRule(kind, rich));
+  pace();
+  if ("refused" in parts) return { refused: "no_room", why: parts.refused };
+  const body = F.landText(parts);
+  return { record: { id: idOf(body), body } };
 }
 
 /** No rest between a land's steps: for the land made where nothing else waits on the thread (tools, tests). */

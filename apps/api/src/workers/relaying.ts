@@ -7,6 +7,9 @@ import { Rpc, RpcClient, RpcGroup } from "effect/rpc";
 import { landWorkers } from "./land.ts";
 import { pool } from "./platform.ts";
 
+/** The relayer's pool, made for each land: a worker started for it and stopped after, in the land turn. */
+const relayers = () => pool(new URL("./relayer.ts", import.meta.url), "land");
+
 /** A region of the world as it travels: its text and its pictures, each a PNG; `first` for the world's first region. */
 export const RegionSent = Schema.Struct({
   text: Schema.String,
@@ -55,7 +58,27 @@ export const Laid = Schema.Struct({
   took: Schema.Number,
 });
 
-export class Relaying extends RpcGroup.make(Rpc.make("Lay", { payload: Laying, success: Laid })) {}
+/** An outpost gate's land to make (`outpostLand`): its site as `homes`' one, its town's kind and its seams' richness (`gateSeams`). */
+export const OutpostLaying = Schema.Struct({
+  regions: Schema.Array(RegionSent),
+  homes: Schema.Array(HomeSent),
+  kind: Schema.Literals(["metropolis", "hills", "harbour", "wood-edge", "crossing", "open"]),
+  rich: Schema.Literals([20, 30, 40]),
+});
+
+export const OutpostLaid = Schema.Struct({
+  laid: Schema.Union([
+    Schema.Struct({ record: Schema.Struct({ id: Schema.String, body: Schema.String }) }),
+    Schema.Struct({ refused: Schema.Literals(["no_room", "not_laid"]), why: Schema.String }),
+  ]),
+  busy: Schema.Number,
+  took: Schema.Number,
+});
+
+export class Relaying extends RpcGroup.make(
+  Rpc.make("Lay", { payload: Laying, success: Laid }),
+  Rpc.make("Outpost", { payload: OutpostLaying, success: OutpostLaid }),
+) {}
 
 /** A yard laid on a home's land (`Laying`) in a worker started for it. */
 export const layInWorker = (laying: typeof Laying.Type) =>
@@ -64,7 +87,7 @@ export const layInWorker = (laying: typeof Laying.Type) =>
       const client = yield* RpcClient.make(Relaying);
       return yield* client.Lay(laying);
     }),
-  ).pipe(Effect.provide(pool(new URL("./relayer.ts", import.meta.url), "land")), landWorkers.run(laying.kind));
+  ).pipe(Effect.provide(relayers()), landWorkers.run(laying.kind));
 
 /** A region as Leaf holds it: its text and its pictures, each a PNG. */
 interface RegionHeld {
@@ -106,4 +129,24 @@ export const laidInWorker = (laying: typeof Laying.Type) =>
   layInWorker(laying).pipe(
     Effect.catchTag("TimeoutError", () => Effect.succeed(later)),
     Effect.catchCause((cause) => Effect.as(Effect.logError("A yard's land was not made in its worker", cause), later)),
+  );
+
+/**
+ * An outpost gate's land made in a worker started for it, in the land turn a take waits on (`landWorkers`); or, where
+ * the turn did not come or the worker failed, refused for now (`not_laid`): nothing changes, and a failure is logged.
+ */
+export const outpostLandInWorker = (laying: typeof OutpostLaying.Type) =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const client = yield* RpcClient.make(Relaying);
+      return yield* client.Outpost(laying);
+    }),
+  ).pipe(
+    Effect.provide(relayers()),
+    landWorkers.run("outpost"),
+    Effect.map((made) => made.laid),
+    Effect.catchTag("TimeoutError", () => Effect.succeed(later.laid)),
+    Effect.catchCause((cause) =>
+      Effect.as(Effect.logError("An outpost's land was not made in its worker", cause), later.laid),
+    ),
   );

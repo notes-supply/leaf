@@ -1,6 +1,6 @@
 import { Effect, Semaphore } from "effect";
 
-type Kind = "relay" | "house" | "take" | "grow";
+type Kind = "relay" | "house" | "take" | "outpost" | "grow";
 
 // One turn across all players and both kinds of pool. Even a single region's
 // pictures and the scratch space for a large yard take hundreds of MiB.
@@ -24,7 +24,7 @@ function landQueue() {
           const take = turn.takeScoped(1);
           yield* Effect.acquireUseRelease(
             Effect.sync(() => waiting++),
-            () => (kind === "take" ? Effect.timeout(take, "2 seconds") : take),
+            () => (kind === "take" || kind === "outpost" ? Effect.timeout(take, "2 seconds") : take),
             () => Effect.sync(() => waiting--),
           );
           yield* Effect.acquireRelease(

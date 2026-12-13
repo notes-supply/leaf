@@ -12,6 +12,7 @@ import {
   isGuest,
   ItemBodyErrors,
   MuteBodyErrors,
+  OutpostBodyErrors,
   PageErrorBodyErrors,
   PlayBodyErrors,
   Player,
@@ -385,6 +386,16 @@ export const PageErrorBodyErrorsLive = Layer.succeed(PageErrorBodyErrors)(
 /** A claim whose body is not `{ "site": <id> }` gets `invalid_site`. */
 export const ClaimBodyErrorsLive = Layer.succeed(ClaimBodyErrors)(
   payloadError(new Invalid({ code: "invalid_site", message: 'Send the site as { "site": <its id> }' })),
+);
+
+/** An outpost take whose body is not `{ "site": <id>, "price": <Coins> }` gets `invalid_outpost`. */
+export const OutpostBodyErrorsLive = Layer.succeed(OutpostBodyErrors)(
+  payloadError(
+    new Invalid({
+      code: "invalid_outpost",
+      message: 'Send the outpost as { "site": <its id>, "price": <Coins shown> }',
+    }),
+  ),
 );
 
 /** A ride whose body is not `{ "ride": { "from": {...}, "to": <node>, "ago": <seconds> } | null }` gets `invalid_ride`. */

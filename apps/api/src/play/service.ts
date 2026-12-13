@@ -1,5 +1,6 @@
 import {
   type Balances,
+  type CoinChange,
   COMMAND_ID,
   type Ctx,
   isLeaf,
@@ -66,9 +67,18 @@ interface Kept {
   copy: Copy | undefined;
 }
 
-/** A state set on another land (`place`): its text there and that land's record; or why not, said to the player. */
+/**
+ * A state set on another land (`place`): its text there and that land's record (none: no new land, as an outpost given
+ * up), the Coins the rules moved doing it (`coins`, an outpost's price), and `stays` where the state stands where it
+ * stood (an outpost taken or given up: no placing counted); or why not, said to the player.
+ */
 export type ToPlace =
-  | { readonly text: string; readonly record: { readonly id: string; readonly body: string } }
+  | {
+      readonly text: string;
+      readonly record?: { readonly id: string; readonly body: string };
+      readonly coins?: readonly CoinChange[];
+      readonly stays?: true;
+    }
   | { readonly refused: string; readonly why: string };
 /** What a placing came to: the state set on its land and written at `rev`, or why not. */
 export type Placed =
@@ -830,24 +840,47 @@ export class Play extends Context.Service<
               const bodies = yield* inSqlite(job, store.lands(played.needs(standing)));
               const placing = yield* to(standing, bodies);
               if ("refused" in placing) return refused(placing.refused, placing.why);
-              const { id, body } = placing.record;
-              const held = coded(job, () => played.read(placing.text, null, new Map([...bodies, [id, body]])));
+              const { record } = placing;
+              const lands = record === undefined ? bodies : new Map([...bodies, [record.id, record.body]]);
+              const held = coded(job, () => played.read(placing.text, null, lands));
               if (held === null) return refused("not_placed", "It does not read there");
+              // The Coins the rules moved, weighed and keyed as a batch's are: the write checks the purse has not moved since.
+              const born = copy.born ?? copy.at;
+              const changes = placing.coins ?? [];
+              const against =
+                changes.length === 0
+                  ? NOTHING_DONE.against
+                  : {
+                      coins: yield* inSqlite(job, coins.balance(player)),
+                      room: yield* inSqlite(job, coins.room(player, copy.at)),
+                      leaf: null,
+                    };
+              const amounts = payable(changes, against.coins, against.room);
+              if (amounts === null) return refused("not_enough_coins", "Not enough Coins");
+              const entries: CoinEntry[] = [];
+              for (const [n, change] of changes.entries()) {
+                const amount = amounts[n] ?? 0;
+                const key = coinKey(played.id, player, born, change.key);
+                if (amount === 0 || (yield* inSqlite(job, coins.posted(key)))) continue;
+                entries.push({ amount, reason: change.reason, game: played.id, key, free: change.free === true });
+              }
               const game = held.open(ctx);
               const text = coded(job, () => game.text());
               const leftAs = left(played, held, game, text, copy.text, given, player, guest, copy.at);
+              const counted = placing.stays === true ? 0 : 1;
               // Inside the write's transaction, after its rev is checked: the site held, the land kept, one more placing counted.
               const also = Effect.gen(function* () {
                 yield* hold;
-                yield* store.keepLand(id, body, copy.at);
-                yield* sql`UPDATE play_state SET placed = placed + 1 WHERE player_id = ${player} AND game = ${played.id}`.pipe(
-                  Effect.orDie,
-                );
+                if (record !== undefined) yield* store.keepLand(record.id, record.body, copy.at);
+                if (counted > 0)
+                  yield* sql`UPDATE play_state SET placed = placed + 1 WHERE player_id = ${player} AND game = ${played.id}`.pipe(
+                    Effect.orDie,
+                  );
               });
               const writing = { player, played, rev: copy.rev, made: copy.text, stood: copy.stood ?? null, guest };
               const written = yield* inSqlite(
                 job,
-                write({ ...writing, at: copy.at, left: leftAs, done: NOTHING_DONE }, also),
+                write({ ...writing, at: copy.at, left: leftAs, done: { ...NOTHING_DONE, against, entries } }, also),
               ).pipe(Effect.catchTag("Unheld", (unheld) => Effect.succeed(unheld)));
               if (written instanceof Unheld) return refused(written.code, written.why);
               // A yard made by this claim is born as it was written; its placings count this one.
@@ -856,8 +889,8 @@ export class Play extends Context.Service<
                 text,
                 held,
                 guest,
-                born: copy.born ?? copy.at,
-                placed: copy.placed + 1,
+                born,
+                placed: copy.placed + counted,
                 unsaved: false,
                 stood: leftAs.standing ?? copy.stood,
               });

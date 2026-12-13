@@ -130,13 +130,30 @@ export const WorldClaim = Schema.Struct({
   founder: Schema.optionalKey(Schema.Boolean),
 });
 
+/** An outpost gate to take: its site in `world.json`, and the price in Coins the page showed for it (`outpostPrice`). */
+export const OutpostBody = Schema.Struct({ site: Schema.Int, price: Schema.Int });
+
+/**
+ * The caller's outposts, in the order taken, each with since when it is held; the next one's price in Coins (null: no
+ * more may be taken, `OUTPOST_TIERS`); and whether new takes are open (`WORLD_OUTPOSTS`). Shut never hides one held.
+ */
+export const MyOutposts = Schema.Struct({
+  outposts: Schema.Array(Schema.Struct({ site: Schema.Int, since: Schema.Int })),
+  price: Schema.NullOr(Schema.Int),
+  open: Schema.Boolean,
+});
+
 /** Every claim on the world's home sites, by site, and the caller's own site (null for none). */
 // `placed`: the caller's yard stands on its site's land, so its home is not given up; `settled`: it holds a plot of
 // that land's own as well, so it does not move; `picked`: Leaf picked that home for the yard as it laid it again;
 // `returned`: the pieces the yard's new land could not hold where they stood, given back then.
 export const WorldShown = Schema.Struct({
   claims: Schema.Array(WorldClaim),
+  /** Every held outpost gate, by site, in a home claim's shape: one holder each, shown to everyone. */
+  outposts: Schema.Array(WorldClaim),
   mine: Schema.NullOr(Schema.Int),
+  /** The caller's own outposts (`MyOutposts`). */
+  my_outposts: MyOutposts,
   placed: Schema.Boolean,
   settled: Schema.Boolean,
   picked: Schema.Boolean,

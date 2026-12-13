@@ -149,6 +149,12 @@ export const worldGiveUps = seriesOf(
     incremental: true,
   }),
 );
+export const worldOutpostTakes = seriesOf(
+  Metric.counter("leaf_world_outpost_takes_total", {
+    description: "Takes of an outpost on the world, by result",
+    incremental: true,
+  }),
+);
 export const worldRides = seriesOf(
   Metric.counter("leaf_world_rides_total", { description: "Rides sent on the world, by result", incremental: true }),
 );
