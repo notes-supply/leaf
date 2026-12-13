@@ -57,6 +57,19 @@ describe("a cart stop", () => {
     expect(F.status(y, F.at(y, 3, 4))?.state).toBe("giving");
   });
 
+  test("counts every stop at the limit and beyond it", () => {
+    const y = yard();
+    const limit = y.open.stops;
+    const counted = () => y.kind.reduce((n, k) => (F.MOST[k] === "stops" ? n + 1 : n), 0);
+    y.kind.fill(F.STOP, 0, limit);
+    expect(counted()).toBe(limit);
+    expect(F.stops(y)).toBe(counted());
+    // A yard read back with an extra stop must still count it, even at the last tile.
+    y.kind[y.kind.length - 1] = F.STOP;
+    expect(counted()).toBe(limit + 1);
+    expect(F.stops(y)).toBe(counted());
+  });
+
   test("a yard may stand only as many as it has unlocked", () => {
     expect(give(yard(3), { do: "build", kind: "stop", x: 3, y: 4, dir: 0 })).toMatchObject({
       why: "The cart stop is not unlocked yet",

@@ -17,6 +17,7 @@ import { join } from "./lines.ts";
 import { isBig, pieceOf } from "./sizes.ts";
 import {
   ALL_ITEMS,
+  ALL_KINDS,
   CARRIES,
   FAST,
   FIXED,
@@ -294,8 +295,14 @@ export function clearCarrier(y: Yard, i: number): void {
   if (cleared) changed(y);
 }
 
+const STOP_KINDS = ALL_KINDS.filter((k) => MOST[k] === "stops");
+
 /** How many pieces stand that the yard's cart stops limit (`KindDef.most`). */
-export const stops = (y: Yard): number => y.kind.reduce((n, k) => (MOST[k] === "stops" ? n + 1 : n), 0);
+export function stops(y: Yard): number {
+  let n = 0;
+  for (const k of STOP_KINDS) for (let i = y.kind.indexOf(k); i >= 0; i = y.kind.indexOf(k, i + 1)) n++;
+  return n;
+}
 
 /** Whether tile `i` is a tunnel's far mouth. */
 const farMouthAt = (y: Yard, i: number): boolean => i >= 0 && SPANS[y.kind[i] ?? NONE] === 1 && (y.span[i] ?? 0) < 0;
