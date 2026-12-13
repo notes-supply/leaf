@@ -424,7 +424,7 @@ const feed: Ask = {
     const o = outpostOf();
     if (o === null) return { lines: [], show: null };
     const asks = stillAsked(o);
-    const road = onRoadTo(o.site);
+    const road = onRoadTo(S.home, o.site);
     // The plot being cleared, else the nearest for sale: its card has Clear it.
     const being = o.land.plots.find((p) => p.plot === o.clearing?.plot)?.name;
     const plot = landForSale(o).find((p) => being === undefined || p.name === being);

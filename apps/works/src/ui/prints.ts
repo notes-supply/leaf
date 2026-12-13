@@ -367,7 +367,7 @@ function standingPrint(i: number, k: Kind): StandingPrint {
     clocked: clockedPrint(i, k),
     ...sharesOn(i, k),
     // An outpost's house: what its clearing still asks for, and what the carts bring it.
-    ...(k === HOUSE ? { house: { asks: stillAsked(w), road: onRoadTo(w.site) } } : {}),
+    ...(k === HOUSE ? { house: { asks: stillAsked(w), road: onRoadTo(S.home, w.site) } } : {}),
     visiting: S.visiting !== null,
   };
 }
@@ -530,7 +530,7 @@ function clearingPrint(id: Plot): ClearingPrint | null {
     given: ALL_ITEMS.flatMap((k) => ((want[k] ?? 0) > 0 ? [[k, filled?.[k] ?? 0, want[k] ?? 0] as const] : [])),
     other: other?.name ?? null,
     cart: w.site !== null,
-    road: w.site !== null && state === "clearing" ? onRoadTo(w.site) : [],
+    road: w.site !== null && state === "clearing" ? onRoadTo(S.home, w.site) : [],
   };
 }
 
