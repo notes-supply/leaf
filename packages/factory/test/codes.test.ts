@@ -219,7 +219,7 @@ describe("a blueprint's code", () => {
     // A yard with no blueprints yet has no place to keep one.
     expect(paste(bare(2), 0, codeIn(wide, 0))).toEqual({
       refused: F.LOCKED,
-      why: "Blueprints are not unlocked yet",
+      why: expect.stringContaining("A drawing board"),
     });
   });
 
@@ -229,11 +229,11 @@ describe("a blueprint's code", () => {
     put(a, "sorter", 3, 2);
     must(a, { do: "saveBlueprint", slot: 0, tiles: F.within(a, 2, 2, 3, 2) });
     const b = bare(3, 2);
-    expect(F.locked(b.open, { build: F.SORTER })).toBe("The sorter is not unlocked yet");
+    expect(F.locked(b.open, { build: F.SORTER })).toContain("The sorter");
     must(b, { do: "pasteBlueprint", slot: 0, code: codeIn(a, 0) });
     expect(give(b, { do: "placeBlueprint", slot: 0, turns: 0, x: 2, y: 2 })).toEqual({
       refused: "cannot_place_blueprint",
-      why: "The sorter is not unlocked yet",
+      why: expect.stringContaining("The sorter"),
     });
   });
 

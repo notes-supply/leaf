@@ -75,7 +75,7 @@ describe("line grades in order", () => {
     const y = yardWith(["rollers", "wax", "gearedlines"]);
     const [x, z] = [y.land.depot[0] - 3, y.land.depot[1] - 3];
     const did = give(y, { do: "build", kind: "belt", x, y: z, dir: 0, grade: 5 });
-    expect(did).toMatchObject({ why: "A grade 5 belt is not unlocked yet" });
+    expect(did).toMatchObject({ why: expect.stringContaining("Brass rollers for the lines") });
     expect(y.kind[F.at(y, x, z)]).toBe(F.NONE);
   });
 });

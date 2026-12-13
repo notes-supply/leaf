@@ -147,8 +147,8 @@ export interface MachinePrint {
   readonly key: string | null;
   /** What it can make, of what is open. */
   readonly recipes: readonly Item[];
-  /** Whether the yard may build it. */
-  readonly open: boolean;
+  /** The goal that opens it, while the yard may not build it. */
+  readonly lock: string | null;
   /** How many the yard has to hand, free to place. */
   readonly spare: number;
   /** What the kind does a minute, in sentences (`numbers.ts`): none until the yard counts. */
@@ -483,7 +483,7 @@ function machineCard(art: Art, p: MachinePrint): Description {
   const rows: Row[] = pageOf(k)?.rows?.(p) ?? [];
   return {
     ...machineFace(art, p),
-    tag: p.open ? what : `${what} Not unlocked yet.`,
+    tag: p.lock ? `${what} ${p.lock}.` : what,
     blocks: [...spareBlocks(p), ...lines(p.numbers)],
     ...(FIXED[k] === 1 ? {} : { aside: amount("coin", p.price === 0 ? "free" : p.price) }),
     stats,

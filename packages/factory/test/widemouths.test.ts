@@ -214,12 +214,8 @@ describe("without wide mouths", () => {
     expect(F.turnable(y, 9, 5)).toBe(false);
     expect(give(y, { do: "turn", x: 9, y: 5, dir: 3 })).toMatchObject({ refused: "cannot_turn" });
     expect(F.pieceRefusal(y.open, { kind: F.TUNNEL, x: 5, y: 5, dir: 0, span: 3, first: 0 })).toBeNull();
-    expect(F.pieceRefusal(y.open, { kind: F.TUNNEL, x: 5, y: 5, dir: 0, span: 3, first: 1 })).toBe(
-      "Wide mouths are not unlocked yet",
-    );
-    expect(F.pieceRefusal(y.open, { kind: F.TUNNEL, x: 5, y: 5, dir: 0, span: 3, first: 2 })).toBe(
-      "Wide mouths are not unlocked yet",
-    );
+    expect(F.pieceRefusal(y.open, { kind: F.TUNNEL, x: 5, y: 5, dir: 0, span: 3, first: 1 })).toContain("Wide mouths");
+    expect(F.pieceRefusal(y.open, { kind: F.TUNNEL, x: 5, y: 5, dir: 0, span: 3, first: 2 })).toContain("Wide mouths");
   });
 });
 
@@ -560,17 +556,11 @@ describe("per-side tunnel mouth toggles (wide mouths)", () => {
     const y = line({ research: NARROW, tier: 5 });
     expect(give(y, { do: "mouth", x: 5, y: 5, dir: 0, open: true })).toMatchObject({
       refused: F.LOCKED,
-      why: "Wide mouths are not unlocked yet",
+      why: expect.stringContaining("Wide mouths"),
     });
-    expect(F.pieceRefusal(y.open, { kind: F.TUNNEL, x: 5, y: 5, dir: 0, span: 3, shut: 2 })).toBe(
-      "Wide mouths are not unlocked yet",
-    );
-    expect(F.pieceRefusal(y.open, { kind: F.TUNNEL, x: 5, y: 5, dir: 0, span: 3, ins: 1 })).toBe(
-      "Wide mouths are not unlocked yet",
-    );
-    expect(F.pieceRefusal(y.open, { kind: F.TUNNEL, x: 5, y: 5, dir: 0, span: 3, ins: 2 })).toBe(
-      "Wide mouths are not unlocked yet",
-    );
+    expect(F.pieceRefusal(y.open, { kind: F.TUNNEL, x: 5, y: 5, dir: 0, span: 3, shut: 2 })).toContain("Wide mouths");
+    expect(F.pieceRefusal(y.open, { kind: F.TUNNEL, x: 5, y: 5, dir: 0, span: 3, ins: 1 })).toContain("Wide mouths");
+    expect(F.pieceRefusal(y.open, { kind: F.TUNNEL, x: 5, y: 5, dir: 0, span: 3, ins: 2 })).toContain("Wide mouths");
   });
 
   test("refuses hood and active output side on a far mouth, and turning onto a shut side un-shuts it cleanly (Undo restores both)", () => {

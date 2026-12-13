@@ -79,7 +79,7 @@ describe("a staged yard", () => {
     expect([y.kind[split], y.first[split], F.locked(y.open, { first: true })]).toEqual([
       F.SPLITTER,
       0,
-      "Putting a way first is not unlocked yet",
+      expect.stringContaining("Flags for the splitters"),
     ]);
     // Both its open ways lead somewhere, and both have had something.
     expect([F.takes(y, F.at(y, ...xy(1, -5)), split), F.takes(y, F.at(y, ...xy(2, -4)), split)]).toEqual([true, true]);

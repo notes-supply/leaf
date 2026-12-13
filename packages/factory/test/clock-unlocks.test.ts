@@ -34,7 +34,7 @@ describe("the clock's unlocks", () => {
     expect(F.build(y, F.BENCH, 20, 10, 0, Infinity).ok).toBe(true);
     const i = F.at(y, 20, 10);
     expect(clocked(y, i, 1, 2)).toBe("done");
-    expect(clocked(y, i, 3, 2)).toBe("Clocks above 100% are not unlocked yet");
+    expect(clocked(y, i, 3, 2)).toContain("Overclocking");
     expect(says("drawing")).toContain(
       "Clock 1% to 100%: A machine, gatherer or burner can run slower, set on its card. At half its pace it draws 40% of the power.",
     );

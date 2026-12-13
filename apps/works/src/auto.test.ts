@@ -191,7 +191,7 @@ describe("a page with the switch on", () => {
     // The page's own hand-over, marked, is refused on the page's copy before it is sent.
     const [second = -1] = ready(S.world);
     expect(doNow(handOverAct(second, true))).toEqual(
-      expect.objectContaining({ refused: "locked", why: "Handing orders over automatically is not unlocked yet" }),
+      expect.objectContaining({ refused: "locked", why: expect.stringContaining("The order clerk") }),
     );
     expect(onBy(AUTO.gap)).toBeNull();
     expect([differences(), check(S.world)]).toEqual([0, check(fake.leaf.yard)]);

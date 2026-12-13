@@ -234,8 +234,8 @@ describe("setting a clock", () => {
       const did = give(y, { do: "clock", tiles: [i], n, d });
       return "refused" in did ? did.why : "done";
     };
-    expect(tries(1, 2)).toBe("Clocks below 100% are not unlocked yet");
-    expect(tries(3, 2)).toBe("Clocks above 100% are not unlocked yet");
+    expect(tries(1, 2)).toContain("A drawing board");
+    expect(tries(3, 2)).toContain("Overclocking");
     y.open = { ...y.open, underclock: true, overclock: true };
     expect(tries(3, 2)).toBe("That uses 1 overclock slot. The yard has 0 free");
     expect(F.readCommand({ tick: 0, do: "clock", tiles: [i], n: 1, d: 101 })).toBeNull();
@@ -315,7 +315,7 @@ describe("setting a clock", () => {
           { n: 3, d: 2 },
         ],
       ),
-    ).toBe("Clocks above 100% are not unlocked yet");
+    ).toContain("Overclocking");
     y.open = { ...y.open, overclock: true, underclock: false };
     expect(
       tries(
@@ -325,7 +325,7 @@ describe("setting a clock", () => {
           { n: 3, d: 2 },
         ],
       ),
-    ).toBe("Clocks below 100% are not unlocked yet");
+    ).toContain("A drawing board");
     y.open = { ...y.open, underclock: true };
     expect(clocks()).toEqual([
       { n: 3, d: 5 },

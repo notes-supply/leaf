@@ -100,7 +100,7 @@ describe("the scrap smelter's tables", () => {
     ]);
     // Before the breaker is known, copper's lock says so, as it always has.
     const y = F.create({ seed: 1, tier: 5 });
-    expect(F.locked(y.open, { make: COPPER })).toBe("The breaker is not unlocked yet");
+    expect(F.locked(y.open, { make: COPPER })).toContain("The breaker");
     for (const n of [COPPER, INGOT, SLAG]) {
       const last = F.makersOf(n).at(-1);
       const beside = last !== undefined && F.besideOf(n).includes(last);
