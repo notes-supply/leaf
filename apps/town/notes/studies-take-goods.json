@@ -1,0 +1,10 @@
+{
+  "id": "studies-take-goods",
+  "at": "2026-12-13T17:06Z",
+  "title": "studies take anything now",
+  "lines": [
+    "new switch on a Study's card: Takes goods. press it and any goods belted in count toward research at their worth.",
+    "a Study that is switched off works as before, folios one at a time. folios are worth 3 to 76, so they are still the efficient way.",
+    "things worth nothing, like slag and pitch, are still refused."
+  ]
+}
