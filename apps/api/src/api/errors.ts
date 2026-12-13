@@ -103,7 +103,7 @@ export class WorldMissing extends Schema.Error<WorldMissing>("WorldMissing")(
 // `settled`: the claimant's yard holds a plot of its site's own land, so it neither moves nor gives its home up;
 // `too_small`: the site cannot hold every plot the yard holds; `not_placed`: the rules would not set the yard there.
 export class ClaimRefused extends Schema.Error<ClaimRefused>("ClaimRefused")(
-  answer("taken", "gone", "outpost", "settled", "too_small", "no_room", "not_placed"),
+  answer("taken", "gone", "outpost", "settled", "too_small", "no_room", "not_placed", "not_laid"),
   { httpApiStatus: 409 },
 ) {}
 

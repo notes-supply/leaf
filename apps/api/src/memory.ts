@@ -7,6 +7,7 @@ import { Clock, Context, Effect, Layer, Metric } from "effect";
 import { readOnAsk } from "./metrics.ts";
 import type { Copies } from "./play/copies.ts";
 import type { Copy, Lane } from "./play/lanes.ts";
+import { landWorkers } from "./workers/land.ts";
 
 const MiB = 1024 * 1024;
 const COLLECT_AT = 768 * MiB;
@@ -129,6 +130,7 @@ export class Tripwire {
       },
       ...counts,
       rooms: this.rooms?.() ?? 0,
+      land: landWorkers.status(),
       jobs,
       omitted: Math.max(0, (counts?.lanes ?? 0) - jobs.length),
       routes: this.#routes.slice(),

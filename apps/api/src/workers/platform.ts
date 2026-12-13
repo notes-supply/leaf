@@ -14,6 +14,7 @@ export const READY_WITHIN_MS = 5000;
 interface Heard {
   readonly said: unknown[];
   ready: boolean;
+  waitForClose?: boolean;
   stopped: { readonly message: string; readonly cause: unknown } | null;
   readonly closed: Deferred.Deferred<void>;
   tell: ((data: unknown) => void) | null;
@@ -88,7 +89,9 @@ const platform = Worker.makePlatform<globalThis.Worker>()({
       Effect.timeout(STOPPING_MS),
       Effect.catchCause(() => Effect.sync(() => worker.terminate())),
     );
-    return Effect.as(Scope.addFinalizer(scope, stop), worker);
+    // terminate() only asks Bun to stop. Keep the land turn until even a failed worker has closed.
+    const stopped = heard.waitForClose ? Effect.andThen(stop, Deferred.await(heard.closed)) : stop;
+    return Effect.as(Scope.addFinalizer(scope, stopped), worker);
   },
   listen: ({ deferred, emit, port, scope }) =>
     Scope.addFinalizer(
@@ -101,14 +104,14 @@ const platform = Worker.makePlatform<globalThis.Worker>()({
     ),
 });
 
-export const pool = (entry: URL, size: number) =>
-  RpcClient.layerProtocolWorker({ size, concurrency: 1 }).pipe(
+export const pool = (entry: URL, size: number | "land") =>
+  RpcClient.layerProtocolWorker({ size: size === "land" ? 1 : size, concurrency: 1 }).pipe(
     Layer.provide(
       Layer.merge(
         Layer.succeed(Worker.WorkerPlatform)(platform),
         Worker.layerSpawner(() => {
           const worker = new globalThis.Worker(entry);
-          hear(worker);
+          hear(worker).waitForClose = size === "land";
           return worker;
         }),
       ),

@@ -1,0 +1,9 @@
+{
+  "id": "works-moving-together",
+  "at": "2026-12-13T05:47Z",
+  "title": "moving big yards in The Works",
+  "lines": [
+    "in testing, moving several big yards at once could use up almost all of Leaf's memory. we haven't seen that happen on the live server.",
+    "Leaf now makes room for one big yard at a time. if the wait gets too long, your yard stays where it is and you can try again."
+  ]
+}

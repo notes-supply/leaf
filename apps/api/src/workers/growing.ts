@@ -3,6 +3,7 @@
 import { Effect, Schema } from "effect";
 import { Rpc, RpcClient, RpcGroup } from "effect/rpc";
 
+import { landWorkers } from "./land.ts";
 import { pool } from "./platform.ts";
 
 /** A region's files as they travel: its text and its pictures, each a PNG. */
@@ -33,4 +34,4 @@ export const growInWorker = (seed: number, made: readonly (typeof RegionFiles.Ty
       const client = yield* RpcClient.make(Growing);
       return yield* client.Grow({ seed, made });
     }),
-  ).pipe(Effect.provide(pool(new URL("./grower.ts", import.meta.url), 1)));
+  ).pipe(Effect.provide(pool(new URL("./grower.ts", import.meta.url), "land")), landWorkers.run("grow"));

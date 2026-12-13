@@ -4,6 +4,7 @@
 import { Effect, Schema } from "effect";
 import { Rpc, RpcClient, RpcGroup } from "effect/rpc";
 
+import { landWorkers } from "./land.ts";
 import { pool } from "./platform.ts";
 
 /** A region of the world as it travels: its text and its pictures, each a PNG; `first` for the world's first region. */
@@ -63,7 +64,7 @@ export const layInWorker = (laying: typeof Laying.Type) =>
       const client = yield* RpcClient.make(Relaying);
       return yield* client.Lay(laying);
     }),
-  ).pipe(Effect.provide(pool(new URL("./relayer.ts", import.meta.url), 1)));
+  ).pipe(Effect.provide(pool(new URL("./relayer.ts", import.meta.url), "land")), landWorkers.run(laying.kind));
 
 /** A region as Leaf holds it: its text and its pictures, each a PNG. */
 interface RegionHeld {
@@ -91,17 +92,18 @@ export function homesSent(
   return { regions, homes };
 }
 
-/** The yard laid in a worker (`layInWorker`), or, where the worker failed, refused for now: nothing changes, and it is logged. */
+const later = {
+  laid: { refused: "not_laid", why: "Leaf could not make that land just now. Try again." },
+  home: null,
+  held: [],
+  said: [],
+  busy: 0,
+  took: 0,
+} as const;
+
+/** A full queue is an ordinary refusal. A worker failure also leaves the yard alone, and is logged. */
 export const laidInWorker = (laying: typeof Laying.Type) =>
   layInWorker(laying).pipe(
-    Effect.catchCause((cause) =>
-      Effect.as(Effect.logError("A yard's land was not made in its worker", cause), {
-        laid: { refused: "not_laid", why: "Leaf could not make that land just now. Try again." },
-        home: null,
-        held: [],
-        said: [],
-        busy: 0,
-        took: 0,
-      } as const),
-    ),
+    Effect.catchTag("TimeoutError", () => Effect.succeed(later)),
+    Effect.catchCause((cause) => Effect.as(Effect.logError("A yard's land was not made in its worker", cause), later)),
   );
