@@ -182,8 +182,8 @@ load takes nothing more, and gives nothing while an earlier load is aboard anoth
 on another land takes its routes with it (`placeOn`'s `lengths`). Every queue is a ring made with the route
 (`kinds/rings.ts`, which the docks share), so a tick moves things and makes nothing, and the order
 things came in is kept to the cart dock's belt. Taking up a dock ends its route (`endedRoutes`).
-More carts cost Coins (`buyCart`, `cartPrice`), and a player has at most four routes for each
-outpost (`ROUTES_EACH`). A state with routes is kept as version 22 (`ROUTES`).
+More carts cost Coins (`buyCart`, `cartPrice`), and a player has at most eight routes between their
+yards for each outpost (`ROUTES_EACH`, a measured bound on the server's work). A state with routes is kept as version 22 (`ROUTES`).
 
 The yards tick together on the home's clock (`step`): the clock moves once, then the home does its
 tick, then each outpost in the order it was taken, so a state is the same whoever runs it. A state

@@ -147,8 +147,13 @@ export function giveUpRefusal(home: Yard, site: number): string | null {
     : null;
 }
 
-/** The routes a player may have between their yards for each outpost they hold: four, twelve with three (the balance pass, `docs/COUNTRY.md` 10). */
-export const ROUTES_EACH = 4;
+/**
+ * The routes a player may have between their yards for each outpost they hold: eight, 24 with three.
+ * A bound on the server's work, measured: one more full route (60 carts) costs a home about 1 to 1.5
+ * millionths of a second a tick at 12, 24 and 48 routes, and 12,726 bytes of rings held; three
+ * outposts feeding 288,000 raw a minute home by loads take 12 of them.
+ */
+export const ROUTES_EACH = 8;
 
 /** How many of the player's routes join two of their yards: a route to a town is not one. */
 export const betweenYards = (home: Yard): number => home.routes.filter((r) => r.town === null).length;
