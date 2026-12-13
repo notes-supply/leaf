@@ -14,7 +14,7 @@ import { coins } from "../yard.ts";
 import { placeFeed } from "./feed-place.ts";
 import { head, leaves, some, unlocks } from "./goal.ts";
 import { $, button, pic, wantWords } from "./parts.ts";
-import { gives, nextUp, nextWords } from "./standing.ts";
+import { gives, nextUp, nextWords, savingPlans } from "./standing.ts";
 
 let bar: PurseBar | null = null;
 
@@ -130,6 +130,7 @@ export function goalNotice(done: Goal, next: Goal | null): void {
     body: () => [
       head(done, info.pay > 0 ? amount("coin", `+${whole(info.pay)}`) : null),
       ...some(unlocks(done, rewards), leaves(done)).map((l) => l.node),
+      ...(rewards.some((u) => u.is === "blueprints") ? [el("p", "k-read", { text: savingPlans() })] : []),
       el("div", "k-say", {}, el("b", "", { text: heading }), step),
     ],
   });

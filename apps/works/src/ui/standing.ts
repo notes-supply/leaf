@@ -36,6 +36,16 @@ export const tierOpen = (): boolean => S.world.open.tier >= 1 && S.visiting === 
 /** Whether research has a screen: once the yard may build a Study, and not in somebody else's yard. */
 export const researchOpen = (): boolean => locked(S.world.open, { build: STUDYING }) === null && S.visiting === null;
 
+/** A plan chest can be studied before the optional project that gives the Select tool. */
+export function savingPlans(): string {
+  if (locked(S.world.open, { use: "select" }) !== null) {
+    const goal = ALL_GOALS.find((g) => unlockedBy(g, S.world.land).some((u) => u.is === "tool" && u.tool === "select"));
+    const project = goal === undefined ? undefined : GOALS[goal];
+    if (project) return `To save a blueprint, unlock Select with ${project.title} in Tier ${project.tier}.`;
+  }
+  return "Choose Select, drag over the pieces and press Save.";
+}
+
 /** The projects and commissions of the tiers open, in their order. */
 export const nodesOpen = (): Goal[] =>
   ALL_GOALS.filter((g) => {
