@@ -545,6 +545,32 @@ const cornerPlan: Plan = (_w, shot) => [
   shot("map"),
 ];
 
+/** Where the stage put Tester's dock that sends stone to Saltby (`stage-orders.ts`), once staged. */
+const sending: { dock: { x: number; y: number } | null } = { dock: null };
+
+/**
+ * Tester at home, two loading docks sending to Saltby whose order three neighbours have given toward
+ * (`stage-orders.ts`): the mouse moved onto the dock that sends stone and pressed, and its route's card: the order's
+ * wants, what Tester gave of the most they may, their share so far and at most.
+ */
+const routePlan: Plan = (_w, shot) => {
+  const dock = sending.dock;
+  if (dock === null) throw new Error("no dock staged");
+  const at = `worksYardTileAt(${dock.x}, ${dock.y})`;
+  return [
+    pressExactly("Back to work"),
+    does("worksTownCard(-1)"),
+    wait(300),
+    does(at),
+    wait(800),
+    ["hoverAt", at],
+    wait(400),
+    ["tapAt", at],
+    wait(2_500),
+    shot("route-card"),
+  ];
+};
+
 /** A tile the page keeps as `window.__s.<which>[0]`, brought to the middle of the view (clear of a phone's bars), and where it lies on the screen. */
 const seamTile = (which: "seams" | "beds" | "forSale"): string =>
   `(() => { const t = window.__s.${which}[0]; return worksYardTileAt(t.x, t.y); })()`;
@@ -877,6 +903,21 @@ if (stagings.has("corner"))
     await stage(base, "works", [{ text: TESTER }]);
     await takeHome(base);
     await stage(base, "town", [{ coins: 1_000_000 }]);
+  });
+if (stagings.has("route"))
+  await shoot(site, "route", routePlan, async (base) => {
+    await stage(base, "works", [{ text: TESTER }]);
+    await takeHome(base);
+    await stage(base, "town", [{ coins: 1_000_000 }]);
+    for (const other of OTHERS.slice(0, 4)) {
+      await stage(base, "works", [{ text: F.encode(OTHER_YARD) }], other.name);
+      await takeHome(base, other.name);
+    }
+    const said = await stage(base, "orders", []);
+    if (!isRecord(said) || !isRecord(said.stone)) throw new Error(`no dock sending: ${JSON.stringify(said)}`);
+    const { x, y } = said.stone;
+    if (typeof x !== "number" || typeof y !== "number") throw new Error("no dock tile");
+    sending.dock = { x, y };
   });
 if (stagings.has("holding"))
   await shoot(site, "holding", holding(near, held), async (base) => {
