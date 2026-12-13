@@ -7,7 +7,7 @@
  * south-east. A bush's row is read from the four tiles round its foot (`Row`): how near the side the row bounds each
  * is (1 on it, a half beside it, else 0) and which may hold a bush. The bushes are placed on the CPU, a cell at a time
  * near the line (`placeBushes`); the card draws each as an instance, shades first, then the bushes in the cells' order
- * (a later one in front), so a pixel with no bush on it costs nothing; the CPU floor (`YardBushes`) the same bushes.
+ * (a later one in front), so a pixel with no bush on it costs nothing; the CPU floor (`paintHedge`) the same bushes.
  */
 
 import { type Land, NONE } from "@sequoia-leaf/factory";
@@ -17,7 +17,7 @@ import { SIZE } from "@sequoia-leaf/world";
 
 import { DEEP } from "../art/pal.ts";
 import { WOODS } from "../art/woods.ts";
-import type { Cleared } from "../ground-source.ts";
+import type { Box, Cleared } from "../ground-source.ts";
 import type { Camera } from "./camera.ts";
 import { storage } from "./storage.ts";
 
@@ -96,6 +96,13 @@ export const PLACED = 6;
  * it. A bush stands on open ground within a tile and a bit of the line, so no other cell holds one.
  */
 export function placeBushes(x0: number, y0: number, x1: number, y1: number, row: Row): Float32Array {
+  const out: number[] = [];
+  eachBush(x0, y0, x1, y1, row, (b) => out.push(b.cx, b.cy, b.mx, b.my, b.rr, b.tree ? 1 : 0));
+  return Float32Array.from(out);
+}
+
+/** Keep the CPU floor's full precision until painting. Only the card rounds the positions to floats. */
+function eachBush(x0: number, y0: number, x1: number, y1: number, row: Row, put: (b: Bush) => void): void {
   const [cx0, cy0, cx1, cy1] = [
     Math.floor(x0 / CELL) - REACH,
     Math.floor(y0 / CELL) - REACH,
@@ -112,15 +119,13 @@ export function placeBushes(x0: number, y0: number, x1: number, y1: number, row:
         for (let dy = -1; dy <= 1; dy++)
           for (let dx = -1; dx <= 1; dx++)
             if (tx + dx >= 0 && ty + dy >= 0 && tx + dx < tw && ty + dy < th) near[(ty + dy) * tw + tx + dx] = 1;
-  const out: number[] = [];
   for (let cy = cy0; cy <= cy1; cy++)
     for (let cx = cx0; cx <= cx1; cx++) {
       const [tx, ty] = [Math.floor(cx / per), Math.floor(cy / per)];
       if (near[(ty - ty0) * tw + tx - tx0] !== 1 || row.sideAt(tx, ty) === 1) continue;
       const b = bushOf(cx, cy, row);
-      if (b) out.push(b.cx, b.cy, b.mx, b.my, b.rr, b.tree ? 1 : 0);
+      if (b) put(b);
     }
-  return Float32Array.from(out);
 }
 
 /** How many buffers the bushes are sent to by turns: more than the tiles a frame makes, so none the card may still be reading is written. */
@@ -375,13 +380,12 @@ function bushColour(b: Bush, x: number, y: number): string | null {
   return null;
 }
 
-/** These two maps cover the entire land. A zoom can ask for hundreds of parts of the
+/** This map covers the entire land. A zoom can ask for hundreds of parts of the
  * same floor at once. Keep only the last clearing, never the lane or individual bushes. */
 interface Hedge {
   readonly cleared: boolean[];
   readonly outside: boolean;
   readonly near: Uint8Array;
-  readonly reach: Uint8Array;
 }
 const hedges = new WeakMap<Land, Hedge>();
 
@@ -393,54 +397,46 @@ function hedgeOf(land: Land, cleared: Cleared): Hedge {
   if (last && last.outside === outside && last.cleared.every((was, i) => was === cleared(i))) return last;
   const mask = land.plots.map((p) => cleared(p.plot));
   const near = nearCleared(land, (plot) => (plot === NONE ? outside : mask[plot] === true));
-  const next = { cleared: mask, outside, near, reach: within(near, land.w, land.h, 4) };
+  const next = { cleared: mask, outside, near };
   hedges.set(land, next);
   return next;
 }
 
-/** The bushes of a yard's land on its site, made as they are first asked for, by cell. */
-export class YardBushes {
-  readonly #cells = new Map<number, Bush | null>();
-  readonly #row: Row;
-  /** By tile: whether cleared ground is within 4 tiles, so a bush can reach it at all. */
-  readonly #near: Uint8Array;
-  readonly #w: number;
-  readonly #h: number;
-
-  constructor(land: Land, cleared: Cleared, lane?: Uint8Array) {
-    const { near, reach } = hedgeOf(land, cleared);
-    [this.#w, this.#h] = [land.w, land.h];
-    this.#near = reach;
-    this.#row = yardRow(land, near, lane);
-  }
-
-  #bush(ccx: number, ccy: number): Bush | null {
-    const key = ccy * 65536 + ccx;
-    let b = this.#cells.get(key);
-    if (b === undefined) this.#cells.set(key, (b = bushOf(ccx, ccy, this.#row)));
-    return b;
-  }
-
-  /**
-   * Art pixel (`x`, `y`) of a floor whose pixel there is `under` (ABGR; 0 where the country shows): as the card lays
-   * the bushes over it, the shades of all that reach it, then the last bush in the cells' order that covers it.
-   */
-  over(x: number, y: number, under: number): number {
-    const [tx, ty] = [Math.floor(x / 16), Math.floor(y / 16)];
-    if (tx < 0 || ty < 0 || tx >= this.#w || ty >= this.#h || this.#near[ty * this.#w + tx] === 0) return under;
-    const [cellX, cellY] = [Math.floor(x / CELL), Math.floor(y / CELL)];
-    let col: string | null = null;
-    let shades = 0;
-    for (let dy = -REACH; dy <= REACH; dy++)
-      for (let dx = -REACH; dx <= REACH; dx++) {
-        const b = this.#bush(cellX + dx, cellY + dy);
-        if (b === null) continue;
-        if (Math.hypot(x + 0.5 - b.mx - 2, y + 0.5 - b.my - 2) < b.rr) shades++;
-        col = bushColour(b, x, y) ?? col;
-      }
-    if (col !== null) return packHex(col);
-    return shades === 0 ? under : shaded(under, shades);
-  }
+/** Shade the floor, then lay the crowns in cell order. Visit only the pixels each bush
+ * can touch, including those of bushes rooted across the edge of this part. */
+export function paintHedge(
+  land: Land,
+  cleared: Cleared,
+  lane: Uint8Array | undefined,
+  box: Box,
+  px: Uint32Array,
+  pack: (colour: string) => number,
+): void {
+  const row = yardRow(land, hedgeOf(land, cleared).near, lane);
+  const bushes: Bush[] = [];
+  eachBush(box.x, box.y, box.x + box.w, box.y + box.h, row, (b) => bushes.push(b));
+  for (const shade of [true, false])
+    for (const b of bushes) {
+      const shift = shade ? 2 : 0;
+      const x0 = Math.max(box.x, 0, Math.floor(b.mx + shift - b.rr));
+      const x1 = Math.min(box.x + box.w, land.w * 16, Math.ceil(b.mx + shift + b.rr));
+      const y0 = Math.max(box.y, 0, Math.floor(b.my + shift - b.rr));
+      const y1 = Math.min(
+        box.y + box.h,
+        land.h * 16,
+        Math.ceil(shade ? b.my + shift + b.rr : Math.max(b.my + b.rr, b.cy + 1)),
+      );
+      for (let y = y0; y < y1; y++)
+        for (let x = x0; x < x1; x++) {
+          const i = (y - box.y) * box.w + x - box.x;
+          if (shade) {
+            if (Math.hypot(x + 0.5 - b.mx - 2, y + 0.5 - b.my - 2) < b.rr) px[i] = shaded(px[i] ?? 0);
+          } else {
+            const col = bushColour(b, x, y);
+            if (col !== null) px[i] = pack(col);
+          }
+        }
+    }
 }
 
 /** A yard's tiles for its rows (`nearCleared`'s `near`): a bush on dry ground it has not cleared, and none on its lane (`lane`, by tile), which goes through the hedge. */
@@ -456,43 +452,14 @@ export function yardRow(land: Land, near: Uint8Array, lane?: Uint8Array): Row {
   };
 }
 
-/** A colour as the CPU floor packs it (ABGR). */
-const packHex = (hex: string): number => {
-  const [r, g, b] = [1, 3, 5].map((i) => Number.parseInt(hex.slice(i, i + 2), 16));
-  return (0xff000000 | ((b ?? 0) << 16) | ((g ?? 0) << 8) | (r ?? 0)) >>> 0;
-};
-/** A pixel (ABGR) with `n` shades laid over it, as the card blends each: black at `SHADE_ALPHA` over what is there. */
-function shaded(px: number, n: number): number {
+/** One shade over a pixel (ABGR), rounded at each pass as the card blends it. */
+function shaded(px: number): number {
   const keep = 1 - Math.round(SHADE_ALPHA * 255) / 255;
-  let [r, g, b, a] = [px & 255, (px >>> 8) & 255, (px >>> 16) & 255, px >>> 24];
-  for (let k = 0; k < n; k++) {
-    r = Math.round(r * keep);
-    g = Math.round(g * keep);
-    b = Math.round(b * keep);
-    a = Math.round(SHADE_ALPHA * 255 + a * keep);
-  }
+  const r = Math.round((px & 255) * keep);
+  const g = Math.round(((px >>> 8) & 255) * keep);
+  const b = Math.round(((px >>> 16) & 255) * keep);
+  const a = Math.round(SHADE_ALPHA * 255 + (px >>> 24) * keep);
   return ((a << 24) | (b << 16) | (g << 8) | r) >>> 0;
-}
-
-/** By tile: 1 where any of `near` is not 0 within `k` tiles across and down. */
-function within(near: Uint8Array, w: number, h: number, k: number): Uint8Array {
-  const across = new Uint8Array(w * h);
-  for (let y = 0; y < h; y++)
-    for (let x = 0; x < w; x++)
-      for (let d = -k; d <= k; d++)
-        if (x + d >= 0 && x + d < w && (near[y * w + x + d] ?? 0) > 0) {
-          across[y * w + x] = 1;
-          break;
-        }
-  const out = new Uint8Array(w * h);
-  for (let y = 0; y < h; y++)
-    for (let x = 0; x < w; x++)
-      for (let d = -k; d <= k; d++)
-        if (y + d >= 0 && y + d < h && across[(y + d) * w + x] === 1) {
-          out[y * w + x] = 1;
-          break;
-        }
-  return out;
 }
 
 /** Each tile's nearness to cleared ground, as the hedgerow reads it: 2 cleared, 1 beside or corner to corner with it, else 0. */
