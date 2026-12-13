@@ -35,6 +35,7 @@ export function postcard(y: Yard): Postcard {
   const sky = skyWon(y);
   const carts = townCarts(y);
   const gifts = y.gifts.map((g) => ({ town: g.town, n: g.n, gave: tally(g.gave) }));
+  const built = y.built.map((b) => ({ town: b.town, sold: tally(b.sold) }));
   return {
     waiting,
     till: Math.max(0, Math.floor(y.till / MILLI)),
@@ -42,6 +43,7 @@ export function postcard(y: Yard): Postcard {
     ...(y.land.id !== undefined ? { home: true } : {}),
     ...(carts.length > 0 ? { carts } : {}),
     ...(gifts.length > 0 ? { gifts, tier: y.open.tier } : {}),
+    ...(built.length > 0 ? { built } : {}),
   };
 }
 

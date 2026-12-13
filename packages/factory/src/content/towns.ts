@@ -32,3 +32,21 @@ export const TOWN_ORDERS = {
     open: ["pot", "hamper", "shell", "feed"],
   } as Readonly<Record<string, readonly string[]>>,
 } as const;
+
+/**
+ * What each kind of town builds for ever (`towns.ts`), as data: the goods it buys past its order's gifts at `pays` times
+ * what the depot pays for them. Roads in the capital and the crossings, signals in the wood edges and the open towns,
+ * hulls in the harbours, bridges in the hills. No quota and no end: a town takes every one it is sent.
+ */
+export const TOWN_BUILDS = {
+  /** What a good a town builds with sells for there, in times what the depot pays for it. */
+  pays: 2,
+  builds: {
+    capital: ["tarmac", "sleeper", "varnish"],
+    crossing: ["tarmac", "sleeper", "varnish"],
+    "wood-edge": ["lattice", "dish"],
+    open: ["lattice", "dish"],
+    harbour: ["hull", "steelhull"],
+    hills: ["girder", "turbine"],
+  } as Readonly<Record<string, readonly string[]>>,
+} as const;

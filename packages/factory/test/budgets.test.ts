@@ -211,6 +211,8 @@ describe("allocation", () => {
       "filledClearing",
       // The first thing a player gives a town's order: their gift to it begun, once an order.
       "begunGift",
+      // The first thing a player sells to a town's building: its count begun, once a town.
+      "begunBuilt",
     ]);
     const tick = reached("tick.ts", "step", excused);
     for (const f of ["orders.ts:deliver", "orders.ts:offer", "land.ts:toward", "yard.ts:put", "wire.ts:nextOf"])

@@ -29,6 +29,7 @@ import {
   takes,
   TICK_MS,
   townAsks,
+  townBuilds,
   townRefusal,
   WAITING,
   wants,
@@ -59,6 +60,14 @@ export function wantsOf(town: number): string | null {
   return names.length <= 1 ? (names[0] ?? null) : `${names.slice(0, -1).join(", ")} and ${names.at(-1) ?? ""}`;
 }
 
+/** A list as a sentence says it: "a, b and c"; none for none. */
+const listed = (names: readonly string[]): string | null =>
+  names.length <= 1 ? (names[0] ?? null) : `${names.slice(0, -1).join(", ")} and ${names.at(-1) ?? ""}`;
+
+/** What town `town` builds with, as many of each ("hull sections and steel hulls"); none where Leaf told none. */
+export const buildsOf = (town: number): string | null =>
+  listed((S.home.towns.builds?.[town] ?? []).map((k) => ITEM_INFO[k]?.many ?? itemName(k)));
+
 /** What town `town`'s order wants, each good once, in the rules' order; none with no order. */
 function wantedOf(town: number): Item[] {
   const want = S.home.towns.orders[town]?.want;
@@ -70,7 +79,9 @@ export function sendsOf(x: number, y: number): { towns: PickTown[]; refused: str
   const home = S.home;
   const towns = home.towns.names.flatMap((name, town): PickTown[] => {
     const length = wayTo(home, town);
-    return length === null ? [] : [{ town, name, length, wants: wantedOf(town), words: wantsOf(town) }];
+    return length === null
+      ? []
+      : [{ town, name, length, wants: wantedOf(town), words: wantsOf(town), builds: buildsOf(town) }];
   });
   towns.sort((a, b) => a.length - b.length);
   const first = towns[0];
@@ -78,7 +89,7 @@ export function sendsOf(x: number, y: number): { towns: PickTown[]; refused: str
   return { towns, refused: why === null ? null : `${why}.` };
 }
 
-/** The goods waiting for or riding a town's route that its town is not asking for, as many of each ("stone and planks"); none where there are none. */
+/** The goods waiting for or riding a town's route that its town is not asking for nor builds with, as many of each ("stone and planks"); none where there are none. */
 function halfWords(r: Route): string | null {
   const town = r.town;
   if (town === null) return null;
@@ -86,7 +97,7 @@ function halfWords(r: Route): string | null {
   for (let q = 0; q <= r.carts; q++)
     for (let n = 0; n < ringSize(r, q); n++) {
       const k = r.rings[q * CART_HOLDS + (((r.heads[q] ?? 0) + n) % CART_HOLDS)] ?? NONE;
-      if (!townAsks(S.home, town, k)) seen.add(k);
+      if (!townAsks(S.home, town, k) && !townBuilds(S.home, town, k)) seen.add(k);
     }
   const names = [...seen].map((k) => ITEM_INFO[k]?.many ?? "something");
   return names.length <= 1 ? (names[0] ?? null) : `${names.slice(0, -1).join(", ")} and ${names.at(-1) ?? ""}`;

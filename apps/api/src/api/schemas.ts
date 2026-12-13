@@ -244,7 +244,8 @@ const Goods = Schema.Record(Schema.String, Schema.Number);
 /**
  * Each town's open order, as its board card shows it: what it wants, what all members have given toward it (each good no
  * more than it wants), how many gave, what you gave and the most you may, the Coins it pays; its next order; how many of
- * its orders have filled; and what you were paid when its last order you gave to filled. No names.
+ * its orders have filled; what you were paid when its last order you gave to filled; and how many of each good it
+ * builds with all members, and you, have sold to its building for ever. No names.
  */
 export const TownsShown = Schema.Struct({
   towns: Schema.Array(
@@ -264,6 +265,7 @@ export const TownsShown = Schema.Struct({
       next: Schema.NullOr(Goods),
       filled: Schema.Int,
       paid: Schema.NullOr(Schema.Struct({ n: Schema.Int, coins: Schema.Int })),
+      built: Schema.Struct({ all: Goods, yours: Goods }),
     }),
   ),
 });

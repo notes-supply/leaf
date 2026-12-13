@@ -1,0 +1,21 @@
+{
+  "id": "towns-build-for-ever",
+  "at": "2026-12-13T07:00Z",
+  "title": "towns are building, and they pay double",
+  "lines": [
+    "every town now builds something for ever and buys the goods for it at twice the depot's price, as many as you send.",
+    "the Send to card on the map says what each town builds with, how much it has been sold so far, and your part."
+  ],
+  "more": [
+    {
+      "head": "who builds what",
+      "points": [
+        "Guild Town and Stonebridge build roads: tarmac, sleepers and varnish.",
+        "Birchley, Cornton and Wheatley build signals: lattices and dishes.",
+        "Saltby builds hulls: hull sections and steel hulls.",
+        "Windhill builds bridges: girders and turbines.",
+        "a town's order still comes first. what it asks for counts as your gift until your share is full."
+      ]
+    }
+  ]
+}

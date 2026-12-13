@@ -5,7 +5,7 @@
  */
 import { describe, expect, test } from "bun:test";
 
-import { at, cartEvery, cartsMost, create, nextCart, type Towns, type Yard } from "@sequoia-leaf/factory";
+import { at, cartEvery, cartsMost, create, item, nextCart, type Towns, type Yard } from "@sequoia-leaf/factory";
 import { must } from "@sequoia-leaf/factory/test/yards.ts";
 import { coinsText, timeText, whole } from "@sequoia-leaf/kit/say.ts";
 
@@ -115,8 +115,22 @@ describe("the answers", () => {
   test("selling for full price names what the route's town is not asking for as selling for half", () => {
     const dock = routed();
     const said = ASKS.find((a) => a.id === "full")?.answer({ picked: dock, panel: null, lists: true });
-    expect(said?.lines[0]).toBe("Send a town only what its order wants: anything else sells for half.");
+    expect(said?.lines[0]).toBe(
+      "Send a town what its order wants or what it builds with: anything else sells for half.",
+    );
     // Saltby has no order: everything sells at full price.
     expect(said?.lines[1]).toBe("A town with no order buys everything at full price.");
+  });
+
+  test("selling for twice the depot's price is asked only once Leaf has told what a town builds with, and names the route's town's goods", () => {
+    const dock = routed();
+    expect(ids({ picked: dock, panel: null, lists: true })).not.toContain("builds");
+    S.world.towns = { ...TOWNS, builds: [[], [item("hull"), item("steelhull")], [item("girder")]] };
+    expect(ids({ picked: dock, panel: null, lists: true })).toContain("builds");
+    const said = ASKS.find((a) => a.id === "builds")?.answer({ picked: dock, panel: null, lists: true });
+    expect(said?.lines).toEqual([
+      "Send a town what it builds with: it buys as many as you send at twice the depot's price.",
+      "Saltby builds with hull sections and steel hulls.",
+    ]);
   });
 });

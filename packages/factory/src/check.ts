@@ -311,6 +311,14 @@ export function check(y: Yard): number {
     const { gave } = g;
     for (let k = 0; k < gave.length; k++) if ((gave[k] ?? 0) > 0) mix(k * 65_536 + (gave[k] ?? 0));
   }
+  // What the player has sold to the towns' building.
+  for (let i = 0; i < y.built.length; i++) {
+    const b = y.built[i];
+    if (!b) continue;
+    mix(-12);
+    mix(b.town);
+    mixTally(mix, b.sold);
+  }
   // Which order each town is on, as Leaf told the yard: a page still on another asks for Leaf's yard at once.
   const { orders } = y.towns;
   for (let i = 0; i < orders.length; i++) {

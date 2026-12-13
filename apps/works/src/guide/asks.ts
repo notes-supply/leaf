@@ -61,7 +61,7 @@ import { offered } from "../home/offer.ts";
 import { CARTS_WAIT_WORDS } from "../kinds/route-card.ts";
 import { outpostsOffered } from "../outposts/open.ts";
 import { plotAsked } from "../press.ts";
-import { wantsOf } from "../sends/docks.ts";
+import { buildsOf, wantsOf } from "../sends/docks.ts";
 import { S } from "../state.ts";
 import { usable } from "../tools.ts";
 import { troubled } from "../trouble.ts";
@@ -303,13 +303,33 @@ const full: Ask = {
     const at = r === null ? -1 : dockHere(r);
     return {
       lines: [
-        "Send a town only what its order wants: anything else sells for half.",
+        "Send a town what its order wants or what it builds with: anything else sells for half.",
         t !== null && what !== null
           ? `${townName(t)}'s order wants ${what}.`
           : "A town with no order buys everything at full price.",
         `${FIKA.name} only eats what ${FIKA.name} asks for, too.`,
       ],
       show: at < 0 ? null : { card: at, button: null },
+    };
+  },
+};
+
+const builds: Ask = {
+  id: "builds",
+  ask: "sell for twice the depot's price?",
+  has: () => sends() && (S.home.towns.builds?.some((b) => b.length > 0) ?? false),
+  about: (o) => kindOpen(o) === LOADING || (routeOpen(o)?.town ?? null) !== null,
+  opens: () => tierOfKind(LOADING),
+  answer: (o) => {
+    const t = townOf(o);
+    const what = t === null ? null : buildsOf(t);
+    const at = loadingDock();
+    return {
+      lines: [
+        "Send a town what it builds with: it buys as many as you send at twice the depot's price.",
+        ...(t !== null && what !== null ? [`${townName(t)} builds with ${what}.`] : []),
+      ],
+      show: at < 0 ? null : routeAt(S.world, at, true) === null ? { send: at } : { card: at, button: null },
     };
   },
 };
@@ -657,6 +677,7 @@ export const ASKS: readonly Ask[] = [
   send,
   wants,
   full,
+  builds,
   outpost,
   feed,
   land,

@@ -87,6 +87,7 @@ export {
   readPostcard,
   readPostcards,
   type TownCarts,
+  type TownBuilt,
   type TownGifts,
 } from "./postcard.ts";
 export {

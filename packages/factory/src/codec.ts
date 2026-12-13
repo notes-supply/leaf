@@ -90,7 +90,7 @@ import {
   ready,
   REGRADED,
 } from "./tables.ts";
-import { giftsKept, giftsRead, townsKept, townsRead } from "./towns.ts";
+import { builtKept, builtRead, giftsKept, giftsRead, townsKept, townsRead } from "./towns.ts";
 import { type Away, earn, hold, type Print, reopen, TILL_MOST, type Yard } from "./yard.ts";
 
 /**
@@ -217,6 +217,15 @@ export const TOWN_GIFTS = 26;
  * version this Leaf writes and reads.
  */
 export const CLOCKED = 27;
+/**
+ * 28: a player who has sold anything to a town's building (`built`, `towns.ts`), kept as version 27 keeps a state, with
+ * what it has sold. A Leaf of version 27 would let the count go, and Leaf would count the town's building from nothing
+ * again; it leaves this state as a newer Leaf's. Every other state is kept as before. The newest version this Leaf
+ * writes and reads.
+ */
+export const TOWN_BUILT = 28;
+/** Whether a state is kept as version 27 keeps one: its stores of power in thousandths (`CLOCKED`, `TOWN_BUILT`). */
+const inThousandths = (v: unknown): boolean => v === CLOCKED || v === TOWN_BUILT;
 /** The highest grade a Leaf of version 12 builds: a yard keeping one past it is kept as `FOURTH`. */
 const GRADE_AT_12 = 3;
 /** 10: a kind past 15 kept anywhere. It still reads; nothing keeps a yard as it now. */
@@ -277,9 +286,10 @@ export interface Keep {
  */
 export function encode(y: Yard, keep: Keep = {}): string {
   const pieces = keptPieces(y);
-  const clocked = needsClocks(y);
+  const built = y.built.length > 0;
+  const clocked = built || needsClocks(y);
   const rec = record(y, keep, pieces, clocked);
-  return JSON.stringify({ v: clocked ? CLOCKED : versionFor(y, rec, pieces), ...rec });
+  return JSON.stringify({ v: built ? TOWN_BUILT : clocked ? CLOCKED : versionFor(y, rec, pieces), ...rec });
 }
 
 /**
@@ -378,6 +388,7 @@ function record(y: Yard, keep: Keep, pieces: readonly KeptPiece[], clocked: bool
     ...keptRoutes(y),
     ...(y.towns.ways.length > 0 && (keep.towns === true || toTown(y)) ? { towns: townsKept(y.towns) } : {}),
     ...(y.gifts.length > 0 ? { gifts: giftsKept(y.gifts) } : {}),
+    ...(y.built.length > 0 ? { built: builtKept(y.built) } : {}),
   };
 }
 
@@ -503,6 +514,7 @@ function firstPiece(v: unknown): KeptPiece | null {
 
 /** The versions this one reads as its own. */
 const READS: ReadonlySet<unknown> = new Set([
+  TOWN_BUILT,
   CLOCKED,
   TOWN_GIFTS,
   TO_TOWNS,
@@ -660,7 +672,7 @@ export function vouch(
   lands: Lands = NO_LANDS,
 ): Yard | null {
   const seed = "seed" in raw ? whole(raw.seed, 0xffffffff) : null;
-  const charge = chargeOf(raw.charge, raw.v === CLOCKED);
+  const charge = chargeOf(raw.charge, inThousandths(raw.v));
   const tick = whole(raw.tick, 1e12);
   const at = whole(raw.at, 8.64e15);
   const till = whole(raw.till, TILL_MOST);
@@ -729,7 +741,7 @@ export function vouch(
   landOnto(y, raw, on);
   earn(y, stand(y, pieces, studied, ungraded, preTransport));
   // Its outposts, each on its own land, before its board is filled and its history read (`OUTPOSTS`).
-  return outpostsOnto(y, raw.outposts, lands, studied, raw.v === CLOCKED) ? finished(y, raw, tick) : null;
+  return outpostsOnto(y, raw.outposts, lands, studied, inThousandths(raw.v)) ? finished(y, raw, tick) : null;
 }
 
 /** A yard read back made whole, once its pieces and its outposts stand: its board filled, when its owner last saw it, its history and no news. */
@@ -744,6 +756,7 @@ function finished(y: Yard, raw: Rec, tick: number): Yard {
   routesOnto(y, raw.routes, raw.routesMade);
   y.towns = townsRead(raw.towns);
   y.gifts = giftsRead(raw.gifts);
+  y.built = builtRead(raw.built);
   // What Undo would undo, as kept: none for a yard kept before it had any, or under other rules or other lands.
   y.history = historyOf(raw.history, raw.stamp, y);
   y.news = [];
