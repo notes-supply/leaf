@@ -352,8 +352,14 @@ jobs:
       - name: Give Firefox a private Wayland display
         if: matrix.browser == 'firefox'
         run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends sway libgl1-mesa-dri
+          # Sway and Mesa come from Ubuntu. An unrelated runner feed returning
+          # 403 must not prevent Firefox from starting. Keep APT signature checks.
+          source_list=/etc/apt/sources.list.d/ubuntu.sources
+          if [[ ! -s "$source_list" ]]; then source_list=/etc/apt/sources.list; fi
+          test -s "$source_list"
+          ubuntu=(sudo apt-get -o Dir::Etc::sourcelist="$source_list" -o Dir::Etc::sourceparts=-)
+          "${ubuntu[@]}" update -qq
+          "${ubuntu[@]}" install -y --no-install-recommends sway libgl1-mesa-dri
       - run: ./leaf journeys --browser ${{ matrix.browser }} --part ${{ matrix.part }}
 
   # The one check that says all of it passed: every job above passed or was not needed.
