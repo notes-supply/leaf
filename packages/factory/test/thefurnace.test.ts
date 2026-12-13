@@ -175,10 +175,10 @@ describe("tier 9's tables", () => {
     ]);
   });
 
-  test("the air works and the blast furnace are kinds 24 and 25, and after them only the scrap smelter and what outposts bring; two tiles by two and three by three", () => {
+  test("the air works and the blast furnace are kinds 24 and 25, and after them only the scrap smelter, what outposts bring and the box; two tiles by two and three by three", () => {
     expect([F.KINDS.slice(24, 26), F.KINDS.slice(26)]).toEqual([
       ["airworks", "furnace"],
-      ["smelter", "house", "loading", "cartdock", "unpacker"],
+      ["smelter", "house", "loading", "cartdock", "unpacker", "box"],
     ]);
     expect([F.sizeOf(AIRWORKS, 0), F.sizeOf(FURNACE, 0)]).toEqual([
       [2, 2],

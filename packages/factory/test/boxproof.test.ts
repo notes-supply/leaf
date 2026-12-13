@@ -22,7 +22,8 @@ describe("a box against its block over an hour", () => {
         const d = make();
         const block = F.runBlock(d, HOUR);
         const box = F.runBox(d, HOUR);
-        if (typeof block === "string" || typeof box === "string") throw new Error(String(block) + String(box));
+        if (typeof block === "string") throw new Error(block);
+        if (typeof box === "string") throw new Error(box);
         console.log(
           JSON.stringify({
             name,

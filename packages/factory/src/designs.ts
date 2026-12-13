@@ -49,6 +49,7 @@ import {
   FIXED,
   goal,
   GOALS,
+  isItem,
   isKind,
   type Item,
   ITEM_COUNT,
@@ -200,7 +201,8 @@ function edgesOf(y: Yard, pieces: readonly Piece[], box: { x: number; y: number 
       const goes = meets(y, t, o);
       if (!feeds && !goes) continue;
       if ((feeds && goes) || edges.has(o)) return MEETS_TWICE;
-      const dir = (feeds ? (d + 2) & 3 : d) as Dir;
+      const dir = feeds ? (d + 2) & 3 : d;
+      if (!isDir(dir)) continue;
       edges.set(o, { x: (o % W) - box.x, y: Math.floor(o / W) - box.y, dir, feeds });
       meeting.set(o, pieceOf(y, t));
     }
@@ -565,7 +567,7 @@ export function runBox(
   const lines = Array.from(pace.inEach, (each) => Math.max(1, Math.ceil(each / DESIGN_WINDOW / TOP_CARRY)));
   const things: Item[][] = [];
   pace.ins.forEach((n, a) => {
-    for (let k = 0; k < (lines[a] ?? 1); k++) things.push([n as Item]);
+    for (let k = 0; k < (lines[a] ?? 1); k++) if (isItem(n)) things.push([n]);
   });
   if (things.length > sides.length) return "It takes in more than a box's sides bring";
   const feeds = sides.slice(0, things.length).map((s): Edge => ({ x: s.from.x, y: s.from.y, dir: s.dir, feeds: true }));
