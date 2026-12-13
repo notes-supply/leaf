@@ -9,6 +9,7 @@ import type { Town } from "@sequoia-leaf/world";
 
 import { makeItems } from "../art/items.ts";
 import { itemRef } from "../ui/refs.ts";
+import { townPay } from "../ui/town-pay.ts";
 import {
   type Asked,
   type Button,
@@ -147,25 +148,12 @@ function townRows(
       ),
     );
   }
-  const paid = stat("Pays", `${whole(pay)} Coins`);
-  const mine = stat("Your share", `up to ${whole(share.most)}`);
-  paid.append(el("span", "k-label", {}, "When full, by goods given"));
-  mine.append(
-    el(
-      "span",
-      "k-label",
-      {},
-      anyone
-        ? share.now === 0
-          ? "Open to all"
-          : `Open to all · so far up to ${whole(share.now)}`
-        : share.now === 0
-          ? "If you give all you can"
-          : share.now >= share.most
-            ? "You've given all you can"
-            : `so far up to ${whole(share.now)}`,
-    ),
-  );
+  const payRows = el("div", "c-pair c-pay");
+  for (const fact of townPay(order.cartPay, share)) {
+    const row = stat(fact.label, fact.value);
+    if (fact.receipt !== undefined) row.dataset.cartPay = String(fact.receipt);
+    payRows.append(row);
+  }
   const rows = [
     el(
       "div",
@@ -180,7 +168,14 @@ function townRows(
       ),
     ),
     progress,
-    el("div", "c-pair c-pay", {}, paid, mine),
+    payRows,
+    el(
+      "div",
+      "c-pair k-s k-dim",
+      {},
+      `Guild bonus · ${whole(pay)} Coins`,
+      el("span", "", {}, anyone ? "Open to all" : "Shared by goods given"),
+    ),
   ];
   if (next.length)
     rows.push(

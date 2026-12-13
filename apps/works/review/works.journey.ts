@@ -258,6 +258,24 @@ async function post(j: Journey): Promise<void> {
   await j.picture("post-delivered");
 }
 
+async function cartPay(j: Journey): Promise<void> {
+  const order = 'document.querySelector(".c-orders > summary")';
+  await j.press("Order", order);
+  await j.until("the full order", 'document.querySelector(".c-orders[open] .c-goods")');
+  const scroll = "document.querySelector('.c-dock .c-body').scrollTop";
+  await j.input("wheel", 210, 715, 160);
+  await j.until(
+    "the receipt for 20 goods is in view before the order fills",
+    `${scroll} >= 140 && ${centre(`document.querySelector('.c-orders[open] [data-cart-pay="20"]')`)}`,
+  );
+  await j.picture("cart-pay");
+  // Firefox scrolls smoothly. Bring the header back and let the sheet settle before aiming at Order.
+  await j.input("wheel", 210, 715, -400);
+  await j.until("back at the top of the order", `${scroll} === 0`);
+  await j.press("Order", order);
+  await j.until("order folded", 'document.querySelector(".c-orders:not([open])")');
+}
+
 async function market(j: Journey): Promise<void> {
   const tabs = ".c-post button";
   await j.press("Market", button("Market", tabs));
@@ -800,6 +818,7 @@ const visits = {
         },
       ],
       ["Ride the post from Guild Town to Saltby and match the seal", () => post(j)],
+      ["Read the receipt for the first cart at Saltby", () => cartPay(j)],
       ["Visit Saltby’s printer and bakery and see the stamp from Guild Town", () => market(j)],
       ["Back to the yard", () => returnToYard(j)],
     ]),
@@ -876,8 +895,9 @@ if (import.meta.main) {
     crossing(yard);
     await stage(base, "works", [{ text: F.encode(yard) }]);
     await placeHome(base, world, yard);
-    // Neighbours have sent goods to Saltby. It has a second shop to visit.
-    await stage(base, "orders", []);
+    // Only the post visit needs an incoming cart. Leave the other yards and their timetables alone.
+    const receipt = part === "post" || (!part && !phone && !process.env.LEAF_JOURNEY_HOME);
+    await stage(base, "orders", receipt ? [{ cart: true }] : []);
     await stage(base, "town", [{ coins: 1_000_000 }]);
     const url = base + "/sign-in?return_to=" + encodeURIComponent(base + "/play/town/");
     // Let the new land arrive after the yard response, as it does on a real connection.

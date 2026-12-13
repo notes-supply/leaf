@@ -113,7 +113,7 @@ export interface Standing {
   /** Its pace now, in place of its kind's flat-out one (`KindPage.pace`) of the same name: a piece whose rows say a rate the rules' `rateOf` gives. */
   readonly pace?: (p: StandingPrint) => Stat;
   /** Its own small labels and values, after its kind's (a pad's launches); with `hands`, any read from the yard (a dock's route). */
-  readonly stats?: (p: StandingPrint, hands?: Hands) => Stat[];
+  readonly stats?: (p: StandingPrint, hands?: Hands) => (Stat | string)[];
 }
 
 /**
