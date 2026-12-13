@@ -38,10 +38,25 @@ import { THIRD_SOUTH_WEST } from "./rings/third-south-west.ts";
 
 /**
  * Coins to fell a redwood that stands on a plot the yard owns, once felling is studied: the first
- * costs `first`, and each after half as much again as the one before, rounded down to a whole
- * `round` (`fellPrice`). Its tiles are then ground like any other.
+ * costs `first`, and each of the first `risesFor` half as much again as the one before, rounded down to a whole
+ * `round`; every one after costs what the last of those did (`fellPrice`; 13-12, the lead: the rise had become a wall,
+ * as land's had). Its tiles are then ground like any other.
  */
-export const FELLING = { first: 1000, round: 100 } as const;
+export const FELLING = { first: 1000, round: 100, risesFor: 10 } as const;
+
+/**
+ * What the `k`th redwood a yard fells costs (from 1): the first `FELLING.first`, each after half as much again,
+ * rounded down to a whole `FELLING.round`, up to the `FELLING.risesFor`th; every one after costs what that one did.
+ */
+export function fellPriceAt(k: number): number {
+  let p: number = FELLING.first;
+  const rises = Math.min(Math.max(0, k - 1), FELLING.risesFor - 1);
+  for (let n = 0; n < rises; n++) p = Math.floor((p + Math.floor(p / 2)) / FELLING.round) * FELLING.round;
+  return p;
+}
+
+/** What every redwood after the first `FELLING.risesFor` costs to fell. */
+export const FELL_FLAT = fellPriceAt(FELLING.risesFor);
 
 export const PLOT_W = 16;
 export const PLOT_H = 12;

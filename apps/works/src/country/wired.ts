@@ -224,7 +224,11 @@ function readClaims(v: unknown): Claims | null {
     gift: isRecord(v.gift) && typeof v.gift.coins === "number" ? { coins: v.gift.coins } : null,
     refund:
       isRecord(v.refund) && typeof v.refund.coins === "number"
-        ? { coins: v.refund.coins, ...(v.refund.flat === true ? { flat: true } : {}) }
+        ? {
+            coins: v.refund.coins,
+            ...(v.refund.flat === true ? { flat: true } : {}),
+            ...(v.refund.felled === true ? { felled: true } : {}),
+          }
         : null,
   };
 }
@@ -1032,7 +1036,15 @@ export async function openWorldUi(w: World, rebound: () => void, alone: () => vo
   const { gift: given, refund } = on.claims;
   const once: Picked[] = [
     ...(given ? [{ gift: given.coins }] : []),
-    ...(refund ? [{ refund: refund.coins, ...(refund.flat === true ? { flat: true } : {}) }] : []),
+    ...(refund
+      ? [
+          {
+            refund: refund.coins,
+            ...(refund.flat === true ? { flat: true } : {}),
+            ...(refund.felled === true ? { felled: true } : {}),
+          },
+        ]
+      : []),
   ];
   const [first, ...rest] = once;
   if (first !== undefined && !firstHome.on && !homeless.on) {

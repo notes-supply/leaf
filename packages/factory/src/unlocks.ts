@@ -10,7 +10,7 @@ import { coinsText, num, perMinute, powerText } from "@sequoia-leaf/core";
 import { CLOCK_LEAST, CLOCK_MOST, drawAt, SLOT_POINTS } from "./clocks.ts";
 import { REACH } from "./content/machines.ts";
 import { ANYWHERE, START, type Tool, type Unlocks } from "./content/nodes.ts";
-import { FELLING, RISE } from "./content/plots.ts";
+import { FELL_FLAT, FELLING, RISE } from "./content/plots.ts";
 import { LAUNCH_KINDS, ROCKETS } from "./content/rockets.ts";
 import { TIERS } from "./content/tiers.ts";
 import { TRACKS } from "./content/tracks.ts";
@@ -137,7 +137,7 @@ const FLAGS = [
   {
     is: "felling",
     name: "Felling",
-    says: `Redwoods on your land can be felled. The first costs ${coinsText(FELLING.first)}. Each one after costs 50% more than the last, rounded down to a whole ${num(FELLING.round)}.`,
+    says: `Redwoods on your land can be felled. The first costs ${coinsText(FELLING.first)}, and each of the first ${num(FELLING.risesFor)} costs 50% more than the last, rounded down to a whole ${num(FELLING.round)}. Every one after costs ${coinsText(FELL_FLAT)}.`,
   },
   {
     is: "mouths",

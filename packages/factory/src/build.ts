@@ -7,7 +7,7 @@
 import { coinsText } from "@sequoia-leaf/core";
 
 import { boxDesignAt, boxPrice } from "./boxes.ts";
-import { FELLING } from "./content/plots.ts";
+import { fellPriceAt } from "./content/plots.ts";
 import { coverRefusal } from "./footprint.ts";
 import type { Setters } from "./kinds/kind.ts";
 import { RULES } from "./kinds/list.ts";
@@ -587,15 +587,26 @@ export function founderCoins(y: Yard): number {
   return Number.isFinite(forSale) ? forSale : Number.isFinite(notOwned) ? notOwned : dearest;
 }
 
-/**
- * What the next redwood costs to fell, by how many the yard has felled (every one, whenever): the
- * first `FELLING.first`, each after half as much again, rounded down to a whole `FELLING.round`.
- */
-export function fellPrice(y: Yard): number {
-  let p: number = FELLING.first;
-  for (const t of y.felled) if (t === 1) p = Math.floor((p + Math.floor(p / 2)) / FELLING.round) * FELLING.round;
-  return p;
+/** How many redwoods a place has felled (every one, whenever). */
+const felledCount = (y: Yard): number => {
+  let n = 0;
+  for (const t of y.felled) if (t === 1) n++;
+  return n;
+};
+
+/** What the next redwood costs to fell, by how many the place has felled (`fellPriceAt`). */
+export const fellPrice = (y: Yard): number => fellPriceAt(felledCount(y) + 1);
+
+/** What felling `n` redwoods costs today, the first to the `n`th (`fellPriceAt`). */
+export function felledCost(n: number): number {
+  let sum = 0;
+  for (let k = 1; k <= n; k++) sum += fellPriceAt(k);
+  return sum;
 }
+
+/** What the redwoods a yard has felled cost today, its home's and each outpost's, each place counted from its first. */
+export const fellingCost = (y: Yard): number =>
+  [y, ...y.outposts].reduce((n, place) => n + felledCost(felledCount(place)), 0);
 
 /** Why the redwood on a tile cannot be felled with `coins` in the purse, or nothing if it can. */
 export function fellRefusal(y: Yard, x: number, z: number, coins: number, shown?: number): string | null {

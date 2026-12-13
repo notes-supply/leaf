@@ -184,13 +184,13 @@ const moveFounder = (sql: SqlClient.SqlClient, from: PlayerId, into: PlayerId) =
   });
 
 /**
- * A land refund settled (`works_land_refunds`, `works_flat_land_refunds`) follows the yard: `from`'s row becomes `into`'s,
+ * A land or felling refund settled (`works_land_refunds`, `works_flat_land_refunds`, `works_fell_refunds`) follows the yard: `from`'s row becomes `into`'s,
  * its Coins added to any `into` was paid, told if either was, so the one player is never worked out and paid again for
  * the same land.
  */
 const moveRefund = (sql: SqlClient.SqlClient, from: PlayerId, into: PlayerId) =>
   Effect.forEach(
-    ["works_land_refunds", "works_flat_land_refunds"] as const,
+    ["works_land_refunds", "works_flat_land_refunds", "works_fell_refunds"] as const,
     (table) =>
       Effect.gen(function* () {
         yield* sql`

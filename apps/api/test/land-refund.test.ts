@@ -16,7 +16,7 @@ import { Effect, Option, Schema } from "effect";
 import { WorldShown } from "../src/api/schemas.ts";
 import { PlayStore } from "../src/play/store.ts";
 import { mergeInto } from "../src/players/merge.ts";
-import { flatRefundKey, LAND_REFUND, refundKey } from "../src/world/land-refund.ts";
+import { FELL_REFUND, fellRefundKey, flatRefundKey, LAND_REFUND, refundKey } from "../src/world/land-refund.ts";
 import { landsOf } from "../src/world/land.ts";
 import { fakeBackend, sessionOf, testLeaf } from "./support.ts";
 
@@ -117,8 +117,41 @@ async function open() {
       (sql) =>
         sql`INSERT INTO works_land_refunds (player_id, coins, at, told_at) VALUES (${player}, ${coins}, ${BEFORE}, ${said ? BEFORE : null})`,
     );
-  return { leaf, send, seen, told, yardOf, owning, buyingNext, bought, paid, firstPaid };
+  /**
+   * Redwoods felled, as the Works posts them: `prices` paid, one entry a tree; and the player's yard owning all its land
+   * (a redwood is felled only on land the yard owns) with that many felled. Says how many its yard reads back felled.
+   */
+  const felling = async (player: PlayerId, prices: readonly number[]) => {
+    await owning(player);
+    const y = await yardOf(player);
+    for (let t = 0, k = 0; t < y.felled.length && k < prices.length; t++, k++) y.felled[t] = 1;
+    await keep(player, y);
+    await leaf.query((sql) =>
+      Effect.gen(function* () {
+        yield* sql`INSERT OR IGNORE INTO coins (player_id, balance) VALUES (${player}, 0)`;
+        for (const price of prices) {
+          n++;
+          yield* sql`INSERT INTO coin_entries (player_id, amount, reason, game, key, at, earned)
+            VALUES (${player}, ${price}, 'Earned in the Works', 'works', ${`t:${n}:in`}, ${BEFORE}, 1)`;
+          yield* sql`INSERT INTO coin_entries (player_id, amount, reason, game, key, at, earned)
+            VALUES (${player}, ${-price}, 'Felled in the Works', 'works', ${`t:${n}:fell`}, ${BEFORE}, 1)`;
+        }
+        return [];
+      }),
+    );
+    return (await yardOf(player)).felled.filter((t) => t === 1).length;
+  };
+  const fellPaid = (player: PlayerId) =>
+    leaf.query((sql) => sql`SELECT amount, reason, game FROM coin_entries WHERE key = ${fellRefundKey(player)}`);
+  return { leaf, send, seen, told, yardOf, owning, buyingNext, bought, paid, firstPaid, felling, fellPaid };
 }
+
+/** What each redwood cost before 13-12: the first 1,000, each after half as much again, rounded down to a whole 100, for ever. */
+const oldFellPrices = (n: number): number[] => {
+  const out: number[] = [];
+  for (let p = 1000; out.length < n; p = Math.floor((p + Math.floor(p / 2)) / 100) * 100) out.push(p);
+  return out;
+};
 
 /** One step of the old rise from `r` thousandths: 8%, rounded down. */
 const step = (r: number): number => Math.floor((r * 8) / 100);
@@ -266,6 +299,49 @@ describe("the second land refund", () => {
       await leaf.query(
         (sql) => sql`SELECT count(*) AS n FROM coin_entries WHERE key LIKE ${"works:land-refund-flat:%"}`,
       ),
+    ).toEqual([{ n: 1 }]);
+  });
+});
+
+describe("the felling refund", () => {
+  it("pays a yard that felled more than ten redwoods what it paid above today's cost, once, said till told", async () => {
+    const { seen, told, felling, fellPaid } = await open();
+    const old = oldFellPrices(12);
+    expect(old.slice(10)).toEqual([54_900, 82_300]);
+    expect(await felling(alice, old)).toBe(12);
+    const owed = old.reduce((a, b) => a + b, 0) - F.felledCost(12);
+    expect(owed).toBe(54_900 + 82_300 - 2 * 36_600);
+    const asks = await Promise.all([seen(alice), seen(alice)]);
+    expect(asks.map((a) => a.refund)).toEqual([
+      { coins: owed, felled: true },
+      { coins: owed, felled: true },
+    ]);
+    expect(await fellPaid(alice)).toEqual([{ amount: owed, reason: FELL_REFUND, game: "works" }]);
+    expect(await told(alice)).toEqual({ told: true });
+    expect(await seen(alice)).not.toHaveProperty("refund");
+    expect(await fellPaid(alice)).toHaveLength(1);
+  });
+
+  it("pays nothing to a yard that felled ten or fewer, nor to one that felled none; settled, it is not worked out again", async () => {
+    const { leaf, seen, felling, fellPaid } = await open();
+    await felling(alice, oldFellPrices(10));
+    expect(await seen(alice)).not.toHaveProperty("refund");
+    expect(await seen(bob)).not.toHaveProperty("refund");
+    expect([...(await fellPaid(alice)), ...(await fellPaid(bob))]).toEqual([]);
+    expect(await leaf.query((sql) => sql`SELECT player_id AS player, coins FROM works_fell_refunds`)).toEqual([
+      { player: alice, coins: 0 },
+    ]);
+  });
+
+  it("is said beside a land refund on the one card, and carried to the player merged into", async () => {
+    const { leaf, seen, owning, bought, felling } = await open();
+    await bought(alice, (await owning(alice)) + 20_000);
+    await felling(alice, oldFellPrices(11));
+    expect((await seen(alice)).refund).toEqual({ coins: 20_000 + 54_900 - 36_600, flat: true, felled: true });
+    await leaf.run(mergeInto(alice, bob, minecraftId("b0b0b0b0-0000-4000-8000-000000000750"), T0));
+    expect((await seen(bob)).refund).toEqual({ coins: 20_000 + 54_900 - 36_600, flat: true, felled: true });
+    expect(
+      await leaf.query((sql) => sql`SELECT count(*) AS n FROM coin_entries WHERE key LIKE ${"works:fell-refund:%"}`),
     ).toEqual([{ n: 1 }]);
   });
 });
