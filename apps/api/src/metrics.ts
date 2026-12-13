@@ -127,6 +127,10 @@ export const pageFramesDropped = seriesOf(
     incremental: true,
   }),
 );
+export const pageFrameDetailsDropped = Metric.counter("leaf_page_frame_details_dropped_total", {
+  description: "Frame reports kept without their invalid Works detail",
+  incremental: true,
+});
 
 /**
  * The world's routes, for opening day (`routes/world.ts`): each claim of a home by its result (`held` a first home,

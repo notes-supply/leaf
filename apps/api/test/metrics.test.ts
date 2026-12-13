@@ -303,6 +303,22 @@ const frameReport: FrameReport = {
   embedded: false,
 };
 
+const works: NonNullable<FrameReport["works"]> = {
+  renderer: "warp",
+  sprites: true,
+  sheets: false,
+  px: 16,
+  wide: 0,
+  kept: 3112,
+  zoom: { frames: 20, slow: 3 },
+  pan: { frames: 180, slow: 0 },
+  still: { frames: 3000, slow: 4 },
+  parts: { standing: 2, after: 5 },
+  fenceSamples: 6,
+  behind: 3,
+  afterBehindMs: 204,
+};
+
 describe("pages' reports of their frames", () => {
   it("logs the player and diagnostics, and adds bounded series for both slow and quiet windows", async () => {
     const { leaf, app } = start(0, {}, "Info");
@@ -318,23 +334,53 @@ describe("pages' reports of their frames", () => {
       deviceMemory: null,
     };
     expect(
-      (await app.request(PAGE_ERRORS_PATH, asAlice("POST", { ...frameReport, anotherField: "discarded" }))).status,
+      (await app.request(PAGE_ERRORS_PATH, asAlice("POST", { ...frameReport, works, anotherField: "discarded" })))
+        .status,
     ).toBe(204);
     expect((await app.request(PAGE_ERRORS_PATH, asAlice("POST", quiet))).status).toBe(204);
     expect(lines("page_slow")).toEqual([
-      expect.objectContaining({ level: "WARN", annotations: { player: alice, ...frameReport } }),
+      expect.objectContaining({ level: "WARN", annotations: { player: alice, ...frameReport, works } }),
       expect.objectContaining({ level: "INFO", annotations: { player: alice, ...quiet } }),
     ]);
 
     const text = await leaf.metrics();
     expect(text).not.toContain(quiet.build);
+    expect(text).not.toContain(works.renderer);
     const labels = { page: "works", browser: "chrome" };
     for (const [bucket, count] of Object.entries(frameReport.slow)) {
       expect(sample(text, "leaf_page_slow_frames_total", { ...labels, bucket })).toBe(count);
     }
     expect(sample(text, "leaf_page_watched_seconds_total", labels)).toBe(659.75);
     expect(sample(text, "leaf_page_frames_total", labels)).toBe(39200);
+    expect(sample(text, "leaf_page_frame_details_dropped_total")).toBe(0);
     expect(sample(text, "leaf_page_errors_total")).toBeUndefined();
+  });
+
+  it.each([
+    ["shape", { ...works, renderer: "unmasked" }],
+    ["paths", { ...works, kept: 3201 }],
+    ["frames", { ...works, zoom: { frames: 25, slow: 3 } }],
+    ["slow", { ...works, zoom: { frames: 20, slow: 2 } }],
+    ["activity", { ...works, zoom: { frames: 2, slow: 3 }, pan: { frames: 198, slow: 0 } }],
+    ["parts", { ...works, parts: { arbitrary: 7 } }],
+    ["fences", { ...works, behind: 7 }],
+    ["time", { ...works, afterBehindMs: 931 }],
+    ["page", works],
+  ] as const)("keeps the window and counts only the dropped detail when the %s check fails", async (reason, detail) => {
+    const { leaf, app } = start();
+    const base = { ...frameReport, page: reason === "page" ? "town" : "works" };
+    const response = await app.request(PAGE_ERRORS_PATH, asAlice("POST", { ...base, works: detail }));
+    expect(response.status).toBe(204);
+    expect(lines("page_slow").map((line) => line.annotations)).toEqual([
+      { player: alice, ...base, detailDropped: reason },
+    ]);
+    const text = await leaf.metrics();
+    const labels = { page: base.page, browser: base.browser };
+    expect(sample(text, "leaf_page_frames_total", labels)).toBe(base.frames);
+    expect(sample(text, "leaf_page_watched_seconds_total", labels)).toBe(base.watchedSeconds);
+    expect(sample(text, "leaf_page_slow_frames_total", { ...labels, bucket: "50" })).toBe(base.slow[50]);
+    expect(sample(text, "leaf_page_frame_details_dropped_total")).toBe(1);
+    expect(sample(text, "leaf_page_frames_dropped_total")).toBeUndefined();
   });
 
   it("rejects malformed or oversized reports and reports from other origins", async () => {

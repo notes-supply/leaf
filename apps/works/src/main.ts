@@ -17,7 +17,7 @@
 import { ALL_ITEMS, ITEM_INFO, power } from "@sequoia-leaf/factory";
 import { callLine, openLeaf } from "@sequoia-leaf/kit/call.ts";
 import { el, unit } from "@sequoia-leaf/kit/dom.ts";
-import { onFrameShortfall } from "@sequoia-leaf/kit/frame-report.ts";
+import { discardFrameWindow, onFrameShortfall } from "@sequoia-leaf/kit/frame-report.ts";
 import { keepLeaf, pageCard, serverCard, shutCard, troubleCard, worldOpen } from "@sequoia-leaf/kit/live.ts";
 import { paced } from "@sequoia-leaf/kit/pace.ts";
 import { askPerson } from "@sequoia-leaf/kit/person.ts";
@@ -48,6 +48,7 @@ import {
   setCamera,
   setYardZoom,
   yardZoomSteps,
+  zooming,
 } from "./camera.ts";
 import { askCountry, countryFor } from "./country-behind.ts";
 import { thanksUp } from "./country/thanks.ts";
@@ -62,11 +63,11 @@ import { opening } from "./opened.ts";
 import { openPicture, picture, stage } from "./picture.ts";
 import { paintInDaylight } from "./plan.ts";
 import { stepClearing } from "./plots.ts";
-import { SOFTWARE_RENDERER } from "./resolution.ts";
+import { drawingFor } from "./resolution.ts";
 import { drawYard, wipe } from "./scene.ts";
 import { murmur, yardSfx } from "./sound.ts";
-import { gapParts, lap, spent } from "./spent.ts";
-import { builds, S } from "./state.ts";
+import { gapParts, lap, spent, WorksWindow } from "./spent.ts";
+import { builds, eyeX, eyeY, S } from "./state.ts";
 import { aTurn } from "./steps.ts";
 import { NO_LESSONS, type Nudge, stepLessons } from "./teach.ts";
 import { cancel, keepAim } from "./tools.ts";
@@ -386,8 +387,14 @@ function cannotDraw(): null {
 
 function paceDrawing(frame: (now: number, dt: number) => void): void {
   const sc = scope();
-  // Lowered only when the card is what frames waited on (`frame-report.ts`).
-  onFrameShortfall(sc, lowerResolution, () => stage.on?.p.behind ?? null);
+  const p = stage.on?.p;
+  const detail = new WorksWindow(p?.webgl ? drawingFor(p.renderer) : { renderer: "2d", sprites: false, sheets: false });
+  spent.window = detail;
+  sc.hold(() => {
+    if (spent.window === detail) spent.window = null;
+  });
+  // Use the painter's existing fence for both the report and the resolution decision.
+  onFrameShortfall(sc, lowerResolution, () => stage.on?.p.behind ?? null, detail);
   // The first two seconds of frames, for the floor's report (`tellFloor`): the longest gap between two
   // frames' beginnings, and what it went on, the parts (`lap`) of the frame that began it.
   const first = { at: -1, last: 0, longest: 0, parts: "", rested: false };
@@ -403,7 +410,9 @@ function paceDrawing(frame: (now: number, dt: number) => void): void {
       first.parts = row ? gapParts(first.longest, row.at - first.last, row.parts) : "";
     }
     counting.rows.length = 0;
+    detail.begin(now);
     frame(now, dt);
+    detail.view(S.view.z * TILE, eyeX(), eyeY(), zooming());
     if (first.at === Infinity) return;
     if (first.at < 0) first.at = now;
     first.last = now;
@@ -418,6 +427,10 @@ function paceDrawing(frame: (now: number, dt: number) => void): void {
 }
 
 function fallback(reason: string, renderer: string): void {
+  if (spent.window) {
+    discardFrameWindow();
+    spent.window.useCanvas();
+  }
   report("error", `painter 2d: ${reason}${renderer ? " · " + renderer : ""}`);
 }
 
@@ -445,7 +458,7 @@ async function openDrawing(params: URLSearchParams, held: Scope) {
     force2d: params.get("painter") === "2d",
     fallback,
     plainFallback,
-    indexBoxes: (renderer: string) => params.get("sprites") !== "classic" && SOFTWARE_RENDERER.test(renderer),
+    indexBoxes: (renderer: string) => drawingFor(renderer).sprites,
   };
   // Asked again whenever the picture is opened again: the yard's ground, or with the country behind it (`country-behind.ts`) the
   // whole world round it. Known once the painter is: only one on the graphics card draws the country.

@@ -22,10 +22,13 @@ import {
   FRAME_SCRIPT_NAME,
   FRAME_VIEWPORT_LIMIT,
   FRAME_WATCH_LIMIT_SECONDS,
+  type FrameReport,
   PAGE_BUILD_SHA,
   SLOW_BUCKETS,
+  WORKS_PARTS,
+  WORKS_RENDERERS,
 } from "@sequoia-leaf/core/page-errors.ts";
-import { Schema } from "effect";
+import { Effect, Option, Schema } from "effect";
 import { HttpApiSchema } from "effect/http-api";
 
 import { ItemSchema } from "../items/data.ts";
@@ -353,9 +356,47 @@ const FrameCount = Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 1_00
 const ViewportSize = Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: FRAME_VIEWPORT_LIMIT }));
 const PositiveHardware = Schema.isBetween({ minimum: 1, maximum: FRAME_HARDWARE_LIMIT });
 
+const Activity = Schema.Struct({ frames: FrameCount, slow: FrameCount });
+const WorksFrames = Schema.Struct({
+  renderer: Schema.Literals(WORKS_RENDERERS),
+  sprites: Schema.Boolean,
+  sheets: Schema.Boolean,
+  px: Schema.Number.check(Schema.isGreaterThan(0), Schema.isLessThanOrEqualTo(FRAME_VIEWPORT_LIMIT)),
+  zoom: Activity,
+  pan: Activity,
+  still: Activity,
+  wide: FrameCount,
+  kept: FrameCount,
+  parts: Schema.Record(Schema.Literals(WORKS_PARTS), Schema.optionalKey(FrameCount)),
+  fenceSamples: FrameCount,
+  behind: FrameCount,
+  afterBehindMs: FrameCount,
+});
+
+// Missing on older pages. A detail that cannot be decoded becomes null so the base window survives.
+const FrameDetail = Schema.NullOr(WorksFrames).pipe(Schema.catchDecoding(() => Effect.succeed(Option.some(null))));
+
+export function frameDetail(report: FrameReport, works: typeof FrameDetail.Type | undefined) {
+  if (works === undefined) return {};
+  if (works === null) return { detailDropped: "shape" };
+  if (report.page !== "works") return { detailDropped: "page" };
+  const { zoom, pan, still, wide, kept, parts, fenceSamples, behind, afterBehindMs } = works;
+  const slow = report.slow[50];
+  if (Math.max(wide, kept) > report.frames) return { detailDropped: "paths" };
+  if (zoom.frames + pan.frames + still.frames !== report.frames) return { detailDropped: "frames" };
+  if (zoom.slow + pan.slow + still.slow !== slow) return { detailDropped: "slow" };
+  if ([zoom, pan, still].some((a) => a.slow > a.frames)) return { detailDropped: "activity" };
+  if (Object.values(parts).reduce((sum, n) => sum + n, 0) !== slow) return { detailDropped: "parts" };
+  if (behind > fenceSamples || fenceSamples > slow) return { detailDropped: "fences" };
+  if (afterBehindMs > Math.round(Math.min(behind * report.worstGapMs, report.watchedSeconds * 1000)))
+    return { detailDropped: "time" };
+  return { works };
+}
+
 const SlowFrameBody = Schema.Struct({
   ...PageReportFields,
   kind: Schema.Literal("slow"),
+  works: Schema.optionalKey(FrameDetail),
   watchedSeconds: Schema.Number.check(Schema.isGreaterThan(0), Schema.isLessThanOrEqualTo(FRAME_WATCH_LIMIT_SECONDS)),
   frames: FrameCount.check(Schema.isGreaterThan(0)),
   slow: Schema.Struct({ 50: FrameCount, 100: FrameCount, 250: FrameCount, 500: FrameCount, 1000: FrameCount }),
@@ -416,6 +457,7 @@ const SlowFrameBody = Schema.Struct({
 /** A page's word that no free home fits its member's yard: counted, never logged (`NowhereReport`). */
 const NowhereBody = Schema.Struct({ ...PageReportFields, kind: Schema.Literal("nowhere") });
 
+export type SlowFrame = typeof SlowFrameBody.Type;
 export const PageReportBody = Schema.Union([PageErrorBody, SlowFrameBody, NowhereBody]);
 
 const Seen = Schema.Struct({

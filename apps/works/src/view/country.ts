@@ -3,6 +3,7 @@
  * ground.png by a shader (light from height.png, a grain of art pixels near in, the map's averaged
  * colours far out), a hedge round each site's outline (sites.png) in it, and the names on a canvas of their own above.
  */
+import type { WorksPart } from "@sequoia-leaf/core/page-errors.ts";
 import { aheadUntil, ScreenPace } from "@sequoia-leaf/kit/pace.ts";
 import { BARK, EARTH, GREEN, PAPER, STONE, WATER } from "@sequoia-leaf/kit/palette.ts";
 import { report } from "@sequoia-leaf/kit/report.ts";
@@ -752,8 +753,9 @@ export class CountryView {
     // of its view so the opening report can separate it from the rest of the gap.
     const parts = spent.frames?.at(-1)?.parts;
     let at = performance.now();
-    const took = (part: string): void => {
+    const took = (part: WorksPart): void => {
       const now = performance.now();
+      spent.window?.add(part, now - at);
       if (parts) parts[part] = (parts[part] ?? 0) + now - at;
       at = now;
     };
@@ -1153,6 +1155,7 @@ export class CountryView {
     this.complete = true;
     this.baked = false;
     const kept = cam.scale < 8 ? this.#keptBelow(cam, w, h, set, holds) : this.#fromKept(cam, w, h, set, holds);
+    if (spent.window && kept) spent.window.kept = true;
     if (!kept) {
       const [hw, hh] = [w / 2 / cam.scale, h / 2 / cam.scale];
       const close = this.#onSquare(cam.x - hw, cam.y - hh, cam.x + hw, cam.y + hh) ? this.#square : this.#close;

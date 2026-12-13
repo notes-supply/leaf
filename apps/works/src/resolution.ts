@@ -1,4 +1,5 @@
 /** A backing pixel covers z / scale whole screen pixels, including each step of movement. */
+import type { DrawingPaths } from "@sequoia-leaf/core/page-errors.ts";
 import { keepText, keptText } from "@sequoia-leaf/kit/keep.ts";
 
 /**
@@ -8,7 +9,34 @@ import { keepText, keptText } from "@sequoia-leaf/kit/keep.ts";
 const KEY = "works.pixel-budget.v2";
 /** The most backing pixels a picture is drawn with on a fresh profile: at 4K this, not the screen, sets the picture's resolution. */
 export const PIXEL_CAP = 5_000_000;
-export const SOFTWARE_RENDERER = /SwiftShader|llvmpipe|softpipe|lavapipe|Basic Render|software rasterizer/i;
+const SOFTWARE_RENDERER = /SwiftShader|llvmpipe|softpipe|lavapipe|Basic Render|\bWARP\b|software rasterizer/i;
+
+function family(name: string): DrawingPaths["renderer"] {
+  if (!name) return "2d";
+  if (/SwiftShader/i.test(name)) return "swiftshader";
+  if (/llvmpipe/i.test(name)) return "llvmpipe";
+  if (/Basic Render|\bWARP\b/i.test(name)) return "warp";
+  return SOFTWARE_RENDERER.test(name) ? "software" : "hardware";
+}
+
+// Temporary, 2026-12-13. Pick once before opening the painter. Remove the random choices
+// and losing paths when field reports settle both costs on unmeasured software rasterisers.
+export function drawingTrial(params: URLSearchParams, random = Math.random) {
+  let picked: DrawingPaths | undefined;
+  return (name: string): DrawingPaths => {
+    if (picked) return picked;
+    const renderer = family(name);
+    const enabled = (key: string) => {
+      if (renderer === "hardware" || renderer === "2d") return false;
+      if (params.has(key)) return params.get(key) !== "classic";
+      return renderer === "swiftshader" || renderer === "llvmpipe" || random() < 0.5;
+    };
+    picked = { renderer, sprites: enabled("sprites"), sheets: enabled("sheets") };
+    return picked;
+  };
+}
+export const drawingFor = drawingTrial(new URLSearchParams(globalThis.location?.search));
+
 // Enable another family here once its drawing has been checked on the affected device.
 const artOnly = [
   { field: "platform", match: /Mac|iPhone|iPad|iPod/i, reason: "Apple platform" },

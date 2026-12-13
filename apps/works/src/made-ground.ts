@@ -15,14 +15,13 @@ import type { Ground } from "./art/ground.ts";
 import type { Box, Cleared } from "./ground-source.ts";
 import { type IBox, type Lane, laneMoved } from "./lane.ts";
 import type { Sign } from "./layout.ts";
-import { PIXEL_CAP, SOFTWARE_RENDERER } from "./resolution.ts";
+import { drawingFor, PIXEL_CAP } from "./resolution.ts";
 import { shapes } from "./shapes.ts";
-import { lap } from "./spent.ts";
+import { lap, spent } from "./spent.ts";
 import { YardFloor } from "./view/yard-ground.ts";
 
 // At one backing pixel per art pixel the kept floor and the dusk are ordinary whole sheets.
-const SHEETS = typeof location === "undefined" || new URLSearchParams(location.search).get("sheets") !== "classic";
-export const plainFloor = (p: Painter): boolean => SHEETS && p.scale === 1 && SOFTWARE_RENDERER.test(p.renderer);
+export const plainFloor = (p: Painter): boolean => p.scale === 1 && drawingFor(p.renderer).sheets;
 
 /** How fast a plot's undergrowth comes down, in art pixels a second from where it began (`S.clearing`), and at the least how far it goes. */
 export const CLEARS = { speed: 260, reach: 420 } as const;
@@ -140,6 +139,7 @@ export class MadeGround implements GroundOnCard {
 
   /** The part of the ground a frame of `view` (the page's art pixels) reads (`readBy`), laid at the picture's corner. */
   lay(view: Box, hands: Hands): void {
+    if (spent.window && this.#together) spent.window.wide = true;
     this.layFloor(view, hands);
     if (!this.#together) this.#src.drawThings(this.#p, readBy(view), hands.cleared);
   }
