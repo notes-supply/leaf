@@ -510,6 +510,10 @@ body.at-post .c-status .c-said {
   min-height: calc(var(--u) * 18);
   align-items: center;
 }
+/* Help out joins the rail at an open shop. Post and Market keep their places. */
+.c-post-head .k-tabs > .k-btn {
+  flex: none;
+}
 .c-album {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -540,7 +544,7 @@ body.at-post .c-status .c-said {
     max-height: 62%;
     height: 62%;
   }
-  .c-post:has(.c-album, .c-work) {
+  .c-post:has(.k-tabs) {
     gap: var(--k-row-gap);
   }
   .c-album {
