@@ -1,0 +1,8 @@
+{
+  "id": "works-plan-zoom",
+  "at": "2026-12-13T14:57Z",
+  "title": "a quicker look at the whole yard",
+  "lines": [
+    "Zooming out in The Works used to pause while the map drew each tile of a large yard. The map now draws whole rows together the first time you reach each zoom level."
+  ]
+}
