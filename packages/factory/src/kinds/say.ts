@@ -95,21 +95,55 @@ function sendings(k: Kit, y: Yard, i: number, n: Item, also: boolean): { from: n
 
 /**
  * Whether what stands where a piece sends a thing could ever take it, from the tile it leaves by: yes,
- * nothing stands there, or never. A full belt or machine still counts; a crate full and shut never takes.
+ * nothing stands there, or never. A full belt or machine still counts; a crate full and shut never takes, nor a
+ * piece that takes nothing now for a reason of its own (`Hooks.notNow`, a loading dock with no route).
  */
 function takenAhead(k: Kit, y: Yard, i: number, n: Item, also = false): "yes" | "nothing" | "never" {
   let found: "nothing" | "never" = "nothing";
   for (const { from, to } of sendings(k, y, i, n, also)) {
     if (to < 0 || (y.kind[to] ?? k.NONE) === k.NONE) continue;
     found = "never";
-    if (k.takes(y, to, from) && k.wants(y, to, n) && !fullAndShut(k, y, to)) return "yes";
+    if (k.takes(y, to, from) && k.wants(y, to, n) && !fullAndShut(k, y, to) && k.notTaking(y, to, n) === null)
+      return "yes";
   }
   return found;
 }
 
-/** The state of a piece holding a thing ready with nowhere to go (with `also`, its by-product): waiting if what stands there takes it, else blocked. */
+/**
+ * The state of a piece holding a thing ready with nowhere to go (with `also`, its by-product): waiting if what stands
+ * there takes it, else blocked; blocked too where the line it feeds has stopped at a piece that takes nothing now
+ * (`stoppedBy`). A line's own tiles look no further than the tile ahead, so a line in view is not walked tile by tile.
+ */
 export const stuckAs = (k: Kit, y: Yard, i: number, n: Item, also = false): number =>
-  takenAhead(k, y, i, n, also) === "yes" ? as("waiting") : as("blocked", true);
+  takenAhead(k, y, i, n, also) === "yes" && (k.carries(y.kind[i] ?? k.NONE) || stoppedBy(k, y, i, n, also) === null)
+    ? as("waiting")
+    : as("blocked", true);
+
+/**
+ * Why the line a piece sends a thing into (with `also`, its by-product) has stopped, in the words of the piece it ends
+ * at: one that takes the thing but not now (`Hooks.notNow`, a loading dock with no route). Nothing where the line still
+ * moves, has room on any tile, or ends at a piece with no reason of its own. Followed no further than the land has tiles.
+ */
+export function stoppedBy(k: Kit, y: Yard, i: number, n: Item, also = false): string | null {
+  for (const { to } of sendings(k, y, i, n, also)) {
+    let t = to;
+    let held: number = n;
+    let moves = false;
+    for (let step = 0; step < y.kind.length && t >= 0 && k.carries(y.kind[t] ?? k.NONE); step++) {
+      const on = y.item[t] ?? k.NONE;
+      if (!k.isItem(on) || (y.prog[t] ?? 0) < k.ACROSS || k.tunnelOf(y, t) >= 0) {
+        moves = true;
+        break;
+      }
+      held = on;
+      t = k.nextOf(y, t);
+    }
+    if (moves || t < 0 || !k.wants(y, t, held)) continue;
+    const why = k.notTaking(y, t, held);
+    if (why !== null) return why;
+  }
+  return null;
+}
 
 /**
  * Whether the line a piece sends a thing into (with `also`, its by-product) has stopped: every tile of
@@ -176,8 +210,9 @@ function refusingSink(k: Kit, y: Yard, i: number, n: Item, also: boolean): strin
 
 /**
  * Why what stands where a thing held ready would go refuses it, in its own words: a sink that does not
- * take what the town does not buy (charged cells of every bars spoken of together), or a piece whose
- * kind says more (a launch pad, which takes only charged cells); or nothing.
+ * take what the town does not buy (charged cells of every bars spoken of together), a piece whose
+ * kind says more (a launch pad, which takes only charged cells), or one that takes the thing but not now and says
+ * why (a loading dock with no route); or nothing.
  */
 function refusedBy(k: Kit, y: Yard, i: number, n: Item, also: boolean): string | null {
   const sink = refusingSink(k, y, i, n, also);
@@ -185,7 +220,8 @@ function refusedBy(k: Kit, y: Yard, i: number, n: Item, also: boolean): string |
     return `Charged cells have nowhere to go: ${sink} does not take them.`;
   if (sink !== null) return `${k.ITEM_INFO[n]?.name ?? ""} has nowhere to go: ${sink} does not take it.`;
   for (const { to } of sendings(k, y, i, n, also)) {
-    const why = k.wants(y, to, n) ? null : k.refusing(y, to, n);
+    // One that takes it says why it does not now (a loading dock with no route); one that never does, why never.
+    const why = k.wants(y, to, n) ? k.notTaking(y, to, n) : k.refusing(y, to, n);
     if (why !== null) return why;
   }
   return null;
@@ -197,7 +233,7 @@ function refusedBy(k: Kit, y: Yard, i: number, n: Item, also: boolean): string |
  * says it has none, as its bit in `ins` turns no way in.
  */
 export function nowhere(k: Kit, y: Yard, i: number, n: Item, also = false, closed = k.closedOf(y, i)): string {
-  const refused = refusedBy(k, y, i, n, also);
+  const refused = refusedBy(k, y, i, n, also) ?? stoppedBy(k, y, i, n, also);
   if (refused !== null) return refused;
   if (sendings(k, y, i, n, also).some(({ to }) => fullAndShut(k, y, to)))
     return "The crate it points at is full and shut.";
