@@ -10,11 +10,11 @@ import { expect, test } from "bun:test";
 import * as F from "../src/index.ts";
 import { brass, coilsAndBulbs, largest } from "./boxproof.ts";
 
-/** What a design measures, as these pins hold it: things in and out each window, and its draw in power. */
+/** What a design measures, as these pins hold it: the span it comes round in, things in and out each span, and its draw in power. */
 function measured(d: F.Design): unknown {
   const made = F.measureDesign(d);
   if (typeof made === "string") throw new Error(made);
-  return { in: F.tally(made.ins), out: F.tally(made.outs), draw: made.draw / F.POWER };
+  return { span: made.span, in: F.tally(made.ins), out: F.tally(made.outs), draw: made.draw / F.POWER };
 }
 
 test("three designs measure as they did at this measuring version: move it with them", () => {
@@ -24,10 +24,16 @@ test("three designs measure as they did at this measuring version: move it with 
     coilsAndBulbs: measured(coilsAndBulbs()),
     largest: measured(largest()),
   }).toEqual({
-    version: 1,
-    brass: { in: { brick: 180, glass: 360, ingot: 540, oil: 180 }, out: { brass: 180 }, draw: 20 },
-    coilsAndBulbs: { in: { glass: 6480, ingot: 6480, wire: 19_440 }, out: { bulb: 6480, coil: 6480 }, draw: 144 },
+    version: 2,
+    brass: { span: 7200, in: { brick: 180, glass: 360, ingot: 540, oil: 180 }, out: { brass: 180 }, draw: 20 },
+    coilsAndBulbs: {
+      span: 7200,
+      in: { glass: 6480, ingot: 6480, wire: 19_440 },
+      out: { bulb: 6480, coil: 6480 },
+      draw: 144,
+    },
     largest: {
+      span: 7200,
       in: {
         coil: 25_920,
         copper: 25_920,
@@ -41,4 +47,4 @@ test("three designs measure as they did at this measuring version: move it with 
       draw: 720,
     },
   });
-}, 60_000);
+});

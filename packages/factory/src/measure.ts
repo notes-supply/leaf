@@ -1,15 +1,19 @@
 /**
- * A lifted block run and measured (`lift.ts`): warmed, then counted a window at a time until it settles (`run`), off
- * the thread that serves, in Leaf's worker (`measureText`); and a block against one box of it (`runBlock`, `runBox`).
+ * A lifted block run and measured (`lift.ts`): warmed, then counted until it comes round, or for long where it never does
+ * (`run`), off the thread that serves, in Leaf's worker (`measureText`); and a block against one box of it (`runBlock`,
+ * `runBox`).
  */
 import { beat } from "./beat.ts";
 import { paceOf } from "./boxes.ts";
 import type { Dir } from "./build.ts";
 import { keptPieces, packKept } from "./cells.ts";
-import { DESIGN_WARM, DESIGN_WINDOW, DESIGN_WINDOWS_MOST } from "./content/machines.ts";
+import { DESIGN_BUDGET, DESIGN_SPAN_MOST, DESIGN_WARM, DESIGN_WINDOW } from "./content/machines.ts";
 import { type Design, designRead, designStamp, type Edge, keptMeasured, type Measured, parsed } from "./designs.ts";
+import { RULES } from "./kinds/list.ts";
 import { BEAT, EVERYTHING, FILL, fill, left, lift, type Lifted, QUIET } from "./lift.ts";
 import type { Piece } from "./pieces.ts";
+import { pieceOf } from "./sizes.ts";
+import { condition, STATES, TROUBLE } from "./status.ts";
 import {
   ALL_ITEMS,
   BELT,
@@ -18,13 +22,17 @@ import {
   isItem,
   type Item,
   ITEM_COUNT,
-  ITEM_INFO,
   NONE,
+  RECIPE,
+  type Recipe,
+  recipesFor,
   SPAN_MOST,
+  TIMES_MOST,
   TOP,
 } from "./tables.ts";
 import { step } from "./tick.ts";
-import { wireOf } from "./wire.ts";
+import { at } from "./tiles.ts";
+import { KIT, wireOf } from "./wire.ts";
 import { type Counts, counts, held, take } from "./yard.ts";
 /**
  * One tick of a lifted design: what each feeding crate let in and what came out into each emptied
@@ -87,68 +95,165 @@ function stateOf(l: Lifted): Uint8Array {
 /** Whether two states are alike, byte for byte. */
 const alike = (a: Uint8Array, b: Uint8Array): boolean => a.length === b.length && a.every((v, k) => v === b[k]);
 
-/** How many of each thing a lifted design holds, on its carriers, under the ground and in its pieces, but its crates. */
-function holdings(l: Lifted): Counts {
+/** How many ticks a lifted design runs between each word to whoever paces it (`measureDesign`): a worker resting as it goes. */
+const PACED = 100;
+
+/** A piece's states (`condition`) in which it is not making: short of something, full, or with nothing to do. */
+const STALLS = new Set<string>(["idle", "waiting", "blocked", "starved", "unpowered", "cold", "shut"]);
+
+/** The state a lifted design was in at a tick it was counted to, what it had taken in and given out by then, and a hash to find it by. */
+interface Seen {
+  readonly t: number;
+  readonly hash: number;
+  readonly state: Uint8Array;
+  readonly ins: Counts;
+  readonly outs: Counts;
+}
+
+/** 32 bits of a state, to find one alike by. */
+function hashOf(b: Uint8Array): number {
+  let h = 0x811c9dc5;
+  for (let k = 0; k < b.length; k++) h = Math.imul(h ^ (b[k] ?? 0), 0x01000193);
+  return h >>> 0;
+}
+
+/** A count less another, thing by thing. */
+const less = (a: Counts, b: Counts): Counts => a.map((v, n) => v - (b[n] ?? 0));
+
+/** How many of a thing a lifted design may hold at most, on its carriers, under the ground and in its pieces, but its crates. */
+function roomFor(l: Lifted, n: Item, makes: ReadonlyMap<number, Recipe>): number {
   const { y, ours } = l;
-  const c = counts();
-  const add = (n: number, by = 1): void => {
-    if (n !== NONE) c[n] = (c[n] ?? 0) + by;
-  };
-  for (let i = 0; i < y.kind.length; i++) if (CARRIES[y.kind[i] ?? NONE] === 1) add(y.item[i] ?? NONE);
-  for (const n of y.tunnels.under.subarray(0, y.tunnels.size * SPAN_MOST)) add(n);
+  let c = 0;
+  for (let i = 0; i < y.kind.length; i++) if (CARRIES[y.kind[i] ?? NONE] === 1) c++;
+  c += y.tunnels.size * SPAN_MOST;
   const h = y.holders;
   for (let r = 0; r < h.size; r++) {
-    if (ours.has(h.tile[r] ?? -1)) continue;
-    for (const n of ALL_ITEMS) add(n, held(h, r, n));
-    add(h.out[r] ?? NONE, 1 + (h.more[r] ?? 0));
-    add(h.also[r] ?? NONE);
+    const t = h.tile[r] ?? -1;
+    if (ours.has(t)) continue;
+    const kind = y.kind[t] ?? NONE;
+    const told = makes.get(t);
+    // What it holds to work on, and its ways out: as many as it makes at once of what it is told to make, one else.
+    const out = !told || told.out === n || told.also === n ? (TIMES_MOST[kind] ?? 1) + 1 : 1;
+    c += KIT.mostHeld(y, t, n) + out;
   }
   return c;
 }
 
-/** How many ticks a lifted design runs between each word to whoever paces it (`measureDesign`): a worker resting as it goes. */
-const PACED = 100;
+/** What a design that came round measured; or, where it never did, what it did over the ticks counted and how it ran. */
+type Ran =
+  | { readonly span: number; readonly ins: Counts; readonly outs: Counts }
+  | { readonly ticks: number; readonly ins: Counts; readonly outs: Counts; readonly stalled: ReadonlySet<number> };
 
 /**
- * Runs a lifted design, warmed, then counted a window at a time until it settles: until the window
- * just counted left it as the one before did, so that every window after runs alike, and what it took
- * in and gave out in that window it does in every one. Says, where it does not settle in
- * `DESIGN_WINDOWS_MOST` windows, what piles up in it most, or none where nothing does but it never runs alike.
+ * Runs a lifted design, warmed, then counted, comparing its whole state each beat (`BEAT`, the one rhythm its pieces
+ * keep by the tick) with each it was in over the last `DESIGN_SPAN_MOST` ticks: where it comes round, what it did
+ * since it was last so it does again and again, exactly. Where it never does in `DESIGN_BUDGET` piece-ticks (two hours
+ * at least), what it did in all of them, and which of its told machines ever stood not making (`STALLS`). A thing
+ * piling up inside with no way out fills what holds it long before: then it comes round, or runs on unevenly.
  */
-function run(l: Lifted, pace?: () => void): { ins: Counts; outs: Counts } | { piles: Item | null } {
+function run(l: Lifted, units: number, makes: ReadonlyMap<number, Recipe>, pace?: () => void): Ran {
   const h = l.y.holders;
   for (const f of l.feeds) for (const n of f.things) fill(h, f.row, n, FILL);
   for (let t = 0; t < DESIGN_WARM; t++) {
     tick(l, null, null);
     if (t % PACED === 0) pace?.();
   }
-  const first = holdings(l);
-  let state = stateOf(l);
-  for (let w = 0; w < DESIGN_WINDOWS_MOST; w++) {
-    const ins = counts();
-    const outs = counts();
-    for (let t = 0; t < DESIGN_WINDOW; t++) {
-      tick(l, ins, outs);
-      if (t % PACED === 0) pace?.();
+  const most = Math.max(2 * DESIGN_SPAN_MOST, Math.floor(DESIGN_BUDGET / units / BEAT) * BEAT);
+  const ins = counts();
+  const outs = counts();
+  const first = stateOf(l);
+  const seen: Seen[] = [{ t: 0, hash: hashOf(first), state: first, ins: counts(), outs: counts() }];
+  const stalled = new Set<number>();
+  for (let t = 1; t <= most; t++) {
+    tick(l, ins, outs);
+    for (const i of makes.keys())
+      if (!stalled.has(i) && STALLS.has(STATES[condition(l.y, i) % TROUBLE] ?? "idle")) stalled.add(i);
+    if (t % PACED === 0) pace?.();
+    if (t % BEAT !== 0) continue;
+    const state = stateOf(l);
+    const hash = hashOf(state);
+    for (let k = seen.length - 1; k >= 0; k--) {
+      const s = seen[k];
+      if (s && s.hash === hash && alike(s.state, state))
+        return { span: t - s.t, ins: less(ins, s.ins), outs: less(outs, s.outs) };
     }
-    const now = stateOf(l);
-    if (alike(now, state)) return { ins, outs };
-    state = now;
+    seen.push({ t, hash, state, ins: ins.slice(), outs: outs.slice() });
+    // Only what was in the last `DESIGN_SPAN_MOST` ticks can be what it comes round to.
+    while ((seen[0]?.t ?? t) < t + BEAT - DESIGN_SPAN_MOST) seen.shift();
   }
-  const last = holdings(l);
-  let piles: Item | null = null;
-  for (const n of ALL_ITEMS)
-    if ((last[n] ?? 0) - (first[n] ?? 0) > (piles === null ? 0 : (last[piles] ?? 0) - (first[piles] ?? 0))) piles = n;
-  return { piles };
+  return { ticks: most, ins, outs, stalled };
 }
 
-/** A lifted design measured under these rules, or why it cannot be: what piles up in it, or that it never runs alike. */
-function measured(l: Lifted, stamp: string, pace?: () => void): Measured | string {
+/** The words a design is refused with where, rounded, nothing would come out of it. */
+export const UNEVEN = "It runs unevenly: feed its machines more";
+
+/**
+ * A lifted design measured under these rules, or why it cannot be. One that came round is measured over the span it
+ * came round in, exactly. One that never does is measured an hour (`DESIGN_SPAN_MOST`) of what it did over all the
+ * ticks it ran, each thing out rounded down and each thing in up, by as many as could have been put by or drawn on
+ * inside it once in all of them: for a thing out whose every maker was told what to make and never stood, one batch
+ * of each, as each made it at its clock's pace; for any other, all the design may hold of it (`roomFor`). By how
+ * many an hour each thing out was rounded down it says as `cut`.
+ */
+function measured(
+  l: Lifted,
+  stamp: string,
+  pieces: readonly Piece[],
+  units: number,
+  pace?: () => void,
+): Measured | string {
   const draw = wireOf(l.y).demand;
-  const ran = run(l, pace);
-  if ("ins" in ran) return { stamp, ins: ran.ins, outs: ran.outs, draw };
-  const thing = ran.piles === null ? null : ITEM_INFO[ran.piles]?.name;
-  return thing ? `${thing} piles up inside it with no way out` : "It never settles: no two 12 minutes of it run alike";
+  const makes = new Map<number, Recipe>();
+  for (const p of pieces) {
+    const r = p.recipe === undefined ? null : RECIPE[p.recipe];
+    const i = at(l.y, p.x + 1, p.y + 1);
+    if (r && i >= 0) makes.set(pieceOf(l.y, i), r);
+  }
+  const ran = run(l, units, makes, pace);
+  if ("span" in ran) {
+    // One that comes round within a window is said over the window, as every design was before spans (`SPANNED`).
+    const k = DESIGN_WINDOW % ran.span === 0 ? DESIGN_WINDOW / ran.span : 1;
+    return { stamp, span: ran.span * k, ins: ran.ins.map((v) => v * k), outs: ran.outs.map((v) => v * k), draw };
+  }
+  const hour = DESIGN_SPAN_MOST;
+  const share = hour / ran.ticks;
+  const ins = counts();
+  const outs = counts();
+  const cut = counts();
+  for (const n of ALL_ITEMS) {
+    const o = ran.outs[n] ?? 0;
+    if (o > 0) {
+      const by = [...makes].filter(([, r]) => r.out === n || r.also === n);
+      // Only where every maker of it is told (no grower, no airworks) and none ever stood.
+      const told = by.length > 0 && !hasUntold(l, makes, n) && by.every(([i]) => !ran.stalled.has(i));
+      const once = told
+        ? by.reduce((sum, [i]) => sum + (TIMES_MOST[l.y.kind[i] ?? NONE] ?? 1), 0)
+        : roomFor(l, n, makes);
+      outs[n] = Math.max(0, Math.floor((o - once) * share));
+      cut[n] = Math.ceil(o * share - (outs[n] ?? 0));
+    }
+    const i = ran.ins[n] ?? 0;
+    if (i > 0) ins[n] = Math.ceil((i + roomFor(l, n, makes)) * share);
+  }
+  if (ALL_ITEMS.every((n) => (outs[n] ?? 0) === 0)) return UNEVEN;
+  return { stamp, span: hour, ins, outs, draw, cut };
+}
+
+/**
+ * Whether a piece in a lifted design that works and is told nothing may make a thing: an airworks that makes it, or a
+ * grower, an unpacker or a charger, whose makings are not recipes, any thing.
+ */
+function hasUntold(l: Lifted, makes: ReadonlyMap<number, Recipe>, n: Item): boolean {
+  const { y, ours } = l;
+  const h = y.holders;
+  for (let r = 0; r < h.size; r++) {
+    const t = h.tile[r] ?? -1;
+    const kind = y.kind[t] ?? NONE;
+    if (ours.has(t) || makes.has(t) || !RULES[kind]?.work) continue;
+    const recipes = recipesFor(EVERYTHING, kind);
+    if (recipes.length === 0 || recipes.some((rec) => rec.out === n || rec.also === n)) return true;
+  }
+  return false;
 }
 
 /**
@@ -189,7 +294,7 @@ export function runBox(
     }),
   );
   // Lines for each thing it takes by how many a tick it takes, a belt of the top grade bringing `TOP_CARRY` a tick.
-  const lines = Array.from(pace.inEach, (each) => Math.max(1, Math.ceil(each / DESIGN_WINDOW / TOP_CARRY)));
+  const lines = Array.from(pace.inEach, (each) => Math.max(1, Math.ceil(each / (pace.halves / 2) / TOP_CARRY)));
   const things: Item[][] = [];
   pace.ins.forEach((n, a) => {
     for (let k = 0; k < (lines[a] ?? 1); k++) if (isItem(n)) things.push([n]);
@@ -235,7 +340,7 @@ function counted(l: Lifted, ticks: number, warm: number): { ins: Counts; outs: C
  */
 export function measureDesign(d: Design, pace?: () => void): Measured | string {
   const l = lift(d.pieces, d.w, d.h, d.edges);
-  return typeof l === "string" ? l : measured(l, designStamp(d), pace);
+  return typeof l === "string" ? l : measured(l, designStamp(d), d.pieces, d.pieces.length + d.edges.length, pace);
 }
 
 /** A design as Leaf's worker is handed it (`keptDesign`, as text) measured (`measureDesign`): as text, what it measured or why not. */

@@ -75,16 +75,24 @@ export const DESIGN_KINDS = [
   "smelter",
   "unpacker",
 ] as const;
-/** The ticks a design is run before it is counted, two minutes; and the window it is counted over, and a box paced over, twelve. */
+/** The ticks a design is run before it is counted, two minutes. */
 export const DESIGN_WARM = 1_200;
+/** Twelve minutes: what a design measured before spans (`Measured.span`) was counted over, and what piling up is judged by. */
 export const DESIGN_WINDOW = 7_200;
-/** The most windows a design is counted over before it is found not to settle: an hour, with its warming. */
-export const DESIGN_WINDOWS_MOST = 5;
+/** The longest a design's whole state may take to come round again for a box to do it exactly: an hour. */
+export const DESIGN_SPAN_MOST = 36_000;
+/**
+ * The work a design that never comes round is run for, in piece-ticks (its pieces and crates, each a tick): the longer
+ * it runs, the less what it may hold is a part of what it did (`measure.ts`), and it runs two hours at least. Measured
+ * (12-13) at 130 to 200 ns a piece-tick: the largest of `measure-version.test.ts`, 156 pieces and crates, runs 8.9 hours
+ * of ticks in some 7 seconds of a worker.
+ */
+export const DESIGN_BUDGET = 60_000_000;
 /**
  * The version of how pieces behave as a design is measured, kept by hand: a change to how pieces carry, make or hand
  * things on moves it, and every design is measured again (`designStamp`). `measure-version.test.ts` fails until it moves.
  */
-export const MEASURE_VERSION = 1;
+export const MEASURE_VERSION = 2;
 /** The highest number a design is given (`Yard.designsMade`). */
 export const DESIGN_ID_MOST = 1_000_000_000;
 /**
