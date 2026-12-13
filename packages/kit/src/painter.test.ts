@@ -99,6 +99,30 @@ describe("the painter", () => {
     expect(boxes[2]?.tint.map((v) => Math.round(v * 100) / 100)).toEqual([0.5, 0.5, 0.5, 0.5]);
   });
 
+  test("indexed triangles carry the same boxes in the same order across a full buffer", () => {
+    const paint = (p: Painter) => {
+      p.begin("#102030");
+      for (let i = 0; i < 4097; i++) p.rect(i + 0.25, 2, 1, 3, "#eafeff", 0.75);
+      p.end();
+    };
+    paint(open());
+    const expected = card.batches.flatMap((b) => b.boxes);
+    const p = must(Painter.open(pic(200, 100), scope(), { indexBoxes: () => true }), "painter");
+    card.clear();
+    paint(p);
+    expect(p.sent.boxes).toBe(expected.length);
+    const corners = [0, 1, 2, 2, 1, 3];
+    let seen = 0;
+    for (const { indices, vertices } of card.triangles) {
+      expect(indices.length).toBe((vertices.length / 4) * 6);
+      expect(indices.every((v, i) => v === 4 * Math.floor(i / 6) + (corners[i % 6] ?? -1))).toBe(true);
+      const batch = expected.slice(seen, seen + vertices.length / 4);
+      expect(vertices).toEqual(batch.flatMap((box) => [box, box, box, box]));
+      seen += vertices.length / 4;
+    }
+    expect(seen).toBe(expected.length);
+  });
+
   test("a sheet and a wash keep their placement, tint and order even if the card refuses the plain programs", () => {
     for (const refuses of [null, "compile", "link"] as const) {
       const failures: string[] = [];

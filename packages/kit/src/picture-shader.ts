@@ -7,7 +7,7 @@ out vec2 vAt;
 out vec2 vCut;
 out vec4 vTint;
 void main() {
-  vec2 corner = vec2(float(gl_VertexID & 1), float(gl_VertexID >> 1));
+  vec2 corner = vec2(float(gl_VertexID & 1), float((gl_VertexID >> 1) & 1));
   vAt = aBox.xy + corner * aBox.zw;
   vCut = aCut.xy + corner * aCut.zw;
   vTint = aTint;
@@ -60,7 +60,7 @@ flat out ivec4 vBounds;
 uniform bool uEnlarged;
 out vec4 vTint;
 void main() {
-  vec2 corner = vec2(float(gl_VertexID & 1), float(gl_VertexID >> 1));
+  vec2 corner = vec2(float(gl_VertexID & 1), float((gl_VertexID >> 1) & 1));
   vec2 pos = aBox.xy;
   vBounds = ivec4(aCut.xy, aCut.xy + aCut.zw - 1.0);
   vRatio = aCut.zw / mix(aBox.zw, vec2(1), equal(aBox.zw, vec2(0)));

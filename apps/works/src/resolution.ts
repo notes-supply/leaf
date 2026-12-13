@@ -8,12 +8,13 @@ import { keepText, keptText } from "@sequoia-leaf/kit/keep.ts";
 const KEY = "works.pixel-budget.v2";
 /** The most backing pixels a picture is drawn with on a fresh profile: at 4K this, not the screen, sets the picture's resolution. */
 export const PIXEL_CAP = 5_000_000;
+export const SOFTWARE_RENDERER = /SwiftShader|llvmpipe|softpipe|lavapipe|Basic Render|software rasterizer/i;
 // Enable another family here once its drawing has been checked on the affected device.
 const artOnly = [
   { field: "platform", match: /Mac|iPhone|iPad|iPod/i, reason: "Apple platform" },
   {
     field: "renderer",
-    match: /SwiftShader|llvmpipe|softpipe|lavapipe|Basic Render|software rasterizer/i,
+    match: SOFTWARE_RENDERER,
     reason: "software renderer",
   },
 ] as const;
