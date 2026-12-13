@@ -625,7 +625,7 @@ const depositTile = (n: number): string =>
   `(() => { const t = Object.values(window.__dep)[${n}]?.[0]; if (!t) throw Error("no deposit ${n}"); return worksYardTileAt(t.x, t.y); })()`;
 
 /**
- * Tester at home: a gatherer built with the mouse on each of four things lying in the land (the slot taken up, the tile
+ * Tester at home: a gatherer built with the mouse on each of three things lying in the land (the slot taken up, the tile
  * pressed, the slot put down), and a picture over each, the gatherer at work in the hat of what he gathers.
  */
 const hatsPlan: Plan = (_w, shot) => [
@@ -633,7 +633,7 @@ const hatsPlan: Plan = (_w, shot) => [
   does("worksTownCard(-1)"),
   wait(300),
   does("JSON.stringify(Object.keys((window.__dep = worksDeposits(1))))"),
-  ...[0, 1, 2, 3].flatMap((n): Step[] => [
+  ...[0, 1, 2].flatMap((n): Step[] => [
     does(depositTile(n)),
     wait(600),
     ["tapAt", slot("Gatherer")],
@@ -644,7 +644,7 @@ const hatsPlan: Plan = (_w, shot) => [
     wait(400),
   ]),
   wait(3_000),
-  ...[0, 1, 2, 3].flatMap((n): Step[] => [does(depositTile(n)), wait(1_500), shot(`gatherer-${n}`)]),
+  ...[0, 1, 2].flatMap((n): Step[] => [does(depositTile(n)), wait(1_500), shot(`gatherer-${n}`)]),
 ];
 
 /** A tile the page keeps as `window.__s.<which>[0]`, brought to the middle of the view (clear of a phone's bars), and where it lies on the screen. */
