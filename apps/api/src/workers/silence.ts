@@ -1,7 +1,7 @@
-// The serving loop and its logger may both be stuck. Only this worker reads procfs
-// and writes the warning, and only after a ping has gone unanswered.
+// The serving loop and its logger may both be stuck. Keep both the minute
+// samples and the silence warnings on this worker, writing directly to stdout.
 import { readdirSync, readFileSync, writeSync } from "node:fs";
-import { clearTimeout, setTimeout } from "node:timers";
+import { clearTimeout, setInterval, setTimeout } from "node:timers";
 import { parentPort } from "node:worker_threads";
 
 function read(path: string) {
@@ -21,60 +21,96 @@ function tasks() {
   const threads = new Map<number, { name: string; ticks: number; start: string }>();
   try {
     for (const id of readdirSync("/proc/self/task")) {
-      const path = `/proc/self/task/${id}`;
-      const stat = read(`${path}/stat`);
+      const stat = read(`/proc/self/task/${id}/stat`);
       // comm may contain blanks and parentheses. The tail starts at field 3.
-      const fields = stat.slice(stat.lastIndexOf(")") + 2).split(" ");
+      const end = stat.lastIndexOf(")");
+      const name = stat.slice(stat.indexOf("(") + 1, end);
+      const fields = stat.slice(end + 2).split(" ");
       const start = fields[19];
       const ticks = Number(fields[11]) + Number(fields[12]);
       if (!start || !Number.isFinite(ticks)) continue;
-      const name = read(`${path}/comm`);
       if (name) threads.set(Number(id), { name, ticks, start });
     }
   } catch {
     // Still report the silence on a host without procfs.
   }
-  return { at: performance.now(), threads };
+  return { at: performance.now(), cpu: process.cpuUsage(), threads };
 }
 
-function report(lastPong: number, before: ReturnType<typeof tasks>) {
-  const now = tasks();
-  const threads = Array.from(now.threads, ([tid, { name, ticks, start }]) => {
+type Sample = ReturnType<typeof tasks>;
+type Activity = Map<string, { tid: number; name: string; cpuMs: number }>;
+
+function record(before: Sample, now: Sample, activity: Activity) {
+  for (const [tid, { name, ticks, start }] of now.threads) {
     const prior = before.threads.get(tid);
     // Linux exposes utime + stime in USER_HZ (100 ticks/s on Leaf's hosts).
     const cpuMs = (ticks - (prior?.start === start ? prior.ticks : 0)) * 10;
-    return { tid, name, cpuMs };
-  });
+    activity.set(`${tid}:${start}`, { tid, name, cpuMs });
+  }
+}
+
+function report(message: "memory_sample" | "serving_silent", detail: object) {
   const annotations = {
-    silentMs: Math.round(now.at - lastPong),
-    intervalMs: Math.round(now.at - before.at),
     rss: process.memoryUsage.rss(),
     current: bytes("current"),
     peak: bytes("peak"),
     limit: bytes("max"),
     servingTid: process.pid,
-    threads,
+    ...detail,
   };
-  const line = { timestamp: new Date().toISOString(), level: "WARN", message: "serving_silent", annotations };
+  const level = message === "serving_silent" ? "WARN" : "INFO";
+  const line = { timestamp: new Date().toISOString(), level, message, annotations };
   try {
     writeSync(1, JSON.stringify(line) + "\n");
   } catch {
     // A full log pipe must not stop the next sample.
   }
-  return now;
+}
+
+function sampleMemory(beat: number) {
+  let before = tasks();
+  report("memory_sample", { uptime: Math.floor(process.uptime()) });
+  const activity: Activity = new Map();
+  let samples = 0;
+  setInterval(() => {
+    const now = tasks();
+    // Update from the same baseline every five seconds so a worker that
+    // exits during the minute still contributes its last observed CPU time.
+    record(before, now, activity);
+    if (++samples < 12) return;
+    // The process total also covers work between polls, including threads we missed entirely.
+    const cpuUs = now.cpu.user + now.cpu.system - before.cpu.user - before.cpu.system;
+    report("memory_sample", {
+      uptime: Math.floor(process.uptime()),
+      intervalMs: Math.round(now.at - before.at),
+      processCpuMs: Math.round(cpuUs / 1000),
+      threads: [...activity.values()].toSorted((a, b) => b.cpuMs - a.cpuMs).slice(0, 5),
+    });
+    before = now;
+    activity.clear();
+    samples = 0;
+  }, 2 * beat);
 }
 
 function listen(port: NonNullable<typeof parentPort>, beat: number) {
+  sampleMemory(beat);
   let lastPong = performance.now();
   let timer: ReturnType<typeof setTimeout>;
   function ping() {
     port.postMessage("ping");
-    // Take the baseline five seconds after the last pong. No files are read
-    // on a healthy server. Report at ten seconds, then every five.
+    // Keep a separate baseline for silence. Report at ten seconds, then every five.
     timer = setTimeout(() => {
       let before = tasks();
       function tick() {
-        before = report(lastPong, before);
+        const now = tasks();
+        const activity: Activity = new Map();
+        record(before, now, activity);
+        report("serving_silent", {
+          silentMs: Math.round(now.at - lastPong),
+          intervalMs: Math.round(now.at - before.at),
+          threads: [...activity.values()],
+        });
+        before = now;
         timer = setTimeout(tick, 2 * beat);
       }
       timer = setTimeout(tick, 2 * beat);

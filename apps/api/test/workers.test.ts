@@ -47,15 +47,26 @@ const loadsWith = (path: string): string[] =>
     .map((i) => i.path);
 
 describe("Leaf's workers", () => {
-  it("writes repeated warnings from the watchdog while the serving thread cannot answer", () => {
+  it("reports CPU and repeated warnings while the serving thread cannot answer", () => {
     const child = Bun.spawnSync([process.execPath, join(import.meta.dir, "workers", "blocked.ts")], { timeout: 5000 });
     expect(child.exitCode).toBe(0);
     const lines = child.stdout.toString().trim().split("\n");
-    const warnings = lines.slice(lines.indexOf("blocked") + 1, lines.indexOf("resumed"));
+    const during = lines.slice(lines.indexOf("blocked") + 1, lines.indexOf("resumed")).map((line) => JSON.parse(line));
     expect(lines).toContain("blocked");
     expect(lines).toContain("resumed");
-    expect(warnings.length).toBeGreaterThanOrEqual(2);
-    const reports = warnings.map((line) => JSON.parse(line).annotations);
+    const sample = during.find((line) => line.message === "memory_sample")?.annotations;
+    expect(sample.rss).toBeGreaterThan(0);
+    expect(sample.intervalMs).toBeGreaterThan(0);
+    expect(sample.processCpuMs).toBeGreaterThan(0);
+    expect(sample.threads.length).toBeLessThanOrEqual(5);
+    if (process.platform === "linux") {
+      const busiest = sample.threads[0];
+      expect(busiest.tid).toBe(sample.servingTid);
+      expect(busiest.name).toBeTruthy();
+      expect(busiest.cpuMs).toBeGreaterThan(0);
+    }
+    const reports = during.filter((line) => line.message === "serving_silent").map((line) => line.annotations);
+    expect(reports.length).toBeGreaterThanOrEqual(2);
     expect(reports[0].rss).toBeGreaterThan(0);
     expect(reports[1].silentMs).toBeGreaterThan(reports[0].silentMs);
     expect(reports[1].intervalMs).toBeGreaterThan(0);
