@@ -447,6 +447,37 @@ const signedPlan =
     shot("near"),
   ];
 
+/**
+ * Tester at home with a loading dock, Saltby posting an order three neighbours have given toward (`stage-orders.ts`):
+ * the mouse moved from the dock onto its card's Send to and pressed, then onto Saltby's mark and pressed, and Saltby's
+ * card in the picker, before anything is sent: what its order wants and pays.
+ */
+const payPlan =
+  (town: { x: number; y: number }): Plan =>
+  (_w, shot) => {
+    const at = `worksScreenAt(${town.x}, ${town.y})`;
+    return [
+      pressExactly("Back to work"),
+      does("worksTownCard(-1)"),
+      wait(300),
+      does(
+        "(localStorage.setItem('proof-home', JSON.stringify(worksFreeTiles(1))), localStorage.getItem('proof-home'))",
+      ),
+      ...build("Loading dock", "proof-home", 0),
+      ["tapAt", kept("proof-home", 0)],
+      wait(2_000),
+      ["hoverAt", buttonAt("Send to")],
+      wait(300),
+      ["tapAt", buttonAt("Send to")],
+      wait(5_000),
+      ["hoverAt", at],
+      wait(1_200),
+      ["tapAt", at],
+      wait(2_000),
+      shot("saltby"),
+    ];
+  };
+
 /** A tile the page keeps as `window.__s.<which>[0]`, brought to the middle of the view (clear of a phone's bars), and where it lies on the screen. */
 const seamTile = (which: "seams" | "beds" | "forSale"): string =>
   `(() => { const t = window.__s.${which}[0]; return worksYardTileAt(t.x, t.y); })()`;
@@ -751,6 +782,21 @@ if (stagings.has("seams"))
     const said = await stage(base, "world", [{ outpost: held.id, price: FIRST }]);
     if (!isRecord(said) || said.is !== "done") throw new Error(`no outpost taken: ${JSON.stringify(said)}`);
   });
+if (stagings.has("pay")) {
+  const saltby = world.towns.find((t) => t.name === "Saltby")?.square;
+  if (saltby === undefined) throw new Error("no Saltby on the map");
+  await shoot(site, "pay", payPlan({ x: saltby.x + saltby.w / 2, y: saltby.y + saltby.h / 2 }), async (base) => {
+    await stage(base, "works", [{ text: TESTER }]);
+    await takeHome(base);
+    await stage(base, "town", [{ coins: 1_000_000 }]);
+    for (const other of OTHERS.slice(0, 4)) {
+      await stage(base, "works", [{ text: F.encode(OTHER_YARD) }], other.name);
+      await takeHome(base, other.name);
+    }
+    const said = await stage(base, "orders", []);
+    if (!isRecord(said) || typeof said.saltby !== "number") throw new Error(`no order: ${JSON.stringify(said)}`);
+  });
+}
 if (stagings.has("holding"))
   await shoot(site, "holding", holding(near, held), async (base) => {
     await stage(base, "works", [{ text: TESTER }]);

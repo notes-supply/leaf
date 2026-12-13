@@ -53,6 +53,12 @@ export interface PickYard {
   readonly why: string | null;
 }
 
+/** What a town's order pays in Coins when it fills: in all, and to you at most, giving all you may (`shareOf`). */
+export interface Pays {
+  readonly all: number;
+  readonly most: number;
+}
+
 /** How many of each good a town's building has been sold, by name, by all members and by you (`GET /v1/game/world/towns`). */
 export interface Built {
   readonly all: Readonly<Record<string, number>>;
@@ -100,7 +106,15 @@ export const pickHooks: {
   root: () => HTMLElement | null;
   redraw: () => void;
   built: (town: number) => Built | null;
-} = { world: () => null, home: () => undefined, root: () => null, redraw: () => undefined, built: () => null };
+  pays: (town: number) => Pays | null;
+} = {
+  world: () => null,
+  home: () => undefined,
+  root: () => null,
+  redraw: () => undefined,
+  built: () => null,
+  pays: () => null,
+};
 
 /** How long the pointer rests on another place before its card takes the place of the one picked (ms): crossing a place on the way to the card changes nothing. */
 const RESTS_MS = 250;
@@ -168,11 +182,22 @@ function buildFacts(t: PickTown): readonly Fact[] {
         ] as const)),
   ];
 }
-/** A town's route, a row each: the time there and back, the road, what its order wants, what it builds with, and the carts. */
+/** What a town's order pays, in all and to you at most, before you send it anything. */
+function payFacts(t: PickTown): readonly Fact[] {
+  const pays = t.words === null ? null : pickHooks.pays(t.town);
+  return pays === null
+    ? []
+    : [
+        ["Order pays", `${whole(pays.all)} Coins`],
+        ["Your share", `up to ${whole(pays.most)} Coins`],
+      ];
+}
+/** A town's route, a row each: the time there and back, the road, what its order wants and pays, what it builds with, and the carts. */
 const cardFacts = (t: PickTown): readonly Fact[] => [
   ["There and back", timeText(roundTrip(t.length))],
   ["Road", tilesText(t.length)],
   ...(t.words === null ? [] : [["Wants", t.words] as const]),
+  ...payFacts(t),
   ...buildFacts(t),
   ...CART_FACTS,
 ];
