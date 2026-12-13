@@ -89,6 +89,8 @@ const browser = Bun.spawn(
   [
     "chromium",
     "--headless=new",
+    // Silent: a test browser never plays the game's sounds on the desk it runs beside.
+    "--mute-audio",
     `--remote-debugging-port=${port}`,
     `--user-data-dir=${home}/profile`,
     "--hide-scrollbars",

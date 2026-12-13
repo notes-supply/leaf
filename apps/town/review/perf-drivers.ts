@@ -703,6 +703,8 @@ export async function launchChromium(
     [
       "chromium",
       "--headless=new",
+      // Silent: a test browser never plays the game's sounds on the desk it runs beside.
+      "--mute-audio",
       `--remote-debugging-port=${port}`,
       `--user-data-dir=${home}/profile`,
       "--hide-scrollbars",
@@ -1012,6 +1014,8 @@ export async function launchFirefox(width = 1280, height = 760, dpr = 1): Promis
     "app.update.enabled": false,
     "extensions.update.enabled": false,
     "dom.min_background_timeout_value": 4,
+    // Silent: sound is made as ever and played at nothing, so a test browser is never heard on the desk it runs beside.
+    "media.volume_scale": "0.0",
     ...(dpr !== 1 ? { "layout.css.devPixelsPerPx": String(dpr) } : {}),
   };
   await Bun.write(
