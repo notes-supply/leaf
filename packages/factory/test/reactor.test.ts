@@ -172,6 +172,13 @@ describe("a reactor", () => {
       12_000,
       reactors.map(() => "Burning a fuel rod. 3 rods wait."),
     ]);
+    // The power book counts the four generators' 12,000 as theirs.
+    const book = F.powerSummary(y).gives.find((g) => g.kind === F.GENERATOR);
+    expect([book?.giving, book?.gives]).toEqual([4, 12_000]);
+    // The Items view counts a rod in and a spent rod out every 3 minutes for each.
+    const [made, needed] = [F.counts(), F.counts()];
+    F.flow(y, made, needed);
+    expect([needed[F.ROD], made[F.SPENT]]).toEqual([4 / 3, 4 / 3]);
     // Two rods each, burnt one after another, every tick at 12,000; each spent rod carried off to its crate.
     let least = Infinity;
     for (let t = 0; t < 2 * F.REACTOR_INFO.rodTicks; t++) {
