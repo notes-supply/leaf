@@ -10,12 +10,22 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { type PlayerId, playerId, POST_PAY, POST_RUNS, postBox, postTo, PURSE_HEADER } from "@sequoia-leaf/core";
+import {
+  minecraftId,
+  type PlayerId,
+  playerId,
+  POST_PAY,
+  POST_RUNS,
+  postBox,
+  postTo,
+  PURSE_HEADER,
+} from "@sequoia-leaf/core";
 import { readWorld } from "@sequoia-leaf/world";
 import { go, seconds } from "@sequoia-leaf/world/ride";
 import { Schema } from "effect";
 
 import { PostDone, TownsShown } from "../src/api/schemas.ts";
+import { mergeInto } from "../src/players/merge.ts";
 import { postKey } from "../src/world/post.ts";
 import { fakeBackend, sessionOf, testLeaf } from "./support.ts";
 
@@ -74,7 +84,8 @@ async function open(databasePath?: string, now = T0) {
       (sql) =>
         sql`SELECT key, amount FROM coin_entries WHERE player_id = ${player} AND key LIKE 'works:post:%' ORDER BY key`,
     );
-  return { leaf, clock, send, post, act, ride, deliver, paid };
+  const link = () => leaf.run(mergeInto(alice, bob, minecraftId("b0b0b0b0-0000-4000-8000-000000000950"), clock.now));
+  return { leaf, clock, send, post, act, ride, deliver, paid, link };
 }
 
 describe("the towns' post", () => {
@@ -163,6 +174,65 @@ describe("the towns' post", () => {
     const his = await post(bob);
     expect(his.received).toEqual(mine.received);
     expect(his.sent).toEqual(Array<number>(TOWNS).fill(0));
+  });
+
+  it("keeps the guest’s book and the time left on the road when they link an account", async () => {
+    const { clock, post, ride, deliver, paid, link } = await open();
+    expect((await ride(0, 1)).status).toBe(200);
+    clock.now += rideMs(0, postTo(0, 1, TOWNS));
+    expect((await deliver(0, 1)).status).toBe(200);
+    expect((await ride(0, 2)).status).toBe(200);
+    clock.now += rideMs(0, postTo(0, 2, TOWNS)) - 1;
+    const before = await post(alice);
+    await link();
+    expect(await post(bob)).toEqual(before);
+    expect(await code(await deliver(0, 2, postBox(0, 2), bob))).toEqual([400, "early"]);
+    clock.now++;
+    expect((await deliver(0, 2, postBox(0, 2), bob)).status).toBe(200);
+    expect((await post(bob)).sent[0]).toBe(2);
+    expect(await code(await ride(0, 1, bob))).toEqual([400, "not_next"]);
+    expect(await paid(bob)).toEqual([{ key: postKey(bob, 0, 2), amount: POST_PAY }]);
+  });
+
+  it("counts a letter once across two books, keeps both arrivals and finishes both distinct rides", async () => {
+    const { clock, post, ride, deliver, send, link } = await open();
+    const site = world.sites.find((s) => s.kind === "home" && s.id !== home?.id);
+    expect((await send("POST", "/v1/game/world/claim", bob, { site: site?.id })).status).toBe(200);
+    for (const player of [alice, bob]) {
+      expect((await ride(0, 1, player)).status).toBe(200);
+      clock.now += rideMs(0, postTo(0, 1, TOWNS));
+      expect((await deliver(0, 1, postBox(0, 1), player)).status).toBe(200);
+    }
+    expect((await ride(1, 1)).status).toBe(200);
+    clock.now += rideMs(1, postTo(1, 1, TOWNS));
+    expect((await ride(2, 1, bob)).status).toBe(200);
+    await link();
+    const after = await post(bob);
+    expect(after.sent[0]).toBe(1);
+    expect(after.received[postTo(0, 1, TOWNS)]).toBe(2);
+    expect(after.riding?.from).toBe(1);
+    expect((await deliver(1, 1, postBox(1, 1), bob)).status).toBe(200);
+    expect((await post(bob)).riding?.from).toBe(2);
+    clock.now += rideMs(2, postTo(2, 1, TOWNS));
+    expect((await deliver(2, 1, postBox(2, 1), bob)).status).toBe(200);
+    expect((await post(bob)).riding).toBeNull();
+    expect((await ride(0, 2, bob)).status).toBe(200);
+  });
+
+  it("a guest’s delivered letter replaces the other copy still on the road without a second fare", async () => {
+    const { clock, post, ride, deliver, send, link, paid } = await open();
+    const site = world.sites.find((s) => s.kind === "home" && s.id !== home?.id);
+    expect((await send("POST", "/v1/game/world/claim", bob, { site: site?.id })).status).toBe(200);
+    expect((await ride(0, 1)).status).toBe(200);
+    clock.now += rideMs(0, postTo(0, 1, TOWNS));
+    expect((await deliver(0, 1)).status).toBe(200);
+    expect((await ride(0, 1, bob)).status).toBe(200);
+    await link();
+    expect((await post(bob)).riding).toBeNull();
+    expect(await code(await deliver(0, 1, postBox(0, 1), bob))).toEqual([400, "not_riding"]);
+    expect((await ride(0, 2, bob)).status).toBe(200);
+    expect((await post(bob)).received[postTo(0, 1, TOWNS)]).toBe(1);
+    expect(await paid(bob)).toEqual([]);
   });
 
   it("keeps a ride under way through a restart of Leaf: still on Leaf's clock, delivered and paid once after", async () => {
