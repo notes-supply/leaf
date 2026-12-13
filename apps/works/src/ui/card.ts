@@ -102,7 +102,8 @@ const said = (why: string): void => {
 /**
  * The room kept for the status of the pinned card's piece (`STATUS`): the tallest it has been while
  * that card has been up. A status that goes back to fewer lines leaves the card the size it was, so a
- * card grows once at most, and never jumps back.
+ * card grows once at most, and never jumps back. A finger's sheet keeps none: it is one size whatever
+ * it says (a long status goes to its scrolling middle, `fitHead`), and its head has no room to spare.
  */
 const room = { ref: "", wide: 0, px: 0 };
 
@@ -110,7 +111,7 @@ const room = { ref: "", wide: 0, px: 0 };
 function keepStatusRoom(): void {
   const up = shown();
   const ref = up?.pinned ? up.ref : "";
-  const said = ref === "" ? null : document.querySelector<HTMLElement>(`.k-info.pinned .${STATUS}`);
+  const said = ref === "" ? null : document.querySelector<HTMLElement>(`.k-info.pinned:not(.sheet) .${STATUS}`);
   if (ref !== room.ref || window.innerWidth !== room.wide) {
     Object.assign(room, { ref, wide: window.innerWidth, px: 0 });
     // What was kept was another card's, or this one's at another width: it is measured as it is.
