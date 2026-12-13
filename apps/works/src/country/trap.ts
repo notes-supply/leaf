@@ -124,10 +124,10 @@ function faceInto(
     g.drawImage(over.c, ox - over.ax, oy - over.ay);
     if (post) {
       // The hind rail, clear of the driver, clacking on each step.
-      const crab = postArt().crabs[row % 2];
-      if (crab)
+      const step = postArt().steps[row % 2];
+      if (step)
         g.drawImage(
-          crab,
+          step,
           ox + (face.view === "side" ? (face.left ? 8 : -19) : 0),
           oy - (face.view === "side" ? 16 - Math.round(13 * face.slope) : 22),
         );

@@ -27,6 +27,7 @@ import {
 } from "./card.ts";
 import { type Counter, makeCounter } from "./keeper.ts";
 import type { MarketView } from "./market.ts";
+import { POST_NAME } from "./passengers.ts";
 import { type PickShown, pickWords } from "./pick.ts";
 import { postRows } from "./post-card.ts";
 import type { Run } from "./post.ts";
@@ -234,14 +235,7 @@ function postButtons(s: Shown, out: CountryOut): HTMLElement[] {
   const open = (i: number) => (post.sent[i] ?? 0) < POST_RUNS;
   const town = s.world.towns.find((t, i) => t.node === node && open(i)) ?? s.world.towns.find((_, i) => open(i));
   if (!town) return [];
-  return [
-    el(
-      "button",
-      "k-btn sm gold",
-      { type: "button", onclick: () => out.select({ town: town.id }) },
-      `${POST.passenger} Post`,
-    ),
-  ];
+  return [el("button", "k-btn sm gold", { type: "button", onclick: () => out.select({ town: town.id }) }, POST_NAME)];
 }
 
 /** The interface in `root`; `draw` shows it as `s` says, as often as the page likes (each second while riding). */

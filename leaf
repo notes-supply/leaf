@@ -84,7 +84,7 @@ def memory(lines):
                 levels["freezes"] += 1
             if event.get("level") in ("ERROR", "FATAL", "WARN"):
                 levels[event["level"]] += 1
-            if event["message"] not in ("memory_surge", "memory_sample", "memory_collected"):
+            if event["message"] not in ("memory_surge", "memory_sample", "memory_collected", "heap_stalled"):
                 continue
             at = event["timestamp"]
             if not re.fullmatch(r"[0-9T:Z.\-]{20,30}", at):
@@ -93,10 +93,12 @@ def memory(lines):
             values = data["after"] if event["message"] == "memory_collected" else data
             numbers = [
                 f"{key}={round(values[key] / 1048576)}"
-                for key in ("rss", "current", "peak", "limit", "heapUsed", "committed")
+                for key in ("rss", "current", "peak", "limit", "heapUsed", "heapTotal", "committed")
                 if isinstance(values.get(key), (int, float))
             ]
-            rows.append(f'{at} {event["message"]} {" ".join(numbers)} MiB')
+            duration = values.get("unchangedMs")
+            suffix = f" unchanged={duration}ms" if event["message"] == "heap_stalled" and type(duration) is int else ""
+            rows.append(f'{at} {event["message"]} {" ".join(numbers)} MiB{suffix}')
         except (ValueError, KeyError, TypeError, AttributeError, OverflowError):
             continue
     return rows, levels

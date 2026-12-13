@@ -39,7 +39,7 @@ jobs:
       times: ${{ steps.changed.outputs.times }}
       journeys: ${{ steps.changed.outputs.journeys }}
       visits: ${{ steps.visits.outputs.names }}
-      tree: ${{ steps.visits.outputs.tree }}
+      tree: ${{ steps.changed.outputs.tree }}
       tests: ${{ steps.reach.outputs.tests }}
     steps:
       - &checkout
@@ -63,6 +63,7 @@ jobs:
             echo 'The branch moved before CI started. This merge belongs to a different head.'
             exit 1
           fi
+          echo "tree=$(git rev-parse 'HEAD^{tree}')" >> "$GITHUB_OUTPUT"
           files=$(git diff --name-only HEAD^1 HEAD)
           has() { grep -q "$@" <<< "$files" && echo true || echo false; }
           if [ -n "$ACT" ] || [ "$GITHUB_EVENT_NAME" = push ]; then printf '%s=true\n' code infra contract rules times ask journeys | tee -a "$GITHUB_OUTPUT"; exit; fi
@@ -96,7 +97,6 @@ jobs:
           names=$(./leaf journeys --list)
           jq -e 'length > 0 and all(.[]; test("^[a-z][a-z0-9-]*$"))' <<< "$names"
           echo "names=$names" >> "$GITHUB_OUTPUT"
-          echo "tree=$(git rev-parse 'HEAD^{tree}')" >> "$GITHUB_OUTPUT"
       - name: Which workspaces' tests the change reaches
         id: reach
         run: |
