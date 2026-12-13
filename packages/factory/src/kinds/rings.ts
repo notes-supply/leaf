@@ -39,7 +39,10 @@ export interface Route {
   /** The town whose square the route ends at, by its place in the world's towns; null for one ending at a cart dock. A town's route has no `to` (null) and no `drop` (-1). */
   readonly town: number | null;
   readonly length: number;
+  /** The tick its carts begin, or the tick its timetable was last set again on a new length (`relengthRoutes`). */
   readonly since: number;
+  /** How far round its round cart 0 is at `since`, in ticks: 0 as joined; never negative. */
+  readonly phase: number;
   carts: number;
   /** The rings, `CART_HOLDS` things each: waiting at the loading dock, each cart's load, arrived at the cart dock. */
   readonly rings: Uint8Array;

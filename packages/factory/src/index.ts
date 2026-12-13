@@ -108,6 +108,9 @@ export {
   type Dock,
   dockOf,
   joinDocks,
+  joinRefusal,
+  joinYards,
+  relengthRoutes,
   loadRefusal,
   nextCart,
   oneWay,
@@ -152,6 +155,7 @@ export {
   townsFrom,
   townAsks,
   townSells,
+  wayBetween,
   wayTo,
 } from "./towns.ts";
 export { TOWN_BUILDS, TOWN_ORDERS } from "./content/towns.ts";

@@ -128,6 +128,8 @@ describe("what the page writes for an act", () => {
     { do: "raiseTrack", track: 3, from: 0 },
     { do: "raiseTrack", track: 2, from: 9 },
     { do: "send", town: 1, x: 4, y: 5 },
+    { do: "join", x: 4, y: 5, to: null, drop: { x: 9, y: 2 } },
+    { do: "join", x: 4, y: 5, to: 52_001, drop: { x: 0, y: 0 } },
     { do: "cart", route: 0, price: 2_000 },
     { do: "collect" },
     { do: "undo", entry: "" },

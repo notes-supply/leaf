@@ -60,6 +60,12 @@ const BY_SEEN: string[] = [
   "collect",
 ];
 
+/**
+ * Every command but joining two of a player's yards by cart (`join`), which needs an outpost: random play's yards have
+ * none, as they build none of a route's docks. `yard-routes.test.ts` plays it.
+ */
+const outpostless = (k: string): boolean => k !== "join";
+
 describe("random play", () => {
   const took = new Map<string, number>();
   const starts: [string, () => F.Yard][] = [
@@ -85,7 +91,7 @@ describe("random play", () => {
 
   test("reached every kind of command and piece", () => {
     const keys = [
-      ...Object.keys(F.REFUSED),
+      ...Object.keys(F.REFUSED).filter(outpostless),
       "collect",
       // Not a piece set down with its yard, never built (the depot, an outpost's house), nor a route's docks and the unpacker, open only with an outpost.
       ...F.KINDS.filter((k) => F.FIXED[F.kind(k)] !== 1 && k !== "loading" && k !== "cartdock" && k !== "unpacker").map(
@@ -96,7 +102,7 @@ describe("random play", () => {
   });
 
   test("every command is in its owner's hand: each changes what a tick cannot, or is told by where its owner was last there", () => {
-    expect(Object.keys(F.COMMANDS).filter((k) => !took.has(`hand ${k}`))).toEqual(BY_SEEN);
+    expect(Object.keys(F.COMMANDS).filter((k) => outpostless(k) && !took.has(`hand ${k}`))).toEqual(BY_SEEN);
   });
 });
 
@@ -324,7 +330,7 @@ describe("what a visitor is told", () => {
     }, 30_000);
 
   test("was told every kind of command", () => {
-    expect([...Object.keys(F.REFUSED), "collect"].filter((k) => !told.has(k))).toEqual([]);
+    expect([...Object.keys(F.REFUSED).filter(outpostless), "collect"].filter((k) => !told.has(k))).toEqual([]);
   });
 });
 
