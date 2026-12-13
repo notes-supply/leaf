@@ -237,7 +237,8 @@ body.on-map.c-picking #power * {
   body:not(.at-post) .c-dock:not(.moment) .c-head {
     max-width: calc(100% - var(--side, 0px) + var(--k-gutter));
   }
-  body:not(.at-post) .c-head .k-btn.icon {
+  .c-head .k-btn.icon,
+  .c-post .k-btn.sm {
     min-width: 44px;
     min-height: 44px;
   }
@@ -530,8 +531,9 @@ body.at-post .c-status .c-said {
   height: auto !important;
 }
 @media (max-width: 760px) {
+  /* Leave both rows of stamp names in view below the two rows of 44px buttons. */
   .c-dock:has(.c-album) {
-    max-height: 60%;
+    max-height: 62%;
   }
   .c-post:has(.c-album) {
     gap: var(--k-row-gap);
