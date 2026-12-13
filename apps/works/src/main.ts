@@ -60,6 +60,7 @@ import { initCat, placeCat } from "./guide/cat.ts";
 import { initInput, inputHooks, pointInFrame, stepInput } from "./input.ts";
 import { floorOn, tellFloor } from "./made-ground.ts";
 import { opening } from "./opened.ts";
+import { buildingHooks } from "./outposts/building.ts";
 import { openPicture, picture, stage } from "./picture.ts";
 import { paintInDaylight } from "./plan.ts";
 import { stepClearing } from "./plots.ts";
@@ -450,6 +451,8 @@ async function openDrawing(params: URLSearchParams, held: Scope) {
   const ctx = canvas.getContext("2d");
   if (!ctx) return null;
   const art = await openArt(S.world.land, held);
+  // What a change of the yard built on swaps in the page (`outposts/building.ts`).
+  buildingHooks.art = () => art;
   await aTurn(held);
 
   // The yard's picture, shown small and enlarged by the page; over it, the words, which also take every press.

@@ -88,7 +88,7 @@ import {
   plainFloor,
 } from "./made-ground.ts";
 import { boxCorners, corners, dashes, pixelRing } from "./marks.ts";
-import { neighboursIn } from "./neighbours.ts";
+import { neighboursIn, yoursIn } from "./neighbours.ts";
 import { origin } from "./origin.ts";
 import { eachPerson } from "./people.ts";
 import { picture, resizeSurface, stage } from "./picture.ts";
@@ -260,13 +260,13 @@ const FIRST_WAIT_MS = 3000;
 /**
  * Leaf's yard, taken each time Leaf answers, is a new yard. What the screen knew of a piece (how
  * long it has been in trouble, a mill's face) stays with the piece of the same kind on its tile.
- * Another yard altogether (a visit, a yard staged) keeps nothing.
+ * Another yard altogether (a visit, a yard staged, another of yours built on) keeps nothing.
  */
 function carry(to: Yard): void {
   const from = drawn;
   drawn = to;
   if (mem.for.length !== to.kind.length) mem = memory(to.kind.length);
-  else if (!from || Math.abs(to.tick - from.tick) > 600) mem.for.fill(NONE);
+  else if (!from || from.land !== to.land || Math.abs(to.tick - from.tick) > 600) mem.for.fill(NONE);
 }
 
 /** Makes the tile's memory afresh for a piece it was not kept for: what its kind remembers at first (a new mill's face, `kinds/mill.ts`). */
@@ -632,15 +632,18 @@ export function drawYard(art: Art, now: Moment): boolean {
     // The neighbours' yards in view: the one you are in alive always, the others while the frame has the time
     // (`stills/live-gate.ts`); those alive run on by the rules and are drawn by the layers yours is, their kept
     // pictures their floors alone; the rest the pictures kept of them, their light laid as one picture and their fires
-    // smoking (`keptLook`).
-    const stills = neighboursIn(f.view);
+    // smoking (`keptLook`). Your own other yards beside are alive always, and never run here: your state runs whole.
+    const theirs = neighboursIn(f.view);
+    const yours = yoursIn(f.view, now.lead);
     const runs = liveNeighbours(
       resolution.fine && !resolution.lowered,
       g.behind,
       resolution.resting,
       performance.now(),
     );
-    const live = runInView(stills, f.view, runs, performance.now(), () => performance.now());
+    const running = runInView(theirs, f.view, runs, performance.now(), () => performance.now());
+    const stills = yours.length === 0 ? theirs : [...theirs, ...yours];
+    const live = yours.length === 0 ? running : [...running, ...yours];
     showStills(live);
     const others = stillFrames(f);
     floorLayer(f, hands, others, stills, live);
@@ -676,7 +679,7 @@ export function drawYard(art: Art, now: Moment): boolean {
         TILE * z >= YARD_ART_FROM && countryShown()
           ? yardsDrawnBack({ art, floor, g, dusk: on.dusk, held: on.held, w, L, seen })
           : null;
-      const [dx, dy] = back?.at ?? drawPlan(g, w, L, corner.x, corner.y, [W, H], neighboursIn(seen));
+      const [dx, dy] = back?.at ?? drawPlan(g, w, L, corner.x, corner.y, [W, H], stillsAround(seen));
       // One light over the country and every yard's plan: the yard's dusk close in, the map's daylight
       // far out (`duskAt`). A yard alone, with no country, has its plan painted at dusk (`plan.ts`). At the 8
       // step each yard's light, made once, is cut out of it, and its fires smoke (`keptLaid`, `keptSmoke`).
@@ -1207,6 +1210,12 @@ function asStill(o: Still, draw: (f: Frame) => void): void {
   }
 }
 
+/** The neighbours' yards round `seen` (the page's pixels) and your own other yards beside, as one list: the neighbours' alone while you have none there. */
+function stillsAround(seen: Box): readonly StillDrawn[] {
+  const [theirs, yours] = [neighboursIn(seen), yoursIn(seen, 0)];
+  return yours.length === 0 ? theirs : [...theirs, ...yours];
+}
+
 /** Each yard the page has held, numbered, so that your own as a still of itself (`ownStill`) is named by which yard it is. */
 const yardIds = new WeakMap<Yard, number>();
 /** Your own yard as a still of itself at the 8 step: one for each revision, so its kept pictures are made again when it changes. */
@@ -1268,7 +1277,7 @@ function yardsDrawnBack(o: {
     ty1: 0,
     steps: marchAt(w.tick),
   };
-  const stills = [ownStill(w, art), ...neighboursIn(seen)];
+  const stills = [ownStill(w, art), ...stillsAround(seen)];
   layNeighbours(o.g, seen, stills, (d, part) => bakeStill(f, d, part), letStillGo, DRAWN_BACK);
   return { at: [-Math.round(seen.x * DRAWN_BACK.k), -Math.round(seen.y * DRAWN_BACK.k)], f, stills };
 }

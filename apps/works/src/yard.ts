@@ -443,6 +443,11 @@ async function takeWhenLanded(text: string): Promise<void> {
   if ((await fetchLands(text)) && link.is === "givingWay") took();
 }
 
+/** The yard built on changed in the page (`outposts/building.ts`): the page's art is for `land` from now. */
+export function builtOn(land: Land): void {
+  drawn.land = land;
+}
+
 /** Whether two lands are one: the guild land, or the same land record. */
 const sameLand = (a: Land, b: Land): boolean => a === b || (a.id !== undefined && a.id === b.id);
 

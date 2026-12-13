@@ -79,6 +79,9 @@ export function heardWorld(body: unknown): void {
   Object.assign(heard, { held, open: mine.open === true });
 }
 
+/** Who holds the gate on `site`, as Leaf last said; none for a free gate, or before Leaf has said. */
+export const gateHolder = (site: number): string | null => heard.held?.find((g) => g.site === site)?.holder ?? null;
+
 /** Whether Leaf says new outposts may be taken. */
 export const outpostsOpen = (): boolean => heard.open;
 

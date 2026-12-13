@@ -134,6 +134,9 @@ describe("what the card offers", () => {
     expect(cardOf(at(nameless, { site: takenSite.id }))?.lines[0]).toEqual({ name: null });
     expect(cardOf(at(NONE, { site: outpost.id }))?.lines[0]).toBe("Outposts come later.");
     expect(labels(at(HOME, { site: outpost.id }))).toEqual(["Go"]);
+    // Somebody else's outpost says whose it is.
+    const theirs = { live: true, mine: [], building: null, holder: (s: number) => (s === outpost.id ? "Bob" : null) };
+    expect(cardOf({ ...at(HOME, { site: outpost.id }), outposts: theirs })?.lines[0]).toBe("Bob's outpost.");
   });
 
   test("their own home, with the trap at its gate: no Go, and giving it up is asked once", () => {
