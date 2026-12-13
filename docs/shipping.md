@@ -8,11 +8,17 @@ The commands need Python 3, Git, an authenticated GitHub CLI and access to thasu
 
 ## Group several merges
 
-Automatic publication is immediate. `./leaf hold` creates a marker branch. A release checks it
-before building and again just before promotion. It cannot stop a rollout already past that point.
-Merge the changes as usual. A held merge reports that it is still waiting for a release.
+Automatic publication is immediate. For a memory watch run
+`./leaf hold --by "performance lead" --why "memory watch" --until 11:43:44`.
+The deadline is the next occurrence of that UTC time. Defaults are the Git name, "batching releases"
+and 30 minutes. Use public wording. The marker branch stores the label and reason in a commit.
+`./leaf status` and `./leaf ship` show the hold. A second hold reports the current one.
 
-`./leaf rush` requests one publication of current main and leaves the marker alone.
-`./leaf resume` removes the marker and requests a release so a held merge never needs an
-empty commit. Both request a workflow run. Use `./leaf status SHA --wait 180` for a runtime
-change. An unchanged tree keeps the previous image. A newer main can supersede an in-flight build.
+Pages can still ship if the writer image stays pinned and deployment files are unchanged since the
+last promotion. A pending server change keeps the combined release on hold. Use `--all` to hold pages
+too. A hold cannot stop a release already past its final promotion check.
+
+A separate Actions job requests publication of main at expiry. Every release checks the time itself.
+`./leaf rush` requests one publication without changing the hold. `./leaf resume` ends it early and
+requests publication. A marker from an older checkout holds everything until resumed manually.
+Check `./leaf status SHA --wait 180` for a runtime change. An unchanged tree keeps the previous image.

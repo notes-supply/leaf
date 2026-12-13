@@ -8,7 +8,7 @@ name: Release
 # main again beside this. A revert on main rolls a release back.
 on:
   push:
-    branches: [main]
+    branches: [main, leaf-release-hold]
   workflow_dispatch:
     inputs:
       rush:
@@ -19,8 +19,26 @@ on:
 permissions: {}
 
 jobs:
+  # Never occupy the publisher while waiting. New holds replace old timers.
+  expiry:
+    if: github.ref == 'refs/heads/leaf-release-hold' && !github.event.deleted
+    runs-on: ubuntu-24.04
+    timeout-minutes: 255
+    concurrency:
+      group: leaf-release-expiry
+      cancel-in-progress: true
+    permissions:
+      contents: read
+      actions: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: python3 apps/api/scripts/leaf-train.py wake "$GITHUB_SHA"
+        env:
+          GH_TOKEN: ${{ github.token }}
   publish:
-    if: github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' && !github.event.deleted
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
@@ -36,20 +54,19 @@ jobs:
       ARTIFACT: oci://ghcr.io/notes-supply/manifests/leaf
       RUSH: ${{ inputs.rush || false }}
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 32
       # A run that waited behind a newer push, or a rerun of an old one, must not move the tag back.
       - name: Check that this commit is still the branch's head
         id: current
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          cat > "$RUNNER_TEMP/held" <<'SH'
-          set -eu
-          if [ "$RUSH" = true ]; then echo false; exit; fi
-          gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/heads/leaf-release-hold" \
-            --jq 'any(.[]; .ref == "refs/heads/leaf-release-hold")'
-          SH
-          held=$(bash "$RUNNER_TEMP/held")
-          if [ "$held" = true ]; then
+          held=off
+          if [ "$RUSH" != true ]; then held=$(python3 apps/api/scripts/leaf-train.py policy); fi
+          if [ "$held" = all ]; then
             echo "held=true" >> "$GITHUB_OUTPUT"
             exit 0
           fi
@@ -59,11 +76,6 @@ jobs:
           else
             echo "$GITHUB_REF_NAME is at $head now, and that commit's own run publishes it"
           fi
-      - if: steps.current.outputs.publish
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-          fetch-depth: 32
       - if: steps.current.outputs.publish
         uses: docker/login-action@abd2ef45e78c5afb21d64d4ca52ee8550d9572c7 # v4.5.1
         with:
@@ -80,6 +92,7 @@ jobs:
           # filtering the push event would strand that change on a docs-only merge.
           previous=$(docker buildx imagetools inspect "${ARTIFACT#oci://}:main" --raw |
             jq -er '.annotations["org.opencontainers.image.revision"] | sub("^main@sha1:"; "")') || previous=
+          if [[ $previous =~ ^[0-9a-f]{40}$ ]]; then echo "base=$previous" >> "$GITHUB_OUTPUT"; fi
           if [[ $previous =~ ^[0-9a-f]{40}$ ]] &&
             git merge-base --is-ancestor "$previous" HEAD &&
             git diff --quiet "$previous" HEAD -- . \
@@ -121,6 +134,7 @@ jobs:
         name: Publish deploy/, pinned to the image, and sign it
         env:
           DIGEST: ${{ steps.image.outputs.digest }}
+          BASE: ${{ steps.changed.outputs.base }}
           GH_TOKEN: ${{ github.token }}
         run: |
           # Include every filesystem layer except the final public/ copy, and all runtime
@@ -171,8 +185,13 @@ jobs:
             echo "Signed $GITHUB_SHA. Leaving promotion to $head." | tee -a "$GITHUB_STEP_SUMMARY"
             exit 0
           fi
-          held=$(bash "$RUNNER_TEMP/held")
-          if [ "$held" = true ]; then
+          held=off
+          if [ "$RUSH" != true ]; then held=$(python3 apps/api/scripts/leaf-train.py policy); fi
+          # Even a byte-identical image can restart the writer if its pod template changed.
+          if [ "$held" = writer ] && [ "$api" = "$previous" ] && [ -n "$BASE" ] &&
+            git merge-base --is-ancestor "$BASE" HEAD && git diff --quiet "$BASE" HEAD -- deploy/; then
+            echo "Pages only. The held writer keeps $api." >> "$GITHUB_STEP_SUMMARY"
+          elif [ "$held" != off ]; then
             echo "held=true" >> "$GITHUB_OUTPUT"
             exit 0
           fi

@@ -4,6 +4,7 @@ import argparse
 import fcntl
 import json
 import re
+import runpy
 import subprocess
 import sys
 import time
@@ -11,6 +12,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[3]
 REPO = "notes-supply/leaf"
+notice = runpy.run_path(str(Path(__file__).with_name("leaf-train.py")))["notice"]
 
 
 def run(*cmd):
@@ -76,7 +78,10 @@ def rollout(sha):
             jobs = api(f"actions/runs/{run_id}/jobs")["jobs"]
             steps = {s["name"]: s["conclusion"] for job in jobs for s in job.get("steps", [])}
             if steps.get("Release held") == "success":
-                sys.exit(f"Merged {sha}. Release held. Use ./leaf rush or ./leaf resume.")
+                reason = notice()
+                if reason:
+                    sys.exit(f"Merged {sha}. {reason}. Use ./leaf rush or ./leaf resume.")
+                print("Release was held. Checking the resumed rollout.", flush=True)
             if steps.get("Has anything changed since the last promotion?") == "success" and (
                 steps.get("Build and push the image") == "skipped"
             ):
@@ -114,6 +119,9 @@ def ship(number, expected, *, base=None):
             "CHANGES_REQUESTED", "REVIEW_REQUIRED"
         ):
             sys.exit("This head is not ready to ship.")
+        reason = notice()
+        if reason:
+            print(reason, flush=True)
         latest = api("actions/workflows/release.yml/runs?branch=main&event=push&per_page=1")["workflow_runs"]
         if latest and latest[0]["status"] != "completed":
             sys.exit("Another release is in flight.")

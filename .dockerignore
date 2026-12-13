@@ -10,3 +10,4 @@ data
 
 # Local operator commands are never run by the server.
 apps/api/scripts/leaf-*.py
+apps/api/scripts/world-watch.sh

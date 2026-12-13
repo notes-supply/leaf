@@ -4,6 +4,7 @@ import argparse
 import json
 import os
 import re
+import runpy
 import subprocess
 import sys
 from collections import Counter
@@ -136,7 +137,7 @@ def main():
             "gate": ("PR|REF [--base REF]", "Compare one hour on every live Works yard"),
             "preview": ("PR|REF [--yard N]", "Open a private Works rehearsal on localhost"),
             "ship": ("PR FULL_HEAD_SHA", "Merge once and verify the signed release"),
-            "hold": ("", "Pause automatic promotion"),
+            "hold": ("[--by ROLE --why REASON --until UTC] [--all]", "Hold writer restarts or all releases"),
             "rush": ("", "Publish current main once"),
             "resume": ("", "Publish main and resume automatic promotion"),
             "rollback": ("SHA", "Revert one main commit through a checked PR"),
@@ -155,6 +156,10 @@ def main():
     args = parser.parse_args()
     if args.sha and not re.fullmatch("[0-9a-f]{8,40}", args.sha):
         parser.error("expected a commit hash")
+    if train:
+        note = runpy.run_path(str(train))["notice"]()
+        if note:
+            print(note, flush=True)
     deadline = time.monotonic() + args.wait
     previous = None
     while True:
