@@ -34,6 +34,11 @@
   justify-content: space-between;
   flex-wrap: wrap;
 }
+.ws-price {
+  display: flex;
+  align-items: center;
+  gap: var(--k-inline-gap);
+}
 .ws-title {
   font: var(--f-head);
 }
@@ -101,6 +106,7 @@
     font: var(--f-ui);
   }
   .ws-title canvas,
+  .ws-price,
   .ws-size {
     display: none;
   }
@@ -130,7 +136,7 @@
 }
 @media (max-height: 560px) {
   .ws-title canvas,
-  .ws-hint {
+  .ws-price {
     display: none;
   }
   .ws-title {

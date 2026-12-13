@@ -67,7 +67,7 @@ export function boxRun(y: Yard, id: number, made?: readonly number[]): BoxRun {
 }
 
 /** What a design's pieces cost, every one at its price: what a box of it costs, and gives back taken away. */
-export const piecesPrice = (d: Design): number =>
+export const piecesPrice = (d: Pick<Design, "pieces">): number =>
   d.pieces.reduce((sum, p) => sum + price(p.kind, gradeOf(p.kind, p.grade ?? 1), p.span), 0);
 
 /** What a box of the player's design of a number costs: its design's pieces; nothing where they keep no such design. */

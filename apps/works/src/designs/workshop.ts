@@ -1,7 +1,7 @@
 /** A full-screen workshop. Its unsaved layout is a tool, like a blueprint in hand.
  * The yard keeps running behind it. Save is the only command it can send. */
 import * as F from "@sequoia-leaf/factory";
-import { el, pic } from "@sequoia-leaf/kit/dom.ts";
+import { amount, el, pic } from "@sequoia-leaf/kit/dom.ts";
 import { scope } from "@sequoia-leaf/kit/scope.ts";
 import { clamp, makeCanvas } from "@sequoia-leaf/kit/util.ts";
 
@@ -94,6 +94,7 @@ export function workshop(art: Art, original: F.Design | null, saved: () => void)
     life.close();
     saved();
   });
+  const price = el("span", "ws-price");
   const title = el(
     "div",
     "ws-title",
@@ -125,7 +126,7 @@ export function workshop(art: Art, original: F.Design | null, saved: () => void)
     "workshop",
     { role: "dialog", "aria-label": "Factory workshop", "aria-modal": "true", tabindex: -1 },
     header,
-    el("div", "ws-bar", {}, readout, zooms),
+    el("div", "ws-bar", {}, readout, price, zooms),
     stage,
     hint,
     options,
@@ -202,16 +203,19 @@ export function workshop(art: Art, original: F.Design | null, saved: () => void)
   function use(x: number, y: number): void {
     const yard = trial.yard;
     const i = F.at(yard, x, y);
+    if (tool === "Walk" && y === h && (x === w / 2 || x === w / 2 - 1)) {
+      leave.click();
+      return;
+    }
     if (i < 0) return;
     const was = pieces.find((p) => F.tilesOf(yard, [p]).includes(i));
     if (tool === "Walk") {
-      if (was)
-        hint.textContent =
-          was.kind === F.CRATE
-            ? was.open === false
-              ? "Output hatch"
-              : "Input hatch"
-            : label(was.kind) + " · " + (F.status(yard, i)?.line ?? "");
+      if (was?.kind === F.CRATE) {
+        const feed = trial.inputs.get(F.holderOf(yard, i));
+        hint.textContent = feed
+          ? "Input · " + (feed.map((n) => F.ITEM_INFO[n]?.name).join(", ") || "No line to feed")
+          : "Output hatch";
+      } else if (was) hint.textContent = label(was.kind) + " · " + (F.status(yard, i)?.line ?? "");
       else person.goTo(solid, x * TILE + 8, y * TILE + 10, squaresOf(w, h));
       return;
     }
@@ -279,6 +283,8 @@ export function workshop(art: Art, original: F.Design | null, saved: () => void)
     leave.textContent = "Leave";
     save.disabled = !pieces.length || (!!original && !history.length);
     undo.disabled = !history.length;
+    const cost = F.piecesPrice({ pieces: pieces.filter((p) => p.kind !== F.CRATE) });
+    price.replaceChildren("Cost to place ", amount("coin", cost));
     for (const [which, b] of buttons) {
       b.classList.toggle("wood", which !== tool);
       b.setAttribute("aria-pressed", String(which === tool));
@@ -452,7 +458,7 @@ export function workshop(art: Art, original: F.Design | null, saved: () => void)
       panY = clamp(panY, dy - marginY, dy + marginY);
       position();
     }
-    view.draw(trial.yard, person, now / 1000, lag / F.TICK_MS, hover);
+    view.draw(trial.yard, trial.inputs, person, now / 1000, lag / F.TICK_MS, hover);
     life.frame(frame);
   }
   life.frame(frame);

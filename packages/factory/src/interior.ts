@@ -86,5 +86,6 @@ export function testInterior(open: Open, layout: readonly Piece[], tall: boolean
   const l = supply(floor, hatches);
   for (const f of l.feeds) for (const n of f.things) fill(l.y.holders, f.row, n, FILL);
   const outs = counts();
-  return { yard: floor, feeds: l.feeds, outs, step: () => tickInterior(l, null, outs) };
+  const inputs = new Map(l.feeds.map((f) => [f.row, f.things]));
+  return { yard: floor, inputs, outs, step: () => tickInterior(l, null, outs) };
 }

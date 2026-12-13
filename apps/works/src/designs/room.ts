@@ -58,8 +58,8 @@ export function room(w: number, h: number) {
       r(rim ? "#392534" : "#6c4137", x, y, 16, 16);
       r(rim ? "#604046" : random() < 0.5 ? "#995f45" : "#9d6348", x, y, 15, 15);
       for (let k = 0; k < 4; k++) {
-        r(rim ? "#80544a" : "#b77a51", x, y + k * 4, 15, 1);
-        r(rim ? "#50313b" : "#88503e", x + Math.floor(random() * 9), y + 2 + k * 4, 3 + Math.floor(random() * 4), 1);
+        r(rim ? "#80544a" : "#ad6e4c", x, y + k * 4, 15, 1);
+        r(rim ? "#50313b" : "#90583f", x + Math.floor(random() * 9), y + 2 + k * 4, 3 + Math.floor(random() * 4), 1);
       }
       r(rim ? "#c7925c" : "#714637", x + 1, y + 1, 1, 1);
       r(rim ? "#c7925c" : "#714637", x + 13, y + 13, 1, 1);
@@ -157,14 +157,25 @@ export function painter(art: Art, w: number, h: number) {
     pace: 1,
     seenX: 0,
     seenY: 0,
-    mem: { face: new Uint8Array(w * h), struck: new Uint8Array(w * h), puffAt: new Float32Array(w * h) },
+    mem: {
+      face: new Uint8Array(w * h),
+      struck: new Uint8Array(w * h),
+      puffAt: new Float32Array(w * h),
+    },
     stand: (s, x, y) => put(s.c, x - s.ax, y - s.ay),
     put,
   };
   return {
     c,
     wall,
-    draw(y: F.Yard, person: Character, t: number, lead: number, hover: readonly number[]) {
+    draw(
+      y: F.Yard,
+      inputs: ReadonlyMap<number, readonly F.Item[]>,
+      person: Character,
+      t: number,
+      lead: number,
+      hover: readonly number[],
+    ) {
       g.clearRect(-wall, -wall, c.width, c.height);
       put(floor, -wall, -wall);
       const steps = marchAt(t);
@@ -180,8 +191,11 @@ export function painter(art: Art, w: number, h: number) {
           const r = F.holderOf(y, i);
           const input = y.holders.open[r] === 1;
           hatch(g, x, z, d, input);
-          const n = y.holders.out[r] ?? F.NONE;
-          if (input && F.isItem(n)) centre(art.item(n), x + 8 - F.DX[d] * 11, z + 8 - F.DY[d] * 11);
+          const things = inputs.get(r);
+          if (things?.length) {
+            const n = things[Math.floor(t) % things.length];
+            if (n !== undefined) centre(art.item(n), x + 8 - F.DX[d] * 14, z + 8 - F.DY[d] * 14);
+          }
           continue;
         }
         const page = pageOf(k);
