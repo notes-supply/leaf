@@ -99,7 +99,7 @@ def rollout(sha):
         sys.exit("Merge complete. Check the rollout or the current boot's errors above.")
 
 
-def ship(number, expected):
+def ship(number, expected, *, base=None):
     common = run("git", "rev-parse", "--path-format=absolute", "--git-common-dir")
     with (Path(common) / "leaf-ship.lock").open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
@@ -118,6 +118,9 @@ def ship(number, expected):
         if latest and latest[0]["status"] != "completed":
             sys.exit("Another release is in flight.")
         subprocess.run([ROOT / "leaf", "status"], cwd=ROOT, check=True, stdout=subprocess.DEVNULL)
+        # Another worktree can finish a release while a rollback waits for this lock.
+        if base and run("git", "ls-remote", "--refs", "origin", "refs/heads/main").split()[0] != base:
+            sys.exit(f"Main moved since the rollback gate. Review ./leaf read {number} before shipping.")
         result = api(f"pulls/{number}/merge", "--method", "PUT", "-f", "merge_method=squash", "-f", "sha=" + expected)
         if not result.get("merged"):
             sys.exit("The merge did not complete.")

@@ -31,7 +31,7 @@ def reverse_tree(sha, main):
     return tree
 
 
-def rollback(ref, dark):
+def rollback(ref, dark, rehearse):
     git("fetch", "--quiet", "origin", "main")
     main = git("rev-parse", "origin/main")
     sha = git("rev-parse", "--verify", ref + "^{commit}")
@@ -43,6 +43,9 @@ def rollback(ref, dark):
     subprocess.run([root / "leaf", "gate", head, "--base", main], cwd=root, check=True)
     if git("ls-remote", "--refs", "origin", "refs/heads/main").split()[0] != main:
         sys.exit("Main moved during the gate. Run the rollback again.")
+    if rehearse:
+        print(f"Rehearsed {sha} on {main}. Gate passed. No branch or PR published.")
+        return
     git("push", "origin", head + ":refs/heads/" + branch)
     url = run("gh", "pr", "create", "-R", ops["REPO"], "--base", "main", "--head", branch,
               *(["--label", "no-note"] if dark else []), "--title", title, "--body", "Revert " + sha + " on " + main + ". The private yard comparison passed.")
@@ -58,9 +61,7 @@ def rollback(ref, dark):
             if any(not t["isResolved"] and not t["isOutdated"] for t in data["reviewThreads"]["nodes"]):
                 print(receipt.getvalue(), end="")
                 sys.exit(f"Read the findings above before ./leaf ship {number} {head}.")
-            if git("ls-remote", "--refs", "origin", "refs/heads/main").split()[0] != main:
-                sys.exit(f"Main moved during CI. Review ./leaf read {number} before shipping.")
-            return ops["ship"](number, head)
+            return ops["ship"](number, head, base=main)
         if checks in ("FAILURE", "ERROR"):
             break
         time.sleep(15)
@@ -71,10 +72,11 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("sha")
     parser.add_argument("--no-note", action="store_true", help="label a dark rollback")
+    parser.add_argument("--rehearse", action="store_true", help="run the real gate without pushing or opening a PR")
     args = parser.parse_args()
     if not re.fullmatch("[a-f0-9]{8,40}", args.sha):
         parser.error("pass at least 8 hexadecimal digits of the main commit to undo")
     try:
-        rollback(args.sha, args.no_note)
+        rollback(args.sha, args.no_note, args.rehearse)
     except (OSError, ValueError, subprocess.SubprocessError):
         sys.exit("Could not complete the rollback. Check the gate, conflicts and any open rollback PR.")

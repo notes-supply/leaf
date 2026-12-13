@@ -4,11 +4,10 @@ The world's home sites are behind one switch, `WORLD_OPEN` (`apps/api/src/config
 
 ## Opening it
 
-- Set `WORLD_OPEN=1` on the `sequoia-leaf-prod` app in Coolify, then restart the app. Leaf reads the variable once,
-  as it starts.
-- A variable set by hand is not managed by `infra/` (as `BACKEND_INTERNAL_TOKEN` is not), and no plan reports it.
-  So that production stays in the repository, add `coolify_environment_variable.world_open` to `infra/leaf.tofu` by
-  pull request.
+The world runs on thasus. The lead opens it by setting `WORLD_OPEN` to `"true"` in
+`deploy/leaf.yaml` and shipping that change through the usual signed release. Leaf loads the map at
+startup, so changing this setting restarts the server. Check `./leaf status` for the ready writer.
+Outpost offers and automatic growth can change while the server runs. See [World switches](world-switches.md).
 
 As each member's page next loads (the restart reconnects every open page, as any deploy does):
 
@@ -21,7 +20,13 @@ As each member's page next loads (the restart reconnects every open page, as any
 
 ## The first hour
 
-Run `ssh blackbox "ssh sequoia 'bash -s -- 15'" < apps/api/scripts/world-watch.sh` every 15 minutes. The rehearsal
+Run `apps/api/scripts/world-watch.sh 15` every 15 minutes. It needs `kubectl` with the `apollo` context
+and `jq`. It reads thasus samples from Mimir through the Kubernetes API. A missing row means no sample.
+Counters show the increase over the window and totals since startup, since a first event can precede
+the first scrape. Each `boot_peak_MiB` is the peak since startup of a pod seen during the window.
+The container limit includes workers and the renderer. Compare `current_MiB` with `limit_MiB`.
+
+The rehearsal
 (`apps/api/test/rehearse-open.ts`, 49 real yards on a Leaf run as production) housed 49 of 49 with no refusals. Its
 worst first claim took 0.35 s, the server stayed under half a core, and resident memory peaked at 570 MB.
 
@@ -43,11 +48,11 @@ worst first claim took 0.35 s, the server stayed under half a core, and resident
 
 ## Closing it
 
-Unset `WORLD_OPEN` (or set it to `0`) and restart. Shut:
+The lead sets `WORLD_OPEN` to `"false"` in `deploy/leaf.yaml` and ships the change. While shut:
 
 - Every `/v1/game/world` route answers `404 world_shut`, and hello no longer says `world`.
 - Pages show the yard alone: no map, no country, no claims, no rides. Pages left open keep the map until they
-  reload, and their claims and rides are refused `world_shut` (counted, so the script shows who still tries).
+  reload, and their claims and rides are refused `world_shut` (counted by result).
 - **Homes held stay held** (`world_homes`), and land records stay (`works_lands`).
   - A member who already took or moved a home keeps their yard on that site's land. It opens and plays as before,
     because its land is read whether the world is open or not, drawn without the country round it.
@@ -59,8 +64,8 @@ Unset `WORLD_OPEN` (or set it to `0`) and restart. Shut:
 
 ## Growing it
 
-The world grows by itself behind a second switch, `WORLD_GROW` (off by default; read as Leaf starts, like
-`WORLD_OPEN`). It does nothing while the world is shut.
+The lead runs `./leaf flip WORLD_GROW on` or `off`. Each new sweep reads the setting.
+It does nothing while the world is shut.
 
 - **On**, Leaf looks at the world's free homes as it starts, after each home taken, and every ten minutes. When fewer
   than 40 free homes fit a new yard, or fewer than 4 fit the largest yard there is (as large as a grown region makes
@@ -83,7 +88,7 @@ made, a page draws the wild land from the world's seed and a haze that thickens 
 
 ## Outposts
 
-New outposts are taken behind a third switch, `WORLD_OUTPOSTS` (off by default; read as Leaf starts). Gates held are
+The lead runs `./leaf flip WORLD_OUTPOSTS on` or `off` to change whether new outposts are offered. Gates held are
 in `world_outposts` (`apps/api/src/world/outposts.ts`), one holder a gate, and `/v1/game/world` lists them for everyone.
 
 - **On**, a member whose yard stands on its home may take an outpost gate (`POST /v1/game/world/outposts`) as the
