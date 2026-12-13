@@ -26,8 +26,9 @@ export const study: KindPage = {
   spot: "study",
   dot: GOLD[1],
   dock: 8,
-  pace: (k, grade, clock = 1) => ({ label: "Takes in", value: perMinute(makes(k, grade, null) * clock) }),
+  pace: (k, grade, clock = 1) => ({ label: "Intake", value: perMinute(makes(k, grade, null) * clock) }),
   standing: {
+    pace: (p) => (p.goods ? { label: "Intake", value: "At once" } : null),
     more: (_art, p, hands) => [
       {
         label: p.goods ? "Folios only" : "Takes goods",

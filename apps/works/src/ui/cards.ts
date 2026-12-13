@@ -509,6 +509,8 @@ function takeUp(p: StandingPrint, hands: Hands): Action[] {
  */
 export function saidOf(p: StandingPrint): string {
   if (p.trouble && p.line !== null) return p.line;
+  if (p.studying !== null && p.missing.length === 1 && p.missing[0] !== undefined)
+    return `Waiting for ${many(p.missing[0])}.`;
   if (p.flow?.waiting === true) return `Waiting to make ${many(p.flow.out)}.`;
   const k = p.machine.kind;
   return pageOf(k)?.standing?.said?.(p) ?? p.line ?? KIND_INFO[k]?.what ?? "";

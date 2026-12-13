@@ -59,6 +59,7 @@ export function numbersOf(w: Yard, i: number): string[] {
   const k = w.kind[i] ?? NONE;
   const { share, effective } = machineRate(w, i);
   if (share >= 1 || share <= 0) return [];
+  if (w.holders.goods[holderOf(w, i)] === 1) return ["Power is short. Goods count at once."];
   // What it does a minute, as its kind says it (`KindDef.does`): what a gatherer gathers is its deposit's thing.
   const does = DOES[k];
   if (!does) return [];

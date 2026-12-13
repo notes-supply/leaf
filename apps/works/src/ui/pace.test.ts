@@ -24,7 +24,7 @@ test("a piece's pace is said a minute, from the rules' planner, at each grade", 
   const plank = RECIPE[item("plank")] ?? null;
   expect(paceOf(MILL, 1)).toEqual({ label: "Makes", value: `${Math.round(makes(MILL, 1, plank))} /min` });
   expect(paceOf(GATHERER, 1)).toEqual({ label: "Gathers", value: `${makes(GATHERER, 1, null)} /min` });
-  expect(paceOf(STUDY, 1)?.label).toBe("Takes in");
+  expect(paceOf(STUDY, 1)?.value).toBe(`${makes(STUDY, 1, null)} /min`);
   expect(paceOf(BOILER, 1)).toEqual({ label: "Burns", value: "30 /min" });
   // A belt, and what stands in a line of belt, carry as the planner says: 150, 225 and 300 a minute.
   expect([1, 2, 3].map((g) => paceOf(BELT, g)?.value)).toEqual(["150 /min", "225 /min", "300 /min"]);

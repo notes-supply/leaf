@@ -131,6 +131,19 @@ const scenes: Record<string, Scene> = {
   boiler: machine("boiler", false),
   workshop: machine("workshop", false),
   gatherer: machine("gatherer", false),
+  "study-goods": {
+    page: "tour",
+    stage: "hall",
+    open: () => `
+      works.close();
+      works.pick(null);
+      const {x,y} = works.where("study")[0];
+      works.zoom(8);
+      works.zoom(-2);
+      works.look(x, y);
+    `,
+    visible: canvas,
+  },
   splitter: {
     page: "shares",
     open: (phone) => `shares.stage({locked:true}); shares.card(${phone})`,
@@ -292,6 +305,11 @@ async function prepare(base: string, fixture: Scene["stage"] = "mid"): Promise<{
           : gates
             ? F.create({ tier: 7, seed: 3 })
             : staged(fixture === "orders" ? "study" : fixture);
+  if (name === "study-goods") {
+    must(yard, { do: "build", kind: "study", ...near(-3, -2), dir: 0 });
+    must(yard, { do: "study", research: "workshop" });
+    F.giveResearch(yard, F.goal("workshop"), F.item("glass"), 120);
+  }
   if (name === "plans") {
     yard.done = yard.done.filter((g) => g !== F.goal("chain") && g !== F.goal("drawing"));
     yard.line = yard.line.filter((g) => g !== F.goal("planchest"));
@@ -456,6 +474,19 @@ function steps(view: Scene, at: number, focus = ""): Step[] {
         ]
       : []),
     ...(view.stage === "input" ? feedSteps(i === 0) : []),
+    ...(name === "study-goods" && i === 0
+      ? [
+          ["tapAt", "(() => {const {x,y}=works.where('study')[0];return works.page(x,y)})()"],
+          until(
+            `${button("Takes goods")} && !document.querySelector(".k-info.pinned")?.getAnimations().length`,
+            "Study card still opening",
+          ),
+          ...press("Takes goods"),
+          until(button("Folios only"), "Study did not switch to goods"),
+          ["hoverAt", "({x:1,y:1})"],
+          ["wait", 450],
+        ]
+      : []),
     ...(name === "splitter" ? [...press("Rotate"), ["wait", 400]] : []),
     ...(view.stage === "bench" ? turnBench() : []),
     ...(view.stage === "small" ? [until('works.state().nudge === "bench"', "No Bench lesson")] : []),

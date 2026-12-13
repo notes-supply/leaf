@@ -9,10 +9,8 @@
  * a bar and builds nothing again.
  */
 import {
-  ASK,
   condition,
   type Counts,
-  givenWorth,
   type Goal,
   GOALS,
   holderOf,
@@ -53,7 +51,7 @@ import {
 } from "./goal.ts";
 import { $, button, fitted, shows } from "./parts.ts";
 import { itemRef, machineRef } from "./refs.ts";
-import { given, gives, lockOf, needsOf, researchOf, studyStands } from "./standing.ts";
+import { given, gives, lockOf, needsOf, researchOf, researchWorth, studyStands } from "./standing.ts";
 import { type TracksPrint, tracksPrint, tracksSection } from "./tracks.ts";
 
 /** What the screen asks of the rest of the page: everything over the yard brought up to date. */
@@ -140,11 +138,9 @@ export function studiedNow(): Studied | null {
   return g === undefined ? null : { goal: g, wants: wanted(g) };
 }
 
-/** What a piece of research asks in worth, whole, and what it has been given of it, asked of the yard at every refresh. */
-const askOf = (g: Goal): number => Math.floor((ASK[g] ?? 0) / 10);
-const givenOf = (g: Goal) => (): number => Math.floor(givenWorth(S.world.got[g]) / 10);
 /** The other way to pay a piece of research: goods worth its ask (`wantsWorth`). */
-const worthOf = (g: Goal, locked = false): Listed | null => wantsWorth(machineRef(STUDY), askOf(g), givenOf(g), locked);
+const worthOf = (g: Goal, locked = false): Listed | null =>
+  wantsWorth(machineRef(STUDY), researchWorth(g).of, () => researchWorth(g).have, locked);
 
 /** Each folio the piece being studied wants, with a bar kept up to date: on the research screen and the tier's alike. */
 export const studiedWants = (s: Studied): Listed | null => wants(s.wants, got(s.goal));
@@ -368,7 +364,7 @@ export function stripPrint(): {
   const g = w.line[0] ?? null;
   const idle = g === null && studyStands() && researchOf().some((r) => w.open.done[r] !== 1);
   // How far in worth, so goods a Study took count as folios do (`ASK`, `givenWorth`).
-  const far = g === null ? { have: 0, of: 0 } : { have: givenOf(g)(), of: askOf(g) };
+  const far = g === null ? { have: 0, of: 0 } : researchWorth(g);
   return { hidden: S.visiting !== null || (g === null && !idle), goal: g, have: far.have, of: far.of };
 }
 
