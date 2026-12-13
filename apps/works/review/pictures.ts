@@ -85,7 +85,7 @@ function build(): void {
 }
 
 /** Reuse the home and gate choices from the map tour. The browsers get independent live rooms. */
-async function prepare(base: string, fixture: Scene["stage"] = "mid"): Promise<number> {
+async function prepare(base: string, fixture: Scene["stage"] = "mid"): Promise<{ at: number; focus?: string }> {
   const world = readWorld(await Bun.file(join(tree, "packages/world/data/world.json")).text());
   const gates = fixture === "free" || fixture === "holding";
   const yard = gates ? F.create({ tier: 7, seed: 3 }) : staged(fixture === "orders" ? "study" : fixture);
@@ -100,15 +100,17 @@ async function prepare(base: string, fixture: Scene["stage"] = "mid"): Promise<n
       if (!result || typeof result !== "object" || !("is" in result) || result.is !== "done")
         throw new Error("Could not stage an outpost");
     }
-    return target.id;
+    return { at: target.id };
   }
   if (fixture === "orders") {
     const orders = await stage(base, "orders", []);
     if (!orders || typeof orders !== "object" || !("saltby" in orders) || typeof orders.saltby !== "number")
       throw new Error("Could not stage town orders");
-    return orders.saltby;
+    const square = world.towns[orders.saltby]?.square;
+    if (!square) throw new Error("No square for the staged town");
+    return { at: orders.saltby, focus: `worksCountryAt(${square.x + square.w / 2}, ${square.y + square.h / 2})` };
   }
-  return home.id;
+  return { at: home.id };
 }
 
 const until = (condition: string, what: string): Step => [
@@ -116,7 +118,7 @@ const until = (condition: string, what: string): Step => [
   `new Promise((ok,fail)=>{const end=Date.now()+25000;const check=()=>{if(${condition}) ok(true);else if(Date.now()>end) fail(Error("${what}"));else setTimeout(check,50)};check()})`,
 ];
 
-function steps(view: Scene, at: number): Step[] {
+function steps(view: Scene, at: number, focus = ""): Step[] {
   const ready = standalone
     ? `window.${entry} && window.works`
     : entry === "tour"
@@ -124,6 +126,9 @@ function steps(view: Scene, at: number): Step[] {
       : view.visible === canvas
         ? "true"
         : "window.worksCountryAt";
+  // The camera fits a site to the space left by the card. Reframe after a
+  // phone sheet moves to the desktop edge, keeping the same server and yard.
+  const reframe = standalone || view.stage === "holding" || view.stage === "orders";
   return widths.flatMap(([w, h, r], i) => [
     ["size", w, h, r],
     until(`innerWidth === ${w} && innerHeight === ${h} && devicePixelRatio === ${r}`, "Wrong viewport"),
@@ -132,7 +137,7 @@ function steps(view: Scene, at: number): Step[] {
       "Page never opened",
     ),
     ["wait", standalone ? 350 : 900],
-    ["eval", `(async()=>{${i && !standalone ? "" : view.open(w < 660, at)};return true})()`],
+    ["eval", `(async()=>{${focus};${i && !reframe ? "" : view.open(w < 660, at)};return true})()`],
     until(
       `[...document.querySelectorAll("${view.visible}")].some(e=>e.getBoundingClientRect().width>0)`,
       "Card did not open",
@@ -169,8 +174,8 @@ async function shoot(browser: string, view: Scene, url?: string): Promise<void> 
   if (url) return take(browser, url, steps(view, 0));
   const { base, stop } = await serve(tree, site, path, [], view.stage === "free" || view.stage === "holding");
   try {
-    const at = await prepare(base, view.stage);
-    await take(browser, `${base}/sign-in?return_to=${encodeURIComponent(base + path)}`, steps(view, at));
+    const { at, focus } = await prepare(base, view.stage);
+    await take(browser, `${base}/sign-in?return_to=${encodeURIComponent(base + path)}`, steps(view, at, focus));
   } finally {
     await stop();
   }
