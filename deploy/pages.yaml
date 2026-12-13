@@ -1,0 +1,45 @@
+# No player data or service credentials. The API also serves these files as an ingress fallback.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: leaf-pages
+spec:
+  replicas: 1
+  strategy:
+    rollingUpdate: { maxUnavailable: 0, maxSurge: 1 }
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: leaf-pages
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: leaf-pages
+        app.kubernetes.io/part-of: leaf
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: pages
+          image: leaf
+          command: [bun, apps/api/src/pages-main.ts]
+          ports:
+            - name: http
+              containerPort: 3000
+          readinessProbe:
+            httpGet: { path: /play/town/, port: http }
+            periodSeconds: 3
+            timeoutSeconds: 2
+          resources:
+            requests: { cpu: 50m, memory: 96Mi }
+            limits: { cpu: "1", memory: 256Mi }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
