@@ -1,11 +1,11 @@
 # Shipping from a Leaf checkout
 
 1. Run `./leaf check` and judge your pictures or other evidence. Use `./leaf gate HEAD` for rule, save or server memory changes. Open the PR. Use `./leaf read NUMBER` for the head and findings.
-2. Run `./leaf ship NUMBER FULL_HEAD_SHA` as soon as the head is ready for CI. It waits up to 15 minutes for green checks and previous releases without holding the ship lock. Use `--wait 0` for an immediate answer. A failed check or changed head stops the command.
-3. The command checks the head, CI and reviews again under the local worktree lock. If it waited and there are findings, it stops for your judgment. Address anything players would hit. If the head is still good, repeat the command. It squash-merges at that SHA, waits for Release, then checks the signed revision, running images and recent errors with `./leaf status`.
-4. If interrupted after merging, run the same command again. It resumes the release check. A later release may include this commit. For a merge that changed no runtime inputs, the command verifies the existing pod.
+2. Run `./leaf ship NUMBER FULL_HEAD_SHA` once. Green PRs from worktrees of the same clone line up in arrival order. Only the first can update or merge. If main moves, ship merges it into the remote PR branch and keeps your place through fresh checks. Your local branch, files and index stay put. A failing check, conflict or someone else's push stops the ship and frees the place.
+3. Ship checks the head, reviews and CI under the release lock. The green CI job must name the exact Git tree proposed against current main, including every Works journey the change needs. If ship stops on findings, judge them and fix anything players would hit. To continue, use the command it prints with the latest head.
+4. Ship squash-merges at the checked head, waits for Release and verifies the signed revision, running images and recent errors. After an interruption use the latest head from `./leaf read NUMBER` to resume. A later release may include this commit. For a merge that changed no runtime inputs, ship verifies the existing pod.
 
-For a PR with Works journeys, the green CI job records the Git tree the browsers played. If main has changed the proposed tree, ship starts CI on the new merge and releases the lock while it waits. It keeps your head unchanged. A conflict, a fork that needs updating or a last-second change outside the lock stops the merge.
+Allow 15 minutes for each round of CI plus time in line. `--wait SECONDS` sets a single wait budget instead. `--wait 0` ships only if ready immediately. A rollback remains pinned to the main it gated. Fork authors must update their own branches.
 
 Shipping needs Python 3, Git, an authenticated GitHub CLI with access to run Actions, and access to thasus. The commands read and merge only in notes-supply/leaf.
 

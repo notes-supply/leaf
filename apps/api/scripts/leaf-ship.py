@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
-"""Wait for checks, then lock local worktrees for the merge and rollout."""
+"""Queue green PRs across worktrees and ship the exact merge tree CI checked."""
 import argparse
+from contextlib import contextmanager, ExitStack
 import fcntl
 import json
 import re
@@ -53,7 +54,7 @@ def read(number, *, reviews=True):
           repository(owner:"notes-supply",name:"leaf") {
             pullRequest(number:$number) {
               headRefOid baseRefName state isDraft reviewDecision mergeCommit {oid}
-              headRefName baseRefOid isCrossRepository
+              headRefName baseRefOid isCrossRepository mergeable @include(if:$reviews)
               baseRef @include(if:$reviews) {target {oid}}
               potentialMergeCommit @include(if:$reviews) {
                 oid tree {oid} parents(first:2) {nodes {oid}}
@@ -161,97 +162,205 @@ def acquire(lock):
         return False
 
 
-def journeys(data):
-    """Return the proposed merge and whether its tree still needs a visit."""
-    jobs = data["commits"]["nodes"][0]["commit"]["statusCheckRollup"]["contexts"]["nodes"]
-    if not any(j.get("name", "").startswith("journeys (") for j in jobs):
-        return None, False
-    current = data["baseRef"]["target"]["oid"]
-    if current != data["baseRefOid"]:
-        sys.exit(f"GitHub still proposes main {data['baseRefOid'][:9]}, now {current[:9]}. Update the branch with main.")
+@contextmanager
+def ticket(common, number):
+    """Only green heads join. The file lock dies with the ship, even on SIGKILL."""
+    line = common / "leaf-ship-queue"
+    line.mkdir(exist_ok=True)
+    # Publish in order. A later ticket can never see an earlier one unlocked
+    # between creation and admission. No lock on the directory during CI.
+    with (line / "order").open("a") as order:
+        fcntl.flock(order, fcntl.LOCK_EX)
+        path = line / f"{time.monotonic_ns():020d}-{number}"
+        live = path.open("x")
+        fcntl.flock(live, fcntl.LOCK_EX)
+    with live:
+        try:
+            yield path
+        finally:
+            path.unlink(missing_ok=True)
+
+
+def ahead(mine):
+    for path in sorted(mine.parent.glob("[0-9]*-*")):
+        if path >= mine:
+            break
+        try:
+            with path.open() as live:
+                if not acquire(live):
+                    return path.name.split("-")[-1]
+                path.unlink(missing_ok=True)  # its owner exited without cleanup
+        except FileNotFoundError:
+            pass
+    return None
+
+
+def refresh(data, main):
+    """Update just the remote branch. Leave all worktrees, indexes and local branches alone."""
+    head, branch = data["headRefOid"], data["headRefName"]
+    if data["isCrossRepository"] or branch == "main":
+        sys.exit("Cannot update a fork or main as a PR branch.")
+    ref = "refs/heads/" + branch
+    run("git", "fetch", "--quiet", "--no-tags", "--no-write-fetch-head", "origin", head, main)
+    if run("git", "merge-base", head, main) == main:
+        return head
+    try:
+        tree = run("git", "merge-tree", "--write-tree", head, main)
+    except subprocess.CalledProcessError:
+        sys.exit(f"Cannot merge main {main[:9]} into {branch} cleanly. Resolve the conflict first.")
+    updated = run("git", "commit-tree", tree, "-p", head, "-p", main, "-m", f"Merge main into {branch}")
+    # Always fast-forward. Check the exact parent even if someone reset the
+    # branch to an older ancestor while the merge was being prepared.
+    try:
+        run("git", "push", "--quiet", f"--force-with-lease={ref}:{head}", "origin", f"{updated}:{ref}")
+    except subprocess.CalledProcessError:
+        sys.exit(f"Could not update {branch} at {head}. Check the current head.")
+    return updated
+
+
+def proposed(data, main):
+    if data["baseRef"]["target"]["oid"] != main or data["baseRefOid"] != main:
+        return None
+    if data["mergeable"] == "CONFLICTING":
+        sys.exit("This head conflicts with main. Resolve the conflict first.")
     merge = data["potentialMergeCommit"]
-    if not merge or [p["oid"] for p in merge["parents"]["nodes"]] != [data["baseRefOid"], data["headRefOid"]]:
-        sys.exit("GitHub has no merge of this head with current main. Check for conflicts and try again.")
+    if merge and [p["oid"] for p in merge["parents"]["nodes"]] == [main, data["headRefOid"]]:
+        return merge
+
+
+def tested(data, merge):
+    jobs = data["commits"]["nodes"][0]["commit"]["statusCheckRollup"]["contexts"]["nodes"]
     stamp = "Check all jobs including journeys on " + merge["tree"]["oid"]
-    tested = any(step["name"] == stamp for j in jobs if j.get("name") == "ci" and j["conclusion"] == "SUCCESS"
-                 for step in j["steps"]["nodes"])
-    return merge, not tested
+    return any(step["name"] == stamp for j in jobs if j.get("name") == "ci" and j["conclusion"] == "SUCCESS"
+               for step in j["steps"]["nodes"])
 
 
-def ship(number, expected, *, base=None, wait=900):
-    common = run("git", "rev-parse", "--path-format=absolute", "--git-common-dir")
-    deadline = time.monotonic() + wait
-    previous = None
+def live_main():
+    return run("git", "ls-remote", "--refs", "origin", "refs/heads/main").split()[0]
+
+
+def attempt(number, expected, base, waited, requested, deadline):
+    """Under the release lock, ship now or return what to wait for and the head to follow."""
+    runs = api("actions/workflows/release.yml/runs?branch=main&per_page=10")["workflow_runs"]
+    busy = next((r for r in runs if r["status"] != "completed"), None)
+    if busy:
+        return f"release {busy['id']}", expected
+    data, checks = read(number)
+    validate(data, expected)
+    if data["state"] == "MERGED":
+        rollout(data["mergeCommit"]["oid"])
+        return None, expected
+    if checks != "SUCCESS":
+        return pending(number, data, checks), expected
+    threads = data["reviewThreads"]
+    if (waited or base) and (threads["pageInfo"]["hasNextPage"] or any(
+        not t["isResolved"] and not t["isOutdated"] for t in threads["nodes"]
+    )):
+        sys.exit(f"Read the findings above before ./leaf ship {number} {expected}.")
+
+    main = live_main()
+    if base and (main != base or data["baseRefOid"] != base):
+        sys.exit(f"Main moved since the rollback gate. Review ./leaf read {number} before shipping.")
+    merge = proposed(data, main)
+    if not merge or not tested(data, merge):
+        # GitHub sometimes keeps proposing an old base even for a clean PR.
+        # A fresh head starts normal PR checks and invalidates every old green.
+        reason = f"CI on the merge with main {main[:9]}"
+        if time.monotonic() >= deadline:
+            return reason, expected
+        if not base and main not in requested:
+            updated = refresh(data, main)
+            requested.add(main)
+            if updated != expected:
+                print(f"Added main {main[:9]}. To resume use ./leaf ship {number} {updated}", flush=True)
+                return reason, updated
+        if not merge:
+            return "GitHub to compute the proposed merge", expected
+        # The head already includes main, e.g. a patch note committed by CI.
+        tree = merge["tree"]["oid"]
+        if tree not in requested:
+            run("gh", "workflow", "run", "ci.yml", "--repo", REPO,
+                "--ref", data["headRefName"], "-f", "merge=" + merge["oid"])
+            requested.add(tree)
+        return reason, expected
+
+    reason = notice()
+    if reason:
+        print(reason, flush=True)
+    subprocess.run([ROOT / "leaf", "status"], cwd=ROOT, check=True, stdout=subprocess.DEVNULL)
+    if live_main() != main:
+        return "the new main after the final check", expected
+    result = api(f"pulls/{number}/merge", "--method", "PUT", "-f", "merge_method=squash", "-f", "sha=" + expected)
+    if not result.get("merged"):
+        sys.exit("The merge did not complete.")
+    print(f'Merged {result["sha"]}', flush=True)
+    rollout(result["sha"])
+    return None, expected
+
+
+def pending(number, data, checks):
+    if checks not in ("PENDING", "EXPECTED", "MISSING", "AWAITING_CI"):
+        sys.exit(f"#{number} checks={checks}. Check ./leaf read {number}.")
+    return f"checks ({remaining(data, checks)})"
+
+
+def ship(number, expected, *, base=None, wait=None):
+    common = Path(run("git", "rev-parse", "--path-format=absolute", "--git-common-dir"))
+    deadline = time.monotonic() + (900 if wait is None else wait)
+    previous = mine = old = None
     requested = set()
-    with (Path(common) / "leaf-ship.lock").open("a") as lock:
-        # Never queue a green PR behind another builder's tests. Only read the
-        # review threads at the end, while checking the head again under lock.
+
+    def pause(reason):
+        nonlocal previous
+        if reason != previous:
+            print(f"#{number} waiting for {reason}", flush=True)
+            previous = reason
+        left = deadline - time.monotonic()
+        if left <= 0:
+            sys.exit(f"Still waiting for {reason}. No merge requested.")
+        time.sleep(min(left, 10))
+
+    with ExitStack() as turn, (common / "leaf-ship.lock").open("a") as lock:
         while True:
             data, checks = read(number, reviews=False)
+            # Ignore a cached read of our previous head until the push is visible.
+            if old and data["state"] == "OPEN" and (
+                data["headRefOid"] == old or (
+                    data["headRefOid"] == expected and data["commits"]["nodes"][0]["commit"]["oid"] == old
+                )
+            ):
+                pause("GitHub to show " + expected[:9])
+                continue
+            old = None
             validate(data, expected)
-            ready = data["state"] == "MERGED" or checks == "SUCCESS"
-            if ready and not acquire(lock):
-                reason = "another local ship"
-            elif ready:
+            if data["state"] != "MERGED" and checks != "SUCCESS":
+                pause(pending(number, data, checks))
+                continue
+
+            if mine is None:
+                mine = turn.enter_context(ticket(common, number))
+            first = ahead(mine)
+            if first:
+                if wait is None:
+                    deadline = time.monotonic() + 900
+                pause(f"ship #{first} ahead in the queue")
+                continue
+            if not acquire(lock):
+                pause("another local ship")
+                continue
+            try:
                 if data["state"] == "MERGED":
                     return rollout(data["mergeCommit"]["oid"])
-                runs = api("actions/workflows/release.yml/runs?branch=main&per_page=10")["workflow_runs"]
-                busy = next((r for r in runs if r["status"] != "completed"), None)
-                if busy:
-                    reason = f"release {busy['id']}"
-                else:
-                    data, checks = read(number)
-                    validate(data, expected)
-                    if data["state"] == "MERGED":
-                        return rollout(data["mergeCommit"]["oid"])
-                    if checks != "SUCCESS":
-                        sys.exit("Checks changed while waiting. Read the current PR.")
-                    if base and data["baseRefOid"] != base:
-                        sys.exit(f"Main moved since the rollback gate. Review ./leaf read {number} before shipping.")
-                    merge, stale = journeys(data)
-                    if not stale:
-                        break
-                    # The normal CI dispatch also checks patch-note commits.
-                    # Never move the builder's head, or reuse a green run on a
-                    # different tree while the new check is getting started.
-                    tree = merge["tree"]["oid"]
-                    reason = f"journeys on {tree[:9]} with main {data['baseRefOid'][:9]}"
-                    if tree not in requested:
-                        if data["isCrossRepository"] or time.monotonic() >= deadline:
-                            sys.exit(f"Need {reason}. Update the branch with main before shipping.")
-                        run("gh", "workflow", "run", "ci.yml", "--repo", REPO,
-                            "--ref", data["headRefName"], "-f", "merge=" + merge["oid"])
-                        requested.add(tree)
+                reason, updated = attempt(number, expected, base, previous, requested, deadline)
+            finally:
                 fcntl.flock(lock, fcntl.LOCK_UN)
-            elif checks in ("PENDING", "EXPECTED", "MISSING", "AWAITING_CI"):
-                reason = f"checks ({remaining(data, checks)})"
-            else:
-                sys.exit(f"#{number} checks={checks}. Check ./leaf read {number}.")
-            if reason != previous:
-                print(f"#{number} waiting for {reason}", flush=True)
-                previous = reason
-            left = deadline - time.monotonic()
-            if left <= 0:
-                sys.exit(f"Still waiting for {reason}. No merge requested.")
-            time.sleep(min(left, 10))
-
-        threads = data["reviewThreads"]
-        if (previous or base) and (threads["pageInfo"]["hasNextPage"] or any(
-            not t["isResolved"] and not t["isOutdated"] for t in threads["nodes"]
-        )):
-            sys.exit(f"Read the findings above before ./leaf ship {number} {expected}.")
-        reason = notice()
-        if reason:
-            print(reason, flush=True)
-        subprocess.run([ROOT / "leaf", "status"], cwd=ROOT, check=True, stdout=subprocess.DEVNULL)
-        # A merge outside the local lock can move main during the status check.
-        if (merge or base) and run("git", "ls-remote", "--refs", "origin", "refs/heads/main").split()[0] != data["baseRefOid"]:
-            sys.exit("Main moved during the final check. Run the same ship command again.")
-        result = api(f"pulls/{number}/merge", "--method", "PUT", "-f", "merge_method=squash", "-f", "sha=" + expected)
-        if not result.get("merged"):
-            sys.exit("The merge did not complete.")
-        print(f'Merged {result["sha"]}', flush=True)
-        rollout(result["sha"])
+            if not reason:
+                return
+            if updated != expected:
+                old, expected = expected, updated
+                if wait is None:
+                    deadline = time.monotonic() + 900
+            pause(reason)
 
 
 if __name__ == "__main__":
@@ -259,7 +368,7 @@ if __name__ == "__main__":
     parser.add_argument("number", type=int)
     parser.add_argument("sha", nargs="?")
     parser.add_argument("--read", action="store_true")
-    parser.add_argument("--wait", type=int, default=900, help="seconds for checks and other releases (default 900)")
+    parser.add_argument("--wait", type=int, help="total seconds to wait (default 900 per check run, plus queue time)")
     args = parser.parse_args()
     try:
         if args.read:
