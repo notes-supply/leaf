@@ -21,5 +21,5 @@ export function chooseView(p: Painter): void {
   resolution.fine = choice.fine;
   if (visit.reason === choice.reason) return;
   visit.reason = choice.reason;
-  report("error", `Works view ${choice.fine ? "fine" : "art"}: ${choice.reason}`);
+  report("field", `Works view ${choice.fine ? "fine" : "art"}: ${choice.reason}`);
 }

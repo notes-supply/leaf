@@ -283,6 +283,35 @@ const report = {
 };
 
 describe("pages' reports of their failures", () => {
+  it("keeps opening measurements out of warnings and failures, including from already open Works tabs", async () => {
+    const { leaf, app } = start(0, {}, "Info");
+    const page = { ...report, page: "works", stack: "", build: "a".repeat(40) };
+    const measurements = [
+      { ...page, kind: "field", message: "first paint 89 ms" },
+      { ...page, message: "Works view fine: hardware WebGL" },
+      { ...page, message: "Works floor: NVIDIA, Direct3D 11; parallel compile yes; ready 87 ms after it was sent" },
+    ];
+    await Promise.all(
+      measurements.map(async (m) => {
+        expect((await app.request(PAGE_ERRORS_PATH, asAlice("POST", m))).status).toBe(204);
+      }),
+    );
+    expect(lines("page_report")).toHaveLength(measurements.length);
+    for (const m of measurements) {
+      expect(lines("page_report")).toContainEqual(
+        expect.objectContaining({ level: "INFO", annotations: { player: alice, ...m } }),
+      );
+    }
+    expect(lines("page_error")).toHaveLength(0);
+    expect(sample(await leaf.metrics(), "leaf_page_errors_total")).toBeUndefined();
+    const fault = { ...page, message: "Works floor: the card could not make it, so the floor stays made on the CPU" };
+    expect((await app.request(PAGE_ERRORS_PATH, asAlice("POST", fault))).status).toBe(204);
+    expect(lines("page_error")).toEqual([
+      expect.objectContaining({ level: "WARN", annotations: { player: alice, ...fault } }),
+    ]);
+    expect(sample(await leaf.metrics(), "leaf_page_errors_total", { page: "works", kind: "error" })).toBe(1);
+  });
+
   it("counts a freeze and logs only its fixed fields even with a session", async () => {
     const { leaf, app } = start();
     const freeze = {
