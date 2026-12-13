@@ -436,7 +436,7 @@ describe("the cards of tiers 2 and 3", () => {
     expect(printOf(nodeRef(tooling))).toMatchObject({
       study: null,
       needs: [{ goal: workshop, stands: "not begun" }],
-      studied: [0, 0],
+      studied: { have: 0, of: 0 },
     });
     expect(printOf(nodeRef(workshop))).toMatchObject({ study: "in", may: false, needs: [] });
     const before = cardKey(nodeRef(tooling));
@@ -444,7 +444,7 @@ describe("the cards of tiers 2 and 3", () => {
     expect(printOf(nodeRef(workshop))).toMatchObject({ study: "out" });
     expect(printOf(nodeRef(tooling))).toMatchObject({
       needs: [{ goal: workshop, stands: "being studied" }],
-      studied: [0, 225],
+      studied: { have: 0, of: 225 },
     });
     expect(printOf(tileRef(at(y, ...xy(-4, -3))))).toMatchObject({ studying: workshop, research: true });
     // With research's screen the one open, no card offers it: its button would shut the screen.
@@ -458,8 +458,14 @@ describe("the cards of tiers 2 and 3", () => {
     const got = y.got[workshop];
     if (!got) throw new Error("nothing is being studied");
     got[item("timber")] = 30;
-    expect(printOf(nodeRef(tooling))).toMatchObject({ studied: [30, 225] });
+    expect(printOf(nodeRef(tooling))).toMatchObject({ studied: { have: 30, of: 225 } });
     expect(cardKey(nodeRef(tooling))).not.toBe(before);
+    const folios = cardKey(nodeRef(tooling));
+    giveResearch(y, workshop, item("glass"), 120);
+    for (const project of [tooling, goal("lanterns")]) {
+      expect(printOf(nodeRef(project))).toMatchObject({ studied: { have: 126, of: 675, worth: true } });
+    }
+    expect(cardKey(nodeRef(tooling))).not.toBe(folios);
     // The commission waits on all the tier's research: each is a thing with how it stands.
     const needs = printOf(nodeRef(goal("lanterns")));
     expect(needs).toMatchObject({ may: false, study: null });

@@ -561,7 +561,7 @@ function nodePrint(g: Goal): NodePrint | null {
     lock: lockOf(g),
     wants: givenTo(g),
     needs,
-    studied: [far.have, far.of],
+    studied: far,
     visiting: S.visiting !== null,
   };
 }

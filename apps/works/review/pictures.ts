@@ -131,6 +131,12 @@ const scenes: Record<string, Scene> = {
   boiler: machine("boiler", false),
   workshop: machine("workshop", false),
   gatherer: machine("gatherer", false),
+  "study-tier": {
+    page: "tour",
+    stage: "hall",
+    open: () => 'works.close(); works.open("tier");',
+    visible: ".goal:has([data-goal=lanterns]) .gl-end:has(.k-bar) .gl-n",
+  },
   "study-goods": {
     page: "tour",
     stage: "hall",
@@ -306,7 +312,7 @@ async function prepare(base: string, fixture: Scene["stage"] = "mid"): Promise<{
           : gates
             ? F.create({ tier: 7, seed: 3 })
             : staged(fixture === "orders" ? "study" : fixture);
-  if (name === "study-goods") {
+  if (name === "study-goods" || name === "study-tier") {
     must(yard, { do: "build", kind: "study", ...near(-3, -2), dir: 0 });
     must(yard, { do: "study", research: "workshop" });
     F.giveResearch(yard, F.goal("workshop"), F.item("glass"), 120);
@@ -520,6 +526,15 @@ function steps(view: Scene, at: number, focus = ""): Step[] {
           ...press("Build at home"),
           until('document.querySelector(".c-dock").innerText.includes("Your home.")', "Not back home"),
           ["wait", 1200],
+        ]
+      : []),
+    ...(name === "study-tier"
+      ? [
+          [
+            "eval",
+            `(document.querySelector('.goal:has([data-goal=lanterns]) .gl-end:has(.k-bar) .gl-n').scrollIntoView({block:'center'}),true)`,
+          ],
+          ["wait", 300],
         ]
       : []),
     ...(name === "drawing"
