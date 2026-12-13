@@ -315,6 +315,17 @@ export function takeTo(step: number, at: () => Pt, there: "ride" | (() => void) 
   taken.now = { step, at, there };
 }
 
+/** Show a stationary target now, including after a resize changed the zoom ladder mid-step. */
+export function frameAt(step: number, at: Pt): void {
+  if (activeYard.leaving) return;
+  activeYard.cancelRequest();
+  taken.now = null;
+  Object.assign(eased, { from: 1, to: 1, t: 1, pending: null });
+  setZoom(step);
+  resize();
+  look(at.x, at.y, true);
+}
+
 /** A ride is just one possible camera destination. It owns no second follow loop. */
 export function releaseRide(): void {
   if (taken.now?.there === "ride") taken.now = null;

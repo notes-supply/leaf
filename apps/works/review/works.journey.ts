@@ -185,6 +185,7 @@ async function post(j: Journey): Promise<void> {
   await j.press("Order", order);
   await j.until("the full order", 'document.querySelector(".c-orders[open] .c-goods")');
   await j.press("Order", order);
+  await j.picture("post-go");
   await j.press("Go to the square", button("Go to the square", dock));
   const takePost = button("Ride to Saltby", dock);
   await j.until("a passenger at Guild Town", centre(takePost), 40000);
@@ -208,6 +209,8 @@ async function post(j: Journey): Promise<void> {
   );
   await j.press("Star box");
   await j.until("wrong box", 'document.querySelector(".c-dock [role=alert]")');
+  await j.press("Moon box");
+  await j.until("the letter is still waiting", 'document.querySelectorAll(".c-box").length === 3');
   await j.press("Sun box");
   await j.until(
     "Saltby received the letter",

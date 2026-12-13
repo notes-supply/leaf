@@ -24,7 +24,17 @@ import { regionOfSite } from "@sequoia-leaf/world/regions";
 import { go, type Ride, seconds, seen } from "@sequoia-leaf/world/ride";
 
 import { TILE } from "../art/belts.ts";
-import { cameraHooks, furthestStep, holdView, inset, releaseRide, restAt, takeTo, zoomSteps } from "../camera.ts";
+import {
+  cameraHooks,
+  frameAt,
+  furthestStep,
+  holdView,
+  inset,
+  releaseRide,
+  restAt,
+  takeTo,
+  zoomSteps,
+} from "../camera.ts";
 import {
   countryBaked,
   countryMarksMoved,
@@ -105,7 +115,7 @@ import {
   unpick,
 } from "./pick.ts";
 import { postBoxes } from "./post-boxes.ts";
-import { marksAt, type Post, readPost, type Run } from "./post.ts";
+import { boxesAt, marksAt, type Post, readPost, type Run } from "./post.ts";
 import { drawRiders, foundersRiding, heardRides, ridersShown } from "./riders.ts";
 import { siteLands } from "./site-lands.ts";
 import { townStands } from "./squares.ts";
@@ -450,17 +460,24 @@ function toTrapArt(w: World): void {
   takeTo(n, () => yardPx(trapAt(w)), "ride");
 }
 
-/** Frame the square on arrival. The boxes on its south side fit even with the card open on a phone. */
-function toSquare(town: Town): void {
-  const q = town.square;
+/** Centre the three letter boxes as a group. Their spacing is asymmetric around the main road.
+ * Leave a tap's width clear of the screen edges, and keep the boxes above the sheet and the cat. */
+function toSquare(town: Town, snap = false): void {
+  const xs = boxesAt(town).map((b) => b.x);
+  const left = Math.min(...xs);
+  const right = Math.max(...xs);
   const room = Math.min(
-    (innerWidth - inset.left - inset.right) / 16,
+    (innerWidth - inset.left - inset.right - 80) / (right - left),
     (innerHeight - inset.top - inset.bottom) / 10,
     48,
   );
   let n = restAt(0).closest;
   while (n > -40 && restAt(n).scale > Math.max(16, room)) n--;
-  takeTo(n, () => yardPx({ x: q.x + q.w / 2, y: q.y + q.h - 3.5 }));
+  // The boxes are painted at full art size, and each tap target needs at least 40 CSS pixels.
+  while (n < restAt(0).closest && restAt(n).scale < Math.max(13, TILE / S.view.dpr)) n++;
+  const at = () => yardPx({ x: (left + right) / 2, y: town.square.y + town.square.h - 3 });
+  if (snap) frameAt(n, at());
+  else takeTo(n, at);
 }
 
 function rideToNode(w: World, node: number): void {
@@ -764,20 +781,23 @@ function top(p: Painter, corner: Pt): void {
   const t = "at" in on.trap ? standingTrap(w, on.trap.at) : seen(w, on.trap.ride, clock());
   const me = member();
   const founder = on.claims.claims.some((c) => c.player === me?.id && c.founder === true);
+  drawTrap(p, corner, t, clock(), me === null ? null : SKINS.of(me.id, me.name), founder, !!on.post?.riding);
+  on.boxes?.(deliveryAt(w));
+}
+
+/** The square whose boxes the player can use right now, including after a change of screen size. */
+function deliveryAt(w: World): Town | null {
   const run = on.post?.riding;
-  drawTrap(p, corner, t, clock(), me === null ? null : SKINS.of(me.id, me.name), founder, !!run);
   const dest = run && w.towns[run.to];
-  on.boxes?.(
-    dest &&
-      "at" in on.trap &&
-      on.trap.at === dest.node &&
-      !picking() &&
-      on.picked &&
-      "town" in on.picked &&
-      on.picked.town === dest.id
-      ? dest
-      : null,
-  );
+  return dest &&
+    "at" in on.trap &&
+    on.trap.at === dest.node &&
+    on.picked &&
+    "town" in on.picked &&
+    on.picked.town === dest.id &&
+    !picking()
+    ? dest
+    : null;
 }
 
 /** Joins the interface to the page once the country's world is open, if Leaf has it open. */
@@ -943,7 +963,7 @@ export async function openWorldUi(w: World, alone: () => void): Promise<void> {
     draw();
     if ("at" in on.trap && on.trap.at === town.node) {
       cameraHooks.remeasure();
-      toSquare(town);
+      toSquare(town, true);
     } else if ("ride" in on.trap && on.trap.ride.to === town.node) toTrapArt(w);
     else rideToNode(w, town.node);
   }
@@ -1043,6 +1063,14 @@ export async function openWorldUi(w: World, alone: () => void): Promise<void> {
   });
   // The world rests in what the status line and a card leave free (`camera.ts`): measured again as they come, go or grow.
   life.observe([...root.children], "size", () => cameraHooks.remeasure());
+  // A phone can turn while a letter is waiting. The old desktop step can be a map step on a phone.
+  life.on(window, "resize", () => {
+    const dest = deliveryAt(w);
+    if (dest) {
+      cameraHooks.remeasure();
+      toSquare(dest, true);
+    }
+  });
   // For a review page: where a world point is on the page, after looking at it (only while the world is open).
   Reflect.set(globalThis, "worksCountryAt", (x: number, y: number): { x: number; y: number; scale: number } => {
     lookAt(x, y, true);

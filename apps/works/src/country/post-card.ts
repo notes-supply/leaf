@@ -16,7 +16,7 @@ const LETTERS: Record<number, string> = {
   9: "I have a permit for both claws.",
 };
 
-export function postRows(post: PostCard, here: boolean): HTMLElement[] {
+export function postRows(post: PostCard, here: boolean, order?: HTMLElement): HTMLElement[] {
   const { sent, marks, received, route } = post;
   const heading = el(
     "div",
@@ -58,9 +58,12 @@ export function postRows(post: PostCard, here: boolean): HTMLElement[] {
         ),
       ),
     );
-    const words = LETTERS[route.passenger];
-    if (words && !route.carrying && here) body.append(el("q", "k-read", {}, words));
   }
   body.append(goal);
-  return [body];
+  // A passenger speaks on arrival. Keep this line below the order so it never pushes
+  // a different control under the finger that pressed Go to the square.
+  const rows = order ? [body, order] : [body];
+  const words = route && !route.carrying && here && LETTERS[route.passenger];
+  if (words) rows.push(el("q", "k-read c-passenger", {}, words));
+  return rows;
 }
