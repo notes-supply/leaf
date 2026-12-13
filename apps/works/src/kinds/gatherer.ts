@@ -1,11 +1,11 @@
-/** The gatherer on the page: a gnome in his grade's hat, at work on his deposit, with his basket, rake, barrow and cart. */
+/** The gatherer on the page: a gnome in the hat of what he gathers (his grade's brim), at work on his deposit, with his basket, rake, barrow and cart. */
 import { ALL_ITEMS, GATHER_WORK, isItem, isRaw, makes, NONE, WORK, type Yard } from "@sequoia-leaf/factory";
 import { GREEN, WATER } from "@sequoia-leaf/kit/palette.ts";
 import { perMinute, whole } from "@sequoia-leaf/kit/say.ts";
 import { hash, makeCanvas, must } from "@sequoia-leaf/kit/util.ts";
 
 import { cart } from "../art/grade4.ts";
-import { gathererHat } from "../art/hats.ts";
+import { GATHERED, gathererHat } from "../art/hats.ts";
 import type { Art } from "../art/index.ts";
 import { itemRef } from "../ui/refs.ts";
 import type { Drawn, KindPage } from "./kind.ts";
@@ -54,7 +54,14 @@ export const gatherer: KindPage = {
     const { i, foot, cx, z } = at;
     const left = at.d === 2 || (at.d !== 0 && hash(i, 4, 7) > 0.5);
     const pose = poseOf(y, at);
-    const s = (left ? art.m.gnomeLeft : art.m.gnome)[gathererHat(at.grade)]?.[pose];
+    // In the hat of what lies under him, his grade's brim; with nothing under him, his grade's own hat.
+    const under = y.land.deposit[i] ?? NONE;
+    const thing = isItem(under) ? GATHERED.indexOf(under) : -1;
+    const grade = Math.min(Math.max(at.grade, 1), 4) - 1;
+    const s =
+      thing < 0
+        ? (left ? art.m.gnomeLeft : art.m.gnome)[gathererHat(at.grade)]?.[pose]
+        : (left ? art.m.gathererLeft : art.m.gatherer)[thing]?.[grade]?.[pose];
     if (!s) return foot - 16;
     at.stand(s, cx, foot - 1, z, at.a);
     tools(art, at, left);

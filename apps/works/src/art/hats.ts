@@ -1,5 +1,6 @@
-/** The gnomes' hats: each gatherer's by its grade, the gate's visitors', Pipwick's. */
-import { GOLD, GREEN, SKY, WATER } from "@sequoia-leaf/kit/palette.ts";
+/** The gnomes' hats: each gatherer's by what it gathers and its grade, the gate's visitors', Pipwick's. */
+import { ALL_ITEMS, isRaw, type Item, type ItemName, itemName } from "@sequoia-leaf/factory";
+import { CREAM, GOLD, GREEN, SKY, STONE, WATER } from "@sequoia-leaf/kit/palette.ts";
 
 import { CLAY, IRON, LILAC } from "./pal.ts";
 
@@ -23,5 +24,38 @@ export const HATS: readonly Hat[] = [
 export const PIPWICK_HAT = 4;
 /** Which of `HATS` a gatherer wears at each grade, the first first: clay red, then green, then gold, then dark iron. */
 const GATHERER_HATS = [0, 3, 1, 5] as const;
-/** The hat a gatherer of a grade wears, so that each grade can be told at a glance. */
+/** The hat a gatherer of a grade wears with nothing under him (his slot in the dock), so that each grade can be told at a glance. */
 export const gathererHat = (grade: number): number => GATHERER_HATS[Math.max(0, grade - 1)] ?? GATHERER_HATS[0];
+
+/** The things a gatherer may stand on, each with hats of its own (`thingHat`), in the rules' order. */
+export const GATHERED: readonly Item[] = ALL_ITEMS.filter(isRaw);
+/** The grades a gatherer has, first first. */
+export const GATHERER_GRADES = [1, 2, 3, 4] as const;
+
+/**
+ * The colour of a gatherer's hat by what he gathers: each its own and clear of the others, a hint of the thing where one
+ * reads (leaves for deadfall, chalk for stone, the sea for sand, lilac for star crystal), and bright or pale enough to
+ * stand out on the ground it lies in, as the thing's own colour on a plan would not (a stone hat grey on grey stone).
+ */
+const THING_HAT: Readonly<Partial<Record<ItemName, string>>> = {
+  deadfall: GREEN[4],
+  stone: CREAM,
+  ore: GOLD[0],
+  clay: CLAY[3],
+  sand: WATER[3],
+  resin: GOLD[2],
+  salvage: SKY[4],
+  tar: IRON[4],
+  crystal: LILAC[4],
+  coal: STONE[3],
+};
+
+/**
+ * A gatherer's hat on the land: its cone and tip in the colour of what he gathers (`THING_HAT`), so which gatherer is on
+ * what is seen at a glance; its brim his grade's, as the grade's own hat's brim was.
+ */
+export function thingHat(thing: Item, grade: number): Hat {
+  const own = THING_HAT[itemName(thing)] ?? CREAM;
+  const band = HATS[gathererHat(grade)]?.[1] ?? CLAY[1];
+  return [own, band, own];
+}

@@ -1,6 +1,15 @@
 import { clamp, POST, postBox, whole } from "@sequoia-leaf/core";
 import { backTo, ruleNeeds, yardNeeds, yardRule } from "@sequoia-leaf/country";
-import { ITEM_INFO, itemNamed, KIND_INFO, NONE as NOTHING, pieceOf, yardAt } from "@sequoia-leaf/factory";
+import {
+  isItem,
+  ITEM_INFO,
+  itemName,
+  itemNamed,
+  KIND_INFO,
+  NONE as NOTHING,
+  pieceOf,
+  yardAt,
+} from "@sequoia-leaf/factory";
 // The country's interface on the Works page, only while Leaf has the world open (hello's `world`) and the painter draws
 // the country (`countryFor`): one view from the yard out to the whole country, presses on it, Leaf's claims, the yard on
 // its home site, the trap's ride and the marks. Shut, `openWorldUi` does nothing and every other function here is a no-op.
@@ -1339,6 +1348,29 @@ export async function openWorldUi(w: World, alone: () => void): Promise<void> {
   );
   // For a review page: `n` tiles of the yard you build in a piece could go on, nearest its depot and apart: on a plot it
   // owns, with nothing on, under or beside them (the eight round each clear too), so a script builds where a player could.
+  // For a review page: for each thing lying in the land, up to `n` tiles of the yard you build in that hold it, free to
+  // build on and on a plot it owns, nearest its depot: where a script puts a gatherer on each thing.
+  Reflect.set(globalThis, "worksDeposits", (n: number): Record<string, { x: number; y: number }[]> => {
+    const y = S.world;
+    const { w, depot } = y.land;
+    const found: Record<string, { x: number; y: number; d: number }[]> = {};
+    for (let i = 0; i < y.kind.length; i++) {
+      const thing = y.land.deposit[i] ?? NOTHING;
+      const plot = y.land.plots[y.land.plot[i] ?? -1]?.plot;
+      if (!isItem(thing) || y.kind[i] !== NOTHING || plot === undefined || !y.plots.includes(plot)) continue;
+      const [x, z] = [i % w, Math.floor(i / w)];
+      (found[itemName(thing)] ??= []).push({ x, y: z, d: Math.hypot(x - depot[0], z - depot[1]) });
+    }
+    return Object.fromEntries(
+      Object.entries(found).map(([name, tiles]) => [
+        name,
+        tiles
+          .toSorted((a, b) => a.d - b.d)
+          .slice(0, n)
+          .map(({ x, y: z }) => ({ x, y: z })),
+      ]),
+    );
+  });
   Reflect.set(globalThis, "worksFreeTiles", (n: number): { x: number; y: number }[] => {
     const y = S.world;
     const { w, h, depot } = y.land;
