@@ -6,6 +6,8 @@
  */
 import { ask, isRecord } from "@sequoia-leaf/kit/net.ts";
 
+import { refreshClaims } from "../country/claims.ts";
+
 /** What is said where Leaf could not be asked. */
 export const UNASKED = "Leaf could not be asked. Try again in a moment.";
 
@@ -87,12 +89,7 @@ export const outpostsOpen = (): boolean => heard.open;
 
 /** Leaf's routes for outposts. */
 export const leafCalls: OutpostCalls = {
-  held: async () => {
-    const a = await ask("/v1/game/world");
-    if (a.status !== 200) return null;
-    heardWorld(a.body);
-    return heldOf(a.body);
-  },
+  held: async () => heldOf(await refreshClaims()),
   take: async (site, price) => {
     const a = await ask("/v1/game/world/outposts", {
       method: "POST",
@@ -104,6 +101,7 @@ export const leafCalls: OutpostCalls = {
     // Taken since the page last heard: who holds it now, asked again.
     if (code === "taken") {
       const held = await leafCalls.held();
+      if (held === null && !gateHolder(site)) heard.held = [...(heard.held ?? []), { site, holder: "Somebody" }];
       return { is: "gone", holder: held?.find((h) => h.site === site)?.holder ?? "Somebody" };
     }
     if (code === "outposts_shut") return { is: "closed" };
@@ -111,7 +109,10 @@ export const leafCalls: OutpostCalls = {
   },
   release: async (site) => {
     const a = await ask(`/v1/game/world/outposts/${site}`, { method: "DELETE" });
-    if (a.status === 200) return { is: "released" };
+    if (a.status === 200) {
+      if (heard.held) heard.held = heard.held.filter((g) => g.site !== site);
+      return { is: "released" };
+    }
     const code = refusalOf(a.status, a.body);
     if (code === "outposts_shut") return { is: "closed" };
     return code === null ? { is: "failed" } : { is: "refused", why: REFUSED[code] ?? "Leaf would not give it up." };

@@ -1,0 +1,9 @@
+{
+  "id": "map-cards-follow-claims",
+  "at": "2026-12-13T16:42Z",
+  "title": "Build here after taking an outpost",
+  "lines": [
+    "when you take an outpost, its card offers Build here as soon as the land arrives. you can leave the card open.",
+    "the map updates open cards when a gate or home changes hands, including the count of free homes in a town."
+  ]
+}

@@ -249,7 +249,7 @@ let collectedAt = 0;
 const refusalHearers: ((why: string) => void)[] = [];
 /** Puts away whatever the member has under way, as the yard stops taking input (`gate`). */
 let putAway = (): void => undefined;
-const rejoining = { askAt: Infinity };
+const rejoining: { askAt: number; landing?: Promise<void> } = { askAt: Infinity };
 
 /** A welcome alone says nothing changed. Keep the owner's tool while checking the yard.
  * A command can overtake this read, so try again until a full answer arrives. */
@@ -427,6 +427,7 @@ export function hearDid(rev: number, did: readonly unknown[], answer: unknown, i
 function read(): void {
   const text = leafOf(link)?.state.yard ?? "";
   if (holdsLands(text)) {
+    delete rejoining.landing;
     took();
     return;
   }
@@ -434,12 +435,12 @@ function read(): void {
   // yard is to replace. A land that does not come leaves the copy giving way: Leaf's yard is asked
   // for again in a moment (`ask`), and its land with it.
   giveWay();
-  void takeWhenLanded(text);
+  rejoining.landing = takeWhenLanded(text);
 }
 
 /** Takes Leaf's yard once the land it names has come, if the copy is still giving way for it. */
 async function takeWhenLanded(text: string): Promise<void> {
-  if ((await fetchLands(text)) && link.is === "givingWay") took();
+  if ((await fetchLands(text)) && link.is === "givingWay" && link.leaf.state.yard === text) took();
 }
 
 /** Whether two lands are one: the guild land, or the same land record. */
@@ -743,8 +744,11 @@ export async function again(): Promise<void> {
   giveWay();
   await drained();
   await leafOf(link)?.refresh(link.is === "givingWay" ? link.differs : undefined);
+  // A successful HTTP read may still be waiting for a new outpost's land.
+  await rejoining.landing;
   giveWay();
   await leafOf(link)?.refresh(link.is === "givingWay" ? link.differs : undefined);
+  await rejoining.landing;
 }
 
 /**

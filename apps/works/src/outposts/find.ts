@@ -15,7 +15,7 @@ import { closePick, openPick, pickKey, type PickPlace, redraw } from "../country
 import { S } from "../state.ts";
 import { feed } from "../ui/notes.ts";
 import { again, coins } from "../yard.ts";
-import { outpostCalls, UNASKED } from "./calls.ts";
+import { gateHolder, outpostCalls, UNASKED } from "./calls.ts";
 import { gateCard, gateFacts, holds } from "./gate-card.ts";
 import { freeGates, type Gate, gateOf } from "./gates.ts";
 
@@ -30,8 +30,7 @@ export const findHooks: {
   show: (site: number) => void;
 } = { world: () => null, home: () => undefined, show: () => undefined };
 
-/** The finder's own: the gate being taken (one at a time), and gates found taken by somebody else since it opened, by their holder. */
-const at: { taking: number | null; gone: Map<number, string> } = { taking: null, gone: new Map() };
+const at: { taking: number | null } = { taking: null };
 
 /** The gates as the picker's places: each its site's box, marked over its middle with a cart's time from home and its two things. */
 function placesOf(gates: readonly Gate[]): PickPlace[] {
@@ -67,7 +66,6 @@ async function heldNow(): Promise<Set<number> | null> {
   if (held === null) return null;
   const set = new Set(held.map((h) => h.site));
   for (const o of S.home.outposts) if (o.site !== null) set.add(o.site);
-  for (const site of at.gone.keys()) set.add(site);
   return set;
 }
 
@@ -102,7 +100,7 @@ export async function findOutpost(): Promise<string | null> {
       const site = of.get(p.key);
       return site === undefined
         ? { title: p.name, under: "", lines: [], said, question: null, buttons: [] }
-        : gateCard(gateNow(w, site), said, { taking: at.taking, holder: at.gone.get(site.id) });
+        : gateCard(gateNow(w, site), said, { taking: at.taking, holder: gateHolder(site.id) ?? undefined });
     },
     act: (p) => takeGate(p.key),
   });
@@ -119,19 +117,25 @@ export function takeGate(site: number): string | null {
   const s = w?.sites.find((x) => x.id === site);
   if (w === null || s === undefined || s.kind !== "outpost") return "That is not an outpost gate.";
   if (at.taking !== null) return "Another gate is being taken. One is taken at a time.";
+  if (gateHolder(site) !== null) return "This gate is held.";
   const g = gateNow(w, s);
   if (g.stops !== null) return `${g.stops.why}.`;
   at.taking = site;
   void outpostCalls.now.take(site, g.price).then(async (answer) => {
-    at.taking = null;
     if (answer.is === "taken") {
       await again();
+      at.taking = null;
       closePick();
-      feed(`The outpost at ${s.name} is yours. Press Build here to start.`, "gold");
+      feed(
+        S.home.outposts.some((o) => o.site === site)
+          ? `The outpost at ${s.name} is yours. Press Build here to start.`
+          : `The outpost at ${s.name} is yours. Waiting for its land.`,
+        "gold",
+      );
       findHooks.show(site);
       return true;
     }
-    if (answer.is === "gone") at.gone.set(site, answer.holder);
+    at.taking = null;
     const said =
       answer.is === "refused"
         ? answer.why
@@ -154,7 +158,8 @@ export async function nextGate(site: number): Promise<void> {
   if (w === null || s === undefined) return;
   const held = await heldNow();
   const kind = gateNow(w, s);
-  const next = freeGates(w, held ?? new Set(at.gone.keys()), home).find((x) => {
+  if (held === null) return pickKey(site, UNASKED);
+  const next = freeGates(w, held, home).find((x) => {
     const g = gateNow(w, x);
     return g.things.join() === kind.things.join();
   });
