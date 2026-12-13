@@ -24,6 +24,7 @@ import {
   SINGLES,
   tunnelItem,
   tunnelProg,
+  waitsOn,
 } from "./shared.ts";
 import { farTurnAfter, handIntoTunnelIn, syncTunnelFromFar } from "./tunnel.ts";
 
@@ -184,12 +185,12 @@ export function routeJunction(
 function markJunctionWait(y: Yard, i: number, n: number, wire: Wire, del: Delivery): void {
   const k = y.kind[i] ?? NONE;
   if (k === SPLITTER) {
-    for (let way = 0; way < 3; way++) if (del.takesTurns(y, del.wayOut(y, i, way))) return;
+    for (let way = 0; way < 3; way++) if (!waitsOn(y, del.wayOut(y, i, way), wire, del)) return;
     wire.waiting[i] = 1;
   } else if (k === SORTER) {
     const way = sortedWay(y, i, n);
-    if (!del.takesTurns(y, del.wayOut(y, i, way))) wire.waiting[i] = 1;
-  } else if (!del.takesTurns(y, ahead(y, i))) {
+    if (waitsOn(y, del.wayOut(y, i, way), wire, del)) wire.waiting[i] = 1;
+  } else if (waitsOn(y, ahead(y, i), wire, del)) {
     wire.waiting[i] = 1;
   }
 }

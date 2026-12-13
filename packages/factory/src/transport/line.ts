@@ -19,6 +19,7 @@ import {
   segViaAt,
   targetAt,
   TOOK_TAIL,
+  waitsOn,
 } from "./shared.ts";
 
 // ---------- closed belt loops ----------
@@ -169,7 +170,7 @@ function finishSegment(
   wire.segBlocked[s] = blockedK;
   setLineHeadroom(wire, s, hadAny, blockedK, hadTail, end, v, limit);
   if (hadTail && (wire.nodeHeadroom[s] ?? -1) >= 0) del.roomBeside(y, t0, waiting);
-  if (blockedK === 0 && !moved && headRefused && !del.takesTurns(y, out)) waiting[head] = 1;
+  if (blockedK === 0 && !moved && headRefused && waitsOn(y, out, wire, del)) waiting[head] = 1;
 }
 
 /** Hands on a segment's first thing, `over` past the end: how far past it went (`arrivesAt`), or -1 where refused. */

@@ -87,6 +87,16 @@ export const CAPPED = 0x8000;
 export const merges = (wire: { readonly waysIn: Uint16Array }, node: number): boolean =>
   node >= 0 && node < wire.waysIn.length && ((wire.waysIn[node] ?? 0) & MERGING) !== 0;
 
+/**
+ * Whether a tile that `to` refused waits (`Wire.waiting`): not where `to`'s ways in take turns, nor
+ * where it is fast and more than one thing hands into it (`merges`). There a hand-off refused is part
+ * of the tick still: it may owe its way a place, and what comes in later in the tick reads that it
+ * stepped. Passed over, it would do neither; and a yard read back, which knows of no tile that waits,
+ * steps it, so the two would part.
+ */
+export const waitsOn = (y: Yard, to: number, wire: Wire, del: Delivery): boolean =>
+  !del.takesTurns(y, to) && !merges(wire, to >= 0 && wire.nodeOf.length > 0 ? (wire.nodeOf[to] ?? -1) : -1);
+
 /** Compiled transport-line arrays embedded into `Wire`. */
 export interface CompiledTransport {
   readonly order: TileList;

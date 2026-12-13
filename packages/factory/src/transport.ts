@@ -22,4 +22,5 @@ export {
   targetAt,
   targetList,
   tileList,
+  waitsOn,
 } from "./transport/shared.ts";
