@@ -11,7 +11,8 @@
  * one by one. A route's carts go round evenly spaced: each takes `oneWay` ticks each way at
  * `CART_PACE` tiles a second and stands `CART_STANDS` at each end (at the cart dock as its load comes
  * off, at the loading dock as its next goes on), so cart `c` of `n` leaves the loading dock every round
- * (`routeRound`) at the tick `since + c × round / n`. Carts that would come closer together than a
+ * (`routeRound`) at the tick `since - phase + c × round / n` (`phase` 0 but on a road told anew:
+ * `relengthRoutes`). Carts that would come closer together than a
  * stand wait in a line at the loading dock behind the one standing: the round is then a stand for each
  * cart, and more carts than make it so (`cartsMost`) would only wait. A route's carts begin
  * `CARTS_WAIT` after it is joined (`since`), the first coming back to the dock meanwhile, so the first
@@ -96,10 +97,14 @@ const TICKS = 10;
 
 /** A route named `id` between two docks (or a dock and a town), of a length, its carts beginning at `since`, holding nothing. */
 export const routeOf = (
-  ends: Pick<Route, "id" | "from" | "load" | "to" | "drop" | "length" | "since"> & { readonly town?: number | null },
+  ends: Pick<Route, "id" | "from" | "load" | "to" | "drop" | "length" | "since"> & {
+    readonly town?: number | null;
+    readonly phase?: number;
+  },
 ): Route => ({
   ...ends,
   town: ends.town ?? null,
+  phase: ends.phase ?? 0,
   carts: CARTS_FIRST,
   rings: new Uint8Array(RINGS * CART_HOLDS),
   heads: new Uint8Array(RINGS),
@@ -144,10 +149,13 @@ export const cartsMostWords = (length: number): string =>
     ? `A route has at most ${CARTS_MOST} carts`
     : `A route of ${whole(length)} tiles has at most ${cartsMost(length)} carts: one more would wait in line`;
 
+/** A route's timetable: its length and carts, when they begin (`since`), and how far round cart 0 is then (`phase`, 0 where none is given). */
+type Timetable = Pick<Route, "length" | "since" | "carts"> & { readonly phase?: number };
+
 /** Where cart `c` of a route is in its round at a tick: 0 as it leaves the loading dock, `oneWay` as it reaches the cart dock. */
-function phaseOf(r: Pick<Route, "length" | "since" | "carts">, c: number, tick: number): number {
+function phaseOf(r: Timetable, c: number, tick: number): number {
   const round = routeRound(r.length, r.carts);
-  return (((tick - r.since - Math.floor((c * round) / r.carts)) % round) + round) % round;
+  return (((tick - r.since + (r.phase ?? 0) - Math.floor((c * round) / r.carts)) % round) + round) % round;
 }
 
 /** Moves things from the front of one ring to the end of another, in order, as many as the other has room for. */
@@ -212,7 +220,7 @@ export interface CartPlace {
  * Where cart `c` of a route is at a tick (`CartPlace`). Before its carts begin (`since`, `CARTS_WAIT`
  * after the join) none moves (`moveCarts`): each is where it is as they begin.
  */
-export function cartAt(r: Pick<Route, "length" | "since" | "carts">, c: number, tick: number): CartPlace {
+export function cartAt(r: Timetable, c: number, tick: number): CartPlace {
   const way = oneWay(r.length);
   const round = routeRound(r.length, r.carts);
   const phase = phaseOf(r, c, Math.max(tick, r.since));
@@ -448,8 +456,9 @@ export function sendsFrom(
  * Each route between two of the player's yards takes the length Leaf now tells of the road between
  * them (`wayBetween`: a home moved), at once, as the yard is opened; one Leaf tells nothing of, and a
  * route to a town, keeps the length it was joined at. Before a route's carts begin (`since`) only its
- * length changes. After, its timetable is set again so that each cart is as far round its new round
- * as it was round its old (its place in the round scaled by the new over the old, rounded down), with
+ * length changes. After, its timetable is set again from the tick it is told at (`since` that tick,
+ * `phase` where cart 0 is then, both never negative, so a save always holds them) so that each cart is
+ * as far round its new round as it was round its old (its place scaled by the new over the old, rounded down), with
  * its load aboard and its place in the order loads are given in (`ORDER`): nothing is lost, and
  * nothing is given out of order. A cart the new round puts past the cart dock without arriving keeps
  * its load and gives it at its next arrival, the carts behind it waiting for it as ever; one put back
@@ -461,10 +470,14 @@ export function relengthRoutes(home: Yard): void {
     const told = r === undefined || r.town !== null ? null : wayBetween(home, r.from, r.to);
     if (r === undefined || told === null || told === r.length) continue;
     const length = Math.max(1, Math.round(told));
-    const begun = home.tick >= r.since;
-    const at = Math.floor((phaseOf(r, 0, home.tick) * routeRound(length, r.carts)) / routeRound(r.length, r.carts));
     // The same route, its rings and so what it carries kept: only its length and timetable change.
-    home.routes[k] = { ...r, length, since: begun ? home.tick - at : r.since };
+    if (home.tick < r.since) home.routes[k] = { ...r, length };
+    else {
+      const phase = Math.floor(
+        (phaseOf(r, 0, home.tick) * routeRound(length, r.carts)) / routeRound(r.length, r.carts),
+      );
+      home.routes[k] = { ...r, length, since: home.tick, phase };
+    }
     home.rev++;
   }
 }
@@ -497,9 +510,10 @@ export function keptRoutes(y: Yard): { routes?: Record<string, unknown>[]; route
         );
         if (items.length > 0) queues[String(q)] = toBase64(Uint8Array.from(items));
       }
-      const { id, from, load, to, drop, town, length, since, carts } = r;
+      const { id, from, load, to, drop, town, length, since, phase, carts } = r;
       const end = town === null ? { to, drop } : { town };
-      return { id, from, load, ...end, length, since, carts, queues };
+      // A timetable never set again keeps no phase (0).
+      return { id, from, load, ...end, length, since, ...(phase === 0 ? {} : { phase }), carts, queues };
     }),
   };
 }
@@ -518,9 +532,10 @@ function routeRead(k: unknown, place: number): Route | null {
   const [from, to] = [keptSite(field(k, "from")), town === null ? keptSite(field(k, "to")) : null];
   const [load, kept, length, since] = ["load", "drop", "length", "since"].map((f) => upTo(field(k, f), 1e12));
   const drop = town === null ? kept : -1;
-  if (from === undefined || to === undefined || load == null || drop == null || length == null || since == null)
-    return null;
-  const r = routeOf({ id: upTo(field(k, "id"), 1e9) ?? place, from, load, to, drop, town, length, since });
+  const phase = field(k, "phase") === undefined ? 0 : upTo(field(k, "phase"), 1e12);
+  if (from === undefined || to === undefined || load == null || drop == null || length == null) return null;
+  if (since == null || phase == null) return null;
+  const r = routeOf({ id: upTo(field(k, "id"), 1e9) ?? place, from, load, to, drop, town, length, since, phase });
   r.carts = Math.min(CARTS_MOST, Math.max(CARTS_FIRST, upTo(field(k, "carts"), CARTS_MOST) ?? CARTS_FIRST));
   return r;
 }
@@ -582,6 +597,7 @@ export function mixRoutes(y: Yard, mix: (v: number) => void): void {
     mix(r.town ?? -1);
     mix(r.length);
     mix(r.since);
+    if (r.phase !== 0) mix(-8 - r.phase);
     mix(r.carts);
     for (let q = 0; q < RINGS; q++) {
       mix(ringSize(r, q));

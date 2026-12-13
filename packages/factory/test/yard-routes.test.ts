@@ -34,6 +34,30 @@ function tell(y: F.Yard, length: number): void {
   const between = sites.flatMap((a, k) => sites.slice(k + 1).map((b) => ({ a, b, length })));
   y.towns = { ...y.towns, between };
 }
+/** Leaf tells the yard its roads are `length` long, and its routes take it. */
+function retell(y: F.Yard, length: number): void {
+  tell(y, length);
+  F.relengthRoutes(y);
+}
+/** A route that is none, for reading one that may not be there. */
+const NO_ROUTE = { id: -1, from: null, load: 0, to: null, drop: 0, length: 1, since: 0 };
+/** What a ring of a route holds, in order. */
+const ring = (r: F.Route, q: number): number[] =>
+  Array.from(
+    { length: F.ringSize(r, q) },
+    (_, k) => r.rings[q * F.CART_HOLDS + (((r.heads[q] ?? 0) + k) % F.CART_HOLDS)] ?? 0,
+  );
+/** A route as its owner sees it at a tick: its name, length and carts, where each cart is, and what each ring holds in order (the order loads are given in too). */
+const ridden =
+  (tick: number) =>
+  (r: F.Route): unknown[] => [
+    r.id,
+    r.length,
+    r.carts,
+    Array.from({ length: r.carts }, (_, c) => F.cartAt(r, c, tick)),
+    // Every ring, and after the one arrived at the cart dock, the order loads are given in.
+    Array.from({ length: F.ARRIVED + 2 }, (_, q) => ring(r, q)),
+  ];
 /** Ticks a route's round takes. */
 const round = (q: F.Route): number => F.routeRound(q.length, q.carts);
 /** Runs a yard on by a number of ticks. */
@@ -209,7 +233,7 @@ describe("a route between two of the player's yards", () => {
         y.routes[0] ?? F.routeOf({ id: -1, from: null, load: 0, to: null, drop: 0, length: 1, since: 0 });
       for (let t = 0; t < 6000 && !(F.ringSize(r(), 1) > 0 && F.cartAt(r(), 0, y.tick).stand === null); t++) F.step(y);
       const was = r();
-      const at = (q: F.Route): number => ((((y.tick - q.since) % round(q)) + round(q)) % round(q)) / round(q);
+      const at = (q: F.Route): number => ((((y.tick - q.since + q.phase) % round(q)) + round(q)) % round(q)) / round(q);
       const aboard = Array.from(was.rings);
       tell(y, length);
       F.relengthRoutes(y);
@@ -220,6 +244,50 @@ describe("a route between two of the player's yards", () => {
       expect([holding(y, sink, PLANK), everywhere(y, PLANK)]).toEqual([150, 150]);
     },
   );
+
+  test.each([
+    [500, 10_000],
+    [10_000, 500],
+  ])(
+    "told %i, then %i 200 ticks after its carts begin: kept and read back mid-road, the same, it runs on as the one kept",
+    (was, now) => {
+      const { y } = joined(SITE, null, 150);
+      retell(y, was);
+      run(y, (y.routes[0]?.since ?? 0) + 200 - y.tick);
+      expect(F.ringSize(y.routes[0] ?? F.routeOf(NO_ROUTE), 1)).toBeGreaterThan(0);
+      retell(y, now);
+      const copy = F.decode(F.encode(y), lands());
+      if (!copy) throw new Error("not read back");
+      expect(copy.routes.map(ridden(copy.tick))).toEqual(y.routes.map(ridden(y.tick)));
+      for (let t = 0; t < 3000; t++) {
+        F.step(y);
+        F.step(copy);
+        if (F.check(y) !== F.check(copy)) throw new Error(`parted ${t} ticks after the read-back`);
+      }
+      expect(F.encode(copy)).toBe(F.encode(y));
+    },
+  );
+
+  test("told any length from 1 to 20,000, before, as or after its carts begin, it is kept and read back as it is", () => {
+    const { y: joinedAt } = joined(SITE, null, 150);
+    const since = joinedAt.routes[0]?.since ?? 0;
+    const lengths = [...Array.from({ length: 200 }, (_, k) => 1 + k * 100), 99, 101, 19_999, 20_000];
+    for (const after of [-1, 0, 1, 200, 2000]) {
+      const y = F.decode(F.encode(joinedAt), lands());
+      if (!y) throw new Error("not read back");
+      run(y, since + after - y.tick);
+      const text = F.encode(y);
+      for (const length of lengths) {
+        const told = F.decode(text, lands());
+        if (!told) throw new Error("not read back");
+        retell(told, length);
+        const copy = F.decode(F.encode(told), lands());
+        const kept = copy?.routes.map(ridden(copy.tick));
+        if (JSON.stringify(kept) !== JSON.stringify(told.routes.map(ridden(told.tick))))
+          throw new Error(`told ${length}, ${after} ticks after its carts begin: not kept as it is`);
+      }
+    }
+  });
 
   test("before its carts begin, a new length changes only its length; Leaf's opening tells it", () => {
     const { y } = joined(SITE, null, 150);
