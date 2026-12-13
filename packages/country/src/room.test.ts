@@ -11,7 +11,7 @@ import { staged } from "@sequoia-leaf/factory/test/yards.ts";
 import { readWorld } from "@sequoia-leaf/world";
 import { readGrey } from "@sequoia-leaf/world/png";
 
-import { fits, landOr, yardNeeds, yardRule } from "./site.ts";
+import { fits, landOr, ruleNeeds, yardNeeds, yardRule } from "./site.ts";
 import { type WorldGround, worldSiteGround, yardRoom } from "./world.ts";
 
 const data = (f: string) => fileURLToPath(import.meta.resolve(`@sequoia-leaf/world/data/${f}`));
@@ -47,5 +47,18 @@ describe("the room a move needs", () => {
       const laid = landOr(worldSiteGround(ground, site, place), yardRule(y));
       expect([id, "refused" in laid && laid.refused === NO_ROOM]).toEqual([id, !room]);
     }
+  }, 120_000);
+
+  it("asks no clear ground round its box of a home the yard stood on (13-12: a yard built to its home's edge came back)", () => {
+    const y = staged("large");
+    for (const p of y.land.plots) if (p.ring <= 3 && !y.plots.includes(p.plot)) y.plots.push(p.plot);
+    const place = world.sites.findIndex((s) => s.id === 10);
+    const site = world.sites[place];
+    if (site === undefined) throw new Error("no site 10");
+    // Site 10's outline holds its box only with no clear ground round it: coming new, no room; coming back, room.
+    const room = (back: boolean) => yardRoom(ground, site, place, ruleNeeds(yardRule(y, back)));
+    expect([room(false), room(true)]).toEqual([false, true]);
+    const laid = landOr(worldSiteGround(ground, site, place), yardRule(y, true));
+    expect("refused" in laid && laid.refused).not.toBe(NO_ROOM);
   }, 120_000);
 });

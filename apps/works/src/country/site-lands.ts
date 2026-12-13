@@ -34,8 +34,9 @@ export interface SiteLands {
   /**
    * Whether a member's yard lays on a site as the move there lays it: `seeing` till the worker answers. One laying at a
    * time: asking another site drops the one before. Where it cannot be told (no worker, a fault), it lays: Leaf decides.
+   * `stood`: the box the yard left this site with, where it stood here before.
    */
-  lays(id: number, yard: Yard): Lays;
+  lays(id: number, yard: Yard, stood?: { readonly w: number; readonly h: number } | null): Lays;
   /**
    * Whether a site has room for a yard needing `need` as the move lays it (`yardRoom`), for the map's marks: undefined till
    * the worker answers, each asked once. Where it cannot be told, it has: Leaf decides.
@@ -95,7 +96,7 @@ export function siteLands(w: World, life: Scope, made: () => void, siteIn: (at: 
       lands.set(id, said);
       return said;
     },
-    lays(id, yard) {
+    lays(id, yard, stood = null) {
       const answers = laid.get(yard) ?? new Map<number, Lays>();
       laid.set(yard, answers);
       const had = answers.get(id);
@@ -106,7 +107,7 @@ export function siteLands(w: World, life: Scope, made: () => void, siteIn: (at: 
         const land = held.get(n);
         return land === undefined ? [] : [[n, land]];
       });
-      if (!send(id, "lays", text, named)) {
+      if (!send(id, "lays", text, named, stood === null ? null : [stood.w, stood.h])) {
         answers.set(id, "lays");
         return "lays";
       }

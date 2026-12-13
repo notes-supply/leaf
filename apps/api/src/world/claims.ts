@@ -26,6 +26,13 @@ export type Standing =
   | { readonly is: "not_held" }
   | { readonly is: "held"; readonly playerId: PlayerId; readonly rev: number; readonly state: string | null };
 const Held = Schema.Struct({ site: Schema.Int });
+/** The box a yard kept where it stood, across and down, as it left (`world_stood`). */
+const Stood = Schema.Struct({ w: Schema.Int, h: Schema.Int });
+export type Stood = typeof Stood.Type;
+/** A home a yard stood on and left, and the box it left with. */
+export const StoodOn = Schema.Struct({ site: Schema.Int, w: Schema.Int, h: Schema.Int });
+export type StoodOn = typeof StoodOn.Type;
+
 /** An outpost the player holds, and since when. */
 const Outpost = Schema.Struct({ site: Schema.Int, since: Schema.Int });
 /** A held home's routes, to towns and between its holder's yards, as its postcard says them (`RouteCarts`). */
@@ -90,9 +97,17 @@ export class WorldClaims extends Context.Service<
     readonly carts: Effect.Effect<readonly SiteCarts[]>;
     /**
      * Takes `site` for a player who holds none or moves theirs to it, for a placing's transaction (`homes`, `take.ts`): `taken` where another
-     * holds it, `gone` for a player taken into another since (`merges`).
+     * holds it, `gone` for a player taken into another since (`merges`). A move keeps the box its yard `left` the old home with
+     * (`world_stood`), so the yard may come back to it (`stoodOf`).
      */
-    readonly hold: (player: PlayerId, site: number, now: number) => Effect.Effect<"held" | "taken" | "gone">;
+    readonly hold: (
+      player: PlayerId,
+      site: number,
+      now: number,
+      left?: Stood | null,
+    ) => Effect.Effect<"held" | "taken" | "gone">;
+    /** Each home the player's yard stood on and left, with the box it last left it with (`world_stood`), by site. */
+    readonly stoodOf: (player: PlayerId) => Effect.Effect<readonly StoodOn[]>;
     /** Every held outpost gate (`world_outposts`), by site, with its holder's Works `rev` and whether they are a founder. */
     readonly outposts: Effect.Effect<readonly (typeof Claim.Type)[]>;
     /** The player's outposts, in the order taken, and since when each is held. */
@@ -240,7 +255,12 @@ export class WorldClaims extends Context.Service<
         Result: Held,
         execute: (player) => sql`SELECT site FROM world_homes WHERE player_id = ${player}`,
       });
-      const write = (player: PlayerId, site: number, now: number) =>
+      const stoodOf = SqlSchema.findAll({
+        Request: Schema.String,
+        Result: StoodOn,
+        execute: (player) => sql`SELECT site, w, h FROM world_stood WHERE player_id = ${player} ORDER BY site`,
+      });
+      const write = (player: PlayerId, site: number, now: number, left: Stood | null = null) =>
         Effect.gen(function* () {
           // A player taken into another (`merges`) holds nothing again: a claim begun before the merge finds it here.
           if ((yield* sql`SELECT 1 FROM merges WHERE from_id = ${player}`).length > 0) return "gone" as const;
@@ -253,6 +273,11 @@ export class WorldClaims extends Context.Service<
           }
           // One statement: the old site is free as the new one is held, never both nor neither.
           yield* sql`UPDATE world_homes SET site = ${site}, moved_at = ${now} WHERE player_id = ${player}`;
+          if (left !== null)
+            yield* sql`
+              INSERT INTO world_stood (player_id, site, w, h, at) VALUES (${player}, ${mine.value.site}, ${left.w}, ${left.h}, ${now})
+              ON CONFLICT (player_id, site) DO UPDATE SET w = excluded.w, h = excluded.h, at = excluded.at
+            `;
           return "held" as const;
         }).pipe(sql.withTransaction, Effect.orDie);
       return WorldClaims.of({
@@ -276,6 +301,7 @@ export class WorldClaims extends Context.Service<
         mine: (player) =>
           heldBy(player).pipe(Effect.map(Option.match({ onNone: () => null, onSome: (h) => h.site })), Effect.orDie),
         hold: write,
+        stoodOf: (player) => Effect.orDie(stoodOf(player)),
         waysFrom,
         carts,
         // Told as the yard opens, so a home moved or an outpost taken or given up is told anew at its next open.

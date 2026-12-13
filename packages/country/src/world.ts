@@ -11,7 +11,7 @@ import { GROUNDS, HEIGHT_STEP, type Site, townWays, type World } from "@sequoia-
 
 import { SEED, type SiteGround } from "./ground.ts";
 import { type DepositName, outpostRule, outpostSeams, richAt, type SiteRule } from "./rule.ts";
-import { fits, holdsOn, holdsYard, landOr, yardRule } from "./site.ts";
+import { backTo, fits, holdsOn, holdsYard, landOr, settledRefusal, type Size, yardRule } from "./site.ts";
 
 export interface WorldGround {
   /** Tiles a side. */
@@ -141,16 +141,22 @@ export function yardRoom(
 /**
  * Whether a yard lays on a world site as a move there lays it (`placing` in the api's `world/land.ts`): null where it
  * does, else why not, in the words the move refuses it with. Asked only of a site that holds the yard (`fits`). The
- * page's site-land worker asks it for a free home's card, so the card offers Move only where the move lays.
+ * page's site-land worker asks it for a free home's card, so the card offers Move only where the move lays. `stood` is
+ * the box the yard left this site with, where it stood here before (`world_stood`).
  */
 export function yardLays(
   world: WorldGround,
   site: Pick<Site, "id" | "x" | "y" | "w" | "h" | "gate" | "yard">,
   place: number,
   yard: Yard,
+  stood: Size | null = null,
 ): string | null {
-  const rule = yardRule(yard);
-  const parts = landOr(worldSiteGround(world, site, place), rule);
+  const back = backTo(yard, stood);
+  const ground = worldSiteGround(world, site, place);
+  const settledWhy = settledRefusal(ground, yard, back);
+  if (settledWhy !== null) return settledWhy;
+  const rule = yardRule(yard, back);
+  const parts = landOr(ground, rule);
   if ("refused" in parts) return parts.refused;
   const land = landFromRecord(landText(parts), "");
   if (land === null) throw new Error("A land made for a yard does not read back");

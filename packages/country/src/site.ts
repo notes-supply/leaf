@@ -129,17 +129,70 @@ export const siteLandOr = (region: Region, site: Parcel, rule: SiteRule): HomePa
 /**
  * The rule a yard's land is made under, the one the page shows and the move lays: a new yard's for none. A yard that has
  * run is laid round what it has, every tile it owns kept (12-12, the lead); only one made a moment ago, at a new member's
- * first take, takes a new yard's land.
+ * first take, takes a new yard's land. `back` to a home it stood on with a box no larger (`SiteRule.home.back`).
  */
-export function yardRule(y: Yard | null): SiteRule {
+export function yardRule(y: Yard | null, back = false): SiteRule {
   const built = y === null ? null : builtOf(y);
-  return homeRule(built?.ran === true ? { ...built, fresh: false } : built);
+  return homeRule(built?.ran === true ? { ...built, fresh: false } : built, back);
 }
 
 /** A box in tiles. */
 export interface Size {
   readonly w: number;
   readonly h: number;
+}
+
+/** The guild land's plot ids: a plot of one was the guild's, not a site's own. */
+const GUILD_IDS = new Set(LAND.plots.map((p) => p.id));
+
+/**
+ * Whether a yard has bought a plot of its site's own land, one the guild land has not and that had a price (a plot its
+ * land was laid with, or carried on by a move, is its own at no price): settled there, it moves only to grow
+ * (`SETTLED_ROOM`) or back to a home it stood on.
+ */
+export const settled = (y: Yard): boolean =>
+  y.plots.some((p) => {
+    const plot = y.land.plots[p];
+    return plot !== undefined && !GUILD_IDS.has(plot.id) && plot.price > 0;
+  });
+
+/**
+ * A settled yard moves only to a site holding this many times its land's tiles inside its outline (13-12, the lead): a
+ * move is for growing, not shopping for shapes.
+ */
+export const SETTLED_ROOM = 1.5;
+
+/** The box of what a yard keeps where it stands (`builtOf`'s kept tiles): the box a home it leaves remembers. */
+export function keptBox(y: Yard): Size | null {
+  const b = builtOf(y);
+  const box = boxOf(b.kept, b.w);
+  return box && { w: box.w, h: box.h };
+}
+
+/**
+ * Whether a yard comes back to a home it stood on (`stood`, the box it left it with) with a box no larger than the room
+ * it took there: that box with `CLEAR` tiles all round, which the home's outline held. Its land is laid anew on every
+ * move, so the box of what it keeps may come back a few tiles larger with nothing more built.
+ */
+export function backTo(y: Yard, stood: Size | null): boolean {
+  const box = keptBox(y);
+  return stood !== null && box !== null && box.w <= stood.w + 2 * CLEAR && box.h <= stood.h + 2 * CLEAR;
+}
+
+/**
+ * Why a settled yard may not move to a site of ground `g`, in a player's words: its outline holds fewer tiles than
+ * `SETTLED_ROOM` times its land's. Null for a yard not settled, one coming `back`, or a site large enough.
+ */
+export function settledRefusal(g: Pick<SiteGround, "inside">, y: Yard, back: boolean): string | null {
+  if (back || !settled(y)) return null;
+  let land = 0;
+  for (const p of y.land.plot) if (p !== NONE) land++;
+  const need = Math.ceil(land * SETTLED_ROOM);
+  let has = 0;
+  for (const t of g.inside) has += t;
+  if (has >= need) return null;
+  const n = (v: number) => v.toLocaleString("en-US");
+  return `Your yard has bought land, so it moves only to a site of ${n(need)} tiles or more. This one has ${n(has)}.`;
 }
 /** What a yard needs of a site: the box it must have (`fits`), and the yard box that holds it with room (`roomy`). */
 export interface Needs extends Size {
@@ -149,7 +202,7 @@ export interface Needs extends Size {
 /**
  * What a rule's yard needs on a site. It must have the box the land maker stands it in (`roomOn`): what it built and the
  * ground kept round it (a new yard's, or one that built nothing but its depot, the homestead's), with `CLEAR` tiles all
- * round. Its land, owned and to buy, is the generator's to lay or refuse (12-12, the lead: a first test never rules out a
+ * round (none back on a home it stood on, `SiteRule.home.back`). Its land, owned and to buy, is the generator's to lay or refuse (12-12, the lead: a first test never rules out a
  * home the generator lays). With room (`room`), a yard box holds that and all its land too (`builtNeeds`).
  */
 export function ruleNeeds({ home }: SiteRule): Needs {
@@ -159,7 +212,8 @@ export function ruleNeeds({ home }: SiteRule): Needs {
     return { ...box, room: box };
   }
   const kept = boxOf(built.kept, built.w) ?? { w: 3, h: 3 };
-  return { w: kept.w + 2 * CLEAR, h: kept.h + 2 * CLEAR, room: builtNeeds(built) };
+  const clear = home?.back === true ? 0 : CLEAR;
+  return { w: kept.w + 2 * clear, h: kept.h + 2 * clear, room: builtNeeds(built) };
 }
 
 /** What a yard needs of a site (`ruleNeeds` of `yardRule`). */
@@ -694,7 +748,8 @@ class MinHeap {
 function relaidParts(g: SiteGround, rule: SiteRule, b: Built): HomeParts {
   const box = boxOf(b.kept, b.w);
   if (box === null) throw new Error("A built yard keeps no tile.");
-  const at = roomOn(g, { w: box.w, h: box.h, depot: [b.depot[0] - box.x, b.depot[1] - box.y] });
+  const from = [b.depot[0] - box.x, b.depot[1] - box.y] as const;
+  const at = roomOn(g, { w: box.w, h: box.h, depot: from }, rule.home?.back === true ? 0 : CLEAR);
   if (at === null) throw new Refusal("This site has no room for your yard.");
   const [dx, dy] = [at.x - box.x, at.y - box.y];
   const on = layingOf(g);

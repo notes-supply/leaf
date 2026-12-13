@@ -96,6 +96,7 @@ describe("the world's home sites", () => {
       my_outposts: NO_OUTPOSTS,
       placed: false,
       settled: false,
+      stood: [],
       picked: false,
       returned: [],
     });
@@ -108,6 +109,7 @@ describe("the world's home sites", () => {
       my_outposts: NO_OUTPOSTS,
       placed: false,
       settled: false,
+      stood: [],
       picked: false,
       returned: [],
     });
@@ -191,6 +193,7 @@ describe("the world's home sites", () => {
       my_outposts: NO_OUTPOSTS,
       placed: false,
       settled: false,
+      stood: [],
       picked: false,
       returned: [],
     });

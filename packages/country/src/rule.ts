@@ -35,9 +35,10 @@ export interface SiteRule {
   /**
    * A home's: what its yard has built (`built.ts`), whose land is laid round it, or null for a new yard, whose first land
    * is grown round its depot (`first.ts`). None for an outpost: its house instead, on the plot nearest the gate, which
-   * comes with the claim.
+   * comes with the claim. `back` for a home the yard stood on and comes back to with a box no larger (`world_stood`): its
+   * box is asked no clear ground round it there (13-12, the lead), its having stood there the proof it fits.
    */
-  readonly home: { readonly built: Built | null } | null;
+  readonly home: { readonly built: Built | null; readonly back?: true } | null;
   /** A natural plot's tiles: about `about`, never fewer than `least`; and the most plots a land has, the yard's with them. */
   readonly plots: {
     readonly about: number;
@@ -117,10 +118,10 @@ const EVEN: Readonly<Record<DepositName, number>> = {
   coal: 1,
 };
 
-/** A home's rule, for a yard that has built what `built` says, or a new yard (null). */
-export const homeRule = (built: Built | null = null): SiteRule => ({
+/** A home's rule, for a yard that has built what `built` says, or a new yard (null); `back` to a home it stood on. */
+export const homeRule = (built: Built | null = null, back = false): SiteRule => ({
   version: HOME_VERSION,
-  home: { built },
+  home: back ? { built, back: true } : { built },
   plots: { about: 400, least: 120, most: 250, near: { rings: 2, about: 200 } },
   deposits: EVEN,
   firsts: DEPOSITS,

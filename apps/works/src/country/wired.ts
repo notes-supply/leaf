@@ -1,5 +1,5 @@
 import { clamp, whole } from "@sequoia-leaf/core";
-import { yardNeeds } from "@sequoia-leaf/country";
+import { backTo, ruleNeeds, yardNeeds, yardRule } from "@sequoia-leaf/country";
 import { ITEM_INFO, itemNamed, NONE as NOTHING } from "@sequoia-leaf/factory";
 // The country's interface on the Works page, only while Leaf has the world open (hello's `world`) and the painter draws
 // the country (`countryFor`): one view from the yard out to the whole country, presses on it, Leaf's claims, the yard on
@@ -113,6 +113,7 @@ const NONE: Claims = {
   mine: null,
   placed: false,
   settled: false,
+  stood: [],
   housed: false,
   returned: [],
   gift: null,
@@ -205,6 +206,13 @@ function readClaims(v: unknown): Claims | null {
     mine: typeof v.mine === "number" ? v.mine : null,
     placed: v.placed === true,
     settled: v.settled === true,
+    stood: Array.isArray(v.stood)
+      ? v.stood.flatMap((t: unknown) =>
+          isRecord(t) && typeof t.site === "number" && typeof t.w === "number" && typeof t.h === "number"
+            ? [{ site: t.site, w: t.w, h: t.h }]
+            : [],
+        )
+      : [],
     housed: v.picked === true,
     returned: Array.isArray(v.returned)
       ? v.returned.flatMap((r: unknown) =>
@@ -537,6 +545,15 @@ export function tickCountry(): void {
   }
 }
 
+/** The box the member's yard needs back on a home it stood on (`SiteRule.home.back`), worked out once a yard. */
+const backNeeds = new WeakMap<object, ReturnType<typeof yardNeeds>>();
+function backNeed(): ReturnType<typeof yardNeeds> {
+  const had = backNeeds.get(S.home);
+  if (had !== undefined) return had;
+  const made = ruleNeeds(yardRule(S.home, true));
+  backNeeds.set(S.home, made);
+  return made;
+}
 /** The box the member's yard needs on a site (`yardNeeds`), worked out again only when the yard is another. */
 const needs = new WeakMap<object, ReturnType<typeof yardNeeds>>();
 function need(): ReturnType<typeof yardNeeds> {
@@ -776,9 +793,11 @@ export async function openWorldUi(w: World, rebound: () => void, alone: () => vo
   }
   // Each site's land as a first yard would stand on it, made in a worker: the card says so till it comes.
   const sited = siteLands(w, life, draw, countrySiteIn);
-  on.lays = (site) => sited.lays(site, S.home);
+  // A home the yard stood on is asked with the box it left with (`world_stood`), as the move asks it.
+  const stoodOn = (site: number) => on.claims.stood.find((t) => t.site === site) ?? null;
+  on.lays = (site) => sited.lays(site, S.home, stoodOn(site));
   // The map's free homes and the suggested one, by the room the move needs, not by their box alone.
-  on.room = (site) => sited.room(site, need());
+  on.room = (site) => sited.room(site, backTo(S.home, stoodOn(site)) ? backNeed() : need());
   // A first home refused, the next nearest free one is suggested, but none already refused.
   const refused = new Set<number>();
   const claim = async (site: number): Promise<Refusal | null> => {

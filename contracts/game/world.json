@@ -28,6 +28,7 @@
       },
       "placed": false,
       "settled": false,
+      "stood": [],
       "picked": false,
       "returned": []
     }
