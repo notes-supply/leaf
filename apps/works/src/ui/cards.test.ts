@@ -74,9 +74,12 @@ function benches(others: number): Yard {
 
 describe("a card", () => {
   test("the last lesson offers the plot on this land at its own price", () => {
-    const land = landFrom(
-      PLOTS.toReversed().map((p) => (p.id === "meadow" ? { ...p, name: "Near Field", price: 470 } : p)),
-    );
+    const plots = PLOTS.toReversed();
+    const index = plots.findIndex((p) => p.id === "meadow");
+    const meadow = plots[index];
+    if (!meadow) throw new Error("Missing meadow");
+    plots[index] = { ...meadow, name: "Near Field", price: 470 };
+    const land = landFrom(plots);
     S.world = create({ seed: 5, tier: 1, land });
     const card = printOf(nodeRef(goal("gears")));
     expect(card?.card === "node" && card.gives.filter((u) => u.is === "plot")).toMatchObject([

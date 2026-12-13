@@ -58,7 +58,7 @@ import {
 import { feed } from "./notes.ts";
 import { $, button, iconButton, shows, wantWords, yardIcon } from "./parts.ts";
 import { researchHooks, researchScreen } from "./research.ts";
-import { given, gives, needsOf, type Next, nextUp, nextWords, researchOpen, tierOpen } from "./standing.ts";
+import { given, gives as rewards, needsOf, type Next, nextUp, nextWords, researchOpen, tierOpen } from "./standing.ts";
 import { beginButton, tierHooks, tierScreen } from "./tier.ts";
 import { sheet, sheetIcon, sheetTitle } from "./views.ts";
 
@@ -319,7 +319,7 @@ function orders(_art: Art, body: HTMLElement, life: Scope): () => void {
       const lists = some(
         wants(wantsIn(o.want), () => S.world.got[g] ?? null),
         needs(p.needs, { given, begin: beginButton }),
-        unlocks(g, gives(g)),
+        unlocks(g, rewards(g)),
         leaves(g),
       );
       live.push(...lists);
