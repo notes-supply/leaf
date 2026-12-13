@@ -9,7 +9,17 @@ import type { Copies } from "./play/copies.ts";
 import type { Copy, Lane } from "./play/lanes.ts";
 
 const MiB = 1024 * 1024;
+const COLLECT_AT = 768 * MiB;
+const REARM_BELOW = 512 * MiB;
 const MAX_JOBS = 32;
+
+function fullCollection() {
+  const start = performance.now();
+  Bun.gc(true);
+  const pauseMs = performance.now() - start;
+  const { rss, heapUsed, external } = process.memoryUsage();
+  return { pauseMs, after: { rss, heapUsed, external } };
+}
 
 // The first varint in the saved cells counts pieces. Don't decode a yard or copy a whole
 // base64 string when the process is already short of memory.
@@ -80,6 +90,7 @@ export class Tripwire {
   gateway: { since: number; frames: number; bytes: number } | null = null;
   readonly #routes: { route: string; bytes: number | null }[] = [];
   #rising = false;
+  #collected = false;
   #last: number;
   play?: ReturnType<typeof retained>;
   rooms?: () => number;
@@ -96,8 +107,10 @@ export class Tripwire {
   sample(rss: number) {
     const growth = rss - this.#last;
     this.#last = rss;
+    // Rearm only on a later timer sample. A brief dip during collection cannot trigger a loop.
+    if (rss < REARM_BELOW) this.#collected = false;
     // A series of smaller jumps can still reach the limit without crossing 150 MiB in one read.
-    this.#rising = growth > 0 && (this.#rising || growth > 150 * MiB || rss >= 768 * MiB);
+    this.#rising = growth > 0 && (this.#rising || this.#collected || growth > 150 * MiB || rss >= COLLECT_AT);
     if (!this.#rising) return;
     const { heapUsed, external, arrayBuffers } = process.memoryUsage();
     const jobs = this.play?.jobs() ?? [];
@@ -122,9 +135,18 @@ export class Tripwire {
     };
   }
 
-  check(rss: number) {
+  check(rss: number, collect = fullCollection) {
     const report = this.sample(rss);
-    return report ? Effect.logWarning("memory_surge").pipe(Effect.annotateLogs(report)) : Effect.void;
+    if (!report) return Effect.void;
+    const surge = Effect.logWarning("memory_surge").pipe(Effect.annotateLogs(report));
+    if (rss < COLLECT_AT || this.#collected) return surge;
+    return Effect.andThen(surge, () => {
+      this.#collected = true;
+      const before = { rss, heapUsed: report.heapUsed, external: report.external };
+      const { after, pauseMs } = collect();
+      this.#last = after.rss;
+      return Effect.logWarning("memory_collected").pipe(Effect.annotateLogs({ before, after, pauseMs }));
+    });
   }
 }
 
