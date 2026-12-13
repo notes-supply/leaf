@@ -111,7 +111,9 @@ process.on("exit", () => {
   browser.kill();
 });
 
-async function target(tries = 80): Promise<string> {
+// A cold hosted runner can take longer than eight seconds to expose its first tab.
+// Match Firefox's startup allowance. Input deadlines begin only once the tab is open.
+async function target(tries = 300): Promise<string> {
   try {
     // Paced, the browser's own first tab: headless Chromium gives a tab opened after it a frame a second.
     const res = quiet
@@ -122,7 +124,7 @@ async function target(tries = 80): Promise<string> {
     if (isRecord(info) && typeof info.webSocketDebuggerUrl === "string") return info.webSocketDebuggerUrl;
     throw new Error("no socket address");
   } catch (e) {
-    if (tries <= 0) {
+    if (tries <= 0 || browser.exitCode !== null) {
       browser.kill();
       console.error((await said).slice(-2000));
       throw e;
