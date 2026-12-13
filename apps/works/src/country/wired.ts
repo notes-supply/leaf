@@ -822,12 +822,13 @@ export async function openWorldUi(w: World, alone: () => void): Promise<void> {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ site }),
     });
-    if (!firstHome.on && !homeless.on) return why;
-    // Taken, the yard is made or moved there: the page opens again on it.
+    // Taken or moved, the yard is made or moved there: the page opens again on it (13-12: a move left the page blank for
+    // up to a minute, its place on the new site before its yard on the new land).
     if (why === null) {
       outside.reload();
       return null;
     }
+    if (!firstHome.on && !homeless.on) return why;
     // Refused for a moment (`slow_down`, no answer): the same site again. Refused for good: the next one that fits.
     if (why !== null && !movesOn(why)) return why;
     refused.add(site);
