@@ -69,7 +69,7 @@ import { stepClearing } from "./plots.ts";
 import { drawingFor } from "./resolution.ts";
 import { drawYard, groundMemory, wipe } from "./scene.ts";
 import { murmur, yardSfx } from "./sound.ts";
-import { gapParts, lap, spent, WorksWindow } from "./spent.ts";
+import { lap, OpeningGap, spent, WorksWindow } from "./spent.ts";
 import { builds, eyeX, eyeY, S } from "./state.ts";
 import { aTurn } from "./steps.ts";
 import { NO_LESSONS, type Nudge, stepLessons } from "./teach.ts";
@@ -401,29 +401,29 @@ function paceDrawing(frame: (now: number, dt: number) => void): void {
   onFrameShortfall(sc, lowerResolution, () => stage.on?.p.behind ?? null, detail);
   // The first two seconds of frames, for the floor's report (`tellFloor`): the longest gap between two
   // frames' beginnings, and what it went on, the parts (`lap`) of the frame that began it.
-  const first = { at: -1, last: 0, longest: 0, parts: "", rested: false };
+  const first = new OpeningGap();
+  const measuring = sc.child();
+  measuring.every(50, () => first.timers++);
+  measuring.on(window, "blur", () => {
+    first.blurred = true;
+  });
+  measuring.on(document, "visibilitychange", () => {
+    first.hidden ||= document.hidden;
+  });
   const counting = { was: spent.on, rows: [] as NonNullable<typeof spent.frames> };
   spent.on = true;
   spent.frames ??= counting.rows;
   const loop = paced(sc, (now, dt, resting) => {
     if (stage.on && stage.on.p.scale > 1) stage.on.p.recover();
     restPicture(resting);
-    const row = counting.rows.at(-1);
-    if (first.at >= 0 && first.at !== Infinity && now - first.last > first.longest) {
-      first.longest = now - first.last;
-      first.parts = row ? gapParts(first.longest, row.at - first.last, row.parts) : "";
-    }
+    if (!measuring.closed) first.frame(now, counting.rows.at(-1), resting, document.hidden, document.hasFocus());
     counting.rows.length = 0;
     detail.begin(now);
     frame(now, dt);
     detail.view(S.view.z * TILE, eyeX(), eyeY(), zooming());
-    if (first.at === Infinity) return;
-    if (first.at < 0) first.at = now;
-    first.last = now;
-    first.rested ||= resting;
-    if (now - first.at < 2000 || !stage.on) return;
-    tellFloor(stage.on.p, first.longest, first.parts, first.rested);
-    first.at = Infinity;
+    if (measuring.closed || now - first.at < 2000 || !stage.on) return;
+    measuring.close();
+    tellFloor(stage.on.p, first.longest, first.parts);
     if (spent.frames === counting.rows) spent.frames = null;
     if (!counting.was) [spent.on, spent.ms] = [false, {}];
   });

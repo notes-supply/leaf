@@ -112,6 +112,46 @@ export function lap(part?: WorksPart | "until free" | "flush"): void {
   spent.at = now;
 }
 
+/** Keep the scheduling evidence for the longest opening gap only. A 50 ms timer that
+ * keeps firing between draws shows that the page could run other tasks during the gap. */
+export class OpeningGap {
+  at = -1;
+  longest = 0;
+  parts = "";
+  hidden = false;
+  blurred = false;
+  timers = 0;
+  #last = -1;
+  #resting = false;
+
+  frame(
+    now: number,
+    row: NonNullable<typeof spent.frames>[number] | undefined,
+    resting: boolean,
+    hidden: boolean,
+    focused: boolean,
+  ): void {
+    if (this.at < 0) this.at = now;
+    const gap = now - this.#last;
+    if (this.#last >= 0 && gap > this.longest) {
+      this.longest = gap;
+      this.parts = row ? gapParts(gap, row.at - this.#last, row.parts) : "";
+      if (gap >= 250) {
+        const visibility = this.hidden || hidden ? "hidden" : this.blurred || !focused ? "blur" : "focused";
+        const wait = `${this.#resting ? "rest" : "full"} ${visibility}, timers ${this.timers}`;
+        this.parts = this.parts ? `${this.parts}, ${wait}` : wait;
+      }
+    }
+    // paced() chooses how to request the NEXT draw before calling us. A late
+    // callback may itself cross the idle threshold even if no rest was scheduled.
+    this.#last = now;
+    this.#resting = resting;
+    this.hidden = hidden;
+    this.blurred = !focused;
+    this.timers = 0;
+  }
+}
+
 /**
  * What a gap of `gap` ms between two frames' beginnings went on, for a page report: the first frame's
  * parts, its work begun `before` ms into the gap, and what came after its work. The four largest of

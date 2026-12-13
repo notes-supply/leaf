@@ -541,10 +541,10 @@ export function floorOn(p: Painter): YardFloor {
  * view's parts, and what the longest frame went on (`gapParts`). The renderer's family only, nothing that tells one member's card from another's. A
  * floor first made after that is said on a line of its own when it is.
  */
-export function tellFloor(p: Painter, longest: number, parts: string, rested: boolean): void {
+export function tellFloor(p: Painter, longest: number, parts: string): void {
   const floor = floors.get(p);
   if (!floor || !p.webgl) return;
-  const frame = `longest frame in the first 2 s ${Math.round(longest)} ms${parts ? ` (${parts})` : ""}${rested ? " (the page rested)" : ""}`;
+  const frame = `longest frame in the first 2 s ${Math.round(longest)} ms${parts ? ` (${parts})` : ""}`;
   const card = `Works floor: ${family(p.renderer)}; parallel compile ${floor.parallel ? "yes" : "no"}`;
   const now = (): string => {
     if (floor.onCpu !== null) return `kept on the CPU floor: ${floor.onCpu}`;
