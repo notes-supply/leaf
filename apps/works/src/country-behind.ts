@@ -13,7 +13,7 @@ import type { Site, World } from "@sequoia-leaf/world";
 import type { Grown } from "@sequoia-leaf/world/regions";
 
 import { TILE } from "./art/belts.ts";
-import { gatePost, gateSign, signPost, signSize } from "./art/gate-sign.ts";
+import { gatePost, gateSign, signBounds, signPost, signSize } from "./art/gate-sign.ts";
 import { gate } from "./art/machines.ts";
 import type { Sprite } from "./art/pal.ts";
 import { type Box, type Label, type LabelSize, type Placed, placeLabels, widestOf } from "./country/card.ts";
@@ -347,14 +347,13 @@ function names(p: Painter, corner: Pt): void {
   const pole = signPost();
   // As the whole sign stands (`gateSign`): its board, then its post down to the foot; a board of its own on the same post.
   const sizeOf = (l: Label): LabelSize => {
-    const whole = gateSign(l.text);
-    const board = l.sign ?? gateSign(l.text, false).c;
+    const board = signBounds(l.text, l.sign);
     const by = l.scale ?? k;
     return {
       w: board.width * by,
       h: board.height * by,
-      ax: (l.sign ? Math.floor(board.width / 2) : whole.ax) * by,
-      post: (whole.ay - gateSign(l.text, false).c.height) * by,
+      ax: board.ax * by,
+      post: board.post * by,
       postW: pole.c.width * by,
       postX: -pole.ax * by,
     };

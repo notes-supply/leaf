@@ -59,6 +59,16 @@ export function signPostUnder(g: Ctx, x: number, top = 0): void {
   R(g, x, BOARD - 1 + top, 1, SIGN_POST + 1, BARK[3]);
 }
 
+const measure: { pen?: Ctx } = {};
+const boardWidth = (name: string): number => widthOf((measure.pen ??= makeCanvas(1, 1).g), name, 1) + 14;
+
+/** The map places a sign before it needs its picture. Count the outline on both
+ * sides of the board and the row where it overlaps the post (see spr and signPostUnder). */
+export function signBounds(name: string, board?: HTMLCanvasElement) {
+  const width = board?.width ?? boardWidth(name) + 2;
+  return { width, height: board?.height ?? BOARD + 2, ax: Math.floor(width / 2), post: SIGN_POST - 1 };
+}
+
 /** Rows a founder's banner (`founderBanner`) stands over a sign's board. */
 export const BANNER_UP = 15;
 
@@ -70,8 +80,7 @@ export function gateSign(name: string, post = true, founder = false): Sprite {
   const key = `${name}\u0000${post ? 1 : 0}${founder ? 1 : 0}`;
   const had = made.get(key);
   if (had) return had;
-  const probe = makeCanvas(4, 4).g;
-  const w = widthOf(probe, name, 1) + 14;
+  const w = boardWidth(name);
   const up = founder ? BANNER_UP : 0;
   const tall = (post ? BOARD + SIGN_POST : BOARD) + up;
   const { c, g } = makeCanvas(w, tall);
