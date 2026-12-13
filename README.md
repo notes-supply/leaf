@@ -92,7 +92,7 @@ README of its own.
   `/v1/game/world` only while `WORLD_OPEN` is `true`; it is off, and shut every route is `404`.
   Opening it, what to watch in the first hour, and closing it again: `docs/opening-the-world.md`
   (`apps/api/scripts/world-watch.sh` prints the world's counters).
-  `/v1/game/world/yard/{site}` is the yard on a held site as kept (the rules' still, its `rev` as
+  `/v1/game/world/yard/{site}` is the yard on a held site, a home or an outpost, as kept (the rules' still, its `rev` as
   the `ETag`): one row read, never caught up and never written, unlike a visit, which catches the
   yard up and writes it back.
   `/v1/game/world/thanks` is the board in Guild Town's hall, from the `thanks` data: each plaque's name, message and

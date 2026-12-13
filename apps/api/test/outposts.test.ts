@@ -5,13 +5,15 @@ import { fileURLToPath } from "node:url";
 import { minecraftId, type PlayerId, playerId } from "@sequoia-leaf/core";
 import { gateSeams } from "@sequoia-leaf/country/world";
 import * as F from "@sequoia-leaf/factory";
-import { give } from "@sequoia-leaf/factory/test/yards.ts";
-import { readWorld } from "@sequoia-leaf/world";
+import { give, must } from "@sequoia-leaf/factory/test/yards.ts";
+import { edgeLength, readWorld, route } from "@sequoia-leaf/world";
 import { Deferred, Effect, Schema } from "effect";
 
 import { WorldShown } from "../src/api/schemas.ts";
 import type { Settings } from "../src/config.ts";
+import { homeAlone } from "../src/play/catching.ts";
 import { Coins } from "../src/play/coins.ts";
+import { GAMES } from "../src/play/games.ts";
 import { mergeInto } from "../src/players/merge.ts";
 import { landWorkers } from "../src/workers/land.ts";
 import { landsOf } from "../src/world/land.ts";
@@ -28,11 +30,39 @@ const T0 = Date.UTC(2026, 11, 13, 12);
 const world = readWorld(
   readFileSync(fileURLToPath(import.meta.resolve("@sequoia-leaf/world/data/world.json")), "utf8"),
 );
-const [one = -1, two = -1] = world.sites.filter((s) => s.kind === "home").map((s) => s.id);
+const HOMES = world.sites.filter((s) => s.kind === "home").map((s) => s.id);
+const [one = -1, two = -1] = HOMES;
 const [gate = -1, second = -1, third = -1, fourth = -1] = world.sites
   .filter((s) => s.kind === "outpost")
   .map((s) => s.id);
 const FIRST = F.outpostPrice(0);
+
+/** The road between two sites' gates by the world's quickest way, in whole tiles: what a yard is told between its own. */
+function road(a: number, b: number): number {
+  const [x, y] = [world.sites.find((s) => s.id === a), world.sites.find((s) => s.id === b)];
+  const way = x === undefined || y === undefined ? null : route(world, x.node, y.node);
+  if (way === null) throw new Error(`no road from ${a} to ${b}`);
+  return Math.round(way.reduce((n, e) => n + (world.edges[e] === undefined ? 0 : edgeLength(world.edges[e])), 0));
+}
+/** The roads between yards the yard was told as the page opened it: its view's yard, as the page reads it. */
+const Opened = Schema.Struct({
+  state: Schema.Struct({
+    yard: Schema.fromJsonString(
+      Schema.Struct({
+        towns: Schema.Struct({
+          between: Schema.optionalKey(
+            Schema.Array(
+              Schema.Struct({ a: Schema.NullOr(Schema.Int), b: Schema.NullOr(Schema.Int), length: Schema.Int }),
+            ),
+          ),
+        }),
+      }),
+    ),
+  }),
+});
+/** The roads between yards as told, in one order: the home's first, then by site. */
+const byYards = (ways: readonly { readonly a: number | null; readonly b: number | null; readonly length: number }[]) =>
+  ways.map((w) => ({ a: w.a ?? -1, b: w.b ?? -1, length: w.length })).toSorted((p, q) => p.a - q.a || p.b - q.b);
 
 const leaves: { dispose: () => Promise<void> }[] = [];
 afterEach(async () => {
@@ -262,8 +292,11 @@ describe("an outpost", () => {
     const revs = (await everything(leaf)).revs;
     const answers = await Promise.all([answer(take(alice, gate)), answer(take(bob, gate))]);
     expect(answers.map(([status]) => status).toSorted((a, b) => a - b)).toEqual([200, 409]);
+    // The loser is refused, changing nothing: `taken`, or `not_laid` where it waited out the land turn the winner held.
     const lost = answers.find(([status]) => status === 409);
-    expect(lost?.[1]).toMatchObject({ code: "taken" });
+    expect(["taken", "not_laid"]).toContain(
+      Schema.decodeUnknownSync(Schema.Struct({ code: Schema.String }))(lost?.[1]).code,
+    );
     const after = await everything(leaf);
     expect(after.outposts).toHaveLength(1);
     const winner = after.outposts[0]?.["player_id"];
@@ -413,6 +446,127 @@ describe("an outpost", () => {
       await o.leaf.run(Deferred.succeed(done, undefined));
       await growing;
     }
+  });
+
+  it("held, tells the yard the roads between its owner's gates as it opens, and tells them anew when the home moves", async () => {
+    const o = open();
+    const { take, claim, leaf } = o;
+    // A yard that reached tier 8 before it took its home, as a real one would have: one promoted by hand once placed
+    // does not fit another home's land, so it could not show the move.
+    const tier8 = F.encode(F.create({ seed: 1, tier: 8 }));
+    await leaf.query(
+      (sql) =>
+        sql`INSERT INTO play_state ${sql.insert({ playerId: alice, game: "works", rev: 1, state: tier8, updatedAt: T0 })}`,
+    );
+    expect((await claim(alice, one)).status).toBe(200);
+    await coinsTo(leaf, alice, 10_000_000);
+    const toldNow = async () =>
+      Schema.decodeUnknownSync(Opened)(await (await o.send("GET", "/v1/game/play/works", alice)).json()).state.yard
+        .towns.between;
+    // None told with no outpost.
+    expect(await toldNow()).toBeUndefined();
+    expect((await take(alice, gate)).status).toBe(200);
+    expect((await take(alice, second, F.outpostPrice(1))).status).toBe(200);
+    const told = (home: number) =>
+      byYards([
+        { a: null, b: gate, length: road(home, gate) },
+        { a: null, b: second, length: road(home, second) },
+        { a: gate, b: second, length: road(gate, second) },
+      ]);
+    expect(byYards((await toldNow()) ?? [])).toEqual(told(one));
+    // Moved: the home's two roads are told anew, the one between the outposts as it was.
+    // The first home after hers that takes the yard as it is (a site too small for it refuses, changing nothing).
+    let moved = -1;
+    for (const site of HOMES.slice(1, 12)) {
+      // oxlint-disable-next-line no-await-in-loop -- one move at a time: the first that takes it
+      if ((await claim(alice, site)).status === 200) {
+        moved = site;
+        break;
+      }
+    }
+    expect(moved).not.toBe(-1);
+    expect(byYards((await toldNow()) ?? [])).toEqual(told(moved));
+    expect(road(moved, gate)).not.toBe(road(one, gate));
+  });
+
+  it("held, keeps its yard off the catch-up worker, which is told no world: never told less there", async () => {
+    const o = open();
+    await ready(o, alice, one);
+    const before = (await stored(o.leaf, alice)).text;
+    expect(homeAlone(before, GAMES.works.needs(before))).toBeDefined();
+    expect((await o.take(alice, gate)).status).toBe(200);
+    const after = (await stored(o.leaf, alice)).text;
+    expect(homeAlone(after, GAMES.works.needs(after))).toBeUndefined();
+  });
+
+  it("is not given up while more routes join its owner's yards than the outposts left allow, in the rules' words", async () => {
+    const o = open();
+    const { leaf, claim, take, giveUp } = o;
+    const tier8 = F.encode(F.create({ seed: 1, tier: 8 }));
+    await leaf.query(
+      (sql) =>
+        sql`INSERT INTO play_state ${sql.insert({ playerId: alice, game: "works", rev: 1, state: tier8, updatedAt: T0 })}`,
+    );
+    expect((await claim(alice, one)).status).toBe(200);
+    await coinsTo(leaf, alice, 10_000_000);
+    expect((await take(alice, gate)).status).toBe(200);
+    expect((await take(alice, second, F.outpostPrice(1))).status).toBe(200);
+    // Eight routes from the first outpost home, all that two outposts allow (`ROUTES_EACH`); the second holds only its house.
+    await changed(leaf, alice, (y) => {
+      const post = F.yardAt(y, gate);
+      if (post === null) throw new Error("no outpost");
+      // An empty tile, every fourth each way, so no two docks touch and each is its own.
+      const spot = (at: F.Yard, kind: F.Kind): number => {
+        for (let z = 0; z < at.land.h; z += 4)
+          for (let x = 0; x < at.land.w; x += 4)
+            if (at.kind[z * at.land.w + x] === F.NONE && F.refusal(at, kind, x, z, Infinity) === null)
+              return z * at.land.w + x;
+        throw new Error("nowhere to build");
+      };
+      for (let k = 0; k < 2 * F.ROUTES_EACH; k++) {
+        const load = spot(post, F.LOADING);
+        const [lx, lz] = [load % post.land.w, Math.floor(load / post.land.w)];
+        must(y, { do: "build", kind: "loading", x: lx, y: lz, dir: 0, site: gate });
+        const drop = spot(y, F.CARTDOCK);
+        must(y, { do: "build", kind: "cartdock", x: drop % y.land.w, y: Math.floor(drop / y.land.w), dir: 0 });
+        expect([k, F.joinDocks(y, { from: gate, load, to: null, drop }, 500)]).toEqual([k, null]);
+      }
+    });
+    await o.settle(alice);
+    const before = await everything(leaf);
+    expect(await answer(giveUp(alice, second))).toEqual([
+      409,
+      {
+        code: "routes",
+        message: "Take up 4 routes between your yards first: you may have 4 for each outpost you hold",
+      },
+    ]);
+    expect(await everything(leaf)).toEqual(before);
+  });
+
+  it("held, is read by its site as a home is, by its owner and by anyone: its owner's whole yard; given up, nobody's", async () => {
+    const o = open();
+    const { send, take, giveUp } = o;
+    const yardAt = async (site: number, player: PlayerId) => answer(send("GET", `/v1/game/world/yard/${site}`, player));
+    expect(await yardAt(gate, alice)).toEqual([404, expect.objectContaining({ code: "not_held" })]);
+    await ready(o, alice, one);
+    expect((await take(alice, gate)).status).toBe(200);
+    const [status, home] = await yardAt(one, bob);
+    expect([status, home]).toEqual([
+      200,
+      { site: one, player: alice, rev: expect.any(Number), still: expect.anything() },
+    ]);
+    // The outpost's site answers the same yard as the home's, the site its own: the page draws the outpost from it.
+    const { still, rev } = Schema.decodeUnknownSync(Schema.Struct({ still: Schema.Unknown, rev: Schema.Int }))(home);
+    expect(await Promise.all([yardAt(gate, alice), yardAt(gate, bob)])).toEqual([
+      [200, { site: gate, player: alice, rev, still }],
+      [200, { site: gate, player: alice, rev, still }],
+    ]);
+    // A gate nobody holds is nobody's, as before.
+    expect(await yardAt(second, bob)).toEqual([404, expect.objectContaining({ code: "not_held" })]);
+    expect((await giveUp(alice, gate)).status).toBe(200);
+    expect(await yardAt(gate, bob)).toEqual([404, expect.objectContaining({ code: "not_held" })]);
+    expect((await yardAt(one, bob))[0]).toBe(200);
   });
 
   it("is not taken while outposts are shut, but one held is shown and may be given up", async () => {
