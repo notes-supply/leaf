@@ -62,7 +62,10 @@ export const goalPicture = (g: Goal, size: number): Node | null => pictureOf(nod
 export interface Count {
   readonly have: number;
   readonly of: number;
+  readonly worth?: boolean;
 }
+
+const progress = ({ have, of, worth }: Count) => `${worth ? "worth " : ""}${whole(Math.min(have, of))} / ${whole(of)}`;
 
 /** A thing in a list, and what is counted of it. */
 interface Line {
@@ -115,8 +118,8 @@ function list(
   // Every row holds, unseen, each name in the list and the widest count it can show (`shadows`).
   const allNames = names ? lines.map(nameOf) : [];
   const widest = lines.flatMap((line) => {
-    const of = line.count?.().of;
-    return of === undefined ? [] : [`${whole(of)} / ${whole(of)}`];
+    const c = line.count?.();
+    return c ? [progress({ ...c, have: c.of })] : [];
   });
   const rows = lines.map((line) => {
     const name = nameOf(line);
@@ -144,16 +147,15 @@ function list(
       const bar = el("div", "k-bar", {}, fill);
       const counted = document.createTextNode("");
       end.append(bar, el("span", "gl-n gl-cell", {}, el("span", "", {}, counted), ...shadows(widest)));
-      let lastGot: number | undefined;
-      let lastOf: number | undefined;
+      let last: Count | undefined;
       live.push(() => {
-        const { have, of } = count();
+        const now = count();
+        const { have, of } = now;
+        if (last && last.have === have && last.of === of && last.worth === now.worth) return;
+        last = now;
         const got = Math.min(have, of);
-        if (got === lastGot && of === lastOf) return;
-        lastGot = got;
-        lastOf = of;
         fill.style.setProperty("--v", `${of > 0 ? (got / of) * 100 : 0}%`);
-        counted.textContent = `${whole(got)} / ${whole(of)}`;
+        counted.textContent = progress(now);
         bar.classList.toggle("leaf", got >= of);
       });
     } else if (line.act) end.append(line.act);

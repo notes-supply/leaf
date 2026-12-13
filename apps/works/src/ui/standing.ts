@@ -129,6 +129,9 @@ export function given(g: Goal): Count {
   let have = 0;
   let of = 0;
   for (const k of ALL_ITEMS) {
+    // Folios alone have a useful count. Once a Study gives something else
+    // (including surplus folios), only worth counts the whole contribution.
+    if ((got?.[k] ?? 0) > (want?.[k] ?? 0) && !isNode(g)) return { ...researchWorth(g), worth: true };
     of += want?.[k] ?? 0;
     have += Math.min(got?.[k] ?? 0, want?.[k] ?? 0);
   }

@@ -78,6 +78,7 @@ import type { CratePrint } from "./crate.ts";
 import { type DesignHands, designsCard, type DesignsPrint } from "./designs.ts";
 import { flowNode, ownPace } from "./flow.ts";
 import {
+  type Count,
   type Given,
   leaves,
   type Listed,
@@ -283,7 +284,7 @@ export interface NodePrint {
   readonly wants: Given;
   /** What it still waits on, each with how it stands; and how far the one being studied has come, of how far. */
   readonly needs: readonly Need[];
-  readonly studied: readonly [number, number];
+  readonly studied: Count;
   readonly visiting: boolean;
 }
 
@@ -685,7 +686,6 @@ function nodeCard(p: NodePrint, hands: Hands): Description | null {
   if (p.study === "in") actions.push({ label: "Study", look: "sm", on: () => hands.study(g, true) });
   if (!node && !p.done && p.research)
     actions.push({ label: "Research", look: "wood sm", on: () => hands.panel("research") });
-  const [have, of] = p.studied;
   // A node says what whoever asked says; research, what it is, in the sentence of the one thing it
   // unlocks. Of several, each is a row below with its own card: run together, the sentences would not
   // say whose each is.
@@ -707,7 +707,7 @@ function nodeCard(p: NodePrint, hands: Hands): Description | null {
             : [{ body: lockChip(p.lock) }]),
       ...listBlocks(
         wantsGiven(p.wants, p.lock !== null),
-        needs(p.needs, { given: () => ({ have, of }) }),
+        needs(p.needs, { given: () => p.studied }),
         unlocks(g, p.gives),
         leaves(g),
       ),
