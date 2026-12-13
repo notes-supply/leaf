@@ -111,9 +111,9 @@ describe("an outpost's seams", () => {
   });
 
   it("a gatherer stood on a seam made by the house finishes the load SEAMS names for its thing and size", () => {
-    const gate = gates.find((g) => gateSeams(world, g.site).kind === "hills") ?? gate(0);
-    const at = gateSeams(world, gate.site);
-    const text = F.landText(made(gate));
+    const hill = gates.find((g) => gateSeams(world, g.site).kind === "hills") ?? gate(0);
+    const at = gateSeams(world, hill.site);
+    const text = F.landText(made(hill));
     const land = F.landFromRecord(text, "hill");
     if (land === null) throw new Error("the record does not read back");
     const y = F.create({ land, tier: F.TIERS.length, seed: 1 });
