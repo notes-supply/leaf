@@ -1068,17 +1068,28 @@
         gap: var(--k-label-gap) var(--k-row-gap);
         min-width: 0;
       }
+      /*
+       * The places for blueprints in one row however many a yard keeps (a plan room's twelve, the moon lumps' 24),
+       * scrolled across as on a phone: the line is as tall with twenty-four as with six, so nothing it holds moves
+       * when a card it opens puts the places away.
+       */
       #hand .places {
-        display: grid;
-        grid-template-columns: repeat(auto-fill, minmax(calc(var(--u) * 84), 1fr));
-        align-items: center;
+        display: flex;
+        flex-wrap: nowrap;
+        align-items: stretch;
         gap: var(--k-row-gap);
         min-width: 0;
+        overflow-x: auto;
+        overscroll-behavior-x: contain;
+        scroll-snap-type: x proximity;
+        scrollbar-width: thin;
+        padding-bottom: var(--k-label-gap);
       }
       #hand .places > .place {
-        align-self: stretch;
-        width: auto;
+        flex: 0 0 calc(var(--u) * 84);
+        width: calc(var(--u) * 84);
         min-width: 0;
+        scroll-snap-align: start;
       }
       #hand .say.bad {
         color: var(--k-coral);
