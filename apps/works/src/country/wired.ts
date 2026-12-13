@@ -32,6 +32,7 @@ import {
   inset,
   releaseRide,
   restAt,
+  restsShown,
   takeTo,
   zoomSteps,
 } from "../camera.ts";
@@ -1320,6 +1321,8 @@ export async function openWorldUi(w: World, alone: () => void): Promise<void> {
         found.push({ x: i % y.land.w, y: Math.floor(i / y.land.w) });
     return found;
   });
+  // For a journey: the country's rests as the wheel steps through them now, so a script asks the page, not a sum of its own.
+  Reflect.set(globalThis, "worksRests", restsShown);
   // For a review page: the signs over the map as the last frame drew them, each with what it names, its board's middle on
   // the page, and whether a site lies under that middle (a press there opens the sign's card, not the site's).
   Reflect.set(globalThis, "worksSigns", () =>

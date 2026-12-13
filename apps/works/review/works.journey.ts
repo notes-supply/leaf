@@ -8,7 +8,6 @@ import { readWorld } from "@sequoia-leaf/world";
 
 import { button, centre, type Journey } from "../../../packages/kit/tools/journey.ts";
 import { itemRef } from "../src/ui/refs.ts";
-import { countryRests, mapFar, natural, ZOOM } from "../src/zoom.ts";
 import { buildAndClock, buyPlot } from "./phone-work.ts";
 import { placeHome, serve, stage } from "./stage.ts";
 
@@ -176,18 +175,24 @@ async function wheel(j: Journey, px: number, delta: number): Promise<void> {
   await j.until(`zoom to ${px} px/tile`, `Math.abs(${scale}-${px})<0.0001`, 2000);
 }
 
+/** The page's rests as the wheel steps through them now, far to near, in pixels a tile (`worksRests`): what the map's line and card leave free decides the furthest. */
+async function rests(j: Journey): Promise<number[]> {
+  const read = await j.read("win.worksRests()");
+  return Array.isArray(read) ? read.filter((x): x is number => typeof x === "number") : [];
+}
+
 async function zoom(j: Journey): Promise<void> {
-  const rungs = countryRests(mapFar(1920, 1008), natural(1920, 1080) + ZOOM.in)
-    .slice(1)
-    .map((z) => 16 * z);
+  const rungs = (await rests(j)).slice(1);
+  if (rungs.length === 0) throw Error("No rests on the map");
   for (const px of rungs) await wheel(j, px, -100);
   for (const px of rungs.slice(0, -1).toReversed()) await wheel(j, px, 100);
 }
 
 async function corners(j: Journey): Promise<void> {
+  const steps = await rests(j);
   while (Number(await j.read(scale)) < 0.75) {
     const now = Number(await j.read(scale));
-    await wheel(j, [0.25, 0.375, 0.5, 0.75].find((x) => x > now) ?? 0.75, -100);
+    await wheel(j, steps.find((x) => x > now + 0.0001) ?? 0.75, -100);
   }
   for (const [x, y] of [
     [0, 0],
