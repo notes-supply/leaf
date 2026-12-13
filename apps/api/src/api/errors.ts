@@ -113,7 +113,8 @@ export class ClaimRefused extends Schema.Error<ClaimRefused>("ClaimRefused")(
  * `not_outpost` a home site; `taken` held by another; `gone` an account joined to another; `no_home` the caller's yard
  * not on its home's land yet; `too_many`, `not_yet`, `price_moved`, `not_enough_coins` the rules' (`outpostRefusal`);
  * `no_room`, `not_laid` its land not made (the second: try again); `not_yours` none of the caller's there; `not_bare`
- * something stands on it but its house.
+ * something stands on it but its house; `routes` more routes between the caller's yards than the outposts left allow (the
+ * message says how many to take up).
  */
 export class OutpostRefused extends Schema.Error<OutpostRefused>("OutpostRefused")(
   answer(
@@ -130,6 +131,7 @@ export class OutpostRefused extends Schema.Error<OutpostRefused>("OutpostRefused
     "not_laid",
     "not_yours",
     "not_bare",
+    "routes",
   ),
   { httpApiStatus: 409 },
 ) {}
