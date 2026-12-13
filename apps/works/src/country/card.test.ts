@@ -93,6 +93,19 @@ describe("what the card offers", () => {
     expect(labels(c)).toEqual(["Go", "Make this my home"]);
   });
 
+  test("the same home and town follow a new holder and the site becoming free again", () => {
+    const held = { ...NONE, claims: [...NONE.claims, { site: freeSite.id, player: "other", name: "Other" }] };
+    const home = { site: freeSite.id };
+    const town = { town: capital.id };
+    const states = [NONE, held, NONE];
+    expect(states.map((c) => labels(at(c, home)).length)).toEqual([2, 1, 2]);
+    expect(states.map((c) => cardOf(at(c, town))?.town?.homes.free)).toEqual([
+      capitalHomes.length - 1,
+      capitalHomes.length - 2,
+      capitalHomes.length - 1,
+    ]);
+  });
+
   test("a free home site, to a member with a home: moving there is asked once", () => {
     const c = at(HOME, { site: freeSite.id });
     expect(labels(c)).toEqual(["Go", "Move my home here"]);
