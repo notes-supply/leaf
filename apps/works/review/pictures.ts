@@ -17,7 +17,7 @@ type Size = readonly [number, number, number];
 type Page = "clock" | "shares" | "tour" | "works";
 interface Scene {
   readonly page: Page;
-  readonly stage?: "mid" | "input" | "hall" | "orders" | "free" | "holding";
+  readonly stage?: "bench" | "mid" | "input" | "hall" | "orders" | "free" | "holding";
   readonly open: (phone: boolean, site: number) => string;
   readonly visible: string;
 }
@@ -46,6 +46,20 @@ const breaker: Scene = {
 
 // Add a card here. Its page is built once on each side and stays open across all widths.
 const scenes: Record<string, Scene> = {
+  bench: {
+    page: "tour",
+    stage: "bench",
+    open: () => `
+      works.close();
+      works.pick(null);
+      const {x,y} = works.where("bench")[0];
+      works.act({do:"turn",x,y,dir:0});
+      works.zoom(8);
+      works.zoom(-2);
+      works.look(x, y);
+    `,
+    visible: canvas,
+  },
   clock: machine("mill", true),
   mill: machine("mill", false),
   boiler: machine("boiler", false),
@@ -118,16 +132,37 @@ function sideFeed(): F.Yard {
   return y;
 }
 
+/** A turn from bare ground towards a mill shortens the warning by a line. */
+function blockedBench(): F.Yard {
+  const y = F.create({ tier: 1, seed: 3 });
+  must(y, { do: "build", kind: "bench", ...near(-3, 0), dir: 0 });
+  must(y, { do: "build", kind: "mill", ...near(-3, 1), dir: 0 });
+  const h = F.holderOf(y, tileNear(-3, 0));
+  for (let i = 0; i < 4; i++) {
+    F.put(y.holders, h, F.item("plank"));
+    F.put(y.holders, h, F.item("ingot"));
+  }
+  F.stepTo(y, 80);
+  return y;
+}
+
+function turnBench(): Step[] {
+  const at = "(() => {const {x,y}=works.where('bench')[0];return works.page(x,y)})()";
+  return [["hoverAt", at], ["wait", 450], ["tapAt", at], ...press("Rotate"), ["wait", 500]];
+}
+
 /** Reuse the home and gate choices from the map tour. The browsers get independent live rooms. */
 async function prepare(base: string, fixture: Scene["stage"] = "mid"): Promise<{ at: number; focus?: string }> {
   const world = readWorld(await Bun.file(join(tree, "packages/world/data/world.json")).text());
   const gates = fixture === "free" || fixture === "holding";
   const yard =
-    fixture === "input"
-      ? sideFeed()
-      : gates
-        ? F.create({ tier: 7, seed: 3 })
-        : staged(fixture === "orders" ? "study" : fixture);
+    fixture === "bench"
+      ? blockedBench()
+      : fixture === "input"
+        ? sideFeed()
+        : gates
+          ? F.create({ tier: 7, seed: 3 })
+          : staged(fixture === "orders" ? "study" : fixture);
   await stage(base, "works", [{ text: F.encode(yard) }]);
   const home = await placeHome(base, world, yard);
   if (fixture === "input") await stage(base, "town", [{ coins: 10_000 }]);
@@ -161,21 +196,21 @@ const until = (condition: string, what: string): Step => [
 /** Older builds have no control. On builds with the choice, press the pinned card and check both settings. */
 const hasInputs =
   scene === breaker && Object.hasOwn(await import(join(tree, "packages/factory/src/index.ts")), "EVERY_SIDE");
-function feedSteps(first: boolean): Step[] {
-  const button = (label: string) =>
-    `[...document.querySelectorAll(".k-info.pinned button")].find(b => b.innerText.startsWith("${label}"))`;
-  const press = (label: string): Step[] => [
-    until(button(label), "Missing " + label),
-    [
-      "tapAt",
-      `(() => {
+const button = (label: string) =>
+  `[...document.querySelectorAll(".k-info.pinned button")].find(b => b.innerText.startsWith("${label}"))`;
+const press = (label: string): Step[] => [
+  until(button(label), "Missing " + label),
+  [
+    "tapAt",
+    `(() => {
       const b = ${button(label)};
       b.scrollIntoView({block:"nearest"});
       const r = b.getBoundingClientRect();
       return {x:r.x+r.width/2,y:r.y+r.height/2};
     })()`,
-    ],
-  ];
+  ],
+];
+function feedSteps(first: boolean): Step[] {
   return [
     ["tapAt", "(() => {const {x, y} = works.where('breaker')[0]; return works.page(x, y)})()"],
     until('document.querySelector(".k-info.pinned")', "Breaker did not pin"),
@@ -206,7 +241,12 @@ function steps(view: Scene, at: number, focus = ""): Step[] {
         : "window.worksCountryAt";
   // The camera fits a site to the space left by the card. Reframe after a
   // phone sheet moves to the desktop edge, keeping the same server and yard.
-  const reframe = standalone || view.stage === "input" || view.stage === "holding" || view.stage === "orders";
+  const reframe =
+    standalone ||
+    view.stage === "bench" ||
+    view.stage === "input" ||
+    view.stage === "holding" ||
+    view.stage === "orders";
   return widths.flatMap(([w, h, r], i) => [
     ["size", w, h, r],
     until(`innerWidth === ${w} && innerHeight === ${h} && devicePixelRatio === ${r}`, "Wrong viewport"),
@@ -223,6 +263,7 @@ function steps(view: Scene, at: number, focus = ""): Step[] {
     ["eval", "document.fonts.ready.then(()=>true)"],
     ["wait", standalone ? 300 : 1500],
     ...(view.stage === "input" ? feedSteps(i === 0) : []),
+    ...(view.stage === "bench" ? turnBench() : []),
     ["shot", `ui-${w}`],
   ]);
 }
