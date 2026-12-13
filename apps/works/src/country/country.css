@@ -94,6 +94,9 @@ body.c-picking #corner > .map-out * {
 .c-body p {
   margin: 0;
 }
+.c-body > .c-details {
+  display: contents;
+}
 .c-status[hidden],
 .c-dock[hidden],
 .c-key[hidden] {
@@ -228,6 +231,28 @@ body.on-map.c-picking #power * {
   .c-buttons > .k-btn {
     flex: 1;
   }
+  /* The yard returns with its books on the right and its tools along the foot.
+     Close and the travel buttons must not leave a second target under a thumb.
+     Keep the name and actions together, with the facts scrolling below them. */
+  body:not(.at-post) .c-dock:not(.moment) .c-head {
+    max-width: calc(100% - var(--side, 0px) + var(--k-gutter));
+  }
+  body:not(.at-post) .c-head .k-btn.icon {
+    min-width: 44px;
+    min-height: 44px;
+  }
+  .c-body:has(> .c-details) {
+    display: contents;
+  }
+  .c-body > .c-details {
+    display: flex;
+    order: 1;
+    margin-top: var(--k-group-gap);
+    min-height: min(var(--sheet-floor, 0px), 20dvh);
+  }
+  .c-body:has(> .c-details) + .c-buttons > .k-btn {
+    min-height: 44px;
+  }
   /* On a narrow screen the key covers none of the map: it opens from its button in the status line, and goes while a card's sheet is open. */
   .c-status > .c-keyed {
     display: inline-flex;
@@ -280,7 +305,7 @@ body.on-map.c-picking #power * {
 }
 
 /* The town's rows share the mill's small label and value. The two counts line up even when a name wraps. */
-.c-body:has(.c-goods) > .k-read {
+:is(.c-body, .c-details):has(.c-goods) > .k-read {
   margin-block: var(--k-label-gap);
 }
 .c-pair {

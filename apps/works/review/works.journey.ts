@@ -366,6 +366,25 @@ async function switchYard(j: Journey, label: "Build here" | "Build at home"): Pr
   if (!(await j.read(visible))) j.fail(`${label} changed the yard but left it at ${at.x},${at.y} outside the view`);
 }
 
+/** A second tap in the same place must never press a yard tool or a book. */
+async function phoneYards(j: Journey): Promise<void> {
+  const taps = [await j.point(centre(button("Go", ".c-dock button")))];
+  for (const label of ["Build here", "Build at home", "Close"] as const) {
+    await j.picture(label === "Build here" ? "phone-owned" : label === "Build at home" ? "phone-there" : "phone-back");
+    const target = button(label, ".c-dock button");
+    taps.push(await j.point(centre(target)));
+    if (label === "Close") await j.press(label, target);
+    else await switchYard(j, label);
+  }
+  await j.until("yard tools back", '!document.body.classList.contains("carded")');
+  await j.picture("phone-clear");
+  if (
+    await j.read(`${JSON.stringify(taps)}.some(({x,y}) =>
+    document.elementFromPoint(x,y)?.closest("#hand button,#dock button,#side button,#books button"))`)
+  )
+    j.fail("A map action left a yard button under the finger");
+}
+
 async function selectGate(j: Journey): Promise<void> {
   const at = await j.point(gate);
   await j.input("tap", at.x, at.y);
@@ -785,9 +804,7 @@ export async function visit(j: Journey): Promise<void> {
     await j.rows([
       ["Tap Green Field on the phone map", () => tapGate(j)],
       ["Take it and reach Build here", async () => takeGate(j, await j.point(centre(take)))],
-      ["Build here", () => switchYard(j, "Build here")],
-      ["Build at home", () => switchYard(j, "Build at home")],
-      ["Close the card", () => j.press("Close", button("Close", ".c-dock button"))],
+      ["Build here and at home, clear of the tools", () => phoneYards(j)],
       ["Back to town by touch", () => leave(j)],
     ]);
     return;
