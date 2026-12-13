@@ -15,10 +15,12 @@ import { scope } from "@sequoia-leaf/kit/scope.ts";
 import { FakeCard, standInCanvases } from "@sequoia-leaf/kit/standin-gl.ts";
 import { must as sure } from "@sequoia-leaf/kit/util.ts";
 
+import { makeGround } from "./art/ground.ts";
 import { labelIndex } from "./country-behind.ts";
 import { keptList, type Label, type LabelSize } from "./country/card.ts";
 import { drawPlan } from "./far.ts";
 import { layout } from "./layout.ts";
+import { handsOf, MadeGround } from "./made-ground.ts";
 import { FarYards } from "./map/yards.ts";
 import { dashes } from "./marks.ts";
 import { makePlan, paintPlan, planShown } from "./plan.ts";
@@ -31,6 +33,43 @@ beforeAll(() => {
   away.take = standInCanvases(card);
 });
 afterAll(() => away.take());
+
+test("the CPU floor uncovers a deposit across a part boundary and keeps it after a clearing", () => {
+  const land = bareLand(32, 32, [[7, 11, "stone"]], [12, 18]);
+  const src = makeGround(land, true);
+  const tiles = new Uint8Array(land.w * land.h);
+  tiles[11 * land.w + 7] = 1;
+  // The changed sample at x=116 misses the part starting at x=128, but the stone reaches it.
+  src.lane = {
+    tiles,
+    ways: [],
+    path: tiles,
+    reached: true,
+    field: new Uint8Array([0]),
+    box: { x: 29, y: 45, w: 1, h: 1 },
+  };
+  const sc = scope();
+  const p = sure(Painter.open(document.createElement("canvas"), sc), "painter");
+  const floor = new MadeGround(src, p, true);
+  const view = { x: 128, y: 128, w: 120, h: 120 };
+  const forest = handsOf(1, () => false);
+  const stone = (draw: () => void): boolean => {
+    card.clear();
+    p.begin(null);
+    draw();
+    p.end();
+    const sheet = sure(card.copied[0], "fresh ground");
+    return card.drawn2d.some((d) => d.on === sheet.pic && d.call === "drawImage" && d.args[1] === 32);
+  };
+  expect(stone(() => floor.lay(view, forest))).toBe(false);
+  src.lane = null;
+  expect(stone(() => floor.lay(view, forest))).toBe(true);
+  expect(stone(() => floor.layClearing(view, land, 0, forest))).toBe(false);
+  const cleared = handsOf(1, () => true);
+  expect(stone(() => floor.lay(view, cleared))).toBe(true);
+  floor.drop();
+  sc.close();
+});
 
 /** A box a pen was asked for. */
 interface Asked {

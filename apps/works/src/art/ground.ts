@@ -349,13 +349,13 @@ export function pack(col: string): number {
   return n;
 }
 
-/** The floor's pixels of a box, a row at a time, before anything is drawn over them: the yard's or the forest's by plot, and beyond the ground its colour. */
 /** A pixel `floorOf` leaves to the country under it. */
 export const NOTHING = "";
 
-function* floorPixels(
-  g: Ctx,
-  gr: Ground,
+/** The floor of a box, a row at a time, on the page or in the worker preparing a wider view. */
+export function* floorPixels(
+  img: ImageData,
+  gr: Pick<Ground, "land" | "bounds" | "lane" | "sited">,
   at: ReturnType<typeof floorOf>,
   b: Box,
   owned: Cleared,
@@ -363,7 +363,6 @@ function* floorPixels(
   const { land, bounds: e } = gr;
   // On its site, the hedgerows where the yard's own meets what it has not cleared, laid over the floor as the card lays them.
   const bushes = gr.sited ? new YardBushes(land, owned, gr.lane?.tiles) : null;
-  const img = g.createImageData(b.w, b.h);
   const px = new Uint32Array(img.data.buffer);
   const mw = land.w * TILE;
   const mh = land.h * TILE;
@@ -391,7 +390,6 @@ function* floorPixels(
       px[row * b.w + k] = bushes ? bushes.over(x, y, n) : n;
     }
   }
-  g.putImageData(img, 0, 0);
 }
 
 /**
@@ -550,9 +548,11 @@ export function makeGround(land: Land, sited = false): Ground {
     bounds,
     sited,
     lane: null,
-    // The floor alone: what stands on it is drawn over it each frame (`drawThings`), whichever way the floor is drawn.
+    // The floor alone. The painter lays what stands on it (`drawThings`) over the finished pixels.
     *painting(g, b, owned) {
-      yield* floorPixels(g, gr, at, b, owned);
+      const img = g.createImageData(b.w, b.h);
+      yield* floorPixels(img, gr, at, b, owned);
+      g.putImageData(img, 0, 0);
     },
     drawThings: thingsOn(land, bounds, ranks, () => gr.lane),
     colour(x, y) {
