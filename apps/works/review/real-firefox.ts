@@ -295,6 +295,8 @@ async function startBrowser(): Promise<{
       `user_pref("layout.css.devPixelsPerPx", "${dpr}.0");`,
       'user_pref("ui.textScaleFactor", 100);',
       'user_pref("browser.shell.checkDefaultBrowser", false);',
+      // Silent: sound is made as ever and played at nothing, so a test browser is never heard on the desk it runs beside.
+      'user_pref("media.volume_scale", "0.0");',
     ].join("\n"),
   );
   writeFileSync(

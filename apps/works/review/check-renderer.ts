@@ -32,6 +32,8 @@ async function run(site: string, profile: string, backend: "swiftshader" | "canv
       [
         "chromium",
         "--headless=new",
+        // Silent: a test browser never plays the game's sounds on the desk it runs beside.
+        "--mute-audio",
         ...flags,
         "--disable-extensions",
         "--disable-background-networking",

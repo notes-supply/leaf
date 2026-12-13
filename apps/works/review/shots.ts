@@ -115,6 +115,8 @@ export async function playShots(page: string, out: string, only: string, plan: r
       "focusmanager.testmode": true,
       "ui.textScaleFactor": 100,
       "browser.shell.checkDefaultBrowser": false,
+      // Silent: sound is made as ever and played at nothing, so a test browser is never heard on the desk it runs beside.
+      "media.volume_scale": "0.0",
     };
     await Bun.write(
       join(profile, "user.js"),
