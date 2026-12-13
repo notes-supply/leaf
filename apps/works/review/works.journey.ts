@@ -848,6 +848,17 @@ async function headquarters(j: Journey): Promise<void> {
     await j.until(label, `${ready}&&document.querySelector(".hq-name")?.innerText===${JSON.stringify(label)}`);
     await j.until("clear view", `${ready}.getAnimations().length===0`);
   };
+  const pressTwice = async (question: string, answer: string) => {
+    const aim = centre(button(question, ".hq-sheet button:enabled"));
+    await j.until("reachable " + question, aim);
+    const { x, y } = await j.point(aim);
+    await j.input("tap", x, y);
+    await j.input("tap", x, y);
+    await j.until(
+      "a second press still needs a decision to " + question,
+      `${ready} && ${button(question, ".hq-sheet button:disabled")} && ${centre(button(answer, ".hq-sheet button:enabled"))}`,
+    );
+  };
   await enterHQ();
   await j.press("Join", button("Join", ".hq button"));
   await room("Great hall");
@@ -857,8 +868,17 @@ async function headquarters(j: Journey): Promise<void> {
   await j.press("Company");
   await j.until("an employee can leave", button("Leave company", ".hq button"));
   if (await j.read("Boolean(" + button("Invite", ".hq button") + ")")) throw Error("An employee could invite someone");
-  await j.press("Leave company");
+  await pressTwice("Leave company", "Leave now");
+  await j.picture("hq-leave");
+  await j.press("Cancel", button("Cancel", ".hq-sheet button"));
+  await j.input("phone", 360, 800);
+  await j.until("phone roster", "win.innerWidth===360");
+  await pressTwice("Leave company", "Leave now");
+  await j.picture("hq-leave-phone");
   await j.press("Leave now");
+  await j.until("back at the company keys", button("Found company", ".hq button"));
+  await j.input("size", 1920, 1080);
+  await j.until("desktop company keys", "win.innerWidth===1920");
   await j.press("Found company");
   await room("Great hall");
   await j.picture("hq-hall");
@@ -872,7 +892,8 @@ async function headquarters(j: Journey): Promise<void> {
   await j.until("a roster search", 'document.querySelector(".hq-search")');
   await j.press("Invite", button("Invite", ".hq-sheet .hq-list .hq-list .hq-row:first-child button"));
   await j.until("pending invitation", button("Withdraw", ".hq button"));
-  await j.press("Withdraw");
+  await pressTwice("Withdraw", "Withdraw now");
+  await j.picture("hq-withdraw");
   await j.press("Withdraw now");
   await j.until("invitation withdrawn", `${ready}&&!${button("Withdraw", ".hq button")}`);
   await j.press("Done");
@@ -920,6 +941,7 @@ async function headquarters(j: Journey): Promise<void> {
   await j.picture("hq-lit-phone");
   await j.input("size", 1920, 1080);
   await j.until("full width for the next wing", "win.innerWidth===1920");
+  await j.picture("hq-lit");
   await j.press("Done");
   await j.press("Back", button("Back", ".hq button"));
   await room("Great hall");

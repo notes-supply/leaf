@@ -21,13 +21,13 @@
   line-height: 1.15;
 }
 .hq-head,
+.hq-nav,
 .hq-controls,
 .hq-actions,
 .hq-options,
 .hq-zoom,
 .hq-sheet-head,
-.hq-row,
-.hq-choice {
+.hq-row {
   display: flex;
   align-items: center;
   gap: var(--k-inline-gap);
@@ -41,6 +41,16 @@
   background:
     var(--beam) bottom / 100% calc(var(--u) * 4) no-repeat,
     #261626;
+}
+.hq-head:has(.hq-nav) {
+  display: grid;
+  grid-template-columns: minmax(max-content, 1fr) minmax(0, auto) minmax(max-content, 1fr);
+}
+.hq-head > .k-btn {
+  justify-self: end;
+}
+.hq-nav :disabled .k-i {
+  opacity: 0.5;
 }
 .hq-name,
 .hq-sheet-head b,
@@ -80,7 +90,7 @@
     #261626;
   padding: var(--k-gutter) var(--edge) var(--bottom);
   display: flex;
-  flex-wrap: wrap;
+  flex-direction: column;
   align-items: center;
   justify-content: center;
   gap: var(--k-group-gap);
@@ -102,6 +112,16 @@
 .hq-actions {
   justify-content: center;
   flex-wrap: wrap;
+}
+.hq .hq-toggle {
+  display: inline-grid;
+}
+.hq-toggle > span {
+  grid-area: 1 / 1;
+}
+.hq-toggle.on > span:first-child,
+.hq-toggle:not(.on) > span:last-child {
+  visibility: hidden;
 }
 .hq-controls .k-btn,
 .hq-options .k-btn,
@@ -232,6 +252,37 @@
 .hq-sheet:has(.hq-row) {
   width: min(94%, 650px);
 }
+.hq-sheet:has(.hq-roster) {
+  display: flex;
+  flex-direction: column;
+}
+.hq-sheet:has(.hq-roster) > .hq-list {
+  min-height: 0;
+}
+.hq-roster {
+  min-width: 0;
+  min-height: 4em;
+  margin: 0;
+  border: none;
+  padding: 0;
+  overflow: auto;
+}
+.hq-choice {
+  display: grid;
+  align-items: center;
+  text-align: center;
+  text-wrap: balance;
+  /* Two lines for the question and one row of buttons. */
+  min-height: calc(2.3em + var(--k-row-gap) + 40px);
+}
+.hq-confirm {
+  display: grid;
+  gap: var(--k-row-gap);
+  overflow-wrap: anywhere;
+}
+.hq-confirm .k-btn.sm {
+  font: var(--f-typed);
+}
 .hq-search {
   min-height: 40px;
 }
@@ -275,13 +326,22 @@
     gap: var(--k-label-gap);
   }
   .hq-owner,
-  .hq-head .k-i,
+  .hq-head > .k-btn .k-i,
+  .hq-nav span,
   .hq-controls .k-i,
   .hq-options canvas {
     display: none;
   }
   .hq .k-btn.sm {
     padding-inline: var(--k-row-gap);
+  }
+  .hq-nav .k-btn.sm {
+    padding: 0;
+    min-width: 40px;
+    min-height: 40px;
+  }
+  .hq-options .k-btn.sm {
+    font: var(--f-typed);
   }
   .hq-zoom .k-btn {
     min-width: 31px;
@@ -331,7 +391,11 @@
   .hq-row .hq-who {
     min-width: 72px;
   }
-  .hq-choice {
+  .hq-roster .hq-row .hq-who {
+    min-width: 7em;
+  }
+  .hq-roster .k-btn.sm {
+    min-height: 40px;
     margin-left: auto;
   }
 }
