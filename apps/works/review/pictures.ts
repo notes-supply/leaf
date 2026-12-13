@@ -17,17 +17,7 @@ type Size = readonly [number, number, number];
 type Page = "factory" | "clock" | "shares" | "tour" | "works";
 interface Scene {
   readonly page: Page;
-  readonly stage?:
-    | "first"
-    | "bench"
-    | "depot"
-    | "mid"
-    | "input"
-    | "hall"
-    | "orders"
-    | "study"
-    | "free"
-    | "holding";
+  readonly stage?: "first" | "bench" | "depot" | "mid" | "input" | "hall" | "orders" | "study" | "free" | "holding";
   readonly open: (phone: boolean, site: number) => string;
   readonly visible: string;
 }
@@ -36,8 +26,7 @@ const card = ".k-info.pinned";
 const canvas = "body > canvas:not(#words)";
 const machine = (name: string, open: boolean): Scene => ({
   page: "clock",
-  open: (phone) =>
-    `clock.stage({slots:6}); clock.card("${name}",${phone}); ${open ? "clock.open()" : ""}`,
+  open: (phone) => `clock.stage({slots:6}); clock.card("${name}",${phone}); ${open ? "clock.open()" : ""}`,
   visible: open ? ".clk-slide" : card,
 });
 
@@ -151,8 +140,7 @@ const scenes: Record<string, Scene> = {
   research: {
     page: "works",
     stage: "study",
-    open: () =>
-      `dispatchEvent(new KeyboardEvent("keydown", { code: "KeyL", key: "l", bubbles: true }))`,
+    open: () => `dispatchEvent(new KeyboardEvent("keydown", { code: "KeyL", key: "l", bubbles: true }))`,
     visible: ".k-card.lit.goal",
   },
 };
@@ -176,8 +164,7 @@ const standalone = entry === "factory" || entry === "clock" || entry === "shares
 const path = entry === "tour" ? "/play/works-tour/tour.html" : "/play/works/";
 
 function build(): void {
-  const cmd =
-    entry === "tour" ? "apps/works/review/build-tour.ts" : "packages/kit/tools/build-pages.ts";
+  const cmd = entry === "tour" ? "apps/works/review/build-tour.ts" : "packages/kit/tools/build-pages.ts";
   const result = Bun.spawnSync([process.execPath, cmd, site], { cwd: tree, stderr: "inherit" });
   if (result.exitCode !== 0) throw new Error(`Could not build ${entry}`);
 }
@@ -217,8 +204,7 @@ function blockedBench(): F.Yard {
   return y;
 }
 
-const benchTile = (dx: number) =>
-  `(() => {const {x,y}=works.where("bench")[0];return works.page(x+${dx},y)})()`;
+const benchTile = (dx: number) => `(() => {const {x,y}=works.where("bench")[0];return works.page(x+${dx},y)})()`;
 
 function turnBench(): Step[] {
   if (name === "belt-turn") {
@@ -243,10 +229,7 @@ function depotYard(): F.Yard {
 }
 
 /** Reuse the home and gate choices from the map tour. The browsers get independent live rooms. */
-async function prepare(
-  base: string,
-  fixture: Scene["stage"] = "mid",
-): Promise<{ at: number; focus?: string }> {
+async function prepare(base: string, fixture: Scene["stage"] = "mid"): Promise<{ at: number; focus?: string }> {
   if (fixture === "first") return { at: 0 };
   const world = readWorld(await Bun.file(join(tree, "packages/world/data/world.json")).text());
   const gates = fixture === "free" || fixture === "holding";
@@ -276,12 +259,7 @@ async function prepare(
   }
   if (fixture === "orders") {
     const orders = await stage(base, "orders", []);
-    if (
-      !orders ||
-      typeof orders !== "object" ||
-      !("saltby" in orders) ||
-      typeof orders.saltby !== "number"
-    )
+    if (!orders || typeof orders !== "object" || !("saltby" in orders) || typeof orders.saltby !== "number")
       throw new Error("Could not stage town orders");
     const square = world.towns[orders.saltby]?.square;
     if (!square) throw new Error("No square for the staged town");
@@ -300,8 +278,7 @@ const until = (condition: string, what: string): Step => [
 
 /** Older builds have no control. On builds with the choice, press the pinned card and check both settings. */
 const hasInputs =
-  scene === breaker &&
-  Object.hasOwn(await import(join(tree, "packages/factory/src/index.ts")), "EVERY_SIDE");
+  scene === breaker && Object.hasOwn(await import(join(tree, "packages/factory/src/index.ts")), "EVERY_SIDE");
 const button = (label: string) =>
   `[...document.querySelectorAll(".k-info.pinned button")].find(b => b.innerText.startsWith("${label}"))`;
 const press = (label: string): Step[] => [
@@ -330,10 +307,7 @@ function feedSteps(first: boolean): Step[] {
         ]
       : [
           ["eval", "(works.close(),works.pick('breaker', 0),true)"],
-          [
-            "hoverAt",
-            "(() => {const {x, y} = works.where('breaker')[0]; return works.page(x, y + 3)})()",
-          ],
+          ["hoverAt", "(() => {const {x, y} = works.where('breaker')[0]; return works.page(x, y + 3)})()"],
           ["wait", 300],
           until("works.state().aim?.why === null", "Cannot place the second breaker"),
         ]),
@@ -359,10 +333,7 @@ function steps(view: Scene, at: number, focus = ""): Step[] {
     view.stage === "orders";
   return widths.flatMap(([w, h, r], i) => [
     ["size", w, h, r],
-    until(
-      `innerWidth === ${w} && innerHeight === ${h} && devicePixelRatio === ${r}`,
-      "Wrong viewport",
-    ),
+    until(`innerWidth === ${w} && innerHeight === ${h} && devicePixelRatio === ${r}`, "Wrong viewport"),
     until(
       `${ready} && [...document.querySelectorAll("${canvas}")].some(c=>c.width && c.style.visibility!=="hidden")`,
       "Page never opened",
@@ -376,12 +347,7 @@ function steps(view: Scene, at: number, focus = ""): Step[] {
     ["eval", "document.fonts.ready.then(()=>true)"],
     ["wait", entry === "factory" ? 1600 : standalone ? 300 : 1500],
     ...(name === "notices"
-      ? [
-          until(
-            'document.querySelector("#banner:not([hidden]),[data-book=notices][data-n]")',
-            "No Outposts notice",
-          ),
-        ]
+      ? [until('document.querySelector("#banner:not([hidden]),[data-book=notices][data-n]")', "No Outposts notice")]
       : []),
     ...(view.stage === "input" ? feedSteps(i === 0) : []),
     ...(view.stage === "bench" ? turnBench() : []),
@@ -389,10 +355,7 @@ function steps(view: Scene, at: number, focus = ""): Step[] {
       ? [
           ["tapAt", "works.page(...works.state().land.depot)"],
           ...press("Tier"),
-          until(
-            "document.querySelector('#panel[data-panel=tier]:not([hidden])')",
-            "Tier did not open",
-          ),
+          until("document.querySelector('#panel[data-panel=tier]:not([hidden])')", "Tier did not open"),
           ["wait", 330],
         ]
       : []),
@@ -417,39 +380,26 @@ async function take(browser: string, url: string, plan: Step[]): Promise<void> {
   if (browser === "firefox") return shootFirefox(url, plan, dir);
   const file = join(dir, "steps.json");
   await Bun.write(file, JSON.stringify(plan));
-  const child = Bun.spawn(
-    [process.execPath, join(repo, "packages/kit/tools/drive.ts"), url, dir, file],
-    {
-      env: {
-        ...process.env,
-        DRIVE_PORT: String(freePort()),
-        DRIVE_SIZE: `${first[0]}x${first[1]}`,
-        DRIVE_DPR: String(first[2]),
-        DRIVE_PACED: "1",
-      },
-      stdout: "ignore",
-      stderr: preview ? "ignore" : "inherit",
+  const child = Bun.spawn([process.execPath, join(repo, "packages/kit/tools/drive.ts"), url, dir, file], {
+    env: {
+      ...process.env,
+      DRIVE_PORT: String(freePort()),
+      DRIVE_SIZE: `${first[0]}x${first[1]}`,
+      DRIVE_DPR: String(first[2]),
+      DRIVE_PACED: "1",
     },
-  );
+    stdout: "ignore",
+    stderr: preview ? "ignore" : "inherit",
+  });
   if ((await child.exited) !== 0) throw new Error("Chromium failed");
 }
 
 async function shoot(browser: string, view: Scene, url?: string): Promise<void> {
   if (url) return take(browser, entry === "factory" ? url + "?designs" : url, steps(view, 0));
-  const { base, stop } = await serve(
-    tree,
-    site,
-    path,
-    [],
-    view.stage === "free" || view.stage === "holding",
-  );
+  const { base, stop } = await serve(tree, site, path, [], view.stage === "free" || view.stage === "holding");
   try {
     const { at, focus } = await prepare(base, view.stage);
-    await take(
-      browser,
-      `${base}/sign-in?return_to=${encodeURIComponent(base + path)}`,
-      steps(view, at, focus),
-    );
+    await take(browser, `${base}/sign-in?return_to=${encodeURIComponent(base + path)}`, steps(view, at, focus));
   } finally {
     await stop();
   }
@@ -458,9 +408,7 @@ async function shoot(browser: string, view: Scene, url?: string): Promise<void> 
 const page = standalone ? await servePage(entry, site, join(tree, "apps/works")) : null;
 try {
   if (!preview && !page) build();
-  const results = await Promise.allSettled(
-    browsers.split(",").map((b) => shoot(b, scene, page?.url ?? preview)),
-  );
+  const results = await Promise.allSettled(browsers.split(",").map((b) => shoot(b, scene, page?.url ?? preview)));
   for (const r of results) if (r.status === "rejected") throw r.reason;
 } finally {
   await page?.stop();
