@@ -37,7 +37,7 @@ const WIDTHS = [
 const says = (js: string, want: string): Checked => [["eval", js], want];
 /** The designs' card with a save refused and a design not yet measured: its head and its first two rows. */
 const REFUSED =
-  "Designs: 3 of 64 kept || Not saved ; A design cannot hold a Factory. ; Put away || Design 3 ; It cannot be measured without Leaf.";
+  "Designs: 3 of 64 kept || Not saved ; A design cannot hold a Crate. ; Put away || Design 3 ; It cannot be measured without Leaf.";
 const press = (at: string): Step[] => [
   ["tapAt", at],
   ["wait", 200],

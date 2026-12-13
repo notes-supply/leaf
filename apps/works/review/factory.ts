@@ -21,7 +21,7 @@ import { putAwayRefused } from "../src/designs/designs.ts";
 import { S } from "../src/state.ts";
 import { aimAt, markEnd, markOver, markStart, place, setTool, takeAway } from "../src/tools.ts";
 import { closeCard, openCard } from "../src/ui/card.ts";
-import { factoryYard, FREE, STANDS } from "../test/factory-yard.ts";
+import { factoryYard, FREE, PYLON, STANDS } from "../test/factory-yard.ts";
 import { installHandles } from "./handles.ts";
 
 // What stops the page as it opens is kept for whoever drives it (`factory-shots.ts` waits for the handles).
@@ -30,6 +30,8 @@ window.addEventListener("error", (e) => fault(e.error ?? e.message));
 window.addEventListener("unhandledrejection", (e) => fault(e.reason));
 
 const made = factoryYard();
+const crate = [PYLON[0] - 1, PYLON[1]] as const;
+F.build(made.y, F.CRATE, ...crate, 0, Infinity);
 S.world = made.y;
 S.alone = true;
 fromLeaf({ coins: 1_000_000, leaf: 0, version: 0 });
@@ -108,15 +110,15 @@ Object.assign(window, {
       measureAll(S.world);
       settle();
     },
-    /** A Factory alone marked with Select: a block the rules will not save, for the reason they give. */
+    /** A crate alone marked with Select: a block the rules will not save, for the reason they give. */
     unsavable(): string {
       closeCard();
-      const [x, z] = STANDS.gears[0];
+      const [x, z] = crate;
       window.works?.look(x - 3, z - 3);
       settle();
       setTool("select");
       markStart(x, z);
-      markOver(x + 2, z + 2);
+      markOver(x, z);
       markEnd();
       settle();
       return this.line();

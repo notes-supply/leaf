@@ -127,27 +127,20 @@ async function leapfrog(j: Journey): Promise<void> {
 
 async function workshop(j: Journey): Promise<void> {
   await j.press("Select");
-  await j.picture("selected");
+  await j.until("the Designs review flag", 'new URL(win.location.href).searchParams.has("designs")');
   await j.press("Designs");
   await j.press("New factory");
   await j.press("Try a gear line");
   await j.until("a gear leaving the test line", 'document.querySelector(".ws-count canvas")');
-  await j.picture("workshop");
+  await j.picture("ui-workshop");
   await j.press("Save design");
-  await j.picture("saved");
   const place = '[...document.querySelectorAll(".dsg-acts button")].find(b => b.innerText.startsWith("Place"))';
-  try {
-    await j.until("Leaf measured the design", place, 30000);
-  } catch (e) {
-    await j.picture("no-design");
-    throw e;
-  }
+  await j.until("Leaf measured the design", place, 30000);
   await j.press("Place", place);
   const x = Math.round(960 - Number(await j.read(scale)) * 4);
   await j.input("tap", x, 520);
   await j.input("key", "Escape");
   await j.input("tap", x, 520);
-  await j.picture("placed");
   await j.press("Step inside", button("Step inside", ".k-info-acts button"));
   await j.press("Belt", button("Belt", ".ws-tools button"));
   const at = await j.point(centre('document.querySelector(".ws-stage")'));
@@ -372,12 +365,16 @@ if (import.meta.main) {
     await Bun.write(
       init,
       `{
-      document.addEventListener("DOMContentLoaded", () => {
-        if (!location.pathname.startsWith("/play/works/")) return;
-        const url = new URL(location.href);
+      // Set the review flag from Town once its same-origin door has finished navigating.
+      // Firefox can restore the original address after an iframe preload.
+      document.addEventListener("load", (e) => {
+        if (!(e.target instanceof HTMLIFrameElement) || !e.target.matches(".door-frame")) return;
+        const game = e.target.contentWindow;
+        const url = new URL(game.location.href);
+        if (!url.pathname.startsWith("/play/works/")) return;
         url.searchParams.set("designs", "");
-        history.replaceState(history.state, "", url);
-      });
+        game.history.replaceState(game.history.state, "", url);
+      }, true);
       const request = window.fetch;
       window.fetch = async (...args) => {
         const reply = await request(...args);
