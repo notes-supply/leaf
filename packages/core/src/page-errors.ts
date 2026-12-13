@@ -44,6 +44,31 @@ export interface PageReport {
   readonly browser: Browser;
 }
 
+/** Freezes carry only fixed action names. Never take a body, a key value, a player or coordinates. */
+export const FREEZE_VIEWS = ["town", "yard", "map", "gates", "battler"] as const;
+export const FREEZE_PRESSES = [
+  "open",
+  "button",
+  "board",
+  "key",
+  "wheel",
+  "map",
+  "yard",
+  "take",
+  "go",
+  "build",
+  "home",
+  "town",
+  "works",
+  "close",
+] as const;
+export interface FreezeReport extends PageReport {
+  readonly kind: "freeze";
+  readonly view: (typeof FREEZE_VIEWS)[number];
+  readonly press: (typeof FREEZE_PRESSES)[number];
+  readonly presses: number;
+}
+
 /** Aggregate backing stores in bytes and pixels. A canvas can also be a sheet or a plan.
  * The view has dimensions and scale only, never a position or any contents. */
 export const PAGE_MEMORY_KEYS = [

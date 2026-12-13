@@ -80,6 +80,8 @@ def memory(lines):
     for line in lines:
         try:
             event = json.loads(line)
+            if event.get("message") == "page_freeze":
+                levels["freezes"] += 1
             if event.get("level") in ("ERROR", "FATAL", "WARN"):
                 levels[event["level"]] += 1
             if event["message"] not in ("memory_surge", "memory_sample", "memory_collected"):
@@ -116,7 +118,7 @@ def incident(name, running):
             continue
         rows, levels = memory(lines)
         print(f"{period}, last 15 min / 2 MiB of logs, {len(rows)} memory events, "
-              f'errors={levels["ERROR"] + levels["FATAL"]} warnings={levels["WARN"]}')
+              f'errors={levels["ERROR"] + levels["FATAL"]} freezes={levels["freezes"]} warnings={levels["WARN"]}')
         for row in rows[-12:]:
             print("  " + row)
 

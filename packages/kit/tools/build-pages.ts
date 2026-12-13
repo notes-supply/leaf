@@ -52,14 +52,16 @@ export async function buildPage(app: string, html: string, out: string, page: Pa
 
 export async function buildGuard(out: string): Promise<void> {
   const guard = await Bun.build({
-    entrypoints: [join(import.meta.dir, "..", "src", "guard-page.ts")],
+    entrypoints: ["guard-page.ts", "freeze.worker.ts"].map((f) => join(import.meta.dir, "..", "src", f)),
     target: "browser",
     format: "iife",
     minify: true,
   });
-  const [code] = guard.outputs;
-  if (!guard.success || code === undefined) throw new AggregateError(guard.logs, "The guard did not build");
+  const code = guard.outputs.find((f) => f.path.endsWith("/guard-page.js"));
+  const worker = guard.outputs.find((f) => f.path.endsWith("/freeze.worker.js"));
+  if (!guard.success || !code || !worker) throw new AggregateError(guard.logs, "The guard did not build");
   writeFileSync(join(out, "guard.js"), await code.text());
+  writeFileSync(join(out, "freeze.worker.js"), await worker.text());
 }
 
 function run(command: string[], cwd: string): void {

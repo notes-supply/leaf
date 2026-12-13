@@ -23,6 +23,8 @@ import {
   FRAME_VIEWPORT_LIMIT,
   FRAME_WATCH_LIMIT_SECONDS,
   type FrameReport,
+  FREEZE_PRESSES,
+  FREEZE_VIEWS,
   PAGE_BUILD_SHA,
   PAGE_MEMORY_KEYS,
   SLOW_BUCKETS,
@@ -387,6 +389,13 @@ const MemoryDetail = Schema.optionalKey(
   Schema.NullOr(Memory).pipe(Schema.catchDecoding(() => Effect.succeed(Option.some(null)))),
 );
 const MemoryBody = Schema.Struct({ ...PageReportFields, kind: Schema.Literal("memory"), memory: Memory });
+const FreezeBody = Schema.Struct({
+  ...PageReportFields,
+  kind: Schema.Literal("freeze"),
+  view: Schema.Literals(FREEZE_VIEWS),
+  press: Schema.Literals(FREEZE_PRESSES),
+  presses: Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 1_000_000 })),
+});
 const PageErrorBody = Schema.Struct({
   memory: MemoryDetail,
   ...PageReportFields,
@@ -503,7 +512,7 @@ const SlowFrameBody = Schema.Struct({
 const NowhereBody = Schema.Struct({ ...PageReportFields, kind: Schema.Literal("nowhere") });
 
 export type SlowFrame = typeof SlowFrameBody.Type;
-export const PageReportBody = Schema.Union([PageErrorBody, SlowFrameBody, NowhereBody, MemoryBody]);
+export const PageReportBody = Schema.Union([PageErrorBody, SlowFrameBody, NowhereBody, MemoryBody, FreezeBody]);
 
 const Seen = Schema.Struct({
   id: Schema.String,
