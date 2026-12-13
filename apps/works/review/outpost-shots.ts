@@ -243,6 +243,36 @@ const kept = (key: string, n: number): string =>
 /** A kind's slot in the dock (`aria-label` its name), brought into view, where it lies on the screen. */
 const slot = (name: string): string =>
   `(() => { const b = document.querySelector('#dock [aria-label="${name}"]'); b.scrollIntoView({ block: "nearest", inline: "center" }); const r = b.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`;
+/** Press a dock choice with the mouse. Keep the actual location to check against the card. */
+function pressDock(index: number): Step {
+  return [
+    "tapAt",
+    `(() => {
+    const b = document.querySelectorAll(".dock-choice .k-scroll button:enabled")[${index}];
+    if (!b) throw Error("No free cart dock at that position");
+    window.__landing = b.innerText.trim();
+    b.scrollIntoView({block:"nearest"});
+    const r = b.getBoundingClientRect();
+    return {x:r.x+r.width/2,y:r.y+r.height/2};
+  })()`,
+  ];
+}
+
+const pressButton = (text: string): Step => [
+  "tapAt",
+  `(() => {
+  const b = [...document.querySelectorAll(".k-info.pinned button, .dock-choice button")].findLast(b => b.innerText.startsWith("${text}"));
+  b.scrollIntoView({block:"nearest"});
+  const r = b.getBoundingClientRect();
+  return {x:r.x+r.width/2,y:r.y+r.height/2};
+})()`,
+];
+
+const checkLanding = does(`(() => {
+  const card = document.querySelector(".k-info.pinned");
+  if (!card?.innerText.includes(window.__landing)) throw Error("The card lost the selected cart dock");
+})()`);
+
 /** Builds a piece of the kind named `name` on the kept tile: its slot taken up, the tile pressed, the slot put down. */
 const build = (name: string, key: string, n: number): Step[] => [
   ["tapAt", slot(name)],
@@ -331,11 +361,31 @@ const docking = (withCarts: (w: number) => boolean): Plan => {
       ...(w > 760 ? pointTo("Send here") : [["key", "ArrowDown"], wait(2_000)]),
       shot("send-home"),
       w > 760 ? ["tapAt", "window.__button"] : press("Send here"),
+      wait(900),
+      shot("choose-dock"),
+      pressDock(1),
       wait(4_000),
       shot("joined"),
       ["tapAt", kept("proof-outpost", 0)],
       wait(2_000),
+      checkLanding,
       shot("route-card"),
+      pressButton("Change cart dock"),
+      wait(800),
+      shot("change-dock"),
+      pressDock(0),
+      wait(1_000),
+      checkLanding,
+      shot("changed-dock"),
+      pressButton("Remove"),
+      wait(500),
+      does(
+        `(() => { if (!document.querySelector(".dock-choice")?.innerText.includes("1 route")) throw Error("No route warning"); })()`,
+      ),
+      shot("remove-dock"),
+      pressButton("Cancel"),
+      wait(500),
+      checkLanding,
       CLOSE_CARD,
       wait(800),
       ["tapAt", kept("proof-outpost", 2)],

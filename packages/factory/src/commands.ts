@@ -103,7 +103,7 @@ import { type Raise, raiseWire, upgradeAs } from "./raised.ts";
 import { RAISE_TRACK, type TrackCarries } from "./raisetrack.ts";
 import { REASON } from "./reasons.ts";
 import { type Leg, legPiece } from "./route.ts";
-import { buyCart, joinYards, sendToTown } from "./routes.ts";
+import { buyCart, changeDrop, joinYards, routeNamed, sendToTown } from "./routes.ts";
 import { packShares, SHARE_MOST } from "./shares.ts";
 import { SORTER_COMMANDS, type SorterCarries } from "./sorters.ts";
 import {
@@ -207,6 +207,7 @@ interface Carries extends SorterCarries, CrateCarries, PrintCarries, DesignCarri
    * `joinYards`): that yard by its site (`to`, null the home) and the cart dock by its tile there (`drop`).
    */
   join: At & { readonly to: number | null; readonly drop: At };
+  changeDock: { readonly route: number; readonly drop: At; readonly swap: number | null };
   /** Another cart for the route of that name (`Route.id`), at the price the player was shown: refused if it is not the price now. */
   cart: { readonly route: number; readonly price: number };
   // Nothing: it pays the till in.
@@ -650,6 +651,21 @@ export const COMMANDS: { readonly [D in Name]: Spec<D> } = {
       if (there === null) return no("You have no such yard");
       const ends = { from: y.site, load: at(y, a.x, a.y), to: a.to, drop: at(there, a.drop.x, a.drop.y) };
       return doneUnless(joinYards(home, ends), no);
+    },
+  },
+  changeDock: {
+    refused: "cannot_change_dock",
+    read: (v) =>
+      whole(v.route, 1e9) && whole(v.tx, XY_MOST) && whole(v.ty, XY_MOST) && (v.swap === null || whole(v.swap, 1e9))
+        ? { do: "changeDock", route: v.route, drop: { x: v.tx, y: v.ty }, swap: v.swap }
+        : null,
+    write: (a) => ({ route: a.route, tx: a.drop.x, ty: a.drop.y, swap: a.swap }),
+    act: (y, a, _coins, no) => {
+      const home = y.home ?? y;
+      const r = routeNamed(home, a.route);
+      const there = r && yardAt(home, r.to);
+      if (!there) return no("That route has ended");
+      return doneUnless(changeDrop(home, a.route, at(there, a.drop.x, a.drop.y), a.swap), no);
     },
   },
   cart: {

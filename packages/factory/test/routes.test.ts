@@ -10,6 +10,7 @@ import { describe, expect, it } from "bun:test";
 import { CASE_LAND } from "../review/cases.ts";
 import { sitedLand } from "../review/sited.ts";
 import * as F from "../src/index.ts";
+import { ORDER } from "../src/kinds/rings.ts";
 import { LAND, player, route, run, SITE } from "./routed.ts";
 import { give, must } from "./yards.ts";
 
@@ -228,6 +229,47 @@ describe("a route", () => {
     expect(seen).toEqual([F.item("plank"), F.item("ore")]);
   });
 
+  it("changes the landing without losing a loaded cart, the queue or the first item in hand, even on a swap", () => {
+    const { y, ends } = player();
+    const [dx, dz] = y.land.depot;
+    const x = dx + 4;
+    const z = dz + 4;
+    const next = F.at(y, x, z);
+    must(y, { do: "build", kind: "cartdock", x, y: z, dir: 0 });
+    expect(F.removedByUndo(y)).toEqual([next]);
+    const first = route(y);
+    F.buyCart(y, first.id, 1e9, F.cartPrice(2) ?? 0);
+    F.push(first, 1, F.item("resin"));
+    F.push(first, ORDER, 0);
+    F.push(first, F.ARRIVED, F.item("ore"));
+    y.holders.out[F.holderOf(y, ends.drop)] = F.item("plank");
+    const act = { do: "changeDock", route: first.id, drop: { x, y: z }, swap: null } as const;
+    must(y, { ...F.writeAct(act), site: SITE });
+    expect(route(y)).toEqual({ ...first, drop: next });
+    const held = (i: number) => y.holders.out[F.holderOf(y, i)];
+    expect([held(ends.drop), held(next)]).toEqual([F.NONE, F.item("plank")]);
+    must(y, { do: "build", kind: "loading", x: 20, y: 20, dir: 0, site: SITE });
+    expect(F.joinDocks(y, { ...ends, load: 20 * LAND.w + 20 }, 250)).toBeNull();
+    const other = y.routes[1];
+    if (!other) throw Error("missing second route");
+    y.holders.out[F.holderOf(y, ends.drop)] = F.item("coal");
+    const back = { ...act, drop: { x: dx - 4, y: dz + 4 } };
+    expect(give(y, F.writeAct(back))).toMatchObject({ refused: "cannot_change_dock" });
+    expect(route(y).drop).toBe(next);
+    must(y, F.writeAct({ ...back, swap: other.id }));
+    expect([held(ends.drop), held(next)]).toEqual([F.item("plank"), F.item("coal")]);
+    expect(y.routes).toEqual([first, { ...other, drop: next }]);
+    const read = F.decode(F.encode(y), new Map([[LAND.id ?? "", LAND]]));
+    expect(read && F.check(read)).toBe(F.check(y));
+  });
+
+  it("moving a cart dock takes the route with it", () => {
+    const { y, ends } = player();
+    const [dx, dz] = y.land.depot;
+    must(y, { do: "move", tiles: [ends.drop], turns: 0, x: dx + 4, y: dz + 4 });
+    expect(route(y).drop).toBe(F.at(y, dx + 4, dz + 4));
+  });
+
   it("moves with its home: the home's dock end moves with the dock, the length is the one given, carts and loads stay", () => {
     const { y } = player();
     const r = route(y);
@@ -427,16 +469,16 @@ function sending(n: number) {
 }
 
 describe("where a loading dock may send", () => {
-  it("is every other yard of the player's, each at its first cart dock free of a route, or why it cannot be", () => {
+  it("is every other yard of the player's, with all its docks, or why it cannot be", () => {
     const { y, load } = sending(0);
     expect(F.sendsFrom(y, SITE, load)).toEqual({
       why: null,
-      yards: [{ site: null, drop: null, why: "Build a cart dock there first" }],
+      yards: [{ site: null, docks: [], why: "Build a cart dock there first" }],
     });
     // Two cart docks at home: the first reading the yard row by row, then the other once the first has a route.
     const two = sending(2);
     const [first = 0, second = 0] = two.drops;
-    expect(F.sendsFrom(two.y, SITE, two.load).yards).toEqual([{ site: null, drop: first, why: null }]);
+    expect(F.sendsFrom(two.y, SITE, two.load).yards).toEqual([{ site: null, docks: [first, second], why: null }]);
     const [a = 0, b = 0] = free(two.o).slice(1);
     for (const [dock, drop] of [
       [a, first],
@@ -452,10 +494,10 @@ describe("where a loading dock may send", () => {
       });
       expect(F.joinDocks(two.y, { from: SITE, load: dock, to: null, drop }, 100)).toBeNull();
       if (drop === first)
-        expect(F.sendsFrom(two.y, SITE, two.load).yards).toEqual([{ site: null, drop: second, why: null }]);
+        expect(F.sendsFrom(two.y, SITE, two.load).yards).toEqual([{ site: null, docks: [first, second], why: null }]);
     }
     expect(F.sendsFrom(two.y, SITE, two.load).yards).toEqual([
-      { site: null, drop: null, why: "Every cart dock there has a route already" },
+      { site: null, docks: [first, second], why: "Every cart dock there has a route already" },
     ]);
   });
 

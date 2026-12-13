@@ -1,0 +1,9 @@
+{
+  "id": "pick-a-cart-dock",
+  "at": "2026-12-13T15:27Z",
+  "title": "pick where the carts unload",
+  "lines": [
+    "if you have several cart docks at home, Send here lets you pick one. it used to take the first free dock.",
+    "press Change cart dock at either end to move a route or swap two. the carts keep their loads."
+  ]
+}

@@ -688,6 +688,14 @@ function goneFrom(y: Yard, u: Undoing, kept: ReadonlySet<number>): Set<number> {
   return gone;
 }
 
+/** The pieces Undo would take up in the entry's yard. A move keeps the routes of its docks. */
+export function removedByUndo(y: Yard): number[] {
+  const top = y.history.at(-1);
+  if (!top || top.site !== y.site) return [];
+  const u = readEntry(top.bytes, y.kind.length);
+  return u && !u.back ? [...goneFrom(y, u, keptOn(u))] : [];
+}
+
 /**
  * Whether every piece an entry knows stood before its command stands again where it stood, as Undo
  * puts it: each tile of it as it stood (its own tile, kind and way) on the land, the yard's own ground,
