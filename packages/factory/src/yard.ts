@@ -107,6 +107,14 @@ export interface BoxRun {
   readonly made: Float64Array;
 }
 
+/** A box in a blueprint: its tile as the blueprint's pieces have it, and its design's number and mark, which tell the design apart whoever keeps it (`designMark`). */
+export interface PrintBox {
+  readonly x: number;
+  readonly y: number;
+  readonly design: number;
+  readonly mark: number;
+}
+
 /** What is under the ground in each tunnel, a row for each way-in mouth: a thing and its progress for each tile passed under. */
 export interface Tunnels {
   size: number;
@@ -281,6 +289,8 @@ export const PIECE_PARTS = 10;
  */
 export interface Print {
   readonly pieces: Uint16Array;
+  /** Each box among its pieces, by its tile as the pieces have it, with the number and mark of the design it does (`designs.ts`): none where it has none. */
+  readonly boxes?: readonly PrintBox[];
   /** Its pieces' clocks, a numerator and a denominator each (0 and 0 for none), where any has one (`clocks.ts`). */
   readonly clocks?: Uint32Array;
   readonly whole: boolean;

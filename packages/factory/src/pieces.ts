@@ -31,7 +31,6 @@ import { sharesAt } from "./shares.ts";
 import { cornerOf, FACING, isBig, OWN, pieceOf, sizeOf } from "./sizes.ts";
 import {
   BELT,
-  BOX,
   FIXED,
   gradeOf,
   highest,
@@ -507,13 +506,9 @@ export function clear(y: Yard, tiles: readonly number[]): Refund {
 
 // ---------- blueprints ----------
 
-/** Why a box cannot be kept in a blueprint or a plan: a blueprint keeps no design. */
-export const BOX_NOT_KEPT = "A blueprint cannot keep a box yet: place it from its design";
-
 /** Why a set of pieces cannot be kept as a yard's blueprint in a place, or nothing if it can: each one, how many, and its box. */
 export function blueprintRefusal(open: Open, slot: number, pieces: readonly Piece[]): string | null {
   if (pieces.length === 0) return "There is nothing here to save";
-  if (pieces.some((p) => p.kind === BOX)) return BOX_NOT_KEPT;
   const { w, h } = boxOf(pieces);
   for (const p of pieces) {
     const why = pieceRefusal(open, p);

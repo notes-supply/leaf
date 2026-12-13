@@ -58,3 +58,4 @@ yard 30 stored/yard-v30-queued.json
 yard 31 stored/yard-v31-designed.json
 yard 32 stored/yard-v32-boxed.json
 yard 32 stored/yard-v32-part-boxed.json
+yard 33 stored/yard-v33-print-boxed.json

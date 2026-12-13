@@ -62,6 +62,7 @@ export const VERSIONS: Readonly<Record<string, readonly number[]>> = {
     F.QUEUED,
     F.DESIGNS,
     F.BOXES,
+    F.PRINT_BOXES,
   ],
   cells: [F.VERSION, F.CLOCKED, F.SHARES_KEPT, F.BOXES],
   standing: [1],
@@ -534,6 +535,15 @@ function boxedYard(): F.Yard {
   return y;
 }
 
+/** A player kept as version 33 (`PRINT_BOXES`): version 32's, with its box kept in a blueprint and in a plan of the whole yard. */
+function printBoxedYard(): F.Yard {
+  const y = boxedYard();
+  const [x, z] = xyOf(y, 4, 4);
+  sent(y, { do: "saveBlueprint", slot: 1, tiles: F.within(y, x - 1, z - 1, x + 1, z + 1) });
+  sent(y, { do: "saveYard", slot: 2 });
+  return y;
+}
+
 /**
  * A player kept as version 24: version 23's with a crate in its home told to hold at most 16, kept so
  * in a blueprint and told 256 and back for Undo, and the crate in its first outpost told to hold 64.
@@ -753,6 +763,7 @@ export function cases(seen: Seen): void {
   watch(seen, queuedYard(), "queued");
   watch(seen, designedYard(), "designed");
   watch(seen, boxedYard(), "boxed");
+  watch(seen, printBoxedYard(), "print-boxed");
   for (const part of PART_CASES) {
     const { y, read } = partYard(part);
     watch(seen, y, `part-${part.name}`, read);

@@ -31,6 +31,7 @@ import {
   type Piece,
   pieceRefusal,
   piecesAt,
+  piecesOf,
   placed,
   stand,
   tilesOf,
@@ -71,7 +72,19 @@ import {
 import { step } from "./tick.ts";
 import { otherMouth, unpackWays } from "./tiles.ts";
 import { nextOf, portTo, sendsOf, takes, wants, wayOut, waysOf, wireOf } from "./wire.ts";
-import { changed, type Counts, counts, held, holderOf, type Holders, place, take, type Yard } from "./yard.ts";
+import {
+  changed,
+  type Counts,
+  counts,
+  held,
+  holderOf,
+  type Holders,
+  place,
+  type Print,
+  type PrintBox,
+  take,
+  type Yard,
+} from "./yard.ts";
 
 export { DESIGN_WARM, DESIGN_WINDOW } from "./content/machines.ts";
 
@@ -773,4 +786,58 @@ export function designsRead(v: unknown, made: unknown): { designs: Design[]; des
   }
   const most = Math.max(0, ...designs.map((d) => d.id));
   return { designs, designsMade: whole(made, 0, 1e9) ? Math.max(made, most) : most };
+}
+
+// ---------- in blueprints ----------
+
+/** Each design's mark, made once: a design is never changed in place. */
+const MARKS = new WeakMap<Design, number>();
+
+/**
+ * A design's mark: 32 bits of its pieces and where lines cross it, the same whoever keeps it and whatever its
+ * number, which tells a design a blueprint's box does from another of the same number (`printPieces`).
+ */
+export function designMark(d: Design): number {
+  const known = MARKS.get(d);
+  if (known !== undefined) return known;
+  let h = 0x811c9dc5;
+  const mix = (v: number): void => {
+    h = Math.imul(h ^ (v & 0xffff), 0x01000193);
+    h = Math.imul(h ^ (v >>> 16), 0x01000193);
+  };
+  for (const v of packPieces(d.pieces)) mix(v);
+  for (const p of d.pieces) for (const v of [p.clock?.n ?? 0, p.clock?.d ?? 0, p.shares ?? 0]) mix(v);
+  for (const e of d.edges) for (const v of [e.x + 1, e.y + 1, e.dir, e.feeds ? 1 : 0]) mix(v);
+  const mark = h >>> 0;
+  MARKS.set(d, mark);
+  return mark;
+}
+
+/** The boxes among some pieces, as a blueprint keeps them: each by its tile, with its design's number and mark; none where none is of a design the player keeps. */
+export function printedBoxes(y: Yard, pieces: readonly Piece[]): PrintBox[] | undefined {
+  const designs = (y.home ?? y).designs;
+  const boxes = pieces.flatMap((p): PrintBox[] => {
+    const d = p.kind === BOX ? designs.find((o) => o.id === p.design) : undefined;
+    return d ? [{ x: p.x, y: p.y, design: d.id, mark: designMark(d) }] : [];
+  });
+  return boxes.length > 0 ? boxes : undefined;
+}
+
+/**
+ * A blueprint's pieces as its player sets them down: each box doing the design of theirs its mark names,
+ * of its number first where they keep more than one alike. Says why not where they keep no such design,
+ * by its number.
+ */
+export function printPieces(y: Yard, print: Print): Piece[] | string {
+  const designs = (y.home ?? y).designs;
+  const pieces = piecesOf(print.pieces, print.clocks);
+  for (const [k, p] of pieces.entries()) {
+    if (p.kind !== BOX) continue;
+    const b = print.boxes?.find((o) => o.x === p.x && o.y === p.y);
+    const marked = b ? designs.filter((d) => designMark(d) === b.mark) : [];
+    const d = marked.find((o) => o.id === b?.design) ?? marked[0];
+    if (!d) return `A box in it does a design you do not keep${b ? ` (design ${b.design})` : ""}`;
+    pieces[k] = { ...p, design: d.id };
+  }
+  return pieces;
 }

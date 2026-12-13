@@ -16,16 +16,28 @@
  * (`pasteBlueprint`), it is held to the place's limits as Save is (how many pieces, how big), but not
  * to what the yard has unlocked: a piece the yard may not build is refused when the blueprint is set
  * down, as any other.
+ *
+ * A blueprint keeping a box (`designs.ts`) has a code of its own version (`BOXED_PREFIX`): after its pieces,
+ * how many boxes (varint), then each box's tile across and down and its design's number (varints) and mark
+ * (32 bits), under the same check. The code says which design each box does, not the design: set down by a
+ * player who keeps none of that mark, it is refused naming the design's number (`printPieces`).
  */
 import { isDir } from "./build.ts";
-import { fromBase64, toBase64 } from "./bytes.ts";
+import { fromBase64, Reader, toBase64, Writer } from "./bytes.ts";
 import { boxOf, cellsOf, keptOf, packPieces, type Piece, unpackWays } from "./pieces.ts";
 import { type KeptPrint, packPrint, unpackPrint } from "./prints.ts";
-import { BOX_MOST, FIXED, isKind, locked, type Open, SPAN_MOST, SPANS } from "./tables.ts";
-import type { Print, Yard } from "./yard.ts";
+import { BOX, BOX_MOST, FIXED, isKind, locked, type Open, SPAN_MOST, SPANS } from "./tables.ts";
+import type { Print, PrintBox, Yard } from "./yard.ts";
 
-/** What every code begins with: which version of the code it is. */
+/** What every code begins with: which version of the code it is; and a code of a blueprint keeping a box. */
 export const CODE_PREFIX = "wb1.";
+export const BOXED_PREFIX = "wb2.";
+/**
+ * The bytes a code's boxes take beyond what the tiles under them could: how many there are. A box's own
+ * bytes (its piece, at most 13 with a clock, and its tile, number and mark, at most 13 more) are fewer than its nine
+ * tiles' at the most a piece takes (`PIECE_MOST`), which the longest code already allows each tile.
+ */
+const BOXES_MOST = 3;
 
 /** The most bytes a piece takes in a code: its kind, where, its way and what follows, and five of those. */
 const PIECE_MOST = 9;
@@ -33,7 +45,8 @@ const PIECE_MOST = 9;
 const HEAD = 5;
 
 /** The longest a code can be: every tile of the largest box any blueprint holds a piece of the most bytes. */
-export const CODE_MOST = CODE_PREFIX.length + Math.ceil((HEAD + BOX_MOST.w * BOX_MOST.h * PIECE_MOST) / 3) * 4;
+export const CODE_MOST =
+  CODE_PREFIX.length + Math.ceil((HEAD + BOX_MOST.w * BOX_MOST.h * PIECE_MOST + BOXES_MOST) / 3) * 4;
 
 /** Whether a command's code is text no longer than any code can be: the rules read it as they do it. */
 export const isCode = (v: unknown): v is string => typeof v === "string" && v.length <= CODE_MOST;
@@ -51,29 +64,65 @@ function checkOf(packed: Uint8Array): number {
   return (h >>> 0) & 0xffffff;
 }
 
-/** The code of a blueprint's pieces packed as a kept yard packs them (`packPrint`): the prefix, their check and length, then them. */
-export function packedCode(packed: Uint8Array): string {
-  const check = checkOf(packed);
-  const all = new Uint8Array(HEAD + packed.length);
+/**
+ * The code of a blueprint's pieces packed as a kept yard packs them (`packPrint`): the prefix, their check and
+ * length, then them; and for a blueprint keeping a box, its boxes after them, under the boxes' prefix.
+ */
+export function packedCode(packed: Uint8Array, boxes?: readonly PrintBox[]): string {
+  const tail = boxes && boxes.length > 0 ? packBoxes(boxes) : new Uint8Array();
+  const body = new Uint8Array(packed.length + tail.length);
+  body.set(packed);
+  body.set(tail, packed.length);
+  const check = checkOf(body);
+  const all = new Uint8Array(HEAD + body.length);
   all.set([check >> 16, (check >> 8) & 255, check & 255, packed.length >> 8, packed.length & 255]);
-  all.set(packed, HEAD);
-  return `${CODE_PREFIX}${toBase64(all).replace(/=+$/, "")}`;
+  all.set(body, HEAD);
+  return `${tail.length > 0 ? BOXED_PREFIX : CODE_PREFIX}${toBase64(all).replace(/=+$/, "")}`;
 }
 
-/** The code of a blueprint's pieces, `PIECE_PARTS` a piece as a blueprint keeps them. */
-const codeOf = (pieces: Uint16Array): string => packedCode(packPrint(pieces));
+/** A blueprint's boxes as a code carries them: how many, then each one's tile, design's number and mark. */
+function packBoxes(boxes: readonly PrintBox[]): Uint8Array {
+  const o = new Writer();
+  o.varint(boxes.length);
+  for (const b of boxes) {
+    o.varint(b.x);
+    o.varint(b.y);
+    o.varint(b.design);
+    for (const shift of [24, 16, 8, 0]) o.byte((b.mark >>> shift) & 255);
+  }
+  return o.bytes();
+}
+
+/** A code's boxes read back from their bytes, or null for bytes that are not boxes. */
+function unpackBoxes(bytes: Uint8Array): PrintBox[] | null {
+  const r = new Reader(bytes);
+  const out: PrintBox[] = [];
+  for (let n = r.varint(), k = 0; k < n && !r.over; k++) {
+    const [x, y, design] = [r.varint(), r.varint(), r.varint()];
+    const mark = ((r.byte() << 24) | (r.byte() << 16) | (r.byte() << 8) | r.byte()) >>> 0;
+    out.push({ x, y, design, mark });
+  }
+  return r.over || !r.done ? null : out;
+}
+
+/** The code of a blueprint's pieces, `PIECE_PARTS` a piece as a blueprint keeps them, and its boxes. */
+const codeOf = (pieces: Uint16Array, boxes?: readonly PrintBox[]): string => packedCode(packPrint(pieces), boxes);
 
 /** A blueprint's code; none for a plan of the whole yard. */
-export const blueprintCode = (print: Print): string | null => (print.whole ? null : codeOf(print.pieces));
+export const blueprintCode = (print: Print): string | null => (print.whole ? null : codeOf(print.pieces, print.boxes));
 
-/** The packed pieces a code carries after its prefix, if as many bytes of them follow as it says, and its check is theirs. */
-function packedOf(text: string): Uint8Array | null {
+/** The packed pieces a code carries after its prefix, and its boxes, if as many bytes of pieces follow as it says and its check is theirs. */
+function packedOf(text: string): { packed: Uint8Array; boxes: PrintBox[] | null } | null {
+  const boxed = text.startsWith(BOXED_PREFIX);
   const body = text.slice(CODE_PREFIX.length);
   const bytes = fromBase64(body.padEnd(Math.ceil(body.length / 4) * 4, "="));
   if (!bytes || bytes.length <= HEAD) return null;
-  const packed = bytes.subarray(HEAD);
-  if (((bytes[3] ?? 0) << 8) + (bytes[4] ?? 0) !== packed.length) return null;
-  return ((bytes[0] ?? 0) << 16) + ((bytes[1] ?? 0) << 8) + (bytes[2] ?? 0) === checkOf(packed) ? packed : null;
+  const all = bytes.subarray(HEAD);
+  const length = ((bytes[3] ?? 0) << 8) + (bytes[4] ?? 0);
+  if (boxed ? length >= all.length : length !== all.length) return null;
+  if (((bytes[0] ?? 0) << 16) + ((bytes[1] ?? 0) << 8) + (bytes[2] ?? 0) !== checkOf(all)) return null;
+  const boxes = boxed ? unpackBoxes(all.subarray(length)) : null;
+  return boxed && boxes === null ? null : { packed: all.subarray(0, length), boxes };
 }
 
 /** A piece read from a code, as a blueprint keeps it: a kind there is (not the depot), and a span for a tunnel alone. */
@@ -104,16 +153,23 @@ function apart(pieces: readonly Piece[]): boolean {
  * The pieces of the blueprint a code is, or nothing if it is not one Save could have kept. Spaces and
  * line breaks in it are let be: a code is often pasted with some.
  */
-export function codePieces(code: string): Piece[] | null {
+export const codePieces = (code: string): Piece[] | null => codePrint(code)?.pieces ?? null;
+
+/** The pieces and boxes of the blueprint a code is (`codePieces`), each box on a tile a box of its pieces stands on. */
+export function codePrint(code: string): { readonly pieces: Piece[]; readonly boxes?: PrintBox[] } | null {
   if (!isCode(code)) return null;
   const text = cleanCode(code);
-  if (!text.startsWith(CODE_PREFIX)) return null;
-  const kept = unpackPrint(packedOf(text));
-  if (!kept || kept.length === 0) return null;
+  if (!text.startsWith(CODE_PREFIX) && !text.startsWith(BOXED_PREFIX)) return null;
+  const read = packedOf(text);
+  const kept = unpackPrint(read?.packed ?? null);
+  if (!read || !kept || kept.length === 0) return null;
   const pieces = kept.map(pieceOf).filter((p) => p !== null);
-  if (pieces.length < kept.length || codeOf(packPieces(pieces)) !== text) return null;
+  const boxes = read.boxes ?? undefined;
+  if (pieces.length < kept.length || codeOf(packPieces(pieces), boxes) !== text) return null;
+  if (boxes?.some((b) => !pieces.some((p) => p.kind === BOX && p.x === b.x && p.y === b.y))) return null;
   const box = boxOf(pieces);
-  return box.x === 0 && box.y === 0 && apart(pieces) ? pieces : null;
+  if (box.x !== 0 || box.y !== 0 || !apart(pieces)) return null;
+  return boxes ? { pieces, boxes } : { pieces };
 }
 
 /** Why some pieces cannot be kept in a place, as Save is held: how many they are and how big. */
@@ -130,8 +186,13 @@ export function codeRefusal(open: Open, code: string): string | null {
 
 /** Keeps the blueprint a code is in a place, over what was kept there. Says why it cannot be done, or nothing when it is. */
 export function pasteBlueprint(y: Yard, slot: number, code: string): string | null {
-  const pieces = codePieces(code);
-  const why = pieces ? fits(y.open, slot, pieces) : NOT_A_CODE;
-  if (why === null && pieces) y.blueprints[slot] = { pieces: packPieces(pieces), whole: false };
+  const print = codePrint(code);
+  const why = print ? fits(y.open, slot, print.pieces) : NOT_A_CODE;
+  if (why === null && print)
+    y.blueprints[slot] = {
+      pieces: packPieces(print.pieces),
+      whole: false,
+      ...(print.boxes ? { boxes: print.boxes } : {}),
+    };
   return why;
 }
