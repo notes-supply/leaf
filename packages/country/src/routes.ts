@@ -6,8 +6,6 @@
  */
 import { gateWay, networkWay, type Parcel, type Plan, ROAD_REACH } from "@sequoia-leaf/land";
 
-import { OUTPOST_SHARE, shareAt } from "./rule.ts";
-
 /** A point, in tiles. */
 type At = { readonly x: number; readonly y: number };
 
@@ -289,14 +287,4 @@ export interface PlaceWay {
   readonly roads: readonly At[];
   readonly in: readonly At[] | null;
   readonly towns: readonly [number, number];
-}
-
-/**
- * The share of an outpost in a town (`OUTPOST_SHARES`), by the length of the roads between the
- * capital's square and the town's (`roadsWay`, the plan's base alone): the nearest band's where no road
- * joins them.
- */
-export function outpostShare(plan: Plan, town: number): number {
-  const way = roadsWay(plan, 0, town);
-  return way === null ? OUTPOST_SHARE : shareAt(along(way));
 }

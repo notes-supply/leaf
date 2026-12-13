@@ -211,8 +211,11 @@ class Laying {
     return lies || on.trunk[j] === 1 || on.water[j] === 1;
   }
 
-  /** The seed's clay, stone and sand where they lie and nothing lies yet (an outpost's house's beds, `layHouse`); then each plot's redwoods; then a wood's drifts. */
-  ground(salt: number): void {
+  /**
+   * The seed's clay, stone and sand where they lie and nothing lies yet (an outpost's house's beds, `layHouse`); then each
+   * plot's redwoods; then a wood's drifts. With `own` false (`SiteRule.ground`), the redwoods alone.
+   */
+  ground(salt: number, own = true): void {
     const [g, on] = [this.#g, this.#on];
     const stays: Readonly<Record<number, DepositName>> = {
       [SEED.clay]: "clay",
@@ -220,15 +223,15 @@ class Laying {
       [SEED.sand]: "sand",
     };
     // Nothing lies under the stream carried on over the site's ground: it could never be gathered.
-    const dry = this.tiles.map((own) => own.filter((i) => on.water[i] !== 1));
-    for (const own of dry)
-      for (const i of own) {
+    const dry = this.tiles.map((tiles) => tiles.filter((i) => on.water[i] !== 1));
+    for (const tiles of own ? dry : [])
+      for (const i of tiles) {
         const d = stays[g.ground[i] ?? 0];
         if (d !== undefined && on.deposit[i] === NONE) this.put(i, d);
       }
-    this.tiles.forEach((own, p) => this.#redwoods(own, p, salt));
-    for (const own of dry)
-      for (const i of own) {
+    this.tiles.forEach((tiles, p) => this.#redwoods(tiles, p, salt));
+    for (const tiles of own ? dry : [])
+      for (const i of tiles) {
         const drifted = vnoise((i % g.w) / 3, Math.floor(i / g.w) / 3, salt) > DRIFT;
         if (g.ground[i] === SEED.trees && drifted && on.deposit[i] === NONE && on.trunk[i] === 0)
           this.put(i, "deadfall", true);
@@ -467,7 +470,7 @@ export function layDeposits(
   g: SiteGround,
   plots: Plotting,
   on: Ground,
-  rule: Pick<SiteRule, "deposits" | "firsts" | "farOff">,
+  rule: Pick<SiteRule, "deposits" | "firsts" | "farOff" | "ground">,
   salt: number,
   depot: readonly [number, number],
   first: FirstRing | null = null,
@@ -478,7 +481,7 @@ export function layDeposits(
   const suit = suiting(g, on.water, salt);
   // The seed's ground first; but a new yard's first ring's beds by the yard before it, as an outpost's house's are
   // (`layHouse`), so a hill site's stone everywhere never leaves them no room.
-  if (first === null) laying.ground(salt);
+  if (first === null) laying.ground(salt, rule.ground);
   if (first !== null) {
     // Each bed's tiles on the yard's side first, then the rest of each anywhere within its reach.
     const near =
@@ -525,7 +528,7 @@ export function layDeposits(
       if (laid < b.tiles) throw new Refusal(`The first ring has room for ${laid} tiles of ${b.d}, not ${b.tiles}.`);
     });
     for (const r of first.redwoods) if (r.last === undefined) plant(r);
-    laying.ground(salt);
+    laying.ground(salt, rule.ground);
     for (const r of first.redwoods) if (r.last !== undefined) plant(r);
   }
   const zones = zonesOf(plots, laying.tiles, rule, held);
@@ -585,7 +588,7 @@ export function layHouse(
   g: SiteGround,
   of: Int32Array,
   on: Ground,
-  rule: Pick<SiteRule, "firsts" | "house">,
+  rule: Pick<SiteRule, "firsts" | "house" | "ground">,
   salt: number,
   at: readonly [number, number],
 ): Record<DepositName, number> {
@@ -613,7 +616,7 @@ export function layHouse(
     for (const i of bed) laying.put(i, d);
     laid[d] = bed.length;
   }
-  laying.ground(salt);
+  laying.ground(salt, rule.ground);
   return laid;
 }
 

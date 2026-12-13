@@ -5,10 +5,12 @@
  * site's place in world.json's `sites` plus 1). Until then a site is its box.
  */
 import { hashU } from "@sequoia-leaf/core/plane.ts";
-import { landFromRecord, landText, placeOn, type Yard } from "@sequoia-leaf/factory";
-import { GROUNDS, HEIGHT_STEP, type Site } from "@sequoia-leaf/world";
+import { landFromRecord, landText, placeOn, type SeamSize, type Yard } from "@sequoia-leaf/factory";
+import type { TownKind } from "@sequoia-leaf/land";
+import { GROUNDS, HEIGHT_STEP, type Site, townWays, type World } from "@sequoia-leaf/world";
 
 import { SEED, type SiteGround } from "./ground.ts";
+import { type DepositName, outpostRule, outpostSeams, richAt, type SiteRule } from "./rule.ts";
 import { holdsOn, landOr, yardRule } from "./site.ts";
 
 export interface WorldGround {
@@ -171,3 +173,33 @@ export function offWorldGround(need: { readonly w: number; readonly h: number },
     salt,
   };
 }
+
+/** What an outpost gate would hold were its land made now (`gateSeams`): its town's kind, its road, richness and seams. */
+export interface GateSeams {
+  /** Its town's kind as the land maker names it: the capital's is the metropolis. */
+  readonly kind: TownKind;
+  /** Whole road tiles from the capital's square to its gate along the quickest way (`townWays`); null where none joins them. */
+  readonly road: number | null;
+  readonly rich: SeamSize;
+  readonly tiles: readonly (readonly [DepositName, number])[];
+}
+
+/**
+ * What an outpost gate would hold were its land made now: its town's two things, at the richness of its road from the
+ * capital's square (`richAt`), measured on the world as it is. A land is made once, so what it holds is fixed then and a
+ * later road never moves it. The page's card and Leaf's land record both ask this, so they never disagree.
+ */
+export function gateSeams(w: World, site: Pick<Site, "node" | "town">): GateSeams {
+  const capital = w.towns.findIndex((t) => t.kind === "capital");
+  const made = capital < 0 ? null : (townWays(w, site.node)[capital] ?? null);
+  const road = made === null ? null : Math.round(made);
+  const town = w.towns[site.town]?.kind ?? "open";
+  const kind: TownKind = town === "capital" ? "metropolis" : town;
+  return { kind, road, rich: richAt(road), tiles: outpostSeams(kind) };
+}
+
+/** The rule an outpost gate's land is made under now (`gateSeams`, `outpostRule`). */
+export const gateRule = (w: World, site: Pick<Site, "node" | "town">): SiteRule => {
+  const at = gateSeams(w, site);
+  return outpostRule(at.kind, at.rich);
+};
