@@ -283,6 +283,7 @@ async function returnToYard(j: Journey): Promise<void> {
 
 async function post(j: Journey): Promise<void> {
   await j.press("Crab Post");
+  await j.until("the next shop on the town card", 'document.querySelector(".c-opening canvas")');
   await j.picture("post-map");
   const order = 'document.querySelector(".c-orders > summary")';
   await j.press("Order", order);
@@ -360,13 +361,20 @@ async function cartPay(j: Journey): Promise<void> {
 
 async function market(j: Journey): Promise<void> {
   const tabs = ".c-post button";
+  await j.until("a new shop on the delivery receipt", 'document.querySelector(".c-opening[role=status] canvas")');
   await j.press("Market", button("Market", tabs));
+  await j.until("the shop the letter opened", 'document.querySelector(".c-post")?.innerText.includes("Ice cream")');
   await j.until(
     "Guild Town stamp on the first page",
     'document.querySelector(".c-album [data-ink=colour] figcaption")?.innerText === "Guild Town" && document.querySelectorAll(".c-album [data-ink=colour]").length === 1',
   );
   await Bun.sleep(600);
   await j.picture("market-phone");
+  await j.press("Next shop", button("Next shop", tabs));
+  await j.until(
+    "the printer at the start of the street",
+    'document.querySelector(".c-post")?.innerText.includes("Print shop")',
+  );
   await j.press("Next shop", button("Next shop", tabs));
   await j.until("the bakery next to the printer", 'document.querySelector(".c-post")?.innerText.includes("Bakery")');
   await Bun.sleep(500);
@@ -375,6 +383,7 @@ async function market(j: Journey): Promise<void> {
   await j.until("back at the square", centre(button("Market", tabs)));
   await j.picture("post-return");
   await j.press("Market", button("Market", tabs));
+  await j.press("Next shop", button("Next shop", tabs));
   await j.until("the print shop", 'document.querySelector(".c-post")?.innerText.includes("Print shop")');
 }
 
@@ -1456,7 +1465,7 @@ const visits = {
       ],
       ["Ride the post from Guild Town to Saltby and match the seal", () => post(j)],
       ["Read the receipt for the first cart at Saltby", () => cartPay(j)],
-      ["Visit Saltby’s printer and bakery and see the stamp from Guild Town", () => market(j)],
+      ["Open Saltby’s ice cream shop with the letter and walk back past its printer and bakery", () => market(j)],
       ["Help all 8 keepers and hang the baker’s sign", () => keepers(j)],
       ["Back to the yard", () => returnToYard(j)],
       ["Change, take down and hang a sign at the depot", () => signs(j)],
@@ -1562,11 +1571,13 @@ if (import.meta.main) {
       throw Error("The neighbouring company did not send an invitation");
     // Only the post visit needs an incoming cart. Leave the other yards and their timetables alone.
     const receipt = part === "post" || (!part && !phone && !process.env.LEAF_JOURNEY_HOME);
-    await stage(base, "orders", receipt ? [{ cart: true }] : []);
+    const orders = await stage(base, "orders", receipt ? [{ cart: true }] : []);
     if (receipt) {
-      // A mature street for the eight counters. No staged earnings or signs.
+      // Leave the last shop one good short after the cart. The letter should open it.
+      if (!orders || typeof orders !== "object" || !("onArrival" in orders) || typeof orders.onArrival !== "number")
+        throw Error("No order staged for Market Street");
       const town = world.towns.findIndex((t) => t.name === "Saltby");
-      await stage(base, "world", [{ built: { town, sold: { glass: 21_870 } } }]);
+      await stage(base, "world", [{ built: { town, sold: { glass: 21_869 - orders.onArrival } } }]);
     }
     const purse = phone ? 1_000_000_000 : 25_000_000;
     await stage(base, "town", [{ coins: flights ? purse : tour ? 1_000 : 1_000_000 }]);

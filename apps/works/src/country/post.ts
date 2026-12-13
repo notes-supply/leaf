@@ -1,5 +1,5 @@
 import { POST, POST_RUNS, postBox, postPassenger, postTo } from "@sequoia-leaf/core";
-import { marksAt } from "@sequoia-leaf/core/keepers.ts";
+import { marksAt, nextShop, SHOPS } from "@sequoia-leaf/core/keepers.ts";
 import { isRecord } from "@sequoia-leaf/kit/net.ts";
 import type { Town, World } from "@sequoia-leaf/world";
 
@@ -57,18 +57,40 @@ export function boxesAt(town: Town) {
   });
 }
 
-export function postAt(world: World, town: Town, post: Post, board: Board | undefined, receipt = 0) {
+export interface PostReceipt {
+  readonly town: number;
+  readonly paid: number;
+  /** The total stamped by Leaf as this very letter was delivered. */
+  readonly marks: number;
+}
+
+export function postAt(
+  world: World,
+  town: Town,
+  post: Post,
+  board: Board | undefined,
+  last?: PostReceipt | null,
+  plots = 0,
+) {
   const place = world.towns.indexOf(town);
   const sent = post.sent[place] ?? 0;
   const n = sent + 1;
   const run = post.riding ?? (n <= POST_RUNS ? { from: place, n, to: postTo(place, n, world.towns.length) } : null);
   const dest = run && world.towns[run.to];
   const received = post.received[place] ?? 0;
+  const receipt = last?.town === place ? last : null;
+  const shown = marksAt(board, received);
+  const stamped = receipt?.marks ?? 0;
   return {
     sent,
-    receipt,
+    receipt: receipt?.paid ?? 0,
+    opened: receipt ? SHOPS.findIndex((s, i) => i < plots && s.at === stamped) : -1,
     received,
-    marks: marksAt(board, received),
+    place,
+    plots,
+    // Another delivery may have happened since, or the latest cart may still be missing from the board.
+    marks: Math.max(shown, stamped),
+    opening: shown < stamped ? null : nextShop(board, received, plots),
     route:
       !run || !dest
         ? null

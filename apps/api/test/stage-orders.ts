@@ -55,6 +55,7 @@ export const stageOrders = (asker: PlayerId, ops: readonly unknown[] = []) =>
     // Each member's share, as before the order opened to all.
     const shares = (first[saltby] ?? order).cap;
     let stone: { x: number; y: number } | null = null;
+    let onArrival = 0;
     const held = yield* claims.all;
     for (const [k, c] of held.entries()) {
       const [row] = yield* sql<{ state: string; rev: number }>`
@@ -68,6 +69,7 @@ export const stageOrders = (asker: PlayerId, ops: readonly unknown[] = []) =>
           Object.entries(shares).map(([name, n]) => [name, Math.floor(Number(n) * share)]),
         );
         const counted = Object.values(gave).reduce((a, b) => a + b, 0);
+        onArrival += counted;
         yield* sql`
           INSERT INTO town_gifts (town, n, player_id, given, counted, at)
           VALUES (${saltby}, ${order.n}, ${c.playerId}, ${JSON.stringify(gave)}, ${counted}, ${now})
@@ -110,6 +112,7 @@ export const stageOrders = (asker: PlayerId, ops: readonly unknown[] = []) =>
           const load = F.routeOf({ ...r, since: y.tick, phase: Math.max(0, F.oneWay(r.length) - 20) });
           load.carts = CARTS;
           for (let s = 0; s < 20; s++) F.push(load, 1, item);
+          onArrival += 20;
           F.push(load, ORDER, 0);
           return load;
         }
@@ -129,5 +132,5 @@ export const stageOrders = (asker: PlayerId, ops: readonly unknown[] = []) =>
       // Its postcard as a keep writes it, so everyone's map has its carts.
       yield* store.post(c.playerId, "works", row.rev + 1, JSON.stringify(F.postcard(y)), null);
     }
-    return { is: "staged", saltby, stone };
+    return { is: "staged", saltby, stone, onArrival };
   });

@@ -453,7 +453,7 @@ export const GameWorldHandlers = HttpApiBuilder.group(LeafApi, "gameWorld", (han
             if ("refused" in done)
               return yield* new PostRefused({ code: done.refused, message: POST_WHY[done.refused] });
             return HttpApiSchema.withHeaders({
-              body: { post: done.post, paid: done.paid },
+              body: done,
               headers: { [PURSE_HEADER]: yield* coins.balances(playerId) },
             });
           }),

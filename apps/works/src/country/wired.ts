@@ -130,7 +130,7 @@ import {
   unpick,
 } from "./pick.ts";
 import { postBoxes } from "./post-boxes.ts";
-import { boxesAt, marksAt, type Post, readPost, type Run } from "./post.ts";
+import { boxesAt, marksAt, type Post, type PostReceipt, readPost, type Run } from "./post.ts";
 import { drawRiders, foundersRiding, heardRides, ridersShown } from "./riders.ts";
 import { hearSigns, shelf } from "./signs.ts";
 import { siteLands } from "./site-lands.ts";
@@ -164,7 +164,7 @@ const on: {
   boards: readonly Board[];
   post: Post | null;
   postError: string | null;
-  receipt: number;
+  receipt: PostReceipt | null;
   stamp: number | null;
   market: number | null;
   shopCentre: Pt | null;
@@ -193,7 +193,7 @@ const on: {
   boards: [],
   post: null,
   postError: null,
-  receipt: 0,
+  receipt: null,
   stamp: null,
   market: null,
   shopCentre: null,
@@ -1067,7 +1067,8 @@ export async function openWorldUi(w: World, alone: () => void): Promise<void> {
           landed?.town === i
             ? { landing: { start: S.t, box: landed.box, dance: bells.size === POST.boxes.length } }
             : {};
-        return [t.id, { received, marks: marksAt(on.boards[i], received), ...landing }];
+        const stamped = on.receipt?.town === i ? on.receipt.marks : 0;
+        return [t.id, { received, marks: Math.max(stamped, marksAt(on.boards[i], received)), ...landing }];
       }),
     );
   }
@@ -1113,20 +1114,21 @@ export async function openWorldUi(w: World, alone: () => void): Promise<void> {
       draw();
       return;
     }
-    if (point) bells.add(box);
-    heardPost(post, point ? { town: to, box } : undefined);
     if (point) {
+      bells.add(box);
       const paid = isRecord(answer.body) && typeof answer.body.paid === "number" ? answer.body.paid : 0;
       if (paid > 0) {
+        const marks = isRecord(answer.body) && typeof answer.body.marks === "number" ? answer.body.marks : 0;
+        on.receipt = { town: to, paid, marks };
         coinsFrom(point, paid);
-        on.receipt = paid;
         if (n === 1 || n === POST.numbers.length) on.stamp = origin;
         if (bells.size === POST.boxes.length) sfx.fanfare();
         else sfx.coin();
       }
-      bells.clear();
-    } else if (post.riding) {
-      bells.clear();
+    }
+    heardPost(post, point ? { town: to, box } : undefined);
+    bells.clear();
+    if (!point && post.riding) {
       sfx.ding();
       follow(to);
     }
@@ -1478,7 +1480,7 @@ const waiting: { queue: Picked[]; housed: number | null } = { queue: [], housed:
 function pickCard(p: Picked): void {
   on.market = null;
   on.postError = null;
-  on.receipt = 0;
+  on.receipt = null;
   on.stamp = null;
   const [after = null, ...rest] = waiting.queue;
   const next = nextCard(on.picked, p, after);
