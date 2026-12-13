@@ -66,39 +66,52 @@ test("the second ground link waits for the first, and a restored card gets neith
   sc.close();
 });
 
-test("the CPU floor uncovers a deposit across a part boundary and keeps it after a clearing", () => {
-  const land = bareLand(32, 32, [[7, 11, "stone"]], [12, 18]);
-  const src = makeGround(land, true);
-  const tiles = new Uint8Array(land.w * land.h);
-  tiles[11 * land.w + 7] = 1;
-  // The changed sample at x=116 misses the part starting at x=128, but the stone reaches it.
-  src.lane = {
-    tiles,
-    ways: [],
-    path: tiles,
-    reached: true,
-    field: new Uint8Array([0]),
-    box: { x: 29, y: 45, w: 1, h: 1 },
-  };
+test("the CPU floor releases distant sheets and retains one part for a short reversal", () => {
   const sc = scope();
   const p = sure(Painter.open(document.createElement("canvas"), sc), "painter");
-  const floor = new MadeGround(src, p, true);
-  const view = { x: 128, y: 128, w: 120, h: 120 };
-  const forest = handsOf(1, () => false);
-  const stone = (draw: () => void): boolean => {
+  const src = makeGround(bareLand(64, 32, [], [12, 18]), true);
+  const floor = new MadeGround(src, p);
+  const hands = handsOf(1, () => true);
+  const part = 128 * 128 * 4;
+  const pan = (x: number) => {
     card.clear();
     p.begin(null);
-    draw();
+    floor.layFloor({ x, y: 0, w: 127, h: 127 }, hands);
     p.end();
-    const sheet = sure(card.copied[0], "fresh ground");
-    return card.drawn2d.some((d) => d.on === sheet.pic && d.call === "drawImage" && d.args[1] === 32);
+    return card.copied.length;
   };
-  expect(stone(() => floor.lay(view, forest))).toBe(false);
-  src.lane = null;
-  expect(stone(() => floor.lay(view, forest))).toBe(true);
-  expect(stone(() => floor.layClearing(view, land, 0, forest))).toBe(false);
-  const cleared = handsOf(1, () => true);
-  expect(stone(() => floor.lay(view, cleared))).toBe(true);
+  expect(pan(0)).toBe(1);
+  expect(pan(128)).toBe(1);
+  expect(pan(0)).toBe(0);
+  expect(pan(256)).toBe(1);
+  expect(p.memory.sheets).toBe(2 * part);
+  expect(pan(0)).toBe(1);
+  expect(pan(768)).toBe(1);
+  expect(p.memory.sheets).toBe(part);
+  floor.drop();
+  expect(p.memory.sheets).toBe(0);
+  sc.close();
+});
+
+test("a clearing keeps both floors only until the plot has cleared", () => {
+  const land = bareLand(32, 32, [], [12, 18]);
+  const sc = scope();
+  const p = sure(Painter.open(document.createElement("canvas"), sc), "painter");
+  const floor = new MadeGround(makeGround(land, true), p);
+  const view = { x: 128, y: 128, w: 120, h: 120 };
+  const clearing = handsOf(1, () => false, [0]);
+  p.begin(null);
+  floor.layFloor(view, clearing);
+  floor.layClearing(view, land, 0, clearing);
+  p.end();
+  expect(p.memory.sheets).toBe(2 * 128 * 128 * 4);
+  p.begin(null);
+  floor.layFloor(
+    view,
+    handsOf(1, () => true),
+  );
+  p.end();
+  expect(p.memory.sheets).toBe(128 * 128 * 4);
   floor.drop();
   sc.close();
 });

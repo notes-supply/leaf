@@ -6,18 +6,16 @@
 import type { Land, Plot } from "@sequoia-leaf/factory";
 import type { Layer, Painter, Sheet } from "@sequoia-leaf/kit/painter.ts";
 import { report } from "@sequoia-leaf/kit/report.ts";
-import { type Scope, scope } from "@sequoia-leaf/kit/scope.ts";
 import { makeCanvas } from "@sequoia-leaf/kit/util.ts";
-import { startWorker } from "@sequoia-leaf/kit/worker.ts";
 
 import { TILE } from "./art/belts.ts";
 import type { Ground } from "./art/ground.ts";
 import type { Box, Cleared } from "./ground-source.ts";
 import { type IBox, type Lane, laneMoved } from "./lane.ts";
 import type { Sign } from "./layout.ts";
-import { drawingFor, PIXEL_CAP } from "./resolution.ts";
+import { drawingFor } from "./resolution.ts";
 import { shapes } from "./shapes.ts";
-import { lap, spent } from "./spent.ts";
+import { lap } from "./spent.ts";
 import { YardFloor } from "./view/yard-ground.ts";
 
 // At one backing pixel per art pixel the kept floor and the dusk are ordinary whole sheets.
@@ -64,56 +62,6 @@ interface Part extends Box {
 /** How large a part of the ground made whole is, in art pixels: a view makes the few it shows as they come into it. */
 const PART = 128;
 
-// Opt in until prepared sheets are bounded to the view and its margin.
-const WIDE = typeof location !== "undefined" && new URLSearchParams(location.search).get("wide") === "worker";
-
-/**
- * One screen at one screen pixel per art pixel. Zoom follows the walker, often a little off centre
- * under the controls, so allow one part on each edge. Only spare work is bounded. A frame itself
- * always paints every missing part, wherever the player moved or pointed.
- */
-export function wideParts(view: Box, z: number, bounds: Box): Box[] {
-  const [x, y] = [view.x + view.w / 2, view.y + view.h / 2];
-  const width = view.w * z + 2 * PART;
-  const height = view.h * z + 2 * PART;
-  const factor = Math.min(1, Math.sqrt(PIXEL_CAP / (width * height)));
-  const [w, h] = [width * factor, height * factor];
-  // Fill the screen from the centre out in its own proportions, including its corners.
-  const far = (p: Box): number => Math.max(Math.abs(p.x + p.w / 2 - x) / w, Math.abs(p.y + p.h / 2 - y) / h);
-  return partsIn({ x: x - w / 2, y: y - h / 2, w, h }, bounds, PART)
-    .toSorted((a, b) => far(a) - far(b))
-    .slice(0, Math.floor(PIXEL_CAP / (PART * PART)));
-}
-
-interface Wider {
-  readonly scope: Scope;
-  readonly whose: string;
-  readonly ready: { box: Box; img: ImageData }[];
-}
-
-/** One job per opening on the CPU floor. A failed worker leaves the regular painter in charge. */
-function widerFloor(src: Ground, hands: Hands, parts: readonly Box[]): Wider | null {
-  if (!parts.length) return null;
-  const job: Wider = { scope: scope(), whose: hands.whose, ready: [] };
-  const stop = (): void => job.scope.close();
-  let next = 0;
-  const worker = startWorker(
-    "yard-floor",
-    job.scope,
-    (img) => {
-      const box = parts[next++];
-      if (!box || !(img instanceof ImageData) || img.width !== box.w || img.height !== box.h) return stop();
-      job.ready.push({ box, img });
-      if (next === parts.length) stop();
-    },
-    stop,
-  );
-  if (!worker) return null;
-  const { land, bounds, lane, sited } = src;
-  worker.send({ ground: { land, bounds, lane, sited }, cleared: land.plots.map((_, n) => hands.cleared(n)), parts });
-  return job;
-}
-
 /**
  * The yard's floor made on the CPU from its art (`Ground.painting`), a part at a time as it comes
  * into view, and over it what stands on it (`Ground.drawThings`). Its callers: the 2D painter, a card
@@ -127,34 +75,33 @@ export class MadeGround implements GroundOnCard {
   readonly #made = new Map<string, Map<string, Part>>();
   /** The lane the parts were made with: where it moves, the parts it touched are made again (`#laneNow`). */
   #lane: Lane | null = null;
-  /** Undefined before the first close view on the site, null once done or abandoned. */
-  #wide: Wider | null | undefined;
-  /** On a site staying on the CPU, keep the flowers and deposits with the floor, as the card does. */
-  readonly #together: boolean;
+  #ring: Box | null = null;
+  #paint: ReturnType<typeof makeCanvas> | null = null;
 
-  constructor(src: Ground, p: Painter, wide = false) {
+  constructor(src: Ground, p: Painter) {
     this.#src = src;
     this.#p = p;
-    this.#together = wide && src.sited;
   }
 
   /** The part of the ground a frame of `view` (the page's art pixels) reads (`readBy`), laid at the picture's corner. */
   lay(view: Box, hands: Hands): void {
-    if (spent.window && this.#together) spent.window.wide = true;
     this.layFloor(view, hands);
-    if (!this.#together) this.#src.drawThings(this.#p, readBy(view), hands.cleared);
+    this.#src.drawThings(this.#p, readBy(view), hands.cleared);
   }
 
-  /** Lay the sheets for this view. The temporary floor keeps the pictures above them separate. */
+  /** The floor alone a frame of `view` reads. */
   layFloor(view: Box, hands: Hands): void {
-    this.#lay(readBy(view), readBy(view), hands);
+    const box = readBy(view);
+    this.#trim(box, hands);
+    this.#lay(box, box, hands);
   }
 
   ahead(view: Box, hands: Hands, until: number): boolean {
-    if (!this.#aheadFloor(readBy(view), hands, until)) return false;
-    if (this.#together) return true;
+    const box = readBy(view);
+    this.#trim(box, hands);
+    if (!this.#aheadFloor(box, hands, until)) return false;
     // What stands on it a part at a time: a view's lying things and ferns, made in one call, took a frame of 170 ms.
-    for (const part of partsIn(readBy(view), this.#src.bounds))
+    for (const part of partsIn(box, this.#src.bounds))
       if (performance.now() > until || !this.#src.drawThings(NOWHERE, part, hands.cleared, until)) return false;
     return true;
   }
@@ -170,51 +117,45 @@ export class MadeGround implements GroundOnCard {
       .toSorted((p, q) => far(p) - far(q));
     for (const [k, p] of due.entries()) {
       if (k > 0 && performance.now() > until) return false;
-      parts.set(keyOf(p), this.#make(p, hands));
+      parts.set(keyOf(p), this.#make(p.x, p.y, b, hands));
     }
     return true;
   }
 
   /** The `n`th plot as it is once cleared, over the ground in view (the clearing's disc clips it). */
   layClearing(view: Box, land: Land, n: number, hands: Hands): void {
-    const cleared = handsOf(land.plots.length, (k) => k === n || hands.cleared(k));
-    // The opening disc lays bare ground. Keep it separate from the finished plot with its flowers.
-    const next = this.#together ? { ...cleared, whose: cleared.whose + "-" } : cleared;
+    const next = handsOf(land.plots.length, (k) => k === n || hands.cleared(k));
     for (const r of shapes(land)[n]?.rects ?? [])
-      this.#lay({ x: r.x * TILE, y: r.y * TILE, w: r.w * TILE, h: r.h * TILE }, readBy(view), next, true);
+      this.#lay({ x: r.x * TILE, y: r.y * TILE, w: r.w * TILE, h: r.h * TILE }, readBy(view), next);
   }
 
   drop(): void {
-    this.#wide?.scope.close();
-    this.#wide = undefined;
+    this.#ring = null;
+    this.#paint = null;
     // A Map goes on past what is deleted from it as it is walked.
     for (const whose of this.#made.keys()) this.#forget(whose);
   }
 
-  /** Only on a permanent CPU floor. Never wait for the worker: a zoom or pan may already have painted a part. */
-  wider(view: Box, z: number, hands: Hands, until: number): void {
-    if (!this.#together || this.#wide === null) return;
-    if (this.#wide === undefined) {
-      if (z <= 1 || hands.clearing.length) return;
-      const have = this.#partsFor(hands);
-      const parts = wideParts(view, z, this.#src.bounds).filter((p) => !have.has(keyOf(p)));
-      this.#wide = widerFloor(this.#src, hands, parts);
-      return;
-    }
-    const job = this.#wide;
-    if (job.whose !== hands.whose || z <= 1) {
-      job.scope.close();
-      this.#wide = null;
-      return;
-    }
-    const have = this.#partsFor(hands);
-    while (job.ready.length && performance.now() < until) {
-      const part = job.ready.shift();
-      if (!part) break;
-      const key = keyOf(part.box);
-      if (!have.has(key)) have.set(key, this.#make(part.box, hands, false, part.img));
-    }
-    if (job.scope.closed && !job.ready.length) this.#wide = null;
+  /** Keep just the last near view and one part past each edge. At the plan rungs we
+   * reuse that same near view on the way back in. Neither panning nor a clearing
+   * should leave a trail of sheets on the painter. */
+  #trim(view: Box, hands: Hands): void {
+    if (hands.clearing.length === 0 && (this.#made.size > 1 || !this.#made.has(hands.whose)))
+      for (const whose of this.#made.keys()) if (whose !== hands.whose) this.#forget(whose);
+    const b = this.#src.bounds;
+    const x = b.x + (Math.floor((view.x - b.x) / PART) - 1) * PART;
+    const y = b.y + (Math.floor((view.y - b.y) / PART) - 1) * PART;
+    const w = (Math.ceil((view.x + view.w - x) / PART) + 1) * PART;
+    const h = (Math.ceil((view.y + view.h - y) / PART) + 1) * PART;
+    const ring = this.#ring;
+    if (ring && x === ring.x && y === ring.y && w === ring.w && h === ring.h) return;
+    this.#ring = { x, y, w, h };
+    for (const parts of this.#made.values())
+      for (const [key, part] of parts)
+        if (!meets(part, this.#ring)) {
+          this.#p.drop(part.sheet);
+          parts.delete(key);
+        }
   }
 
   /** The parts made for one line of whose the land is, let go with their sheets: one emptied (the card lost) or no longer kept. */
@@ -225,7 +166,7 @@ export class MadeGround implements GroundOnCard {
   }
 
   /** Lays what of the ground lies in `box` and in `view`, at its place in `view`, each part made the first time it is wanted. */
-  #lay(box: Box, view: Box, hands: Hands, clearing = false): void {
+  #lay(box: Box, view: Box, hands: Hands): void {
     const b = this.#src.bounds;
     const x0 = Math.max(box.x, view.x, b.x);
     const y0 = Math.max(box.y, view.y, b.y);
@@ -235,9 +176,7 @@ export class MadeGround implements GroundOnCard {
     for (let y = b.y + Math.floor((y0 - b.y) / PART) * PART; y < y1; y += PART)
       for (let x = b.x + Math.floor((x0 - b.x) / PART) * PART; x < x1; x += PART) {
         const key = `${x},${y}`;
-        const part =
-          parts.get(key) ??
-          this.#make({ x, y, w: Math.min(PART, b.x + b.w - x), h: Math.min(PART, b.y + b.h - y) }, hands, clearing);
+        const part = parts.get(key) ?? this.#make(x, y, b, hands);
         parts.set(key, part);
         this.#from(part, box, view);
       }
@@ -253,21 +192,13 @@ export class MadeGround implements GroundOnCard {
       this.#p.from(part.sheet, x0 - part.x, y0 - part.y, x1 - x0, y1 - y0, x0 - view.x, y0 - view.y);
   }
 
-  #make(box: Box, hands: Hands, clearing = false, img?: ImageData): Part {
-    const { c, g } = makeCanvas(box.w, box.h);
-    if (img) g.putImageData(img, 0, 0);
-    else {
-      const painting = this.#src.painting(g, box, hands.cleared);
-      while (painting.next().done !== true);
-    }
-    if (this.#together && !clearing)
-      this.#src.drawThings(
-        {
-          part: (pic, sx, sy, w, h, x, y) => g.drawImage(pic, sx, sy, w, h, x, y, w, h),
-        },
-        box,
-        hands.cleared,
-      );
+  #make(x: number, y: number, b: Box, hands: Hands): Part {
+    const box = { x, y, w: Math.min(PART, b.x + b.w - x), h: Math.min(PART, b.y + b.h - y) };
+    // Sheet.put copies the pixels. Repaint the same scratch canvas on the next miss.
+    if (this.#paint?.c.width !== box.w || this.#paint.c.height !== box.h) this.#paint = makeCanvas(box.w, box.h);
+    const { c, g } = this.#paint;
+    const painting = this.#src.painting(g, box, hands.cleared);
+    while (painting.next().done !== true);
     const whose = hands.whose;
     const sheet = this.#p.sheet(box.w, box.h, () => this.#forget(whose));
     sheet.put(c, 0, 0);
@@ -278,17 +209,9 @@ export class MadeGround implements GroundOnCard {
   #laneNow(): void {
     const now = this.#src.lane;
     if (now === this.#lane) return;
-    const changed = laneMoved(this.#lane, now);
+    const moved = laneMoved(this.#lane, now);
     this.#lane = now;
-    if (changed === null) return;
-    if (this.#wide) {
-      this.#wide.scope.close();
-      this.#wide = null;
-    }
-    // A changed lane sample can uncover a deposit anywhere on its tile. Its picture extends
-    // one more tile past it, possibly across a part boundary.
-    const pad = this.#together ? 2 * TILE : 0;
-    const moved = { x: changed.x - pad, y: changed.y - pad, w: changed.w + pad * 2, h: changed.h + pad * 2 };
+    if (moved === null) return;
     for (const parts of this.#made.values())
       for (const [key, part] of parts)
         if (meets(part, moved)) {
@@ -676,7 +599,7 @@ export function madeFor(src: Ground, p: Painter): GroundOnCard {
   const card = p.webgl && fits && floorOn(p).onCpu === null;
   const had = made.get(src);
   if (had && had instanceof ShaderGround === card) return had;
-  const m = card ? new ShaderGround(src, p) : new MadeGround(src, p, WIDE);
+  const m = card ? new ShaderGround(src, p) : new MadeGround(src, p);
   made.set(src, m);
   return m;
 }
