@@ -7,12 +7,20 @@
  * the plot is cleared for good (`Yard.cleared`), and only then is it bought, with Coins, at its price
  * then (`plotRefusal`). Stopped, what was delivered to it is not given back.
  *
+ * With the order clerk (`autohand`) a yard may line up plots to clear after the one being cleared
+ * (`clearQueue`, `lineUp`): one begun by the queue, or with plots lined up after it, is handed over by the
+ * rules once it has all it wants, as the member's own press would hand it over, and the next lined up
+ * that can begin begins (`queueOn`), in the same tick, so a queue runs while its owner is away. Handing
+ * over costs nothing; the plots it handed over are bought by the page, with the member's own `buyPlot`,
+ * when they are next on it (`queueCleared`), so one that can begin only once a plot before it is owned
+ * waits until then.
+ *
  * Both copies of a yard clear alike, from the tables and the commands: nothing is drawn from the seed.
  */
 import { plotClearing, plotState } from "./build.ts";
 import { goodsIn } from "./kinds/say.ts";
 import { isFilled } from "./orders.ts";
-import { ALL_ITEMS, type Plot } from "./tables.ts";
+import { ALL_ITEMS, locked, type Plot } from "./tables.ts";
 import { KIT } from "./wire.ts";
 import { counts, type Yard } from "./yard.ts";
 
@@ -124,3 +132,87 @@ export const readyToBuy = (y: Yard, p: Plot): boolean => {
   const now = clearingState(y, p);
   return plotState(y, p).state === "for sale" && (now === "none" || now === "cleared");
 };
+
+/** The most plots a yard may line up to clear after the one being cleared. */
+export const QUEUE_MOST = 8;
+
+/**
+ * Why a yard may not line up these plots to clear after the one being cleared, or nothing if it may:
+ * each a plot of its land that still needs clearing and is not owned, not the one being cleared, none
+ * twice, at most `QUEUE_MOST`. None at all empties the queue.
+ */
+export function lineUpRefusal(y: Yard, plots: readonly Plot[]): string | null {
+  if (plots.length > QUEUE_MOST) return `You may line up ${QUEUE_MOST} clearings at most`;
+  if (new Set(plots).size !== plots.length) return "A plot is lined up twice";
+  for (const p of plots) {
+    const now = clearingState(y, p);
+    if (now === "none") return `${nameOf(y, p)} needs no clearing`;
+    if (now === "cleared") return `${nameOf(y, p)} is cleared already`;
+    if (now === "clearing") return `You are clearing ${nameOf(y, p)} already`;
+    if (plotState(y, p).state === "owned") return "You already own that plot";
+  }
+  return null;
+}
+
+/** Lines up plots to clear, in order (`lineUpRefusal` first), and begins the first of them that can begin, if none is being cleared. */
+export function lineUp(y: Yard, plots: readonly Plot[]): void {
+  y.clearQueue = [...plots];
+  if (!y.clearing) beginNext(y);
+}
+
+/** What the queue needs unlocked: the order clerk. */
+const CLERK = { autohand: true } as const;
+
+/**
+ * The queue goes on, for a yard with the order clerk, each tick: the clearing being done, begun by the
+ * queue or with plots lined up after it, once it has all it wants is handed over (`queueHandsOver`).
+ * Asks without making anything, as everything a tick calls does: the clerk by the yard's own unlock.
+ */
+export function queueOn(y: Yard): void {
+  const c = y.clearing;
+  if (!c || !y.open.autohand || (c.queued !== true && y.clearQueue.length === 0) || !isFilled(c.want, c.filled)) return;
+  queueHandsOver(y);
+}
+
+/** The clearing being done is handed over as `handClearing` hands it over, its plot kept for the page to buy (`queueCleared`), and the next lined up that can begin begins. */
+function queueHandsOver(y: Yard): void {
+  const c = y.clearing;
+  if (!c) return;
+  y.cleared.push(c.plot);
+  y.queueCleared.push(c.plot);
+  y.clearing = null;
+  beginNext(y);
+}
+
+/** After a plot is bought: with none being cleared, the next lined up that can begin now (one that waited for that plot) begins. */
+export function queueAfterBuying(y: Yard): void {
+  if (y.clearing === null && y.clearQueue.length > 0 && locked(y.open, CLERK) === null) beginNext(y);
+}
+
+/**
+ * Begins the first plot lined up that can begin now (`clearRefusal`), named by the count of starts as one
+ * taken on with no command is: one cleared, owned or needing no clearing since is let go; one that cannot
+ * begin yet (a plot before it not owned) waits in its place.
+ */
+function beginNext(y: Yard): void {
+  y.clearQueue = y.clearQueue.filter((p) => clearingState(y, p) === "to clear" && plotState(y, p).state !== "owned");
+  for (const p of y.clearQueue) {
+    if (clearRefusal(y, p) !== null || !takeClearing(y, p, "")) continue;
+    const c = y.clearing;
+    if (c) y.clearing = { ...c, queued: true };
+    y.clearQueue = y.clearQueue.filter((q) => q !== p);
+    return;
+  }
+}
+
+/** Whether a yard keeps a clearing queue: plots lined up, one begun by the queue, or plots it handed over unbought. */
+export const keepsQueue = (y: Yard): boolean =>
+  y.clearQueue.length > 0 || y.queueCleared.length > 0 || y.clearing?.queued === true;
+
+/**
+ * A yard's plots as its owner lined them up to clear, for its hand (`hand.ts`): those the queue handed over
+ * and not bought, the one being cleared, and those waiting, in that order, which a tick of the queue moves
+ * between and never reorders; null for a yard with no queue.
+ */
+export const linedUp = (y: Yard): Plot[] | null =>
+  keepsQueue(y) ? [...y.queueCleared, ...(y.clearing ? [y.clearing.plot] : []), ...y.clearQueue] : null;

@@ -351,8 +351,17 @@ export interface Yard {
     /** What it asks for, as the table had it when it was begun: a later change to the table does not touch it. */
     readonly want: Counts;
     readonly filled: Counts;
+    /** Begun by the queue (`clearQueue`): handed over by the rules once it has all it wants. */
+    readonly queued?: true;
   } | null;
   cleared: Plot[];
+  /**
+   * The plots lined up to be cleared after the one being cleared, in order (`clearing.ts`, with the order
+   * clerk); and those the queue handed over that are not bought yet, which the page buys with the
+   * member's own `buyPlot` when they are next on it.
+   */
+  clearQueue: Plot[];
+  queueCleared: Plot[];
   /**
    * How many clearings the yard has taken on, ever: a start with no command id is named by it
    * (`start` above), so that it too has a name no other start of the yard has.

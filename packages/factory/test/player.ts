@@ -316,6 +316,8 @@ export class Player {
         const r = this.r();
         if (r < 0.7) return buying(y, plot);
         if (r < 0.85) return { do: "clearPlot", plot };
+        // Now and then (`every`, with the order clerk) lined up to clear, from the draws already made.
+        if (this.every && y.open.autohand && r < 0.88) return { do: "clearQueue", plots: r < 0.87 ? [plot] : [] };
         // The clearing being done, as the player saw it; now and then one stopped since, or one when there is none.
         const c = y.clearing;
         const start = c && !(r >= 0.95 && r < 0.97) ? c.start : "#0";

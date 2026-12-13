@@ -9,7 +9,8 @@
 import { build, isDir, plotClearing, refusal } from "./build.ts";
 import { fromBase64, toBase64 } from "./bytes.ts";
 import { keptOnto, type KeptPiece, keptPieces, packKept, unpackCells } from "./cells.ts";
-import { clearRefusal, isStart } from "./clearing.ts";
+import { clearingState, clearRefusal, isStart } from "./clearing.ts";
+export { keepsQueue } from "./clearing.ts";
 import { chargeOf, keptCharge } from "./clocks.ts";
 import { tally, untally } from "./counted.ts";
 import { isLandId, type KeptLand, keptLandOf, keptOn, type Lands, piecesOn, tileOn } from "./keptland.ts";
@@ -17,7 +18,19 @@ import { type Land, plotName, plotNamed } from "./land.ts";
 import { keptNames, knownHere, regraded } from "./named.ts";
 import { emptyPlace, emptyYard } from "./newyard.ts";
 import { outpostOf, standHouse } from "./outposts.ts";
-import { ALL_ITEMS, type Goal, highest, HOLDS, isKind, MILLI, NONE, price, REGRADED, SPANS } from "./tables.ts";
+import {
+  ALL_ITEMS,
+  type Goal,
+  highest,
+  HOLDS,
+  isKind,
+  MILLI,
+  NONE,
+  type Plot,
+  price,
+  REGRADED,
+  SPANS,
+} from "./tables.ts";
 import { counts, earn, reserve, type Yard } from "./yard.ts";
 
 type Rec = Record<string, unknown>;
@@ -30,19 +43,42 @@ const OUTPOSTS_MOST = 16;
 /** The highest site number an outpost is kept under. */
 const SITE_MOST = 0xffffffff;
 
-/** The plot being cleared, its name, what it asks for and what it has been given; the plots cleared, by name; and how many clearings were begun: nothing for a yard that has begun none. */
+/**
+ * The plot being cleared, its name, what it asks for and what it has been given, and whether the queue
+ * began it; the plots cleared, by name; how many clearings were begun; and the plots lined up to clear and
+ * those the queue handed over unbought, by name (`clearing.ts`): nothing for a yard that has begun none.
+ */
 export function keptClearing(y: Yard): {
-  clearing?: { plot: string; start: string; want: Record<string, number>; filled: Record<string, number> };
+  clearing?: {
+    plot: string;
+    start: string;
+    want: Record<string, number>;
+    filled: Record<string, number>;
+    queued?: true;
+  };
   cleared?: string[];
   begun?: number;
+  clearQueue?: string[];
+  queueCleared?: string[];
 } {
   const c = y.clearing;
+  const named = (plots: readonly Plot[]): string[] => plots.map((p) => plotName(y.land, p));
   return {
     ...(c
-      ? { clearing: { plot: plotName(y.land, c.plot), start: c.start, want: tally(c.want), filled: tally(c.filled) } }
+      ? {
+          clearing: {
+            plot: plotName(y.land, c.plot),
+            start: c.start,
+            want: tally(c.want),
+            filled: tally(c.filled),
+            ...(c.queued ? { queued: true as const } : {}),
+          },
+        }
       : {}),
-    ...(y.cleared.length > 0 ? { cleared: y.cleared.map((p) => plotName(y.land, p)) } : {}),
+    ...(y.cleared.length > 0 ? { cleared: named(y.cleared) } : {}),
     ...(y.begun > 0 ? { begun: y.begun } : {}),
+    ...(y.clearQueue.length > 0 ? { clearQueue: named(y.clearQueue) } : {}),
+    ...(y.queueCleared.length > 0 ? { queueCleared: named(y.queueCleared) } : {}),
   };
 }
 
@@ -137,6 +173,18 @@ export function landOnto(y: Yard, raw: Rec, on: KeptLand): void {
   clearedOnto(y, raw.cleared);
   y.begun = whole(raw.begun, 1e9) ?? 0;
   y.clearing = isRec(raw.clearing) ? clearingOf(y, raw.clearing) : null;
+  y.clearQueue = plotsOnto(y, raw.clearQueue, (p) => clearingState(y, p) === "to clear");
+  y.queueCleared = plotsOnto(y, raw.queueCleared, (p) => y.cleared.includes(p) && !y.plots.includes(p));
+}
+
+/** Plots kept by name, each the land has and `still` holds for, once, no more than the land has; anything else kept is let go. */
+function plotsOnto(y: Yard, kept: unknown, still: (p: Plot) => boolean): Plot[] {
+  const plots: Plot[] = [];
+  for (const name of Array.isArray(kept) ? kept.slice(0, y.land.plots.length) : []) {
+    const p = plotNamed(y.land, name);
+    if (p !== null && still(p) && !plots.includes(p)) plots.push(p);
+  }
+  return plots;
 }
 
 /** Puts back the plots cleared, each the land has with a clearing, once; anything else kept is let go. */
@@ -160,7 +208,7 @@ function clearingOf(y: Yard, kept: Record<string, unknown>): Yard["clearing"] {
   const given = untally(kept.filled, 1e6);
   const filled = counts();
   for (const k of ALL_ITEMS) filled[k] = Math.min(given[k] ?? 0, want[k] ?? 0);
-  return { plot: p, start, want, filled };
+  return { plot: p, start, want, filled, ...(kept.queued === true ? { queued: true as const } : {}) };
 }
 
 /**

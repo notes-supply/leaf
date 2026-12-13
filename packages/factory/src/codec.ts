@@ -43,7 +43,16 @@ import {
   type Lands,
   piecesOn,
 } from "./keptland.ts";
-import { felledTiles, keptClearing, keptOutposts, landOnto, outpostsOnto, roomFor, stand } from "./keptplace.ts";
+import {
+  felledTiles,
+  keepsQueue,
+  keptClearing,
+  keptOutposts,
+  landOnto,
+  outpostsOnto,
+  roomFor,
+  stand,
+} from "./keptplace.ts";
 import { LAND, type Land, plotName, plotNamed, plotPrice, XY_MOST } from "./land.ts";
 import { anyLaunches, keptLaunches, launchesOnto } from "./launches.ts";
 import {
@@ -231,8 +240,15 @@ export const TOWN_BUILT = 28;
  * newer Leaf's. Every other state is kept as before. The newest version this Leaf writes and reads.
  */
 export const SHARES_KEPT = 29;
+/**
+ * 30: a player with a clearing queue (`clearing.ts`): plots lined up to clear, a clearing the queue began, or plots it
+ * handed over that are not bought yet, in the home or an outpost (`keepsQueue`), kept as version 29 keeps a state. A
+ * Leaf of version 29 would let the queue go, and a clearing it began would wait to be handed over by hand; it leaves
+ * this state as a newer Leaf's. Every other state is kept as before. The newest version this Leaf writes and reads.
+ */
+export const QUEUED = 30;
 /** Whether a state is kept as version 27 keeps one: its stores of power in thousandths (`CLOCKED`, `TOWN_BUILT`, `SHARES_KEPT`). */
-const inThousandths = (v: unknown): boolean => v === CLOCKED || v === TOWN_BUILT || v === SHARES_KEPT;
+const inThousandths = (v: unknown): boolean => v === CLOCKED || v === TOWN_BUILT || v === SHARES_KEPT || v === QUEUED;
 /** The highest grade a Leaf of version 12 builds: a yard keeping one past it is kept as `FOURTH`. */
 const GRADE_AT_12 = 3;
 /** 10: a kind past 15 kept anywhere. It still reads; nothing keeps a yard as it now. */
@@ -293,11 +309,20 @@ export interface Keep {
  */
 export function encode(y: Yard, keep: Keep = {}): string {
   const pieces = keptPieces(y);
-  const shared = needsShares(y);
+  const queued = keepsQueue(y) || y.outposts.some(keepsQueue);
+  const shared = queued || needsShares(y);
   const built = y.built.length > 0;
   const clocked = shared || built || needsClocks(y);
   const rec = record(y, keep, pieces, clocked);
-  const v = shared ? SHARES_KEPT : built ? TOWN_BUILT : clocked ? CLOCKED : versionFor(y, rec, pieces);
+  const v = queued
+    ? QUEUED
+    : shared
+      ? SHARES_KEPT
+      : built
+        ? TOWN_BUILT
+        : clocked
+          ? CLOCKED
+          : versionFor(y, rec, pieces);
   return JSON.stringify({ v, ...rec });
 }
 
@@ -525,6 +550,7 @@ function firstPiece(v: unknown): KeptPiece | null {
 
 /** The versions this one reads as its own. */
 const READS: ReadonlySet<unknown> = new Set([
+  QUEUED,
   SHARES_KEPT,
   TOWN_BUILT,
   CLOCKED,

@@ -90,6 +90,8 @@ export function emptyPlace(land: Land): YardPlace {
     plots: ownedFirst(land),
     clearing: null,
     cleared: [],
+    clearQueue: [],
+    queueCleared: [],
     begun: 0,
     felled: new Uint8Array(land.trees.length),
     site: null,

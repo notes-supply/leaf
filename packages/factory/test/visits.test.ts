@@ -176,6 +176,8 @@ describe("what a visitor is told", () => {
                   y: Math.floor(splitAt / y.land.w),
                 },
               ];
+        // The clearing queue emptied where the yard may line clearings up (drawing nothing, so play goes as before).
+        const linedUp = batch % 20 === 13 && y.open.autohand ? [{ do: "clearQueue", plots: [] }] : [];
         // A belt line with something on it cleared.
         const riding =
           batch % 20 === 17 ? y.item.findIndex((n, i) => n !== F.NONE && F.carries(y.kind[i] ?? F.NONE)) : -1;
@@ -225,6 +227,7 @@ describe("what a visitor is told", () => {
             ...sized,
             ...cleared,
             ...shared,
+            ...linedUp,
             ...clocked,
             ...raised,
             ...sent,

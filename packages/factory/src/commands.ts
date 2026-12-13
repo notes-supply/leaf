@@ -24,7 +24,16 @@ import {
   tipOut,
   turn,
 } from "./build.ts";
-import { clearRefusal, handClearing, stopClearing, takeClearing } from "./clearing.ts";
+import {
+  clearRefusal,
+  handClearing,
+  lineUp,
+  lineUpRefusal,
+  QUEUE_MOST,
+  queueAfterBuying,
+  stopClearing,
+  takeClearing,
+} from "./clearing.ts";
 import { CLEAR_LINE } from "./clearline.ts";
 import {
   asClock,
@@ -168,6 +177,8 @@ interface Carries extends SorterCarries, CrateCarries, PrintCarries, TrackCarrie
    */
   clearPlot: { readonly plot: string };
   handClearing: { readonly plot: string; readonly start: string };
+  /** The plots to clear after the one being cleared, in order, with the order clerk (`clearing.ts`): none empties the queue. */
+  clearQueue: { readonly plots: readonly string[] };
   stopClearing: { readonly plot: string; readonly start: string };
   /** Any tile of the redwood, and the price the player was shown. */
   fell: At & { readonly price: number };
@@ -492,6 +503,8 @@ export const COMMANDS: { readonly [D in Name]: Spec<D> } = {
       onPlot(y, a.plot, no, (p) => {
         const did = buyPlot(y, p, a.price, coins);
         if (!did.ok) return no(did.why);
+        // A plot lined up to clear that waited for this one may begin now.
+        queueAfterBuying(y);
         return done(priced(y, did.cost, REASON.buyPlot), [
           { kind: LOGGED.worksPlot, data: { plot: a.plot, price: did.cost } },
         ]);
@@ -503,6 +516,20 @@ export const COMMANDS: { readonly [D in Name]: Spec<D> } = {
     write: (a) => ({ plot: a.plot }),
     act: (y, a, _coins, no, id) =>
       onPlot(y, a.plot, no, (p) => doneUnless(clearRefusal(y, p), no, () => takeClearing(y, p, id))),
+  },
+  clearQueue: {
+    refused: "cannot_queue_clearing",
+    lock: needs({ autohand: true }),
+    read: (v) =>
+      Array.isArray(v.plots) && v.plots.length <= QUEUE_MOST && v.plots.every(isPlotId)
+        ? { do: "clearQueue", plots: v.plots.filter(isPlotId) }
+        : null,
+    write: (a) => ({ plots: a.plots }),
+    act: (y, a, _coins, no) => {
+      const plots = a.plots.map((id) => plotNamed(y.land, id)).filter((p) => p !== null);
+      if (plots.length !== a.plots.length) return no("There is no such plot");
+      return doneUnless(lineUpRefusal(y, plots), no, () => lineUp(y, plots));
+    },
   },
   handClearing: {
     refused: "not_cleared",

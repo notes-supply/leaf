@@ -110,6 +110,8 @@ describe("what the page writes for an act", () => {
     { do: "wayIn", way: 0, on: false, x: 6, y: 7 },
     { do: "shares", each: [1, 5, 0], spill: true, x: 6, y: 7 },
     { do: "shares", each: null, spill: false, x: 6, y: 7 },
+    { do: "clearQueue", plots: ["workings", "ridge"] },
+    { do: "clearQueue", plots: [] },
     { do: "mouth", dir: 0, open: true, x: 6, y: 7 },
     { do: "mouth", dir: 3, open: false, x: 6, y: 7 },
     { do: "buyPlot", plot: "meadow", price: 300 },

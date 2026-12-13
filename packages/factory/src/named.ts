@@ -98,7 +98,9 @@ function recordNames(raw: Rec, goals: Set<string>, things: Set<string>, plots: S
     clearing.filled,
   ];
   for (const c of counted) for (const name of countNames(c)) things.add(name);
-  for (const id of [...list(raw.plots), ...list(raw.cleared), clearing.plot]) if (typeof id === "string") plots.add(id);
+  const queued = [...list(raw.clearQueue), ...list(raw.queueCleared)];
+  for (const id of [...list(raw.plots), ...list(raw.cleared), clearing.plot, ...queued])
+    if (typeof id === "string") plots.add(id);
 }
 
 /** The things a kept piece holds, carries, makes or is told to make, by number. */
