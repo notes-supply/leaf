@@ -766,6 +766,8 @@ export async function openWorldUi(w: World, rebound: () => void, alone: () => vo
   // Another yard of yours built on (`outposts/building.ts`): laid on its site, its gate told, and the view on it.
   buildingHooks.placed = () => {
     placeYard(w);
+    // The camera bounds are relative to the yard we just switched away from.
+    on.rebound();
     const site = S.site ?? on.claims.mine;
     if (site !== null) seeYard(site);
     draw();

@@ -2,7 +2,30 @@ import { expect, test } from "bun:test";
 
 import { FrameTally } from "@sequoia-leaf/kit/frame-report.ts";
 
-import { WorksWindow } from "./spent.ts";
+import { OpeningGap, WorksWindow } from "./spent.ts";
+
+test("a late opening callback that starts resting does not label the preceding gap as a rest", () => {
+  const gap = new OpeningGap();
+  gap.frame(100, undefined, false, false, false);
+  gap.timers = 44;
+  gap.frame(2690, { at: 100, parts: { floor: 363 } }, true, false, false);
+  expect(gap.longest).toBe(2590);
+  expect(gap.parts).toBe("after 2227, floor 363, full blur, timers 44");
+});
+
+test("only the longest gap keeps its own visibility, pace and timer count", () => {
+  const gap = new OpeningGap();
+  gap.frame(0, undefined, true, false, false);
+  gap.timers = 8;
+  gap.hidden = true;
+  gap.frame(600, undefined, false, false, true);
+  expect(gap.parts).toBe("rest hidden, timers 8");
+  gap.frame(1300, undefined, false, false, true);
+  gap.blurred = true;
+  gap.timers = 5;
+  gap.frame(1600, undefined, false, false, true);
+  expect(gap.parts).toBe("full focused, timers 0");
+});
 
 test("switching to canvas drops the pending WebGL window and starts outside the trial", () => {
   const tally = new FrameTally();

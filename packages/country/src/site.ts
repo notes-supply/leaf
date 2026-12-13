@@ -280,8 +280,42 @@ export type HomeParts = LandParts & { readonly owns: number };
 export function landParts(g: SiteGround, rule: SiteRule): HomeParts {
   if (rule.home === null) return { ...outpostParts(g, rule), owns: 1 };
   const { built } = rule.home;
-  if (built === null || built.fresh) return { ...grownParts(g, rule, built), owns: 1 };
-  return relaidParts(g, rule, built);
+  const parts =
+    built === null || built.fresh ? { ...grownParts(g, rule, built), owns: 1 } : relaidParts(g, rule, built);
+  plotEveryTile(g, parts);
+  return parts;
+}
+
+/**
+ * Every dry tile inside a home's outline on no plot, in pieces, joins the plot it meets most (12-13: a member's home
+ * outline claimed ground no plot held, which the page called off the map): a natural plot for sale first, then one the
+ * yard could buy next (`area` kept, so its price reads the same), then its own. A piece meeting no plot is left: no
+ * land maker lays one.
+ */
+function plotEveryTile(g: SiteGround, parts: HomeParts): void {
+  const { plot, water, plots, owns } = parts;
+  const loose = (i: number): boolean => g.inside[i] === 1 && plot[i] === NONE && water[i] !== 1;
+  const rank = (q: number): number => (q < owns ? 2 : plots[q]?.area === undefined ? 0 : 1);
+  const near4 = new Int32Array(4);
+  const seen = new Uint8Array(g.w * g.h);
+  for (let i = 0; i < g.w * g.h; i++) {
+    if (seen[i] === 1 || !loose(i)) continue;
+    seen[i] = 1;
+    const piece = [i];
+    const met = new Map<number, number>();
+    for (let k = 0; k < piece.length; k++)
+      for (const j of besideOf(piece[k] ?? 0, g.w, g.h, near4)) {
+        if (j < 0) continue;
+        if (loose(j)) {
+          if (seen[j] === 0) {
+            seen[j] = 1;
+            piece.push(j);
+          }
+        } else if (plot[j] !== NONE) met.set(plot[j] ?? NONE, (met.get(plot[j] ?? NONE) ?? 0) + 1);
+      }
+    const to = [...met].toSorted((a, z) => rank(a[0]) - rank(z[0]) || z[1] - a[1] || a[0] - z[0])[0]?.[0];
+    if (to !== undefined) for (const t of piece) plot[t] = to;
+  }
 }
 
 /** The id a plot a yard owned before the world carries on under on its land laid again: kept apart from the guild's. */

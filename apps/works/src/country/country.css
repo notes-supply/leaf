@@ -423,3 +423,20 @@ body.on-map.c-picking #power * {
     padding: var(--k-group-gap) 0 calc(var(--k-group-gap) + var(--fade));
   }
 }
+
+.dock-shade {
+  z-index: 94;
+}
+.dock-choice {
+  width: min(calc(var(--u) * 208), 100%);
+  max-height: calc(100dvh - 2 * var(--k-gutter));
+  min-width: 0;
+}
+.dock-choice > .k-scroll > button {
+  line-height: 1.2;
+  padding-block: var(--k-label-gap);
+  flex: none;
+  white-space: normal;
+  height: auto;
+  min-height: calc(var(--u) * 18);
+}

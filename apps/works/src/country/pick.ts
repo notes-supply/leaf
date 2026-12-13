@@ -41,15 +41,15 @@ export interface PickTown {
 
 /**
  * Another yard of yours a loading dock can be joined to: its site's number (none: your home) and site, its name ("Home",
- * "Outpost in Stonehill"), the road between the two yards in tiles (none where Leaf told none), and the cart dock a route
- * would join there (its tile in that yard), or why there is none ("Build a cart dock there first").
+ * "Outpost in Stonehill"), the road between the two yards in tiles (none where Leaf told none), and the cart docks there
+ * (their tiles in that yard), or why there is none ("Build a cart dock there first").
  */
 export interface PickYard {
   readonly site: number | null;
   readonly where: Site;
   readonly name: string;
   readonly length: number | null;
-  readonly drop: Pt | null;
+  readonly docks: readonly number[];
   readonly why: string | null;
 }
 

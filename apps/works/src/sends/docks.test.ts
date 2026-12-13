@@ -39,7 +39,7 @@ test("each town says what it builds with, where Leaf told it, as many of each", 
   ]);
 });
 
-test("a dock joins your other yards: each at its first cart dock free, by the road Leaf told, or why not", () => {
+test("a dock joins your other yards: each with its cart docks, by the road Leaf told, or why not", () => {
   const world = readWorld(
     readFileSync(fileURLToPath(import.meta.resolve("@sequoia-leaf/world/data/world.json")), "utf8"),
   );
@@ -60,14 +60,15 @@ test("a dock joins your other yards: each at its first cart dock free, by the ro
         where: gate,
         name: expect.any(String),
         length: 900,
-        drop: null,
+        docks: [],
         why: "Build a cart dock there first",
       },
     ],
     refused: null,
   });
   must(y, { do: "build", kind: "cartdock", x: 30, y: 18, dir: 0, site: gate.id });
-  expect(joinsOf(dx + 4, dy).yards[0]?.drop).toEqual({ x: 30, y: 18 });
+  must(y, { do: "build", kind: "cartdock", x: 30, y: 20, dir: 0, site: gate.id });
+  expect(joinsOf(dx + 4, dy).yards[0]?.docks).toEqual([18 * LAND.w + 30, 20 * LAND.w + 30]);
   // Not a loading dock: why, for every yard.
   expect(joinsOf(dx + 8, dy).refused).toBe("There is no loading dock there.");
 });

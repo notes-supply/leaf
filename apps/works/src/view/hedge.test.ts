@@ -3,7 +3,8 @@ import { describe, expect, test } from "bun:test";
 import { LAND } from "@sequoia-leaf/factory";
 import { SIZE } from "@sequoia-leaf/world";
 
-import { countryRow, placeBushes, PLACED, squareBytes, YardBushes } from "./hedge.ts";
+import { pack } from "../art/ground.ts";
+import { countryRow, paintHedge, placeBushes, PLACED, squareBytes } from "./hedge.ts";
 
 /** Two sites with two tiles of open grass between them, open grass round both. */
 const sites = new Uint8Array(SIZE * SIZE);
@@ -41,12 +42,10 @@ test("the next part reads changed ownership and the current lane, even with the 
   const a = LAND.plots[0];
   if (!a) throw Error("No first plot");
   const count = (lane?: Uint8Array): number => {
-    const row = new YardBushes(LAND, cleared, lane);
-    let painted = 0;
-    const edge = (a.x + a.w) * 16;
-    for (let y = a.y * 16 + 32; y < (a.y + a.h) * 16 - 32; y++)
-      for (let x = edge - 16; x < edge + 48; x++) if (row.over(x, y, 0) !== 0) painted++;
-    return painted;
+    const box = { x: (a.x + a.w) * 16 - 16, y: a.y * 16 + 32, w: 64, h: a.h * 16 - 64 };
+    const px = new Uint32Array(box.w * box.h);
+    paintHedge(LAND, cleared, lane, box, px, pack);
+    return px.filter((p) => p !== 0).length;
   };
   const first = count();
   expect(first).toBeGreaterThan(0);
@@ -56,4 +55,22 @@ test("the next part reads changed ownership and the current lane, even with the 
   expect(count()).toBe(0);
   owned.delete(1);
   expect(count()).toBe(first);
+});
+
+test("painting adjacent parts preserves the order of the crowns and shadows across their edge", () => {
+  const plot = LAND.plots[0];
+  if (!plot) throw Error("No first plot");
+  const x = (plot.x + plot.w) * 16 - 16;
+  const y = plot.y * 16;
+  const w = 64;
+  const paint = (offset: number, h: number) => {
+    const px = new Uint32Array(w * h).fill(0xffafdebe);
+    paintHedge(LAND, (n) => n === 0, undefined, { x, y: y + offset, w, h }, px, pack);
+    return px;
+  };
+  const full = paint(0, 128);
+  const cut = 53;
+  expect(full.subarray((cut - 1) * w, (cut + 1) * w).some((p) => p !== 0xffafdebe)).toBe(true);
+  expect(paint(0, cut)).toEqual(full.subarray(0, cut * w));
+  expect(paint(cut, 128 - cut)).toEqual(full.subarray(cut * w));
 });
