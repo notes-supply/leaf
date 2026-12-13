@@ -46,10 +46,14 @@ const scenes: Record<string, Scene> = {
   input: {
     page: "tour",
     stage: "input",
-    open: () => {
-      const { x, y } = near(-5, 2);
-      return `works.zoom(8); works.look(${x + 1}, ${y - 1}); works.pick("breaker", 0); works.aim(${x}, ${y})`;
-    },
+    open: () => `
+      const {x, y} = works.where("breaker")[0];
+      works.zoom(8);
+      works.look(x + 1, y + 1);
+      works.pick("breaker", 0);
+      works.aim(x, y + 3);
+      if (works.state().aim?.why !== null) throw Error(JSON.stringify(works.state().aim));
+    `,
     visible: canvas,
   },
   home: { page: "tour", stage: "hall", open: () => "works.homeOffer()", visible: ".here-card" },
@@ -120,6 +124,7 @@ async function prepare(base: string, fixture: Scene["stage"] = "mid"): Promise<{
         : staged(fixture === "orders" ? "study" : fixture);
   await stage(base, "works", [{ text: F.encode(yard) }]);
   const home = await placeHome(base, world, yard);
+  if (fixture === "input") await stage(base, "town", [{ coins: 10_000 }]);
   if (gates) {
     await stage(base, "town", [{ coins: 1_000_000 }]);
     const target = freeGates(world, new Set(), home)[0];
