@@ -18,6 +18,20 @@ import {
 } from "./zoom.ts";
 
 describe("the country's one ladder", () => {
+  test("a closing frame smaller than its controls still has a finite, positive last step", () => {
+    for (const [width, height] of [
+      [-60, 900],
+      [1600, -130],
+      [0, 0],
+      [1, 1],
+      [1e9, 1e9],
+    ] as const) {
+      const px = mapFar(width, height);
+      expect(px.at(-1)).toBe(Math.max(1, Math.min(width, height)) / SIZE);
+      expect(px.every((v, i) => v > 0 && v < (px[i - 1] ?? Infinity))).toBe(true);
+    }
+  });
+
   const far = mapFar(1600, 940);
   const rests = countryRests(far, 8);
 
