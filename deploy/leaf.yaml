@@ -35,6 +35,10 @@ spec:
         - name: leaf
           image: leaf
           env:
+            # Bun 1.4.5 can leave the shared markers with a sleeping worker
+            # (oven-sh/bun#49314). Give concurrent marking a finite wait.
+            - name: BUN_JSC_useStochasticMutatorScheduler
+              value: "0"
             # Settings that are not secret. Leaf reads them as it starts (apps/api/src/config.ts).
             - name: WORLD_OPEN
               value: "true"
