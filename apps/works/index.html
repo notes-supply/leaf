@@ -2277,6 +2277,17 @@
           width: calc(100% - var(--side));
           max-height: min(72vh, calc(100dvh - var(--floor) - var(--sheet-top, 0px) - var(--u) * 2));
         }
+        /* Keep the actions and the way back as easy to tap as Build. On a
+           crowded card use a smaller picture so the rates still fit. */
+        .k-info.sheet :is(.k-info-head, .k-info-acts, .clk-head) > button.k-btn {
+          min-width: 44px;
+          min-height: 44px;
+        }
+        .k-info.sheet:has(.k-info-acts > :nth-child(5)) .k-info-pic > canvas {
+          max-width: calc(var(--u) * 16);
+          max-height: calc(var(--u) * 16);
+          object-fit: contain;
+        }
         /*
          * Out of the gate and beyond the yard's rungs the books step back: the column is the way out and
          * the gear under the top bar, and a sheet at the foot runs edge to edge, its words inside the
