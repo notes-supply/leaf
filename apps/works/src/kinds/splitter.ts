@@ -20,9 +20,15 @@ function firstSide(y: Yard, i: number): Dir | null {
   return way === 1 ? d : way === 2 ? LEFT[d] : way === 3 ? RIGHT[d] : null;
 }
 
-/** The way it sends its next thing: the first, from the one whose turn it is, that leads somewhere. */
+/** The way it sends its next thing: with shares, the way its round has come to; else the first, from the one whose turn it is, that leads somewhere. */
 function sendWay(y: Yard, i: number, a: Arms): Dir {
   const d = dirAt(y, i);
+  const shares = y.shares.get(i);
+  if (shares) {
+    const due = shares.order[shares.dealt] ?? 0;
+    const side = due === 0 ? d : due === 1 ? LEFT[d] : RIGHT[d];
+    if (armAt(a, side) === 2) return side;
+  }
   // The way put first, when it leads somewhere: where things go while it takes them.
   const out = firstSide(y, i);
   if (out !== null && armAt(a, out) === 2) return out;

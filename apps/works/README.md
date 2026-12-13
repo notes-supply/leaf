@@ -297,6 +297,10 @@ bun apps/works/review/pair.ts <left> <right>        # a tier-2 pair: the same vi
   `bun review/clock-shots.ts <out-dir> [chromium|firefox]` builds it, plays one plan on it at 360, 412,
   1440 and 1920 pixels wide in both browsers, checks what the section shows at each step, and leaves
   the pictures.
+- `review/shares.ts`: a splitter's shares on the page's own cards (`src/shares/`, mounted by
+  `ui/shares.ts`), on a small yard of the page's own (`test/shares-yard.ts`: a full line split ahead
+  and left, twelve tiles of belt each way). `bun review/shares-shots.ts <out-dir> [chromium|firefox]`
+  plays its plan the same way (`review/shots.ts` builds, serves and drives for both).
 - The movement lab: how moving looks, as numbers. A scene (`review/lab.ts`) is what a player does at
   moments of its own clock (keys, a tap, the trap called or sent along stops); it is played on a rig
   at frames of 60 or 144 a second or jittering between 8 and 33 ms, and each frame records the

@@ -1,0 +1,190 @@
+/*
+ * A splitter's shares on their own card (`section.ts`): a row for each way, with its share to set and
+ * what that comes to. Every field is the same width and every number ends in the same column, so
+ * nothing moves as a share is stepped or typed.
+ */
+.shr {
+  container-type: inline-size;
+}
+.shr-rows {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: var(--k-row-gap) var(--k-inline-gap);
+  color: var(--k-cream);
+  font: var(--f-ui);
+  overflow-wrap: normal;
+}
+.shr-wide {
+  grid-column: 1 / -1;
+}
+/* The rows' name on its rule, and the press back to sending in turn. */
+.shr-head {
+  display: flex;
+  align-items: center;
+  gap: var(--k-inline-gap);
+  min-width: 0;
+}
+.shr-head > .k-label {
+  flex: 1;
+}
+.shr-what,
+.shr-none {
+  color: var(--k-dim);
+  white-space: nowrap;
+}
+/* A way that sends nothing says why where the others have their shares. */
+.shr-none {
+  grid-column: 2 / -1;
+  justify-self: end;
+}
+/* A share: a step down, the number, a step up. */
+.shr-step {
+  display: flex;
+  align-items: stretch;
+  gap: var(--k-label-gap);
+}
+.shr .shr-by {
+  min-width: calc(var(--u) * 14);
+  padding-inline: 0;
+  font: var(--f-name);
+}
+/* The number reads as the numbers beside it do. */
+.shr-field {
+  width: calc(var(--u) * 22);
+  min-width: 0;
+  font: var(--f-name);
+  text-align: center;
+}
+.shr-field.bad {
+  border-color: var(--k-coral);
+  color: var(--k-coral);
+}
+.shr-field.shake {
+  animation: k-shake 0.3s;
+}
+.shr-field:read-only {
+  border-color: var(--k-edge);
+}
+.shr.ro .shr-by {
+  display: none;
+}
+/* What a share is of a round, after its field, and what it comes to a minute: read, each ending where the one above does. */
+.shr-data {
+  display: flex;
+  align-items: baseline;
+  justify-content: flex-end;
+  gap: var(--k-inline-gap);
+  font: var(--f-name);
+  white-space: nowrap;
+}
+.shr-of {
+  min-width: calc(var(--u) * 26);
+  color: var(--k-dim);
+  font: var(--f-ui);
+}
+.shr-rate {
+  display: flex;
+  align-items: baseline;
+  justify-content: flex-end;
+  gap: var(--u);
+  min-width: calc(var(--u) * 36);
+}
+.shr-rate.none {
+  color: var(--k-dim);
+  font: var(--f-small);
+}
+.shr-rule {
+  height: var(--u);
+  background: #8a5a22;
+}
+/* What a blocked way does: two buttons side by side, each as wide as its words ask, the one that holds in gold. */
+.shr-blocked {
+  display: grid;
+  grid-template-columns: minmax(0, 13fr) minmax(0, 10fr);
+  gap: var(--k-label-gap);
+}
+.shr .shr-blocked > .k-btn {
+  min-width: 0;
+  padding-inline: 0;
+}
+
+/*
+ * A phone: a share's steps and field are 40 pixels by 44 to the finger and the rest 40 high, as a
+ * small button is, so the whole section shows on a 360 pixel phone's sheet without a scroll; a way's
+ * row is one line still (its share of a round over what that comes to a minute); and the section
+ * stands on the sheet itself, not in a well.
+ */
+@media (max-width: 659px), (max-height: 500px) {
+  .shr .shr-field,
+  .shr .shr-by {
+    min-height: 44px;
+  }
+  .shr .shr-by,
+  .shr .shr-field {
+    width: 40px;
+    min-width: 40px;
+    padding-inline: 0;
+  }
+  /* A 360 pixel phone's sheet has 274 pixels for a row: the steps stand close, and the columns as close as a label is to its number. */
+  .shr-step {
+    gap: var(--u);
+  }
+  .shr .shr-blocked > .k-btn,
+  .shr .shr-turns {
+    min-height: 40px;
+  }
+  .shr-rows {
+    gap: var(--k-label-gap);
+  }
+  .shr-data {
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 0;
+  }
+  .shr-of,
+  .shr-rate {
+    min-width: 0;
+  }
+  .k-info-block:has(> .k-info-body > .shr) {
+    padding: 0;
+    background: none;
+    box-shadow: none;
+  }
+}
+
+/*
+ * Shares while they are locked, under a splitter's ways (`ui/splitter.ts`): the word, and where the
+ * button would be, a lock and the name of what opens them, which is its card. The name alone, with no
+ * picture, and always whole: on a line of its own where the two are wider than the card.
+ */
+.ways-under {
+  display: grid;
+  gap: var(--k-row-gap);
+}
+.shr-locked {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--k-row-gap) var(--k-inline-gap);
+  font: var(--f-ui);
+}
+.shr-opens {
+  display: flex;
+  align-items: center;
+  gap: var(--k-label-gap);
+  margin-left: auto;
+  max-width: 100%;
+  font: var(--f-name);
+}
+.shr-opens .k-thing-pic {
+  display: none;
+}
+.shr-opens .k-thing-name {
+  white-space: normal;
+}
+/* The kit's lock at half its size, still a whole number of pixels to each of its own. */
+.shr-opens > .k-i {
+  width: calc(var(--w) * (var(--u) - 1px));
+  height: calc(var(--h) * (var(--u) - 1px));
+}

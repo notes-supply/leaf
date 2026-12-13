@@ -3,13 +3,14 @@
  * each a button that moves it on a step (`ways.ts`).
  */
 import { BACK, type Dir, LEFT, RIGHT, SPLITTER } from "@sequoia-leaf/factory";
-import type { Block } from "@sequoia-leaf/kit/card.ts";
-import { el } from "@sequoia-leaf/kit/dom.ts";
+import { type Block, thing } from "@sequoia-leaf/kit/card.ts";
+import { el, icon } from "@sequoia-leaf/kit/dom.ts";
 import { makeCanvas } from "@sequoia-leaf/kit/util.ts";
 
 import { beltTile, gradedTop, hoodOf, woodOf } from "../art/belts.ts";
 import type { Art } from "../art/index.ts";
 import { FLAG_AT } from "../art/machines.ts";
+import { type Each, ofRound } from "../shares/shares.ts";
 import { pic } from "./parts.ts";
 
 /** A splitter's ways out (ahead, left, right) as its card shows them: its picture, and each way shut, turned in, led somewhere, and the way put first. */
@@ -22,22 +23,30 @@ export interface WaysPrint {
   readonly led: readonly boolean[];
   /** The way put first (0 ahead, 1 left, 2 right), or -1. */
   readonly first: number;
+  /** Each way's share (ahead, left, right) where it has shares (`shares/shares.ts`); null where it sends in turn. */
+  readonly shares: Each | null;
 }
 
 /** Where on a card each side of a splitter is, round its picture: east, south, west, north. */
 const SIDES = ["2 / 3", "3 / 2", "2 / 1", "1 / 2"] as const;
 
-/** What a way's button says, and its colour: shut, turned in, put first, open with something to take from it, or with nothing. */
+/**
+ * What a way's button says, and its colour: shut, turned in, put first, open with nothing to take
+ * from it, or open: with shares, its share of a round ("1 of 6", slate for none).
+ */
 function wayLook(ways: WaysPrint, k: number): { readonly state: string; readonly look: string } {
   if (ways.shut[k] === true) return { state: "Shut", look: "coral" };
   if (ways.ins[k] === true) return { state: "In", look: "wood" };
   if (ways.first === k) return { state: "First", look: "" };
-  return ways.led[k] === true ? { state: "Open", look: "green" } : { state: "No belt", look: "slate" };
+  if (ways.led[k] !== true) return { state: "No belt", look: "slate" };
+  if (ways.shares === null) return { state: "Open", look: "green" };
+  const share = ways.shares[k] ?? 0;
+  return { state: ofRound(share, ways.shares), look: share > 0 ? "green" : "slate" };
 }
 
 /**
- * A splitter's three ways out round its picture, at its grade: each says whether it is open, shut,
- * open with nothing to take from it, first, or taking things in, and a press (`press`, with the way)
+ * A splitter's three ways out round its picture, at its grade: each says whether it is open (with
+ * shares, its share), shut, open with nothing to take from it, first, or taking things in, and a press (`press`, with the way)
  * moves it on: open, first, shut, in, open, each once the yard may have it. The way put first wears
  * its flag in the picture. A visitor (`press` null) is shown the same, with nothing to press.
  */
@@ -220,6 +229,7 @@ export function wayBlocks(
     readonly ways: WaysPrint | null;
     readonly mouthIn: MouthInPrint | null;
     readonly farOut: FarOutPrint | null;
+    readonly sharesLocked: string | null;
   },
   hands: {
     way(x: number, y: number, way: number): void;
@@ -231,7 +241,21 @@ export function wayBlocks(
   const onWay = p.visiting ? null : (way: number) => hands.way(p.x, p.y, way);
   const onOut = p.visiting ? null : (dir: Dir) => hands.turnTo(p.x, p.y, dir);
   const onMouth = p.visiting ? null : (dir: Dir, open: boolean) => hands.mouth(p.x, p.y, dir, open);
-  if (p.ways) out.push({ title: "Ways out", body: splitterWays(art, grade, p.ways, onWay) });
+  if (p.ways) {
+    const ways = splitterWays(art, grade, p.ways, onWay);
+    // Shares while they are locked: a row under the ways, with what opens them by its name behind a lock.
+    const locked =
+      p.sharesLocked === null
+        ? null
+        : el(
+            "div",
+            "shr-locked",
+            {},
+            el("span", "shr-what", { text: "Shares" }),
+            el("b", "shr-opens", {}, icon("lock"), thing(p.sharesLocked)),
+          );
+    out.push({ title: "Ways out", body: locked ? el("div", "ways-under", {}, ways, locked) : ways });
+  }
   if (p.mouthIn) out.push({ title: "Ways in", body: mouthInWays(art, grade, p.mouthIn, onMouth) });
   if (p.farOut) out.push({ title: "Ways", body: farOutWays(art, grade, p.farOut, onOut, onMouth) });
   return out;

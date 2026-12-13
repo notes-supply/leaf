@@ -1,7 +1,7 @@
 /**
  * A splitter's ways out, as a press on its card moves them: each way
- * steps open, first (once a way may be put first), shut, in (once ways in are unlocked), and open
- * again. Worked out from the yard alone; `tools.ts` sends what it says.
+ * steps open, first (once a way may be put first, and while it has no shares), shut, in (once ways in
+ * are unlocked), and open again. Worked out from the yard alone; `tools.ts` sends what it says.
  */
 import {
   type Act,
@@ -15,6 +15,7 @@ import {
   pieceOf,
   portTo,
   RULES,
+  sharesAt,
   SPANS,
   wayOut,
   type Yard,
@@ -59,10 +60,15 @@ export function wayState(w: Yard, i: number, way: number): WayState {
   return w.first[i] === way + 1 ? "first" : "open";
 }
 
-/** The command a press on one of the ways of the splitter on (x, y) sends: the way moved on a step. */
+/**
+ * The command a press on one of the ways of the splitter on (x, y) sends: the way moved on a step. A
+ * splitter with shares puts no way first by a press: that would take its shares from it (the rules'
+ * `putFirst`), and a press meant for another step would lose them.
+ */
 export function stepWay(w: Yard, i: number, x: number, y: number, way: number): Act {
   const now = wayState(w, i, way);
-  if (now === "open" && locked(w.open, { first: true }) === null) return { do: "first", x, y, way };
+  if (now === "open" && sharesAt(w, i) === 0 && locked(w.open, { first: true }) === null)
+    return { do: "first", x, y, way };
   if (now === "open" || now === "first") return { do: "way", x, y, way, open: false };
   if (now === "shut" && locked(w.open, { ins: true }) === null) return { do: "wayIn", x, y, way, on: true };
   return now === "shut" ? { do: "way", x, y, way, open: true } : { do: "wayIn", x, y, way, on: false };

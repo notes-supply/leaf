@@ -70,6 +70,7 @@ import type { Art } from "../art/index.ts";
 import { CLOCK_BUTTON } from "../clock/names.ts";
 import { pageOf } from "../kinds/index.ts";
 import type { Standing } from "../kinds/kind.ts";
+import { SHARES_BUTTON } from "../shares/names.ts";
 import { yardSfx } from "../sound.ts";
 import { clearLineAction } from "./clear-line.ts";
 import type { CratePrint } from "./crate.ts";
@@ -224,6 +225,13 @@ export interface StandingPrint extends SorterPrint, CratePrint {
   readonly clock: { readonly ref: string; readonly says: string } | null;
   /** With a clock other than 100%: what it draws, and a burner gives, at it, in power. */
   readonly clocked: { readonly draws: number; readonly gives: number | null } | null;
+  /**
+   * A splitter's shares, where the yard may set them (never in a visit): their own card
+   * (`SharesPrint`), and with shares set, what they are, said on the button that opens that card ("1:5:0").
+   */
+  readonly shares: { readonly ref: string; readonly says: string | null } | null;
+  /** For a splitter in a yard that may set no shares yet: the card of the goal that opens them, where one does. */
+  readonly sharesLocked: string | null;
   readonly visiting: boolean;
 }
 
@@ -232,6 +240,13 @@ export interface ClockPrint {
   readonly card: "clock";
   readonly ref: string;
   readonly of: MachinePrint | number;
+}
+
+/** A splitter's shares as a card of their own: its reference, and whose they are. */
+export interface SharesPrint {
+  readonly card: "shares";
+  readonly ref: string;
+  readonly of: MachinePrint;
 }
 
 /** A goal: a lesson, a project, a commission or a piece of research. */
@@ -301,7 +316,8 @@ export type Print =
   | PerkPrint
   | TierPrint
   | GiftPrint
-  | ClockPrint;
+  | ClockPrint
+  | SharesPrint;
 
 /** What a card's buttons do: the page's own tools, handed in, so that drawing a card reaches no yard. */
 export interface Hands extends LandHands {
@@ -336,6 +352,8 @@ export interface Hands extends LandHands {
   statusRoom(x: number, y: number): number;
   /** The Clock section of the clock `ref`, for the clock's own card (`clocks.ts`): one element, the same each time the card is drawn. */
   clock(ref: string): Node | null;
+  /** The Shares section of the shares `ref`, for their own card (`shares.ts`): one element, the same each time the card is drawn. */
+  shares(ref: string): Node | null;
 }
 
 // ---------- drawing a card from its print ----------
@@ -544,6 +562,14 @@ function standingCard(art: Art, p: StandingPrint, hands: Hands): Description {
   const clock = p.clock;
   if (clock)
     actions.push({ label: `Clock ${clock.says}`, look: `wood sm ${CLOCK_BUTTON}`, on: () => hands.follow(clock.ref) });
+  // A splitter's shares the same way: the button says them where it has any, and opens their own card.
+  const shares = p.shares;
+  if (shares)
+    actions.push({
+      label: shares.says === null ? "Shares" : `Shares ${shares.says}`,
+      look: `wood sm ${SHARES_BUTTON}`,
+      on: () => hands.follow(shares.ref),
+    });
   // The depot is land: it is neither raised, turned, taken up nor taken away.
   if (FIXED[k] !== 1) {
     // A piece of a grade the yard may build higher is raised where it stands, for the difference.
@@ -690,6 +716,18 @@ function clockCard(art: Art, p: ClockPrint, hands: Hands): Description | null {
   return { name: "Clock", ...face, blocks: [{ body: clock }] };
 }
 
+/** A splitter's shares' own card: the Shares section, under whose they are. Nothing, where the page has no section for it. */
+function sharesCard(art: Art, p: SharesPrint, hands: Hands): Description | null {
+  const shares = hands.shares(p.ref);
+  if (!shares) return null;
+  return {
+    name: "Shares",
+    icon: machinePic(art, p.of.kind, p.of.grade),
+    tag: gradedName(p.of),
+    blocks: [{ body: shares }],
+  };
+}
+
 /**
  * What a row shows of a thing, from its print: its name and picture without the rest of its card,
  * for an item, a kind of piece or a goal (whose picture is the face of its own `pictureRef`, through
@@ -731,5 +769,7 @@ export function cardOf(art: Art, p: Print, hands: Hands): Description | null {
       return giftCard(p);
     case "clock":
       return clockCard(art, p, hands);
+    case "shares":
+      return sharesCard(art, p, hands);
   }
 }

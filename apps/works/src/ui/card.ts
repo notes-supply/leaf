@@ -53,6 +53,7 @@ import { togglePanel } from "./panels.ts";
 import { printOf } from "./prints.ts";
 import { clockRef, itemRef, plotRef, tileRef } from "./refs.ts";
 import { SMALL } from "./screens.ts";
+import { feedShares, sharesBusy, sharesNode } from "./shares.ts";
 import { showView } from "./views.ts";
 
 export { itemRef, machineRef, nodeRef, orderRef, plotRef, tileRef } from "./refs.ts";
@@ -167,6 +168,7 @@ const HANDS: Hands = {
   follow: (ref) => void deck.follow(ref),
   statusRoom: (x, y) => (room.ref === tileRef(pieceOf(S.world, at(S.world, x, y))) ? room.px : 0),
   clock: clockNode,
+  shares: sharesNode,
 };
 
 /** The art the cards are drawn with, once the page has it (`initCard`). */
@@ -185,7 +187,20 @@ export function initCard(art: Art): void {
   setFaces(rowFaceOf);
   // A name the player typed may need to wrap in the middle of a word.
   register("blueprint", (name) => ({ name, member: true }));
-  for (const kind of ["item", "machine", "tile", "plot", "node", "order", "tool", "perk", "tier", "gift", "clock"]) {
+  for (const kind of [
+    "item",
+    "machine",
+    "tile",
+    "plot",
+    "node",
+    "order",
+    "tool",
+    "perk",
+    "tier",
+    "gift",
+    "clock",
+    "shares",
+  ]) {
     register(kind, (id) => {
       const p = printOf(`${kind}:${id}`);
       return p && cardOf(art, p, HANDS);
@@ -330,8 +345,9 @@ let lastKey = "";
  */
 export function refreshCard(): void {
   feedClock();
+  feedShares();
   const key = cardKey(shown()?.ref ?? null);
-  if (key === lastKey || clockBusy()) return;
+  if (key === lastKey || clockBusy() || sharesBusy()) return;
   lastKey = key;
   keepClock(refresh);
   keepStatusRoom();
