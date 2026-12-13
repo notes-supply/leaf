@@ -87,7 +87,7 @@ body.c-picking #corner > .map-out * {
 @media (min-width: 761px) {
   /* Reserve the facts card's width before the first hover. Changing it moves the map under the mouse. */
   .c-picking .c-dock,
-  .c-dock:has(.c-goods) {
+  .c-dock:has(.c-goods, .c-post) {
     width: 22em;
   }
 }
@@ -464,6 +464,10 @@ body.at-post :is(#dock, #hand, #coach, #track, #study, #walk, #abroad) * {
 }
 /* The books run down the right edge on a phone, over the outermost box. */
 @media (max-width: 760px) {
+  /* When the books return, a second press on Close must miss their column. */
+  body.at-post .c-head {
+    max-width: calc(100% - var(--side, 0px));
+  }
   body.at-post #books,
   body.at-post #books * {
     visibility: hidden !important;
@@ -475,6 +479,42 @@ body.at-post .c-status .c-said {
 }
 .c-post {
   gap: var(--k-group-gap);
+}
+.c-post-head {
+  min-height: calc(var(--u) * 18);
+  align-items: center;
+}
+.c-album {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--k-inline-gap);
+  padding-block: var(--k-inline-gap);
+  background: var(--k-mid);
+  border-block: var(--u) solid var(--k-edge);
+}
+.c-album figure {
+  text-align: center;
+  font: var(--f-small);
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.c-album canvas {
+  display: block;
+  margin: 0 auto var(--k-label-gap);
+  max-width: 100%;
+  height: auto !important;
+}
+@media (max-width: 760px) {
+  .c-dock:has(.c-album) {
+    max-height: 60%;
+  }
+  .c-post:has(.c-album) {
+    gap: var(--k-row-gap);
+  }
+  .c-album {
+    gap: var(--k-row-gap) var(--k-label-gap);
+    padding-block: var(--k-row-gap);
+  }
 }
 .c-envelope {
   background: var(--k-mid);

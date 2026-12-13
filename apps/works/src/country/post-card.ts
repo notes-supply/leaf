@@ -2,6 +2,9 @@ import { POST, POST_PAY, POST_RUNS, whole } from "@sequoia-leaf/core";
 import { amount, el, pic } from "@sequoia-leaf/kit/dom.ts";
 
 import { postArt } from "../art/post.ts";
+import { printStamp } from "../art/stamps.ts";
+import { marketRows } from "./market-card.ts";
+import { type MarketView, stampInk } from "./market.ts";
 import { FESTIVAL, type PostCard } from "./post.ts";
 
 const LETTERS: Record<number, string> = {
@@ -16,13 +19,36 @@ const LETTERS: Record<number, string> = {
   9: "I have a permit for both claws.",
 };
 
-export function postRows(post: PostCard, here: boolean, order?: HTMLElement): HTMLElement[] {
+export function postRows(
+  post: PostCard,
+  here: boolean,
+  market: MarketView | undefined,
+  order?: HTMLElement,
+): HTMLElement[] {
   const { sent, marks, received, route } = post;
   const heading = el(
     "div",
-    "c-pair",
+    "c-pair c-post-head",
     {},
-    el("strong", "k-gold", {}, `${POST.passenger} Post`),
+    market
+      ? el(
+          "div",
+          "k-row",
+          {},
+          el(
+            "button",
+            "k-btn sm wood",
+            { type: "button", disabled: market.at === null, onclick: () => market.visit(null) },
+            "Post",
+          ),
+          el(
+            "button",
+            "k-btn sm gold",
+            { type: "button", disabled: market.at !== null, onclick: () => market.visit(0) },
+            "Market",
+          ),
+        )
+      : el("strong", "k-gold", {}, `${POST.passenger} Post`),
     post.receipt > 0
       ? el("strong", "k-gold", { role: "status" }, `+${whole(post.receipt)} Coins`)
       : el("span", "k-s k-dim", {}, `Sent ${whole(sent)} / ${whole(POST_RUNS)}`),
@@ -38,6 +64,10 @@ export function postRows(post: PostCard, here: boolean, order?: HTMLElement): HT
       : el("span", "k-gold", {}, `Festival · ${whole(marks)} marks`),
   );
   const body = el("div", "c-post k-col", {}, heading);
+  if (market?.at != null) {
+    body.append(...marketRows(market, marks));
+    return [body];
+  }
   if (route) {
     const letter = postArt().letters[route.box];
     const box = POST.boxes[route.box] ?? "";
@@ -64,6 +94,18 @@ export function postRows(post: PostCard, here: boolean, order?: HTMLElement): HT
   // a different control under the finger that pressed Go to the square.
   const rows = order ? [body, order] : [body];
   const words = route && !route.carrying && here && LETTERS[route.passenger];
-  if (words) rows.push(el("q", "k-read c-passenger", {}, words));
+  const source = market?.stamp != null && market.towns[market.stamp];
+  if (source && market?.stamp != null) {
+    const ink = stampInk(market.sent[market.stamp] ?? 0);
+    rows.push(
+      el(
+        "div",
+        "k-row k-gold",
+        { role: "status" },
+        pic(printStamp(source, ink)),
+        `${source.name} ${ink === "gold" ? "gold stamp" : "stamp"}`,
+      ),
+    );
+  } else if (words) rows.push(el("q", "k-read c-passenger", {}, words));
   return rows;
 }
