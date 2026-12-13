@@ -232,3 +232,20 @@ const PATCHES: readonly Patch[] = [
 ];
 export const patchOf = (d: number, rim: boolean, f: number, g2: number, x: number, y: number, jy: number): string =>
   PATCHES[d - 1]?.(rim, f, g2, x, y, jy) ?? EARTH[0];
+
+/**
+ * A seam's tile (`seams.ts`): a stud at each corner over what lies there, cream on an ink square, so a seam is told from
+ * the plain bed beside it by its shape, not its colour alone, and never taken for the gold brackets of a piece picked.
+ */
+export function seamStakes(g: Ctx, tx: number, ty: number): void {
+  const [x0, y0] = [tx * TILE, ty * TILE];
+  for (const [dx, dy] of [
+    [1, 1],
+    [TILE - 5, 1],
+    [1, TILE - 5],
+    [TILE - 5, TILE - 5],
+  ] as const) {
+    R(g, x0 + dx, y0 + dy, 4, 4, INK);
+    R(g, x0 + dx + 1, y0 + dy + 1, 2, 2, CREAM);
+  }
+}

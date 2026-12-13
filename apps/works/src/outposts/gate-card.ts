@@ -20,14 +20,24 @@ export interface Finding {
 /** A thing's name as the rules say it. */
 const thingName = (d: DepositName): string => ITEM_INFO[item(d)]?.name ?? d;
 
-/** A gate's rows: each thing's seam tiles, its load, its road and first load from your home, each thing's full rate, its price, and what stops it. */
+/** A thing's seam tiles as a card says them: those to work now, and with every plot cleared ("2 now, 16 with its plots cleared"). */
+export const seamWords = (now: number, all: number): string =>
+  now >= all ? `${whole(all)} seam tiles` : `${whole(now)} now, ${whole(all)} with its plots cleared`;
+
+/**
+ * A gate's rows: each thing's seam tiles (those on the house's plot, which comes with it, and with every plot cleared),
+ * its load, its road and first load from your home, each thing's rate with every plot cleared, its price, and what stops it.
+ */
 export function gateFacts(g: Gate): readonly Fact[] {
   return [
-    ...g.seams.map((x): Fact => [thingName(x.thing), `${whole(x.tiles)} seam tiles`]),
+    ...g.seams.map((x): Fact => [thingName(x.thing), seamWords(x.first, x.tiles)]),
     ["A load holds", g.things.map((d) => `${whole(g.load)} ${thingName(d).toLowerCase()}`).join(" or ")],
     ["Road from home", g.road === null ? "no road" : tilesText(g.road)],
     ...(g.first === null ? [] : [["First load home", timeText(g.first)] as const]),
-    ...g.seams.map((x): Fact => [`${thingName(x.thing)} worked full`, aMinute(Math.floor(x.rate))]),
+    ...g.seams.map((x): Fact => [
+      `${thingName(x.thing)} worked full`,
+      x.first >= x.tiles ? aMinute(Math.floor(x.rate)) : `${aMinute(Math.floor(x.rate))}, every plot cleared`,
+    ]),
     ["Price", `${whole(g.price)} Coins`],
     ...(g.stops === null ? [] : [["Stops it", g.stops.why] as const]),
   ];

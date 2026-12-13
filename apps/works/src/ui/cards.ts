@@ -71,6 +71,7 @@ import { CLOCK_BUTTON } from "../clock/names.ts";
 import type { FactoryPrint } from "../designs/designs.ts";
 import { pageOf } from "../kinds/index.ts";
 import type { Standing } from "../kinds/kind.ts";
+import type { SeamAt } from "../seams.ts";
 import { SHARES_BUTTON } from "../shares/names.ts";
 import { yardSfx } from "../sound.ts";
 import { clearLineAction } from "./clear-line.ts";
@@ -179,6 +180,8 @@ export interface StandingPrint extends SorterPrint, CratePrint {
   /** A machine's recipe as its card draws it: what goes in, what comes out, and how many a minute. */
   readonly flow: Flow | null;
   readonly gathering: Item | null;
+  /** A gatherer's tile as seams go: whether it stands on one, and what a load holds there; none off an outpost's seams. */
+  readonly seam: SeamAt | null;
   readonly perMinute: string | null;
   /** How many it makes a minute now, as a number (`perMinute` says it): null where it makes nothing of its own. */
   readonly rate: number | null;

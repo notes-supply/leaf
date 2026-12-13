@@ -1,0 +1,10 @@
+{
+  "id": "seams-told-apart",
+  "at": "2026-12-13T16:58Z",
+  "title": "seams, now with labels",
+  "lines": [
+    "outpost cards now say how many seam tiles each thing has, on the house's plot and with every plot cleared. plots for sale get a Seams row too.",
+    "seam tiles on the ground have a cream stud at each corner. placing a gatherer tells you if it's on a seam (loads of 30) or not (one at a time).",
+    "a gatherer's card says the same. the other gatherers weren't broken, they were just on plain beds."
+  ]
+}

@@ -34,6 +34,14 @@ describe("an outpost gate on the map", () => {
     ]);
   });
 
+  test("its card says each thing's seam tiles on the house's plot and with every plot cleared, and its full rate is with every plot cleared", () => {
+    const gate = gates.find((g) => g.town === capital?.id);
+    if (gate === undefined) throw new Error("no gate of the capital");
+    const facts = gateCard(gateOf(world, gate, home, create({ seed: 6, tier: 7 }), 1e9), null).facts ?? [];
+    expect(facts).toContainEqual(["Stone", "2 now, 16 with its plots cleared"]);
+    expect(facts.find(([label]) => label === "Stone worked full")?.[1]).toEndWith(", every plot cleared");
+  });
+
   test("the first load comes home a route's wait and one way after it is joined; each thing's full rate is its seam tiles at the best gatherer", () => {
     expect(firstLoadSeconds(0)).toBe((1_800 + oneWay(0)) / 10);
     expect(firstLoadSeconds(1_000)).toBe((1_800 + oneWay(1_000)) / 10);

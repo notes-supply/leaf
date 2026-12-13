@@ -11,9 +11,11 @@
  */
 
 import {
+  at,
   BOX,
   boxPrice,
   costOf,
+  GATHERING,
   highest,
   isGraded,
   type Kind,
@@ -26,7 +28,7 @@ import {
 } from "@sequoia-leaf/factory";
 import { link } from "@sequoia-leaf/kit/card.ts";
 import { amount, asking, asksAgain, el, icon, pressedTwice, type Spend } from "@sequoia-leaf/kit/dom.ts";
-import { coinsText } from "@sequoia-leaf/kit/say.ts";
+import { coinsText, whole } from "@sequoia-leaf/kit/say.ts";
 import { tip } from "@sequoia-leaf/kit/tip.ts";
 
 import { PAINTS } from "../art/belts.ts";
@@ -54,6 +56,7 @@ import {
   yardPress,
   yardSaveOffered,
 } from "../plans.ts";
+import { seamAt } from "../seams.ts";
 import {
   builds,
   dockOrder,
@@ -274,8 +277,18 @@ function kindLine(tool: Kind, name: string, f: boolean): string {
   const built = f ? builtLine(tool, name) : null;
   if (built !== null) return built;
   if (page?.says) return page.says(holding(f, flipped));
-  if (f) return fingerLine(false, name);
-  return `${name}: click to place it.${turns(flipped)}`;
+  const seam = seamLine(tool);
+  if (f) return `${seam}${fingerLine(false, name)}`;
+  return seam === "" ? `${name}: click to place it.${turns(flipped)}` : `${seam}Click to place it.${turns(flipped)}`;
+}
+
+/** A gatherer aimed at a tile of a land with seams of what lies there: whether it is a seam, and so what it would gather. */
+function seamLine(tool: Kind): string {
+  const aim = S.aim;
+  if (tool !== GATHERING || aim === null) return "";
+  const seam = seamAt(S.world.land, at(S.world, aim.x, aim.y));
+  if (seam === null) return "";
+  return seam.on ? `On a seam: loads of ${whole(seam.load)}. ` : "Not on a seam: one at a time. ";
 }
 
 /** Whether what is in hand is a kind flipped to send to its other side (a sorter). */

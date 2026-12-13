@@ -15,7 +15,7 @@ const HOUSE_CLEAR = 2;
 /** The square of the house's power reach in whole tiles, as `layHouse` reads it. */
 const HOUSE_REACH = squared(REACH.depot);
 /** Seam tiles of each thing on the house's plot, beside its bed: the rest lie on the plots it clears next. */
-const BY_HOUSE = 2;
+export const SEAMS_BY_HOUSE = 2;
 /** Every this many columns of a plot, one kept free to join its lane rows. */
 const JOIN_EVERY = 9;
 /** How many times seams the house cannot reach are taken up and laid further on, at most. */
@@ -77,7 +77,7 @@ export function laySeams(
             bed.reduce((s, i) => s + (i % w), 0) / bed.length,
             bed.reduce((s, i) => s + Math.floor(i / w), 0) / bed.length,
           ];
-    const want = Math.min(BY_HOUSE, left.get(d) ?? 0);
+    const want = Math.min(SEAMS_BY_HOUSE, left.get(d) ?? 0);
     let best: { at: number[]; lanes: number[]; score: number } | null = null;
     for (let i = 0; i < n; i++) {
       const at = Array.from({ length: want }, (_, k) => i + k);
