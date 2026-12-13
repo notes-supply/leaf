@@ -61,6 +61,7 @@ import {
   type Heard,
   hearNames,
   isGraded,
+  isMeasuring,
   keepLast,
   kindName,
   kindNamed,
@@ -246,6 +247,9 @@ let base = { clock: 0, at: 0 };
 let shown = 0;
 /** When the till was last paid in. */
 let collectedAt = 0;
+// A worker answers after the save batch. While waiting for that answer, check before the
+// next minute's collection. Back off to the ordinary cadence if the worker is busy.
+const measuring = { readAt: Infinity, wait: ASK_EVERY };
 const refusalHearers: ((why: string) => void)[] = [];
 /** Puts away whatever the member has under way, as the yard stops taking input (`gate`). */
 let putAway = (): void => undefined;
@@ -640,6 +644,10 @@ export function doNow(act: Act): Did {
   commanded(home);
   // A review page's own yard (`S.alone`) sends nothing: what is done is all there is.
   if (link.is !== "inStep") return done;
+  if (act.do === "saveInterior" || act.do === "saveDesign") {
+    measuring.wait = ASK_EVERY;
+    measuring.readAt = performance.now() + measuring.wait;
+  }
   if (act.do === "collect") collectedAt = performance.now();
   go({ do: "send", sent: { command: sending, tick: home.tick, check: check(home) } });
   // What it pays or takes shows in the purse until Leaf answers, whose answer brings Leaf's word.
@@ -708,6 +716,15 @@ export function runYard(now: number): News[] {
       void leaf.refresh();
     }
     return news;
+  }
+  if (!waiting && now >= measuring.readAt) {
+    measuring.readAt = Infinity;
+    if (w.designs.some((d) => isMeasuring(d) && !w.landing.some((l) => l.design === d.id))) {
+      measuring.wait = Math.min(COLLECT_EVERY, measuring.wait * 2);
+      measuring.readAt = now + measuring.wait;
+      void leaf.refresh();
+      return news;
+    }
   }
   // A slot the board would have filled (a story order done) is filled by Leaf. And once a minute
   // the page collects whether or not the till holds a Coin: it keeps Leaf's yard in step with one
@@ -796,6 +813,7 @@ export function letGo(): void {
   leafOf(link)?.close();
   go({ do: "close" });
   found = reads = shown = seen = 0;
+  measuring.readAt = Infinity;
   forHome.held = false;
   rejoining.askAt = Infinity;
   putAway = (): void => undefined;
