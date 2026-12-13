@@ -176,7 +176,9 @@ export const RefundTold = Schema.Struct({ told: Schema.Boolean });
 /**
  * The yard on a held site as it was kept, for any page to draw: the rules' still of the stored state
  * (`Game.still`, null before the holder has a yard), its revision, and as `ETag` a tag of the rules,
- * the holder and the revision, so a page asking again with it (`If-None-Match`) is answered `304`.
+ * the holder and the revision, so a page asking again with it (`If-None-Match`) is answered `304`. A
+ * held outpost's site answers its holder's whole yard, as their home's does: the page draws the outpost
+ * from it (`yardAt`).
  */
 export const WorldYard = HttpApiSchema.WithHeaders(
   Schema.Struct({ site: Schema.Int, player: Schema.String, rev: Schema.Int, still: Schema.Unknown }),

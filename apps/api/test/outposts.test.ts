@@ -415,6 +415,31 @@ describe("an outpost", () => {
     }
   });
 
+  it("held, is read by its site as a home is, by its owner and by anyone: its owner's whole yard; given up, nobody's", async () => {
+    const o = open();
+    const { send, take, giveUp } = o;
+    const yardAt = async (site: number, player: PlayerId) => answer(send("GET", `/v1/game/world/yard/${site}`, player));
+    expect(await yardAt(gate, alice)).toEqual([404, expect.objectContaining({ code: "not_held" })]);
+    await ready(o, alice, one);
+    expect((await take(alice, gate)).status).toBe(200);
+    const [status, home] = await yardAt(one, bob);
+    expect([status, home]).toEqual([
+      200,
+      { site: one, player: alice, rev: expect.any(Number), still: expect.anything() },
+    ]);
+    // The outpost's site answers the same yard as the home's, the site its own: the page draws the outpost from it.
+    const { still, rev } = Schema.decodeUnknownSync(Schema.Struct({ still: Schema.Unknown, rev: Schema.Int }))(home);
+    expect(await Promise.all([yardAt(gate, alice), yardAt(gate, bob)])).toEqual([
+      [200, { site: gate, player: alice, rev, still }],
+      [200, { site: gate, player: alice, rev, still }],
+    ]);
+    // A gate nobody holds is nobody's, as before.
+    expect(await yardAt(second, bob)).toEqual([404, expect.objectContaining({ code: "not_held" })]);
+    expect((await giveUp(alice, gate)).status).toBe(200);
+    expect(await yardAt(gate, bob)).toEqual([404, expect.objectContaining({ code: "not_held" })]);
+    expect((await yardAt(one, bob))[0]).toBe(200);
+  });
+
   it("is not taken while outposts are shut, but one held is shown and may be given up", async () => {
     const o = open({ worldOutposts: false });
     const { leaf, take, giveUp, seen } = o;

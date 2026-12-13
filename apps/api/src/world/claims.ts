@@ -56,7 +56,7 @@ export class WorldClaims extends Context.Service<
   {
     /** Every claim, by site, with its holder's Works `rev` (0 for none yet) and whether they are a founder. */
     readonly all: Effect.Effect<readonly (typeof Claim.Type)[]>;
-    /** The yard of whoever holds `site`, as stored: a read, never a write. */
+    /** The yard of whoever holds `site`, a home or an outpost, as stored: a read, never a write. */
     readonly yard: (site: number) => Effect.Effect<Standing>;
     /** Gives up the player's site, if they hold one; never once their yard stands on its site's land (`settled`). */
     readonly giveUp: (player: PlayerId) => Effect.Effect<"given_up" | "settled">;
@@ -174,10 +174,13 @@ export class WorldClaims extends Context.Service<
       const keptOn = SqlSchema.findOneOption({
         Request: Schema.Int,
         Result: Kept,
+        // A home's holder or an outpost's: one place to everyone, drawn from its owner's whole yard.
         execute: (site) => sql`
           SELECT h.player_id AS playerId, coalesce(s.rev, 0) AS rev, s.state
-          FROM world_homes h LEFT JOIN play_state s ON s.player_id = h.player_id AND s.game = 'works'
-          WHERE h.site = ${site}
+          FROM (
+            SELECT site, player_id FROM world_homes WHERE site = ${site}
+            UNION ALL SELECT site, player_id FROM world_outposts WHERE site = ${site}
+          ) h LEFT JOIN play_state s ON s.player_id = h.player_id AND s.game = 'works'
         `,
       });
       const heldBy = SqlSchema.findOneOption({
