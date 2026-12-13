@@ -590,8 +590,8 @@ const signMiddle = (name: string): string =>
   `(() => { const s = worksSigns().find((x) => x.text === ${JSON.stringify(name)}); if (!s) throw Error("no sign for ${name}"); return { x: s.x, y: s.y }; })()`;
 
 /**
- * Tester at home on the ordinary map, Map pressed with the mouse: the mouse moved onto the middle of Cornton's sign and
- * pressed, its card; closed; then onto the middle of Windhill's, which has a home lying under it, and pressed: its card.
+ * Tester at home on the ordinary map, Map pressed with the mouse: the mouse moved onto the middle of Stonebridge's sign
+ * and pressed, its card; closed; then onto the middle of Windhill's, which has a home lying under it, and pressed: its card.
  */
 const signsPlan: Plan = (_w, shot) => [
   pressExactly("Back to work"),
@@ -601,11 +601,11 @@ const signsPlan: Plan = (_w, shot) => [
   wait(300),
   ["tapAt", buttonAt("Map")],
   wait(4_000),
-  ["hoverAt", signMiddle("Cornton")],
+  ["hoverAt", signMiddle("Stonebridge")],
   wait(400),
-  ["tapAt", signMiddle("Cornton")],
+  ["tapAt", signMiddle("Stonebridge")],
   wait(1_500),
-  shot("cornton"),
+  shot("stonebridge"),
   CLOSE_CARD,
   wait(800),
   ["hoverAt", signMiddle("Windhill")],
