@@ -493,6 +493,12 @@ export function refusing(y: Yard, to: number, n: number): string | null {
   return r ? r.refuses(KIT, y, pieceOf(y, to), n) : null;
 }
 
+/** Why the piece on a tile takes no `n` now though it takes it, other than having no room for more (`Hooks.notNow`); or null. */
+export function notTaking(y: Yard, to: number, n: number): string | null {
+  const r = to < 0 ? undefined : rulesAt(y, to);
+  return r ? r.notNow(KIT, y, pieceOf(y, to), n) : null;
+}
+
 // ---------- the plumbing, worked out ----------
 
 /** The yard's plumbing as it stands, worked out first if a change left it unknown. */
@@ -783,6 +789,7 @@ export const KIT: Kit = {
   takesAt,
   refused,
   refusing,
+  notTaking,
   roomBeside: roomAt,
   wireOf,
   // What reaches the depot and the research; power.
