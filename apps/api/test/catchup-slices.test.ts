@@ -1,8 +1,8 @@
 import { describe, expect, it } from "bun:test";
 import { join } from "node:path";
 
-import { type Ctx, type PlayerId, playerId } from "@sequoia-leaf/core";
-import { FACTORY, here, type Yard } from "@sequoia-leaf/factory";
+import { type PlayerId, playerId } from "@sequoia-leaf/core";
+import { FACTORY } from "@sequoia-leaf/factory";
 import { saved, staged, STAGES } from "@sequoia-leaf/factory/test/yards.ts";
 import { Effect } from "effect";
 
@@ -10,49 +10,11 @@ import type { Behind, CatchupPace } from "../src/play/catching.ts";
 import type { Catchups } from "../src/play/catchup.ts";
 import { GAMES } from "../src/play/games.ts";
 import { Play } from "../src/play/service.ts";
-import { type SliceAsked, slicer, TEND_AFTER } from "../src/play/tending.ts";
+import { TEND_AFTER } from "../src/play/tending.ts";
+import { alice, kept, oneRun, T0 } from "./slice-yard.ts";
 import { fakeBackend, HOUR, steadyDice, testLeaf } from "./support.ts";
 import { until } from "./waits.ts";
 import { slicesWatched } from "./warm-workers.ts";
-
-const T0 = Date.UTC(2026, 11, 6, 12);
-const alice = playerId("00000000-0000-4000-8000-000000000a11");
-
-function kept(yard: Yard): string {
-  yard.seen = here(yard);
-  yard.at = T0;
-  return FACTORY.encode(yard);
-}
-
-const ctxAt = (now: number): Ctx => ({
-  now,
-  player: { id: alice, guest: false },
-  seed: 0,
-  room: 0,
-  awards: [],
-  postcards: {},
-});
-
-function oneRun(text: string, now: number): string {
-  const y = FACTORY.decode(text);
-  if (!y) throw new Error("the yard does not read");
-  FACTORY.tend?.(y, ctxAt(now), () => true);
-  return FACTORY.encode(FACTORY.advance(y, ctxAt(now)));
-}
-
-const askedOf = (id: number, text: string, at: number, ms: number): SliceAsked => ({
-  id,
-  game: "works",
-  player: alice,
-  guest: false,
-  text,
-  postcard: null,
-  due: true,
-  at,
-  awards: [],
-  room: 0,
-  ms,
-});
 
 function leafWith(pace: Partial<CatchupPace>, databasePath = ":memory:") {
   const clock = { now: T0 };
@@ -107,40 +69,6 @@ const read = (leaf: Leaf, player: PlayerId) =>
 const owner = (k: number): PlayerId => playerId(`00000000-0000-4000-8000-${String(k + 1).padStart(12, "0")}`);
 
 describe("a catch-up in slices", () => {
-  it("ends every staged yard exactly where one run ends, cut by the rules alone, held between slices or read again", () => {
-    for (const name of STAGES) {
-      const text = kept(staged(name));
-      const at = T0 + 8 * HOUR;
-      const [held, fresh] = [slicer(() => GAMES.works), slicer(() => GAMES.works)];
-      let [now, slices] = [text, 0];
-      for (let further = true; further; slices++) {
-        const sliced = (slices % 3 === 2 ? fresh : held)(askedOf(1, now, at, 5));
-        if (sliced.status !== "kept") throw new Error(`${name}: a slice came to ${sliced.status}`);
-        [now, further] = [sliced.text, sliced.further];
-      }
-      expect({ name, same: now === oneRun(text, at) }).toEqual({ name, same: true });
-      if (name === "large") expect(slices).toBeGreaterThan(10);
-    }
-  }, 120_000);
-
-  it("ends every staged yard where one run to its last target ends, its target moved three times on the way, by the rules alone", () => {
-    for (const name of ["large", "mid", "small", "gate", "hall"] as const) {
-      const text = kept(staged(name));
-      const targets = [T0 + 2 * HOUR, T0 + 3 * HOUR + 1234, T0 + 5 * HOUR + 77, T0 + 7 * HOUR + 4321];
-      const [held, fresh] = [slicer(() => GAMES.works), slicer(() => GAMES.works)];
-      let [now, slices, further] = [text, 0, true];
-      for (const [k, at] of targets.entries()) {
-        for (let s = 0; further && (k === targets.length - 1 || s < 4); s++, slices++) {
-          const sliced = (slices % 3 === 2 ? fresh : held)(askedOf(1, now, at, 2));
-          if (sliced.status !== "kept") throw new Error(`${name}: a slice came to ${sliced.status}`);
-          [now, further] = [sliced.text, sliced.further];
-        }
-        further = true;
-      }
-      expect({ name, same: now === oneRun(text, targets.at(-1) ?? 0) }).toEqual({ name, same: true });
-    }
-  }, 120_000);
-
   it("keeps a yard through Leaf where one run to its last target ends, its target moved many times by a member waiting on it", async () => {
     const { clock, leaf, slices } = leafWith({ sliceMs: 2, answerMs: 40 });
     const text = kept(saved("v8-whole"));

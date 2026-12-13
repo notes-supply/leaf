@@ -30,8 +30,10 @@ export const childEnv = (parent: Readonly<Record<string, string | undefined>>): 
 
 export async function runTests(workspaces: readonly string[], args: readonly string[]): Promise<boolean> {
   const sizes = withTests();
+  // Remaking the world from seed takes a whole lane for over a minute, despite its small test file.
+  const weight = (w: string): number => (w === "packages/world" ? Number.MAX_SAFE_INTEGER : (sizes.get(w) ?? 0));
   const queue = (workspaces.length > 0 ? workspaces.filter((w) => sizes.has(w)) : [...sizes.keys()]).toSorted(
-    (a, b) => (sizes.get(b) ?? 0) - (sizes.get(a) ?? 0),
+    (a, b) => weight(b) - weight(a),
   );
   const failed: string[] = [];
   const began = performance.now();

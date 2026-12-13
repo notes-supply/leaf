@@ -1,17 +1,8 @@
 name: CI
 
-# Pull requests, and main after each merge, in jobs side by side, so that a run takes as long as its
-# slowest job rather than the sum of them all. The repository is public, and a public repository's
-# standard runners cost nothing however many jobs start (the organisation's usage report bills
-# Leaf's minutes at 0). In a pull request each job is skipped when the change cannot break what it
-# checks, and each workspace's tests when the change cannot reach them (`packages/kit/tools/reach.ts`,
-# the README's "What a change reaches"); `ci` waits for every one and is the one check that says all
-# of it passed.
-#
-# A squash-merge puts on main the tree its pull request was checked as, merged with main as it was
-# then. Main is checked again after each merge, all of it: two pull requests that clash only once
-# both are merged fail there at once, not in whichever pull request runs next, and so would a test a
-# pull request's run left out that the change did reach.
+# Verify the proposed merge on the runners. Game changes get the whole suite once before
+# shipping. Main checks the actual integration tree, which can include a later merge.
+# The ci job waits for all the jobs, including every test shard.
 #
 # A patch note committed by the Patch note workflow (note.yml) starts no run of its own, as a push
 # made with a workflow's token never does; that workflow starts this one by hand on the branch,
@@ -46,7 +37,6 @@ jobs:
       contract: ${{ steps.changed.outputs.contract }}
       rules: ${{ steps.changed.outputs.rules }}
       times: ${{ steps.changed.outputs.times }}
-      world: ${{ steps.changed.outputs.world }}
       tests: ${{ steps.reach.outputs.tests }}
     steps:
       - &checkout
@@ -68,8 +58,6 @@ jobs:
         run: |
           files=$(git diff --name-only HEAD^1 HEAD)
           has() { grep -q "$@" <<< "$files" && echo true || echo false; }
-          # The world's land maker remade from seed 3 (some 45 s) only where the world package changed: on main too.
-          if [ -n "$ACT" ]; then echo world=true; else echo "world=$(has -E '^packages/world/')"; fi | tee -a "$GITHUB_OUTPUT"
           if [ -n "$ACT" ] || [ "$GITHUB_EVENT_NAME" = push ]; then printf '%s=true\n' code infra contract rules times ask | tee -a "$GITHUB_OUTPUT"; exit; fi
           code=$(has -vE '\.md$|^infra/|^\.github/workflows/infra\.yml$')
           ask=$(if [ "$code" = true ]; then echo true; else has -E '^(apps|packages)/'; fi)
@@ -81,11 +69,8 @@ jobs:
           times=$(has -E '^(packages/(factory|town|core)/.*\.ts|packages/(factory|town)/package\.json|bun\.lock|\.github/workflows/ci\.yml)$')
           ask=$ask
           EOF
-      # Which workspaces' tests the change reaches (`reach.ts`, which says why on its way), as the
-      # groups the test jobs run: the four large workspaces each a job, the rest one. The factory's
-      # two slowest files, some half its test time, are a job of their own beside the rest of it. A
-      # change to this file runs them all, as everything is run on main and under act. Docs and infra
-      # alone, outside the workspaces, reach none, and are not asked about.
+      # Reuse local discovery. An operator-only change reaches no game tests.
+      # Any game change gets full verification on the merge tree, including the world remake.
       - name: Install Bun
         if: ${{ steps.changed.outputs.ask == 'true' }}
         uses: jdx/mise-action@f5be966e4a917d54244728e6a5fdcd1d93a35e6c # v5.2.6
@@ -103,15 +88,14 @@ jobs:
           if [ -n "$ACT" ] || [ "$GITHUB_EVENT_NAME" = push ] || grep -qx '.github/workflows/ci.yml' <<< "$(git diff --name-only HEAD^1 HEAD)"; then
             reached=$(bun packages/kit/tools/reach.ts --json --all)
           else
-            reached=$(bun packages/kit/tools/reach.ts --json)
+            reached=$(bun packages/kit/tools/reach.ts --json --verify)
           fi
-          jq -c '["packages/factory", "apps/api", "apps/works", "packages/raid"] as $large
-            | ["./test/play.test.ts", "./test/replays-1.test.ts"] as $slow
-            | [.[] | select(IN($large[])) | {name: split("/")[1], dirs: ., args: ""}
-                | if .name == "factory" then
-                    {name: "factory, play and replays-1", dirs, args: ($slow | join(" "))},
-                    {name: "factory, the rest", dirs, args: ($slow | map("--path-ignore-patterns=\(.[2:])") | join(" "))}
-                  else . end]
+          jq -c '["apps/api", "packages/factory", "packages/world", "apps/works", "packages/raid"] as $large
+            | [.[] | select(IN($large[])) | . as $dir | split("/")[1] as $suite
+                | (if $suite == "api" then 6 elif $suite == "factory" then 4 else 1 end) as $count
+                | range(1; $count + 1) as $n
+                | if $count == 1 then {name: $suite, dirs: $dir, args: ""}
+                  else {name: "\($suite) \($n)/\($count)", dirs: $dir, args: "--shard=\($n)/\($count)"} end]
               + ([.[] | select(IN($large[]) | not)] | if length > 0 then [{name: "the rest", dirs: join(" "), args: ""}] else [] end)' \
             <<< "$reached" | sed 's/^/tests=/' | tee -a "$GITHUB_OUTPUT"
 
@@ -146,9 +130,8 @@ jobs:
         if: *code
         run: bun run imports
 
-  # Each reached workspace's tests, the large ones each in a job of their own and the small ones together,
-  # each file in a process of its own, four at once: a runner has four processors. Under act every
-  # job runs at once on one machine, and four each keeps that to twenty.
+  # Bun partitions the same files that a local test run discovers. Its four workers
+  # isolate each file. No include list to maintain when someone adds a test.
   test:
     name: test (${{ matrix.name }})
     needs: changes
@@ -169,12 +152,14 @@ jobs:
         env:
           DIRS: ${{ matrix.dirs }}
           ARGS: ${{ matrix.args }}
-          WORLD_REMAKE: ${{ needs.changes.outputs.world }}
+          WORLD_REMAKE: "true"
         run: |
           failed=""
+          args=()
+          if [ -n "$ARGS" ]; then args+=("$ARGS"); fi
           for dir in $DIRS; do
             echo "::group::$dir"
-            (cd "$dir" && bun test --parallel=4 --timeout=20000 $ARGS) || failed="$failed $dir"
+            (cd "$dir" && bun test --parallel=4 --timeout=20000 "${args[@]}") || failed="$failed $dir"
             echo "::endgroup::"
           done
           if [ -n "$failed" ]; then echo "::error::Tests failed in$failed"; exit 1; fi

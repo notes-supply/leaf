@@ -10,14 +10,18 @@ process with a SQLite database, in TypeScript on [Effect](https://effect.website
 mise install     # the pinned bun
 bun install
 bun run dev      # the server at http://localhost:3000, restarting on changes
+./leaf check     # before a PR, check format, types, imports and the page build
 bun run changed  # format, lint, typecheck, imports, the tests the change reaches, the pages
 bun run verify   # the same with every workspace's tests
 bun run ci       # CI's workflow on this machine, under act (needs Docker or podman, and a plain clone)
 bun fmt          # format everything
 ```
 
-Both commands find new tests on disk before you stage them. Changes to the local `./leaf`
-operator commands alone reach no game tests. `verify` still runs them all.
+For a PR, run `./leaf check` and any focused tests or pictures you need. CI runs lint and tests on
+the proposed merge. If a change reaches game tests, CI runs all workspaces, including a fresh world
+from seed. Wait for the combined `ci` result. For a full local run, use `bun run verify` once.
+Both `changed` and `verify` see untracked tests. Changes to the local operator commands alone reach
+no game tests. `verify` still runs them all.
 
 Tests count work, never time: a budget that is a time is a pin (`test/time.pins.ts`, `bun run pins`
 in its workspace), which CI runs on a machine of its own. Tests run with Bun's transpiler cache off
