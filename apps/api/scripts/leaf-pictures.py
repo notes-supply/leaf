@@ -104,9 +104,9 @@ def private_pair(args, commits, engines, widths):
     runtime = Path(os.environ["XDG_RUNTIME_DIR"])
     with tempfile.TemporaryDirectory() as tmp:
         sides = [(sha, Path(tmp) / sha) for sha in commits]
-        with gate["session"](seconds=300, cores=2) as pod:
+        with gate["session"](seconds=300, cores=2, preview=args.preview) as pod:
             for sha, dest in sides:
-                with preview["opened"](pod, sha, args.preview, args.hour) as (url, _, _):
+                with preview["opened"](pod, sha, args.hour) as (url, _, _):
                     # Only one browser may own the test account's live connection.
                     for engine in engines:
                         result = subprocess.run(["bun", PLAN, "yard", ROOT, dest, sizes(widths), engine, url],

@@ -42,6 +42,53 @@ try {
 }
 """
 
+# A preview exposes just one yard to the requested revision. Use the signed image's
+# reader and rules here. Never pass a member identity, balance or session to the rig.
+PREVIEW = """
+import { Database } from "bun:sqlite";
+import { mkdirSync, writeFileSync } from "node:fs";
+import * as F from "/app/packages/factory/src/index.ts";
+try {
+  const db = new Database("/data/leaf.db", { readonly: true });
+  db.exec("PRAGMA query_only=ON; BEGIN");
+  const land = db.query("SELECT body FROM works_lands WHERE id=?");
+  const rows = db.query(`SELECT s.state, h.site FROM play_state s
+    LEFT JOIN world_homes h ON h.player_id=s.player_id WHERE s.game='works'
+    AND (? OR h.site IS NOT NULL) ORDER BY s.player_id LIMIT ? OFFSET ?`);
+  let picked = false;
+  for (const {state, site} of rows.iterate(ordinal, ordinal ? 1 : -1, ordinal ? ordinal-1 : 0)) {
+    const records = F.landsNamed(state).map(id => [id, land.get(id).body]);
+    if (!ordinal) {
+      // A fresh gate needs a settled yard with the commission already done.
+      if (records.length !== 1) continue;
+      const lands = new Map(records.map(([id,body]) => [id, F.landFromRecord(body,id)]));
+      const {history, stamp, ...raw} = JSON.parse(state);
+      const yard = F.FACTORY.decode(JSON.stringify(raw), lands);
+      if (!yard || yard.outposts.length || F.outpostRefusal(yard, 1000000)) continue;
+    }
+    mkdirSync("yards/lands", { recursive: true });
+    writeFileSync("yards/yard.json", state);
+    writeFileSync("yards/home", JSON.stringify(site));
+    for (const [id,body] of records) writeFileSync("yards/lands/" + id + ".txt", body);
+    picked = true;
+    break;
+  }
+  if (!picked) throw new Error();
+  mkdirSync("regions");
+  for (const row of db.query("SELECT region, file, ground, sites, height FROM world_regions ORDER BY region").iterate()) {
+    const dir = "regions/" + row.region + "/";
+    mkdirSync(dir);
+    writeFileSync(dir+"world.json",row.file);
+    for (const name of ["ground","sites","height"]) writeFileSync(dir+name+".png",row[name]);
+  }
+  db.exec("ROLLBACK");
+  db.close();
+} catch {
+  console.error("Could not copy the selected yard and public world.");
+  process.exitCode = 1;
+}
+"""
+
 # Transport source code in, never a snapshot out. Both sides use the same recorder.
 INSTALL = """
 import { mkdirSync, symlinkSync } from "node:fs";
@@ -69,7 +116,9 @@ process.exit(await check.exited);
 """
 
 
-def job(image, node, ticket, seconds=360, cores=4):
+def job(image, node, ticket, seconds=360, cores=4, *, preview=None):
+    snapshot = SNAPSHOT if preview is None else f"const ordinal = {int(preview)};\n" + PREVIEW
+
     def container(name, program, reader=False):
         mounts = [{"name": "work", "mountPath": "/work"}]
         if reader:
@@ -97,7 +146,7 @@ def job(image, node, ticket, seconds=360, cores=4):
             {"name": "data", "persistentVolumeClaim": {"claimName": "leaf-data", "readOnly": True}},
             {"name": "work", "emptyDir": {"medium": "Memory", "sizeLimit": "128Mi"}},
         ],
-        "initContainers": [container("snapshot", SNAPSHOT, True)],
+        "initContainers": [container("snapshot", snapshot, True)],
         "containers": [container("gate", f'await Bun.sleep({(seconds+5)*1000})')],
     }
     return {
@@ -151,14 +200,14 @@ def acquire(spec):
 
 
 @contextmanager
-def session(seconds=360, cores=4):
+def session(seconds=360, cores=4, *, preview=None):
     ticket = uuid.uuid4().hex
     source = kube("get", "deployment/leaf", "-o",
                   'jsonpath={.spec.template.spec.containers[?(@.name=="leaf")].image}{" "}{.spec.template.spec.nodeSelector.kubernetes\\.io/hostname}')
     image, node = source.split()
     if not re.fullmatch(r"ghcr.io/notes-supply/leaf@sha256:[a-f0-9]{64}", image):
         sys.exit("Expected the pinned Leaf image.")
-    spec = job(image, node, ticket, seconds, cores)
+    spec = job(image, node, ticket, seconds, cores, preview=preview)
     # The fixed name is the cluster-wide lock. A failed create cannot delete another run.
     acquire(spec)
     try:
@@ -166,6 +215,8 @@ def session(seconds=360, cores=4):
         while time.monotonic() < until:
             pods = json.loads(kube("get", "pods", "-l", "run=" + ticket, "-o", "json"))["items"]
             if pods and pods[0]["status"]["phase"] == "Failed":
+                if preview is not None:
+                    sys.exit("Preview snapshot failed. Check the yard number or availability of a settled yard.")
                 sys.exit("Snapshot failed. No comparison ran.")
             if pods and pods[0]["status"]["phase"] == "Running":
                 break

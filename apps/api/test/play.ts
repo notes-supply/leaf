@@ -831,15 +831,30 @@ const others = [
 ];
 // Neighbours' homes are placed before the server answers, so a page never opens on a country half seeded.
 if (neighbours.length > 0) await leaf.run(seedNeighbours(neighbours));
-// A private preview starts with one Works yard on the test account. The rehearsal only
-// needs its land records. Sign-ins, money and all other state still come from this rig.
+// Restore the settled yard on its own land. Taking the site again would try
+// to move the yard. All identities and spending money belong to this rig.
 const preview = process.env["LEAF_PREVIEW_YARD"];
 if (preview) {
   const state = readFileSync(preview, "utf8");
   const lands = join(preview, "..", "lands");
+  const claims = Schema.decodeUnknownSync(
+    Schema.Struct({
+      home: Schema.NullOr(Schema.Number),
+      outposts: Schema.Array(Schema.Number),
+    }),
+  )(JSON.parse(readFileSync(join(preview, "..", "claims"), "utf8")));
   await leaf.run(
     Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;
+      const regions = yield* WorldRegions;
+      if (claims.home !== null) {
+        if (regions.site(claims.home)?.site.kind !== "home") throw new Error("Missing preview home");
+        yield* sql`INSERT INTO world_homes (site, player_id, moved_at) VALUES (${claims.home}, ${tester.id}, ${clock.now})`;
+      }
+      for (const site of claims.outposts) {
+        if (regions.site(site)?.site.kind !== "outpost") throw new Error("Missing preview outpost");
+        yield* sql`INSERT INTO world_outposts (site, player_id, taken_at) VALUES (${site}, ${tester.id}, ${clock.now})`;
+      }
       for (const file of readdirSync(lands)) {
         const body = readFileSync(join(lands, file), "utf8");
         yield* sql`INSERT OR IGNORE INTO works_lands (id, body, made_at)
@@ -847,6 +862,7 @@ if (preview) {
       }
       yield* sql`INSERT INTO play_state (player_id, game, rev, state, updated_at, placed)
         VALUES (${tester.id}, 'works', 1, ${state}, ${clock.now}, 1)`;
+      if (process.env["WORLD_OUTPOSTS"] === "1") yield* stageTown(tester.id, [{ coins: 1_000_000 }], others);
     }),
   );
 }
