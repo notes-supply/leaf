@@ -187,7 +187,7 @@ export function visit(life: Scope, room: Room) {
   life.frame(frame);
   return {
     zoomBy,
-    toggle: lens.toggle,
+    toggle: () => lens.toggle(),
     walk(x: number, y: number) {
       person.goTo(room.solid(), x * TILE + 8, y * TILE + 10, area);
     },

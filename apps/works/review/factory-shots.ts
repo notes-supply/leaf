@@ -134,7 +134,7 @@ function planAt(w: number, h: number): Checked[] {
 }
 
 function hallAt(tier: number, w: number, h: number): Checked[] {
-  const design = tier === 7 ? "gears" : "coils";
+  const design = tier < 9 ? "gears" : "coils";
   return [
     ["size", w, h],
     ["wait", 300],
