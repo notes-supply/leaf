@@ -126,7 +126,7 @@ export const TIER_9: readonly NodeInfo[] = [
     say: "The guild has made everything by hand since the first gate. It would like a foundry, and the steel to build it.",
     want: { girder: 6000, turbine: 3000, steelfolio: 3000 },
     pay: 500_000,
-    unlocks: { slots: 12 },
+    unlocks: { slots: 24 },
     needs: ["steelfolios", "furnace2", "airworks2", "mains"],
   },
   {

@@ -247,7 +247,7 @@ describe("tier 10's tables", () => {
       ["flywheel", "Flywheel", "wire", "depot", { percent: 5 }, null],
       ["nights", "Nights", "dish", "away", { percent: 5 }, 10],
       ["crates", "Crates", "any", "crate", { percent: 5 }, 200],
-      ["mainspring", "Mainspring", "heavy", "slots", { each: 2 }, null],
+      ["mainspring", "Mainspring", "heavy", "slots", { each: 4 }, null],
     ]);
     expect(F.TRACKS.map((t) => t.id)).toEqual([...F.TRACK_IDS]);
     // Level n costs n launches: n(n + 1) / 2 to reach it.
@@ -483,8 +483,8 @@ describe("endless research", () => {
       [1, 1050, 1100, 2, 29],
       [1, 2_268_000, 2_376_000, 2, 29],
       [2, 4505, 4710, 3, 77],
-      // Mainspring, raised by none: the 24 slots of Overclocking, Three more lights and the foundry, and 2 a level.
-      [0, own.slots, own.slots + 2, 1, 30],
+      // Mainspring, raised by none: the 48 slots of Overclocking, Three more lights and the foundry, and 4 a level.
+      [0, own.slots, own.slots + 4, 1, 30],
     ]);
   });
 });

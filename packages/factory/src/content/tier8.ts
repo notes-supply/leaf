@@ -154,7 +154,7 @@ export const TIER_8: readonly NodeInfo[] = [
     say: "One light crosses the sky and the raid parties keep missing it. They would like more lights, closer together.",
     want: { rocket: 15 },
     pay: 2000000,
-    unlocks: { slots: 6 },
+    unlocks: { slots: 12 },
     needs: ["moonlumps"],
   },
   {

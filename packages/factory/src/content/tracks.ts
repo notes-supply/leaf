@@ -5,7 +5,7 @@
  * all. Each level adds a small step, never compounded: for each track but Sidings and Mainspring, 5% of the
  * number the yard's own goals give it (what its research has made it: a crate's 4,096 after Steel crates),
  * rounded down to a whole number; for Sidings one more cart stop, since 5% of a handful of stops is none;
- * for Mainspring two more overclock slots (`clocks.ts`), which a yard may have none of from its goals.
+ * for Mainspring four more overclock slots (`clocks.ts`), which a yard may have none of from its goals.
  *
  * Two tracks have a top level. Nights lengthens the time the yard runs after its owner leaves, and
  * every hour of that is an hour of ticks Leaf runs the yard for (`apps/api`, tending): it stops where
@@ -39,5 +39,5 @@ export const TRACKS: readonly TrackInfo[] = [
   { id: "flywheel", name: "Flywheel", fed: "wire", raises: "depot", step: { percent: 5 }, top: null },
   { id: "nights", name: "Nights", fed: "dish", raises: "away", step: { percent: 5 }, top: 10 },
   { id: "crates", name: "Crates", fed: "any", raises: "crate", step: { percent: 5 }, top: 200 },
-  { id: "mainspring", name: "Mainspring", fed: "heavy", raises: "slots", step: { each: 2 }, top: null },
+  { id: "mainspring", name: "Mainspring", fed: "heavy", raises: "slots", step: { each: 4 }, top: null },
 ];

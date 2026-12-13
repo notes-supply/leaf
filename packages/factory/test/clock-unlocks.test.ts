@@ -1,7 +1,7 @@
 /**
  * The clock's unlocks: the drawing board lets a piece's clock go below 100%; Overclocking, tier 7's
- * newest research, lets it go above and gives every yard 6 overclock slots; Three more lights gives 6
- * more and the foundry 12; Mainspring, a fifth endless track fed by heavy launches, 2 a level. Each says
+ * newest research, lets it go above and gives every yard 12 overclock slots; Three more lights gives 12
+ * more and the foundry 24; Mainspring, a fifth endless track fed by heavy launches, 4 a level. Each says
  * what it gives in numbers, and a yard that has not raised Mainspring keeps exactly the text it kept.
  */
 import { describe, expect, test } from "bun:test";
@@ -49,24 +49,24 @@ describe("the clock's unlocks", () => {
     expect([research?.tier, research?.cost.star, rest[Math.floor(rest.length / 2)]]).toEqual([7, 25_000, 25_000]);
     expect(says("overclocking")).toEqual([
       "Clock up to 250%: A machine, gatherer or burner can run faster, set on its card. At twice its pace it draws 2.5 times the power.",
-      "Overclock slots 6 more: Each of your yards has 6 more overclock slots. A clock past 100% uses one for each 50 points begun.",
+      "Overclock slots 12 more: Each of your yards has 12 more overclock slots. A clock past 100% uses one for each 50 points begun.",
     ]);
   });
 
-  test("Three more lights and the foundry give 6 and 12 slots, which wait for Overclocking; all three, 24", () => {
+  test("Three more lights and the foundry give 12 and 24 slots, which wait for Overclocking; all three, 48", () => {
     expect(says("threelights")).toEqual([
-      "Overclock slots 6 more: Each of your yards has 6 more overclock slots. A clock past 100% uses one for each 50 points begun.",
+      "Overclock slots 12 more: Each of your yards has 12 more overclock slots. A clock past 100% uses one for each 50 points begun.",
     ]);
-    expect(F.unlockedBy(goal("foundry"), land).map((u) => ("amount" in u ? u.amount : ""))).toEqual(["12 more"]);
+    expect(F.unlockedBy(goal("foundry"), land).map((u) => ("amount" in u ? u.amount : ""))).toEqual(["24 more"]);
     const open = F.openOf([goal("threelights"), goal("foundry")]);
-    expect([open.slots, open.overclock]).toEqual([18, false]);
-    expect(F.openOf([goal("threelights"), goal("foundry"), goal("overclocking")]).slots).toBe(24);
+    expect([open.slots, open.overclock]).toEqual([36, false]);
+    expect(F.openOf([goal("threelights"), goal("foundry"), goal("overclocking")]).slots).toBe(48);
   });
 
-  test("Mainspring, fed by heavy launches, raises every yard's slots by 2 a level, with no top", () => {
+  test("Mainspring, fed by heavy launches, raises every yard's slots by 4 a level, with no top", () => {
     const t = F.TRACKS.find((k) => k.id === "mainspring");
-    expect(t && [t.name, t.fed, t.raises, t.step, t.top]).toEqual(["Mainspring", "heavy", "slots", { each: 2 }, null]);
-    expect(F.raisedBy(F.openOf([goal("overclocking")]), [0, 0, 0, 0, 3]).slots).toBe(12);
+    expect(t && [t.name, t.fed, t.raises, t.step, t.top]).toEqual(["Mainspring", "heavy", "slots", { each: 4 }, null]);
+    expect(F.raisedBy(F.openOf([goal("overclocking")]), [0, 0, 0, 0, 3]).slots).toBe(24);
   });
 
   test("a yard that has not raised Mainspring keeps the text it kept; one that has keeps its level by name", () => {
