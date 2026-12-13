@@ -478,6 +478,39 @@ const payPlan =
     ];
   };
 
+/**
+ * Tester building at their outpost: the map from there, Map pressed with the mouse; then the mouse moved onto Build at
+ * home in the map's line and pressed (none on a page from before it, `BEFORE=1`), and the home built on again.
+ */
+const wayHomePlan =
+  (outpost: Site): Plan =>
+  (_w, shot) => [
+    does(`worksSeeSite(${outpost.id})`),
+    wait(3_000),
+    ["hoverAt", buttonAt("Build here")],
+    wait(300),
+    ["tapAt", buttonAt("Build here")],
+    wait(7_000),
+    CLOSE_CARD,
+    wait(500),
+    ["hoverAt", buttonAt("Map")],
+    wait(300),
+    ["tapAt", buttonAt("Map")],
+    wait(4_000),
+    shot("map-from-outpost"),
+    ...(process.env.BEFORE === "1"
+      ? []
+      : [
+          ["hoverAt", "({ x: innerWidth / 2, y: innerHeight / 2 })"] as Step,
+          wait(300),
+          ["hoverAt", buttonAt("Build at home")] as Step,
+          wait(400),
+          ["tapAt", buttonAt("Build at home")] as Step,
+          wait(7_000),
+          shot("home"),
+        ]),
+  ];
+
 /** A tile the page keeps as `window.__s.<which>[0]`, brought to the middle of the view (clear of a phone's bars), and where it lies on the screen. */
 const seamTile = (which: "seams" | "beds" | "forSale"): string =>
   `(() => { const t = window.__s.${which}[0]; return worksYardTileAt(t.x, t.y); })()`;
@@ -797,6 +830,14 @@ if (stagings.has("pay")) {
     if (!isRecord(said) || typeof said.saltby !== "number") throw new Error(`no order: ${JSON.stringify(said)}`);
   });
 }
+if (stagings.has("wayhome"))
+  await shoot(site, "wayhome", wayHomePlan(held), async (base) => {
+    await stage(base, "works", [{ text: TESTER }]);
+    await takeHome(base);
+    await stage(base, "town", [{ coins: 1_000_000 }]);
+    const said = await stage(base, "world", [{ outpost: held.id, price: FIRST }]);
+    if (!isRecord(said) || said.is !== "done") throw new Error(`no outpost taken: ${JSON.stringify(said)}`);
+  });
 if (stagings.has("holding"))
   await shoot(site, "holding", holding(near, held), async (base) => {
     await stage(base, "works", [{ text: TESTER }]);
