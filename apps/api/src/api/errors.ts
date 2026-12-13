@@ -59,6 +59,7 @@ export class Invalid extends Schema.Error<Invalid>("Invalid")(
     "invalid_feedback",
     "invalid_outpost",
     "invalid_post",
+    "invalid_company",
     "invalid_road_gift",
   ),
   { httpApiStatus: 400 },
@@ -169,6 +170,32 @@ export class PostRefused extends Schema.Error<PostRefused>("PostRefused")(
     "no_way",
   ),
   { httpApiStatus: 400 },
+) {}
+
+export class CompanyRefused extends Schema.Error<CompanyRefused>("CompanyRefused")(
+  answer(
+    "no_access",
+    "no_home",
+    "not_founder",
+    "no_invite",
+    "already_here",
+    "not_here",
+    "no_neighbour",
+    "no_seat",
+    "stale",
+    "no_room",
+    "shut",
+    "no_door",
+    "built",
+    "repaired",
+    "missing",
+    "full",
+    "outside",
+    "occupied",
+    "blocked",
+    "fixed",
+  ),
+  { httpApiStatus: 409 },
 ) {}
 
 export class BodyTooLarge extends Schema.Error<BodyTooLarge>("BodyTooLarge")(answer("body_too_large"), {

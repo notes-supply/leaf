@@ -1,5 +1,6 @@
 import { PURSE_HEADER } from "@sequoia-leaf/core";
 import type { PlayerId } from "@sequoia-leaf/core";
+import { COMPANY_ERRORS, CONFLICTS } from "@sequoia-leaf/core/interiors.ts";
 import { OUTPOST_TIERS, outpostPrice } from "@sequoia-leaf/factory";
 import { Clock, Effect, Metric } from "effect";
 import { HttpServerRequest } from "effect/http";
@@ -11,6 +12,7 @@ import { Allowances } from "../../allowance.ts";
 import { CurrentIdentity, LeafApi } from "../../api/api.ts";
 import {
   ClaimRefused,
+  CompanyRefused,
   Invalid,
   OutpostRefused,
   PostRefused,
@@ -29,6 +31,7 @@ import { Play } from "../../play/service.ts";
 import { PlayStore } from "../../play/store.ts";
 import { Tuning } from "../../tuning/tuning.ts";
 import { WorldClaims } from "../../world/claims.ts";
+import { Companies } from "../../world/companies.ts";
 import { founderGift, founderTold } from "../../world/founders.ts";
 import { WorldGrowth } from "../../world/growth.ts";
 import { landRefund, landRefundTold } from "../../world/land-refund.ts";
@@ -43,6 +46,7 @@ import { worldSwitch } from "../../world/switch.ts";
 import { homes } from "../../world/take.ts";
 import { playingOf } from "./shared.ts";
 
+const companyErrors = { ...COMPANY_ERRORS, ...CONFLICTS };
 const shut = new WorldMissing({ code: "world_shut", message: "The world is not open yet" });
 /** Counted under `result`: a word of the route's own, or the refusal's code (`metrics.ts`). */
 const counted = (series: typeof worldClaims, result: string) => Metric.update(series({ result }), 1);
@@ -88,6 +92,17 @@ export const GameWorldHandlers = HttpApiBuilder.group(LeafApi, "gameWorld", (han
   Effect.gen(function* () {
     const { worldOpen, worldOutposts, worldRoads } = yield* AppConfig;
     const roads = yield* WorldRoads;
+    const open = worldOpen ? Effect.void : Effect.fail(shut);
+    const companies = yield* Companies;
+    const companyUse = new Allowances([{ rate: 4, burst: 32 }], 1000);
+    const companyMember = Effect.gen(function* () {
+      yield* open;
+      const { playerId } = yield* CurrentIdentity;
+      const now = yield* Clock.currentTimeMillis;
+      if (!companyUse.take(playerId, now, [1]))
+        return yield* new SlowDown({ code: "slow_down", message: "Give the paint a moment to dry" });
+      return { playerId, now };
+    });
     const post = yield* PostRuns;
     const offered = worldSwitch(yield* SqlClient.SqlClient, "WORLD_OUTPOSTS", worldOutposts);
     const claims = yield* WorldClaims;
@@ -95,7 +110,6 @@ export const GameWorldHandlers = HttpApiBuilder.group(LeafApi, "gameWorld", (han
     const names = yield* PlayerNames;
     const store = yield* PlayStore;
     const play = yield* Play;
-    const open = worldOpen ? Effect.void : Effect.fail(shut);
     const reads = new Allowances([YARD_READS], 1000);
     const claiming = new Allowances([CLAIMS], 1000);
     const riding = new Allowances([RIDES], 1000);
@@ -174,6 +188,32 @@ export const GameWorldHandlers = HttpApiBuilder.group(LeafApi, "gameWorld", (han
             };
             // With the purse as it stands after: a gift paid here is on the page's Coins at once.
             return HttpApiSchema.withHeaders({ body, headers: { [PURSE_HEADER]: yield* coins.balances(playerId) } });
+          }),
+        )
+        .handle("companies", () =>
+          Effect.gen(function* () {
+            const { playerId } = yield* companyMember;
+            return { companies: yield* companies.keys(playerId) };
+          }),
+        )
+        .handle("headquarters", ({ params, query }) =>
+          Effect.gen(function* () {
+            const { playerId } = yield* companyMember;
+            const id = SITE.test(params.id) ? Number(params.id) : -1;
+            const differs = query.differs && SITE.test(query.differs) ? Number(query.differs) : 0;
+            const result = yield* companies.see(playerId, id, differs);
+            if ("refused" in result)
+              return yield* new CompanyRefused({ code: result.refused, message: companyErrors[result.refused] });
+            return result;
+          }),
+        )
+        .handle("company", ({ payload }) =>
+          Effect.gen(function* () {
+            const { playerId, now } = yield* companyMember;
+            const result = yield* companies.change(playerId, payload, now);
+            if ("refused" in result)
+              return yield* new CompanyRefused({ code: result.refused, message: companyErrors[result.refused] });
+            return result;
           }),
         )
         .handle("claim", ({ payload }) =>

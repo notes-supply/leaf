@@ -37,6 +37,8 @@ export type PlayerEvent =
         earned_at: string;
       };
     }
+  | { readonly type: "company_invited"; readonly data: { company: number; founder: PlayerId } }
+  | { readonly type: "company_joined"; readonly data: { company: number; player: PlayerId } }
   | { readonly type: "camp_liked"; readonly data: { by: { id: string; username: string } } }
   | {
       readonly type: "held_taken";
