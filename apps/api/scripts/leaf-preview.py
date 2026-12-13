@@ -20,20 +20,6 @@ git, kube = gate["git"], gate["kube"]
 
 # The published image includes the API dependencies, but excludes all tests. Install just
 # the requested sources, using the local rehearsal's entry point on older revisions.
-INSTALL = """
-import { mkdirSync, readdirSync, rmSync, symlinkSync } from "node:fs";
-const bytes = Buffer.from(await Bun.stdin.arrayBuffer());
-rmSync("src", { recursive: true, force: true });
-await new Bun.Archive(bytes).extract("src");
-mkdirSync("src/node_modules/@sequoia-leaf", { recursive: true });
-for (const name of readdirSync("src/packages")) {
-  symlinkSync("../../packages/" + name, "src/node_modules/@sequoia-leaf/" + name);
-}
-for (const name of ["effect","@effect"]) {
-  symlinkSync("/app/apps/api/node_modules/" + name, "src/node_modules/" + name);
-}
-"""
-
 SERVE = """
 import { readdirSync } from "node:fs";
 const [port, advance, outposts] = process.argv.slice(1);
@@ -107,7 +93,7 @@ def opened(pod, sha, hour=False, outposts=False):
     with socket.socket() as sock:
         sock.bind(("127.0.0.1", 0))
         port = str(sock.getsockname()[1])
-    kube("exec", "-i", pod, "-c", "gate", "--", "bun", "-e", INSTALL, data=payload)
+    kube("exec", "-i", pod, "-c", "gate", "--", "bun", "-e", gate["INSTALL_SOURCE"], data=payload)
     base = [*gate["KUBE"], "--request-timeout=905s"]
     cmd = [*base, "exec", "-i", pod, "-c", "gate", "--", "bun", "-e", SERVE,
            port, "hour" if hour else "now", "1" if outposts else "0"]

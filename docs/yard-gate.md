@@ -15,6 +15,32 @@ within this snapshot, a field and a delta for numeric values. A failed or partia
 Keep diagnostics on a controlled machine. Report only totals publicly. For an intended change, judge
 the changed fields and run the change's own dry run. This comparison alone does not measure server memory.
 
+## Run the revision's own dry run
+
+Use `./leaf gate 913 --dry fell-refund` to check a ledger calculation, or
+`./leaf gate HEAD --dry world` to check every yard's land and each claim's site.
+The command runs one script at the selected commit. Use the ordinary gate separately for the hour comparison.
+Run all production dry runs here. Never run a script or simulation in the serving pod.
+
+For a new dry run, commit `apps/api/test/NAME-dry-run.ts` with a line like this one.
+
+```ts
+// leaf-dry: play_state works_lands world_homes world_regions world_stood? -> yards moved returned lost
+```
+
+- List tables on the left and count names on the right. A missing table stops the run unless marked
+  with `?` for a pending migration. A missing optional table stays absent in the snapshot.
+- Read `process.argv[2]` with `new Database(path, { readonly: true })` from `bun:sqlite`. The reader
+  copies all rows of just those tables in one transaction, including committed WAL changes. This is
+  a data copy without indexes, triggers or constraints. The deployed image supplies the first region
+  and API dependencies. Request `world_regions` for the regions grown since.
+- Print one JSON object with exactly those keys and nonnegative safe integer values. Use exit 0 for
+  success or 1 for a failed check whose counts should still be seen. Only the checked totals leave
+  the Job. Extra output, text, member rows and stack traces stay inside. The original felling script
+  has a reader for its two summary lines. Test new scripts on a synthetic fixture to see errors.
+- Run `./leaf gate HEAD --dry NAME` before pushing or replace HEAD with the PR number. The same
+  slot and time limit apply. Code and snapshot share 128 MiB of temporary storage.
+
 ## Open a private preview
 
 Run `./leaf preview HEAD --outposts` and open the printed localhost link on the same machine.
