@@ -11,13 +11,14 @@ export {
   homeRule,
   OUTPOST_CLEARING,
   OUTPOST_HOUSE_BED,
-  OUTPOST_SHARE,
-  OUTPOST_SHARES,
   OUTPOST_THINGS,
   OUTPOST_VERSION,
   outpostRule,
   Refusal,
-  shareAt,
+  outpostSeams,
+  RICH_BANDS,
+  richAt,
+  SEAM_TILES,
   type SiteRule,
 } from "./rule.ts";
 export {
@@ -56,7 +57,6 @@ export { groundIn, GUILD_RINGS, LAST_RING } from "./rings.ts";
 export {
   along,
   meeting,
-  outpostShare,
   placeMeeting,
   placeWay,
   type PlaceWay,

@@ -5,7 +5,7 @@
  * that number holds of each thing that lies in the ground. Outposts and estates (section 10) are
  * other rules through the same function: what differs between them is a value here, not code there.
  */
-import type { ItemName } from "@sequoia-leaf/factory";
+import type { ItemName, SeamSize } from "@sequoia-leaf/factory";
 import type { TownKind } from "@sequoia-leaf/land";
 
 import type { Built } from "./built.ts";
@@ -70,6 +70,16 @@ export interface SiteRule {
   readonly house: { readonly side: number } | null;
   /** How many times a home's clearing of the same size a natural plot's asks for: a home's 1, an outpost's less (`OUTPOST_CLEARING`). */
   readonly clearing: number;
+  /**
+   * Whether the seed's ground lays its own things where they lie (clay, stone and sand, and a wood's drifts of deadfall):
+   * a home's does; an outpost's holds nothing but its house's beds and its seams.
+   */
+  readonly ground: boolean;
+  /**
+   * An outpost's seams (`seams.ts`): how many seam tiles of each thing, all of richness `rich`, laid after the land's plots
+   * are made, the first by the house's beds and the rest in rows on the plots it clears next. None for a home.
+   */
+  readonly seams: { readonly rich: SeamSize; readonly tiles: readonly (readonly [DepositName, number])[] } | null;
 }
 
 /** None of each. */
@@ -117,29 +127,37 @@ export const homeRule = (built: Built | null = null): SiteRule => ({
   farOff: true,
   house: null,
   clearing: 1,
+  ground: true,
+  seams: null,
 });
 
 /**
  * The outpost rule's version: 2 lays coal, and gives open country stone and coal; 3 lays the house's
  * plot (its ground's own things, and a bed of each of its town's two things by the house) and halves
- * its natural plots' clearings; 4 gives a far town's outposts more of its two things (`OUTPOST_SHARES`).
+ * its natural plots' clearings; 4 gave a far town's outposts more of its two things; 5 (13-12, the lead) lays seams
+ * instead of shares: 16 seam tiles of each of its town's two things (a hill's 30 ore and 2 star crystal) at the richness
+ * its gate's road from the capital gives (`richAt`), and nothing else in the ground but the house's beds.
  */
-export const OUTPOST_VERSION = 4;
-/** How many times a home's share an outpost holds of each of its town's two things, in a town near the capital (`OUTPOST_SHARES`' first band). */
-export const OUTPOST_SHARE = 4;
-/**
- * An outpost's share by how far its town's square lies from the capital's by road (`outpostShare`):
- * four times a home's within 15,000 tiles, six to 30,000, eight beyond, so a far town is worth its trip
- * in more of its two things, where tiles are what binds (star crystal, 0.8 a minute a tile at grade III).
- */
-export const OUTPOST_SHARES: readonly { readonly within: number; readonly share: number }[] = [
-  { within: 15_000, share: OUTPOST_SHARE },
-  { within: 30_000, share: 6 },
-  { within: Number.POSITIVE_INFINITY, share: 8 },
+export const OUTPOST_VERSION = 5;
+/** Seam tiles of each of its town's two things an outpost's land holds (`OUTPOST_SEAMS`). */
+export const SEAM_TILES = 16;
+/** A hill outpost's seam tiles: its two things' share of 32 tiles, star crystal being slow (13-12, the lead). */
+const HILL_SEAMS: readonly (readonly [DepositName, number])[] = [
+  ["ore", 30],
+  ["crystal", 2],
 ];
-/** The share of an outpost in a town whose square lies `tiles` from the capital's by road. */
-export const shareAt = (tiles: number): number =>
-  OUTPOST_SHARES.find((band) => tiles <= band.within)?.share ?? OUTPOST_SHARE;
+/**
+ * An outpost's richness by its gate's road from the capital's square, in road tiles (`richAt`): 20 up to 1,800, 30 up to
+ * 2,300, 40 beyond (13-12, the lead). Fixed when its land is made, so a later road never moves it.
+ */
+export const RICH_BANDS: readonly { readonly within: number; readonly rich: SeamSize }[] = [
+  { within: 1800, rich: 20 },
+  { within: 2300, rich: 30 },
+  { within: Number.POSITIVE_INFINITY, rich: 40 },
+];
+/** The richness of an outpost whose gate lies `road` road tiles from the capital's square; the farthest for no road. */
+export const richAt = (road: number | null): SeamSize =>
+  RICH_BANDS.find((band) => road !== null && road <= band.within)?.rich ?? 40;
 /**
  * The side of the bed of each of its town's two things by an outpost's house: two tiles by two, four
  * gatherers' worth, so its first go down at once and fill a route's first two carts at any distance
@@ -156,10 +174,10 @@ export const OUTPOST_CLEARING = 0.5;
  * The two things an outpost of each kind of town is rich in: hills ore and star
  * crystal (stone lies everywhere in hill ground already), a harbour sand and salvage, a wood's edge
  * deadfall and resin, a crossing clay and tar, and open country stone and coal, for tier 9's furnace
- * as the hills are for tiers 7 and 8. The capital takes no outposts.
+ * as the hills are for tiers 7 and 8. The capital's outposts are open country's (13-12, the lead).
  */
-export const OUTPOST_THINGS: Readonly<Record<TownKind, readonly [DepositName, DepositName] | null>> = {
-  metropolis: null,
+export const OUTPOST_THINGS: Readonly<Record<TownKind, readonly [DepositName, DepositName]>> = {
+  metropolis: ["stone", "coal"],
   hills: ["ore", "crystal"],
   harbour: ["sand", "salvage"],
   "wood-edge": ["deadfall", "resin"],
@@ -167,27 +185,29 @@ export const OUTPOST_THINGS: Readonly<Record<TownKind, readonly [DepositName, De
   open: ["stone", "coal"],
 };
 
+/** The seam tiles of each thing an outpost of a kind of town holds: 16 of each of its two things, a hill's 30 ore and 2 star crystal. */
+export const outpostSeams = (kind: TownKind): readonly (readonly [DepositName, number])[] =>
+  kind === "hills" ? HILL_SEAMS : OUTPOST_THINGS[kind].map((d) => [d, SEAM_TILES] as const);
+
 /**
- * An outpost's rule in a town of a kind, its two things `share` times a home's share (the town's band,
- * `outpostShare`), or none for the capital: no yard of its own, natural plots as a home's,
- * priced and cleared from the guild land's second ring at `OUTPOST_CLEARING` of a home's clearing
- * (`site.ts`), its town's two things `OUTPOST_SHARE` times a home's share with a bed of each by the
- * house (`OUTPOST_HOUSE_BED`), and nothing else laid but what the seed's ground holds.
+ * An outpost's rule in a town of a kind, its seams of richness `rich` (its gate's, `richAt`): no yard of its own, natural
+ * plots as a home's, priced and cleared from the guild land's second ring at `OUTPOST_CLEARING` of a home's clearing
+ * (`site.ts`), a bed of each of its town's two things by the house (`OUTPOST_HOUSE_BED`), its seams (`outpostSeams`), and
+ * nothing else in the ground.
  */
-export function outpostRule(kind: TownKind, share = OUTPOST_SHARE): SiteRule | null {
+export function outpostRule(kind: TownKind, rich: SeamSize): SiteRule {
   const things = OUTPOST_THINGS[kind];
-  if (things === null) return null;
-  const deposits = noDeposits();
-  for (const d of things) deposits[d] = share;
   return {
     version: OUTPOST_VERSION,
     home: null,
     plots: { about: 400, least: 120, most: 250 },
-    deposits,
+    deposits: noDeposits(),
     firsts: things,
     farOff: false,
     house: { side: OUTPOST_HOUSE_BED },
     clearing: OUTPOST_CLEARING,
+    ground: false,
+    seams: { rich, tiles: outpostSeams(kind) },
   };
 }
 

@@ -48,6 +48,7 @@ import { bumped, poolsOn, roundedOut, shoresOn, SLIGHT, wave } from "./pools.ts"
 import { pricesOf } from "./rings.ts";
 import { CLEAR, HOME_BOX, type Laying, ringBoxOf, roomOn } from "./room.ts";
 import { type DepositName, DEPOSITS, homeRule, noDeposits, Refusal, type SiteRule } from "./rule.ts";
+import { laySeams } from "./seams.ts";
 import { poolsFor, streamThrough } from "./stream.ts";
 
 /** Kinds of ground a natural plot's border runs between (`grow.ts`): open ground, wood and water. */
@@ -2859,7 +2860,9 @@ function outpostParts(g: SiteGround, rule: SiteRule): LandParts {
     house.at,
   );
   const first = { plots: [HOUSE_PLOT], depot: house.at };
-  return naturalOn(g, on, { of, count: grown.count - 1, last: OUTPOST_LAST }, first, rule, salt);
+  const parts = naturalOn(g, on, { of, count: grown.count - 1, last: OUTPOST_LAST }, first, rule, salt);
+  // Its seams on the land as made (`seams.ts`): the first by the house's beds, the rest on the plots it clears next.
+  return rule.seams === null ? parts : laySeams(parts, rule.seams, house.at).parts;
 }
 
 /**

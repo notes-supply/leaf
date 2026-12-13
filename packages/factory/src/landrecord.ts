@@ -14,14 +14,16 @@
  *
  * - `ground`: each tile a byte, the place of what lies in it in `things` and 1 (0 for nothing) in its
  *   low four bits, 16 where the stream runs, 32 where it is forded, 64 where a redwood grows;
- * - `plot`: each tile its plot's place in `plots`, or 255 for none.
+ * - `plot`: each tile its plot's place in `plots`, or 255 for none;
+ * - `rich`, only on a land with seams (13-12): each tile its richness (`Land.rich`), 0 for an ordinary tile or a seam's
+ *   size (`SEAM_SIZES`). A record without it, every record made before, reads as a land with none.
  *
  * Each layer is a run of bytes kept as runs: a byte, then how many more tiles in a row (reading
  * across, then down) have it, as a varint. A land's ground lies in patches and its plots in blobs,
  * so a land of 250 by 220 tiles is a few tens of kilobytes.
  */
 import { fromBase64, Reader, toBase64, Writer } from "./bytes.ts";
-import type { Wants } from "./content/items.ts";
+import { SEAM_SIZES, type Wants } from "./content/items.ts";
 import { isPlotId, type Land, landOf, type LandParts, type PlotParts, SIDE_MOST } from "./land.ts";
 import { ALL_ITEMS, countsOf, isItem, type Item, itemName, itemNamed, NONE } from "./tables.ts";
 
@@ -116,8 +118,12 @@ export function landText(parts: LandParts): string {
     plots: parts.plots.map(keptPlot),
     ground: runsOf(ground),
     plot: runsOf(plot),
+    ...(parts.rich?.some((r) => r !== 0) === true ? { rich: runsOf(parts.rich) } : {}),
   });
 }
+
+/** Whether a byte is a tile's richness as a record keeps it: 0, or a seam's size. */
+const SEAMED = new Set<number>([0, ...SEAM_SIZES]);
 
 type Rec = Record<string, unknown>;
 const isRec = (v: unknown): v is Rec => typeof v === "object" && v !== null && !Array.isArray(v);
@@ -231,7 +237,20 @@ function partsOf(raw: unknown): LandParts | null {
   const { w, h, depot, origin, things, plots } = head;
   const [ground, plot] = [layerOf(raw.ground, w * h), layerOf(raw.plot, w * h)];
   const layers = ground ? groundOf(ground, things) : null;
-  return layers && plot ? { w, h, ...layers, plot, plots, depot, ...(origin === undefined ? {} : { origin }) } : null;
+  const rich = raw.rich === undefined ? undefined : layerOf(raw.rich, w * h);
+  if (rich === null || rich?.some((r) => !SEAMED.has(r)) === true) return null;
+  return layers && plot
+    ? {
+        w,
+        h,
+        ...layers,
+        ...(rich === undefined ? {} : { rich }),
+        plot,
+        plots,
+        depot,
+        ...(origin === undefined ? {} : { origin }),
+      }
+    : null;
 }
 
 /**
