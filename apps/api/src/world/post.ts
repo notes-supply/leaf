@@ -43,6 +43,7 @@ export interface PostShown {
 }
 
 const Run = Schema.Struct({
+  owner: Schema.String,
   origin: Schema.Int,
   n: Schema.Int,
   dest: Schema.Int,
@@ -83,12 +84,24 @@ export class PostRuns extends Context.Service<
       const coins = yield* Coins;
       const regions = yield* WorldRegions;
       const claims = yield* WorldClaims;
+      // Like past land purchases, runs stay under the id that made them. Read through account links,
+      // including earlier links. A delivered letter wins over another copy still riding. Distinct rides
+      // already on the road before linking can be finished in arrival order, one at a time.
       const runsOf = SqlSchema.findAll({
         Request: Schema.String,
         Result: Run,
         execute: (player) => sql`
-          SELECT origin, n, dest, arrives_at AS arrivesAt, delivered_at IS NOT NULL AS delivered
-          FROM post_runs WHERE player_id = ${player}
+          WITH RECURSIVE held(id) AS (
+            SELECT ${player} UNION SELECT m.from_id FROM merges m JOIN held ON m.into_id = held.id
+          ), letters AS (
+            SELECT player_id AS owner, origin, n, dest, arrives_at AS arrivesAt, delivered_at IS NOT NULL AS delivered,
+              row_number() OVER (
+                PARTITION BY origin, n ORDER BY delivered_at IS NULL, arrives_at, player_id
+              ) AS copy
+            FROM post_runs WHERE player_id IN (SELECT id FROM held) AND covered_at IS NULL
+          )
+          SELECT owner, origin, n, dest, arrivesAt, delivered FROM letters
+          WHERE copy = 1 ORDER BY arrivesAt, origin, n
         `,
       });
       const receivedAll = SqlSchema.findAll({
@@ -139,6 +152,14 @@ export class PostRuns extends Context.Service<
               if (runs.some((r) => !r.delivered)) return "riding" as const;
               // In order: run n is the one after every run of this square ridden before.
               if (n !== runs.filter((r) => r.origin === from).length + 1) return "not_next" as const;
+              // No distinct letter remains on the road. An open row here can only be a spare
+              // copy of a delivery already counted on a linked account. Keep its original times.
+              if (runs.some((r) => r.owner !== player)) {
+                yield* sql`
+                  UPDATE post_runs SET covered_at = ${now}
+                  WHERE player_id = ${player} AND delivered_at IS NULL AND covered_at IS NULL
+                `;
+              }
               yield* sql`
                 INSERT INTO post_runs (player_id, origin, n, dest, started_at, arrives_at)
                 VALUES (${player}, ${from}, ${n}, ${to}, ${now}, ${now + ms})
@@ -152,9 +173,9 @@ export class PostRuns extends Context.Service<
 
       const deliver = (player: PlayerId, from: number, to: number, n: number, box: number, now: number) =>
         Effect.gen(function* () {
-          if ((yield* claims.mine(player)) === null) return { refused: "no_home" as const };
           const done = yield* sql.withTransaction(
             Effect.gen(function* () {
+              if ((yield* claims.mine(player)) === null) return { code: "no_home" as const };
               const on = (yield* runsOf(player)).find((r) => !r.delivered);
               if (on === undefined || on.origin !== from || on.n !== n) return { code: "not_riding" as const };
               if (on.dest !== to) return { code: "wrong_town" as const };
@@ -168,7 +189,7 @@ export class PostRuns extends Context.Service<
               const paid = posted.status === "posted" ? POST_PAY : 0;
               yield* sql`
                 UPDATE post_runs SET delivered_at = ${now}, paid = ${paid}
-                WHERE player_id = ${player} AND origin = ${from} AND n = ${n} AND delivered_at IS NULL
+                WHERE player_id = ${on.owner} AND origin = ${from} AND n = ${n} AND delivered_at IS NULL
               `;
               yield* sql`
                 INSERT INTO post_received (town, received) VALUES (${to}, 1)
