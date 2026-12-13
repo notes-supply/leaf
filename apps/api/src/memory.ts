@@ -11,17 +11,9 @@ import type { Copy, Lane } from "./play/lanes.ts";
 import { landWorkers } from "./workers/land.ts";
 
 const MiB = 1024 * 1024;
-const COLLECT_AT = 768 * MiB;
-const REARM_BELOW = 512 * MiB;
+// From here a run of small rises is followed too: it can reach the limit without one 150 MiB step.
+const NEAR_LIMIT = 768 * MiB;
 const MAX_JOBS = 32;
-
-function fullCollection() {
-  const start = performance.now();
-  Bun.gc(true);
-  const pauseMs = performance.now() - start;
-  const { rss, heapUsed, external } = process.memoryUsage();
-  return { pauseMs, after: { rss, heapUsed, external, committed: memoryUsage().currentCommit } };
-}
 
 // The first varint in the saved cells counts pieces. Don't decode a yard or copy a whole
 // base64 string when the process is already short of memory.
@@ -92,7 +84,6 @@ export class Tripwire {
   gateway: { since: number; frames: number; bytes: number } | null = null;
   readonly #routes: { route: string; bytes: number | null }[] = [];
   #rising = false;
-  #collected = false;
   #last: number;
   // On Linux this is mimalloc's commit across the process. It can include
   // backing stores absent from the serving isolate's external count.
@@ -115,10 +106,7 @@ export class Tripwire {
     this.#committed = committed;
     const growth = rss - this.#last;
     this.#last = rss;
-    // Rearm only on a later timer sample. A brief dip during collection cannot trigger a loop.
-    if (rss < REARM_BELOW) this.#collected = false;
-    // A series of smaller jumps can still reach the limit without crossing 150 MiB in one read.
-    this.#rising = growth > 0 && (this.#rising || this.#collected || growth > 150 * MiB || rss >= COLLECT_AT);
+    this.#rising = growth > 0 && (this.#rising || growth > 150 * MiB || rss >= NEAR_LIMIT);
     if (!this.#rising) return;
     const { heapUsed, external, arrayBuffers } = process.memoryUsage();
     const jobs = this.play?.jobs() ?? [];
@@ -147,19 +135,11 @@ export class Tripwire {
     };
   }
 
-  check(rss: number, collect = fullCollection) {
+  // It only reports. A forced full collection here stopped the serving thread for good on 13 Dec
+  // (the process answered nothing for 90 s and was killed), so memory is never collected by hand.
+  check(rss: number) {
     const report = this.sample(rss);
-    if (!report) return Effect.void;
-    const surge = Effect.logWarning("memory_surge").pipe(Effect.annotateLogs(report));
-    if (rss < COLLECT_AT || this.#collected) return surge;
-    return Effect.andThen(surge, () => {
-      this.#collected = true;
-      const before = { rss, heapUsed: report.heapUsed, external: report.external, committed: report.committed };
-      const { after, pauseMs } = collect();
-      this.#last = after.rss;
-      this.#committed = after.committed;
-      return Effect.logWarning("memory_collected").pipe(Effect.annotateLogs({ before, after, pauseMs }));
-    });
+    return report ? Effect.logWarning("memory_surge").pipe(Effect.annotateLogs(report)) : Effect.void;
   }
 }
 
