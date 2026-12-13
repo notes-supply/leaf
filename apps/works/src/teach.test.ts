@@ -197,13 +197,14 @@ describe("teaching each new idea, once, where it is met", () => {
     expect(nudge(w, new Set([...quiet, "tier"]), false, { picked: at(w, ...xy(-3, -4)), hand: BELT })).toBeNull();
   });
 
-  test("a machine's numbers, the first time a card is open on one once the yard counts: over that machine", () => {
+  test("a machine's numbers have a place clear of the card when a yard first counts", () => {
     const told = new Set([...quiet, "tier"]);
     const w = create({ seed: 4, tier: 2 });
     build(w, BENCH, ...xy(-3, -4), 0, 999);
     expect(nudge(w, told, false)).toBeNull();
     expect(nudge(w, told, false, { picked: at(w, ...xy(-3, -4)), hand: null })).toMatchObject({
       id: "numbers",
+      part: "numbers",
       ...near(-3, -4),
     });
     // Not for a card on anything that makes nothing, and not twice.
@@ -268,6 +269,17 @@ describe("lessons, step by step", () => {
     finger: false,
     looking,
     ...more,
+  });
+
+  test("a card cannot spend the time for a lesson behind it", () => {
+    const w = create({ seed: 4, tier: 1 });
+    const card = { picked: at(w, ...w.land.depot), hand: null };
+    const first = stepLessons(NO_LESSONS, w, new Set(), when(0));
+    const held = stepLessons(first.lessons, w, new Set(), when(1, { looking: card }));
+    expect(held.show).toBeNull();
+    const back = stepLessons(held.lessons, w, new Set(), when(2 * SAID_FOR));
+    expect(back.show?.id).toBe(first.show?.id);
+    expect(back.taken).toEqual([]);
   });
 
   test("a lasting lesson is not taken while the letter about a time away hides it, and is said again after", () => {

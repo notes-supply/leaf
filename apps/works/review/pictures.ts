@@ -99,6 +99,20 @@ const scenes: Record<string, Scene> = {
     `,
     visible: canvas,
   },
+  rates: {
+    page: "tour",
+    stage: "bench",
+    open: () => `
+      works.close();
+      works.pick(null);
+      works.taught(["board","tier","starved","short"]);
+      const {x,y} = works.where("bench")[0];
+      works.zoom(8);
+      works.zoom(-3);
+      works.look(x, y);
+    `,
+    visible: canvas,
+  },
   interior: {
     page: "factory",
     open: (phone) => `document.querySelector(".workshop .ws-head button")?.click();
@@ -199,7 +213,7 @@ function sideFeed(): F.Yard {
 
 /** A turn from bare ground towards a mill shortens the warning by a line. */
 function blockedBench(): F.Yard {
-  const y = F.create({ tier: 1, seed: 3 });
+  const y = F.create({ tier: name === "rates" ? 2 : 1, seed: 3 });
   must(y, { do: "build", kind: "bench", ...near(-3, 0), dir: 0 });
   must(y, { do: "build", kind: "mill", ...near(-3, 1), dir: 0 });
   if (name === "belt-turn") {
@@ -218,6 +232,13 @@ function blockedBench(): F.Yard {
 const benchTile = (dx: number) => `(() => {const {x,y}=works.where("bench")[0];return works.page(x+${dx},y)})()`;
 
 function turnBench(): Step[] {
+  if (name === "rates") {
+    return [
+      ["tapAt", benchTile(0)],
+      until('works.state().nudge === "numbers" && document.querySelector(".k-info.pinned")', "No rate lesson"),
+      ["wait", 500],
+    ];
+  }
   if (name === "belt-turn") {
     return [
       ["downAt", benchTile(-2)],

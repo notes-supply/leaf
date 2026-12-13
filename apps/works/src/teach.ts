@@ -67,9 +67,9 @@ export interface Nudge {
   /**
    * The part of the interface it is about, and is said beside, in place of a tile: the tier's
    * button, research's, the grades over the toolbar, the slot of the tool it wants picked up, or
-   * the ways out on a splitter's card.
+   * the ways out on a splitter's card or the instruction line while reading a machine.
    */
-  part?: "tier" | "research" | "grades" | "tool" | "ways";
+  part?: "tier" | "research" | "grades" | "tool" | "ways" | "numbers";
 }
 
 /** What the member has before them that the yard does not hold: the tile whose card is open (or -1), and the kind of piece in hand. */
@@ -318,7 +318,8 @@ export function nudge(
   if (!told("numbers") && (isMaker(picked) || picked === GATHERING) && counted(w))
     return {
       id: "numbers",
-      text: "This card shows what the machine makes and needs each minute, so you can count how many machines should feed it.",
+      text: "Match the rates per minute to see how many machines can feed this one.",
+      part: "numbers",
       x: at.picked % w.land.w,
       y: Math.floor(at.picked / w.land.w),
       tool: null,
@@ -469,7 +470,9 @@ export function stepLessons(
     fresh: false,
     taken,
   });
-  if (!n) return quiet(learnt);
+  // A pinned card can hide a lesson over the yard. Keep its time for when
+  // the member puts the card away, unless it is about this card.
+  if (!n || (at.looking.picked >= 0 && n.part !== "ways" && n.part !== "numbers")) return quiet(learnt);
   if (!n.lasting && (heard[n.id] ?? 0) > SAID_FOR) return quiet([...learnt, n.id]);
   const fresh = !was.begun.includes(n.id);
   const kept = n.lasting && LEARNT[n.id] !== undefined && !owed.includes(n.id) ? [...owed, n.id] : owed;
