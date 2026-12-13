@@ -366,11 +366,11 @@ describe("a land that says no richness", () => {
 });
 
 describe("a gatherer held up by a loading dock with no route", () => {
-  test("says the dock is not sending anywhere, not that there is no room, straight into it or down a line", () => {
+  test("says the dock is not sending anywhere, not that there is no room, straight into it or down a line through a sorter", () => {
     for (const belts of [0, 3]) {
       const y = yardOn(land(17, 30));
       build(y, { kind: "gatherer", x: 17, y: 10, grade: 4 });
-      for (let x = 18; x < 18 + belts; x++) build(y, { kind: "belt", x, y: 10 });
+      for (let x = 18; x < 18 + belts; x++) build(y, { kind: x === 19 ? "sorter" : "belt", x, y: 10 });
       build(y, { kind: "loading", x: 18 + belts, y: 10 });
       for (let t = 0; t < 6000; t++) F.step(y);
       const said = F.status(y, F.at(y, 17, 10));

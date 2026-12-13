@@ -136,7 +136,13 @@ export function stoppedBy(k: Kit, y: Yard, i: number, n: Item, also = false): st
         break;
       }
       held = on;
-      t = k.nextOf(y, t);
+      // A junction (a sorter, a splitter) goes on by the one way it sends its thing; a line that branches still moves.
+      const next = sendings(k, y, t, on, false);
+      if (next.length !== 1) {
+        moves = true;
+        break;
+      }
+      t = next[0]?.to ?? -1;
     }
     if (moves || t < 0 || !k.wants(y, t, held)) continue;
     const why = k.notTaking(y, t, held);
