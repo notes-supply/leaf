@@ -470,6 +470,8 @@ describe("the counters' first counts", () => {
         "works_flat_land_refunds",
         "works_fell_refunds",
         "works_filled",
+        "road_coins",
+        "road_goods",
         "town_built",
         "world_outposts",
         "works_founders",

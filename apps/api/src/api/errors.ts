@@ -58,6 +58,7 @@ export class Invalid extends Schema.Error<Invalid>("Invalid")(
     "invalid_offer",
     "invalid_feedback",
     "invalid_outpost",
+    "invalid_road_gift",
   ),
   { httpApiStatus: 400 },
 ) {}
@@ -133,6 +134,16 @@ export class OutpostRefused extends Schema.Error<OutpostRefused>("OutpostRefused
     "not_bare",
     "routes",
   ),
+  { httpApiStatus: 409 },
+) {}
+
+/**
+ * A gift to a road refused, changing nothing and taking nothing (`world/roads.ts`): `roads_shut` while gifts are off
+ * (`WORLD_ROADS`); `no_such_road` no road of the world has that key; `finished` the road is as fast as a cart goes;
+ * `bad_amount` not a whole number of Coins above none, or no id for the gift; `not_enough_coins` more than the purse holds.
+ */
+export class RoadRefused extends Schema.Error<RoadRefused>("RoadRefused")(
+  answer("roads_shut", "no_such_road", "finished", "bad_amount", "not_enough_coins"),
   { httpApiStatus: 409 },
 ) {}
 

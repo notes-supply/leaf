@@ -12,7 +12,7 @@ import { keptPieces } from "@sequoia-leaf/factory/cells.ts";
 import { needsClocks } from "@sequoia-leaf/factory/named.ts";
 import first from "@sequoia-leaf/world/data/world.json" with { type: "json" };
 import { firstRegion, joinRegions, readRegion } from "@sequoia-leaf/world/regions";
-import { Effect, Exit, Layer, Option, Schema } from "effect";
+import { ConfigProvider, Effect, Exit, Layer, Option, Schema } from "effect";
 import { SqlClient } from "effect/sql";
 
 import playTables from "../migrations/0017_play.ts";
@@ -23,6 +23,8 @@ import orders from "../migrations/0065_town_orders.ts";
 import townBuilt from "../migrations/0072_town_built.ts";
 import worldOutposts from "../migrations/0073_world_outposts.ts";
 import ordersSized from "../migrations/0074_town_orders_sized.ts";
+import roadWorks from "../migrations/0079_road_works.ts";
+import { AppConfig } from "../src/config.ts";
 import { CATCHUP_PACE, fitsHomeSlice, yardScope } from "../src/play/catching.ts";
 import { Coins } from "../src/play/coins.ts";
 import { yardEncoder } from "../src/play/copy.ts";
@@ -34,6 +36,7 @@ import { WorldClaims } from "../src/world/claims.ts";
 import { landsOf } from "../src/world/land.ts";
 import { TownOrders } from "../src/world/orders.ts";
 import { WorldRegions } from "../src/world/regions.ts";
+import { WorldRoads } from "../src/world/roads.ts";
 
 // Keep the metadata used by WorldClaims and TownOrders separate from the saves. The shared
 // play_state rows have no save text and also give the complete roster expected on replay.
@@ -577,6 +580,7 @@ function replay(
       yield* orders;
       yield* townBuilt;
       yield* ordersSized;
+      yield* roadWorks;
       // Outposts held, read as each yard is told its roads between gates (`WorldClaims.towns`): none on a lone home.
       yield* worldOutposts;
       for (const [table, rows] of Object.entries(tables)) {
@@ -584,8 +588,18 @@ function replay(
       }
     }),
   ).pipe(Layer.provideMerge(memory));
+  // Roads shut, as a replay gives nothing: their steps as given (none in a snapshot), so ways are as the world's.
+  const roads = WorldRoads.layer.pipe(
+    Layer.provide(
+      Layer.mergeAll(
+        country,
+        Coins.layer,
+        AppConfig.layer.pipe(Layer.provide(ConfigProvider.layer(ConfigProvider.fromEnv({ env: {} })))),
+      ),
+    ),
+  );
   const services = Layer.merge(WorldClaims.layer, TownOrders.layer).pipe(
-    Layer.provide(Layer.merge(country, Coins.layer)),
+    Layer.provide(Layer.mergeAll(country, Coins.layer, roads)),
     Layer.provideMerge(setup),
   );
   return Effect.gen(function* () {

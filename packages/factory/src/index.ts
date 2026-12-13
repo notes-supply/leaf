@@ -181,6 +181,8 @@ export {
   wayTo,
 } from "./towns.ts";
 export { TOWN_BUILDS, TOWN_ORDERS } from "./content/towns.ts";
+export { ROADS } from "./content/roads.ts";
+export { fasterAt, goodsWorth, mostSteps, type RoadState, roadState, stepCost } from "./roads.ts";
 export { madePerMinute } from "./planner.ts";
 export { tally, untally } from "./counted.ts";
 export { type KeptBlueprint, type KeptPrint } from "./prints.ts";
