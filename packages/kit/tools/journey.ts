@@ -72,7 +72,7 @@ export class Journey {
   async until(what: string, expression: string, ms = 6000): Promise<void> {
     const until = Date.now() + ms;
     // The press already got a frame. Give a loading document its own deadline, including the read itself.
-    while (!(await this.read(`Boolean(${expression})`, until - Date.now(), `expected ${what}`))) {
+    while (!(await this.read(`Boolean(${expression})`, Math.max(1, until - Date.now()), `expected ${what}`))) {
       if (Date.now() >= until) throw Error(`${this.title}: expected ${what}`);
       await Bun.sleep(65);
     }
@@ -92,6 +92,8 @@ export class Journey {
         await this.run(step);
         if ((await this.read(frame)) !== true) throw Error(`${this.title}: unexpected dialog or frame loss`);
       })(),
+      2000,
+      `no frame in 2 seconds after ${step[0]}`,
     );
   }
 
@@ -109,7 +111,11 @@ export class Journey {
   async rows(rows: readonly (readonly [string, () => Promise<void>])[]): Promise<void> {
     for (const [title, act] of rows) {
       this.title = title;
-      console.log(`+${((Date.now() - this.started) / 1000).toFixed(1)}s ${title}`);
+      const progress = process.env.LEAF_JOURNEY_ROW;
+      if (progress) await Bun.write(progress, title);
+      console.log(
+        `${process.env.LEAF_JOURNEY_ENGINE ?? ""} +${((Date.now() - this.started) / 1000).toFixed(1)}s ${title}`,
+      );
       await act();
       this.check();
     }
