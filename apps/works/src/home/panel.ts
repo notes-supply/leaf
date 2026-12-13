@@ -16,6 +16,7 @@ import { duration, tilesText, whole } from "@sequoia-leaf/kit/say.ts";
 
 import { type Choosing, takeable } from "./choosing.ts";
 import type { Preview, Refused } from "./land.ts";
+import { ROOM_TO_MOVE } from "./moving.ts";
 import { CAPITAL, type Move } from "./routes.ts";
 import type { Mark, SiteFacts } from "./sites.ts";
 import type { nearFriend, Suggestion } from "./suggest.ts";
@@ -46,10 +47,6 @@ export interface Acts {
   pick(site: number | null): void;
   take(): void;
 }
-
-/** The rule about moving, as the chooser says it (a home moves once a day while its yard holds none of its site's own plots). */
-export const MOVING =
-  "You can move your home, once a day, until you buy one of this site's own plots. After that your yard stays here.";
 
 /** Why a home stays, where the page cannot name the plot. */
 export const STAYS = "Your yard has one of this site's own plots, so it stays here.";
@@ -293,5 +290,5 @@ function openParts(f: SiteFacts, s: Shown, acts: Acts, body: HTMLElement[], foot
   const pv = s.preview === null || s.preview === "making" || "refused" in s.preview ? null : s.preview;
   if (pv !== null && pv.lies.length > 0) body.push(el("p", "k-label", { text: "What lies here" }), liesLines(pv));
   const why = moveWords(s.c.move, s.now, s.stays);
-  foot.push(el("p", why === null ? "k-read k-dim" : "k-coral", { text: why ?? MOVING }), takePart(f, s, acts));
+  foot.push(el("p", why === null ? "k-read k-dim" : "k-coral", { text: why ?? ROOM_TO_MOVE }), takePart(f, s, acts));
 }
