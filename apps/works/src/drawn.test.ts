@@ -14,6 +14,7 @@ import type { Pen } from "@sequoia-leaf/kit/pix.ts";
 import { scope } from "@sequoia-leaf/kit/scope.ts";
 import { FakeCard, standInCanvases } from "@sequoia-leaf/kit/standin-gl.ts";
 import { must as sure } from "@sequoia-leaf/kit/util.ts";
+import { readWorld } from "@sequoia-leaf/world";
 
 import { makeGround } from "./art/ground.ts";
 import { labelIndex } from "./country-behind.ts";
@@ -25,6 +26,7 @@ import { FarYards } from "./map/yards.ts";
 import { dashes } from "./marks.ts";
 import { makePlan, paintPlan, planShown } from "./plan.ts";
 import { S } from "./state.ts";
+import { makeLooks } from "./view/country.ts";
 import { Wires } from "./wires.ts";
 
 const card = new FakeCard();
@@ -33,6 +35,36 @@ beforeAll(() => {
   away.take = standInCanvases(card);
 });
 afterAll(() => away.take());
+
+test("the second ground link waits for the first, and a restored card gets neither old program", async () => {
+  const world = readWorld(await Bun.file(new URL("../../../packages/world/data/world.json", import.meta.url)).text());
+  const sc = scope();
+  const p = sure(Painter.open(document.createElement("canvas"), sc), "painter");
+  const frames: ((now: number) => void)[] = [];
+  sc.frame = (draw) => {
+    frames.push(draw);
+    return () => {};
+  };
+  const frame = () => sure(frames.shift(), "another frame")(performance.now());
+  let busy = true;
+  p.custom((gl) => {
+    gl.clientWaitSync = () => (busy ? gl.TIMEOUT_EXPIRED : gl.ALREADY_SIGNALED);
+  });
+  const before = card.programs;
+  const opening = makeLooks(p, world, sc);
+  frame();
+  await Promise.resolve();
+  expect(card.programs - before).toBe(1);
+  busy = false;
+  frame();
+  await Promise.resolve();
+  expect(card.programs - before).toBe(2);
+  card.lose();
+  card.restore();
+  frame();
+  expect(await opening).toEqual({});
+  sc.close();
+});
 
 test("the CPU floor uncovers a deposit across a part boundary and keeps it after a clearing", () => {
   const land = bareLand(32, 32, [[7, 11, "stone"]], [12, 18]);
