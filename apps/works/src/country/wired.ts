@@ -19,7 +19,7 @@ import { onTitlesChanged } from "@sequoia-leaf/kit/settings.ts";
 import { sfx } from "@sequoia-leaf/kit/sound.ts";
 import { tip } from "@sequoia-leaf/kit/tip.ts";
 import type { Pt } from "@sequoia-leaf/kit/util.ts";
-import { type Rect, type Site, siteAt, type Town, type World } from "@sequoia-leaf/world";
+import { type Site, siteAt, type Town, type World } from "@sequoia-leaf/world";
 import { regionOfSite } from "@sequoia-leaf/world/regions";
 import { go, type Ride, seconds, seen } from "@sequoia-leaf/world/ride";
 
@@ -154,6 +154,7 @@ const on: {
   receipt: number;
   stamp: number | null;
   market: number | null;
+  shopCentre: Pt | null;
   boxes: ReturnType<typeof postBoxes> | null;
   /** The board in Guild Town's hall as Leaf last told it (`/v1/game/world/thanks`). */
   thanks: Thanks | null;
@@ -182,6 +183,7 @@ const on: {
   receipt: 0,
   stamp: null,
   market: null,
+  shopCentre: null,
   boxes: null,
   thanks: null,
   trap: { at: 0 },
@@ -495,9 +497,14 @@ function atSquare(w: World): Town | undefined {
   return w.towns.find((t) => t.id === picked.town && t.node === trap.at);
 }
 
+// resize() keeps this centre in yard pixels, even when the new zoom step puts the
+// shop off screen. A drag or a walk moves it, and the next resize stays with the player.
+const viewCentre = (): Pt => ({ x: S.cam.x + S.view.w / 2, y: S.cam.y + S.view.h / 2 });
+
 function showShop(w: World, at: number | null): void {
   const town = atSquare(w);
   if (!town) return;
+  on.shopCentre = null;
   on.market = at;
   draw();
   cameraHooks.remeasure();
@@ -507,6 +514,7 @@ function showShop(w: World, at: number | null): void {
   let n = restAt(0).closest;
   while (n > -40 && restAt(n).scale > Math.max(16, room)) n--;
   frameAt(n, yardPx({ x: plot.x + plot.w / 2, y: plot.y + plot.h / 2 }));
+  on.shopCentre = viewCentre();
 }
 
 function leaveMarket(): void {
@@ -641,8 +649,9 @@ function siteUnder(w: World, at: Pt): Site | undefined {
 }
 
 /** A rider who panned away or went back to work keeps their view. */
-function inSight(q: Rect): boolean {
+function inSight(town: Town): boolean {
   const cam = worldCamera();
+  const q = town.square;
   return (
     Math.abs(cam.x - q.x - q.w / 2) * cam.scale < innerWidth / 2 &&
     Math.abs(cam.y - q.y - q.h / 2) * cam.scale < innerHeight / 2
@@ -670,14 +679,7 @@ export function tickCountry(): void {
     on.trap = { at: ride.to };
     releaseRide();
     const town = w.towns.find((t) => t.node === ride.to);
-    if (
-      town &&
-      on.picked &&
-      "town" in on.picked &&
-      on.picked.town === town.id &&
-      on.view === "yard" &&
-      inSight(town.square)
-    ) {
+    if (town && on.picked && "town" in on.picked && on.picked.town === town.id && on.view === "yard" && inSight(town)) {
       toSquare(town);
       sfx.bell();
     }
@@ -1149,9 +1151,8 @@ export async function openWorldUi(w: World, alone: () => void): Promise<void> {
   // A phone can turn while a letter is waiting. The old desktop step can be a map step on a phone.
   life.on(window, "resize", () => {
     if (on.market !== null) {
-      const town = atSquare(w);
-      const plot = town && streetOf(w, town)[on.market];
-      if (plot && !mapShown() && inSight(plot)) showShop(w, on.market);
+      const centre = viewCentre();
+      if (on.shopCentre?.x === centre.x && on.shopCentre.y === centre.y) showShop(w, on.market);
       return;
     }
     const dest = deliveryAt(w);
