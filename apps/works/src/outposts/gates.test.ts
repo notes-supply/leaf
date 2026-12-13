@@ -41,7 +41,7 @@ describe("an outpost gate on the map", () => {
     const gate = gates[0];
     if (gate === undefined || home === undefined) throw new Error("no gate or home");
     const g = gateOf(world, gate, home, yard, 1e9);
-    for (const x of g.seams) expect(x.rate).toBe(x.tiles * seamRate(yard, g.load));
+    for (const x of g.seams) expect(x.rate).toBe(x.tiles * seamRate(yard, x.thing, g.load));
     expect(g.seams[0]?.rate ?? 0).toBeGreaterThan(0);
     expect(g.road).toBe(roadBetween(world, home.node, gate.node));
     expect(g.price).toBe(outpostPrice(0));

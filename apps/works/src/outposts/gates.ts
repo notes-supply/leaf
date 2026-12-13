@@ -9,19 +9,18 @@ import { gateSeams } from "@sequoia-leaf/country/world";
 import {
   CARTS_WAIT,
   GATHERER,
+  gathers,
+  item,
   oneWay,
   outpostPrice,
   type OutpostRefusal,
   outpostRefusal,
-  PACE,
-  WORK,
   type Yard,
 } from "@sequoia-leaf/factory";
 import { edgeLength, route, type Site, type World } from "@sequoia-leaf/world";
 
-/** Ticks a second, and a minute's. */
+/** Ticks a second. */
 const TICKS = 10;
-const MINUTE = 60 * TICKS;
 
 /** The road between two nodes of the world, in tiles: none where no road joins them. */
 export function roadBetween(w: World, from: number, to: number): number | null {
@@ -38,10 +37,12 @@ export function roadBetween(w: World, from: number, to: number): number | null {
 /** Seconds from a route's joining to its first load at the far end, `road` tiles away: its carts' wait, then one way. */
 export const firstLoadSeconds = (road: number): number => (CARTS_WAIT + oneWay(road)) / TICKS;
 
-/** Things a minute one of a member's gatherers gives on a seam tile with loads of `load`: at the best grade the member may build. */
-export function seamRate(home: Pick<Yard, "open">, load: number): number {
-  const grade = home.open.kinds[GATHERER] ?? 0;
-  return (MINUTE * (PACE[grade] ?? 0) * load) / WORK.gather;
+/**
+ * Things a minute one of a member's gatherers gives on a seam tile of `thing` with loads of `load`: at the thing's own
+ * pace (`gathers`: star crystal is slower) and the best grade the member may build.
+ */
+export function seamRate(home: Pick<Yard, "open">, thing: DepositName, load: number): number {
+  return gathers(item(thing), home.open.kinds[GATHERER] ?? 0) * load;
 }
 
 /** A thing a gate's seams hold: its name, its seam tiles, and the things a minute it gives worked full. */
@@ -73,7 +74,7 @@ export interface Gate {
 export function gateOf(w: World, site: Site, home: Pick<Site, "node"> | undefined, yard: Yard, coins: number): Gate {
   const laid = gateSeams(w, site);
   const road = home === undefined ? null : roadBetween(w, home.node, site.node);
-  const seams = laid.tiles.map(([thing, tiles]) => ({ thing, tiles, rate: tiles * seamRate(yard, laid.rich) }));
+  const seams = laid.tiles.map(([thing, tiles]) => ({ thing, tiles, rate: tiles * seamRate(yard, thing, laid.rich) }));
   return {
     site,
     town: w.towns[site.town]?.name ?? "the country",
