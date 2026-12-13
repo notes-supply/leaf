@@ -334,7 +334,8 @@ if (import.meta.main) {
   } else if (how === "one") {
     process.stdout.write(JSON.stringify(UNCHANGED.line(x, yardText(z), landsBeside(z))));
   } else if (how === "record" && x) {
-    process.stdout.write(recording(UNCHANGED, await record(x, z === "--private" ? 1 : JOBS)));
+    const jobs = z === "--private" ? (process.argv[5] === "--pair" ? 2 : 1) : JOBS;
+    process.stdout.write(recording(UNCHANGED, await record(x, jobs)));
   } else if (how === "compare" && x && z) {
     const apart = compare(readFileSync(x, "utf8"), readFileSync(z, "utf8"));
     for (const d of apart) console.log(inWords(d));
@@ -348,7 +349,7 @@ if (import.meta.main) {
     process.exit(await placedOver(x, without, JOBS));
   } else {
     console.error(
-      "bun review/exact.ts record <folder> [--private] | gate <folder> <a> <b> | compare <a> <b> | placed <folder> [--without n]",
+      "bun review/exact.ts record <folder> [--private [--pair]] | gate <folder> <a> <b> | compare <a> <b> | placed <folder> [--without n]",
     );
     process.exit(2);
   }
