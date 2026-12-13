@@ -360,21 +360,21 @@ export function encode(y: Yard, keep: Keep = {}): string {
     ? LANDING
     : frontInputs
       ? EVERY_SIDE
-    : printed
-      ? PRINT_BOXES
-      : boxed
-        ? BOXES
-        : designed
-          ? DESIGNS
-          : queued
-            ? QUEUED
-            : shared
-              ? SHARES_KEPT
-              : built
-                ? TOWN_BUILT
-                : clocked
-                  ? CLOCKED
-                  : versionFor(y, rec, pieces);
+      : printed
+        ? PRINT_BOXES
+        : boxed
+          ? BOXES
+          : designed
+            ? DESIGNS
+            : queued
+              ? QUEUED
+              : shared
+                ? SHARES_KEPT
+                : built
+                  ? TOWN_BUILT
+                  : clocked
+                    ? CLOCKED
+                    : versionFor(y, rec, pieces);
   return JSON.stringify({ v, ...rec });
 }
 

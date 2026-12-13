@@ -547,7 +547,7 @@ function printBoxedYard(): F.Yard {
   return y;
 }
 
-/** A player kept as version 34 (`LANDING`): version 33's, with a design saved again and its measure on its way (`Game.asks`). */
+/** A player kept as version 35 (`LANDING`): version 34's, with a design saved again and its measure on its way (`Game.asks`). */
 function landingYard(): F.Yard {
   const y = printBoxedYard();
   const [x, z] = xyOf(y, -5, -2);
