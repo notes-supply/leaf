@@ -38,7 +38,7 @@ describe("an outpost gate on the map", () => {
     const gate = gates.find((g) => g.town === capital?.id);
     if (gate === undefined) throw new Error("no gate of the capital");
     const facts = gateCard(gateOf(world, gate, home, create({ seed: 6, tier: 7 }), 1e9), null).facts ?? [];
-    expect(facts).toContainEqual(["Stone", "2 now, 16 with its plots cleared"]);
+    expect(facts).toContainEqual(["Stone", "4 now, 16 with its plots cleared"]);
     expect(facts.find(([label]) => label === "Stone worked full")?.[1]).toEndWith(", every plot cleared");
   });
 

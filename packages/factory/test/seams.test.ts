@@ -382,3 +382,38 @@ describe("a gatherer held up by a loading dock with no route", () => {
     }
   });
 });
+
+describe("an outpost's ground", () => {
+  /** A land as a record keeps it: salvage seams of 20 at (4, 4) and (5, 4), an ordinary salvage tile at (10, 4), stone at (12, 4). */
+  function outpostGround(): { readonly land: F.Land; readonly at: (x: number) => number } {
+    const [w, h] = [34, 20];
+    const at = (x: number): number => 4 * w + x;
+    const deposit = new Uint8Array(w * h).fill(F.NONE);
+    const rich = new Uint8Array(w * h);
+    for (const x of [4, 5, 10]) deposit[at(x)] = F.item("salvage");
+    for (const x of [4, 5]) rich[at(x)] = 20;
+    deposit[at(12)] = F.item("stone");
+    const text = F.landText({
+      w,
+      h,
+      deposit,
+      rich,
+      water: new Uint8Array(w * h),
+      trunk: new Uint8Array(w * h),
+      plot: new Uint8Array(w * h),
+      plots: [{ id: "yard", name: "The Yard", why: "", price: 0, ring: 0, step: 0 }],
+      depot: [8, 10],
+    });
+    const land = F.landFromRecord(text, new Bun.CryptoHasher("sha256").update(text).digest("hex"));
+    if (!land) throw new Error("the land does not read back");
+    return { land, at };
+  }
+
+  test("every tile of a thing it has seams of is a seam: a bed of it by the house gathers loads, another thing gathers as ever", () => {
+    // A member's Gatherer IV on an outpost's bed of salvage, laid before seams, made single salvage (13-12, #playtesting).
+    const { land, at } = outpostGround();
+    const load: number = F.seamLoad(F.item("salvage"), 20) ?? F.NONE;
+    const stone: number = F.item("stone");
+    expect([at(4), at(10), at(12)].map((i) => F.gatheredAt(land, i))).toEqual([load, load, stone]);
+  });
+});

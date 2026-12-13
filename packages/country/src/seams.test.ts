@@ -1,5 +1,5 @@
 /**
- * Outposts' seams (`seams.ts`, the outpost rule's version 5): every outpost gate of the repository's world comes out with
+ * Outposts' seams (`seams.ts`, the outpost rule's version 6): every outpost gate of the repository's world comes out with
  * its seam tiles, each reached from the house, at the richness of its road from the capital; the land record keeps them;
  * a gatherer on one finishes the load `SEAMS` names; and no home's land changes.
  */
@@ -13,8 +13,8 @@ import { must } from "@sequoia-leaf/factory/test/yards.ts";
 import { readWorld } from "@sequoia-leaf/world";
 import { readGrey } from "@sequoia-leaf/world/png";
 
-import { homeRule, OUTPOST_THINGS, richAt } from "./rule.ts";
-import { seamsLaid } from "./seams.ts";
+import { homeRule, richAt } from "./rule.ts";
+import { SEAMS_BY_HOUSE, seamsLaid } from "./seams.ts";
 import { type HomeParts, landOr } from "./site.ts";
 import { gateRule, gateSeams, type WorldGround, worldSiteGround } from "./world.ts";
 
@@ -42,7 +42,7 @@ function made(gate: (typeof gates)[number]): HomeParts {
 }
 
 describe("an outpost's seams", () => {
-  it("on every outpost gate of the world: each thing's seam tiles all laid, each reached from the house, nothing else in the ground but the house's beds", () => {
+  it("on every outpost gate of the world: each thing's seam tiles all laid, each reached from the house, and every tile in the ground a seam", () => {
     expect(gates).toHaveLength(28);
     for (const gate of gates) {
       const at = gateSeams(world, gate.site);
@@ -51,19 +51,17 @@ describe("an outpost's seams", () => {
       const laid = seamsLaid(parts, parts.deposit, rich, parts.depot);
       const want = at.tiles.reduce((n, [, k]) => n + k, 0);
       expect([gate.site.id, laid.tiles, laid.reached]).toEqual([gate.site.id, Object.fromEntries(at.tiles), want]);
-      // Two starter seams of each thing on the house's plot, every one within the house's power.
-      expect([gate.site.id, laid.starters, laid.powered]).toEqual([gate.site.id, 4, 4]);
-      const things = new Set<number>(OUTPOST_THINGS[at.kind].map((d) => F.item(d)));
-      const beds = { tiles: 0, other: 0 };
+      // Four starter seams of each thing on the house's plot (a hill's two star crystal), every one within its power.
+      const starters = at.tiles.reduce((n, [, k]) => n + Math.min(SEAMS_BY_HOUSE, k), 0);
+      expect([gate.site.id, laid.starters, laid.powered]).toEqual([gate.site.id, starters, starters]);
+      // No bed of ordinary tiles: every tile in the ground a seam of the gate's richness.
+      let ordinary = 0;
       for (let i = 0; i < parts.w * parts.h; i++) {
-        const d = parts.deposit[i] ?? F.NONE;
-        if (d === F.NONE) continue;
+        if ((parts.deposit[i] ?? F.NONE) === F.NONE) continue;
         if ((rich[i] ?? 0) > 0) expect(rich[i]).toBe(at.rich);
-        else if (parts.plot[i] === 0 && things.has(d)) beds.tiles++;
-        else beds.other++;
+        else ordinary++;
       }
-      // A bed of two tiles by two of each of the town's two things by the house, and nothing else.
-      expect([gate.site.id, beds]).toEqual([gate.site.id, { tiles: 8, other: 0 }]);
+      expect([gate.site.id, ordinary]).toEqual([gate.site.id, 0]);
     }
   });
 

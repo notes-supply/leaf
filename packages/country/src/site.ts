@@ -3204,9 +3204,8 @@ const HOUSE_PLOT: PlotParts = {
 /**
  * An outpost's land (`outpostRule`): no stamp; natural plots grown over the whole outline, and of
  * them the one nearest the gate the house's (its first plot, which comes with the claim), the house on
- * the nine of its tiles nearest the gate, laid first (`layHouse`: its ground's own things, and a bed
- * of each of its town's two things within the house's power); the rest priced and cleared from the
- * guild land's second ring, and given the rule's deposits.
+ * the nine of its tiles nearest the gate, laid first (`layHouse`); the rest priced and cleared from the guild land's
+ * second ring, and given the rule's deposits.
  */
 function outpostParts(g: SiteGround, rule: SiteRule): LandParts {
   const on = layingOf(g);
@@ -3228,7 +3227,7 @@ function outpostParts(g: SiteGround, rule: SiteRule): LandParts {
   );
   const first = { plots: [HOUSE_PLOT], depot: house.at };
   const parts = naturalOn(g, on, { of, count: grown.count - 1, last: OUTPOST_LAST }, first, rule, salt);
-  // Its seams on the land as made (`seams.ts`): the first by the house's beds, the rest on the plots it clears next.
+  // Its seams on the land as made (`seams.ts`): the first by the house, the rest on the plots it clears next.
   return rule.seams === null ? parts : laySeams(parts, rule.seams, house.at).parts;
 }
 

@@ -10,7 +10,6 @@ export {
   HOME_VERSION,
   homeRule,
   OUTPOST_CLEARING,
-  OUTPOST_HOUSE_BED,
   OUTPOST_THINGS,
   OUTPOST_VERSION,
   outpostRule,
