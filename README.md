@@ -10,11 +10,14 @@ process with a SQLite database, in TypeScript on [Effect](https://effect.website
 mise install     # the pinned bun
 bun install
 bun run dev      # the server at http://localhost:3000, restarting on changes
-bun run changed  # format, lint, typecheck, imports, copies, the tests the change reaches, the pages
+bun run changed  # format, lint, typecheck, imports, the tests the change reaches, the pages
 bun run verify   # the same with every workspace's tests
 bun run ci       # CI's workflow on this machine, under act (needs Docker or podman, and a plain clone)
 bun fmt          # format everything
 ```
+
+Both commands find new tests on disk before you stage them. Changes to the local `./leaf`
+operator commands alone reach no game tests. `verify` still runs them all.
 
 Tests count work, never time: a budget that is a time is a pin (`test/time.pins.ts`, `bun run pins`
 in its workspace), which CI runs on a machine of its own. Tests run with Bun's transpiler cache off

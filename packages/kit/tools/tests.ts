@@ -7,12 +7,14 @@ import { root } from "./graph.ts";
 const WORKERS = 4;
 const AT_ONCE = Math.max(1, Math.floor(availableParallelism() / 8));
 
+const TESTS = new Bun.Glob("**/*{.test,.spec,_test,_spec}.{js,ts,jsx,tsx,cjs,mjs,cts,mts}");
+
 export function withTests(at = root): Map<string, number> {
   const out = new Map<string, number>();
   for (const manifest of new Bun.Glob("{apps,packages}/*/package.json").scanSync({ cwd: at })) {
     const w = manifest.slice(0, -"/package.json".length);
     let bytes = 0;
-    for (const f of new Bun.Glob("**/*.test.ts").scanSync({ cwd: join(at, w) }))
+    for (const f of TESTS.scanSync({ cwd: join(at, w) }))
       if (!f.includes("node_modules/")) bytes += statSync(join(at, w, f)).size;
     if (bytes > 0) out.set(w, bytes);
   }
