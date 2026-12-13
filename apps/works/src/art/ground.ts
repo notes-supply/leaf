@@ -16,7 +16,7 @@ import { groundCache } from "../ground-cache.ts";
 import type { Box, Cleared, YardGround } from "../ground-source.ts";
 import { type Lane, laneTd } from "../lane.ts";
 import { shapes } from "../shapes.ts";
-import { YardBushes } from "../view/hedge.ts";
+import { paintHedge } from "../view/hedge.ts";
 import { TILE } from "./belts.ts";
 import { lie, LYING, type Lying, patchOf, rawAt } from "./lying.ts";
 import { nearFerns, trunkBox, trunkPixel } from "./nature.ts";
@@ -362,8 +362,6 @@ function* floorPixels(
   owned: Cleared,
 ): Generator<void, void, undefined> {
   const { land, bounds: e } = gr;
-  // On its site, the hedgerows where the yard's own meets what it has not cleared, laid over the floor as the card lays them.
-  const bushes = gr.sited ? new YardBushes(land, owned, gr.lane?.tiles) : null;
   const px = new Uint32Array(img.data.buffer);
   const mw = land.w * TILE;
   const mh = land.h * TILE;
@@ -388,9 +386,10 @@ function* floorPixels(
         col = c;
         n = c === NOTHING ? 0 : pack(c);
       }
-      px[row * b.w + k] = bushes ? bushes.over(x, y, n) : n;
+      px[row * b.w + k] = n;
     }
   }
+  if (gr.sited) paintHedge(land, owned, gr.lane?.tiles, b, px, pack);
 }
 
 /**
