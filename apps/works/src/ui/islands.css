@@ -152,8 +152,13 @@
   text-align: center;
   gap: var(--k-inline-gap);
 }
+.sky-send,
 .sky-answer {
   display: grid;
+}
+.sky-send:has(> .icon) {
+  grid-template-columns: var(--answer) minmax(0, 1fr);
+  gap: var(--k-inline-gap);
 }
 .sky-pins {
   display: grid;

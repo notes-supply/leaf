@@ -264,16 +264,17 @@ export function islands(body: HTMLElement, life: Scope): () => void {
       slot.replaceChildren(checking ? confirm : summary);
       balance();
     }
-    controls.replaceChildren(el("div", "k-col", {}, guide, bill), ask, slot, el("div", "k-col", {}, funds, note));
+    const buttons = el("div", "sky-send", {}, ask);
+    if (built.length) {
+      const back = iconButton("wood", icon("back"), "Back to island", () => {
+        planning = false;
+        unask();
+        refresh();
+      });
+      buttons.prepend(back);
+    }
+    controls.replaceChildren(el("div", "k-col", {}, guide, bill), buttons, slot, el("div", "k-col", {}, funds, note));
     redraw();
-    if (built.length)
-      controls.append(
-        button("wood sm", ["Back to island"], () => {
-          planning = false;
-          unask();
-          refresh();
-        }),
-      );
   }
 
   const actions = when(

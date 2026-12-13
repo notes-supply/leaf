@@ -1201,6 +1201,12 @@ async function sky(j: Journey): Promise<void> {
   await j.press("Change garden", `document.querySelector('[data-lot="1"]')`);
   await send("observatory", "Observatory");
   await j.press("Plan next flight");
+  await j.press("Back to island");
+  await j.until(
+    "the landed lookout",
+    'document.querySelectorAll(".sky-built").length === 1 && !document.querySelector(".sky-pick")',
+  );
+  await j.press("Plan next flight");
   await send("glasshouse", "Glasshouse");
   await j.press("Plan next flight");
   await send("whale", "Sky whale");
