@@ -321,13 +321,18 @@ function feedsOf(y: Yard, from: readonly number[], ours: ReadonlySet<number>): I
   });
   const fed: Item[][] = from.map(() => []);
   const consumers = [...new Set(reaching.flat())].toSorted((a, b) => a - b);
-  for (const c of consumers)
-    for (const n of wanted(c)) {
-      const lines = brings.flatMap((things, k) => (things.get(n)?.includes(c) ? [k] : []));
+  for (const c of consumers) {
+    // Each thing it takes with the lines that bring it, those fewest lines bring first: a line that alone may
+    // bring one thing is given that, before a line that may bring either is given the one it shares.
+    const lined = wanted(c)
+      .map((n) => ({ n, lines: brings.flatMap((things, k) => (things.get(n)?.includes(c) ? [k] : [])) }))
+      .toSorted((a, b) => a.lines.length - b.lines.length);
+    for (const { n, lines } of lined) {
       if (lines.length === 0 || lines.some((k) => fed[k]?.includes(n))) continue;
       const k = lines.reduce((best, l) => ((fed[l]?.length ?? 0) < (fed[best]?.length ?? 0) ? l : best));
       fed[k]?.push(n);
     }
+  }
   fed.forEach((things, k) => {
     if (things.length > 0) return;
     let most: Item | null = null;

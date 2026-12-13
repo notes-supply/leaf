@@ -38,6 +38,10 @@ describe("a box", () => {
     const half = F.runBox(d, HOUR, { n: 1, d: 2 });
     if (typeof half === "string") throw new Error(half);
     expect(counted(half.outs)).toEqual({ gear: 900 });
+    // Below 50% it earns less than a half-tick a tick, and carries it.
+    const third = F.runBox(d, HOUR, { n: 1, d: 3 });
+    if (typeof third === "string") throw new Error(third);
+    expect(counted(third.outs)).toEqual({ gear: 600 });
     const { y, i } = boxed();
     expect(F.power(y).demand).toBe(4);
     expect(F.clocksRefusal(y, [i], { n: 3, d: 2 })).toBe("A box runs at 100% at most");

@@ -39,9 +39,7 @@ const due = (each: number, t: number): number =>
  * thing it makes in it: takes them, and counts what it made. Says whether it went on.
  */
 function goes(k: Kit, h: Holders, r: number, run: BoxRun, p: Pace, t: number): boolean {
-  for (let a = 0; a < p.ins.length; a++) if (k.held(h, r, p.ins[a] ?? 0) < due(p.inEach[a] ?? 0, t)) return false;
-  for (let a = 0; a < p.outs.length; a++)
-    if ((run.made[a] ?? 0) + due(p.outEach[a] ?? 0, t) > (p.outMost[a] ?? 0)) return false;
+  if (!may(k, h, r, run, p, t)) return false;
   for (let a = 0; a < p.ins.length; a++) {
     const d = due(p.inEach[a] ?? 0, t);
     if (d > 0) k.take(h, r, p.ins[a] ?? 0, d);
@@ -50,13 +48,26 @@ function goes(k: Kit, h: Holders, r: number, run: BoxRun, p: Pace, t: number): b
   return true;
 }
 
-/** Its work this tick: as many half-ticks of its window as it earned (`speed`), each while it may go on. Says whether it went on at all. */
+/** Whether it may go on one half-tick from `t`: it holds every thing falling due in it, and has room for every thing it makes in it. */
+function may(k: Kit, h: Holders, r: number, run: BoxRun, p: Pace, t: number): boolean {
+  for (let a = 0; a < p.ins.length; a++) if (k.held(h, r, p.ins[a] ?? 0) < due(p.inEach[a] ?? 0, t)) return false;
+  for (let a = 0; a < p.outs.length; a++)
+    if ((run.made[a] ?? 0) + due(p.outEach[a] ?? 0, t) > (p.outMost[a] ?? 0)) return false;
+  return true;
+}
+
+/**
+ * Its work this tick: as many half-ticks of its window as it earned (`speed`), each while it may go on.
+ * Says whether its work went on: that it went on at all, or with nothing earned yet (a clock below 50%),
+ * that it may, so that what it earns is carried (`tick.ts`'s `clocked`).
+ */
 function work(k: Kit, y: Yard, i: number, r: number, speed: number, wire: Wire): boolean {
   const run = y.boxes.get(i);
   const p = run?.pace;
   if (!run || !p) return false;
   const h = y.holders;
   let t = h.work[r] ?? 0;
+  if (speed === 0) return may(k, h, r, run, p, t);
   let went = false;
   for (let s = 0; s < speed && goes(k, h, r, run, p, t); s++) {
     t = t + 1 === HALVES ? 0 : t + 1;
@@ -98,16 +109,25 @@ function wants(_k: Kit, y: Yard, i: number, n: number): boolean {
   return p !== null && p !== undefined && inAt(p, n) >= 0;
 }
 
-/** How many of the thing `n` it holds at most: a minute's worth of what its design took in. */
-function most(_k: Kit, y: Yard, i: number, n: number): number {
+/** How many of the thing `n` it takes in at most: a minute's worth of what its design took in; none of anything else. */
+function takesUpTo(y: Yard, i: number, n: number): number {
   const p = y.boxes.get(i)?.pace;
   const a = p ? inAt(p, n) : -1;
   return p && a >= 0 ? (p.inMost[a] ?? 0) : 0;
 }
 
-/** Whether it has room for the thing `n`: while it holds fewer than it holds at most. */
+/** Whether it has room for the thing `n`: while it holds fewer than it takes in at most. */
 const room = (k: Kit, y: Yard, i: number, n: number): boolean =>
-  k.held(y.holders, k.holderOf(y, i), n) < most(k, y, i, n);
+  k.held(y.holders, k.holderOf(y, i), n) < takesUpTo(y, i, n);
+
+/**
+ * How many of a thing a kept box is put back holding: all it held, whatever it was. A beat may turn a
+ * charged cell it took into a cell of fewer bars, past what it takes in of that, and a box read back is
+ * the box kept (`parity.test.ts`).
+ */
+const most = (): number => STOCK_MOST;
+/** The most of one thing a holder's row counts. */
+const STOCK_MOST = 65_535;
 
 function condition(k: Kit, y: Yard, i: number, lit: boolean): number {
   if (!lit) return as("unpowered", true);
