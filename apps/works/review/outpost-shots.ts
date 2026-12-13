@@ -659,6 +659,33 @@ const placesPlan: Plan = (_w, shot) => [
   shot("places"),
 ];
 
+/**
+ * A big staged yard at home, with the mouse: Select taken up, dragged across the view, Remove pressed; then the line over
+ * the dock with Select still in hand: its hint, and what Undo would undo, said short (`undo-where.ts`).
+ */
+const undoLongPlan: Plan = (w, shot) => {
+  const [left, top, right, bottom] = w < 760 ? [30, 260, w - 30, 600] : [80, 200, w - 260, 640];
+  return [
+    pressExactly("Back to work"),
+    does("worksTownCard(-1)"),
+    wait(300),
+    ["hoverAt", slot("Select")],
+    wait(200),
+    ["tapAt", slot("Select")],
+    wait(600),
+    ["down", left, top],
+    ["move", Math.round((left + right) / 2), Math.round((top + bottom) / 2)],
+    ["move", right, bottom],
+    ["up", right, bottom],
+    wait(1_000),
+    ["hoverAt", buttonAt("Remove")],
+    wait(300),
+    ["tapAt", buttonAt("Remove")],
+    wait(2_000),
+    shot("undo-long"),
+  ];
+};
+
 /** A tile the page keeps as `window.__s.<which>[0]`, brought to the middle of the view (clear of a phone's bars), and where it lies on the screen. */
 const seamTile = (which: "seams" | "beds" | "forSale"): string =>
   `(() => { const t = window.__s.${which}[0]; return worksYardTileAt(t.x, t.y); })()`;
@@ -1028,6 +1055,12 @@ if (stagings.has("places"))
   await shoot(site, "places", placesPlan, async (base) => {
     await stage(base, "works", [{ text: TESTER }]);
     await takeHome(base);
+  });
+if (stagings.has("undolong"))
+  await shoot(site, "undolong", undoLongPlan, async (base) => {
+    const big = staged("study");
+    await stage(base, "works", [{ text: F.encode(big) }]);
+    await takeHome(base, undefined, big);
   });
 if (stagings.has("holding"))
   await shoot(site, "holding", holding(near, held), async (base) => {

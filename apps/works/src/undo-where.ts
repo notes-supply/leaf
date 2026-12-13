@@ -8,6 +8,7 @@
  * stands, without doing it: the pieces it would take away, else those it would stand again, else a change of settings.
  */
 import { KIND_INFO, undoneOf, yardAt } from "@sequoia-leaf/factory";
+import { whole } from "@sequoia-leaf/kit/say.ts";
 
 import { S } from "./state.ts";
 import { plural } from "./ui/parts.ts";
@@ -21,13 +22,17 @@ const SAID_MOST = 24;
 /** A kind of piece's name, small. */
 const nameOf = (k: number): string => (KIND_INFO[k]?.name ?? "piece").toLowerCase();
 
-/** Pieces of kinds, short: "gatherer", "3 belts", "mill and 2 belts". */
+/** The most kinds Undo names; past them it says how many pieces in all, as a list of fourteen counts says nothing at a glance. */
+const KINDS_NAMED = 2;
+
+/** Pieces of kinds, short: "gatherer", "3 belts", "mill and 2 belts"; of more kinds, how many in all: "2,935 pieces". */
 export function piecesWords(kinds: readonly number[]): string {
   const counts = new Map<number, number>();
   for (const k of kinds) counts.set(k, (counts.get(k) ?? 0) + 1);
-  const words = [...counts].map(([k, n]) => (n > 1 ? `${n} ${plural(nameOf(k))}` : nameOf(k)));
+  if (counts.size > KINDS_NAMED) return `${whole(kinds.length)} pieces`;
+  const words = [...counts].map(([k, n]) => (n > 1 ? `${whole(n)} ${plural(nameOf(k))}` : nameOf(k)));
   const last = words.pop() ?? "";
-  return words.length > 0 ? `${words.join(", ")} and ${last}` : last;
+  return words.length > 0 ? `${words.join(" and ")} and ${last}` : last;
 }
 
 /** A yard of yours by its place, short: "home", or an outpost by its town ("Birchley"). */
