@@ -682,6 +682,7 @@ async function boot(): Promise<Page | null> {
 
   /** False while the page's first picture waits for its floor (`drawYard`). */
   function draw(now: number): boolean {
+    if (S.inWorkshop) return true;
     // A window carried to a screen with another pixel ratio is not always told it was resized.
     if ((window.devicePixelRatio || 1) !== S.view.dpr) fit();
     // What is aimed is drawn of the yard as it is: worked out again if the yard or the purse has changed under it.

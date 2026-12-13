@@ -16,8 +16,9 @@ import { REASON } from "./reasons.ts";
 
 /** What each of them carries, by its name. */
 export interface DesignCarries {
-  /** The tiles of the pieces to keep as one design. */
+  /** Only the layout leaves a workshop, including its input and output hatches. */
   saveInterior: { readonly layout: readonly Piece[]; readonly tall: boolean };
+  /** The tiles of the pieces to keep as one design. */
   saveDesign: { readonly tiles: readonly number[] };
   /** The design's number (`Design.id`): not while boxes of it stand. */
   forgetDesign: { readonly design: number };

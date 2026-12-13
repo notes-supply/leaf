@@ -2,10 +2,10 @@
  * Only the finished design goes into the yard, through the same checks and worker as a selection. */
 import { DESIGN_ROOMS } from "./content/machines.ts";
 import { type Design, pieceWhy, readLayout, saveDesignWhy } from "./designs.ts";
-import { bare, FILL, fill, lift } from "./lift.ts";
-import { tick } from "./measure.ts";
+import { bare, FILL, fill, supply } from "./lift.ts";
+import { tickInterior } from "./measure.ts";
 import { emptyYard } from "./newyard.ts";
-import { boxOf, cellsOf, type Piece, piecesAt, stand, tilesOf } from "./pieces.ts";
+import { cellsOf, type Piece, stand, tilesOf } from "./pieces.ts";
 import { CRATE, type Open, SPAN_MOST, SPANS } from "./tables.ts";
 import { counts, type Yard } from "./yard.ts";
 
@@ -43,7 +43,7 @@ export function inside(d: Design, w: number, h: number): Piece[] {
 }
 
 /** Stand the requested pieces under the member's unlocks, never in the yard itself. */
-export function interiorFloor(open: Open, pieces: readonly Piece[], tall: boolean): Yard | string {
+function interiorFloor(open: Open, pieces: readonly Piece[], tall: boolean): Yard | string {
   const size = interiorSize(open, tall);
   if (!size || !open.designs) return "Designs open once tier 6's commission is finished";
   const { w, h } = size;
@@ -67,25 +67,24 @@ export function saveInterior(y: Yard, pieces: readonly Piece[], tall: boolean): 
     floor,
     pieces.filter((p) => p.kind !== CRATE),
   );
-  return saveDesignWhy(y, tiles, floor)?.why ?? null;
+  const hatches = tilesOf(
+    floor,
+    pieces.filter((p) => p.kind === CRATE),
+  );
+  return saveDesignWhy(y, tiles, { floor, hatches })?.why ?? null;
 }
 
 /** A disposable, fully supplied test. The same tick and feed assignment as the worker.
  * No tick, goods or production counts are ever sent to the server. */
-export function testInterior(floor: Yard, layout: readonly Piece[]) {
-  const pieces = piecesAt(
+export function testInterior(open: Open, layout: readonly Piece[], tall: boolean) {
+  const floor = interiorFloor(open, layout, tall);
+  if (typeof floor === "string") return floor;
+  const hatches = tilesOf(
     floor,
-    tilesOf(
-      floor,
-      layout.filter((p) => p.kind !== CRATE),
-    ),
+    layout.filter((p) => p.kind === CRATE),
   );
-  const box = boxOf(pieces);
-  const ports = layout.filter((p) => p.kind === CRATE);
-  const edges = ports.map((p) => ({ x: p.x - 1, y: p.y - 1, dir: p.dir, feeds: p.open !== false }));
-  const l = lift(pieces, floor.land.w - 2, floor.land.h - 2, edges, [], undefined, box);
-  if (typeof l === "string") return l;
+  const l = supply(floor, hatches);
   for (const f of l.feeds) for (const n of f.things) fill(l.y.holders, f.row, n, FILL);
   const outs = counts();
-  return { yard: l.y, feeds: l.feeds, outs, step: () => tick(l, null, outs) };
+  return { yard: floor, feeds: l.feeds, outs, step: () => tickInterior(l, null, outs) };
 }

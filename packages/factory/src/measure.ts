@@ -41,7 +41,7 @@ import { type Counts, counts, held, take } from "./yard.ts";
  * each emptied one emptied. On a tick its cells lose a bar, they do in the design, and not in its feeding
  * crates: what comes in from beside it is fed as it is asked for.
  */
-export function tick(l: Lifted, ins: Counts | null, outs: Counts | null): void {
+function tick(l: Lifted, ins: Counts | null, outs: Counts | null): void {
   const { y, feeds, sinks } = l;
   const h = y.holders;
   for (const f of feeds) f.things.forEach((n, j) => (f.before[j] = left(h, f.row, n)));
@@ -351,3 +351,5 @@ export function measureText(text: string, pace?: () => void): string {
   const made = measureDesign(d, pace);
   return JSON.stringify(typeof made === "string" ? { why: made } : keptMeasured(made));
 }
+
+export { tick as tickInterior };

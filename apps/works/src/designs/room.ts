@@ -9,6 +9,7 @@ import type { Art } from "../art/index.ts";
 import { lookOf } from "../art/machines.ts";
 import { boxIn, drawnFrom, heldIn, pointersOn } from "../big.ts";
 import type { Character } from "../figure/character.ts";
+import { out } from "../figure/out.ts";
 import { shadeOf, yourLook } from "../figure/you.ts";
 import { pageOf } from "../kinds/index.ts";
 import type { Drawn } from "../kinds/kind.ts";
@@ -118,7 +119,7 @@ export function hatch(g: Ctx, x: number, y: number, d: F.Dir, input: boolean): v
 
 export function painter(art: Art, w: number, h: number) {
   const floor = room(w, h);
-  const body = yourLook() ?? bake(paintSkin(lookFor("Pipwick")));
+  const body = out()?.abroad.body ?? yourLook() ?? bake(paintSkin(lookFor("Pipwick")));
   const { c, g } = makeCanvas(floor.width, floor.height, true);
   g.translate(wall, wall);
   const put = (pic: HTMLCanvasElement, x: number, y: number) => g.drawImage(pic, Math.round(x), Math.round(y));

@@ -24,9 +24,7 @@ function save(y: F.Yard, layout: F.Piece[]) {
 test("a workshop runs on test supplies and saves only the machinery for Leaf to measure", () => {
   const y = designYard();
   const before = F.encode(y);
-  const floor = F.interiorFloor(y.open, line, false);
-  if (typeof floor === "string") throw new Error(floor);
-  const trial = F.testInterior(floor, line);
+  const trial = F.testInterior(y.open, line, false);
   if (typeof trial === "string") throw new Error(trial);
   for (let t = 0; t < 620; t++) trial.step();
   expect(trial.outs[gear]).toBe(30);

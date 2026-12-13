@@ -195,12 +195,11 @@ export function lift(
   edges: readonly Edge[],
   designs: readonly Design[] = [],
   given?: readonly (readonly Item[])[],
-  corner = { x: 1, y: 1 },
 ): Lifted | string {
   const y = emptyYard(bare(w + 2, h + 2), 0, false);
   y.open = EVERYTHING;
   y.designs = [...designs];
-  const did = stand(y, placed(pieces, 0, corner.x, corner.y), Infinity);
+  const did = stand(y, placed(pieces, 0, 1, 1), Infinity);
   if (!did.ok) return did.why;
   const crates = edges.map((e) => {
     const i = at(y, e.x + 1, e.y + 1);
@@ -208,17 +207,23 @@ export function lift(
     y.holders.open[holderOf(y, i)] = e.feeds ? 1 : 0;
     return i;
   });
+  return supply(y, crates, given);
+}
+
+/** Run a floor in full power with one supply or collection point per hatch, in design order. */
+export function supply(y: Yard, crates: readonly number[], given?: readonly (readonly Item[])[]): Lifted {
+  y.open = EVERYTHING;
   y.lit.fill(1);
   y.powered = true;
   changed(y);
   wireOf(y);
   const ours = new Set(crates);
-  const feeding = edges.flatMap((e, k) => (e.feeds ? [crates[k] ?? -1] : []));
+  const feeding = crates.filter((i) => y.holders.open[holderOf(y, i)] === 1);
   const things =
     given ??
     feedsOf(
       y,
-      feeding.map((i, k) => toward(y.land, i, edges.filter((e) => e.feeds)[k]?.dir ?? 0)),
+      feeding.map((i) => toward(y.land, i, y.dir[i] ?? 0)),
       ours,
     );
   const feeds: Feed[] = feeding.map((i, k) => ({
@@ -226,7 +231,7 @@ export function lift(
     things: things[k] ?? [],
     before: new Float64Array((things[k] ?? []).length),
   }));
-  const sinks = edges.flatMap((e, k) => (e.feeds ? [] : [holderOf(y, crates[k] ?? -1)]));
+  const sinks = crates.map((i) => holderOf(y, i)).filter((r) => y.holders.open[r] === 0);
   return { y, feeds, sinks, ours };
 }
 

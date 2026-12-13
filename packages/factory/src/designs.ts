@@ -50,7 +50,6 @@ import {
   ALL_GOALS,
   ALL_ITEMS,
   BOX,
-  CRATE,
   type DesignRoom,
   DRAW,
   FIXED,
@@ -199,7 +198,7 @@ function edgesOf(
   y: Yard,
   pieces: readonly Piece[],
   box: { x: number; y: number },
-  hatches = false,
+  hatches?: readonly number[],
 ): Edge[] | DesignWhy {
   const inside = new Set(tilesOf(y, pieces));
   // Measuring substitutes adjacent crates at the boundary. Keep each
@@ -217,7 +216,7 @@ function edgesOf(
     for (let d = 0; d < 4; d++) {
       const o = toward(y.land, t, d);
       if (o < 0 || inside.has(o) || (y.kind[o] ?? NONE) === NONE) continue;
-      const input = hatches && y.holders.open[holderOf(y, o)] === 1;
+      const input = hatches !== undefined && y.holders.open[holderOf(y, o)] === 1;
       const feeds = (!hatches || input) && meets(y, o, t);
       const goes = meets(y, t, o);
       if (input && goes) return { why: "An input hatch cannot take things back", tile: o };
@@ -234,6 +233,17 @@ function edgesOf(
       if (t >= 0 && inside.has(t) && pieceOf(y, t) !== own && handsTo(y, t).includes(o))
         return { why: MEETS_TWICE, tile: pieceOf(y, o) };
     }
+  if (hatches) {
+    // When lines can take several ingredients, their order breaks ties. Preserve the test run's order.
+    const ordered: Edge[] = [];
+    for (const tile of hatches) {
+      const edge = edges.get(tile);
+      if (!edge) return { why: "Connect every hatch to a machine or belt", tile };
+      ordered.push(edge);
+    }
+    if (!ordered.some((e) => !e.feeds)) return { why: "Point a machine or belt into an output hatch", tile: null };
+    return ordered;
+  }
   return [...edges.values()];
 }
 
@@ -447,7 +457,12 @@ export function landedNow(y: Yard): void {
  * not, and the tile it is about where it is one, or nothing once it is kept. Leaf's worker measures it, and it is
  * kept or let go as the measure lands.
  */
-export function saveDesignWhy(y: Yard, tiles: readonly number[], floor: Yard = y): DesignWhy | null {
+export function saveDesignWhy(
+  y: Yard,
+  tiles: readonly number[],
+  workshop?: { floor: Yard; hatches: readonly number[] },
+): DesignWhy | null {
+  const floor = workshop?.floor ?? y;
   const no = (why: string, tile: number | null = null): DesignWhy => ({ why, tile });
   const room = designRoom(y.open);
   if (room === null) return no("Designs open once tier 6's commission is finished");
@@ -462,13 +477,8 @@ export function saveDesignWhy(y: Yard, tiles: readonly number[], floor: Yard = y
     const why = pieceWhy(y.open, p, room.upTo);
     if (why !== null) return no(why, p.y * floor.land.w + p.x);
   }
-  const edges = edgesOf(floor, found, box, floor !== y);
+  const edges = edgesOf(floor, found, box, workshop?.hatches);
   if (!Array.isArray(edges)) return edges;
-  if (floor !== y) {
-    if (!edges.some((e) => !e.feeds)) return no("Point a machine or belt into an output hatch");
-    if (edges.length !== floor.kind.filter((k) => k === CRATE).length)
-      return no("Connect every hatch to a machine or belt");
-  }
   const pieces = placed(found, 0, 0, 0);
   const l = lift(pieces, box.w, box.h, edges);
   if (typeof l === "string") return no(l);

@@ -125,6 +125,30 @@ async function leapfrog(j: Journey): Promise<void> {
   }
 }
 
+async function workshop(j: Journey): Promise<void> {
+  await j.input("key", "f");
+  await j.press("Designs");
+  await j.press("New factory");
+  await j.press("Try a gear line");
+  await j.until("a gear leaving the test line", 'document.querySelector(".ws-count canvas")');
+  await j.press("Save design");
+  const place = '[...document.querySelectorAll(".dsg-acts button")].find(b => b.innerText.startsWith("Place"))';
+  await j.until("Leaf measured the design", place, 20000);
+  await j.press("Place", place);
+  const x = Math.round(960 - Number(await j.read(scale)) * 4);
+  await j.input("tap", x, 520);
+  await j.input("key", "Escape");
+  await j.input("tap", x, 520);
+  await j.press("Step inside", button("Step inside", ".k-info-acts button"));
+  await j.press("Belt", button("Belt", ".ws-tools button"));
+  const at = await j.point(centre('document.querySelector(".ws-stage")'));
+  await j.input("tap", at.x - 100, at.y + 100);
+  await j.until("edit can be undone", button("Undo", ".workshop button:enabled"));
+  await j.press("Undo", button("Undo", ".workshop button"));
+  await j.press("Leave");
+  await j.until("returned to the yard", '!document.querySelector(".workshop")');
+}
+
 async function map(j: Journey, n = false): Promise<void> {
   if (n) await j.input("key", "n");
   else await j.press("Map");
@@ -297,6 +321,7 @@ export async function visit(j: Journey): Promise<void> {
     await j.rows([
       ["Place a belt, open its card and remove it", () => belt(j)],
       ["Feed a mill over a second belt with a Leapfrog", () => leapfrog(j)],
+      ["Build, save, place and step inside a Factory", () => workshop(j)],
       ["Map", () => map(j)],
       ["Every step of the wheel", () => zoom(j)],
       ["Drag to four corners from home", () => corners(j)],
@@ -338,6 +363,11 @@ if (import.meta.main) {
     await Bun.write(
       init,
       `{
+      if (location.pathname.startsWith("/play/works/")) {
+        const url = new URL(location.href);
+        url.searchParams.set("designs", "");
+        history.replaceState(history.state, "", url);
+      }
       const request = window.fetch;
       window.fetch = async (...args) => {
         const reply = await request(...args);

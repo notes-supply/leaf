@@ -11,7 +11,7 @@ import type { Art } from "../art/index.ts";
 import { Character } from "../figure/character.ts";
 import { squaresOf } from "../figure/way.ts";
 import { letGo } from "../input.ts";
-import { S } from "../state.ts";
+import { S, toolHooks } from "../state.ts";
 import { button } from "../ui/parts.ts";
 import { doNow } from "../yard.ts";
 import { hatch, painter } from "./room.ts";
@@ -20,6 +20,7 @@ type Tool = "Walk" | "Remove" | "Input" | "Output" | F.Kind;
 const label = (tool: Tool) => (typeof tool === "string" ? tool : (F.KIND_INFO[tool]?.name ?? ""));
 const names = ["East", "South", "West", "North"] as const;
 const gear = F.item("gear");
+const idle = () => undefined;
 
 /** An optional first line, made with the same pieces the member can pick up one at a time. */
 function example(x: number, y: number): F.Piece[] {
@@ -36,32 +37,29 @@ function example(x: number, y: number): F.Piece[] {
   ];
 }
 
-function trialOf(open: F.Open, layout: readonly F.Piece[], tall: boolean) {
-  const floor = F.interiorFloor(open, layout, tall);
-  if (typeof floor === "string") return floor;
-  return F.testInterior(floor, layout);
-}
-
 export function workshop(art: Art, original: F.Design | null, saved: () => void): void {
   const { open } = S.world;
   const room = open.designs;
-  if (!room || document.querySelector(".workshop")) return;
+  if (!room || S.inWorkshop) return;
   const tall = !!original && original.h > room.h;
   const size = F.interiorSize(open, tall);
   if (!size) return;
   const { w, h } = size;
   let pieces = original ? F.inside(original, w, h) : [];
-  const start = trialOf(open, pieces, tall);
-  if (typeof start === "string") {
-    return;
-  }
+  const start = F.testInterior(open, pieces, tall);
+  if (typeof start === "string") return toolHooks.said(start);
   let trial = start;
   let solid = F.yardSolid(trial.yard);
   const history: F.Piece[][] = [];
   const life = scope();
+  const controls = life.turns();
   letGo();
-  const idle = () => undefined;
-  const person = new Character(w * 8, (h - 1) * 16 + 8, idle, { step: idle, pullUp: idle, bump: idle, aside: idle });
+  const person = new Character(
+    w * 8,
+    Math.min(h - 0.5, h / 2 + Math.max(3, (original?.h ?? 0) / 2 + 1.5)) * TILE,
+    idle,
+    { step: idle, pullUp: idle, bump: idle, aside: idle },
+  );
   const view = painter(art, w, h);
   const stage = el("div", "ws-stage", {}, view.c);
   const tally = el("div", "ws-count");
@@ -134,6 +132,14 @@ export function workshop(art: Art, original: F.Design | null, saved: () => void)
     dock,
   );
   view.c.setAttribute("aria-label", "Factory floor");
+  // Keep the outside simulation in step, but give its camera, shortcuts and buttons a rest.
+  S.inWorkshop = true;
+  const outside = [...document.body.children].filter((n): n is HTMLElement => n instanceof HTMLElement && !n.inert);
+  for (const n of outside) n.inert = true;
+  life.hold(() => {
+    S.inWorkshop = false;
+    for (const n of outside) n.inert = false;
+  });
   document.body.append(root);
   root.focus();
   life.hold(() => root.remove());
@@ -148,19 +154,30 @@ export function workshop(art: Art, original: F.Design | null, saved: () => void)
     view.c.style.left = Math.round((stage.clientWidth - view.c.width * zoom) / 2 + panX) + "px";
     view.c.style.top = Math.round((stage.clientHeight - view.c.height * zoom) / 2 + panY) + "px";
   }
+  // Fit the height on a phone, keeping a tile wide enough for a finger. Keep the chosen
+  // magnification when a tool adds a row above the shelf.
+  let fittedWidth = 0;
   function fit(): void {
-    zoom = clamp(Math.floor(Math.min(stage.clientWidth / (w * TILE + 16), stage.clientHeight / (h * TILE + 42))), 2, 4);
+    if (fittedWidth !== stage.clientWidth) {
+      fittedWidth = stage.clientWidth;
+      const fitHeight = stage.clientHeight / (h * TILE + 60);
+      const fitWidth = stage.clientWidth / (w * TILE + 24);
+      zoom = clamp(Math.floor(Math.min(fitWidth, fitHeight) * 4) / 4, fittedWidth < 660 ? 2 : 1.25, 4);
+    }
     position();
   }
   life.observe(stage, "size", fit);
   fit();
   function change(next: F.Piece[], keep = true): void {
-    const made = trialOf(open, next, tall);
+    const made = F.testInterior(open, next, tall);
     if (typeof made === "string") {
       hint.textContent = made;
       return;
     }
-    if (keep) history.push(pieces);
+    if (keep) {
+      history.push(pieces);
+      if (history.length > w * h) history.shift();
+    }
     pieces = next;
     trial = made;
     solid = F.yardSolid(trial.yard);
@@ -266,6 +283,7 @@ export function workshop(art: Art, original: F.Design | null, saved: () => void)
       b.classList.toggle("wood", which !== tool);
       b.setAttribute("aria-pressed", String(which === tool));
     }
+    const choices = controls({});
     options.replaceChildren();
     if (tool === "Walk") {
       hint.textContent = pieces.length
@@ -310,11 +328,11 @@ export function workshop(art: Art, original: F.Design | null, saved: () => void)
         o.selected = recipe === n;
         select.append(o);
       }
-      select.onchange = () => {
+      choices.on(select, "change", () => {
         const n = Number(select.value);
         if (F.isItem(n)) recipe = n;
         refresh();
-      };
+      });
       options.append(pic(art.item(recipe)), select);
     }
   }
@@ -372,8 +390,8 @@ export function workshop(art: Art, original: F.Design | null, saved: () => void)
     { passive: false },
   );
   const keys = new Set<string>();
+  const on = (a: string, b: string) => Number(keys.has(a) || keys.has(b));
   const steering = () => {
-    const on = (a: string, b: string) => Number(keys.has(a) || keys.has(b));
     person.steer(on("d", "arrowright") - on("a", "arrowleft"), on("s", "arrowdown") - on("w", "arrowup"));
   };
   life.on(
@@ -411,7 +429,7 @@ export function workshop(art: Art, original: F.Design | null, saved: () => void)
     lag = 0,
     counted = "";
   function frame(now: number): void {
-    const dt = Math.min(100, now - previous);
+    const dt = clamp(now - previous, 0, 100);
     previous = now;
     lag += dt;
     if (lag >= F.TICK_MS) {
@@ -426,8 +444,12 @@ export function workshop(art: Art, original: F.Design | null, saved: () => void)
     }
     person.step(dt / 1000, solid);
     if (person.moving) {
-      panX = (w * 8 - person.drawX) * zoom;
-      panY = (h * 8 - person.drawY) * zoom;
+      const dx = (w * 8 - person.drawX) * zoom,
+        dy = (h * 8 - person.drawY) * zoom;
+      const marginX = stage.clientWidth / 4,
+        marginY = stage.clientHeight / 4;
+      panX = clamp(panX, dx - marginX, dx + marginX);
+      panY = clamp(panY, dy - marginY, dy + marginY);
       position();
     }
     view.draw(trial.yard, person, now / 1000, lag / F.TICK_MS, hover);
