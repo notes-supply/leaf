@@ -43,6 +43,7 @@ export {
   yardRule,
 } from "./site.ts";
 export { fieldExcess, fieldFails, type FieldLook, fieldLook, LOOK, moatOf, pocketsOf, RIBBON, ribbon } from "./look.ts";
+export { SEAMS_BY_HOUSE } from "./seams.ts";
 export { SOUND_SECONDS } from "./sound.ts";
 export {
   type CodesKept,

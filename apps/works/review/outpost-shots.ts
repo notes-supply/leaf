@@ -447,6 +447,66 @@ const signedPlan =
     shot("near"),
   ];
 
+/** A tile the page keeps as `window.__s.<which>[0]`, brought to the middle of the view (clear of a phone's bars), and where it lies on the screen. */
+const seamTile = (which: "seams" | "beds" | "forSale"): string =>
+  `(() => { const t = window.__s.${which}[0]; return worksYardTileAt(t.x, t.y); })()`;
+
+/**
+ * Tester holding an outpost, built on with the mouse: close over its first seam and the plain bed beside, as a player
+ * zooms in to build; a gatherer taken up and the mouse rested on the seam, then the bed (what the line says to each);
+ * one built on each, and each one's card. A page from before seams were told (`BEFORE=1`) is pictured the same.
+ */
+const seamsPlan =
+  (outpost: Site): Plan =>
+  (_w, shot) => [
+    // A free gate's card in the finder, the mouse rested on its sign: its seams now and with every plot cleared.
+    does("worksFindOutpost()"),
+    wait(5_000),
+    ["hoverAt", "(window.__sign = worksPicking().signs[0])"],
+    wait(1_200),
+    shot("gate"),
+    pressExactly("Back"),
+    wait(2_500),
+    does(`worksSeeSite(${outpost.id})`),
+    wait(3_000),
+    shot("outpost-card"),
+    ["hoverAt", buttonAt("Build here")],
+    wait(400),
+    ["tapAt", buttonAt("Build here")],
+    wait(7_000),
+    does("JSON.stringify((window.__s = worksSeams(1)))"),
+    does("worksCloseTo(window.__s.seams[0].x, window.__s.seams[0].y)"),
+    wait(4_000),
+    shot("seams"),
+    // The outpost's card put away, as a player does before building: on a phone it covers the dock.
+    CLOSE_CARD,
+    wait(800),
+    ["tapAt", slot("Gatherer")],
+    wait(600),
+    ["hoverAt", seamTile("seams")],
+    wait(800),
+    shot("aim-seam"),
+    ["hoverAt", seamTile("beds")],
+    wait(800),
+    shot("aim-bed"),
+    ["tapAt", seamTile("beds")],
+    wait(1_200),
+    ["tapAt", seamTile("seams")],
+    wait(1_200),
+    ["tapAt", slot("Gatherer")],
+    wait(800),
+    ["tapAt", seamTile("seams")],
+    wait(1_500),
+    shot("card-seam"),
+    ["tapAt", seamTile("beds")],
+    wait(1_500),
+    shot("card-bed"),
+    // A plot for sale that holds seams: its card, from a seam tile on it.
+    ["tapAt", seamTile("forSale")],
+    wait(1_500),
+    shot("plot-for-sale"),
+  ];
+
 const steps = (plan: Plan, w: number, h: number, ratio: number): Step[] => [
   ["size", w, h, ratio],
   [
@@ -645,6 +705,14 @@ if (stagings.has("switch")) {
 }
 if (stagings.has("signed"))
   await shoot(site, "signed", signedPlan(held), async (base) => {
+    await stage(base, "works", [{ text: TESTER }]);
+    await takeHome(base);
+    await stage(base, "town", [{ coins: 1_000_000 }]);
+    const said = await stage(base, "world", [{ outpost: held.id, price: FIRST }]);
+    if (!isRecord(said) || said.is !== "done") throw new Error(`no outpost taken: ${JSON.stringify(said)}`);
+  });
+if (stagings.has("seams"))
+  await shoot(site, "seams", seamsPlan(held), async (base) => {
     await stage(base, "works", [{ text: TESTER }]);
     await takeHome(base);
     await stage(base, "town", [{ coins: 1_000_000 }]);

@@ -109,6 +109,8 @@ export interface Country {
     readonly building: number | null;
     /** Who holds a gate, by Leaf's last word (`outposts/calls.ts`); none for a free one. */
     readonly holder: (site: number) => string | null;
+    /** An outpost of yours's seam tiles as its card rows say them, by thing (to work now, and with every plot cleared). */
+    readonly seams?: (site: number) => readonly Fact[];
   };
   /** A built yard that stands on no site yet (with the world open): the site suggested offers to move it there, or later. */
   readonly homeless?: boolean;
@@ -618,8 +620,10 @@ function siteCard(c: Country, site: Site, asked: Asked): Card {
       ...(building === site.id ? [] : [{ label: "Build here", does: { buildHere: site.id }, tone: "yes" } as const]),
       ...(building === null ? [] : [{ label: "Home", does: { home: true }, tone: "go" } as const]),
     ];
+    const seams = c.outposts?.seams?.(site.id) ?? [];
     return {
       ...card,
+      ...(seams.length === 0 ? {} : { facts: seams }),
       lines: [...card.lines, "Put a gatherer on a seam. Belt its loads into a loading dock and press Send to…"],
       question: null,
       buttons: [...goButton(c, site.node, "Go"), ...build],

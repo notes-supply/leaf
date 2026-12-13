@@ -28,6 +28,7 @@ const print = (over: Partial<PlotPrint> = {}): PlotPrint => ({
   bank: false,
   bare: true,
   ground: [],
+  seams: [],
   short: 0,
   visiting: false,
   clearing: null,

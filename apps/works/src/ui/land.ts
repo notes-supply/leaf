@@ -43,8 +43,9 @@ export interface PlotPrint {
   readonly bank: boolean;
   /** Bare land (`isBare`): nothing in the ground and no stream, so half price. */
   readonly bare: boolean;
-  /** What lies in its ground: each thing, and how many tiles. */
+  /** What lies in its ground: each thing, and how many tiles; and of those, an outpost's seam tiles (`seams.ts`). */
   readonly ground: readonly (readonly [Item, number])[];
+  readonly seams: readonly (readonly [Item, number])[];
   /** How many Coins more than there are it costs, or 0. */
   readonly short: number;
   readonly visiting: boolean;
@@ -218,6 +219,17 @@ function plotBlocks(p: PlotPrint, buys: boolean): Block[] {
  * being cleared (`queue.ts`), and one lined up is taken out. Its Buy, drawn with enough Coins, asks to be pressed again and
  * buys; drawn short, it buys nothing whatever comes in while it is pressed, and says why.
  */
+/** An outpost's plot's seam tiles, by thing ("Seams: stone 6 seam tiles"): where the seams beyond the house's plot lie. */
+const seamsRow = (p: PlotPrint): Row[] =>
+  p.seams.length === 0
+    ? []
+    : [
+        {
+          label: "Seams",
+          things: p.seams.map(([k, tiles]) => ({ ref: itemRef(k), note: `${whole(tiles)} seam tiles` })),
+        },
+      ];
+
 export function plotCard(
   p: PlotPrint,
   hands: Pick<LandHands, "buy" | "clear" | "lineUp" | "takeOut" | "refuse">,
@@ -251,7 +263,7 @@ export function plotCard(
     ...plotAside(p),
     blocks: plotBlocks(p, buys),
     ...(c?.state === "to clear" && c.cart ? { sections: [BY_CART] } : {}),
-    rows: [...deliveredRow(c), ...needs, ground],
+    rows: [...deliveredRow(c), ...needs, ...seamsRow(p), ground],
     actions: buys ? [buyButton(p, hands)] : clears,
   };
 }

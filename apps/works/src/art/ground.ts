@@ -15,10 +15,11 @@ import { clamp, type Ctx, hash, makeCanvas, type Pt, vnoise } from "@sequoia-lea
 import { groundCache } from "../ground-cache.ts";
 import type { Box, Cleared, YardGround } from "../ground-source.ts";
 import { type Lane, laneTd } from "../lane.ts";
+import { isSeam } from "../seams.ts";
 import { shapes } from "../shapes.ts";
 import { paintHedge } from "../view/hedge.ts";
 import { TILE } from "./belts.ts";
-import { lie, LYING, type Lying, patchOf, rawAt } from "./lying.ts";
+import { lie, LYING, type Lying, patchOf, rawAt, seamStakes } from "./lying.ts";
 import { nearFerns, trunkBox, trunkPixel } from "./nature.ts";
 import { DEEP, PAL, tone } from "./pal.ts";
 
@@ -486,6 +487,7 @@ function paintBlock(land: Land, pics: Map<number, DepositPic>, tx: number, ty: n
     const sy = Math.floor(k / cols) * CUT;
     g.setTransform(1, 0, 0, 1, sx + PAD - x * TILE, sy + PAD - y * TILE);
     lie(g, kind, x, y);
+    if (isSeam(land, y * land.w + x)) seamStakes(g, x, y);
     pics.set(y * land.w + x, { c, sx, sy, page });
   }
 }

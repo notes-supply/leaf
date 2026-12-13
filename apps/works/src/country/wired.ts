@@ -1,6 +1,6 @@
 import { clamp, whole } from "@sequoia-leaf/core";
 import { backTo, ruleNeeds, yardNeeds, yardRule } from "@sequoia-leaf/country";
-import { ITEM_INFO, itemNamed, NONE as NOTHING } from "@sequoia-leaf/factory";
+import { ITEM_INFO, itemNamed, NONE as NOTHING, yardAt } from "@sequoia-leaf/factory";
 // The country's interface on the Works page, only while Leaf has the world open (hello's `world`) and the painter draws
 // the country (`countryFor`): one view from the yard out to the whole country, presses on it, Leaf's claims, the yard on
 // its home site, the trap's ride and the marks. Shut, `openWorldUi` does nothing and every other function here is a no-op.
@@ -41,8 +41,10 @@ import { activeYard } from "../outposts/active.ts";
 import { buildOn } from "../outposts/building.ts";
 import { gateHolder, heardWorld } from "../outposts/calls.ts";
 import { findHooks, findOutpost, nextGate } from "../outposts/find.ts";
+import { seamWords } from "../outposts/gate-card.ts";
 import { openHooks, outpostsLive } from "../outposts/open.ts";
 import { bindYardPlace, locateYard } from "../outposts/view.ts";
+import { seamAt, seamCounts } from "../seams.ts";
 import { sendHooks } from "../sends/offering.ts";
 import { S } from "../state.ts";
 import { setTool } from "../tools.ts";
@@ -55,6 +57,7 @@ import {
   type Board,
   type Claim,
   type Claims,
+  type Fact,
   homeFor,
   keptList,
   type Label,
@@ -307,6 +310,7 @@ function draw(): void {
       mine: yourOutposts(),
       building: S.site,
       holder: gateHolder,
+      seams: outpostSeams,
     },
   });
 }
@@ -372,6 +376,13 @@ function sayPaid(w: World, boards: readonly Board[]): void {
 /** Your outposts' sites, in the order taken: none in a visit, where the state is its owner's. */
 const yourOutposts = (): number[] =>
   S.visiting === null ? S.home.outposts.flatMap((o) => (o.site === null ? [] : [o.site])) : [];
+
+/** An outpost of yours's seam tiles as its card says them, by thing: those on plots it owns, and with every plot cleared. */
+function outpostSeams(site: number): Fact[] {
+  const y = yardAt(S.home, site);
+  if (y === null || y === S.home) return [];
+  return seamCounts(y).map((c): Fact => [ITEM_INFO[c.thing]?.name ?? "", seamWords(c.now, c.all)]);
+}
 
 /** Asks Leaf who holds which site, and lays the yard on the member's home. */
 async function refresh(): Promise<void> {
@@ -1006,6 +1017,34 @@ export async function openWorldUi(w: World, alone: () => void): Promise<void> {
       if (picked.every((p) => Math.max(Math.abs(p.x - t.x), Math.abs(p.y - t.y)) >= 3)) picked.push({ x: t.x, y: t.y });
     }
     return picked;
+  });
+  // For a review page: the view taken close over a tile of the yard you build in, a step out from the closest, as a player
+  // would zoom in to build there.
+  Reflect.set(globalThis, "worksCloseTo", (x: number, y: number): void =>
+    takeTo(restAt(0).closest - 1, () => yardPx({ x: place.x + x + 0.5, y: place.y + y + 0.5 })),
+  );
+  // For a review page: on plots the yard you build in owns, with nothing on them, its seam tiles and the plain beds of the
+  // same things, nearest its depot first (`seams.ts`): where a script aims a gatherer as a player would.
+  // And a seam tile on a plot it does not own yet: where a plot for sale holds seams.
+  Reflect.set(globalThis, "worksSeams", (n: number): { seams: Pt[]; beds: Pt[]; forSale: Pt[]; place: Pt } => {
+    const y = S.world;
+    const { w, depot } = y.land;
+    const owns = (i: number): boolean => {
+      const plot = y.land.plots[y.land.plot[i] ?? -1]?.plot;
+      return plot !== undefined && y.plots.includes(plot);
+    };
+    const tiles = (on: boolean, owned: boolean): Pt[] =>
+      Array.from(y.land.deposit.keys())
+        .filter((i) => owns(i) === owned && y.kind[i] === NOTHING && seamAt(y.land, i)?.on === on)
+        .map((i) => ({ x: i % w, y: Math.floor(i / w) }))
+        .toSorted((a, b) => Math.hypot(a.x - depot[0], a.y - depot[1]) - Math.hypot(b.x - depot[0], b.y - depot[1]))
+        .slice(0, n);
+    return {
+      seams: tiles(true, true),
+      beds: tiles(false, true),
+      forSale: tiles(true, false),
+      place: { x: place.x, y: place.y },
+    };
   });
   // A home Leaf picked for the yard, or pieces given back as it was laid there: its card shown once on this device (kept
   // as shown when it shows), the yard opening as it always does.

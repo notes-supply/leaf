@@ -4,7 +4,7 @@
  * land record share), how far it is from your home by road, when its first load would come home, the rate each of its
  * things gives worked full, its price, and what stops you taking it. Every number from the rules' own.
  */
-import type { DepositName } from "@sequoia-leaf/country";
+import { type DepositName, SEAMS_BY_HOUSE } from "@sequoia-leaf/country";
 import { gateSeams } from "@sequoia-leaf/country/world";
 import {
   CARTS_WAIT,
@@ -48,7 +48,10 @@ export function seamRate(home: Pick<Yard, "open">, thing: DepositName, load: num
 /** A thing a gate's seams hold: its name, its seam tiles, and the things a minute it gives worked full. */
 export interface Seam {
   readonly thing: DepositName;
+  /** Its seam tiles with every plot cleared, and those on the house's plot, which comes with the gate (`SEAMS_BY_HOUSE`). */
   readonly tiles: number;
+  readonly first: number;
+  /** Things a minute with every one of its seam tiles worked. */
   readonly rate: number;
 }
 
@@ -74,7 +77,12 @@ export interface Gate {
 export function gateOf(w: World, site: Site, home: Pick<Site, "node"> | undefined, yard: Yard, coins: number): Gate {
   const laid = gateSeams(w, site);
   const road = home === undefined ? null : roadBetween(w, home.node, site.node);
-  const seams = laid.tiles.map(([thing, tiles]) => ({ thing, tiles, rate: tiles * seamRate(yard, thing, laid.rich) }));
+  const seams = laid.tiles.map(([thing, tiles]) => ({
+    thing,
+    tiles,
+    first: Math.min(SEAMS_BY_HOUSE, tiles),
+    rate: tiles * seamRate(yard, thing, laid.rich),
+  }));
   return {
     site,
     town: w.towns[site.town]?.name ?? "the country",

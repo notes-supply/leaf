@@ -104,6 +104,7 @@ import { WORKS_KEYS } from "../keymap.ts";
 import { pageOf } from "../kinds/index.ts";
 import { layout, sendsAllBut, sendsRight } from "../layout.ts";
 import { clerkGoal, mayLineUp, mayQueue, placeOf, queueView } from "../queue.ts";
+import { isSeam, seamAt } from "../seams.ts";
 import { hasShares, sharesOpenedBy, sharesView } from "../shares/shares.ts";
 import { draws, S } from "../state.ts";
 import { usable } from "../tools.ts";
@@ -315,6 +316,7 @@ function standingPrint(i: number, k: Kind): StandingPrint {
     // Its recipe as it is now, but whether it waits for its parts: that is as its status says, held steady with it.
     flow: flow && st ? { ...flow, waiting: st.state === "waiting" || st.state === "starved" } : flow,
     gathering: k === GATHERING ? asItem(gatheredAt(w.land, i)) : null,
+    seam: k === GATHERING ? seamAt(w.land, i) : null,
     ...madeNow(rate),
     numbers: saysNumbers(w) ? numbersOf(w, i) : [],
     set,
@@ -454,8 +456,12 @@ function plotPrint(id: Plot): PlotPrint | null {
   const { state, why } = plotState(w, id);
   const cost = plotPrice(w, id);
   const ground = new Map<Item, number>();
+  // An outpost's seam tiles in it, by thing (`seams.ts`): where the rest of the seams beyond the house's plot lie.
+  const seams = new Map<Item, number>();
   w.land.deposit.forEach((d, i) => {
-    if (isItem(d) && w.land.plot[i] === index) ground.set(d, (ground.get(d) ?? 0) + 1);
+    if (!isItem(d) || w.land.plot[i] !== index) return;
+    ground.set(d, (ground.get(d) ?? 0) + 1);
+    if (isSeam(w.land, i)) seams.set(d, (seams.get(d) ?? 0) + 1);
   });
   return {
     card: "plot",
@@ -469,6 +475,7 @@ function plotPrint(id: Plot): PlotPrint | null {
     bank: w.land.water.some((v, i) => v === 1 && w.land.plot[i] === index),
     bare: isBare(w.land, id),
     ground: [...ground],
+    seams: [...seams],
     short: Math.max(0, cost - coins()),
     visiting: S.visiting !== null,
     clearing: state === "owned" || plot.step > w.open.land ? null : clearingPrint(id),
