@@ -60,10 +60,9 @@ type Picture = Pick<HTMLCanvasElement, "width" | "height"> & { readonly style: P
 let ground: Box | null = null;
 /** Steps of zoom the member has asked for, over or under the size that suits the screen. */
 let steps = 0;
-// Last fitted yard zoom. Firefox can already have removed the frame at pagehide.
-let fittedYardSteps = 0;
 /** A zoom kept as the yard's steps (`setYardZoom`), taken onto the country's ladder at its next sizing; null once taken. */
-const yardKept: { steps: number | null } = { steps: null };
+// Keep the last fitted step too. Firefox can already have removed the frame at pagehide.
+const yardKept: { steps: number | null; fitted: number } = { steps: null, fitted: 0 };
 let canvas: Picture | null = null;
 /** Where the camera is easing to, if it has been sent somewhere. */
 let goal: Pt | null = null;
@@ -189,7 +188,7 @@ export function resize(): void {
     z = tilePx(base + steps) / 16;
   }
   if (framing.map && window.innerWidth > 0 && window.innerHeight > 0 && viewKept.now === null)
-    fittedYardSteps = yardStepFor(base, z, yardFar(cw, clear));
+    yardKept.fitted = yardStepFor(base, z, yardFar(cw, clear));
   S.view = { w: Math.ceil(cw / z), h: Math.ceil(ch / z), z, dpr };
   resolution.origin.x = resolution.origin.y = resolution.from.x = resolution.from.y = 0;
   raster.marks = Math.min(markSize(base, z), markSize(base, 1 / 4));
@@ -514,7 +513,7 @@ export function setYardZoom(n: number): void {
 
 /** The zoom to keep as the yard's steps: with the country, the yard alone's step drawn at the rest stood at, or the nearest closer. A view kept to come back to (`keepView`) is the one kept. */
 export function yardZoomSteps(): number {
-  return framing.map ? fittedYardSteps : (viewKept.now?.steps ?? steps);
+  return framing.map ? yardKept.fitted : (viewKept.now?.steps ?? steps);
 }
 
 /** The view as it stood before it was taken elsewhere for a while (`keepView`); null while none is kept. */
