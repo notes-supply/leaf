@@ -10,7 +10,7 @@ import { check } from "./check.ts";
 import { awayOf, here, stillAt, TICK_MS } from "./clock.ts";
 import { decode, encode, landsNamed } from "./codec.ts";
 import { type Act, type ActOf, COMMANDS, LOCKED, readAct, type Spec } from "./commands.ts";
-import type { Did, Turned } from "./did.ts";
+import { type Did, payback, type Turned } from "./did.ts";
 import { after, before, isId } from "./history.ts";
 import type { KeptOrder } from "./keptboard.ts";
 import { LAND, type Land } from "./land.ts";
@@ -158,17 +158,16 @@ export function act(y: Yard, a: Act, coins: number, id = ""): Did {
 /**
  * Does a command at its tick: the yard is run on to it, then the command is done or refused. With
  * the purse (the member's Coins in the ledger), a command that costs more than the purse and the
- * till's whole Coins is refused, with the rules' own sentence, as the ledger would refuse its price:
- * so the page asks at the moment it sends. Leaf plays with none, and its ledger is what refuses.
+ * till's whole Coins is refused before it changes the yard.
  */
 export function play(y: Yard, c: Command, purse = Infinity): Done<Yard, News> | Turned {
   stepTo(y, c.tick);
   // An Undo is done in the yard its entry was made in; anything else in the yard it names.
   const at = yardAt(y, c.do === "undo" ? y.history.at(-1)?.site : c.site);
   if (at === null) return { refused: COMMANDS[c.do].refused ?? LOCKED, why: "There is no such yard" };
-  y.acted = at.site;
   const did = act(at, c, purse + Math.floor(y.till / MILLI), c.id ?? "");
   if ("refused" in did) return did;
+  y.acted = at.site;
   // A dock taken up ends its route (`routes.ts`).
   if (y.routes.length > 0) endedRoutes(y);
   y.seen = here(y);
@@ -210,6 +209,15 @@ const view = (y: Yard, now: number, names = true): View => ({
   clock: clockOf(y, now),
 });
 
+/** Leaf checks the price against the balance left by earlier commands in this batch.
+ * Every price pays in the till and any retired research first. Keep the ledger's refusal
+ * code for a short purse, whether the page's sentence gives the shortfall or not. */
+export function applyWithPurse(y: Yard, c: Command, ctx: Ctx, balance = Infinity): Done<Yard, News> | Turned {
+  const did = play(y, { ...c, tick: tickOf(y, c, ctx.now) }, balance + payback(y));
+  if ("refused" in did && did.why.startsWith("Not enough Coins")) return { ...did, refused: "not_enough_coins" };
+  return did;
+}
+
 /** The Works on flat data, for Leaf's play service. */
 export const FACTORY: Game<Yard, Command, View, News, Short, Land> = {
   id: "works",
@@ -226,7 +234,7 @@ export const FACTORY: Game<Yard, Command, View, News, Short, Land> = {
     const still = at + Math.max(0, stillAt(y) - y.tick) * TICK_MS;
     return { at, until: Math.max(at, Math.min(now, still)) };
   },
-  apply: (y, c, ctx) => play(y, { ...c, tick: tickOf(y, c, ctx.now) }),
+  apply: applyWithPurse,
   view: (y, ctx) => view(y, ctx.now),
   answer: (y, ctx) => shortOf(clockOf(y, ctx.now), answer(y)),
   // A visitor is given the yard as its owner's page is, blueprints and all, so that its copy can do

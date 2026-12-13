@@ -75,6 +75,14 @@ export const playCommands = seriesOf(
 export const playOutcome = (game: string, what: CommandOutcome, n: number) =>
   n === 0 ? Effect.void : Metric.update(playCommands({ game, outcome: what }), n);
 
+// A process sample can include other work or a collection during the batch. Keep no player labels.
+const worksBuffers = Metric.histogram("leaf_works_batch_buffer_growth_bytes", {
+  description: "Positive change in serving ArrayBuffer bytes over a nonempty Works batch, including its save",
+  boundaries: [0, 16384, 65536, 262144, 1048576, 2097152, 4194304],
+});
+export const worksBufferGrowth = (before: number) =>
+  Metric.update(worksBuffers, Math.max(0, process.memoryUsage().arrayBuffers - before));
+
 export type JobPhase = "queue" | "simulation" | "codec" | "sqlite" | "other";
 export const playJobSeconds = seriesOf(
   Metric.histogram("leaf_play_job_seconds", {

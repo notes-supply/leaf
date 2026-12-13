@@ -14,6 +14,7 @@ import {
   newerThan,
   type PairRefused,
   type PlayerId,
+  type Refused,
   type Running,
   type Standing,
   type ToClient,
@@ -22,14 +23,14 @@ import {
 import { rulesVersions } from "@sequoia-leaf/core/build/rules.ts" with { type: "macro" };
 import { CRITTERS, CRITTERS_VERSION } from "@sequoia-leaf/critters";
 import { stillAt } from "@sequoia-leaf/factory/clock.ts";
-import { clockOf, FACTORY, LEAD } from "@sequoia-leaf/factory/game.ts";
+import { applyWithPurse, clockOf, FACTORY, LEAD } from "@sequoia-leaf/factory/game.ts";
 import { keptLater } from "@sequoia-leaf/factory/later.ts";
 import { PULLS, PULLS_VERSION, readStaffCommand } from "@sequoia-leaf/pulls";
 import { RAID, TABLE_VERSION } from "@sequoia-leaf/raid/game.ts";
 import { TOWN, TOWN_VERSION } from "@sequoia-leaf/town";
 import { Effect } from "effect";
 
-import { copyYard, yardEncoder } from "./copy.ts";
+import { yardEncoder } from "./copy.ts";
 
 export type Attempt =
   | { readonly refused: string }
@@ -45,7 +46,7 @@ export type Attempt =
 
 export interface Opened {
   readonly meets: (command: unknown) => Meeting | null;
-  readonly attempt: (command: unknown, ctx: Ctx) => Attempt;
+  readonly attempt: (command: unknown, ctx: Ctx, balance: number) => Attempt;
   readonly text: () => string;
   readonly view: (ctx: Ctx) => unknown;
   readonly answer: (ctx: Ctx) => unknown;
@@ -147,22 +148,15 @@ export interface PlayedWith<State, Command> {
   readonly room?: (player: PlayerId) => string | null;
   readonly showsDoors?: boolean;
   readonly staff?: (raw: unknown) => Command | null;
-  readonly copy?: (state: State) => State;
+  // For a game that checks its entire price before it mutates. A refusal must leave the state alone.
+  readonly inPlace?: (state: State, command: Command, ctx: Ctx, balance: number) => Done<State, unknown> | Refused;
   readonly homed?: boolean;
 }
 
-function keeperOf<State>(
-  game: { readonly encode: (state: State) => string; readonly decode: (text: string) => State | null },
-  copy: ((state: State) => State) | undefined,
-): (now: State) => (then: State) => State {
-  return (now) => {
-    if (copy !== undefined) {
-      const kept = copy(now);
-      return () => kept;
-    }
-    const text = game.encode(now);
-    return (then) => game.decode(text) ?? then;
-  };
+// A late ledger refusal here is a game defect. Fail the batch so the lane discards its
+// uncommitted state and the next job reads the last save.
+function unpaid(): never {
+  throw new Error("An in-place command spent more than it checked");
 }
 
 const choreOf = <Command>(game: { readonly chore?: (command: Command) => boolean }, command: Command | null): boolean =>
@@ -174,7 +168,7 @@ export function played<State, Command, View, Note, Short, Rec, Deal = never, Mad
     room = () => null,
     showsDoors = false,
     staff = () => null,
-    copy,
+    inPlace,
     homed = false,
     ticks,
   }: PlayedWith<State, Command> = {},
@@ -200,7 +194,6 @@ export function played<State, Command, View, Note, Short, Rec, Deal = never, Mad
     const recs = recordsOf(text, bodies, records);
     return recs === null ? null : game.decode(text, recs);
   };
-  const keeping = keeperOf(game, copy);
   // The state each held copy holds, for a change to two of them at once (`between`).
   const states = new WeakMap<Held, { readonly now: () => State; readonly set: (next: State) => void }>();
   const held = (decoded: State, stored: string | null): Held => {
@@ -220,15 +213,16 @@ export function played<State, Command, View, Note, Short, Rec, Deal = never, Mad
     };
     const opened: Opened = {
       meets: (raw) => meetsOf(game, current(), commandOf(raw)),
-      attempt: (raw, at) => {
+      attempt: (raw, at, balance) => {
         const command = commandOf(raw);
         if (command === null) return { refused: "invalid_command" };
-        const before = keeping(current());
-        const answer = game.apply(state, command, at);
+        const now = current();
+        const before = inPlace ? null : game.encode(now);
+        const answer = inPlace ? inPlace(now, command, at, balance) : game.apply(now, command, at);
         if (isRefused(answer)) {
           return { refused: answer.refused };
         }
-        undo = before;
+        undo = before === null ? unpaid : (then) => game.decode(before) ?? then;
         return {
           ...doneOf(answer),
           keep: () => {
@@ -388,7 +382,7 @@ export const GAMES: Readonly<Record<GameId, Played>> = {
     { ...FACTORY, encode: yardEncoder((yard) => FACTORY.encode(yard)) },
     {
       room: (player) => visitRoom("works", player),
-      copy: copyYard,
+      inPlace: applyWithPurse,
       ticks: (yard, now, command) => {
         const from = yard.tick;
         const clock = clockOf(yard, now);

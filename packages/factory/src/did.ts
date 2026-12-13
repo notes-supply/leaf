@@ -24,7 +24,8 @@ export function change(y: Yard, amount: number, reason: string, free: boolean): 
 /** The till paid in; and the research gone with smog the yard still names, paid for (`retired.ts`). */
 export function payIn(y: Yard): CoinChange[] {
   const coins = collect(y);
-  const back = paidBack(y);
+  const back = payback(y);
+  if (back > 0) y.retired = NO_RETIRED;
   return [
     ...(coins > 0 ? [change(y, coins, REASON.till, true)] : []),
     ...(back > 0 ? [change(y, back, REASON.back, true)] : []),
@@ -35,11 +36,8 @@ export function payIn(y: Yard): CoinChange[] {
  * The Coins the research gone with smog comes back as: what it is owed (`Retired.owed`), rounded up to a whole Coin;
  * straight into the ledger, never the till. Once said, the yard names it no more.
  */
-function paidBack(y: Yard): number {
-  const { owed } = y.retired;
-  if (owed === 0) return 0;
-  y.retired = NO_RETIRED;
-  return Math.ceil(owed / MILLI);
+export function payback(y: Yard): number {
+  return Math.ceil(y.retired.owed / MILLI);
 }
 
 /** A price paid: the till paid in first, then the price taken (or, below nothing, given back, free, for `back`). */

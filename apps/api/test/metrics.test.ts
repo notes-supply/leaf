@@ -226,6 +226,7 @@ describe("the play service", () => {
     );
 
     const text = await leaf.metrics();
+    expect(sample(text, "leaf_works_batch_buffer_growth_bytes_count")).toBe(1);
     expect(sample(text, "leaf_play_commands_total", { game: "works", outcome: "taken" })).toBe(1);
     expect(sample(text, "leaf_play_commands_total", { game: "works", outcome: "refused" })).toBe(1);
     expect(sample(text, "leaf_play_commands_total", { game: "works", outcome: "invalid" })).toBe(1);

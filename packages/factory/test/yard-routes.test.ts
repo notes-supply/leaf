@@ -111,7 +111,12 @@ const join = (
   [x, z]: readonly [number, number],
   to: number | null,
   [tx, ty]: readonly [number, number],
-) => give(y, { do: "join", x, y: z, to, tx, ty, ...(from === null ? {} : { site: from }) });
+) => {
+  const before = [F.check(y), F.encode(y)];
+  const did = give(y, { do: "join", x, y: z, to, tx, ty, ...(from === null ? {} : { site: from }) });
+  if ("refused" in did) expect([F.check(y), F.encode(y)]).toEqual(before);
+  return did;
+};
 
 describe("the command", () => {
   test("goes on the wire as it is read, and is refused, saying why, for anything it cannot join", () => {
