@@ -12,7 +12,9 @@ import { answerAsks, benchBlock, benchDesign, designYard, keep, put, tell } from
 import { learn } from "./goals.ts";
 import { must } from "./yards.ts";
 
-const counted = (c: F.Counts): Record<string, number> => F.tally(c);
+/** What a design measured in or out, over twelve minutes: its span's counts in the window's ticks. */
+const counted = (m: F.Measured, c: F.Counts): Record<string, number> =>
+  F.tally(c.map((v) => (v * F.DESIGN_WINDOW) / m.span));
 const sum = (c: F.Counts): number => c.reduce((a, b) => a + b, 0);
 /** The things a goal's unlocks open the recipes of. */
 const opens = (g: F.Goal): F.Item[] => (F.GOALS[g]?.unlocks.recipes ?? []).map((name) => F.item(name));
@@ -21,7 +23,7 @@ describe("a design", () => {
   test("is measured exactly: a bench making gears takes 360 ingots and 360 bricks in 12 minutes and gives 360 gears", () => {
     const d = benchDesign();
     expect([d.id, d.w, d.h, d.pieces.length, d.edges.length]).toEqual([1, 3, 2, 4, 3]);
-    expect([counted(d.made.ins), counted(d.made.outs), d.made.draw]).toEqual([
+    expect([counted(d.made, d.made.ins), counted(d.made, d.made.outs), d.made.draw]).toEqual([
       { brick: 360, ingot: 360 },
       { gear: 360 },
       4 * F.POWER,
@@ -43,6 +45,7 @@ describe("a design", () => {
         { item: F.item("brick"), a: 30 },
       ].toSorted((a, b) => a.item - b.item),
       outs: [{ item: F.item("gear"), a: 30 }],
+      cut: [],
     });
   });
 
@@ -59,7 +62,10 @@ describe("a design", () => {
     F.setClocks(y, [F.at(y, 10, 5)], { n: 1, d: 2 });
     expect(keep(y, tiles)).toBeNull();
     const d = y.designs[0];
-    expect(d && [counted(d.made.outs), d.pieces.find((p) => p.clock)?.clock]).toEqual([{ gear: 180 }, { n: 1, d: 2 }]);
+    expect(d && [counted(d.made, d.made.outs), d.pieces.find((p) => p.clock)?.clock]).toEqual([
+      { gear: 180 },
+      { n: 1, d: 2 },
+    ]);
     expect(d && d.made.draw).toBeLessThan(4 * F.POWER);
   });
 
@@ -72,14 +78,14 @@ describe("a design", () => {
     for (let x = 2; x <= 18; x++) put(y, "belt", x, 24, 0);
     const row = (n: number) => Array.from({ length: n }, (_, k) => F.at(y, 2 + k, 24));
     expect(keep(y, row(17))).toBe("A design is at most 16 by 12 tiles: this is 17 by 1");
-    expect(keep(y, row(16))).toBe("Nothing came out of it in 12 minutes of running");
+    expect(keep(y, row(16))).toBe("Nothing comes out of it");
     for (let z = 10; z <= 25; z++) put(y, "belt", 40, z, 1);
     expect(
       keep(
         y,
         Array.from({ length: 16 }, (_, k) => F.at(y, 40, 10 + k)),
       ),
-    ).toBe("Nothing came out of it in 12 minutes of running");
+    ).toBe("Nothing comes out of it");
   });
 
   test("holds only what takes things in, gives them out and draws power, and names what it may not hold", () => {
@@ -116,7 +122,7 @@ describe("a design", () => {
       `${F.ITEM_INFO[late]?.name} is of tier 7: a design makes only what tiers up to 6 make`,
     );
     // Tier 7's commission finished, it may: and an assembler fed nothing makes nothing.
-    expect(keep(later, [F.at(later, 20, 10)])).toBe("Nothing came out of it in 12 minutes of running");
+    expect(keep(later, [F.at(later, 20, 10)])).toBe("Nothing comes out of it");
   });
 
   test("takes in and gives out no more kinds of things than its member's commissions open", () => {
@@ -133,7 +139,10 @@ describe("a design", () => {
     const both = [...benchBlock(later, 10, 5), ...benchBlock(later, 10, 12)];
     F.setRecipe(later, 10, 12, F.item("frame"));
     expect(keep(later, both)).toBeNull();
-    expect(later.designs[0] && counted(later.designs[0].made.outs)).toEqual({ frame: 360, gear: 360 });
+    expect(later.designs[0] && counted(later.designs[0].made, later.designs[0].made.outs)).toEqual({
+      frame: 360,
+      gear: 360,
+    });
   });
 
   test("is refused where a piece just outside it both takes from it and feeds it", () => {
@@ -168,11 +177,11 @@ describe("a design", () => {
   });
 });
 
-describe("a design is kept only once it settles", () => {
-  test("one where something piles up with no way out is refused, and names it", () => {
+describe("a design is measured over the span it comes round in, or for long and rounded", () => {
+  test("one where something piles up with no way out fills, and is refused once nothing comes out of it", () => {
     const y = designYard();
     const tiles = benchBlock(y);
-    // Its gears onto a belt of 100 tiles that ends inside it, at 5% of its pace: 18 gears in 12 minutes, never all held.
+    // Its gears onto a belt of 100 tiles that ends inside it, at 5% of its pace: 18 gears in 12 minutes, full in 67.
     F.setClocks(y, [F.at(y, 10, 5)], { n: 1, d: 20 });
     const snake: number[] = [];
     for (let r = 0; r < 4; r++)
@@ -181,16 +190,89 @@ describe("a design is kept only once it settles", () => {
         put(y, "belt", x, 5 + r, c === 24 && r < 3 ? 1 : r % 2 === 0 ? 0 : 2);
         snake.push(F.at(y, x, 5 + r));
       }
-    expect(keep(y, [...tiles.filter((t) => t !== F.at(y, 11, 5)), ...snake])).toBe(
-      `${F.ITEM_INFO[F.item("gear")]?.name} piles up inside it with no way out`,
-    );
+    expect(keep(y, [...tiles.filter((t) => t !== F.at(y, 11, 5)), ...snake])).toBe("Nothing comes out of it");
   });
 
-  test("one that never runs alike from one 12 minutes to the next is refused: a bench at 1% makes 3.6 gears in 12", () => {
+  test("one that comes round in an hour is exact over its span: a bench at 1% makes 3 gears in 10 minutes, 18 an hour", () => {
     const y = designYard();
     const tiles = benchBlock(y);
     F.setClocks(y, [F.at(y, 10, 5)], { n: 1, d: 100 });
-    expect(keep(y, tiles)).toBe("It never settles: no two 12 minutes of it run alike");
+    expect(keep(y, tiles)).toBeNull();
+    const m = y.designs[0]?.made;
+    expect(m && [m.span, F.tally(m.ins), F.tally(m.outs), m.cut]).toEqual([
+      6_000,
+      { brick: 3, ingot: 3 },
+      { gear: 3 },
+      undefined,
+    ]);
+  });
+
+  test("one that never comes round in an hour is run long and rounded: down by a batch a machine where none ever stood", () => {
+    const y = designYard();
+    const both = [...benchBlock(y, 10, 5), ...benchBlock(y, 10, 12)];
+    // At 1/7 and 1/11 they come round together only after 46,200 ticks.
+    F.setClocks(y, [F.at(y, 10, 5)], { n: 1, d: 7 });
+    F.setClocks(y, [F.at(y, 10, 12)], { n: 1, d: 11 });
+    expect(keep(y, both)).toBeNull();
+    const d = y.designs[0];
+    if (!d) throw new Error("no design");
+    // The block makes 420.8 an hour: an hour's, rounded down by 1, and what goes in up.
+    expect([d.made.span, F.tally(d.made.ins), F.tally(d.made.outs), d.made.cut && F.tally(d.made.cut)]).toEqual([
+      F.DESIGN_SPAN_MOST,
+      { brick: 421, ingot: 421 },
+      { gear: 420 },
+      { gear: 1 },
+    ]);
+    // Its reading says so: gears rounded down by 1 an hour.
+    expect(F.designReading(d).cut).toEqual([{ item: F.item("gear"), a: 1 }]);
+    // A box of it over ten hours never makes more than its block, nor takes less.
+    const block = F.runBlock(d, 10 * F.DESIGN_SPAN_MOST);
+    const box = F.runBox(d, 10 * F.DESIGN_SPAN_MOST);
+    if (typeof block === "string" || typeof box === "string") throw new Error("does not run");
+    expect([F.tally(block.outs), F.tally(box.outs), F.tally(box.ins)]).toEqual([
+      { gear: 4208 },
+      { gear: 4200 },
+      { brick: 4210, ingot: 4210 },
+    ]);
+  });
+
+  test("one with a machine that stands short is rounded by all it may hold of what that machine makes", () => {
+    const y = designYard();
+    const inner: number[] = [];
+    const at = (kind: F.KindName, x: number, z: number, d: number, inside = true): void => {
+      put(y, kind, x, z, d);
+      if (inside) inner.push(F.at(y, x, z));
+    };
+    // Two benches making gears at 1/7 and 1/11 onto one line into a third making engines, which waits on them.
+    for (const [z, clock] of [
+      [5, 7],
+      [9, 11],
+    ] as const) {
+      at("belt", 8, z, 0, false);
+      at("belt", 9, z, 0);
+      at("belt", 10, z - 2, 1, false);
+      at("belt", 10, z - 1, 1);
+      at("bench", 10, z, 0);
+      tell(y, 10, z, "gear");
+      F.setClocks(y, [F.at(y, 10, z)], { n: 1, d: clock });
+      for (let x = 11; x <= 13; x++) at("belt", x, z, 0);
+    }
+    for (let z = 5; z <= 10; z++) at("belt", 14, z, 1);
+    at("belt", 12, 11, 0, false);
+    at("belt", 13, 11, 0);
+    at("bench", 14, 11, 1);
+    tell(y, 14, 11, "engine");
+    at("belt", 14, 12, 1);
+    at("belt", 14, 13, 1, false);
+    expect(keep(y, inner)).toBeNull();
+    const m = y.designs[0]?.made;
+    // The block makes 420.7 engines an hour.
+    expect(m && [m.span, F.tally(m.ins), F.tally(m.outs), m.cut && F.tally(m.cut)]).toEqual([
+      F.DESIGN_SPAN_MOST,
+      { brick: 422, ingot: 422, tool: 422 },
+      { engine: 420 },
+      { engine: 1 },
+    ]);
   });
 
   test("one that charges cells takes in one cell for each it gives out: cells waiting to come in lose no bars", () => {
@@ -224,7 +306,10 @@ describe("a design's edges", () => {
     const tiles = [9, 10, 11, 12].map((x) => F.at(y, x, 5));
     expect(keep(y, [...tiles, F.at(y, 10, 4)])).toBeNull();
     const d = y.designs[0];
-    expect(d && [counted(d.made.ins), counted(d.made.outs)]).toEqual([{ deadfall: 600 }, { plank: 600 }]);
+    expect(d && [counted(d.made, d.made.ins), counted(d.made, d.made.outs)]).toEqual([
+      { deadfall: 600 },
+      { plank: 600 },
+    ]);
   });
 
   test("are refused where another of its pieces hands toward a piece beside it that does not take from it", () => {

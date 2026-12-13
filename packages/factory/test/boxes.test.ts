@@ -102,7 +102,7 @@ describe("a box", () => {
     );
   });
 
-  test("reads back as it was, as version 32: its design, how far through its window, what it made and holds", () => {
+  test("reads back as it was, as version 32: its design, how far through its span, what it made and holds", () => {
     const { y, i } = boxed();
     const r = F.holderOf(y, i);
     for (let k = 0; k < 7; k++) F.put(y.holders, r, F.item("ingot"));

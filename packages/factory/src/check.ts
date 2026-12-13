@@ -23,6 +23,7 @@
  * change with it.
  */
 import { spanByte } from "./bytes.ts";
+import { DESIGN_WINDOW } from "./content/machines.ts";
 import { RETIRED_AT } from "./content/research.ts";
 import type { Design } from "./designs.ts";
 import { fromCorner, tileFromCorner } from "./keptland.ts";
@@ -200,6 +201,9 @@ function mixDesign(mix: (v: number) => void, d: Design | undefined): void {
   mixTally(mix, d.made.ins);
   mixTally(mix, d.made.outs);
   mixNum(mix, d.made.draw);
+  // A measure over a window, as every one was before spans, mixes as it did.
+  if (d.made.span !== DESIGN_WINDOW) mixNum(mix, d.made.span);
+  if (d.made.cut !== undefined) mixTally(mix, d.made.cut);
 }
 
 /** Mixes in some text: how long it is, then each of its characters. */

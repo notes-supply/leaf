@@ -39,9 +39,9 @@ describe("a box against its block over an hour", () => {
           }),
         );
         expect([counted(box.ins), counted(box.outs)]).toEqual([counted(block.ins), counted(block.outs)]);
-        // An hour is five windows: five times what it measured.
+        // An hour is a whole number of its spans: as many times what it measured.
         expect(counted(box.outs)).toEqual(
-          Object.fromEntries(Object.entries(counted(d.made.outs)).map(([k, v]) => [k, 5 * v])),
+          Object.fromEntries(Object.entries(counted(d.made.outs)).map(([k, v]) => [k, (v * HOUR) / d.made.span])),
         );
       },
       60_000,

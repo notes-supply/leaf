@@ -1,6 +1,6 @@
 /**
  * The box, 3 by 3 tiles: one of its player's designs (`designs.ts`) done in one piece, ticking no inside
- * (`boxes.ts` says how it keeps to its design's window). It takes the things its design took in on the
+ * (`boxes.ts` says how it keeps to its design's span). It takes the things its design took in on the
  * nine tile-sides of its back and sides, holding up to a minute's worth of each, and gives each thing
  * its design gave out by its own way out of its front: the middle for one, the ends for two, all three
  * for three. It holds up to a minute's worth of each it has made, and goes on no further while one is
@@ -9,7 +9,7 @@
  */
 import type { Lay } from "../build.ts";
 import type { KeptPiece } from "../cells.ts";
-import { DESIGN_WINDOW } from "../content/machines.ts";
+import { DESIGN_SPAN_MOST } from "../content/machines.ts";
 import type { Kept } from "../pieces.ts";
 import type { Item } from "../tables.ts";
 import type { BoxRun, Counts, Holders, Pace, Wire, Yard } from "../yard.ts";
@@ -19,8 +19,6 @@ import type { Kit } from "./kit.ts";
 import { front, machinePorts } from "./ports.ts";
 import { as, holding, many, NO_POWER } from "./say.ts";
 
-/** A box's window in half-ticks, as a machine of grade 1 works them: two a tick. */
-const HALVES = 2 * DESIGN_WINDOW;
 /** The most it hands out of one way a tick onto a line, as any holder of more than one tile (`big.ts`). */
 const SENDS_MOST = 8;
 
@@ -30,9 +28,9 @@ function inAt(p: Pace, n: number): number {
   return -1;
 }
 
-/** How many of `each` a window falls due in its half-tick from `t` to `t + 1`: floor((t + 1) × each / W) less floor(t × each / W). */
-const due = (each: number, t: number): number =>
-  Math.floor(((t + 1) * each) / HALVES) - Math.floor((t * each) / HALVES);
+/** How many of `each` a span of `w` half-ticks falls due in its half-tick from `t` to `t + 1`: floor((t + 1) × each / w) less floor(t × each / w). */
+const due = (each: number, t: number, w: number): number =>
+  Math.floor(((t + 1) * each) / w) - Math.floor((t * each) / w);
 
 /**
  * Goes on one half-tick from `t`, where it holds every thing falling due in it and has room for every
@@ -41,23 +39,24 @@ const due = (each: number, t: number): number =>
 function goes(k: Kit, h: Holders, r: number, run: BoxRun, p: Pace, t: number): boolean {
   if (!may(k, h, r, run, p, t)) return false;
   for (let a = 0; a < p.ins.length; a++) {
-    const d = due(p.inEach[a] ?? 0, t);
+    const d = due(p.inEach[a] ?? 0, t, p.halves);
     if (d > 0) k.take(h, r, p.ins[a] ?? 0, d);
   }
-  for (let a = 0; a < p.outs.length; a++) run.made[a] = (run.made[a] ?? 0) + due(p.outEach[a] ?? 0, t);
+  for (let a = 0; a < p.outs.length; a++) run.made[a] = (run.made[a] ?? 0) + due(p.outEach[a] ?? 0, t, p.halves);
   return true;
 }
 
 /** Whether it may go on one half-tick from `t`: it holds every thing falling due in it, and has room for every thing it makes in it. */
 function may(k: Kit, h: Holders, r: number, run: BoxRun, p: Pace, t: number): boolean {
-  for (let a = 0; a < p.ins.length; a++) if (k.held(h, r, p.ins[a] ?? 0) < due(p.inEach[a] ?? 0, t)) return false;
+  for (let a = 0; a < p.ins.length; a++)
+    if (k.held(h, r, p.ins[a] ?? 0) < due(p.inEach[a] ?? 0, t, p.halves)) return false;
   for (let a = 0; a < p.outs.length; a++)
-    if ((run.made[a] ?? 0) + due(p.outEach[a] ?? 0, t) > (p.outMost[a] ?? 0)) return false;
+    if ((run.made[a] ?? 0) + due(p.outEach[a] ?? 0, t, p.halves) > (p.outMost[a] ?? 0)) return false;
   return true;
 }
 
 /**
- * Its work this tick: as many half-ticks of its window as it earned (`speed`), each while it may go on.
+ * Its work this tick: as many half-ticks of its span as it earned (`speed`), each while it may go on.
  * Says whether its work went on: that it went on at all, or with nothing earned yet (a clock below 50%),
  * that it may, so that what it earns is carried (`tick.ts`'s `clocked`).
  */
@@ -66,11 +65,12 @@ function work(k: Kit, y: Yard, i: number, r: number, speed: number, wire: Wire):
   const p = run?.pace;
   if (!run || !p) return false;
   const h = y.holders;
-  let t = h.work[r] ?? 0;
+  // Where its design was measured again over another span, it goes on in the new one from where it is.
+  let t = (h.work[r] ?? 0) % p.halves;
   if (speed === 0) return may(k, h, r, run, p, t);
   let went = false;
   for (let s = 0; s < speed && goes(k, h, r, run, p, t); s++) {
-    t = t + 1 === HALVES ? 0 : t + 1;
+    t = t + 1 === p.halves ? 0 : t + 1;
     went = true;
   }
   h.work[r] = t;
@@ -162,12 +162,12 @@ function words(k: Kit, y: Yard, i: number, state: string): Words {
   return { line: `Does design ${run.design}.${held}` };
 }
 
-/** What it adds a minute: its design's counts in and out, a window's to a minute's, at its clock. */
+/** What it adds a minute: its design's counts in and out, a span's to a minute's, at its clock. */
 function flow(k: Kit, y: Yard, i: number, made: Counts, needed: Counts): void {
   const p = y.boxes.get(i)?.pace;
   if (!p) return;
   const c = k.clockAt(y.holders, k.holderOf(y, i));
-  const per = (k.MINUTE / DESIGN_WINDOW) * (c ? c.n / c.d : 1);
+  const per = (k.MINUTE / (p.halves / 2)) * (c ? c.n / c.d : 1);
   p.outs.forEach((n, a) => (made[n] = (made[n] ?? 0) + (p.outEach[a] ?? 0) * per));
   p.ins.forEach((n, a) => (needed[n] = (needed[n] ?? 0) + (p.inEach[a] ?? 0) * per));
 }
@@ -188,12 +188,12 @@ function laid(k: Kit, y: Yard, i: number, lay: Lay): void {
   if (lay.design !== undefined) y.boxes.set(i, k.boxRun(y, lay.design));
 }
 
-/** A kept box: its design, what it held, how far through its window it was, and what it had made waiting. */
+/** A kept box: its design, what it held, how far through its span it was, and what it had made waiting. */
 function onto(k: Kit, y: Yard, i: number, r: number, o: KeptPiece): void {
   const id = k.whole(o.design, 1e9);
   if (id !== null) y.boxes.set(i, k.boxRun(y, id, o.made));
   stockOnto(k, y, i, r, o, 1e6);
-  y.holders.work[r] = k.whole(o.work, HALVES - 1) ?? 0;
+  y.holders.work[r] = k.whole(o.work, 2 * DESIGN_SPAN_MOST - 1) ?? 0;
 }
 
 /** What a box keeps in a copy: the design it does. */
@@ -209,7 +209,7 @@ export const box = kind({
     cost: 0,
     draw: 0,
     gives: 0,
-    what: "Does one of your designs in 3 by 3 tiles: what it took in and gave out in 12 minutes, every 12 minutes. It costs what its design's pieces cost. Its clock may slow it, never speed it.",
+    what: "Does one of your designs in 3 by 3 tiles: takes in and gives out what its block did, evenly. It costs what its design's pieces cost. Its clock may slow it, never speed it.",
   },
   graded: true,
   holds: true,

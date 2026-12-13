@@ -61,7 +61,7 @@ export interface Holders {
    */
   last: Uint8Array;
   /** The work done on the next piece, in half-ticks (`tick.ts`). */
-  work: Uint16Array;
+  work: Uint32Array;
   /** For a piece that breaks one thing into several, its place in its mix: what it gives next (`kinds/mix.ts`). */
   mix: Uint8Array;
   /** 1 while a machine has looked at what it holds and found nothing it can start on. */
@@ -85,11 +85,13 @@ export interface Holders {
 }
 
 /**
- * What a box does each window of `DESIGN_WINDOW` working ticks, as its design measured it (`boxes.ts`): its draw in
- * thousandths; each thing it takes in, how many, and how many it holds at most; each thing it gives out, how many, how
- * many it holds made at most, and the way out it leaves by. Short lists, read every tick.
+ * What a box does each span of its design (`Measured.span`), in half-ticks as a machine of grade 1 works them
+ * (`halves`), as its design measured it (`boxes.ts`): its draw in thousandths; each thing it takes in, how many, and
+ * how many it holds at most; each thing it gives out, how many, how many it holds made at most, and the way out it
+ * leaves by. Short lists, read every tick.
  */
 export interface Pace {
+  readonly halves: number;
   readonly draw: number;
   readonly ins: Uint8Array;
   readonly inEach: Float64Array;
@@ -496,7 +498,7 @@ export const holders = (cap: number): Holders => ({
   more: new Uint8Array(cap),
   making: new Uint8Array(cap),
   last: new Uint8Array(cap),
-  work: new Uint16Array(cap),
+  work: new Uint32Array(cap),
   mix: new Uint8Array(cap),
   idle: new Uint8Array(cap),
   open: new Uint8Array(cap),

@@ -1,30 +1,27 @@
 /**
  * Boxes: a design done in one piece of 3 by 3 tiles (`designs.ts`, `kinds/box.ts`), as many as a member
- * likes, none ticking an inside. A box keeps to its design's window (`DESIGN_WINDOW` working ticks, in
+ * likes, none ticking an inside. A box keeps to its design's span (`Measured.span` working ticks, in
  * half-ticks as a machine of grade 1 works them): by the end of each half-tick `t` of it, it has taken
- * in `floor(t × I / W)` of each thing its design took in (`I` in the window `W`) and given out
- * `floor(t × O / W)` of each it gave out, so over any whole window it takes and gives exactly what its
+ * in `floor(t × I / W)` of each thing its design took in (`I` in the span `W`) and given out
+ * `floor(t × O / W)` of each it gave out, so over any whole span it takes and gives exactly what its
  * design measured, evenly, never ahead of it. Short of a thing it takes, or with no room for what it
  * makes, it does not go on, and loses nothing. Its clock, below 100% only, slows it as any machine's
  * does; its draw is its design's on the clock's curve. It costs what its design's pieces cost, and
  * gives that back taken away.
  */
-import { DESIGN_WINDOW } from "./content/machines.ts";
 import type { Design, Measured } from "./designs.ts";
 import { pieceOf } from "./sizes.ts";
 import { ALL_ITEMS, BOX, gradeOf, price } from "./tables.ts";
 import { at } from "./tiles.ts";
 import { type BoxRun, changed, held, holderOf, type Pace, take, type Yard } from "./yard.ts";
 
-/** A box's window in half-ticks: a machine of grade 1 works two a tick. */
-export const BOX_HALVES = 2 * DESIGN_WINDOW;
 /** The most things a box gives out of, one by each way out of its front. */
 export const BOX_OUTS = 3;
 /** The ways out of its front each of its outputs leaves by, by how many it has: the middle alone, the two ends, or all three. */
 const PORTS: readonly (readonly number[])[] = [[], [1], [0, 2], [0, 1, 2]];
 
-/** How many a minute of a window's `each`, rounded up: what a box holds of a thing at most, never under one. */
-const minute = (each: number): number => Math.max(1, Math.ceil(each / (DESIGN_WINDOW / 600)));
+/** How many a minute of a span's `each`, rounded up: what a box holds of a thing at most, never under one. */
+const minute = (each: number, span: number): number => Math.max(1, Math.ceil((each * 600) / span));
 
 /** A box's pace from what its design measured: its things in and out as short lists, what it holds of each at most, its ways out. */
 export function paceOf(made: Measured): Pace {
@@ -32,14 +29,16 @@ export function paceOf(made: Measured): Pace {
   const outs = ALL_ITEMS.filter((n) => (made.outs[n] ?? 0) > 0).slice(0, BOX_OUTS);
   const inEach = Float64Array.from(ins, (n) => made.ins[n] ?? 0);
   const outEach = Float64Array.from(outs, (n) => made.outs[n] ?? 0);
+  const most = (each: number): number => minute(each, made.span);
   return {
+    halves: 2 * made.span,
     draw: made.draw,
     ins: Uint8Array.from(ins),
     inEach,
-    inMost: inEach.map(minute),
+    inMost: inEach.map(most),
     outs: Uint8Array.from(outs),
     outEach,
-    outMost: outEach.map(minute),
+    outMost: outEach.map(most),
     ports: Uint8Array.from(PORTS[outs.length] ?? []),
   };
 }
@@ -107,7 +106,7 @@ export type Swapped = { readonly ok: true; readonly cost: number } | { readonly 
 /**
  * The box on (x, z) made to do another of its player's designs, paying the difference in its price, or
  * getting it back (`coins` in the purse). What it held that the new design takes it keeps, as much as that
- * holds; the rest it held and what it had made are let go, and it begins the new design's window.
+ * holds; the rest it held and what it had made are let go, and it begins the new design's span.
  */
 export function swapBox(y: Yard, x: number, z: number, id: number, coins: number): Swapped {
   const t = at(y, x, z);

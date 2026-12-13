@@ -65,6 +65,7 @@ export const VERSIONS: Readonly<Record<string, readonly number[]>> = {
     F.PRINT_BOXES,
     F.EVERY_SIDE,
     F.LANDING,
+    F.SPANNED,
   ],
   cells: [F.VERSION, F.CLOCKED, F.SHARES_KEPT, F.BOXES],
   standing: [1],
@@ -556,6 +557,16 @@ function landingYard(): F.Yard {
   return y;
 }
 
+/** A player kept as version 36 (`SPANNED`): version 35's, with a design of its bench at 1% kept, come round in 6,000 ticks. */
+function spannedYard(): F.Yard {
+  const y = landingYard();
+  const [x, z] = xyOf(y, -5, -2);
+  sent(y, { do: "clock", tiles: [F.at(y, x, z)], n: 1, d: 100 });
+  sent(y, { do: "saveDesign", tiles: F.within(y, x - 1, z - 1, x + 1, z) });
+  measureAll(y);
+  return y;
+}
+
 /**
  * A player kept as version 24: version 23's with a crate in its home told to hold at most 16, kept so
  * in a blueprint and told 256 and back for Undo, and the crate in its first outpost told to hold 64.
@@ -787,6 +798,7 @@ export function cases(seen: Seen): void {
   machine.holders.also[F.holderOf(machine, F.at(machine, ...xyOf(machine, -7, 6)))] = F.item("slag");
   watch(seen, machine, "front-inputs");
   watch(seen, landingYard(), "landing");
+  watch(seen, spannedYard(), "spanned");
   for (const part of PART_CASES) {
     const { y, read } = partYard(part);
     watch(seen, y, `part-${part.name}`, read);

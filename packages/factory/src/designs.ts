@@ -1,14 +1,14 @@
 /**
  * Designs: a block a member built in their own yard with today's pieces, kept as one (`saveDesign`),
- * lifted out onto a land of its own, fed without limit and measured once: whole counts of what went in
- * and what came out over `DESIGN_WINDOW` ticks, and the power it draws. A box (to come) is one piece
- * that does just what its design measured. A design is the player's for ever: a change of the rules
- * measures it again as it is read (`designsRead`), and none is thrown away but by its owner.
+ * lifted out onto a land of its own, fed without limit and measured once by Leaf's worker (`measure.ts`):
+ * whole counts of what went in and what came out over a span of ticks it comes round in, and the power it
+ * draws. A box is one piece that does just what its design measured. A design is the player's for ever:
+ * a change of what its measuring reads measures it again (`toMeasure`), and none is thrown away but by its owner.
  *
  * Lifted out, each line that came into the block from a piece beside it is fed from a crate that never
  * runs out, of a thing the machines it reaches take (`feedsOf`), as a player brings one thing a line; each line
  * that left it for a piece beside it ends in a shut crate emptied every tick. Everything stands in
- * power. It runs `DESIGN_WARM` ticks, then `DESIGN_WINDOW` ticks counted. What it measures depends on
+ * power. It runs `DESIGN_WARM` ticks, then is counted until it comes round (`measure.ts`). What it measures depends on
  * its pieces and the rules alone: it runs with everything open, so one block measures the same for
  * every member.
  */
@@ -18,10 +18,11 @@ import { fromBase64, toBase64 } from "./bytes.ts";
 import {
   ACROSS,
   BUFFER,
+  DESIGN_BUDGET,
   DESIGN_KINDS,
+  DESIGN_SPAN_MOST,
   DESIGN_WARM,
   DESIGN_WINDOW,
-  DESIGN_WINDOWS_MOST,
   DESIGNS_MOST,
   GRADES,
   MEASURE_VERSION,
@@ -93,12 +94,18 @@ export interface Edge {
   readonly feeds: boolean;
 }
 
-/** What a design did, measured under the rules of `stamp`: what went in and came out over `DESIGN_WINDOW` ticks, and its draw, in thousandths. */
+/**
+ * What a design did, measured under the rules of `stamp`: what went in and came out over `span` ticks, and its draw,
+ * in thousandths. Where it never came round, an hour's of each, rounded (`measure.ts`), with `cut` saying by how
+ * many an hour each thing out was rounded down: it runs unevenly.
+ */
 export interface Measured {
   readonly stamp: string;
+  readonly span: number;
   readonly ins: Counts;
   readonly outs: Counts;
   readonly draw: number;
+  readonly cut?: Counts;
   /** Why it could not be measured, where it could not (it piles up, it gives out more than the player's room): it does nothing, and says so. */
   readonly why?: string;
 }
@@ -241,7 +248,7 @@ export function designStamp(d: Design): string {
   );
   const read = JSON.stringify([
     MEASURE_VERSION,
-    [DESIGN_WARM, DESIGN_WINDOW, DESIGN_WINDOWS_MOST, FILL, ACROSS, BUFFER],
+    [DESIGN_WARM, DESIGN_WINDOW, DESIGN_SPAN_MOST, DESIGN_BUDGET, FILL, ACROSS, BUFFER],
     GRADES,
     PACE,
     // A machine told nothing (the airworks) makes what its kind may: its recipes are read as a told one's are.
@@ -274,12 +281,17 @@ export function measureResult(text: string): Measured | string | null {
   return measuredRead(v);
 }
 
+/** Whether a measure is kept as no Leaf before spans kept one (`SPANNED`): over a span other than a window, or rounded. */
+export const isSpanned = (m: Measured): boolean => m.span !== DESIGN_WINDOW || m.cut !== undefined;
+
 /** What a design measured, as kept (`keptDesign`) and as a measure travels (`measureText`). */
 export const keptMeasured = (m: Measured): Record<string, unknown> => ({
   stamp: m.stamp,
+  ...(m.span === DESIGN_WINDOW ? {} : { span: m.span }),
   in: tally(m.ins),
   out: tally(m.outs),
   draw: m.draw,
+  ...(m.cut === undefined ? {} : { cut: tally(m.cut) }),
   ...(m.why === undefined ? {} : { why: m.why }),
 });
 
@@ -311,8 +323,20 @@ const WHY_MOST = 200;
 /** What a design measured read back as kept (`keptMeasured`); none for what is not one. */
 function measuredRead(v: unknown): Measured | null {
   if (!isRec(v) || typeof v.stamp !== "string" || !whole(v.draw, 0, COUNT_MOST * POWER)) return null;
+  // Measured before spans, over a window.
+  const span = v.span === undefined ? DESIGN_WINDOW : v.span;
+  if (!whole(span, 1, DESIGN_SPAN_MOST)) return null;
+  const cut = v.cut === undefined ? {} : { cut: untally(v.cut, COUNT_MOST) };
   const why = typeof v.why === "string" && v.why.length <= WHY_MOST ? { why: v.why } : {};
-  return { stamp: v.stamp, ins: untally(v.in, COUNT_MOST), outs: untally(v.out, COUNT_MOST), draw: v.draw, ...why };
+  return {
+    stamp: v.stamp,
+    span,
+    ins: untally(v.in, COUNT_MOST),
+    outs: untally(v.out, COUNT_MOST),
+    draw: v.draw,
+    ...cut,
+    ...why,
+  };
 }
 
 /** Text as JSON, or null for text that is none. */
@@ -325,7 +349,7 @@ export function parsed(text: string): unknown {
 }
 
 /** What a design saved and not yet measured has measured: nothing, under no stamp. */
-const UNMEASURED = (): Measured => ({ stamp: "", ins: counts(), outs: counts(), draw: 0 });
+const UNMEASURED = (): Measured => ({ stamp: "", span: DESIGN_WINDOW, ins: counts(), outs: counts(), draw: 0 });
 
 /** Whether a design is still being measured: saved, and its measure not landed (`Yard.landing`). No box of it may be set down. */
 export const isMeasuring = (d: Design): boolean => d.made.stamp === "";
@@ -367,7 +391,7 @@ function roomWhy(open: Open, made: Measured): string | null {
   const room = designRoom(open);
   if (room === null) return "Designs open once tier 6's commission is finished";
   const out = kindsIn(made.outs);
-  if (out === 0) return "Nothing came out of it in 12 minutes of running";
+  if (out === 0) return "Nothing comes out of it";
   if (out > room.outs) return `It gives out ${out} kinds of things: a design gives out at most ${room.outs}`;
   const fed = kindsIn(made.ins);
   return fed > room.ins ? `It takes in ${fed} kinds of things: a design takes in at most ${room.ins}` : null;
@@ -455,11 +479,18 @@ export function designReading(d: Design): {
   readonly draw: number;
   readonly ins: readonly { readonly item: Item; readonly a: number }[];
   readonly outs: readonly { readonly item: Item; readonly a: number }[];
+  /** Where it runs unevenly (`Measured.cut`), by how many an hour each thing out was rounded down: "rounded down by 12 an hour". */
+  readonly cut: readonly { readonly item: Item; readonly a: number }[];
 } {
-  const minutes = DESIGN_WINDOW / 600;
-  const each = (c: Counts) =>
-    ALL_ITEMS.flatMap((item) => ((c[item] ?? 0) > 0 ? [{ item, a: (c[item] ?? 0) / minutes }] : []));
-  return { draw: d.made.draw / POWER, ins: each(d.made.ins), outs: each(d.made.outs) };
+  const each = (c: Counts, per: number) =>
+    ALL_ITEMS.flatMap((item) => ((c[item] ?? 0) > 0 ? [{ item, a: (c[item] ?? 0) / per }] : []));
+  const minutes = d.made.span / 600;
+  return {
+    draw: d.made.draw / POWER,
+    ins: each(d.made.ins, minutes),
+    outs: each(d.made.outs, minutes),
+    cut: d.made.cut ? each(d.made.cut, 1) : [],
+  };
 }
 
 // ---------- kept ----------
