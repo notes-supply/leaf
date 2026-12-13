@@ -26,13 +26,16 @@ export interface Bought {
   readonly price: number;
 }
 
-const kept = { tried: new Map<Plot, Tried>(), at: -Infinity, bought: [] as Bought[] };
+const kept = { tried: new Map<string, Tried>(), at: -Infinity, bought: [] as Bought[] };
+
+/** What a plot is tried by: its yard (home, or an outpost by its site) and itself, since each yard numbers its own plots. */
+export const triedKey = (w: Yard, p: Plot): string => `${w.site ?? "home"}:${p}`;
 
 /** The plot to buy now, of those the queue cleared, in their order: the first that can be bought with the Coins there are and may be tried. */
-export function dueToBuy(w: Yard, purse: number, reads: number, tried: ReadonlyMap<Plot, Tried>): Plot | null {
+export function dueToBuy(w: Yard, purse: number, reads: number, tried: ReadonlyMap<string, Tried>): Plot | null {
   return (
     w.queueCleared.find(
-      (p) => readyToBuy(w, p) && purse >= plotPrice(w, p) && mayTry(tried.get(p), reads, BUYS.tries),
+      (p) => readyToBuy(w, p) && purse >= plotPrice(w, p) && mayTry(tried.get(triedKey(w, p)), reads, BUYS.tries),
     ) ?? null
   );
 }
@@ -48,7 +51,7 @@ export function buyDue(letter: boolean, buy: (plot: Plot, price: number) => bool
   const reads = yardReads();
   const plot = dueToBuy(w, coins(), reads, kept.tried);
   if (plot === null) return null;
-  kept.tried.set(plot, triedAgain(kept.tried.get(plot), reads));
+  kept.tried.set(triedKey(w, plot), triedAgain(kept.tried.get(triedKey(w, plot)), reads));
   kept.at = S.t;
   const price = plotPrice(w, plot);
   if (buy(plot, price)) kept.bought.push({ name: w.land.plots[plot]?.name ?? "", price });

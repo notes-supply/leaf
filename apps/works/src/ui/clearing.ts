@@ -86,7 +86,9 @@ export function queueLine(): {
   // The plot being cleared is in the line where it stands, so the rows come to the total; alone, its own card says it all.
   const line = view?.line.some((l) => l.is !== "clearing") ? view.line : [];
   const bought = S.visiting === null ? boughtByQueue() : [];
-  return line.length === 0 && bought.length === 0 ? null : { line, total: view?.total ?? 0, coins: coins(), bought };
+  // The purse is part of what is printed only while a cleared plot waits for Coins: Orders is not drawn again with every Coin earned.
+  const purse = line.some((l) => l.is === "to buy") ? coins() : 0;
+  return line.length === 0 && bought.length === 0 ? null : { line, total: view?.total ?? 0, coins: purse, bought };
 }
 
 /** A row of the line: a plot the queue cleared, still to buy, with whether the Coins for it are there; the one being cleared; or a plot lined up, with what it wants, why it waits, and its presses. */

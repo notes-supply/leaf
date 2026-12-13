@@ -8,7 +8,7 @@ import { expect, test } from "bun:test";
 
 import * as F from "@sequoia-leaf/factory";
 
-import { BUYS, dueToBuy } from "./queue-buys.ts";
+import { BUYS, dueToBuy, triedKey } from "./queue-buys.ts";
 import {
   clerkGoal,
   lineMoved,
@@ -121,9 +121,9 @@ test("the queue hands a clearing over and begins the next inside the tick; the p
   expect(dueToBuy(y, price - 1, 0, none)).toBeNull();
   expect(dueToBuy(y, price, 0, none)).toBe(WORKINGS);
   // Tried and refused, it is tried again only once Leaf's yard has been read since, and three times at most.
-  expect(dueToBuy(y, price, 0, new Map([[WORKINGS, { times: 1, reads: 0 }]]))).toBeNull();
-  expect(dueToBuy(y, price, 1, new Map([[WORKINGS, { times: 1, reads: 0 }]]))).toBe(WORKINGS);
-  expect(dueToBuy(y, price, 9, new Map([[WORKINGS, { times: BUYS.tries, reads: 0 }]]))).toBeNull();
+  expect(dueToBuy(y, price, 0, new Map([[triedKey(y, WORKINGS), { times: 1, reads: 0 }]]))).toBeNull();
+  expect(dueToBuy(y, price, 1, new Map([[triedKey(y, WORKINGS), { times: 1, reads: 0 }]]))).toBe(WORKINGS);
+  expect(dueToBuy(y, price, 9, new Map([[triedKey(y, WORKINGS), { times: BUYS.tries, reads: 0 }]]))).toBeNull();
   // Bought by the member's own buying, it leaves the line.
   expect(F.buyPlot(y, WORKINGS, price, price)).toMatchObject({ ok: true });
   expect(names(y)).toEqual([`clearing: ${LAND.plots[FLATS]?.name ?? ""}`]);
