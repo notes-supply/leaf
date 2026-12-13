@@ -766,6 +766,91 @@ async function workshop(j: Journey): Promise<void> {
   await j.input("key", "Escape");
 }
 
+/** A key opens the same building on a second visit. Door, repair and furniture
+ * targets use the live canvas and the same art pixels as a pointer. */
+async function headquarters(j: Journey): Promise<void> {
+  await putAway(j);
+  j.inside = false;
+  await j.read('(history.replaceState(null,"","?designs&interiors"),true)');
+  j.inside = true;
+  const depot = await j.read('win.worksPieces("Depot")[0]');
+  if (!isTile(depot)) throw Error("No Depot in the yard");
+  const enterHQ = async () => {
+    await bring(j, depot);
+    const p = await j.point(tileAt(depot));
+    await j.input("tap", p.x, p.y);
+    await j.press("Headquarters", button("Headquarters", ".k-info button"));
+  };
+  const walk = async (x: number, y: number) => {
+    const p = await j.point(
+      `(()=>{const c=document.querySelector(".hq-canvas"),r=c.getBoundingClientRect();return {x:r.x+r.width*(112+16*${x})/c.width,y:r.y+r.height*(92+16*${y})/c.height}})()`,
+    );
+    await j.input("tap", p.x, p.y);
+  };
+  const ready = "document.querySelector('.hq[aria-busy=\"false\"] .hq-canvas')";
+  const room = async (label: string) => {
+    await j.until(label, `${ready}&&document.querySelector(".hq-name")?.innerText===${JSON.stringify(label)}`);
+    await j.until("clear view", `${ready}.getAnimations().length===0`);
+  };
+  await enterHQ();
+  await j.press("Found company");
+  await room("Great hall");
+  await j.picture("hq-hall");
+  await j.press("Company");
+  await j.press("Invite");
+  await j.until("a roster search", 'document.querySelector(".hq-search")');
+  await j.press("Done");
+  await walk(2.5, -1);
+  await j.press("Open Library");
+  await room("Library");
+  await j.press("Back", button("Back", ".hq button"));
+  await room("Great hall");
+  await walk(15.5, -1);
+  await room("Glasshouse");
+  await j.picture("hq-broken");
+  for (const [x, y, fix] of [
+    [4, 3, "Replace panes"],
+    [8, 7, "Clear roots"],
+    [12, 5, "Fix pump"],
+  ] as const) {
+    await walk(x, y);
+    await j.press(fix);
+    await j.until("repair saved", `${ready}&&!document.querySelector(".hq-sheet button")`);
+  }
+  await j.until("the glasshouse in bloom", 'document.querySelector(".hq-stage")?.getAnimations().length===0');
+  await j.picture("hq-bloom");
+  await j.press("Decorate");
+  await j.picture("hq-decorate");
+  await j.press("Reading lamp");
+  await walk(8.5, 7.5);
+  await j.until("furniture set down", ready);
+  await walk(8.5, 7.5);
+  await j.press("Light", button("Light", ".hq button"));
+  await j.until("a reading lamp lit", button("Dim", ".hq button"));
+  await j.press("Done");
+  await j.press("Back", button("Back", ".hq button"));
+  await room("Great hall");
+  await walk(9.5, -1);
+  await j.press("Build Kitchen");
+  await room("Kitchen");
+  await j.press("Back", button("Back", ".hq button"));
+  await room("Great hall");
+  await j.press("Leave", button("Leave", ".hq button"));
+  await j.until("left headquarters", '!document.querySelector(".hq")');
+  await enterHQ();
+  await room("Great hall");
+  await j.press("Rooms", button("Rooms", ".hq button"));
+  await j.until("a new wing", button("Enter Kitchen"));
+  await j.until("library still open", button("Enter Library"));
+  await j.press("Enter Glasshouse");
+  await room("Glasshouse");
+  await walk(8.5, 7.5);
+  await j.until("a lamp still lit where the roots used to be", button("Dim", ".hq button"));
+  await j.press("Back", button("Back", ".hq button"));
+  await j.press("Leave", button("Leave", ".hq button"));
+  await j.until("back in the yard", '!document.querySelector(".hq")');
+}
+
 // Each key gets a fresh Town, yard and browser in its own CI job. Add an independent
 // visit here. Only put rows together when they need what the earlier presses did.
 const visits = {
@@ -812,6 +897,7 @@ const visits = {
       ["Go, Build here and Home during the ride", () => ride(j)],
       ["Restore desktop before closing the frame", () => j.input("size", 1920, 1080)],
     ]),
+  headquarters: (j: Journey) => j.rows([["Found, restore, furnish and revisit a company HQ", () => headquarters(j)]]),
   factory: (j: Journey) =>
     j.rows([
       // Until they are offered: nothing of them at the Town's own address.
