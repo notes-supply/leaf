@@ -21,6 +21,11 @@ const ONE_OR_TWO = 60;
 /** Seeds tried for a pool before it is laid as two smaller; a pool of `SMALL` tiles or fewer tries every one. */
 const SEEDS_TRIED = 24;
 const SMALL = 4;
+/**
+ * The least pond worth standing beside (13-12, the lead): carried water under it is never a pond of its own inside a plot,
+ * but joins water already there or lies along the plot's edge (`poolsOn`).
+ */
+export const POND_LEAST = 12;
 
 /**
  * The longest straight side of a mask's tiles: a run along a row (or column) of tiles each with no tile of the mask on
@@ -53,7 +58,7 @@ export function straightSide(mask: Uint8Array, w: number, h: number): number {
 export function sizesFor(n: number, salt: number): number[] {
   if (n < ONE_OR_TWO) {
     const first = Math.ceil(n * (0.55 + 0.2 * hash(n, 1, salt)));
-    return n >= 24 && hash(n, 2, salt) < 0.5 ? [first, n - first] : [n];
+    return n >= 24 && n - first >= POND_LEAST && hash(n, 2, salt) < 0.5 ? [first, n - first] : [n];
   }
   const large = Math.min(n, Math.max(LARGE[0], Math.round(n / 2)));
   const ponds = Math.min(3, Math.ceil(large / LARGE[1]));
@@ -62,10 +67,12 @@ export function sizesFor(n: number, salt: number): number[] {
   );
   let rest = n - large;
   for (let k = 0; rest > 0; k++) {
-    // Medium ones while there is much left, then small.
-    const size = rest > 40 ? 18 + (hashU(salt, k, 0x3ed) % 22) : Math.min(rest, 6 + (hashU(salt, k, 0x5a1) % 9));
-    sizes.push(Math.min(size, rest));
-    rest -= Math.min(size, rest);
+    // Medium ones while there is much left, then small ones, none under `POND_LEAST`: the last's few join the one before.
+    const size =
+      rest > 40 ? 18 + (hashU(salt, k, 0x3ed) % 22) : Math.min(rest, POND_LEAST + (hashU(salt, k, 0x5a1) % 9));
+    const take = rest - size < POND_LEAST ? rest : size;
+    sizes.push(take);
+    rest -= take;
   }
   return sizes;
 }
@@ -161,6 +168,11 @@ export function poolsOn(
   // Apart first; what has no room so is laid against the pools laid, rather than not at all.
   let apart = true;
   const sizes = sizesFor(n, salt);
+  // Water under `POND_LEAST` is no pond of its own: it lies beside water already there (a pond just laid, the site's own,
+  // or water kept where a piece draws from it), joining it; only where none has room, anywhere, as before.
+  const besideWater = (i: number): boolean => besideOf(i, g.w, g.h, near).some((j) => j >= 0 && on.water[j] === 1);
+  // Whether a small pool with no room beside water is laid anywhere instead (its water is never left out).
+  let anywhere = false;
   for (let k = 0; left > 0; k++) {
     if (sizes.length === 0) {
       if (!apart) break;
@@ -169,8 +181,17 @@ export function poolsOn(
     }
     const size = Math.min(left, sizes.shift() ?? 0);
     if (size <= 0) continue;
-    const room = new Set(order.filter(free));
-    if (room.size === 0) break;
+    const small = size < POND_LEAST;
+    const room = new Set(order.filter((i) => free(i) && (!small || anywhere || besideWater(i))));
+    if (room.size === 0) {
+      // A small pool with no tile beside water is laid anywhere instead: its water is never left out.
+      if (small && !anywhere) {
+        anywhere = true;
+        sizes.unshift(size);
+        continue;
+      }
+      break;
+    }
     // The first seeds in order that are free yet, grown to most of the size where they have the room; else the largest grown.
     let best: number[] | null = null;
     let bed: number[] | null = null;
@@ -180,7 +201,8 @@ export function poolsOn(
       if (t >= SEEDS_TRIED && size > SMALL) break;
       if (!room.has(i)) continue;
       const grown = pond(g, i, size, room, hashU(salt, k, t++));
-      if (!natural(carried, grown, g.w, g.h, apart) || cuts(grown)) continue;
+      // Small water joins what it meets, so it is never laid apart.
+      if (!natural(carried, grown, g.w, g.h, apart && !small) || cuts(grown)) continue;
       if (grown.length >= size * 0.75) {
         bed = grown;
         break;
@@ -189,9 +211,18 @@ export function poolsOn(
     }
     bed ??= best;
     if (bed === null || bed.length === 0) {
-      if (size > 1) sizes.unshift(Math.ceil(size / 2), Math.floor(size / 2));
+      // Halved where both halves are ponds still; else laid small, beside water.
+      if (Math.floor(size / 2) >= POND_LEAST) sizes.unshift(Math.ceil(size / 2), Math.floor(size / 2));
+      else if (!small) sizes.unshift(POND_LEAST - 1, size - (POND_LEAST - 1));
+      else if (size > 1) sizes.unshift(Math.ceil(size / 2), Math.floor(size / 2));
+      else if (!anywhere) {
+        // One tile with no room where it may lie: laid anywhere, never left out.
+        anywhere = true;
+        sizes.unshift(size);
+      }
       continue;
     }
+    anywhere = false;
     for (const j of bed) {
       on.water[j] = 1;
       carried[j] = 1;

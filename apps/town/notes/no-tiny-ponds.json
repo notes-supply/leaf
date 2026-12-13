@@ -1,0 +1,9 @@
+{
+  "id": "no-tiny-ponds",
+  "at": "2026-12-13T14:15Z",
+  "title": "no more tiny ponds",
+  "lines": [
+    "a yard that gets laid again no longer drops little ponds in the middle of your plot.",
+    "water under 12 tiles now joins water that's already there. a pond has to be worth standing beside."
+  ]
+}
