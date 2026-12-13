@@ -27,6 +27,12 @@ const ground: WorldGround = {
   sites: readGrey(readFileSync(data("sites.png"))).bytes,
 };
 const gates = world.sites.flatMap((site, place) => (site.kind === "outpost" ? [{ site, place }] : []));
+/** The `k`th outpost gate. */
+function gate(k: number): (typeof gates)[number] {
+  const g = gates[k];
+  if (g === undefined) throw new Error(`no gate ${k}`);
+  return g;
+}
 
 /** An outpost gate's land as made now, or a failure saying why not. */
 function made(gate: (typeof gates)[number]): HomeParts {
@@ -80,7 +86,7 @@ describe("an outpost's seams", () => {
   });
 
   it("is kept by the land record: read back, the same richness tile by tile, and the record the same text again", () => {
-    const parts = made(gates[12] ?? gates[0]!);
+    const parts = made(gate(12));
     const text = F.landText(parts);
     const land = F.landFromRecord(text, "seams");
     expect(land?.rich).toEqual(parts.rich);
@@ -99,13 +105,13 @@ describe("an outpost's seams", () => {
     expect(createHash("sha256").update(body).digest("hex")).toBe(name.replace(".txt", ""));
     expect(body).not.toContain('"rich"');
     // A record whose richness is no seam's size is no record.
-    const parts = made(gates[0]!);
+    const parts = made(gate(0));
     const odd = Uint8Array.from(parts.rich ?? [], (r) => (r === 0 ? 0 : 25));
     expect(F.landFromRecord(F.landText({ ...parts, rich: odd }), "odd")).toBeNull();
   });
 
   it("a gatherer stood on a seam made by the house finishes the load SEAMS names for its thing and size", () => {
-    const gate = gates.find((g) => gateSeams(world, g.site).kind === "hills") ?? gates[0]!;
+    const gate = gates.find((g) => gateSeams(world, g.site).kind === "hills") ?? gate(0);
     const at = gateSeams(world, gate.site);
     const text = F.landText(made(gate));
     const land = F.landFromRecord(text, "hill");
