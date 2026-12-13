@@ -1,0 +1,9 @@
+{
+  "id": "map-yard-corner",
+  "at": "2026-12-13T18:23Z",
+  "title": "map and yard share a button",
+  "lines": [
+    "the corner's Map button now reads Yard while you're on the map, and pressing it takes you back.",
+    "the map's status line moved out of the way of Back to town and the gear, and taking a gate goes straight to its card."
+  ]
+}
