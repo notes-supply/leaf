@@ -51,6 +51,7 @@ export interface Land {
   /**
    * How rich each tile's deposit is: 1, or on a seam its size (`SEAMS`), each thing a gatherer there
    * finishes a load of that many (`gatheredAt`). Absent, every tile's is 1: every land kept or made so far.
+   * On a land with seams, every tile of a thing it has seams of is one (`everySeam`).
    */
   readonly rich?: Uint8Array;
   /** 1 where the stream runs. Nothing is built on it. */
@@ -162,6 +163,24 @@ export const isPlotId = (v: unknown): v is string => typeof v === "string" && PL
 /** The id of the yard plot: the one a new yard owns, whose corner every kept tile is measured from. */
 export const YARD_PLOT = "yard";
 
+/**
+ * A land's richness with every tile of a thing it has seams of a seam, at that thing's seams' size (13-12, the lead): an
+ * outpost's ground holds no ordinary tile of its town's two things. Its house's beds of them, laid before seams (outpost
+ * rule 3), read back as seams, so a gatherer on one finishes loads. Another thing's tiles stay as they are.
+ */
+function everySeam(deposit: Uint8Array, rich: Uint8Array): Uint8Array {
+  const size = new Map<number, number>();
+  for (let i = 0; i < rich.length; i++) {
+    const r = rich[i] ?? 0;
+    const n = deposit[i] ?? NONE;
+    if (n !== NONE && seamLoad(n, r) !== null && !size.has(n)) size.set(n, r);
+  }
+  return Uint8Array.from(rich, (r, i) => {
+    const n = deposit[i] ?? NONE;
+    return seamLoad(n, r) === null ? (size.get(n) ?? r) : r;
+  });
+}
+
 /** A land made from its parts. A plot with no tiles, a tile on a plot the list lacks, or two plots of one id is no land. */
 export function landOf(parts: LandParts): Land {
   const { w, h, trunk, plot } = parts;
@@ -175,7 +194,7 @@ export function landOf(parts: LandParts): Land {
     w,
     h,
     deposit: parts.deposit,
-    ...(parts.rich === undefined ? {} : { rich: parts.rich }),
+    ...(parts.rich === undefined ? {} : { rich: everySeam(parts.deposit, parts.rich) }),
     water: parts.water,
     ford: parts.ford ?? new Uint8Array(w * h),
     ...redwoods(w, h, trunk, plot),

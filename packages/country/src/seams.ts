@@ -1,8 +1,8 @@
 /**
  * An outpost's seams (13-12, the lead; `SiteRule.seams`): deposit tiles of richness 20, 30 or 40 (`Land.rich`), on which a
  * gatherer finishes a load of that many (`SEAMS` in the factory). Laid on an outpost's land once its plots are made, in
- * the order its plots are listed: the first two of each thing on the house's plot beside that thing's bed, the rest in
- * rows on the plots after it. Every seam tile has a free tile beside it that a line from the house can reach, so a
+ * the order its plots are listed: the first four of each thing on the house's plot, the rest in rows on the plots after
+ * it. Every seam tile has a free tile beside it that a line from the house can reach, so a
  * gatherer on it can be taken from: rows go in pairs about a lane row kept free, and every ninth column is kept free to
  * join the lanes. A seam the house cannot reach is taken up and laid further on (`laySeams`).
  */
@@ -14,8 +14,11 @@ import { type DepositName, DEPOSITS, Refusal, type SiteRule } from "./rule.ts";
 const HOUSE_CLEAR = 2;
 /** The square of the house's power reach in whole tiles, as `layHouse` reads it. */
 const HOUSE_REACH = squared(REACH.depot);
-/** Seam tiles of each thing on the house's plot, beside its bed: the rest lie on the plots it clears next. */
-export const SEAMS_BY_HOUSE = 2;
+/**
+ * Seam tiles of each thing on the house's plot, within its power: four gatherers' worth, so its first go down at once,
+ * as the bed of ordinary tiles it replaced (outpost rule 6). The rest lie on the plots it clears next.
+ */
+export const SEAMS_BY_HOUSE = 4;
 /** Every this many columns of a plot, one kept free to join its lane rows. */
 const JOIN_EVERY = 9;
 /** How many times seams the house cannot reach are taken up and laid further on, at most. */
@@ -66,17 +69,9 @@ export function laySeams(
     left.set(d, (left.get(d) ?? 0) - 1);
   };
 
-  // By the house: two of each thing, side by side with a lane along them, as near that thing's bed as there is room.
+  // By the house: the first of each thing, side by side with a lane along them, as near the house as there is room.
   for (const [d] of seams.tiles) {
-    const bed: number[] = [];
-    for (let i = 0; i < n; i++) if (plot[i] === 0 && deposit[i] === item(d)) bed.push(i);
-    const [bx, by] =
-      bed.length === 0
-        ? [hx, hy]
-        : [
-            bed.reduce((s, i) => s + (i % w), 0) / bed.length,
-            bed.reduce((s, i) => s + Math.floor(i / w), 0) / bed.length,
-          ];
+    const [bx, by] = house;
     const want = Math.min(SEAMS_BY_HOUSE, left.get(d) ?? 0);
     let best: { at: number[]; lanes: number[]; score: number } | null = null;
     for (let i = 0; i < n; i++) {

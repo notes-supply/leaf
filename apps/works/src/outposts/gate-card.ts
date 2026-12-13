@@ -20,7 +20,7 @@ export interface Finding {
 /** A thing's name as the rules say it. */
 const thingName = (d: DepositName): string => ITEM_INFO[item(d)]?.name ?? d;
 
-/** A thing's seam tiles as a card says them: those to work now, and with every plot cleared ("2 now, 16 with its plots cleared"). */
+/** A thing's seam tiles as a card says them: those to work now, and with every plot cleared ("4 now, 16 with its plots cleared"). */
 export const seamWords = (now: number, all: number): string =>
   now >= all ? `${whole(all)} seam tiles` : `${whole(now)} now, ${whole(all)} with its plots cleared`;
 
