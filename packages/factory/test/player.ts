@@ -426,7 +426,7 @@ export class Player {
       if (!alone) throw new Error("the yard does not read back");
       F.stepTo(alone, tick);
       const did = F.play(y, c);
-      if ("refused" in did) expect(F.encode(y)).toBe(F.encode(alone));
+      if ("refused" in did) expect([F.check(y), F.encode(y)]).toEqual([F.check(alone), F.encode(alone)]);
       else {
         this.took.set(c.do, (this.took.get(c.do) ?? 0) + 1);
         if (handedApartFromSeen(alone, y)) this.took.set(`hand ${c.do}`, 1);

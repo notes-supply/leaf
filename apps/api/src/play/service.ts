@@ -20,7 +20,7 @@ import { AppConfig } from "../config.ts";
 import { Ledger } from "../ledger/store.ts";
 import { Watchers } from "../live/watchers.ts";
 import { MemoryWatch, retained } from "../memory.ts";
-import { playOutcome } from "../metrics.ts";
+import { playOutcome, worksBufferGrowth } from "../metrics.ts";
 import { WorldClaims } from "../world/claims.ts";
 import { TownOrders } from "../world/orders.ts";
 import { budget } from "./budget.ts";
@@ -429,6 +429,7 @@ export class Play extends Context.Service<
               leaving.push(...(yield* kept.of(played.id, player, did.pieces)));
               return { id, notes: did.notes };
             });
+          const buffers = played.id === "works" && sent.length > 0 ? process.memoryUsage().arrayBuffers : null;
           for (const { id, command, action } of sent) {
             job.action = action;
             const before = yield* store.answered(player, played.id, id);
@@ -440,6 +441,7 @@ export class Play extends Context.Service<
             const attempt = game.attempt(
               command,
               yield* kept.meet(played.id, game.meets(command), ctx(yield* dice, room)),
+              balance,
             );
             const result = "refused" in attempt ? { id, refused: attempt.refused } : yield* weigh(id, attempt);
             results.push(result);
@@ -479,6 +481,7 @@ export class Play extends Context.Service<
           let answered: unknown;
           const view = () => (answered ??= game.answer(ctx(0, room)));
           told?.tell(rev, view);
+          if (buffers !== null) yield* worksBufferGrowth(buffers);
           return { now: at, rev, results, view, purse, on: onOf(copy) };
         });
 

@@ -1,15 +1,5 @@
-import { outpostOf, type Yard } from "@sequoia-leaf/factory";
+import type { Yard } from "@sequoia-leaf/factory";
 import { townsKept } from "@sequoia-leaf/factory/towns.ts";
-
-export function copyYard(y: Yard): Yard {
-  const { land, wire: _, outposts, ...rest } = y;
-  const copy: Yard = { ...structuredClone(rest), land, wire: null, outposts: [] };
-  for (const o of outposts) {
-    const { land: on, wire: _w, home: _h, outposts: _o, ...own } = o;
-    outpostOf(copy, { ...structuredClone(own), land: on, wire: null });
-  }
-  return copy;
-}
 
 // For yards held by Play. A command increments rev and running the yard moves tick.
 // A stopped yard can still move its saved time. Opening it can also refresh the towns

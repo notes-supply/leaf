@@ -333,10 +333,26 @@ describe("a command played with the purse, as the page plays it", () => {
     for (const [a, why] of cases) {
       expect(play(y, a, 0)).toMatchObject({ why });
       expect(F.encode(y)).toBe(kept);
-      // Leaf plays it with no purse: its ledger is what refuses.
       const leaf = priced().y;
-      expect("refused" in F.play(leaf, { ...a, tick: leaf.tick })).toBe(false);
+      expect(F.applyWithPurse(leaf, { ...a, tick: leaf.tick }, ctx(leaf.at), 0)).toMatchObject({
+        refused: "not_enough_coins",
+      });
+      expect([F.check(leaf), F.encode(leaf)]).toEqual([F.check(y), kept]);
     }
+  });
+
+  test("Leaf lets a price use the retired research paid with it, once, rounded up", () => {
+    const { y } = priced();
+    const price = F.priceAt(y, F.kind("crate"), ...xy(-4, -3));
+    const build = { do: "build", kind: F.kind("crate"), ...near(-4, -3), dir: 0, grade: 1, tick: y.tick } as const;
+    y.retired = { done: ["cleanground"], got: {}, owed: F.MILLI + 1 };
+    const before = [F.check(y), F.encode(y)];
+    expect(F.applyWithPurse(y, build, ctx(y.at), price - 3)).toMatchObject({ refused: "not_enough_coins" });
+    expect([F.check(y), F.encode(y)]).toEqual(before);
+    expect(F.applyWithPurse(y, build, ctx(y.at), price - 2)).toMatchObject({
+      coins: [{ amount: 2, free: true }, { amount: -price }],
+    });
+    expect(y.retired.owed).toBe(0);
   });
 
   test("counts the till's whole Coins, which a command that costs pays in first", () => {

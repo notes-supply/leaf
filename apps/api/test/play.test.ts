@@ -18,6 +18,7 @@ import {
 } from "@sequoia-leaf/core";
 import {
   ALL_ITEMS,
+  applyWithPurse,
   BELT,
   BENCH,
   blueprintCode,
@@ -1633,6 +1634,66 @@ function answerOf(state: unknown) {
 
 describe("the Works", () => {
   const MINUTE = 60_000;
+
+  it("discards the whole unsaved batch when a command throws after changing the held yard", async () => {
+    const owner = { playerId: alice, guest: false };
+    let fail = true;
+    const game = played(FACTORY, {
+      inPlace: (yard, command, ctx, balance) => {
+        const did = applyWithPurse(yard, command, ctx, balance);
+        if (fail && command.id === "second" && !("refused" in did)) {
+          fail = false;
+          throw new Error("failed after building");
+        }
+        return did;
+      },
+    });
+    const commands = [
+      { id: "first", do: "build", kind: "belt", ...near(-4, -3), dir: 0, tick: 0 },
+      { id: "second", do: "build", kind: "belt", ...near(-3, -3), dir: 0, tick: 0 },
+    ];
+    const play = await services.run(Play);
+    const opened = await services.run(play.open(owner, game));
+    const saved = await storedYard();
+    const failed = await services.run(Effect.exit(play.send(owner, game, commands)));
+    expect(Exit.isFailure(failed)).toBe(true);
+    expect(fail).toBe(false);
+    expect(await storedYard()).toEqual(saved);
+    expect(await services.run(play.open(owner, game))).toEqual(opened);
+    expect(await services.run(play.send(owner, game, commands))).toMatchObject({
+      status: "done",
+      results: commands.map(({ id }) => ({ id, notes: [] })),
+    });
+  });
+
+  it("spends from the remaining balance and keeps both sides of a refused command", async () => {
+    const y = createYard({ seed: 7, tier: 6 });
+    y.at = clock.now;
+    y.till = 100 * MILLI;
+    const text = FACTORY.encode(y);
+    await services.query(
+      (sql) =>
+        sql`INSERT INTO play_state (player_id, game, rev, state, updated_at) VALUES (${alice}, 'works', 1, ${text}, ${clock.now})`,
+    );
+    const batch = [
+      { id: "built", do: "build", kind: "assembler", ...near(-6, -4), dir: 0, tick: 0 },
+      { id: "short", do: "build", kind: "assembler", ...near(3, -4), dir: 0, tick: 0 },
+      { id: "recipe", do: "recipe", ...near(-5, -3), item: "lantern", tick: 0 },
+    ];
+    const done = await send("POST", "/v1/game/play/works", { commands: batch });
+    expect(Schema.decodeUnknownSync(Answered)(await done.json()).results).toEqual([
+      { id: "built", notes: [] },
+      { id: "short", refused: "not_enough_coins" },
+      { id: "recipe", notes: [] },
+    ]);
+    expect(await coinsOf(alice)).toBe(0);
+    for (const raw of batch) {
+      if (raw.id === "short") continue;
+      const c = readCommand(raw);
+      if (!c || "refused" in playWorks(y, c)) throw new Error("the control command failed");
+    }
+    expect((await storedYard()).state).toBe(FACTORY.encode(y));
+  });
 
   it("is Leaf's: a yard opened, built on, worked a minute by Leaf's clock, and its till paid into the ledger", async () => {
     const opening = await send("GET", "/v1/game/play/works");
