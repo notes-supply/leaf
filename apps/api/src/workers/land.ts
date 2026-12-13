@@ -1,6 +1,6 @@
 import { Effect, Semaphore } from "effect";
 
-type Kind = "relay" | "house" | "take" | "outpost" | "grow";
+type Kind = "relay" | "house" | "take" | "outpost" | "grow" | "holes";
 
 // One turn across all players and both kinds of pool. Even a single region's
 // pictures and the scratch space for a large yard take hundreds of MiB.

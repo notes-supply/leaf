@@ -7,6 +7,7 @@ import { firstRegion, readRegion } from "@sequoia-leaf/world/regions";
 import { Effect, Layer } from "effect";
 import { RpcServer } from "effect/rpc";
 
+import { holesRelay } from "../world/holes.ts";
 import { firstTaking, type Home, outpostLand, placing, relaid, siteIn } from "../world/land.ts";
 import { gatesAt, lostOf, takeRefusal } from "../world/relay-gate.ts";
 import { overWorker } from "./platform.ts";
@@ -103,6 +104,27 @@ const handlers = Relaying.toLayer(
             ? { laid: relaid(null, text, records, pace), home: null }
             : { laid: took.laid, home: took.index };
         };
+        // A land's holes filled: gated as a fill is (`holesRelay`), nothing else asked of it.
+        if (kind === "holes") {
+          const home = homes[0] === undefined ? null : homeOf(homes[0]);
+          const filled =
+            home === null
+              ? { laid: { refused: "not_placed" as const, why: "No such home" }, held: [] }
+              : holesRelay(home, text, records, pace);
+          const laid =
+            filled.held.length > 0
+              ? { refused: "held" as const, why: `It would lose ${filled.held.join(", ")}` }
+              : filled.laid;
+          worked.busy += performance.now() - worked.since;
+          return {
+            laid: "refused" in laid ? laid : { ...laid, returned: laid.returned ?? [] },
+            home: home === null ? null : 0,
+            held: filled.held,
+            said,
+            busy: worked.busy,
+            took: performance.now() - started,
+          };
+        }
         const { laid: made, home } = laidOf();
         // The sweep gates itself (12-11, the lead): a re-lay that would lose any progress is not written.
         // Every laying gates itself (12-11, the lead): the sweep's, and a claim's or a move's, which says why plainly.

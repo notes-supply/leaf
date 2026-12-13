@@ -286,16 +286,67 @@ export function landParts(g: SiteGround, rule: SiteRule): HomeParts {
   return parts;
 }
 
+/** How many times a kept land's holes are grown again with larger plots, at most, to stay within the rule's most plots. */
+const FILLINGS = 12;
+
+/**
+ * A kept land's holes filled (12-13: lands made before leaf#923 left ground inside their home's outline on no plot):
+ * natural plots for sale grown over them as every home's are (`grownWithin`, `naturalOn`), numbered after the land's own,
+ * priced no lower than the yard could buy before; a sliver too small for one joins the plot it meets most
+ * (`plotEveryTile`). Every tile on a plot keeps its plot and all that lies on it.
+ */
+export function filledParts(g: SiteGround, parts: LandParts, rule: SiteRule, owned: readonly number[]): HomeParts {
+  const on: Laying = {
+    w: parts.w,
+    deposit: parts.deposit.slice(),
+    water: parts.water.slice(),
+    ford: parts.ford?.slice() ?? new Uint8Array(parts.w * parts.h),
+    trunk: parts.trunk.slice(),
+    plot: parts.plot.slice(),
+  };
+  const free = Uint8Array.from(g.inside, (v, i) => (v === 1 && on.plot[i] === NONE && on.water[i] !== 1 ? 1 : 0));
+  const salt = hashU(g.salt, rule.version, 0xf111);
+  // Plots of a home's size, larger only as the room left under the rule's most plots asks: a twentieth more at a time.
+  const field = fieldOf(g, on, free);
+  const room = rule.plots.most - parts.plots.length;
+  let about = Math.max(rule.plots.about, Math.ceil(free.reduce((n, v) => n + v, 0) / Math.max(1, room)));
+  let grown = growPlots(field, about, rule.plots.least, salt);
+  for (let k = 0; k < FILLINGS && grown.count > room; k++) {
+    about = Math.max(Math.ceil(about * 1.05), Math.ceil((about * grown.count) / Math.max(1, room)));
+    grown = growPlots(field, about, rule.plots.least, salt);
+  }
+  const last = Math.max(0, ...parts.plots.map((p) => p.ring));
+  const made =
+    grown.count === 0 || parts.plots.length + grown.count > rule.plots.most
+      ? { ...parts, ...on }
+      : naturalOn(
+          g,
+          on,
+          { of: grown.of, count: grown.count, last },
+          { plots: parts.plots, depot: parts.depot },
+          rule,
+          salt,
+        );
+  const filled: HomeParts = {
+    ...made,
+    owns: owned.length,
+    ...(parts.origin === undefined ? {} : { origin: parts.origin }),
+    ...(parts.rich === undefined ? {} : { rich: parts.rich }),
+  };
+  plotEveryTile(g, filled, (q) => owned.includes(q));
+  return filled;
+}
+
 /**
  * Every dry tile inside a home's outline on no plot, in pieces, joins the plot it meets most (12-13: a member's home
  * outline claimed ground no plot held, which the page called off the map): a natural plot for sale first, then one the
- * yard could buy next (`area` kept, so its price reads the same), then its own. A piece meeting no plot is left: no
+ * yard could buy next (`area` kept, so its price reads the same), then its own (`own`). A piece meeting no plot is left: no
  * land maker lays one.
  */
-function plotEveryTile(g: SiteGround, parts: HomeParts): void {
-  const { plot, water, plots, owns } = parts;
+function plotEveryTile(g: SiteGround, parts: HomeParts, own = (q: number): boolean => q < parts.owns): void {
+  const { plot, water, plots } = parts;
   const loose = (i: number): boolean => g.inside[i] === 1 && plot[i] === NONE && water[i] !== 1;
-  const rank = (q: number): number => (q < owns ? 2 : plots[q]?.area === undefined ? 0 : 1);
+  const rank = (q: number): number => (own(q) ? 2 : plots[q]?.area === undefined ? 0 : 1);
   const near4 = new Int32Array(4);
   const seen = new Uint8Array(g.w * g.h);
   for (let i = 0; i < g.w * g.h; i++) {
