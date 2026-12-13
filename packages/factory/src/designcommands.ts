@@ -7,7 +7,7 @@
 import { swapBox } from "./boxes.ts";
 import type { Spec } from "./commands.ts";
 import { DESIGN_ID_MOST } from "./content/machines.ts";
-import { forgetDesign, freshen, saveDesign } from "./designs.ts";
+import { forgetDesign, saveDesign } from "./designs.ts";
 import { done, doneUnless, priced } from "./did.ts";
 import { type At, spot, tilesOnWire } from "./fields.ts";
 import { REASON } from "./reasons.ts";
@@ -43,7 +43,6 @@ export const DESIGN_COMMANDS: { readonly [D in keyof DesignCarries]: Spec<D> } =
     read: (v, f) => (f.spot && isId(v.design) ? { do: "swapBox", design: v.design, ...f.spot } : null),
     write: (a) => ({ ...spot(a), design: a.design }),
     act: (y, a, coins, no) => {
-      freshen(y, a.design);
       const did = swapBox(y, a.x, a.y, a.design, coins);
       return did.ok ? done(priced(y, did.cost, REASON.build, REASON.remove)) : no(did.why);
     },

@@ -8,6 +8,7 @@ import { describe, expect, test } from "bun:test";
 import type { Ctx } from "@sequoia-leaf/core";
 
 import * as F from "../src/index.ts";
+import { answerAsks } from "./designed.ts";
 import { boardFilled, clearingFilled, clerkFilled, clocksOpen, outpostless, Player, withLaunches } from "./player.ts";
 import { delivering, generated } from "./yards.ts";
 
@@ -40,7 +41,10 @@ function leafBatch(y: F.Yard, commands: readonly Rec[], now: number): { did: unk
     F.FACTORY.tend?.(y, at, () => true, c);
     if (!("refused" in F.FACTORY.apply(y, c, at))) did.push(F.FACTORY.echo?.(y, c));
   }
-  return { did, after: F.FACTORY.answer?.(y, at) };
+  const after = F.FACTORY.answer?.(y, at);
+  // What Leaf's worker does after the batch, at once: the design it asks to measure measured, on its way (`Game.asks`).
+  answerAsks(y);
+  return { did, after };
 }
 
 /**
@@ -62,7 +66,7 @@ function follow(copy: F.Yard, told: { did: unknown[]; after: unknown }): [number
   F.stepTo(copy, after.tick);
   const mine = F.check(copy);
   // Whether it heard of each order Leaf hung before the order counted: else the page takes Leaf's yard (`game.ts`'s `Answer`).
-  return [mine, after.check, F.hear(copy, after.hung)];
+  return [mine, after.check, F.hear(copy, after.hung, after.landing)];
 }
 
 describe("what a visitor is told", () => {

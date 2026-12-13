@@ -10,6 +10,7 @@ import { check } from "./check.ts";
 import { awayOf, here, stillAt, TICK_MS } from "./clock.ts";
 import { decode, encode, landsNamed } from "./codec.ts";
 import { type Act, type ActOf, COMMANDS, LOCKED, readAct, type Spec } from "./commands.ts";
+import { keptDesign, landMeasure, measureResult, toMeasure } from "./designs.ts";
 import { type Did, payback, type Turned } from "./did.ts";
 import { after, before, isId } from "./history.ts";
 import type { KeptOrder } from "./keptboard.ts";
@@ -25,7 +26,7 @@ import { endedRoutes, relengthRoutes } from "./routes.ts";
 import { GOALS, isNode, locked, MILLI } from "./tables.ts";
 import { step } from "./tick.ts";
 import { townsFrom } from "./towns.ts";
-import { drain, type News, type Standing, type Yard } from "./yard.ts";
+import { drain, type Landing, type News, type Standing, type Yard } from "./yard.ts";
 
 /** How far behind Leaf's clock `advance` leaves a yard, in ticks; and how far ahead a command may be done. */
 export const LEAD = 30;
@@ -56,11 +57,14 @@ export interface Answer {
   readonly tick: number;
   readonly check: number;
   readonly hung: readonly Standing[];
+  /** The player's designs' measures on their way (`designs.ts`), which the page puts on its copy before they land (`hear`). */
+  readonly landing: readonly Landing[];
 }
 export const answer = (y: Yard): Answer => ({
   tick: y.tick,
   check: check(y),
   hung: y.board.filter((o) => y.tick < o.starts - ORDER_WAITS + ORDER_TOLD),
+  landing: (y.home ?? y).landing,
 });
 
 /** The answer as it goes on the wire (`FACTORY.answer`): Leaf's tick now beside it, and each order by name (`keptOrder`). */
@@ -69,6 +73,7 @@ export interface Short {
   readonly tick: number;
   readonly check: number;
   readonly hung: readonly KeptOrder[];
+  readonly landing: readonly Readonly<Record<string, unknown>>[];
 }
 
 /** A new yard: the depot in the middle, a few pieces to hand, seeded; every goal below `tier` done already, for trying later parts. */
@@ -268,4 +273,15 @@ export const FACTORY: Game<Yard, Command, View, News, Short, Land> = {
   awards: (y) => capstonesMade(y).map((k) => `model-${k}`),
   // What is waiting at the gate and the Coins in the till, for the town's door and its letter.
   postcard,
+  // A design to measure, one at a time (`designs.ts`): Leaf's worker measures it off the thread that serves, and what it
+  // measured lands on the design a while on, at a tick the page hears of first.
+  asks: (y) =>
+    toMeasure(y)
+      .slice(0, 1)
+      .map((d) => ({ key: `design:${d.id}`, work: JSON.stringify(keptDesign(d)) })),
+  answered: (y, key, result) => {
+    const id = Number(key.slice("design:".length));
+    const made = measureResult(result);
+    if (Number.isInteger(id) && made !== null) landMeasure(y, id, made);
+  },
 };

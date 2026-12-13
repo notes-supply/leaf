@@ -40,10 +40,37 @@ export function benchBlock(y: F.Yard, x = 10, z = 5): number[] {
   return [F.at(y, x - 1, z), F.at(y, x, z - 1), F.at(y, x, z), F.at(y, x + 1, z)];
 }
 
+/**
+ * What Leaf does for a yard's designs, at once: measures each it asks (`Game.asks`), as its worker would, and lands
+ * each at the yard's tick. Gives the news of it.
+ */
+export function measureAll(y: F.Yard): F.News[] {
+  for (const d of F.toMeasure(y)) F.landMeasure(y, d.id, F.measureDesign(d), 0);
+  const before = y.news.length;
+  F.landedNow(y);
+  return y.news.slice(before);
+}
+
+/** Keeps the pieces on some tiles as a design, measured at once (`measureAll`): why not, from saving or from measuring, or nothing. */
+export function keep(y: F.Yard, tiles: readonly number[]): string | null {
+  const why = F.saveDesign(y, tiles);
+  if (why !== null) return why;
+  const dropped = measureAll(y).find((n) => n.kind === "unmeasured");
+  return dropped?.kind === "unmeasured" ? dropped.why : null;
+}
+
+/**
+ * What Leaf does for a yard after each batch (`Game.asks`, `Game.answered`): measures the one design it asks, in text
+ * as the worker is handed it, and puts what it measured on its way (it lands `LANDS_AFTER` ticks on).
+ */
+export function answerAsks(y: F.Yard): void {
+  for (const ask of F.FACTORY.asks?.(y) ?? []) F.FACTORY.answered?.(y, ask.key, F.measureText(ask.work));
+}
+
 /** The bench block kept as a design. */
 export function benchDesign(): F.Design {
   const y = designYard();
-  const why = F.saveDesign(y, benchBlock(y));
+  const why = keep(y, benchBlock(y));
   const d = y.designs[0];
   if (why !== null || !d) throw new Error(why ?? "no design");
   return d;

@@ -1,4 +1,5 @@
 import {
+  type Ask,
   campRoom,
   type CoinChange,
   type Ctx,
@@ -53,6 +54,8 @@ export interface Opened {
   readonly visit: ((ctx: Ctx) => unknown) | null;
   readonly standing: () => Standing | null;
   readonly awards: () => readonly string[];
+  /** Work the state asks Leaf to do off the thread that serves (`Game.asks`): a Works design to measure. */
+  readonly asks: () => readonly Ask[];
 }
 
 export interface Held {
@@ -97,6 +100,8 @@ export interface Played<Deal = never, Made = unknown> {
   // until then they have none, and no other job makes one.
   readonly homed: boolean;
   readonly between: ((a: Held, b: Held, deal: Deal) => { readonly made: Made } | PairRefused) | null;
+  // Stored text with what Leaf's worker made of work it asked (`Game.answered`) put on it, as text; null where it does not read.
+  readonly answered: (text: string, bodies: Bodies, key: string, result: string) => string | null;
 }
 
 const doneOf = <S, N>(done: Done<S, N>) => ({
@@ -238,6 +243,7 @@ export function played<State, Command, View, Note, Short, Rec, Deal = never, Mad
       visit: game.visit ? (at) => game.visit?.(current(), at) : null,
       standing: () => game.standing?.(current()) ?? null,
       awards: () => game.awards?.(current()) ?? [],
+      asks: () => game.asks?.(current()) ?? [],
     };
     const holding: Held = {
       ...(ticks ? { ticks: (now: number, raw?: unknown) => ticks(state, now, commandOf(raw)) } : {}),
@@ -306,6 +312,12 @@ export function played<State, Command, View, Note, Short, Rec, Deal = never, Mad
     room,
     homed,
     between: game.between === undefined ? null : between,
+    answered: (text, bodies, key, result) => {
+      const state = stateOf(text, bodies);
+      if (state === null) return null;
+      game.answered?.(state, key, result);
+      return game.encode(state);
+    },
   };
 }
 

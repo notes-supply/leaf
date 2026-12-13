@@ -157,6 +157,19 @@ export interface Game<State, Command, View, Note, Short = never, Rec = never, De
   awards?(state: State): readonly string[];
   postcard?(state: State): Postcard;
   between?(a: State, b: State, deal: Deal): Both<State, Made> | PairRefused;
+  /**
+   * Work the state asks Leaf to do off the thread that serves (a Works design to measure), each by a key, with what
+   * the worker is handed as text; Leaf does at most one at a time for a player, and asks again once it lands.
+   */
+  asks?(state: State): readonly Ask[];
+  /** What Leaf's worker made of work the state asked (`asks`), as text, put on the state by its key. */
+  answered?(state: State, key: string, result: string): void;
+}
+
+/** Work a game's state asks Leaf to do off the thread that serves (`Game.asks`). */
+export interface Ask {
+  readonly key: string;
+  readonly work: string;
 }
 
 // Stored text of a version above this Leaf's was written by a newer Leaf in a deploy: left exactly as it is, never written, ended or rested.

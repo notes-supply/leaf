@@ -36,9 +36,11 @@ import { Live, LIVE_SOCKETS, LiveTuned } from "./live/live.ts";
 import { LivePlayers } from "./live/players.ts";
 import { LiveRoute } from "./live/route.ts";
 import { Watchers } from "./live/watchers.ts";
+import { Asked } from "./play/asked.ts";
 import { Catchup } from "./play/catchup.ts";
 import { Coins } from "./play/coins.ts";
 import { RaidDepths } from "./play/depths.ts";
+import { Measurer } from "./play/measurer.ts";
 import { PlayPace } from "./play/pace.ts";
 import { Play } from "./play/service.ts";
 import { PlayStore } from "./play/store.ts";
@@ -112,6 +114,7 @@ export const Stores = Layer.mergeAll(
   PlayStore.layer,
   RaidDepths.layer,
   PlayPace.layer,
+  Asked.layer,
   Coins.layer,
   Purchases.layer,
   SignIns.layer,
@@ -144,6 +147,8 @@ export const Services = Layer.mergeAll(
     ),
   ),
   WorldGrowth.layer,
+  // A Works design measured off the thread that serves, one at a time (`play/measurer.ts`).
+  Measurer.layer.pipe(Layer.provide(PlayLive)),
   // The same renderer draws the rate card's pictures as Leaf starts (`jobs.ts`).
   Renderer.layer,
 ).pipe(

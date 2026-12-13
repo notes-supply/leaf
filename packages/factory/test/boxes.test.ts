@@ -7,7 +7,7 @@
 import { describe, expect, test } from "bun:test";
 
 import * as F from "../src/index.ts";
-import { benchBlock, benchDesign, designYard, put } from "./designed.ts";
+import { benchBlock, benchDesign, designYard, keep, put } from "./designed.ts";
 import { must } from "./yards.ts";
 
 const counted = (c: F.Counts): Record<string, number> => F.tally(c);
@@ -16,7 +16,7 @@ const HOUR = 36_000;
 /** A yard with the bench block kept as design 1 and a box of it on (36, 15) facing east, in the depot's power, bought from the purse. */
 function boxed(): { y: F.Yard; d: F.Design; i: number } {
   const y = designYard();
-  expect(F.saveDesign(y, benchBlock(y))).toBeNull();
+  expect(keep(y, benchBlock(y))).toBeNull();
   const d = y.designs[0];
   if (!d) throw new Error("no design");
   must(y, { do: "build", kind: "box", x: 36, y: 15, dir: 0, design: d.id });
@@ -81,7 +81,7 @@ describe("a box", () => {
 
   test("costs what its design's pieces cost and gives it back taken away, by the Undo too", () => {
     const y = designYard();
-    expect(F.saveDesign(y, benchBlock(y))).toBeNull();
+    expect(keep(y, benchBlock(y))).toBeNull();
     const d = y.designs[0];
     if (!d) throw new Error("no design");
     const price = F.designPrice(d);
@@ -129,10 +129,10 @@ describe("a box", () => {
     // A second design: the bench block with a belt more, so it costs a belt more.
     const tiles = benchBlock(y, 10, 15);
     put(y, "belt", 8, 14, 1);
-    expect(F.saveDesign(y, [...tiles, F.at(y, 8, 14)])).toBe(
+    expect(keep(y, [...tiles, F.at(y, 8, 14)])).toBe(
       "A piece just outside it meets it at more than one tile: take it in, or leave it out",
     );
-    expect(F.saveDesign(y, benchBlock(y, 10, 20))).toBeNull();
+    expect(keep(y, benchBlock(y, 10, 20))).toBeNull();
     const other = y.designs[1];
     if (!other) throw new Error("no second design");
     const swapped = F.play(y, { do: "swapBox", x: 36, y: 15, design: other.id, tick: y.tick });

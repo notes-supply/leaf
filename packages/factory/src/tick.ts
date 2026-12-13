@@ -46,6 +46,7 @@ import { BURNS, type Burns } from "./burns.ts";
  * step is looked up in a table by the kind's number, one call for each piece that has a step.
  */
 import { queueOn } from "./clearing.ts";
+import { landedNow } from "./designs.ts";
 import { handOut } from "./kinds/holder.ts";
 import { carryOn } from "./kinds/line.ts";
 import { RULES } from "./kinds/list.ts";
@@ -82,6 +83,8 @@ export function step(y: Yard): void {
   const wire = y.wire ?? rewire(y);
   const waiting = waitingOf(y, wire);
   y.tick++;
+  // A design's measure landing at this tick (`designs.ts`), before anything runs on it.
+  if (y.landing.length > 0 && (y.landing[0]?.at ?? Infinity) <= y.tick) landedNow(y);
   run(y, wire, waiting);
   const { outposts } = y;
   for (let k = 0; k < outposts.length; k++) {

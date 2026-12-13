@@ -43,6 +43,7 @@ import { MetricsListener, metricsText, RuntimeMetrics } from "../src/metrics.ts"
 import { CATCHUP_PACE, CatchupPace } from "../src/play/catching.ts";
 import { type Catchups, catchupsOf, CatchupWorkers } from "../src/play/catchup.ts";
 import { GAMES } from "../src/play/games.ts";
+import { Measurer } from "../src/play/measurer.ts";
 import { type JobTimes, Play, PlayMeter } from "../src/play/service.ts";
 import { PlayStore } from "../src/play/store.ts";
 import { KeptLive } from "../src/play/tending.ts";
@@ -266,6 +267,8 @@ export function testLeaf(clock: TestClock, fetcher: Fetcher, config: Partial<Set
       credits,
       Sittings.layer.pipe(Layer.provideMerge(CallMembers.layer)),
       WorldGrowth.layer,
+      // A Works design measured off the thread that serves, as the server does (`play/measurer.ts`).
+      Measurer.layer.pipe(Layer.provide(playing)),
     ).pipe(Layer.provideMerge(between.pipe(Layer.provideMerge(stores)))),
     live,
   ).pipe(

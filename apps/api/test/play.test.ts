@@ -2090,7 +2090,7 @@ describe("an Undo in the Works", () => {
 });
 
 describe("a batch's answer", () => {
-  it("for the Works holds no yard: Leaf's clock, and the yard's tick, check and orders hung that do not count yet, as the page works them out", async () => {
+  it("for the Works holds no yard: Leaf's clock, and the yard's tick, check, orders hung that do not count yet and designs' measures on their way, as the page works them out", async () => {
     const opening = Schema.decodeUnknownSync(Shown)(await (await send("GET", "/v1/game/play/works")).json());
     const { clock: tick, yard: copy } = yardOf(opening.state);
     const built = await send("POST", "/v1/game/play/works", {
@@ -2100,7 +2100,7 @@ describe("a batch's answer", () => {
     if (!same) throw new Error("not a command");
     expect("refused" in playWorks(copy, same)).toBe(false);
     const { state } = Schema.decodeUnknownSync(Answered)(await built.json());
-    expect(state).toEqual({ clock: tick, tick, check: check(copy), hung: [] });
+    expect(state).toEqual({ clock: tick, tick, check: check(copy), hung: [], landing: [] });
     expect(
       yardOf(Schema.decodeUnknownSync(Shown)(await (await send("GET", "/v1/game/play/works")).json()).state).yard.kind,
     ).toEqual(copy.kind);

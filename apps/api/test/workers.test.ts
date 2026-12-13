@@ -84,6 +84,7 @@ describe("Leaf's workers", () => {
       "play/catchup-worker.ts",
       "workers/checkpointer.ts",
       "workers/grower.ts",
+      "workers/measurer.ts",
       "workers/relayer.ts",
     ]);
     for (const entry of [...entries, join(SRC, "workers/watchdog.ts")])

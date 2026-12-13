@@ -7,13 +7,13 @@
 import { describe, expect, test } from "bun:test";
 
 import * as F from "../src/index.ts";
-import { benchBlock, designYard } from "./designed.ts";
+import { benchBlock, designYard, keep } from "./designed.ts";
 import { must } from "./yards.ts";
 
 /** A yard with the bench block kept as design 1, a box of it on (36, 15) facing east, and a belt beside it. */
 function boxed(): { y: F.Yard; d: F.Design } {
   const y = designYard();
-  expect(F.saveDesign(y, benchBlock(y))).toBeNull();
+  expect(keep(y, benchBlock(y))).toBeNull();
   const d = y.designs[0];
   if (!d) throw new Error("no design");
   must(y, { do: "build", kind: "box", x: 36, y: 15, dir: 0, design: d.id });
@@ -54,7 +54,7 @@ describe("a blueprint", () => {
       why: "A box in it does a design you do not keep (design 1)",
     });
     // Once they keep the same design, under another number, the box does theirs.
-    for (let k = 0; k < 2; k++) expect(F.saveDesign(other, benchBlock(other, 10, 20 - 5 * k))).toBeNull();
+    for (let k = 0; k < 2; k++) expect(keep(other, benchBlock(other, 10, 20 - 5 * k))).toBeNull();
     must(other, { do: "forgetDesign", design: 1 });
     must(other, { do: "placeBlueprint", slot: 0, turns: 0, x: 30, y: 5 });
     expect([...other.boxes.values()].map((run) => run.design)).toEqual([2]);

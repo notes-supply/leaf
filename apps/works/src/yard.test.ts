@@ -150,6 +150,7 @@ describe("the yard, on Leaf", () => {
       tick: expect.any(Number),
       check: expect.any(Number),
       hung: [],
+      landing: [],
     });
     expect(isRecord(body) && body.results).toEqual([{ id: "w-1", notes: [] }]);
   });

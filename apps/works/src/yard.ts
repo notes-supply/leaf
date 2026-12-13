@@ -65,6 +65,7 @@ import {
   kindName,
   kindNamed,
   type Land,
+  type Landing,
   LEAD,
   MILLI,
   type News,
@@ -541,11 +542,11 @@ function ask(now: number): void {
 export const catchingUp = (now = performance.now()): boolean => link.is === "givingWay" && now - link.since > 1000;
 
 /**
- * Puts on the copy's board each order Leaf has hung that is new to it (the rules' `hear`); one heard
- * of after it began to count has been missed, and Leaf's yard is taken.
+ * Puts on the copy's board each order Leaf has hung that is new to it (the rules' `hear`), and each design's measure
+ * on its way that is new to it; one heard of after it began to count, or landed, has been missed, and Leaf's yard is taken.
  */
-function hang(hung: readonly Standing[]): void {
-  if (!hear(S.home, hung)) giveWay();
+function hang(hung: readonly Standing[], landing: readonly Landing[]): void {
+  if (!hear(S.home, hung, landing)) giveWay();
 }
 
 /**
@@ -598,7 +599,7 @@ function heard({ done, short }: Answered<Sending, News, Heard>): void {
     else if (short.check !== last.check) {
       if (alone) found++;
       giveWay(alone ? short.tick : undefined);
-    } else hang(short.hung);
+    } else hang(short.hung, short.landing);
   }
   ask(performance.now());
 }

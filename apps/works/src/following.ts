@@ -109,7 +109,7 @@ export function followTo(
     if (!runTo(w, after.tick, until)) return null;
     f.told.shift();
     f.counts.batches++;
-    if (check(w) !== after.check || !hear(w, after.hung)) return unlike(f);
+    if (check(w) !== after.check || !hear(w, after.hung, after.landing)) return unlike(f);
   }
   return true;
 }

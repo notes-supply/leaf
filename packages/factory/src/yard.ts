@@ -1,4 +1,4 @@
-import type { Design } from "./designs.ts";
+import type { Design, Measured } from "./designs.ts";
 /**
  * The yard as flat data. Everything about a tile is a number in an array indexed by the tile;
  * what only some pieces have lives in side tables with a row for each such piece (`row`): the
@@ -107,6 +107,14 @@ export interface BoxRun {
   readonly made: Float64Array;
 }
 
+/** A design's measure on its way (`designs.ts`): the tick it lands at, the design by its number, and what it measured, or why it cannot be measured. */
+export interface Landing {
+  readonly at: number;
+  readonly design: number;
+  readonly made?: Measured;
+  readonly why?: string;
+}
+
 /** A box in a blueprint: its tile as the blueprint's pieces have it, and its design's number and mark, which tell the design apart whoever keeps it (`designMark`). */
 export interface PrintBox {
   readonly x: number;
@@ -145,7 +153,10 @@ export type News =
   /** A belt line emptied (`clearLine`): how many things were on it, and on how many carriers. */
   | { readonly kind: "cleared"; readonly items: number; readonly carriers: number }
   /** A blueprint named (`namePrint`, or saved with a name): what it is called now, as the rules keep it. */
-  | { readonly kind: "named"; readonly slot: number; readonly name: string };
+  | { readonly kind: "named"; readonly slot: number; readonly name: string }
+  /** A design measured, kept with what it measured; or let go, or measured to nothing, and why (`designs.ts`). */
+  | { readonly kind: "measured"; readonly design: number }
+  | { readonly kind: "unmeasured"; readonly design: number; readonly why: string };
 
 /** A time the yard worked on while its owner was away: for how long, the Coins its till gained, and what its depot took in. */
 export interface Away {
@@ -417,6 +428,8 @@ export interface Yard {
   /** The player's designs, in the order they were kept (`designs.ts`); and how many they have ever kept: the next one's number. */
   designs: Design[];
   designsMade: number;
+  /** What Leaf's worker measured of the player's designs, on its way: each lands at its tick (`landedNow`). */
+  landing: Landing[];
   /**
    * The goals done, in the order they were done; the node in hand, or -1; the nodes waiting after it,
    * in the player's order; the research being studied and that waiting after it; and what each goal

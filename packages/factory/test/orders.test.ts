@@ -428,7 +428,7 @@ describe("an order hung", () => {
     if (!without) throw new Error("no copy");
     without.board = without.board.filter((o) => o.id !== hung.id);
     expect(F.check(y)).toBe(F.check(without));
-    expect(F.answer(y)).toEqual({ tick: y.tick, check: F.check(y), hung: [hung] });
+    expect(F.answer(y)).toEqual({ tick: y.tick, check: F.check(y), hung: [hung], landing: [] });
     // The depot gives it nothing yet: with it alone on the board, what it wants goes to nothing.
     const thing = F.ALL_ITEMS.find((n) => (hung.want[n] ?? 0) > 0) ?? F.item("plank");
     y.board = [hung];

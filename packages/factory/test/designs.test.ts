@@ -8,7 +8,7 @@
 import { describe, expect, test } from "bun:test";
 
 import * as F from "../src/index.ts";
-import { benchBlock, benchDesign, designYard, put, tell } from "./designed.ts";
+import { answerAsks, benchBlock, benchDesign, designYard, keep, put, tell } from "./designed.ts";
 import { learn } from "./goals.ts";
 import { must } from "./yards.ts";
 
@@ -48,7 +48,7 @@ describe("a design", () => {
 
   test("measures the same wherever it stood and whoever kept it: its pieces and the rules alone", () => {
     const y = designYard(7);
-    expect(F.saveDesign(y, benchBlock(y, 30, 20))).toBeNull();
+    expect(keep(y, benchBlock(y, 30, 20))).toBeNull();
     const other = benchDesign();
     expect(y.designs[0] && [y.designs[0].made, y.designs[0].pieces]).toEqual([other.made, other.pieces]);
   });
@@ -57,7 +57,7 @@ describe("a design", () => {
     const y = designYard();
     const tiles = benchBlock(y);
     F.setClocks(y, [F.at(y, 10, 5)], { n: 1, d: 2 });
-    expect(F.saveDesign(y, tiles)).toBeNull();
+    expect(keep(y, tiles)).toBeNull();
     const d = y.designs[0];
     expect(d && [counted(d.made.outs), d.pieces.find((p) => p.clock)?.clock]).toEqual([{ gear: 180 }, { n: 1, d: 2 }]);
     expect(d && d.made.draw).toBeLessThan(4 * F.POWER);
@@ -65,17 +65,17 @@ describe("a design", () => {
 
   test("is refused before tier 6's commission, and refused what its member's commissions do not open", () => {
     const early = designYard(6);
-    expect(F.saveDesign(early, benchBlock(early))).toBe("Designs open once tier 6's commission is finished");
+    expect(keep(early, benchBlock(early))).toBe("Designs open once tier 6's commission is finished");
     const y = designYard(7);
-    expect(F.saveDesign(y, [])).toBe("There is nothing here to save");
+    expect(keep(y, [])).toBe("There is nothing here to save");
     // 16 by 12 at tier 7, either way about: 17 belts in a row are one too many.
     for (let x = 2; x <= 18; x++) put(y, "belt", x, 24, 0);
     const row = (n: number) => Array.from({ length: n }, (_, k) => F.at(y, 2 + k, 24));
-    expect(F.saveDesign(y, row(17))).toBe("A design is at most 16 by 12 tiles: this is 17 by 1");
-    expect(F.saveDesign(y, row(16))).toBe("Nothing came out of it in 12 minutes of running");
+    expect(keep(y, row(17))).toBe("A design is at most 16 by 12 tiles: this is 17 by 1");
+    expect(keep(y, row(16))).toBe("Nothing came out of it in 12 minutes of running");
     for (let z = 10; z <= 25; z++) put(y, "belt", 40, z, 1);
     expect(
-      F.saveDesign(
+      keep(
         y,
         Array.from({ length: 16 }, (_, k) => F.at(y, 40, 10 + k)),
       ),
@@ -86,11 +86,11 @@ describe("a design", () => {
     const y = designYard();
     const tiles = benchBlock(y);
     put(y, "crate", 10, 6, 0);
-    expect(F.saveDesign(y, [...tiles, F.at(y, 10, 6)])).toBe("A design cannot hold a Crate");
+    expect(keep(y, [...tiles, F.at(y, 10, 6)])).toBe("A design cannot hold a Crate");
     put(y, "boiler", 11, 6, 0);
-    expect(F.saveDesign(y, [...tiles, F.at(y, 11, 6)])).toBe("A design cannot hold a Boiler");
+    expect(keep(y, [...tiles, F.at(y, 11, 6)])).toBe("A design cannot hold a Boiler");
     put(y, "bench", 12, 6, 0);
-    expect(F.saveDesign(y, [...tiles, F.at(y, 12, 6)])).toBe("Tell the Bench what to make first");
+    expect(keep(y, [...tiles, F.at(y, 12, 6)])).toBe("Tell the Bench what to make first");
   });
 
   test("makes only what tiers whose commissions are finished make", () => {
@@ -107,11 +107,11 @@ describe("a design", () => {
       put(yard, "assembler", 20, 10, 0);
       tell(yard, 20, 10, F.itemName(late));
     }
-    expect(F.saveDesign(y, [F.at(y, 20, 10)])).toBe(
+    expect(keep(y, [F.at(y, 20, 10)])).toBe(
       `${F.ITEM_INFO[late]?.name} is of tier 7: a design makes only what tiers up to 6 make`,
     );
     // Tier 7's commission finished, it may: and an assembler fed nothing makes nothing.
-    expect(F.saveDesign(later, [F.at(later, 20, 10)])).toBe("Nothing came out of it in 12 minutes of running");
+    expect(keep(later, [F.at(later, 20, 10)])).toBe("Nothing came out of it in 12 minutes of running");
   });
 
   test("takes in and gives out no more kinds of things than its member's commissions open", () => {
@@ -120,16 +120,14 @@ describe("a design", () => {
     const gears = benchBlock(y, 10, 5);
     const shells = benchBlock(y, 10, 12);
     F.setRecipe(y, 10, 12, F.item("shell"));
-    expect(F.saveDesign(y, [...gears, ...shells])).toBe(
-      "It would take in 4 kinds of things: a design takes in at most 3",
-    );
+    expect(keep(y, [...gears, ...shells])).toBe("It would take in 4 kinds of things: a design takes in at most 3");
     // Gears and frames: three kinds in, but two out, and at most one at tier 7; at tier 8, two.
     F.setRecipe(y, 10, 12, F.item("frame"));
-    expect(F.saveDesign(y, [...gears, ...shells])).toBe("It gives out 2 kinds of things: a design gives out at most 1");
+    expect(keep(y, [...gears, ...shells])).toBe("It gives out 2 kinds of things: a design gives out at most 1");
     const later = designYard(8);
     const both = [...benchBlock(later, 10, 5), ...benchBlock(later, 10, 12)];
     F.setRecipe(later, 10, 12, F.item("frame"));
-    expect(F.saveDesign(later, both)).toBeNull();
+    expect(keep(later, both)).toBeNull();
     expect(later.designs[0] && counted(later.designs[0].made.outs)).toEqual({ frame: 360, gear: 360 });
   });
 
@@ -138,7 +136,7 @@ describe("a design", () => {
     put(y, "belt", 5, 5, 0);
     put(y, "belt", 6, 5, 1);
     put(y, "belt", 6, 6, 1);
-    expect(F.saveDesign(y, [F.at(y, 5, 5), F.at(y, 6, 6)])).toBe(
+    expect(keep(y, [F.at(y, 5, 5), F.at(y, 6, 6)])).toBe(
       "A piece just outside it meets it at more than one tile: take it in, or leave it out",
     );
   });
@@ -146,8 +144,8 @@ describe("a design", () => {
   test("is kept by number, at most 64, and forgotten by number; no number is given twice", () => {
     const y = designYard();
     const tiles = benchBlock(y);
-    for (let k = 0; k < F.DESIGNS_MOST; k++) expect(F.saveDesign(y, tiles)).toBeNull();
-    expect(F.saveDesign(y, tiles)).toBe("You keep 64 designs, the most there may be: forget one first");
+    for (let k = 0; k < F.DESIGNS_MOST; k++) expect(keep(y, tiles)).toBeNull();
+    expect(keep(y, tiles)).toBe("You keep 64 designs, the most there may be: forget one first");
     const tick = y.tick;
     expect(F.play(y, { do: "forgetDesign", design: 3, tick })).not.toHaveProperty("refused");
     expect(F.play(y, { do: "forgetDesign", design: 3, tick })).toMatchObject({ refused: "no_design" });
@@ -177,7 +175,7 @@ describe("a design is kept only once it settles", () => {
         put(y, "belt", x, 5 + r, c === 24 && r < 3 ? 1 : r % 2 === 0 ? 0 : 2);
         snake.push(F.at(y, x, 5 + r));
       }
-    expect(F.saveDesign(y, [...tiles.filter((t) => t !== F.at(y, 11, 5)), ...snake])).toBe(
+    expect(keep(y, [...tiles.filter((t) => t !== F.at(y, 11, 5)), ...snake])).toBe(
       `${F.ITEM_INFO[F.item("gear")]?.name} piles up inside it with no way out`,
     );
   });
@@ -186,7 +184,7 @@ describe("a design is kept only once it settles", () => {
     const y = designYard();
     const tiles = benchBlock(y);
     F.setClocks(y, [F.at(y, 10, 5)], { n: 1, d: 100 });
-    expect(F.saveDesign(y, tiles)).toBe("It never settles: no two 12 minutes of it run alike");
+    expect(keep(y, tiles)).toBe("It never settles: no two 12 minutes of it run alike");
   });
 
   test("one that charges cells takes in one cell for each it gives out: cells waiting to come in lose no bars", () => {
@@ -196,7 +194,7 @@ describe("a design is kept only once it settles", () => {
     put(y, "charger", 10, 5, 0);
     put(y, "belt", 12, 5, 0);
     put(y, "belt", 13, 5, 0);
-    expect(F.saveDesign(y, [F.at(y, 9, 5), F.at(y, 10, 5), F.at(y, 12, 5)])).toBeNull();
+    expect(keep(y, [F.at(y, 9, 5), F.at(y, 10, 5), F.at(y, 12, 5)])).toBeNull();
     const d = y.designs[0];
     expect(d && [sum(d.made.ins) > 0, sum(d.made.ins) - sum(d.made.outs)]).toEqual([true, 0]);
   });
@@ -218,7 +216,7 @@ describe("a design's edges", () => {
     put(y, "belt", 12, 5, 0);
     put(y, "belt", 13, 5, 0);
     const tiles = [9, 10, 11, 12].map((x) => F.at(y, x, 5));
-    expect(F.saveDesign(y, [...tiles, F.at(y, 10, 4)])).toBeNull();
+    expect(keep(y, [...tiles, F.at(y, 10, 4)])).toBeNull();
     const d = y.designs[0];
     expect(d && [counted(d.made.ins), counted(d.made.outs)]).toEqual([{ deadfall: 600 }, { plank: 600 }]);
   });
@@ -229,7 +227,7 @@ describe("a design's edges", () => {
     put(y, "splitter", 10, 5, 0);
     put(y, "belt", 9, 5, 0);
     put(y, "belt", 10, 6, 3);
-    expect(F.saveDesign(y, [F.at(y, 9, 5), F.at(y, 10, 6)])).toBe(
+    expect(keep(y, [F.at(y, 9, 5), F.at(y, 10, 6)])).toBe(
       "A piece just outside it meets it at more than one tile: take it in, or leave it out",
     );
   });
@@ -240,7 +238,7 @@ describe("a kept design", () => {
     const y = designYard();
     const plain = F.encode(y);
     expect(JSON.parse(plain).v).not.toBe(F.DESIGNS);
-    expect(F.saveDesign(y, benchBlock(y))).toBeNull();
+    expect(keep(y, benchBlock(y))).toBeNull();
     const text = F.encode(y);
     expect(JSON.parse(text).v).toBe(F.DESIGNS);
     const back = F.decode(text, y.land);
@@ -262,7 +260,7 @@ describe("a kept design", () => {
     F.setClocks(y, [F.at(y, 10, 5)], { n: 3, d: 4 });
     put(y, "splitter", 11, 5, 0);
     expect(F.setSharesAt(y, 11, 5, F.packShares([2, 1, 0], true))).toBeNull();
-    expect(F.saveDesign(y, tiles)).toBeNull();
+    expect(keep(y, tiles)).toBeNull();
     const back = F.decode(F.encode(y), y.land);
     const d = back?.designs[0];
     expect(d && [d.pieces.find((p) => p.clock)?.clock, d.pieces.find((p) => p.shares)?.shares]).toEqual([
@@ -271,29 +269,37 @@ describe("a kept design", () => {
     ]);
   });
 
-  test("is measured again under other rules once it is used: never thrown away, and what a box does is these rules'", () => {
+  test("is measured again by Leaf under another stamp: never thrown away, its boxes on the old numbers until it lands", () => {
     const y = designYard();
-    expect(F.saveDesign(y, benchBlock(y))).toBeNull();
+    expect(keep(y, benchBlock(y))).toBeNull();
+    must(y, { do: "build", kind: "box", x: 36, y: 15, dir: 0, design: 1 });
     const kept = JSON.parse(F.encode(y));
-    // Kept under other rules, with counts these would not give.
+    // Kept under another stamp, with counts these would not give.
     for (const d of kept.designs) Object.assign(d, { stamp: "older", out: { gear: 999 } });
     const back = F.decode(JSON.stringify(kept), y.land);
     if (!back) throw new Error("does not read");
+    const box = (): number | undefined => back.boxes.get(F.at(y, 36, 15))?.pace?.outEach[0];
+    expect([back.designs.length, back.designs[0] && F.isFresh(back.designs[0]), box()]).toEqual([1, false, 999]);
+    expect(F.toMeasure(back).map((d) => d.id)).toEqual([1]);
+    // Leaf measures it and puts the measure on its way: it lands a while on, at a tick the page hears of first.
+    answerAsks(back);
+    expect([back.landing.map((l) => l.at - back.tick), F.toMeasure(back), box()]).toEqual([[F.LANDS_AFTER], [], 999]);
+    for (let t = 0; t < F.LANDS_AFTER; t++) F.step(back);
+    expect([back.designs[0]?.made, box(), back.landing]).toEqual([y.designs[0]?.made, 360, []]);
+  });
+
+  test("saved, is measured by Leaf before a box of it stands; one that piles up is let go with why", () => {
+    const y = designYard();
+    expect(F.saveDesign(y, benchBlock(y))).toBeNull();
     expect([
-      back.designs.length,
-      back.designs[0] && F.isFresh(back.designs[0]),
-      back.designs[0]?.made.outs[F.item("gear")],
-    ]).toEqual([1, false, 999]);
-    // A box of it set down measures it again first.
-    must(back, { do: "build", kind: "box", x: 36, y: 15, dir: 0, design: 1 });
-    expect([back.designs[0] && F.isFresh(back.designs[0]), back.designs[0]?.made]).toEqual([true, y.designs[0]?.made]);
-    // And read under other rules with a box of it standing, it is measured again as it is read.
-    const boxed = JSON.parse(F.encode(back));
-    for (const d of boxed.designs) Object.assign(d, { stamp: "older", out: { gear: 999 } });
-    const again = F.decode(JSON.stringify(boxed), y.land);
-    expect([again?.designs[0]?.made, again?.boxes.get(F.at(y, 36, 15))?.pace?.outEach[0]]).toEqual([
-      y.designs[0]?.made,
-      360,
+      F.isMeasuring(y.designs[0] ?? benchDesign()),
+      F.refusal(y, F.BOX, 36, 15, Infinity, 0, { design: 1 }),
+    ]).toEqual([true, "Its design is still being measured"]);
+    answerAsks(y);
+    for (let t = 0; t < F.LANDS_AFTER; t++) F.step(y);
+    expect([y.designs[0] && F.isMeasuring(y.designs[0]), y.news.at(-1)]).toEqual([
+      false,
+      { kind: "measured", design: 1 },
     ]);
   });
 });

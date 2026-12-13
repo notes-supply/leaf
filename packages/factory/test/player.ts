@@ -4,6 +4,7 @@
 import { expect } from "bun:test";
 
 import * as F from "../src/index.ts";
+import { answerAsks } from "./designed.ts";
 import { learn } from "./goals.ts";
 import { rng } from "./random.ts";
 import { buying, delivering, must, walked } from "./yards.ts";
@@ -494,6 +495,8 @@ export class Player {
       if (!alone) throw new Error("the yard does not read back");
       F.stepTo(alone, tick);
       const did = F.play(y, c);
+      // What Leaf's worker does after a command, at once: a design asked to be measured, measured and on its way.
+      answerAsks(y);
       if ("refused" in did) expect([F.check(y), F.encode(y)]).toEqual([F.check(alone), F.encode(alone)]);
       else {
         this.took.set(c.do, (this.took.get(c.do) ?? 0) + 1);

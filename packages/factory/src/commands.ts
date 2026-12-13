@@ -50,7 +50,7 @@ import {
 import { DESIGN_ID_MOST, STAND_MOST } from "./content/machines.ts";
 import { CRATE_COMMANDS, type CrateCarries } from "./crates.ts";
 import { DESIGN_COMMANDS, type DesignCarries } from "./designcommands.ts";
-import { freshen, printPieces } from "./designs.ts";
+import { printPieces } from "./designs.ts";
 import { type Did, done, doneUnless, payIn, priced, refunded, spent, type Turned } from "./did.ts";
 import {
   type At,
@@ -251,10 +251,6 @@ export interface Spec<D extends Name> {
 
 const needs = (lock: Lock) => (): Lock | null => lock;
 
-/** The designs of the boxes among some pieces, each measured under these rules first where it was not (`designs.ts`). */
-const freshenBoxes = (y: Yard, pieces: readonly Piece[]): void => {
-  for (const p of pieces) if (p.kind === BOX) freshen(y, p.design);
-};
 /** The highest town a command may name, by its place in the world's towns. */
 const TOWNS_MOST = 255;
 /** The highest site a command may name another of the player's yards by: as many as the plan's ids can be. */
@@ -292,8 +288,6 @@ export const COMMANDS: { readonly [D in Name]: Spec<D> } = {
       ...(a.design === undefined ? {} : { design: a.design }),
     }),
     act: (y, a, coins, no) => {
-      // A box's design measured under these rules first, where it was not (`designs.ts`).
-      if (a.kind === BOX) freshen(y, a.design);
       const did = build(y, a.kind, a.x, a.y, a.dir, coins, {
         grade: a.grade,
         ...(a.right === undefined ? {} : { right: a.right }),
@@ -333,7 +327,6 @@ export const COMMANDS: { readonly [D in Name]: Spec<D> } = {
     },
     write: (a) => ({ pieces: a.pieces.map(named) }),
     act: (y, a, coins, no) => {
-      freshenBoxes(y, a.pieces);
       const did = stand(y, a.pieces, coins);
       return did.ok ? done(priced(y, did.cost, REASON.build)) : no(did.why);
     },
@@ -350,10 +343,9 @@ export const COMMANDS: { readonly [D in Name]: Spec<D> } = {
       const print = y.blueprints[a.slot];
       // A plan of the whole yard goes back where it was taken, however it is aimed, and makes the yard its layout.
       if (!print) return no("There is no blueprint there");
-      // Each box in it does the player's design its mark names, measured under these rules first (`designs.ts`).
+      // Each box in it does the player's design its mark names (`designs.ts`).
       const kept = printPieces(y, print);
       if (typeof kept === "string") return no(kept);
-      freshenBoxes(y, kept);
       if (print.whole) {
         if ((print.site ?? null) !== y.site) return no("That plan is of another of your yards");
         const did = placeYard(y, print, coins, kept);
@@ -380,7 +372,6 @@ export const COMMANDS: { readonly [D in Name]: Spec<D> } = {
     act: (y, a, coins, no) => {
       const pieces = copyOf(y, a.tiles, a.turns, a.x, a.y);
       if (!pieces) return no("There is nothing here to copy");
-      freshenBoxes(y, pieces);
       const did = stand(y, pieces, coins);
       return did.ok ? done(priced(y, did.cost, REASON.build)) : no(did.why);
     },

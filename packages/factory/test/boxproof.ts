@@ -5,6 +5,7 @@
  * crossing its edges.
  */
 import * as F from "../src/index.ts";
+import { keep } from "./designed.ts";
 import { bareLand } from "./land.ts";
 
 /** A yard on a bare land with every goal below tier 9 done, and pieces built for nothing. */
@@ -24,7 +25,7 @@ function tell(y: F.Yard, x: number, z: number, thing: F.ItemName): void {
 }
 /** Keeps the pieces on some tiles as a design, or throws why not. */
 function kept(y: F.Yard, tiles: readonly number[]): F.Design {
-  const why = F.saveDesign(y, tiles);
+  const why = keep(y, tiles);
   const d = y.designs.at(-1);
   if (why !== null || !d) throw new Error(why ?? "no design");
   return d;

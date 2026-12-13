@@ -267,6 +267,7 @@ export {
   COMMAND_ID,
   CATCHING_UP,
   catchingSaid,
+  type Ask,
   type Ctx,
   type Done,
   GAME_IDS,

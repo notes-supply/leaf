@@ -31,7 +31,7 @@ import { here } from "./clock.ts";
 import { chargeOf, keptCharge } from "./clocks.ts";
 import { NODES } from "./content/nodes.ts";
 import { tally, untally } from "./counted.ts";
-import { designsRead, freshenInUse, keptDesign } from "./designs.ts";
+import { designsRead, keptDesign, keptLanding, landingRead } from "./designs.ts";
 import { historyOf, keptEntry } from "./history.ts";
 import { boardBackOf, keptBoardBack, keptOrder, standing } from "./keptboard.ts";
 import {
@@ -269,6 +269,12 @@ export const BOXES = 32;
 export const PRINT_BOXES = 33;
 /** 34: a machine set to accept beside its outlets. Older readers would drop that setting from its ways byte. */
 export const EVERY_SIDE = 34;
+/**
+ * 35: a player with a design's measure on its way (`designs.ts`, `Yard.landing`), kept as version 34 keeps a state,
+ * with each measure and the tick it lands at. A Leaf of version 34 would let it go; it leaves this state as a newer
+ * Leaf's. Every other state is kept as before. The newest version this Leaf writes and reads.
+ */
+export const LANDING = 35;
 /** Whether a state is kept as version 27 keeps one: its stores of power in thousandths (`CLOCKED`, `TOWN_BUILT`, `SHARES_KEPT`). */
 const inThousandths = (v: unknown): boolean =>
   v === CLOCKED ||
@@ -278,7 +284,8 @@ const inThousandths = (v: unknown): boolean =>
   v === DESIGNS ||
   v === BOXES ||
   v === PRINT_BOXES ||
-  v === EVERY_SIDE;
+  v === EVERY_SIDE ||
+  v === LANDING;
 /** The highest grade a Leaf of version 12 builds: a yard keeping one past it is kept as `FOURTH`. */
 const GRADE_AT_12 = 3;
 /** 10: a kind past 15 kept anywhere. It still reads; nothing keeps a yard as it now. */
@@ -339,7 +346,8 @@ export interface Keep {
  */
 export function encode(y: Yard, keep: Keep = {}): string {
   const pieces = keptPieces(y);
-  const printed = y.blueprints.some((b) => (b?.boxes?.length ?? 0) > 0);
+  const landing = y.landing.length > 0;
+  const printed = landing || y.blueprints.some((b) => (b?.boxes?.length ?? 0) > 0);
   const boxed = printed || y.boxes.size > 0 || y.outposts.some((o) => o.boxes.size > 0);
   const designed = boxed || y.designsMade > 0;
   const queued = designed || keepsQueue(y) || y.outposts.some(keepsQueue);
@@ -348,8 +356,10 @@ export function encode(y: Yard, keep: Keep = {}): string {
   const frontInputs = needsFrontInputs(y);
   const clocked = frontInputs || shared || built || needsClocks(y);
   const rec = record(y, keep, pieces, clocked);
-  const v = frontInputs
-    ? EVERY_SIDE
+  const v = landing
+    ? LANDING
+    : frontInputs
+      ? EVERY_SIDE
     : printed
       ? PRINT_BOXES
       : boxed
@@ -460,6 +470,7 @@ function record(y: Yard, keep: Keep, pieces: readonly KeptPiece[], clocked: bool
       : {}),
     ...(keep.names === false ? {} : keptPrintNames(y)),
     ...(y.designsMade > 0 ? { designs: y.designs.map(keptDesign), designsMade: y.designsMade } : {}),
+    ...(y.landing.length > 0 ? { landing: y.landing.map(keptLanding) } : {}),
     ...(y.history.length > 0 ? { history: y.history.map(keptEntry), stamp: stampsOf(y) } : {}),
     ...keptOutposts(y, clocked),
     ...keptRoutes(y),
@@ -593,6 +604,7 @@ function firstPiece(v: unknown): KeptPiece | null {
 
 /** The versions this one reads as its own. */
 const READS: ReadonlySet<unknown> = new Set([
+  LANDING,
   EVERY_SIDE,
   PRINT_BOXES,
   BOXES,
@@ -856,8 +868,8 @@ function finished(y: Yard, raw: Rec, tick: number): Yard {
   y.towns = townsRead(raw.towns);
   y.gifts = giftsRead(raw.gifts);
   y.built = builtRead(raw.built);
-  // Each design a box stands of, measured again where it was measured under other rules (`designs.ts`).
-  freshenInUse(y);
+  // The measures on their way to the player's designs (`designs.ts`).
+  y.landing = landingRead(raw.landing, y.designs);
   // What Undo would undo, as kept: none for a yard kept before it had any, or under other rules or other lands.
   y.history = historyOf(raw.history, raw.stamp, y);
   y.news = [];

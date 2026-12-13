@@ -175,7 +175,10 @@ function flow(k: Kit, y: Yard, i: number, made: Counts, needed: Counts): void {
 /** Why it cannot be set down: it does one of its player's designs, by its number. */
 function refusal(_k: Kit, y: Yard, _i: number, _d: number, lay: Lay): string | null {
   if (lay.design === undefined) return "Choose the design the box does";
-  return (y.home ?? y).designs.some((d) => d.id === lay.design) ? null : "There is no such design";
+  const d = (y.home ?? y).designs.find((o) => o.id === lay.design);
+  if (!d) return "There is no such design";
+  // Saved and not yet measured (`designs.ts`'s `isMeasuring`), or measured to nothing: no box does it.
+  return d.made.stamp === "" ? "Its design is still being measured" : (d.made.why ?? null);
 }
 
 /** Set down, it does the design it was set down with, and has made nothing yet. */
