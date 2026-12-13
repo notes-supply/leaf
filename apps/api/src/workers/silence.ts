@@ -58,7 +58,7 @@ function report(message: "memory_sample" | "serving_silent" | "heap_stalled", de
     servingTid: process.pid,
     ...detail,
   };
-  const level = message === "serving_silent" ? "WARN" : "INFO";
+  const level = message === "memory_sample" ? "INFO" : "WARN";
   const line = { timestamp: new Date().toISOString(), level, message, annotations };
   try {
     writeSync(1, JSON.stringify(line) + "\n");
@@ -112,7 +112,9 @@ function watchHeap(beat: number) {
     }
     if (reported || at - since < 4 * beat) return;
     const growth = reading.heapTotal - first.heapTotal;
-    if (growth < 16 * 1024 * 1024) return;
+    // Ordinary gaps can add tens of MiB. Keep watching through those gaps:
+    // alert once when one unchanged reading spans a surge's worth of growth.
+    if (growth < 150 * 1024 * 1024) return;
     reported = true;
     report("heap_stalled", { ...reading, growth, unchangedMs: Math.round(at - since) });
   };

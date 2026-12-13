@@ -7,6 +7,7 @@ import { RpcClient, type RpcClientError } from "effect/rpc";
 import { TestClock } from "effect/testing";
 
 import { follow, hear, pool, READY_WITHIN_MS, stopping } from "../src/workers/platform.ts";
+import { processPool } from "../src/workers/processes.ts";
 import { fakeBackend, testLeaf } from "./support.ts";
 import { Probe } from "./workers/probe.ts";
 
@@ -15,7 +16,8 @@ const STARTS_MS = 90_000;
 const TURNS = 200;
 const asked = <A, E>(
   ask: (client: RpcClient.FromGroup<typeof Probe, RpcClientError.RpcClientError>) => Effect.Effect<A, E>,
-) => Effect.runPromise(Effect.scoped(Effect.flatMap(RpcClient.make(Probe), ask)).pipe(Effect.provide(probes)));
+  transport = probes,
+) => Effect.runPromise(Effect.scoped(Effect.flatMap(RpcClient.make(Probe), ask)).pipe(Effect.provide(transport)));
 
 async function speaking(entry: URL): Promise<{ worker: Worker; heard: ReturnType<typeof hear> }> {
   for (;;) {
@@ -47,7 +49,7 @@ const loadsWith = (path: string): string[] =>
     .map((i) => i.path);
 
 describe("Leaf's workers", () => {
-  it("reports growing capacity once per unchanged serving heap and ignores a quiet heap", () => {
+  it("warns once per large climb and stays quiet through normal growth between collections", () => {
     const child = Bun.spawnSync([process.execPath, join(import.meta.dir, "workers", "heap-pongs.ts")], {
       timeout: 5000,
     });
@@ -57,10 +59,12 @@ describe("Leaf's workers", () => {
       .trim()
       .split("\n")
       .map((line) => JSON.parse(line))
-      .filter((line) => line.message === "heap_stalled")
-      .map((line) => line.annotations);
-    expect(reports.map((row) => row.heapUsed)).toEqual([19 * 1024 * 1024, 23 * 1024 * 1024]);
-    for (const row of reports) {
+      .filter((line) => line.message === "heap_stalled");
+    expect(reports.map((line) => line.annotations.heapUsed)).toEqual([19 * 1024 * 1024, 23 * 1024 * 1024]);
+    for (const line of reports) {
+      expect(line.level).toBe("WARN");
+      const row = line.annotations;
+      expect(row.growth).toBeGreaterThanOrEqual(150 * 1024 * 1024);
       expect(row.rss).toBeGreaterThan(0);
       expect(row.unchangedMs).toBeGreaterThanOrEqual(40);
       expect(row.growth).toBe(row.heapTotal - 32 * 1024 * 1024);
@@ -101,7 +105,6 @@ describe("Leaf's workers", () => {
   it("each start on two small files, their own modules loaded after Bun's start-up collection", () => {
     const entries = workerEntries();
     expect(entries.map((e) => e.slice(SRC.length + 1))).toEqual([
-      "play/catchup-worker.ts",
       "workers/checkpointer.ts",
       "workers/grower.ts",
       "workers/measurer.ts",
@@ -131,6 +134,30 @@ describe("Leaf's workers", () => {
       );
       expect(Exit.isFailure(stopped) && String(stopped.cause)).toContain("The worker stopped");
       expect(after).toBe("again");
+    },
+    STARTS_MS,
+  );
+
+  it(
+    "keeps a catch-up slot in one child, replaces an exited child and reaps it on shutdown",
+    async () => {
+      const children = processPool(new URL("./workers/probe.ts", import.meta.url), 1);
+      const replacement = await asked(
+        (client) =>
+          Effect.gen(function* () {
+            const first = yield* client.Pid();
+            expect(first).not.toBe(process.pid);
+            expect(yield* client.Pid()).toBe(first);
+            expect(Exit.isFailure(yield* Effect.exit(client.Exit()))).toBe(true);
+            const next = yield* client.Pid().pipe(Effect.retry({ times: 12 }));
+            expect(next).not.toBe(first);
+            expect(next).not.toBe(process.pid);
+            expect(yield* client.Echo({ text: "fresh" })).toBe("fresh");
+            return next;
+          }),
+        children,
+      );
+      expect(() => process.kill(replacement, 0)).toThrow();
     },
     STARTS_MS,
   );
