@@ -660,21 +660,34 @@ const placesPlan: Plan = (_w, shot) => [
 ];
 
 /**
- * A big staged yard at home whose newest entry took a whole yard's pieces away (`clear`): Select taken up with the mouse,
- * and the line over the dock with its hint and what Undo would stand again, said short (`undo-where.ts`).
+ * The large staged yard at home, with the mouse: Select taken up, dragged across the yard round the depot (many kinds of
+ * piece), Remove pressed; then Select's line again: its hint, and what Undo would stand again, said short (`undo-where.ts`).
  */
-const undoLongPlan: Plan = (_w, shot) => [
-  pressExactly("Back to work"),
-  does("worksTownCard(-1)"),
-  wait(300),
-  ["hoverAt", slot("Select")],
-  wait(200),
-  ["tapAt", slot("Select")],
-  wait(1_200),
-  ["hoverAt", "({ x: innerWidth / 2, y: innerHeight / 3 })"],
-  wait(600),
-  shot("undo-long"),
-];
+const undoLongPlan: Plan = (w, shot) => {
+  const [left, top, right, bottom] = w < 760 ? [60, 300, w - 60, 600] : [400, 240, w - 340, 620];
+  return [
+    pressExactly("Back to work"),
+    does("worksTownCard(-1)"),
+    wait(300),
+    ["hoverAt", slot("Select")],
+    wait(200),
+    ["tapAt", slot("Select")],
+    wait(800),
+    ["down", left, top],
+    ["move", Math.round((left + right) / 2), Math.round((top + bottom) / 2)],
+    ["move", right, bottom],
+    ["up", right, bottom],
+    wait(1_000),
+    shot("marked"),
+    ["hoverAt", buttonAt("Remove")],
+    wait(300),
+    ["tapAt", buttonAt("Remove")],
+    wait(1_500),
+    ["hoverAt", "({ x: innerWidth / 2, y: innerHeight / 3 })"],
+    wait(600),
+    shot("undo-long"),
+  ];
+};
 
 /** A tile the page keeps as `window.__s.<which>[0]`, brought to the middle of the view (clear of a phone's bars), and where it lies on the screen. */
 const seamTile = (which: "seams" | "beds" | "forSale"): string =>
@@ -1049,12 +1062,6 @@ if (stagings.has("places"))
 if (stagings.has("undolong"))
   await shoot(site, "undolong", undoLongPlan, async (base) => {
     const big = staged("large");
-    const cleared = F.play(big, {
-      do: "clear",
-      tiles: F.within(big, 0, 0, big.land.w - 1, big.land.h - 1),
-      tick: big.tick,
-    });
-    if ("refused" in cleared) throw new Error(`no clear: ${cleared.refused}`);
     await stage(base, "works", [{ text: F.encode(big) }]);
     await takeHome(base, undefined, big);
   });
