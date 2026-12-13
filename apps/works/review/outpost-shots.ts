@@ -545,31 +545,29 @@ const cornerPlan: Plan = (_w, shot) => [
   shot("map"),
 ];
 
-/** Where the stage put Tester's dock that sends stone to Saltby (`stage-orders.ts`), once staged. */
-const sending: { dock: { x: number; y: number } | null } = { dock: null };
-
 /**
- * Tester at home, two loading docks sending to Saltby whose order three neighbours have given toward
- * (`stage-orders.ts`): the mouse moved onto the dock that sends stone and pressed, and its route's card: the order's
- * wants, what Tester gave of the most they may, their share so far and at most.
+ * Tester at home, Saltby posting an order three neighbours have given toward (`stage-orders.ts`), everything with the
+ * mouse: a loading dock built, its Send to, Saltby's mark, Send here; then the dock pressed again and its route's card:
+ * the order's wants, what Tester gave of the most they may, their share so far and at most.
  */
-const routePlan: Plan = (_w, shot) => {
-  const dock = sending.dock;
-  if (dock === null) throw new Error("no dock staged");
-  const at = `worksYardTileAt(${dock.x}, ${dock.y})`;
-  return [
-    pressExactly("Back to work"),
-    does("worksTownCard(-1)"),
+const routePlan =
+  (town: { x: number; y: number }): Plan =>
+  (w, shot) => [
+    ...payPlan(town)(w, shot),
+    ["hoverAt", buttonAt("Send here")],
     wait(300),
-    does(at),
+    ["tapAt", buttonAt("Send here")],
+    wait(4_000),
+    CLOSE_CARD,
+    wait(500),
+    does(kept("proof-home", 0)),
     wait(800),
-    ["hoverAt", at],
-    wait(400),
-    ["tapAt", at],
+    ["hoverAt", kept("proof-home", 0)],
+    wait(300),
+    ["tapAt", kept("proof-home", 0)],
     wait(2_500),
     shot("route-card"),
   ];
-};
 
 /** A tile the page keeps as `window.__s.<which>[0]`, brought to the middle of the view (clear of a phone's bars), and where it lies on the screen. */
 const seamTile = (which: "seams" | "beds" | "forSale"): string =>
@@ -904,8 +902,10 @@ if (stagings.has("corner"))
     await takeHome(base);
     await stage(base, "town", [{ coins: 1_000_000 }]);
   });
-if (stagings.has("route"))
-  await shoot(site, "route", routePlan, async (base) => {
+if (stagings.has("route")) {
+  const saltby = world.towns.find((t) => t.name === "Saltby")?.square;
+  if (saltby === undefined) throw new Error("no Saltby on the map");
+  await shoot(site, "route", routePlan({ x: saltby.x + saltby.w / 2, y: saltby.y + saltby.h / 2 }), async (base) => {
     await stage(base, "works", [{ text: TESTER }]);
     await takeHome(base);
     await stage(base, "town", [{ coins: 1_000_000 }]);
@@ -914,11 +914,9 @@ if (stagings.has("route"))
       await takeHome(base, other.name);
     }
     const said = await stage(base, "orders", []);
-    if (!isRecord(said) || !isRecord(said.stone)) throw new Error(`no dock sending: ${JSON.stringify(said)}`);
-    const { x, y } = said.stone;
-    if (typeof x !== "number" || typeof y !== "number") throw new Error("no dock tile");
-    sending.dock = { x, y };
+    if (!isRecord(said) || typeof said.saltby !== "number") throw new Error(`no order: ${JSON.stringify(said)}`);
   });
+}
 if (stagings.has("holding"))
   await shoot(site, "holding", holding(near, held), async (base) => {
     await stage(base, "works", [{ text: TESTER }]);
