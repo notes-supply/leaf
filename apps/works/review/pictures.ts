@@ -118,30 +118,15 @@ const scenes: Record<string, Scene> = {
     open: () => "works.sendTo()",
     visible: ".send-card, .c-towns, .c-status, .here-card",
   },
-  town: {
-    page: "works",
-    stage: "orders",
-    open: (_, site) => `worksTownCard(${site})`,
-    visible: ".c-dock",
-  },
-  map: {
-    page: "works",
-    stage: "free",
-    open: () => "await worksFindOutpost()",
-    visible: ".c-status",
-  },
+  town: { page: "works", stage: "orders", open: (_, site) => `worksTownCard(${site})`, visible: ".c-dock" },
+  map: { page: "works", stage: "free", open: () => "await worksFindOutpost()", visible: ".c-status" },
   gate: {
     page: "works",
     stage: "free",
     open: (_, site) => `await worksFindOutpost(); worksPickGate(${site})`,
     visible: ".c-dock, .here-card",
   },
-  outpost: {
-    page: "works",
-    stage: "holding",
-    open: (_, site) => `worksSeeSite(${site})`,
-    visible: ".c-dock",
-  },
+  outpost: { page: "works", stage: "holding", open: (_, site) => `worksSeeSite(${site})`, visible: ".c-dock" },
   // Opened by its own key, as a player does (L).
   research: {
     page: "works",
@@ -275,10 +260,7 @@ async function prepare(base: string, fixture: Scene["stage"] = "mid"): Promise<{
       throw new Error("Could not stage town orders");
     const square = world.towns[orders.saltby]?.square;
     if (!square) throw new Error("No square for the staged town");
-    return {
-      at: orders.saltby,
-      focus: `worksCountryAt(${square.x + square.w / 2}, ${square.y + square.h / 2})`,
-    };
+    return { at: orders.saltby, focus: `worksCountryAt(${square.x + square.w / 2}, ${square.y + square.h / 2})` };
   }
   return { at: home.id };
 }
