@@ -46,7 +46,7 @@ import type { Need } from "./goal.ts";
 import { bookNames, booksPrint, foldedPrint, plaquePrint, trackPrint } from "./hud.ts";
 import { boardTierWords, ordersPrint, placed, plural, powerPrint } from "./panels.ts";
 import { researchPrint, stripPrint } from "./research.ts";
-import { lockOf, nextUp, nextWords, researchOpen, studiable, takeable, tierOpen } from "./standing.ts";
+import { gives, lockOf, nextUp, nextWords, researchOpen, studiable, takeable, tierOpen } from "./standing.ts";
 import { tierPrint } from "./tier.ts";
 import { shortRow } from "./views.ts";
 
@@ -503,6 +503,16 @@ describe("the tier's screen", () => {
       title: "Every project is done",
       line: "More tiers are coming.",
     });
+  });
+
+  test("the drawing board still opens the clock after a larger plan chest, with no smaller blueprint offer", () => {
+    const y = yardAt(3);
+    y.done = y.done.filter((g) => g !== goal("drawing"));
+    reopen(y);
+    expect(gives(goal("drawing")).map((u) => u.is)).toContain("blueprints");
+    y.done = [...y.done, goal("planchest")];
+    reopen(y);
+    expect(gives(goal("drawing")).map((u) => u.is)).toEqual(["underclock"]);
   });
 
   test("a goal that waits on another is locked, and says what is left as a count; one open or done is not", () => {
