@@ -126,16 +126,18 @@ export const measureAgain = (): void => {
 /**
  * After a frame is drawn, the page laid out by the browser: what covers the map read again once, where the
  * last rung changed it (`tellRung`), or what was measured last moved what stands by it (`measureAgain`);
- * else, where what covers the map changed (`coversChanged`: the rung, the country's bar come or grown,
- * the key folded), the feed placed clear of it again (`ui/feed-place.ts`): never left where it was put
- * before the bar was laid out.
+ * and with that, or where what covers the map changed (`coversChanged`: the rung, the country's bar come or
+ * grown, the key folded), the feed placed clear of it again (`ui/feed-place.ts`): never left where it was put
+ * before the bar was laid out, nor where the map had it once the tools are back.
  */
 export function measureRung(): void {
   const covers = coversChanged();
-  if (remeasure.due) {
-    remeasure.due = false;
-    rungHooks.changed();
-  } else if (covers) placeFeed();
+  const due = remeasure.due;
+  remeasure.due = false;
+  if (due) rungHooks.changed();
+  // The feed too, whatever moved: a note said on the map (a gate taken) is placed again clear of the tools once the
+  // view steps back in to the yard, not left behind them where the map had it.
+  if (due || covers) placeFeed();
 }
 
 /** Room kept between the bar and what it keeps clear of, in the page's pixels. */
