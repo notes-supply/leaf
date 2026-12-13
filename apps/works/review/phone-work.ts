@@ -36,8 +36,21 @@ export async function buildAndClock(j: Journey): Promise<void> {
   const half = await j.point(centre("document.querySelector('.clk-rail .half')"));
   await j.input("tap", half.x, half.y);
   await j.until("the clock change was applied", button("Undo: Change"));
-  await j.until("Mill running at half speed", 'document.querySelector(".clk-slide")?.ariaValueText === "50%"');
+  const halfSpeed = 'document.querySelector(".clk-slide")?.ariaValueText === "50%"';
+  await j.until("Mill running at half speed", halfSpeed);
   await j.picture("phone-clock");
+  // Return to the machine, then tap Clock twice. The second press used to
+  // move the slider at 360 px and press 100% at 412 px.
+  const back = 'document.querySelector(".k-info-back")';
+  await thumbButton(j, "Back", back);
+  await j.press("Back", back);
+  await thumbButton(j, "Clock", clock);
+  const again = await j.point(centre(clock));
+  await j.input("tap", again.x, again.y);
+  await j.until("Clock reopened at half speed", halfSpeed);
+  await j.input("tap", again.x, again.y);
+  await j.picture("phone-clock-again");
+  if (!(await j.read(halfSpeed))) j.fail("A second tap on Clock changed the Mill's speed");
   const close = button("Close", ".k-info button");
   await thumbButton(j, "Close", close);
   await j.press("Close", close);

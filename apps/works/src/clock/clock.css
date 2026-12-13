@@ -310,6 +310,14 @@
  * sheet itself, not in a well, whose edges would take the width a thing's name needs.
  */
 @media (max-width: 659px), (max-height: 500px) {
+  /* With no recipe fields the slider or reset can open where the thumb
+     pressed Clock. Put the readout there and the controls at the foot. */
+  .k-info.sheet .clk-rows:not(:has(.clk-match)) > .clk-rule ~ * {
+    order: -2;
+  }
+  .k-info.sheet .clk-rows:not(:has(.clk-match)) > .clk-rule {
+    order: -1;
+  }
   .clk-field {
     min-height: 40px;
   }
