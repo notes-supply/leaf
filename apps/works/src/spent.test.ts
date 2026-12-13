@@ -75,7 +75,6 @@ test("only counted gaps charge their opening view, even across a window boundary
   tally.frame(400, false, true, w);
   tally.frame(500, true, true, w);
   w.begin(500);
-  w.wide = true;
   w.view(0.5, 6, 0, false);
   w.add("standing", 45);
   tally.frame(570, true, null, w);
@@ -85,7 +84,7 @@ test("only counted gaps charge their opening view, even across a window boundary
     zoom: { frames: 1, slow: 1 },
     pan: { frames: 0, slow: 0 },
     still: { frames: 1, slow: 1 },
-    wide: 1,
+    wide: 0,
     kept: 0,
     parts: { "map programs": 1, standing: 1 },
     fenceSamples: 0,

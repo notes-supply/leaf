@@ -1,19 +1,7 @@
 import { expect, test } from "bun:test";
 
 import type { Box } from "./ground-source.ts";
-import { nextAhead, partsIn, readBy, wideParts } from "./made-ground.ts";
-import { PIXEL_CAP } from "./resolution.ts";
-
-test("the wider view covers the walker slightly off centre and bounds spare work on a large screen", () => {
-  const land = { x: 0, y: 0, w: 12000, h: 12000 };
-  const near = { x: 5817, y: 5906, w: 366, h: 188 };
-  const parts = wideParts(near, 7, land);
-  const has = (x: number, y: number) => parts.some((p) => p.x <= x && x < p.x + p.w && p.y <= y && y < p.y + p.h);
-  for (const x of [6000 - 1280, 6000 + 1280])
-    for (const y of [6000 - 654, 6000 + 654 + 64]) expect(has(x, y)).toBe(true);
-  const wide = wideParts(near, 24, land);
-  expect(wide.reduce((sum, p) => sum + p.w * p.h, 0)).toBeLessThanOrEqual(PIXEL_CAP);
-});
+import { nextAhead, partsIn, readBy } from "./made-ground.ts";
 
 const f = Math.fround;
 /** The art pixel the floor's shaders give a frame's pixel `i` along one side (`ART_HERE`), in the card's 32-bit floats. */

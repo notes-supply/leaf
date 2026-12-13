@@ -77,16 +77,7 @@ import { farBend, flatBelt } from "./kinds/tunnel.ts";
 import { DUSK, DUSK_COLOUR, duskAt, lamplight, type Light, type LightLaid, lightMask, SPARK } from "./lamplight.ts";
 import { eachLamp, lampReach, pageLights } from "./lamps.ts";
 import { armsAt, asIf, isOpenAt, type Layout, layout, pylonTop, rowEnd, rowStart } from "./layout.ts";
-import {
-  CLEARS,
-  type GroundOnCard,
-  type Hands,
-  handsNow,
-  letFloorGo,
-  madeFor,
-  MadeGround,
-  plainFloor,
-} from "./made-ground.ts";
+import { CLEARS, type GroundOnCard, type Hands, handsNow, letFloorGo, madeFor, plainFloor } from "./made-ground.ts";
 import { boxCorners, corners, dashes, pixelRing } from "./marks.ts";
 import { neighboursIn, yoursIn } from "./neighbours.ts";
 import { origin } from "./origin.ts";
@@ -719,10 +710,6 @@ export function drawYard(art: Art, now: Moment): boolean {
   }
   g.end();
   lap("card");
-  if (floor instanceof MadeGround && !resolution.resting) {
-    floor.wider(view, S.view.z, hands, aheadUntil(t));
-    lap("wider floor");
-  }
   return true;
 }
 

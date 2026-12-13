@@ -352,10 +352,10 @@ export function pack(col: string): number {
 /** A pixel `floorOf` leaves to the country under it. */
 export const NOTHING = "";
 
-/** The floor of a box, a row at a time, on the page or in the worker preparing a wider view. */
-export function* floorPixels(
+/** The floor of a box, a row at a time, before drawing what stands on it. */
+function* floorPixels(
   img: ImageData,
-  gr: Pick<Ground, "land" | "bounds" | "lane" | "sited">,
+  gr: Ground,
   at: ReturnType<typeof floorOf>,
   b: Box,
   owned: Cleared,

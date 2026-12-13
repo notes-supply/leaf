@@ -6,7 +6,7 @@ const empty = () => ({
   zoom: activity(),
   pan: activity(),
   still: activity(),
-  wide: 0,
+  wide: 0, // Retired worker. Older servers require this count.
   kept: 0,
   parts: {} as Partial<Record<WorksPart, number>>,
   fenceSamples: 0,
@@ -24,7 +24,6 @@ export class WorksWindow {
   #y = 0;
   #activity: "zoom" | "pan" | "still" = "still";
   start = 0;
-  wide = false;
   kept = false;
 
   #paths: DrawingPaths;
@@ -40,7 +39,7 @@ export class WorksWindow {
 
   begin(at: number): void {
     this.start = at;
-    this.wide = this.kept = false;
+    this.kept = false;
     this.#elapsed = 0;
     for (const part of WORKS_PARTS) this.#ms[part] = 0;
   }
@@ -64,7 +63,6 @@ export class WorksWindow {
     const mode = t[this.#activity];
     t.px = this.#px;
     mode.frames++;
-    if (this.wide) t.wide++;
     if (this.kept) t.kept++;
     if (!slow) return;
     mode.slow++;
