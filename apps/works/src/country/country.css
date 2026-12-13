@@ -202,6 +202,21 @@ body.on-map.c-picking #power * {
 }
 
 @media (max-width: 760px) {
+  /* The selected place has its own actions. Its sheet and the map's
+     shortcuts can otherwise fill the entire height between them. */
+  body.on-map.carded:not(.c-picking) .c-status {
+    display: none;
+  }
+  /* The picker puts the purse and power away. Leave the map the whole space
+     between the instruction and the card, even on a short phone. */
+  body.c-picking .c-status {
+    top: calc(var(--top) + var(--u) * 4);
+    left: calc(var(--u) * 4);
+  }
+  body.c-picking .c-said {
+    flex: 1;
+    min-width: 0;
+  }
   .c-dock {
     top: auto;
     right: 0;

@@ -10,6 +10,8 @@ import { countryRests, mapFar, natural, ZOOM } from "../src/zoom.ts";
 import { placeHome, serve, stage } from "./stage.ts";
 
 const frame = 'document.querySelector("iframe.door-frame")';
+const phone = Number(process.env.LEAF_JOURNEY_PHONE);
+const viewport = phone ? (phone === 360 ? "360x800" : "412x915") : "1920x1080";
 async function enter(j: Journey): Promise<void> {
   await j.press("Into town");
   await Bun.sleep(500);
@@ -207,13 +209,42 @@ async function post(j: Journey): Promise<void> {
   await map(j, true);
 }
 
-async function find(j: Journey): Promise<void> {
+async function picker(j: Journey): Promise<void> {
   await j.press("tier", 'document.querySelector("button[data-book=tier]")');
   await Bun.sleep(350);
   await j.press("Find an outpost");
   await j.until("gate map", `win.worksPicking?.().open && ${scale}<=0.375`);
-  // The card is reachable from the gate itself, including on pages without the sign probe.
   await Bun.sleep(1100);
+}
+
+/** The first tap must select the sign that was under the finger when it went down. */
+async function tapGate(j: Journey): Promise<void> {
+  await picker(j);
+  const sign = 'win.worksPicking().signs.find(s => s.name === "Green Field")';
+  await j.until("Green Field sign", sign);
+  const at = await j.point(sign);
+  await j.picture("phone-picker");
+  const touches = 'win.performance.getEntriesByName("yard-touch").length';
+  const before = Number(await j.read(touches));
+  await j.input("tap", at.x, at.y);
+  await j.until(
+    "Take at the gate tapped",
+    `${touches} === ${before + 1} && win.worksPicking().shown === "Green Field" && ${take}?.innerText.startsWith("Take") && ${centre(take)}`,
+  );
+  await j.picture("phone-gate");
+}
+
+async function phoneMap(j: Journey): Promise<void> {
+  await j.input("phone", 360, 800);
+  await tapGate(j);
+  await j.press("Back", button("Back", ".c-status button"));
+  await j.until("gate map closed", "!win.worksPicking().open");
+  await j.input("size", 1920, 1080);
+}
+
+async function find(j: Journey): Promise<void> {
+  await picker(j);
+  // The card is reachable from the gate itself, including on pages without the sign probe.
   const start = await j.point(gate);
   const hover = (x: number, y: number) => j.input("hoverAt", `({x:${Math.round(x)},y:${Math.round(y)}})`);
   await hover(start.x, start.y);
@@ -231,6 +262,10 @@ async function find(j: Journey): Promise<void> {
     ))
   )
     throw Error("Lost the selected gate card on the way to Take");
+  await takeGate(j, end);
+}
+
+async function takeGate(j: Journey, end: { x: number; y: number }): Promise<void> {
   await j.input("tap", end.x, end.y);
   const since = 'win.performance.getEntriesByName("gate-taken").at(-1)?.startTime';
   await j.until("gate taken", since);
@@ -248,7 +283,7 @@ async function switchYard(j: Journey, label: "Build here" | "Build at home"): Pr
   const old = await j.point(box);
   // Move from the point on the map across to the button before pressing it.
   const to = await j.point(centre(button(label, dock)));
-  await j.input("hoverAt", `({x:${to.x},y:${to.y}})`);
+  if (!phone) await j.input("hoverAt", `({x:${to.x},y:${to.y}})`);
   await j.press(label, button(label, dock));
   await j.until("yard changed", `${box}.x !== ${old.x} || ${box}.y !== ${old.y}`);
   const visible = `(({x,y,w,h})=>{
@@ -278,6 +313,17 @@ async function ride(j: Journey): Promise<void> {
 
 export async function visit(j: Journey): Promise<void> {
   await j.rows([["Enter the Works through Town", () => enter(j)]]);
+  if (phone && !process.env.LEAF_JOURNEY_HOME) {
+    await j.rows([
+      ["Tap Green Field on the phone map", () => tapGate(j)],
+      ["Take it and reach Build here", async () => takeGate(j, await j.point(centre(take)))],
+      ["Build here", () => switchYard(j, "Build here")],
+      ["Build at home", () => switchYard(j, "Build at home")],
+      ["Close the card", () => j.press("Close", button("Close", ".c-dock button"))],
+      ["Back to town by touch", () => leave(j)],
+    ]);
+    return;
+  }
   if (!process.env.LEAF_JOURNEY_HOME)
     await j.rows([
       ["Place a belt, open its card and remove it", () => belt(j)],
@@ -298,6 +344,7 @@ export async function visit(j: Journey): Promise<void> {
       ],
       ["Ride the post from Guild Town to Saltby and match the seal", () => post(j)],
       ["Back to the yard", () => returnToYard(j)],
+      ["First touch on a phone gate", () => phoneMap(j)],
       ["Move from a gate to its card and take it", () => find(j)],
       ["Build here", () => switchYard(j, "Build here")],
       ["Close the card", () => j.press("Close", button("Close", ".c-dock button"))],
@@ -333,6 +380,10 @@ if (import.meta.main) {
       init,
       `{
       const request = window.fetch;
+      window.addEventListener("pointerdown", (e) => {
+        if (e.isTrusted && e.pointerType === "touch" && e.target.id === "words")
+          performance.mark("yard-touch");
+      }, true);
       window.fetch = async (...args) => {
         const reply = await request(...args);
         const path = new URL(reply.url).pathname;
@@ -345,7 +396,7 @@ if (import.meta.main) {
     const output = process.env.LEAF_JOURNEY_PICTURES ?? site;
     const args =
       engine === "firefox"
-        ? [join(import.meta.dir, "real-firefox.ts"), url, "drive-home", "1920x1080", "1", output]
+        ? [join(import.meta.dir, "real-firefox.ts"), url, "drive-home", viewport, "1", output]
         : ["packages/kit/tools/drive.ts", url, output, import.meta.path];
     const child = Bun.spawn([process.execPath, ...args], {
       stdout: "inherit",
@@ -355,7 +406,8 @@ if (import.meta.main) {
         LEAF_JOURNEY: "1",
         DRIVE_PACED: "1",
         DRIVE_INIT: init,
-        DRIVE_SIZE: "1920x1080",
+        DRIVE_SIZE: viewport,
+        DRIVE_DPR: phone ? "2" : "1",
         PATH: `${process.env.HOME}/.cache/sequoia-rig/sway-local/bin:${process.env.PATH}`,
         ...(process.env.GITHUB_ACTIONS ? { DRIVE_ANGLE: "swiftshader" } : {}),
       },

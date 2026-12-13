@@ -16,7 +16,10 @@ def main():
     parser.add_argument("--ref", help="build the game at this revision and use today's journey")
     parser.add_argument("--browser", choices=["chromium", "firefox", "both"], default="both")
     parser.add_argument("--home", action="store_true", help="just enter and leave through the Town door")
+    parser.add_argument("--phone", choices=["360", "412"], help="play by touch in a portrait window of this width")
     args = parser.parse_args()
+    if args.phone:
+        os.environ["LEAF_JOURNEY_PHONE"] = args.phone
     if args.home:
         os.environ["LEAF_JOURNEY_HOME"] = "1"
     if not os.environ.get("GITHUB_ACTIONS") and not os.environ.get("LEAF_JOURNEY_BATCH"):
