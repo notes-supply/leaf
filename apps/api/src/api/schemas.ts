@@ -279,6 +279,7 @@ export const TownsShown = Schema.Struct({
           yours: Goods,
           cap: Goods,
           pay: Schema.Int,
+          anyone: Schema.Boolean,
         }),
       ),
       next: Schema.NullOr(Goods),

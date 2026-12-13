@@ -4,11 +4,12 @@ import { LIVE_PATH, livePath, PAGE_ERRORS_PATH, playerId } from "@sequoia-leaf/c
 import type { FrameReport } from "@sequoia-leaf/core/page-errors.ts";
 import { readView as readYardView } from "@sequoia-leaf/factory";
 import { near } from "@sequoia-leaf/factory/test/near.ts";
-import { Effect } from "effect";
+import { Effect, FileSystem } from "effect";
 
 import type { Settings } from "../src/config.ts";
 import { scheduledSync } from "../src/jobs.ts";
 import { background, Tripwire } from "../src/memory.ts";
+import { containerSample } from "../src/metrics.ts";
 import { LiveClient } from "./live-client.ts";
 import { asPage, fakeBackend, type Fetcher, type LogLine, rejection, sample, sessionOf, testLeaf } from "./support.ts";
 
@@ -86,41 +87,13 @@ describe("requests", () => {
     expect(JSON.stringify(report)).not.toContain("private");
   });
 
-  it("logs the surge before one collection and rearms only below 512 MiB", async () => {
+  it("reports a surge and never collects by hand", async () => {
     const mb = 1024 * 1024;
     const memory = new Tripwire(700 * mb);
     const { leaf } = start(0, {}, "Warn", memory);
-    const after = { rss: 600 * mb, heapUsed: 80 * mb, external: 12 * mb, committed: 110 * mb };
-    const order: string[] = [];
-    const collect = () => {
-      order.push(String(logged.at(-1)?.message));
-      return { after, pauseMs: 10 };
-    };
-    const read = (n: number) => memory.check(n * mb, collect);
-    await leaf.run(read(768));
-    expect(order).toEqual(["memory_surge"]);
-    expect(logged.at(-1)?.message).toBe("memory_collected");
-    expect(logged.at(-1)?.annotations).toMatchObject({
-      before: {
-        rss: 768 * mb,
-        heapUsed: expect.any(Number),
-        external: expect.any(Number),
-        committed: expect.any(Number),
-      },
-      after,
-      pauseMs: 10,
-    });
-    await leaf.run(Effect.forEach([601, 590, 591, 800, 512, 820], read));
-    expect(lines("memory_surge").map((line) => line.annotations.rss)).toEqual(
-      [768, 601, 591, 800, 820].map((n) => n * mb),
-    );
-    const next = lines("memory_surge")[1]?.annotations;
-    expect(next?.commitGrowth).toBe(Number(next?.committed) - after.committed);
-    expect(order).toHaveLength(1);
-    expect(lines("memory_collected")).toHaveLength(1);
-    await leaf.run(Effect.forEach([511, 768], read));
-    expect(order).toEqual(["memory_surge", "memory_surge"]);
-    expect(lines("memory_collected")).toHaveLength(2);
+    await leaf.run(Effect.forEach([768, 601, 590, 591, 800, 512, 820], (n) => memory.check(n * mb)));
+    expect(lines("memory_surge").map((line) => line.annotations.rss)).toEqual([768, 800, 820].map((n) => n * mb));
+    expect(lines("memory_collected")).toHaveLength(0);
   });
 
   it("follows a rising run until it stops and catches gradual growth near the limit", () => {
@@ -543,6 +516,36 @@ describe("pages' reports of their frames", () => {
 });
 
 describe("the metrics listener", () => {
+  it("reports the whole container and omits unavailable or unlimited readings", async () => {
+    const { leaf } = start();
+    const readings = await leaf.run(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const fs = yield* FileSystem.FileSystem;
+          const root = yield* fs.makeTempDirectoryScoped();
+          const sampleMemory = containerSample(root);
+          const absent = yield* sampleMemory;
+          yield* fs.writeFileString(root + "/memory.current", "2048\n");
+          yield* fs.writeFileString(root + "/memory.max", "max\n");
+          const unlimited = yield* sampleMemory;
+          yield* fs.writeFileString(root + "/memory.max", "8192\n");
+          yield* fs.writeFileString(root + "/memory.peak", "4096\n");
+          const capped = yield* sampleMemory;
+          return [absent, unlimited, capped];
+        }),
+      ),
+    );
+    expect(readings).toEqual([
+      undefined,
+      { current: 2048, peak: undefined, limit: undefined },
+      { current: 2048, peak: 4096, limit: 8192 },
+    ]);
+    const text = await leaf.metrics();
+    expect(sample(text, "leaf_container_memory_current_bytes")).toBe(2048);
+    expect(sample(text, "leaf_container_memory_peak_bytes")).toBe(4096);
+    expect(sample(text, "leaf_container_memory_limit_bytes")).toBe(8192);
+  });
+
   it("serves /metrics on a port of its own, and nothing else there", async () => {
     const port = freePort();
     const { leaf, app } = start(0, { metrics: { hostname: "127.0.0.1", port } });

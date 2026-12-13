@@ -28,6 +28,7 @@ import { TOWN_BUILDS, TOWN_ORDERS } from "./content/towns.ts";
 import { tally, untally } from "./counted.ts";
 import { first, ORDER, ringSize, type Route, shift } from "./kinds/rings.ts";
 import { arrivalOf, deliver, itemTier } from "./orders.ts";
+import { madePerMinute } from "./planner.ts";
 import { ALL_ITEMS, type Item, ITEM_INFO, itemName, itemNamed, loadHolds } from "./tables.ts";
 import { type Counts, counts, earn, type Yard } from "./yard.ts";
 
@@ -364,11 +365,12 @@ export const giversOf = (yards: number): number => Math.max(1, Math.min(Math.rou
 
 /**
  * Order `n` of town `town`, a town of kind `kind`, for a guild whose active yards have reached the tiers `tiers`
- * (`TOWN_ORDERS`): three goods in parts 3 : 2 : 1 of its worth, each one enough members can make to fill it under the
- * cap. The lead good is one at least half the active yards can make (one the town likes, where there is one); the
- * others, ones at least as many yards as it takes members (`giversOf`) can make. Where none of the goods the town would
- * ask for is made widely enough, a lower tier's: every yard makes the first tier's. Its worth by the active yards, its
- * pay by its worth. The same order for the same numbers, every time.
+ * (`TOWN_ORDERS`): three goods, each one enough members can make to fill it under the cap. The lead good is one at least
+ * half the active yards can make (one the town likes, where there is one); the others, ones at least as many yards as it
+ * takes members (`giversOf`) can make. Where none of the goods the town would ask for is made widely enough, a lower
+ * tier's: every yard makes the first tier's. Its size by what the active yards make: each yard's `minutesPerYard` of what
+ * a yard of its tier makes of each good (`madePerMinute`), split among the goods 3 : 2 : 1, and never less than its part of
+ * the least worth. It pays `payPerWorth` for each unit of its worth. The same order for the same numbers, every time.
  */
 export function drawOrder(o: {
   readonly town: number;
@@ -392,14 +394,19 @@ export function drawOrder(o: {
   const lead = order(leads.filter((k) => liked.has(k)))[0] ?? order(leads)[0];
   const rest = order(ASKABLE.filter((k) => k !== lead && made(k, givers)));
   const goods = [...(lead === undefined ? [] : [lead]), ...rest].slice(0, t.parts.length);
-  const worth = Math.min(t.mostWorth, Math.max(t.leastWorth, t.worthPerYard * yards));
   const parts = t.parts.slice(0, goods.length).reduce((a, b) => a + b, 0);
   const want = counts();
+  let worth = 0;
   goods.forEach((k, i) => {
-    const share = ((t.parts[i] ?? 1) / parts) * worth;
-    want[k] = Math.max(t.step, Math.round(share / (ITEM_INFO[k]?.worth ?? 1) / t.step) * t.step);
+    const part = (t.parts[i] ?? 1) / parts;
+    const each = ITEM_INFO[k]?.worth ?? 1;
+    let made = 0;
+    for (const tier of tiers) made += madePerMinute(tier, k) * t.minutesPerYard;
+    const share = Math.max(part * made, (part * t.leastWorth) / each);
+    want[k] = Math.min(t.mostEach, Math.max(t.step, Math.round(share / t.step) * t.step));
+    worth += (want[k] ?? 0) * each;
   });
-  return { want, pay: Math.round(worth * t.payPerWorth), givers };
+  return { want, pay: Math.round(Math.max(worth, t.leastWorth) * t.payPerWorth), givers };
 }
 
 /** The most of each good of an order one member may give, an order of `givers` members: its share of each, rounded up. */
@@ -408,6 +415,17 @@ export function capOf(want: Counts, givers: number): Counts {
   for (const k of ALL_ITEMS) if ((want[k] ?? 0) > 0) cap[k] = Math.ceil((want[k] ?? 0) / Math.max(1, givers));
   return cap;
 }
+
+/** When an order opened at `opened` (ms, Leaf's clock) stops holding each member to their share: `shareHours` on. */
+export const sharedUntil = (opened: number): number => opened + TOWN_ORDERS.shareHours * 60 * 60 * 1000;
+
+/**
+ * The most of each good one member may give an order of `givers` members opened at `opened`, at `now` (ms): their share
+ * (`capOf`) while it is young; once `sharedUntil`, all it wants, so any member may give whatever is still wanted and one
+ * member can finish it.
+ */
+export const capAt = (want: Counts, givers: number, opened: number, now: number): Counts =>
+  capOf(want, now >= sharedUntil(opened) ? 1 : givers);
 
 /** How much of a member's gift to an order counts toward their share: of each good it wants, no more than `cap` (`capOf`). */
 export function countedOf(want: Counts, cap: Counts, gave: Counts): number {

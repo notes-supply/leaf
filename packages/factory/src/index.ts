@@ -138,6 +138,7 @@ export {
   BUILT_MOST,
   buildsOfKind,
   townBuilds,
+  capAt,
   capOf,
   countedOf,
   mostShareOf,
@@ -149,6 +150,7 @@ export {
   giversOf,
   type Gift,
   NO_TOWNS,
+  sharedUntil,
   TOWN_ROUTES,
   type TownOrder,
   type Towns,
@@ -159,6 +161,7 @@ export {
   wayTo,
 } from "./towns.ts";
 export { TOWN_BUILDS, TOWN_ORDERS } from "./content/towns.ts";
+export { madePerMinute } from "./planner.ts";
 export { tally, untally } from "./counted.ts";
 export { type KeptBlueprint, type KeptPrint } from "./prints.ts";
 export {

@@ -252,16 +252,21 @@ const guildOf = (...at: (readonly [tier: number, n: number])[]): number[] =>
   at.flatMap(([t, n]) => Array<number>(n).fill(t));
 
 describe("drawing an order", () => {
-  it("asks three goods the guild can make, one the town likes leading, in parts of 3 : 2 : 1 of its worth, whole tens; the same every time", () => {
+  it("asks three goods the guild can make, one the town likes leading, each its part of 20 minutes of what the yards make, whole tens; the same every time", () => {
     const tiers = guildOf([5, 20]);
     const drawn = F.drawOrder({ town: 1, kind: "harbour", n: 1, tiers });
     const goods = F.ALL_ITEMS.filter((k) => (drawn.want[k] ?? 0) > 0);
     expect(goods.length).toBe(3);
     expect(goods.some((k) => ["glass", "pot", "oil", "pipe"].includes(F.itemName(k)))).toBe(true);
     expect(goods.every((k) => (drawn.want[k] ?? 0) % F.TOWN_ORDERS.step === 0)).toBe(true);
+    // The lead good (3 of 6 parts): 20 yards of tier 5, 20 minutes each, of what a yard of tier 5 makes of it.
+    const lead = goods.find((k) => ["glass", "pot", "oil", "pipe"].includes(F.itemName(k)));
+    if (lead === undefined) throw new Error("no liked good");
+    const made = 20 * F.TOWN_ORDERS.minutesPerYard * F.madePerMinute(5, lead);
+    const least = (F.TOWN_ORDERS.leastWorth / (F.ITEM_INFO[lead]?.worth ?? 1)) * (3 / 6);
+    expect(Math.abs((drawn.want[lead] ?? 0) - Math.max(made / 2, least))).toBeLessThanOrEqual(F.TOWN_ORDERS.step / 2);
     const worth = goods.reduce((n, k) => n + (drawn.want[k] ?? 0) * (F.ITEM_INFO[k]?.worth ?? 0), 0);
-    expect(Math.abs(worth - 20 * F.TOWN_ORDERS.worthPerYard)).toBeLessThan(0.05 * worth);
-    expect([drawn.pay, drawn.givers]).toEqual([20 * F.TOWN_ORDERS.worthPerYard * F.TOWN_ORDERS.payPerWorth, 4]);
+    expect([drawn.pay, drawn.givers]).toEqual([Math.round(worth * F.TOWN_ORDERS.payPerWorth), 4]);
     expect(F.drawOrder({ town: 1, kind: "harbour", n: 1, tiers })).toEqual(drawn);
     expect(F.drawOrder({ town: 1, kind: "harbour", n: 2, tiers })).not.toEqual(drawn);
   });
@@ -288,29 +293,36 @@ describe("drawing an order", () => {
           const o = F.drawOrder({ town, kind, n, tiers });
           const cap = F.capOf(o.want, o.givers);
           expect(o.givers).toBe(Math.min(4, yards));
-          // Asked in tenths: the lead good is the one asked most of its worth (3 of 6 parts).
           const goods = F.ALL_ITEMS.filter((k) => (o.want[k] ?? 0) > 0);
-          const lead = goods.toSorted(
-            (a, b) => (o.want[b] ?? 0) * (F.ITEM_INFO[b]?.worth ?? 0) - (o.want[a] ?? 0) * (F.ITEM_INFO[a]?.worth ?? 0),
-          )[0];
           expect(goods.length).toBe(3);
-          for (const k of goods) {
-            const makers = able.length === 0 ? 1 : F.yardsMaking(able, k);
+          const makers = goods.map((k) => (able.length === 0 ? 1 : F.yardsMaking(able, k)));
+          goods.forEach((k, i) => {
             // Enough members make it to give all it wants, each no more than the cap.
-            expect(Math.min(makers, o.givers) * (cap[k] ?? 0)).toBeGreaterThanOrEqual(o.want[k] ?? 0);
-            if (k === lead) expect(makers).toBeGreaterThanOrEqual(Math.min(yards, Math.ceil(yards / 2)));
-          }
+            expect(Math.min(makers[i] ?? 0, o.givers) * (cap[k] ?? 0)).toBeGreaterThanOrEqual(o.want[k] ?? 0);
+          });
+          // The lead good: one half the active yards make.
+          expect(Math.max(...makers)).toBeGreaterThanOrEqual(Math.min(yards, Math.ceil(yards / 2)));
         }
     }
   });
 
-  it("is sized by the active yards, between its least and most worth", () => {
-    expect(F.drawOrder({ town: 1, kind: "open", n: 1, tiers: guildOf([2, 1]) }).pay).toBe(
-      F.TOWN_ORDERS.leastWorth * F.TOWN_ORDERS.payPerWorth,
-    );
-    expect(F.drawOrder({ town: 0, kind: "capital", n: 1, tiers: guildOf([9, 5_000]) }).pay).toBe(
-      F.TOWN_ORDERS.mostWorth * F.TOWN_ORDERS.payPerWorth,
-    );
+  it("is sized by what the active yards make: never below its least worth, larger with more yards and later tiers", () => {
+    const pay = (tiers: number[], n = 1) => F.drawOrder({ town: 0, kind: "capital", n, tiers }).pay;
+    const least = F.TOWN_ORDERS.leastWorth * F.TOWN_ORDERS.payPerWorth;
+    for (const tiers of [guildOf([2, 1]), guildOf([3, 1]), []]) {
+      expect(pay(tiers)).toBeGreaterThanOrEqual(least);
+      expect(pay(tiers)).toBeLessThan(1.1 * least);
+    }
+    for (let n = 1; n <= 6; n++) {
+      expect(pay(guildOf([7, 8]), n)).toBeGreaterThan(pay(guildOf([7, 2]), n));
+      expect(pay(guildOf([9, 4]), n)).toBeGreaterThan(pay(guildOf([5, 4]), n));
+    }
+    // The study's guess at Guild Town's active yards (MASSIVE.md section 5): far past the 4,000 Coins of the worth rule.
+    const guild = guildOf([1, 1], [2, 1], [3, 2], [4, 5], [5, 4], [6, 3], [8, 1], [9, 3]);
+    expect(pay(guild)).toBeGreaterThan(5 * 4_000);
+    // However large the guild, each good stays within what a yard reads.
+    const huge = F.drawOrder({ town: 0, kind: "capital", n: 1, tiers: guildOf([10, 100_000]) });
+    expect(Math.max(...huge.want)).toBeLessThanOrEqual(F.TOWN_ORDERS.mostEach);
   });
 });
 
@@ -318,6 +330,16 @@ describe("a member's share of an order", () => {
   const order = (goods: Record<string, number>): F.Counts => F.untally(goods, 1e9);
   const want = order({ ingot: 390, gear: 350, hamper: 230 });
   const cap = F.capOf(want, 4);
+
+  it("is the cap for the order's first six hours; after that any member may give all it wants, so one member fills it", () => {
+    const opened = Date.UTC(2026, 11, 13, 9);
+    const hour = 60 * 60 * 1000;
+    expect(F.sharedUntil(opened)).toBe(opened + F.TOWN_ORDERS.shareHours * hour);
+    expect(F.capAt(want, 4, opened, opened)).toEqual(cap);
+    expect(F.capAt(want, 4, opened, opened + 6 * hour - 1)).toEqual(cap);
+    expect(F.capAt(want, 4, opened, opened + 6 * hour)).toEqual(want);
+    expect(F.countedOf(want, F.capAt(want, 4, opened, opened + 7 * hour), want)).toBe(970);
+  });
 
   it("counts each good the order wants up to the cap, and nothing it does not want", () => {
     expect(F.countedOf(want, cap, order({ ingot: 120, gear: 10, plank: 500 }))).toBe(98 + 10);

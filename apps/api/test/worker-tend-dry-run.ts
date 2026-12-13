@@ -22,6 +22,7 @@ import homes from "../migrations/0059_world_homes.ts";
 import orders from "../migrations/0065_town_orders.ts";
 import townBuilt from "../migrations/0072_town_built.ts";
 import worldOutposts from "../migrations/0073_world_outposts.ts";
+import ordersSized from "../migrations/0074_town_orders_sized.ts";
 import { CATCHUP_PACE, fitsHomeSlice, ownYards } from "../src/play/catching.ts";
 import { Coins } from "../src/play/coins.ts";
 import { yardEncoder } from "../src/play/copy.ts";
@@ -538,6 +539,7 @@ function replay(
       yield* homes;
       yield* orders;
       yield* townBuilt;
+      yield* ordersSized;
       // Outposts held, read as each yard is told its roads between gates (`WorldClaims.towns`): none on a lone home.
       yield* worldOutposts;
       for (const [table, rows] of Object.entries(tables)) {

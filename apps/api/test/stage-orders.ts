@@ -3,6 +3,7 @@
  * past tier 2's commission (the asker's and the neighbours') sends a loading dock to Saltby with sixteen carts already spread along the road, three
  * neighbours have given toward Saltby's order (two their whole share, one half of it), and the asker has a second dock
  * whose cart carries stone, which no order asks for and sells for half. Answers Saltby's place and that dock's tile.
+ * With `{ "anyone": true }`, Saltby's order opened seven hours ago, so it is open to all (`F.capAt`).
  */
 import type { PlayerId } from "@sequoia-leaf/core";
 import * as F from "@sequoia-leaf/factory";
@@ -31,7 +32,7 @@ function dockTile(y: F.Yard, not: readonly number[] = []): number {
   return -1;
 }
 
-export const stageOrders = (asker: PlayerId) =>
+export const stageOrders = (asker: PlayerId, ops: readonly unknown[] = []) =>
   Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient;
     const store = yield* PlayStore;
@@ -41,9 +42,17 @@ export const stageOrders = (asker: PlayerId) =>
     const now = yield* Clock.currentTimeMillis;
     const saltby = world?.towns.findIndex((t) => t.name === "Saltby") ?? -1;
     if (world === undefined || saltby < 0) return { is: "no_saltby" };
-    const told = yield* orders.told(now);
+    const anyone = ops.some((op) => typeof op === "object" && op !== null && Reflect.get(op, "anyone") === true);
+    const first = yield* orders.told(now);
+    if (anyone && first[saltby])
+      yield* sql`
+        UPDATE town_orders SET posted_at = ${now - 7 * 60 * 60 * 1000} WHERE town = ${saltby} AND n = ${first[saltby].n}
+      `;
+    const told = anyone ? yield* orders.told(now) : first;
     const order = told[saltby];
     if (order === null || order === undefined) return { is: "no_order" };
+    // Each member's share, as before the order opened to all.
+    const shares = (first[saltby] ?? order).cap;
     let stone: { x: number; y: number } | null = null;
     const held = yield* claims.all;
     for (const [k, c] of held.entries()) {
@@ -55,7 +64,7 @@ export const stageOrders = (asker: PlayerId) =>
       if (c.playerId !== asker && k < 4) {
         const share = k < 2 ? 1 : 0.5;
         const gave = Object.fromEntries(
-          Object.entries(order.cap).map(([name, n]) => [name, Math.floor(Number(n) * share)]),
+          Object.entries(shares).map(([name, n]) => [name, Math.floor(Number(n) * share)]),
         );
         const counted = Object.values(gave).reduce((a, b) => a + b, 0);
         yield* sql`

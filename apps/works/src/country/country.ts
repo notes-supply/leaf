@@ -113,7 +113,7 @@ function townRows(
   const { homes, order } = town;
   const last = el("div", "c-pair", {}, stat("Homes free", `${whole(homes.free)} of ${whole(homes.of)}`), travel);
   if (!order) return [last];
-  const { n, members, filled, goods, pay, share, next } = order;
+  const { n, members, filled, goods, pay, anyone, share, next } = order;
   const progress = el("div", "c-goods");
   for (const g of goods) {
     progress.append(
@@ -135,11 +135,15 @@ function townRows(
       "span",
       "k-label",
       {},
-      share.now === 0
-        ? "If you give all you can"
-        : share.now >= share.most
-          ? "You've given all you can"
-          : `so far up to ${whole(share.now)}`,
+      anyone
+        ? share.now === 0
+          ? "Open to all"
+          : `Open to all · so far up to ${whole(share.now)}`
+        : share.now === 0
+          ? "If you give all you can"
+          : share.now >= share.most
+            ? "You've given all you can"
+            : `so far up to ${whole(share.now)}`,
     ),
   );
   const rows = [
