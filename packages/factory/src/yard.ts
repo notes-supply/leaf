@@ -84,6 +84,29 @@ export interface Holders {
   carry: Uint32Array;
 }
 
+/**
+ * What a box does each window of `DESIGN_WINDOW` working ticks, as its design measured it (`boxes.ts`): its draw in
+ * thousandths; each thing it takes in, how many, and how many it holds at most; each thing it gives out, how many, how
+ * many it holds made at most, and the way out it leaves by. Short lists, read every tick.
+ */
+export interface Pace {
+  readonly draw: number;
+  readonly ins: Uint8Array;
+  readonly inEach: Float64Array;
+  readonly inMost: Float64Array;
+  readonly outs: Uint8Array;
+  readonly outEach: Float64Array;
+  readonly outMost: Float64Array;
+  readonly ports: Uint8Array;
+}
+
+/** A box as it stands: its design's number, the pace it runs at (none where its player keeps no such design), and how many of each thing it gives out it has made that wait to leave, in its outs' order. */
+export interface BoxRun {
+  readonly design: number;
+  readonly pace: Pace | null;
+  readonly made: Float64Array;
+}
+
 /** What is under the ground in each tunnel, a row for each way-in mouth: a thing and its progress for each tile passed under. */
 export interface Tunnels {
   size: number;
@@ -317,6 +340,8 @@ export interface Yard {
   holders: Holders;
   /** Each splitter's shares, by its tile (`shares.ts`); none for a splitter that sends its things in turn. */
   readonly shares: Map<number, Shares>;
+  /** Each box, by its own tile (`kinds/box.ts`): the design it does and what it has made that waits to leave. */
+  readonly boxes: Map<number, BoxRun>;
   tunnels: Tunnels;
   /** Which tiles power reaches, 1 for each, while `powered`; worked out again when next read after a change. */
   readonly lit: Uint8Array;
@@ -766,6 +791,7 @@ function clearTile(y: Yard, i: number): void {
   y.free[i] = 0;
   y.span[i] = 0;
   y.shares.delete(i);
+  y.boxes.delete(i);
 }
 
 /** Sets a splitter's ways in; with none left, its next way in goes from `turn` too (`kinds/splitter.ts`). Who takes from whom changes, so the plumbing is worked out again. */

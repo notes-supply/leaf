@@ -31,7 +31,7 @@ import { here } from "./clock.ts";
 import { chargeOf, keptCharge } from "./clocks.ts";
 import { NODES } from "./content/nodes.ts";
 import { tally, untally } from "./counted.ts";
-import { designsRead, keptDesign } from "./designs.ts";
+import { designsRead, freshenInUse, keptDesign } from "./designs.ts";
 import { historyOf, keptEntry } from "./history.ts";
 import { boardBackOf, keptBoardBack, keptOrder, standing } from "./keptboard.ts";
 import {
@@ -254,9 +254,15 @@ export const QUEUED = 30;
  * is kept as before. The newest version this Leaf writes and reads.
  */
 export const DESIGNS = 31;
+/**
+ * 32: a player with a box standing (`boxes.ts`) in the home or an outpost, kept as version 31 keeps a state, each box
+ * with its design and what it has made waiting. A Leaf of version 31 knows no box; it leaves this state as a newer
+ * Leaf's. Every other state is kept as before. The newest version this Leaf writes and reads.
+ */
+export const BOXES = 32;
 /** Whether a state is kept as version 27 keeps one: its stores of power in thousandths (`CLOCKED`, `TOWN_BUILT`, `SHARES_KEPT`). */
 const inThousandths = (v: unknown): boolean =>
-  v === CLOCKED || v === TOWN_BUILT || v === SHARES_KEPT || v === QUEUED || v === DESIGNS;
+  v === CLOCKED || v === TOWN_BUILT || v === SHARES_KEPT || v === QUEUED || v === DESIGNS || v === BOXES;
 /** The highest grade a Leaf of version 12 builds: a yard keeping one past it is kept as `FOURTH`. */
 const GRADE_AT_12 = 3;
 /** 10: a kind past 15 kept anywhere. It still reads; nothing keeps a yard as it now. */
@@ -317,23 +323,26 @@ export interface Keep {
  */
 export function encode(y: Yard, keep: Keep = {}): string {
   const pieces = keptPieces(y);
-  const designed = y.designsMade > 0;
+  const boxed = y.boxes.size > 0 || y.outposts.some((o) => o.boxes.size > 0);
+  const designed = boxed || y.designsMade > 0;
   const queued = designed || keepsQueue(y) || y.outposts.some(keepsQueue);
   const shared = queued || needsShares(y);
   const built = y.built.length > 0;
   const clocked = shared || built || needsClocks(y);
   const rec = record(y, keep, pieces, clocked);
-  const v = designed
-    ? DESIGNS
-    : queued
-      ? QUEUED
-      : shared
-        ? SHARES_KEPT
-        : built
-          ? TOWN_BUILT
-          : clocked
-            ? CLOCKED
-            : versionFor(y, rec, pieces);
+  const v = boxed
+    ? BOXES
+    : designed
+      ? DESIGNS
+      : queued
+        ? QUEUED
+        : shared
+          ? SHARES_KEPT
+          : built
+            ? TOWN_BUILT
+            : clocked
+              ? CLOCKED
+              : versionFor(y, rec, pieces);
   return JSON.stringify({ v, ...rec });
 }
 
@@ -562,6 +571,7 @@ function firstPiece(v: unknown): KeptPiece | null {
 
 /** The versions this one reads as its own. */
 const READS: ReadonlySet<unknown> = new Set([
+  BOXES,
   DESIGNS,
   QUEUED,
   SHARES_KEPT,
@@ -788,8 +798,10 @@ export function vouch(
     if (p !== null && !y.plots.includes(p)) y.plots.push(p);
   }
 
-  // The redwoods it felled and its clearing, before its pieces stand where they stood.
+  // The redwoods it felled and its clearing, before its pieces stand where they stood; and the player's designs, which
+  // its boxes do, each measured again where the rules have changed since it was (`designs.ts`).
   landOnto(y, raw, on);
+  Object.assign(y, designsRead(raw.designs, raw.designsMade));
   earn(y, stand(y, pieces, studied, ungraded, preTransport));
   // Its outposts, each on its own land, before its board is filled and its history read (`OUTPOSTS`).
   return outpostsOnto(y, raw.outposts, lands, studied, inThousandths(raw.v)) ? finished(y, raw, tick) : null;
@@ -808,8 +820,8 @@ function finished(y: Yard, raw: Rec, tick: number): Yard {
   y.towns = townsRead(raw.towns);
   y.gifts = giftsRead(raw.gifts);
   y.built = builtRead(raw.built);
-  // The player's designs, each measured again where the rules have changed since it was (`designs.ts`).
-  Object.assign(y, designsRead(raw.designs, raw.designsMade));
+  // Each design a box stands of, measured again where it was measured under other rules (`designs.ts`).
+  freshenInUse(y);
   // What Undo would undo, as kept: none for a yard kept before it had any, or under other rules or other lands.
   y.history = historyOf(raw.history, raw.stamp, y);
   y.news = [];

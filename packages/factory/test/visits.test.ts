@@ -225,7 +225,37 @@ describe("what a visitor is told", () => {
                 { do: "build", kind: "belt", x: bx + 2, y: bz, dir: 0 },
                 { do: "build", kind: "belt", x: bx + 3, y: bz, dir: 0 },
                 { do: "saveDesign", tiles: [blockAt + 1, blockAt + 2] },
+                { do: "saveDesign", tiles: [blockAt + 1, blockAt + 2] },
               ]
+            : [];
+        // Kept twice, two designs alike. Ten batches on, a box of the first built on the first tile it may stand on;
+        // six more on, swapped to the second; and the first design forgotten, which no box does any more.
+        const [first, second] = y.designs;
+        const boxAt =
+          batch === 26 && first
+            ? y.kind.findIndex(
+                (_k, i) =>
+                  F.refusal(y, F.BOX, i % y.land.w, Math.floor(i / y.land.w), Infinity, 0, { design: first.id }) ===
+                  null,
+              )
+            : -1;
+        const boxedUp =
+          boxAt >= 0 && first
+            ? [
+                {
+                  do: "build",
+                  kind: "box",
+                  x: boxAt % y.land.w,
+                  y: Math.floor(boxAt / y.land.w),
+                  dir: 0,
+                  design: first.id,
+                },
+              ]
+            : [];
+        const [standing] = y.boxes.entries();
+        const swapped =
+          batch === 32 && standing && second
+            ? [{ do: "swapBox", x: standing[0] % y.land.w, y: Math.floor(standing[0] / y.land.w), design: second.id }]
             : [];
         const kept = batch === 36 ? y.designs[0] : undefined;
         const forgot = kept ? [{ do: "forgetDesign", design: kept.id }] : [];
@@ -258,7 +288,7 @@ describe("what a visitor is told", () => {
           ...mouthed.map((c) => Object.assign(c, { tick: clock })),
           // Stamped with Leaf's clock, so the play draws no more for it.
           ...named.map((c) => Object.assign(c, { tick: clock })),
-          ...[...designed, ...forgot].map((c) => Object.assign(c, { tick: clock })),
+          ...[...designed, ...boxedUp, ...swapped, ...forgot].map((c) => Object.assign(c, { tick: clock })),
         ];
         const batched = leafBatch(y, commands, now);
         done += batched.did.length;

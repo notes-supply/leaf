@@ -10,6 +10,7 @@ import { assembler } from "./assembler.ts";
 import { belt } from "./belt.ts";
 import { bench } from "./bench.ts";
 import { boiler } from "./boiler.ts";
+import { box } from "./box.ts";
 import { breaker } from "./breaker.ts";
 import { cartdock } from "./cartdock.ts";
 import { charger } from "./charger.ts";
@@ -70,6 +71,7 @@ export const PAGES: Readonly<Record<KindName, KindPage>> = {
   loading,
   cartdock,
   unpacker,
+  box,
 };
 
 /** Each kind's page module, by the kind's number. */

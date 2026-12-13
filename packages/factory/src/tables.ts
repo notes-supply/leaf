@@ -10,7 +10,7 @@
 import { GROW, type GrowInfo } from "./content/grow.ts";
 import { DEPOT_SHARES, ITEM, type ItemInfo, type ItemName, ITEMS, SEAM_SIZES, type Wants } from "./content/items.ts";
 import { ladderDone } from "./content/lines.ts";
-import { BLUEPRINT, BUFFER, GRADES, TICKS } from "./content/machines.ts";
+import { BLUEPRINT, BUFFER, DESIGN_ROOMS, GRADES, TICKS } from "./content/machines.ts";
 export { ACROSS } from "./content/machines.ts";
 import { MIXES } from "./content/mixes.ts";
 import { NODES, START, type Tool, TOOLS, type Unlocks } from "./content/nodes.ts";
@@ -96,6 +96,7 @@ export const HOUSE = kind("house");
 export const LOADING = kind("loading");
 export const CARTDOCK = kind("cartdock");
 export const UNPACKER = kind("unpacker");
+export const BOX = kind("box");
 export const STUDY = kind("study");
 export const STOP = kind("stop");
 export const BREAKER = kind("breaker");
@@ -627,6 +628,38 @@ export interface Open {
   readonly underclock: boolean;
   readonly overclock: boolean;
   readonly slots: number;
+  /**
+   * What a design may be (`designs.ts`): the largest room the commissions finished open (`DESIGN_ROOMS`), and the
+   * highest tier finished, whose things and every earlier tier's a design may make; none before tier 6's. Boxes of
+   * designs stand once it is.
+   */
+  readonly designs: DesignRoom | null;
+}
+
+/** What a member's finished commissions let a design be: tiles across and down (either way about), kinds in and out, and the highest tier of what it makes. */
+export interface DesignRoom {
+  readonly w: number;
+  readonly h: number;
+  readonly ins: number;
+  readonly outs: number;
+  readonly upTo: number;
+}
+
+/** The commission of each tier, by tier. */
+const COMMISSIONS = ALL_GOALS.reduce<Goal[]>((by, g) => {
+  const info = GOALS[g];
+  if (info?.kind === "commission") by[info.tier] = g;
+  return by;
+}, []);
+
+/** What a design may be with these goals done: the room of the highest tier whose commission is, or none before tier 6's. */
+function designRoomOf(done: Bytes): DesignRoom | null {
+  let upTo = -1;
+  COMMISSIONS.forEach((g, tier) => {
+    if (g !== undefined && done[g] === 1) upTo = Math.max(upTo, tier);
+  });
+  const room = DESIGN_ROOMS.findLast((r) => r.tier <= upTo);
+  return room ? { w: room.w, h: room.h, ins: room.ins, outs: room.outs, upTo } : null;
 }
 
 /** A tool's bit in `Open.tools`. */
@@ -701,6 +734,7 @@ export function openOf(goals: readonly Goal[]): Open {
     underclock: unlocks.some((u) => u.underclock === true),
     overclock: unlocks.some((u) => u.overclock === true),
     slots: unlocks.reduce((n, u) => n + (u.slots ?? 0), 0),
+    designs: designRoomOf(done),
   };
 }
 
@@ -764,8 +798,15 @@ const kindWord = (k: Kind): string => (KIND_INFO[k]?.name ?? "").toLowerCase();
  */
 export function locked(open: Open, ask: Lock): string | null {
   if ("build" in ask) {
-    const top = open.kinds[ask.build] ?? 0;
     const g = gradeOf(ask.build, ask.grade);
+    // A box stands once designs are open (`Open.designs`), at its one grade.
+    if (ask.build === BOX)
+      return open.designs === null
+        ? "Boxes open once tier 6's commission is finished"
+        : g > 1
+          ? "A box has one grade"
+          : null;
+    const top = open.kinds[ask.build] ?? 0;
     if (top === 0) return `The ${kindWord(ask.build)} is not unlocked yet`;
     return g > top ? `A grade ${g} ${kindWord(ask.build)} is not unlocked yet` : null;
   }

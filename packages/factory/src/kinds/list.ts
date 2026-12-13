@@ -9,6 +9,7 @@ import { assembler } from "./assembler.ts";
 import { belt } from "./belt.ts";
 import { bench } from "./bench.ts";
 import { boiler } from "./boiler.ts";
+import { box } from "./box.ts";
 import { breaker } from "./breaker.ts";
 import { cartdock } from "./cartdock.ts";
 import { charger } from "./charger.ts";
@@ -70,6 +71,7 @@ export const KIND_DEFS = [
   loading,
   cartdock,
   unpacker,
+  box,
 ] as const satisfies readonly KindDef[];
 export type KindName = (typeof KIND_DEFS)[number]["name"];
 

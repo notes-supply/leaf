@@ -75,6 +75,8 @@ describe("what the page writes for an act", () => {
     { do: "saveYard", slot: 1 },
     { do: "saveDesign", tiles: [13, 14] },
     { do: "forgetDesign", design: 3 },
+    { do: "build", kind: F.BOX, x: 6, y: 7, dir: 0, grade: 1, design: 3 },
+    { do: "swapBox", x: 6, y: 7, design: 4 },
     { do: "saveYard", slot: 1, name: "The whole yard" },
     { do: "pasteBlueprint", slot: 3, code: "wb1.BwAAAA" },
     { do: "deleteBlueprint", slot: 2 },

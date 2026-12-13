@@ -56,3 +56,5 @@ postcard 4 stored/postcard-v4-full.json
 yard 29 stored/yard-v29-part-shares.json
 yard 30 stored/yard-v30-queued.json
 yard 31 stored/yard-v31-designed.json
+yard 32 stored/yard-v32-boxed.json
+yard 32 stored/yard-v32-part-boxed.json

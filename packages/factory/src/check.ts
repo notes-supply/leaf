@@ -399,6 +399,13 @@ function mixPieces(y: Yard, mix: (v: number) => void): void {
       mix(0x90000 | s.packed);
       mix(s.dealt);
     }
+    // A box's design and what it has made waiting, only where one stands, so a yard with none checks as before.
+    const b = y.boxes.size === 0 ? undefined : y.boxes.get(i);
+    if (b !== undefined) {
+      mix(-13);
+      mixNum(mix, b.design);
+      for (let m = 0; m < b.made.length; m++) mixNum(mix, b.made[m] ?? 0);
+    }
     const t = tunnelOf(y, i);
     if (t >= 0) {
       const row = Math.max(ROW_MIXED, y.span[i] ?? 0);

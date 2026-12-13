@@ -46,9 +46,10 @@ import {
   setClocks,
   setEach,
 } from "./clocks.ts";
-import { STAND_MOST } from "./content/machines.ts";
+import { DESIGN_ID_MOST, STAND_MOST } from "./content/machines.ts";
 import { CRATE_COMMANDS, type CrateCarries } from "./crates.ts";
 import { DESIGN_COMMANDS, type DesignCarries } from "./designcommands.ts";
+import { freshen } from "./designs.ts";
 import { type Did, done, doneUnless, payIn, priced, refunded, spent, type Turned } from "./did.ts";
 import {
   type At,
@@ -106,6 +107,7 @@ import { buyCart, joinYards, sendToTown } from "./routes.ts";
 import { packShares, SHARE_MOST } from "./shares.ts";
 import { SORTER_COMMANDS, type SorterCarries } from "./sorters.ts";
 import {
+  BOX,
   type Goal,
   GOALS,
   type Item,
@@ -131,6 +133,8 @@ interface Carries extends SorterCarries, CrateCarries, PrintCarries, DesignCarri
     readonly grade: number;
     readonly right?: boolean;
     readonly clock?: Clock;
+    /** For a box, the design it does, by its number (`boxes.ts`). */
+    readonly design?: number;
   };
   lay: { readonly legs: readonly Leg[]; readonly turn?: At & { readonly dir: Dir } };
   stand: { readonly pieces: readonly Piece[] };
@@ -243,6 +247,11 @@ export interface Spec<D extends Name> {
 }
 
 const needs = (lock: Lock) => (): Lock | null => lock;
+
+/** The designs of the boxes among some pieces, each measured under these rules first where it was not (`designs.ts`). */
+const freshenBoxes = (y: Yard, pieces: readonly Piece[]): void => {
+  for (const p of pieces) if (p.kind === BOX) freshen(y, p.design);
+};
 /** The highest town a command may name, by its place in the world's towns. */
 const TOWNS_MOST = 255;
 /** The highest site a command may name another of the player's yards by: as many as the plan's ids can be. */
@@ -264,8 +273,10 @@ export const COMMANDS: { readonly [D in Name]: Spec<D> } = {
       // Which side a sorter sends to is said for a kind that has a side alone, and kept as it is where it is not said.
       const side = k !== null && RULES[k]?.set.side && typeof v.right === "boolean" ? { right: v.right } : {};
       const clock = v.clock === undefined ? undefined : clockIn(v.clock);
+      // A box names the design it does.
+      const design = k === BOX && whole(v.design, DESIGN_ID_MOST) ? { design: v.design } : {};
       return f.spot && k !== null && isDir(v.dir) && grade !== null && clock !== null
-        ? { do: "build", kind: k, dir: v.dir, grade, ...side, ...(clock ? { clock } : {}), ...f.spot }
+        ? { do: "build", kind: k, dir: v.dir, grade, ...side, ...(clock ? { clock } : {}), ...design, ...f.spot }
         : null;
     },
     write: (a) => ({
@@ -275,11 +286,15 @@ export const COMMANDS: { readonly [D in Name]: Spec<D> } = {
       ...(a.grade === 1 ? {} : { grade: a.grade }),
       ...(a.right === undefined ? {} : { right: a.right }),
       ...(a.clock === undefined ? {} : { clock: { n: a.clock.n, d: a.clock.d } }),
+      ...(a.design === undefined ? {} : { design: a.design }),
     }),
     act: (y, a, coins, no) => {
+      // A box's design measured under these rules first, where it was not (`designs.ts`).
+      if (a.kind === BOX) freshen(y, a.design);
       const did = build(y, a.kind, a.x, a.y, a.dir, coins, {
         grade: a.grade,
         ...(a.right === undefined ? {} : { right: a.right }),
+        ...(a.design === undefined ? {} : { design: a.design }),
       });
       if (did.ok && a.clock) placeClocks(y, [[at(y, a.x, a.y), a.clock]]);
       return did.ok ? done(priced(y, did.cost, REASON.build)) : no(did.why);
@@ -315,6 +330,7 @@ export const COMMANDS: { readonly [D in Name]: Spec<D> } = {
     },
     write: (a) => ({ pieces: a.pieces.map(named) }),
     act: (y, a, coins, no) => {
+      freshenBoxes(y, a.pieces);
       const did = stand(y, a.pieces, coins);
       return did.ok ? done(priced(y, did.cost, REASON.build)) : no(did.why);
     },
@@ -358,6 +374,7 @@ export const COMMANDS: { readonly [D in Name]: Spec<D> } = {
     act: (y, a, coins, no) => {
       const pieces = copyOf(y, a.tiles, a.turns, a.x, a.y);
       if (!pieces) return no("There is nothing here to copy");
+      freshenBoxes(y, pieces);
       const did = stand(y, pieces, coins);
       return did.ok ? done(priced(y, did.cost, REASON.build)) : no(did.why);
     },

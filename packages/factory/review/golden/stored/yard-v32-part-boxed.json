@@ -1,0 +1,278 @@
+{
+  "text": "{\"v\":32,\"land\":{\"w\":144,\"h\":108,\"x\":64,\"y\":48},\"seed\":1,\"tick\":0,\"charge\":0,\"at\":0,\"till\":0,\"bank\":0,\"told\":96,\"seen\":{\"tick\":0,\"till\":0,\"depot\":{}},\"plots\":[\"yard\"],\"done\":[\"planks\",\"ingots\",\"tools\",\"gears\",\"boiler\",\"crates\",\"culvert\",\"signs\",\"banners\",\"stew\",\"chain\",\"drawing\",\"rakes\",\"windows\",\"shells\",\"hall\",\"rollers\",\"wax\",\"oilpress\",\"workshop\",\"flywheel\",\"tooling\",\"sorter\",\"planchest\",\"carttrack\",\"nightshift\",\"upgrading\",\"brassfolio\",\"lanterns\",\"flags\",\"longculvert\",\"secondcart\",\"shelves\",\"kits\",\"roadmill\",\"rollcall\",\"survey\",\"stakes\",\"tooling3\",\"flywheel2\",\"nightshift2\",\"studydesk\",\"waysin\",\"pipework\",\"fireworks\",\"roadridge\",\"market\",\"lenses\",\"roadcamp\",\"clockmaking\",\"observatory\",\"orreryplans\",\"sky\",\"nightshift3\",\"wholeyard\",\"felling\",\"deepculvert\",\"widemouths\",\"assembler\",\"longreach\",\"longerreach\",\"breaker\",\"firstcopper\",\"windings\",\"ballast\",\"bulbs\",\"sparkfolio\",\"telegraphy\",\"farwire\",\"lightstrings\",\"townlight\",\"marketlights\",\"wholewood\",\"breaker2\",\"breaker3\",\"planroom\",\"still\",\"powerhouse\",\"cracker\",\"tarring\",\"gatepath\",\"sleepers\",\"pitprops\",\"paving\",\"vaultwinch\",\"varnishing\",\"roadbed\",\"hallroof\",\"greatroad\",\"still2\",\"still3\",\"deeperculvert\",\"gearedlines\",\"brassfittings\",\"woundlines\",\"tarlines\"],\"hand\":null,\"line\":[],\"got\":{},\"board\":[{\"id\":0,\"title\":\"Engines and banner poles for the Treasury\",\"from\":\"The Treasury\",\"line\":\"The vault's winch gave out again. Cinfy has been looking at it and sighing.\",\"want\":{\"engine\":180,\"pole\":190},\"pay\":39495,\"filled\":{},\"starts\":50},{\"id\":1,\"title\":\"Frames for the quest board\",\"from\":\"The quest board\",\"line\":\"Somebody painted the quest notes, and now they want frames.\",\"want\":{\"frame\":840},\"pay\":29060,\"filled\":{},\"starts\":50},{\"id\":2,\"title\":\"Tools and banner poles for Pipwick\",\"from\":\"Pipwick\",\"line\":\"Pipwick borrowed a hammer, and now nobody can find Pipwick's hammer.\",\"want\":{\"tool\":420,\"pole\":220},\"pay\":43240,\"filled\":{},\"starts\":50},{\"id\":3,\"title\":\"Banner poles and engines for Tindra\",\"from\":\"Tindra\",\"line\":\"Tindra wants a pole by her stall. For a banner. A small one. With a moth on it.\",\"want\":{\"engine\":200,\"pole\":230},\"pay\":44955,\"filled\":{},\"starts\":50},{\"id\":4,\"title\":\"Gears and engines for Pipwick\",\"from\":\"Pipwick\",\"line\":\"Pipwick is building something that ticks. It should not tick like that.\",\"want\":{\"gear\":430,\"engine\":165},\"pay\":34555,\"filled\":{},\"starts\":50},{\"id\":5,\"title\":\"Banner poles and engines for the quest board\",\"from\":\"The quest board\",\"line\":\"The guild took another hill and there is nowhere to pin that it did.\",\"want\":{\"engine\":240,\"pole\":210},\"pay\":51310,\"filled\":{},\"starts\":50},{\"id\":6,\"title\":\"Engines for Fika\",\"from\":\"Fika\",\"line\":\"Fika sleeps on the bellows and would like them warmer. An engine, then. Meow.\",\"want\":{\"engine\":400},\"pay\":37475,\"filled\":{},\"starts\":50}],\"serial\":7,\"handed\":0,\"swapAt\":0,\"depot\":{},\"sold\":0,\"paid\":0,\"cells\":\"AdtAj4iAgQFkAQEBAw==\",\"designs\":[{\"id\":1,\"w\":3,\"h\":2,\"pieces\":\"AAABAAABAAEDAQFADQACAQA=\",\"edges\":[[-1,1,0,1],[1,-1,1,1],[3,1,0,0]],\"stamp\":\"0a7ae5c3f8b2cb\",\"in\":{\"brick\":360,\"ingot\":360},\"out\":{\"gear\":360},\"draw\":4000}],\"designsMade\":1}",
+  "read": {
+    "coins": { "till": 0, "bank": 0, "paid": 0, "sold": 0, "handed": 0, "serial": 7 },
+    "told": 96,
+    "depot": [],
+    "seen": { "tick": 0, "till": 0, "depot": [] },
+    "plots": ["yard"],
+    "cleared": [],
+    "clearing": null,
+    "begun": 0,
+    "felled": [],
+    "spare": [
+      ["belt", 12],
+      ["gatherer", 1],
+      ["mill", 1]
+    ],
+    "goals": {
+      "done": [
+        "planks",
+        "ingots",
+        "tools",
+        "gears",
+        "boiler",
+        "crates",
+        "culvert",
+        "signs",
+        "banners",
+        "stew",
+        "chain",
+        "drawing",
+        "rakes",
+        "windows",
+        "shells",
+        "hall",
+        "rollers",
+        "wax",
+        "oilpress",
+        "workshop",
+        "flywheel",
+        "tooling",
+        "sorter",
+        "planchest",
+        "carttrack",
+        "nightshift",
+        "upgrading",
+        "brassfolio",
+        "lanterns",
+        "flags",
+        "longculvert",
+        "secondcart",
+        "shelves",
+        "kits",
+        "roadmill",
+        "rollcall",
+        "survey",
+        "stakes",
+        "tooling3",
+        "flywheel2",
+        "nightshift2",
+        "studydesk",
+        "waysin",
+        "pipework",
+        "fireworks",
+        "roadridge",
+        "market",
+        "lenses",
+        "roadcamp",
+        "clockmaking",
+        "observatory",
+        "orreryplans",
+        "sky",
+        "nightshift3",
+        "wholeyard",
+        "felling",
+        "deepculvert",
+        "widemouths",
+        "assembler",
+        "longreach",
+        "longerreach",
+        "breaker",
+        "firstcopper",
+        "windings",
+        "ballast",
+        "bulbs",
+        "sparkfolio",
+        "telegraphy",
+        "farwire",
+        "lightstrings",
+        "townlight",
+        "marketlights",
+        "wholewood",
+        "breaker2",
+        "breaker3",
+        "planroom",
+        "still",
+        "powerhouse",
+        "cracker",
+        "tarring",
+        "gatepath",
+        "sleepers",
+        "pitprops",
+        "paving",
+        "vaultwinch",
+        "varnishing",
+        "roadbed",
+        "hallroof",
+        "greatroad",
+        "still2",
+        "still3",
+        "deeperculvert",
+        "gearedlines",
+        "brassfittings",
+        "woundlines",
+        "tarlines"
+      ],
+      "hand": null,
+      "queue": [],
+      "line": []
+    },
+    "got": [],
+    "board": {
+      "orders": [
+        [
+          0,
+          "Engines and banner poles for the Treasury",
+          "The Treasury",
+          "The vault's winch gave out again. Cinfy has been looking at it and sighing.",
+          39495,
+          50,
+          [
+            ["engine", 180],
+            ["pole", 190]
+          ],
+          []
+        ],
+        [
+          1,
+          "Frames for the quest board",
+          "The quest board",
+          "Somebody painted the quest notes, and now they want frames.",
+          29060,
+          50,
+          [["frame", 840]],
+          []
+        ],
+        [
+          2,
+          "Tools and banner poles for Pipwick",
+          "Pipwick",
+          "Pipwick borrowed a hammer, and now nobody can find Pipwick's hammer.",
+          43240,
+          50,
+          [
+            ["pole", 220],
+            ["tool", 420]
+          ],
+          []
+        ],
+        [
+          3,
+          "Banner poles and engines for Tindra",
+          "Tindra",
+          "Tindra wants a pole by her stall. For a banner. A small one. With a moth on it.",
+          44955,
+          50,
+          [
+            ["engine", 200],
+            ["pole", 230]
+          ],
+          []
+        ],
+        [
+          4,
+          "Gears and engines for Pipwick",
+          "Pipwick",
+          "Pipwick is building something that ticks. It should not tick like that.",
+          34555,
+          50,
+          [
+            ["engine", 165],
+            ["gear", 430]
+          ],
+          []
+        ],
+        [
+          5,
+          "Banner poles and engines for the quest board",
+          "The quest board",
+          "The guild took another hill and there is nowhere to pin that it did.",
+          51310,
+          50,
+          [
+            ["engine", 240],
+            ["pole", 210]
+          ],
+          []
+        ],
+        [
+          6,
+          "Engines for Fika",
+          "Fika",
+          "Fika sleeps on the bellows and would like them warmer. An engine, then. Meow.",
+          37475,
+          50,
+          [["engine", 400]],
+          []
+        ]
+      ],
+      "swapAt": 0
+    },
+    "blueprints": { "open": 6, "kept": [] },
+    "away": null,
+    "designs": {
+      "made": 1,
+      "kept": [
+        [
+          [1, 3, 2],
+          [
+            [
+              ["belt", 0, 1, 0, 0, null],
+              [true, 0, 0, 0, 0, 1]
+            ],
+            [
+              ["belt", 1, 0, 1, 0, null],
+              [true, 0, 0, 0, 0, 1]
+            ],
+            [
+              ["bench", 1, 1, 0, 0, "gear"],
+              [true, 0, 0, 0, 0, 1]
+            ],
+            [
+              ["belt", 2, 1, 0, 0, null],
+              [true, 0, 0, 0, 0, 1]
+            ]
+          ],
+          [],
+          [
+            [-1, 1, 0, true],
+            [1, -1, 1, true],
+            [3, 1, 0, false]
+          ],
+          [
+            [
+              ["brick", 360],
+              ["ingot", 360]
+            ],
+            [["gear", 360]],
+            4000
+          ]
+        ]
+      ]
+    },
+    "pieces": [
+      {
+        "at": [11, 9],
+        "kind": "box",
+        "set": [0, 1, 0, 0, 0, 0, 0, null],
+        "free": 0,
+        "span": 0,
+        "carries": [null, 0],
+        "holds": {
+          "out": null,
+          "also": null,
+          "more": 0,
+          "making": null,
+          "work": 100,
+          "mix": 0,
+          "open": 1,
+          "fuel": 0,
+          "stock": []
+        },
+        "under": null
+      }
+    ],
+    "boxes": [[[11, 9], 1, [3, 0, 0]]]
+  }
+}
