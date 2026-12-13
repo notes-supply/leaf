@@ -70,7 +70,7 @@ jobs:
           ask=$ask
           EOF
       # Reuse local discovery. An operator-only change reaches no game tests.
-      # Any game change gets full verification on the merge tree, including the world remake.
+      # Any game change gets full verification on the merge tree, including the world remake for any new inputs.
       - name: Install Bun
         if: ${{ steps.changed.outputs.ask == 'true' }}
         uses: jdx/mise-action@f5be966e4a917d54244728e6a5fdcd1d93a35e6c # v5.2.6
@@ -151,11 +151,34 @@ jobs:
       - &install
         name: Install dependencies
         run: bun install --frozen-lockfile
+      # Seed 3 takes longer than all the other suites. Its maker uses only the world package
+      # and built-ins. Reuse a passing comparison only for identical files and toolchain.
+      - name: Identify the inputs to the world remake
+        id: world
+        if: matrix.dirs == 'packages/world'
+        run: |
+          if [ -n "$ACT" ]; then exit 0; fi
+          {
+            bun --revision
+            bun build packages/world/src/make.test.ts --target=bun
+            git ls-tree HEAD -- packages/world bun.lock bunfig.toml mise.toml package.json tsconfig*.json \
+              .github/workflows/ci.yml apps/works/test/fresh.ts
+          } > "$RUNNER_TEMP/world-inputs"
+          digest=$(sha256sum "$RUNNER_TEMP/world-inputs")
+          echo "key=${digest%% *}" >> "$GITHUB_OUTPUT"
+      - name: Has this world already been remade byte for byte?
+        if: steps.world.outputs.key != ''
+        id: proof
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/world-passed
+          key: world-${{ runner.os }}-${{ runner.arch }}-${{ steps.world.outputs.key }}
+          lookup-only: true
       - name: Test
         env:
           DIRS: ${{ matrix.dirs }}
           ARGS: ${{ matrix.args }}
-          WORLD_REMAKE: "true"
+          WORLD_REMAKE: ${{ steps.proof.outputs.cache-hit != 'true' }}
         run: |
           failed=""
           args=()
@@ -166,6 +189,9 @@ jobs:
             echo "::endgroup::"
           done
           if [ -n "$failed" ]; then echo "::error::Tests failed in$failed"; exit 1; fi
+          if [ "$DIRS" = packages/world ] && [ "$WORLD_REMAKE" = true ] && [ -z "$ACT" ]; then
+            echo "Passed on $GITHUB_SHA" > "$RUNNER_TEMP/world-passed"
+          fi
 
   # The Works' staged, written and frozen yards, each read, woken, run an hour and written by the
   # base's rules and by the pull request's, compared field by field (packages/factory/review/exact.ts).
