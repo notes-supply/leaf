@@ -9,7 +9,7 @@
  * Back, Escape or a send puts the view back exactly where it was, its zoom kept as the yard's never the picker's
  * (`keepView`). Shut, nothing here runs: no frame pays for it.
  */
-import { CART_HOLDS, CARTS_FIRST, type Item, ITEM_INFO, itemNamed, roundTrip } from "@sequoia-leaf/factory";
+import { CART_HOLDS, CARTS_FIRST, type Item, roundTrip } from "@sequoia-leaf/factory";
 import { layer } from "@sequoia-leaf/kit/dialog.ts";
 import { el, unit } from "@sequoia-leaf/kit/dom.ts";
 import type { Painter } from "@sequoia-leaf/kit/painter.ts";
@@ -116,14 +116,8 @@ const CART_FACTS: readonly Fact[] = [
   ["A route costs", "nothing"],
   ["Carts to start", whole(CARTS_FIRST)],
 ];
-/** Counts by a good's name as words: "1,200 hull sections and 30 steel hulls"; "0" for none. */
-function countWords(c: Readonly<Record<string, number>>): string {
-  const all = Object.entries(c).flatMap(([name, n]) => {
-    const k = itemNamed(name);
-    return n > 0 ? [`${whole(n)} ${k === null ? name : (ITEM_INFO[k]?.many ?? name)}`] : [];
-  });
-  return all.length <= 1 ? (all[0] ?? "0") : `${all.slice(0, -1).join(", ")} and ${all.at(-1) ?? ""}`;
-}
+/** How many goods in all a count by name holds. */
+const sumOf = (c: Readonly<Record<string, number>>): number => Object.values(c).reduce((n, v) => n + Math.max(0, v), 0);
 /** What a town builds with, what it pays for it, and how many have been sold to its building, by all and by you. */
 function buildFacts(t: PickTown): readonly Fact[] {
   if (t.builds === null) return [];
@@ -134,8 +128,8 @@ function buildFacts(t: PickTown): readonly Fact[] {
     ...(built === null
       ? []
       : ([
-          ["Built so far", countWords(built.all)],
-          ["Yours", countWords(built.yours)],
+          ["Built so far", whole(sumOf(built.all))],
+          ["Yours", whole(sumOf(built.yours))],
         ] as const)),
   ];
 }
