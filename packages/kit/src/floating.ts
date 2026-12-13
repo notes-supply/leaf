@@ -60,6 +60,16 @@ function keptPlace(
   if (moved && c && side && was) {
     const at = { x: c.x + spot.x - was.x, y: c.y + spot.y - was.y };
     if (clear(at, size, spot, r0)) return { ...at, side, most: size.h };
+    // A small camera step can push the depot card into the project panel. Keep its buttons
+    // on this side while the card can still face the piece along that edge.
+    if (spot.keep?.preferBeside) {
+      const across = side === "left" || side === "right";
+      const faces = across
+        ? c.y < spot.y + spot.h && spot.y < c.y + size.h
+        : c.x < spot.x + spot.w && spot.x < c.x + size.w;
+      const along = across ? { x: at.x, y: c.y } : { x: c.x, y: at.y };
+      if (faces && clear(along, size, spot, r0)) return { ...along, side, most: size.h };
+    }
   }
   return roomiest(size, spot, r0, spot.keep?.clear?.() ?? []);
 }

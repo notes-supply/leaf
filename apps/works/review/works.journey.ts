@@ -432,10 +432,9 @@ async function signs(j: Journey): Promise<void> {
   await j.picture("depot-actions");
   await j.press("Signs", button("Signs", ".k-info.pinned button"));
   const home = (what: string) => button("Saltby " + what, ".depot-signs [aria-pressed=true]");
-  await j.until(
-    "all 8 signs and the baker's loaf on the depot",
-    `document.querySelectorAll(".depot-signs button").length === 8 && ${home("Golden loaf")}`,
-  );
+  await j.until("the depot rack open", 'document.querySelector(".depot-signs")');
+  await j.until("all 8 earned signs", 'document.querySelectorAll(".depot-signs button").length === 8');
+  await j.until("the baker's loaf still on the depot", home("Golden loaf"));
   await j.picture("sign-rack");
   await j.press("Saltby Purple duck");
   await j.until("duck on the depot", home("Purple duck"));
