@@ -1,6 +1,8 @@
-/** The gnomes' hats: each gatherer's by its grade, the gate's visitors', Pipwick's. */
+/** The gnomes' hats: each gatherer's by what it gathers and its grade, the gate's visitors', Pipwick's. */
+import { ALL_ITEMS, isRaw, type Item, itemName } from "@sequoia-leaf/factory";
 import { GOLD, GREEN, SKY, WATER } from "@sequoia-leaf/kit/palette.ts";
 
+import { HUE } from "./hues.ts";
 import { CLAY, IRON, LILAC } from "./pal.ts";
 
 /** A hat's colours: where the light falls on it, its brim in shade, and the pixel at its tip. */
@@ -23,5 +25,20 @@ export const HATS: readonly Hat[] = [
 export const PIPWICK_HAT = 4;
 /** Which of `HATS` a gatherer wears at each grade, the first first: clay red, then green, then gold, then dark iron. */
 const GATHERER_HATS = [0, 3, 1, 5] as const;
-/** The hat a gatherer of a grade wears, so that each grade can be told at a glance. */
+/** The hat a gatherer of a grade wears with nothing under him (his slot in the dock), so that each grade can be told at a glance. */
 export const gathererHat = (grade: number): number => GATHERER_HATS[Math.max(0, grade - 1)] ?? GATHERER_HATS[0];
+
+/** The things a gatherer may stand on, each with hats of its own (`thingHat`), in the rules' order. */
+export const GATHERED: readonly Item[] = ALL_ITEMS.filter(isRaw);
+/** The grades a gatherer has, first first. */
+export const GATHERER_GRADES = [1, 2, 3, 4] as const;
+
+/**
+ * A gatherer's hat on the land: its cone and tip in the colour of what he gathers, as a plan draws that thing's line
+ * (`HUE`), so which gatherer is on what is seen at a glance; its brim his grade's, as the grade's own hat's brim was.
+ */
+export function thingHat(thing: Item, grade: number): Hat {
+  const own = HUE[itemName(thing)];
+  const band = HATS[gathererHat(grade)]?.[1] ?? CLAY[1];
+  return [own, band, own];
+}

@@ -620,6 +620,33 @@ const signsPlan: Plan = (_w, shot) => [
   shot("windhill"),
 ];
 
+/** The first tile of the `n`th thing lying in the land (`worksDeposits`, kept as `window.__dep`), brought into view: where it is on the screen. */
+const depositTile = (n: number): string =>
+  `(() => { const t = Object.values(window.__dep)[${n}]?.[0]; if (!t) throw Error("no deposit ${n}"); return worksYardTileAt(t.x, t.y); })()`;
+
+/**
+ * Tester at home: a gatherer built with the mouse on each of four things lying in the land (the slot taken up, the tile
+ * pressed, the slot put down), and a picture over each, the gatherer at work in the hat of what he gathers.
+ */
+const hatsPlan: Plan = (_w, shot) => [
+  pressExactly("Back to work"),
+  does("worksTownCard(-1)"),
+  wait(300),
+  does("JSON.stringify(Object.keys((window.__dep = worksDeposits(1))))"),
+  ...[0, 1, 2, 3].flatMap((n): Step[] => [
+    does(depositTile(n)),
+    wait(600),
+    ["tapAt", slot("Gatherer")],
+    wait(500),
+    ["tapAt", depositTile(n)],
+    wait(1_200),
+    ["tapAt", slot("Gatherer")],
+    wait(400),
+  ]),
+  wait(3_000),
+  ...[0, 1, 2, 3].flatMap((n): Step[] => [does(depositTile(n)), wait(1_500), shot(`gatherer-${n}`)]),
+];
+
 /** A tile the page keeps as `window.__s.<which>[0]`, brought to the middle of the view (clear of a phone's bars), and where it lies on the screen. */
 const seamTile = (which: "seams" | "beds" | "forSale"): string =>
   `(() => { const t = window.__s.${which}[0]; return worksYardTileAt(t.x, t.y); })()`;
@@ -978,6 +1005,12 @@ if (stagings.has("signs"))
   await shoot(site, "signs", signsPlan, async (base) => {
     await stage(base, "works", [{ text: TESTER }]);
     await takeHome(base);
+  });
+if (stagings.has("hats"))
+  await shoot(site, "hats", hatsPlan, async (base) => {
+    await stage(base, "works", [{ text: TESTER }]);
+    await takeHome(base);
+    await stage(base, "town", [{ coins: 1_000_000 }]);
   });
 if (stagings.has("holding"))
   await shoot(site, "holding", holding(near, held), async (base) => {

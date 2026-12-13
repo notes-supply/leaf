@@ -7,6 +7,9 @@ export interface Machines {
   /** gnome[hat][pose]. */
   gnome: Sprite[][];
   gnomeLeft: Sprite[][];
+  /** gatherer[thing][grade - 1][pose]: a gatherer on the land in the hat of what he gathers (`GATHERED`), his grade's brim; and turned. */
+  gatherer: Sprite[][][];
+  gathererLeft: Sprite[][][];
   /** waddle[hat][carrying ? 1 : 0][step]: a gnome walking, two steps, empty-handed or with his arms up. */
   waddle: Sprite[][][];
   /** The rake a gatherer of the second grade keeps stood beside him, and the same on his other side. */

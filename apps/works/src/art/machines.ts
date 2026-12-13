@@ -9,7 +9,7 @@ import { bitmap, ell, flipped, outlined, paint, R, rgb, shingles } from "@sequoi
 import { type Ctx, hash, makeCanvas } from "@sequoia-leaf/kit/util.ts";
 
 import { lineHoods, starClad } from "./grade4.ts";
-import { type Hat, HATS } from "./hats.ts";
+import { GATHERED, GATHERER_GRADES, type Hat, HATS, thingHat } from "./hats.ts";
 import { bm, CLAY, DARK, IRON, PAL, spr, type Sprite } from "./pal.ts";
 
 type Canvas = HTMLCanvasElement;
@@ -1007,6 +1007,10 @@ function leapfrog(spring: number): Sprite {
 /** The set, made in four steps (`steps.ts`): the gnomes, the mills, the buildings, and the marks and the rest. */
 export function* makeMachines(): Generator<void, Machines> {
   const gnomes = HATS.map((hat) => [0, 1, 2, 3, 4].map((p) => gnome(hat, p)));
+  // A gatherer on the land, in the hat of what he gathers and his grade's brim: [thing][grade - 1][pose].
+  const gatherers = GATHERED.map((thing) =>
+    GATHERER_GRADES.map((grade) => [0, 1, 2, 3, 4].map((p) => gnome(thingHat(thing, grade), p))),
+  );
   const waddle = HATS.map((hat) => [0, 3].map((pose) => [gnome(hat, pose, 1), gnome(hat, pose, 2)]));
   yield;
   const saws = LOOKS.map((grade) => [0, 1, 2].map((s) => saw(s, grade)));
@@ -1021,6 +1025,8 @@ export function* makeMachines(): Generator<void, Machines> {
   return {
     gnome: gnomes,
     gnomeLeft: gnomes.map((row) => row.map(mirror)),
+    gatherer: gatherers,
+    gathererLeft: gatherers.map((grades) => grades.map((row) => row.map(mirror))),
     waddle,
     rake: spr(bitmap(RAKE, PAL), 3, RAKE.length),
     rakeLeft: mirror(spr(bitmap(RAKE, PAL), 3, RAKE.length)),
