@@ -323,23 +323,14 @@ export const RuntimeMetrics = Layer.effectDiscard(
     delay.enable();
     yield* Effect.addFinalizer(() => Effect.sync(() => delay.disable()));
     const sample = containerSample("/sys/fs/cgroup");
-    let windows = 0;
     const read = Effect.gen(function* () {
       yield* Metric.update(loop.p50, seconds(delay.percentile(50)));
       yield* Metric.update(loop.p99, seconds(delay.percentile(99)));
       yield* Metric.update(loop.max, seconds(delay.max));
       delay.reset();
     });
-    // Keep the 1, 5 and 10 minute readings together with surge logs, even if a rollout
-    // replaces the pod. No requests, jobs or environment enter these samples.
-    const charge = Effect.gen(function* () {
-      const reading = yield* sample;
-      if (reading && windows++ % 4 === 0)
-        yield* Effect.logInfo("memory_sample").pipe(
-          Effect.annotateLogs({ ...reading, rss: process.memoryUsage.rss(), uptime: Math.floor(process.uptime()) }),
-        );
-    });
-    yield* Effect.forkScoped(Effect.forever(Effect.andThen(charge, Effect.andThen(Effect.sleep(LOOP_WINDOW), read))));
+    // Keep the gauges up to date. The watchdog writes memory_sample independently of this loop.
+    yield* Effect.forkScoped(Effect.forever(Effect.andThen(sample, Effect.andThen(Effect.sleep(LOOP_WINDOW), read))));
     const started = Date.now() / 1000 - process.uptime();
     yield* readOnAsk(
       [
