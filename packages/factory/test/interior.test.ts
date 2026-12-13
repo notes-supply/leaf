@@ -22,17 +22,20 @@ function save(y: F.Yard, layout: F.Piece[]) {
   return F.play(y, cmd, 0);
 }
 
+function clockedBench(pieces: readonly F.Piece[], n: number, d: number) {
+  return pieces.map((p) => (p.kind === F.BENCH ? { ...p, clock: { n, d } } : p));
+}
+
 test("the workshop refuses even a fractional boost with slots free, and keeps an underclock", () => {
   const y = designYard();
   y.open = { ...y.open, overclock: true, slots: 5, underclock: true };
-  const timed = (n: number, d: number) => line.map((p) => (p.kind === F.BENCH ? { ...p, clock: { n, d } } : p));
   const before = F.encode(y);
-  for (const layout of [timed(1000001, 1000000), timed(5, 2)]) {
+  for (const layout of [clockedBench(line, 1000001, 1000000), clockedBench(line, 5, 2)]) {
     expect(typeof F.testInterior(y.open, layout, false)).toBe("string");
     expect(save(y, layout)).toHaveProperty("refused");
   }
   expect(F.encode(y)).toEqual(before);
-  expect(save(y, timed(1, 2))).not.toHaveProperty("refused");
+  expect(save(y, clockedBench(line, 1, 2))).not.toHaveProperty("refused");
   measureAll(y);
   const d = y.designs[0];
   if (!d) throw new Error("Missing design");
@@ -79,7 +82,7 @@ test("an older boosted design stays put and can move, but only a normalised copy
   y.designs.push(d, { ...d, id: 2 });
   y.designsMade = 2;
   for (const id of [1, 2]) must(y, { do: "build", kind: "box", x: 20 + 5 * id, y: 15, dir: 0, design: id });
-  const old = { ...d, pieces: d.pieces.map((p) => (p.kind === F.BENCH ? { ...p, clock: { n: 2, d: 1 } } : p)) };
+  const old = { ...d, pieces: clockedBench(d.pieces, 2, 1) };
   const made = F.measureDesign(old);
   if (typeof made === "string") throw new Error(made);
   y.designs[0] = { ...old, made };
