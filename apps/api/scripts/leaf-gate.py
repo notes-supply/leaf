@@ -132,16 +132,49 @@ try {
 }
 """
 
-# The script's stdout, stderr and any exception details stay in the Job. Only
-# validated totals in the declared order go back through kubectl.
+# Keep both streams in the Job. An exception can name a save, as can Bun's
+# source excerpt. Send only the kind and verified positions in the revision.
 DRY_RUN = r"""
+import { realpathSync } from "node:fs";
 const [script, ...fields] = process.argv.slice(1);
+const files = new Set(new Bun.Glob("**/*.ts").scanSync({cwd: "src"}));
+async function tail(stream) {
+  let end = "";
+  const decoder = new TextDecoder();
+  for await (const chunk of stream) end = (end + decoder.decode(chunk, { stream: true })).slice(-16384);
+  return end;
+}
+
+async function crash(end) {
+  const root = realpathSync("src") + "/";
+  const lines = end.split("\n");
+  const i = lines.findLastIndex(line => /^(?:error|Error|RangeError|TypeError|SyntaxError|ReferenceError):/.test(line));
+  if (i < 0) return null;
+  const frames = [];
+  for (const line of lines.slice(i + 1)) {
+    const m = /^\s+at (?:[^()]*\()?([^()]+):(\d+):(\d+)\)?$/.exec(line);
+    if (!m || !m[1].startsWith(root)) continue;
+    const file = m[1].slice(root.length);
+    if (!/^(?:[\w-]+\/)*[\w.-]+\.ts$/.test(file) || !files.has(file)) continue;
+    const row = Number(m[2]), col = Number(m[3]);
+    const source = (await Bun.file(m[1]).text()).split("\n")[row - 1];
+    if (!source || !col || col > source.length + 1) continue;
+    frames.push([file, row, col]);
+    if (frames.length === 8) break;
+  }
+  return frames.length ? [lines[i].split(":")[0], frames] : null;
+}
 try {
   const child = Bun.spawn([process.execPath, script, process.cwd() + "/snapshot.db"], {
-    cwd: "src", stdin: "ignore", stdout: "pipe", stderr: "ignore"
+    cwd: "src", stdin: "ignore", stdout: "pipe", stderr: "pipe"
   });
-  const output = (await new Response(child.stdout).text()).trim();
-  const status = await child.exited;
+  const [out, end, status] = await Promise.all([new Response(child.stdout).text(), tail(child.stderr), child.exited]);
+  const output = out.trim();
+  const failure = status && await crash(end);
+  if (failure) {
+    console.log(JSON.stringify(failure));
+    process.exit(3);
+  }
   if ((status !== 0 && status !== 1) || !output || output.length > 65536) throw new Error();
   let counts;
   if (script === "apps/api/test/fell-refund-dry-run.ts") {
@@ -310,14 +343,39 @@ def session(seconds=360, cores=4, *, preview=None, tables=None):
         kube("delete", "jobs", "-l", "run=" + ticket, "--cascade=foreground", "--wait=false")
 
 
+def exception_tail(head, report):
+    kind, frames = json.loads(report)
+    if kind not in ("error", "Error", "RangeError", "TypeError", "SyntaxError", "ReferenceError"):
+        return "Dry run crashed."
+    message = "dynamic message withheld"
+    stack = []
+    for path, row, column in frames[:8]:
+        if (not re.fullmatch(r"(?:[\w-]+/)*[\w.-]+\.ts", path) or type(row) is not int
+                or type(column) is not int or row < 1 or column < 1):
+            continue
+        if not stack:
+            # Only display a string literal from the pinned revision. The
+            # exception's runtime text is never transported, even on a crash.
+            lines = git("show", head + ":" + path).decode().splitlines()
+            if row <= len(lines):
+                literal = re.search(r"""throw\s+(?:new\s+)?\w*Error\(\s*(["'])((?:(?!\1)[^\\\x00-\x1f]){1,200})\1\s*\)""",
+                                    lines[row - 1])
+                if literal:
+                    message = literal[2]
+        stack.append(f"  at {path}:{row}:{column}")
+    return "\n".join([f"{kind}: {message}", *stack])
+
+
 def dry_run(head, script, tables, fields):
     source = git("archive", "--format=tar.gz", head, "apps/api", "packages", "package.json", "tsconfig.base.json")
     with session(tables=tables) as pod:
         kube("exec", "-i", pod, "-c", "gate", "--", "bun", "-e", INSTALL_SOURCE, "dry", data=source)
         result = subprocess.run([*KUBE, "--request-timeout=360s", "exec", pod, "-c", "gate",
                                  "--", "bun", "-e", DRY_RUN, script, *fields], capture_output=True, timeout=365)
+        if result.returncode == 3 and result.stdout:
+            sys.exit(exception_tail(head, result.stdout))
         if result.returncode not in (0, 1) or not result.stdout:
-            sys.exit("Dry run failed or returned invalid counts. Check the script on a fixture.")
+            sys.exit("Dry run did not return valid counts. Check the script on a fixture.")
         counts = json.loads(result.stdout)
         if not isinstance(counts, list) or not all(type(n) is int and 0 <= n < 2**53 for n in counts):
             sys.exit("Invalid dry run counts.")
