@@ -37,7 +37,7 @@
   position: relative;
   z-index: 1;
   justify-content: center;
-  padding: var(--top) var(--edge) calc(var(--u) * 6);
+  padding: var(--top) var(--edge) var(--k-gutter);
   gap: var(--k-group-gap);
   background:
     var(--ws-rule) bottom / 100% calc(var(--u) * 4) no-repeat,
@@ -52,9 +52,6 @@
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
-}
-.ws-title b::first-letter {
-  text-transform: uppercase;
 }
 .ws-title canvas {
   max-width: 42px;
@@ -81,7 +78,7 @@
   font-variant-numeric: tabular-nums;
 }
 .ws-yield {
-  gap: 3px;
+  gap: var(--k-label-gap);
   flex: none;
   min-width: 3ch;
 }
@@ -96,7 +93,7 @@
   border-block: 6px solid transparent;
 }
 .ws-zoom {
-  gap: 3px;
+  gap: var(--k-label-gap);
 }
 .ws-zoom .k-btn {
   min-width: calc(var(--u) * 18);
@@ -108,11 +105,11 @@
 }
 .ws-context {
   flex-wrap: wrap;
-  padding: 4px var(--edge);
+  padding: var(--k-label-gap) var(--edge);
   min-height: calc(var(--u) * 21);
   background: #120e1c;
   text-align: center;
-  gap: 4px var(--k-group-gap);
+  gap: var(--k-label-gap) var(--k-group-gap);
 }
 .ws-hint {
   color: var(--k-dim);
@@ -178,7 +175,7 @@
   height: calc(var(--u) * 16) !important;
   max-width: 42px;
   max-height: 42px;
-  margin: 0 !important;
+  margin: 0;
 }
 .ws-dock {
   justify-self: center;
@@ -223,13 +220,13 @@
   color: var(--k-cream);
   background: var(--k-mid);
   border: 2px solid var(--k-edge);
-  padding: 4px;
+  padding: var(--k-label-gap);
   max-width: min(240px, 55vw);
 }
 @media (max-width: 1300px) {
   .ws-dock .k-btn {
     flex-direction: column;
-    gap: 1px;
+    gap: 0;
     min-height: 62px;
   }
   .ws-cost {
@@ -241,7 +238,7 @@
     display: grid;
     grid-template-columns: auto minmax(0, 1fr) auto auto;
     grid-template-areas: "leave title title save" "read read price zoom";
-    gap: 6px;
+    gap: var(--k-row-gap);
   }
   .ws-head > .k-btn:first-child {
     grid-area: leave;
@@ -268,37 +265,36 @@
     display: none;
   }
   .ws-dock {
-    gap: 4px;
+    gap: var(--k-label-gap);
   }
   .ws-tools {
-    gap: 4px;
+    gap: var(--k-label-gap);
   }
   .ws-dock .k-btn {
-    padding-inline: 3px;
+    padding-inline: var(--k-label-gap);
   }
 }
 @media (max-width: 760px) {
   .ws-head {
-    padding-inline: 6px;
+    padding-inline: var(--k-row-gap);
   }
   .workshop .k-btn {
     min-height: 40px;
   }
   .ws-zoom .k-btn {
-    padding-inline: 4px;
+    padding-inline: var(--k-label-gap);
   }
   .ws-dock {
     display: grid;
     grid-template-columns: repeat(4, minmax(0, 1fr));
     width: min(100%, 480px);
-    padding: 3px;
+    padding: var(--k-label-gap);
   }
   .ws-tools {
     display: contents;
   }
   .ws-dock .k-btn {
     height: 58px;
-    font-size: clamp(14px, 4.4vw, 20px);
     padding-inline: 0;
     line-height: 1;
   }
@@ -316,31 +312,20 @@
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   .ws-more .k-btn {
-    padding-inline: 3px;
-    font-size: 16px;
-  }
-  .ws-hint {
-    font-size: 16px;
+    padding-inline: var(--k-label-gap);
   }
   .ws-read,
   .ws-count {
-    gap: 4px;
+    gap: var(--k-label-gap);
   }
 }
 @media (max-width: 520px) {
-  .ws-finish,
-  .ws-next .k-btn {
-    font-size: 16px;
-  }
   .ws-finish {
-    gap: 5px;
-    padding: 5px;
+    gap: var(--k-row-gap);
+    padding: var(--k-row-gap);
   }
   .ws-mini canvas {
     width: 38px;
-  }
-  .ws-result b {
-    font-size: 19px;
   }
   .ws-price {
     display: none;
@@ -348,25 +333,14 @@
   .ws-head {
     grid-template-areas: "leave title title save" "read read read zoom";
   }
-  .ws-title,
   .ws-head .k-btn {
-    font-size: clamp(14px, 4.4vw, 20px);
-  }
-  .ws-head .k-btn {
-    padding-inline: 4px;
-  }
-  .ws-count {
-    font-size: 16px;
-  }
-  .ws-options .k-btn,
-  .ws-options select {
-    font-size: 16px;
+    padding-inline: var(--k-label-gap);
   }
 }
 @media (max-height: 560px) {
   .ws-head {
     display: flex;
-    padding-top: 2px;
+    padding-top: var(--k-label-gap);
   }
   .ws-title,
   .ws-price,
@@ -388,8 +362,7 @@
   .ws-dock .k-btn {
     min-height: 40px;
     height: auto;
-    padding-inline: 3px;
-    font-size: 16px;
+    padding-inline: var(--k-label-gap);
   }
   .ws-dock canvas {
     display: none;

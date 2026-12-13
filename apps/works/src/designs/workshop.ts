@@ -144,7 +144,9 @@ export function workshop(art: Art, original: F.Design | null, returnToYard: (pla
     "ws-title",
     {},
     pic(factorySmall()),
-    el("b", "", { text: original ? goods || "Factory " + original.id : "New factory" }),
+    el("b", "", {
+      text: original ? goods.charAt(0).toUpperCase() + goods.slice(1) || "Factory " + original.id : "New factory",
+    }),
     el("span", "ws-size", { text: w - 2 + " × " + (h - 2) }),
   );
   const pause = button("wood sm ws-pause", [], () => {
