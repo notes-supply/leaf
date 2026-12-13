@@ -42,6 +42,7 @@ import {
   toolOf,
 } from "./hand.ts";
 import { pageOf } from "./kinds/index.ts";
+import { activeYard } from "./outposts/active.ts";
 import { resolution } from "./resolution.ts";
 import type { Nudge } from "./teach.ts";
 
@@ -204,6 +205,21 @@ function pinnedTile(): number {
   return /^\d+$/.test(id) ? Number(id) : -1;
 }
 
+// Values with tile, plot or piece coordinates belong to this visit to a yard.
+// Settings such as grades, borders and the last tool direction follow the member.
+const yardFields = () => ({
+  cam: { x: 0, y: 0 },
+  view: { w: 320, h: 200, z: 4, dpr: 1 },
+  hand: IDLE,
+  clock: null,
+  design: null,
+  hover: null,
+  brought: null,
+  clearing: new Map<Plot, { at: number; x: number; y: number; reach: number }>(),
+  felling: new Map<number, number>(),
+  nudge: null,
+});
+
 export const S: {
   /**
    * The page's copy of Leaf's yard (`yard.ts`), as the rules hold it: the home, and in it the outposts
@@ -212,7 +228,7 @@ export const S: {
    */
   home: Yard;
   /** The site of the outpost of yours you stand in (`yours.ts`), or null for the home: the yard you build in. */
-  site: number | null;
+  readonly site: number | null;
   /**
    * The yard you build in: the home, or the outpost of yours you stand in (`site`). Everything on the
    * screen that is a yard's (what stands, its power, plots and land, the dock, the tools and
@@ -292,21 +308,21 @@ export const S: {
   borders: boolean;
 } = {
   home: emptyYard(LAND),
-  site: null,
+  get site() {
+    return activeYard.site;
+  },
   get world() {
     return (S.site === null ? null : yardAt(S.home, S.site)) ?? S.home;
   },
   set world(y: Yard) {
     S.home = y;
-    S.site = null;
+    activeYard.enter(null);
   },
   visiting: null,
   alone: false,
   t: 0,
   held: false,
-  cam: { x: 0, y: 0 },
-  view: { w: 320, h: 200, z: 4, dpr: 1 },
-  hand: IDLE,
+  ...yardFields(),
   get tool() {
     return toolOf(S.hand);
   },
@@ -334,23 +350,23 @@ export const S: {
   },
   dir: 0,
   right: false,
-  clock: null,
-  design: null,
   grades: new Uint8Array(KIND_COUNT),
   tint: 1,
-  hover: null,
   finger: false,
   get picked() {
     return pinnedTile();
   },
-  brought: null,
-  clearing: new Map(),
-  felling: new Map(),
   panel: null,
-  nudge: null,
   copied: -1,
   borders: false,
 };
+
+activeYard.use((life) => {
+  life.hold(() => {
+    Object.assign(S, yardFields());
+    sessions(null);
+  });
+});
 
 /** Where the piece in hand stands, aimed at a tile: there, but for a tunnel whose way in is set, which stands where it goes in. */
 export const standsOn = (aim: Tile): Tile => (S.hand.is === "tunnel" ? S.hand.from : aim);

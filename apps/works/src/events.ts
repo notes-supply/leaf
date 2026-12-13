@@ -18,6 +18,7 @@ import { handOverAct, handOverDue } from "./auto.ts";
 import { siteGateOf } from "./figure/gate.ts";
 import { burst, sparkle } from "./fx.ts";
 import { layout } from "./layout.ts";
+import { activeYard } from "./outposts/active.ts";
 import { tellOutpostsOnce } from "./outposts/open.ts";
 import { buyLand } from "./plots.ts";
 import { buyDue } from "./queue-buys.ts";
@@ -279,6 +280,8 @@ function capstones(): void {
   }
   firsts = now;
 }
+
+activeYard.use((life) => life.hold(forget));
 
 /** Forgets what was noticed: the yard has been swapped for another. */
 export function forget(): void {

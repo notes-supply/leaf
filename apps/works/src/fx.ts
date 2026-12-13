@@ -4,6 +4,7 @@ import type { Yard } from "@sequoia-leaf/factory";
 import { CREAM, GOLD } from "@sequoia-leaf/kit/palette.ts";
 
 import { onMove } from "./origin.ts";
+import { activeYard } from "./outposts/active.ts";
 
 export interface Bit {
   x: number;
@@ -57,6 +58,8 @@ onMove((dx, dy) => {
     f.y += dy;
   }
 });
+
+activeYard.use((life) => life.hold(clearFx));
 
 const MAX_BITS = 420;
 

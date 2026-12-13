@@ -13,6 +13,7 @@ import { clamp, type Pt } from "@sequoia-leaf/kit/util.ts";
 import { Follow, onGrid } from "./figure/follow.ts";
 import { byNewWalk, seenOf, you, youAt } from "./figure/you.ts";
 import type { Box } from "./ground-source.ts";
+import { activeYard } from "./outposts/active.ts";
 import { resolution } from "./resolution.ts";
 import { corner, sizeBuffers } from "./scene.ts";
 import { eyeX, eyeY, S, toPage } from "./state.ts";
@@ -91,7 +92,7 @@ export const zooming = (): boolean => eased.t < 1;
  * With the country, the view being taken to the zoom step `step` over a point of the yard (`at`, asked each step: a
  * trap moves), a step at a time: out about the middle until the point is in view, then about it; `there` once there.
  */
-const taken: { now: { step: number; at: () => Pt; there: () => void } | null } = { now: null };
+const taken: { now: { step: number; at: () => Pt; there: "ride" | (() => void) } | null } = { now: null };
 const raster = { marks: 1, lower: false };
 
 /** The camera over a picture, which may travel over the yard's ground `g`; over the map (`map`), out as far as the whole world. */
@@ -306,14 +307,18 @@ function zoomAbout(by: number, about: Pt, withYou: boolean, over = ZOOM_EASE): b
  * With the country, takes the view to the zoom step `step` (as `zoomSteps` counts) over the point `at` of the yard,
  * eased a step at a time; `there` once there. A drag or a zoom of the member's own lets it go.
  */
-export function takeTo(step: number, at: () => Pt, there: () => void = () => undefined): void {
+export function takeTo(step: number, at: () => Pt, there: "ride" | (() => void) = () => undefined): void {
+  if (activeYard.leaving) return;
+  activeYard.cancelRequest();
   follow.letGo();
   goal = null;
   taken.now = { step, at, there };
 }
 
-/** Whether the view is being taken somewhere (`takeTo`). */
-export const beingTaken = (): boolean => taken.now !== null;
+/** A ride is just one possible camera destination. It owns no second follow loop. */
+export function releaseRide(): void {
+  if (taken.now?.there === "ride") taken.now = null;
+}
 
 /** A step of the way somewhere, once the step before has settled. */
 function takeStep(): void {
@@ -328,9 +333,10 @@ function takeStep(): void {
   const moved = by === 0 ? false : zoomAbout(seen ? by : -1, seen ? p : mid, false, TAKE_EASE);
   if (moved) return;
   // There, or as far out as the view goes with the point still out of view: the rest is a look, eased.
-  taken.now = null;
   const at = t.at();
   look(at.x, at.y);
+  if (t.there === "ride") return;
+  taken.now = null;
   t.there();
 }
 
@@ -547,3 +553,16 @@ export function keepView(): () => void {
     if (withYou) follow.hold(middleAt());
   };
 }
+
+// No destination, pending zoom or temporary picker may steer a different yard.
+activeYard.use((life) =>
+  life.hold(() => {
+    viewKept.now = null;
+    taken.now = null;
+    goal = null;
+    Object.assign(eased, { from: 1, to: 1, t: 1, pending: null });
+    remainder.x = remainder.y = 0;
+    follow.forget();
+    edges.at = edges.figure = edges.drawn = null;
+  }),
+);

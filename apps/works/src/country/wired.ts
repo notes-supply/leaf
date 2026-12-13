@@ -23,7 +23,7 @@ import { regionOfSite } from "@sequoia-leaf/world/regions";
 import { go, type Ride, seen } from "@sequoia-leaf/world/ride";
 
 import { TILE } from "../art/belts.ts";
-import { beingTaken, cameraHooks, furthestStep, holdView, inset, restAt, takeTo, zoomSteps } from "../camera.ts";
+import { cameraHooks, furthestStep, holdView, inset, releaseRide, restAt, takeTo, zoomSteps } from "../camera.ts";
 import {
   countryBaked,
   countryMarksMoved,
@@ -33,15 +33,16 @@ import {
   countryWorld,
   joined,
 } from "../country-behind.ts";
-import { tellGate } from "../figure/gate.ts";
 import { SKINS } from "../figure/skins.ts";
 import { youAt } from "../figure/you.ts";
 import { WORKS_KEYS } from "../keymap.ts";
 import { neighbourDrawn, neighboursVersion } from "../neighbours.ts";
-import { buildingHooks, buildOn } from "../outposts/building.ts";
+import { activeYard } from "../outposts/active.ts";
+import { buildOn } from "../outposts/building.ts";
 import { gateHolder, heardWorld } from "../outposts/calls.ts";
 import { findHooks, findOutpost, nextGate } from "../outposts/find.ts";
 import { openHooks, outpostsLive } from "../outposts/open.ts";
+import { bindYardPlace, locateYard } from "../outposts/view.ts";
 import { sendHooks } from "../sends/offering.ts";
 import { S } from "../state.ts";
 import { setTool } from "../tools.ts";
@@ -131,14 +132,10 @@ const on: {
   trap: Trap;
   picked: Picked;
   view: View;
-  following: boolean;
   ui: { draw(s: Shown): void; clear(): DOMRect[] } | null;
   second: number;
   /** Whether Leaf's claims have been read since the page opened. */
   read: boolean;
-  /** The zoom step while the view follows a ride: a zoom of the member's own lets the trap go. */
-  followZoom: number;
-  rebound: () => void;
   /** When this frame began (`performance.now`), for what is made ahead in it (`aheadUntil`). */
   began: number;
   /** The country put away for this open: the yard framed alone, as with no country (`main.ts`). */
@@ -155,13 +152,10 @@ const on: {
   trap: { at: 0 },
   picked: null,
   view: "yard",
-  following: false,
   ui: null,
   second: -1,
   read: false,
-  followZoom: 0,
   began: 0,
-  rebound: () => undefined,
   alone: () => undefined,
   lays: null,
   room: null,
@@ -275,19 +269,18 @@ function runningHome(w: World): Site | undefined {
  * The yard laid on its home site (in a visit, its owner's); with none, where the renderer put it. Close in the camera is
  * the yard's own (its pixels), so it stays on the same part of the yard; out on the country it stays over the same world point.
  */
-function placeYard(w: World): void {
+function yardSite(w: World): Site | undefined {
   if (homeless.on) return;
-  // The yard built on: your home, or an outpost of yours (`outposts/building.ts`), on its own site.
-  const home = S.site === null ? runningHome(w) : w.sites.find((s) => s.id === S.site);
-  // Its gate is its site's: where its lane begins (`lane.ts`), its carts come and the trap waits.
-  const { land } = S.world;
-  if (home !== undefined && land.id !== undefined && land.w === home.w && land.h === home.h)
-    tellGate(land, home.gate.x - home.x, home.gate.y - home.y);
-  if (home === undefined || (place.x === home.x && place.y === home.y)) return;
+  return S.site === null ? runningHome(w) : w.sites.find((s) => s.id === S.site);
+}
+
+function placeYard(w: World): void {
+  const home = yardSite(w);
+  if (home === undefined) return;
   const was = worldCamera();
   const far = TILE * S.view.z < YARD_TOOLS_FROM;
-  Object.assign(place, { x: home.x, y: home.y });
-  if (far) lookAt(was.x, was.y, true);
+  const moved = locateYard(home);
+  if (moved && far) lookAt(was.x, was.y, true);
 }
 
 function draw(): void {
@@ -392,7 +385,6 @@ async function refresh(): Promise<void> {
   worldKnown.mine = got.mine;
   foundersRiding(new Set(got.claims.flatMap((c) => (c.founder === true ? [c.player] : []))));
   placeYard(w);
-  on.rebound();
   draw();
 }
 
@@ -417,14 +409,7 @@ function toTrapArt(w: World): void {
   let n = Math.max(zoomSteps(), 0);
   while (n > -40 && artReads(restAt(n - 1).scale)) n--;
   while (n < restAt(0).closest && !artReads(restAt(n).scale)) n++;
-  on.followZoom = n;
-  takeTo(
-    n,
-    () => yardPx(trapAt(w)),
-    () => {
-      on.following = true;
-    },
-  );
+  takeTo(n, () => yardPx(trapAt(w)), "ride");
 }
 
 /** The Map button in the yard's corner, once the country is open round a yard on its site; null till then. */
@@ -520,12 +505,7 @@ function siteUnder(w: World, at: Pt): Site | undefined {
   return n === undefined ? siteAt(w, at.x, at.y) : w.sites[n - 1];
 }
 
-/** The member dragged the map: the camera stops following the trap until the next Go. */
-export const countryDragged = (): void => {
-  on.following = false;
-};
-
-/** Each frame: the camera follows a riding trap on the map, the ride's end is kept, and the countdown said each second. */
+/** The ride continues whether or not the camera follows it. Keep its end and refresh its countdown. */
 export function tickCountry(): void {
   on.began = performance.now();
   const w = on.world;
@@ -537,14 +517,9 @@ export function tickCountry(): void {
     { world: w, claims: on.claims, me: "", trap: on.trap, picked: null, now: clock(), need: need() },
     ride,
   );
-  if (on.following && !beingTaken() && zoomSteps() !== on.followZoom) on.following = false;
-  if (on.following) {
-    const s = seen(w, ride, clock());
-    lookAt(s.x, s.y);
-  }
   if (left === 0) {
     on.trap = { at: ride.to };
-    on.following = false;
+    releaseRide();
     keepTrap();
     tellRide(null);
   }
@@ -712,11 +687,10 @@ function top(p: Painter, corner: Pt): void {
   drawTrap(p, corner, t, clock(), me === null ? null : SKINS.of(me.id, me.name), founder);
 }
 
-/** Joins the interface to the page once the country's world is open, if Leaf has it open; `rebound` sets the camera's bounds again. */
-export async function openWorldUi(w: World, rebound: () => void, alone: () => void): Promise<void> {
+/** Joins the interface to the page once the country's world is open, if Leaf has it open. */
+export async function openWorldUi(w: World, alone: () => void): Promise<void> {
   if (!worldOpen()) return;
   on.world = w;
-  on.rebound = rebound;
   on.alone = alone;
   const capital = w.towns.find((t) => t.kind === "capital") ?? w.towns[0];
   // A yard played alone (`Later`) stands on no site: nothing of the country behind it, though a merge left it a site held.
@@ -771,15 +745,6 @@ export async function openWorldUi(w: World, rebound: () => void, alone: () => vo
     built: (town: number) => on.boards.find((b) => b.town === town)?.built ?? null,
   });
   openHooks.find = findOutpost;
-  // Another yard of yours built on (`outposts/building.ts`): laid on its site, its gate told, and the view on it.
-  buildingHooks.placed = () => {
-    placeYard(w);
-    // The camera bounds are relative to the yard we just switched away from.
-    on.rebound();
-    const site = S.site ?? on.claims.mine;
-    if (site !== null) seeYard(site);
-    draw();
-  };
   Object.assign(findHooks, {
     world: () => on.world,
     home: () => (S.visiting ? undefined : w.sites.find((s) => s.id === on.claims.mine)),
@@ -865,11 +830,11 @@ export async function openWorldUi(w: World, rebound: () => void, alone: () => vo
       draw();
     },
     go: (node) => {
+      if (activeYard.leaving) return;
       on.trap = { ride: go(w, from(on.trap), node, clock()) };
       keepTrap();
       tellRide(on.trap.ride);
       // The view eases to the trap at the nearest step where it is drawn as art (`artReads`), and follows it.
-      on.following = false;
       toTrapArt(w);
       draw();
     },
@@ -936,8 +901,18 @@ export async function openWorldUi(w: World, rebound: () => void, alone: () => vo
   // With no yard yet, the stand-in is kept off the world: nothing of a yard is drawn till one is made. A built yard on no
   // site is kept off it too, drawn alone: never on a site it does not hold.
   if (firstHome.on || homeless.on) Object.assign(place, { x: OFF_WORLD, y: OFF_WORLD });
-  rebound();
   await refresh();
+  bindYardPlace(() => yardSite(w));
+  activeYard.use((yard) => {
+    yard.hold(closePick);
+    yard.hold(() => sited.drop());
+    // Keep the destination card reachable, including its Home button.
+    if (on.picked !== null && "site" in on.picked) {
+      const site = S.site ?? on.claims.mine;
+      pickCard(site === null ? null : { site });
+      draw();
+    }
+  });
   const home = w.sites.find((s) => s.id === on.claims.mine);
   on.trap = keptTrap(w) ?? { at: home?.node ?? capital?.node ?? 0 };
   // A ride kept from before goes on: told again, for pages opened since.

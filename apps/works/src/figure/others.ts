@@ -9,6 +9,7 @@ import { Flag, type LiveMember, type LiveRoom, type LiveStatus, type Step } from
 import { type Dir, POSE } from "@sequoia-leaf/kit/skin.ts";
 import type { Ctx, Pt } from "@sequoia-leaf/kit/util.ts";
 
+import { activeYard } from "../outposts/active.ts";
 import { S, seenFrom } from "../state.ts";
 import { drawBody } from "./drawn.ts";
 import { writePlate } from "./plate.ts";
@@ -71,6 +72,11 @@ const liveState: {
   fellows: new Map(),
   visible: [],
 };
+
+// The room belongs to the member. Positions in successive yards are never one movement.
+activeYard.use(() => {
+  liveState.owner.needSend = true;
+});
 
 const clampDir = (n: number): Dir => (n === 1 || n === 2 || n === 3 ? n : 0);
 const clampPose = (n: number): number => (Number.isInteger(n) && n >= 0 && n <= POSE_MAX ? n : POSE.stand);

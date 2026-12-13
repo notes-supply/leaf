@@ -34,6 +34,7 @@ import { tip, tipOff } from "@sequoia-leaf/kit/tip.ts";
 
 import type { Art } from "../art/index.ts";
 import { autoOpen } from "../auto.ts";
+import { activeYard } from "../outposts/active.ts";
 import { yardSfx } from "../sound.ts";
 import { pressKey, S } from "../state.ts";
 import { doNow, screen } from "../yard.ts";
@@ -547,6 +548,7 @@ let theArt: Art | null = null;
 let opener: HTMLElement | null = null;
 
 export function initPanels(art: Art): void {
+  activeYard.use((life) => life.hold(closePanel));
   theArt = art;
   tierHooks.changed = (): void => panelHooks.changed();
   tierHooks.research = (): void => openPanel("research");

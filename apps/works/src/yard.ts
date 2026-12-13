@@ -101,6 +101,7 @@ import { attachLive, detachLive, onLiveJoined, onLiveLeft, onLiveStatus, onLiveW
 import { beyondReach } from "./figure/reach.ts";
 import { type Follow, followTo, tell, unfollowed, VISIT_HOLD, VISIT_SLACK } from "./following.ts";
 import { fetchLands, holdsLands, lands, ownLands } from "./lands.ts";
+import { activeYard } from "./outposts/active.ts";
 import { buildsOn } from "./outposts/builds-on.ts";
 import { S } from "./state.ts";
 import {
@@ -255,12 +256,8 @@ export function watchingYard(): void {
   if (link.is === "inStep" && !follow && S.hand.is !== "idle") rejoining.askAt = -Infinity;
   else giveWay();
 }
-/**
- * The land the page's art was made for: the yard's as the page opened (`main.ts` makes the art, the
- * floor's ground and the camera's bounds from it). A yard on another land comes in by loading the
- * page again (`take`); taking a new land in place is the country's page's to do.
- */
-const drawn: { land: Land | null } = { land: null };
+/** After opening, compare incoming land to the active yard before replacing the rules' copy. */
+const drawn = { open: false };
 
 /** What doing something to the yard came to: the rules' refusal, or what they did. Leaf's word on it comes with its answer (`heard`). */
 export type Did = Turned | Done<Yard, News>;
@@ -335,7 +332,8 @@ export async function openYard(
   go({ do: "open", leaf: opened });
   shown = 0;
   // A page opening on its yard builds on the home until Leaf's yard is taken: then on the yard of yours chosen (below).
-  S.site = null;
+  activeYard.enter(null);
+  drawn.open = false;
   follow = S.visiting ? unfollowed() : null;
   // Play that has ended has no Leaf: the yard is run and taken no more, and input is let through
   // to the screen that says why.
@@ -352,8 +350,8 @@ export async function openYard(
   if (!landed) giveWay();
   else if (!take()) return "closed";
   // The yard built on: your home, or an outpost of yours chosen on the map (`outposts/builds-on.ts`); the art is its.
-  S.site = S.visiting ? null : buildsOn(player, S.home);
-  drawn.land = S.world.land;
+  activeYard.enter(S.visiting ? null : buildsOn(player, S.home));
+  drawn.open = true;
   // Into the yard's room, but for a page in the country's already (a home taken where you stand, `settle.ts`):
   // Leaf holds one presence connection a player, and the country's room watches the yard's.
   if (opts.room) listen(S.visiting?.id ?? player);
@@ -443,11 +441,6 @@ async function takeWhenLanded(text: string): Promise<void> {
   if ((await fetchLands(text)) && link.is === "givingWay") took();
 }
 
-/** The yard built on changed in the page (`outposts/building.ts`): the page's art is for `land` from now. */
-export function builtOn(land: Land): void {
-  drawn.land = land;
-}
-
 /** Whether two lands are one: the guild land, or the same land record. */
 const sameLand = (a: Land, b: Land): boolean => a === b || (a.id !== undefined && a.id === b.id);
 
@@ -464,7 +457,7 @@ function take(): boolean {
   // land than the page's art was made for (the land fetched first, so the page loads again straight onto it), loads the
   // page again.
   const running = yard === null ? null : (yardAt(yard, S.site) ?? yard);
-  if (!leaf || !view || !yard || (drawn.land !== null && running !== null && !sameLand(drawn.land, running.land))) {
+  if (!leaf || !view || !yard || (drawn.open && running !== null && !sameLand(S.world.land, running.land))) {
     outside.reload();
     return false;
   }
@@ -801,8 +794,8 @@ export function letGo(): void {
   forHome.held = false;
   rejoining.askAt = Infinity;
   putAway = (): void => undefined;
-  drawn.land = null;
-  S.site = null;
+  activeYard.enter(null);
+  drawn.open = false;
   leaveRoom();
   follow = null;
 }

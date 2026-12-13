@@ -27,7 +27,7 @@ import { failedToOpen, report } from "@sequoia-leaf/kit/report.ts";
 import { type Scope, scope } from "@sequoia-leaf/kit/scope.ts";
 import { fromTown, tell } from "@sequoia-leaf/kit/shell.ts";
 import { fontsReady } from "@sequoia-leaf/kit/text.ts";
-import { must, type Pt } from "@sequoia-leaf/kit/util.ts";
+import { must } from "@sequoia-leaf/kit/util.ts";
 
 import { stepFlights, stepWalkers } from "./actors.ts";
 import { noteArrivals } from "./arrivals.ts";
@@ -46,7 +46,6 @@ import {
   rest,
   restPicture,
   setCamera,
-  setYardZoom,
   yardZoomSteps,
   zooming,
 } from "./camera.ts";
@@ -55,14 +54,16 @@ import { thanksUp } from "./country/thanks.ts";
 import { firstHome, homeless, openWorldUi, tickCountry } from "./country/wired.ts";
 import { atTheGate, callers, handOver, onNews, yardFirsts } from "./events.ts";
 import { planBytes } from "./far.ts";
-import { arrive, onTheWay } from "./figure/you.ts";
+import { onTheWay } from "./figure/you.ts";
 import { updateFx } from "./fx.ts";
 import { groundCache } from "./ground-cache.ts";
 import { initCat, placeCat } from "./guide/cat.ts";
 import { initInput, inputHooks, pointInFrame, stepInput } from "./input.ts";
 import { floorOn, tellFloor } from "./made-ground.ts";
 import { opening } from "./opened.ts";
-import { buildingHooks } from "./outposts/building.ts";
+import { activeYard } from "./outposts/active.ts";
+import { bindArt } from "./outposts/building.ts";
+import { bindYardView } from "./outposts/view.ts";
 import { openPicture, picture, stage } from "./picture.ts";
 import { paintInDaylight } from "./plan.ts";
 import { stepClearing } from "./plots.ts";
@@ -90,7 +91,6 @@ import { worldBox } from "./view/camera.ts";
 import { painterBytes, watchPictures } from "./view/memory.ts";
 import { drawWords } from "./words.ts";
 import { gate, keepScreen, keepZoom, leadAt, onRefused, openYard, runYard, screen, zoomKept } from "./yard.ts";
-import { openingZoom } from "./zoom.ts";
 
 /** What the page says where no Leaf answers: the yard is the guild's server's. */
 const NEEDS_LEAF = "The Works needs the guild's server.";
@@ -305,9 +305,6 @@ function coach(n: Nudge | null): void {
   box.style.setProperty("--tail", `${Math.round(Math.max(0, Math.min(b.width - 18, r.left + r.width / 2 - x - 6)))}px`);
 }
 
-/** The middle of the depot, in the yard's pixels: where the camera starts. */
-const home = (): Pt => ({ x: S.world.land.depot[0] * TILE + 8, y: S.world.land.depot[1] * TILE + 8 });
-
 /** Keeps how the member had the screen. */
 const keepSettings = (): void => {
   // Choosing a home, the page stands on the country's map, not the yard: the yard taken there opens at the screen's own
@@ -318,7 +315,7 @@ const keepSettings = (): void => {
 };
 
 /** Keeping how the member had the screen as the page goes, and telling the town where they are. */
-function keepAsYouGo(): void {
+function keepAsYouGo(held: Scope): void {
   fromTown((msg) => {
     if (msg.town !== "closing") return;
     // The town says where the member is from here: nothing more from the yard, in case it would come after.
@@ -326,6 +323,8 @@ function keepAsYouGo(): void {
     keepSettings();
   });
   window.addEventListener("pagehide", keepSettings);
+  // A standalone Works page can come back from the browser’s history cache.
+  held.on(window, "pageshow", () => activeYard.resume());
   if (!S.alone) {
     here("works");
     // In the town, the town says when the member's Leaf changes; opened on its own, the yard listens itself.
@@ -473,7 +472,7 @@ async function openDrawing(params: URLSearchParams, held: Scope) {
   });
   const art = await openArt(S.world.land, held);
   // What a change of the yard built on swaps in the page (`outposts/building.ts`).
-  buildingHooks.art = () => art;
+  bindArt(art);
   await aTurn(held);
 
   // The yard's picture, shown small and enlarged by the page; over it, the words, which also take every press.
@@ -488,7 +487,7 @@ async function openDrawing(params: URLSearchParams, held: Scope) {
   // whole world round it. Known once the painter is: only one on the graphics card draws the country.
   const country = { on: false };
   // With the country, one view from your yard out to the whole of it; without, the yard's ground alone, as ever.
-  const camera = (c: HTMLCanvasElement): void => setCamera(c, country.on ? worldBox() : art.ground.bounds, country.on);
+  const camera = (c: HTMLCanvasElement): void => setCamera(c, country.on ? worldBox : art.ground.bounds, country.on);
   if (!openPicture(scope(), options, camera, cannotDraw, wipe) || !stage.on) return null;
   country.on = countryFor({ open: worldOpen(), drawable: stage.on.p.webgl, choosing: firstHome.on || homeless.on });
   if (country.on) {
@@ -510,14 +509,10 @@ async function openDrawing(params: URLSearchParams, held: Scope) {
       (world) => {
         camera(picture.canvas);
         // Put off ("Later"), a built yard on no site is played alone this open, as with no country.
-        return openWorldUi(
-          world,
-          () => camera(picture.canvas),
-          () => {
-            country.on = false;
-            camera(picture.canvas);
-          },
-        );
+        return openWorldUi(world, () => {
+          country.on = false;
+          camera(picture.canvas);
+        });
       },
       (e: unknown) => {
         report("error", `Works country did not open: ${String(e)}`);
@@ -597,17 +592,7 @@ async function boot(): Promise<Page | null> {
     wordPx = Math.max(1, Math.round(unit() * dpr * (dpr >= 2 ? 0.75 : 1)));
   }
 
-  // Never on the plan, as a zoom kept from the country's map or a visit left far out would have it (`openingZoom`).
-  const zAt = (n: number): number => {
-    setYardZoom(n);
-    fit();
-    return S.view.z;
-  };
-  const kept = zoomKept(screen, false);
-  if (openingZoom(kept, zAt) !== kept) zAt(0);
-  // The dock's height is only known once it has been laid out with its tools in it.
-  measure();
-  if (!arrive(me, art.ground)) look(home().x, home().y, true);
+  bindYardView(me, art, () => zoomKept(screen, false), fit, measure);
   held.on(window, "resize", fit);
   // The dock grows a row when the story opens more tools than fit: everything over it moves up. All
   // that one layout resized is measured once.
@@ -618,7 +603,7 @@ async function boot(): Promise<Page | null> {
   onRefused((said) => feed(said, "coral"));
 
   /** What the depot had taken in a moment ago, to hear each thing arrive. */
-  let heard = Float64Array.from(S.world.depot);
+  let heard: Float64Array;
   let arriveAt = 0;
   function arrivals(): void {
     const w = S.world;
@@ -635,6 +620,7 @@ async function boot(): Promise<Page | null> {
   /** When the lessons were last moved on, and where they stand (`teach.ts`). */
   let nudgeAt = 0;
   let lessons = NO_LESSONS;
+
   function nudges(): void {
     if (S.t < nudgeAt) return;
     nudgeAt = S.t + 0.4;
@@ -757,14 +743,18 @@ async function boot(): Promise<Page | null> {
     tell({ town: "ready" });
   }
 
-  keepAsYouGo();
+  keepAsYouGo(held);
 
-  callers();
-  refreshAll();
+  activeYard.use(() => {
+    restaged(null);
+    callers();
+    refreshAll();
+  });
   paceDrawing(frame);
   /** A yard was put in place of the one the page had: the depot's sounds and the lessons begin again from it (with these taken). */
   function restaged(lessonsTaken: string[] | null): void {
     heard = Float64Array.from(S.world.depot);
+    arriveAt = 0;
     if (lessonsTaken) screen.taught = lessonsTaken;
     lessons = NO_LESSONS;
     nudgeAt = 0;
