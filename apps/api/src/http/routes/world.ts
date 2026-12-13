@@ -41,7 +41,7 @@ const RIDES = { rate: 1, burst: 10 } as const;
 const SITE = /^(0|[1-9]\d{0,8})$/;
 /** A region's files never change once made: kept a year by the page, asked for again only by tag. */
 const KEPT = "private, max-age=31536000, immutable";
-const REFUSALS = ["taken", "gone", "settled", "too_small", "no_room", "not_placed"] as const;
+const REFUSALS = ["taken", "gone", "settled", "too_small", "no_room", "not_placed", "not_laid"] as const;
 /** A placing's refusal as the claim answers it: `not_placed` for any the answer does not name. */
 const refusal = (code: string): (typeof REFUSALS)[number] => REFUSALS.find((r) => r === code) ?? "not_placed";
 

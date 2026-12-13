@@ -163,6 +163,7 @@ describe("what the card offers", () => {
     expect(said(409, { code: "too_small" })).toBe("This site cannot hold all your yard's plots.");
     expect(said(409, { code: "no_room" })).toBe("This site has no room for your yard. Choose another.");
     expect(said(409, { code: "not_placed" })).toBe("Your yard cannot be set on this site.");
+    expect(said(409, { code: "not_laid" })).toBe("Leaf could not make that land just now. Try again.");
     expect(said(409, { code: "gone" })).toBe("This account was joined to another. Sign in again.");
     expect(said(429, { code: "slow_down" })).toBe("Homes are being taken fast right now. Try again in a few seconds.");
     expect(said(502, null)).toBe("Leaf did not answer. Try again.");

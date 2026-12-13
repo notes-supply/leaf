@@ -6,12 +6,15 @@ import { minecraftId, type PlayerId, playerId } from "@sequoia-leaf/core";
 import { FACTORY } from "@sequoia-leaf/factory";
 import { staged } from "@sequoia-leaf/factory/test/yards.ts";
 import { readWorld } from "@sequoia-leaf/world";
-import { Effect, Schema } from "effect";
+import { Deferred, Effect, Schema } from "effect";
 
 import { WorldShown } from "../src/api/schemas.ts";
 import type { Settings } from "../src/config.ts";
+import { Tripwire } from "../src/memory.ts";
 import { mergeInto } from "../src/players/merge.ts";
-import { fakeBackend, sessionOf, testLeaf } from "./support.ts";
+import { landWorkers } from "../src/workers/land.ts";
+import { fakeBackend, type Fakes, sessionOf, testLeaf } from "./support.ts";
+import { until } from "./waits.ts";
 
 const alice = playerId("10000000-0000-0000-0000-000000000001");
 const bob = playerId("10000000-0000-0000-0000-000000000002");
@@ -31,13 +34,13 @@ afterEach(async () => {
 });
 
 /** A Leaf with the world open (unless told otherwise), Alice and Bob signed in. */
-function open(config: Partial<Settings> = { worldOpen: true }, worldFile?: string) {
+function open(config: Partial<Settings> = { worldOpen: true }, fakes: Fakes = {}) {
   const clock = { now: T0 };
   const { fetcher } = fakeBackend({
     "alice-token": () => Response.json(sessionOf(alice, "Alice", "CAPTAIN")),
     "bob-token": () => Response.json(sessionOf(bob, "Bob", "RECRUIT")),
   });
-  const leaf = testLeaf(clock, fetcher, config, worldFile === undefined ? {} : { worldFile });
+  const leaf = testLeaf(clock, fetcher, config, fakes);
   const app = leaf.app();
   leaves.push(leaf, app);
   const send = (method: string, path: string, player: PlayerId = alice, body?: unknown, also = {}) =>
@@ -128,6 +131,39 @@ describe("the world's home sites", () => {
       ]),
     );
   }, 20_000);
+
+  it("leaves a move unwritten if the world worker takes too long, and gives the next yard its turn", async () => {
+    const { leaf, claim } = open({ worldOpen: true }, { testClock: true });
+    const text = await keepBobs(leaf, 3);
+    await holds(leaf, one, bob);
+    const done = Deferred.makeUnsafe<void>();
+    const growing = leaf.run(landWorkers.run("grow")(Deferred.await(done)));
+    try {
+      await until(() => landWorkers.status().active?.kind === "grow", "growth started");
+      const moving = claim(bob, two);
+      await leaf.run(leaf.asleep(2000));
+      const surge = new Tripwire(0).sample(200 * 1024 * 1024);
+      expect(surge?.land).toEqual({ active: { kind: "grow", ageMs: expect.any(Number) }, waiting: 1 });
+      await leaf.adjust("2 seconds");
+      expect(await answer(moving)).toEqual([
+        409,
+        { code: "not_laid", message: "Leaf could not make that land just now. Try again." },
+      ]);
+      expect(await homes(leaf)).toEqual([{ player: bob, site: one }]);
+      expect(await leaf.query((sql) => sql`SELECT rev, state, placed FROM play_state`)).toEqual([
+        { rev: 3, state: text, placed: 0 },
+      ]);
+      expect(landWorkers.status().waiting).toBe(0);
+    } finally {
+      await leaf.run(Deferred.succeed(done, undefined));
+      await growing;
+    }
+    expect(await leaf.run(landWorkers.run("house")(Effect.sync(landWorkers.status)))).toMatchObject({
+      active: { kind: "house" },
+      waiting: 0,
+    });
+    expect(landWorkers.status()).toEqual({ active: null, waiting: 0 });
+  });
 
   it("claimed again where it is already held, changes nothing", async () => {
     const { leaf, claim } = open();
@@ -294,13 +330,13 @@ describe("world.json", () => {
   const missing = "/nonexistent/world.json";
 
   it("is not read while the world is shut: Leaf starts without it", async () => {
-    const { leaf, send } = open({}, missing);
+    const { leaf, send } = open({}, { worldFile: missing });
     await leaf.run(Effect.void);
     expect((await send("GET", "/v1/game/world")).status).toBe(404);
   });
 
   it("is read as Leaf starts while the world is open: without it, Leaf does not start", async () => {
-    const { leaf } = open({ worldOpen: true }, missing);
+    const { leaf } = open({ worldOpen: true }, { worldFile: missing });
     const failed = await leaf.run(Effect.void).then(
       () => "started",
       (e: unknown) => String(e),
