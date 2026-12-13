@@ -334,7 +334,11 @@ async function startBrowser(): Promise<{
       kiosk: true,
       root: dir,
       port: 0,
-      prefs: { "layout.css.devPixelsPerPx": `${dpr}.0`, ...(software && { "webgl.force-enabled": true }) },
+      prefs: {
+        "layout.css.devPixelsPerPx": `${dpr}.0`,
+        ...(software && { "webgl.force-enabled": true }),
+        ...(process.env.LEAF_JOURNEY && { "dom.w3c_touch_events.enabled": 1 }),
+      },
       args: ["about:blank"],
       // The display by its socket's whole path: a client takes one as it is.
       env: envWith({
@@ -436,6 +440,8 @@ async function until(expr: string, most: number): Promise<boolean> {
   return false;
 }
 
+let phone = Boolean(process.env.LEAF_JOURNEY_PHONE);
+
 /** A plan presses a key by name or taps the point found on the page. */
 const KEYS: Readonly<Record<string, string>> = { ArrowDown: "\uE015", Escape: "\uE00C", Enter: "\uE007" };
 
@@ -456,8 +462,8 @@ async function tap(at: string, kind: MouseStep = "tapAt"): Promise<void> {
     actions: [
       {
         type: "pointer",
-        id: "mouse",
-        parameters: { pointerType: "mouse" },
+        id: phone ? "touch" : "mouse",
+        parameters: { pointerType: phone ? "touch" : "mouse" },
         actions: pointer,
       },
     ],
@@ -467,13 +473,18 @@ async function tap(at: string, kind: MouseStep = "tapAt"): Promise<void> {
 const perform = (type: string, actions: object[]) =>
   bidi.send("input.performActions", {
     context,
-    actions: [{ type, id: type, actions }],
+    actions: [
+      type === "pointer" && phone
+        ? { type, id: "touch", parameters: { pointerType: "touch" }, actions }
+        : { type, id: type, actions },
+    ],
   });
 
 async function journeyInput(step: Input): Promise<void> {
   const [kind, x, y] = step;
   if (kind === "shot") return picture(x);
-  if (kind === "size") {
+  if (kind === "size" || kind === "phone") {
+    phone = kind === "phone";
     await bidi.send("browsingContext.setViewport", { context, viewport: { width: x, height: y }, devicePixelRatio: 1 });
     return;
   }
