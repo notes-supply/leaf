@@ -1,0 +1,38 @@
+{
+  "id": "outposts-open",
+  "at": "2026-12-13T13:32Z",
+  "post": "now",
+  "title": "The Works: outposts are open",
+  "lines": [
+    "you can take an outpost now. it's a gate out in the country with seams in the ground, 16 tiles each of two things.",
+    "a gatherer on a seam packs 20, 30 or 40 things into one load. turns out the old way was digging with a spoon."
+  ],
+  "more": [
+    {
+      "head": "Getting one",
+      "points": [
+        "finish your tier 6 commission and the Works tells you outposts are open, with a Find an outpost button. the cat knows the way too.",
+        "pick a free gate on the map. its card says what the seams hold, how far the road is and the price, before you pay.",
+        "the first costs 50,000 Coins, the second 150,000, the third 450,000. the second and third need your tier 7 and tier 8 commissions.",
+        "a gate has one holder. farther gates pack bigger loads."
+      ]
+    },
+    {
+      "head": "Running one",
+      "points": [
+        "Build here and Home switch between your yards without loading the page.",
+        "build a loading dock at the outpost, press Send to and pick Home. a route between your own yards costs nothing.",
+        "a cart carries 200 loads. an outpost can hold 8 routes.",
+        "the new Unpacker opens loads at home: 2 by 2, 2,000 Coins, draws 20, up to 4 loads a tick.",
+        "the depot takes a load as everything inside it."
+      ]
+    },
+    {
+      "head": "Small print",
+      "points": [
+        "everyone sees your outposts and your carts on the map.",
+        "you can give an outpost up once only its house stands there. no Coins back."
+      ]
+    }
+  ]
+}
