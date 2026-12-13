@@ -7,9 +7,9 @@ import { gcStart } from "./gc.ts";
 import { Journey } from "./journey.ts";
 
 type Step =
-  | ["size", number, number, number?]
+  | ["size" | "tap", number, number, number?]
   | ["wait", number]
-  | ["tap" | "phone", number, number]
+  | ["phone", number, number]
   | ["tapAt" | "hoverAt", string]
   | ["down" | "move" | "up", number, number]
   | ["downAt" | "moveAt" | "upAt", string]
@@ -47,9 +47,9 @@ function isStep(v: unknown): v is Step {
   if (kind === "pinch") return [a, b, c, d].every((n) => typeof n === "number");
   if (kind === "look" || kind === "record" || kind === "profile") return typeof a === "string" && typeof b === "number";
   if (kind === "panTo") return typeof a === "string";
-  if (kind === "size")
+  if (kind === "size" || kind === "tap")
     return typeof a === "number" && typeof b === "number" && (c === undefined || typeof c === "number");
-  if (kind === "tap" || kind === "phone" || kind === "down" || kind === "move" || kind === "up")
+  if (kind === "phone" || kind === "down" || kind === "move" || kind === "up")
     return typeof a === "number" && typeof b === "number";
   if (kind === "wait") return typeof a === "number";
   if (kind === "hold")
@@ -206,17 +206,17 @@ if (siteDir) await send("Fetch.enable", { patterns: [{ urlPattern: `${new URL(ur
 await send("Page.navigate", { url });
 await Bun.sleep(1500);
 
-async function tap(x: number, y: number): Promise<void> {
+async function tap(x: number, y: number, ms = phone ? 75 : 30): Promise<void> {
   if (phone) {
     await mouse("down", x, y);
-    await Bun.sleep(75);
+    await Bun.sleep(ms);
     await mouse("up", x, y);
     return;
   }
   const at = { x: Math.round(x), y: Math.round(y), button: "left", clickCount: 1 };
   await send("Input.dispatchMouseEvent", { type: "mouseMoved", ...at });
   await send("Input.dispatchMouseEvent", { type: "mousePressed", ...at });
-  await Bun.sleep(30);
+  await Bun.sleep(ms);
   await send("Input.dispatchMouseEvent", { type: "mouseReleased", ...at });
 }
 
@@ -437,7 +437,7 @@ async function run(step: Step): Promise<void> {
       await Bun.sleep(step[1]);
       return;
     case "tap":
-      return tap(step[1], step[2]);
+      return tap(step[1], step[2], step[3]);
     case "tapAt":
     case "click": {
       const expression =
