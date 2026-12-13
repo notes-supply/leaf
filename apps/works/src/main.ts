@@ -62,6 +62,7 @@ import { opening } from "./opened.ts";
 import { openPicture, picture, stage } from "./picture.ts";
 import { paintInDaylight } from "./plan.ts";
 import { stepClearing } from "./plots.ts";
+import { SOFTWARE_RENDERER } from "./resolution.ts";
 import { drawYard, wipe } from "./scene.ts";
 import { murmur, yardSfx } from "./sound.ts";
 import { gapParts, lap, spent } from "./spent.ts";
@@ -440,7 +441,12 @@ async function openDrawing(params: URLSearchParams, held: Scope) {
 
   // The yard's picture, shown small and enlarged by the page; over it, the words, which also take every press.
   rememberView(params.get("view"));
-  const options = { force2d: params.get("painter") === "2d", fallback, plainFallback };
+  const options = {
+    force2d: params.get("painter") === "2d",
+    fallback,
+    plainFallback,
+    indexBoxes: (renderer: string) => params.get("sprites") !== "classic" && SOFTWARE_RENDERER.test(renderer),
+  };
   // Asked again whenever the picture is opened again: the yard's ground, or with the country behind it (`country-behind.ts`) the
   // whole world round it. Known once the painter is: only one on the graphics card draws the country.
   const country = { on: false };

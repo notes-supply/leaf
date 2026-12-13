@@ -8,6 +8,7 @@ export { rgba } from "./painter-gl.ts";
 
 type Brush = GlPainter | CanvasPainter;
 export interface PainterOptions {
+  readonly indexBoxes?: (renderer: string) => boolean;
   readonly force2d?: boolean;
   readonly fallback?: (reason: string, renderer: string) => void;
   readonly plainFallback?: (program: string, renderer: string) => void;
@@ -53,7 +54,7 @@ export class Painter {
     const renderer = gl ? rendererOf(gl) : "";
     if (gl) {
       const cardScope = sc.child();
-      const card = GlPainter.open(c, cardScope, gl);
+      const card = GlPainter.open(c, cardScope, gl, options.indexBoxes?.(renderer));
       if (card) {
         card.plainFallback = (program) => options.plainFallback?.(program, renderer);
         const p = new Painter(c, card, renderer);

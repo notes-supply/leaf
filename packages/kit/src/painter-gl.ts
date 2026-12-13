@@ -52,6 +52,7 @@ interface Made extends Program {
   readonly vao: WebGLVertexArrayObject;
   readonly buffer: WebGLBuffer;
   readonly atlas: Tex;
+  readonly indexed: boolean;
 }
 
 function shader(gl: WebGL2RenderingContext, kind: number, source: string): WebGLShader | null {
@@ -92,26 +93,45 @@ function link(gl: WebGL2RenderingContext, vert: string, frag: string): Program |
   };
 }
 
-function make(gl: WebGL2RenderingContext, atlasSize: number): Made | null {
+/** The two triangles of each strip, in the same order, all the strips in one draw. */
+function indexBoxes(gl: WebGL2RenderingContext): boolean {
+  const buffer = gl.createBuffer();
+  if (!buffer) return false;
+  const indices = new Uint16Array((BATCH / 4) * 6);
+  for (let v = 0, i = 0; v < BATCH; v += 4) {
+    indices[i++] = v;
+    indices[i++] = v + 1;
+    indices[i++] = v + 2;
+    indices[i++] = v + 2;
+    indices[i++] = v + 1;
+    indices[i++] = v + 3;
+  }
+  gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, buffer);
+  gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, indices, gl.STATIC_DRAW);
+  return true;
+}
+
+function make(gl: WebGL2RenderingContext, atlasSize: number, index: boolean): Made | null {
   const art = link(gl, artVertex, artFragment);
   const buffer = gl.createBuffer();
   if (!art || !buffer) return null;
   gl.useProgram(art.program);
   const vao = gl.createVertexArray();
   gl.bindVertexArray(vao);
+  const indexed = index && indexBoxes(gl);
   gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
   gl.vertexAttribPointer(0, 4, gl.FLOAT, false, BYTES, 0);
   gl.vertexAttribPointer(1, 4, gl.UNSIGNED_SHORT, false, BYTES, 16);
   gl.vertexAttribPointer(2, 4, gl.UNSIGNED_SHORT, true, BYTES, 24);
   for (let k = 0; k < 3; k++) {
     gl.enableVertexAttribArray(k);
-    gl.vertexAttribDivisor(k, 1);
+    if (!indexed) gl.vertexAttribDivisor(k, 1);
   }
   gl.enable(gl.BLEND);
   gl.disable(gl.DEPTH_TEST);
   gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
   const atlas = { t: texture(gl, atlasSize, atlasSize), w: atlasSize, h: atlasSize };
-  return { ...art, vao, buffer, atlas };
+  return { ...art, vao, buffer, atlas, indexed };
 }
 
 const bytesOf = (all: Iterable<Tex>): number => [...all].reduce((n, t) => n + t.w * t.h * 4, 0);
@@ -165,10 +185,10 @@ export class GlPainter {
   #behind: boolean | null = null;
   #quiet = 0;
 
-  static open(c: HTMLCanvasElement, sc: Scope, gl: WebGL2RenderingContext): GlPainter | null {
+  static open(c: HTMLCanvasElement, sc: Scope, gl: WebGL2RenderingContext, index = false): GlPainter | null {
     const most = Math.min(ATLAS.most, Number(gl.getParameter(gl.MAX_TEXTURE_SIZE)) || ATLAS.first);
     const atlas = new Atlas<object>(ATLAS.first, most);
-    const made = make(gl, atlas.size);
+    const made = make(gl, atlas.size, index);
     return made ? new GlPainter(c, gl, sc, atlas, made) : null;
   }
 
@@ -195,7 +215,7 @@ export class GlPainter {
     const gl = this.#gl;
     this.#atlas.empty();
     this.#slots.clear();
-    const made = make(gl, this.#atlas.size);
+    const made = make(gl, this.#atlas.size, this.#made.indexed);
     if (!made) {
       if (!gl.isContextLost()) for (const told of this.#broken) told();
       return;
@@ -318,9 +338,10 @@ export class GlPainter {
     const gl = this.#gl;
     gl.bindTexture(gl.TEXTURE_2D, this.#tex.t);
     gl.bufferData(gl.ARRAY_BUFFER, this.#floats, gl.STREAM_DRAW, 0, (n * BYTES) / 4);
-    gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, n);
+    if (this.#made.indexed) gl.drawElements(gl.TRIANGLES, (n / 4) * 6, gl.UNSIGNED_SHORT, 0);
+    else gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, n);
     this.sent.batches++;
-    this.sent.boxes += n;
+    this.sent.boxes += this.#made.indexed ? n / 4 : n;
   }
 
   /** Draws with a program of the caller's own, in order with what is drawn round it; the painter's own state is put back after. */
@@ -406,7 +427,13 @@ export class GlPainter {
     shorts[s + 5] = tint[1] * solid + 0.5;
     shorts[s + 6] = tint[2] * solid + 0.5;
     shorts[s + 7] = solid + 0.5;
-    this.#count++;
+    // SwiftShader pays per instance. Give each corner the same packed record instead,
+    // using the same buffer and flushing it every BATCH / 4 boxes.
+    if (this.#made.indexed) {
+      floats.copyWithin(f + 8, f, f + 8);
+      floats.copyWithin(f + 16, f, f + 16);
+      this.#count += 4;
+    } else this.#count++;
   }
 
   #placed(c: HTMLCanvasElement): { readonly x: number; readonly y: number; readonly w: number; readonly h: number } {
@@ -610,7 +637,7 @@ export class GlPainter {
       atlas: bytesOf([this.#made.atlas]),
       sheets: bytesOf(this.#sheets.values()),
       layers: bytesOf(this.#layers.values()),
-      boxes: BATCH * BYTES,
+      boxes: this.#bytes.byteLength + (this.#made.indexed ? (BATCH / 4) * 6 * Uint16Array.BYTES_PER_ELEMENT : 0),
     };
   }
 }

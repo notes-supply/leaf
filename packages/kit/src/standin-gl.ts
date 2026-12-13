@@ -40,6 +40,7 @@ export class FakeCard {
   refuses: "compile" | "link" | null = null;
   most = 4096;
   readonly batches: SentBatch[] = [];
+  readonly triangles: { indices: Uint16Array; vertices: SentBox[] }[] = [];
   readonly copied: Copied[] = [];
   readonly drawn2d: { readonly on: unknown; readonly call: string; readonly args: readonly unknown[] }[] = [];
   readonly textures = new Map<number, Texture>();
@@ -63,6 +64,7 @@ export class FakeCard {
 
   clear(): void {
     this.batches.length = 0;
+    this.triangles.length = 0;
     this.copied.length = 0;
     this.drawn2d.length = 0;
   }
@@ -128,8 +130,22 @@ export class FakeCard {
       uniform3f: (name: string, x: number, y: number, r: number) => {
         if (name === "uDisc") this.#disc = [x, y, r];
       },
-      bufferData: (_target: unknown, data: Float32Array, _usage: unknown, _from: number, floats: number) => {
-        this.#sent = new Uint8Array(data.buffer, data.byteOffset, floats * 4).slice().buffer;
+      bufferData: (
+        _target: unknown,
+        data: Float32Array | Uint16Array,
+        _usage: unknown,
+        _from: number,
+        floats: number,
+      ) => {
+        if (data instanceof Uint16Array) this.#indices = data.slice();
+        else this.#sent = new Uint8Array(data.buffer, data.byteOffset, floats * 4).slice().buffer;
+      },
+      drawElements: (_mode: unknown, n: number) => {
+        if (!this.#lost)
+          this.triangles.push({
+            indices: this.#indices.slice(0, n),
+            vertices: read(this.#sent, this.#sent.byteLength / BYTES),
+          });
       },
       fenceSync: () => {
         if (this.#lost) return null;
@@ -160,6 +176,7 @@ export class FakeCard {
     });
   }
   #sent: ArrayBuffer = new ArrayBuffer(0);
+  #indices = new Uint16Array(0);
 }
 
 function read(bytes: ArrayBuffer, boxes: number): SentBox[] {
