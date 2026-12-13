@@ -1754,6 +1754,9 @@
       .ways {
         display: grid;
         grid-template-columns: repeat(3, minmax(0, 1fr));
+        /* Reserve the opposite button's height even where the belt comes in.
+         * Otherwise a quarter turn can move an outlet under Rotate. */
+        grid-template-rows: 1fr auto 1fr;
         align-items: center;
         gap: var(--k-inline-gap);
         padding-top: var(--k-label-gap);

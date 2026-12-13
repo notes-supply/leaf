@@ -77,17 +77,29 @@ const green = testWorld.sites.find((s) => s.kind === "outpost" && s.name === "Gr
 if (!green) throw Error("No Green Field on the test map");
 const gate = `win.worksScreenAt(${green.x + green.w / 2},${green.y + green.h / 2})`;
 
-async function belt(j: Journey): Promise<void> {
+async function turnPiece(j: Journey, piece: "Belt" | "Splitter"): Promise<void> {
   const size = Number(await j.read(scale));
   const x = Math.round(960 - size * 3);
-  await j.press("Belt");
+  await j.press(piece);
   await j.input("tap", x, 520);
-  await j.until("piece placed", button("Undo: Belt"));
+  await j.until("piece placed", button(`Undo: ${piece}`));
   await j.input("key", "Escape");
+  await j.until("empty hand", button(piece, 'button[aria-pressed="false"]'));
   await j.input("tap", x, 520);
-  const remove = button("Remove", "button:not(.k-slot)");
-  await j.until("belt card", remove);
-  await j.press("Rotate", button("Rotate", ".k-info.pinned button"));
+  // A paid piece also has its refund on the button.
+  const remove =
+    '[...document.querySelectorAll(".k-info.pinned button")].find(b => b.innerText.trim().startsWith("Remove"))';
+  const rotate = button("Rotate", ".k-info.pinned button");
+  await j.until(`${piece} card`, centre(rotate));
+  const at = await j.point(centre(rotate));
+  // Keep the mouse still while the empty side of the diagram moves round.
+  for (let turn = 0; turn < (piece === "Splitter" ? 4 : 1); turn++) {
+    await j.input("tap", at.x, at.y);
+    if (piece === "Splitter") {
+      const next = await j.point(centre(rotate));
+      if (next.x !== at.x || next.y !== at.y) j.fail("Rotate moved between turns");
+    }
+  }
   await j.press("Remove", remove);
   await j.until("piece removed", `!(${remove})`);
 }
@@ -997,7 +1009,8 @@ async function headquarters(j: Journey): Promise<void> {
 const visits = {
   yard: (j: Journey) =>
     j.rows([
-      ["Place a belt, rotate it and remove it", () => belt(j)],
+      ["Place a belt, rotate it and remove it", () => turnPiece(j, "Belt")],
+      ["Turn a splitter four times in place", () => turnPiece(j, "Splitter")],
       ["Feed a mill over a second belt with a Leapfrog", () => leapfrog(j)],
       ["Loading dock, Send to and Back", () => sendBack(j)],
       ["Map", () => map(j)],

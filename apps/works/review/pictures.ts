@@ -131,6 +131,11 @@ const scenes: Record<string, Scene> = {
   boiler: machine("boiler", false),
   workshop: machine("workshop", false),
   gatherer: machine("gatherer", false),
+  splitter: {
+    page: "shares",
+    open: (phone) => `shares.stage({locked:true}); shares.card(${phone})`,
+    visible: ".ways",
+  },
   shares: {
     page: "shares",
     open: (phone) => `shares.stage(); shares.card(${phone}); shares.open()`,
@@ -451,6 +456,7 @@ function steps(view: Scene, at: number, focus = ""): Step[] {
         ]
       : []),
     ...(view.stage === "input" ? feedSteps(i === 0) : []),
+    ...(name === "splitter" ? [...press("Rotate"), ["wait", 400]] : []),
     ...(view.stage === "bench" ? turnBench() : []),
     ...(view.stage === "small" ? [until('works.state().nudge === "bench"', "No Bench lesson")] : []),
     ...(view.stage === "depot" ? depotSteps(i === 0) : []),
