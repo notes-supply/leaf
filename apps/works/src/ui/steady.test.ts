@@ -65,6 +65,19 @@ test("a piece that works and waits by turns says what it does most, whichever it
   expect(lines.filter((l, n) => n > 0 && l !== lines[n - 1]).length).toBe(1);
 });
 
+test("a mill found waiting between batches says it is making a second on, and never turns back", () => {
+  // Twelve ticks at work and eight waiting, its card opened two ticks into a wait.
+  expect(steady(yard, 7, WAITING).line).toBe("Waiting for spirit to make tools.");
+  const lines = said([...turns(WAITING, 6, MAKING, 12), WAITING, WAITING], 300);
+  expect(lines.filter((l, n) => n > 0 && l !== lines[n - 1]).length).toBe(1);
+  expect(new Set(lines.slice(16))).toEqual(new Set(["Making tools."]));
+});
+
+test("a piece that stands two ways as often as each other keeps the one it was found in", () => {
+  steady(yard, 7, MAKING);
+  expect(new Set(said(turns(MAKING, 6, WAITING, 6), 600))).toEqual(new Set(["Making tools."]));
+});
+
 test("a machine full of a part half its ticks says so steadily, whatever it does between", () => {
   steady(yard, 7, MAKING);
   const lines = said([FULL, FULL, WAITING, MAKING], 600);
