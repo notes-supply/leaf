@@ -77,7 +77,7 @@ import { farBend, flatBelt } from "./kinds/tunnel.ts";
 import { DUSK, DUSK_COLOUR, duskAt, lamplight, type Light, type LightLaid, lightMask, SPARK } from "./lamplight.ts";
 import { eachLamp, lampReach, pageLights } from "./lamps.ts";
 import { armsAt, asIf, isOpenAt, type Layout, layout, pylonTop, rowEnd, rowStart } from "./layout.ts";
-import { CLEARS, type GroundOnCard, type Hands, handsNow, letFloorGo, madeFor } from "./made-ground.ts";
+import { CLEARS, type GroundOnCard, type Hands, handsNow, letFloorGo, madeFor, plainFloor } from "./made-ground.ts";
 import { boxCorners, corners, dashes, pixelRing } from "./marks.ts";
 import { neighboursIn } from "./neighbours.ts";
 import { origin } from "./origin.ts";
@@ -584,7 +584,7 @@ export function drawYard(art: Art, now: Moment): boolean {
   }
   // Past the ground the picture is its colour; a plan is laid on nothing, and the page shows round it.
   const clear = near ? BEYOND : null;
-  if (!g.begin(clear, PLAIN_PLAN && !near && S.view.z * TILE < YARD_ART_FROM)) return true;
+  if (!g.begin(clear, near ? plainFloor(g) : PLAIN_PLAN && S.view.z * TILE < YARD_ART_FROM)) return true;
   drawnOn.once = true;
   on.check(clear);
   keptLooksAged(g);

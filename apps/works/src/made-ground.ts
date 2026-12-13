@@ -13,9 +13,14 @@ import type { Ground } from "./art/ground.ts";
 import type { Box, Cleared } from "./ground-source.ts";
 import { type IBox, type Lane, laneMoved } from "./lane.ts";
 import type { Sign } from "./layout.ts";
+import { SOFTWARE_RENDERER } from "./resolution.ts";
 import { shapes } from "./shapes.ts";
 import { lap } from "./spent.ts";
 import { YardFloor } from "./view/yard-ground.ts";
+
+// At one backing pixel per art pixel the kept floor and the dusk are ordinary whole sheets.
+const SHEETS = typeof location === "undefined" || new URLSearchParams(location.search).get("sheets") !== "classic";
+export const plainFloor = (p: Painter): boolean => SHEETS && p.scale === 1 && SOFTWARE_RENDERER.test(p.renderer);
 
 /** How fast a plot's undergrowth comes down, in art pixels a second from where it began (`S.clearing`), and at the least how far it goes. */
 export const CLEARS = { speed: 260, reach: 420 } as const;
@@ -357,7 +362,7 @@ export class ShaderGround implements GroundOnCard {
 
   /** The `n`th plot cleared, over the floor in view, inside the clearing's disc (`Painter.disc`, set by the scene). */
   layClearing(view: Box, land: Land, n: number, hands: Hands): void {
-    if (this.#onCard) this.#draw(view, clearedToo(land, n, hands));
+    if (this.#onCard) this.#draw(view, clearedToo(land, n, hands), true);
     else this.#made.layClearing(view, land, n, hands);
   }
 
@@ -467,11 +472,17 @@ export class ShaderGround implements GroundOnCard {
   }
 
   /** The floor made as `hands` has it, over the frame, its corner at `view`'s. */
-  #draw(view: Box, hands: Hands): void {
+  #draw(view: Box, hands: Hands, clearing = false): void {
     const made = this.#lines.get(lineOf(hands));
-    const baked = made ? this.#p.texture(made.layer) : null;
-    if (!baked) return;
+    if (!made) return;
     const b = this.#src.bounds;
+    // Whole art pixels need only a translation. Keep the floor shader for its disc during a clearing.
+    if (!clearing && plainFloor(this.#p) && Number.isInteger(view.x) && Number.isInteger(view.y)) {
+      this.#p.from(made.layer, 0, 0, b.w, b.h, b.x - view.x, b.y - view.y);
+      return;
+    }
+    const baked = this.#p.texture(made.layer);
+    if (!baked) return;
     this.#p.custom((gl, frame) => {
       this.#floor.draw(gl, frame, this.#src.land, { baked, cell: b }, view.x, view.y);
     });
