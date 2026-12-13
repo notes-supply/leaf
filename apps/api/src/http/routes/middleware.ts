@@ -16,6 +16,7 @@ import {
   PageErrorBodyErrors,
   PlayBodyErrors,
   Player,
+  PostBodyErrors,
   PresenceBodyErrors,
   RequestBodyErrors,
   RerollBodyErrors,
@@ -395,6 +396,17 @@ export const OutpostBodyErrorsLive = Layer.succeed(OutpostBodyErrors)(
     new Invalid({
       code: "invalid_outpost",
       message: 'Send the outpost as { "site": <its id>, "price": <Coins shown> }',
+    }),
+  ),
+);
+
+/** A post command whose body is not `{ "from", "to", "n", "action": "ride" | "deliver", "box" }` gets `invalid_post`. */
+export const PostBodyErrorsLive = Layer.succeed(PostBodyErrors)(
+  payloadError(
+    new Invalid({
+      code: "invalid_post",
+      message:
+        'Send the post as { "from": <town>, "to": <town>, "n": <run>, "action": "ride" | "deliver", "box": <box> }',
     }),
   ),
 );

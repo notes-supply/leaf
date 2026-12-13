@@ -277,7 +277,31 @@ const Goods = Schema.Record(Schema.String, Schema.Number);
  * its orders have filled; what you were paid when its last order you gave to filled; and how many of each good it
  * builds with all members, and you, have sold to its building for ever. No names.
  */
+/**
+ * A member's post (`world/post.ts`): runs they delivered from each town (the next from a square is that plus one), runs
+ * every member delivered into each town, both by the town's place, and the ride under way (milliseconds left on Leaf's
+ * clock), or null.
+ */
+export const PostShown = Schema.Struct({
+  sent: Schema.Array(Schema.Int),
+  received: Schema.Array(Schema.Int),
+  riding: Schema.NullOr(Schema.Struct({ from: Schema.Int, to: Schema.Int, n: Schema.Int, ms: Schema.Int })),
+});
+
+/** `POST /world/post`: start run `n` from `from` to `to` (`ride`, box 0), or deliver it there at box `box` (`deliver`). */
+export const PostBody = Schema.Struct({
+  from: Schema.Int,
+  to: Schema.Int,
+  n: Schema.Int,
+  action: Schema.Literals(["ride", "deliver"]),
+  box: Schema.Int,
+});
+
+/** `POST /world/post`: the member's post after, and the Coins it paid (0 for a ride). */
+export const PostDone = Schema.Struct({ post: PostShown, paid: Schema.Int });
+
 export const TownsShown = Schema.Struct({
+  post: PostShown,
   towns: Schema.Array(
     Schema.Struct({
       town: Schema.Int,
