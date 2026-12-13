@@ -525,12 +525,18 @@ function powerBook(_art: Art, body: HTMLElement): () => void {
 // ---------- opening and closing ----------
 
 /** Each panel's builder: from its body and what it holds while it is open (`life`), how to bring it up to date. */
-const BUILD: Record<PanelId, (art: Art, body: HTMLElement, life: Scope) => () => void> = {
+type Book = (art: Art, body: HTMLElement, life: Scope) => () => void;
+const BUILD: Record<PanelId, Book> = {
   notices: (_art, body) => noticeBook(body, closePanel),
   orders,
   board: (art, body) => {
     body.append(telescopeButton(() => openPanel("sky")));
-    return board(art, body);
+    return board(art, body, (tour) =>
+      present("sky", (_art, page, life) => {
+        tour(page, life);
+        return () => {};
+      }),
+    );
   },
   sky: (_art, body, life) => islands(body, life),
   tier: (_art, body) => tierScreen(body),
@@ -567,6 +573,10 @@ export function initPanels(art: Art): void {
 }
 
 export function openPanel(id: PanelId): void {
+  present(id, BUILD[id]);
+}
+
+function present(id: PanelId, build: Book): void {
   // A panel is there only once it has something to say.
   if (S.panel === id || !theArt || (id === "tier" && !tierOpen()) || (id === "research" && !researchOpen())) return;
   tipOff();
@@ -595,7 +605,7 @@ export function openPanel(id: PanelId): void {
   p.append(body);
   open?.life.close();
   const life = scope();
-  open = { refresh: BUILD[id](theArt, body, life), life };
+  open = { refresh: build(theArt, body, life), life };
   open.refresh();
   p.hidden = false;
   // The focus goes into the panel, so the next Tab is in it and not along the toolbar; the control it

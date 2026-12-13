@@ -66,3 +66,4 @@ yard 37 stored/yard-v37-goods.json
 yard 37 stored/yard-v37-part-goods.json
 yard 38 stored/yard-v38-hopping.json
 yard 39 stored/yard-v39-sky.json
+standing 2 stored/standing-v2-sky.json

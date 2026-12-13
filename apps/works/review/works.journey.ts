@@ -3,6 +3,7 @@
 import { join } from "node:path";
 
 import * as F from "@sequoia-leaf/factory";
+import { crowdName } from "@sequoia-leaf/factory/test/crowd.ts";
 import { benchBlock } from "@sequoia-leaf/factory/test/designed.ts";
 import { readWorld } from "@sequoia-leaf/world";
 
@@ -46,6 +47,14 @@ async function door(j: Journey): Promise<void> {
 }
 
 async function welcome(j: Journey): Promise<void> {
+  // The tour starts in a new, empty yard. No time away to read about or outposts to take.
+  if (process.env.LEAF_JOURNEY_PART === "tour") {
+    await j.until(
+      "Top yards on the first tier",
+      'document.querySelector("[data-book=board]")?.getBoundingClientRect().width > 0',
+    );
+    return;
+  }
   const letter = 'document.querySelector("#letter:not([hidden])")';
   const banner = 'document.getElementById("banner")'; // --ref before the Notices book
   const book = 'document.querySelector("[data-book=notices]")?.dataset.n';
@@ -1151,6 +1160,70 @@ async function reactor(j: Journey): Promise<void> {
   await j.input("key", "Escape");
 }
 
+/** Two other members have chosen to show different islands. One has already sent
+ * another rocket beyond the island they pinned. Use their actual rules and standings. */
+async function pinNeighbours(base: string): Promise<void> {
+  const members = [
+    { owner: crowdName(0), choices: [0, 1, 0, 1, 2, 1, 2], pin: 2, sold: 4_000_000 },
+    { owner: crowdName(1), choices: [2, 0, 2], pin: 1, sold: 3_000_000 },
+  ];
+  for (const { owner, choices, pin, sold } of members) {
+    const yard = F.create({ tier: 9, seed: pin });
+    yard.sold = sold * F.MILLI;
+    yard.launches.ever[F.ANY_ROCKET] = 45;
+    for (const [from, pick] of choices.entries()) {
+      const { lot, price, launches } = F.nextFlight(from);
+      const cargo = lot.choices[pick];
+      if (!cargo) throw Error("No such cargo");
+      const result = F.play(yard, { do: "flyIsland", from, cargo: cargo.id, price, launches, tick: 0 });
+      if ("refused" in result) throw Error(result.why);
+    }
+    const shown = F.play(yard, { do: "showIsland", island: pin, tick: 0 });
+    if ("refused" in shown) throw Error(shown.why);
+    await stage(base, "works", [{ text: F.encode(yard) }], owner);
+  }
+}
+
+const showing = (owner: string, island: number, cargo: string) => `
+    document.querySelector(".sky-number")?.innerText === "Island ${island}"
+    && document.querySelector(".sky-tour")?.innerText.includes("${owner}")
+    && document.querySelector(".sky-desk")?.innerText.includes("${cargo}")
+    && !document.querySelector("[data-sky-send],.sky-pick,.sky-pins")
+  `;
+
+/** A member with an empty yard can see the pins without opening somebody else's yard. */
+async function skyTour(j: Journey): Promise<void> {
+  await j.press("Top yards", 'document.querySelector("[data-book=board]")');
+  const settled = 'document.querySelector("#panel").getAnimations().length === 0';
+  await j.until("a tour of the pinned islands", button("Sky tour", ".sky-link"));
+  await j.until("Top yards in place", settled);
+  await j.picture("tour-board");
+  await j.press("Sky tour", button("Sky tour", ".sky-link"));
+  await j.until("tour in place", settled);
+  await j.until("the pinned island, even with a newer one", showing(crowdName(0), 2, "Airship"));
+  await j.picture("tour-airship");
+  await j.press("Next island");
+  await j.until("another member's island", showing(crowdName(1), 1, "Moon moth"));
+  await j.picture("tour-moth");
+  await j.press("Previous island");
+  await j.until("the same pin again", showing(crowdName(0), 2, "Airship"));
+  await j.press("Close", button("Close", "#panel button"));
+  if (process.env.LEAF_JOURNEY_PART !== "tour") return;
+  await j.press("Top yards", 'document.querySelector("[data-book=board]")');
+  await j.until("the telescope in place", settled);
+  await j.press("Sky Islands", button("Sky Islands", ".sky-link"));
+  await j.until("the sky in place", settled);
+  await j.press("Try another lookout", `document.querySelector('[data-lot="0"]')`);
+  await j.until(
+    "the new yard can try the beacon for free",
+    `document.querySelector("[data-sky-send=beacon]:disabled") &&
+      document.querySelector(".sky-plan").innerText.includes("tier 8") &&
+      !document.querySelector(".sky-built,.sky-answer .asking")`,
+  );
+  await j.picture("tour-new");
+  await j.press("Close", button("Close", "#panel button"));
+}
+
 // A first flight for a new launcher. On a phone use the widest fare, when a wrap
 // could put Pin where a thumb just confirmed the 150 million Coin flight.
 const skyIsland = phone ? 10 : 1;
@@ -1320,6 +1393,7 @@ const visits = {
       ["Saving a Factory is refused over the piece", () => saveRefused(j)],
       ["Build, save, place and step inside a Factory", () => workshop(j)],
     ]),
+  tour: (j: Journey) => j.rows([["See other members' pinned islands through the telescope", () => skyTour(j)]]),
   // The trip through Town to revisit a pinned island ends the first visit and its notices.
   sky: (j: Journey) => j.rows([["Build a Sky Island and put it on show", () => sky(j)]]),
 };
@@ -1362,10 +1436,12 @@ if (import.meta.main) {
   const [repo = "", site = "", engine = ""] = process.argv.slice(2);
   console.log(`Works journey in ${engine}`);
   const world = readWorld(await Bun.file(join(repo, "packages/world/data/world.json")).text());
-  const { base, stop } = await serve(repo, site, "/play/town/", [], true);
+  const tour = part === "tour";
+  const neighbours = tour || (!part && !phone && !process.env.LEAF_JOURNEY_HOME);
+  const { base, stop } = await serve(repo, site, "/play/town/", neighbours ? ["--crowd", "2"] : [], true);
   try {
-    const yard = part === "sky" ? F.create({ tier: 9, seed: 3 }) : TESTER;
-    if (part !== "sky") crossing(yard);
+    const yard = tour ? F.create({ tier: 1, seed: 3 }) : part === "sky" ? F.create({ tier: 9, seed: 3 }) : TESTER;
+    if (part !== "sky" && !tour) crossing(yard);
     const flights = part === "sky" || (!part && !phone && !process.env.LEAF_JOURNEY_HOME);
     if (flights) {
       yard.launches.ever[F.ANY_ROCKET] = skyIsland * 18;
@@ -1387,7 +1463,8 @@ if (import.meta.main) {
     const receipt = part === "post" || (!part && !phone && !process.env.LEAF_JOURNEY_HOME);
     await stage(base, "orders", receipt ? [{ cart: true }] : []);
     const purse = phone ? 1_000_000_000 : 25_000_000;
-    await stage(base, "town", [{ coins: flights ? purse : 1_000_000 }]);
+    await stage(base, "town", [{ coins: flights ? purse : tour ? 1_000 : 1_000_000 }]);
+    if (neighbours) await pinNeighbours(base);
     const url = base + "/sign-in?return_to=" + encodeURIComponent(base + "/play/town/");
     // Let the new land arrive after the yard response, as it does on a real connection.
     const init = join(site, `journey-init-${engine}.js`);
