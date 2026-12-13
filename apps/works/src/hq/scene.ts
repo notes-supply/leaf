@@ -5,14 +5,10 @@ import {
   type Fitting,
   FITTINGS,
   footprint,
-  obstruction,
-  occupant,
   REPAIRS,
-  type Room,
   SHELLS,
   type Tile,
 } from "@sequoia-leaf/core/interiors.ts";
-import type { Solid } from "@sequoia-leaf/factory";
 import { GOLD, INK } from "@sequoia-leaf/kit/palette.ts";
 import { R } from "@sequoia-leaf/kit/pix.ts";
 import { type Ctx } from "@sequoia-leaf/kit/util.ts";
@@ -22,21 +18,6 @@ import { corners, SIDE, TOP } from "../interiors/floor.ts";
 import { cast, centre, paint } from "./furniture.ts";
 import { garden, rubble } from "./glass.ts";
 import { workfloor } from "./workfloor.ts";
-
-export function footing(room: Room, rev: number): Solid {
-  const { w, h } = SHELLS[room.kind];
-  const tiles = Array.from({ length: w * h }, (_, i) => {
-    const p = { x: i % w, y: Math.floor(i / w) };
-    return occupant(room, p) >= 0 || obstruction(room, p) ? "occupied" : null;
-  });
-  return {
-    version: () => rev,
-    at: (x, y) =>
-      x < 0 || y < 0 || x >= w * TILE || y >= h * TILE
-        ? "wall"
-        : (tiles[Math.floor(y / TILE) * w + Math.floor(x / TILE)] ?? null),
-  };
-}
 
 export function marks(g: Ctx, piece: Fitting, blocked = false) {
   const { w, h } = footprint(piece);

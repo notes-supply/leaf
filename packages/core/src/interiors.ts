@@ -386,3 +386,30 @@ export function mayChange(
   }
   return null;
 }
+
+export interface Visit extends Tile {
+  readonly room: number;
+}
+
+export interface Colleague extends Visit {
+  readonly player: string;
+}
+
+/** A visitor can only be seen on open floor in an accessible room. Rugs
+ * carry feet exactly as they carry desks. No position grants any action. */
+export function canStand(building: Building, spot: Visit): boolean {
+  const { room: at, x, y } = spot;
+  const room = building.rooms[at];
+  if (!room || landing(building, at) !== at) return false;
+  const { w, h } = SHELLS[room.kind];
+  return (
+    Number.isInteger(x) &&
+    Number.isInteger(y) &&
+    x >= 0 &&
+    y >= 0 &&
+    x < w &&
+    y < h &&
+    occupant(room, spot) === -1 &&
+    !obstruction(room, spot)
+  );
+}

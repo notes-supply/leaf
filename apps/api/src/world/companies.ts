@@ -1,11 +1,26 @@
 /** A key opens the building for reading and writing. An invitation can only
  * be accepted or declined. No request names the player making the change. */
 import type { PlayerId } from "@sequoia-leaf/core";
-import { arrange, type COMPANY_ERRORS, type CONFLICTS, headquarters, mayChange } from "@sequoia-leaf/core/interiors.ts";
+import {
+  arrange,
+  canStand,
+  type COMPANY_ERRORS,
+  type CONFLICTS,
+  headquarters,
+  mayChange,
+  type Visit,
+} from "@sequoia-leaf/core/interiors.ts";
 import { Context, Effect, Layer, Option, Schema } from "effect";
 import { SqlClient, SqlSchema } from "effect/sql";
 
-import { Building, type CompanyBody, CompanyKey, type Headquarters } from "../api/companies.ts";
+import {
+  Building,
+  type CompanyBody,
+  type CompanyFloor,
+  CompanyKey,
+  type Headquarters,
+  type Visiting,
+} from "../api/companies.ts";
 import { Events } from "../events/store.ts";
 import { PlayerUuid } from "../wire.ts";
 
@@ -24,11 +39,26 @@ type Reply = { readonly hq: Headquarters | null } | Refusal;
 const denied: Refusal = { refused: "no_access" };
 const away = { hq: null };
 
+// Only active offices keep a decoded plan. Footsteps are ephemeral and
+// never touch a save, an event stream or a company's revision.
+const quietAfter = 5000;
+interface InUse {
+  readonly hq: Headquarters;
+  readonly guests: Map<PlayerId, { at: Visit; until: number }>;
+  until: number;
+}
+
 export class Companies extends Context.Service<
   Companies,
   {
     readonly keys: (player: PlayerId) => Effect.Effect<readonly (typeof CompanyKey.Type)[]>;
     readonly see: (player: PlayerId, id: number, rev: number) => Effect.Effect<Reply>;
+    readonly visit: (
+      player: PlayerId,
+      id: number,
+      spot: Visiting,
+      now: number,
+    ) => Effect.Effect<CompanyFloor | Refusal>;
     readonly change: (player: PlayerId, order: CompanyBody, now: number) => Effect.Effect<Reply>;
   }
 >()("leaf/Companies") {
@@ -84,6 +114,35 @@ export class Companies extends Context.Service<
         return building ? { hq: { ...data, building } } : away;
       });
 
+      const active = new Map<number, InUse>();
+      const visit = Effect.fnUntraced(function* (player: PlayerId, id: number, spot: Visiting, now: number) {
+        for (const [key, room] of active) if (room.until <= now) active.delete(key);
+        const cached = active.get(id);
+        // Even a visit to an unchanged room checks membership in SQLite.
+        const result = yield* see(player, id, cached?.hq.rev ?? 0);
+        if ("refused" in result) return denied;
+        const hq = result.hq ?? cached?.hq;
+        if (!hq) return denied;
+        const guests = cached?.guests ?? new Map<PlayerId, { at: Visit; until: number }>();
+        const { room, x, y } = spot;
+        const at = { room, x, y };
+        const until = now + quietAfter;
+        if (canStand(hq.building, at)) guests.set(player, { at, until });
+        else guests.delete(player);
+        const here: CompanyFloor["here"][number][] = [];
+        for (const [guest, place] of guests) {
+          if (
+            place.until <= now ||
+            (result.hq &&
+              ((guest !== hq.founder && !hq.roster.some((r) => r.joined && r.player === guest)) ||
+                !canStand(hq.building, place.at)))
+          )
+            guests.delete(guest);
+          else if (guest !== player) here.push({ player: guest, ...place.at });
+        }
+        active.set(id, { hq, guests, until });
+        return { hq: spot.rev === hq.rev ? null : hq, here };
+      });
       const change = Effect.fnUntraced(function* (player: PlayerId, order: CompanyBody, now: number) {
         if (order.action === "found") {
           const owned = (yield* keys(player)).find((key) => key.role === "founder");
@@ -136,6 +195,7 @@ export class Companies extends Context.Service<
       return Companies.of({
         keys: (player) => keys(player).pipe(Effect.orDie),
         see: (player, id, rev) => see(player, id, rev).pipe(Effect.orDie),
+        visit: (player, id, spot, now) => visit(player, id, spot, now).pipe(Effect.orDie),
         // Check the roster and revision under the same lock as the write, including the invitation event.
         change: (player, order, now) => change(player, order, now).pipe(sql.withTransaction, Effect.orDie),
       });

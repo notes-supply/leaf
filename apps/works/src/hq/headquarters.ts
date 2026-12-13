@@ -17,7 +17,7 @@ import { S } from "../state.ts";
 import { button } from "../ui/parts.ts";
 import { office } from "./office.ts";
 import { type Directory, keyring } from "./roster.ts";
-import { keys, type Neighbour, neighbours, open, type Reply, send } from "./server.ts";
+import { keys, type Neighbour, neighbours, open, type Reply, send, together } from "./server.ts";
 import { workfloor } from "./workfloor.ts";
 
 export function headquarters() {
@@ -150,16 +150,22 @@ export function headquarters() {
     await handle(result, order);
     if (ticket === pending) lock(false);
   }
+  let nextRead = 0;
   async function changes() {
-    if (!current || busy || reading || document.hidden) return;
+    if (!current || !desk || busy || reading || document.hidden || performance.now() < nextRead) return;
+    const shared = current.roster.some((r) => r.joined);
+    nextRead = performance.now() + (shared ? 700 : 2000);
     const ticket = pending;
     reading = true;
-    const reply = await open(current.id, current.rev);
+    const reply = shared
+      ? await together(current.id, current.rev, desk.location())
+      : await open(current.id, current.rev);
     reading = false;
     if (life.closed || ticket !== pending) return;
     if ("hq" in reply || reply.code === "no_access") await handle(reply);
+    if (!life.closed && pending === ticket) desk?.here("hq" in reply ? (reply.here ?? []) : []);
   }
-  life.every(2000, () => void changes());
+  life.every(400, () => void changes());
   life.on(document, "visibilitychange", () => void changes());
   life.on(
     window,

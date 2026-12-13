@@ -3,6 +3,7 @@
 import {
   arrange,
   type Change,
+  type Colleague,
   type CompanyOrder,
   CONFLICTS,
   type Damage,
@@ -28,7 +29,8 @@ import { doorAt } from "./doors.ts";
 import { icon as sample } from "./furniture.ts";
 import { additions, catalogue, repairs, roomList } from "./panels.ts";
 import { type Directory, invitees, nameOf, roster } from "./roster.ts";
-import { drop, hit, type InHand, walk } from "./walk.ts";
+import { drop, hit, type InHand } from "./targets.ts";
+import { walk } from "./walk.ts";
 
 type Sheet = "Rooms" | "Decorate" | "Company" | "Invite" | "New wing" | "Repair" | "Shut";
 
@@ -105,6 +107,7 @@ export function office(
     return "Tap to walk, try the furniture or step through a door.";
   };
   function say(text: string) {
+    hint.classList.remove("hq-notice");
     hint.textContent = text;
   }
   function message(text: string) {
@@ -303,6 +306,15 @@ export function office(
   clear();
   return {
     message,
+    location: view.location,
+    here(people: readonly Colleague[]) {
+      view.here(people, (id) => nameOf(book, id));
+      for (const row of drawer.querySelectorAll<HTMLElement>("[data-employee]")) {
+        const peer = people.find((p) => p.player === row.dataset.employee);
+        const now = peer ? hq.building.rooms[peer.room] : undefined;
+        row.textContent = now ? SHELLS[now.kind].name : (row.dataset.role ?? "");
+      }
+    },
     refresh() {
       heading();
       if (sheet === "Invite" || sheet === "Company") panel(sheet);
@@ -326,7 +338,9 @@ export function office(
           message("Door shut. Everything inside stays where it is.");
         } else if (change.action === "use") {
           inspect(change.index);
-          yardSfx.turn();
+          const item = room.items[change.index];
+          if (item?.kind === "gramophone" && item.on) yardSfx.record();
+          else yardSfx.turn();
         } else if (change.action === "repair") {
           clear();
           message(current.damage.length ? welcome() : "The glasshouse is blooming again.");

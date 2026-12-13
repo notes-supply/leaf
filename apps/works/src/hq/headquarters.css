@@ -120,6 +120,7 @@
 }
 .hq-sheet,
 .hq-keyring {
+  box-sizing: border-box;
   width: min(94%, 520px);
   max-height: 96%;
   overflow: auto;
@@ -201,14 +202,17 @@
 .hq-samples,
 .hq-catalogue {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(125px, 100%), 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(160px, 100%), 1fr));
   gap: var(--k-row-gap);
 }
 .hq-catalogue {
-  grid-template-columns: repeat(auto-fit, minmax(min(120px, 100%), 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
 }
-.hq-samples .k-btn,
-.hq-catalogue .k-btn {
+.hq-samples .k-btn.sm,
+.hq-catalogue .k-btn.sm {
+  min-width: 0;
+  font: var(--f-ui);
+  font-size: clamp(15px, 1.3vw, 20px);
   flex-direction: column;
   padding: var(--k-row-gap);
   gap: var(--k-label-gap);
@@ -216,9 +220,32 @@
   line-height: 1.15;
 }
 .hq-catalogue canvas {
-  width: 48px;
-  height: 48px;
+  width: clamp(44px, 7vh, 80px);
+  aspect-ratio: 1;
 }
+.hq-samples small {
+  font-size: 0.85em;
+}
+.hq-sheet .hq-row .k-btn.sm,
+.hq-keyring .hq-row .k-btn.sm {
+  font: var(--f-ui);
+  font-size: clamp(15px, 1.25vw, 20px);
+}
+.hq-sheet:has(.hq-row) {
+  width: min(94%, 650px);
+}
+.hq-search {
+  min-height: 40px;
+}
+@media (max-width: 740px) {
+  .hq-catalogue {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .hq-samples {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
 .hq-samples canvas {
   max-width: 100%;
   height: auto;
@@ -264,9 +291,42 @@
   .hq-zoom .k-btn:nth-child(2) {
     min-width: 58px;
   }
-  .hq-catalogue {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+  .hq-sheet:has(.hq-catalogue) {
+    padding-inline: var(--k-row-gap);
   }
+  .hq-catalogue {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .hq-catalogue .k-btn.sm {
+    flex-direction: row;
+    justify-content: flex-start;
+    padding: 0;
+    min-height: 53px;
+    text-align: left;
+  }
+  .hq-catalogue canvas {
+    width: 40px;
+    flex: none;
+  }
+  .hq-sheet .hq-catalogue .k-btn.sm {
+    font-size: 14px;
+    overflow-wrap: anywhere;
+  }
+  .hq-head .hq-name {
+    font-size: clamp(15px, 4.2vw, 20px);
+  }
+  .hq-sheet .hq-who {
+    min-width: 84px;
+  }
+  .hq-dock .hq-options .k-btn.sm {
+    font: var(--f-ui);
+    font-size: 15px;
+  }
+  .hq-zoom {
+    flex-basis: 100%;
+    justify-content: center;
+  }
+
   .hq-foyer > canvas {
     object-fit: cover;
   }

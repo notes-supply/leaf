@@ -7,7 +7,7 @@ import { type Change, type CompanyOrder } from "@sequoia-leaf/core/interiors.ts"
 import { readWorld } from "@sequoia-leaf/world";
 import { Schema } from "effect";
 
-import { CompaniesListed, CompanyRead, type Headquarters } from "../src/api/companies.ts";
+import { CompaniesListed, CompanyFloor, CompanyRead, type Headquarters } from "../src/api/companies.ts";
 import { mergeInto } from "../src/players/merge.ts";
 import { fakeBackend, sessionOf, testLeaf } from "./support.ts";
 
@@ -71,7 +71,7 @@ function setup(worldOpen = true) {
     return invited;
   }
   const link = () => leaf.run(mergeInto(ada, ben, minecraftId("b0b0b0b0-0000-4000-8000-000000000950"), clock.now));
-  return { leaf, send, read, post, keys, act, start, link };
+  return { leaf, send, read, post, keys, act, start, link, clock };
 }
 
 const fern: Change = { action: "place", room: 0, kind: "fern", x: 7, y: 8, turned: false };
@@ -130,6 +130,38 @@ describe("A company's headquarters", () => {
       await code(await post(ada, edit(built, { action: "place", room: 3, kind: "sofa", x: 12, y: 5, turned: false }))),
     ).toEqual([409, "outside"]);
     expect(decode(await (await read(ada, id)).json()).hq).toEqual(built);
+  });
+
+  it("only shows current employees on open floor, without saving their footsteps", async () => {
+    const { clock, send, start, act } = setup();
+    const invited = await start();
+    const { id } = invited;
+    const floor = Schema.decodeUnknownSync(CompanyFloor);
+    const visit = (player: PlayerId, rev: number, room = 0, x = 7, y = 8) =>
+      send(player, "companies/" + id + "/visit", { rev, room, x, y });
+    expect(await code(await visit(ben, invited.rev))).toEqual([409, "no_access"]);
+    const joined = await act(ben, { id, action: "join" });
+    const meet = async (player: PlayerId, room = 0, x = 7, y = 8) =>
+      floor(await (await visit(player, joined.rev, room, x, y)).json());
+    expect(await meet(ada)).toEqual({ hq: null, here: [] });
+    const adaHere = { player: ada, room: 0, x: 7, y: 8 };
+    expect(await meet(ben)).toEqual({ hq: null, here: [adaHere] });
+    await meet(ben, 1);
+    expect((await meet(ada)).here).toEqual([]);
+    await meet(ben, 2, 8, 7);
+    expect((await meet(ada)).here).toEqual([]);
+    await meet(ben, 0, -1);
+    expect((await meet(ada)).here).toEqual([]);
+    await meet(ben, 0, 9, 4);
+    expect((await meet(ada)).here).toEqual([]);
+    expect((await meet(ben, 2, 9, 9)).here).toEqual([adaHere]);
+    expect((await meet(ada)).here).toEqual([{ player: ben, room: 2, x: 9, y: 9 }]);
+    clock.now += 6000;
+    expect((await meet(ada)).here).toEqual([]);
+    await meet(ben);
+    const dismissed = await act(ada, { action: "dismiss", id, rev: joined.rev, player: ben });
+    expect(await meet(ada)).toEqual({ hq: dismissed, here: [] });
+    expect(await code(await visit(ben, dismissed.rev))).toEqual([409, "no_access"]);
   });
 
   it("can turn down an invitation, leave and join again without changing the rooms", async () => {

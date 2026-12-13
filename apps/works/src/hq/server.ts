@@ -1,6 +1,7 @@
 /** The page keeps only the last building Leaf returned. It never writes a room
  * to browser storage. At the same revision Leaf can send an empty reply. */
 import {
+  type Colleague,
   type CompanyKey,
   type CompanyOrder,
   DAMAGE,
@@ -10,6 +11,7 @@ import {
   type Headquarters,
   type Room,
   ROOMS,
+  type Visit,
 } from "@sequoia-leaf/core/interiors.ts";
 import { readPlayerName } from "@sequoia-leaf/kit/name.ts";
 import { type Answer, ask, isRecord } from "@sequoia-leaf/kit/net.ts";
@@ -75,7 +77,24 @@ export async function keys(): Promise<CompanyKey[] | null> {
     : null;
 }
 
-export type Reply = { hq: Headquarters | null } | { code: string; message: string };
+export type Reply = { hq: Headquarters | null; here?: readonly Colleague[] } | { code: string; message: string };
+
+function colleague(v: unknown): v is Colleague {
+  return isRecord(v) && typeof v.player === "string" && number(v.room) && number(v.x) && number(v.y);
+}
+
+export async function together(id: number, rev: number, spot: Visit): Promise<Reply> {
+  const result = await ask(address + "/" + id + "/visit", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ rev, ...spot }),
+  });
+  const reply = answer(result);
+  const { body } = result;
+  if ("hq" in reply && isRecord(body) && Array.isArray(body.here) && body.here.every(colleague))
+    return { ...reply, here: body.here };
+  return reply;
+}
 
 function answer({ status, body }: Answer): Reply {
   if (isRecord(body)) {

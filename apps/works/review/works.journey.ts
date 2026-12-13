@@ -793,12 +793,32 @@ async function headquarters(j: Journey): Promise<void> {
     await j.until("clear view", `${ready}.getAnimations().length===0`);
   };
   await enterHQ();
+  await j.press("Join", button("Join", ".hq button"));
+  await room("Great hall");
+  await walk(5.5, 6.5);
+  await j.press("Pet", button("Pet", ".hq button"));
+  await j.until("the employee can change the company floor", button("Tuck in", ".hq button"));
+  await j.press("Company");
+  await j.until("an employee can leave", button("Leave company", ".hq button"));
+  if (await j.read("Boolean(" + button("Invite", ".hq button") + ")")) throw Error("An employee could invite someone");
+  await j.press("Leave company");
+  await j.press("Leave now");
   await j.press("Found company");
   await room("Great hall");
   await j.picture("hq-hall");
+  const width = Number(await j.read("document.querySelector('.hq-canvas').clientWidth"));
+  await j.press("Close up", button("Close up", ".hq button"));
+  await j.until("a closer look", `document.querySelector('.hq-canvas').clientWidth>${width}`);
+  await j.press("Fit", button("Fit", ".hq button"));
+  await j.until("the full floor", `document.querySelector('.hq-canvas').clientWidth===${width}`);
   await j.press("Company");
   await j.press("Invite");
   await j.until("a roster search", 'document.querySelector(".hq-search")');
+  await j.press("Invite", button("Invite", ".hq-sheet .hq-list .hq-list .hq-row:first-child button"));
+  await j.until("pending invitation", button("Withdraw", ".hq button"));
+  await j.press("Withdraw");
+  await j.press("Withdraw now");
+  await j.until("invitation withdrawn", `${ready}&&!${button("Withdraw", ".hq button")}`);
   await j.press("Done");
   await walk(2.5, -1);
   await j.press("Open Library");
@@ -820,13 +840,30 @@ async function headquarters(j: Journey): Promise<void> {
   await j.until("the glasshouse in bloom", 'document.querySelector(".hq-stage")?.getAnimations().length===0');
   await j.picture("hq-bloom");
   await j.press("Decorate");
+  const labelsFit = () =>
+    j.until(
+      "legible furniture names",
+      `document.querySelector(".hq-catalogue button") && document.querySelector(".hq-sheet").offsetWidth<=win.innerWidth &&
+      [...document.querySelectorAll(".hq-catalogue button")].every(b=>{
+        const area=b.getBoundingClientRect(),label=b.querySelector("span").getBoundingClientRect();
+        return label.width>0 && label.left>=area.left && label.right<=area.right && label.bottom<=area.bottom;
+      })`,
+    );
+  await labelsFit();
   await j.picture("hq-decorate");
+  await j.input("phone", 360, 800);
+  await j.until("phone catalogue", "win.innerWidth===360 && document.querySelector('.hq-catalogue')?.offsetWidth<360");
+  await j.picture("hq-catalogue-phone");
+  await labelsFit();
   await j.press("Reading lamp");
   await walk(8.5, 7.5);
   await j.until("furniture set down", ready);
   await walk(8.5, 7.5);
   await j.press("Light", button("Light", ".hq button"));
   await j.until("a reading lamp lit", button("Dim", ".hq button"));
+  await j.picture("hq-lit-phone");
+  await j.input("size", 1920, 1080);
+  await j.until("full width for the next wing", "win.innerWidth===1920");
   await j.press("Done");
   await j.press("Back", button("Back", ".hq button"));
   await room("Great hall");
@@ -954,6 +991,11 @@ if (import.meta.main) {
     crossing(yard);
     await stage(base, "works", [{ text: F.encode(yard) }]);
     await placeHome(base, world, yard);
+    if (
+      (part === "headquarters" || (!part && !phone && !process.env.LEAF_JOURNEY_HOME)) &&
+      !(await stage(base, "company", []))
+    )
+      throw Error("The neighbouring company did not send an invitation");
     // Neighbours have sent goods to Saltby. It has a second shop to visit.
     await stage(base, "orders", []);
     await stage(base, "town", [{ coins: 1_000_000 }]);

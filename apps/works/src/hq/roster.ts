@@ -20,7 +20,13 @@ export function nameOf(book: Directory, id: string) {
 
 function person(book: Directory, id: string, role: string, ...actions: Node[]) {
   const name = nameOf(book, id);
-  const title = el("span", "hq-who", {}, el("b", "", {}, name), el("small", "", {}, role));
+  const title = el(
+    "span",
+    "hq-who",
+    {},
+    el("b", "", {}, name),
+    el("small", "", { "data-role": role, "data-employee": id }, role),
+  );
   return el("div", "hq-row", {}, pic(faceFor(id, name, false), 2), title, ...actions);
 }
 

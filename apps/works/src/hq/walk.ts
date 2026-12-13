@@ -3,11 +3,10 @@
 import {
   arrange,
   type Change,
-  type Decor,
+  type Colleague,
   type Door,
   type Fitting,
   type Headquarters,
-  occupant,
   REPAIRS,
   type Room,
   SHELLS,
@@ -15,41 +14,18 @@ import {
   type Tile,
 } from "@sequoia-leaf/core/interiors.ts";
 import { lessMotion } from "@sequoia-leaf/kit/dom.ts";
+import { emotePicture } from "@sequoia-leaf/kit/emotes.ts";
 import type { Scope } from "@sequoia-leaf/kit/scope.ts";
 
 import { TILE } from "../art/belts.ts";
 import { sparks } from "../art/fittings.ts";
 import { grid, SIDE, surface, TOP } from "../interiors/floor.ts";
 import { visit, walker } from "../interiors/visit.ts";
+import { colleagues } from "./colleagues.ts";
 import { doorAt } from "./doors.ts";
 import { centre, paint } from "./furniture.ts";
-import { footing, marks, scene } from "./scene.ts";
-
-export interface InHand {
-  kind: Decor;
-  turned: boolean;
-  index: number;
-}
-
-export function drop(room: number, tool: InHand, p: Tile): Change {
-  const { kind, turned, index } = tool;
-  const { x, y } = p;
-  return index < 0 ? { action: "place", room, kind, x, y, turned } : { action: "move", room, index, x, y, turned };
-}
-
-/** Tall furniture overlaps the square just behind it. Prefer the footprint,
- * but let a press on a lampshade or the top shelf reach the same object. */
-export function hit(room: Room, tile: Tile, pixel: Tile) {
-  const index = occupant(room, tile);
-  if (index !== -1) return index;
-  if (pixel.y % TILE >= 5) {
-    const upper = occupant(room, { x: tile.x, y: tile.y + 1 });
-    const kind = room.items[upper]?.kind;
-    if (kind && ["lamp", "bookcase", "citrus", "easel", "globe", "gramophone", "aquarium", "fern"].includes(kind))
-      return upper;
-  }
-  return occupant(room, tile, true);
-}
+import { marks, scene } from "./scene.ts";
+import { drop, footing, type InHand } from "./targets.ts";
 
 interface Actions {
   door(d: Door | "out"): void;
@@ -75,7 +51,8 @@ export function walk(
   const { w, h } = size;
   const seed = hq.id * 37 + at;
   let art = scene(hq.building, at, seed);
-  const { c, g, put, figure } = surface(art.floor);
+  const canvas = surface(art.floor);
+  const { c, g, put, figure } = canvas;
   const mesh = grid(w, h);
   const start = threshold(room.kind, from);
   const person = walker(start.x * TILE + 8, start.y * TILE + 10);
@@ -83,7 +60,7 @@ export function walk(
     hand: InHand | null = null,
     selected = -1;
   let ghost: { piece: Fitting; blocked: boolean } | null = null;
-  let shine: { at: number; x: number; y: number; big: boolean } | null = null;
+  let shine: { at: number; x: number; y: number; big: boolean; heart: boolean } | null = null;
   let lastDoor: Door | "out" | undefined = from;
   const still = lessMotion();
   c.className = "hq-canvas";
@@ -102,7 +79,7 @@ export function walk(
     },
     draw: () => figure(person),
   };
-  const actors = [actor];
+  const peers = colleagues(canvas, at, w, h, actor);
   const camera = visit(life, {
     w,
     h,
@@ -119,11 +96,11 @@ export function walk(
       if (tile.x >= 0 && tile.x < w && tile.y >= 0 && tile.y < h) camera.walk(tile.x, tile.y);
     },
     moved: () => act.moved(),
-    draw(now) {
+    draw(now, dt) {
       const t = still ? 0 : now / 1000;
       put(art.floor, -SIDE, -TOP);
       if (hand) put(mesh, 0, 0);
-      art.draw(g, t, actors, selected);
+      art.draw(g, t, peers.step(dt, solid), selected);
       if (ghost) {
         const { piece, blocked } = ghost;
         const { x, y } = centre(piece);
@@ -135,6 +112,7 @@ export function walk(
       if (shine) {
         const age = (now - shine.at) / 800;
         if (age > 1) shine = null;
+        else if (shine.heart) g.drawImage(emotePicture("heart"), shine.x - 6, shine.y - 30 - Math.round(age * 8));
         else sparks(g, shine.x, shine.y, age, shine.big);
       }
       const tile = { x: Math.floor(person.drawX / TILE), y: Math.floor(person.drawY / TILE) };
@@ -151,6 +129,11 @@ export function walk(
   camera.toggle();
   return {
     ...camera,
+    toggle: () => camera.toggle({ x: person.drawX, y: person.drawY }),
+    location: () => ({ room: at, x: Math.floor(person.drawX / TILE), y: Math.floor(person.drawY / TILE) }),
+    here(people: readonly Colleague[], name: (id: string) => string) {
+      peers.here(hq.building, people, solid, name);
+    },
     update(next: Headquarters) {
       const current = next.building.rooms[at];
       if (!current) return;
@@ -177,7 +160,8 @@ export function walk(
             ? threshold(room.kind, change.door)
             : null;
       const pos = p ? { x: p.x * TILE, y: p.y * TILE } : item && change.action !== "remove" ? centre(item) : null;
-      if (pos) shine = { at: performance.now(), ...pos, big };
+      const heart = change.action === "use" && item?.kind === "cat" && item.on;
+      if (pos) shine = { at: performance.now(), ...pos, big, heart };
     },
   };
 }

@@ -58,3 +58,12 @@ export type Headquarters = typeof Headquarters.Type;
 
 /** A read at the current revision returns null, as does leaving or passing on an invitation. */
 export const CompanyRead = Schema.Struct({ hq: Schema.NullOr(Headquarters) });
+
+const Position = { room: Schema.Int, x: Schema.Int, y: Schema.Int };
+export const Visiting = Schema.Struct({ ...Position, rev: Schema.Int });
+export type Visiting = typeof Visiting.Type;
+export const CompanyFloor = Schema.Struct({
+  hq: Schema.NullOr(Headquarters),
+  here: Schema.Array(Schema.Struct({ ...Position, player: PlayerUuid })),
+});
+export type CompanyFloor = typeof CompanyFloor.Type;

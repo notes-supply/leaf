@@ -207,6 +207,16 @@ export const GameWorldHandlers = HttpApiBuilder.group(LeafApi, "gameWorld", (han
             return result;
           }),
         )
+        .handle("visitCompany", ({ params, payload }) =>
+          Effect.gen(function* () {
+            const { playerId, now } = yield* companyMember;
+            const id = SITE.test(params.id) ? Number(params.id) : -1;
+            const result = yield* companies.visit(playerId, id, payload, now);
+            if ("refused" in result)
+              return yield* new CompanyRefused({ code: result.refused, message: companyErrors[result.refused] });
+            return result;
+          }),
+        )
         .handle("company", ({ payload }) =>
           Effect.gen(function* () {
             const { playerId, now } = yield* companyMember;

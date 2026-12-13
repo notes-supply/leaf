@@ -15,7 +15,7 @@ import type { Asker } from "../backend/requests.ts";
 import { FeedbackBody, FeedbackRead, FeedbackSent } from "../feedback/wire.ts";
 import { OfferBody, OfferShown, TradeableShown, TradeShown, TradesShown } from "../trade/wire.ts";
 import type { DiscordId } from "../wire.ts";
-import { CompaniesListed, CompanyBody, CompanyRead } from "./companies.ts";
+import { CompaniesListed, CompanyBody, CompanyFloor, CompanyRead, Visiting } from "./companies.ts";
 import {
   BadOrigin,
   BodyTooLarge,
@@ -696,6 +696,12 @@ export class GameWorldApi extends HttpApiGroup.make("gameWorld")
       success: CompanyRead,
       error: [WorldMissing, CompanyRefused, SlowDown],
     }),
+    HttpApiEndpoint.post("visitCompany", "/world/companies/:id/visit", {
+      params: { id: Schema.String },
+      payload: Visiting,
+      success: CompanyFloor,
+      error: [Invalid, WorldMissing, CompanyRefused, SlowDown],
+    }).middleware(CompanyBodyErrors),
     HttpApiEndpoint.post("company", "/world/companies", {
       payload: CompanyBody,
       success: CompanyRead,
