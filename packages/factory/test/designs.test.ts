@@ -400,6 +400,10 @@ describe("a kept design", () => {
       false,
       { kind: "measured", design: 1 },
     ]);
+    // Forgotten with a measure on its way, the measure goes too: as the yard reads back.
+    expect(F.saveDesign(y, benchBlock(y))).toBeNull();
+    answerAsks(y);
+    expect([y.landing.map((l) => l.design), F.forgetDesign(y, 2), y.landing]).toEqual([[2], null, []]);
     // The page reads the news of a measure landing back, as a command's notes carry it.
     const news: F.News[] = [
       { kind: "measured", design: 1 },
