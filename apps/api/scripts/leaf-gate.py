@@ -2,6 +2,7 @@
 """Compare a PR or git revision with main on thasus, without bringing any saves home."""
 import argparse
 import base64
+from contextlib import contextmanager
 import json
 from pathlib import Path
 import re
@@ -68,7 +69,7 @@ process.exit(await check.exited);
 """
 
 
-def job(image, node, ticket):
+def job(image, node, ticket, seconds=360, cores=4):
     def container(name, program, reader=False):
         mounts = [{"name": "work", "mountPath": "/work"}]
         if reader:
@@ -78,7 +79,7 @@ def job(image, node, ticket):
             "command": ["bun", "--smol", "-e", program],
             "resources": {
                 "requests": {"cpu": "250m", "memory": "256Mi"},
-                "limits": {"cpu": "500m" if reader else "4", "memory": "256Mi" if reader else "2Gi"},
+                "limits": {"cpu": "500m" if reader else str(cores), "memory": "256Mi" if reader else "2Gi"},
             },
             "securityContext": {"allowPrivilegeEscalation": False, "readOnlyRootFilesystem": True,
                                 "capabilities": {"drop": ["ALL"]}},
@@ -97,11 +98,11 @@ def job(image, node, ticket):
             {"name": "work", "emptyDir": {"medium": "Memory", "sizeLimit": "128Mi"}},
         ],
         "initContainers": [container("snapshot", SNAPSHOT, True)],
-        "containers": [container("gate", 'await Bun.sleep(365000)')],
+        "containers": [container("gate", f'await Bun.sleep({(seconds+5)*1000})')],
     }
     return {
         "apiVersion": "batch/v1", "kind": "Job", "metadata": {"name": NAME, "labels": labels},
-        "spec": {"backoffLimit": 0, "activeDeadlineSeconds": 360, "ttlSecondsAfterFinished": 15,
+        "spec": {"backoffLimit": 0, "activeDeadlineSeconds": seconds, "ttlSecondsAfterFinished": 15,
                  "template": {"metadata": {"labels": labels}, "spec": pod}},
     }
 
@@ -132,16 +133,34 @@ def kube(*args, data=None):
     return subprocess.check_output(KUBE + list(args), input=data, timeout=25).decode().strip()
 
 
-def gate(payload):
+def acquire(spec):
+    deadline = time.monotonic() + 960
+    while True:
+        result = subprocess.run([*KUBE, "create", "-f", "-"], input=json.dumps(spec).encode(),
+                                capture_output=True, timeout=25)
+        if result.returncode == 0:
+            return
+        if b"AlreadyExists" not in result.stderr:
+            sys.exit("Could not start the isolated Job. Check thasus access.")
+        left = int(deadline - time.monotonic())
+        if left <= 0:
+            sys.exit("The gate slot stayed busy for 16 minutes.")
+        print("Another gate or preview is running. Waiting for its slot.", file=sys.stderr, flush=True)
+        subprocess.run([*KUBE, f"--request-timeout={left}s", "wait", "job/" + NAME, "--for=delete",
+                        f"--timeout={left}s"], stdout=subprocess.DEVNULL, check=True, timeout=left + 5)
+
+
+@contextmanager
+def session(seconds=360, cores=4):
     ticket = uuid.uuid4().hex
     source = kube("get", "deployment/leaf", "-o",
                   'jsonpath={.spec.template.spec.containers[?(@.name=="leaf")].image}{" "}{.spec.template.spec.nodeSelector.kubernetes\\.io/hostname}')
     image, node = source.split()
     if not re.fullmatch(r"ghcr.io/notes-supply/leaf@sha256:[a-f0-9]{64}", image):
         sys.exit("Expected the pinned Leaf image.")
-    spec = job(image, node, ticket)
+    spec = job(image, node, ticket, seconds, cores)
     # The fixed name is the cluster-wide lock. A failed create cannot delete another run.
-    kube("create", "-f", "-", data=json.dumps(spec).encode())
+    acquire(spec)
     try:
         until = time.monotonic() + 40
         while time.monotonic() < until:
@@ -154,6 +173,13 @@ def gate(payload):
         else:
             sys.exit("Gate did not start within 40 seconds.")
         pod = pods[0]["metadata"]["name"]
+        yield pod
+    finally:
+        kube("delete", "jobs", "-l", "run=" + ticket, "--cascade=foreground", "--wait=false")
+
+
+def gate(payload):
+    with session() as pod:
         kube("exec", "-i", pod, "-c", "gate", "--", "bun", "-e", INSTALL, data=payload)
         result = subprocess.run([*KUBE, "--request-timeout=360s", "exec", pod, "-c", "gate",
                                  "--", "bun", "-e", COMPARE], stdout=subprocess.PIPE, timeout=365)
@@ -162,8 +188,6 @@ def gate(payload):
         report = json.loads(result.stdout)
         print(json.dumps(report, separators=(",", ":")))
         return 0 if result.returncode == 0 and report.get("passed") is True else 1
-    finally:
-        kube("delete", "jobs", "-l", "run=" + ticket, "--cascade=foreground", "--wait=false")
 
 
 if __name__ == "__main__":
