@@ -166,6 +166,7 @@ export function workshop(art: Art, original: F.Design | null, returnToYard: (pla
     refresh();
     yardSfx.turn();
   }
+  const mode = button("wood sm", [], switchRun);
   const pause = button("wood sm ws-pause", [], () => {
     if (live) return switchRun();
     paused = !paused;
@@ -388,7 +389,10 @@ export function workshop(art: Art, original: F.Design | null, returnToYard: (pla
           : pieces.length
             ? outsideStatus() || "Tap to walk or inspect. Drag to pan."
             : "Start with a working line or build your own.";
-      if (live || watchPlaced()) options.append(button("wood sm", [live ? "Test line" : "Back to live"], switchRun));
+      if (live || watchPlaced()) {
+        mode.textContent = live ? "Test line" : "Back to live";
+        options.append(mode);
+      }
       if (!pieces.length)
         options.append(
           button("sm", [pic(art.item(gear)), "Try a gear line"], () => {
