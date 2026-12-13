@@ -263,6 +263,12 @@ export class GlPainter {
   begin(clear: string | null, plain = false): boolean {
     if (this.#lost) return false;
     this.#plain = plain && this.scale === 1;
+    // A link check can wait for everything sent to the card before it. On the first
+    // map frame, check both programs before sending the whole country to the card.
+    if (this.#plain) {
+      if (this.#sheet === undefined) this.#sheet = this.#plainProgram("sheet");
+      if (this.#wash === undefined) this.#wash = this.#plainProgram("wash");
+    }
     const gl = this.#gl;
     if (this.#fenced) this.#fence();
     this.sent.batches = 0;
@@ -534,7 +540,6 @@ export class GlPainter {
   rect(x: number, y: number, w: number, h: number, colour: string, a = 1): void {
     if (this.#plainView && x === 0 && y === 0 && w === this.#c.width && h === this.#c.height) {
       if (a === 0) return;
-      if (this.#wash === undefined) this.#wash = this.#plainProgram("wash");
       if (this.#wash) return this.#single(this.#wash, this.#made.atlas, x, y, w, h, rgba(colour), a);
     }
     this.#box(this.#made.atlas, 0, 0, 1, 1, x, y, w, h, rgba(colour), a);
@@ -568,7 +573,6 @@ export class GlPainter {
   from(src: Sheet | Layer, sx: number, sy: number, w: number, h: number, x: number, y: number, a = 1): void {
     const tex = "put" in src ? this.#sheets.get(src) : this.#layers.get(src);
     if (this.#plainView && tex && sx === 0 && sy === 0 && w === tex.w && h === tex.h && a === 1) {
-      if (this.#sheet === undefined) this.#sheet = this.#plainProgram("sheet");
       if (this.#sheet) return this.#single(this.#sheet, tex, x, y, w, h, WHOLE, 1);
     }
     if (tex) this.#box(tex, sx, sy, w, h, x, y, w, h, WHOLE, a);

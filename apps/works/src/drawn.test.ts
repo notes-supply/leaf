@@ -16,6 +16,7 @@ import { FakeCard, standInCanvases } from "@sequoia-leaf/kit/standin-gl.ts";
 import { must as sure } from "@sequoia-leaf/kit/util.ts";
 import { readWorld } from "@sequoia-leaf/world";
 
+import { gateSign, signBounds } from "./art/gate-sign.ts";
 import { makeGround } from "./art/ground.ts";
 import { labelIndex } from "./country-behind.ts";
 import { keptList, type Label, type LabelSize } from "./country/card.ts";
@@ -400,6 +401,20 @@ describe("neighbours' plans far out", () => {
 });
 
 describe("the map's labels", () => {
+  test("a label can be placed before painting either sign, including a board of its own", () => {
+    for (const name of ["Ivy", "Long Rise", "Green Field"]) {
+      const bounds = signBounds(name);
+      const whole = gateSign(name);
+      const board = gateSign(name, false).c;
+      const post = whole.ay - board.height;
+      expect(bounds).toEqual({ width: board.width, height: board.height, ax: whole.ax, post });
+      const own = document.createElement("canvas");
+      own.width = 37;
+      own.height = 20;
+      expect(signBounds(name, own)).toEqual({ width: 37, height: 20, ax: 18, post });
+    }
+  });
+
   test("are made once and indexed once across ten still frames and ten panning ones, and again only when what they say changes", () => {
     const world = { towns: [] };
     const claims = { claims: [] };

@@ -131,12 +131,14 @@ describe("the painter", () => {
       const draw = (plain: boolean) => {
         card.clear();
         p.begin(null, plain);
+        const linked = card.programs;
         p.rect(5, 6, 3, 3, "#eaeaea");
         p.from(sheet, 0, 0, 64, 64, -8, 24);
         p.rect(0, 0, 200, 100, "#200e32", 0.167);
         p.disc(7, 9, 3);
         p.from(sheet, 0, 0, 64, 64, 0, 0, 0.5);
         p.end();
+        expect(card.programs).toBe(linked);
         return card.batches.flatMap(({ from, blend, disc, boxes }) => boxes.map((box) => ({ from, blend, disc, box })));
       };
       const usual = draw(false);
