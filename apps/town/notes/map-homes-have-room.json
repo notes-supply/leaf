@@ -1,0 +1,9 @@
+{
+  "id": "map-homes-have-room",
+  "at": "2026-12-13T13:06Z",
+  "title": "the map stopped offering homes that say no",
+  "lines": [
+    "the map used to mark a free home, then tell you \"This site has no room for your yard.\" when you pressed it.",
+    "now it checks the room first. homes your yard won't fit show as small and aren't suggested. big yards hit this the most."
+  ]
+}

@@ -36,6 +36,11 @@ export interface SiteLands {
    * time: asking another site drops the one before. Where it cannot be told (no worker, a fault), it lays: Leaf decides.
    */
   lays(id: number, yard: Yard): Lays;
+  /**
+   * Whether a site has room for a yard needing `need` as the move lays it (`yardRoom`), for the map's marks: undefined till
+   * the worker answers, each asked once. Where it cannot be told, it has: Leaf decides.
+   */
+  room(id: number, need: { readonly w: number; readonly h: number }): boolean | undefined;
   /** The laying asked for no longer wanted (its card closed): the worker skips it, and its answer is not heard. */
   drop(): void;
 }
@@ -50,11 +55,16 @@ export function siteLands(w: World, life: Scope, made: () => void, siteIn: (at: 
   // Each yard's answers by site, and the laying asked for and not yet answered.
   const laid = new WeakMap<Yard, Map<number, Lays>>();
   let asking: { readonly site: number; readonly yard: Yard } | null = null;
+  // Each site's room by the box asked (`room`): undefined while asked.
+  const rooms = new Map<string, boolean | undefined>();
+  const roomKey = (id: number, w: number, h: number): string => `${id}:${w}x${h}`;
   // Not started yet (undefined), running, or unable to run (null): one that fails is not asked again.
   const worker: { at: PageWorker | null | undefined } = { at: undefined };
   const heard = (said: unknown): void => {
     if (!Array.isArray(said) || typeof said[1] !== "number") return;
     if (said[0] === "land") lands.set(said[1], drawn(said[1], said[2], said[3], said[4]));
+    else if (said[0] === "room" && typeof said[2] === "number" && typeof said[3] === "number")
+      rooms.set(roomKey(said[1], said[2], said[3]), said[4] !== false);
     else if (said[0] === "lays" && asking?.site === said[1]) {
       laid.get(asking.yard)?.set(said[1], typeof said[2] === "string" ? { refused: said[2] } : "lays");
       asking = null;
@@ -102,6 +112,12 @@ export function siteLands(w: World, life: Scope, made: () => void, siteIn: (at: 
       }
       asking = { site: id, yard };
       return "seeing";
+    },
+    room(id, need) {
+      const key = roomKey(id, need.w, need.h);
+      if (rooms.has(key)) return rooms.get(key);
+      rooms.set(key, send(id, "room", need.w, need.h) ? undefined : true);
+      return rooms.get(key);
     },
     drop() {
       if (asking === null) return;

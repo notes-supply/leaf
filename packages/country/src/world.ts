@@ -11,7 +11,7 @@ import { GROUNDS, HEIGHT_STEP, type Site, townWays, type World } from "@sequoia-
 
 import { SEED, type SiteGround } from "./ground.ts";
 import { type DepositName, outpostRule, outpostSeams, richAt, type SiteRule } from "./rule.ts";
-import { holdsOn, landOr, yardRule } from "./site.ts";
+import { fits, holdsOn, holdsYard, landOr, yardRule } from "./site.ts";
 
 export interface WorldGround {
   /** Tiles a side. */
@@ -122,6 +122,20 @@ export function siteLandText(
 ): { readonly text: string } | { readonly refused: string } {
   const parts = landOr(worldSiteGround(world, site, place), yardRule(yard));
   return "refused" in parts ? parts : { text: landText(parts) };
+}
+
+/**
+ * Whether a world site has room for a yard that needs `need` (`yardNeeds`) as a move there lays it: its box first (`fits`),
+ * then the box of what it keeps wholly inside the site's outline with room all round (`holdsYard`, the move's own test).
+ * Cheap, so the page's map asks it of every free home it marks.
+ */
+export function yardRoom(
+  world: WorldGround,
+  site: Pick<Site, "id" | "x" | "y" | "w" | "h" | "gate" | "yard">,
+  place: number,
+  need: { readonly w: number; readonly h: number },
+): boolean {
+  return fits(site, need) && holdsYard(worldSiteGround(world, site, place), need);
 }
 
 /**

@@ -13,8 +13,11 @@
  * as `[id, land]` pairs): whether it lays there as the move lays it (`yardLays`, seconds for a large yard). Answers
  * `["lays", id, why | null, fault]`. Only the last asked is laid: one
  * asked before it, or dropped (`["drop"]`, its card closed), is skipped when its turn comes.
+ *
+ * Asked `["room", id, site, place, urls, w, h]`: whether the site has room for a yard needing `w` by `h` as the move lays
+ * it (`yardRoom`, a few milliseconds), for the map's marks. Answers `["room", id, w, h, holds]`; every one asked is told.
  */
-import { siteLandText, type WorldGround, yardLays } from "@sequoia-leaf/country/world";
+import { siteLandText, type WorldGround, yardLays, yardRoom } from "@sequoia-leaf/country/world";
 import { decode, type Land } from "@sequoia-leaf/factory";
 import { workerSide } from "@sequoia-leaf/kit/worker.ts";
 import groundUrl from "@sequoia-leaf/world/data/ground.png";
@@ -83,6 +86,17 @@ async function lay(
   }
 }
 
+/** A site asked whether it has room for a yard needing `w` by `h`, and answered; where it cannot be told, it has (Leaf decides). */
+async function room(id: number, site: JobSite, place: number, urls: readonly string[] | null, w: number, h: number) {
+  try {
+    const world = await groundOf(urls);
+    answer(["room", id, w, h, yardRoom(world, site, place, { w, h })]);
+  } catch (error) {
+    console.error(`The site-land worker could not measure site ${id}`, error);
+    answer(["room", id, w, h, true]);
+  }
+}
+
 /** A member's yard as a job sends it: its state, and the land records it names as `[id, land]` pairs. */
 interface Yarded {
   readonly text: string;
@@ -95,12 +109,15 @@ const isLands = (v: unknown): v is [string, Land][] =>
 const answer = workerSide((said) => {
   if (!Array.isArray(said)) return;
   if (said[0] === "drop") held.wanted = null;
-  if (said[0] !== "land" && said[0] !== "lays") return;
+  if (said[0] !== "land" && said[0] !== "lays" && said[0] !== "room") return;
   const [kind, id, raw, place, given, text, lands] = said;
+  const [w, h] = [text, lands];
   const site = siteOf(raw);
   const urls = Array.isArray(given) && given.every((u) => typeof u === "string") ? given : null;
   if (typeof id !== "number" || typeof place !== "number" || site === null) return;
   if (kind === "land") held.last = held.last.then(() => make(id, site, place, urls));
+  else if (kind === "room" && typeof w === "number" && typeof h === "number")
+    held.last = held.last.then(() => room(id, site, place, urls, w, h));
   else if (typeof text === "string" && isLands(lands)) {
     held.wanted = id;
     held.last = held.last.then(() => lay(id, site, place, urls, { text, lands }));
