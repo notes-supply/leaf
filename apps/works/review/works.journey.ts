@@ -580,9 +580,12 @@ async function placeFactory(j: Journey): Promise<void> {
   await j.press("Designs", line("Designs"));
   await j.until("the designs listed", `${cardNamed("Designs")} && ${card}.includes("1 of 64 kept")`);
   await j.press("Place", startsWith("Place", ".dsg-acts button"));
-  await j.until("a Factory in hand", `${inHand("Factory")} && ${said}?.startsWith("Factory")`);
+  // When Place disappears the pointer can be over occupied ground. The
+  // instruction line correctly says why the Factory cannot go there.
+  await j.until("a Factory in hand", inHand("Factory"));
   const at = await j.point(tileAt(spot));
   await j.input("hoverAt", `({x:${at.x},y:${at.y}})`);
+  await j.until("a Factory aimed on clear ground", `${inHand("Factory")} && ${said}?.startsWith("Factory")`);
   await Bun.sleep(400);
   await j.picture("factory-ghost");
   await j.input("tap", at.x, at.y);
