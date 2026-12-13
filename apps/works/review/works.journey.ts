@@ -836,8 +836,9 @@ if (import.meta.main) {
     crossing(yard);
     await stage(base, "works", [{ text: F.encode(yard) }]);
     await placeHome(base, world, yard);
-    // Neighbours have sent goods to Saltby. It has a second shop to visit.
-    await stage(base, "orders", [{ cart: true }]);
+    // Only the post visit needs an incoming cart. Leave the other yards and their timetables alone.
+    const receipt = part === "post" || (!part && !phone && !process.env.LEAF_JOURNEY_HOME);
+    await stage(base, "orders", receipt ? [{ cart: true }] : []);
     await stage(base, "town", [{ coins: 1_000_000 }]);
     const url = base + "/sign-in?return_to=" + encodeURIComponent(base + "/play/town/");
     // Let the new land arrive after the yard response, as it does on a real connection.
