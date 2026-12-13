@@ -49,7 +49,7 @@ function record(before: Sample, now: Sample, activity: Activity) {
   }
 }
 
-function report(message: "memory_sample" | "serving_silent", detail: object) {
+function report(message: "memory_sample" | "serving_silent" | "heap_stalled", detail: object) {
   const annotations = {
     rss: process.memoryUsage.rss(),
     current: bytes("current"),
@@ -92,8 +92,35 @@ function sampleMemory(beat: number) {
   }, 2 * beat);
 }
 
+interface HeapReading {
+  readonly heapUsed: number;
+  readonly heapTotal: number;
+}
+
+// Bun updates heapUsed at the end of a collection. An idle heap can stay
+// unchanged indefinitely. Look for new capacity while that number stands still.
+function watchHeap(beat: number) {
+  let first: HeapReading | undefined;
+  let since = 0;
+  let reported = false;
+  return (reading: HeapReading, at: number) => {
+    if (!first || first.heapUsed !== reading.heapUsed) {
+      first = reading;
+      since = at;
+      reported = false;
+      return;
+    }
+    if (reported || at - since < 4 * beat) return;
+    const growth = reading.heapTotal - first.heapTotal;
+    if (growth < 16 * 1024 * 1024) return;
+    reported = true;
+    report("heap_stalled", { ...reading, growth, unchangedMs: Math.round(at - since) });
+  };
+}
+
 function listen(port: NonNullable<typeof parentPort>, beat: number) {
   sampleMemory(beat);
+  const observe = watchHeap(beat);
   let lastPong = performance.now();
   let timer: ReturnType<typeof setTimeout>;
   function ping() {
@@ -116,10 +143,11 @@ function listen(port: NonNullable<typeof parentPort>, beat: number) {
       timer = setTimeout(tick, 2 * beat);
     }, beat);
   }
-  port.on("message", () => {
+  port.on("message", (reading: HeapReading) => {
     lastPong = performance.now();
     clearTimeout(timer);
     timer = setTimeout(ping, beat);
+    observe(reading, lastPong);
   });
   timer = setTimeout(ping, beat);
 }
