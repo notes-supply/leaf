@@ -1535,6 +1535,37 @@
       .k-card.order.ready {
         border-image-source: var(--k-f-card-lit);
       }
+      /* The line of clearings: a row a plot, each with its presses at the end of their own line, a finger's height on a phone. */
+      .q-row {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr);
+        gap: var(--k-label-gap);
+        padding-top: var(--k-row-gap);
+        border-top: var(--u) solid var(--k-edge);
+      }
+      .q-row > .k-row {
+        flex-wrap: wrap;
+      }
+      .q-row > .k-row > .k-name {
+        flex: 1 0 calc(var(--u) * 60);
+      }
+      .q-waits {
+        color: var(--k-gold);
+      }
+      .q-acts {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: flex-end;
+        gap: var(--k-label-gap);
+      }
+      /* A phone: the three presses share the row, each a finger's height, with a label's space round its words. */
+      @media (max-width: 659px), (max-height: 500px) {
+        .q-acts > .k-btn {
+          flex: 1 1 auto;
+          min-height: 40px;
+          padding-inline: var(--k-label-gap);
+        }
+      }
       .k-card.order.hung {
         opacity: 0.6;
       }

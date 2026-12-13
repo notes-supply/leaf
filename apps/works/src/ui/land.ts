@@ -50,6 +50,12 @@ export interface PlotPrint {
   readonly visiting: boolean;
   /** Its clearing, for a plot past the first ring that is for sale and not the yard's: null for any other. */
   readonly clearing: ClearingPrint | null;
+  /** For a plot lined up to clear (`queue.ts`): its place of how many, and why it waits where it could not begin now. */
+  readonly lined: { readonly place: number; readonly of: number; readonly waits: string | null } | null;
+  /** Whether it can be lined up after those lined up now; "locked" where only the order clerk is wanting. Never in a visit. */
+  readonly lineUp: "may" | "locked" | null;
+  /** The card of the goal that makes the order clerk known, where one does: named where lining up is locked. */
+  readonly clerk: string | null;
 }
 
 /** A plot's clearing as its card prints it (`clearing.ts`). */
@@ -74,6 +80,9 @@ export interface LandHands extends RouteHands {
   buy(plot: Plot, price: number): boolean;
   /** Takes on a plot's clearing. */
   clear(plot: Plot): boolean;
+  /** Lines a plot up to clear after those lined up, and takes one out of the line. */
+  lineUp(plot: Plot): boolean;
+  takeOut(plot: Plot): boolean;
   /** Fells a redwood at the price its card shows. */
   fell(x: number, y: number, price: number): boolean;
   refuse(why: string): void;
@@ -155,9 +164,10 @@ const deliveredRow = (c: ClearingPrint | null): Row[] =>
       ]
     : [];
 
-/** A plot's chip beside its name: the yard's, or cleared and waiting to be bought. */
+/** A plot's chip beside its name: the yard's, lined up to clear, or cleared and waiting to be bought. */
 function plotAside(p: PlotPrint): { aside?: HTMLElement } {
   if (p.state === "owned") return { aside: el("span", "k-chip lit", {}, icon("check"), "Yours") };
+  if (p.lined) return { aside: el("span", "k-chip", {}, `Lined up ${p.lined.place} of ${p.lined.of}`) };
   return p.clearing?.state === "cleared" ? { aside: el("span", "k-chip lit", {}, icon("check"), "Cleared") } : {};
 }
 
@@ -191,8 +201,10 @@ export const BARE_LINE = "Half price for bare land";
 function plotBlocks(p: PlotPrint, buys: boolean): Block[] {
   return [
     ...(p.bank ? [{ body: "The stream runs through it. A waterwheel must be beside the stream." }] : []),
-    ...(p.state === "not yet" ? [{ body: `${p.not ?? "Not for sale yet"}.` }] : []),
+    // Lined up, why it waits says why it is not for sale yet: once.
+    ...(p.state === "not yet" && !p.lined?.waits ? [{ body: `${p.not ?? "Not for sale yet"}.` }] : []),
     ...clearingBlocks(p.clearing),
+    ...(p.lined?.waits ? [{ body: `${p.lined.waits}.` }] : []),
     ...(p.state !== "owned" && !buys ? [{ body: `It costs ${coinsText(p.price)}.` }] : []),
     ...(p.state !== "owned" && p.bare ? [{ body: BARE_LINE }] : []),
     ...(p.rise === null ? [] : [{ body: p.rise }]),
@@ -202,18 +214,36 @@ function plotBlocks(p: PlotPrint, buys: boolean): Block[] {
 
 /**
  * A plot's card. A plot past the first ring is cleared first: its Clear it takes its clearing on, and
- * only once it is cleared is it bought. Its Buy, drawn with enough Coins, asks to be pressed again and
+ * only once it is cleared is it bought. With the order clerk, a plot is lined up to clear after the one
+ * being cleared (`queue.ts`), and one lined up is taken out. Its Buy, drawn with enough Coins, asks to be pressed again and
  * buys; drawn short, it buys nothing whatever comes in while it is pressed, and says why.
  */
-export function plotCard(p: PlotPrint, hands: Pick<LandHands, "buy" | "clear" | "refuse">): Description {
+export function plotCard(
+  p: PlotPrint,
+  hands: Pick<LandHands, "buy" | "clear" | "lineUp" | "takeOut" | "refuse">,
+): Description {
   const c = p.clearing;
   const open = p.state === "for sale" && !p.visiting;
   const buys = open && (c === null || c.state === "cleared");
+  // A plot to clear begins at once where none is being cleared and it is for sale; else, with the order
+  // clerk, it is lined up, behind the one being cleared or the plot it waits on. Lined up, it is taken out.
+  const starts = open && c?.state === "to clear" && c.other === null;
+  const lines: Action[] = p.lined
+    ? [{ label: "Take out of the line", look: "wood sm wide", on: () => void hands.takeOut(p.plot) }]
+    : p.lineUp === "may" && c?.state === "to clear" && !starts
+      ? [{ label: "Line it up", look: "sm wide", on: () => void hands.lineUp(p.plot) }]
+      : [];
+  // Locked, where lining up is what the card lacks: what makes the order clerk known, by its name.
+  const needs: Row[] =
+    p.lineUp === "locked" && p.clerk !== null && c?.state === "to clear" && !starts
+      ? [{ label: "Lining up needs", things: [{ ref: p.clerk }] }]
+      : [];
   const ground: Row = {
     label: "In the ground",
     things: p.ground.map(([raw, tiles]) => ({ ref: itemRef(raw), note: tilesText(tiles) })),
   };
-  const clears = open && c?.state === "to clear" ? [clearButton(p.plot, c.other, hands)] : [];
+  const clears =
+    lines.length > 0 ? lines : open && c?.state === "to clear" ? [clearButton(p.plot, c.other, hands)] : [];
   return {
     name: p.name,
     icon: icon("star"),
@@ -221,7 +251,7 @@ export function plotCard(p: PlotPrint, hands: Pick<LandHands, "buy" | "clear" | 
     ...plotAside(p),
     blocks: plotBlocks(p, buys),
     ...(c?.state === "to clear" && c.cart ? { sections: [BY_CART] } : {}),
-    rows: [...deliveredRow(c), ground],
+    rows: [...deliveredRow(c), ...needs, ground],
     actions: buys ? [buyButton(p, hands)] : clears,
   };
 }

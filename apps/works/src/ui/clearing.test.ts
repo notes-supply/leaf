@@ -5,19 +5,30 @@
  */
 import { afterAll, beforeAll, expect, test } from "bun:test";
 
-import { buyPlot, create, LAND, plotOn, plotPrice, plotState, type Yard } from "@sequoia-leaf/factory";
+import {
+  buyPlot,
+  create,
+  LAND,
+  type Plot,
+  plotOn,
+  plotPrice,
+  plotState,
+  reopen,
+  type Yard,
+} from "@sequoia-leaf/factory";
 import { el } from "@sequoia-leaf/kit/dom.ts";
 import { scope } from "@sequoia-leaf/kit/scope.ts";
 import { aPage, Part, press } from "@sequoia-leaf/kit/standin.ts";
 
 import { type FakeLeaf, isRecord, opened, until, useFakeLeaf } from "../../test/fake-leaf.ts";
-import { clearLand } from "../plots.ts";
+import { clearLand, lineUpLand } from "../plots.ts";
+import { clerkGoal, lineWith, lineWithout } from "../queue.ts";
 import { S } from "../state.ts";
 import { setTool } from "../tools.ts";
-import { clearingCard } from "./clearing.ts";
+import { clearingCard, queueCard } from "./clearing.ts";
 import { BY_CART, plotCard, type PlotPrint } from "./land.ts";
 import { printOf } from "./prints.ts";
-import { plotRef } from "./refs.ts";
+import { nodeRef, plotRef } from "./refs.ts";
 
 useFakeLeaf();
 // The rows of what a clearing wants draw each thing's picture: on the stand-in page, none is a canvas.
@@ -53,6 +64,8 @@ const said: string[] = [];
 const hands = {
   buy: () => true,
   clear: clearLand,
+  lineUp: (plot: Plot): boolean => lineUpLand(lineWith(S.world, plot)),
+  takeOut: (plot: Plot): boolean => lineUpLand(lineWithout(S.world, plot)),
   refuse: (why: string): void => void said.push(why),
 };
 /** The words of a card's blocks. */
@@ -170,5 +183,61 @@ test("in Orders, once everything is delivered, Hand over clears the plot, and it
   const p = card("workings");
   expect(p.clearing?.state).toBe("cleared");
   expect(plotCard(p, hands).actions?.map((a) => a.label)).toEqual(["Buy for 35,000"]);
+  page.done();
+});
+
+/** `nine` with the order clerk known. */
+function withClerk(): Yard {
+  const y = nine();
+  const by = clerkGoal();
+  if (by === null) throw new Error("no goal makes the order clerk known");
+  y.done = [...y.done, by];
+  reopen(y);
+  return y;
+}
+const FLATS = plotOn(LAND, "flats");
+
+test("with the order clerk, a second plot is lined up from its card, shown in Orders with its price and the total, and taken out again", async () => {
+  const page = aPage();
+  const fake = await opened(withClerk(), 1_000_000);
+  plotCard(card("workings"), hands).actions?.[0]?.on(el("button"));
+  await until(() => sent(fake).includes("clearPlot"));
+  const flats = card("flats");
+  expect([flats.lineUp, flats.lined]).toEqual(["may", null]);
+  expect(plotCard(flats, hands).actions?.map((a) => a.label)).toEqual(["Line it up"]);
+  plotCard(flats, hands).actions?.[0]?.on(el("button"));
+  await until(() => sent(fake).includes("clearQueue"));
+  expect(S.world.clearQueue).toEqual([FLATS]);
+  const lined = card("flats");
+  expect(lined.lined).toEqual({ place: 1, of: 1, waits: null });
+  expect(plotCard(lined, hands).actions?.map((a) => a.label)).toEqual(["Take out of the line"]);
+  // Orders: the line, a row a plot: the one being cleared, then the one lined up, with what it wants.
+  const [line] = queueCard();
+  page.body.replaceChildren(line);
+  expect(texts(line, "k-name")).toEqual([
+    "Lined up to clear",
+    "The Old Workings",
+    `1. ${LAND.plots[FLATS]?.name ?? ""}`,
+  ]);
+  expect(texts(line, "k-d")).toEqual(["Being cleared.", lined.clearing?.words ?? ""]);
+  // Its presses: sooner, later, take out.
+  expect(partOf(line).querySelectorAll("k-btn").length).toBe(3);
+  plotCard(lined, hands).actions?.[0]?.on(el("button"));
+  await until(() => sent(fake).filter((c) => c === "clearQueue").length === 2);
+  expect([S.world.clearQueue, queueCard()]).toEqual([[], []]);
+  page.done();
+});
+
+test("without the order clerk, a second plot's card says why it cannot begin and names what lining up needs", async () => {
+  const page = aPage();
+  const fake = await opened(nine(), 1_000_000);
+  plotCard(card("workings"), hands).actions?.[0]?.on(el("button"));
+  await until(() => sent(fake).includes("clearPlot"));
+  const flats = card("flats");
+  const by = clerkGoal();
+  expect([flats.lineUp, flats.clerk]).toEqual(["locked", by === null ? null : nodeRef(by)]);
+  const drawn = plotCard(flats, hands);
+  expect(drawn.actions?.map((a) => [a.label, a.look])).toEqual([["Clear it", "sm wide off"]]);
+  expect(drawn.rows?.map((r) => r.label)).toEqual(["Lining up needs", "In the ground"]);
   page.done();
 });

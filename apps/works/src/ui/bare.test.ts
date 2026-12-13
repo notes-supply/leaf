@@ -14,7 +14,7 @@ const page = { done: (): void => undefined };
 beforeEach(() => void (page.done = aPage().done));
 afterEach(() => page.done());
 
-const hands = { buy: () => true, clear: () => true, refuse: () => undefined };
+const hands = { buy: () => true, clear: () => true, lineUp: () => true, takeOut: () => true, refuse: () => undefined };
 /** A plot's card as the page prints it, for sale at 750 Coins and bare unless said. */
 const print = (over: Partial<PlotPrint> = {}): PlotPrint => ({
   card: "plot",
@@ -31,6 +31,9 @@ const print = (over: Partial<PlotPrint> = {}): PlotPrint => ({
   short: 0,
   visiting: false,
   clearing: null,
+  lined: null,
+  lineUp: null,
+  clerk: null,
   ...over,
 });
 const bodies = (p: PlotPrint): string[] =>

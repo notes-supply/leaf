@@ -36,7 +36,8 @@ import { clearLineAt } from "../belt-line.ts";
 import { type Box, pieceBox } from "../big.ts";
 import { partnerOf } from "../kinds/index.ts";
 import { giveUpHere } from "../outposts/give-up.ts";
-import { buyLand, clearLand, takeInHand } from "../plots.ts";
+import { buyLand, clearLand, lineUpLand, takeInHand } from "../plots.ts";
+import { lineWith, lineWithout } from "../queue.ts";
 import { buyCartHere, dockSays, dockView } from "../sends/docks.ts";
 import { sendFrom } from "../sends/offering.ts";
 import { yardSfx } from "../sound.ts";
@@ -136,6 +137,8 @@ const HANDS: Hands = {
   way: (x, y, way) => void wayAt(x, y, way),
   buy: buyLand,
   clear: clearLand,
+  lineUp: (plot) => lineUpLand(lineWith(S.world, plot)),
+  takeOut: (plot) => lineUpLand(lineWithout(S.world, plot)),
   fell: fellAt,
   refuse: (why) => {
     yardSfx.no();
