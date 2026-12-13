@@ -386,7 +386,9 @@ function record(y: Yard, keep: Keep, pieces: readonly KeptPiece[], clocked: bool
     ...(y.history.length > 0 ? { history: y.history.map(keptEntry), stamp: stampsOf(y) } : {}),
     ...keptOutposts(y, clocked),
     ...keptRoutes(y),
-    ...(y.towns.ways.length > 0 && (keep.towns === true || toTown(y)) ? { towns: townsKept(y.towns) } : {}),
+    ...((y.towns.ways.length > 0 || y.towns.between !== undefined) && (keep.towns === true || toTown(y))
+      ? { towns: townsKept(y.towns) }
+      : {}),
     ...(y.gifts.length > 0 ? { gifts: giftsKept(y.gifts) } : {}),
     ...(y.built.length > 0 ? { built: builtKept(y.built) } : {}),
   };

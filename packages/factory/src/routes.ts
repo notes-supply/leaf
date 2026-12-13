@@ -55,7 +55,7 @@ import {
 import { yardAt, yardsOf } from "./outposts.ts";
 import { REASON } from "./reasons.ts";
 import { CARTDOCK, ITEM_COUNT, LOADING, MILLI } from "./tables.ts";
-import { atTown, TOWN_ROUTES, wayTo } from "./towns.ts";
+import { atTown, TOWN_ROUTES, wayBetween, wayTo } from "./towns.ts";
 import { roomAt } from "./wire.ts";
 import type { Yard } from "./yard.ts";
 
@@ -259,18 +259,21 @@ function docked(home: Yard, site: number | null, i: number, k: number): boolean 
   return y !== null && y.kind[i] === k && (y.part[i] ?? 0) === 0;
 }
 
+/** A route's two docks: the loading dock in the yard of `from` (an outpost's site; null the home), on tile `load`, and the cart dock in the yard of `to`, on `drop`. */
+export interface Ends {
+  readonly from: number | null;
+  readonly load: number;
+  readonly to: number | null;
+  readonly drop: number;
+}
+
 /**
- * Joins a loading dock (in the yard of `from`, on tile `load`) to a cart dock (in the yard of `to`, on
- * `drop`) by a route of `length` road tiles, its carts beginning now: refused, saying why, for a dock
- * not standing there, two ends in one yard, or a dock on a route already. Leaf works the length out
- * from the plan and calls it (`apps/api/src/country/routes.ts`).
+ * Why two docks may not be joined (`Ends`): two ends in one yard, as many routes between the player's
+ * yards as they may have (`ROUTES_EACH` for each outpost they hold, counted across all their yards),
+ * either dock not standing there now (taken up, or never built), or either on a route already; null
+ * if they may.
  */
-export function joinDocks(
-  home: Yard,
-  ends: { readonly from: number | null; readonly load: number; readonly to: number | null; readonly drop: number },
-  length: number,
-): string | null {
-  const { from, load, to, drop } = ends;
+function docksRefusal(home: Yard, { from, load, to, drop }: Ends): string | null {
   if (from === to) return "A route joins two of your yards";
   if (betweenYards(home) >= ROUTES_EACH * home.outposts.length)
     return `You may have ${ROUTES_EACH} routes for each outpost you hold`;
@@ -278,6 +281,38 @@ export function joinDocks(
   if (!docked(home, to, drop, CARTDOCK)) return "There is no cart dock there";
   if (home.routes.some((r) => (r.from === from && r.load === load) || (r.to === to && r.drop === drop)))
     return "That dock has a route already";
+  return null;
+}
+
+/** Why the player may not join two docks (`docksRefusal`), or no road Leaf told of joins their two yards (`wayBetween`); null if they may. */
+export function joinRefusal(home: Yard, ends: Ends): string | null {
+  return (
+    docksRefusal(home, ends) ?? (wayBetween(home, ends.from, ends.to) === null ? "No road joins those two yards" : null)
+  );
+}
+
+/**
+ * Joins two docks (`Ends`) by a route as long as the road Leaf told of between their yards
+ * (`wayBetween`), its carts beginning `CARTS_WAIT` from now: refused, saying why (`joinRefusal`). The
+ * command `join` does it, naming both docks, so a page that shows the cart dock it joins is refused if
+ * either dock has changed since.
+ */
+export function joinYards(home: Yard, ends: Ends): string | null {
+  const why = joinRefusal(home, ends);
+  const length = wayBetween(home, ends.from, ends.to);
+  if (why !== null || length === null) return why ?? "No road joins those two yards";
+  return joinDocks(home, ends, length);
+}
+
+/**
+ * Joins a loading dock to a cart dock (`Ends`) by a route of `length` road tiles, its carts beginning
+ * `CARTS_WAIT` from now: refused, saying why (`docksRefusal`). `joinYards` gives it the length Leaf
+ * told; a test may give any.
+ */
+export function joinDocks(home: Yard, ends: Ends, length: number): string | null {
+  const why = docksRefusal(home, ends);
+  if (why !== null) return why;
+  const { from, load, to, drop } = ends;
   // Its own name, never given again (`Route.id`).
   const id = home.routesMade;
   home.routesMade = id + 1;
@@ -407,6 +442,31 @@ export function sendsFrom(
       return { site: y.site, drop, why };
     });
   return { why: loadRefusal(home, from, load), yards };
+}
+
+/**
+ * Each route between two of the player's yards takes the length Leaf now tells of the road between
+ * them (`wayBetween`: a home moved), at once, as the yard is opened; one Leaf tells nothing of, and a
+ * route to a town, keeps the length it was joined at. Before a route's carts begin (`since`) only its
+ * length changes. After, its timetable is set again so that each cart is as far round its new round
+ * as it was round its old (its place in the round scaled by the new over the old, rounded down), with
+ * its load aboard and its place in the order loads are given in (`ORDER`): nothing is lost, and
+ * nothing is given out of order. A cart the new round puts past the cart dock without arriving keeps
+ * its load and gives it at its next arrival, the carts behind it waiting for it as ever; one put back
+ * before the loading dock takes nothing more while it carries a load.
+ */
+export function relengthRoutes(home: Yard): void {
+  for (let k = 0; k < home.routes.length; k++) {
+    const r = home.routes[k];
+    const told = r === undefined || r.town !== null ? null : wayBetween(home, r.from, r.to);
+    if (r === undefined || told === null || told === r.length) continue;
+    const length = Math.max(1, Math.round(told));
+    const begun = home.tick >= r.since;
+    const at = Math.floor((phaseOf(r, 0, home.tick) * routeRound(length, r.carts)) / routeRound(r.length, r.carts));
+    // The same route, its rings and so what it carries kept: only its length and timetable change.
+    home.routes[k] = { ...r, length, since: begun ? home.tick - at : r.since };
+    home.rev++;
+  }
 }
 
 /** Lets go of every route a dock of which no longer stands (taken up): what it carried is lost. After a command, never in a tick. */

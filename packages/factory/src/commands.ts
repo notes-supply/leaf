@@ -84,13 +84,14 @@ import {
   unqueue,
   unstudy,
 } from "./orders.ts";
+import { yardAt } from "./outposts.ts";
 import { blueprintAt, clear, copyOf, move, type Piece, stand } from "./pieces.ts";
 import { PRINT_COMMANDS, type PrintCarries } from "./printcommands.ts";
 import { type Raise, raiseWire, upgradeAs } from "./raised.ts";
 import { RAISE_TRACK, type TrackCarries } from "./raisetrack.ts";
 import { REASON } from "./reasons.ts";
 import { type Leg, legPiece } from "./route.ts";
-import { buyCart, sendToTown } from "./routes.ts";
+import { buyCart, joinYards, sendToTown } from "./routes.ts";
 import { SORTER_COMMANDS, type SorterCarries } from "./sorters.ts";
 import {
   type Goal,
@@ -181,6 +182,11 @@ interface Carries extends SorterCarries, CrateCarries, PrintCarries, TrackCarrie
   boardBack: { readonly back: number };
   /** Sends the loading dock on the tile to a town by cart (`routes.ts`, `sendToTown`): the town by its place in the world's towns. */
   send: At & { readonly town: number };
+  /**
+   * Joins the loading dock on the tile to a cart dock in another of the player's yards by cart (`routes.ts`,
+   * `joinYards`): that yard by its site (`to`, null the home) and the cart dock by its tile there (`drop`).
+   */
+  join: At & { readonly to: number | null; readonly drop: At };
   /** Another cart for the route of that name (`Route.id`), at the price the player was shown: refused if it is not the price now. */
   cart: { readonly route: number; readonly price: number };
   // Nothing: it pays the till in.
@@ -223,6 +229,8 @@ export interface Spec<D extends Name> {
 const needs = (lock: Lock) => (): Lock | null => lock;
 /** The highest town a command may name, by its place in the world's towns. */
 const TOWNS_MOST = 255;
+/** The highest site a command may name another of the player's yards by: as many as the plan's ids can be. */
+const SITE_MOST = 0xffffffff;
 
 /** Does `f` to the plot of the yard's land a command names by its id: refused where the land has none. */
 function onPlot(y: Yard, id: string, no: (why: string) => Turned, f: (p: Plot) => Did): Did {
@@ -557,6 +565,21 @@ export const COMMANDS: { readonly [D in Name]: Spec<D> } = {
     read: (v, f) => (f.spot && whole(v.town, TOWNS_MOST) ? { do: "send", town: v.town, ...f.spot } : null),
     write: (a) => ({ town: a.town, ...spot(a) }),
     act: (y, a, _coins, no) => doneUnless(sendToTown(y.home ?? y, y.site, at(y, a.x, a.y), a.town), no),
+  },
+  join: {
+    refused: "cannot_join",
+    read: (v, f) =>
+      f.spot && (v.to === null || whole(v.to, SITE_MOST)) && whole(v.tx, XY_MOST) && whole(v.ty, XY_MOST)
+        ? { do: "join", ...f.spot, to: v.to, drop: { x: v.tx, y: v.ty } }
+        : null,
+    write: (a) => ({ ...spot(a), to: a.to, tx: a.drop.x, ty: a.drop.y }),
+    act: (y, a, _coins, no) => {
+      const home = y.home ?? y;
+      const there = yardAt(home, a.to);
+      if (there === null) return no("You have no such yard");
+      const ends = { from: y.site, load: at(y, a.x, a.y), to: a.to, drop: at(there, a.drop.x, a.drop.y) };
+      return doneUnless(joinYards(home, ends), no);
+    },
   },
   cart: {
     refused: "cannot_buy_cart",
