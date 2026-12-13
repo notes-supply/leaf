@@ -2,7 +2,7 @@ import { mkdirSync, rmSync } from "node:fs";
 import { resolve as fullPath } from "node:path";
 
 import { audit } from "./audit.ts";
-import { freePort, testBrowser } from "./browser.ts";
+import { testBrowser } from "./browser.ts";
 import { gcStart } from "./gc.ts";
 import { Journey } from "./journey.ts";
 
@@ -85,10 +85,14 @@ const paced = process.env["DRIVE_PACED"] === "1";
 const quiet = paced || Boolean(process.env["DRIVE_INIT"]);
 // On Linux, ANGLE's GL backend opens the default X display even in headless mode. Vulkan needs no X server.
 const angle = process.env["DRIVE_ANGLE"] ?? (process.platform === "linux" ? "vulkan" : "gl");
-const port = Number(process.env["DRIVE_PORT"]) || freePort();
-const { browser, home } = testBrowser({
+const fixedPort = Number(process.env["DRIVE_PORT"]) || 0;
+const {
+  browser,
+  home,
+  profile: profileDir,
+} = testBrowser({
   engine: "chromium",
-  port,
+  port: fixedPort,
   pipeErrors: true,
   args: [
     "--hide-scrollbars",
@@ -111,30 +115,38 @@ process.on("exit", () => {
   browser.kill();
 });
 
-// A cold hosted runner can take longer than eight seconds to expose its first tab.
-// Match Firefox's startup allowance. Input deadlines begin only once the tab is open.
-async function target(tries = 300): Promise<string> {
+// A hosted Chrome took 56 s to listen. The journey runner already bounds
+// startup until the first row. Keep a separate clock only for standalone shots.
+const supervised = visiting && Boolean(process.env.LEAF_JOURNEY_ROW);
+const started = performance.now();
+async function target(): Promise<{ address: string; port: number }> {
   try {
+    // Let Chrome bind its own port and announce it in this launch's private
+    // profile. Until then there is no listener to ask for a tab.
+    const port = fixedPort || Number.parseInt(await Bun.file(fullPath(profileDir, "DevToolsActivePort")).text(), 10);
+    if (!port) throw new Error("waiting for Chromium's port");
     // Paced, the browser's own first tab: headless Chromium gives a tab opened after it a frame a second.
     const res = quiet
       ? await fetch(`http://127.0.0.1:${port}/json/list`)
       : await fetch(`http://127.0.0.1:${port}/json/new?about:blank`, { method: "PUT" });
     const got: unknown = await res.json();
     const info = Array.isArray(got) ? got.find((t) => isRecord(t) && t.type === "page") : got;
-    if (isRecord(info) && typeof info.webSocketDebuggerUrl === "string") return info.webSocketDebuggerUrl;
+    if (isRecord(info) && typeof info.webSocketDebuggerUrl === "string")
+      return { address: info.webSocketDebuggerUrl, port };
     throw new Error("no socket address");
   } catch (e) {
-    if (tries <= 0 || browser.exitCode !== null) {
+    if (browser.exitCode !== null || (!supervised && performance.now() - started >= 30_000)) {
       browser.kill();
       console.error((await said).slice(-2000));
       throw e;
     }
     await Bun.sleep(100);
-    return target(tries - 1);
+    return target();
   }
 }
 
-const ws = new WebSocket(await target());
+const { address, port: debugPort } = await target();
+const ws = new WebSocket(address);
 await new Promise((r) => ws.addEventListener("open", r, { once: true }));
 let id = 0;
 const pending = new Map<number, (v: unknown) => void>();
@@ -591,7 +603,7 @@ let failed: unknown = null;
 try {
   if (angle !== "swiftshader") await requireCard();
   const gc = process.env["DRIVE_GC"];
-  const finish = gc ? await gcStart(port) : null;
+  const finish = gc ? await gcStart(debugPort) : null;
   if (journey) {
     const plan: unknown = await import(fullPath(stepsPath));
     if (!isRecord(plan) || typeof plan.visit !== "function") throw Error("Expected a journey with visit()");
