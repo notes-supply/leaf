@@ -1,8 +1,7 @@
 /**
  * Pictures of outposts taken on the map, from the real built page on the play server with outposts switched on
  * (`WORLD_OUTPOSTS=1`, Leaf's `open`), in Chromium (the kit's driver, `packages/kit/tools/drive.ts`) and in Firefox
- * (`real-firefox.ts`'s cost scene on the graphics card at the desktop widths, whose window never comes as narrow as a
- * phone's; headless over WebDriver BiDi at the phones', its viewport set), at 360, 412, 1440 and 1920 pixels wide:
+ * (`real-firefox.ts` on the graphics card with the tab sized by BiDi), at 360, 412, 1440 and 1920 pixels wide:
  *
  *     bun apps/works/review/outpost-shots.ts <out-dir> [chromium|firefox]
  *
@@ -14,164 +13,43 @@
  * beside, Tester's home drawn from the outpost, and Home again, the page never loaded afresh; and a fourth (`docks`) on
  * a yard of real size (the factory's large staged yard, tier 7's goals done): a gate taken, loading docks and an unpacker
  * built at the outpost and cart docks at home through the dock, a loading dock joined home by Send to, its route card,
- * the unpacker's card, the carts on the road between the two yards once they begin, and Home. Each browser's run holds
+ * the unpacker's card, the carts on the road between the two yards once they begin, and Home. The whole tour holds
  * one heavy slot, its memory capped. Pictures land in `<out-dir>/<browser>/<width>-<name>.png`; `WIDTHS=1440,412`
  * shoots only those widths, in that order.
  */ /* oxlint-disable no-await-in-loop -- one site staged, one browser run in its slot, at a time */
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
-import { fits, yardNeeds } from "@sequoia-leaf/country";
 import * as F from "@sequoia-leaf/factory";
 import { crowdName } from "@sequoia-leaf/factory/test/crowd.ts";
 import { staged } from "@sequoia-leaf/factory/test/yards.ts";
 import { readWorld, type Site } from "@sequoia-leaf/world";
 
 import { freeGates } from "../src/outposts/gates.ts";
+import { shootFirefox } from "./shot-firefox.ts";
+import { freePort, placeHome, serve, stage } from "./stage.ts";
 
 type Step = readonly unknown[];
 
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null;
 
-/** The WebDriver key values of the keys a plan presses by name. */
-const KEYS: Readonly<Record<string, string>> = { ArrowDown: "\uE015", Escape: "\uE00C", Enter: "\uE007" };
-
-/**
- * Headless Firefox over WebDriver BiDi, its viewport set to a phone's (`width`, `height`, `ratio`): `url` opened, then
- * each step of `steps` (eval, wait, shot, and taps and keys as the mouse and keyboard give them; a size is the
- * viewport's already), pictures into `dir`. The phones' pictures
- * in Firefox, as the real-Firefox rig cannot make a window that narrow (leaf#841 did the same).
- */
-async function headlessFirefox(
-  url: string,
-  steps: readonly Step[],
-  dir: string,
-  size: readonly number[],
-): Promise<void> {
-  const [width = 412, height = 915, ratio = 2] = size;
-  const port = 9_500 + Math.floor(Math.random() * 300);
-  const profile = join(dir, "firefox-profile");
-  rmSync(profile, { recursive: true, force: true });
-  mkdirSync(profile, { recursive: true });
-  writeFileSync(
-    join(profile, "user.js"),
-    ['user_pref("focusmanager.testmode", true);', 'user_pref("ui.textScaleFactor", 100);'].join("\n"),
-  );
-  const browser = Bun.spawn(
-    ["firefox", "--headless", "--no-remote", "--profile", profile, `--remote-debugging-port=${port}`],
-    { stdout: "ignore", stderr: "ignore" },
-  );
-  try {
-    let ws: WebSocket | null = null;
-    for (let tries = 0; tries < 150 && ws === null; tries++) {
-      await Bun.sleep(200);
-      const socket = new WebSocket(`ws://127.0.0.1:${port}/session`);
-      const opened = await new Promise<boolean>((done) => {
-        socket.addEventListener("open", () => done(true), { once: true });
-        socket.addEventListener("error", () => done(false), { once: true });
-      });
-      if (opened) ws = socket;
-    }
-    if (ws === null) throw new Error("Firefox did not start");
-    const socket = ws;
-    let id = 0;
-    const pending = new Map<number, (v: Record<string, unknown>) => void>();
-    socket.addEventListener("message", (e) => {
-      const msg: unknown = JSON.parse(String(e.data));
-      if (isRecord(msg) && typeof msg.id === "number") pending.get(msg.id)?.(msg);
-    });
-    const send = (method: string, params: Record<string, unknown>): Promise<Record<string, unknown>> =>
-      new Promise((done, failed) => {
-        const n = ++id;
-        pending.set(n, (msg) => {
-          if (msg.type === "error") failed(new Error(`${method}: ${String(msg.message)}`));
-          else done(isRecord(msg.result) ? msg.result : {});
-        });
-        socket.send(JSON.stringify({ id: n, method, params }));
-      });
-    await send("session.new", { capabilities: {} });
-    const context = String((await send("browsingContext.create", { type: "tab" })).context);
-    await send("browsingContext.setViewport", { context, viewport: { width, height }, devicePixelRatio: ratio });
-    await send("browsingContext.navigate", { context, url, wait: "complete" });
-    for (const [kind, a] of steps) {
-      if (kind === "wait") await Bun.sleep(Number(a));
-      else if (kind === "eval") {
-        const got = await send("script.evaluate", {
-          expression: `(async () => JSON.stringify(await (${String(a)})) ?? "null")()`,
-          target: { context },
-          awaitPromise: true,
-        });
-        const value = isRecord(got.result) ? got.result.value : null;
-        console.log(typeof value === "string" ? value : JSON.stringify(got).slice(0, 300));
-      } else if (kind === "tapAt" || kind === "click") {
-        // A real tap, as Chromium's driver gives one: the point worked out on the page, the mouse pressed there.
-        const at =
-          kind === "click"
-            ? `(() => { const r = document.querySelector(${JSON.stringify(a)})?.getBoundingClientRect(); return r ? { x: r.x + r.width / 2, y: r.y + r.height / 2 } : null; })()`
-            : String(a);
-        const got = await send("script.evaluate", {
-          expression: `JSON.stringify(${at})`,
-          target: { context },
-          awaitPromise: true,
-        });
-        const value = isRecord(got.result) ? got.result.value : null;
-        const p: unknown = typeof value === "string" ? JSON.parse(value) : null;
-        if (!isRecord(p) || typeof p.x !== "number" || typeof p.y !== "number")
-          throw new Error(`nothing to tap for ${String(a)}`);
-        const pointer = [
-          { type: "pointerMove", x: Math.round(p.x), y: Math.round(p.y) },
-          { type: "pointerDown", button: 0 },
-          { type: "pause", duration: 30 },
-          { type: "pointerUp", button: 0 },
-        ];
-        await send("input.performActions", {
-          context,
-          actions: [{ type: "pointer", id: "mouse", parameters: { pointerType: "mouse" }, actions: pointer }],
-        });
-      } else if (kind === "key") {
-        const value = KEYS[String(a)] ?? String(a);
-        await send("input.performActions", {
-          context,
-          actions: [
-            {
-              type: "key",
-              id: "keys",
-              actions: [
-                { type: "keyDown", value },
-                { type: "keyUp", value },
-              ],
-            },
-          ],
-        });
-      } else if (kind === "shot") {
-        const shot = await send("browsingContext.captureScreenshot", { context });
-        await Bun.write(join(dir, `${String(a)}.png`), Buffer.from(String(shot.data), "base64"));
-        console.log(join(dir, `${String(a)}.png`));
-      }
-    }
-  } finally {
-    browser.kill();
-    await browser.exited;
-    rmSync(profile, { recursive: true, force: true });
-  }
-}
-
-// The runner's own sub-mode: one phone's pictures in headless Firefox, run in its heavy slot (`heavy`).
-if (process.argv[2] === "--headless-firefox") {
-  const [url = "", file = "", dir = "", w = "412", h = "915", r = "2"] = process.argv.slice(3);
-  const parsed: unknown = JSON.parse(readFileSync(file, "utf8"));
-  if (!Array.isArray(parsed)) throw new Error("steps are a list");
-  await headlessFirefox(url, parsed.filter(Array.isArray), dir, [Number(w), Number(h), Number(r)]);
-  process.exit(0);
-}
-
 const [outArg = "", only = ""] = process.argv.slice(2);
 if (outArg === "") throw new Error("Usage: bun apps/works/review/outpost-shots.ts <out-dir> [chromium|firefox]");
+if (process.env["LEAF_OUTPOST_BATCH"] !== "1") {
+  const batch = Bun.spawn(
+    ["sequoia-heavy", "--memory", "7G", "--seconds", "900", "--", process.execPath, import.meta.path, outArg, only],
+    {
+      env: { ...process.env, LEAF_OUTPOST_BATCH: "1" },
+      stdout: "inherit",
+      stderr: "inherit",
+    },
+  );
+  process.exit(await batch.exited);
+}
 const out = resolve(outArg);
 const repo = resolve(import.meta.dir, "..", "..", "..");
 const scratch = join(process.env.TMPDIR ?? tmpdir(), "outpost-shots");
-const locks = join(process.env.XDG_RUNTIME_DIR ?? `/run/user/${process.getuid?.() ?? 1000}`, "sequoia-heavy");
 const world = readWorld(await Bun.file(join(repo, "packages/world/data/world.json")).text());
 
 const ALL_WIDTHS = [
@@ -214,97 +92,7 @@ const OTHERS = Array.from({ length: 8 }, (_, n) => ({
 /** The first outpost's price. */
 const FIRST = F.outpostPrice(0);
 
-/** Stages on the play server at `base`: the game's ops, as Tester or as a member of the crowd named `as`. */
-async function stage(base: string, game: string, ops: unknown[], as?: string): Promise<unknown> {
-  const res = await fetch(`${base}/test/play/${game}`, {
-    method: "POST",
-    headers: {
-      "content-type": "application/json",
-      origin: base,
-      ...(as === undefined ? {} : { cookie: `seq_session=as-${as.toLowerCase()}` }),
-    },
-    body: JSON.stringify({ stage: ops }),
-  });
-  if (!res.ok) throw new Error(`staging ${game}: ${res.status}`);
-  const body: unknown = await res.json();
-  return typeof body === "object" && body !== null && "made" in body ? body.made : null;
-}
-
-/** Tester's home taken (or the crowd member `as`'s): the first home site, town by town, whose box holds the yard, as `pair.ts` takes it. */
-async function takeHome(base: string, as?: string, yard: F.Yard = TESTER_YARD): Promise<Site> {
-  const need = yardNeeds(yard);
-  const order = world.towns.flatMap((t) => world.sites.filter((s) => s.kind === "home" && s.town === t.id));
-  let said: unknown = null;
-  for (const site of order.filter((s) => fits(s, need)).slice(0, 40)) {
-    said = await stage(base, "world", [{ home: site.id }], as);
-    if (isRecord(said) && said.is === "held" && typeof said.site === "number") {
-      const at = said.site;
-      const taken = world.sites.find((s) => s.id === at);
-      if (taken !== undefined) return taken;
-    }
-  }
-  throw new Error(`no home taken: ${JSON.stringify(said)}`);
-}
-
-/** A play server on `site`'s pages; stopped by the returned function. */
-async function serve(site: string): Promise<{ base: string; stop: () => Promise<void> }> {
-  const probe = Bun.listen({ hostname: "127.0.0.1", port: 0, socket: { data: () => undefined } });
-  const port = probe.port;
-  probe.stop(true);
-  const base = `http://127.0.0.1:${port}`;
-  const server = Bun.spawn(["bun", "apps/api/test/play.ts", String(port), site, "--world", "14", "--crowd", "31"], {
-    cwd: repo,
-    env: { ...process.env, BUN_RUNTIME_TRANSPILER_CACHE_PATH: "0", WORLD_OUTPOSTS: "1" },
-    stdout: "ignore",
-    stderr: "pipe",
-  });
-  const up = Date.now();
-  while (
-    !(await fetch(base + PAGE).then(
-      (r) => r.ok,
-      () => false,
-    ))
-  ) {
-    if (server.exitCode !== null || Date.now() - up > 90_000)
-      throw new Error(`the play server did not come up: ${(await new Response(server.stderr).text()).slice(-2000)}`);
-    await Bun.sleep(300);
-  }
-  return { base, stop: async () => void (server.kill(), await server.exited) };
-}
-
-/** Runs `cmd` holding a heavy slot, its memory capped, once 6 GiB are free. */
-async function heavy(cmd: string[], env: Record<string, string> = {}): Promise<void> {
-  const free = (): number => {
-    const m = /MemAvailable:\s+(\d+)/.exec(readFileSync("/proc/meminfo", "utf8"));
-    return Number(m?.[1] ?? 0) / 1_048_576;
-  };
-  while (free() < 6) await Bun.sleep(5_000);
-  const run = Bun.spawn(
-    [
-      "flock",
-      "-w",
-      "3300",
-      join(locks, "slot-1.lock"),
-      "systemd-run",
-      "--user",
-      "--scope",
-      "-q",
-      "-p",
-      "MemoryMax=5G",
-      "-p",
-      "MemorySwapMax=2G",
-      ...cmd,
-    ],
-    { cwd: repo, env: { ...process.env, ...env }, stdout: "pipe", stderr: "pipe" },
-  );
-  const [said, err, code] = await Promise.all([
-    new Response(run.stdout).text(),
-    new Response(run.stderr).text(),
-    run.exited,
-  ]);
-  if (code !== 0) throw new Error(`${cmd.join(" ")} failed:\n${said}\n${err}`.slice(-3000));
-  console.log(said.trim().split("\n").slice(-12).join("\n"));
-}
+const takeHome = (base: string, as?: string, yard = TESTER_YARD) => placeHome(base, world, yard, as);
 
 /** What a staging shows at one width, its pictures named after the width. */
 type Plan = (w: number, shot: (name: string) => Step) => Step[];
@@ -450,12 +238,16 @@ const docking = (withCarts: (w: number) => boolean): Plan => {
   let run = 0;
   return (w, shot) => {
     const first = run++ === 0;
+    // On a phone the opening notice and the site sheet cover the places
+    // we need to tap. Put them away before working in either yard.
+    const clearYard = [pressExactly("Back to work"), does("worksTownCard(-1)"), wait(300)];
     const onOutpost: Step[] = [
       OUTPOST_SITE,
       does("worksSeeSite(window.__op)"),
       wait(3_000),
       press("Build here"),
       wait(7_000),
+      ...clearYard,
     ];
     if (!first)
       return [
@@ -495,6 +287,7 @@ const docking = (withCarts: (w: number) => boolean): Plan => {
       wait(3_000),
       pressExactly("Home"),
       wait(7_000),
+      ...clearYard,
       does(
         "(localStorage.setItem('proof-home', JSON.stringify(worksFreeTiles(2))), localStorage.getItem('proof-home'))",
       ),
@@ -547,8 +340,8 @@ const docking = (withCarts: (w: number) => boolean): Plan => {
 };
 
 /** Each width's run of a plan, the page opened afresh at its size and building on the home. */
-const steps = (plan: Plan, w: number, h: number, ratio: number, size: boolean): Step[] => [
-  ...(size ? [["size", w, h, ratio]] : []),
+const steps = (plan: Plan, w: number, h: number, ratio: number): Step[] => [
+  ["size", w, h, ratio],
   [
     "eval",
     "(() => { for (const k of Object.keys(localStorage)) if (k.startsWith('works-builds-on')) localStorage.removeItem(k); location.reload(); return 'afresh'; })()",
@@ -559,69 +352,45 @@ const steps = (plan: Plan, w: number, h: number, ratio: number, size: boolean): 
   ...plan(w, (name) => ["shot", `${w}-${name}`]),
 ];
 
-async function shoot(site: string, name: string, plan: Plan, setUp: (base: string) => Promise<void>): Promise<void> {
-  const { base, stop } = await serve(site);
+async function shoot(
+  site: string,
+  name: string,
+  plan: Plan,
+  setUp: (base: string) => Promise<void>,
+  browser = only,
+): Promise<void> {
+  const { base, stop } = await serve(repo, site, PAGE, ["--crowd", "31"], true);
   try {
     await setUp(base);
     const signIn = `${base}/sign-in?return_to=${encodeURIComponent(base + PAGE)}`;
-    if (only !== "firefox") {
+    const actions = () => WIDTHS.flatMap(([w, h, r]) => steps(plan, w, h, r));
+    if (browser !== "firefox") {
       const dir = join(out, "chromium");
       mkdirSync(dir, { recursive: true });
       const file = join(scratch, `${name}-chromium.json`);
-      writeFileSync(file, JSON.stringify(WIDTHS.flatMap(([w, h, r]) => steps(plan, w, h, r, true))));
+      writeFileSync(file, JSON.stringify(actions()));
       console.log(`chromium: ${name}`);
-      await heavy(["bun", join(repo, "packages/kit/tools/drive.ts"), signIn, dir, file]);
+      const child = Bun.spawn([process.execPath, join(repo, "packages/kit/tools/drive.ts"), signIn, dir, file], {
+        env: { ...process.env, DRIVE_PORT: String(freePort()) },
+        stdout: "ignore",
+        stderr: "inherit",
+      });
+      if ((await child.exited) !== 0) throw new Error("Chromium failed");
     }
-    if (only !== "chromium")
-      for (const [w, h, r] of WIDTHS.filter(([width]) => width < 1_000 || allHeadless)) {
-        const dir = join(out, "firefox");
-        mkdirSync(dir, { recursive: true });
-        const file = join(scratch, `${name}-firefox-${w}.json`);
-        writeFileSync(file, JSON.stringify(steps(plan, w, h, r, false)));
-        console.log(`firefox headless: ${name} ${w}`);
-        try {
-          await heavy([
-            "bun",
-            import.meta.path,
-            "--headless-firefox",
-            signIn,
-            file,
-            dir,
-            String(w),
-            String(h),
-            String(r),
-          ]);
-        } catch (e) {
-          console.log(`firefox headless: ${name} ${w} failed: ${String(e).slice(-400)}`);
-        }
-      }
-    if (only !== "chromium")
-      for (const [w, h, r] of WIDTHS.filter(([width]) => width >= 1_000 && !allHeadless)) {
-        const dir = join(scratch, `${name}-firefox-${w}`);
-        rmSync(dir, { recursive: true, force: true });
-        mkdirSync(dir, { recursive: true });
-        writeFileSync(join(dir, "init.js"), "");
-        writeFileSync(join(dir, "steps.json"), JSON.stringify(steps(plan, w, h, r, false)));
-        console.log(`firefox: ${name} ${w}`);
-        try {
-          await heavy(["bun", join(repo, "apps/works/review/real-firefox.ts"), signIn, "cost", `${w}x${h}`, "2", dir], {
-            COST_DPR: String(r),
-            PATH: `${process.env.HOME}/.cache/sequoia-rig/sway-local/bin:${process.env.PATH}`,
-            RENDER: process.env.RENDER ?? "/dev/dri/renderD129",
-          });
-        } catch (e) {
-          console.log(`firefox: ${name} ${w} failed: ${String(e).slice(-400)}`);
-        }
-        mkdirSync(join(out, "firefox"), { recursive: true });
-        for (const f of new Bun.Glob("*.png").scanSync(dir))
-          await Bun.write(join(out, "firefox", f), Bun.file(join(dir, f)));
-      }
+    if (browser !== "chromium") {
+      const dir = join(scratch, name);
+      mkdirSync(dir, { recursive: true });
+      console.log(`firefox: ${name}`);
+      await shootFirefox(signIn, actions(), dir);
+      mkdirSync(join(out, "firefox"), { recursive: true });
+      for (const f of new Bun.Glob("*.png").scanSync(dir))
+        await Bun.write(join(out, "firefox", f), Bun.file(join(dir, f)));
+    }
   } finally {
     await stop();
   }
 }
 
-rmSync(scratch, { recursive: true, force: true });
 mkdirSync(scratch, { recursive: true });
 const site = join(scratch, "site");
 console.log("build the pages");
@@ -641,9 +410,6 @@ const gones = rest.slice(0, 8);
 const held = rest[8];
 if (near === undefined || gones.length < 8 || held === undefined) throw new Error("fewer than ten gates");
 
-/** Whether every Firefox width runs headless (`FIREFOX_HEADLESS=1`): a plan that taps and presses keys, which the graphics-card rig cannot. */
-const allHeadless = process.env.FIREFOX_HEADLESS === "1";
-
 /** Which stagings are shot (`STAGINGS=free` or `holding`; both unless said). */
 const stagings = new Set((process.env.STAGINGS ?? "free,holding").split(","));
 if (stagings.has("free"))
@@ -656,17 +422,23 @@ if (stagings.has("free"))
       await takeHome(base, other.name);
     }
   });
-if (stagings.has("docks"))
-  await shoot(
-    site,
-    "docks",
-    docking((w) => w >= 1_000),
-    async (base) => {
-      await stage(base, "works", [{ text: F.encode(BIG_YARD) }]);
-      await takeHome(base, undefined, BIG_YARD);
-      await stage(base, "town", [{ coins: 1_000_000 }]);
-    },
-  );
+if (stagings.has("docks")) {
+  // The chosen tiles live in localStorage. Each browser needs its own first
+  // build and server. Later widths in that browser reuse the resulting yard.
+  for (const browser of only ? [only] : ["chromium", "firefox"]) {
+    await shoot(
+      site,
+      "docks",
+      docking((w) => w >= 1_000),
+      async (base) => {
+        await stage(base, "works", [{ text: F.encode(BIG_YARD) }]);
+        await takeHome(base, undefined, BIG_YARD);
+        await stage(base, "town", [{ coins: 1_000_000 }]);
+      },
+      browser,
+    );
+  }
+}
 if (stagings.has("switch")) {
   // The gate beside Tester's: another of the same town, which a member of the crowd holds.
   const beside = world.sites.find((s) => s.kind === "outpost" && s.town === held.town && s.id !== held.id);

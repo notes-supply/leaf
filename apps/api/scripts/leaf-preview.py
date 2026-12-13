@@ -1,5 +1,6 @@
 """Rehearse a Works yard against a committed tree using a disposable test account."""
 import argparse
+from contextlib import contextmanager
 from io import BytesIO
 import os
 from pathlib import Path
@@ -10,6 +11,7 @@ import sys
 import tarfile
 import tempfile
 import time
+from urllib.parse import quote
 
 gate = runpy.run_path(str(Path(__file__).with_name("leaf-gate.py")))
 git, kube = gate["git"], gate["kube"]
@@ -17,8 +19,9 @@ git, kube = gate["git"], gate["kube"]
 # The published image includes the API dependencies, but excludes all tests. Install just
 # the requested sources, using the local rehearsal's entry point on older revisions.
 INSTALL = """
-import { mkdirSync, readdirSync, symlinkSync } from "node:fs";
+import { mkdirSync, readdirSync, rmSync, symlinkSync } from "node:fs";
 const bytes = Buffer.from(await Bun.stdin.arrayBuffer());
+rmSync("src", { recursive: true, force: true });
 await new Bun.Archive(bytes).extract("src");
 mkdirSync("src/node_modules/@sequoia-leaf", { recursive: true });
 for (const name of readdirSync("src/packages")) {
@@ -43,11 +46,15 @@ if (!yard) process.exit(2);
 const next = advance === "hour" ? R.anHour(yard).y : yard;
 if (!next) process.exit(2);
 next.at = Date.now();
-await Bun.write(path,F.FACTORY.encode(next));
+// A second revision must see the same input, even after an hour's rehearsal.
+const staged = "/work/yards/current.preview";
+await Bun.write(staged,F.FACTORY.encode(next));
 const server = Bun.spawn(["bun","apps/api/test/play.ts",port,"public"], {
-  cwd: "/work/src", env: {...process.env, LEAF_PREVIEW_YARD:path, WORLD_OUTPOSTS:outposts, WORLD_OPEN:outposts},
+  cwd: "/work/src", env: {...process.env, LEAF_PREVIEW_YARD:staged, WORLD_OUTPOSTS:outposts, WORLD_OPEN:outposts},
   stdin:"ignore", stdout:"ignore", stderr:"ignore"
 });
+// End this server before the next extraction into the same disposable Job.
+void Bun.stdin.text().then(() => server.kill());
 process.exit(await server.exited);
 """
 
@@ -77,41 +84,64 @@ def bundle(sha):
         return payload.getvalue()
 
 
-def serve(args):
-    git("fetch", "--quiet", "origin", "main")
-    sha = gate["revision"](args.revision)
+@contextmanager
+def opened(pod, sha, yard, hour=False, outposts=False):
+    """Serve one revision inside the caller's snapshot until the caller closes stdin."""
     payload = bundle(sha)
     with socket.socket() as sock:
         sock.bind(("127.0.0.1", 0))
         port = str(sock.getsockname()[1])
-    with gate["session"](seconds=900, cores=2) as pod:
-        kube("exec", "-i", pod, "-c", "gate", "--", "bun", "-e", INSTALL, data=payload)
-        base = [*gate["KUBE"], "--request-timeout=905s"]
-        cmd = [*base, "exec", pod, "-c", "gate", "--", "bun", "-e", SERVE, str(args.yard),
-               port, "hour" if args.hour else "now", "1" if args.outposts else "0"]
-        server = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        forward = None
-        try:
-            for _ in range(40):
-                if server.poll() is not None:
-                    sys.exit("Could not start the preview. Check the revision and yard number.")
-                probe = 'try { const r=await fetch("http://127.0.0.1:'+port+'/play/works/"); if(r.ok) console.log(1) } catch {}'
-                if kube("exec", pod, "-c", "gate", "--", "bun", "-e", probe) == "1":
+    kube("exec", "-i", pod, "-c", "gate", "--", "bun", "-e", INSTALL, data=payload)
+    base = [*gate["KUBE"], "--request-timeout=905s"]
+    cmd = [*base, "exec", "-i", pod, "-c", "gate", "--", "bun", "-e", SERVE, str(yard),
+           port, "hour" if hour else "now", "1" if outposts else "0"]
+    server = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    forward = None
+    try:
+        for _ in range(40):
+            if server.poll() is not None:
+                sys.exit("Could not start the preview. Check the revision and yard number.")
+            probe = 'try { const r=await fetch("http://127.0.0.1:'+port+'/play/works/"); if(r.ok) console.log(1) } catch {}'
+            if kube("exec", pod, "-c", "gate", "--", "bun", "-e", probe) == "1":
+                break
+            time.sleep(1)
+        else:
+            sys.exit("Preview did not become ready.")
+        forward = subprocess.Popen([*base, "port-forward", "--address=127.0.0.1", "pod/" + pod,
+                                    port + ":" + port], stdout=subprocess.DEVNULL)
+        url = "http://127.0.0.1:" + port
+        for _ in range(100):
+            if forward.poll() is not None:
+                raise RuntimeError("The preview port closed")
+            try:
+                with socket.create_connection(("127.0.0.1", int(port)), timeout=1):
                     break
-                time.sleep(1)
-            else:
-                sys.exit("Preview did not become ready.")
-            forward = subprocess.Popen([*base, "port-forward", "--address=127.0.0.1", "pod/" + pod,
-                                        port + ":" + port], stdout=subprocess.DEVNULL)
-            url = "http://127.0.0.1:" + port
-            print(f"{sha[:10]} {url}/sign-in?return_to=/play/works/  (private, 15 min maximum)", flush=True)
+            except OSError:
+                time.sleep(0.1)
+        else:
+            raise RuntimeError("The preview port did not open")
+        yield url + "/sign-in?return_to=" + quote(url + "/play/works/", safe=""), server, forward
+    finally:
+        server.stdin.close()
+        if forward is not None:
+            forward.terminate()
+            forward.wait(timeout=5)
+        try:
+            server.wait(timeout=10)
+        except subprocess.TimeoutExpired:
+            server.terminate()
+            server.wait(timeout=5)
+            raise
+
+
+def serve(args):
+    git("fetch", "--quiet", "origin", "main")
+    sha = gate["revision"](args.revision)
+    with gate["session"](seconds=900, cores=2) as pod:
+        with opened(pod, sha, args.yard, args.hour, args.outposts) as (url, server, forward):
+            print(f"{sha[:10]} {url}  (private, 15 min maximum)", flush=True)
             while server.poll() is None and forward.poll() is None:
                 time.sleep(1)
-        finally:
-            for child in (forward, server):
-                if child is not None:
-                    child.terminate()
-                    child.wait(timeout=5)
 
 
 if __name__ == "__main__":
@@ -127,5 +157,5 @@ if __name__ == "__main__":
         serve(args)
     except KeyboardInterrupt:
         pass
-    except (OSError, ValueError, subprocess.SubprocessError):
+    except (OSError, RuntimeError, ValueError, subprocess.SubprocessError):
         sys.exit("Could not run a preview. Check dependencies, thasus access and the shared gate slot.")

@@ -374,15 +374,28 @@ for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"] as const)
     void (stopping.now?.() ?? Promise.resolve()).finally(() => process.exit(130));
   });
 
-type CostStep = ["eval" | "shot", string] | ["wait", number] | ["keyDown" | "keyUp", "d", "KeyD"];
+type CostStep =
+  | ["size", number, number, number]
+  | ["eval" | "shot" | "tapAt" | "click" | "key", string]
+  | ["wait", number]
+  | ["keyDown" | "keyUp", "d", "KeyD"];
 
 function isCostStep(step: unknown): step is CostStep {
   if (!Array.isArray(step)) return false;
   const [kind, arg, code] = step;
+  if (kind === "size") return step.length === 4 && step.slice(1).every((n) => Number.isInteger(n) && n > 0);
   if (kind === "keyDown" || kind === "keyUp") return step.length === 3 && arg === "d" && code === "KeyD";
   if (step.length !== 2) return false;
   if (kind === "wait") return typeof arg === "number" && Number.isFinite(arg) && arg >= 0;
-  return typeof arg === "string" && arg.trim() !== "" && (kind === "eval" || (kind === "shot" && !arg.includes("/")));
+  return (
+    typeof arg === "string" &&
+    arg.trim() !== "" &&
+    (kind === "eval" ||
+      kind === "tapAt" ||
+      kind === "click" ||
+      kind === "key" ||
+      (kind === "shot" && !arg.includes("/")))
+  );
 }
 
 function costSteps(): CostStep[] {
@@ -419,22 +432,69 @@ async function until(expr: string, most: number): Promise<boolean> {
   return false;
 }
 
+/** A plan presses a key by name or taps the point found on the page. */
+const KEYS: Readonly<Record<string, string>> = { ArrowDown: "\uE015", Escape: "\uE00C", Enter: "\uE007" };
+
+async function tap(at: string): Promise<void> {
+  const p = await ev<unknown>(at);
+  if (!p || typeof p !== "object" || !("x" in p) || !("y" in p) || typeof p.x !== "number" || typeof p.y !== "number")
+    throw new Error("Nothing to tap");
+  const pointer = [
+    { type: "pointerMove", x: Math.round(p.x), y: Math.round(p.y) },
+    { type: "pointerDown", button: 0 },
+    { type: "pause", duration: 30 },
+    { type: "pointerUp", button: 0 },
+  ];
+  await bidi.send("input.performActions", {
+    context,
+    actions: [{ type: "pointer", id: "mouse", parameters: { pointerType: "mouse" }, actions: pointer }],
+  });
+}
+
 /** A timing run uses the caller's page and probes, including in its frames. */
 async function cost(): Promise<void> {
   // Firefox reports exceptions in a preload as page errors, after addPreloadScript has succeeded.
   await bidi.send("session.subscribe", { events: ["log.entryAdded"], contexts: [context] });
   await bidi.send("script.addPreloadScript", { functionDeclaration: `() => {\n${init}\n}` });
+  // A phone is narrower than Firefox's minimum window. Size the tab before navigation,
+  // then change it between pictures without restarting the GPU or reconnecting the yard.
+  const resize = (width: number, height: number, devicePixelRatio: number) =>
+    bidi.send("browsingContext.setViewport", { context, viewport: { width, height }, devicePixelRatio });
+  const first = steps[0];
+  const [width, height, ratio] = first?.[0] === "size" ? [first[1], first[2], first[3]] : [w, h, dpr];
+  if (first?.[0] === "size") await resize(width, height, ratio);
   await bidi.send("browsingContext.navigate", { context, url: base, wait: "complete" });
   if (
     !(await until(
-      `document.hasFocus() && innerWidth === ${w} && innerHeight === ${h} && devicePixelRatio === ${dpr}`,
+      `document.hasFocus() && innerWidth === ${width} && innerHeight === ${height} && devicePixelRatio === ${ratio}`,
       5,
     ))
   )
-    throw new Error(`Expected a focused ${size}@${dpr} tab`);
+    throw new Error(`Expected a focused ${width}x${height}@${ratio} tab`);
   if (bidi.errors.length) throw new Error(bidi.errors.join("\n"));
-  for (const [kind, arg] of steps) {
-    if (kind === "eval") console.log(JSON.stringify(await ev<unknown>(arg, seconds * 1000 + COMMAND_MS)));
+  for (const [kind, arg, y, scale] of steps) {
+    if (kind === "size") await resize(arg, y, scale);
+    else if (kind === "key") {
+      const value = KEYS[arg] ?? arg;
+      await bidi.send("input.performActions", {
+        context,
+        actions: [
+          {
+            type: "key",
+            id: "keys",
+            actions: [
+              { type: "keyDown", value },
+              { type: "keyUp", value },
+            ],
+          },
+        ],
+      });
+    } else if (kind === "tapAt") await tap(arg);
+    else if (kind === "click")
+      await tap(
+        `(() => { const r = document.querySelector(${JSON.stringify(arg)})?.getBoundingClientRect(); return r ? {x:r.x+r.width/2,y:r.y+r.height/2} : null; })()`,
+      );
+    else if (kind === "eval") console.log(JSON.stringify(await ev<unknown>(arg, seconds * 1000 + COMMAND_MS)));
     else if (kind === "wait") await Bun.sleep(arg);
     else if (kind === "shot") {
       const shot = await bidi.send("browsingContext.captureScreenshot", { context });

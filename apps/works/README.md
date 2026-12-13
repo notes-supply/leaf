@@ -259,6 +259,30 @@ numbers are `feel.ts` (`STRIDE` on foot, `DRIVE` in the trap, `VIEW` for the vie
 
 ## Looking at it from outside
 
+For one card or view, commit the change and run this from the root. Both sides use the same
+staging from this checkout. Only committed pages and game code appear in the pictures.
+
+```sh
+./leaf pictures clock                              # origin/main beside HEAD
+./leaf pictures outpost --base HEAD^ --head HEAD    # two commits, branches or PR numbers
+./leaf pictures offers --browser firefox --widths 360,412
+./leaf pictures yard --preview 1                    # private, on the same snapshot as ./leaf preview
+```
+
+Choose `clock`, `mill`, `boiler`, `workshop`, `gatherer`, `shares`, `home`, `offers`, `town`, `yard`, `map`,
+`gate` or `outpost`. To add a card, name its stage, opening action and visible element in
+`review/pictures.ts`. Both revisions must support that view. Keep the longer tours for interactions.
+
+The command takes its own heavy slot. It needs Bun, Chromium, Firefox, the real Firefox rig's
+headless Sway and GPU, ImageMagick and fontconfig. It shoots at 360 and 412 CSS pixels at 2× and
+1440 and 1920 at 1×. It prints a folder of native PNG pairs with the commits on the left and right.
+An unchanged side is reused, and a fully cached pair needs no slot. Use `--refresh` for fresh shots.
+
+Judge each pair at 100% before shipping. Only put inspected synthetic sheets without member names
+in a secret gist. Nothing uploads automatically. `--preview N` uses one isolated snapshot for
+both sides of a yard. Add `--hour` to play one hour on each. Private pairs are marked PRIVATE,
+kept under the user runtime directory and never cached. Never publish them. Remove them when done.
+
 A review page is the page's own entry with a file of `review/` in place of `src/main.ts`, built and
 served by the play server on this machine (`apps/api/test/play.ts`). The tour page is built by the
 image's own build (`packages/kit/tools/build-pages.ts`), so it is as a player's: minified, in parts,

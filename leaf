@@ -148,6 +148,7 @@ def main():
             "status": ("[SHA] [--wait SECONDS]", "Check the release, pages, writer and memory"),
             "read": ("PR", "Read the checked head and review findings"),
             "gate": ("PR|REF [--base REF]", "Compare one hour on every live Works yard"),
+            "pictures": ("VIEW [--base REF] [--head REF]", "Compare one view at native size in both browsers"),
             "preview": ("PR|REF [--yard N]", "Open a private Works rehearsal on localhost"),
             "ship": ("PR FULL_HEAD_SHA [--wait SECONDS]", "Wait for green, merge once and verify the signed release"),
             "hold": ("[--by ROLE --why REASON --until UTC] [--all]", "Hold writer restarts or all releases"),
