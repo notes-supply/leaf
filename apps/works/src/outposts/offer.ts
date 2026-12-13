@@ -97,7 +97,8 @@ export function pressedOffer(at: Place, signs: readonly OutpostSign[] = outpostS
 
 /**
  * Gives up the outpost you stand in (its house's card, its second press): the rules' own refusal first,
- * said where it may not be given up (`giveUpRefusal`: anything but its house standing on it); else
+ * said where it may not be given up (`giveUpRefusal`: anything but its house standing on it, or more
+ * routes between your yards than the outposts left allow); else
  * Leaf's call, its refusal in its words; given up, Leaf's yard read again.
  */
 export async function giveUpHere(say: (words: string) => void): Promise<void> {

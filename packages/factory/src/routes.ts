@@ -53,7 +53,7 @@ import {
   shift,
   WAITING,
 } from "./kinds/rings.ts";
-import { yardAt, yardsOf } from "./outposts.ts";
+import { betweenYards, ROUTES_EACH, yardAt, yardsOf } from "./outposts.ts";
 import { REASON } from "./reasons.ts";
 import { CARTDOCK, ITEM_COUNT, LOADING, MILLI } from "./tables.ts";
 import { atTown, TOWN_ROUTES, wayBetween, wayTo } from "./towns.ts";
@@ -90,8 +90,6 @@ export const CARTS_WAIT = 1_800;
  * stand is the time between, which a page shows.
  */
 export const CART_STANDS = 50;
-/** The routes a player may have for each outpost they hold: four, twelve with three (the balance pass, `docs/COUNTRY.md` 10). */
-export const ROUTES_EACH = 4;
 /** Ticks a second. */
 const TICKS = 10;
 
@@ -256,8 +254,6 @@ export const cartPrice = (carts: number): number | null =>
 export const nextCart = (r: Pick<Route, "length" | "carts">): number | null =>
   r.carts >= cartsMost(r.length) ? null : cartPrice(r.carts);
 
-/** How many of the player's routes join two of their yards: a route to a town is not one. */
-const betweenYards = (home: Yard): number => home.routes.filter((r) => r.town === null).length;
 /** How many of the player's routes run to towns. */
 const toTowns = (home: Yard): number => home.routes.length - betweenYards(home);
 

@@ -43,6 +43,7 @@ import {
   ITEM_COUNT,
   ITEM_INFO,
   itemName,
+  loadHolds,
   locked,
   makersOf,
   MILLI,
@@ -100,8 +101,13 @@ export function isFilled(want: Counts, filled: Counts): boolean {
   return true;
 }
 
-/** The depot takes in `n` of a thing: it goes into its books, pays its price, and goes toward whatever wants it. */
+/**
+ * The depot takes in `n` of a thing: it goes into its books, pays its price, and goes toward whatever
+ * wants it. A load it takes as all it holds (`ItemInfo.holds`), which pays what the load is worth.
+ */
 export function deliver(y: Yard, thing: number, n: number): void {
+  const load = loadHolds(thing);
+  if (load !== null) return deliver(y, load.thing, n * load.n);
   if (n <= 0) return;
   y.depot[thing] = (y.depot[thing] ?? 0) + n;
   const coins = arrivalOf(thing, y.open.tier) * n;

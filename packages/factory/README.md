@@ -163,7 +163,8 @@ its land's depot place, set down with it, never built or taken up, which takes a
 (`takeOutpost`) costs Coins (`OUTPOST_FIRST`, 50,000, then `OUTPOST_RISE` times the last) once the
 commission of its tier is done (`OUTPOST_TIERS`: 4, 6, 8), and is refused with a code and its words
 (`outpostRefusal`); giving one up (`giveUpOutpost`) is allowed while nothing but its house stands on
-it, for no Coins back. Leaf does both in the yard's one transaction with the claim
+it and the routes left between the player's yards are no more than the outposts left allow
+(`ROUTES_EACH` for each), for no Coins back. Leaf does both in the yard's one transaction with the claim
 (`apps/api/src/country/outpost-keeping.ts`).
 
 **Routes and carts** (`routes.ts`): a route joins a loading dock (`kinds/loading.ts`) in one of a
