@@ -16,8 +16,16 @@ const phoneVisit = process.env.LEAF_JOURNEY_PART === "phone";
 const phone = phoneVisit ? 360 : Number(process.env.LEAF_JOURNEY_PHONE);
 const viewport = phone ? (phone === 360 ? "360x800" : "412x915") : "1920x1080";
 async function enter(j: Journey): Promise<void> {
+  // Aim after the letter rises. On a phone this used to put the dock's
+  // Works shortcut directly under the finger when the letter went away.
+  await j.until("welcome letter in place", 'document.querySelector("#arrival .letter")?.getAnimations().length === 0');
+  if (phoneVisit && process.env.LEAF_JOURNEY_PICTURES) {
+    await j.until("welcome lines", '!document.querySelector("#arrival .line:not(.in)")');
+    await j.picture("letter-" + process.env.LEAF_JOURNEY_ENGINE);
+  }
   await j.press("Into town");
   await Bun.sleep(500);
+  if (phoneVisit) await j.picture("dock-" + process.env.LEAF_JOURNEY_ENGINE);
   await j.press("The Works");
   await Bun.sleep(400);
   await j.press("Go in");
@@ -79,6 +87,7 @@ async function belt(j: Journey): Promise<void> {
   await j.input("tap", x, 520);
   const remove = button("Remove", "button:not(.k-slot)");
   await j.until("belt card", remove);
+  await j.press("Rotate", button("Rotate", ".k-info.pinned button"));
   await j.press("Remove", remove);
   await j.until("piece removed", `!(${remove})`);
 }
@@ -161,6 +170,20 @@ async function townSign(j: Journey): Promise<void> {
     `document.querySelector(".c-dock")?.innerText.trim().startsWith(${JSON.stringify(name)})`,
   );
   await j.press("Close", button("Close", ".c-dock button"));
+}
+
+async function sendBack(j: Journey): Promise<void> {
+  // Build on the belt's now empty tile. Come back by pressing the map's Back with the mouse.
+  const x = Math.round(960 - Number(await j.read(scale)) * 3);
+  await j.press("Loading dock");
+  await j.input("tap", x, 520);
+  await j.until("loading dock placed", button("Undo: Loading dock"));
+  await j.input("key", "Escape");
+  await j.input("tap", x, 520);
+  await j.press("Send to…", button("Send to…", ".k-info.pinned button"));
+  await j.until("destination map", "win.worksPicking().open");
+  await j.press("Back", button("Back", ".c-status button"));
+  await j.until("destination map closed", "!win.worksPicking().open");
 }
 
 async function map(j: Journey, n = false): Promise<void> {
@@ -974,8 +997,9 @@ async function headquarters(j: Journey): Promise<void> {
 const visits = {
   yard: (j: Journey) =>
     j.rows([
-      ["Place a belt, open its card and remove it", () => belt(j)],
+      ["Place a belt, rotate it and remove it", () => belt(j)],
       ["Feed a mill over a second belt with a Leapfrog", () => leapfrog(j)],
+      ["Loading dock, Send to and Back", () => sendBack(j)],
       ["Map", () => map(j)],
       ["Every step of the wheel", () => zoom(j)],
       ["Drag to four corners from home", () => corners(j)],

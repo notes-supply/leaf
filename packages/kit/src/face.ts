@@ -48,6 +48,8 @@ export interface Row {
 
 export interface Action {
   readonly label?: string;
+  /** A reversible control keeps this identity on its card when its label changes. */
+  readonly toggle?: string;
   readonly icon?: Node | null;
   readonly look?: string;
   readonly lit?: boolean;
@@ -354,6 +356,7 @@ function actionOf(a: Action, card: Ref, h: Hands): HTMLElement {
     { type: "button", "aria-label": actionName(a, ask), onclick: press },
     ...(a.ask === undefined ? face : [asksAgain(spend, face, a.ask.again)]),
   );
+  if (a.toggle) b.dataset.toggle = JSON.stringify([card, a.toggle]);
   if (a.hint) h.link(b, said(a.hint, a.about ?? ""), { acts: true });
   return b;
 }
