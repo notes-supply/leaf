@@ -181,9 +181,20 @@ export function firstToStudy(): { readonly goal: Goal; readonly begin: Begin } |
  * is printed with what begins it, so that the screen leads on.
  */
 export function needsOf(g: Goal, lead = false): Need[] {
-  const all = GOALS[g]?.needs ?? [];
-  const needs = all.map((n): Need => ({ goal: n, stands: standsOf(n) }));
-  if (needs.every((n) => n.stands === "done" || n.stands === "known")) return [];
+  const direct = GOALS[g]?.needs ?? [];
+  if (direct.every((n) => S.world.open.done[n] === 1)) return [];
+  // The Spark folio itself waits on Winding and The bulb. Put missing steps
+  // before what needs them, once even when several recipes share a step.
+  const all = new Set<Goal>();
+  function add(n: Goal): void {
+    if (all.has(n)) return;
+    if (S.world.open.done[n] !== 1) {
+      for (const before of GOALS[n]?.needs ?? []) add(before);
+    } else if (!direct.includes(n)) return;
+    all.add(n);
+  }
+  for (const n of direct) add(n);
+  const needs = Array.from(all, (n): Need => ({ goal: n, stands: standsOf(n) }));
   if (!lead) return needs;
   for (const [k, n] of needs.entries()) {
     const begin = n.stands === "not begun" ? beginOf(n.goal) : null;
