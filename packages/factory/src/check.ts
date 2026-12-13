@@ -147,6 +147,8 @@ function mixKept(y: Yard, mix: (v: number) => void): void {
     mix(y.designs.length);
     for (let k = 0; k < y.designs.length; k++) mixDesign(mix, y.designs[k]);
   }
+  // Their measures on the way are not mixed in until they land (`designs.ts`), as an order hung counts only from its
+  // tick: Leaf has them before the page hears of them (`hear`).
   mix(y.history.length);
   for (const { bytes, site } of y.history) {
     // An outpost's entry says whose it is first; the home's are as they always were.
@@ -194,6 +196,7 @@ function mixDesign(mix: (v: number) => void, d: Design | undefined): void {
     mix(e.feeds ? 1 : 0);
   }
   mixText(mix, d.made.stamp);
+  if (d.made.why !== undefined) mixText(mix, d.made.why);
   mixTally(mix, d.made.ins);
   mixTally(mix, d.made.outs);
   mixNum(mix, d.made.draw);

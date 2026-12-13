@@ -26,7 +26,7 @@ import { fromBase64 } from "../src/bytes.ts";
 import { unpackCells } from "../src/cells.ts";
 import * as F from "../src/index.ts";
 import { keptOn } from "../src/keptland.ts";
-import { benchBlock, benchDesign, put } from "../test/designed.ts";
+import { answerAsks, benchBlock, benchDesign, measureAll, put } from "../test/designed.ts";
 import { beforeReach } from "../test/goals.ts";
 import { bareLand } from "../test/land.ts";
 import { near } from "../test/near.ts";
@@ -64,6 +64,7 @@ export const VERSIONS: Readonly<Record<string, readonly number[]>> = {
     F.BOXES,
     F.PRINT_BOXES,
     F.EVERY_SIDE,
+    F.LANDING,
   ],
   cells: [F.VERSION, F.CLOCKED, F.SHARES_KEPT, F.BOXES],
   standing: [1],
@@ -516,6 +517,7 @@ function designedYard(): F.Yard {
   sent(y, { do: "shares", x: x + 1, y: z, each: [2, 1, 0], spill: true });
   sent(y, { do: "saveDesign", tiles });
   sent(y, { do: "saveDesign", tiles });
+  measureAll(y);
   sent(y, { do: "forgetDesign", design: 1 });
   return y;
 }
@@ -542,6 +544,15 @@ function printBoxedYard(): F.Yard {
   const [x, z] = xyOf(y, 4, 4);
   sent(y, { do: "saveBlueprint", slot: 1, tiles: F.within(y, x - 1, z - 1, x + 1, z + 1) });
   sent(y, { do: "saveYard", slot: 2 });
+  return y;
+}
+
+/** A player kept as version 35 (`LANDING`): version 34's, with a design saved again and its measure on its way (`Game.asks`). */
+function landingYard(): F.Yard {
+  const y = printBoxedYard();
+  const [x, z] = xyOf(y, -5, -2);
+  sent(y, { do: "saveDesign", tiles: F.within(y, x - 1, z - 1, x + 1, z) });
+  answerAsks(y);
   return y;
 }
 
@@ -775,6 +786,7 @@ export function cases(seen: Seen): void {
   stood(machine, "furnace", -7, 6);
   machine.holders.also[F.holderOf(machine, F.at(machine, ...xyOf(machine, -7, 6)))] = F.item("slag");
   watch(seen, machine, "front-inputs");
+  watch(seen, landingYard(), "landing");
   for (const part of PART_CASES) {
     const { y, read } = partYard(part);
     watch(seen, y, `part-${part.name}`, read);

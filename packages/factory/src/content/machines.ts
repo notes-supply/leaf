@@ -78,6 +78,13 @@ export const DESIGN_KINDS = [
 /** The ticks a design is run before it is counted, two minutes; and the window it is counted over, and a box paced over, twelve. */
 export const DESIGN_WARM = 1_200;
 export const DESIGN_WINDOW = 7_200;
+/** The most windows a design is counted over before it is found not to settle: an hour, with its warming. */
+export const DESIGN_WINDOWS_MOST = 5;
+/**
+ * The version of how pieces behave as a design is measured, kept by hand: a change to how pieces carry, make or hand
+ * things on moves it, and every design is measured again (`designStamp`). `measure-version.test.ts` fails until it moves.
+ */
+export const MEASURE_VERSION = 1;
 /** The highest number a design is given (`Yard.designsMade`). */
 export const DESIGN_ID_MOST = 1_000_000_000;
 /**

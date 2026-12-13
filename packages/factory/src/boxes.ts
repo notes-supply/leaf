@@ -81,8 +81,12 @@ export function boxPrice(y: Yard, id: number | undefined): number {
 export function refreshBoxes(y: Yard, id: number): void {
   const home = y.home ?? y;
   for (const place of [home, ...home.outposts])
-    for (const [i, run] of place.boxes)
-      if (run.design === id) place.boxes.set(i, boxRun(place, id, Array.from(run.made)));
+    for (const [i, run] of place.boxes) {
+      if (run.design !== id) continue;
+      place.boxes.set(i, boxRun(place, id, Array.from(run.made)));
+      // Its draw may be another: the plumbing's power is worked out again.
+      changed(place);
+    }
 }
 
 /** How many boxes of a design stand, in the player's home and every outpost. */
@@ -109,9 +113,12 @@ export function swapBox(y: Yard, x: number, z: number, id: number, coins: number
   const t = at(y, x, z);
   const i = t < 0 ? t : pieceOf(y, t);
   const run = i < 0 || y.kind[i] !== BOX ? undefined : y.boxes.get(i);
-  if (!run) return { ok: false, why: "There is no box there" };
+  if (!run) return { ok: false, why: "There is no Factory there" };
   if (run.design === id) return { ok: false, why: "It does that design already" };
-  if (designOf(y, id) === null) return { ok: false, why: "There is no such design" };
+  const d = designOf(y, id);
+  if (d === null) return { ok: false, why: "There is no such design" };
+  if (d.made.stamp === "") return { ok: false, why: "Its design is still being measured" };
+  if (d.made.why !== undefined) return { ok: false, why: d.made.why };
   const cost = boxPrice(y, id) - boxPrice(y, run.design);
   if (cost > coins) return { ok: false, why: `Not enough Coins: ${cost - coins} short` };
   const next = boxRun(y, id);

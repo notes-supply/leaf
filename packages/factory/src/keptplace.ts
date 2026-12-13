@@ -157,7 +157,11 @@ function standOne(y: Yard, i: number, o: KeptPiece, ungraded: boolean, preTransp
   const z = (i - x) / y.land.w;
   const kept = regraded(k, o.grade, ungraded, preTransport, REGRADED, () => highest(y.open, k));
   const parts = (grade: number) =>
-    SPANS[k] === 1 ? { span, grade } : k === BOX && o.design !== undefined ? { grade, design: o.design } : { grade };
+    SPANS[k] === 1
+      ? { span, grade }
+      : k === BOX && o.design !== undefined
+        ? { grade, design: o.design, kept: true }
+        : { grade };
   const may = (grade: number): boolean => y.kind[i] === NONE && refusal(y, k, x, z, Infinity, d, parts(grade)) === null;
   const top = Math.min(kept, Math.max(1, highest(y.open, k)));
   const grade = may(kept) ? kept : top < kept && may(top) ? top : null;

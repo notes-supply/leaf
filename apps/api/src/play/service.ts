@@ -23,12 +23,23 @@ import { MemoryWatch, retained } from "../memory.ts";
 import { playOutcome, worksBufferGrowth } from "../metrics.ts";
 import { WorldClaims } from "../world/claims.ts";
 import { TownOrders } from "../world/orders.ts";
+import { Asked } from "./asked.ts";
 import { budget } from "./budget.ts";
 import { type Behind, catchingUp, CatchupPace, dueAway, readingOf } from "./catching.ts";
 import { CatchupWorkers } from "./catchup.ts";
 import { type CoinEntry, coinKey, Coins, payable } from "./coins.ts";
 import { Copies } from "./copies.ts";
-import { type Attempt, type Bodies, ctxOf, type Given, type Held, type Played, toRoom, unread } from "./games.ts";
+import {
+  type Attempt,
+  type Bodies,
+  ctxOf,
+  type Given,
+  type Held,
+  type Opened,
+  type Played,
+  toRoom,
+  unread,
+} from "./games.ts";
 import { type Keeping, keptPieces } from "./kept.ts";
 import {
   type Copy,
@@ -234,6 +245,15 @@ export class Play extends Context.Service<
       const coins = yield* Coins;
       const ledger = yield* Ledger;
       const kept = yield* keptPieces;
+      const asking = yield* Asked;
+      // What the state asks Leaf to do off the thread that serves, once it is written (`asked.ts`): one ask a player.
+      const offerAsks = (playing: Playing, played: Played, game: Opened) =>
+        Effect.suspend(() => {
+          const [ask] = game.asks();
+          return ask === undefined
+            ? Effect.void
+            : asking.offer({ playing: { playerId: playing.playerId, guest: playing.guest }, played, ask });
+        });
       const { gameLeafSpending, worldOpen } = yield* AppConfig;
       // A state made only where its home is taken (`Played.homed`) is made, while the world is open, by the take alone.
       const mayMake = (played: Played, placing: boolean): boolean => placing || !(worldOpen && played.homed);
@@ -476,6 +496,7 @@ export class Play extends Context.Service<
             }),
           );
           Object.assign(copy, { rev, text, guest: playing.guest, born, unsaved: false, stood: standing ?? stood });
+          yield* offerAsks(playing, played, game);
           yield* playOutcome(played.id, "taken", answers.length - refused);
           yield* playOutcome(played.id, "refused", refused);
           let answered: unknown;
@@ -913,6 +934,7 @@ export class Play extends Context.Service<
                 unsaved: false,
                 stood: leftAs.standing ?? copy.stood,
               });
+              yield* offerAsks(playing, played, game);
               return (): Placed => ({ status: "placed", rev: written.rev });
             }),
           ),

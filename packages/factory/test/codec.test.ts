@@ -196,7 +196,7 @@ describe("decode refuses whole", () => {
       "",
       "not json",
       "[]",
-      JSON.stringify({ ...rec, v: F.EVERY_SIDE + 1 }),
+      JSON.stringify({ ...rec, v: F.LANDING + 1 }),
       JSON.stringify({ ...rec, v: 5 }),
       JSON.stringify({ ...rec, cells: undefined }),
       JSON.stringify({ ...rec, cells: "!!!!" }),
@@ -433,6 +433,8 @@ const LEFT_OUT = new Set([
   "outposts",
   // Each route's ends, length, carts and every thing on it are mixed in (`mixRoutes`), held by `routes.test.ts`: a route has typed rings this test cannot add to.
   "routes",
+  // A design's measure on its way: mixed in only once it lands, as an order hung counts only from its tick (`designs.ts`).
+  "landing",
 ]);
 
 /** Every part of a yard that holds a value, as a path; an order on the board stands for all of them. */

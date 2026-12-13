@@ -215,6 +215,8 @@ describe("allocation", () => {
       "begunBuilt",
       // A queued clearing given all it wants, handed over, and the next lined up begun (`clearing.ts`): once a clearing.
       "queueHandsOver",
+      // A design's measure landing (`designs.ts`): once a measure, at the tick it lands.
+      "landedNow",
     ]);
     const tick = reached("tick.ts", "step", excused);
     for (const f of ["orders.ts:deliver", "orders.ts:offer", "land.ts:toward", "yard.ts:put", "wire.ts:nextOf"])

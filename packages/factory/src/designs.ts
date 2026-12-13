@@ -12,17 +12,25 @@
  * its pieces and the rules alone: it runs with everything open, so one block measures the same for
  * every member.
  */
-import { beat } from "./beat.ts";
-import { boxesOf, paceOf, piecesPrice, refreshBoxes } from "./boxes.ts";
-import { at, type Dir, isDir } from "./build.ts";
+import { boxesOf, piecesPrice, refreshBoxes } from "./boxes.ts";
+import { type Dir, isDir } from "./build.ts";
 import { fromBase64, toBase64 } from "./bytes.ts";
-import { keptPieces, packKept } from "./cells.ts";
-import { DESIGN_KINDS, DESIGN_WARM, DESIGN_WINDOW, DESIGNS_MOST } from "./content/machines.ts";
+import {
+  ACROSS,
+  BUFFER,
+  DESIGN_KINDS,
+  DESIGN_WARM,
+  DESIGN_WINDOW,
+  DESIGN_WINDOWS_MOST,
+  DESIGNS_MOST,
+  GRADES,
+  MEASURE_VERSION,
+} from "./content/machines.ts";
 import { tally, untally } from "./counted.ts";
-import { RULES } from "./kinds/list.ts";
-import { type Land, landOf, toward } from "./land.ts";
+import { KIND_DEFS, RULES } from "./kinds/list.ts";
+import { toward } from "./land.ts";
 import { CHARGED } from "./launch.ts";
-import { emptyYard } from "./newyard.ts";
+import { EVERYTHING, FILL, handsTo, lift } from "./lift.ts";
 import {
   boxOf,
   clocksOf,
@@ -33,58 +41,43 @@ import {
   piecesAt,
   piecesOf,
   placed,
-  stand,
   tilesOf,
 } from "./pieces.ts";
 import { packPrint, unpackPrint } from "./prints.ts";
-import { isBig, outsOf, pieceOf } from "./sizes.ts";
-import { RULES as STAMP } from "./stamps.ts";
+import { pieceOf, sizeOf } from "./sizes.ts";
 import {
   ALL_GOALS,
   ALL_ITEMS,
-  BELT,
   BOX,
-  CARRIES,
-  CRATE,
   type DesignRoom,
+  DRAW,
   FIXED,
-  goal,
   GOALS,
-  isItem,
+  GROW_OF,
   isKind,
   type Item,
   ITEM_COUNT,
   ITEM_INFO,
   itemNamed,
+  kind,
   KIND_COUNT,
   KIND_INFO,
   kindNamed,
+  loadHolds,
   makesThing,
+  MIX_OF,
   NONE,
   type Open,
-  openOf,
+  PACE,
   POWER,
   RECIPE,
-  SPAN_MOST,
-  SPANS,
-  TOP,
+  recipesFor,
+  UNPACKER,
+  WORK_OF,
 } from "./tables.ts";
-import { step } from "./tick.ts";
-import { otherMouth, unpackWays } from "./tiles.ts";
-import { nextOf, portTo, sendsOf, takes, wants, wayOut, waysOf, wireOf } from "./wire.ts";
-import {
-  changed,
-  type Counts,
-  counts,
-  held,
-  holderOf,
-  type Holders,
-  place,
-  type Print,
-  type PrintBox,
-  take,
-  type Yard,
-} from "./yard.ts";
+import { unpackWays } from "./tiles.ts";
+import { takes } from "./wire.ts";
+import { type Counts, counts, type Landing, type Print, type PrintBox, type Yard } from "./yard.ts";
 
 export { DESIGN_WARM, DESIGN_WINDOW } from "./content/machines.ts";
 
@@ -106,6 +99,8 @@ export interface Measured {
   readonly ins: Counts;
   readonly outs: Counts;
   readonly draw: number;
+  /** Why it could not be measured, where it could not (it piles up, it gives out more than the player's room): it does nothing, and says so. */
+  readonly why?: string;
 }
 
 /** A design: its number (never given twice, `Yard.designsMade`), its box, its pieces from the box's corner, where lines crossed it, and what it measured. */
@@ -174,26 +169,16 @@ function pieceWhy(open: Open, p: Piece, upTo: number): string | null {
 /** Whether a box `w` by `h` fits a room, either way about. */
 const fits = (w: number, h: number, r: DesignRoom): boolean => (w <= r.w && h <= r.h) || (w <= r.h && h <= r.w);
 
-/**
- * The tiles the piece on a tile hands things to: a tunnel's way-in mouth its far mouth, under the
- * ground; a piece with ways each way open; a piece of more than one tile each of its ways out; any
- * other the one tile it hands to.
- */
-function handsTo(y: Yard, t: number): number[] {
-  const i = pieceOf(y, t);
-  const k = y.kind[i] ?? NONE;
-  if (k === NONE) return [];
-  if (SPANS[k] === 1 && (y.span[i] ?? 0) > 0) return [otherMouth(y, i)];
-  if (waysOf(k) > 0) return [0, 1, 2].map((w) => wayOut(y, i, w)).filter((o) => o >= 0);
-  if (isBig(k)) return outsOf(y, i).flatMap((_, port) => [portTo(y, i, port)].filter((o) => o >= 0));
-  const n = nextOf(y, i);
-  return n >= 0 ? [n] : [];
-}
-
 /** Whether the piece on `from` hands things to the tile beside it `to`, and that takes them from that side. */
 const meets = (y: Yard, from: number, to: number): boolean => handsTo(y, from).includes(to) && takes(y, to, from);
 
 const MEETS_TWICE = "A piece just outside it meets it at more than one tile: take it in, or leave it out";
+
+/** Why some tiles of a yard cannot be kept as a design (`saveDesignWhy`), and the tile it is about where it is one: a piece in them, or one just outside. */
+export interface DesignWhy {
+  readonly why: string;
+  readonly tile: number | null;
+}
 
 /**
  * Where lines cross a set of pieces in their yard, from the corner of their box: each tile beside them
@@ -201,7 +186,7 @@ const MEETS_TWICE = "A piece just outside it meets it at more than one tile: tak
  * them meets them at more than one tile, or both ways, or where another of them hands toward it: the
  * crate lifted out there would take what the piece beside it did not.
  */
-function edgesOf(y: Yard, pieces: readonly Piece[], box: { x: number; y: number }): Edge[] | string {
+function edgesOf(y: Yard, pieces: readonly Piece[], box: { x: number; y: number }): Edge[] | DesignWhy {
   const inside = new Set(tilesOf(y, pieces));
   const edges = new Map<number, Edge>();
   const meeting = new Map<number, number>();
@@ -213,7 +198,7 @@ function edgesOf(y: Yard, pieces: readonly Piece[], box: { x: number; y: number 
       const feeds = meets(y, o, t);
       const goes = meets(y, t, o);
       if (!feeds && !goes) continue;
-      if ((feeds && goes) || edges.has(o)) return MEETS_TWICE;
+      if ((feeds && goes) || edges.has(o)) return { why: MEETS_TWICE, tile: pieceOf(y, o) };
       const dir = feeds ? (d + 2) & 3 : d;
       if (!isDir(dir)) continue;
       edges.set(o, { x: (o % W) - box.x, y: Math.floor(o / W) - box.y, dir, feeds });
@@ -222,321 +207,14 @@ function edgesOf(y: Yard, pieces: readonly Piece[], box: { x: number; y: number 
   for (const [o, own] of meeting)
     for (let d = 0; d < 4; d++) {
       const t = toward(y.land, o, d);
-      if (t >= 0 && inside.has(t) && pieceOf(y, t) !== own && handsTo(y, t).includes(o)) return MEETS_TWICE;
+      if (t >= 0 && inside.has(t) && pieceOf(y, t) !== own && handsTo(y, t).includes(o))
+        return { why: MEETS_TWICE, tile: pieceOf(y, o) };
     }
   return [...edges.values()];
 }
 
-/** The research a yard knows before its charged cells lose bars, and how often they do (`beat.ts`). */
-const CHARGING = goal(CHARGED.known);
-const BEAT = CHARGED.beat;
-
-/** The lands designs are lifted onto, by size: all one owned plot, nothing on them. */
-const LANDS = new Map<number, Land>();
-function bare(w: number, h: number): Land {
-  const key = w * 4096 + h;
-  const known = LANDS.get(key);
-  if (known) return known;
-  const n = w * h;
-  const land = landOf({
-    w,
-    h,
-    deposit: new Uint8Array(n).fill(NONE),
-    water: new Uint8Array(n),
-    trunk: new Uint8Array(n),
-    plot: new Uint8Array(n),
-    plots: [{ id: "yard", name: "The Yard", why: "", price: 0, ring: 0, step: 0 }],
-    depot: [0, 0],
-  });
-  LANDS.set(key, land);
-  return land;
-}
-
-/** What is open to a lifted design: everything, power without end, and a clock for every piece that keeps one. */
-const EVERYTHING: Open = { ...openOf(ALL_GOALS), depot: 1e9, slots: 1e6 };
-/** The same, run on a tick its cells lose a bar, with no beat of its own: the beat is given apart, its feeding crates spared (`tick`). */
-const QUIET: Open = { ...EVERYTHING, done: Uint8Array.from(EVERYTHING.done, (v, g) => (g === CHARGING ? 0 : v)) };
-
-/** A feeding crate: its row, what it feeds in turn, and what it had left of each before the tick (`tick`). */
-interface Feed {
-  readonly row: number;
-  readonly things: readonly Item[];
-  readonly before: Float64Array;
-}
-
-/** A design lifted out: its yard, its feeding crates, its emptied crates' rows, and the tiles of all its crates. */
-interface Lifted {
-  readonly y: Yard;
-  readonly feeds: readonly Feed[];
-  readonly sinks: readonly number[];
-  readonly ours: ReadonlySet<number>;
-}
-
-/**
- * The pieces a line coming in on the tile `from` takes the thing `n` to that take it: along the
- * carriers from it, but the lifted design's own crates (`ours`), by the ways a sorter sends `n`; with
- * no thing, every piece it reaches by any way that is no carrier. By their own tiles.
- */
-function reached(y: Yard, from: number, ours: ReadonlySet<number>, n: Item | null): number[] {
-  const found: number[] = [];
-  const seen = new Set<number>();
-  const next = [from];
-  for (let t = next.pop(); t !== undefined; t = next.pop()) {
-    const i = pieceOf(y, t);
-    const k = y.kind[i] ?? NONE;
-    if (k === NONE || seen.has(i) || ours.has(i)) continue;
-    seen.add(i);
-    if (CARRIES[k] !== 1) {
-      if (n === null || wants(y, i, n)) found.push(i);
-      continue;
-    }
-    if (SPANS[k] === 1 && (y.span[i] ?? 0) > 0) {
-      next.push(otherMouth(y, i));
-      continue;
-    }
-    const ways = waysOf(k) > 0 && n !== null ? sendsOf(y, i, n) : 7;
-    const to = waysOf(k) > 0 ? [0, 1, 2].map((w) => ((ways >> w) & 1 ? wayOut(y, i, w) : -1)) : handsTo(y, i);
-    for (const o of to) if (o >= 0 && takes(y, o, i)) next.push(o);
-  }
-  return found;
-}
-
-/** How many of the thing `n` the piece on its own tile `i` takes a go: its recipe's, or one. */
-function needOf(y: Yard, i: number, n: Item): number {
-  const rec = RECIPE[y.set[i] ?? NONE];
-  const part = rec ? rec.from.indexOf(n) : -1;
-  return rec && part >= 0 ? (rec.need[part] ?? 1) : 1;
-}
-
-/**
- * What each line coming in on the tiles `from` is fed, as a player brings things to a block: one thing
- * a line, where lines enough reach. Each piece a line reaches is brought each thing it takes, but those
- * something in the design is told to make, by one line that reaches it with that thing, the line given
- * fewest yet; a line given nothing then brings, of what the pieces it reaches take, the thing they take
- * most of a go. Several things on one line go on in turn.
- */
-function feedsOf(y: Yard, from: readonly number[], ours: ReadonlySet<number>): Item[][] {
-  const made = new Set<number>();
-  for (let i = 0; i < y.kind.length; i++) {
-    const rec = RECIPE[y.set[i] ?? NONE];
-    if (rec && !ours.has(i) && RULES[y.kind[i] ?? NONE]?.set.recipe) made.add(rec.out);
-  }
-  const wanted = (i: number): Item[] => ALL_ITEMS.filter((n) => !made.has(n) && wants(y, i, n));
-  const reaching = from.map((t) => reached(y, t, ours, null));
-  // For each line, each thing it may bring, and to which pieces.
-  const brings = reaching.map((pieces, k) => {
-    const things = new Map<Item, number[]>();
-    for (const n of new Set(pieces.flatMap(wanted))) {
-      const to = reached(y, from[k] ?? -1, ours, n);
-      if (to.length > 0) things.set(n, to);
-    }
-    return things;
-  });
-  const fed: Item[][] = from.map(() => []);
-  const consumers = [...new Set(reaching.flat())].toSorted((a, b) => a - b);
-  for (const c of consumers) {
-    // Each thing it takes with the lines that bring it, those fewest lines bring first: a line that alone may
-    // bring one thing is given that, before a line that may bring either is given the one it shares.
-    const lined = wanted(c)
-      .map((n) => ({ n, lines: brings.flatMap((things, k) => (things.get(n)?.includes(c) ? [k] : [])) }))
-      .toSorted((a, b) => a.lines.length - b.lines.length);
-    for (const { n, lines } of lined) {
-      if (lines.length === 0 || lines.some((k) => fed[k]?.includes(n))) continue;
-      const k = lines.reduce((best, l) => ((fed[l]?.length ?? 0) < (fed[best]?.length ?? 0) ? l : best));
-      fed[k]?.push(n);
-    }
-  }
-  fed.forEach((things, k) => {
-    if (things.length > 0) return;
-    let most: Item | null = null;
-    let need = 0;
-    for (const [n, to] of brings[k] ?? []) {
-      const each = Math.max(...to.map((c) => needOf(y, c, n)));
-      if (each > need) [most, need] = [n, each];
-    }
-    if (most !== null) things.push(most);
-  });
-  return fed.map((things) => things.toSorted((a, b) => a - b));
-}
-
-/** Lifts a design's pieces out onto a land of their own with their crates; says why not, which only a change of the rules can. */
-function lift(
-  pieces: readonly Piece[],
-  w: number,
-  h: number,
-  edges: readonly Edge[],
-  designs: readonly Design[] = [],
-  given?: readonly (readonly Item[])[],
-): Lifted | string {
-  const y = emptyYard(bare(w + 2, h + 2), 0, false);
-  y.open = EVERYTHING;
-  y.designs = [...designs];
-  const did = stand(y, placed(pieces, 0, 1, 1), Infinity);
-  if (!did.ok) return did.why;
-  const crates = edges.map((e) => {
-    const i = at(y, e.x + 1, e.y + 1);
-    place(y, i, CRATE, e.dir);
-    y.holders.open[holderOf(y, i)] = e.feeds ? 1 : 0;
-    return i;
-  });
-  y.lit.fill(1);
-  y.powered = true;
-  changed(y);
-  wireOf(y);
-  const ours = new Set(crates);
-  const feeding = edges.flatMap((e, k) => (e.feeds ? [crates[k] ?? -1] : []));
-  const things =
-    given ??
-    feedsOf(
-      y,
-      feeding.map((i, k) => toward(y.land, i, edges.filter((e) => e.feeds)[k]?.dir ?? 0)),
-      ours,
-    );
-  const feeds: Feed[] = feeding.map((i, k) => ({
-    row: holderOf(y, i),
-    things: things[k] ?? [],
-    before: new Float64Array((things[k] ?? []).length),
-  }));
-  const sinks = edges.flatMap((e, k) => (e.feeds ? [] : [holderOf(y, crates[k] ?? -1)]));
-  return { y, feeds, sinks, ours };
-}
-
-/** How many of each thing a feeding crate is filled with, and filled again by once its fewest falls under half. */
-const FILL = 1_000;
-
-/** Puts `c` of the thing `n` into a holder's row, or with `c` below 0 takes as many. */
-function fill(h: Holders, r: number, n: number, c: number): void {
-  const k = r * ITEM_COUNT + n;
-  const had = h.stock[k] ?? 0;
-  h.kinds[r] = (h.kinds[r] ?? 0) + (had + c > 0 ? 1 : 0) - (had > 0 ? 1 : 0);
-  h.stock[k] = had + c;
-  h.count[r] = (h.count[r] ?? 0) + c;
-}
-
-/** What a feeding crate has not yet let into the design of the thing `n`: what it holds and the one it has out. */
-const left = (h: Holders, r: number, n: number): number => held(h, r, n) + (h.out[r] === n ? 1 : 0);
-
-/**
- * One tick of a lifted design: what each feeding crate let in and what came out into each emptied
- * crate are counted (where `ins` and `outs` are given), each feeding crate filled again as it runs low,
- * each emptied one emptied. On a tick its cells lose a bar, they do in the design, and not in its feeding
- * crates: what comes in from beside it is fed as it is asked for.
- */
-function tick(l: Lifted, ins: Counts | null, outs: Counts | null): void {
-  const { y, feeds, sinks } = l;
-  const h = y.holders;
-  for (const f of feeds) f.things.forEach((n, j) => (f.before[j] = left(h, f.row, n)));
-  if ((y.tick + 1) % BEAT !== 0) step(y);
-  else {
-    y.open = QUIET;
-    step(y);
-    y.open = EVERYTHING;
-    const kept = feeds.map(
-      (f) => [h.stock.slice(f.row * ITEM_COUNT, (f.row + 1) * ITEM_COUNT), h.out[f.row], h.kinds[f.row]] as const,
-    );
-    beat(y, wireOf(y));
-    feeds.forEach((f, k) => {
-      const [stock, out, kinds] = kept[k] ?? [];
-      if (stock) h.stock.set(stock, f.row * ITEM_COUNT);
-      h.out[f.row] = out ?? NONE;
-      h.kinds[f.row] = kinds ?? 0;
-    });
-  }
-  for (const f of feeds) {
-    f.things.forEach((n, j) => {
-      if (ins) ins[n] = (ins[n] ?? 0) + (f.before[j] ?? 0) - left(h, f.row, n);
-    });
-    // Each thing a crate feeds in turn is filled by as many as the rest, so they go on in turn.
-    if (f.things.some((n) => held(h, f.row, n) < FILL / 2)) for (const n of f.things) fill(h, f.row, n, FILL);
-  }
-  for (const r of sinks) {
-    if ((h.count[r] ?? 0) === 0) continue;
-    for (const n of ALL_ITEMS) {
-      const c = held(h, r, n);
-      if (c === 0) continue;
-      if (outs) outs[n] = (outs[n] ?? 0) + c;
-      take(h, r, n, c);
-    }
-  }
-}
-
-/**
- * The state of a lifted design as a yard keeps its pieces (`cells.ts`), which is all its next ticks
- * read (`parity.test.ts`): each feeding crate first brought to `FILL` of the fewest it holds, a shift
- * alike for every thing it feeds, which changes nothing it does.
- */
-function stateOf(l: Lifted): Uint8Array {
-  const h = l.y.holders;
-  for (const f of l.feeds) {
-    const least = Math.min(...f.things.map((n) => held(h, f.row, n)));
-    for (const n of f.things) fill(h, f.row, n, FILL - least);
-  }
-  return packKept(keptPieces(l.y));
-}
-
-/** Whether two states are alike, byte for byte. */
-const alike = (a: Uint8Array, b: Uint8Array): boolean => a.length === b.length && a.every((v, k) => v === b[k]);
-
-/** How many of each thing a lifted design holds, on its carriers, under the ground and in its pieces, but its crates. */
-function holdings(l: Lifted): Counts {
-  const { y, ours } = l;
-  const c = counts();
-  const add = (n: number, by = 1): void => {
-    if (n !== NONE) c[n] = (c[n] ?? 0) + by;
-  };
-  for (let i = 0; i < y.kind.length; i++) if (CARRIES[y.kind[i] ?? NONE] === 1) add(y.item[i] ?? NONE);
-  for (const n of y.tunnels.under.subarray(0, y.tunnels.size * SPAN_MOST)) add(n);
-  const h = y.holders;
-  for (let r = 0; r < h.size; r++) {
-    if (ours.has(h.tile[r] ?? -1)) continue;
-    for (const n of ALL_ITEMS) add(n, held(h, r, n));
-    add(h.out[r] ?? NONE, 1 + (h.more[r] ?? 0));
-    add(h.also[r] ?? NONE);
-  }
-  return c;
-}
-
-/** The most windows a lifted design is counted over before it is found not to settle: an hour, with its warming. */
-const WINDOWS_MOST = 5;
-
-/**
- * Runs a lifted design, warmed, then counted a window at a time until it settles: until the window
- * just counted left it as the one before did, so that every window after runs alike, and what it took
- * in and gave out in that window it does in every one. Says, where it does not settle in
- * `WINDOWS_MOST` windows, what piles up in it most, or none where nothing does but it never runs alike.
- */
-function run(l: Lifted): { ins: Counts; outs: Counts } | { piles: Item | null } {
-  const h = l.y.holders;
-  for (const f of l.feeds) for (const n of f.things) fill(h, f.row, n, FILL);
-  for (let t = 0; t < DESIGN_WARM; t++) tick(l, null, null);
-  const first = holdings(l);
-  let state = stateOf(l);
-  for (let w = 0; w < WINDOWS_MOST; w++) {
-    const ins = counts();
-    const outs = counts();
-    for (let t = 0; t < DESIGN_WINDOW; t++) tick(l, ins, outs);
-    const now = stateOf(l);
-    if (alike(now, state)) return { ins, outs };
-    state = now;
-  }
-  const last = holdings(l);
-  let piles: Item | null = null;
-  for (const n of ALL_ITEMS)
-    if ((last[n] ?? 0) - (first[n] ?? 0) > (piles === null ? 0 : (last[piles] ?? 0) - (first[piles] ?? 0))) piles = n;
-  return { piles };
-}
-
 /** How many kinds of things a count has any of. */
 const kindsIn = (c: Counts): number => ALL_ITEMS.reduce((sum, n) => sum + ((c[n] ?? 0) > 0 ? 1 : 0), 0);
-
-/** A lifted design measured under these rules, or why it cannot be: what piles up in it, or that it never runs alike. */
-function measured(l: Lifted): Measured | string {
-  const draw = wireOf(l.y).demand;
-  const ran = run(l);
-  if ("ins" in ran) return { stamp: STAMP, ins: ran.ins, outs: ran.outs, draw };
-  const thing = ran.piles === null ? null : ITEM_INFO[ran.piles]?.name;
-  return thing ? `${thing} piles up inside it with no way out` : "It never settles: no two 12 minutes of it run alike";
-}
 
 /** What each line coming into a design is fed as it is measured, by its edges' order (`Design.edges`, those that feed). */
 export function designFeeds(d: Design): Item[][] | string {
@@ -544,149 +222,219 @@ export function designFeeds(d: Design): Item[][] | string {
   return typeof l === "string" ? l : l.feeds.map((f) => Array.from(f.things));
 }
 
+/** What a design's measuring reads beyond its pieces, by the kinds and things they are: made once a design (`designStamp`). */
+const STAMPS = new WeakMap<Design, string>();
+
 /**
- * What a design's block, lifted out and fed as it is measured, takes in and gives out over `ticks` ticks
- * once warmed (a window, unless said); and what one box of it does, fed and emptied the same way: along
- * belts of the top grade into its back and side tiles, as many for each thing as it takes a tick, and from
- * each of its ways out to a crate, at a clock below 100% where given. For telling a box from its block:
- * over any whole number of windows, alike.
+ * A design's stamp: 32 bits of what measuring it reads beyond its pieces, and the hand-kept version of how pieces
+ * behave (`MEASURE_VERSION`, which `measure-version.test.ts` holds to three designs' measures): for each kind among its
+ * pieces its draw, size, pace, work and what it stands in for; each recipe its machines are told; the grades' paces,
+ * carries and draws, and the measuring's own numbers. A design measured under another stamp is measured again
+ * (`toMeasure`); a deploy that changes none of these measures nothing.
  */
-export function runBlock(d: Design, ticks: number, warm = DESIGN_WINDOW): { ins: Counts; outs: Counts } | string {
-  const l = lift(d.pieces, d.w, d.h, d.edges);
-  return typeof l === "string" ? l : counted(l, ticks, warm);
-}
-export function runBox(
-  d: Design,
-  ticks: number,
-  clock?: { readonly n: number; readonly d: number },
-  warm = DESIGN_WINDOW,
-): { ins: Counts; outs: Counts } | string {
-  const pace = paceOf(d.made);
-  // The box facing east, its corner on (L, L); a line of `L` belts of the top grade into each of the nine tiles of
-  // its back and sides, from a crate beyond; a crate at each of its ways out.
-  const L = LINE;
-  const box: Piece = { kind: BOX, x: L + 1, y: L + 1, dir: 0, span: 0, design: d.id, ...(clock ? { clock } : {}) };
-  const sides = [
-    ...[0, 1, 2].map((r) => ({ to: (k: number) => [k, L + r] as const, dir: 0 as Dir, from: { x: -1, y: L + r } })),
-    ...[0, 1, 2].map((r) => ({ to: (k: number) => [L + r, k] as const, dir: 1 as Dir, from: { x: L + r, y: -1 } })),
-    ...[0, 1, 2].map((r) => ({
-      to: (k: number) => [L + r, 2 * L + 2 - k] as const,
-      dir: 3 as Dir,
-      from: { x: L + r, y: 2 * L + 3 },
-    })),
-  ];
-  const belts = sides.flatMap((s) =>
-    Array.from({ length: L }, (_, k): Piece => {
-      const [x, y] = s.to(k);
-      return { kind: BELT, x, y, dir: s.dir, span: 0, grade: TOP };
-    }),
+export function designStamp(d: Design): string {
+  const known = STAMPS.get(d);
+  if (known !== undefined) return known;
+  const kinds = [...new Set(d.pieces.map((p) => p.kind))].toSorted((a, b) => a - b);
+  const recipes = [...new Set(d.pieces.flatMap((p) => (p.recipe === undefined ? [] : [p.recipe])))].toSorted(
+    (a, b) => a - b,
   );
-  // Lines for each thing it takes by how many a tick it takes, a belt of the top grade bringing `TOP_CARRY` a tick.
-  const lines = Array.from(pace.inEach, (each) => Math.max(1, Math.ceil(each / DESIGN_WINDOW / TOP_CARRY)));
-  const things: Item[][] = [];
-  pace.ins.forEach((n, a) => {
-    for (let k = 0; k < (lines[a] ?? 1); k++) if (isItem(n)) things.push([n]);
-  });
-  if (things.length > sides.length) return "It takes in more than a box's sides bring";
-  const feeds = sides.slice(0, things.length).map((s): Edge => ({ x: s.from.x, y: s.from.y, dir: s.dir, feeds: true }));
-  // Its ways out onto lines of the same, east to a crate each.
-  const out = Array.from(pace.ports).flatMap((port) =>
-    Array.from({ length: L }, (_, k): Piece => ({
-      kind: BELT,
-      x: L + 3 + k,
-      y: L + port,
-      dir: 0,
-      span: 0,
-      grade: TOP,
-    })),
-  );
-  const outs = Array.from(pace.ports, (port): Edge => ({ x: 2 * L + 3, y: L + port, dir: 0, feeds: false }));
-  const l = lift([box, ...belts, ...out], 2 * L + 3, 2 * L + 3, [...feeds, ...outs], [d], things);
-  return typeof l === "string" ? l : counted(l, ticks, warm);
+  const read = JSON.stringify([
+    MEASURE_VERSION,
+    [DESIGN_WARM, DESIGN_WINDOW, DESIGN_WINDOWS_MOST, FILL, ACROSS, BUFFER],
+    GRADES,
+    PACE,
+    // A machine told nothing (the airworks) makes what its kind may: its recipes are read as a told one's are.
+    kinds.map((k) => [
+      k,
+      DRAW[k],
+      sizeOf(k, 0),
+      WORK_OF[k],
+      KIND_DEFS[k]?.as ?? null,
+      MIX_OF[k] ?? null,
+      GROW_OF[k] ?? null,
+      RULES[k]?.set.recipe ? null : recipesFor(EVERYTHING, k),
+    ]),
+    recipes.map((n) => [n, RECIPE[n] ?? null]),
+    // What chargers and unpackers read beyond their kinds: the charge's times, and what each load holds.
+    kinds.includes(kind("charger")) ? CHARGED : null,
+    kinds.includes(UNPACKER) ? ALL_ITEMS.map(loadHolds) : null,
+  ]);
+  let h = 0x811c9dc5;
+  for (let k = 0; k < read.length; k++) h = Math.imul(h ^ read.charCodeAt(k), 0x01000193);
+  const stamp = `m${MEASURE_VERSION}.${(h >>> 0).toString(36)}`;
+  STAMPS.set(d, stamp);
+  return stamp;
 }
 
-/** How long a line into a box's side runs, in tiles: long enough for a belt of the top grade to bring all it carries. */
-const LINE = 6;
-
-/** How many things a belt of the top grade hands into a holder a tick. */
-const TOP_CARRY = 4;
-
-/** Runs a lifted design warmed `warm` ticks, then counts `ticks` ticks of it. */
-function counted(l: Lifted, ticks: number, warm: number): { ins: Counts; outs: Counts } {
-  const h = l.y.holders;
-  for (const f of l.feeds) for (const n of f.things) fill(h, f.row, n, FILL);
-  for (let t = 0; t < warm; t++) tick(l, null, null);
-  const ins = counts();
-  const outs = counts();
-  for (let t = 0; t < ticks; t++) tick(l, ins, outs);
-  return { ins, outs };
+/** What Leaf's worker measured, as it travels (`measureText`), read back: what it measured, why not, or null for text that is neither. */
+export function measureResult(text: string): Measured | string | null {
+  const v = parsed(text);
+  if (isRec(v) && typeof v.why === "string" && v.why.length <= WHY_MOST) return v.why;
+  return measuredRead(v);
 }
 
-/** A design measured again under these rules: as it was where it was measured under them; nothing in or out where it no longer stands or settles. */
-export function remeasured(d: Omit<Design, "made"> & { readonly made?: Measured }): Measured {
-  if (d.made?.stamp === STAMP) return d.made;
-  const l = lift(d.pieces, d.w, d.h, d.edges);
-  const made = typeof l === "string" ? l : measured(l);
-  return typeof made === "string" ? { stamp: STAMP, ins: counts(), outs: counts(), draw: 0 } : made;
-}
+/** What a design measured, as kept (`keptDesign`) and as a measure travels (`measureText`). */
+export const keptMeasured = (m: Measured): Record<string, unknown> => ({
+  stamp: m.stamp,
+  in: tally(m.ins),
+  out: tally(m.outs),
+  draw: m.draw,
+  ...(m.why === undefined ? {} : { why: m.why }),
+});
 
-/** Whether a design was measured under these rules. */
-export const isFresh = (d: Design): boolean => d.made.stamp === STAMP;
+/** A measure on its way, as kept and as an answer carries it (`Answer.landing`): its tick, its design, and what it measured or why not. */
+export const keptLanding = (l: Landing): Record<string, unknown> => ({
+  at: l.at,
+  design: l.design,
+  ...(l.made ? { made: keptMeasured(l.made) } : {}),
+  ...(l.why === undefined ? {} : { why: l.why }),
+});
 
-/**
- * The player's design of a number measured again where it was measured under other rules, as a box of it
- * is next set down or swapped to it, and every box of it standing made to do it as measured now. A design
- * read under other rules is measured again then, or as it is read where a box of it stands (`freshenInUse`):
- * measuring every design kept as each is read would take seconds of Leaf's time for a player with many.
- */
-export function freshen(y: Yard, id: number | undefined): void {
-  const home = y.home ?? y;
-  const k = home.designs.findIndex((d) => d.id === id);
-  const d = home.designs[k];
-  if (!d || isFresh(d)) return;
-  home.designs[k] = { ...d, made: remeasured(d) };
-  refreshBoxes(home, d.id);
-}
-
-/** Every design of the player's a box stands of, measured again where it was measured under other rules (`freshen`). */
-export function freshenInUse(y: Yard): void {
-  for (const d of (y.home ?? y).designs) if (!isFresh(d) && boxesOf(y, d.id) > 0) freshen(y, d.id);
-}
-
-/**
- * Keeps the pieces on some tiles of a yard as a design of its player's, measured: says why not, or
- * nothing once it is kept.
- */
-export function saveDesign(y: Yard, tiles: readonly number[]): string | null {
-  const room = designRoom(y.open);
-  if (room === null) return "Designs open once tier 6's commission is finished";
-  const found = piecesAt(y, tiles);
-  if (found.length === 0) return "There is nothing here to save";
-  if (y.designs.length >= DESIGNS_MOST)
-    return `You keep ${DESIGNS_MOST} designs, the most there may be: forget one first`;
-  const box = boxOf(found);
-  if (!fits(box.w, box.h, room))
-    return `A design is at most ${room.w} by ${room.h} tiles: this is ${box.w} by ${box.h}`;
-  for (const p of found) {
-    const why = pieceWhy(y.open, p, room.upTo);
-    if (why !== null) return why;
+/** Measures on their way read back (`keptLanding`), each to one of the player's designs (when given), in the order they land. */
+export function landingRead(v: unknown, designs?: readonly Design[]): Landing[] {
+  const out: Landing[] = [];
+  for (const l of Array.isArray(v) ? v : []) {
+    if (!isRec(l) || !whole(l.at, 0, 1e12) || !whole(l.design, 1, 1e9)) continue;
+    if (designs && !designs.some((d) => d.id === l.design)) continue;
+    const made = measuredRead(l.made);
+    const why = typeof l.why === "string" && l.why.length <= WHY_MOST ? l.why : undefined;
+    if (made) out.push({ at: l.at, design: l.design, made });
+    else if (why !== undefined) out.push({ at: l.at, design: l.design, why });
   }
-  const edges = edgesOf(y, found, box);
-  if (typeof edges === "string") return edges;
-  const pieces = placed(found, 0, 0, 0);
-  const l = lift(pieces, box.w, box.h, edges);
-  if (typeof l === "string") return l;
-  const fed = new Set(l.feeds.flatMap((f) => f.things)).size;
-  if (fed > room.ins) return `It would take in ${fed} kinds of things: a design takes in at most ${room.ins}`;
-  const made = measured(l);
-  if (typeof made === "string") return made;
+  return out.toSorted((a, b) => a.at - b.at);
+}
+
+/** The longest a measure's why may be, as kept. */
+const WHY_MOST = 200;
+
+/** What a design measured read back as kept (`keptMeasured`); none for what is not one. */
+function measuredRead(v: unknown): Measured | null {
+  if (!isRec(v) || typeof v.stamp !== "string" || !whole(v.draw, 0, COUNT_MOST * POWER)) return null;
+  const why = typeof v.why === "string" && v.why.length <= WHY_MOST ? { why: v.why } : {};
+  return { stamp: v.stamp, ins: untally(v.in, COUNT_MOST), outs: untally(v.out, COUNT_MOST), draw: v.draw, ...why };
+}
+
+/** Text as JSON, or null for text that is none. */
+export function parsed(text: string): unknown {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return null;
+  }
+}
+
+/** What a design saved and not yet measured has measured: nothing, under no stamp. */
+const UNMEASURED = (): Measured => ({ stamp: "", ins: counts(), outs: counts(), draw: 0 });
+
+/** Whether a design is still being measured: saved, and its measure not landed (`Yard.landing`). No box of it may be set down. */
+export const isMeasuring = (d: Design): boolean => d.made.stamp === "";
+
+/** Whether a design was measured under what its measuring reads now (`designStamp`). */
+export const isFresh = (d: Design): boolean => d.made.stamp === designStamp(d);
+
+/**
+ * The player's designs Leaf has to measure (`FACTORY.asks`), the first first: each saved and not measured, then each
+ * measured under another stamp that a box stands of, then the rest so; none whose measure is on its way (`landing`).
+ */
+export function toMeasure(y: Yard): Design[] {
+  const home = y.home ?? y;
+  const coming = new Set(home.landing.map((l) => l.design));
+  const due = home.designs.filter((d) => !coming.has(d.id) && !isFresh(d));
+  const order = (d: Design): number => (isMeasuring(d) ? 0 : boxesOf(home, d.id) > 0 ? 1 : 2);
+  return due.toSorted((a, b) => order(a) - order(b) || a.id - b.id);
+}
+
+/** How many ticks after Leaf has a measure it lands: time enough for a page to hear of it first (`hear`). */
+export const LANDS_AFTER = 50;
+
+/**
+ * What Leaf's worker measured of the player's design (or why it cannot be measured), put on its way: it lands
+ * `LANDS_AFTER` ticks on (`landedNow`), at a tick both Leaf and the page see (`Answer.landing`).
+ */
+export function landMeasure(y: Yard, id: number, result: Measured | string, after = LANDS_AFTER): void {
+  const home = y.home ?? y;
+  const landing: Landing = {
+    at: home.tick + after,
+    design: id,
+    ...(typeof result === "string" ? { why: result } : { made: result }),
+  };
+  home.landing = [...home.landing.filter((l) => l.design !== id), landing].toSorted((a, b) => a.at - b.at);
+}
+
+/** Why a design measured as `made` cannot be kept by a player with what is open: what comes out of it, and what goes in, against their room; or nothing. */
+function roomWhy(open: Open, made: Measured): string | null {
+  const room = designRoom(open);
+  if (room === null) return "Designs open once tier 6's commission is finished";
   const out = kindsIn(made.outs);
   if (out === 0) return "Nothing came out of it in 12 minutes of running";
   if (out > room.outs) return `It gives out ${out} kinds of things: a design gives out at most ${room.outs}`;
+  const fed = kindsIn(made.ins);
+  return fed > room.ins ? `It takes in ${fed} kinds of things: a design takes in at most ${room.ins}` : null;
+}
+
+/**
+ * Every measure due by the yard's tick put on its design (`tick.ts`, as the clock reaches it on Leaf and the page
+ * alike), each with the player's news: what it measured, or why it cannot be kept as measured (it piles up, a design
+ * saved gives out more kinds than the player's room), when it does nothing and says why on its own row until the player
+ * forgets it. None is ever let go. Every box of it does it as measured now.
+ */
+export function landedNow(y: Yard): void {
+  const home = y.home ?? y;
+  const due = home.landing.filter((l) => l.at <= home.tick);
+  if (due.length === 0) return;
+  home.landing = home.landing.filter((l) => l.at > home.tick);
+  for (const l of due) {
+    const k = home.designs.findIndex((d) => d.id === l.design);
+    const d = home.designs[k];
+    if (!d) continue;
+    const why = l.why ?? (l.made && isMeasuring(d) ? roomWhy(home.open, l.made) : null);
+    if (why === null && l.made) {
+      home.designs[k] = { ...d, made: l.made };
+      home.news.push({ kind: "measured", design: d.id });
+    } else {
+      // Never let go: it does nothing, says why, and is measured again when what it reads changes.
+      home.designs[k] = { ...d, made: { ...UNMEASURED(), stamp: designStamp(d), why: why ?? "It cannot be measured" } };
+      home.news.push({ kind: "unmeasured", design: d.id, why: why ?? "It cannot be measured" });
+    }
+    refreshBoxes(home, d.id);
+  }
+}
+
+/**
+ * Keeps the pieces on some tiles of a yard as a design of its player's, to be measured (`isMeasuring`): says why
+ * not, and the tile it is about where it is one, or nothing once it is kept. Leaf's worker measures it, and it is
+ * kept or let go as the measure lands.
+ */
+export function saveDesignWhy(y: Yard, tiles: readonly number[]): DesignWhy | null {
+  const no = (why: string, tile: number | null = null): DesignWhy => ({ why, tile });
+  const room = designRoom(y.open);
+  if (room === null) return no("Designs open once tier 6's commission is finished");
+  const found = piecesAt(y, tiles);
+  if (found.length === 0) return no("There is nothing here to save");
+  if (y.designs.length >= DESIGNS_MOST)
+    return no(`You keep ${DESIGNS_MOST} designs, the most there may be: forget one first`);
+  const box = boxOf(found);
+  if (!fits(box.w, box.h, room))
+    return no(`A design is at most ${room.w} by ${room.h} tiles: this is ${box.w} by ${box.h}`);
+  for (const p of found) {
+    const why = pieceWhy(y.open, p, room.upTo);
+    if (why !== null) return no(why, p.y * y.land.w + p.x);
+  }
+  const edges = edgesOf(y, found, box);
+  if (!Array.isArray(edges)) return edges;
+  const pieces = placed(found, 0, 0, 0);
+  const l = lift(pieces, box.w, box.h, edges);
+  if (typeof l === "string") return no(l);
+  const fed = new Set(l.feeds.flatMap((f) => f.things)).size;
+  if (fed > room.ins) return no(`It would take in ${fed} kinds of things: a design takes in at most ${room.ins}`);
+  // Measured by Leaf's worker, off the thread that serves (`toMeasure`), and kept or let go as the measure lands.
   y.designsMade++;
-  y.designs.push({ id: y.designsMade, w: box.w, h: box.h, pieces, edges, made });
+  y.designs.push({ id: y.designsMade, w: box.w, h: box.h, pieces, edges, made: UNMEASURED() });
   return null;
 }
+/** `saveDesignWhy`, saying only why not. */
+export const saveDesign = (y: Yard, tiles: readonly number[]): string | null => saveDesignWhy(y, tiles)?.why ?? null;
 
 /** Forgets one of the player's designs, by its number: not while boxes of it stand. Says why not, or nothing once it is forgotten. */
 export function forgetDesign(y: Yard, id: number): string | null {
@@ -694,7 +442,7 @@ export function forgetDesign(y: Yard, id: number): string | null {
   if (k < 0) return "There is no such design";
   const standing = boxesOf(y, id);
   if (standing > 0)
-    return `${standing === 1 ? "A box of it stands" : `${standing} boxes of it stand`}: take them up or swap them to another design first`;
+    return `${standing === 1 ? "A Factory of it stands" : `${standing} Factories of it stand`}: take them up or swap them to another design first`;
   y.designs.splice(k, 1);
   return null;
 }
@@ -731,10 +479,7 @@ export function keptDesign(d: Design): Record<string, unknown> {
     pieces: toBase64(packPrint(packPieces(d.pieces), false, clocksOf(d.pieces))),
     ...(shares.length > 0 ? { shares } : {}),
     edges: d.edges.map((e) => [e.x, e.y, e.dir, e.feeds ? 1 : 0]),
-    stamp: d.made.stamp,
-    in: tally(d.made.ins),
-    out: tally(d.made.outs),
-    draw: d.made.draw,
+    ...keptMeasured(d.made),
   };
   KEPT.set(d, kept);
   return kept;
@@ -747,7 +492,7 @@ const whole = (v: unknown, least: number, most: number): v is number =>
 const COUNT_MOST = 1e9;
 
 /** A kept design read back, as it was measured; null for one that is not a design. */
-function designRead(v: unknown): Design | null {
+export function designRead(v: unknown): Design | null {
   if (!isRec(v) || !whole(v.id, 1, 1e9) || !whole(v.w, 1, 255) || !whole(v.h, 1, 255)) return null;
   const { id, w, h } = v;
   const print = typeof v.pieces === "string" ? unpackPrint(fromBase64(v.pieces)) : null;
@@ -769,12 +514,8 @@ function designRead(v: unknown): Design | null {
     if (!Array.isArray(e) || !whole(e[0], -1, w) || !whole(e[1], -1, h) || !isDir(e[2])) return null;
     edges.push({ x: e[0], y: e[1], dir: e[2], feeds: e[3] === 1 });
   }
-  const made =
-    typeof v.stamp === "string" && whole(v.draw, 0, COUNT_MOST * POWER)
-      ? { stamp: v.stamp, ins: untally(v.in, COUNT_MOST), outs: untally(v.out, COUNT_MOST), draw: v.draw }
-      : undefined;
-  // Kept under other rules, it keeps what it measured then until it is used (`freshen`).
-  return { id, w, h, pieces, edges, made: made ?? { stamp: "", ins: counts(), outs: counts(), draw: 0 } };
+  // Kept under another stamp, it keeps what it measured then until Leaf has measured it again (`toMeasure`).
+  return { id, w, h, pieces, edges, made: measuredRead(v) ?? UNMEASURED() };
 }
 
 /** A kept player's designs read back, in their order, each once; and the count of them ever made, never below the highest number of one. */
@@ -836,7 +577,7 @@ export function printPieces(y: Yard, print: Print): Piece[] | string {
     const b = print.boxes?.find((o) => o.x === p.x && o.y === p.y);
     const marked = b ? designs.filter((d) => designMark(d) === b.mark) : [];
     const d = marked.find((o) => o.id === b?.design) ?? marked[0];
-    if (!d) return `A box in it does a design you do not keep${b ? ` (design ${b.design})` : ""}`;
+    if (!d) return `A Factory in it does a design you do not keep${b ? ` (design ${b.design})` : ""}`;
     pieces[k] = { ...p, design: d.id };
   }
   return pieces;

@@ -125,7 +125,7 @@ const design = (d: F.Design): unknown => [
   printPieces(F.printOf([...d.pieces], false), [0, 0]),
   d.pieces.flatMap((p, k) => [...(p.clock ? [[k, p.clock.n, p.clock.d]] : []), ...(p.shares ? [[k, p.shares]] : [])]),
   d.edges.map((e) => [e.x, e.y, e.dir, e.feeds]),
-  [tallied(d.made.ins), tallied(d.made.outs), d.made.draw],
+  [tallied(d.made.ins), tallied(d.made.outs), d.made.draw, ...(d.made.why === undefined ? [] : [d.made.why])],
 ];
 
 /** What a stored yard must read as, by part (`material`). */
@@ -173,6 +173,17 @@ export function material(y: F.Yard): Material {
     away: y.away && { seconds: y.away.seconds, coins: y.away.coins, made: tallied(y.away.made) },
     // A player's designs, only where they have kept one (`designs.ts`): each as it measures under these rules.
     ...(y.designsMade > 0 ? { designs: { made: y.designsMade, kept: y.designs.map(design) } } : {}),
+    // Their measures on the way, each with the tick it lands at.
+    ...(y.landing.length > 0
+      ? {
+          landing: y.landing.map((l) => [
+            l.at,
+            l.design,
+            l.made ? [tallied(l.made.ins), tallied(l.made.outs), l.made.draw] : null,
+            l.why ?? null,
+          ]),
+        }
+      : {}),
     pieces,
     // Each box standing, by its tile: the design it does and what it has made waiting (`boxes.ts`).
     ...(y.boxes.size > 0 ? { boxes: [...y.boxes].map(([i, b]) => [placeOf(y, i), b.design, Array.from(b.made)]) } : {}),

@@ -90,6 +90,8 @@ export interface Lay {
   readonly paste?: boolean;
   /** For a box, the design it does, by its number (`boxes.ts`). */
   readonly design?: number;
+  /** For a box read back with its yard (`keptplace.ts`): it stands while its design is measured again or measured to nothing, doing nothing. */
+  readonly kept?: boolean;
 }
 
 /**

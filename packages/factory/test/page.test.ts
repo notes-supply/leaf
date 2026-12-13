@@ -434,7 +434,13 @@ describe("what Leaf sends the page, read back", () => {
     const sent: unknown = JSON.parse(JSON.stringify(F.FACTORY.answer?.(y, ctx(at0 + 2000))));
     const heard = F.readAnswer(sent);
     const rules = F.answer(y);
-    expect(heard).toEqual({ clock: y.tick + 20, tick: rules.tick, check: rules.check, hung: [...rules.hung] });
+    expect(heard).toEqual({
+      clock: y.tick + 20,
+      tick: rules.tick,
+      check: rules.check,
+      hung: [...rules.hung],
+      landing: [],
+    });
     expect(heard?.hung.length).toBeGreaterThan(0);
     expect(F.readAnswer({ clock: 1, tick: 1, check: 1, hung: [{ id: 1 }] })).toBeNull();
   });
