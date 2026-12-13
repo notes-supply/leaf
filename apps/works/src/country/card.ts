@@ -212,6 +212,8 @@ export interface Status {
   readonly goHome: number | null;
   /** Your outposts' gates the trap may go to, each with its site's name: none where it stands or is going. */
   readonly goOutposts: readonly { readonly node: number; readonly name: string }[];
+  /** Whether you build at an outpost now: Build at home is offered, from anywhere on the map. */
+  readonly buildAtHome: boolean;
 }
 /** A box in tiles. */
 export interface Size {
@@ -280,10 +282,15 @@ export function statusOf(c: Country): Status {
     at === null && "ride" in c.trap
       ? `Riding to ${placeAt(c.world, c.trap.ride.to)}: ${secondsText(secondsLeft(c, c.trap.ride))}.`
       : `At ${placeAt(c.world, at ?? -1)}.`;
-  if (c.homeless === true) return { text: `${where} ${NO_HOME_YET}`, goHome: null, goOutposts: [] };
+  if (c.homeless === true) return { text: `${where} ${NO_HOME_YET}`, goHome: null, goOutposts: [], buildAtHome: false };
   const home = c.claims.mine === null ? undefined : siteOf(c.world, c.claims.mine);
   if (home === undefined)
-    return { text: `${where} Press a free site to make it your home.`, goHome: null, goOutposts: [] };
+    return {
+      text: `${where} Press a free site to make it your home.`,
+      goHome: null,
+      goOutposts: [],
+      buildAtHome: false,
+    };
   const town = townOf(c.world, home.town)?.name ?? "";
   // Where the trap stands, or is riding to, it is not offered again.
   const there = (node: number): boolean => at === node || (at === null && "ride" in c.trap && c.trap.ride.to === node);
@@ -295,6 +302,7 @@ export function statusOf(c: Country): Status {
     text: `${where} Your home: ${home.name}, ${town}.`,
     goHome: there(home.node) ? null : home.node,
     goOutposts,
+    buildAtHome: (c.outposts?.building ?? null) !== null,
   };
 }
 
@@ -427,8 +435,8 @@ function yoursLabel(s: Site, scale: number, what: "home" | "outpost"): Label {
       { x: s.x, y: my, way: "left" },
       { x: s.x + s.w, y: my, way: "right" },
     ],
-    // An outpost is placed though every spot is taken: on a narrow map the towns' names would otherwise drop it.
-    ...(what === "outpost" ? { keep: true } : {}),
+    // Your home and outposts are placed though every spot is taken: a town's name beside would otherwise drop them.
+    keep: true,
   };
 }
 
@@ -622,12 +630,12 @@ function siteCard(c: Country, site: Site, asked: Asked): Card {
     lines: [who, rideLine(c, site.node)],
     said,
   };
-  // An outpost of yours: Build here builds on it, Home on your home again (`outposts/building.ts`).
+  // An outpost of yours: Build here builds on it, Build at home on your home again (`outposts/building.ts`).
   if (yourOutpost) {
     const building = c.outposts?.building ?? null;
     const build: Button[] = [
       ...(building === site.id ? [] : [{ label: "Build here", does: { buildHere: site.id }, tone: "yes" } as const]),
-      ...(building === null ? [] : [{ label: "Home", does: { home: true }, tone: "go" } as const]),
+      ...(building === null ? [] : [{ label: "Build at home", does: { home: true }, tone: "go" } as const]),
     ];
     const seams = c.outposts?.seams?.(site.id) ?? [];
     return {
@@ -709,11 +717,14 @@ function siteCard(c: Country, site: Site, asked: Asked): Card {
           : lays === "lays"
             ? [{ label: "Move my home here", does: { askMove: site.id }, tone: "yes" }]
             : [];
+  // Your home, while you build at an outpost: Build here builds on it again, as an outpost's card does.
+  const buildHome: Button[] =
+    mine && (c.outposts?.building ?? null) !== null ? [{ label: "Build here", does: { home: true }, tone: "yes" }] : [];
   return {
     ...card,
     lines: [...card.lines.slice(0, -1), ...layLine, ...card.lines.slice(-1)],
     question: null,
-    buttons: [...goButton(c, site.node, "Go"), ...offer],
+    buttons: [...goButton(c, site.node, "Go"), ...buildHome, ...offer],
   };
 }
 

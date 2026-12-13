@@ -360,6 +360,7 @@ describe("the status line", () => {
       text: `At ${capital.name} square. Press a free site to make it your home.`,
       goHome: null,
       goOutposts: [],
+      buildAtHome: false,
     });
   });
 
@@ -368,6 +369,7 @@ describe("the status line", () => {
       text: `At ${capital.name} square. Your home: ${homeSite.name}, ${capital.name}.`,
       goHome: homeSite.node,
       goOutposts: [],
+      buildAtHome: false,
     });
     expect(statusOf(at(HOME, null, { at: homeSite.node })).goHome).toBeNull();
   });

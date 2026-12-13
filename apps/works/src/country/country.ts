@@ -423,6 +423,10 @@ export function countryUi(root: HTMLElement, out: CountryOut): { draw(s: Shown):
       ...status.goOutposts.map((o) =>
         el("button", "k-btn sm", { type: "button", onclick: () => out.go(o.node) }, `Go to ${o.name}`),
       ),
+      // Building at an outpost, the way back to building at home, from anywhere on the map.
+      ...(status.buildAtHome
+        ? [el("button", "k-btn sm green", { type: "button", onclick: () => out.home() }, "Build at home")]
+        : []),
     ];
     const pick = s.pick;
     // While picking, the line and the card are made again only when they change: a button the keys or the mouse are
