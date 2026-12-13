@@ -1,13 +1,12 @@
-/** A book of fares per member per square. No reset. The missing passenger signs last in the capital. */
+/** A book of fares per member per square. A different passenger list cannot change this promise. */
 export const POST = {
-  passenger: "Crab",
-  numbers: [1, 2, 3, 4, 5, 6, 8, 9, 7],
+  runs: 9,
   boxes: ["Sun", "Moon", "Star"],
   pay: 120,
   goodsPerMark: 10,
   marksPerOrder: 9,
 } as const;
-export const POST_RUNS = POST.numbers.length;
+export const POST_RUNS = POST.runs;
 export const POST_PAY = POST.pay;
 
 /** Each round sends riders on a different circuit. A stride coprime to the town count visits every
@@ -24,9 +23,6 @@ export function postTo(from: number, n: number, towns: number): number {
   }
   return (from + (n % 2 === 1 ? step : -step) + towns) % towns;
 }
-
-/** Each square sends the same cast in its own order. */
-export const postPassenger = (from: number, n: number): number => POST.numbers[(from + n - 1) % POST_RUNS] ?? 1;
 
 /** The seal on the envelope names the matching box in the square. */
 export const postBox = (from: number, n: number): number => (from + n - 1) % POST.boxes.length;

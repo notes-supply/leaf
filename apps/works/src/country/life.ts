@@ -6,7 +6,6 @@
  * the more homes are held in the town (`joined.heldIn`), and a few even in a town with none. None stops on a way's
  * line: they cross the ride's road, never stand on it; and none is drawn while behind what stands.
  */
-import { POST_RUNS } from "@sequoia-leaf/core";
 import { lessMotion } from "@sequoia-leaf/kit/dom.ts";
 import { along, edgeLength, type Stand, type Town, type World } from "@sequoia-leaf/world";
 
@@ -18,6 +17,7 @@ import type { Put } from "../figure/you.ts";
 import { smoke } from "../fx.ts";
 import { place } from "../view/camera.ts";
 import { shopsAt } from "./market.ts";
+import { PASSENGERS } from "./passengers.ts";
 import { boxesAt, FESTIVAL, type PostScene, streetAt } from "./post.ts";
 import { type Spot, squaresOf, townStands } from "./squares.ts";
 
@@ -282,11 +282,12 @@ function postLife(
   const landed = post.landing;
   const age = landed && t > 0 ? t - landed.start : Infinity;
   const parade = post.marks >= FESTIVAL[2].at || (landed?.dance && age >= 1 && age < 13);
-  const count = parade ? POST_RUNS : Math.min(post.received, POST_RUNS);
-  // The travelling crab leaps down at its own box before joining the residents.
+  const troupe = PASSENGERS.letters.length;
+  const count = parade ? troupe : Math.min(post.received, troupe);
+  // The passenger leaps down at its own box before joining the residents.
   if (landed && age >= 0 && age < 1) {
     const target = f.boxes[landed.box];
-    const c = art.crabs[1];
+    const c = art.steps[1];
     if (target && c) {
       const x = f.centre.x + (target.x - f.centre.x) * age;
       const y = f.centre.y + (target.y + 0.25 - f.centre.y) * age;
@@ -304,8 +305,8 @@ function postLife(
     const y = parade
       ? q.y + q.h - (f.town.kind === "capital" ? 3.8 : 2.4) + Math.sin(wave) * 0.2
       : box.y + 0.25 + Math.floor(k / 3) * 0.42;
-    const crab = art.crabs[Math.sin(wave) > 0 ? 1 : 0];
-    if (crab) draw(crab, x, y, parade ? Math.round(Math.max(0, Math.sin(wave)) * 5) : 0);
+    const step = art.steps[Math.sin(wave) > 0 ? 1 : 0];
+    if (step) draw(step, x, y, parade ? Math.round(Math.max(0, Math.sin(wave)) * 5) : 0);
   }
 }
 

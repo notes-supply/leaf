@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 
-import { POST, POST_RUNS, postBox, postMarks, postPassenger, postTo } from "./post.ts";
+import { POST, POST_RUNS, postBox, postMarks, postTo } from "./post.ts";
 
 test("a round reaches every square once, even after the country grows", () => {
   for (const towns of [2, 7, 8, 21, 64, 101]) {
@@ -17,10 +17,9 @@ test("a round reaches every square once, even after the country grows", () => {
   }
 });
 
-test("each square sends every passenger once and uses every seal", () => {
+test("each square uses every seal", () => {
   for (let from = 0; from < 12; from++) {
     const runs = Array.from({ length: POST_RUNS }, (_, i) => i + 1);
-    expect(new Set(runs.map((n) => postPassenger(from, n)))).toEqual(new Set(POST.numbers));
     expect(new Set(runs.map((n) => POST.boxes[postBox(from, n)]))).toEqual(new Set(POST.boxes));
   }
 });

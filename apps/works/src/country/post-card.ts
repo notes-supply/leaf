@@ -7,19 +7,8 @@ import { enamelSign } from "../art/signs.ts";
 import { printStamp } from "../art/stamps.ts";
 import { marketRows } from "./market-card.ts";
 import { type MarketView, SHOPS, stampInk } from "./market.ts";
+import { PASSENGERS, POST_NAME, postPassenger } from "./passengers.ts";
 import { FESTIVAL, type PostCard } from "./post.ts";
-
-const LETTERS: Record<number, string> = {
-  1: "I put the stamp on my shell. Is that all right?",
-  2: "I need a receipt for the receipt.",
-  3: "The tide took my return address.",
-  4: "My pen pal writes in Catonese.",
-  5: "Which way is sideways on a hill?",
-  6: "The council wants a head count. Count me twice.",
-  7: "Ring all 3 boxes and see who comes out.",
-  8: "You can see me?",
-  9: "I have a permit for both claws.",
-};
 
 export function postRows(
   post: PostCard,
@@ -53,7 +42,7 @@ export function postRows(
     "div",
     "c-pair c-post-head",
     {},
-    tabs?.el ?? el("strong", "k-gold", {}, `${POST.passenger} Post`),
+    tabs?.el ?? el("strong", "k-gold", {}, POST_NAME),
     market?.help
       ? null
       : post.receipt > 0
@@ -75,11 +64,14 @@ export function postRows(
     body.append(...marketRows(market, marks));
     return [body];
   }
+  let words: string | undefined;
   if (route) {
+    const passenger = postPassenger(route.run.from, route.run.n);
+    if (!route.carrying && here) words = passenger.words;
     const letter = postArt().letters[route.box];
     const box = `${POST.boxes[route.box] ?? ""}\u00a0box`;
     const action = route.carrying && here ? `Tap the ${box} in the square.` : `${route.to} · ${box}`;
-    const name = `${POST.passenger} No. ${whole(route.passenger)}`;
+    const name = passenger.number === undefined ? PASSENGERS.name : `${PASSENGERS.name} No. ${whole(passenger.number)}`;
     body.append(
       el(
         "div",
@@ -137,7 +129,6 @@ export function postRows(
       ),
     );
   }
-  const words = route && !route.carrying && here && LETTERS[route.passenger];
   const source = market?.stamp != null && market.towns[market.stamp];
   if (source && market?.stamp != null) {
     const ink = stampInk(market.sent[market.stamp] ?? 0);
