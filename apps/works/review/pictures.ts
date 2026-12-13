@@ -50,6 +50,7 @@ const openDepot = () =>
 // Add a card here. Its page is built once on each side and stays open across all widths.
 const scenes: Record<string, Scene> = {
   notices: { page: "works", stage: "free", open: () => "", visible: canvas },
+  fika: { page: "works", stage: "free", open: () => "", visible: "#cat" },
   "first-home": { page: "works", stage: "first", open: () => "", visible: ".c-dock button" },
   "belt-turn": {
     page: "tour",
@@ -280,7 +281,8 @@ const until = (condition: string, what: string): Step => [
 const hasInputs =
   scene === breaker && Object.hasOwn(await import(join(tree, "packages/factory/src/index.ts")), "EVERY_SIDE");
 const button = (label: string) => {
-  const selector = name === "take-home" ? ".c-buttons button" : ".k-info.pinned button";
+  const selector =
+    name === "take-home" ? ".c-buttons button" : name === "fika" ? "#catsay button" : ".k-info.pinned button";
   return `[...document.querySelectorAll("${selector}")].find(b => !b.disabled && b.innerText.trim().startsWith("${label}"))`;
 };
 const press = (label: string): Step[] => [
@@ -348,6 +350,16 @@ function steps(view: Scene, at: number, focus = ""): Step[] {
     ),
     ["eval", "document.fonts.ready.then(()=>true)"],
     ["wait", entry === "factory" ? 1600 : standalone ? 300 : 1500],
+    ...(name === "fika"
+      ? [
+          [
+            "tapAt",
+            "(() => {const r=document.querySelector('#cat').getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2}})()",
+          ],
+          ...press("More"),
+          ["wait", 400],
+        ]
+      : []),
     ...(name === "notices"
       ? [until('document.querySelector("#banner:not([hidden]),[data-book=notices][data-n]")', "No Outposts notice")]
       : []),
@@ -395,6 +407,7 @@ function steps(view: Scene, at: number, focus = ""): Step[] {
         ]
       : []),
     ["shot", `ui-${w}`],
+    ...(name === "fika" ? press("Never mind") : []),
   ]);
 }
 

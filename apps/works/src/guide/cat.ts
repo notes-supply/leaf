@@ -220,11 +220,13 @@ function placeBubble(): void {
   const box = $("catsay");
   const c = $("cat").getBoundingClientRect();
   const edge = 8;
-  const body = box.querySelector<HTMLElement>(".cat-body");
-  if (body !== null) body.style.maxHeight = `${Math.max(140, Math.round(c.top - edge * 2 - unit() * 16))}px`;
+  // Keep the foot by Fika when More adds a long list. The header, buttons
+  // and frame count towards the height too. Only the questions scroll.
+  const bottom = c.top - unit() * 4;
+  box.style.maxHeight = `${Math.max(0, Math.floor(bottom - edge))}px`;
   const b = box.getBoundingClientRect();
   const x = Math.round(Math.min(Math.max(edge, c.left), window.innerWidth - b.width - edge));
-  const y = Math.round(Math.max(edge, c.top - b.height - unit() * 4));
+  const y = Math.round(Math.max(edge, bottom - b.height));
   box.style.transform = `translate(${x}px, ${y}px)`;
   box.style.setProperty("--tail", `${Math.round(c.left + c.width / 2 - x - unit() * 3)}px`);
 }
