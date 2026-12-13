@@ -41,6 +41,12 @@ body.on-map #corner > * * {
   visibility: visible !important;
   pointer-events: auto !important;
 }
+/* While a place is picked, the picker's Back is the way back: the corner's Yard keeps its place, unseen and unpressed. */
+body.c-picking #corner > .map-out,
+body.c-picking #corner > .map-out * {
+  visibility: hidden !important;
+  pointer-events: none !important;
+}
 /*
  * Beside your Coins and power, or under them where too little is left beside (`--linel`, `--linet`: `main.ts`), never
  * behind them, and left of the books and the corner (`--liner`), never where a yard's button is: hung from its right
