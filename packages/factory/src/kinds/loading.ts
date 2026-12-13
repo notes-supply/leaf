@@ -28,6 +28,8 @@ export const loading = kind({
       const r = routeAt(y, i, true);
       if (r !== null) push(r, WAITING, n);
     },
+    notNow: (_k, y, i) =>
+      routeAt(y, i, true) === null ? "The loading dock is not sending anywhere: press Send to on it." : null,
     condition: (_k, y, i) => as(routeAt(y, i, true) === null ? "idle" : "giving"),
     words: (_k, y, i) => {
       const r = routeAt(y, i, true);

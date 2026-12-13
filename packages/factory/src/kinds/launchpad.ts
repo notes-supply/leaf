@@ -242,6 +242,17 @@ function choose(k: Kit, y: Yard, i: number, out: Item | null, was?: Item): strin
   return null;
 }
 
+/** Why it takes no charged cells now, though its rocket takes them: before it holds every part, or clogged with plain cells. */
+function notNow(k: Kit, y: Yard, i: number, n: number): string | null {
+  const rocket = rocketOf(k, y, i);
+  if (!rocket || !isBar(k, n)) return null;
+  const r = k.holderOf(y, i);
+  if (k.held(y.holders, r, k.CHARGED.plain) >= CLOGGED) return "The launch pad is full of plain cells: take them out.";
+  return isReady(k, y.holders, r, rocket)
+    ? null
+    : "The launch pad takes charged cells once it holds every part of its rocket.";
+}
+
 /** Why it never takes a thing, where it says more: a plain cell. */
 const refuses = (k: Kit, _y: Yard, _i: number, n: number): string | null =>
   n === k.CHARGED.plain ? "Cells have nowhere to go: the launch pad takes only charged cells." : null;
@@ -261,6 +272,7 @@ export const launchpad = kind({
   rules: {
     wants,
     refuses,
+    notNow,
     room,
     give: keep,
     hands,

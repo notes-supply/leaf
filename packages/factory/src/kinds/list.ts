@@ -101,6 +101,7 @@ const LEFT_OUT: KindRules = {
   sends: () => 7,
   wants: never,
   refuses: nothing,
+  notNow: nothing,
   room: never,
   give: idle,
   turns: never,

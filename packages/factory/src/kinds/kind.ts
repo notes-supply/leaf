@@ -99,6 +99,11 @@ export interface Hooks {
   readonly give?: (k: Kit, y: Yard, i: number, n: number, side: number, over: number, wire: Wire) => void;
   /** Why it never takes the thing `n`, as a sentence, where it says more than that it does not (a launch pad: only charged cells). */
   readonly refuses?: (k: Kit, y: Yard, i: number, n: number) => string | null;
+  /**
+   * Why it takes no `n` now, though it takes that thing, for a reason other than having no room for more, as a sentence
+   * of what the member may do (a loading dock with no route: Send to); or nothing.
+   */
+  readonly notNow?: (k: Kit, y: Yard, i: number, n: number) => string | null;
   /** Whether it lets things in by turns: a thing it refuses does not wait (`tick.ts`). */
   readonly turns?: (k: Kit, y: Yard, i: number) => boolean;
   /** Its step in handing on, once a tick unless it waits: a piece without one hands nothing on. */

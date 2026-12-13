@@ -36,7 +36,10 @@ def main():
         public = Path(tmp) / "public"
         subprocess.run(["bun", "packages/kit/tools/build-pages.ts", public], cwd=tree, check=True)
         engines = ["chromium", "firefox"] if args.browser == "both" else [args.browser]
-        results = [subprocess.run(["bun", PLAN, tree, public, engine], cwd=ROOT, timeout=180).returncode
+        # CI gives each software-rendered visit its own five-minute job. This bound includes
+        # starting the play server. Journey still gives each input two seconds for a frame.
+        timeout = 240 if os.environ.get("GITHUB_ACTIONS") else 180
+        results = [subprocess.run(["bun", PLAN, tree, public, engine], cwd=ROOT, timeout=timeout).returncode
                    for engine in engines]
         return int(any(results))
 

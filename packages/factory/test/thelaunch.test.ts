@@ -347,7 +347,11 @@ describe("the launch pad", () => {
       trouble: true,
       line: "Cells have nowhere to go: the launch pad takes only charged cells.",
     });
-    expect(F.status(y, F.at(y, 14, 11))).toMatchObject({ state: "waiting", trouble: false });
+    // The charged cells wait on the pad's parts, and the belt before it says so (`Hooks.notNow`).
+    expect(F.status(y, F.at(y, 14, 11))).toMatchObject({
+      state: "blocked",
+      line: "The launch pad takes charged cells once it holds every part of its rocket.",
+    });
     // Its hull sections and fuel, from a crate against its back: once it holds them, it takes charged cells.
     crate(y, [11, 14], 0, HULL, 60);
     fill(y, F.at(y, 11, 14), FUEL, 240);

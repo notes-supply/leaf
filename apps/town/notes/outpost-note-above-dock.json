@@ -1,0 +1,9 @@
+{
+  "id": "outpost-note-above-dock",
+  "at": "2026-12-13T19:05Z",
+  "title": "the outpost note stopped hiding",
+  "lines": [
+    "after taking an outpost gate, the \"is yours. Press Build here to start.\" note sat behind the dock bar and got cut off.",
+    "it stands above the dock now, whole. the page forgot to measure itself after switching between the yard and the map, our bad."
+  ]
+}

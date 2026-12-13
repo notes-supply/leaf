@@ -158,6 +158,8 @@ export interface Kit {
   readonly refused: typeof Wire.refused;
   /** Why the piece on a tile never takes a thing, where its kind says more than that it does not (`Hooks.refuses`). */
   readonly refusing: typeof Wire.refusing;
+  /** Why the piece on a tile takes no thing now, though it takes it, other than having no room (`Hooks.notNow`). */
+  readonly notTaking: typeof Wire.notTaking;
   readonly roomBeside: typeof Wire.roomBeside;
   readonly wireOf: typeof Wire.wireOf;
 
