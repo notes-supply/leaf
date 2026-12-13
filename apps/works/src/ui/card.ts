@@ -66,7 +66,7 @@ import { cardOf, type Face, type Hands, rowFace, STATUS } from "./cards.ts";
 import { clockBusy, clockNode, feedClock, keepClock } from "./clocks.ts";
 import { coverBoxes, coverVersion } from "./covers.ts";
 import { setFaces } from "./goal.ts";
-import { togglePanel } from "./panels.ts";
+import { openPanel } from "./panels.ts";
 import { printOf } from "./prints.ts";
 import { clockRef, DESIGNS_REF, itemRef, plotRef, tileRef } from "./refs.ts";
 import { SMALL } from "./screens.ts";
@@ -179,11 +179,11 @@ const HANDS: Hands = {
       toolHooks.said(`${did.why}.`);
     } else yardSfx.plan();
   },
-  // The depot's own panel is the third view of the yard's sheet, which the card would lie over: the card is put away.
+  // The panel replaces the card that opened it, even when the panel was already visible behind it.
   panel: (id) => {
-    if (id !== "depot") return togglePanel(id);
     close();
-    showView("needs");
+    if (id === "depot") showView("needs");
+    else openPanel(id);
   },
   follow: (ref) => void deck.follow(ref),
   statusRoom: (x, y) => (room.ref === tileRef(pieceOf(S.world, at(S.world, x, y))) ? room.px : 0),

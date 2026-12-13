@@ -17,7 +17,7 @@ type Size = readonly [number, number, number];
 type Page = "clock" | "shares" | "tour" | "works";
 interface Scene {
   readonly page: Page;
-  readonly stage?: "bench" | "mid" | "input" | "hall" | "orders" | "free" | "holding";
+  readonly stage?: "bench" | "depot" | "mid" | "input" | "hall" | "orders" | "free" | "holding";
   readonly open: (phone: boolean, site: number) => string;
   readonly visible: string;
 }
@@ -46,6 +46,13 @@ const breaker: Scene = {
 
 // Add a card here. Its page is built once on each side and stays open across all widths.
 const scenes: Record<string, Scene> = {
+  depot: {
+    page: "tour",
+    stage: "depot",
+    open: () =>
+      "works.close(); works.pick(null); works.zoom(8); works.zoom(-2); works.look(...works.state().land.depot);",
+    visible: canvas,
+  },
   bench: {
     page: "tour",
     stage: "bench",
@@ -156,13 +163,15 @@ async function prepare(base: string, fixture: Scene["stage"] = "mid"): Promise<{
   const world = readWorld(await Bun.file(join(tree, "packages/world/data/world.json")).text());
   const gates = fixture === "free" || fixture === "holding";
   const yard =
-    fixture === "bench"
-      ? blockedBench()
-      : fixture === "input"
-        ? sideFeed()
-        : gates
-          ? F.create({ tier: 7, seed: 3 })
-          : staged(fixture === "orders" ? "study" : fixture);
+    fixture === "depot"
+      ? F.create({ tier: 1, seed: 3 })
+      : fixture === "bench"
+        ? blockedBench()
+        : fixture === "input"
+          ? sideFeed()
+          : gates
+            ? F.create({ tier: 7, seed: 3 })
+            : staged(fixture === "orders" ? "study" : fixture);
   await stage(base, "works", [{ text: F.encode(yard) }]);
   const home = await placeHome(base, world, yard);
   if (fixture === "input") await stage(base, "town", [{ coins: 10_000 }]);
@@ -243,6 +252,7 @@ function steps(view: Scene, at: number, focus = ""): Step[] {
   // phone sheet moves to the desktop edge, keeping the same server and yard.
   const reframe =
     standalone ||
+    view.stage === "depot" ||
     view.stage === "bench" ||
     view.stage === "input" ||
     view.stage === "holding" ||
@@ -264,6 +274,14 @@ function steps(view: Scene, at: number, focus = ""): Step[] {
     ["wait", standalone ? 300 : 1500],
     ...(view.stage === "input" ? feedSteps(i === 0) : []),
     ...(view.stage === "bench" ? turnBench() : []),
+    ...(view.stage === "depot"
+      ? [
+          ["tapAt", "works.page(...works.state().land.depot)"],
+          ...press("Tier"),
+          until("document.querySelector('#panel[data-panel=tier]:not([hidden])')", "Tier did not open"),
+          ["wait", 330],
+        ]
+      : []),
     ["shot", `ui-${w}`],
   ]);
 }
