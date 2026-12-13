@@ -27,9 +27,15 @@ export class WorksWindow {
   wide = false;
   kept = false;
 
-  readonly #paths: DrawingPaths;
+  #paths: DrawingPaths;
   constructor(paths: DrawingPaths) {
     this.#paths = paths;
+  }
+
+  useCanvas(): void {
+    this.#paths = { renderer: "2d", sprites: false, sheets: false };
+    this.#totals = empty();
+    this.#px = 0;
   }
 
   begin(at: number): void {
@@ -53,14 +59,14 @@ export class WorksWindow {
     this.#elapsed += ms;
   }
 
-  count(gap: number, behind: boolean | null): void {
+  count(gap: number, slow: boolean, behind: boolean | null): void {
     const t = this.#totals;
     const mode = t[this.#activity];
     t.px = this.#px;
     mode.frames++;
     if (this.wide) t.wide++;
     if (this.kept) t.kept++;
-    if (gap <= 50) return;
+    if (!slow) return;
     mode.slow++;
     const after = Math.max(0, gap - Math.max(0, this.#elapsed));
     this.#ms.after = after;

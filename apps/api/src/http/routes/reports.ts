@@ -1,4 +1,4 @@
-import { type FrameReport, type PageError, SLOW_BUCKETS } from "@sequoia-leaf/core/page-errors.ts";
+import { type PageError, SLOW_BUCKETS } from "@sequoia-leaf/core/page-errors.ts";
 import { Clock, Effect, Metric, Option, Redacted } from "effect";
 import { HttpServerRequest } from "effect/http";
 import { HttpApiBuilder } from "effect/http-api";
@@ -6,12 +6,14 @@ import { HttpApiBuilder } from "effect/http-api";
 import { Allowance, Allowances } from "../../allowance.ts";
 import { LeafApi, SessionCookie } from "../../api/api.ts";
 import { BadOrigin } from "../../api/errors.ts";
+import { frameDetail, type SlowFrame } from "../../api/schemas.ts";
 import { Identities } from "../../auth/session.ts";
 import { leafCookies, SignIns } from "../../auth/sign-ins.ts";
 import { AppConfig, fromLeafPage } from "../../config.ts";
 import {
   pageErrors,
   pageErrorsDropped,
+  pageFrameDetailsDropped,
   pageFrames,
   pageFramesDropped,
   pageSlowFrames,
@@ -38,15 +40,17 @@ const allowances = (now: number) => ({
 const drop = (kind: string, limit: "player" | "overall") =>
   Metric.update((kind === "slow" ? pageFramesDropped : pageErrorsDropped)({ limit }), 1);
 
-const logFrames = Effect.fnUntraced(function* (payload: FrameReport, player: string | null) {
+const logFrames = Effect.fnUntraced(function* ({ works, ...payload }: SlowFrame, player: string | null) {
   const labels = { page: payload.page, browser: payload.browser };
   for (const bucket of SLOW_BUCKETS) {
     yield* Metric.update(pageSlowFrames({ ...labels, bucket: String(bucket) }), payload.slow[bucket]);
   }
   yield* Metric.update(pageWatchedSeconds(labels), payload.watchedSeconds);
   yield* Metric.update(pageFrames(labels), payload.frames);
+  const detail = frameDetail(payload, works);
+  if (detail.detailDropped) yield* Metric.update(pageFrameDetailsDropped, 1);
   const log = payload.slow[250] > 0 ? Effect.logWarning : Effect.logInfo;
-  yield* log("page_slow").pipe(Effect.annotateLogs({ player, ...payload }));
+  yield* log("page_slow").pipe(Effect.annotateLogs({ player, ...payload, ...detail }));
 });
 
 /**
@@ -70,6 +74,7 @@ export const GameReportsHandlers = HttpApiBuilder.group(LeafApi, "gameReports", 
     const limits = { errors: allowances(started), frames: allowances(started) };
     // Shown at 0 from the start: Prometheus' `increase` never counts a series' first sample, so one born at 1 reads 0.
     yield* Metric.update(worldNowhere({ page: "works" }), 0);
+    yield* Metric.update(pageFrameDetailsDropped, 0);
     return handlers.handle("pageError", ({ payload }) =>
       Effect.gen(function* () {
         const request = yield* HttpServerRequest.HttpServerRequest;

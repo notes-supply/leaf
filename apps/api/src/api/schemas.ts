@@ -22,12 +22,13 @@ import {
   FRAME_SCRIPT_NAME,
   FRAME_VIEWPORT_LIMIT,
   FRAME_WATCH_LIMIT_SECONDS,
+  type FrameReport,
   PAGE_BUILD_SHA,
   SLOW_BUCKETS,
   WORKS_PARTS,
   WORKS_RENDERERS,
 } from "@sequoia-leaf/core/page-errors.ts";
-import { Schema } from "effect";
+import { Effect, Option, Schema } from "effect";
 import { HttpApiSchema } from "effect/http-api";
 
 import { ItemSchema } from "../items/data.ts";
@@ -372,10 +373,30 @@ const WorksFrames = Schema.Struct({
   afterBehindMs: FrameCount,
 });
 
+// Missing on older pages. A detail that cannot be decoded becomes null so the base window survives.
+const FrameDetail = Schema.NullOr(WorksFrames).pipe(Schema.catchDecoding(() => Effect.succeed(Option.some(null))));
+
+export function frameDetail(report: FrameReport, works: typeof FrameDetail.Type | undefined) {
+  if (works === undefined) return {};
+  if (works === null) return { detailDropped: "shape" };
+  if (report.page !== "works") return { detailDropped: "page" };
+  const { zoom, pan, still, wide, kept, parts, fenceSamples, behind, afterBehindMs } = works;
+  const slow = report.slow[50];
+  if (Math.max(wide, kept) > report.frames) return { detailDropped: "paths" };
+  if (zoom.frames + pan.frames + still.frames !== report.frames) return { detailDropped: "frames" };
+  if (zoom.slow + pan.slow + still.slow !== slow) return { detailDropped: "slow" };
+  if ([zoom, pan, still].some((a) => a.slow > a.frames)) return { detailDropped: "activity" };
+  if (Object.values(parts).reduce((sum, n) => sum + n, 0) !== slow) return { detailDropped: "parts" };
+  if (behind > fenceSamples || fenceSamples > slow) return { detailDropped: "fences" };
+  if (afterBehindMs > Math.round(Math.min(behind * report.worstGapMs, report.watchedSeconds * 1000)))
+    return { detailDropped: "time" };
+  return { works };
+}
+
 const SlowFrameBody = Schema.Struct({
   ...PageReportFields,
   kind: Schema.Literal("slow"),
-  works: Schema.optionalKey(WorksFrames),
+  works: Schema.optionalKey(FrameDetail),
   watchedSeconds: Schema.Number.check(Schema.isGreaterThan(0), Schema.isLessThanOrEqualTo(FRAME_WATCH_LIMIT_SECONDS)),
   frames: FrameCount.check(Schema.isGreaterThan(0)),
   slow: Schema.Struct({ 50: FrameCount, 100: FrameCount, 250: FrameCount, 500: FrameCount, 1000: FrameCount }),
@@ -417,22 +438,6 @@ const SlowFrameBody = Schema.Struct({
       if (count > previous || count > 0 !== report.worstGapMs > bucket) return "Inconsistent slow frame counts";
       previous = count;
     }
-    if (report.works) {
-      const { zoom, pan, still, wide, kept, parts, fenceSamples, behind, afterBehindMs } = report.works;
-      const slow = report.slow[50];
-      if (
-        report.page !== "works" ||
-        Math.max(wide, kept) > report.frames ||
-        zoom.frames + pan.frames + still.frames !== report.frames ||
-        zoom.slow + pan.slow + still.slow !== slow ||
-        [zoom, pan, still].some((a) => a.slow > a.frames) ||
-        Object.values(parts).reduce((sum, n) => sum + n, 0) !== slow ||
-        behind > fenceSamples ||
-        fenceSamples > slow ||
-        afterBehindMs > Math.round(Math.min(behind * report.worstGapMs, report.watchedSeconds * 1000))
-      )
-        return "Inconsistent Works frame counts";
-    }
     if (report.observer === null && report.longEntries.length > 0) return "Long entries need an observer";
     for (const entry of report.longEntries) {
       const script = entry.script;
@@ -452,6 +457,7 @@ const SlowFrameBody = Schema.Struct({
 /** A page's word that no free home fits its member's yard: counted, never logged (`NowhereReport`). */
 const NowhereBody = Schema.Struct({ ...PageReportFields, kind: Schema.Literal("nowhere") });
 
+export type SlowFrame = typeof SlowFrameBody.Type;
 export const PageReportBody = Schema.Union([PageErrorBody, SlowFrameBody, NowhereBody]);
 
 const Seen = Schema.Struct({

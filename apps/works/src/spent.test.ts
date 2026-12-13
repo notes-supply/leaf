@@ -4,6 +4,38 @@ import { FrameTally } from "@sequoia-leaf/kit/frame-report.ts";
 
 import { WorksWindow } from "./spent.ts";
 
+test("switching to canvas drops the pending WebGL window and starts outside the trial", () => {
+  const tally = new FrameTally();
+  const w = new WorksWindow({ renderer: "warp", sprites: true, sheets: true });
+  tally.show(true);
+  tally.frame(0, true, null, w);
+  w.begin(0);
+  w.view(16, 0, 0, false);
+  w.kept = true;
+  tally.frame(250, true, true, w);
+  tally.discard();
+  w.useCanvas();
+  expect(tally.take(300)).toBeNull();
+  tally.frame(3250, true, null, w);
+  w.begin(3250);
+  w.view(32, 4, 0, false);
+  tally.frame(3266, true, null, w);
+  expect(tally.take(3266)).toMatchObject({
+    frames: 1,
+    worstGapMs: 16,
+    slow: { 50: 0 },
+    works: {
+      renderer: "2d",
+      sprites: false,
+      sheets: false,
+      kept: 0,
+      still: { frames: 1, slow: 0 },
+      parts: {},
+      behind: 0,
+    },
+  });
+});
+
 test("only counted gaps charge their opening view, even across a window boundary", () => {
   const tally = new FrameTally();
   const paths = { renderer: "warp", sprites: true, sheets: false } as const;

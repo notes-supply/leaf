@@ -17,7 +17,7 @@
 import { ALL_ITEMS, ITEM_INFO, power } from "@sequoia-leaf/factory";
 import { callLine, openLeaf } from "@sequoia-leaf/kit/call.ts";
 import { el, unit } from "@sequoia-leaf/kit/dom.ts";
-import { onFrameShortfall } from "@sequoia-leaf/kit/frame-report.ts";
+import { discardFrameWindow, onFrameShortfall } from "@sequoia-leaf/kit/frame-report.ts";
 import { keepLeaf, pageCard, serverCard, shutCard, troubleCard, worldOpen } from "@sequoia-leaf/kit/live.ts";
 import { paced } from "@sequoia-leaf/kit/pace.ts";
 import { askPerson } from "@sequoia-leaf/kit/person.ts";
@@ -427,6 +427,10 @@ function paceDrawing(frame: (now: number, dt: number) => void): void {
 }
 
 function fallback(reason: string, renderer: string): void {
+  if (spent.window) {
+    discardFrameWindow();
+    spent.window.useCanvas();
+  }
   report("error", `painter 2d: ${reason}${renderer ? " · " + renderer : ""}`);
 }
 

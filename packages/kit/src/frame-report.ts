@@ -28,7 +28,7 @@ type Tally = Pick<
   "watchedSeconds" | "frames" | "slow" | "worstGapMs" | "longEntries" | "refreshHz" | "focused" | "works"
 >;
 interface WorksDetail {
-  count(gap: number, behind: boolean | null): void;
+  count(gap: number, slow: boolean, behind: boolean | null): void;
   take(): WorksFrames;
 }
 const emptySlow = () => ({ 50: 0, 100: 0, 250: 0, 500: 0, 1000: 0 });
@@ -104,10 +104,8 @@ export class FrameTally {
     }
     if (gap <= 0) return false;
     this.#last = at;
-    this.#count(gap, at);
-    // The draw that opened this gap is still current. Only count gaps accepted above.
     this.#works = works;
-    works?.count(gap, behind);
+    this.#count(gap, at, behind);
     if (behind !== null) {
       this.#told++;
       if (behind) this.#behind++;
@@ -115,7 +113,7 @@ export class FrameTally {
     return at - this.#sentAt >= (this.#slow[100] > 0 ? MINUTE : QUIET);
   }
 
-  #count(ms: number, at: number): void {
+  #count(ms: number, at: number, behind: boolean | null): void {
     this.#frames++;
     this.#watchedMs += ms;
     this.#focusedMs += Math.min(ms, this.#focusSpent + (this.#focused ? Math.max(0, at - this.#focusSince) : 0));
@@ -124,7 +122,10 @@ export class FrameTally {
     this.#worst = Math.max(this.#worst, ms);
     const bin = Math.min(LAST_BIN, Math.round(ms * BINS_PER_MS));
     this.#bins[bin] = (this.#bins[bin] ?? 0) + 1;
-    if (ms > 50) this.#slow[50]++;
+    // The draw that opened this gap is still current. Count it once with the same cutoff.
+    const slow = ms > 50;
+    if (slow) this.#slow[50]++;
+    this.#works?.count(ms, slow, behind);
     if (ms > 100) this.#slow[100]++;
     if (ms > 250) this.#slow[250]++;
     if (ms > 500) this.#slow[500]++;
@@ -192,6 +193,18 @@ export class FrameTally {
       focused: this.#focusedMs > this.#watchedMs / 2,
       ...(this.#works && { works: this.#works.take() }),
     };
+    this.#reset(at);
+    return tally;
+  }
+
+  /** A change of painter invalidates both the open window and the gap across the switch. */
+  discard(): void {
+    this.pause();
+    this.#reset(-1);
+  }
+
+  #reset(at: number): void {
+    this.#works = undefined;
     this.#sentAt = at;
     this.#rateAt = -1;
     this.#frames = 0;
@@ -201,7 +214,6 @@ export class FrameTally {
     this.#slow = emptySlow();
     this.#long = [];
     this.#bins.fill(0);
-    return tally;
   }
 }
 
@@ -281,7 +293,11 @@ function device(): Pick<
 
 type FrameSample = Omit<FrameReport, keyof PageReport | "kind">;
 
-type FrameWatch = { readonly frame: (at: number, fullRate: boolean) => void; readonly pause: () => void };
+type FrameWatch = {
+  readonly frame: (at: number, fullRate: boolean) => void;
+  readonly pause: () => void;
+  readonly discard: () => void;
+};
 const watched: {
   current: FrameWatch | null;
   shortfall?: () => void;
@@ -360,6 +376,10 @@ export function watchFrames(
     pause: () => {
       if (shown) pause(observing ? performance.now() : 0);
     },
+    discard() {
+      due = false;
+      tally.discard();
+    },
   };
 
   watched.current = mine;
@@ -384,3 +404,4 @@ export function watchFrames(
 
 export const watchFrame = (at: number, fullRate: boolean): void => watched.current?.frame(at, fullRate);
 export const pauseFrameWatch = (): void => watched.current?.pause();
+export const discardFrameWindow = (): void => watched.current?.discard();

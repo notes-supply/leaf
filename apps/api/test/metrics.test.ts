@@ -352,18 +352,41 @@ describe("pages' reports of their frames", () => {
     }
     expect(sample(text, "leaf_page_watched_seconds_total", labels)).toBe(659.75);
     expect(sample(text, "leaf_page_frames_total", labels)).toBe(39200);
+    expect(sample(text, "leaf_page_frame_details_dropped_total")).toBe(0);
     expect(sample(text, "leaf_page_errors_total")).toBeUndefined();
+  });
+
+  it.each([
+    ["shape", { ...works, renderer: "unmasked" }],
+    ["paths", { ...works, kept: 3201 }],
+    ["frames", { ...works, zoom: { frames: 25, slow: 3 } }],
+    ["slow", { ...works, zoom: { frames: 20, slow: 2 } }],
+    ["activity", { ...works, zoom: { frames: 2, slow: 3 }, pan: { frames: 198, slow: 0 } }],
+    ["parts", { ...works, parts: { arbitrary: 7 } }],
+    ["fences", { ...works, behind: 7 }],
+    ["time", { ...works, afterBehindMs: 931 }],
+    ["page", works],
+  ] as const)("keeps the window and counts only the dropped detail when the %s check fails", async (reason, detail) => {
+    const { leaf, app } = start();
+    const base = { ...frameReport, page: reason === "page" ? "town" : "works" };
+    const response = await app.request(PAGE_ERRORS_PATH, asAlice("POST", { ...base, works: detail }));
+    expect(response.status).toBe(204);
+    expect(lines("page_slow").map((line) => line.annotations)).toEqual([
+      { player: alice, ...base, detailDropped: reason },
+    ]);
+    const text = await leaf.metrics();
+    const labels = { page: base.page, browser: base.browser };
+    expect(sample(text, "leaf_page_frames_total", labels)).toBe(base.frames);
+    expect(sample(text, "leaf_page_watched_seconds_total", labels)).toBe(base.watchedSeconds);
+    expect(sample(text, "leaf_page_slow_frames_total", { ...labels, bucket: "50" })).toBe(base.slow[50]);
+    expect(sample(text, "leaf_page_frame_details_dropped_total")).toBe(1);
+    expect(sample(text, "leaf_page_frames_dropped_total")).toBeUndefined();
   });
 
   it("rejects malformed or oversized reports and reports from other origins", async () => {
     const { leaf, app } = start();
     const bad = [
       { ...frameReport, build: "not-a-commit" },
-      { ...frameReport, page: "town", works },
-      { ...frameReport, works: { ...works, renderer: "unmasked" } },
-      { ...frameReport, works: { ...works, parts: { arbitrary: 7 } } },
-      { ...frameReport, works: { ...works, behind: 7 } },
-      { ...frameReport, works: { ...works, zoom: { frames: 25, slow: 3 } } },
       { ...frameReport, browser: "attacker-controlled" },
       { ...frameReport, frames: -1 },
       { ...frameReport, slow: { ...frameReport.slow, 250: 4 } },
