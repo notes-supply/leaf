@@ -600,7 +600,7 @@ body.at-post .c-status .c-said {
   grid-template-columns: repeat(auto-fit, minmax(calc(var(--u) * 43), 1fr));
 }
 .k-info.pinned:not(.sheet) .depot-signs .k-btn.sm {
-  padding: var(--k-label-gap) var(--u);
+  padding: var(--k-label-gap) 0;
   gap: var(--k-label-gap);
 }
 /* The sheet follows the depot in place. A second tap on Signs must miss Take down. */
