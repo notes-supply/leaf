@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Ship one checked Leaf head. The merge and the wait share a lock across local worktrees."""
+"""Wait for checks, then lock local worktrees for the merge and rollout."""
 import argparse
 import fcntl
 import json
@@ -23,9 +23,10 @@ def api(path, *args):
     return json.loads(run("gh", "api", f"repos/{REPO}/{path}", *args))
 
 
-def read(number):
-    data = json.loads(run("gh", "api", "graphql", "-F", f"number={number}", "-f", """
-        query=query($number:Int!) {
+def read(number, *, reviews=True):
+    data = json.loads(run("gh", "api", "graphql", "-F", f"number={number}",
+                          "-F", f"reviews={str(reviews).lower()}", "-f", """
+        query=query($number:Int!, $reviews:Boolean!) {
           repository(owner:"notes-supply",name:"leaf") {
             pullRequest(number:$number) {
               headRefOid baseRefName state isDraft reviewDecision mergeCommit {oid}
@@ -35,7 +36,7 @@ def read(number):
                   ... on StatusContext { context state }
                 }}
               }}}}
-              reviewThreads(first:100) {
+              reviewThreads(first:100) @include(if:$reviews) {
                 nodes {isResolved isOutdated path line comments(first:1) {nodes {bodyText author {login}}}}
                 pageInfo {hasNextPage}
               }
@@ -51,6 +52,8 @@ def read(number):
         for c in rollup["contexts"]["nodes"]
     ):
         checks = "AWAITING_CI"
+    if not reviews:
+        return data, checks
     findings = []
     for thread in data["reviewThreads"]["nodes"]:
         if thread["isResolved"] or thread["isOutdated"]:
@@ -104,27 +107,83 @@ def rollout(sha):
         sys.exit("Merge complete. Check the rollout or the current boot's errors above.")
 
 
-def ship(number, expected, *, base=None):
+def remaining(data, fallback):
+    rollup = data["commits"]["nodes"][0]["commit"]["statusCheckRollup"] or {}
+    jobs = rollup.get("contexts", {}).get("nodes", [])
+    pending = {c.get("name") or c.get("context") for c in jobs
+               if c.get("conclusion", c.get("state")) in (None, "PENDING", "EXPECTED")}
+    return ", ".join(sorted(filter(None, pending))) or fallback
+
+
+def validate(data, expected):
+    if data["baseRefName"] != "main" or data["headRefOid"] != expected:
+        sys.exit("Wrong base or head moved. Read the current PR.")
+    if data["state"] == "MERGED":
+        return
+    if data["commits"]["nodes"][0]["commit"]["oid"] != expected:
+        sys.exit("Head and checks disagree.")
+    if data["state"] != "OPEN" or data["isDraft"] or data["reviewDecision"] in (
+        "CHANGES_REQUESTED", "REVIEW_REQUIRED"
+    ):
+        sys.exit("This head is not ready to ship.")
+
+
+def acquire(lock):
+    try:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        return True
+    except BlockingIOError:
+        return False
+
+
+def ship(number, expected, *, base=None, wait=900):
     common = run("git", "rev-parse", "--path-format=absolute", "--git-common-dir")
+    deadline = time.monotonic() + wait
+    previous = None
     with (Path(common) / "leaf-ship.lock").open("a") as lock:
-        fcntl.flock(lock, fcntl.LOCK_EX)
+        # Never queue a green PR behind another builder's tests. Only read the
+        # review threads at the end, while checking the head again under lock.
+        while True:
+            data, checks = read(number, reviews=False)
+            validate(data, expected)
+            ready = data["state"] == "MERGED" or checks == "SUCCESS"
+            if ready and not acquire(lock):
+                reason = "another local ship"
+            elif ready:
+                if data["state"] == "MERGED":
+                    return rollout(data["mergeCommit"]["oid"])
+                runs = api("actions/workflows/release.yml/runs?branch=main&per_page=10")["workflow_runs"]
+                busy = next((r for r in runs if r["status"] != "completed"), None)
+                if not busy:
+                    break
+                fcntl.flock(lock, fcntl.LOCK_UN)
+                reason = f"release {busy['id']}"
+            elif checks in ("PENDING", "EXPECTED", "MISSING", "AWAITING_CI"):
+                reason = f"checks ({remaining(data, checks)})"
+            else:
+                sys.exit(f"#{number} checks={checks}. Check ./leaf read {number}.")
+            if reason != previous:
+                print(f"#{number} waiting for {reason}", flush=True)
+                previous = reason
+            left = deadline - time.monotonic()
+            if left <= 0:
+                sys.exit(f"Still waiting for {reason}. No merge requested.")
+            time.sleep(min(left, 10))
+
         data, checks = read(number)
-        if data["baseRefName"] != "main" or data["headRefOid"] != expected:
-            sys.exit("Wrong base or head moved. Read the current PR.")
+        validate(data, expected)
         if data["state"] == "MERGED":
             return rollout(data["mergeCommit"]["oid"])
-        if data["commits"]["nodes"][0]["commit"]["oid"] != expected:
-            sys.exit("Head and checks disagree.")
-        if data["state"] != "OPEN" or data["isDraft"] or checks != "SUCCESS" or data["reviewDecision"] in (
-            "CHANGES_REQUESTED", "REVIEW_REQUIRED"
-        ):
-            sys.exit("This head is not ready to ship.")
+        if checks != "SUCCESS":
+            sys.exit("Checks changed while waiting. Read the current PR.")
+        threads = data["reviewThreads"]
+        if (previous or base) and (threads["pageInfo"]["hasNextPage"] or any(
+            not t["isResolved"] and not t["isOutdated"] for t in threads["nodes"]
+        )):
+            sys.exit(f"Read the findings above before ./leaf ship {number} {expected}.")
         reason = notice()
         if reason:
             print(reason, flush=True)
-        latest = api("actions/workflows/release.yml/runs?branch=main&event=push&per_page=1")["workflow_runs"]
-        if latest and latest[0]["status"] != "completed":
-            sys.exit("Another release is in flight.")
         subprocess.run([ROOT / "leaf", "status"], cwd=ROOT, check=True, stdout=subprocess.DEVNULL)
         # Another worktree can finish a release while a rollback waits for this lock.
         if base and run("git", "ls-remote", "--refs", "origin", "refs/heads/main").split()[0] != base:
@@ -141,12 +200,13 @@ if __name__ == "__main__":
     parser.add_argument("number", type=int)
     parser.add_argument("sha", nargs="?")
     parser.add_argument("--read", action="store_true")
+    parser.add_argument("--wait", type=int, default=900, help="seconds for checks and other releases (default 900)")
     args = parser.parse_args()
     try:
         if args.read:
             read(args.number)
         elif args.sha and re.fullmatch("[a-f0-9]{40}", args.sha):
-            ship(args.number, args.sha)
+            ship(args.number, args.sha, wait=args.wait)
         else:
             parser.error("pass the full head from ./leaf read NUMBER")
     except (OSError, subprocess.SubprocessError, KeyError, ValueError, TypeError) as error:

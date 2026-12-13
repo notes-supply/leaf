@@ -1,10 +1,11 @@
 # Shipping from a Leaf checkout
 
-1. Run `./leaf read NUMBER` for the PR head, checks and current review findings. Read the findings and fix what would affect players.
-2. Run `./leaf ship NUMBER FULL_HEAD_SHA`. The command takes a lock shared by local worktrees and checks the head and CI again. It squash-merges at that SHA, waits for Release, then checks the signed revision, running image and recent errors with `./leaf status`.
-3. If interrupted after the merge, run the same command again. It resumes the release check. A later release may include this commit. For a merge that changed no runtime inputs, the command verifies the existing pod instead.
+1. Run `./leaf check` and judge your pictures or other evidence. Use `./leaf gate HEAD` for rule, save or server memory changes. Open the PR. Use `./leaf read NUMBER` for the head and findings.
+2. Run `./leaf ship NUMBER FULL_HEAD_SHA` as soon as the head is ready for CI. It waits up to 15 minutes for green checks and previous releases without holding the ship lock. Use `--wait 0` for an immediate answer. A failed check or changed head stops the command.
+3. The command checks the head, CI and reviews again under the local worktree lock. If it waited and there are findings, it stops for your judgment. Address anything players would hit. If the head is still good, repeat the command. It squash-merges at that SHA, waits for Release, then checks the signed revision, running images and recent errors with `./leaf status`.
+4. If interrupted after merging, run the same command again. It resumes the release check. A later release may include this commit. For a merge that changed no runtime inputs, the command verifies the existing pod.
 
-The commands need Python 3, Git, an authenticated GitHub CLI and access to thasus. They read and merge only in notes-supply/leaf. When the deployment is busy, leave the current writer to finish before shipping again.
+Shipping needs Python 3, Git, an authenticated GitHub CLI and access to thasus. The commands read and merge only in notes-supply/leaf.
 
 ## Group several merges
 

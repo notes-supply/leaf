@@ -149,7 +149,7 @@ def main():
             "read": ("PR", "Read the checked head and review findings"),
             "gate": ("PR|REF [--base REF]", "Compare one hour on every live Works yard"),
             "preview": ("PR|REF [--yard N]", "Open a private Works rehearsal on localhost"),
-            "ship": ("PR FULL_HEAD_SHA", "Merge once and verify the signed release"),
+            "ship": ("PR FULL_HEAD_SHA [--wait SECONDS]", "Wait for green, merge once and verify the signed release"),
             "hold": ("[--by ROLE --why REASON --until UTC] [--all]", "Hold writer restarts or all releases"),
             "rush": ("", "Publish current main once"),
             "resume": ("", "Publish main and resume automatic promotion"),
