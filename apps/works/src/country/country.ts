@@ -174,7 +174,7 @@ function townRows(
       "c-pair k-s k-dim",
       {},
       `Guild bonus · ${whole(pay)} Coins`,
-      anyone ? "Open to all" : "Shared by goods given",
+      el("span", "", {}, anyone ? "Open to all" : "Shared by goods given"),
     ),
   ];
   if (next.length)
