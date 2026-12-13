@@ -20,16 +20,9 @@ export const isStar = (y: Yard): boolean => y.open.tier >= STAR;
  * the machinery. A room belongs to the player stepping in, never to the age of
  * a throwaway test yard or a saved design. */
 export function factoryHall(tier: number) {
-  if (tier >= 10) return "assembly";
-  if (tier >= 9) return "foundry";
-  if (tier >= 8) return "launch";
-  return "signal";
+  if (tier >= 10) return "glass";
+  if (tier >= 9) return "riveted";
+  if (tier >= 8) return "brass";
+  return "brick";
 }
 export type Hall = ReturnType<typeof factoryHall>;
-
-export const HALL_NAMES: Record<Hall, string> = {
-  signal: "Signal hall",
-  launch: "Launch bay",
-  foundry: "Foundry",
-  assembly: "Assembly hall",
-};

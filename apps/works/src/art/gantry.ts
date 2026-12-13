@@ -1,6 +1,6 @@
-/** The machinery above the catwalk. It turns with the workshop clock and
- * the two pilot lights answer each delivery. Frames are shared between visits. */
-import { CREAM, GOLD, INK } from "@sequoia-leaf/kit/palette.ts";
+/** Seen from inside, the frame is also the mask for sunlight on the floor.
+ * The lamps and the hands of the clock are the only moving parts up here. */
+import { CREAM, INK } from "@sequoia-leaf/kit/palette.ts";
 import { ell, R } from "@sequoia-leaf/kit/pix.ts";
 import { type Ctx, makeCanvas } from "@sequoia-leaf/kit/util.ts";
 
@@ -9,253 +9,207 @@ import { glow } from "./glow.ts";
 import { strut } from "./skyline.ts";
 import { beacon, copper, hazard, plate, steel, trim, truss } from "./steel.ts";
 
-const amber = "#ff8335",
-  hot = "#fff7ab";
-const frames = 36;
-const angle = (i: number) => (i * Math.PI * 2) / frames;
-const mirror = (g: Ctx, draw: () => void) => {
+const high = 85;
+const bay = 128;
+export const SUN_SLOPE = 0.32;
+const reach = 154;
+const clockY = -51;
+
+function arch(g: Ctx, x: number) {
+  // Brick spandrels above a segmental arch. The inner course follows
+  // the curve while the courses above it stay horizontal.
+  for (let i = -54; i <= 54; i++) {
+    const bottom = -73 + Math.floor(88 - Math.sqrt(88 * 88 - i * i));
+    for (let y = -76; y < bottom; y++) {
+      const row = Math.floor((y + 76) / 5);
+      const mortar = (y + 76) % 5 === 0 || (i + 64 + row * 6) % 12 === 0;
+      R(g, x + i, y, 1, 1, mortar ? "#351e32" : row % 2 ? "#7a3a42" : "#85454e");
+    }
+    R(g, x + i, bottom, 1, 6, (i + 60) % 7 === 0 ? "#472338" : "#a55b50");
+    R(g, x + i, bottom + 5, 1, 3, INK);
+    R(g, x + i, bottom + 7, 1, 1, "#e49474");
+    R(g, x + i, bottom + 8, 1, 3, "#281c398d");
+  }
+}
+
+function bayFrame(g: Ctx, x: number, hall: Hall) {
+  const { pipe } = trim[hall];
+  const lead = hall === "brick" ? 14 : hall === "glass" ? 42 : 28;
+  for (let dx = 0; dx < 54; dx += lead) {
+    for (const a of dx === 0 ? [0] : [-dx, dx]) {
+      R(g, x + a, -75, 2, 60, steel[1]);
+      R(g, x + a + 1, -75, 1, 56, pipe + "91");
+    }
+  }
+  if (hall !== "glass") {
+    R(g, x - 55, -38, 112, 2, steel[1]);
+    R(g, x - 55, -37, 112, 1, "#f7d8ac6a");
+  }
+  if (hall === "brick") arch(g, x);
+  else if (hall === "brass") {
+    for (const sign of [-1, 1]) {
+      strut(g, x + sign * 52, -42, -sign * 32, -32, 3, INK);
+      strut(g, x + sign * 52, -42, -sign * 32, -32, 1, copper[4]);
+      for (let i = 0; i < 4; i++) R(g, x + sign * (31 + 6 * i), -73, 2, 7 + i * 6, copper[2]);
+    }
+    plate(g, x - 54, -67, 109, 6, copper);
+  } else if (hall === "riveted") {
+    for (const z of [-75, -65]) {
+      R(g, x - 56, z, 112, 8, INK);
+      R(g, x - 56, z + 1, 112, 5, copper[2]);
+      R(g, x - 56, z + 2, 112, 1, copper[4]);
+      for (let xx = -52; xx < 56; xx += 26) plate(g, x + xx, z, 6, 8);
+    }
+  } else {
+    for (const s of [-1, 1]) {
+      strut(g, x + s * 53, -53, -s * 45, -23, 3, steel[1]);
+      strut(g, x + s * 53, -53, -s * 45, -23, 1, pipe);
+    }
+    R(g, x - 55, -64, 110, 2, steel[1]);
+  }
+}
+
+function pier(g: Ctx, x: number, hall: Hall) {
+  const heavy = hall === "riveted";
+  const metal = heavy || hall === "brass" ? copper : steel;
+  const wide = hall === "glass" ? 5 : heavy ? 15 : 10;
+  for (const s of [-1, 1]) {
+    strut(g, x, -46, 27 * s, -29, 5, INK);
+    strut(g, x + 1, -46, 27 * s, -29, 2, metal[3]);
+    strut(g, x + 1, -46, 27 * s, -29, 1, metal[4]);
+  }
+  R(g, x - wide, -76, wide * 2, 66, INK);
+  if (hall === "brick") {
+    for (let i = 0; i < 12; i++) {
+      R(g, x - 9, -74 + i * 5, 18, 4, i % 2 ? "#80414c" : "#6b3542");
+      R(g, x - 8, -74 + i * 5, 14, 1, "#985550");
+      R(g, x + (i % 2 ? 4 : -3), -74 + i * 5, 1, 4, INK);
+    }
+  } else truss(g, x, -76, 61, heavy);
+  if (heavy) {
+    for (const xx of [x - 13, x + 7]) {
+      R(g, xx, -76, 6, 62, copper[2]);
+      R(g, xx + 1, -76, 2, 61, copper[4]);
+    }
+  }
+  for (const z of [-75, -35, -23]) plate(g, x - wide - 2, z, wide * 2 + 4, 7, metal);
+}
+
+function dial(g: Ctx, x: number, hall: Hall) {
+  const y = clockY;
+  for (const s of [-1, 1]) {
+    plate(g, x + s * 16 - 4, y - 3, 8, 7);
+    R(g, x + 23 * s - 2, y - 2, 5, 5, INK);
+    R(g, x + 23 * s - 1, y - 1, 3, 3, steel[2]);
+  }
+  ell(g, x, y, 16, 16, INK);
+  ell(g, x, y, 14, 14, hall === "glass" ? steel[4] : copper[3]);
+  ell(g, x, y, 12, 12, steel[0]);
+  ell(g, x, y, 10, 10, "#e9c6a0");
+  for (let n = 0; n < 12; n++) {
+    const a = (n * Math.PI) / 6;
+    R(g, x + Math.round(Math.cos(a) * 8), y + Math.round(Math.sin(a) * 8), 1, 1, INK);
+  }
+  strut(g, x - 1, y - 1, -3, -3, 2, steel[1]);
+  R(g, x - 1, y - 1, 3, 3, steel[1]);
+}
+
+function hanging(g: Ctx, x: number, hall: Hall, on: boolean) {
+  const { lamp } = trim[hall];
+  const long = hall === "glass",
+    b = long ? 23 : 12,
+    y = hall === "brick" ? -44 : long ? -61 : -47;
+  if (!on) {
+    for (const k of [-1, 1]) {
+      R(g, x + k * (b - 4), -75, 2, y + 71, INK);
+      R(g, x + k * (b - 4), -75, 1, y + 71, steel[3]);
+    }
+    plate(g, x - b - 1, y - 7, b * 2 + 2, 8);
+    R(g, x - b + 2, y, 2 * b - 4, 2, steel[4]);
+    return;
+  }
+  R(g, x - b + 2, y, 2 * b - 4, 3, lamp);
+  R(g, x - b + 4, y, 2 * b - 8, 2, CREAM);
+  glow(g, x, y, 28, lamp + "90");
+  const pool = g.createLinearGradient(0, y, 0, 66);
+  pool.addColorStop(0, lamp + "32");
+  pool.addColorStop(0.7, lamp + "10");
+  pool.addColorStop(1, lamp + "00");
+  g.fillStyle = pool;
+  for (let v = y + 3; v < 66; v++) {
+    const half = b - 3 + Math.floor((v - y) * 0.32);
+    g.fillRect(x - half, v, half * 2, 1);
+  }
+  glow(g, x, 31, 53, lamp + "26");
+}
+
+/** Make a negative of the real windows, then lay the light from each
+ * scanline on the deck. A post, the clock and a cable all cast their own
+ * shadows. The afternoon sun is always at the left of the yard. */
+function sunlight(g: Ctx, frame: HTMLCanvasElement) {
+  const { c, g: mask } = makeCanvas(frame.width, high);
+  const gold = mask.createLinearGradient(0, 5, 0, high - 10);
+  gold.addColorStop(0, "#ffd98900");
+  gold.addColorStop(0.5, "#ffc17430");
+  gold.addColorStop(1, "#ffdf9740");
+  mask.fillStyle = gold;
+  mask.fillRect(0, 0, c.width, high);
+  mask.globalCompositeOperation = "destination-out";
+  mask.drawImage(frame, 0, 0);
   g.save();
-  draw();
-  g.scale(-1, 1);
-  draw();
+  g.beginPath();
+  g.rect(0, 0, c.width, reach);
+  g.clip();
+  for (let z = 0; z < reach; z++)
+    g.drawImage(c, 0, high - 1 - Math.floor(z * 0.55), c.width, 1, Math.round(z * SUN_SLOPE), z, c.width, 1);
   g.restore();
-};
-
-/** A glowing seam on a bank of cylinders. */
-function tank(g: Ctx, x: number, y: number, h: number, c: string, n: number) {
-  R(g, x - 6, y, 12, h, INK);
-  R(g, x - 5, y + 1, 10, h - 2, steel[2]);
-  R(g, x - 3, y + 1, 1, h - 2, steel[4]);
-  R(g, x - 1, y + 1, 4, h - 2, INK);
-  R(g, x, y + 1, 2, h - 2, c);
-  R(g, x, y + h - 5 - n, 2, 2, CREAM);
-  for (const z of [y - 4, y + h - 3]) plate(g, x - 7, z, 14, 7);
 }
 
-/** Sparks on a ballistic arc, falling back into the trough. */
-function shower(g: Ctx, n: number, x: number, y: number, c: string) {
-  for (let i = 0; i < 18; i++) {
-    const f = ((n * 2 + i * 11) % frames) / frames;
-    const dx = Math.round((i % 2 ? 1 : -1) * f * (10 + i));
-    const dy = Math.round(4 * f * (1 - f) * (5 + (i % 8)));
-    R(g, x + dx, y - dy, 1, 1 + (i % 2), f < 0.3 ? CREAM : c);
-  }
-}
-
-function foundry(g: Ctx, n: number) {
-  mirror(g, () => {
-    truss(g, 33, -75, 65);
-    for (const x of [18, 27]) {
-      R(g, x, -66, 8, 50, INK);
-      R(g, x + 1, -65, 5, 45, copper[2]);
-      R(g, x + 2, -65, 2, 45, copper[4]);
-      for (const y of [-66, -43, -27]) plate(g, x - 2, y, 12, 6);
-      plate(g, x - 14, -66, 18, 8, copper);
+export function gantry(g: Ctx, width: number, hall: Hall) {
+  const mid = width / 2;
+  const { c: frame, g: wall } = makeCanvas(width, high);
+  const { c: light, g: lit } = makeCanvas(width, high + 92);
+  for (const brush of [wall, lit]) brush.translate(0, high);
+  const { stripe } = trim[hall];
+  const metal = hall === "riveted" || hall === "brass" ? copper : steel;
+  for (let x = mid - 320; x < width + 64; x += bay) if (x >= -64) bayFrame(wall, x, hall);
+  for (let x = mid - 256; x <= width; x += bay) {
+    if (x < 0) continue;
+    pier(wall, x, hall);
+    if (x === mid) dial(wall, x, hall);
+    else {
+      hanging(wall, x, hall, false);
+      hanging(lit, x, hall, true);
     }
-    tank(g, 38, -47, 33, amber, n % 24);
-  });
-  // A refractory jacket with iron hoops. The tap opens into a V-shaped trough.
-  plate(g, -14, -83, 28, 30);
-  R(g, -11, -78, 22, 17, steel[1]);
-  for (let x = -8; x <= 8; x += 4) R(g, x, -78, 2, 17, copper[3]);
-  for (let i = 0; i < 12; i++) {
-    const r = 11 + i;
-    R(g, -r, -69 + i * 3, r * 2, 4, INK);
-    R(g, -r + 2, -68 + i * 3, r * 2 - 4, 3, copper[1]);
-    R(g, -r + 2, -68 + i * 3, r - 1, 2, copper[2]);
   }
-  for (const y of [-69, -56, -39]) plate(g, y === -69 ? -16 : -24, y, y === -69 ? 32 : 48, 8);
-  R(g, -19, -31, 38, 21, INK);
-  R(g, -17, -32, 34, 21, copper[1]);
-  for (const x of [-15, -10, 8, 13]) R(g, x, -30, 3, 14, copper[3]);
-  ell(g, 0, -48, 11, 11, INK);
-  ell(g, 0, -48, 9, 9, copper[3]);
-  ell(g, 0, -48, 7, 7, copper[0]);
-  ell(g, 0, -48, 6, 6, amber);
-  for (let x = -4; x < 4; x += 2) R(g, x, -46, 2, -(3 + Math.round(2 * Math.sin(x + n * 1.1))), hot);
-  for (const x of [-4, 0, 4]) R(g, x, -54, 1, 13, copper[1]);
-  plate(g, -8, -34, 16, 8, copper);
-  plate(g, -28, -14, 56, 10);
-  hazard(g, -24, -10, 6);
-  R(g, -23, -16, 46, 3, "#fb5431");
-  R(g, -21, -16, 42, 1, "#ffdd61");
-  for (let y = -30; y < -15; y++) {
-    const r = 3 + Math.round(Math.sin(n * 2 + y * 1.35));
-    R(g, -r, y, r * 2, 1, "#ff7634");
-    R(g, -r + 1, y, r, 1, hot);
+  R(wall, 0, -85, width, 10, INK);
+  for (let x = mid - 352; x < width; x += 64) plate(wall, x, -84, 64, 8, metal);
+  R(wall, 0, -20, width, 2, INK);
+  R(wall, 0, -20, width, 1, stripe);
+  R(wall, 0, -14, width, 1, INK);
+  for (let x = 3; x < width; x += 12) R(wall, x, -20, 2, 12, steel[1]);
+  R(wall, 0, -10, width, 10, INK);
+  for (let x = 0; x < width; x += 32) {
+    plate(wall, x, -9, 32, 8);
+    if (x % 64 === 0) hazard(wall, x + 8, -7, 2, stripe);
   }
-  glow(g, 0, -48, 26, "#ff8b3599");
-  glow(g, 0, -16, 38, "#ff6a167f");
-  glow(g, 0, -16, 17, "#ffcc497f");
-  shower(g, n, 0, -16, "#ffba3b");
-  for (const x of [-23, 23]) beacon(g, x, -29, "#ffaa32");
-}
-
-function signal(g: Ctx, n: number) {
-  const pulse = angle(n);
-  const c = "#bf99ff";
-  // A brass, glass-fronted resonator, the crystal floating between its coils.
-  ell(g, 0, -43, 34, 34, INK);
-  ell(g, 0, -43, 32, 32, steel[4]);
-  ell(g, 0, -42, 30, 30, "#2b2347");
-  ell(g, 0, -43, 27, 27, "#624b99");
-  ell(g, 0, -43, 26, 26, "#231b42");
-  for (let i = 0; i < 24; i++) {
-    const a = angle(i * 1.5);
-    const x = Math.round(Math.cos(a) * 29),
-      y = Math.round(Math.sin(a) * 29);
-    R(g, x - 1, y - 44, 2, 2, (i + n) % 6 < 2 ? CREAM : c);
-  }
-  for (const sign of [-1, 1]) {
-    tank(g, sign * 36, -52, 36, c, n % 24);
-    for (let i = 0; i < 5; i++) plate(g, sign * 26 - 5, -39 + i * 5, 10, 6, copper);
-  }
-  glow(g, 0, -43, 32, "#9673ffad");
-  const y = -43 + Math.round(Math.sin(pulse) * 3);
-  for (let k = -15; k <= 15; k++) {
-    const r = Math.max(1, Math.round((15 - Math.abs(k)) * 0.6));
-    R(g, -r, y + k, r * 2, 1, k < 0 ? "#ae7ef4" : "#704bb8");
-    R(g, -r, y + k, r, 1, k < 0 ? "#ecdfff" : "#b98fff");
-    R(g, -r, y + k, 1, 1, CREAM);
-    R(g, r - 1, y + k, 1, 1, "#f9c5ff");
-  }
-  for (let i = 0; i < 4; i++) {
-    const a = pulse + (i * Math.PI) / 2;
-    const u = Math.round(Math.cos(a) * 19),
-      v = Math.round(Math.sin(a) * 6) - Math.round(u * 0.4);
-    R(g, u - 2, y + v, 5, 1, "#89f9e6");
-    R(g, u, y + v - 2, 1, 5, CREAM);
-    glow(g, u, y + v, 7, "#7dfce6a0");
-  }
-  plate(g, -27, -16, 54, 10);
-  for (let i = 0; i < 9; i++) R(g, -21 + i * 5, -13, 3, 3, (n + i) % 9 < 3 ? "#8afbea" : steel[1]);
-}
-
-function launch(g: Ctx, n: number) {
-  mirror(g, () => {
-    truss(g, 28, -76, 67, true);
-    for (const y of [-61, -38]) {
-      plate(g, 5, y, 28, 8);
-      hazard(g, 10, y + 2, 2);
-    }
-    tank(g, 38, -42, 29, "#77efc5", Math.floor(n / 2));
-    beacon(g, 28, -72, GOLD[1]);
-  });
-  // An engine on its test stand, with the same cream shell and three fins as the pad.
-  plate(g, -26, -13, 52, 10);
-  hazard(g, -24, -10, 6);
-  R(g, -9, -50, 18, 32, INK);
-  for (let i = 0; i < 17; i++) {
-    const r = 1 + Math.floor(i / 2);
-    R(g, -r, -70 + i, 2 * r, 5, INK);
-  }
-  for (let i = 2; i < 19; i++) {
-    const r = Math.min(8, Math.floor(i / 2));
-    R(g, -r, -70 + i, 2 * r, 1, copper[2]);
-    R(g, -r, -70 + i, r, 1, "#f37041");
-    if (r > 2) R(g, -r + 1, -70 + i, 1, 1, "#ffb25f");
-  }
-  R(g, -8, -51, 16, 30, "#a9aec9");
-  R(g, -7, -51, 12, 30, CREAM);
-  R(g, -8, -51, 16, 3, steel[2]);
-  R(g, -8, -32, 16, 3, "#b64f35");
-  R(g, -1, -50, 2, 23, "#d1b894");
-  ell(g, 0, -41, 6, 6, INK);
-  ell(g, 0, -41, 5, 5, "#5a7088");
-  ell(g, 0, -41, 4, 4, "#2b4757");
-  R(g, -3, -43, 5, 2, "#8dede4");
-  R(g, -2, -44, 3, 1, CREAM);
-  mirror(g, () => {
-    for (let i = 0; i < 10; i++) {
-      const left = 8 + Math.floor(i / 2);
-      R(g, left, -31 + i, 4, 10, INK);
-      R(g, left, -30 + i, 3, 7, "#da533e");
-    }
-    R(g, 8, -25, 4, 6, copper[1]);
-    for (let i = 0; i < 6; i++) {
-      const j = (i * 6 + n) % frames;
-      ell(g, 9 + Math.round(j * 0.71), -15 - Math.round(j * j * 0.007), 2 + j / 8, 2 + j / 9, "#d7f0e660");
-    }
-  });
-  plate(g, -8, -23, 16, 7);
-  for (let i = 0; i < 4; i++) {
-    const x = -5 + i * 3;
-    R(g, x, -16, 2, 5 + ((i + n) % 3), "#62f1ef");
-    R(g, x, -16, 2, 3, CREAM);
-  }
-  glow(g, 0, -14, 21, "#a6ffe8aa");
-  R(g, -1, -74, 2, 4, INK);
-  R(g, -1, -75, 2, 2, CREAM);
-  glow(g, 0, -74, 7, "#ffdf85aa");
-}
-
-function assembly(g: Ctx, n: number) {
-  const x = Math.round(Math.sin(angle(n)) * 13);
-  const y = -36 + Math.round(Math.cos(angle(n) * 2) * 3);
-  plate(g, -53, -78, 106, 10);
-  hazard(g, -48, -75, 12);
-  for (const a of [-37, 37]) truss(g, a, -68, 58);
-  plate(g, -43, -20, 86, 12);
-  for (const u of [-15, 15]) {
-    R(g, x + u, -68, 2, 33, INK);
-    R(g, x + u + 1, -68, 1, 33, steel[5]);
-  }
-  plate(g, x - 23, -70, 46, 11, copper);
-  for (const u of [-18, 18]) beacon(g, x + u, -62, "#ffb858");
-  // A riveted hull section in the overhead travelling crane.
-  g.save();
-  g.translate(x, y);
-  ell(g, 0, 0, 26, 13, INK);
-  ell(g, 0, 0, 24, 11, steel[3]);
-  ell(g, 0, -2, 23, 9, steel[5]);
-  R(g, -21, -5, 42, 3, "#cfd9d2");
-  R(g, -24, 2, 48, 3, "#3d6480");
-  for (const u of [-17, -6, 5, 16]) {
-    const h = Math.abs(u) > 10 ? 9 : 12;
-    R(g, u, -h, 3, h * 2, steel[2]);
-    R(g, u, -h, 1, h * 2 - 2, copper[4]);
-    R(g, u + 1, -h + 2, 1, 1, CREAM);
-  }
-  for (const u of [-11, 0, 11]) {
-    ell(g, u, 0, 4, 4, INK);
-    ell(g, u, 0, 3, 3, "#367b94");
-    R(g, u - 2, -1, 4, 1, "#a1f9f1");
-  }
-  g.restore();
-  mirror(g, () => {
-    plate(g, 22, -24, 14, 14);
-    strut(g, 28, -21, -9, -9, 4, INK);
-    strut(g, 29, -20, -9, -9, 2, steel[4]);
-    strut(g, 19, -29, -6, 4, 2, copper[4]);
-  });
-  const a = n < frames / 2 ? 13 : -13;
-  glow(g, a, -24, 15, "#75dfffaa");
-  R(g, a - 4, -24, 9, 1, "#eeffff");
-  R(g, a, -27, 1, 7, "#caffff");
-  shower(g, n, a, -23, "#9feaed");
-}
-
-const painters = { foundry, signal, launch, assembly };
-const cycles = new Map<Hall, HTMLCanvasElement[]>();
-export function plant(hall: Hall) {
-  let cycle = cycles.get(hall);
-  if (!cycle) {
-    cycle = Array.from({ length: frames }, (_, n) => {
-      const { c, g } = makeCanvas(110, 92);
-      g.translate(55, 84);
-      painters[hall](g, n);
-      return c;
-    });
-    cycles.set(hall, cycle);
-  }
-  const pictures = cycle;
-  return (g: Ctx, x: number, t: number, flash: number) => {
-    const image = pictures[Math.floor(t * 9) % frames];
-    if (image) g.drawImage(image, x - 55, -84);
-    if (flash > 0) {
-      g.globalAlpha = flash;
-      for (const sign of [-1, 1]) beacon(g, x + sign * 49, -13, trim[hall].lamp);
-      g.globalAlpha = 1;
+  R(wall, 0, -11, width, 2, metal[4]);
+  g.drawImage(frame, 0, -high);
+  const sun = makeCanvas(width, reach);
+  sunlight(sun.g, frame);
+  const overhead = (ctx: Ctx, t: number, flash: number, powered: boolean) => {
+    if (powered) ctx.drawImage(light, 0, -high);
+    const a = (Math.floor(t * 2) * Math.PI) / 30;
+    strut(ctx, mid, clockY, Math.round(7 * Math.sin(a)), -Math.round(7 * Math.cos(a)), 1, "#8d342b");
+    const lamp = powered ? trim[hall].lamp : "#fe664b";
+    for (const s of [-1, 1]) {
+      R(ctx, mid + 23 * s - 1, clockY - 1, 3, 3, lamp);
+      if (flash > 0 && powered) {
+        ctx.globalAlpha = flash;
+        beacon(ctx, mid + s * 23, clockY + 1, lamp);
+        ctx.globalAlpha = 1;
+      }
     }
   };
+  return { sunlight: sun.c, overhead };
 }

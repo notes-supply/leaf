@@ -10,10 +10,10 @@ import { strut } from "./skyline.ts";
 export const steel = ["#19172b", "#29263c", "#3a3b54", "#505970", "#748297", "#a4b1b5"] as const;
 export const copper = ["#351b2a", "#6f3130", "#974332", "#c46338", "#f29c4d", "#ffd385"] as const;
 export const trim = {
-  signal: { lamp: "#bda3ff", plate: "#524b71", rim: "#392e56", pipe: "#a694d6", stripe: "#cbb0ff" },
-  launch: { lamp: "#96ffcd", plate: "#43576a", rim: "#31354c", pipe: "#96d9c9", stripe: "#ffcb71" },
-  foundry: { lamp: "#ffad4b", plate: "#514351", rim: "#372234", pipe: "#f98c52", stripe: "#ffb249" },
-  assembly: { lamp: "#5ce9e7", plate: "#3f5063", rim: "#1d3148", pipe: "#79cadd", stripe: "#f5ac51" },
+  brick: { lamp: "#bda3ff", plate: "#524b71", rim: "#392e56", pipe: "#a694d6", stripe: "#cbb0ff" },
+  brass: { lamp: "#96ffcd", plate: "#43576a", rim: "#31354c", pipe: "#96d9c9", stripe: "#ffcb71" },
+  riveted: { lamp: "#ffad4b", plate: "#514351", rim: "#372234", pipe: "#f98c52", stripe: "#ffb249" },
+  glass: { lamp: "#5ce9e7", plate: "#3f5063", rim: "#1d3148", pipe: "#79cadd", stripe: "#f5ac51" },
 } as const satisfies Record<Hall, object>;
 
 export function plate(g: Ctx, x: number, y: number, w: number, h: number, metal: typeof steel | typeof copper = steel) {

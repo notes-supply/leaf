@@ -10,7 +10,7 @@ import { TILE } from "../art/belts.ts";
 import { factorySmall } from "../art/factory.ts";
 import { hatch } from "../art/fittings.ts";
 import type { Art } from "../art/index.ts";
-import { factoryHall, HALL_NAMES } from "../era.ts";
+import { factoryHall } from "../era.ts";
 import { enter, visit, walker } from "../interiors/visit.ts";
 import { yardSfx } from "../sound.ts";
 import { S, toolHooks } from "../state.ts";
@@ -64,7 +64,7 @@ export function workshop(art: Art, original: F.Design | null, returnToYard: (pla
   const controls = life.turns();
   const person = walker(w * 8 - 52, Math.min(h - 0.5, 11) * TILE);
   const hall = factoryHall(open.tier);
-  const view = painter(art, w, h, hall, original ? F.designMark(original) : 43);
+  const view = painter(art, w, h, hall, S.world.seed ?? 43);
   const stage = el("div", "ws-stage", {}, view.c);
   const tally = el("div", "ws-count");
   const hint = el("div", "ws-hint", { role: "status" });
@@ -147,8 +147,8 @@ export function workshop(art: Art, original: F.Design | null, returnToYard: (pla
     el("b", "ws-name", {
       text: original ? goods.charAt(0).toUpperCase() + goods.slice(1) || "Factory " + original.id : "New factory",
     }),
-    el("b", "ws-brief", { text: HALL_NAMES[hall].split(" ")[0] }),
-    el("span", "ws-size", { text: HALL_NAMES[hall] + " · " + (w - 2) + " × " + (h - 2) }),
+    el("b", "ws-brief", { text: original ? "Factory" : "New" }),
+    el("span", "ws-size", { text: w - 2 + " × " + (h - 2) }),
   );
   function switchRun() {
     live = live ? null : watchPlaced();
@@ -231,7 +231,7 @@ export function workshop(art: Art, original: F.Design | null, returnToYard: (pla
     dock,
     more,
   );
-  view.c.setAttribute("aria-label", HALL_NAMES[hall] + " floor");
+  view.c.setAttribute("aria-label", "Factory floor");
   enter(life, root);
   function refuse(why: string) {
     hint.textContent = why;
@@ -551,7 +551,7 @@ export function workshop(art: Art, original: F.Design | null, returnToYard: (pla
       if (view.cat.at(pos.x, pos.y)) {
         view.cat.pet(performance.now() / 1000);
         yardSfx.arrive(2);
-      } else if (Math.hypot(pos.x - w * 8, pos.y + 40) <= 27) pause.click();
+      } else if (Math.hypot(pos.x - w * 8, pos.y + 51) <= 20) pause.click();
       else use(tile);
     },
     key(key, e, last) {
@@ -629,6 +629,7 @@ export function workshop(art: Art, original: F.Design | null, returnToYard: (pla
         inspect ? { tiles: F.tilesOf(trial.yard, [inspect]) } : hover,
         tool !== "Walk",
         !!live,
+        live?.state(S.world) ?? (paused ? "idle" : "working"),
       );
     },
   });

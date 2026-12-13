@@ -14,6 +14,10 @@ export function watchBox(from: Pt, design: number) {
   };
   return {
     tile,
+    state(y: F.Yard) {
+      const i = tile(y);
+      return i < 0 ? "unpowered" : (F.STATES[F.condition(y, i) % F.TROUBLE] ?? "idle");
+    },
     elapsed(y: F.Yard, dt: number) {
       const i = tile(y);
       const span = y.boxes.get(i)?.pace?.halves;

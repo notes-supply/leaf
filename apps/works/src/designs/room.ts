@@ -5,16 +5,16 @@ import { lessMotion } from "@sequoia-leaf/kit/dom.ts";
 import { GOLD } from "@sequoia-leaf/kit/palette.ts";
 import { R } from "@sequoia-leaf/kit/pix.ts";
 import { write } from "@sequoia-leaf/kit/text.ts";
-import type { Ctx } from "@sequoia-leaf/kit/util.ts";
+import { type Ctx, makeCanvas } from "@sequoia-leaf/kit/util.ts";
 
 import { ALONG, marchAt, ride, TILE } from "../art/belts.ts";
 import { factoryFloor } from "../art/factory-floor.ts";
 import { drawHatch, hatch, sill, sparks } from "../art/fittings.ts";
-import { plant } from "../art/gantry.ts";
+import { SUN_SLOPE } from "../art/gantry.ts";
 import type { Art } from "../art/index.ts";
 import { jig } from "../art/jig.ts";
 import { lookOf } from "../art/machines.ts";
-import { boxIn, drawnFrom, heldIn, pointersOn } from "../big.ts";
+import { boxIn, drawnFrom, heldIn, pieceBox, pointersOn } from "../big.ts";
 import type { Hall } from "../era.ts";
 import type { Character } from "../figure/character.ts";
 import { corners, grid, surface } from "../interiors/floor.ts";
@@ -58,9 +58,26 @@ function guide(g: Ctx, art: Art, w: number, cursor: Cursor) {
 }
 
 export function painter(art: Art, w: number, h: number, hall: Hall, seed: number) {
-  const floor = factoryFloor(w, h, hall, seed);
+  const { floor, overhead, sunlight } = factoryFloor(w, h, hall, seed);
+  const shade = makeCanvas(sunlight.width, sunlight.height);
+  function cast(y: F.Yard) {
+    const shadow = shade.g;
+    shadow.clearRect(0, 0, shade.c.width, shade.c.height);
+    shadow.drawImage(sunlight, 0, 0);
+    shadow.globalCompositeOperation = "destination-out";
+    // Recut the sunlit part of the floor only when the layout changes.
+    for (let i = 0; i < Math.min(y.kind.length, w * Math.ceil(shade.c.height / TILE)); i++) {
+      const k = y.kind[i] ?? F.NONE;
+      if (k === F.NONE || k === F.CRATE || k === F.BELT || k === F.TUNNEL || !drawnFrom(y, i)) continue;
+      const area = pieceBox(y, i);
+      const stop = TILE * (area.y + area.h);
+      const length = Math.min(30, area.h * 11);
+      for (let z = 0; z < length; z++)
+        R(shadow, area.x * TILE + Math.round(z * SUN_SLOPE), stop + z - 2, area.w * TILE, 1, "#000");
+    }
+    shadow.globalCompositeOperation = "source-over";
+  }
   const marks = grid(w, h, 1);
-  const overhead = plant(hall);
   const cat = sill(w * 8);
   const dropping = new Map<number, number>();
   let prize: { x: number; y: number; at: number; item: F.Item } | null = null;
@@ -124,16 +141,20 @@ export function painter(art: Art, w: number, h: number, hall: Hall, seed: number
       hover: Cursor,
       building: boolean,
       live: boolean,
+      state: string,
     ) {
+      const powered = state !== "unpowered";
       const y = trial.yard;
       const t = ((y.tick + lead) * F.TICK_MS) / 1000;
       const still = lessMotion();
       start();
+      if (last !== y) cast(y);
+      put(shade.c, 0, 0);
       let flash = 0;
-      if (!still)
+      if (!still && state === "working")
         for (const delivery of trial.outputs.values())
           flash = Math.max(flash, 1 - (y.tick - delivery.tick + lead) * 0.35);
-      overhead(g, w * 8, still ? 0 : t, flash);
+      overhead(g, still ? 0 : t, flash, powered);
       cat.draw(g, now, still);
       if (building) put(marks, 0, 0);
       const steps = marchAt(t);
@@ -182,7 +203,7 @@ export function painter(art: Art, w: number, h: number, hall: Hall, seed: number
         at.span = y.span[i] ?? 0;
         at.t = t;
         at.lead = lead;
-        at.working = F.STATES[F.condition(y, i) % F.TROUBLE] === "working";
+        at.working = state === "working" && F.STATES[F.condition(y, i) % F.TROUBLE] === "working";
         boxIn(at, k, at.d, (i % w) * TILE, Math.floor(i / w) * TILE);
         heldIn(at, y, F.holderOf(y, i));
         if (k === assembler) {

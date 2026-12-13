@@ -7,10 +7,10 @@ import { type Ctx, rng } from "@sequoia-leaf/kit/util.ts";
 import type { Hall } from "../era.ts";
 import { backdrop, SIDE } from "../interiors/floor.ts";
 import { TILE } from "./belts.ts";
-import { glow } from "./glow.ts";
+import { gantry } from "./gantry.ts";
 import { gear } from "./machines.ts";
-import { skyline, strut } from "./skyline.ts";
-import { beacon, copper, hazard, plate, steel, trim, truss } from "./steel.ts";
+import { skyline } from "./skyline.ts";
+import { beacon, hazard, plate, steel, trim } from "./steel.ts";
 
 function deck(g: Ctx, w: number, h: number, hall: Hall, r: () => number) {
   const { plate: colour, stripe, rim, lamp } = trim[hall];
@@ -73,73 +73,6 @@ function deck(g: Ctx, w: number, h: number, hall: Hall, r: () => number) {
   g.fillRect(0, 0, w, h);
 }
 
-function gantry(g: Ctx, w: number, hall: Hall) {
-  const mid = w / 2;
-  const { lamp, pipe, stripe } = trim[hall];
-  const hot = hall === "foundry" || hall === "launch";
-  const metal = hot ? copper : steel;
-  R(g, -9, -85, w + 18, 10, INK);
-  for (let x = mid - 352; x < w; x += 64) plate(g, x, -84, 64, 8, metal);
-  for (let x = mid - 320; x < w; x += 128) {
-    if (x < 0) continue;
-    // The shafts through the high windows catch on the seams of the metalwork.
-    const light = g.createLinearGradient(0, 0, 0, 145);
-    light.addColorStop(0, (hall === "foundry" ? "#ff8739" : hall === "launch" ? "#ffe7a1" : lamp) + "59");
-    light.addColorStop(1, lamp + "00");
-    g.fillStyle = light;
-    for (let y = 0; y < 145; y++) {
-      if (y % 42 < 3) continue;
-      for (let i = -2; i < 2; i++) g.fillRect(x + Math.floor(y / 3) + i * 13, y, 11, 1);
-    }
-    for (const dx of [-28, 28]) {
-      R(g, x + dx, -75, 2, 59, steel[1]);
-      R(g, x + dx, -75, 1, 59, pipe + "91");
-    }
-    R(g, x - 53, -60, 106, 2, steel[1]);
-    R(g, x - 53, -59, 106, 1, "#f7d8ac6a");
-    if (hall === "signal") {
-      for (const sign of [-1, 1])
-        for (let i = 0; i < 28; i++) {
-          const d = 26 - Math.floor(Math.sqrt(28 * 28 - i * i));
-          R(g, x + sign * i, -77, sign, d, steel[1]);
-          R(g, x + sign * i, -77 + d, sign, 2, pipe);
-        }
-    }
-  }
-  for (let x = mid - 256; x <= w; x += 128) {
-    if (x < 0) continue;
-    for (const sign of [-1, 1]) {
-      strut(g, x, -46, 27 * sign, -29, 5, INK);
-      strut(g, x + 1, -46, 27 * sign, -29, 2, metal[3]);
-      strut(g, x + 1, -46, 27 * sign, -29, 1, metal[4]);
-    }
-    if (x === mid && hall !== "foundry") continue;
-    truss(g, x, -76, 61, hot);
-    for (const y of [-73, -34]) plate(g, x - 9, y, 19, 7, metal);
-    if (x !== mid) {
-      for (const dx of [-21, 16]) {
-        R(g, x + dx, -74, 2, 23, INK);
-        R(g, x + dx + 1, -74, 1, 20, pipe);
-      }
-      plate(g, x - 25, -56, 48, 8);
-      R(g, x - 22, -51, 42, 3, lamp);
-      R(g, x - 18, -51, 34, 2, CREAM);
-      glow(g, x, -47, 34, lamp + "8f");
-    }
-  }
-  // The catwalk has open railings above the sill.
-  R(g, 0, -20, w, 2, INK);
-  R(g, 0, -20, w, 1, stripe);
-  R(g, 0, -14, w, 1, INK);
-  for (let x = 3; x < w; x += 12) R(g, x, -20, 2, 12, steel[1]);
-  R(g, 0, -10, w, 10, INK);
-  for (let x = 0; x < w; x += 32) {
-    plate(g, x, -9, 32, 8);
-    if (x % 64 === 0) hazard(g, x + 8, -7, 2, stripe);
-  }
-  R(g, 0, -11, w, 2, metal[4]);
-}
-
 function trench(g: Ctx, h: number, hall: Hall) {
   const { lamp, pipe, stripe } = trim[hall];
   R(g, 0, -84, SIDE, h + 96, "#16182a");
@@ -176,7 +109,7 @@ export function factoryFloor(w: number, h: number, hall: Hall, seed: number) {
     mid = width / 2;
   deck(g, width, height, hall, rng(seed));
   skyline(g, width, hall, seed);
-  gantry(g, width, hall);
+  const { overhead, sunlight } = gantry(g, width, hall);
   for (const s of [-1, 1]) {
     g.save();
     g.translate(s === 1 ? width : 0, 0);
@@ -194,5 +127,5 @@ export function factoryFloor(w: number, h: number, hall: Hall, seed: number) {
   }
   hazard(g, mid - 16, height + 20, 4);
   for (let i = 0; i < 6; i++) R(g, mid - 6 + i, height - 28 + i, 12 - i * 2, 1, CREAM);
-  return c;
+  return { floor: c, overhead, sunlight };
 }

@@ -21,7 +21,7 @@ test("each commission changes the hall without changing the saved design", () =>
     expect(F.designMark(plan)).toBe(mark);
     return factoryHall(open.tier);
   });
-  expect(halls).toEqual(["signal", "launch", "foundry", "assembly", "assembly"]);
+  expect(halls).toEqual(["brick", "brass", "riveted", "glass", "glass"]);
 });
 
 test("the live view waits for supplies and power, follows a half clock and shows the actual exit stock", () => {
@@ -41,6 +41,8 @@ test("the live view waits for supplies and power, follows a half clock and shows
     for (const n of y.boxes.get(a)?.pace?.ins ?? []) for (let j = 0; j < 20; j++) F.put(y.holders, row, n);
   }
   dark.elapsed(y, 100);
+  expect(dark.state(y)).toBe("unpowered");
+  expect(live.state(y)).toBe("working");
   for (let n = 0; n < 40; n++) {
     F.stepTo(y, y.tick + 1);
     expect(live.elapsed(y, 60)).toBe(30);
