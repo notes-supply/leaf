@@ -125,6 +125,20 @@ function mixKept(y: Yard, mix: (v: number) => void): void {
       mix(-11);
       for (let k = 0; k < clocks.length; k++) mix(clocks[k] ?? 0);
     }
+    // Its boxes' designs, where it keeps a box (`designs.ts`).
+    const boxes = b?.boxes;
+    if (boxes && boxes.length > 0) {
+      mix(-14);
+      mix(boxes.length);
+      for (let k = 0; k < boxes.length; k++) {
+        const o = boxes[k];
+        if (!o) continue;
+        mix(o.x);
+        mix(o.y);
+        mixNum(mix, o.design);
+        mixNum(mix, o.mark);
+      }
+    }
   }
   // The player's designs, only where they have ever kept one, so a player with none checks as before (`designs.ts`).
   if (y.designsMade > 0) {

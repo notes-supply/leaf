@@ -95,13 +95,11 @@ describe("a box", () => {
     expect(F.refusal(y, F.BOX, 25, 15, Infinity, 0, { design: 9 })).toBe("There is no such design");
   });
 
-  test("stands only once tier 6's commission is finished, and is kept in no blueprint", () => {
+  test("stands only once tier 6's commission is finished", () => {
     const early = designYard(6);
     expect(F.refusal(early, F.BOX, 25, 15, Infinity, 0, { design: 1 })).toBe(
       "Boxes open once tier 6's commission is finished",
     );
-    const { y } = boxed();
-    expect(F.saveBlueprint(y, 0, [F.at(y, 36, 15)])).toBe(F.BOX_NOT_KEPT);
   });
 
   test("reads back as it was, as version 32: its design, how far through its window, what it made and holds", () => {

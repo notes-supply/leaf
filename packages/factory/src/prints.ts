@@ -6,7 +6,7 @@
 import { fromBase64, Reader, toBase64, Writer } from "./bytes.ts";
 import { packWays, type Piece, piecesOf } from "./pieces.ts";
 import { NONE } from "./tables.ts";
-import type { Print } from "./yard.ts";
+import type { Print, PrintBox } from "./yard.ts";
 
 const isRec = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 
@@ -75,6 +75,8 @@ export interface KeptBlueprint {
   readonly pieces: KeptPrint | null;
   readonly whole: boolean;
   readonly site?: number;
+  /** Its boxes, each by its tile, with its design's number and mark, as kept: before they are vouched for. */
+  readonly boxes?: readonly PrintBox[];
 }
 
 /** A kept blueprint's pieces read back from their bytes (`wide`: x and y two bytes each), or null for bytes that are not pieces. */
@@ -126,11 +128,13 @@ const PLANS = new WeakMap<Uint16Array, { readonly whole: string; readonly wide?:
  * where a piece of it stands past the 256th column or row, `{ whole, wide: true }` with every x and y
  * in two bytes; a plan of an outpost with its `site`. A plan any Leaf before could keep is kept as it kept it.
  */
-export function keptPrint(b: Print): string | { readonly whole: string; readonly wide?: true; readonly site?: number } {
+export function keptPrint(b: Print): string | Readonly<Record<string, unknown>> {
+  const boxes = b.boxes && b.boxes.length > 0 ? { boxes: b.boxes.map((o) => [o.x, o.y, o.design, o.mark]) } : null;
   if (!b.whole) {
     const text = KEPT.get(b.pieces) ?? toBase64(packPrint(b.pieces, false, b.clocks));
     KEPT.set(b.pieces, text);
-    return text;
+    // A blueprint with a box keeps each box's design beside its pieces (`designs.ts`).
+    return boxes ? { print: text, ...boxes } : text;
   }
   let plan = PLANS.get(b.pieces);
   if (plan === undefined) {
@@ -138,12 +142,14 @@ export function keptPrint(b: Print): string | { readonly whole: string; readonly
     plan = { whole: toBase64(packPrint(b.pieces, wide, b.clocks)), ...(wide ? { wide: true as const } : {}) };
     PLANS.set(b.pieces, plan);
   }
-  return b.site === undefined ? plan : { ...plan, site: b.site };
+  const sited = b.site === undefined ? plan : { ...plan, site: b.site };
+  return boxes ? { ...sited, ...boxes } : sited;
 }
 /** A blueprint as kept read back (`keptPrint`): a plan of the whole yard is `{ whole }` or `{ whole, wide }`, any other its text alone. */
 export function keptBlueprint(v: unknown): KeptBlueprint {
   const all = isRec(v) && typeof v.whole === "string";
-  const text = all ? v.whole : v;
+  const text = all ? v.whole : isRec(v) && typeof v.print === "string" ? v.print : v;
+  const boxes = isRec(v) ? boxesOf(v.boxes) : [];
   const wide = all && v.wide === true;
   // A plan of an outpost's names its site (`OUTPOSTS`).
   const site = all && typeof v.site === "number" && Number.isInteger(v.site) && v.site >= 0 ? v.site : undefined;
@@ -151,5 +157,17 @@ export function keptBlueprint(v: unknown): KeptBlueprint {
     pieces: typeof text === "string" ? unpackPrint(fromBase64(text), wide) : null,
     whole: all,
     ...(site === undefined ? {} : { site }),
+    ...(boxes.length > 0 ? { boxes } : {}),
   };
+}
+
+/** A blueprint's boxes as kept, each that is one: its tile, its design's number and its mark, whole numbers. */
+function boxesOf(v: unknown): PrintBox[] {
+  const whole = (n: unknown, most: number): n is number =>
+    typeof n === "number" && Number.isInteger(n) && n >= 0 && n <= most;
+  return (Array.isArray(v) ? v : []).flatMap((b): PrintBox[] =>
+    Array.isArray(b) && whole(b[0], 0xffff) && whole(b[1], 0xffff) && whole(b[2], 1e9) && whole(b[3], 0xffffffff)
+      ? [{ x: b[0], y: b[1], design: b[2], mark: b[3] }]
+      : [],
+  );
 }

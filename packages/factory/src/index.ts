@@ -9,7 +9,17 @@ export { fromBase64, spanByte, spanOfByte, toBase64 } from "./bytes.ts";
 export { type KeptPiece } from "./cells.ts";
 export * from "./burns.ts";
 export { check } from "./check.ts";
-export { blueprintCode, cleanCode, CODE_MOST, CODE_PREFIX, codePieces, codeRefusal, packedCode } from "./code.ts";
+export {
+  blueprintCode,
+  BOXED_PREFIX,
+  cleanCode,
+  CODE_MOST,
+  CODE_PREFIX,
+  codePieces,
+  codePrint,
+  codeRefusal,
+  packedCode,
+} from "./code.ts";
 export * from "./clock.ts";
 export * from "./clocks.ts";
 export { dealOrder, isShares, packShares, SHARE_MOST, type Shares, sharesAt, spills, wayShare } from "./shares.ts";
@@ -48,6 +58,7 @@ export {
   CLOCKED,
   BOXES,
   DESIGNS,
+  PRINT_BOXES,
   QUEUED,
   SHARES_KEPT,
   TOWN_BUILT,

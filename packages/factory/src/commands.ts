@@ -49,7 +49,7 @@ import {
 import { DESIGN_ID_MOST, STAND_MOST } from "./content/machines.ts";
 import { CRATE_COMMANDS, type CrateCarries } from "./crates.ts";
 import { DESIGN_COMMANDS, type DesignCarries } from "./designcommands.ts";
-import { freshen } from "./designs.ts";
+import { freshen, printPieces } from "./designs.ts";
 import { type Did, done, doneUnless, payIn, priced, refunded, spent, type Turned } from "./did.ts";
 import {
   type At,
@@ -97,7 +97,7 @@ import {
   unstudy,
 } from "./orders.ts";
 import { yardAt } from "./outposts.ts";
-import { blueprintAt, clear, copyOf, move, type Piece, stand } from "./pieces.ts";
+import { clear, copyOf, move, type Piece, placed, stand } from "./pieces.ts";
 import { PRINT_COMMANDS, type PrintCarries } from "./printcommands.ts";
 import { type Raise, raiseWire, upgradeAs } from "./raised.ts";
 import { RAISE_TRACK, type TrackCarries } from "./raisetrack.ts";
@@ -346,14 +346,17 @@ export const COMMANDS: { readonly [D in Name]: Spec<D> } = {
     act: (y, a, coins, no) => {
       const print = y.blueprints[a.slot];
       // A plan of the whole yard goes back where it was taken, however it is aimed, and makes the yard its layout.
-      if (print?.whole) {
+      if (!print) return no("There is no blueprint there");
+      // Each box in it does the player's design its mark names, measured under these rules first (`designs.ts`).
+      const kept = printPieces(y, print);
+      if (typeof kept === "string") return no(kept);
+      freshenBoxes(y, kept);
+      if (print.whole) {
         if ((print.site ?? null) !== y.site) return no("That plan is of another of your yards");
-        const did = placeYard(y, print, coins);
+        const did = placeYard(y, print, coins, kept);
         return did.ok ? done(priced(y, did.cost, REASON.build, REASON.remove)) : no(did.why);
       }
-      const pieces = blueprintAt(y, a.slot, a.turns, a.x, a.y);
-      if (!pieces) return no("There is no blueprint there");
-      const did = stand(y, pieces, coins);
+      const did = stand(y, placed(kept, a.turns, a.x, a.y), coins);
       return did.ok ? done(priced(y, did.cost, REASON.build)) : no(did.why);
     },
   },

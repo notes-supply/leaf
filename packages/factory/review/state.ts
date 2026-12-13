@@ -92,7 +92,19 @@ const order = (o: F.Standing): unknown => [
 const print = (y: F.Yard, b: F.Print): unknown => {
   // A plan of an outpost's whole yard is of that outpost's land.
   const { origin } = (F.yardAt(y, b.site) ?? y).land;
-  return [...(b.site === undefined ? [] : [b.site]), b.whole, printPieces(b, origin)];
+  // A box's design beside its tile, where it keeps a box (`designs.ts`).
+  const boxes = (b.boxes ?? []).map((o) => [
+    b.whole ? o.x - origin[0] : o.x,
+    b.whole ? o.y - origin[1] : o.y,
+    o.design,
+    o.mark,
+  ]);
+  return [
+    ...(b.site === undefined ? [] : [b.site]),
+    b.whole,
+    printPieces(b, origin),
+    ...(boxes.length > 0 ? [boxes] : []),
+  ];
 };
 const printPieces = (b: F.Print, origin: readonly [number, number]): unknown =>
   F.piecesOf(b.pieces).map((p) => [

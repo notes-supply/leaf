@@ -9,11 +9,12 @@
  */
 import { isCode, pasteBlueprint } from "./code.ts";
 import type { Spec } from "./commands.ts";
+import { printedBoxes } from "./designs.ts";
 import { done, doneUnless } from "./did.ts";
 import { tilesOnWire } from "./fields.ts";
-import { deleteBlueprint, saveBlueprint } from "./pieces.ts";
+import { deleteBlueprint, type Piece, piecesAt, placed, saveBlueprint } from "./pieces.ts";
 import { cleanName, nameOnto, namePrint } from "./printname.ts";
-import { saveYard } from "./whole.ts";
+import { everyTile, saveYard } from "./whole.ts";
 import type { Yard } from "./yard.ts";
 
 /** What each of them carries, by its name. */
@@ -40,6 +41,13 @@ function nameOf(v: Record<string, unknown>): { readonly name?: string } | null {
 /** A name as the wire carries it: none, nothing. */
 const nameOnWire = (a: { readonly name?: string }): { name?: string } => (a.name === undefined ? {} : { name: a.name });
 
+/** A blueprint just kept in a place with the boxes among the pieces it was kept from, each with its design's number and mark (`designs.ts`). */
+function boxesKept(y: Yard, slot: number, pieces: readonly Piece[]): void {
+  const print = y.blueprints[slot];
+  const boxes = printedBoxes(y, pieces);
+  if (print && boxes) y.blueprints[slot] = { ...print, boxes };
+}
+
 /** Kept, then named as asked: a blueprint saved with no name is called by its place, and says nothing of it. */
 const keptThen = (y: Yard, slot: number, name: string | undefined) => (): void => {
   if (name !== undefined) nameOnto(y, slot, name);
@@ -55,7 +63,11 @@ export const PRINT_COMMANDS: { readonly [D in keyof PrintCarries]: Spec<D> } = {
       return f.tiles && f.slot !== null && name ? { do: "saveBlueprint", slot: f.slot, tiles: f.tiles, ...name } : null;
     },
     write: (a) => ({ slot: a.slot, tiles: tilesOnWire(a.tiles), ...nameOnWire(a) }),
-    act: (y, a, _coins, no) => doneUnless(saveBlueprint(y, a.slot, a.tiles), no, keptThen(y, a.slot, a.name)),
+    act: (y, a, _coins, no) =>
+      doneUnless(saveBlueprint(y, a.slot, a.tiles), no, () => {
+        boxesKept(y, a.slot, placed(piecesAt(y, a.tiles), 0, 0, 0));
+        keptThen(y, a.slot, a.name)();
+      }),
   },
   saveYard: {
     refused: "cannot_save_blueprint",
@@ -65,7 +77,11 @@ export const PRINT_COMMANDS: { readonly [D in keyof PrintCarries]: Spec<D> } = {
       return f.slot !== null && name ? { do: "saveYard", slot: f.slot, ...name } : null;
     },
     write: (a) => ({ slot: a.slot, ...nameOnWire(a) }),
-    act: (y, a, _coins, no) => doneUnless(saveYard(y, a.slot), no, keptThen(y, a.slot, a.name)),
+    act: (y, a, _coins, no) =>
+      doneUnless(saveYard(y, a.slot), no, () => {
+        boxesKept(y, a.slot, piecesAt(y, everyTile(y)));
+        keptThen(y, a.slot, a.name)();
+      }),
   },
   pasteBlueprint: {
     refused: "cannot_paste_blueprint",

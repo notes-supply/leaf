@@ -16,26 +16,30 @@ import { whole as said } from "@sequoia-leaf/core";
 
 import { at, clearCarrier, costOf, remove, type Spent, worthAt } from "./build.ts";
 import { type Clock, clockAt, hasClock, placeClocks, sameClock } from "./clocks.ts";
-import {
-  BOX_NOT_KEPT,
-  type Piece,
-  pieceRefusal,
-  piecesAt,
-  piecesOf,
-  printOf,
-  refusals,
-  stand,
-  tilesOf,
-} from "./pieces.ts";
+import { type Piece, pieceRefusal, piecesAt, piecesOf, printOf, refusals, stand, tilesOf } from "./pieces.ts";
 import { pieceOf } from "./sizes.ts";
-import { BOX, locked, NONE, SPAN_MOST } from "./tables.ts";
+import { locked, NONE, SPAN_MOST } from "./tables.ts";
 import { holderOf, type Print, type Yard } from "./yard.ts";
 
 /** Every tile of a yard's land. */
-const everyTile = (y: Yard): number[] => Array.from({ length: y.kind.length }, (_, i) => i);
+export const everyTile = (y: Yard): number[] => Array.from({ length: y.kind.length }, (_, i) => i);
 
 /** The parts a piece is told apart by: where and how it stands, and everything a blueprint keeps of it. */
-const PARTS = ["kind", "x", "y", "dir", "span", "recipe", "open", "tint", "shut", "first", "ins", "grade"] as const;
+const PARTS = [
+  "kind",
+  "x",
+  "y",
+  "dir",
+  "span",
+  "recipe",
+  "open",
+  "tint",
+  "shut",
+  "first",
+  "ins",
+  "grade",
+  "design",
+] as const;
 /** Whether two pieces are the same as a blueprint keeps them (each part as `keptOf` has it, so a default is none). */
 const same = (a: Piece, b: Piece): boolean => PARTS.every((part) => a[part] === b[part]);
 
@@ -56,9 +60,15 @@ export interface YardPlan {
   readonly price: number;
 }
 
-/** What putting a plan of the whole yard back would do: what is taken up, what is stood, why any of it cannot be, and the net price. */
-export function yardPlan(y: Yard, print: Print): YardPlan {
-  const plan = piecesOf(print.pieces, print.clocks);
+/**
+ * What putting a plan of the whole yard back would do: what is taken up, what is stood, why any of it cannot be, and the
+ * net price; its pieces as given, each box doing the player's design (`printPieces`), or as it keeps them.
+ */
+export function yardPlan(
+  y: Yard,
+  print: Print,
+  plan: readonly Piece[] = piecesOf(print.pieces, print.clocks),
+): YardPlan {
   const now = piecesAt(y, everyTile(y));
   const standing = new Map(now.map((p) => [at(y, p.x, p.y), p]));
   const stays = new Map<number, Clock | null>();
@@ -80,7 +90,7 @@ export function yardPlan(y: Yard, print: Print): YardPlan {
     if (y.free[i] === 1) spare[p.kind] = (spare[p.kind] ?? 0) + 1;
   }
   for (const p of stood) {
-    price += costOf(y, p.kind, p.grade, spare, p.span);
+    price += costOf(y, p.kind, p.grade, spare, p.span, p.design);
     if ((spare[p.kind] ?? 0) > 0) spare[p.kind] = (spare[p.kind] ?? 0) - 1;
   }
   const clocks = plan.flatMap((p) => (hasClock(p.kind) ? [[at(y, p.x, p.y), p.clock ?? null] as const] : []));
@@ -110,8 +120,8 @@ export function yardRefusal(y: Yard, plan: YardPlan, coins: number): string | nu
 }
 
 /** Puts a plan of the whole yard back with `coins` to spend, all of it or none, and says what it cost: below nothing, what it gave back. */
-export function placeYard(y: Yard, print: Print, coins: number): Spent {
-  const plan = yardPlan(y, print);
+export function placeYard(y: Yard, print: Print, coins: number, pieces?: readonly Piece[]): Spent {
+  const plan = yardPlan(y, print, pieces);
   const why = yardRefusal(y, plan, coins);
   if (why !== null) return { ok: false, why };
   // Everything that can refuse has been asked: what is taken up leaves its tiles bare for what is stood.
@@ -130,7 +140,6 @@ export function saveYard(y: Yard, slot: number): string | null {
     locked(y.open, { use: "whole" }) ??
     locked(y.open, { blueprint: slot }) ??
     (pieces.length === 0 ? "There is nothing here to save" : null) ??
-    (pieces.some((p) => p.kind === BOX) ? BOX_NOT_KEPT : null) ??
     pieces.map((p) => pieceRefusal(y.open, p)).find((r) => r !== null) ??
     null;
   // A plan of an outpost names it: its tiles are its land's (`outposts.ts`).

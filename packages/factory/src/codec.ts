@@ -76,7 +76,7 @@ import {
 } from "./named.ts";
 import { emptyYard } from "./newyard.ts";
 import { arrivalOf, fillBoard, goalsOnto } from "./orders.ts";
-import { keptOf, type Piece, placed, printOf, unpackWays } from "./pieces.ts";
+import { boxOf, keptOf, type Piece, placed, printOf, unpackWays } from "./pieces.ts";
 import { keptNames as keptPrintNames, namesOnto } from "./printname.ts";
 import { type KeptBlueprint, keptBlueprint, keptPrint } from "./prints.ts";
 import { retiredOf, toldKept } from "./retired.ts";
@@ -260,9 +260,21 @@ export const DESIGNS = 31;
  * Leaf's. Every other state is kept as before. The newest version this Leaf writes and reads.
  */
 export const BOXES = 32;
+/**
+ * 33: a player with a blueprint or plan that keeps a box (`designs.ts`), kept as version 32 keeps a state, the
+ * blueprint with each box's design beside its pieces. A Leaf of version 32 would read the blueprint as no blueprint;
+ * it leaves this state as a newer Leaf's. Every other state is kept as before. The newest version this Leaf writes and reads.
+ */
+export const PRINT_BOXES = 33;
 /** Whether a state is kept as version 27 keeps one: its stores of power in thousandths (`CLOCKED`, `TOWN_BUILT`, `SHARES_KEPT`). */
 const inThousandths = (v: unknown): boolean =>
-  v === CLOCKED || v === TOWN_BUILT || v === SHARES_KEPT || v === QUEUED || v === DESIGNS || v === BOXES;
+  v === CLOCKED ||
+  v === TOWN_BUILT ||
+  v === SHARES_KEPT ||
+  v === QUEUED ||
+  v === DESIGNS ||
+  v === BOXES ||
+  v === PRINT_BOXES;
 /** The highest grade a Leaf of version 12 builds: a yard keeping one past it is kept as `FOURTH`. */
 const GRADE_AT_12 = 3;
 /** 10: a kind past 15 kept anywhere. It still reads; nothing keeps a yard as it now. */
@@ -323,26 +335,29 @@ export interface Keep {
  */
 export function encode(y: Yard, keep: Keep = {}): string {
   const pieces = keptPieces(y);
-  const boxed = y.boxes.size > 0 || y.outposts.some((o) => o.boxes.size > 0);
+  const printed = y.blueprints.some((b) => (b?.boxes?.length ?? 0) > 0);
+  const boxed = printed || y.boxes.size > 0 || y.outposts.some((o) => o.boxes.size > 0);
   const designed = boxed || y.designsMade > 0;
   const queued = designed || keepsQueue(y) || y.outposts.some(keepsQueue);
   const shared = queued || needsShares(y);
   const built = y.built.length > 0;
   const clocked = shared || built || needsClocks(y);
   const rec = record(y, keep, pieces, clocked);
-  const v = boxed
-    ? BOXES
-    : designed
-      ? DESIGNS
-      : queued
-        ? QUEUED
-        : shared
-          ? SHARES_KEPT
-          : built
-            ? TOWN_BUILT
-            : clocked
-              ? CLOCKED
-              : versionFor(y, rec, pieces);
+  const v = printed
+    ? PRINT_BOXES
+    : boxed
+      ? BOXES
+      : designed
+        ? DESIGNS
+        : queued
+          ? QUEUED
+          : shared
+            ? SHARES_KEPT
+            : built
+              ? TOWN_BUILT
+              : clocked
+                ? CLOCKED
+                : versionFor(y, rec, pieces);
   return JSON.stringify({ v, ...rec });
 }
 
@@ -571,6 +586,7 @@ function firstPiece(v: unknown): KeptPiece | null {
 
 /** The versions this one reads as its own. */
 const READS: ReadonlySet<unknown> = new Set([
+  PRINT_BOXES,
   BOXES,
   DESIGNS,
   QUEUED,
@@ -708,7 +724,19 @@ function blueprint(
   }
   if (pieces.length === 0) return null;
   const all = print.whole;
-  return { ...printOf(all ? pieces : placed(pieces, 0, 0, 0), all), ...planSite(print) };
+  // Its boxes on the tiles its pieces are kept on: a plan's shifted as they are, a blueprint's from the corner of its box.
+  const corner = all ? { x: 0, y: 0 } : boxOf(pieces);
+  const boxes = (print.boxes ?? []).map((b) => ({
+    x: b.x + sx - corner.x,
+    y: b.y + sy - corner.y,
+    design: b.design,
+    mark: b.mark,
+  }));
+  return {
+    ...printOf(all ? pieces : placed(pieces, 0, 0, 0), all),
+    ...planSite(print),
+    ...(boxes.length > 0 ? { boxes } : {}),
+  };
 }
 
 function keptAway(v: unknown): Away | null {
