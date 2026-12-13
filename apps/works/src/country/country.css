@@ -531,8 +531,9 @@ body.at-post .c-status .c-said {
   height: auto !important;
 }
 @media (max-width: 760px) {
+  /* Leave both rows of stamp names in view below the two rows of 44px buttons. */
   .c-dock:has(.c-album) {
-    max-height: 60%;
+    max-height: 63%;
   }
   .c-post:has(.c-album) {
     gap: var(--k-row-gap);
