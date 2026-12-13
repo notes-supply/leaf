@@ -1,5 +1,6 @@
 import { PURSE_HEADER } from "@sequoia-leaf/core";
-import { outpostPrice } from "@sequoia-leaf/factory";
+import type { PlayerId } from "@sequoia-leaf/core";
+import { OUTPOST_TIERS, outpostPrice } from "@sequoia-leaf/factory";
 import { Clock, Effect, Metric } from "effect";
 import { HttpServerRequest } from "effect/http";
 import { HttpApiBuilder, HttpApiSchema } from "effect/http-api";
@@ -11,7 +12,7 @@ import { ClaimRefused, Invalid, OutpostRefused, SlowDown, StateUnreadable, World
 import { AppConfig } from "../../config.ts";
 import { PlayerNames } from "../../game/names.ts";
 import { namesShown } from "../../game/titles.ts";
-import { worldClaims, worldGiveUps, worldRides } from "../../metrics.ts";
+import { worldClaims, worldGiveUps, worldOutpostTakes, worldRides } from "../../metrics.ts";
 import { Coins } from "../../play/coins.ts";
 import { GAMES } from "../../play/games.ts";
 import { Play } from "../../play/service.ts";
@@ -22,6 +23,7 @@ import { founderGift, founderTold } from "../../world/founders.ts";
 import { WorldGrowth } from "../../world/growth.ts";
 import { landRefund, landRefundTold } from "../../world/land-refund.ts";
 import { TownOrders } from "../../world/orders.ts";
+import { type OutpostDone, outposts } from "../../world/outposts.ts";
 import { WorldRegions } from "../../world/regions.ts";
 import { Relays } from "../../world/relay.ts";
 import { Rides } from "../../world/rides.ts";
@@ -79,6 +81,27 @@ export const GameWorldHandlers = HttpApiBuilder.group(LeafApi, "gameWorld", (han
       yield* Metric.update(worldClaims({ result }), 0);
     const relays = yield* Relays;
     const coins = yield* Coins;
+    const outpost = yield* outposts;
+    /** The caller's outposts, the next one's price (none past the rules' last), and whether takes are open. */
+    const myOutposts = (player: PlayerId) =>
+      Effect.map(claims.outpostsOf(player), (held) => ({
+        outposts: held.map(({ site, since }) => ({ site, since })),
+        price: held.length < OUTPOST_TIERS.length ? outpostPrice(held.length) : null,
+        open: worldOutposts,
+      }));
+    /** A take's or a giving up's answer: the caller's outposts after it, or why not. */
+    const outpostAnswer = (player: PlayerId, done: OutpostDone) => {
+      switch (done.is) {
+        case "done":
+          return myOutposts(player);
+        case "no_such_site":
+          return Effect.fail(new WorldMissing({ code: "no_such_site", message: "The world has no such site" }));
+        case "unreadable":
+          return Effect.fail(new StateUnreadable({ code: "state_unreadable", message: "Your yard does not read" }));
+        case "refused":
+          return Effect.fail(new OutpostRefused({ code: done.code, message: done.why }));
+      }
+    };
     return (
       handlers
         .handle("world", () =>
@@ -89,18 +112,20 @@ export const GameWorldHandlers = HttpApiBuilder.group(LeafApi, "gameWorld", (han
             // A yard of before the world is laid again before its standing is said.
             yield* relays.due(playingOf(identity));
             const all = yield* claims.all;
-            const named = yield* namesShown(all.map((c) => c.playerId));
+            const posts = yield* claims.outposts;
+            const named = yield* namesShown([...new Set([...all, ...posts].map((c) => c.playerId))]);
+            const shown = (c: (typeof all)[number]) => ({
+              site: c.site,
+              player: c.playerId,
+              ...named(c.playerId),
+              rev: c.rev,
+              ...(c.founder ? { founder: true } : {}),
+            });
             const body = {
-              claims: all.map((c) => ({
-                site: c.site,
-                player: c.playerId,
-                ...named(c.playerId),
-                rev: c.rev,
-                ...(c.founder ? { founder: true } : {}),
-              })),
-              outposts: [],
+              claims: all.map(shown),
+              outposts: posts.map(shown),
               mine: all.find((c) => c.playerId === playerId)?.site ?? null,
-              my_outposts: { outposts: [], price: outpostPrice(0), open: worldOutposts },
+              my_outposts: yield* myOutposts(playerId),
               ...(yield* standing(playerId)),
               ...(yield* relays.housed(playerId)),
               // A founder's gift is paid the first time they ask after their yard was laid again, and said till told.
@@ -145,16 +170,33 @@ export const GameWorldHandlers = HttpApiBuilder.group(LeafApi, "gameWorld", (han
             }
           }).pipe(Effect.tapError((e) => counted(worldClaims, e.code))),
         )
-        .handle("takeOutpost", () =>
+        // Shut (`WORLD_OUTPOSTS` off), no new outpost is taken; those held are shown, run and may be given up as ever.
+        .handle("takeOutpost", ({ payload }) =>
           Effect.gen(function* () {
             yield* open;
-            return yield* new OutpostRefused({ code: "outposts_shut", message: "Outposts are not offered yet" });
-          }),
+            if (!worldOutposts)
+              return yield* new OutpostRefused({ code: "outposts_shut", message: "Outposts are not offered yet" });
+            const identity = yield* CurrentIdentity;
+            const now = yield* Clock.currentTimeMillis;
+            yield* names.remember(identity.playerId, identity.username, now);
+            if (!claiming.take(identity.playerId, now, [1]))
+              return yield* new SlowDown({
+                code: "slow_down",
+                message: "Outposts are being taken faster than Leaf makes them",
+              });
+            const done = yield* outpost.take(playingOf(identity), payload.site, payload.price, now);
+            return yield* outpostAnswer(identity.playerId, done);
+          }).pipe(
+            Effect.tapError((e) => counted(worldOutpostTakes, e.code)),
+            Effect.tap(counted(worldOutpostTakes, "held")),
+          ),
         )
-        .handle("giveUpOutpost", () =>
+        .handle("giveUpOutpost", ({ params }) =>
           Effect.gen(function* () {
             yield* open;
-            return yield* new OutpostRefused({ code: "not_yours", message: "You have no outpost there" });
+            const identity = yield* CurrentIdentity;
+            const site = SITE.test(params.site) ? Number(params.site) : -1;
+            return yield* outpostAnswer(identity.playerId, yield* outpost.giveUp(playingOf(identity), site));
           }),
         )
         .handle("yard", ({ params }) =>

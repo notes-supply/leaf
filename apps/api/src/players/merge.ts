@@ -30,7 +30,7 @@ const Count = Schema.Struct({ n: Schema.Int });
  * moves over; where both have one, the one played last stays and the other is kept in save history,
  * for staff to bring back. Coins, counters and time add up; likes, stays, events and the places and
  * answers at the raid's sittings move (`sittings/merge.ts`); the world home site follows the Works yard
- * kept (`moveHome`); items held add up (`moveItems`); a founder stays one (`moveFounder`); a land refund settled stays so (`moveRefund`); `into`'s name and skin stay. The merge is recorded in `merges`. Run it in the transaction that links the
+ * kept (`moveHome`), and its outposts with it (`moveOutposts`); items held add up (`moveItems`); a founder stays one (`moveFounder`); a land refund settled stays so (`moveRefund`); `into`'s name and skin stay. The merge is recorded in `merges`. Run it in the transaction that links the
  * account. A database failure is a defect.
  */
 export const mergeInto = Effect.fnUntraced(function* (
@@ -84,6 +84,7 @@ export const mergeInto = Effect.fnUntraced(function* (
   yield* moveSittings(sql, from, into);
   yield* moveItems(sql, from, into);
   yield* moveHome(sql, from, into, fromPlaced && games["works"] !== "older");
+  yield* moveOutposts(sql, from, into, games["works"] === "moved" || games["works"] === "newer");
   yield* moveFounder(sql, from, into);
   yield* moveRefund(sql, from, into);
   yield* sql`
@@ -143,6 +144,17 @@ const moveHome = (sql: SqlClient.SqlClient, from: PlayerId, into: PlayerId, from
     const [kept, freed] = fromsYard ? [from, into] : [into, from];
     yield* sql`DELETE FROM world_homes WHERE player_id = ${freed} AND EXISTS (SELECT 1 FROM world_homes WHERE player_id = ${kept})`;
     yield* sql`UPDATE world_homes SET player_id = ${into} WHERE player_id = ${from}`;
+  });
+
+/**
+ * Outposts held (`world_outposts`) are the Works yard's that holds them: the yard kept (`moveGames`, `from`'s where
+ * `fromsYard`) keeps its gates, held by `into` from now on; the other's are freed with it, for that yard is kept only in
+ * save history.
+ */
+const moveOutposts = (sql: SqlClient.SqlClient, from: PlayerId, into: PlayerId, fromsYard: boolean) =>
+  Effect.gen(function* () {
+    yield* sql`DELETE FROM world_outposts WHERE player_id = ${fromsYard ? into : from}`;
+    yield* sql`UPDATE world_outposts SET player_id = ${into} WHERE player_id = ${from}`;
   });
 
 /**

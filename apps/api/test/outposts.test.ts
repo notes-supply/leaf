@@ -1,0 +1,355 @@
+import { afterEach, describe, expect, it } from "bun:test";
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+
+import { minecraftId, type PlayerId, playerId } from "@sequoia-leaf/core";
+import * as F from "@sequoia-leaf/factory";
+import { give } from "@sequoia-leaf/factory/test/yards.ts";
+import { readWorld } from "@sequoia-leaf/world";
+import { Effect, Schema } from "effect";
+
+import { WorldShown } from "../src/api/schemas.ts";
+import type { Settings } from "../src/config.ts";
+import { Coins } from "../src/play/coins.ts";
+import { mergeInto } from "../src/players/merge.ts";
+import { landsOf } from "../src/world/land.ts";
+import { outposts } from "../src/world/outposts.ts";
+import { fakeBackend, sessionOf, testLeaf } from "./support.ts";
+
+const alice = playerId("10000000-0000-0000-0000-000000000001");
+const bob = playerId("10000000-0000-0000-0000-000000000002");
+const SESSIONS: Record<PlayerId, string> = { [alice]: "alice-token", [bob]: "bob-token" };
+const ORIGIN = "https://leaf.seqwawa.com";
+const T0 = Date.UTC(2026, 11, 13, 12);
+
+const world = readWorld(
+  readFileSync(fileURLToPath(import.meta.resolve("@sequoia-leaf/world/data/world.json")), "utf8"),
+);
+const [one = -1, two = -1] = world.sites.filter((s) => s.kind === "home").map((s) => s.id);
+const [gate = -1, second = -1, third = -1, fourth = -1] = world.sites
+  .filter((s) => s.kind === "outpost")
+  .map((s) => s.id);
+const FIRST = F.outpostPrice(0);
+
+const leaves: { dispose: () => Promise<void> }[] = [];
+afterEach(async () => {
+  await Promise.all(leaves.splice(0).map((l) => l.dispose()));
+});
+
+/** A Leaf with the world open and outposts offered (unless told otherwise), Alice and Bob signed in. */
+function open(config: Partial<Settings> = {}) {
+  const clock = { now: T0 };
+  const { fetcher } = fakeBackend({
+    "alice-token": () => Response.json(sessionOf(alice, "Alice", "CAPTAIN")),
+    "bob-token": () => Response.json(sessionOf(bob, "Bob", "RECRUIT")),
+  });
+  const leaf = testLeaf(clock, fetcher, { worldOpen: true, worldOutposts: true, ...config });
+  const app = leaf.app();
+  leaves.push(leaf, app);
+  const send = (method: string, path: string, player: PlayerId = alice, body?: unknown) =>
+    Promise.resolve(
+      app.request(path, {
+        method,
+        headers: { Cookie: `seq_session=${SESSIONS[player]}`, Origin: ORIGIN, "Content-Type": "application/json" },
+        ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+      }),
+    );
+  const claim = (player: PlayerId, site: number) => send("POST", "/v1/game/world/claim", player, { site });
+  const take = (player: PlayerId, site: number, price = FIRST) =>
+    send("POST", "/v1/game/world/outposts", player, { site, price });
+  const giveUp = (player: PlayerId, site: number) => send("DELETE", `/v1/game/world/outposts/${site}`, player);
+  const seen = async (player: PlayerId = alice) => shown(await (await send("GET", "/v1/game/world", player)).json());
+  // The yard opened as a page opens it: one changed by hand is run on and saved, as the rules keep it.
+  const settle = async (player: PlayerId) =>
+    expect((await send("GET", "/v1/game/play/works", player)).status).toBe(200);
+  return { leaf, send, claim, take, giveUp, seen, settle };
+}
+type Leaf = ReturnType<typeof open>["leaf"];
+
+const shown = Schema.decodeUnknownSync(WorldShown);
+
+/** A response's status and body. */
+async function answer(r: Response | Promise<Response>) {
+  const res = await r;
+  return [res.status, await res.json()] as const;
+}
+
+/** The player's Works yard as stored, read on its lands, with its rev. */
+async function stored(leaf: Leaf, player: PlayerId) {
+  const [row] = await leaf.query(
+    (sql) =>
+      sql<{
+        state: string;
+        rev: number;
+      }>`SELECT state, rev FROM play_state WHERE player_id = ${player} AND game = 'works'`,
+  );
+  if (row === undefined) throw new Error("no yard");
+  const ids = F.landsNamed(row.state);
+  const bodies = await leaf.query(
+    (sql) => sql<{ id: string; body: string }>`SELECT id, body FROM works_lands WHERE ${sql.in("id", ids)}`,
+  );
+  const y = F.decode(row.state, landsOf(row.state, new Map(bodies.map((b) => [b.id, b.body]))));
+  if (y === null) throw new Error("the yard does not read");
+  return { y, rev: row.rev, text: row.state };
+}
+
+/** Changes the player's stored yard by hand, at the next rev, as if the rules had (a test's shortcut to a tier). */
+async function changed(leaf: Leaf, player: PlayerId, change: (y: F.Yard) => void) {
+  const { y } = await stored(leaf, player);
+  change(y);
+  const text = F.encode(y);
+  await leaf.query(
+    (sql) => sql`UPDATE play_state SET state = ${text}, rev = rev + 1 WHERE player_id = ${player} AND game = 'works'`,
+  );
+}
+
+/** The player's yard at `tier`, its tier's commissions done as the rules' own new yard of that tier has them. */
+const atTier = (leaf: Leaf, player: PlayerId, tier: number) =>
+  changed(leaf, player, (y) => {
+    y.done = F.create({ seed: 1, tier }).done;
+    F.reopen(y);
+  });
+
+/** Coins given the player, free, keyed once. */
+const coinsTo = (leaf: Leaf, player: PlayerId, amount: number) =>
+  leaf.run(
+    Coins.use((coins) =>
+      coins.post(player, { amount, reason: "test", game: null, key: `test:${player}:${amount}`, free: true }, T0),
+    ),
+  );
+const purse = (leaf: Leaf, player: PlayerId) => leaf.run(Coins.use((coins) => coins.balance(player)));
+
+/** Everything a take could change: the gates held, the player's coin entries, land records and yard's rev. */
+async function everything(leaf: Leaf) {
+  type Row = Record<string, unknown>;
+  const [outposts, coins, lands, revs] = await Promise.all([
+    leaf.query((sql) => sql<Row>`SELECT site, player_id FROM world_outposts ORDER BY site`),
+    leaf.query((sql) => sql<Row>`SELECT player_id, amount, key FROM coin_entries ORDER BY id`),
+    leaf.query((sql) => sql<{ n: number }>`SELECT count(*) AS n FROM works_lands`),
+    leaf.query((sql) => sql<Row>`SELECT player_id, rev FROM play_state WHERE game = 'works' ORDER BY player_id`),
+  ]);
+  return { outposts, coins, lands: lands[0]?.n ?? 0, revs };
+}
+
+/** A home taken and the yard at `tier` with `coins` more, opened once since. */
+async function ready(o: ReturnType<typeof open>, player: PlayerId, home: number, tier = 7, coins = 1_000_000) {
+  expect((await o.claim(player, home)).status).toBe(200);
+  await atTier(o.leaf, player, tier);
+  await coinsTo(o.leaf, player, coins);
+  await o.settle(player);
+}
+
+describe("an outpost", () => {
+  it("is taken at the price shown: the gate held, its land kept, the yard holding it, its price paid; shown to everyone", async () => {
+    const o = open();
+    const { leaf, take, seen } = o;
+    await ready(o, alice, one);
+    const before = await purse(leaf, alice);
+    const till = Math.floor((await stored(leaf, alice)).y.till / F.MILLI);
+    const lands = (await everything(leaf)).lands;
+    expect(await answer(take(alice, gate))).toEqual([
+      200,
+      { outposts: [{ site: gate, since: T0 }], price: F.outpostPrice(1), open: true },
+    ]);
+    const { y } = await stored(leaf, alice);
+    const post = F.yardAt(y, gate);
+    expect(post?.site).toBe(gate);
+    expect(post?.land.id).toBeDefined();
+    // Its price paid out of the purse and the till together: the till paid in, the price paid out.
+    expect(await purse(leaf, alice)).toBe(before + till - FIRST);
+    expect((await everything(leaf)).lands).toBe(lands + 1);
+    const held = { site: gate, player: alice, name: "Alice", rev: expect.any(Number) };
+    expect((await seen(bob)).outposts).toEqual([held]);
+    expect((await seen(alice)).my_outposts).toEqual({
+      outposts: [{ site: gate, since: T0 }],
+      price: F.outpostPrice(1),
+      open: true,
+    });
+  });
+
+  it("taken again, answers as before and pays nothing more", async () => {
+    const o = open();
+    const { leaf, take } = o;
+    await ready(o, alice, one);
+    const first = await answer(take(alice, gate));
+    const after = await everything(leaf);
+    expect(await answer(take(alice, gate))).toEqual(first);
+    expect(await everything(leaf)).toEqual(after);
+    // Both at once: one take, one answer the same.
+    const o2 = open();
+    const { leaf: leaf2, take: take2 } = o2;
+    await ready(o2, alice, one);
+    const both = await Promise.all([answer(take2(alice, gate)), answer(take2(alice, gate))]);
+    expect(both[0]).toEqual(both[1]);
+    expect((await everything(leaf2)).coins.filter((c) => c["amount"] === -FIRST)).toHaveLength(1);
+  });
+
+  it("at a price that has moved, or short of Coins, or before its tier, is refused and changes nothing", async () => {
+    const o = open();
+    const { leaf, claim, take } = o;
+    expect((await claim(alice, one)).status).toBe(200);
+    // A new yard: tier 6's commission not done.
+    let before = await everything(leaf);
+    expect(await answer(take(alice, gate))).toEqual([409, expect.objectContaining({ code: "not_yet" })]);
+    expect(await everything(leaf)).toEqual(before);
+    // At tier 7 with the welcome Coins only: short.
+    await atTier(leaf, alice, 7);
+    await o.settle(alice);
+    before = await everything(leaf);
+    expect(await answer(take(alice, gate))).toEqual([409, expect.objectContaining({ code: "not_enough_coins" })]);
+    expect(await everything(leaf)).toEqual(before);
+    // With Coins, at a price the page showed before: the price now said.
+    await coinsTo(leaf, alice, 1_000_000);
+    before = await everything(leaf);
+    expect(await answer(take(alice, gate, FIRST - 1))).toEqual([
+      409,
+      { code: "price_moved", message: "The price is now 50,000 Coins" },
+    ]);
+    expect(await everything(leaf)).toEqual(before);
+  });
+
+  it("is refused a fourth time, at the rules' three; and refused on a home site, or with no home", async () => {
+    const o = open();
+    const { leaf, take } = o;
+    expect(await answer(take(alice, gate))).toEqual([409, expect.objectContaining({ code: "no_home" })]);
+    await ready(o, alice, one, 9, 10_000_000);
+    expect((await take(alice, gate, F.outpostPrice(0))).status).toBe(200);
+    expect((await take(alice, second, F.outpostPrice(1))).status).toBe(200);
+    expect(await answer(take(alice, third, F.outpostPrice(2)))).toEqual([
+      200,
+      expect.objectContaining({ price: null }),
+    ]);
+    const before = await everything(leaf);
+    expect(await answer(take(alice, fourth, F.outpostPrice(3)))).toEqual([
+      409,
+      expect.objectContaining({ code: "too_many" }),
+    ]);
+    expect(await answer(take(alice, two))).toEqual([409, expect.objectContaining({ code: "not_outpost" })]);
+    expect(await everything(leaf)).toEqual(before);
+    expect((await stored(leaf, alice)).y.outposts.map((o) => o.site)).toEqual([gate, second, third]);
+  });
+
+  it("raced for by two members at once, goes to exactly one; the other keeps their Coins and yard", async () => {
+    const o = open();
+    const { leaf, take } = o;
+    await ready(o, alice, one);
+    await ready(o, bob, two);
+    const revs = (await everything(leaf)).revs;
+    const answers = await Promise.all([answer(take(alice, gate)), answer(take(bob, gate))]);
+    expect(answers.map(([status]) => status).toSorted((a, b) => a - b)).toEqual([200, 409]);
+    const lost = answers.find(([status]) => status === 409);
+    expect(lost?.[1]).toMatchObject({ code: "taken" });
+    const after = await everything(leaf);
+    expect(after.outposts).toHaveLength(1);
+    const winner = after.outposts[0]?.["player_id"];
+    const loser = winner === alice ? bob : alice;
+    expect(after.coins.filter((c) => c["player_id"] === loser && c["amount"] === -FIRST)).toEqual([]);
+    expect(after.revs.find((r) => r["player_id"] === loser)).toEqual(revs.find((r) => r["player_id"] === loser));
+    expect((await stored(leaf, loser)).y.outposts).toEqual([]);
+  });
+
+  it("taken while its member moves home, ends with the yard and the gates held agreeing", async () => {
+    const o = open();
+    const { leaf, claim, take } = o;
+    await ready(o, alice, one);
+    const [moved, took] = await Promise.all([answer(claim(alice, two)), answer(take(alice, gate))]);
+    expect(took[0]).toBe(200);
+    expect([200, 409]).toContain(moved[0]);
+    const { y } = await stored(leaf, alice);
+    const rows = await leaf.query(
+      (sql) => sql<{ site: number }>`SELECT site FROM world_outposts WHERE player_id = ${alice}`,
+    );
+    expect(y.outposts.map((o) => o.site)).toEqual(rows.map((r) => r.site));
+    expect(y.outposts.map((o) => o.site)).toEqual([gate]);
+  });
+
+  it("is given up only with nothing but its house standing, for no Coins back, its gate free again", async () => {
+    const o = open();
+    const { leaf, take, giveUp, seen } = o;
+    await ready(o, alice, one);
+    expect((await take(alice, gate)).status).toBe(200);
+    expect(await answer(giveUp(bob, gate))).toEqual([409, expect.objectContaining({ code: "not_yours" })]);
+    // A belt on the outpost: not given up.
+    let belt: readonly [number, number] = [0, 0];
+    await changed(leaf, alice, (y) => {
+      const post = F.yardAt(y, gate);
+      if (post === null) throw new Error("no outpost");
+      const [dx, dz] = post.land.depot;
+      for (let r = 2; r < 12; r++)
+        for (const at of [
+          [dx + r, dz],
+          [dx - r, dz],
+          [dx, dz + r],
+          [dx, dz - r],
+        ] as const)
+          if (!("refused" in give(y, { do: "build", kind: "belt", x: at[0], y: at[1], dir: 0, site: gate }))) {
+            belt = at;
+            return;
+          }
+      throw new Error("nowhere to build");
+    });
+    await o.settle(alice);
+    let before = await everything(leaf);
+    expect(await answer(giveUp(alice, gate))).toEqual([409, expect.objectContaining({ code: "not_bare" })]);
+    expect(await everything(leaf)).toEqual(before);
+    // Taken up again: given up, nothing paid back.
+    await changed(leaf, alice, (y) => {
+      if ("refused" in give(y, { do: "remove", x: belt[0], y: belt[1], site: gate })) throw new Error("not removed");
+    });
+    await o.settle(alice);
+    before = await everything(leaf);
+    const coins = await purse(leaf, alice);
+    expect(await answer(giveUp(alice, gate))).toEqual([200, { outposts: [], price: FIRST, open: true }]);
+    expect(await purse(leaf, alice)).toBe(coins);
+    expect((await everything(leaf)).outposts).toEqual([]);
+    expect((await stored(leaf, alice)).y.outposts).toEqual([]);
+    expect((await seen(bob)).outposts).toEqual([]);
+    // Free again: Bob may take it.
+    await ready(o, bob, two);
+    expect((await take(bob, gate)).status).toBe(200);
+  });
+
+  it("goes with the yard kept when two accounts are joined, and is freed with the yard that is not", async () => {
+    const o = open();
+    const { leaf, take } = o;
+    await ready(o, alice, one);
+    expect((await take(alice, gate)).status).toBe(200);
+    // Bob has no yard: Alice's is kept, and with it her gate, Bob's now.
+    await leaf.run(mergeInto(alice, bob, minecraftId("b0b0b0b0-0000-4000-8000-000000000569"), T0 + 1));
+    expect(await leaf.query((sql) => sql`SELECT site, player_id FROM world_outposts`)).toEqual([
+      { site: gate, player_id: bob },
+    ]);
+    // A newer yard of the other's kept instead: the gate goes with the yard left in save history.
+    const o2 = open();
+    const { leaf: other, claim: claim2, take: take2 } = o2;
+    await ready(o2, alice, one);
+    expect((await take2(alice, gate)).status).toBe(200);
+    expect((await claim2(bob, two)).status).toBe(200);
+    await other.query((sql) => sql`UPDATE play_state SET updated_at = ${T0 + 10 ** 9} WHERE player_id = ${bob}`);
+    await other.run(mergeInto(alice, bob, minecraftId("b0b0b0b0-0000-4000-8000-000000000569"), T0 + 1));
+    expect(await other.query((sql) => sql`SELECT site FROM world_outposts`)).toEqual([]);
+  });
+
+  it("is not taken while outposts are shut, but one held is shown and may be given up", async () => {
+    const o = open({ worldOutposts: false });
+    const { leaf, take, giveUp, seen } = o;
+    await ready(o, alice, one);
+    expect(await answer(take(alice, gate))).toEqual([
+      409,
+      { code: "outposts_shut", message: "Outposts are not offered yet" },
+    ]);
+    expect(await leaf.query((sql) => sql`SELECT count(*) AS n FROM world_outposts`)).toEqual([{ n: 0 }]);
+    // One taken by the rules' own path while shut to the page (as one taken before it shut).
+    const done = await leaf.run(
+      Effect.flatMap(outposts, (o) => o.take({ playerId: alice, guest: false }, gate, FIRST, T0)),
+    );
+    expect(done).toEqual({ is: "done" });
+    expect((await seen(bob)).outposts).toEqual([expect.objectContaining({ site: gate, player: alice })]);
+    expect((await seen(alice)).my_outposts).toEqual({
+      outposts: [{ site: gate, since: T0 }],
+      price: F.outpostPrice(1),
+      open: false,
+    });
+    expect((await giveUp(alice, gate)).status).toBe(200);
+  });
+});

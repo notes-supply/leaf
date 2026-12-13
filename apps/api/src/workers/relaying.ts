@@ -55,7 +55,27 @@ export const Laid = Schema.Struct({
   took: Schema.Number,
 });
 
-export class Relaying extends RpcGroup.make(Rpc.make("Lay", { payload: Laying, success: Laid })) {}
+/** An outpost gate's land to make (`outpostLand`): its site as `homes`' one, its town's kind of land, and its share. */
+export const OutpostLaying = Schema.Struct({
+  regions: Schema.Array(RegionSent),
+  homes: Schema.Array(HomeSent),
+  kind: Schema.Literals(["hills", "harbour", "wood-edge", "crossing", "open"]),
+  share: Schema.Number,
+});
+
+export const OutpostLaid = Schema.Struct({
+  laid: Schema.Union([
+    Schema.Struct({ record: Schema.Struct({ id: Schema.String, body: Schema.String }) }),
+    Schema.Struct({ refused: Schema.Literals(["no_room", "not_laid"]), why: Schema.String }),
+  ]),
+  busy: Schema.Number,
+  took: Schema.Number,
+});
+
+export class Relaying extends RpcGroup.make(
+  Rpc.make("Lay", { payload: Laying, success: Laid }),
+  Rpc.make("Outpost", { payload: OutpostLaying, success: OutpostLaid }),
+) {}
 
 /** A yard laid on a home's land (`Laying`) in a worker started for it. */
 export const layInWorker = (laying: typeof Laying.Type) =>
@@ -106,4 +126,24 @@ export const laidInWorker = (laying: typeof Laying.Type) =>
   layInWorker(laying).pipe(
     Effect.catchTag("TimeoutError", () => Effect.succeed(later)),
     Effect.catchCause((cause) => Effect.as(Effect.logError("A yard's land was not made in its worker", cause), later)),
+  );
+
+/**
+ * An outpost gate's land made in a worker started for it, in the land turn a take waits on (`landWorkers`); or, where
+ * the turn did not come or the worker failed, refused for now (`not_laid`): nothing changes, and a failure is logged.
+ */
+export const outpostLandInWorker = (laying: typeof OutpostLaying.Type) =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const client = yield* RpcClient.make(Relaying);
+      return yield* client.Outpost(laying);
+    }),
+  ).pipe(
+    Effect.provide(pool(new URL("./relayer.ts", import.meta.url), "land")),
+    landWorkers.run("take"),
+    Effect.map((made) => made.laid),
+    Effect.catchTag("TimeoutError", () => Effect.succeed(later.laid)),
+    Effect.catchCause((cause) =>
+      Effect.as(Effect.logError("An outpost's land was not made in its worker", cause), later.laid),
+    ),
   );

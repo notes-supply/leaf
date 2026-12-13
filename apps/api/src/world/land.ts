@@ -14,6 +14,7 @@ import {
   holdsOn,
   homeRule,
   landOr,
+  outpostRule,
   ruleNeeds,
   suggestedHome,
   yardNeeds,
@@ -166,6 +167,33 @@ function laidOn(
   pace();
   if ("refused" in placed) return { refused: "not_placed", why: placed.refused };
   return { text: F.encode(placed.yard), record: { id, body }, returned: placed.returned ?? [] };
+}
+
+/** The kinds of town whose outposts have land of their own (`outpostRule`), as the land maker names them. */
+export type OutpostKind = Exclude<Parameters<typeof outpostRule>[0], "metropolis">;
+/**
+ * The kind of land an outpost gate of a town of `kind` has: its town's (`OUTPOST_THINGS`), and for the capital's, open
+ * country's stone and coal (CALLS.md, 12-13).
+ */
+export const outpostKind = (kind: World["towns"][number]["kind"]): OutpostKind => (kind === "capital" ? "open" : kind);
+
+/** An outpost gate's land, made by today's outpost rule (`outpostRule`, its two things `share` times a home's), as a land record; or why not. */
+export function outpostLand(
+  home: Home,
+  kind: OutpostKind,
+  share: number,
+  pace: () => void = still,
+):
+  | { readonly record: { readonly id: string; readonly body: string } }
+  | { readonly refused: "no_room"; readonly why: string } {
+  const rule = outpostRule(kind, share);
+  if (rule === null) return { refused: "no_room", why: "That outpost has no land" };
+  pace();
+  const parts = landOr(worldSiteGround(home.ground, home.site, home.place), rule);
+  pace();
+  if ("refused" in parts) return { refused: "no_room", why: parts.refused };
+  const body = F.landText(parts);
+  return { record: { id: idOf(body), body } };
 }
 
 /** No rest between a land's steps: for the land made where nothing else waits on the thread (tools, tests). */

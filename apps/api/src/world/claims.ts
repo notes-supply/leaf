@@ -26,6 +26,8 @@ export type Standing =
   | { readonly is: "not_held" }
   | { readonly is: "held"; readonly playerId: PlayerId; readonly rev: number; readonly state: string | null };
 const Held = Schema.Struct({ site: Schema.Int });
+/** An outpost the player holds, and since when. */
+const Outpost = Schema.Struct({ site: Schema.Int, since: Schema.Int });
 /** A held site's yard's routes to towns, as its postcard says them (`TownCarts`). */
 const Carted = Schema.Struct({ site: Schema.Int, postcard: Schema.String });
 const CartsOf = Schema.fromJsonString(
@@ -71,6 +73,17 @@ export class WorldClaims extends Context.Service<
      * holds it, `gone` for a player taken into another since (`merges`).
      */
     readonly hold: (player: PlayerId, site: number, now: number) => Effect.Effect<"held" | "taken" | "gone">;
+    /** Every held outpost gate (`world_outposts`), by site, with its holder's Works `rev` and whether they are a founder. */
+    readonly outposts: Effect.Effect<readonly (typeof Claim.Type)[]>;
+    /** The player's outposts, in the order taken, and since when each is held. */
+    readonly outpostsOf: (player: PlayerId) => Effect.Effect<readonly (typeof Outpost.Type)[]>;
+    /**
+     * Holds outpost gate `site` for a player, in the transaction that writes their yard holding it (`world/outposts.ts`):
+     * `taken` where it is held already, `gone` for a player taken into another since (`merges`).
+     */
+    readonly holdOutpost: (player: PlayerId, site: number, now: number) => Effect.Effect<"held" | "taken" | "gone">;
+    /** Frees the player's outpost gate `site`, in the transaction that writes their yard without it: whether they held it. */
+    readonly freeOutpost: (player: PlayerId, site: number) => Effect.Effect<boolean>;
     /** Counts the homes held again (`leaf_world_homes`): after a take, once the transaction that held it is over. */
     readonly recount: Effect.Effect<void>;
   }
@@ -128,6 +141,36 @@ export class WorldClaims extends Context.Service<
           ORDER BY h.site
         `,
       })(undefined).pipe(Effect.orDie);
+      const outposts = SqlSchema.findAll({
+        Request: Schema.Void,
+        Result: Claim,
+        execute: () => sql`
+          SELECT o.site, o.player_id AS playerId, coalesce(s.rev, 0) AS rev, f.player_id IS NOT NULL AS founder
+          FROM world_outposts o LEFT JOIN play_state s ON s.player_id = o.player_id AND s.game = 'works'
+          LEFT JOIN awards f ON f.player_id = o.player_id AND f.id = ${"founder" satisfies AccoladeId}
+          ORDER BY o.site
+        `,
+      })(undefined).pipe(Effect.orDie);
+      const outpostsOf = SqlSchema.findAll({
+        Request: Schema.String,
+        Result: Outpost,
+        execute: (player) =>
+          sql`SELECT site, taken_at AS since FROM world_outposts WHERE player_id = ${player} ORDER BY taken_at, site`,
+      });
+      const holdOutpost = (player: PlayerId, site: number, now: number) =>
+        Effect.gen(function* () {
+          if ((yield* sql`SELECT 1 FROM merges WHERE from_id = ${player}`).length > 0) return "gone" as const;
+          if ((yield* sql`SELECT 1 FROM world_outposts WHERE site = ${site}`).length > 0) return "taken" as const;
+          yield* sql`INSERT INTO world_outposts (site, player_id, taken_at) VALUES (${site}, ${player}, ${now})`;
+          return "held" as const;
+        }).pipe(Effect.orDie);
+      const freeOutpost = (player: PlayerId, site: number) =>
+        sql<{ readonly site: number }>`
+          DELETE FROM world_outposts WHERE site = ${site} AND player_id = ${player} RETURNING site
+        `.pipe(
+          Effect.map((rows) => rows.length > 0),
+          Effect.orDie,
+        );
       const keptOn = SqlSchema.findOneOption({
         Request: Schema.Int,
         Result: Kept,
@@ -159,6 +202,10 @@ export class WorldClaims extends Context.Service<
         }).pipe(sql.withTransaction, Effect.orDie);
       return WorldClaims.of({
         all,
+        outposts,
+        outpostsOf: (player) => Effect.orDie(outpostsOf(player)),
+        holdOutpost,
+        freeOutpost,
         recount,
         // The check and the giving up in one transaction; Leaf runs it in the yard's lane (`Play.inLane`), so no placing
         // comes between them either.
