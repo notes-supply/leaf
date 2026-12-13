@@ -591,6 +591,18 @@ body.at-post .c-status .c-said {
   font: var(--f-ui);
   line-height: 1.05;
 }
+/* The sheet follows the depot in place. A second tap on Signs must miss Take down. */
+.k-info.sheet .k-info-acts:has(> :is(.depot-open-signs, .depot-take-down)) {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.k-info.sheet .depot-open-signs {
+  grid-column: 2;
+}
+.k-info.sheet .depot-take-down {
+  padding-inline: 0;
+  white-space: normal;
+}
 .depot-signs {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(calc(var(--u) * 50), 1fr));

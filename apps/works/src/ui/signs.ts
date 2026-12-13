@@ -50,7 +50,7 @@ export function signCard({ signs, names }: SignPrint, hang: SignHands): Descript
     actions: [
       {
         label: "Take down",
-        look: "wood sm",
+        look: "wood sm depot-take-down",
         off: !hung,
         on: () => {
           if (hung) void hang(null);

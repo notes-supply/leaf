@@ -448,6 +448,26 @@ async function signs(j: Journey): Promise<void> {
   await j.until("letter on the depot", home("Sealed letter"));
   await j.input("key", "Escape");
   await j.until("signs closed", '!document.querySelector(".depot-signs")');
+
+  // On a phone the two sheets share a foot. Another tap on Signs must never take down the letter.
+  for (const [w, h] of [
+    [360, 800],
+    [412, 915],
+  ] as const) {
+    await j.input("size", w, h);
+    await j.until("phone yard", `win.innerWidth === ${w} && win.innerHeight === ${h}`);
+    const depot = await j.point('(({x,y})=>win.worksYardAt(x,y))(win.worksPieces("Depot")[0])');
+    await j.input("tap", depot.x, depot.y);
+    await j.until("depot sheet", centre(button("Signs", ".k-info.sheet button")));
+    await j.picture("depot-" + w);
+    await j.press("Signs", button("Signs", ".k-info.sheet button"));
+    await j.until("letter still on the depot", home("Sealed letter"));
+    await j.picture("sign-rack-" + w);
+    await j.input("key", "Escape");
+    await j.until("shelf closed", '!document.querySelector(".depot-signs")');
+  }
+  await j.input("size", 1920, 1080);
+  await j.until("yard restored", "win.innerWidth === 1920");
 }
 
 async function picker(j: Journey): Promise<void> {
