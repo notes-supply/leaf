@@ -285,18 +285,53 @@ const seconds = (ns: number) => (Number.isFinite(ns) ? ns / 1e9 : 0);
 
 const LOOP_WINDOW = Duration.seconds(15);
 
+// Kubernetes limits the whole cgroup, including the picture renderer. RSS only covers Bun.
+// Outside a v2 container a file may be absent and an unlimited maximum reads "max".
+const container = {
+  current: Metric.gauge("leaf_container_memory_current_bytes", { description: "Memory charged to Leaf's cgroup" }),
+  peak: Metric.gauge("leaf_container_memory_peak_bytes", { description: "Peak charge since this container started" }),
+  limit: Metric.gauge("leaf_container_memory_limit_bytes", { description: "Finite cgroup memory limit" }),
+};
+
+export const containerSample = (root: string) =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const read = (file: string) =>
+      fs.readFileString(`${root}/memory.${file}`).pipe(
+        Effect.map((s) => (/^\d+$/.test(s.trim()) ? Number(s) : undefined)),
+        Effect.orElseSucceed(() => undefined),
+      );
+    const [current, peak, limit] = yield* Effect.all([read("current"), read("peak"), read("max")]);
+    if (current === undefined) return;
+    yield* Metric.update(container.current, current);
+    if (peak !== undefined) yield* Metric.update(container.peak, peak);
+    if (limit !== undefined) yield* Metric.update(container.limit, limit);
+    return { current, peak, limit };
+  });
+
 export const RuntimeMetrics = Layer.effectDiscard(
   Effect.gen(function* () {
     const delay = monitorEventLoopDelay({ resolution: 10 });
     delay.enable();
     yield* Effect.addFinalizer(() => Effect.sync(() => delay.disable()));
+    const sample = containerSample("/sys/fs/cgroup");
+    let windows = 0;
     const read = Effect.gen(function* () {
       yield* Metric.update(loop.p50, seconds(delay.percentile(50)));
       yield* Metric.update(loop.p99, seconds(delay.percentile(99)));
       yield* Metric.update(loop.max, seconds(delay.max));
       delay.reset();
     });
-    yield* Effect.forkScoped(Effect.forever(Effect.andThen(Effect.sleep(LOOP_WINDOW), read)));
+    // Keep the 1, 5 and 10 minute readings together with surge logs, even if a rollout
+    // replaces the pod. No requests, jobs or environment enter these samples.
+    const charge = Effect.gen(function* () {
+      const reading = yield* sample;
+      if (reading && windows++ % 4 === 0)
+        yield* Effect.logInfo("memory_sample").pipe(
+          Effect.annotateLogs({ ...reading, rss: process.memoryUsage.rss(), uptime: Math.floor(process.uptime()) }),
+        );
+    });
+    yield* Effect.forkScoped(Effect.forever(Effect.andThen(charge, Effect.andThen(Effect.sleep(LOOP_WINDOW), read))));
     const started = Date.now() / 1000 - process.uptime();
     yield* readOnAsk(
       [
