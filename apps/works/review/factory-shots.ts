@@ -133,8 +133,8 @@ function planAt(w: number, h: number): Checked[] {
   ];
 }
 
-function hallAt(tier: number, w: number, h: number): Checked[] {
-  const design = tier < 9 ? "gears" : "coils";
+function hallAt(tier: number, w: number, h: number, dark = false): Checked[] {
+  const design = dark ? "dark" : tier < 9 ? "gears" : "coils";
   return [
     ["size", w, h],
     ["wait", 300],
@@ -146,7 +146,7 @@ function hallAt(tier: number, w: number, h: number): Checked[] {
       "String(!!document.querySelector('.workshop canvas') && document.querySelector('.ws-hint')?.innerText.startsWith('Outside'))",
       "true",
     ),
-    ["shot", `hall-${tier}-${w}`],
+    ["shot", `hall-${dark ? "dark" : tier}-${w}`],
     does("document.querySelector('.ws-head button').click()"),
   ];
 }
@@ -154,7 +154,11 @@ const plan: Checked[] =
   what === "sheet"
     ? SHEET
     : what === "halls"
-      ? [ready("factory"), ...[7, 8, 9, 10].flatMap((tier) => hallAt(tier, 1440, 900).concat(hallAt(tier, 360, 800)))]
+      ? [
+          ready("factory"),
+          ...[7, 8, 9, 10].flatMap((tier) => hallAt(tier, 1440, 900).concat(hallAt(tier, 360, 800))),
+          ...hallAt(7, 1440, 900, true),
+        ]
       : [ready("factory"), ...WIDTHS.flatMap(([w, h]) => planAt(w, h))];
 const page = what === "sheet" ? "sheet-page" : "factory";
 const query = what === "sheet" ? "?sheet=factory" : "?designs";
