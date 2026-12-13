@@ -973,9 +973,29 @@ async function headquarters(j: Journey): Promise<void> {
 
 /**
  * Tester's reactor: the reactor's research done, and a reactor holding fuel rods on clear ground of its own plots nearest
- * the depot, with room along its top for a generator. It burns, and runs hot until one is laid.
+ * the depot, with room along its bottom for a generator. It burns, and runs hot until one is laid.
  */
 function reactorBlock(y: F.Yard): void {
+  // The reactor's nine tiles and the generator's six below them, clear of the bar along the top of the view.
+  const [x, z] = reactorGround(y, 3, 5, 1, 1);
+  const built = F.build(y, F.REACTOR, x, z, 0, Infinity);
+  if (!built.ok) throw Error(`No ground for the reactor: ${built.why}`);
+  for (let n = 0; n < 4; n++) F.put(y.holders, F.holderOf(y, F.at(y, x, z)), F.ROD);
+}
+
+/** For a live visit (`steer`): the reactor's research done and a crate of 20 fuel rods by the depot, to build the rest by hand. */
+function liveRods(y: F.Yard): void {
+  const [x, z] = reactorGround(y, 3, 3, 1, 1);
+  const built = F.build(y, F.CRATE, x, z, 0, Infinity);
+  if (!built.ok) throw Error(`No ground for the crate: ${built.why}`);
+  for (let n = 0; n < 20; n++) F.put(y.holders, F.holderOf(y, F.at(y, x, z)), F.ROD);
+}
+
+/**
+ * The reactor's research done, and the tile nearest the depot with clear ground of its own plots `wide` by `high` round
+ * it, from `left` tiles left of it and `up` tiles above.
+ */
+function reactorGround(y: F.Yard, wide: number, high: number, left: number, up: number): [number, number] {
   y.done = [...y.done, F.goal("reactor")];
   F.reopen(y);
   const { w, h, depot } = y.land;
@@ -985,25 +1005,73 @@ function reactorBlock(y: F.Yard): void {
     const mine = x >= 0 && z >= 0 && x < w && z < h && plot !== undefined && y.plots.includes(plot);
     return mine && y.kind[i] === F.NONE && y.land.deposit[i] === F.NONE && y.land.water[i] === 0;
   };
-  // The reactor's nine tiles, the generator's six above them, and a tile round all of it.
   const room = (x: number, z: number): boolean =>
-    Array.from({ length: 5 * 7 }, (_, k) => clear(x - 2 + (k % 5), z - 4 + Math.floor(k / 5))).every(Boolean);
+    Array.from({ length: wide * high }, (_, k) => clear(x - left + (k % wide), z - up + Math.floor(k / wide))).every(
+      Boolean,
+    );
   const near = Array.from({ length: w * h }, (_, i): [number, number] => [i % w, Math.floor(i / w)])
     .filter(([x, z]) => room(x, z))
     .toSorted(
       ([ax, az], [bx, bz]) => Math.hypot(ax - depot[0], az - depot[1]) - Math.hypot(bx - depot[0], bz - depot[1]),
     );
-  const [x, z] = near[0] ?? [-1, -1];
-  const built = F.build(y, F.REACTOR, x, z, 0, Infinity);
-  if (!built.ok) throw Error(`No ground for the reactor: ${built.why}`);
-  for (let n = 0; n < 4; n++) F.put(y.holders, F.holderOf(y, F.at(y, x, z)), F.ROD);
+  return near[0] ?? [-1, -1];
 }
 
-/** A generator laid along the top of the burning reactor takes its heat: its card says the power it makes. */
+/**
+ * A live visit, steered from outside (`LEAF_JOURNEY_LIVE`, a folder): it runs the steps of `1.json`, writes what they
+ * read to `1.done.json`, then waits for `2.json`, and so on, till a step says `quit`. A step is `[kind, ...args]`:
+ * `press` a button by its words; `tile` (x, y of the yard) or `piece` (a kind's name, dx, dy) to tap; `move`, `down`
+ * and `up` at a tile, for a drag; `key`; `wheel` (delta at the middle); `read` an expression of the page (`win`); `picture`; `wait` in ms.
+ * Start it with `LEAF_JOURNEY_LIVE=DIR ./leaf journeys --part reactor --browser chromium`, for ten minutes' play before a piece opens.
+ */
+async function steer(j: Journey, dir: string): Promise<void> {
+  const tileOf = async (x: number, y: number) => j.point(`win.worksYardAt(${x},${y})`);
+  const pieceTile = async (name: string, dx: number, dy: number) => {
+    const p = await j.read(`win.worksPieces(${JSON.stringify(name)})[0]`);
+    if (!isTile(p)) throw Error(`No ${name} in the yard`);
+    return tileOf(p.x + dx, p.y + dy);
+  };
+  for (let n = 1; ; n++) {
+    const path = join(dir, `${n}.json`);
+    let steps: unknown = null;
+    // Read once it is whole: a file being written does not parse yet.
+    while (steps === null) {
+      steps = await Bun.file(path)
+        .json()
+        .catch(() => null);
+      if (steps === null) await Bun.sleep(200);
+    }
+    const read: unknown[] = [];
+    for (const step of Array.isArray(steps) ? steps : []) {
+      const [kind, a, b, c] = Array.isArray(step) ? step : [];
+      console.log(`live ${n}: ${JSON.stringify(step)}`);
+      try {
+        if (kind === "quit") return;
+        if (kind === "press") await j.press(String(a));
+        else if (kind === "tile" || kind === "move" || kind === "down" || kind === "up") {
+          const at = await tileOf(Number(a), Number(b));
+          await j.input(kind === "tile" ? "tap" : kind, at.x, at.y);
+        } else if (kind === "piece") {
+          const at = await pieceTile(String(a), Number(b), Number(c));
+          await j.input("tap", at.x, at.y);
+        } else if (kind === "key") await j.input("key", String(a));
+        else if (kind === "wheel") await j.input("wheel", 960, 540, Number(a));
+        else if (kind === "read") read.push(await j.read(String(a)));
+        else if (kind === "picture") await j.picture(String(a));
+        else if (kind === "wait") await Bun.sleep(Number(a));
+      } catch (error) {
+        read.push(`${String(kind)}: ${String(error)}`);
+      }
+    }
+    await Bun.write(join(dir, `${n}.done.json`), JSON.stringify(read));
+  }
+}
+
+/** A generator laid along the bottom of the burning reactor takes its heat: its card says the power it makes. */
 async function reactor(j: Journey): Promise<void> {
   const r = await j.read('win.worksPieces("Reactor")[0]');
   if (!isTile(r)) throw Error("No reactor in the yard");
-  const at = await j.point(tileAt(r, 0, -3));
+  const at = await j.point(tileAt(r, 0, 2));
   await j.press("Generator");
   await j.input("move", at.x, at.y);
   await Bun.sleep(200);
@@ -1090,6 +1158,8 @@ const visits = {
 export async function visit(j: Journey): Promise<void> {
   const part = process.env.LEAF_JOURNEY_PART;
   await j.rows([["Enter the Works through Town", () => enter(j)]]);
+  const live = process.env.LEAF_JOURNEY_LIVE;
+  if (live) return steer(j, live);
   if (phone && !part && !process.env.LEAF_JOURNEY_HOME) {
     await j.rows([
       ["Build a Mill and set its clock to half speed", () => buildAndClock(j)],
@@ -1127,7 +1197,7 @@ if (import.meta.main) {
   try {
     const yard = TESTER;
     crossing(yard);
-    if (!part || part === "reactor") reactorBlock(yard);
+    if (!part || part === "reactor") (process.env.LEAF_JOURNEY_LIVE ? liveRods : reactorBlock)(yard);
     await stage(base, "works", [{ text: F.encode(yard) }]);
     await placeHome(base, world, yard);
     if (
