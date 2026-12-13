@@ -9,8 +9,8 @@ import { rulesVersions } from "@sequoia-leaf/core/build/rules.ts" with { type: "
 import type { Land } from "./land.ts";
 import type { Yard } from "./yard.ts";
 
-/** The version of the Works' rules this was built with: the one the page and Leaf compare. */
-const RULES = fromMacro("rulesVersions", () => rulesVersions()).works;
+/** The version of the Works' rules this was built with: the one the page and Leaf compare, and a design is measured under (`designs.ts`). */
+export const RULES = fromMacro("rulesVersions", () => rulesVersions()).works;
 
 /** Each land's stamp, worked out once. */
 const STAMPS = new WeakMap<Land, string>();

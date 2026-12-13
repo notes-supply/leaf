@@ -40,5 +40,42 @@ export const FUEL = 8;
 export const STUDY_HOLDS = 20;
 /** The most tiles across and down a blueprint holds. */
 export const BLUEPRINT = { w: 32, h: 24 } as const;
+/**
+ * What a design may be once a tier's commission is finished (`designs.ts`): the most tiles across and
+ * down (either way about), and the most kinds of things it takes in and gives out. The lead, 12-13.
+ */
+export const DESIGN_ROOMS = [
+  { tier: 6, w: 16, h: 12, ins: 3, outs: 1 },
+  { tier: 7, w: 24, h: 18, ins: 6, outs: 2 },
+  { tier: 8, w: 32, h: 24, ins: 9, outs: 3 },
+] as const;
+/**
+ * The kinds a design may hold, by name: those whose whole work is things in, things out and power
+ * drawn. No gatherer, dock, stop, depot, launch pad, maker of power, crate or Study; a kind added
+ * later is kept out until it is named here.
+ */
+export const DESIGN_KINDS = [
+  "belt",
+  "mill",
+  "bench",
+  "workshop",
+  "splitter",
+  "joiner",
+  "tunnel",
+  "pylon",
+  "sorter",
+  "assembler",
+  "breaker",
+  "still",
+  "cracker",
+  "grower",
+  "charger",
+  "airworks",
+  "furnace",
+  "smelter",
+  "unpacker",
+] as const;
+/** How many designs a player keeps at most. */
+export const DESIGNS_MOST = 16;
 /** The most pieces one `stand` command carries: Leaf reads a command of at most 16 KiB. */
 export const STAND_MOST = 160;

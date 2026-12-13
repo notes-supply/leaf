@@ -12,7 +12,7 @@
  * - Beside it, what Leaf may change without a command, and what commands set that ticks never touch:
  *   each yard's land and site, every piece as it is set (its kind, way, span and settings, `setAt`:
  *   not what it holds, how far it is through its work, or where a splitter sends next), the plots owned and cleared, the clearing
- *   begun, the redwoods felled; and for the player, the blueprints and their names, Undo's history, how
+ *   begun, the redwoods felled; and for the player, the blueprints and their names, the designs, Undo's history, how
  *   far back the board draws, the levels of endless research, and each cart route as Leaf set it (its
  *   ends, length, carts and start: `joinDocks`, `buyCart`, a home moved); the same for each outpost.
  *
@@ -65,6 +65,8 @@ export function handOf(y: Yard): string {
     setOf(y),
     y.outposts.map(setOf),
     y.blueprints.map((b) => b && [keptPrint(b), b.name ?? null]),
+    // The designs kept, by number: none is changed in place (`designs.ts`).
+    y.designs.map((d) => d.id),
     y.history.map((e) => [e.id, e.site]),
     y.boardBack,
     [...y.launches.levels],

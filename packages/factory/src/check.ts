@@ -24,6 +24,7 @@
  */
 import { spanByte } from "./bytes.ts";
 import { RETIRED_AT } from "./content/research.ts";
+import type { Design } from "./designs.ts";
 import { fromCorner, tileFromCorner } from "./keptland.ts";
 import type { Land } from "./land.ts";
 import { mixLaunches } from "./launches.ts";
@@ -125,6 +126,13 @@ function mixKept(y: Yard, mix: (v: number) => void): void {
       for (let k = 0; k < clocks.length; k++) mix(clocks[k] ?? 0);
     }
   }
+  // The player's designs, only where they have ever kept one, so a player with none checks as before (`designs.ts`).
+  if (y.designsMade > 0) {
+    mix(-12);
+    mixNum(mix, y.designsMade);
+    mix(y.designs.length);
+    for (let k = 0; k < y.designs.length; k++) mixDesign(mix, y.designs[k]);
+  }
   mix(y.history.length);
   for (const { bytes, site } of y.history) {
     // An outpost's entry says whose it is first; the home's are as they always were.
@@ -134,6 +142,47 @@ function mixKept(y: Yard, mix: (v: number) => void): void {
     }
     mixBytes(bytes, mix);
   }
+}
+
+/** Mixes in a design: its number and box, each piece as it keeps it, where lines crossed it, and what it measured. */
+function mixDesign(mix: (v: number) => void, d: Design | undefined): void {
+  if (!d) return;
+  mix(d.id);
+  mix(d.w);
+  mix(d.h);
+  mix(d.pieces.length);
+  for (let k = 0; k < d.pieces.length; k++) {
+    const p = d.pieces[k];
+    if (!p) continue;
+    mix(p.kind);
+    mix(p.x);
+    mix(p.y);
+    mix(p.dir);
+    mix(p.span);
+    mix(p.recipe ?? -1);
+    mix(p.open === false ? 0 : 1);
+    mix(p.tint ?? 0);
+    mix(p.shut ?? 0);
+    mix(p.first ?? -1);
+    mix(p.ins ?? 0);
+    mixNum(mix, p.shares ?? 0);
+    mix(p.grade ?? 1);
+    mixNum(mix, p.clock?.n ?? 0);
+    mixNum(mix, p.clock?.d ?? 0);
+  }
+  mix(d.edges.length);
+  for (let k = 0; k < d.edges.length; k++) {
+    const e = d.edges[k];
+    if (!e) continue;
+    mix(e.x);
+    mix(e.y);
+    mix(e.dir);
+    mix(e.feeds ? 1 : 0);
+  }
+  mixText(mix, d.made.stamp);
+  mixTally(mix, d.made.ins);
+  mixTally(mix, d.made.outs);
+  mixNum(mix, d.made.draw);
 }
 
 /** Mixes in some text: how long it is, then each of its characters. */

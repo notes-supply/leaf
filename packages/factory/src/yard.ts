@@ -1,3 +1,4 @@
+import type { Design } from "./designs.ts";
 /**
  * The yard as flat data. Everything about a tile is a number in an array indexed by the tile;
  * what only some pieces have lives in side tables with a row for each such piece (`row`): the
@@ -377,6 +378,9 @@ export interface Yard {
   /** Its launches by kind, ever and spent, and its levels of endless research (`launches.ts`): fifteen numbers. */
   readonly launches: Launches;
   blueprints: (Print | null)[];
+  /** The player's designs, in the order they were kept (`designs.ts`); and how many they have ever kept: the next one's number. */
+  designs: Design[];
+  designsMade: number;
   /**
    * The goals done, in the order they were done; the node in hand, or -1; the nodes waiting after it,
    * in the player's order; the research being studied and that waiting after it; and what each goal

@@ -8,6 +8,7 @@ import { describe, expect, test } from "bun:test";
 
 import { type KeptPiece, packKept, unpackCells } from "../src/cells.ts";
 import * as F from "../src/index.ts";
+import { benchDesign } from "./designed.ts";
 import { beforeReach } from "./goals.ts";
 import { bareLand } from "./land.ts";
 import { delivering, flatOut, generated, junctions, must } from "./yards.ts";
@@ -195,7 +196,7 @@ describe("decode refuses whole", () => {
       "",
       "not json",
       "[]",
-      JSON.stringify({ ...rec, v: F.QUEUED + 1 }),
+      JSON.stringify({ ...rec, v: F.DESIGNS + 1 }),
       JSON.stringify({ ...rec, v: 5 }),
       JSON.stringify({ ...rec, cells: undefined }),
       JSON.stringify({ ...rec, cells: "!!!!" }),
@@ -572,6 +573,9 @@ describe("the check", () => {
     // And a town's order, as Leaf tells it.
     const want = F.untally({ pipe: 40 }, 99);
     y.towns = { names: ["Saltby"], ways: [900], orders: [{ n: 2, want, cap: F.capOf(want, 4), last: [] }] };
+    // And a design kept (`designs.ts`).
+    y.designs = [benchDesign()];
+    y.designsMade = 1;
     // And a plot being cleared, given something, and a plot cleared, as a yard past tier 4's commission has them (`and`).
     expect(unmixed(y, and())).toEqual([]);
     expect(

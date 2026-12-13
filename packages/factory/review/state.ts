@@ -107,6 +107,15 @@ const printPieces = (b: F.Print, origin: readonly [number, number]): unknown =>
     [p.open ?? true, p.tint ?? 0, p.shut ?? 0, p.first ?? 0, p.ins ?? 0, p.grade ?? 1],
   ]);
 
+/** A design: its number and box, its pieces as a blueprint's are, where lines crossed it, and what it measures. */
+const design = (d: F.Design): unknown => [
+  [d.id, d.w, d.h],
+  printPieces(F.printOf([...d.pieces], false), [0, 0]),
+  d.pieces.flatMap((p, k) => [...(p.clock ? [[k, p.clock.n, p.clock.d]] : []), ...(p.shares ? [[k, p.shares]] : [])]),
+  d.edges.map((e) => [e.x, e.y, e.dir, e.feeds]),
+  [tallied(d.made.ins), tallied(d.made.outs), d.made.draw],
+];
+
 /** What a stored yard must read as, by part (`material`). */
 export type Material = Readonly<Record<string, unknown>>;
 
@@ -150,6 +159,8 @@ export function material(y: F.Yard): Material {
       kept: y.blueprints.flatMap((b, slot) => (b ? [[slot, print(y, b)]] : [])),
     },
     away: y.away && { seconds: y.away.seconds, coins: y.away.coins, made: tallied(y.away.made) },
+    // A player's designs, only where they have kept one (`designs.ts`): each as it measures under these rules.
+    ...(y.designsMade > 0 ? { designs: { made: y.designsMade, kept: y.designs.map(design) } } : {}),
     pieces,
     // A player's outposts, each its own place by its site (`outposts.ts`): nothing for a yard with none.
     ...(y.outposts.length > 0 ? { outposts: y.outposts.map(outpostMaterial) } : {}),

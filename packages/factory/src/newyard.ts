@@ -28,6 +28,8 @@ export const SHARED = [
   "spare",
   "launches",
   "blueprints",
+  "designs",
+  "designsMade",
   "done",
   "hand",
   "queue",
@@ -100,8 +102,11 @@ export function emptyPlace(land: Land): YardPlace {
   };
 }
 
-/** A yard with nothing on it but the depot, and the starting pieces to hand; every goal below `tier` done, for trying later parts. */
-export function emptyYard(land: Land, tier = 0): Yard {
+/**
+ * A yard with nothing on it but the depot, and the starting pieces to hand; every goal below `tier` done, for trying later
+ * parts. Without `depot`, none stands: a design lifted out to be measured (`designs.ts`).
+ */
+export function emptyYard(land: Land, tier = 0, depot = true): Yard {
   const done = goalsBelow(tier);
   const y: Yard = {
     ...emptyPlace(land),
@@ -116,6 +121,8 @@ export function emptyYard(land: Land, tier = 0): Yard {
     spare: Uint8Array.from(STARTING),
     launches: noLaunches(),
     blueprints: Array.from({ length: BLUEPRINTS_MOST }, () => null),
+    designs: [],
+    designsMade: 0,
     done,
     hand: -1,
     queue: [],
@@ -142,7 +149,7 @@ export function emptyYard(land: Land, tier = 0): Yard {
     built: [],
   };
   const [cx, cy] = land.depot;
-  place(y, cy * land.w + cx, DEPOT, 0);
+  if (depot) place(y, cy * land.w + cx, DEPOT, 0);
   hold(y, nextHand(y.open));
   return y;
 }

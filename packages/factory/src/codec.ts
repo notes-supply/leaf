@@ -31,6 +31,7 @@ import { here } from "./clock.ts";
 import { chargeOf, keptCharge } from "./clocks.ts";
 import { NODES } from "./content/nodes.ts";
 import { tally, untally } from "./counted.ts";
+import { designsRead, keptDesign } from "./designs.ts";
 import { historyOf, keptEntry } from "./history.ts";
 import { boardBackOf, keptBoardBack, keptOrder, standing } from "./keptboard.ts";
 import {
@@ -247,8 +248,15 @@ export const SHARES_KEPT = 29;
  * this state as a newer Leaf's. Every other state is kept as before. The newest version this Leaf writes and reads.
  */
 export const QUEUED = 30;
+/**
+ * 31: a player who has kept a design (`designs.ts`), kept as version 30 keeps a state, with their designs and how many
+ * they have ever kept. A Leaf of version 30 would let them go; it leaves this state as a newer Leaf's. Every other state
+ * is kept as before. The newest version this Leaf writes and reads.
+ */
+export const DESIGNS = 31;
 /** Whether a state is kept as version 27 keeps one: its stores of power in thousandths (`CLOCKED`, `TOWN_BUILT`, `SHARES_KEPT`). */
-const inThousandths = (v: unknown): boolean => v === CLOCKED || v === TOWN_BUILT || v === SHARES_KEPT || v === QUEUED;
+const inThousandths = (v: unknown): boolean =>
+  v === CLOCKED || v === TOWN_BUILT || v === SHARES_KEPT || v === QUEUED || v === DESIGNS;
 /** The highest grade a Leaf of version 12 builds: a yard keeping one past it is kept as `FOURTH`. */
 const GRADE_AT_12 = 3;
 /** 10: a kind past 15 kept anywhere. It still reads; nothing keeps a yard as it now. */
@@ -309,20 +317,23 @@ export interface Keep {
  */
 export function encode(y: Yard, keep: Keep = {}): string {
   const pieces = keptPieces(y);
-  const queued = keepsQueue(y) || y.outposts.some(keepsQueue);
+  const designed = y.designsMade > 0;
+  const queued = designed || keepsQueue(y) || y.outposts.some(keepsQueue);
   const shared = queued || needsShares(y);
   const built = y.built.length > 0;
   const clocked = shared || built || needsClocks(y);
   const rec = record(y, keep, pieces, clocked);
-  const v = queued
-    ? QUEUED
-    : shared
-      ? SHARES_KEPT
-      : built
-        ? TOWN_BUILT
-        : clocked
-          ? CLOCKED
-          : versionFor(y, rec, pieces);
+  const v = designed
+    ? DESIGNS
+    : queued
+      ? QUEUED
+      : shared
+        ? SHARES_KEPT
+        : built
+          ? TOWN_BUILT
+          : clocked
+            ? CLOCKED
+            : versionFor(y, rec, pieces);
   return JSON.stringify({ v, ...rec });
 }
 
@@ -417,6 +428,7 @@ function record(y: Yard, keep: Keep, pieces: readonly KeptPiece[], clocked: bool
         }
       : {}),
     ...(keep.names === false ? {} : keptPrintNames(y)),
+    ...(y.designsMade > 0 ? { designs: y.designs.map(keptDesign), designsMade: y.designsMade } : {}),
     ...(y.history.length > 0 ? { history: y.history.map(keptEntry), stamp: stampsOf(y) } : {}),
     ...keptOutposts(y, clocked),
     ...keptRoutes(y),
@@ -550,6 +562,7 @@ function firstPiece(v: unknown): KeptPiece | null {
 
 /** The versions this one reads as its own. */
 const READS: ReadonlySet<unknown> = new Set([
+  DESIGNS,
   QUEUED,
   SHARES_KEPT,
   TOWN_BUILT,
@@ -795,6 +808,8 @@ function finished(y: Yard, raw: Rec, tick: number): Yard {
   y.towns = townsRead(raw.towns);
   y.gifts = giftsRead(raw.gifts);
   y.built = builtRead(raw.built);
+  // The player's designs, each measured again where the rules have changed since it was (`designs.ts`).
+  Object.assign(y, designsRead(raw.designs, raw.designsMade));
   // What Undo would undo, as kept: none for a yard kept before it had any, or under other rules or other lands.
   y.history = historyOf(raw.history, raw.stamp, y);
   y.news = [];

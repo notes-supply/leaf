@@ -61,6 +61,8 @@ export class Player {
   readonly names: { readonly items: number; readonly nodes: number; readonly research: number };
   /** How many blueprint names it has given, for the next (`PRINT_NAMES_GIVEN`): counted, never drawn. */
   printNames = 0;
+  /** The tiles of the block it last stood to keep as a design (`designBlock`): a mill and the belt it hands to. */
+  block: readonly number[] = [];
   constructor(y: F.Yard, seed: number, took: Map<string, number>, every = false) {
     this.y = y;
     this.r = rng(seed);
@@ -161,6 +163,32 @@ export class Player {
     const r = 1 + this.int(5);
     return F.within(this.y, x - r, y - r, x + r, y + this.int(5));
   }
+  /**
+   * A block a design may be kept of, which a box at random seldom is, with nothing drawn for it: kept,
+   * where the one it last stood still stands; else stood on the first tiles in a row it may stand on,
+   * a mill making planks fed along a belt and handing onto two; none where it finds no such tiles.
+   */
+  designBlock(): Rec | null {
+    const y = this.y;
+    const [mill, belt] = this.block;
+    if (mill !== undefined && belt !== undefined && y.kind[mill] === F.MILL && y.kind[belt] === F.BELT)
+      return { do: "saveDesign", tiles: this.block };
+    const row = [F.BELT, F.MILL, F.BELT, F.BELT];
+    const fits = (i: number): boolean =>
+      row.every((k, dx) => {
+        const [x, z] = [(i % y.land.w) + dx, Math.floor(i / y.land.w)];
+        return x < y.land.w && F.refusal(y, k, x, z, Infinity, 0) === null;
+      });
+    const at = y.kind.findIndex((_k, i) => fits(i));
+    if (at < 0) return null;
+    this.block = [at + 1, at + 2];
+    const [x, z] = [at % y.land.w, Math.floor(at / y.land.w)];
+    const pieces = row.map((kind, dx): F.Piece => {
+      const p: F.Piece = { kind, x: x + dx, y: z, dir: 0, span: 0 };
+      return kind === F.MILL ? Object.assign(p, { recipe: F.item("plank") }) : p;
+    });
+    return { do: "stand", pieces: this.named(pieces) };
+  }
   /** Pieces as the wire names them. */
   named(pieces: readonly F.Piece[]): Rec[] {
     return pieces.map((p) => ({
@@ -212,6 +240,9 @@ export class Player {
         if (!y.blueprints[slot]) return { do: "deleteBlueprint", slot };
         // A player told to name everything (`every`) names it half the times another throws it away: the same draws either way.
         const r = this.r();
+        // Or now and then (`every`) forgets one of its designs.
+        const design = y.designs[slot % Math.max(1, y.designs.length)];
+        if (this.every && design && r >= 0.1 && r < 0.14) return { do: "forgetDesign", design: design.id };
         if (r < 0.2)
           return this.every && r < 0.1
             ? { do: "namePrint", slot, ...this.printName() }
@@ -226,8 +257,12 @@ export class Player {
         const r = F.locked(y.open, { use: "whole" }) === null ? this.r() : 1;
         if (r < 0.15) return { do: "saveYard", slot: this.int(PLACES), ...this.printName() };
         if (r < 0.3) return { do: "pasteBlueprint", slot: this.int(PLACES), code: this.code(y) };
-        // Named as it is saved, by a player told to name everything (`every`): nothing drawn for it.
-        return { do: "saveBlueprint", slot: this.int(PLACES), tiles: this.box(), ...this.printName() };
+        // Named as it is saved, by a player told to name everything (`every`): nothing drawn for it. Now and
+        // then (`every`) kept as a design instead, from the same draws.
+        const slot = this.int(PLACES);
+        const tiles = this.box();
+        if (this.every && r < 0.4) return this.designBlock() ?? { do: "saveDesign", tiles };
+        return { do: "saveBlueprint", slot, tiles, ...this.printName() };
       }
       case 8: {
         // Now and then a copy of one piece onto ground where a piece may stand, which a box at

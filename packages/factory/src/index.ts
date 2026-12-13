@@ -46,6 +46,7 @@ export {
   BLUEPRINT_NAMES,
   BOARD_BACK,
   CLOCKED,
+  DESIGNS,
   QUEUED,
   SHARES_KEPT,
   TOWN_BUILT,
@@ -202,6 +203,7 @@ export { join, lineOf, paint } from "./lines.ts";
 export * from "./orders.ts";
 export * from "./page.ts";
 export * from "./pieces.ts";
+export * from "./designs.ts";
 export * from "./planner.ts";
 export * from "./postcard.ts";
 export { litAt, litOf, repower, squared } from "./power.ts";
