@@ -28,6 +28,7 @@ import {
   isFilled,
   isItem,
   type Kind,
+  LEAPFROG,
   LINED,
   litAt,
   litOf,
@@ -332,6 +333,7 @@ const onTile: Drawn = {
   design: null,
   work: 0,
   t: 0,
+  lead: 0,
   pace: 1,
   seenX: 0,
   seenY: 0,
@@ -386,6 +388,7 @@ function piece(
   heldIn(onTile, y, real ? holderOf(y, i) : -1);
   onTile.t = S.t;
   onTile.pace = now.pace;
+  onTile.lead = now.lead;
   onTile.seenX = camX;
   onTile.seenY = camY;
   onTile.mem = mem;
@@ -412,6 +415,20 @@ function wear(art: Art, page: KindPage, k: number, c: number, head: number): voi
     const badge = c % TROUBLE === UNPOWERED ? art.bolt : art.bang;
     stand(badge, cx, head - 2 - Math.round(Math.abs(Math.sin(S.t * 4 + i)) * 2), z + 0.6, 1, markSize);
   }
+}
+
+/** The green pickup, a dotted hop and the gold landing, in tile centres. */
+function hopMarks(g: Painter, x: number, y: number, d: number): void {
+  const dx = DX[d] ?? 0,
+    dy = DY[d] ?? 0;
+  corners(g, x - dx * TILE, y - dy * TILE, TILE, TILE, "#95de99", true);
+  for (let a = 10; a <= 22; a += 4) {
+    const px = x + 7 + dx * a,
+      py = y + 7 + dy * a;
+    g.rect(px - 1, py - 1, 4, 4, "#361c22");
+    g.rect(px, py, 2, 2, GOLD[2]);
+  }
+  corners(g, x + dx * 32, y + dy * 32, TILE, TILE, GOLD[2], true);
 }
 
 /** The lines between pylons (`wires.ts`). */
@@ -1044,6 +1061,10 @@ function marksLayer(f: Frame): void {
     if (FIXED[w.kind[i] ?? NONE] === 1) corners(g, dx - 24, dfoot - 48, 48, 48, GOLD[2], true);
     else corners(g, (i % land.w) * TILE - cx, Math.floor(i / land.w) * TILE - cy, TILE, TILE, GOLD[2], true);
   }
+  if (S.picked !== null && w.kind[S.picked] === LEAPFROG && tool === null) {
+    const i = S.picked;
+    hopMarks(g, (i % land.w) * TILE - cx, Math.floor(i / land.w) * TILE - cy, (w.dir[i] ?? 0) & 3);
+  }
   if (marking.mark) marked(g, w, marking.mark, cx, cy);
   else if (S.corner) corners(g, S.corner.x * TILE - cx, S.corner.y * TILE - cy, TILE, TILE, GOLD[2], true);
   if (S.run) {
@@ -1111,6 +1132,7 @@ function marksLayer(f: Frame): void {
         inletsOn(g, art, tool, S.dir, x, y, w.kind[i] === tool ? (w.ins[i] ?? 0) : 1);
       }
       const col = bad ? CORAL : GOLD[2];
+      if (tool === LEAPFROG) hopMarks(g, x, y, S.dir);
       if (REACHES[tool] === 1) {
         const ring = ((REACH.pylon * w.open.reach) / 10_000) * TILE;
         pixelRing(g, x + 8, y + 8, ring, ring, col, 2);

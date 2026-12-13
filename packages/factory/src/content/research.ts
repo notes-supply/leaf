@@ -55,7 +55,7 @@ const BEFORE_RETIRED: readonly ResearchInfo[] = [
     name: "Second-tier machines",
     cost: { timber: 600 },
     needs: ["workshop"],
-    unlocks: { grades: { mill: 2, bench: 2, workshop: 2 } },
+    unlocks: { grades: { leapfrog: 2, mill: 2, bench: 2, workshop: 2 } },
   },
   {
     id: "sorter",
@@ -107,7 +107,7 @@ const BEFORE_RETIRED: readonly ResearchInfo[] = [
     name: "Third-tier machines",
     cost: { brass: 300 },
     needs: ["tooling"],
-    unlocks: { grades: { mill: 3, bench: 3, workshop: 3 } },
+    unlocks: { grades: { leapfrog: 3, mill: 3, bench: 3, workshop: 3 } },
   },
   {
     id: "flywheel2",

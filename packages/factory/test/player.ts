@@ -148,7 +148,9 @@ export class Player {
     // name everything: so that it changes no play it was not open in.
     const home = y.home ?? y;
     const docks = this.every || home.outposts.length > 0;
-    const open = F.ALL_KINDS.filter((k) => (y.open.kinds[k] ?? 0) > 0 && (k !== F.LOADING || docks));
+    const open = F.ALL_KINDS.filter(
+      (k) => (y.open.kinds[k] ?? 0) > 0 && (k !== F.LOADING || docks) && (this.every || k !== F.LEAPFROG),
+    );
     const kind = only ?? this.pick(open) ?? F.BELT;
     // A waterwheel stands only beside the stream: it takes many tries to find a tile for one.
     for (let tries = 0; tries < 200; tries++) {

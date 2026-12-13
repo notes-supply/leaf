@@ -67,6 +67,7 @@ export const VERSIONS: Readonly<Record<string, readonly number[]>> = {
     F.LANDING,
     F.SPANNED,
     F.GOODS_STUDIED,
+    F.HOPPING,
   ],
   cells: [F.VERSION, F.CLOCKED, F.SHARES_KEPT, F.BOXES, F.GOODS_STUDIED],
   standing: [1],
@@ -811,6 +812,12 @@ export function cases(seen: Seen): void {
   watch(seen, landingYard(), "landing");
   watch(seen, spannedYard(), "spanned");
   watch(seen, goodsYard(), "goods");
+  const hop = goodsYard();
+  stood(hop, "leapfrog", -3, 4);
+  const r = F.holderOf(hop, F.at(hop, ...xyOf(hop, -3, 4)));
+  hop.holders.also[r] = F.DEADFALL;
+  hop.holders.work[r] = 6;
+  watch(seen, hop, "hopping");
   for (const part of PART_CASES) {
     const { y, read } = partYard(part);
     watch(seen, y, `part-${part.name}`, read);

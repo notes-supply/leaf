@@ -61,6 +61,7 @@ export const DESIGN_KINDS = [
   "workshop",
   "splitter",
   "joiner",
+  "leapfrog",
   "tunnel",
   "pylon",
   "sorter",

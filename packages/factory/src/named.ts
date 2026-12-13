@@ -46,6 +46,7 @@ import {
   itemName,
   itemNamed,
   kindName,
+  LEAPFROG,
   NONE,
   SORTER,
   SPAN_MOST,
@@ -345,7 +346,19 @@ function studiesGoods(y: Yard): boolean {
   for (let r = 0; r < h.size; r++) if (h.goods[r] === 1 && y.kind[h.tile[r] ?? -1] === STUDY) return true;
   return false;
 }
-/** Whether a yard requires version 34 (`GOODS_STUDIED`): a Study that takes any goods, in any of its yards. */
+/** Include a spring even when the last one left lives only in a plan, design or Undo. */
+export function needsLeapfrog(y: Yard): boolean {
+  if (y.kind.includes(LEAPFROG) || y.outposts.some((o) => o.kind.includes(LEAPFROG))) return true;
+  if (y.history.some((e) => e.top === LEAPFROG) || y.designs.some((d) => d.pieces.some((p) => p.kind === LEAPFROG)))
+    return true;
+  for (const b of y.blueprints) {
+    if (!b) continue;
+    for (let at = 0; at < b.pieces.length; at += PIECE_PARTS) if (b.pieces[at] === LEAPFROG) return true;
+  }
+  return false;
+}
+
+/** Whether a yard requires version 37 (`GOODS_STUDIED`): a Study that takes any goods, in any of its yards. */
 export const needsGoods = (y: Yard): boolean => studiesGoods(y) || y.outposts.some(studiesGoods);
 
 /**

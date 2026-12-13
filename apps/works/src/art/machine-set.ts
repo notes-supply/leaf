@@ -50,6 +50,7 @@ export interface Machines {
   inlet: Canvas[];
   /** crate[big ? 1 : 0][open ? 1 : 0]. */
   crate: Sprite[][];
+  leapfrog: Sprite[];
   depot: Sprite;
   /** The depot's brass flywheel, for when the plan is bought. */
   fly: Canvas[];

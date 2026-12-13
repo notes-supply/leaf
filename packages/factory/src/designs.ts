@@ -64,6 +64,7 @@ import {
   KIND_COUNT,
   KIND_INFO,
   kindNamed,
+  LEAPFROG,
   loadHolds,
   makesThing,
   MIX_OF,
@@ -76,8 +77,8 @@ import {
   UNPACKER,
   WORK_OF,
 } from "./tables.ts";
-import { unpackWays } from "./tiles.ts";
-import { takes } from "./wire.ts";
+import { behind, unpackWays } from "./tiles.ts";
+import { nextOf, takes } from "./wire.ts";
 import { type Counts, counts, type Landing, type Print, type PrintBox, type Yard } from "./yard.ts";
 
 export { DESIGN_WARM, DESIGN_WINDOW } from "./content/machines.ts";
@@ -195,6 +196,14 @@ export interface DesignWhy {
  */
 function edgesOf(y: Yard, pieces: readonly Piece[], box: { x: number; y: number }): Edge[] | DesignWhy {
   const inside = new Set(tilesOf(y, pieces));
+  // Measuring substitutes adjacent crates at the boundary. Keep each
+  // spring's pickup and landing inside so neither can become a probe.
+  for (let i = y.kind.indexOf(LEAPFROG); i >= 0; i = y.kind.indexOf(LEAPFROG, i + 1)) {
+    const pickup = behind(y, i);
+    const landing = nextOf(y, i);
+    if (inside.has(i) !== inside.has(pickup) || inside.has(i) !== inside.has(landing))
+      return { why: "Include the Leapfrog, its pickup and its landing together", tile: i };
+  }
   const edges = new Map<number, Edge>();
   const meeting = new Map<number, number>();
   const W = y.land.w;

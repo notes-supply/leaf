@@ -153,7 +153,7 @@ export const NODES: readonly NodeInfo[] = [
     say: "Half our shovels came back from the last raid. Nobody is talking. Combine planks and ingots on a Bench to make 10 tools.",
     want: { tool: 10 },
     pay: 260,
-    unlocks: { kinds: ["splitter", "joiner"] },
+    unlocks: { kinds: ["splitter", "joiner", "leapfrog"] },
   },
   {
     id: "gears",

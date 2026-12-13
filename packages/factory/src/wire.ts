@@ -42,6 +42,7 @@ import {
   ALL_ITEMS,
   ALL_KINDS,
   ASK,
+  BELT,
   CARRIES,
   CARRY,
   DEADFALL,
@@ -66,6 +67,7 @@ import {
   JOINER,
   type Kind,
   KIND_INFO,
+  LEAPFROG,
   loadHolds,
   locked,
   makesThing,
@@ -293,6 +295,12 @@ function handTo(
 ): void {
   const k = y.kind[to] ?? NONE;
   if (CARRIES[k] === 1) {
+    // A fast line may pass several goods through this tile without leaving
+    // one there at tick end. Offer each arrival once, before it moves on.
+    if (wire.taps) {
+      const mask = wire.taps[to] ?? 0;
+      for (let d = 0; mask >> d !== 0; d++) if (mask & (1 << d) && pluck(y, to, toward(y.land, to, d), n, wire)) return;
+    }
     // A joiner's, or a splitter's with ways in, next way in (`turnAfter`).
     if (k === JOINER || (k === SPLITTER && (y.ins[to] ?? 0) !== 0)) y.turn[to] = turnAfter(y, to, side, wire, DELIVERY);
     handIntoCarrier(y, to, n, side, over, vFrom, fromWait, wire, DELIVERY, depth);
@@ -387,6 +395,35 @@ export function sendOut(y: Yard, i: number, r: number, wire: Wire): boolean {
   left(h, r);
   roomAt(y, i, wire.waiting);
   return true;
+}
+
+/** Take a passing item only with a free spring and a willing landing.
+ * Aimed inputs (including ordinary machine outputs) hand in normally. */
+export function pluck(y: Yard, from: number, i: number, n: number, wire: Wire): boolean {
+  const d = y.dir[i] ?? 0;
+  if (!((wire.taps?.[from] ?? 0) & (1 << d))) return false;
+  const r = holderOf(y, i);
+  if (y.holders.also[r] !== NONE || y.holders.out[r] !== NONE) return false;
+  const to = nextOf(y, i);
+  const side = (d + 2) & 3;
+  // Work runs before the transport phase. Its transient headroom still
+  // belongs to the last tick, so judge a carrier by the tile itself.
+  if (carries(y.kind[to] ?? NONE)) {
+    if (!((wire.taken[to] ?? 0) & (1 << side)) || y.item[to] !== NONE || !wants(y, to, n)) return false;
+  } else if (!accepts(y, to, n, side, wire)) return false;
+  y.holders.also[r] = n;
+  return true;
+}
+
+/** Never cache a refusal here. A distant landing opening cannot wake its spring. */
+export function landHop(y: Yard, i: number, r: number, wire: Wire): void {
+  const to = nextOf(y, i);
+  const side = ((y.dir[i] ?? 0) + 2) & 3;
+  const n = y.holders.out[r] ?? NONE;
+  if (!accepts(y, to, n, side, wire)) return;
+  handTo(y, to, n, side, 0, 0, true, wire, 0);
+  left(y.holders, r);
+  roomBeside(y, i, wire.waiting);
 }
 
 /** A finished thing has left a holder's row: the next of the same it holds is ready (`Holders.more`), or none is. */
@@ -502,10 +539,19 @@ export function rewire(y: Yard): Wire {
   const every = { work: tileList(work, n), burners: tileList(burners, n) };
   const taken = new Uint8Array(n);
   for (let i = 0; i < n; i++) if (kind[i] !== NONE) taken[i] = sidesTaken(y, i);
-  const transport = compileTransport(y, taken, DELIVERY);
+  let taps: Uint8Array | null = null;
+  for (const i of work) {
+    if (kind[i] !== LEAPFROG) continue;
+    const from = behind(y, i);
+    if (kind[from] !== BELT || ahead(y, from) === i) continue;
+    taps ??= new Uint8Array(n);
+    taps[from] = (taps[from] ?? 0) | (1 << (y.dir[i] ?? 0));
+  }
+  const transport = compileTransport(y, taken, DELIVERY, taps);
   const recipes = ALL_KINDS.map((k) => recipesFor(y.open, k));
   const wire: Wire = {
     ...transport,
+    taps,
     taken,
     work: every.work,
     burners: every.burners,
@@ -724,6 +770,8 @@ export const KIT: Kit = {
   stepJunction: stepJunctionOf,
   stepTunnel: stepTunnelOf,
   farOnTurn: (y, far, slot, wire) => farOnTurn(y, far, slot, wire, DELIVERY),
+  pluck,
+  landHop,
   sendOut,
   sendPort,
   sendHeld,

@@ -123,7 +123,7 @@ function handIn(y: F.Yard, i: number, n: F.Item, count: number): void {
   const wire = y.wire ?? F.rewire(y);
   for (let c = 0; c < count; c++) {
     if (!rules?.room(F.KIT, y, i, n, 0, wire)) return;
-    F.put(y.holders, F.holderOf(y, i), n);
+    rules.give(F.KIT, y, i, n, 0, 0, wire);
   }
 }
 
