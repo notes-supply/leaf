@@ -5,10 +5,22 @@
  */
 import { describe, expect, test } from "bun:test";
 
-import { at, cartEvery, cartsMost, create, item, nextCart, type Towns, type Yard } from "@sequoia-leaf/factory";
+import {
+  addOutpost,
+  at,
+  cartEvery,
+  cartsMost,
+  create,
+  item,
+  LAND,
+  nextCart,
+  type Towns,
+  type Yard,
+} from "@sequoia-leaf/factory";
 import { must } from "@sequoia-leaf/factory/test/yards.ts";
 import { coinsText, timeText, whole } from "@sequoia-leaf/kit/say.ts";
 
+import { WAY } from "../outposts/clearing-way.ts";
 import { S } from "../state.ts";
 import { asked, ASKS, SHOWN } from "./asks.ts";
 
@@ -54,6 +66,24 @@ describe("the questions", () => {
 });
 
 describe("the answers", () => {
+  test("clearing a plot at an outpost: the way from home in five steps, each Show me in its own yard; what is asked and on the road", () => {
+    const home = create({ seed: 3, tier: 7 });
+    const outpost = addOutpost(home, LAND, 7);
+    S.home = home;
+    S.world = home;
+    const answer = ASKS.find((a) => a.id === "feed")?.answer(NOTHING_OPEN);
+    expect(answer?.steps?.map((s) => s.text)).toEqual([...WAY]);
+    expect(answer?.steps?.map((s) => s.site)).toEqual([7, 7, null, null, 7]);
+    expect(answer?.lines.slice(1)).toEqual(["No plot there is being cleared.", "Nothing is on the road to it."]);
+    // At the outpost, the same way: it is the outpost the answer is about.
+    S.world = outpost;
+    expect(
+      ASKS.find((a) => a.id === "feed")
+        ?.answer(NOTHING_OPEN)
+        .steps?.map((s) => s.site),
+    ).toEqual([7, 7, null, null, 7]);
+  });
+
   test("more carts: the route's next price, how often a cart would then leave, and the most its road takes, from the rules", () => {
     const dock = routed();
     const r = S.world.routes[0];
