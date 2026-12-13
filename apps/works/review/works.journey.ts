@@ -1124,7 +1124,7 @@ async function reactor(j: Journey): Promise<void> {
   await j.input("tap", at.x, at.y);
   await j.until(
     "making power from the reactor",
-    'document.body.innerText.includes("Making") && document.body.innerText.includes("power.")',
+    'document.body.innerText.includes("Making") && document.body.innerText.includes(" power")',
     8000,
   );
   await j.picture("reactor");
