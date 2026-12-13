@@ -148,6 +148,27 @@ function measure(): void {
 /** The least width, in units, the map's status line is given beside your Coins and power before it goes under them. */
 const LINE_BESIDE = 120;
 
+/**
+ * Where the side begins from the screen's left: the books and the corner (Map, Back to town, the gear), in their row or
+ * down the side, as laid out (the books' slide out of the way on the map not counted). The map's status line keeps to the
+ * left of it and below the top bar's panels, so that what the map's line offers to press never stands where the yard's
+ * own buttons do: a press there, the map closed, never leaves another button under the mouse (13-12).
+ */
+function sideLeft(): number {
+  const side = $("side").getBoundingClientRect();
+  const books = $("books");
+  const lefts = [
+    ...(side.width > 0 ? [side.left] : []),
+    ...[...$("corner").children].flatMap((e) => {
+      const r = e.getBoundingClientRect();
+      return r.width > 0 ? [r.left] : [];
+    }),
+    // A fixed column's own place, its slide (a `translate`, `index.html`) not counted.
+    ...(getComputedStyle(books).position === "fixed" ? [books.offsetLeft] : []),
+  ];
+  return Math.min(window.innerWidth, ...lefts);
+}
+
 /** The page's properties as `measure` last wrote them: each written only when it changed. */
 const measured = new Map<string, string>();
 
@@ -166,13 +187,21 @@ function barsRead(): { top: DOMRect; dock: DOMRect; bars: Record<string, string>
   // never behind them (`country.css`: on an upright phone they give way to it).
   const panels = [$("purse"), $("power")].map((e) => e.getBoundingClientRect());
   const panelsRight = Math.max(...panels.map((r) => r.right));
-  const beside = window.innerWidth - panelsRight >= LINE_BESIDE * unit();
+  const side = sideLeft();
+  const beside = side - panelsRight >= LINE_BESIDE * unit();
+  // Under them, under what hangs under them too (the order in hand, the research), where the yard has nothing to press.
+  const hung = [$(S.visiting ? "visit" : "track"), $("study")]
+    .filter((e) => !e.hidden)
+    .map((e) => e.getBoundingClientRect())
+    .filter((r) => r.width > 0);
+  const under = Math.max(...[...panels, ...hung].map((r) => r.bottom));
   return {
     top,
     dock,
     bars: {
       "--linel": `${beside ? Math.round(panelsRight) : 0}px`,
-      "--linet": `${beside ? 0 : Math.round(Math.max(...panels.map((r) => r.bottom)))}px`,
+      "--linet": `${beside ? 0 : Math.round(under)}px`,
+      "--liner": `${Math.round(window.innerWidth - side)}px`,
       "--toph": `${Math.round(top.bottom)}px`,
       "--sidew": `${Math.round(window.innerWidth - column.getBoundingClientRect().left)}px`,
       "--sideb": `${Math.round(Math.max(0, ...sides.map((e) => e.getBoundingClientRect().bottom)))}px`,
