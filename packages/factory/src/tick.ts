@@ -47,6 +47,7 @@ import { BURNS, type Burns } from "./burns.ts";
  */
 import { queueOn } from "./clearing.ts";
 import { landedNow } from "./designs.ts";
+import { heatOn } from "./heat.ts";
 import { handOut } from "./kinds/holder.ts";
 import { carryOn } from "./kinds/line.ts";
 import { RULES } from "./kinds/list.ts";
@@ -131,6 +132,7 @@ function power(y: Yard, wire: Wire, waiting: Uint8Array): boolean {
     }
   }
   if (wire.paced.fired.length > 0) supply += fire(y, wire, waiting);
+  if (wire.heat.reactors.length > 0 || wire.heat.generators.length > 0) supply += heatOn(y, wire.heat, waiting);
   y.supply = supply;
   const demand = wire.demand;
   const store = y.charge + supply;

@@ -146,6 +146,9 @@ const OWN: Readonly<Record<Exclude<ItemName, LoadName>, readonly string[]>> = {
   steelfolio: ["=+++++.", "=+^^^+c", "=++^++c", "=++^++c", "=+^^^+c", "bCCCCrc", ".....r."],
   // Tier 10. A steel hull: a curved steel plate, a row of pale rivets, on a girder seen from the side.
   steelhull: ["..^^^^^..", ".^*****+.", "^*******+", "+^+^+^+^+", "=========", ".+.+.+.+.", "========="],
+  // A fuel rod: a steel can, star crystal glowing in it; spent, the same can gone dull. Stand-ins until the designer's.
+  rod: ["..KKK..", "..J3I..", "..J3I..", "..J3I..", "..J3I..", "..III.."],
+  spent: ["..KKK..", "..JiI..", "..JiI..", "..JiI..", "..JiI..", "..III.."],
 };
 
 /** A load's picture: what it holds, bound across with a rope for each ten past ten (one for 20, two for 30, three for 40). */

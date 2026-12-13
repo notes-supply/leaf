@@ -102,10 +102,14 @@ const lineHours = (g: F.Goal): number =>
 /** A tier's line-hours, its nodes' and its research's. */
 /** Tier 9 research added since the tier itself: scrap smelting and its grades (`smelter.test.ts`), counted apart. */
 const LATER: ReadonlySet<string> = new Set(["smelting", "smelter2", "smelter3"]);
-/** The tier's own goals, but those added since: tier 9's above, and tier 8's plan archive. */
+/** The tier's own goals, but those added since: tier 9's above and the reactor's (`reactor.test.ts`), and tier 8's plan archive. */
 const ownOf = (tier: number): F.Goal[] =>
   F.ALL_GOALS.filter(
-    (g) => F.GOALS[g]?.tier === tier && !LATER.has(F.GOALS[g]?.id ?? "") && F.GOALS[g]?.id !== "planarchive",
+    (g) =>
+      F.GOALS[g]?.tier === tier &&
+      !LATER.has(F.GOALS[g]?.id ?? "") &&
+      F.GOALS[g]?.id !== "planarchive" &&
+      F.GOALS[g]?.id !== "reactor",
   );
 function tierHours(tier: number): { nodes: number; research: number } {
   const goals = ownOf(tier);
@@ -172,6 +176,7 @@ describe("tier 9's tables", () => {
       ...F.RESEARCH.filter((r) => r.tier === 10).map((r) => r.id),
       "planarchive",
       "overclocking",
+      "reactor",
     ]);
   });
 
@@ -188,8 +193,8 @@ describe("tier 9's tables", () => {
   });
 
   test("its eight things are at the end of the list, but for tier 10's steel hull, within the depths a thing may have", () => {
-    // Before the loads, one for each thing from the ground and seam size (`SEAMS`).
-    const things = F.ITEMS.slice(0, F.ITEMS.length - F.GROUND.length * F.SEAM_SIZES.length);
+    // Before the loads, one for each thing from the ground and seam size (`SEAMS`), and the reactor's two after them.
+    const things = F.ITEMS.slice(0, F.ITEMS.length - F.GROUND.length * F.SEAM_SIZES.length - 2);
     expect([things.slice(-9, -1), things.slice(-1)]).toEqual([[...NINE], ["steelhull"]]);
     expect(NINE.map((n) => F.ITEM_INFO[F.item(n)]?.step)).toEqual([0, 1, 2, 2, 3, 3, 4, 4]);
     expect(F.ITEM_COUNT).toBeLessThan(F.NONE);
@@ -239,8 +244,8 @@ describe("tier 9's tables", () => {
       if (!r) throw new Error(`no recipe for ${n}`);
       const mine = F.RECIPES_N.filter((o) => o.by === r.by);
       const at = mine.indexOf(r);
-      // After every older recipe of its machine: the older ones all come before tier 9's, and only tier 10's after.
-      expect(mine.slice(at + 1).every((o) => ofNine(o.out) || F.itemTier(o.out) === 10)).toBe(true);
+      // After every older recipe of its machine: the older ones all come before tier 9's, and only tier 10's and the reactor's rod after.
+      expect(mine.slice(at + 1).every((o) => ofNine(o.out) || F.itemTier(o.out) === 10 || o.out === F.ROD)).toBe(true);
       for (const o of mine)
         if (o !== r && o.from.length > 0)
           expect([n, F.itemName(o.out), o.from.every((p) => r.from.includes(p))]).toEqual([

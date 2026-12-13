@@ -9,6 +9,7 @@ import type { Design, Measured } from "./designs.ts";
  * The yard keeps no purse: what it earns gathers in `till` until a command pays it in.
  */
 import { withDocks } from "./docks.ts";
+import type { Heat } from "./heat.ts";
 import type { Land } from "./land.ts";
 import type { Launches } from "./launches.ts";
 import type { Retired } from "./retired.ts";
@@ -221,6 +222,8 @@ export interface Wire {
   /** Power always there (the depot, and what gives it steadily: the waterwheels), and power drawn, in thousandths (`POWER`). */
   readonly steady: number;
   readonly demand: number;
+  /** The reactors and generators in reach, and which touch which (`heat.ts`). */
+  readonly heat: Heat;
   /**
    * 1 for each tile that waits: it holds a thing the tile it hands to has no room for, so handing
    * on passes it over until a tile beside it may have room (`tick.ts`). Forgotten whenever the yard
