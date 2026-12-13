@@ -105,6 +105,7 @@ it("snapshots without changing the source and replays both targets offline with 
     const made = F.play(routed, { do: "build", kind: F.LOADING, x: 1, y: 1, dir: 0, grade: 1, tick: routed.tick });
     if ("refused" in made) throw new Error(made.why);
     expect(F.sendToTown(routed, null, routed.kind.indexOf(F.LOADING), 0)).toBeNull();
+    await leaf.query((sql) => sql`INSERT INTO world_homes (site,player_id,moved_at) VALUES (19,${ownerId(3)},${now})`);
     await save(3, F.encode(routed));
     const guild = F.create();
     guild.charge = 1; // Clock format without a clock installed.
@@ -122,9 +123,9 @@ it("snapshots without changing the source and replays both targets offline with 
     expect(command(file).exitCode).toBe(1);
     expect(run(doc, 0)).toEqual({
       yards: 4,
-      accepted: 2,
-      rejected: 2,
-      routes: 1,
+      accepted: 3,
+      rejected: 1,
+      routes: 0,
       outposts: 0,
       multipleLands: 0,
       noLand: 1,
@@ -133,13 +134,13 @@ it("snapshots without changing the source and replays both targets offline with 
       clocked: 1,
       clockedFormat: 2,
       clockedAccepted: 1,
-      compared: 2,
+      compared: 3,
       slices: expect.any(Number),
       unreadable: 0,
       errors: 0,
-      differences: { text: 0, check: 0, dueAt: 0, awards: 0, standing: 0, postcard: 0, gifts: 0, coins: 0 },
+      differences: { text: 0, check: 0, dueAt: 0, awards: 0, standing: 0, postcard: 0, gifts: 0, built: 0, coins: 0 },
     });
-    expect(run(doc, 0, "--hour")).toMatchObject({ compared: 2, errors: 0 });
+    expect(run(doc, 0, "--hour")).toMatchObject({ compared: 3, errors: 0 });
     expect(run(doc, 1, "--invalid")).toMatchObject({ compared: 0, errors: 1 });
 
     // A cold handoff corrupts carry and transport on the second turn. A key from the save must never become a label.
@@ -148,15 +149,16 @@ it("snapshots without changing the source and replays both targets offline with 
     let room = 0;
     let awards: readonly string[] = [];
     const fault = await dryRun(["--replay", doc], (ask) => {
-      if (ask.player !== ownerId(1)) {
+      if (ask.player === ownerId(3)) return slicer(() => played(F.FACTORY))({ ...ask, ms: Infinity });
+      if (ask.player === ownerId(2)) {
         const step = slicer(() => played(F.FACTORY))({ ...ask, ms: ask.text === F.encode(several) ? 0 : Infinity });
-        expect(ask.between?.[0]?.length).toBeGreaterThan(10);
+        expect(ask.world?.between?.[0]?.length).toBeGreaterThan(10);
         if (step.status !== "kept") throw Error("missing routed save");
         const lands = new Map([
           [yard.land.id ?? "", yard.land],
           [other.yard.land.id ?? "", other.yard.land],
         ]);
-        expect(F.decode(step.text, lands)?.routes[0]?.length).toBe(step.further ? 10 : ask.between?.[0]?.length);
+        expect(F.decode(step.text, lands)?.routes[0]?.length).toBe(step.further ? 10 : ask.world?.between?.[0]?.length);
         return step;
       }
       room = ask.room;
@@ -183,11 +185,11 @@ it("snapshots without changing the source and replays both targets offline with 
     expect(fault).toMatchObject({
       code: 1,
       report: {
-        compared: 2,
-        slices: 4,
+        compared: 3,
+        slices: 5,
         unreadable: 0,
         errors: 0,
-        differences: { text: 1, check: 1, dueAt: 0, awards: 0, standing: 0, postcard: 0, gifts: 0, coins: 0 },
+        differences: { text: 1, check: 1, dueAt: 0, awards: 0, standing: 0, postcard: 0, gifts: 0, built: 0, coins: 0 },
         diagnostics: [
           {
             clocked: 1,
@@ -233,7 +235,7 @@ it("snapshots without changing the source and replays both targets offline with 
     await leaf.query((sql) => sql`UPDATE play_state SET state = ${F.encode(yard)} WHERE player_id = ${ownerId(1)}`);
     capture();
     expect(run(doc, 1)).toMatchObject({
-      compared: 2,
+      compared: 3,
       unreadable: 0,
       errors: 0,
       differences: { gifts: 1 },
@@ -243,7 +245,7 @@ it("snapshots without changing the source and replays both targets offline with 
     // A readable save larger than the turn budget stays on the serving thread.
     await save(8, F.encode(copy()) + " ".repeat(1024 * 1024));
     capture();
-    expect(run(doc, 0)).toMatchObject({ yards: 5, overLimit: 1, accepted: 2, compared: 2, rejected: 3 });
+    expect(run(doc, 0)).toMatchObject({ yards: 5, overLimit: 1, accepted: 3, compared: 3, rejected: 2 });
     await leaf.query((sql) => sql`DELETE FROM play_state WHERE player_id = ${ownerId(8)}`);
     const missing = await running(117);
     const outpost = copy();
@@ -254,8 +256,8 @@ it("snapshots without changing the source and replays both targets offline with 
     capture();
     expect(run(doc, 1)).toMatchObject({
       yards: 7,
-      accepted: 2,
-      compared: 2,
+      accepted: 3,
+      compared: 3,
       outposts: 0,
       noBody: 2,
       unreadable: 3,
@@ -423,5 +425,5 @@ it("charges all boards, roads and save bytes against the same turn budget", () =
   expect(fitsHomeSlice([large, large], small)).toBe(false);
   const almost = { ...small, postcard: "x".repeat(1024 * 1024 - Buffer.byteLength(one.body) - 3) };
   expect(fitsHomeSlice([one], almost)).toBe(true);
-  expect(fitsHomeSlice([one], almost, [{ a: null, b: 65, length: 10 }])).toBe(false);
+  expect(fitsHomeSlice([one], almost, { names: [], ways: [], between: [{ a: null, b: 65, length: 10 }] })).toBe(false);
 });
