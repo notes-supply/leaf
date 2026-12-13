@@ -69,9 +69,12 @@ README of its own.
 ## Production
 
 - Leaf runs on thasus, Notes' Kubernetes cluster, in the box `apps/leaf` of notes-supply/thasus-gitops
-  (its `docs/apps.md`). Each merge to `main` runs `.github/workflows/release.yml`: it builds the
+  (its `docs/apps.md`). Each merge to `main` runs `.github/workflows/release.yml`. It compares with the last
+  promoted commit so changes only to docs, reviews, tests or operator tools can leave the game
+  running. If the baseline is unknown it publishes as usual. It builds the
   `Dockerfile`, publishes `deploy/` pinned to that image and signed keyless, and pings the cluster,
-  which runs it about a minute after the merge. Settings that are not secret are in `deploy/leaf.yaml`;
+  which runs it about a minute after the merge. A newer main overtaking the build takes its place.
+  Settings that are not secret are in `deploy/leaf.yaml`;
   secrets are in Infisical project `leaf`. `infra/` holds only `leaf.seqwawa.com`, the name players
   reach it by.
 - The backend calls Leaf's internal routes through the tunnel, with the internal token, and Leaf takes
