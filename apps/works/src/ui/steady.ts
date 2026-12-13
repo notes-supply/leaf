@@ -19,8 +19,14 @@
  * yard has changed (a recipe told, a machine emptied): what a player mended is not held against it.
  * Only pieces looked at are kept (the card that is up, one pointed at), each by its own tile, of one
  * yard: another yard's begin again, but Leaf's read of the same yard afresh keeps them (`keepSteady`).
+ *
+ * The ticks are counted as the yard runs them (`noteSteady`, with the page's other counts,
+ * `counters.ts`), not as a card is drawn: a screen that draws a few frames a second, or a tab coming
+ * back, looks at a piece once in many ticks, and what it happens to find then is not what the piece
+ * did meanwhile. Ticks no count saw (a look before the counting began) go to how the piece stands at
+ * the look.
  */
-import type { Status, Yard } from "@sequoia-leaf/factory";
+import { condition, STATES, type Status, status, TROUBLE as IN_TROUBLE, type Yard } from "@sequoia-leaf/factory";
 
 /** What each way's share keeps of itself a tick; the lead another way's share needs to be shown; and what trouble counts for besides its share. */
 const KEEPS = 11 / 12;
@@ -30,6 +36,8 @@ const TROUBLE = 0.2;
 const LONG = 120;
 /** A share below this is of a way the piece no longer stands: forgotten. */
 const GONE = 0.01;
+/** Ticks a piece is counted on after it was last looked at: its card put away, the yard runs on as it always has. */
+const LOOKED = 50;
 /** Pieces kept at most: those not looked at longest are let go past it. */
 const KEPT = 16;
 
@@ -39,11 +47,12 @@ interface Way {
   said: Status;
 }
 
-/** A piece looked at: the ways it has stood by `wayOf`, the one shown, and the tick it was last looked at. */
+/** A piece looked at: the ways it has stood by `wayOf`, the one shown, the tick counted to, and the tick it was last looked at. */
 interface Piece {
   readonly ways: Map<string, Way>;
   shown: string;
   tick: number;
+  looked: number;
 }
 
 const held: { yard: Yard | null; rev: number; readonly pieces: Map<number, Piece> } = {
@@ -66,20 +75,14 @@ export function steady(y: Yard, i: number, now: Status): Status {
   const key = wayOf(now);
   const had = held.pieces.get(i);
   if (!had || y.tick < had.tick) {
-    held.pieces.set(i, { ways: new Map([[key, { share: 1, said: now }]]), shown: key, tick: y.tick });
+    const found = { ways: new Map([[key, { share: 1, said: now }]]), shown: key, tick: y.tick, looked: y.tick };
+    held.pieces.set(i, found);
     if (held.pieces.size > KEPT) forget();
     return now;
   }
   const p = had;
-  const here = p.ways.get(key) ?? { share: 0, said: now };
-  here.said = now;
-  p.ways.set(key, here);
-  const keeps = KEEPS ** Math.min(y.tick - p.tick, LONG);
-  p.tick = y.tick;
-  for (const [k, w] of p.ways) {
-    w.share = w.share * keeps + (k === key ? 1 - keeps : 0);
-    if (w.share < GONE && k !== key && k !== p.shown) p.ways.delete(k);
-  }
+  p.looked = y.tick;
+  tally(p, key, now, y.tick);
   // The way shown stays, unless another leads it: the one that leads it most.
   let lead = weight(p.ways.get(p.shown)) + LEADS;
   for (const [k, w] of p.ways)
@@ -88,6 +91,39 @@ export function steady(y: Yard, i: number, now: Status): Status {
       lead = weight(w);
     }
   return p.shown === key ? now : (p.ways.get(p.shown)?.said ?? now);
+}
+
+/** Counts the ticks up to `tick` that a piece has not been counted for as stood the way `key` (`said`, the rules' words for it now). */
+function tally(p: Piece, key: string, said: Status, tick: number): void {
+  const here = p.ways.get(key) ?? { share: 0, said };
+  here.said = said;
+  p.ways.set(key, here);
+  const keeps = KEEPS ** Math.min(Math.max(0, tick - p.tick), LONG);
+  p.tick = Math.max(p.tick, tick);
+  for (const [k, w] of p.ways) {
+    w.share = w.share * keeps + (k === key ? 1 - keeps : 0);
+    if (w.share < GONE && k !== key && k !== p.shown) p.ways.delete(k);
+  }
+}
+
+/** Whether the page counts a tick at a time for a yard: while a piece of it has been looked at in the last few seconds. */
+export function counting(y: Yard): boolean {
+  if (held.yard !== y) return false;
+  for (const p of held.pieces.values()) if (y.tick - p.looked <= LOOKED) return true;
+  return false;
+}
+
+/** Notes how each piece looked at lately stands after the tick the yard has just run: asked of the rules as a number, and for its words only when it stands a way not yet seen. */
+export function noteSteady(y: Yard): void {
+  if (held.yard !== y || held.rev !== y.rev) return;
+  for (const [i, p] of held.pieces) {
+    if (y.tick - p.looked > LOOKED || y.tick <= p.tick) continue;
+    const c = condition(y, i);
+    if (c < 0) continue;
+    const key = `${STATES[c % IN_TROUBLE] ?? ""}${c >= IN_TROUBLE ? "!" : ""}`;
+    const said = p.ways.get(key)?.said ?? status(y, i);
+    if (said) tally(p, key, said, y.tick);
+  }
 }
 
 /** What a way counts for against another: its share, and for trouble `TROUBLE` more. */

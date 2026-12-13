@@ -4,8 +4,11 @@
  */
 import { beforeEach, expect, test } from "bun:test";
 
-import type { Status, Yard } from "@sequoia-leaf/factory";
+import { at, create, item, put, type Status, status, type Yard } from "@sequoia-leaf/factory";
+import { bareLand } from "@sequoia-leaf/factory/test/land.ts";
+import { must } from "@sequoia-leaf/factory/test/yards.ts";
 
+import { runOn } from "../catch-up.ts";
 import { forgetSteady, keepSteady, steady } from "./steady.ts";
 
 const MAKING: Status = { state: "working", line: "Making tools.", trouble: false };
@@ -96,4 +99,24 @@ test("another piece has its own; Leaf's read of the yard afresh keeps what was h
   expect(steady(afresh, 7, MAKING).line).toBe("Full of lamp oil. Waiting for spirit.");
   const another = { tick: afresh.tick, rev: afresh.rev } as Yard;
   expect(steady(another, 7, MAKING).line).toBe("Making tools.");
+});
+
+test("what a card says does not turn on how often it is drawn: the ticks between two looks are counted as the yard runs them", () => {
+  // A boiler fed one piece of deadfall every 26 ticks burns 20 of them and is cold for 6.
+  const y = create({ land: bareLand(15, 9, [], [9, 4]), tier: 4, seed: 1 });
+  must(y, { do: "build", kind: "boiler", x: 9, y: 7, dir: 0 });
+  const i = at(y, 9, 7);
+  const [found, said]: [string[], string[]] = [[], []];
+  for (let t = 0; t < 520; t++) {
+    if (t % 26 === 0) put(y.holders, y.row[i] ?? -1, item("deadfall"));
+    runOn(y, y.tick + 1, Infinity);
+    // Looked at every 13 ticks, as a slow screen draws: once while it burns, once while it is cold.
+    if (t % 13 !== 8) continue;
+    const now = status(y, i) ?? MAKING;
+    found.push(now.state);
+    said.push(steady(y, i, now).state);
+  }
+  expect(found.slice(0, 4)).toEqual(["giving", "cold", "giving", "cold"]);
+  // Burning three ticks in four, it says so at every look.
+  expect(new Set(said)).toEqual(new Set(["giving"]));
 });
