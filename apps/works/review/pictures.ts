@@ -17,7 +17,8 @@ type Size = readonly [number, number, number];
 type Page = "factory" | "clock" | "shares" | "tour" | "works";
 interface Scene {
   readonly page: Page;
-  readonly stage?: "first" | "bench" | "depot" | "mid" | "input" | "hall" | "orders" | "study" | "free" | "holding";
+  readonly stage?:
+    "first" | "bench" | "small" | "depot" | "mid" | "input" | "hall" | "orders" | "study" | "free" | "holding";
   readonly open: (phone: boolean, site: number) => string;
   readonly visible: string;
 }
@@ -52,6 +53,18 @@ const scenes: Record<string, Scene> = {
   notices: { page: "works", stage: "free", open: () => "", visible: canvas },
   fika: { page: "works", stage: "free", open: () => "", visible: "#cat" },
   "first-home": { page: "works", stage: "first", open: () => "", visible: ".c-dock button" },
+  "bench-lesson": {
+    page: "tour",
+    stage: "small",
+    open: () => `
+      works.close();
+      works.pick(null);
+      works.zoom(8);
+      works.look(...works.state().land.depot);
+      works.taught([]);
+    `,
+    visible: canvas,
+  },
   "belt-turn": {
     page: "tour",
     stage: "bench",
@@ -330,6 +343,7 @@ function steps(view: Scene, at: number, focus = ""): Step[] {
   // phone sheet moves to the desktop edge, keeping the same server and yard.
   const reframe =
     standalone ||
+    view.stage === "small" ||
     view.stage === "depot" ||
     view.stage === "bench" ||
     view.stage === "input" ||
@@ -380,6 +394,7 @@ function steps(view: Scene, at: number, focus = ""): Step[] {
       : []),
     ...(view.stage === "input" ? feedSteps(i === 0) : []),
     ...(view.stage === "bench" ? turnBench() : []),
+    ...(view.stage === "small" ? [until('works.state().nudge === "bench"', "No Bench lesson")] : []),
     ...(view.stage === "depot"
       ? [
           ["tapAt", "works.page(...works.state().land.depot)"],

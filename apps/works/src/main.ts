@@ -678,8 +678,10 @@ async function boot(): Promise<Page | null> {
     S.nudge = n;
     // The first lessons bring their place into view the first time each is said, never while you are on your
     // way anywhere: said once per step, walked away from, the tip waits where it is (`stepLessons`' `begun`).
-    const bring = n && step.fresh && n.lasting && S.world.done.length === 0 && !onTheWay();
-    if (bring && !inView(n.x * TILE + 8, n.y * TILE + 8)) look(n.x * TILE + 8, n.y * TILE - 8);
+    // Put the ring in its final place on the first frame that shows it.
+    // Someone may already be aiming by the time the next frame arrives.
+    const bring = n && step.fresh && n.lasting && !n.part && S.world.open.tier === 0 && !S.run && !onTheWay();
+    if (bring && !inView(n.x * TILE + 8, n.y * TILE + 8)) look(n.x * TILE + 8, n.y * TILE - 8, true);
     // About a part of the interface, it is said beside that part; about a tile, over the tile.
     coach(n?.part === undefined ? null : n);
   }
