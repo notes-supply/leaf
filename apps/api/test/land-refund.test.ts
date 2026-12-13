@@ -112,23 +112,25 @@ async function open() {
   const paid = (player: PlayerId) =>
     leaf.query((sql) => sql`SELECT amount, reason, game FROM coin_entries WHERE key = ${flatRefundKey(player)}`);
   /** The first refund settled for the player at `coins`, told or not, as migration 70's table keeps it. */
-  const firstPaid = (player: PlayerId, coins: number, told: boolean) =>
+  const firstPaid = (player: PlayerId, coins: number, said: boolean) =>
     leaf.query(
       (sql) =>
-        sql`INSERT INTO works_land_refunds (player_id, coins, at, told_at) VALUES (${player}, ${coins}, ${BEFORE}, ${told ? BEFORE : null})`,
+        sql`INSERT INTO works_land_refunds (player_id, coins, at, told_at) VALUES (${player}, ${coins}, ${BEFORE}, ${said ? BEFORE : null})`,
     );
   return { leaf, send, seen, told, yardOf, owning, buyingNext, bought, paid, firstPaid };
 }
 
+/** One step of the old rise from `r` thousandths: 8%, rounded down. */
+const step = (r: number): number => Math.floor((r * 8) / 100);
+/** The area under the old rise from none to `n` steps, in thousandths. */
+const to = (n: number): number => {
+  let [r, sum] = [1000, 0];
+  for (let k = 0; k < Math.floor(n); k++) [sum, r] = [sum + r + step(r) / 2, r + step(r)];
+  const f = n - Math.floor(n);
+  return sum + r * f + (step(r) * f * f) / 2;
+};
 /** The rise before 13-12, 8% a step for ever: what a yard paid for land bought under it. */
 function oldCost(land: F.Land, order: readonly F.Plot[]): number {
-  const step = (r: number): number => Math.floor((r * 8) / 100);
-  const to = (n: number): number => {
-    let [r, sum] = [1000, 0];
-    for (let k = 0; k < Math.floor(n); k++) [sum, r] = [sum + r + step(r) / 2, r + step(r)];
-    const f = n - Math.floor(n);
-    return sum + r * f + (step(r) * f * f) / 2;
-  };
   let [coins, worth] = [0, 0];
   for (const id of order) {
     const p = land.plots[id];

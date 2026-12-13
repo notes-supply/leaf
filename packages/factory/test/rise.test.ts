@@ -108,6 +108,16 @@ describe("the rise, by worth", () => {
   });
 });
 
+/** What rising land of these bases comes to bought in this order, from none owned. */
+function totalOf(order: readonly number[]): number {
+  let [worth, sum] = [0, 0];
+  for (const b of order) {
+    sum += F.risen(b, worth);
+    worth += b;
+  }
+  return sum;
+}
+
 describe("the rise stops at step 10 (13-12)", () => {
   test("step 10 is 2.152 times, and it stays there", () => {
     expect([F.RISE_TOP, F.rise(9), F.rise(9.5), F.rise(10), F.rise(11), F.rise(90)]).toEqual([
@@ -129,14 +139,6 @@ describe("the rise stops at step 10 (13-12)", () => {
 
   test("bought in any order the rising land comes to the same, past the join too, and no plot's price passes a safe integer", () => {
     const bases = Array.from({ length: 120 }, (_, k) => 100_000 + ((k * 7919) % 900_000));
-    const totalOf = (order: readonly number[]) => {
-      let [worth, sum] = [0, 0];
-      for (const b of order) {
-        sum += F.risen(b, worth);
-        worth += b;
-      }
-      return sum;
-    };
     const [up, down] = [totalOf(bases.toSorted((a, b) => a - b)), totalOf(bases.toSorted((a, b) => b - a))];
     expect(Math.abs(up - down)).toBeLessThan(120_000);
     expect(Number.isSafeInteger(F.risen(4_000_000, 1e12))).toBe(true);
@@ -156,7 +158,7 @@ describe("the rise stops at step 10 (13-12)", () => {
 
   test("a plot's card past the join says the land is at its most", () => {
     const y = { land: F.LAND, plots: F.LAND.plots.map((p) => p.plot) };
-    const last = F.LAND.plots.filter(F.rises).at(-1);
+    const last = F.LAND.plots.findLast(F.rises);
     if (!last) throw new Error("no plot rises");
     const owning = { land: F.LAND, plots: y.plots.filter((q) => q !== last.plot) };
     expect(F.risingWorth(owning)).toBeGreaterThan(5_000_000);

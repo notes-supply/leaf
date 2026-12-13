@@ -19,8 +19,8 @@ if (path === undefined) throw new Error("Usage: bun apps/api/test/land-refund-dr
 const db = new Database(path, { readonly: true });
 
 /** The rule before 13-12: 8% a step for ever (`RISE` without `steps`), as `land.ts` had it. */
+const step = (r: number): number => Math.floor((r * F.RISE.percent) / 100);
 function oldRisenTo(n: number): number {
-  const step = (r: number): number => Math.floor((r * F.RISE.percent) / 100);
   let [r, sum] = [1000, 0];
   const whole = Math.floor(n);
   for (let k = 0; k < whole; k++) {

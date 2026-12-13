@@ -46,6 +46,9 @@ export const PLOT_REASONS = [REASON.buyPlot, "works_plot"] as const;
 export const owed = (paid: number, back: number, cost: number): number => Math.max(0, paid - back - cost);
 
 const Settled = Schema.Struct({ coins: Schema.Int, told: Schema.BooleanFromBit });
+/** A settled refund's Coins while its page has yet to say them; 0 once told, or for none. */
+const untold = (r: Option.Option<typeof Settled.Type>): number =>
+  Option.isSome(r) && !r.value.told ? r.value.coins : 0;
 const Paid = Schema.Struct({ paid: Schema.Int, n: Schema.Int });
 
 /**
@@ -67,7 +70,6 @@ export const landRefund = (player: PlayerId) =>
     const flatOf = rowOf("works_flat_land_refunds");
     /** What the page has yet to say: the Coins of each refund paid and not told, added up. */
     const said = Effect.gen(function* () {
-      const untold = (r: Option.Option<typeof Settled.Type>) => (Option.isSome(r) && !r.value.told ? r.value.coins : 0);
       const [first, flat] = [untold(yield* firstOf(player)), untold(yield* flatOf(player))];
       return first + flat === 0 ? {} : { refund: { coins: first + flat, ...(flat > 0 ? { flat: true } : {}) } };
     }).pipe(Effect.orDie);
