@@ -7,6 +7,9 @@ import { Rpc, RpcClient, RpcGroup } from "effect/rpc";
 import { landWorkers } from "./land.ts";
 import { pool } from "./platform.ts";
 
+/** The relayer's pool, made for each land: a worker started for it and stopped after, in the land turn. */
+const relayers = () => pool(new URL("./relayer.ts", import.meta.url), "land");
+
 /** A region of the world as it travels: its text and its pictures, each a PNG; `first` for the world's first region. */
 export const RegionSent = Schema.Struct({
   text: Schema.String,
@@ -84,7 +87,7 @@ export const layInWorker = (laying: typeof Laying.Type) =>
       const client = yield* RpcClient.make(Relaying);
       return yield* client.Lay(laying);
     }),
-  ).pipe(Effect.provide(pool(new URL("./relayer.ts", import.meta.url), "land")), landWorkers.run(laying.kind));
+  ).pipe(Effect.provide(relayers()), landWorkers.run(laying.kind));
 
 /** A region as Leaf holds it: its text and its pictures, each a PNG. */
 interface RegionHeld {
@@ -139,7 +142,7 @@ export const outpostLandInWorker = (laying: typeof OutpostLaying.Type) =>
       return yield* client.Outpost(laying);
     }),
   ).pipe(
-    Effect.provide(pool(new URL("./relayer.ts", import.meta.url), "land")),
+    Effect.provide(relayers()),
     landWorkers.run("outpost"),
     Effect.map((made) => made.laid),
     Effect.catchTag("TimeoutError", () => Effect.succeed(later.laid)),

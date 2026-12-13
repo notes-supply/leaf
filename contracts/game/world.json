@@ -19,7 +19,13 @@
           "founder": true
         }
       ],
+      "outposts": [],
       "mine": null,
+      "my_outposts": {
+        "outposts": [],
+        "price": 50000,
+        "open": false
+      },
       "placed": false,
       "settled": false,
       "picked": false,
