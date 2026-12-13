@@ -6,7 +6,7 @@ import { Deferred, Effect, Exit, Fiber } from "effect";
 import { RpcClient, type RpcClientError } from "effect/rpc";
 import { TestClock } from "effect/testing";
 
-import { follow, hear, pool, READY_WITHIN_MS } from "../src/workers/platform.ts";
+import { follow, hear, pool, READY_WITHIN_MS, stopping } from "../src/workers/platform.ts";
 import { fakeBackend, testLeaf } from "./support.ts";
 import { Probe } from "./workers/probe.ts";
 
@@ -82,6 +82,21 @@ describe("Leaf's workers", () => {
     },
     STARTS_MS,
   );
+
+  it("let a land worker's turn go though, once ended, it never says it closed", async () => {
+    const ended: string[] = [];
+    const worker = {
+      ready: () => false,
+      closed: Deferred.makeUnsafe<void>(),
+      ask: () => void ended.push("asked"),
+      end: () => void ended.push("ended"),
+    };
+    // As a finalizer runs it: nothing interrupts it.
+    const began = performance.now();
+    await Effect.runPromise(Effect.uninterruptible(stopping(worker, true, 50)));
+    expect(ended).toEqual(["ended"]);
+    expect(performance.now() - began).toBeLessThan(5000);
+  });
 
   it("give up a worker that says nothing at first, as one that stopped, and end it", async () => {
     const worker = new Worker(new URL("./workers/silent.ts", import.meta.url));
