@@ -6,6 +6,7 @@ import sqlite3
 import subprocess
 import tempfile
 import unittest
+from unittest.mock import patch
 
 
 GATE = runpy.run_path(str(Path(__file__).parents[1] / "scripts/leaf-gate.py"))
@@ -59,9 +60,34 @@ class DryRun(unittest.TestCase):
         result = self.report('console.log(JSON.stringify({coins:2, entries:1})); process.exitCode = 1;')
         self.assertEqual((result.returncode, result.stdout), (1, "[1,2]\n"))
 
+    def test_crash_reports_source_locations_without_runtime_text(self):
+        body = """console.error("fixture detail".repeat(10000));
+function decode(){throw new Error("Cannot read yard");}
+decode();"""
+        result = self.report(body)
+        self.assertEqual((result.returncode, result.stderr), (3, ""))
+        self.assertNotIn("fixture detail", result.stdout)
+        with patch.dict(GATE["exception_tail"].__globals__, git=lambda *args: body.encode()):
+            report = GATE["exception_tail"]("HEAD", result.stdout)
+        self.assertIn("Cannot read yard", report)
+        self.assertIn("at check.ts:2:", report)
+        self.assertIn("at check.ts:3:", report)
+
+    def test_crash_after_counts_withholds_dynamic_message_and_rows(self):
+        body = """console.log(JSON.stringify({coins:2, entries:1}));
+const row = "fixture detail";
+throw Error(row);"""
+        result = self.report(body)
+        self.assertEqual((result.returncode, result.stderr), (3, ""))
+        self.assertNotIn("fixture detail", result.stdout)
+        with patch.dict(GATE["exception_tail"].__globals__, git=lambda *args: body.encode()):
+            report = GATE["exception_tail"]("HEAD", result.stdout)
+        self.assertIn("dynamic message withheld", report)
+        self.assertIn("at check.ts:3:", report)
+
     def test_bad_output_never_crosses_the_boundary(self):
         for body in [
-            'throw Error("fixture detail")',
+            'console.error("fixture detail"); process.exit(1);',
             'console.log("fixture detail")',
             'console.log(JSON.stringify({entries:1,coins:2,other:3}))',
             'console.log(JSON.stringify({entries:1,coins:"fixture detail"}))',
