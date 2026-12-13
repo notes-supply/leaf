@@ -259,6 +259,10 @@ describe("what the card offers", () => {
         hall: idle,
         send: idle,
         back: idle,
+        take: idle,
+        nextGate: idle,
+        buildHere: idle,
+        home: idle,
       });
       const ride = go(world, square, town.node, 0);
       const shown: Shown = {

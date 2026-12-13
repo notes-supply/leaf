@@ -101,6 +101,7 @@ import { attachLive, detachLive, onLiveJoined, onLiveLeft, onLiveStatus, onLiveW
 import { beyondReach } from "./figure/reach.ts";
 import { type Follow, followTo, tell, unfollowed, VISIT_HOLD, VISIT_SLACK } from "./following.ts";
 import { fetchLands, holdsLands, lands, ownLands } from "./lands.ts";
+import { buildsOn } from "./outposts/builds-on.ts";
 import { S } from "./state.ts";
 import { askDue, leafOf, type Link, type LinkEvent, type Room, type RoomEvent, roomStep, step } from "./sync.ts";
 import { ZOOM } from "./zoom.ts";
@@ -315,7 +316,7 @@ export async function openYard(
   const landed = await fetchLands(opened.state.yard);
   go({ do: "open", leaf: opened });
   shown = 0;
-  // A page opening on its yard stands in the home until you step onto another of yours (`yours.ts`).
+  // A page opening on its yard builds on the home until Leaf's yard is taken: then on the yard of yours chosen (below).
   S.site = null;
   follow = S.visiting ? unfollowed() : null;
   // Play that has ended has no Leaf: the yard is run and taken no more, and input is let through
@@ -332,7 +333,9 @@ export async function openYard(
   // A land that did not come leaves the yard to be taken as Leaf's yard is asked for again (`read`).
   if (!landed) giveWay();
   else if (!take()) return "closed";
-  drawn.land = S.home.land;
+  // The yard built on: your home, or an outpost of yours chosen on the map (`outposts/builds-on.ts`); the art is its.
+  S.site = S.visiting ? null : buildsOn(player, S.home);
+  drawn.land = S.world.land;
   // Into the yard's room, but for a page in the country's already (a home taken where you stand, `settle.ts`):
   // Leaf holds one presence connection a player, and the country's room watches the yard's.
   if (opts.room) listen(S.visiting?.id ?? player);
@@ -434,9 +437,11 @@ function take(): boolean {
   const leaf = leafOf(link);
   const view = leaf?.state;
   const yard = view ? decode(view.yard, lands) : null;
-  // A yard the page cannot read, or one on another land than the page's art was made for (the
-  // land fetched first, so the page loads again straight onto it), loads the page again.
-  if (!leaf || !view || !yard || (drawn.land !== null && !sameLand(drawn.land, yard.land))) {
+  // A yard the page cannot read, or one whose yard built on (your home, or the outpost chosen, `S.site`) is on another
+  // land than the page's art was made for (the land fetched first, so the page loads again straight onto it), loads the
+  // page again.
+  const running = yard === null ? null : (yardAt(yard, S.site) ?? yard);
+  if (!leaf || !view || !yard || (drawn.land !== null && running !== null && !sameLand(drawn.land, running.land))) {
     outside.reload();
     return false;
   }

@@ -35,7 +35,7 @@ import type { Art } from "../art/index.ts";
 import { clearLineAt } from "../belt-line.ts";
 import { type Box, pieceBox } from "../big.ts";
 import { partnerOf } from "../kinds/index.ts";
-import { giveUpHere } from "../outposts/offer.ts";
+import { giveUpHere } from "../outposts/give-up.ts";
 import { buyLand, clearLand, takeInHand } from "../plots.ts";
 import { buyCartHere, dockSays, dockView } from "../sends/docks.ts";
 import { sendFrom } from "../sends/offering.ts";

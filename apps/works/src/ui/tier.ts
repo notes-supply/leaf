@@ -17,7 +17,7 @@
 import { type Goal, GOALS, QUEUE, ready, STUDYING } from "@sequoia-leaf/factory";
 import { el, icon, replay } from "@sequoia-leaf/kit/dom.ts";
 
-import { OUTPOSTS_LINE, outpostsOffered, SHOW_TOWNS, showTheTowns } from "../outposts/open.ts";
+import { FIND, OUTPOSTS_LINE, outpostsOffered, showFind } from "../outposts/open.ts";
 import { takeInHand } from "../plots.ts";
 import { yardSfx } from "../sound.ts";
 import { S } from "../state.ts";
@@ -188,20 +188,20 @@ function researchPart(r: TierResearch, keep: (made: Listed[]) => Listed[]): HTML
 const researchCard = (g: Goal, side: HTMLElement | null, lists: readonly Listed[]): HTMLElement =>
   el("div", "k-card goal", { "data-research": GOALS[g]?.id ?? "" }, head(g, side), ...lists.map((l) => l.node));
 
-/** Show the towns, the screen put away first. */
+/** Find an outpost, the screen put away first. */
 const showFromTier = (): void => {
   tierHooks.close();
-  showTheTowns();
+  void showFind();
 };
 
-/** While the member holds fewer outposts than they may (`outposts/open.ts`): that they may take one, and Show the towns. */
+/** While the member holds fewer outposts than they may (`outposts/open.ts`): that they may take one, and Find an outpost. */
 function outpostsCard(): HTMLElement {
   return el(
     "div",
     "k-card goal outposts-open",
     {},
     el("p", "k-read", { text: OUTPOSTS_LINE }),
-    button("sm", [SHOW_TOWNS], showFromTier),
+    button("sm", [FIND], showFromTier),
   );
 }
 

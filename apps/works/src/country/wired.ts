@@ -38,6 +38,10 @@ import { SKINS } from "../figure/skins.ts";
 import { youAt } from "../figure/you.ts";
 import { WORKS_KEYS } from "../keymap.ts";
 import { neighbourDrawn, neighboursVersion } from "../neighbours.ts";
+import { buildOn } from "../outposts/building.ts";
+import { heardWorld } from "../outposts/calls.ts";
+import { findHooks, findOutpost, nextGate } from "../outposts/find.ts";
+import { openHooks, outpostsLive } from "../outposts/open.ts";
 import { sendHooks } from "../sends/offering.ts";
 import { S } from "../state.ts";
 import { setTool } from "../tools.ts";
@@ -78,13 +82,16 @@ import {
   closePick,
   drawWay,
   openPick,
+  pickAct,
   pickHooks,
   picking,
   pickInputs,
+  pickKey,
   pickLabels,
   pickPress,
   pickSend,
   pickShown,
+  townsAsk,
   unpick,
 } from "./pick.ts";
 import { drawRiders, foundersRiding, heardRides, ridersShown } from "./riders.ts";
@@ -253,7 +260,8 @@ function runningHome(w: World): Site | undefined {
  */
 function placeYard(w: World): void {
   if (homeless.on) return;
-  const home = runningHome(w);
+  // The yard built on: your home, or an outpost of yours (`outposts/building.ts`), on its own site.
+  const home = S.site === null ? runningHome(w) : w.sites.find((s) => s.id === S.site);
   // Its gate is its site's: where its lane begins (`lane.ts`), its carts come and the trap waits.
   const { land } = S.world;
   if (home !== undefined && land.id !== undefined && land.w === home.w && land.h === home.h)
@@ -283,6 +291,11 @@ function draw(): void {
     many: manyOf,
     hall: hallOpens(),
     pick: pickShown(),
+    outposts: {
+      live: outpostsLive(),
+      mine: S.home.outposts.flatMap((o) => (o.site === null ? [] : [o.site])),
+      building: S.site,
+    },
   });
 }
 
@@ -347,7 +360,10 @@ function sayPaid(w: World, boards: readonly Board[]): void {
 /** Asks Leaf who holds which site, and lays the yard on the member's home. */
 async function refresh(): Promise<void> {
   const w = on.world;
-  const got = readClaims((await ask("/v1/game/world")).body);
+  const answer = (await ask("/v1/game/world")).body;
+  const got = readClaims(answer);
+  // The held outpost gates and whether new takes are open, as the same answer says (`outposts/calls.ts`).
+  heardWorld(answer);
   if (w === null || got === null) return;
   [on.claims, on.read] = [got, true];
   foundersRiding(new Set(got.claims.flatMap((c) => (c.founder === true ? [c.player] : []))));
@@ -667,8 +683,8 @@ export async function openWorldUi(w: World, rebound: () => void, alone: () => vo
     return keptLabels([world, on.claims, on.picked, scale >= PLATES_FROM, signs, picking(), ...picks], () => {
       const all = labelsOf(world, on.claims, on.picked, scale, signs);
       if (!picking()) return all;
-      // While a dock picks a town, each town it can send to is named by its mark, first (`pick.ts`).
-      const marks = pickLabels(world);
+      // While a place is picked (a town for a dock, an outpost gate), each place offered is named by its mark, first (`pick.ts`).
+      const marks = pickLabels();
       const marked = new Set(marks.map((m) => m.text));
       return [...marks, ...all.filter((l) => !marked.has(l.text))];
     });
@@ -693,13 +709,19 @@ export async function openWorldUi(w: World, rebound: () => void, alone: () => vo
     countryMarksMoved(marksMoved(bakedTold.marks, baked));
     bakedTold.marks = baked;
   };
-  sendHooks.pick = openPick;
+  sendHooks.pick = (towns, send) => openPick(townsAsk(w, towns, send));
   Object.assign(pickHooks, {
     world: () => on.world,
     home: () => (S.visiting ? undefined : w.sites.find((s) => s.id === on.claims.mine)),
     root: () => root,
     redraw: draw,
     built: (town: number) => on.boards.find((b) => b.town === town)?.built ?? null,
+  });
+  openHooks.find = findOutpost;
+  Object.assign(findHooks, {
+    world: () => on.world,
+    home: () => (S.visiting ? undefined : w.sites.find((s) => s.id === on.claims.mine)),
+    show: seeYard,
   });
   // Homes held in each town, counted again only when the claims are read again.
   const held = { for: on.claims, by: new Map<number, number>() };
@@ -811,6 +833,10 @@ export async function openWorldUi(w: World, rebound: () => void, alone: () => vo
     hall: toHall,
     send: pickSend,
     back: closePick,
+    take: (site) => pickAct(site),
+    nextGate: (site) => void nextGate(site),
+    buildHere: (site) => void buildOn(site),
+    home: () => void buildOn(null),
   });
   // The world rests in what the status line and a card leave free (`camera.ts`): measured again as they come, go or grow.
   life.observe([...root.children], "size", () => cameraHooks.remeasure());
@@ -821,6 +847,11 @@ export async function openWorldUi(w: World, rebound: () => void, alone: () => vo
     const at = { x: (x - cam.x) * cam.scale + innerWidth / 2, y: (y - cam.y) * cam.scale + innerHeight / 2 };
     return { ...at, scale: TILE * S.view.z };
   });
+  // For a review page: outposts found on the map (`outposts/find.ts`): the picker opened, a gate picked, and a site's
+  // card up (the house's card: `guide/cat.ts`).
+  Reflect.set(globalThis, "worksFindOutpost", () => findOutpost());
+  Reflect.set(globalThis, "worksPickGate", (site: number) => pickKey(site));
+  Reflect.set(globalThis, "worksSeeSite", (site: number) => seeYard(site));
   // For a review page: where a world point is on the page now, the view left where it is (a drag's aim, `drive.ts` `panTo`).
   Reflect.set(globalThis, "worksScreenAt", (x: number, y: number): { x: number; y: number } => {
     const cam = worldCamera();

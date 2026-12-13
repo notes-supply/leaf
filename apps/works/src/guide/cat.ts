@@ -27,7 +27,7 @@ import { sfx } from "@sequoia-leaf/kit/sound.ts";
 
 import { TILE } from "../art/belts.ts";
 import { countryHome, mapShown } from "../country/wired.ts";
-import { showTheTowns } from "../outposts/open.ts";
+import { showFind } from "../outposts/open.ts";
 import { sendFrom } from "../sends/offering.ts";
 import { S } from "../state.ts";
 import { openCard, tileRef } from "../ui/card.ts";
@@ -182,6 +182,11 @@ export function initCat(): void {
   if (b === null || cat.life !== null) return;
   const life = scope();
   cat.life = life;
+  // For a review page: the card of the yard's house (an outpost's) or depot, as Show me opens a tile's card.
+  Reflect.set(globalThis, "worksShowHouse", () => {
+    const [x, z] = S.world.land.depot;
+    showCard(z * S.world.land.w + x, null);
+  });
   const colours = catColours(FIKA.hue);
   const sit = shown(bitmap(CAT_SIT, colours), 2);
   const blink = shown(bitmap(CAT_BLINK, colours), 2);
@@ -363,7 +368,7 @@ function showMe(s: Show): void {
   else if ("panel" in s) {
     if (S.panel !== s.panel) openPanel(s.panel);
   } else if ("view" in s) showView(s.view);
-  else if ("towns" in s) showTheTowns();
+  else if ("outposts" in s) void showFind();
   else if ("send" in s) showSend(s.send);
   else if ("tell" in s) openTell();
   else light(() => document.querySelector<HTMLElement>(s.part));

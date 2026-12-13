@@ -100,6 +100,8 @@ export interface Country {
   readonly now: number;
   /** A new member with no yard yet (`no_yard`): a free home's card offers it as where their yard is made, and nothing else. */
   readonly first?: boolean;
+  /** Outposts: whether they are offered (dark till the server holds them), the sites of yours, and the one you build on (none: your home). */
+  readonly outposts?: { readonly live: boolean; readonly mine: readonly number[]; readonly building: number | null };
   /** A built yard that stands on no site yet (with the world open): the site suggested offers to move it there, or later. */
   readonly homeless?: boolean;
   /** The box the member's yard needs on a site (`yardNeeds`): a free site that does not fit it is not offered. */
@@ -136,6 +138,11 @@ export type Does =
   | { readonly hall: true }
   /** A loading dock's carts sent to the town (its place among the world's towns) while it picks one (`pick.ts`). */
   | { readonly send: number }
+  /** An outpost gate taken at the price its card shows; the next free gate of its kind; built on; home built on again (`outposts/`). */
+  | { readonly take: number }
+  | { readonly nextGate: number }
+  | { readonly buildHere: number }
+  | { readonly home: true }
   | { readonly map: true }
   | { readonly told: true };
 export interface Button {
@@ -143,6 +150,12 @@ export interface Button {
   readonly does: Does;
   readonly tone: "go" | "yes" | "no" | "plain" | "send";
 }
+/** A card's row: its label, and its one value. */
+export type Fact = readonly [label: string, value: string];
+/** A card's rows as a screen reader says them. */
+export const factWords = (facts: readonly Fact[]): string =>
+  facts.map(([label, value]) => `${label}: ${value}.`).join(" ");
+
 export interface Card {
   readonly title: string;
   readonly under: string;
@@ -520,9 +533,14 @@ function siteCard(c: Country, site: Site, asked: Asked): Card {
   const claim = c.claims.claims.find((k) => k.site === site.id);
   const home = c.claims.mine === null ? undefined : siteOf(c.world, c.claims.mine);
   const mine = c.claims.mine === site.id || claim?.player === c.me;
+  const yourOutpost = site.kind === "outpost" && (c.outposts?.mine.includes(site.id) ?? false);
   const who =
     site.kind === "outpost"
-      ? "Outposts come later."
+      ? yourOutpost
+        ? "Your outpost."
+        : c.outposts?.live === true
+          ? "An outpost gate."
+          : "Outposts come later."
       : mine
         ? "Your home."
         : claim === undefined
@@ -550,6 +568,15 @@ function siteCard(c: Country, site: Site, asked: Asked): Card {
     ],
     said,
   };
+  // An outpost of yours: Build here builds on it, Home on your home again (`outposts/building.ts`).
+  if (yourOutpost) {
+    const building = c.outposts?.building ?? null;
+    const build: Button[] = [
+      ...(building === site.id ? [] : [{ label: "Build here", does: { buildHere: site.id }, tone: "yes" } as const]),
+      ...(building === null ? [] : [{ label: "Home", does: { home: true }, tone: "go" } as const]),
+    ];
+    return { ...card, question: null, buttons: [...goButton(c, site.node, "Go"), ...build] };
+  }
   // A free home that does not hold the member's yard says so, with both sizes, and offers no take or move.
   if (site.kind === "home" && claim === undefined && !mine && !fits(site, c.need))
     return {

@@ -27,7 +27,7 @@ export const house: KindPage = {
         look: "coral sm",
         hint: "Give up",
         about: GIVING_UP,
-        ask: { again: "Give it up? Press again", price: 0 },
+        ask: { again: "No refund: press again", price: 0 },
         on: () => hands.giveUp(),
       },
     ],

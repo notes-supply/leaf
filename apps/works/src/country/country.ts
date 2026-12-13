@@ -22,7 +22,7 @@ import {
   statusOf,
   type View,
 } from "./card.ts";
-import { PICK_WORDS, type PickShown } from "./pick.ts";
+import { type PickShown, pickWords } from "./pick.ts";
 
 export interface CountryOut {
   select(p: Picked): void;
@@ -49,6 +49,11 @@ export interface CountryOut {
   /** While a loading dock picks a town (`pick.ts`): its carts sent to the town on the card; Back. */
   send(town: number): void;
   back(): void;
+  /** An outpost gate taken, the next free gate of its kind shown; your outpost built on, your home built on again (`outposts/`). */
+  take(site: number): void;
+  nextGate(site: number): void;
+  buildHere(site: number): void;
+  home(): void;
 }
 export interface Shown extends Country {
   readonly view: View;
@@ -244,6 +249,10 @@ export function countryUi(root: HTMLElement, out: CountryOut): { draw(s: Shown):
     else if ("askGiveUp" in d) ask({ asking: { giveUp: d.askGiveUp }, refused: null });
     else if ("hall" in d) out.hall();
     else if ("send" in d) out.send(d.send);
+    else if ("take" in d) out.take(d.take);
+    else if ("nextGate" in d) out.nextGate(d.nextGate);
+    else if ("buildHere" in d) out.buildHere(d.buildHere);
+    else if ("home" in d) out.home();
     else if ("later" in d) {
       ask(NOTHING_ASKED);
       out.later();
@@ -409,7 +418,7 @@ export function countryUi(root: HTMLElement, out: CountryOut): { draw(s: Shown):
     state.drawn = drawn;
   }
   const pickLine = (): HTMLElement[] => [
-    el("span", "k-read c-said", {}, PICK_WORDS),
+    el("span", "k-read c-said", {}, pickWords()),
     el("button", "k-btn sm wood", { type: "button", onclick: () => out.back() }, "Back"),
   ];
   /** What of the page the Map's labels keep clear of: the status line, the card and the key, where shown. */
