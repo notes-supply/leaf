@@ -17,6 +17,7 @@ import {
   cartEvery,
   CARTS_FIRST,
   cartsMost,
+  clearingState,
   CLOCK_LEAST,
   clockOpenedBy,
   drawAt,
@@ -54,6 +55,7 @@ import {
   UNDO_MOST,
   UNPACKER,
   wayTo,
+  type Yard,
 } from "@sequoia-leaf/factory";
 import { GRADES } from "@sequoia-leaf/factory/content/machines.ts";
 import { countryOpen } from "@sequoia-leaf/kit/live.ts";
@@ -67,6 +69,7 @@ import { out } from "../figure/out.ts";
 import { ROOM_TO_MOVE } from "../home/moving.ts";
 import { offered } from "../home/offer.ts";
 import { CARTS_WAIT_WORDS } from "../kinds/route-card.ts";
+import { goodsWords, onRoadTo, stillAsked, WAY } from "../outposts/clearing-way.ts";
 import { outpostsOffered } from "../outposts/open.ts";
 import { plotAsked } from "../press.ts";
 import { clerkGoal, mayQueue } from "../queue.ts";
@@ -100,10 +103,18 @@ export type Show =
   | { readonly send: number }
   | { readonly tell: true };
 
-/** An answer: two or three short sentences, and where the page can show the thing. */
+/** A step of an answer, and where its own Show me goes: in the yard at `site` (null: home), the page going there first. */
+export interface Step {
+  readonly text: string;
+  readonly site: number | null;
+  readonly show: Show | null;
+}
+
+/** An answer: two or three short sentences, and where the page can show the thing; or a way in steps, a Show me on each. */
 export interface Answer {
   readonly lines: readonly string[];
   readonly show: Show | null;
+  readonly steps?: readonly Step[];
 }
 
 /** What is open as the question list is drawn: the tile whose card is pinned (-1 for none) and the panel up. */
@@ -162,9 +173,8 @@ function dockHere(r: Route): number {
 const routeOf = (open: Open): Route | null =>
   routeOpen(open) ?? S.home.routes.find((r) => dockHere(r) >= 0) ?? S.home.routes[0] ?? null;
 
-/** The first loading dock standing in this yard with no route, else any loading dock here; -1 for none. */
-function loadingDock(): number {
-  const w = S.world;
+/** The first loading dock standing in a yard (this one unless said) with no route, else any loading dock there; -1 for none. */
+function loadingDock(w: Yard = S.world): number {
   let any = -1;
   for (let i = 0; i < w.kind.length; i++) {
     if (w.kind[i] !== LOADING || (w.part[i] ?? 0) !== 0) continue;
@@ -174,9 +184,8 @@ function loadingDock(): number {
   return any;
 }
 
-/** The own tile of the first piece of a kind standing in this yard; -1 for none. */
-function tileOf(k: Kind): number {
-  const w = S.world;
+/** The own tile of the first piece of a kind standing in a yard (this one unless said); -1 for none. */
+function tileOf(k: Kind, w: Yard = S.world): number {
   for (let i = 0; i < w.kind.length; i++) if (w.kind[i] === k && (w.part[i] ?? 0) === 0) return i;
   return -1;
 }
@@ -199,22 +208,6 @@ const sends = (): boolean => S.world.site === null && usable(LOADING) && S.home.
 
 /** The highest grade any kind may be built at here. */
 const topGrade = (): number => Math.max(0, ...ALL_KINDS.map((k) => (isGraded(k) ? highest(S.world.open, k) : 0)));
-
-/** A list as a sentence says it: "a, b and c". */
-const listed = (all: readonly string[]): string | null =>
-  all.length <= 1 ? (all[0] ?? null) : `${all.slice(0, -1).join(", ")} and ${all.at(-1) ?? ""}`;
-
-/** What the clearing of the yard you build in still asks for, as many of each ("120 planks and 40 bricks"); none where none is under way. */
-function clearingWants(): string | null {
-  const c = S.world.clearing;
-  if (c === null) return null;
-  return listed(
-    ITEM_INFO.flatMap((info, n) => {
-      const more = (c.want[n] ?? 0) - (c.filled[n] ?? 0);
-      return more > 0 && info ? [`${whole(more)} ${info.many}`] : [];
-    }),
-  );
-}
 
 /** Whether a home is offered here: to choose (a yard on the guild land), to move (a yard in its home), or neither. */
 const homeOffer = (): "choose" | "move" | null =>
@@ -412,22 +405,50 @@ const loads: Ask = {
   },
 };
 
+/** The outpost an answer about clearing there is about: the one you build in, else one clearing a plot, else the first. */
+function outpostOf(): Yard | null {
+  if (S.world.site !== null) return S.world;
+  return S.home.outposts.find((o) => o.clearing !== null) ?? S.home.outposts[0] ?? null;
+}
+
+/** A piece's card in a yard, else its slot in the toolbar. */
+const pieceOr = (k: Kind, i: number): Show =>
+  i < 0 ? { part: `#dock [data-tool="${k}"]` } : { card: i, button: null };
+
 const feed: Ask = {
   id: "feed",
-  ask: "feed my outpost's house?",
+  ask: "clear a plot at my outpost?",
   has: () => S.home.outposts.length > 0,
-  about: (o) => kindOpen(o) === HOUSE,
+  about: (o) => kindOpen(o) === HOUSE || (S.world.site !== null && forSale(S.world).includes(plotAsked(S.world))),
   opens: () => OUTPOST_TIERS[0] ?? 0,
   answer: () => {
-    const here = S.world.site !== null;
-    const wanted = here ? clearingWants() : null;
-    const at = here ? tileOf(HOUSE) : -1;
+    const o = outpostOf();
+    if (o === null) return { lines: [], show: null };
+    const asks = stillAsked(o);
+    const road = onRoadTo(S.home, o.site);
+    // The plot being cleared, else the nearest for sale that is cleared before it is bought: its card has Clear it.
+    const being = o.land.plots.find((p) => p.plot === o.clearing?.plot)?.name;
+    const toClear = (name: string): boolean => {
+      const p = o.land.plots.find((q) => q.name === name);
+      return p !== undefined && clearingState(o, p.plot) === "to clear";
+    };
+    const plot = landForSale(o).find((p) => (being === undefined ? toClear(p.name) : p.name === being));
+    const dock = loadingDock(S.home);
+    const free = dock >= 0 && routeAt(S.home, dock, true) === null;
     return {
       lines: [
-        "Belt what the outpost's clearing asks for into its house, from any side: it takes nothing else.",
-        wanted === null ? "It takes nothing until a plot there is being cleared." : `It still asks for ${wanted}.`,
+        "Its house takes what a clearing there asks for, by cart from home, and nothing else.",
+        asks === null ? "No plot there is being cleared." : `It still asks for ${goodsWords(asks)}.`,
+        road.length === 0 ? "Nothing is on the road to it." : `On the road: ${goodsWords(road)}.`,
       ],
-      show: at < 0 ? null : { card: at, button: null },
+      show: null,
+      steps: [
+        { text: WAY[0], site: o.site, show: plot ? { card: plot.tile, button: being ? null : "Clear it" } : null },
+        { text: WAY[1], site: o.site, show: pieceOr(CARTDOCK, tileOf(CARTDOCK, o)) },
+        { text: WAY[2], site: null, show: pieceOr(LOADING, dock) },
+        { text: WAY[3], site: null, show: free ? { send: dock } : pieceOr(LOADING, dock) },
+        { text: WAY[4], site: o.site, show: { panel: "orders" } },
+      ],
     };
   },
 };

@@ -22,21 +22,23 @@ import { $, el, shown, unit } from "@sequoia-leaf/kit/dom.ts";
 import { keepText, keptText } from "@sequoia-leaf/kit/keep.ts";
 import { openTell } from "@sequoia-leaf/kit/menu.ts";
 import { bitmap } from "@sequoia-leaf/kit/pix.ts";
+import { whole } from "@sequoia-leaf/kit/say.ts";
 import { type Scope, scope } from "@sequoia-leaf/kit/scope.ts";
 import { sfx } from "@sequoia-leaf/kit/sound.ts";
 
 import { TILE } from "../art/belts.ts";
 import { countryHome, mapShown } from "../country/wired.ts";
+import { buildOn } from "../outposts/building.ts";
 import { showFind } from "../outposts/open.ts";
 import { sendFrom } from "../sends/offering.ts";
 import { S } from "../state.ts";
-import { openCard, tileRef } from "../ui/card.ts";
+import { catHooks, openCard, tileRef } from "../ui/card.ts";
 import { coversMoved, shows } from "../ui/covers.ts";
 import { closePanel, openPanel } from "../ui/panels.ts";
 import { SMALL } from "../ui/screens.ts";
 import { hasViews, showView, viewHooks } from "../ui/views.ts";
 import { wander } from "../wander.ts";
-import { type Ask, asked, FIKA, type Open, type Show, SHOWN } from "./asks.ts";
+import { type Ask, asked, ASKS, FIKA, type Open, type Show, SHOWN, type Step } from "./asks.ts";
 
 /** Kept on this device once the cat has been tapped: it wears its "?" until then. */
 export const KEPT = "works.cat.v2";
@@ -184,6 +186,7 @@ export function initCat(): void {
   if (b === null || cat.life !== null) return;
   const life = scope();
   cat.life = life;
+  catHooks.answer = answer;
   // For a review page: the card of the yard's house (an outpost's) or depot, as Show me opens a tile's card.
   Reflect.set(globalThis, "worksShowHouse", () => {
     const [x, z] = S.world.land.depot;
@@ -251,6 +254,14 @@ function showable(s: Show | null): s is Show {
   return e !== null && visible(e);
 }
 
+/** A step of an answer, numbered, with its own Show me: in the yard you build in only while the page can show it there. */
+function stepRow(s: Step, n: number): HTMLElement {
+  const row = el("div", "cat-step", {}, el("p", "cat-line", { text: `${whole(n + 1)}. ${s.text}` }));
+  const show = s.site === S.world.site ? showable(s.show) : s.show !== null;
+  if (show) row.append(reply("Show me", () => void showStep(s), "gold sm"));
+  return row;
+}
+
 /** Draws what the bubble shows. */
 function draw(p: Page): void {
   const box = $("catsay");
@@ -272,6 +283,7 @@ function draw(p: Page): void {
       el("p", "k-d cat-title", { text: `${TITLE.replace(" ...", "")} ${p.ask.ask}` }),
       ...said.lines.map((line) => el("p", "cat-line", { text: line })),
     );
+    if (said.steps) body.append(el("div", "cat-steps k-col k-tight", {}, ...said.steps.map(stepRow)));
     if (showable(said.show)) {
       const where = said.show;
       foot.append(reply("Show me", () => showMe(where), "gold sm"));
@@ -283,6 +295,14 @@ function draw(p: Page): void {
   placeBubble();
   foot.querySelector("button")?.focus({ preventScroll: true });
   if (p.at === "asks") body.querySelector("button")?.focus({ preventScroll: true });
+}
+
+/** Opens the bubble at the answer to the question `id`, as a card's button asks (`catHooks`); nothing where the cat is away. */
+function answer(id: string): void {
+  const ask = ASKS.find((a) => a.id === id);
+  if (ask === undefined || !here()) return;
+  open();
+  draw({ at: "answer", ask });
 }
 
 /** Opens the bubble with the questions; the first time ever, saying who it is. */
@@ -361,6 +381,13 @@ function showCard(i: number, button: string | null, lit: readonly string[] = [])
   if (cardShown()?.ref !== tileRef(i)) openCard(x, y);
   if (button !== null) light(() => onCard(button));
   for (const part of lit) light(() => document.querySelector<HTMLElement>(part));
+}
+
+/** A step's Show me: in its own yard, the page going there first as Home and Build here do (`buildOn`). */
+async function showStep(s: Step): Promise<void> {
+  shut();
+  if (s.site !== S.world.site) await buildOn(s.site);
+  if (s.show !== null && s.site === S.world.site) showMe(s.show);
 }
 
 /** "Show me": the thing on the page, its button lit for a moment. Nothing is spent, built or sent. */

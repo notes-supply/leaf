@@ -172,6 +172,7 @@ test("Buy on a plot's card, pressed once, asks again after the card follows what
     clear: () => true,
     lineUp: () => true,
     takeOut: () => true,
+    how: () => undefined,
     refuse: () => undefined,
   });
   Reflect.deleteProperty(globalThis, "document");
@@ -209,6 +210,7 @@ test("Buy drawn short buys nothing, even with the last Coin come in while it is 
     clear: clearLand,
     lineUp: () => true,
     takeOut: () => true,
+    how: () => undefined,
     refuse: (why) => void refused.push(why),
   });
   const [buy] = card.actions ?? [];
@@ -226,6 +228,7 @@ test("Buy drawn short buys nothing, even with the last Coin come in while it is 
       clear: clearLand,
       lineUp: () => true,
       takeOut: () => true,
+      how: () => undefined,
       refuse: () => undefined,
     }).actions?.[0]?.ask,
   ).toEqual({

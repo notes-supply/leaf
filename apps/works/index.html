@@ -1933,6 +1933,15 @@
         white-space: normal;
         text-align: left;
       }
+      /* A way in steps: each step's words, and its own Show me at the right. */
+      #catsay .cat-step {
+        display: flex;
+        align-items: center;
+        gap: var(--k-label-gap);
+      }
+      #catsay .cat-step p {
+        flex: 1;
+      }
       #catsay .cat-foot {
         display: flex;
         flex-wrap: wrap;
