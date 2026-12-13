@@ -24,6 +24,8 @@ import {
   FRAME_WATCH_LIMIT_SECONDS,
   PAGE_BUILD_SHA,
   SLOW_BUCKETS,
+  WORKS_PARTS,
+  WORKS_RENDERERS,
 } from "@sequoia-leaf/core/page-errors.ts";
 import { Schema } from "effect";
 import { HttpApiSchema } from "effect/http-api";
@@ -353,9 +355,27 @@ const FrameCount = Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 1_00
 const ViewportSize = Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: FRAME_VIEWPORT_LIMIT }));
 const PositiveHardware = Schema.isBetween({ minimum: 1, maximum: FRAME_HARDWARE_LIMIT });
 
+const Activity = Schema.Struct({ frames: FrameCount, slow: FrameCount });
+const WorksFrames = Schema.Struct({
+  renderer: Schema.Literals(WORKS_RENDERERS),
+  sprites: Schema.Boolean,
+  sheets: Schema.Boolean,
+  px: Schema.Number.check(Schema.isGreaterThan(0), Schema.isLessThanOrEqualTo(FRAME_VIEWPORT_LIMIT)),
+  zoom: Activity,
+  pan: Activity,
+  still: Activity,
+  wide: FrameCount,
+  kept: FrameCount,
+  parts: Schema.Record(Schema.Literals(WORKS_PARTS), Schema.optionalKey(FrameCount)),
+  fenceSamples: FrameCount,
+  behind: FrameCount,
+  afterBehindMs: FrameCount,
+});
+
 const SlowFrameBody = Schema.Struct({
   ...PageReportFields,
   kind: Schema.Literal("slow"),
+  works: Schema.optionalKey(WorksFrames),
   watchedSeconds: Schema.Number.check(Schema.isGreaterThan(0), Schema.isLessThanOrEqualTo(FRAME_WATCH_LIMIT_SECONDS)),
   frames: FrameCount.check(Schema.isGreaterThan(0)),
   slow: Schema.Struct({ 50: FrameCount, 100: FrameCount, 250: FrameCount, 500: FrameCount, 1000: FrameCount }),
@@ -396,6 +416,22 @@ const SlowFrameBody = Schema.Struct({
       const count = report.slow[bucket];
       if (count > previous || count > 0 !== report.worstGapMs > bucket) return "Inconsistent slow frame counts";
       previous = count;
+    }
+    if (report.works) {
+      const { zoom, pan, still, wide, kept, parts, fenceSamples, behind, afterBehindMs } = report.works;
+      const slow = report.slow[50];
+      if (
+        report.page !== "works" ||
+        Math.max(wide, kept) > report.frames ||
+        zoom.frames + pan.frames + still.frames !== report.frames ||
+        zoom.slow + pan.slow + still.slow !== slow ||
+        [zoom, pan, still].some((a) => a.slow > a.frames) ||
+        Object.values(parts).reduce((sum, n) => sum + n, 0) !== slow ||
+        behind > fenceSamples ||
+        fenceSamples > slow ||
+        afterBehindMs > Math.round(Math.min(behind * report.worstGapMs, report.watchedSeconds * 1000))
+      )
+        return "Inconsistent Works frame counts";
     }
     if (report.observer === null && report.longEntries.length > 0) return "Long entries need an observer";
     for (const entry of report.longEntries) {

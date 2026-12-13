@@ -92,8 +92,63 @@ export interface LongFrame {
   } | null;
 }
 
+export const WORKS_RENDERERS = ["swiftshader", "warp", "llvmpipe", "software", "hardware", "2d"] as const;
+export const WORKS_PARTS = [
+  "before",
+  "page",
+  "ahead",
+  "cpu floor",
+  "cpu things",
+  "card floor",
+  "floor",
+  "belts",
+  "standing",
+  "dusk",
+  "marks",
+  "plan",
+  "far land",
+  "far tiles",
+  "card",
+  "wider floor",
+  "words",
+  "map programs",
+  "map roads",
+  "map trees",
+  "map stands",
+  "map textures",
+  "after",
+] as const;
+export type WorksPart = (typeof WORKS_PARTS)[number];
+
+export interface DrawingPaths {
+  readonly renderer: (typeof WORKS_RENDERERS)[number];
+  readonly sprites: boolean;
+  readonly sheets: boolean;
+}
+
+interface Activity {
+  readonly frames: number;
+  readonly slow: number;
+}
+
+export interface WorksFrames extends DrawingPaths {
+  readonly px: number;
+  readonly zoom: Activity;
+  readonly pan: Activity;
+  readonly still: Activity;
+  /** Frames using the combined CPU floor and the country's kept tiles, respectively. */
+  readonly wide: number;
+  readonly kept: number;
+  /** One largest part per gap over 50 ms. Fence counts and residual time concern these gaps only. */
+  readonly parts: Partial<Record<WorksPart, number>>;
+  readonly fenceSamples: number;
+  readonly behind: number;
+  readonly afterBehindMs: number;
+}
+
 export interface FrameReport extends PageReport {
   readonly kind: "slow";
+  readonly works?: WorksFrames;
   readonly watchedSeconds: number;
   readonly frames: number;
   readonly slow: Readonly<Record<SlowBucket, number>>;

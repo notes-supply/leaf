@@ -13,6 +13,7 @@ import {
   type FrameReport,
   type LongFrame,
   type PageReport,
+  type WorksFrames,
 } from "@sequoia-leaf/core/page-errors.ts";
 
 import { type Scope, scope } from "./scope.ts";
@@ -24,8 +25,12 @@ const LAST_BIN = 250 * BINS_PER_MS;
 
 type Tally = Pick<
   FrameReport,
-  "watchedSeconds" | "frames" | "slow" | "worstGapMs" | "longEntries" | "refreshHz" | "focused"
+  "watchedSeconds" | "frames" | "slow" | "worstGapMs" | "longEntries" | "refreshHz" | "focused" | "works"
 >;
+interface WorksDetail {
+  count(gap: number, behind: boolean | null): void;
+  take(): WorksFrames;
+}
 const emptySlow = () => ({ 50: 0, 100: 0, 250: 0, 500: 0, 1000: 0 });
 const WINDOW_MS = 2000;
 const TOLD_SHARE = 0.25;
@@ -52,6 +57,7 @@ export class FrameTally {
   #opening = true;
   #told = 0;
   #behind = 0;
+  #works: WorksDetail | undefined;
 
   show(shown: boolean): void {
     this.#shown = shown;
@@ -78,7 +84,7 @@ export class FrameTally {
     }
   }
 
-  frame(at: number, fullRate: boolean, behind: boolean | null = null): boolean {
+  frame(at: number, fullRate: boolean, behind: boolean | null = null, works?: WorksDetail): boolean {
     if (!this.#shown) return false;
     if (!fullRate) {
       this.pause();
@@ -99,6 +105,9 @@ export class FrameTally {
     if (gap <= 0) return false;
     this.#last = at;
     this.#count(gap, at);
+    // The draw that opened this gap is still current. Only count gaps accepted above.
+    this.#works = works;
+    works?.count(gap, behind);
     if (behind !== null) {
       this.#told++;
       if (behind) this.#behind++;
@@ -181,6 +190,7 @@ export class FrameTally {
       longEntries: this.#long,
       refreshHz: this.#refresh(),
       focused: this.#focusedMs > this.#watchedMs / 2,
+      ...(this.#works && { works: this.#works.take() }),
     };
     this.#sentAt = at;
     this.#rateAt = -1;
@@ -272,17 +282,24 @@ function device(): Pick<
 type FrameSample = Omit<FrameReport, keyof PageReport | "kind">;
 
 type FrameWatch = { readonly frame: (at: number, fullRate: boolean) => void; readonly pause: () => void };
-const watched: { current: FrameWatch | null; shortfall?: () => void; behind?: () => boolean | null } = {
+const watched: {
+  current: FrameWatch | null;
+  shortfall?: () => void;
+  behind?: () => boolean | null;
+  works?: WorksDetail;
+} = {
   current: null,
 };
 
-export function onFrameShortfall(sc: Scope, fn: () => void, behind: () => boolean | null): void {
+export function onFrameShortfall(sc: Scope, fn: () => void, behind: () => boolean | null, works?: WorksDetail): void {
   watched.shortfall = fn;
   watched.behind = behind;
+  if (works) watched.works = works;
   sc.hold(() => {
     if (watched.shortfall !== fn) return;
     delete watched.shortfall;
     delete watched.behind;
+    delete watched.works;
   });
 }
 
@@ -333,7 +350,7 @@ export function watchFrames(
         pause(at);
         return;
       }
-      due = tally.frame(at, true, watched.behind?.() ?? null);
+      due = tally.frame(at, true, watched.behind?.() ?? null, watched.works);
       if (watched.shortfall && tally.shortfall(at)) watched.shortfall();
       if (!observing && entries) {
         entries.start();

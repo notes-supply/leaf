@@ -303,6 +303,22 @@ const frameReport: FrameReport = {
   embedded: false,
 };
 
+const works: NonNullable<FrameReport["works"]> = {
+  renderer: "warp",
+  sprites: true,
+  sheets: false,
+  px: 16,
+  wide: 0,
+  kept: 3112,
+  zoom: { frames: 20, slow: 3 },
+  pan: { frames: 180, slow: 0 },
+  still: { frames: 3000, slow: 4 },
+  parts: { standing: 2, after: 5 },
+  fenceSamples: 6,
+  behind: 3,
+  afterBehindMs: 204,
+};
+
 describe("pages' reports of their frames", () => {
   it("logs the player and diagnostics, and adds bounded series for both slow and quiet windows", async () => {
     const { leaf, app } = start(0, {}, "Info");
@@ -318,16 +334,18 @@ describe("pages' reports of their frames", () => {
       deviceMemory: null,
     };
     expect(
-      (await app.request(PAGE_ERRORS_PATH, asAlice("POST", { ...frameReport, anotherField: "discarded" }))).status,
+      (await app.request(PAGE_ERRORS_PATH, asAlice("POST", { ...frameReport, works, anotherField: "discarded" })))
+        .status,
     ).toBe(204);
     expect((await app.request(PAGE_ERRORS_PATH, asAlice("POST", quiet))).status).toBe(204);
     expect(lines("page_slow")).toEqual([
-      expect.objectContaining({ level: "WARN", annotations: { player: alice, ...frameReport } }),
+      expect.objectContaining({ level: "WARN", annotations: { player: alice, ...frameReport, works } }),
       expect.objectContaining({ level: "INFO", annotations: { player: alice, ...quiet } }),
     ]);
 
     const text = await leaf.metrics();
     expect(text).not.toContain(quiet.build);
+    expect(text).not.toContain(works.renderer);
     const labels = { page: "works", browser: "chrome" };
     for (const [bucket, count] of Object.entries(frameReport.slow)) {
       expect(sample(text, "leaf_page_slow_frames_total", { ...labels, bucket })).toBe(count);
@@ -341,6 +359,11 @@ describe("pages' reports of their frames", () => {
     const { leaf, app } = start();
     const bad = [
       { ...frameReport, build: "not-a-commit" },
+      { ...frameReport, page: "town", works },
+      { ...frameReport, works: { ...works, renderer: "unmasked" } },
+      { ...frameReport, works: { ...works, parts: { arbitrary: 7 } } },
+      { ...frameReport, works: { ...works, behind: 7 } },
+      { ...frameReport, works: { ...works, zoom: { frames: 25, slow: 3 } } },
       { ...frameReport, browser: "attacker-controlled" },
       { ...frameReport, frames: -1 },
       { ...frameReport, slow: { ...frameReport.slow, 250: 4 } },

@@ -1,26 +1,110 @@
-/**
- * What a frame of the page costs, by part, counted only while somebody is looking: the meter
- * (`?meter`), a review page's bench, or its recording of each frame (`works.record`). Nothing is
- * counted, and the frame pays nothing but a test, while nobody is.
- */
+import { type DrawingPaths, WORKS_PARTS, type WorksFrames, type WorksPart } from "@sequoia-leaf/core/page-errors.ts";
 
-/** The milliseconds a frame's parts have taken, counted only while somebody is looking (`on`): `bench`, or the meter. */
+const activity = () => ({ frames: 0, slow: 0 });
+const empty = () => ({
+  px: 0,
+  zoom: activity(),
+  pan: activity(),
+  still: activity(),
+  wide: 0,
+  kept: 0,
+  parts: {} as Partial<Record<WorksPart, number>>,
+  fenceSamples: 0,
+  behind: 0,
+  afterBehindMs: 0,
+});
+
+/** Reuse one draw's timings. The next animation callback tells us whether its gap counted. */
+export class WorksWindow {
+  #totals = empty();
+  readonly #ms: Partial<Record<WorksPart, number>> = {};
+  #elapsed = 0;
+  #px = 0;
+  #x = 0;
+  #y = 0;
+  #activity: "zoom" | "pan" | "still" = "still";
+  start = 0;
+  wide = false;
+  kept = false;
+
+  readonly #paths: DrawingPaths;
+  constructor(paths: DrawingPaths) {
+    this.#paths = paths;
+  }
+
+  begin(at: number): void {
+    this.start = at;
+    this.wide = this.kept = false;
+    this.#elapsed = 0;
+    for (const part of WORKS_PARTS) this.#ms[part] = 0;
+  }
+
+  view(px: number, x: number, y: number, easing: boolean): void {
+    const hadView = this.#px > 0;
+    this.#activity =
+      easing || (hadView && this.#px !== px) ? "zoom" : hadView && (this.#x !== x || this.#y !== y) ? "pan" : "still";
+    this.#px = px;
+    this.#x = x;
+    this.#y = y;
+  }
+
+  add(part: WorksPart, ms: number): void {
+    this.#ms[part] = (this.#ms[part] ?? 0) + ms;
+    this.#elapsed += ms;
+  }
+
+  count(gap: number, behind: boolean | null): void {
+    const t = this.#totals;
+    const mode = t[this.#activity];
+    t.px = this.#px;
+    mode.frames++;
+    if (this.wide) t.wide++;
+    if (this.kept) t.kept++;
+    if (gap <= 50) return;
+    mode.slow++;
+    const after = Math.max(0, gap - Math.max(0, this.#elapsed));
+    this.#ms.after = after;
+    let largest: WorksPart = "after";
+    for (const part of WORKS_PARTS) {
+      if ((this.#ms[part] ?? 0) > (this.#ms[largest] ?? 0)) largest = part;
+    }
+    t.parts[largest] = (t.parts[largest] ?? 0) + 1;
+    // The painter's fence can show outstanding work. The rest of the gap also includes
+    // scheduling, compositing and other callbacks, so this is not a GPU timer.
+    if (behind !== null) t.fenceSamples++;
+    if (behind) {
+      t.behind++;
+      t.afterBehindMs += after;
+    }
+  }
+
+  take(): WorksFrames {
+    const t = this.#totals;
+    this.#totals = empty();
+    return { ...this.#paths, ...t, afterBehindMs: Math.round(t.afterBehindMs) };
+  }
+}
+
+/** The page keeps one frame. Only the meter and review tools keep running sums or rows. */
 export const spent: {
+  window: WorksWindow | null;
   on: boolean;
   at: number;
   ms: Record<string, number>;
   /** With a list here (a review page's recording), each frame of the page's own: when it began, and its work by part. */
   frames: { at: number; parts: Record<string, number> }[] | null;
-} = { on: false, at: 0, ms: {}, frames: null };
+} = { window: null, on: false, at: 0, ms: {}, frames: null };
 /** The time since the last call belongs to `part`; with no part, a frame's work begins here. */
-export function lap(part?: string): void {
-  if (!spent.on) return;
+export function lap(part?: WorksPart | "until free" | "flush"): void {
+  if (!spent.on && !spent.window) return;
   const now = performance.now();
-  if (part) {
+  if (spent.window && part !== "until free" && part !== "flush")
+    spent.window.add(part ?? "before", now - (part ? spent.at : spent.window.start));
+  if (spent.on && part) {
     spent.ms[part] = (spent.ms[part] ?? 0) + now - spent.at;
     const frame = spent.frames?.at(-1);
     if (frame) frame.parts[part] = (frame.parts[part] ?? 0) + now - spent.at;
-  } else spent.frames?.push({ at: now, parts: {} });
+  } else if (spent.on) spent.frames?.push({ at: now, parts: {} });
   spent.at = now;
 }
 
