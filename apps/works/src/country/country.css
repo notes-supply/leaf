@@ -447,6 +447,14 @@ body.at-post :is(#dock, #hand, #coach, #track, #study, #walk, #abroad) * {
   visibility: hidden !important;
   pointer-events: none !important;
 }
+/* The books run down the right edge on a phone, over the outermost box. */
+@media (max-width: 760px) {
+  body.at-post #books,
+  body.at-post #books * {
+    visibility: hidden !important;
+    pointer-events: none !important;
+  }
+}
 body.at-post .c-status .c-said {
   display: none;
 }

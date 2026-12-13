@@ -59,7 +59,7 @@ export function boxesAt(town: Town) {
   });
 }
 
-export function postAt(world: World, town: Town, post: Post, board: Board | undefined) {
+export function postAt(world: World, town: Town, post: Post, board: Board | undefined, receipt = 0) {
   const place = world.towns.indexOf(town);
   const sent = post.sent[place] ?? 0;
   const n = sent + 1;
@@ -68,6 +68,7 @@ export function postAt(world: World, town: Town, post: Post, board: Board | unde
   const received = post.received[place] ?? 0;
   return {
     sent,
+    receipt,
     received,
     marks: marksAt(board, received),
     route:

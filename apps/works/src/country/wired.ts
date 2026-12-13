@@ -137,6 +137,7 @@ const on: {
   boards: readonly Board[];
   post: Post | null;
   postError: string | null;
+  receipt: number;
   boxes: ReturnType<typeof postBoxes> | null;
   /** The board in Guild Town's hall as Leaf last told it (`/v1/game/world/thanks`). */
   thanks: Thanks | null;
@@ -162,6 +163,7 @@ const on: {
   boards: [],
   post: null,
   postError: null,
+  receipt: 0,
   boxes: null,
   thanks: null,
   trap: { at: 0 },
@@ -318,6 +320,7 @@ function draw(): void {
     boards: on.boards,
     post: on.post,
     postError: on.postError,
+    receipt: on.receipt,
     many: manyOf,
     hall: hallOpens(),
     pick: pickShown(),
@@ -425,8 +428,12 @@ async function change(init: RequestInit): Promise<Refusal | null> {
 
 /** The trap's place as a ride leaves from: the node it stands at, or the ride it is on. */
 const from = (t: Trap): number | Ride => ("at" in t ? t.at : t.ride);
+// Look a little way ahead of the passenger to allow for the camera easing behind it.
+// At full gallop the lag alone would carry the trap off a phone screen.
 const trapAt = (w: World): Pt =>
-  "at" in on.trap ? (w.nodes[on.trap.at] ?? { x: 0, y: 0 }) : seen(w, on.trap.ride, clock());
+  "at" in on.trap
+    ? (w.nodes[on.trap.at] ?? { x: 0, y: 0 })
+    : seen(w, on.trap.ride, clock() + (on.post?.riding ? 0.12 : 0));
 
 /** A world point as the yard's pixels, for the camera. */
 const yardPx = (p: Pt): Pt => ({ x: (p.x - place.x) * TILE, y: (p.y - place.y) * TILE });
@@ -972,7 +979,7 @@ export async function openWorldUi(w: World, alone: () => void): Promise<void> {
       const paid = isRecord(answer.body) && typeof answer.body.paid === "number" ? answer.body.paid : 0;
       if (paid > 0) {
         coinsFrom(point, paid);
-        feed(`${POST.passenger} Post · +${whole(paid)} Coins`);
+        on.receipt = paid;
         if (bells.size === POST.boxes.length) sfx.fanfare();
         else sfx.coin();
       }
@@ -1258,6 +1265,7 @@ const waiting: { queue: Picked[]; housed: number | null } = { queue: [], housed:
  */
 function pickCard(p: Picked): void {
   on.postError = null;
+  on.receipt = 0;
   const [after = null, ...rest] = waiting.queue;
   const next = nextCard(on.picked, p, after);
   if (next.told !== null) {

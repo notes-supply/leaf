@@ -23,7 +23,9 @@ export function postRows(post: PostCard, here: boolean): HTMLElement[] {
     "c-pair",
     {},
     el("strong", "k-gold", {}, `${POST.passenger} Post`),
-    el("span", "k-s k-dim", {}, `Sent ${whole(sent)} / ${whole(POST_RUNS)}`),
+    post.receipt > 0
+      ? el("strong", "k-gold", { role: "status" }, `+${whole(post.receipt)} Coins`)
+      : el("span", "k-s k-dim", {}, `Sent ${whole(sent)} / ${whole(POST_RUNS)}`),
   );
   const next = FESTIVAL.find((f) => f.at > marks);
   const goal = el(

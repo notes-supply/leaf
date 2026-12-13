@@ -627,7 +627,7 @@ async function boot(): Promise<Page | null> {
     const step = stepLessons(lessons, S.world, new Set(screen.taught), {
       t: S.t,
       // One thing at a time: while a home is asked of a new member, the lesson waits.
-      hidden: letter.reading() || S.visiting !== null || isBare(),
+      hidden: letter.reading() || S.visiting !== null || isBare() || document.body.classList.contains("at-post"),
       finger: S.finger,
       looking: { picked: S.picked, hand: builds(S.tool) ? S.tool : null },
     });

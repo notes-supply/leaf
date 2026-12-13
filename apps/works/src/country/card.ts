@@ -128,6 +128,7 @@ export interface Country {
   readonly boards?: readonly Board[];
   readonly post?: Post | null;
   readonly postError?: string | null;
+  readonly receipt?: number;
   /** A good's name as many of it ("pipes"); its own name where none is given. */
   readonly many?: (name: string) => string;
   /** Whether the board in the capital's hall has plaques: the capital's card opens it. */
@@ -762,7 +763,9 @@ function townCard(c: Country, town: Town): Card {
   const board = c.boards?.find((b) => b.town === c.world.towns.indexOf(town));
   const away = rideTo(c, town.node);
   const post =
-    c.post && c.claims.mine !== null && !c.homeless && !c.first ? postAt(c.world, town, c.post, board) : null;
+    c.post && c.claims.mine !== null && !c.homeless && !c.first
+      ? postAt(c.world, town, c.post, board, c.receipt)
+      : null;
   const route = post?.route;
   const buttons = goButton(c, town.node, "Go to the square");
   if (route?.carrying) {
