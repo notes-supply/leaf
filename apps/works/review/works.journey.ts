@@ -254,13 +254,18 @@ async function cartPay(j: Journey): Promise<void> {
   const order = 'document.querySelector(".c-orders > summary")';
   await j.press("Order", order);
   await j.until("the full order", 'document.querySelector(".c-orders[open] .c-goods")');
+  const scroll = "document.querySelector('.c-dock .c-body').scrollTop";
   await j.input("wheel", 210, 715, 160);
   await j.until(
     "the receipt for 20 goods is in view before the order fills",
-    centre(`document.querySelector('.c-orders[open] [data-cart-pay="20"]')`),
+    `${scroll} >= 140 && ${centre(`document.querySelector('.c-orders[open] [data-cart-pay="20"]')`)}`,
   );
   await j.picture("cart-pay");
+  // Firefox scrolls smoothly. Bring the header back and let the sheet settle before aiming at Order.
+  await j.input("wheel", 210, 715, -400);
+  await j.until("back at the top of the order", `${scroll} === 0`);
   await j.press("Order", order);
+  await j.until("order folded", 'document.querySelector(".c-orders:not([open])")');
 }
 
 async function market(j: Journey): Promise<void> {
