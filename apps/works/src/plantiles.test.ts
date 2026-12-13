@@ -13,8 +13,9 @@ import { ringOfGrowers } from "@sequoia-leaf/factory/test/growers.ts";
 import { junctions, staged } from "@sequoia-leaf/factory/test/yards.ts";
 import { FakeCard, standInCanvases } from "@sequoia-leaf/kit/standin-gl.ts";
 
+import { pack } from "./art/ground.ts";
 import { layout } from "./layout.ts";
-import { makePlan, paintPlan, type Plan } from "./plan.ts";
+import { makePlan, paintPlan } from "./plan.ts";
 
 const away = { take: (): void => undefined };
 beforeAll(() => {
@@ -30,14 +31,31 @@ interface Box {
   readonly h: number;
 }
 
-/** A plan at `px` to a tile whose picture's boxes are written down in `boxes` as they are filled. */
-function watched(px: number, boxes: Box[]): Plan {
+/** Capture both ways a plan can be made. A paint with a deadline uses the same
+ * rectangles as later tile changes. The first whole plan puts strips of pixels. */
+function picture(y: Yard, px: number, boxes?: Box[]): Uint32Array {
   const p = makePlan(px);
-  const fillRect = (x: number, y: number, w: number, h: number): void => {
-    boxes.push({ x, y, w, h });
+  const width = y.land.w * px;
+  const pixels = new Uint32Array(width * y.land.h * px);
+  let colour = 0;
+  const fillRect = (x: number, top: number, w: number, h: number): void => {
+    boxes?.push({ x, y: top, w, h });
+    for (let row = top; row < top + h; row++) pixels.fill(colour, row * width + x, row * width + x + w);
   };
-  const g = new Proxy(p.g, { get: (to, name) => (name === "fillRect" ? fillRect : Reflect.get(to, name)) });
-  return { ...p, g };
+  const putImageData = (image: ImageData, x: number, top: number): void => {
+    const start = top * width + x;
+    pixels.set(new Uint32Array(image.data.buffer).subarray(0, pixels.length - start), start);
+  };
+  const g = new Proxy(p.g, {
+    get: (to, name) =>
+      name === "fillRect" ? fillRect : name === "putImageData" ? putImageData : Reflect.get(to, name),
+    set(_to, name, value: unknown) {
+      if (name === "fillStyle" && typeof value === "string") colour = pack(value);
+      return true;
+    },
+  });
+  paintPlan({ ...p, g }, y, layout(y), undefined, boxes ? Number.MAX_VALUE : Infinity);
+  return pixels;
 }
 
 /** The yards: a large one with tunnels, splitters, joiners and pylons; junctions with a sorter and cart stops; growers lit. */
@@ -67,10 +85,11 @@ test("a plan's tile draws within its own pixels at every scale, 2 pixels a tile 
     "depot",
   ] as const;
   for (const k of drawn) expect([k, kinds.has(kind(k))]).toEqual([k, true]);
-  for (const px of [2, 3, 4, 8])
+  for (const px of [2, 3, 4, 6, 8])
     for (const [name, y] of all) {
       const boxes: Box[] = [];
-      paintPlan(watched(px, boxes), y, layout(y));
+      const changed = picture(y, px, boxes);
+      expect(picture(y, px)).toEqual(changed);
       expect(boxes.length).toBeGreaterThan(y.land.w * y.land.h);
       const across = boxes.filter(
         (b) =>

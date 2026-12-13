@@ -42,6 +42,7 @@ import { scope } from "@sequoia-leaf/kit/scope.ts";
 import { type Ctx, makeCanvas } from "@sequoia-leaf/kit/util.ts";
 
 import { armAt, PAINTS } from "./art/belts.ts";
+import { pack } from "./art/ground.ts";
 import { HUE } from "./art/hues.ts";
 import { DARK, DEEP } from "./art/pal.ts";
 import { WOODS } from "./art/woods.ts";
@@ -437,8 +438,35 @@ function numberOf(s: Seen, y: Yard, L: Layout, i: number, depot: number, sited: 
 const midLit = (y: Yard, i: number, k: number): number =>
   MIDS[k]?.lit(y, i) === true && (y.part[i] === 0 || y.part[i] === OWN) ? 1 : 0;
 
+type TilePen = Pick<Ctx, "fillRect" | "fillStyle" | "clearRect">;
+
+/** A first paint at a new scale touches every tile. These are solid, whole-pixel
+ * rectangles. Write them in strips instead of submitting thousands of canvas
+ * operations in the frame that changes scale. A strip is at most 16 tile rows. */
+function firstPaint(p: Plan) {
+  const { width, height } = p.c;
+  const image = p.g.createImageData(width, Math.min(16 * p.px, height));
+  const pixels = new Uint32Array(image.data.buffer);
+  let top = 0;
+  return {
+    fillStyle: "",
+    // A tile left clear has not been painted on this fresh strip.
+    clearRect() {},
+    fillRect(x: number, y: number, w: number, h: number) {
+      const col = pack(this.fillStyle);
+      for (let i = (y - top) * width + x; h > 0; h--, i += width) for (let j = i; j < i + w; j++) pixels[j] = col;
+    },
+    through(bottom: number) {
+      if (bottom < height && bottom < top + image.height) return;
+      p.g.putImageData(image, 0, top);
+      top = bottom;
+      if (top < height) pixels.fill(0);
+    },
+  };
+}
+
 /** Paints one tile of a plan from its number, at its corner. */
-function tile(g: Ctx, P: number, x: number, y: number, n: number): void {
+function tile(g: TilePen, P: number, x: number, y: number, n: number): void {
   if (n === CLEAR) {
     g.clearRect(x, y, P, P);
     return;
@@ -535,7 +563,7 @@ function tile(g: Ctx, P: number, x: number, y: number, n: number): void {
  * A piece's block on a tile of a plan: at 8 pixels with a dark edge, darker along its foot, and its
  * middle lit where its kind lights it (`MIDS`), `dot` pixels square (a tile's middle mark).
  */
-function block(g: Ctx, P: number, x: number, y: number, kind: number, lit: boolean, dot: number): void {
+function block(g: TilePen, P: number, x: number, y: number, kind: number, lit: boolean, dot: number): void {
   const colours = LOOKS[kind];
   if (!colours) return;
   // A block: at 8 pixels with a dark edge, and always darker along its foot, so that a row of them is told apart.
@@ -573,7 +601,8 @@ export function paintPlan(p: Plan, y: Yard, L: Layout, at?: Window, until = Infi
   const n = y.kind.length;
   const win = at ?? { x0: 0, y0: 0, w: land.w, h: land.h };
   // A new picture's tiles all differ from what there is (`UNPAINTED`).
-  if (p.land !== land || !sameWindow(p.window, win)) {
+  const fresh = p.land !== land || !sameWindow(p.window, win);
+  if (fresh) {
     p.land = land;
     p.window = win;
     p.c.width = win.w * p.px;
@@ -586,6 +615,7 @@ export function paintPlan(p: Plan, y: Yard, L: Layout, at?: Window, until = Infi
   if (p.goal !== s.turn) [p.goal, p.row] = [s.turn, win.y0];
   const depot = land.depot[1] * land.w + land.depot[0];
   const P = p.px;
+  const strip = fresh && until === Infinity ? firstPaint(p) : null;
   let painted = false;
   for (let ty = p.row; ty < win.y0 + win.h; ty++) {
     if (ty > p.row && performance.now() >= until) {
@@ -598,9 +628,10 @@ export function paintPlan(p: Plan, y: Yard, L: Layout, at?: Window, until = Infi
       const now = numberOf(s, y, L, i, depot, p.sited);
       if (now === p.drawn[i]) continue;
       p.drawn[i] = now;
-      tile(p.g, P, (tx - win.x0) * P, (ty - win.y0) * P, now);
+      tile(strip ?? p.g, P, (tx - win.x0) * P, (ty - win.y0) * P, now);
       painted = true;
     }
+    strip?.through((ty - win.y0 + 1) * P);
   }
   if (painted) p.painted++;
   p.turn = s.turn;
