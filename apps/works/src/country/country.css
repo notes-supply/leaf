@@ -434,7 +434,7 @@ body.on-map.c-picking #power * {
 }
 .dock-choice > .k-scroll > button {
   line-height: 1.2;
-  padding-block: var(--u);
+  padding-block: var(--k-label-gap);
   flex: none;
   white-space: normal;
   height: auto;

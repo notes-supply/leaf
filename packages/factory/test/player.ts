@@ -582,8 +582,5 @@ export function clocksOpen(y: F.Yard): F.Yard {
   return y;
 }
 
-/**
- * Every command but joining two of a player's yards by cart (`join`), which needs an outpost: random play's yards have
- * none, as they build none of a route's docks. `yard-routes.test.ts` plays it.
- */
-export const outpostless = (k: string): boolean => k !== "join";
+/** Random play has no outposts. Joining yards and changing landings need one (routes.test.ts). */
+export const outpostless = (k: string): boolean => k !== "join" && k !== "changeDock";
