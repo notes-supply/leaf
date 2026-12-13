@@ -19,6 +19,26 @@ export const inTown = (): boolean => {
   }
 };
 
+/**
+ * Whether a page is opened for review with `?name`: on its own address, or, for a game inside the Town's door, on the
+ * Town's (the door opens a game by its bare address).
+ */
+export function reviewed(name: string): boolean {
+  if (typeof location === "undefined") return false;
+  if (!hosted.asked) Object.assign(hosted, { asked: true, is: inTown() });
+  // Asked every frame by what it lights: the two addresses are read again only once one has changed.
+  const own = location.search;
+  const town = hosted.is ? window.parent.location.search : "";
+  const had = flags.get(name);
+  if (had?.own === own && had.town === town) return had.is;
+  const is = new URLSearchParams(own).has(name) || new URLSearchParams(town).has(name);
+  flags.set(name, { own, town, is });
+  return is;
+}
+/** Whether this page is inside the Town's door, asked once: a frame stays where it was opened. */
+const hosted = { asked: false, is: false };
+const flags = new Map<string, { readonly own: string; readonly town: string; readonly is: boolean }>();
+
 export function tell(msg: ToTown): void {
   if (inTown()) window.parent.postMessage(msg, window.location.origin);
 }

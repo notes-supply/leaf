@@ -35,7 +35,7 @@ import { TILE } from "../art/belts.ts";
 import type { Art } from "../art/index.ts";
 import { clearLineAt } from "../belt-line.ts";
 import { type Box, pieceBox } from "../big.ts";
-import { designsLit, designsOf, putAwayRefused } from "../designs/designs.ts";
+import { designsLit, designsOf } from "../designs/designs.ts";
 import { partnerOf } from "../kinds/index.ts";
 import { activeYard } from "../outposts/active.ts";
 import { giveUpHere } from "../outposts/give-up.ts";
@@ -193,7 +193,6 @@ const HANDS: Hands = {
     inside: (id, from) => void stepInside(id, from),
     place: placeDesign,
     forget: (id) => void forgetDesign(id),
-    putAway: putAwayRefused,
   },
 };
 

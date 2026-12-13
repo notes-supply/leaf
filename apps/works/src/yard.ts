@@ -133,6 +133,11 @@ const target: { tick: number; told: News[] } = { tick: 0, told: [] };
 
 /** How often the till is paid in while it holds a whole Coin. */
 const COLLECT_EVERY = 60_000;
+/** While a design waits for its measure, how often Leaf is asked (well inside the time a measure is on its way), and for how long before the minute's collect is left to find it. */
+const MEASURE_EVERY = 2_000;
+const MEASURE_FOR = 90_000;
+/** When the member's designs began to wait for a measure, on the page's clock; -1 while none does. */
+const measuring = { since: -1 };
 /** How often a visit reads the yard from Leaf again: now and then while Leaf tells it what it does, often while it does not. */
 const VISIT_EVERY = { live: 5 * 60_000, alone: 15_000 };
 /** What the screen itself remembers between visits: nudges already taken, the zoom, and the grade chosen for each kind of piece, by its name. */
@@ -247,9 +252,6 @@ let base = { clock: 0, at: 0 };
 let shown = 0;
 /** When the till was last paid in. */
 let collectedAt = 0;
-// A worker answers after the save batch. While waiting for that answer, check before the
-// next minute's collection. Back off to the ordinary cadence if the worker is busy.
-const measuring = { readAt: Infinity, wait: ASK_EVERY };
 const refusalHearers: ((why: string) => void)[] = [];
 /** Puts away whatever the member has under way, as the yard stops taking input (`gate`). */
 let putAway = (): void => undefined;
@@ -644,10 +646,6 @@ export function doNow(act: Act): Did {
   commanded(home);
   // A review page's own yard (`S.alone`) sends nothing: what is done is all there is.
   if (link.is !== "inStep") return done;
-  if (act.do === "saveInterior" || act.do === "saveDesign") {
-    measuring.wait = ASK_EVERY;
-    measuring.readAt = performance.now() + measuring.wait;
-  }
   if (act.do === "collect") collectedAt = performance.now();
   go({ do: "send", sent: { command: sending, tick: home.tick, check: check(home) } });
   // What it pays or takes shows in the purse until Leaf answers, whose answer brings Leaf's word.
@@ -717,21 +715,18 @@ export function runYard(now: number): News[] {
     }
     return news;
   }
-  if (!waiting && now >= measuring.readAt) {
-    measuring.readAt = Infinity;
-    if (w.designs.some((d) => isMeasuring(d) && !w.landing.some((l) => l.design === d.id))) {
-      measuring.wait = Math.min(COLLECT_EVERY, measuring.wait * 2);
-      measuring.readAt = now + measuring.wait;
-      void leaf.refresh();
-      return news;
-    }
-  }
   // A slot the board would have filled (a story order done) is filled by Leaf. And once a minute
   // the page collects whether or not the till holds a Coin: it keeps Leaf's yard in step with one
   // being watched, so that a yard earning nothing is not taken for one its owner left.
   const empty = w.open.board && w.board.length < w.open.hooks;
+  // A design saved waits for Leaf's measure, which lands a few seconds after Leaf has it (`LANDS_AFTER`). Asked every
+  // couple of seconds meanwhile, the page hears of the measure on its way (`hang`) and lands it at Leaf's tick, its
+  // news told. Not heard in time, it is found at the next collect, and Leaf's yard is taken with nothing told.
+  const measured = w.designs.some(isMeasuring);
+  measuring.since = !measured ? -1 : measuring.since < 0 ? now : measuring.since;
+  const every = measured && now - measuring.since < MEASURE_FOR ? MEASURE_EVERY : COLLECT_EVERY;
   // Not while a letter about a time away waits to be read: putting it away is what collects.
-  if (!waiting && !w.away && (empty || now - collectedAt >= COLLECT_EVERY)) collect();
+  if (!waiting && !w.away && (empty || now - collectedAt >= every)) collect();
   return news;
 }
 
@@ -813,7 +808,6 @@ export function letGo(): void {
   leafOf(link)?.close();
   go({ do: "close" });
   found = reads = shown = seen = 0;
-  measuring.readAt = Infinity;
   forHome.held = false;
   rejoining.askAt = Infinity;
   putAway = (): void => undefined;

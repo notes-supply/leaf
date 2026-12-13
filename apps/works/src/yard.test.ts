@@ -197,7 +197,7 @@ describe("the yard, on Leaf", () => {
     const reads = yardReads();
     runBoth(fake, 8000);
     expect(yardReads()).toBe(reads);
-    expect(fake.leaf.commands).toHaveLength(1);
+    expect(S.home.designs[0]?.made.why).toBeNull();
   });
 
   test("with no Leaf answering, there is no yard", async () => {

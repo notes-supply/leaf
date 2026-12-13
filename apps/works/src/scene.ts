@@ -45,7 +45,7 @@ import {
 import { lessMotion } from "@sequoia-leaf/kit/dom.ts";
 import { aheadUntil } from "@sequoia-leaf/kit/pace.ts";
 import type { Layer, Painter } from "@sequoia-leaf/kit/painter.ts";
-import { CORAL, CREAM, GOLD } from "@sequoia-leaf/kit/palette.ts";
+import { CORAL, CREAM, GOLD, SKY } from "@sequoia-leaf/kit/palette.ts";
 import { clamp, type Pt } from "@sequoia-leaf/kit/util.ts";
 
 import { ALONG, beltTile, gradedTop, hoodOf, marchAt, PAINTS, ride, TILE, woodOf } from "./art/belts.ts";
@@ -98,7 +98,19 @@ import { inDaylight } from "./plan.ts";
 import { plotAsked } from "./press.ts";
 import { resolution } from "./resolution.ts";
 import { lap } from "./spent.ts";
-import { builds, draws, eyeX, eyeY, type Group, handGrade, type Mark, S, standsOn, tileNudge } from "./state.ts";
+import {
+  builds,
+  draws,
+  eyeX,
+  eyeY,
+  type Group,
+  handGrade,
+  type Mark,
+  S,
+  standsOn,
+  tileNudge,
+  tilePointed,
+} from "./state.ts";
 import { floorFree, freesIn, standFree, standUnder } from "./stills/bare.ts";
 import { inSight, showStills, type StillDrawn, stillHooks, stillsShown } from "./stills/drawn.ts";
 import { liveNeighbours } from "./stills/live-gate.ts";
@@ -1141,6 +1153,15 @@ function marksLayer(f: Frame): void {
       // And the tile aimed at, which for a tunnel whose way in is set is where it would come up, or cannot.
       corners(g, S.aim.x * TILE - cx, S.aim.y * TILE - cy, TILE, TILE, col, true);
     }
+  }
+  const refused = tilePointed();
+  if (refused) {
+    // The piece a refusal is about: a coral ring that breathes.
+    const x = refused.x * TILE + 8 - cx;
+    const y = refused.y * TILE + 8 - cy;
+    const r = 9 + Math.sin(S.t * 5) * 1.5;
+    pixelRing(g, x, y, r, r, CORAL);
+    pixelRing(g, x, y, r + 1, r + 1, SKY[4], 2);
   }
   const nudged = tileNudge();
   if (nudged) {

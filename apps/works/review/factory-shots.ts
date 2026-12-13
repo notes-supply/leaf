@@ -2,17 +2,15 @@
  * Pictures of designs and the Factory (the rules' box), with what the page says checked at each step,
  * in Chromium and in Firefox:
  *
- *     bun apps/works/review/factory-shots.ts <out-dir> [chromium|firefox] [sheet|halls]
- *
- * With `halls`, the four Factory interiors at the commissions that open them.
+ *     bun apps/works/review/factory-shots.ts <out-dir> [chromium|firefox] [sheet]
  *
  * With `sheet`, the Factory's picture alone (`sheets.ts`, `?sheet=factory`): at 48, 16 and 8 pixels a
  * tile, at work, waiting and without power, and in a row of twenty. Else the page (`review/factory.ts`,
  * lit with `?designs`) at 360, 412, 1440 and 1920 pixels wide: a block marked and saved as a design;
  * the designs listed, one with Factories standing; a Factory in hand with its ports showing, and set
  * down; its card, its Clock, and the cards of one that makes two things and one without power; the
- * row standing in the yard; the cat's answer; and the designs' other two states, a save the rules
- * refused and a design not yet measured. Pictures land in `<out-dir>/<browser>/`.
+ * row standing in the yard; the cat's answer; a design waiting for its measure and one rounded down;
+ * and a save the rules refuse, said over the piece they name. Pictures land in `<out-dir>/<browser>/`.
  */
 import { resolve } from "node:path";
 
@@ -37,9 +35,6 @@ const WIDTHS = [
 ] as const;
 
 const says = (js: string, want: string): Checked => [["eval", js], want];
-/** The designs' card with a save refused and a design not yet measured: its head and its first two rows. */
-const REFUSED =
-  "Designs: 3 of 64 kept || Not saved ; A design cannot hold a Crate. ; Put away || Design 3 ; It cannot be measured without Leaf.";
 const press = (at: string): Step[] => [
   ["tapAt", at],
   ["wait", 200],
@@ -61,10 +56,14 @@ function planAt(w: number, h: number): Checked[] {
     ),
     shot("marked"),
     ...press("factory.button('Save as a design')"),
-    does("factory.measure()"),
     ["wait", 300],
-    says("document.querySelectorAll('.dsg[data-design]').length.toString()", "3"),
-    says("factory.says().includes('Step inside') ? 'can visit' : 'missing'", "can visit"),
+    // Saved, it waits for its measure (this page has no Leaf); measured, it is ready; one that runs unevenly says so.
+    says("factory.says().split(' || ')[1]", "Design 3 ; It cannot be measured without Leaf."),
+    shot("measuring"),
+    does("factory.measure()"),
+    does("factory.uneven()"),
+    says("String(document.querySelectorAll('.dsg[data-design]').length)", "3"),
+    says("String(factory.says().includes('Step inside') && factory.says().includes('Rounded down'))", "true"),
     shot("designs"),
     // Place: a Factory of the newest design in hand, aimed, its ports showing; then set down.
     ...press("factory.button('Place', 0)"),
@@ -77,7 +76,7 @@ function planAt(w: number, h: number): Checked[] {
     ["move", 2, 2],
     does(`factory.card("new", ${touch})`),
     ["wait", 300],
-    says("factory.reads().includes('Step inside') ? 'can visit' : 'missing'", "can visit"),
+    says("String(factory.reads().includes('Step inside') && factory.reads().includes('Clock 100%'))", "true"),
     shot("card"),
     says("factory.clock()", "to 100 ; no slots ; marks 50, 100"),
     // Its scale ends at 100: the rail's far end is 100%, and its middle 50%, by a real press.
@@ -90,11 +89,11 @@ function planAt(w: number, h: number): Checked[] {
     // One that makes two things, and one without power.
     does(`factory.card("coils", ${touch})`),
     ["wait", 300],
-    says("factory.reads().includes('Step inside') ? 'can visit' : 'missing'", "can visit"),
+    says("String(factory.reads().includes('Step inside') && factory.reads().includes('Clock 100%'))", "true"),
     shot("card-two"),
     does(`factory.card("dark", ${touch})`),
     ["wait", 300],
-    says("factory.reads().includes('Step inside') ? 'can visit' : 'missing'", "can visit"),
+    says("String(factory.reads().includes('Step inside') && factory.reads().includes('Clock 100%'))", "true"),
     shot("card-dark"),
     // The row standing in the yard.
     does("factory.rest()"),
@@ -103,7 +102,7 @@ function planAt(w: number, h: number): Checked[] {
     ["wait", 300],
     shot("row"),
     // The cat's question.
-    says("factory.cat().includes('Step inside') ? 'explains the workshop' : 'missing'", "explains the workshop"),
+    says("String(factory.cat().includes('Step inside'))", "true"),
     shot("cat"),
     does("works.close()"),
     // Forget on a design with Factories standing says how many, and forgets nothing.
@@ -113,20 +112,17 @@ function planAt(w: number, h: number): Checked[] {
     says("factory.said()", "4 Factories stand: take them up first."),
     // The refusal leaves the line.
     ["wait", 2800],
-    // A block the rules will not save: their reason stays on a row of its own. And a design not yet measured.
+    // A piece the rules will not keep in a design: they say why on the line, and over the piece.
     ["move", 2, 2],
-    does("factory.rest()"),
     says(
       "factory.unsavable().split(' / ').includes('Save as a design') ? 'offers Save as a design' : 'does not'",
       "offers Save as a design",
     ),
     ...press("factory.button('Save as a design')"),
-    does("factory.unmeasured()"),
+    says("factory.said()", "A design cannot hold a Factory."),
+    says("factory.pointed()", "A design cannot hold a Factory. @ 14, 20"),
     ["wait", 300],
-    says("factory.says().split(' || ').slice(0, 3).join(' || ')", REFUSED),
-    shot("states"),
-    ...press("factory.button('Put away')"),
-    says("factory.says().split(' || ')[1]", "Design 3 ; It cannot be measured without Leaf."),
+    shot("refused"),
     ["wait", 2800],
     does("factory.rest()"),
     ["wait", 300],

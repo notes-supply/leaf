@@ -69,7 +69,7 @@ import { GOLD, SKY } from "@sequoia-leaf/kit/palette.ts";
 import { buildAct, gradeOn, groupAct, layAct, raisedOn } from "./acts.ts";
 import { PAINTS, TILE } from "./art/belts.ts";
 import { pieceOn } from "./big.ts";
-import { designsLit, keepRefused } from "./designs/designs.ts";
+import { awaitMeasure, designsLit, designsOf } from "./designs/designs.ts";
 import { OUT_OF_REACH, reachOf } from "./figure/reach.ts";
 import { float, flutter, puff, sparkle } from "./fx.ts";
 import { aimOf, groupOf, markOf, runOf, type Tile } from "./hand.ts";
@@ -982,7 +982,10 @@ export function placeDesign(id: number): void {
   setTool(BOX);
 }
 
-/** Saves the area Select has marked as a design: the rules measure it once, and say in their own words why not. */
+/**
+ * Saves the area Select has marked as a design, for Leaf to measure. The rules say in their own words why not: on the
+ * line, and over the piece they name where they name one.
+ */
 export function saveMarkedAsDesign(): boolean {
   const tiles = S.mark?.tiles ?? [];
   const overclocked = piecesAt(S.world, tiles).some(boosted);
@@ -990,12 +993,15 @@ export function saveMarkedAsDesign(): boolean {
   if ("refused" in did) {
     yardSfx.no();
     toolHooks.said(`${did.why}.`);
-    // The reason stays on a row of the designs for the session, not only on the line.
-    keepRefused(did.why);
-    toolHooks.designs();
+    const w = S.world;
+    if (did.tile !== undefined)
+      S.pointed = { text: `${did.why}.`, x: did.tile % w.land.w, y: Math.floor(did.tile / w.land.w), until: S.t + 5 };
     return false;
   }
   yardSfx.plan();
+  // Its measure is news when it lands (`events.ts`).
+  const kept = designsOf(S.world).at(-1);
+  if (kept) awaitMeasure(kept.id);
   toolHooks.designs();
   if (overclocked) toolHooks.said("Overclocked machines run at 100% in the design. Your yard keeps its clocks.");
   return true;

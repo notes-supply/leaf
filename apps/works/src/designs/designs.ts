@@ -5,8 +5,9 @@
  * tell two alike apart. Worked out from the yard alone; `ui/designs.ts` draws the list, `tools.ts` saves,
  * forgets and places.
  *
- * Dark until the rules unlock the Factory in the dock (`open.kinds`): `?designs` lights it on a page for
- * review, where the rules already let the yard keep designs (`open.designs`).
+ * Dark until the rules unlock the Factory in the dock (`open.kinds`): `?designs` lights it for review
+ * meanwhile, on the page's own address or the Town's, where the rules already let the yard keep designs
+ * (`open.designs`).
  */
 import {
   BOX,
@@ -27,12 +28,11 @@ import {
   type Yard,
 } from "@sequoia-leaf/factory";
 import { aMinute, num } from "@sequoia-leaf/kit/say.ts";
-
-/** Whether the page is lit for review. */
-const reviewed = (): boolean => typeof location !== "undefined" && new URLSearchParams(location.search).has("designs");
+import { reviewed } from "@sequoia-leaf/kit/shell.ts";
 
 /** Whether designs and Factories are offered on this page: the rules let this yard keep designs, and its dock has the Factory or the page is lit for review. */
-export const designsLit = (y: Yard): boolean => y.open.designs !== null && ((y.open.kinds[BOX] ?? 0) > 0 || reviewed());
+export const designsLit = (y: Yard): boolean =>
+  y.open.designs !== null && ((y.open.kinds[BOX] ?? 0) > 0 || reviewed("designs"));
 
 /** A member's designs: their home's, wherever they build. */
 export const designsOf = (y: Yard): readonly Design[] => (y.home ?? y).designs;
@@ -82,6 +82,18 @@ export interface DesignRow {
   readonly draw: number;
   readonly price: number;
   readonly stand: number;
+  /** Where it runs unevenly, how many an hour each thing it makes was rounded down (the rules' `cut`); none for an exact one. */
+  readonly cut: readonly { readonly item: Item; readonly a: number }[];
+}
+
+/** How far a design that runs unevenly was rounded down, as the rules say it: "Rounded down by 1 an hour: it runs unevenly". Nothing for an exact one. */
+export function cutSaid(cut: DesignRow["cut"]): string | null {
+  const [first] = cut;
+  if (!first) return null;
+  const by = cut.every((c) => c.a === first.a)
+    ? `Rounded down by ${num(first.a)} an hour${cut.length > 1 ? " each" : ""}`
+    : `Rounded down an hour: ${cut.map((c) => `${many(c.item)} by ${num(c.a)}`).join(", ")}`;
+  return `${by}: it runs unevenly`;
 }
 
 /** Every design of the member's, newest first, as rows. */
@@ -104,12 +116,17 @@ export function designRows(y: Yard): DesignRow[] {
         draw: r.draw,
         price: designPrice(d),
         stand: boxesOf(y, d.id),
+        cut: r.cut,
       };
     })
     .toReversed();
 }
 
-/** A standing Factory as its card says it: its design by name, what it makes and takes a minute at its clock, and what it draws at it, in power. */
+/**
+ * A standing Factory as its card says it: its design by name, and how far it was rounded down where it runs unevenly
+ * (or why it does nothing, for one whose design Leaf's measure refused); what it makes and takes a minute at its clock;
+ * and what it draws at it, in power.
+ */
 export interface FactoryPrint {
   readonly inside: number | null;
   readonly said: string;
@@ -125,33 +142,22 @@ export function factoryPrint(y: Yard, i: number): FactoryPrint | null {
   const share = c ? c.n / c.d : 1;
   const r = designReading(d);
   const paced = (list: DesignRow["makes"]): DesignRow["makes"] => list.map((t) => ({ item: t.item, a: t.a * share }));
+  const cut = cutSaid(r.cut);
   return {
     inside: designsLit(y) ? d.id : null,
-    said: designName(d, designsOf(y)),
+    said: d.made.why ?? `${designName(d, designsOf(y))}${cut === null ? "" : `. ${cut}`}`,
     makes: paced(r.outs),
     takes: paced(r.ins),
     draws: (c ? drawAt(d.made.draw, c) : d.made.draw) / POWER,
   };
 }
 
-/** A save the rules refused, kept for the session with their reason: a row of its own in the list, until it is put away. */
-export interface Refused {
-  readonly n: number;
-  readonly why: string;
-}
-const refusals: { count: number; kept: readonly Refused[] } = { count: 0, kept: [] };
-
-/** Keeps a refused save's reason for the session, newest first. */
-export function keepRefused(why: string): void {
-  refusals.count++;
-  refusals.kept = [{ n: refusals.count, why }, ...refusals.kept].slice(0, 8);
-}
-/** The saves refused this session and not put away. */
-export const refusedSaves = (): readonly Refused[] => refusals.kept;
-/** Puts a refused save's row away; with none named, every one (for tests and a new yard). */
-export function putAwayRefused(n?: number): void {
-  refusals.kept = n === undefined ? [] : refusals.kept.filter((r) => r.n !== n);
-}
+/** The designs this page saved and has not yet heard measured: their measure is said as news when it lands (`events.ts`). */
+const awaited = new Set<number>();
+/** A design saved here waits for its measure. */
+export const awaitMeasure = (id: number): void => void awaited.add(id);
+/** Whether a design's measure landing is one this page waited for: asked once, as it lands. */
+export const wasAwaited = (id: number): boolean => awaited.delete(id);
 
 /** Why Forget would be refused, said before the press: Factories of it stand. Nothing where it may be forgotten. */
 export const standsSaid = (stand: number): string | null =>
