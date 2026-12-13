@@ -37,7 +37,9 @@ export const REACTOR_INFO: ReactorInfo = {
   holds: 240,
   rods: 4,
   spentMost: 2,
-  takes: 3,
+  // As much as a reactor makes with two burning beside it: a 2 by 2 block, each reactor with one generator on one of its
+  // two outer edges and its belts on the other, is all used, 12,000.
+  takes: 6,
 };
 
 /** The research that opens the reactor, its generator and the fuel rod, once the foundry's turbines are made. */

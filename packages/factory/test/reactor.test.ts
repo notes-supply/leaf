@@ -21,7 +21,7 @@ function reactorYard(): F.Yard {
 }
 
 /** Builds a piece for nothing, or throws why not. */
-function put(y: F.Yard, kind: "reactor" | "generator", x: number, z: number, d: number): number {
+function put(y: F.Yard, kind: F.KindName, x: number, z: number, d: number): number {
   const did = F.build(y, F.kind(kind), x, z, d as F.Dir, Infinity, {});
   if (!did.ok) throw new Error(`${kind} at ${x}, ${z}: ${did.why}`);
   return F.at(y, x, z);
@@ -133,5 +133,51 @@ describe("a reactor", () => {
     run(y, 500);
     run(back, 500);
     expect(F.check(back)).toBe(F.check(y));
+  });
+
+  test("a 2 by 2 block, each reactor with a generator on one outer edge and its belts on the other, gives 12,000 a tick, fed", () => {
+    const y = reactorYard();
+    // Two more pylons, so the block's lower half has power too.
+    for (const [x, z] of [
+      [17, 20],
+      [28, 20],
+    ] as const)
+      put(y, "pylon", x, z, 0);
+    // The upper two face north, the lower two south: each takes rods at a corner of its front and sends spent rods out
+    // of its middle, each from and to a crate; each has a generator against its outer side.
+    const block = [
+      { at: [21, 17], d: 3, gen: [18, 17], out: -1 },
+      { at: [24, 17], d: 3, gen: [26, 17], out: -1 },
+      { at: [21, 20], d: 1, gen: [18, 20], out: 1 },
+      { at: [24, 20], d: 1, gen: [26, 20], out: 1 },
+    ] as const;
+    const spent: number[] = [];
+    const generators: number[] = [];
+    const reactors: number[] = [];
+    for (const { at, d, gen, out } of block) {
+      const [x, z] = at;
+      reactors.push(put(y, "reactor", x, z, d));
+      generators.push(put(y, "generator", gen[0], gen[1], 1));
+      const front = z + 2 * out;
+      put(y, "belt", x, front, d);
+      spent.push(put(y, "crate", x, front + out, d));
+      F.setOpen(y, x, front + out, false);
+      put(y, "belt", x + 1, front, (d + 2) % 4);
+      const rods = put(y, "crate", x + 1, front + out, (d + 2) % 4);
+      for (let k = 0; k < 4; k++) F.put(y.holders, F.holderOf(y, rods), F.ROD);
+    }
+    run(y, 60);
+    const total = (): number => gives(y, ...generators).reduce((sum, g) => sum + g, 0);
+    expect([total(), reactors.map((r) => line(y, r))]).toEqual([
+      12_000,
+      reactors.map(() => "Burning a fuel rod. 3 rods wait."),
+    ]);
+    // Two rods each, burnt one after another, every tick at 12,000; each spent rod carried off to its crate.
+    let least = Infinity;
+    for (let t = 0; t < 2 * F.REACTOR_INFO.rodTicks; t++) {
+      F.step(y);
+      least = Math.min(least, total());
+    }
+    expect([least, spent.map((c) => F.held(y.holders, F.holderOf(y, c), F.SPENT))]).toEqual([12_000, [2, 2, 2, 2]]);
   });
 });

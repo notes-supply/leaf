@@ -969,6 +969,58 @@ async function headquarters(j: Journey): Promise<void> {
   j.inside = true;
 }
 
+// ---------- the reactor ----------
+
+/**
+ * Tester's reactor: the reactor's research done, and a reactor holding fuel rods on clear ground of its own plots nearest
+ * the depot, with room along its top for a generator. It burns, and runs hot until one is laid.
+ */
+function reactorBlock(y: F.Yard): void {
+  y.done = [...y.done, F.goal("reactor")];
+  F.reopen(y);
+  const { w, h, depot } = y.land;
+  const clear = (x: number, z: number): boolean => {
+    const i = z * w + x;
+    const plot = y.land.plots[y.land.plot[i] ?? -1]?.plot;
+    const mine = x >= 0 && z >= 0 && x < w && z < h && plot !== undefined && y.plots.includes(plot);
+    return mine && y.kind[i] === F.NONE && y.land.deposit[i] === F.NONE && y.land.water[i] === 0;
+  };
+  // The reactor's nine tiles, the generator's six above them, and a tile round all of it.
+  const room = (x: number, z: number): boolean =>
+    Array.from({ length: 5 * 7 }, (_, k) => clear(x - 2 + (k % 5), z - 4 + Math.floor(k / 5))).every(Boolean);
+  const near = Array.from({ length: w * h }, (_, i): [number, number] => [i % w, Math.floor(i / w)])
+    .filter(([x, z]) => room(x, z))
+    .toSorted(
+      ([ax, az], [bx, bz]) => Math.hypot(ax - depot[0], az - depot[1]) - Math.hypot(bx - depot[0], bz - depot[1]),
+    );
+  const [x, z] = near[0] ?? [-1, -1];
+  const built = F.build(y, F.REACTOR, x, z, 0, Infinity);
+  if (!built.ok) throw Error(`No ground for the reactor: ${built.why}`);
+  for (let n = 0; n < 4; n++) F.put(y.holders, F.holderOf(y, F.at(y, x, z)), F.ROD);
+}
+
+/** A generator laid along the top of the burning reactor takes its heat: its card says the power it makes. */
+async function reactor(j: Journey): Promise<void> {
+  const r = await j.read('win.worksPieces("Reactor")[0]');
+  if (!isTile(r)) throw Error("No reactor in the yard");
+  const at = await j.point(tileAt(r, 0, -3));
+  await j.press("Generator");
+  await j.input("move", at.x, at.y);
+  await Bun.sleep(200);
+  await j.picture("generator-aim");
+  await j.input("tap", at.x, at.y);
+  await j.until("generator placed", button("Undo: Generator"));
+  await j.input("key", "Escape");
+  await j.input("tap", at.x, at.y);
+  await j.until(
+    "making power from the reactor",
+    'document.body.innerText.includes("Making") && document.body.innerText.includes("power.")',
+    8000,
+  );
+  await j.picture("reactor");
+  await j.input("key", "Escape");
+}
+
 // Each key gets a fresh Town, yard and browser in its own CI job. Add an independent
 // visit here. Only put rows together when they need what the earlier presses did.
 const visits = {
@@ -1032,6 +1084,7 @@ const visits = {
       ["Saving a Factory is refused over the piece", () => saveRefused(j)],
       ["Build, save, place and step inside a Factory", () => workshop(j)],
     ]),
+  reactor: (j: Journey) => j.rows([["Lay a generator by a burning reactor and read its power", () => reactor(j)]]),
 };
 
 export async function visit(j: Journey): Promise<void> {
@@ -1074,6 +1127,7 @@ if (import.meta.main) {
   try {
     const yard = TESTER;
     crossing(yard);
+    if (!part || part === "reactor") reactorBlock(yard);
     await stage(base, "works", [{ text: F.encode(yard) }]);
     await placeHome(base, world, yard);
     if (
