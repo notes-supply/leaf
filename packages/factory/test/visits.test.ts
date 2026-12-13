@@ -407,7 +407,7 @@ describe("a hand-over the page sends by itself (`auto`)", () => {
     expect([y.open.tier, y.open.autohand, F.locked(y.open, { autohand: true })]).toEqual([
       8,
       false,
-      "Handing orders over automatically is not unlocked yet",
+      expect.stringContaining("The order clerk"),
     ]);
     // The page's copy, as the owner's page is shown the yard.
     const shown = F.readView(F.FACTORY.view(y, ctx(at0)));
@@ -416,7 +416,7 @@ describe("a hand-over the page sends by itself (`auto`)", () => {
     const now = at0 + 10_000;
     const [marked] = handOvers([first], F.clockOf(y, now), true).map((raw) => F.FACTORY.command(raw));
     if (!marked) throw new Error("a marked hand-over does not read");
-    const refused = { refused: F.LOCKED, why: "Handing orders over automatically is not unlocked yet" };
+    const refused = { refused: F.LOCKED, why: expect.stringContaining("The order clerk") };
     F.FACTORY.advance(y, ctx(now));
     expect(F.FACTORY.apply(y, marked, ctx(now))).toEqual(refused);
     expect(F.play(copy, marked)).toEqual(refused);

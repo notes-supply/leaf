@@ -80,7 +80,7 @@ describe("felling a redwood", () => {
     const was = F.encode(y);
     expect(play(y, { do: "fell", ...TREE, price: F.fellPrice(y) })).toEqual({
       refused: "locked",
-      why: "Felling is not unlocked yet",
+      why: expect.stringContaining("Felling"),
     });
     expect(F.encode(y)).toBe(was);
     expect(TILES.map((i) => F.redwoodAt(y, i))).toEqual([true, true, true, true]);

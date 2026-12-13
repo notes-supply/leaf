@@ -128,9 +128,9 @@ test("before felling is studied, the card says so and has no Fell", async () => 
     card: "ground",
     ground: "redwood",
     fell: null,
-    locked: "Felling is not unlocked yet",
+    locked: expect.stringContaining("Felling"),
   });
-  expect([card.blocks, card.actions]).toEqual([[{ body: "Felling is not unlocked yet." }], []]);
+  expect([card.blocks, card.actions]).toEqual([[{ body: expect.stringMatching(/Study .*Felling.*tier 5/) }], []]);
 });
 
 test("a redwood on a plot the yard does not own asks about the plot", async () => {

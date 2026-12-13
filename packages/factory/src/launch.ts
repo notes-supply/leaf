@@ -144,16 +144,11 @@ export const rocketsOpen = (unlocks: readonly Unlocks[]): number =>
     0,
   );
 
-/** Why a launch pad may not be set to a rocket (by its place in `ROCKETS_N`) with these rockets open (`Open.rockets`): none such, or not researched. `locked` asks it. */
-export function rocketLocked(open: Pick<Open, "rockets">, n: number): string | null {
-  const r = ROCKETS_N[n];
-  if (!r) return "A launch pad launches no such rocket";
-  return (open.rockets & (1 << n)) === 0 ? `The ${r.name.toLowerCase()} is not unlocked yet` : null;
-}
+/** The bit for a known rocket, by its place in ROCKETS_N. */
+export const rocketOpen = (open: Pick<Open, "rockets">, n: number): boolean => (open.rockets & (1 << n)) !== 0;
 
 /** The rockets a launch pad may be set to with what is open, in their order. */
-export const padRockets = (open: Pick<Open, "rockets">): Rocket[] =>
-  ROCKETS_N.filter((r) => rocketLocked(open, r.n) === null);
+export const padRockets = (open: Pick<Open, "rockets">): Rocket[] => ROCKETS_N.filter((r) => rocketOpen(open, r.n));
 
 /** The rocket a new launch pad is set to: the first. */
 export const FIRST_ROCKET: Rocket | null = ROCKETS_N[0] ?? null;

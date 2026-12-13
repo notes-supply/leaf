@@ -222,7 +222,7 @@ function machinePrint(k: Kind, grade = 1, span = 0, clock = 1): MachinePrint {
     gives: FIXED[k] === 1 ? w.open.depot : (GIVES[k] ?? 0),
     key: key ?? null,
     recipes: recipesFor(w.open, k).map((r) => r.out),
-    open: FIXED[k] === 1 || locked(w.open, { build: k, grade }) === null,
+    lock: FIXED[k] === 1 ? null : locked(w.open, { build: k, grade }),
     spare: grade > 1 ? 0 : (w.spare[k] ?? 0),
     // What it does a minute is its pace, on the card itself (`paceOf`).
     numbers: [],

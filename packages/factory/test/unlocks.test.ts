@@ -26,6 +26,26 @@ const plotRows = (step: number | undefined): number => {
 };
 
 describe("what is unlocked", () => {
+  test("the yard names the goal and tier that will open each locked piece, grade, recipe or rocket", () => {
+    const start = F.openOf([]);
+    // Let each piece stand at its first grade, even where an earlier project grades it before it opens.
+    const first = { ...start, kinds: new Uint8Array(F.KIND_COUNT).fill(1) };
+    for (const g of F.ALL_GOALS) {
+      const by = F.GOALS[g];
+      if (!by) throw new Error("Missing goal");
+      for (const u of F.unlockedBy(g, F.LAND)) {
+        let why: string | null;
+        if (u.is === "kind") why = F.locked(start, { build: u.kind });
+        else if (u.is === "grade") why = F.locked(first, { build: u.kind, grade: u.grade });
+        else if (u.is === "recipe") why = F.locked(start, { make: u.item });
+        else if (u.is === "rocket") why = F.locked(start, { rocket: u.rocket });
+        else continue;
+        expect(why).toContain(by.title);
+        expect(why).toContain(by.kind === "lesson" ? "lesson" : `tier ${by.tier}`);
+      }
+    }
+  });
+
   test("every field of every unlock in the tables is one thing in the list, named and said, and nothing is listed twice", () => {
     for (const [id, u] of ALL) {
       const list = F.unlocked(u, F.LAND);
