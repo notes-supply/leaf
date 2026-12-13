@@ -816,6 +816,137 @@ async function workshop(j: Journey): Promise<void> {
   await j.input("key", "Escape");
 }
 
+/** A key opens the same building on a second visit. Door, repair and furniture
+ * targets use the live canvas and the same art pixels as a pointer. */
+async function headquarters(j: Journey): Promise<void> {
+  await putAway(j);
+  // A ride leaves the outpost card above the yard while the desktop frame resizes.
+  const close = button("Close", ".c-dock button");
+  if (await j.read(`Boolean(${close})`)) await j.press("Close", close);
+  await j.until("back at the home yard", `win.innerWidth===1920 && !${onMap} && win.worksPieces("Bench").length`);
+  j.inside = false;
+  await j.read('(history.replaceState(null,"","?interiors"),true)');
+  j.inside = true;
+  const depot = await j.read('win.worksPieces("Depot")[0]');
+  if (!isTile(depot)) throw Error("No Depot in the yard");
+  const enterHQ = async () => {
+    await bring(j, depot);
+    const p = await j.point(tileAt(depot));
+    await j.input("tap", p.x, p.y);
+    await j.until("Depot open", button("Headquarters", ".k-info.pinned button"));
+    await j.picture("hq-depot");
+    await j.press("Headquarters", button("Headquarters", ".k-info.pinned button"));
+  };
+  const walk = async (x: number, y: number) => {
+    const p = await j.point(
+      `(()=>{const c=document.querySelector(".hq-canvas"),r=c.getBoundingClientRect();return {x:r.x+r.width*(112+16*${x})/c.width,y:r.y+r.height*(92+16*${y})/c.height}})()`,
+    );
+    await j.input("tap", p.x, p.y);
+  };
+  const ready = "document.querySelector('.hq[aria-busy=\"false\"] .hq-canvas')";
+  const room = async (label: string) => {
+    await j.until(label, `${ready}&&document.querySelector(".hq-name")?.innerText===${JSON.stringify(label)}`);
+    await j.until("clear view", `${ready}.getAnimations().length===0`);
+  };
+  await enterHQ();
+  await j.press("Join", button("Join", ".hq button"));
+  await room("Great hall");
+  await walk(5.5, 6.5);
+  await j.press("Pet", button("Pet", ".hq button"));
+  await j.until("the employee can change the company floor", button("Tuck in", ".hq button"));
+  await j.press("Company");
+  await j.until("an employee can leave", button("Leave company", ".hq button"));
+  if (await j.read("Boolean(" + button("Invite", ".hq button") + ")")) throw Error("An employee could invite someone");
+  await j.press("Leave company");
+  await j.press("Leave now");
+  await j.press("Found company");
+  await room("Great hall");
+  await j.picture("hq-hall");
+  const width = Number(await j.read("document.querySelector('.hq-canvas').clientWidth"));
+  await j.press("Close up", button("Close up", ".hq button"));
+  await j.until("a closer look", `document.querySelector('.hq-canvas').clientWidth>${width}`);
+  await j.press("Fit", button("Fit", ".hq button"));
+  await j.until("the full floor", `document.querySelector('.hq-canvas').clientWidth===${width}`);
+  await j.press("Company");
+  await j.press("Invite");
+  await j.until("a roster search", 'document.querySelector(".hq-search")');
+  await j.press("Invite", button("Invite", ".hq-sheet .hq-list .hq-list .hq-row:first-child button"));
+  await j.until("pending invitation", button("Withdraw", ".hq button"));
+  await j.press("Withdraw");
+  await j.press("Withdraw now");
+  await j.until("invitation withdrawn", `${ready}&&!${button("Withdraw", ".hq button")}`);
+  await j.press("Done");
+  await walk(2.5, -1);
+  await j.press("Open Library");
+  await room("Library");
+  await j.press("Back", button("Back", ".hq button"));
+  await room("Great hall");
+  await walk(15.5, -1);
+  await room("Glasshouse");
+  await j.picture("hq-broken");
+  for (const [x, y, fix] of [
+    [4, 3, "Replace panes"],
+    [8, 7, "Clear roots"],
+    [12, 5, "Fix pump"],
+  ] as const) {
+    await walk(x, y);
+    await j.press(fix);
+    await j.until("repair saved", `${ready}&&!document.querySelector(".hq-sheet button")`);
+  }
+  await j.until("the glasshouse in bloom", 'document.querySelector(".hq-stage")?.getAnimations().length===0');
+  await j.picture("hq-bloom");
+  await j.press("Decorate");
+  const labelsFit = () =>
+    j.until(
+      "legible furniture names",
+      `document.querySelector(".hq-catalogue button") && document.querySelector(".hq-sheet").offsetWidth<=win.innerWidth &&
+      [...document.querySelectorAll(".hq-catalogue button")].every(b=>{
+        const area=b.getBoundingClientRect(),label=b.querySelector("span").getBoundingClientRect();
+        return label.width>0 && label.left>=area.left && label.right<=area.right && label.bottom<=area.bottom;
+      })`,
+    );
+  await labelsFit();
+  await j.picture("hq-decorate");
+  await j.input("phone", 360, 800);
+  await j.until("phone catalogue", "win.innerWidth===360 && document.querySelector('.hq-catalogue')?.offsetWidth<360");
+  await j.picture("hq-catalogue-phone");
+  await labelsFit();
+  await j.press("Reading lamp");
+  await walk(8.5, 7.5);
+  await j.until("furniture set down", ready);
+  await walk(8.5, 7.5);
+  await j.press("Light", button("Light", ".hq button"));
+  await j.until("a reading lamp lit", button("Dim", ".hq button"));
+  await j.picture("hq-lit-phone");
+  await j.input("size", 1920, 1080);
+  await j.until("full width for the next wing", "win.innerWidth===1920");
+  await j.press("Done");
+  await j.press("Back", button("Back", ".hq button"));
+  await room("Great hall");
+  await walk(9.5, -1);
+  await j.press("Build Kitchen");
+  await room("Kitchen");
+  await j.press("Back", button("Back", ".hq button"));
+  await room("Great hall");
+  await j.press("Leave", button("Leave", ".hq button"));
+  await j.until("left headquarters", '!document.querySelector(".hq")');
+  await enterHQ();
+  await room("Great hall");
+  await j.press("Rooms", button("Rooms", ".hq button"));
+  await j.until("a new wing", button("Enter Kitchen"));
+  await j.until("library still open", button("Enter Library"));
+  await j.press("Enter Glasshouse");
+  await room("Glasshouse");
+  await walk(8.5, 7.5);
+  await j.until("a lamp still lit where the roots used to be", button("Dim", ".hq button"));
+  await j.press("Back", button("Back", ".hq button"));
+  await j.press("Leave", button("Leave", ".hq button"));
+  await j.until("back in the yard", '!document.querySelector(".hq")');
+  j.inside = false;
+  await j.read('(history.replaceState(null,"",location.pathname),true)');
+  j.inside = true;
+}
+
 // Each key gets a fresh Town, yard and browser in its own CI job. Add an independent
 // visit here. Only put rows together when they need what the earlier presses did.
 const visits = {
@@ -866,6 +997,7 @@ const visits = {
       ["Go, Build here and Home during the ride", () => ride(j)],
       ["Restore desktop before closing the frame", () => j.input("size", 1920, 1080)],
     ]),
+  headquarters: (j: Journey) => j.rows([["Found, restore, furnish and revisit a company HQ", () => headquarters(j)]]),
   factory: (j: Journey) =>
     j.rows([
       // Until they are offered: nothing of them at the Town's own address.
@@ -922,6 +1054,11 @@ if (import.meta.main) {
     crossing(yard);
     await stage(base, "works", [{ text: F.encode(yard) }]);
     await placeHome(base, world, yard);
+    if (
+      (part === "headquarters" || (!part && !phone && !process.env.LEAF_JOURNEY_HOME)) &&
+      !(await stage(base, "company", []))
+    )
+      throw Error("The neighbouring company did not send an invitation");
     // Only the post visit needs an incoming cart. Leave the other yards and their timetables alone.
     const receipt = part === "post" || (!part && !phone && !process.env.LEAF_JOURNEY_HOME);
     await stage(base, "orders", receipt ? [{ cart: true }] : []);

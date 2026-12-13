@@ -13,6 +13,7 @@ import { MeHandlers } from "./routes/me.ts";
 import {
   BodyLimitLive,
   ClaimBodyErrorsLive,
+  CompanyBodyErrorsLive,
   FeedbackBodyErrorsLive,
   GrantBodyErrorsLive,
   ItemBodyErrorsLive,
@@ -87,6 +88,7 @@ export const ApiRoutes = HttpApiBuilder.layer(LeafApi, { openapiPath: "/openapi.
     RequestBodyErrorsLive,
     GrantBodyErrorsLive,
     ClaimBodyErrorsLive,
+    CompanyBodyErrorsLive,
     OutpostBodyErrorsLive,
     PostBodyErrorsLive,
     RoadGiftBodyErrorsLive,

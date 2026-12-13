@@ -84,6 +84,12 @@ const scenes: Record<string, Scene> = {
     open: openDepot,
     visible: canvas,
   },
+  headquarters: {
+    page: "tour",
+    stage: "depot",
+    open: () => 'history.replaceState(null,"","?interiors");' + openDepot(),
+    visible: canvas,
+  },
   drawing: { page: "tour", stage: "depot", open: openDepot, visible: canvas },
   bench: {
     page: "tour",
@@ -331,6 +337,31 @@ const press = (label: string): Step[] => [
     })()`,
   ],
 ];
+/** On main the Depot is as far as this player can go. The new build has the
+ * door. Found once, then let the same room adapt as the screen changes size. */
+const hasHall = name === "headquarters" && (await Bun.file(join(tree, "apps/works/src/hq/headquarters.ts")).exists());
+function depotSteps(first: boolean): Step[] {
+  const tap: Step = ["tapAt", "works.page(...works.state().land.depot)"];
+  if (name !== "headquarters")
+    return [
+      tap,
+      ...press("Tier"),
+      until("document.querySelector('#panel[data-panel=tier]:not([hidden])')", "Tier did not open"),
+      ["wait", 330],
+    ];
+  if (!hasHall) return [tap, until(button("Tier"), "Depot did not open"), ["wait", 330]];
+  if (!first) return [];
+  const found = '[...document.querySelectorAll(".hq button")].find(b=>b.innerText.trim()==="Found company")';
+  return [
+    tap,
+    ...press("Headquarters"),
+    until(found, "No company keys"),
+    ["tapAt", `(()=>{const r=${found}.getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2}})()`],
+    until('document.querySelector(".hq-canvas")', "No hall"),
+    ["wait", 850],
+  ];
+}
+
 function feedSteps(first: boolean): Step[] {
   return [
     ["tapAt", "(() => {const {x, y} = works.where('breaker')[0]; return works.page(x, y)})()"],
@@ -365,7 +396,7 @@ function steps(view: Scene, at: number, focus = ""): Step[] {
   const reframe =
     standalone ||
     view.stage === "small" ||
-    view.stage === "depot" ||
+    (view.stage === "depot" && !hasHall) ||
     view.stage === "bench" ||
     view.stage === "input" ||
     view.stage === "holding" ||
@@ -416,14 +447,7 @@ function steps(view: Scene, at: number, focus = ""): Step[] {
     ...(view.stage === "input" ? feedSteps(i === 0) : []),
     ...(view.stage === "bench" ? turnBench() : []),
     ...(view.stage === "small" ? [until('works.state().nudge === "bench"', "No Bench lesson")] : []),
-    ...(view.stage === "depot"
-      ? [
-          ["tapAt", "works.page(...works.state().land.depot)"],
-          ...press("Tier"),
-          until("document.querySelector('#panel[data-panel=tier]:not([hidden])')", "Tier did not open"),
-          ["wait", 330],
-        ]
-      : []),
+    ...(view.stage === "depot" ? depotSteps(i === 0) : []),
     ...(name === "take-home" && i === 0
       ? [
           ...press("Take for"),

@@ -54,6 +54,7 @@ import { Talk } from "./talk/talk.ts";
 import { Tallies } from "./tally/store.ts";
 import { Tuning } from "./tuning/tuning.ts";
 import { WorldClaims } from "./world/claims.ts";
+import { Companies } from "./world/companies.ts";
 import { WorldGrowth } from "./world/growth.ts";
 import { TownOrders } from "./world/orders.ts";
 import { PostRuns } from "./world/post.ts";
@@ -127,6 +128,7 @@ export const Stores = Layer.mergeAll(
   SignIns.layer,
   LeafRole.layer,
   Claims,
+  Companies.layer,
   PostRuns.layer.pipe(Layer.provide([Coins.layer, Claims])),
   TownOrders.layer.pipe(Layer.provide([Coins.layer, Roads])),
   Rides.layer,
