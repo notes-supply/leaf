@@ -126,8 +126,10 @@ function spot(): { x: number; y: number } {
   return { x: Math.round(u * 6), y: Math.round(window.innerHeight - u * 6) };
 }
 
-/** Whether the cat is here at all: in your own yard, near or on the map; never in a visit, with no yard of yours, or on a bench's yard. */
-const here = (): boolean => S.visiting === null && !wander.yardless && !S.alone;
+/** Fika stays with the yard tools when the member takes the post or visits a square.
+ * The square's card changes height between shops, moving her under a second press. */
+const here = (): boolean =>
+  S.visiting === null && !wander.yardless && !S.alone && !document.body.classList.contains("at-post");
 
 /** Puts the cat on the bar under it (`spot`), or away where it is not here. Called whenever the page is laid out again, and as a card's sheet comes or goes. */
 export function placeCat(): void {

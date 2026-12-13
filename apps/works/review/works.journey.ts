@@ -265,6 +265,7 @@ async function market(j: Journey): Promise<void> {
   await j.picture("market-bakery");
   await j.press("Post", button("Post", tabs));
   await j.until("back at the square", centre(button("Market", tabs)));
+  await j.picture("post-return");
   await j.press("Market", button("Market", tabs));
   await j.until("the print shop", 'document.querySelector(".c-post")?.innerText.includes("Print shop")');
   await j.input("size", 1920, 1080);
