@@ -10,6 +10,7 @@ import type { Design, Measured } from "./designs.ts";
  */
 import { withDocks } from "./docks.ts";
 import type { Heat } from "./heat.ts";
+import type { Sky } from "./islands.ts";
 import type { Land } from "./land.ts";
 import type { Launches } from "./launches.ts";
 import type { Retired } from "./retired.ts";
@@ -433,6 +434,8 @@ export interface Yard {
   readonly spare: Uint8Array;
   /** Its launches by kind, ever and spent, and its levels of endless research (`launches.ts`): fifteen numbers. */
   readonly launches: Launches;
+  /** Flights already sent from these yards and the island shown to visitors. */
+  sky: Sky;
   blueprints: (Print | null)[];
   /** The player's designs, in the order they were kept (`designs.ts`); and how many they have ever kept: the next one's number. */
   designs: Design[];

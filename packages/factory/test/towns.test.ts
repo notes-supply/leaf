@@ -125,7 +125,7 @@ describe("a route to a town", () => {
     ]);
     expect(back && F.check(back)).toBe(F.check(y));
     expect(F.keptLater(text)).toBe(false);
-    expect(F.keptLater(JSON.stringify({ ...JSON.parse(text), v: F.HOPPING + 1 }))).toBe(true);
+    expect(F.keptLater(JSON.stringify({ ...JSON.parse(text), v: F.SKY_ISLANDS + 1 }))).toBe(true);
   });
 
   it("buys another cart by a command at the price shown, and refuses one at a price moved since", () => {

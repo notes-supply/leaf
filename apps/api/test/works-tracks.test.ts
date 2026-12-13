@@ -107,6 +107,34 @@ const ledger = async (): Promise<unknown> => [
 
 const launchesOf = (y: Yard): number[][] => [[...y.launches.ever], [...y.launches.spent], [...y.launches.levels]];
 
+it("pays for the island once even after a retry, with the same rocket log and check as the page", async () => {
+  const y = tenth(11);
+  y.till = 1_000_000_000;
+  const tick = await keep(y);
+  const page = await kept();
+  const command = {
+    id: "sky-1",
+    do: "flyIsland",
+    tick,
+    from: 0,
+    price: 1_000_000,
+    launches: 1,
+    cargo: "beacon",
+  } as const;
+  const predicted = play(page, command);
+  if ("refused" in predicted) throw new Error(predicted.why);
+  const one = await batch([command]);
+  expect(one.results).toEqual([{ id: "sky-1", notes: [] }]);
+  expect(await batch([command])).toEqual(one);
+  expect((await batch([{ ...command, id: "sky-2" }])).results).toEqual([{ id: "sky-2", refused: "cannot_fly" }]);
+  const after = await kept();
+  expect([check(after), after.sky.flights, after.launches.spent[0]]).toEqual([check(page), "b", 1]);
+  const debits = await services.query(
+    (sql) => sql`SELECT amount FROM coin_entries WHERE player_id = ${alice} AND game = 'works' AND amount < 0`,
+  );
+  expect(debits).toEqual([{ amount: -1_000_000 }]);
+});
+
 describe("raising a track of endless research in the Works", () => {
   it("raises it as the page's copy does, check for check, spends the level's launches of its kind, and moves no Coins and logs nothing", async () => {
     const tick = await keep(tenth(11));

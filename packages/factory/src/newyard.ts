@@ -3,6 +3,7 @@
  * `YardPlace`), a place on a land with nothing on it (`emptyPlace`), and a new yard, a place with
  * everything the player starts with and the depot (`emptyYard`).
  */
+import { EMPTY_SKY } from "./islands.ts";
 import { type Land, ownedFirst } from "./land.ts";
 import { noLaunches } from "./launches.ts";
 import { NO_RETIRED } from "./retired.ts";
@@ -27,6 +28,7 @@ export const SHARED = [
   "seen",
   "spare",
   "launches",
+  "sky",
   "blueprints",
   "designs",
   "designsMade",
@@ -122,6 +124,7 @@ export function emptyYard(land: Land, tier = 0, depot = true): Yard {
     seen: { tick: 0, till: 0, depot: counts() },
     spare: Uint8Array.from(STARTING),
     launches: noLaunches(),
+    sky: EMPTY_SKY,
     blueprints: Array.from({ length: BLUEPRINTS_MOST }, () => null),
     designs: [],
     designsMade: 0,

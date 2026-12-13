@@ -63,6 +63,7 @@ export {
   SPANNED,
   PRINT_BOXES,
   HOPPING,
+  SKY_ISLANDS,
   GOODS_STUDIED,
   QUEUED,
   SHARES_KEPT,
@@ -324,4 +325,6 @@ export {
   rocketSet,
 } from "./launch.ts";
 export { anyLaunches, type Launches, noLaunches } from "./launches.ts";
+export { SKY_LOTS, type SkyChoice } from "./content/islands.ts";
+export { ANY_ROCKET, FLIGHTS, islandCount, nextFlight, onIsland, type Sky, spareLaunches } from "./islands.ts";
 export { beat, beats, toBeat } from "./beat.ts";

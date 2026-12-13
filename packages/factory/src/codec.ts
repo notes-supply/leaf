@@ -33,6 +33,7 @@ import { NODES } from "./content/nodes.ts";
 import { tally, untally } from "./counted.ts";
 import { designsRead, isSpanned, keptDesign, keptLanding, landingRead } from "./designs.ts";
 import { historyOf, keptEntry } from "./history.ts";
+import { readSky } from "./islands.ts";
 import { boardBackOf, keptBoardBack, keptOrder, standing } from "./keptboard.ts";
 import {
   FIRST_LAND,
@@ -292,6 +293,8 @@ export const SPANNED = 36;
 export const GOODS_STUDIED = 37;
 /** Version 38 keeps a Leapfrog. Older readers must leave even a design with one alone. */
 export const HOPPING = 38;
+/** Version 39 keeps Sky Islands. A yard only needs it from its first paid flight. */
+export const SKY_ISLANDS = 39;
 /** Whether a state is kept as version 27 keeps one: its stores of power in thousandths (`CLOCKED`, `TOWN_BUILT`, `SHARES_KEPT`). */
 const inThousandths = (v: unknown): boolean =>
   v === CLOCKED ||
@@ -305,7 +308,8 @@ const inThousandths = (v: unknown): boolean =>
   v === LANDING ||
   v === SPANNED ||
   v === GOODS_STUDIED ||
-  v === HOPPING;
+  v === HOPPING ||
+  v === SKY_ISLANDS;
 /** The highest grade a Leaf of version 12 builds: a yard keeping one past it is kept as `FOURTH`. */
 const GRADE_AT_12 = 3;
 /** 10: a kind past 15 kept anywhere. It still reads; nothing keeps a yard as it now. */
@@ -377,7 +381,7 @@ export function encode(y: Yard, keep: Keep = {}): string {
   const shared = studied || queued || needsShares(y);
   const built = y.built.length > 0;
   const frontInputs = needsFrontInputs(y);
-  const clocked = frontInputs || shared || built || needsClocks(y);
+  const clocked = !!y.sky.flights || frontInputs || shared || built || needsClocks(y);
   const rec = record(y, keep, pieces, clocked);
   const v = hopping
     ? HOPPING
@@ -404,7 +408,7 @@ export function encode(y: Yard, keep: Keep = {}): string {
                         : clocked
                           ? CLOCKED
                           : versionFor(y, rec, pieces);
-  return JSON.stringify({ v, ...rec });
+  return JSON.stringify({ v: y.sky.flights ? SKY_ISLANDS : v, ...rec });
 }
 
 /**
@@ -472,6 +476,7 @@ function record(y: Yard, keep: Keep, pieces: readonly KeptPiece[], clocked: bool
     ...(y.felled.includes(1) ? { felled: felledTiles(y) } : {}),
     ...keptClearing(y),
     ...keptLaunches(y.launches),
+    ...(y.sky.flights ? { sky: y.sky } : {}),
     done: [...y.done.map(goalId), ...y.retired.done],
     hand: y.hand === -1 ? null : goalId(y.hand),
     ...(y.queue.length > 0 ? { queue: y.queue.map(goalId) } : {}),
@@ -633,6 +638,7 @@ function firstPiece(v: unknown): KeptPiece | null {
 
 /** The versions this one reads as its own. */
 const READS: ReadonlySet<unknown> = new Set([
+  SKY_ISLANDS,
   HOPPING,
   GOODS_STUDIED,
   SPANNED,
@@ -856,6 +862,11 @@ export function vouch(
     if (g !== null && !y.done.includes(g)) y.done.push(g);
   }
   launchesOnto(y.launches, raw.launches);
+  if (raw.v === SKY_ISLANDS || raw.sky !== undefined) {
+    const sky = readSky(raw.sky);
+    if (!sky) return null;
+    y.sky = sky;
+  }
   // The docks of cart routes are open to a player with outposts before the home's pieces stand.
   reopen(y, keptCount(raw.outposts));
   // Research gone with smog is kept as it was named, to be paid for by the next command that pays the till in (`retired.ts`).

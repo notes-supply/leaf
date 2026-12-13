@@ -68,6 +68,7 @@ export const VERSIONS: Readonly<Record<string, readonly number[]>> = {
     F.SPANNED,
     F.GOODS_STUDIED,
     F.HOPPING,
+    F.SKY_ISLANDS,
   ],
   cells: [F.VERSION, F.CLOCKED, F.SHARES_KEPT, F.BOXES, F.GOODS_STUDIED],
   standing: [1],
@@ -818,6 +819,10 @@ export function cases(seen: Seen): void {
   hop.holders.also[r] = F.DEADFALL;
   hop.holders.work[r] = 6;
   watch(seen, hop, "hopping");
+  const sky = fullV12();
+  sent(sky, { do: "flyIsland", from: 0, cargo: "observatory", price: 1_000_000, launches: 1 });
+  sent(sky, { do: "showIsland", island: 1 });
+  watch(seen, sky, "sky");
   for (const part of PART_CASES) {
     const { y, read } = partYard(part);
     watch(seen, y, `part-${part.name}`, read);

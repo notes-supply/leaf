@@ -181,7 +181,15 @@ export const launchpad: KindPage = {
   },
   pointer: "bare",
   rows: rockets,
-  standing: { rows: holding, blocks: said, stats: launches, actions: (_art, p, hands) => rocketButtons(p, hands) },
+  standing: {
+    rows: holding,
+    blocks: said,
+    stats: launches,
+    actions: (_art, p, hands) => [
+      { label: "Sky Islands", look: "blue sm", on: () => hands.panel("sky") },
+      ...rocketButtons(p, hands),
+    ],
+  },
   holdsOwn: true,
   map: [LILAC[2], LILAC[1]],
   mapMid: { colour: LILAC[4], lit: (y, i) => padAt(y, i)?.ready === true },

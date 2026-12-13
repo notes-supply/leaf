@@ -359,6 +359,11 @@ export function check(y: Yard): number {
   mixTally(mix, y.seen.depot);
   mixLand(y, mix);
   mixLaunches(y.launches, mix);
+  if (y.sky.flights || y.sky.show) {
+    mix(0x90300);
+    mix(y.sky.show);
+    for (let n = 0; n < y.sky.flights.length; n++) mix(y.sky.flights.charCodeAt(n));
+  }
   mixSpare(y.spare, mix);
   mixKept(y, mix);
   mixTally(mix, y.depot);

@@ -70,6 +70,7 @@ export function handOf(y: Yard): string {
     y.history.map((e) => [e.id, e.site]),
     y.boardBack,
     [...y.launches.levels],
+    ...(y.sky.flights ? [y.sky] : []),
     y.routes.map(routeOf),
     // The towns' orders as Leaf told them, which change what a town's route does.
     y.towns.orders.map((o) => o?.n ?? 0),
