@@ -13,9 +13,9 @@ import { buildAndClock, buyPlot } from "./phone-work.ts";
 import { placeHome, serve, stage } from "./stage.ts";
 
 const frame = 'document.querySelector("iframe.door-frame")';
-const phone = Number(process.env.LEAF_JOURNEY_PHONE);
-const viewport =
-  process.env.LEAF_JOURNEY_PART === "phone" ? "360x800" : phone ? (phone === 360 ? "360x800" : "412x915") : "1920x1080";
+const phoneVisit = process.env.LEAF_JOURNEY_PART === "phone";
+const phone = phoneVisit ? 360 : Number(process.env.LEAF_JOURNEY_PHONE);
+const viewport = phone ? (phone === 360 ? "360x800" : "412x915") : "1920x1080";
 async function enter(j: Journey): Promise<void> {
   await j.press("Into town");
   await Bun.sleep(500);
@@ -341,11 +341,12 @@ async function tapGate(j: Journey): Promise<void> {
 }
 
 async function phoneMap(j: Journey): Promise<void> {
-  await j.input("phone", 360, 800);
+  // Only the combined visit arrives from a desktop and goes on to another one.
+  if (!phoneVisit) await j.input("phone", 360, 800);
   await tapGate(j);
   await j.press("Back", button("Back", ".c-status button"));
   await j.until("gate map closed", "!win.worksPicking().open");
-  await j.input("size", 1920, 1080);
+  if (!phoneVisit) await j.input("size", 1920, 1080);
 }
 
 async function find(j: Journey): Promise<void> {
@@ -836,7 +837,7 @@ const visits = {
 export async function visit(j: Journey): Promise<void> {
   const part = process.env.LEAF_JOURNEY_PART;
   await j.rows([["Enter the Works through Town", () => enter(j)]]);
-  if (phone && !process.env.LEAF_JOURNEY_HOME) {
+  if (phone && !part && !process.env.LEAF_JOURNEY_HOME) {
     await j.rows([
       ["Build a Mill and set its clock to half speed", () => buildAndClock(j)],
       ["Buy a plot by its sign", () => buyPlot(j)],
@@ -910,6 +911,7 @@ if (import.meta.main) {
         ...process.env,
         LEAF_JOURNEY: "1",
         LEAF_JOURNEY_ENGINE: engine,
+        ...(phoneVisit ? { LEAF_JOURNEY_PHONE: "360" } : {}),
         DRIVE_PACED: "1",
         DRIVE_INIT: init,
         DRIVE_SIZE: viewport,
