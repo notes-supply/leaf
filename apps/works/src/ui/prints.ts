@@ -131,7 +131,7 @@ import { launchPrint } from "./launch.ts";
 import { flowOf, numbersOf, saysNumbers } from "./numbers.ts";
 import { clockRef, nodeRef, orderRef, rocketUnlock, sharesRef } from "./refs.ts";
 import type { FarOutPrint, MouthInPrint, WaysPrint } from "./splitter.ts";
-import { given, givenTo, gives, lockOf, needsOf, nextUp, researchOpen, tierOpen } from "./standing.ts";
+import { given, givenTo, gives, lockOf, needsOf, nextUp, researchOpen, savingPlans, tierOpen } from "./standing.ts";
 import { steady } from "./steady.ts";
 
 /** A number read back out of a reference, if it is a whole one. */
@@ -590,8 +590,10 @@ function perkOf(id: string): Unlock | null {
   const [of = "", a = "", b = ""] = id.split(".");
   const flag = FLAGGED.find((f) => f === of);
   if (flag !== undefined) return unlocked({ [flag]: true }, S.world.land)[0] ?? null;
-  if (of === "blueprints" && numberIn(a) >= 0 && numberIn(b) >= 0)
-    return unlocked({ blueprints: { count: numberIn(a), pieces: numberIn(b) } }, S.world.land)[0] ?? null;
+  if (of === "blueprints" && numberIn(a) >= 0 && numberIn(b) >= 0) {
+    const u = unlocked({ blueprints: { count: numberIn(a), pieces: numberIn(b) } }, S.world.land)[0];
+    return u ? { ...u, says: `${u.says} ${savingPlans()}` } : null;
+  }
   if (of === "rocket") return rocketUnlock(numberIn(a), S.world.land);
   if (of === "slots") return numberIn(a) > 0 ? (unlocked({ slots: numberIn(a) }, S.world.land)[0] ?? null) : null;
   const numbered = NUMBERED.find((f) => f === of);
