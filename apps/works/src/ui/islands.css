@@ -1,0 +1,174 @@
+/* A telescope in Top yards, then the open book. The view and each cargo keep their pixel grid. */
+.sky-link.k-btn {
+  flex: none;
+  justify-content: flex-start;
+  white-space: normal;
+  text-align: left;
+  padding: var(--k-label-gap);
+  gap: var(--k-inline-gap);
+}
+.sky-link > .k-i {
+  margin-left: auto;
+}
+.sky-link canvas {
+  width: min(30%, 108px);
+  height: auto;
+  image-rendering: pixelated;
+}
+.sky-caption,
+.sky-funds,
+.sky-hint {
+  font: var(--f-prose);
+}
+#panel[data-panel="sky"] .k-body > * {
+  flex: none;
+}
+/* The telescope and the fare face one another in the open book. A phone stacks them. */
+@media (min-width: 860px) and (height > 500px) {
+  #panel.full[data-panel="sky"] {
+    --panel-width: min(calc(var(--u) * 396), calc(100vw - var(--edge) * 2));
+    left: var(--edge);
+    margin-inline: auto;
+    max-height: calc(100dvh - var(--toph, 72px) - var(--bottom) - var(--u) * 4);
+    z-index: 12;
+  }
+  #panel[data-panel="sky"] > .k-body {
+    display: grid;
+    grid-template-columns: minmax(0, 1.28fr) minmax(0, 1fr);
+    gap: var(--k-gutter);
+    align-items: start;
+  }
+}
+@media (max-width: 659px) and (height > 500px) {
+  /* The board's Close must stay clear of a second press on the cup in the book column. */
+  #panel[data-panel="board"] > .k-head {
+    max-width: calc(100% - var(--side));
+  }
+  #panel[data-panel="board"] > .k-head .k-btn {
+    min-width: 44px;
+    min-height: 44px;
+  }
+  /* The telescope opens under a thumb on the board. Leave the picture there, above the controls. */
+  .sky-view {
+    min-height: 40dvh;
+    justify-content: space-evenly;
+  }
+}
+.sky-nav {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  gap: var(--k-row-gap);
+  align-items: center;
+  text-align: center;
+}
+.sky-number {
+  margin-top: var(--k-label-gap);
+}
+.sky-nav .k-btn,
+.sky-controls .k-btn,
+#panel[data-panel="sky"] .k-head .k-btn {
+  min-height: max(44px, calc(var(--u) * 20));
+}
+.sky-nav .k-btn,
+#panel[data-panel="sky"] .k-head .k-btn {
+  min-width: 44px;
+}
+.sky-lens {
+  position: relative;
+  box-shadow: 0 0 0 var(--u) var(--k-ink);
+  margin-block: var(--k-label-gap);
+}
+.sky-lens canvas {
+  display: block;
+  width: 100%;
+  height: auto;
+  image-rendering: pixelated;
+}
+.sky-label {
+  position: absolute;
+  bottom: var(--k-label-gap);
+  right: var(--k-label-gap);
+  background: var(--k-plum);
+  font: var(--f-prose);
+  padding: var(--k-label-gap) var(--k-row-gap);
+  color: var(--k-gold-lt);
+}
+.sky-desk {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--k-row-gap);
+}
+.sky-desk > * {
+  position: relative;
+  display: flex;
+  box-sizing: border-box;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  min-height: calc(44px + var(--u) * 25);
+  min-width: 0;
+  gap: var(--k-label-gap);
+  text-align: center;
+  padding: var(--k-label-gap) 0;
+}
+.sky-desk canvas {
+  display: block;
+  flex: none;
+  width: 54px;
+  height: 58px;
+  image-rendering: pixelated;
+}
+.sky-built,
+.sky-empty {
+  background: var(--k-deep);
+  border: var(--u) solid var(--k-edge);
+}
+.sky-built > .k-i,
+.sky-pick > .k-i {
+  position: absolute;
+  right: var(--k-label-gap);
+  top: var(--k-label-gap);
+}
+.sky-empty {
+  color: var(--k-faint);
+  font: var(--f-prose);
+}
+.sky-pick.sky-next {
+  --f: var(--k-f-btn-blue);
+  --fd: var(--k-f-btn-blue-down);
+}
+.sky-controls {
+  /* Keep the same four places when the flight lands. Only its last line can pin an island. */
+  --fare: max(60px, calc(var(--u) * 29));
+  --answer: max(44px, calc(var(--u) * 20));
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(var(--fare), auto) var(--answer) var(--answer) minmax(var(--fare), auto);
+  align-items: center;
+  text-align: center;
+  gap: var(--k-inline-gap);
+}
+.sky-answer {
+  display: grid;
+}
+.sky-pins {
+  display: grid;
+  grid-template-columns: 1.24fr 1fr;
+  gap: var(--k-row-gap);
+}
+.sky-status {
+  margin-block: var(--k-row-gap);
+  color: var(--k-gold-lt);
+}
+.sky-bill {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-evenly;
+  align-items: center;
+  gap: var(--k-label-gap);
+}
+@media (max-width: 460px) {
+  .sky-caption {
+    font-size: 13px;
+  }
+}

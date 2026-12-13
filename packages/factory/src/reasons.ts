@@ -12,6 +12,7 @@ export const REASON = {
   undo: "Undone in the Works",
   outpost: "An outpost for the Works",
   cart: "A cart for the Works",
+  sky: "A flight to the Sky Islands",
 } as const;
 
 /** What a command pays in beside its own price (`payIn` in `did.ts`): the till, and what research gone with smog is owed. Undo takes neither back. */

@@ -106,6 +106,7 @@ import { REASON } from "./reasons.ts";
 import { type Leg, legPiece } from "./route.ts";
 import { buyCart, changeDrop, joinYards, routeNamed, sendToTown } from "./routes.ts";
 import { packShares, SHARE_MOST } from "./shares.ts";
+import { SKY_COMMANDS, type SkyCarries } from "./skycommands.ts";
 import { SORTER_COMMANDS, type SorterCarries } from "./sorters.ts";
 import { STUDY_COMMANDS, type StudyCarries } from "./studies.ts";
 import {
@@ -127,7 +128,8 @@ import { placeYard } from "./whole.ts";
 import type { Yard } from "./yard.ts";
 
 /** What each command carries, by its name; the sorter's are in `sorters.ts`, the crate's in `crates.ts`, those that keep blueprints in `printcommands.ts`, those that keep designs in `designcommands.ts`, and raising a track of endless research in `raisetrack.ts`. */
-interface Carries extends SorterCarries, CrateCarries, StudyCarries, PrintCarries, DesignCarries, TrackCarries {
+interface Carries
+  extends SorterCarries, CrateCarries, StudyCarries, PrintCarries, DesignCarries, TrackCarries, SkyCarries {
   /** `clock`: what the piece runs at, as far as the yard allows it (`placeClocks`): Another's, of the piece it was picked from. */
   build: At & {
     readonly kind: Kind;
@@ -627,6 +629,7 @@ export const COMMANDS: { readonly [D in Name]: Spec<D> } = {
     },
   },
   raiseTrack: RAISE_TRACK,
+  ...SKY_COMMANDS,
   boardBack: {
     refused: "cannot_set_board",
     read: (v) => (whole(v.back, BOARD_BACK_MOST) ? { do: "boardBack", back: v.back } : null),

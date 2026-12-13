@@ -26,6 +26,11 @@ async function enter(j: Journey): Promise<void> {
   await j.press("Into town");
   await Bun.sleep(500);
   if (phoneVisit) await j.picture("dock-" + process.env.LEAF_JOURNEY_ENGINE);
+  await door(j);
+  await welcome(j);
+}
+
+async function door(j: Journey): Promise<void> {
   await j.press("The Works");
   await Bun.sleep(400);
   await j.press("Go in");
@@ -38,6 +43,9 @@ async function enter(j: Journey): Promise<void> {
     20000,
   );
   j.inside = true;
+}
+
+async function welcome(j: Journey): Promise<void> {
   const letter = 'document.querySelector("#letter:not([hidden])")';
   const banner = 'document.getElementById("banner")'; // --ref before the Notices book
   const book = 'document.querySelector("[data-book=notices]")?.dataset.n';
@@ -1131,9 +1139,97 @@ async function reactor(j: Journey): Promise<void> {
   await j.input("key", "Escape");
 }
 
+async function sky(j: Journey): Promise<void> {
+  const ready = () => j.until("the book has opened", 'document.querySelector("#panel").getAnimations().length === 0');
+  const book = async (shot: string) => {
+    await j.press("Top yards", 'document.querySelector("[data-book=board]")');
+    await j.until("a telescope on the board", button("Sky Islands"));
+    await ready();
+    await j.picture(shot);
+    await j.press("Sky Islands", button("Sky Islands", ".sky-link"));
+    await ready();
+  };
+  const close = () => j.press("Close", button("Close", "#panel button"));
+  const send = async (id: string, cargo: string) => {
+    const target = `document.querySelector("[data-sky-send=${id}]")`;
+    if (id === "observatory") {
+      const { x, y } = await j.point(centre(target));
+      await j.input("tap", x, y);
+      await j.until("a request to confirm", 'document.querySelector(".sky-answer .asking")');
+      await j.input("tap", x, y);
+      await j.until(
+        "a second tap cancels without spending",
+        `${target} && !document.querySelector(".sky-answer .asking, .sky-built")`,
+      );
+    }
+    await j.press("Send " + cargo, target);
+    const confirm = 'document.querySelector(".sky-answer .asking")';
+    await j.until("a second press to spend", confirm);
+    await j.picture("sky-confirm-" + id);
+    await j.press("Confirm flight", confirm);
+    await j.until(
+      cargo + " on the island",
+      `[...document.querySelectorAll(".sky-built")].some(b => b.innerText.includes("${cargo}")) && !document.querySelector(".sky-pick")`,
+    );
+    if (process.env.LEAF_JOURNEY_PICTURES) {
+      // Include the rocket's rise and burst, not just the still after the flight.
+      const gaps = await j.read(
+        `new Promise(resolve => {
+        const start = win.performance.now();
+        let last = start, frames = 0, slow = 0, worst = 0;
+        const see = () => {
+          const now = win.performance.now();
+          const gap = now - last;
+          worst = Math.max(worst, gap);
+          if (gap > 50) slow++;
+          frames++;
+          last = now;
+          if (now - start < 1750) win.requestAnimationFrame(see);
+          else resolve([frames, slow, Math.round(worst)]);
+        };
+        win.requestAnimationFrame(see);
+      })`,
+        4000,
+      );
+      console.log("Landing, frames / over 50 ms / worst ms", id, gaps);
+    }
+    await j.picture("sky-land-" + id);
+  };
+  await book("sky-board");
+  await j.until("a free preview", 'document.querySelector(".sky-label:not([hidden])")');
+  await j.picture("sky-preview");
+  await j.press("Change garden", `document.querySelector('[data-lot="1"]')`);
+  await send("observatory", "Observatory");
+  await j.press("Plan next flight");
+  await send("glasshouse", "Glasshouse");
+  await j.press("Plan next flight");
+  await send("whale", "Sky whale");
+  await j.press("Pin this one");
+  await j.until("island on show", button("Pin this one", ".sky-pins button:disabled"));
+  await j.press("Start another island");
+  await j.until(
+    "no launch left for island two",
+    'document.querySelector(".sky-number").innerText === "Island 2" && document.querySelector("[data-sky-send]:disabled")',
+  );
+  await j.picture("sky-next");
+  await j.press("Previous island");
+  await close();
+  // The next page gets the saved island through Play, with no draft or camera from the first.
+  await leave(j);
+  await door(j);
+  await book("sky-pinned");
+  await j.until(
+    "all three choices kept",
+    'document.querySelectorAll(".sky-built").length === 3 && document.querySelector(".sky-desk").innerText.includes("Glasshouse") && document.querySelector(".sky-pins button:first-child:disabled")',
+  );
+  await j.picture("sky-return");
+  await close();
+}
+
 // Each key gets a fresh Town, yard and browser in its own CI job. Add an independent
 // visit here. Only put rows together when they need what the earlier presses did.
 const visits = {
+  sky: (j: Journey) => j.rows([["Build a Sky Island and put it on show", () => sky(j)]]),
   yard: (j: Journey) =>
     j.rows([
       ["Place a belt, rotate it and remove it", () => turnPiece(j, "Belt")],
@@ -1240,8 +1336,10 @@ if (import.meta.main) {
   const world = readWorld(await Bun.file(join(repo, "packages/world/data/world.json")).text());
   const { base, stop } = await serve(repo, site, "/play/town/", [], true);
   try {
-    const yard = TESTER;
-    crossing(yard);
+    const yard = part === "sky" ? F.create({ tier: 9, seed: 3 }) : TESTER;
+    if (part !== "sky") crossing(yard);
+    const flights = part === "sky" || (!part && !phone && !process.env.LEAF_JOURNEY_HOME);
+    if (flights) yard.launches.ever[F.ANY_ROCKET] = 18;
     if (!part || part === "reactor") (process.env.LEAF_JOURNEY_LIVE ? liveRods : reactorBlock)(yard);
     await stage(base, "works", [{ text: F.encode(yard) }]);
     await placeHome(base, world, yard);
@@ -1253,7 +1351,7 @@ if (import.meta.main) {
     // Only the post visit needs an incoming cart. Leave the other yards and their timetables alone.
     const receipt = part === "post" || (!part && !phone && !process.env.LEAF_JOURNEY_HOME);
     await stage(base, "orders", receipt ? [{ cart: true }] : []);
-    await stage(base, "town", [{ coins: 1_000_000 }]);
+    await stage(base, "town", [{ coins: flights ? 25_000_000 : 1_000_000 }]);
     const url = base + "/sign-in?return_to=" + encodeURIComponent(base + "/play/town/");
     // Let the new land arrive after the yard response, as it does on a real connection.
     const init = join(site, `journey-init-${engine}.js`);
