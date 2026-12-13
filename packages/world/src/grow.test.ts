@@ -6,7 +6,7 @@ import { readGrey } from "../tools/png.ts";
 import { edgesBeside, growNext, type GrownRegion, madeEdges, placesNext, type RegionData, roadChecks } from "./grow.ts";
 import { chance, coastAt, frameOf, inlandOf, noiseOf, portOf, wildLand } from "./make.ts";
 import { cellsOf, endOf, firstRegion, joinRegions, REGION } from "./regions.ts";
-import { along, edgeLength, groundOf, HEIGHT_STEP, reach, readWorld } from "./world.ts";
+import { along, edgeLength, ESTATE_YARD, GREAT, groundOf, HEIGHT_STEP, reach, readWorld } from "./world.ts";
 
 // The first region as data/ holds it, and two regions grown from it as Leaf grows them.
 const DATA = join(import.meta.dir, "../data");
@@ -183,6 +183,22 @@ describe("the world grown past the first region", () => {
       const counts = new Map<number, number>();
       for (const b of m.sites) if (b > 0) counts.set(b, (counts.get(b) ?? 0) + 1);
       expect([...counts.keys()].toSorted((a, b) => a - b)).toEqual(m.file.sites.map((_, i) => i + 1));
+    }
+  });
+
+  it("adds a grown region's great estates last: the largest yard box, five times its area of land, the sites before them as laid", () => {
+    for (const m of grown) {
+      const great = m.file.sites.flatMap((s, place) =>
+        s.kind === "home" && s.yard.w >= ESTATE_YARD.w && s.yard.h >= ESTATE_YARD.h ? [{ s, place }] : [],
+      );
+      expect(great.length).toBe(GREAT.count);
+      for (const { s, place } of great) {
+        // At the end of the region's sites, after every site the region's farmsteads and outposts took.
+        expect(place).toBeGreaterThanOrEqual(m.file.sites.length - GREAT.count);
+        expect([s.yard.w, s.yard.h]).toEqual([ESTATE_YARD.w, ESTATE_YARD.h]);
+        const land = m.sites.reduce((n, b) => n + (b === place + 1 ? 1 : 0), 0);
+        expect(land).toBeGreaterThan(0.9 * GREAT.land * ESTATE_YARD.w * ESTATE_YARD.h);
+      }
     }
   });
 

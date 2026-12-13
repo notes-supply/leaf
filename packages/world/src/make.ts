@@ -15,8 +15,10 @@ import {
   type Edge,
   type EdgeKind,
   edgeLength,
+  ESTATE_YARD,
   type Feature,
   type FeatureKind,
+  GREAT,
   type Ground,
   GROUNDS,
   HEIGHT_STEP,
@@ -3034,11 +3036,24 @@ export function makeLand(asked: Plan): Made {
       }
   const heights = Uint8Array.from(height, (h) => Math.round(clamp(h) * 255));
   // The first region's estates: home sites that hold any yard made before the world, added to it as laid (`estates.ts`),
-  // as they were added to the live world on 2026-12-10, nothing laid before them changed.
+  // as they were added to the live world on 2026-12-10, nothing laid before them changed. A grown region's great estates
+  // (13-12, the lead): `GREAT.count` sites of the largest yard box with `GREAT.land` times its area of land, room for a
+  // yard several times today's largest, added once the region is laid, so every site before them is laid as it was.
+  const country = { file: laidFile, ground, height: heights, sites: owner };
   const estates =
     grown === undefined
-      ? addEstates({ file: laidFile, ground, height: heights, sites: owner }, { seed: SEED })
-      : { file: laidFile, warnings: [] };
+      ? addEstates(country, { seed: SEED })
+      : addEstates(country, {
+          seed: SEED * 7919 + grown.region,
+          perTown: 0,
+          total: GREAT.count,
+          yard: ESTATE_YARD,
+          land: GREAT.land,
+          anywhere: true,
+          border: GREAT.border,
+          level: GREAT.level,
+          names: new Set([...grown.names, ...laidFile.towns.map((t) => t.name), ...laidFile.sites.map((s) => s.name)]),
+        });
   for (const said of estates.warnings) warn(`seed ${SEED}: ${said}`);
   const { file } = estates;
   // Timed as a player is told: a ride from its first town's square to each gate.
