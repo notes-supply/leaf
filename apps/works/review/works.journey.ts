@@ -446,7 +446,7 @@ async function signs(j: Journey): Promise<void> {
   );
   await j.press("Saltby Sealed letter");
   await j.until("letter on the depot", home("Sealed letter"));
-  await j.input("key", "Escape");
+  await j.press("Close", button("Close", ".k-info.pinned button"));
   await j.until("signs closed", '!document.querySelector(".depot-signs")');
 
   // On a phone the two sheets share a foot. Another tap on Signs must never take down the letter.

@@ -591,6 +591,14 @@ body.at-post .c-status .c-said {
   font: var(--f-ui);
   line-height: 1.05;
 }
+/* A long rack scrolls between the order and the tools. Without that room the
+   floating card falls back over Power, directly under its Close button. */
+.k-info.pinned:not(.sheet):has(.depot-signs) {
+  max-height: max(calc(var(--u) * 112), calc(var(--handt, 100dvh) - var(--trackb, 0px) - var(--u) * 8));
+}
+.k-info.pinned:not(.sheet) .depot-signs {
+  grid-template-columns: repeat(auto-fit, minmax(calc(var(--u) * 43), 1fr));
+}
 /* The sheet follows the depot in place. A second tap on Signs must miss Take down. */
 .k-info.sheet .k-info-acts:has(> :is(.depot-open-signs, .depot-take-down)) {
   display: grid;
