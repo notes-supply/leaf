@@ -407,6 +407,9 @@ export function followCards(pan: (dx: number, dy: number) => void): void {
   let was = -1;
   const own = scope();
   watch(() => {
+    // Pinning a hovered piece adds its buttons without changing its print.
+    // Measure that first status before Rotate can replace it with a shorter one.
+    keepStatusRoom();
     const now = S.picked;
     if (now === was) return;
     was = now;
