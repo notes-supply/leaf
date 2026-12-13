@@ -1,0 +1,56 @@
+/** Build on the open ground beside the depot, then buy a neighbouring plot by touch. */
+import { button, centre, type Journey } from "../../../packages/kit/tools/journey.ts";
+
+const mill = "(({x,y,w,h}) => win.worksScreenAt(x+w/2-2,y+h/2+1))(win.worksYardBox())";
+
+async function handButton(j: Journey, name: string): Promise<void> {
+  const b = button(name, "#hand button");
+  await j.until(`${name} within reach`, `${centre(b)} && ${b}.offsetHeight >= 44 && ${b}.offsetWidth >= 44`);
+}
+
+export async function buildAndClock(j: Journey): Promise<void> {
+  await j.press("Mill");
+  await handButton(j, "Put away");
+  await j.picture("phone-tool");
+  const tile = await j.point(mill);
+  await j.input("tap", tile.x, tile.y);
+  await handButton(j, "Build");
+  await j.picture("phone-aim");
+  await j.press("Build", button("Build", "#hand button"));
+  await j.until("the new Mill", button("Undo: Mill"));
+  await j.picture("phone-built");
+  await j.press("Put away");
+  const placed = await j.point(mill);
+  await j.input("tap", placed.x, placed.y);
+  await j.press("Clock", "document.querySelector('.clk-open')");
+  const half = await j.point(centre("document.querySelector('.clk-rail .half')"));
+  await j.input("tap", half.x, half.y);
+  await j.until("the clock change was applied", button("Undo: Change"));
+  await j.until("Mill running at half speed", 'document.querySelector(".clk-slide")?.ariaValueText === "50%"');
+  await j.picture("phone-clock");
+  await j.press("Close", button("Close", ".k-info button"));
+}
+
+export async function buyPlot(j: Journey): Promise<void> {
+  // A sign can peek out beside a book. Chromium gives that tap to the book.
+  // Pan until a whole thumb fits on the yard around the centre of a sign.
+  const sign = `win.worksSaleSigns().map(p=>win.worksScreenAt(p.x,p.y))
+    .find(({x,y})=>[[0,0],[-22,0],[22,0],[0,-22],[0,22]]
+      .every(([dx,dy])=>document.elementFromPoint(x+dx,y+dy)?.id==='words'))`;
+  if (!(await j.read(sign))) {
+    const mid = await j.point("({x:win.innerWidth/2,y:win.innerHeight/2})");
+    await j.input("down", mid.x, mid.y + 32);
+    await j.input("move", mid.x - 24, mid.y + 26);
+    await j.input("move", mid.x - 120, mid.y + 2);
+    await j.input("up", mid.x - 120, mid.y + 2);
+  }
+  await j.until("a sale sign clear of the books", sign);
+  const at = await j.point(sign);
+  const before = await j.read("JSON.stringify(win.worksYardBox())");
+  await j.picture("phone-sign");
+  await j.input("tap", at.x, at.y);
+  await j.press("Buy", '[...document.querySelectorAll("button")].find(b=>b.innerText.startsWith("Buy for"))');
+  await j.picture("phone-price");
+  await j.press("Press again to buy");
+  await j.until("the yard grew", `JSON.stringify(win.worksYardBox()) !== ${JSON.stringify(before)}`);
+}

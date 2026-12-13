@@ -130,12 +130,15 @@
 .ws-run:empty,
 .ws-options:empty,
 .ws-count:empty,
-.ws-saved .ws-head > .k-btn:last-child,
 .ws-saved .ws-price,
 .ws-saved .ws-context,
 .ws-saved .ws-dock,
 .ws-more[hidden] {
   display: none;
+}
+/* Keep Fit out of the spot where the member just pressed Save design. */
+.ws-saved .ws-head > .k-btn:last-child {
+  visibility: hidden;
 }
 .ws-finish {
   justify-self: center;

@@ -577,6 +577,7 @@ async function openInterface(art: Art, me: string, canvas: HTMLCanvasElement, he
   initCard(art);
   await aTurn(held);
   initHud(startSettings(scope(), refreshAll).gear());
+  S.finger = matchMedia("(pointer: coarse)").matches;
   initDock(art);
   initCat();
   await aTurn(held);

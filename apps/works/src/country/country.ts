@@ -245,6 +245,7 @@ function postButtons(s: Shown, out: CountryOut): HTMLElement[] {
 export function countryUi(root: HTMLElement, out: CountryOut): { draw(s: Shown): void; clear(): DOMRect[] } {
   const line = el("div", "c-status k-plaque", { role: "status" });
   const body = el("div", "c-body k-scroll k-col");
+  const details = el("div", "c-details k-scroll k-col");
   const buttons = el("div", "k-wrap c-buttons");
   const travelLabel = document.createTextNode("");
   const travelTime = document.createTextNode("");
@@ -521,7 +522,17 @@ export function countryUi(root: HTMLElement, out: CountryOut): { draw(s: Shown):
     } else if (pick !== null || card?.lines.some((l) => typeof l !== "string")) drawn = JSON.stringify(card);
     if (drawn === "" || drawn !== state.drawn) {
       const reading = body.querySelector(".c-orders[open]") && body.querySelector("h2")?.textContent === card?.title;
-      body.replaceChildren(...(card === null ? [] : cardBody(card, market)));
+      const rows = card === null ? [] : cardBody(card, market);
+      // Only a place with a journey or a destination to choose needs the phone action row.
+      // Keep the scroll window when the remaining travel time changes.
+      const byPlace =
+        card?.town === undefined &&
+        card?.buttons.some(({ does }) => "go" in does || "buildHere" in does || "send" in does || "home" in does);
+      const heading = rows[0];
+      if (byPlace && heading) {
+        details.replaceChildren(...rows.slice(1));
+        body.replaceChildren(heading, details);
+      } else body.replaceChildren(...rows);
       if (reading) body.querySelector(".c-orders")?.setAttribute("open", "");
     }
     // A claims or board response between down and up must not take Home out from under the pointer.

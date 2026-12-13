@@ -9,6 +9,7 @@ import { readWorld } from "@sequoia-leaf/world";
 import { button, centre, type Journey } from "../../../packages/kit/tools/journey.ts";
 import { itemRef } from "../src/ui/refs.ts";
 import { countryRests, mapFar, natural, ZOOM } from "../src/zoom.ts";
+import { buildAndClock, buyPlot } from "./phone-work.ts";
 import { placeHome, serve, stage } from "./stage.ts";
 
 const frame = 'document.querySelector("iframe.door-frame")';
@@ -22,16 +23,23 @@ async function enter(j: Journey): Promise<void> {
   await Bun.sleep(400);
   await j.press("Go in");
   await j.until("the Town door", frame, 4000);
+  // Town says "inside" when it starts uncovering the frame. Let the
+  // browser finish the reveal before asking the yard about its first card.
   await j.until(
-    "Works ready inside Town",
-    `window.town.door()==="inside" && ${frame}?.contentWindow.worksScreenAt`,
+    "Works visible inside Town",
+    `window.town.door()==="inside" && ${frame}?.contentWindow.worksScreenAt && !${frame}.getAnimations().length`,
     20000,
   );
-  await Bun.sleep(550);
   j.inside = true;
-  if (await j.read('!document.querySelector("#letter").hidden')) await j.press("Back to work");
-  if (await j.read('document.getElementById("banner") !== null')) await j.press("Back to work");
-  else await j.until("Outposts notice delivered", 'document.querySelector("[data-book=notices]")?.dataset.n');
+  const letter = 'document.querySelector("#letter:not([hidden])")';
+  const banner = 'document.getElementById("banner")'; // --ref before the Notices book
+  const book = 'document.querySelector("[data-book=notices]")?.dataset.n';
+  await j.until("welcome letter or Outposts notice", `${letter} || ${banner} || ${book}`);
+  if (await j.read(`!!${letter}`, 2000, "could not read the welcome letter")) {
+    await j.press("Back to work");
+    await j.until("Outposts notice delivered", `${banner} || ${book}`);
+  }
+  if (await j.read(`!!${banner}`, 2000, "could not read the Outposts notice")) await j.press("Back to work");
 }
 
 async function leave(j: Journey): Promise<void> {
@@ -211,7 +219,7 @@ async function post(j: Journey): Promise<void> {
   await j.until("three boxes in Saltby", 'document.querySelectorAll(".c-box").length === 3', 35000);
   await Bun.sleep(1400);
   await j.picture("post-arrival");
-  await j.input("size", 412, 915);
+  if (!phone) await j.input("size", 412, 915);
   await Bun.sleep(450);
   await j.press("Show boxes", button("Show boxes", dock));
   await Bun.sleep(1300);
@@ -283,6 +291,7 @@ async function market(j: Journey): Promise<void> {
   await j.picture("market-bakery");
   await j.press("Post", button("Post", tabs));
   await j.until("back at the square", centre(button("Market", tabs)));
+  await j.picture("post-return");
   await j.press("Market", button("Market", tabs));
   await j.until("the print shop", 'document.querySelector(".c-post")?.innerText.includes("Print shop")');
   await j.input("size", 1920, 1080);
@@ -302,7 +311,24 @@ async function picker(j: Journey): Promise<void> {
   // the flight, out of the yard to the plan and from the plan to the gates.
   await j.until("picker open and camera out to the plan", `win.worksPicking?.().open && ${scale} <= 8`);
   await j.until("gate map", `win.worksPicking?.().open && ${scale}<=0.375`);
-  await Bun.sleep(1100);
+  // The phone has more zoom steps after 0.375. A sign can appear while
+  // the camera is still moving. Aim only once it holds still on screen.
+  await j.read(
+    `new Promise(resolve => {
+      let last, frames = 0;
+      function check() {
+        const p = win.worksScreenAt(0, 0);
+        const here = [Math.round(p.x), Math.round(p.y), ${scale}].join();
+        frames = here === last ? frames + 1 : 0;
+        last = here;
+        if (frames >= 6) resolve(true);
+        else win.requestAnimationFrame(check);
+      }
+      check();
+    })`,
+    6000,
+    "gate map still moving",
+  );
 }
 
 /** The first tap must select the sign that was under the finger when it went down. */
@@ -310,15 +336,25 @@ async function tapGate(j: Journey): Promise<void> {
   await picker(j);
   const sign = 'win.worksPicking().signs.find(s => s.name === "Green Field")';
   await j.until("Green Field sign", sign);
-  const at = await j.point(sign);
   await j.picture("phone-picker");
   const touches = 'win.performance.getEntriesByName("yard-touch").length';
   const before = Number(await j.read(touches));
+  const at = await j.point(sign);
   await j.input("tap", at.x, at.y);
-  await j.until(
-    "Take at the gate tapped",
-    `${touches} === ${before + 1} && win.worksPicking().shown === "Green Field" && ${take}?.innerText.startsWith("Take") && ${centre(take)}`,
-  );
+  const touched = `${touches} === ${before + 1}`;
+  const selected = 'win.worksPicking().shown === "Green Field"';
+  const offered = `${take}?.innerText.startsWith("Take") && ${centre(take)}`;
+  try {
+    await j.until("Take at the gate tapped", `${touched} && ${selected} && ${offered}`);
+  } catch (error) {
+    console.error("First touch", {
+      at,
+      now: await j.read(sign),
+      touched: await j.read(touched),
+      selected: await j.read(selected),
+    });
+    throw error;
+  }
   await j.picture("phone-gate");
 }
 
@@ -382,6 +418,25 @@ async function switchYard(j: Journey, label: "Build here" | "Build at home"): Pr
   const at = await j.point(`(({x,y,w,h})=>win.worksScreenAt(x+w/2,y+h/2))(${box})`);
   console.log(label, at, await j.read(scale));
   if (!(await j.read(visible))) j.fail(`${label} changed the yard but left it at ${at.x},${at.y} outside the view`);
+}
+
+/** A second tap in the same place must never press a yard tool or a book. */
+async function phoneYards(j: Journey): Promise<void> {
+  const taps = [await j.point(centre(button("Go", ".c-dock button")))];
+  for (const label of ["Build here", "Build at home", "Close"] as const) {
+    await j.picture(label === "Build here" ? "phone-owned" : label === "Build at home" ? "phone-there" : "phone-back");
+    const target = button(label, ".c-dock button");
+    taps.push(await j.point(centre(target)));
+    if (label === "Close") await j.press(label, target);
+    else await switchYard(j, label);
+  }
+  await j.until("yard tools back", '!document.body.classList.contains("carded")');
+  await j.picture("phone-clear");
+  if (
+    await j.read(`${JSON.stringify(taps)}.some(({x,y}) =>
+    document.elementFromPoint(x,y)?.closest("#hand button,#dock button,#side button,#books button"))`)
+  )
+    j.fail("A map action left a yard button under the finger");
 }
 
 async function selectGate(j: Journey): Promise<void> {
@@ -802,11 +857,14 @@ export async function visit(j: Journey): Promise<void> {
   await j.rows([["Enter the Works through Town", () => enter(j)]]);
   if (phone && !process.env.LEAF_JOURNEY_HOME) {
     await j.rows([
+      ["Build a Mill and set its clock to half speed", () => buildAndClock(j)],
+      ["Buy a plot by its sign", () => buyPlot(j)],
       ["Tap Green Field on the phone map", () => tapGate(j)],
       ["Take it and reach Build here", async () => takeGate(j, await j.point(centre(take)))],
-      ["Build here", () => switchYard(j, "Build here")],
-      ["Build at home", () => switchYard(j, "Build at home")],
-      ["Close the card", () => j.press("Close", button("Close", ".c-dock button"))],
+      ["Build here and at home, clear of the tools", () => phoneYards(j)],
+      ["Open the map", () => map(j)],
+      ["Deliver a letter for Crab Post", () => post(j)],
+      ["Leave the square", () => j.press("Close", button("Close", ".c-dock button"))],
       ["Back to town by touch", () => leave(j)],
     ]);
     return;
