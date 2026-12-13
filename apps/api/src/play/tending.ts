@@ -76,11 +76,7 @@ export interface TendAsked {
 export interface SliceAsked extends TendAsked {
   readonly id: number;
   readonly ms: number;
-  readonly land?: { readonly id: string; readonly body: string };
 }
-
-export const readSlice = (played: Played, text: string, postcard: string | null, land: SliceAsked["land"]) =>
-  played.read(text, postcard, land && new Map([[land.id, land.body]]));
 
 export type Sliced =
   | { readonly status: "unreadable" }
@@ -95,7 +91,7 @@ export type Sliced =
       readonly running: Running | null;
     } & Left);
 
-export function within(ms: number): () => boolean {
+function within(ms: number): () => boolean {
   const until = performance.now() + ms;
   let steps = 0;
   return () => steps++ === 0 || (steps & 31) !== 0 || performance.now() < until;
@@ -125,7 +121,7 @@ export function slicer(playedOf: (game: GameId) => Played): (asked: SliceAsked) 
     const played = playedOf(asked.game);
     const was = kept.get(asked.id);
     kept.delete(asked.id);
-    const held = was?.text === asked.text ? was.held : readSlice(played, asked.text, asked.postcard, asked.land);
+    const held = was?.text === asked.text ? was.held : played.read(asked.text, asked.postcard);
     if (held === null) return { status: "unreadable" };
     held.stored(asked.postcard);
     const sliced = sliceOf(played, held, asked);
