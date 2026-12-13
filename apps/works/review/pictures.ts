@@ -487,7 +487,9 @@ function steps(view: Scene, at: number, focus = ""): Step[] {
           ["wait", 450],
         ]
       : []),
-    ...(name === "splitter" ? [...press("Rotate"), ["wait", 400]] : []),
+    // On a phone keep the finger's sheet. A mouse press would leave a
+    // hover tip over the controls the picture is meant to show.
+    ...(name === "splitter" && w >= 660 ? [...press("Rotate"), ["wait", 400]] : []),
     ...(view.stage === "bench" ? turnBench() : []),
     ...(view.stage === "small" ? [until('works.state().nudge === "bench"', "No Bench lesson")] : []),
     ...(view.stage === "depot" ? depotSteps(i === 0) : []),

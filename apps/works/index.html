@@ -2281,6 +2281,15 @@
           left: auto;
           right: calc(var(--u) * -3);
         }
+        /* A tall order and the research below it can squeeze a machine's
+           controls to a few pixels. Lend the sheet that space without
+           resizing the yard or changing which trackers the player folded. */
+        body:not(.on-map, .walking, .visiting, .far, .abroad):has(> .k-info.sheet) {
+          --sheet-top: var(--toph);
+          :is(#track, #study) {
+            visibility: hidden;
+          }
+        }
         /*
          * A finger's card: under what hangs below the top bar (a walk's bar too), above the line over the
          * tools (`main.ts` measures both), and clear of the side column. Where that leaves it less than a
