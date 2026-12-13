@@ -183,7 +183,7 @@ export function clockSection(first: ClockView): ClockSection {
     "div",
     "clk-ticks",
     { "aria-hidden": "true" },
-    ...HOLDS.map((m) => placed(el("span", "clk-tick", { text: String(m) }), m)),
+    ...HOLDS.map((m) => placed(el("span", m > 100 ? "clk-tick over" : "clk-tick", { text: String(m) }), m)),
     ...pips.map((p) => p.pip),
   );
   const slide = el("div", "clk-slide", { role: "slider", tabindex: 0, "aria-label": "Clock" }, rail, ticks);
@@ -306,7 +306,7 @@ export function clockSection(first: ClockView): ClockSection {
   function drag(x: number): void {
     const box = rail.getBoundingClientRect();
     if (!s.held || box.width <= 0) return;
-    const to = put(pointed((x - box.left) / box.width, HOLD_PX / box.width));
+    const to = put(pointed((x - box.left) / box.width, HOLD_PX / box.width, s.view.most));
     // A hold is felt as it is reached.
     if (to !== s.held.last && HOLDS.includes(to)) yardSfx.turn();
     s.held.last = to;
@@ -475,6 +475,10 @@ export function clockSection(first: ClockView): ClockSection {
     node.classList.toggle("mixed", clock === null);
     node.classList.toggle("ro", !may());
     node.classList.toggle("slotless", !v.above.open);
+    // A scale that ends short of the most a clock is (a Factory's, at 100) is the whole rail.
+    const most = v.most ?? CLOCK_MOST;
+    node.classList.toggle("capped", most < CLOCK_MOST);
+    slide.style.setProperty("--span", String(CLOCK_MOST / most));
     for (const f of s.fields) f.input.readOnly = !may();
     reset.disabled = !may() || (clock !== null && same(clock, FULL));
     const m = matching(v);
@@ -487,7 +491,7 @@ export function clockSection(first: ClockView): ClockSection {
     slide.style.setProperty("--at", at(percent));
     const top = reach(v);
     low.hidden = floor(v) < 100;
-    placed(high, top).hidden = top >= CLOCK_MOST;
+    placed(high, top).hidden = top >= most;
     const each = clock === null ? Math.min(...v.pieces.map((p) => slotsAt(p.clock))) : slotsAt(clock);
     pips.forEach(({ pip, count }, i) => {
       const shut = 100 + SLOT_POINTS * (i + 1) > top;

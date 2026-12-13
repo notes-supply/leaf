@@ -18,6 +18,8 @@
 import {
   at,
   BELT,
+  BOX,
+  boxDesignAt,
   boxOf,
   carrying,
   clockAt,
@@ -66,6 +68,7 @@ import { GOLD, SKY } from "@sequoia-leaf/kit/palette.ts";
 import { buildAct, gradeOn, groupAct, layAct, raisedOn } from "./acts.ts";
 import { PAINTS, TILE } from "./art/belts.ts";
 import { pieceOn } from "./big.ts";
+import { keepRefused } from "./designs/designs.ts";
 import { OUT_OF_REACH, reachOf } from "./figure/reach.ts";
 import { float, flutter, puff, sparkle } from "./fx.ts";
 import { aimOf, groupOf, markOf, runOf, type Tile } from "./hand.ts";
@@ -132,6 +135,9 @@ export function usable(tool: Tool): boolean {
 export function setTool(tool: Tool): void {
   if (!usable(tool)) return;
   S.clock = null;
+  // A Factory taken up with no design chosen for it: the member's designs are shown, to choose one.
+  if (tool === BOX && S.design === null) return toolHooks.designs();
+  if (tool !== BOX) S.design = null;
   go({ do: "pick", tool });
   // Taking up a tool closes the card pinned open.
   if (tool !== null) closeCards();
@@ -235,7 +241,9 @@ function buildAim(kind: Kind, x: number, y: number): Aim {
   const far = exit ? at(w, exit.x, exit.y) : kind === TUNNEL ? otherMouth(w, i) : -1;
   const grade = gradeOn(kind, i);
   const raises = raisedOn(kind, i);
-  const why = reachOf(buildAct(kind, x, y)) ?? refusal(w, kind, x, y, coins(), S.dir, { grade });
+  // A Factory is asked for with the design chosen for it, as its build names it.
+  const lay = kind === BOX && S.design !== null ? { grade, design: S.design } : { grade };
+  const why = reachOf(buildAct(kind, x, y)) ?? refusal(w, kind, x, y, coins(), S.dir, lay);
   return {
     ...aimed(x, y, why, priceAt(w, kind, x, y, grade), far),
     grade,
@@ -488,6 +496,8 @@ export function pickFrom(tx: number, ty: number): boolean {
   S.dir = dirOf(i);
   if (flips(k)) S.right = sendsRight(S.world, i);
   if (isGraded(k)) S.grades[k] = S.world.grade[i] ?? 1;
+  // Another Factory does the design of the one it was picked from.
+  if (k === BOX) S.design = boxDesignAt(S.world, i) ?? null;
   setTool(k);
   // Another stands at the clock of the piece it was picked from.
   S.clock = clockAt(S.world.holders, holderOf(S.world, i));
@@ -961,5 +971,40 @@ export function upgradeMark(all = false, only: (k: Kind) => boolean = isGraded):
   yardSfx.ready();
   go({ do: "marked", mark: remarked() });
   toolHooks.changed();
+  return true;
+}
+
+/** Takes a Factory in hand that does one of the member's designs: placed as any piece is, at its design's price. */
+export function placeDesign(id: number): void {
+  S.design = id;
+  setTool(BOX);
+}
+
+/** Saves the area Select has marked as a design: the rules measure it once, and say in their own words why not. */
+export function saveMarkedAsDesign(): boolean {
+  const tiles = S.mark?.tiles ?? [];
+  const did = doNow({ do: "saveDesign", tiles: [...tiles] });
+  if ("refused" in did) {
+    yardSfx.no();
+    toolHooks.said(`${did.why}.`);
+    // The reason stays on a row of the designs for the session, not only on the line.
+    keepRefused(did.why);
+    toolHooks.designs();
+    return false;
+  }
+  yardSfx.plan();
+  toolHooks.designs();
+  return true;
+}
+
+/** Forgets one of the member's designs; the rules refuse while a Factory of it stands, in their own words. */
+export function forgetDesign(id: number): boolean {
+  const did = doNow({ do: "forgetDesign", design: id });
+  if ("refused" in did) {
+    yardSfx.no();
+    toolHooks.said(`${did.why}.`);
+    return false;
+  }
+  yardSfx.take();
   return true;
 }

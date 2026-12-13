@@ -11,6 +11,8 @@
  */
 
 import {
+  BOX,
+  boxPrice,
   costOf,
   highest,
   isGraded,
@@ -30,6 +32,7 @@ import { tip } from "@sequoia-leaf/kit/tip.ts";
 import { PAINTS } from "../art/belts.ts";
 import type { Art } from "../art/index.ts";
 import { bare } from "../art/meeting.ts";
+import { designsLit } from "../designs/designs.ts";
 import type { Stage } from "../hand.ts";
 import { turns, WORKS_KEYS, type WorksAction } from "../keymap.ts";
 import { flips, pageOf } from "../kinds/index.ts";
@@ -69,6 +72,7 @@ import {
   flip,
   hold,
   rotate,
+  saveMarkedAsDesign,
   setGrade,
   setTool,
   upgradeCost,
@@ -79,7 +83,7 @@ import { aimedSpan } from "../tunnel.ts";
 import { undoSays } from "../undo-where.ts";
 import { CATCHING_UP, catchingUp, coins } from "../yard.ts";
 import { type Belted, belted, beltsButton } from "./belt-upgrade.ts";
-import { cardLearnt, machineRef, openMarked } from "./card.ts";
+import { cardLearnt, machineRef, openDesigns, openMarked } from "./card.ts";
 import { markedClocks } from "./clocks.ts";
 import { copyButton, pasteButton } from "./code.ts";
 import { coversMoved } from "./covers.ts";
@@ -106,14 +110,15 @@ const stopsStand = (): { stand: number; may: number } => ({ stand: stops(S.world
 function slotFor(art: Art, k: Kind, fresh: boolean): HTMLElement {
   // At the grade chosen for it: its picture, its price, and its card.
   const grade = gradeInHand(k);
-  const cost = costOf(S.world, k, grade);
+  // A Factory costs what the design chosen for it costs: with none chosen, its slot names no price.
+  const cost = k === BOX ? boxPrice(S.world, S.design ?? undefined) : costOf(S.world, k, grade);
   const { stand, may } = stopsStand();
   // No more of a kind may stand: its slot is off, and says so when pressed.
   const limited = MOST[k] === "stops";
   const full = limited && stand >= may;
   const under = limited
     ? el("span", "k-dim", { text: `${stand} of ${may}` })
-    : el("span", cost === 0 ? "k-dim" : "k-gold", { text: cost === 0 ? "free" : String(cost) });
+    : el("span", cost === 0 ? "k-dim" : "k-gold", { text: cost > 0 ? String(cost) : k === BOX ? "\u00a0" : "free" });
   const b = el(
     "button",
     `k-slot${S.tool === k ? " lit" : ""}${fresh ? " new" : ""}${S.nudge?.tool === k && S.tool !== k ? " nudged" : ""}${full ? " off" : ""}`,
@@ -123,7 +128,7 @@ function slotFor(art: Art, k: Kind, fresh: boolean): HTMLElement {
       "aria-pressed": S.tool === k ? "true" : "false",
       "data-tool": String(k),
     },
-    el("span", "art", {}, fitted(art.icon(k, grade), 20, 19)),
+    el("span", "art", {}, fitted(pageOf(k)?.slot?.() ?? art.icon(k, grade), 20, 19)),
     under,
   );
   b.addEventListener("click", () => {
@@ -306,6 +311,9 @@ interface HandPrint {
   /** Move, Copy, Remove and Save, for an area marked. */
   readonly acting: boolean;
   readonly save: boolean;
+  /** Save as a design, for an area marked, and Designs with Select and nothing marked: where designs are offered (`designs/designs.ts`). */
+  readonly design: boolean;
+  readonly designs: boolean;
   /** Clock, for an area marked with a piece that has one, in a yard that may set clocks: its card (`card.ts`'s `openMarked`). */
   readonly clock: boolean;
   /** Upgrade, for an area marked or with nothing marked the whole yard (`all`): its price, and whether it asks to be pressed again; and Upgrade belts beside it. */
@@ -407,6 +415,8 @@ export function handPrint(): HandPrint {
     place: yardPress(),
     acting,
     save: acting && S.world.open.blueprints > 0,
+    design: acting && designsLit(S.world),
+    designs: tool === "select" && !acting && S.visiting === null && designsLit(S.world),
     clock: acting && markedClocks(),
     upgrade: belted(upgradeOf(stage)),
     turn: builds(tool) || turnsInHand(g),
@@ -521,6 +531,7 @@ function rowGroups(p: HandPrint): HTMLElement[] {
   const wide = [
     ...(p.upgrade ? [upgradeButton(p.upgrade), ...beltsButton(p.upgrade.belts)] : []),
     ...yardButtons(p.saveYard, p.place),
+    ...(p.designs ? [button("sm", ["Designs"], () => void openDesigns())] : []),
     ...pasteButton(p.paste),
   ];
   const marked: Node[] = p.acting
@@ -529,6 +540,7 @@ function rowGroups(p: HandPrint): HTMLElement[] {
         action("Copy", "paint", () => hold("copy")),
         action("Remove", "clear", clearMark),
         ...(p.save ? [button("sm", ["Save"], askSave)] : []),
+        ...(p.design ? [button("sm", ["Save as a design"], () => void saveMarkedAsDesign())] : []),
         ...(p.clock ? [button("sm", ["Clock"], () => void openMarked())] : []),
       ]
     : [];
@@ -579,7 +591,7 @@ let handKey: (() => void) | null = null;
 export function initDock(art: Art): void {
   dockKey = when(
     () =>
-      `${openTools().join()}|${usable("select")}|${usable("paint")}|${S.tool}|${S.nudge?.tool}|${openTools()
+      `${openTools().join()}|${usable("select")}|${usable("paint")}|${S.tool}|${S.design}|${S.nudge?.tool}|${openTools()
         .map((k) => `${gradeInHand(k)}:${costOf(S.world, k, gradeInHand(k))}`)
         .join()}|${openTools().some((k) => MOST[k] === "stops") ? `${stopsStand().stand}/${stopsStand().may}` : ""}`,
     () => {

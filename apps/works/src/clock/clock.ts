@@ -64,6 +64,8 @@ export interface ClockView {
   /** Below 100, and above it. */
   readonly under: Gate;
   readonly above: Gate;
+  /** Where the slider's scale ends, where that is short of the most a clock is: 100 for Factories alone, which run down only. */
+  readonly most?: number;
   /** Why the yard would not set every piece to a clock, in the rules' words; null if it would, or they are all at it already. */
   readonly refusal: (clock: Clock) => string | null;
   /** Says why something was refused, as the page says any refusal. */
@@ -177,12 +179,12 @@ export const clockFor = (total: Pick<Total, "base">, perMinute: Ratio): Ratio | 
 
 /**
  * The whole percent a point along the slider comes to (`at`, 0 at its start to 1 at its end, the
- * track running from 0 to the most a clock is): the nearest, or a hold's where the point is within
+ * track running from 0 to the most a clock is, or to `most` where its scale ends sooner): the nearest, or a hold's where the point is within
  * `hold` of one (the same measure). Never below the least.
  */
-export function pointed(at: number, hold: number): number {
-  const raw = Math.max(0, Math.min(1, at)) * CLOCK_MOST;
-  const held = HOLDS.find((mark) => Math.abs(raw - mark) <= hold * CLOCK_MOST);
+export function pointed(at: number, hold: number, most: number = CLOCK_MOST): number {
+  const raw = Math.max(0, Math.min(1, at)) * most;
+  const held = HOLDS.find((mark) => mark <= most && Math.abs(raw - mark) <= hold * most);
   return Math.max(CLOCK_LEAST, held ?? Math.round(raw));
 }
 

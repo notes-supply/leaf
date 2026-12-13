@@ -11,6 +11,7 @@
  */
 import {
   ALL_KINDS,
+  BOX,
   CART_HOLDS,
   CARTDOCK,
   cartEvery,
@@ -61,6 +62,7 @@ import { folk } from "@sequoia-leaf/town/folk.ts";
 
 import { forSale } from "../borders.ts";
 import { CLOCK_BUTTON, PERCENT_ID } from "../clock/names.ts";
+import { designsLit } from "../designs/designs.ts";
 import { out } from "../figure/out.ts";
 import { offered } from "../home/offer.ts";
 import { CARTS_WAIT_WORDS } from "../kinds/route-card.ts";
@@ -513,6 +515,27 @@ const faster: Ask = {
   },
 };
 
+const factories: Ask = {
+  id: "factories",
+  ask: "make a Factory from my own machines?",
+  has: () => S.visiting === null && designsLit(S.world),
+  about: (o) => kindOpen(o) === BOX,
+  opens: () => 6,
+  answer: () => {
+    const room = S.world.open.designs;
+    return {
+      lines: [
+        "Take Select, mark a block of your yard that runs by itself, and press Save as a design.",
+        room
+          ? `It is measured once: up to ${num(room.w)} by ${num(room.h)} tiles, ${num(room.ins)} things in and ${num(room.outs)} out.`
+          : "It is measured once.",
+        "Designs lists them. Place puts one down as a Factory, 3 by 3 tiles, at the price of its pieces.",
+      ],
+      show: { part: '#dock [aria-label="Select"]' },
+    };
+  },
+};
+
 const clearings: Ask = {
   id: "clearings",
   ask: "clear several plots while I am away?",
@@ -797,6 +820,7 @@ export const ASKS: readonly Ask[] = [
   speed,
   faster,
   shares,
+  factories,
   clearings,
   tierUp,
   more,
