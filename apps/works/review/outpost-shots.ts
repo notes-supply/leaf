@@ -585,6 +585,41 @@ const takenPlan: Plan = (_w, shot) => [
   shot("taken"),
 ];
 
+/** The middle of the town's sign named `name` as the map last drew it (`worksSigns`). */
+const signMiddle = (name: string): string =>
+  `(() => { const s = worksSigns().find((x) => x.text === ${JSON.stringify(name)}); if (!s) throw Error("no sign for ${name}"); return { x: s.x, y: s.y }; })()`;
+
+/**
+ * Tester at home on the ordinary map, Map pressed with the mouse: the mouse moved onto the middle of Stonebridge's sign
+ * and pressed, its card; closed; then onto the middle of Windhill's, which has a home lying under it, and pressed: its card.
+ */
+const signsPlan: Plan = (_w, shot) => [
+  pressExactly("Back to work"),
+  does("worksTownCard(-1)"),
+  wait(300),
+  ["hoverAt", buttonAt("Map")],
+  wait(300),
+  ["tapAt", buttonAt("Map")],
+  wait(4_000),
+  shot("map"),
+  // Every town signed on the map's first view, at this width.
+  does(
+    `(() => { const signed = worksSigns().filter((s) => "town" in s.of).map((s) => s.text); const missing = ${JSON.stringify(world.towns.map((t) => t.name))}.filter((t) => !signed.includes(t)); if (missing.length) throw Error("towns not signed: " + missing.join(", ")); })()`,
+  ),
+  ["hoverAt", signMiddle("Stonebridge")],
+  wait(400),
+  ["tapAt", signMiddle("Stonebridge")],
+  wait(1_500),
+  shot("stonebridge"),
+  CLOSE_CARD,
+  wait(800),
+  ["hoverAt", signMiddle("Windhill")],
+  wait(400),
+  ["tapAt", signMiddle("Windhill")],
+  wait(1_500),
+  shot("windhill"),
+];
+
 /** A tile the page keeps as `window.__s.<which>[0]`, brought to the middle of the view (clear of a phone's bars), and where it lies on the screen. */
 const seamTile = (which: "seams" | "beds" | "forSale"): string =>
   `(() => { const t = window.__s.${which}[0]; return worksYardTileAt(t.x, t.y); })()`;
@@ -938,6 +973,11 @@ if (stagings.has("taken"))
     await stage(base, "works", [{ text: TESTER }]);
     await takeHome(base);
     await stage(base, "town", [{ coins: 1_000_000 }]);
+  });
+if (stagings.has("signs"))
+  await shoot(site, "signs", signsPlan, async (base) => {
+    await stage(base, "works", [{ text: TESTER }]);
+    await takeHome(base);
   });
 if (stagings.has("holding"))
   await shoot(site, "holding", holding(near, held), async (base) => {

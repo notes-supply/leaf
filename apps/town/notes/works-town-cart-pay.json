@@ -1,0 +1,15 @@
+{
+  "id": "works-town-cart-pay",
+  "at": "2026-12-13T19:40Z",
+  "title": "towns pay as the carts come in",
+  "lines": [
+    "each good that counts towards a town order now pays 1 Coin on arrival.",
+    "when the guild fills the order you still get your share on top."
+  ],
+  "more": [
+    {
+      "head": "already sent a cart?",
+      "points": ["goods on an open order count too. open the town’s Order to see what your carts earned."]
+    }
+  ]
+}

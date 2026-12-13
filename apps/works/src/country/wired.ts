@@ -32,6 +32,7 @@ import {
   inset,
   releaseRide,
   restAt,
+  restsShown,
   takeTo,
   zoomSteps,
 } from "../camera.ts";
@@ -43,6 +44,8 @@ import {
   countrySites,
   countryWorld,
   joined,
+  named,
+  signUnder,
   streetOf,
 } from "../country-behind.ts";
 import { SKINS } from "../figure/skins.ts";
@@ -603,18 +606,14 @@ export function countryHome(): boolean {
   return true;
 }
 
-/** A town pressed: on its square, or on its name over it. */
-function townAt(w: World, at: Pt, pageX: number, pageY: number): number | null {
-  const cam = worldCamera();
-  for (const t of w.towns) {
-    const q = t.square;
-    if (at.x >= q.x && at.y >= q.y && at.x < q.x + q.w && at.y < q.y + q.h) return t.id;
-    const x = (q.x + q.w / 2 - cam.x) * cam.scale + innerWidth / 2;
-    const y = (q.y - cam.y) * cam.scale + innerHeight / 2 - 8;
-    const half = (t.name.length * (t.kind === "capital" ? 20 : 16) * 0.3) | 0;
-    if (Math.abs(pageX - x) <= half && pageY <= y + 4 && pageY >= y - 22) return t.id;
-  }
-  return null;
+/** A town pressed on its square (its sign is the sign's: `signUnder`). */
+function townAt(w: World, at: Pt): number | null {
+  return (
+    w.towns.find((t) => {
+      const q = t.square;
+      return at.x >= q.x && at.y >= q.y && at.x < q.x + q.w && at.y < q.y + q.h;
+    })?.id ?? null
+  );
 }
 
 /**
@@ -630,6 +629,14 @@ export function countryPress(pageX: number, pageY: number): boolean {
   const { land } = S.world;
   const onLand = at.x >= place.x && at.y >= place.y && at.x < place.x + land.w && at.y < place.y + land.h;
   if (!mapShown() && (onLand || on.claims.mine === null)) return false;
+  // A sign the member sees wins the press, anywhere on it, over whatever lies under it (a home under a town's name): where
+  // it stands is where the last frame drew it (`signUnder`), the one source the drawing and the picker use.
+  const sign = signUnder(pageX, pageY);
+  if (sign !== null) {
+    pickCard(sign);
+    draw();
+    return true;
+  }
   // Where the towns' things are drawn, the capital's hall and its notice board open the board in the hall.
   if (hallOpens() && TILE * S.view.z >= YARD_ART_FROM && onHall(townStands(w), at)) {
     toHall();
@@ -650,7 +657,7 @@ export function countryPress(pageX: number, pageY: number): boolean {
       return true;
     }
   }
-  const town = site === undefined ? townAt(w, at, pageX, pageY) : null;
+  const town = site === undefined ? townAt(w, at) : null;
   pickCard(site !== undefined ? { site: site.id } : town !== null ? { town } : null);
   draw();
   return true;
@@ -945,7 +952,9 @@ export async function openWorldUi(w: World, alone: () => void): Promise<void> {
       const order = on.boards.find((b) => b.town === town)?.order;
       const count = (goods: Readonly<Record<string, number>>): number =>
         Object.values(goods).reduce((a, b) => a + b, 0);
-      return order ? { all: order.pay, ...shareOf(order), gave: count(order.yours), may: count(order.cap) } : null;
+      return order
+        ? { all: order.pay, cartPay: order.cartPay, ...shareOf(order), gave: count(order.yours), may: count(order.cap) }
+        : null;
     },
   });
   // A dock's route to a town says the same of its order as the map's card (`sends/docks.ts`).
@@ -1314,6 +1323,20 @@ export async function openWorldUi(w: World, alone: () => void): Promise<void> {
         found.push({ x: i % y.land.w, y: Math.floor(i / y.land.w) });
     return found;
   });
+  // For a journey: the country's rests as the wheel steps through them now, so a script asks the page, not a sum of its own.
+  Reflect.set(globalThis, "worksRests", restsShown);
+  // For a review page: the signs over the map as the last frame drew them, each with what it names, its board's middle on
+  // the page, and whether a site lies under that middle (a press there opens the sign's card, not the site's).
+  Reflect.set(globalThis, "worksSigns", () =>
+    named.placed.flatMap((l) => {
+      if (l.of === undefined) return [];
+      const [bx, by, bw, bh] = l.board;
+      const [x, y] = [named.left + (bx + bw / 2) / named.kx, named.top + (by + bh / 2) / named.ky];
+      return [
+        { text: l.text, of: l.of, x, y, over: on.world !== null && siteUnder(on.world, worldAt(x, y)) !== undefined },
+      ];
+    }),
+  );
   // For a review page: `n` tiles of the yard you build in a piece could go on, nearest its depot and apart: on a plot it
   // owns, with nothing on, under or beside them (the eight round each clear too), so a script builds where a player could.
   Reflect.set(globalThis, "worksFreeTiles", (n: number): { x: number; y: number }[] => {

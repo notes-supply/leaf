@@ -8,14 +8,13 @@ import { readWorld } from "@sequoia-leaf/world";
 
 import { button, centre, type Journey } from "../../../packages/kit/tools/journey.ts";
 import { itemRef } from "../src/ui/refs.ts";
-import { countryRests, mapFar, natural, ZOOM } from "../src/zoom.ts";
 import { buildAndClock, buyPlot } from "./phone-work.ts";
 import { placeHome, serve, stage } from "./stage.ts";
 
 const frame = 'document.querySelector("iframe.door-frame")';
-const phone = Number(process.env.LEAF_JOURNEY_PHONE);
-const viewport =
-  process.env.LEAF_JOURNEY_PART === "phone" ? "360x800" : phone ? (phone === 360 ? "360x800" : "412x915") : "1920x1080";
+const phoneVisit = process.env.LEAF_JOURNEY_PART === "phone";
+const phone = phoneVisit ? 360 : Number(process.env.LEAF_JOURNEY_PHONE);
+const viewport = phone ? (phone === 360 ? "360x800" : "412x915") : "1920x1080";
 async function enter(j: Journey): Promise<void> {
   await j.press("Into town");
   await Bun.sleep(500);
@@ -65,9 +64,8 @@ const box = "win.worksYardBox()";
 const onMap = 'document.body.classList.contains("on-map")';
 const dock = ".c-buttons button";
 const take = 'document.querySelector(".c-buttons button")';
-const green = readWorld(
-  await Bun.file(join(import.meta.dir, "../../../packages/world/data/world.json")).text(),
-).sites.find((s) => s.kind === "outpost" && s.name === "Green Field");
+const testWorld = readWorld(await Bun.file(join(import.meta.dir, "../../../packages/world/data/world.json")).text());
+const green = testWorld.sites.find((s) => s.kind === "outpost" && s.name === "Green Field");
 if (!green) throw Error("No Green Field on the test map");
 const gate = `win.worksScreenAt(${green.x + green.w / 2},${green.y + green.h / 2})`;
 
@@ -146,6 +144,25 @@ async function leapfrog(j: Journey): Promise<void> {
   await close();
 }
 
+/** A press on the middle of a town's sign on the map opens that town's card: one over a home, where there is one. */
+async function townSign(j: Journey): Promise<void> {
+  // Every town is signed on the map's first view: none behind its line or a card, nor left off for want of room.
+  await j.until(
+    "every town's sign on the map",
+    `win.worksSigns().filter(s => "town" in s.of).length === ${testWorld.towns.length}`,
+  );
+  const pick = `(() => { const all = win.worksSigns().filter(s => "town" in s.of); return all.find(s => s.over) ?? all[0] ?? null; })()`;
+  const at = await j.point(pick);
+  const name = String(await j.read(`${pick}.text`));
+  await j.input("hoverAt", `({x:${at.x},y:${at.y}})`);
+  await j.input("tap", at.x, at.y);
+  await j.until(
+    `${name}'s card`,
+    `document.querySelector(".c-dock")?.innerText.trim().startsWith(${JSON.stringify(name)})`,
+  );
+  await j.press("Close", button("Close", ".c-dock button"));
+}
+
 async function map(j: Journey, n = false): Promise<void> {
   if (n) await j.input("key", "n");
   else await j.press("Map");
@@ -158,18 +175,24 @@ async function wheel(j: Journey, px: number, delta: number): Promise<void> {
   await j.until(`zoom to ${px} px/tile`, `Math.abs(${scale}-${px})<0.0001`, 2000);
 }
 
+/** The page's rests as the wheel steps through them now, far to near, in pixels a tile (`worksRests`): what the map's line and card leave free decides the furthest. */
+async function rests(j: Journey): Promise<number[]> {
+  const read = await j.read("win.worksRests()");
+  return Array.isArray(read) ? read.filter((x): x is number => typeof x === "number") : [];
+}
+
 async function zoom(j: Journey): Promise<void> {
-  const rungs = countryRests(mapFar(1920, 1008), natural(1920, 1080) + ZOOM.in)
-    .slice(1)
-    .map((z) => 16 * z);
+  const rungs = (await rests(j)).slice(1);
+  if (rungs.length === 0) throw Error("No rests on the map");
   for (const px of rungs) await wheel(j, px, -100);
   for (const px of rungs.slice(0, -1).toReversed()) await wheel(j, px, 100);
 }
 
 async function corners(j: Journey): Promise<void> {
+  const steps = await rests(j);
   while (Number(await j.read(scale)) < 0.75) {
     const now = Number(await j.read(scale));
-    await wheel(j, [0.25, 0.375, 0.5, 0.75].find((x) => x > now) ?? 0.75, -100);
+    await wheel(j, steps.find((x) => x > now + 0.0001) ?? 0.75, -100);
   }
   for (const [x, y] of [
     [0, 0],
@@ -258,6 +281,24 @@ async function post(j: Journey): Promise<void> {
   await j.picture("post-delivered");
 }
 
+async function cartPay(j: Journey): Promise<void> {
+  const order = 'document.querySelector(".c-orders > summary")';
+  await j.press("Order", order);
+  await j.until("the full order", 'document.querySelector(".c-orders[open] .c-goods")');
+  const scroll = "document.querySelector('.c-dock .c-body').scrollTop";
+  await j.input("wheel", 210, 715, 160);
+  await j.until(
+    "the receipt for 20 goods is in view before the order fills",
+    `${scroll} >= 140 && ${centre(`document.querySelector('.c-orders[open] [data-cart-pay="20"]')`)}`,
+  );
+  await j.picture("cart-pay");
+  // Firefox scrolls smoothly. Bring the header back and let the sheet settle before aiming at Order.
+  await j.input("wheel", 210, 715, -400);
+  await j.until("back at the top of the order", `${scroll} === 0`);
+  await j.press("Order", order);
+  await j.until("order folded", 'document.querySelector(".c-orders:not([open])")');
+}
+
 async function market(j: Journey): Promise<void> {
   const tabs = ".c-post button";
   await j.press("Market", button("Market", tabs));
@@ -341,11 +382,12 @@ async function tapGate(j: Journey): Promise<void> {
 }
 
 async function phoneMap(j: Journey): Promise<void> {
-  await j.input("phone", 360, 800);
+  // Only the combined visit arrives from a desktop and goes on to another one.
+  if (!phoneVisit) await j.input("phone", 360, 800);
   await tapGate(j);
   await j.press("Back", button("Back", ".c-status button"));
   await j.until("gate map closed", "!win.worksPicking().open");
-  await j.input("size", 1920, 1080);
+  if (!phoneVisit) await j.input("size", 1920, 1080);
 }
 
 async function find(j: Journey): Promise<void> {
@@ -734,6 +776,7 @@ async function workshop(j: Journey): Promise<void> {
   await j.picture("ui-workshop-ready");
   await j.press("Place", place);
   await j.until("the new Factory in hand", inHand("Factory"));
+  await j.picture("ui-workshop-place");
   const atHome = await j.point(tileAt(spot));
   await j.input("tap", atHome.x, atHome.y);
   await j.until("another Factory set down", button("Undo: Factory"));
@@ -915,6 +958,9 @@ const visits = {
       ["Every step of the wheel", () => zoom(j)],
       ["Drag to four corners from home", () => corners(j)],
       ["Yard", () => returnToYard(j)],
+      ["The map again, as it first opens", () => map(j)],
+      ["Press the middle of a town's sign", () => townSign(j)],
+      ["Back to the yard from the map", () => returnToYard(j)],
     ]),
   post: (j: Journey) =>
     j.rows([
@@ -930,6 +976,7 @@ const visits = {
         },
       ],
       ["Ride the post from Guild Town to Saltby and match the seal", () => post(j)],
+      ["Read the receipt for the first cart at Saltby", () => cartPay(j)],
       ["Visit Saltby’s printer and bakery and see the stamp from Guild Town", () => market(j)],
       ["Back to the yard", () => returnToYard(j)],
     ]),
@@ -968,7 +1015,7 @@ const visits = {
 export async function visit(j: Journey): Promise<void> {
   const part = process.env.LEAF_JOURNEY_PART;
   await j.rows([["Enter the Works through Town", () => enter(j)]]);
-  if (phone && !process.env.LEAF_JOURNEY_HOME) {
+  if (phone && !part && !process.env.LEAF_JOURNEY_HOME) {
     await j.rows([
       ["Build a Mill and set its clock to half speed", () => buildAndClock(j)],
       ["Buy a plot by its sign", () => buyPlot(j)],
@@ -1012,8 +1059,9 @@ if (import.meta.main) {
       !(await stage(base, "company", []))
     )
       throw Error("The neighbouring company did not send an invitation");
-    // Neighbours have sent goods to Saltby. It has a second shop to visit.
-    await stage(base, "orders", []);
+    // Only the post visit needs an incoming cart. Leave the other yards and their timetables alone.
+    const receipt = part === "post" || (!part && !phone && !process.env.LEAF_JOURNEY_HOME);
+    await stage(base, "orders", receipt ? [{ cart: true }] : []);
     await stage(base, "town", [{ coins: 1_000_000 }]);
     const url = base + "/sign-in?return_to=" + encodeURIComponent(base + "/play/town/");
     // Let the new land arrive after the yard response, as it does on a real connection.
@@ -1047,6 +1095,7 @@ if (import.meta.main) {
         ...process.env,
         LEAF_JOURNEY: "1",
         LEAF_JOURNEY_ENGINE: engine,
+        ...(phoneVisit ? { LEAF_JOURNEY_PHONE: "360" } : {}),
         DRIVE_PACED: "1",
         DRIVE_INIT: init,
         DRIVE_SIZE: viewport,

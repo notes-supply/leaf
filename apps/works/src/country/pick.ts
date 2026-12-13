@@ -20,7 +20,7 @@ import { along, edgeLength, route, type Site, type World } from "@sequoia-leaf/w
 import { TILE } from "../art/belts.ts";
 import { type MarkSays, townMark } from "../art/town-mark.ts";
 import { furthestStep, inset, inView, keepView, restAt, takeTo } from "../camera.ts";
-import { named } from "../country-behind.ts";
+import { named, placedUnder } from "../country-behind.ts";
 import { WORKS_KEYS } from "../keymap.ts";
 import { framing, place } from "../view/camera.ts";
 import { lookAt, worldAt, worldCamera } from "../world-camera.ts";
@@ -59,6 +59,7 @@ export interface Pays {
   readonly most: number;
   /** Your share for what you have given so far, in Coins; and the goods you have given, of the most you may. */
   readonly now: number;
+  readonly cartPay?: number;
   readonly gave: number;
   readonly may: number;
 }
@@ -549,13 +550,9 @@ export function pickLabels(): Label[] {
 function placeAt(x: number, y: number): number | null {
   const ask = up.ask;
   if (ask === null) return null;
-  const [px, py] = [(x - named.left) * named.kx, (y - named.top) * named.ky];
-  for (const l of named.placed) {
-    const [bx, by, bw, bh] = l.board;
-    if (l.sign === undefined || px < bx || py < by || px >= bx + bw || py >= by + bh) continue;
-    const i = ask.places.findIndex((p) => p.name === l.text);
-    if (i >= 0) return i;
-  }
+  // A place's mark, board or post, as the last frame drew it (`placedUnder`, the one source the map's presses use too).
+  const mark = placedUnder(x, y, (l) => l.sign !== undefined && ask.places.some((p) => p.name === l.text));
+  if (mark !== null) return ask.places.findIndex((p) => p.name === mark.text);
   const at = worldAt(x, y);
   // A few pixels round a box, which far out is hardly one.
   const pad = 6 / worldCamera().scale;

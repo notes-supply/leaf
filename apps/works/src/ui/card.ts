@@ -185,7 +185,12 @@ const HANDS: Hands = {
     if (id === "depot") showView("needs");
     else openPanel(id);
   },
-  follow: (ref) => void deck.follow(ref),
+  follow: (ref, from) => {
+    // Keep the button's place free as the new card opens. A second press
+    // there should not follow a link on the Clock or Shares card.
+    const r = from.getBoundingClientRect();
+    deck.follow(ref, { x: r.left, y: r.top, w: r.width, h: r.height });
+  },
   statusRoom: (x, y) => (room.ref === tileRef(pieceOf(S.world, at(S.world, x, y))) ? room.px : 0),
   clock: clockNode,
   shares: sharesNode,

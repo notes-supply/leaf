@@ -33,6 +33,8 @@ import { amount } from "@sequoia-leaf/kit/dom.ts";
 import type { Action, Block, Stat } from "@sequoia-leaf/kit/face.ts";
 import { tilesText, timeText, whole } from "@sequoia-leaf/kit/say.ts";
 
+import { townPay } from "../ui/town-pay.ts";
+
 /** A yard of yours as a sentence goes from it (`nameWords`): "home", "the outpost in Stonehill". */
 export const fromWords = (name: string): string =>
   name === "Home" ? "home" : `the ${name.charAt(0).toLowerCase()}${name.slice(1)}`;
@@ -52,7 +54,13 @@ export interface RouteView {
    * For a town's route, its order as it stands for you (the map's town card's numbers): the goods you have given of the
    * most you may, and your share for them so far and at most, in Coins; none with no order, or before Leaf has told it.
    */
-  readonly order?: { readonly gave: number; readonly may: number; readonly now: number; readonly most: number } | null;
+  readonly order?: {
+    readonly cartPay?: number;
+    readonly gave: number;
+    readonly may: number;
+    readonly now: number;
+    readonly most: number;
+  } | null;
   readonly length: number;
   readonly carts: number;
   /** A cart's time there and back, its stands with it, in seconds. */
@@ -114,24 +122,23 @@ const every = (r: RouteView, carts: number): string => timeText(cartEvery(r.leng
 const STAND = timeText((CART_STANDS * TICK_MS) / 1000);
 
 /** The route's numbers, a row each: where it goes, the road, the carts and how often one leaves, what is on the road and at the far end. */
-function joinedStats(r: RouteView, load: boolean): Stat[] {
-  const far: Stat[] = r.town
+function joinedStats(r: RouteView, load: boolean): (Stat | string)[] {
+  const town = r.town
     ? [
+        r.far,
         ...(r.wants ? [{ label: "Wants", value: r.wants }] : []),
         ...(r.order
           ? [
               { label: "You gave", value: `${whole(r.order.gave)} of ${whole(r.order.may)}` },
-              // Paid when the order fills, by what you gave so far, of the most it pays you: "120 of 8,876 Coins".
-              { label: "Your share when full", value: `${whole(r.order.now)} of ${whole(r.order.most)} Coins` },
+              ...townPay(r.order.cartPay, r.order),
             ]
           : []),
         ...(r.half ? [{ label: "Sells for half", value: r.half }] : []),
+        "The route",
       ]
-    : load
-      ? [{ label: "At the cart dock there", value: whole(r.arrived) }]
-      : [{ label: "Waiting there", value: `${whole(r.waiting)} of ${whole(CART_HOLDS)}` }];
+    : [{ label: load ? "Sends to" : "Comes from", value: r.far }];
   return [
-    { label: load ? "Sends to" : "Comes from", value: r.far },
+    ...town,
     ...(r.landing ? [{ label: "Cart dock", value: r.landing }] : []),
     { label: "Road", value: tilesText(r.length) },
     { label: "Carts", value: whole(r.carts) },
@@ -141,7 +148,11 @@ function joinedStats(r: RouteView, load: boolean): Stat[] {
     { label: "A cart leaves", value: `every ${every(r, r.carts)}` },
     ...(r.begins > 0 ? [{ label: "First cart leaves in", value: timeText(r.begins) }] : []),
     { label: "On the road", value: whole(r.onRoad) },
-    ...far,
+    ...(r.town
+      ? []
+      : load
+        ? [{ label: "At the cart dock there", value: whole(r.arrived) }]
+        : [{ label: "Waiting there", value: `${whole(r.waiting)} of ${whole(CART_HOLDS)}` }]),
   ];
 }
 
@@ -160,7 +171,7 @@ export function routeTrouble(x: number, y: number, load: boolean, hands: RouteHa
 }
 
 /** A dock's route in rows: none while it is not joined. */
-export function routeStats(x: number, y: number, load: boolean, hands: RouteHands): Stat[] {
+export function routeStats(x: number, y: number, load: boolean, hands: RouteHands): (Stat | string)[] {
   const d = hands.dockAt(x, y, load);
   return d.joined === null ? [] : joinedStats(d.joined, load);
 }
