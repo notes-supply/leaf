@@ -19,23 +19,22 @@ function family(name: string): DrawingPaths["renderer"] {
   return SOFTWARE_RENDERER.test(name) ? "software" : "hardware";
 }
 
-// Temporary, 2026-12-13. Pick once before opening the painter. Remove the random choices
-// and losing paths when field reports settle both costs on unmeasured software rasterisers.
-export function drawingTrial(params: URLSearchParams, random = Math.random) {
-  let picked: DrawingPaths | undefined;
-  return (name: string): DrawingPaths => {
-    if (picked) return picked;
+// The floor asks each frame. Keep the last choice until the renderer changes.
+const picked: { name: string; paths: DrawingPaths } = {
+  name: "",
+  paths: { renderer: "2d", sprites: false, sheets: false },
+};
+
+export function drawingFor(name: string): DrawingPaths {
+  if (name !== picked.name) {
     const renderer = family(name);
-    const enabled = (key: string) => {
-      if (renderer === "hardware" || renderer === "2d") return false;
-      if (params.has(key)) return params.get(key) !== "classic";
-      return renderer === "swiftshader" || renderer === "llvmpipe" || random() < 0.5;
-    };
-    picked = { renderer, sprites: enabled("sprites"), sheets: enabled("sheets") };
-    return picked;
-  };
+    // WARP benefits from the whole-sheet programs with ordinary instanced sprites.
+    const sprites = renderer === "swiftshader" || renderer === "llvmpipe";
+    picked.paths = { renderer, sprites, sheets: sprites || renderer === "warp" };
+    picked.name = name;
+  }
+  return picked.paths;
 }
-export const drawingFor = drawingTrial(new URLSearchParams(globalThis.location?.search));
 
 // Enable another family here once its drawing has been checked on the affected device.
 const artOnly = [

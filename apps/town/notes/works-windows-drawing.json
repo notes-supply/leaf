@@ -1,0 +1,8 @@
+{
+  "id": "works-windows-drawing",
+  "at": "2026-12-13T13:30Z",
+  "title": "a steadier picture on Windows",
+  "lines": [
+    "On Windows with graphics acceleration turned off, The Works could run smoothly one visit and slow down the next. It now uses the drawing settings that ran best on those visits."
+  ]
+}

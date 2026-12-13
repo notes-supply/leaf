@@ -1,42 +1,23 @@
 import { expect, test } from "bun:test";
 
-import { drawingTrial, drawScale, viewChoice } from "./resolution.ts";
+import { drawingFor, drawScale, viewChoice } from "./resolution.ts";
 
 test("classifies renderer names without treating Direct3D 11 alone as WARP", () => {
-  for (const [name, renderer] of [
-    ["ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero)), SwiftShader driver)", "swiftshader"],
-    ["llvmpipe (LLVM 20.1.8, 256 bits)", "llvmpipe"],
-    ["ANGLE (Microsoft, Microsoft Basic Render Driver Direct3D11 vs_5_0 ps_5_0, D3D11)", "warp"],
-    ["Microsoft WARP", "warp"],
-    ["Software Rasterizer", "software"],
-    ["softpipe", "software"],
-    ["lavapipe", "software"],
-    ["ANGLE (AMD, Radeon Direct3D11 vs_5_0 ps_5_0, D3D11)", "hardware"],
-    ["", "2d"],
+  for (const [name, renderer, sprites, sheets] of [
+    ["ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero)), SwiftShader driver)", "swiftshader", true, true],
+    ["llvmpipe (LLVM 20.1.8, 256 bits)", "llvmpipe", true, true],
+    ["ANGLE (Microsoft, Microsoft Basic Render Driver Direct3D11 vs_5_0 ps_5_0, D3D11)", "warp", false, true],
+    ["Microsoft WARP", "warp", false, true],
+    ["Software Rasterizer", "software", false, false],
+    ["softpipe", "software", false, false],
+    ["lavapipe", "software", false, false],
+    ["ANGLE (AMD, Radeon Direct3D11 vs_5_0 ps_5_0, D3D11)", "hardware", false, false],
+    ["", "2d", false, false],
   ] as const) {
-    const measured = renderer === "swiftshader" || renderer === "llvmpipe";
-    const pick = drawingTrial(new URLSearchParams(), () => 0.9);
-    expect(pick(name)).toEqual({ renderer, sprites: measured, sheets: measured });
+    const paths = drawingFor(name);
+    expect(paths).toEqual({ renderer, sprites, sheets });
+    expect(drawingFor(name)).toBe(paths);
   }
-});
-
-const force = (url: string) => drawingTrial(new URLSearchParams(url), () => expect.unreachable());
-
-test("two independent choices survive a painter reopen and can each be forced", () => {
-  for (const name of ["Microsoft Basic Render Driver", "softpipe"]) {
-    for (const sprites of [false, true])
-      for (const sheets of [false, true]) {
-        const coins = [sprites, sheets];
-        const pick = drawingTrial(new URLSearchParams(), () => (coins.shift() ? 0.1 : 0.9));
-        const first = pick(name);
-        expect(first).toMatchObject({ sprites, sheets });
-        expect(pick(name)).toBe(first);
-        expect(coins).toHaveLength(0);
-      }
-  }
-  expect(force("sprites=classic&sheets=plain")("WARP")).toMatchObject({ sprites: false, sheets: true });
-  expect(force("sprites=indexed&sheets=classic")("SwiftShader")).toMatchObject({ sprites: true, sheets: false });
-  expect(force("sprites=indexed&sheets=plain")("NVIDIA")).toMatchObject({ sprites: false, sheets: false });
 });
 
 test("keeps the full ultrawide picture and halves each dimension at 4K", () => {
