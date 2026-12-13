@@ -689,6 +689,8 @@
         z-index: 20;
         inset: 0;
         display: grid;
+        /* Into town must never sit over a place on the dock it reveals. */
+        grid-template-rows: minmax(0, 1fr) calc(var(--dock) - var(--bottom));
         place-items: center end;
         padding: var(--top) var(--edge) var(--bottom);
         box-sizing: border-box;
@@ -701,6 +703,8 @@
       }
       .letter {
         width: min(calc(var(--u) * 180), 100%);
+        max-height: 100%;
+        overflow: auto;
       }
       .letter .line {
         visibility: hidden;
