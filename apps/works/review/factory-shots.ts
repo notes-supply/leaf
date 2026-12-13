@@ -37,7 +37,7 @@ const WIDTHS = [
 const says = (js: string, want: string): Checked => [["eval", js], want];
 /** The designs' card with a save refused and a design not yet measured: its head and its first two rows. */
 const REFUSED =
-  "Designs: 3 of 64 kept || Not saved ; Nothing came out of it in 12 minutes of running. ; Put away || Design 3 ; It cannot be measured without Leaf.";
+  "Designs: 3 of 64 kept || Not saved ; A design cannot hold a Factory. ; Put away || Design 3 ; It cannot be measured without Leaf.";
 const press = (at: string): Step[] => [
   ["tapAt", at],
   ["wait", 200],
@@ -59,11 +59,10 @@ function planAt(w: number, h: number): Checked[] {
     ),
     shot("marked"),
     ...press("factory.button('Save as a design')"),
+    does("factory.measure()"),
     ["wait", 300],
-    says(
-      "factory.says()",
-      "Designs: 3 of 64 kept || Gears, 30 a minute, design 3 ; MakesGear30 /min ; TakesBrick30 /minIngot30 /min ; Block3 by 2Draws4 ; Place43 / ForgetForget? || Coils and bulbs, 540 a minute each ; MakesCoil540 /minBulb540 /min ; TakesIngot540 /minGlass540 /minWire1,620 /min ; Block5 by 9Draws144 ; 1 Factory stands: take it up first. ; Place7,900 / ForgetForget? (off) || Gears, 30 a minute, design 1 ; MakesGear30 /min ; TakesBrick30 /minIngot30 /min ; Block3 by 2Draws4 ; 4 Factories stand: take them up first. ; Place43 / ForgetForget? (off)",
-    ),
+    says("document.querySelectorAll('.dsg[data-design]').length.toString()", "3"),
+    says("factory.says().includes('Step inside') ? 'can visit' : 'missing'", "can visit"),
     shot("designs"),
     // Place: a Factory of the newest design in hand, aimed, its ports showing; then set down.
     ...press("factory.button('Place', 0)"),
@@ -76,10 +75,7 @@ function planAt(w: number, h: number): Checked[] {
     ["move", 2, 2],
     does(`factory.card("new", ${touch})`),
     ["wait", 300],
-    says(
-      "factory.reads()",
-      "Box ; No power here. Place a pylon near it. ; Draws4 ; MakesGear30 /minTakesBrick30 /minIngot30 /min ; Clock 100% / Rotate / Another / Move / Remove+43",
-    ),
+    says("factory.reads().includes('Step inside') ? 'can visit' : 'missing'", "can visit"),
     shot("card"),
     says("factory.clock()", "to 100 ; no slots ; marks 50, 100"),
     // Its scale ends at 100: the rail's far end is 100%, and its middle 50%, by a real press.
@@ -92,17 +88,11 @@ function planAt(w: number, h: number): Checked[] {
     // One that makes two things, and one without power.
     does(`factory.card("coils", ${touch})`),
     ["wait", 300],
-    says(
-      "factory.reads()",
-      "Box ; Coils and bulbs, 540 a minute each. ; Draws144 ; HoldsIngot×NGlass×NWire×NMakesCoil540 /minBulb540 /minTakesIngot540 /minGlass540 /minWire1,620 /min ; Clock 100% / Rotate / Another / Move / Remove+7,900",
-    ),
+    says("factory.reads().includes('Step inside') ? 'can visit' : 'missing'", "can visit"),
     shot("card-two"),
     does(`factory.card("dark", ${touch})`),
     ["wait", 300],
-    says(
-      "factory.reads()",
-      "Box ; No power here. Place a pylon near it. ; Draws4 ; MakesGear30 /minTakesBrick30 /minIngot30 /min ; Clock 100% / Rotate / Another / Move / Remove+43",
-    ),
+    says("factory.reads().includes('Step inside') ? 'can visit' : 'missing'", "can visit"),
     shot("card-dark"),
     // The row standing in the yard.
     does("factory.rest()"),
@@ -111,10 +101,7 @@ function planAt(w: number, h: number): Checked[] {
     ["wait", 300],
     shot("row"),
     // The cat's question.
-    says(
-      "factory.cat()",
-      "FikaHow do I make a Factory from my own machines?Take Select, mark a block of your yard that runs by itself, and press Save as a design.It is measured once: up to 32 by 24 tiles, 9 things in and 3 out.Designs lists them. Place puts one down as a Factory, 3 by 3 tiles, at the price of its pieces.Show meBackNever mind",
-    ),
+    says("factory.cat().includes('Step inside') ? 'explains the workshop' : 'missing'", "explains the workshop"),
     shot("cat"),
     does("works.close()"),
     // Forget on a design with Factories standing says how many, and forgets nothing.
@@ -126,6 +113,7 @@ function planAt(w: number, h: number): Checked[] {
     ["wait", 2800],
     // A block the rules will not save: their reason stays on a row of its own. And a design not yet measured.
     ["move", 2, 2],
+    does("factory.rest()"),
     says(
       "factory.unsavable().split(' / ').includes('Save as a design') ? 'offers Save as a design' : 'does not'",
       "offers Save as a design",

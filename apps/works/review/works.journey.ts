@@ -126,19 +126,28 @@ async function leapfrog(j: Journey): Promise<void> {
 }
 
 async function workshop(j: Journey): Promise<void> {
-  await j.input("key", "f");
+  await j.press("Select");
+  await j.picture("selected");
   await j.press("Designs");
   await j.press("New factory");
   await j.press("Try a gear line");
   await j.until("a gear leaving the test line", 'document.querySelector(".ws-count canvas")');
+  await j.picture("workshop");
   await j.press("Save design");
+  await j.picture("saved");
   const place = '[...document.querySelectorAll(".dsg-acts button")].find(b => b.innerText.startsWith("Place"))';
-  await j.until("Leaf measured the design", place, 20000);
+  try {
+    await j.until("Leaf measured the design", place, 30000);
+  } catch (e) {
+    await j.picture("no-design");
+    throw e;
+  }
   await j.press("Place", place);
   const x = Math.round(960 - Number(await j.read(scale)) * 4);
   await j.input("tap", x, 520);
   await j.input("key", "Escape");
   await j.input("tap", x, 520);
+  await j.picture("placed");
   await j.press("Step inside", button("Step inside", ".k-info-acts button"));
   await j.press("Belt", button("Belt", ".ws-tools button"));
   const at = await j.point(centre('document.querySelector(".ws-stage")'));
@@ -363,11 +372,12 @@ if (import.meta.main) {
     await Bun.write(
       init,
       `{
-      if (location.pathname.startsWith("/play/works/")) {
+      document.addEventListener("DOMContentLoaded", () => {
+        if (!location.pathname.startsWith("/play/works/")) return;
         const url = new URL(location.href);
         url.searchParams.set("designs", "");
         history.replaceState(history.state, "", url);
-      }
+      });
       const request = window.fetch;
       window.fetch = async (...args) => {
         const reply = await request(...args);

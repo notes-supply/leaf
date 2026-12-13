@@ -12,6 +12,7 @@
  * goes (`rail` gives a point along it, `clocked` the clock the rules hold), `button` gives a button's place by its words, and `cat` asks Fika.
  */
 import * as F from "@sequoia-leaf/factory";
+import { measureAll } from "@sequoia-leaf/factory/test/designed.ts";
 import { fromLeaf } from "@sequoia-leaf/kit/purse.ts";
 
 import { CLOCK_BUTTON } from "../src/clock/names.ts";
@@ -20,7 +21,7 @@ import { putAwayRefused } from "../src/designs/designs.ts";
 import { S } from "../src/state.ts";
 import { aimAt, markEnd, markOver, markStart, place, setTool, takeAway } from "../src/tools.ts";
 import { closeCard, openCard } from "../src/ui/card.ts";
-import { factoryYard, FREE, PYLON, STANDS } from "../test/factory-yard.ts";
+import { factoryYard, FREE, STANDS } from "../test/factory-yard.ts";
 import { installHandles } from "./handles.ts";
 
 // What stops the page as it opens is kept for whoever drives it (`factory-shots.ts` waits for the handles).
@@ -102,15 +103,20 @@ Object.assign(window, {
       settle();
       return this.line();
     },
-    /** A pylon alone marked with Select: a block the rules will not save, for the reason they give. */
+    /** This page runs without the worker. Land the pending measurement before trying Place. */
+    measure(): void {
+      measureAll(S.world);
+      settle();
+    },
+    /** A Factory alone marked with Select: a block the rules will not save, for the reason they give. */
     unsavable(): string {
       closeCard();
-      const [x, z] = PYLON;
+      const [x, z] = STANDS.gears[0];
       window.works?.look(x - 3, z - 3);
       settle();
       setTool("select");
       markStart(x, z);
-      markOver(x, z);
+      markOver(x + 2, z + 2);
       markEnd();
       settle();
       return this.line();
@@ -121,7 +127,11 @@ Object.assign(window, {
       const [like] = y.designs;
       if (!like) return;
       y.designsMade++;
-      y.designs.push({ ...like, id: y.designsMade, made: { ...like.made, ins: F.counts(), outs: F.counts() } });
+      y.designs.push({
+        ...like,
+        id: y.designsMade,
+        made: { ...like.made, stamp: "", ins: F.counts(), outs: F.counts() },
+      });
       y.rev++;
       this.list();
     },
