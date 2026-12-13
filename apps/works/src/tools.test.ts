@@ -11,6 +11,7 @@ import {
   ALL_KINDS,
   at,
   BELT,
+  BOX,
   build,
   buyPlot,
   check,
@@ -48,6 +49,7 @@ import {
 import { near, xy } from "@sequoia-leaf/factory/test/near.ts";
 import { deck } from "@sequoia-leaf/kit/card.ts";
 
+import { factoryYard } from "../test/factory-yard.ts";
 import { act, clear, ctx, isRecord, kindAt, kindOn, opened, until, useFakeLeaf } from "../test/fake-leaf.ts";
 import { armAt } from "./art/belts.ts";
 import { turnTile } from "./kinds/carrier.ts";
@@ -354,6 +356,11 @@ describe("the kinds this page draws", () => {
     const after = layout(S.world);
     const n = after.intoDepot.indexOf(at(S.world, ...xy(-5, -5)));
     expect([n >= 0, after.intoStop[n]]).toEqual([true, at(S.world, ...xy(-4, -5))]);
+  });
+
+  test("the Factory is in the dock only where designs are offered, not as its commission is finished", async () => {
+    await opened(factoryYard().y);
+    expect([S.world.open.designs !== null, usable(BOX)]).toEqual([true, false]);
   });
 
   for (const tier of [0, 1, 2])

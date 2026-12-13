@@ -68,7 +68,7 @@ import { GOLD, SKY } from "@sequoia-leaf/kit/palette.ts";
 import { buildAct, gradeOn, groupAct, layAct, raisedOn } from "./acts.ts";
 import { PAINTS, TILE } from "./art/belts.ts";
 import { pieceOn } from "./big.ts";
-import { keepRefused } from "./designs/designs.ts";
+import { designsLit, keepRefused } from "./designs/designs.ts";
 import { OUT_OF_REACH, reachOf } from "./figure/reach.ts";
 import { float, flutter, puff, sparkle } from "./fx.ts";
 import { aimOf, groupOf, markOf, runOf, type Tile } from "./hand.ts";
@@ -122,10 +122,11 @@ const dirOf = (i: number): Dir => {
 
 /**
  * Whether the yard may use a tool yet: a kind of piece this page draws (`DRAWN`), or Select or the
- * brush, once unlocked; the spade always.
+ * brush, once unlocked; the spade always. The Factory only where designs are offered (`designsLit`).
  */
 export function usable(tool: Tool): boolean {
   const open = S.world.open;
+  if (tool === BOX && !designsLit(S.world)) return false;
   if (builds(tool)) return draws(tool) && locked(open, { build: tool }) === null;
   if (tool === "select") return locked(open, { use: "select" }) === null;
   if (tool === "paint") return locked(open, { use: "paint" }) === null;
