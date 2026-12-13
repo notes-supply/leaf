@@ -52,8 +52,10 @@ export function onRoadTo(home: Yard, site: number | null): Goods {
   return [...n].toSorted((a, b) => b[1] - a[1]);
 }
 
-/** Goods as a sentence says them: "120 planks and 40 bricks". */
+/** Goods as a sentence says them: "120 planks and 1 brick". */
 export function goodsWords(goods: Goods): string {
-  const all = goods.map(([k, n]) => `${whole(n)} ${ITEM_INFO[k]?.many ?? ""}`);
+  const all = goods.map(
+    ([k, n]) => `${whole(n)} ${n === 1 ? (ITEM_INFO[k]?.name ?? "").toLowerCase() : (ITEM_INFO[k]?.many ?? "")}`,
+  );
   return all.length <= 1 ? (all[0] ?? "") : `${all.slice(0, -1).join(", ")} and ${all.at(-1) ?? ""}`;
 }
