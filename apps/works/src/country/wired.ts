@@ -43,9 +43,9 @@ import {
   countrySites,
   countryWorld,
   joined,
-  streetOf,
   named,
   signUnder,
+  streetOf,
 } from "../country-behind.ts";
 import { SKINS } from "../figure/skins.ts";
 import { youAt } from "../figure/you.ts";
