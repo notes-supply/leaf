@@ -916,10 +916,8 @@
       #dock {
         /* A tool's slot, and how many of them go in a row (the dock says how many it has). */
         --per: 13;
-        /* The widest a slot is: room for its picture, and for a price of six digits in the size text is here. */
-        --slot-most: calc(var(--u) * 21);
         --slot: min(
-          var(--slot-most),
+          calc(var(--u) * 21),
           calc((100vw - var(--edge) * 2 - var(--u) * 6 - var(--k-label-gap) * (var(--per) + 1)) / var(--per))
         );
         position: fixed;
@@ -934,12 +932,6 @@
         justify-content: center;
         gap: var(--k-label-gap);
         box-sizing: border-box;
-      }
-      /* On the widest screens text is twice its size, and six digits of it are wider than a slot was: a slot is wider there. */
-      @media (min-width: 1800px) and (min-height: 940px) {
-        #dock {
-          --slot-most: calc(var(--u) * 25);
-        }
       }
       /* The tools' row: on a phone it scrolls sideways (below); elsewhere its tools are the dock's own. */
       #tools {

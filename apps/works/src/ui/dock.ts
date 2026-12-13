@@ -108,6 +108,9 @@ let known: Set<Kind | "select" | "paint"> | null = null;
 let message = "";
 let messageUntil = 0;
 
+/** A price in a slot, which has room for five digits: from six, in thousands ("600k"). Its card says it in full. */
+const slotPrice = (cost: number): string => (cost < 100_000 ? String(cost) : `${Math.round(cost / 1000)}k`);
+
 /** How many cart stops stand, of how many may: what the stop's slot says in place of a price. */
 const stopsStand = (): { stand: number; may: number } => ({ stand: stops(S.world), may: S.world.open.stops });
 
@@ -122,7 +125,7 @@ function slotFor(art: Art, k: Kind, fresh: boolean): HTMLElement {
   const full = limited && stand >= may;
   const under = limited
     ? el("span", "k-dim", { text: `${stand} of ${may}` })
-    : el("span", cost === 0 ? "k-dim" : "k-gold", { text: cost > 0 ? String(cost) : k === BOX ? "\u00a0" : "free" });
+    : el("span", cost === 0 ? "k-dim" : "k-gold", { text: cost > 0 ? slotPrice(cost) : k === BOX ? "\u00a0" : "free" });
   const b = el(
     "button",
     `k-slot${S.tool === k ? " lit" : ""}${fresh ? " new" : ""}${S.nudge?.tool === k && S.tool !== k ? " nudged" : ""}${full ? " off" : ""}`,
@@ -533,7 +536,7 @@ function gradeButtons(p: HandPrint): HTMLElement[] {
         onclick: () => setGrade(grade),
       },
       el("b", "", { text: numeral(grade) }),
-      el("span", cost === 0 ? "k-s k-dim" : "k-s k-gold", { text: cost === 0 ? "free" : String(cost) }),
+      el("span", cost === 0 ? "k-s k-dim" : "k-s k-gold", { text: cost === 0 ? "free" : slotPrice(cost) }),
     );
     // Pointing (or a finger kept on it) shows what that grade is.
     link(b, machineRef(kind, grade, aimedSpan(kind)), { acts: true });
