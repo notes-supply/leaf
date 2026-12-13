@@ -292,6 +292,14 @@ describe("a kept design", () => {
     expect([back.landing.map((l) => l.at - back.tick), F.toMeasure(back), box()]).toEqual([[F.LANDS_AFTER], [], 999]);
     for (let t = 0; t < F.LANDS_AFTER; t++) F.step(back);
     expect([back.designs[0]?.made, box(), back.landing]).toEqual([y.designs[0]?.made, 360, []]);
+    // Measured again to nothing, its box stands on through a read, doing nothing, for its member to swap or take up.
+    F.landMeasure(back, 1, "Gear piles up inside it with no way out", 0);
+    F.landedNow(back);
+    const read = F.decode(F.encode(back), y.land);
+    expect([read?.kind[F.at(y, 36, 15)] === F.BOX, read?.designs[0]?.made.why]).toEqual([
+      true,
+      "Gear piles up inside it with no way out",
+    ]);
   });
 
   test("saved, is measured by Leaf before a box of it stands; one that piles up is let go with why", () => {

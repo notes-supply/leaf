@@ -177,7 +177,9 @@ function refusal(_k: Kit, y: Yard, _i: number, _d: number, lay: Lay): string | n
   if (lay.design === undefined) return "Choose the design the Factory does";
   const d = (y.home ?? y).designs.find((o) => o.id === lay.design);
   if (!d) return "There is no such design";
-  // Saved and not yet measured (`designs.ts`'s `isMeasuring`), or measured to nothing: no box does it.
+  // Saved and not yet measured (`designs.ts`'s `isMeasuring`), or measured to nothing: no box is set down to do it,
+  // but one standing is read back as it stood.
+  if (lay.kept === true) return null;
   return d.made.stamp === "" ? "Its design is still being measured" : (d.made.why ?? null);
 }
 
