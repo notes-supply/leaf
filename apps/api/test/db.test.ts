@@ -43,9 +43,10 @@ function onFile<A, E>(path: string, program: Effect.Effect<A, E, SqlClient.SqlCl
   return Effect.runPromise(program.pipe(Effect.provide(database)));
 }
 
-/** Undoes migrations 70 to 66: no land refunds, nothing told us, no titles chosen, no founders, and no yard of before the world kept as it was laid again. */
+/** Undoes migrations 71 to 66: no land refunds, nothing told us, no titles chosen, no founders, and no yard of before the world kept as it was laid again. */
 const beforeRelaid = (sql: SqlClient.SqlClient) =>
   Effect.all([
+    sql`DROP TABLE works_flat_land_refunds`,
     sql`DROP TABLE works_land_refunds`,
     sql`DROP INDEX coin_entries_plots`,
     sql`DROP TABLE feedback`,
@@ -367,6 +368,7 @@ describe("the database", () => {
       { migration_id: 68, name: "titles" },
       { migration_id: 69, name: "feedback" },
       { migration_id: 70, name: "works_land_refunds" },
+      { migration_id: 71, name: "works_flat_land_refunds" },
     ]);
     expect(await query(path, (sql) => sql`SELECT name, started_at, cursor FROM sync_state ORDER BY name`)).toEqual([
       { name: "achievements", started_at: null, cursor: null },
@@ -383,6 +385,7 @@ describe("the database", () => {
         yield* sql`DROP TRIGGER founder_award`;
         yield* sql`DROP TABLE title_choices`;
         yield* sql`DROP TABLE feedback`;
+        yield* sql`DROP TABLE works_flat_land_refunds`;
         yield* sql`DROP TABLE works_land_refunds`;
         yield* sql`DROP INDEX coin_entries_plots`;
         yield* sql`DELETE FROM effect_sql_migrations WHERE migration_id >= 68`;
@@ -472,6 +475,7 @@ describe("the database", () => {
           "trade_offers",
           "works_founders",
           "works_land_refunds",
+          "works_flat_land_refunds",
           "works_relaid",
           "feedback",
         ]) {
@@ -488,7 +492,7 @@ describe("the database", () => {
 
     expect(account.balance).toBe(110);
     expect(await query(path, (sql) => sql`SELECT max(migration_id) AS latest FROM effect_sql_migrations`)).toEqual([
-      { latest: 70 },
+      { latest: 71 },
     ]);
     expect(await query(path, (sql) => sql`SELECT count(*) AS n FROM announcements`)).toEqual([{ n: 0 }]);
     expect(await query(path, (sql) => sql`SELECT count(*) AS n FROM saves`)).toEqual([{ n: 0 }]);

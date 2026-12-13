@@ -2,7 +2,8 @@
  * The rise goes by worth (`RISE`, `risingWorth`, `plotPrice`): every 500,000 Coins of base price of the
  * land that rises a yard owns makes the rest 8% dearer, a part of 500,000 a part of that, and each Coin
  * of a plot's base is paid at the rise the yard has come to by then. So what the land costs depends only
- * on what is owned, in any order; the first ring keeps its prices.
+ * on what is owned, in any order; the first ring keeps its prices. From step 10 (5,000,000 owned, 2.152 times) it
+ * rises no more (13-12).
  */
 import { describe, expect, test } from "bun:test";
 
@@ -55,7 +56,7 @@ describe("the rise, by worth", () => {
     ].map(total);
     const [least, most] = [Math.min(...totals), Math.max(...totals)];
     expect(most - least).toBeLessThanOrEqual(72_000);
-    expect(Math.round(least / 1e6)).toBe(946);
+    expect(Math.round(least / 1e6)).toBe(67);
   });
 
   test("counts what the land owned was worth, not how many plots: the three cheapest raise the rest less than the dearest alone", () => {
@@ -81,7 +82,9 @@ describe("the rise, by worth", () => {
     const dearest = RISING.reduce((a, b) => (b.price > a.price ? b : a));
     expect(F.riseLine(y, cheapest.plot)).toBe("Buying it makes the rest of your land less than 1% dearer.");
     expect(F.riseLine(y, dearest.plot)).toBe("Buying it makes the rest of your land 26% dearer.");
-    expect(F.RISE_LINE).toBe("Every 500,000 Coins of land you buy, at its starting price, makes the rest 8% dearer.");
+    expect(F.RISE_LINE).toBe(
+      "Every 500,000 Coins of land you buy, at its starting price, makes the rest 8% dearer, up to 2.152 times its starting price.",
+    );
   });
   test("what the land a yard owns costs today is what buying it all from none charges, laid again at no price or not", () => {
     const y = F.emptyYard(F.LAND, 10);
@@ -102,5 +105,63 @@ describe("the rise, by worth", () => {
     const bare = RISING.find((p) => F.isBare(F.LAND, p.plot));
     if (bare === undefined) throw new Error("the guild land has no bare plot");
     expect(F.ownedCost(F.LAND, [bare.plot])).toBe(F.risen(Math.floor(bare.price / 2), 0));
+  });
+});
+
+/** What rising land of these bases comes to bought in this order, from none owned. */
+function totalOf(order: readonly number[]): number {
+  let [worth, sum] = [0, 0];
+  for (const b of order) {
+    sum += F.risen(b, worth);
+    worth += b;
+  }
+  return sum;
+}
+
+describe("the rise stops at step 10 (13-12)", () => {
+  test("step 10 is 2.152 times, and it stays there", () => {
+    expect([F.RISE_TOP, F.rise(9), F.rise(9.5), F.rise(10), F.rise(11), F.rise(90)]).toEqual([
+      2152, 1993, 2072.5, 2152, 2152, 2152,
+    ]);
+  });
+
+  test("a plot below step 10 costs what it did; past it, 2.152 times its base, floored once to whole thousands", () => {
+    // Below: the rise as before (worked by hand above), up to the join.
+    expect(F.risen(500_000, 4_500_000)).toBe(1_036_000);
+    // Past it: 170,000 owning 19,792,000 (the study's first proxy plot) is 2,152 x 170 = 365,840, floored.
+    expect(F.risen(170_000, 19_792_000)).toBe(365_000);
+    expect(F.risen(500_000, 5_000_000)).toBe(1_076_000);
+    expect(F.risen(500_000, 90_000_000)).toBe(1_076_000);
+    // Across it: 100,000 climbing from 9.8 steps to the join (1,993 x 0.2 + 159 x 0.36 / 2 = 427.22 thousandths a
+    // step of 500,000: 213,610 Coins), then 100,000 flat at 2.152 (215,200): 428,810, floored once.
+    expect(F.risen(200_000, 4_900_000)).toBe(428_000);
+  });
+
+  test("bought in any order the rising land comes to the same, past the join too, and no plot's price passes a safe integer", () => {
+    const bases = Array.from({ length: 120 }, (_, k) => 100_000 + ((k * 7919) % 900_000));
+    const [up, down] = [totalOf(bases.toSorted((a, b) => a - b)), totalOf(bases.toSorted((a, b) => b - a))];
+    expect(Math.abs(up - down)).toBeLessThan(120_000);
+    expect(Number.isSafeInteger(F.risen(4_000_000, 1e12))).toBe(true);
+  });
+
+  test("bare land counts half past the join as before it", () => {
+    const y = F.emptyYard(F.LAND, 10);
+    const rising = F.LAND.plots.filter(F.rises);
+    for (const p of rising) y.plots.push(p.plot);
+    const bare = { ...F.LAND, plots: F.LAND.plots.map((p) => ({ ...p, bare: true })) };
+    const last = rising.at(-1);
+    if (!last) throw new Error("no plot rises");
+    const owning = { land: bare, plots: y.plots.filter((q) => q !== last.plot) };
+    expect(F.risingWorth(owning)).toBeGreaterThan(0);
+    expect(F.plotPrice(owning, last.plot)).toBe(F.risen(Math.floor(last.price / 2), F.risingWorth(owning)));
+  });
+
+  test("a plot's card past the join says the land is at its most", () => {
+    const y = { land: F.LAND, plots: F.LAND.plots.map((p) => p.plot) };
+    const last = F.LAND.plots.findLast(F.rises);
+    if (!last) throw new Error("no plot rises");
+    const owning = { land: F.LAND, plots: y.plots.filter((q) => q !== last.plot) };
+    expect(F.risingWorth(owning)).toBeGreaterThan(5_000_000);
+    expect(F.riseLine(owning, last.plot)).toBe("Your land is at 2.152 times its starting price, the most it rises.");
   });
 });

@@ -39,6 +39,7 @@ import {
   POWER,
   power,
   RISE,
+  RISE_TOP,
   rises,
   type Route,
   routeAt,
@@ -586,6 +587,7 @@ const dearer: Ask = {
         `Every ${coinsText(RISE.worth)} of land you own past the first ring makes the rest ${RISE.percent}% dearer.`,
         "A dear plot raises prices more than a cheap one.",
         "So the order you buy in does not change what you pay in total.",
+        `It stops at ${RISE_TOP / 1000} times a plot's starting price.`,
       ],
       show: tile === undefined || tile === null ? { view: "land" } : { card: tile, button: null },
     };

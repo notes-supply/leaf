@@ -202,7 +202,10 @@ function readClaims(v: unknown): Claims | null {
         )
       : [],
     gift: isRecord(v.gift) && typeof v.gift.coins === "number" ? { coins: v.gift.coins } : null,
-    refund: isRecord(v.refund) && typeof v.refund.coins === "number" ? { coins: v.refund.coins } : null,
+    refund:
+      isRecord(v.refund) && typeof v.refund.coins === "number"
+        ? { coins: v.refund.coins, ...(v.refund.flat === true ? { flat: true } : {}) }
+        : null,
   };
 }
 
@@ -911,7 +914,10 @@ export async function openWorldUi(w: World, rebound: () => void, alone: () => vo
   // Cards said once, once Leaf has paid what they say, each till it is left (`pickCard`): a founder's gift, then a land
   // refund; a card due this open waits behind them.
   const { gift: given, refund } = on.claims;
-  const once: Picked[] = [...(given ? [{ gift: given.coins }] : []), ...(refund ? [{ refund: refund.coins }] : [])];
+  const once: Picked[] = [
+    ...(given ? [{ gift: given.coins }] : []),
+    ...(refund ? [{ refund: refund.coins, ...(refund.flat === true ? { flat: true } : {}) }] : []),
+  ];
   const [first, ...rest] = once;
   if (first !== undefined && !firstHome.on && !homeless.on) {
     Object.assign(waiting, { queue: [...rest, on.picked], housed });

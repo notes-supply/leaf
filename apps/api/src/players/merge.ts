@@ -164,21 +164,27 @@ const moveFounder = (sql: SqlClient.SqlClient, from: PlayerId, into: PlayerId) =
   });
 
 /**
- * A land refund settled (`works_land_refunds`) follows the yard: `from`'s row becomes `into`'s, its Coins added to any
- * `into` was paid, told if either was, so the one player is never worked out and paid again for the same land.
+ * A land refund settled (`works_land_refunds`, `works_flat_land_refunds`) follows the yard: `from`'s row becomes `into`'s,
+ * its Coins added to any `into` was paid, told if either was, so the one player is never worked out and paid again for
+ * the same land.
  */
 const moveRefund = (sql: SqlClient.SqlClient, from: PlayerId, into: PlayerId) =>
-  Effect.gen(function* () {
-    yield* sql`
-      INSERT INTO works_land_refunds (player_id, coins, at, told_at)
-      SELECT ${into}, coins, at, told_at FROM works_land_refunds WHERE player_id = ${from}
-      ON CONFLICT (player_id) DO UPDATE SET
-        coins = coins + excluded.coins,
-        at = min(at, excluded.at),
-        told_at = coalesce(told_at, excluded.told_at)
-    `;
-    yield* sql`DELETE FROM works_land_refunds WHERE player_id = ${from}`;
-  });
+  Effect.forEach(
+    ["works_land_refunds", "works_flat_land_refunds"] as const,
+    (table) =>
+      Effect.gen(function* () {
+        yield* sql`
+          INSERT INTO ${sql(table)} (player_id, coins, at, told_at)
+          SELECT ${into}, coins, at, told_at FROM ${sql(table)} WHERE player_id = ${from}
+          ON CONFLICT (player_id) DO UPDATE SET
+            coins = coins + excluded.coins,
+            at = min(at, excluded.at),
+            told_at = coalesce(told_at, excluded.told_at)
+        `;
+        yield* sql`DELETE FROM ${sql(table)} WHERE player_id = ${from}`;
+      }),
+    { discard: true },
+  );
 
 /**
  * Coins, counters, time and awards add up. Coins move as Coins always do, by entries (they are

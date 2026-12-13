@@ -12,6 +12,7 @@ import { GAMES, type Played } from "../../play/games.ts";
 import { type Opening, Play, type Playing, type Shown } from "../../play/service.ts";
 import { PlayStore } from "../../play/store.ts";
 import { Tallies } from "../../tally/store.ts";
+import { landRefund } from "../../world/land-refund.ts";
 import { Relays } from "../../world/relay.ts";
 import { iso, notYou, playedGame, playingOf, unreadable } from "./shared.ts";
 
@@ -38,6 +39,10 @@ const shownOf = (shown: Shown, played: Played) => ({
 
 /** How long a page waits before it asks again for a state catching up, in seconds. */
 const ASK_AGAIN = 2;
+
+/** Whether a command off the wire buys a plot (`{ do: "buyPlot" }`). */
+const buysPlot = (command: unknown): boolean =>
+  typeof command === "object" && command !== null && "do" in command && command.do === "buyPlot";
 
 /** A Works yard asked for before its home is taken, while the world is open (`Played.homed`): the page shows the Map. */
 const noYard = new NoYard({
@@ -134,6 +139,8 @@ export const GamePlayHandlers = HttpApiBuilder.group(LeafApi, "gamePlay", (handl
             if (payload.rules !== undefined && payload.rules !== played.rules) {
               return yield* asRead(yield* play.open(playingOf(identity), played, undefined), played);
             }
+            // A batch that buys a plot buys at today's price: the land refund is settled first (`landRefund`).
+            if (played.id === GAMES.works.id && payload.commands.some(buysPlot)) yield* landRefund(identity.playerId);
             const batch = yield* play.send(playingOf(identity), played, payload.commands, payload.on);
             if (batch.status === "moved") {
               return yield* new Moved({
