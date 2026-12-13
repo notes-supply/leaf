@@ -27,7 +27,7 @@ const { artOf } = await import("../stills/land-art.ts");
 const { place, worldBox } = await import("../view/camera.ts");
 const { siteGateOf } = await import("../figure/gate.ts");
 const { youAt, doorOf } = await import("../figure/you.ts");
-const { setCamera, resize, takeTo, ease, pan, zoom, keepView, following, zooming, track, inView } =
+const { setCamera, resize, takeTo, ease, pan, zoom, keepView, following, zooming, track, inView, holdView } =
   await import("../camera.ts");
 
 const post = 42;
@@ -173,3 +173,16 @@ for (const after of ["Home", "Go", "Back to town"] as const)
     await pending;
     expect(S.site).toBeNull();
   });
+
+test("Space takes the camera back from a ride already at walking zoom", async () => {
+  activeYard.enter(null);
+  await press("Go");
+  frames();
+  expect(inView(far().x, far().y)).toBe(true);
+  holdView(true);
+  frames();
+  expect(following()).toBe(true);
+  const door = doorOf(S.world.land);
+  expect(inView(door.x, door.y)).toBe(true);
+  expect(inView(far().x, far().y)).toBe(false);
+});

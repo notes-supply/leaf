@@ -461,6 +461,9 @@ export function holdView(home: boolean): void {
     if (home) look(c.x, c.y, true);
     return;
   }
+  // Reattaching to the figure also replaces a moving destination, just as a drag does.
+  taken.now = null;
+  goal = null;
   if (home) follow.home(middleAt());
   else follow.hold(middleAt());
 }
