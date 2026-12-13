@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Compare a PR or git revision with main on thasus, without bringing any saves home."""
+"""Compare Works rules or run a committed dry run on thasus. Private snapshots stay in the Job."""
 import argparse
 import base64
 from contextlib import contextmanager
@@ -89,6 +89,81 @@ try {
 }
 """
 
+INSTALL_SOURCE = """
+import { cpSync, mkdirSync, readdirSync, rmSync, symlinkSync } from "node:fs";
+const bytes = Buffer.from(await Bun.stdin.arrayBuffer());
+rmSync("src", { recursive: true, force: true });
+await new Bun.Archive(bytes).extract("src");
+// Dry runs use the deployed first region. Preview already built its browser with those same files.
+if (process.argv[1] === "dry") cpSync("/app/packages/world/data", "src/packages/world/data", { recursive: true });
+mkdirSync("src/node_modules/@sequoia-leaf", { recursive: true });
+for (const name of readdirSync("src/packages")) {
+  symlinkSync("../../packages/" + name, "src/node_modules/@sequoia-leaf/" + name);
+}
+for (const name of ["effect","@effect"]) {
+  symlinkSync("/app/apps/api/node_modules/" + name, "src/node_modules/" + name);
+}
+"""
+
+# Only literal table names enter the reader. A trailing ? denotes a table
+# introduced by a pending migration. Keep the WAL visible and the source read-only.
+DRY_SNAPSHOT = r"""
+import { Database, constants } from "bun:sqlite";
+try {
+  const db = new Database("snapshot.db",
+    constants.SQLITE_OPEN_READWRITE | constants.SQLITE_OPEN_CREATE | constants.SQLITE_OPEN_URI);
+  db.run("ATTACH DATABASE ? AS live", [source]);
+  db.exec("BEGIN");
+  const exists = db.query("SELECT 1 FROM live.sqlite_schema WHERE type='table' AND name=?");
+  for (const spec of tables) {
+    const name = spec.replace(/\?$/, "");
+    if (!/^[a-z][a-z0-9_]*$/.test(name)) throw new Error();
+    if (!exists.get(name)) {
+      if (spec.endsWith("?")) continue;
+      throw new Error();
+    }
+    db.run('CREATE TABLE main."' + name + '" AS SELECT * FROM live."' + name + '"');
+  }
+  db.exec("COMMIT");
+  db.close();
+} catch {
+  console.error("Could not copy the requested tables.");
+  process.exitCode = 1;
+}
+"""
+
+# The script's stdout, stderr and any exception details stay in the Job. Only
+# validated totals in the declared order go back through kubectl.
+DRY_RUN = r"""
+const [script, ...fields] = process.argv.slice(1);
+try {
+  const child = Bun.spawn([process.execPath, script, process.cwd() + "/snapshot.db"], {
+    cwd: "src", stdin: "ignore", stdout: "pipe", stderr: "ignore"
+  });
+  const output = (await new Response(child.stdout).text()).trim();
+  const status = await child.exited;
+  if ((status !== 0 && status !== 1) || !output || output.length > 65536) throw new Error();
+  let counts;
+  if (script === "apps/api/test/fell-refund-dry-run.ts") {
+    // #913 predates the JSON convention. Its next lines include per-member rows.
+    const [first, second] = output.split("\n");
+    const a = /^Works yards: (\d+); unreadable (\d+); that paid for felling (\d+); settled already (\d+)\.$/.exec(first);
+    const b = /^Felled more than 10 at a place: (\d+)\. Owed: (\d+) yards, (\d+) Coins in all\.$/.exec(second);
+    counts = [...a.slice(1), ...b.slice(1)].map(Number);
+  } else {
+    const result = JSON.parse(output);
+    if (!result || typeof result !== "object" || Array.isArray(result) ||
+        Object.keys(result).length !== fields.length) throw new Error();
+    counts = fields.map(key => result[key]);
+  }
+  if (counts.length !== fields.length || !counts.every(n => Number.isSafeInteger(n) && n >= 0)) throw new Error();
+  console.log(JSON.stringify(counts));
+  process.exitCode = status;
+} catch {
+  process.exitCode = 2;
+}
+"""
+
 # Transport source code in, never a snapshot out. Both sides use the same recorder.
 INSTALL = """
 import { mkdirSync, symlinkSync } from "node:fs";
@@ -116,8 +191,12 @@ process.exit(await check.exited);
 """
 
 
-def job(image, node, ticket, seconds=360, cores=4, *, preview=None):
+def job(image, node, ticket, seconds=360, cores=4, *, preview=None, tables=None):
     snapshot = SNAPSHOT if preview is None else f"const ordinal = {int(preview)};\n" + PREVIEW
+
+    if tables is not None:
+        snapshot = ('const source = "file:/data/leaf.db?mode=ro"; const tables = '
+                    + json.dumps(tables) + ";\n" + DRY_SNAPSHOT)
 
     def container(name, program, reader=False):
         mounts = [{"name": "work", "mountPath": "/work"}]
@@ -200,14 +279,14 @@ def acquire(spec):
 
 
 @contextmanager
-def session(seconds=360, cores=4, *, preview=None):
+def session(seconds=360, cores=4, *, preview=None, tables=None):
     ticket = uuid.uuid4().hex
     source = kube("get", "deployment/leaf", "-o",
                   'jsonpath={.spec.template.spec.containers[?(@.name=="leaf")].image}{" "}{.spec.template.spec.nodeSelector.kubernetes\\.io/hostname}')
     image, node = source.split()
     if not re.fullmatch(r"ghcr.io/notes-supply/leaf@sha256:[a-f0-9]{64}", image):
         sys.exit("Expected the pinned Leaf image.")
-    spec = job(image, node, ticket, seconds, cores, preview=preview)
+    spec = job(image, node, ticket, seconds, cores, preview=preview, tables=tables)
     # The fixed name is the cluster-wide lock. A failed create cannot delete another run.
     acquire(spec)
     try:
@@ -215,6 +294,8 @@ def session(seconds=360, cores=4, *, preview=None):
         while time.monotonic() < until:
             pods = json.loads(kube("get", "pods", "-l", "run=" + ticket, "-o", "json"))["items"]
             if pods and pods[0]["status"]["phase"] == "Failed":
+                if tables is not None:
+                    sys.exit("Snapshot failed. Check the table names and size of the selection.")
                 if preview is not None:
                     sys.exit("Preview snapshot failed. Check the yard number or availability of a settled yard.")
                 sys.exit("Snapshot failed. No comparison ran.")
@@ -227,6 +308,42 @@ def session(seconds=360, cores=4, *, preview=None):
         yield pod
     finally:
         kube("delete", "jobs", "-l", "run=" + ticket, "--cascade=foreground", "--wait=false")
+
+
+def dry_run(head, script, tables, fields):
+    source = git("archive", "--format=tar.gz", head, "apps/api", "packages", "package.json", "tsconfig.base.json")
+    with session(tables=tables) as pod:
+        kube("exec", "-i", pod, "-c", "gate", "--", "bun", "-e", INSTALL_SOURCE, "dry", data=source)
+        result = subprocess.run([*KUBE, "--request-timeout=360s", "exec", pod, "-c", "gate",
+                                 "--", "bun", "-e", DRY_RUN, script, *fields], capture_output=True, timeout=365)
+        if result.returncode not in (0, 1) or not result.stdout:
+            sys.exit("Dry run failed or returned invalid counts. Check the script on a fixture.")
+        counts = json.loads(result.stdout)
+        if not isinstance(counts, list) or not all(type(n) is int and 0 <= n < 2**53 for n in counts):
+            sys.exit("Invalid dry run counts.")
+        print(json.dumps(dict(zip(fields, counts, strict=True)), separators=(",", ":")))
+        return result.returncode
+
+
+def dry(head, name):
+    script = name if "/" in name else f"apps/api/test/{name.removesuffix('-dry-run.ts')}-dry-run.ts"
+    if not re.fullmatch(r"apps/api/test/[a-z0-9][a-z0-9-]*-dry-run\.ts", script):
+        sys.exit("Use a dry-run name or apps/api/test/NAME-dry-run.ts.")
+    text = git("show", head + ":" + script).decode()
+    if script == "apps/api/test/fell-refund-dry-run.ts":
+        tables = ["play_state", "coin_entries", "merges", "works_fell_refunds?"]
+        fields = ["yards", "unread", "paid", "settled", "pastTen", "owed", "coins"]
+    else:
+        match = re.search(r"^// leaf-dry: (.+) -> (.+)$", text, re.MULTILINE)
+        if not match:
+            sys.exit("Declare the snapshot and totals with // leaf-dry: play_state works_lands -> yards unread")
+        tables, fields = (part.split() for part in match.groups())
+    if (not tables or not fields or len(fields) != len(set(fields))
+            or not all(re.fullmatch(r"[a-z][a-z0-9_]*\??", t) for t in tables)
+            or not all(re.fullmatch(r"[a-z][A-Za-z0-9_]*", f) for f in fields)):
+        sys.exit("Invalid table or count declaration.")
+    print(f"{script} {head[:10]}", end=" ", flush=True)
+    return dry_run(head, script, tables, fields)
 
 
 def gate(payload):
@@ -244,11 +361,16 @@ def gate(payload):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("revision", help="PR number or commit")
-    parser.add_argument("--base", default="origin/main")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--base", default="origin/main")
+    mode.add_argument("--dry", metavar="NAME", help="run a committed dry run on its declared tables")
     args = parser.parse_args()
     try:
         git("fetch", "--quiet", "origin", "main")
-        base, head = revision(args.base), revision(args.revision)
+        head = revision(args.revision)
+        if args.dry is not None:
+            sys.exit(dry(head, args.dry))
+        base = revision(args.base)
         print(f"Works {base[:10]}..{head[:10]}", end=" ", flush=True)
         sys.exit(gate(code(base, head)))
     except (OSError, ValueError, subprocess.SubprocessError):
