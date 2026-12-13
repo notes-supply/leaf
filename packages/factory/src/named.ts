@@ -50,6 +50,7 @@ import {
   SORTER,
   SPAN_MOST,
   SPANS,
+  STUDY,
   TOP,
 } from "./tables.ts";
 import { packWays } from "./tiles.ts";
@@ -337,6 +338,15 @@ export function needsFrontInputs(y: Yard): boolean {
 
 /** Whether a yard requires version 29 (`SHARES_KEPT`): a splitter's shares, standing in any of its yards (Undo keeps none). */
 export const needsShares = (y: Yard): boolean => y.shares.size > 0 || y.outposts.some((o) => o.shares.size > 0);
+
+/** Whether one of a yard's own Studies takes any goods, not folios alone (`Holders.goods`). */
+function studiesGoods(y: Yard): boolean {
+  const h = y.holders;
+  for (let r = 0; r < h.size; r++) if (h.goods[r] === 1 && y.kind[h.tile[r] ?? -1] === STUDY) return true;
+  return false;
+}
+/** Whether a yard requires version 34 (`GOODS_STUDIED`): a Study that takes any goods, in any of its yards. */
+export const needsGoods = (y: Yard): boolean => studiesGoods(y) || y.outposts.some(studiesGoods);
 
 /**
  * Whether a yard requires version 15 (`MOUTHS`): any tunnel with a sideways far mouth (left or

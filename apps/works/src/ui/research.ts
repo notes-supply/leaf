@@ -9,10 +9,13 @@
  * a bar and builds nothing again.
  */
 import {
+  ASK,
   condition,
   type Counts,
+  givenWorth,
   type Goal,
   GOALS,
+  holderOf,
   ITEM_INFO,
   LINE,
   litOf,
@@ -21,6 +24,7 @@ import {
   STATES,
   status,
   STUDIES,
+  STUDY,
   studyRefusal,
   TROUBLE,
   unlockedBy,
@@ -35,9 +39,21 @@ import { S } from "../state.ts";
 import { inFrames, placeOf } from "../steps.ts";
 import { doNow } from "../yard.ts";
 import { foldedHead, foldedList } from "./folds.ts";
-import { head, type Listed, lockChip, type Need, needs, some, unlocks, type Wants, wants, wantsIn } from "./goal.ts";
+import {
+  head,
+  type Listed,
+  lockChip,
+  type Need,
+  needs,
+  some,
+  unlocks,
+  type Wants,
+  wants,
+  wantsIn,
+  wantsWorth,
+} from "./goal.ts";
 import { $, button, fitted, shows } from "./parts.ts";
-import { itemRef } from "./refs.ts";
+import { itemRef, machineRef } from "./refs.ts";
 import { given, lockOf, needsOf, researchOf, studyStands } from "./standing.ts";
 import { type TracksPrint, tracksPrint, tracksSection } from "./tracks.ts";
 
@@ -45,16 +61,18 @@ import { type TracksPrint, tracksPrint, tracksSection } from "./tracks.ts";
 export const researchHooks: { changed: () => void } = { changed: () => {} };
 
 const WORKING = STATES.indexOf("working");
-/** A list in words: "a, b and c". */
-const listed = (parts: readonly string[]): string =>
-  parts.length > 1 ? `${parts.slice(0, -1).join(", ")} and ${parts.at(-1) ?? ""}` : (parts[0] ?? "");
 
 /** One Study, or several, in words. */
 const many = (count: number): string => (count === 1 ? "Study" : "Studies");
 
+/** A list in words: "a, b and c". */
+const listed = (parts: readonly string[]): string =>
+  parts.length > 1 ? `${parts.slice(0, -1).join(", ")} and ${parts.at(-1) ?? ""}` : (parts[0] ?? "");
+
 /**
- * How the Studies stand toward the research being studied: how many folios a minute those at work
- * take in, and from how many; or, with none at work, why not.
+ * How the Studies stand toward the research being studied: how many folios a minute those at work on folios take in,
+ * and from how many, or with none at work why not; then how many take any goods at once, each at its worth, or where
+ * that is turned on (a Study's card: Takes goods).
  */
 export function studying(): { pace: number; working: number; says: string } {
   const w = S.world;
@@ -62,18 +80,20 @@ export function studying(): { pace: number; working: number; says: string } {
   let standing = 0;
   let dark = 0;
   let working = 0;
+  let goods = 0;
   let pace = 0;
   const missing = new Set<number>();
   for (let i = 0; i < w.kind.length; i++) {
     if (STUDIES[w.kind[i] ?? NONE] !== 1) continue;
     standing++;
     if (lit[i] !== 1) dark++;
+    else if (w.holders.goods[holderOf(w, i)] === 1) goods++;
     else if (condition(w, i) % TROUBLE === WORKING) {
       working++;
       pace += machineRate(w, i).effective;
     } else for (const f of status(w, i)?.missing ?? []) missing.add(f);
   }
-  const says =
+  const folios =
     standing === 0
       ? "No Study stands."
       : working > 0
@@ -83,7 +103,13 @@ export function studying(): { pace: number; working: number; says: string } {
           : missing.size > 0
             ? `No ${listed([...missing].map((f) => ITEM_INFO[f]?.many ?? ""))} reach the ${many(standing)}.`
             : "";
-  return { pace, working, says };
+  const anyGoods =
+    standing === 0
+      ? ""
+      : goods > 0
+        ? `${goods} ${many(goods)} ${goods === 1 ? "takes" : "take"} any goods toward it at once, each at its worth.`
+        : "Press Takes goods on a Study's card and any goods count, each at its worth.";
+  return { pace, working, says: [folios, anyGoods].filter((t) => t !== "").join(" ") };
 }
 
 /** Puts a piece of research in the line, or takes it out. */
@@ -115,8 +141,16 @@ export function studiedNow(): Studied | null {
   return g === undefined ? null : { goal: g, wants: wanted(g) };
 }
 
+/** What a piece of research asks in worth, whole, and what it has been given of it, asked of the yard at every refresh. */
+const askOf = (g: Goal): number => Math.floor((ASK[g] ?? 0) / 10);
+const givenOf = (g: Goal) => (): number => Math.floor(givenWorth(S.world.got[g]) / 10);
+/** The other way to pay a piece of research: goods worth its ask (`wantsWorth`). */
+const worthOf = (g: Goal, locked = false): Listed | null => wantsWorth(machineRef(STUDY), askOf(g), givenOf(g), locked);
+
 /** Each folio the piece being studied wants, with a bar kept up to date: on the research screen and the tier's alike. */
 export const studiedWants = (s: Studied): Listed | null => wants(s.wants, got(s.goal));
+/** Or goods worth what it asks, with a bar of all it has been given: on the research screen and the tier's alike. */
+export const studiedWorth = (s: Studied): Listed | null => worthOf(s.goal);
 
 /** A piece of research that may be studied, or waits on another, as printed. */
 interface Open {
@@ -205,7 +239,12 @@ function studyCard(o: Open): Kept {
     if (studyRefusal(S.world, g) === null) setStudied(g, true);
     else b.blur();
   });
-  const lists = some(wants(o.wants, got(g), o.lock !== null), needs(o.needs, { given }), unlocks(g));
+  const lists = some(
+    wants(o.wants, got(g), o.lock !== null),
+    worthOf(g, o.lock !== null),
+    needs(o.needs, { given }),
+    unlocks(g),
+  );
   const parts = lists.map((l) => l.node);
   const node = el(
     "div",
@@ -256,7 +295,7 @@ export function researchScreen(body: HTMLElement, life: Scope): () => void {
           head(first.goal, out(first.goal)),
           // What it is, in the sentence of the one thing it unlocks; several are shown as things below.
           only && !more ? el("div", "k-read k-dim", { text: only.says }) : null,
-          ...lists(studiedWants(first), unlocks(first.goal)),
+          ...lists(studiedWants(first), studiedWorth(first), unlocks(first.goal)),
           pace,
         ),
       );
@@ -329,7 +368,8 @@ export function stripPrint(): {
   const w = S.world;
   const g = w.line[0] ?? null;
   const idle = g === null && studyStands() && researchOf().some((r) => w.open.done[r] !== 1);
-  const far = g === null ? { have: 0, of: 0 } : given(g);
+  // How far in worth, so goods a Study took count as folios do (`ASK`, `givenWorth`).
+  const far = g === null ? { have: 0, of: 0 } : { have: givenOf(g)(), of: askOf(g) };
   return { hidden: S.visiting !== null || (g === null && !idle), goal: g, have: far.have, of: far.of };
 }
 

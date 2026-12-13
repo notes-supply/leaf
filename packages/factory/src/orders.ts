@@ -31,13 +31,16 @@ import {
   ALL_GOALS,
   ALL_ITEMS,
   ARRIVAL,
+  ASK,
   DEPOT_SHARE,
+  givenWorth,
   type Goal,
   goalNamed,
   GOALS,
   goalsBelow,
   isGrown,
   isNode,
+  isResearch,
   type Item,
   item,
   ITEM_COUNT,
@@ -56,6 +59,7 @@ import {
   type Plot,
   ready,
   type Recipe,
+  RESEARCH_WORTH,
   STUDIES,
   workOf,
 } from "./tables.ts";
@@ -148,7 +152,25 @@ export function giveGoal(y: Yard, g: Goal, thing: number, n: number): number {
   if (!want || !got || need <= 0) return 0;
   const took = Math.min(n, need);
   got[thing] = (got[thing] ?? 0) + took;
-  if (isFilled(want, got)) finish(y, g);
+  // Research is known once given its ask in worth (`ASK`), what goods any Study gave it counted with its folios: of
+  // folios alone, exactly when every folio it wants is given.
+  if (isResearch(g) ? givenWorth(got) >= (ASK[g] ?? 0) : isFilled(want, got)) finish(y, g);
+  return took;
+}
+
+/**
+ * Gives a piece of research up to `n` of any thing worth something toward it (`RESEARCH_WORTH`), as many as it still
+ * wants at their worth (the last may give a little more than is left), and finishes it once its ask is given (`ASK`);
+ * says how many it took. A Study whose switch takes goods gives so (`kinds/study.ts`); a folio-only Study, as before.
+ */
+export function giveResearch(y: Yard, g: Goal, thing: number, n: number): number {
+  const got = y.got[g];
+  const each = RESEARCH_WORTH[thing] ?? 0;
+  const left = (ASK[g] ?? 0) - givenWorth(got);
+  if (!got || each <= 0 || left <= 0 || n <= 0) return 0;
+  const took = Math.min(n, Math.ceil(left / each));
+  got[thing] = (got[thing] ?? 0) + took;
+  if (took * each >= left) finish(y, g);
   return took;
 }
 
@@ -607,6 +629,9 @@ export function swap(y: Yard, id: number): boolean {
   return true;
 }
 
+/** The most of one thing a piece of research is read back as given: past any ask paid wholly in the cheapest good. */
+const RESEARCH_GIVEN_MOST = 1e9;
+
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 
 function applyGot(y: Yard, got: Record<string, unknown>, untally: (v: unknown, max: number) => Counts): void {
@@ -614,7 +639,8 @@ function applyGot(y: Yard, got: Record<string, unknown>, untally: (v: unknown, m
     if (y.done.includes(g)) continue;
     const raw = got[GOALS[g]?.id ?? ""];
     if (!isObj(raw)) continue;
-    const given = untally(raw, 1e6);
+    // Research paid in goods may be given far more than a million of a cheap one (a tier 10 ask in deadfall is 150 million).
+    const given = untally(raw, isResearch(g) ? RESEARCH_GIVEN_MOST : 1e6);
     // A line grade's goal that counts as done by a higher one (`openOf`) gives back what it was given.
     if (y.open.done[g] === 1) {
       for (const n of ALL_ITEMS) y.depot[n] = (y.depot[n] ?? 0) + (given[n] ?? 0);
@@ -623,8 +649,10 @@ function applyGot(y: Yard, got: Record<string, unknown>, untally: (v: unknown, m
     y.got[g] ??= counts();
     // What it was given past what it asks now (a price lowered since: tier 8 to 10's research on 12-12)
     // finishes it, and the rest is paid back into the till at what the depot pays for it.
+    // Research takes back whatever it was given, goods and folios, at their worth (`giveResearch`).
     for (const n of ALL_ITEMS) {
-      const past = (given[n] ?? 0) - giveGoal(y, g, n, given[n] ?? 0);
+      const giving = isResearch(g) ? giveResearch : giveGoal;
+      const past = (given[n] ?? 0) - giving(y, g, n, given[n] ?? 0);
       if (past > 0) earn(y, past * arrivalOf(n, y.open.tier));
     }
   }

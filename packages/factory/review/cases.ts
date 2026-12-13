@@ -66,8 +66,9 @@ export const VERSIONS: Readonly<Record<string, readonly number[]>> = {
     F.EVERY_SIDE,
     F.LANDING,
     F.SPANNED,
+    F.GOODS_STUDIED,
   ],
-  cells: [F.VERSION, F.CLOCKED, F.SHARES_KEPT, F.BOXES],
+  cells: [F.VERSION, F.CLOCKED, F.SHARES_KEPT, F.BOXES, F.GOODS_STUDIED],
   standing: [1],
   postcard: [1, 2, 3, 4],
   [LOGGED.worksPlot]: [1],
@@ -567,6 +568,15 @@ function spannedYard(): F.Yard {
   return y;
 }
 
+/** A player kept as version 37 (`GOODS_STUDIED`): version 36's, with a Study whose switch takes any goods. */
+function goodsYard(): F.Yard {
+  const y = spannedYard();
+  const [x, z] = xyOf(y, -4, 4);
+  sent(y, { do: "build", kind: "study", x, y: z, dir: 0 });
+  sent(y, { do: "studyGoods", x, y: z, on: true });
+  return y;
+}
+
 /**
  * A player kept as version 24: version 23's with a crate in its home told to hold at most 16, kept so
  * in a blueprint and told 256 and back for Undo, and the crate in its first outpost told to hold 64.
@@ -695,6 +705,7 @@ export const PART_CASES: readonly Part[] = [
       y.holders.work[r] = 100;
     },
   },
+  { bit: 4194304, name: "goods", kind: "study", version: F.GOODS_STUDIED, set: (y, _, r) => (y.holders.goods[r] = 1) },
 ];
 
 /**
@@ -799,6 +810,7 @@ export function cases(seen: Seen): void {
   watch(seen, machine, "front-inputs");
   watch(seen, landingYard(), "landing");
   watch(seen, spannedYard(), "spanned");
+  watch(seen, goodsYard(), "goods");
   for (const part of PART_CASES) {
     const { y, read } = partYard(part);
     watch(seen, y, `part-${part.name}`, read);

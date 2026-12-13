@@ -69,6 +69,8 @@ export interface Setters {
   readonly in?: (k: Kit, y: Yard, i: number, way: number, on: boolean) => void;
   /** A splitter's shares, packed (`shares.ts`), or none to send its things in turn (`shares`). Says why not, or nothing. */
   readonly shares?: (k: Kit, y: Yard, i: number, packed: number | null) => string | null;
+  /** A Study's switch: on, it takes any goods toward research, not folios alone (`studyGoods`). */
+  readonly goods?: (k: Kit, y: Yard, i: number, on: boolean) => void;
   /** One side of a tunnel mouth opened or shut for intake (`mouth`). Says why not, or nothing. */
   readonly mouth?: (k: Kit, y: Yard, i: number, dir: Dir, open: boolean) => string | null;
 }

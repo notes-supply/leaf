@@ -62,6 +62,7 @@ export {
   LANDING,
   SPANNED,
   PRINT_BOXES,
+  GOODS_STUDIED,
   QUEUED,
   SHARES_KEPT,
   TOWN_BUILT,
@@ -260,6 +261,7 @@ export {
 } from "./wire.ts";
 export { KIND_DEFS, type KindRules, RULES } from "./kinds/list.ts";
 export { wayNames } from "./kinds/ports.ts";
+export { studyHolds } from "./kinds/study.ts";
 export { byteOfSize, crateHolds, sizeOfByte } from "./kinds/cratesize.ts";
 export {
   cornerOf,

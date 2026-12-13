@@ -548,6 +548,39 @@ export const GOALS: readonly GoalInfo[] = [
 ];
 export const ALL_GOALS = all(GOALS.length, isGoal);
 export const isNode = (g: Goal): boolean => g < NODE_COUNT;
+
+/**
+ * Research is paid in worth (13-12, the lead): a piece of research asks what its folios come to (`ASK`), and a Study
+ * takes any good toward it at that good's worth (`ItemInfo.worth`, what an order pays for one): a load at what it holds,
+ * nothing for a thing the town does not buy. Kept in tenths of worth, so that a tenth's worth of deadfall adds up exact.
+ */
+export const RESEARCH_WORTH: readonly number[] = Array.from({ length: ITEM_COUNT }, (_, n) => {
+  const info = ITEM_INFO[n];
+  if (!isItem(n) || info === undefined || info.unsold === true) return 0;
+  const load = loadHolds(n);
+  const each = load === null ? info.worth : load.n * (ITEM_INFO[load.thing]?.worth ?? 0);
+  return Math.round(each * 10);
+});
+/** What a piece of research asks, in tenths of worth: what its folios come to (`RESEARCH_WORTH`); 0 for a node. */
+export const ASK: readonly number[] = GOALS.map((info) =>
+  info.kind !== "research" ? 0 : ALL_ITEMS.reduce((sum, n) => sum + (info.want[n] ?? 0) * (RESEARCH_WORTH[n] ?? 0), 0),
+);
+/** 1 for each goal that is a piece of research, paid in worth (`ASK`). */
+const RESEARCH_GOAL = Uint8Array.from(GOALS, (info) => (info.kind === "research" ? 1 : 0));
+/** Whether a goal is a piece of research, paid in worth (`ASK`). */
+export function isResearch(g: Goal): boolean {
+  return RESEARCH_GOAL[g] === 1;
+}
+/** The worth a piece of research has been given, in tenths: what it was given of each thing at that thing's worth. */
+export function givenWorth(got: Float64Array | null | undefined): number {
+  if (!got) return 0;
+  let sum = 0;
+  for (let n = 0; n < got.length; n++) {
+    const c = got[n] ?? 0;
+    if (c > 0) sum += c * (RESEARCH_WORTH[n] ?? 0);
+  }
+  return sum;
+}
 const LESSONS = ALL_GOALS.filter((g) => GOALS[g]?.kind === "lesson");
 /** The lessons and the commission of each tier: those that open the next. */
 const CLOSERS = ALL_GOALS.reduce<Goal[][]>((by, g) => {

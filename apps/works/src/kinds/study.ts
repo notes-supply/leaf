@@ -1,7 +1,11 @@
-/** The Study on the page: its lamp out where power does not reach; lit, its book shut until there is a folio to read, and a page turned for each. */
+/**
+ * The Study on the page: its lamp out where power does not reach; lit, its book open while research is studied. Its
+ * card's switch turns on taking any goods toward research, not folios alone (off on every Study till pressed).
+ */
 import { makes, WORK } from "@sequoia-leaf/factory";
 import { CREAM, GOLD, PAPER } from "@sequoia-leaf/kit/palette.ts";
 import { perMinute } from "@sequoia-leaf/kit/say.ts";
+import { sfx } from "@sequoia-leaf/kit/sound.ts";
 import { must } from "@sequoia-leaf/kit/util.ts";
 
 import { lookOf } from "../art/machines.ts";
@@ -24,6 +28,18 @@ export const study: KindPage = {
   dock: 8,
   pace: (k, grade, clock = 1) => ({ label: "Takes in", value: perMinute(makes(k, grade, null) * clock) }),
   standing: {
-    more: (_art, p, hands) => (p.research ? [{ label: "Research", on: () => hands.panel("research") }] : []),
+    more: (_art, p, hands) => [
+      {
+        label: p.goods ? "Folios only" : "Takes goods",
+        hint: p.goods ? "Folios only" : "Takes goods",
+        about:
+          "Takes goods: any goods belted in count toward research at their worth. Folios only: it takes folios alone.",
+        on: () => {
+          hands.act({ do: "studyGoods", x: p.x, y: p.y, on: !p.goods });
+          sfx.clack();
+        },
+      },
+      ...(p.research ? [{ label: "Research", on: () => hands.panel("research") }] : []),
+    ],
   },
 };

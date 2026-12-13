@@ -650,11 +650,12 @@ describe("research", () => {
     // Something could be studied: the bar is there, and says nothing is.
     expect(stripPrint()).toEqual({ hidden: false, goal: null, have: 0, of: 0 });
     study(y, goal("workshop"));
-    expect(stripPrint()).toEqual({ hidden: false, goal: goal("workshop"), have: 0, of: 225 });
+    // How far in worth: 225 timber folios at 3 each.
+    expect(stripPrint()).toEqual({ hidden: false, goal: goal("workshop"), have: 0, of: 675 });
     const got = y.got[goal("workshop")];
     if (!got) throw new Error("nothing is being studied");
     got[item("timber")] = 30;
-    expect(stripPrint()).toMatchObject({ have: 30, of: 225 });
+    expect(stripPrint()).toMatchObject({ have: 90, of: 675 });
     S.visiting = { id: "q", name: "Somebody" };
     expect(stripPrint().hidden).toBe(true);
     S.visiting = null;

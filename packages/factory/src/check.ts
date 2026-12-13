@@ -34,7 +34,7 @@ import { yardAt } from "./outposts.ts";
 import { waysOn } from "./pieces.ts";
 import { RETIRED_RESEARCH } from "./retired.ts";
 import { mixRoutes } from "./routes.ts";
-import { BLUEPRINTS_BEFORE, HALF_POWER, ITEM_COUNT, NODE_COUNT, NONE, SPAN_MOST } from "./tables.ts";
+import { BLUEPRINTS_BEFORE, HALF_POWER, ITEM_COUNT, NODE_COUNT, NONE, SPAN_MOST, STUDY } from "./tables.ts";
 import { type Counts, holderOf, type Holders, PIECE_PARTS, tunnelOf, type Tunnels, type Yard } from "./yard.ts";
 
 /** The kinds a kind's first four bits name: what every yard's check was taken over before kinds went past them. */
@@ -420,6 +420,8 @@ function mixPieces(y: Yard, mix: (v: number) => void): void {
       mix(0x90000 | s.packed);
       mix(s.dealt);
     }
+    // A Study that takes any goods, only where its switch is on, so a yard with none checks as before.
+    if (k === STUDY && y.holders.goods[holderOf(y, i)] === 1) mix(0xa0001);
     // A box's design and what it has made waiting, only where one stands, so a yard with none checks as before.
     const b = y.boxes.size === 0 ? undefined : y.boxes.get(i);
     if (b !== undefined) {

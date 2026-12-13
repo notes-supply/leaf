@@ -329,6 +329,7 @@ function standingPrint(i: number, k: Kind): StandingPrint {
     raise: raise === null ? null : { to: grade + 1, cost: raise, enough: coins() >= raise },
     open: r < 0 || h.open[r] === 1,
     frontInputs: FRONT_INPUTS[k] ? w.ins[i] === 1 : null,
+    goods: r >= 0 && h.goods[r] === 1,
     tier: tierOpen() ? w.open.tier : null,
     yardTier: w.open.tier,
     hints: buttonHints(k),

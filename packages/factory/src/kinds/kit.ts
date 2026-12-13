@@ -31,6 +31,9 @@ export interface Kit {
   readonly RECIPE: typeof Tables.RECIPE;
   readonly GOALS: typeof Tables.GOALS;
   readonly FOLIOS: typeof Tables.FOLIOS;
+  readonly RESEARCH_WORTH: typeof Tables.RESEARCH_WORTH;
+  readonly ASK: typeof Tables.ASK;
+  readonly givenWorth: typeof Tables.givenWorth;
   readonly DEADFALL: typeof Tables.DEADFALL;
   readonly PACE: typeof Tables.PACE;
   readonly ACROSS: typeof Tables.ACROSS;
@@ -159,6 +162,7 @@ export interface Kit {
   // What reaches the depot and the research; power.
   readonly deliver: typeof Orders.deliver;
   readonly giveGoal: typeof Orders.giveGoal;
+  readonly giveResearch: typeof Orders.giveResearch;
   readonly giveClearing: typeof Orders.giveClearing;
   readonly litOf: typeof Power.litOf;
   readonly litAt: typeof Power.litAt;

@@ -155,6 +155,19 @@ describe("what a visitor is told", () => {
                 },
               ]
             : [];
+        // And a Study's switch turned, and back twenty batches on.
+        const studyAt = batch % 20 === 13 ? y.kind.indexOf(F.STUDY) : -1;
+        const studied =
+          studyAt >= 0
+            ? [
+                {
+                  do: "studyGoods",
+                  x: studyAt % y.land.w,
+                  y: Math.floor(studyAt / y.land.w),
+                  on: y.holders.goods[F.holderOf(y, studyAt)] !== 1,
+                },
+              ]
+            : [];
         const ready = batch % 20 === 5 && F.clearingReady(y) ? y.clearing : null;
         const handed = ready ? [{ do: "handClearing", plot: F.plotName(F.LAND, ready.plot), start: ready.start }] : [];
         // The board set a tier back, and forward again twenty batches on.
@@ -282,6 +295,7 @@ describe("what a visitor is told", () => {
             ...backed,
             ...allBut,
             ...sized,
+            ...studied,
             ...cleared,
             ...shared,
             ...linedUp,

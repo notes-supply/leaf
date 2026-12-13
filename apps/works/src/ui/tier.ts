@@ -41,7 +41,7 @@ import {
 } from "./goal.ts";
 import { feed } from "./notes.ts";
 import { button, shows } from "./parts.ts";
-import { type Studied, studiedNow, studiedWants } from "./research.ts";
+import { type Studied, studiedNow, studiedWants, studiedWorth } from "./research.ts";
 import { firstToStudy, given, lockOf, needsOf, nextWords, nodesOpen, researchOf } from "./standing.ts";
 
 /** What the screen asks of the rest of the page. */
@@ -177,7 +177,8 @@ function researchPart(r: TierResearch, keep: (made: Listed[]) => Listed[]): HTML
   const label = el("div", "k-label", {}, "Research", el("span", "k-faint", { text: `${r.known} of ${r.all} known` }));
   const all = button("wood sm all-research", ["All research"], () => tierHooks.research());
   const { studied, ready: first } = r;
-  if (studied) return [label, researchCard(studied.goal, null, keep(some(studiedWants(studied)))), all];
+  if (studied)
+    return [label, researchCard(studied.goal, null, keep(some(studiedWants(studied), studiedWorth(studied)))), all];
   if (r.known === r.all) return [label, all];
   const idle = el("div", "k-dim research-idle", { text: "Nothing is being studied." });
   const begin = first ? [researchCard(first.goal, beginButton(first.goal, first.begin), [])] : [];

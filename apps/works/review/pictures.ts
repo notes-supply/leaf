@@ -17,7 +17,7 @@ type Size = readonly [number, number, number];
 type Page = "clock" | "shares" | "tour" | "works";
 interface Scene {
   readonly page: Page;
-  readonly stage?: "bench" | "depot" | "mid" | "input" | "hall" | "orders" | "free" | "holding";
+  readonly stage?: "bench" | "depot" | "mid" | "input" | "hall" | "orders" | "study" | "free" | "holding";
   readonly open: (phone: boolean, site: number) => string;
   readonly visible: string;
 }
@@ -96,6 +96,13 @@ const scenes: Record<string, Scene> = {
     visible: ".c-dock, .here-card",
   },
   outpost: { page: "works", stage: "holding", open: (_, site) => `worksSeeSite(${site})`, visible: ".c-dock" },
+  // Opened by its own key, as a player does (L).
+  research: {
+    page: "works",
+    stage: "study",
+    open: () => `dispatchEvent(new KeyboardEvent("keydown", { code: "KeyL", key: "l", bubbles: true }))`,
+    visible: ".k-card.lit.goal",
+  },
 };
 
 const repo = resolve(import.meta.dir, "../../..");
