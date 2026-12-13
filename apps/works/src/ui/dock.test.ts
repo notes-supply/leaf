@@ -24,6 +24,7 @@ import {
   reopen,
   SPLITTER,
   TUNNEL,
+  UNPACKER,
   within,
 } from "@sequoia-leaf/factory";
 import { pressedTwice } from "@sequoia-leaf/kit/dom.ts";
@@ -134,9 +135,9 @@ test("a tool unlocked later goes after the others: none moves but to let the fou
   const swapped = all.map((g) => (one.includes(g) ? (one[one.length - 1 - one.indexOf(g)] ?? g) : g));
   expect(swapped).not.toEqual(all);
   for (const order of [all, swapped]) {
-    // In the end, every kind the page draws but the cart dock, which comes with an outpost, not a goal.
+    // In the end, every kind the page draws but the cart dock and the unpacker, which come with an outpost, not a goal.
     expect(docked(order).toSorted((a, b) => a - b)).toEqual(
-      DRAWN.filter((k) => k !== CARTDOCK).toSorted((a, b) => a - b),
+      DRAWN.filter((k) => k !== CARTDOCK && k !== UNPACKER).toSorted((a, b) => a - b),
     );
     for (let n = 0; n < order.length; n++) {
       const before = docked(order.slice(0, n));

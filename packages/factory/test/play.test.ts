@@ -87,8 +87,8 @@ describe("random play", () => {
     const keys = [
       ...Object.keys(F.REFUSED),
       "collect",
-      // Not a piece set down with its yard, never built (the depot, an outpost's house), nor a route's docks, open only with an outpost.
-      ...F.KINDS.filter((k) => F.FIXED[F.kind(k)] !== 1 && k !== "loading" && k !== "cartdock").map(
+      // Not a piece set down with its yard, never built (the depot, an outpost's house), nor a route's docks and the unpacker, open only with an outpost.
+      ...F.KINDS.filter((k) => F.FIXED[F.kind(k)] !== 1 && k !== "loading" && k !== "cartdock" && k !== "unpacker").map(
         (k) => `piece ${k}`,
       ),
     ];

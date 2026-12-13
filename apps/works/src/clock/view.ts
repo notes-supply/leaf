@@ -23,6 +23,7 @@ import {
   GATHERING,
   givesAt,
   holderOf,
+  loadHolds,
   locked,
   NONE,
   POWER,
@@ -74,6 +75,16 @@ const ratesOf = (label: string, of: Counts): Rate[] =>
     perMinute: fraction(of[n] ?? 0),
   }));
 
+/** What loads a minute hold, in things a minute (`ItemInfo.holds`): a gatherer on a seam's things. */
+function inside(of: Counts): Counts {
+  const things = counts();
+  for (const n of ALL_ITEMS) {
+    const holds = loadHolds(n);
+    if (holds !== null) things[holds.thing] = (things[holds.thing] ?? 0) + (of[n] ?? 0) * holds.n;
+  }
+  return things;
+}
+
 /** The piece on its own tile `i`, as the section counts it, with what is counted of its last minute. */
 function clocked(y: Yard, i: number, counted: Counted): Clocked {
   const k = y.kind[i] ?? NONE;
@@ -83,7 +94,11 @@ function clocked(y: Yard, i: number, counted: Counted): Clocked {
   const base = drawnAt(k, y.grade[i] ?? 0);
   return {
     clock: percentAt(y, i),
-    rates: [...ratesOf(burns ? "Burns" : "Takes", needed), ...ratesOf(k === GATHERING ? "Gathers" : "Makes", made)],
+    rates: [
+      ...ratesOf(burns ? "Burns" : "Takes", needed),
+      ...ratesOf(k === GATHERING ? "Gathers" : "Makes", made),
+      ...ratesOf("Inside", inside(made)),
+    ],
     draws: base > 0 ? (c) => drawAt(base, c) / POWER : null,
     gives: burns ? (c) => givesAt(burns.gives, c) / POWER : null,
     worked: counted.worked,

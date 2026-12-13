@@ -51,6 +51,7 @@ import {
   type Open,
   openOf,
   partsOf,
+  paysAt,
   type Plot,
   ready,
   type Recipe,
@@ -87,7 +88,7 @@ export const ORDER_TOLD = 600;
 /** Whether an order counts at a tick: the depot gives to it, and the check mixes it in. */
 export const counting = (order: Standing, tick: number): boolean => tick >= order.starts;
 const WORTH = ITEM_INFO.map((i) => i?.worth ?? 0);
-const ARRIVAL_EARLY = ITEM_INFO.map((i) => Math.round((i?.worth ?? 0) * MILLI * DEPOT_SHARE));
+const ARRIVAL_EARLY = paysAt(() => DEPOT_SHARE);
 
 /** What the depot pays on arrival for one of `thing` at `tier`, in thousandths of a Coin (flat 1% in tiers 0..3, step-scaled from tier 4). */
 export const arrivalOf = (thing: number, tier: number): number =>

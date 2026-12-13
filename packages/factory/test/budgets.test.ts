@@ -45,11 +45,13 @@ const kindOf = (m: string): string => m.split(": ").slice(0, 2).join(": ");
  * 530.3 KB, against 507.9 KB before it. It holds the yard to what tier 9's things cost, with room for
  * about ten more things (2.8 KB each), so tier 10's handful fits without raising it again. Tier 10's
  * one thing, the steel hull, measured 533.1 KB, against 530.3 KB before it: the pin stands.
+ * 650 KB since seams: 99 things, not 69, the loads (`SEAMS`), each a count on every holder's row,
+ * measured at 632.1 KB, against 548.1 KB before them.
  */
-const HELD_MOST = 560 * 1024;
+const HELD_MOST = 650 * 1024;
 
 describe("memory", () => {
-  test("a yard of about 6,000 pieces, as built, holds under 560 KB: every array it reaches but its land", () => {
+  test("a yard of about 6,000 pieces, as built, holds under 650 KB: every array it reaches but its land", () => {
     const y = remade(land.w, land.h);
     saveBlueprints(y);
     expect(F.bytesHeld(y)).toBeLessThan(HELD_MOST);
@@ -77,7 +79,7 @@ describe("memory", () => {
   // stored text (103 of it in 4 MiB) are about 521 MB at worst, against 476 MB.
   // Tier 10's one thing, the steel hull: 2,853 KB, against 2,821 KB, under the same pin; its text the same 39.4 KB,
   // a copy decoded 5.06 MB against 5.01 MB measured beside it on main, so Leaf's 103 copies about 521 MB at worst.
-  test("at worst, a yard of nothing but crates, as many as the guild's land holds with every plot of it owned, holds under 3 MB", () => {
+  test("at worst, a yard of nothing but crates, as many as the guild's land holds with every plot of it owned, holds under 4 MB", () => {
     const y = F.create({ tier: 4, seed: 1 });
     const guild = y.land;
     for (const p of guild.plots) if (!y.plots.includes(p.plot)) y.plots.push(p.plot);
@@ -91,7 +93,8 @@ describe("memory", () => {
     F.rewire(y);
     expect(y.kind.filter((k) => k === F.CRATE).length).toBe(room);
     expect(room).toBeGreaterThan(14_000);
-    expect(F.bytesHeld(y)).toBeLessThan(3 * 1024 * 1024);
+    // 4 MB since seams: 30 more things a row, measured 3.86 MB against 2.95 MB before them.
+    expect(F.bytesHeld(y)).toBeLessThan(4 * 1024 * 1024);
     console.log(`held, ${room} crates: ${kb(F.bytesHeld(y))}`);
   }, 60_000);
 });

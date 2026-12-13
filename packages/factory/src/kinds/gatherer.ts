@@ -1,7 +1,8 @@
 import type { KeptPiece } from "../cells.ts";
 /**
  * The gatherer: stands on a deposit and gathers its thing, one every 15 ticks at grade 1, or as long as
- * the thing's own time says (`ItemInfo.gather`: a star crystal 1,500), and hands it ahead.
+ * the thing's own time says (`ItemInfo.gather`: a star crystal 1,500), and hands it ahead. On a seam
+ * (`Land.rich`) each thing it finishes is a load of that many, at the same pace (`gatheredAt`).
  */
 import { TICKS } from "../content/machines.ts";
 import type { Item } from "../tables.ts";
@@ -25,11 +26,10 @@ function work(k: Kit, y: Yard, i: number, r: number, speed: number): boolean {
   // Most things take a gatherer's own time, which is the least any takes: what lies under it is read
   // only once that is reached.
   if ((h.work[r] ?? 0) < WORK) return true;
-  const n = y.land.deposit[i] ?? k.NONE;
-  const need = k.GATHER_WORK[n] ?? WORK;
+  const need = workFor(k, y, i);
   if ((h.work[r] ?? 0) >= need) {
     h.work[r] = (h.work[r] ?? 0) - need;
-    h.out[r] = n;
+    h.out[r] = k.gatheredAt(y.land, i);
   }
   return true;
 }
@@ -54,21 +54,21 @@ function words(k: Kit, y: Yard, i: number, state: string): Words {
   if (state === "unpowered") return { line: NO_POWER };
   const out = asItem(k, y.holders.out[k.holderOf(y, i)] ?? k.NONE);
   if (out !== null) return outWords(k, y, i, state, out);
-  const what = asItem(k, y.land.deposit[i] ?? k.NONE);
+  const what = asItem(k, k.gatheredAt(y.land, i));
   if (what === null) return { line: `Gathering nothing${slow(k, y)}.` };
   return { line: `Gathering ${many(k, what)}${slowly(k, y, i, what)}${slow(k, y)}.` };
 }
 
-/** What it adds a minute: its deposit's thing, made. */
+/** What it adds a minute: its deposit's thing, or its loads on a seam, made. */
 function flow(k: Kit, y: Yard, i: number, made: Counts): void {
-  const n = y.land.deposit[i] ?? k.NONE;
+  const n = k.gatheredAt(y.land, i);
   if (k.isItem(n)) made[n] = (made[n] ?? 0) + rateOf(k, y, i, null).effective;
 }
 
-/** A kept gatherer: holding nothing, its thing out only if it is from the ground, and its work below a thing's. */
+/** A kept gatherer: holding nothing, its thing out only if it is from the ground or a load of it, and its work below a thing's. */
 function onto(k: Kit, y: Yard, i: number, r: number, o: KeptPiece): void {
   stockOnto(k, y, i, r, o, 1e6);
-  if (o.out !== undefined && k.isItem(o.out) && k.isRaw(o.out)) y.holders.out[r] = o.out;
+  if (o.out !== undefined && k.isItem(o.out) && (k.isRaw(o.out) || k.isLoad(o.out))) y.holders.out[r] = o.out;
   workOnto(k, y, r, o, workFor(k, y, i));
 }
 

@@ -181,3 +181,17 @@ test("every rate the rules give is read back as the very fraction it is", () => 
   expect(fraction(0)).toEqual(ratio(0));
   expect(fraction(37.5)).toEqual(ratio(75, 2));
 });
+
+test("a gatherer on a seam: its loads a minute, and inside them what they hold a minute", () => {
+  const y = clockYard();
+  clocking(y, {});
+  const g = tile(y, AT.gatherer);
+  const rich = new Uint8Array(y.land.w * y.land.h).fill(1);
+  rich[g] = 20;
+  Object.assign(y, { land: { ...y.land, rich } });
+  F.changed(y);
+  const load = F.seamLoad(F.item("deadfall"), 20);
+  if (load === null) throw new Error("no load of 20 deadfall");
+  const said = viewOf(y, [g]).pieces[0]?.rates.map((r) => `${r.label} ${r.ref} ${shown(r.perMinute)}`);
+  expect(said).toEqual([`Gathers ${itemRef(load)} 40`, `Inside ${itemRef(F.item("deadfall"))} 800`]);
+});

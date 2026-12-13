@@ -178,7 +178,7 @@ describe("tier 9's tables", () => {
   test("the air works and the blast furnace are kinds 24 and 25, and after them only the scrap smelter and what outposts bring; two tiles by two and three by three", () => {
     expect([F.KINDS.slice(24, 26), F.KINDS.slice(26)]).toEqual([
       ["airworks", "furnace"],
-      ["smelter", "house", "loading", "cartdock"],
+      ["smelter", "house", "loading", "cartdock", "unpacker"],
     ]);
     expect([F.sizeOf(AIRWORKS, 0), F.sizeOf(FURNACE, 0)]).toEqual([
       [2, 2],
@@ -191,7 +191,9 @@ describe("tier 9's tables", () => {
   });
 
   test("its eight things are at the end of the list, but for tier 10's steel hull, within the depths a thing may have", () => {
-    expect([F.ITEMS.slice(-9, -1), F.ITEMS.slice(-1)]).toEqual([[...NINE], ["steelhull"]]);
+    // Before the loads, one for each thing from the ground and seam size (`SEAMS`).
+    const things = F.ITEMS.slice(0, F.ITEMS.length - F.GROUND.length * F.SEAM_SIZES.length);
+    expect([things.slice(-9, -1), things.slice(-1)]).toEqual([[...NINE], ["steelhull"]]);
     expect(NINE.map((n) => F.ITEM_INFO[F.item(n)]?.step)).toEqual([0, 1, 2, 2, 3, 3, 4, 4]);
     expect(F.ITEM_COUNT).toBeLessThan(F.NONE);
     // Oxygen is worth nothing, but the town takes it (not `unsold`), and the board never asks for it.

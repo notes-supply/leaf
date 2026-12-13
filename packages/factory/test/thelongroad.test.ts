@@ -110,7 +110,8 @@ describe("tier 10's tables", () => {
   });
 
   test("the steel hull is the one new thing, at the end of the list: a bench bolts 1 hull section to 1 girder in 40 ticks, as long as a workshop takes over a hull", () => {
-    expect(F.ITEMS.at(-1)).toBe("steelhull");
+    // Last but for the loads, one for each thing from the ground and seam size (`SEAMS`).
+    expect(F.ITEMS.at(-1 - F.GROUND.length * F.SEAM_SIZES.length)).toBe("steelhull");
     expect(F.ITEM_COUNT).toBeLessThan(F.NONE);
     const r = F.RECIPE[STEEL_HULL];
     if (!r) throw new Error("no recipe for steel hulls");

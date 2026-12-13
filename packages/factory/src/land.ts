@@ -10,7 +10,7 @@
  */
 import type { Wants } from "./content/items.ts";
 import { PLOT_H, PLOT_W, type PlotInfo, PLOTS, RISE } from "./content/plots.ts";
-import { countsOf, isPlot, itemNamed, NONE, type Plot, type Tile } from "./tables.ts";
+import { countsOf, isPlot, itemNamed, NONE, type Plot, seamLoad, type Tile } from "./tables.ts";
 
 /** A plot as it lies on a land: its number, its name, its price and what opens it, its tiles and the box round them. */
 export interface Plotted {
@@ -48,6 +48,11 @@ export interface Land {
   readonly h: number;
   /** What a gatherer would gather at each tile, or `NONE`. */
   readonly deposit: Uint8Array;
+  /**
+   * How rich each tile's deposit is: 1, or on a seam its size (`SEAMS`), each thing a gatherer there
+   * finishes a load of that many (`gatheredAt`). Absent, every tile's is 1: every land kept or made so far.
+   */
+  readonly rich?: Uint8Array;
   /** 1 where the stream runs. Nothing is built on it. */
   readonly water: Uint8Array;
   /**
@@ -117,6 +122,8 @@ export interface LandParts {
   readonly w: number;
   readonly h: number;
   readonly deposit: Uint8Array;
+  /** How rich each tile's deposit is (`Land.rich`); absent, 1 everywhere. */
+  readonly rich?: Uint8Array;
   readonly water: Uint8Array;
   readonly ford?: Uint8Array;
   readonly trunk: Uint8Array;
@@ -128,6 +135,19 @@ export interface LandParts {
    * yard built sets it so nothing of it moves (`packages/country`).
    */
   readonly origin?: readonly [number, number];
+}
+
+/** How rich the deposit on a tile is (`Land.rich`): 1 on a land that says none. */
+export const richness = (land: Land, i: number): number => (land.rich === undefined ? 1 : land.rich[i] || 1);
+
+/**
+ * What a gatherer on a tile finishes: what lies under it, or on a seam a load of that many of it
+ * (`seamLoad`). A richness that is no seam's size gathers as an ordinary deposit.
+ */
+export function gatheredAt(land: Land, i: number): number {
+  const n = land.deposit[i] ?? NONE;
+  const r = richness(land, i);
+  return r === 1 ? n : (seamLoad(n, r) ?? n);
 }
 
 /** The most tiles a land may be across or down: no land is made larger, and no kept yard says one is. */
@@ -155,6 +175,7 @@ export function landOf(parts: LandParts): Land {
     w,
     h,
     deposit: parts.deposit,
+    ...(parts.rich === undefined ? {} : { rich: parts.rich }),
     water: parts.water,
     ford: parts.ford ?? new Uint8Array(w * h),
     ...redwoods(w, h, trunk, plot),

@@ -98,7 +98,7 @@ describe("tier 8's tables", () => {
     // An outpost's house, set down with its outpost, never built; and the docks of a route.
     expect([F.KINDS.slice(22, 24), F.KINDS.slice(24)]).toEqual([
       ["charger", "launchpad"],
-      ["airworks", "furnace", "smelter", "house", "loading", "cartdock"],
+      ["airworks", "furnace", "smelter", "house", "loading", "cartdock", "unpacker"],
     ]);
     expect([F.sizeOf(CHARGER, 0), F.sizeOf(PAD, 0)]).toEqual([
       [2, 2],
