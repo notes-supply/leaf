@@ -507,6 +507,30 @@ const seamsPlan =
     shot("plot-for-sale"),
   ];
 
+/**
+ * Tester holding an outpost: a crate built at home with the mouse (its slot, then a free tile), when Undo's button names
+ * what it would undo; then the outpost's Build here pressed, when it names that and where.
+ */
+const undoPlan =
+  (outpost: Site): Plan =>
+  (_w, shot) => [
+    does("JSON.stringify((window.__ft = worksFreeTiles(1)))"),
+    ["tapAt", slot("Crate")],
+    wait(600),
+    ["tapAt", "worksYardTileAt(window.__ft[0].x, window.__ft[0].y)"],
+    wait(1_500),
+    ["tapAt", slot("Crate")],
+    wait(800),
+    shot("undo-home"),
+    does(`worksSeeSite(${outpost.id})`),
+    wait(3_000),
+    ["hoverAt", buttonAt("Build here")],
+    wait(400),
+    ["tapAt", buttonAt("Build here")],
+    wait(7_000),
+    shot("undo-outpost"),
+  ];
+
 const steps = (plan: Plan, w: number, h: number, ratio: number): Step[] => [
   ["size", w, h, ratio],
   [
@@ -703,6 +727,14 @@ if (stagings.has("switch")) {
     },
   );
 }
+if (stagings.has("undo"))
+  await shoot(site, "undo", undoPlan(held), async (base) => {
+    await stage(base, "works", [{ text: TESTER }]);
+    await takeHome(base);
+    await stage(base, "town", [{ coins: 1_000_000 }]);
+    const said = await stage(base, "world", [{ outpost: held.id, price: FIRST }]);
+    if (!isRecord(said) || said.is !== "done") throw new Error(`no outpost taken: ${JSON.stringify(said)}`);
+  });
 if (stagings.has("signed"))
   await shoot(site, "signed", signedPlan(held), async (base) => {
     await stage(base, "works", [{ text: TESTER }]);

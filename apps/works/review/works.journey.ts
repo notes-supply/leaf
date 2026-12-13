@@ -59,7 +59,7 @@ async function belt(j: Journey): Promise<void> {
   const x = Math.round(960 - size * 3);
   await j.press("Belt");
   await j.input("tap", x, 520);
-  await j.until("piece placed", button("Undo"));
+  await j.until("piece placed", button("Undo: Belt"));
   await j.input("key", "Escape");
   await j.input("tap", x, 520);
   const remove = button("Remove", "button:not(.k-slot)");
