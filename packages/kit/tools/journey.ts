@@ -1,5 +1,7 @@
 /** Trusted input in a top-level page or its full-screen, same-origin game frame. */
 /* oxlint-disable no-await-in-loop -- each input depends on what the last one did */
+import { CONTROLS } from "../src/keys.ts";
+
 export type Input =
   | ["tap", number, number, number?]
   | ["move" | "down" | "up" | "size" | "phone", number, number]
@@ -21,12 +23,62 @@ export const centre = (element: string) => `(() => {
   return b.contains(document.elementFromPoint(x,y)) ? {x,y} : null;
 })()`;
 
+// Run in the browser. The driver moves the pointer before pressing, so record the actual
+// press in capture, after hover and before the game can close or redraw the card.
+function arm(controls: string): void {
+  const top: Window & { repeatPress?: () => { x: number; y: number; swap: string } | null } = window;
+  const target = (el: Element | null) => {
+    const b = el?.closest<HTMLElement>(controls);
+    if (!b || b.closest(':disabled,[inert],[aria-disabled="true"]')) return null;
+    const name = (b.getAttribute("aria-label") || b.innerText || b.title || b.id).trim().replace(/\s+/g, " ");
+    const what = b.dataset.toggle ?? b.dataset.ref ?? b.dataset.tool ?? b.dataset.book ?? b.getAttribute("href") ?? "";
+    return { b, name, what };
+  };
+  const listen = new AbortController();
+  delete top.repeatPress;
+  for (const doc of [document, document.querySelector<HTMLIFrameElement>("iframe.door-frame")?.contentDocument]) {
+    const view = doc?.defaultView;
+    if (!doc || !view) continue;
+    doc.addEventListener(
+      "pointerdown",
+      (e) => {
+        if (!e.isTrusted) return;
+        listen.abort();
+        const { clientX: x, clientY: y } = e;
+        const before = target(e.target instanceof view.Element ? e.target : null);
+        top.repeatPress = () => {
+          const hit = document.elementFromPoint(x, y);
+          const after = target(
+            hit instanceof HTMLIFrameElement ? (hit.contentDocument?.elementFromPoint(x, y) ?? null) : hit,
+          );
+          if (!after) return null;
+          // A rebuilt toggle must still act on the same thing on the same card.
+          if (
+            before &&
+            before.what === after.what &&
+            (before.b === after.b ||
+              (before.b.dataset.toggle && after.b.dataset.toggle) ||
+              (before.name === after.name && (before.name || before.what)))
+          )
+            return null;
+          const from = before?.name || before?.what || before?.b.tagName || "the view";
+          return { x, y, swap: `${from} → ${after.name || after.what || after.b.tagName}` };
+        };
+      },
+      { capture: true, signal: listen.signal },
+    );
+  }
+}
+
 export class Journey {
   inside = false;
   private title = "open";
   private actions = 0;
   private started = Date.now();
   private readonly failures: string[] = [];
+
+  private pressed = 0;
+  private down?: { x: number; y: number };
 
   private readonly evaluate: (expr: string) => Promise<unknown>;
   private readonly run: (step: Input) => Promise<void>;
@@ -80,13 +132,51 @@ export class Journey {
   }
 
   async point(expression: string): Promise<{ x: number; y: number }> {
+    // A canvas can resize while the previous action settles. Aim afterwards.
+    await this.settle();
     const p = await this.read(expression);
     if (!record(p) || typeof p.x !== "number" || typeof p.y !== "number") throw Error(`${this.title}: no target`);
     return { x: Math.round(p.x), y: Math.round(p.y) };
   }
 
+  // Let the row's own waits cover animations and server replies. Check before the next
+  // input moves the pointer, and at the end of the row even if it ends in a press.
+  private async settle(): Promise<void> {
+    if (!this.pressed) return;
+    const left = this.pressed + 280 - Date.now();
+    this.pressed = 0;
+    if (left > 0) await Bun.sleep(left);
+    const changed = await this.bounded(
+      this.evaluate(
+        `new Promise(ok => requestAnimationFrame(() => requestAnimationFrame(() => {
+          ok(window.repeatPress ? window.repeatPress() : "missed pointerdown");
+          delete window.repeatPress;
+        })))`,
+      ),
+    );
+    if (changed === null) return;
+    if (
+      !record(changed) ||
+      typeof changed.swap !== "string" ||
+      typeof changed.x !== "number" ||
+      typeof changed.y !== "number"
+    )
+      throw Error(`${this.title}: missed pointerdown`);
+    const key = `${this.title} | ${changed.swap}`;
+    const where = `at ${changed.x},${changed.y}`;
+    console.error("New second press:", key, where);
+    this.fail(`${changed.swap} ${where}`);
+  }
+
   async input(...step: Input): Promise<void> {
     this.check();
+    await this.settle();
+    const [kind, x, y] = step;
+    if (kind === "tap" || kind === "down")
+      await this.bounded(
+        this.evaluate(`(${arm.toString()})(${JSON.stringify(CONTROLS + ", input, textarea, label[for]")})`),
+      );
+    if (kind === "down") this.down = { x, y };
     this.actions++;
     await this.bounded(
       (async () => {
@@ -96,9 +186,11 @@ export class Journey {
       2000,
       `no frame in 2 seconds after ${step[0]}`,
     );
+    if (kind === "tap" || (kind === "up" && this.down?.x === x && this.down.y === y)) this.pressed = Date.now();
   }
 
   async press(label: string, selector = button(label)): Promise<void> {
+    await this.settle();
     const aim = centre(selector);
     await this.until(`reachable ${label}`, aim);
     const p = await this.point(aim);
@@ -118,6 +210,7 @@ export class Journey {
         `${process.env.LEAF_JOURNEY_ENGINE ?? ""} +${((Date.now() - this.started) / 1000).toFixed(1)}s ${title}`,
       );
       await act();
+      await this.settle();
       this.check();
     }
   }

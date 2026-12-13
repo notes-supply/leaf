@@ -27,6 +27,7 @@ export const crate: KindPage = {
     more: (_art, p, hands) => [
       {
         label: p.open ? "Shut it" : "Open it",
+        toggle: "lid",
         hint: p.open ? "Shut" : "Open",
         about: "While shut, it takes items in and lets none out.",
         on: () => {
