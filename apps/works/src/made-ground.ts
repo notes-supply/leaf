@@ -10,6 +10,7 @@ import { makeCanvas } from "@sequoia-leaf/kit/util.ts";
 
 import { TILE } from "./art/belts.ts";
 import type { Ground } from "./art/ground.ts";
+import { groundCache } from "./ground-cache.ts";
 import type { Box, Cleared } from "./ground-source.ts";
 import { type IBox, type Lane, laneMoved } from "./lane.ts";
 import type { Sign } from "./layout.ts";
@@ -57,6 +58,7 @@ export function handsNow(
 
 interface Part extends Box {
   readonly sheet: Sheet;
+  readonly entry: ReturnType<typeof groundCache.keep>;
 }
 
 /** How large a part of the ground made whole is, in art pixels: a view makes the few it shows as they come into it. */
@@ -153,7 +155,7 @@ export class MadeGround implements GroundOnCard {
   #forget(whose: string): void {
     const parts = this.#made.get(whose);
     this.#made.delete(whose);
-    for (const part of parts?.values() ?? []) this.#p.drop(part.sheet);
+    if (parts) for (const part of parts.values()) part.entry.drop();
   }
 
   /** Lays what of the ground lies in `box` and in `view`, at its place in `view`, each part made the first time it is wanted. */
@@ -169,6 +171,7 @@ export class MadeGround implements GroundOnCard {
         const key = `${x},${y}`;
         const part = parts.get(key) ?? this.#make(x, y, b, hands);
         parts.set(key, part);
+        part.entry.touch();
         this.#from(part, box, view);
       }
   }
@@ -193,7 +196,12 @@ export class MadeGround implements GroundOnCard {
     const whose = hands.whose;
     const sheet = this.#p.sheet(box.w, box.h, () => this.#forget(whose));
     sheet.put(c, 0, 0);
-    return { ...box, sheet };
+    const key = keyOf(box);
+    const entry = groundCache.keep(box.w * box.h * 4, () => {
+      this.#made.get(whose)?.delete(key);
+      this.#p.drop(sheet);
+    });
+    return { ...box, sheet, entry };
   }
 
   /** The parts the lane touched since they were made let go, to be made again with it as it is now. */
@@ -204,11 +212,7 @@ export class MadeGround implements GroundOnCard {
     this.#lane = now;
     if (moved === null) return;
     for (const parts of this.#made.values())
-      for (const [key, part] of parts)
-        if (meets(part, moved)) {
-          this.#p.drop(part.sheet);
-          parts.delete(key);
-        }
+      for (const part of parts.values()) if (meets(part, moved)) part.entry.drop();
   }
 
   #partsFor(hands: Hands): Map<string, Part> {

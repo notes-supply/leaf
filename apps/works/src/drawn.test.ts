@@ -20,6 +20,7 @@ import { makeGround } from "./art/ground.ts";
 import { labelIndex } from "./country-behind.ts";
 import { keptList, type Label, type LabelSize } from "./country/card.ts";
 import { drawPlan } from "./far.ts";
+import { groundCache } from "./ground-cache.ts";
 import { layout } from "./layout.ts";
 import { handsOf, MadeGround } from "./made-ground.ts";
 import { FarYards } from "./map/yards.ts";
@@ -104,6 +105,15 @@ test("nearby deposits share a picture, each cut clipped to the view even after a
     expect(p.x + p.w).toBeLessThanOrEqual(30);
   }
   expect(draw(48, 64)).toEqual(full);
+  const bytes = a.c.width * a.c.height * 4;
+  expect(groundCache.bytes).toBe(bytes);
+  groundCache.clear();
+  expect(a.c.width).toBe(0);
+  const returned = draw(48, 64);
+  expect(returned).toHaveLength(2);
+  expect(returned[0]?.c).not.toBe(a.c);
+  expect(groundCache.bytes).toBe(bytes);
+  groundCache.clear();
 });
 
 test("the CPU floor reuses painted sheets across a pan and releases them on drop", () => {
@@ -130,7 +140,13 @@ test("the CPU floor reuses painted sheets across a pan and releases them on drop
   expect(pan(0)).toBe(0);
   expect(pan(768)).toBe(1);
   expect(p.memory.sheets).toBe(4 * part);
+  expect(groundCache.bytes).toBe(4 * part);
+  groundCache.clear();
+  expect(floor.memory.floorSheets).toBe(0);
+  expect(p.memory.sheets).toBe(0);
+  expect(pan(768)).toBe(1);
   floor.drop();
+  expect(groundCache.bytes).toBe(0);
   expect(p.memory.sheets).toBe(0);
   expect(floor.memory.floorSheets).toBe(0);
   expect(painterBytes(p).sheets).toBe(0);

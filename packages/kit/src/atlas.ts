@@ -16,7 +16,9 @@ export class Atlas<Pic extends object> {
   readonly #most: number;
   #shelves: Shelf[] = [];
   #filled = 0;
-  #places = new Map<Pic, Place>();
+  // A slot stays occupied until restart even if the caller releases the picture.
+  #places = new WeakMap<Pic, Place>();
+  #count = 0;
   #turn = 0;
 
   constructor(size: number, most: number) {
@@ -33,7 +35,7 @@ export class Atlas<Pic extends object> {
   }
 
   get count(): number {
-    return this.#places.size;
+    return this.#count;
   }
 
   at(pic: Pic): Place | undefined {
@@ -52,6 +54,7 @@ export class Atlas<Pic extends object> {
     if (!best) return null;
     const place = { x: best.used, y: best.y };
     best.used += w;
+    if (!this.#places.has(pic)) this.#count++;
     this.#places.set(pic, place);
     return place;
   }
@@ -60,14 +63,16 @@ export class Atlas<Pic extends object> {
     this.#size = Math.min(this.#most, this.#size * 2);
     this.#shelves = [];
     this.#filled = 0;
-    this.#places = new Map();
+    this.#places = new WeakMap();
+    this.#count = 0;
     this.#turn++;
   }
 
   empty(): void {
     this.#shelves = [];
     this.#filled = 0;
-    this.#places = new Map();
+    this.#places = new WeakMap();
+    this.#count = 0;
     this.#turn++;
   }
 }

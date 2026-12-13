@@ -12,6 +12,7 @@ import { EARTH, GREEN, SKY, STONE, WATER } from "@sequoia-leaf/kit/palette.ts";
 import { bitmap, type Pen, rgb } from "@sequoia-leaf/kit/pix.ts";
 import { clamp, type Ctx, hash, makeCanvas, type Pt, vnoise } from "@sequoia-leaf/kit/util.ts";
 
+import { groundCache } from "../ground-cache.ts";
 import type { Box, Cleared, YardGround } from "../ground-source.ts";
 import { type Lane, laneTd } from "../lane.ts";
 import { shapes } from "../shapes.ts";
@@ -456,6 +457,7 @@ const CUT = TILE + 2 * PAD;
 const BLOCK = 16;
 
 interface DepositPic {
+  readonly page: ReturnType<typeof groundCache.keep>;
   readonly c: HTMLCanvasElement;
   readonly sx: number;
   readonly sy: number;
@@ -475,12 +477,17 @@ function paintBlock(land: Land, pics: Map<number, DepositPic>, tx: number, ty: n
 
   const cols = Math.ceil(Math.sqrt(tiles.length));
   const { c, g } = makeCanvas(cols * CUT, Math.ceil(tiles.length / cols) * CUT);
+  const indices = tiles.map(({ x, y }) => y * land.w + x);
+  const page = groundCache.keep(c.width * c.height * 4, () => {
+    for (const i of indices) pics.delete(i);
+    c.width = 0;
+  });
   for (const [k, { x, y, kind }] of tiles.entries()) {
     const sx = (k % cols) * CUT;
     const sy = Math.floor(k / cols) * CUT;
     g.setTransform(1, 0, 0, 1, sx + PAD - x * TILE, sy + PAD - y * TILE);
     lie(g, kind, x, y);
-    pics.set(y * land.w + x, { c, sx, sy });
+    pics.set(y * land.w + x, { c, sx, sy, page });
   }
 }
 
@@ -531,6 +538,7 @@ function thingsOn(land: Land, e: Box, ranks: readonly Trunk[], lane: () => Lane 
           pic = lying.get(i);
         }
         if (pic) {
+          pic.page.touch();
           lay(pic.c, tx * TILE - PAD, ty * TILE - PAD, pic.sx, pic.sy, CUT, CUT);
         }
       }
