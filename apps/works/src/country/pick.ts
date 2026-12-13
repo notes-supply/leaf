@@ -357,7 +357,7 @@ export function openPick(ask: PickAsk): boolean {
 }
 
 /** Puts the picker away (Back, Escape, an act done): the view exactly where it was. */
-export function closePick(): void {
+export function closePick(view: "back" | "stay" = "back"): void {
   if (up.ask === null) return;
   up.ask = null;
   up.list?.remove();
@@ -365,7 +365,9 @@ export function closePick(): void {
   document.body.classList.remove("c-pointing", "c-picking");
   const [back, layered] = [up.back, up.layered];
   [up.back, up.layered] = [null, null];
-  back?.();
+  // "stay": the view goes on from here to what the act shows next (a gate taken: its card), never back to the yard
+  // between, whose buttons would stand for a moment where the card's were.
+  if (view === "back") back?.();
   layered?.();
   pickHooks.redraw();
 }

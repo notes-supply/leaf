@@ -472,12 +472,15 @@ function rideToNode(w: World, node: number): void {
   draw();
 }
 
-/** The Map button in the yard's corner, once the country is open round a yard on its site; null till then. */
-const mapButton: { now: HTMLButtonElement | null } = { now: null };
+/**
+ * The corner's way between the yard and the map, once the country is open round a yard on its site; null till then. One
+ * button in one place both ways: Map in the yard, Yard on the map, so a second press only takes you back.
+ */
+const mapButton: { now: HTMLButtonElement | null; words: HTMLElement | null } = { now: null, words: null };
 
 /**
- * Out to the whole country, eased a step at a time about its middle, your home marked on it (`marksOf`); Yard on the
- * map's line brings you back (`toYard`). Nothing where the country is not the page's, or while a home is chosen on it.
+ * Out to the whole country, eased a step at a time about its middle, your home marked on it (`marksOf`); Yard in the
+ * corner, where Map was, brings you back (`toYard`). Nothing where the country is not the page's, or while a home is chosen on it.
  */
 export function toMap(): void {
   const w = on.world;
@@ -489,8 +492,11 @@ export function toMap(): void {
 /** The view steps out past the yard's own steps, or back in: the yard's building put away out there, nothing of it in hand. */
 function stepped(to: View): void {
   on.view = to;
-  // On the map its line says Yard; in the yard, the corner says Map.
-  if (mapButton.now !== null) mapButton.now.hidden = to === "map";
+  // The corner's one button: Map in the yard, Yard on the map, in the same place.
+  if (mapButton.now !== null && mapButton.words !== null) {
+    mapButton.words.textContent = to === "map" ? "Yard" : "Map";
+    mapButton.now.setAttribute("aria-label", to === "map" ? "Yard" : "Map");
+  }
   document.body.classList.toggle("on-map", to === "map");
   if (to === "map") {
     setTool(null);
@@ -876,13 +882,20 @@ export async function openWorldUi(w: World, alone: () => void): Promise<void> {
   life.hold(onTitlesChanged(() => void refresh()));
   // The way out to the whole country, beside Back to town: not while a home is chosen, which is on the map already.
   if (!firstHome.on && !homeless.on) {
-    const map = button("wood map-out", [el("span", "", { text: "Map" })], toMap);
-    map.setAttribute("aria-label", "Map");
+    const words = el("span", "", { text: on.view === "map" ? "Yard" : "Map" });
+    const map = button("wood map-out", [words], () => (on.view === "map" ? toYard() : toMap()));
+    map.setAttribute("aria-label", on.view === "map" ? "Yard" : "Map");
     const key = WORKS_KEYS.name("map");
-    tip(map, "Map", () => `The whole country, your home marked.${key ? ` Key ${key}.` : ""} Yard brings you back.`);
-    map.hidden = on.view === "map";
+    tip(
+      map,
+      () => (on.view === "map" ? "Yard" : "Map"),
+      () =>
+        on.view === "map"
+          ? "Back to your yard, close in."
+          : `The whole country, your home marked.${key ? ` Key ${key}.` : ""} Yard, here, brings you back.`,
+    );
     $("corner").prepend(map);
-    mapButton.now = map;
+    [mapButton.now, mapButton.words] = [map, words];
   }
   // Each site's land as a first yard would stand on it, made in a worker: the card says so till it comes.
   const sited = siteLands(w, life, draw, countrySiteIn);

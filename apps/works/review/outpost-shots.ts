@@ -511,6 +511,40 @@ const wayHomePlan =
         ]),
   ];
 
+/** Where the visible button whose words are exactly `text` is on the screen: the last of them. */
+const exactAt = (text: string): string =>
+  `(() => { const b = [...document.querySelectorAll("button")].findLast((b) => b.innerText.trim() === ${JSON.stringify(text)} && b.getBoundingClientRect().width > 0); const r = b.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`;
+
+/**
+ * Tester at home with a loading dock, everything pressed with the mouse: the dock's Send to; the picker, the mouse on its
+ * Back; Back pressed and the mouse left there as the yard comes back (a button under it shows its tip); Map in the
+ * corner pressed and the mouse left there; and the map.
+ */
+const cornerPlan: Plan = (_w, shot) => [
+  pressExactly("Back to work"),
+  does("worksTownCard(-1)"),
+  wait(300),
+  does("(localStorage.setItem('proof-home', JSON.stringify(worksFreeTiles(1))), localStorage.getItem('proof-home'))"),
+  ...build("Loading dock", "proof-home", 0),
+  ["tapAt", kept("proof-home", 0)],
+  wait(2_000),
+  ["hoverAt", buttonAt("Send to")],
+  wait(300),
+  ["tapAt", buttonAt("Send to")],
+  wait(5_000),
+  ["hoverAt", exactAt("Back")],
+  wait(1_200),
+  shot("picker"),
+  ["tapAt", exactAt("Back")],
+  wait(2_500),
+  shot("after-back"),
+  ["hoverAt", buttonAt("Map")],
+  wait(300),
+  ["tapAt", buttonAt("Map")],
+  wait(4_000),
+  shot("map"),
+];
+
 /** A tile the page keeps as `window.__s.<which>[0]`, brought to the middle of the view (clear of a phone's bars), and where it lies on the screen. */
 const seamTile = (which: "seams" | "beds" | "forSale"): string =>
   `(() => { const t = window.__s.${which}[0]; return worksYardTileAt(t.x, t.y); })()`;
@@ -837,6 +871,12 @@ if (stagings.has("wayhome"))
     await stage(base, "town", [{ coins: 1_000_000 }]);
     const said = await stage(base, "world", [{ outpost: held.id, price: FIRST }]);
     if (!isRecord(said) || said.is !== "done") throw new Error(`no outpost taken: ${JSON.stringify(said)}`);
+  });
+if (stagings.has("corner"))
+  await shoot(site, "corner", cornerPlan, async (base) => {
+    await stage(base, "works", [{ text: TESTER }]);
+    await takeHome(base);
+    await stage(base, "town", [{ coins: 1_000_000 }]);
   });
 if (stagings.has("holding"))
   await shoot(site, "holding", holding(near, held), async (base) => {

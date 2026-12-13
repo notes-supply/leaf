@@ -125,7 +125,8 @@ export function takeGate(site: number): string | null {
     if (answer.is === "taken") {
       await again();
       at.taking = null;
-      closePick();
+      // Straight on to the gate's card on the map, not back to the yard first (`closePick`).
+      closePick("stay");
       feed(
         S.home.outposts.some((o) => o.site === site)
           ? `The outpost at ${s.name} is yours. Press Build here to start.`

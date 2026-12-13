@@ -454,10 +454,10 @@ export function countryUi(root: HTMLElement, out: CountryOut): { draw(s: Shown):
         el("span", "k-read c-said", {}, status.text),
         ...postButtons(s, out),
         ...home,
-        // With no yard yet there is none to go back to.
-        ...(s.first === true
-          ? []
-          : [el("button", "k-btn sm wood", { type: "button", onclick: () => out.yard() }, "Yard")]),
+        // Back to the yard is the corner's Yard, where Map was (`wired.ts`); a yard on no site has no Map there.
+        ...(s.homeless === true
+          ? [el("button", "k-btn sm wood", { type: "button", onclick: () => out.yard() }, "Yard")]
+          : []),
         // On a narrow screen the key opens from here, so that it covers none of the map till asked (`country.css`).
         el(
           "button",
