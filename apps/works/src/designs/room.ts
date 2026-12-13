@@ -155,6 +155,7 @@ export function painter(art: Art, w: number, h: number) {
     work: 0,
     t: 0,
     pace: 1,
+    lead: 0,
     seenX: 0,
     seenY: 0,
     mem: {
@@ -228,6 +229,7 @@ export function painter(art: Art, w: number, h: number) {
         at.look = lookOf(at.grade);
         at.span = y.span[i] ?? 0;
         at.t = t;
+        at.lead = lead;
         at.working = F.STATES[F.condition(y, i) % F.TROUBLE] === "working";
         boxIn(at, k, at.d, (i % w) * TILE, Math.floor(i / w) * TILE);
         heldIn(at, y, F.holderOf(y, i));
