@@ -155,8 +155,11 @@ function measure(): void {
 // A rung changed (the yard's building stepped back or forward): the page measured again after the frame (`ui/rungs.ts`).
 rungHooks.changed = measure;
 
-/** The least width, in units, the map's status line is given beside your Coins and power before it goes under them. */
-const LINE_BESIDE = 120;
+/**
+ * The least width, in units, the map's status line is given beside your Coins and power before it goes under them: it
+ * stands in the top row, wrapping, wherever a few words fit there, as low on the map as can be (the map is framed below it).
+ */
+const LINE_BESIDE = 80;
 
 /**
  * Where the side begins from the screen's left: the books and the corner (Map, Back to town, the gear), in their row or
@@ -200,11 +203,12 @@ function barsRead(): { top: DOMRect; dock: DOMRect; bars: Record<string, string>
   const panelsRight = Math.max(...panels.map((r) => r.right));
   const side = sideLeft();
   const beside = side - panelsRight >= LINE_BESIDE * unit();
-  // Under them, under what hangs under them too (the order in hand, the research), where the yard has nothing to press.
+  // Under them; and under what hangs under them (the order in hand, the research) where that runs across the screen (a
+  // phone): elsewhere it is a card at the left, and the line's buttons, at its right end, stand clear of it.
   const hung = [$(S.visiting ? "visit" : "track"), $("study")]
     .filter((e) => !e.hidden)
     .map((e) => e.getBoundingClientRect())
-    .filter((r) => r.width > 0);
+    .filter((r) => r.width > window.innerWidth * 0.6);
   const under = Math.max(...[...panels, ...hung].map((r) => r.bottom));
   return {
     top,
@@ -271,7 +275,9 @@ function sheetsRead(): {
     inset: {
       top: Math.max(
         narrow ? Math.max(top.bottom, track.bottom, study.bottom) : top.bottom,
-        across(status) ? (status?.bottom ?? 0) : 0,
+        // The map's line, wherever it stands: the world framed below it, so that nothing of the map (a town's sign least
+        // of all) is behind it.
+        status?.bottom ?? 0,
       ),
       // A visit has nothing along the bottom but the map's card, docked across it on a narrow screen.
       bottom: Math.max(

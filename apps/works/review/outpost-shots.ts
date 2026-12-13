@@ -601,11 +601,11 @@ const signsPlan: Plan = (_w, shot) => [
   wait(300),
   ["tapAt", buttonAt("Map")],
   wait(4_000),
+  shot("map"),
   // Every town signed on the map's first view, at this width.
   does(
-    `(() => { const n = worksSigns().filter((s) => "town" in s.of).length; if (n !== ${world.towns.length}) throw Error("towns signed: " + n); })()`,
+    `(() => { const signed = worksSigns().filter((s) => "town" in s.of).map((s) => s.text); const missing = ${JSON.stringify(world.towns.map((t) => t.name))}.filter((t) => !signed.includes(t)); if (missing.length) throw Error("towns not signed: " + missing.join(", ")); })()`,
   ),
-  shot("map"),
   ["hoverAt", signMiddle("Stonebridge")],
   wait(400),
   ["tapAt", signMiddle("Stonebridge")],

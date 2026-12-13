@@ -800,10 +800,12 @@ const visits = {
       ["Place a belt, open its card and remove it", () => belt(j)],
       ["Feed a mill over a second belt with a Leapfrog", () => leapfrog(j)],
       ["Map", () => map(j)],
-      ["Press the middle of a town's sign", () => townSign(j)],
       ["Every step of the wheel", () => zoom(j)],
       ["Drag to four corners from home", () => corners(j)],
       ["Yard", () => returnToYard(j)],
+      ["The map again, as it first opens", () => map(j)],
+      ["Press the middle of a town's sign", () => townSign(j)],
+      ["Back to the yard from the map", () => returnToYard(j)],
     ]),
   post: (j: Journey) =>
     j.rows([
