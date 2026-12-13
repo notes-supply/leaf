@@ -203,12 +203,12 @@ async function shoot(site: string, name: string, plan: Plan, setUp: (base: strin
   try {
     await setUp(base);
     const signIn = `${base}/sign-in?return_to=${encodeURIComponent(base + PAGE)}`;
-    const actions = WIDTHS.flatMap(([w, h, r]) => steps(plan, w, h, r));
+    const actions = () => WIDTHS.flatMap(([w, h, r]) => steps(plan, w, h, r));
     if (only !== "firefox") {
       const dir = join(out, "chromium");
       mkdirSync(dir, { recursive: true });
       const file = join(scratch, `${name}-chromium.json`);
-      writeFileSync(file, JSON.stringify(actions));
+      writeFileSync(file, JSON.stringify(actions()));
       console.log(`chromium: ${name}`);
       const child = Bun.spawn([process.execPath, join(repo, "packages/kit/tools/drive.ts"), signIn, dir, file], {
         env: { ...process.env, DRIVE_PORT: String(freePort()) },
@@ -221,7 +221,7 @@ async function shoot(site: string, name: string, plan: Plan, setUp: (base: strin
       const dir = join(scratch, name);
       mkdirSync(dir, { recursive: true });
       console.log(`firefox: ${name}`);
-      await shootFirefox(signIn, actions, dir);
+      await shootFirefox(signIn, actions(), dir);
       mkdirSync(join(out, "firefox"), { recursive: true });
       for (const f of new Bun.Glob("*.png").scanSync(dir))
         await Bun.write(join(out, "firefox", f), Bun.file(join(dir, f)));
