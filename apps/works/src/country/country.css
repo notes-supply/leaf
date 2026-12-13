@@ -599,6 +599,10 @@ body.at-post .c-status .c-said {
 .k-info.pinned:not(.sheet) .depot-signs {
   grid-template-columns: repeat(auto-fit, minmax(calc(var(--u) * 43), 1fr));
 }
+.k-info.pinned:not(.sheet) .depot-signs .k-btn.sm {
+  padding: var(--k-label-gap) var(--u);
+  gap: var(--k-label-gap);
+}
 /* The sheet follows the depot in place. A second tap on Signs must miss Take down. */
 .k-info.sheet .k-info-acts:has(> :is(.depot-open-signs, .depot-take-down)) {
   display: grid;
