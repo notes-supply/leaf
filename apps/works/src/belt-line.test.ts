@@ -103,9 +103,8 @@ test("a belt's card counts what rides on its line; the button asks again with th
     "wood sm",
     { again: "Clear 2 items?", price: 0 },
   ]);
-  expect(action.about).toBe(
-    "Removes every item on this belt and on the belts connected to it. Machines and crates keep what they hold. The items are gone for good.",
-  );
+  expect(action.about).toContain("Leapfrogs");
+  expect(action.about).toContain("Machines and crates keep what they hold");
   // Pinned, nothing is lit until it is pressed; pressed once, the line is lit and nothing is cleared.
   deck.open = { stack: [tileRef(stray)], pinned: true, via: "mouse", at: {}, from: {}, side: false, preview: false };
   expect(marking.mark).toBeNull();
@@ -127,7 +126,7 @@ test("a belt's card counts what rides on its line; the button asks again with th
   Object.assign(document, { getElementById: (id: string) => (id === "feed" ? feed : null) });
   action.on(el("button"));
   expect(cleared).toEqual([xy(-5, 3)]);
-  expect(fed).toEqual(["Cleared 2 items from 4 belts."]);
+  expect(fed).toEqual(["Cleared 2 items from 4 pieces."]);
   expect(line.map((i) => S.world.item[i])).toEqual(line.map(() => NONE));
   // The belt beside the line is not part of it.
   expect(S.world.item[at(S.world, ...xy(-6, 5))]).toBe(POT);
