@@ -391,12 +391,18 @@ function placeCard(card: HTMLElement, o: Open, how: "keep" | "follow" | "new"): 
   const tucked = middle?.querySelector(".k-info-acts");
   if (tucked) card.append(tucked);
   const placed = placeNow(card, o, how);
-  // On a very short sheet the buttons can squeeze the contents down to nothing.
-  // Keep the head still and let the buttons scroll with the contents in that case.
+  // Keep at least one control, or a whole diagram, in view at a time.
+  // When the foot takes that space, scroll the buttons with the contents.
   if (middle && card.classList.contains("sheet") && middle.scrollHeight > middle.clientHeight + 1) {
     cue(card);
     const actions = card.querySelector(".k-info-acts");
-    if (actions && middle.clientHeight < 44) middle.append(actions);
+    if (actions) {
+      const room = middle.clientHeight;
+      const split = [...middle.querySelectorAll<HTMLElement>(".k-info-block.together")].some(
+        (block) => block.offsetHeight > room,
+      );
+      if (room < 44 || split) middle.append(actions);
+    }
   }
   scrollBack(card, scrolled);
   return placed;

@@ -119,10 +119,9 @@ export function textFit(research: boolean, linkFit: typeof CheckLinks) {
             bounds.top - p.top,
             p.bottom - bounds.bottom,
           );
-          if (outside > tolerance) {
-            note(field + " outside " + (a.classList[0] ?? a.localName), outside);
-            break;
-          }
+          // Keep walking to its own scroll surface. Content past that
+          // surface's edge cannot collide with the card's fixed buttons.
+          note(field + " outside " + (a.classList[0] ?? a.localName), outside);
         }
         if (a.matches(surfaces)) {
           surface = a;
@@ -167,6 +166,20 @@ export function textFit(research: boolean, linkFit: typeof CheckLinks) {
       put(mark, mark.getBoundingClientRect(), true);
   }
   check(document.body);
+  // A member must be able to see all the outlets around the same tile.
+  for (const tile of document.querySelectorAll(".k-info.pinned .ways > canvas")) {
+    const diagram = tile.parentElement;
+    const room = diagram?.closest(".k-info-mid");
+    if (!room || !diagram) continue;
+    note("ways taller than the reading pane", diagram.getBoundingClientRect().height - room.clientHeight);
+    const a = tile.getBoundingClientRect();
+    for (const b of diagram.querySelectorAll(".k-btn")) {
+      const r = b.getBoundingClientRect();
+      const width = Math.min(a.right, r.right) - Math.max(a.left, r.left);
+      const height = Math.min(a.bottom, r.bottom) - Math.max(a.top, r.top);
+      note("outlet covers its tile", Math.min(width, height));
+    }
+  }
   // At phone widths a floating card can span the whole top row. A strip
   // left over a button still takes presses even if its label is hidden.
   const pinned = document.querySelector(".k-info.pinned:not(.sheet)")?.getBoundingClientRect();

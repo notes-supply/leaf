@@ -253,7 +253,7 @@ export function wayBlocks(
             el("span", "shr-what", { text: "Shares" }),
             el("b", "shr-opens", {}, icon("lock"), thing(p.sharesLocked)),
           );
-    out.push({ title: "Ways out", body: locked ? el("div", "ways-under", {}, ways, locked) : ways });
+    out.push({ title: "Ways out", together: true, body: locked ? el("div", "ways-under", {}, ways, locked) : ways });
   }
   if (p.mouthIn) out.push({ title: TUNNEL_INPUTS, body: mouthInWays(art, grade, p.mouthIn, onMouth) });
   if (p.farOut) out.push({ title: "Ways", body: farOutWays(art, grade, p.farOut, onOut, onMouth) });
