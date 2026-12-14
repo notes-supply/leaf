@@ -3,6 +3,7 @@ import { bitmap, outlined, R } from "@sequoia-leaf/kit/pix.ts";
 import { makeCanvas } from "@sequoia-leaf/kit/util.ts";
 
 import { PASSENGERS } from "../country/passengers.ts";
+import { lantern } from "./machines.ts";
 import { CLAY, LILAC, PAL } from "./pal.ts";
 
 const SEALS = [
@@ -78,7 +79,16 @@ function makePostArt() {
     if (steps[0]) g.drawImage(steps[0], 17, 14);
     return c;
   });
-  return { steps, letters, boxes: seals.map(mailbox), lanterns: garland(true), flags: garland(false) };
+  const { c, g } = makeCanvas(5, 8);
+  lantern(g, 0, 0, GOLD[2], CREAM);
+  return {
+    steps,
+    letters,
+    boxes: seals.map(mailbox),
+    lanterns: garland(true),
+    flags: garland(false),
+    lamp: outlined(c, INK),
+  };
 }
 const kept: { art?: ReturnType<typeof makePostArt> } = {};
 export const postArt = () => (kept.art ??= makePostArt());
