@@ -246,6 +246,10 @@ export class Player {
   }
   command(): Rec {
     const y = this.y;
+    if (this.every && !this.took.has("hand hop")) {
+      const i = y.kind.indexOf(F.LEAPFROG);
+      if (i >= 0) return { do: "hop", reach: 3, item: "plank", x: i % y.land.w, y: Math.floor(i / y.land.w) };
+    }
     const at = this.spot();
     const orders = y.board.map((o) => o.id);
     // Names of things, nodes and research: those there were before tier 6, so that what is added
