@@ -14,7 +14,7 @@ import { button, centre, type Journey, starting } from "../../../packages/kit/to
 import { POST_NAME } from "../src/country/passengers.ts";
 import { itemRef, recipeRef } from "../src/ui/refs.ts";
 import { orbitalYard } from "./orbit.ts";
-import { buildAndClock, buyPlot } from "./phone-work.ts";
+import { buildAndClock, buyPlot, phoneHistory } from "./phone-work.ts";
 import { crossRelease, crossTogether, recording, togetherRecording } from "./rollout.ts";
 import { beforeTenth, freePort, placeHome, serve, stage } from "./stage.ts";
 
@@ -2268,6 +2268,10 @@ const visits = {
       ["Change, take down and hang a sign at the depot", () => signs(j)],
     ]),
   phone: async (j: Journey) => {
+    if (phoneVisit)
+      await j.rows([
+        ["Undo five belts in six taps, stop for each warning and price, then Redo", () => phoneHistory(j)],
+      ]);
     await j.rows([["First touch on a phone gate", () => phoneMap(j)]]);
     // The full visit has already built on this spot in the yard row.
     if (phoneVisit) await j.rows([["Aim and build a long Arm by touch", () => phoneArm(j)]]);

@@ -742,7 +742,7 @@ const undo: Ask = {
   answer: () => ({
     lines: [
       `Use Undo and Redo at the top right for your last ${whole(UNDO_MOST)} changes.`,
-      "Point to see a change, or tap once to look and again to make it.",
+      "Point or tap once to look, then tap once per change unless a price or warning calls for two taps.",
       "Pieces come back empty and docks lose their routes and carts.",
     ],
     show: { part: "#yard-history" },
