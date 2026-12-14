@@ -186,7 +186,13 @@ async function armAcross(j: Journey): Promise<void> {
   await j.press("3 tiles back", armPickup(3));
   await j.until("pickup 3", chosenPickup(3));
   await j.press("4 tiles ahead", armReach(3));
-  await j.until("the longest pair", `${chosenPickup(3)} && ${chosenReach(3)}`);
+  // The press lifts the radio button. The rates on the other row and the card follow on the next frame.
+  const rate = (button: string) => `${button}?.querySelector(".k-sub")?.textContent`;
+  await j.until(
+    "the longest pair shows the same rate on both buttons and the card",
+    `${chosenPickup(3)} && ${chosenReach(3)} && ${rate(armPickup(3))} === ${rate(armReach(3))}
+      && document.querySelector(".k-info.pinned .k-info-stats")?.textContent.includes(${rate(armPickup(3))})`,
+  );
   await j.picture("arm-in-hand");
   await close();
   const at = await tile(0, 3);
