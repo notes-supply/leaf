@@ -1,0 +1,9 @@
+{
+  "id": "research-pinch-tip",
+  "at": "2026-12-14T21:26Z",
+  "title": "pinching the research tree stopped poking tips",
+  "lines": [
+    "pinching to zoom the research tree on a phone no longer opens a tip by accident.",
+    "a second finger used to leave a button thinking you were holding it, and the chart slid sideways. it just zooms now."
+  ]
+}

@@ -22,6 +22,7 @@ export const madeBy = (click: Click, pointer: number): boolean =>
 
 export type Pressable = EventTarget & {
   readonly isConnected: boolean;
+  readonly ownerDocument?: EventTarget;
   getBoundingClientRect(): {
     readonly left: number;
     readonly top: number;
@@ -55,6 +56,20 @@ export function longPress(owner: Scope, target: Pressable, opts: PressOpts): (cl
   const hold = (e: PointerEvent): Press => {
     const scope = owner.child();
     const [x, y] = [e.clientX, e.clientY];
+    // A pinch can start on two different buttons. Once their parent takes
+    // capture the button no longer sees the moves or the release.
+    const page = target.ownerDocument;
+    if (page) {
+      scope.on(page, "pointerdown", () => to(IDLE), { capture: true });
+      scope.on(
+        page,
+        "gotpointercapture",
+        (m) => {
+          if (!m.composedPath().includes(target)) lift(m);
+        },
+        { capture: true },
+      );
+    }
     scope.on(target, "pointermove", (m) => {
       if (ours(m) && (Math.hypot(m.clientX - x, m.clientY - y) > STILL || !over(target, m))) to(IDLE);
     });
@@ -64,7 +79,7 @@ export function longPress(owner: Scope, target: Pressable, opts: PressOpts): (cl
     scope.after(LONG_PRESS, () => to(target.isConnected ? { at: "asked", pointer: e.pointerId } : IDLE));
     return { at: "held", pointer: e.pointerId, scope };
   };
-  owner.on(target, "pointerdown", (e) => to(opts.starts(e) ? hold(e) : IDLE));
+  owner.on(target, "pointerdown", (e) => to(e.isPrimary && opts.starts(e) ? hold(e) : IDLE));
   return (click) => {
     const itsOwn = press.at === "asked" && madeBy(click, press.pointer);
     if (itsOwn) to(IDLE);
