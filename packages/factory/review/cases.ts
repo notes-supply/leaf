@@ -73,7 +73,7 @@ export const VERSIONS: Readonly<Record<string, readonly number[]>> = {
     F.HOP_CHOICES,
   ],
   cells: [F.VERSION, F.CLOCKED, F.SHARES_KEPT, F.BOXES, F.GOODS_STUDIED],
-  standing: [1, 2],
+  standing: [1],
   postcard: [1, 2, 3, 4],
   [LOGGED.worksPlot]: [1],
   [LOGGED.worksOrder]: [1],
@@ -147,11 +147,11 @@ export function watch(seen: Seen, y: F.Yard, kept?: string, read: unknown = mate
   const as = (row: Row): ({ readonly as: string } & Row) | undefined =>
     kept === undefined ? undefined : { as: kept, ...row };
   seen.saw("yard", versionOf(text), pinValue(text, y.land), as({ text, read }));
-  // Keep the full yards' standings and postcards, and the standing of a yard with a pinned island.
+  // Keep the full yards' standings and postcards.
   const also = (row: Row): ({ readonly as: string } & Row) | undefined => (kept === "full" ? as(row) : undefined);
   const standing = F.FACTORY.standing?.(y);
   const rank = { text: JSON.stringify(standing), read: standing };
-  seen.saw("standing", y.sky.show ? 2 : 1, standing, y.sky.show ? as(rank) : also(rank));
+  seen.saw("standing", 1, standing, also(rank));
   const postcard = F.FACTORY.postcard?.(y);
   const card = postcard?.carts ? 4 : postcard?.home ? 3 : postcard?.sky ? 2 : 1;
   // Read as the town reads it: what is Leaf's alone (its carts) it leaves.
@@ -822,14 +822,11 @@ export function cases(seen: Seen): void {
   hop.holders.also[r] = F.DEADFALL;
   hop.holders.work[r] = 6;
   watch(seen, hop, "hopping");
+  // An old pin survives in the yard, but is no longer published to Top yards.
   const sky = fullV12();
-  sent(sky, { do: "flyIsland", from: 0, cargo: "observatory", price: 1_000_000, launches: 1 });
-  sent(sky, { do: "showIsland", island: 1 });
+  sky.sky = { flights: "o", show: 1 };
+  sky.launches.spent[F.ANY_ROCKET] = 2;
   watch(seen, sky, "sky");
-  sky.launches.ever[F.ANY_ROCKET] = (sky.launches.ever[F.ANY_ROCKET] ?? 0) + 17;
-  sent(sky, { do: "flyIsland", from: 1, cargo: "glasshouse", price: 4_000_000, launches: 5 });
-  sent(sky, { do: "flyIsland", from: 2, cargo: "whale", price: 15_000_000, launches: 12 });
-  watch(seen, sky);
   const large = fullV12();
   large.launches.ever[F.ANY_ROCKET] = 2 ** 32 + 1;
   large.launches.spent[F.ANY_ROCKET] = 2 ** 32;

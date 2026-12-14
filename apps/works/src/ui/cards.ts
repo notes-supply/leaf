@@ -390,7 +390,7 @@ export interface Hands extends LandHands {
   take(g: Goal): void;
   /** Puts a piece of research in the line, or takes it out. */
   study(g: Goal, into: boolean): void;
-  panel(id: "orders" | "tier" | "research" | "depot" | "orbit" | "sky"): void;
+  panel(id: "orders" | "tier" | "research" | "depot" | "orbit"): void;
   /** Shows another card in place of the one that is up, with a way back to it. */
   follow(ref: string, from: HTMLButtonElement): void;
   /**

@@ -93,6 +93,8 @@ export const mergeInto = Effect.fnUntraced(function* (
   yield* moveStood(sql, from, into, games["works"] === "moved" || games["works"] === "newer");
   yield* moveFounder(sql, from, into);
   yield* moveRefund(sql, from, into);
+  // One receipt per original payment. The new holder can still see each untold refund.
+  yield* sql`UPDATE works_sky_refunds SET player_id = ${into} WHERE player_id = ${from}`;
   // Owed the clerk's refund and not yet paid it (migration 87): the yard that knew the clerk is `into`'s now.
   yield* sql`INSERT OR IGNORE INTO works_clerk_owed (player_id) SELECT ${into} FROM works_clerk_owed WHERE player_id = ${from}`;
   yield* sql`DELETE FROM works_clerk_owed WHERE player_id = ${from}`;

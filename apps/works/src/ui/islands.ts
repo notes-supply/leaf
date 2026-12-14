@@ -1,6 +1,7 @@
 /** Sky Islands. Browsing and trying different cargoes are entirely local. A flight is one
  * Works command, with the two costs and the exact leg of the trip that was on the button. */
 import {
+  type ActOf,
   ANY_ROCKET,
   FLIGHTS,
   islandCount,
@@ -20,7 +21,7 @@ import { HEIGHT, WIDTH } from "../art/highlands.ts";
 import { cargoPic, islandName, telescope } from "../art/sky.ts";
 import { yardSfx } from "../sound.ts";
 import { S } from "../state.ts";
-import { coins, doNow, member } from "../yard.ts";
+import { coins, type Did, member } from "../yard.ts";
 import { button, iconButton } from "./parts.ts";
 
 /** At the head of Top yards, the island this yard shows, or a free look at the first one. */
@@ -126,7 +127,11 @@ export function skyBook(body: HTMLElement, life: Scope, step: (by: number) => vo
 }
 
 /** Open at the newest island, or the one the owner has picked for visitors. */
-export function islands(body: HTMLElement, life: Scope): () => void {
+export function islands(
+  body: HTMLElement,
+  life: Scope,
+  doNow: (act: ActOf<"flyIsland"> | ActOf<"showIsland">) => Did,
+): () => void {
   const visitor = S.visiting !== null;
   let n = (visitor && S.home.sky.show) || islandCount(S.home.sky) || 1;
   let planning = !S.home.sky.flights;

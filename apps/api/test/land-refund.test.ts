@@ -14,6 +14,7 @@ import { readWorld } from "@sequoia-leaf/world";
 import { Effect, Option, Schema } from "effect";
 
 import payOutposts, { outpostPrices, outpostRefunds } from "../migrations/0089_works_outpost_refunds.ts";
+import refundIslands from "../migrations/0091_works_sky_refunds.ts";
 import { WorldShown } from "../src/api/schemas.ts";
 import { PlayStore } from "../src/play/store.ts";
 import { mergeInto } from "../src/players/merge.ts";
@@ -173,6 +174,7 @@ async function open() {
     seen,
     told,
     yardOf,
+    keep,
     owning,
     buyingNext,
     bought,
@@ -456,6 +458,41 @@ describe("the outpost refund", () => {
     expect(
       await leaf.query((sql) => sql`SELECT amount, earned FROM coin_entries WHERE reason = 'Outposts got cheaper'`),
     ).toEqual([{ amount: 135_000, earned: 0 }]);
+  });
+});
+
+describe("the Sky Islands refund", () => {
+  it("returns paid flights at upgrade, leaving Crates, specialist launches and the saved islands alone", async () => {
+    const { leaf, seen, told, yardOf, keep, owning, bought } = await open();
+    await bought(alice, (await owning(alice)) + 20_000);
+    const yard = await yardOf(alice);
+    yard.sky = { flights: "orhbp", show: 1 };
+    yard.launches.ever.set([27, 0, 0, 0, 9]);
+    yard.launches.spent.set([27, 0, 0, 0, 1]);
+    yard.launches.levels[F.TRACK_IDS.indexOf("crates")] = 2;
+    yard.launches.levels[F.TRACK_IDS.indexOf("mainspring")] = 1;
+    await keep(alice, yard);
+    await leaf.query((sql) => sql`DROP TABLE works_sky_refunds`);
+    await leaf.run(refundIslands);
+    yard.launches.spent[F.ANY_ROCKET] = 3;
+    expect(F.encode(await yardOf(alice))).toBe(F.encode(yard));
+    const entries = () =>
+      leaf.query(
+        (sql) => sql`
+      SELECT amount, earned FROM coin_entries WHERE player_id = ${alice} AND reason = 'Sky Islands refund'
+    `,
+      );
+    expect(await entries()).toEqual([{ amount: 30_000_000, earned: 0 }]);
+    const refund = { coins: 30_020_000, room: true, sky: { coins: 30_000_000, launches: 24 } };
+    expect((await seen(alice)).refund).toEqual(refund);
+    expect((await seen(alice)).refund).toEqual(refund);
+    expect(await seen(bob)).not.toHaveProperty("refund");
+    await leaf.run(mergeInto(alice, bob, minecraftId("b0b0b0b0-0000-4000-8000-000000000751"), T0));
+    expect((await seen(bob)).refund).toEqual(refund);
+    expect(await told(bob)).toEqual({ told: true });
+    expect(await told(bob)).toEqual({ told: false });
+    expect(await seen(bob)).not.toHaveProperty("refund");
+    expect(await entries()).toHaveLength(1);
   });
 });
 

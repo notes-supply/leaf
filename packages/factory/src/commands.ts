@@ -109,7 +109,7 @@ import { REASON } from "./reasons.ts";
 import { type Leg, legPiece } from "./route.ts";
 import { buyCart, changeDrop, joinYards, routeNamed, sendToTown } from "./routes.ts";
 import { packShares, SHARE_MOST } from "./shares.ts";
-import { SKY_COMMANDS, type SkyCarries } from "./skycommands.ts";
+import type { SkyCarries } from "./skycommands.ts";
 import { SORTER_COMMANDS, type SorterCarries } from "./sorters.ts";
 import { STUDY_COMMANDS, type StudyCarries } from "./studies.ts";
 import {
@@ -239,10 +239,11 @@ interface Carries
    */
   undo: { readonly entry: string };
 }
-type Name = keyof Carries;
+// The retired island rules still describe their acts, but neither is a command the game can send or play.
+type Name = Exclude<keyof Carries, keyof SkyCarries>;
 
 /** One command, with things, kinds, plots and goals as numbers. */
-export type ActOf<D extends Name> = { readonly do: D } & Carries[D];
+export type ActOf<D extends keyof Carries> = { readonly do: D } & Carries[D];
 /** Everything a player does to the yard. */
 export type Act = { [D in Name]: ActOf<D> }[Name];
 
@@ -255,7 +256,7 @@ export const LOCKED = "locked";
 const goalId = (g: Goal): string => GOALS[g]?.id ?? "";
 
 /** One command's entry in the table. */
-export interface Spec<D extends Name> {
+export interface Spec<D extends keyof Carries> {
   /** The code it is refused with, but for wanting an unlock (`LOCKED`); none for one never refused. */
   readonly refused: string | null;
   /** What it needs unlocked (asked of `locked`): its tool, or putting a way first. */
@@ -682,7 +683,6 @@ export const COMMANDS: { readonly [D in Name]: Spec<D> } = {
   raiseTrack: RAISE_TRACK,
   fundStage: FUND_STAGE,
   openDeck: OPEN_DECK,
-  ...SKY_COMMANDS,
   boardBack: {
     refused: "cannot_set_board",
     read: (v) => (whole(v.back, BOARD_BACK_MOST) ? { do: "boardBack", back: v.back } : null),
