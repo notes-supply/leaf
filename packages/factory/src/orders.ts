@@ -23,8 +23,8 @@
 import { ASKS } from "./content/asks.ts";
 import { DEPOT_SCALE_TIER } from "./content/items.ts";
 import { NODES, QUEUE } from "./content/nodes.ts";
-import { CLERK_WAS } from "./content/tier8.ts";
 import { LINE } from "./content/research.ts";
+import { CLERK_WAS } from "./content/tier8.ts";
 import { TIERS } from "./content/tiers.ts";
 import { LAND, type Land } from "./land.ts";
 import { yardsOf } from "./outposts.ts";
