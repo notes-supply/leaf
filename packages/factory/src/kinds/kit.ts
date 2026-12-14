@@ -14,6 +14,7 @@ import type * as Launch from "../launch.ts";
 import type * as Orders from "../orders.ts";
 import type * as Planner from "../planner.ts";
 import type * as Power from "../power.ts";
+import type * as Projects from "../projects.ts";
 import type * as Tables from "../tables.ts";
 import type * as Tiles from "../tiles.ts";
 import type * as Wire from "../wire.ts";
@@ -90,6 +91,8 @@ export interface Kit {
   readonly FIRST_ROCKET: typeof Launch.FIRST_ROCKET;
   readonly PAD_HOLDS: typeof Launch.PAD_HOLDS;
   readonly forNothing: typeof Launch.forNothing;
+  readonly flew: (y: Yard, rocket: Launch.Rocket) => void;
+  readonly hasProjectKey: typeof Projects.hasProjectKey;
   /** The reactor's numbers, and what it burns and leaves (`content/reactor.ts`). */
   readonly REACTOR_INFO: typeof Reactor.REACTOR_INFO;
   readonly ROD: typeof Tables.ROD;

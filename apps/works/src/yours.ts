@@ -22,7 +22,7 @@
  * Which yards are yours and where is the places' one answer (`places.ts`), asked of Leaf again only
  * when the yards of the state change (an outpost taken or given up).
  */
-import { type Land, type Yard, yardAt, yardsOf } from "@sequoia-leaf/factory";
+import { deckAt, type Land, type Yard, yardAt, yardsOf } from "@sequoia-leaf/factory";
 import type { Pt } from "@sequoia-leaf/kit/util.ts";
 
 import { TILE } from "./art/belts.ts";
@@ -114,7 +114,7 @@ const ANOTHER = "Another of your yards";
 /** What a yard of yours is called: "Home", or by its town ("Outpost in Stonehill", "Second outpost in Stonehill"); before the world has come, "Another of your yards". */
 export function nameWords(site: number | null): string {
   if (site === null) return "Home";
-  return outpostNamed(site) ?? ANOTHER;
+  return deckAt(site)?.name ?? outpostNamed(site) ?? ANOTHER;
 }
 
 /** The yard of yours whose land a place of the page is on (one of its plots), as the state has it now; none for none. */
@@ -133,7 +133,7 @@ function placeAt(places: readonly YourPlace[], at: Pt): YourPlace | null {
 export function stepYours(art: Art, feet: Pt | null): void {
   const c = countryside();
   held.art = art;
-  if (c === null || S.visiting !== null || S.alone) return;
+  if (c === null || S.visiting !== null || S.alone || deckAt(S.site)) return;
   const places = placesNow();
   const under = feet === null ? null : placeAt(places, feet);
   // Off every land of yours, the yard you build in stays the one (or, gone, the home).

@@ -10,7 +10,7 @@
  * needs of those is handed to it (`Drawn`, `LampsAt`, a card's print), so that a card is still drawn
  * from its print alone (`cards.test.ts`) and the frame from its own state.
  */
-import type { Dir, Item, Kind, Yard } from "@sequoia-leaf/factory";
+import type { Dir, HopReach, Item, Kind, Yard } from "@sequoia-leaf/factory";
 import type { Action, Block, Row, Section, Setting, Stat } from "@sequoia-leaf/kit/card.ts";
 
 import type { Arms } from "../art/belts.ts";
@@ -130,6 +130,7 @@ export interface Hold {
   readonly from: boolean;
   readonly away: boolean;
   readonly turns: string;
+  readonly hop?: HopReach;
 }
 
 export interface KindPage {

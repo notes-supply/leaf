@@ -22,8 +22,10 @@ import {
   CLOCK_LEAST,
   clockOpenedBy,
   COAL_BURN,
+  deckAt,
   drawAt,
   GOALS,
+  groundOutposts,
   hasClock,
   highest,
   HOUSE,
@@ -34,6 +36,7 @@ import {
   type Kind,
   KIND_INFO,
   kindName,
+  LEAPFROG,
   LOADING,
   locked,
   nextCart,
@@ -377,7 +380,7 @@ const outpost: Ask = {
   ask: "get an outpost?",
   has: () => outpostsOffered() || outpostWait() !== null,
   about: () => false,
-  opens: () => OUTPOST_TIERS[S.home.outposts.length] ?? 0,
+  opens: () => OUTPOST_TIERS[groundOutposts(S.home)] ?? 0,
   answer: () => {
     const wait = outpostWait();
     return {
@@ -394,7 +397,7 @@ const outpost: Ask = {
 const loads: Ask = {
   id: "loads",
   ask: "bring loads home from my outpost?",
-  has: () => S.home.outposts.length > 0,
+  has: () => groundOutposts(S.home) > 0,
   about: (o) => [LOADING, CARTDOCK, UNPACKER].some((k) => kindOpen(o) === k),
   opens: () => OUTPOST_TIERS[0] ?? 0,
   answer: () => {
@@ -415,11 +418,11 @@ const loads: Ask = {
 const coal: Ask = {
   id: "coal",
   ask: "keep my boilers going without belts of deadfall?",
-  has: () => locked(S.world.open, { build: BOILER }) === null && (outpostsOffered() || S.home.outposts.length > 0),
+  has: () => locked(S.world.open, { build: BOILER }) === null && (outpostsOffered() || groundOutposts(S.home) > 0),
   about: (o) => kindOpen(o) === BOILER,
   opens: () => OUTPOST_TIERS[0] ?? 0,
   answer: () => {
-    const held = S.home.outposts.length > 0;
+    const held = groundOutposts(S.home) > 0;
     return {
       lines: [
         "Burn coal. A boiler takes it from any side, as it takes deadfall.",
@@ -435,8 +438,8 @@ const coal: Ask = {
 
 /** The outpost an answer about clearing there is about: the one you build in, else one clearing a plot, else the first. */
 function outpostOf(): Yard | null {
-  if (S.world.site !== null) return S.world;
-  return S.home.outposts.find((o) => o.clearing !== null) ?? S.home.outposts[0] ?? null;
+  if (S.world.site !== null && !deckAt(S.world.site)) return S.world;
+  return S.home.outposts.find((o) => o.clearing !== null) ?? S.home.outposts.find((o) => !deckAt(o.site)) ?? null;
 }
 
 /** A piece's card in a yard, else its slot in the toolbar. */
@@ -446,7 +449,7 @@ const pieceOr = (k: Kind, i: number): Show =>
 const feed: Ask = {
   id: "feed",
   ask: "clear a plot at my outpost?",
-  has: () => S.home.outposts.length > 0,
+  has: () => groundOutposts(S.home) > 0,
   about: (o) => kindOpen(o) === HOUSE || (S.world.site !== null && forSale(S.world).includes(plotAsked(S.world))),
   opens: () => OUTPOST_TIERS[0] ?? 0,
   answer: () => {
@@ -608,6 +611,22 @@ function splitterFor(open: Open): number {
   const w = S.world;
   return hasShares(kindOpen(open) ?? -1) ? open.picked : w.kind.findIndex((k) => hasShares(k));
 }
+
+const arm: Ask = {
+  id: "leapfrog",
+  ask: "pick one item off a mixed belt?",
+  has: () => usable(LEAPFROG),
+  about: (o) => kindOpen(o) === LEAPFROG,
+  opens: () => tierOfKind(LEAPFROG),
+  answer: (o) => ({
+    lines: [
+      "Set an Arm beside the belt with the green corners on it.",
+      "Choose a reach on its card, then pick a good under Only this item.",
+      "If the belt or machine in the gold corners has no room, the item goes past.",
+    ],
+    show: pieceOr(LEAPFROG, kindOpen(o) === LEAPFROG ? o.picked : tileOf(LEAPFROG)),
+  }),
+};
 
 const shares: Ask = {
   id: "shares",
@@ -871,6 +890,7 @@ export const ASKS: readonly Ask[] = [
   bare,
   speed,
   faster,
+  arm,
   shares,
   factories,
   clearings,

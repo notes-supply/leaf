@@ -14,8 +14,10 @@ import {
   build,
   check,
   create,
+  holderOf,
   item,
   type Kind,
+  LEAPFROG,
   MILL,
   NONE,
   setWay,
@@ -103,7 +105,6 @@ test("a belt's card counts what rides on its line; the button asks again with th
     "wood sm",
     { again: "Clear 2 items?", price: 0 },
   ]);
-  expect(action.about).toContain("Leapfrogs");
   expect(action.about).toContain("Machines and crates keep what they hold");
   // Pinned, nothing is lit until it is pressed; pressed once, the line is lit and nothing is cleared.
   deck.open = { stack: [tileRef(stray)], pinned: true, via: "mouse", at: {}, from: {}, side: false, preview: false };
@@ -142,6 +143,23 @@ test("a belt's card counts what rides on its line; the button asks again with th
   off?.on(el("button"));
   expect(said).toEqual(["There is nothing on this line"]);
   page.done();
+});
+
+test("moving an Arm's landing changes which card clears its cargo, even in flight", async () => {
+  const y = create({ seed: 5, tier: 5 });
+  expect(build(y, LEAPFROG, ...xy(-4, -4), 0, Infinity).ok).toBe(true);
+  for (const x of [-2, 0]) expect(build(y, BELT, ...xy(x, -4), 0, Infinity).ok).toBe(true);
+  const r = holderOf(y, at(y, ...xy(-4, -4)));
+  y.holders.also[r] = POT;
+  y.holders.work[r] = 4;
+  await opened(y, 0);
+  const loaded = { items: 1, carriers: 2 };
+  const empty = { items: 0, carriers: 1 };
+  expect([clearsAt(-2, -4), clearsAt(0, -4)]).toEqual([loaded, empty]);
+  doNow({ do: "hop", ...near(-4, -4), reach: 3 });
+  expect([clearsAt(-2, -4), clearsAt(0, -4)]).toEqual([empty, loaded]);
+  doNow({ do: "clearLine", ...near(0, -4) });
+  expect(clearsAt(-4, -4)).toEqual({ items: 0, carriers: 2 });
 });
 
 test("a splitter's shut way is not part of its line; a mill has no Clear this line; in a visit nothing is offered", async () => {

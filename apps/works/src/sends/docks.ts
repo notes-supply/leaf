@@ -15,6 +15,7 @@ import {
   CART_HOLDS,
   CARTDOCK,
   cartDocks,
+  deckAt,
   holderOf,
   type Item,
   ITEM_INFO,
@@ -176,13 +177,28 @@ export function dockView(x: number, y: number, load: boolean): DockView {
   const i = at(w, x, y);
   const r = routeAt(w, i, load);
   const outpost = w.site !== null;
+  const onDeck = !!deckAt(w.site);
   if (r === null) {
-    const loading = load ? [] : yardsOf(S.home).filter((o) => o.site !== w.site && freeLoading(o));
+    const loading = load
+      ? []
+      : yardsOf(S.home).filter(
+          (o) =>
+            o.site !== w.site && (!(onDeck || deckAt(o.site)) || o.site === null || w.site === null) && freeLoading(o),
+        );
+    const decks =
+      !outpost && load
+        ? S.home.outposts.flatMap((o) => {
+            const d = deckAt(o.site);
+            return d ? [{ site: d.site, name: d.name }] : [];
+          })
+        : [];
     return {
       ...(!load ? { landing: dockPlace(w, i) } : {}),
       joined: null,
       loading: loading.map((o) => nameWords(o.site)),
-      yards: S.home.outposts.length > 0,
+      yards: S.home.outposts.length > decks.length,
+      ...(decks.length ? { decks } : {}),
+      ...(onDeck ? { onDeck } : {}),
       outpost,
     };
   }
@@ -190,7 +206,9 @@ export function dockView(x: number, y: number, load: boolean): DockView {
   const price = nextCart(r);
   return {
     outpost,
+    ...(onDeck ? { onDeck } : {}),
     joined: {
+      ...(deckAt(r.from) || deckAt(r.to) ? { hoist: true } : {}),
       route: r.id,
       ...(to ? { landing: dockPlace(to, r.drop) } : {}),
       far: r.town !== null ? (S.home.towns.names[r.town] ?? "a town") : nameWords(load ? r.to : r.from),

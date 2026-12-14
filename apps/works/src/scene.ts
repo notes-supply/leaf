@@ -18,6 +18,7 @@ import {
   ACROSS,
   BACK,
   condition,
+  deckAt,
   type Dir,
   DRAW,
   DX,
@@ -25,6 +26,7 @@ import {
   FIXED,
   GIVES,
   holderOf,
+  hopReach,
   isFilled,
   isItem,
   type Kind,
@@ -37,6 +39,7 @@ import {
   power as powerOf,
   REACH,
   REACHES,
+  reachForHop,
   STATES,
   tilesOf,
   TROUBLE,
@@ -49,6 +52,7 @@ import { CORAL, CREAM, GOLD, SKY } from "@sequoia-leaf/kit/palette.ts";
 import { clamp, type Pt } from "@sequoia-leaf/kit/util.ts";
 
 import { ALONG, beltTile, gradedTop, hoodOf, marchAt, PAINTS, ride, TILE, woodOf } from "./art/belts.ts";
+import { deckFloor, horizon, SPAR } from "./art/deck.ts";
 import { BEYOND, glintsIn, type Ground } from "./art/ground.ts";
 import { drawHops, hop, SILL } from "./art/hops.ts";
 import type { Art } from "./art/index.ts";
@@ -108,6 +112,7 @@ import {
   type Group,
   handGrade,
   type Mark,
+  reachInHand,
   S,
   standsOn,
   tileNudge,
@@ -432,17 +437,18 @@ function wear(art: Art, page: KindPage, k: number, c: number, head: number): voi
 }
 
 /** The green pickup, a dotted hop and the gold landing, in tile centres. */
-function hopMarks(g: Painter, x: number, y: number, d: number): void {
+function hopMarks(g: Painter, x: number, y: number, d: number, reach: number): void {
+  const distance = TILE * (reach + 1);
   const dx = DX[d] ?? 0,
     dy = DY[d] ?? 0;
   corners(g, x - dx * TILE, y - dy * TILE, TILE, TILE, "#95de99", true);
-  for (let a = 10; a <= 22; a += 4) {
+  for (let a = 10; a <= distance - 10; a += 4) {
     const px = x + 7 + dx * a,
       py = y + 7 + dy * a;
     g.rect(px - 1, py - 1, 4, 4, "#361c22");
     g.rect(px, py, 2, 2, GOLD[2]);
   }
-  corners(g, x + dx * 32, y + dy * 32, TILE, TILE, GOLD[2], true);
+  corners(g, x + dx * distance, y + dy * distance, TILE, TILE, GOLD[2], true);
 }
 
 /** The lines between pylons (`wires.ts`). */
@@ -540,6 +546,9 @@ function inHand(f: Frame, grp: Group): void {
     f.held.end();
   }
   g.from(f.held, 0, 0, wide, high, box.x * TILE - ROOM.side - cx, box.y * TILE - ROOM.top - cy, 0.88);
+  const single = grp.at.length === 1 ? grp.at[0] : null;
+  if (single?.kind === LEAPFROG)
+    hopMarks(g, single.x * TILE - cx, single.y * TILE - cy, single.dir, reachForHop(single.ins));
   const bad = grp.why.some((r) => r !== null);
   corners(g, box.x * TILE - cx, box.y * TILE - cy, box.w * TILE, box.h * TILE, bad ? CORAL : GOLD[2], true);
 }
@@ -620,7 +629,8 @@ export function drawYard(art: Art, now: Moment): boolean {
   const view = { x: cx, y: cy, w: W, h: H };
   const t = performance.now();
   if (drawnOn.asked < 0) drawnOn.asked = t;
-  const waits = near && !drawnOn.once && t - drawnOn.asked < FIRST_WAIT_MS;
+  const deck = deckAt(w.site);
+  const waits = !deck && near && !drawnOn.once && t - drawnOn.asked < FIRST_WAIT_MS;
   if (waits && !madeFor(ground, g).ahead(view, hands, aheadUntil(t))) {
     lap("ahead");
     return false;
@@ -774,6 +784,13 @@ function floorLayer(
   const { g, W, H, cx, cy, tx0, ty0, tx1, ty1, view } = f;
   const { land } = f.w;
   drawCountry(g, view);
+  const deck = deckAt(f.w.site);
+  if (deck) {
+    const y = Math.floor(H * 0.54);
+    g.stretch(horizon(), 0, y, W, H - y);
+    g.pic(deckFloor(deck), -SPAR - cx, -SPAR - cy);
+    return;
+  }
   f.floor.lay(view, hands);
   // The neighbours' yards on their sites, made once into kept pictures (`kept-yards.ts`): those alive, their floors
   // alone, what stands and moves on them drawn over them live, as yours is (`stillFrames`); the rest all of them.
@@ -911,11 +928,15 @@ function listYard(f: Frame, trunks: () => void): void {
   const { art, now, W, H, cx, cy, w, L, tx0, ty0, tx1, ty1 } = f;
   const { land } = w;
   const lz = camY - cy;
-  for (let n = rowStart(L.standRows, ty0), end = rowEnd(L.standRows, ty1); n < end; n++) {
+  // An Arm beyond the usual 2-tile margin can swing a load into view.
+  const pad = L.longHops ? 3 : 0;
+  const end = rowEnd(L.standRows, Math.min(land.h - 1, ty1 + pad));
+  for (let n = rowStart(L.standRows, Math.max(0, ty0 - pad)); n < end; n++) {
     const i = L.standTiles[n] ?? 0;
     const tx = i % land.w;
-    if (tx < tx0 || tx > tx1) continue;
+    if (tx < tx0 - pad || tx > tx1 + pad) continue;
     const k = w.kind[i] ?? NONE;
+    if (pad && k !== LEAPFROG && (tx < tx0 || tx > tx1 || i < ty0 * land.w || i >= (ty1 + 1) * land.w)) continue;
     const x = tx * TILE - cx;
     const y = ((i - tx) / land.w) * TILE - cy;
     piece(art, w, i, k, dirAt(w, i), w.grade[i] ?? 0, w.span[i] ?? 0, isOpenAt(w, i, k), x, y, now, 0);
@@ -946,6 +967,7 @@ function listYard(f: Frame, trunks: () => void): void {
     const sign = !era.house && (w === S.home ? homeSign() : stillNow.of?.d.sign);
     if (sign) put(enamelSign(sign), dl + 14, dt + 16, dz + 0.2);
   }
+  if (deckAt(w.site)) return;
   trunks();
   // A neighbour's still is drawn only on its site.
   const fences = stillNow.of === null && !yardOnCountry(S.world.land) ? L.fences.length : 0;
@@ -1081,7 +1103,7 @@ function marksLayer(f: Frame): void {
   }
   if (S.picked !== null && w.kind[S.picked] === LEAPFROG && tool === null) {
     const i = S.picked;
-    hopMarks(g, (i % land.w) * TILE - cx, Math.floor(i / land.w) * TILE - cy, (w.dir[i] ?? 0) & 3);
+    hopMarks(g, (i % land.w) * TILE - cx, Math.floor(i / land.w) * TILE - cy, (w.dir[i] ?? 0) & 3, hopReach(w, i));
   }
   if (marking.mark) marked(g, w, marking.mark, cx, cy);
   else if (S.corner) corners(g, S.corner.x * TILE - cx, S.corner.y * TILE - cy, TILE, TILE, GOLD[2], true);
@@ -1150,7 +1172,7 @@ function marksLayer(f: Frame): void {
         inletsOn(g, art, tool, S.dir, x, y, w.kind[i] === tool ? (w.ins[i] ?? 0) : 1);
       }
       const col = bad ? CORAL : GOLD[2];
-      if (tool === LEAPFROG) hopMarks(g, x, y, S.dir);
+      if (tool === LEAPFROG) hopMarks(g, x, y, S.dir, reachInHand());
       if (REACHES[tool] === 1) {
         const ring = ((REACH.pylon * w.open.reach) / 10_000) * TILE;
         pixelRing(g, x + 8, y + 8, ring, ring, col, 2);

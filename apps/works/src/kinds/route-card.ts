@@ -48,6 +48,7 @@ export interface RouteView {
   readonly far: string;
   /** Whether it ends at a town's square (`far` the town's name), not a cart dock in another of your yards. */
   readonly town: boolean;
+  readonly hoist?: boolean;
   /** For a town's route, what its order wants (as many: "pipes, pots and lanterns"); none with no order. */
   readonly wants?: string | null;
   /** For a town's route, the goods on it its town is not asking for, which sell for half (as many: "stone"). */
@@ -100,15 +101,16 @@ export type DockView = (
       readonly loading: readonly string[];
       /** Whether you hold another yard a loading dock here could send to. */
       readonly yards: boolean;
+      readonly decks?: readonly { site: number; name: string }[];
     }
-) & { readonly outpost: boolean };
+) & { readonly outpost: boolean; readonly onDeck?: boolean };
 
 /** What a dock's card reads and does through its hands. */
 export interface RouteHands {
   /** The dock on tile (`x`, `y`) of the yard you build in, a loading dock (`load`) or a cart dock. */
   dockAt(x: number, y: number, load: boolean): DockView;
   /** Opens "Send to…" for the loading dock there. */
-  send(x: number, y: number): void;
+  send(x: number, y: number, to?: number | null): void;
   /** Buys the route of a name another cart at the price its card shows. */
   cart(route: number, price: number): void;
   changeDock(route: number): void;
@@ -142,14 +144,14 @@ function joinedStats(r: RouteView, load: boolean): (Stat | string)[] {
   return [
     ...town,
     ...(r.landing ? [{ label: "Cart dock", value: r.landing }] : []),
-    { label: "Road", value: tilesText(r.length) },
+    { label: r.hoist ? "Hoist" : "Road", value: tilesText(r.length) },
     { label: "Carts", value: whole(r.carts) },
     { label: "A cart carries", value: whole(CART_HOLDS) },
     { label: "There and back", value: timeText(r.round) },
     { label: "Stands at each end", value: STAND },
     { label: "A cart leaves", value: `every ${every(r, r.carts)}` },
     ...(r.begins > 0 ? [{ label: "First cart leaves in", value: timeText(r.begins) }] : []),
-    { label: "On the road", value: whole(r.onRoad) },
+    { label: r.hoist ? "In transit" : "On the road", value: whole(r.onRoad) },
     ...(r.town
       ? []
       : load
@@ -198,7 +200,7 @@ function cartDockBlocks(d: DockView, facing: Dir): Block[] {
       ? [{ body: `${d.landing} of the ${d.outpost ? "house" : "depot"}.` }, ...notJoined(d.loading)]
       : joinedBlocks(d.joined)),
     { body: `It sends its load ${direction(facing)} onto a belt or into a machine. Rotate turns the dock.` },
-    ...(d.outpost ? [{ body: FEEDING_THE_HOUSE }] : []),
+    ...(d.outpost && !d.onDeck ? [{ body: FEEDING_THE_HOUSE }] : []),
   ];
 }
 
@@ -209,11 +211,13 @@ export function routeBlocks(x: number, y: number, load: boolean, hands: RouteHan
   if (d.joined !== null) return joinedBlocks(d.joined);
   return [
     {
-      body: d.outpost
-        ? "Build a cart dock in the yard you want to send to. Press Send to… and pick that yard on the map."
-        : d.yards
-          ? "Not sending anywhere yet. Send to… opens the map: pick a town there, or another of your yards."
-          : "Not sending anywhere yet. Send to… opens the map: pick a town there.",
+      body: d.onDeck
+        ? "Build a cart dock at home, then press Send home to lower freight by hoist."
+        : d.outpost
+          ? "Build a cart dock in the yard you want to send to. Press Send to… and pick that yard on the map."
+          : d.yards
+            ? "Not sending anywhere yet. Send to… opens the map: pick a town there, or another of your yards."
+            : "Not sending anywhere yet. Send to… opens the map: pick a town there.",
     },
     { body: `The first cart leaves ${CARTS_WAIT_WORDS} after you send it.` },
   ];
@@ -231,8 +235,18 @@ function notJoined(loading: readonly string[]): Block[] {
 /** "Buy a cart" at its price, with how often a cart would leave with it; or "Send to…" for a loading dock not joined. */
 export function routeActions(x: number, y: number, load: boolean, hands: RouteHands): Action[] {
   const d = hands.dockAt(x, y, load);
-  if (d.joined === null)
-    return load ? [{ label: "Send to…", look: "sm wide", hint: "Send to…", on: () => hands.send(x, y) }] : [];
+  if (d.joined === null) {
+    if (!load) return [];
+    if (d.onDeck) return [{ label: "Send home", look: "sm wide", on: () => hands.send(x, y, null) }];
+    return [
+      { label: "Send to…", look: "sm wide", hint: "Send to…", on: () => hands.send(x, y) },
+      ...(d.decks ?? []).map((deck) => ({
+        label: "Send to " + deck.name,
+        look: "wood sm wide",
+        on: () => hands.send(x, y, deck.site),
+      })),
+    ];
+  }
   const r = d.joined;
   const price = r.price;
   const change: Action[] = r.town

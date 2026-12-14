@@ -1,4 +1,4 @@
-/** A powered spring takes one thing from behind and hops it over one to three tiles.
+/** An Arm lifts one thing from behind over one to three tiles.
  * The thing in flight lives in the holder's second slot, so beats, moves and
  * saves see it too. Once landed it waits in out until the receiver takes it. */
 import { readyOut, workOnto } from "./holder.ts";
@@ -35,16 +35,16 @@ const room: NonNullable<Hooks["room"]> = (k, y, i) => {
 export const leapfrog = kind({
   name: "leapfrog",
   info: {
-    name: "Leapfrog",
+    name: "Arm",
     cost: 24,
     draw: 1,
     gives: 0,
-    what: "Hops an item over 1 tile from green to gold. Beside a passing belt it picks only what the landing can take.",
+    what: "Lifts an item over 1 to 3 tiles. Longer reaches take more time. Choose one item or let the Arm take anything that fits.",
   },
   holds: true,
   graded: true,
   work: hopWork(1),
-  does: ["Hops", "items"],
+  does: ["Moves", "items"],
   rules: {
     next: landing,
     sides: behindOnly,
@@ -99,9 +99,9 @@ export const leapfrog = kind({
       const d = y.dir[i] ?? 0;
       const reach = hopReach(y, i);
       const target = `${reach + 1} tiles ${direction(d)}`;
-      if (k.isItem(out)) return { line: `Holding ${many(k, out)}. Check the landing ${target}.`, stuck: out };
+      if (k.isItem(out)) return { line: `Holding ${many(k, out)}. Check ${target}.`, stuck: out };
       const n = y.holders.also[r] ?? k.NONE;
-      if (k.isItem(n)) return { line: `Hopping ${many(k, n)} over ${reach} tile${reach === 1 ? "" : "s"}.` };
+      if (k.isItem(n)) return { line: `Moving ${many(k, n)} over ${reach} tile${reach === 1 ? "" : "s"}.` };
       if (state === "blocked") return { line: `Put a belt or machine ${target}.` };
       const only = y.set[i] ?? k.NONE;
       return {

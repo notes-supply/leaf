@@ -18,6 +18,7 @@ import {
   clockAt,
   clockedOn,
   costOf,
+  deckAt,
   DEPOT,
   DESIGNS_MOST,
   drawOf,
@@ -39,6 +40,7 @@ import {
   held,
   highest,
   holderOf,
+  hopReach,
   HOUSE,
   isBare,
   isDir,
@@ -309,7 +311,7 @@ function farOutPrint(i: number, k: Kind): FarOutPrint | null {
 }
 
 /** Whether a kind takes a command that sets something on a piece (its rules' `set`): a sorter its thing, a splitter its ways. */
-const sets = (k: Kind, what: "sort" | "way"): boolean => RULES[k]?.set[what] !== undefined;
+const sets = (k: Kind, what: "sort" | "way" | "hop"): boolean => RULES[k]?.set[what] !== undefined;
 /** How many its card says the piece on a tile may hold, where it says (`KindPage.holdsUp`). */
 const holdsUp = (k: Kind, i: number): number | null => pageOf(k)?.holdsUp?.(S.world, i) ?? null;
 
@@ -333,8 +335,9 @@ function standingPrint(i: number, k: Kind): StandingPrint {
   const set = asItem(w.set[i] ?? NONE);
   // A piece of a grade the yard may build higher is raised where it stands, for what the rules ask.
   const raise = isGraded(k) && grade > 0 && grade < highest(w.open, k) ? priceAt(w, k, x, y, grade + 1) : null;
-  // A sorter is told one thing of what the yard can make, or has had at the depot.
-  const can = sets(k, "sort") ? new Set(makeable(w)) : null;
+  // A sorter or arm is told one thing the yard can make or has at the depot.
+  const arm = sets(k, "hop");
+  const can = arm || sets(k, "sort") ? new Set(makeable(w)) : null;
   const studying = STUDIES[k] === 1 ? (w.line[0] ?? null) : null;
   const goods = r >= 0 && h.goods[r] === 1;
   // The Studying row already names the project. Changing intake must not
@@ -369,6 +372,7 @@ function standingPrint(i: number, k: Kind): StandingPrint {
     ...madeNow(rate),
     numbers: saysNumbers(w) ? numbersOf(w, i) : [],
     set,
+    ...(arm ? { reach: hopReach(w, i) } : {}),
     sorts: can ? ALL_ITEMS.filter((t) => can.has(t) || (w.depot[t] ?? 0) > 0 || set === t) : [],
     straight: dirAt(w, i),
     branch: sortSide(w, i),
@@ -400,7 +404,9 @@ function standingPrint(i: number, k: Kind): StandingPrint {
     clocked: clockedPrint(i, k),
     ...sharesOn(i, k),
     // An outpost's house: what its clearing still asks for, and what the carts bring it.
-    ...(k === HOUSE ? { house: { asks: stillAsked(w), road: onRoadTo(S.home, w.site) } } : {}),
+    ...(k === HOUSE
+      ? { house: { asks: stillAsked(w), road: onRoadTo(S.home, w.site), deck: deckAt(w.site)?.name ?? null } }
+      : {}),
     visiting: S.visiting !== null,
   };
 }
@@ -510,6 +516,8 @@ function usedFor(k: Item, tier: number): string | null {
 }
 /** What the thing of the seam on a tile is for at the yard's tier (`forAt`); none off a seam. */
 function seamFor(i: number): string | null {
+  const d = deckAt(S.site);
+  if (d) return `${d.source} yields ${d.gives} directly. Send it home by loading dock.`;
   const seam = seamAt(S.world.land, i);
   return seam?.on === true ? forAt(seam.thing, S.world.open.tier) : null;
 }

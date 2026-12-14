@@ -10,6 +10,7 @@ import { must, staged } from "@sequoia-leaf/factory/test/yards.ts";
 import { readWorld } from "@sequoia-leaf/world";
 
 import { freeGates } from "../src/outposts/gates.ts";
+import { orbitalYard } from "./orbit.ts";
 import { shootFirefox } from "./shot-firefox.ts";
 import { servePage, type Step } from "./shots.ts";
 import { beforeTenth, freePort, placeHome, serve, stage } from "./stage.ts";
@@ -18,7 +19,7 @@ type Size = readonly [number, number, number];
 type Page = "factory" | "clock" | "shares" | "tour" | "works";
 interface Scene {
   readonly page: Page;
-  readonly piece?: "boiler" | "sorter" | "launchpad";
+  readonly piece?: "boiler" | "sorter" | "launchpad" | "leapfrog";
   readonly stage?:
     "first" | "bench" | "small" | "depot" | "mid" | "input" | "hall" | "orders" | "study" | "free" | "holding";
   readonly open: (phone: boolean, site: number) => string;
@@ -72,10 +73,24 @@ const pieceScene = (kind: NonNullable<Scene["piece"]>): Scene => ({
       const {x,y} = works.where("${name === "pad-belt" ? "belt" : kind}")[0];
       works.zoom(8);
       works.zoom(-2);
-      works.look(x, y);
+      works.look(x + ${kind === "leapfrog" ? 2 : 0}, y);
     `,
   visible: canvas,
 });
+
+const project: Scene = {
+  page: "tour",
+  open: () => `works.close();works.open("${hasOrbit ? "orbit" : "tier"}");`,
+  visible: "#panel:not([hidden])",
+};
+const platform: Scene = {
+  page: "tour",
+  open: () =>
+    hasOrbit
+      ? 'works.close();works.open("orbit"); [...document.querySelectorAll(".orbit-plan button")].find(b=>b.innerText.includes("Build on")).click();'
+      : openDepot(),
+  visible: canvas,
+};
 
 const research: Scene = {
   page: "works",
@@ -93,6 +108,10 @@ const recipe: Scene = {
 
 // Add a card here. Its page is built once on each side and stays open across all widths.
 const scenes: Record<string, Scene> = {
+  keel: project,
+  relay: project,
+  berth: project,
+  deck: platform,
   landing,
   room: {
     page: "tour",
@@ -192,6 +211,7 @@ const scenes: Record<string, Scene> = {
   "test-flights": pieceScene("launchpad"),
   "pad-belt": pieceScene("launchpad"),
   sorter: pieceScene("sorter"),
+  arm: pieceScene("leapfrog"),
   "outpost-tier": {
     page: "tour",
     stage: "free",
@@ -393,17 +413,19 @@ async function prepare(base: string, fixture: Scene["stage"] = "mid"): Promise<{
   const gateTier = name === "outpost-tier" ? 4 : name === "outpost" ? 5 : name === "tenth-gate" ? 9 : 7;
   const tierEight = name === "clerk" || name === "projects";
   const yard =
-    tierEight || name === "room" || name === "next-study" || scene?.piece || scene === landing
-      ? F.create({ tier: scene?.piece === "launchpad" ? 9 : tierEight ? 8 : 5, seed: 3 })
-      : fixture === "depot"
-        ? depotYard()
-        : fixture === "bench"
-          ? blockedBench()
-          : fixture === "input"
-            ? sideFeed()
-            : gates
-              ? F.create({ tier: gateTier, seed: 3 })
-              : staged(fixture === "orders" ? "study" : fixture);
+    scene === project || scene === platform
+      ? orbitalYard(name, hasOrbit)
+      : tierEight || name === "room" || name === "next-study" || scene?.piece || scene === landing
+        ? F.create({ tier: scene?.piece === "launchpad" ? 9 : tierEight ? 8 : 5, seed: 3 })
+        : fixture === "depot"
+          ? depotYard()
+          : fixture === "bench"
+            ? blockedBench()
+            : fixture === "input"
+              ? sideFeed()
+              : gates
+                ? F.create({ tier: gateTier, seed: 3 })
+                : staged(fixture === "orders" ? "study" : fixture);
   if (name === "room") {
     for (const p of yard.land.plots) if (p.ring === 1) yard.plots.push(p.plot);
   }
@@ -428,6 +450,15 @@ async function prepare(base: string, fixture: Scene["stage"] = "mid"): Promise<{
     const h = F.holderOf(yard, tileNear(-3, -2));
     for (let i = 0; i < F.FUEL; i++) F.put(yard.holders, h, F.item("coal"));
     F.stepTo(yard, 2);
+  }
+  if (name === "arm") {
+    const at = near(-3, -3);
+    must(yard, { do: "build", kind: "leapfrog", ...at, dir: 0 });
+    for (const x of [-4, -2, -1, 0]) {
+      for (let z = -4; z <= -2; z++) must(yard, { do: "build", kind: "belt", ...near(x, z), dir: 1 });
+    }
+    must(yard, { do: "build", kind: "belt", ...near(1, -3), dir: 0 });
+    if (hasHopCard) must(yard, { do: "hop", ...at, reach: 3, item: "gear" });
   }
   if (name === "sorter") {
     const at = near(-3, -2);
@@ -471,6 +502,7 @@ async function prepare(base: string, fixture: Scene["stage"] = "mid"): Promise<{
   const town = world.towns.find((t) => t.name === "Saltby");
   const home = await placeHome(base, rideToSaltby && town ? { ...world, towns: [town] } : world, yard);
   if (name === "buyer") await stage(base, "sittings", [{ later: 6 * 60_000 }]);
+  if (scene === project || scene === platform) await stage(base, "town", [{ coins: 200_000_000 }]);
   if (fixture === "input" || name === "send-to") await stage(base, "town", [{ coins: 10_000 }]);
   if (gates) {
     if (name === "tenth-gate") return { at: (await beforeTenth(base, world)).id };
@@ -545,6 +577,9 @@ const press = (label: string): Step[] => [
     })()`,
   ],
 ];
+const hasHopCard = name === "arm" && (await Bun.file(join(tree, "apps/works/src/ui/arm.ts")).exists());
+const hasOrbit =
+  (scene === project || scene === platform) && (await Bun.file(join(tree, "apps/works/src/ui/orbit.ts")).exists());
 /** Earlier revisions stopped at the Depot or required a company. Enter the
  * first available room once and let it adapt as the screen changes size. */
 const hasKites = name === "kites" && (await Bun.file(join(tree, "apps/works/src/country/flight.ts")).exists());
@@ -633,6 +668,8 @@ function steps(view: Scene, at: number, focus = ""): Step[] {
     view === recipe ||
     name === "room" ||
     view === landing ||
+    view.piece === "leapfrog" ||
+    view.piece === "sorter" ||
     view.piece === "launchpad" ||
     view.stage === "small" ||
     (view.stage === "depot" && !hasHall) ||
@@ -641,7 +678,9 @@ function steps(view: Scene, at: number, focus = ""): Step[] {
     view.stage === "holding" ||
     (view.stage === "orders" && !rideToSaltby);
   return widths.flatMap(([w, h, r], i) => [
-    (view === recipe || view.piece === "launchpad") && w < 660 ? ["phone", w, h] : ["size", w, h, r],
+    (view === recipe || view.piece === "launchpad" || view.piece === "leapfrog" || view.piece === "sorter") && w < 660
+      ? ["phone", w, h]
+      : ["size", w, h, r],
     until(`innerWidth === ${w} && innerHeight === ${h} && devicePixelRatio === ${r}`, "Wrong viewport"),
     until(
       `${ready} && [...document.querySelectorAll("${canvas}")].some(c=>c.width && c.style.visibility!=="hidden")`,
@@ -653,6 +692,7 @@ function steps(view: Scene, at: number, focus = ""): Step[] {
       `[...document.querySelectorAll("${view.visible}")].some(e=>e.getBoundingClientRect().width>0)`,
       "Card did not open",
     ),
+    ...(view === platform && hasOrbit ? [until('works.where("house").length > 0', "Deck did not open")] : []),
     ["eval", "document.fonts.ready.then(()=>true)"],
     ...(hasRefund ? [until(button("Thanks"), "No outpost refund on arrival")] : []),
     ["wait", entry === "factory" ? 1600 : standalone ? 300 : 1500],

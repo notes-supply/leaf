@@ -102,6 +102,7 @@ import {
 import { yardAt } from "./outposts.ts";
 import { clear, copyOf, move, type Piece, placed, stand } from "./pieces.ts";
 import { PRINT_COMMANDS, type PrintCarries } from "./printcommands.ts";
+import { FUND_STAGE, OPEN_DECK, type ProjectCarries } from "./projectcommands.ts";
 import { type Raise, raiseWire, upgradeAs } from "./raised.ts";
 import { RAISE_TRACK, type TrackCarries } from "./raisetrack.ts";
 import { REASON } from "./reasons.ts";
@@ -133,7 +134,15 @@ import type { Yard } from "./yard.ts";
 
 /** What each command carries, by its name; the sorter's are in `sorters.ts`, the crate's in `crates.ts`, those that keep blueprints in `printcommands.ts`, those that keep designs in `designcommands.ts`, and raising a track of endless research in `raisetrack.ts`. */
 interface Carries
-  extends SorterCarries, CrateCarries, StudyCarries, PrintCarries, DesignCarries, TrackCarries, SkyCarries {
+  extends
+    SorterCarries,
+    CrateCarries,
+    StudyCarries,
+    PrintCarries,
+    DesignCarries,
+    ProjectCarries,
+    TrackCarries,
+    SkyCarries {
   /** `clock`: what the piece runs at, as far as the yard allows it (`placeClocks`): Another's, of the piece it was picked from. */
   build: At &
     Hop & {
@@ -497,7 +506,7 @@ export const COMMANDS: { readonly [D in Name]: Spec<D> } = {
         : null;
     },
     write: (a) => ({ ...spot(a), ...writeHop(a) }),
-    act: (y, a, _coins, no) => (setHop(y, a.x, a.y, a) ? done() : no("There is no Leapfrog there")),
+    act: (y, a, _coins, no) => (setHop(y, a.x, a.y, a) ? done() : no("There is no Arm there")),
   },
   tipOut: {
     refused: "nothing_to_tip_out",
@@ -671,6 +680,8 @@ export const COMMANDS: { readonly [D in Name]: Spec<D> } = {
     },
   },
   raiseTrack: RAISE_TRACK,
+  fundStage: FUND_STAGE,
+  openDeck: OPEN_DECK,
   ...SKY_COMMANDS,
   boardBack: {
     refused: "cannot_set_board",

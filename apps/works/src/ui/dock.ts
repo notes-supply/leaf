@@ -15,9 +15,11 @@ import {
   BOX,
   boxPrice,
   costOf,
+  deckAt,
   GATHERING,
   highest,
   isGraded,
+  item,
   ITEM_INFO,
   type Kind,
   KIND_INFO,
@@ -66,6 +68,7 @@ import {
   type Group,
   handSession,
   pressKey,
+  reachInHand,
   S,
   type Tool,
   toolHooks,
@@ -300,7 +303,10 @@ function kindLine(tool: Kind, name: string, f: boolean): string {
 function seamLine(tool: Kind): string {
   const aim = S.aim;
   if (tool !== GATHERING || aim === null) return "";
-  const seam = seamAt(S.world.land, at(S.world, aim.x, aim.y));
+  const i = at(S.world, aim.x, aim.y);
+  const deck = deckAt(S.site);
+  if (deck && S.world.land.deposit[i] === item(deck.gives)) return `${deck.source} gives ${deck.gives}. `;
+  const seam = seamAt(S.world.land, i);
   if (seam === null) return "";
   return seam.on ? `On a seam: loads of ${whole(seam.load)}. ` : "Not on a seam: one at a time. ";
 }
@@ -317,6 +323,7 @@ function holding(finger: boolean, flipped: boolean): Hold {
     away: from !== null && !!S.aim && (S.aim.x !== from.x || S.aim.y !== from.y),
     turns: turns(flipped),
     dir: S.dir,
+    hop: reachInHand(),
   };
 }
 

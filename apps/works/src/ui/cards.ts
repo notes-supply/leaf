@@ -33,6 +33,7 @@ import {
   type Goal,
   GOALS,
   gradeSays,
+  type HopReach,
   isItem,
   isNode,
   type Item,
@@ -80,6 +81,7 @@ import type { Goods } from "../outposts/clearing-way.ts";
 import type { SeamAt } from "../seams.ts";
 import { SHARES_BUTTON } from "../shares/names.ts";
 import { yardSfx } from "../sound.ts";
+import { armPace } from "./arm.ts";
 import { offerRows, type Quote } from "./buyers.ts";
 import { clearLineAction } from "./clear-line.ts";
 import type { CratePrint } from "./crate.ts";
@@ -181,6 +183,8 @@ export interface StandingPrint extends SorterPrint, CratePrint {
   readonly x: number;
   readonly y: number;
   readonly machine: MachinePrint;
+  /** Tiles skipped by an Arm. Its item, like a sorter’s, is in set. */
+  readonly reach?: HopReach;
   readonly burning: Fuel | null;
   /** What its condition says, and whether it is trouble; the state, the thing it is full of and those it waits for. */
   readonly line: string | null;
@@ -239,7 +243,7 @@ export interface StandingPrint extends SorterPrint, CratePrint {
   /** For a Factory: its design by name, and what it makes, takes and draws at its clock. */
   readonly factory: FactoryPrint | null;
   /** For an outpost's house: what its clearing still asks for (none while no plot there is being cleared), and what the carts bring it. */
-  readonly house?: { readonly asks: Goods | null; readonly road: Goods };
+  readonly house?: { readonly asks: Goods | null; readonly road: Goods; readonly deck: string | null };
   /** What taking it away gives back, and whether it was one of the pieces to hand. */
   readonly refund: number;
   readonly free: boolean;
@@ -384,7 +388,7 @@ export interface Hands extends LandHands {
   take(g: Goal): void;
   /** Puts a piece of research in the line, or takes it out. */
   study(g: Goal, into: boolean): void;
-  panel(id: "orders" | "tier" | "research" | "depot" | "sky"): void;
+  panel(id: "orders" | "tier" | "research" | "depot" | "orbit" | "sky"): void;
   /** Shows another card in place of the one that is up, with a way back to it. */
   follow(ref: string, from: HTMLButtonElement): void;
   /**
@@ -675,7 +679,9 @@ function standingCard(art: Art, p: StandingPrint, hands: Hands): Description {
         look: raise.enough ? "sm" : "sm off",
         after: amount("coin", raise.cost),
         hint: `Raise to ${numeral(raise.to)}`,
-        about: gradeSays(k, raise.to, p.machine.span),
+        about: p.reach
+          ? `Moves ${armPace(raise.to, 1, p.reach)} at this reach. Draws ${powerText(drawnAt(k, raise.to) / POWER)} power at 100%.`
+          : gradeSays(k, raise.to, p.machine.span),
         on: () => hands.raise(x, y),
       });
     // What takes things in from every side and hands none on has no way to face (`KindPage.faces`); a tunnel's far mouth turns once wide mouths are unlocked (`farOut`).
