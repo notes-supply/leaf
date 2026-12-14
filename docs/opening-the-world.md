@@ -92,9 +92,9 @@ The lead runs `./leaf flip WORLD_OUTPOSTS on` or `off` to change whether new out
 in `world_outposts` (`apps/api/src/world/outposts.ts`), one holder a gate, and `/v1/game/world` lists them for everyone.
 
 - **On**, a member whose yard stands on its home may take an outpost gate (`POST /v1/game/world/outposts`) as the
-  rules allow (`takeOutpost`: up to 3, after the commissions of tiers 6, 7 and 8). Its land is made in the land
-  worker's turn (`outpost`, waiting at most 2 s, else `not_laid` and nothing changes); `leaf_world_outpost_takes_total`
-  counts takes by result.
+  rules allow (`takeOutpost`). Each purchase waits for the outposts ahead of it, including their workers closing.
+  If another kind of land job holds the turn for 2 s while the purchase waits, Leaf answers `not_laid` and nothing
+  changes. `leaf_world_outpost_takes_total` counts takes by result.
 - **Off**, a take is refused (`outposts_shut`). Every outpost held still shows, runs, and may be given up.
 - Before production: `bun apps/api/test/outposts-dry-run.ts <copy of the database>` reads every yard read-only and
   says how many hold an outpost or read back otherwise (exit 1 on any).

@@ -1,4 +1,4 @@
-import { Effect, Scope, Semaphore } from "effect";
+import { Deferred, Effect, Exit, Scope, Semaphore } from "effect";
 
 type Kind = "relay" | "house" | "take" | "outpost" | "grow" | "holes";
 
@@ -18,34 +18,46 @@ function landQueue() {
   const turn = Semaphore.makeUnsafe(1);
   let waiting = 0;
   let active: { kind: Kind; since: number } | null = null;
+  let changed = Deferred.makeUnsafe<void>();
+  const mark = (kind: Kind | null) =>
+    Effect.sync(() => {
+      active = kind === null ? null : { kind, since: performance.now() };
+      Deferred.doneUnsafe(changed, Exit.void);
+      changed = Deferred.makeUnsafe<void>();
+    });
 
   const status = () => ({
     active: active && { kind: active.kind, ageMs: Math.round(performance.now() - active.since) },
     waiting,
   });
 
-  // The claim page allows ten seconds for the request. Leave eight for the
-  // move itself. Only the wait expires, never a worker that has started.
+  // Keep the buyer's place in the one queue. A long job such as growing a
+  // region can still turn them away. An earlier purchase, including the wait
+  // for its worker to close, cannot. The holder can change while they wait.
+  const blocked = Effect.forever(
+    Effect.suspend(() => {
+      const next = Deferred.await(changed);
+      return active && active.kind !== "outpost" ? Effect.timeout(next, "2 seconds") : next;
+    }),
+  );
+  const reserve = (kind: Kind) => {
+    const take = turn.takeScoped(1);
+    if (kind === "outpost") return Effect.raceFirst(take, blocked);
+    // The claim page allows ten seconds. Leave eight for the home move itself.
+    return kind === "take" ? Effect.timeout(take, "2 seconds") : take;
+  };
+
   const run =
     (kind: Kind) =>
     <A, E, R>(work: Effect.Effect<A, E, R>) =>
       (kind === "outpost" ? closeAfterAnswer : Effect.scoped)(
         Effect.gen(function* () {
-          const take = turn.takeScoped(1);
           yield* Effect.acquireUseRelease(
             Effect.sync(() => waiting++),
-            () => (kind === "take" || kind === "outpost" ? Effect.timeout(take, "2 seconds") : take),
+            () => reserve(kind),
             () => Effect.sync(() => waiting--),
           );
-          yield* Effect.acquireRelease(
-            Effect.sync(() => {
-              active = { kind, since: performance.now() };
-            }),
-            () =>
-              Effect.sync(() => {
-                active = null;
-              }),
-          );
+          yield* Effect.acquireRelease(mark(kind), () => mark(null));
           return yield* work;
         }),
       );
