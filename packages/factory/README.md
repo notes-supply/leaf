@@ -100,7 +100,7 @@ nothing:
 | ------- | ----- | --------------------------------------------------------------------------------------------------------- |
 | `kind`  | Uint8 | what stands there                                                                                         |
 | `dir`   | Uint8 | the way it faces: 0 east, 1 south, 2 west, 3 north                                                        |
-| `grade` | Uint8 | its grade, 1 to 4, for a belt, tunnel, splitter, joiner, sorter, gatherer, mill, bench, workshop or Study |
+| `grade` | Uint8 | the grade, up to 9 for belts, tunnels, splitters, joiners and sorters, 4 for gatherers and 3 for machines |
 | `item`  | Uint8 | what a belt, splitter, joiner, sorter or tunnel mouth carries                                             |
 | `prog`  | Uint8 | how far across its tile, in eighths                                                                       |
 | `via`   | Uint8 | the side it was handed in from, 1 + a way, or 0 (only for drawing)                                        |
@@ -263,8 +263,10 @@ for their range.
   the destination places the thing (`handIntoCarrier`) and returns the space it released.
   On a line of one speed, the next thing can follow a tile behind that place, including
   when a queue starts moving again. A change of speed gives the two lines independent
-  clocks. A fork with several exits keeps its own spacing because the next thing can
-  take a different exit. `test/line-rate.test.ts` counts what the depot takes across
+  clocks. At a fork feeding competing intakes, the next thing can take a different
+  exit. Neither exit can lend its spare room to the other. Joiners take one item from
+  each ready input in turn, so equally full feeds have equal shares.
+  `test/line-rate.test.ts` counts each feed at a fork and what the depot takes across
   every grade, through short and long lines, both from full crates and from gatherers
   feeding a row one at a time.
 - **Fast carriers of one tile.** Grades 6 to 9 carry more than a tile a tick (`CARRY` over `ACROSS`),
@@ -361,16 +363,14 @@ minute is read from its own work (`mixPerMinute`), not from how a thing it gives
 
 ## Grades
 
-A belt, tunnel, splitter, joiner, sorter, gatherer, mill, bench, workshop and Study each have a
-grade, 1 to 3, kept on the piece; grade 2 works 1.5 times as fast, costs 3 times as much and draws
-1.5 times the power; grade 3, twice, 8 times and twice (`GRADES`). Lines and gatherers have a grade 4
-(tier 7's research, `content/grade4.ts`); machines have none. A grade 4 gatherer works 2.5 times as
-fast, costs 20 times as much and draws 3 times the power; a grade 4 line carries a tile a tick (600
-a minute, twice grade 3, the fastest a line can go: `carried`) and costs 40 times as much. A yard
-keeping a grade 4 piece anywhere is kept as version 13 (`FOURTH`), which a Leaf of version 12 leaves
-as a newer Leaf's. A splitter, joiner or sorter
+The grade is kept on the piece. Machines go up to grade 3. Grade 2 works 1.5 times as fast,
+costs 3 times as much and draws 1.5 times the power. Grade 3 doubles the speed and power of
+grade 1 and costs 8 times as much. A grade 4 gatherer works 2.5 times as fast, costs 20 times
+as much and draws 3 times the power (`GRADES`).
+
+Lines have nine grades with their own prices (`linePrice`). A splitter, joiner, tunnel or sorter
 passes things on at a belt's pace for its grade, so one of a lower grade than the belts round it
-holds their line back; whatever unlocks a belt's grade unlocks theirs (`content/nodes.ts`).
+holds their line back. Whatever unlocks a belt's grade unlocks theirs (`content/nodes.ts`).
 `open.kinds[k]` is the highest grade of a kind the yard may build, 0 for a kind not unlocked; a
 grade unlocked opens a kind only once the kind itself is (the wax grades the sorter before the
 sorter is known).
@@ -634,10 +634,9 @@ machine needs of each part a minute (`needs`), how many of the piece before it e
 (`feeders`), the whole tree of machines and gatherers for a thing at a pace (`tree`) and what that
 tree takes of each piece (`bill`). Every piece is taken as working every tick. `plan.ts` prints, for
 every thing the slice can make, one machine's output a minute and the line that feeds one flat out.
-`carried(grade)` is how many things a minute a belt, tunnel, splitter, joiner or sorter of a grade
-carries when it is kept full: a thing crosses a tile in a whole number of ticks, so 150 at the first
-grade, 200 at the second, 300 at the third and 600 at the fourth, which a test holds a real line of
-each to.
+`carried(grade)` gives the number of items a full line carries a minute. From grade 1 to 9 the
+rates are 150, 225, 300, 450, 600, 900, 1,200, 1,800 and 2,400. At grades 2 and 4 a tile takes
+a fractional number of ticks to cross. Discarding the progress past each tile edge would leave gaps.
 
 ## How long the slice takes
 
