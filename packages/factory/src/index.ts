@@ -284,6 +284,7 @@ export {
   sortedWay,
   sortsAllBut,
   sortWay,
+  stepTile,
   takes,
   takesTurns,
   wants,

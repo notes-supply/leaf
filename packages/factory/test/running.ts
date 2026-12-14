@@ -152,7 +152,7 @@ export async function running(pieces: number, board?: { w: number; h: number }) 
     power,
     workers: yard.wire?.work.length,
     transportNodes: yard.wire?.nodeHeadroom.length,
-    tileIndexBytes: yard.wire?.order.BYTES_PER_ELEMENT,
+    tileIndexBytes: yard.wire?.segTiles.BYTES_PER_ELEMENT,
     crates: crates.length,
     capacity: yard.open.crate,
     maxCommandBytes,

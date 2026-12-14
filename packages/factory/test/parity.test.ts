@@ -17,6 +17,7 @@ import { foundryYard } from "./foundryyard.ts";
 import { beforeReach } from "./goals.ts";
 import { ringOfGrowers } from "./growers.ts";
 import { bareLand } from "./land.ts";
+import { crate, fill, put, run } from "./launch.ts";
 import { launchYard } from "./launchyard.ts";
 import { rng } from "./random.ts";
 import { randomRing } from "./randomring.ts";
@@ -203,3 +204,29 @@ test("a fast way-in mouth fed from behind and by a loop into its side runs on al
   ].map((y) => apart(y, 300, () => 1));
   expect(seen).toEqual(seen.map(() => -1));
 });
+
+// Run empty through a stamp wrap, feed across the next wrap and refill after the beat.
+// A yard just read back has no memory of which lines were empty.
+for (const grade of [1, 4, F.TOP]) {
+  test(`an empty grade ${grade} line wakes at a belt, a tunnel and a junction`, () => {
+    const y = F.create({ land: bareLand(28, 16, [], [24, 8]), seed: 1, tier: F.TIERS.length });
+    y.done = [...F.ALL_GOALS];
+    F.reopen(y);
+    const plank = F.item("plank");
+    const source = crate(y, [4, 8], 0, plank, 0);
+    run(y, [5, 8], 0, 3, grade);
+    must(y, { do: "stand", pieces: [{ kind: "tunnel", x: 8, y: 8, dir: 0, span: 2, grade }] });
+    put(y, "joiner", [12, 8], 0, grade);
+    run(y, [13, 8], 0, 10, grade);
+    for (let t = 0; t < F.MINUTE - 103; t++) F.step(y);
+    const before = y.depot[plank] ?? 0;
+    for (let t = 0; t < 240; t++) {
+      if (t === 0 || t === 119) fill(y, source, plank, 3);
+      const copy = readBack(y);
+      F.step(y);
+      F.step(copy);
+      expect(F.check(y)).toBe(F.check(copy));
+    }
+    expect((y.depot[plank] ?? 0) - before).toBe(6);
+  });
+}

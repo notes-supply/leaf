@@ -11,6 +11,7 @@ import {
   capHeadroom,
   type Delivery,
   drawing,
+  EMPTY_LINE,
   firstLimit,
   LEN_MASK,
   LOOP_BIT,
@@ -158,30 +159,6 @@ export function tryPassThrough(
 
 // ---------- open belt segments ----------
 
-function finishSegment(
-  y: Yard,
-  s: number,
-  t0: number,
-  head: number,
-  out: number,
-  end: number,
-  v: number,
-  hadTail: boolean,
-  hadAny: boolean,
-  blockedK: number,
-  limit: number,
-  moved: boolean,
-  headRefused: boolean,
-  wire: Wire,
-  waiting: Uint8Array,
-  del: Delivery,
-): void {
-  wire.segBlocked[s] = blockedK;
-  setLineHeadroom(wire, s, hadAny, blockedK, hadTail, end, v, limit);
-  if (hadTail && (wire.nodeHeadroom[s] ?? -1) >= 0) del.roomBeside(y, t0, waiting);
-  if (blockedK === 0 && !moved && headRefused && waitsOn(y, out, wire, del)) waiting[head] = 1;
-}
-
 /** Hands on a segment's first thing, `over` past the end: how far on it went, or -1 where refused. */
 function tryExitSeg(
   y: Yard,
@@ -205,23 +182,26 @@ function tryExitSeg(
 
 const uAt = (a: { readonly [i: number]: number | undefined }, i: number): number => a[i] ?? 0;
 
-/** Advance the queue behind any item already taken by the next carrier. */
-function stepOpenSegment(
-  y: Yard,
-  s: number,
-  len: number,
-  wire: Wire,
-  waiting: Uint8Array,
-  del: Delivery,
-  marked: number,
-): void {
+/** Advances an open 1D belt segment `s` (or closed loop), updating its headroom/pull/blocked state. */
+export function stepSegment(y: Yard, s: number, wire: Wire, waiting: Uint8Array, del: Delivery): void {
+  const marked = wire.segBlocked[s] ?? 0;
+  wire.nodeStepped[s] = wire.phase;
+  wire.nodeHeadroom[s] = -1;
+  wire.nodePull[s] = 0;
+  wire.segBlocked[s] = 0;
+  const rawLen = wire.segLen[s] ?? 0;
+  const len = rawLen & LEN_MASK;
+  if ((rawLen & LOOP_BIT) !== 0) {
+    stepLoop(y, s, len, wire);
+    return;
+  }
   const start = uAt(wire.segStart, s);
   const tiles = wire.segTiles;
   const t0 = uAt(tiles, start);
   const head = uAt(tiles, start + len - 1);
   const v = uAt(CARRY, uAt(y.grade, head));
   const out = targetAt(wire.segOut, s, y.kind.length);
-  const side = ((y.dir[head] ?? 0) + 2) & 3;
+  if (out === t0) return stepSelfLoopSegment(y, s, len, wire, waiting, del);
   const end = len * ACROSS;
   const items = y.item;
   const progs = y.prog;
@@ -243,6 +223,7 @@ function stepOpenSegment(
 
     let want = itemWant(k, p, v, blockedK === len ? first : limit, advanced);
     if (want >= end) {
+      const side = ((y.dir[head] ?? 0) + 2) & 3;
       const at = tryExitSeg(y, t, n, p, out, side, want - end, v, wire, del);
       if (at >= 0) {
         if (at > want - end && drawing(wire, s, out, v)) advanced = true;
@@ -273,7 +254,11 @@ function stepOpenSegment(
     limit = destK * ACROSS + destProg - ACROSS;
   }
 
-  finishSegment(y, s, t0, head, out, end, v, hadTail, hadAny, blockedK, limit, moved, headRefused, wire, waiting, del);
+  wire.segBlocked[s] = blockedK;
+  if (!hadAny && wire.waysIn.length === 0) waiting[head] = EMPTY_LINE;
+  setLineHeadroom(wire, s, hadAny, blockedK, hadTail, end, v, limit);
+  if (hadTail && (wire.nodeHeadroom[s] ?? -1) >= 0) del.roomBeside(y, t0, waiting);
+  if (blockedK === 0 && !moved && headRefused && waitsOn(y, out, wire, del)) waiting[head] = 1;
   if (merges(wire, s)) mergeStepped(y, t0, s, headRefused, wire, del);
 }
 
@@ -307,27 +292,6 @@ function stepSelfLoopSegment(y: Yard, s: number, len: number, wire: Wire, waitin
 function mergeStepped(y: Yard, t0: number, s: number, headRefused: boolean, wire: Wire, del: Delivery): void {
   if (headRefused) wire.nodeHeld[s] = wire.phase;
   takeReady(y, t0, s, wire, del);
-}
-
-/** Advances an open 1D belt segment `s` (or closed loop), updating its headroom/pull/blocked state. */
-export function stepSegment(y: Yard, s: number, wire: Wire, waiting: Uint8Array, del: Delivery): void {
-  const took = wire.segBlocked[s] ?? 0;
-  wire.nodeStepped[s] = wire.phase;
-  wire.nodeHeadroom[s] = -1;
-  wire.nodePull[s] = 0;
-  wire.segBlocked[s] = 0;
-  const rawLen = wire.segLen[s] ?? 0;
-  const len = rawLen & LEN_MASK;
-  if ((rawLen & LOOP_BIT) !== 0) {
-    stepLoop(y, s, len, wire);
-    return;
-  }
-  const t0 = uAt(wire.segTiles, uAt(wire.segStart, s));
-  if (targetAt(wire.segOut, s, y.kind.length) === t0) {
-    stepSelfLoopSegment(y, s, len, wire, waiting, del);
-    return;
-  }
-  stepOpenSegment(y, s, len, wire, waiting, del, took);
 }
 
 function placeInSegment(
