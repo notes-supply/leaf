@@ -404,18 +404,29 @@ function sayWhyOff(b: HTMLElement, why: string): void {
   else row?.append(el("p", "k-coral k-why", { text: why }));
 }
 
-function actionOf(a: Action, card: Ref, h: Hands): HTMLElement {
+/** A question changes the words on the button that asked it. Keep the same
+ * hit target, focus, hint and handler until the card itself needs new data. */
+export function showQuestion(b: HTMLButtonElement, a: Action, card: Ref): void {
+  if (!a.ask) return;
   const spend = actionSpend(card, a);
-  const ask = a.ask !== undefined && asking(spend) ? a.ask.again : null;
-  const face = actionFace(a);
+  const ask = asking(spend) ? a.ask.again : null;
+  b.className = actionLook(a, ask);
+  const name = actionName(a, ask);
+  if (name === null) b.removeAttribute("aria-label");
+  else b.setAttribute("aria-label", name);
+  b.replaceChildren(asksAgain(spend, actionFace(a), a.ask.again));
+}
+
+function actionOf(a: Action, card: Ref, h: Hands): HTMLElement {
   const why = a.off === true && a.about !== undefined && a.about !== "" ? a.about : null;
   const press = (): void => (why === null ? h.act(a, b) : sayWhyOff(b, why));
   const b: HTMLButtonElement = el(
     "button",
-    actionLook(a, ask),
-    { type: "button", "aria-label": actionName(a, ask), disabled: a.disabled, onclick: press },
-    ...(a.ask === undefined ? face : [asksAgain(spend, face, a.ask.again)]),
+    actionLook(a, null),
+    { type: "button", "aria-label": actionName(a, null), disabled: a.disabled, onclick: press },
+    ...(a.ask ? [] : actionFace(a)),
   );
+  if (a.ask) showQuestion(b, a, card);
   if (a.toggle) b.dataset.toggle = JSON.stringify([card, a.toggle]);
   if (a.hint && !a.disabled) h.link(b, said(a.hint, a.about ?? ""), { acts: true });
   return b;
@@ -663,7 +674,12 @@ export function drawCard(d: Description, f: Face, hands: Hands): HTMLElement {
   const card = el(
     "div",
     `k-tip k-float k-info${f.pinned ? " pinned" : ""}${f.sheet ? " sheet" : ""}${small ? " glance" : ""}`,
-    { role: f.pinned ? "dialog" : "tooltip", "aria-label": d.name || null, tabindex: f.pinned ? -1 : null },
+    {
+      role: f.pinned ? "dialog" : "tooltip",
+      "aria-label": d.name || null,
+      tabindex: f.pinned ? -1 : null,
+      "data-kit-card": f.pinned ? f.card : null,
+    },
   );
   const parts = partsOf(d, f.pinned, f.glance);
   const middle = parts.filter((p) => p !== "head" && p !== "actions").map((p) => partOf(p, d, f, h));

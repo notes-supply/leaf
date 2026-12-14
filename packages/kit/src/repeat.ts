@@ -1,0 +1,204 @@
+import { CONTROLS, pressesButtons } from "./keys.ts";
+import { madeBy, STILL } from "./press.ts";
+import type { Scope } from "./scope.ts";
+
+/** Leave half a second to read a new question, even for a slow double tap. */
+export const QUIET_MS = 500;
+
+const controls =
+  CONTROLS + ", input, textarea, label[for], [role=slider], [role=tab], [role=radio], [data-press-surface]";
+const reading = new WeakMap<HTMLElement, Animation>();
+
+/** Hold the kit's dim look, then light the answer in a single step.
+ * A redraw owes only the unread part of the original question. */
+export function readQuestion(b: HTMLElement, since: number, wait?: Scope): void {
+  const delay = since + QUIET_MS - performance.now();
+  if (delay <= 0 || !b.animate || !b.isConnected) return;
+  // Only an end signal. No property changes while the question is dim.
+  const dim = b.animate(null, { delay, duration: 0 });
+  reading.set(b, dim);
+  b.classList.add("k-reading");
+  b.setAttribute("aria-disabled", "true");
+  function ready(): void {
+    if (reading.get(b) !== dim) return;
+    reading.delete(b);
+    b.classList.remove("k-reading");
+    b.removeAttribute("aria-disabled");
+  }
+  wait?.hold(ready);
+  void dim.finished.then(ready, ready);
+}
+
+function button(on: EventTarget | null): HTMLElement | null {
+  const b = on instanceof Element ? on.closest<HTMLElement>(controls) : null;
+  return b && (reading.has(b) || !b.closest(':disabled,[inert],[aria-disabled="true"]')) ? b : null;
+}
+
+/** A redraw can replace the element. A reversible pair has one explicit name.
+ * The same words on another card are a different action. */
+function action(b: HTMLElement | null): string {
+  if (!b) return "";
+  const d = b.dataset;
+  if (d.toggle) return "toggle:" + d.toggle;
+  const owner = b.closest<HTMLElement>("[data-kit-card]")?.dataset.kitCard ?? "";
+  const id = d.tool ?? d.book ?? d.place ?? d.ref ?? b.getAttribute("href") ?? b.id;
+  const name = b.textContent?.trim() || b.getAttribute("aria-label") || b.title;
+  return JSON.stringify([owner, id, name, b.classList.contains("asking")]);
+}
+
+type Point = Pick<PointerEvent, "clientX" | "clientY">;
+interface Last {
+  readonly box: Pick<DOMRect, "left" | "top" | "right" | "bottom">;
+  readonly key: string;
+  at: number;
+}
+
+function area(b: HTMLElement | null, e: Point): Last["box"] {
+  const r = b?.hasAttribute("data-press-surface") ? null : b?.getBoundingClientRect();
+  const { clientX: x, clientY: y } = e;
+  // A canvas press owns only the tap, never the entire yard. A picture
+  // that extends outside its button still owns the pixel that was pressed.
+  return r
+    ? { left: Math.min(r.left, x), right: Math.max(r.right, x), top: Math.min(r.top, y), bottom: Math.max(r.bottom, y) }
+    : { left: x - STILL, right: x + STILL, top: y - STILL, bottom: y + STILL };
+}
+
+const inside = ({ box: b }: Last, e: Point): boolean =>
+  b.left <= e.clientX && e.clientX <= b.right && b.top <= e.clientY && e.clientY <= b.bottom;
+
+function swallow(e: Event): void {
+  e.preventDefault();
+  e.stopImmediatePropagation();
+}
+
+/** Install before press feedback, long presses and game listeners. A swallowed
+ * press never reaches any of them, including the click generated on release. */
+export function guardPresses(life: Scope, win: EventTarget, confirming: (on: EventTarget | null) => boolean): void {
+  const first = { capture: true };
+  let last: Last | null = null;
+  let blocked: number | null = null;
+  let muted: HTMLElement | null = null;
+  // Browsers still apply :active when pointerdown is cancelled.
+  function release(): void {
+    muted?.classList.remove("k-guarded");
+    muted = null;
+  }
+  // A plain button can ask in place without a spend. Capture its label
+  // before the handler, including when Escape invokes it with click().
+  const clicks = new WeakMap<Event, { button: HTMLElement; key: string; at: number }>();
+
+  function early(on: EventTarget | null): boolean {
+    if (confirming(on)) return true;
+    const b = button(on);
+    return !!b && reading.has(b);
+  }
+  function changed(e: PointerEvent): boolean {
+    if (!last || !inside(last, e) || performance.now() - last.at >= QUIET_MS) return false;
+    const b = button(e.target);
+    return b !== null && action(b) !== last.key;
+  }
+  function down(e: PointerEvent): void {
+    if (!e.isPrimary || e.button !== 0) {
+      last = null;
+      return;
+    }
+    release();
+    blocked = null;
+    if (early(e.target) || changed(e)) {
+      blocked = e.pointerId;
+      muted = button(e.target);
+      muted?.classList.add("k-guarded");
+      swallow(e);
+      return;
+    }
+    const b = button(e.target);
+    last = { box: area(b, e), key: action(b), at: performance.now() };
+  }
+  function over(e: PointerEvent): void {
+    if (e.pointerType === "mouse" && changed(e)) e.stopImmediatePropagation();
+  }
+  life.on(win, "pointerover", over, first);
+  life.on(win, "pointerenter", over, first);
+  life.on(
+    win,
+    "pointerout",
+    (e) => {
+      if (e.pointerType === "mouse" && !e.relatedTarget) last = null;
+    },
+    first,
+  );
+  life.on(win, "pointerdown", down, first);
+  life.on(
+    win,
+    "pointermove",
+    (e) => {
+      if (last && !inside(last, e)) last = null;
+      if (blocked === e.pointerId) swallow(e);
+    },
+    first,
+  );
+  life.on(
+    win,
+    "pointerup",
+    (e) => {
+      if (blocked === e.pointerId) {
+        release();
+        return swallow(e);
+      }
+      if (last && e.isPrimary) last.at = performance.now();
+    },
+    first,
+  );
+  life.on(
+    win,
+    "pointercancel",
+    (e) => {
+      if (blocked === e.pointerId) {
+        release();
+        blocked = null;
+        swallow(e);
+      } else last = null;
+    },
+    first,
+  );
+  life.on(
+    win,
+    "click",
+    (e) => {
+      if (blocked !== null && madeBy(e, blocked)) {
+        blocked = null;
+        return swallow(e);
+      }
+      if (early(e.target)) return swallow(e);
+      const b = button(e.target);
+      if (b) clicks.set(e, { button: b, key: action(b), at: performance.now() });
+    },
+    first,
+  );
+  life.on(win, "click", (e) => {
+    const clicked = clicks.get(e);
+    if (!clicked) return;
+    const b = clicked.button;
+    if (
+      b.isConnected &&
+      !b.classList.contains("asking") &&
+      b.textContent?.trim().endsWith("?") &&
+      action(b) !== clicked.key
+    )
+      readQuestion(b, clicked.at);
+  });
+  life.on(
+    win,
+    "keydown",
+    (e) => {
+      if (pressesButtons(e.code) && early(e.target)) return swallow(e);
+      last = null;
+    },
+    first,
+  );
+  life.on(win, "blur", () => {
+    release();
+    last = blocked = null;
+  });
+  life.hold(release);
+}

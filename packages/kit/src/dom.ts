@@ -1,10 +1,12 @@
 import { whole } from "@sequoia-leaf/core";
 
 import { CONTROLS, heldAgain, pressesButtons, pressKeysHeld, stillHeld } from "./keys.ts";
+import { guardPresses, QUIET_MS, readQuestion } from "./repeat.ts";
 import { type Scope, scope } from "./scope.ts";
 import { makeCanvas, must } from "./util.ts";
 
 const page = scope();
+const guarded = typeof document !== "undefined" && document.body?.hasAttribute("data-guard-presses");
 
 const owed = new Set<() => void>();
 let held = false;
@@ -156,6 +158,7 @@ type Lands = "asking" | "taps";
 
 interface Asked {
   readonly key: string;
+  readonly since: number;
   readonly at: number;
   readonly lands: Lands;
   readonly within: Scope;
@@ -235,8 +238,21 @@ class Asking {
     return this.#asked?.key === key;
   }
 
+  tooSoon(on: EventTarget | null): boolean {
+    const a = this.#asked;
+    return !!a && performance.now() - a.since < QUIET_MS && this.#landed(a, on);
+  }
+
   drawn(key: string, q: Element, on: boolean): void {
     if (on) this.#showing.set(q, key);
+    const a = this.#asked;
+    if (guarded && on && a?.key === key) {
+      // The label is made before its button. Read its owner once the draw finishes.
+      queueMicrotask(() => {
+        const b = q.closest<HTMLElement>(CONTROLS);
+        if (b && this.#asked === a) readQuestion(b, a.since, a.wait);
+      });
+    }
     if (this.#again?.key === key) this.#again.drawn = q;
   }
 
@@ -280,6 +296,7 @@ class Asking {
     const wait = life.child();
     const asked: Asked = {
       key,
+      since: performance.now(),
       at: this.#presses,
       lands,
       within: life,
@@ -333,6 +350,7 @@ export const unask = (): void => asks.unask();
 
 // The browser must not take the game for a picture: under a held press it would drag the canvas away, and a long press or a right click would open its own menu.
 if (typeof window !== "undefined") {
+  if (guarded) guardPresses(page, window, (on) => asks.tooSoon(on));
   const first = { capture: true };
   page.on(document, "dragstart", (e) => e.preventDefault());
   page.on(document, "contextmenu", (e) => {

@@ -709,6 +709,7 @@ const tapElement = (target: string): Step => [
     })()`,
 ];
 const press = (label: string): Step[] => [until(button(label), "Missing " + label), tapElement(button(label))];
+const readsQuestion = scene === landing && (await Bun.file(join(tree, "packages/kit/src/repeat.ts")).exists());
 const hasHopCard = name === "arm" && (await Bun.file(join(tree, "apps/works/src/ui/arm.ts")).exists());
 const armRules = hasHopCard ? await Bun.file(join(tree, "packages/factory/src/kinds/hop.ts")).text() : "";
 const hasPickup = armRules.includes("hopPickup");
@@ -1156,7 +1157,19 @@ function steps(view: Scene, at: number, focus = ""): Step[] {
           ...press("Clear this line"),
           ["hoverAt", "({x:1,y:1})"],
           until(`!${button("Clear this line")} && ${button("Clear ")}`, "The clear count did not appear"),
-          ["wait", 260],
+          ...(readsQuestion
+            ? [
+                tapElement(button("Clear ")),
+                [
+                  "eval",
+                  `(() => {
+                    if (${button("Clear this line")} || ${button("Clear ")}?.getAttribute("aria-disabled") !== "true")
+                      throw Error("A quick second press must leave the count dim and the line full");
+                    return true;
+                  })()`,
+                ],
+              ]
+            : []),
         ]
       : []),
     ...(view.piece && (i === 0 || reframe)
@@ -1255,6 +1268,15 @@ function steps(view: Scene, at: number, focus = ""): Step[] {
       : []),
     ["shot", `ui-${w}`],
     ...(preview ? [] : [["eval", checkUndo(w) ? `(window.roomFit = ${measure}, true)` : measure]]),
+    ...(readsQuestion
+      ? [
+          until(`${button("Clear ")}?.getAttribute("aria-disabled") === null`, "The question did not light up"),
+          // All four sizes share this load. Spend it only on the last one.
+          ...(i === widths.length - 1
+            ? [...press("Clear "), until(button("Clear this line"), "Clear did not empty the line")]
+            : []),
+        ]
+      : []),
     ...(hasLand && name === "land" ? findLand() : []),
     ...(hasLand && name === "room"
       ? [

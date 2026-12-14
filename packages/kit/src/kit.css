@@ -466,7 +466,7 @@ button.k-label:hover {
 button.k-plaque:hover {
   filter: brightness(1.15);
 }
-button.k-plaque:active {
+button.k-plaque:active:where(:not(.k-guarded)) {
   translate: 0 var(--u);
 }
 /* A row, a vertical stack (k-col), or a row that wraps. A label and its value sit closer
@@ -626,7 +626,7 @@ button.k-card {
 button.k-card:hover {
   filter: brightness(1.2);
 }
-button.k-card:active {
+button.k-card:active:where(:not(.k-guarded)) {
   transform: translateY(var(--u));
 }
 /* Done, or not open: it lies flat and its pictures fade; its words stay as readable as any. */
@@ -1444,7 +1444,7 @@ button.k-info-stat:hover .k-label,
   filter: brightness(1.1);
 }
 /* Pressed, it sinks onto its foot. */
-.k-btn:active:not(:disabled, .off),
+.k-btn:active:not(:disabled, .off, .k-guarded),
 .k-btn.down {
   border-width: calc(var(--u) * 4) calc(var(--u) * 2) var(--u);
   border-image: var(--fd) 4 2 1 fill;
@@ -1503,6 +1503,7 @@ button.k-info-stat:hover .k-label,
   text-shadow: 0 var(--u) 0 #0007;
 }
 .k-btn:disabled,
+.k-btn.k-reading,
 .k-btn.off {
   --f: var(--k-f-btn-off);
   color: var(--k-faint);
@@ -1569,7 +1570,7 @@ button.k-info-stat:hover .k-label,
   color: #ffe6a8;
   text-shadow: 0 var(--u) 0 #0007;
 }
-.k-tabs > .k-btn:active {
+.k-tabs > .k-btn:active:where(:not(.k-guarded)) {
   border-image-source: var(--k-f-tab-down);
 }
 .k-tabs > .k-btn:is([aria-selected="true"], [aria-checked="true"]) {
@@ -2094,7 +2095,7 @@ button.k-info-stat:hover .k-label,
 .k-switch:hover {
   filter: brightness(1.12);
 }
-.k-switch:active {
+.k-switch:active:where(:not(.k-guarded)) {
   translate: 0 var(--u);
 }
 /* A switch that cannot be turned yet (`aria-disabled`): dark, and still under the pointer. */
@@ -2230,7 +2231,7 @@ button.k-cap {
 button.k-cap:hover {
   filter: brightness(1.12);
 }
-button.k-cap:active {
+button.k-cap:active:where(:not(.k-guarded)) {
   translate: 0 var(--u);
 }
 button.k-cap:focus-visible,
