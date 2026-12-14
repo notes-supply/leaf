@@ -4,7 +4,7 @@
  * thing to make.
  */
 import { isItem, type Item, ITEM_INFO, type Kind, MADE_BY, makes, RECIPE } from "@sequoia-leaf/factory";
-import type { Action, Row, Stat } from "@sequoia-leaf/kit/card.ts";
+import type { Row, Setting, Stat } from "@sequoia-leaf/kit/card.ts";
 import { icon } from "@sequoia-leaf/kit/dom.ts";
 import { perMinute } from "@sequoia-leaf/kit/say.ts";
 import { sfx } from "@sequoia-leaf/kit/sound.ts";
@@ -12,7 +12,7 @@ import { sfx } from "@sequoia-leaf/kit/sound.ts";
 import type { Art } from "../art/index.ts";
 import type { Hands, MachinePrint, StandingPrint } from "../ui/cards.ts";
 import { partsWords } from "../ui/parts.ts";
-import { itemRef } from "../ui/refs.ts";
+import { recipeRef } from "../ui/refs.ts";
 import type { KindPage } from "./kind.ts";
 
 const many = (k: Item): string => ITEM_INFO[k]?.many ?? "";
@@ -34,11 +34,18 @@ export function makesA(k: Kind, grade: number, clock = 1): Stat {
 
 /** What a machine can make, of what is open. */
 const canMake = (p: MachinePrint): Row[] => [
-  { label: "Can make", things: p.recipes.map((r) => ({ ref: itemRef(r) })) },
+  {
+    label: "Recipes",
+    look: "lines",
+    things: p.recipes.map((r) => ({
+      ref: recipeRef(r),
+      note: perMinute(makes(p.kind, p.grade, RECIPE[r] ?? null) * p.clock),
+    })),
+  },
 ];
 
 /** The buttons that tell a machine one thing to make, or anything. */
-function recipes(art: Art, p: StandingPrint, hands: Hands): Action[] {
+function recipes(art: Art, p: StandingPrint, hands: Hands): Setting["options"] {
   const { x, y } = p;
   const pick = (item: Item | null): void => {
     hands.act({ do: "recipe", x, y, item });
@@ -47,16 +54,15 @@ function recipes(art: Art, p: StandingPrint, hands: Hands): Action[] {
   return [
     {
       label: "Any recipe",
-      look: "slot",
       icon: icon("more"),
       lit: p.set === null,
       hint: "Any recipe",
       about: "It makes whichever item its inputs combine into.",
       on: () => pick(null),
     },
-    ...p.machine.recipes.map((out): Action => ({
-      label: `Only ${many(out)}`,
-      look: "slot",
+    ...p.machine.recipes.map((out) => ({
+      label: ITEM_INFO[out]?.name ?? "",
+      ref: recipeRef(out),
       icon: art.item(out),
       lit: p.set === out,
       hint: `Only ${many(out)}`,
@@ -71,6 +77,6 @@ export const MACHINE = {
   pointer: "holding",
   pace: makesA,
   rows: canMake,
-  standing: { actions: recipes },
+  standing: { setting: (art, p, hands) => ({ label: "Make", options: recipes(art, p, hands) }) },
   faces: true,
 } as const satisfies Partial<KindPage>;

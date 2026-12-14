@@ -64,11 +64,14 @@ import {
   type Description,
   type Entry,
   face as faceOf,
+  link,
+  type Mention,
+  mentions,
   type Row,
   type Stat,
   thing,
 } from "@sequoia-leaf/kit/card.ts";
-import { amount, el } from "@sequoia-leaf/kit/dom.ts";
+import { amount, el, icon } from "@sequoia-leaf/kit/dom.ts";
 import { exact, perMinute, powerText, whole } from "@sequoia-leaf/kit/say.ts";
 
 import type { Art } from "../art/index.ts";
@@ -101,7 +104,7 @@ import {
 } from "./goal.ts";
 import { groundCard, type GroundPrint, type LandHands, plotCard, type PlotPrint } from "./land.ts";
 import type { LaunchPrint } from "./launch.ts";
-import { madeRows } from "./made.ts";
+import { depositRows, madeRows } from "./made.ts";
 import type { Flow } from "./numbers.ts";
 import { fitted, TOOL_ICON, yardIcon } from "./parts.ts";
 import { perkCard } from "./perks.ts";
@@ -452,9 +455,9 @@ const machineFace = (art: Art, p: MachinePrint): Face =>
 function itemCard(art: Art, p: ItemPrint, links: readonly Row[], hands: Hands): Description {
   const k = p.item;
   const info = ITEM_INFO[k];
-  const rows: Row[] = madeRows(p);
-  if (k === SPENT) rows.push({ label: "From", things: [{ ref: machineRef(REACTOR) }] });
-  rows.push({ label: "Asked for by", things: entries(p.asked) });
+  const sources = madeRows(p);
+  if (k === SPENT) sources.push({ label: "From", things: [{ ref: machineRef(REACTOR) }] });
+  const uses = [{ label: "Asked for by", things: entries(p.asked) }, ...links, ...depositRows(p)];
   const tag = p.depotPay === null ? "The depot and cart stops won't take this." : (STEPS[info?.step ?? 0] ?? "");
   return {
     ...itemFace(art, k),
@@ -467,12 +470,15 @@ function itemCard(art: Art, p: ItemPrint, links: readonly Row[], hands: Hands): 
       { label: "Base worth", value: exact(info?.worth ?? 0) },
       ...(p.depotPay === null ? [] : [{ label: "Depot pays", value: exact(p.depotPay) }]),
     ],
+    sections: sources
+      .filter((r) => r.things.length)
+      .map(({ label, things }) => ({ label, things, s: "things", look: "lines" })),
     blocks: [
       ...offerRows(p.buyer, hands.buyer).map((body) => ({ body })),
       ...(p.usedFor === null ? [] : [{ body: p.usedFor }]),
       ...(p.lock && !links.length ? [{ body: `${p.lock}.` }] : []),
     ],
-    rows,
+    rows: uses.map(({ label, things }) => ({ label, things, look: "lines" })),
   };
 }
 
@@ -573,6 +579,29 @@ export function saidOf(p: StandingPrint): string {
   if (p.flow?.waiting === true) return `Waiting to make ${many(p.flow.out)}.`;
   const k = p.machine.kind;
   return pageOf(k)?.standing?.said?.(p) ?? p.line ?? KIND_INFO[k]?.what ?? "";
+}
+
+/** A status can say an item's name or its plural. Only link goods the piece is actually dealing with. */
+function statusNames(p: StandingPrint): Mention[] {
+  const goods = new Set([
+    ...p.missing,
+    ...p.holding.map(([n]) => n),
+    p.spare,
+    p.burning?.fuel,
+    p.gathering,
+    p.flow?.out,
+    p.making,
+    p.set,
+  ]);
+  const names: Mention[] = [];
+  for (const n of goods) {
+    if (n == null) continue;
+    const info = ITEM_INFO[n];
+    if (!info) continue;
+    for (const name of new Set([info.name, info.name.toLowerCase(), info.many])) names.push({ ref: itemRef(n), name });
+  }
+  if (p.studying !== null) names.push({ ref: nodeRef(p.studying), name: GOALS[p.studying]?.title ?? "" });
+  return names;
 }
 
 /** A standing piece's pace now, where its kind gives its own (`Standing.pace`). */
@@ -698,11 +727,17 @@ function standingCard(art: Art, p: StandingPrint, hands: Hands): Description {
   }
   // How it stands (`STATUS`): room for two lines where the card has it, and while the card is up never less than its
   // tallest status has taken (`Hands.statusRoom`), so the card is one size whatever it says.
-  const said = el("span", p.trouble ? `${STATUS} k-coral` : STATUS, { text: saidOf(p) });
+  const said = el("span", p.trouble ? `${STATUS} k-coral` : STATUS, {}, ...mentions(saidOf(p), statusNames(p)));
   const room = hands.statusRoom(x, y);
   if (room > 0) said.style.minHeight = `${room}px`;
+  const named = el("span", "k-thing-name", { text: base.name });
+  if (!p.factory) link(named, machineRef(k, m.grade, m.span));
+  // On a short sheet the same price is already on Remove and on the machine's own card.
+  const paidBack = !p.visiting && !p.factory && p.refund > 0 && p.refund === m.price;
   return {
     ...base,
+    named,
+    ...(paidBack && base.aside ? { aside: el("span", "paid-back", {}, base.aside) } : {}),
     stats: [...ownPace(ownPower(base.stats, p), p.flow, paceNow(own, p)), ...(own?.stats?.(p, hands) ?? [])],
     tag: said,
     // What a kind says is wrong with it comes first, straight under the status; the numbers and rows are under it.
@@ -718,6 +753,7 @@ function standingCard(art: Art, p: StandingPrint, hands: Hands): Description {
     ],
     ...(own?.sections ? { sections: [...(base.sections ?? []), ...own.sections(p)] } : {}),
     rows,
+    ...(!p.visiting && own?.setting ? { setting: own.setting(art, p, hands) } : {}),
     actions: p.visiting ? [] : actions,
   };
 }
@@ -844,11 +880,16 @@ function sharesCard(art: Art, p: SharesPrint, hands: Hands): Description | null 
  */
 export function rowFace(
   art: Art,
-  p: Print | Pick<ItemPrint, "card" | "item"> | Pick<NodePrint, "card" | "goal" | "gives">,
+  p:
+    | Print
+    | Pick<ItemPrint, "card" | "item">
+    | Pick<NodePrint, "card" | "goal" | "gives">
+    | Pick<PlotPrint, "card" | "name">,
   hands: Hands,
 ): Face | null {
   if (p.card === "item" || p.card === "recipe") return itemFace(art, p.item);
   if (p.card === "machine") return machineFace(art, p);
+  if (p.card === "plot") return { name: p.name, icon: icon("star") };
   if (p.card !== "node") return cardOf(art, p, hands);
   const info = GOALS[p.goal];
   return info ? { name: info.title, icon: goalPic(p) } : null;
@@ -857,7 +898,7 @@ export function rowFace(
 /** A card, drawn from its print alone. */
 export function cardOf(art: Art, p: Print, hands: Hands, links: readonly Row[] = []): Description | null {
   const entry = describePrint(art, p, hands, links);
-  if (!entry || !links.length) return entry;
+  if (!entry || !links.length || p.card === "item") return entry;
   const brief = entry.brief ?? (typeof entry.tag === "string" ? entry.tag : undefined);
   const rows = [...(entry.rows ?? [])];
   for (const row of links) rows.push({ ...row, look: "lines" });

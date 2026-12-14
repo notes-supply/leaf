@@ -6,15 +6,16 @@
  */
 import { expect, test } from "bun:test";
 
-import { create, item, kind, KIND_INFO } from "@sequoia-leaf/factory";
+import { create, item, kind, KIND_INFO, makes, RECIPE } from "@sequoia-leaf/factory";
 import type { Row } from "@sequoia-leaf/kit/card.ts";
+import { perMinute } from "@sequoia-leaf/kit/say.ts";
 
 import { useFakeLeaf } from "../../test/fake-leaf.ts";
 import { airworks } from "../kinds/airworks.ts";
 import { furnace } from "../kinds/furnace.ts";
 import { S } from "../state.ts";
 import { printOf } from "./prints.ts";
-import { itemRef, machineRef } from "./refs.ts";
+import { itemRef, machineRef, recipeRef } from "./refs.ts";
 
 useFakeLeaf();
 
@@ -30,14 +31,14 @@ test("the blast furnace's card says what it can make, and that 1 slag comes out 
   const p = printOf(machineRef(FURNACE));
   if (p?.card !== "machine") throw new Error("no machine card");
   expect(rowsOf(furnace.rows?.(p) ?? [])).toEqual([
-    ["Can make", [itemRef(STEEL), itemRef(ANNEALED)]],
+    ["Recipes", [STEEL, ANNEALED].map((n) => `${recipeRef(n)} ${perMinute(makes(FURNACE, 1, RECIPE[n] ?? null))}`)],
     ["Slag outlet", [`${itemRef(SLAG)} 1 with each steel`]],
   ]);
   // Before the furnace may be built it can make nothing, and says nothing comes out beside.
   S.world = create({ seed: 2, tier: 9 });
   const before = printOf(machineRef(FURNACE));
   if (before?.card !== "machine") throw new Error("no machine card");
-  expect(rowsOf(furnace.rows?.(before) ?? [])).toEqual([["Can make", []]]);
+  expect(rowsOf(furnace.rows?.(before) ?? [])).toEqual([["Recipes", []]]);
 });
 
 test("the air works' card says it makes oxygen; its kind's words, that it needs no ground and no input, only power", () => {

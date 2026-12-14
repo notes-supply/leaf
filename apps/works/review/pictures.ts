@@ -100,6 +100,13 @@ const research: Scene = {
   visible: ".k-card.lit.goal, .study-page .study-step",
 };
 
+const recipe: Scene = {
+  page: "tour",
+  stage: "study",
+  open: () => 'works.close(); works.open("research"); document.querySelector(".study-switch")?.click();',
+  visible: "[data-research=brassfolio] .gl-what",
+};
+
 // Add a card here. Its page is built once on each side and stays open across all widths.
 const scenes: Record<string, Scene> = {
   keel: project,
@@ -258,12 +265,8 @@ const scenes: Record<string, Scene> = {
     visible: "[data-research=planchest] .gl-what",
   },
   buyer: { page: "tour", stage: "hall", open: () => "", visible: "#letter .letter" },
-  recipe: {
-    page: "tour",
-    stage: "study",
-    open: () => 'works.close(); works.open("research"); document.querySelector(".study-switch")?.click();',
-    visible: "[data-research=brassfolio] .gl-what",
-  },
+  recipe,
+  ingredient: recipe,
   yard: { page: "works", open: () => "", visible: canvas },
   input: breaker,
   "input-card": breaker,
@@ -684,10 +687,11 @@ function steps(view: Scene, at: number, focus = ""): Step[] {
   // phone sheet moves to the desktop edge, keeping the same server and yard.
   const reframe =
     standalone ||
-    name === "recipe" ||
+    view === recipe ||
     name === "room" ||
     view === landing ||
     view.piece === "leapfrog" ||
+    view.piece === "sorter" ||
     view.piece === "launchpad" ||
     view.stage === "small" ||
     (view.stage === "depot" && !hasHall) ||
@@ -696,13 +700,14 @@ function steps(view: Scene, at: number, focus = ""): Step[] {
     view.stage === "holding" ||
     (view.stage === "orders" && !rideToSaltby);
   return widths.flatMap(([w, h, r], i) => [
-    (name === "recipe" ||
+    (view === recipe ||
       name === "research" ||
       name === "research-end" ||
       name === "research-keel" ||
       name === "clerk" ||
       route ||
       view.piece === "leapfrog" ||
+      view.piece === "sorter" ||
       view.piece === "launchpad") &&
     w < 660
       ? ["phone", w, h]
@@ -822,7 +827,40 @@ function steps(view: Scene, at: number, focus = ""): Step[] {
           ["wait", 300],
         ]
       : []),
-    ...(name === "recipe"
+    ...(name === "workshop"
+      ? [
+          [
+            "eval",
+            `(() => {
+              const make = () => document.querySelector(".k-info-setting select");
+              if (!make()) return true;
+              const choice = () => make().selectedOptions[0].textContent;
+              const original = choice();
+              const browse = document.querySelector(".k-info-row select");
+              const recipe = [...browse.options].find(o => o.value === "recipe:${F.item("beacon")}");
+              browse.value = recipe.value;
+              browse.dispatchEvent(new Event("change"));
+              if (!document.querySelector('.k-info.pinned [data-ref="item:${F.item("beacon")}"]')) throw Error("Recipe did not open");
+              clock.back();
+              if (choice() !== original) throw Error("Reading changed what the Workshop makes");
+              for (const name of [${JSON.stringify(F.ITEM_INFO[F.item("beacon")]?.name)}, original]) {
+                const pick = make();
+                pick.value = [...pick.options].find(o => o.textContent === name).value;
+                pick.dispatchEvent(new Event("change"));
+                clock.run(0);
+                if (choice() !== name) throw Error("Workshop did not take the recipe");
+              }
+              document.querySelector('.said [data-ref="item:${F.item("lantern")}"]').click();
+              if (!document.querySelector('.k-info.pinned [data-ref="recipe:${F.item("lantern")}"]')) throw Error("No recipe from status");
+              clock.back();
+              clock.card("workshop", ${w < 660});
+              return true;
+            })()`,
+          ],
+          ["wait", 300],
+        ]
+      : []),
+    ...(view === recipe
       ? [
           [
             "eval",
@@ -837,6 +875,21 @@ function steps(view: Scene, at: number, focus = ""): Step[] {
           })()`,
           ],
           until('document.querySelector(".k-info.pinned")', "Brass folio did not pin"),
+          ["wait", 400],
+        ]
+      : []),
+    ...(name === "ingredient"
+      ? [
+          [
+            "tapAt",
+            `(() => {
+              const gear = document.querySelector('.k-info.pinned [data-ref="item:${F.item("gear")}"]');
+              gear.scrollIntoView({block:"nearest"});
+              const r = gear.getBoundingClientRect();
+              return {x:r.x+r.width/2,y:r.y+r.height/2};
+            })()`,
+          ],
+          until('document.querySelector(".k-info.pinned")?.innerText.includes("Depot pays")', "Missing the gear price"),
           ["wait", 400],
         ]
       : []),

@@ -33,7 +33,7 @@ import { setTool } from "../tools.ts";
 import { runOut } from "../ways.ts";
 import { doNow, runYard } from "../yard.ts";
 import { ownPace } from "./flow.ts";
-import { madeRows } from "./made.ts";
+import { depositRows, madeRows } from "./made.ts";
 import { printOf } from "./prints.ts";
 import { itemRef, machineRef, tileRef } from "./refs.ts";
 
@@ -222,7 +222,7 @@ test("star crystal's card names the grower before it is known, from crystal feed
   await opened(create({ seed: 5, tier: 7 }), 1_000);
   expect(locked(S.world.open, { build: GROWER })).toContain("The grower");
   const print = printOf(itemRef(CRYSTAL));
-  const rows = print?.card === "item" ? madeRows(print) : [];
+  const rows = print?.card === "item" ? [...madeRows(print), ...depositRows(print)] : [];
   expect(rowsOf(rows).slice(0, 3)).toEqual([
     ["Grown from", [`${itemRef(CRYSTAL)} `, `${itemRef(FEED)} `]],
     ["In", [`${machineRef(GROWER)} 10 /min`]],

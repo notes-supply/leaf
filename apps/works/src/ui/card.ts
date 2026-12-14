@@ -464,13 +464,14 @@ export function openDesigns(): boolean {
 let lastKey = "";
 /**
  * The card that is up says again what its thing is, when what it prints has changed: never while its
- * Clock section is typed in or held, which keeps the section as the player has it (`clocks.ts`).
+ * Clock section is typed in or held, or a member is choosing a name from a list.
  */
 export function refreshCard(): void {
   feedClock();
   feedShares();
   const key = cardKey(shown()?.ref ?? null);
   if (key === lastKey || clockBusy() || sharesBusy()) return;
+  if (document.activeElement?.matches(".k-info select:is(:open, :active)")) return;
   lastKey = key;
   keepClock(refresh);
   keepStatusRoom();

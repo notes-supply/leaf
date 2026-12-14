@@ -46,7 +46,7 @@ function mixer(m: Kind, k: Item): Entry {
  * what, each with how many of it one of grade 1 gives a minute, first where its recipes only turn one
  * of the mix's things into another (creosote from pitch), and so for each mix that gives it, in the
  * order its machines are named (copper broken in a breaker, then smelted in a scrap smelter); for a load,
- * what it holds, what fills it and what opens it; or for a thing from the ground, who gathers it and where it lies.
+ * what it holds, what fills it and what opens it; or for a thing from the ground, who gathers it.
  */
 export function madeRows(p: ItemPrint): Row[] {
   const k = p.item;
@@ -85,7 +85,10 @@ export function madeRows(p: ItemPrint): Row[] {
   const holds = loadHolds(k);
   if (holds !== null) return loadRows(holds);
   if (!isRaw(k)) return launchRows(p);
-  return [...grownRows(p), ...gatheredRows(p)];
+  return [
+    ...grownRows(p),
+    { label: "Gathered by", things: [{ ref: machineRef(GATHERING), note: perMinute(gathers(p.item, 1)) }] },
+  ];
 }
 
 /** For a load (`ItemInfo.holds`): what it holds and how many, the gatherer that fills it on a seam, and the unpacker that opens it. */
@@ -143,17 +146,18 @@ function grownRows(p: ItemPrint): Row[] {
   ];
 }
 
-/** For a thing from the ground: who gathers it, at its own pace, and where it lies. */
-function gatheredRows(p: ItemPrint): Row[] {
-  return [
-    { label: "Gathered by", things: [{ ref: machineRef(GATHERING), note: perMinute(gathers(p.item, 1)) }] },
-    {
-      label: "Lies in",
-      things: p.found.map(([plot, tiles, yours]) => ({
-        ref: plotRef(plot),
-        note: tilesText(tiles),
-        ...(yours ? { lit: true, tag: "yours" } : {}),
-      })),
-    },
-  ];
+/** A long run of plots follows the things this goes into. */
+export function depositRows(p: ItemPrint): Row[] {
+  return p.found.length
+    ? [
+        {
+          label: "Lies in",
+          things: p.found.map(([plot, tiles, yours]) => ({
+            ref: plotRef(plot),
+            note: tilesText(tiles),
+            ...(yours ? { lit: true, tag: "yours" } : {}),
+          })),
+        },
+      ]
+    : [];
 }

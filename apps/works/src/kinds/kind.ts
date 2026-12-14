@@ -11,7 +11,7 @@
  * from its print alone (`cards.test.ts`) and the frame from its own state.
  */
 import type { Dir, HopReach, Item, Kind, Yard } from "@sequoia-leaf/factory";
-import type { Action, Block, Row, Section, Stat } from "@sequoia-leaf/kit/card.ts";
+import type { Action, Block, Row, Section, Setting, Stat } from "@sequoia-leaf/kit/card.ts";
 
 import type { Arms } from "../art/belts.ts";
 import type { Art } from "../art/index.ts";
@@ -104,6 +104,7 @@ export interface Standing {
   /** Its own sections, after its kind's: the house's way from home. */
   readonly sections?: (p: StandingPrint) => Section[];
   readonly actions?: (art: Art, p: StandingPrint, hands: Hands) => Action[];
+  readonly setting?: (art: Art, p: StandingPrint, hands: Hands) => Setting;
   /** Its buttons after Empty, before those every piece has (Raise, Rotate, ...): for the depot, in place of those. */
   readonly more?: (art: Art, p: StandingPrint, hands: Hands) => Action[];
   /** What is wrong with it, first on its card (`Description.trouble`): a cart dock's reason it is stopped. */

@@ -13,7 +13,7 @@ import {
   shown as cardUp,
   surface,
 } from "./card.ts";
-import { el } from "./dom.ts";
+import { el, icon } from "./dom.ts";
 import { placeFloating } from "./floating.ts";
 import { aPage, Part } from "./standin.ts";
 
@@ -35,6 +35,48 @@ const isCard = (at: Part): boolean => at.className.split(" ").includes("k-info")
 const cards = (body: Part): Part[] => body.kids.filter(isCard);
 
 describe("a card drawn again", () => {
+  test("finding a name in a long row opens the entry, and Back returns without using it", () => {
+    const page = shown.page;
+    if (!page) throw new Error("no page");
+    const names = ["Rope", "Tin", "Wool", "Plank", "Clay", "Gear", "Copper", "Lantern", "Glass"];
+    const sets: string[] = [];
+    register("makes", () => ({
+      name: "Mill",
+      rows: [{ label: "Can make", look: "lines", things: names.map((n) => ({ ref: `part:${n}` })) }],
+      setting: {
+        label: "Make",
+        options: ["Any recipe", ...names].map((n) => ({
+          label: n,
+          ref: `part:${n}`,
+          icon: icon("star"),
+          lit: n === "Gear",
+          hint: n,
+          about: "",
+          on: () => void sets.push(n),
+        })),
+      },
+    }));
+    register("part", (name) => ({ name }));
+    pick("makes:1", 600, 300, 32, 32);
+    const index = cards(page.body)[0]?.querySelector("select");
+    if (!index) throw new Error("no index");
+    expect(index.kids.slice(1).map((o) => o.textContent)).toEqual(names.toSorted());
+    Object.assign(index, { value: "part:Wool" });
+    index.dispatchEvent(new Event("change"));
+    expect(cardUp()?.ref).toBe("part:Wool");
+    expect(deck.back()).toBe(true);
+    expect(cardUp()?.ref).toBe("makes:1");
+    expect(sets).toEqual([]);
+    const choice = cards(page.body)[0]?.querySelectorAll("select")[1];
+    if (!choice) throw new Error("no setting");
+    const choices = choice.kids.map((o) => o.textContent);
+    expect(choices).toEqual(["Any recipe", ...names.toSorted()]);
+    Object.assign(choice, { value: String(choices.indexOf("Wool")) });
+    choice.dispatchEvent(new Event("change"));
+    expect(sets).toEqual(["Wool"]);
+    expect(cardUp()?.ref).toBe("makes:1");
+  });
+
   test("a small step home keeps the depot buttons under the pointer at the project panel", () => {
     const card = el("section");
     const page: Parameters<typeof placeFloating>[0] = { corner: null, side: null };
