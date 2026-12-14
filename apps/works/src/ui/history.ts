@@ -27,18 +27,35 @@ export function historyButtons(
   const panel = el("div", "history-preview k-tip", { role: "status", hidden: true });
   const steps: Record<HistoryDirection, HistoryStep | null> = { undo: null, redo: null };
   let shown: HistoryDirection | null = null;
-  let armed = false;
-  function show(way: HistoryDirection | null, touch = false) {
+  let run: Scope | undefined;
+  let tap: "look" | "ready" | "applying" | null = null;
+  function show(way: HistoryDirection | null, how: "point" | "tap" | "next" = "point") {
+    run?.close();
+    run = undefined;
+    tap = null;
     const step = way && steps[way];
     shown = step ? way : null;
-    armed = touch && !!step;
     panel.hidden = !step;
     mark?.(step);
     for (const dir of ["undo", "redo"] as const) buttons[dir].classList.toggle("looking", shown === dir);
     if (!step || !way) return;
-    const how = touch ? `Tap ${labels[way]} again` : WORKS_KEYS.titled(labels[way], way);
+    let hint = WORKS_KEYS.titled(labels[way], way);
+    if (how !== "point") {
+      tap = how === "next" && (step.price || step.warning) ? "look" : "ready";
+      hint = `Tap ${labels[way]} ${tap === "look" ? "twice" : how === "tap" ? "again" : "to continue"}`;
+      run = life.child();
+      run.on(
+        window,
+        "pointerdown",
+        (e) => {
+          if (!e.composedPath().includes(buttons[way])) show(null);
+        },
+        { capture: true },
+      );
+      run.after(3000, () => show(null));
+    }
     panel.replaceChildren(
-      el("span", "k-s k-gold", { text: how }),
+      el("span", "k-s k-gold", { text: hint }),
       el("span", "", { text: step.action }),
       el("span", "k-s k-dim", { text: step.where }),
     );
@@ -67,13 +84,18 @@ export function historyButtons(
       if (shown === way) show(null);
     });
     life.on(b, "click", (e) => {
-      if (touch && e.detail && (!armed || shown !== way)) {
-        b.focus({ preventScroll: true });
-        show(way, true);
+      if (!touch || !e.detail) {
+        perform(way);
         return;
       }
-      if (armed) show(null);
+      if (tap !== "ready" || shown !== way) {
+        b.focus({ preventScroll: true });
+        show(way, "tap");
+        return;
+      }
+      tap = "applying";
       perform(way);
+      if (tap === "applying") show(null); // Refused or waiting for confirmation.
     });
     return b;
   }
@@ -91,8 +113,11 @@ export function historyButtons(
       "aria-description",
       step ? [step.action, step.where, step.price, step.warning].filter(Boolean).join(". ") : `Nothing to ${way}`,
     );
-    // Never use a second tap to apply a different edit from the one shown.
-    if (shown === way) show(armed ? null : way);
+    // Only the step we just took can continue a run. Edits from elsewhere end it.
+    if (shown === way) {
+      if (tap === "applying") show(way, "next");
+      else show(tap ? null : way);
+    }
   }
   function key(e: KeyboardEvent) {
     const action = WORKS_KEYS.of(e);

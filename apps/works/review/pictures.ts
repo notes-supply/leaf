@@ -411,15 +411,13 @@ const historyAt = (way: string) =>
 const looking = (way: string) =>
   until(`${historyButton(way)}?.classList.contains("looking")`, `${way} did not preview the belt`);
 
-/** Finish the phone's preview, then bring the belt back before resizing the same yard. */
+/** Bring the belt back before resizing the same yard. */
 function putBeltBack(): Step[] {
   return [
-    ["tapAt", historyAt("Undo")],
-    until(historyButton("Redo"), "Undo did not take up the belt"),
     ["tapAt", historyAt("Redo")],
     looking("Redo"),
     ["tapAt", historyAt("Redo")],
-    until(historyButton("Undo"), "Redo did not put the belt back"),
+    until(`!${historyButton("Redo")}`, "Redo did not put the belt back"),
   ];
 }
 
@@ -427,6 +425,13 @@ function turnBench(first: boolean, phone: boolean): Step[] {
   if (name === "history") {
     const steps: Step[] = [];
     if (first) {
+      if (phone && hasHistory) {
+        steps.push(
+          ["tapAt", benchTile(-2)],
+          ["tapAt", benchTile(-2)],
+          until(historyButton("Undo"), "First belt missing"),
+        );
+      }
       steps.push(["tapAt", benchTile(-1)]);
       if (phone) steps.push(["tapAt", benchTile(-1)]);
     }
@@ -435,6 +440,11 @@ function turnBench(first: boolean, phone: boolean): Step[] {
     if (!phone || hasHistory) {
       steps.push([phone ? "tapAt" : "hoverAt", historyAt("Undo")]);
       if (hasHistory) steps.push(looking("Undo"));
+      if (phone)
+        steps.push(
+          ["tapAt", historyAt("Undo")],
+          until(`${historyButton("Redo")} && ${historyButton("Undo")}`, "Undo must leave one belt"),
+        );
     }
     return [...steps, ["wait", 400]];
   }
