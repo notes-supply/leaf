@@ -105,7 +105,6 @@ export {
   OUTPOST_TIERS,
   OUTPOST_FLAT,
   OUTPOST_ONWARD,
-  OUTPOSTS_MOST,
   outpostOf,
   outpostPrice,
   type OutpostRefusal,

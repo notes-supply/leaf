@@ -18,7 +18,7 @@ import { isLandId, type KeptLand, keptLandOf, keptOn, type Lands, piecesOn, tile
 import { type Land, plotName, plotNamed } from "./land.ts";
 import { keptNames, knownHere, regraded } from "./named.ts";
 import { emptyPlace, emptyYard } from "./newyard.ts";
-import { outpostOf, OUTPOSTS_MOST, standHouse } from "./outposts.ts";
+import { outpostOf, standHouse } from "./outposts.ts";
 import {
   ALL_ITEMS,
   BOX,
@@ -278,7 +278,7 @@ export function outpostsOnto(
   clocked: boolean,
 ): boolean {
   if (kept === undefined) return true;
-  if (!Array.isArray(kept) || kept.length > OUTPOSTS_MOST) return false;
+  if (!Array.isArray(kept)) return false;
   for (const o of kept) {
     const read = isRec(o) ? outpostRead(home, o, lands) : null;
     if (read === null) return false;

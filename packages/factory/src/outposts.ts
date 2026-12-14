@@ -30,24 +30,20 @@ import { REASON } from "./reasons.ts";
 import { HOUSE, MILLI, NONE } from "./tables.ts";
 import { openFor, place, type Yard } from "./yard.ts";
 
-/** What the first outpost costs, in Coins; each next of the tiers' (`OUTPOST_TIERS`) costs `OUTPOST_RISE` times the last. */
+/** The first three outposts open with their commissions. Every later one asks for Coins alone. */
+export const OUTPOST_TIERS: readonly number[] = [6, 7, 8];
 export const OUTPOST_FIRST = 50_000;
 export const OUTPOST_RISE = 3;
-/** The tier whose commission must be done for each of the first outposts, the first first; any after asks for Coins alone. */
-export const OUTPOST_TIERS: readonly number[] = [6, 7, 8];
-/** Each outpost past the tiers' costs this many times the last, up to the tenth (`OUTPOST_FLAT`, 0 the first). */
 export const OUTPOST_ONWARD = 1.5;
-export const OUTPOST_FLAT = 9;
-/**
- * The most outposts a home holds, and a kept state is read with: past what any member can pay for (some
- * 440 million Coins), and its roads between yards, every two of them, inside what a yard is told (`towns.ts`).
- */
-export const OUTPOSTS_MOST = 64;
-/** What the `n`th outpost costs (0 the first), in whole Coins: the tenth's and every one after, the same. */
-export function outpostPrice(n: number): number {
+/** The tenth outpost and every one after cost the same. */
+export const OUTPOST_FLAT = 10;
+
+/** Price with `held` outposts already. Each rise starts from the whole Coins quoted for the last one. */
+export function outpostPrice(held: number): number {
   const last = OUTPOST_TIERS.length - 1;
-  if (n <= last) return OUTPOST_FIRST * OUTPOST_RISE ** n;
-  return Math.round(outpostPrice(last) * OUTPOST_ONWARD ** (Math.min(n, OUTPOST_FLAT) - last));
+  let price = OUTPOST_FIRST * OUTPOST_RISE ** Math.min(held, last);
+  for (let n = last; n < Math.min(held, OUTPOST_FLAT - 1); n++) price = Math.round(price * OUTPOST_ONWARD);
+  return price;
 }
 
 /** What every outpost is made from: the player's fields, each read and written on its home. */
@@ -99,7 +95,7 @@ export function standHouse(outpost: Yard): Yard {
   return outpost;
 }
 
-/** Why a home may not take another outpost: as many as may be taken, its tier's commission not done, the price moved since it was shown, or Coins short; with what the page says. */
+/** Why a home may not take another outpost: its tier's commission not done, the price moved since it was shown, or Coins short; with what the page says. */
 export interface OutpostRefusal {
   readonly code: "too_many" | "not_yet" | "price_moved" | "not_enough_coins";
   readonly why: string;
@@ -112,7 +108,6 @@ export interface OutpostRefusal {
  */
 export function outpostRefusal(home: Yard, coins: number, asked?: number): OutpostRefusal | null {
   const n = home.outposts.length;
-  if (n >= OUTPOSTS_MOST) return { code: "too_many", why: `You have ${n} outposts: no more may be taken` };
   const tier = OUTPOST_TIERS[n];
   if (tier !== undefined && home.open.tier <= tier)
     return {

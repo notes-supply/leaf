@@ -369,19 +369,38 @@ describe("taking an outpost", () => {
     expect(F.outpostRefusal(later, 0)?.why).toBe("Not enough Coins: 50,000 short");
   });
 
-  it("costs the tiers' three as ever, then Coins alone: each half again the last, the same from the tenth, to the most a home holds", () => {
-    expect([0, 1, 2].map(F.outpostPrice)).toEqual([50_000, 150_000, 450_000]);
-    expect([3, 4, 5, 6, 7, 8, 9, 10, 63].map(F.outpostPrice)).toEqual([
-      675_000, 1_012_500, 1_518_750, 2_278_125, 3_417_188, 5_125_781, 7_688_672, 7_688_672, 7_688_672,
+  it("charges half again after the third, rounding each price in Coins and stopping the rise at the tenth", () => {
+    expect(Array.from({ length: 11 }, (_, n) => F.outpostPrice(n))).toEqual([
+      50_000, 150_000, 450_000, 675_000, 1_012_500, 1_518_750, 2_278_125, 3_417_188, 5_125_782, 7_688_673, 7_688_673,
     ]);
-    // Past tier 8's commission, every next one is a matter of Coins; at the most a home holds, none.
+  });
+
+  it("keeps taking outposts for Coins and reads back the farthest pair of yards, with the last outpost working", () => {
     const y = F.create({ seed: 3, tier: 9 });
-    for (let n = 0; n < 3; n++) y.outposts.push(y);
-    expect(F.outpostRefusal(y, 1e9)).toBeNull();
-    expect(F.outpostRefusal(y, F.outpostPrice(3) - 1)?.code).toBe("not_enough_coins");
-    y.outposts.length = F.OUTPOSTS_MOST;
-    y.outposts.fill(y);
-    expect(F.outpostRefusal(y, 1e12)?.code).toBe("too_many");
+    const land = LANDS[0] ?? F.LAND;
+    // 91 outposts and home give more than 4,096 pairs. No list of roads may disappear on reload.
+    const sites: (number | null)[] = [null];
+    for (let n = 0; n < 91; n++) {
+      const price = F.outpostPrice(n);
+      const site = ONE + n;
+      if (n === 3) expect(F.outpostRefusal(y, price - 1)?.code).toBe("not_enough_coins");
+      const took = F.takeOutpost(y, land, site, price, price);
+      if (!took.ok) throw Error(took.why);
+      expect(took.coins.map((c) => c.amount)).toEqual([-price]);
+      sites.push(site);
+    }
+    const between = sites.flatMap((a, i) => sites.slice(i + 1).map((b) => ({ a, b, length: 123 })));
+    y.towns = { ...y.towns, between };
+    const site = ONE + 90;
+    must(y, { do: "build", kind: "gatherer", x: 26, y: 12, dir: 0, site });
+    must(y, { do: "build", kind: "crate", x: 27, y: 12, dir: 0, site });
+    const back = F.decode(F.encode(y, { towns: true }), lands());
+    if (!back) throw Error("The estate did not read back");
+    expect(back.outposts.map((o) => o.site)).toEqual(sites.slice(1));
+    expect(F.wayBetween(back, site - 1, site)).toBe(123);
+    expect(F.outpostRefusal(back, 7_688_673)).toBeNull();
+    run(back, 60);
+    expect(inCrate(back, site, 27, 12, "ore")).toBeGreaterThan(0);
   });
 
   it("is refused at a price other than the one it costs now, in the rules' words, nothing paid or taken", () => {

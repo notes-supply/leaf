@@ -1,10 +1,10 @@
 {
   "id": "more-outposts",
   "at": "2026-12-14T07:53Z",
-  "title": "outposts past three, for coins only",
+  "title": "as many outposts as you can afford",
   "lines": [
-    "you can take a fourth outpost now, and a fifth, and so on up to 64. no commission needed, just Coins.",
-    "the fourth costs 675,000 and each one after is 1.5 times the last. from the tenth on it stays at 7,688,672.",
-    "the first three cost what they did before."
+    "the first 3 outposts still need their commissions. after that, just Coins.",
+    "the fourth costs 675,000 Coins. each one costs half as much again until the tenth.",
+    "the tenth and every one after cost 7,688,673 Coins."
   ]
 }
