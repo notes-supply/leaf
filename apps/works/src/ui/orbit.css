@@ -79,7 +79,7 @@
   .orbit-book {
     grid-template-columns: minmax(0, 1.08fr) minmax(0, 1fr);
     grid-template-rows: auto 1fr;
-    column-gap: calc(var(--k-gutter) * 2);
+    column-gap: calc(var(--k-gutter) + var(--k-gutter));
   }
   .orbit-plan {
     grid-column: 2;
