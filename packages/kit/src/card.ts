@@ -390,14 +390,15 @@ function placeCard(card: HTMLElement, o: Open, how: "keep" | "follow" | "new"): 
   return placed;
 }
 
+// A link vanishes when followed. Keep the next card off the press, including
+// when a canvas follows its piece without measuring the card again.
+const offPress = (o: Open, origin: Spot | null): Spot | null =>
+  o.avoid && origin && !origin.keep?.partner ? { ...origin, keep: { ...origin.keep, partner: o.avoid } } : origin;
+
 function placeNow(card: HTMLElement, o: Open, how: "keep" | "follow" | "new"): boolean {
   const isSheet = card.classList.contains("sheet");
   const r0 = isSheet ? room() : { w: window.innerWidth, h: window.innerHeight, floor: 0, ceiling: 0 };
-  const origin = spotOf(o.at);
-  // A link in a card is gone when the next card opens. Keep new actions off
-  // its place, just as we keep the original piece and its other end clear.
-  const spot =
-    o.avoid && origin && !origin.keep?.partner ? { ...origin, keep: { ...origin.keep, partner: o.avoid } } : origin;
+  const spot = offPress(o, spotOf(o.at));
   card.style.maxHeight = "";
   const r = card.getBoundingClientRect();
   const size = { w: r.width, h: r.height };
@@ -721,7 +722,7 @@ export function moveCard(from: object, spot: Spot): void {
   if (!deck.moveTo(from, spot) || !page.node || !deck.open) return;
   page.drawn = deck.open;
   if (CANVAS.framed && from === CANVAS && !page.node.classList.contains("sheet"))
-    floatCard(page.node, deck.open, "follow", spot);
+    floatCard(page.node, deck.open, "follow", offPress(deck.open, spot));
   else if (!placeCard(page.node, deck.open, "follow")) deck.close();
 }
 
