@@ -385,9 +385,13 @@ export function goalIndex(
   kind: "project" | "research",
   cards: ReadonlyMap<Goal, HTMLElement>,
 ): HTMLElement {
-  const title = (g: Goal): string => GOALS[g]?.title ?? "";
-  const goals = [...cards.keys()].toSorted((a, b) => title(a).localeCompare(title(b)));
-  const label = kind === "project" ? "Projects to take" : "Ready to study";
+  const choices = Array.from(cards, ([g, card]) => ({ id: GOALS[g]?.id, title: GOALS[g]?.title ?? "", card })).toSorted(
+    (a, b) => a.title.localeCompare(b.title),
+  );
+  const label =
+    kind === "project"
+      ? `${cards.size} ${cards.size === 1 ? "project" : "projects"} ready`
+      : `Ready to study (${cards.size})`;
   const place = document.createComment("selected card");
   let shown: HTMLElement | undefined;
   const pick = el(
@@ -398,8 +402,7 @@ export function goalIndex(
       // Type a name with the game's own keys, without moving the yard.
       onkeydown: (e) => e.stopPropagation(),
       onchange: () => {
-        const g = goals.find((g) => GOALS[g]?.id === pick.value);
-        const card = g === undefined ? undefined : cards.get(g);
+        const card = choices.find((c) => c.id === pick.value)?.card;
         if (!card) return;
         if (shown) place.replaceWith(shown);
         card.replaceWith(place);
@@ -408,8 +411,8 @@ export function goalIndex(
         body.scrollTop = 0;
       },
     },
-    el("option", "", { value: "", text: `${label} (${cards.size})`, disabled: true, selected: true }),
-    ...goals.map((g) => el("option", "", { value: GOALS[g]?.id, text: title(g) })),
+    el("option", "", { value: "", text: label, disabled: true, selected: true }),
+    ...choices.map((c) => el("option", "", { value: c.id, text: c.title })),
   );
   const index = el("div", "k-select-box goal-index", {}, pick, icon("down"));
   return index;
