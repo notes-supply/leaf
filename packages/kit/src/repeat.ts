@@ -115,7 +115,7 @@ export function guardPresses(life: Scope, win: EventTarget, confirming: (on: Eve
     last = { box: area(b, e), key: action(b), at: performance.now() };
   }
   function over(e: PointerEvent): void {
-    if (e.pointerType === "mouse" && changed(e)) e.stopImmediatePropagation();
+    if (e.pointerType === "mouse" && (early(e.target) || changed(e))) e.stopImmediatePropagation();
   }
   life.on(win, "pointerover", over, first);
   life.on(win, "pointerenter", over, first);

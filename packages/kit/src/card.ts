@@ -545,6 +545,7 @@ const hands: Hands = {
   follow: (ref, from) => deck.follow(ref, spotOf(from)),
   act(a, b) {
     const redraw = () => {
+      unpeek(b);
       if (b.isConnected) showQuestion(b, a, deck.shown() ?? "");
       else refresh(); // A live count or price replaced the card while it was waiting.
     };

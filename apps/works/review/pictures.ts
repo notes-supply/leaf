@@ -1165,6 +1165,7 @@ function steps(view: Scene, at: number, focus = ""): Step[] {
                   `(() => {
                     if (${button("Clear this line")} || ${button("Clear ")}?.getAttribute("aria-disabled") !== "true")
                       throw Error("A quick second press must leave the count dim and the line full");
+                    if (document.querySelector(".k-info.peek")) throw Error("A blocked press opened a tip");
                     return true;
                   })()`,
                 ],

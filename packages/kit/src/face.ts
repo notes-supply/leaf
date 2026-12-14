@@ -382,10 +382,8 @@ function rowOf({ label, things, look, empty }: Things, h: Hands): HTMLElement {
   );
 }
 
-const actionLook = (a: Action, ask: string | null): string =>
-  a.look === "slot"
-    ? `k-slot k-info-pin${a.lit ? " lit" : ""}`
-    : `k-btn ${a.look ?? "wood sm"}${a.off ? " off" : ""}${ask ? " asking" : ""}`;
+const actionLook = (a: Action): string =>
+  a.look === "slot" ? `k-slot k-info-pin${a.lit ? " lit" : ""}` : `k-btn ${a.look ?? "wood sm"}${a.off ? " off" : ""}`;
 
 const actionFace = (a: Action): (Node | string | null)[] =>
   a.look === "slot" ? [a.icon ? fit(a.icon, 12) : null] : [a.icon ?? null, a.label || null, a.after ?? null];
@@ -410,7 +408,7 @@ export function showQuestion(b: HTMLButtonElement, a: Action, card: Ref): void {
   if (!a.ask) return;
   const spend = actionSpend(card, a);
   const ask = asking(spend) ? a.ask.again : null;
-  b.className = actionLook(a, ask);
+  b.classList.toggle("asking", ask !== null);
   const name = actionName(a, ask);
   if (name === null) b.removeAttribute("aria-label");
   else b.setAttribute("aria-label", name);
@@ -422,7 +420,7 @@ function actionOf(a: Action, card: Ref, h: Hands): HTMLElement {
   const press = (): void => (why === null ? h.act(a, b) : sayWhyOff(b, why));
   const b: HTMLButtonElement = el(
     "button",
-    actionLook(a, null),
+    actionLook(a),
     { type: "button", "aria-label": actionName(a, null), disabled: a.disabled, onclick: press },
     ...(a.ask ? [] : actionFace(a)),
   );
