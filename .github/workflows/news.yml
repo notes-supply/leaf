@@ -14,6 +14,10 @@ on:
         description: Check live, unposted notes on main
         type: boolean
         default: false
+      catch_up:
+        description: On activation, combine the old digest backlog into a single post
+        type: boolean
+        default: false
       replay:
         description: Replay this UTC day without writing marks or posting (YYYY-MM-DD)
         type: string
@@ -32,7 +36,7 @@ jobs:
       vars.LEAF_LANDING_NEWS == 'true' && github.ref == 'refs/heads/main' && (
         (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success') ||
         github.event_name == 'schedule' ||
-        (github.event_name == 'workflow_dispatch' && inputs.resume && inputs.replay == '')
+        (github.event_name == 'workflow_dispatch' && (inputs.resume || inputs.catch_up) && inputs.replay == '')
       )
     # A pending job can be replaced. The running delivery always finishes.
     concurrency:
@@ -66,6 +70,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           RELEASE_RUN: ${{ github.event.workflow_run.id }}
           RELEASE_SHA: ${{ github.event.workflow_run.head_sha }}
+          CATCH_UP: ${{ github.event_name == 'workflow_dispatch' && inputs.catch_up }}
           NEWS_WEBHOOK_ON: ${{ secrets.NEWS_WEBHOOK != '' }}
           NEWS_WEBHOOK_2_ON: ${{ secrets.NEWS_WEBHOOK_2 != '' }}
           NEWS_WEBHOOK_3_ON: ${{ secrets.NEWS_WEBHOOK_3 != '' }}

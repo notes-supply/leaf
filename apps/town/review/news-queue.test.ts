@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 
 import { messageOf, type Note } from "../src/notes.ts";
 import { batches, bulletin, discord, type Draft, fallback } from "./bulletin.ts";
-import { eligible, type Entry, plan, postOf, prepare, publish, type Receipt } from "./news-queue.ts";
+import { confirm, eligible, type Entry, plan, postOf, prepare, publish, type Receipt } from "./news-queue.ts";
 
 const minute = 60_000;
 const day = 1440 * minute;
@@ -26,6 +26,16 @@ const headline = {
 const good: Draft = { items: [headline] };
 
 describe("a verified landing", () => {
+  test("activation groups the whole outstanding digest once, then quiet periods apply again", async () => {
+    const backlog = [entry("tap", 0), entry("mill", 90), entry("map", 290), entry("sent", 305, [])];
+    const { deliveries, wake } = await prepare(backlog, 310 * minute, async () => good, true);
+    expect(wake).toBeNull();
+    expect(deliveries.map((d) => d.packet.ids)).toEqual([["tap", "mill", "map"]]);
+    expect(deliveries[0]?.packet.channels).toEqual(pair);
+    expect(deliveries[0]?.copy?.text).toContain("and 2 smaller fixes");
+    expect(plan(backlog, 310 * minute).due).toHaveLength(3);
+    expect(plan([entry("new", 311)], 311 * minute).wake).toBe(331 * minute);
+  });
   test("a hold, a future banner and expired old history stay out, a new unposted note never ages out", () => {
     const start = 10 * day;
     const records = [note("old"), note("carry", start - day), note("held", start), note("banner", start + day)];
@@ -293,6 +303,12 @@ describe("Discord copy", () => {
 });
 
 describe("independent webhook receipts", () => {
+  test("acknowledge only the saved Discord copy, and leave definite refusals to the retry policy", async () => {
+    const packet = { channels: pair, ids: ["mill"], message: discord("A fresh mill.") };
+    expect(await confirm(Response.json({ content: "A fresh mill." }), packet)).toBe(200);
+    await expect(confirm(Response.json({ content: "Something else" }), packet)).rejects.toThrow("different content");
+    expect(await confirm(new Response(null, { status: 429 }), packet)).toBe(429);
+  });
   const members = [note("mill"), note("hut")];
   const receiptBook = () => {
     const states = new Map<string, Receipt>();

@@ -45,7 +45,7 @@ There is no API key: the job signs in with its GitHub OIDC token through Workloa
 
 ## When Discord gets a post
 
-Delivery is off unless the Actions repository variable `LEAF_LANDING_NEWS` is `true`. Enable it and check the queue with `gh variable set LEAF_LANDING_NEWS -R notes-supply/leaf --body true && gh workflow run news.yml -R notes-supply/leaf --ref main -f resume=true`. Set the variable to `false` to stop new delivery jobs. This leaves the News tab, patch note writer and read-only replays available.
+Delivery is off unless the Actions repository variable `LEAF_LANDING_NEWS` is `true`. On first activation, group the old digest backlog into one post with `gh variable set LEAF_LANDING_NEWS -R notes-supply/leaf --body true && gh workflow run news.yml -R notes-supply/leaf --ref main -f catch_up=true`. Set the variable to `false` to stop new delivery jobs. This leaves the News tab, patch note writer and read-only replays available.
 
 After a Release succeeds, News checks the build served by Town and the writer's health. It records when each note first became available. A hold or a future date keeps it out until it is live. A note marked `"post": "now"` goes alone straight away. Other notes go together after 20 quiet minutes, 90 minutes from the first one or midnight UTC, whichever comes first. A release with no new notes leaves those times alone.
 

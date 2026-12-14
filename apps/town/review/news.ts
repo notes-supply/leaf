@@ -5,7 +5,7 @@ import { join } from "node:path";
 
 import { type Note, NOTES, patiently } from "../src/notes.ts";
 import { addedBy } from "./added.ts";
-import { eligible, type Entry, type Packet, postOf, prepare, publish, type Receipt } from "./news-queue.ts";
+import { confirm, eligible, type Entry, type Packet, postOf, prepare, publish, type Receipt } from "./news-queue.ts";
 
 function env(name: string): string {
   const v = process.env[name];
@@ -194,6 +194,8 @@ async function compose() {
   const { deliveries, defer, wake } = await prepare(
     waiting.filter((e) => !claimed.has(e.note.id)),
     now,
+    undefined,
+    process.env["CATCH_UP"] === "true" && !waiting.some((e) => e.held),
   );
   for (const note of defer) {
     // oxlint-disable-next-line no-await-in-loop -- Save the decision separately from a webhook receipt.
@@ -244,7 +246,12 @@ async function send() {
                 body: JSON.stringify(post.message),
                 signal: AbortSignal.timeout(15_000),
               });
-              return res.status;
+              const status = await confirm(res, packet);
+              if (res.ok && "content" in packet.message)
+                console.log(
+                  `Confirmed ${channel}, ${packet.ids.length} notes, ${packet.message.content.length} characters.`,
+                );
+              return status;
             },
           );
         } catch {

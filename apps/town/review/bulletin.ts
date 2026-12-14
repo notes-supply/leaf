@@ -30,7 +30,7 @@ export interface Batch {
 }
 
 // Use the same boundaries on a normal wake, a late wake and a replay.
-export function batches(landings: readonly Landing[], now: number) {
+export function batches(landings: readonly Landing[], now: number, catchUp = false) {
   const due: Batch[] = [];
   let waiting: Landing[] = [];
   function flush(until: number) {
@@ -41,11 +41,16 @@ export function batches(landings: readonly Landing[], now: number) {
   }
   for (const entry of landings.toSorted((a, b) => a.live - b.live)) {
     if (entry.live > now) continue;
-    flush(entry.live);
+    if (!catchUp) flush(entry.live);
     if (entry.note.post === "now") due.push({ at: entry.live, notes: [entry.note] });
     else waiting.push(entry);
   }
-  flush(now);
+  // On activation the old digest's entire unposted backlog is one post.
+  // Keep the real landing times in the ledger if delivery is interrupted.
+  if (catchUp && waiting.length) {
+    due.push({ at: now, notes: waiting.map((w) => w.note) });
+    waiting = [];
+  } else flush(now);
   return { due, wake: waiting.length ? deadline(waiting) : null };
 }
 

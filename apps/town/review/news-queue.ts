@@ -18,7 +18,7 @@ export interface Packet {
   readonly message: ReturnType<typeof discord> | ReturnType<typeof messageOf>;
 }
 
-export function plan(entries: readonly Entry[], now: number) {
+export function plan(entries: readonly Entry[], now: number, catchUp = false) {
   // A new or recovering channel may have a different backlog. Write once
   // for every channel missing exactly these notes.
   const groups = Map.groupBy(
@@ -28,7 +28,7 @@ export function plan(entries: readonly Entry[], now: number) {
   const due = [];
   let wake: number | null = null;
   for (const [names, group] of groups) {
-    const pending = batches(group, now);
+    const pending = batches(group, now, catchUp);
     if (pending.wake !== null) wake = Math.min(wake ?? Infinity, pending.wake);
     for (const batch of pending.due) due.push({ ...batch, channels: names.split(",") });
   }
@@ -49,8 +49,8 @@ interface Waiting {
 
 // The replay and the live job take the same path. Preserve the original
 // batch boundaries on resume, without asking the writer about held fixes.
-export async function prepare(entries: readonly Entry[], now: number, writer?: Writer) {
-  const planned = plan(entries, now);
+export async function prepare(entries: readonly Entry[], now: number, writer?: Writer, catchUp = false) {
+  const planned = plan(entries, now, catchUp);
   const held = new Set(entries.filter((e) => e.held).map((e) => e.note.id));
   const pending = new Map<string, Waiting>();
   const deliveries: Delivery[] = [];
@@ -114,6 +114,17 @@ export function postOf(packet: Packet, notes: ReadonlyMap<string, Note>): Post {
 }
 
 export type Receipt = "sent" | "sending" | "missing";
+
+// With wait=true Discord returns the saved message. Check the copy before
+// acknowledging the delivery, without logging its id, author or destination.
+export async function confirm(response: Response, packet: Packet): Promise<number> {
+  if (response.ok && "content" in packet.message) {
+    const saved: unknown = await response.json();
+    if (!saved || typeof saved !== "object" || !("content" in saved) || saved.content !== packet.message.content)
+      throw new Error("Discord returned different content");
+  }
+  return response.status;
+}
 
 // Reserve before sending. If Discord saved a whole packet, any one of
 // its receipts suffices to repair the others without posting it again.
