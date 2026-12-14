@@ -174,7 +174,7 @@ function stopOf(w: Yard, i: number): Stop | null {
 }
 
 /** Keep an exact quantity while the card is up. A growing till never adds carts to a quote. */
-let buying: { route: number; carts: number; count: number } | null = null;
+let buying: { route: number; carts: number; count: number; bought?: number } | null = null;
 export function forgetCartOrder(): void {
   buying = null;
 }
@@ -228,11 +228,10 @@ export function dockView(x: number, y: number, load: boolean): DockView {
     };
   }
   const to = r.town === null ? yardAt(S.home, r.to) : null;
-  const count =
-    buying?.route === r.id && buying.carts === r.carts
-      ? Math.max(1, Math.min(buying.count, cartsMost(r.length) - r.carts))
-      : 1;
+  const choice = buying?.route === r.id && buying.carts === r.carts ? buying : null;
+  const count = Math.min(choice?.count ?? 1, cartsMost(r.length) - r.carts);
   const price = cartTotal(r, count);
+  const funds = coins();
   return {
     outpost,
     ...(onDeck ? { onDeck } : {}),
@@ -252,7 +251,9 @@ export function dockView(x: number, y: number, load: boolean): DockView {
       arrived: ringSize(r, ARRIVED),
       count,
       price,
-      short: price === null ? 0 : Math.max(0, price - coins()),
+      bought: choice?.bought ?? 0,
+      canBuy: funds >= (cartPrice(r.carts) ?? Infinity),
+      short: price !== null && price > funds,
       stops: load ? null : stopOf(w, i),
     },
   };
@@ -261,15 +262,14 @@ export function dockView(x: number, y: number, load: boolean): DockView {
 /**
  * What the card of the dock on tile (`x`, `y`) of the yard you build in shows of its route, as one
  * string: part of the key a pinned card is kept by (`cardKey`), since a route's carts and loads are
- * read through the card's hands and not its print. Whether Coins are short, not by how many: the till
- * grows every tick. Nothing for a tile with no dock.
+ * read through the card's hands and not its print. Only affordability changes the card as the till grows.
  */
 export function dockSays(x: number, y: number, load: boolean): string {
   const w = S.world;
   const k = w.kind[at(w, x, y)];
   if (k !== (load ? LOADING : CARTDOCK)) return "";
   const d = dockView(x, y, load);
-  return JSON.stringify(d.joined === null ? d : { ...d.joined, short: d.joined.short > 0 });
+  return JSON.stringify(d.joined ?? d);
 }
 
 /** One command at the quoted total, even for Max. Keep the card open on the new timetable. */
@@ -279,7 +279,9 @@ export function buyCartHere(route: number, count: number, price: number, say: (w
     say(`${did.why}.`);
     return;
   }
-  forgetCartOrder();
+  // Leave the receipt under the finger until a new quantity is chosen.
+  const r = routeNamed(S.home, route);
+  buying = r ? { route, carts: r.carts, count: 0, bought: count } : null;
   feed(`Bought ${count} ${count === 1 ? "cart" : "carts"}.`, "gold");
 }
 

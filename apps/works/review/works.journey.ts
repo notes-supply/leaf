@@ -2374,7 +2374,7 @@ async function buyCarts(j: Journey): Promise<void> {
   await j.until(
     "the whole price and the new interval",
     `${buy}?.innerText.includes("Buy ${count} carts") && ${buy}.innerText.includes("${whole(price)}") &&
-      document.querySelector(".cart-times")?.innerText.includes("every ${timeText(F.cartEvery(length, most))}")`,
+      document.querySelector(".cart-times")?.innerText.includes("Every ${timeText(F.cartEvery(length, most))}")`,
   );
   // The purse still counts down from placing the dock. It moves at least one Coin
   // per draw until it reaches the actual balance.

@@ -73,10 +73,12 @@ export interface RouteView {
   readonly waiting: number;
   readonly onRoad: number;
   readonly arrived: number;
-  /** Carts to add and their total price. No price once the road is full. */
+  /** Carts to add and their total price. No price on a receipt or a full road. */
   readonly count: number;
   readonly price: number | null;
-  readonly short: number;
+  readonly bought: number;
+  readonly canBuy: boolean;
+  readonly short: boolean;
   /** For a cart dock, what stops it handing on now; none while it hands on, or is a loading dock. */
   readonly stops: Stop | null;
 }
@@ -116,7 +118,7 @@ export interface RouteHands {
   chooseCarts(route: number, count: number | "max"): void;
   cart(route: number, count: number, price: number): void;
   changeDock(route: number): void;
-  refuse(why: string): void;
+  cartShort(price: number): void;
 }
 
 /** The first cart's wait after a join, as a sentence says it: "3 minutes". */
@@ -235,13 +237,13 @@ function notJoined(loading: readonly string[]): Block[] {
 function cartOrder(r: RouteView, hands: RouteHands): Action {
   const { count, price } = r;
   const room = cartsMost(r.length) - r.carts;
-  const after = r.carts + (price === null ? 0 : count);
+  const after = r.carts + count;
   const step = (text: string, label: string, by: number | "max") =>
     el("button", "k-btn wood sm", {
       type: "button",
       text,
       "aria-label": label,
-      disabled: price === null || (by !== "max" && (by < 0 ? count === 1 : count === room)),
+      disabled: !room || (by === "max" ? !r.canBuy : by < 0 ? count <= 1 : count === room),
       onclick: () => hands.chooseCarts(r.route, by === "max" ? by : count + by),
     });
   const controls = el(
@@ -254,7 +256,7 @@ function cartOrder(r: RouteView, hands: RouteHands): Action {
       {},
       step("−5", "5 fewer carts", -5),
       step("−", "1 fewer cart", -1),
-      el("b", "k-name", { text: price === null ? 0 : count }),
+      el("b", "k-name", { text: count }),
       step("+", "1 more cart", 1),
       step("+5", "5 more carts", 5),
       step("Max", "Most carts you can afford on this route", "max"),
@@ -263,23 +265,27 @@ function cartOrder(r: RouteView, hands: RouteHands): Action {
       "div",
       "cart-times",
       { "aria-live": "polite" },
-      el("span", "", { text: `${price === null ? "All" : "With"} ${after} carts` }),
-      el("b", "", { text: `One every ${every(r, after)}` }),
+      el("span", "k-label", { text: `${!room ? "All " : count ? "With " : ""}${after} carts` }),
+      el("b", "", { text: `Every ${every(r, after)}` }),
     ),
   );
-  if (price === null) return { controls, label: "Route full", look: "sm wide", disabled: true, on: () => {} };
-  const enough = r.short === 0;
+  if (price === null) {
+    const label = !room ? "Route full" : r.bought === 1 ? "Bought a cart" : `Bought ${r.bought} carts`;
+    return { controls, label, look: "sm wide", disabled: true, on: () => {} };
+  }
   return {
     controls,
     label: count === 1 ? "Buy a cart" : `Buy ${count} carts`,
-    look: enough ? "sm wide cart-buy" : "sm wide cart-buy off",
+    look: r.short ? "sm wide cart-buy off" : "sm wide cart-buy",
     after: amount("coin", price),
-    ...(enough
-      ? {
+    ...(r.short
+      ? { on: () => hands.cartShort(price) }
+      : {
+          // A live departure countdown can redraw the very same quote while it asks.
+          toggle: `cart-${r.route}-${r.carts}-${count}-${price}`,
           ask: { again: `Buy ${count} for ${whole(price)} Coins?`, price },
           on: () => hands.cart(r.route, count, price),
-        }
-      : { on: () => hands.refuse(`Not enough Coins: ${whole(r.short)} short`) }),
+        }),
   };
 }
 
