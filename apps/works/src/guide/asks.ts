@@ -70,7 +70,7 @@ import { ROOM_TO_MOVE } from "../home/moving.ts";
 import { offered } from "../home/offer.ts";
 import { CARTS_WAIT_WORDS } from "../kinds/route-card.ts";
 import { goodsWords, onRoadTo, stillAsked, WAY } from "../outposts/clearing-way.ts";
-import { outpostsOffered } from "../outposts/open.ts";
+import { outpostsOffered, outpostWait } from "../outposts/open.ts";
 import { plotAsked } from "../press.ts";
 import { clerkGoal, mayQueue } from "../queue.ts";
 import { buildsOf, wantsOf } from "../sends/docks.ts";
@@ -373,16 +373,19 @@ const moveHome: Ask = {
 const outpost: Ask = {
   id: "outpost",
   ask: "get an outpost?",
-  has: outpostsOffered,
+  has: () => outpostsOffered() || outpostWait() !== null,
   about: () => false,
   opens: () => OUTPOST_TIERS[S.home.outposts.length] ?? 0,
-  answer: () => ({
-    lines: [
-      "Press Show me, then pick a free gate on the map: its card says what its seams hold and what it costs.",
-      `Your next one costs ${coinsText(outpostPrice(S.home.outposts.length))}, and you may hold ${whole(OUTPOST_TIERS.length)}.`,
-    ],
-    show: { outposts: true },
-  }),
+  answer: () => {
+    const wait = outpostWait();
+    return {
+      lines: [
+        wait ?? "Press Show me, then pick a free gate on the map: its card says what its seams hold and what it costs.",
+        `${wait ? "It" : "Your next one"} costs ${coinsText(outpostPrice(S.home.outposts.length))}, and you may hold ${whole(OUTPOST_TIERS.length)}.`,
+      ],
+      show: wait ? { panel: "tier" } : { outposts: true },
+    };
+  },
 };
 
 const loads: Ask = {
