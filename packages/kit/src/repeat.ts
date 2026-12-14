@@ -34,22 +34,24 @@ function button(on: EventTarget | null): HTMLElement | null {
   return b && (reading.has(b) || !b.closest(':disabled,[inert],[aria-disabled="true"]')) ? b : null;
 }
 
-/** A redraw can replace the element. A reversible pair has one explicit name.
- * The same words on another card are a different action. */
-function action(b: HTMLElement | null): string {
+/** A control on another card, tool or link is a different target. */
+function target(b: HTMLElement | null): string {
   if (!b) return "";
   const d = b.dataset;
   if (d.toggle) return "toggle:" + d.toggle;
   const owner = b.closest<HTMLElement>("[data-kit-card]")?.dataset.kitCard ?? "";
   const id = d.tool ?? d.book ?? d.place ?? d.ref ?? b.getAttribute("href") ?? b.id;
-  const name = b.textContent?.trim() || b.getAttribute("aria-label") || b.title;
-  return JSON.stringify([owner, id, name, b.classList.contains("asking")]);
+  return JSON.stringify([owner, id, b.classList.contains("asking")]);
 }
+
+const label = (b: HTMLElement): string => b.textContent?.trim() || b.getAttribute("aria-label") || b.title;
 
 type Point = Pick<PointerEvent, "clientX" | "clientY">;
 interface Last {
   readonly box: Pick<DOMRect, "left" | "top" | "right" | "bottom">;
   readonly key: string;
+  readonly name: string;
+  readonly button: WeakRef<HTMLElement> | null;
   at: number;
 }
 
@@ -85,7 +87,7 @@ export function guardPresses(life: Scope, win: EventTarget, confirming: (on: Eve
   }
   // A plain button can ask in place without a spend. Capture its label
   // before the handler, including when Escape invokes it with click().
-  const clicks = new WeakMap<Event, { button: HTMLElement; key: string; at: number }>();
+  const clicks = new WeakMap<Event, { button: HTMLElement; name: string; at: number }>();
 
   function early(on: EventTarget | null): boolean {
     if (confirming(on)) return true;
@@ -95,7 +97,11 @@ export function guardPresses(life: Scope, win: EventTarget, confirming: (on: Eve
   function changed(e: PointerEvent): boolean {
     if (!last || !inside(last, e) || performance.now() - last.at >= QUIET_MS) return false;
     const b = button(e.target);
-    return b !== null && action(b) !== last.key;
+    if (!b) return false;
+    if (target(b) !== last.key) return true;
+    // Fit / Line and Pause / Resume keep the button itself. A redraw
+    // needs the same name or an explicit key for the two directions.
+    return b !== last.button?.deref() && !b.dataset.toggle && (!last.name || label(b) !== last.name);
   }
   function down(e: PointerEvent): void {
     if (!e.isPrimary || e.button !== 0) {
@@ -112,7 +118,13 @@ export function guardPresses(life: Scope, win: EventTarget, confirming: (on: Eve
       return;
     }
     const b = button(e.target);
-    last = { box: area(b, e), key: action(b), at: performance.now() };
+    last = {
+      box: area(b, e),
+      key: target(b),
+      name: b ? label(b) : "",
+      button: b ? new WeakRef(b) : null,
+      at: performance.now(),
+    };
   }
   function over(e: PointerEvent): void {
     if (e.pointerType === "mouse" && (early(e.target) || changed(e))) e.stopImmediatePropagation();
@@ -171,7 +183,7 @@ export function guardPresses(life: Scope, win: EventTarget, confirming: (on: Eve
       }
       if (early(e.target)) return swallow(e);
       const b = button(e.target);
-      if (b) clicks.set(e, { button: b, key: action(b), at: performance.now() });
+      if (b) clicks.set(e, { button: b, name: label(b), at: performance.now() });
     },
     first,
   );
@@ -183,7 +195,7 @@ export function guardPresses(life: Scope, win: EventTarget, confirming: (on: Eve
       b.isConnected &&
       !b.classList.contains("asking") &&
       b.textContent?.trim().endsWith("?") &&
-      action(b) !== clicked.key
+      label(b) !== clicked.name
     )
       readQuestion(b, clicked.at);
   });

@@ -80,6 +80,31 @@ test("a rebuilt control or a named reverse works immediately, other actions do n
   expect(tap(control("Rotate"))).toEqual(allowed);
 });
 
+test("the same pressed button can reverse immediately even when its label changes", () => {
+  const { tap } = presses();
+  const pause = control("Pause test");
+  pause.setAttribute("aria-pressed", "false");
+  expect(tap(pause)).toEqual(allowed);
+  clock.now = 119;
+  pause.setAttribute("aria-pressed", "true");
+  pause.textContent = "Resume test";
+  expect(tap(pause)).toEqual(allowed);
+  const other = control("Build");
+  other.setAttribute("aria-pressed", "false");
+  expect(tap(other)).toEqual(blocked);
+});
+
+test("one control can change its label, but cannot take over a different target", () => {
+  const { tap } = presses();
+  const fit = control("Fit");
+  fit.dataset.tool = "view";
+  expect(tap(fit)).toEqual(allowed);
+  fit.textContent = "Line";
+  expect(tap(fit)).toEqual(allowed);
+  fit.dataset.tool = "other";
+  expect(tap(fit)).toEqual(blocked);
+});
+
 test("leaving the area, pressing elsewhere or waiting releases it, a rejected press does not extend it", () => {
   const { tap, send } = presses();
   const a = control("Build"),
