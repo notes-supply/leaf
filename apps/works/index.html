@@ -1794,9 +1794,10 @@
         padding-block: var(--k-label-gap);
       }
       /* Keep both rows of distances in sight on a narrow sheet. */
-      .k-info.pinned.sheet:has(.arm-reach) {
+      .k-tip.k-info.pinned.sheet:has(.arm-reach) {
         container: arm / inline-size;
         --k-info-gap: var(--k-label-gap);
+        padding-inline: var(--k-row-gap);
         padding-top: var(--k-label-gap);
         .k-info-block {
           padding-block: 0 var(--k-label-gap);
@@ -1827,10 +1828,8 @@
       }
       @container arm (width < 370px) {
         .k-info-block:has(.arm-pickup, .arm-reach) {
-          grid-template-columns: minmax(0, 1fr);
-          .k-info-bhead {
-            flex-direction: row;
-          }
+          grid-template-columns: calc(var(--u) * 18) minmax(0, 1fr);
+          padding-inline: 0;
           .k-info-title,
           .k-info-note {
             font: var(--f-small);
@@ -1848,8 +1847,22 @@
           min-width: 44px;
           padding: 0;
         }
-        .k-info.pinned.sheet:has(.arm-reach) .k-info-block {
+        .k-info-head .k-info-who {
+          gap: 0;
+        }
+        .k-info-part:has(.arm-pickup) {
+          gap: var(--k-label-gap);
+        }
+        .k-tip.k-info.pinned.sheet:has(.arm-reach) .k-info-block {
           padding-block: 0;
+        }
+      }
+      @container arm (width < 290px) {
+        .k-info-block:has(.arm-pickup, .arm-reach) {
+          grid-template-columns: minmax(0, 1fr);
+          .k-info-bhead {
+            flex-direction: row;
+          }
         }
       }
       @container arm (width < 265px) {
@@ -1857,8 +1870,8 @@
           display: none;
         }
       }
-      :is(.arm-pickup, .arm-reach) > .k-btn,
-      :is(.arm-pickup, .arm-reach) > .k-btn:active {
+      .k-tabs:is(.arm-pickup, .arm-reach) > .k-btn,
+      .k-tabs:is(.arm-pickup, .arm-reach) > .k-btn:active {
         min-height: 44px;
         min-width: 0;
         padding-inline: var(--k-label-gap);
