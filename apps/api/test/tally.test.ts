@@ -473,6 +473,7 @@ describe("the counters' first counts", () => {
         "works_clerk_refunds",
         "works_room_refunds",
         "works_clerk_owed",
+        "works_outpost_refunds",
         "works_filled",
         "market_stop",
         "depot_sign",

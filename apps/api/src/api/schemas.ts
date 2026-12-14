@@ -180,8 +180,7 @@ export const WorldShown = Schema.Struct({
   /** A founder's gift their page has yet to say (`world/founders.ts`): the Coins it paid. Said till `POST /world/gift`. */
   gift: Schema.optionalKey(Schema.Struct({ coins: Schema.Int })),
   /**
-   * Works refunds their page has yet to say (`world/land-refund.ts`): the Coins they paid, `flat` where the second (land
-   * stops rising at step 10) paid some, `felled` where the felling refund did, `clerk` where the order clerk's did.
+   * Works refunds their page has yet to say (`world/land-refund.ts`). The flags name the reasons in the total.
    * `sky` gives the island share of that total and the launches returned. Said till `POST /world/refund`.
    */
   refund: Schema.optionalKey(
@@ -191,6 +190,7 @@ export const WorldShown = Schema.Struct({
       room: Schema.optionalKey(Schema.Boolean),
       felled: Schema.optionalKey(Schema.Boolean),
       clerk: Schema.optionalKey(Schema.Boolean),
+      outposts: Schema.optionalKey(Schema.Boolean),
       sky: Schema.optionalKey(Schema.Struct({ coins: Schema.Int, launches: Schema.Int })),
     }),
   ),

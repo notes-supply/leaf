@@ -24,7 +24,7 @@
  * player (`works_clerk_refunds`), and is said on the same card. A yard studying the clerk when it got cheaper needs
  * nothing here: read back, what it was given past the new price finishes it and the rest goes into its till.
  *
- * Migration 89 paid back every Sky Islands flight, including the launches. Its receipt follows the member
+ * Migration 90 paid back every Sky Islands flight, including the launches. Its receipt follows the member
  * even if they link accounts before seeing the card.
  */
 import type { PlayerId } from "@sequoia-leaf/core";
@@ -95,7 +95,8 @@ type Table =
   | "works_flat_land_refunds"
   | "works_room_refunds"
   | "works_fell_refunds"
-  | "works_clerk_refunds";
+  | "works_clerk_refunds"
+  | "works_outpost_refunds";
 
 /**
  * What a player paid for land (`land`) or for felling on the ledger, their own and every player merged into them, as paid
@@ -150,6 +151,8 @@ export const landRefund = (player: PlayerId) =>
     const roomOf = rowOf("works_room_refunds");
     const fellOf = rowOf("works_fell_refunds");
     const clerkOf = rowOf("works_clerk_refunds");
+    // Paid at the change of price from the old receipts, including gates since given up.
+    const outpostsOf = rowOf("works_outpost_refunds");
     const owesClerk = SqlSchema.findOneOption({
       Request: Schema.String,
       Result: Schema.Struct({ player_id: Schema.String }),
@@ -254,12 +257,13 @@ export const landRefund = (player: PlayerId) =>
     }
     // What the page has yet to say: the Coins of each refund paid and not told, added up.
     return yield* Effect.gen(function* () {
-      const [first, flat, room, fell, clerk] = [
+      const [first, flat, room, fell, clerk, outposts] = [
         untold(yield* firstOf(player)),
         untold(yield* flatOf(player)),
         untold(yield* roomOf(player)),
         untold(yield* fellOf(player)),
         untold(yield* clerkOf(player)),
+        untold(yield* outpostsOf(player)),
       ];
       const sky = yield* SqlSchema.findOne({
         Request: Schema.String,
@@ -270,17 +274,18 @@ export const landRefund = (player: PlayerId) =>
           WHERE r.player_id = ${id} AND r.told_at IS NULL
         `,
       })(player);
-      const total = first + flat + room + fell + clerk + sky.coins;
-      return total === 0
+      const coins = first + flat + room + fell + clerk + outposts + sky.coins;
+      return coins === 0
         ? {}
         : {
             refund: {
-              coins: total,
+              coins,
               ...(sky.coins > 0 ? { sky } : {}),
               ...(flat > 0 ? { flat: true } : {}),
               ...(room > 0 ? { room: true } : {}),
               ...(fell > 0 ? { felled: true } : {}),
               ...(clerk > 0 ? { clerk: true } : {}),
+              ...(outposts > 0 ? { outposts: true } : {}),
             },
           };
     }).pipe(Effect.orDie);
@@ -316,10 +321,17 @@ export const landRefundTold = (player: PlayerId) =>
       WHERE player_id = ${player} AND told_at IS NULL AND coins > 0
       RETURNING player_id
     `.pipe(Effect.orDie);
+    const outposts = yield* sql`
+      UPDATE works_outpost_refunds SET told_at = ${now}
+      WHERE player_id = ${player} AND told_at IS NULL
+      RETURNING player_id
+    `.pipe(Effect.orDie);
     const sky = yield* sql`
       UPDATE works_sky_refunds SET told_at = ${now}
       WHERE player_id = ${player} AND told_at IS NULL
       RETURNING player_id
     `.pipe(Effect.orDie);
-    return { told: first.length + flat.length + room.length + fell.length + clerk.length + sky.length > 0 };
+    return {
+      told: first.length + flat.length + room.length + fell.length + clerk.length + outposts.length + sky.length > 0,
+    };
   });

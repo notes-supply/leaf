@@ -24,14 +24,6 @@ export interface Claim extends PlayerName {
   /** A founder's (here before the country opened): their gate flies the founder's banner, and their trap. */
   readonly founder?: boolean;
 }
-interface Refund {
-  readonly room?: boolean;
-  readonly flat?: boolean;
-  readonly felled?: boolean;
-  readonly clerk?: boolean;
-  /** Included in the total Coins, plus the general launches returned. */
-  readonly sky?: { readonly coins: number; readonly launches: number };
-}
 
 /** `GET /v1/game/world`. */
 export interface Claims {
@@ -49,8 +41,8 @@ export interface Claims {
   readonly returned: readonly { readonly piece: string; readonly count: number }[];
   /** A founder's gift their page has yet to say: the Coins it paid; none (or null) for none. */
   readonly gift?: { readonly coins: number } | null;
-  /** Refunds their page has yet to say, with all Coins added together. */
-  readonly refund?: (Refund & { readonly coins: number }) | null;
+  /** Refunds their page has yet to say, with the reasons that contributed to the total. */
+  readonly refund?: ({ readonly coins: number } & RefundReasons) | null;
 }
 /** A town's board as Leaf tells it (`GET /v1/game/world/towns`): its open order, its next, how many have filled, what you were paid. */
 export interface Board {
@@ -86,7 +78,7 @@ export type Picked =
   | { readonly town: number }
   | { readonly nowhere: true }
   | { readonly gift: number }
-  | (Refund & { readonly refund: number })
+  | ({ readonly refund: number } & RefundReasons)
   | null;
 /** A card said once, till it is left: Leaf is told by its kind (`POST /v1/game/world/<kind>`). */
 export type Said = "gift" | "refund";
@@ -961,12 +953,23 @@ const CLERK_STAR = GOALS.find((g) => g.id === "clerk")?.want[item("star")] ?? 0;
 /** Why a refund came back, on its card, where the order clerk getting cheaper paid it (14-12). */
 export const CLERK_REFUND = `The order clerk costs ${whole(CLERK_STAR)} Star folios now, as little as any tier 8 research, so what you paid above that came back at what the depot pays for them.`;
 
-/** One receipt, until the member dismisses it, even when several refunds arrive together. */
-function refundCard({ refund, flat, room, felled, clerk, sky }: Refund & { readonly refund: number }): Card {
+interface RefundReasons {
+  readonly flat?: boolean;
+  readonly room?: boolean;
+  readonly felled?: boolean;
+  readonly clerk?: boolean;
+  readonly outposts?: boolean;
+  /** Included in the total Coins, plus the general launches returned. */
+  readonly sky?: { readonly coins: number; readonly launches: number };
+}
+
+/** One card for every refund paid since the member last acknowledged it. */
+export function refundCard(coins: number, { flat, room, felled, clerk, outposts, sky }: RefundReasons): Card {
   const what = [
-    ...(room || flat || (!felled && !clerk && !sky) ? ["land"] : []),
+    ...(room || flat || (!felled && !clerk && !outposts && !sky) ? ["land"] : []),
     ...(felled ? ["felling"] : []),
     ...(clerk ? ["the order clerk"] : []),
+    ...(outposts ? ["outposts"] : []),
   ];
   const named = what.length > 1 ? `${what.slice(0, -1).join(", ")} and ${what.at(-1) ?? ""}` : (what[0] ?? "");
   return {
@@ -975,18 +978,19 @@ function refundCard({ refund, flat, room, felled, clerk, sky }: Refund & { reado
     lines: [
       ...(sky
         ? [
-            `Sky Islands are gone. You got back ${sky.coins === refund ? "your" : whole(sky.coins)} Coins and ${whole(sky.launches)} rocket ${sky.launches === 1 ? "launch" : "launches"}.`,
+            `Sky Islands are gone. You got back ${sky.coins === coins ? "your" : whole(sky.coins)} Coins and ${whole(sky.launches)} rocket ${sky.launches === 1 ? "launch" : "launches"}.`,
           ]
         : []),
       ...(room ? [ROOM_REFUND] : []),
       ...(flat ? [FLAT_REFUND] : []),
       ...(felled ? [FELL_REFUND] : []),
       ...(clerk ? [CLERK_REFUND] : []),
+      ...(outposts ? ["You got the difference back for every outpost you paid for, even one you gave up."] : []),
     ],
     said: null,
     question: null,
     buttons: [{ label: "Thanks", does: { told: true }, tone: "yes" }],
-    given: refund,
+    given: coins,
   };
 }
 
@@ -1034,7 +1038,7 @@ export const NO_FIT = "No free site holds your yard yet. More homes come as the 
 export function cardOf(c: Country, asked: Asked = NOTHING_ASKED): Card | null {
   if (c.picked === null) return null;
   if ("gift" in c.picked) return giftCard(c.picked.gift);
-  if ("refund" in c.picked) return refundCard(c.picked);
+  if ("refund" in c.picked) return refundCard(c.picked.refund, c.picked);
   if ("nowhere" in c.picked)
     return {
       title: "No home yet",

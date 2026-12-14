@@ -63,7 +63,7 @@ describe("an outpost gate on the map", () => {
   test("what stops a take is the rules' own: a tier not reached, Coins short", () => {
     const gate = gates[0];
     if (gate === undefined || home === undefined) throw new Error("no gate or home");
-    expect(gateOf(world, gate, home, create({ seed: 6, tier: 5 }), 1e9).stops?.code).toBe("not_yet");
+    expect(gateOf(world, gate, home, create({ seed: 6, tier: 4 }), 1e9).stops?.code).toBe("not_yet");
     expect(gateOf(world, gate, home, create({ seed: 6, tier: 7 }), 10).stops?.code).toBe("not_enough_coins");
     expect(gateOf(world, gate, home, create({ seed: 6, tier: 7 }), 1e9).stops).toBeNull();
   });
@@ -91,7 +91,7 @@ describe("an outpost gate on the map", () => {
       "Coal worked full",
       "Price",
     ]);
-    expect(free.buttons).toEqual([{ label: "Take for 50,000 Coins", does: { take: gate.id }, tone: "yes" }]);
+    expect(free.buttons).toEqual([{ label: "Take for 15,000 Coins", does: { take: gate.id }, tone: "yes" }]);
     const refused = gateCard(gateOf(world, gate, home, create({ seed: 6, tier: 7 }), 10), null);
     expect(refused.buttons).toEqual([]);
     expect(refused.facts?.at(-1)?.[0]).toBe("Stops it");

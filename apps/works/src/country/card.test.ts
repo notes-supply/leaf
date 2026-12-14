@@ -854,6 +854,16 @@ describe("Works refunds", () => {
     expect(card?.gift).toBeUndefined();
   });
 
+  test("shows the outpost payment alone or with the other refunds on one card", () => {
+    const card = cardOf(at(HOME, { refund: 35_000, outposts: true }));
+    expect(card?.given).toBe(35_000);
+    expect(card?.title).toBe("Outposts got cheaper");
+    expect(card?.buttons).toEqual([{ label: "Thanks", does: { told: true }, tone: "yes" }]);
+    const both = cardOf(at(HOME, { refund: 90_000, outposts: true, room: true }));
+    expect(both?.lines).toHaveLength(2);
+    expect(both?.given).toBe(90_000);
+  });
+
   test("paid because land stops rising at step 10, says why in one line", () => {
     const card = cardOf(at(HOME, { refund: 90_223_000, flat: true }));
     expect(card?.title).toBe("Land got cheaper");
