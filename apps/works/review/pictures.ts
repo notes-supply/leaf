@@ -727,6 +727,40 @@ const tapElement = (target: string): Step => [
     })()`,
 ];
 const press = (label: string): Step[] => [until(button(label), "Missing " + label), tapElement(button(label))];
+
+/** When the foot scrolls with the outlets, all four turns must still
+ * work at one spot. Check Remove is reachable without pressing it. */
+function turnSplitter(): Step[] {
+  const first = 'document.querySelector(".k-info.pinned .ways button")?.getAttribute("aria-label")';
+  return [
+    [
+      "eval",
+      `(() => {
+      const m = document.querySelector(".k-info.pinned .k-info-mid");
+      m.scrollTop = m.scrollHeight;
+      const r = ${button("Rotate")}.getBoundingClientRect();
+      window.turnAt = {x:r.x+r.width/2,y:r.y+r.height/2};
+      return true;
+    })()`,
+    ],
+    ...Array.from({ length: 4 }, (): Step[] => [
+      ["tapAt", `(window.way = ${first}, window.turnAt)`],
+      until(`${first} && ${first} !== window.way`, "The splitter did not turn"),
+      [
+        "eval",
+        `(() => {
+        const {x,y} = window.turnAt;
+        if (!${button("Rotate")}?.contains(document.elementFromPoint(x,y))) throw Error("Rotate moved under the tap");
+        const remove = ${button("Remove")};
+        const r = remove.getBoundingClientRect();
+        if (!remove.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2))) throw Error("Remove out of reach");
+        return true;
+      })()`,
+      ],
+    ]).flat(),
+  ];
+}
+
 const readsQuestion = scene === landing && (await Bun.file(join(tree, "packages/kit/src/repeat.ts")).exists());
 const hasHopCard = name === "arm" && (await Bun.file(join(tree, "apps/works/src/ui/arm.ts")).exists());
 const armRules = hasHopCard ? await Bun.file(join(tree, "packages/factory/src/kinds/hop.ts")).text() : "";
@@ -1306,6 +1340,7 @@ function steps(view: Scene, at: number, focus = ""): Step[] {
       : []),
     ["shot", `ui-${w}`],
     ...(preview ? [] : [["eval", checkUndo(w) ? `(window.roomFit = ${measure}, true)` : measure]]),
+    ...(name === "splitter-dock" && w < 660 ? turnSplitter() : []),
     ...(readsQuestion
       ? [
           until(`${button("Clear ")}?.getAttribute("aria-disabled") === null`, "The question did not light up"),
