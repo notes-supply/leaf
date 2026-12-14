@@ -51,7 +51,7 @@ describe("a deep culvert", () => {
     const was = F.encode(y);
     for (const span of [6, 12])
       expect(give(y, tunnel(2, 4, span))).toMatchObject({
-        why: "A tunnel needs a free tile to come up on, 1 to 5 tiles ahead",
+        why: "A tunnel needs a free tile to come up on, 1 to 5 tiles east",
       });
     expect(F.encode(y)).toBe(was);
     expect(spent(y, tunnel(2, 4, 5))).toBe(12);

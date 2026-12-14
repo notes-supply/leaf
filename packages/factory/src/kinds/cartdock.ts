@@ -44,7 +44,7 @@ export const cartdock = kind({
     cost: 500,
     draw: 0,
     gives: 0,
-    what: "Gives what its route's carts bring onto the belt ahead, in the order it came. Join it to a loading dock in another of your yards.",
+    what: "Puts deliveries on the belt its arrow points to, in the order they came. Join it to a loading dock in another of your yards.",
   },
   holds: true,
   rules: {

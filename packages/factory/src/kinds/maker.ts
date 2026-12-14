@@ -18,6 +18,7 @@ import { gradeKept } from "./kept.ts";
 import type { Hooks, Unchecked, Words } from "./kind.ts";
 import type { Kit } from "./kit.ts";
 import { aheadOf, everySide } from "./line.ts";
+import { direction } from "./ports.ts";
 import { as, asItem, holding, list, many, NO_POWER, nowhere, rateOf, slow, stuckAs, TROUBLE } from "./say.ts";
 
 const NO_RECIPES: readonly Recipe[] = [];
@@ -289,7 +290,7 @@ function waitsOn(k: Kit, y: Yard, i: number, r: number): { n: Item; also: boolea
 export function outWords(k: Kit, y: Yard, i: number, state: string, out: Item, also = false): Words {
   return state === "blocked"
     ? { line: nowhere(k, y, i, out, also), stuck: out }
-    : { line: `Waiting: no room ahead for its ${many(k, out)}.` };
+    : { line: `Waiting: no room to the ${direction(y.dir[i] ?? 0)} for its ${many(k, out)}.` };
 }
 
 /** The words for how a machine stands. */

@@ -72,7 +72,7 @@ export const reactor = kind({
     cost: 600_000,
     draw: 0,
     gives: 0,
-    what: "Burns a fuel rod for 3 minutes, making heat: 1,000 power a tick, and as much again for each burning reactor beside it, up to 4. Only a generator beside it turns its heat into power. Each rod leaves a spent rod at its front.",
+    what: "Burns a fuel rod for 3 minutes, making heat: 1,000 power a tick, and as much again for each burning reactor beside it, up to 4. Only a generator beside it turns its heat into power. Each spent rod leaves through the outlet.",
   },
   holds: true,
   size: [3, 3],

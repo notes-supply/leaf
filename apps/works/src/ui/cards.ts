@@ -128,6 +128,8 @@ export interface ItemPrint {
 
 export interface MachinePrint {
   readonly card: "machine";
+  /** A catalogue entry has no place or direction in the yard. */
+  readonly facing: Dir | null;
   readonly kind: Kind;
   /** The grade the card is of: the first, unless it names a higher or the piece stands at one. */
   readonly grade: number;

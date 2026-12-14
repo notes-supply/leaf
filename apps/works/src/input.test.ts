@@ -610,7 +610,7 @@ describe("a tunnel", () => {
     click(canvas, ...xy(-6, -5));
     const nearest = at(S.world, ...xy(-4, -5));
     for (const [x, y, why] of [
-      [...xy(-2, -4), "A tunnel comes up straight ahead of where it goes in"],
+      [...xy(-2, -4), "This tunnel comes up directly east of its entrance"],
       [...xy(-1, -5), "A tunnel passes under 1 to 3 tiles"],
       [...xy(-5, -5), "A tunnel passes under 1 to 3 tiles"],
       [...xy(-3, -5), "Something is here already"],
@@ -633,7 +633,7 @@ describe("a tunnel", () => {
     expect([S.dir, S.aim?.why, S.aim?.far]).toEqual([1, null, at(S.world, ...xy(-6, -2))]);
     // Turned, it no longer comes up under the pointer, which stays where it is.
     rotate();
-    expect([S.dir, S.aim?.why]).toEqual([2, "A tunnel comes up straight ahead of where it goes in"]);
+    expect([S.dir, S.aim?.why]).toEqual([2, "This tunnel comes up directly west of its entrance"]);
     // The right button lets the way in go, and takes nothing away.
     click(canvas, ...xy(-6, -2), "right");
     expect([S.hand.is, S.tool]).toEqual(["build", TUNNEL]);

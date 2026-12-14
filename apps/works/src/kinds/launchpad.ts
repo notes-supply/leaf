@@ -14,6 +14,7 @@
  */
 import {
   CHARGED,
+  direction,
   goal,
   GOALS,
   kind,
@@ -91,7 +92,12 @@ function holding(p: StandingPrint): Row[] {
         .map((n) => ({ ref: itemRef(n), note: whole(pad.bars[CHARGED.bars.indexOf(n)] ?? 0) })),
     },
     ...(pad.plain > 0
-      ? [{ label: "Leaving by its front", things: [{ ref: itemRef(CHARGED.plain), note: whole(pad.plain) }] }]
+      ? [
+          {
+            label: `Leaving to the ${direction(p.straight)}`,
+            things: [{ ref: itemRef(CHARGED.plain), note: whole(pad.plain) }],
+          },
+        ]
       : []),
   ];
 }

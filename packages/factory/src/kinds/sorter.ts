@@ -102,7 +102,7 @@ export const sorter = kind({
     cost: 12,
     draw: 0,
     gives: 0,
-    what: "Takes items in from behind. The item it is set to goes out to its left, or to its right once flipped. Everything else goes straight on. Set to everything except its item, it does the opposite. While the belt an item goes to is full, the sorter waits.",
+    what: "Pick an item to send along the branch. Everything else follows the main belt. Flip moves the branch to the opposite side. Choose Everything except this item to swap what goes each way. While the belt an item goes to is full, the sorter waits.",
   },
   graded: true,
   carries: true,

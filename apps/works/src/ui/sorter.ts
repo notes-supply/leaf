@@ -3,7 +3,7 @@
  * of what goes out of its side (only that item, or everything except it), and the buttons that set
  * the item, one for each item it may be set to and one for none.
  */
-import { type Dir, type Item, ITEM_INFO } from "@sequoia-leaf/factory";
+import { type Dir, direction, type Item, ITEM_INFO } from "@sequoia-leaf/factory";
 import type { Action, Block, Row } from "@sequoia-leaf/kit/card.ts";
 import { choices } from "@sequoia-leaf/kit/choices.ts";
 import { el, icon } from "@sequoia-leaf/kit/dom.ts";
@@ -25,11 +25,9 @@ export interface SorterPrint {
   readonly visiting: boolean;
 }
 
-// Name the two exits as they are on the screen. A sorter facing west sends its right turn north.
-const direction = ["east", "south", "west", "north"] as const;
-const selected = (p: SorterPrint) => direction[p.but ? p.straight : p.branch];
-const others = (p: SorterPrint) => direction[p.but ? p.branch : p.straight];
-const empty = (p: SorterPrint) => `With nothing set it carries everything ${direction[p.straight]}.`;
+const selected = (p: SorterPrint) => direction(p.but ? p.straight : p.branch);
+const others = (p: SorterPrint) => direction(p.but ? p.branch : p.straight);
+const empty = (p: SorterPrint) => `With nothing set it carries everything ${direction(p.straight)}.`;
 
 export const sorterRows = (p: SorterPrint): Row[] =>
   p.set === null ? [] : [{ label: `Sends ${selected(p)}`, things: [{ ref: itemRef(p.set) }] }];
@@ -79,7 +77,7 @@ export function sorterBlocks(p: SorterPrint, setBut: (but: boolean) => boolean):
     ],
     {
       kind: "radio",
-      name: `What goes ${direction[p.branch]}`,
+      name: `What goes ${direction(p.branch)}`,
       chosen,
       look: "sm",
       choose: (id) => {
@@ -92,5 +90,5 @@ export function sorterBlocks(p: SorterPrint, setBut: (but: boolean) => boolean):
       },
     },
   );
-  return [{ title: `What goes ${direction[p.branch]}`, body: el("div", "sorter-mode", {}, row.el) }];
+  return [{ title: `What goes ${direction(p.branch)}`, body: el("div", "sorter-mode", {}, row.el) }];
 }

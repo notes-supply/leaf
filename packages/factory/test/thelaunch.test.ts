@@ -248,7 +248,7 @@ describe("the charger", () => {
     expect(F.status(y, F.at(y, 4, 4))).toMatchObject({
       state: "waiting",
       trouble: false,
-      line: "Waiting: no room ahead for its charged cells.",
+      line: "Waiting: no room to the east for its charged cells.",
     });
   });
 
@@ -497,7 +497,7 @@ describe("the launch pad", () => {
     expect(F.status(y, pad)).toMatchObject({
       state: "blocked",
       trouble: true,
-      line: "Clogged: holds 1,000 cells with no charge. They leave by its front, 300 /min at most.",
+      line: "Clogged: holds 1,000 cells with no charge. They leave to the east, 300 /min at most.",
     });
     const dark = bareYard(60, 30, [55, 25]);
     const far = padAt(dark, [10, 10]);
