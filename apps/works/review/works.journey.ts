@@ -363,6 +363,47 @@ async function cartPay(j: Journey): Promise<void> {
   await j.until("order folded", 'document.querySelector(".c-orders:not([open])")');
 }
 
+const kiteNumber = (n: number) => `document.querySelector(".c-kite-number strong")?.innerText.endsWith(" ${n}")`;
+async function kites(j: Journey): Promise<void> {
+  const tabs = ".c-post button";
+  await j.press("Kites", button("Kites", tabs));
+  await j.until("Saltby’s fifteenth kite", kiteNumber(15));
+  await j.picture("kite");
+  await j.press("Previous kite");
+  await j.until("an earlier flight", kiteNumber(14));
+  await j.press("Next kite");
+  await j.until("the whale back in the sky", kiteNumber(15));
+  const trace = async (stars: number[]) => {
+    for (const n of stars) await j.press("Star " + n);
+  };
+  await trace([15]);
+  await j.until("the way out of the first star", 'document.querySelector(".c-sky.c-hint .c-reach")');
+  await j.picture("kite-hint");
+  await trace([2, 8, 2]);
+  await j.until(
+    "a choice of unflown lines at the fork",
+    'document.querySelectorAll(".c-sky.c-hint .c-reach").length === 3',
+  );
+  await j.picture("kite-fork");
+  await trace([9, 15]);
+  await j.until(
+    "a dead end with lines to fly",
+    'document.querySelector(".c-flight [role=status]")?.innerText.includes("Undo")',
+  );
+  if (process.env.LEAF_JOURNEY_PICTURES) await Bun.sleep(240);
+  await j.picture("kite-knot");
+  await j.press("Undo", button("Undo", ".c-tools button"));
+  await j.until("a way back", 'document.querySelector(".c-reach:enabled")');
+  await j.press("Reset", button("Reset", ".c-tools button"));
+  await trace([2, 8, 13, 14, 8, 9, 4, 3, 9, 15]);
+  const save = button("Save picture", ".c-tools button");
+  await j.until("a postcard to keep", `${save}?.disabled === false`);
+  await j.picture("kite-print");
+  await j.press("Save picture", save);
+  await j.press("Post", button("Post", tabs));
+  await j.until("the same receipt after flying", 'document.querySelector(".c-post [role=status]")');
+}
+
 async function market(j: Journey): Promise<void> {
   const tabs = ".c-post button";
   await j.until("a new shop on the delivery receipt", 'document.querySelector(".c-opening[role=status] canvas")');
@@ -1498,6 +1539,7 @@ const visits = {
       ],
       ["Ride the post from Guild Town to Saltby and match the seal", () => post(j)],
       ["Read the receipt for the first cart at Saltby", () => cartPay(j)],
+      ["Fly Saltby’s whale through the stars and save its postcard", () => kites(j)],
       ["Open Saltby’s ice cream shop with the letter and walk back past its printer and bakery", () => market(j)],
       ["Help all 8 keepers and hang the baker’s sign", () => keepers(j)],
       ["Back to the yard", () => returnToYard(j)],

@@ -1,9 +1,11 @@
 import { POST, POST_RUNS, postBox, postTo } from "@sequoia-leaf/core";
 import { marksAt, nextShop, SHOPS } from "@sequoia-leaf/core/keepers.ts";
+import { kiteBook } from "@sequoia-leaf/core/kites.ts";
 import { isRecord } from "@sequoia-leaf/kit/net.ts";
 import type { Town, World } from "@sequoia-leaf/world";
 
 import type { Board } from "./card.ts";
+import { type Kite, townKite } from "./kites.ts";
 
 export interface Run {
   readonly from: number;
@@ -81,6 +83,8 @@ export function postAt(
   const receipt = last?.town === place ? last : null;
   const shown = marksAt(board, received);
   const stamped = receipt?.marks ?? 0;
+  const marks = Math.max(shown, stamped);
+  const book = kiteBook(marks);
   return {
     sent,
     receipt: receipt?.paid ?? 0,
@@ -89,7 +93,10 @@ export function postAt(
     place,
     plots,
     // Another delivery may have happened since, or the latest cart may still be missing from the board.
-    marks: Math.max(shown, stamped),
+    marks,
+    kite: townKite(town, marks, board, received),
+    newKite: stamped > 0 && stamped === book.at,
+    nextKite: book.left,
     opening: shown < stamped ? null : nextShop(board, received, plots),
     route:
       !run || !dest
@@ -110,6 +117,7 @@ export type PostCard = ReturnType<typeof postAt>;
 /** Only towns in view draw these. Rebuilt on a board response, never per frame. */
 export interface PostScene {
   readonly marks: number;
+  readonly kite: Kite | null;
   readonly received: number;
   readonly landing?: { readonly start: number; readonly box: number; readonly dance: boolean };
 }

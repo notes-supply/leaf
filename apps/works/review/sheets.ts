@@ -1,5 +1,6 @@
 /** The yard's art laid out with names, for looking at it large: `?sheet=machines`, `?sheet=items`. */
 
+import { constellation, fly } from "@sequoia-leaf/core/kites.ts";
 import {
   ALL_ITEMS,
   type Dir,
@@ -17,18 +18,23 @@ import {
   SPLITTER,
 } from "@sequoia-leaf/factory";
 import { GREEN } from "@sequoia-leaf/kit/palette.ts";
-import { makeCanvas } from "@sequoia-leaf/kit/util.ts";
+import { makeCanvas, must } from "@sequoia-leaf/kit/util.ts";
+import type { Town } from "@sequoia-leaf/world";
 
 import { arms, beltTile, woodOf } from "../src/art/belts.ts";
 import { factoryOf } from "../src/art/factory.ts";
+import { flightArt } from "../src/art/flight.ts";
 import { cart } from "../src/art/grade4.ts";
 import { gathererHat } from "../src/art/hats.ts";
 import { hoodOf } from "../src/art/hoods.ts";
 import type { Art } from "../src/art/index.ts";
+import { H, W } from "../src/art/kite-sky.ts";
+import { kiteSign, townFlight } from "../src/art/kite.ts";
 import { FLAG_AT, lookOf } from "../src/art/machines.ts";
 import { meetingTile } from "../src/art/meeting.ts";
 import type { Sprite } from "../src/art/pal.ts";
 import { generatorOf, reactorOf, type ReactorState } from "../src/art/reactor.ts";
+import { townKite } from "../src/country/kites.ts";
 import { type Entry, showSheet } from "./sheet.ts";
 
 const pics = (list: readonly (Sprite | undefined)[]): HTMLCanvasElement[] => list.flatMap((s) => (s ? [s.c] : []));
@@ -407,9 +413,58 @@ function reactorSheet(art: Art): void {
   document.body.dataset.sheet = `${c.width}x${c.height}`;
 }
 
+/** Compare a harbour and a hillside on the same number, and two runs of
+ * the harbour a very long way apart. The postcard itself has no member data. */
+function kites(): Entry[] {
+  const towns = [
+    ["Guild Town", "capital"],
+    ["Saltby", "harbour"],
+    ["Stonebridge", "crossing"],
+    ["Windhill", "hills"],
+    ["Birchley", "wood-edge"],
+    ["Cornton", "open"],
+    ["Wheatley", "open"],
+    ["Saltby", "harbour"],
+  ] as const;
+  return towns.map(([name, type], i) => {
+    const id = i === 7 ? 1 : i;
+    const town: Town = { id, name, kind: type, square: { x: 0, y: 0, w: 20, h: 14 }, node: 0 };
+    const marks = i === 7 ? 9 * 1000001 ** 2 : 2187;
+    const kite = must(
+      townKite(
+        town,
+        marks,
+        {
+          town: id,
+          order: null,
+          next: null,
+          paid: null,
+          filled: 0,
+          orderGoods: i % 3 === 2 ? marks * 10 : 0,
+          built: { all: { glass: i % 3 === 1 ? marks * 10 : 0 }, yours: {} },
+        },
+        i % 3 ? 0 : marks,
+      ),
+    );
+    const path = constellation(id, kite.n);
+    const art = flightArt(town, kite, path);
+    const trace = makeCanvas(W, H);
+    const print = makeCanvas(W, H);
+    art.draw(trace.g, must(fly(path, [])), path.start, 1);
+    art.print(print.g);
+    const flag = townFlight(kite, 1);
+    const sign = kiteSign(name, kite);
+    const board = makeCanvas(Math.max(flag.width, sign.width), flag.height + sign.height + 4);
+    board.g.drawImage(flag, Math.floor((board.c.width - flag.width) / 2), 0);
+    board.g.drawImage(sign, 0, flag.height + 4);
+    return { name: `${name} / ${kite.tail}`, pics: [board.c, trace.c, print.c] };
+  });
+}
+
 export function sheets(art: Art, which: string): void {
   for (const id of ["top", "track", "feed", "hand", "dock", "panel", "card", "letter", "study"])
     document.getElementById(id)?.remove();
+  if (which === "kites") return showSheet(kites(), 2, 1800);
   if (which === "factory") {
     factorySheet(art);
     return;
