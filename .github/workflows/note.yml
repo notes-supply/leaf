@@ -1,6 +1,6 @@
 name: Patch note
 
-# A pull request's patch note, written by Claude Haiku so implementers need not
+# A pull request's patch note, written by the news writer so implementers need not
 # (apps/town/review/note-writer.ts; the voice is apps/town/notes/README.md's "Writing style"). It runs
 # for a pull request from a branch of this repository, never a fork, that adds no note of its own and
 # has no `no-note` label. The model writes a note, committed to the pull request's branch so it is
@@ -10,7 +10,7 @@ name: Patch note
 #
 # There is no API key: the job signs in to Anthropic with its GitHub OIDC token, through Workload
 # Identity Federation set up in the Claude Console (the SDK exchanges the token by itself). The ids
-# below name the organisation, the federation rule, its service account and the workspace; none is
+# in the shared sign-in action name the organisation, the federation rule, its service account and the workspace; none is
 # secret. A sign-in or API failure is a line in the job's summary and a warning, never a red check.
 #
 # The job that reads the pull request and asks the model can write nothing. The job that lands its
@@ -49,7 +49,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          fetch-depth: 2
+          fetch-depth: 0 # Include earlier main commits today for same-day fixes.
       - name: Whether the pull request brings its own note
         id: own
         env:
@@ -60,26 +60,9 @@ jobs:
             echo "The pull request brings its own note." | tee -a "$GITHUB_STEP_SUMMARY"
             echo "own=true" >> "$GITHUB_OUTPUT"
           fi
-      - name: Sign in to Anthropic
+      - uses: ./.github/actions/news-sign-in
         id: oidc
         if: steps.own.outputs.own != 'true'
-        uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v8
-        with:
-          script: |
-            const fs = require("node:fs");
-            try {
-              const token = await core.getIDToken("https://api.anthropic.com");
-              core.setSecret(token);
-              const file = `${process.env.RUNNER_TEMP}/anthropic-oidc`;
-              fs.writeFileSync(file, token, { mode: 0o600 });
-              const claims = JSON.parse(Buffer.from(token.split(".")[1], "base64url").toString());
-              core.info(`OIDC subject: ${claims.sub}`);
-              core.setOutput("file", file);
-              core.setOutput("subject", claims.sub);
-            } catch (error) {
-              core.warning(`No note written: no GitHub OIDC token (${error.message})`);
-              await core.summary.addRaw(`No note written: no GitHub OIDC token (${error.message}).\n`).write();
-            }
       - uses: jdx/mise-action@f5be966e4a917d54244728e6a5fdcd1d93a35e6c # v5.2.6
         if: steps.oidc.outputs.file != ''
         with:
@@ -93,12 +76,6 @@ jobs:
         id: note
         if: steps.oidc.outputs.file != ''
         env:
-          ANTHROPIC_ORGANIZATION_ID: 07170e2e-33c5-4325-b07b-12b8fed9a76f
-          ANTHROPIC_FEDERATION_RULE_ID: fdrl_01Ha8GAELDMyd31RKLGKCtWC
-          ANTHROPIC_SERVICE_ACCOUNT_ID: svac_01LFobMX2LXhGAAvJkUrH1hf
-          ANTHROPIC_WORKSPACE_ID: wrkspc_019EE56DgkoqRq9eJ2s3UNuM
-          ANTHROPIC_IDENTITY_TOKEN_FILE: ${{ steps.oidc.outputs.file }}
-          OIDC_SUBJECT: ${{ steps.oidc.outputs.subject }}
           PR_TITLE: ${{ github.event.pull_request.title }}
           PR_BODY: ${{ github.event.pull_request.body }}
         run: bun apps/town/review/note-writer.ts

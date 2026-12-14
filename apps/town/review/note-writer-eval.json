@@ -1,5 +1,11 @@
 {
   "why": "Merged pull requests the note writer is judged on (note-writer-eval.ts). noted: added a note; none: added none, and players needed none.",
-  "noted": [674, 646, 635, 597, 551, 528, 495, 460],
-  "none": [680, 673, 672, 666, 661, 642, 641, 632]
+  "noted": [1133, 1113, 1101, 1073, 674, 646, 635, 597, 551, 528, 495, 460],
+  "none": [1052, 1103, 1098, 680, 673, 672, 666, 661, 642, 641, 632],
+  "titles": {
+    "1133": ["tree", "phone"],
+    "1113": ["Arm", "4"],
+    "1101": ["Redo", "Undo"],
+    "1073": ["research", "tree"]
+  }
 }
