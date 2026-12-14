@@ -13,6 +13,7 @@ import * as F from "@sequoia-leaf/factory";
 import { readWorld } from "@sequoia-leaf/world";
 import { Effect, Option, Schema } from "effect";
 
+import payOutposts, { outpostPrices, outpostRefunds } from "../migrations/0089_works_outpost_refunds.ts";
 import { WorldShown } from "../src/api/schemas.ts";
 import { PlayStore } from "../src/play/store.ts";
 import { mergeInto } from "../src/players/merge.ts";
@@ -401,6 +402,60 @@ describe("the felling refund", () => {
     expect(
       await leaf.query((sql) => sql`SELECT count(*) AS n FROM coin_entries WHERE key LIKE ${"works:fell-refund:%"}`),
     ).toEqual([{ n: 1 }]);
+  });
+});
+
+describe("the outpost refund", () => {
+  it("uses each old receipt, including repeats, and follows a merged account", () => {
+    const receipts = outpostPrices.map(([paid], n) => {
+      expect(F.outpostPrice(n)).toEqual(outpostPrices[n]?.[1] ?? -1);
+      return { player: alice, paid };
+    });
+    const all = outpostPrices.reduce((sum, [paid, now]) => sum + paid - now, 0);
+    const refunds = outpostRefunds(
+      [...receipts, { player: bob, paid: 50_000 }],
+      [
+        { previous: alice, current: bob },
+        { previous: bob, current: carol },
+      ],
+    );
+    expect([...refunds]).toEqual([[carol, all + 35_000]]);
+  });
+
+  it("pays the purse once at cutover and shows the refund until told, even with no gate left", async () => {
+    const { leaf, seen, told, knowingClerk, bought, owning } = await open();
+    const room = 999;
+    await bought(alice, (await owning(alice)) + room);
+    const clerk = await knowingClerk(alice);
+    const buy = async (id: string, price: number) => {
+      await leaf.query(
+        (sql) => sql`
+        INSERT INTO coin_entries (player_id, amount, reason, game, key, at, earned)
+        VALUES (${alice}, ${price}, 'Earned in the Works', 'works', ${id + ":in"}, ${T0}, 1),
+               (${alice}, ${-price}, 'An outpost for the Works', 'works', ${id}, ${T0}, 1)
+      `,
+      );
+    };
+    await buy("first", 50_000);
+    await buy("second", 150_000);
+    const balance = async () =>
+      (await leaf.query<{ n: number }>((sql) => sql`SELECT balance AS n FROM coins WHERE player_id = ${alice}`))[0]
+        ?.n ?? 0;
+    const before = await balance();
+    await leaf.query((sql) => sql`DROP TABLE works_outpost_refunds`);
+    await leaf.run(payOutposts);
+    expect(await balance()).toBe(before + 135_000);
+    // The new second gate costs what the old first did.
+    await buy("later", 50_000);
+    const asks = await Promise.all([seen(alice), seen(alice)]);
+    for (const ask of asks)
+      expect(ask.refund).toEqual({ coins: 135_000 + clerk + room, outposts: true, clerk: true, room: true });
+    expect(await told(alice)).toEqual({ told: true });
+    expect(await seen(alice)).not.toHaveProperty("refund");
+    expect(await balance()).toBe(before + 135_000 + clerk + room);
+    expect(
+      await leaf.query((sql) => sql`SELECT amount, earned FROM coin_entries WHERE reason = 'Outposts got cheaper'`),
+    ).toEqual([{ amount: 135_000, earned: 0 }]);
   });
 });
 

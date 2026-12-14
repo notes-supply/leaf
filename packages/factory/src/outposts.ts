@@ -31,17 +31,17 @@ import { HOUSE, MILLI, NONE } from "./tables.ts";
 import { openFor, place, type Yard } from "./yard.ts";
 
 /** The first three outposts open with their commissions. Every later one asks for Coins alone. */
-export const OUTPOST_TIERS: readonly number[] = [6, 7, 8];
-export const OUTPOST_FIRST = 50_000;
-export const OUTPOST_RISE = 3;
+export const OUTPOST_TIERS: readonly number[] = [4, 5, 6];
+const PRICES = [15_000, 50_000, 150_000] as const;
+export const OUTPOST_FIRST = PRICES[0];
 export const OUTPOST_ONWARD = 1.5;
 /** The tenth outpost and every one after cost the same. */
 export const OUTPOST_FLAT = 10;
 
 /** Price with `held` outposts already. Each rise starts from the whole Coins quoted for the last one. */
 export function outpostPrice(held: number): number {
-  const last = OUTPOST_TIERS.length - 1;
-  let price = OUTPOST_FIRST * OUTPOST_RISE ** Math.min(held, last);
+  const last = PRICES.length - 1;
+  let price: number = PRICES[held] ?? PRICES[2];
   for (let n = last; n < Math.min(held, OUTPOST_FLAT - 1); n++) price = Math.round(price * OUTPOST_ONWARD);
   return price;
 }

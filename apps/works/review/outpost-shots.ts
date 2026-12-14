@@ -9,7 +9,7 @@
  *
  * Two stagings of Tester, each a play server of its own: at tier 7 with Coins (the map marked with the free gates, the
  * nearest gate's card with its take, a gate another member takes through Leaf while its card is up, and the next free
- * gate of its kind), and at tier 7 holding an outpost taken through Leaf (a gate refused for the tier, the outpost's
+ * gate of its kind), and at tier 5 holding an outpost taken through Leaf (a gate refused for the tier, the outpost's
  * card with Build here, the page built on it with Home, and its house's give-up warning); and a third (`switch`) where
  * another member holds the gate beside Tester's outpost: built on with no page load, the neighbour's outpost drawn
  * beside, Tester's home drawn from the outpost, and Home again, the page never loaded afresh; and a fourth (`docks`) on
@@ -106,7 +106,7 @@ function pointTo(action: string): Step[] {
   ];
 }
 
-/** The yard Tester is staged with: tier 7, so a first outpost may be taken and a second waits on tier 7's commission. */
+/** The yard Tester is staged with: tier 7 with all three outpost commissions done. */
 const TESTER_YARD = F.create({ tier: 7, seed: 3 });
 const TESTER = F.encode(TESTER_YARD);
 
@@ -117,7 +117,7 @@ const TESTER = F.encode(TESTER_YARD);
  */
 const OTHER_YARD = F.create({ tier: 7, seed: 4 });
 OTHER_YARD.till = 60_000 * F.MILLI;
-/** Members of the play server's crowd, one a run: each takes one gate (a tier 7 yard may take one). */
+/** Members of the play server's crowd, one a run: each takes one gate. */
 const OTHERS = Array.from({ length: 8 }, (_, n) => ({
   id: `7e570000-0000-4000-8000-${String(100 + n).padStart(12, "0")}`,
   name: crowdName(n),
@@ -165,7 +165,7 @@ const free = (near: Site, gones: readonly Site[]): Plan => {
   };
 };
 
-/** Tester at tier 7 holding an outpost: a gate refused, the outpost's card with Build here, built on with Home, its house's give-up. */
+/** Tester at tier 5 holding an outpost: a gate refused, the outpost's card with Build here, built on with Home, its house's give-up. */
 const holding =
   (near: Site, outpost: Site): Plan =>
   (_w, shot) => [
@@ -1115,8 +1115,9 @@ if (stagings.has("undolong"))
   });
 if (stagings.has("holding"))
   await shoot(site, "holding", holding(near, held), async (base) => {
-    await stage(base, "works", [{ text: TESTER }]);
-    await takeHome(base);
+    const yard = F.create({ tier: 5, seed: 3 });
+    await stage(base, "works", [{ text: F.encode(yard) }]);
+    await takeHome(base, undefined, yard);
     await stage(base, "town", [{ coins: 1_000_000 }]);
     const said = await stage(base, "world", [{ outpost: held.id, price: FIRST }]);
     if (!isRecord(said) || said.is !== "done") throw new Error(`no outpost taken: ${JSON.stringify(said)}`);
