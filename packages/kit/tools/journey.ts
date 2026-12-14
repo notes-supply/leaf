@@ -1,6 +1,23 @@
 /** Trusted input in a top-level page or its full-screen, same-origin game frame. */
 /* oxlint-disable no-await-in-loop -- each input depends on what the last one did */
+import { writeFileSync } from "node:fs";
+
 import { CONTROLS } from "../src/keys.ts";
+
+/** Before the first input the runner still owns the startup deadline. */
+export function starting(stage: string): void {
+  const row = process.env.LEAF_JOURNEY_ROW;
+  if (row) writeFileSync(row + (process.env.LEAF_JOURNEY_ENGINE ? ".starting" : ".serving"), stage);
+}
+
+export async function townUrl(url: string): Promise<string> {
+  if (url !== "-") return url;
+  starting("waiting for the staged yard");
+  const town = await Bun.stdin.text();
+  if (!town) throw Error("No staged Town to open");
+  starting("loading Town");
+  return town;
+}
 
 export type Input =
   | ["tap", number, number, number?]
@@ -75,7 +92,7 @@ export class Journey {
   inside = false;
   private title = "open";
   private actions = 0;
-  private started = Date.now();
+  private started = 0;
   private readonly failures: string[] = [];
 
   private pressed = 0;
@@ -208,6 +225,7 @@ export class Journey {
 
   async rows(rows: readonly (readonly [string, () => Promise<void>])[]): Promise<void> {
     for (const [title, act] of rows) {
+      this.started ||= Date.now();
       this.title = title;
       const progress = process.env.LEAF_JOURNEY_ROW;
       if (progress) await Bun.write(progress, title);

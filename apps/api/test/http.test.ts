@@ -140,6 +140,7 @@ describe("HTTP", () => {
       "/v1/game/world/companies/{id}/visit",
       "/v1/game/world/gift",
       "/v1/game/world/keeper",
+      "/v1/game/world/office",
       "/v1/game/world/outposts",
       "/v1/game/world/outposts/{site}",
       "/v1/game/world/post",
