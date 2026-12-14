@@ -10,7 +10,7 @@ import { benchBlock } from "@sequoia-leaf/factory/test/designed.ts";
 import { coinsText } from "@sequoia-leaf/kit/say.ts";
 import { readWorld } from "@sequoia-leaf/world";
 
-import { button, centre, type Journey, starting } from "../../../packages/kit/tools/journey.ts";
+import { button, centre, type Journey, starting, watchPresses } from "../../../packages/kit/tools/journey.ts";
 import { POST_NAME } from "../src/country/passengers.ts";
 import { itemRef, recipeRef } from "../src/ui/refs.ts";
 import { orbitalYard } from "./orbit.ts";
@@ -21,7 +21,8 @@ import { beforeTenth, freePort, placeHome, serve, stage } from "./stage.ts";
 const frame = 'document.querySelector("iframe.door-frame")';
 const phoneVisit = process.env.LEAF_JOURNEY_PART === "phone";
 const crateVisit = process.env.LEAF_JOURNEY_PART === "crate";
-const phone = phoneVisit ? 360 : Number(process.env.LEAF_JOURNEY_PHONE ?? (crateVisit ? 360 : 0));
+const millVisit = process.env.LEAF_JOURNEY_PART === "mill";
+const phone = phoneVisit ? 360 : Number(process.env.LEAF_JOURNEY_PHONE ?? (crateVisit || millVisit ? 360 : 0));
 const viewport = phone ? (phone === 360 ? "360x800" : "412x915") : "1920x1080";
 async function enter(j: Journey): Promise<void> {
   // Aim after the letter rises. On a phone this used to put the dock's
@@ -2306,6 +2307,8 @@ async function highDock(j: Journey): Promise<void> {
 // Each key gets a fresh Town, yard and browser in its own CI job. Add an independent
 // visit here. Only put rows together when they need what the earlier presses did.
 const visits = {
+  mill: (j: Journey) =>
+    millVisit ? j.rows([["Build a Mill and set its clock to half speed", () => buildAndClock(j)]]) : Promise.resolve(),
   crate: (j: Journey) =>
     crateVisit
       ? j.rows([["Open a crate, let its last gear out and shut it in place", () => crateLid(j)]])
@@ -2538,6 +2541,7 @@ if (import.meta.main) {
     await Bun.write(
       init,
       `${writer ? (visiting || process.env.LEAF_JOURNEY_ROLL === "town" ? togetherRecording : recording) : ""}
+      (${watchPresses.toString()})();
       {
       const request = window.fetch;
       window.addEventListener("pointerdown", (e) => {

@@ -1043,6 +1043,11 @@
       }
       /* Keep room for the piece's inputs and what comes out above its controls. */
       .k-info.sheet:has(.k-info-setting) {
+        /* When the controls scroll with the contents, lead with the rates,
+           the selected recipe and Clock. The book of recipes follows. */
+        .k-info-mid:has(> .k-info-acts) > .k-info-rows {
+          order: 1;
+        }
         .k-info-acts > .k-btn {
           flex: 1 1 40%;
           flex-direction: column;
@@ -2415,7 +2420,7 @@
         }
         /* Leave the right end for Put away. After Build, the same tap lands
            on the line of text, even at 360 px. */
-        #hand:has(.arm-aim) {
+        #hand:has(> .end > .aim) {
           grid-template-columns: auto minmax(0, 1fr);
           > .end {
             grid-column: 1;

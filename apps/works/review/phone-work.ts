@@ -74,6 +74,7 @@ export async function buildAndClock(j: Journey): Promise<void> {
   await j.picture("phone-aim");
   await j.press("Build", button("Build", "#hand button"));
   await j.until("the new Mill", button("Undo: Mill"));
+  await thumbButton(j, "Put away");
   await j.picture("phone-built");
   await j.press("Put away");
   const placed = await j.point(mill);
@@ -92,7 +93,10 @@ export async function buildAndClock(j: Journey): Promise<void> {
   await j.press("Clock", clock);
   const half = await j.point(centre("document.querySelector('.clk-rail .half')"));
   await j.input("tap", half.x, half.y);
-  await j.until("the clock change was applied", button("Undo: Change"));
+  await j.until(
+    "the clock change was applied",
+    `${button("Undo: Mill")}?.getAttribute("aria-description")?.startsWith("Change speed")`,
+  );
   const halfSpeed = 'document.querySelector(".clk-slide")?.ariaValueText === "50%"';
   await j.until("Mill running at half speed", halfSpeed);
   await j.picture("phone-clock");
