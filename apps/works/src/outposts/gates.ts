@@ -8,6 +8,7 @@ import { type DepositName, SEAMS_BY_HOUSE } from "@sequoia-leaf/country";
 import { gateSeams } from "@sequoia-leaf/country/world";
 import {
   CARTS_WAIT,
+  forAt,
   GATHERER,
   gathers,
   item,
@@ -53,6 +54,8 @@ export interface Seam {
   readonly first: number;
   /** Things a minute with every one of its seam tiles worked. */
   readonly rate: number;
+  /** What it is for at your tier (`forAt`), so nobody carts it home to find out. */
+  readonly for: string;
 }
 
 /** A gate as its card and mark show it. */
@@ -82,6 +85,7 @@ export function gateOf(w: World, site: Site, home: Pick<Site, "node"> | undefine
     tiles,
     first: Math.min(SEAMS_BY_HOUSE, tiles),
     rate: tiles * seamRate(yard, thing, laid.rich),
+    for: forAt(item(thing), yard.open.tier),
   }));
   return {
     site,
