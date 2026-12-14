@@ -2,9 +2,10 @@
  * The tiles about a piece: the four ways, the tile ahead of a piece, behind it and to its sides by the
  * way it faces, a tunnel's other mouth, and whether anything may stand on a tile at all (`ground`).
  */
+import { hopReach } from "./kinds/hop.ts";
 import { farDir, farInDir, farSlotShut } from "./kinds/tunnel.ts";
 import { tileAt, toward } from "./land.ts";
-import { NONE } from "./tables.ts";
+import { LEAPFROG, NONE } from "./tables.ts";
 import { redwoodAt, type Yard } from "./yard.ts";
 
 export {
@@ -51,8 +52,19 @@ export function ground(y: Yard, x: number, z: number): string | null {
   return null;
 }
 
-/** The tile ahead of a piece, behind it, and to its left and right; -1 off the map. */
-export const ahead = (y: Yard, i: number): number => toward(y.land, i, y.dir[i] ?? 0);
+/** The tile ahead, or for a spring the last skipped tile. That is the side the
+ * landing takes from, including when a belt has other feeds. */
+export function ahead(y: Yard, i: number): number {
+  const d = y.dir[i] ?? 0;
+  let to = toward(y.land, i, d);
+  if (y.kind[i] === LEAPFROG) {
+    const reach = hopReach(y, i);
+    for (let step = 1; step < reach; step++) to = toward(y.land, to, d);
+  }
+  return to;
+}
+
+/** The tile behind a piece, and to its left and right; -1 off the map. */
 export const behind = (y: Yard, i: number): number => toward(y.land, i, (y.dir[i] ?? 0) + 2);
 export const leftOf = (y: Yard, i: number): number => toward(y.land, i, (y.dir[i] ?? 0) + 3);
 export const rightOf = (y: Yard, i: number): number => toward(y.land, i, (y.dir[i] ?? 0) + 1);

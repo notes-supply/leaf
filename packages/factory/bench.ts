@@ -1,5 +1,5 @@
 /**
- * What a yard costs: `bun bench.ts [--short] [--hours] [--lines]`.
+ * What a yard costs: `bun bench.ts [--short] [--hours] [--lines] [--hops]`.
  *
  * Yards made by the scale study's generator with commands: about 6,000 pieces on 112 by 84, and
  * about 10,000 on 160 by 120. Each is run 3,000 ticks first, as a yard in play would be kept.
@@ -151,6 +151,79 @@ function lines(): void {
   );
 }
 
-if (!process.argv.includes("--hours")) sizes();
-if (!process.argv.includes("--lines")) hours();
-lines();
+/** Add 1,000 busy springs to the largest stage. A pair of passing belts
+ * facing each other stops the planks from escaping. Without springs the same
+ * feeders and receivers stay put. Open the other plots and supply full power
+ * in every copy, leaving the stage's own pieces running. */
+function hops(): void {
+  const stage = staged("large");
+  const plank = F.item("plank");
+  const places: [number, number][] = [];
+  stage.plots = stage.land.plots.map((p) => p.plot);
+  stage.open = { ...stage.open, depot: 10_000, crate: 2048 };
+  stage.lit.fill(1);
+  stage.powered = true;
+  // Keep the stage's lines clear of every test feed and landing.
+  const free = (x: number, z: number) => {
+    const i = F.at(stage, x, z);
+    return (
+      !F.ground(stage, x, z) &&
+      stage.kind[i] === F.NONE &&
+      [0, 1, 2, 3].every((d) => (stage.kind[F.toward(stage.land, i, d)] ?? F.NONE) === F.NONE)
+    );
+  };
+  for (let z = 0; z + 1 < stage.land.h && places.length < 1000; z += 2) {
+    for (let x = 0; x + 7 <= stage.land.w && places.length < 1000; x++) {
+      if (![0, 1, 2, 3, 4, 5, 6].every((d) => free(x + d, z) && free(x + d, z + 1))) continue;
+      places.push([x, z], [x, z + 1]);
+      x += 6;
+    }
+  }
+  if (places.length !== 1000) throw Error("No room for 1,000 springs");
+  const cases = ([null, 0, 1, 3] as const).map((reach) => {
+    const y = structuredClone(stage);
+    const sinks: number[] = [];
+    if (reach !== null)
+      for (const [x, z] of places) {
+        const to = x + 3 + (reach || 3);
+        F.place(y, F.at(y, x, z), F.CRATE, 0);
+        F.place(y, F.at(y, x + 1, z), F.BELT, z % 2 ? 3 : 1);
+        F.place(y, F.at(y, to, z), F.CRATE, 0);
+        F.setOpen(y, to, z, false);
+        sinks.push(F.holderOf(y, F.at(y, to, z)));
+        const r = F.holderOf(y, F.at(y, x, z));
+        for (let i = 0; i < 1200; i++) F.put(y.holders, r, plank);
+        if (reach) {
+          const did = F.build(y, F.LEAPFROG, x + 2, z, 0, Infinity, { reach, item: plank });
+          if (!did.ok) throw Error(did.why);
+        }
+      }
+    F.rewire(y);
+    F.stepTo(y, y.tick + 800);
+    const delivered = () => sinks.reduce((n, r) => n + F.held(y.holders, r, plank), 0);
+    return { y, reach, delivered, before: delivered(), times: new Array<number>() };
+  });
+  // Rotate who goes first. Sample whole blocks to include pickups, landings and beats.
+  for (let round = 0; round < 15; round++) {
+    for (const c of cases) {
+      const start = now();
+      F.stepTo(c.y, c.y.tick + 480);
+      c.times.push(((now() - start) * 1000) / 480);
+    }
+    const first = cases.shift();
+    if (first) cases.push(first);
+  }
+  console.log("large + springs | pieces | median µs/tick | landed in 7,200 ticks");
+  for (const c of cases.toSorted((a, b) => (a.reach ?? -1) - (b.reach ?? -1))) {
+    const landed = c.delivered() - c.before;
+    console.log(c.reach ?? "stage", pieces(c.y), c.times.toSorted((a, b) => a - b)[7]?.toFixed(2), landed);
+    if (c.reach && landed !== (places.length * 7200 * 2) / F.hopWork(c.reach)) throw Error("A spring stalled");
+  }
+}
+
+if (process.argv.includes("--hops")) hops();
+else {
+  if (!process.argv.includes("--hours")) sizes();
+  if (!process.argv.includes("--lines")) hours();
+  lines();
+}

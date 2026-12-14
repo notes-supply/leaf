@@ -154,6 +154,26 @@ describe("the line through a tile", () => {
     ]).toEqual([F.NONE, 0, F.NONE]);
   });
 
+  test.each([2, 3])("clearing a reach %i landing finds the spring but misses every crossed line", (reach) => {
+    const y = bare();
+    const to = 3 + reach;
+    belts(y, [1, 3, 1], [to, 3, 0]);
+    must(y, { do: "build", kind: "leapfrog", x: 2, y: 3, dir: 0, reach, item: "plank" });
+    for (let x = 3; x < to; x++) {
+      belts(y, [x, 3, 1]);
+      ride(y, [x, 3]);
+    }
+    const r = F.holderOf(y, F.at(y, 2, 3));
+    y.holders.also[r] = PLANK;
+    y.holders.work[r] = 19;
+    const line = places([1, 3], [2, 3], [to, 3]);
+    for (const x of [1, 2, to]) expect(lineAt(y, x, 3)).toEqual(line);
+    must(y, { do: "clearLine", x: to, y: 3 });
+    expect([y.holders.out[r], y.holders.also[r], y.holders.work[r]]).toEqual([F.NONE, F.NONE, 0]);
+    for (let x = 3; x < to; x++) expect(on(y, x, 3)).toBe(POT);
+    expect([F.hopReach(y, F.at(y, 2, 3)), y.set[F.at(y, 2, 3)]]).toEqual([reach, PLANK]);
+  });
+
   test.each(["out", "also"] as const)(
     "one clear at the landing empties a Leapfrog's %s slot and leaves the crossing belt alone",
     (slot) => {
