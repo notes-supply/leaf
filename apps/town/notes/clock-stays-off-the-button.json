@@ -1,0 +1,9 @@
+{
+  "id": "clock-stays-off-the-button",
+  "at": "2026-12-14T14:23Z",
+  "title": "the clock got out of your way",
+  "lines": [
+    "the Clock card used to jump onto the button you'd just pressed when the Factory moved. now it stays put.",
+    "that meant a second press could land on Makes /min by accident."
+  ]
+}
