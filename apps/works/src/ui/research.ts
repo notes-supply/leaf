@@ -226,8 +226,8 @@ function studyIndex(ready: readonly Open[], show: (goal: Goal) => void): HTMLEle
       },
     },
     el("option", "", { value: "", text: `Ready to study (${ready.length})`, disabled: true, selected: true }),
-    ...[...ready]
-      .sort((a, b) => title(a).localeCompare(title(b)))
+    ...ready
+      .toSorted((a, b) => title(a).localeCompare(title(b)))
       .map((o) => el("option", "", { value: GOALS[o.goal]?.id, text: title(o) })),
   );
   return el("div", "k-select-box study-index", {}, pick, icon("down"));
@@ -314,9 +314,9 @@ export function researchScreen(body: HTMLElement, life: Scope): () => void {
     for (const g of p.next)
       kids.push(el("div", "k-card goal", { "data-research": GOALS[g]?.id ?? "" }, head(g, out(g))));
     // 3. The available cards come before any locked branch.
-    const todo = later.map((o) => o.goal);
+    const todo = new Set(later.map((o) => o.goal));
     /** The piece of research in the list that another hangs off: the first it needs that is in the list. */
-    const parent = (g: Goal): Goal | undefined => (GOALS[g]?.needs ?? []).find((m) => todo.includes(m));
+    const parent = (g: Goal): Goal | undefined => (GOALS[g]?.needs ?? []).find((m) => todo.has(m));
     const sc = drawings(p);
     const making: (() => void)[] = [];
     /** A card in its place: the one kept, or a place it is put in once made. */
