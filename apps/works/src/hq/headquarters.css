@@ -454,3 +454,372 @@
     color: var(--k-gold);
   }
 }
+
+/* A plan keeps the floor in view. Only the drawers for picking a kit, a
+   fitting or a room sit on top of it. */
+.hq-actions:has(.hq-tools) {
+  width: 100%;
+}
+.hq-tools,
+.hq-sides,
+.hq-size,
+.hq-step,
+.hq-ends,
+.hq-lines,
+.hq-materials,
+.hq-swatches {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--k-label-gap);
+}
+.hq-tools,
+.hq-materials,
+.hq-lines {
+  flex-wrap: wrap;
+  max-width: 100%;
+  gap: var(--k-row-gap);
+}
+.hq-tools,
+.hq-ends {
+  min-width: 0;
+}
+.hq-tools .k-btn.sm,
+.hq-map .k-btn.sm {
+  font: var(--f-typed);
+  padding-inline: var(--k-inline-gap);
+}
+.hq .k-btn[aria-pressed="true"] {
+  outline: 2px solid var(--k-gold);
+  outline-offset: -3px;
+  color: var(--k-gold);
+}
+.hq-plan-name {
+  font: var(--f-ui);
+  color: var(--k-gold);
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.hq-value {
+  min-width: 1.28em;
+  text-align: center;
+}
+.hq-step {
+  font: var(--f-typed);
+  display: grid;
+  grid-template-columns: auto auto auto;
+}
+.hq-step small {
+  text-align: center;
+  font: var(--f-typed);
+  grid-column: 1/-1;
+}
+.hq-tools .hq-step .k-btn.sm {
+  min-width: 36px;
+  padding-inline: var(--k-label-gap);
+}
+.hq-ends .hq-search {
+  min-width: 0;
+  width: 10em;
+  font: var(--f-typed);
+}
+.hq .hq-swatches .k-btn.sm {
+  padding: 0;
+  min-width: 40px;
+  min-height: 40px;
+}
+.hq-swatches canvas {
+  width: 36px;
+  height: 36px;
+}
+.hq-swatches .k-btn[aria-pressed="true"] canvas {
+  outline: 3px solid var(--k-gold);
+  outline-offset: -3px;
+}
+.hq-sheet:has(.hq-map) {
+  display: flex;
+  flex-direction: column;
+  height: min(96%, 720px);
+  width: min(94%, 610px);
+}
+.hq-map {
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--k-group-gap);
+}
+.hq-room-list {
+  overflow: auto;
+  overscroll-behavior: contain;
+  min-height: 5em;
+}
+.hq-storey {
+  display: block;
+  color: var(--k-gold);
+  padding: var(--k-row-gap);
+  background: var(--k-deep);
+}
+.hq-room-tools .hq-row {
+  border: none;
+}
+.hq-lines:empty {
+  display: none;
+}
+.hq-room-tools .hq-lines + .hq-lines {
+  padding-top: var(--k-row-gap);
+}
+.hq-samples canvas {
+  width: min(100%, 158px);
+}
+.hq-sheet:has(.hq-samples) {
+  width: min(96%, 840px);
+}
+.hq-samples {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.hq-sheet-head b {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+@media (max-width: 740px) {
+  .hq-samples {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .hq-sheet:has(.hq-map) {
+    width: 96%;
+    padding: var(--k-row-gap);
+  }
+  .hq-sheet:has(.hq-map) .hq-sheet-head {
+    top: calc(-1 * var(--k-row-gap));
+  }
+  .hq-tools .k-btn.sm,
+  .hq-map .k-btn.sm {
+    padding-inline: var(--k-row-gap);
+  }
+  .hq-map .hq-row {
+    gap: var(--k-row-gap);
+  }
+  .hq-room-tools canvas {
+    width: 74px;
+    height: auto;
+  }
+  .hq-tools {
+    gap: var(--k-label-gap);
+  }
+  .hq-plan-name {
+    flex-basis: 100%;
+    text-align: center;
+  }
+  .hq .hq-swatches .k-btn.sm {
+    min-width: min(40px, 10.5vw);
+  }
+  .hq .hq-swatches canvas {
+    width: min(36px, 9vw);
+    height: min(36px, 9vw);
+  }
+  .hq-tools .hq-sides,
+  .hq-swatches,
+  .hq-size,
+  .hq-step,
+  .hq-ends {
+    gap: 0;
+  }
+  .hq-tools .hq-sides .k-btn.sm {
+    padding-inline: var(--k-label-gap);
+  }
+  .hq-tools .hq-step .k-btn.sm {
+    min-width: 38px;
+  }
+  .hq-ends {
+    max-width: 100%;
+  }
+  .hq-hint {
+    font: var(--f-typed);
+  }
+  .hq-map .hq-who {
+    font: var(--f-typed);
+  }
+  .hq-map .hq-who small {
+    font: var(--f-typed);
+  }
+}
+@media (max-width: 380px) {
+  .hq-tools .hq-sides .k-btn.sm,
+  .hq-map .k-btn.sm {
+    padding-inline: var(--k-label-gap);
+  }
+  .hq-tools .hq-sides .k-btn.sm {
+    padding-inline: 0;
+    min-width: 2.5em;
+  }
+  .hq .hq-swatches .k-btn.sm {
+    min-width: 36px;
+  }
+  .hq-swatches canvas {
+    width: 32px;
+    height: 32px;
+  }
+}
+@media (max-height: 520px) {
+  .hq-tools,
+  .hq-dock {
+    gap: var(--k-label-gap);
+  }
+  .hq-tools .k-btn.sm {
+    min-height: 32px;
+  }
+  .hq-sheet:has(.hq-map) {
+    display: block;
+  }
+  .hq-room-list {
+    overflow: visible;
+  }
+}
+
+.hq-sheet:has(.hq-patterns) {
+  display: flex;
+  flex-direction: column;
+  height: min(96%, 735px);
+}
+.hq-patterns {
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--k-row-gap);
+}
+.hq-patterns .hq-samples {
+  overflow: auto;
+  overscroll-behavior: contain;
+  grid-auto-rows: max-content;
+  align-content: start;
+}
+.hq-patterns .hq-few {
+  grid-template-columns: repeat(auto-fit, minmax(min(290px, 100%), 1fr));
+  align-content: safe center;
+  flex: 1;
+}
+.hq-patterns:has(.hq-few) {
+  flex: 1;
+}
+.hq-few .k-btn.sm {
+  padding: var(--k-gutter);
+  gap: var(--k-group-gap);
+}
+.hq-few .k-btn.sm canvas {
+  width: min(100%, 316px);
+}
+.hq-few .k-btn.sm small {
+  max-width: 32ch;
+  text-wrap: balance;
+}
+.hq-samples .k-btn.sm > span {
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+.hq-samples .k-btn.sm canvas {
+  flex-shrink: 0;
+}
+.hq-samples .k-btn.sm small {
+  color: var(--k-cream);
+}
+@media (max-width: 740px) {
+  .hq-few .k-btn.sm canvas {
+    width: min(100%, 158px);
+  }
+  .hq-few .k-btn.sm {
+    padding: var(--k-row-gap);
+    gap: var(--k-label-gap);
+  }
+  .hq-patterns .hq-lines .k-btn.sm {
+    font: var(--f-typed);
+  }
+  .hq-sheet:has(.hq-patterns) {
+    padding: var(--k-row-gap);
+  }
+  .hq-sheet:has(.hq-patterns) .hq-sheet-head {
+    top: calc(-1 * var(--k-row-gap));
+  }
+}
+
+@media (max-width: 380px) {
+  .hq-tools .hq-step .k-btn.sm {
+    min-width: 34px;
+  }
+  .hq-tools .hq-size > .k-btn.sm {
+    padding-inline: var(--k-label-gap);
+    align-self: end;
+  }
+}
+@media (max-width: 345px) {
+  .hq-tools .hq-step .k-btn.sm {
+    min-width: 30px;
+  }
+  .hq-tools .hq-sides .k-btn.sm {
+    min-width: 2.25em;
+  }
+  .hq-tools .hq-ends .k-btn.sm {
+    padding-inline: var(--k-label-gap);
+  }
+}
+
+/* The desk borrows the same orders and research books as the yard. */
+body.panel-open:has(.hq) #panel {
+  z-index: 110;
+}
+body.panel-open .hq::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: #100e204f;
+  z-index: 10;
+}
+
+/* Keep the mode switches in place when a different palette appears. */
+.hq-finish .hq-modes {
+  gap: 0;
+}
+.hq-tools.hq-finish .hq-materials {
+  gap: var(--k-label-gap);
+}
+@media (min-width: 741px) {
+  .hq-tools.hq-finish {
+    display: grid;
+    width: min(100%, 1750px);
+    grid-template-columns: 240px minmax(0, 1fr) auto auto;
+  }
+  .hq-finish .hq-plan-name {
+    text-align: center;
+  }
+}
+@media (min-width: 741px) and (max-width: 1649px) {
+  .hq-tools.hq-finish {
+    width: min(100%, 1120px);
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+  .hq-finish .hq-plan-name,
+  .hq-finish .hq-materials {
+    grid-column: 1/-1;
+  }
+  .hq-finish .hq-modes {
+    justify-self: end;
+  }
+  .hq-finish > .hq-ends:last-child {
+    justify-self: start;
+  }
+}
+@media (max-width: 740px) {
+  .hq-tools.hq-finish .hq-modes {
+    flex-basis: 100%;
+  }
+  .hq .hq-finish .hq-swatches .k-btn.sm {
+    min-width: min(40px, 11.6vw);
+  }
+  .hq-tools.hq-finish .hq-modes .k-btn.sm {
+    padding-inline: var(--k-label-gap);
+    min-width: min(3.2em, 18vw);
+  }
+}

@@ -12,7 +12,7 @@ import { readWorld } from "@sequoia-leaf/world";
 import { freeGates } from "../src/outposts/gates.ts";
 import { shootFirefox } from "./shot-firefox.ts";
 import { servePage, type Step } from "./shots.ts";
-import { freePort, placeHome, serve, stage } from "./stage.ts";
+import { beforeTenth, freePort, placeHome, serve, stage } from "./stage.ts";
 
 type Size = readonly [number, number, number];
 type Page = "factory" | "clock" | "shares" | "tour" | "works";
@@ -100,6 +100,7 @@ const scenes: Record<string, Scene> = {
   },
   notices: { page: "works", stage: "free", open: () => "", visible: canvas },
   fika: { page: "works", stage: "free", open: () => "", visible: "#cat" },
+  "outpost-fika": { page: "works", stage: "free", open: () => "", visible: "#cat" },
   "first-home": { page: "works", stage: "first", open: () => "", visible: ".c-dock button" },
   "bench-lesson": {
     page: "tour",
@@ -189,7 +190,7 @@ const scenes: Record<string, Scene> = {
     page: "tour",
     stage: "free",
     open: () => 'works.close(); works.open("tier");',
-    visible: ".goal:has([data-goal=roadbed])",
+    visible: ".goal:has([data-goal=kits])",
   },
   "next-study": {
     page: "tour",
@@ -273,6 +274,12 @@ const scenes: Record<string, Scene> = {
     stage: "free",
     open: (_, site) => `await worksFindOutpost(); worksPickGate(${site})`,
     visible: ".c-dock, .here-card",
+  },
+  "tenth-gate": {
+    page: "works",
+    stage: "free",
+    open: (_, site) => `await worksFindOutpost(); worksPickGate(${site})`,
+    visible: ".c-dock .c-buttons button",
   },
   outpost: { page: "works", stage: "holding", open: (_, site) => `worksSeeSite(${site})`, visible: ".c-dock" },
   "outpost-refund": { page: "works", stage: "free", open: () => "", visible: canvas },
@@ -381,6 +388,7 @@ async function prepare(base: string, fixture: Scene["stage"] = "mid"): Promise<{
   if (fixture === "first") return { at: 0 };
   const world = readWorld(await Bun.file(join(tree, "packages/world/data/world.json")).text());
   const gates = fixture === "free" || fixture === "holding";
+  const gateTier = name === "outpost-tier" ? 4 : name === "outpost" ? 5 : name === "tenth-gate" ? 9 : 7;
   const tierEight = name === "clerk" || name === "projects";
   const yard =
     tierEight || name === "room" || name === "next-study" || scene?.piece || scene === landing
@@ -392,7 +400,7 @@ async function prepare(base: string, fixture: Scene["stage"] = "mid"): Promise<{
           : fixture === "input"
             ? sideFeed()
             : gates
-              ? F.create({ tier: name === "outpost-tier" ? 6 : 7, seed: 3 })
+              ? F.create({ tier: gateTier, seed: 3 })
               : staged(fixture === "orders" ? "study" : fixture);
   if (name === "room") {
     for (const p of yard.land.plots) if (p.ring === 1) yard.plots.push(p.plot);
@@ -472,6 +480,7 @@ async function prepare(base: string, fixture: Scene["stage"] = "mid"): Promise<{
   if (name === "buyer") await stage(base, "sittings", [{ later: 6 * 60_000 }]);
   if (fixture === "input" || name === "send-to") await stage(base, "town", [{ coins: 10_000 }]);
   if (gates) {
+    if (name === "tenth-gate") return { at: (await beforeTenth(base, world)).id };
     await stage(base, "town", [{ coins: 1_000_000 }]);
     if (name === "outpost-refund") {
       await stage(base, "world", [{ outpostRefund: 35_000 }]);
@@ -526,7 +535,7 @@ const button = (label: string) => {
       ? ".c-buttons button"
       : rideToSaltby || name === "outpost-refund"
         ? ".c-dock button"
-        : name === "fika"
+        : name === "fika" || name === "outpost-fika"
           ? "#catsay button"
           : ".k-info.pinned button";
   return `[...document.querySelectorAll("${selector}")].find(b => !b.disabled && b.innerText.trim().startsWith("${label}"))`;
@@ -543,15 +552,16 @@ const press = (label: string): Step[] => [
     })()`,
   ],
 ];
-/** On main the Depot is as far as this player can go. The new build has the
- * door. Found once, then let the same room adapt as the screen changes size. */
 const hasHopCard = name === "arm" && (await Bun.file(join(tree, "apps/works/src/ui/arm.ts")).exists());
+/** Earlier revisions stopped at the Depot or required a company. Enter the
+ * first available room once and let it adapt as the screen changes size. */
 const hasKites = name === "kites" && (await Bun.file(join(tree, "apps/works/src/country/flight.ts")).exists());
 const hasJobs = name === "keeper" && (await Bun.file(join(tree, "apps/works/src/country/keeper.ts")).exists());
 const hasHall = name === "headquarters" && (await Bun.file(join(tree, "apps/works/src/hq/headquarters.ts")).exists());
 const hasRefund =
   name === "outpost-refund" &&
   (await Bun.file(join(tree, "apps/api/migrations/0089_works_outpost_refunds.ts")).exists());
+const hasOffice = hasHall && (await Bun.file(join(tree, "apps/api/src/world/offices.ts")).exists());
 function depotSteps(first: boolean): Step[] {
   const tap: Step = ["tapAt", "works.page(...works.state().land.depot)"];
   if (name !== "headquarters")
@@ -564,11 +574,14 @@ function depotSteps(first: boolean): Step[] {
   if (!hasHall) return [tap, until(button("Tier"), "Depot did not open"), ["wait", 330]];
   if (!first) return [];
   const found = '[...document.querySelectorAll(".hq button")].find(b=>b.innerText.trim()==="Found company")';
+  const foundCompany: Step[] = [
+    until(found, "No company keys"),
+    ["tapAt", `(()=>{const r=${found}.getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2}})()`],
+  ];
   return [
     tap,
     ...press("Headquarters"),
-    until(found, "No company keys"),
-    ["tapAt", `(()=>{const r=${found}.getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2}})()`],
+    ...(hasOffice ? [] : foundCompany),
     until('document.querySelector(".hq-canvas")', "No hall"),
     ["wait", 850],
   ];
@@ -671,13 +684,16 @@ function steps(view: Scene, at: number, focus = ""): Step[] {
           ["wait", 900],
         ]
       : []),
-    ...(name === "fika"
+    ...(name === "fika" || name === "outpost-fika"
       ? [
           [
             "tapAt",
             "(() => {const r=document.querySelector('#cat').getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2}})()",
           ],
           ...press("More"),
+          ...(name === "outpost-fika"
+            ? [...press("get an outpost?"), until(button("Show me"), "Fika did not answer")]
+            : []),
           ["wait", 400],
         ]
       : []),
@@ -845,7 +861,7 @@ function steps(view: Scene, at: number, focus = ""): Step[] {
         ]
       : []),
     ["shot", `ui-${w}`],
-    ...(name === "fika" ? press("Never mind") : []),
+    ...(name === "fika" || name === "outpost-fika" ? press("Never mind") : []),
   ]);
 }
 

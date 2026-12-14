@@ -1,7 +1,7 @@
 /** The Works picture plans share the play server, its staging route and the choice of a home. */
 /* oxlint-disable no-await-in-loop -- site attempts are ordered */
 import { fits, yardNeeds } from "@sequoia-leaf/country";
-import type { Yard } from "@sequoia-leaf/factory";
+import { OUTPOST_FLAT, outpostPrice, type Yard } from "@sequoia-leaf/factory";
 import type { Site, World } from "@sequoia-leaf/world";
 
 import { freePort } from "../../../packages/kit/tools/browser.ts";
@@ -41,6 +41,22 @@ export async function placeHome(base: string, world: World, yard: Yard, as?: str
 }
 
 export { freePort };
+
+/** Buy the earlier gates through the server, leaving Green Field for the mouse to take at the first flat price. */
+export async function beforeTenth(base: string, world: World): Promise<Site> {
+  const gates = world.sites.filter((s) => s.kind === "outpost");
+  const target = gates.find((s) => s.name === "Green Field");
+  if (!target) throw new Error("Missing Green Field");
+  const buys = gates
+    .filter((s) => s !== target)
+    .slice(0, OUTPOST_FLAT - 1)
+    .map((s, held) => ({ outpost: s.id, price: outpostPrice(held) }));
+  const coins = buys.reduce((sum, buy) => sum + buy.price, outpostPrice(buys.length));
+  await stage(base, "town", [{ coins }]);
+  const result = await stage(base, "world", buys);
+  if (!isRecord(result) || result.is !== "done") throw new Error("Could not take the first nine gates");
+  return target;
+}
 
 /** A play server on `site`'s pages; stopped by the returned function. */
 export async function serve(

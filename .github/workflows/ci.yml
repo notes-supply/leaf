@@ -56,6 +56,8 @@ jobs:
         name: The base branch, for a run started on a merge commit
         if: ${{ github.event_name == 'workflow_dispatch' }}
         run: git update-ref refs/remotes/origin/main HEAD^1
+      - name: Keep review pictures outside Git
+        run: python3 apps/api/scripts/check-images.py
       - name: Decide what to check
         id: changed
         run: |
