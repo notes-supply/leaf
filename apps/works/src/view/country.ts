@@ -657,7 +657,7 @@ const BELOW = typeof location === "undefined" ? null : new URLSearchParams(locat
 
 function mapTime(part: WorksPart, start: number): number {
   const now = performance.now();
-  spent.window?.add(part, now - start);
+  spent.window?.between(part, start, now);
   const parts = spent.frames?.at(-1)?.parts;
   if (parts) parts[part] = (parts[part] ?? 0) + now - start;
   return now;

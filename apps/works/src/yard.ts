@@ -107,6 +107,7 @@ import { type Follow, followTo, tell, unfollowed, VISIT_HOLD, VISIT_SLACK } from
 import { fetchLands, holdsLands, lands, ownLands } from "./lands.ts";
 import { activeYard } from "./outposts/active.ts";
 import { buildsOn } from "./outposts/builds-on.ts";
+import { spent } from "./spent.ts";
 import { S } from "./state.ts";
 import {
   ASK_EVERY,
@@ -490,7 +491,9 @@ async function takeWhenLanded(text: string): Promise<void> {
 const sameLand = (a: Land, b: Land): boolean => a === b || (a.id !== undefined && a.id === b.id);
 
 function took(): void {
+  const start = performance.now();
   if (take()) go({ do: "took" });
+  spent.window?.between("yard read", start, performance.now());
 }
 
 /** The copy becomes Leaf's yard, run on to the tick already shown. False when Leaf's rules are newer than the page's. */

@@ -502,14 +502,17 @@ function paceDrawing(frame: (now: number, dt: number) => void): void {
   const counting = { was: spent.on, rows: [] as NonNullable<typeof spent.frames> };
   spent.on = true;
   spent.frames ??= counting.rows;
-  const loop = paced(sc, (now, dt, resting) => {
+  const loop = paced(sc, (now, dt, resting, entered) => {
+    detail.begin(now, entered);
+    detail.reached("pace", performance.now());
     if (resting) pauseTimer();
     else stopTimer ??= sc.every(TIMER_MS, tick);
     if (stage.on && stage.on.p.scale > 1) stage.on.p.recover();
+    detail.reached("recover", performance.now());
     restPicture(resting);
+    detail.reached("resize", performance.now());
     if (!measuring.closed) first.frame(now, counting.rows.at(-1), resting, document.hidden, document.hasFocus());
     counting.rows.length = 0;
-    detail.begin(now);
     frame(now, dt);
     detail.view(S.view.z * TILE, eyeX(), eyeY(), zooming());
     if (measuring.closed || now - first.at < 2000 || !stage.on) return;
@@ -771,6 +774,7 @@ async function boot(): Promise<Page | null> {
     S.t += dt;
     if (now !== null) {
       const news = runYard(now);
+      lap("yard tick");
       // What reached the depot is counted from its books, a row each second of the yard's clock.
       noteArrivals(S.world);
       // Leaf worked the yard on while nobody watched: its letter says what it did, to its owner.
@@ -785,8 +789,11 @@ async function boot(): Promise<Page | null> {
     stepFlights(dt);
     updateFx(dt);
     stepClearing();
+    lap("page");
     ease(dt);
+    lap("camera");
     stepInput(dt);
+    lap("input");
     arrivals();
     nudges();
     tickNotes(dt);
@@ -804,13 +811,18 @@ async function boot(): Promise<Page | null> {
   function draw(now: number): boolean {
     if (S.inInterior) return true;
     // A window carried to a screen with another pixel ratio is not always told it was resized.
-    if ((window.devicePixelRatio || 1) !== S.view.dpr) fit();
+    if ((window.devicePixelRatio || 1) !== S.view.dpr) {
+      fit();
+      lap("resize");
+    }
     // What is aimed is drawn of the yard as it is: worked out again if the yard or the purse has changed under it.
     pointInFrame();
     keepAim();
     keepCardBeside();
+    lap("input");
     // The frame's beginning: one start for all that is made ahead in it, the floor's and the far map's (`aheadUntil`).
     tickCountry();
+    lap("map tick");
     if (!drawYard(art, { lead: S.held ? heldLead : leadAt(now), pace: power(S.world).pace })) return false;
     drawWords(ctx, wordPx, inset.top * S.view.dpr);
     lap("words");
@@ -859,6 +871,7 @@ async function boot(): Promise<Page | null> {
     // What a rung changed over the page, read after the frame is drawn, the page laid out by then (`tellRung`): the
     // feed placed again with it, so a note said on the map is not left behind the tools once the view steps back in.
     measureRung();
+    lap("measure");
     // The town opens its door on the yard's first picture.
     if (told || !pictured) return;
     told = true;

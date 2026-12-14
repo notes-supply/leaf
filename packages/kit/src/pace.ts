@@ -71,7 +71,7 @@ export interface Loop {
 
 export function paced(
   sc: Scope,
-  frame: (now: number, dt: number, resting: boolean) => void,
+  frame: (now: number, dt: number, resting: boolean, entered: number) => void,
   at: Watched = page(),
 ): Loop {
   let touched = at.now();
@@ -86,20 +86,21 @@ export function paced(
     resting = false;
     next = sc.frame(run);
   }
-  function ask(): void {
-    const t = at.now();
+  function ask(t: number): void {
     resting = !isAt(t, { touched, focused: at.focused(), watching: watching() });
     if (!resting) next = sc.frame(run);
     else next = sc.after(Math.max(0, 1000 / REST_FPS - (t - last) - EARLY_MS), () => (next = sc.frame(run)));
   }
   function run(t: number): void {
+    // The animation timestamp can be much older than the callback that delivers it.
+    const entered = at.now();
     const fullRate = !resting;
     const dt = Math.min(resting ? 1.5 / REST_FPS : STEP_MOST, Math.max(0, (t - last) / 1000));
     last = t;
-    ask();
+    ask(entered);
     screen.frame(t, fullRate);
     watchFrame(t, fullRate && !resting);
-    frame(t, dt, resting);
+    frame(t, dt, resting, entered);
   }
   const touch = (): void => {
     touched = at.now();

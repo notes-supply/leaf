@@ -161,6 +161,42 @@ test("only callbacks between frame timestamps count, including a partial stall a
   expect(w.take().worst?.timers).toEqual({ count: 1, firstMs: 20, lastMs: 20, quietMs: 100 });
 });
 
+test("a late callback separates the wait from pacing, recovery, resizing and drawing", () => {
+  const w = new WorksWindow({ renderer: "hardware", sprites: false, sheets: false });
+  w.begin(100, 430);
+  w.reached("pace", 435);
+  w.reached("recover", 437);
+  w.reached("resize", 462);
+  w.reached("before", 465);
+  w.add("card begin", 10);
+  w.count(380, true, true);
+  expect(w.take().worst).toMatchObject({
+    part: "callback",
+    ms: { callback: 330, pace: 5, recover: 2, resize: 25, before: 3, "card begin": 10, after: 5 },
+  });
+});
+
+test("a read across a frame stamp and input after it only charge the time they occupy in each gap", () => {
+  const w = new WorksWindow({ renderer: "hardware", sprites: false, sheets: false });
+  w.begin(100);
+  w.add("page", 5);
+  w.between("map textures", 110, 150);
+  w.between("yard read", 155, 425);
+  w.between("input", 430, 445);
+  w.count(80, true, false);
+  expect(w.take().worst?.ms).toEqual({ page: 5, "map textures": 40, "yard read": 25, after: 10 });
+  w.begin(180, 455);
+  w.add("yard tick", 5);
+  w.count(300, true, false);
+  const worst = w.take().worst;
+  expect(worst?.part).toBe("yard read");
+  expect(worst?.ms).toEqual({ callback: 15, "yard read": 245, input: 15, "yard tick": 5, after: 20 });
+  expect(worst?.previous).toBeUndefined();
+  w.begin(480, 545);
+  w.count(70, true, false);
+  expect(w.take().worst?.ms).toEqual({ callback: 65, after: 5 });
+});
+
 test("a stale frame timestamp carries the draw that ran into the next slow gap", () => {
   const w = new WorksWindow({ renderer: "hardware", sprites: false, sheets: false });
   w.begin(3000);

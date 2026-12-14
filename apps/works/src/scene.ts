@@ -652,6 +652,8 @@ export function drawYard(art: Art, now: Moment): boolean {
   // Past the ground the picture is its colour; a plan is laid on nothing, and the page shows round it.
   const clear = near ? BEYOND : null;
   if (!g.begin(clear, near ? plainFloor(g) : PLAIN_PLAN && S.view.z * TILE < YARD_ART_FROM)) return true;
+  // Includes the painter's check of the card's outstanding fences.
+  lap("card begin");
   drawnOn.once = true;
   on.check(clear);
   keptLooksAged(g);
