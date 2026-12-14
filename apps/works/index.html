@@ -236,7 +236,7 @@
         background: none;
         text-align: left;
       }
-      #track .go:hover {
+      #track .go:hover:where(:not(.k-guarded)) {
         filter: brightness(1.15);
       }
       #track .go:active:where(:not(.k-guarded)) {
@@ -360,7 +360,7 @@
         background: none;
         text-align: left;
       }
-      #visit .owner-btn:hover {
+      #visit .owner-btn:hover:where(:not(.k-guarded)) {
         filter: brightness(1.15);
       }
       #visit .live-dot {
@@ -1115,7 +1115,7 @@
         display: grid;
         place-items: center;
       }
-      #dock button:hover canvas,
+      #dock button:hover:where(:not(.k-guarded)) canvas,
       #dock button.lit canvas {
         translate: 0 calc(var(--u) * -1);
       }
@@ -2190,7 +2190,7 @@
       #cat.blinking .blink {
         display: block;
       }
-      #cat:hover canvas {
+      #cat:hover:where(:not(.k-guarded)) canvas {
         translate: 0 calc(var(--u) * -1);
       }
       #cat:active:where(:not(.k-guarded)) canvas {

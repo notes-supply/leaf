@@ -212,10 +212,11 @@ function swap(): void {
   document.body.append(remove);
   const resting = getComputedStyle(remove).borderTopWidth;
   Object.assign(window, {
-    toolState: () =>
-      [getComputedStyle(tool).borderTopWidth === resting ? "up" : "down", deck.open ? "tip" : "clear", ...events].join(
-        " ",
-      ),
+    toolState: () => {
+      const style = getComputedStyle(tool);
+      if (!events.length && style.filter !== "none") return "highlighted";
+      return [style.borderTopWidth === resting ? "up" : "down", deck.open ? "tip" : "clear", ...events].join(" ");
+    },
   });
 }
 

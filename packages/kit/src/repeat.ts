@@ -80,10 +80,17 @@ export function guardPresses(life: Scope, win: EventTarget, confirming: (on: Eve
   let last: Last | null = null;
   let blocked: number | null = null;
   let muted: HTMLElement | null = null;
-  // Browsers still apply :active when pointerdown is cancelled.
+  // Browsers still apply :hover and :active when a press is swallowed.
   function release(): void {
     muted?.classList.remove("k-guarded");
     muted = null;
+  }
+  function mute(on: EventTarget | null): void {
+    const b = button(on);
+    if (b === muted) return;
+    release();
+    muted = b;
+    b?.classList.add("k-guarded");
   }
   // A plain button can ask in place without a spend. Capture its label
   // before the handler, including when Escape invokes it with click().
@@ -108,15 +115,14 @@ export function guardPresses(life: Scope, win: EventTarget, confirming: (on: Eve
       last = null;
       return;
     }
-    release();
     blocked = null;
     if (early(e.target) || changed(e)) {
       blocked = e.pointerId;
-      muted = button(e.target);
-      muted?.classList.add("k-guarded");
+      mute(e.target);
       swallow(e);
       return;
     }
+    release();
     const b = button(e.target);
     last = {
       box: area(b, e),
@@ -127,7 +133,10 @@ export function guardPresses(life: Scope, win: EventTarget, confirming: (on: Eve
     };
   }
   function over(e: PointerEvent): void {
-    if (e.pointerType === "mouse" && (early(e.target) || changed(e))) e.stopImmediatePropagation();
+    if (e.pointerType === "mouse" && (early(e.target) || changed(e))) {
+      mute(e.target);
+      e.stopImmediatePropagation();
+    }
   }
   life.on(win, "pointerover", over, first);
   life.on(win, "pointerenter", over, first);
@@ -135,7 +144,9 @@ export function guardPresses(life: Scope, win: EventTarget, confirming: (on: Eve
     win,
     "pointerout",
     (e) => {
-      if (e.pointerType === "mouse" && !e.relatedTarget) last = null;
+      if (e.pointerType !== "mouse") return;
+      if (!e.relatedTarget) last = null;
+      if (muted && blocked === null && button(e.relatedTarget) !== muted) release();
     },
     first,
   );
@@ -146,6 +157,7 @@ export function guardPresses(life: Scope, win: EventTarget, confirming: (on: Eve
     (e) => {
       if (last && !inside(last, e)) last = null;
       if (blocked === e.pointerId) swallow(e);
+      else if (muted && !early(e.target) && !changed(e)) release();
     },
     first,
   );
@@ -154,7 +166,7 @@ export function guardPresses(life: Scope, win: EventTarget, confirming: (on: Eve
     "pointerup",
     (e) => {
       if (blocked === e.pointerId) {
-        release();
+        if (e.pointerType !== "mouse") release();
         return swallow(e);
       }
       if (last && e.isPrimary) last.at = performance.now();

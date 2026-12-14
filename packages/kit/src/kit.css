@@ -244,7 +244,7 @@ button.k-label {
   background: none;
   text-align: left;
 }
-button.k-label:hover {
+button.k-label:hover:where(:not(.k-guarded)) {
   color: var(--k-cream);
 }
 /* A fold's arrow points at what it folds: right while it is shut, down while it is open. */
@@ -463,7 +463,7 @@ button.k-label:hover {
   pointer-events: none;
 }
 /* A sign that is pressed dips on its ropes. */
-button.k-plaque:hover {
+button.k-plaque:hover:where(:not(.k-guarded)) {
   filter: brightness(1.15);
 }
 button.k-plaque:active:where(:not(.k-guarded)) {
@@ -623,7 +623,7 @@ button.k-card {
 .k-card.locked {
   border-image-source: var(--k-f-card-locked);
 }
-button.k-card:hover {
+button.k-card:hover:where(:not(.k-guarded)) {
   filter: brightness(1.2);
 }
 button.k-card:active:where(:not(.k-guarded)) {
@@ -659,7 +659,7 @@ button.k-slot {
 .k-slot[aria-selected="true"] {
   border-image-source: var(--k-f-slot-lit);
 }
-button.k-slot:hover {
+button.k-slot:hover:where(:not(.k-guarded)) {
   filter: brightness(1.3);
 }
 
@@ -999,7 +999,7 @@ button.k-slot:hover {
   color: inherit;
   font: inherit;
 }
-button.k-info-chip:hover .k-chip {
+button.k-info-chip:hover:where(:not(.k-guarded)) .k-chip {
   filter: brightness(1.2);
 }
 .k-info-count {
@@ -1033,8 +1033,8 @@ button.k-info-stat {
   font: inherit;
   text-align: left;
 }
-button.k-info-stat:hover .k-label,
-.k-named:hover {
+button.k-info-stat:hover:where(:not(.k-guarded)) .k-label,
+.k-named:hover:where(:not(.k-guarded)) {
   color: var(--k-cream);
   text-decoration: underline dotted var(--k-faint);
   text-underline-offset: calc(var(--u) * 1.5);
@@ -1259,7 +1259,7 @@ button.k-info-stat:hover .k-label,
 .k-look-lines .k-thing.lit .k-thing-note {
   color: var(--k-leaf);
 }
-.k-look-lines .k-thing.k-link:hover {
+.k-look-lines .k-thing.k-link:hover:where(:not(.k-guarded)) {
   background: var(--k-mid);
 }
 .k-info.sheet .k-look-lines .k-thing {
@@ -1404,10 +1404,10 @@ button.k-info-stat:hover .k-label,
 .k-link {
   cursor: pointer;
 }
-.k-link:is(.k-thing, .k-info-with):hover {
+.k-link:is(.k-thing, .k-info-with):hover:where(:not(.k-guarded)) {
   filter: brightness(1.25);
 }
-.k-thing.k-link:hover .k-thing-name {
+.k-thing.k-link:hover:where(:not(.k-guarded)) .k-thing-name {
   text-decoration: underline dotted var(--k-faint);
   text-underline-offset: calc(var(--u) * 1.5);
 }
@@ -1440,7 +1440,7 @@ button.k-info-stat:hover .k-label,
   color: #2b1705;
   text-shadow: 0 1px 0 #fff6;
 }
-.k-btn:hover {
+.k-btn:hover:where(:not(.k-guarded)) {
   filter: brightness(1.1);
 }
 /* Pressed, it sinks onto its foot. */
@@ -2092,7 +2092,7 @@ button.k-info-stat:hover .k-label,
 .k-switch[aria-checked="true"] {
   background-image: var(--k-f-switch-on);
 }
-.k-switch:hover {
+.k-switch:hover:where(:not(.k-guarded)) {
   filter: brightness(1.12);
 }
 .k-switch:active:where(:not(.k-guarded)) {
@@ -2228,7 +2228,7 @@ button.k-cap {
   background: none;
   cursor: pointer;
 }
-button.k-cap:hover {
+button.k-cap:hover:where(:not(.k-guarded)) {
   filter: brightness(1.12);
 }
 button.k-cap:active:where(:not(.k-guarded)) {
