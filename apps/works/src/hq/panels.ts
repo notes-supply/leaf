@@ -23,14 +23,16 @@ import {
   type Wing,
   WINGS,
 } from "@sequoia-leaf/core/interiors.ts";
+import { type Choice, choices } from "@sequoia-leaf/kit/choices.ts";
 import { el, icon } from "@sequoia-leaf/kit/dom.ts";
 import { GOLD } from "@sequoia-leaf/kit/palette.ts";
 import { R } from "@sequoia-leaf/kit/pix.ts";
 import { makeCanvas } from "@sequoia-leaf/kit/util.ts";
 
 import { TILE } from "../art/belts.ts";
+import { toolSlot } from "../ui/dock.ts";
 import { button } from "../ui/parts.ts";
-import { icon as sample } from "./furniture.ts";
+import { fittingSlot } from "./card.ts";
 import { DIRECTION, floorLabel } from "./layout.ts";
 import { looseBook } from "./loft.ts";
 import { roomArt } from "./scene.ts";
@@ -51,13 +53,28 @@ export const repairs: Record<Damage, { name: string; action: string; detail: str
 
 export function catalogue(choose: (d: Decor) => void) {
   const box = el("div", "hq-catalogue");
+  const search = el("input", "k-field", {
+    type: "search",
+    placeholder: "Find furniture",
+    "aria-label": "Find furniture",
+    autocomplete: "off",
+    oninput: filter,
+  });
+  const none = el("p", "k-dim", { hidden: true }, "No matches.");
+  function filter() {
+    const term = search.value.toLowerCase().trim();
+    let matches = 0;
+    for (const b of box.querySelectorAll("button")) {
+      b.hidden = !(b.textContent ?? "").toLowerCase().includes(term);
+      if (!b.hidden) matches++;
+    }
+    none.hidden = matches > 0;
+  }
   for (const d of DECOR) {
     const info = FITTINGS[d];
-    const make = button("wood sm", [sample(d), el("span", "", {}, info.name)], () => choose(d));
-    make.setAttribute("title", info.name + " · " + info.w + " × " + info.h);
-    box.append(make);
+    box.append(fittingSlot(d, () => choose(d), el("span", "hq-label", {}, info.name)));
   }
-  return box;
+  return el("div", "hq-list", {}, search, box, none);
 }
 
 function miniature(room: Room) {
@@ -78,15 +95,23 @@ function miniature(room: Room) {
 
 export function additions(plan: Building, start: (kind: Wing, source?: RoomSource) => void, tier = Infinity) {
   const box = el("div", "hq-samples");
-  const kits = button("wood sm", ["Patterns"], () => show("patterns"));
-  const old = button("wood sm", ["Old wings"], () => show("old"));
-  const own = button("wood sm", [Number.isFinite(tier) ? "My rooms" : "Our rooms"], () => show("copy"));
-  const shelf = button("wood sm", ["Stored"], () => show("stored"));
-  const tabs = el("div", "hq-lines", {}, kits, old, own, shelf);
-  old.hidden = !WINGS.some((k) => OLD_WINGS[k] && LEARN[k] <= tier);
-  own.hidden = tier < ROOM_TIERS.custom;
-  shelf.hidden = !plan.stored?.length;
-  tabs.hidden = own.hidden && shelf.hidden && old.hidden;
+  type Source = "patterns" | RoomSource["from"];
+  const options: Choice<Source>[] = [{ id: "patterns", name: "Patterns" }];
+  if (WINGS.some((k) => OLD_WINGS[k] && LEARN[k] <= tier)) options.push({ id: "old", name: "Old wings" });
+  if (tier >= ROOM_TIERS.custom) options.push({ id: "copy", name: Number.isFinite(tier) ? "My rooms" : "Our rooms" });
+  if (plan.stored?.length) options.push({ id: "stored", name: "Stored" });
+  const tabs =
+    options.length > 1
+      ? choices(options, {
+          kind: "tabs",
+          name: "Room plans",
+          look: "sm",
+          chosen: "patterns",
+          page: box,
+          choose: show,
+        }).el
+      : null;
+
   function choice(room: Room, source?: RoomSource) {
     const { w, h } = room.plot;
     const kind = room.kind === "hall" ? "empty" : room.kind;
@@ -96,11 +121,9 @@ export function additions(plan: Building, start: (kind: Wing, source?: RoomSourc
     const need = LEARN[kind];
     const label =
       need > tier ? "Tier " + need : source?.from === "copy" ? floorLabel(room.plot.level) + " · " + size : size;
-    const choose = button(
-      "wood sm",
-      [miniature(room), el("span", "", {}, name), el("small", "", {}, project?.clue ?? label)],
-      () => start(kind, source),
-    );
+    const choose = toolSlot(name, miniature(room), () => start(kind, source), {
+      caption: el("span", "hq-label", {}, name, el("small", "", {}, project?.clue ?? label)),
+    });
     choose.disabled = need > tier;
     choose.setAttribute(
       "aria-label",
@@ -108,11 +131,7 @@ export function additions(plan: Building, start: (kind: Wing, source?: RoomSourc
     );
     box.append(choose);
   }
-  function show(from: "patterns" | RoomSource["from"]) {
-    kits.setAttribute("aria-pressed", String(from === "patterns"));
-    old.setAttribute("aria-pressed", String(from === "old"));
-    own.setAttribute("aria-pressed", String(from === "copy"));
-    shelf.setAttribute("aria-pressed", String(from === "stored"));
+  function show(from: Source) {
     box.replaceChildren();
     box.scrollTop = 0;
     if (from === "stored") {

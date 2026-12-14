@@ -453,7 +453,13 @@ async function until(expr: string, most: number): Promise<boolean> {
 let phone = Boolean(process.env.LEAF_JOURNEY_PHONE);
 
 /** A plan presses a key by name or taps the point found on the page. */
-const KEYS: Readonly<Record<string, string>> = { ArrowDown: "\uE015", Escape: "\uE00C", Enter: "\uE007" };
+const KEYS: Readonly<Record<string, string>> = {
+  ArrowLeft: "\uE012",
+  ArrowRight: "\uE014",
+  ArrowDown: "\uE015",
+  Escape: "\uE00C",
+  Enter: "\uE007",
+};
 
 function isMouseStep(kind: unknown): kind is MouseStep {
   return kind === "tapAt" || kind === "hoverAt" || kind === "downAt" || kind === "moveAt" || kind === "upAt";

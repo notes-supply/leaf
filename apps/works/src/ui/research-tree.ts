@@ -223,10 +223,13 @@ export function researchTree(body: HTMLElement, life: Scope, actions: Actions) {
   }
 
   /** A direct entry from another card, the queue, a name or an unlock. */
-  function show(g: Goal, from?: DOMRect): void {
-    if (!findable.includes(g)) return;
-    if (row.hidden) drawMap(false);
-    select(g, true);
+  function show(g: Goal | undefined, from?: DOMRect): void {
+    // A card can open the book at its current study too.
+    if (g !== undefined) {
+      if (!findable.includes(g)) return;
+      if (row.hidden) drawMap(false);
+      select(g, true);
+    }
     if (from) map.leaveClear(from);
   }
 

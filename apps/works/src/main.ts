@@ -185,6 +185,12 @@ function sideLeft(): number {
 /** The page's properties as `measure` last wrote them: each written only when it changed. */
 const measured = new Map<string, string>();
 
+/** The order, or the name of the yard or room we are visiting. */
+function trackStrip(): HTMLElement {
+  const visit = $("visit");
+  return visit.hidden ? $("track") : visit;
+}
+
 /** The bars round the screen, read: the top bar, the side column, what stands down the sides, the key, the dock. */
 function barsRead(): { top: DOMRect; dock: DOMRect; bars: Record<string, string> } {
   const top = $("top").getBoundingClientRect();
@@ -204,7 +210,7 @@ function barsRead(): { top: DOMRect; dock: DOMRect; bars: Record<string, string>
   const beside = side - panelsRight >= LINE_BESIDE * unit();
   // Under them; and under what hangs under them (the order in hand, the research) where that runs across the screen (a
   // phone): elsewhere it is a card at the left, and the line's buttons, at its right end, stand clear of it.
-  const hung = [$(S.visiting ? "visit" : "track"), $("study")]
+  const hung = [trackStrip(), $("study")]
     .filter((e) => !e.hidden)
     .map((e) => e.getBoundingClientRect())
     .filter((r) => r.width > window.innerWidth * 0.6);
@@ -235,7 +241,7 @@ function sheetsRead(): {
 } {
   const { top, dock, bars } = barsRead();
   // Under the top bar: the order in hand, or in a visit whose yard it is.
-  const track = $(S.visiting ? "visit" : "track").getBoundingClientRect();
+  const track = trackStrip().getBoundingClientRect();
   // The research being studied hangs under the order in hand, when it is there.
   const study = $("study").hidden ? track : $("study").getBoundingClientRect();
   const handEl = $("hand");
@@ -250,7 +256,7 @@ function sheetsRead(): {
   // is not shown covers nothing: beyond the yard's rungs, and with no yard here, the building steps
   // back (`body.far`, `body.yardless`), along the bottom the country's bar alone, so Back to you puts
   // you in the middle of what you see.
-  const narrow = shown($(S.visiting ? "visit" : "track")) && track.width > window.innerWidth * 0.6;
+  const narrow = shown(trackStrip()) && track.width > window.innerWidth * 0.6;
   // Beside a small deck the power plaque may hang below the purse, clear of the grid.
   const stacked = deckAt(S.site) && !narrow && track.right < window.innerWidth / 4;
   const roof = stacked ? Math.min(top.bottom, $("purse").getBoundingClientRect().bottom) : top.bottom;

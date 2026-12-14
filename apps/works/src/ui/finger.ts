@@ -28,9 +28,9 @@ export const builtLine = (kind: Kind, name: string): string | null =>
   !S.aim && justDone() ? `${name} built. ${NEXT[kind] ?? "Tap where the next goes."}` : null;
 
 /** A finger's line with Remove in hand (`remove`) or a kind called `name`: aimed, done, or where to tap. */
-export function fingerLine(remove: boolean, name: string): string {
-  if (S.aim) return remove ? "Tap again, or Remove." : "Tap again, or Build.";
-  if (justDone() && remove) return "Removed. Tap the next piece to remove.";
+export function fingerLine(remove: boolean, name: string, aimed = !!S.aim, done = justDone()): string {
+  if (aimed) return remove ? "Tap again, or Remove." : "Tap again, or Build.";
+  if (done && remove) return "Removed. Tap the next piece to remove.";
   return remove ? "Tap a piece to remove it." : `${name}: tap where it goes.`;
 }
 
@@ -39,10 +39,10 @@ export const putsAway = (): boolean =>
   S.tool !== null && S.finger && step(S.hand, { do: "back", finger: true }).is === "idle";
 
 /** The cross that puts back what is in hand (`cancel`): in words, "Put away", where for a finger it leaves nothing in hand (`away`). */
-export function awayButton(away: boolean): HTMLElement {
+export function awayButton(away: boolean, on: () => void = cancel): HTMLElement {
   const b = away
-    ? button("wood sm", [icon("close"), "Put away"], cancel)
-    : iconButton("wood sm", icon("close"), "Cancel", cancel);
+    ? button("wood sm", [icon("close"), "Put away"], on)
+    : iconButton("wood sm", icon("close"), "Cancel", on);
   tip(b, () => WORKS_KEYS.titled(away ? "Put away" : "Cancel", "back"));
   return b;
 }

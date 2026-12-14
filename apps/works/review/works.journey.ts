@@ -1223,13 +1223,22 @@ async function interiors(j: Journey, own: boolean): Promise<void> {
   j.inside = true;
   const depot = await j.read('win.worksPieces("Depot")[0]');
   if (!isTile(depot)) throw Error("No Depot in the yard");
+  const bookPositions = `[...document.querySelectorAll('#purse,#power,[data-book="orders"],[data-book="research"],[data-book="notices"],#corner .way-out')].map(b=>{
+    const r=b.getBoundingClientRect();
+    return [r.x,r.y,r.width,r.height].map(Math.round).join();
+  }).join(";")`;
   const enterHQ = async () => {
     await bring(j, depot);
     const p = await j.point(tileAt(depot));
     await j.input("tap", p.x, p.y);
     await j.until("Depot open", button("Headquarters", ".k-info.pinned button"));
     await j.picture("hq-depot");
+    const books = await j.read(bookPositions);
     await j.press("Headquarters", button("Headquarters", ".k-info.pinned button"));
+    await j.until(
+      "the office and the Works books in place",
+      `document.querySelector(".hq-canvas") && ${bookPositions}===${JSON.stringify(books)}`,
+    );
   };
   const floorPoint = (x: number, y: number) =>
     j.point(
@@ -1238,6 +1247,31 @@ async function interiors(j: Journey, own: boolean): Promise<void> {
   const walk = async (x: number, y: number) => {
     const p = await floorPoint(x, y);
     await j.input("tap", p.x, p.y);
+  };
+  const closeItem = () => j.press("Close", button("Close", ".k-info.pinned button"));
+  const clearBooks = () =>
+    j.until(
+      "room name and book buttons clear of the hand",
+      `(() => {
+    const title=document.querySelector(".hq-name"), top=document.querySelector("#hand").getBoundingClientRect().top;
+    return title.scrollWidth<=title.clientWidth && [...document.querySelectorAll("#side button")].every(b=>{
+      const r=b.getBoundingClientRect();
+      if (!r.width) return true;
+      return r.bottom<=top && (b.disabled || b.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)));
+    });
+  })()`,
+    );
+  // A control can change what it says, but the same tile and the same tool
+  // must still lie under the pointer afterwards. Include camera movement.
+  const layout = `(() => {
+    const c=document.querySelector(".hq-canvas"), r=c.getBoundingClientRect();
+    const tool=document.querySelector("#tools button"), t=tool.getBoundingClientRect();
+    return [r.x-r.width*Number(c.dataset.left)/c.width,r.y-r.height*Number(c.dataset.top)/c.height,
+      r.width/c.width,r.height/c.height,t.x,t.y,t.width,t.height].map(n=>Math.round(n*10)).join();
+  })()`;
+  const stationary = async (before: unknown, action: string) => {
+    const after = await j.read(layout);
+    if (before !== after) throw Error(action + " moved the floor or tools: " + String(before) + " to " + String(after));
   };
   const ready = "document.querySelector('.hq[aria-busy=\"false\"] .hq-canvas')";
   const room = async (label: string) => {
@@ -1279,26 +1313,79 @@ async function interiors(j: Journey, own: boolean): Promise<void> {
           await enterHQ();
           await room("Office");
           await j.picture("hq-office");
+          const before = await j.read(layout);
           await walk(8.5, 3.5);
-          await j.press("Orders", button("Orders", ".hq button"));
+          await j.until("desk on a Works card", button("Orders", ".k-info.pinned button"));
+          await stationary(before, "Inspecting a desk");
+          await j.picture("hq-terminal");
+          await j.press("Orders", button("Orders", ".k-info.pinned button"));
           await bookInPlace(j, "orders");
           await j.picture("hq-desk");
           await j.press("Close", button("Close", "#panel button"));
-          if (await j.read("Boolean(" + button("Research", ".hq button") + ")")) {
-            await j.press("Research", button("Research", ".hq button"));
+          await stationary(before, "Opening and closing Orders");
+          await walk(8.5, 3.5);
+          await j.until("desk reopened", button("Orders", ".k-info.pinned button"));
+          if (await j.read("Boolean(" + button("Research", ".k-info.pinned button") + ")")) {
+            await j.press("Research", button("Research", ".k-info.pinned button"));
             await bookInPlace(j, "research");
             await j.input("key", "Escape");
+          } else await closeItem();
+        },
+      ],
+      [
+        "Pick and rotate a chair, place another, copy it with Q, and remove all three with the yard spade",
+        async () => {
+          const before = await j.read(layout);
+          const held = (label: string) => button(label, '#tools button[aria-pressed="true"]');
+          const chair = button("Oak chair", "#tools button");
+          const slot = await j.point(centre(chair));
+          await j.input("move", slot.x, slot.y);
+          await j.until(
+            "hover shows the chair’s footprint before picking it up",
+            'document.querySelector(".k-info .k-info-tag")?.innerText.includes("1 × 1")',
+          );
+          await j.picture("hq-slot");
+          await j.press("Oak chair", chair);
+          await j.until("rotation in the action line", button("Rotate", "#hand button"));
+          await j.input("key", "r");
+          await walk(4.5, 6.5);
+          await j.until("same chair ready for another placement", `${ready} && ${held("Oak chair")}`);
+          await walk(5.5, 6.5);
+          await j.until("second chair set down", ready);
+          await j.input("key", "Escape");
+          const p = await floorPoint(4.5, 6.5);
+          await j.input("move", p.x, p.y);
+          await j.input("key", "q");
+          await j.until("picked the chair under the pointer", held("Oak chair"));
+          await walk(6.5, 6.5);
+          await j.until("third chair set down", ready);
+          await j.picture("hq-seats");
+          await j.input("key", "e");
+          await j.until("Remove in hand", held("Remove"));
+          for (const x of [6.5, 5.5, 4.5]) {
+            await walk(x, 6.5);
+            await j.until("ready to remove another", `${ready} && ${held("Remove")}`);
           }
-          await j.press("Done", button("Done", ".hq button"));
+          await j.input("key", "Escape");
+          await j.until("spade put away", `!document.querySelector('#tools [aria-pressed="true"]')`);
+          await stationary(before, "Building, copying and removing furniture");
         },
       ],
       [
         "Draw a floor, undo a whole mirrored stroke and hang a light in the office",
         async () => {
-          await j.press("Rooms", button("Rooms", ".hq button"));
-          await j.press("Finish", button("Finish", ".hq button"));
+          const before = await j.read(layout);
+          await j.press("Rooms", button("Rooms", "#books button"));
+          await j.until("room plans settled", 'document.querySelector("#panel").getAnimations().length===0');
+          await j.picture("hq-layout");
+          await j.press("Finish", button("Finish", "#panel button"));
           await j.press("Birch", button("Birch", ".hq-tools button"));
           await j.press("Floor", button("Floor", ".hq-modes button"));
+          await j.input("key", "ArrowRight");
+          await j.until("one arrow key selected the Wall tab", button("Wall", '.hq-modes [aria-selected="true"]'));
+          await j.input("key", "ArrowLeft");
+          await j.until("back to Floor", button("Floor", '.hq-modes [aria-selected="true"]'));
+          await stationary(before, "Choosing a floor finish");
           await j.press("Wool", button("Wool", ".hq-tools button"));
           await j.press("Mirror");
           const a = await floorPoint(3.5, 2.5),
@@ -1306,8 +1393,8 @@ async function interiors(j: Journey, own: boolean): Promise<void> {
           await j.input("down", a.x, a.y);
           await j.input("move", b.x, b.y);
           await j.input("up", b.x, b.y);
-          await j.press("Undo", button("Undo", ".hq-tools button"));
-          await j.press("Redo", button("Redo", ".hq-tools button"));
+          await j.press("Undo", button("Undo", "#hand button"));
+          await j.press("Redo", button("Redo", "#hand button"));
           await j.press("Box", button("Box", ".hq-tools button"));
           const c = await floorPoint(3.5, 3.5),
             d = await floorPoint(3.5, 5.5);
@@ -1328,80 +1415,85 @@ async function interiors(j: Journey, own: boolean): Promise<void> {
           await j.press("Wall shelves");
           await walk(13.5, -2.5);
           await j.picture("hq-rail");
+          await clearBooks();
           await j.press("Save look");
           await j.until("my floor saved", `${ready}&&!document.querySelector(".hq-tools")`);
           await j.input("size", 1920, 1080);
           await j.until("office desktop", "win.innerWidth===1920");
           await room("Office");
           await j.picture("hq-my-floor");
-          await j.press("Leave", button("Leave", ".hq button"));
+          await j.press("Leave", button("Leave", "#visit button"));
           await j.until("back in my yard", '!document.querySelector(".hq")');
+          await j.until("yard tools restored", centre(button("Belt", "#tools button")));
+          await j.until(
+            "the office controls have gone",
+            '!document.querySelector("#books .indoor") && document.querySelector("#visit").hidden',
+          );
           await enterHQ();
           await room("Office");
-          await j.press("Rooms", button("Rooms", ".hq button"));
+          await j.press("Rooms", button("Rooms", "#books button"));
           await j.press("Finish");
           await j.until("my own floor persisted", button("Birch", '.hq-tools [aria-pressed="true"]'));
-          await j.press("Cancel", button("Cancel", ".hq-tools button"));
+          await j.press("Cancel", button("Cancel", "#hand button"));
         },
       ],
       [
         "Extend my plot with an empty study and move the working desk across the threshold",
         async () => {
-          await j.press("Build", button("Build", ".hq button"));
+          await j.press("Build", button("Build", "#tools button"));
           await j.until("a later room plan is still locked", button("Build Room", ".hq-samples button:disabled"));
           await j.picture("hq-personal-plans");
           await j.press("Build Study");
           await j.press("East", button("East", ".hq-sides button"));
-          await j.press("Furnished", button("Furnished", ".hq-tools button"));
+          await j.press("Furnished", button("Furnished", "#hand button"));
           await j.press("Full", button("Full", ".hq-tools button"));
           await j.press("Place room");
           await room("Study");
-          await j.press("Fit", button("Fit", ".hq button"));
+          await j.press("Map", button("Map", "#corner [data-toggle=floor]"));
           await room("Study");
           await walk(8.5, 3.5);
-          await j.press("Move", button("Move", ".hq button"));
+          await j.press("Move", button("Move", ".k-info.pinned button"));
           await walk(23.5, 4.5);
           await j.until("desk in the study", `${ready}&&document.querySelector(".hq-hint").innerText==="Moved."`);
           await j.picture("hq-study");
           await walk(23.5, 4.5);
-          await j.press("Orders", button("Orders", ".hq button"));
+          await j.press("Orders", button("Orders", ".k-info.pinned button"));
           await bookInPlace(j, "orders");
           await j.input("key", "Escape");
-          await j.press("Done", button("Done", ".hq button"));
         },
       ],
       [
         "Pack the study and reopen it against the other wall with the same desk",
         async () => {
-          await j.press("Rooms", button("Rooms", ".hq button"));
+          await j.press("Rooms", button("Rooms", "#books button"));
           await j.press("Store", button("Store", ".hq-sheet button"));
           await room("Office");
-          await j.press("Leave", button("Leave", ".hq button"));
+          await j.press("Leave", button("Leave", "#visit button"));
           await j.until("back in my yard", '!document.querySelector(".hq")');
           await enterHQ();
           await room("Office");
-          await j.press("Build", button("Build", ".hq button"));
-          await j.press("Stored", button("Stored", ".hq button"));
+          await j.press("Build", button("Build", "#tools button"));
+          await j.press("Stored", button("Stored", "#panel button"));
           await j.picture("hq-packed");
           await j.press("Unpack Study");
           await j.press("West", button("West", ".hq-sides button"));
           await j.press("Place room");
           await room("Study");
-          await j.press("Fit", button("Fit", ".hq button"));
+          await j.press("Map", button("Map", "#corner [data-toggle=floor]"));
           await room("Study");
           await j.picture("hq-west-study");
           await walk(-6.5, 4.5);
-          await j.until("the desk came along", button("Orders", ".hq button"));
-          await j.press("Done", button("Done", ".hq button"));
+          await j.until("the desk came along", button("Orders", ".k-info.pinned button"));
+          await closeItem();
         },
       ],
       [
         "Look for a forgotten wing on the plot, clear its boards and get the water running",
         async () => {
-          await j.press("Back", button("Back", ".hq button"));
+          await j.press("Back", button("Back", "#visit button"));
           await room("Office");
-          await j.press("Build", button("Build", ".hq button"));
-          await j.press("Old wings", button("Old wings", ".hq button"));
+          await j.press("Build", button("Build", "#tools button"));
+          await j.press("Old wings", button("Old wings", "#panel button"));
           await j.picture("hq-old-wings");
           await j.input("phone", 360, 800);
           await j.until(
@@ -1415,13 +1507,17 @@ async function interiors(j: Journey, own: boolean): Promise<void> {
           );
           await j.picture("hq-project-phone");
           await j.press("Find Overgrown glasshouse");
+          await j.picture("hq-uncover-plan");
           await j.press("East", button("East", ".hq-sides button"));
-          await j.press("Uncover", button("Uncover", ".hq-tools button"));
+          await j.press("Uncover", button("Uncover", "#hand button"));
           await j.until("the wing is mine", `${ready}&&!document.querySelector(".hq-tools")`);
           await j.input("size", 1920, 1080);
           await j.until("the desktop again", "win.innerWidth===1920");
           await room("Office");
-          await j.press("Fit", button("Fit", ".hq button"));
+          await j.until(
+            "the whole floor stayed in view",
+            button("Map", '#corner [data-toggle=floor][aria-pressed="true"]'),
+          );
           await room("Office");
           await j.picture("hq-uncovered");
           await walk(18.5, 5.5);
@@ -1433,7 +1529,7 @@ async function interiors(j: Journey, own: boolean): Promise<void> {
             "two repairs remain",
             `${ready} && document.querySelector(".hq-hint").innerText.startsWith("2 repairs")`,
           );
-          await j.press("Leave", button("Leave", ".hq button"));
+          await j.press("Leave", button("Leave", "#visit button"));
           await j.until("home after building", '!document.querySelector(".hq")');
         },
       ],
@@ -1445,20 +1541,20 @@ async function interiors(j: Journey, own: boolean): Promise<void> {
         async () => {
           await enterHQ();
           await room("Office");
-          await j.press("Companies", button("Companies", ".hq button"));
-          await j.press("Join", button("Join", ".hq button"));
+          await j.press("Companies", button("Companies", "#books button"));
+          await j.press("Join", button("Join", "#panel button"));
           await room("Great hall");
           await walk(5.5, 6.5);
-          await j.press("Pet", button("Pet", ".hq button"));
-          await j.until("the employee can change the company floor", button("Tuck in", ".hq button"));
+          await j.press("Pet", button("Pet", ".k-info.pinned button"));
+          await j.until("the employee can change the company floor", button("Tuck in", ".k-info.pinned button"));
           await j.picture("hq-hall");
           const width = Number(await j.read("document.querySelector('.hq-canvas').width"));
-          await j.press("Fit", button("Fit", ".hq button"));
+          await j.press("Map", button("Map", "#corner [data-toggle=floor]"));
           await j.until("the full floor", `document.querySelector('.hq-canvas').width>${width}`);
           await j.picture("hq-plan");
-          await j.press("Close up", button("Close up", ".hq button"));
+          await j.press("Map", button("Map", "#corner [data-toggle=floor]"));
           await j.until("a closer look", `document.querySelector('.hq-canvas').width<${width}`);
-          await j.press("Fit", button("Fit", ".hq button"));
+          await j.press("Map", button("Map", "#corner [data-toggle=floor]"));
         },
       ],
       [
@@ -1477,12 +1573,12 @@ async function interiors(j: Journey, own: boolean): Promise<void> {
           await j.picture("hq-observatory");
           await walk(-10.5, -8.5);
           await j.press("Wind stars");
-          await j.until("the orrery turns", button("Stop stars", ".hq button"));
-          await j.press("Done");
+          await j.until("the orrery turns", button("Stop stars", ".k-info.pinned button"));
+          await closeItem();
           await j.picture("hq-stars");
-          await j.press("Back", button("Back", ".hq button"));
+          await j.press("Back", button("Back", "#visit button"));
           await room("Library");
-          await j.press("Back", button("Back", ".hq button"));
+          await j.press("Back", button("Back", "#visit button"));
           await room("Great hall");
         },
       ],
@@ -1495,14 +1591,14 @@ async function interiors(j: Journey, own: boolean): Promise<void> {
           await walk(2.5, 2.5);
           await room("Bedroom");
           await j.picture("hq-bedroom");
-          await j.press("Back", button("Back", ".hq button"));
+          await j.press("Back", button("Back", "#visit button"));
           await room("Corridor");
         },
       ],
       [
         "Copy the company bedroom and turn down its own bed",
         async () => {
-          await j.press("Build", button("Build", ".hq button"));
+          await j.press("Build", button("Build", "#tools button"));
           await j.press("Our rooms");
           await j.picture("hq-copies");
           await j.press("Copy Bedroom");
@@ -1513,23 +1609,24 @@ async function interiors(j: Journey, own: boolean): Promise<void> {
             "win.innerWidth===360 && document.querySelector('.hq-tools')?.offsetWidth<=360",
           );
           await j.picture("hq-draft-phone");
+          await clearBooks();
           await j.press("Place room");
           await room("Bedroom");
           await j.picture("hq-copy-phone");
           await walk(23.5, -1.5);
           await j.press("Turn down");
-          await j.until("the other quilt", button("Make bed", ".hq button"));
-          await j.press("Done");
+          await j.until("the other quilt", button("Make bed", ".k-info.pinned button"));
+          await closeItem();
           await j.input("size", 1920, 1080);
           await j.until("the upstairs row", "win.innerWidth===1920");
-          await j.press("Fit", button("Fit", ".hq button"));
+          await j.press("Map", button("Map", "#corner [data-toggle=floor]"));
           await j.picture("hq-cabins");
           await walk(-3.5, 0.5);
-          await j.until("the first quilt stayed tucked in", button("Turn down", ".hq button"));
-          await j.press("Done");
-          await j.press("Back", button("Back", ".hq button"));
+          await j.until("the first quilt stayed tucked in", button("Turn down", ".k-info.pinned button"));
+          await closeItem();
+          await j.press("Back", button("Back", "#visit button"));
           await room("Corridor");
-          await j.press("Back", button("Back", ".hq button"));
+          await j.press("Back", button("Back", "#visit button"));
           await room("Great hall");
         },
       ],
@@ -1546,7 +1643,7 @@ async function interiors(j: Journey, own: boolean): Promise<void> {
           ] as const) {
             await walk(19 + x, y - 1);
             await j.press(fix);
-            await j.until("repair saved", `${ready}&&!document.querySelector(".hq-sheet button")`);
+            await j.until("repair saved", `${ready}&&!document.querySelector(".k-info.pinned")`);
           }
           await j.until("the glasshouse in bloom", 'document.querySelector(".hq-stage")?.getAnimations().length===0');
           await j.picture("hq-bloom");
@@ -1556,7 +1653,7 @@ async function interiors(j: Journey, own: boolean): Promise<void> {
               "legible furniture names",
               `document.querySelector(".hq-catalogue button") && document.querySelector(".hq-sheet").offsetWidth<=win.innerWidth &&
       [...document.querySelectorAll(".hq-catalogue button")].every(b=>{
-        const area=b.getBoundingClientRect(),label=b.querySelector("span").getBoundingClientRect();
+        const area=b.getBoundingClientRect(),label=b.querySelector(".hq-label").getBoundingClientRect();
         return label.width>0 && label.left>=area.left && label.right<=area.right && label.bottom<=area.bottom;
       })`,
             );
@@ -1569,28 +1666,36 @@ async function interiors(j: Journey, own: boolean): Promise<void> {
           );
           await j.picture("hq-catalogue-phone");
           await labelsFit();
-          await j.press("Reading lamp");
+          const before = await j.read(layout);
+          await j.press("Reading lamp", button("Reading lamp", ".hq-catalogue button"));
           await walk(27.5, 6.5);
-          await j.until("furniture set down", ready);
+          await j.until("preview before building", button("Build", "#hand button"));
+          await stationary(before, "Aiming a reading lamp");
+          await j.picture("hq-aim");
+          await clearBooks();
+          await j.press("Build", button("Build", "#hand button"));
+          await j.until("furniture set down", `${ready}&&${button("Put away", "#hand button")}`);
+          await j.press("Put away", button("Put away", "#hand button"));
+          await stationary(before, "Building and putting the lamp away");
           await walk(27.5, 6.5);
-          await j.press("Light", button("Light", ".hq button"));
-          await j.until("a reading lamp lit", button("Dim", ".hq button"));
+          await j.press("Light", button("Light", ".k-info.pinned button"));
+          await j.until("a reading lamp lit", button("Dim", ".k-info.pinned button"));
           await j.picture("hq-lit-phone");
           await j.input("size", 1920, 1080);
           await j.until("full width for the next wing", "win.innerWidth===1920");
           await j.picture("hq-lit");
-          await j.press("Done");
-          await j.press("Back", button("Back", ".hq button"));
+          await closeItem();
+          await j.press("Back", button("Back", "#visit button"));
           await room("Great hall");
         },
       ],
       [
         "Draft a furnished kitchen, change its size and slide its opening",
         async () => {
-          await j.press("Build", button("Build", ".hq button"));
+          await j.press("Build", button("Build", "#tools button"));
           await j.picture("hq-kits");
           await j.press("Build Kitchen");
-          await j.until("a kitchen on the plan", button("Place room", ".hq button"));
+          await j.until("a kitchen on the plan", button("Place room", "#hand button"));
           await j.picture("hq-draft");
           await j.press("Increase width");
           await j.press("Decrease depth");
@@ -1609,14 +1714,14 @@ async function interiors(j: Journey, own: boolean): Promise<void> {
       [
         "Refinish the kitchen on a phone and revisit the floor",
         async () => {
-          await j.press("Rooms", button("Rooms", ".hq button"));
-          await j.press("Finish", button("Finish", ".hq button"));
-          await j.until("a choice of materials", button("Terracotta", ".hq button"));
+          await j.press("Rooms", button("Rooms", "#books button"));
+          await j.press("Finish", button("Finish", "#panel button"));
+          await j.until("a choice of materials", button("Terracotta", "#hand button"));
           await j.input("phone", 360, 800);
           await j.until("phone materials", "win.innerWidth===360");
           await j.picture("hq-finishes-phone");
-          await j.press("Terracotta", button("Terracotta", ".hq button"));
-          await j.press("Wallpaper", button("Wallpaper", ".hq button"));
+          await j.press("Terracotta", button("Terracotta", "#hand button"));
+          await j.press("Wallpaper", button("Wallpaper", "#hand button"));
           await j.picture("hq-wallpaper");
           await j.press("Save look");
           await j.until("saved the look", `${ready}&&!document.querySelector(".hq-tools")`);
@@ -1624,32 +1729,32 @@ async function interiors(j: Journey, own: boolean): Promise<void> {
           await j.until("desktop after finishing", "win.innerWidth===1920");
           await room("Kitchen");
           await j.picture("hq-new-look");
-          await j.press("Back", button("Back", ".hq button"));
+          await j.press("Back", button("Back", "#visit button"));
           await room("Great hall");
-          await j.press("Leave", button("Leave", ".hq button"));
+          await j.press("Leave", button("Leave", "#visit button"));
           await j.until("left headquarters", '!document.querySelector(".hq")');
           await enterHQ();
           await room("Office");
-          await j.press("Companies", button("Companies", ".hq button"));
-          await j.press("Enter", button("Enter", ".hq button"));
+          await j.press("Companies", button("Companies", "#books button"));
+          await j.press("Enter", button("Enter", "#panel button"));
           await room("Great hall");
-          await j.press("Rooms", button("Rooms", ".hq button"));
+          await j.press("Rooms", button("Rooms", "#books button"));
           await j.picture("hq-rooms");
           await j.until("a new wing", button("Walk to Kitchen"));
           await j.until("library still open", button("Walk to Library"));
           await j.press("Walk to Glasshouse");
           await room("Glasshouse");
           await walk(27.5, 6.5);
-          await j.until("a lamp still lit where the roots used to be", button("Dim", ".hq button"));
-          await j.press("Done");
+          await j.until("a lamp still lit where the roots used to be", button("Dim", ".k-info.pinned button"));
+          await closeItem();
         },
       ],
       [
         "Slide a corridor against the kitchen and walk through a new shortcut",
         async () => {
-          await j.press("Build", button("Build", ".hq button"));
+          await j.press("Build", button("Build", "#tools button"));
           await j.press("Build Corridor");
-          await j.until("corridor preview", button("Place room", ".hq button"));
+          await j.until("corridor preview", button("Place room", "#hand button"));
           const a = await floorPoint(24.5, -7.5),
             b = await floorPoint(22.5, -7.5);
           await j.input("down", a.x, a.y);
@@ -1658,24 +1763,24 @@ async function interiors(j: Journey, own: boolean): Promise<void> {
           await j.picture("hq-corridor");
           await j.press("Place room");
           await room("Corridor");
-          await j.press("Rooms", button("Rooms", ".hq button"));
+          await j.press("Rooms", button("Rooms", "#books button"));
           await j.picture("hq-west");
-          await j.press("Shape", button("Shape", ".hq button"));
+          await j.press("Shape", button("Shape", "#panel button"));
           await j.press("Increase depth");
           await j.press("Save shape");
           await j.until("corridor enlarged", `${ready}&&!document.querySelector(".hq-tools")`);
-          await j.press("Rooms", button("Rooms", ".hq button"));
+          await j.press("Rooms", button("Rooms", "#books button"));
           await j.press("Join · West · Kitchen");
           await j.press("Open full wall");
           await j.until("the whole shared side", button("Open full wall", '.hq-tools [aria-pressed="true"]'));
           await j.picture("hq-join");
           await j.press("Join rooms");
           await j.until("open shortcut", `${ready}&&!document.querySelector(".hq-tools")`);
-          await j.press("Fit", button("Fit", ".hq button"));
+          await j.press("Map", button("Map", "#corner [data-toggle=floor]"));
           await j.picture("hq-loop");
           await walk(17.5, -8.5);
           await room("Kitchen");
-          await j.press("Back", button("Back", ".hq button"));
+          await j.press("Back", button("Back", "#visit button"));
           await room("Great hall");
         },
       ],
@@ -1683,8 +1788,8 @@ async function interiors(j: Journey, own: boolean): Promise<void> {
         "Leave the team, then found a company and manage its invitations",
         async () => {
           await j.press("Company");
-          await j.until("an employee can leave", button("Leave company", ".hq button"));
-          if (await j.read("Boolean(" + button("Invite", ".hq button") + ")"))
+          await j.until("an employee can leave", button("Leave company", "#panel button"));
+          if (await j.read("Boolean(" + button("Invite", "#panel button") + ")"))
             throw Error("An employee could invite someone");
           await pressTwice("Leave company", "Leave now");
           await j.picture("hq-leave");
@@ -1694,7 +1799,7 @@ async function interiors(j: Journey, own: boolean): Promise<void> {
           await pressTwice("Leave company", "Leave now");
           await j.picture("hq-leave-phone");
           await j.press("Leave now");
-          await j.until("back at the company keys", button("Found company", ".hq button"));
+          await j.until("back at the company keys", button("Found company", "#panel button"));
           await j.input("size", 1920, 1080);
           await j.until("desktop company keys", "win.innerWidth===1920");
           await j.press("Found company");
@@ -1702,14 +1807,19 @@ async function interiors(j: Journey, own: boolean): Promise<void> {
           await j.press("Company");
           await j.press("Invite");
           await j.until("a roster search", 'document.querySelector(".hq-search")');
-          await j.press("Invite", button("Invite", ".hq-sheet .hq-list .hq-list .hq-row:first-child button"));
-          await j.until("pending invitation", button("Withdraw", ".hq button"));
+          await j.press("Invite", button("Invite", ".hq-neighbours .hq-row:first-child button"));
+          await j.until(
+            "the invited neighbour stayed put",
+            button("Invited", ".hq-neighbours .hq-row:first-child button:disabled"),
+          );
+          await j.press("Roster", button("Roster", "#panel [role=tab]"));
+          await j.until("pending invitation", button("Withdraw", "#panel button"));
           await pressTwice("Withdraw", "Withdraw now");
           await j.picture("hq-withdraw");
           await j.press("Withdraw now");
-          await j.until("invitation withdrawn", `${ready}&&!${button("Withdraw", ".hq button")}`);
-          await j.press("Done");
-          await j.press("Leave", button("Leave", ".hq button"));
+          await j.until("invitation withdrawn", `${ready}&&!${button("Withdraw", "#panel button")}`);
+          await j.press("Close", button("Close", "#panel button"));
+          await j.press("Leave", button("Leave", "#visit button"));
           await j.until("back in the yard", '!document.querySelector(".hq")');
         },
       ],

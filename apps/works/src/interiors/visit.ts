@@ -1,21 +1,26 @@
 /** Entering a building lends the keyboard and the camera to its room.
  * Yard simulation and the server connection continue while the door is shut. */
 import type { Solid } from "@sequoia-leaf/factory";
+import { placeOf } from "@sequoia-leaf/kit/keyboard.ts";
+import { forControl, typing } from "@sequoia-leaf/kit/keys.ts";
 import type { Scope } from "@sequoia-leaf/kit/scope.ts";
 import { clamp, type Pt } from "@sequoia-leaf/kit/util.ts";
 
 import { TILE } from "../art/belts.ts";
 import { Character } from "../figure/character.ts";
 import { squaresOf } from "../figure/way.ts";
-import { letGo } from "../input.ts";
+import { inputHooks, letGo } from "../input.ts";
+import { WORKS_KEYS } from "../keymap.ts";
 import { S } from "../state.ts";
 import { camera } from "./camera.ts";
 
-export function enter(life: Scope, root: HTMLElement) {
+export function enter(life: Scope, root: HTMLElement, keep: readonly HTMLElement[] = []) {
   letGo();
   S.inInterior = true;
   const before = document.activeElement;
-  const outside = [...document.body.children].filter((n): n is HTMLElement => n instanceof HTMLElement && !n.inert);
+  const outside = [...document.body.children].filter(
+    (n): n is HTMLElement => n instanceof HTMLElement && !n.inert && !keep.includes(n),
+  );
   for (const n of outside) n.inert = true;
   document.body.append(root);
   root.focus();
@@ -44,8 +49,9 @@ interface Room {
   dragTo?(start: Pt, point: Pt): void;
   solid(): Solid;
   key(key: string, e: KeyboardEvent, last: Pt | null): void;
-  tap(tile: Pt, pixel: Pt): void;
-  hover(tile: Pt | null, start?: Pt): void;
+  tap(tile: Pt, pixel: Pt, finger: boolean): void;
+  hover(tile: Pt | null, start?: Pt, pixel?: Pt): void;
+  remove?(tile: Pt, pixel: Pt): void;
   /** A tool can take a drag instead of the camera, e.g. to lay a run of belts. */
   drag?(tile: Pt): boolean;
   run?(start: Pt, end: Pt): void;
@@ -75,7 +81,17 @@ export function visit(life: Scope, room: Room) {
     room.moved();
     clear();
   }
+  if (room.remove) {
+    life.on(stage, "contextmenu", (e) => e.preventDefault());
+    // A touch was already handled on pointerup. Don't also send a click to
+    // a button that might just have opened under that finger.
+    life.on(stage, "touchend", (e) => e.preventDefault(), { passive: false });
+  }
   life.on(stage, "pointerdown", (e) => {
+    if (e.button === 2 && e.pointerType === "mouse" && room.remove) {
+      if (!room.dismiss?.()) room.remove(lens.tile(e), lens.point(e));
+      return;
+    }
     if (e.button !== 0 || room.dismiss?.()) return;
     stage.setPointerCapture(e.pointerId);
     fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
@@ -117,14 +133,19 @@ export function visit(life: Scope, room: Room) {
     if (last && last.x === p.x && last.y === p.y) return;
     last = p;
     if (down?.drag && down.tool && room.dragTo) room.dragTo(down.start, p);
-    else room.hover(p, down?.drag && down.tool ? down.start : undefined);
+    else
+      room.hover(
+        p,
+        down?.drag && down.tool ? down.start : undefined,
+        e.pointerType === "mouse" ? lens.point(e) : undefined,
+      );
   });
   life.on(stage, "pointerup", (e) => {
     fingers.delete(e.pointerId);
     if (e.pointerId !== down?.id) return;
     const tile = lens.tile(e);
     if (down.drag && down.tool && (down.start.x !== tile.x || down.start.y !== tile.y)) room.run?.(down.start, tile);
-    else if (!down.drag || down.tool) room.tap(tile, lens.point(e));
+    else if (!down.drag || down.tool) room.tap(tile, lens.point(e), e.pointerType === "touch");
     clear();
   });
   life.on(stage, "lostpointercapture", (e) => {
@@ -145,32 +166,28 @@ export function visit(life: Scope, room: Room) {
   );
 
   const keys = new Set<string>();
-  const on = (a: string, b: string) => Number(keys.has(a) || keys.has(b));
-  const steer = () =>
-    person.steer(on("d", "arrowright") - on("a", "arrowleft"), on("s", "arrowdown") - on("w", "arrowup"));
-  life.on(
-    window,
-    "keydown",
-    (e) => {
-      e.stopImmediatePropagation();
-      if (
-        e.target instanceof HTMLSelectElement ||
-        e.target instanceof HTMLInputElement ||
-        e.target instanceof HTMLTextAreaElement
-      )
-        return;
-      const key = e.key.toLowerCase();
-      if (!e.metaKey && !e.ctrlKey && !e.altKey) {
-        keys.add(key);
-        steer();
-        if (key.startsWith("arrow")) e.preventDefault();
-      }
-      if (!e.repeat) room.key(key, e, last);
-    },
-    { capture: true },
-  );
+  const on = (id: "up" | "down" | "left" | "right") => Number(WORKS_KEYS.isDown(keys, id));
+  const steer = () => person.steer(on("right") - on("left"), on("down") - on("up"));
+  // The card, tabs and text fields get the key first, as in the yard.
+  life.on(window, "keydown", (e) => {
+    if (
+      e.defaultPrevented ||
+      inputHooks.settingsUp() ||
+      typing(e) ||
+      forControl(e) ||
+      e.target instanceof HTMLSelectElement
+    )
+      return;
+    const key = e.key.toLowerCase();
+    if (!e.metaKey && !e.ctrlKey && !e.altKey && room.canWalk?.() !== false) {
+      keys.add(placeOf(e));
+      steer();
+      if (key.startsWith("arrow")) e.preventDefault();
+    }
+    if (!e.repeat || WORKS_KEYS.of(e)?.again === false) room.key(key, e, last);
+  });
   life.on(window, "keyup", (e) => {
-    keys.delete(e.key.toLowerCase());
+    keys.delete(placeOf(e));
     steer();
   });
   life.on(window, "blur", () => {
