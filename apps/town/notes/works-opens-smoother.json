@@ -1,0 +1,9 @@
+{
+  "id": "works-opens-smoother",
+  "at": "2026-12-14T15:47Z",
+  "title": "the map stopped tripping over its own shoelaces",
+  "lines": [
+    "opening the Works and switching to the map hitches a lot less now, mostly on phones.",
+    "the worst stalls on a phone dropped from about 375 ms to 125 ms in our tests."
+  ]
+}
