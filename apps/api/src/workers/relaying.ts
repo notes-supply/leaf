@@ -1,7 +1,7 @@
 // A Works yard laid on a home's land off the thread that serves (`world/relay.ts`, `world/take.ts`, `relayer-served.ts`):
 // the land made round what it built and the yard set on it, in a worker of its own, started for each yard and stopped
 // after it, one yard at a time, resting as it goes so that it keeps under half a core.
-import { Effect, Schema } from "effect";
+import { Effect, Layer, Schema } from "effect";
 import { Rpc, RpcClient, RpcGroup } from "effect/rpc";
 
 import { landWorkers } from "./land.ts";
@@ -134,7 +134,7 @@ export const laidInWorker = (laying: typeof Laying.Type) =>
     Effect.catchCause((cause) => Effect.as(Effect.logError("A yard's land was not made in its worker", cause), later)),
   );
 
-/** Time waiting for the land turn, starting, running and closing the worker, and the part
+/** Time waiting for the land turn, starting and running the worker, and the part
  * the worker itself spent reading the region and making the land. */
 export interface OutpostTime {
   readonly landMs: number;
@@ -148,13 +148,12 @@ export interface OutpostTime {
 export const outpostLandInWorker = (laying: typeof OutpostLaying.Type, measured?: (time: OutpostTime) => void) =>
   Effect.suspend(() => {
     const start = performance.now();
-    return Effect.scoped(
-      Effect.gen(function* () {
-        const client = yield* RpcClient.make(Relaying);
-        return yield* client.Outpost(laying);
-      }),
-    ).pipe(
-      Effect.provide(relayers()),
+    return Effect.gen(function* () {
+      // Build both in the land turn's scope so closing either cannot delay the purchase.
+      const context = yield* Layer.build(relayers());
+      const client = yield* RpcClient.make(Relaying).pipe(Effect.provideContext(context));
+      return yield* client.Outpost(laying);
+    }).pipe(
       landWorkers.run("outpost"),
       Effect.map((made) => {
         measured?.({ landMs: Math.round(performance.now() - start), landWorkerMs: Math.round(made.took) });

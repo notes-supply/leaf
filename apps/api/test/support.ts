@@ -120,7 +120,7 @@ export interface Fakes {
   /** Where Leaf reads world.json (`WorldFile`), for a test of a file that is not there. */
   readonly worldFile?: string;
   readonly dice?: SecureRandom.SecureRandom["Service"];
-  readonly log?: boolean;
+  readonly log?: boolean | ((line: LogLine) => void);
   readonly stepsBeforeYield?: number;
   readonly liveMeter?: (times: TickTimes) => void;
   readonly meter?: (times: JobTimes) => void;
@@ -184,6 +184,8 @@ export function testLeaf(clock: TestClock, fetcher: Fetcher, config: Partial<Set
       Layer.tap((built) => EffectTestClock.setTime(clock.now).pipe(Effect.provideContext(built))),
     ),
   );
+  const record: ((line: LogLine) => void) | undefined =
+    typeof fakes.log === "function" ? fakes.log : fakes.logged?.push.bind(fakes.logged);
   const outside = Layer.mergeAll(
     Layer.succeed(AppConfig)(configured),
     fakes.mojang === undefined ? Mojang.layer.pipe(Layer.provideMerge(network)) : Layer.succeed(Mojang)(fakes.mojang),
@@ -195,13 +197,9 @@ export function testLeaf(clock: TestClock, fetcher: Fetcher, config: Partial<Set
     Layer.succeed(KeptLive)(fakes.keptLive ?? null),
     BunServices.layer,
     fakes.dice === undefined ? SecureRandom.layerWebCrypto : Layer.succeed(SecureRandom.SecureRandom)(fakes.dice),
-    fakes.log === true || fakes.logged !== undefined
+    fakes.log === true || record
       ? Layer.mergeAll(
-          Logger.layer(
-            fakes.logged === undefined
-              ? [Logger.consoleJson]
-              : [Logger.map(Logger.formatStructured, (line) => void fakes.logged?.push(line))],
-          ),
+          Logger.layer(record ? [Logger.map(Logger.formatStructured, record)] : [Logger.consoleJson]),
           Layer.succeed(References.MinimumLogLevel)(fakes.logLevel ?? "Warn"),
         )
       : Layer.succeed(References.MinimumLogLevel)("None"),

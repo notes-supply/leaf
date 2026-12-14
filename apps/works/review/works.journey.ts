@@ -2345,7 +2345,19 @@ const visits = {
   },
   tenth: (j: Journey) =>
     j.rows([
-      ["Take a tenth outpost at the flat price", () => find(j, F.OUTPOST_FLAT - 1)],
+      [
+        "Take a tenth outpost at the flat price even if the reply is lost",
+        async () => {
+          const coins =
+            'Number(document.querySelector("#purse .k-cur:not(.leaf) span")?.textContent.replaceAll(",", ""))';
+          const before = Number(await j.read(coins));
+          const price = F.outpostPrice(F.OUTPOST_FLAT - 1);
+          if (!(before >= price)) throw Error("The tenth gate is out of reach");
+          await find(j, F.OUTPOST_FLAT - 1);
+          await j.until("the price paid", `${coins} === ${before - price}`);
+          if ((await j.read("win.gateRequests")) !== 1) throw Error("The page repeated the purchase");
+        },
+      ],
       ["Build at the tenth gate", () => switchYard(j, "Build here")],
     ]),
   outposts: (j: Journey) =>
@@ -2506,7 +2518,10 @@ if (import.meta.main) {
         const taking = args[0] === "/v1/game/world/outposts" && args[1]?.method === "POST";
         const sent = taking && performance.now();
         const response = request(...args);
-        if (taking) window.gateAnswer = response.then(r => r.status, () => 0);
+        if (taking) {
+          window.gateRequests = (window.gateRequests ?? 0) + 1;
+          window.gateAnswer = response.then(r => r.status, () => 0);
+        }
         const reply = await response;
         const path = new URL(reply.url).pathname;
         if (taking && reply.ok) {
@@ -2527,6 +2542,8 @@ if (import.meta.main) {
           }
           let frame = requestAnimationFrame(paint);
           observer.observe(document.body, { childList: true, subtree: true });
+          // The visit still requires a real 200. Only the page loses this reply.
+          if (${part === "tenth"}) throw new TypeError("Lost Take reply");
         }
         if (path.startsWith("/land/")) await new Promise(done => setTimeout(done, 350));
         return reply;

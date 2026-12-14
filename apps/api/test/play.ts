@@ -25,6 +25,7 @@ import { Companies } from "../src/world/companies.ts";
 import type { TownOrders } from "../src/world/orders.ts";
 import { WorldRegions } from "../src/world/regions.ts";
 import { Rides } from "../src/world/rides.ts";
+import { journeyLog } from "./journey-log.ts";
 import { LiveClient } from "./live-client.ts";
 import { stageCritters } from "./stage-critters.ts";
 import { stageOrders } from "./stage-orders.ts";
@@ -354,6 +355,7 @@ for (const [index, member] of [...members, pebblefoot, ...crowd, ...away, ...atM
 const database = process.env.LEAF_JOURNEY_ROLL ? process.env.LEAF_JOURNEY_DB : undefined;
 const resume = database !== undefined && existsSync(database);
 const keptLive = database && KeptLive.defaultValue();
+const journal = process.env.LEAF_JOURNEY_SERVER_LOG ? journeyLog(process.env.LEAF_JOURNEY_SERVER_LOG) : null;
 const leaf = testLeaf(
   clock,
   judging,
@@ -372,7 +374,7 @@ const leaf = testLeaf(
   {
     mojang: mojang.service,
     ...(keptLive ? { keptLive } : {}),
-    log: printLog,
+    log: journal?.record ?? printLog,
     ...(steady === undefined ? {} : { dice: steadyDice(steady) }),
   },
 );
@@ -885,6 +887,7 @@ if (preview) {
 const served = await leaf.serve(
   port,
   Layer.mergeAll(
+    journal?.requests ?? Layer.empty,
     signingRoute("/sign-in"),
     signingRoute("/sign-out"),
     stagingRoute("raid", stageTheRaid),
