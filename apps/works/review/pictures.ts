@@ -284,6 +284,7 @@ const scenes: Record<string, Scene> = {
   clerk: { ...research, visible: "[data-research=clerk], .study-ready" },
   "research-route": { ...research, visible: "[data-research=launchpad], .study-ready" },
   "research-road": { ...research, visible: "[data-research=launchpad], .study-ready" },
+  "research-end": { ...research, visible: "[data-research=hullplates], .study-ready" },
 };
 
 const repo = resolve(import.meta.dir, "../../..");
@@ -385,17 +386,19 @@ async function prepare(base: string, fixture: Scene["stage"] = "mid"): Promise<{
   const gates = fixture === "free" || fixture === "holding";
   const tierEight = name === "clerk" || route || name === "projects";
   const yard =
-    tierEight || name === "room" || name === "next-study" || scene?.piece || scene === landing
-      ? F.create({ tier: scene?.piece === "launchpad" ? 9 : tierEight ? 8 : 5, seed: 3 })
-      : fixture === "depot"
-        ? depotYard()
-        : fixture === "bench"
-          ? blockedBench()
-          : fixture === "input"
-            ? sideFeed()
-            : gates
-              ? F.create({ tier: name === "outpost-tier" ? 6 : 7, seed: 3 })
-              : staged(fixture === "orders" ? "study" : fixture);
+    name === "research-end"
+      ? F.create({ tier: 10, seed: 3 })
+      : tierEight || name === "room" || name === "next-study" || scene?.piece || scene === landing
+        ? F.create({ tier: scene?.piece === "launchpad" ? 9 : tierEight ? 8 : 5, seed: 3 })
+        : fixture === "depot"
+          ? depotYard()
+          : fixture === "bench"
+            ? blockedBench()
+            : fixture === "input"
+              ? sideFeed()
+              : gates
+                ? F.create({ tier: name === "outpost-tier" ? 6 : 7, seed: 3 })
+                : staged(fixture === "orders" ? "study" : fixture);
   if (name === "room") {
     for (const p of yard.land.plots) if (p.ring === 1) yard.plots.push(p.plot);
   }
@@ -434,9 +437,9 @@ async function prepare(base: string, fixture: Scene["stage"] = "mid"): Promise<{
     must(yard, { do: "take", node: "boiler" });
     must(yard, { do: "queue", node: "signs" });
   }
-  if (name === "clerk" || route) {
+  if (name === "clerk" || route || name === "research-end") {
     must(yard, { do: "build", kind: "study", ...near(-4, -3), dir: 0 });
-    must(yard, { do: "study", research: "cells" });
+    must(yard, { do: "study", research: name === "research-end" ? "hullplates" : "cells" });
   }
   if (name === "next-study") {
     must(yard, { do: "build", kind: "study", ...near(-4, -3), dir: 0 });
@@ -628,7 +631,13 @@ function steps(view: Scene, at: number, focus = ""): Step[] {
     view.stage === "holding" ||
     (view.stage === "orders" && !rideToSaltby);
   return widths.flatMap(([w, h, r], i) => [
-    (name === "recipe" || name === "research" || name === "clerk" || route || view.piece === "launchpad") && w < 660
+    (name === "recipe" ||
+      name === "research" ||
+      name === "research-end" ||
+      name === "clerk" ||
+      route ||
+      view.piece === "launchpad") &&
+    w < 660
       ? ["phone", w, h]
       : ["size", w, h, r],
     until(`innerWidth === ${w} && innerHeight === ${h} && devicePixelRatio === ${r}`, "Wrong viewport"),
@@ -703,6 +712,12 @@ function steps(view: Scene, at: number, focus = ""): Step[] {
             return true;
           })()`,
           ],
+          ["wait", 300],
+        ]
+      : []),
+    ...(name === "research-end"
+      ? [
+          ["eval", `(document.querySelector(".study-scale[aria-label='Zoom out']")?.click(), true)`],
           ["wait", 300],
         ]
       : []),

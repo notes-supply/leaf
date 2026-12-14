@@ -355,6 +355,7 @@ body:has(> #panel[data-panel="research"]:not([hidden])):has(> .k-info.pinned)::a
     min-height: calc(var(--u) * 20);
   }
   .study-tools .k-select {
+    font: var(--f-ui);
     padding-left: var(--k-row-gap);
   }
   .study-line {
@@ -545,6 +546,7 @@ body:has(> #panel[data-panel="research"]:not([hidden])):has(> .k-info.pinned)::a
   display: grid;
   grid-template: minmax(0, 1fr) / minmax(0, 1fr);
   place-items: center;
+  overflow: hidden;
   transform: translate(-50%, -50%);
   z-index: 2;
   cursor: pointer;
