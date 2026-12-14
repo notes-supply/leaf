@@ -418,3 +418,274 @@ body:has(> #panel[data-panel="research"]:not([hidden])):has(> .k-info.pinned)::a
     height: calc(var(--u) * 17);
   }
 }
+
+/* The whole road, as far as this yard has reached. The heading and the
+   graph share column widths, so a commission always leads into the next tier. */
+.study-work.overview {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr) auto;
+  gap: var(--k-row-gap);
+}
+.study-road {
+  display: grid;
+  min-height: 0;
+  grid-template-rows: auto minmax(0, 1fr);
+  background: var(--k-deep);
+  overscroll-behavior: contain;
+}
+.road-bands,
+.road-tier,
+.road-number,
+.road-place,
+.road-reward {
+  display: flex;
+  align-items: center;
+  gap: var(--k-row-gap);
+}
+.road-bands {
+  align-items: stretch;
+  gap: 0;
+}
+.road-tier {
+  min-width: 0;
+  flex: none;
+  flex-direction: column;
+  position: relative;
+  padding: var(--k-inline-gap) var(--k-label-gap);
+  color: var(--k-dim);
+  font: var(--f-small);
+  background: var(--k-plum);
+  cursor: pointer;
+  border: none;
+  box-shadow:
+    inset var(--u) 0 0 var(--k-deep),
+    inset 0 calc(-1 * var(--u)) var(--k-edge);
+}
+.road-tier[aria-pressed="true"] {
+  box-shadow: inset 0 0 0 var(--u) var(--k-brass);
+  color: var(--k-gold-lt);
+}
+.road-tier:hover,
+.road-step:hover {
+  background: var(--k-edge);
+}
+.road-place {
+  flex-direction: column;
+  text-wrap: balance;
+  text-decoration: underline dotted var(--k-violet);
+  text-underline-offset: var(--u);
+}
+.road-number {
+  color: var(--k-cream);
+  white-space: nowrap;
+}
+.road-number .k-i {
+  color: var(--k-leaf);
+}
+.here .road-number,
+.road-here,
+.here .road-number .k-i {
+  color: var(--k-gold-lt);
+}
+.road-count {
+  color: var(--k-dim);
+  white-space: nowrap;
+}
+.road-tier:not(.here) .road-count {
+  margin-top: auto;
+}
+.road-graph {
+  min-width: 0;
+  min-height: 0;
+  position: relative;
+  container-type: size;
+}
+.road-band {
+  position: absolute;
+  height: 100%;
+  box-shadow: inset var(--u) 0 0 var(--k-plum);
+}
+.road-band:nth-child(odd) {
+  background: var(--k-plum);
+  opacity: 0.48;
+}
+.road-graph > svg {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  width: 100%;
+  height: 100%;
+}
+.study-road svg {
+  pointer-events: none;
+}
+.study-road path {
+  vector-effect: non-scaling-stroke;
+  fill: none;
+  stroke: var(--k-violet);
+  stroke-width: var(--u);
+}
+.study-road .distant {
+  stroke: none;
+}
+.study-road path.toward {
+  stroke: var(--k-gold);
+}
+.study-road path.next {
+  stroke: var(--k-blue);
+}
+.road-step {
+  --diameter: min(calc(var(--u) * 22), var(--road-across), var(--road-down));
+  width: var(--diameter);
+  height: var(--diameter);
+  box-sizing: border-box;
+  position: absolute;
+  display: grid;
+  place-items: center;
+  transform: translate(-50%, -50%);
+  z-index: 2;
+  cursor: pointer;
+  padding: 0;
+  border: var(--u) solid var(--k-violet);
+  background: var(--k-mid);
+  color: var(--k-cream);
+}
+.road-step > * {
+  max-width: 100%;
+  max-height: 100%;
+  min-width: 0;
+  min-height: 0;
+  object-fit: contain;
+}
+.road-step.known {
+  border-color: var(--k-tier-2);
+}
+.road-step.waiting {
+  border-color: var(--k-edge);
+  background: var(--k-plum);
+}
+.road-step.along {
+  border-color: var(--k-brass);
+}
+.road-step.current::before,
+.road-step.queued::before,
+.road-step.known::before {
+  content: "";
+  position: absolute;
+  top: calc(-1 * var(--u));
+  right: calc(-1 * var(--u));
+  width: calc(2 * var(--u));
+  height: calc(2 * var(--u));
+  background: var(--k-tier-2);
+}
+.road-step.current::before,
+.road-step.queued::before {
+  background: var(--k-blue);
+  box-shadow: 0 0 0 var(--u) var(--k-ink);
+}
+.road-step[aria-pressed="true"] {
+  box-shadow: 0 0 0 var(--u) var(--k-gold);
+  border-color: var(--k-gold);
+  background: var(--k-bark);
+}
+.overview .study-detail.goal {
+  flex-direction: row;
+  align-items: center;
+  min-height: calc(var(--u) * 23);
+  padding-inline: var(--k-row-gap);
+}
+.road-zoom {
+  margin-left: auto;
+  white-space: nowrap;
+}
+.road-reward {
+  margin-left: var(--k-gutter);
+}
+.study-road.folded {
+  display: block;
+}
+.folded .road-bands {
+  flex-direction: column;
+  height: 100%;
+}
+.folded .road-tier {
+  flex: 1 0 44px;
+  min-height: 44px;
+  flex-direction: row;
+  padding: 0 var(--k-inline-gap);
+  gap: var(--k-inline-gap);
+  text-align: left;
+}
+.folded .road-place {
+  gap: 0;
+  align-items: start;
+  font: var(--f-ui);
+  line-height: 1;
+  flex: 1;
+}
+.folded .road-number {
+  font: var(--f-ui);
+  min-width: calc(var(--u) * 23);
+}
+.folded .road-number .k-i {
+  position: relative;
+  z-index: 1;
+  background-color: var(--k-plum);
+}
+.folded .road-tier:not(:last-child)::after {
+  content: "";
+  position: absolute;
+  z-index: 1;
+  left: calc(var(--u) * 9);
+  top: calc(50% + 6 * var(--u));
+  height: calc(100% - 12 * var(--u));
+  width: var(--u);
+  background: var(--k-tier-2);
+}
+.folded .road-number span {
+  display: none;
+}
+.folded .road-count {
+  margin-top: 0;
+}
+.folded .road-tier:not(.here) .road-count {
+  margin-top: 0;
+}
+.folded .road-tier > svg {
+  width: 24%;
+  height: 78%;
+  max-height: calc(var(--u) * 24);
+}
+.folded path {
+  stroke-width: 1;
+}
+.folded .road-dot {
+  stroke-linecap: square;
+  stroke-width: 3;
+  stroke: var(--k-dim);
+}
+.folded .road-dot.known {
+  stroke: var(--k-tier-2);
+}
+.folded .road-dot.along {
+  stroke: var(--k-brass);
+}
+.folded .road-dot[aria-pressed="true"] {
+  stroke: var(--k-gold);
+  stroke-width: 5;
+}
+@media (min-width: 1031px) and (max-width: 1799px) {
+  .road-place {
+    font: var(--f-ui);
+    line-height: 1;
+  }
+}
+@media (max-width: 1030px), (max-height: 500px) {
+  .road-reward,
+  .overview .study-detail .k-chip {
+    display: none;
+  }
+  .overview .study-detail > .k-thing {
+    font: var(--f-ui);
+  }
+}

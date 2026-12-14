@@ -282,6 +282,7 @@ const scenes: Record<string, Scene> = {
   },
   clerk: { ...research, visible: "[data-research=clerk], .study-ready" },
   "research-route": { ...research, visible: "[data-research=launchpad], .study-ready" },
+  "research-road": { ...research, visible: "[data-research=launchpad], .study-ready" },
 };
 
 const repo = resolve(import.meta.dir, "../../..");
@@ -291,6 +292,7 @@ if (name === "--list") {
   process.exit(0);
 }
 const rideToSaltby = name === "keeper" || name === "kites";
+const route = name === "research-route" || name === "research-road";
 const scene = scenes[name];
 if (!Object.hasOwn(scenes, name) || !scene) throw new Error("Unknown view");
 const site = join(tree, "public");
@@ -380,7 +382,7 @@ async function prepare(base: string, fixture: Scene["stage"] = "mid"): Promise<{
   if (fixture === "first") return { at: 0 };
   const world = readWorld(await Bun.file(join(tree, "packages/world/data/world.json")).text());
   const gates = fixture === "free" || fixture === "holding";
-  const tierEight = name === "clerk" || name === "research-route" || name === "projects";
+  const tierEight = name === "clerk" || route || name === "projects";
   const yard =
     tierEight || name === "room" || name === "next-study" || scene?.piece || scene === landing
       ? F.create({ tier: scene?.piece === "launchpad" ? 9 : tierEight ? 8 : 5, seed: 3 })
@@ -431,7 +433,7 @@ async function prepare(base: string, fixture: Scene["stage"] = "mid"): Promise<{
     must(yard, { do: "take", node: "boiler" });
     must(yard, { do: "queue", node: "signs" });
   }
-  if (name === "clerk" || name === "research-route") {
+  if (name === "clerk" || route) {
     must(yard, { do: "build", kind: "study", ...near(-4, -3), dir: 0 });
     must(yard, { do: "study", research: "cells" });
   }
@@ -619,12 +621,7 @@ function steps(view: Scene, at: number, focus = ""): Step[] {
     view.stage === "holding" ||
     (view.stage === "orders" && !rideToSaltby);
   return widths.flatMap(([w, h, r], i) => [
-    (name === "recipe" ||
-      name === "research" ||
-      name === "clerk" ||
-      name === "research-route" ||
-      view.piece === "launchpad") &&
-    w < 660
+    (name === "recipe" || name === "research" || name === "clerk" || route || view.piece === "launchpad") && w < 660
       ? ["phone", w, h]
       : ["size", w, h, r],
     until(`innerWidth === ${w} && innerHeight === ${h} && devicePixelRatio === ${r}`, "Wrong viewport"),
@@ -671,11 +668,12 @@ function steps(view: Scene, at: number, focus = ""): Step[] {
     ...(name === "notices"
       ? [until('document.querySelector("#banner:not([hidden]),[data-book=notices][data-n]")', "No Outposts notice")]
       : []),
-    ...(name === "clerk" || name === "research-route" || name === "projects"
+    ...(name === "clerk" || route || name === "projects"
       ? [
           [
             "eval",
             `(() => {
+            document.querySelector(".study-scale[aria-label='Zoom in']")?.click();
             const pick = document.querySelector(".study-ready, .goal-index select, .study-index select");
             if (!pick) return true;
             const projects = ${name === "projects"};
@@ -701,7 +699,7 @@ function steps(view: Scene, at: number, focus = ""): Step[] {
           ["wait", 300],
         ]
       : []),
-    ...(name === "research-route"
+    ...(route
       ? [
           [
             "eval",
@@ -713,6 +711,7 @@ function steps(view: Scene, at: number, focus = ""): Step[] {
               }
               find.value = "launch pad";
               find.dispatchEvent(new Event("input"));
+              if (${name === "research-road"}) document.querySelector(".study-scale")?.click();
               return true;
             })()`,
           ],

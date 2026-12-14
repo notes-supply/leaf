@@ -2,9 +2,39 @@ import { expect, test } from "bun:test";
 
 import { ALL_GOALS, type Goal, goal, GOALS, isNode, TIERS } from "@sequoia-leaf/factory";
 
-import { branches, routeTo } from "./branches.ts";
+import { branches, roadTo, routeTo } from "./branches.ts";
 
 const studies = ALL_GOALS.filter((g) => !isNode(g));
+
+test("the road reaches the launch through the four lessons and each commission, leaving side branches optional", () => {
+  const stages = roadTo(8, studies);
+  const tree = stages.flatMap((s) => s.steps);
+  const way = routeTo(tree, goal("launchpad"));
+  for (const g of ALL_GOALS) {
+    const info = GOALS[g];
+    if (!info) continue;
+    if (info.tier < 8 && (info.kind === "commission" || info.kind === "lesson")) expect(way.has(g)).toBe(true);
+    if (info.tier > 8) expect(tree.some((s) => s.goal === g)).toBe(false);
+  }
+  for (const needed of ["charging", "cells", "hulls", "rocketfuel", "cracker"])
+    expect(way.has(goal(needed))).toBe(true);
+  for (const side of ["clerk", "orreryplans", "launch", "testfiring"]) expect(way.has(goal(side))).toBe(false);
+});
+
+test("every stop on the whole road can be inspected with its parents in a tier", () => {
+  const listed = studies.filter((g) => g !== goal("longreach") && g !== goal("longerreach"));
+  const stages = roadTo(TIERS.length - 1, listed);
+  const all = stages.flatMap((s) => s.steps).map((s) => s.goal);
+  expect(new Set(all).size).toBe(all.length);
+  expect(all).not.toContain(goal("longreach"));
+  for (const stage of stages) {
+    const local = branches(stage.tier, listed);
+    for (const step of stage.steps) {
+      expect(local.some((s) => s.goal === step.goal)).toBe(true);
+      for (const p of step.parents) expect(all).toContain(p);
+    }
+  }
+});
 
 test("each study has one place on its tier, every path goes forward and misses the other studies", () => {
   for (const tier of TIERS.keys()) {

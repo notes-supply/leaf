@@ -18,7 +18,7 @@ const SVG = "http://www.w3.org/2000/svg";
 export const titleOf = (g: Goal): string => GOALS[g]?.title ?? "";
 
 /** The little stamp stays legible when the names are small, and never relies on colour alone. */
-function seal(g: Goal): { mark: Node; status: string; tone: string } {
+export function seal(g: Goal): { mark: Node; status: string; tone: string } {
   const { open, line, hand } = S.world;
   const n = line.indexOf(g);
   if (open.done[g] === 1) return { mark: icon("check"), status: isNode(g) ? "Done" : "Known", tone: "known" };
@@ -38,7 +38,9 @@ function stamp(g: Goal, choose: (g: Goal) => void, tier: number): HTMLButtonElem
   const where = isNode(g)
     ? info?.kind === "commission"
       ? "Commission"
-      : "Project"
+      : info?.kind === "lesson"
+        ? "Lesson"
+        : "Project"
     : info?.tier === tier
       ? ""
       : `Tier ${info?.tier}`;

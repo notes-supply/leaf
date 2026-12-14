@@ -1,4 +1,4 @@
-/** The study map of one tier. Keep the actual prerequisites, including projects and
+/** The study map. Keep the actual prerequisites, including projects and
  * the earlier studies where a branch comes in from another tier. */
 import { ALL_GOALS, type Goal, GOALS, isNode } from "@sequoia-leaf/factory";
 
@@ -25,9 +25,19 @@ function familyOf(tier: number, studies: readonly Goal[]): Map<Goal, Goal[]> {
     for (const p of parents) add(p);
   };
   for (const g of studies) if (GOALS[g]?.tier === tier) add(g);
+  const early = !found.size;
+  for (const g of studies) {
+    for (const p of GOALS[g]?.needs ?? []) if (isNode(p) && GOALS[p]?.tier === tier) add(p);
+  }
+  let lesson: Goal | undefined;
   for (const g of ALL_GOALS) {
     const info = GOALS[g];
-    if (info?.tier === tier && info.kind === "commission" && info.needs.length) add(g);
+    if (info?.tier !== tier || !isNode(g)) continue;
+    if (early || info.kind === "commission") add(g);
+    if (info.kind === "lesson") {
+      if (lesson !== undefined) found.get(g)?.push(lesson);
+      lesson = g;
+    }
   }
   return found;
 }
@@ -128,4 +138,53 @@ export function routeTo(tree: readonly Branch[], goal: Goal): ReadonlySet<Goal> 
   };
   add(goal);
   return route;
+}
+
+export interface Stage {
+  readonly tier: number;
+  readonly width: number;
+  readonly steps: readonly Branch[];
+}
+
+/** At a distance each tier gets one band. A root needs the preceding commission,
+ * or the last lesson. A side branch never becomes a requirement of the next tier.
+ * Put the route to each commission in the middle and its side branches above and below. */
+export function roadTo(tier: number, studies: readonly Goal[]): Stage[] {
+  const road: Stage[] = [];
+  let gate: Goal | undefined;
+  for (let t = 0; t <= tier; t++) {
+    const family = direct(familyOf(t, studies));
+    const here = [...family.keys()].filter((g) => GOALS[g]?.tier === t);
+    const last = here.findLast((g) => GOALS[g]?.kind === "commission" || GOALS[g]?.kind === "lesson");
+    const local = (g: Goal) => (family.get(g) ?? []).filter((p) => GOALS[p]?.tier === t);
+    const depth = (g: Goal): number => Math.max(0, ...local(g).map((p) => 1 + depth(p)));
+    const width = Math.max(2, 1 + Math.max(...here.map(depth)));
+    const steps: Branch[] = [];
+    const main = new Set<Goal>();
+    const trace = (g: Goal): void => {
+      if (main.has(g)) return;
+      main.add(g);
+      for (const p of local(g)) trace(p);
+    };
+    if (last !== undefined) trace(last);
+    for (let column = 0; column < width; column++) {
+      const inColumn = here.filter((g) => (g === last ? width - 1 : depth(g)) === column);
+      const middle = inColumn.filter((g) => main.has(g));
+      const sides = inColumn.filter((g) => !main.has(g));
+      // Centre short forks too, even when they have no commission to lead to.
+      const above = Math.ceil(sides.length / 2);
+      const order = [...sides.slice(0, above), ...middle, ...sides.slice(above)];
+      const centre = middle.length ? above + (middle.length - 1) / 2 : (sides.length - 1) / 2;
+      const through = last !== undefined && !local(last).length && column < width - 1;
+      for (const [i, goal] of order.entries()) {
+        const parents = family.get(goal) ?? [];
+        if (!local(goal).length && gate !== undefined) parents.push(gate);
+        const row = through ? i - above + (i >= above ? 1 : 0) : i - centre;
+        steps.push({ goal, column, row, parents });
+      }
+    }
+    road.push({ tier: t, width, steps });
+    gate = last;
+  }
+  return road;
 }
