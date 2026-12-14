@@ -1,4 +1,4 @@
-/** The spring spans one tile as built. Each extra tile costs four more ticks
+/** An Arm starts one tile back and drops two ahead. Each extra tile costs four ticks
  * at grade I. All three grades and their clocks work in whole half-ticks. */
 import type { Item } from "../tables.ts";
 import type { Yard } from "../yard.ts";
@@ -6,6 +6,8 @@ import type { Yard } from "../yard.ts";
 export const HOP_REACHES = [1, 2, 3] as const;
 export type HopReach = (typeof HOP_REACHES)[number];
 export interface Hop {
+  /** Tiles behind the base. Reach counts tiles skipped ahead, as in existing plans. */
+  readonly pickup?: HopReach;
   readonly reach?: HopReach;
   /** Leave a choice alone if absent. Null clears it. */
   readonly item?: Item | null;
@@ -13,22 +15,52 @@ export interface Hop {
 
 export const isHopReach = (v: unknown): v is HopReach => v === 1 || v === 2 || v === 3;
 
-/** The spring has no side inputs. Keep its extra tiles in those bits of the ways byte. */
+/** The Arm has no ways. In its ways byte, ins holds the extra tiles ahead, shut the extra tiles behind. */
 export const reachForHop = (extra: number | undefined): HopReach => (extra === 2 ? 3 : extra === 1 ? 2 : 1);
 export const hopReach = (y: Pick<Yard, "ins">, i: number): HopReach => reachForHop(y.ins[i]);
-export const hopWork = (reach: HopReach): number => 8 * (reach + 1);
+export const hopPickup = (y: Pick<Yard, "shut">, i: number): HopReach => reachForHop(y.shut[i]);
+export const hopWork = (reach: HopReach, pickup: HopReach = 1): number => 8 * (reach + pickup);
+
+/** A change of pickup applies to the next item. If the fingers already hold
+ * something, the two spare bits in the ways byte remember where it came from. */
+export function flightPickup(y: Yard, i: number): HopReach {
+  const started = y.first[i];
+  return isHopReach(started) ? started : hopPickup(y, i);
+}
+
+export function pickupTo(y: Yard, i: number, r: number, extra: number, none: number): void {
+  if (y.holders.also[r] !== none) {
+    const started = flightPickup(y, i);
+    y.first[i] = started === extra + 1 ? 0 : started;
+  }
+  y.shut[i] = extra;
+}
+
+/** Rewiring resolves the tile and the cycle once, including for a short Arm.
+ * The low six bits hold up to 48 half-ticks. A passing belt can also be
+ * picked from at rest. Aimed outlets keep their own rules for handing on. */
+export const PASSING = 64;
+export const ARM_WORK = 63;
+export const SOURCE_SHIFT = 7;
+
+export function armSetting(y: Yard, i: number, from: number, passing: boolean): number {
+  return (from << SOURCE_SHIFT) | (passing ? PASSING : 0) | hopWork(hopReach(y, i), flightPickup(y, i));
+}
 
 /** A change of landing, including Undo, keeps the cargo and the distance earned.
- * Even a hop waiting on a blocked landing must cover any extra distance. */
-export function retarget(h: Yard["holders"], r: number, from: HopReach, to: HopReach, none: number): void {
+ * Even a load waiting on a blocked landing must cover any extra distance. */
+export function retarget(y: Yard, i: number, r: number, to: HopReach, none: number): void {
+  const h = y.holders;
+  const from = hopReach(y, i);
+  const pickup = flightPickup(y, i);
   if (h.out[r] !== none && to > from) {
     h.also[r] = h.out[r] ?? none;
     h.out[r] = none;
-    h.work[r] = (h.work[r] ?? 0) + hopWork(from);
+    h.work[r] = (h.work[r] ?? 0) + hopWork(from, pickup);
   }
-  if (h.also[r] !== none && (h.work[r] ?? 0) >= hopWork(to)) {
+  if (h.also[r] !== none && (h.work[r] ?? 0) >= hopWork(to, pickup)) {
     h.out[r] = h.also[r] ?? none;
     h.also[r] = none;
-    h.work[r] = 0;
+    h.work[r] = y.first[i] = 0;
   }
 }

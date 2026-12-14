@@ -123,15 +123,16 @@ function barAlong(): DOMRect | null {
 /** Where the cat's feet go, in CSS pixels: on its bar's top edge, a little in from its left end; or the bottom-left corner. */
 function spot(): { x: number; y: number } {
   const u = unit();
-  const bar = barUnder();
+  // A wide Arm can leave its card flush against the left edge. Keep
+  // the whole yard bar available to Fika, including its free end.
+  const card = cat.card;
+  const arm = card?.matches(".pinned:not(.sheet):has(.arm-reach)");
+  const bar = arm ? barAlong() : barUnder();
   if (bar !== null) {
-    // When the Arm's card is on the left, its item buttons would sit behind
-    // Never mind. Give Fika and her whole answer the free end of the bar.
-    const card = cat.card;
     const left = bar.left + u * 6;
     const right = bar.right - u * (CAT_W + 18); // Leave room for her first question mark.
     const width = 180 * u; // #catsay
-    const box = card?.matches(".pinned:not(.sheet):has(.arm-reach)") ? card.getBoundingClientRect() : null;
+    const box = arm && card ? card.getBoundingClientRect() : null;
     const across = box && box.left < left + width && box.right <= Math.min(right, window.innerWidth - width - 8);
     return { x: Math.round(across ? right : left), y: Math.round(bar.top + u * 2) };
   }

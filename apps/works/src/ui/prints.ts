@@ -40,6 +40,7 @@ import {
   held,
   highest,
   holderOf,
+  hopPickup,
   hopReach,
   HOUSE,
   isBare,
@@ -58,6 +59,7 @@ import {
   type Kind,
   kindsMaking,
   landPriceLine,
+  LEAPFROG,
   LEFT,
   LINE,
   lineUpRefusal,
@@ -117,7 +119,7 @@ import { onRoadTo, stillAsked } from "../outposts/clearing-way.ts";
 import { clerkGoal, mayLineUp, mayQueue, placeOf, queueView } from "../queue.ts";
 import { isSeam, seamAt } from "../seams.ts";
 import { hasShares, sharesOpenedBy, sharesView } from "../shares/shares.ts";
-import { draws, S } from "../state.ts";
+import { draws, pickupInHand, reachInHand, S } from "../state.ts";
 import { dirAt } from "../tiles.ts";
 import { usable } from "../tools.ts";
 import { coins } from "../yard.ts";
@@ -372,7 +374,7 @@ function standingPrint(i: number, k: Kind): StandingPrint {
     ...madeNow(rate),
     numbers: saysNumbers(w) ? numbersOf(w, i) : [],
     set,
-    ...(arm ? { reach: hopReach(w, i) } : {}),
+    ...(arm ? { pickup: hopPickup(w, i), reach: hopReach(w, i) } : {}),
     sorts: can ? ALL_ITEMS.filter((t) => can.has(t) || (w.depot[t] ?? 0) > 0 || set === t) : [],
     straight: dirAt(w, i),
     branch: sortSide(w, i),
@@ -660,7 +662,15 @@ const FLAGGED = [
 function machineOf(id: string): MachinePrint | null {
   const [k = "", grade = "1", span = "0"] = id.split(".");
   const kind = numberIn(k);
-  return isKind(kind) ? machinePrint(kind, Math.max(1, numberIn(grade)), Math.max(0, numberIn(span))) : null;
+  if (!isKind(kind)) return null;
+  const g = Math.max(1, numberIn(grade));
+  if (kind === LEAPFROG && S.tool === kind) {
+    return {
+      ...machinePrint(kind, g, 0, S.clock ? S.clock.n / S.clock.d : 1),
+      arm: { pickup: pickupInHand(), reach: reachInHand(), dir: S.dir },
+    };
+  }
+  return machinePrint(kind, g, Math.max(0, numberIn(span)));
 }
 
 /** The unlock a `perk:` reference names, as the rules make it. */

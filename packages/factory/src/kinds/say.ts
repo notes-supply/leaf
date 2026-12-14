@@ -9,7 +9,7 @@ import { num } from "@sequoia-leaf/core";
 import type { Item, Recipe } from "../tables.ts";
 import type { Yard } from "../yard.ts";
 import { crateHolds } from "./cratesize.ts";
-import { hopReach, hopWork } from "./hop.ts";
+import { hopPickup, hopReach, hopWork } from "./hop.ts";
 import type { Words } from "./kind.ts";
 import type { Kit } from "./kit.ts";
 import { direction } from "./ports.ts";
@@ -84,15 +84,16 @@ export function slow(k: Kit, y: Yard): string {
  * sends `n` (a way for one thing only sends that thing).
  */
 function sendings(k: Kit, y: Yard, i: number, n: Item, also: boolean): { from: number; to: number }[] {
+  const outlet = (from: number, to: number) => ({ from, to: k.receiver(y, from, to, n) });
   const outs = k.outsOf(y, i);
   if (outs.length > 0)
     return outs.flatMap((o, p) =>
-      o.also === also && k.sendsThing(o, n) ? [{ from: i + o.dx + o.dy * y.land.w, to: k.portTo(y, i, p) }] : [],
+      o.also === also && k.sendsThing(o, n) ? [outlet(i + o.dx + o.dy * y.land.w, k.portTo(y, i, p))] : [],
     );
   const ways = k.waysOf(y.kind[i] ?? k.NONE);
-  if (ways === 0) return [{ from: i, to: k.nextOf(y, i) }];
+  if (ways === 0) return [outlet(i, k.nextOf(y, i))];
   const sends = k.sendsOf(y, i, n);
-  return [0, 1, 2].filter((w) => w < ways && ((sends >> w) & 1) === 1).map((w) => ({ from: i, to: k.wayOut(y, i, w) }));
+  return [0, 1, 2].filter((w) => w < ways && ((sends >> w) & 1) === 1).map((w) => outlet(i, k.wayOut(y, i, w)));
 }
 
 /**
@@ -166,7 +167,7 @@ export function jammedAhead(k: Kit, y: Yard, i: number, n: Item, also = false): 
       const held = y.item[t] ?? k.NONE;
       if (!k.isItem(held) || (y.prog[t] ?? 0) < k.ACROSS || k.tunnelOf(y, t) >= 0) break;
       if (stuckAs(k, y, t, held) !== as("waiting")) return true;
-      t = k.nextOf(y, t);
+      t = k.receiver(y, t, k.nextOf(y, t), held);
     }
   }
   return false;
@@ -251,7 +252,8 @@ export function nowhere(k: Kit, y: Yard, i: number, n: Item, also = false, close
   // Read the actual outlet, including a sorter's side, a turned tunnel mouth or a machine port.
   const outs = sendings(k, y, i, n, also).filter(({ to }) => to >= 0);
   const target = outs.find(({ to }) => fullAndShut(k, y, to)) ?? outs.find(({ to }) => y.kind[to] !== k.NONE);
-  const side = ({ from, to }: { from: number; to: number }): string => direction(y.land.step.indexOf(to - from));
+  const side = ({ from, to }: { from: number; to: number }): string =>
+    direction(y.kind[to] === k.LEAPFROG && y.shut[to] ? (y.dir[to] ?? 0) : y.land.step.indexOf(to - from));
   if (target) {
     const { from, to } = target;
     const name = k.KIND_INFO[y.kind[to] ?? k.NONE]?.name ?? "";
@@ -330,7 +332,7 @@ function carriedAhead(k: Kit, y: Yard, i: number): number {
 function flatOut(k: Kit, y: Yard, i: number, kind: number, grade: number, recipe: Recipe | null): number {
   if (!k.isKind(kind)) return 0;
   if (kind === k.GATHERING) return k.gathersAt(y.land, i, grade);
-  if (kind === k.LEAPFROG) return (k.MINUTE * (k.PACE[grade] ?? 0)) / hopWork(hopReach(y, i));
+  if (kind === k.LEAPFROG) return (k.MINUTE * (k.PACE[grade] ?? 0)) / hopWork(hopReach(y, i), hopPickup(y, i));
   if ((k.WORK_OF[kind] ?? 0) > 0) return k.makes(kind, grade, null);
   if (k.MIX_OF[kind]) return k.mixPerMinute(kind, grade);
   if (k.GROW_OF[kind]) return k.growPerMinute(kind, grade);

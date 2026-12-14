@@ -94,14 +94,14 @@ if (!green) throw Error("No Green Field on the test map");
 const gate = `win.worksScreenAt(${green.x + green.w / 2},${green.y + green.h / 2})`;
 
 async function turnPiece(j: Journey, piece: "Belt" | "Splitter"): Promise<void> {
-  const size = Number(await j.read(scale));
-  const x = Math.round(960 - size * 3);
+  // The crossing's far feeder now occupies the third tile west.
+  const spot = await j.point('(({x,y})=>win.worksYardAt(x-4,y+3))(win.worksPieces("Depot")[0])');
   await j.press(piece);
-  await j.input("tap", x, 520);
+  await j.input("tap", spot.x, spot.y);
   await j.until("piece placed", button(`Undo: ${piece}`));
   await j.input("key", "Escape");
   await j.until("empty hand", button(piece, 'button[aria-pressed="false"]'));
-  await j.input("tap", x, 520);
+  await j.input("tap", spot.x, spot.y);
   // A paid piece also has its refund on the button.
   const remove =
     '[...document.querySelectorAll(".k-info.pinned button")].find(b => b.innerText.trim().startsWith("Remove"))';
@@ -134,9 +134,10 @@ async function beltHistory(j: Journey): Promise<void> {
 const sources = [
   [1, "ingot"],
   [-1, "deadfall"],
+  [-3, "gear"],
 ] as const;
 
-/** Two independent lines leave a gap between them. The third, to the mill, goes over one. */
+/** Only the distant belt carries gears. Only the near belt can feed the mill. */
 function crossing(y: F.Yard): void {
   const [x, z] = y.land.depot;
   function lay(dx: number, dy: number, k: F.Kind, dir: F.Dir): void {
@@ -148,16 +149,20 @@ function crossing(y: F.Yard): void {
     // The yard runs from staging, including browser startup and the walk through Town.
     F.setOpen(y, x + dx, z + 4, false);
     const r = F.holderOf(y, F.at(y, x + dx, z + 4));
-    for (let n = 0; n < 80; n++) F.put(y.holders, r, F.item(item));
+    // One gear. Once it arrives the Arm can move to the mill without
+    // carrying a second gear to a machine that cannot take it.
+    for (let n = 0; n < (item === "gear" ? 1 : 80); n++) F.put(y.holders, r, F.item(item));
     lay(dx, 3, F.BELT, 3);
-    lay(dx, 2, F.BELT, 3);
+    if (item !== "gear") lay(dx, 2, F.BELT, 3);
   }
+  lay(4, 3, F.CRATE, 3);
+  F.setOpen(y, x + 4, z + 3, false);
   lay(2, 3, F.MILL, 3);
   lay(2, 2, F.CRATE, 3);
   F.setOpen(y, x + 2, z + 2, false);
 }
 
-async function leapfrog(j: Journey): Promise<void> {
+async function armAcross(j: Journey): Promise<void> {
   // From the depot, as `crossing` builds: the page has the yard as Leaf laid it, whatever else stands in it.
   const tile = (dx: number, dy: number) =>
     j.point(`(({x,y})=>win.worksYardAt(x+${dx},y+${dy}))(win.worksPieces("Depot")[0])`);
@@ -175,6 +180,14 @@ async function leapfrog(j: Journey): Promise<void> {
     await close();
   }
   await j.press("Arm");
+  await j.press("Reach");
+  await j.until("the Arm in hand starts at 1 back and 2 ahead", `${chosenPickup(1)} && ${chosenReach(1)}`);
+  await j.press("3 tiles back", armPickup(3));
+  await j.until("pickup 3", chosenPickup(3));
+  await j.press("4 tiles ahead", armReach(3));
+  await j.until("the longest pair", `${chosenPickup(3)} && ${chosenReach(3)}`);
+  await j.picture("arm-in-hand");
+  await close();
   const at = await tile(0, 3);
   await j.input("move", at.x, at.y);
   await j.picture("leapfrog-aim");
@@ -183,16 +196,44 @@ async function leapfrog(j: Journey): Promise<void> {
   await j.input("key", "Escape");
   await j.until("empty hand", button("Arm", 'button[aria-pressed="false"]'));
 
-  // The mill has no other feed. Its first plank stays in the shut crate, even between hops.
-  const output = await tile(2, 2);
-  await j.input("tap", output.x, output.y);
-  await j.until("the mill's crate", button("Open it"));
-  await j.until("a plank from the mill", held(F.item("plank")));
-  await j.picture("leapfrog");
+  const receiver = await tile(4, 3);
+  await j.input("tap", receiver.x, receiver.y);
+  await j.until("a gear across both lines and the mill", held(F.item("gear")));
+  await j.picture("arm-delivered");
   await close();
 }
 
+async function leapfrog(j: Journey): Promise<void> {
+  const tile = (dx: number, dy: number) =>
+    j.point(`(({x,y})=>win.worksYardAt(x+${dx},y+${dy}))(win.worksPieces("Depot")[0])`);
+  const base = await tile(0, 3);
+  await j.input("tap", base.x, base.y);
+  await j.until("the placed Arm kept both ends", `${chosenPickup(3)} && ${chosenReach(3)}`);
+  await j.press("1 tile back", armPickup(1));
+  await j.until("short pickup", chosenPickup(1));
+  await j.input("key", "z");
+  await j.until("Undo restored the pickup", chosenPickup(3));
+  await j.press("1 tile back", armPickup(1));
+  await j.until("near feed", chosenPickup(1));
+  await j.press("2 tiles ahead", armReach(1));
+  await j.until("drop at the mill", chosenReach(1));
+  await j.input("key", "Escape");
+  // The mill has no other feed. Its first plank stays in the shut crate.
+  const output = await tile(2, 2);
+  await j.input("tap", output.x, output.y);
+  await j.until("the mill's crate", button("Open it"));
+  await j.until(
+    "a plank from the mill",
+    `document.querySelector('.k-info.pinned .k-info-rows [data-ref="${itemRef(F.item("plank"))}"]')`,
+  );
+  await j.picture("leapfrog");
+  await j.input("key", "Escape");
+  await j.until("card closed", '!document.querySelector(".k-info.pinned")');
+}
+
 const armSlot = (what: string) => button(what, ".k-info.pinned .k-info-pin");
+const armPickup = (n: number) => `document.querySelector('.k-info.pinned .arm-pickup button:nth-child(${n})')`;
+const chosenPickup = (n: number) => `${armPickup(n)}?.getAttribute("aria-checked")==="true"`;
 const armReach = (n: number) => `document.querySelector('.k-info.pinned .arm-reach button:nth-child(${n})')`;
 const chosenReach = (n: number) => `${armReach(n)}?.getAttribute("aria-checked")==="true"`;
 
@@ -204,9 +245,13 @@ async function armSettings(j: Journey): Promise<void> {
   const base = await at(3);
   await j.input("tap", base.x, base.y);
   await j.until("the Arm starts at 1", chosenReach(1));
-  await j.press("2 tiles", armReach(2));
+  await j.press("2 tiles back", armPickup(2));
+  await j.until("pickup 2", chosenPickup(2));
+  await j.press("3 tiles back", armPickup(3));
+  await j.until("pickup 3", chosenPickup(3));
+  await j.press("3 tiles ahead", armReach(2));
   await j.until("reach 2", chosenReach(2));
-  await j.press("3 tiles", armReach(3));
+  await j.press("4 tiles ahead", armReach(3));
   await j.until("reach 3", chosenReach(3));
   await j.press("Gear", armSlot("Gear"));
   await j.until("gears only", gear);
@@ -225,7 +270,7 @@ async function armSettings(j: Journey): Promise<void> {
   await j.until("two Arms", 'win.worksPieces("Arm").length === 2');
   await j.input("key", "Escape");
   await j.input("tap", other.x, other.y);
-  await j.until("Another kept reach 3 and Gear", `${chosenReach(3)} && ${gear}`);
+  await j.until("Another kept both ends and Gear", `${chosenPickup(3)} && ${chosenReach(3)} && ${gear}`);
   await j.picture("arm-copy");
   await j.input("key", "Escape");
   await j.input("key", "z");
@@ -237,7 +282,8 @@ async function askAboutArm(j: Journey): Promise<void> {
   await j.input("tap", tile.x, tile.y);
   await j.until("the Arm in the yard", chosenReach(3));
   await j.press("Fika", 'document.querySelector("#cat")');
-  await j.press("pick one item off a mixed belt?");
+  await j.picture("arm-asks");
+  await j.press("reach across a belt with an Arm?");
   await j.until("Fika can point to the Arm", button("Show me", "#catsay button"));
   await j.picture("arm-fika");
   await j.press("Never mind");
@@ -1912,8 +1958,8 @@ function reactorGround(y: F.Yard, wide: number, high: number, left: number, up: 
 
 /**
  * A live visit, steered from outside (`LEAF_JOURNEY_LIVE`, a folder): it runs the steps of `1.json`, writes what they
- * read to `1.done.json`, then waits for `2.json`, and so on, till a step says `quit`. A step is `[kind, ...args]`:
- * `press` a button by its words; `tile` (x, y of the yard) or `piece` (a kind's name, dx, dy) to tap; `move`, `down`
+ * read to `1.done.json`, then waits for `2.json`, and so on, till a step says `quit` or `leave` (walk back in Town).
+ * `press` a button by its words (optionally with its selector as in the rows above); `tile` (x, y of the yard) or `piece` (a kind's name, dx, dy) to tap; `move`, `down`
  * and `up` at a tile, for a drag; `key`; `wheel` (delta at the middle); `read` an expression of the page (`win`); `picture`; `wait` in ms.
  * Start it with `LEAF_JOURNEY_LIVE=DIR ./leaf journeys --part reactor --browser chromium`, for ten minutes' play before a piece opens.
  */
@@ -1940,7 +1986,8 @@ async function steer(j: Journey, dir: string): Promise<void> {
       console.log(`live ${n}: ${JSON.stringify(step)}`);
       try {
         if (kind === "quit") return;
-        if (kind === "press") await j.press(String(a));
+        if (kind === "leave") return leave(j);
+        if (kind === "press") await j.press(String(a), typeof b === "string" ? b : undefined);
         else if (kind === "tile" || kind === "move" || kind === "down" || kind === "up") {
           const at = await tileOf(Number(a), Number(b));
           await j.input(kind === "tile" ? "tap" : kind, at.x, at.y);
@@ -2132,9 +2179,10 @@ const visits = {
       ["Place a belt, rotate it and remove it", () => turnPiece(j, "Belt")],
       ["Undo removing the belt, then Redo", () => beltHistory(j)],
       ["Turn a splitter four times in place", () => turnPiece(j, "Splitter")],
-      ["Feed a mill over a second belt with an Arm", () => leapfrog(j)],
+      ["Set both ends in hand and take gears across two lines and a mill", () => armAcross(j)],
+      ["Undo the pickup and feed a mill over a second belt", () => leapfrog(j)],
       ["Set reach and Only this item, Undo and take Another Arm", () => armSettings(j)],
-      ["Ask Fika about picking one good off a belt", () => askAboutArm(j)],
+      ["Ask Fika about taking goods at a distance", () => askAboutArm(j)],
       ["Loading dock, Send to and Back", () => sendBack(j)],
       ["Map", () => map(j)],
       ["Every step of the wheel", () => zoom(j)],

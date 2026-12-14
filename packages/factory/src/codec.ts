@@ -305,6 +305,8 @@ export const HOP_CHOICES = 41;
 export const PROJECT_BOOK = 42;
 /** Only a yard with something to redo needs a reader that keeps the second stack. */
 export const REDO = 43;
+/** Older readers would drop a longer pickup or shorten an item already in flight. */
+export const ARM_PICKUP = 44;
 /** Whether a state is kept as version 27 keeps one: its stores of power in thousandths (`CLOCKED`, `TOWN_BUILT`, `SHARES_KEPT`). */
 const inThousandths = (v: unknown): boolean =>
   v === CLOCKED ||
@@ -323,7 +325,8 @@ const inThousandths = (v: unknown): boolean =>
   v === LARGE_TOTALS ||
   v === HOP_CHOICES ||
   v === PROJECT_BOOK ||
-  v === REDO;
+  v === REDO ||
+  v === ARM_PICKUP;
 /** The highest grade a Leaf of version 12 builds: a yard keeping one past it is kept as `FOURTH`. */
 const GRADE_AT_12 = 3;
 /** 10: a kind past 15 kept anywhere. It still reads; nothing keeps a yard as it now. */
@@ -437,6 +440,7 @@ export function encode(y: Yard, keep: Keep = {}): string {
                         : clocked
                           ? CLOCKED
                           : versionFor(y, rec, pieces ?? []);
+  if (hopping === "pickup") return JSON.stringify({ v: ARM_PICKUP, ...rec });
   if (y.redo.length) return JSON.stringify({ v: REDO, ...rec });
   if (y.projects !== null) return JSON.stringify({ v: PROJECT_BOOK, ...rec });
   if (hopping === "set") return JSON.stringify({ v: HOP_CHOICES, ...rec });
@@ -673,6 +677,7 @@ function firstPiece(v: unknown): KeptPiece | null {
 
 /** The versions this one reads as its own. */
 const READS: ReadonlySet<unknown> = new Set([
+  ARM_PICKUP,
   REDO,
   PROJECT_BOOK,
   HOP_CHOICES,
@@ -969,7 +974,7 @@ function finished(y: Yard, raw: Rec, tick: number): Yard {
   y.landing = landingRead(raw.landing, y.designs);
   // What Undo would undo, as kept: none for a yard kept before it had any, or under other rules or other lands.
   y.history = historyOf(raw.history, raw.stamp, y);
-  if (raw.v === REDO) y.redo = historyOf(raw.redo, raw.stamp, y);
+  if (raw.v === REDO || raw.v === ARM_PICKUP) y.redo = historyOf(raw.redo, raw.stamp, y);
   y.news = [];
   return y;
 }

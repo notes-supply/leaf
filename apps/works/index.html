@@ -1722,7 +1722,14 @@
          list of things the Arm can pick up scrolls above them. */
       .k-info.pinned:not(.sheet):has(.arm-reach) {
         --k-info-gap: var(--k-row-gap);
+        width: min(calc(var(--u) * 200), 100vw - 8px);
         max-height: max(33dvh, calc(var(--handt, 100dvh) - var(--toph, 0px) - 2 * var(--k-inline-gap)));
+        .k-info-acts {
+          gap: var(--k-label-gap);
+        }
+        .k-info-acts > .k-btn {
+          padding-inline: var(--k-label-gap);
+        }
         .k-info-block {
           padding-block: var(--k-label-gap);
         }
@@ -1732,11 +1739,31 @@
           object-fit: contain;
         }
       }
-      .arm-reach > .k-btn,
-      .arm-reach > .k-btn:active {
+      /* A pair of equal rows. Keep both ends in sight with room for
+         Another, even when the Arm stretches seven tiles across a line. */
+      .k-info-block:has(> .k-info-body > :is(.arm-pickup, .arm-reach)) {
+        display: grid;
+        grid-template-columns: calc(var(--u) * 43) minmax(0, 1fr);
+        align-items: center;
+        .k-info-bhead {
+          flex-direction: column;
+          gap: 0;
+        }
+      }
+      :is(.arm-pickup, .arm-reach) > .k-btn,
+      :is(.arm-pickup, .arm-reach) > .k-btn:active {
         min-height: 44px;
         min-width: 0;
         padding-inline: var(--k-label-gap);
+      }
+      .k-info-block:has(.arm-pickup) .k-info-title {
+        color: var(--k-leaf);
+      }
+      .k-info:has(.arm-reach) .k-info-aside:has(.paid-back) {
+        display: none;
+      }
+      .k-info:has(.arm-reach) .said {
+        text-wrap: balance;
       }
       .k-info:has(.arm-reach) .k-info-note {
         white-space: normal;

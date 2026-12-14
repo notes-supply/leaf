@@ -93,6 +93,7 @@ import {
   holderOf,
   place,
   redwoodAt,
+  shutTo,
   tunnelRow,
   uncover,
   vacate,
@@ -206,8 +207,13 @@ const SETTINGS: readonly {
   { at: (y, i) => y.grade[i] ?? 0, of: (s) => s.kept.grade ?? gradeOf(s.kind), to: (y, i, v) => (y.grade[i] = v) },
   { at: (y, i) => y.tint[i] ?? 0, of: (s) => s.kept.tint ?? 0, to: (y, i, v) => (y.tint[i] = v) },
   { at: (y, i) => y.set[i] ?? NONE, of: (s) => s.kept.recipe ?? NONE, to: (y, i, v) => (y.set[i] = v) },
-  { at: (y, i) => y.shut[i] ?? 0, of: (s) => s.kept.shut ?? 0, to: (y, i, v) => (y.shut[i] = v) },
-  { at: (y, i) => y.first[i] ?? 0, of: (s) => (s.kept.first ?? -1) + 1, to: (y, i, v) => (y.first[i] = v) },
+  { at: (y, i) => y.shut[i] ?? 0, of: (s) => s.kept.shut ?? 0, to: shutTo },
+  // The Arm uses first for the item in flight, never a setting to undo.
+  {
+    at: (y, i) => (y.kind[i] === LEAPFROG ? 0 : (y.first[i] ?? 0)),
+    of: (s) => (s.kept.first ?? -1) + 1,
+    to: (y, i, v) => (y.first[i] = v),
+  },
   { at: (y, i) => y.ins[i] ?? 0, of: (s) => s.kept.ins ?? 0, to: insTo },
   {
     at: (y, i) => (SHUTS[y.kind[i] ?? NONE] === 1 ? (y.holders.open[holderOf(y, i)] ?? 1) : 1),
@@ -438,13 +444,14 @@ function readId(r: Reader): string | null {
 /** What an entry asks of each piece it would stand again: its span, kind and grade (above the first, where it is kept). */
 type Asked = Pick<Named, "span" | "kind" | "grade" | "recipe" | "ways">;
 function hopKept(pieces: readonly Asked[]): Entry["hop"] {
-  let plain = false;
+  let hop: Entry["hop"] = null;
   for (const p of pieces) {
     if (p.kind !== LEAPFROG) continue;
-    if (p.recipe !== undefined || p.ways) return "set";
-    plain = true;
+    if ((p.ways ?? 0) & 7) return "pickup";
+    if (p.recipe !== undefined || p.ways) hop = "set";
+    else hop ??= "plain";
   }
-  return plain ? "plain" : null;
+  return hop;
 }
 /** An entry of the pieces it would stand again, made in the yard of `site`, its id read from its first bytes. */
 const entry = (bytes: Uint8Array, pieces: readonly Asked[], site: number | null): Entry => ({
@@ -462,7 +469,7 @@ const asked = (s: Setting): Asked => ({
   kind: s.kind,
   grade: s.kept.grade,
   recipe: s.kept.recipe,
-  ways: s.kept.ins,
+  ways: packWays(s.kept.shut ?? 0, (s.kept.first ?? -1) + 1, s.kept.ins ?? 0),
 });
 /** An entry that cannot be undone, under its id: a command's own entry over the cap, or a stroke's. */
 function overCap(id: string, flags: number, site: number | null): Entry {

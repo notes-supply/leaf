@@ -14,10 +14,10 @@ interface Pose extends Sprite {
   ground: number;
 }
 
-export const FOLDED = 8;
+export const FOLDED = 24;
 
-/** One tile back to the receiving edge of the destination belt. */
-export const stroke = (reach: HopReach) => TILE + TILE * reach + TILE / 2;
+/** From the centre of the pickup to the receiving edge of the landing. */
+export const stroke = (reach: HopReach, pickup: HopReach) => TILE * (pickup + reach) + TILE / 2;
 
 function boom(g: Ctx, x: number, y: number, ex: number, ey: number, lower: boolean) {
   const dx = ex - x;
@@ -119,17 +119,19 @@ export function armArt() {
   );
   const shadow = bitmap(["..kkkk..", "kkkkkkkk", "..kkkk.."], { k: INK });
 
-  function cut(d: Dir, reach: HopReach, pos: number): Pose {
-    const length = stroke(reach);
+  function cut(d: Dir, reach: HopReach, pickup: HopReach, pos: number): Pose {
+    const back = TILE * pickup;
     const fold = pos < 0 ? -pos / FOLDED : 0;
-    const t = Math.max(0, pos) / length;
-    const rise = 4 * t * (1 - t);
-    const along = pos < 0 ? -TILE + Math.round(10 * fold) : pos - TILE;
-    const side = Math.round(6 * fold + (10 + reach * 2) * rise);
+    const along = pos < 0 ? -back + Math.round((back - 6) * fold) : pos - back;
+    // Swing through the same high point above the pivot for every pair
+    // of ends. Each half can then share its poses with the other lengths.
+    const u = pos < 0 ? -1 : along / (along < 0 ? back : TILE * (reach + 0.5));
+    const rise = 1 - u * u;
+    const side = Math.round(6 * fold + 14 * rise);
     const x = DX[d] * along - DY[d] * side;
     const ground = -8 + DY[d] * along;
-    const y = ground - 1 - Math.round((12 + reach * 2) * rise + fold * (1 - 6 * DY[d]));
-    const sweep = 6 - 10 * Math.min(1, t * 3);
+    const y = ground - 1 - Math.round(16 * rise + fold * (1 - 6 * DY[d]));
+    const sweep = 6 - 10 * Math.min(1, (u + 1) * 1.5);
     const jointX = Math.round(x * 0.44 + DX[d] * sweep + DY[d] * 6);
     const jointY = Math.round((y - 7) * 0.44 - 16 - rise * 5);
     const ax = 5 - Math.min(0, x, jointX);
@@ -148,9 +150,13 @@ export function armArt() {
   // At most one drawing per distinct pixel of travel, shared by every
   // Arm facing that way. Nothing is redrawn or uploaded on repeat trips.
   const cuttings: Pose[] = [];
-  function pose(d: Dir, reach: HopReach, pos: number): Pose {
-    const slot = pos < 0 ? d * FOLDED - pos - 1 : 4 * FOLDED + ((reach - 1) * 4 + d) * (stroke(3) + 1) + pos;
-    return (cuttings[slot] ??= cut(d, reach, pos));
+  const rear = FOLDED + 3 * TILE;
+  const stride = rear + 3 * TILE + TILE / 2 + 1;
+  function pose(d: Dir, reach: HopReach, pickup: HopReach, pos: number): Pose {
+    const along = pos - pickup * TILE;
+    const leg = along < 0 ? pickup : reach;
+    const slot = ((leg - 1) * 4 + d) * stride + rear + along;
+    return (cuttings[slot] ??= cut(d, reach, pickup, pos));
   }
   return { tool, base, pose, grip, free, shadow };
 }

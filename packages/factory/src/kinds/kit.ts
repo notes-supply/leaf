@@ -113,6 +113,7 @@ export interface Kit {
   readonly place: typeof Yards.place;
   readonly tunnelRow: typeof Yards.tunnelRow;
   readonly insTo: typeof Yards.insTo;
+  readonly shutTo: typeof Yards.shutTo;
   readonly unpackWays: typeof Tiles.unpackWays;
   /** How many of a thing the piece on a tile may hold, as its kind says (`Hooks.most`). */
   readonly mostHeld: (y: Yard, i: number, n: number) => number;
@@ -162,6 +163,7 @@ export interface Kit {
   /** A box doing the player's design of a number (`boxes.ts`). */
   readonly boxRun: typeof Boxes.boxRun;
   readonly portTo: typeof Wire.portTo;
+  readonly receiver: typeof Wire.receiver;
   readonly pieceOf: typeof Wire.pieceOf;
   readonly outsOf: typeof Wire.outsOf;
   readonly sendsThing: typeof Wire.sendsThing;

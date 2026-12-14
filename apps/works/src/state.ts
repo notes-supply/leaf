@@ -12,6 +12,7 @@ import {
   type Goal,
   highest,
   type Hop,
+  hopPickup,
   type HopReach,
   hopReach,
   type Kind,
@@ -272,8 +273,8 @@ export const S: {
   right: boolean;
   /** The clock of the piece the kind in hand was picked from (Another): what the next ones are stood at; null for 100%, or a kind picked from the dock. */
   clock: Clock | null;
-  /** Another copies both arm settings. A fresh tool leaves existing Arms alone. */
-  hop: Required<Hop> | null;
+  /** Another copies both distances and the filter. A fresh tool changes only what is chosen. */
+  hop: Hop | null;
   /** The design the Factory in hand does (the rules' box), by its number: null with none chosen. */
   design: number | null;
   /** The grade each kind of piece is built at when it is in hand, by kind: 0 for one never chosen, which is the first (`gradeInHand`). */
@@ -372,14 +373,16 @@ activeYard.use((life) => {
   });
 });
 
-/** Building over an Arm keeps its reach unless Another brought one along. */
-export function reachInHand(): HopReach {
-  if (S.hop) return S.hop.reach;
+/** Building over an Arm keeps each end unless it was set in hand. */
+function armUnderHand(): number {
   const a = S.aim;
-  if (!a) return 1;
+  if (!a) return -1;
   const i = a.y * S.world.land.w + a.x;
-  return S.world.kind[i] === LEAPFROG ? hopReach(S.world, i) : 1;
+  return S.world.kind[i] === LEAPFROG ? i : -1;
 }
+
+export const reachInHand = (): HopReach => S.hop?.reach ?? hopReach(S.world, armUnderHand());
+export const pickupInHand = (): HopReach => S.hop?.pickup ?? hopPickup(S.world, armUnderHand());
 
 /** Where the piece in hand stands, aimed at a tile: there, but for a tunnel whose way in is set, which stands where it goes in. */
 export const standsOn = (aim: Tile): Tile => (S.hand.is === "tunnel" ? S.hand.from : aim);

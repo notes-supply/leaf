@@ -130,6 +130,7 @@ export interface Hold {
   readonly from: boolean;
   readonly away: boolean;
   readonly turns: string;
+  readonly pickup?: HopReach;
   readonly hop?: HopReach;
 }
 

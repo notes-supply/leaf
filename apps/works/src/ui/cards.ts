@@ -33,6 +33,7 @@ import {
   type Goal,
   GOALS,
   gradeSays,
+  type Hop,
   type HopReach,
   isItem,
   isNode,
@@ -83,7 +84,7 @@ import type { Goods } from "../outposts/clearing-way.ts";
 import type { SeamAt } from "../seams.ts";
 import { SHARES_BUTTON } from "../shares/names.ts";
 import { yardSfx } from "../sound.ts";
-import { armPace } from "./arm.ts";
+import { armEnds, armPace } from "./arm.ts";
 import { offerRows, type Quote } from "./buyers.ts";
 import { clearLineAction } from "./clear-line.ts";
 import type { CratePrint } from "./crate.ts";
@@ -147,6 +148,8 @@ export interface RecipePrint extends Pick<ItemPrint, "item" | "makers"> {
 
 export interface MachinePrint {
   readonly card: "machine";
+  /** The Arm in hand, with both ends set before placing. */
+  readonly arm?: { readonly pickup: HopReach; readonly reach: HopReach; readonly dir: Dir };
   /** A catalogue entry has no place or direction in the yard. */
   readonly facing: Dir | null;
   readonly kind: Kind;
@@ -185,7 +188,8 @@ export interface StandingPrint extends SorterPrint, CratePrint {
   readonly x: number;
   readonly y: number;
   readonly machine: MachinePrint;
-  /** Tiles skipped by an Arm. Its item, like a sorter’s, is in set. */
+  /** An Arm’s pickup and tiles skipped ahead. Its filter is in set. */
+  readonly pickup?: HopReach;
   readonly reach?: HopReach;
   readonly burning: Fuel | null;
   /** What its condition says, and whether it is trouble; the state, the thing it is full of and those it waits for. */
@@ -371,6 +375,7 @@ export interface Hands extends LandHands {
   readonly buyer: (q: Quote) => void;
   /** Does a command (a recipe, a crate shut or opened, emptying), and says whether it was done. */
   act(a: Act): boolean;
+  setArm(choice: Hop): boolean;
   turn(x: number, y: number): void;
   /** Turns a standing piece directly to `dir` (a tunnel far mouth's Out buttons). */
   turnTo(x: number, y: number, dir: Dir): void;
@@ -522,7 +527,7 @@ export const paceOf = (k: Kind, grade: number, clock = 1): Stat | null => pageOf
 const spareBlocks = (p: MachinePrint): Block[] => (p.spare > 0 ? [{ body: `${p.spare} free to place.` }] : []);
 
 /** A kind of piece at a grade: what it is, what it draws, its pace and its price there. */
-function machineCard(art: Art, p: MachinePrint, linked = false): Description {
+function machineCard(art: Art, p: MachinePrint, linked = false, hands?: Hands): Description {
   const { kind: k, grade } = p;
   // Above the first grade it says what that grade does more, and costs; at the first, what the kind is.
   const what = grade > 1 ? gradeSays(k, grade, p.span) : (KIND_INFO[k]?.what ?? "");
@@ -532,15 +537,17 @@ function machineCard(art: Art, p: MachinePrint, linked = false): Description {
   if (draw > 0) stats.push({ label: "Draws", value: powerText(draw) });
   if ((GIVES[k] ?? 0) > 0) stats.push({ label: "Gives", value: powerText(p.gives) });
   if (p.stops) stats.push({ label: "Built", value: `${p.stops[0]} of ${p.stops[1]}` });
-  const pace = paceOf(k, grade, p.clock);
+  const pace = p.arm
+    ? { label: "Moves", value: armPace(grade, p.clock, p.arm.reach, p.arm.pickup) }
+    : paceOf(k, grade, p.clock);
   if (pace) stats.push(pace);
   if (p.key) stats.push({ label: "Key", value: p.key });
   const rows: Row[] = pageOf(k)?.rows?.(p) ?? [];
   return {
     ...machineFace(art, p),
-    tag: p.lock && !linked ? `${what} ${p.lock}.` : what,
+    tag: p.arm ? "Each extra tile takes time." : p.lock && !linked ? `${what} ${p.lock}.` : what,
     brief: what,
-    blocks: [...spareBlocks(p), ...lines(p.numbers)],
+    blocks: [...spareBlocks(p), ...(p.arm ? armEnds(p.arm, grade, p.clock, hands?.setArm) : []), ...lines(p.numbers)],
     ...(FIXED[k] === 1 ? {} : { aside: amount("coin", p.price === 0 ? "free" : p.price) }),
     stats,
     rows,
@@ -707,7 +714,7 @@ function standingCard(art: Art, p: StandingPrint, hands: Hands): Description {
         after: amount("coin", raise.cost),
         hint: `Raise to ${numeral(raise.to)}`,
         about: p.reach
-          ? `Moves ${armPace(raise.to, 1, p.reach)} at this reach. Draws ${powerText(drawnAt(k, raise.to) / POWER)} power at 100%.`
+          ? `Moves ${armPace(raise.to, 1, p.reach, p.pickup)} at this reach. Draws ${powerText(drawnAt(k, raise.to) / POWER)} power at 100%.`
           : gradeSays(k, raise.to, p.machine.span),
         on: () => hands.raise(x, y),
       });
@@ -912,7 +919,7 @@ function describePrint(art: Art, p: Print, hands: Hands, links: readonly Row[]):
     case "recipe":
       return recipeCard(art, p);
     case "machine":
-      return machineCard(art, p, links.length > 0);
+      return machineCard(art, p, links.length > 0, hands);
     case "standing":
       return standingCard(art, p, hands);
     case "ground":

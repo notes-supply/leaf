@@ -151,8 +151,8 @@ function lines(): void {
   );
 }
 
-/** Add 1,000 busy springs to the largest stage. A pair of passing belts
- * facing each other stops the planks from escaping. Without springs the same
+/** Add 1,000 busy Arms to the largest stage. A pair of passing belts
+ * facing each other stops the planks from escaping. Without Arms the same
  * feeders and receivers stay put. Open the other plots and supply full power
  * in every copy, leaving the stage's own pieces running. */
 function hops(): void {
@@ -173,19 +173,28 @@ function hops(): void {
     );
   };
   for (let z = 0; z + 1 < stage.land.h && places.length < 1000; z += 2) {
-    for (let x = 0; x + 7 <= stage.land.w && places.length < 1000; x++) {
-      if (![0, 1, 2, 3, 4, 5, 6].every((d) => free(x + d, z) && free(x + d, z + 1))) continue;
+    for (let x = 0; x + 9 <= stage.land.w && places.length < 1000; x++) {
+      if (![0, 1, 2, 3, 4, 5, 6, 7, 8].every((d) => free(x + d, z) && free(x + d, z + 1))) continue;
       places.push([x, z], [x, z + 1]);
-      x += 6;
+      x += 8;
     }
   }
-  if (places.length !== 1000) throw Error("No room for 1,000 springs");
-  const cases = ([null, 0, 1, 3] as const).map((reach) => {
+  if (places.length !== 1000) throw Error("No room for 1,000 Arms");
+  const cases = (
+    [
+      [null, 1],
+      [0, 3],
+      [1, 1],
+      [3, 1],
+      [3, 3],
+    ] as const
+  ).map(([reach, pickup], order) => {
     const y = structuredClone(stage);
     const sinks: number[] = [];
     if (reach !== null)
       for (const [x, z] of places) {
-        const to = x + 3 + (reach || 3);
+        const base = x + 1 + pickup;
+        const to = base + 1 + (reach || 3);
         F.place(y, F.at(y, x, z), F.CRATE, 0);
         F.place(y, F.at(y, x + 1, z), F.BELT, z % 2 ? 3 : 1);
         F.place(y, F.at(y, to, z), F.CRATE, 0);
@@ -194,14 +203,14 @@ function hops(): void {
         const r = F.holderOf(y, F.at(y, x, z));
         for (let i = 0; i < 1200; i++) F.put(y.holders, r, plank);
         if (reach) {
-          const did = F.build(y, F.LEAPFROG, x + 2, z, 0, Infinity, { reach, item: plank });
+          const did = F.build(y, F.LEAPFROG, base, z, 0, Infinity, { pickup, reach, item: plank });
           if (!did.ok) throw Error(did.why);
         }
       }
     F.rewire(y);
     F.stepTo(y, y.tick + 800);
     const delivered = () => sinks.reduce((n, r) => n + F.held(y.holders, r, plank), 0);
-    return { y, reach, delivered, before: delivered(), times: new Array<number>() };
+    return { y, reach, pickup, order, delivered, before: delivered(), times: new Array<number>() };
   });
   // Rotate who goes first. Sample whole blocks to include pickups, landings and beats.
   for (let round = 0; round < 15; round++) {
@@ -213,11 +222,16 @@ function hops(): void {
     const first = cases.shift();
     if (first) cases.push(first);
   }
-  console.log("large + springs | pieces | median µs/tick | landed in 7,200 ticks");
-  for (const c of cases.toSorted((a, b) => (a.reach ?? -1) - (b.reach ?? -1))) {
+  console.log("large + Arms | pickup / drop | pieces | median µs/tick | landed in 7,200 ticks");
+  for (const c of cases.toSorted((a, b) => a.order - b.order)) {
     const landed = c.delivered() - c.before;
-    console.log(c.reach ?? "stage", pieces(c.y), c.times.toSorted((a, b) => a - b)[7]?.toFixed(2), landed);
-    if (c.reach && landed !== (places.length * 7200 * 2) / F.hopWork(c.reach)) throw Error("A spring stalled");
+    console.log(
+      c.reach ? [c.pickup, c.reach + 1].join("/") : c.reach === 0 ? "feeders" : "stage",
+      pieces(c.y),
+      c.times.toSorted((a, b) => a - b)[7]?.toFixed(2),
+      landed,
+    );
+    if (c.reach && landed !== (places.length * 7200 * 2) / F.hopWork(c.reach, c.pickup)) throw Error("An Arm stalled");
   }
 }
 

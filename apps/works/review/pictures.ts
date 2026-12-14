@@ -87,7 +87,7 @@ const pieceScene = (kind: NonNullable<Scene["piece"]>): Scene => ({
       const {x,y} = works.where("${name === "pad-belt" ? "belt" : kind}")[0];
       works.zoom(8);
       works.zoom(-2);
-      works.look(x + ${kind === "leapfrog" ? 2 : 0}, y);
+      works.look(x + ${kind === "leapfrog" ? 0.5 : 0}, y);
     `,
   visible: canvas,
 });
@@ -524,11 +524,11 @@ async function prepare(base: string, fixture: Scene["stage"] = "mid"): Promise<{
   if (name === "arm") {
     const at = near(-3, -3);
     must(yard, { do: "build", kind: "leapfrog", ...at, dir: 0 });
-    for (const x of [-4, -2, -1, 0]) {
+    for (const x of [-6, -5, -4, -2, -1, 0]) {
       for (let z = -4; z <= -2; z++) must(yard, { do: "build", kind: "belt", ...near(x, z), dir: 1 });
     }
     must(yard, { do: "build", kind: "belt", ...near(1, -3), dir: 0 });
-    if (hasHopCard) must(yard, { do: "hop", ...at, reach: 3, item: "gear" });
+    if (hasHopCard) must(yard, { do: "hop", ...at, ...(hasPickup ? { pickup: 3 } : {}), reach: 3, item: "gear" });
   }
   if (name === "sorter") {
     const at = near(-3, -2);
@@ -660,6 +660,8 @@ const press = (label: string): Step[] => [
   ],
 ];
 const hasHopCard = name === "arm" && (await Bun.file(join(tree, "apps/works/src/ui/arm.ts")).exists());
+const hasPickup =
+  hasHopCard && (await Bun.file(join(tree, "packages/factory/src/kinds/hop.ts")).text()).includes("hopPickup");
 const hasOrbit =
   (scene === project || scene === platform || name === "research-keel") &&
   (await Bun.file(join(tree, "apps/works/src/ui/orbit.ts")).exists());

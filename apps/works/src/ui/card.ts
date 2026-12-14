@@ -59,11 +59,12 @@ import { lineWith, lineWithout } from "../queue.ts";
 import { buyCartHere, changeDock, dockSays, dockView } from "../sends/docks.ts";
 import { sendFrom } from "../sends/offering.ts";
 import { yardSfx } from "../sound.ts";
-import { S, toolHooks, toPage } from "../state.ts";
+import { gradeInHand, S, toolHooks, toPage } from "../state.ts";
 import {
   flipAt,
   forgetDesign,
   hold,
+  keepAim,
   pickFrom,
   placeDesign,
   raiseAt,
@@ -82,7 +83,7 @@ import { clockBusy, clockNode, feedClock, keepClock } from "./clocks.ts";
 import { coverVersion, yardCardBoxes } from "./covers.ts";
 import { closePanel, openPanel } from "./panels.ts";
 import { facePrint, printOf, related } from "./prints.ts";
-import { clockRef, DESIGNS_REF, itemRef, plotRef, tileRef } from "./refs.ts";
+import { clockRef, DESIGNS_REF, itemRef, machineRef, plotRef, tileRef } from "./refs.ts";
 import { researchHooks } from "./research.ts";
 import { SMALL } from "./screens.ts";
 import { feedShares, sharesBusy, sharesNode } from "./shares.ts";
@@ -173,6 +174,13 @@ const HANDS: Hands = {
     setTool(LOADING, q);
   },
   act: (a) => !("refused" in doNow(a)),
+  setArm: (choice) => {
+    if (S.tool !== LEAPFROG) return false;
+    S.hop = { ...S.hop, ...choice };
+    keepAim(true);
+    toolHooks.changed();
+    return true;
+  },
   turn: (x, y) => void turnAt(x, y),
   turnTo: (x, y, dir) => void turnTo(x, y, dir),
   mouth: (x, y, dir, open) => void mouthAt(x, y, dir, open),
@@ -333,8 +341,8 @@ export function tileBox(x: number, y: number, ref?: string): Spot {
   const i = ref?.startsWith("tile:") ? at(w, x, y) : -1;
   const box = onPage(i < 0 ? { x, y, w: 1, h: 1 } : pieceBox(w, i));
   if (!ref) return box;
-  if (w.kind[i] === LEAPFROG && !sheetScreen()) {
-    // Keep the pickup in sight, and leave all the possible landings free.
+  if (w.kind[i] === LEAPFROG) {
+    // Keep both ends in sight at every distance, even on a phone.
     // The card stays put when the reach changes under the pointer.
     const d = w.dir[i] ?? 0;
     const dx = DX[d] ?? 0;
@@ -346,7 +354,7 @@ export function tileBox(x: number, y: number, ref?: string): Spot {
         w: 1 + Math.abs(dx * (end - start)),
         h: 1 + Math.abs(dy * (end - start)),
       });
-    return { ...run(-1, 0), keep: { ...hud, partner: run(1, Math.max(...HOP_REACHES) + 1) } };
+    return { ...run(-Math.max(...HOP_REACHES), 0), keep: { ...hud, partner: run(1, Math.max(...HOP_REACHES) + 1) } };
   }
   const other = i < 0 ? -1 : partnerOf(w, i);
   const keep = other < 0 ? hud : { ...hud, partner: onPage(pieceBox(w, other)) };
@@ -438,6 +446,14 @@ export function keepCardBeside(): void {
 
 export function closeCard(): void {
   close();
+}
+
+/** The same reach controls on the Arm in hand and the Arm on the yard. */
+export function openArm(b: HTMLButtonElement): void {
+  if (S.tool !== LEAPFROG) return;
+  const r = b.getBoundingClientRect();
+  const ref = machineRef(LEAPFROG, gradeInHand(LEAPFROG));
+  pick(ref, r.x, r.y, r.width, r.height, lastVia() === "touch" && sheetScreen() ? { foot: true } : hud);
 }
 
 /**

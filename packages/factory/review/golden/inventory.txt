@@ -70,3 +70,4 @@ standing 2 stored/standing-v2-sky.json
 yard 40 stored/yard-v40-large-totals.json
 yard 41 stored/yard-v41-hop-choices.json
 yard 43 stored/yard-v43-redo.json
+yard 44 stored/yard-v44-arm-pickup.json
