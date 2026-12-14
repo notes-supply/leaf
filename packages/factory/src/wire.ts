@@ -17,7 +17,6 @@ import { BUFFER } from "./content/machines.ts";
 import { REACTOR_INFO } from "./content/reactor.ts";
 import { heatGiven, heatOf } from "./heat.ts";
 import { alight } from "./kinds/burner.ts";
-import { keep } from "./kinds/holder.ts";
 import { armSetting, DROP, hopPickup, SOURCE_SHIFT } from "./kinds/hop.ts";
 import type { Kit } from "./kinds/kit.ts";
 import { anything, empty, lay } from "./kinds/line.ts";
@@ -69,7 +68,6 @@ import {
   isRaw,
   ITEM_COUNT,
   ITEM_INFO,
-  JOINER,
   type Kind,
   KIND_INFO,
   LEAPFROG,
@@ -93,7 +91,6 @@ import {
   SPAN_MOST,
   SPANS,
   SPENT,
-  SPLITTER,
   TIMES_MOST,
   timesOf,
   TINTED,
@@ -130,7 +127,6 @@ import {
   stepJunction,
   stepTunnel,
   tileList,
-  turnAfter,
   waitsOn,
 } from "./transport.ts";
 import {
@@ -310,21 +306,16 @@ function handTo(
   fromWait: boolean,
   wire: Wire,
   depth: number,
-): void {
+): number {
   const k = y.kind[to] ?? NONE;
   if (CARRIES[k] === 1) {
     // A fast line may pass several goods through this tile without leaving
     // one there at tick end. Offer each arrival once, before it moves on.
-    if (wire.taps && wire.taps[to] && pickedUp(y, to, n, wire)) return;
-    // A joiner's, or a splitter's with ways in, next way in (`turnAfter`).
-    if (k === JOINER || (k === SPLITTER && (y.ins[to] ?? 0) !== 0)) y.turn[to] = turnAfter(y, to, side, wire, DELIVERY);
-    handIntoCarrier(y, to, n, side, over, vFrom, fromWait, wire, deliveryOf(wire), depth);
-    return;
+    if (wire.taps && wire.taps[to] && pickedUp(y, to, n, wire)) return over;
+    return handIntoCarrier(y, to, n, side, over, vFrom, fromWait, wire, deliveryOf(wire), depth);
   }
-  const own = pieceOf(y, to);
-  const give = GIVE[k];
-  if (give === keep) keep(KIT, y, own, n, side, over, wire);
-  else if (give) give(KIT, y, own, n, side, over, wire);
+  GIVE[k]?.(KIT, y, pieceOf(y, to), n, side, over, wire);
+  return over;
 }
 
 /**
@@ -789,11 +780,10 @@ const PICKING_UP: Delivery = {
   },
   hand(y, to, n, side, over, vFrom, fromWait, wire, depth) {
     const r = wire.receiving;
-    if (r < 0) handTo(y, to, n, side, over, vFrom, fromWait, wire, depth);
-    else {
-      wire.receiving = -1;
-      y.holders.also[r] = n;
-    }
+    if (r < 0) return handTo(y, to, n, side, over, vFrom, fromWait, wire, depth);
+    wire.receiving = -1;
+    y.holders.also[r] = n;
+    return over;
   },
 };
 

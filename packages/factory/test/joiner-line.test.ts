@@ -1,6 +1,6 @@
 /**
- * A joiner in a line carries as much as the belt it stands in for (`transport/shared.ts`'s `sentAt`):
- * a row of gatherers handing into one line, each through a joiner or onto a belt, the line full at its
+ * A joiner in a line carries as much as the belt it stands in for.
+ * A row of gatherers hands into one line, each through a joiner or onto a belt, the line full at its
  * end. Taking a thing from a side, a joiner holds the line behind it; the line then starts again as
  * close behind as it stood, as a belt's things do, so no thing is lost to the gap it once left behind
  * every joiner: at grade IV 400 a minute of 450, at grade VI with gatherers on both sides 800 of 900.

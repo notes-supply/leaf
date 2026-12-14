@@ -12,26 +12,21 @@ import { ahead, farOut, otherMouth } from "../tiles.ts";
 import { tunnelOf, type Wire, type Yard } from "../yard.ts";
 import { aheadGoesOn, goesFirst, hasRoom } from "./ahead.ts";
 import { farReach, farWaited, takeFarLine } from "./farline.ts";
-import { feedsTarget, firstWay, isSingle, joins, mergeSide, mergeSource, pullFromFeeder, wayRanked } from "./pull.ts";
+import { feedsTarget, firstWay, isSingle, mergeSide, mergeSource, pullFromFeeder, wayRanked } from "./pull.ts";
 import {
-  arrivesAt,
   capped,
   clearTunnelSlot,
   type Delivery,
   FEEDS,
   fullBefore,
-  joinerLine,
   LEN_MASK,
   merges,
   MERGING,
   moves,
   owedOf,
   reach,
-  sentAt,
+  recordExit,
   SINGLES,
-  TOOK_HEAD,
-  TOOK_IN,
-  TOOK_TAIL,
   tunnelItem,
   tunnelProg,
 } from "./shared.ts";
@@ -96,7 +91,7 @@ function placesOf(y: Yard, src: number, node: number, wire: Wire): number {
  * How many places back from its end the first thing on the belt or tunnel playing as one line that
  * ends at `src` is, if it crosses that end this tick and the line has not stepped: -1 for none. It looks
  * as many places back as a thing goes in a tick, as far as the line's first tile; taken from there, the
- * line steps as if it had gone on then (a belt's `TOOK_TAIL`, a tunnel's `TOOK_IN`).
+ * line steps as if it had gone on then (`recordExit`).
  */
 function crossingBack(y: Yard, src: number, wire: Wire): number {
   const node = wire.nodeOf[src] ?? -1;
@@ -134,60 +129,24 @@ function takeCrossing(
   const over = crossingOver(y, src, node, d, wire);
   const waited = lineThing(y, src, node, d, wire, true) >= ACROSS;
   const vFrom = CARRY[y.grade[src] ?? 0] ?? 0;
-  if (node < wire.segCount) {
-    const at = landsAt(y, to, side, over, vFrom, waited, wire, del);
-    takenFromBelt(y, node, d, at, waited && at > over && joinerLine(y, to, wire), wire, del);
-  } else takenFromTunnel(y, src, d, over, wire);
   wire.waiting[src] = 0;
-  del.hand(y, to, n, side, over, vFrom, waited, wire, depth);
-}
-
-/** Where a thing handed into `to` by its side `side` lands past its edge, as a belt's normal exit has it (`intoMerging`): the belt keeps room behind it from there. */
-function landsAt(
-  y: Yard,
-  to: number,
-  side: number,
-  over: number,
-  vFrom: number,
-  waited: boolean,
-  wire: Wire,
-  del: Delivery,
-): number {
-  if (vFrom <= ACROSS) return sentAt(y, to, over, vFrom, waited, wire);
-  return arrivesAt(y, to, over, vFrom, waited || joins(y, to, wire.nodeOf[to] ?? -1, side, wire, del), wire);
-}
-
-/**
- * Clears the thing `d` places back on the belt (its node) a merge took in; from its first tile, the belt
- * steps as if it had gone on as it stepped, landing `at` past its end, and what feeds it may have room.
- * Its last, which waited and was `pulled` on into a joiner's line, is marked so (`TOOK_HEAD`).
- */
-function takenFromBelt(y: Yard, node: number, d: number, at: number, pulled: boolean, wire: Wire, del: Delivery): void {
-  const len = (wire.segLen[node] ?? 0) & LEN_MASK;
-  const t = wire.segTiles[(wire.segStart[node] ?? 0) + len - 1 - d] ?? 0;
-  y.item[t] = NONE;
-  y.prog[t] = 0;
-  y.via[t] = 0;
-  if (d !== len - 1) {
-    if (d === 0 && pulled) wire.segBlocked[node] = TOOK_HEAD | at;
-    return;
+  const segment = node < wire.segCount;
+  const start = segment ? (wire.segStart[node] ?? 0) : 0;
+  const tail = segment ? (wire.segTiles[start] ?? 0) : otherMouth(y, src);
+  const last = segment ? ((wire.segLen[node] ?? 0) & LEN_MASK) - 1 : (y.span[tail] ?? 0) + 1;
+  const k = last - d;
+  const row = segment ? node : tunnelOf(y, tail);
+  if (segment) {
+    const t = wire.segTiles[start + k] ?? 0;
+    y.item[t] = NONE;
+    y.prog[t] = 0;
+    y.via[t] = 0;
+  } else {
+    clearTunnelSlot(y, tail, src, row * SPAN_MOST, last - 1, k);
   }
-  wire.segBlocked[node] = TOOK_TAIL | at;
-  del.roomBeside(y, t, wire.waiting);
-}
-
-/**
- * Clears the thing `d` places back in the tunnel playing as one line that ends at `src`, which a merge
- * took in; from its way-in mouth, the tunnel steps as if it had gone on as it stepped, `over` past its
- * end, as a tunnel's normal exit keeps room behind it (`stepTunnelChain`).
- */
-function takenFromTunnel(y: Yard, src: number, d: number, over: number, wire: Wire): void {
-  const wayIn = lineOf(y, src, wire);
-  const row = wayIn >= 0 ? tunnelOf(y, wayIn) : -1;
-  if (row < 0) return;
-  const span = y.span[wayIn] ?? 0;
-  clearTunnelSlot(y, wayIn, src, row * SPAN_MOST, span, span + 1 - d);
-  if (d === span + 1) wire.tunnelBlocked[row] = TOOK_IN | over;
+  const at = del.hand(y, to, n, side, over, vFrom, waited, wire, depth);
+  recordExit(segment ? wire.segBlocked : wire.tunnelBlocked, row, k, at, over, waited);
+  if (k === 0) del.roomBeside(y, tail, wire.waiting);
 }
 
 /**
@@ -547,29 +506,6 @@ function wayBy(y: Yard, to: number, side: number, isSplitter: boolean): number {
 function takesFeeds(wire: Wire, node: number): number {
   const ways = node < 0 ? 0 : (wire.waysIn[node] ?? 0);
   return (ways & MERGING) === 0 || (ways & FEEDS) === 0 || wire.nodeStepped[node] !== wire.phase ? 0 : ways;
-}
-
-/**
- * Whether `to` takes the thing `n` by its side `side` (`over` past its edge at `vFrom`, having waited
- * or not), in a yard where something merges fast: first, what comes before it comes in (`comeFirst`).
- * How far past its edge it goes (`arrivesAt`), or -1 where it is refused.
- */
-export function intoMerging(
-  y: Yard,
-  to: number,
-  n: number,
-  side: number,
-  over: number,
-  vFrom: number,
-  fromWait: boolean,
-  wire: Wire,
-  del: Delivery,
-  depth: number,
-): number {
-  comeFirst(y, to, side, over, vFrom, fromWait, wire, del, depth);
-  if (!del.accepts(y, to, n, side, wire)) return -1;
-  if (vFrom <= ACROSS) return sentAt(y, to, over, vFrom, fromWait, wire);
-  return arrivesAt(y, to, over, vFrom, fromWait || joins(y, to, wire.nodeOf[to] ?? -1, side, wire, del), wire);
 }
 
 /**

@@ -10,7 +10,7 @@ import { tunnelOf, type Wire, type Yard } from "../yard.ts";
 import { farOnTurn } from "./farline.ts";
 import { blockedOver, carrierRoom, nodeAt, routeJunction, setNode } from "./junction.ts";
 import { feedsTarget, firstWay, isSingle, mergeSide, mergeSource, pullFromFeeder, wayRanked } from "./pull.ts";
-import { arrivesAt, clearTunnelSlot, type Delivery, tunnelItem, tunnelProg } from "./shared.ts";
+import { clearTunnelSlot, type Delivery, tunnelItem, tunnelProg } from "./shared.ts";
 
 /**
  * Takes what a carrier of one tile holds at its edge into `dst`, as if it had sent it when it stepped:
@@ -26,13 +26,12 @@ function pullFromSingle(y: Yard, src: number, dst: number, side: number, wire: W
   const v = CARRY[y.grade[src] ?? 0] ?? 0;
   const node = nodeAt(wire, src);
   const over = blockedOver(node, v, wire);
-  const at = arrivesAt(y, dst, over, v, true, wire);
   y.item[src] = NONE;
   y.prog[src] = 0;
   y.via[src] = 0;
   wire.waiting[src] = 0;
+  const at = del.hand(y, dst, n, side, over, v, true, wire, 0);
   setNode(wire, node, at, at < v ? at : v - 1);
-  del.hand(y, dst, n, side, over, v, true, wire, 0);
   del.roomBeside(y, src, wire.waiting);
   return true;
 }
