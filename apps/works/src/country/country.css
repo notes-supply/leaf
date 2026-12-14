@@ -482,9 +482,9 @@ body.on-map.c-picking #power * {
   min-height: calc(var(--u) * 18);
 }
 
-/* Let the square fill the space the building tools normally take. */
-body.at-post :is(#dock, #hand, #coach, #track, #study, #walk, #abroad),
-body.at-post :is(#dock, #hand, #coach, #track, #study, #walk, #abroad) * {
+/* Give the square room. At a new gate, keep a second press on Take off the previous yard's tools. */
+body:is(.at-post, .at-gate) :is(#dock, #hand, #coach, #track, #study, #walk, #abroad),
+body:is(.at-post, .at-gate) :is(#dock, #hand, #coach, #track, #study, #walk, #abroad) * {
   visibility: hidden !important;
   pointer-events: none !important;
 }

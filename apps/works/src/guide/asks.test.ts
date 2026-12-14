@@ -14,6 +14,8 @@ import {
   item,
   LAND,
   nextCart,
+  OUTPOST_FLAT,
+  outpostPrice,
   type Towns,
   type Yard,
 } from "@sequoia-leaf/factory";
@@ -78,6 +80,24 @@ describe("the questions", () => {
       expect(answer()?.show).toEqual({ outposts: true });
     } finally {
       world(false);
+    }
+  });
+
+  test("Fika still opens the map and quotes the next gate after the last commission and beyond the flat price", () => {
+    const home = create({ land: { ...LAND, id: "home" }, seed: 3, tier: 9 });
+    S.world = home;
+    heardWorld({ outposts: [], my_outposts: { open: true } });
+    try {
+      for (let held = 0; held <= OUTPOST_FLAT; held++) {
+        const answer = asked(NOTHING_OPEN)
+          .find((a) => a.id === "outpost")
+          ?.answer(NOTHING_OPEN);
+        expect(answer?.show).toEqual({ outposts: true });
+        expect(answer?.lines.join(" ")).toContain(coinsText(outpostPrice(held)));
+        addOutpost(home, LAND, held + 1);
+      }
+    } finally {
+      heardWorld({ outposts: [], my_outposts: { open: false } });
     }
   });
 

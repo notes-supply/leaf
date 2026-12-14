@@ -5,7 +5,7 @@
  * kind). The finder (`find.ts`) keeps what is being taken and who took what.
  */
 import type { DepositName } from "@sequoia-leaf/country";
-import { item, ITEM_INFO } from "@sequoia-leaf/factory";
+import { item, ITEM_INFO, OUTPOST_FLAT, OUTPOST_TIERS } from "@sequoia-leaf/factory";
 import { aMinute, tilesText, timeText, whole } from "@sequoia-leaf/kit/say.ts";
 
 import type { Card, Fact } from "../country/card.ts";
@@ -39,8 +39,15 @@ export function gateFacts(g: Gate): readonly Fact[] {
       x.first >= x.tiles ? aMinute(Math.floor(x.rate)) : `${aMinute(Math.floor(x.rate))}, every plot cleared`,
     ]),
     ["Price", `${whole(g.price)} Coins`],
-    ...(g.stops === null ? [] : [["Stops it", g.stops.why] as const]),
   ];
+}
+
+/** A short line above the seams. On a phone the member should see why Take is missing without scrolling. */
+export function gateLine(g: Gate): string | null {
+  if (g.stops) return `${g.stops.why}.`;
+  if (g.next === OUTPOST_TIERS.length) return "After this gate, you only need Coins for more outposts.";
+  if (g.next >= OUTPOST_FLAT) return `Outpost ${whole(OUTPOST_FLAT)} and every one after cost the same.`;
+  return null;
 }
 
 /** The two things a gate's seams hold, as its card's line says them: "ore and star crystal". */
@@ -56,13 +63,13 @@ export function gateCard(g: Gate, said: string | null, now: Finding = { taking: 
         ? []
         : [{ label: `Take for ${whole(g.price)} Coins`, does: { take: g.site.id }, tone: "yes" }];
   const taken = holder === undefined ? null : `Somebody took this gate a moment ago: it is ${holder}'s now.`;
+  const line = taken ?? gateLine(g);
   return {
     title: g.site.name,
-    under: `Outpost gate in ${g.town}`,
-    // What each of its things is for at your tier, before you take it.
-    lines: g.seams.map((x) => x.for),
+    under: `${g.town} · Outpost ${whole(g.next)}`,
+    lines: [...(line ? [line] : []), ...g.seams.map((x) => x.for)],
     facts: gateFacts(g),
-    said: taken ?? (taking === g.site.id ? "Taking it…" : said),
+    said: taking === g.site.id ? "Taking it…" : said,
     question: null,
     buttons,
   };

@@ -46,7 +46,7 @@ export const REFUSED: Readonly<Record<string, string>> = {
   taken: "Somebody else holds this gate.",
   gone: "This account was joined to another. Open the page again.",
   no_home: "Your yard is not on its home's land yet.",
-  too_many: "You hold as many outposts as may be held.",
+  too_many: "You already hold this gate.",
   not_yet: "Finish the commission shown on the gate before taking it.",
   price_moved: "The price has changed. Look at it again.",
   not_enough_coins: "Not enough Coins for this gate.",
