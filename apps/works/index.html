@@ -1815,7 +1815,20 @@
           gap: 0;
         }
       }
-      @container arm (width < 330px) {
+      /* The large desktop face doubles the width of the small numerals. */
+      @media (min-width: 1800px) and (min-height: 940px) {
+        .k-info-block:has(.arm-pickup, .arm-reach) {
+          grid-template-columns: calc(var(--u) * 30) minmax(0, 1fr);
+          .k-info-title,
+          .k-info-note {
+            font: var(--f-small);
+          }
+          .k-info-title {
+            font-weight: 700;
+          }
+        }
+      }
+      @container arm (width < 370px) {
         .k-info-block:has(.arm-pickup, .arm-reach) {
           grid-template-columns: minmax(0, 1fr);
           .k-info-bhead {
@@ -1829,6 +1842,8 @@
             font-weight: 700;
           }
         }
+      }
+      @container arm (width < 330px) {
         .k-info.sheet .k-info-head .said {
           font: var(--f-small);
         }

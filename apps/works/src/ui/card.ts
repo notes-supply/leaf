@@ -566,9 +566,19 @@ function frameArm(card: HTMLElement, pan: Pan, scale: Scale): (() => void) | und
   const cy = first.y + first.h / 2;
   const edge = left + (!sheet && cx > window.innerWidth / 2 ? frame.width + GAP : 0);
   const x = Math.max(edge, Math.min(cx - run.w / 2, edge + across - run.w));
-  const y = sheet ? top : Math.max(top, Math.min(cy - run.h / 2, below - run.h));
+  // Keep the side that was clear of the press. In particular a tap near
+  // the tools leaves the Arm below a top sheet, not under its buttons.
+  const row = card.classList.contains("top") ? floor - run.h - 2 * GAP : top;
+  const y = sheet ? row : Math.max(top, Math.min(cy - run.h / 2, below - run.h));
   pan(x - run.x, y - run.y);
-  moveCard(canvasCard, askedBox());
+  const framed = askedBox();
+  if (sheet && first.keep?.partner) {
+    // Until the player moves again, keep both the sweep and the original
+    // tile clear. The base has already moved inside the sweep.
+    asked.at = framed;
+    asked.hud = coverVersion();
+    moveCard(canvasCard, { ...framed, keep: { ...framed.keep, partner: first.keep.partner } });
+  } else moveCard(canvasCard, framed);
   const { w, h, z, dpr } = S.view;
   const lifted = { ...cam };
   return () => {
