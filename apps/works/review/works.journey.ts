@@ -1272,7 +1272,7 @@ async function reactor(j: Journey): Promise<void> {
  * another rocket beyond the island they pinned. Use their actual rules and standings. */
 async function pinNeighbours(base: string): Promise<void> {
   const members = [
-    { owner: crowdName(0), choices: [0, 1, 0, 1, 2, 1, 2], pin: 2, sold: 4_000_000 },
+    { owner: crowdName(0), choices: [0, 1, 0, 1, 2, 1, 2], pin: 2, sold: 1_123_456_789 },
     { owner: crowdName(1), choices: [2, 0, 2], pin: 1, sold: 3_000_000 },
   ];
   for (const { owner, choices, pin, sold } of members) {
@@ -1319,7 +1319,23 @@ async function skyTour(j: Journey): Promise<void> {
   await j.press("Top yards", 'document.querySelector("[data-book=board]")');
   await j.until("a tour of the pinned islands", button("Sky tour", ".sky-link"));
   await bookInPlace(j, "board");
+  await j.until(
+    "the first two names fit beside large Coin totals",
+    `(() => {
+      const names = [...document.querySelectorAll(".board-row .member")].slice(0, 2);
+      return names.length === 2 && names.every(n => {
+        const name = document.createRange();
+        name.selectNodeContents(n);
+        return n.clientWidth > 0 && n.scrollWidth <= n.clientWidth && name.getClientRects().length === 1;
+      });
+    })()`,
+  );
   await j.picture("tour-board");
+  await j.press("The leading yard", 'document.querySelector(".board-row .member")');
+  await j.until("the full Coin total on the member's card", `${card}.includes("1,123,456,789")`);
+  await j.picture("tour-earnings");
+  await j.press("Close the member's card", 'document.querySelector(".k-info.pinned .k-info-x")');
+  await j.until("the board again", '!document.querySelector(".k-info.pinned")');
   await j.press("Sky tour", button("Sky tour", ".sky-link"));
   await bookInPlace(j, "sky");
   await j.until("the pinned island, even with a newer one", showing(crowdName(0), 2, "Airship"));
