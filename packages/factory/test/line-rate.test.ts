@@ -23,9 +23,9 @@ function yard(width: number, sources: [number, number, "tar"][] = []): F.Yard {
   return y;
 }
 
-/** Crates keep the feed full. Count two whole minutes, including the half-item
- * per minute at the second spring grade, without rounding away a single gap. */
-function delivered(y: F.Yard, supply: Feed[]): number[] {
+/** Fill first, then count whole periods. Even the slowest spring can deliver
+ * a fractional rate per minute, so never round a missed place away. */
+function delivered(y: F.Yard, supply: Feed[], minutes = 2, good = TAR): number[] {
   const advance = () => {
     for (const [i, item] of supply) {
       const n = y.holders.count[F.holderOf(y, i)] ?? 0;
@@ -34,11 +34,10 @@ function delivered(y: F.Yard, supply: Feed[]): number[] {
     for (let t = 0; t < F.MINUTE; t++) F.step(y);
   };
   advance();
-  const tar = y.depot[TAR] ?? 0;
+  const before = y.depot[good] ?? 0;
   const plank = y.depot[PLANK] ?? 0;
-  advance();
-  advance();
-  return [((y.depot[TAR] ?? 0) - tar) / 2, ((y.depot[PLANK] ?? 0) - plank) / 2];
+  for (let m = 0; m < minutes; m++) advance();
+  return [((y.depot[good] ?? 0) - before) / minutes, ((y.depot[PLANK] ?? 0) - plank) / minutes];
 }
 
 function junction(y: F.Yard, piece: "joiner" | "splitter" | "belt", x: number, grade: number, both: boolean): void {
@@ -54,7 +53,7 @@ function junction(y: F.Yard, piece: "joiner" | "splitter" | "belt", x: number, g
  * the piece only takes from behind, the two feeds meet on the belt behind it.
  * A second, loaded line crosses above a tunnel or hops over the tar.
  * A Leapfrog works at its own machine rate. The belt it jumps must keep its full rate. */
-function inline(piece: Piece, grade: number, from: readonly number[], via: number, hop: number) {
+function inline(piece: Piece, grade: number, from: readonly number[], via: number, hop: number, reach: F.HopReach) {
   const y = yard(26);
   const supply: Feed[] = [];
   junction(y, piece === "splitter" || piece === "joiner" ? piece : "belt", 9, grade, from.length === 2);
@@ -81,28 +80,45 @@ function inline(piece: Piece, grade: number, from: readonly number[], via: numbe
     run(y, [12, 3], 1, 6, grade);
     if (piece === "leapfrog") {
       put(y, "leapfrog", [12, 9], 1, hop);
-      across = (F.MINUTE * (F.PACE[hop] ?? 0)) / (F.WORK_OF[F.LEAPFROG] ?? 0);
+      if (reach !== 1) must(y, { do: "hop", x: 12, y: 9, reach });
+      across = (F.MINUTE * (F.PACE[hop] ?? 0)) / F.hopWork(reach);
     } else {
       run(y, [12, 9], 1, 2, grade);
       across = F.carried(grade);
     }
-    run(y, [12, 11], 1, 6, grade);
+    run(y, [12, 10 + reach], 1, 7 - reach, grade);
     put(y, "stop", [12, 17], 0);
     pylons(y);
   }
-  return { got: delivered(y, supply), want: [F.carried(grade), across] };
+  return { got: delivered(y, supply, Number.isInteger(across * 2) ? 2 : 4), want: [F.carried(grade), across] };
 }
 
 /** A row of just enough grade IV gatherers, 100/min each. In particular six
  * pairs feed VII and nine feed VIII exactly, with no full crate to hide gaps. */
-function gathered(piece: "joiner" | "belt" | "splitter", grade: number, from: readonly number[], via: number) {
+function rowRate(
+  piece: "joiner" | "belt" | "splitter",
+  grade: number,
+  from: readonly number[],
+  via: number,
+  gap: number,
+  feed: "gatherers" | "presses" | "fork" = "gatherers",
+) {
   const count = Math.ceil(F.carried(grade) / (100 * from.length));
-  const places = Array.from({ length: count }, (_, n) => 4 + 2 * n);
-  const width = 2 * count + 12;
+  const places = Array.from({ length: count }, (_, n) => 4 + gap * n);
+  const fork = feed === "fork";
+  const presses = feed === "presses";
+  const width = gap * count + (fork ? 16 : 12);
   const sources: [number, number, "tar"][] = [];
   for (const x of places) for (const sign of from) sources.push([x, row + sign * (via + 1), "tar"]);
-  const y = yard(width, sources);
+  const y = yard(width, presses ? [] : sources);
   for (let x = 4; x < width - 4; x++) {
+    if (fork && x === width - 9) {
+      // Both exits actually take the goods. A choice further down the row
+      // must not cost a slot at a merge that feeds it.
+      put(y, "splitter", [x, row], 0, grade);
+      put(y, "stop", [x, row - 1], 3);
+      continue;
+    }
     if (!places.includes(x)) {
       put(y, "belt", [x, row], 0, grade);
       continue;
@@ -111,28 +127,61 @@ function gathered(piece: "joiner" | "belt" | "splitter", grade: number, from: re
     for (const sign of from) {
       const dir = sign < 0 ? 1 : 3;
       run(y, [x, row + sign * via], dir, via, grade);
-      put(y, "gatherer", [x, row + sign * (via + 1)], dir, 4);
+      const at = row + sign * (via + 1);
+      if (presses) {
+        // A grade III oil press makes the same 100/min as a grade IV gatherer.
+        put(y, "mill", [x, at], dir, 3);
+        must(y, { do: "recipe", x, y: at, item: "oil" });
+        crate(y, [x, at + sign], dir, F.item("resin"), 600);
+      } else put(y, "gatherer", [x, at], dir, 4);
     }
   }
   pylons(y);
-  return delivered(y, []);
+  return delivered(y, [], 2, presses ? F.item("oil") : TAR)[0];
 }
 
-for (const piece of pieces)
-  test(`${piece} carries its line at every grade, through short and long feeds from one or both sides`, () => {
-    const wrong: string[] = [];
-    for (let grade = 1; grade <= F.TOP; grade++)
-      for (const from of sides)
+// One crossing at a time for the straight pieces. In the collector rows also
+// include goods handed straight into the line, with up to three belts between merges.
+for (const piece of pieces) {
+  for (let grade = 1; grade <= F.TOP; grade++) {
+    test(`${piece} carries grade ${grade} from one or both sides over short and long feeds`, () => {
+      const wrong: string[] = [];
+      for (const from of sides) {
         for (const via of [1, 5]) {
-          const label = `grade ${grade} sides ${from.length} via ${via}`;
-          for (const hop of piece === "leapfrog" ? [1, 2, 3] : [1]) {
-            const { got, want } = inline(piece, grade, from, via, hop);
-            if (got.some((n, k) => n !== want[k])) wrong.push(`${label} crate ${hop}: ${got} expected ${want}`);
+          for (const reach of piece === "leapfrog" ? F.HOP_REACHES : ([1] as const))
+            for (const hop of piece === "leapfrog" ? [1, 2, 3] : [1]) {
+              const { got, want } = inline(piece, grade, from, via, hop, reach);
+              if (got.some((n, k) => n !== want[k]))
+                wrong.push(
+                  `crate, ${from.length} sides via ${via}, spring ${hop}/${reach}: ${got.join("/")} expected ${want.join("/")}`,
+                );
+            }
+        }
+        if (piece === "joiner" || piece === "splitter" || piece === "belt") {
+          for (const [via, gap] of [
+            [0, 1],
+            [0, 3],
+            [0, 4],
+            [1, 2],
+            [5, 2],
+          ] as const) {
+            const got = rowRate(piece, grade, from, via, gap);
+            if (got !== F.carried(grade))
+              wrong.push(`row, ${from.length} sides via ${via}, gap ${gap}: ${got} expected ${F.carried(grade)}`);
           }
-          if (piece === "joiner" || piece === "splitter" || piece === "belt") {
-            const [got] = gathered(piece, grade, from, via);
-            if (got !== F.carried(grade)) wrong.push(`${label} row: ${got} expected ${F.carried(grade)}`);
+          if (grade >= 7) {
+            const forked = rowRate(piece, grade, from, 1, 2, "fork");
+            if (forked !== F.carried(grade))
+              wrong.push(`two exits, ${from.length} sides: ${forked} expected ${F.carried(grade)}`);
+          }
+          if (grade === 2 || grade === 4) {
+            const pressed = rowRate(piece, grade, from, 0, 2, "presses");
+            if (pressed !== F.carried(grade))
+              wrong.push(`oil presses, ${from.length} sides: ${pressed} expected ${F.carried(grade)}`);
           }
         }
-    expect(wrong).toEqual([]);
-  });
+      }
+      expect(wrong).toEqual([]);
+    });
+  }
+}

@@ -20,7 +20,16 @@ import {
 } from "../tables.ts";
 import { ahead, farInDir, farInTile, farOut, otherMouth, WAY_TURN, wayIn } from "../tiles.ts";
 import { holderOf, take, tunnelOf, type Wire, type Yard } from "../yard.ts";
-import { clearTunnelSlot, type Delivery, LEN_MASK, merges, ORDER, tunnelItem, tunnelProg } from "./shared.ts";
+import {
+  clearTunnelSlot,
+  type Delivery,
+  FEED_SHIFT,
+  FEEDS,
+  LEN_MASK,
+  ORDER,
+  tunnelItem,
+  tunnelProg,
+} from "./shared.ts";
 
 function takeSegTile(
   y: Yard,
@@ -208,35 +217,41 @@ export function wayRanked(wire: Wire, node: number, r: number, turns: boolean, t
 }
 
 /**
- * Whether a thing handed into the fast merging carrier `to` (its node) by its side `side` comes up
- * behind what went before it, as a thing that waited does, so the place it takes leaves no gap ahead
- * of it. Where its ways take turns, one that joins the line there from a belt, a tunnel or a holder.
- * Where they do not, any thing once a thing has come in this tick: the first comes where it reaches, as
- * at every grade, so the way the tick steps first keeps every place it fills.
- */
-export function joins(y: Yard, to: number, node: number, side: number, wire: Wire, del: Delivery): boolean {
-  if (!merges(wire, node)) return false;
-  if (!del.takesTurns(y, to)) return wire.nodeIn[node] === wire.phase;
-  const from = toward(y.land, to, side);
-  return from >= 0 && !isSingle(y, from, wire);
-}
-
-/**
- * Whether a thing handed into the carrier `to` (its node) by its side `side` now, having waited or
- * not (`fromWait`), comes up behind what went before it (`arrivalPos`): one that waited, or one that
- * `joins`. At a fast carrier more than one thing hands into, it marks that a thing came in this tick.
+ * On a turn-taking intake full lines and holders close up. So does a one-tile
+ * feed when a whole spare place would otherwise be stranded behind its arrival.
+ * On a priority intake leave the first arrival on its clock unless the next
+ * feed is already waiting and there is room for both this tick.
  */
 export function packsIn(
   y: Yard,
   to: number,
   node: number,
   side: number,
-  fromWait: boolean,
+  waited: boolean,
+  spare: boolean,
   wire: Wire,
   del: Delivery,
 ): boolean {
-  if (!merges(wire, node)) return fromWait;
-  const packs = fromWait || joins(y, to, node, side, wire, del);
+  const following = wire.nodeIn[node] === wire.phase;
   wire.nodeIn[node] = wire.phase;
-  return packs;
+  if (waited) return true;
+  const feeds = spare ? (wire.queue[node] ?? 0) >> FEED_SHIFT : 0;
+  const direct = (feeds & (1 << side)) !== 0;
+  if (del.takesTurns(y, to)) {
+    const from = toward(y.land, to, side);
+    return direct || (from >= 0 && !isSingle(y, from, wire));
+  }
+  if (following) return true;
+  if (!feeds) return false;
+  if (!direct) {
+    if (side !== (((y.dir[to] ?? 0) + 2) & 3)) return false;
+    // Do not carry another side line's priority across two merges.
+    const prev = wire.nodeOf[toward(y.land, to, side)] ?? -1;
+    if (prev >= wire.segCount && ((wire.waysIn[prev] ?? 0) & FEEDS & ~1) !== 0) return false;
+  }
+  for (let d = 0; d < 4; d++) {
+    if (d === side || ((feeds >> d) & 1) === 0) continue;
+    if (y.prog[toward(y.land, to, d)] === ACROSS) return true;
+  }
+  return false;
 }

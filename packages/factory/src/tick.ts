@@ -54,17 +54,7 @@ import { RULES } from "./kinds/list.ts";
 import { begin, finish, work as make } from "./kinds/maker.ts";
 import { moveCarts } from "./routes.ts";
 import { ITEM_COUNT, NONE, PACE, RECIPE, SPANS, SPLITTER, TIMES_MOST, timesOf } from "./tables.ts";
-import {
-  catchUp,
-  type Delivery,
-  drain,
-  MERGING,
-  stepJunction,
-  stepSegment,
-  stepSegmentPlain,
-  stepTunnel,
-  stepTunnelPlain,
-} from "./transport.ts";
+import { catchUp, type Delivery, drain, MERGING, stepJunction, stepSegment, stepTunnel } from "./transport.ts";
 import { deliveryOf, KIT, rewire, roomAt, sendOut } from "./wire.ts";
 import { holderOf, type Holders, take, type Wire, type Yard } from "./yard.ts";
 
@@ -339,80 +329,34 @@ function stepOrderTile(y: Yard, wire: Wire, waiting: Uint8Array, i: number, del:
   } else hands?.(KIT, y, i, wire);
 }
 
-/**
- * `stepOrderTile` where nothing merges fast: a tunnel steps by `transport/plain.ts`. A copy, not a
- * flag, so that it stays small enough to be folded into `handOn`'s loop, as `stepOrderTile` is.
- */
-function stepPlainTile(y: Yard, wire: Wire, waiting: Uint8Array, i: number, del: Delivery): void {
-  const k = y.kind[i] ?? NONE;
-  if (SPANS[k] === 1 && (y.span[i] ?? 0) < 0) {
-    stepTunnelPlain(y, i, wire, waiting, del);
-    return;
-  }
-  const hands = HANDS[k];
-  if (hands === carryOn || k === SPLITTER) stepJunction(y, i, wire, del);
-  else if (hands === handOut) {
-    const r = holderOf(y, i);
-    if (r >= 0 && y.holders.out[r] !== NONE) sendOut(y, i, r, wire);
-  } else hands?.(KIT, y, i, wire);
-}
-
 /** After a fast carrier more than one thing hands into steps, those of one tile behind it step (`drain`): a belt's, at its tail. */
 function drainAt(y: Yard, wire: Wire, node: number, i: number, del: Delivery): void {
   drain(y, node < wire.segCount ? (wire.segTiles[wire.segStart[node] ?? 0] ?? i) : i, wire, del);
 }
 
-/**
- * `handOn`'s steps where a fast carrier more than one thing hands into stands: the carriers of one
- * tile behind each such step right after it (`drainAt`), and the fast ones catch up at the end.
- */
-function stepMerging(y: Yard, wire: Wire, waiting: Uint8Array, del: Delivery): void {
-  const { order, nodeOf, segCount, waysIn } = wire;
-  for (let o = 0; o < order.length; o++) {
-    const i = order[o] ?? 0;
-    if (waiting[i] === 1) continue;
-    const node = nodeOf[i] ?? -1;
-    if (node >= 0 && node < segCount) stepSegment(y, node, wire, waiting, del);
-    else stepOrderTile(y, wire, waiting, i, del);
-    if (node >= 0 && ((waysIn[node] ?? 0) & MERGING) !== 0) drainAt(y, wire, node, i, del);
-  }
-  if (wire.fast.length > 0) catchUp(y, wire, del);
-}
-
-/**
- * Every tile hands on what it has finished with, each after the tiles it hands to: belt segments
- * advance as 1D transport lines (`stepSegment`), tunnels as unified underground chains (`stepTunnel`),
- * and junctions/holders directly without extra trampolines; where nothing merges fast, belts and
- * tunnels by `transport/plain.ts`'s steps, which make no check that only a merge needs. Fast
- * (`v > ACROSS`) carriers of one tile then send again what they were refused and take in what waits,
- * downstream first (`catchUp`).
- */
+/** Step every carrier after the tiles it hands to. Drain the inputs to a fast
+ * merge as soon as it has stepped, and try the blocked exits again at the end. */
 function handOn(y: Yard, wire: Wire, waiting: Uint8Array): void {
   wire.phase = (wire.phase + 1) & 255;
   if (wire.phase === 0) {
     wire.nodeStepped.fill(0);
-    wire.nodePulled.fill(0);
+    wire.nodeDraw.fill(0);
     // The stamps of what came in and what is owed this tick, as `nodeStepped`'s (`transport/arrival.ts`).
     wire.nodeIn.fill(0);
     wire.nodeOwed.fill(0);
     wire.nodeHeld.fill(0);
     wire.phase = 1;
   }
+  const { order, nodeOf, segCount, waysIn } = wire;
   const del = deliveryOf(wire);
-  const order = wire.order;
-  const nodeOf = wire.nodeOf;
-  const segCount = wire.segCount;
   const hasNodes = nodeOf.length > 0;
-  if (wire.waysIn.length !== 0) {
-    stepMerging(y, wire, waiting, del);
-    return;
-  }
   for (let o = 0; o < order.length; o++) {
     const i = order[o] ?? 0;
     if (waiting[i] === 1) continue;
     const node = hasNodes ? (nodeOf[i] ?? -1) : -1;
-    if (node >= 0 && node < segCount) stepSegmentPlain(y, node, wire, waiting, del);
-    else stepPlainTile(y, wire, waiting, i, del);
+    if (node >= 0 && node < segCount) stepSegment(y, node, wire, waiting, del);
+    else stepOrderTile(y, wire, waiting, i, del);
+    if (node >= 0 && ((waysIn[node] ?? 0) & MERGING) !== 0) drainAt(y, wire, node, i, del);
   }
   if (wire.fast.length > 0) catchUp(y, wire, del);
 }

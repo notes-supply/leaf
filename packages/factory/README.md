@@ -257,8 +257,16 @@ for their range.
 - **Work** is half-ticks. A gatherer, machine or Study does `PACE[grade]` a tick it works: 2 at
   grade 1, 3 at grade 2, 4 at grade 3, and a gatherer 5 at grade 4. A recipe of 12 ticks wants 24; a
   gatherer 30; a Study 100 for each folio.
-- **Belts** move `CARRY[grade]` eighths of a tile a tick: a tile in 4, 3, 2 or 1 ticks; so do
-  tunnels, splitters, joiners and sorters, each at its own grade. No grade carries past a tile a tick.
+- **Belts** move `CARRY[grade]` twenty-fourths of a tile a tick, from 6 (a tile in four
+  ticks) to 96 (four tiles a tick). Tunnels, splitters, joiners and sorters use the same scale.
+- **Handing on.** Each carrier steps after its exits. Once the incoming way has its turn,
+  the destination places the thing (`handIntoCarrier`) and returns the space it released.
+  On a line of one speed, the next thing can follow a tile behind that place, including
+  when a queue starts moving again. A change of speed gives the two lines independent
+  clocks. A fork with several exits keeps its own spacing because the next thing can
+  take a different exit. `test/line-rate.test.ts` counts what the depot takes across
+  every grade, through short and long lines, both from full crates and from gatherers
+  feeding a row one at a time.
 - **Fast carriers of one tile.** Grades 6 to 9 carry more than a tile a tick (`CARRY` over `ACROSS`),
   so a joiner, splitter, sorter, or a belt or tunnel mouth fed from a side passes more than
   one thing a tick, and never fewer than its grade carries. Who gets a place at one more than one thing
@@ -286,22 +294,15 @@ for their range.
   earlier in the tick is taken in its turn; where they do not, any thing once something has come in
   this tick (`Wire.nodeIn`), so no place goes empty and the first way keeps every place it fills. A
   belt or tunnel's things that cross this tick are taken in their turn as far back as its first tile,
-  the line then stepping as if they had gone on, with the room a normal exit leaves (`TOOK_TAIL`,
-  `TOOK_IN`). The carriers of one tile behind it step right after it, in that order (`drain`), so which
+  the line then stepping as if they had gone on, with the room a normal exit leaves
+  (`recordExit`). The carriers of one tile behind it step right after it, in that order (`drain`), so which
   way a row faces changes nothing; where its ways do not take turns, not past a belt or tunnel the
   tick steps before them, so all that comes along that line, through a tunnel too, comes first, unless
   their thing is a tile or more ahead of that line's first and can go on (`goesBeforeWay`); not past
-  one that does not step there either. A
-  splitter or sorter with another way out open keeps room behind a thing as far as it could have gone,
-  not where the way it chose placed it, so a thing that way cannot take goes on to the next way, as at
-  every grade. At the end of the tick each fast carrier of one tile, downstream first, sends again
-  what it was refused, by its first way out and turn, and takes in what waits (`transport/catchup.ts`).
-  A yard where nothing merges fast steps and hands on by twins that make none of the checks only a
-  merge needs, even once a merge elsewhere in the process has made those hot (`handOn` picks
-  `stepSegmentPlain` and `transport/plain.ts`'s tunnel step once a tick; `stepJunction`,
-  `handIntoSingle` and `readyCarrier` keep their merging bodies apart; `turnAfter` folds into the
-  hand-off): a change to how such a yard steps is made in both.
-  Grades 1 to 5 play as they always have; `test/fastshares.test.ts` holds grades 6 to 9 to
+  one that does not step there either. At the end of the tick each fast carrier of one tile,
+  downstream first, sends again what it was refused, by its first way out and turn, and takes
+  in what waits (`transport/catchup.ts`).
+  `test/fastshares.test.ts` holds grades 6 to 9 to
   the split grade 5 gives, `test/fastlines.test.ts` lines through tunnels, collector rows, corners
   and three ways in, `test/fastsplit.test.ts` splitters whose ways out run into merges,
   `test/fastfar.test.ts` far mouths fed from a side, `test/fastwayin.test.ts` way-in mouths fed from

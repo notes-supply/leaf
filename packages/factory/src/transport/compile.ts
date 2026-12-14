@@ -4,6 +4,7 @@
  * and the downstream-before-upstream topological stepping order.
  */
 import { RULES } from "../kinds/list.ts";
+import { toward } from "../land.ts";
 import { outsOf, OWN, pieceOf } from "../sizes.ts";
 import { ACROSS, BELT, CARRIES, CARRY, LEAPFROG, NONE, SORTER, SPANS, SPLITTER, WAYS } from "../tables.ts";
 import { ahead, farMouth, farOut, otherMouth } from "../tiles.ts";
@@ -17,8 +18,11 @@ import {
   EMPTY_U8,
   EMPTY_U16,
   EMPTY_U32,
+  FEED_SHIFT,
+  INDEPENDENT,
   LOOP_BIT,
   MERGING,
+  ONE_QUEUE,
   ORDER,
   targetList,
   tileList,
@@ -179,12 +183,13 @@ function emptyTransport(y: Yard, del: Delivery, pickups: Pickups): CompiledTrans
     segLen: EMPTY_U32,
     segOut: EMPTY_U16,
     segBlocked: EMPTY_U32,
-    tunnelBlocked: EMPTY_U8,
+    tunnelBlocked: EMPTY_U32,
     tunnelTurns: EMPTY_U8,
     nodeHeadroom: EMPTY_I16,
     nodePull: EMPTY_U8,
     nodeStepped: EMPTY_U8,
-    nodePulled: EMPTY_U8,
+    queue: EMPTY_U8,
+    nodeDraw: EMPTY_U8,
     fast: EMPTY_U16,
     waysIn: EMPTY_U16,
     nodeIn: EMPTY_U8,
@@ -264,7 +269,7 @@ const fedFarMouth = (y: Yard, i: number, k: number, inCount: Uint8Array): boolea
 /** Precomputes far-mouth turn flags for tunnels with side feeds. */
 function compileTunnels(y: Yard, inCount: Uint8Array) {
   const rows = y.tunnels.size;
-  if (rows === 0) return { tunnelBlocked: EMPTY_U8, tunnelTurns: EMPTY_U8 };
+  if (rows === 0) return { tunnelBlocked: EMPTY_U32, tunnelTurns: EMPTY_U8 };
   const tunnelTurns = new Uint8Array(rows);
   for (let i = 0; i < y.kind.length; i++) {
     const k = y.kind[i] ?? NONE;
@@ -273,7 +278,7 @@ function compileTunnels(y: Yard, inCount: Uint8Array) {
     const r = wayInTile >= 0 ? tunnelOf(y, wayInTile) : -1;
     if (r >= 0) tunnelTurns[r] = 1;
   }
-  return { tunnelBlocked: new Uint8Array(rows), tunnelTurns };
+  return { tunnelBlocked: new Uint32Array(rows), tunnelTurns };
 }
 
 /** A carrier of one tile faster than a tile a tick: a joiner, splitter, sorter or belt of its own, or a far mouth that takes turns. */
@@ -468,14 +473,61 @@ export function compileTransport(
     segOut: targetList(outs, n),
     segBlocked: new Uint32Array(segCount),
     ...compileTunnels(y, inCount),
+    queue: queues(y, del, nodeOf, order, nodeCount, ins),
+    nodeDraw: new Uint8Array(nodeCount),
     nodeHeadroom: new Int16Array(nodeCount),
     nodePull: new Uint8Array(nodeCount),
     nodeStepped: new Uint8Array(nodeCount),
-    nodePulled: new Uint8Array(nodeCount),
     fast: fastOf(y, order, nodeOf, segCount, inCount),
     waysIn,
     nodeIn: waysIn.length === 0 ? EMPTY_U8 : new Uint8Array(nodeCount),
     nodeOwed: waysIn.length === 0 ? EMPTY_U16 : new Uint16Array(nodeCount),
     nodeHeld: waysIn.length === 0 ? EMPTY_U8 : new Uint8Array(nodeCount),
   };
+}
+
+/** Extra room belongs to a queue, not necessarily everyone upstream of it.
+ * A fork feeding a contested intake has two independent schedules. Spending
+ * one leg's spare progress on the other can starve the intake's other feeder.
+ * Follow the existing downstream-first order, once per wiring. Ignore closed
+ * ways and unconnected ports. */
+function queues(y: Yard, del: Delivery, nodeOf: Nodes, order: TileList, nodeCount: number, inputs: Inputs): Uint8Array {
+  const flags = new Uint8Array(nodeCount);
+  for (const i of order) {
+    const node = nodeOf[i] ?? -1;
+    if (node < 0) continue;
+    const k = y.kind[i] ?? NONE;
+    const far = SPANS[k] === 1 && (y.span[i] ?? 0) < 0;
+    let connected = 0,
+      contested = 0,
+      marked = 0;
+    const ways = WAYS[k] ?? 0;
+    for (let w = 0; w < Math.max(1, ways); w++) {
+      const t = ways > 0 ? del.wayOut(y, i, w) : far ? farOut(y, i) : ahead(y, i);
+      if (t < 0 || (ways > 0 && !((inputs.sides[t] ?? 0) & (1 << sideFrom(y, i, t))))) continue;
+      connected++;
+      const next = nodeOf[t] ?? -1;
+      if (next < 0) continue;
+      if ((inputs.count[t] ?? 0) > 1) contested++;
+      marked |= (flags[next] ?? 0) & INDEPENDENT;
+    }
+    if (contested > 1) marked |= INDEPENDENT;
+    if (far) {
+      const from = nodeOf[otherMouth(y, i)] ?? -1;
+      if (from >= 0) flags[from] = marked;
+    } else if (connected <= 1 && del.takesTurns(y, i)) marked |= ONE_QUEUE;
+    flags[node] = marked;
+    // A feed running one tile from an outlet can arrive and pass on in the
+    // same tick. Its first place must still be counted on the intake's clock.
+    if (!far && !ways && inputs.count[i] === 1 && (CARRY[y.grade[i] ?? 0] ?? 0) > ACROSS) {
+      const side = 31 - Math.clz32(inputs.sides[i] ?? 0);
+      const from = toward(y.land, i, side);
+      const next = nodeOf[ahead(y, i)] ?? -1;
+      if (next >= 0 && (nodeOf[from] ?? -1) < 0) {
+        const inlet = ((y.dir[i] ?? 0) + 2) & 3;
+        flags[next] = (flags[next] ?? 0) | (1 << (inlet + FEED_SHIFT));
+      }
+    }
+  }
+  return flags;
 }

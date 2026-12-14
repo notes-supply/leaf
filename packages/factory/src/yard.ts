@@ -258,7 +258,7 @@ export interface Wire {
   /** Tile ahead of each segment's head (`>= kind.length` or `< 0` for off-map). */
   readonly segOut: TileList;
   readonly segBlocked: Uint32Array;
-  readonly tunnelBlocked: Uint8Array;
+  readonly tunnelBlocked: Uint32Array;
   /**
    * For each tunnel's row, 1 where something hands into a side of its far mouth (wide mouths): its ways
    * in take turns, as a joiner's do (`transport/tunnel.ts`). A tunnel fed from behind alone plays as one line.
@@ -267,12 +267,10 @@ export interface Wire {
   readonly nodeHeadroom: Int16Array;
   readonly nodePull: Uint8Array;
   readonly nodeStepped: Uint8Array;
-  /**
-   * For each node, the tick (`phase`) its room was last set by a thing it sent that was pulled on into a
-   * joiner, or into a carrier so set itself (`transport/shared.ts`'s `sentAt`): the line behind a joiner
-   * comes up behind what went on into it.
-   */
-  readonly nodePulled: Uint8Array;
+  /** Which queues may draw their followers up to a released place (transport/compile.ts). */
+  readonly queue: Uint8Array;
+  /** A queue drawn forward this tick can in turn draw the next one. */
+  readonly nodeDraw: Uint8Array;
   /**
    * Carriers of one tile faster than a tile a tick (joiners, splitters, sorters, belts of one tile, far
    * mouths that take turns), downstream first, for the end of handing on (`transport/catchup.ts`).
