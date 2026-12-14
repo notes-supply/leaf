@@ -477,6 +477,7 @@ describe("the counters' first counts", () => {
         "market_stop",
         "depot_sign",
         "market_signs",
+        "works_offices",
         "works_roster",
         "works_companies",
         "post_runs",

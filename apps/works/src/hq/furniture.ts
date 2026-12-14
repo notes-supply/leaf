@@ -9,6 +9,8 @@ import { type Ctx, makeCanvas } from "@sequoia-leaf/kit/util.ts";
 import { TILE } from "../art/belts.ts";
 import { glow } from "../art/glow.ts";
 import { citrus, fern, roses, tank } from "./garden.ts";
+import { bottles, lantern, longcase, moving, orrery, parade, screen, standard, telescope } from "./instruments.ts";
+import { bed, bunks, cabinet, range, supper, worktop } from "./quarters.ts";
 import { bookcase, carpet, chair, couch, desk, trolley } from "./wood.ts";
 
 function lampstand(g: Ctx, on: boolean) {
@@ -93,9 +95,55 @@ function gramophone(g: Ctx, on: boolean) {
 
 function draw(g: Ctx, kind: Decor, side: boolean, on: boolean, w: number, h: number) {
   switch (kind) {
+    case "bed":
+      return bed(g, w, h, on);
+    case "bunks":
+      return bunks(g, w, h, on);
+    case "locker":
+      return cabinet(g, w, h, true, false);
+    case "trunk":
+      return cabinet(g, w, h, false, on);
+    case "stove":
+      return range(g, w, h, on);
+    case "table":
+    case "counter":
+      return supper(g, w, h, on, kind === "counter");
+    case "bench":
+      return worktop(g, w, h, true);
+    case "flasks":
+      return bottles(g, w, h, on);
+    case "scope":
+      return telescope(g, side, on);
+    case "orrery":
+      return orrery(g);
+    case "armour":
+      return parade(g);
+    case "standard":
+      return standard(g);
+    case "screen":
+      return screen(g, w, h);
+    case "clock":
+      return longcase(g);
+    case "lantern":
+      return lantern(g, on);
     case "rug":
     case "runner":
       return carpet(g, w, h, kind === "runner");
+    case "terminal": {
+      desk(g, side, false);
+      const x = side ? 0 : -5,
+        y = side ? -32 : -20;
+      R(g, x - 8, y - 7, 16, 13, INK);
+      R(g, x - 7, y - 6, 14, 10, "#ad764b");
+      R(g, x - 6, y - 5, 12, 8, "#193045");
+      R(g, x - 5, y - 4, 10, 6, "#337071");
+      R(g, x - 4, y - 3, 6, 1, "#b5ffe0");
+      R(g, x - 4, y - 1, 4, 1, "#7dd9ae");
+      R(g, x - 6, y + 5, 12, 2, INK);
+      R(g, x - 6, y + 7, 12, 4, "#693543");
+      for (let i = 0; i < 5; i++) R(g, x - 5 + i * 2, y + 7, 1, 2, "#f1bc72");
+      return;
+    }
     case "desk":
       return desk(g, side, on);
     case "chair":
@@ -151,6 +199,8 @@ const cat = (rows: readonly string[]) => outlined(bitmap(rows, catColours(0)), I
 const cats: Partial<Record<"sleeping" | "sitting" | "blink", HTMLCanvasElement>> = {};
 
 function motion(g: Ctx, kind: Decor, side: boolean, on: boolean, t: number) {
+  moving(g, kind, side, on, t);
+  if (kind === "terminal" && t % 1.2 < 0.7) R(g, side ? 1 : -4, side ? -33 : -21, 2, 1, "#d4ffe5");
   if (kind === "cat") {
     const sleeping = (cats.sleeping ??= cat(CAT_SLEEP));
     const sitting = (cats.sitting ??= cat(CAT_SIT));
@@ -179,11 +229,11 @@ function motion(g: Ctx, kind: Decor, side: boolean, on: boolean, t: number) {
     }
   }
   if (!on) return;
-  if (kind === "tea") {
+  if (kind === "tea" || kind === "stove") {
     for (let i = 0; i < 3; i++) {
       const age = Math.floor((t * 8 + i * 4) % 12);
-      const x = (side ? -2 : 5) + Math.round(Math.sin(age * 0.65));
-      R(g, x, (side ? -37 : -20) - age, 2, 3, age > 6 ? "#fff1c344" : "#fff7dd8b");
+      const x = (kind === "stove" ? 0 : side ? -2 : 5) + Math.round(Math.sin(age * 0.65));
+      R(g, x, (kind === "stove" ? -25 : side ? -37 : -20) - age, 2, 3, age > 6 ? "#fff1c344" : "#fff7dd8b");
     }
   }
   if (kind === "gramophone") {
@@ -208,8 +258,8 @@ export function paint(g: Ctx, piece: Fitting, x: number, y: number, t: number) {
 /** The cast shadow and the pool of light stay on the floor, underneath feet. */
 export function cast(g: Ctx, piece: Fitting, x: number, y: number) {
   const { w, h } = footprint(piece);
-  const lamp = piece.kind === "lamp" && piece.on;
-  const aquarium = piece.kind === "aquarium" && piece.on;
+  const lamp = (piece.kind === "lamp" || piece.kind === "lantern" || piece.kind === "stove") && piece.on;
+  const aquarium = (piece.kind === "aquarium" || piece.kind === "flasks" || piece.kind === "orrery") && piece.on;
   if (lamp || aquarium) glow(g, x, y - h * 6, lamp ? 41 : 27, lamp ? "#ffb432ac" : "#4af5d986");
   ell(g, x + 1, y - 4, w * 7, h * 4, "#1a102351");
   ell(g, x, y - 3, w * 6, 3, "#22122a68");
@@ -219,10 +269,9 @@ export function icon(kind: Decor) {
   const piece = { kind, turned: false, on: true, x: 0, y: 0 };
   const { w, h } = footprint(piece);
   const { c, g } = makeCanvas(40, 40);
-  if (FITTINGS[kind].flat) g.scale(0.5, 0.5);
-  else if (w > 2) g.scale(0.75, 0.75);
-  const scale = FITTINGS[kind].flat ? 2 : w > 2 ? 4 / 3 : 1;
-  paint(g, piece, Math.round(20 * scale), FITTINGS[kind].flat ? 40 + h * 8 : Math.round(35 * scale), 0.25);
+  const scale = Math.min(1, 38 / Math.max(w * TILE + 4, h * TILE + (FITTINGS[kind].flat ? 0 : 15)));
+  g.scale(scale, scale);
+  paint(g, piece, Math.round(20 / scale), Math.round(38 / scale), 0.25);
   return c;
 }
 

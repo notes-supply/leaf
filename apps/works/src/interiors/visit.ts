@@ -39,6 +39,9 @@ interface Room {
   readonly canvas: HTMLCanvasElement;
   readonly focus: { w: number; h: number };
   readonly person: Character;
+  readonly lens?: ReturnType<typeof camera>;
+  canWalk?(): boolean;
+  dragTo?(start: Pt, point: Pt): void;
   solid(): Solid;
   key(key: string, e: KeyboardEvent, last: Pt | null): void;
   tap(tile: Pt, pixel: Pt): void;
@@ -53,7 +56,7 @@ interface Room {
 
 export function visit(life: Scope, room: Room) {
   const { stage, canvas, person } = room;
-  const lens = camera(life, stage, canvas, room.focus);
+  const lens = room.lens ?? camera(life, stage, canvas, room.focus);
   const area = squaresOf(room.w, room.h);
   let down: { x: number; y: number; start: Pt; id: number; drag: boolean; tool: boolean } | null = null;
   let last: Pt | null = null;
@@ -113,7 +116,8 @@ export function visit(life: Scope, room: Room) {
     const p = lens.tile(e);
     if (last && last.x === p.x && last.y === p.y) return;
     last = p;
-    room.hover(p, down?.drag && down.tool ? down.start : undefined);
+    if (down?.drag && down.tool && room.dragTo) room.dragTo(down.start, p);
+    else room.hover(p, down?.drag && down.tool ? down.start : undefined);
   });
   life.on(stage, "pointerup", (e) => {
     fingers.delete(e.pointerId);
@@ -179,6 +183,7 @@ export function visit(life: Scope, room: Room) {
   function frame(now: number) {
     const dt = clamp(now - previous, 0, 100);
     previous = now;
+    if (room.canWalk?.() === false) person.halt();
     person.step(dt / 1000, room.solid());
     if (person.moving) lens.follow(person.drawX, person.drawY);
     room.draw(now, dt);
