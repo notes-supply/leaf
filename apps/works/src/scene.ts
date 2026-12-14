@@ -784,8 +784,11 @@ function floorLayer(
 ): void {
   const { g, W, H, cx, cy, tx0, ty0, tx1, ty1, view } = f;
   const { land } = f.w;
-  drawCountry(g, view);
   const deck = deckAt(f.w.site);
+  // The first framebuffer check waits for every draw ahead of it. Bake onto the layer before
+  // the country's first draw, then lay the finished floor over the country as usual.
+  if (!deck) f.floor.prepare?.(view, hands);
+  drawCountry(g, view);
   if (deck) {
     const y = Math.floor(H * 0.54);
     g.stretch(horizon(), 0, y, W, H - y);

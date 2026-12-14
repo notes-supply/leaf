@@ -231,6 +231,8 @@ export class MadeGround implements GroundOnCard {
 export interface GroundOnCard {
   /** The CPU backing sheets, whether in use or standing in during compilation. */
   readonly memory: { floorSheets: number; floorBytes: number; cpuFloor: number };
+  /** Off-screen work only. Called before drawing the country underneath the yard. */
+  prepare?(view: Box, hands: Hands): void;
   lay(view: Box, hands: Hands): void;
   /**
    * Makes what a frame of `view` lays and has not made yet, while `until` lasts (a part at least), and
@@ -344,7 +346,7 @@ export class ShaderGround implements GroundOnCard {
     this.#made = new MadeGround(src, p);
   }
 
-  lay(view: Box, hands: Hands): void {
+  prepare(view: Box, hands: Hands): void {
     let ready = false;
     this.#p.custom((gl) => {
       ready = this.#floor.ready(gl);
@@ -368,20 +370,26 @@ export class ShaderGround implements GroundOnCard {
     this.#onCard = ready && !failed;
     if (!this.#onCard) {
       for (const line of this.#lines.keys()) this.#forget(line);
+      return;
+    }
+    this.#made.drop();
+    if (made > 0) this.#p.custom((gl) => this.#floor.baked(gl, made, performance.now() - t0));
+    if (made > 0) lap("card floor");
+  }
+
+  lay(view: Box, hands: Hands): void {
+    if (!this.#onCard) {
       this.#made.layFloor(view, hands);
       lap("cpu floor");
       this.#src.drawThings(this.#p, view, hands.cleared);
       lap("cpu things");
       return;
     }
-    this.#made.drop();
-    if (made > 0) this.#p.custom((gl) => this.#floor.baked(gl, made, performance.now() - t0));
-    if (made > 0) lap("card floor");
     this.#draw(view, hands);
   }
 
   /**
-   * With the shader ready nothing waits: the card makes the floor's parts in view at once (`lay`). Until
+   * With the shader ready nothing waits: the card makes the floor's parts in view at once (`prepare`). Until
    * then, the stand-in's, where the card can say it is still compiling; where it cannot (Firefox), the
    * shader is waited for alone: a frame shown, or a picture given to the card, waits for the link.
    */

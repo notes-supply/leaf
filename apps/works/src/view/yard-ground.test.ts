@@ -1,8 +1,10 @@
 import { afterEach, describe, expect, test } from "bun:test";
 
+import { item, LAND, NONE } from "@sequoia-leaf/factory";
 import { outside, type Store } from "@sequoia-leaf/kit/net.ts";
 
-import { LinkTime, slowLinkHere } from "./yard-ground.ts";
+import { LYING, rawAt } from "../art/lying.ts";
+import { LinkTime, slowLinkHere, yardTiles } from "./yard-ground.ts";
 
 const DAY = 24 * 3600 * 1000;
 const NOW = Date.UTC(2026, 11, 9, 18);
@@ -108,4 +110,12 @@ describe("the floor's link time kept for a device", () => {
     link.notYet();
     expect(link.done(900)).toBe(400);
   });
+});
+
+test("ground pictures and the floor texture agree on every deposit and on bare tiles", () => {
+  const deposit = Uint8Array.of(...LYING.map(item), NONE, item("oil"));
+  const land = { ...LAND, w: deposit.length, h: 1, deposit };
+  const tiles = yardTiles(land, () => false);
+  expect([...deposit].map((_, i) => rawAt(land, i))).toEqual([...LYING, null, null]);
+  expect(tiles.filter((_, i) => i % 4 === 0)).toEqual(Uint8Array.of(...LYING.map((_, i) => i + 1), 0, 0));
 });

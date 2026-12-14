@@ -223,11 +223,13 @@ export function desireOf(y: Yard, gate: Gate): Uint8Array {
 }
 
 /** By tile: 1 on a plot the yard owns. */
-const ownedTiles = (y: Yard): Uint8Array =>
-  Uint8Array.from(y.land.plot, (p) => {
-    const plot = y.land.plots[p];
-    return plot !== undefined && y.plots.includes(plot.plot) ? 1 : 0;
-  });
+function ownedTiles(y: Yard): Uint8Array {
+  const { plot, plots } = y.land;
+  const byPlot = plots.map((p) => Number(y.plots.includes(p.plot)));
+  const out = new Uint8Array(plot.length);
+  for (let i = 0; i < plot.length; i++) out[i] = byPlot[plot[i] ?? NONE] ?? 0;
+  return out;
+}
 
 /** The docks of a yard, by tile, in the land's order: each loading dock and cart dock. */
 export function docksOf(y: Yard): number[] {

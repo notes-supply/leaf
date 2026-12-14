@@ -23,6 +23,7 @@ export function stages(tree: string, detail: boolean, px: number): string[] {
     skip("scene", "border", "overYard(g, w, cx, cy, W, H, S.borders, plotAsked(w));");
     if (detail) {
       skip("view/country", "fill", "if (!this.complete) {");
+      skip("scene", "own", "if (!deck) f.floor.prepare?.(view, hands);");
       skip("scene", "own", "f.floor.lay(view, hands);");
       skip("scene", "neighbours", "layNeighbours(\n    g,");
       skip("scene", "shades", "drawShades(g, f.art, (tree) => treeShows(tree, f.w), cx, cy, W, H);");

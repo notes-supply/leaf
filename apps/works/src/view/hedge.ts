@@ -465,18 +465,18 @@ function shaded(px: number): number {
 /** Each tile's nearness to cleared ground, as the hedgerow reads it: 2 cleared, 1 beside or corner to corner with it, else 0. */
 export function nearCleared(land: Land, cleared: Cleared): Uint8Array {
   const { w, h } = land;
-  const on = Uint8Array.from(land.plot, (p) => (cleared(p) ? 1 : 0));
   const out = new Uint8Array(w * h);
+  // Mark the fringe from cleared ground. No second grid or neighbourhood search on each wild tile.
   for (let y = 0; y < h; y++)
     for (let x = 0; x < w; x++) {
-      if (on[y * w + x] === 1) {
-        out[y * w + x] = 2;
-        continue;
-      }
-      for (let dy = -1; dy <= 1 && out[y * w + x] === 0; dy++)
-        for (let dx = -1; dx <= 1; dx++)
-          if (x + dx >= 0 && y + dy >= 0 && x + dx < w && y + dy < h && on[(y + dy) * w + x + dx] === 1)
-            out[y * w + x] = 1;
+      const i = y * w + x;
+      if (!cleared(land.plot[i] ?? -1)) continue;
+      out[i] = 2;
+      for (let ty = Math.max(0, y - 1); ty <= Math.min(h - 1, y + 1); ty++)
+        for (let tx = Math.max(0, x - 1); tx <= Math.min(w - 1, x + 1); tx++) {
+          const at = ty * w + tx;
+          if (!out[at]) out[at] = 1;
+        }
     }
   return out;
 }
