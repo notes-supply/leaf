@@ -7,7 +7,7 @@
  * line: they cross the ride's road, never stand on it; and none is drawn while behind what stands.
  */
 import { lessMotion } from "@sequoia-leaf/kit/dom.ts";
-import { along, edgeLength, type Stand, type Town, type World } from "@sequoia-leaf/world";
+import type { Stand, Town, World } from "@sequoia-leaf/world";
 
 import { townFlight } from "../art/kite.ts";
 import type { Machines } from "../art/machine-set.ts";
@@ -20,7 +20,7 @@ import { place } from "../view/camera.ts";
 import { shopsAt } from "./market.ts";
 import { PASSENGERS } from "./passengers.ts";
 import { boxesAt, FESTIVAL, type PostScene, streetAt } from "./post.ts";
-import { hidesFolk, type Seat, type Spot, squaresOf, townStands } from "./squares.ts";
+import { hidesFolk, type Seat, type Spot, squaresOf, townStands, waysThrough } from "./squares.ts";
 
 export type Glow = (x: number, y: number, radius: number, power: number) => void;
 
@@ -64,7 +64,8 @@ interface Folk {
 /** A world point (`x`, `y`, in tiles) on the page, in its pixels: the home site's corner is the page's (`place`). */
 const onPage = (x: number, y: number): { x: number; y: number } => ({ x: (x - place.x) * 16, y: (y - place.y) * 16 });
 
-const made = new WeakMap<World, readonly Folk[]>();
+type FolkFor = (town: Town, i: number) => Folk;
+const made = new WeakMap<World, FolkFor>();
 /** When each house next puffs, by its place in the world's stands. */
 const puffs = new WeakMap<object, number>();
 
@@ -82,21 +83,22 @@ const before = (s: Stand): Spot => ({ x: s.x + s.w / 2, y: s.y + s.h + 0.6 });
 const near = (t: Town, x: number, y: number, m: number): boolean =>
   x > t.square.x - m && x < t.square.x + t.square.w + m && y > t.square.y - m && y < t.square.y + t.square.h + m;
 
-/** The towns' townsfolk, worked out once a world. */
-export function folkOf(world: World): readonly Folk[] {
+/** Lay out a town's walkers when its square first comes into view. */
+function folkFor(world: World): FolkFor {
   const had = made.get(world);
   if (had) return had;
-  // The ways' lines, a tile apart.
-  const ways: Spot[] = world.edges.flatMap((e) =>
-    Array.from({ length: Math.floor(edgeLength(e)) + 1 }, (_, s) => along(e, s)),
-  );
+  const ways = waysThrough(world);
   const squares = squaresOf(world);
   const drawn = townStands(world);
-  const out = world.towns.map((town, i): Folk => {
+  const byTown: Folk[] = [];
+  const forTown: FolkFor = (town, i) => {
+    const kept = byTown[i];
+    if (kept) return kept;
     const sq = squares[i];
     // What stands in the town as drawn (its square laid out by the page): what a townsfolk can be behind.
     const stands = drawn.filter((s) => near(town, s.x, s.y, 40) && s.kind !== "lamp");
-    const lines = ways.filter((p) => near(town, p.x, p.y, 48));
+    const square = town.square;
+    const lines = ways({ x: square.x - 48, y: square.y - 48, w: square.w + 96, h: square.h + 96 });
     const offWay = (p: Spot): boolean => lines.every((q) => Math.hypot(p.x - q.x, p.y - q.y) > OFF_WAY);
     const open = (sq?.open ?? []).filter(offWay);
     // Each sitter visits a stall of their own, clear of the groups and other
@@ -151,7 +153,7 @@ export function folkOf(world: World): readonly Folk[] {
       const own = open.filter((_spot, n) => n % groups === g);
       return own.length > 0 ? own : open;
     });
-    return {
+    const folk: Folk = {
       town,
       centre: world.nodes[town.node] ?? town.square,
       boxes: boxesAt(town),
@@ -162,10 +164,15 @@ export function folkOf(world: World): readonly Folk[] {
       spots,
       roles,
     };
-  });
-  made.set(world, out);
-  return out;
+    byTown[i] = folk;
+    return folk;
+  };
+  made.set(world, forTown);
+  return forTown;
 }
+
+/** All the towns, in the world's order. */
+export const folkOf = (world: World): readonly Folk[] => world.towns.map(folkFor(world));
 
 /** A townsfolk now: where (tiles), whether walking and on which step, whether sat, and the way they face. */
 interface Now {
@@ -354,10 +361,11 @@ export function townLife(
   const inView = (p: { x: number; y: number }): boolean =>
     p.x > view.x - m && p.x < view.x + view.w + m && p.y > view.y - m && p.y < view.y + view.h + m * 2;
   const still = lessMotion();
-  for (const f of folkOf(world)) {
-    const sq = f.town.square;
+  for (const [i, town] of world.towns.entries()) {
+    const sq = town.square;
     const [a, b] = [onPage(sq.x - 48, sq.y - 48), onPage(sq.x + sq.w + 48, sq.y + sq.h + 48)];
     if (b.x < view.x || a.x > view.x + view.w || b.y < view.y || a.y > view.y + view.h) continue;
+    const f = folkFor(world)(town, i);
     const post = posts.get(f.town.id);
     if (post)
       postLife(world, look, f, post, still ? 0 : t, (c, x, y, up, lamp, litFromTop) => {

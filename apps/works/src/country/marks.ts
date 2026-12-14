@@ -6,8 +6,9 @@ import { SIZE } from "@sequoia-leaf/world";
 import { REGION } from "@sequoia-leaf/world/regions";
 
 import type { Camera } from "../view/camera.ts";
-import { program, type SiteTiles } from "../view/country.ts";
+import type { SiteTiles } from "../view/country.ts";
 import { steady } from "../view/kept-below.ts";
+import { INPUTS, program } from "../view/program.ts";
 import { storage } from "../view/storage.ts";
 import { WIDE_BLOCK } from "./colours.ts";
 
@@ -187,11 +188,11 @@ const programs = new WeakMap<WebGL2RenderingContext, Programs>();
 /** Floats an instance: box 4, wash 4, edge 4, its site's byte in sites.png, its edge's width, its region and its place in the world's, and whether it is hatched. */
 const STRIDE = 17;
 
-function held(gl: WebGL2RenderingContext, p: WebGLProgram, corners: WebGLBuffer): Held {
+function held(gl: WebGL2RenderingContext, corners: WebGLBuffer): Held {
   const vao = gl.createVertexArray();
   gl.bindVertexArray(vao);
   gl.bindBuffer(gl.ARRAY_BUFFER, corners);
-  const corner = gl.getAttribLocation(p, "corner");
+  const corner = INPUTS.indexOf("corner");
   gl.enableVertexAttribArray(corner);
   gl.vertexAttribPointer(corner, 2, gl.FLOAT, false, 0, 0);
   const buf = gl.createBuffer();
@@ -203,7 +204,7 @@ function held(gl: WebGL2RenderingContext, p: WebGLProgram, corners: WebGLBuffer)
     ["which", 4, 12],
     ["hatched", 1, 16],
   ] as const) {
-    const at = gl.getAttribLocation(p, name);
+    const at = INPUTS.indexOf(name);
     gl.enableVertexAttribArray(at);
     gl.vertexAttribPointer(at, n, gl.FLOAT, false, STRIDE * 4, off * 4);
     gl.vertexAttribDivisor(at, 1);
@@ -212,7 +213,7 @@ function held(gl: WebGL2RenderingContext, p: WebGLProgram, corners: WebGLBuffer)
   return { vao, buf };
 }
 
-/** Ask for the two programs before the first step that draws marks. The first attribute read waits for the link. */
+/** Ask for the two programs before the first step that draws marks. The first draw needs both linked. */
 export function sendMarks(gl: WebGL2RenderingContext): Programs {
   let shared = programs.get(gl);
   if (shared === undefined) {
@@ -232,7 +233,7 @@ function make(gl: WebGL2RenderingContext, use: MarksUse): Made {
   const first = use === "live" ? 0 : 4;
   const pass = (p: WebGLProgram, slot: number): Pass => {
     const sent = { marks: null, v: new Float32Array(0), at: 0 as const };
-    return { p, slot, held: [held(gl, p, corners), held(gl, p, corners)], sent };
+    return { p, slot, held: [held(gl, corners), held(gl, corners)], sent };
   };
   const m: Made = { plain: pass(plain, first), band: pass(band, first + 2), split: null };
   const uses = made.get(gl) ?? new Map<MarksUse, Made>();

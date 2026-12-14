@@ -51,7 +51,7 @@ import {
   yardZoomSteps,
   zooming,
 } from "./camera.ts";
-import { askCountry, countryFor } from "./country-behind.ts";
+import { askCountry, countryFor, linkTerrain } from "./country-behind.ts";
 import { thanksUp } from "./country/thanks.ts";
 import { firstHome, homeless, openWorldUi, tickCountry } from "./country/wired.ts";
 import { atTheGate, callers, handOver, onNews, yardFirsts } from "./events.ts";
@@ -61,7 +61,7 @@ import { updateFx } from "./fx.ts";
 import { groundCache } from "./ground-cache.ts";
 import { initCat, placeCat } from "./guide/cat.ts";
 import { initInput, inputHooks, pointInFrame, stepInput } from "./input.ts";
-import { floorOn, tellFloor } from "./made-ground.ts";
+import { floorOn, madeFor, tellFloor } from "./made-ground.ts";
 import { opening } from "./opened.ts";
 import { activeYard } from "./outposts/active.ts";
 import { bindArt } from "./outposts/building.ts";
@@ -551,10 +551,7 @@ async function openDrawing(params: URLSearchParams, held: Scope) {
       ...(stage.on ? painterBytes(stage.on.p) : {}),
     };
   });
-  const art = await openArt(S.world.land, held);
-  // What a change of the yard built on swaps in the page (`outposts/building.ts`).
-  bindArt(art);
-  await aTurn(held);
+  let art: Art | null = null;
 
   // The yard's picture, shown small and enlarged by the page; over it, the words, which also take every press.
   rememberView(params.get("view"));
@@ -569,25 +566,29 @@ async function openDrawing(params: URLSearchParams, held: Scope) {
   const country = { on: false };
   // With the country, one view from your yard out to the whole of it; without, the yard's ground alone, as ever.
   const camera = (c: HTMLCanvasElement): void => {
+    if (!art) return;
     const deck = deckAt(S.site);
     if (deck) return setCamera(c, deckBounds(deck));
     setCamera(c, country.on ? worldBox : art.ground.bounds, country.on);
   };
   if (!openPicture(scope(), options, camera, cannotDraw, wipe) || !stage.on) return null;
   country.on = countryFor({ open: worldOpen(), drawable: stage.on.p.webgl, choosing: firstHome.on || homeless.on });
-  if (country.on) {
-    // With the country, plans are painted in its daylight and the scene lays the dusk over both (`plan.ts`).
-    paintInDaylight();
-    camera(picture.canvas);
-  }
-  // A deck is a small, self-contained yard. Keep the country's camera on the ground.
-  if (S.home.projects) activeYard.use(() => camera(picture.canvas));
   // The yard's floor sent to the card at once, where it compiles beside the opening (`floorOn`).
   floorOn(stage.on.p);
+  if (country.on) linkTerrain(stage.on.p);
   // A hidden page looks at nothing: the floor's link is not timed across it (`LinkTime`).
   held.on(document, "visibilitychange", () => {
     if (document.hidden && stage.on) floorOn(stage.on.p).hidden();
   });
+  // Send the floor's programs before painting the art. The driver can link while the
+  // interface and the pieces are being made, instead of holding up the first view.
+  await aTurn(held);
+  art = await openArt(S.world.land, held);
+  bindArt(art);
+  if (country.on) paintInDaylight();
+  camera(picture.canvas);
+  if (S.home.projects) activeYard.use(() => camera(picture.canvas));
+
   // The country failing to open leaves the yard as it is without it, and says so.
   if (country.on)
     askCountry(
@@ -627,6 +628,7 @@ async function openInterface(art: Art, me: string, canvas: HTMLCanvasElement, he
   S.finger = matchMedia("(pointer: coarse)").matches;
   initDock(art, held);
   initCat();
+  refreshHud();
   await aTurn(held);
   initInput(canvas);
 }
@@ -689,6 +691,10 @@ async function boot(): Promise<Page | null> {
 
   bindYardView(me, art, () => (deckAt(S.site) ? 0 : zoomKept(screen, false)), fit, measure);
   held.on(window, "resize", fit);
+  // With the view set, let the card allocate its floor before the first frame checks it.
+  if (stage.on?.p.webgl && S.view.z >= 1 && !deckAt(S.site) && !firstHome.on && !homeless.on)
+    madeFor(art.ground, stage.on.p).reserve?.();
+  await aTurn(held);
   // Unlocking a tool widens the dock. Writing --dockw also resizes the hand, watched here too.
   // Let the frame measure all three sets of bars together, outside ResizeObserver delivery.
   held.observe(MEASURED.map($), "size", measureAgain);
@@ -854,7 +860,8 @@ async function boot(): Promise<Page | null> {
   activeYard.use(() => {
     restaged(null);
     callers();
-    refreshAll();
+    // The first advance updates the whole interface from the latest tick.
+    if (told || S.held) refreshAll();
   });
   paceDrawing(frame);
   /** A yard was put in place of the one the page had: the depot's sounds and the lessons begin again from it (with these taken). */

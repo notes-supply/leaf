@@ -197,7 +197,7 @@ const SIDES = { north: [0, -1], south: [0, 1], east: [1, 0], west: [-1, 0] } as 
  * A yard whose site's gate faces `side`, on the last tile it owns that way from the depot (the gate's plot its own),
  * the tile past it off the site, as a site's outline leaves the world's lane: its own copy of the land, its gate told.
  */
-function gatedTo(side: keyof typeof SIDES): { y: F.Yard; tile: readonly [number, number] } {
+function gatedTo(side: keyof typeof SIDES, tell = true): { y: F.Yard; tile: readonly [number, number] } {
   const y = staged("mid");
   Object.assign(y, { land: { ...y.land } });
   const owned = ownedOf(y);
@@ -209,11 +209,25 @@ function gatedTo(side: keyof typeof SIDES): { y: F.Yard; tile: readonly [number,
   const plot = Uint8Array.from(y.land.plot);
   plot[(gy + dy) * y.land.w + gx + dx] = F.NONE;
   Object.assign(y.land, { plot });
-  tellGate(y.land, gx, gy);
+  if (tell) tellGate(y.land, gx, gy);
   return { y, tile: [gx, gy] };
 }
 
 describe("the yard's gate", () => {
+  test("a site supplied after opening leaves the same picture as a site known from the start", () => {
+    const { y, tile } = gatedTo("east", false);
+    const alone = layout(y);
+    tellGate(y.land, ...tile);
+    const sited = layout(y);
+    const expected = layout(gatedTo("east").y);
+    expect(sited.gate).not.toEqual(alone.gate);
+    expect(sited.gate).toEqual(expected.gate);
+    expect(sited.lane.field).toEqual(expected.lane.field);
+    expect(sited.fences).toEqual(expected.fences);
+    expect(sited.standTiles).toEqual(expected.standTiles);
+    expect(sited.signs).toEqual(expected.signs);
+  });
+
   test.each(Object.keys(SIDES) as (keyof typeof SIDES)[])(
     "facing %s, on a plot the yard owns, has no fence across it",
     (side) => {
