@@ -1048,7 +1048,10 @@ function steps(view: Scene, at: number, focus = ""): Step[] {
     ...(name === "mill-aim" && w < 660
       ? [
           ["tapAt", "(({x,y})=>works.page(x-2,y+1))(works.where('depot')[0])"],
-          until(button("Build"), "No Build button for the Mill"),
+          until(
+            '[...document.querySelectorAll("#hand .end button")].some(b=>b.innerText.trim()==="Build")',
+            "No Build button for the Mill",
+          ),
         ]
       : []),
     ...(name === "save-place"
