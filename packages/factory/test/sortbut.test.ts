@@ -126,7 +126,7 @@ describe("a sorter set to everything but its item", () => {
     // It says so as one set to its item only says it.
     expect(F.status(y, i)).toMatchObject({
       trouble: true,
-      line: "Nowhere to send its bricks: nothing is on the tile it points at.",
+      line: "Nowhere to send its bricks. The tile to the north is empty.",
     });
     must(y, { do: "build", kind: "belt", x: 4, y: 3, dir: 3 });
     const left = sink(y, 4, 2);

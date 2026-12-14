@@ -450,7 +450,7 @@ describe("the air works", () => {
     until(y, y.tick + 600);
     expect([said(y, i).state, said(y, i).line]).toEqual([
       "blocked",
-      "Nowhere to send its oxygen: nothing is on the tile it points at.",
+      "Nowhere to send its oxygen. The tile to the east is empty.",
     ]);
     expect([said(y, j).state, F.wants(y, F.at(y, 26, 16), OXYGEN)]).toEqual(["working", true]);
     const got = y.got[F.goal("air")]?.[OXYGEN] ?? 0;

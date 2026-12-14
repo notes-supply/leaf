@@ -144,7 +144,7 @@ describe("the breaker", () => {
     for (let k = 0; k < 8; k++) F.put(y.holders, r, SALVAGE);
     for (let k = 0; k < 600; k++) F.step(y);
     expect([y.holders.out[r], F.held(y.holders, r, SALVAGE), y.holders.mix[r]]).toEqual([F.item("copper"), 7, 1]);
-    expect(F.status(y, i)?.line).toBe("Nowhere to send its copper: nothing is on the tile it points at.");
+    expect(F.status(y, i)?.line).toBe("Nowhere to send its copper. The tile to the east is empty.");
     // A belt ahead, full and going nowhere, leaves it waiting.
     must(y, { do: "build", kind: "belt", x: 6, y: 4, dir: 0 });
     for (let k = 0; k < 60; k++) F.step(y);

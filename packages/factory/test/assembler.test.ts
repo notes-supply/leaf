@@ -403,7 +403,7 @@ describe("the assembler", () => {
     expect([said?.state, said?.trouble, said?.line]).toEqual([
       "blocked",
       true,
-      "Nowhere to send its tools: nothing is on the tile it points at.",
+      "Nowhere to send its tools. The tile to the east is empty.",
     ]);
   });
 

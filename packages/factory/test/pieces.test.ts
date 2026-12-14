@@ -836,6 +836,29 @@ describe("a goal finished in a tick", () => {
 });
 
 describe("a run of belt", () => {
+  test.each([
+    [0, 1, 0, "east"],
+    [1, 0, 1, "south"],
+    [2, -1, 0, "west"],
+    [3, 0, -1, "north"],
+  ] as const)("names the piece refusing the load in direction %i", (dir, dx, dy, side) => {
+    const y = yard();
+    source(y, 4 - dx, 4 - dy, dir, [[F.item("gear"), 1]]);
+    must(y, { do: "build", kind: "belt", x: 4, y: 4, dir });
+    must(y, { do: "build", kind: "mill", x: 4 + dx, y: 4 + dy, dir });
+    run(y, 60);
+    expect(F.status(y, F.at(y, 4, 4))?.line).toBe(`The Mill to the ${side} does not take gears.`);
+  });
+
+  test("tells a backwards belt from a piece that refuses this load", () => {
+    const y = yard();
+    source(y, 3, 4, 0, [[brick, 1]]);
+    must(y, { do: "build", kind: "belt", x: 4, y: 4, dir: 0 });
+    must(y, { do: "build", kind: "belt", x: 5, y: 4, dir: 2 });
+    run(y, 60);
+    expect(F.status(y, F.at(y, 4, 4))?.line).toBe("The Belt to the east takes nothing from this side.");
+  });
+
   test("ending on bare ground is stuck with what it carries, and says what that is", () => {
     const y = yard();
     const ingot = F.item("ingot");
@@ -845,7 +868,7 @@ describe("a run of belt", () => {
     expect(F.status(y, F.at(y, 4, 4))).toMatchObject({
       state: "blocked",
       trouble: true,
-      line: "Nowhere to send its ingots: nothing is on the tile it points at.",
+      line: "Nowhere to send its ingots. The tile to the east is empty.",
       stuck: ingot,
     });
   });
