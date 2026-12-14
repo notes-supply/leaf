@@ -294,11 +294,14 @@ describe("a route between two of the player's yards", () => {
     }
   });
 
-  test("before its carts begin, a new length changes only its length; Leaf's opening tells it", () => {
+  test("a shortcut on opening leaves a route alone; a move before its carts begin changes only its length", () => {
     const { y } = joined(SITE, null, 150);
     const before = y.routes[0];
     const ctx = { now: y.at, player: { id: "p", guest: false }, seed: 1, room: 0, awards: [], postcards: {} };
     F.FACTORY.advance(y, { ...ctx, world: { names: [], ways: [], between: [{ a: SITE, b: null, length: 900 }] } });
+    expect(y.routes[0]).toBe(before);
+    expect(F.wayBetween(y, SITE, null)).toBe(900);
+    F.relengthRoutes(y);
     expect([y.routes[0]?.length, y.routes[0]?.since]).toEqual([900, before?.since]);
     // Told nothing of the road, it keeps the length it has.
     F.FACTORY.advance(y, { ...ctx, world: { names: [], ways: [] } });

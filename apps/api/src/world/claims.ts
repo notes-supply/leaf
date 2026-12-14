@@ -1,6 +1,6 @@
 import { type AccoladeId, type PlayerId, type WorldGiven, type YardWay } from "@sequoia-leaf/core";
 import { landsNamed } from "@sequoia-leaf/factory";
-import { edgeLength, route, townWays } from "@sequoia-leaf/world";
+import { roadLengths } from "@sequoia-leaf/world";
 import { Context, Effect, Layer, Metric, Option, Schema } from "effect";
 import { SqlClient, SqlSchema } from "effect/sql";
 
@@ -95,6 +95,8 @@ export class WorldClaims extends Context.Service<
     readonly towns: (player: PlayerId) => Effect.Effect<WorldGiven | null>;
     /** The road from a site's gate to each town (`townWays`); none for no such site, or while shut. */
     readonly waysFrom: (site: number) => readonly (number | null)[] | null;
+    /** A home move needs fresh lengths for the routes to and from that home. */
+    readonly roadBetween: (a: number, b: number) => number | null;
     /** Every held home's routes, to towns and between its holder's yards, as its postcard last said them: a read, never a write. */
     readonly carts: Effect.Effect<readonly SiteCarts[]>;
     /**
@@ -136,40 +138,39 @@ export class WorldClaims extends Context.Service<
         Effect.orDie,
       );
       yield* recount;
-      // Each site's roads to the towns of the world as grown so far, worked out the first time a yard on it is opened:
-      // one search of the graph, kept until the world grows again.
-      const waysOf = new Map<string, readonly (number | null)[]>();
-      const waysFrom = (site: number): readonly (number | null)[] | null => {
+      // One search per starting gate, shared by every destination. Drop the old map when a new region arrives.
+      const roads = new Map<number, ReturnType<typeof roadLengths>>();
+      let mapped = regions.now();
+      const roadsFrom = (site: number) => {
         const country = regions.now();
-        const sited = regions.site(site);
-        if (country === null || sited === undefined) return null;
-        const key = `${country.regions.length}:${site}`;
-        const kept = waysOf.get(key);
-        if (kept !== undefined) return kept;
-        const made = townWays(country.world, sited.site.node).map((n) => (n === null ? null : Math.round(n)));
-        waysOf.set(key, made);
+        if (country !== mapped) {
+          roads.clear();
+          mapped = country;
+        }
+        const origin = regions.site(site);
+        if (!country || !origin) return null;
+        const kept = roads.get(site);
+        if (kept) return kept;
+        const made = roadLengths(country.world, origin.site.node);
+        roads.set(site, made);
         return made;
       };
-      // The road between two sites' gates (the quickest way, `route`), in whole tiles: worked out once a pair, smaller site
-      // first, so it is the one number either way, and kept until the world grows again; null where no road joins them.
-      const roadsOf = new Map<string, number | null>();
-      const roadBetween = (a: number, b: number): number | null => {
+      const waysFrom = (site: number): readonly (number | null)[] | null => {
         const country = regions.now();
-        const [x, y] = [regions.site(Math.min(a, b)), regions.site(Math.max(a, b))];
-        if (country === null || x === undefined || y === undefined) return null;
-        const key = `${country.regions.length}:${x.site.id}:${y.site.id}`;
-        const kept = roadsOf.get(key);
-        if (kept !== undefined) return kept;
-        const way = route(country.world, x.site.node, y.site.node);
-        let length = 0;
-        for (const e of way ?? []) {
-          const edge = country.world.edges[e];
-          if (edge !== undefined) length += edgeLength(edge);
-        }
-        const tiles = Math.round(length);
-        const made = way === null || tiles <= 0 ? null : tiles;
-        roadsOf.set(key, made);
-        return made;
+        const length = roadsFrom(site);
+        if (!country || !length) return null;
+        return country.world.towns.map((t) => {
+          const tiles = length(t.node);
+          return tiles === null ? null : Math.round(tiles);
+        });
+      };
+      // Smaller site first, so the length is the same either way.
+      const roadBetween = (a: number, b: number): number | null => {
+        const to = regions.site(Math.max(a, b));
+        const length = roadsFrom(Math.min(a, b));
+        if (!length || !to) return null;
+        const tiles = Math.round(length(to.site.node) ?? 0);
+        return tiles > 0 ? tiles : null;
       };
       /** The roads between a member's own yards' gates (`YardWay`): the home (null) and each outpost, every two a road joins. */
       const betweenOf = (home: number, outposts: readonly number[]): YardWay[] => {
@@ -308,6 +309,7 @@ export class WorldClaims extends Context.Service<
         hold: write,
         stoodOf: (player) => Effect.orDie(stoodOf(player)),
         waysFrom,
+        roadBetween,
         carts,
         // Told as the yard opens, so a home moved or an outpost taken or given up is told anew at its next open.
         towns: (player) =>

@@ -254,9 +254,7 @@ export interface Spec<D extends Name> {
 
 const needs = (lock: Lock) => (): Lock | null => lock;
 
-/** The highest town a command may name, by its place in the world's towns. */
-const TOWNS_MOST = 255;
-/** The highest site a command may name another of the player's yards by: as many as the plan's ids can be. */
+/** The highest site or town a command may name: as many as the plan's ids can be. */
 const SITE_MOST = 0xffffffff;
 
 /** Does `f` to the plot of the yard's land a command names by its id: refused where the land has none. */
@@ -638,7 +636,7 @@ export const COMMANDS: { readonly [D in Name]: Spec<D> } = {
   },
   send: {
     refused: "cannot_send",
-    read: (v, f) => (f.spot && whole(v.town, TOWNS_MOST) ? { do: "send", town: v.town, ...f.spot } : null),
+    read: (v, f) => (f.spot && whole(v.town, SITE_MOST) ? { do: "send", town: v.town, ...f.spot } : null),
     write: (a) => ({ town: a.town, ...spot(a) }),
     act: (y, a, _coins, no) => doneUnless(sendToTown(y.home ?? y, y.site, at(y, a.x, a.y), a.town), no),
   },
