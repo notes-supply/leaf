@@ -92,6 +92,7 @@ const scale = "(win.worksScreenAt(1,0).x-win.worksScreenAt(0,0).x)";
 const box = "win.worksYardBox()";
 const onMap = 'document.body.classList.contains("on-map")';
 const dock = ".c-buttons button";
+const buildHere = centre(button("Build here", dock));
 const take = 'document.querySelector(".c-buttons button")';
 const testWorld = readWorld(await Bun.file(join(import.meta.dir, "../../../packages/world/data/world.json")).text());
 const green = testWorld.sites.find((s) => s.kind === "outpost" && s.name === "Green Field");
@@ -620,14 +621,15 @@ async function find(j: Journey): Promise<void> {
 
 async function takeGate(j: Journey, end: { x: number; y: number }): Promise<void> {
   await j.input("tap", end.x, end.y);
-  const since = 'win.performance.getEntriesByName("gate-taken").at(-1)?.startTime';
-  await j.until("gate taken", since);
-  const build = centre(button("Build here", dock));
-  await j.until("Build here or its deadline", `(${build}) || win.performance.now() - ${since} >= 1000`);
-  const ms = Number(await j.read(`Math.round(win.performance.now() - ${since})`));
-  const reached = await j.read(`Boolean(${build})`);
+  // The trusted tap waits for a frame. The first reachable frame can already have passed
+  // before the driver gets control back, especially with software rendering.
+  await j.until("gate taken", 'win.performance.getEntriesByName("gate-taken").length');
+  const measured = 'win.performance.getEntriesByName("gate-to-build").at(-1)';
+  await j.until("first Build here frame or its deadline", measured);
+  const ms = await j.read(`${measured}.duration`);
   await j.picture("ui-taken");
-  if (!reached || ms > 1000) throw Error("No reachable Build here within 1 second of taking the gate");
+  if (typeof ms !== "number" || ms > 1000 || !(await j.read(`Boolean(${buildHere})`)))
+    throw Error(`Build here must be reachable within 1 second of Take and stay reachable (first frame: ${ms} ms)`);
   console.log(`Build here reachable ${ms} ms after Take`);
   await j.until("gate in view", `${scale}>=16`);
 }
@@ -1732,7 +1734,14 @@ if (import.meta.main) {
       window.fetch = async (...args) => {
         const reply = await request(...args);
         const path = new URL(reply.url).pathname;
-        if (path === "/v1/game/world/outposts" && reply.ok) performance.mark("gate-taken");
+        if (path === "/v1/game/world/outposts" && reply.ok) {
+          const start = performance.mark("gate-taken").startTime;
+          requestAnimationFrame(function check() {
+            if (${buildHere} || performance.now() - start > 1000)
+              performance.measure("gate-to-build", { start });
+            else requestAnimationFrame(check);
+          });
+        }
         if (path.startsWith("/land/")) await new Promise(done => setTimeout(done, 350));
         return reply;
       };
