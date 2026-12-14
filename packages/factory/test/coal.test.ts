@@ -42,8 +42,11 @@ describe("coal", () => {
     F.put(y.holders, row, DEADFALL);
     run(y, 2);
     expect([F.held(y.holders, row, DEADFALL), F.held(y.holders, row, COAL)]).toEqual([0, 1]);
+    // On deadfall, its first fuel, it notes nothing, as before it took coal; on coal it notes coal.
+    expect([y.holders.making[row], F.fuelAt(y, F.at(y, 6, 1))?.fuel]).toEqual([F.NONE, DEADFALL]);
     run(y, F.TICKS.burn);
     expect([F.held(y.holders, row, COAL), boiling(y)]).toEqual([0, 30]);
+    expect([y.holders.making[row], F.fuelAt(y, F.at(y, 6, 1))?.fuel]).toEqual([COAL, COAL]);
   });
 
   test("a boiler takes coal handed to it, up to 8, as it takes deadfall", () => {
