@@ -92,9 +92,8 @@ const green = testWorld.sites.find((s) => s.kind === "outpost" && s.name === "Gr
 if (!green) throw Error("No Green Field on the test map");
 const gate = `win.worksScreenAt(${green.x + green.w / 2},${green.y + green.h / 2})`;
 
-async function turnPiece(j: Journey, piece: "Belt" | "Splitter"): Promise<void> {
-  // The crossing's far feeder now occupies the third tile west.
-  const spot = await j.point('(({x,y})=>win.worksYardAt(x-4,y+3))(win.worksPieces("Depot")[0])');
+async function turnPiece(j: Journey, piece: "Belt" | "Splitter", west = 4): Promise<void> {
+  const spot = await j.point(`(({x,y})=>win.worksYardAt(x-${west},y+3))(win.worksPieces("Depot")[0])`);
   await j.press(piece);
   await j.input("tap", spot.x, spot.y);
   await j.until("piece placed", button(`Undo: ${piece}`));
@@ -115,8 +114,10 @@ async function turnPiece(j: Journey, piece: "Belt" | "Splitter"): Promise<void> 
       if (next.x !== at.x || next.y !== at.y) j.fail("Rotate moved between turns");
     }
   }
+  if (west === 3) await j.picture("splitter-turned");
   await j.press("Remove", remove);
   await j.until("piece removed", `!(${remove})`);
+  if (west === 3) await j.picture("splitter-gone");
 }
 
 /** Pick up where the first row removed its belt. Check the floor itself, as well as both presses. */
@@ -2264,6 +2265,8 @@ const visits = {
       ["Set both ends in hand and take gears across two lines and a mill", () => armAcross(j)],
       ["Undo the pickup and feed a mill over a second belt", () => leapfrog(j)],
       ["Set reach and Only this item, Undo and take Another Arm", () => armSettings(j)],
+      // The crossing has delivered its gear. This tile puts Remove directly above Cart stop.
+      ["Remove a Splitter over the tools after four turns", () => turnPiece(j, "Splitter", 3)],
       ["Ask Fika about taking goods at a distance", () => askAboutArm(j)],
       ["Loading dock, Send to and Back", () => sendBack(j)],
       ["Map", () => map(j)],

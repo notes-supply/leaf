@@ -179,6 +179,20 @@ describe("a sheet under a finger", () => {
 });
 
 describe("a card asking for the most room, clear of what stands over the canvas (a place on a map)", () => {
+  test("a tall card borrows the quiet message strip before it covers the tools", () => {
+    const screen = { w: 1920, h: 1080 };
+    const piece = { x: 624, y: 552, w: 96, h: 96, keep: { preferBeside: true } };
+    const tools = { x: 85, y: 924, w: 1750, h: 144 };
+    const message = { x: 85, y: 843, w: 1750, h: 96, reserve: true };
+    const top = { x: 12, y: 12, w: 1896, h: 60 };
+    for (const h of [490, 781]) {
+      const size = { w: 660, h };
+      const card = { ...roomiest(size, piece, screen, [top, message, tools]), ...size };
+      expect([piece, top, tools].some((b) => overlaps(card, b))).toBe(false);
+      expect(overlaps(card, message)).toBe(h === 781);
+    }
+  });
+
   const room: Room = { w: 1000, h: 600 };
   const size = { w: 200, h: 150 };
 
