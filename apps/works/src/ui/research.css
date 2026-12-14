@@ -56,7 +56,8 @@ body:has(> #panel[data-panel="research"]:not([hidden])):has(> .k-info.pinned)::a
   align-items: center;
   min-width: 0;
   gap: var(--k-inline-gap);
-  padding: var(--u) var(--u) var(--u) var(--k-inline-gap);
+  padding: var(--k-label-gap);
+  padding-left: var(--k-group-gap);
   background: var(--k-deep);
   box-shadow: inset 0 0 0 var(--u) var(--k-edge);
 }
@@ -65,7 +66,7 @@ body:has(> #panel[data-panel="research"]:not([hidden])):has(> .k-info.pinned)::a
   width: 0;
   min-width: 0;
   align-self: stretch;
-  padding: var(--u);
+  padding: 0;
   border: none;
   background: none;
   font: var(--f-ui);
@@ -235,7 +236,7 @@ body:has(> #panel[data-panel="research"]:not([hidden])):has(> .k-info.pinned)::a
 .study-dot {
   width: calc(var(--u) * 4);
   height: calc(var(--u) * 4);
-  margin: calc(var(--u) * 3);
+  margin: var(--k-row-gap);
   background: var(--k-leaf);
 }
 .study-pic {
@@ -255,7 +256,7 @@ body:has(> #panel[data-panel="research"]:not([hidden])):has(> .k-info.pinned)::a
   align-items: center;
   justify-content: center;
   text-align: center;
-  padding: var(--k-label-gap) var(--u);
+  padding: var(--k-label-gap);
   gap: var(--k-label-gap);
   font: var(--f-small);
 }
@@ -355,7 +356,6 @@ body:has(> #panel[data-panel="research"]:not([hidden])):has(> .k-info.pinned)::a
   }
   .study-tools .k-select {
     padding-left: var(--k-row-gap);
-    padding-right: calc(var(--u) * 15);
   }
   .study-line {
     gap: var(--k-row-gap);
