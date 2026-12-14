@@ -1,8 +1,7 @@
 /**
  * What a piece's card says in numbers, from the rules' planner: for a machine, its recipe with what it
  * makes and needs of each part a minute and how many of the piece before it that is (`flowOf`); and
- * in sentences, what a gatherer gathers and a Study studies while power is short (the rest is a
- * piece's pace).
+ * in a sentence, what a Study studies while power is short.
  *
  * A card says these only from the moment the yard may make a recipe that takes more than 1 of a
  * part (`saysNumbers`): until then every recipe is one of each, and no card changes. They are part
@@ -12,15 +11,12 @@ import {
   countedFor,
   DOES,
   feeders,
-  gatheredAt,
   GATHERING,
   held,
   highest,
   holderOf,
-  isItem,
   isKind,
   type Item,
-  ITEM_INFO,
   type Kind,
   locked,
   machineRate,
@@ -30,7 +26,7 @@ import {
   status,
   type Yard,
 } from "@sequoia-leaf/factory";
-import { num, perMinute } from "@sequoia-leaf/kit/say.ts";
+import { perMinute } from "@sequoia-leaf/kit/say.ts";
 
 let known: { open: Yard["open"]; yes: boolean } | null = null;
 /** Whether the yard may make a recipe that takes more than 1 of a part: from then on its cards say numbers. */
@@ -43,29 +39,23 @@ export function saysNumbers(w: Yard): boolean {
   return known.yes;
 }
 
-/** What so many of a thing are called: "plank" for 1, "planks" for 60. */
-const called = (v: number, k: number): string =>
-  num(v) === "1" ? (ITEM_INFO[k]?.name ?? "").toLowerCase() : (ITEM_INFO[k]?.many ?? "");
-
 /** Why a piece with power works at less than its pace. */
 const SHORT = "power is short";
 
 /**
  * What the piece standing on a tile does a minute, in a sentence, where its card's pace (`paceOf` in
- * `cards.ts`, flat out) does not say it already: what a gatherer gathers or a Study studies while
+ * `cards.ts`, flat out) does not say it already: what a Study studies while
  * power reaches it and is short (where power does not reach, the piece's line says so). A machine's recipe is drawn instead (`flowOf`).
  */
 export function numbersOf(w: Yard, i: number): string[] {
   const k = w.kind[i] ?? NONE;
+  // A gatherer's own pace already counts the share of power reaching this tile.
+  if (k === GATHERING) return [];
   const { share, effective } = machineRate(w, i);
   if (share >= 1 || share <= 0) return [];
   if (w.holders.goods[holderOf(w, i)] === 1) return ["Power is short. Goods count at once."];
-  // What it does a minute, as its kind says it (`KindDef.does`): what a gatherer gathers is its deposit's thing.
   const does = DOES[k];
-  if (!does) return [];
-  if (k !== GATHERING) return [`${does[0]} ${perMinute(effective, does[1])}: ${SHORT}.`];
-  const got = gatheredAt(w.land, i);
-  return isItem(got) ? [`${does[0]} ${perMinute(effective, called(effective, got))}: ${SHORT}.`] : [];
+  return does ? [`${does[0]} ${perMinute(effective, does[1])}: ${SHORT}.`] : [];
 }
 
 /** The machines that make so many of a part a minute: of the first grade, and of the highest the yard may build. */

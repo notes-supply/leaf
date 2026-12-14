@@ -24,6 +24,7 @@
  */
 import {
   type Act,
+  ALL_KINDS,
   type ArmDistance,
   type Dir,
   direction,
@@ -111,6 +112,7 @@ import type { Flow } from "./numbers.ts";
 import { fitted, TOOL_ICON, yardIcon } from "./parts.ts";
 import { perkCard } from "./perks.ts";
 import { itemNames, itemRef, machineRef, nodeRef, pictureRef, recipeRef, tierRef } from "./refs.ts";
+import type { Purpose } from "./relations.ts";
 import { signCard, type SignHands, type SignPrint } from "./signs.ts";
 import type { SorterPrint } from "./sorter.ts";
 import { type FarOutPrint, type MouthInPrint, wayBlocks, type WaysPrint } from "./splitter.ts";
@@ -211,11 +213,9 @@ export interface StandingPrint extends SorterPrint, CratePrint {
   readonly making: Item | null;
   /** A machine's recipe as its card draws it: what goes in, what comes out, and how many a minute. */
   readonly flow: Flow | null;
-  readonly gathering: Item | null;
+  readonly gathering: (Purpose & { readonly item: Item }) | null;
   /** A gatherer's tile as seams go: whether it stands on one, and what a load holds there; none off an outpost's seams. */
   readonly seam: SeamAt | null;
-  /** What the thing of the seam it stands on is for at the yard's tier (`forAt`); none off a seam. */
-  readonly seamFor: string | null;
   readonly perMinute: string | null;
   /** How many it makes a minute now, as a number (`perMinute` says it): null where it makes nothing of its own. */
   readonly rate: number | null;
@@ -596,19 +596,25 @@ export function saidOf(p: StandingPrint): string {
 }
 
 /** A status can say an item's name or its plural. Only link goods the piece is actually dealing with. */
-function statusNames(p: StandingPrint): Mention[] {
+function statusNames(p: StandingPrint, status: string): Mention[] {
   const goods = new Set([
     ...p.missing,
     ...p.holding.map(([n]) => n),
     p.spare,
     p.burning?.fuel,
-    p.gathering,
+    p.gathering?.item,
     p.flow?.out,
     p.making,
     p.set,
   ]);
   const names: Mention[] = [];
   for (const n of goods) if (n != null) names.push(...itemNames(n));
+  // A refusal can name the piece ahead or the one that would supply power.
+  if (p.trouble)
+    for (const k of ALL_KINDS) {
+      for (const name of [nameOf(k), nameOf(k).toLowerCase()])
+        if (status.includes(name)) names.push({ ref: machineRef(k), name });
+    }
   if (p.studying !== null) names.push({ ref: nodeRef(p.studying), name: GOALS[p.studying]?.title ?? "" });
   return names;
 }
@@ -651,11 +657,8 @@ function standingCard(art: Art, p: StandingPrint, hands: Hands): Description {
   const base = machineCard(art, m);
   if (m.later) return base;
   const rows: Row[] = heldRows(p, k);
-  // Once the card says what it gathers a minute in a sentence, the row names the thing and no more.
-  const per = p.numbers.length === 0 ? p.perMinute : null;
-  if (p.gathering !== null) rows.push({ label: "Gathering", things: [{ ref: itemRef(p.gathering), note: per ?? "" }] });
   // A load a seam gives (`ItemInfo.holds`): what that is in things a minute.
-  const holds = p.gathering === null ? null : loadHolds(p.gathering);
+  const holds = p.gathering === null ? null : loadHolds(p.gathering.item);
   if (holds !== null)
     rows.push({ label: "Inside", things: [{ ref: itemRef(holds.thing), note: perMinute((p.rate ?? 0) * holds.n) }] });
   if (p.studying !== null) rows.push({ label: "Studying", things: [{ ref: nodeRef(p.studying) }] });
@@ -739,25 +742,26 @@ function standingCard(art: Art, p: StandingPrint, hands: Hands): Description {
   }
   // How it stands (`STATUS`): room for two lines where the card has it, and while the card is up never less than its
   // tallest status has taken (`Hands.statusRoom`), so the card is one size whatever it says.
-  const said = el("span", p.trouble ? `${STATUS} k-coral` : STATUS, {}, ...mentions(saidOf(p), statusNames(p)));
+  const status = saidOf(p);
+  const said = el("span", p.trouble ? `${STATUS} k-coral` : STATUS, {}, ...mentions(status, statusNames(p, status)));
   const room = hands.statusRoom(x, y);
   if (room > 0) said.style.minHeight = `${room}px`;
   const named = el("span", "k-thing-name", { text: base.name });
   if (!p.factory) link(named, machineRef(k, m.grade, m.span));
   // On a short sheet the same price is already on Remove and on the machine's own card.
   const paidBack = !p.visiting && !p.factory && p.refund > 0 && p.refund === m.price;
+  const purpose = p.gathering;
   return {
     ...base,
     named,
     ...(paidBack && base.aside ? { aside: el("span", "paid-back", {}, base.aside) } : {}),
     stats: [...ownPace(ownPower(base.stats, p), p.flow, paceNow(own, p)), ...(own?.stats?.(p, hands) ?? [])],
-    tag: said,
+    ...(purpose ? { tag: purpose.what, glance: purpose.next, mentions: purpose.mentions } : { tag: said }),
     // What a kind says is wrong with it comes first, straight under the status; the numbers and rows are under it.
-    trouble: own?.trouble?.(p, hands) ?? [],
+    trouble: [...(purpose ? [{ body: said }] : []), ...(own?.trouble?.(p, hands) ?? [])],
     blocks: [
       ...spareBlocks(m),
       ...inputs(p),
-      ...(p.seamFor === null ? [] : [{ body: p.seamFor }]),
       ...(own?.blocks?.(p, hands) ?? []),
       ...(p.flow ? [{ body: flowNode(art, p.flow) }] : []),
       ...lines(p.numbers),

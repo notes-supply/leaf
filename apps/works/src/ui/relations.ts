@@ -9,11 +9,17 @@ import {
   BURNS,
   carries,
   CHARGED,
+  deckAt,
+  DEPOT,
+  DOES,
   forAt,
+  gatheredAt,
+  GATHERING,
   type Goal,
   GOALS,
   GROW_OF,
   isFolio,
+  isItem,
   isNode,
   type Item,
   ITEM_INFO,
@@ -21,7 +27,11 @@ import {
   type Kind,
   KIND_INFO,
   type Land,
+  loadHolds,
+  LOADING,
+  locked,
   MIX_OF,
+  NONE,
   type Open,
   REACTOR,
   RECIPE,
@@ -31,13 +41,25 @@ import {
   STUDY,
   type Unlock,
   unlockedBy,
+  UNPACKER,
+  type Yard,
 } from "@sequoia-leaf/factory";
-import type { Row } from "@sequoia-leaf/kit/card.ts";
+import type { Mention, Row } from "@sequoia-leaf/kit/card.ts";
 import { coinsText } from "@sequoia-leaf/kit/say.ts";
 
 import { researchListed } from "../figure/reach.ts";
 import { plural } from "./parts.ts";
-import { itemRef, machineRef, nodeRef, plotRef, recipeRef, tierRef, unlockRef } from "./refs.ts";
+import {
+  itemRef,
+  machineMention,
+  machineRef,
+  nodeRef,
+  plotMention,
+  plotRef,
+  recipeRef,
+  tierRef,
+  unlockRef,
+} from "./refs.ts";
 
 /** Reverse the very unlocks on the goal cards, including every plot in a group. */
 const byLand = new WeakMap<Land, Map<string, Goal[]>>();
@@ -162,6 +184,47 @@ function usesOf(land: Land, open: Open, n: Item) {
       (r.withPad ? itemTier(r.counts) <= open.tier : by.get(`perk:rocket.${r.n}`)?.some((g) => listedGoal(open, g))),
   );
   return { uses, pieces, launches };
+}
+
+export interface Purpose {
+  readonly what: string;
+  readonly next: string;
+  readonly mentions: readonly Mention[];
+}
+
+/** One way to use this deposit now. The good's own card lists the other ways. */
+function takeTo(land: Land, open: Open, n: Item, mentions: Mention[]): string {
+  const { uses, pieces } = usesOf(land, open, n);
+  const makes = uses.find((r) => locked(open, { make: r.out }) === null);
+  if (makes) {
+    const piece = machineMention(makes.by);
+    const product = { ref: itemRef(makes.out), name: ITEM_INFO[makes.out]?.many ?? "" };
+    mentions.push(product, piece);
+    return `Make ${product.name} at the ${piece.name}.`;
+  }
+  const piece = machineMention(pieces.find((k) => locked(open, { build: k }) === null) ?? DEPOT);
+  mentions.push(piece);
+  return `Send to the ${piece.name}.`;
+}
+
+/** A placed gatherer is about this tile. The catalogue still shows every deposit. */
+export function gatheringAt({ land, open, site }: Yard, i: number): (Purpose & { readonly item: Item }) | null {
+  const item = gatheredAt(land, i);
+  if (!isItem(item)) return null;
+  const good = { ref: itemRef(item), name: ITEM_INFO[item]?.many ?? "" };
+  const mentions: Mention[] = [good];
+  const plot = land.plots[land.plot[i] ?? NONE];
+  const deck = deckAt(site);
+  const source = plot && (deck ? { ref: plotRef(plot.plot), name: deck.source.toLowerCase() } : plotMention(plot));
+  if (source) mentions.push(source);
+  const what = `${DOES[GATHERING]?.[0]} ${good.name}${source ? " from " + source.name : ""}.`;
+  if (deck || loadHolds(item)) {
+    const piece = machineMention(deck ? LOADING : UNPACKER);
+    mentions.push(piece);
+    const next = deck ? `Send home by ${piece.name}.` : `Open the loads with an ${piece.name}.`;
+    return { item, what, next, mentions };
+  }
+  return { item, what, next: takeTo(land, open, item, mentions), mentions };
 }
 
 const list = new Intl.ListFormat("en-GB");
