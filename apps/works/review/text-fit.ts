@@ -1,8 +1,8 @@
 /** Runs in the photographed page, after its fonts are ready. Keep the report
  * structural. Never put words from the page into a picture log. */
 export function textFit(research: boolean) {
-  const cards =
-    ".k-card, .k-info, .k-panel, .k-paper, .k-say, .c-dock, .here-card, .goal, .study-step, .road-tier, .study-ribbon, .study-tools";
+  const surfaces = ".k-info, .k-panel, .k-paper, .k-say, .c-dock, .here-card, .k-plaque, .k-tip, [role=dialog]";
+  const cards = surfaces + ", .k-card, .goal, .study-step, .road-tier, .study-ribbon, .study-tools";
   const findings = new Map<string, number>();
   const steps = new Set<string>();
   const details = new Set<string>();
@@ -16,7 +16,7 @@ export function textFit(research: boolean) {
   function check(root: Element) {
     // Separate scroll surfaces. Check all their contents, even a card or
     // branch a long way beyond the viewport, in its own coordinate space.
-    const surfaces = new Map<Element, Piece[]>();
+    const seen = new Map<Element, Piece[]>();
     const put = (el: Element, rect: DOMRect, mark: boolean) => {
       if (!rect.width || !rect.height) return;
       const card = el.closest<HTMLElement>(cards);
@@ -51,6 +51,13 @@ export function textFit(research: boolean) {
           p.bottom = Math.min(p.bottom, bounds.bottom);
           if (p.right <= p.left || p.bottom <= p.top) return;
         }
+        // The middle of a hover card is cropped until pinned. Both there
+        // and in a scrolling reading pane the words must still fit across.
+        if (a.matches(".k-info-mid, .study-reading")) {
+          note(field + " outside reading width", Math.max(bounds.left - p.left, p.right - bounds.right));
+          surface = a;
+          break;
+        }
         if (/auto|scroll/.test(style.overflow)) {
           surface = a;
           break;
@@ -67,12 +74,12 @@ export function textFit(research: boolean) {
             break;
           }
         }
-        if (a.matches(".k-info, .k-panel, .k-paper, .k-say, .c-dock, .here-card")) {
+        if (a.matches(surfaces)) {
           surface = a;
           break;
         }
       }
-      const others = surfaces.get(surface) ?? [];
+      const others = seen.get(surface) ?? [];
       for (const q of others) {
         if (mark && q.mark) continue;
         const across = Math.min(p.right, q.right) - Math.max(p.left, q.left);
@@ -80,7 +87,7 @@ export function textFit(research: boolean) {
           note(field + " overlaps " + q.field, Math.min(across, Math.min(p.bottom, q.bottom) - Math.max(p.top, q.top)));
       }
       others.push(p);
-      surfaces.set(surface, others);
+      seen.set(surface, others);
       if (!mark) lines++;
     };
     const walk = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
