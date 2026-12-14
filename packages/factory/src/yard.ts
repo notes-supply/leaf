@@ -238,15 +238,15 @@ export interface Wire {
    * `0..segCount-1` for multi-tile belt segments, `segCount..nodeCount-1` for single-tile belts,
    * junctions and tunnel mouths), or empty when the yard has no carriers.
    */
-  readonly nodeOf: Int16Array;
+  readonly nodeOf: Int16Array | Int32Array;
   readonly segCount: number;
   readonly segTiles: TileList;
   readonly segStart: TileList;
-  /** Segment length in bits `0..14`; bit 15 (`0x8000`) marks a pure closed belt loop. */
-  readonly segLen: Uint16Array;
+  /** Length up to the whole land, with LOOP_BIT set for a closed belt loop. */
+  readonly segLen: Uint32Array;
   /** Tile ahead of each segment's head (`>= kind.length` or `< 0` for off-map). */
   readonly segOut: TileList;
-  readonly segBlocked: Uint16Array;
+  readonly segBlocked: Uint32Array;
   readonly tunnelBlocked: Uint8Array;
   /**
    * For each tunnel's row, 1 where something hands into a side of its far mouth (wide mouths): its ways

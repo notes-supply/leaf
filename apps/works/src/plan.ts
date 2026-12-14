@@ -26,6 +26,8 @@ import {
   type Item,
   itemName,
   type Land,
+  LEN_MASK,
+  LOOP_BIT,
   nextOf,
   NONE,
   OWN,
@@ -228,12 +230,12 @@ function recordWireItems(s: Seen, y: Yard, wire: NonNullable<Yard["wire"]>): voi
 function propagateSegment(s: Seen, y: Yard, wire: NonNullable<Yard["wire"]>, node: number): void {
   const off = wire.segStart[node] ?? 0;
   const raw = wire.segLen[node] ?? 0;
-  const len = raw & 0x7fff;
+  const len = raw & LEN_MASK;
   const tiles = wire.segTiles;
   for (let k = 0; k < len; k++) {
     const t = tiles[off + k] ?? 0;
     if (s.carried[t] === NONE) continue;
-    const next = k + 1 < len ? (tiles[off + k + 1] ?? -1) : (raw & 0x8000) !== 0 ? (tiles[off] ?? -1) : nextOf(y, t);
+    const next = k + 1 < len ? (tiles[off + k + 1] ?? -1) : (raw & LOOP_BIT) !== 0 ? (tiles[off] ?? -1) : nextOf(y, t);
     hand(s, y, t, next);
   }
 }
