@@ -429,6 +429,24 @@ async function blueprintPlaces(j: Journey): Promise<void> {
   await j.input("key", "Escape");
 }
 
+/** Save must leave choosing a place to a separate press. */
+async function saveArm(j: Journey): Promise<void> {
+  await j.press("Select", `document.querySelector('#dock [aria-label="Select"]')`);
+  const places = 'document.querySelectorAll("#hand .places > .place").length === 12';
+  await j.until("the twelve places", places);
+  await steadyCamera(j, "Select on the Arm");
+  const at = await j.point('(({x,y})=>win.worksYardAt(x,y))(win.worksPieces("Arm")[0])');
+  await j.input("move", at.x, at.y);
+  await j.input("down", at.x, at.y);
+  await j.input("up", at.x, at.y);
+  await j.picture("save-selection");
+  await j.until("one piece marked", line("Save"));
+  await j.press("Save", line("Save"));
+  await j.until("choose a place", `document.querySelector("#hand .saving") && ${places}`);
+  await j.picture("save-places");
+  await putAway(j);
+}
+
 async function map(j: Journey, n = false): Promise<void> {
   if (n) await j.input("key", "n");
   else await j.press("Map");
@@ -2307,6 +2325,7 @@ const visits = {
       ["Undo the pickup and feed a mill over a second belt", () => leapfrog(j)],
       ["Set both ends to the neighbouring belts at full speed", () => armBeside(j)],
       ["Set reach and Only this item, Undo and take Another Arm", () => armSettings(j)],
+      ["Save the marked Arm without picking a place for it", () => saveArm(j)],
       // The crossing has delivered its gear. This tile puts Remove directly above Cart stop.
       ["Remove a Splitter over the tools after four turns", () => turnPiece(j, "Splitter", 3)],
       ["Ask Fika about taking goods at a distance", () => askAboutArm(j)],

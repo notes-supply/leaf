@@ -163,6 +163,16 @@ const scenes: Record<string, Scene> = {
     `,
     visible: canvas,
   },
+  "save-place": {
+    page: "tour",
+    open: () => `
+      works.close(); works.pick(null);
+      const {x,y} = works.where("leapfrog")[0];
+      works.zoom(8); works.zoom(-2); works.look(x,y);
+      works.pick("select");
+    `,
+    visible: "#hand .places",
+  },
   room: {
     page: "tour",
     open: () => `
@@ -527,13 +537,19 @@ async function prepare(base: string, fixture: Scene["stage"] = "mid"): Promise<{
       : studyTier !== null ||
           name === "room" ||
           name === "sale-sign" ||
+          name === "save-place" ||
           name === "land" ||
           name === "clearing" ||
           name === "next-study" ||
           scene?.piece ||
           scene === landing
         ? F.create({
-            tier: scene?.piece === "launchpad" ? 9 : scene?.piece === "splitter" ? 7 : (studyTier ?? 5),
+            tier:
+              scene?.piece === "launchpad"
+                ? 9
+                : scene?.piece === "splitter" || name === "save-place"
+                  ? 7
+                  : (studyTier ?? 5),
             seed: 3,
           })
         : fixture === "depot"
@@ -589,6 +605,7 @@ async function prepare(base: string, fixture: Scene["stage"] = "mid"): Promise<{
     for (let i = 0; i < F.FUEL; i++) F.put(yard.holders, h, F.item("coal"));
     F.stepTo(yard, 2);
   }
+  if (name === "save-place") must(yard, { do: "build", kind: "leapfrog", ...near(0, 3), dir: 0 });
   if (name === "arm") {
     const at = near(-3, -3);
     must(yard, { do: "build", kind: "leapfrog", ...at, dir: 0 });
@@ -898,8 +915,22 @@ function steps(view: Scene, at: number, focus = ""): Step[] {
             result.findings["plot card covers the opening tap"] = 1;
           return result;
         })()`
-      : fit;
+      : name === "save-place"
+        ? `(() => {
+          const result = ${fit};
+          const r = window.saveBox;
+          for (const b of document.querySelectorAll("#hand button, #hand input, #hand [role=button]")) {
+            const s = b.getBoundingClientRect();
+            const w = Math.min(r.right,s.right) - Math.max(r.left,s.left);
+            const h = Math.min(r.bottom,s.bottom) - Math.max(r.top,s.top);
+            if (w>0 && h>0)
+              result.findings["under Save: " + b.localName + "." + b.classList[0]] = Math.ceil(Math.min(w,h));
+          }
+          return result;
+        })()`
+        : fit;
   const checkUndo = (w: number) => !preview && name === "room" && hasHistory && w === 412;
+  const markCorner: Step = ["tapAt", "(() => {const {x,y}=works.where('leapfrog')[0];return works.page(x,y)})()"];
   const ready = standalone
     ? `window.${entry} && window.works`
     : entry === "tour"
@@ -916,6 +947,7 @@ function steps(view: Scene, at: number, focus = ""): Step[] {
     view === recipe ||
     name === "room" ||
     name === "sale-sign" ||
+    name === "save-place" ||
     name === "land" ||
     name === "clearing" ||
     view === landing ||
@@ -929,6 +961,7 @@ function steps(view: Scene, at: number, focus = ""): Step[] {
   return widths.flatMap(([w, h, r], i) => [
     (view === recipe ||
       name === "sale-sign" ||
+      name === "save-place" ||
       name === "land" ||
       name === "clearing" ||
       name === "history" ||
@@ -965,6 +998,32 @@ function steps(view: Scene, at: number, focus = ""): Step[] {
       ? [
           ["tapAt", "(window.boardTap = window.board())"],
           until(button("Buy for"), "No price on the tapped board"),
+          ["wait", 300],
+        ]
+      : []),
+    ...(name === "save-place"
+      ? [
+          // A mouse marks one tile in a click. A finger sets both corners.
+          markCorner,
+          ...(w < 660 ? [markCorner] : []),
+          until(
+            `[...document.querySelectorAll("#hand button")].some(b=>b.innerText.trim()==="Save")`,
+            "Nothing marked",
+          ),
+          [
+            "tapAt",
+            `(() => {
+            const b = [...document.querySelectorAll("#hand button")].find(b=>b.innerText.trim()==="Save");
+            b.scrollIntoView({block:"nearest"});
+            const r = b.getBoundingClientRect();
+            window.saveBox = r;
+            return {x:r.x+r.width/2,y:r.y+r.height/2};
+          })()`,
+          ],
+          until(
+            'document.querySelector("#hand .saving") && document.querySelectorAll("#hand .places > .place").length === 12',
+            "No places to choose from",
+          ),
           ["wait", 300],
         ]
       : []),

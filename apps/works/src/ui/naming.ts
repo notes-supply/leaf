@@ -227,6 +227,7 @@ export function lineHead(line: { readonly text: string; readonly bad: boolean })
   const s = saving();
   s.words.textContent = line.text;
   s.box.className = `say saving${line.bad ? " bad" : ""}`;
+  s.box.classList.toggle("marked", S.mark !== null);
   return s.box;
 }
 

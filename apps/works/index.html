@@ -1230,6 +1230,16 @@
         gap: var(--k-label-gap) var(--k-row-gap);
         min-width: 0;
       }
+      /* Save on a marked selection brings a new row of places. Put it
+         above the old controls so the same press cannot pick a place. */
+      #hand:has(> .say.saving.marked) {
+        > .body {
+          grid-row: 1;
+        }
+        > :is(.say, .end) {
+          grid-row: 2;
+        }
+      }
       /*
        * The places for blueprints in one row however many a yard keeps (a plan room's twelve, the moon lumps' 24),
        * scrolled across as on a phone: the line is as tall with twenty-four as with six, so nothing it holds moves
@@ -2406,6 +2416,22 @@
         #hand .k-field.name {
           flex-basis: 100%;
           max-width: none;
+        }
+        /* Keep Save in the bottom row when the actions wrap. Its row
+           becomes the question, with the name and Cancel above it. */
+        #hand .save-mark {
+          order: 1;
+        }
+        #hand > .say.saving.marked {
+          > .k-field.name {
+            order: -1;
+            min-height: 44px;
+          }
+          > span:first-child {
+            display: flex;
+            align-items: center;
+            min-height: 44px;
+          }
         }
         #hand > .say.naming > .left {
           margin-right: auto;

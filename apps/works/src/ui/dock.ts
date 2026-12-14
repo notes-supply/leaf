@@ -592,7 +592,7 @@ function rowGroups(p: HandPrint): HTMLElement[] {
         action("Move", "move", () => hold("move")),
         action("Copy", "paint", () => hold("copy")),
         action("Remove", "clear", clearMark),
-        ...(p.save ? [button("sm", ["Save"], askSave)] : []),
+        ...(p.save ? [button("sm save-mark", ["Save"], askSave)] : []),
         ...(p.design ? [button("sm", ["Save as a design"], () => void saveMarkedAsDesign())] : []),
         ...(p.clock ? [button("sm", ["Clock"], () => void openMarked())] : []),
       ]
