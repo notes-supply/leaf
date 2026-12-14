@@ -164,6 +164,15 @@ export function textFit(research: boolean, linkFit: typeof CheckLinks) {
       put(mark, mark.getBoundingClientRect(), true);
   }
   check(document.body);
+  // At phone widths a floating card can span the whole top row. A strip
+  // left over a button still takes presses even if its label is hidden.
+  const pinned = document.querySelector(".k-info.pinned:not(.sheet)")?.getBoundingClientRect();
+  if (pinned && pinned.width >= innerWidth - 8) {
+    for (const bar of document.querySelectorAll("#purse, #power, #yard-history")) {
+      const b = bar.getBoundingClientRect();
+      note("card cuts " + bar.id, Math.min(pinned.top - b.top, b.bottom - pinned.top));
+    }
+  }
   const tier = document.querySelector<HTMLSelectElement>(".study-tier");
   if (research && tier) {
     const start = tier.value;

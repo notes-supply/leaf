@@ -1,0 +1,9 @@
+{
+  "id": "undo-tap-fix",
+  "at": "2026-12-14T15:02Z",
+  "title": "undo stopped hiding behind plot cards",
+  "lines": [
+    "on narrow screens, a plot card in Fern Hollow could cover most of the purse and the Undo button.",
+    "the leftover sliver still took taps. now the card moves to the top edge and covers the whole row."
+  ]
+}
