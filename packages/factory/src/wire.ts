@@ -1025,5 +1025,6 @@ export const KIT: Kit = {
   giveResearch,
   litOf,
   litAt,
+  litBig,
   pace: (y: Yard): number => power(y).pace,
 };
