@@ -867,6 +867,14 @@ async function research(j: Journey): Promise<void> {
   await j.press("Grower", 'document.querySelector(".plan[data-research=grower] .gh-what")');
   await j.press("Show in tree", button("Show in tree", ".k-info.pinned button"));
   await j.until("back at the grower on the tree", centre(selectedStudy("grower")));
+  // The drawing board also unlocks a tool called Clock. An exact study
+  // name still takes us to the recipe and its use.
+  await j.press("Find a study or unlock", 'document.querySelector(".study-find")');
+  for (const key of F.GOALS[F.goal("clockmaking")]?.title.toLowerCase() ?? "") await j.input("key", key);
+  const found = selectedStudy("clockmaking");
+  await j.until("the exact study", centre(found));
+  for (let i = 0; i < 5; i++) await j.press("Zoom in");
+  await j.until("the use of the clock", `${found}?.querySelector(".study-use")?.offsetHeight > 0`);
   await j.input("key", "Escape");
   await j.until("research closed", 'document.querySelector("#panel").hidden');
 }

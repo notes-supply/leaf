@@ -57,14 +57,27 @@ export function elbows(paper: Paper, from: Point, to: Point): Point[] {
   const along = paper.vertical ? "y" : "x";
   const across = paper.vertical ? "x" : "y";
   const point = (c: number, r: number): Point => (paper.vertical ? { x: r, y: c } : { x: c, y: r });
-  const a = from[along],
-    b = to[along];
-  const first = from[across],
-    last = to[across];
+  const a = from[along];
+  const b = to[along];
+  const first = from[across];
+  const last = to[across];
   const mid = (paper.vertical ? paper.width : paper.height) / 2;
   const between = paper.bands.some((band) => a < band.start && band.start < b);
   if (!between || first === mid) {
     if (first === last) return [from, to];
+    // When two pairs run straight across, a third link between them
+    // must not join both stems. Leave through the side of each step.
+    if (b - a === 1) {
+      const spots = [...paper.places.values()].filter((p) => p[along] === a || p[along] === b);
+      if (
+        !spots.some((p) => (first - p[across]) * (last - p[across]) < 0) &&
+        spots.some((p) => p[along] === a && p[across] === last) &&
+        spots.some((p) => p[along] === b && p[across] === first)
+      ) {
+        const half = (first + last) / 2;
+        return [from, point(a, half), point(b, half), to];
+      }
+    }
     const bend = b - a <= 1.25 ? (a + b) / 2 : b - 0.5;
     return [from, point(bend, first), point(bend, last), to];
   }
@@ -73,8 +86,8 @@ export function elbows(paper: Paper, from: Point, to: Point): Point[] {
   const edge = first < mid ? Math.min(...rows) - 0.58 : Math.max(...rows) + 0.58;
   const out = (col: number, row: number) =>
     span.some((p) => col === p[along] && (row - p[across]) * (edge - p[across]) < 0) ? col + 0.5 : col;
-  const enter = out(a, first),
-    exit = out(b, last);
+  const enter = out(a, first);
+  const exit = out(b, last);
   return [from, point(enter, first), point(enter, edge), point(exit, edge), point(exit, last), to];
 }
 

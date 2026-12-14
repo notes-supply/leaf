@@ -36,7 +36,7 @@ export function textFit(research: boolean, linkFit: typeof CheckLinks) {
       return { id: b.dataset.step ?? "lock", left, right, top, bottom };
     });
     const ink = [...graph.querySelectorAll("path")].filter((p) => getComputedStyle(p).stroke !== "none");
-    const lines = ink.map((path) => {
+    const paths = ink.map((path) => {
       const d = path.getAttribute("d") ?? "";
       return d
         .slice(1)
@@ -46,9 +46,9 @@ export function textFit(research: boolean, linkFit: typeof CheckLinks) {
           return new DOMPoint(x, y).matrixTransform(matrix);
         });
     });
-    links += lines.length;
+    links += paths.length;
     const gap = Math.min(8, matrix.a / 3, matrix.d / 3);
-    for (const bad of linkFit(boxes, lines, gap)) note("link " + bad, 1);
+    for (const bad of linkFit(boxes, paths, gap)) note("link " + bad, 1);
   }
   function check(root: Element) {
     checkLinks(root);

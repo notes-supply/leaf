@@ -840,11 +840,15 @@ function steps(view: Scene, at: number, focus = ""): Step[] {
             const tier = document.querySelector(".study-tier");
             tier.value = "${name === "research-clock" ? 4 : 2}";
             tier.dispatchEvent(new Event("change"));
-            const windows = document.querySelector("[data-step=${name === "research-clock" ? "clockmaking" : "windows"}]");
+            const target = document.querySelector("[data-step=${name === "research-clock" ? "clockmaking" : "windows"}]");
             if(document.querySelector(".study-chart")) {
               const find=document.querySelector(".study-find");
-              find.value=windows.querySelector(".study-name").textContent;
+              find.value=target.querySelector(".study-name").textContent;
               find.dispatchEvent(new Event("input"));
+              // An earlier book may find a tool with the same name first.
+              for(let i=0;i<10 && target.getAttribute("aria-pressed")!=="true";i++)
+                find.dispatchEvent(new KeyboardEvent("keydown",{key:"Enter"}));
+              if(target.getAttribute("aria-pressed")!=="true")throw Error("Did not reach the selected study");
               find.value="";
               find.dispatchEvent(new Event("input"));
               if (${name === "research-clock"}) {
@@ -852,8 +856,8 @@ function steps(view: Scene, at: number, focus = ""): Step[] {
                 for(let i=0;i<5;i++)zoom.click();
               }
             } else {
-              windows.click();
-              windows.scrollIntoView({block:"center",inline:"center"});
+              target.click();
+              target.scrollIntoView({block:"center",inline:"center"});
             }
             return true;
           })()`,

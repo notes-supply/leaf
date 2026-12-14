@@ -241,6 +241,10 @@ export function researchTree(body: HTMLElement, life: Scope, actions: Actions) {
             [titleOf(g), ...gives(g).map((u) => u.name)].some((s) => s.toLowerCase().includes(query)),
           )
         : [];
+      // A study with that exact name comes before a different study
+      // unlocking a tool with the same name.
+      const exact = matches.findIndex((g) => titleOf(g).toLowerCase() === query);
+      if (exact > 0) matches.unshift(...matches.splice(exact, 1));
       at = 0;
     } else if (matches.length) at = (at + delta + matches.length) % matches.length;
     next.disabled = matches.length < 2;

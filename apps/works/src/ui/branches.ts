@@ -115,9 +115,9 @@ export function roadTo(tier: number, studies: readonly Goal[]): Stage[] {
     const steps = stage.steps.map((s) => {
       const row = rows.get(s.goal) ?? 0;
       earlier.set(s.goal, row);
-      return { ...s, row };
+      return { goal: s.goal, column: s.column, row, parents: s.parents };
     });
-    return { ...stage, steps };
+    return { tier: stage.tier, width: stage.width, steps };
   });
 }
 
@@ -167,7 +167,9 @@ function lanes({ steps, width }: Stage, earlier: ReadonlyMap<Goal, number>, onwa
     groups.push({ group, first, stop, side, edge, size: span(group), trunk: span(group.filter(required)) });
   }
   // Main forks work in toward the centre. Leave their side branches outside.
-  const trunk = groups.filter((g) => g.trunk).sort((a, b) => b.edge - a.edge || b.size - b.trunk - (a.size - a.trunk));
+  const trunk = groups
+    .filter((g) => g.trunk)
+    .toSorted((a, b) => b.edge - a.edge || b.size - b.trunk - (a.size - a.trunk));
   const above = Array.from(
     { length: width },
     (_, c) => trunk.reduce((n, g) => n + (g.first <= c && g.stop >= c ? g.trunk : 0), 0) / 2,
@@ -186,7 +188,7 @@ function lanes({ steps, width }: Stage, earlier: ReadonlyMap<Goal, number>, onwa
     above[c] = -Math.min(0, ...occupied);
     below[c] = Math.max(0, ...occupied);
   }
-  for (const part of groups.filter((g) => !g.trunk).sort((a, b) => a.edge - b.edge)) {
+  for (const part of groups.filter((g) => !g.trunk).toSorted((a, b) => a.edge - b.edge)) {
     const { first, stop, side, size } = part;
     if (!last && groups.length === 1) {
       lay(part.group, (1 - size) / 2, size, 1);
@@ -206,14 +208,14 @@ function lanes({ steps, width }: Stage, earlier: ReadonlyMap<Goal, number>, onwa
     );
     for (const b of order) {
       const want = group.filter((s) => b.parents.includes(s.goal)).map((s) => rows.get(s.goal) ?? 0);
-      const at = want.length ? want.reduce((a, b) => a + b) / want.length : last ? start : 0;
+      const at = want.length ? want.reduce((sum, row) => sum + row) / want.length : last ? start : 0;
       if (!last && group.filter((s) => live(s, b.column)).length === 1) {
         rows.set(b.goal, 0);
         continue;
       }
-      const taken = group.filter((s) => live(s, b.column)).map((s) => rows.get(s.goal));
-      const free = Array.from({ length: count }, (_, i) => start + dir * i).filter((r) => !taken.includes(r));
-      rows.set(b.goal, free.sort((a, b) => Math.abs(a - at) - Math.abs(b - at))[0] ?? start);
+      const taken = new Set(group.filter((s) => live(s, b.column)).map((s) => rows.get(s.goal)));
+      const free = Array.from({ length: count }, (_, i) => start + dir * i).filter((r) => !taken.has(r));
+      rows.set(b.goal, free.toSorted((x, y) => Math.abs(x - at) - Math.abs(y - at))[0] ?? start);
     }
   }
   return rows;

@@ -330,14 +330,27 @@ body:has(> #panel[data-panel="research"]:not([hidden])):has(> .k-info.pinned)::a
 .study-use {
   display: none;
 }
-.study-paper.close {
+.study-paper.near {
   --step-width: calc(var(--u) * 144);
   --step-height: calc(var(--u) * 80);
 }
-.close .study-step {
-  grid-template-rows: minmax(0, 1fr) auto auto;
+.near .study-step {
+  grid-template-rows: auto auto auto;
+  align-content: center;
+  height: auto;
+  min-height: var(--step-height);
+  gap: var(--k-inline-gap);
 }
-.close .study-use {
+.near .study-pic {
+  height: calc(var(--u) * 22);
+  align-self: center;
+}
+@media (width < 660px) {
+  .near .study-use {
+    font: var(--f-ui);
+  }
+}
+.near .study-use {
   display: block;
   grid-column: 1 / -1;
   text-wrap: pretty;

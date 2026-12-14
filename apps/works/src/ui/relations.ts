@@ -184,7 +184,7 @@ export function studyPurpose(land: Land, open: Open, g: Goal, rewards: readonly 
     const wants = ALL_GOALS.find(
       (other) => isNode(other) && listedGoal(open, other) && (GOALS[other]?.want[n] ?? 0) > 0,
     );
-    if (wants !== undefined) return `Needed for ${GOALS[wants]?.title}.`;
+    if (wants !== undefined) return `Used in “${GOALS[wants]?.title}”.`;
     return `Sell ${many} at the depot.`;
   }
   if (first?.is === "grade" && more && !carries(first.kind))

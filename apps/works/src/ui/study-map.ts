@@ -165,7 +165,7 @@ export function studyMap(view: HTMLElement, life: Scope, actions: Actions) {
             : mode === "compact small"
               ? small
               : Math.min(pitch.width, pitch.height) / 32) / unit;
-    plane.className = "study-paper " + mode + (close ? " close" : tiny ? " tiny" : "");
+    plane.className = "study-paper " + mode + (close ? " near" : tiny ? " tiny" : "");
     // Scale a laid-out label during a gesture. Typesetting every line on
     // every frame costs Firefox a second frame. Set the type at its exact
     // size on the pixel grid once the fingers or wheel come to rest.
