@@ -247,8 +247,20 @@ body:has(> #panel[data-panel="research"]:not([hidden])):has(> .k-info.pinned)::a
 }
 .study-name {
   align-self: center;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow: hidden;
   text-wrap: balance;
-  line-height: 1;
+  line-height: 1.1;
+}
+/* The reading pane always gives the full name, including a long single word. */
+.study-detail .gh-what,
+.study-detail .gh-name {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 .study-paper.compact .study-step {
   display: flex;
@@ -261,7 +273,13 @@ body:has(> #panel[data-panel="research"]:not([hidden])):has(> .k-info.pinned)::a
   font: var(--f-small);
 }
 .compact .study-pic {
+  height: calc(var(--u) * 21);
+  flex: none;
   background: none;
+}
+.compact .study-name {
+  max-width: 100%;
+  flex: none;
 }
 .compact .study-status {
   position: absolute;
