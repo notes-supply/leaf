@@ -226,6 +226,10 @@ type Leaf = Play<View, Sending, News, Heard>;
 let link: Link<Leaf, Sending> = { is: "closed" };
 const go = (e: LinkEvent<Leaf, Sending>): void => {
   link = step(link, e);
+  if (rejoining.afterRead && link.is !== "givingWay") {
+    rejoining.afterRead.resolve(e.do === "took");
+    delete rejoining.afterRead;
+  }
 };
 /** How often the copy has been found not to be Leaf's yard, and how many times it has become Leaf's yard as read. */
 let found = 0;
@@ -257,7 +261,13 @@ let collectedAt = 0;
 const refusalHearers: ((why: string) => void)[] = [];
 /** Puts away whatever the member has under way, as the yard stops taking input (`gate`). */
 let putAway = (): void => undefined;
-const rejoining: { askAt: number; late: boolean; warned: boolean; landing?: Promise<void> } = {
+const rejoining: {
+  askAt: number;
+  late: boolean;
+  warned: boolean;
+  landing?: Promise<void>;
+  afterRead?: PromiseWithResolvers<boolean>;
+} = {
   askAt: Infinity,
   late: false,
   warned: false,
@@ -803,9 +813,10 @@ export async function drained(): Promise<void> {
 /**
  * Takes Leaf's yard: for when one was staged from outside. What is in flight is answered first, and
  * a read already on its way, which may have set off before the staging, lands; then the yard is read
- * again, and that read is the one taken.
+ * again, and that read is the one taken. If the connection or a land fetch fails,
+ * wait for the usual catch-up read. False if play ends before it arrives.
  */
-export async function again(): Promise<void> {
+export async function again(): Promise<boolean> {
   giveWay();
   await drained();
   await leafOf(link)?.refresh(link.is === "givingWay" ? link.differs : undefined);
@@ -814,6 +825,9 @@ export async function again(): Promise<void> {
   giveWay();
   await leafOf(link)?.refresh(link.is === "givingWay" ? link.differs : undefined);
   await rejoining.landing;
+  if (link.is !== "givingWay") return link.is === "inStep";
+  rejoining.afterRead ??= Promise.withResolvers<boolean>();
+  return rejoining.afterRead.promise;
 }
 
 /**

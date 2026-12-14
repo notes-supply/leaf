@@ -11,6 +11,7 @@ import {
   ARM_DISTANCES,
   at,
   carries,
+  CRATE,
   isItem,
   LEAPFROG,
   LOADING,
@@ -83,6 +84,7 @@ import { closePanel, openPanel } from "./panels.ts";
 import { facePrint, printOf, related } from "./prints.ts";
 import { clockRef, DESIGNS_REF, itemRef, machineRef, plotRef, tileRef } from "./refs.ts";
 import { researchHooks } from "./research.ts";
+import { rungHooks } from "./rungs.ts";
 import { SMALL } from "./screens.ts";
 import { feedShares, sharesBusy, sharesNode } from "./shares.ts";
 import { showView } from "./views.ts";
@@ -428,6 +430,12 @@ export function openCard(x: number, y: number, held = false): boolean {
     keepText(LEARNT, "1");
     // Let the books use the space over the tools before the first sheet is placed.
     toolHooks.changed();
+    if (lastVia() === "touch" && sheetScreen()) {
+      // Only on the first tap on this device. The hint sets the floor, then the
+      // new floor decides whether the books take one column or two.
+      rungHooks.changed();
+      rungHooks.changed();
+    }
   }
   const b = tileBox(x, y, ref);
   Object.assign(asked, { ref, x, y, at: b, hud: coverVersion() });
@@ -624,6 +632,9 @@ export function followCards(pan: Pan, scale: Scale): void {
     sfx.tap();
     own.frame(() => {
       if (S.picked !== now) return;
+      // A crate's sheet keeps the lid in its first row and scrolls the rest.
+      // Moving it to the foot would put its contents under the opening tap.
+      if (S.world.kind[now] === CRATE) return;
       if (S.world.kind[now] === LEAPFROG) {
         const card = document.querySelector<HTMLElement>(".k-info.pinned");
         if (card) returnView = frameArm(card, pan, scale);

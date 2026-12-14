@@ -342,6 +342,31 @@ describe("a card drawn again", () => {
 });
 
 describe("a card longer than the window", () => {
+  test("a short sheet scrolls its buttons with the contents until a full control fits above them", () => {
+    const page = shown.page;
+    if (!page) throw new Error("no page");
+    Object.defineProperty(globalThis, "window", { value: { ...WINDOW, matchMedia: () => ({ matches: true }) } });
+    register("bin", () => ({
+      name: "Crate",
+      blocks: [{ title: "Holds at most", body: "16" }],
+      actions: [{ label: "Open it", on: () => undefined }],
+    }));
+    const tile = { x: 84, y: 484, w: 32, h: 32 };
+    deck.pin("bin:1", tile, "touch", canvasCard);
+    const card = cards(page.body)[0];
+    const middle = card?.querySelector(".k-info-mid");
+    const actions = card?.querySelector(".k-info-acts");
+    if (!card || !middle || !actions) throw new Error("no crate controls");
+    Object.assign(middle, { clientHeight: 18, scrollHeight: 92 });
+    moveCard(canvasCard, tile);
+    expect(middle.contains(actions)).toBe(true);
+    expect(words(middle)).toContain("Open it");
+    Object.assign(middle, { clientHeight: 160, scrollHeight: 160 });
+    moveCard(canvasCard, tile);
+    expect(middle.contains(actions)).toBe(false);
+    expect(card.contains(actions)).toBe(true);
+  });
+
   test("scrolls only what is between its head and its buttons, and keeps its place there as it is drawn again", () => {
     const page = shown.page;
     if (!page) throw new Error("no page");

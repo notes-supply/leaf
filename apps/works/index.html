@@ -1010,11 +1010,39 @@
         color: var(--k-dim);
         white-space: nowrap;
       }
+      /* Remove already shows a full refund. Keep that row of the sheet for what the piece holds. */
+      .k-info.sheet:has(.k-info-setting, .crate-size) .k-info-aside:has(.paid-back) {
+        display: none;
+      }
+      /* Keep the count and the lid in view. With five sizes the choices get their own line. */
+      .k-info.sheet:has(.crate-size) {
+        --k-info-gap: var(--k-label-gap);
+        padding-block: var(--k-row-gap);
+        .k-info-row {
+          flex-direction: row;
+          flex-wrap: wrap;
+          align-items: center;
+          justify-content: space-between;
+        }
+        .k-info-block:has(.crate-size) {
+          flex-direction: row;
+          flex-wrap: wrap;
+          align-items: center;
+          padding: var(--k-label-gap);
+          .k-info-bhead {
+            flex: 1 1 5ch;
+          }
+          .k-info-body {
+            flex: 1 1 auto;
+            min-width: 0;
+          }
+          .k-info-title {
+            font: var(--f-small);
+          }
+        }
+      }
       /* Keep room for the piece's inputs and what comes out above its controls. */
       .k-info.sheet:has(.k-info-setting) {
-        .k-info-aside:has(.paid-back) {
-          display: none;
-        }
         .k-info-acts > .k-btn {
           flex: 1 1 40%;
           flex-direction: column;

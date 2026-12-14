@@ -1,6 +1,16 @@
-import { Effect, Semaphore } from "effect";
+import { Effect, Scope, Semaphore } from "effect";
 
 type Kind = "relay" | "house" | "take" | "outpost" | "grow" | "holes";
+
+// The outpost's worker and its turn live in the same scope, in that order of
+// release. Return its answer now, but keep the turn until the worker closes
+// (or stopping gives up on Bun's missing close event). Only cleanup detaches.
+const closeAfterAnswer = <A, E, R>(work: Effect.Effect<A, E, R>) =>
+  Effect.acquireUseRelease(
+    Scope.make(),
+    (scope) => Scope.provide(work, scope),
+    (scope, exit) => Effect.asVoid(Effect.forkDetach(Scope.close(scope, exit), { uninterruptible: true })),
+  );
 
 // One turn across all players and both kinds of pool. Even a single region's
 // pictures and the scratch space for a large yard take hundreds of MiB.
@@ -19,7 +29,7 @@ function landQueue() {
   const run =
     (kind: Kind) =>
     <A, E, R>(work: Effect.Effect<A, E, R>) =>
-      Effect.scoped(
+      (kind === "outpost" ? closeAfterAnswer : Effect.scoped)(
         Effect.gen(function* () {
           const take = turn.takeScoped(1);
           yield* Effect.acquireUseRelease(
@@ -39,7 +49,7 @@ function landQueue() {
           return yield* work;
         }),
       );
-  return { status, run };
+  return { status, run, drained: turn.withPermits(1)(Effect.void) };
 }
 
 export const landWorkers = landQueue();

@@ -6,6 +6,7 @@ import { Deferred, Effect, Exit, Fiber } from "effect";
 import { RpcClient, type RpcClientError } from "effect/rpc";
 import { TestClock } from "effect/testing";
 
+import { landWorkers } from "../src/workers/land.ts";
 import { follow, hear, pool, READY_WITHIN_MS, stopping } from "../src/workers/platform.ts";
 import { processPool } from "../src/workers/processes.ts";
 import { fakeBackend, testLeaf } from "./support.ts";
@@ -161,6 +162,19 @@ describe("Leaf's workers", () => {
     },
     STARTS_MS,
   );
+
+  it("answer an outpost before its worker closes, but give no other land worker its turn until then", async () => {
+    const closed = Deferred.makeUnsafe<void>();
+    const land = Effect.acquireRelease(Effect.succeed("made"), () => Deferred.await(closed));
+    try {
+      expect(await Effect.runPromise(landWorkers.run("outpost")(land))).toBe("made");
+      expect(landWorkers.status().active?.kind).toBe("outpost");
+    } finally {
+      await Effect.runPromise(Deferred.succeed(closed, undefined));
+    }
+    await Effect.runPromise(landWorkers.drained);
+    expect(landWorkers.status().active).toBeNull();
+  });
 
   it("let a land worker's turn go though, once ended, it never says it closed", async () => {
     const ended: string[] = [];

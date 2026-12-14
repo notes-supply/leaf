@@ -369,6 +369,16 @@ jobs:
           "${ubuntu[@]}" update -qq
           "${ubuntu[@]}" install -y --no-install-recommends sway libgl1-mesa-dri
       - run: ./leaf journeys --browser ${{ matrix.browser }} --part ${{ matrix.part }}
+        env:
+          LEAF_JOURNEY_SERVER_LOG: ${{ runner.temp }}/works-server.jsonl
+      - name: Keep the play server's request timings on failure
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: works-server-${{ matrix.browser }}-${{ matrix.part }}
+          path: ${{ runner.temp }}/works-server.jsonl
+          retention-days: 7
+          if-no-files-found: ignore
 
   # The one check that says all of it passed: every job above passed or was not needed.
   ci:
