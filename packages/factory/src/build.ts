@@ -20,6 +20,7 @@ import { isBig, pieceOf } from "./sizes.ts";
 import {
   ALL_ITEMS,
   ALL_KINDS,
+  BELT,
   BOX,
   CARRIES,
   FAST,
@@ -31,6 +32,7 @@ import {
   type Kind,
   KIND_INFO,
   LINED,
+  LOADING,
   locked,
   MOST,
   NONE,
@@ -82,6 +84,8 @@ export type Laid =
  * one set down over a sorter sends it as that one did).
  */
 export interface Lay extends Hop {
+  /** A town buyer's new dock takes over a belt, with its load going to the route in the same command. */
+  readonly dispatch?: boolean;
   readonly grade?: number;
   readonly span?: number;
   readonly right?: boolean;
@@ -197,7 +201,8 @@ function standsOver(y: Yard, k: Kind, i: number, d: number, g: number, lay: Lay)
   // One of more than one tile is laid again only from its own tile, and turned only where it fits.
   if (there === k && pieceOf(y, i) === i) return r.over(KIT, y, i, d, g, lay) ?? covers(y, k, i, d, i);
   if (isBig(k)) return covers(y, k, i, d) ?? r.refusal(KIT, y, i, d, lay) ?? overLimit(y, k);
-  if (there !== NONE && !replaces(k, there)) return "Something is here already";
+  if (there !== NONE && !replaces(k, there) && !(lay.dispatch && k === LOADING && there === BELT))
+    return "Something is here already";
   return r.refusal(KIT, y, i, d, lay) ?? overLimit(y, k);
 }
 

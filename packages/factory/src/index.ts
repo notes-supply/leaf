@@ -219,6 +219,7 @@ export {
 export * from "./game.ts";
 export { handOf, sameHand, sameYardHand, yardHandOf } from "./hand.ts";
 export { removedByUndo, UNDO_BYTES, UNDO_ENTRY, UNDO_MOST, undoneOf } from "./history.ts";
+export { buyerFor, type Buyer, type Offer, dispatchRefusal } from "./trade.ts";
 export * from "./land.ts";
 export { landFromRecord, landPartsOf, landText } from "./landrecord.ts";
 export { type Holds, placeOn, type Placing, reachedPlots, type Returned, type Seen } from "./place.ts";

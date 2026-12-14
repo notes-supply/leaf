@@ -18,6 +18,7 @@ import {
   GATHERING,
   highest,
   isGraded,
+  ITEM_INFO,
   type Kind,
   KIND_INFO,
   locked,
@@ -267,6 +268,13 @@ function handLine(): { text: string; bad: boolean } {
     return { text: `${n} belt${n === 1 ? "" : "s"}, ${S.run.cost === 0 ? "free" : `${S.run.cost} Coins`}`, bad: false };
   }
   if (S.aim?.why) return { text: S.aim.why, bad: true };
+  if (S.hand.is === "build" && S.hand.buyer) {
+    const { name, item } = S.hand.buyer;
+    return {
+      text: `${name} · ${ITEM_INFO[item]?.many}. ${f ? "Tap" : "Click"} a belt or free dock to send its line.`,
+      bad: false,
+    };
+  }
   // Over a piece of its kind of a lower grade, it raises that piece: the line says to what, and for how much.
   if (S.aim?.raises !== undefined && !S.from) {
     const what = `Raise to ${numeral(S.aim.grade ?? 1)}: ${price(S.aim.cost)}.`;
