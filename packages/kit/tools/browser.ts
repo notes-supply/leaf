@@ -1,6 +1,6 @@
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { join, resolve } from "node:path";
+import { join } from "node:path";
 
 export function freePort(): number {
   const probe = Bun.listen({ hostname: "127.0.0.1", port: 0, socket: { data: () => undefined } });
@@ -42,7 +42,7 @@ export function testBrowser(options: Options) {
     mkdirSync(profile);
     // A real press on Save picture belongs with the journey's other pictures,
     // or in the disposable profile. Never leave a test postcard in Downloads.
-    const downloads = env.LEAF_JOURNEY ? resolve(env.LEAF_JOURNEY_PICTURES || home) : null;
+    const downloads = env.LEAF_JOURNEY ? env.LEAF_JOURNEY_OUTPUT || home : null;
     const port = options.port === undefined ? freePort() : options.port;
     const args: string[] = [options.engine];
     let flags = options.args ?? [];
