@@ -386,6 +386,7 @@ async function prepare(base: string, fixture: Scene["stage"] = "mid"): Promise<{
   if (fixture === "first") return { at: 0 };
   const world = readWorld(await Bun.file(join(tree, "packages/world/data/world.json")).text());
   const gates = fixture === "free" || fixture === "holding";
+  const gateTier = name === "outpost-tier" ? 4 : name === "outpost" ? 5 : name === "tenth-gate" ? 9 : 7;
   const tierEight = name === "clerk" || name === "projects";
   const yard =
     tierEight || name === "room" || name === "next-study" || scene?.piece || scene === landing
@@ -397,7 +398,7 @@ async function prepare(base: string, fixture: Scene["stage"] = "mid"): Promise<{
           : fixture === "input"
             ? sideFeed()
             : gates
-              ? F.create({ tier: name === "outpost-tier" ? 4 : name === "tenth-gate" ? 9 : 7, seed: 3 })
+              ? F.create({ tier: gateTier, seed: 3 })
               : staged(fixture === "orders" ? "study" : fixture);
   if (name === "room") {
     for (const p of yard.land.plots) if (p.ring === 1) yard.plots.push(p.plot);
