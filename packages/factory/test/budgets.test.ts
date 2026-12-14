@@ -241,7 +241,8 @@ describe("allocation", () => {
     expect(tick.makes).toEqual([]);
     // And the guard sees what it looks for: with nothing excused, it finds the plumbing and the orders.
     const all = reached("tick.ts", "step", new Set());
-    expect(all.makes.some((m) => m.startsWith("wire.ts:rewire: new"))).toBe(true);
+    expect(all.makes.some((m) => m.startsWith("wire.ts:wireSteps: an iterator"))).toBe(true);
+    expect(all.makes.some((m) => m.startsWith("wire.ts:wireSteps: new"))).toBe(true);
     expect(all.makes.some((m) => m.startsWith("orders.ts:filledOrder: an object"))).toBe(true);
   });
 });

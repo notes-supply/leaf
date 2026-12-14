@@ -10,6 +10,7 @@
  */
 import type { Wants } from "./content/items.ts";
 import { PLOT_H, PLOT_W, type PlotInfo, PLOTS, RISE } from "./content/plots.ts";
+import { type Steps, together } from "./steps.ts";
 import { countsOf, isPlot, itemNamed, NONE, type Plot, seamLoad, type Tile } from "./tables.ts";
 
 /** A plot as it lies on a land: its number, its name, its price and what opens it, its tiles and the box round them. */
@@ -183,13 +184,22 @@ function everySeam(deposit: Uint8Array, rich: Uint8Array): Uint8Array {
 
 /** A land made from its parts. A plot with no tiles, a tile on a plot the list lacks, or two plots of one id is no land. */
 export function landOf(parts: LandParts): Land {
+  return together(makeLand(parts));
+}
+
+export function* makeLand(parts: LandParts): Steps<Land> {
   const { w, h, trunk, plot } = parts;
   const plots = plottedOf(parts);
+  yield;
   const edge = new Uint8Array(w * h);
   for (let y = 0; y < h; y++)
     for (let x = 0; x < w; x++)
       edge[y * w + x] = (x === w - 1 ? 1 : 0) | (y === h - 1 ? 2 : 0) | (x === 0 ? 4 : 0) | (y === 0 ? 8 : 0);
   const yard = plots.find((p) => p.id === YARD_PLOT);
+  const wood = redwoods(w, h, trunk, plot);
+  yield;
+  const touch = touchOf(w, h, plot, plots.length);
+  yield;
   return {
     w,
     h,
@@ -197,10 +207,10 @@ export function landOf(parts: LandParts): Land {
     ...(parts.rich === undefined ? {} : { rich: everySeam(parts.deposit, parts.rich) }),
     water: parts.water,
     ford: parts.ford ?? new Uint8Array(w * h),
-    ...redwoods(w, h, trunk, plot),
+    ...wood,
     plot,
     plots,
-    touch: touchOf(w, h, plot, plots.length),
+    touch,
     depot: parts.depot,
     origin: parts.origin ?? [yard?.x ?? 0, yard?.y ?? 0],
     edge,

@@ -570,22 +570,44 @@ export function packPieces(pieces: readonly Piece[]): Uint16Array {
   return out;
 }
 
+// A land's footprint and a plan's coordinate width need just the first
+// five words. A full factory plan can have thousands of settings.
+function positionAt(bytes: Uint16Array, from: number): Piece | null {
+  const kind = bytes[from] ?? NONE;
+  const dir = bytes[from + 3] ?? 0;
+  if (!isKind(kind) || !isDir(dir)) return null;
+  return { kind, x: bytes[from + 1] ?? 0, y: bytes[from + 2] ?? 0, dir, span: bytes[from + 4] ?? 0 };
+}
+
+/** A plan's positions in order, without its settings or clocks. */
+export function* positionsOf(bytes: Uint16Array) {
+  for (let from = 0; from + PIECE_PARTS <= bytes.length; from += PIECE_PARTS) {
+    const p = positionAt(bytes, from);
+    if (p) yield p;
+  }
+}
+
 /** A blueprint's pieces read back from its numbers, and its clocks where it keeps any (`Print.clocks`). */
 export function piecesOf(bytes: Uint16Array, clocks?: Uint32Array): Piece[] {
   const out: Piece[] = [];
   for (let from = 0, n = 0; from + PIECE_PARTS <= bytes.length; from += PIECE_PARTS, n++) {
-    const [k = NONE, x = 0, z = 0, d = 0, span = 0, recipe = NONE, open = 1, tint = 0, ways = 0, grade = 1] =
-      bytes.subarray(from, from + PIECE_PARTS);
-    if (!isKind(k) || !isDir(d)) continue;
+    const p = positionAt(bytes, from);
+    if (!p) continue;
     const clock =
       clocks && (clocks[2 * n + 1] ?? 0) > 0 ? { n: clocks[2 * n] ?? 0, d: clocks[2 * n + 1] ?? 1 } : undefined;
     out.push({
-      kind: k,
-      x,
-      y: z,
-      dir: d,
-      span,
-      ...keptOf({ recipe, open: open === 0 ? false : undefined, tint, ...unpackWays(ways), grade, clock }, k),
+      ...p,
+      ...keptOf(
+        {
+          recipe: bytes[from + 5] ?? NONE,
+          open: bytes[from + 6] === 0 ? false : undefined,
+          tint: bytes[from + 7] ?? 0,
+          ...unpackWays(bytes[from + 8] ?? 0),
+          grade: bytes[from + 9] ?? 1,
+          clock,
+        },
+        p.kind,
+      ),
     });
   }
   return out;

@@ -24,7 +24,8 @@
  */
 import { fromBase64, Reader, toBase64, Writer } from "./bytes.ts";
 import { SEAM_SIZES, type Wants } from "./content/items.ts";
-import { isPlotId, type Land, landOf, type LandParts, type PlotParts, SIDE_MOST } from "./land.ts";
+import { isPlotId, type Land, type LandParts, makeLand, type PlotParts, SIDE_MOST } from "./land.ts";
+import { type Steps, together } from "./steps.ts";
 import { ALL_ITEMS, countsOf, isItem, type Item, itemName, itemNamed, NONE } from "./tables.ts";
 
 /** The record's form: a text of another is no record this reads. */
@@ -262,6 +263,15 @@ function partsOf(raw: unknown): LandParts | null {
     : null;
 }
 
+/** A map can ask about plots without expanding the record's tile layers. */
+export function plotsOfRecord(body: string): readonly PlotParts[] | null {
+  try {
+    return headOf(JSON.parse(body))?.plots ?? null;
+  } catch {
+    return null;
+  }
+}
+
 /** A record's parts as made, read back (`landText` writes them again): null for text that is no record. */
 export function landPartsOf(body: string): LandParts | null {
   try {
@@ -276,16 +286,15 @@ export function landPartsOf(body: string): LandParts | null {
  * that is no record, or parts that are no land (a plot with no tiles, a tile on a plot not listed).
  */
 export function landFromRecord(body: string, id: string): Land | null {
-  let raw: unknown;
-  try {
-    raw = JSON.parse(body);
-  } catch {
-    return null;
-  }
-  const parts = partsOf(raw);
+  return together(landSteps(body, id));
+}
+
+export function* landSteps(body: string, id: string): Steps<Land | null> {
+  const parts = landPartsOf(body);
   if (!parts) return null;
+  yield;
   try {
-    return { ...landOf(parts), id };
+    return { ...(yield* makeLand(parts)), id };
   } catch {
     return null;
   }

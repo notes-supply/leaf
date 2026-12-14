@@ -10,6 +10,7 @@ import { failedAway, type Job, type jobTimes, type Lane, onWorkers, type Progres
 import type { Weighed } from "./slices.ts";
 import type { PlayStore, Stored, StoredAt } from "./store.ts";
 import type { SliceAsked, Sliced } from "./tending.ts";
+import { inTurns } from "./turns.ts";
 import { NOTHING_DONE, type writer } from "./write.ts";
 
 export interface CatchupPace {
@@ -85,7 +86,9 @@ const lastKept = (m: Means, c: Catch, stood: Stood, value: Kept, bodies: Bodies 
       yield* written(m, c, stood, value);
       return true;
     }
-    const held = m.coded(c.job, () => lane.played.read(value.text, stood.postcard, bodies));
+    const held = lane.played.reading
+      ? yield* inTurns(lane.played.reading(value.text, stood.postcard, bodies), "load", c.job)
+      : m.coded(c.job, () => lane.played.read(value.text, stood.postcard, bodies));
     if (held === null) return false;
     const { guest, born, placed } = c.found;
     lane.copy = {

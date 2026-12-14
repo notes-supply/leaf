@@ -12,8 +12,8 @@ import {
   itemName,
   locked,
   NONE,
-  piecesOf,
   plotState,
+  positionsOf,
   reachedPlots,
   SPANS,
   TUNNEL,
@@ -133,7 +133,7 @@ function footprint(y: Yard, owns: Uint8Array, markTile: (i: number, felled: bool
   // A saved plan of the whole yard, every tile it would stand on: each piece's tiles, a tunnel's way under too.
   for (const b of y.blueprints)
     if (b?.whole === true && b.site === undefined)
-      for (const p of piecesOf(b.pieces)) {
+      for (const p of positionsOf(b.pieces)) {
         for (const [x, z] of cellsOf(p)) mark(x, z);
         if (SPANS[p.kind] === 1)
           for (let n = 1; n <= p.span; n++) mark(p.x + (DX[p.dir & 3] ?? 0) * n, p.y + (DY[p.dir & 3] ?? 0) * n);

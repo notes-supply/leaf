@@ -5,7 +5,7 @@ import { MemoryWatch } from "../memory.ts";
 import { httpDuration, httpRequests } from "../metrics.ts";
 import { PlayTimes, RequestPlay } from "../play/timing.ts";
 import type { OutpostTime } from "../workers/relaying.ts";
-import { WriterWatch, WriterWindow } from "./writer.ts";
+import { writerWatch, WriterWindow } from "../writer-watch.ts";
 
 export interface RequestNote {
   land?: OutpostTime;
@@ -15,7 +15,6 @@ export const RequestNote = Context.Reference<RequestNote | null>("leaf/RequestNo
 
 const METHODS: ReadonlySet<string> = new Set(["GET", "HEAD", "POST", "PUT", "DELETE", "PATCH", "OPTIONS"]);
 const SLOW_MS = 1000;
-const writerWatch = new WriterWatch();
 
 export const since = (began: bigint) =>
   Clock.clockWith((clock) => Effect.sync(() => Number(clock.monotonicTimeNanosUnsafe() - began) / 1e9));
@@ -83,7 +82,10 @@ export const Observed = HttpRouter.middleware((httpEffect) =>
       // Synchronous codec calls and local slices have exact timings, even
       // when the pulse only caught part of the interval. Worker time is separate.
       const writerMaxMs = Math.max(writer.delayMs, work?.codecMaxMs ?? 0, work?.sliceMaxMs ?? 0);
-      yield* Effect.logWarning("http_slow").pipe(Effect.annotateLogs({ ...said, writerMaxMs, ...work, ...note.land }));
+      const writerPartsMs = writer.partsMs;
+      yield* Effect.logWarning("http_slow").pipe(
+        Effect.annotateLogs({ ...said, writerMaxMs, ...(writerPartsMs && { writerPartsMs }), ...work, ...note.land }),
+      );
     }
     return yield* exit;
   }),

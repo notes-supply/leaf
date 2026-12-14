@@ -23,9 +23,14 @@ import {
 } from "@sequoia-leaf/core";
 import { rulesVersions } from "@sequoia-leaf/core/build/rules.ts" with { type: "macro" };
 import { CRITTERS, CRITTERS_VERSION } from "@sequoia-leaf/critters";
+import type { Yard } from "@sequoia-leaf/factory";
 import { stillAt } from "@sequoia-leaf/factory/clock.ts";
-import { applyWithPurse, clockOf, FACTORY, LEAD } from "@sequoia-leaf/factory/game.ts";
+import { decodeSteps, encodeSteps } from "@sequoia-leaf/factory/codec.ts";
+import { applyWithPurse, clockOf, FACTORY, LEAD, viewSteps } from "@sequoia-leaf/factory/game.ts";
+import { landSteps } from "@sequoia-leaf/factory/landrecord.ts";
 import { keptLater } from "@sequoia-leaf/factory/later.ts";
+import { type Steps, together } from "@sequoia-leaf/factory/steps.ts";
+import { wireSteps } from "@sequoia-leaf/factory/wire.ts";
 import { PULLS, PULLS_VERSION, readStaffCommand } from "@sequoia-leaf/pulls";
 import { RAID, TABLE_VERSION } from "@sequoia-leaf/raid/game.ts";
 import { TOWN, TOWN_VERSION } from "@sequoia-leaf/town";
@@ -47,6 +52,8 @@ export type Attempt =
     };
 
 export interface Opened {
+  readonly pack?: () => Steps<string>;
+  readonly show?: (at: Ctx, visit: boolean) => Steps<unknown>;
   readonly meets: (command: unknown) => Meeting | null;
   readonly attempt: (command: unknown, ctx: Ctx, balance: number) => Attempt;
   readonly text: () => string;
@@ -60,6 +67,7 @@ export interface Opened {
 }
 
 export interface Held {
+  readonly prepare?: () => Steps<void> | null;
   readonly ticks?: (now: number, raw?: unknown) => () => { asked: number; done: number };
   readonly run: (ctx: Ctx, more: () => boolean, command?: unknown) => boolean;
   readonly open: (ctx: Ctx) => Opened;
@@ -89,8 +97,9 @@ export interface Played<Deal = never, Made = unknown> {
   // Stored text as held, read with the records it names: each read once from its body and kept, a record never changing.
   // A worker reads a cold home's records for just one slice. Only the serving thread keeps them for later.
   readonly read: (text: string, postcard: string | null, bodies?: Bodies, use?: "once") => Held | null;
+  readonly reading?: (text: string, postcard: string | null, bodies?: Bodies) => Steps<Held | null>;
   // What anybody is shown of stored text as it was kept, at its own moment and run on to none (`Game.still`); null where it does not read.
-  readonly still: (text: string, bodies?: Bodies) => { readonly view: unknown } | null;
+  readonly still: (text: string, bodies?: Bodies) => Steps<{ readonly view: unknown } | null>;
   // Whether stored text is a newer Leaf's (`NEWER`), which `read` refuses: it is left exactly as it is.
   readonly newer: (text: string) => boolean;
   readonly tends: boolean;
@@ -150,7 +159,16 @@ const NO_BODIES: Bodies = new Map();
 /** Records read and kept a game, at most: a Works land record is a site's land, a few hundred kilobytes read. */
 const RECORDS_KEPT = 64;
 
-export interface PlayedWith<State, Command> {
+interface Stages<State, Rec> {
+  readonly record: (body: string, id: string) => Steps<Rec | null>;
+  readonly decode: (text: string, records: ReadonlyMap<string, Rec>) => Steps<State | null>;
+  readonly prepare: (state: State) => Steps<void> | null;
+  readonly pack: (state: State) => Steps<string>;
+  readonly show: (state: State, at: number | undefined, names: boolean) => Steps<unknown>;
+}
+
+export interface PlayedWith<State, Command, Rec = never> {
+  readonly stages?: Stages<State, Rec>;
   readonly estate?: (state: State) => Estate;
   readonly ticks?: (state: State, now: number, command: Command | null) => () => { asked: number; done: number };
   readonly room?: (player: PlayerId) => string | null;
@@ -180,29 +198,32 @@ export function played<State, Command, View, Note, Short, Rec, Deal = never, Mad
     homed = false,
     estate,
     ticks,
-  }: PlayedWith<State, Command> = {},
+    stages,
+  }: PlayedWith<State, Command, Rec> = {},
 ): Played<Deal, Made> {
   const commandOf = readerOf((raw) => game.command(raw), staff);
   const needs = (text: string): readonly string[] => game.needs?.(text) ?? [];
   // Records read, the latest used last: one past `RECORDS_KEPT` lets go of the one used least lately.
   const keptRecords = new Map<string, Rec>();
-  const recordsOf = (text: string, bodies: Bodies, records: Map<string, Rec>): ReadonlyMap<string, Rec> | null => {
+  function* stateOf(text: string, bodies: Bodies, records = keptRecords): Steps<State | null> {
     const out = new Map<string, Rec>();
     for (const id of needs(text)) {
       const body = bodies.get(id);
-      const rec = records.get(id) ?? (body === undefined ? null : (game.record?.(id, body) ?? null));
-      if (rec === null) return null;
+      const rec =
+        records.get(id) ??
+        (body === undefined ? null : stages ? yield* stages.record(body, id) : game.record?.(id, body));
+      if (rec === null || rec === undefined) return null;
       records.delete(id);
       records.set(id, rec);
       out.set(id, rec);
+      if (records.size > RECORDS_KEPT) {
+        const oldest = records.keys().next();
+        if (!oldest.done) records.delete(oldest.value);
+      }
+      yield;
     }
-    for (const id of records.keys()) if (records.size > RECORDS_KEPT) records.delete(id);
-    return out;
-  };
-  const stateOf = (text: string, bodies: Bodies, records = keptRecords): State | null => {
-    const recs = recordsOf(text, bodies, records);
-    return recs === null ? null : game.decode(text, recs);
-  };
+    return stages ? yield* stages.decode(text, out) : game.decode(text, out);
+  }
   // The state each held copy holds, for a change to two of them at once (`between`).
   const states = new WeakMap<Held, { readonly now: () => State; readonly set: (next: State) => void }>();
   const held = (decoded: State, stored: string | null): Held => {
@@ -221,6 +242,10 @@ export function played<State, Command, View, Note, Short, Rec, Deal = never, Mad
       return postcard === kept ? null : postcard;
     };
     const opened: Opened = {
+      ...(stages && {
+        pack: () => stages.pack(current()),
+        show: (at: Ctx, visit: boolean) => stages.show(current(), at.now, !visit),
+      }),
       meets: (raw) => meetsOf(game, current(), commandOf(raw)),
       attempt: (raw, at, balance) => {
         const command = commandOf(raw);
@@ -250,6 +275,7 @@ export function played<State, Command, View, Note, Short, Rec, Deal = never, Mad
       asks: () => game.asks?.(current()) ?? [],
     };
     const holding: Held = {
+      ...(stages && { prepare: () => stages.prepare(current()) }),
       ...(estate && { estate: () => estate(current()) }),
       ...(ticks ? { ticks: (now: number, raw?: unknown) => ticks(state, now, commandOf(raw)) } : {}),
       run: (ctx, more, raw) => game.tend?.(current(), ctx, more, commandOf(raw) ?? undefined) ?? false,
@@ -278,6 +304,15 @@ export function played<State, Command, View, Note, Short, Rec, Deal = never, Mad
     });
     return holding;
   };
+  function* reading(
+    text: string,
+    postcard: string | null,
+    bodies: Bodies = NO_BODIES,
+    use?: "once",
+  ): Steps<Held | null> {
+    const state = yield* stateOf(text, bodies, use === "once" ? new Map() : keptRecords);
+    return state === null ? null : held(state, postcard);
+  }
   const between = (a: Held, b: Held, deal: Deal): { readonly made: Made } | PairRefused => {
     const [x, y] = [states.get(a), states.get(b)];
     if (x === undefined || y === undefined)
@@ -301,13 +336,13 @@ export function played<State, Command, View, Note, Short, Rec, Deal = never, Mad
     },
     chore: (raw) => choreOf(game, commandOf(raw)),
     needs,
-    read: (text, postcard, bodies = NO_BODIES, use) => {
-      const state = stateOf(text, bodies, use === "once" ? new Map() : keptRecords);
-      return state === null ? null : held(state, postcard);
-    },
-    still: (text, bodies = NO_BODIES) => {
-      const state = stateOf(text, bodies);
-      return state === null || game.still === undefined ? null : { view: game.still(state) };
+    read: (text, postcard, bodies = NO_BODIES, use) => together(reading(text, postcard, bodies, use)),
+    ...(stages && { reading }),
+    *still(text, bodies = NO_BODIES) {
+      const state = yield* stateOf(text, bodies);
+      if (state === null || !game.still) return null;
+      yield;
+      return { view: stages ? yield* stages.show(state, undefined, false) : game.still(state) };
     },
     newer: NEWER[game.id],
     tends: game.tend !== undefined,
@@ -318,7 +353,7 @@ export function played<State, Command, View, Note, Short, Rec, Deal = never, Mad
     homed,
     between: game.between === undefined ? null : between,
     answered: (text, bodies, key, result) => {
-      const state = stateOf(text, bodies);
+      const state = together(stateOf(text, bodies));
       if (state === null) return null;
       game.answered?.(state, key, result);
       return game.encode(state);
@@ -392,12 +427,28 @@ const RULES = fromMacro("rulesVersions", () => rulesVersions());
 
 /** Critters as Leaf plays it, with the deal its trades take (`Play.between`). */
 export const PLAYED_CRITTERS = played(CRITTERS);
+const save = yardEncoder(encodeSteps);
+
+function* prepareWires(yard: Yard): Steps<void> {
+  for (const place of [yard, ...yard.outposts]) {
+    if (place.wire) continue;
+    yield* wireSteps(place);
+    yield;
+  }
+}
 
 export const GAMES: Readonly<Record<GameId, Played>> = {
   raid: played(RAID),
   works: played(
-    { ...FACTORY, encode: yardEncoder((yard) => FACTORY.encode(yard)) },
+    { ...FACTORY, encode: save },
     {
+      stages: {
+        record: landSteps,
+        decode: decodeSteps,
+        pack: save.steps,
+        show: (yard, at, names) => viewSteps(yard, at ?? yard.at, names),
+        prepare: (yard) => (yard.wire && yard.outposts.every((o) => o.wire) ? null : prepareWires(yard)),
+      },
       room: (player) => visitRoom("works", player),
       inPlace: applyWithPurse,
       estate: estateOf,

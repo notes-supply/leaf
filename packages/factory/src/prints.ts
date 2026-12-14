@@ -4,7 +4,7 @@
  * numbers before the rules vouch for them.
  */
 import { fromBase64, Reader, toBase64, Writer } from "./bytes.ts";
-import { packWays, type Piece, piecesOf } from "./pieces.ts";
+import { packWays, type Piece, piecesOf, positionsOf } from "./pieces.ts";
 import { NONE } from "./tables.ts";
 import type { Print, PrintBox } from "./yard.ts";
 
@@ -115,8 +115,11 @@ export function unpackPrint(bytes: Uint8Array | null, wide = false): KeptPrint |
   return out;
 }
 
-/** Whether a blueprint's pieces stand anywhere past the 256th column or row: a plan of the whole yard on a land so large. */
-const widePast = (pieces: Uint16Array): boolean => piecesOf(pieces).some((p) => p.x > 255 || p.y > 255);
+/** Whether a plan of the whole yard needs the second byte for each coordinate. */
+function widePast(pieces: Uint16Array): boolean {
+  for (const p of positionsOf(pieces)) if (p.x > 255 || p.y > 255) return true;
+  return false;
+}
 
 // A blueprint is replaced whole when it changes and its pieces are never written in place, so its
 // kept text is made once, keyed by its pieces, and every later save reuses it.
