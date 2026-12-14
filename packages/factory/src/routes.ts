@@ -334,10 +334,16 @@ export function joinDocks(home: Yard, ends: Ends, length: number): string | null
  * loading dock standing there, one with a route already, or no road Leaf told of to the town; null if
  * it may.
  */
-export function townRefusal(home: Yard, from: number | null, load: number, town: number): string | null {
+export function townRefusal(
+  home: Yard,
+  from: number | null,
+  load: number,
+  town: number,
+  building = false,
+): string | null {
   if (from !== null) return "Only your home's loading docks send to towns";
   if (toTowns(home) >= TOWN_ROUTES) return `You may have ${TOWN_ROUTES} routes to towns`;
-  if (!docked(home, from, load, LOADING)) return "There is no loading dock there";
+  if (!building && !docked(home, from, load, LOADING)) return "There is no loading dock there";
   if (home.routes.some((r) => r.from === from && r.load === load)) return "That dock has a route already";
   return wayTo(home, town) === null ? "No road joins your home to that town" : null;
 }

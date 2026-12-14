@@ -1,6 +1,6 @@
 /** What the yard says in passing: the purse and Coins flying to it, a line of news, and the notice when the node in hand is finished. */
 
-import { type Goal, GOALS, isNode, NODES } from "@sequoia-leaf/factory";
+import { type Goal, GOALS, isNode, LOADING, NODES } from "@sequoia-leaf/factory";
 import { shown } from "@sequoia-leaf/kit/card.ts";
 import { dialogOpen } from "@sequoia-leaf/kit/dialog.ts";
 import { amount, el } from "@sequoia-leaf/kit/dom.ts";
@@ -10,7 +10,9 @@ import type { Pt } from "@sequoia-leaf/kit/util.ts";
 
 import { homeAsked } from "../home/offer.ts";
 import { S } from "../state.ts";
+import { setTool } from "../tools.ts";
 import { coins } from "../yard.ts";
+import { afterGoal, offerRows, wants } from "./buyers.ts";
 import { placeFeed } from "./feed-place.ts";
 import { head, leaves, some, unlocks } from "./goal.ts";
 import { $, button, pic, wantWords } from "./parts.ts";
@@ -124,11 +126,17 @@ export function goalNotice(done: Goal, next: Goal | null): void {
     : then
       ? `Studied next: ${then.title}.`
       : "Nothing is studied next. Choose in Research.";
+  const buyer = afterGoal(S.world, done);
+  if (buyer) feed(`${wants(buyer)}. See Notices.`, "leaf");
   pending.push({
     title,
-    line: `${title}: ${info.title}.`,
-    body: () => [
+    line: buyer ? wants(buyer) : `${title}: ${info.title}.`,
+    body: (close) => [
       head(done, info.pay > 0 ? amount("coin", `+${whole(info.pay)}`) : null),
+      ...offerRows(afterGoal(S.world, done), (q) => {
+        close();
+        setTool(LOADING, q);
+      }),
       ...some(unlocks(done, rewards), leaves(done)).map((l) => l.node),
       ...(rewards.some((u) => u.is === "blueprints") ? [el("p", "k-read", { text: savingPlans() })] : []),
       el("div", "k-say", {}, el("b", "", { text: heading }), step),
