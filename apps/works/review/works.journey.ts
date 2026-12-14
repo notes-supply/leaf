@@ -1612,9 +1612,24 @@ async function highDock(j: Journey): Promise<void> {
   const home = () => j.press("Build at home", button("Build at home", "#books button"));
   await home();
   await j.until("back home", 'win.worksPieces("Depot").length === 1');
+  await j.press("Cart dock");
+  await tap('(({x,y})=>win.worksYardAt(x-2,y))(win.worksPieces("Depot")[0])');
+  await j.until("a landing for the hoist", 'win.worksPieces("Cart dock").length === 1');
+  await j.input("key", "Escape");
   await inspect();
   await j.press("Build on High Dock");
   await j.until("the gatherer is still there", gatherer);
+  await j.press("Loading dock");
+  const loader = "win.worksYardAt(10,9)";
+  await tap(loader);
+  await j.until("a loading dock beside the gatherer", 'win.worksPieces("Loading dock").length === 1');
+  await j.input("key", "Escape");
+  await tap(loader);
+  await j.press("Send home", button("Send home", ".k-info.pinned button"));
+  await tap(loader);
+  await j.until("a route down the hoist", button("Change cart dock", ".k-info.pinned button"));
+  await j.picture("dock-hoist");
+  await j.input("key", "Escape");
   await home();
   await j.until("the pad is still there", 'win.worksPieces("Launch pad").length === 1');
 }
