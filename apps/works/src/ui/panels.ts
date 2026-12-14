@@ -57,13 +57,14 @@ import {
 } from "./goal.ts";
 import { islands, telescopeButton } from "./islands.ts";
 import { feed, inYard, noticeBook } from "./notes.ts";
+import { inOrbit, orbit } from "./orbit.ts";
 import { $, button, iconButton, shows, wantWords, yardIcon } from "./parts.ts";
 import { researchHooks, researchScreen } from "./research.ts";
 import { given, gives as rewards, needsOf, type Next, nextUp, nextWords, researchOpen, tierOpen } from "./standing.ts";
 import { beginButton, tierHooks, tierScreen } from "./tier.ts";
 import { sheet, sheetIcon, sheetTitle } from "./views.ts";
 
-export type PanelId = "notices" | "orders" | "board" | "tier" | "research" | "depot" | "power" | "sky";
+export type PanelId = "notices" | "orders" | "board" | "tier" | "research" | "depot" | "power" | "orbit" | "sky";
 
 /** What the panels ask of the rest of the screen. */
 export const panelHooks: {
@@ -79,6 +80,7 @@ const TITLES: Record<PanelId, () => string> = {
   board: () => "Top yards",
   sky: () => "Sky Islands",
   tier: () => tierName(S.world.open.tier),
+  orbit: () => "In orbit",
   research: () => "Research",
   depot: sheetTitle,
   power: () => "Power",
@@ -539,6 +541,7 @@ const BUILD: Record<PanelId, Book> = {
     );
   },
   sky: (_art, body, life) => islands(body, life),
+  orbit: (_art, body, life) => orbit(body, life),
   tier: (_art, body) => tierScreen(body),
   research: (_art, body, life) => researchScreen(body, life),
   depot: (art, body) => sheet(art, body),
@@ -549,13 +552,14 @@ const HEAD: Record<PanelId, () => Node> = {
   orders: () => yardIcon("orders"),
   board: () => yardIcon("board"),
   sky: () => icon("star"),
+  orbit: () => yardIcon("projects"),
   tier: () => yardIcon("projects"),
   research: () => yardIcon("research"),
   depot: () => sheetIcon(),
   power: () => yardIcon("bolt"),
 };
 /** The panels that are a full sheet on a phone: each is a screen of its own, with rows to tap. */
-const FULL: ReadonlySet<PanelId> = new Set<PanelId>(["tier", "research", "notices", "sky"]);
+const FULL: ReadonlySet<PanelId> = new Set<PanelId>(["tier", "research", "notices", "orbit", "sky"]);
 
 /** The panel open: how it is brought up to date, and what it holds while it is open (a Swap waiting for its second press), closed as it shuts or another opens. */
 let open: { readonly refresh: () => void; readonly life: Scope } | null = null;
@@ -569,6 +573,7 @@ export function initPanels(art: Art): void {
   tierHooks.changed = (): void => panelHooks.changed();
   tierHooks.research = (): void => openPanel("research");
   tierHooks.close = closePanel;
+  tierHooks.orbit = (): void => openPanel("orbit");
   researchHooks.changed = (): void => panelHooks.changed();
 }
 
@@ -578,6 +583,7 @@ export function openPanel(id: PanelId): void {
 
 function present(id: PanelId, build: Book): void {
   // A panel is there only once it has something to say.
+  if (id === "orbit" && !inOrbit()) return;
   if (S.panel === id || !theArt || (id === "tier" && !tierOpen()) || (id === "research" && !researchOpen())) return;
   tipOff();
   S.panel = id;

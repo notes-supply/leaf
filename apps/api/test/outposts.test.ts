@@ -513,6 +513,48 @@ describe("an outpost", () => {
     expect((await stored(leaf, alice)).y.routes[0]?.length).toBe(road(moved, gate));
   });
 
+  it("pays for a stage once and keeps its deck on the workers with or without a ground outpost", async () => {
+    const o = open();
+    const { leaf } = o;
+    await ready(o, alice, one, 11, 25_000_000);
+    const price = 12_000_000;
+    const d = F.STAGES.find((s) => s.deck)?.deck;
+    if (!d) throw Error("No deck");
+    await changed(leaf, alice, (y) => {
+      y.projects = F.newBook();
+      F.reopen(y);
+    });
+    const before = await purse(leaf, alice);
+    const { y } = await stored(leaf, alice);
+    const post = (command: Record<string, unknown>) =>
+      o.send("POST", "/v1/game/play/works", alice, {
+        player: alice,
+        rules: GAMES.works.rules,
+        on: "1",
+        commands: [{ ...command, tick: y.tick }],
+      });
+    const fund = { id: "keel-1", do: "fundStage", stage: "keel", price };
+    expect((await post(fund)).status).toBe(200);
+    expect((await post(fund)).status).toBe(200);
+    expect((await stored(leaf, alice)).y.projects?.stages.keel).toEqual({ plain: 0 });
+    expect(await purse(leaf, alice)).toBe(before + Math.floor(y.till / F.MILLI) - price);
+    await changed(leaf, alice, (home) => {
+      if (!home.projects) throw Error("No book");
+      for (const stage of F.STAGES) home.projects.stages[stage.key] = null;
+      F.reopen(home);
+    });
+    const lands = (await everything(leaf)).lands;
+    expect((await post({ id: "deck-1", do: "openDeck", deck: d.site })).status).toBe(200);
+    const deck = await stored(leaf, alice);
+    expect(deck.y.outposts.map((a) => a.site)).toEqual([d.site]);
+    expect(yardScope(deck.text, GAMES.works.needs(deck.text))).toBe("own");
+    expect(await everything(leaf)).toMatchObject({ lands, outposts: [] });
+    expect((await o.take(alice, gate)).status).toBe(200);
+    const both = await stored(leaf, alice);
+    expect(both.y.outposts.map((a) => a.site)).toEqual([d.site, gate]);
+    expect(yardScope(both.text, GAMES.works.needs(both.text))).toBe("own");
+  });
+
   it("keeps its home eligible for a cold worker turn when a gate is taken", async () => {
     const o = open();
     await ready(o, alice, one);

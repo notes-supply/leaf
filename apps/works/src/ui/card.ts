@@ -187,8 +187,8 @@ const HANDS: Hands = {
   how: () => catHooks.answer("feed"),
   dockAt: dockView,
   // "Send to…" takes the view to the map to pick a town on, the dock's card put away; or says why not over the dock.
-  send: (x, y) => {
-    const why = sendFrom(x, y);
+  send: (x, y, to) => {
+    const why = sendFrom(x, y, to);
     if (why === null) close();
     else said(why);
   },

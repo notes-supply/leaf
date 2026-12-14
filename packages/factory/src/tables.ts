@@ -18,7 +18,7 @@ import { RECIPES } from "./content/recipes.ts";
 import { RESEARCH } from "./content/research.ts";
 import type { KindDef, KindInfo } from "./kinds/kind.ts";
 import { KIND_DEFS, type KindName } from "./kinds/list.ts";
-import { PLANNED, rocketOpen, ROCKETS_N, rocketsOpen } from "./launch.ts";
+import { PAD_ROCKETS, PLANNED, rocketOpen, ROCKETS_N, rocketsOpen } from "./launch.ts";
 
 export type { KindInfo, KindName };
 /** The kinds' names, in kind order: a kind is its number here (`kinds/list.ts`). */
@@ -625,6 +625,8 @@ const LOCKED = new Set(GOALS.flatMap((g) => (g.unlocks.recipes ?? []).map(item))
 export type Bytes = Omit<Readonly<Uint8Array>, "set" | "fill" | "copyWithin" | "sort" | "reverse">;
 
 export interface Open {
+  /** Commissions still waiting on a stage, by goal id. */
+  readonly gates?: ReadonlyMap<string, string>;
   /** 1 for each goal done. */
   readonly done: Bytes;
   /** The highest tier open. */
@@ -714,7 +716,7 @@ function tierOf(done: Uint8Array): number {
 }
 
 /** What `ready` reads of what is open: the goals that count as done, and the tier open. */
-export type Readiness = Pick<Open, "done" | "tier">;
+export type Readiness = Pick<Open, "done" | "tier" | "gates">;
 
 /** What counts as done once `goals` are, a line grade's below a higher one included (`ladderDone`), and the tier that opens. */
 function readinessOf(goals: readonly Goal[]): Readiness {
@@ -876,8 +878,9 @@ const GRADE_LOCKS = ALL_KINDS.map((k) => {
 const ROCKET_LOCKS = ROCKETS_N.map((r) => (r.withPad ? null : opensWith((u) => u.rockets?.includes(r.id))));
 /** A pad starts with the plain rockets. Each other rocket names the research that opens it. */
 export function rocketLocked(open: Pick<Open, "rockets">, n: number): string | null {
-  const r = ROCKETS_N[n];
+  const r = PAD_ROCKETS[n];
   if (!r) return "A launch pad launches no such rocket";
+  if (n >= ROCKETS_N.length) return rocketOpen(open, n) ? null : "No stage needs that flight";
   return rocketOpen(open, r.n) ? null : (ROCKET_LOCKS[n] ?? "Build a launch pad first");
 }
 
@@ -960,7 +963,7 @@ export function highest(open: Open, k: Kind): number {
  */
 export function ready(open: Readiness, g: Goal): boolean {
   const info = GOALS[g];
-  if (!info || open.done[g] === 1 || info.tier > open.tier) return false;
+  if (!info || open.done[g] === 1 || info.tier > open.tier || open.gates?.has(info.id)) return false;
   if (info.kind === "lesson" && LESSONS.some((l) => l < g && open.done[l] !== 1)) return false;
   return info.needs.every((n) => open.done[n] === 1);
 }

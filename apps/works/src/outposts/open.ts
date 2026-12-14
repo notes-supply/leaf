@@ -6,7 +6,7 @@
  * outpost: the map's picker on the free gates (`find.ts`). Nothing of it while outposts are shut on Leaf, in
  * a visit, in a yard alone, or before a home is taken.
  */
-import { OUTPOST_FLAT, OUTPOST_TIERS, outpostPrice, outpostRefusal } from "@sequoia-leaf/factory";
+import { groundOutposts, OUTPOST_FLAT, OUTPOST_TIERS, outpostPrice, outpostRefusal } from "@sequoia-leaf/factory";
 import { coinsText, whole } from "@sequoia-leaf/kit/say.ts";
 
 import { S } from "../state.ts";
@@ -25,7 +25,7 @@ const reviewed = (): boolean => typeof location !== "undefined" && new URLSearch
 /** The notice's title and the price the notice, the tier screen and Fika quote. */
 export const OUTPOSTS_OPEN = "Outposts open";
 export function outpostOffer(): string {
-  const held = S.home.outposts.length;
+  const held = groundOutposts(S.home);
   const price = coinsText(outpostPrice(held));
   if (held === 0) return `Take a gate for ${price} and bring its loads home by cart.`;
   if (held + 1 >= OUTPOST_FLAT) return `Outpost ${whole(held + 1)} and every one after cost ${price}.`;
@@ -48,9 +48,9 @@ export const outpostsOffered = (): boolean => onSite() && mayTakeOutpost(S.home)
 /** Name the gate's requirement while working on the very commission that opens it. */
 export function outpostWait(): string | null {
   const home = S.home;
-  if (home.open.tier !== OUTPOST_TIERS[home.outposts.length] || !onSite()) return null;
+  if (home.open.tier !== OUTPOST_TIERS[groundOutposts(home)] || !onSite()) return null;
   const refusal = outpostRefusal(home, Number.POSITIVE_INFINITY);
-  return refusal?.code === "not_yet" ? `${refusal.why} for ${coinsText(outpostPrice(home.outposts.length))}.` : null;
+  return refusal?.code === "not_yet" ? `${refusal.why} for ${coinsText(outpostPrice(groundOutposts(home)))}.` : null;
 }
 
 /** Opens the map's picker on the free gates (`find.ts`'s `findOutpost`, set once the map is open, `wired.ts`): null once open, else why not. */

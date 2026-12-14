@@ -18,6 +18,7 @@ import {
   clockAt,
   clockedOn,
   costOf,
+  deckAt,
   DEPOT,
   DESIGNS_MOST,
   drawOf,
@@ -403,7 +404,9 @@ function standingPrint(i: number, k: Kind): StandingPrint {
     clocked: clockedPrint(i, k),
     ...sharesOn(i, k),
     // An outpost's house: what its clearing still asks for, and what the carts bring it.
-    ...(k === HOUSE ? { house: { asks: stillAsked(w), road: onRoadTo(S.home, w.site) } } : {}),
+    ...(k === HOUSE
+      ? { house: { asks: stillAsked(w), road: onRoadTo(S.home, w.site), deck: deckAt(w.site)?.name ?? null } }
+      : {}),
     visiting: S.visiting !== null,
   };
 }
@@ -513,6 +516,8 @@ function usedFor(k: Item, tier: number): string | null {
 }
 /** What the thing of the seam on a tile is for at the yard's tier (`forAt`); none off a seam. */
 function seamFor(i: number): string | null {
+  const d = deckAt(S.site);
+  if (d) return `${d.source} yields ${d.gives} directly. Send it home by loading dock.`;
   const seam = seamAt(S.world.land, i);
   return seam?.on === true ? forAt(seam.thing, S.world.open.tier) : null;
 }

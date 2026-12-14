@@ -9,7 +9,18 @@
  * a visit, only "Top yards" of the books, and in the node's place a strip that says whose yard it is.
  */
 
-import { clearingReady, type Goal, GOALS, isFilled, power, TICK_MS, tierName, type Yard } from "@sequoia-leaf/factory";
+import {
+  clearingReady,
+  deckAt,
+  type Goal,
+  GOALS,
+  isFilled,
+  item,
+  power,
+  TICK_MS,
+  tierName,
+  type Yard,
+} from "@sequoia-leaf/factory";
 import { link } from "@sequoia-leaf/kit/card.ts";
 import { el, icon } from "@sequoia-leaf/kit/dom.ts";
 import { outside } from "@sequoia-leaf/kit/net.ts";
@@ -30,11 +41,12 @@ import { collect, keepScreen, pendingEdit } from "../yard.ts";
 import { standingIn } from "../yours.ts";
 import { abroadBar, trapWords } from "./abroad.ts";
 import { foldedCard } from "./folds.ts";
-import { goalPicture, nodeKind, wantsShort } from "./goal.ts";
+import { goalPicture, nodeKind, pictureOf, wantsShort } from "./goal.ts";
 import { feed, noticeTip, unreadNotices } from "./notes.ts";
+import { destination, inOrbit, projectLabel, travel } from "./orbit.ts";
 import { closePanel, openPanel, type PanelId, togglePanel } from "./panels.ts";
 import { $, button, iconButton, pic, shows, when, type YardIcon, yardIcon } from "./parts.ts";
-import { orderRef } from "./refs.ts";
+import { itemRef, orderRef } from "./refs.ts";
 import { studyStrip } from "./research.ts";
 import { rungBar } from "./rungs.ts";
 import { givenTo, type Next, nextUp, nextWords, researchOpen, studiable, takeable, tierOpen } from "./standing.ts";
@@ -249,6 +261,8 @@ export const booksPrint = () => ({
   research: researchOpen(),
   yard: hasViews(),
   out: out() !== null,
+  deck: !!deckAt(S.site),
+  destination: destination()?.name,
   trapBusy: trapNow()?.busy === true,
   bordersOn: S.borders,
   // Looked for at most once a second, and not at all in a yard of one plot or in a visit.
@@ -337,7 +351,19 @@ function bookButtons(): () => void {
     () => WORKS_KEYS.titled(trapNow()?.button ?? "Pony trap", "trap"),
     () => trapNow()?.tip ?? "",
   );
-  host.append(trapBtn, bordersBtn, bareButton());
+  host.append(trapBtn);
+  const orbit =
+    S.home.projects && !S.visiting
+      ? iconButton("wood", icon("back"), "Build at home", () => {
+          const d = destination();
+          if (d) travel(d);
+        })
+      : null;
+  if (orbit) {
+    tip(orbit, () => orbit.getAttribute("aria-label") ?? "");
+    host.append(orbit);
+  }
+  host.append(bordersBtn, bareButton());
   const mail = iconButton("wood pip", icon("mail"), "Notices", () => togglePanel("notices"));
   mail.dataset.book = "notices";
   mail.setAttribute("aria-live", "polite");
@@ -355,7 +381,14 @@ function bookButtons(): () => void {
     researchBtn.hidden = !p.research;
     depotBtn.hidden = p.yard;
     yardBtn.hidden = !p.yard;
-    trapBtn.hidden = !p.out;
+    trapBtn.hidden = !p.out || p.deck;
+    if (orbit) {
+      orbit.hidden = !p.destination;
+      if (p.destination) {
+        orbit.setAttribute("aria-label", p.deck ? "Build at home" : `Build on ${p.destination}`);
+        orbit.replaceChildren(p.deck ? icon("back") : (pictureOf(itemRef(item("rocket")), 14) ?? icon("play")));
+      }
+    }
     trapBtn.disabled = p.trapBusy;
     bordersBtn.classList.toggle("down", p.bordersOn);
     bordersBtn.classList.toggle("blue", p.bordersOn);
@@ -423,9 +456,10 @@ function visitStrip(who: { readonly id: string; readonly name: string }): () => 
     if (pos) viewHooks.look(pos.x, pos.y);
   };
   return when(
-    () => `${facesCame()}|${livePositionOf(who.id) !== null ? 1 : 0}`,
+    () => `${facesCame()}|${livePositionOf(who.id) !== null ? 1 : 0}|${inOrbit()}`,
     () => {
       const live = livePositionOf(who.id) !== null;
+      const station = inOrbit() ? [button("blue sm", [projectLabel(S.home)], () => togglePanel("orbit"))] : [];
       const face = el("span", "k-thing-pic", {}, pic(faceFor(who.id, who.name, true), 2));
       const label = el("b", "k-name who", { text: `${who.name}'s yard` });
       if (live) {
@@ -438,9 +472,9 @@ function visitStrip(who: { readonly id: string; readonly name: string }): () => 
           label,
         );
         tip(ownerBtn, `Find ${who.name}`, () => `Jump to where ${who.name} is standing in the yard.`);
-        host.replaceChildren(ownerBtn, mine);
+        host.replaceChildren(ownerBtn, ...station, mine);
       } else {
-        host.replaceChildren(face, label, mine);
+        host.replaceChildren(face, label, ...station, mine);
       }
     },
   );
