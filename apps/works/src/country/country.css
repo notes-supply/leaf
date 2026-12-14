@@ -600,6 +600,11 @@ body.at-post .c-status .c-said {
     max-height: 62%;
     height: 62%;
   }
+  /* Keep Ride at the foot even on a short receipt. The next town's Order
+     would otherwise appear under the finger that set out. */
+  .c-body:has(+ .c-journey > .k-btn) {
+    flex-grow: 1;
+  }
   /* Hold the rail at the same height through a receipt, a flight and a shop. */
   .c-dock:has(#k-town-square-kites) {
     max-height: max(50%, 100% - var(--sideb, 0px) - var(--k-row-gap));
