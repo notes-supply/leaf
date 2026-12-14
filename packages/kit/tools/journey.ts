@@ -29,6 +29,26 @@ export type Input =
 const record = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null;
 const frame =
   "new Promise(ok => win.requestAnimationFrame(() => ok(!document.querySelector('dialog[open],[role=alertdialog]:not([hidden])'))))";
+const pressable = CONTROLS + ", input, textarea, label[for]";
+
+// In the page, let a sliding card finish before asking what a second press would hit.
+// Ignore decorations and looping animations. A card going away cancels its transition.
+const secondPress = `(async () => {
+  const paint = () => new Promise(ok => win.requestAnimationFrame(ok));
+  await paint();
+  const buttons = ${JSON.stringify(pressable)};
+  const moving = document.getAnimations().filter(a => {
+    const el = a.effect?.target;
+    return el && a.playState === "running" && Number.isFinite(a.effect.getComputedTiming().endTime)
+      && (el.matches(buttons) || el.querySelector(buttons))
+      && a.effect.getKeyframes().some(k => k.transform || k.translate || k.left || k.top || k.height || k.width);
+  });
+  await Promise.allSettled(moving.map(a => a.finished));
+  await paint();
+  const hit = window.repeatPress ? window.repeatPress() : "missed pointerdown";
+  delete window.repeatPress;
+  return hit;
+})()`;
 
 export const button = (label: string, root = "button") =>
   `[...document.querySelectorAll(${JSON.stringify(root)})].filter(e => e.offsetWidth && (e.innerText.trim() === ${JSON.stringify(label)} || e.getAttribute('aria-label') === ${JSON.stringify(label)})).at(-1)`;
@@ -90,22 +110,35 @@ function arm(controls: string): void {
 
 export class Journey {
   inside = false;
+  // Software rendering on a shared runner proves outcomes, not frame budgets.
+  // The runner still bounds the whole visit, including a blocked renderer.
+  readonly timed: boolean;
   private title = "open";
   private actions = 0;
   private started = 0;
+  private lastInput = "";
+  private sent = 0;
+  private wait = "";
+  private since = 0;
   private readonly failures: string[] = [];
 
-  private pressed = 0;
+  private pressed = false;
   private down?: { x: number; y: number };
 
   private readonly evaluate: (expr: string) => Promise<unknown>;
   private readonly run: (step: Input) => Promise<void>;
   private readonly error: () => string | undefined;
 
-  constructor(evaluate: Journey["evaluate"], run: Journey["run"], error: Journey["error"]) {
+  constructor(
+    evaluate: Journey["evaluate"],
+    run: Journey["run"],
+    error: Journey["error"],
+    timed = !process.env.GITHUB_ACTIONS,
+  ) {
     this.evaluate = evaluate;
     this.run = run;
     this.error = error;
+    this.timed = timed;
   }
 
   private check(): void {
@@ -113,8 +146,22 @@ export class Journey {
     if (error) throw Error(`${this.title}: ${error}`);
   }
 
+  private waiting(what: string): void {
+    if (this.wait === what) return;
+    this.wait = what;
+    this.since = Date.now();
+    const row = process.env.LEAF_JOURNEY_ROW;
+    if (row) writeFileSync(row, this.progress());
+  }
+
+  private progress(): string {
+    const input = this.sent ? ` | ${this.lastInput} +${Date.now() - this.sent}ms` : "";
+    return `${this.title}${input} | ${this.wait}`;
+  }
+
   // The deadline belongs outside the renderer. A blocked input dispatch cannot start a page timer.
   private async bounded<T>(work: Promise<T>, ms: number, reason: string): Promise<T> {
+    if (!this.timed) return work;
     let timer: ReturnType<typeof setTimeout> | undefined;
     try {
       return await Promise.race([
@@ -130,21 +177,22 @@ export class Journey {
 
   // A request already in flight has the page's AbortSignal. Use its answer or abort,
   // without racing it against another deadline in the driver.
-  async read(expression: string, ms: number | "request" = 2000, reason = "no answer in 2 seconds"): Promise<unknown> {
+  async read(expression: string, ms: number | "request" = 2000, reason = "reading the page"): Promise<unknown> {
+    this.waiting(ms === "request" ? "waiting for the request" : reason);
     this.check();
     const win = this.inside ? "document.querySelector('iframe.door-frame').contentWindow" : "window";
     const work = this.evaluate(`(win => (document => (${expression}))(win.document))(${win})`);
-    const value = await (ms === "request" ? work : this.bounded(work, ms, reason));
+    const value = await (ms === "request" ? work : this.bounded(work, ms, `stalled ${reason}`));
     this.check();
     return value;
   }
 
   async until(what: string, expression: string, ms = 6000): Promise<void> {
     const until = Date.now() + ms;
-    // The press already got a frame. Give a loading document its own deadline, including the read itself.
-    while (!(await this.read(`Boolean(${expression})`, Math.max(1, until - Date.now()), `expected ${what}`))) {
-      if (Date.now() >= until) throw Error(`${this.title}: expected ${what}`);
-      await Bun.sleep(65);
+    // Sample on the game's own frames, checking for browser faults between samples.
+    const sample = `Boolean(${expression}) || new Promise(ok => win.requestAnimationFrame(() => ok(false)))`;
+    while (!(await this.read(sample, Math.max(1, until - Date.now()), `waiting for ${what}`))) {
+      if (this.timed && Date.now() >= until) throw Error(`${this.title}: expected ${what}`);
     }
   }
 
@@ -160,19 +208,8 @@ export class Journey {
   // input moves the pointer, and at the end of the row even if it ends in a press.
   private async settle(): Promise<void> {
     if (!this.pressed) return;
-    const left = this.pressed + 280 - Date.now();
-    this.pressed = 0;
-    if (left > 0) await Bun.sleep(left);
-    const changed = await this.bounded(
-      this.evaluate(
-        `new Promise(ok => requestAnimationFrame(() => requestAnimationFrame(() => {
-          ok(window.repeatPress ? window.repeatPress() : "missed pointerdown");
-          delete window.repeatPress;
-        })))`,
-      ),
-      2000,
-      `second-press check stalled after input ${this.actions}`,
-    );
+    this.pressed = false;
+    const changed = await this.read(secondPress, 2000, "checking the second press");
     if (changed === null) return;
     if (
       !record(changed) ||
@@ -188,58 +225,81 @@ export class Journey {
   }
 
   async input(...step: Input): Promise<void> {
+    await this.send(step, step[0]);
+  }
+
+  private async send(step: Input, label: string): Promise<void> {
     this.check();
     await this.settle();
     const [kind, x, y] = step;
-    if (kind === "tap" || kind === "down")
+    if (kind === "tap" || kind === "down") {
+      this.waiting("arming the pointer for " + label);
       await this.bounded(
-        this.evaluate(`(${arm.toString()})(${JSON.stringify(CONTROLS + ", input, textarea, label[for]")})`),
+        this.evaluate(`(${arm.toString()})(${JSON.stringify(pressable)})`),
         2000,
         `could not arm pointer before input ${this.actions + 1}`,
       );
+    }
     if (kind === "down") this.down = { x, y };
-    this.actions++;
+    const now = Date.now();
+    this.lastInput = `input ${++this.actions} ${label}`;
+    const gap = this.sent ? ` (${now - this.sent}ms since previous)` : "";
+    console.log(`  +${now - this.started}ms ${this.lastInput}${gap}`);
+    this.sent = now;
+    this.waiting("dispatching " + label);
     await this.bounded(
       (async () => {
         await this.run(step);
-        if ((await this.read(frame)) !== true) throw Error(`${this.title}: unexpected dialog or frame loss`);
+        if ((await this.read(frame, 2000, "waiting for a frame without a dialog")) !== true)
+          throw Error(`${this.title}: unexpected dialog or frame loss`);
       })(),
       2000,
       `no frame in 2 seconds after ${step[0]}`,
     );
-    if (kind === "tap" || (kind === "up" && this.down?.x === x && this.down.y === y)) this.pressed = Date.now();
+    if (kind === "size" || kind === "phone")
+      await this.until(`viewport ${x}×${y}`, `win.innerWidth===${x} && win.innerHeight===${y}`);
+    if (kind === "tap" || (kind === "up" && this.down?.x === x && this.down.y === y)) this.pressed = true;
   }
 
   async press(label: string, selector = button(label)): Promise<void> {
     await this.settle();
     const aim = centre(selector);
     await this.until(`reachable ${label}`, aim);
-    const p = await this.point(aim);
-    await this.input("tap", p.x, p.y);
+    await this.tap(label, await this.point(aim));
   }
 
-  async picture(name: string): Promise<void> {
-    if (process.env.LEAF_JOURNEY_PICTURES) await this.run(["shot", name]);
+  async tap(label: string, at: { x: number; y: number }): Promise<void> {
+    await this.send(["tap", at.x, at.y], "tap " + label);
+  }
+
+  async picture(name: string, delay = 0): Promise<void> {
+    if (!process.env.LEAF_JOURNEY_PICTURES) return;
+    if (delay) await Bun.sleep(delay);
+    await this.run(["shot", name]);
   }
 
   async rows(rows: readonly (readonly [string, () => Promise<void>])[]): Promise<void> {
     for (const [title, act] of rows) {
       this.started ||= Date.now();
       this.title = title;
-      const progress = process.env.LEAF_JOURNEY_ROW;
-      if (progress) await Bun.write(progress, title);
+      this.waiting("starting row");
       console.log(
         `${process.env.LEAF_JOURNEY_ENGINE ?? ""} +${((Date.now() - this.started) / 1000).toFixed(1)}s ${title}`,
       );
-      await act();
-      await this.settle();
-      this.check();
+      try {
+        await act();
+        await this.settle();
+        this.check();
+      } catch (error) {
+        console.error(`${this.progress()} for ${Date.now() - this.since}ms`);
+        throw error;
+      }
     }
   }
 
   // Keep the road home and exit test running after a wrong view.
   fail(message: string): void {
-    this.failures.push(`${this.title}: ${message}`);
+    this.failures.push(`${this.progress()}: ${message}`);
   }
 
   finish(): void {

@@ -361,8 +361,9 @@ async function startBrowser(): Promise<{
       const bidi =
         typeof port === "number" ? await Bidi.open(`ws://127.0.0.1:${port}/session`).catch(() => null) : null;
       if (bidi !== null) {
-        starting("opening the Firefox session and tab");
+        starting("opening the Firefox session");
         await bidi.send("session.new", { capabilities: {} });
+        starting("opening the Firefox tab");
         // A tab of its own: the window's first never takes the focus in sway, and a page without it rests.
         const made = await bidi.send("browsingContext.create", { type: "tab" });
         const context = Reflect.get(Reflect.get(made, "result") ?? {}, "context");
