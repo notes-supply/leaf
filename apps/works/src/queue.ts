@@ -7,10 +7,12 @@
  */
 import {
   ALL_GOALS,
+  ALL_ITEMS,
   clearingWant,
   type Goal,
   GOALS,
   goodsText,
+  type Item,
   keepsQueue,
   lineUpRefusal,
   locked,
@@ -21,8 +23,11 @@ import {
   type Yard,
 } from "@sequoia-leaf/factory";
 
-/** What a lined-up plot says while a plot before it in the line has to be bought before it can begin. */
-export const WAITS = "Waits until you buy the plot before it";
+/** A plot may touch more than one earlier clearing. Buying any one of them gives it an edge. */
+export interface PlotWait {
+  readonly text: string;
+  readonly plots: readonly { readonly plot: Plot; readonly name: string }[];
+}
 
 /** A plot in the line. */
 export interface Lined {
@@ -32,10 +37,11 @@ export interface Lined {
   readonly is: "to buy" | "clearing" | "lined up";
   /** What its clearing wants, in words: "600 lanterns and 900 pipes". */
   readonly wants: string;
+  readonly goods: readonly Item[];
   /** What it costs as the land stands now. */
   readonly price: number;
   /** For a lined-up plot that could not begin now: why, in the words its row says. */
-  readonly waits: string | null;
+  readonly waits: PlotWait | null;
 }
 
 export interface QueueView {
@@ -51,22 +57,28 @@ export const mayQueue = (y: Yard): boolean => locked(y.open, { autohand: true })
 export const clerkGoal = (): Goal | null => ALL_GOALS.find((g) => GOALS[g]?.unlocks.autohand === true) ?? null;
 
 /** Why a lined-up plot does not begin now, in its row's words: a plot before it in the line to buy first, or the rules' own reason. */
-function waitsOn(y: Yard, p: Plot, before: readonly Plot[]): string | null {
+function waitsOn(y: Yard, p: Plot, before: readonly Plot[]): PlotWait | null {
   const { state, why } = plotState(y, p);
-  if (state !== "not yet") return null;
-  return y.land.touch[p]?.some((q) => before.includes(q)) === true ? WAITS : why;
+  if (state !== "not yet" || !why) return null;
+  const plots = before.flatMap((plot) => {
+    const name = y.land.plots[plot]?.name;
+    return name && y.land.touch[p]?.includes(plot) ? [{ plot, name }] : [];
+  });
+  if (!plots.length || (y.land.plots[p]?.step ?? 0) > y.open.land) return { text: why, plots: [] };
+  return { text: `Buy ${plots.map((q) => q.name).join(" or ")} first`, plots };
 }
 
 /** The line of a yard that keeps one; null for a yard with none. */
 export function queueView(y: Yard): QueueView | null {
   if (!keepsQueue(y)) return null;
-  const named = (p: Plot, is: Lined["is"], waits: string | null): Lined => {
+  const named = (p: Plot, is: Lined["is"], waits: PlotWait | null): Lined => {
     const want = clearingWant(y, p);
     return {
       plot: p,
       name: y.land.plots[p]?.name ?? "",
       is,
       wants: want ? goodsText(want) : "",
+      goods: want ? ALL_ITEMS.filter((k) => (want[k] ?? 0) > 0) : [],
       price: plotPrice(y, p),
       waits,
     };

@@ -1,0 +1,9 @@
+{
+  "id": "land-tab-finder",
+  "at": "2026-12-14T13:27Z",
+  "title": "the yard has a Land tab now",
+  "lines": [
+    "the yard sheet gets a Land tab from your first land grant. pick a deposit like clay, or a plot name, and the list narrows to match.",
+    "Show me takes you to the plot's sign. plot names and the goods a clearing needs open their cards, and the queue says which neighbouring plot to buy first."
+  ]
+}

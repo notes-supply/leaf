@@ -26,6 +26,7 @@ import {
   type Goal,
   GOALS,
   type Item,
+  ITEM_INFO,
   type Kind,
   type Land,
   type Plot,
@@ -36,6 +37,14 @@ import {
 } from "@sequoia-leaf/factory";
 
 export const itemRef = (k: Item): string => `item:${k}`;
+
+/** A count may use the plural. Keep the speaker's words while opening the same good. */
+export function itemNames(k: Item): { ref: string; name: string }[] {
+  const info = ITEM_INFO[k];
+  if (!info) return [];
+  return [...new Set([info.name, info.name.toLowerCase(), info.many])].map((name) => ({ ref: itemRef(k), name }));
+}
+
 export const recipeRef = (k: Item): string => `recipe:${k}`;
 /** A kind of piece; with a grade above the first, that kind at that grade. */
 /** A kind, at a grade, and for a tunnel the tiles it passes under, which its price goes by: `machine:<kind>.<grade>.<span>`. */
@@ -43,6 +52,7 @@ export const machineRef = (k: Kind, grade = 1, span = 0): string =>
   span > 0 ? `machine:${k}.${grade}.${span}` : grade > 1 ? `machine:${k}.${grade}` : `machine:${k}`;
 export const tileRef = (i: number): string => `tile:${i}`;
 export const plotRef = (id: Plot): string => `plot:${id}`;
+export const plotMention = ({ plot, name }: { plot: Plot; name: string }) => ({ ref: plotRef(plot), name });
 /** A goal: a lesson, a project, a commission or a piece of research. */
 export const nodeRef = (g: Goal): string => `node:${g}`;
 /** A side order by its id, or the node in hand. */

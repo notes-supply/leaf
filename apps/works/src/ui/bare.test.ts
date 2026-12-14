@@ -32,7 +32,7 @@ const print = (over: Partial<PlotPrint> = {}): PlotPrint => ({
   rise: null,
   state: "for sale",
   not: null,
-  bank: false,
+  stream: null,
   bare: true,
   ground: [],
   seams: [],

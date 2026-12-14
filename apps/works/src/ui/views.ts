@@ -1,7 +1,6 @@
 /**
- * The yard's sheet: one panel with three views and a row to move between them, for finding the way
- * round a yard too large to see. It is the depot's panel too: in a yard of one plot it is only its
- * third view, and the other two, the row and the count on its button come with the second plot.
+ * The yard's sheet. The depot starts with Items. When the yard can grow, a row of tabs
+ * lets a member find a piece, a good or a plot without searching the whole map.
  *
  * - **Map**: the whole land as a plan (`plan.ts`), a mark on every piece in trouble, the part of the
  *   yard on screen as a frame, a price on each plot for sale (gold where it can be bought now, stone
@@ -15,6 +14,7 @@
  *   minute (the rules' `flow`), and what reached the depot in the last minute, counted
  *   (`arrivals.ts`); what they can use more of than they can make first, with by how many. Then the
  *   yard's totals.
+ * - **Land**: plots for sale by resource or name, with the way to each sign.
  *
  * None of it does anything while the sheet is shut: the map is painted and the lists worked out only
  * for the view that is up.
@@ -60,8 +60,7 @@ const NAMES: Readonly<Record<View, string>> = { map: "Map", trouble: "Trouble", 
 
 /** Where the view last used is kept, beside the screen's other settings. */
 const KEPT = "works.view.v1";
-/** A view the sheet has: the land for sale only on a yard on its site (`land-list.ts`). */
-const isView = (v: unknown): v is View => VIEWS.some((one) => one === v && (one !== "land" || out() !== null));
+const isView = (v: unknown): v is View => VIEWS.some((one) => one === v);
 /** The view the sheet opens on: the one last used. */
 let view: View | null = null;
 const lastView = (): View => {
@@ -72,12 +71,12 @@ const lastView = (): View => {
   return view;
 };
 
-/** Whether the yard has the map, the list of trouble and the count: from its second plot, or on a yard on its site. Before that the sheet is the depot's panel alone. */
-export const hasViews = (): boolean => S.world.plots.length > 1 || out() !== null;
-/** How many pieces are in trouble, for the count on the button; nothing is looked at in a yard of one plot. */
+/** The first land grant gives the member a way to find the first plot they can buy. */
+export const hasViews = (): boolean =>
+  S.world.plots.length > 1 || (S.world.open.land > 0 && S.world.land.plots.length > 1) || out() !== null;
+/** How many pieces are in trouble, for the count on the button. */
 export const wrongCount = (): number => (hasViews() ? troubled(S.world).count : 0);
 
-/** The sheet's name and picture: the yard's, or in a yard of one plot the depot's. */
 /** The sheet's title: the yard's (by what it is called while you hold more than one, `standingIn`), or the depot's. */
 export const sheetTitle = (): string => standingIn() ?? (hasViews() ? "The yard" : "The depot");
 export const sheetIcon = (): Node => yardIcon(hasViews() ? "map" : "depot");
@@ -501,7 +500,7 @@ export function sheet(art: Art, body: HTMLElement): () => void {
   const slot = el("div", "walk-slot");
   const tabs = el("div", "k-tabs", { role: "tablist" });
   const pressed = new Map<View, HTMLElement>();
-  for (const v of VIEWS.filter(isView)) {
+  for (const v of VIEWS) {
     const tab = el("button", "k-btn", { type: "button", role: "tab", text: NAMES[v] });
     tab.addEventListener("click", () => {
       showView(v);

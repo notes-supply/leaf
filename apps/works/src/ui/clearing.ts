@@ -4,12 +4,13 @@
  * asks first, saying that what was delivered is not given back (`clearing.ts` in the rules).
  *
  * Under it, with the order clerk, the line of clearings (`queue.ts`): the plots the queue cleared that
- * are still to buy, the one being cleared, then those lined up, in order, each with its price as the
+ * are still to buy, then those lined up, in order, each with its price as the
  * land stands; one lined up with what it wants delivered, why it waits, and a press to move it sooner
- * or later or take it out; the line's total, which is what its rows cost bought in that order; and
+ * or later or take it out; the total, including the plot being cleared; and
  * what the page bought for the queue since it was opened (`queue-buys.ts`).
  */
 import { clearingReady, clearingWant, type Counts, type Plot, plotPrice } from "@sequoia-leaf/factory";
+import { link, mentions } from "@sequoia-leaf/kit/card.ts";
 import { amount, asking, asksAgain, el, pressedTwice } from "@sequoia-leaf/kit/dom.ts";
 import { coinsText } from "@sequoia-leaf/kit/say.ts";
 import type { Scope } from "@sequoia-leaf/kit/scope.ts";
@@ -19,8 +20,16 @@ import { boughtByQueue } from "../queue-buys.ts";
 import { type Lined, lineMoved, lineWithout, queueView } from "../queue.ts";
 import { pressKey, S } from "../state.ts";
 import { coins } from "../yard.ts";
-import { type Listed, wantsIn, wantsOrder } from "./goal.ts";
+import { type Listed, wants, wantsIn } from "./goal.ts";
 import { button } from "./parts.ts";
+import { itemNames, plotMention, plotRef } from "./refs.ts";
+
+/** Reading the land never starts, stops or moves its clearing. */
+function plotName(p: { readonly plot: Plot; readonly name: string }): HTMLElement {
+  const name = el("span", "k-thing-name", { text: p.name });
+  link(name, plotRef(p.plot));
+  return name;
+}
 
 /** The plot being cleared, as Orders prints it: which, whether everything is delivered, and what buying it costs now. */
 export function clearingLine(): {
@@ -52,7 +61,7 @@ export function clearingCard(life: Scope, again: () => void, live: Listed[]): HT
   const line = clearingLine();
   const want = line ? clearingWant(S.world, line.plot) : null;
   if (!line || !want) return [];
-  const rows = wantsOrder(wantsIn(want), filled);
+  const rows = wants(wantsIn(want), filled);
   if (rows) live.push(rows);
   const ask = stopKey(line.plot, line.start);
   const act = line.full
@@ -64,13 +73,11 @@ export function clearingCard(life: Scope, again: () => void, live: Listed[]): HT
     "div",
     line.full ? "k-card order clearing ready" : "k-card order clearing",
     { "data-order": "clearing" },
-    el("div", "k-row", {}, el("div", "k-name", { text: `Clearing ${line.name}` }), act),
+    el("div", "k-row", {}, el("div", "k-name", {}, "Clearing ", plotName(line)), act),
     rows?.node ?? null,
-    el("div", "k-d", {
-      text: asking(ask)
-        ? `Stop clearing ${line.name}? The goods delivered are not given back.`
-        : `Once it is handed over, it can be bought for ${coinsText(line.price)}.`,
-    }),
+    asking(ask)
+      ? el("div", "k-d", {}, "Stop clearing ", plotName(line), "? The goods delivered are not given back.")
+      : el("div", "k-d", { text: `Once it is handed over, it can be bought for ${coinsText(line.price)}.` }),
   );
   return [node];
 }
@@ -78,37 +85,33 @@ export function clearingCard(life: Scope, again: () => void, live: Listed[]): HT
 /** The line of clearings as Orders prints it: the line and its total, how many Coins there are, and what the page bought for it; null with nothing to show. Never in a visit. */
 export function queueLine(): {
   readonly line: readonly Lined[];
+  readonly current: boolean;
   readonly total: number;
   readonly coins: number;
   readonly bought: ReturnType<typeof boughtByQueue>;
 } | null {
   const view = S.visiting === null ? queueView(S.world) : null;
-  // The plot being cleared is in the line where it stands, so the rows come to the total; alone, its own card says it all.
-  const line = view?.line.some((l) => l.is !== "clearing") ? view.line : [];
+  // The current plot has its own card above. Its purchase still counts towards the total.
+  const line = view?.line.filter((l) => l.is !== "clearing") ?? [];
+  const current = view?.line.some((l) => l.is === "clearing") ?? false;
   const bought = S.visiting === null ? boughtByQueue() : [];
   // The purse is part of what is printed only while a cleared plot waits for Coins: Orders is not drawn again with every Coin earned.
   const purse = line.some((l) => l.is === "to buy") ? coins() : 0;
-  return line.length === 0 && bought.length === 0 ? null : { line, total: view?.total ?? 0, coins: purse, bought };
+  return line.length === 0 && bought.length === 0
+    ? null
+    : { line, current, total: view?.total ?? 0, coins: purse, bought };
 }
 
-/** A row of the line: a plot the queue cleared, still to buy, with whether the Coins for it are there; the one being cleared; or a plot lined up, with what it wants, why it waits, and its presses. */
+/** A plot the queue cleared, still to buy, or a plot lined up, with what it wants, why it waits, and its presses. */
 function queueRow(l: Lined, place: number, of: number, purse: number): HTMLElement {
   const price = el("span", "k-chip", {}, amount("coin", l.price));
-  if (l.is === "clearing")
-    return el(
-      "div",
-      "q-row",
-      {},
-      el("div", "k-row", {}, el("div", "k-name", { text: l.name }), price),
-      el("div", "k-d", { text: "Being cleared." }),
-    );
   if (l.is === "to buy") {
     const short = Math.max(0, l.price - purse);
     return el(
       "div",
       "q-row",
       {},
-      el("div", "k-row", {}, el("div", "k-name", { text: l.name }), price),
+      el("div", "k-row", {}, el("div", "k-name", {}, plotName(l)), price),
       el("div", "k-d", {
         text: short > 0 ? `Cleared. You need ${coinsText(short)} more to buy it.` : "Cleared. Buying it.",
       }),
@@ -122,9 +125,11 @@ function queueRow(l: Lined, place: number, of: number, purse: number): HTMLEleme
     "div",
     "q-row",
     { "data-plot": String(l.plot) },
-    el("div", "k-row", {}, el("div", "k-name", { text: `${place}. ${l.name}` }), price),
-    el("div", "k-d", { text: l.wants }),
-    l.waits === null ? null : el("div", "k-d q-waits", { text: `${l.waits}.` }),
+    el("div", "k-row", {}, el("div", "k-name", {}, `${place}. `, plotName(l)), price),
+    el("div", "k-d", {}, ...mentions(l.wants, l.goods.flatMap(itemNames))),
+    l.waits === null
+      ? null
+      : el("div", "k-d q-waits", {}, ...mentions(`${l.waits.text}.`, [l, ...l.waits.plots].map(plotMention))),
     el(
       "div",
       "q-acts",
@@ -150,14 +155,15 @@ export function queueCard(): HTMLElement[] {
             "div",
             "k-card order queue",
             { "data-order": "queue" },
+            el("div", "k-name", { text: "Clearing queue" }),
+            ...rows,
             el(
               "div",
               "k-row",
               {},
-              el("div", "k-name", { text: "Lined up to clear" }),
-              el("span", "k-chip", {}, "Total ", amount("coin", q.total)),
+              el("span", "k-d", { text: q.current ? "Total with the current plot" : "Total" }),
+              el("span", "k-chip", {}, amount("coin", q.total)),
             ),
-            ...rows,
           ),
         ];
   const bought =
@@ -174,7 +180,7 @@ export function queueCard(): HTMLElement[] {
                 "div",
                 "k-row",
                 {},
-                el("div", "k-d", { text: b.name }),
+                el("div", "k-d", {}, b.site === S.world.site ? plotName(b) : b.name),
                 el("span", "k-chip", {}, amount("coin", b.price)),
               ),
             ),

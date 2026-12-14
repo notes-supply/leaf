@@ -10,10 +10,12 @@ import {
   create,
   LAND,
   type Plot,
+  plotClearing,
   plotOn,
   plotPrice,
   plotState,
   reopen,
+  takeClearing,
   type Yard,
 } from "@sequoia-leaf/factory";
 import { el } from "@sequoia-leaf/kit/dom.ts";
@@ -23,13 +25,13 @@ import { aPage, Part, press } from "@sequoia-leaf/kit/standin.ts";
 import { type FakeLeaf, isRecord, opened, until, useFakeLeaf } from "../../test/fake-leaf.ts";
 import { WAY_SECTION } from "../outposts/clearing-way.ts";
 import { clearLand, lineUpLand } from "../plots.ts";
-import { clerkGoal, lineWith, lineWithout } from "../queue.ts";
+import { clerkGoal, lineWith, lineWithout, queueView } from "../queue.ts";
 import { S } from "../state.ts";
 import { setTool } from "../tools.ts";
-import { clearingCard, queueCard } from "./clearing.ts";
+import { clearingCard, queueCard, queueLine } from "./clearing.ts";
 import { plotCard, type PlotPrint } from "./land.ts";
 import { printOf } from "./prints.ts";
-import { nodeRef, plotRef } from "./refs.ts";
+import { itemRef, nodeRef, plotRef } from "./refs.ts";
 
 useFakeLeaf();
 // The rows of what a clearing wants draw each thing's picture: on the stand-in page, none is a canvas.
@@ -81,10 +83,12 @@ function partOf(node: unknown): Part {
   return node;
 }
 /** The text of every line of a card that has one class. */
-const texts = (node: unknown, cls: string): string[] =>
+const textOf = (p: Part): string => p.textContent + p.kids.map(textOf).join("");
+const texts = (node: unknown, cls: string): string[] => partOf(node).querySelectorAll(cls).map(textOf);
+const links = (node: unknown) =>
   partOf(node)
-    .querySelectorAll(cls)
-    .map((p) => p.textContent);
+    .querySelectorAll("k-link")
+    .map((p) => p.dataset.ref);
 /** Presses a card's first button, as a finger or the mouse does: down on it, then its click. */
 function pressButton(node: unknown): void {
   const b = partOf(node).querySelectorAll("k-btn")[0];
@@ -96,6 +100,10 @@ test("a plot to clear: its card says what it wants and its price, and offers Cle
   const page = aPage();
   await opened(nine(), 1_000_000);
   const p = card("workings");
+  expect(p.ground.length).toBeGreaterThan(0);
+  expect(plotCard(p, hands).tag).toBeUndefined();
+  expect(plotCard(p, hands).brief).toBe(p.why);
+  expect(plotCard({ ...p, ground: [] }, hands).tag).toBe(p.why);
   expect(p.clearing).toMatchObject({
     state: "to clear",
     words: "600 lanterns and 900 pipes",
@@ -159,7 +167,10 @@ test("in Orders, Stop asks first, saying the goods delivered are not given back;
     return c;
   };
   const first = drawn();
-  expect(texts(first, "k-name")).toEqual(["Clearing The Old Workings"]);
+  expect(links(first)).toEqual([
+    plotRef(WORKINGS),
+    ...(card("workings").clearing?.given ?? []).map(([k]) => itemRef(k)),
+  ]);
   expect(texts(first, "k-d")).toEqual(["Once it is handed over, it can be bought for 3,500 Coins."]);
   pressButton(first);
   const asked = drawn();
@@ -215,20 +226,38 @@ test("with the order clerk, a second plot is lined up from its card, shown in Or
   const lined = card("flats");
   expect(lined.lined).toEqual({ place: 1, of: 1, waits: null });
   expect(plotCard(lined, hands).actions?.map((a) => a.label)).toEqual(["Take out of the line"]);
-  // Orders: the line, a row a plot: the one being cleared, then the one lined up, with what it wants.
+  // The current plot has its own card. The total still buys both plots, in order.
+  expect(queueLine()).toMatchObject({ current: true, total: queueView(S.world)?.total });
   const [line] = queueCard();
   page.body.replaceChildren(line);
-  expect(texts(line, "k-name")).toEqual([
-    "Lined up to clear",
-    "The Old Workings",
-    `1. ${LAND.plots[FLATS]?.name ?? ""}`,
-  ]);
-  expect(texts(line, "k-d")).toEqual(["Being cleared.", lined.clearing?.words ?? ""]);
+  expect(links(line)).toEqual([plotRef(FLATS), ...(lined.clearing?.given ?? []).map(([k]) => itemRef(k))]);
   // Its presses: sooner, later, take out.
   expect(partOf(line).querySelectorAll("k-btn").length).toBe(3);
   plotCard(lined, hands).actions?.[0]?.on(el("button"));
   await until(() => sent(fake).filter((c) => c === "clearQueue").length === 2);
   expect([S.world.clearQueue, queueCard()]).toEqual([[], []]);
+  page.done();
+});
+
+test("the queue and the waiting plot both point to the plot to buy, even with another row in between", async () => {
+  const page = aPage();
+  const y = withClerk();
+  const far = LAND.plots.find(
+    (p) =>
+      p.step <= y.open.land &&
+      plotClearing(LAND, p.plot) &&
+      plotState(y, p.plot).state === "not yet" &&
+      LAND.touch[p.plot]?.includes(WORKINGS),
+  );
+  if (!far || !takeClearing(y, WORKINGS, "1")) throw new Error("Missing clearing behind the workings");
+  y.clearQueue = [FLATS, far.plot];
+  await opened(y, 1_000_000);
+  const [line] = queueCard();
+  const [wait] = partOf(line).querySelectorAll("q-waits");
+  expect(links(wait)).toEqual([plotRef(WORKINGS)]);
+  const p = card(far.id);
+  expect(bodies(p)).toContain(textOf(partOf(wait)));
+  expect(plotCard(p, hands).mentions?.map((m) => m.ref)).toContain(plotRef(WORKINGS));
   page.done();
 });
 

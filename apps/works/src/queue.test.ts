@@ -9,17 +9,7 @@ import { expect, test } from "bun:test";
 import * as F from "@sequoia-leaf/factory";
 
 import { BUYS, dueToBuy, triedKey } from "./queue-buys.ts";
-import {
-  clerkGoal,
-  lineMoved,
-  lineWith,
-  lineWithout,
-  mayLineUp,
-  mayQueue,
-  placeOf,
-  queueView,
-  WAITS,
-} from "./queue.ts";
+import { clerkGoal, lineMoved, lineWith, lineWithout, mayLineUp, mayQueue, placeOf, queueView } from "./queue.ts";
 
 const LAND = F.LAND;
 const WORKINGS = F.plotOn(LAND, "workings");
@@ -81,7 +71,8 @@ test("the line is in the order made: the one being cleared, then those lined up,
   expect(view?.line.map((l) => l.wants)[0]).toBe("600 lanterns and 900 pipes");
   expect(view?.line.map((l) => l.price)).toEqual([WORKINGS, FLATS, far].map((p) => F.plotPrice(y, p)));
   // The plot behind the workings waits for them to be bought; the flats touch the yard and wait for nothing.
-  expect(view?.line.map((l) => l.waits)).toEqual([null, null, WAITS]);
+  expect(view?.line.map((l) => l.waits?.plots.map((p) => p.plot) ?? [])).toEqual([[], [], [WORKINGS]]);
+  expect(view?.line[2]?.waits?.text).toContain(LAND.plots[WORKINGS]?.name ?? "");
   // The total is what they cost bought in this order: land that rises is dearer by the second and third.
   const owned = [...y.plots];
   let total = 0;
