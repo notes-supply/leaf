@@ -569,6 +569,7 @@ async function prepare(base: string, fixture: Scene["stage"] = "mid"): Promise<{
   if (name === "arm") {
     const at = near(-3, -3);
     must(yard, { do: "build", kind: "leapfrog", ...at, dir: 0 });
+    must(yard, { do: "build", kind: "pylon", ...near(-7, -5), dir: 0 });
     for (const x of [-7, -6, -5, -4, -2, -1, 0]) {
       for (let z = -4; z <= -2; z++) must(yard, { do: "build", kind: "belt", ...near(x, z), dir: 1 });
     }

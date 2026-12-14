@@ -22,6 +22,7 @@ function piece(kind: F.KindName, x: number, y: number, dir = 0): void {
   must(yard, { do: "build", kind, dir, ...near(x, y) });
 }
 
+if (pickup === 4) piece("pylon", from, -5);
 piece("crate", from - 1, -3);
 piece("belt", from, -3, 1);
 piece("leapfrog", -3, -3);
