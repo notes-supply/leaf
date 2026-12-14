@@ -79,14 +79,15 @@ export function armSetting(y: Yard, i: number, from: number, passing: boolean, d
  * Even a load waiting on a blocked landing must cover any extra distance. */
 export function retarget(y: Yard, i: number, r: number, to: HopReach, none: number): void {
   const h = y.holders;
-  const from = hopReach(y, i);
   const pickup = flightPickup(y, i);
-  if (h.out[r] !== none && to > from) {
+  const from = hopWork(hopReach(y, i), pickup);
+  const need = hopWork(to, pickup);
+  if (h.out[r] !== none && need > from) {
     h.also[r] = h.out[r] ?? none;
     h.out[r] = none;
-    h.work[r] = (h.work[r] ?? 0) + hopWork(from, pickup);
+    h.work[r] = (h.work[r] ?? 0) + from;
   }
-  if (h.also[r] !== none && (h.work[r] ?? 0) >= hopWork(to, pickup)) {
+  if (h.also[r] !== none && (h.work[r] ?? 0) >= need) {
     h.out[r] = h.also[r] ?? none;
     h.also[r] = none;
     h.work[r] = y.first[i] = 0;

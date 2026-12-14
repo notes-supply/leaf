@@ -206,6 +206,17 @@ test("a passing pickup needs both a match and a willing landing across all three
   expect(y.holders.out[row(y, 38, 19)]).toBe(plank);
 });
 
+test("moving a blocked grade II drop from 1 to 2 keeps its two spare half-ticks", () => {
+  const y = designYard();
+  must(y, { do: "build", kind: "leapfrog", ...spring, dir: 1, grade: 2, reach: 0 });
+  const r = row(y, 38, 15);
+  y.holders.also[r] = plank;
+  F.stepTo(y, 6);
+  expect([y.holders.out[r], y.holders.work[r]]).toEqual([plank, 2]);
+  must(y, { do: "hop", ...spring, reach: 1 });
+  expect([y.holders.out[r], y.holders.work[r]]).toEqual([plank, 2]);
+});
+
 test("extending a blocked hop earns the extra distance. A new filter and Undo keep the cargo", () => {
   const y = designYard();
   put(y, "leapfrog", 38, 15, 1);
