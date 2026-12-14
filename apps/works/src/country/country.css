@@ -602,7 +602,7 @@ body.at-post .c-status .c-said {
   }
   /* Hold the rail at the same height through a receipt, a flight and a shop. */
   .c-dock:has(#k-town-square-kites) {
-    max-height: 65%;
+    max-height: max(50%, 100% - var(--sideb, 0px) - var(--k-row-gap));
     height: 65%;
   }
   .c-post-head:has(#k-town-square-kites) .k-btn {
@@ -637,6 +637,9 @@ body.at-post .c-status .c-said {
 /* A shop, a stamp and a kite can arrive together. Leave the room above the
    square for Settings, and keep the last line of the receipt above Ride. */
 @media (max-width: 760px) and (max-height: 850px) {
+  .c-dock:has(#k-town-square-kites) {
+    height: 68%;
+  }
   .c-dock:has(#k-town-square-kites),
   .c-dock:has(#k-town-square-kites) .c-envelope {
     padding-block: var(--k-label-gap);
