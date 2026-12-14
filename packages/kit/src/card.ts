@@ -212,12 +212,12 @@ export class Deck {
     return true;
   }
 
-  back(): boolean {
+  back(avoid: Box | null = null): boolean {
     const o = this.open;
     if (!o || o.stack.length < 2) return false;
     const stack = o.stack.slice(0, -1);
     const d = this.describe(stack.at(-1) ?? "");
-    this.#set(d ? { ...o, stack, avoid: null } : null, d);
+    this.#set(d ? { ...o, stack, avoid } : null, d);
     return d !== null;
   }
 
@@ -376,7 +376,11 @@ function placeCard(card: HTMLElement, o: Open, how: "keep" | "follow" | "new"): 
 function placeNow(card: HTMLElement, o: Open, how: "keep" | "follow" | "new"): boolean {
   const isSheet = card.classList.contains("sheet");
   const r0 = isSheet ? room() : { w: window.innerWidth, h: window.innerHeight, floor: 0, ceiling: 0 };
-  const spot = spotOf(o.at);
+  const origin = spotOf(o.at);
+  // A link in a card is gone when the next card opens. Keep new actions off
+  // its place, just as we keep the original piece and its other end clear.
+  const spot =
+    o.avoid && origin && !origin.keep?.partner ? { ...origin, keep: { ...origin.keep, partner: o.avoid } } : origin;
   card.style.maxHeight = "";
   const r = card.getBoundingClientRect();
   const size = { w: r.width, h: r.height };
@@ -392,10 +396,7 @@ function placeNow(card: HTMLElement, o: Open, how: "keep" | "follow" | "new"): b
 function floatCard(card: HTMLElement, o: Open, how: "keep" | "follow" | "new", spot: Spot | null): boolean {
   const moving = CANVAS.framed && o.from === CANVAS;
   const mode = moving && !o.pinned && how === "keep" ? "follow" : how;
-  // Keep the original piece and its button clear even when there is no
-  // space left that also clears every panel. A second piece comes first.
-  const at = o.avoid && spot?.keep && !spot.keep.partner ? { ...spot, keep: { ...spot.keep, partner: o.avoid } } : spot;
-  return placeFloating(page, card, o, mode, at, measured.size, measured.room, moving);
+  return placeFloating(page, card, o, mode, spot, measured.size, measured.room, moving);
 }
 const measured = { size: { w: 0, h: 0 }, room: { w: 0, h: 0, floor: 0, ceiling: 0 } };
 
@@ -516,7 +517,10 @@ const hands: Hands = {
     a.on(b);
     if (a.ask !== undefined) deck.refresh();
   },
-  back: () => deck.back(),
+  back: () => {
+    const from = page.node?.querySelector(".k-info-back");
+    deck.back(from ? spotOf(from) : null);
+  },
   close: () => deck.close(),
 };
 
@@ -628,7 +632,7 @@ export function link(target: HTMLElement, ref: Ref | (() => Ref), opts: LinkOpts
       if (inCard()) {
         e.preventDefault();
         unpeek(target);
-        deck.follow(now());
+        deck.follow(now(), e.detail ? spotOf(target) : null);
         return;
       }
       const via: Via = e.detail === 0 ? "key" : page.via;

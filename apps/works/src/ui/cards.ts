@@ -300,7 +300,7 @@ export interface NodePrint {
   readonly may: boolean;
   /** Research: whether it is in the line (and may be taken out), or may be put in it, or neither. */
   readonly study: "out" | "in" | null;
-  /** Whether research's screen is there to open: not while it is the one open, as the button opens and shuts it. */
+  /** Whether the yard can show this study on its tree. */
   readonly research: boolean;
   /** While it is not open, what is left before it opens: "9 research left". */
   readonly lock: string | null;
@@ -387,7 +387,7 @@ export interface Hands extends LandHands {
   take(g: Goal): void;
   /** Puts a piece of research in the line, or takes it out. */
   study(g: Goal, into: boolean): void;
-  panel(id: "orders" | "tier" | "research" | "depot" | "orbit"): void;
+  panel(id: "orders" | "tier" | "research" | "depot" | "orbit", goal?: Goal, from?: HTMLElement): void;
   /** Shows another card in place of the one that is up, with a way back to it. */
   follow(ref: string, from: HTMLButtonElement): void;
   /**
@@ -749,8 +749,8 @@ function nodeCard(p: NodePrint, hands: Hands): Description | null {
       on: () => hands.study(g, into),
     });
   }
-  if (!node && !p.done && p.research)
-    actions.push({ label: "Research", look: "wood sm", on: () => hands.panel("research") });
+  if (!node && p.research)
+    actions.push({ label: "Show in tree", look: "wood sm", on: (b) => hands.panel("research", g, b) });
   // A node says what whoever asked says; research, what it is, in the sentence of the one thing it
   // unlocks. Of several, each is a row below with its own card: run together, the sentences would not
   // say whose each is.
