@@ -12,6 +12,7 @@ import { critterFrames } from "@sequoia-leaf/figures/critterpics.ts";
 import { dialog } from "@sequoia-leaf/kit/dialog.ts";
 import { amount, el, icon as glyph, keepingFocus, pic } from "@sequoia-leaf/kit/dom.ts";
 import { member } from "@sequoia-leaf/kit/live.ts";
+import { loadPart } from "@sequoia-leaf/kit/part.ts";
 import { waitingLook } from "@sequoia-leaf/kit/play.ts";
 import { balance, watch } from "@sequoia-leaf/kit/purse.ts";
 import { coinsText } from "@sequoia-leaf/kit/say.ts";
@@ -21,6 +22,7 @@ import type { Pt, Rect } from "@sequoia-leaf/kit/util.ts";
 
 import { hooks } from "../game.ts";
 import { button } from "../hud.ts";
+import { waitingForLeaf } from "../leaf.ts";
 import { leafNow } from "../players.ts";
 import type { Sprites } from "../sprites.ts";
 import { type BattlesAt, battlesPanel, fightSheet, type Watching } from "./battles.ts";
@@ -384,9 +386,9 @@ function makeView(play: CrittersPlay, sprites: Sprites): { close(): void } {
         // The sheet under a match is laid out first: the stage measures what it leaves free as it shows the match.
         render();
         const playing = (async () => {
-          const { watchMatch } = await import("./fightplay.ts");
-          if (life.closed || at.fight !== w) return;
-          const played = watchMatch(rig, match);
+          const part = await loadPart(import("./fightplay.ts"), "the match", waitingForLeaf);
+          if (!part || life.closed || at.fight !== w) return;
+          const played = part.watchMatch(rig, match);
           Object.assign(w, { stand: played.stand, skip: played.skip });
           if (asked.skip) played.skip();
           await stage.show(matchScene(match, w.stand));

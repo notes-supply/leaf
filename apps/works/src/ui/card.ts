@@ -40,6 +40,7 @@ import {
 import { unask } from "@sequoia-leaf/kit/dom.ts";
 import { keepText, keptText } from "@sequoia-leaf/kit/keep.ts";
 import { sheetScreen, sheetsWhere } from "@sequoia-leaf/kit/measure.ts";
+import { loadPart } from "@sequoia-leaf/kit/part.ts";
 import { GAP, sheetMinimum } from "@sequoia-leaf/kit/place.ts";
 import { scope } from "@sequoia-leaf/kit/scope.ts";
 import { sfx } from "@sequoia-leaf/kit/sound.ts";
@@ -76,7 +77,7 @@ import {
 } from "../tools.ts";
 import { fellAt } from "../trees.ts";
 import { mouthAt } from "../tunnel.ts";
-import { doNow } from "../yard.ts";
+import { doNow, waitingForLeaf } from "../yard.ts";
 import { cardOf, type Face, type Hands, rowFace, STATUS } from "./cards.ts";
 import { clockBusy, clockNode, feedClock, keepClock } from "./clocks.ts";
 import { coverVersion, yardCardBoxes } from "./covers.ts";
@@ -258,21 +259,21 @@ const HANDS: Hands = {
 const drawn: { art: Art | null } = { art: null };
 
 async function enterHQ() {
-  const { headquarters } = await import("../hq/headquarters.ts");
-  if (S.visiting !== null || S.inInterior) return;
+  const part = await loadPart(import("../hq/headquarters.ts"), "Headquarters", waitingForLeaf);
+  if (!part || S.visiting !== null || S.inInterior) return;
   closeCard();
   setTool(null);
-  headquarters();
+  part.headquarters();
 }
 
 async function stepInside(id: number | null, from?: { x: number; y: number }): Promise<void> {
-  const { workshop } = await import("../designs/workshop.ts");
-  if (S.visiting !== null || !drawn.art || !designsLit(S.world)) return;
+  const part = await loadPart(import("../designs/workshop.ts"), "the Workshop", waitingForLeaf);
+  if (!part || S.visiting !== null || !drawn.art || !designsLit(S.world)) return;
   const design = id === null ? null : designsOf(S.world).find((d) => d.id === id);
   if (design === undefined) return;
   closeCard();
   setTool(null);
-  workshop(drawn.art, design, (place) => (place === undefined ? openDesigns() : placeDesign(place)), from);
+  part.workshop(drawn.art, design, (place) => (place === undefined ? openDesigns() : placeDesign(place)), from);
 }
 
 /** Says what every kind of thing in the yard is: each card drawn from its print, and each row of a list from its print's face. */

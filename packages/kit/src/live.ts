@@ -166,6 +166,7 @@ export interface Notice {
   readonly title: string;
   readonly line: string;
   readonly ask?: boolean;
+  readonly keepCard?: boolean;
   readonly buttons: readonly NoticeButton[];
   readonly switch?: NoticeSwitch;
 }
@@ -226,6 +227,7 @@ function show(notice: Notice, scrimLook = notice.ask === true ? "k-ask" : ""): (
     notice.switch === undefined ? null : switchLine(notice.switch),
   );
   const scrim = el("div", `k-scrim ${scrimLook}`.trim(), {}, paper);
+  if (notice.keepCard) scrim.dataset["cards"] = "";
   document.body.append(scrim);
   const done = dialog(paper, head, null);
   buttons[0]?.focus();

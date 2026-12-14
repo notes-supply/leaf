@@ -110,6 +110,21 @@ jobs:
         if: steps.changed.outputs.retained
         run: echo "No rollout needed."
       - if: steps.changed.outputs.publish
+        uses: jdx/mise-action@f5be966e4a917d54244728e6a5fdcd1d93a35e6c # v5.2.6
+        with:
+          version: "2026.10.17"
+          sha256: fe6dd17e68e09682b31d2e7bb7bb755d22636ac1af5d94621e300f2ca9e9fe8a
+          install_args: aqua:fluxcd/flux2 aqua:sigstore/cosign
+      - if: steps.changed.outputs.publish && steps.changed.outputs.base
+        name: Keep the last promoted pages, even if the writer stayed put
+        id: pages
+        run: |
+          previous=$(mktemp -d)
+          flux pull artifact "$ARTIFACT:main" --output "$previous"
+          digest=$(awk '$3=="leaf-pages" {pages=1} pages && $1=="digest:" {print $2; exit}' "$previous/kustomization.yaml")
+          [[ $digest =~ ^sha256:[0-9a-f]{64}$ ]]
+          echo "from=$IMAGE@$digest" >> "$GITHUB_OUTPUT"
+      - if: steps.changed.outputs.publish
         name: Build and push the image
         id: image
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
@@ -119,16 +134,12 @@ jobs:
           provenance: false
           sbom: false
           tags: ${{ env.IMAGE }}:${{ github.sha }}
-          build-args: LEAF_PAGE_BUILD=${{ github.sha }}
+          build-args: |
+            LEAF_PAGE_BUILD=${{ github.sha }}
+            LEAF_PREVIOUS=${{ steps.pages.outputs.from || 'pages' }}
           labels: org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
-      - if: steps.changed.outputs.publish
-        uses: jdx/mise-action@f5be966e4a917d54244728e6a5fdcd1d93a35e6c # v5.2.6
-        with:
-          version: "2026.10.17"
-          sha256: fe6dd17e68e09682b31d2e7bb7bb755d22636ac1af5d94621e300f2ca9e9fe8a
-          install_args: aqua:fluxcd/flux2 aqua:sigstore/cosign
       - if: steps.changed.outputs.publish
         id: promote
         name: Publish deploy/, pinned to the image, and sign it
