@@ -623,7 +623,7 @@ const arm: Ask = {
     return {
       lines: [
         "Press Reach with an Arm in hand, or press an Arm in your yard.",
-        "Set Pick up (green) and Drop (gold) in tiles from the base.",
+        "Set Pick up (green) and Drop (gold) from 1 to 4 tiles each way.",
         "For a mixed belt, choose Only this item.",
       ],
       show: i < 0 ? pieceOr(LEAPFROG, i) : { card: i, button: null, lit: [".arm-pickup", ".arm-reach"] },

@@ -70,6 +70,7 @@ export {
   PROJECT_BOOK,
   REDO,
   ARM_PICKUP,
+  ARM_ENDS,
   SKY_ISLANDS,
   LARGE_TOTALS,
   GOODS_STUDIED,
@@ -240,6 +241,8 @@ export * from "./boxes.ts";
 export * from "./heat.ts";
 export { REACTOR_INFO } from "./content/reactor.ts";
 export {
+  ARM_DISTANCES,
+  type ArmDistance,
   type Hop,
   type HopReach,
   HOP_REACHES,
@@ -247,6 +250,7 @@ export {
   hopPickup,
   hopReach,
   hopWork,
+  pickupForHop,
   reachForHop,
 } from "./kinds/hop.ts";
 export { generatorGives } from "./kinds/generator.ts";

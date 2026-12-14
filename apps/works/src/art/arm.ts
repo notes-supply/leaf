@@ -1,6 +1,6 @@
 /** An iron turntable and two nested booms. Each pose has a pin for the
  * suspended load, so a moving belt and the fingers meet on the same pixel. */
-import { type Dir, DX, DY, type HopReach } from "@sequoia-leaf/factory";
+import { type ArmDistance, type Dir, DX, DY, type HopReach } from "@sequoia-leaf/factory";
 import { BARK, GOLD, INK } from "@sequoia-leaf/kit/palette.ts";
 import { bitmap, R } from "@sequoia-leaf/kit/pix.ts";
 import { type Ctx, makeCanvas } from "@sequoia-leaf/kit/util.ts";
@@ -17,7 +17,7 @@ interface Pose extends Sprite {
 export const FOLDED = 24;
 
 /** From the centre of the pickup to the receiving edge of the landing. */
-export const stroke = (reach: HopReach, pickup: HopReach) => TILE * (pickup + reach) + TILE / 2;
+export const stroke = (reach: HopReach, pickup: ArmDistance) => TILE * (pickup + reach) + TILE / 2;
 
 function boom(g: Ctx, x: number, y: number, ex: number, ey: number, lower: boolean) {
   const dx = ex - x;
@@ -122,7 +122,7 @@ export function armArt() {
   const tucked = bitmap(["...k=+k...", "..k*++k..", ".k+=kk+k.", "k+ik..i+k", "kyk...kok", ".ok...ko."], PAL);
   const shadow = bitmap(["..kkkk..", "kkkkkkkk", "..kkkk.."], { k: INK });
 
-  function cut(d: Dir, reach: HopReach, pickup: HopReach, pos: number): Pose {
+  function cut(d: Dir, reach: HopReach, pickup: ArmDistance, pos: number): Pose {
     const back = TILE * pickup;
     const fold = pos < 0 ? -pos / FOLDED : 0;
     const along = pos < 0 ? -back + Math.round((back - 3) * fold) : pos - back;
@@ -155,11 +155,11 @@ export function armArt() {
   // At most one drawing per distinct pixel of travel, shared by every
   // Arm facing that way. Nothing is redrawn or uploaded on repeat trips.
   const cuttings: Pose[] = [];
-  const rear = FOLDED + 3 * TILE;
+  const rear = FOLDED + 4 * TILE;
   const stride = rear + 3 * TILE + TILE / 2 + 1;
-  function pose(d: Dir, reach: HopReach, pickup: HopReach, pos: number): Pose {
+  function pose(d: Dir, reach: HopReach, pickup: ArmDistance, pos: number): Pose {
     const along = pos - pickup * TILE;
-    const leg = along < 0 ? pickup : reach;
+    const leg = along < 0 ? pickup : reach + 1;
     const slot = ((leg - 1) * 4 + d) * stride + rear + along;
     return (cuttings[slot] ??= cut(d, reach, pickup, pos));
   }

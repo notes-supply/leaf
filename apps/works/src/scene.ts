@@ -36,6 +36,7 @@ import {
   litAt,
   litOf,
   NONE,
+  pickupForHop,
   type Plot,
   power as powerOf,
   REACH,
@@ -559,7 +560,7 @@ function inHand(f: Frame, grp: Group): void {
       single.y * TILE - cy,
       single.dir,
       reachForHop(single.ins),
-      reachForHop(single.shut),
+      pickupForHop(single.shut),
     );
   const bad = grp.why.some((r) => r !== null);
   corners(g, box.x * TILE - cx, box.y * TILE - cy, box.w * TILE, box.h * TILE, bad ? CORAL : GOLD[2], true);
