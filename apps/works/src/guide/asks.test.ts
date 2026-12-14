@@ -20,6 +20,7 @@ import {
 import { must } from "@sequoia-leaf/factory/test/yards.ts";
 import { coinsText, timeText, whole } from "@sequoia-leaf/kit/say.ts";
 
+import { heardWorld } from "../outposts/calls.ts";
 import { WAY } from "../outposts/clearing-way.ts";
 import { S } from "../state.ts";
 import { asked, ASKS, SHOWN } from "./asks.ts";
@@ -54,6 +55,30 @@ describe("the questions", () => {
     const listed = ids(NOTHING_OPEN);
     for (const none of ["carts", "send", "wants", "full", "outpost", "feed"]) expect(listed).not.toContain(none);
     for (const some of ["coins", "power", "undo", "town"]) expect(listed).toContain(some);
+  });
+
+  test("Fika points to the commission while it is in hand, then to the map after it is finished", () => {
+    const land = { ...LAND, id: "home" };
+    const world = (open: boolean) => heardWorld({ outposts: [], my_outposts: { open } });
+    const answer = () =>
+      asked(NOTHING_OPEN)
+        .find((a) => a.id === "outpost")
+        ?.answer(NOTHING_OPEN);
+    world(true);
+    try {
+      S.world = create({ land, seed: 3, tier: 5 });
+      expect(answer()).toBeUndefined();
+      S.world = create({ land, seed: 3, tier: 6 });
+      expect(answer()?.show).toEqual({ panel: "tier" });
+      expect(answer()?.lines[0]).toContain("Finish the tier 6 commission");
+      world(false);
+      expect(answer()).toBeUndefined();
+      world(true);
+      S.world = create({ land, seed: 3, tier: 7 });
+      expect(answer()?.show).toEqual({ outposts: true });
+    } finally {
+      world(false);
+    }
   });
 
   test("a dock's card open puts the cart questions on top; the power panel open, power's", () => {

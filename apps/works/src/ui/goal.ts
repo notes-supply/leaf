@@ -392,7 +392,7 @@ export function nodeKind(g: Goal): string {
  * in hand: what kind of node it is and who asks, small; its head; its lists; and last and quietest,
  * what they say.
  */
-export function goalCard(g: Goal, side: Node | null, lists: readonly Listed[]): HTMLElement {
+export function goalCard(g: Goal, side: Node | null, lists: readonly Listed[], note?: string | null): HTMLElement {
   const node = NODES[g];
   return el(
     "div",
@@ -400,6 +400,7 @@ export function goalCard(g: Goal, side: Node | null, lists: readonly Listed[]): 
     {},
     el("div", "k-label", { text: node ? `${nodeKind(g)} · from ${node.from}` : nodeKind(g) }),
     head(g, side),
+    note ? el("div", "k-d", { text: note }) : null,
     ...lists.map((l) => l.node),
     node ? el("div", "k-d", { text: node.say }) : null,
   );
