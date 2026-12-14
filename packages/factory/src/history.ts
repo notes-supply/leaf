@@ -192,6 +192,9 @@ function settingAt(y: Yard, i: number): Setting | null {
 /** A clock is put back by the Undo as a whole, once every other setting is (`restoreClocks`), never one setting at a time. */
 const clockLater = (): void => undefined;
 
+// An Arm keeps the origin of its load in first. Delivery clears it without changing a setting.
+const keptFirst = (y: Yard, i: number): number => (y.kind[i] === LEAPFROG ? 0 : (y.first[i] ?? 0));
+
 /**
  * The settings a command may change on a piece where it stands, each as the yard holds it on a tile
  * (`at`), as a kept piece has it (`of`), and set back as the command that changes it sets it (`to`):
@@ -208,9 +211,8 @@ const SETTINGS: readonly {
   { at: (y, i) => y.tint[i] ?? 0, of: (s) => s.kept.tint ?? 0, to: (y, i, v) => (y.tint[i] = v) },
   { at: (y, i) => y.set[i] ?? NONE, of: (s) => s.kept.recipe ?? NONE, to: (y, i, v) => (y.set[i] = v) },
   { at: (y, i) => y.shut[i] ?? 0, of: (s) => s.kept.shut ?? 0, to: shutTo },
-  // The Arm uses first for the item in flight, never a setting to undo.
   {
-    at: (y, i) => (y.kind[i] === LEAPFROG ? 0 : (y.first[i] ?? 0)),
+    at: keptFirst,
     of: (s) => (s.kept.first ?? -1) + 1,
     to: (y, i, v) => (y.first[i] = v),
   },
@@ -422,7 +424,7 @@ function sumOf(y: Yard, tiles: readonly number[]): number {
     mix(redwoodAt(y, i) ? ~i : i);
     if (own !== i) mix(0x40000 | (y.part[i] ?? 0));
     for (const part of ["kind", "dir", "grade", "tint", "shut", "first", "ins", "set", "free", "span"] as const)
-      mix(y[part][own] ?? 0);
+      mix(part === "first" ? keptFirst(y, own) : (y[part][own] ?? 0));
     mix(SHUTS[y.kind[own] ?? NONE] === 1 ? (y.holders.open[holderOf(y, own)] ?? 1) : -1);
   }
   return h >>> 0;

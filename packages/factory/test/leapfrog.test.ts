@@ -354,6 +354,8 @@ test("changing pickup or undoing it in flight applies only to the next load, eve
   expect(back.item[F.at(back, 38, 17)]).toBe(F.DEADFALL);
   expect(y.item[F.at(y, 38, 17)]).toBe(F.NONE);
   expect(y.item[F.at(y, 38, 14)]).toBe(F.DEADFALL);
+  must(back, { do: "undo", entry: "closer" });
+  expect(F.hopPickup(back, i)).toBe(3);
 });
 
 test("a longer pickup kept only by Redo survives a save and restores the rate", () => {

@@ -1746,7 +1746,7 @@
         --k-info-gap: var(--k-label-gap);
         padding-top: var(--k-label-gap);
         .k-info-block {
-          padding-block: var(--u);
+          padding-block: 0 var(--k-label-gap);
         }
       }
       /* A pair of equal rows. Keep both ends in sight with room for
@@ -1786,7 +1786,10 @@
       .k-info:has(.arm-reach) .k-info-aside:has(.paid-back) {
         display: none;
       }
+      /* A turn can leave a load waiting. Give the distances the same line
+         height as the warning so Rotate stays under the pointer. */
       .k-info:has(.arm-reach) .said {
+        font: var(--f-read);
         text-wrap: balance;
       }
       .k-info:has(.arm-reach) .k-info-note {
