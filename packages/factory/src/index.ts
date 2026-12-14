@@ -102,7 +102,6 @@ export {
   giveUpOutpost,
   giveUpRefusal,
   OUTPOST_FIRST,
-  OUTPOST_RISE,
   OUTPOST_TIERS,
   OUTPOST_FLAT,
   OUTPOST_ONWARD,

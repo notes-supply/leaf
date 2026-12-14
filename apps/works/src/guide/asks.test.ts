@@ -66,15 +66,15 @@ describe("the questions", () => {
         ?.answer(NOTHING_OPEN);
     world(true);
     try {
-      S.world = create({ land, seed: 3, tier: 5 });
+      S.world = create({ land, seed: 3, tier: 3 });
       expect(answer()).toBeUndefined();
-      S.world = create({ land, seed: 3, tier: 6 });
+      S.world = create({ land, seed: 3, tier: 4 });
       expect(answer()?.show).toEqual({ panel: "tier" });
-      expect(answer()?.lines[0]).toContain("Finish the tier 6 commission");
+      expect(answer()?.lines[0]).toContain("Finish the tier 4 commission");
       world(false);
       expect(answer()).toBeUndefined();
       world(true);
-      S.world = create({ land, seed: 3, tier: 7 });
+      S.world = create({ land, seed: 3, tier: 5 });
       expect(answer()?.show).toEqual({ outposts: true });
     } finally {
       world(false);
