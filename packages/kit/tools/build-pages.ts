@@ -1,5 +1,5 @@
-import { readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { linkSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { basename, join, resolve } from "node:path";
 
 import { GAME_OF, type Page, PAGES } from "@sequoia-leaf/core";
 import { builtAt } from "@sequoia-leaf/core/build/moment.ts";
@@ -10,11 +10,12 @@ const root = resolve(import.meta.dir, "..", "..", "..");
 const build = process.env["LEAF_PAGE_BUILD"] || undefined;
 if (build && !PAGE_BUILD_SHA.test(build)) throw new Error("LEAF_PAGE_BUILD must be a full Git commit SHA");
 
-export function guardTag(page: Page, version: string): string {
+export function guardTag(page: Page, version: string, workers: readonly string[] = []): string {
   // The shared guard.js may be newer than the page whose assets failed.
   const moment = page === "town" ? ` data-built-at="${builtAt()}"` : "";
   const stamp = build ? ` data-build="${build}"` : "";
-  return `<script src="../guard.js" data-guard data-page="${page}" data-version="${version.replace(/[^\w.-]/g, "")}"${stamp}${moment}></script>`;
+  const files = workers.length ? ` data-workers="${workers.join(" ")}"` : "";
+  return `<script src="../guard.js" data-guard data-page="${page}" data-version="${version.replace(/[^\w.-]/g, "")}"${stamp}${moment}${files}></script>`;
 }
 
 export function withGuard(html: string, tag: string): string {
@@ -28,26 +29,34 @@ export const workersOf = (app: string): string[] => [...new Bun.Glob("src/**/*.w
 /** With `PAGES_KEEP_NAMES=1`, minified but with the code's own names, so a profile of the page reads (`pair.ts --profile`). */
 const keepNames = process.env["PAGES_KEEP_NAMES"] === "1";
 
-export async function buildWorkers(app: string, out: string): Promise<void> {
+export async function buildWorkers(app: string, out: string): Promise<string[]> {
   const entrypoints = workersOf(app).map((w) => join(app, w));
-  if (entrypoints.length === 0) return;
+  if (entrypoints.length === 0) return [];
   const built = await Bun.build({
     entrypoints,
     outdir: out,
     target: "browser",
     format: "iife",
     minify: keepNames ? { whitespace: true, syntax: true, identifiers: false } : true,
-    naming: "[name].js",
+    naming: "[name]-[hash].[ext]",
   });
   if (!built.success) throw new AggregateError(built.logs, `The workers of ${app} did not build`);
+  const files = built.outputs.filter((f) => f.kind === "entry-point").map((f) => basename(f.path));
+  // Tabs from before workers were pinned still ask for the original names.
+  for (const file of files) {
+    const alias = join(out, file.replace(/-[a-z0-9]{8}\.js$/, ".js"));
+    rmSync(alias, { force: true });
+    linkSync(join(out, file), alias);
+  }
+  return files;
 }
 
 export async function buildPage(app: string, html: string, out: string, page: Page): Promise<void> {
   const minify = keepNames ? ["--minify-whitespace", "--minify-syntax"] : ["--minify"];
   run([process.execPath, "build", html, "--outdir", out, ...minify, "--splitting"], app);
   const built = join(out, html.replace(/^.*\//, ""));
-  writeFileSync(built, withGuard(readFileSync(built, "utf8"), guardTag(page, rulesVersions()[GAME_OF[page]])));
-  await buildWorkers(app, out);
+  const workers = await buildWorkers(app, out);
+  writeFileSync(built, withGuard(readFileSync(built, "utf8"), guardTag(page, rulesVersions()[GAME_OF[page]], workers)));
 }
 
 export async function buildGuard(out: string): Promise<void> {

@@ -94,7 +94,18 @@ import { rememberView } from "./view-choice.ts";
 import { worldBox } from "./view/camera.ts";
 import { painterBytes, watchPictures } from "./view/memory.ts";
 import { drawWords } from "./words.ts";
-import { gate, keepScreen, keepZoom, leadAt, onRefused, openYard, runYard, screen, zoomKept } from "./yard.ts";
+import {
+  gate,
+  keepScreen,
+  keepZoom,
+  leadAt,
+  onRefused,
+  openYard,
+  runYard,
+  screen,
+  waitingForLeaf,
+  zoomKept,
+} from "./yard.ts";
 
 /** What the page says where no Leaf answers: the yard is the guild's server's. */
 const NEEDS_LEAF = "The Works needs the guild's server.";
@@ -603,10 +614,11 @@ async function openDrawing(params: URLSearchParams, held: Scope) {
         });
       },
       (e: unknown) => {
-        report("error", `Works country did not open: ${String(e)}`);
+        if (e !== null) report("error", `Works country did not open: ${e instanceof Error ? e.message : "unknown"}`);
         country.on = false;
         camera(picture.canvas);
       },
+      waitingForLeaf,
     );
   // Not shown until its first picture: Firefox, showing a canvas, asks the card for its frame and waits for
   // whatever the card is doing, as the floor's link while the page opens (`YardFloor.open`).
