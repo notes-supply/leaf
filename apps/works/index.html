@@ -258,7 +258,8 @@
         right: var(--k-label-gap);
       }
       #track:has(.gl:not(.tight)) .go {
-        padding-right: calc(var(--u) * 19);
+        /* Leave the small square button and the usual row gap beside the title. */
+        width: calc(100% - var(--u) * 16 - var(--k-row-gap));
       }
       #track .gl:not(.tight) .gl-what {
         grid-template-columns: calc(var(--u) * 12) auto;
