@@ -757,7 +757,7 @@ const selectedStudy = (id: string) => `document.querySelector('.study-step[data-
 
 /** A path from a piece to its study, to a recipe and back, without changing the line by accident. */
 async function research(j: Journey): Promise<void> {
-  const view = 'document.querySelector(".study-view")';
+  const view = 'document.querySelector(".study-chart")';
   await j.input("key", "l");
   await j.until("the research tree", `${view} && !document.querySelector("#panel").getAnimations().length`);
   if (await j.read(`document.querySelector(".study-tier option[value='8'], [data-step=launchpad]") !== null`))
@@ -774,15 +774,22 @@ async function research(j: Journey): Promise<void> {
     "the path through the grower",
     `${selectedStudy("lattices")} && document.querySelector(".along[data-step=grower]")`,
   );
-  const from = Number(await j.read(view + ".scrollLeft"));
-  const { x, y } = await j.point(centre(view));
-  const pan = async () => {
-    await j.input("down", x, y);
-    const steps = process.env.SAY_FPS ? 100 : 4;
-    for (let i = 1; i <= steps; i++) await j.input("move", x - Math.round((120 * i) / steps), y);
-    await j.input("up", x - 120, y);
-  };
-  if (process.env.SAY_FPS) {
+  const node = selectedStudy("lattices");
+  const pitch = `(() => {
+    const a=${node}.getBoundingClientRect();
+    const b=document.querySelector('[data-step=grower]').getBoundingClientRect();
+    return Math.hypot(a.left-b.left,a.top-b.top);
+  })()`;
+  const anchor = await j.point(centre(node));
+  const size = Number(await j.read(pitch));
+  if (phone) await j.input("pinch", anchor.x, anchor.y, 64, 100);
+  else await j.input("wheel", anchor.x, anchor.y, -105);
+  await j.until("a closer look", `${pitch} > ${size} * 1.08`);
+  const after = await j.point(centre(node));
+  if (Math.hypot(anchor.x - after.x, anchor.y - after.y) > 3) throw new Error("Zoom left the study under the pointer");
+
+  async function measured(title: string, run: () => Promise<void>) {
+    if (!process.env.SAY_FPS) return run();
     const [stats] = await Promise.all([
       j.read(
         `new Promise(done => {
@@ -799,31 +806,39 @@ async function research(j: Journey): Promise<void> {
       })`,
         8000,
       ),
-      pan(),
+      run(),
     ]);
-    console.log("Research pan", stats);
-  } else await pan();
-  await j.until(
-    "panned without changing the selection",
-    `${view}.scrollLeft > ${from} + 20 && ${selectedStudy("lattices")}`,
-  );
-  await j.press("Centre on selection");
-  await j.until("the lattice in view", centre(selectedStudy("lattices")));
-  await j.press("Zoom out");
+    console.log("Research", title, stats);
+  }
+  const pos = node + ".getBoundingClientRect().left";
+  const from = Number(await j.read(pos));
+  const { x, y } = await j.point(centre(view));
+  await measured("pan", async () => {
+    await j.input("down", x, y);
+    const count = process.env.SAY_FPS ? 95 : 4;
+    for (let i = 1; i <= count; i++) await j.input("move", x - Math.round((104 * i) / count), y);
+    await j.input("up", x - 104, y);
+  });
+  await j.until("panned without changing the selection", `${node} && ${pos} < ${from}-80`);
+  await j.press("Fit the whole tree");
   await j.until("the road from the first lesson to the signal", `${centre(roadTier(0))} && ${centre(roadTier(7))}`);
-  if (await j.read(`${roadTier(8)} !== null || document.querySelector("[data-road-step=launchpad]") !== null`))
+  if (await j.read(`${roadTier(8)} !== null || document.querySelector("[data-step=launchpad]") !== null`))
     throw Error("The overview named a tier still to come");
+  if (process.env.SAY_FPS && !phone) {
+    await measured("zoom", async () => {
+      for (let i = 0; i < 80; i++) await j.input("wheel", x, y, i % 40 < 20 ? -54 : 54);
+    });
+    await j.press("Fit the whole tree");
+  }
   await j.press("The lesson", roadTier(0));
-  await j.until("the last lesson selected", 'document.querySelector(".study-detail[data-research=gears]")');
-  await j.press("Zoom in");
   await j.until(
     "the first four lessons",
     `${selectedStudy("gears")} && document.querySelector(".along[data-step=planks]")`,
   );
   await j.press("Zoom out");
+  await j.press("Zoom in");
   await j.press("Find my place");
   await j.until("the current tier", `${roadTier(7)}.getAttribute("aria-pressed") === "true"`);
-  await j.press("Zoom in");
   await j.press("The lattice", 'document.querySelector("[data-step=lattices]")');
   const lattice = F.item("lattice");
   const ingredient = F.RECIPE[lattice]?.from[0];
