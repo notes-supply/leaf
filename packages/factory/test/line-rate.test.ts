@@ -185,3 +185,50 @@ for (const piece of pieces) {
     });
   }
 }
+
+/** The line behind the fork has its own turn order. The two joiners
+ * beyond it can each use every place on their belts even when the
+ * first joiner loses a feed, so count each good at both sinks. */
+function forkRates(g: number, every: number): number[] {
+  const y = yard(28);
+  const clay = F.item("clay");
+  const ore = F.item("ore");
+  const source = crate(y, [7, row], 0, PLANK, 0);
+  run(y, [8, row], 0, 2, g);
+  crate(y, [10, row - 5], 1, clay, 2000);
+  run(y, [10, row - 4], 1, 4, g);
+  put(y, "joiner", [10, row], 0, g);
+  put(y, "belt", [11, row], 0, g);
+  put(y, "splitter", [12, row], 0, g);
+  must(y, { do: "way", x: 12, y: row, way: 0, open: false });
+  const sinks: number[] = [];
+  for (const sign of [-1, 1]) {
+    const dir = sign < 0 ? 3 : 1;
+    const side = sign < 0 ? 2 : 0;
+    put(y, "joiner", [12, row + sign], dir, g);
+    crate(y, [12 - 5 * sign, row + sign], side, sign < 0 ? TAR : ore, 2000);
+    run(y, [12 - 4 * sign, row + sign], side, 4, g);
+    run(y, [12, row + 2 * sign], dir, 7, g);
+    sinks.push(crate(y, [12, row + 9 * sign], dir, PLANK, 0, true));
+  }
+  const minute = () => {
+    for (let t = 0; t < F.MINUTE; t++) {
+      if (t % every === 0) fill(y, source, PLANK, 1);
+      F.step(y);
+    }
+    return [PLANK, clay, TAR, ore].map((n) =>
+      sinks.reduce((sum, i) => sum + F.held(y.holders, F.holderOf(y, i), n), 0),
+    );
+  };
+  minute();
+  const before = minute();
+  minute();
+  return minute().map((n, k) => (n - (before[k] ?? 0)) / 2);
+}
+
+test("the two outlets of a splitter cannot borrow turns from the joiner feeding it", () => {
+  const full = F.carried(4);
+  expect(forkRates(4, 6)).toEqual([100, full - 100, full / 2, full / 2]);
+  const half = F.carried(2) / 2;
+  expect(forkRates(2, 4)).toEqual([half, half, half, half]);
+});

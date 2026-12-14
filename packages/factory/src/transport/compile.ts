@@ -493,14 +493,15 @@ export function compileTransport(
  * ways and unconnected ports. */
 function queues(y: Yard, del: Delivery, nodeOf: Nodes, order: TileList, nodeCount: number, inputs: Inputs): Uint8Array {
   const flags = new Uint8Array(nodeCount);
+  const outlets: number[] = [];
   for (const i of order) {
     const node = nodeOf[i] ?? -1;
     if (node < 0) continue;
     const k = y.kind[i] ?? NONE;
     const far = SPANS[k] === 1 && (y.span[i] ?? 0) < 0;
-    let connected = 0,
-      contested = 0,
-      marked = 0;
+    const start = outlets.length;
+    let connected = 0;
+    let marked = 0;
     const ways = WAYS[k] ?? 0;
     for (let w = 0; w < Math.max(1, ways); w++) {
       const t = ways > 0 ? del.wayOut(y, i, w) : far ? farOut(y, i) : ahead(y, i);
@@ -508,14 +509,18 @@ function queues(y: Yard, del: Delivery, nodeOf: Nodes, order: TileList, nodeCoun
       connected++;
       const next = nodeOf[t] ?? -1;
       if (next < 0) continue;
-      if ((inputs.count[t] ?? 0) > 1) contested++;
+      if (ways > 1 && (inputs.count[t] ?? 0) > 1) outlets.push(next);
       marked |= (flags[next] ?? 0) & INDEPENDENT;
     }
-    if (contested > 1) marked |= INDEPENDENT;
+    if (outlets.length === start + 1) outlets.pop();
+    else if (outlets.length > start) marked |= INDEPENDENT;
     if (far) {
       const from = nodeOf[otherMouth(y, i)] ?? -1;
       if (from >= 0) flags[from] = marked;
-    } else if (connected <= 1 && del.takesTurns(y, i)) marked |= ONE_QUEUE;
+    } else if (connected <= 1 && del.takesTurns(y, i)) {
+      // Where inputs take turns, a new queue starts on its own clock.
+      marked = ONE_QUEUE;
+    }
     flags[node] = marked;
     // A feed running one tile from an outlet can arrive and pass on in the
     // same tick. Its first place must still be counted on the intake's clock.
@@ -529,5 +534,8 @@ function queues(y: Yard, del: Delivery, nodeOf: Nodes, order: TileList, nodeCoun
       }
     }
   }
+  // The competing outlets also own their intake slots. Mark those last
+  // so this boundary cannot spread into another supply line by visit order.
+  for (const node of outlets) flags[node] = (flags[node] ?? 0) | INDEPENDENT;
   return flags;
 }
