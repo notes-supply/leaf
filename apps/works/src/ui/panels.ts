@@ -59,7 +59,17 @@ import { feed, inYard, noticeBook } from "./notes.ts";
 import { inOrbit, orbit } from "./orbit.ts";
 import { $, button, iconButton, shows, wantWords, yardIcon } from "./parts.ts";
 import { researchHooks, researchScreen } from "./research.ts";
-import { given, gives as rewards, needsOf, type Next, nextUp, nextWords, researchOpen, tierOpen } from "./standing.ts";
+import {
+  given,
+  gives as rewards,
+  needsOf,
+  type Next,
+  nextUp,
+  nextWords,
+  orderLine,
+  researchOpen,
+  tierOpen,
+} from "./standing.ts";
 import { beginButton, tierHooks, tierScreen } from "./tier.ts";
 import { sheet, sheetIcon, sheetTitle } from "./views.ts";
 
@@ -171,7 +181,7 @@ export function ordersPrint(): {
       id: s.id,
       full: isFilled(s.want, s.filled),
       title: s.title,
-      line: s.line,
+      line: orderLine(s),
       pay: s.pay,
       want: wantsIn(s.want),
       counting: counting(s, w.tick),
