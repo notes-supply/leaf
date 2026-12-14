@@ -124,7 +124,17 @@ function barAlong(): DOMRect | null {
 function spot(): { x: number; y: number } {
   const u = unit();
   const bar = barUnder();
-  if (bar !== null) return { x: Math.round(bar.left + u * 6), y: Math.round(bar.top + u * 2) };
+  if (bar !== null) {
+    // When the Arm's card is on the left, its item buttons would sit behind
+    // Never mind. Give Fika and her whole answer the free end of the bar.
+    const card = cat.card;
+    const left = bar.left + u * 6;
+    const right = bar.right - u * (CAT_W + 6);
+    const width = 180 * u; // #catsay
+    const box = card?.matches(".pinned:not(.sheet):has(.arm-reach)") ? card.getBoundingClientRect() : null;
+    const across = box && box.left < left + width && box.right <= Math.min(right, window.innerWidth - width - 8);
+    return { x: Math.round(across ? right : left), y: Math.round(bar.top + u * 2) };
+  }
   return { x: Math.round(u * 6), y: Math.round(window.innerHeight - u * 6) };
 }
 

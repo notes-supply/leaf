@@ -39,6 +39,7 @@ import {
   held,
   highest,
   holderOf,
+  hopReach,
   HOUSE,
   isBare,
   isDir,
@@ -307,7 +308,7 @@ function farOutPrint(i: number, k: Kind): FarOutPrint | null {
 }
 
 /** Whether a kind takes a command that sets something on a piece (its rules' `set`): a sorter its thing, a splitter its ways. */
-const sets = (k: Kind, what: "sort" | "way"): boolean => RULES[k]?.set[what] !== undefined;
+const sets = (k: Kind, what: "sort" | "way" | "hop"): boolean => RULES[k]?.set[what] !== undefined;
 /** How many its card says the piece on a tile may hold, where it says (`KindPage.holdsUp`). */
 const holdsUp = (k: Kind, i: number): number | null => pageOf(k)?.holdsUp?.(S.world, i) ?? null;
 
@@ -331,8 +332,9 @@ function standingPrint(i: number, k: Kind): StandingPrint {
   const set = asItem(w.set[i] ?? NONE);
   // A piece of a grade the yard may build higher is raised where it stands, for what the rules ask.
   const raise = isGraded(k) && grade > 0 && grade < highest(w.open, k) ? priceAt(w, k, x, y, grade + 1) : null;
-  // A sorter is told one thing of what the yard can make, or has had at the depot.
-  const can = sets(k, "sort") ? new Set(makeable(w)) : null;
+  // A sorter or arm is told one thing the yard can make or has at the depot.
+  const arm = sets(k, "hop");
+  const can = arm || sets(k, "sort") ? new Set(makeable(w)) : null;
   const studying = STUDIES[k] === 1 ? (w.line[0] ?? null) : null;
   const goods = r >= 0 && h.goods[r] === 1;
   // The Studying row already names the project. Changing intake must not
@@ -367,6 +369,7 @@ function standingPrint(i: number, k: Kind): StandingPrint {
     ...madeNow(rate),
     numbers: saysNumbers(w) ? numbersOf(w, i) : [],
     set,
+    ...(arm ? { reach: hopReach(w, i) } : {}),
     sorts: can ? ALL_ITEMS.filter((t) => can.has(t) || (w.depot[t] ?? 0) > 0 || set === t) : [],
     straight: dirAt(w, i),
     branch: sortSide(w, i),

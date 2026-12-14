@@ -162,6 +162,28 @@ describe("Select's copy", () => {
   });
 });
 
+describe("Another Arm", () => {
+  test("takes its direction, reach and item to Leaf together and leaves a fresh tool at its defaults", async () => {
+    const y = yardAt(7);
+    const arm = kind("leapfrog");
+    const gear = item("gear");
+    build(y, arm, ...xy(-6, -5), 1, Infinity);
+    const fake = await opened(y, 10_000);
+    expect("refused" in doNow({ do: "hop", ...near(-6, -5), reach: 3, item: gear })).toBe(false);
+    expect(pickFrom(...xy(-6, -5))).toBe(true);
+    expect(place(...xy(-5, -5))).toBe(true);
+    setTool(null);
+    setTool(arm);
+    expect(place(...xy(-4, -5))).toBe(true);
+    const card = (x: number) => printOf(tileRef(at(y, ...xy(x, -5))));
+    expect(card(-5)).toMatchObject({ straight: 1, reach: 3, set: gear });
+    expect(card(-4)).toMatchObject({ reach: 1, set: null });
+    await until(() => fake.leaf.commands.length >= 3);
+    expect(sent(fake.leaf)).toEqual(["hop", "build", "build"]);
+    expect(encode(S.world)).toEqual(encode({ ...fake.leaf.yard, seed: null }));
+  });
+});
+
 describe("a piece's card's Move", () => {
   test("takes that piece alone in hand, and setting it down moves it, done alike on the page and on Leaf", async () => {
     const y = yardAt(3);

@@ -14,6 +14,7 @@ import {
   holderOf,
   type Land,
   layOver,
+  LEAPFROG,
   litAt,
   litOf,
   nextOf,
@@ -66,6 +67,8 @@ export interface Layout {
   /** Row-indexed tiles with standing pieces (`page.draw` & `drawnFrom`): `standRows[ty]..standRows[ty+1]` slice `standTiles`. */
   standTiles: Int32Array;
   standRows: Int32Array;
+  /** A long flight can be visible even when the arm is beyond the edge. */
+  longHops: boolean;
   /** Powered tiles whose kind emits lamps or fires (`page.lamps`). */
   litTiles: Int32Array;
   /** Row-indexed water tiles on the land (cached once per `Land`). */
@@ -360,6 +363,7 @@ function indexTiles(y: Yard) {
   const intoStop: number[] = [];
   let built = 0;
   let hasStudy = false;
+  let longHops = false;
   for (let ty = 0; ty < land.h; ty++) {
     beltRows[ty] = belts.length;
     standRows[ty] = stands.length;
@@ -370,6 +374,7 @@ function indexTiles(y: Yard) {
       if (k === NONE || FIXED[k] === 1) continue;
       built++;
       if (STUDIES[k] === 1) hasStudy = true;
+      if (k === LEAPFROG && y.ins[i]) longHops = true;
       const page = pageOf(k);
       const a = draws(k) ? armsAt(y, i) : 0;
       arms[i] = a;
@@ -391,6 +396,7 @@ function indexTiles(y: Yard) {
     beltRows,
     standTiles: Int32Array.from(stands),
     standRows,
+    longHops,
     litTiles: Int32Array.from(lits),
     intoDepot,
     intoStop,

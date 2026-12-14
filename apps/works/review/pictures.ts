@@ -18,7 +18,7 @@ type Size = readonly [number, number, number];
 type Page = "factory" | "clock" | "shares" | "tour" | "works";
 interface Scene {
   readonly page: Page;
-  readonly piece?: "boiler" | "sorter" | "launchpad";
+  readonly piece?: "boiler" | "sorter" | "launchpad" | "leapfrog";
   readonly stage?:
     "first" | "bench" | "small" | "depot" | "mid" | "input" | "hall" | "orders" | "study" | "free" | "holding";
   readonly open: (phone: boolean, site: number) => string;
@@ -72,7 +72,7 @@ const pieceScene = (kind: NonNullable<Scene["piece"]>): Scene => ({
       const {x,y} = works.where("${name === "pad-belt" ? "belt" : kind}")[0];
       works.zoom(8);
       works.zoom(-2);
-      works.look(x, y);
+      works.look(x + ${kind === "leapfrog" ? 2 : 0}, y);
     `,
   visible: canvas,
 });
@@ -184,6 +184,7 @@ const scenes: Record<string, Scene> = {
   "test-flights": pieceScene("launchpad"),
   "pad-belt": pieceScene("launchpad"),
   sorter: pieceScene("sorter"),
+  arm: pieceScene("leapfrog"),
   "outpost-tier": {
     page: "tour",
     stage: "free",
@@ -417,6 +418,15 @@ async function prepare(base: string, fixture: Scene["stage"] = "mid"): Promise<{
     for (let i = 0; i < F.FUEL; i++) F.put(yard.holders, h, F.item("coal"));
     F.stepTo(yard, 2);
   }
+  if (name === "arm") {
+    const at = near(-3, -3);
+    must(yard, { do: "build", kind: "leapfrog", ...at, dir: 0 });
+    for (const x of [-4, -2, -1, 0]) {
+      for (let z = -4; z <= -2; z++) must(yard, { do: "build", kind: "belt", ...near(x, z), dir: 1 });
+    }
+    must(yard, { do: "build", kind: "belt", ...near(1, -3), dir: 0 });
+    if (hasHopCard) must(yard, { do: "hop", ...at, reach: 3, item: "gear" });
+  }
   if (name === "sorter") {
     const at = near(-3, -2);
     must(yard, { do: "build", kind: "sorter", ...at, dir: 2 });
@@ -528,6 +538,7 @@ const press = (label: string): Step[] => [
 ];
 /** On main the Depot is as far as this player can go. The new build has the
  * door. Found once, then let the same room adapt as the screen changes size. */
+const hasHopCard = name === "arm" && (await Bun.file(join(tree, "apps/works/src/ui/arm.ts")).exists());
 const hasKites = name === "kites" && (await Bun.file(join(tree, "apps/works/src/country/flight.ts")).exists());
 const hasJobs = name === "keeper" && (await Bun.file(join(tree, "apps/works/src/country/keeper.ts")).exists());
 const hasHall = name === "headquarters" && (await Bun.file(join(tree, "apps/works/src/hq/headquarters.ts")).exists());
@@ -610,6 +621,7 @@ function steps(view: Scene, at: number, focus = ""): Step[] {
     name === "recipe" ||
     name === "room" ||
     view === landing ||
+    view.piece === "leapfrog" ||
     view.piece === "launchpad" ||
     view.stage === "small" ||
     (view.stage === "depot" && !hasHall) ||
@@ -618,7 +630,9 @@ function steps(view: Scene, at: number, focus = ""): Step[] {
     view.stage === "holding" ||
     (view.stage === "orders" && !rideToSaltby);
   return widths.flatMap(([w, h, r], i) => [
-    (name === "recipe" || view.piece === "launchpad") && w < 660 ? ["phone", w, h] : ["size", w, h, r],
+    (name === "recipe" || view.piece === "launchpad" || view.piece === "leapfrog") && w < 660
+      ? ["phone", w, h]
+      : ["size", w, h, r],
     until(`innerWidth === ${w} && innerHeight === ${h} && devicePixelRatio === ${r}`, "Wrong viewport"),
     until(
       `${ready} && [...document.querySelectorAll("${canvas}")].some(c=>c.width && c.style.visibility!=="hidden")`,

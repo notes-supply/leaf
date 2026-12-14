@@ -31,10 +31,13 @@ import {
   gradeOf,
   highest,
   holderOf,
+  hopReach,
   isGraded,
+  isItem,
   isKind,
   type Kind,
   kindAt,
+  LEAPFROG,
   LEFT,
   type Leg,
   legPiece,
@@ -47,6 +50,7 @@ import {
   placed,
   priceAt,
   priceOf,
+  reachForHop,
   refusal,
   refusals,
   removedByUndo,
@@ -137,6 +141,7 @@ export function usable(tool: Tool): boolean {
 export function setTool(tool: Tool): void {
   if (!usable(tool)) return;
   S.clock = null;
+  S.hop = null;
   // A Factory taken up with no design chosen for it: the member's designs are shown, to choose one.
   if (tool === BOX && S.design === null) return toolHooks.designs();
   if (tool !== BOX) S.design = null;
@@ -503,6 +508,10 @@ export function pickFrom(tx: number, ty: number): boolean {
   setTool(k);
   // Another stands at the clock of the piece it was picked from.
   S.clock = clockAt(S.world.holders, holderOf(S.world, i));
+  if (k === LEAPFROG) {
+    const item = S.world.set[i] ?? NONE;
+    S.hop = { reach: hopReach(S.world, i), item: isItem(item) ? item : null };
+  }
   yardSfx.pick();
   return true;
 }
@@ -886,6 +895,7 @@ function setDown(): boolean {
   const changes = g.at.some((p) => {
     const i = at(w, p.x, p.y);
     if (kindAt(w, p.x, p.y) !== p.kind) return false;
+    if (p.kind === LEAPFROG && (hopReach(w, i) !== reachForHop(p.ins) || (p.recipe ?? NONE) !== w.set[i])) return true;
     const turns = (turnable(w, p.x, p.y) && dirOf(i) !== p.dir) || sortsOtherwise(w, i, p) || farChanged(w, i, p);
     return turns || gradeOf(p.kind, p.grade) !== (w.grade[i] ?? 0) || carrying(w, i);
   });

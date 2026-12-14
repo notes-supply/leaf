@@ -1,4 +1,5 @@
 /** What the set of machines' pictures holds (`makeMachines`, in `machines.ts`). */
+import type { ArmArt } from "./arm.ts";
 import type { Sprite } from "./pal.ts";
 
 type Canvas = HTMLCanvasElement;
@@ -53,7 +54,7 @@ export interface Machines {
   inlet: Canvas[];
   /** crate[big ? 1 : 0][open ? 1 : 0]. */
   crate: Sprite[][];
-  leapfrog: Sprite[];
+  arm: ArmArt;
   depot: Sprite;
   /** The depot's brass flywheel, for when the plan is bought. */
   fly: Canvas[];

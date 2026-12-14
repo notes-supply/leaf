@@ -1,5 +1,5 @@
 /**
- * Clear this line, on the card of every belt, splitter, joiner, sorter, Leapfrog and tunnel (`cards.ts`): every
+ * Clear this line, on the card of every belt, splitter, joiner, sorter, Arm and tunnel (`cards.ts`): every
  * item riding on the line it is part of goes, as the rules work the line out (`clearline.ts` in the
  * rules), and nothing a machine holds. What is on the line is counted by the page's own copy of the
  * rules (`belt-line.ts`). The first press asks again with how many items, while the line is lit on
@@ -35,7 +35,7 @@ const pieces = (n: number): string => (n === 1 ? "1 piece" : `${whole(n)} pieces
 export const clearedSays = (l: Load): string => `Cleared ${items(l.items)} from ${pieces(l.carriers)}.`;
 
 const ABOUT =
-  "Empties the lit line, including Leapfrogs. Machines and crates keep what they hold. Cleared items are gone for good.";
+  "Empties the lit line, including Arms. Machines and crates keep what they hold. Cleared items are gone for good.";
 
 /** Clear this line for the piece on a tile, from what its line carries now; none for a piece that carries nothing across its tile. */
 export function clearLineAction(

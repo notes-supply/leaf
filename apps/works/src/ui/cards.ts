@@ -33,6 +33,7 @@ import {
   type Goal,
   GOALS,
   gradeSays,
+  type HopReach,
   isItem,
   isNode,
   type Item,
@@ -79,6 +80,7 @@ import type { Goods } from "../outposts/clearing-way.ts";
 import type { SeamAt } from "../seams.ts";
 import { SHARES_BUTTON } from "../shares/names.ts";
 import { yardSfx } from "../sound.ts";
+import { armPace } from "./arm.ts";
 import { clearLineAction } from "./clear-line.ts";
 import type { CratePrint } from "./crate.ts";
 import { type DesignHands, designsCard, type DesignsPrint } from "./designs.ts";
@@ -178,6 +180,8 @@ export interface StandingPrint extends SorterPrint, CratePrint {
   readonly x: number;
   readonly y: number;
   readonly machine: MachinePrint;
+  /** Tiles skipped by an Arm. Its item, like a sorter’s, is in set. */
+  readonly reach?: HopReach;
   readonly burning: Fuel | null;
   /** What its condition says, and whether it is trouble; the state, the thing it is full of and those it waits for. */
   readonly line: string | null;
@@ -668,7 +672,9 @@ function standingCard(art: Art, p: StandingPrint, hands: Hands): Description {
         look: raise.enough ? "sm" : "sm off",
         after: amount("coin", raise.cost),
         hint: `Raise to ${numeral(raise.to)}`,
-        about: gradeSays(k, raise.to, p.machine.span),
+        about: p.reach
+          ? `Moves ${armPace(raise.to, 1, p.reach)} at this reach. Draws ${powerText(drawnAt(k, raise.to) / POWER)} power at 100%.`
+          : gradeSays(k, raise.to, p.machine.span),
         on: () => hands.raise(x, y),
       });
     // What takes things in from every side and hands none on has no way to face (`KindPage.faces`); a tunnel's far mouth turns once wide mouths are unlocked (`farOut`).

@@ -495,7 +495,7 @@ export const COMMANDS: { readonly [D in Name]: Spec<D> } = {
         : null;
     },
     write: (a) => ({ ...spot(a), ...writeHop(a) }),
-    act: (y, a, _coins, no) => (setHop(y, a.x, a.y, a) ? done() : no("There is no Leapfrog there")),
+    act: (y, a, _coins, no) => (setHop(y, a.x, a.y, a) ? done() : no("There is no Arm there")),
   },
   tipOut: {
     refused: "nothing_to_tip_out",

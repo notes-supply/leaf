@@ -25,6 +25,7 @@ import {
   FIXED,
   GIVES,
   holderOf,
+  hopReach,
   isFilled,
   isItem,
   type Kind,
@@ -37,6 +38,7 @@ import {
   power as powerOf,
   REACH,
   REACHES,
+  reachForHop,
   STATES,
   tilesOf,
   TROUBLE,
@@ -108,6 +110,7 @@ import {
   type Group,
   handGrade,
   type Mark,
+  reachInHand,
   S,
   standsOn,
   tileNudge,
@@ -432,17 +435,18 @@ function wear(art: Art, page: KindPage, k: number, c: number, head: number): voi
 }
 
 /** The green pickup, a dotted hop and the gold landing, in tile centres. */
-function hopMarks(g: Painter, x: number, y: number, d: number): void {
+function hopMarks(g: Painter, x: number, y: number, d: number, reach: number): void {
+  const distance = TILE * (reach + 1);
   const dx = DX[d] ?? 0,
     dy = DY[d] ?? 0;
   corners(g, x - dx * TILE, y - dy * TILE, TILE, TILE, "#95de99", true);
-  for (let a = 10; a <= 22; a += 4) {
+  for (let a = 10; a <= distance - 10; a += 4) {
     const px = x + 7 + dx * a,
       py = y + 7 + dy * a;
     g.rect(px - 1, py - 1, 4, 4, "#361c22");
     g.rect(px, py, 2, 2, GOLD[2]);
   }
-  corners(g, x + dx * 32, y + dy * 32, TILE, TILE, GOLD[2], true);
+  corners(g, x + dx * distance, y + dy * distance, TILE, TILE, GOLD[2], true);
 }
 
 /** The lines between pylons (`wires.ts`). */
@@ -540,6 +544,9 @@ function inHand(f: Frame, grp: Group): void {
     f.held.end();
   }
   g.from(f.held, 0, 0, wide, high, box.x * TILE - ROOM.side - cx, box.y * TILE - ROOM.top - cy, 0.88);
+  const single = grp.at.length === 1 ? grp.at[0] : null;
+  if (single?.kind === LEAPFROG)
+    hopMarks(g, single.x * TILE - cx, single.y * TILE - cy, single.dir, reachForHop(single.ins));
   const bad = grp.why.some((r) => r !== null);
   corners(g, box.x * TILE - cx, box.y * TILE - cy, box.w * TILE, box.h * TILE, bad ? CORAL : GOLD[2], true);
 }
@@ -911,11 +918,15 @@ function listYard(f: Frame, trunks: () => void): void {
   const { art, now, W, H, cx, cy, w, L, tx0, ty0, tx1, ty1 } = f;
   const { land } = w;
   const lz = camY - cy;
-  for (let n = rowStart(L.standRows, ty0), end = rowEnd(L.standRows, ty1); n < end; n++) {
+  // An Arm beyond the usual 2-tile margin can swing a load into view.
+  const pad = L.longHops ? 3 : 0;
+  const end = rowEnd(L.standRows, Math.min(land.h - 1, ty1 + pad));
+  for (let n = rowStart(L.standRows, Math.max(0, ty0 - pad)); n < end; n++) {
     const i = L.standTiles[n] ?? 0;
     const tx = i % land.w;
-    if (tx < tx0 || tx > tx1) continue;
+    if (tx < tx0 - pad || tx > tx1 + pad) continue;
     const k = w.kind[i] ?? NONE;
+    if (pad && k !== LEAPFROG && (tx < tx0 || tx > tx1 || i < ty0 * land.w || i >= (ty1 + 1) * land.w)) continue;
     const x = tx * TILE - cx;
     const y = ((i - tx) / land.w) * TILE - cy;
     piece(art, w, i, k, dirAt(w, i), w.grade[i] ?? 0, w.span[i] ?? 0, isOpenAt(w, i, k), x, y, now, 0);
@@ -1081,7 +1092,7 @@ function marksLayer(f: Frame): void {
   }
   if (S.picked !== null && w.kind[S.picked] === LEAPFROG && tool === null) {
     const i = S.picked;
-    hopMarks(g, (i % land.w) * TILE - cx, Math.floor(i / land.w) * TILE - cy, (w.dir[i] ?? 0) & 3);
+    hopMarks(g, (i % land.w) * TILE - cx, Math.floor(i / land.w) * TILE - cy, (w.dir[i] ?? 0) & 3, hopReach(w, i));
   }
   if (marking.mark) marked(g, w, marking.mark, cx, cy);
   else if (S.corner) corners(g, S.corner.x * TILE - cx, S.corner.y * TILE - cy, TILE, TILE, GOLD[2], true);
@@ -1150,7 +1161,7 @@ function marksLayer(f: Frame): void {
         inletsOn(g, art, tool, S.dir, x, y, w.kind[i] === tool ? (w.ins[i] ?? 0) : 1);
       }
       const col = bad ? CORAL : GOLD[2];
-      if (tool === LEAPFROG) hopMarks(g, x, y, S.dir);
+      if (tool === LEAPFROG) hopMarks(g, x, y, S.dir, reachInHand());
       if (REACHES[tool] === 1) {
         const ring = ((REACH.pylon * w.open.reach) / 10_000) * TILE;
         pixelRing(g, x + 8, y + 8, ring, ring, col, 2);

@@ -6,6 +6,7 @@
 import { ALL_KINDS, type KindName, kindName, type Yard } from "@sequoia-leaf/factory";
 
 import { airworks } from "./airworks.ts";
+import { arm } from "./arm.ts";
 import { assembler } from "./assembler.ts";
 import { belt } from "./belt.ts";
 import { bench } from "./bench.ts";
@@ -25,7 +26,6 @@ import { house } from "./house.ts";
 import { joiner } from "./joiner.ts";
 import type { KindPage } from "./kind.ts";
 import { launchpad } from "./launchpad.ts";
-import { leapfrog } from "./leapfrog.ts";
 import { loading } from "./loading.ts";
 import { mill } from "./mill.ts";
 import { powerhouse } from "./powerhouse.ts";
@@ -75,7 +75,7 @@ export const PAGES: Readonly<Record<KindName, KindPage>> = {
   cartdock,
   unpacker,
   box,
-  leapfrog,
+  leapfrog: arm,
   reactor,
   generator,
 };
