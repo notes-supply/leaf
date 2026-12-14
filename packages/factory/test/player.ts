@@ -48,7 +48,12 @@ const PRINT_NAMES_GIVEN = [
 ];
 
 /** The towns a player told to name everything is told of: one no road reaches, two that roads do. */
-const TOWNS: F.Towns = { names: ["Guild Town", "Saltby", "Windhill"], ways: [null, 900, 2_400], orders: [] };
+const TOWNS: F.Towns = {
+  names: ["Guild Town", "Saltby", "Windhill"],
+  ways: [null, 900, 2_400],
+  orders: [],
+  builds: [[], [], [F.item("varnish")]],
+};
 
 /**
  * A seeded player who gives a yard commands off the wire, valid and not, with ticks between: every
@@ -433,7 +438,10 @@ export class Player {
             const docks = Array.from(y.kind.keys()).filter((i) => y.kind[i] === F.LOADING && (y.part[i] ?? 0) === 0);
             const i = this.r() < 0.85 ? this.pick(docks) : undefined;
             const dock = i === undefined ? at : { x: i % y.land.w, y: Math.floor(i / y.land.w) };
-            return { do: "send", town: this.int(TOWNS.names.length + 1), ...dock };
+            const town = this.int(TOWNS.names.length + 1);
+            return town === 2
+              ? { do: "dispatch", town, item: "varnish", order: null, price: 0, ...dock }
+              : { do: "send", town, ...dock };
           }
           const r = this.pick(home.routes);
           return {

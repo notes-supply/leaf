@@ -127,6 +127,7 @@ import {
   type Plot,
   TINTS,
 } from "./tables.ts";
+import { type Buyer, dispatch } from "./trade.ts";
 import { placeYard } from "./whole.ts";
 import type { Yard } from "./yard.ts";
 
@@ -212,6 +213,7 @@ interface Carries
   boardBack: { readonly back: number };
   /** Sends the loading dock on the tile to a town by cart (`routes.ts`, `sendToTown`): the town by its place in the world's towns. */
   send: At & { readonly town: number };
+  dispatch: At & Buyer & { readonly price: number };
   /**
    * Joins the loading dock on the tile to a cart dock in another of the player's yards by cart (`routes.ts`,
    * `joinYards`): that yard by its site (`to`, null the home) and the cart dock by its tile there (`drop`).
@@ -681,6 +683,22 @@ export const COMMANDS: { readonly [D in Name]: Spec<D> } = {
     read: (v, f) => (f.spot && whole(v.town, SITE_MOST) ? { do: "send", town: v.town, ...f.spot } : null),
     write: (a) => ({ town: a.town, ...spot(a) }),
     act: (y, a, _coins, no) => doneUnless(sendToTown(y.home ?? y, y.site, at(y, a.x, a.y), a.town), no),
+  },
+  dispatch: {
+    refused: "cannot_send",
+    read: (v, f) =>
+      f.spot &&
+      f.item != null &&
+      f.price !== null &&
+      whole(v.town, SITE_MOST) &&
+      (v.order === null || whole(v.order, 1e9))
+        ? { do: "dispatch", ...f.spot, town: v.town, order: v.order, item: f.item, price: f.price }
+        : null,
+    write: (a) => ({ ...spot(a), town: a.town, order: a.order, item: itemName(a.item), price: a.price }),
+    act: (y, a, coins, no) => {
+      const did = dispatch(y, a, coins);
+      return did.ok ? done(priced(y, did.cost, REASON.build, REASON.remove)) : no(did.why);
+    },
   },
   join: {
     refused: "cannot_join",
