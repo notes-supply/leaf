@@ -681,8 +681,9 @@ async function takeGate(j: Journey, end: { x: number; y: number }): Promise<void
     throw Error(
       `Build here must be reachable within 1 second of Take and stay reachable (observed for ${Math.round(ms)} ms)`,
     );
+  // Build here is already live. Pressing it cancels the flight to the gate and
+  // frames the chosen yard, so check that view after the press.
   console.log(`Build here reachable ${Math.round(ms)} ms after Take`);
-  await j.until("gate in view", `${scale}>=16`);
 }
 
 async function switchYard(j: Journey, label: "Build here" | "Build at home"): Promise<void> {
@@ -691,15 +692,14 @@ async function switchYard(j: Journey, label: "Build here" | "Build at home"): Pr
   const to = await j.point(centre(button(label, dock)));
   if (!phone) await j.input("hoverAt", `({x:${to.x},y:${to.y}})`);
   await j.press(label, button(label, dock));
-  await j.until("yard changed", `${box}.x !== ${old.x} || ${box}.y !== ${old.y}`);
-  const visible = `(({x,y,w,h})=>{
+  await j.until(
+    `${label} framed the new yard`,
+    `(({x,y,w,h})=>{
+    if ((x === ${old.x} && y === ${old.y}) || ${scale} < 16) return false;
     const a=win.worksScreenAt(x,y), b=win.worksScreenAt(x+w,y+h);
     return Math.min(innerWidth,b.x)-Math.max(0,a.x)>32 && Math.min(innerHeight,b.y)-Math.max(0,a.y)>32;
-  })(${box})`;
-  await Bun.sleep(2200);
-  const at = await j.point(`(({x,y,w,h})=>win.worksScreenAt(x+w/2,y+h/2))(${box})`);
-  console.log(label, at, await j.read(scale));
-  if (!(await j.read(visible))) j.fail(`${label} changed the yard but left it at ${at.x},${at.y} outside the view`);
+  })(${box})`,
+  );
 }
 
 /** A second tap in the same place must never press a yard tool or a book. */
