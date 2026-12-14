@@ -35,6 +35,7 @@ export const storedCopy = (stored: Stored, held: Held, at: number): Copy => ({
 });
 
 export interface Job {
+  readonly opened?: Effect.Effect<void>;
   action?: string;
   ticks?: () => { asked: number; done: number };
   readonly kind: Kind;

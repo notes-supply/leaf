@@ -34,6 +34,7 @@ import {
   type Attempt,
   type Bodies,
   ctxOf,
+  GAMES,
   type Given,
   type Held,
   type Opened,
@@ -65,6 +66,8 @@ const ALLOWANCES_KEPT = 1000;
 const DIFFERENCES = { rate: 1 / 60, burst: 1 } as const;
 export { SLICE_NS } from "./budget.ts";
 const TRIES = 3;
+// Recent pages first. A release mustn't turn into a sweep of away yards.
+const RESUME_MOST = 6;
 export const HELD_TEXT_BYTES = 4 * 1024 * 1024;
 
 type Work<A> = (job: Job) => Effect.Effect<(() => A) | Effect.Effect<A>, Lost>;
@@ -209,6 +212,9 @@ export class Play extends Context.Service<
       told?: boolean,
     ) => Effect.Effect<Visiting | Behind>;
     readonly tend: (games: readonly Played[]) => Effect.Effect<Effect.Effect<void>>;
+    readonly handOver: Effect.Effect<void>;
+    readonly resume: Effect.Effect<void>;
+    readonly beforePictures: (player: PlayerId) => Effect.Effect<void>;
     /**
      * Runs `effect` in the player's lane for the game, after every job before it there and before any after: a change
      * to what the state stands on (a home given up) that a placing must not cross.
@@ -292,6 +298,7 @@ export class Play extends Context.Service<
       // The states kept live (`KeptLive`), at most `most`: when a page last asked for each, and its copy while no lane has it. One
       // without a copy (none loaded yet, or its last job lost it) is not kept until a job loads it; one past `most` is never kept.
       const liveCopies = new Map<string, Kept>();
+      let closing = false;
       const takeKept = (key: string): Copy | undefined => {
         const live = liveCopies.get(key);
         const copy = live?.copy;
@@ -318,6 +325,9 @@ export class Play extends Context.Service<
           const { lane, at } = job;
           const { player, played } = lane;
           const seen = yield* inSqlite(job, store.storedAt(player, played.id));
+          // Only a handover asks for a cold keep. Leave an overdue yard
+          // to the normal catch-up path, even if the restart took a while.
+          if (job.kind === "keep" && !Option.exists(seen, (s) => s.dueAt !== null && s.dueAt > at)) return undefined;
           const storedAt = yield* afterAway(job, seen);
           if (Option.isSome(storedAt) && lane.copy?.rev === storedAt.value.rev) {
             lane.copy.held.stored(storedAt.value.postcard);
@@ -347,9 +357,10 @@ export class Play extends Context.Service<
             ? yield* inTurns(played.reading(text, postcard, bodies), "load", job)
             : coded(job, () => played.read(text, postcard, bodies));
           const rest =
-            held === null
+            job.kind !== "keep" &&
+            (held === null
               ? yield* unread(played, player, rev, text, bodies)
-              : dueAt !== null && rests(held, player, guest);
+              : dueAt !== null && rests(held, player, guest));
           if (dueAt !== null && rest) yield* inSqlite(job, store.rest(player, played.id, rev, held !== null));
           return held && (lane.copy = storedCopy(found.value, held, at));
         });
@@ -568,6 +579,7 @@ export class Play extends Context.Service<
               Effect.exit,
             );
           const job: Job = {
+            ...(kind === "open" && { opened: Effect.asVoid(Effect.exit(Deferred.await(done))) }),
             request,
             kind,
             lane,
@@ -642,6 +654,48 @@ export class Play extends Context.Service<
           return () => {};
         });
 
+      const handOver = Effect.gen(function* () {
+        if (!keptLive) return;
+        closing = true;
+        const at = now();
+        const watched = [...liveCopies.values()]
+          .filter((live) => live.played === GAMES.works)
+          .map(({ player: playerId, asked: last }) => {
+            const room = GAMES.works.room(playerId);
+            return { playerId, askedAt: room && watchers.heard(room) ? at : last };
+          })
+          .filter(({ askedAt }) => at - askedAt <= keptLive.watchedMs)
+          .toSorted((a, b) => b.askedAt - a.askedAt)
+          .slice(0, RESUME_MOST);
+        yield* store.handOver(watched);
+        // Write only completed keeps, one ordinary revision-checked settlement
+        // at a time. A keep in progress can finish. Never queue behind a
+        // player or a worker, or run another tick just for the handover.
+        for (const { playerId } of watched) {
+          const key = keyOf(playerId, GAMES.works);
+          const lane = lanes.get(key);
+          if (lane ? lane.jobs.some((j) => j.kind !== "keep") : !liveCopies.get(key)?.copy?.unsaved) continue;
+          yield* ask("tend", playerId, GAMES.works, () => Effect.succeed(() => {}));
+        }
+      });
+
+      const resume = Effect.gen(function* () {
+        if (!keptLive) return;
+        const watched = yield* store.resume;
+        for (const { playerId, askedAt } of watched.toSorted((a, b) => b.askedAt - a.askedAt)) {
+          if (closing || liveCopies.size >= keptLive.most) break;
+          const key = keyOf(playerId, GAMES.works);
+          if (now() - askedAt > keptLive.watchedMs || liveCopies.has(key) || lanes.has(key)) continue;
+          // A page arriving mid-read joins the same lane and checks the revision
+          // again. Keep its newer timestamp. A skipped read takes no live slot.
+          yield* ask("keep", playerId, GAMES.works, (job) =>
+            Effect.map(brought(job, null), (got) => () => {
+              if (got && !liveCopies.has(key)) asked(key, playerId, GAMES.works, askedAt);
+            }),
+          );
+        }
+      });
+
       // Every `everyMs`: a state no page asked for in `watchedMs`, with nobody in its room, is let go to the cache (and the sweep);
       // then each kept state with a copy and nothing in its lane is run on to now, one after another, those not reached last time
       // first, then the nearest asked, until `msASecond` is spent. A keep that fails is the next tend's to log.
@@ -651,6 +705,7 @@ export class Play extends Context.Service<
             let unreached = new Set<string>();
             for (;;) {
               yield* Effect.sleep(keptLive.everyMs);
+              if (closing) return;
               const at = clock.currentTimeMillisUnsafe();
               for (const [key, live] of liveCopies) {
                 const room = live.played.room(live.player);
@@ -665,6 +720,7 @@ export class Play extends Context.Service<
               const began = nanos();
               unreached = new Set();
               for (const [n, key] of order.entries()) {
+                if (closing) return;
                 if (Number(nanos() - began) / 1e6 >= keptLive.msASecond) {
                   unreached = new Set(order.slice(n));
                   break;
@@ -816,6 +872,15 @@ export class Play extends Context.Service<
           ),
         );
       return Play.of({
+        handOver,
+        resume,
+        // A page asks for its own yard and its neighbours together. Give
+        // its open first use of the codec, but never queue the map behind
+        // a long catch-up or make one player's pictures wait on another.
+        beforePictures: (player) => {
+          const pending = lanes.get(keyOf(player, GAMES.works))?.jobs.find((j) => j.opened && !j.gone);
+          return pending?.opened ? Effect.asVoid(Effect.timeoutOption(pending.opened, 250)) : Effect.void;
+        },
         open: opening,
         read: (playing, played, differs) => reading(keyOf(playing.playerId, played), opening(playing, played, differs)),
         send: (playing, played, commands, on) =>
