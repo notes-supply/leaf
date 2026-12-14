@@ -1,0 +1,9 @@
+{
+  "id": "works-double-tap-guard",
+  "at": "2026-12-14T17:01Z",
+  "title": "the works stopped double tapping for you",
+  "lines": [
+    "a quick second press on the same spot in the Works can no longer hit a different button that moved there.",
+    "questions on a button now stay dim for half a second before you can answer. no more accidental yes."
+  ]
+}

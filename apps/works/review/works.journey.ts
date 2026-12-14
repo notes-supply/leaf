@@ -2199,7 +2199,10 @@ async function keel(j: Journey): Promise<void> {
   await j.picture("keel-price");
   await j.press("Cancel", button("Cancel", ".orbit-plan button"));
   await j.press("Fund Keel");
-  await j.press("Pay for the Keel", 'document.querySelector(".orbit-confirm button")');
+  const pay = 'document.querySelector(".orbit-confirm button")';
+  await j.point(centre(pay));
+  await j.until("the quoted price lights up", `${pay}?.getAttribute("aria-disabled") === null`);
+  await j.press("Pay for the Keel", pay);
   await j.until("the Keel is funded", `${panel}?.innerText.includes("Funded")`);
   await j.picture("keel-funded");
   await close();

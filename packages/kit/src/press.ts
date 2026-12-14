@@ -2,7 +2,7 @@ import type { Scope } from "./scope.ts";
 
 export const LONG_PRESS = 450;
 // In pixels.
-const STILL = 9;
+export const STILL = 9;
 
 type Press =
   | { readonly at: "idle" }
@@ -17,7 +17,7 @@ export interface Click {
   readonly pointerId?: number;
 }
 
-const madeBy = (click: Click, pointer: number): boolean =>
+export const madeBy = (click: Click, pointer: number): boolean =>
   click.detail > 0 && (click.pointerId === undefined || click.pointerId === pointer);
 
 export type Pressable = EventTarget & {

@@ -15,6 +15,7 @@ import {
   type Ref,
   SAID,
   saidOf,
+  showQuestion,
   thingOf,
 } from "./face.ts";
 import { followSize, placeFloating, placeSheet, putAt, sameBox, spotOf } from "./floating.ts";
@@ -543,7 +544,12 @@ const hands: Hands = {
   link: (target, ref, opts) => link(target, ref, opts),
   follow: (ref, from) => deck.follow(ref, spotOf(from)),
   act(a, b) {
-    if (!deck.confirms(a, refresh)) return;
+    const redraw = () => {
+      unpeek(b);
+      if (b.isConnected) showQuestion(b, a, deck.shown() ?? "");
+      else refresh(); // A live count or price replaced the card while it was waiting.
+    };
+    if (!deck.confirms(a, redraw)) return;
     a.on(b);
     if (a.ask !== undefined) deck.refresh();
   },

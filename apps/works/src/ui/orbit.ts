@@ -152,6 +152,7 @@ function fund(parent: HTMLElement, s: Stage, life: Scope, refresh: () => void): 
     if (asking(spend)) unask();
     else pressedTwice(life, spend, redraw);
   });
+  ask.dataset.toggle = spend.on;
   const pay = button("asking", [], () => {
     if (!asking(spend) || !pressedTwice(life, spend, redraw)) return;
     const did = doNow({ do: "fundStage", stage: s.key, price: spend.price });
