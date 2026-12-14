@@ -381,11 +381,11 @@ describe("the tier's screen", () => {
     expect(named(p.projects.map((g) => g.goal))).toEqual([
       "stew",
       "chain",
-      "drawing",
       "wax",
       "rakes",
       "windows",
       "shells",
+      "drawing",
     ]);
     // A drawing board waits on the surveyor's chain, which may be taken: the rest may be taken as they are.
     for (const g of p.projects) {

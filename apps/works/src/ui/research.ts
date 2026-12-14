@@ -26,7 +26,7 @@ import {
   TROUBLE,
 } from "@sequoia-leaf/factory";
 import { describe } from "@sequoia-leaf/kit/card.ts";
-import { el, icon } from "@sequoia-leaf/kit/dom.ts";
+import { el } from "@sequoia-leaf/kit/dom.ts";
 import { perMinute } from "@sequoia-leaf/kit/say.ts";
 import type { Scope } from "@sequoia-leaf/kit/scope.ts";
 
@@ -36,6 +36,7 @@ import { inFrames, placeOf } from "../steps.ts";
 import { doNow } from "../yard.ts";
 import { foldedHead, foldedList } from "./folds.ts";
 import {
+  goalIndex,
   head,
   type Listed,
   lockChip,
@@ -210,29 +211,6 @@ function heightsOf(body: HTMLElement, kept: ReadonlyMap<Goal, Kept>): { cards: M
 const usual = (cards: ReadonlyMap<Goal, number>): number =>
   cards.size === 0 ? 0 : [...cards.values()].reduce((a, b) => a + b, 0) / cards.size;
 
-/** The book counts the same choices. A name brings its card to the top without starting it. */
-function studyIndex(ready: readonly Open[], show: (goal: Goal) => void): HTMLElement {
-  const title = (o: Open): string => GOALS[o.goal]?.title ?? "";
-  const pick = el(
-    "select",
-    "k-select",
-    {
-      "aria-label": "Find research ready to study",
-      // Type a name with the game's own keys, without moving the yard.
-      onkeydown: (e) => e.stopPropagation(),
-      onchange: () => {
-        const choice = ready.find((o) => GOALS[o.goal]?.id === pick.value);
-        if (choice) show(choice.goal);
-      },
-    },
-    el("option", "", { value: "", text: `Ready to study (${ready.length})`, disabled: true, selected: true }),
-    ...ready
-      .toSorted((a, b) => title(a).localeCompare(title(b)))
-      .map((o) => el("option", "", { value: GOALS[o.goal]?.id, text: title(o) })),
-  );
-  return el("div", "k-select-box study-index", {}, pick, icon("down"));
-}
-
 /** A card of research that may be studied, and what it was made for (`Open`, as one string): kept while that is the same. */
 interface Kept {
   readonly key: string;
@@ -340,14 +318,7 @@ export function researchScreen(body: HTMLElement, life: Scope): () => void {
       // choice made while the cards are still being drawn works just the same.
       const slots = new Map(ready.map((o) => [o.goal, el("div", "study-slot", {}, card(o))]));
       const rest = el("div", "study-slot", {}, ...slots.values());
-      const index = studyIndex(ready, (g) => {
-        const picked = slots.get(g);
-        if (!picked) return;
-        rest.replaceChildren(...slots.values());
-        index.after(picked);
-        body.scrollTop = 0;
-      });
-      kids.unshift(index);
+      kids.unshift(goalIndex(body, "research", slots));
       kids.push(rest);
     } else if (ready[0]) kids.push(el("div", "k-label", { text: "Ready to study" }), card(ready[0]));
     else if (!p.left) kids.push(el("div", "k-card", { text: "Everything here is known." }));
