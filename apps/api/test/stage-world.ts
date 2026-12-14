@@ -72,6 +72,11 @@ export const stageWorld = (who: { readonly id: PlayerId; readonly name: string }
           INSERT INTO works_land_refunds (player_id, coins, at) VALUES (${player}, ${op.refund}, ${now})
           ON CONFLICT (player_id) DO UPDATE SET coins = excluded.coins, told_at = NULL
         `;
+      if (typeof op.outpostRefund === "number")
+        yield* sql`
+          INSERT INTO works_outpost_refunds (player_id, coins, at) VALUES (${player}, ${op.outpostRefund}, ${now})
+          ON CONFLICT (player_id) DO UPDATE SET coins = excluded.coins, told_at = NULL
+        `;
       // Sold to a town's building, as a keep counts it (`world/orders.ts`).
       const built = op.built;
       if (isRecord(built) && typeof built.town === "number" && isRecord(built.sold)) {

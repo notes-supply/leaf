@@ -262,6 +262,7 @@ const scenes: Record<string, Scene> = {
     visible: ".c-dock, .here-card",
   },
   outpost: { page: "works", stage: "holding", open: (_, site) => `worksSeeSite(${site})`, visible: ".c-dock" },
+  "outpost-refund": { page: "works", stage: "free", open: (_, site) => `worksSeeSite(${site})`, visible: ".c-dock" },
   research,
   projects: {
     page: "tour",
@@ -441,6 +442,10 @@ async function prepare(base: string, fixture: Scene["stage"] = "mid"): Promise<{
   if (fixture === "input" || name === "send-to") await stage(base, "town", [{ coins: 10_000 }]);
   if (gates) {
     await stage(base, "town", [{ coins: 1_000_000 }]);
+    if (name === "outpost-refund") {
+      await stage(base, "world", [{ outpostRefund: 35_000 }]);
+      return { at: home.id };
+    }
     const target = freeGates(world, new Set(), home)[0];
     if (!target) throw new Error("No free gate");
     if (fixture === "holding") {

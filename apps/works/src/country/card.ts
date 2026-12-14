@@ -30,7 +30,7 @@ export interface Claims {
   readonly returned: readonly { readonly piece: string; readonly count: number }[];
   /** A founder's gift their page has yet to say: the Coins it paid; none (or null) for none. */
   readonly gift?: { readonly coins: number } | null;
-  /** Refunds their page has yet to say: the Coins they paid, `flat` where land stopping its rise paid some, `felled` where felling's did, `clerk` where the order clerk's did; none (or null) for none. */
+  /** Refunds their page has yet to say, with the reasons that contributed to the total. */
   readonly refund?: ({ readonly coins: number } & RefundReasons) | null;
 }
 /** A town's board as Leaf tells it (`GET /v1/game/world/towns`): its open order, its next, how many have filled, what you were paid. */

@@ -1,7 +1,7 @@
 /**
  * A yard for trying outposts on the country's preview (`apps/api/test/stage-works.ts`, the stage
- * `{ yard: "outposts" }`): tier 7 by the rules, tier 6's commission done, so that the first outpost
- * may be taken; Coins for two outposts, a few carts and the cheapest plot of an outpost's; a home that
+ * `{ yard: "outposts" }`): tier 7 by the rules, all three outpost commissions done;
+ * Coins for two outposts, a few carts and the cheapest plot of an outpost's; a home that
  * digs little star crystal (Skyfall Edge, the guild land's cheapest crystal, 4 tiles, bought with the
  * plots that join it to the yard, as a home of tier 7 holds its first ring and some of its second); and the goods for
  * one outpost clearing in open crates, handing onto a belt that ends one tile short of where a loading
@@ -19,7 +19,7 @@ import * as F from "../src/index.ts";
 import { near } from "./near.ts";
 import { bought, must } from "./yards.ts";
 
-/** Coins it keeps for outposts and carts: two outposts (50,000 and 150,000), four more carts, and an outpost's cheapest plot (90,000 at the most of nine in ten). */
+/** Coins it keeps for outposts and carts: two outposts (15,000 and 50,000), four more carts, and an outpost's cheapest plot (90,000 at the most of nine in ten). */
 export const STAGED_COINS = 300_000;
 /** The goods in its crates, by name: each crate holds a tier 7 crate's most (1,024). */
 export const STAGED_GOODS: readonly (readonly [F.ItemName, number])[] = [
