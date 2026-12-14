@@ -42,6 +42,7 @@ import { keepText, keptText } from "@sequoia-leaf/kit/keep.ts";
 import { sheetScreen, sheetsWhere } from "@sequoia-leaf/kit/measure.ts";
 import { loadPart } from "@sequoia-leaf/kit/part.ts";
 import { GAP, sheetMinimum } from "@sequoia-leaf/kit/place.ts";
+import { coinsText } from "@sequoia-leaf/kit/say.ts";
 import { scope } from "@sequoia-leaf/kit/scope.ts";
 import { sfx } from "@sequoia-leaf/kit/sound.ts";
 
@@ -56,7 +57,7 @@ import { activeYard } from "../outposts/active.ts";
 import { giveUpHere } from "../outposts/give-up.ts";
 import { buyLand, clearLand, lineUpLand, takeInHand } from "../plots.ts";
 import { lineWith, lineWithout } from "../queue.ts";
-import { buyCartHere, changeDock, dockSays, dockView } from "../sends/docks.ts";
+import { buyCartHere, changeDock, chooseCarts, dockSays, dockView } from "../sends/docks.ts";
 import { sendFrom } from "../sends/offering.ts";
 import { yardSfx } from "../sound.ts";
 import { gradeInHand, pickupInHand, reachInHand, S, toolHooks, toPage } from "../state.ts";
@@ -77,7 +78,7 @@ import {
 } from "../tools.ts";
 import { fellAt } from "../trees.ts";
 import { mouthAt } from "../tunnel.ts";
-import { doNow, waitingForLeaf } from "../yard.ts";
+import { coins, doNow, waitingForLeaf } from "../yard.ts";
 import { cardOf, type Face, type Hands, rowFace, STATUS } from "./cards.ts";
 import { clockBusy, clockNode, feedClock, keepClock } from "./clocks.ts";
 import { coverVersion, yardCardBoxes } from "./covers.ts";
@@ -223,7 +224,18 @@ const HANDS: Hands = {
     else said(why);
   },
   changeDock: (route) => changeDock(route, said),
-  cart: (route, price) => buyCartHere(route, price, said),
+  chooseCarts: (route, count) => {
+    chooseCarts(route, count);
+    sfx.tap();
+    refreshCard();
+  },
+  cart: (route, count, price) => buyCartHere(route, count, price, said),
+  cartShort: (price) => {
+    const short = price - coins();
+    if (short <= 0) return refreshCard();
+    yardSfx.no();
+    toolHooks.said(`You need ${coinsText(short)} more.`);
+  },
   // The rules say why a piece of research cannot go in the line, on the line over the dock.
   study: (g, into) => {
     const did = doNow({ do: into ? "study" : "unstudy", research: g });
@@ -629,6 +641,7 @@ export function followCards(pan: Pan, scale: Scale): void {
     keepStatusRoom();
     const now = S.picked;
     if (now === was) return;
+    S.cartOrder = null;
     was = now;
     if (now < 0) returnView?.();
     returnView = undefined;

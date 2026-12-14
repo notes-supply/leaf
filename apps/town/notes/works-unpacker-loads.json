@@ -1,0 +1,9 @@
+{
+  "id": "works-unpacker-loads",
+  "at": "2026-12-14T20:55Z",
+  "title": "the last 2 in a load",
+  "lines": [
+    "the Unpacker used to pause after the last 2 items in a load of 30. it starts the next load straight away now.",
+    "on a grade IX belt that’s 2,400 items a minute, up from 2,250."
+  ]
+}

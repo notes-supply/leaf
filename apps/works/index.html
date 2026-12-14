@@ -922,6 +922,10 @@
         display: inline-block;
         max-width: 100%;
       }
+      /* Keep the last name and its full stop together when a good's use wraps. */
+      .k-info[data-kit-card^="item:"] .k-info-glance {
+        text-wrap: balance;
+      }
       /* Leave the first use visible when Back came from a short sheet. */
       .k-info.sheet:has(.k-info-glance) .k-info-head .k-name {
         font: var(--f-name);
@@ -1020,6 +1024,46 @@
       .flow .fl-upto {
         color: var(--k-dim);
         white-space: nowrap;
+      }
+      .cart-order {
+        flex: 1 1 100%;
+        min-width: 0;
+        display: grid;
+        gap: var(--k-label-gap);
+      }
+      .cart-count {
+        display: grid;
+        grid-template-columns: repeat(2, 1fr) 0.85fr repeat(2, 1fr) 1.25fr;
+        gap: var(--k-label-gap);
+        align-items: center;
+        text-align: center;
+        .k-btn.sm {
+          min-width: 0;
+          min-height: 44px;
+          padding-inline: 0;
+        }
+      }
+      .cart-times {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: var(--k-label-gap);
+        white-space: nowrap;
+      }
+      .k-info.sheet:has(.cart-order) {
+        --k-info-gap: var(--k-label-gap);
+        padding-block: var(--k-row-gap);
+        .k-info-acts > .cart-buy {
+          /* A two-digit order and a six-digit price share the line. Keep the total in bold. */
+          padding-inline: 0;
+          font-weight: 400;
+          .k-asks > span {
+            gap: var(--k-label-gap);
+          }
+          .k-cur {
+            gap: var(--k-label-gap);
+          }
+        }
       }
       /* Remove already shows a full refund. Keep that row of the sheet for what the piece holds. */
       .k-info.sheet:has(.k-info-setting, .crate-size) .k-info-aside:has(.paid-back) {
