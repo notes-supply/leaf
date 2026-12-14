@@ -195,6 +195,8 @@ const scenes: Record<string, Scene> = {
     open: () => "works.sendTo()",
     visible: ".send-card, .c-towns, .c-status, .here-card",
   },
+  // Catch a group crossing behind the redwood and a nap on the bench at its foot.
+  townsfolk: { page: "tour", stage: "orders", open: () => "works.hold(true, 0, 359.25)", visible: canvas },
   "send-to": {
     page: "tour",
     stage: "orders",
@@ -371,6 +373,13 @@ async function prepare(base: string, fixture: Scene["stage"] = "mid"): Promise<{
     }
     return { at: target.id };
   }
+  if (name === "townsfolk") {
+    const redwood = world.stands.find((s) => s.kind === "redwood");
+    const capital = world.towns.findIndex((t) => t.kind === "capital");
+    if (!redwood || capital < 0) throw new Error("No redwood in the capital");
+    await stage(base, "world", [{ built: { town: capital, sold: { glass: 10 } } }]);
+    return { at: capital, focus: `worksCountryAt(${redwood.x + redwood.w - 0.75}, ${redwood.y})` };
+  }
   if (fixture === "orders") {
     const orders = await stage(base, "orders", []);
     if (!orders || typeof orders !== "object" || !("saltby" in orders) || typeof orders.saltby !== "number")
@@ -482,7 +491,9 @@ function steps(view: Scene, at: number, focus = ""): Step[] {
   const ready = standalone
     ? `window.${entry} && window.works`
     : entry === "tour"
-      ? "window.works"
+      ? focus
+        ? "window.works && window.worksCountryAt"
+        : "window.works"
       : view.visible === canvas
         ? "true"
         : "window.worksCountryAt";

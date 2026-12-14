@@ -17,6 +17,11 @@ export interface Spot {
   readonly y: number;
 }
 
+/** Face out over the seat, leaving room beside you for a lantern. */
+export interface Seat extends Spot {
+  readonly left: boolean;
+}
+
 /** How many of each a town's square has, by the town's kind: at least and at most. */
 type Range = readonly [number, number];
 const HOLDS: Record<string, { stall: Range; cart: Range; bench: Range; crates: Range; clusters: Range }> = {
@@ -44,7 +49,7 @@ export interface Square {
   readonly moved: readonly Stand[];
   /** Where the paths across it run, in tiles: the column and the row its ways cross it on, else its middle. */
   readonly cross: Spot;
-  readonly seats: readonly Spot[];
+  readonly seats: readonly Seat[];
   readonly open: readonly Spot[];
 }
 
@@ -57,6 +62,17 @@ interface Box {
 }
 /** The tiles a stand's picture covers: its foot and what rises north of it. */
 const coverOf = (s: Stand): Box => ({ x: s.x, y: s.y - STAND[s.kind].reach, w: s.w, h: s.h + STAND[s.kind].reach });
+
+/** Behind the scenery, with half a tile for the walker. Benches and troughs are low enough
+ * to see over. Use the same heights as the layout and work out the bounds once per town. */
+export function hidesFolk(stands: readonly Stand[]): (p: Spot) => boolean {
+  const covers = stands.filter((s) => STAND[s.kind].reach > 0).map(coverOf);
+  return (p) => {
+    for (const b of covers) if (p.x > b.x - 0.5 && p.x < b.x + b.w + 0.5 && p.y > b.y && p.y < b.y + b.h) return true;
+    return false;
+  };
+}
+
 /** Whether two boxes come within `m` tiles of each other. */
 const near = (a: Box, b: Box, m: number): boolean =>
   a.x - m < b.x + b.w && a.x + a.w + m > b.x && a.y - m < b.y + b.h && a.y + a.h + m > b.y;
@@ -206,17 +222,19 @@ function laid(town: Town, world: World, ways: readonly Spot[]): Square {
     }
   put("trough", 0, anywhere, 0.8);
   // Who sits sits on a bench, or on the stones round the redwood.
-  const seats: Spot[] = taken.flatMap((s) =>
+  const seats: Seat[] = taken.flatMap((s) =>
     s.kind !== "bench"
       ? []
       : s.look >= 2
-        ? [{ x: s.x + 1, y: s.y + 0.8 }]
+        ? [{ x: s.x + 1, y: s.y + 0.8, left: s.look === 3 }]
         : [
-            { x: s.x + 0.6, y: s.y + 0.9 },
-            { x: s.x + 1.4, y: s.y + 0.9 },
+            { x: s.x + 0.6, y: s.y + 0.9, left: true },
+            { x: s.x + 1.4, y: s.y + 0.9, left: false },
           ],
   );
-  if (redwood) for (const dx of [-0.5, 1, 5, 6.5]) seats.push({ x: redwood.x + dx, y: redwood.y + redwood.h + 0.3 });
+  if (redwood)
+    for (const dx of [-0.5, 1, 5, 6.5])
+      seats.push({ x: redwood.x + dx, y: redwood.y + redwood.h + 0.3, left: dx > redwood.w / 2 });
   // The open places people stand about in: off everything, off the paths.
   const open: Spot[] = [];
   for (let k = 0; k < 300 && open.length < 24; k++) {
