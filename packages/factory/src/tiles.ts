@@ -59,6 +59,7 @@ export function ahead(y: Yard, i: number): number {
   let to = toward(y.land, i, d);
   if (y.kind[i] === LEAPFROG) {
     const reach = hopReach(y, i);
+    if (reach === 0) return i;
     for (let step = 1; step < reach; step++) to = toward(y.land, to, d);
   }
   return to;

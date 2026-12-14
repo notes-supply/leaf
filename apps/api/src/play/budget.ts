@@ -29,7 +29,9 @@ export const budget = (nanos: () => bigint, scope: Scope.Scope) =>
           const began = nanos();
           ask.job.waited += began - ask.asked;
           const ran = yield* Effect.exit(Effect.sync(() => ask.work(() => nanos() - began < SLICE_NS)));
-          ask.job.simulated += nanos() - began;
+          const elapsed = nanos() - began;
+          ask.job.simulated += elapsed;
+          ask.job.request?.slice(elapsed);
           Deferred.doneUnsafe(ask.done, ran);
           yield* Effect.yieldNow;
         }

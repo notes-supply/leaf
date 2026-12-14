@@ -64,6 +64,7 @@ import { at, type Dir, insTo, isDir, otherMouth, tunnelExit } from "./build.ts";
 import { fromBase64, NEWER, type Newer, Reader, spanByte, spanOfByte, toBase64, Writer } from "./bytes.ts";
 import { type Clock, restoreClocks } from "./clocks.ts";
 import type { Act, ActOf } from "./commands.ts";
+import { laterHop, savedHop } from "./kinds/hop.ts";
 import { SIDE_MOST } from "./land.ts";
 import { lineOf } from "./lines.ts";
 import { yardAt } from "./outposts.ts";
@@ -449,9 +450,7 @@ function hopKept(pieces: readonly Asked[]): Entry["hop"] {
   let hop: Entry["hop"] = null;
   for (const p of pieces) {
     if (p.kind !== LEAPFROG) continue;
-    if ((p.ways ?? 0) & 7) return "pickup";
-    if (p.recipe !== undefined || p.ways) hop = "set";
-    else hop ??= "plain";
+    hop = laterHop(hop, savedHop(p.ways ?? 0, p.recipe !== undefined));
   }
   return hop;
 }

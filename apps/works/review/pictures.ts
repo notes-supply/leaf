@@ -569,11 +569,13 @@ async function prepare(base: string, fixture: Scene["stage"] = "mid"): Promise<{
   if (name === "arm") {
     const at = near(-3, -3);
     must(yard, { do: "build", kind: "leapfrog", ...at, dir: 0 });
-    for (const x of [-6, -5, -4, -2, -1, 0]) {
+    must(yard, { do: "build", kind: "pylon", ...near(-7, -5), dir: 0 });
+    for (const x of [-7, -6, -5, -4, -2, -1, 0]) {
       for (let z = -4; z <= -2; z++) must(yard, { do: "build", kind: "belt", ...near(x, z), dir: 1 });
     }
     must(yard, { do: "build", kind: "belt", ...near(1, -3), dir: 0 });
-    if (hasHopCard) must(yard, { do: "hop", ...at, ...(hasPickup ? { pickup: 3 } : {}), reach: 3, item: "gear" });
+    if (hasHopCard)
+      must(yard, { do: "hop", ...at, ...(hasPickup ? { pickup: pickupDistance } : {}), reach: 3, item: "gear" });
   }
   if (name === "sorter") {
     const at = near(-3, -2);
@@ -703,8 +705,9 @@ const tapElement = (target: string): Step => [
 ];
 const press = (label: string): Step[] => [until(button(label), "Missing " + label), tapElement(button(label))];
 const hasHopCard = name === "arm" && (await Bun.file(join(tree, "apps/works/src/ui/arm.ts")).exists());
-const hasPickup =
-  hasHopCard && (await Bun.file(join(tree, "packages/factory/src/kinds/hop.ts")).text()).includes("hopPickup");
+const armRules = hasHopCard ? await Bun.file(join(tree, "packages/factory/src/kinds/hop.ts")).text() : "";
+const hasPickup = armRules.includes("hopPickup");
+const pickupDistance = armRules.includes("ARM_DISTANCES") ? 4 : 3;
 const hasLand =
   (name === "land" || name === "clearing" || name === "room") &&
   (await Bun.file(join(tree, "apps/works/src/ui/ground.ts")).exists());

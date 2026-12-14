@@ -114,22 +114,23 @@ function backFromSave(y: F.Yard): F.Yard {
   return back;
 }
 
-test.each(F.HOP_REACHES)("pickup %i costs the same per extra tile as a longer drop", (pickup) => {
-  for (const reach of F.HOP_REACHES)
+test.each([1, 2, 3, 4])("pickup %i and every drop land at the stated rate across a save", (pickup) => {
+  for (const drop of [1, 2, 3, 4])
     for (const grade of [1, 2, 3]) {
       const y = designYard();
       const from = 15 - pickup;
       put(y, "belt", 38, from, 0);
-      must(y, { do: "build", kind: "leapfrog", ...spring, dir: 1, pickup, reach, grade });
-      const target = 16 + reach;
+      must(y, { do: "build", kind: "leapfrog", ...spring, dir: 1, pickup, reach: drop - 1, grade });
+      const target = 15 + drop;
       put(y, "belt", 38, target, 0);
       const i = F.at(y, 38, 15);
       const r = F.holderOf(y, i);
       const landing = F.at(y, 38, target);
-      const work = 8 * (reach + pickup);
+      const work = 8 * Math.max(2, drop - 1 + pickup);
       const speed = grade + 1;
       expect(F.machineRate(y, i).nominal).toBe((600 * speed) / work);
       expect(F.pickupOf(y, i)).toBe(F.at(y, 38, from));
+      expect(F.nextOf(y, i)).toBe(landing);
       y.item[F.at(y, 38, from)] = plank;
       const ticks = Math.ceil(work / speed);
       F.stepTo(y, ticks - 1);
@@ -205,6 +206,17 @@ test("a passing pickup needs both a match and a willing landing across all three
   expect(y.holders.out[row(y, 38, 19)]).toBe(plank);
 });
 
+test("moving a blocked grade II drop from 1 to 2 keeps its two spare half-ticks", () => {
+  const y = designYard();
+  must(y, { do: "build", kind: "leapfrog", ...spring, dir: 1, grade: 2, reach: 0 });
+  const r = row(y, 38, 15);
+  y.holders.also[r] = plank;
+  F.stepTo(y, 6);
+  expect([y.holders.out[r], y.holders.work[r]]).toEqual([plank, 2]);
+  must(y, { do: "hop", ...spring, reach: 1 });
+  expect([y.holders.out[r], y.holders.work[r]]).toEqual([plank, 2]);
+});
+
 test("extending a blocked hop earns the extra distance. A new filter and Undo keep the cargo", () => {
   const y = designYard();
   put(y, "leapfrog", 38, 15, 1);
@@ -272,12 +284,12 @@ test("a reach cannot wrap at an edge, skip fractions of a tile or choose an unkn
   must(y, { do: "hop", x: 46, y: 15, reach: 3 });
   expect(F.nextOf(y, F.at(y, 46, 15))).toBe(-1);
   for (const fields of [
-    { reach: 0 },
+    { reach: -1 },
     { reach: 1.5 },
     { reach: 4 },
     { pickup: 0 },
     { pickup: 1.5 },
-    { pickup: 4 },
+    { pickup: 5 },
     { pickup: null },
     { item: "missing" },
   ]) {
@@ -358,6 +370,94 @@ test("changing pickup or undoing it in flight applies only to the next load, eve
   expect(F.hopPickup(back, i)).toBe(3);
 });
 
+test("an adjacent drop feeds the next Arm even when a longer pickup points at the first one", () => {
+  const y = designYard();
+  put(y, "crate", 38, 14, 1);
+  for (const z of [15, 16, 19])
+    must(y, { do: "build", kind: "leapfrog", x: 38, y: z, dir: 1, pickup: z === 19 ? 4 : 1, reach: 0 });
+  for (const z of [17, 20]) {
+    put(y, "crate", 38, z, 0);
+    F.setOpen(y, 38, z, false);
+  }
+  for (let n = 0; n < 20; n++) F.put(y.holders, row(y, 38, 14), plank);
+  F.stepTo(y, 220);
+  expect(F.held(y.holders, row(y, 38, 17), plank)).toBe(20);
+  expect(F.held(y.holders, row(y, 38, 20), plank)).toBe(0);
+  expect(F.beltLine(y, F.at(y, 38, 15))).toEqual([F.at(y, 38, 15), F.at(y, 38, 16)]);
+});
+
+test("a four-tile load remembers where it started through each shorter setting and a save", () => {
+  let y = designYard();
+  put(y, "belt", 38, 11, 0);
+  put(y, "belt", 38, 16, 0);
+  must(y, { do: "build", kind: "leapfrog", ...spring, dir: 1, pickup: 4, reach: 0 });
+  const i = F.at(y, 38, 15);
+  y.item[F.at(y, 38, 11)] = plank;
+  F.stepTo(y, 3);
+  for (const pickup of [3, 2, 1, 4, 1] as const) {
+    must(y, { do: "hop", ...spring, pickup });
+    y = backFromSave(y);
+    expect(F.hopPickup(y, i)).toBe(pickup);
+    expect(F.flightPickup(y, i)).toBe(4);
+  }
+  F.stepTo(y, 15);
+  expect(y.item[F.at(y, 38, 16)]).toBe(F.NONE);
+  F.step(y);
+  expect(y.item[F.at(y, 38, 16)]).toBe(plank);
+  expect(F.flightPickup(y, i)).toBe(1);
+});
+
+test("after both distances change, a load from 4 still needs the new reader on its own", () => {
+  const y = designYard();
+  put(y, "belt", 38, 11, 0);
+  put(y, "belt", 38, 17, 0);
+  put(y, "belt", 38, 19, 0);
+  must(y, { do: "build", kind: "leapfrog", ...spring, dir: 1, pickup: 4, reach: 3 });
+  y.item[F.at(y, 38, 11)] = plank;
+  F.stepTo(y, 3);
+  must(y, { do: "hop", ...spring, pickup: 1, reach: 1 });
+  y.history = [];
+  const back = backFromSave(y);
+  expect(JSON.parse(F.encode(back)).v).toBe(F.ARM_ENDS);
+  F.stepTo(back, 19);
+  expect(back.item[F.at(back, 38, 17)]).toBe(F.NONE);
+  F.step(back);
+  expect(back.item[F.at(back, 38, 17)]).toBe(plank);
+  expect(JSON.parse(F.encode(back)).v).toBe(F.HOPPING);
+});
+
+test.each([
+  [4, 1],
+  [1, 0],
+  [4, 0],
+] as const)("pickup %i and skip %i survive Undo, Redo and a turned plan", (pickup, reach) => {
+  const y = designYard();
+  const i = F.at(y, 38, 15);
+  put(y, "leapfrog", 38, 15, 1);
+  must(y, { id: "ends", do: "hop", ...spring, pickup, reach });
+  must(y, { id: "old", do: "undo", entry: "ends" });
+  expect(JSON.parse(F.encode(y)).v).toBe(F.ARM_ENDS);
+  const back = backFromSave(y);
+  must(back, { do: "redo", entry: "old" });
+  expect([F.hopPickup(back, i), F.hopReach(back, i)]).toEqual([pickup, reach]);
+  must(back, { id: "gone", do: "remove", ...spring });
+  expect(JSON.parse(F.encode(back)).v).toBe(F.ARM_ENDS);
+  const restored = backFromSave(back);
+  must(restored, { do: "undo", entry: "gone" });
+  expect(F.saveBlueprint(restored, 0, [i])).toBeNull();
+  expect(F.saveYard(restored, 1)).toBeNull();
+  must(restored, { do: "remove", ...spring });
+  restored.history = [];
+  const plan = backFromSave(restored);
+  expect(JSON.parse(F.encode(plan)).v).toBe(F.ARM_ENDS);
+  must(plan, { do: "placeBlueprint", x: 39, y: 14, turns: 1, slot: 0 });
+  const a = F.at(plan, 39, 14);
+  expect(F.pickupOf(plan, a)).toBe(F.at(plan, 39 + pickup, 14));
+  expect(F.nextOf(plan, a)).toBe(F.at(plan, 38 - reach, 14));
+  must(plan, { do: "placeBlueprint", x: 0, y: 0, turns: 0, slot: 1 });
+  expect([F.hopPickup(plan, i), F.hopReach(plan, i)]).toEqual([pickup, reach]);
+});
+
 test("a longer pickup kept only by Redo survives a save and restores the rate", () => {
   const y = designYard();
   put(y, "leapfrog", 38, 15, 1);
@@ -405,28 +505,37 @@ test("the pickup is kept with the drop through rotation, a plan and an Undo-only
   expect([F.hopPickup(plan, i), F.hopReach(plan, i), plan.set[i]]).toEqual([3, 2, plank]);
 });
 
-test.each([1, 5, 9])("an Arm picks only matching arrivals three tiles away from a passing grade %i belt", (grade) => {
-  const y = designYard();
-  y.open = { ...y.open, depot: 1000, crate: 1000 };
-  put(y, "pylon", 37, 15, 0);
-  put(y, "crate", 34, 12, 0);
-  for (let x = 35; x <= 39; x++) put(y, "belt", x, 12, 0, grade);
-  put(y, "crate", 40, 12, 3);
-  F.setOpen(y, 40, 12, false);
-  must(y, { do: "build", kind: "leapfrog", ...spring, dir: 1, pickup: 3, reach: 3, item: "plank" });
-  for (const z of [13, 14, 16, 17, 18]) put(y, "belt", 38, z, 0);
-  put(y, "crate", 38, 19, 1);
-  F.setOpen(y, 38, 19, false);
-  const source = row(y, 34, 12),
-    end = row(y, 40, 12),
-    sink = row(y, 38, 19);
-  for (const n of [F.DEADFALL, plank]) for (let k = 0; k < 80; k++) F.put(y.holders, source, n);
-  F.stepTo(y, 1200);
-  const sent = F.held(y.holders, sink, plank);
-  expect(sent).toBeGreaterThan(0);
-  expect(sent + F.held(y.holders, end, plank)).toBe(80);
-  expect(F.held(y.holders, end, F.DEADFALL)).toBe(80);
-  expect(F.held(y.holders, sink, F.DEADFALL)).toBe(0);
+test.each([
+  [1, 1],
+  [3, 4],
+  [4, 1],
+  [4, 4],
+] as const)("an Arm set to %i and %i filters a passing belt", (pickup, drop) => {
+  const from = 15 - pickup;
+  const to = 15 + drop;
+  for (const grade of [1, 5, 9]) {
+    const y = designYard();
+    y.open = { ...y.open, depot: 1000, crate: 1000 };
+    put(y, "pylon", 37, 15, 0);
+    put(y, "crate", 34, from, 0);
+    for (let x = 35; x <= 39; x++) put(y, "belt", x, from, 0, grade);
+    put(y, "crate", 40, from, 3);
+    F.setOpen(y, 40, from, false);
+    must(y, { do: "build", kind: "leapfrog", ...spring, dir: 1, pickup, reach: drop - 1, item: "plank" });
+    for (let z = from + 1; z < to; z++) if (z !== 15) put(y, "belt", 38, z, 0);
+    put(y, "crate", 38, to, 1);
+    F.setOpen(y, 38, to, false);
+    const source = row(y, 34, from),
+      end = row(y, 40, from),
+      sink = row(y, 38, to);
+    for (const n of [F.DEADFALL, plank]) for (let k = 0; k < 80; k++) F.put(y.holders, source, n);
+    F.stepTo(y, 1200);
+    const sent = F.held(y.holders, sink, plank);
+    expect(sent).toBeGreaterThan(0);
+    expect(sent + F.held(y.holders, end, plank)).toBe(80);
+    expect(F.held(y.holders, end, F.DEADFALL)).toBe(80);
+    expect(F.held(y.holders, sink, F.DEADFALL)).toBe(0);
+  }
 });
 
 test.each(["belt", "joiner", "sorter", "splitter", "tunnel"] as const)(
@@ -462,12 +571,12 @@ test.each(["belt", "joiner", "sorter", "splitter", "tunnel"] as const)(
   },
 );
 
-test("an aimed outlet can refill a distant Arm on the tick it lands, in either direction", () => {
+test.each([3, 4])("an outlet %i tiles away can refill the Arm on the tick it lands, in either direction", (pickup) => {
   for (const dir of [1, 3]) {
     const sign = dir === 1 ? 1 : -1;
     for (const inlet of ["crate", "belt", "joiner"] as const) {
       const y = designYard();
-      const from = 15 - 3 * sign;
+      const from = 15 - pickup * sign;
       const feed = from - (inlet === "crate" ? 0 : 2 * sign);
       const to = 15 + 4 * sign;
       put(y, "crate", 38, feed, dir);
@@ -475,15 +584,15 @@ test("an aimed outlet can refill a distant Arm on the tick it lands, in either d
         put(y, "belt", 38, from - sign, dir);
         put(y, inlet, 38, from, dir);
       }
-      must(y, { do: "build", kind: "leapfrog", ...spring, dir, pickup: 3, reach: 3 });
+      must(y, { do: "build", kind: "leapfrog", ...spring, dir, pickup, reach: 3 });
       put(y, "crate", 38, to, dir);
       F.setOpen(y, 38, to, false);
       for (let n = 0; n < 40; n++) F.put(y.holders, row(y, 38, feed), plank);
       const count = () => F.held(y.holders, row(y, 38, to), plank);
       F.stepTo(y, 60);
       const before = count();
-      F.stepTo(y, 660);
-      expect([dir, inlet, count() - before]).toEqual([dir, inlet, 25]);
+      F.stepTo(y, 60 + 840); // 35 loads at 24 ticks or 30 at 28 ticks.
+      expect([dir, inlet, count() - before]).toEqual([dir, inlet, pickup === 3 ? 35 : 30]);
     }
   }
 });
@@ -508,22 +617,27 @@ test("a distant shut crate and a wrong item wait at their own outlet until allow
   expect(F.held(back.holders, row(back, 38, 17), F.DEADFALL)).toBe(3);
 });
 
-test("Clear this line follows the long pickup from either end but skips the belts below it", () => {
-  const y = designYard();
-  for (const z of [12, 13, 14, 16, 17, 18, 19]) {
-    put(y, "belt", 38, z, 0);
-    y.item[F.at(y, 38, z)] = z === 12 ? plank : F.DEADFALL;
-  }
-  y.item[F.at(y, 38, 19)] = F.NONE;
-  must(y, { do: "build", kind: "leapfrog", ...spring, dir: 1, pickup: 3, reach: 3 });
-  const expected = [12, 15, 19].map((z) => F.at(y, 38, z));
-  for (const at of expected) expect(F.beltLine(y, at).toSorted((a, b) => a - b)).toEqual(expected);
-  F.stepTo(y, 2);
-  expect(y.holders.also[row(y, 38, 15)]).toBe(plank);
-  expect(F.clearLine(y, 38, 12)).toEqual({ items: 1, carriers: 3 });
-  expect(y.holders.also[row(y, 38, 15)]).toBe(F.NONE);
-  for (const z of [13, 14, 16, 17, 18]) expect(y.item[F.at(y, 38, z)]).toBe(F.DEADFALL);
-});
+test.each([3, 4])(
+  "Clear this line follows a pickup %i tiles away from either end, skipping crossed belts",
+  (pickup) => {
+    const from = 15 - pickup;
+    const y = designYard();
+    for (let z = from; z <= 19; z++) {
+      if (z === 15) continue;
+      put(y, "belt", 38, z, 0);
+      y.item[F.at(y, 38, z)] = z === from ? plank : F.DEADFALL;
+    }
+    y.item[F.at(y, 38, 19)] = F.NONE;
+    must(y, { do: "build", kind: "leapfrog", ...spring, dir: 1, pickup, reach: 3 });
+    const expected = [from, 15, 19].map((z) => F.at(y, 38, z));
+    for (const at of expected) expect(F.beltLine(y, at).toSorted((a, b) => a - b)).toEqual(expected);
+    F.stepTo(y, 2);
+    expect(y.holders.also[row(y, 38, 15)]).toBe(plank);
+    expect(F.clearLine(y, 38, from)).toEqual({ items: 1, carriers: 3 });
+    expect(y.holders.also[row(y, 38, 15)]).toBe(F.NONE);
+    for (let z = from + 1; z < 19; z++) if (z !== 15) expect(y.item[F.at(y, 38, z)]).toBe(F.DEADFALL);
+  },
+);
 
 test("a longer pickup reaches only the outlet of a large machine, across another machine", () => {
   const y = designYard(10);

@@ -423,7 +423,7 @@ function offer(y: Yard, to: number, n: number, side: number, wire: Wire): boolea
  * Where an adjacent Arm is sharing with a longer one, it gets first refusal. */
 function armsAtOutlet(y: Yard, from: number, to: number, side: number, wire: Wire): number {
   const d = (side + 2) & 3;
-  const long = ((wire.pickups?.[from] ?? 0) & (17 << d)) << 4;
+  const long = ((wire.pickups?.[from] ?? 0) & (0x111 << d)) << 4;
   return y.kind[to] === LEAPFROG && !y.shut[to] && y.dir[to] === d ? long | (1 << d) : long;
 }
 
@@ -473,12 +473,12 @@ export function armAt(y: Yard, from: number, bit: number): number {
 }
 
 /** In the low nibble a passing tap is adjacent. In the high nibble
- * the other mask gives the exact distance, two or three tiles. */
+ * the other mask gives the exact distance, two to four tiles. */
 export function passingMask(wire: Wire, from: number): number {
   const taps = wire.taps?.[from] ?? 0;
   const far = taps >> 4;
   if (!far) return taps;
-  return (taps & 15) | (((wire.pickups?.[from] ?? 0) & (far | (far << 4))) << 4);
+  return (taps & 15) | (((wire.pickups?.[from] ?? 0) & (far | (far << 4) | (far << 8))) << 4);
 }
 
 /** A passing item is offered in order of distance, then direction. The nearer
@@ -601,7 +601,8 @@ const NO_ARMS = new Int32Array(0);
 /** Whether an Arm facing d can take from this exact outlet. Check the
  * individual port, not merely the anchor of a machine several tiles wide. */
 export function facesArm(y: Yard, from: number, d: number): boolean {
-  if (from < 0 || y.kind[from] === NONE) return false;
+  // Even an adjacent drop has its own destination. It cannot be diverted by a longer pickup.
+  if (from < 0 || y.kind[from] === NONE || y.kind[from] === LEAPFROG) return false;
   if (y.part[from] !== 0) {
     const own = pieceOf(y, from);
     for (const o of outsOf(y, own)) if (o.way === d && own + o.dx + o.dy * y.land.w === from) return true;
@@ -688,7 +689,7 @@ export function rewire(y: Yard): Wire {
   let atOutlet: Map<number, number[]> | undefined;
   let arms = NO_ARMS;
   let taps: Uint8Array | null = null;
-  let pickups: Uint8Array | null = null;
+  let pickups: Uint16Array | null = null;
   for (let i = kind.indexOf(LEAPFROG); i >= 0; i = kind.indexOf(LEAPFROG, i + 1)) {
     const d = y.dir[i] ?? 0;
     const pickup = hopPickup(y, i);
@@ -706,7 +707,7 @@ export function rewire(y: Yard): Wire {
       taps[from] = (taps[from] ?? 0) | (1 << (d + (pickup === 1 ? 0 : 4)));
     }
     if (pickup === 1 || (!passing && !facesArm(y, from, d))) continue;
-    pickups ??= new Uint8Array(n);
+    pickups ??= new Uint16Array(n);
     pickups[from] = (pickups[from] ?? 0) | (1 << (d + (pickup - 2) * 4));
     if (passing) continue;
     if (carries(kind[from] ?? NONE)) redirects = true;

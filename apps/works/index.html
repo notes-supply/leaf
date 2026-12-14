@@ -1793,43 +1793,85 @@
       .k-info.pinned:has(.arm-reach) .k-info-block {
         padding-block: var(--k-label-gap);
       }
-      /* Fit a whole row of goods under the two distances on a narrow
-         sheet, keeping each button at least 44 pixels high. */
-      .k-info.pinned.sheet:has(.arm-reach) {
+      /* Keep both rows of distances in sight on a narrow sheet. */
+      .k-tip.k-info.pinned.sheet:has(.arm-reach) {
         container: arm / inline-size;
         --k-info-gap: var(--k-label-gap);
+        padding-inline: var(--k-row-gap);
         padding-top: var(--k-label-gap);
         .k-info-block {
           padding-block: 0 var(--k-label-gap);
         }
       }
-      /* A pair of equal rows. Keep both ends in sight with room for
-         Another, even when the Arm stretches seven tiles across a line. */
-      .k-info-block:has(> .k-info-body > :is(.arm-pickup, .arm-reach)) {
+      /* Four equal choices, with room for a rate under every distance.
+         Keep the first row of goods in view even with both sets of buttons. */
+      .k-info-block:has(.arm-pickup, .arm-reach) {
         display: grid;
         grid-template-columns: calc(var(--u) * 43) minmax(0, 1fr);
         align-items: center;
+        padding-inline: var(--k-label-gap);
+        gap: 0;
         .k-info-bhead {
           flex-direction: column;
           gap: 0;
         }
       }
-      /* Two columns of books can leave just 236 pixels for the card.
-         Give the rates the whole row instead of squeezing the numbers. */
-      @container arm (width < 265px) {
-        .k-info-block:has(> .k-info-body > :is(.arm-pickup, .arm-reach)) {
-          grid-template-columns: minmax(0, 1fr);
+      /* The large desktop face doubles the width of the small numerals. */
+      @media (min-width: 1800px) and (min-height: 940px) {
+        .k-info-block:has(.arm-pickup, .arm-reach) {
+          grid-template-columns: calc(var(--u) * 30) minmax(0, 1fr);
+          .k-info-title,
+          .k-info-note {
+            font: var(--f-small);
+          }
+        }
+      }
+      @container arm (width < 370px) {
+        .k-info-block:has(.arm-pickup, .arm-reach) {
+          grid-template-columns: calc(var(--u) * 18) minmax(0, 1fr);
+          padding-inline: 0;
+          .k-info-title,
+          .k-info-note {
+            font: var(--f-small);
+          }
+        }
+      }
+      @container arm (width < 330px) {
+        .k-info.sheet .k-info-head .said,
+        .k-info.sheet .k-info-block .k-info-note,
+        .k-info.sheet .k-info-block .k-info-title {
+          font: var(--f-small);
+        }
+        .k-info.sheet .k-info-head .k-info-pic {
+          min-height: 44px;
+          min-width: 44px;
+          padding: 0;
+        }
+        .k-info-head .k-info-who {
           gap: 0;
+        }
+        .k-info-part:has(.arm-pickup) {
+          gap: var(--k-label-gap);
+        }
+        .k-tip.k-info.pinned.sheet:has(.arm-reach) .k-info-block {
+          padding-block: 0;
+        }
+      }
+      @container arm (width < 290px) {
+        .k-info-block:has(.arm-pickup, .arm-reach) {
+          grid-template-columns: minmax(0, 1fr);
           .k-info-bhead {
             flex-direction: row;
           }
         }
+      }
+      @container arm (width < 265px) {
         .k-info-head .k-info-pic {
           display: none;
         }
       }
-      :is(.arm-pickup, .arm-reach) > .k-btn,
-      :is(.arm-pickup, .arm-reach) > .k-btn:active {
+      .k-tabs:is(.arm-pickup, .arm-reach) > .k-btn,
+      .k-tabs:is(.arm-pickup, .arm-reach) > .k-btn:active {
         min-height: 44px;
         min-width: 0;
         padding-inline: var(--k-label-gap);

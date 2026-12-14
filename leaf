@@ -157,7 +157,11 @@ def detail(kind, data):
 
     if kind == "http_slow":
         method = label("method", "GET POST PUT DELETE HEAD PATCH OPTIONS OTHER")
-        return f'{method} {route(data.get("route"))} {measure("status", 599)} {measure("ms")}ms'
+        line = f'{method} {route(data.get("route"))} {measure("status", 599)} {measure("ms")}ms'
+        for key in ("writerMaxMs", "catchupMs", "workerMs", "sliceMaxMs", "codecMs", "codecMaxMs"):
+            if key in data:
+                line += f" {key}={measure(key)}"
+        return line
     if kind not in ("page_slow", "page_error", "page_freeze"):
         return ""
     page = label("page", "works town battler")
