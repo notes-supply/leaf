@@ -157,6 +157,15 @@ function keepStatusRoom(): void {
 /** What a card asks of Fika, the Works' cat (`guide/cat.ts` sets it as the cat is put on the page): its answer to a question, opened. */
 export const catHooks: { answer: (id: string) => void } = { answer: () => undefined };
 
+// The panel replaces the card that opened it, even when the panel was already visible behind it.
+export const panelFromCard: Hands["panel"] = (id, goal, from) => {
+  const pressed = from?.getBoundingClientRect();
+  close();
+  if (id === "depot") showView("needs");
+  else openPanel(id);
+  if (id === "research" && (goal !== undefined || pressed)) researchHooks.show?.(goal, pressed);
+};
+
 const HANDS: Hands = {
   buyer: (q) => {
     close();
@@ -203,14 +212,7 @@ const HANDS: Hands = {
       toolHooks.said(`${did.why}.`);
     } else yardSfx.plan();
   },
-  // The panel replaces the card that opened it, even when the panel was already visible behind it.
-  panel: (id, goal, from) => {
-    const pressed = from?.getBoundingClientRect();
-    close();
-    if (id === "depot") showView("needs");
-    else openPanel(id);
-    if (goal !== undefined) researchHooks.show?.(goal, pressed);
-  },
+  panel: panelFromCard,
   follow: (ref, from) => {
     // Keep the button's place free as the new card opens. A second press
     // there should not follow a link on the Clock or Shares card.
@@ -323,7 +325,7 @@ function onPage(b: Box): Spot {
   return { ...toPage(b.x * TILE, b.y * TILE), w: b.w * scale, h: b.h * scale };
 }
 
-const hud = { clear: yardCardBoxes, preferBeside: true };
+export const hud = { clear: yardCardBoxes, preferBeside: true };
 
 /** A yard card keeps clear of the HUD and, first, its own tile and any separate partner. */
 export function tileBox(x: number, y: number, ref?: string): Spot {

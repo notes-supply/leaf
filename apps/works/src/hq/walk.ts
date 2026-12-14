@@ -24,6 +24,7 @@ import {
   type Tile,
 } from "@sequoia-leaf/core/interiors.ts";
 import { unsound } from "@sequoia-leaf/factory";
+import { surface } from "@sequoia-leaf/kit/card.ts";
 import { lessMotion } from "@sequoia-leaf/kit/dom.ts";
 import { emotePicture } from "@sequoia-leaf/kit/emotes.ts";
 import { GOLD } from "@sequoia-leaf/kit/palette.ts";
@@ -56,8 +57,12 @@ export interface Draft {
 
 interface Actions {
   arrive(at: number): void;
-  tap(tile: Tile, pixel: Tile): boolean;
-  key(key: string, point: Tile): void;
+  tap(tile: Tile, pixel: Tile, finger: boolean): boolean;
+  hover(tile: Tile | null, pixel?: Tile): void;
+  remove(tile: Tile, pixel: Tile): void;
+  dismiss(): boolean;
+  key(e: KeyboardEvent, point: Tile | null): void;
+  follow(moved: boolean): void;
   moved(): void;
   canWalk(): boolean;
 }
@@ -73,6 +78,7 @@ export function walk(life: Scope, stage: HTMLElement, initial: Headquarters, act
   const { c, g } = makeCanvas(1, 1, true);
   c.className = "hq-canvas";
   stage.replaceChildren(c);
+  surface(stage, true);
   const eye = lens(life, stage, c, floor.box, hall.plot);
   const canvas = figures(g);
   const initialStep = entrance(hall);
@@ -97,6 +103,7 @@ export function walk(life: Scope, stage: HTMLElement, initial: Headquarters, act
   let route: { edge: Joint; to: number }[] = [],
     goal: Tile | null = null;
 
+  let restore: (() => void) | null = null;
   function point(tile: Tile | null) {
     ghost = null;
     const room = hq.building.rooms[subject];
@@ -190,17 +197,19 @@ export function walk(life: Scope, stage: HTMLElement, initial: Headquarters, act
     person,
     solid: () => floor.solid,
     canWalk: () => act.canWalk(),
-    key: (key, _e, last) => act.key(key, last ?? feet()),
-    hover: point,
+    key: (_, e, last) => act.key(e, last),
+    hover: (tile, _, pixel) => act.hover(tile, pixel),
+    dismiss: () => act.dismiss(),
+    remove: (tile, pixel) => act.remove(tile, pixel),
     drag: (p) => draft?.grab?.(p) ?? false,
     dragTo: (start, p) => draft?.drag?.(start, p),
     run: (start, p) => draft?.release?.(start, p),
-    tap(tile, pixel) {
+    tap(tile, pixel, finger) {
       if (draft) {
         draft.tap?.(tile);
         return;
       }
-      if (act.tap(tile, pixel)) return;
+      if (act.tap(tile, pixel, finger)) return;
       if (floor.solid.at(tile.x * TILE + 8, tile.y * TILE + 10) === "wall") return;
       const destination = floor.cross(tile, at);
       const to = roomAt(hq.building, floor.level, destination);
@@ -253,6 +262,7 @@ export function walk(life: Scope, stage: HTMLElement, initial: Headquarters, act
         else sparks(g, shine.x, shine.y, age, shine.big);
       }
       draft?.draw(g, t);
+      act.follow(eye.moved());
     },
   });
   function focus(index: number) {
@@ -287,6 +297,11 @@ export function walk(life: Scope, stage: HTMLElement, initial: Headquarters, act
       act.moved();
     },
     location,
+    point,
+    box: (r: Rect) => eye.box(r),
+    get fitting() {
+      return eye.fitting;
+    },
     stop,
     focus,
     get at() {
@@ -300,10 +315,16 @@ export function walk(life: Scope, stage: HTMLElement, initial: Headquarters, act
       draft = d;
       if (bounds) {
         stop();
+        restore ??= eye.save();
         eye.bounds(union(floor.box, bounds));
         eye.frame(bounds, "plan");
         act.moved();
-      } else if (!d) eye.bounds(floor.box);
+      } else if (!d && restore) {
+        eye.bounds(floor.box);
+        restore();
+        restore = null;
+        act.moved();
+      }
     },
     go,
     climb(edge: Joint) {
@@ -338,7 +359,7 @@ export function walk(life: Scope, stage: HTMLElement, initial: Headquarters, act
         const place = changed || !free ? entrance(room) : p;
         stop();
         person.put(place.x * TILE + 8, place.y * TILE + 10);
-        focus(at);
+        if (changed || shifted) focus(at);
         act.arrive(at);
       }
       if (route.length || renumbered) stop();

@@ -10,6 +10,7 @@ import { TILE } from "../art/belts.ts";
 const fit = (n: number, u: number, v: number) => (u >= v ? (u + v) / 2 : clamp(n, u, v));
 
 export function lens(life: Scope, stage: HTMLElement, c: HTMLCanvasElement, box: Rect, home: Rect) {
+  let changed = true;
   let world = box,
     focus = home;
   let sw = 0,
@@ -27,6 +28,7 @@ export function lens(life: Scope, stage: HTMLElement, c: HTMLCanvasElement, box:
     return Math.min(sw / ((r.w + 3) * TILE), sh / ((r.h + 8) * TILE));
   }
   function position() {
+    changed = true;
     const width = Math.min(Math.ceil(sw / zoom) + 2, (world.w + 14) * TILE),
       height = Math.min(Math.ceil(sh / zoom) + 2, (world.h + 15) * TILE);
     const a = world.x * TILE,
@@ -40,11 +42,17 @@ export function lens(life: Scope, stage: HTMLElement, c: HTMLCanvasElement, box:
     if (c.width !== width || c.height !== height) {
       c.width = width;
       c.height = height;
-      c.style.width = width * zoom + "px";
-      c.style.height = height * zoom + "px";
-      c.style.left = Math.floor((sw - width * zoom) / 2) + "px";
-      c.style.top = Math.floor((sh - height * zoom) / 2) + "px";
     }
+    const wpx = width * zoom,
+      hpx = height * zoom;
+    // The canvas can be smaller than its viewport. Keep it centred even
+    // when a resize leaves the count of visible world pixels unchanged.
+    if (c.style.width !== wpx + "px") c.style.width = wpx + "px";
+    if (c.style.height !== hpx + "px") c.style.height = hpx + "px";
+    const l = Math.floor((sw - wpx) / 2) + "px",
+      t = Math.floor((sh - hpx) / 2) + "px";
+    if (c.style.left !== l) c.style.left = l;
+    if (c.style.top !== t) c.style.top = t;
     if (left !== u || !c.dataset.left) c.dataset.left = String(u);
     if (top !== v || !c.dataset.top) c.dataset.top = String(v);
     left = u;
@@ -65,11 +73,11 @@ export function lens(life: Scope, stage: HTMLElement, c: HTMLCanvasElement, box:
     position();
   }
   function resize() {
-    const changed = sw !== stage.clientWidth || sh !== stage.clientHeight;
+    const resized = sw !== stage.clientWidth || sh !== stage.clientHeight;
     sw = stage.clientWidth;
     sh = stage.clientHeight;
     if (!sw || !sh) return;
-    if (mode === "floor" || mode === "plan" || (changed && mode === "room")) frame(focus, mode);
+    if (mode === "floor" || mode === "plan" || (resized && mode === "room")) frame(focus, mode);
     else position();
   }
   resize();
@@ -83,11 +91,46 @@ export function lens(life: Scope, stage: HTMLElement, c: HTMLCanvasElement, box:
   }
   return {
     point,
+    moved() {
+      const was = changed;
+      changed = false;
+      return was;
+    },
+    box(r: Rect) {
+      const area = c.getBoundingClientRect();
+      const sx = area.width / c.width,
+        sy = area.height / c.height;
+      return {
+        x: area.left + (r.x * TILE - left) * sx,
+        y: area.top + (r.y * TILE - top) * sy,
+        w: r.w * TILE * sx,
+        h: r.h * TILE * sy,
+      };
+    },
+    save() {
+      const saved = { mode, focus, zoom, aimX, aimY, x, y, sw, sh };
+      return () => {
+        mode = saved.mode;
+        if (mode === "floor") return frame(world, mode);
+        focus = saved.focus;
+        if ((sw !== saved.sw || sh !== saved.sh) && mode !== "free") return frame(focus, mode);
+        setZoom(saved.zoom);
+        x = saved.x;
+        y = saved.y;
+        aimX = saved.aimX;
+        aimY = saved.aimY;
+        position();
+      };
+    },
+    get fitting() {
+      return mode === "floor";
+    },
     tile(e: MouseEvent) {
       const p = point(e);
       return { x: Math.floor(p.x / TILE), y: Math.floor(p.y / TILE) };
     },
     bounds(r: Rect) {
+      if (world.x === r.x && world.y === r.y && world.w === r.w && world.h === r.h) return;
       world = r;
       if (mode === "floor") frame(r, "floor");
       else position();

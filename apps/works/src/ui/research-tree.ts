@@ -258,7 +258,12 @@ export function researchTree(body: HTMLElement, life: Scope, actions: Actions) {
   }
 
   /** A direct entry from another card, the queue, a name or an unlock. */
-  function show(g: Goal, from?: DOMRect): void {
+  function show(g: Goal | undefined, from?: DOMRect): void {
+    // A card can open the book at its current study too.
+    if (g === undefined) {
+      if (from) map.leaveClear(from);
+      return;
+    }
     if (!all.includes(g)) return;
     if (from) overview = false;
     if ((!overview && tier !== tierOf(g)) || row.hidden || (from && view.hidden)) {

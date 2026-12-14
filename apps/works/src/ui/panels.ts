@@ -570,6 +570,18 @@ export function openPanel(id: PanelId): void {
   // A panel is there only once it has something to say.
   if (id === "orbit" && !inOrbit()) return;
   if (S.panel === id || !theArt || (id === "tier" && !tierOpen()) || (id === "research" && !researchOpen())) return;
+  const art = theArt;
+  presentPanel(id, TITLES[id](), HEAD[id](), FULL.has(id), (body, life) => BUILD[id](art, body, life));
+}
+
+/** The Works has one open book, including when a building supplies its pages. */
+export function presentPanel(
+  id: string,
+  label: string,
+  picture: Node,
+  full: boolean,
+  build: (body: HTMLElement, life: Scope) => () => void,
+): void {
   tipOff();
   S.panel = id;
   const p = $("panel");
@@ -577,13 +589,13 @@ export function openPanel(id: PanelId): void {
   const from = document.activeElement;
   if (from instanceof HTMLElement && from !== document.body && !p.contains(from)) opener = from;
   p.hidden = true;
-  p.classList.toggle("full", FULL.has(id));
+  p.classList.toggle("full", full);
   p.replaceChildren();
   // Which panel it is, for the page's styles: the yard's sheet is a full sheet on a phone.
   p.dataset.panel = id;
   const x = iconButton("wood sm", icon("close"), "Close", closePanel);
   // A title in two parts ("Tier 2: The stream") breaks between them where it must.
-  const [first = "", ...rest] = TITLES[id]().split(": ");
+  const [first = "", ...rest] = label.split(": ");
   const title = el(
     "h2",
     "k-title",
@@ -591,12 +603,12 @@ export function openPanel(id: PanelId): void {
     el("span", "", { text: rest.length > 0 ? `${first}:` : first }),
     ...(rest.length > 0 ? [" ", el("span", "", { text: rest.join(": ") })] : []),
   );
-  p.append(el("header", "k-head", {}, HEAD[id](), title, x));
+  p.append(el("header", "k-head", {}, picture, title, x));
   const body = el("div", "k-body k-scroll");
   p.append(body);
   open?.life.close();
   const life = scope();
-  open = { refresh: BUILD[id](theArt, body, life), life };
+  open = { refresh: build(body, life), life };
   open.refresh();
   p.hidden = false;
   // The focus goes into the panel, so the next Tab is in it and not along the toolbar; the control it

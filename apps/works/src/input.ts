@@ -552,7 +552,7 @@ export function initInput(canvas: InputSurface): void {
   life.on(window, "keydown", (e) => {
     unlock();
     // Enter or Space on a button is the button's, whatever the player has put on them.
-    if (typing(e) || inputHooks.settingsUp() || forControl(e)) return;
+    if (S.inInterior || typing(e) || inputHooks.settingsUp() || forControl(e)) return;
     const act = WORKS_KEYS.of(e);
     // Enter, as Escape does, puts away the letter.
     if (act === undefined && e.key === "Enter") escape(e, true);
