@@ -183,6 +183,9 @@ describe("the beat", () => {
     expect(everyCell(y)).toEqual([0, 16, 0, 0]);
     until(y, 1800);
     expect(everyCell(y)).toEqual([16, 0, 0, 0]);
+    // The charger's went flat too; with nothing ahead to ever take it, it takes it back up to charge, the tick after.
+    F.step(y);
+    expect([y.holders.out[F.holderOf(y, charger)], y.holders.making[F.holderOf(y, charger)]]).toEqual([F.NONE, CELL]);
     // Each holder's count of different things it holds is kept right: one thing, a cell.
     expect([y.holders.kinds[F.holderOf(y, box)], y.holders.count[F.holderOf(y, box)]]).toEqual([1, 5]);
     // A crate of plain cells and cells with 1 bar holds two things before a beat and one after it.
@@ -192,7 +195,8 @@ describe("the beat", () => {
     expect([y.holders.kinds[r], y.holders.count[r]]).toEqual([2, 5]);
     until(y, 2400);
     expect([y.holders.kinds[r], y.holders.count[r], holding(y, both, [CELL, ONE])]).toEqual([1, 5, [5, 0]]);
-    expect(y.holders.out[F.holderOf(y, charger)]).toBe(CELL);
+    // Charged again, and a bar down at the beat: a flat cell on a charger's outlet is never where a line ends.
+    expect(y.holders.out[F.holderOf(y, charger)]).toBe(TWO);
   });
 
   test("a yard that does not know the charger is never passed over: its charged cells keep their bars", () => {
@@ -266,6 +270,29 @@ describe("the charger", () => {
       return F.held(y.holders, F.holderOf(y, out), CELL) + chargedIn(y, out);
     });
     expect(made).toEqual([60, 90, 120]);
+  });
+
+  test("a flat cell on its outlet that the pad ahead will not take goes back in and is charged again: it never stands dead", () => {
+    // A pad switched to the rocket takes no charged cell till it holds the rocket's hull sections and fuel; the
+    // charger against its back fills to 4 and holds a charged cell ready, which goes flat over three beats.
+    const y = bareYard(32, 30, [27, 25]);
+    const pad = put(y, "launchpad", [14, 14], 0);
+    expect("refused" in setRocket(y, pad, "rocket")).toBe(false);
+    const charger = put(y, "charger", [10, 14], 0);
+    crate(y, [9, 14], 0, CELL, 20);
+    pylons(y);
+    const r = F.holderOf(y, charger);
+    until(y, 1800);
+    expect([y.holders.out[r], y.holders.count[r]]).toEqual([CELL, F.CHARGED.holds]);
+    F.step(y);
+    expect([y.holders.out[r], y.holders.making[r]]).toEqual([F.NONE, CELL]);
+    // Charged again beside its 4, then into the pad once it holds its parts.
+    until(y, 1900);
+    expect([y.holders.out[r], y.holders.count[r]]).toEqual([THREE, F.CHARGED.holds]);
+    fill(y, pad, HULL, 900);
+    fill(y, pad, FUEL, 3600);
+    until(y, 1960);
+    expect(chargedIn(y, pad)).toBeGreaterThan(1);
   });
 
   test("its words: charging, waiting for cells, and with no power", () => {
