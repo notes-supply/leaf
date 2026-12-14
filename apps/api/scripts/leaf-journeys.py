@@ -44,7 +44,11 @@ def run_visit(command, engine, part, row, timeout, deadline, startup=60):
             return visit.wait(max(0, until - now))
         except subprocess.TimeoutExpired:
             os.killpg(visit.pid, signal.SIGKILL)
-            where = f"on row: {row.read_text()}" if playing else "during startup (" + ", ".join(stages.values()) + ")"
+            if playing:
+                waited = time.time() - row.stat().st_mtime
+                where = f"on row: {row.read_text()} for {waited:.1f}s"
+            else:
+                where = "during startup (" + ", ".join(stages.values()) + ")"
             elapsed = time.monotonic() - (now if playing else started)
             print(f"{engine} Works journey ({part}) timed out after {elapsed:.0f}s {where}",
                   file=sys.stderr, flush=True)
