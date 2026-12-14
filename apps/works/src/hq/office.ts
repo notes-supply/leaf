@@ -7,16 +7,21 @@ import {
   type CompanyOrder,
   CONFLICTS,
   type Damage,
-  type Door,
+  entrance,
   FITTINGS,
   footprint,
   type Headquarters,
+  landing,
+  local,
   obstruction,
   occupant,
+  OLD_WINGS,
+  openPath,
   REPAIRS,
-  type Room,
-  SHELLS,
-  through,
+  ROOM_TIERS,
+  roomAt,
+  roomName,
+  stairs,
   type Tile,
 } from "@sequoia-leaf/core/interiors.ts";
 import { el, icon, replay } from "@sequoia-leaf/kit/dom.ts";
@@ -24,44 +29,42 @@ import type { Scope } from "@sequoia-leaf/kit/scope.ts";
 
 import { TILE } from "../art/belts.ts";
 import { yardSfx } from "../sound.ts";
+import { S } from "../state.ts";
+import { openPanel } from "../ui/panels.ts";
 import { button } from "../ui/parts.ts";
-import { doorAt } from "./doors.ts";
+import { researchOpen } from "../ui/standing.ts";
+import { construction, type Tools } from "./builder.ts";
+import { pixels } from "./doors.ts";
+import { paintRoom, shortcut } from "./finishes.ts";
 import { icon as sample } from "./furniture.ts";
+import { canContinue, floorLabel } from "./layout.ts";
 import { additions, catalogue, repairs, roomList } from "./panels.ts";
 import { type Directory, invitees, nameOf, roster } from "./roster.ts";
 import { drop, hit, type InHand } from "./targets.ts";
 import { walk } from "./walk.ts";
 
-type Sheet = "Rooms" | "Decorate" | "Company" | "Invite" | "New wing" | "Repair" | "Shut";
+type Sheet = "Rooms" | "Decorate" | "Company" | "Invite" | "Build" | "Repair" | "Shut";
 
 interface Host {
   book: Directory;
   busy(): boolean;
   leave(): void;
-  go(at: number, from: Door | "out"): void;
 }
 
-// Size the button to both captions so its neighbours stay put when the label changes.
 function captions(pair: readonly [string, string]) {
   return pair.map((label) => el("span", "", {}, label));
 }
 
-export function office(
-  life: Scope,
-  root: HTMLElement,
-  first: Headquarters,
-  at: number,
-  firstRoom: Room,
-  from: Door | "out",
-  host: Host,
-) {
+export function office(life: Scope, root: HTMLElement, first: Headquarters, host: Host) {
   const { book } = host;
   let hq = first,
-    room = firstRoom;
+    subject = 0;
   let hand: InHand | null = null,
     selected = -1,
-    sheet: Sheet | null = null;
-  const title = el("b", "hq-name", {}, SHELLS[room.kind].name);
+    sheet: Sheet | null = null,
+    designing = false;
+  let draft: { change: () => Change; paint: () => void } | null = null;
+  const title = el("b", "hq-name");
   const whose = el("small", "hq-owner");
   const hint = el("div", "hq-hint", { role: "status" });
   const stage = el("div", "ws-stage hq-stage");
@@ -69,10 +72,8 @@ export function office(
   const actions = el("div", "hq-actions");
   const read = el("div", "hq-options");
   const board = el("div", "hq-board", {}, stage, drawer);
-  const back = button("wood sm", [icon("back"), el("span", "", {}, "Back")], () => go("out"));
-  const leave = button("wood sm", [icon("close"), el("span", "", {}, "Leave")], () => go("out"));
-  back.disabled = room.parent < 0;
-  leave.disabled = !back.disabled;
+  const back = button("wood sm", [icon("back"), el("span", "", {}, "Back")], goBack);
+  const leave = button("wood sm", [icon("close"), el("span", "", {}, "Leave")], () => host.leave());
   back.setAttribute("aria-label", "Back");
   leave.setAttribute("aria-label", "Leave");
   const head = el(
@@ -81,12 +82,15 @@ export function office(
     {},
     el("div", "hq-nav", {}, back, leave),
     el("div", "hq-who", {}, title, whose),
-    button("wood sm", [icon("visit"), "Company"], () => switchPanel("Company")),
+    first.personal
+      ? button("wood sm", [icon("visit"), "Companies"], book.switchCompany)
+      : button("wood sm", [icon("visit"), "Company"], () => switchPanel("Company")),
   );
   const fit = button("wood sm hq-toggle", captions(["Close up", "Fit"]), () => {
     fit.classList.toggle("on", !view.toggle());
   });
-  const use = button("sm hq-toggle", [], () => edit({ action: "use", room: at, index: selected }));
+  fit.classList.add("on");
+  const use = button("sm hq-toggle", [], () => edit({ action: "use", room: subject, index: selected }));
   const zoom = el(
     "div",
     "hq-zoom",
@@ -96,27 +100,38 @@ export function office(
     button("wood sm", ["+"], () => view.zoomBy(1)),
   );
   const rooms = button("wood sm", [icon("home"), "Rooms"], () => switchPanel("Rooms"));
-  const decorate = button("sm", [icon("hammer"), "Decorate"], () => switchPanel("Decorate"));
-  const dock = el("div", "hq-dock", {}, actions, read, el("div", "hq-controls", {}, rooms, decorate, zoom));
+  const build = button("wood sm", [icon("hammer"), "Build"], () => switchPanel("Build"));
+  const decorate = button("sm", ["Decorate"], () => switchPanel("Decorate"));
+  const dock = el("div", "hq-dock", {}, actions, read, el("div", "hq-controls", {}, rooms, build, decorate, zoom));
   root.replaceChildren(head, board, hint, dock);
   root.focus({ preventScroll: true });
-  const view = walk(life, stage, hq, at, room, from, {
-    door: go,
+  const view = walk(life, stage, hq, {
+    arrive() {
+      heading();
+      if (canWalk()) say(welcome());
+    },
     tap,
     key: press,
-    canWalk: () => !sheet && !hand && selected === -1 && !host.busy(),
-    moved: () => {
-      fit.classList.add("on");
-    },
+    canWalk,
+    moved: () => fit.classList.add("on"),
   });
-  const welcome = () => {
-    if (room.damage.length)
+  function canWalk() {
+    return !S.panel && !sheet && !hand && selected === -1 && !designing && !host.busy();
+  }
+  function welcome() {
+    const room = hq.building.rooms[view.at];
+    if (room?.damage.length)
       return (
         room.damage.length + " " + (room.damage.length === 1 ? "repair" : "repairs") + " left · Tap a marker to help."
       );
-    if (room.kind === "glasshouse") return "The water’s running. Watch for butterflies.";
-    return "Tap to walk, try the furniture or step through a door.";
-  };
+    if (room?.wall === "glass" && room.items.some((p) => p.kind === "roses" || p.kind === "citrus"))
+      return "Watch for butterflies.";
+    if (hq.building.rooms.some((r) => r.parent === view.at && r.seal === "hidden"))
+      return "One of these books is a little further out than the others.";
+    if (hq.personal && room?.items.some((p) => p.kind === "terminal"))
+      return "Tap the desk for your orders" + (researchOpen() ? " and research." : ".");
+    return "Tap to walk · Drag to look around · Try the furniture";
+  }
   function say(text: string) {
     hint.classList.remove("hq-notice");
     hint.textContent = text;
@@ -126,15 +141,29 @@ export function office(
     replay(hint, "hq-notice");
   }
   function heading() {
-    whose.textContent = hq.founder === book.me ? "Your headquarters" : nameOf(book, hq.founder) + "’s company";
-    rooms.textContent = "";
-    rooms.append(icon("home"), "Rooms" + (room.damage.length ? " · " + room.damage.length : ""));
+    const r = hq.building.rooms[view.at];
+    if (!r) return;
+    const owner = hq.personal
+      ? "Your plot · Tier " + hq.personal.tier
+      : hq.founder === book.me
+        ? "Your company"
+        : nameOf(book, hq.founder) + "’s company";
+    title.textContent = roomName(r);
+    whose.textContent = floorLabel(r.plot.level) + " · " + owner;
+    back.disabled = r.parent < 0;
+    title.title = floorLabel(r.plot.level) + " · " + roomName(r);
   }
   function clear(note = welcome()) {
     hand = null;
     selected = -1;
     sheet = null;
-    view.tool(null);
+    view.tool(view.at, null);
+    if (designing) {
+      designing = false;
+      draft = null;
+      view.show(null);
+      view.focus(view.at);
+    }
     drawer.replaceChildren();
     drawer.hidden = true;
     read.replaceChildren();
@@ -148,7 +177,7 @@ export function office(
   }
   function edit(change: Change) {
     if (host.busy()) return;
-    const updated = arrange(hq.building, change);
+    const updated = arrange(hq.building, change, hq.personal?.tier);
     if (typeof updated === "string") {
       yardSfx.no();
       message(CONFLICTS[updated]);
@@ -156,48 +185,78 @@ export function office(
     }
     book.act({ action: "edit", id: hq.id, rev: hq.rev, change });
   }
-  function go(d: Door | "out") {
+  function go(to: number) {
+    dismiss();
+    view.go(to);
+  }
+  function goBack() {
     if (host.busy()) return;
-    if (d === "out") {
-      if (room.parent < 0) return host.leave();
-      return host.go(room.parent, room.door);
-    }
-    const index = through(hq.building, at, d);
-    const child = hq.building.rooms[index];
-    if (!child)
-      return show("New wing", "Build a room", additions(at, d, edit), "A new room opens here for the whole company.");
-    if (child.shut) {
-      const name = SHELLS[child.kind].name;
-      show(
-        "Shut",
-        name,
-        el(
-          "div",
-          "hq-intro",
-          {},
-          el("span", "", {}, "The door is shut. Opening it lets everyone on the roster in."),
-          button("", [icon("lock"), "Open " + name], () => edit({ action: "door", room: index, shut: false })),
-        ),
-      );
-      return;
-    }
-    host.go(index, "out");
+    const r = hq.building.rooms[view.at];
+    if (!r || r.parent < 0) return host.leave();
+    go(r.parent);
   }
   function show(tag: Sheet, label: string, node: HTMLElement, note = "") {
     clear(note);
+    view.stop();
     sheet = tag;
     const close = button("wood sm", ["Done"], dismiss);
-    const bar = el("div", "hq-sheet-head", {}, el("b", "", {}, label), close);
-    drawer.replaceChildren(bar, node);
+    drawer.replaceChildren(el("div", "hq-sheet-head", {}, el("b", "", {}, label), close), node);
     drawer.hidden = false;
     drawer.scrollTop = 0;
   }
-  function panel(name: "Company" | "Rooms" | "Decorate" | "Invite") {
+  function tools(): Tools {
+    clear();
+    designing = true;
+    stage.classList.add("hq-place");
+    return {
+      latest: () => hq,
+      follow(change, paint) {
+        draft = { change, paint };
+      },
+      view,
+      slot: actions,
+      note: say,
+      save: edit,
+      cancel: dismiss,
+    };
+  }
+  function add(at: number) {
+    const room = hq.building.rooms[at];
+    if (!room) return;
+    show(
+      "Build",
+      "Build from " + roomName(room),
+      additions(hq.building, (kind, source) => construction(tools(), at, kind, source), hq.personal?.tier),
+      hq.personal && hq.personal.tier < ROOM_TIERS.first
+        ? "The first room plans open at tier " + ROOM_TIERS.first + "."
+        : hq.personal && hq.personal.tier < ROOM_TIERS.custom
+          ? "Choose a plan. You can change every piece inside."
+          : "Start empty, try a pattern or copy one of your rooms.",
+    );
+  }
+  function panel(name: "Company" | "Rooms" | "Decorate" | "Invite" | "Build") {
+    if (name === "Build") return add(view.at);
     if (name === "Rooms")
       return show(
         name,
         name,
-        roomList(hq.building, room, at, go, edit, repair, () => go("out")),
+        roomList(
+          hq.building,
+          view.at,
+          {
+            walk: go,
+            inspect: barrier,
+            add,
+            repair,
+            shape: (at) => construction(tools(), at),
+            finish: (at) => paintRoom(tools(), at),
+            join: (at, to) => shortcut(tools(), at, to),
+            store: (at) => edit({ action: "store", room: at }),
+            close: (at, hide) =>
+              edit(hide ? { action: "conceal", room: at } : { action: "door", room: at, shut: true }),
+          },
+          hq.personal?.tier,
+        ),
       );
     if (name === "Company")
       return show(
@@ -214,17 +273,51 @@ export function office(
     show(
       name,
       "Decorate",
-      catalogue((kind) => hold({ kind, index: -1, turned: false })),
-      "Choose something to place in this room.",
+      catalogue((kind) => hold(view.at, { kind, index: -1, turned: false })),
+      "Choose something to place on this floor.",
     );
   }
-  function switchPanel(tag: "Company" | "Rooms" | "Decorate") {
-    if (tag === sheet) dismiss();
+  function switchPanel(tag: "Company" | "Rooms" | "Decorate" | "Build") {
+    if (sheet === tag) dismiss();
     else panel(tag);
   }
-  function repair(fault: Damage) {
+  function barrier(i: number) {
+    const plan = hq.building;
+    let at = i,
+      room = plan.rooms[at];
+    if (!room) return;
+    while (room && room.parent >= 0 && landing(plan, room.parent) !== room.parent) {
+      at = room.parent;
+      room = plan.rooms[at];
+    }
+    if (!room || !room.shut) return;
+    const hidden = room.seal === "hidden",
+      boarded = room.seal === "boarded";
+    const label = hidden ? "A loose book" : roomName(room);
+    const action = hidden ? "Pull the book" : boarded ? "Clear boards" : "Open " + label;
+    const detail = hidden
+      ? "There’s a draught between the pages. A spine of red leather sticks out."
+      : boarded
+        ? "A room behind the shelves. Daylight shows between the boards."
+        : hq.personal
+          ? "This wing is shut. Your furniture is still inside."
+          : "This wing is shut. Opening it lets everyone on the roster in.";
+    const change: Change = room.seal ? { action: "discover", room: at } : { action: "door", room: at, shut: false };
+    show(
+      "Shut",
+      label,
+      el(
+        "div",
+        "hq-intro",
+        {},
+        el("span", "", {}, detail),
+        button("", [icon(hidden ? "home" : boarded ? "hammer" : "lock"), action], () => edit(change)),
+      ),
+    );
+  }
+  function repair(at: number, fault: Damage) {
     const detail = repairs[fault];
-    return show(
+    show(
       "Repair",
       detail.name,
       el(
@@ -236,72 +329,129 @@ export function office(
       ),
     );
   }
-  function hold(tool: InHand) {
-    clear();
+  function hold(at: number, tool: InHand) {
+    if (tool.index < 0) clear();
+    else actions.replaceChildren();
+    subject = at;
     hand = tool;
     stage.classList.add("hq-place");
     const { w, h } = footprint({ ...tool, x: 0, y: 0, on: false });
-    view.tool(hand, tool.index);
+    if (tool.index < 0) view.focus(at);
+    view.tool(at, hand, tool.index);
     const info = FITTINGS[tool.kind];
     say("Choose a spot for the " + info.name.toLowerCase() + " · " + w + " × " + h);
     if (info.w !== info.h || tool.kind === "chair") actions.append(button("wood sm", [icon("turn"), "Turn"], turn));
-    actions.append(button("wood sm", ["Cancel"], dismiss));
+    if (tool.index < 0) actions.append(button("wood sm", ["Cancel"], dismiss));
   }
   function turn() {
     if (!hand) return;
     yardSfx.turn();
-    hold({ ...hand, turned: !hand.turned });
+    hold(subject, { ...hand, turned: !hand.turned });
   }
-  function inspect(index: number) {
-    const item = room.items[index];
-    if (!item) return;
+  function inspect(at: number, index: number) {
+    const room = hq.building.rooms[at],
+      item = room?.items[index];
+    if (!room || !item) return;
     clear();
+    subject = at;
     selected = index;
-    view.tool(null, index);
+    view.tool(at, null, index);
     const info = FITTINGS[item.kind];
     say(info.name);
     read.append(sample(item.kind));
+    if (item.kind === "terminal") {
+      read.append(button("sm", ["Orders"], () => openPanel("orders")));
+      if (researchOpen()) read.append(button("sm", ["Research"], () => openPanel("research")));
+    }
     if (info.use) {
+      use.disabled = false;
       use.replaceChildren(...captions(info.use));
       use.classList.toggle("on", item.on);
       read.append(use);
     }
-    read.append(button("wood sm", ["Move"], () => hold({ kind: item.kind, turned: item.turned, index })));
+    const move = button("wood sm hq-toggle", captions(["Move", "Cancel"]), () => {
+      if (hand) {
+        hand = null;
+        actions.replaceChildren();
+        stage.classList.remove("hq-place");
+        view.tool(at, null, index);
+        say(info.name);
+      } else hold(at, { kind: item.kind, turned: item.turned, index });
+      move.classList.toggle("on", !!hand);
+      for (const other of read.querySelectorAll("button")) other.disabled = !!hand && other !== move;
+    });
+    read.append(move);
     const below = occupant(room, item, true);
-    if (below !== -1 && below !== index) read.append(button("wood sm", ["Underneath"], () => inspect(below)));
+    if (below !== -1 && below !== index) read.append(button("wood sm", ["Underneath"], () => inspect(at, below)));
     read.append(
       button("wood sm", ["Put away"], () => edit({ action: "remove", room: at, index })),
       button("wood sm", ["Done"], dismiss),
     );
   }
   function tap(tile: Tile, pixel: Tile) {
-    if (host.busy()) return true;
+    if (host.busy() || S.panel) return true;
     if (sheet) {
       dismiss();
       return true;
     }
+    const { floor } = view;
+    const plan = hq.building;
+    const edge = floor.pathAt(tile);
+    const at = roomAt(plan, floor.level, tile);
+    const room = plan.rooms[at];
     if (hand) {
-      edit(drop(at, hand, tile));
+      if (!room) message("Choose a space inside an open room.");
+      else edit(drop(subject, hand, local(room.plot, tile), at));
       return true;
     }
+    if (edge) {
+      clear();
+      if (!openPath(plan, edge)) {
+        barrier(landing(plan, edge.b) !== edge.b ? edge.b : edge.a);
+        return true;
+      }
+      if (stairs(edge.door)) {
+        view.climb(edge);
+        return true;
+      }
+      return false;
+    }
+    if (!room) {
+      const hall = plan.rooms[0];
+      if (hall && floor.level === 0) {
+        const exit = entrance(hall);
+        if (tile.x === exit.x && tile.y === exit.y + 1) {
+          host.leave();
+          return true;
+        }
+      }
+      const wall = floor.rooms.find(
+        ({ room: r }) =>
+          tile.x >= r.plot.x && tile.x < r.plot.x + r.plot.w && tile.y < r.plot.y && tile.y >= r.plot.y - 5,
+      );
+      if (wall && !wall.open) barrier(wall.at);
+      else clear();
+      return true;
+    }
+    if (landing(plan, at) !== at) {
+      barrier(at);
+      return true;
+    }
+    const p = local(room.plot, tile),
+      pos = local(pixels(room.plot), pixel);
     const fault =
-      obstruction(room, tile) ??
+      obstruction(room, p) ??
       room.damage.find((f) => {
-        const p = REPAIRS[f];
-        return Math.abs(pixel.x - p.x * TILE) < 10 && Math.abs(pixel.y - p.y * TILE + 23) < 11;
+        const a = REPAIRS[f];
+        return Math.abs(pos.x - a.x * TILE) < 10 && Math.abs(pos.y - a.y * TILE + 23) < 11;
       });
     if (fault) {
-      repair(fault);
+      repair(at, fault);
       return true;
     }
-    const door = doorAt(hq.building, at, tile);
-    const index = hit(room, tile, pixel);
-    if (door && (index < 0 || tile.y < 0 || tile.y >= SHELLS[room.kind].h)) {
-      go(door);
-      return true;
-    }
+    const index = hit(room, p, pos);
     if (index >= 0) {
-      inspect(index);
+      inspect(at, index);
       return true;
     }
     clear();
@@ -309,12 +459,88 @@ export function office(
   }
   function press(key: string, p: Tile) {
     if (key === "escape") {
-      if (sheet || hand || selected !== -1) dismiss();
-      else go("out");
+      if (sheet || hand || selected !== -1 || designing) dismiss();
+      else goBack();
     }
     if (key === "r") turn();
     if (key === "e") tap(p, { x: p.x * TILE + 8, y: p.y * TILE + 8 });
     if (key === "b") switchPanel("Decorate");
+  }
+  function saved(change: Change) {
+    view.celebrate(change);
+    if (change.action === "use") {
+      const item = hq.building.rooms[change.room]?.items[change.index];
+      if (item && selected === change.index) use.classList.toggle("on", item.on);
+      if (item?.kind === "gramophone" && item.on) yardSfx.record();
+      else yardSfx.turn();
+      return;
+    }
+    clear();
+    if (change.action === "repair") {
+      const count = hq.building.rooms[change.room]?.damage.length;
+      message(count ? count + " repairs left." : "The glasshouse is blooming again.");
+      if (count) yardSfx.place();
+      else yardSfx.ready();
+      replay(stage, "hq-bloom");
+      return;
+    }
+    if (change.action === "door" || change.action === "discover" || change.action === "conceal") {
+      const r = hq.building.rooms[change.room];
+      if (!r?.shut) {
+        yardSfx.ready();
+        view.go(change.room);
+        return;
+      }
+      yardSfx.turn();
+      if (r.seal === "boarded") {
+        view.reveal(change.room);
+        message("The shelves slid back. Tap the boards to look inside.");
+      } else
+        message(
+          r.seal
+            ? "The shelves slide into place. Look for the red book."
+            : "Wing shut. Everything inside stays where it is.",
+        );
+      return;
+    }
+    if (change.action === "build") {
+      yardSfx.ready();
+      const last = hq.building.rooms.length - 1;
+      const project = change.source?.from === "old" ? OLD_WINGS[change.kind] : undefined;
+      if (project) {
+        view.reveal(last);
+        message(project.clue);
+      } else view.go(last);
+      return;
+    }
+    if (change.action === "store") {
+      yardSfx.take();
+      message("Room packed with its furniture. Open Build → Stored to place it again.");
+      return;
+    }
+    if (change.action === "place" || change.action === "move" || change.action === "remove") {
+      if (change.action === "remove") yardSfx.take();
+      else yardSfx.place();
+      say(
+        change.action === "place"
+          ? FITTINGS[change.kind].name + " placed."
+          : change.action === "move"
+            ? "Moved."
+            : "Put away. Pick another from Decorate.",
+      );
+      return;
+    }
+    yardSfx.place();
+    view.focus(change.room);
+    say(
+      change.action === "finish"
+        ? "Room updated."
+        : change.action === "reshape"
+          ? "New layout saved."
+          : change.action === "wall"
+            ? "Gap filled."
+            : "Rooms joined.",
+    );
   }
   heading();
   clear();
@@ -326,7 +552,7 @@ export function office(
       for (const row of drawer.querySelectorAll<HTMLElement>("[data-employee]")) {
         const peer = people.find((p) => p.player === row.dataset.employee);
         const now = peer ? hq.building.rooms[peer.room] : undefined;
-        row.textContent = now ? SHELLS[now.kind].name : (row.dataset.role ?? "");
+        row.textContent = now ? roomName(now) : (row.dataset.role ?? "");
       }
     },
     refresh() {
@@ -334,47 +560,34 @@ export function office(
       if (sheet === "Invite" || sheet === "Company") panel(sheet);
     },
     update(next: Headquarters, order?: CompanyOrder) {
-      const current = next.building.rooms[at];
-      if (!current) return;
-      const previous = room;
+      const before = hq.building;
+      const rev = hq.rev,
+        previous = view.at;
       hq = next;
-      room = current;
+      if (rev !== hq.rev) view.update(hq);
       heading();
-      view.update(hq);
-      if (order?.action === "edit") {
-        const { change } = order;
-        const moved = change.action === "place" || change.action === "move";
-        if (change.action === "door" && !change.shut) return host.go(change.room, "out");
-        if (change.action === "build") return host.go(through(next.building, at, change.door), "out");
-        view.celebrate(change);
-        if (change.action === "door") {
-          panel("Rooms");
-          message("Door shut. Everything inside stays where it is.");
-        } else if (change.action === "use") {
-          const item = room.items[change.index];
-          if (item && selected === change.index) use.classList.toggle("on", item.on);
-          if (item?.kind === "gramophone" && item.on) yardSfx.record();
-          else yardSfx.turn();
-        } else if (change.action === "repair") {
-          clear();
-          message(current.damage.length ? welcome() : "The glasshouse is blooming again.");
-          if (current.damage.length) yardSfx.place();
-          else yardSfx.ready();
-          replay(stage, "hq-bloom");
-        } else {
-          const label = change.action === "place" ? FITTINGS[change.kind].name : "";
-          clear(moved ? (label ? label + " placed." : "Moved.") : "Put away. Pick another from Decorate.");
-          if (moved) yardSfx.place();
-          else yardSfx.take();
-        }
-      } else if (order?.action === "invite" || order?.action === "dismiss") {
+      if (order?.action === "edit") saved(order.change);
+      else if (order?.action === "invite" || order?.action === "dismiss") {
         panel("Company");
         message(order.action === "invite" ? "Invitation sent." : "Roster updated.");
-      } else if (sheet === "Company" || sheet === "Invite" || sheet === "Rooms") {
-        panel(sheet);
-      } else if (JSON.stringify(previous) !== JSON.stringify(current) || sheet === "Shut" || sheet === "New wing") {
-        clear("A colleague updated this room.");
-      }
+      } else if (sheet === "Company" || sheet === "Invite" || sheet === "Rooms") panel(sheet);
+      else if (rev !== hq.rev && draft && previous === view.at && canContinue(before, hq.building, draft.change())) {
+        draft.paint();
+      } else if (
+        rev !== hq.rev &&
+        previous === view.at &&
+        (hand || selected >= 0) &&
+        canContinue(before, hq.building, { action: "use", room: subject, index: selected })
+      ) {
+        view.tool(subject, hand, selected);
+      } else if (rev !== hq.rev)
+        clear(
+          next.personal
+            ? "This office changed in another window."
+            : previous === view.at
+              ? "A colleague updated the building."
+              : "A colleague shut this wing. You’re back on the landing.",
+        );
     },
   };
 }

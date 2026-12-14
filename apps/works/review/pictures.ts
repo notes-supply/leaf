@@ -526,14 +526,15 @@ const press = (label: string): Step[] => [
     })()`,
   ],
 ];
-/** On main the Depot is as far as this player can go. The new build has the
- * door. Found once, then let the same room adapt as the screen changes size. */
+/** Earlier revisions stopped at the Depot or required a company. Enter the
+ * first available room once and let it adapt as the screen changes size. */
 const hasKites = name === "kites" && (await Bun.file(join(tree, "apps/works/src/country/flight.ts")).exists());
 const hasJobs = name === "keeper" && (await Bun.file(join(tree, "apps/works/src/country/keeper.ts")).exists());
 const hasHall = name === "headquarters" && (await Bun.file(join(tree, "apps/works/src/hq/headquarters.ts")).exists());
 const hasRefund =
   name === "outpost-refund" &&
   (await Bun.file(join(tree, "apps/api/migrations/0089_works_outpost_refunds.ts")).exists());
+const hasOffice = hasHall && (await Bun.file(join(tree, "apps/api/src/world/offices.ts")).exists());
 function depotSteps(first: boolean): Step[] {
   const tap: Step = ["tapAt", "works.page(...works.state().land.depot)"];
   if (name !== "headquarters")
@@ -546,11 +547,14 @@ function depotSteps(first: boolean): Step[] {
   if (!hasHall) return [tap, until(button("Tier"), "Depot did not open"), ["wait", 330]];
   if (!first) return [];
   const found = '[...document.querySelectorAll(".hq button")].find(b=>b.innerText.trim()==="Found company")';
+  const foundCompany: Step[] = [
+    until(found, "No company keys"),
+    ["tapAt", `(()=>{const r=${found}.getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2}})()`],
+  ];
   return [
     tap,
     ...press("Headquarters"),
-    until(found, "No company keys"),
-    ["tapAt", `(()=>{const r=${found}.getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2}})()`],
+    ...(hasOffice ? [] : foundCompany),
     until('document.querySelector(".hq-canvas")', "No hall"),
     ["wait", 850],
   ];

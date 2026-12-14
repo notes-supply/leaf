@@ -1,106 +1,238 @@
-/** The same character, camera and gestures as a Factory visit. A new
- * revision replaces the scenery under the character without moving the lens. */
+/** One walker and one camera stay alive for the whole visit. A room boundary
+ * only changes the name in the header. Stairs change the floor underfoot. */
 import {
+  absolute,
   arrange,
   type Change,
   type Colleague,
-  type Door,
+  contains,
+  entrance,
   type Fitting,
+  gap,
   type Headquarters,
+  type Joint,
+  LIMITS,
+  local,
+  middle,
+  mouth,
+  openPath,
+  type Rect,
   REPAIRS,
-  type Room,
-  SHELLS,
-  threshold,
+  roomAt,
+  type Seal,
+  stairs,
   type Tile,
 } from "@sequoia-leaf/core/interiors.ts";
+import { unsound } from "@sequoia-leaf/factory";
 import { lessMotion } from "@sequoia-leaf/kit/dom.ts";
 import { emotePicture } from "@sequoia-leaf/kit/emotes.ts";
+import { GOLD } from "@sequoia-leaf/kit/palette.ts";
+import { R } from "@sequoia-leaf/kit/pix.ts";
 import type { Scope } from "@sequoia-leaf/kit/scope.ts";
+import { type Ctx, makeCanvas } from "@sequoia-leaf/kit/util.ts";
 
 import { TILE } from "../art/belts.ts";
 import { sparks } from "../art/fittings.ts";
-import { grid, SIDE, surface, TOP } from "../interiors/floor.ts";
+import { figures, grid } from "../interiors/floor.ts";
 import { visit, walker } from "../interiors/visit.ts";
 import { colleagues } from "./colleagues.ts";
-import { doorAt } from "./doors.ts";
+import { pixels, slide } from "./doors.ts";
 import { centre, paint } from "./furniture.ts";
+import { union } from "./layout.ts";
+import { lens } from "./lens.ts";
 import { marks, scene } from "./scene.ts";
-import { drop, footing, type InHand } from "./targets.ts";
+import { afterEdit, stairRoute, storey } from "./storey.ts";
+import { drop, type InHand } from "./targets.ts";
+
+export interface Draft {
+  readonly preview?: ReturnType<typeof scene> | undefined;
+  readonly level?: number;
+  draw(g: Ctx, t: number): void;
+  grab?(start: Tile): boolean;
+  drag?(start: Tile, p: Tile): void;
+  release?(start: Tile, end: Tile): void;
+  tap?(p: Tile): void;
+}
 
 interface Actions {
-  door(d: Door | "out"): void;
+  arrive(at: number): void;
   tap(tile: Tile, pixel: Tile): boolean;
   key(key: string, point: Tile): void;
   moved(): void;
-  readonly canWalk: () => boolean;
+  canWalk(): boolean;
 }
 
-export function walk(
-  life: Scope,
-  stage: HTMLElement,
-  first: Headquarters,
-  at: number,
-  firstRoom: Room,
-  from: Door | "out",
-  act: Actions,
-) {
-  let hq = first,
-    room = firstRoom;
-  let solid = footing(room, hq.rev);
-  const size = SHELLS[room.kind];
-  const { w, h } = size;
-  const seed = hq.id * 37 + at;
-  let art = scene(hq.building, at, seed);
-  const canvas = surface(art.floor);
-  const { c, g, put, figure } = canvas;
-  const mesh = grid(w, h);
-  const start = threshold(room.kind, from);
-  const person = walker(start.x * TILE + 8, start.y * TILE + 10);
-  let hover: Tile | null = null,
-    hand: InHand | null = null,
-    selected = -1;
-  let ghost: { piece: Fitting; blocked: boolean } | null = null;
-  let shine: { at: number; x: number; y: number; big: boolean; heart: boolean } | null = null;
-  let lastDoor: Door | "out" | undefined = from;
-  const still = lessMotion();
+export function walk(life: Scope, stage: HTMLElement, initial: Headquarters, act: Actions) {
+  let hq = initial,
+    at = 0;
+  const hall = initial.building.rooms[0];
+  if (!hall) throw Error("Missing hall");
+  const seed = hq.id * 37;
+  let floor = storey(hq.building, 0, hq.rev);
+  let art = scene(floor, seed);
+  const { c, g } = makeCanvas(1, 1, true);
   c.className = "hq-canvas";
   stage.replaceChildren(c);
-  function point(tile: Tile | null) {
-    hover = tile;
-    ghost = null;
-    if (!hand || !tile) return;
-    const piece = { kind: hand.kind, turned: hand.turned, on: room.items[hand.index]?.on ?? false, ...tile };
-    const blocked = typeof arrange(hq.building, drop(at, hand, tile)) === "string";
-    ghost = { piece, blocked };
-  }
-  const actor = {
+  const eye = lens(life, stage, c, floor.box, hall.plot);
+  const canvas = figures(g);
+  const initialStep = entrance(hall);
+  const person = walker(initialStep.x * TILE + 8, initialStep.y * TILE + 10);
+  const peers = colleagues(canvas, {
     get y() {
       return person.drawY;
     },
-    draw: () => figure(person),
-  };
-  const peers = colleagues(canvas, at, w, h, actor);
+    draw: () => canvas.figure(person),
+  });
+  const still = lessMotion();
+  const feet = () => ({ x: Math.floor(person.x / TILE), y: Math.floor(person.y / TILE) });
+  const location = () => floor.location(feet(), at);
+  let hand: InHand | null = null,
+    selected = -1,
+    subject = 0;
+  let mesh: HTMLCanvasElement | undefined;
+  let draft: Draft | null = null;
+  let ghost: { piece: Fitting; blocked: boolean } | null = null;
+  let shutter: { at: number; r: Rect; seal: Seal | undefined } | null = null;
+  let shine: { at: number; x: number; y: number; big: boolean; heart: boolean } | null = null;
+  let route: { edge: Joint; to: number }[] = [],
+    goal: Tile | null = null;
+
+  function point(tile: Tile | null) {
+    ghost = null;
+    const room = hq.building.rooms[subject];
+    if (!hand || !tile || !room) return;
+    const target = roomAt(hq.building, floor.level, tile);
+    const dest = hq.building.rooms[target];
+    if (!dest) return;
+    const p = local(dest.plot, tile);
+    const piece = { kind: hand.kind, turned: hand.turned, on: room.items[hand.index]?.on ?? false, ...tile };
+    const blocked = typeof arrange(hq.building, drop(subject, hand, p, target)) === "string";
+    ghost = { piece, blocked };
+  }
+
+  function changeFloor(level: number) {
+    if (level !== floor.level) {
+      peers.clear();
+      shutter = shine = null;
+    }
+    floor = storey(hq.building, level, hq.rev);
+    art = scene(floor, seed);
+    eye.bounds(floor.box);
+  }
+  function stop() {
+    route = [];
+    goal = null;
+    person.halt();
+  }
+  function nextStep() {
+    const first = route[0];
+    const p = first ? middle(gap(first.edge)) : goal;
+    if (p) camera.walk(p.x, p.y);
+  }
+  // Only stairs change the scene. The old floor falls away under the new
+  // landing. Keep the live canvas and all its pointer targets in place.
+  function climb(up: boolean) {
+    if (still) return;
+    const { c: from, g: picture } = makeCanvas(c.width, c.height, true);
+    picture.drawImage(c, 0, 0);
+    from.style.cssText = c.style.cssText;
+    from.style.pointerEvents = "none";
+    stage.append(from);
+    const direction = up ? 1 : -1;
+    const timing = { duration: 280, easing: "ease-out" };
+    const away = from.animate(
+      [
+        { translate: "0 0", opacity: 1 },
+        { translate: "0 " + direction * 56 + "px", opacity: 0 },
+      ],
+      timing,
+    );
+    const clear = () => from.remove();
+    void away.finished.then(clear, clear);
+    c.animate([{ translate: "0 " + direction * -36 + "px" }, { translate: "0 0" }], timing);
+  }
+  function step() {
+    if (!act.canWalk() || person.steered) {
+      route = [];
+      goal = null;
+    }
+    const p = feet();
+    const here = roomAt(hq.building, floor.level, p);
+    if (here >= 0 && here !== at) {
+      at = here;
+      const plot = hq.building.rooms[here]?.plot;
+      if (plot) eye.arrive(plot);
+      act.arrive(at);
+    }
+    const first = route[0];
+    const dest = first && hq.building.rooms[first.to];
+    if (first && dest && contains(gap(first.edge), p)) {
+      route.shift();
+      const foot = middle(gap(first.edge));
+      person.put(foot.x * TILE + 8, foot.y * TILE + 10);
+      climb(dest.plot.level > floor.level);
+      changeFloor(dest.plot.level);
+      eye.frame(dest.plot, "room");
+      at = first.to;
+      act.arrive(at);
+      act.moved();
+      nextStep();
+    }
+  }
+
   const camera = visit(life, {
-    w,
-    h,
+    w: LIMITS.across,
+    h: LIMITS.across,
     stage,
     canvas: c,
-    focus: size,
+    focus: hall.plot,
+    lens: eye,
     person,
-    solid: () => solid,
-    key: (key, _e, last) =>
-      act.key(key, last ?? { x: Math.floor(person.drawX / TILE), y: Math.floor(person.drawY / TILE) }),
+    solid: () => floor.solid,
+    canWalk: () => act.canWalk(),
+    key: (key, _e, last) => act.key(key, last ?? feet()),
     hover: point,
+    drag: (p) => draft?.grab?.(p) ?? false,
+    dragTo: (start, p) => draft?.drag?.(start, p),
+    run: (start, p) => draft?.release?.(start, p),
     tap(tile, pixel) {
+      if (draft) {
+        draft.tap?.(tile);
+        return;
+      }
       if (act.tap(tile, pixel)) return;
-      if (tile.x >= 0 && tile.x < w && tile.y >= 0 && tile.y < h) camera.walk(tile.x, tile.y);
+      if (floor.solid.at(tile.x * TILE + 8, tile.y * TILE + 10) === "wall") return;
+      const destination = floor.cross(tile, at);
+      const to = roomAt(hq.building, floor.level, destination);
+      route = to >= 0 ? (stairRoute(hq.building, at, to) ?? []) : [];
+      goal = destination;
+      nextStep();
     },
     moved: () => act.moved(),
     draw(now, dt) {
+      step();
       const t = still ? 0 : now / 1000;
-      put(art.floor, -SIDE, -TOP);
-      if (hand) put(mesh, 0, 0);
-      art.draw(g, t, peers.step(dt, solid), selected);
+      const rect = eye.viewport(dt);
+      (draft?.preview ?? art).draw(
+        g,
+        rect,
+        t,
+        draft?.level !== undefined && draft.level !== floor.level ? [] : peers.step(dt, floor.solid),
+      );
+      if (person.bound && !person.steered) {
+        const { x, y } = person.bound;
+        for (const s of [-1, 1]) {
+          R(g, Math.round(x) + s * 6, Math.round(y) - 2, 1, 4, GOLD[1]);
+          R(g, Math.round(x) - 2, Math.round(y) + s * 4, 4, 1, GOLD[2]);
+        }
+      }
+      const room = hq.building.rooms[subject];
+      if (room && (hand || selected >= 0)) {
+        const { x, y } = pixels(room.plot);
+        if (mesh) g.drawImage(mesh, x, y);
+        const piece = room.items[selected];
+        if (piece) marks(g, { ...piece, ...absolute(room.plot, piece) });
+      }
       if (ghost) {
         const { piece, blocked } = ghost;
         const { x, y } = centre(piece);
@@ -109,59 +241,143 @@ export function walk(
         g.globalAlpha = 1;
         marks(g, piece, blocked);
       }
+      if (shutter) {
+        const age = Math.max(0, now - shutter.at) / 430;
+        if (age >= 1) shutter = null;
+        else slide(g, shutter.r, shutter.seal, age);
+      }
       if (shine) {
         const age = (now - shine.at) / 800;
         if (age > 1) shine = null;
         else if (shine.heart) g.drawImage(emotePicture("heart"), shine.x - 6, shine.y - 30 - Math.round(age * 8));
         else sparks(g, shine.x, shine.y, age, shine.big);
       }
-      const tile = { x: Math.floor(person.drawX / TILE), y: Math.floor(person.drawY / TILE) };
-      const d = doorAt(hq.building, at, tile);
-      const near =
-        d && tile.x === threshold(room.kind, d).x && (d === "out" ? person.drawY > h * TILE - 6 : person.drawY < 9)
-          ? d
-          : undefined;
-      const passed = near && near !== lastDoor && person.moving && act.canWalk();
-      lastDoor = near;
-      if (passed && near) act.door(near);
+      draft?.draw(g, t);
     },
   });
-  camera.toggle();
+  function focus(index: number) {
+    const room = hq.building.rooms[index];
+    if (!room || room.plot.level !== floor.level) return;
+    eye.frame(room.plot, "room");
+    act.moved();
+  }
+  function go(to: number) {
+    const target = hq.building.rooms[to];
+    const steps = stairRoute(hq.building, at, to);
+    if (!target || !steps) return;
+    const back = floor.paths.find((e) => e.a === to && e.b === at && !e.extra);
+    route = steps;
+    goal = back ? middle(mouth(hq.building, back, to)) : entrance(target);
+    nextStep();
+    if (to === at) focus(at);
+  }
   return {
     ...camera,
+    reveal(index: number) {
+      const room = hq.building.rooms[index];
+      const parent = room && hq.building.rooms[room.parent];
+      if (!room || !parent) return;
+      if (floor.level !== parent.plot.level) {
+        go(room.parent);
+        return;
+      }
+      const r = gap(room);
+      if (eye.sees(middle(r))) return;
+      eye.frame(r, "room");
+      act.moved();
+    },
+    location,
+    stop,
+    focus,
+    get at() {
+      return at;
+    },
+    get floor() {
+      return floor;
+    },
     toggle: () => camera.toggle({ x: person.drawX, y: person.drawY }),
-    location: () => ({ room: at, x: Math.floor(person.drawX / TILE), y: Math.floor(person.drawY / TILE) }),
+    show(d: Draft | null, bounds?: Rect) {
+      draft = d;
+      if (bounds) {
+        stop();
+        eye.bounds(union(floor.box, bounds));
+        eye.frame(bounds, "plan");
+        act.moved();
+      } else if (!d) eye.bounds(floor.box);
+    },
+    go,
+    climb(edge: Joint) {
+      if (!stairs(edge.door) || !openPath(hq.building, edge)) return;
+      const to = floor.otherEnd(edge);
+      const near = to === edge.a ? edge.b : edge.a;
+      const before = stairRoute(hq.building, at, near);
+      if (!before) return;
+      route = [...before, { edge, to }];
+      goal = null;
+      nextStep();
+    },
     here(people: readonly Colleague[], name: (id: string) => string) {
-      peers.here(hq.building, people, solid, name);
+      peers.here(hq.building, floor.level, people, floor.solid, name);
     },
     update(next: Headquarters) {
-      const current = next.building.rooms[at];
-      if (!current) return;
+      const origin = hq.building.rooms[at]?.plot;
+      const previous = location();
+      const dest = afterEdit(hq.building, next.building, at);
       hq = next;
-      room = current;
-      art = scene(next.building, at, seed);
-      solid = footing(current, hq.rev);
-      point(hover);
+      const room = next.building.rooms[dest];
+      if (!room) return;
+      const changed =
+        floor.level !== room.plot.level || (dest !== at && (origin?.x !== room.plot.x || origin.y !== room.plot.y));
+      const renumbered = at !== dest;
+      at = dest;
+      changeFloor(room.plot.level);
+      const p = absolute(room.plot, previous);
+      const shifted = origin && (origin.x !== room.plot.x || origin.y !== room.plot.y);
+      if (changed || shifted || unsound(floor.solid, person.x, person.y)) {
+        const free = contains(room.plot, p) && !floor.solid.at(p.x * TILE + 8, p.y * TILE + 10);
+        const place = changed || !free ? entrance(room) : p;
+        stop();
+        person.put(place.x * TILE + 8, place.y * TILE + 10);
+        focus(at);
+        act.arrive(at);
+      }
+      if (route.length || renumbered) stop();
+      ghost = null;
     },
-    tool(tool: InHand | null, index = -1) {
+    tool(index: number, tool: InHand | null, choose = -1) {
+      subject = index;
       hand = tool;
-      selected = index;
-      point(hover);
+      selected = choose;
+      const plot = hq.building.rooms[index]?.plot;
+      mesh = plot && hand ? grid(plot.w, plot.h) : undefined;
+      ghost = null;
     },
     celebrate(change: Change) {
       if (still) return;
-      const big = change.action === "repair" || change.action === "build";
-      const item =
-        room.items[change.action === "place" ? room.items.length - 1 : "index" in change ? change.index : -1];
+      const { action } = change;
+      const room = action === "build" ? hq.building.rooms.at(-1) : hq.building.rooms[change.room];
+      if (!room) return;
+      if (action === "discover" || (action === "door" && !change.shut)) {
+        const seal = action === "door" ? undefined : room.shut ? "hidden" : "boarded";
+        shutter = { at: performance.now(), r: gap(room), seal };
+      }
+      const big = action === "repair" || action === "build" || action === "discover";
+      const item = room.items[action === "place" ? room.items.length - 1 : "index" in change ? change.index : -1];
       const p =
-        change.action === "repair"
-          ? REPAIRS[change.fault]
-          : change.action === "build"
-            ? threshold(room.kind, change.door)
+        action === "repair"
+          ? absolute(room.plot, REPAIRS[change.fault])
+          : action === "build" || action === "discover" || action === "door"
+            ? middle(gap(room))
             : null;
-      const pos = p ? { x: p.x * TILE, y: p.y * TILE } : item && change.action !== "remove" ? centre(item) : null;
-      const heart = change.action === "use" && item?.kind === "cat" && item.on;
+      const pos = p
+        ? { x: p.x * TILE + 8, y: p.y * TILE + 8 }
+        : item && action !== "remove"
+          ? centre({ ...item, ...absolute(room.plot, item) })
+          : null;
+      const heart = action === "use" && item?.kind === "cat" && item.on;
       if (pos) shine = { at: performance.now(), ...pos, big, heart };
     },
   };
 }
+
+export type Walk = ReturnType<typeof walk>;

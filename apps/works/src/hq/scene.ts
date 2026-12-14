@@ -5,19 +5,25 @@ import {
   type Fitting,
   FITTINGS,
   footprint,
+  gap,
+  type Rect,
   REPAIRS,
-  SHELLS,
+  type Room,
   type Tile,
 } from "@sequoia-leaf/core/interiors.ts";
 import { GOLD, INK } from "@sequoia-leaf/kit/palette.ts";
-import { R } from "@sequoia-leaf/kit/pix.ts";
-import { type Ctx } from "@sequoia-leaf/kit/util.ts";
+import { ell, R } from "@sequoia-leaf/kit/pix.ts";
+import { type Ctx, makeCanvas } from "@sequoia-leaf/kit/util.ts";
 
 import { TILE } from "../art/belts.ts";
+import { glow } from "../art/glow.ts";
 import { corners, SIDE, TOP } from "../interiors/floor.ts";
+import { clue, passage, pixels } from "./doors.ts";
 import { cast, centre, paint } from "./furniture.ts";
 import { garden, rubble } from "./glass.ts";
-import { workfloor } from "./workfloor.ts";
+import { starlight } from "./stars.ts";
+import type { Storey } from "./storey.ts";
+import { railCentre, rim, workfloor } from "./workfloor.ts";
 
 export function marks(g: Ctx, piece: Fitting, blocked = false) {
   const { w, h } = footprint(piece);
@@ -42,32 +48,170 @@ export interface Actor {
   draw(): void;
 }
 
-export function scene(plan: Building, at: number, seed: number) {
-  const room = plan.rooms[at];
-  if (!room) throw new Error("Missing room");
-  const { w } = SHELLS[room.kind];
-  const floor = workfloor(plan, at, seed);
-  const base = floor.getContext("2d");
-  if (!base) throw new Error("No canvas");
-  base.setTransform(1, 0, 0, 1, SIDE, TOP);
-  const items = room.items.map((piece, index) => ({ piece, index, ...centre(piece) }));
+export function cover(g: Ctx, w: number, h: number) {
+  R(g, -7, -36, w + 14, h + 43, INK);
+  R(g, -5, -34, w + 10, h + 39, "#43304a");
+  R(g, -4, -33, w + 8, h + 37, "#251d34");
+  for (let y = -30; y < h; y += 8)
+    for (let x = 0; x < w; x += 16) {
+      R(g, x, y, 15, 7, (x / 16 + y) % 3 ? "#2d233b" : "#31263f");
+      R(g, x, y, 14, 1, "#3e2e48");
+      R(g, x + 14, y + 1, 1, 6, "#291f38");
+    }
+  for (const x of [0, w - 5]) R(g, x, -30, 5, h + 30, "#1f162a6b");
+  for (const y of [-31, h - 4]) R(g, 0, y, w, 4, "#21172b84");
+  const x = w / 2,
+    y = h / 2 - 16;
+  for (let i = 0; i < 10; i++) {
+    R(g, x - i, y - 9 + i, 2 * i + 1, 1, "#42334e");
+    R(g, x - i, y + 9 - i, 2 * i + 1, 1, "#42334e");
+  }
+  ell(g, x, y - 2, 3, 3, INK);
+  R(g, x - 1, y, 3, 5, INK);
+}
 
-  const props = items.filter((a) => !FITTINGS[a.piece.kind].flat).toSorted((a, b) => a.y - b.y);
+const includes = (a: Rect, b: Rect) =>
+  a.x + a.w >= b.x - 8 && a.x <= b.x + b.w + 8 && a.y + a.h >= b.y - TOP && a.y <= b.y + b.h + 24;
+
+export function roomArt(plan: Building, at: number, seed: number, frame = rim(plan, at)) {
+  const room = plan.rooms[at];
+  if (!room) throw Error("Missing room");
+  const { w, h } = pixels(room.plot);
+  const { rise } = frame;
+  const floor = workfloor(plan, at, seed + at * 37, frame);
+  const base = floor.getContext("2d");
+  if (!base) throw Error("Missing canvas");
+  base.setTransform(1, 0, 0, 1, SIDE, TOP);
+  base.save();
+  base.beginPath();
+  base.rect(0, -rise, w, h + rise);
+  base.clip();
+  const props = room.items
+    .flatMap((piece, index) => (FITTINGS[piece.kind].flat ? [] : [{ piece, index, ...centre(piece) }]))
+    .toSorted((a, b) => a.y - b.y);
+  const lamp = props.find((a) => a.piece.kind === "orrery" && a.piece.on);
+  if (lamp) {
+    R(base, 0, 0, w, h, "#17174751");
+    glow(base, lamp.x, lamp.y - 13, 102, "#6675f386");
+  }
   for (const a of props) cast(base, a.piece, a.x, a.y);
   for (const fault of room.damage) rubble(base, fault);
+  base.restore();
+  function draw(g: Ctx, x: number, y: number, show: boolean) {
+    const foot = at === 0 ? 24 : 8;
+    g.drawImage(floor, SIDE - 8, TOP - rise, w + 16, h + rise + foot, x - 8, y - rise, w + 16, h + rise + foot);
+    if (show) for (const a of props) paint(g, a.piece, x + a.x, y + a.y, 0);
+  }
+  const water = room.damage.includes("pump") ? [] : frame.fixtures.filter((m) => m.kind === "basin").map(railCentre);
+  return { draw, props, rise, lamp, water, key: frame.key };
+}
+
+/** Dragging a room can make many short-lived plans. Keep one canvas and
+ * the unchanged walls only for the lifetime of that draft. A new shadowing
+ * room changes the height of its neighbour’s back wall. */
+export function drawingBoard() {
+  const cache = new Map<number, { room: Room; art: ReturnType<typeof roomArt> }>();
+  let page: ReturnType<typeof makeCanvas> | undefined;
   return {
-    floor,
-    draw(g: Ctx, t: number, actors: readonly Actor[], selected = -1) {
+    surface(w: number, h: number) {
+      if (!page) page = makeCanvas(w, h);
+      else {
+        const { c, g } = page;
+        if (c.width !== w) c.width = w;
+        if (c.height !== h) c.height = h;
+        g.resetTransform();
+        g.clearRect(0, 0, w, h);
+      }
+      return page;
+    },
+    render(plan: Building, at: number, seed: number) {
+      const known = cache.get(at),
+        room = plan.rooms[at];
+      const frame = rim(plan, at);
+      if (room && room === known?.room && known.art.key === frame.key) return known.art;
+      const art = roomArt(plan, at, seed, frame);
+      if (room) cache.set(at, { room, art });
+      return art;
+    },
+  };
+}
+
+/** The wall and floor of each room are stamped onto a single static canvas.
+ * Only visible actors and interactive pieces have to be drawn on every step. */
+export function scene(storey: Storey, seed: number, board?: ReturnType<typeof drawingBoard>) {
+  const { box, plan, level, paths } = storey;
+  const area = pixels(box);
+  const width = area.w + 32,
+    height = area.h + TOP + 32;
+  const { c: floor, g: base } = board ? board.surface(width, height) : makeCanvas(width, height);
+  const left = area.x - 16,
+    top = area.y - TOP;
+  base.translate(-left, -top);
+  const stars: { floor: Rect; x: number; y: number }[] = [];
+  const streams: Tile[] = [];
+  const objects: { piece: Fitting; x: number; y: number }[] = [];
+  const spaces = storey.rooms.map((entry) => ({ ...entry, ...pixels(entry.room.plot) })).toSorted((a, b) => a.y - b.y);
+  for (const { room, at, open, x, y, w, h } of spaces) {
+    if (room.seal === "hidden") {
+      base.save();
+      base.translate(x, y);
+      cover(base, w, h);
+      base.restore();
+      continue;
+    }
+    const art = board ? board.render(plan, at, seed) : roomArt(plan, at, seed);
+    art.draw(base, x, y, !open);
+    if (!open) {
+      R(base, x - 8, y - art.rise, w + 16, h + art.rise + 8, room.seal ? "#15152b90" : "#10122bb5");
+      continue;
+    }
+    for (const mid of art.water) streams.push({ x: x + mid - 9, y: y - 19 });
+    if (art.lamp) stars.push({ floor: { x, y, w, h }, x: x + art.lamp.x, y: y + art.lamp.y - 12 });
+    for (const a of art.props) objects.push({ piece: a.piece, x: x + a.x, y: y + a.y });
+  }
+  for (const path of paths) passage(base, plan, path, level);
+  objects.sort((a, b) => a.y - b.y);
+  const mysteries = paths.filter((e) => plan.rooms[e.b]?.seal === "hidden").map(gap);
+  return {
+    draw(g: Ctx, view: Rect, t: number, actors: readonly Actor[]) {
+      g.setTransform(1, 0, 0, 1, -view.x, -view.y);
+      R(g, view.x, view.y, view.w, view.h, "#120e1c");
+      g.drawImage(floor, left, top);
+      for (const { x, y } of streams) {
+        for (let i = 0; i < 3; i++) R(g, x, y + ((Math.floor(t * 15) + i * 4) % 10), 1, 2, "#b6f9ee");
+      }
+      for (const light of stars) {
+        const { x, y, w, h } = light.floor;
+        if (!includes(view, light.floor)) continue;
+        g.save();
+        g.beginPath();
+        g.rect(x, y, w, h);
+        g.clip();
+        starlight(g, light.x, light.y, t);
+        g.restore();
+      }
       let next = 0;
-      for (const a of props) {
-        while ((actors[next]?.y ?? Infinity) < a.y) actors[next++]?.draw();
-        paint(g, a.piece, a.x, a.y, t);
+      for (const { piece, x, y } of objects) {
+        if (y < view.y || y > view.y + view.h + 94 || x < view.x - 44 || x > view.x + view.w + 44) continue;
+        while ((actors[next]?.y ?? Infinity) < y) actors[next++]?.draw();
+        paint(g, piece, x, y, t);
       }
       while (next < actors.length) actors[next++]?.draw();
-      garden(g, room, (w * TILE) / 2, t);
-      const item = room.items[selected];
-      if (item) marks(g, item);
-      for (const fault of room.damage) repairMarker(g, REPAIRS[fault], t);
+      for (const space of spaces) {
+        if (!space.open || !includes(view, space)) continue;
+        const { room, x, y, w, h } = space;
+        g.save();
+        g.translate(x, y);
+        if (room.wall === "glass") {
+          g.beginPath();
+          g.rect(0, -TOP, w, h + TOP);
+          g.clip();
+          garden(g, room, w / 2, t);
+        }
+        for (const fault of room.damage) repairMarker(g, REPAIRS[fault], t);
+        g.restore();
+      }
+      for (const r of mysteries) clue(g, r, t);
     },
   };
 }

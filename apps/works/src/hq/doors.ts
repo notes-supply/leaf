@@ -1,13 +1,15 @@
-/** Portal positions drive drawing, walking, pointer hits and the room picker. */
+/** The same rectangle is solid in a closed wall and continuous floor in an arch.
+ * An opening can be the whole shared wall, a narrow gap, or a stair landing. */
 import {
+  across,
   type Building,
-  type Door,
-  doorsOf,
-  type Room,
-  SHELLS,
-  threshold,
-  through,
-  type Tile,
+  gap,
+  type Joint,
+  openPath,
+  type Rect,
+  type Seal,
+  stairs,
+  wallLength,
 } from "@sequoia-leaf/core/interiors.ts";
 import { CREAM, GOLD, INK } from "@sequoia-leaf/kit/palette.ts";
 import { ell, R } from "@sequoia-leaf/kit/pix.ts";
@@ -15,126 +17,202 @@ import type { Ctx } from "@sequoia-leaf/kit/util.ts";
 
 import { TILE } from "../art/belts.ts";
 import { glow } from "../art/glow.ts";
-import { leaves, shelf } from "./loft.ts";
+import { flooring } from "./materials.ts";
 
-export function doorAt(building: Building, at: number, p: Tile): Door | "out" | undefined {
-  const room = building.rooms[at];
-  if (!room) return;
-  const { h, w } = SHELLS[room.kind];
-  if (p.y >= h - 1 && p.y < h + 2 && Math.abs(p.x - w / 2) <= 1) return "out";
-  if (p.y < -3 || p.y > 0) return;
-  return doorsOf(building, at).find((d) => Math.abs(p.x - threshold(room.kind, d).x) <= 1);
+const bronze = "#b56a3e";
+const brass = "#edab57";
+
+export const pixels = (r: Rect): Rect => ({ x: r.x * TILE, y: r.y * TILE, w: r.w * TILE, h: r.h * TILE });
+
+function cap(g: Ctx, x: number, y: number) {
+  R(g, x - 4, y - 5, 9, 13, INK);
+  R(g, x - 3, y - 4, 7, 10, "#6b3235");
+  R(g, x - 3, y, 7, 1, bronze);
+  R(g, x - 3, y - 4, 7, 3, brass);
+  R(g, x - 2, y - 4, 3, 2, GOLD[2]);
+  R(g, x - 2, y + 2, 2, 2, "#b35b38");
 }
 
-function latch(g: Ctx, x: number) {
-  ell(g, x, -24, 5, 6, INK);
-  ell(g, x, -24, 4, 5, GOLD[1]);
-  R(g, x - 2, -26, 5, 6, "#672f30");
-  R(g, x - 7, -23, 15, 12, INK);
-  R(g, x - 6, -22, 13, 9, GOLD[0]);
-  R(g, x - 6, -22, 13, 6, GOLD[1]);
-  R(g, x - 6, -22, 13, 1, GOLD[2]);
-  R(g, x - 1, -20, 3, 3, INK);
-  R(g, x, -19, 1, 4, INK);
-  R(g, x - 2, -28, 3, 1, CREAM);
-}
-
-function glimpse(g: Ctx, x: number, dest: Room) {
-  const green = dest.kind === "glasshouse";
-  const warm = dest.kind === "kitchen" || dest.kind === "lounge";
-  const col = green ? "#8ae6b9" : warm ? "#ffab52" : "#ffc56d";
-  R(g, x - 13, -32, 26, 32, green ? "#173542" : "#352136");
-  for (let i = 0; i < 5; i++) {
-    R(g, x - 12 + i * 4, -30, 3, 23, green ? "#2d5654" : "#673140");
+/** A continuous sill with thin brass splines let into the grain. */
+function arch(g: Ctx, w: number, h: number, side: boolean) {
+  const lip = side ? 5 : 0;
+  R(g, -lip, 0, w + lip * 2, h, "#633038");
+  for (let y = 0; y < h; y += 8) {
+    R(g, -lip, y, w + lip * 2, 7, y % 16 ? "#965039" : "#a2593c");
+    R(g, -lip, y, w + lip * 2, 1, "#d9834a");
+    R(g, 1, y + 3, Math.floor(w * 0.63), 1, "#74313386");
   }
-  if (green) {
-    R(g, x - 7, -32, 16, 19, dest.damage.length ? "#578490" : "#c7ee9b");
-    R(g, x - 1, -32, 2, 19, "#31545b");
-    R(g, x - 7, -24, 16, 2, "#31545b");
-    leaves(g, x + 8, -35, 25, 391);
-    leaves(g, x - 8, -21, 14, 592);
-  } else {
-    shelf(g, x - 6, -16, 18, x);
-    R(g, x - 7, -33, 1, 11, INK);
-    R(g, x - 9, -23, 5, 4, CREAM);
-  }
-  for (let i = 0; i < 4; i++) {
-    R(g, x - 8 - i, -8 + i * 2, 16 + i * 2, 2, i % 2 ? "#693740" : "#ae6843");
-    R(g, x - 4 - i, -8 + i * 2, 8 + i * 2, 2, col + "70");
-  }
-  glow(g, x, -13, 27, col + (dest.damage.length ? "36" : "68"));
-  for (let j = 0; j < 20; j++) R(g, x - 12 + Math.floor(j * 0.23), j, 24, 1, col + (j < 8 ? "2a" : "14"));
-}
-
-function portal(g: Ctx, x: number, dest: Room | undefined) {
-  // For an unbuilt wing leave the brick visible behind the architect's drawing.
-  if (!dest) {
-    for (const a of [-14, 12]) R(g, x + a, -36, 2, 36, "#f2af6070");
-    for (let i = 0; i < 6; i++) R(g, x - 14 + 5 * i, -36, 3, 2, GOLD[0]);
-    R(g, x - 10, -30, 21, 24, INK);
-    R(g, x - 9, -29, 19, 21, "#315570");
-    R(g, x - 7, -27, 15, 17, "#77b6bf");
-    R(g, x - 6, -26, 13, 15, "#346178");
-    for (const a of [-5, 5]) R(g, x + a, -25, 1, 11, "#afe1d1");
-    for (const y of [-25, -15]) R(g, x - 5, y, 11, 1, "#afe1d1");
-    R(g, x - 1, -24, 1, 7, "#afe1d1");
-    R(g, x - 4, -20, 6, 1, "#afe1d1");
-    R(g, x + 3, -18, 8, 7, "#16394d");
-    R(g, x + 6, -18, 2, 7, "#cbffef");
-    R(g, x + 4, -16, 6, 2, "#cbffef");
-    for (const y of [-30, -9]) {
-      R(g, x - 12, y, 25, 4, INK);
-      R(g, x - 11, y + 1, 23, 2, "#dea45c");
-      R(g, x - 11, y + 1, 23, 1, "#ffe4a8");
+  if (side) {
+    for (const x of [-4, w + 2]) {
+      R(g, x, 0, 2, h, "#733333");
+      R(g, x + 1, 0, 1, h, brass);
     }
+    for (const y of [0, h - 2]) {
+      R(g, -lip, y, w + 2 * lip, 2, "#27122b6e");
+      cap(g, w / 2, y === 0 ? -5 : h);
+    }
+  } else {
+    for (const x of [-5, w]) {
+      R(g, x, 0, 6, h, INK);
+      R(g, x + 1, 1, 4, h - 1, "#893736");
+      R(g, x + 1, 1, 1, h - 1, bronze);
+      cap(g, x + 2, 2);
+      cap(g, x + 2, h - 4);
+      R(g, x + (x < 0 ? 5 : -5), 0, 6, h, "#24142d65");
+    }
+    const edge = Math.min(Math.floor(w / 4), 11);
+    R(g, edge, 0, w - 2 * edge, h, "#753044");
+    for (const x of [edge, w - edge - 2]) {
+      R(g, x, 0, 2, h, "#d6834c");
+      for (let y = 0; y < h; y += 4) R(g, x, y, 1, 2, "#fff9aa99");
+    }
+    for (let i = 0; i < 5; i++) {
+      R(g, 0, i, w, 1, "#1b102222");
+      R(g, 0, h - i, w, 1, "#1b102222");
+    }
+  }
+}
+
+function flight(g: Ctx, up: boolean) {
+  R(g, -3, -5, 38, 38, "#1b102569");
+  R(g, 0, -1, 32, 33, INK);
+  for (let j = 0; j < 7; j++) {
+    const i = up ? j : 6 - j;
+    const y = 2 + j * 4;
+    R(g, 3, y, 26, 3, up ? "#a1583d" : "#814538");
+    R(g, 4, y, 24, 1, up ? "#ffbb62" : "#e69253");
+    R(g, 9, y, 14, 3, "#a43d3c");
+    for (const a of [9, 22]) R(g, a, y, 1, 3, brass);
+    R(g, 2, y, 28, 4, `rgba(20,12,35,${0.11 * i})`);
+  }
+  for (const x of [1, 30]) {
+    R(g, x - 1, -3, 3, 34, INK);
+    R(g, x, -3, 1, 34, brass);
+    cap(g, x, up ? 0 : 26);
+    R(g, x - 1, up ? 26 : -2, 3, 3, brass);
+  }
+  const y = up ? 7 : 22;
+  glow(g, 16, y, 15, "#ffb63182");
+  for (let i = 0; i <= 4; i++) R(g, 16 - i, y + (up ? i : -i), 2 * i + 1, 1, CREAM);
+  R(g, 15, up ? 12 : 15, 3, 4, CREAM);
+}
+
+/** A sneaking book, a boarded hatch, or a shutter. The copper latch picks
+ * up the eye even at the scale of a whole floor. */
+function closed(g: Ctx, w: number, h: number, seal: Seal | undefined) {
+  R(g, 0, 0, w, h, INK);
+  const midX = w / 2,
+    midY = h / 2;
+  for (let y = 1; y < h - 1; y += 8) {
+    R(g, 1, y, w - 2, 7, "#502735");
+    R(g, 1, y, w - 2, 1, "#9e563f");
+    R(g, 1, y + 6, w - 2, 1, "#291727");
+  }
+  if (seal === "hidden") {
+    const colours = ["#824442", "#6d3842", "#37555b", "#2d3653", "#8f5639", "#463251"];
+    for (let y = 1; y < h - 12; y += 14) {
+      R(g, 1, y, w - 2, 13, "#22152a");
+      for (let x = 3; x < w - 3; x += 4) {
+        const z = 8 + ((x * y) % 5);
+        R(g, x, y + 13 - z, 3, z, colours[(x + y * 3) % 6] ?? INK);
+        R(g, x, y + 15 - z, 3, 1, "#cd914e");
+      }
+    }
+    R(g, midX - 2, midY - 5, 5, 12, INK);
+    R(g, midX - 1, midY - 4, 3, 10, "#cc4e40");
+    R(g, midX - 1, midY - 3, 3, 1, CREAM);
+    R(g, midX - 1, midY + 4, 3, 1, GOLD[1]);
     return;
   }
-  for (const [radius, colour] of [
-    [19, INK],
-    [17, "#9f4f33"],
-    [15, "#d68a43"],
-    [14, INK],
-  ] as const) {
-    ell(g, x, -28, radius, radius, colour);
-    R(g, x - radius, -29, 2 * radius + 1, 29, colour);
-  }
-  if (dest.shut) {
-    for (let i = -12; i <= 12; i++) {
-      const top = -27 - Math.round(Math.sqrt(156 - i * i));
-      R(g, x + i, top, 1, -top, i % 4 === 0 ? "#552436" : i % 4 === 1 ? "#ba5936" : "#934238");
-    }
-    for (const a of [-12, 4])
-      for (const y of [-29, -7]) {
-        R(g, x + a, y, 9, 4, INK);
-        R(g, x + a, y, 8, 2, "#946759");
-        R(g, x + a + 2, y, 1, 1, GOLD[1]);
+  if (seal === "boarded") {
+    for (const dir of [-1, 1])
+      for (let i = 0; i < Math.max(w, h); i++) {
+        const t = i / Math.max(w, h) - 0.5;
+        const x = midX + Math.round(t * (w - 6)),
+          y = midY + dir * Math.round(t * (h - 6));
+        R(g, x - 3, y - 2, 7, 7, INK);
+        R(g, x - 2, y - 2, 5, 5, bronze);
+        R(g, x - 2, y - 2, 5, 1, brass);
+        if (i < 3 || i >= Math.max(w, h) - 3) R(g, x, y, 2, 2, "#372037");
       }
-    latch(g, x);
-  } else glimpse(g, x, dest);
-  for (const a of [-18, 14]) {
-    R(g, x + a, -29, 5, 29, "#6e3433");
-    R(g, x + a + 1, -28, 2, 26, "#aa5431");
-    R(g, x + a, -29, 1, 28, "#d68a43");
-    for (const y of [-31, -6]) {
-      R(g, x + a - 1, y, 7, 5, INK);
-      R(g, x + a, y + 1, 5, 2, GOLD[0]);
-      R(g, x + a, y + 1, 5, 1, GOLD[1]);
-    }
+    return;
   }
-  R(g, x - 4, -47, 9, 9, INK);
-  R(g, x - 3, -46, 7, 7, GOLD[0]);
-  R(g, x - 2, -45, 5, 4, GOLD[2]);
-  R(g, x - 14, -2, 28, 2, GOLD[0]);
-  R(g, x - 14, -2, 28, 1, GOLD[1]);
-  if (dest.damage.length) {
-    leaves(g, x - 16, -38, 22, 17);
-    leaves(g, x + 16, -39, 12, 93);
+  for (const x of [1, w - 4]) {
+    R(g, x, 0, 3, h, "#322437");
+    for (let y = 3; y < h; y += 10) R(g, x, y, 2, 2, bronze);
   }
+  ell(g, midX, midY - 3, 5, 6, INK);
+  ell(g, midX, midY - 3, 4, 5, GOLD[1]);
+  R(g, midX - 2, midY - 5, 5, 5, INK);
+  R(g, midX - 6, midY - 2, 13, 11, INK);
+  R(g, midX - 5, midY - 1, 11, 8, GOLD[1]);
+  R(g, midX - 4, midY - 1, 9, 2, CREAM);
+  R(g, midX - 1, midY + 2, 3, 2, INK);
+  R(g, midX, midY + 4, 1, 2, INK);
+  glow(g, midX, midY, 16, "#ffb63159");
 }
 
-export function doors(g: Ctx, building: Building, at: number, room: Room) {
-  for (const d of doorsOf(building, at)) {
-    const x = (threshold(room.kind, d).x + 0.5) * TILE;
-    portal(g, x, building.rooms[through(building, at, d)]);
+/** An old pocket door runs into the wall along its long axis. */
+export function slide(g: Ctx, r: Rect, seal: Seal | undefined, t: number) {
+  const { x, y, w, h } = pixels(r);
+  const u = t * t * (3 - 2 * t);
+  g.save();
+  g.translate(x, y);
+  g.beginPath();
+  g.rect(0, 0, w, h);
+  g.clip();
+  if (w >= h) g.translate(-Math.round(u * w), 0);
+  else g.translate(0, -Math.round(u * h));
+  closed(g, w, h, seal);
+  g.restore();
+}
+
+export function passage(g: Ctx, plan: Building, edge: Joint, level: number) {
+  const { x, y, w, h } = pixels(gap(edge));
+  g.save();
+  g.translate(x, y);
+  if (!openPath(plan, edge)) closed(g, w, h, plan.rooms[edge.b]?.seal);
+  else if (stairs(edge.door))
+    flight(g, level < (plan.rooms[edge.a]?.plot.level ?? 0) || level < (plan.rooms[edge.b]?.plot.level ?? 0));
+  else {
+    const a = plan.rooms[edge.a],
+      b = plan.rooms[edge.b];
+    if (a && b && edge.entry.span === wallLength(a.plot, b.plot, edge.door)) {
+      // Opening the entire side lets adjacent footprints read as one room.
+      // Carry the boards across the opening, with no posts or lintel.
+      const space = gap(edge);
+      const lip = across(edge.door) ? 0 : 4;
+      g.beginPath();
+      g.rect(-lip, 0, w + lip * 2, h);
+      g.clip();
+      g.save();
+      g.translate(-TILE, 0);
+      flooring(g, a.floor, space.w + 2, space.h, { x: space.x - 1, y: space.y });
+      g.restore();
+      g.translate(-lip, 0);
+      if (a.floor !== b.floor) {
+        const horiz = across(edge.door);
+        const first = horiz ? b.plot.y < a.plot.y : b.plot.x < a.plot.x;
+        const u = horiz ? 0 : first ? 0 : w + lip * 2 - 2,
+          v = !horiz ? 0 : first ? 0 : h - 2;
+        R(g, u, v, horiz ? w : 2, horiz ? 2 : h, bronze);
+        R(g, u, v, horiz ? w : 1, horiz ? 1 : h, brass);
+      }
+    } else arch(g, w, h, !across(edge.door));
+  }
+  g.restore();
+}
+
+/** Dust catches the light where a book doesn't quite fit. */
+export function clue(g: Ctx, r: Rect, t: number) {
+  const { x, y, w, h } = pixels(r);
+  for (let i = 0; i < 4; i++) {
+    const f = t * 0.58 + i * 0.25,
+      age = f - Math.floor(f);
+    const u = x + w / 2 + Math.floor(Math.sin(f * 13 + i * 3) * 7);
+    const v = y + h / 2 + Math.floor(10 - 20 * age);
+    const colour = age < 0.25 || age > 0.8 ? "#ffc45485" : CREAM;
+    R(g, u - 1, v, 3, 1, colour);
+    R(g, u, v - 1, 1, 3, colour);
   }
 }

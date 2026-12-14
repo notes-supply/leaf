@@ -1,10 +1,12 @@
-import type { RoomKind } from "@sequoia-leaf/core/interiors.ts";
+import { type Fixture, RAIL, type Wall } from "@sequoia-leaf/core/interiors.ts";
 import { CREAM, GOLD, INK } from "@sequoia-leaf/kit/palette.ts";
 import { ell, R } from "@sequoia-leaf/kit/pix.ts";
 import { type Ctx, makeCanvas, pick, rng } from "@sequoia-leaf/kit/util.ts";
 
+import { TILE } from "../art/belts.ts";
 import { glow } from "../art/glow.ts";
 import { pendant } from "./lamp.ts";
+import { atlas } from "./stars.ts";
 
 const bark = ["#2a1929", "#4b2230", "#723235", "#a14b36", "#cd7542"] as const;
 const glass = ["#5d6992", "#8782ae", "#d490a0", "#ffae85", "#ffcf87", "#ffe4a3"] as const;
@@ -78,7 +80,7 @@ function valley(seed: number, sun: boolean) {
 }
 
 /** A barrel arch with a cut stone reveal, small panes at the top and a deep oak sill. */
-function windowBay(g: Ctx, x: number, seed: number, sun: boolean): void {
+function windowBay(g: Ctx, x: number, seed: number, outside: boolean): void {
   for (const [r, colour] of [
     [28, INK],
     [26, "#9d513c"],
@@ -88,10 +90,11 @@ function windowBay(g: Ctx, x: number, seed: number, sun: boolean): void {
     ell(g, x, -42, r, r, colour);
     R(g, x - r, -42, 2 * r, 34, colour);
   }
-  const sky = valley(seed, sun);
+  const sky = outside ? valley(seed, true) : null;
   for (let y = -64; y < -9; y++) {
     const reach = 22 - Math.floor(22 - Math.sqrt(484 - Math.min(0, y + 42) ** 2));
-    if (reach > 0) g.drawImage(sky, 25 - reach, y + 64, reach * 2, 1, x - reach, y, reach * 2, 1);
+    if (!sky) R(g, x - reach, y, reach * 2, 1, y < -29 ? "#344554" : "#423042");
+    else if (reach > 0) g.drawImage(sky, 25 - reach, y + 64, reach * 2, 1, x - reach, y, reach * 2, 1);
   }
   for (const a of [-14, 0, 14]) {
     const top = a === 0 ? -65 : -60;
@@ -115,7 +118,7 @@ function windowBay(g: Ctx, x: number, seed: number, sun: boolean): void {
   R(g, x - 28, -10, 56, 6, INK);
   R(g, x - 28, -10, 56, 2, "#f29b55");
   R(g, x - 26, -8, 52, 2, "#944338");
-  glow(g, x, -32, 46, "#ffd87433");
+  if (outside) glow(g, x, -32, 46, "#ffd87433");
 }
 
 export function leaves(g: Ctx, x: number, y: number, length: number, seed: number): void {
@@ -198,14 +201,30 @@ export function rafter(g: Ctx, x: number, top: number, h: number): void {
   }
 }
 
-/** One continuous wall, with the same window positions used by the light
- * falling on the boards. Doors fit between the bays. */
-export function windows(kind: RoomKind, width: number) {
-  const mid = width / 2;
-  if (kind === "archive") return [mid];
-  if (kind === "kitchen" || kind === "lounge") return [];
-  const span = Math.floor((mid - 14) / 2);
-  return [mid - span, mid + span];
+export function pump(g: Ctx, x: number, y: number, broken: boolean) {
+  ell(g, x, y + 7, 15, 6, "#2c3b4e");
+  ell(g, x, y + 6, 13, 5, "#cd8546");
+  ell(g, x, y + 5, 12, 4, "#36586b");
+  ell(g, x, y + 5, 9, 3, "#55babe");
+  R(g, x - 4, y - 15, 9, 20, INK);
+  R(g, x - 2, y - 14, 6, 18, "#347769");
+  R(g, x - 2, y - 14, 2, 18, "#7da67f");
+  for (const v of [-15, -10, 0]) {
+    R(g, x - 5, y + v, 11, 4, INK);
+    R(g, x - 4, y + v + 1, 9, 2, GOLD[0]);
+    R(g, x - 4, y + v, 9, 1, GOLD[1]);
+  }
+  R(g, x - 10, y - 9, 8, 4, INK);
+  R(g, x - 10, y - 8, 8, 2, "#cd8546");
+  R(g, x - 10, y - 7, 3, 4, "#cd8546");
+  for (let i = 0; i < 10; i++) {
+    const dx = broken ? -2 : 4;
+    R(g, x + i + dx, y + (broken ? -i + 6 : -17 + Math.floor(i / 2)), 2, 3, INK);
+    R(g, x + i + dx, y + (broken ? -i + 6 : -17 + Math.floor(i / 2)), 1, 1, broken ? "#ee6648" : GOLD[1]);
+  }
+  if (broken) {
+    for (let i = 0; i < 3; i++) R(g, x - 9 + i * 4, y + 9 + i, 3, 1, "#88e0d9");
+  }
 }
 
 function garland(g: Ctx, mid: number, width: number) {
@@ -220,69 +239,109 @@ function garland(g: Ctx, mid: number, width: number) {
   }
 }
 
-function larder(g: Ctx, mid: number, kind: RoomKind) {
-  R(g, mid - 38, -63, 76, 59, INK);
-  R(g, mid - 36, -61, 72, 57, "#6e3640");
-  if (kind === "kitchen") {
-    for (let i = 0; i < 8; i++)
-      for (let j = 0; j < 4; j++) {
-        const col = (i + j) % 2 ? "#84aaa1" : "#f2cfa0";
-        R(g, mid - 35 + i * 9, -60 + j * 9, 8, 8, col);
-        R(g, mid - 34 + i * 9, -59 + j * 9, 5, 1, "#fff9ca83");
+const plaster = {
+  timber: ["#542637", "#733539", "#964435"],
+  sage: ["#254449", "#376259", "#4a7c65"],
+  tile: ["#375166", "#779997", "#90ada3"],
+  brick: ["#532132", "#9d4442", "#bc5c42"],
+  paper: ["#3d2943", "#704052", "#8e5364"],
+  plaster: ["#744b43", "#ae7859", "#c7926a"],
+  glass: ["#224049", "#376259", "#498479"],
+  atlas: ["#2a2449", "#203054", "#384574"],
+} as const;
+
+function panels(g: Ctx, width: number, wall: Wall, random: () => number) {
+  const [base, face, light] = plaster[wall];
+  R(g, -8, -84, width + 16, 84, base);
+  if (wall === "plaster") {
+    R(g, 0, -80, width, 76, face);
+    for (let i = 0; i < width; i++) {
+      const a = Math.floor(random() * width),
+        b = Math.floor(random() * 50) - 76;
+      R(g, a, b, 1 + Math.floor(random() * 4), 1, i % 3 ? "#ebba801b" : "#70383b1c");
+    }
+  } else if (wall === "paper" || wall === "sage" || wall === "timber") {
+    const step = wall === "timber" ? 9 : 12;
+    for (let x = 0; x < width; x += step) {
+      R(g, x, -79, step - 1, 74, face);
+      R(g, x, -79, 1, 69, light);
+      R(g, x + 1, -79, 1, 69, "#ffe39911");
+      if (wall === "paper")
+        for (let y = -72 + (x % 24 ? 5 : 0); y < -24; y += 10) {
+          R(g, x + 5, y, 3, 3, light);
+          R(g, x + 6, y - 2, 1, 7, "#da915b");
+          R(g, x + 4, y, 5, 1, "#faad6b");
+          R(g, x + 5, y + 2, 1, 1, "#f7b176");
+        }
+      if (wall === "timber")
+        for (let j = 0; j < 4; j++)
+          R(g, x + 3 + Math.floor(random() * 4), -72 + Math.floor(random() * 48), 1, 5, "#38172c69");
+    }
+  } else {
+    const step = wall === "tile" ? 8 : 14;
+    for (let y = -79; y < -4; y += wall === "tile" ? 8 : 6)
+      for (let x = wall === "tile" ? 0 : (y % 4) * 4; x < width; x += step) {
+        R(g, x, y, step - 1, wall === "tile" ? 7 : 5, random() > 0.84 ? light : face);
+        R(g, x, y, step - 2, 1, light);
+        R(g, x, y, step - 1, 6, "#21152b30");
       }
   }
-  for (const s of [-1, 1]) {
-    for (const z of [-38, -20]) shelf(g, mid + 24 * s - 11, z, 22, z + s);
-    leaves(g, mid + 32 * s, -67, 22, s + 17);
-    pendant(g, mid + s * 47, -39);
-  }
-  stove(g, mid);
-  R(g, mid - 40, -6, 80, 6, INK);
-  R(g, mid - 39, -5, 78, 2, "#ce8342");
-  glow(g, mid, -14, 54, "#f86a2f72");
-}
-
-export function loft(g: Ctx, width: number, kind: RoomKind, seed: number) {
-  const mid = width / 2,
-    random = rng(seed);
-  const study = kind === "archive";
-  R(g, -8, -84, width + 16, 84, bark[0]);
-  for (let y = -79; y < -4; y += 6) {
-    for (let x = (y % 4) * 4; x < width; x += 14) {
-      R(g, x, y, 13, 5, random() > 0.6 ? "#6b3035" : "#562937");
-      R(g, x, y, 12, 1, "#803934");
-    }
-  }
+  const shade = g.createLinearGradient(0, -80, 0, -23);
+  shade.addColorStop(0, "#24132468");
+  shade.addColorStop(0.65, "#3419240a");
+  shade.addColorStop(1, "#30172820");
+  g.fillStyle = shade;
+  g.fillRect(0, -80, width, 56);
+  for (const x of [0, width - 6]) R(g, x, -82, 6, 82, "#180e2464");
   for (const y of [-76, -24, -4]) {
     R(g, 0, y - 2, width, 7, INK);
     R(g, 0, y - 1, width, 4, bark[2]);
     R(g, 0, y - 1, width, 1, brass);
   }
+  for (let x = 6; x < width - 9; x += 14) {
+    R(g, x, -19, 12, 14, bark[1]);
+    R(g, x + 1, -18, 10, 12, bark[2]);
+    R(g, x + 2, -17, 8, 1, bark[3]);
+  }
+}
 
-  if (study || kind === "studio" || kind === "hall") {
-    for (const sign of [-1, 1]) {
-      const x = sign < 0 ? 4 : width - (study ? 92 : 55);
-      const n = study ? 88 : 51;
-      R(g, x, -72, n, 70, INK);
-      R(g, x + 1, -70, n - 2, 66, "#392134");
-      for (let j = 0; j < 4; j++) shelf(g, x + 1, -56 + j * 16, n - 2, seed + 7 * j + sign);
-      for (const dx of [0, n - 3]) {
-        R(g, x + dx, -72, 3, 70, bark[3]);
-        R(g, x + dx, -72, 1, 70, bark[4]);
-      }
-    }
+function library(g: Ctx, x: number, n: number, seed: number) {
+  R(g, x, -72, n, 70, INK);
+  R(g, x + 1, -70, n - 2, 66, "#392134");
+  for (let j = 0; j < 4; j++) shelf(g, x + 1, -56 + j * 16, n - 2, seed + 7 * j);
+  for (const dx of [0, n - 3]) {
+    R(g, x + dx, -72, 3, 70, bark[3]);
+    R(g, x + dx, -72, 1, 70, bark[4]);
   }
-  for (const x of windows(kind, width)) {
-    windowBay(g, x, seed + x, x <= mid);
-    for (const a of [-30, 30]) rafter(g, x + a, -81, 79);
-    for (const s of [-1, 1]) leaves(g, x + s * 24, -73, 12 + Math.floor(random() * 15), seed + s * x);
+}
+
+export function fixture(g: Ctx, kind: Fixture, mid: number, seed: number, rise: number, outside: boolean) {
+  const width = RAIL[kind].w * TILE;
+  switch (kind) {
+    case "window":
+      return windowBay(g, mid, seed, outside);
+    case "shelves":
+      return library(g, mid - width / 2, width, seed);
+    case "hearth":
+      return stove(g, mid);
+    case "ivy":
+      return leaves(g, mid, -rise + 10, Math.min(49, rise - 15), seed);
+    case "pendant":
+      return pendant(g, mid, -Math.floor(rise * 0.42));
+    case "garland":
+      g.save();
+      g.translate(0, 88 - rise);
+      garland(g, mid, width / 2);
+      g.restore();
+      return;
+    case "basin":
+      return pump(g, mid, -15, false);
   }
-  if (kind === "lounge" || kind === "kitchen") larder(g, mid, kind);
-  for (const s of [-1, 1]) {
-    const x = mid + s * (study ? 37 : 30);
-    if (kind !== "lounge" && kind !== "kitchen") pendant(g, x, -33);
-    garland(g, mid + s * 48, 44);
-  }
+}
+
+export function loft(g: Ctx, width: number, wall: Wall, seed: number) {
+  panels(g, width, wall, rng(seed));
+  if (wall === "atlas") atlas(g, width, seed);
   R(g, -9, -87, width + 18, 11, INK);
   R(g, -8, -84, width + 16, 6, bark[1]);
   R(g, -8, -79, width + 16, 2, bark[3]);
