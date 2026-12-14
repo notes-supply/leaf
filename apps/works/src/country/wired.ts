@@ -954,7 +954,9 @@ export async function openWorldUi(w: World, alone: () => void): Promise<void> {
         // While a place is picked (a town for a dock, an outpost gate), each place offered is named by its mark, first (`pick.ts`).
         const marks = pickLabels();
         const marked = new Set(marks.map((m) => m.text));
-        return [...marks, ...all.filter((l) => !marked.has(l.text))];
+        // On the ordinary map your own sites always get a sign. Here they mustn't cover a choice.
+        const background = all.filter((l) => !marked.has(l.text)).map((l) => (l.keep ? { ...l, keep: false } : l));
+        return [...marks, ...background];
       },
     );
   };
