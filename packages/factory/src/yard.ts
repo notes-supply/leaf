@@ -238,7 +238,7 @@ export interface Wire {
    * `0..segCount-1` for multi-tile belt segments, `segCount..nodeCount-1` for single-tile belts,
    * junctions and tunnel mouths), or empty when the yard has no carriers.
    */
-  readonly nodeOf: Int32Array;
+  readonly nodeOf: Int16Array | Int32Array;
   readonly segCount: number;
   readonly segTiles: TileList;
   readonly segStart: TileList;

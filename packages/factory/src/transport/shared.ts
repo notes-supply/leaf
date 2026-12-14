@@ -30,7 +30,6 @@ export const TOOK_IN = 0x80;
 export const LOOP_BIT = 1 << 30;
 export const LEN_MASK = LOOP_BIT - 1;
 
-export const EMPTY_I32 = new Int32Array(0);
 export const EMPTY_U32 = new Uint32Array(0);
 export const EMPTY_I16 = new Int16Array(0);
 export const EMPTY_U16 = new Uint16Array(0);
