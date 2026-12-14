@@ -57,7 +57,7 @@ import { lineWith, lineWithout } from "../queue.ts";
 import { buyCartHere, changeDock, dockSays, dockView } from "../sends/docks.ts";
 import { sendFrom } from "../sends/offering.ts";
 import { yardSfx } from "../sound.ts";
-import { gradeInHand, S, toolHooks, toPage } from "../state.ts";
+import { gradeInHand, pickupInHand, reachInHand, S, toolHooks, toPage } from "../state.ts";
 import {
   flipAt,
   forgetDesign,
@@ -171,12 +171,20 @@ const HANDS: Hands = {
     closePanel();
     setTool(LOADING, q);
   },
-  act: (a) => !("refused" in doNow(a)),
+  act: (a) => {
+    if ("refused" in doNow(a)) return false;
+    // The buttons select immediately. Keep the printed settings in step,
+    // even if Undo comes before the next tick would refresh the card.
+    if (a.do === "hop") refreshCard();
+    return true;
+  },
   setArm: (choice) => {
     if (S.tool !== LEAPFROG) return false;
     S.hop = { ...S.hop, ...choice };
     keepAim(true);
     toolHooks.changed();
+    // The other row offers different rates now, even before the next yard tick.
+    refreshCard();
     return true;
   },
   turn: (x, y) => void turnAt(x, y),
@@ -492,6 +500,34 @@ export function refreshCard(): void {
 
 type Pan = (dx: number, dy: number) => void;
 type Scale = (z: number) => void;
+
+/** At the first tap, fit both ends clear of the books and the hand. Zoom
+ * about the actual touch so a second tap there still builds on that tile.
+ * At the edge the player can pan the rest, keeping the tiles big enough to tap. */
+export function frameArmAim(x: number, y: number, scale: (z: number, about: At) => void): void {
+  if (!S.aim || !sheetScreen()) return;
+  const vertical = (S.dir & 1) !== 0;
+  const mid = vertical ? y : x;
+  const cross = vertical ? x : y;
+  let left = 0;
+  let right = vertical ? window.innerHeight : window.innerWidth;
+  for (const box of yardCardBoxes()) {
+    const start = vertical ? box.x : box.y;
+    if (cross < start || cross > start + (vertical ? box.w : box.h)) continue;
+    const edge = vertical ? box.y : box.x;
+    const end = edge + (vertical ? box.h : box.w);
+    if (end < mid) left = Math.max(left, end);
+    if (edge > mid) right = Math.min(right, edge);
+  }
+  const base = onPage({ x: S.aim.x, y: S.aim.y, w: 1, h: 1 });
+  const a = vertical ? base.y : base.x;
+  const back = pickupInHand();
+  const drop = reachInHand() + 1;
+  const low = a - (S.dir < 2 ? back : drop) * base.w;
+  const high = a + (1 + (S.dir < 2 ? drop : back)) * base.w;
+  const fit = Math.min((mid - left - 4) / (mid - low), (right - mid - 4) / (high - mid));
+  if (fit < 1 && base.w > 24) scale(S.view.z * Math.max(24 / base.w, fit), { x, y });
+}
 
 /** Make room once, for both sets of choices. The two distances can then
  * change under a still pointer without moving the card or the yard. */

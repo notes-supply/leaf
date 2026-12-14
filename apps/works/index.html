@@ -1742,6 +1742,7 @@
       /* Fit a whole row of goods under the two distances on a narrow
          sheet, keeping each button at least 44 pixels high. */
       .k-info.pinned.sheet:has(.arm-reach) {
+        container: arm / inline-size;
         --k-info-gap: var(--k-label-gap);
         padding-top: var(--k-label-gap);
         .k-info-block {
@@ -1757,6 +1758,20 @@
         .k-info-bhead {
           flex-direction: column;
           gap: 0;
+        }
+      }
+      /* Two columns of books can leave just 236 pixels for the card.
+         Give the rates the whole row instead of squeezing the numbers. */
+      @container arm (width < 265px) {
+        .k-info-block:has(> .k-info-body > :is(.arm-pickup, .arm-reach)) {
+          grid-template-columns: minmax(0, 1fr);
+          gap: 0;
+          .k-info-bhead {
+            flex-direction: row;
+          }
+        }
+        .k-info-head .k-info-pic {
+          display: none;
         }
       }
       :is(.arm-pickup, .arm-reach) > .k-btn,
@@ -2242,6 +2257,17 @@
           justify-content: flex-end;
           gap: var(--k-row-gap);
           margin-left: 0;
+        }
+        /* Leave the right end for Put away. After Build, the same tap lands
+           on the line of text, even at 360 px. */
+        #hand:has(.arm-aim) {
+          grid-template-columns: auto minmax(0, 1fr);
+          > .end {
+            grid-column: 1;
+          }
+          > .say {
+            grid-column: 2;
+          }
         }
         /* Pressing Build, Put away or Rotate should be as easy as picking a tool. */
         #hand > .end .k-btn.sm,

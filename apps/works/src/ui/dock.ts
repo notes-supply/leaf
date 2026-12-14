@@ -600,7 +600,8 @@ function rowGroups(p: HandPrint): HTMLElement[] {
   const tools = [...turning(p), ...copyButton(p.copy), ...binButton(p.bin)];
   const out: HTMLElement[] = [];
   if (tints.length > 0) out.push(el("div", "tints", {}, ...tints));
-  if (p.kind === LEAPFROG) out.push(el("div", "acts tools", {}, button("sm", ["Reach"], openArm)));
+  if (p.kind === LEAPFROG)
+    out.push(el("div", p.go ? "acts tools arm-aim" : "acts tools", {}, button("sm", ["Reach"], openArm)));
   if (grades.length > 0) out.push(el("div", `grades${p.gradesNudged ? " nudged" : ""}`, {}, ...grades));
   if (wide.length > 0) out.push(el("div", "acts wide", {}, ...wide));
   if (marked.length > 0) out.push(el("div", "acts tight", {}, ...marked));

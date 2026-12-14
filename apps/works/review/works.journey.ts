@@ -162,6 +162,20 @@ function crossing(y: F.Yard): void {
 
 const crateHolds = (n: F.Item) => `document.querySelector('.k-info.pinned .k-info-rows [data-ref="${itemRef(n)}"]')`;
 
+async function setLongArm(j: Journey): Promise<void> {
+  await j.press("Reach");
+  await j.until("the Arm in hand starts at 1 back and 2 ahead", `${chosenPickup(1)} && ${chosenReach(1)}`);
+  await j.press("3 tiles back", armPickup(3));
+  await j.until("pickup 3", chosenPickup(3));
+  await j.press("4 tiles ahead", armReach(3));
+  const rate = (button: string) => `${button}?.querySelector(".k-sub")?.textContent`;
+  await j.until(
+    "the longest pair shows the same rate on both buttons and the card",
+    `${chosenPickup(3)} && ${chosenReach(3)} && ${rate(armPickup(3))} === ${rate(armReach(3))}
+      && document.querySelector(".k-info.pinned .k-info-stats")?.textContent.includes(${rate(armPickup(3))})`,
+  );
+}
+
 async function armAcross(j: Journey): Promise<void> {
   // From the depot, as `crossing` builds: the page has the yard as Leaf laid it, whatever else stands in it.
   const tile = (dx: number, dy: number) =>
@@ -179,18 +193,7 @@ async function armAcross(j: Journey): Promise<void> {
     await close();
   }
   await j.press("Arm");
-  await j.press("Reach");
-  await j.until("the Arm in hand starts at 1 back and 2 ahead", `${chosenPickup(1)} && ${chosenReach(1)}`);
-  await j.press("3 tiles back", armPickup(3));
-  await j.until("pickup 3", chosenPickup(3));
-  await j.press("4 tiles ahead", armReach(3));
-  // The press lifts the radio button. The rates on the other row and the card follow on the next frame.
-  const rate = (button: string) => `${button}?.querySelector(".k-sub")?.textContent`;
-  await j.until(
-    "the longest pair shows the same rate on both buttons and the card",
-    `${chosenPickup(3)} && ${chosenReach(3)} && ${rate(armPickup(3))} === ${rate(armReach(3))}
-      && document.querySelector(".k-info.pinned .k-info-stats")?.textContent.includes(${rate(armPickup(3))})`,
-  );
+  await setLongArm(j);
   await j.picture("arm-in-hand");
   await close();
   const at = await tile(0, 3);
@@ -721,6 +724,36 @@ async function tapGate(j: Journey): Promise<void> {
     throw error;
   }
   await j.picture("phone-gate");
+}
+
+/** The Arm sits beyond the first screenful of tools. Pick it by its key,
+ * then aim and build by touch with the gear line from the yard visit. */
+async function phoneArm(j: Journey): Promise<void> {
+  const tile = (dx: number) => `(({x,y})=>win.worksYardAt(x+${dx},y+3))(win.worksPieces("Depot")[0])`;
+  await j.input("key", "9");
+  await setLongArm(j);
+  await j.picture("arm-touch-reach");
+  await j.press("Close", button("Close", ".k-info.pinned button"));
+  const at = await j.point(tile(0));
+  await j.tap("Aim across the mill", at);
+  const uncovered = (dx: number) => `(({x,y})=>document.elementFromPoint(x,y)?.id==="words")(${tile(dx)})`;
+  await j.until("the two ends clear of the books", `${uncovered(-3)} && ${uncovered(4)}`);
+  await steadyCamera(j, "the Arm preview");
+  const aimed = await j.point(tile(0));
+  const next = await j.point(tile(1));
+  if (Math.max(Math.abs(at.x - aimed.x), Math.abs(at.y - aimed.y)) * 2 >= next.x - aimed.x)
+    j.fail("The Arm moved away from a second tap on its base");
+  await j.picture("arm-touch-aim");
+  await j.press("Build", button("Build", "#hand button"));
+  await j.until("Arm built by touch", button("Undo: Arm"));
+  await j.until("ready for another Arm", button("Put away", "#hand button"));
+  await j.picture("arm-touch-built");
+  await j.press("Put away");
+  await j.tap("The Arm just placed", await j.point(tile(0)));
+  await j.until("both reaches on the sheet", `${chosenPickup(3)} && ${chosenReach(3)}`);
+  await steadyCamera(j, "the two ends above the sheet");
+  await j.picture("arm-touch-sheet");
+  await j.press("Close", button("Close", ".k-info.pinned button"));
 }
 
 async function phoneMap(j: Journey): Promise<void> {
@@ -2234,7 +2267,11 @@ const visits = {
       ["Back to the yard", () => returnToYard(j)],
       ["Change, take down and hang a sign at the depot", () => signs(j)],
     ]),
-  phone: (j: Journey) => j.rows([["First touch on a phone gate", () => phoneMap(j)]]),
+  phone: async (j: Journey) => {
+    await j.rows([["First touch on a phone gate", () => phoneMap(j)]]);
+    // The full visit has already built on this spot in the yard row.
+    if (phoneVisit) await j.rows([["Aim and build a long Arm by touch", () => phoneArm(j)]]);
+  },
   tenth: (j: Journey) =>
     j.rows([
       ["Take a tenth outpost at the flat price", () => find(j, F.OUTPOST_FLAT - 1)],
