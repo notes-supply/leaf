@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from "bun:test";
 
-import { CATCHING_UP, type PlayerId, playerId } from "@sequoia-leaf/core";
+import { CATCHING_UP, catchingSaid, type PlayerId, playerId } from "@sequoia-leaf/core";
 import { FACTORY, here, type Yard } from "@sequoia-leaf/factory";
 import { saved, staged } from "@sequoia-leaf/factory/test/yards.ts";
 import { Effect } from "effect";
@@ -80,7 +80,10 @@ async function timed<A>(asking: Promise<A>): Promise<{ readonly answer: A; reado
   return { answer, ms: performance.now() - began };
 }
 
-const share = (one: Behind) => (one.of === 0 ? 0 : one.done / one.of);
+const share = (one: Behind) => {
+  const { done, of } = catchingSaid(one.done, one.of);
+  return done / of;
+};
 
 const late = (real: PlayStore["Service"]): PlayStore["Service"] => ({
   ...real,
@@ -111,7 +114,8 @@ describe("a read of a yard catching up", () => {
         break;
       }
       told.push(answer);
-      clock.now += 30_000;
+      // The next request follows the reply. A 30 s jump forgets the reader after every slice.
+      clock.now += pace.answerMs;
     }
     await swept;
     expect(longest, `the longest read took ${Math.round(longest)} ms`).toBeLessThan(pace.answerMs + pace.sliceMs + 300);

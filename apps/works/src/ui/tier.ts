@@ -17,7 +17,7 @@
 import { type Goal, GOALS, QUEUE, ready, STUDYING } from "@sequoia-leaf/factory";
 import { el, icon, replay } from "@sequoia-leaf/kit/dom.ts";
 
-import { FIND, OUTPOSTS_LINE, outpostsOffered, outpostWait, showFind } from "../outposts/open.ts";
+import { FIND, outpostOffer, outpostsOffered, outpostWait, showFind } from "../outposts/open.ts";
 import { takeInHand } from "../plots.ts";
 import { yardSfx } from "../sound.ts";
 import { S } from "../state.ts";
@@ -121,7 +121,7 @@ interface TierResearch {
  */
 export function tierPrint(): {
   readonly tier: number;
-  readonly outposts: boolean;
+  readonly outposts: string | null;
   readonly wait: string | null;
   readonly hand: Goal | -1;
   readonly queue: readonly Goal[];
@@ -146,7 +146,7 @@ export function tierPrint(): {
   const studied = studiedNow();
   return {
     tier,
-    outposts: outpostsOffered(),
+    outposts: outpostsOffered() ? outpostOffer() : null,
     wait: outpostWait(),
     hand: w.hand,
     queue: [...w.queue],
@@ -198,15 +198,9 @@ const showFromTier = (): void => {
   void showFind();
 };
 
-/** While the member holds fewer outposts than they may (`outposts/open.ts`): that they may take one, and Find an outpost. */
-function outpostsCard(): HTMLElement {
-  return el(
-    "div",
-    "k-card goal outposts-open",
-    {},
-    el("p", "k-read", { text: OUTPOSTS_LINE }),
-    button("sm", [FIND], showFromTier),
-  );
+/** Once its commission is done, the next gate's price and the way to it. */
+function outpostsCard(text: string): HTMLElement {
+  return el("div", "k-card goal outposts-open", {}, el("p", "k-read", { text }), button("sm", [FIND], showFromTier));
 }
 
 /** The tier's screen, built into a panel's body. Gives the way to bring it up to date. */
@@ -259,7 +253,7 @@ export function tierScreen(body: HTMLElement): () => void {
         taking,
       );
     };
-    if (p.outposts) kids.push(outpostsCard());
+    if (p.outposts) kids.push(outpostsCard(p.outposts));
     const c = p.commission;
     if (c) kids.push(goalCard(c.goal, side(c, "Take in hand"), lists(c), p.wait));
     // Every project of the tiers open is done, and there is no next tier yet: it says so, first.

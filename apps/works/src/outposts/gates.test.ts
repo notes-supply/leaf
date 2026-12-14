@@ -94,6 +94,6 @@ describe("an outpost gate on the map", () => {
     expect(free.buttons).toEqual([{ label: "Take for 15,000 Coins", does: { take: gate.id }, tone: "yes" }]);
     const refused = gateCard(gateOf(world, gate, home, create({ seed: 6, tier: 7 }), 10), null);
     expect(refused.buttons).toEqual([]);
-    expect(refused.facts?.at(-1)?.[0]).toBe("Stops it");
+    expect(refused.lines[0]).toContain("short");
   });
 });

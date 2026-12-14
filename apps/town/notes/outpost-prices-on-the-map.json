@@ -1,0 +1,10 @@
+{
+  "id": "outpost-prices-on-the-map",
+  "at": "2026-12-14T09:01Z",
+  "title": "what the next gate costs",
+  "lines": [
+    "the Tier screen and Fika tell you what your next outpost costs before you open the map.",
+    "each gate shows which outpost it would be. if you can't take it yet, the reason is at the top.",
+    "you can keep going past 10. the map grows and the price stays put."
+  ]
+}
