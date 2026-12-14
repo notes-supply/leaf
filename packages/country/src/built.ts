@@ -100,20 +100,35 @@ export interface Built {
   readonly span: number;
 }
 
-/** What a yard has built (see the head of this file). */
-export function builtOf(y: Yard): Built {
+function ownedPlots(y: Yard) {
+  const owns = new Uint8Array(y.land.plots.length);
+  for (const p of y.plots) owns[p] = 1;
+  return owns;
+}
+
+// Both the land maker and the reserve see exactly the same footprint, including
+// the way under a tunnel, a saved whole-yard plan and every felled tree.
+function footprint(y: Yard, owns: Uint8Array, markTile: (i: number, felled: boolean) => void) {
   const { land } = y;
   const { w, h } = land;
-  const on = new Uint8Array(w * h);
+  const held = new Set(reachedPlots(y));
+  const offered = (p: (typeof land.plots)[number]) =>
+    owns[p.plot] !== 1 && (land.touch[p.plot]?.some((q) => owns[q] === 1) === true || held.has(p.id));
+  let fresh = y.plots.every((p) => land.plots[p]?.id === YARD_PLOT) && [...held].every((id) => id === YARD_PLOT);
+  const cover = (i: number, tree = false) => {
+    if (fresh && (Math.abs((i % w) - land.depot[0]) > 1 || Math.abs(Math.floor(i / w) - land.depot[1]) > 1))
+      fresh = false;
+    markTile(i, tree);
+  };
   const mark = (x: number, z: number): void => {
-    if (x >= 0 && z >= 0 && x < w && z < h) on[z * w + x] = 1;
+    if (x >= 0 && z >= 0 && x < w && z < h) cover(z * w + x);
   };
   for (let i = 0; i < w * h; i++) {
     if ((y.kind[i] ?? NONE) === NONE) continue;
-    on[i] = 1;
+    cover(i);
     if (tunnelOf(y, i) < 0) continue;
     const step = land.step[(y.dir[i] ?? 0) & 3] ?? 0;
-    for (let n = 1, j = i + step; n <= (y.span[i] ?? 0) && j >= 0 && j < w * h; n++, j += step) on[j] = 1;
+    for (let n = 1, j = i + step; n <= (y.span[i] ?? 0) && j >= 0 && j < w * h; n++, j += step) cover(j);
   }
   // A saved plan of the whole yard, every tile it would stand on: each piece's tiles, a tunnel's way under too.
   for (const b of y.blueprints)
@@ -123,23 +138,77 @@ export function builtOf(y: Yard): Built {
         if (SPANS[p.kind] === 1)
           for (let n = 1; n <= p.span; n++) mark(p.x + (DX[p.dir & 3] ?? 0) * n, p.y + (DY[p.dir & 3] ?? 0) * n);
       }
-  const stand = on.slice();
   land.trees.forEach((tiles, t) => {
-    if (y.felled[t] === 1) for (const i of tiles) on[i] = 1;
+    if (y.felled[t] === 1) for (const i of tiles) cover(i, true);
   });
+  // A move keeps the number of tiles as they lie, not a plot's nominal area.
+  let owned = 0;
+  for (let i = 0; i < land.plot.length; i++) if (owns[land.plot[i] ?? NONE] === 1) owned++;
+  return { held, owned, offered, fresh };
+}
+
+// The reserve needs just the two extents. A mark keeps MARGIN tiles either
+// side, plus any owned tiles within ROOM. Only look in strips that can still
+// extend the box. No tile-sized masks are allocated when Play writes a yard.
+function extent(width: number, height: number, owns: (x: number, z: number) => boolean) {
+  let lo = width;
+  let hi = -1;
+  function add(x: number, z: number) {
+    lo = Math.min(lo, Math.max(0, x - MARGIN));
+    hi = Math.max(hi, Math.min(width - 1, x + MARGIN));
+    if (lo <= x - ROOM && hi >= x + ROOM) return;
+    const top = Math.max(0, z - ROOM);
+    const bottom = Math.min(height - 1, z + ROOM);
+    for (let i = Math.max(0, x - ROOM); i < lo; i++)
+      for (let j = top; j <= bottom; j++)
+        if (owns(i, j)) {
+          lo = i;
+          break;
+        }
+    for (let i = Math.min(width - 1, x + ROOM); i > hi; i--)
+      for (let j = top; j <= bottom; j++)
+        if (owns(i, j)) {
+          hi = i;
+          break;
+        }
+  }
+  return { add, size: () => (hi < lo ? 3 : hi - lo + 1) };
+}
+
+/** A save's room for the reserve. A fresh, unrun yard needs the homestead instead. */
+export function builtRoom(y: Yard) {
+  const { w, h, plot } = y.land;
+  const mine = ownedPlots(y);
+  const wide = extent(w, h, (x, z) => mine[plot[z * w + x] ?? NONE] === 1);
+  const deep = extent(h, w, (z, x) => mine[plot[z * w + x] ?? NONE] === 1);
+  const add = (i: number) => {
+    const x = i % w,
+      z = Math.floor(i / w);
+    wide.add(x, z);
+    deep.add(z, x);
+  };
+  const { fresh, owned, offered } = footprint(y, mine, add);
+  if (fresh && y.tick === 0) return null;
+  const area = y.land.plots.reduce((n, p) => n + (offered(p) ? p.tiles : 0), owned);
+  return roomAround({ w: wide.size(), h: deep.size() }, area);
+}
+
+/** What a yard has built (see the head of this file). */
+export function builtOf(y: Yard): Built {
+  const { land } = y;
+  const { w, h } = land;
+  const stand = new Uint8Array(w * h);
   const felled = new Uint8Array(w * h);
-  land.trees.forEach((tiles, t) => {
-    if (y.felled[t] === 1) for (const i of tiles) felled[i] = 1;
+  const owns = ownedPlots(y);
+  const on = new Uint8Array(w * h);
+  const { held, owned, offered, fresh } = footprint(y, owns, (i, tree) => {
+    on[i] = 1;
+    if (tree) felled[i] = 1;
+    else stand[i] = 1;
   });
   const near = grownBy(on, w, h, ROOM);
   const kept = grownBy(on, w, h, MARGIN);
-  for (let i = 0; i < w * h; i++) {
-    const p = land.plots[land.plot[i] ?? NONE];
-    if (near[i] === 1 && p !== undefined && y.plots.includes(p.plot)) kept[i] = 1;
-  }
-  const held = new Set(reachedPlots(y));
-  // The tiles it owns as they lie (12-12, the lead), not the size the rules count them: a laying owns no fewer.
-  const owned = land.plot.reduce((n, p) => n + (y.plots.some((q) => q === p) ? 1 : 0), 0);
+  for (let i = 0; i < kept.length; i++) if (near[i] === 1 && owns[land.plot[i] ?? NONE] === 1) kept[i] = 1;
   // What lies on each plot: each thing in the ground, stream, ford, and its standing redwoods.
   const holds = land.plots.map(() => ({ deposit: new Map<number, number>(), water: 0, ford: 0, trees: 0 }));
   for (let i = 0; i < w * h; i++) {
@@ -163,12 +232,6 @@ export function builtOf(y: Yard): Built {
       : Math.max(0, ...y.plots.map((p) => land.plots[p]?.ring ?? 0)) + 1;
   const steps = land.plots.flatMap((p) => (plotState(y, p.plot).state === "for sale" ? [p.step] : []));
   const lowest = steps.length > 0 ? Math.min(...steps) : Infinity;
-  const fresh =
-    y.plots.every((p) => land.plots[p]?.id === YARD_PLOT) &&
-    [...held].every((id) => id === YARD_PLOT) &&
-    on.every(
-      (v, i) => v === 0 || (Math.abs((i % w) - land.depot[0]) <= 1 && Math.abs(Math.floor(i / w) - land.depot[1]) <= 1),
-    );
   return {
     w,
     h,
@@ -196,8 +259,7 @@ export function builtOf(y: Yard): Built {
       holds: holds[p.plot] ?? { deposit: new Map(), water: 0, ford: 0, trees: 0 },
       owned: y.plots.includes(p.plot),
       // Next to what it owns, or held besides: cleared or being cleared.
-      offer:
-        !y.plots.includes(p.plot) && (land.touch[p.plot]?.some((q) => y.plots.includes(q)) === true || held.has(p.id)),
+      offer: offered(p),
       held: !y.plots.includes(p.plot) && held.has(p.id),
     })),
     owned,
@@ -280,9 +342,12 @@ const ASPECT = 4 / 3;
  * yard box lies wholly on its own land, so one that holds this holds the yard.
  */
 export function builtNeeds(b: Built): { readonly w: number; readonly h: number } {
-  const box = boxOf(b.kept, b.w) ?? { w: 3, h: 3 };
   // Room for all the land it owns and the plots it could buy, each carried whole (12-11, the lead).
   const land = b.owned + b.plots.reduce((n, p) => n + (p.offer ? p.tiles : 0), 0);
+  return roomAround(boxOf(b.kept, b.w) ?? { w: 3, h: 3 }, land);
+}
+
+function roomAround(box: { w: number; h: number }, land: number) {
   const deep = Math.ceil(Math.sqrt(land / ASPECT));
   const wide = Math.ceil(land / Math.max(1, deep));
   return { w: Math.max(box.w + 2 * CLEAR, wide), h: Math.max(box.h + 2 * CLEAR, deep) };

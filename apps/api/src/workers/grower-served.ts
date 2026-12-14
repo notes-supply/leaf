@@ -1,6 +1,7 @@
 // The grower's worker (`growing.ts`): makes the world's next region from the regions made so far, resting as it goes
 // so that it keeps under half a core however long the region takes.
 import { BunRuntime } from "@effect/platform-bun";
+import { decode, landsNamed } from "@sequoia-leaf/factory";
 import { HEIGHT_STEP } from "@sequoia-leaf/world";
 import { growNext, type RegionData } from "@sequoia-leaf/world/grow";
 import { readGrey, writeGrey } from "@sequoia-leaf/world/png";
@@ -8,6 +9,8 @@ import { firstRegion, readRegion } from "@sequoia-leaf/world/regions";
 import { Effect, Layer } from "effect";
 import { RpcServer } from "effect/rpc";
 
+import { estateOf } from "../world/estate.ts";
+import { landsOf } from "../world/land.ts";
 import { Growing, type RegionFiles } from "./growing.ts";
 import { overWorker } from "./platform.ts";
 
@@ -38,6 +41,12 @@ function regionOf(files: typeof RegionFiles.Type, first: boolean): RegionData {
 
 const handlers = Growing.toLayer(
   Growing.of({
+    LandIds: ({ text }) => Effect.sync(() => landsNamed(text)),
+    Measure: ({ text, bodies }) =>
+      Effect.sync(() => {
+        const yard = decode(text, landsOf(text, new Map(bodies)));
+        return yard === null ? null : estateOf(yard);
+      }),
     Grow: ({ seed, made }) =>
       Effect.sync(() => {
         const started = performance.now();

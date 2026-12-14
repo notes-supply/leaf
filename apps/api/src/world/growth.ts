@@ -5,17 +5,17 @@
  * one region at a time; a member never waits for it, the reserve being there for them meanwhile.
  */
 import { roomy, yardNeeds } from "@sequoia-leaf/country";
-import * as F from "@sequoia-leaf/factory";
 import { ESTATE_YARD, GREAT, type Site } from "@sequoia-leaf/world";
 import { type Grown, regionOfSite, WORLD_SEED } from "@sequoia-leaf/world/regions";
-import { Clock, Context, Duration, Effect, Layer, Metric, Queue, Schema, Semaphore } from "effect";
+import { Clock, Context, Duration, Effect, Layer, Metric, Option, Queue, Schema, Semaphore } from "effect";
 import { SqlClient, SqlSchema } from "effect/sql";
 
 import { AppConfig } from "../config.ts";
 import { worldGrowth } from "../metrics.ts";
 import { PlayStore } from "../play/store.ts";
-import { growInWorker } from "../workers/growing.ts";
-import { landsOf } from "./land.ts";
+import { PlayerUuid } from "../wire.ts";
+import { growInWorker, withGrower } from "../workers/growing.ts";
+import { Estate } from "./estate.ts";
 import { WorldRegions } from "./regions.ts";
 import { worldSwitch } from "./switch.ts";
 
@@ -56,7 +56,6 @@ export const estateBox = (needs: Iterable<{ readonly w: number; readonly h: numb
 };
 
 const Held = Schema.Struct({ site: Schema.Int });
-const Yard = Schema.Struct({ state: Schema.String });
 
 export class WorldGrowth extends Context.Service<
   WorldGrowth,
@@ -81,19 +80,43 @@ export class WorldGrowth extends Context.Service<
         Result: Held,
         execute: () => sql`SELECT site FROM world_homes`,
       })(undefined).pipe(Effect.orDie);
-      const yards = SqlSchema.findAll({
+      const missing = SqlSchema.findAll({
         Request: Schema.Void,
-        Result: Yard,
-        execute: () => sql`SELECT state FROM play_state WHERE game = 'works'`,
+        Result: Schema.Struct({ playerId: PlayerUuid }),
+        execute: () => sql`SELECT player_id AS playerId FROM play_state WHERE game = 'works' AND estate_rev IS NOT rev`,
       })(undefined).pipe(Effect.orDie);
-      // The box every yard there is fits, each yard's need read through `yardNeeds` alone.
+      const biggest = SqlSchema.findOne({
+        Request: Schema.Void,
+        Result: Estate,
+        execute: () => sql`
+          SELECT coalesce(max(estate_w), 0) AS w, coalesce(max(estate_h), 0) AS h
+          FROM play_state WHERE game = 'works' AND estate_rev = rev
+        `,
+      })(undefined).pipe(Effect.orDie);
       const largest = Effect.gen(function* () {
-        const needs = [yardNeeds(null).room];
-        for (const { state } of yield* yards) {
-          const y = F.decode(state, landsOf(state, yield* store.lands(F.landsNamed(state))));
-          if (y !== null) needs.push(yardNeeds(y).room);
+        // Play writes the room with the state. Read older saves one by one in the
+        // grower, outside a transaction. A newer save always wins the race.
+        const old = yield* missing;
+        if (old.length > 0) {
+          yield* withGrower((worker) =>
+            Effect.gen(function* () {
+              for (const { playerId } of old) {
+                const before = yield* store.read(playerId, "works");
+                if (Option.isNone(before)) continue;
+                const { state: text, rev } = before.value;
+                const ids = yield* worker.LandIds({ text });
+                const bodies = yield* store.lands(ids);
+                const room = yield* worker.Measure({ text, bodies: [...bodies] });
+                if (room === null) continue;
+                yield* sql`
+                  UPDATE play_state SET estate_w = ${room.w}, estate_h = ${room.h}, estate_rev = rev
+                  WHERE game = 'works' AND player_id = ${playerId} AND rev = ${rev}
+                `;
+              }
+            }),
+          ).pipe(Effect.orDie);
         }
-        return estateBox(needs);
+        return estateBox([yardNeeds(null).room, yield* biggest]);
       });
       const free = Effect.gen(function* () {
         const country = regions.now();

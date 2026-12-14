@@ -31,6 +31,7 @@ import { RAID, TABLE_VERSION } from "@sequoia-leaf/raid/game.ts";
 import { TOWN, TOWN_VERSION } from "@sequoia-leaf/town";
 import { Effect } from "effect";
 
+import { type Estate, estateOf } from "../world/estate.ts";
 import { yardEncoder } from "./copy.ts";
 
 export type Attempt =
@@ -62,6 +63,7 @@ export interface Held {
   readonly ticks?: (now: number, raw?: unknown) => () => { asked: number; done: number };
   readonly run: (ctx: Ctx, more: () => boolean, command?: unknown) => boolean;
   readonly open: (ctx: Ctx) => Opened;
+  readonly estate?: () => Estate;
   readonly unposted: () => string | null;
   readonly post: (written: boolean) => string | null;
   readonly stored: (postcard: string | null) => void;
@@ -149,6 +151,7 @@ const NO_BODIES: Bodies = new Map();
 const RECORDS_KEPT = 64;
 
 export interface PlayedWith<State, Command> {
+  readonly estate?: (state: State) => Estate;
   readonly ticks?: (state: State, now: number, command: Command | null) => () => { asked: number; done: number };
   readonly room?: (player: PlayerId) => string | null;
   readonly showsDoors?: boolean;
@@ -175,6 +178,7 @@ export function played<State, Command, View, Note, Short, Rec, Deal = never, Mad
     staff = () => null,
     inPlace,
     homed = false,
+    estate,
     ticks,
   }: PlayedWith<State, Command> = {},
 ): Played<Deal, Made> {
@@ -246,6 +250,7 @@ export function played<State, Command, View, Note, Short, Rec, Deal = never, Mad
       asks: () => game.asks?.(current()) ?? [],
     };
     const holding: Held = {
+      ...(estate && { estate: () => estate(current()) }),
       ...(ticks ? { ticks: (now: number, raw?: unknown) => ticks(state, now, commandOf(raw)) } : {}),
       run: (ctx, more, raw) => game.tend?.(current(), ctx, more, commandOf(raw) ?? undefined) ?? false,
       open: (ctx) => {
@@ -395,6 +400,7 @@ export const GAMES: Readonly<Record<GameId, Played>> = {
     {
       room: (player) => visitRoom("works", player),
       inPlace: applyWithPurse,
+      estate: estateOf,
       ticks: (yard, now, command) => {
         const from = yard.tick;
         const clock = clockOf(yard, now);

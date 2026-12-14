@@ -13,6 +13,7 @@ import type { Settings } from "../src/config.ts";
 import { Tripwire } from "../src/memory.ts";
 import { mergeInto } from "../src/players/merge.ts";
 import { landWorkers } from "../src/workers/land.ts";
+import { WorldGrowth } from "../src/world/growth.ts";
 import { fakeBackend, type Fakes, sessionOf, testLeaf } from "./support.ts";
 import { until } from "./waits.ts";
 
@@ -77,6 +78,24 @@ const merged = (leaf: Leaf, from: PlayerId, into: PlayerId) =>
 const homes = (leaf: Leaf) => leaf.query((sql) => sql`SELECT site, player_id AS player FROM world_homes ORDER BY site`);
 
 describe("the world's home sites", () => {
+  it("writes the home size on take and measures older saves only when their revision is missing", async () => {
+    const { claim, leaf } = open();
+    expect((await claim(alice, one)).status).toBe(200);
+    const sizes = () =>
+      leaf.query<{ w: number; h: number }>(
+        (sql) => sql`SELECT estate_w AS w, estate_h AS h FROM play_state WHERE game = 'works' AND estate_rev = rev`,
+      );
+    const first = await sizes();
+    expect(first).toHaveLength(1);
+    expect(first[0]?.w).toBeGreaterThan(0);
+    expect(first[0]?.h).toBeGreaterThan(0);
+    await leaf.query((sql) => sql`UPDATE play_state SET estate_w = 1, estate_rev = rev - 1 WHERE game = 'works'`);
+    await leaf.run(WorldGrowth.use((g) => g.free));
+    expect(await sizes()).toEqual(first);
+    // A current revision needs no worker even while another job holds the land turn.
+    const free = await leaf.run(landWorkers.run("grow")(WorldGrowth.use((g) => g.free)));
+    expect(free.homes).toBeGreaterThan(0);
+  });
   it("are none of anybody's while the world is shut: every route 404, hello silent", async () => {
     const { send, claim, leaf } = open({});
     expect(await answer(send("GET", "/v1/game/world"))).toEqual([404, expect.objectContaining({ code: "world_shut" })]);

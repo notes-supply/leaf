@@ -468,7 +468,7 @@ export class Play extends Context.Service<
             answers.push({ id, result });
           }
           const text = coded(job, () => game.text());
-          const leftAs = left(played, copy.held, game, text, copy.text, given, player, playing.guest, at);
+          const leftAs = left(played, copy.held, game, text, copy, given, player, playing.guest, at);
           const { standing } = leftAs;
           const refused = answers.filter((a) => "refused" in a.result).length;
           const keptAnswers = answers.map(({ id, result }) => ({ id, kept: keptOf(result) }));
@@ -703,7 +703,7 @@ export class Play extends Context.Service<
             const { playerId, guest } = playing[side];
             const text = coded(jobs[side], () => opened[side].text());
             const { played } = jobs[side].lane;
-            return { text, left: left(played, copy.held, opened[side], text, copy.text, given, playerId, guest, at) };
+            return { text, left: left(played, copy.held, opened[side], text, copy, given, playerId, guest, at) };
           };
           const after = { a: leftOf("a"), b: leftOf("b") };
           const writing = (side: Side) => {
@@ -906,7 +906,7 @@ export class Play extends Context.Service<
               }
               const game = held.open(ctx);
               const text = coded(job, () => game.text());
-              const leftAs = left(played, held, game, text, copy.text, given, player, guest, copy.at);
+              const leftAs = left(played, held, game, text, copy, given, player, guest, copy.at);
               const counted = placing.stays === true ? 0 : 1;
               // Inside the write's transaction, after its rev is checked: the site held, the land kept, one more placing counted.
               const also = Effect.gen(function* () {

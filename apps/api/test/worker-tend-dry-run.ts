@@ -305,7 +305,7 @@ function sideBySide(ask: SliceAsked, bodies: Bodies, given: Given, turn: Turn, t
     // Settle both sides at the same moment, including when a partial save already differs.
     if (ran || held.unposted() !== null) {
       const game = held.open(ctxOf(who, at, 0, room, given));
-      kept(local, left(works, held, game, game.text(), text, given, player, guest, at), at);
+      kept(local, left(works, held, game, game.text(), { text }, given, player, guest, at), at);
     }
     return { worker, local, slices, previous };
   }
