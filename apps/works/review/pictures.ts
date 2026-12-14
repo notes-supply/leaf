@@ -312,6 +312,7 @@ const scenes: Record<string, Scene> = {
   "research-route": { ...research, visible: "[data-research=launchpad], .study-ready" },
   "research-road": { ...research, visible: "[data-research=launchpad], .study-ready" },
   "research-end": { ...research, visible: "[data-research=wirepad], .study-ready" },
+  "research-keel": { ...research, visible: "#panel:not([hidden])" },
 };
 
 const repo = resolve(import.meta.dir, "../../..");
@@ -414,8 +415,8 @@ async function prepare(base: string, fixture: Scene["stage"] = "mid"): Promise<{
   const gateTier = name === "outpost-tier" ? 4 : name === "outpost" ? 5 : name === "tenth-gate" ? 9 : 7;
   const studyTier = name === "research-end" ? 10 : name === "clerk" || route || name === "projects" ? 8 : null;
   const yard =
-    scene === project || scene === platform
-      ? orbitalYard(name, hasOrbit)
+    scene === project || scene === platform || name === "research-keel"
+      ? orbitalYard(name === "research-keel" ? "keel" : name, hasOrbit)
       : studyTier !== null || name === "room" || name === "next-study" || scene?.piece || scene === landing
         ? F.create({ tier: scene?.piece === "launchpad" ? 9 : (studyTier ?? 5), seed: 3 })
         : fixture === "depot"
@@ -580,7 +581,8 @@ const press = (label: string): Step[] => [
 ];
 const hasHopCard = name === "arm" && (await Bun.file(join(tree, "apps/works/src/ui/arm.ts")).exists());
 const hasOrbit =
-  (scene === project || scene === platform) && (await Bun.file(join(tree, "apps/works/src/ui/orbit.ts")).exists());
+  (scene === project || scene === platform || name === "research-keel") &&
+  (await Bun.file(join(tree, "apps/works/src/ui/orbit.ts")).exists());
 /** Earlier revisions stopped at the Depot or required a company. Enter the
  * first available room once and let it adapt as the screen changes size. */
 const hasKites = name === "kites" && (await Bun.file(join(tree, "apps/works/src/country/flight.ts")).exists());
@@ -681,6 +683,7 @@ function steps(view: Scene, at: number, focus = ""): Step[] {
     (name === "recipe" ||
       name === "research" ||
       name === "research-end" ||
+      name === "research-keel" ||
       name === "clerk" ||
       route ||
       view.piece === "leapfrog" ||
@@ -764,6 +767,16 @@ function steps(view: Scene, at: number, focus = ""): Step[] {
             return true;
           })()`,
           ],
+          ["wait", 300],
+        ]
+      : []),
+    ...(name === "research-keel"
+      ? [
+          ["eval", `(document.querySelector("[data-step=foundry]")?.click(), true)`],
+          until(
+            `!document.querySelector(".study-page") || document.querySelector("[data-research=foundry] .study-reading .k-chip")`,
+            "Missing stage on the foundry",
+          ),
           ["wait", 300],
         ]
       : []),

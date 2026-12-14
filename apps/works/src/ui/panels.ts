@@ -574,6 +574,7 @@ export function initPanels(art: Art): void {
   tierHooks.research = (): void => openPanel("research");
   tierHooks.close = closePanel;
   tierHooks.orbit = (): void => openPanel("orbit");
+  researchHooks.orbit = tierHooks.orbit;
   researchHooks.changed = (): void => panelHooks.changed();
 }
 

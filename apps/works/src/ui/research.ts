@@ -56,8 +56,9 @@ import { given, gives, lockOf, needsOf, researchOf, researchWorth, studyStands }
 import { type TracksPrint, tracksPrint, tracksSection } from "./tracks.ts";
 
 /** What the screen asks of the rest of the page: everything over the yard brought up to date. */
-export const researchHooks: { changed: () => void; show?: (goal: Goal, from?: DOMRect) => void } = {
+export const researchHooks: { changed: () => void; orbit: () => void; show?: (goal: Goal, from?: DOMRect) => void } = {
   changed: () => {},
+  orbit: () => {},
 };
 
 const WORKING = STATES.indexOf("working");
@@ -365,7 +366,9 @@ export function researchScreen(body: HTMLElement, life: Scope): () => void {
     body.replaceChildren();
     body.classList.toggle("study-page", tree);
     toggle.textContent = tree ? "List" : "Tree";
-    map = tree ? researchTree(body, views(true), { study: setStudied, pace: () => studying().says }) : null;
+    map = tree
+      ? researchTree(body, views(true), { study: setStudied, pace: () => studying().says, orbit: researchHooks.orbit })
+      : null;
     refresh = map?.refresh ?? researchList(body, views(false));
     refresh();
   }

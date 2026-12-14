@@ -8,7 +8,20 @@ import { tip } from "@sequoia-leaf/kit/tip.ts";
 
 import { S } from "../state.ts";
 import { branches, roadTo } from "./branches.ts";
-import { goalPicture, goals, head, type Listed, needs, some, unlocks, wants, wantsIn, wantsWorth } from "./goal.ts";
+import {
+  goalPicture,
+  goals,
+  head,
+  type Listed,
+  lockChip,
+  needs,
+  some,
+  unlocks,
+  wants,
+  wantsIn,
+  wantsWorth,
+} from "./goal.ts";
+import { inOrbit, projectLabel } from "./orbit.ts";
 import { button, iconButton } from "./parts.ts";
 import { machineRef, nodeRef, tierRef, unlockRef } from "./refs.ts";
 import { listedGoal } from "./relations.ts";
@@ -21,6 +34,7 @@ import { tracksPrint, tracksSection } from "./tracks.ts";
 interface Actions {
   study(goal: Goal, into: boolean): void;
   pace(): string;
+  orbit(): void;
 }
 
 const tierOf = (g: Goal): number => GOALS[g]?.tier ?? 0;
@@ -55,14 +69,16 @@ function detail(g: Goal, host: HTMLElement, actions: Actions): Listed[] {
   const { open } = S.world;
   const info = GOALS[g];
   if (!info) return [];
-  const locked = lockOf(g) !== null;
+  const reason = lockOf(g);
+  const locked = reason !== null;
+  const waiting = needsOf(g);
   const done = open.done[g] === 1;
   const rewards = gives(g);
   const also = ALL_GOALS.filter((other) => listedGoal(open, other) && GOALS[other]?.needs.includes(g));
   const links = some(
     unlocks(g, rewards),
-    needs(needsOf(g), { given }),
-    !locked ? goals("Needs", info.needs) : null,
+    needs(waiting, { given }),
+    !waiting.length ? goals("Needs", info.needs) : null,
     goals("Leads to", also),
   );
   const cost = some(
@@ -80,6 +96,12 @@ function detail(g: Goal, host: HTMLElement, actions: Actions): Listed[] {
     el("div", "k-label", { text: isNode(g) ? "Delivery" : "Cost" }),
     ...cost.map((c) => c.node),
   );
+  if (reason && open.gates?.has(info.id)) {
+    const plan = inOrbit() && projectLabel(S.home);
+    reading.append(
+      el("div", "k-row", {}, lockChip(reason), plan ? button("wood sm", [plan, icon("play")], actions.orbit) : null),
+    );
+  }
   reading.append(...links.map((l) => l.node));
   if (cost.length) reading.append(price);
   if (facts) reading.append(facts);
@@ -333,7 +355,7 @@ export function researchTree(body: HTMLElement, life: Scope, actions: Actions) {
   const shape = when(
     () => {
       const w = S.world;
-      return `${w.open.tier}|${w.done.length}|${w.hand}|${w.line.join(",")}|${row.hidden ? JSON.stringify(tracksPrint()) : ""}`;
+      return `${w.open.tier}|${w.open.gates?.size ?? 0}|${w.done.length}|${w.hand}|${w.line.join(",")}|${row.hidden ? JSON.stringify(tracksPrint()) : ""}`;
     },
     () => {
       const first = all.length === 0;
