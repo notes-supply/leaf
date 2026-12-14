@@ -404,16 +404,14 @@ function seeYard(id: number): void {
   };
   let n = restAt(0).closest;
   while (n > -40 && (w * restAt(n).scale > room.w || h * restAt(n).scale > room.h)) n--;
-  // After Take the member needs to see their new depot. Fitting a whole
-  // homestead above a phone's sheet leaves an outpost a few pixels across.
-  if (s.kind === "outpost" && restAt(n).scale < TILE) {
-    const land = yardAt(S.home, id)?.land;
-    if (land) {
-      const [x, y] = land.depot;
-      while (n < restAt(0).closest && restAt(n).scale < TILE) n++;
-      takeTo(n, () => yardPx({ x: s.x + x + 0.5, y: s.y + y + 0.5 }));
-      return;
-    }
+  // After Take, frame the depot even on a wide screen. It can sit right at the
+  // edge of a homestead. Above a phone's sheet keep it at least a tile across.
+  const land = s.kind === "outpost" ? yardAt(S.home, id)?.land : undefined;
+  if (land) {
+    const [x, y] = land.depot;
+    while (n < restAt(0).closest && restAt(n).scale < TILE) n++;
+    takeTo(n, () => yardPx({ x: s.x + x + 0.5, y: s.y + y + 0.5 }));
+    return;
   }
   takeTo(n, () => yardPx(at));
 }
