@@ -106,6 +106,8 @@ export interface Description {
   readonly tag?: string | Node;
   readonly glance?: string;
   readonly brief?: string;
+  /** Names in this card's own sentences. Only these words in its tag, glance and blocks open entries. */
+  readonly mentions?: readonly Mention[];
   readonly aside?: Node | string | null;
   readonly chips?: readonly Chip[];
   /** What is wrong with it and what to do: first, straight under its status, above its numbers and rows. */
@@ -194,8 +196,8 @@ function fit(art: Node, box: number, most = 1): Node {
   return c;
 }
 
-const words = (v: string | Node, cls: string): HTMLElement =>
-  typeof v === "string" ? el("div", cls, { text: v }) : el("div", cls, {}, v);
+const prose = (v: string | Node, d: Description, h: Hands): (string | Node)[] =>
+  typeof v === "string" && d.mentions?.length ? phraseOf(h, v, d.mentions).drawn : [v];
 
 const tagLook = (v: string | Node): string =>
   /[.?!]$/.test(typeof v === "string" ? v : (v.textContent ?? "")) ? "k-d" : "k-dim";
@@ -267,10 +269,10 @@ function statOf(s: Stat, h: Hands): HTMLElement {
   return box;
 }
 
-function blockOf(b: Block): HTMLElement {
+function blockOf(b: Block, d: Description, h: Hands): HTMLElement {
   const title = b.title ? el("b", "k-info-title", { text: b.title }) : null;
   const note = b.note ? el("span", "k-info-note", { text: b.note }) : null;
-  const body = b.body === undefined ? null : words(b.body, "k-read k-info-body");
+  const body = b.body === undefined ? null : el("div", "k-read k-info-body", {}, ...prose(b.body, d, h));
   if (b.line) return el("div", `k-info-block line${b.lit ? " lit" : ""}`, {}, title, body, note);
   return el(
     "div",
@@ -584,7 +586,7 @@ function headOf(d: Description, f: Face, small: boolean, h: Hands): HTMLElement 
         "k-info-who",
         {},
         d.name ? el("b", d.member ? "k-name member" : "k-name", {}, d.named ?? d.name) : null,
-        d.tag === undefined ? null : words(d.tag, `${tagLook(d.tag)} k-info-tag`),
+        d.tag === undefined ? null : el("div", `${tagLook(d.tag)} k-info-tag`, {}, ...prose(d.tag, d, h)),
       ),
       d.aside ? el("span", "k-info-aside", {}, d.aside) : null,
     ),
@@ -605,9 +607,9 @@ function statsOf(stats: readonly (Stat | string)[], h: Hands): HTMLElement {
 function partOf(part: Exclude<Part, "head">, d: Description, f: Face, h: Hands): HTMLElement {
   switch (part) {
     case "glance":
-      return el("p", "k-read k-info-glance", { text: d.glance ?? "" });
+      return el("p", "k-read k-info-glance", {}, ...prose(d.glance ?? "", d, h));
     case "trouble":
-      return el("div", "k-info-part k-info-blocks", {}, ...(d.trouble ?? []).map(blockOf));
+      return el("div", "k-info-part k-info-blocks", {}, ...(d.trouble ?? []).map((b) => blockOf(b, d, h)));
     case "chips":
       return el("div", "k-info-part k-info-chips", {}, ...(d.chips ?? []).map((c) => chipOf(c, h)));
     case "stats":
@@ -615,7 +617,7 @@ function partOf(part: Exclude<Part, "head">, d: Description, f: Face, h: Hands):
     case "sections":
       return el("div", "k-info-part k-info-secs", {}, ...(d.sections ?? []).map((s) => sectionOf(s, h)));
     case "blocks":
-      return el("div", "k-info-part k-info-blocks", {}, ...(d.blocks ?? []).map(blockOf));
+      return el("div", "k-info-part k-info-blocks", {}, ...(d.blocks ?? []).map((b) => blockOf(b, d, h)));
     case "rows":
       return el(
         "div",

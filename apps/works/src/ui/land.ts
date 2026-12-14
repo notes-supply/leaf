@@ -3,14 +3,15 @@
  * the yard's own land can be felled), and a plot, with what lies in its ground and whether it is for
  * sale. A part of the yard's cards (`cards.ts`).
  */
-import type { Item, Plot } from "@sequoia-leaf/factory";
+import { BELT, DEPOT, GOALS, HOUSE, type Item, type Plot, TIERS, TUNNEL, WHEEL } from "@sequoia-leaf/factory";
 import { type Action, type Block, close, type Description, type Row } from "@sequoia-leaf/kit/card.ts";
 import { amount, el, icon } from "@sequoia-leaf/kit/dom.ts";
 import { coinsText, num, tilesText, whole } from "@sequoia-leaf/kit/say.ts";
 
 import type { RouteHands } from "../kinds/route-card.ts";
 import { type Goods, WAY_SECTION } from "../outposts/clearing-way.ts";
-import { itemRef } from "./refs.ts";
+import type { PlotWait } from "../queue.ts";
+import { itemNames, itemRef, machineRef, plotMention, tierRef, tileRef } from "./refs.ts";
 
 /** A tile with nothing on it that has a card: the stream, or a redwood. */
 export type GroundPrint =
@@ -40,8 +41,8 @@ export interface PlotPrint {
   readonly rise: string | null;
   readonly state: "owned" | "for sale" | "not yet";
   readonly not: string | null;
-  /** The stream runs through it. */
-  readonly bank: boolean;
+  /** One tile of the stream, if it runs through this plot. */
+  readonly stream: number | null;
   /** Bare land (`isBare`): nothing in the ground and no stream, so half price. */
   readonly bare: boolean;
   /** What lies in its ground: each thing, and how many tiles; and of those, an outpost's seam tiles (`seams.ts`). */
@@ -53,7 +54,7 @@ export interface PlotPrint {
   /** Its clearing, for a plot past the first ring that is for sale and not the yard's: null for any other. */
   readonly clearing: ClearingPrint | null;
   /** For a plot lined up to clear (`queue.ts`): its place of how many, and why it waits where it could not begin now. */
-  readonly lined: { readonly place: number; readonly of: number; readonly waits: string | null } | null;
+  readonly lined: { readonly place: number; readonly of: number; readonly waits: PlotWait | null } | null;
   /** Whether it can be lined up after those lined up now; "locked" where only the order clerk is wanting. Never in a visit. */
   readonly lineUp: "may" | "locked" | null;
   /** The card of the goal that makes the order clerk known, where one does: named where lining up is locked. */
@@ -100,11 +101,26 @@ export function groundCard(p: GroundPrint, hands: Pick<LandHands, "fell" | "refu
   if (p.ground === "stream")
     return {
       name: p.ford ? "A ford" : "The stream",
+      mentions: [
+        { name: "waterwheel", ref: machineRef(WHEEL) },
+        { name: "tunnel", ref: machineRef(TUNNEL) },
+      ],
       tag: `${p.ford ? "Stepping stones across the stream. " : ""}Nothing can be built on it. A waterwheel beside it makes power, and a tunnel can go under it.`,
     };
   const fell = p.fell;
+  const study = p.locked ? GOALS.find((g) => g.unlocks.felling) : null;
   return {
     name: "Redwood",
+    mentions: [
+      { name: "Belts", ref: machineRef(BELT) },
+      { name: "tunnel", ref: machineRef(TUNNEL) },
+      ...(study
+        ? [
+            { name: study.title, ref: "perk:felling" },
+            { name: `tier ${study.tier}`, ref: tierRef(study.tier) },
+          ]
+        : []),
+    ],
     tag: "Nothing can be built on it. Belts go round it, or under it by tunnel.",
     blocks: [
       ...(p.locked === null ? [] : [{ body: `${p.locked}.` }]),
@@ -205,11 +221,11 @@ export const BARE_LINE = "Half price for bare land";
  */
 function plotBlocks(p: PlotPrint, buys: boolean): Block[] {
   return [
-    ...(p.bank ? [{ body: "The stream runs through it. A waterwheel must be beside the stream." }] : []),
+    ...(p.stream !== null ? [{ body: "The stream runs through it. A waterwheel must be beside the stream." }] : []),
     // Lined up, why it waits says why it is not for sale yet: once.
     ...(p.state === "not yet" && !p.lined?.waits ? [{ body: `${p.not ?? "Not for sale yet"}.` }] : []),
     ...clearingBlocks(p.clearing, p.price),
-    ...(p.lined?.waits ? [{ body: `${p.lined.waits}.` }] : []),
+    ...(p.lined?.waits ? [{ body: `${p.lined.waits.text}.` }] : []),
     ...(p.state !== "owned" && !buys && (p.clearing?.state !== "to clear" || p.clearing.cart)
       ? [{ body: `It costs ${coinsText(p.price)}.` }]
       : []),
@@ -268,6 +284,20 @@ export function plotCard(
     name: p.name,
     icon: icon("star"),
     tag: p.why,
+    mentions: [
+      ...(p.stream === null
+        ? []
+        : [
+            { name: "stream", ref: tileRef(p.stream) },
+            { name: "waterwheel", ref: machineRef(WHEEL) },
+          ]),
+      ...p.ground.flatMap(([k]) => itemNames(k)),
+      ...(c?.given.flatMap(([k]) => itemNames(k)) ?? []),
+      ...(p.lined?.waits?.plots.map(plotMention) ?? []),
+      ...TIERS.map((_, tier) => ({ name: `tier ${tier}`, ref: tierRef(tier) })),
+      { name: "house", ref: machineRef(HOUSE) },
+      { name: "depot", ref: machineRef(DEPOT) },
+    ],
     ...plotAside(p),
     blocks: plotBlocks(p, buys),
     ...(way ? { sections: [WAY_SECTION] } : {}),

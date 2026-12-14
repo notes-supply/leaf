@@ -10,6 +10,7 @@
  * what the page bought for the queue since it was opened (`queue-buys.ts`).
  */
 import { clearingReady, clearingWant, type Counts, type Plot, plotPrice } from "@sequoia-leaf/factory";
+import { link, mentions } from "@sequoia-leaf/kit/card.ts";
 import { amount, asking, asksAgain, el, pressedTwice } from "@sequoia-leaf/kit/dom.ts";
 import { coinsText } from "@sequoia-leaf/kit/say.ts";
 import type { Scope } from "@sequoia-leaf/kit/scope.ts";
@@ -19,8 +20,16 @@ import { boughtByQueue } from "../queue-buys.ts";
 import { type Lined, lineMoved, lineWithout, queueView } from "../queue.ts";
 import { pressKey, S } from "../state.ts";
 import { coins } from "../yard.ts";
-import { type Listed, wantsIn, wantsOrder } from "./goal.ts";
+import { type Listed, wants, wantsIn } from "./goal.ts";
 import { button } from "./parts.ts";
+import { itemNames, plotMention, plotRef } from "./refs.ts";
+
+/** Reading the land never starts, stops or moves its clearing. */
+function plotName(p: { readonly plot: Plot; readonly name: string }): HTMLElement {
+  const name = el("span", "k-thing-name", { text: p.name });
+  link(name, plotRef(p.plot));
+  return name;
+}
 
 /** The plot being cleared, as Orders prints it: which, whether everything is delivered, and what buying it costs now. */
 export function clearingLine(): {
@@ -52,7 +61,7 @@ export function clearingCard(life: Scope, again: () => void, live: Listed[]): HT
   const line = clearingLine();
   const want = line ? clearingWant(S.world, line.plot) : null;
   if (!line || !want) return [];
-  const rows = wantsOrder(wantsIn(want), filled);
+  const rows = wants(wantsIn(want), filled);
   if (rows) live.push(rows);
   const ask = stopKey(line.plot, line.start);
   const act = line.full
@@ -64,13 +73,11 @@ export function clearingCard(life: Scope, again: () => void, live: Listed[]): HT
     "div",
     line.full ? "k-card order clearing ready" : "k-card order clearing",
     { "data-order": "clearing" },
-    el("div", "k-row", {}, el("div", "k-name", { text: `Clearing ${line.name}` }), act),
+    el("div", "k-row", {}, el("div", "k-name", {}, "Clearing ", plotName(line)), act),
     rows?.node ?? null,
-    el("div", "k-d", {
-      text: asking(ask)
-        ? `Stop clearing ${line.name}? The goods delivered are not given back.`
-        : `Once it is handed over, it can be bought for ${coinsText(line.price)}.`,
-    }),
+    asking(ask)
+      ? el("div", "k-d", {}, "Stop clearing ", plotName(line), "? The goods delivered are not given back.")
+      : el("div", "k-d", { text: `Once it is handed over, it can be bought for ${coinsText(line.price)}.` }),
   );
   return [node];
 }
@@ -99,7 +106,7 @@ function queueRow(l: Lined, place: number, of: number, purse: number): HTMLEleme
       "div",
       "q-row",
       {},
-      el("div", "k-row", {}, el("div", "k-name", { text: l.name }), price),
+      el("div", "k-row", {}, el("div", "k-name", {}, plotName(l)), price),
       el("div", "k-d", { text: "Being cleared." }),
     );
   if (l.is === "to buy") {
@@ -108,7 +115,7 @@ function queueRow(l: Lined, place: number, of: number, purse: number): HTMLEleme
       "div",
       "q-row",
       {},
-      el("div", "k-row", {}, el("div", "k-name", { text: l.name }), price),
+      el("div", "k-row", {}, el("div", "k-name", {}, plotName(l)), price),
       el("div", "k-d", {
         text: short > 0 ? `Cleared. You need ${coinsText(short)} more to buy it.` : "Cleared. Buying it.",
       }),
@@ -122,9 +129,11 @@ function queueRow(l: Lined, place: number, of: number, purse: number): HTMLEleme
     "div",
     "q-row",
     { "data-plot": String(l.plot) },
-    el("div", "k-row", {}, el("div", "k-name", { text: `${place}. ${l.name}` }), price),
-    el("div", "k-d", { text: l.wants }),
-    l.waits === null ? null : el("div", "k-d q-waits", { text: `${l.waits}.` }),
+    el("div", "k-row", {}, el("div", "k-name", {}, `${place}. `, plotName(l)), price),
+    el("div", "k-d", {}, ...mentions(l.wants, l.goods.flatMap(itemNames))),
+    l.waits === null
+      ? null
+      : el("div", "k-d q-waits", {}, ...mentions(`${l.waits.text}.`, [l, ...l.waits.plots].map(plotMention))),
     el(
       "div",
       "q-acts",
@@ -174,7 +183,7 @@ export function queueCard(): HTMLElement[] {
                 "div",
                 "k-row",
                 {},
-                el("div", "k-d", { text: b.name }),
+                el("div", "k-d", {}, b.site === S.world.site ? plotName(b) : b.name),
                 el("span", "k-chip", {}, amount("coin", b.price)),
               ),
             ),

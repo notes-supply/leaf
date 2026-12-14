@@ -6,14 +6,16 @@
  */
 import { afterEach, expect, test } from "bun:test";
 
-import { create, type Place } from "@sequoia-leaf/factory";
+import { create, item, type Place } from "@sequoia-leaf/factory";
 import { aPage, Part } from "@sequoia-leaf/kit/standin.ts";
 
 import { S } from "../state.ts";
 import { landForSale } from "./land-list.ts";
 // The panels first, as the page has them: the sheet's views are one of them.
 import { closePanel } from "./panels.ts";
-import { landSheet, viewHooks } from "./views.ts";
+import { printOf } from "./prints.ts";
+import { itemRef, plotRef } from "./refs.ts";
+import { hasViews, landSheet, viewHooks } from "./views.ts";
 
 const page = { done: () => {} };
 afterEach(() => {
@@ -64,4 +66,46 @@ test("Show me beside a wide screen keeps the sheet open beside the yard", () => 
   aScreen(false);
   expect(showFirst()).toHaveLength(1);
   expect(S.panel).toBe("depot");
+});
+
+test("the first grant opens the yard sheet before the member buys any land", () => {
+  S.world = create({ seed: 4, tier: 0 });
+  expect(hasViews()).toBe(false);
+  S.world = create({ seed: 4, tier: 1 });
+  expect(S.world.plots).toHaveLength(1);
+  expect(hasViews()).toBe(true);
+  expect(landForSale(S.world).length).toBeGreaterThan(0);
+});
+
+test("find land by a deposit or by name, then read the same tile counts from either card", () => {
+  aScreen(true);
+  const y = (S.world = create({ seed: 4, tier: 5 }));
+  for (const p of y.land.plots) if (p.ring === 1) y.plots.push(p.plot);
+  const host = document.createElement("div");
+  landSheet(host)();
+  const all = landForSale(y);
+  const select = host.querySelector("select");
+  if (!select) throw new Error("No plot chooser");
+  const choose = (value: string) => {
+    select.value = value;
+    select.dispatchEvent(new Event("change"));
+    return [...host.querySelectorAll<HTMLElement>(".land")].map(
+      (r) => r.querySelector<HTMLElement>(".k-link")?.dataset.ref,
+    );
+  };
+  const clay = item("clay");
+  const deposits = all.filter((r) => r.ground.some(([k]) => k === clay));
+  expect(deposits.length).toBeGreaterThan(0);
+  expect(deposits.length).toBeLessThan(all.length);
+  expect(choose(itemRef(clay))).toEqual(deposits.map((r) => plotRef(r.plot)));
+  const good = printOf(itemRef(clay));
+  for (const sale of deposits) {
+    expect(choose(plotRef(sale.plot))).toEqual([plotRef(sale.plot)]);
+    const n = y.land.deposit.reduce((count, k, i) => count + Number(k === clay && y.land.plot[i] === sale.plot), 0);
+    expect(n).toBeGreaterThan(0);
+    const plot = printOf(plotRef(sale.plot));
+    expect(plot?.card === "plot" && plot.ground).toContainEqual([clay, n]);
+    expect(good?.card === "item" && good.found).toContainEqual([sale.plot, n, false]);
+  }
+  expect(choose("")).toHaveLength(all.length);
 });

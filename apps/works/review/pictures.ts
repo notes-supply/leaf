@@ -143,6 +143,16 @@ const scenes: Record<string, Scene> = {
     `,
     visible: card,
   },
+  land: {
+    page: "tour",
+    open: () => "works.close();",
+    visible: "#books .bad:not([hidden])",
+  },
+  clearing: {
+    page: "tour",
+    open: () => 'works.close(); works.open("orders"); document.querySelector(".clearing")?.scrollIntoView();',
+    visible: ".clearing .gl-row",
+  },
   notices: { page: "works", stage: "free", open: () => "", visible: canvas },
   fika: { page: "works", stage: "free", open: () => "", visible: "#cat" },
   "outpost-fika": { page: "works", stage: "free", open: () => "", visible: "#cat" },
@@ -448,7 +458,13 @@ async function prepare(base: string, fixture: Scene["stage"] = "mid"): Promise<{
   const yard =
     scene === project || scene === platform || name === "research-keel"
       ? orbitalYard(name === "research-keel" ? "keel" : name, hasOrbit)
-      : studyTier !== null || name === "room" || name === "next-study" || scene?.piece || scene === landing
+      : studyTier !== null ||
+          name === "room" ||
+          name === "land" ||
+          name === "clearing" ||
+          name === "next-study" ||
+          scene?.piece ||
+          scene === landing
         ? F.create({ tier: scene?.piece === "launchpad" ? 9 : (studyTier ?? 5), seed: 3 })
         : fixture === "depot"
           ? depotYard()
@@ -463,8 +479,15 @@ async function prepare(base: string, fixture: Scene["stage"] = "mid"): Promise<{
     fillHand(yard);
     yard.told = yard.done.length;
   }
-  if (name === "room") {
+  if (name === "room" || name === "land" || name === "clearing") {
     for (const p of yard.land.plots) if (p.ring === 1) yard.plots.push(p.plot);
+    if (name === "clearing") {
+      yard.done.push(F.goal("clerk"));
+      yard.told = yard.done.length;
+      F.reopen(yard);
+      if (!F.takeClearing(yard, F.plotOn(yard.land, "workings"), "#1")) throw Error("No plot to clear");
+      yard.clearQueue = [F.plotOn(yard.land, "flats")];
+    }
   }
   if (scene === landing) {
     // A gear on the landing, a second in the spring. The belt it jumps over is a separate line.
@@ -614,19 +637,19 @@ const button = (label: string) => {
           : ".k-info.pinned button";
   return `[...document.querySelectorAll("${selector}")].find(b => !b.disabled && b.innerText.trim().startsWith("${label}"))`;
 };
-const press = (label: string): Step[] => [
-  until(button(label), "Missing " + label),
-  [
-    "tapAt",
-    `(() => {
-      const b = ${button(label)};
+const tapElement = (target: string): Step => [
+  "tapAt",
+  `(() => {
+      const b = ${target};
       b.scrollIntoView({block:"nearest"});
       const r = b.getBoundingClientRect();
       return {x:r.x+r.width/2,y:r.y+r.height/2};
     })()`,
-  ],
 ];
+const press = (label: string): Step[] => [until(button(label), "Missing " + label), tapElement(button(label))];
 const hasHopCard = name === "arm" && (await Bun.file(join(tree, "apps/works/src/ui/arm.ts")).exists());
+const hasLand =
+  (name === "land" || name === "clearing") && (await Bun.file(join(tree, "apps/works/src/ui/ground.ts")).exists());
 const hasOrbit =
   (scene === project || scene === platform || name === "research-keel") &&
   (await Bun.file(join(tree, "apps/works/src/ui/orbit.ts")).exists());
@@ -701,6 +724,63 @@ function feedSteps(first: boolean): Step[] {
   ];
 }
 
+/** Use the yard button. Before Land was available here, the map was the only view of plots for sale. */
+function landSteps(): Step[] {
+  return [
+    tapElement('document.querySelector("#books .bad:not([hidden])")'),
+    until('document.querySelector(".views [role=tab]")', "The yard did not open"),
+    ["wait", 300],
+    ...(hasLand
+      ? [
+          tapElement('[...document.querySelectorAll(".views [role=tab]")].find(b => b.textContent === "Land")'),
+          until('document.querySelector(".land-list .land")', "No land for sale"),
+        ]
+      : []),
+    ["wait", 330],
+  ];
+}
+
+/** Search by resource, read the first matching plot and check that another tap cannot spend anything. */
+function findLand(): Step[] {
+  return [
+    [
+      "tapAt",
+      `(() => {
+      const select = document.querySelector(".land-index select");
+      const list = document.querySelector(".land-list");
+      const checkWidth = () => {
+        if (list.scrollWidth > list.clientWidth + 1)
+          throw Error("The Land list scrolls sideways by " + (list.scrollWidth-list.clientWidth) + " px");
+      };
+      checkWidth();
+      const plots = document.querySelectorAll(".land-sale").length;
+      select.value = "item:${F.item("clay")}";
+      select.dispatchEvent(new Event("change"));
+      checkWidth();
+      const rows = [...document.querySelectorAll(".land-sale")];
+      if (!rows.length || rows.length === plots || rows.some(r => !r.querySelector('[data-ref="item:${F.item("clay")}"]')))
+        throw Error("The Land list did not narrow to plots with clay");
+      const b = rows[0].querySelector(".land .k-link");
+      const r = b.getBoundingClientRect();
+      return window.plotTap = {x:r.x+r.width/2,y:r.y+r.height/2};
+    })()`,
+    ],
+    until(`document.querySelector('.k-info.pinned [data-ref="item:${F.item("clay")}"]')`, "No clay on the plot card"),
+    ["wait", 300],
+    [
+      "eval",
+      `(() => {
+      const p = window.plotTap;
+      const again = document.elementFromPoint(p.x,p.y)?.closest("button,select,.k-link");
+      if (again && again !== document.querySelector(".land .k-link")) throw Error("Another control under the plot name");
+      const names = document.querySelectorAll(".k-info.pinned .k-info-body [data-ref^='item:']");
+      if (names.length < 2) throw Error("The two goods to deliver must open their cards");
+      return true;
+    })()`,
+    ],
+  ];
+}
+
 function steps(view: Scene, at: number, focus = ""): Step[] {
   const ready = standalone
     ? `window.${entry} && window.works`
@@ -717,6 +797,8 @@ function steps(view: Scene, at: number, focus = ""): Step[] {
     standalone ||
     view === recipe ||
     name === "room" ||
+    name === "land" ||
+    name === "clearing" ||
     view === landing ||
     view.piece === "leapfrog" ||
     view.piece === "sorter" ||
@@ -729,6 +811,8 @@ function steps(view: Scene, at: number, focus = ""): Step[] {
     (view.stage === "orders" && !rideToSaltby);
   return widths.flatMap(([w, h, r], i) => [
     (view === recipe ||
+      name === "land" ||
+      name === "clearing" ||
       name === "research" ||
       name === "research-end" ||
       name === "research-line" ||
@@ -758,6 +842,7 @@ function steps(view: Scene, at: number, focus = ""): Step[] {
     ["eval", "document.fonts.ready.then(()=>true)"],
     ...(hasRefund ? [until(button("Thanks"), "No outpost refund on arrival")] : []),
     ["wait", entry === "factory" ? 1600 : standalone ? 300 : 1500],
+    ...(name === "land" ? landSteps() : []),
     ...(name === "kites" && i === 0
       ? [
           ...press("Go to the square"),
@@ -1081,6 +1166,24 @@ function steps(view: Scene, at: number, focus = ""): Step[] {
             `(${textFit.toString()})(${name === "research-end" || name === "research-glass"},${linkFit.toString()})`,
           ],
         ]),
+    ...(hasLand && name === "land" ? findLand() : []),
+    ...(hasLand && name === "clearing"
+      ? [
+          [
+            "eval",
+            `(() => {
+              const clearing = document.querySelector('.clearing [data-ref^="plot:"]');
+              const queued = document.querySelector('.queue .q-row[data-plot]');
+              if (!clearing || !document.querySelector('.queue [data-ref="' + clearing.dataset.ref + '"]'))
+                throw Error("The current clearing needs the same link above and in the queue");
+              if (!queued?.querySelector('[data-ref="plot:' + queued.dataset.plot + '"]') ||
+                  queued.querySelectorAll('[data-ref^="item:"]').length !== 2)
+                throw Error("The queued plot and both goods need their cards");
+              return true;
+            })()`,
+          ],
+        ]
+      : []),
     ...(name === "fika" || name === "outpost-fika" ? press("Never mind") : []),
   ]);
 }

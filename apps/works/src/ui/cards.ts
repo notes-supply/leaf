@@ -108,7 +108,7 @@ import { depositRows, madeRows } from "./made.ts";
 import type { Flow } from "./numbers.ts";
 import { fitted, TOOL_ICON, yardIcon } from "./parts.ts";
 import { perkCard } from "./perks.ts";
-import { itemRef, machineRef, nodeRef, pictureRef, recipeRef, tierRef } from "./refs.ts";
+import { itemNames, itemRef, machineRef, nodeRef, pictureRef, recipeRef, tierRef } from "./refs.ts";
 import { signCard, type SignHands, type SignPrint } from "./signs.ts";
 import type { SorterPrint } from "./sorter.ts";
 import { type FarOutPrint, type MouthInPrint, wayBlocks, type WaysPrint } from "./splitter.ts";
@@ -594,12 +594,7 @@ function statusNames(p: StandingPrint): Mention[] {
     p.set,
   ]);
   const names: Mention[] = [];
-  for (const n of goods) {
-    if (n == null) continue;
-    const info = ITEM_INFO[n];
-    if (!info) continue;
-    for (const name of new Set([info.name, info.name.toLowerCase(), info.many])) names.push({ ref: itemRef(n), name });
-  }
+  for (const n of goods) if (n != null) names.push(...itemNames(n));
   if (p.studying !== null) names.push({ ref: nodeRef(p.studying), name: GOALS[p.studying]?.title ?? "" });
   return names;
 }

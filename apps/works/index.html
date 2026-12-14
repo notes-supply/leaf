@@ -417,11 +417,27 @@
         pointer-events: none;
         transition: none;
       }
-      /* The yard's sheet's Land list (`ui/land-list.ts`): a plot a row, its name and under it its price, and Show me. */
+      /* Keep the chooser still when the list scrolls. A plot's name opens its card,
+         Show me goes to its sign, and each deposit opens that good. */
+      .land-index {
+        flex: none;
+      }
+      .land-index optgroup {
+        color: var(--k-cream);
+        background: var(--k-plum);
+      }
       .land-list {
-        display: flex;
-        flex-direction: column;
-        gap: var(--k-label-gap);
+        min-height: 0;
+      }
+      .land-sale {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr);
+        gap: var(--k-row-gap);
+      }
+      .land-sale + .land-sale {
+        margin-top: var(--k-group-gap);
+        border-top: var(--u) solid var(--k-edge);
+        padding-top: var(--k-group-gap);
       }
       .land-list .land {
         display: flex;
@@ -433,11 +449,42 @@
         min-width: 0;
         display: flex;
         flex-direction: column;
+        align-items: flex-start;
+        gap: var(--k-label-gap);
       }
-      .land-list .what > * {
-        white-space: nowrap;
-        overflow: hidden;
-        text-overflow: ellipsis;
+      .land-list .what > .k-name {
+        max-width: 100%;
+      }
+      .land-list .what > .k-cur {
+        font: var(--f-ui);
+      }
+      .land-ground {
+        display: flex;
+        flex-wrap: wrap;
+        gap: var(--k-row-gap) var(--k-group-gap);
+        align-items: center;
+      }
+      .land-ground .k-thing {
+        font: var(--f-ui);
+        min-height: calc(var(--u) * 16);
+      }
+      .land-ground:empty {
+        display: none;
+      }
+      @media (max-width: 659px) {
+        .land-list .land .k-btn,
+        .land-list .land .k-btn:active {
+          min-height: 44px;
+        }
+        .land-ground .k-thing {
+          min-height: 40px;
+        }
+      }
+      /* Leave the kit's extended touch target inside the scrolling list. */
+      @media (max-width: 760px), (max-height: 500px) {
+        .land-list {
+          padding-inline: var(--k-label-gap);
+        }
       }
       /* Where the view is on the zoom's ladder in the country (`ui/rungs.ts`): down the left side, the rung stood at lit. */
       .rungs {
@@ -1433,6 +1480,13 @@
         line-height: 1.1;
         white-space: normal;
       }
+      @media (max-width: 390px) {
+        .views > .k-tabs > .k-btn,
+        .views > .k-tabs > .k-btn:active {
+          font: var(--f-ui);
+          padding-inline: var(--k-label-gap);
+        }
+      }
       .views > .walk-slot:empty {
         display: none;
       }
@@ -1776,15 +1830,15 @@
       .study-slot {
         display: contents;
       }
-      .goal-index,
-      .goal-index .k-select {
+      :is(.goal-index, .land-index),
+      :is(.goal-index, .land-index) .k-select {
         width: 100%;
         min-width: 0;
         min-height: 44px;
         text-overflow: ellipsis;
       }
       @media (max-width: 659px) {
-        .goal-index .k-select {
+        :is(.goal-index, .land-index) .k-select {
           font: var(--f-ui);
         }
       }

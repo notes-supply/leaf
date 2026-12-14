@@ -115,7 +115,7 @@ import { pageOf } from "../kinds/index.ts";
 import { layout, sendsAllBut, sortSide } from "../layout.ts";
 import { onRoadTo, stillAsked } from "../outposts/clearing-way.ts";
 import { clerkGoal, mayLineUp, mayQueue, placeOf, queueView } from "../queue.ts";
-import { isSeam, seamAt } from "../seams.ts";
+import { seamAt } from "../seams.ts";
 import { hasShares, sharesOpenedBy, sharesView } from "../shares/shares.ts";
 import { draws, S } from "../state.ts";
 import { dirAt } from "../tiles.ts";
@@ -140,6 +140,7 @@ import { sizePrint } from "./crate.ts";
 import { type DesignsPrint, forgetKey } from "./designs.ts";
 import { openTools } from "./dock.ts";
 import { givenIn } from "./goal.ts";
+import { groundOf } from "./ground.ts";
 import type { ClearingPrint, GroundPrint, PlotPrint } from "./land.ts";
 import { launchPrint } from "./launch.ts";
 import { flowOf, numbersOf, saysNumbers } from "./numbers.ts";
@@ -185,14 +186,11 @@ function itemPrint(k: Item): ItemPrint {
   const found: [Plot, number, boolean][] = [];
   // A thing from the ground says where it lies.
   if (!RECIPE[k] && isRaw(k)) {
-    const counts = new Map<number, number>();
-    w.land.deposit.forEach((d, i) => {
-      if (d === k) counts.set(w.land.plot[i] ?? NONE, (counts.get(w.land.plot[i] ?? NONE) ?? 0) + 1);
+    groundOf(w.land).forEach(({ ground }, i) => {
+      const tiles = ground.find(([item]) => item === k)?.[1];
+      const plot = w.land.plots[i];
+      if (tiles && plot) found.push([plot.plot, tiles, w.plots.includes(plot.plot)]);
     });
-    for (const [p, tiles] of counts) {
-      const plot = w.land.plots[p];
-      if (plot) found.push([plot.plot, tiles, w.plots.includes(plot.plot)]);
-    }
   }
   // Each recipe's own machine and each mix's, unlocked or not, so that a card says what to research
   // next (creosote names the cracker before it is known); another kind that makes it too (an
@@ -532,14 +530,8 @@ function plotPrint(id: Plot): PlotPrint | null {
   if (!plot) return null;
   const { state, why } = plotState(w, id);
   const cost = plotPrice(w, id);
-  const ground = new Map<Item, number>();
-  // An outpost's seam tiles in it, by thing (`seams.ts`): where the rest of the seams beyond the house's plot lie.
-  const seams = new Map<Item, number>();
-  w.land.deposit.forEach((d, i) => {
-    if (!isItem(d) || w.land.plot[i] !== index) return;
-    ground.set(d, (ground.get(d) ?? 0) + 1);
-    if (isSeam(w.land, i)) seams.set(d, (seams.get(d) ?? 0) + 1);
-  });
+  const ground = groundOf(w.land)[index];
+  if (!ground) return null;
   return {
     card: "plot",
     plot: id,
@@ -549,10 +541,8 @@ function plotPrint(id: Plot): PlotPrint | null {
     rise: state !== "owned" && plot.step <= w.open.land ? landPriceLine(w, plot) : null,
     state,
     not: why,
-    bank: w.land.water.some((v, i) => v === 1 && w.land.plot[i] === index),
+    ...ground,
     bare: isBare(w.land, id),
-    ground: [...ground],
-    seams: [...seams],
     short: Math.max(0, cost - coins()),
     visiting: S.visiting !== null,
     clearing: state === "owned" || plot.step > w.open.land ? null : clearingPrint(id),
