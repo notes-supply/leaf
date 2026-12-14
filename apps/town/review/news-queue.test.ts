@@ -75,6 +75,30 @@ describe("fixes waiting for a headline", () => {
   const held = [{ ...entry("tap", 0), held: true }, entry("button", 1)];
   const minor = async () => ({ items: [] });
 
+  test("repositioned controls and a faster load stay folded even if the writer calls both out", async () => {
+    const records = [
+      { ...entry("tap", 0), note: { ...note("tap"), lines: ["Pick now sits on the left of the toolbar."] } },
+      {
+        ...entry("button", 1),
+        note: { ...note("button"), lines: ["The game restores the page in stages. Your shed loads first."] },
+      },
+    ];
+    const result = await prepare([...records, entry("mill", 45)], 65 * minute, async (notes) =>
+      notes[0]?.id === "mill"
+        ? good
+        : {
+            items: notes.map((n) => ({
+              sources: [n.id],
+              title: "The shed is quicker",
+              body: ["The shed opens faster."],
+            })),
+          },
+    );
+    expect(result.deliveries).toHaveLength(1);
+    expect(result.deliveries[0]?.carried.map((n) => n.id)).toEqual(["tap", "button"]);
+    expect(result.deliveries[0]?.copy?.text).toContain("and 2 smaller fixes");
+  });
+
   test("nothing to send yet, then one closing count and one packet with every receipt", async () => {
     const quiet = await prepare(fixes, 21 * minute, minor);
     expect(quiet.deliveries).toEqual([]);
