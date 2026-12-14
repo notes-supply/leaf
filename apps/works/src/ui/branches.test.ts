@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 
 import { ALL_GOALS, type Goal, goal, GOALS, isNode, TIERS } from "@sequoia-leaf/factory";
 
-import { branches, roadTo, routeTo } from "./branches.ts";
+import { roadTo, routeTo } from "./branches.ts";
 
 const studies = ALL_GOALS.filter((g) => !isNode(g));
 
@@ -21,52 +21,39 @@ test("the road reaches the launch through the four lessons and each commission, 
   for (const side of ["clerk", "orreryplans", "launch", "testfiring"]) expect(way.has(goal(side))).toBe(false);
 });
 
-test("every stop on the whole road can be inspected with its parents in a tier", () => {
-  const listed = studies.filter((g) => g !== goal("longreach") && g !== goal("longerreach"));
-  const stages = roadTo(TIERS.length - 1, listed);
-  const all = stages.flatMap((s) => s.steps).map((s) => s.goal);
+test("each study has one place. Every prerequisite is on its path and comes before it", () => {
+  const stages = roadTo(TIERS.length - 1, studies);
+  const tree = stages.flatMap((s) => s.steps);
+  const all = tree.map((s) => s.goal);
   expect(new Set(all).size).toBe(all.length);
-  expect(all).not.toContain(goal("longreach"));
-  for (const stage of stages) {
-    const local = branches(stage.tier, listed);
+  for (const g of studies) expect(all).toContain(g);
+  for (const stage of stages)
     for (const step of stage.steps) {
-      expect(local.some((s) => s.goal === step.goal)).toBe(true);
-      for (const p of step.parents) expect(all).toContain(p);
-    }
-  }
-});
-
-test("each study has one place on its tier, every path goes forward and misses the other studies", () => {
-  for (const tier of TIERS.keys()) {
-    const tree = branches(tier, studies);
-    const here = tree.map((b) => b.goal);
-    expect(new Set(here).size).toBe(here.length);
-    for (const g of studies) if (GOALS[g]?.tier === tier) expect(here).toContain(g);
-    for (const b of tree) {
-      expect(GOALS[b.goal]?.tier).toBeLessThanOrEqual(tier);
-      for (const other of tree) {
-        if (b.goal !== other.goal && b.column === other.column)
-          expect(Math.abs(b.row - other.row)).toBeGreaterThanOrEqual(1);
+      for (const other of stage.steps) {
+        if (step.goal !== other.goal && step.column === other.column)
+          expect(Math.abs(step.row - other.row)).toBeGreaterThanOrEqual(1);
       }
-      for (const parent of b.parents) expect(tree.find((p) => p.goal === parent)?.column).toBe(b.column - 1);
-      const path = routeTo(tree, b.goal);
-      if (GOALS[b.goal]?.tier === tier) for (const p of GOALS[b.goal]?.needs ?? []) expect(path.has(p)).toBe(true);
+      const route = routeTo(tree, step.goal);
+      for (const p of GOALS[step.goal]?.needs ?? []) expect(route.has(p)).toBe(true);
+      for (const p of step.parents) {
+        expect(all).toContain(p);
+        expect(all.indexOf(p)).toBeLessThan(all.indexOf(step.goal));
+      }
     }
-  }
 });
 
-test("the way to the orrery takes both branches and the observatory project, stopping at earlier tiers", () => {
-  const tree = branches(4, studies);
-  const way = routeTo(tree, goal("orreryplans"));
-  const expected = ["orreryplans", "lenses", "pipework", "clockmaking", "tooling3", "tooling", "observatory"];
-  expect(way).toEqual(new Set(expected.map((name) => goal(name))));
+test("the way to the orrery takes both branches and the observatory project", () => {
+  const way = routeTo(
+    roadTo(4, studies).flatMap((s) => s.steps),
+    goal("orreryplans"),
+  );
+  for (const id of ["orreryplans", "lenses", "pipework", "clockmaking", "tooling3", "tooling", "observatory"])
+    expect(way.has(goal(id))).toBe(true);
 });
 
 test("unlisted research is absent even when reached from a later branch", () => {
   const hidden = new Set<Goal>([goal("longreach"), goal("longerreach")]);
   const shown = studies.filter((g) => !hidden.has(g));
-  for (const t of [3, 5]) {
-    const tree = branches(t, shown);
-    expect(tree.some((b) => hidden.has(b.goal))).toBe(false);
-  }
+  const tree = roadTo(TIERS.length - 1, shown).flatMap((s) => s.steps);
+  expect(tree.some((b) => hidden.has(b.goal) || b.parents.some((p) => hidden.has(p)))).toBe(false);
 });

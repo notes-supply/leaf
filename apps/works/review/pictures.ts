@@ -331,6 +331,7 @@ const scenes: Record<string, Scene> = {
     visible: ".goal:has([data-goal=crates])",
   },
   clerk: { ...research, visible: "[data-research=clerk], .study-ready" },
+  "research-line": { ...research, visible: ".study-line .study-later" },
   "research-route": { ...research, visible: "[data-research=launchpad], .study-ready" },
   "research-road": { ...research, visible: "[data-research=launchpad], .study-ready" },
   "research-end": { ...research, visible: "[data-research=wirepad], .study-ready" },
@@ -439,7 +440,7 @@ async function prepare(base: string, fixture: Scene["stage"] = "mid"): Promise<{
   const studyTier =
     name === "research-end" || name === "research-glass"
       ? 10
-      : name === "clerk" || route || name === "projects"
+      : name === "clerk" || name === "research-line" || route || name === "projects"
         ? 8
         : null;
   const yard =
@@ -507,9 +508,11 @@ async function prepare(base: string, fixture: Scene["stage"] = "mid"): Promise<{
     must(yard, { do: "take", node: "boiler" });
     must(yard, { do: "queue", node: "signs" });
   }
-  if (name === "clerk" || route) {
+  if (name === "clerk" || name === "research-line" || route) {
     must(yard, { do: "build", kind: "study", ...near(-4, -3), dir: 0 });
     must(yard, { do: "study", research: "cells" });
+    if (name === "research-line")
+      for (const id of ["hulls", "rocketfuel", "clerk"]) must(yard, { do: "study", research: id });
   }
   if (name === "next-study") {
     must(yard, { do: "build", kind: "study", ...near(-4, -3), dir: 0 });
@@ -726,6 +729,7 @@ function steps(view: Scene, at: number, focus = ""): Step[] {
     (view === recipe ||
       name === "research" ||
       name === "research-end" ||
+      name === "research-line" ||
       name === "research-glass" ||
       name === "research-keel" ||
       name === "clerk" ||
@@ -789,7 +793,7 @@ function steps(view: Scene, at: number, focus = ""): Step[] {
           [
             "eval",
             `(() => {
-            document.querySelector(".study-scale[aria-label='Zoom in']")?.click();
+            if (!document.querySelector(".study-chart")) document.querySelector(".study-scale[aria-label='Zoom in']")?.click();
             const pick = document.querySelector(".study-ready, .goal-index select, .study-index select");
             if (!pick) return true;
             const projects = ${name === "projects"};
@@ -834,8 +838,16 @@ function steps(view: Scene, at: number, focus = ""): Step[] {
             tier.value = "2";
             tier.dispatchEvent(new Event("change"));
             const windows = document.querySelector("[data-step=windows]");
-            windows.click();
-            windows.scrollIntoView({block:"center",inline:"center"});
+            if(document.querySelector(".study-chart")) {
+              const find=document.querySelector(".study-find");
+              find.value=windows.querySelector(".study-name").textContent;
+              find.dispatchEvent(new Event("input"));
+              find.value="";
+              find.dispatchEvent(new Event("input"));
+            } else {
+              windows.click();
+              windows.scrollIntoView({block:"center",inline:"center"});
+            }
             return true;
           })()`,
           ],
@@ -844,7 +856,10 @@ function steps(view: Scene, at: number, focus = ""): Step[] {
       : []),
     ...(name === "research-end"
       ? [
-          ["eval", `(document.querySelector(".study-scale[aria-label='Zoom out']")?.click(), true)`],
+          [
+            "eval",
+            `((document.querySelector(".study-ribbon .study-scale") ?? document.querySelector(".study-scale[aria-label='Zoom out']"))?.click(), true)`,
+          ],
           ["wait", 300],
         ]
       : []),
@@ -858,9 +873,9 @@ function steps(view: Scene, at: number, focus = ""): Step[] {
                 document.querySelector("[data-research=launchpad]").scrollIntoView({block:"center"});
                 return true;
               }
-              find.value = "launch pad";
+              find.value = document.querySelector("[data-step=launchpad] .study-name")?.textContent ?? "launch pad";
               find.dispatchEvent(new Event("input"));
-              if (${name === "research-road"}) document.querySelector(".study-scale")?.click();
+              if (${name === "research-road"}) (document.querySelector(".study-ribbon .study-scale") ?? document.querySelector(".study-scale"))?.click();
               return true;
             })()`,
           ],

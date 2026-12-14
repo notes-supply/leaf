@@ -509,6 +509,24 @@ async function journeyInput(step: Input): Promise<void> {
     return;
   }
   if (kind === "glide") return movePointer([{ type: "pointerMove", x: step[3], y: step[4], duration: 120 }]);
+  if (kind === "pinch") {
+    const [, , , from, to] = step;
+    await bidi.send("input.performActions", {
+      context,
+      actions: [-1, 1].map((side) => ({
+        type: "pointer",
+        id: "finger" + side,
+        parameters: { pointerType: "touch" },
+        actions: [
+          { type: "pointerMove", x: x + (side * from) / 2, y, duration: 0 },
+          { type: "pointerDown", button: 0 },
+          { type: "pointerMove", x: x + (side * to) / 2, y, duration: 160 },
+          { type: "pointerUp", button: 0 },
+        ],
+      })),
+    });
+    return;
+  }
   if (kind === "hoverAt") return tap(x, kind);
   if (kind === "tap") return tap(`({x:${x},y:${y}})`, "tapAt", step[3]);
   if (kind === "key" || kind === "keyDown" || kind === "keyUp") {
