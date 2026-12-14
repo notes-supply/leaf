@@ -9,7 +9,7 @@
 import { boxPrice } from "./boxes.ts";
 import { build, isDir, plotClearing, refusal } from "./build.ts";
 import { fromBase64, toBase64 } from "./bytes.ts";
-import { keptOnto, type KeptPiece, keptPieces, packKept, unpackCells } from "./cells.ts";
+import { keptOnto, type KeptPiece, packCells, unpackCells } from "./cells.ts";
 import { clearingState, clearRefusal, isStart } from "./clearing.ts";
 export { keepsQueue } from "./clearing.ts";
 import { chargeOf, keptCharge } from "./clocks.ts";
@@ -254,7 +254,7 @@ export function keptOutposts(y: Yard, clocked: boolean): { outposts?: Rec[] } {
       plots: o.plots.map((p) => plotName(o.land, p)),
       ...(o.felled.includes(1) ? { felled: felledTiles(o) } : {}),
       ...keptClearing(o),
-      cells: toBase64(packKept(keptPieces(o))),
+      cells: toBase64(packCells(o)),
     })),
   };
 }

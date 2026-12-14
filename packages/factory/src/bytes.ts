@@ -89,7 +89,8 @@ const ABC = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
 const INDEX = new Map(ABC.split("").map((c, n) => [c, n]));
 
 /** Bytes as base64 text. */
-export function toBase64(b: Uint8Array): string {
+export function toBase64(b: Uint8Array & { toBase64?: () => string }): string {
+  if (b.toBase64) return b.toBase64();
   let out = "";
   for (let i = 0; i < b.length; i += 3) {
     const n = ((b[i] ?? 0) << 16) | ((b[i + 1] ?? 0) << 8) | (b[i + 2] ?? 0);

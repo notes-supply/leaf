@@ -26,7 +26,7 @@
  */
 import { isDir, plotState } from "./build.ts";
 import { fromBase64, toBase64 } from "./bytes.ts";
-import { type KeptPiece, keptPieces, packKept, unpackCells } from "./cells.ts";
+import { type KeptPiece, keptPieces, packCells, packKept, unpackCells } from "./cells.ts";
 import { here } from "./clock.ts";
 import { chargeOf, keptCharge } from "./clocks.ts";
 import { NODES } from "./content/nodes.ts";
@@ -369,7 +369,8 @@ export interface Keep {
  * and 20 for a yard on a land record (`SITED`).
  */
 export function encode(y: Yard, keep: Keep = {}): string {
-  const pieces = keptPieces(y);
+  // Only versions before SITED need the list to choose a save version.
+  const pieces = y.land.id === undefined ? keptPieces(y) : undefined;
   const spanned = y.designs.some((d) => isSpanned(d.made)) || y.landing.some((l) => l.made && isSpanned(l.made));
   const landing = spanned || y.landing.length > 0;
   const printed = landing || y.blueprints.some((b) => (b?.boxes?.length ?? 0) > 0);
@@ -407,7 +408,7 @@ export function encode(y: Yard, keep: Keep = {}): string {
                         ? TOWN_BUILT
                         : clocked
                           ? CLOCKED
-                          : versionFor(y, rec, pieces);
+                          : versionFor(y, rec, pieces ?? []);
   return JSON.stringify({ v: y.sky.flights ? SKY_ISLANDS : v, ...rec });
 }
 
@@ -459,7 +460,7 @@ const keptPrints = (raw: Rec): KeptBlueprint[] =>
   (Array.isArray(raw.blueprints) ? raw.blueprints : []).map(keptBlueprint);
 
 /** A yard as kept, but for its version: `clocked`, as version 27 keeps it (`CLOCKED`). */
-function record(y: Yard, keep: Keep, pieces: readonly KeptPiece[], clocked: boolean): Rec {
+function record(y: Yard, keep: Keep, pieces: readonly KeptPiece[] | undefined, clocked: boolean): Rec {
   const away = keep.away === undefined ? y.away : keep.away;
   return {
     land: y.land.id ?? keptLandOf(y.land),
@@ -493,7 +494,7 @@ function record(y: Yard, keep: Keep, pieces: readonly KeptPiece[], clocked: bool
     depot: tally(y.depot),
     sold: y.sold,
     paid: y.paid,
-    cells: toBase64(packKept(pieces)),
+    cells: toBase64(pieces ? packKept(pieces) : packCells(y)),
     ...(y.blueprints.some((b) => b !== null)
       ? {
           // As many places as every yard had, and any past them up to the last that holds something.
