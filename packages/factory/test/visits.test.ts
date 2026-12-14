@@ -358,6 +358,27 @@ describe("what a visitor is told", () => {
     expect([heard, mine, F.hopReach(copy, i), copy.set[i]]).toEqual([true, leafs, 3, F.item("gear")]);
   });
 
+  test("a visitor sees a belt send its line to a standing buyer", () => {
+    const y = F.create({ seed: 3, tier: 7 });
+    y.at = at0;
+    y.towns = { names: ["Guild Town"], ways: [900], orders: [], builds: [[F.item("varnish")]] };
+    const shown = F.readView(F.FACTORY.visit?.(y, ctx(at0)));
+    const copy = shown && F.decode(shown.yard, y.land);
+    if (!copy) throw Error("the visit does not read");
+    const tile = near(-3, -3);
+    const batch = leafBatch(
+      y,
+      [
+        { do: "build", kind: "belt", ...tile, dir: 0, tick: 0 },
+        { do: "dispatch", town: 0, item: "varnish", order: null, price: F.costOf(y, F.LOADING), ...tile, tick: 0 },
+      ],
+      at0,
+    );
+    for (const echo of batch.did) told.add(F.readCommand(echo)?.do ?? "");
+    const [mine, leafs, heard] = follow(copy, batch);
+    expect([heard, mine, copy.routes[0]?.town]).toEqual([true, leafs, 0]);
+  });
+
   test("was told every kind of command", () => {
     expect([...Object.keys(F.REFUSED).filter(outpostless), "collect"].filter((k) => !told.has(k))).toEqual([]);
   });

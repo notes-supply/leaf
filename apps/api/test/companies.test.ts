@@ -4,6 +4,7 @@ import { fileURLToPath } from "node:url";
 
 import { minecraftId, type PlayerId, playerId } from "@sequoia-leaf/core";
 import { type Change, type CompanyOrder } from "@sequoia-leaf/core/interiors.ts";
+import { exampleOffice } from "@sequoia-leaf/core/review/office.ts";
 import { readWorld } from "@sequoia-leaf/world";
 import { Schema } from "effect";
 
@@ -61,12 +62,16 @@ function setup(worldOpen = true) {
     if (!hq) throw new Error("Missing key");
     return hq;
   };
-  async function start() {
+  async function start(established = false) {
     expect((await send(ada, "claim", { site: a })).status).toBe(200);
     expect((await send(ben, "claim", { site: b })).status).toBe(200);
     const first = await act(ada, { action: "found" });
     const { id, rev } = first;
     expect(await act(ada, { action: "found" })).toEqual(first);
+    if (established)
+      await leaf.query(
+        (sql) => sql`UPDATE works_companies SET building=${JSON.stringify(exampleOffice())} WHERE id=${id}`,
+      );
     const invited = await act(ada, { action: "invite", player: ben, id, rev });
     return invited;
   }
@@ -76,6 +81,72 @@ function setup(worldOpen = true) {
 
 const fern: Change = { action: "place", room: 0, kind: "fern", x: 7, y: 8, turned: false };
 const edit = (hq: Headquarters, change: Change): CompanyOrder => ({ action: "edit", id: hq.id, rev: hq.rev, change });
+
+describe("The office on a player's own plot", () => {
+  it("uses the owner’s standing, keeps its own revision and accepts no company key", async () => {
+    const { start, send, read, act, keys, leaf } = setup();
+    expect(await code(await send(ada, "office", { action: "enter" }))).toEqual([409, "no_home"]);
+    const invited = await start();
+    const team = await act(ben, { id: invited.id, action: "join" });
+    const mine = async (player: PlayerId, order: unknown = { action: "enter" }) => {
+      const response = await send(player, "office", order);
+      const data = await response.json();
+      const { hq } = decode(data);
+      if (!hq) throw Error("Missing personal office");
+      return hq;
+    };
+    const [hq, again] = await Promise.all([mine(ada), mine(ada)]);
+    expect(again).toEqual(hq);
+    expect(hq.personal).toEqual({ tier: 0, offices: [hq.id] });
+    expect(hq.roster).toEqual([]);
+    expect(hq.building.rooms).toHaveLength(1);
+    expect(await keys(ada)).toEqual([{ id: team.id, founder: ada, role: "founder" }]);
+    expect(await code(await send(ben, "office", { action: "enter", id: hq.id }))).toEqual([409, "no_access"]);
+    expect(await code(await send(ben, "office", edit(hq, fern)))).toEqual([409, "no_access"]);
+    const extra = edit(hq, { action: "build", kind: "kitchen", door: "east", room: 0, furnished: true });
+    expect(await code(await send(ada, "office", { ...extra, tier: 10 }))).toEqual([409, "plan_tier"]);
+    const finish = edit(hq, {
+      action: "finish",
+      room: 0,
+      name: "The first room",
+      floor: "birch",
+      wall: "plaster",
+      mounts: [{ kind: "pendant", x: 5 }],
+      mosaic: [["slate", null, "oak"]],
+    });
+    const painted = await mine(ada, finish);
+    expect(painted.rev).toBe(hq.rev + 1);
+    expect(painted.building.rooms[0]?.mosaic).toEqual([["slate", null, "oak"]]);
+    expect(await code(await send(ada, "office", finish))).toEqual([409, "stale"]);
+    expect(await mine(ada)).toEqual(painted);
+    expect(decode(await (await read(ben, team.id)).json()).hq).toEqual(team);
+    await leaf.query(
+      (sql) => sql`INSERT INTO standings(player_id,game,score,also,guest,updated_at)
+      VALUES (${ada},'works',1,'{"tier":5}',0,100) ON CONFLICT(player_id,game) DO UPDATE SET also=excluded.also`,
+    );
+    const expanded = await mine(ada, { ...extra, rev: painted.rev });
+    expect(expanded.personal?.tier).toBe(5);
+    expect(expanded.building.rooms[1]?.kind).toBe("kitchen");
+    expect((await mine(ben)).building.rooms).toHaveLength(1);
+    expect(
+      await code(await send(ada, "office", { action: "invite", player: ben, id: hq.id, rev: expanded.rev })),
+    ).toEqual([400, "invalid_company"]);
+  });
+  it("preserves both personal buildings through a login link", async () => {
+    const { start, send, link } = setup();
+    await start();
+    const enter = async (player: PlayerId, id?: number) =>
+      decode(await (await send(player, "office", { action: "enter", id })).json()).hq;
+    const one = await enter(ada),
+      two = await enter(ben);
+    if (!one || !two) throw Error("Missing plot");
+    await send(ada, "office", edit(one, fern));
+    expect((await link()).status).toBe("merged");
+    expect((await enter(ben))?.personal?.offices).toEqual([one.id, two.id]);
+    expect((await enter(ben, one.id))?.building.rooms[0]?.items.at(-1)?.kind).toBe("fern");
+    expect((await enter(ben, two.id))?.building).toEqual(two.building);
+  });
+});
 
 describe("A company's headquarters", () => {
   it("only lets the roster in, from acceptance until a founder takes back the key", async () => {
@@ -108,7 +179,7 @@ describe("A company's headquarters", () => {
 
   it("keeps the first colleague’s work when two players send changes to the same floor", async () => {
     const { start, post, act, read, send } = setup();
-    const { id } = await start();
+    const { id } = await start(true);
     const joined = await act(ben, { action: "join", id });
     const repaired = await act(ben, edit(joined, { action: "repair", room: 2, fault: "roots" }));
     expect(repaired.building.rooms[2]?.damage).toEqual(["glass", "pump"]);
@@ -127,14 +198,96 @@ describe("A company's headquarters", () => {
     const built = await act(ben, edit(current, { action: "build", room: 0, kind: "kitchen", door: "north" }));
     expect(built.building.rooms.at(-1)?.kind).toBe("kitchen");
     expect(
-      await code(await post(ada, edit(built, { action: "place", room: 3, kind: "sofa", x: 12, y: 5, turned: false }))),
+      await code(
+        await post(
+          ada,
+          edit(built, {
+            action: "place",
+            room: built.building.rooms.length - 1,
+            kind: "sofa",
+            x: 12,
+            y: 5,
+            turned: false,
+          }),
+        ),
+      ),
     ).toEqual([409, "outside"]);
     expect(decode(await (await read(ada, id)).json()).hq).toEqual(built);
   });
 
+  it("shares the outline, stairs, finish and discovery with the whole roster", async () => {
+    const { start, act, post, read, send } = setup();
+    const { id } = await start(true);
+    const joined = await act(ben, { action: "join", id });
+    const basement = await act(
+      ben,
+      edit(joined, {
+        action: "build",
+        kind: "lab",
+        room: 0,
+        door: "down",
+        plot: { x: 4, y: 3, level: -1, w: 12, h: 9 },
+        entry: { x: 6, y: 8, span: 2 },
+        furnished: true,
+      }),
+    );
+    const at = basement.building.rooms.length - 1;
+    expect(basement.building.rooms[at]?.items.some((p) => p.kind === "flasks")).toBeTrue();
+    const tiled = await act(
+      ada,
+      edit(basement, { action: "finish", room: at, floor: "checker", wall: "brick", name: "The small hours" }),
+    );
+    expect(await code(await post(ben, edit(tiled, { action: "door", room: 3, shut: false })))).toEqual([409, "shut"]);
+    const opened = await act(ben, edit(tiled, { action: "door", room: 1, shut: false }));
+    expect(await code(await post(ada, edit(opened, { action: "door", room: 3, shut: false })))).toEqual([
+      409,
+      "sealed",
+    ]);
+    const seen = await act(ben, edit(opened, { action: "discover", room: 3 }));
+    expect(seen.building.rooms[3]?.seal).toBe("boarded");
+    const ready = await act(ada, edit(seen, { action: "discover", room: 3 }));
+    expect(ready.building.rooms[3]?.shut).toBeFalse();
+    expect(ready.building.rooms[at]?.floor).toBe("checker");
+    expect(ready.building.rooms[at]?.name).toBe("The small hours");
+    expect(decode(await (await read(ben, id)).json()).hq).toEqual(ready);
+    expect(
+      (
+        await send(
+          ben,
+          "companies",
+          edit(ready, {
+            action: "build",
+            kind: "corridor",
+            room: 0,
+            door: "east",
+            plot: { x: 0, y: 0, w: 4.5, h: 9, level: 0 },
+          }),
+        )
+      ).status,
+    ).toBe(400);
+  });
+
+  it("reads a pre-plan company without changing it and keeps its furniture on the first edit", async () => {
+    const { leaf, start, act, read } = setup();
+    const { id, rev } = await start();
+    const piece = { kind: "cat", x: 2, y: 2, turned: false, on: true } as const;
+    const old = { rooms: [{ kind: "hall", parent: -1, door: "north", items: [piece], shut: false, damage: [] }] };
+    await leaf.query((sql) => sql`UPDATE works_companies SET building=${JSON.stringify(old)} WHERE id=${id}`);
+    const hq = decode(await (await read(ada, id)).json()).hq;
+    if (!hq) throw Error("Missing headquarters");
+    expect(hq.rev).toBe(rev);
+    expect(hq.building.rooms[0]?.items).toEqual([piece]);
+    expect(await leaf.query((sql) => sql`SELECT building FROM works_companies WHERE id=${id}`)).toEqual([
+      { building: JSON.stringify(old) },
+    ]);
+    const changed = await act(ada, edit(hq, { action: "finish", room: 0, wall: "sage", floor: "oak" }));
+    expect(changed.building.rooms[0]?.items).toEqual([piece]);
+    expect(decode(await (await read(ada, id)).json()).hq).toEqual(changed);
+  });
+
   it("only shows current employees on open floor, without saving their footsteps", async () => {
     const { clock, send, start, act } = setup();
-    const invited = await start();
+    const invited = await start(true);
     const { id } = invited;
     const floor = Schema.decodeUnknownSync(CompanyFloor);
     const visit = (player: PlayerId, rev: number, room = 0, x = 7, y = 8) =>

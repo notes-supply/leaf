@@ -36,6 +36,7 @@ import { founderGift, founderTold } from "../../world/founders.ts";
 import { WorldGrowth } from "../../world/growth.ts";
 import { keepers } from "../../world/keepers.ts";
 import { landRefund, landRefundTold } from "../../world/land-refund.ts";
+import { offices } from "../../world/offices.ts";
 import { TownOrders } from "../../world/orders.ts";
 import { type OutpostDone, outposts } from "../../world/outposts.ts";
 import { type PostCode, PostRuns } from "../../world/post.ts";
@@ -97,6 +98,7 @@ export const GameWorldHandlers = HttpApiBuilder.group(LeafApi, "gameWorld", (han
     const keeper = yield* keepers;
     const jobUse = new Allowances([{ rate: 2, burst: 12 }], 1000);
     const sql = yield* SqlClient.SqlClient;
+    const office = offices(sql);
     const offered = worldSwitch(yield* SqlClient.SqlClient, "WORLD_OUTPOSTS", worldOutposts);
     const claims = yield* WorldClaims;
     const orders = yield* TownOrders;
@@ -182,6 +184,15 @@ export const GameWorldHandlers = HttpApiBuilder.group(LeafApi, "gameWorld", (han
             };
             // With the purse as it stands after: a gift paid here is on the page's Coins at once.
             return HttpApiSchema.withHeaders({ body, headers: { [PURSE_HEADER]: yield* coins.balances(playerId) } });
+          }),
+        )
+        .handle("office", ({ payload }) =>
+          Effect.gen(function* () {
+            const { playerId } = yield* companyMember;
+            const result = yield* office(playerId, payload);
+            if ("refused" in result)
+              return yield* new CompanyRefused({ code: result.refused, message: companyErrors[result.refused] });
+            return result;
           }),
         )
         .handle("companies", () =>
