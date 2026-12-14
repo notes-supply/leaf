@@ -1,102 +1,46 @@
 name: News
 
-# The patch notes in the town's News tab (apps/town/notes/<id>.json) reach Discord as one digest a
-# day: each note's title and first sentence, newest first, for every note out since the channel's
-# last digest. A note marked `"post": "now"` is posted alone and in full once it is out, and is left
-# out of the digest. Each goes to Discord by each webhook kept as the secrets NEWS_WEBHOOK,
-# NEWS_WEBHOOK_2 and NEWS_WEBHOOK_3 (Sequoia's #leafing-in-the-wind), each in its own job, so one that
-# fails or hangs never keeps the notes from the others. A secret that is not set is skipped. A
-# channel added later takes only notes dated from its `since`, so it is not sent the week before it.
-# A note is out from its `at`, so one merged ahead of its day (a banner's) waits for it.
-#
-# Each channel keeps its own record: a note it took is marked on the commit that added the note, as
-# the commit status `news/<channel>/<note id>`, whether it went alone or in a digest. Each run, on a
-# merge and twice an hour, posts every `"post": "now"` note that is out, in the last week, and not yet
-# marked for that channel. From 17:00 UTC the day's digest is due: the first run after that sends the
-# rest of those too (GitHub drops many timed runs, so a merge or a later timed run catches it up) and
-# marks the day as `news/<channel>/digest/<date>` on the commit that began the record, which every
-# run already finds; later runs that day send no second digest. A day with nothing to send is not
-# marked. A run before 17:00, or after the day's mark, reads no note's marks unless a `"post": "now"`
-# note is due. It marks only what the channel took (posted with ?wait=true, so a 2xx means Discord
-# saved it): a 429, a 5xx or no answer leaves the day unmarked, and the next run tries again. A
-# digest past Discord's 2,000 characters goes on in a second post, between notes. A mark that cannot
-# be written fails the job once the rest are posted. Which notes is `toPost`'s to say, what a run
-# posts `planRun`'s, how `postsOf`'s and what counts as taken `deliver`'s (apps/town/src/notes.ts,
-# tested there); apps/town/review/news.ts runs them. A note changed after it was posted is not posted
-# again. A note's record is on the commit that first added its id, to its own file or, for the notes
-# older than the files, to apps/town/src/notes.json.
 on:
-  push:
-    branches: [main]
-    paths: [apps/town/notes/**]
-  schedule:
-    - cron: "11,41 * * * *"
-    # The first chance at the day's digest; any later run that day sends it if this one is dropped.
-    - cron: "0 17 * * *"
-  # GitHub may start a timed run late or not at all; a note due at a moment (a banner's) can also be
-  # posted by starting this by hand or from a scheduled job (`gh workflow run news.yml`), and the
-  # digest with `-f digest=true`, which sends it even before 17:00 (as the day of the last 17:00).
   workflow_dispatch:
     inputs:
-      digest:
-        description: Post the digest of the notes not yet posted, even before 17:00 UTC
-        type: boolean
-        default: false
-
-permissions:
-  contents: read
-  # Each channel's record: the notes it took, marked on the commits that added them.
-  statuses: write
-
-concurrency:
-  group: news
+      replay:
+        description: Replay this UTC day without writing marks or posting (YYYY-MM-DD)
+        type: string
+      through:
+        description: Full main commit ending the replay
+        type: string
+permissions: {}
 
 jobs:
-  post:
-    name: post (${{ matrix.webhook }})
+  replay:
+    if: github.event_name == 'workflow_dispatch' && inputs.replay != ''
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - webhook: NEWS_WEBHOOK
-          - webhook: NEWS_WEBHOOK_2
-          - webhook: NEWS_WEBHOOK_3
-            since: "2026-11-29T18:00:00Z"
+    timeout-minutes: 12
+    permissions:
+      contents: read
+      actions: read
+      id-token: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      # Whether any note came out in the last week: only those are ever tried. Most runs stop here.
-      - name: Look for notes out this week
-        id: window
-        run: |
-          set -euo pipefail
-          now=$(date +%s000)
-          due=$(jq -s --argjson now "$now" '
-            map(.at | (if test("T") then sub("Z$"; ":00Z") else . + "T00:00:00Z" end) | fromdateiso8601 * 1000
-              | select(. <= $now and . > $now - 604800000)) | length' apps/town/notes/*.json)
-          printf 'due=%s\n' "$due" | tee -a "$GITHUB_OUTPUT"
-      # When each note was added, and when the record began, are in the history.
-      - name: Fetch the history
-        if: steps.window.outputs.due != '0'
-        run: git fetch --unshallow --quiet origin "$GITHUB_REF"
+          fetch-depth: 0
       - uses: jdx/mise-action@f5be966e4a917d54244728e6a5fdcd1d93a35e6c # v5.2.6
-        if: steps.window.outputs.due != '0'
         with:
           version: "2026.10.17"
           sha256: fe6dd17e68e09682b31d2e7bb7bb755d22636ac1af5d94621e300f2ca9e9fe8a
           install_args: bun
-      - name: Post the notes the channel has not taken
-        if: steps.window.outputs.due != '0'
+      - run: bun install --frozen-lockfile
+      - uses: ./.github/actions/news-sign-in
+      - name: Replay without Discord or delivery marks
         env:
-          NAME: ${{ matrix.webhook }}
-          WEBHOOK: ${{ secrets[matrix.webhook] }}
-          SINCE: ${{ matrix.since }}
-          DIGEST: ${{ inputs.digest == true }}
           GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          if [ -z "$WEBHOOK" ]; then echo "No $NAME: nothing posted."; exit 0; fi
-          bun apps/town/review/news.ts
+          REPLAY: ${{ inputs.replay }}
+          THROUGH: ${{ inputs.through }}
+        run: bun apps/town/review/news-replay.ts
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: news-replay
+          path: news-replay.json
+          retention-days: 7
+          if-no-files-found: error

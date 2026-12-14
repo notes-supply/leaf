@@ -1,0 +1,31 @@
+name: News writer
+description: Sign the patch note and Discord writers in through GitHub OIDC
+outputs:
+  file:
+    description: Identity file when sign-in started
+    value: ${{ steps.oidc.outputs.file }}
+runs:
+  using: composite
+  steps:
+    - uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v8
+      id: oidc
+      with:
+        script: |
+          const fs = require("node:fs");
+          try {
+            const token = await core.getIDToken("https://api.anthropic.com");
+            core.setSecret(token);
+            const file = `${process.env.RUNNER_TEMP}/anthropic-oidc`;
+            fs.writeFileSync(file, token, { mode: 0o600 });
+            const claims = JSON.parse(Buffer.from(token.split(".")[1], "base64url").toString());
+            core.info(`OIDC subject: ${claims.sub}`);
+            core.setOutput("file", file);
+            core.exportVariable("OIDC_SUBJECT", claims.sub);
+            core.exportVariable("ANTHROPIC_IDENTITY_TOKEN_FILE", file);
+          } catch {
+            core.warning("No sign-in for the news writer.");
+          }
+          core.exportVariable("ANTHROPIC_ORGANIZATION_ID", "07170e2e-33c5-4325-b07b-12b8fed9a76f");
+          core.exportVariable("ANTHROPIC_FEDERATION_RULE_ID", "fdrl_01Ha8GAELDMyd31RKLGKCtWC");
+          core.exportVariable("ANTHROPIC_SERVICE_ACCOUNT_ID", "svac_01LFobMX2LXhGAAvJkUrH1hf");
+          core.exportVariable("ANTHROPIC_WORKSPACE_ID", "wrkspc_019EE56DgkoqRq9eJ2s3UNuM");

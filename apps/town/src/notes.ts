@@ -251,7 +251,7 @@ export const PLAYTESTING = {
   invite: "https://discord.gg/3qMfM68SxH",
 } as const;
 
-const TOWN = "https://leaf.seqwawa.com/play/town/";
+export const TOWN = "https://leaf.seqwawa.com/play/town/";
 
 const inDiscord = (text: string): string =>
   text.replaceAll(PLAYTESTING.word, `[${PLAYTESTING.word}](${PLAYTESTING.channel}) ([join](${PLAYTESTING.invite}))`);

@@ -1,6 +1,6 @@
 # Patch notes
 
-Each file here (`<id>.json`) is one entry in the in-game News tab. In Discord it is a line in the day's digest, or, with `"post": "now"`, a post of its own as soon as it is out (`.github/workflows/news.yml`). Never delete an old note.
+Each file here (`<id>.json`) is one entry in the in-game News tab. Discord groups nearby releases into a short post. With `"post": "now"`, a note goes alone as soon as it is out (`.github/workflows/news.yml`). Never delete an old note.
 
 Notes follow the game's own rules for words too (`docs/game-text.md`).
 
@@ -9,7 +9,8 @@ Notes follow the game's own rules for words too (`docs/game-text.md`).
 A note is a guildmate posting in the Discord, not a company. CI's note writer reads this section as its whole brief on voice (`apps/town/review/note-writer.ts`), so a change here changes every note it writes.
 
 - Lower case is fine. Keep it short.
-- Dry and a bit funny: one joke a note at most, and none when nothing is funny.
+- A title names the thing and what changed. Make sense to someone who reads only that line.
+- Keep jokes in the body. One dry aside at most, and none when nothing is funny.
 - The facts stay exact: what changed, the key or button as the game names it, prices as numbers.
 - A fix may own up lightly ("our bad"), but not every fix, and never as a sign-off line tacked on the end.
 - Every sentence in `lines` and `more` is 25 words or fewer (`apps/town/src/notes-words.test.ts`).
@@ -31,10 +32,10 @@ The writer refuses a note with a long dash or one of those phrases (`SLOP` in `a
 
 Examples:
 
-- title "the town stopped being a slideshow"; lines "walking around town is smooth now. the camera used to wobble like it had three coffees."
-- title "you can talk now (be nice)"; lines "there's a chat in town. press Enter, type, regret." and "a very judgy robot reads every line first, so keep it wholesome."
-- title "the knowing cone has opinions"; lines "new in the shop: ask the Knowing Cone anything and everyone nearby sees its answer." and "500 Leaf. it is never wrong. it is sometimes rude."
-- title "camps stopped freezing, our bad"; lines "leaving a camp right as you arrived used to freeze the page. now it just takes you back."
+- title "Arms reach 1 to 4 tiles each way"; lines "Press an Arm and set Pick up and Drop separately. Shorter trips are faster."
+- title "The research tree fits a phone"; lines "Tap Find to search for a study. Pinch to zoom in on it."
+- title "Town chat opens with Enter"; lines "Press Enter to talk to people in town. A very judgy robot reads each line first."
+- title "You can leave a camp as soon as you arrive"; lines "Leaving right as you arrived used to freeze the page. Now it takes you back."
 
 ## Who writes it
 
