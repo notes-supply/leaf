@@ -80,11 +80,13 @@ for (let i = 0; i < due.length; i += 3) {
         const first = notes[0];
         const time = new Date(at).toISOString();
         if (first?.post === "now") return { time, immediate: messageOf(first) };
-        const { text, model } = await bulletin(notes);
+        const { text, model, failures, folded } = await bulletin(notes);
         return {
           time,
           notes: notes.map((n) => n.id),
           model,
+          failures,
+          folded,
           characters: discord(text).content.length,
           text,
           fallback: discord(fallback(notes)).content,

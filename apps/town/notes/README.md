@@ -47,7 +47,9 @@ There is no API key: the job signs in with its GitHub OIDC token through Workloa
 
 After a Release succeeds, News checks the build served by Town and the writer's health. It records when each note first became available. A hold or a future date keeps it out until it is live. A note marked `"post": "now"` goes alone straight away. Other notes go together after 20 quiet minutes or 90 minutes from the first one, whichever comes first. A release with no new notes leaves those times alone.
 
-Only the waiting job can be replaced. The next release, a half-hour recovery check or `gh workflow run news.yml --ref main -f resume=true` picks up the original times. The poster saves the exact message in Actions for 90 days before sending. Each configured webhook gets the same copy. If the writer fails, up to 5 notes speak for themselves. Prices and progression come first, then actions to try, then numbers. Newer notes break ties.
+Only the waiting job can be replaced. The next release, a half-hour recovery check or `gh workflow run news.yml --ref main -f resume=true` picks up the original times. The poster saves the exact message in Actions for 90 days before sending. Each configured webhook gets the same copy.
+
+Headlines in a group are for things members can now do or will notice on their own. Small fixes share one count at the end. A rejected draft goes back to the writer once with the failed check. If the second draft fails or the writer is offline, up to 5 notes supply their own headings and one sentence each. Prices and progression come first, then actions to try, then numbers. Newer notes break ties.
 
 The original commit holds a success mark per note and channel. One mark proves the whole saved post arrived and lets the next run fill in missing marks. A refused post stays queued. If the job loses Discord's reply, it flags that channel and holds that post so a retry cannot send it twice. Check the channel against the saved post. Use its first note's id and commit, and the channel key from the failed job. Run just the matching command, then resume.
 

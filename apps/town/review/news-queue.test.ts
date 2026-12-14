@@ -23,7 +23,7 @@ const headline = {
   sources: ["mill"],
   body: ["Press Reach.", "Shorter trips are faster."],
 };
-const good: Draft = { items: [headline], fixes: [], topic: "" };
+const good: Draft = { items: [headline] };
 
 describe("a verified landing", () => {
   test("a hold, a future banner and expired old history stay out, a new unposted note never ages out", () => {
@@ -85,9 +85,72 @@ describe("Discord copy", () => {
 
   test("the program counts the small fixes and any other notes", async () => {
     const notes = ["mill", "tap", "map", "hut"].map((id) => note(id));
-    const post = await bulletin(notes, async () => ({ ...good, fixes: ["tap", "map"], topic: "phone cards" }));
-    expect(post.text).toContain("2 small fixes to phone cards");
-    expect(post.text).toContain("1 more change");
+    const post = await bulletin(notes, async () => good);
+    expect(post.text).toContain("and 3 smaller fixes in the [News tab]");
+  });
+
+  test("repairs one draft with the exact failed check and the original notes", async () => {
+    const bad = { items: [{ ...headline, body: ["Long ".repeat(26).trim() + ".", "Try it."] }] };
+    const notes = [note("mill")];
+    const requests: string[] = [];
+    const post = await bulletin(notes, async (source, correction) => {
+      expect(source).toBe(notes);
+      requests.push(correction?.failedCheck ?? "first");
+      if (!correction) return bad;
+      expect(correction.draft).toEqual(bad);
+      return good;
+    });
+    expect(requests).toEqual(["first", "item 1 body, sentence 1 has 26 words, limit 25"]);
+    expect(post.model).toBe(true);
+    expect(post.failures).toHaveLength(1);
+  });
+
+  test("two rejected drafts use a factual heading and one detail even for an old joke title", async () => {
+    const mill = {
+      ...note("mill"),
+      title: "the wheel got out of your way",
+      lines: ["mills take grain. one sack makes 2 flour.", "Try the bakery."],
+    };
+    let calls = 0;
+    const post = await bulletin([mill], async () => {
+      calls++;
+      return { items: [{ ...headline, title: "Mills take grain", body: ["This is not just grain.", "Press Pick."] }] };
+    });
+    expect(calls).toBe(2);
+    expect(post.model).toBe(false);
+    expect(post.failures[0]).toContain("not just");
+    expect(post.text.split("\n\n")[0]).toBe("**Mills take grain**\nOne sack makes 2 flour.");
+  });
+
+  test("a small repair has no headline in either path, even if the draft calls it out", async () => {
+    const layout = {
+      ...note("slip"),
+      title: "The sign moved",
+      lines: ["On a phone a plot card could cover the buy button. The button now stays clear."],
+    };
+    const notes = [note("mill"), layout];
+    const post = await bulletin(notes, async () => ({
+      items: [headline, { sources: ["slip"], title: "The sign moved", body: ["The button stays clear."] }],
+    }));
+    for (const copy of [post.text, fallback(notes)]) {
+      expect(copy.match(/^\*\*/gm)).toHaveLength(1);
+      expect(copy).toContain("and 1 smaller fix to cards on phones in the [News tab]");
+    }
+    expect(fallback([layout])).toContain("**");
+  });
+
+  test("one folded count combines different topics and preserves a new phone feature", async () => {
+    const tree = { ...note("mill"), lines: ["The tree opens on phones. A label no longer hides under your thumb."] };
+    const small = ["Arm", "Clock", "Cart", "Bell", "Map"].map((id) => ({
+      id,
+      at: tree.at,
+      title: id,
+      lines: [id + " fits better."],
+    }));
+    const result = await bulletin([tree, ...small], async () => good);
+    expect(result.folded).toBe(5);
+    expect(result.text).toContain("and 5 smaller fixes in the [News tab]");
+    expect(result.text.match(/^\*\*/gm)).toHaveLength(1);
   });
 
   test("a quoted card at the end of one sentence does not swallow the next", async () => {
@@ -112,7 +175,7 @@ describe("Discord copy", () => {
     const posts = await Promise.all(
       invalid.map((changes) => bulletin(notes, async () => ({ ...good, items: [{ ...headline, ...changes }] }))),
     );
-    for (const p of posts) expect(p).toEqual({ text: fallback(notes), model: false });
+    for (const p of posts) expect(p).toMatchObject({ text: fallback(notes), model: false });
   });
 
   test("writer offline on a busy day quotes at most five changes, ranking prices before cosmetic fixes", async () => {
@@ -121,9 +184,9 @@ describe("Discord copy", () => {
     const post = await bulletin([priced, ...small], async () => {
       throw new Error("offline");
     });
-    expect(post.text.startsWith("- A hut costs 54 Coins.")).toBe(true);
-    expect(post.text.match(/^- /gm)).toHaveLength(5);
-    expect(post.text).toContain("70 more changes");
+    expect(post.text).toContain("A hut costs 54 Coins.");
+    expect(post.text.match(/^\*\*/gm)).toHaveLength(5);
+    expect(post.text).toContain("70 smaller fixes");
     expect(post.text.length).toBeLessThan(1500);
   });
 
@@ -152,7 +215,7 @@ describe("independent webhook receipts", () => {
       due.map((g) =>
         prepare(g, async () => {
           writes++;
-          return { ...good, fixes: ["hut"] };
+          return good;
         }),
       ),
     );
