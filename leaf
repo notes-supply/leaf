@@ -140,13 +140,34 @@ def route(value):
     return "/".join(parts)[:96]
 
 
-def number(value, maximum=1_000_000):
+def number(value, maximum=1_000_000, *, exact=False):
     if type(value) in (float, int) and 0 <= value <= maximum:
-        return round(value, 2)
+        return value if exact else round(value, 2)
     return None
 
 
-def detail(kind, data):
+PAGE_SHAPE_LIMIT = 5
+RENDERERS = ("swiftshader", "warp", "llvmpipe", "software", "hardware", "2d")
+
+
+def browser_of(data):
+    browser = data.get("browser")
+    return browser if browser in ("chrome", "firefox", "safari", "edge", "other") else "?"
+
+
+def page_shape(data):
+    def field(key, maximum):
+        value = number(data.get(key), maximum, exact=True)
+        return "?" if value is None else value
+
+    works = data.get("works")
+    renderer = works.get("renderer") if isinstance(works, dict) else None
+    return (browser_of(data), field("viewportWidth", 32768), field("viewportHeight", 32768),
+            field("devicePixelRatio", 32), field("refreshHz", 1000),
+            renderer if renderer in RENDERERS else None)
+
+
+def detail(kind, data, shape):
     def label(key, choices):
         value = data.get(key)
         return value if value in choices.split() else "?"
@@ -165,21 +186,23 @@ def detail(kind, data):
     if kind not in ("page_slow", "page_error", "page_freeze"):
         return ""
     page = label("page", "works town battler")
-    browser = label("browser", "chrome firefox safari edge other")
     build, version = data.get("build"), data.get("version")
     revision = "build=?"
     if isinstance(build, str) and re.fullmatch("[0-9a-f]{40}", build):
         revision = "build=" + build[:9]
     elif isinstance(version, str) and re.fullmatch("[0-9a-f]{6,14}", version):
         revision = "version=" + version
-    where = f"{page}/{browser} {revision}"
+    where = f"{page}/{browser_of(data)} {revision}"
     if kind == "page_slow":
+        _, width, height, ratio, hz, renderer = shape
+        screen = f"{width}x{height} dpr={ratio} {hz}Hz"
+        if renderer:
+            screen += f" renderer={renderer}"
         slow = data.get("slow")
         buckets = ("50", "100", "250", "500", "1000")
         counts = [number(slow.get(k)) if isinstance(slow, dict) else None for k in buckets]
         values = "/".join("?" if v is None else str(v) for v in counts)
-        return (f'{where} {measure("viewportWidth", 32768)}x{measure("viewportHeight", 32768)} '
-                f'dpr={measure("devicePixelRatio", 32)} {measure("refreshHz", 1000)}Hz '
+        return (f'{where} {screen} '
                 f'gap={measure("worstGapMs", 30000)}ms slow[{"/".join(buckets)}]={values} '
                 f'{measure("frames")} frames/{measure("watchedSeconds", 900)}s')
     if kind == "page_freeze":
@@ -208,18 +231,20 @@ def summary(lines):
                 data = data if isinstance(data, dict) else {}
                 if not isinstance(kind, str) or not re.fullmatch("[a-z][a-z_]{0,62}", kind):
                     kind = message(kind, data)
-                counts[kind] += 1
+                shape = page_shape(data) if kind == "page_slow" else None
+                key = kind, shape
+                counts[key] += 1
                 # The two log streams are in pod order. Break ties by the event time.
                 delay = None
                 if kind == "page_slow":
-                    delay = number(data.get("worstGapMs"), 30000)
+                    delay = number(data.get("worstGapMs"), 30000, exact=True)
                 elif kind == "http_slow":
                     delay = number(data.get("ms"))
                 at = event.get("timestamp")
                 rank = (("WARN", "ERROR", "FATAL").index(level), kind in ("page_freeze", "page_error"),
                         delay or 0, at if isinstance(at, str) else "")
-                if kind not in worst or rank >= worst[kind][0]:
-                    worst[kind] = rank, role, level, detail(kind, data)
+                if key not in worst or rank >= worst[key][0]:
+                    worst[key] = rank, role, level, detail(kind, data, shape)
             if kind not in ("memory_surge", "memory_sample", "memory_collected", "heap_stalled"):
                 continue
             at = event["timestamp"]
@@ -238,8 +263,19 @@ def summary(lines):
         except (ValueError, KeyError, TypeError, AttributeError, OverflowError, RecursionError):
             continue
     reports = []
-    for kind, (_, role, level, sample) in sorted(worst.items(), key=lambda item: item[1][0], reverse=True):
-        reports.append(f"{role} {level} {kind} x{counts[kind]} {sample}".rstrip())
+    extra = sum(shape is not None for _, shape in worst) - PAGE_SHAPE_LIMIT
+    shown = 0
+    for key, (_, role, level, sample) in sorted(worst.items(), key=lambda item: item[1][0], reverse=True):
+        kind, shape = key
+        if shape is not None:
+            if shown == PAGE_SHAPE_LIMIT:
+                continue
+            shown += 1
+        count = counts[key]
+        how_many = f"worst of {count}" if sample and count > 1 else f"x{count}"
+        reports.append(f"{role} {level} {kind} {how_many} {sample}".rstrip())
+        if shape is not None and shown == PAGE_SHAPE_LIMIT and extra > 0:
+            reports.append(f"and {extra} more {'shape' if extra == 1 else 'shapes'}")
     return rows, levels, reports
 
 
