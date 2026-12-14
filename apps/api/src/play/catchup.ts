@@ -6,7 +6,7 @@ import { Rpc, RpcClient, RpcGroup } from "effect/rpc";
 import { AppConfig } from "../config.ts";
 import { seriesOf } from "../metrics.ts";
 import { PlayerUuid } from "../wire.ts";
-import { pool } from "../workers/platform.ts";
+import { processPool } from "../workers/processes.ts";
 import { goesBefore, nextCatchup, type Weighed } from "./slices.ts";
 import type { SliceAsked, Sliced } from "./tending.ts";
 
@@ -78,7 +78,7 @@ export class Catching extends RpcGroup.make(
   }),
 ) {}
 
-const ENTRY = new URL("./catchup-worker.ts", import.meta.url);
+const CATCHUP = new URL("./catchup-served.ts", import.meta.url);
 
 const waiting = Metric.gauge("leaf_play_catchup_waiting", {
   description: "States waiting for a catch-up worker",
@@ -129,7 +129,7 @@ export const catchupsOf = (size: number) =>
           const scope = yield* Effect.scope;
           const client = yield* Effect.cached(
             Effect.gen(function* () {
-              const context = yield* Layer.build(pool(ENTRY, size));
+              const context = yield* Layer.build(processPool(CATCHUP, size));
               return yield* RpcClient.make(Catching).pipe(Effect.provideContext(context));
             }).pipe(Scope.provide(scope)),
           );
