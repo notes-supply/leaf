@@ -24,6 +24,7 @@
  */
 import { spanByte } from "./bytes.ts";
 import { DESIGN_WINDOW } from "./content/machines.ts";
+import { STAGES } from "./content/projects.ts";
 import { RETIRED_AT } from "./content/research.ts";
 import type { Design } from "./designs.ts";
 import { fromCorner, tileFromCorner } from "./keptland.ts";
@@ -359,6 +360,28 @@ export function check(y: Yard): number {
   mixTally(mix, y.seen.depot);
   mixLand(y, mix);
   mixLaunches(y.launches, mix);
+  if (y.projects) {
+    mix(0x90400);
+    const kept = y.projects.continued;
+    if (kept)
+      for (let i = 0; i < kept.length; i++) {
+        const name = kept[i];
+        if (name) mixText(mix, name);
+      }
+    for (let i = 0; i < STAGES.length; i++) {
+      const s = STAGES[i];
+      if (!s) continue;
+      const row = y.projects.stages[s.key];
+      if (row === undefined) continue;
+      mixText(mix, s.key);
+      if (row === null) mix(-1);
+      else
+        for (let k = 0; k < s.flights.length; k++) {
+          const f = s.flights[k];
+          if (f) mix(row[f.rocket] ?? 0);
+        }
+    }
+  }
   if (y.sky.flights || y.sky.show) {
     mix(0x90300);
     mix(y.sky.show);

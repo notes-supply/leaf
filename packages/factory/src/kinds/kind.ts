@@ -270,7 +270,7 @@ export interface Ports {
 }
 
 /** An unlock that is one thing or none (`Open`), that a port may wait for. */
-export type Opened = { readonly [K in keyof Open]: Open[K] extends boolean ? K : never }[keyof Open];
+export type Opened = { readonly [K in keyof Open]-?: Open[K] extends boolean ? K : never }[keyof Open];
 
 /** A kind's module says what it is with this: the name kept as written, for the tables to read. */
 export const kind = <const N extends string>(def: KindDef<N>): KindDef<N> => def;

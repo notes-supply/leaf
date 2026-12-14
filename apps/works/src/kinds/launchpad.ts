@@ -122,16 +122,24 @@ function said(p: StandingPrint): Block[] {
   const l = p.launch;
   const pad = l?.pad;
   if (!l || !pad || pad.done) return [];
-  const blocks: Block[] = [{ body: `Every charged cell loses a bar in ${secondsTo(l.toBeat)}.` }];
+  const blocks: Block[] = [
+    {
+      body: pad.sustained
+        ? "The Relay keeps cells charged in this pad."
+        : `Every charged cell loses a bar in ${secondsTo(l.toBeat)}.`,
+    },
+  ];
   const c = l.counted;
   if (c && pad.ready) {
-    const flat = c.stood && c.most < pad.rocket.cells ? " Cells go flat as fast as they come." : "";
+    const flat = !pad.sustained && c.stood && c.most < pad.rocket.cells ? " Cells go flat as fast as they come." : "";
     const since = c.sinceLaunch ? "its last launch" : "you opened the yard";
     blocks.push({ body: `The most it has held since ${since}: ${whole(c.most)}.${flat}` });
     const over = c.seconds >= 60 ? "the last minute" : `the last ${c.seconds} second${c.seconds === 1 ? "" : "s"}`;
     const holds = whole(pad.rocket.cells);
     blocks.push({
-      body: `In ${over}, ${whole(c.came)} charged cells came in. To hold ${holds} at once, it needs about ${perMinute((pad.rocket.cells * 1.1) / CELL_LIFE)}.`,
+      body: pad.sustained
+        ? `In ${over}, ${whole(c.came)} charged cells came in.`
+        : `In ${over}, ${whole(c.came)} charged cells came in. To hold ${holds} at once, it needs about ${perMinute((pad.rocket.cells * 1.1) / CELL_LIFE)}.`,
     });
   }
   return blocks;
@@ -197,6 +205,7 @@ export const launchpad: KindPage = {
     stats: launches,
     actions: (_art, p, hands) => [
       { label: "Sky Islands", look: "blue sm", on: () => hands.panel("sky") },
+      ...(p.launch?.project ? [{ label: p.launch.project, look: "blue sm", on: () => hands.panel("orbit") }] : []),
       ...rocketButtons(p, hands),
     ],
   },

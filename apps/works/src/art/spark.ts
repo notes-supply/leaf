@@ -3,13 +3,14 @@
  * and a cold cream light. The depot gone over in them, and the copper drum it wears; and the depot as
  * each era from Spark on draws it (`depotOf`, the Star era's from `star.ts`).
  */
-import { CHARGED, openOf, type Yard } from "@sequoia-leaf/factory";
+import { CHARGED, deckAt, openOf, type Yard } from "@sequoia-leaf/factory";
 import { lessMotion } from "@sequoia-leaf/kit/dom.ts";
 import { BARK, CREAM, INK } from "@sequoia-leaf/kit/palette.ts";
 import { ell, outlined, R } from "@sequoia-leaf/kit/pix.ts";
 import { makeCanvas } from "@sequoia-leaf/kit/util.ts";
 
 import { isSpark, isStar } from "../era.ts";
+import { airlock } from "./deck.ts";
 import { houseSprite } from "./house.ts";
 import { DEPOT, type Machines } from "./machines.ts";
 import { CLAY, DARK, IRON, type Sprite } from "./pal.ts";
@@ -129,7 +130,7 @@ export const notesOn = (d: EraDepot, y: Yard): number => (d.house ? 0 : y.board.
 
 /** The depot as a yard's era draws it (SPEC-2 section 7), and the wheel it wears: from tier 5, Spark's brick and copper; from tier 7, Star's dome. */
 export function depotOf(m: Machines, y: Yard): EraDepot {
-  if (y.site !== null) return { depot: houseSprite(), fly: [], house: true };
+  if (y.site !== null) return { depot: deckAt(y.site) ? airlock() : houseSprite(), fly: [], house: true };
   if (!isSpark(y)) return { depot: m.depot, fly: m.fly };
   const had =
     made.get(m) ??

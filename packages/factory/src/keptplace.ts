@@ -13,12 +13,15 @@ import { keptOnto, type KeptPiece, packCells, unpackCells } from "./cells.ts";
 import { clearingState, clearRefusal, isStart } from "./clearing.ts";
 export { keepsQueue } from "./clearing.ts";
 import { chargeOf, keptCharge } from "./clocks.ts";
+import { deckAt } from "./content/projects.ts";
 import { tally, untally } from "./counted.ts";
+import { deckLand } from "./deck.ts";
 import { isLandId, type KeptLand, keptLandOf, keptOn, type Lands, piecesOn, tileOn } from "./keptland.ts";
 import { type Land, plotName, plotNamed } from "./land.ts";
 import { keptNames, knownHere, regraded } from "./named.ts";
 import { emptyPlace, emptyYard } from "./newyard.ts";
 import { outpostOf, standHouse } from "./outposts.ts";
+import { hasProjectKey } from "./projects.ts";
 import {
   ALL_ITEMS,
   BOX,
@@ -303,7 +306,9 @@ function outpostRead(
   lands: Lands,
 ): { site: number; land: Land; on: KeptLand; pieces: KeptPiece[] } | null {
   const site = whole(o.site, SITE_MOST);
-  const land = isLandId(o.land) ? lands.get(o.land) : undefined;
+  const deck = deckAt(site);
+  const land =
+    deck && hasProjectKey(home, deck.key) ? deckLand(deck) : isLandId(o.land) ? lands.get(o.land) : undefined;
   if (site === null || !land || typeof o.cells !== "string" || home.outposts.some((p) => p.site === site)) return null;
   const on = keptOn(o, land);
   const bytes = fromBase64(o.cells);
