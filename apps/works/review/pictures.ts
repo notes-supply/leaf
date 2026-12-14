@@ -187,6 +187,7 @@ const scenes: Record<string, Scene> = {
   yard: { page: "works", open: () => "", visible: canvas },
   input: breaker,
   "input-card": breaker,
+  slag: breaker,
   home: { page: "tour", stage: "hall", open: () => "works.homeOffer()", visible: ".here-card" },
   offers: {
     page: "tour",
@@ -194,6 +195,8 @@ const scenes: Record<string, Scene> = {
     open: () => "works.sendTo()",
     visible: ".send-card, .c-towns, .c-status, .here-card",
   },
+  // Catch a group crossing behind the redwood and a nap on the bench at its foot.
+  townsfolk: { page: "tour", stage: "orders", open: () => "works.hold(true, 0, 359.25)", visible: canvas },
   "send-to": {
     page: "tour",
     stage: "orders",
@@ -370,6 +373,13 @@ async function prepare(base: string, fixture: Scene["stage"] = "mid"): Promise<{
     }
     return { at: target.id };
   }
+  if (name === "townsfolk") {
+    const redwood = world.stands.find((s) => s.kind === "redwood");
+    const capital = world.towns.findIndex((t) => t.kind === "capital");
+    if (!redwood || capital < 0) throw new Error("No redwood in the capital");
+    await stage(base, "world", [{ built: { town: capital, sold: { glass: 10 } } }]);
+    return { at: capital, focus: `worksCountryAt(${redwood.x + redwood.w - 0.75}, ${redwood.y})` };
+  }
   if (fixture === "orders") {
     const orders = await stage(base, "orders", []);
     if (!orders || typeof orders !== "object" || !("saltby" in orders) || typeof orders.saltby !== "number")
@@ -449,7 +459,21 @@ function feedSteps(first: boolean): Step[] {
     ...(hasInputs && first ? press("Take from every side") : []),
     ...(hasInputs ? [until(button("Close front inputs"), "Front inputs stayed shut")] : []),
     ["wait", 1400],
-    ...(name === "input-card"
+    ...(name === "slag"
+      ? [
+          [
+            "tapAt",
+            `(() => {
+            const link = document.querySelector('.k-info.pinned [data-ref="item:${F.item("slag")}"]');
+            link.scrollIntoView({block:"center"});
+            const r = link.getBoundingClientRect();
+            return {x:r.x+r.width/2,y:r.y+r.height/2};
+          })()`,
+          ],
+          until('document.querySelector(".k-info.pinned .k-name")?.innerText.includes("Slag")', "No slag card"),
+        ]
+      : []),
+    ...(name === "input-card" || name === "slag"
       ? [
           ["hoverAt", "({x:1,y:1})"],
           ["wait", 300],
@@ -467,7 +491,9 @@ function steps(view: Scene, at: number, focus = ""): Step[] {
   const ready = standalone
     ? `window.${entry} && window.works`
     : entry === "tour"
-      ? "window.works"
+      ? focus
+        ? "window.works && window.worksCountryAt"
+        : "window.works"
       : view.visible === canvas
         ? "true"
         : "window.worksCountryAt";

@@ -19,7 +19,7 @@ import { place } from "../view/camera.ts";
 import { shopsAt } from "./market.ts";
 import { PASSENGERS } from "./passengers.ts";
 import { boxesAt, FESTIVAL, type PostScene, streetAt } from "./post.ts";
-import { type Spot, squaresOf, townStands } from "./squares.ts";
+import { hidesFolk, type Seat, type Spot, squaresOf, townStands } from "./squares.ts";
 
 export type Glow = (x: number, y: number, radius: number, power: number) => void;
 
@@ -41,13 +41,11 @@ const OFF_WAY = 1.5;
 /** Seconds between a house's puffs, at least, and how much more at most. */
 const PUFF = [0.3, 0.3] as const;
 const SMOKE = "#9a82a8";
-/** How high a stand's picture rises over its foot, in tiles, at most: a townsfolk within it, behind its foot, is hidden by it. */
-const TALL = 3;
 
 type Role =
   | { readonly is: "walk"; readonly stops: readonly Spot[] }
   | { readonly is: "group"; readonly group: number; readonly at: number; readonly of: number }
-  | { readonly is: "sit" };
+  | { readonly is: "sit"; readonly seat: Seat; readonly stop: Spot | undefined };
 /** A town's townsfolk: its square's seats and open places, what hides them, and each one's part, in the order they come out. */
 interface Folk {
   readonly town: Town;
@@ -55,8 +53,7 @@ interface Folk {
   readonly boxes: ReturnType<typeof boxesAt>;
   readonly stalls: readonly Stand[];
   readonly houses: readonly Stand[];
-  readonly stands: readonly Stand[];
-  readonly seats: readonly Spot[];
+  readonly hidden: (p: Spot) => boolean;
   readonly open: readonly Spot[];
   /** Each group's own open places, none shared with another group's. */
   readonly spots: readonly (readonly Spot[])[];
@@ -84,12 +81,8 @@ const before = (s: Stand): Spot => ({ x: s.x + s.w / 2, y: s.y + s.h + 0.6 });
 const near = (t: Town, x: number, y: number, m: number): boolean =>
   x > t.square.x - m && x < t.square.x + t.square.w + m && y > t.square.y - m && y < t.square.y + t.square.h + m;
 
-/** Whether a townsfolk at `p` (tiles) is behind one of `stands`: within its picture and north of its foot, so hidden by it. */
-const behind = (stands: readonly Stand[], p: Spot): boolean =>
-  stands.some((s) => p.x > s.x - 0.5 && p.x < s.x + s.w + 0.5 && p.y < s.y + s.h && p.y > s.y + s.h - TALL);
-
 /** The towns' townsfolk, worked out once a world. */
-function folkOf(world: World): readonly Folk[] {
+export function folkOf(world: World): readonly Folk[] {
   const had = made.get(world);
   if (had) return had;
   // The ways' lines, a tile apart.
@@ -105,20 +98,38 @@ function folkOf(world: World): readonly Folk[] {
     const lines = ways.filter((p) => near(town, p.x, p.y, 48));
     const offWay = (p: Spot): boolean => lines.every((q) => Math.hypot(p.x - q.x, p.y - q.y) > OFF_WAY);
     const open = (sq?.open ?? []).filter(offWay);
-    const all = [...stands.filter((s) => s.kind !== "bench" && s.kind !== "crates").map(before), ...open].filter(
-      offWay,
-    );
+    // Each sitter visits a stall of their own, clear of the groups and other
+    // walkers' stops. In a tight square a sitter without a stall stays put.
+    const hidden = hidesFolk(stands);
+    const seats = sq?.seats ?? [];
+    const doors = stands
+      .filter((s) => s.kind !== "bench" && s.kind !== "crates")
+      .map((s) => ({ kind: s.kind, p: before(s) }))
+      .filter(({ p }) => offWay(p) && !hidden(p));
+    const free = doors
+      .filter(({ kind, p }) => kind === "stall" && open.every((q) => Math.hypot(p.x - q.x, p.y - q.y) > 1.3))
+      .map(({ p }) => p);
+    const visits: Spot[] = [];
+    for (const seat of seats) {
+      const away = (p: Spot) => Math.hypot(p.x - seat.x, p.y - seat.y);
+      const nearest = free.filter((p) => !visits.includes(p)).toSorted((a, b) => away(a) - away(b))[0];
+      if (!nearest) break;
+      visits.push(nearest);
+    }
+    const all = [...doors.map(({ p }) => p).filter((p) => !visits.includes(p)), ...open];
     const houses = world.stands.filter((s) => near(town, s.x, s.y, 40) && s.kind === "house");
     const distance = (s: Stand) =>
       Math.hypot(s.x - town.square.x - town.square.w / 2, s.y - town.square.y - town.square.h / 2);
     houses.sort((a, b) => distance(a) - distance(b));
-    const seats = sq?.seats ?? [];
     const most = MOST[town.kind] ?? MOST_ELSE;
     // In the order they come out: two walk, two stand in a group, one sits, and again; groups of three, or two.
     let grouped = 0;
     const roles = Array.from({ length: most }, (_, k): Role => {
       const part = k % 5;
-      if (part === 4 && seats.length > 0) return { is: "sit" };
+      // One resting place each. Anyone without one joins the walkers.
+      const index = Math.floor(k / 5);
+      const seat = seats[index];
+      if (part === 4 && seat) return { is: "sit", seat, stop: visits[index] };
       if (part === 2 || part === 3) {
         const n = grouped++;
         return { is: "group", group: Math.floor(n / 3), at: n % 3, of: 3 };
@@ -145,8 +156,7 @@ function folkOf(world: World): readonly Folk[] {
       boxes: boxesAt(town),
       stalls: stands.filter((s) => s.kind === "stall"),
       houses,
-      stands,
-      seats,
+      hidden,
       open,
       spots,
       roles,
@@ -166,9 +176,9 @@ interface Now {
 }
 
 /** The way between `a` and `b` over `walk` seconds of a leg `into` seconds in, then still at `b`. */
-function goes(a: Spot, b: Spot, into: number, walk: number, sat = false): Now {
+function goes(a: Spot, b: Spot, into: number, walk: number, seat?: Seat): Now {
   const [dx, dy] = [b.x - a.x, b.y - a.y];
-  if (into >= walk) return { x: b.x, y: b.y, step: null, sat, left: dx < 0 };
+  if (into >= walk) return { x: b.x, y: b.y, step: null, sat: !!seat, left: seat?.left ?? dx < 0 };
   const s = into / walk;
   return { x: a.x + dx * s, y: a.y + dy * s, step: Math.floor(into * 6) % 2, sat: false, left: dx < 0 };
 }
@@ -176,7 +186,7 @@ function goes(a: Spot, b: Spot, into: number, walk: number, sat = false): Now {
 const walkFor = (a: Spot, b: Spot, leg: number): number => Math.min(Math.hypot(b.x - a.x, b.y - a.y) / PACE, leg * 0.8);
 
 /** Where the `k`th townsfolk of `f` is at `t` (seconds). */
-function folkAt(f: Folk, k: number, t: number): Now | null {
+export function folkAt(f: Folk, k: number, t: number): Now | null {
   const role = f.roles[k];
   if (!role) return null;
   const id = f.town.id * 131 + k;
@@ -191,13 +201,14 @@ function folkAt(f: Folk, k: number, t: number): Now | null {
     return goes(a, b, u - leg * LEG.walk, walkFor(a, b, LEG.walk));
   }
   if (role.is === "sit") {
-    const first = f.seats[0];
-    if (first === undefined) return null;
+    // A short stroll across the square, then back to the same seat for a nap.
     const u = t + hash(f.town.id, k, 6) * LEG.sit;
-    const leg = Math.floor(u / LEG.sit);
-    const pick = (n: number): Spot => f.seats[Math.floor(hash(id, n, 7) * f.seats.length)] ?? first;
-    const [a, b] = [pick(leg), pick(leg + 1)];
-    return goes(a, b, u - leg * LEG.sit, walkFor(a, b, LEG.sit), true);
+    const into = u % LEG.sit;
+    const { seat, stop } = role;
+    if (!stop) return goes(seat, seat, 0, 0, seat);
+    const walk = walkFor(seat, stop, LEG.walk);
+    if (into < LEG.walk) return goes(seat, stop, into, walk);
+    return goes(stop, seat, into - LEG.walk, walk, seat);
   }
   // A group stands at an open place of its own, each round its middle, and moves on together.
   const own = f.spots[role.group % f.spots.length] ?? f.open;
@@ -349,14 +360,28 @@ export function townLife(
       const at = folkAt(f, k, still ? 0 : t);
       if (at === null) continue;
       const p = onPage(at.x, at.y);
-      if (!inView(p) || behind(f.stands, at)) continue;
+      if (!inView(p) || f.hidden(at)) continue;
       const hat = Math.floor(hash(f.town.id, k, 6) * look.gnome.length);
       const s =
         at.step !== null
           ? look.waddle[hat]?.[0]?.[at.step]
           : (at.left ? look.gnomeLeft : look.gnome)[hat]?.[at.sat ? 4 : 0];
       if (!s) continue;
-      put(s.c, seen(p.x) - view.x - s.ax, seen(p.y) - view.y - s.ay, p.y, 1);
+      const x = seen(p.x) - view.x;
+      const y = seen(p.y) - view.y;
+      put(s.c, x - s.ax, y - s.ay, p.y);
+      // The first mark lights the stalls. Some gnomes take a lantern with them and
+      // put it down by their boots when they sit.
+      if (post && post.marks >= FESTIVAL[0].at && f.roles[k]?.is === "sit") {
+        const art = postArt();
+        const lamp = at.sat ? art.lamp : art.carried;
+        // The arm leans a pixel over each boot with the two walking frames.
+        const lean = at.step === null ? 0 : at.step === 0 ? -1 : 1;
+        const lx = x + (at.left ? -1 : 1) * (at.sat ? 7 : 6) + lean;
+        const ly = y + (at.sat ? 3 : at.step === 1 ? 1 : 0);
+        put(lamp, lx - Math.floor(lamp.width / 2), ly - lamp.height, p.y);
+        light(lx, ly - lamp.height / 2, 31, 0.94);
+      }
     }
     if (still) continue;
     for (const h of f.houses) {

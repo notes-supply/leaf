@@ -50,6 +50,7 @@ import {
   isPlot,
   isRaw,
   type Item,
+  ITEM_INFO,
   type Kind,
   kindsMaking,
   LEFT,
@@ -198,7 +199,7 @@ function itemPrint(k: Item): ItemPrint {
   return {
     card: "item",
     item: k,
-    depotPay: arrivalOf(k, w.open.tier) / MILLI,
+    depotPay: ITEM_INFO[k]?.unsold ? null : arrivalOf(k, w.open.tier) / MILLI,
     lock: RECIPE[k] ? locked(w.open, { make: k }) : null,
     found,
     asked,

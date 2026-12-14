@@ -114,8 +114,8 @@ export interface Named {
 export interface ItemPrint {
   readonly card: "item";
   readonly item: Item;
-  /** Coins paid by the depot on arrival at the yard's current tier (`arrivalOf`). */
-  readonly depotPay: number;
+  /** Coins paid on arrival at the current tier, or null when the depot refuses the item. */
+  readonly depotPay: number | null;
   /** Why the yard may not make it yet, or nothing. */
   readonly lock: string | null;
   /** For a thing from the ground: each plot it lies in, how many tiles of it, and whether the plot is the yard's. */
@@ -444,12 +444,12 @@ function itemCard(art: Art, p: ItemPrint): Description {
   const ground = GROUND[itemName(k)];
   return {
     ...itemFace(art, k),
-    tag: STEPS[info?.step ?? 0] ?? "",
-    aside: amount("coin", exact(info?.worth ?? 0)),
+    tag: p.depotPay === null ? "The depot and cart stops won't take this." : (STEPS[info?.step ?? 0] ?? ""),
+    ...(p.depotPay === null ? {} : { aside: amount("coin", exact(info?.worth ?? 0)) }),
     stats: [
       { label: "Step", value: String(info?.step ?? 0) },
       { label: "Base worth", value: exact(info?.worth ?? 0) },
-      { label: "Depot pays", value: exact(p.depotPay) },
+      ...(p.depotPay === null ? [] : [{ label: "Depot pays", value: exact(p.depotPay) }]),
     ],
     blocks: [...(ground ? [{ title: ground[0], body: ground[1] }] : []), ...(p.lock ? [{ body: `${p.lock}.` }] : [])],
     rows,
