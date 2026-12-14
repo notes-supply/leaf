@@ -69,3 +69,4 @@ yard 39 stored/yard-v39-sky.json
 standing 2 stored/standing-v2-sky.json
 yard 40 stored/yard-v40-large-totals.json
 yard 41 stored/yard-v41-hop-choices.json
+yard 43 stored/yard-v43-redo.json

@@ -1,0 +1,154 @@
+/* Two pages of one little ledger. The spine and the positions stay put as the stacks change. */
+.history-keys {
+  --key-shadow: var(--k-deep);
+  position: relative;
+  z-index: 6;
+  display: inline-flex;
+  flex: none;
+  gap: var(--k-label-gap);
+  border: var(--u) solid var(--k-ink);
+  color: var(--k-cream);
+  background: var(--k-ink);
+  box-shadow: 0 var(--u) 0 var(--k-ink);
+  pointer-events: auto;
+  image-rendering: pixelated;
+}
+.history-keys > button {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  box-sizing: border-box;
+  width: calc(51 * var(--u));
+  height: calc(22 * var(--u));
+  gap: var(--k-label-gap);
+  padding: 0;
+  border: 0;
+  font: var(--f-name);
+  color: inherit;
+  background: var(--k-mid);
+  box-shadow:
+    inset 0 var(--u) var(--k-violet),
+    inset 0 calc(-2 * var(--u)) var(--key-shadow),
+    inset 0 0 0 var(--u) var(--k-edge);
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.history-keys > .history-redo {
+  flex-direction: row-reverse;
+}
+.history-keys > button:disabled {
+  color: var(--k-faint);
+  background: var(--k-plum);
+  cursor: default;
+  box-shadow: inset 0 0 0 var(--u) var(--k-edge);
+}
+.history-keys > button:disabled canvas {
+  opacity: 0.45;
+}
+.history-keys > button.looking {
+  background: var(--k-edge);
+  color: var(--k-gold-lt);
+  box-shadow:
+    inset 0 0 0 var(--u) var(--k-brass),
+    inset 0 calc(-2 * var(--u)) var(--k-deep);
+}
+.history-keys > button:enabled:active {
+  background: var(--k-deep);
+  color: var(--k-gold);
+}
+.history-preview {
+  position: absolute;
+  display: grid;
+  gap: var(--k-label-gap);
+  top: calc(100% + var(--k-row-gap));
+  left: 0;
+  width: max-content;
+  max-width: min(calc(144 * var(--u)), calc(100vw - 2 * var(--edge)));
+  text-align: left;
+  border-image-source: var(--k-f-brass);
+  pointer-events: none;
+}
+/* Fixed beneath the books. Leaving the last square clear keeps the close button of a
+   panel from dropping a second press onto Redo. Neither purse nor power is pushed down. */
+#yard-history {
+  position: absolute;
+  right: calc(28 * var(--u));
+  top: calc(25 * var(--u));
+}
+#yard-history .history-preview {
+  left: auto;
+  right: 0;
+}
+.c-tools .history-preview {
+  top: auto;
+  bottom: calc(100% + var(--k-row-gap));
+}
+/* On a small card, let Save picture wrap. Reset needs room for its whole word. */
+.c-tools > .history-keys + .k-btn.sm {
+  flex-shrink: 0;
+}
+.c-star.c-peek {
+  outline: var(--u) solid var(--k-gold);
+}
+.c-tools .history-keys > button {
+  width: calc(28 * var(--u));
+  height: calc(24 * var(--u));
+  flex-direction: column;
+  gap: 0;
+  font: var(--f-small);
+}
+body:is(.visiting, .on-map, .hq-pending, .in-hq) #yard-history {
+  display: none;
+}
+body:is(.far, .abroad, .yardless, .at-post, .at-gate) #yard-history {
+  visibility: hidden;
+  pointer-events: none;
+}
+/* Keep Leave above the yard balances after the room closes. */
+.ws-head .history-keys > button {
+  height: max(40px, calc(16 * var(--u)));
+}
+@media (max-width: 520px) {
+  .ws-head .history-preview {
+    max-width: calc(116 * var(--u));
+  }
+}
+@media (max-width: 1300px) {
+  .ws-head .history-keys > button {
+    width: calc(27 * var(--u));
+    flex-direction: column;
+    gap: 0;
+    font: var(--f-small);
+  }
+}
+@media (max-height: 500px) {
+  #yard-history {
+    right: var(--side);
+  }
+}
+@media (max-width: 659px) and (min-height: 501px) {
+  #yard-history {
+    position: relative;
+    inset: auto;
+    order: 1;
+    flex-direction: column;
+  }
+  #yard-history > button {
+    width: calc(46 * var(--u));
+  }
+  #yard-history .history-preview {
+    max-width: min(calc(144 * var(--u)), calc(100vw - 2 * var(--edge)));
+  }
+  #top:has(#yard-history) #purse {
+    flex-wrap: wrap;
+  }
+  #bar {
+    min-width: 0;
+  }
+  body.carded #yard-history {
+    visibility: hidden;
+    pointer-events: none;
+  }
+}

@@ -32,7 +32,7 @@ type Printed = (typeof ROWS)[number][number];
 
 export type Place = Printed | `Digit${Digit}` | Worded;
 
-export type Bind = Place | `Shift+${Place}` | `Ctrl+${Lowercase<Letter>}`;
+export type Bind = Place | `Shift+${Place}` | `Ctrl+${"" | "Shift+"}${Lowercase<Letter>}`;
 
 const PRINTED: readonly Printed[] = ROWS.flat();
 const PRINTED_SET: ReadonlySet<string> = new Set(PRINTED);
@@ -40,7 +40,7 @@ const isPrinted = (code: string): code is Printed => PRINTED_SET.has(code);
 const isPlace = (code: string): code is Place => isPrinted(code) || isWorded(code) || /^Digit\d$/.test(code);
 
 export const isBind = (v: unknown): v is Bind =>
-  typeof v === "string" && (/^Ctrl\+[a-z]$/.test(v) || isPlace(v.replace(/^Shift\+/, "")));
+  typeof v === "string" && (/^Ctrl\+(?:Shift\+)?[a-z]$/.test(v) || isPlace(v.replace(/^Shift\+/, "")));
 
 export const LAYOUTS = [
   { id: "qwerty", name: "QWERTY", prints: ["`-=", "QWERTYUIOP[]", "ASDFGHJKL;'\\", "<ZXCVBNM,./"] },
@@ -90,7 +90,7 @@ export const keyed = (title: string, key: string | null): string => (key === nul
 
 export function bindName(bind: Bind, layout: Layout = keyboard.layout): string {
   const place = placeOfBind(bind);
-  if (place === null) return `Ctrl+${bind.slice("Ctrl+".length).toUpperCase()}`;
+  if (place === null) return bind.slice(0, -1) + bind.slice(-1).toUpperCase();
   return `${bind.startsWith("Shift+") ? "Shift+" : ""}${nameOf(place, layout)}`;
 }
 
@@ -394,7 +394,7 @@ export class Keymap<Id extends string> implements KeyList {
 
   #at(e: Pick<KeyboardEvent, "code" | "key" | "shiftKey" | "ctrlKey" | "metaKey" | "altKey">) {
     if (e.altKey) return undefined;
-    if (e.ctrlKey || e.metaKey) return e.shiftKey ? undefined : this.#for.get(`Ctrl+${e.key.toLowerCase()}`);
+    if (e.ctrlKey || e.metaKey) return this.#for.get(`Ctrl+${e.shiftKey ? "Shift+" : ""}${e.key.toLowerCase()}`);
     const at = placeOf(e);
     return (e.shiftKey ? this.#for.get(`Shift+${at}`) : undefined) ?? this.#for.get(at);
   }

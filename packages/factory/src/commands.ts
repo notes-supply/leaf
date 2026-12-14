@@ -79,7 +79,7 @@ import {
   writeHandOver,
   writeItem,
 } from "./fields.ts";
-import { isId, undo } from "./history.ts";
+import { isId, reverse } from "./history.ts";
 import { type Hop, isHopReach } from "./kinds/hop.ts";
 import { RULES } from "./kinds/list.ts";
 import { isPlotId, plotNamed, XY_MOST } from "./land.ts";
@@ -238,6 +238,7 @@ interface Carries
    * wire `id` is each command's own, so the entry has a name of its own.
    */
   undo: { readonly entry: string };
+  redo: { readonly entry: string };
 }
 // The retired island rules still describe their acts, but neither is a command the game can send or play.
 type Name = Exclude<keyof Carries, keyof SkyCarries>;
@@ -270,6 +271,19 @@ export interface Spec<D extends keyof Carries> {
 }
 
 const needs = (lock: Lock) => (): Lock | null => lock;
+
+/** Both buttons name the exact entry shown. The inverse takes this press's own id. */
+function historyCommand<D extends "undo" | "redo">(direction: D): Spec<D> {
+  return {
+    refused: `cannot_${direction}`,
+    read: (v) => (isId(v.entry) ? { do: direction, entry: v.entry } : null),
+    write: (a) => ({ entry: a.entry }),
+    act: (y, a, coins, no, id) => {
+      const did = reverse(y, direction, a.entry, coins, id);
+      return did.ok ? done(priced(y, -did.coins, REASON[direction], REASON[direction])) : no(did.why);
+    },
+  };
+}
 
 /** The highest site or town a command may name: as many as the plan's ids can be. */
 const SITE_MOST = 0xffffffff;
@@ -759,16 +773,8 @@ export const COMMANDS: { readonly [D in Name]: Spec<D> } = {
       return done(payIn(y));
     },
   },
-  undo: {
-    refused: "cannot_undo",
-    read: (v) => (isId(v.entry) ? { do: "undo", entry: v.entry } : null),
-    write: (a) => ({ entry: a.entry }),
-    act: (y, a, coins, no) => {
-      const did = undo(y, a.entry, coins);
-      // What the command cost comes back free, as given back; what it gave back is taken, as a price is.
-      return did.ok ? done(priced(y, -did.coins, REASON.undo, REASON.undo)) : no(did.why);
-    },
-  },
+  undo: historyCommand("undo"),
+  redo: historyCommand("redo"),
 };
 
 /** The code each command is refused with, but for wanting an unlock, by name: every command but those never refused. */

@@ -48,6 +48,19 @@
   flex: 1;
   font: var(--f-name);
 }
+@media (min-width: 1001px) {
+  .ws-title {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    row-gap: 0;
+  }
+  .ws-title canvas {
+    grid-row: span 2;
+  }
+  .ws-title .ws-size {
+    font: var(--f-small);
+  }
+}
 .ws-title b {
   overflow: hidden;
   white-space: nowrap;
@@ -63,6 +76,11 @@
   color: var(--k-dim);
   font: var(--f-ui);
   white-space: nowrap;
+}
+/* Leave can ask "Discard?" without shifting the two history buttons. */
+.ws-head > .k-btn:first-of-type {
+  width: calc(67 * var(--u));
+  flex: none;
 }
 .ws-head > .k-btn:last-child {
   min-width: 10ch;
@@ -126,11 +144,11 @@
 .ws-options {
   flex-wrap: wrap;
 }
-.ws-brief,
 .ws-run:empty,
 .ws-options:empty,
 .ws-count:empty,
 .ws-saved .ws-price,
+.ws-saved .history-keys,
 .ws-saved .ws-context,
 .ws-saved .ws-dock,
 .ws-more[hidden] {
@@ -253,11 +271,15 @@
 @media (max-width: 1000px) {
   .ws-head {
     display: grid;
-    grid-template-columns: auto minmax(0, 1fr) auto auto;
-    grid-template-areas: "leave title title save" "read read price zoom";
+    grid-template-columns: auto auto minmax(0, 1fr) auto auto;
+    grid-template-areas: "leave history title title save" "read read read price zoom";
     gap: var(--k-row-gap);
   }
-  .ws-head > .k-btn:first-child {
+  .ws-head > .history-keys {
+    grid-area: history;
+    justify-self: start;
+  }
+  .ws-head > .k-btn:first-of-type {
     grid-area: leave;
   }
   .ws-head > .k-btn:last-child {
@@ -303,17 +325,22 @@
   }
   .ws-dock {
     display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-columns: repeat(12, minmax(0, 1fr));
     width: min(100%, 480px);
     padding: var(--k-label-gap);
   }
   .ws-tools {
     display: contents;
   }
+  /* Four tools on the first shelf. Output, Remove and More share the second. */
   .ws-dock .k-btn {
+    grid-column: span 4;
     height: 58px;
     padding-inline: 0;
     line-height: 1;
+  }
+  .ws-tools .k-btn:nth-child(-n + 4) {
+    grid-column: span 3;
   }
   .ws-dock .k-btn[aria-pressed="true"]::after,
   .ws-size {
@@ -337,12 +364,9 @@
   }
 }
 @media (max-width: 520px) {
-  .ws-name,
+  .ws-title,
   .ws-run {
     display: none;
-  }
-  .ws-brief {
-    display: block;
   }
   .ws-count {
     flex-wrap: wrap;
@@ -362,7 +386,15 @@
     display: none;
   }
   .ws-head {
-    grid-template-areas: "leave title title save" "read read read zoom";
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    grid-template-areas: "leave history save" "read read zoom";
+    gap: var(--k-label-gap);
+  }
+  .ws-head > .k-btn:first-of-type {
+    width: calc(43 * var(--u));
+  }
+  .ws-head > .k-btn.ws-discard {
+    font: var(--f-small);
   }
   .ws-head .k-btn {
     padding-inline: var(--k-label-gap);

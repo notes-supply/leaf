@@ -20,7 +20,8 @@ import { type Mark, S } from "./state.ts";
  * What the yard lights as Select lights the area marked (`scene.ts`): that area; else, while the
  * pinned card's Clear this line asks to be pressed again, its line (`belt-line.ts`).
  */
-export const marking = {
+export const marking: { readonly mark: Mark | null; history: readonly number[] } = {
+  history: [],
   get mark(): Mark | null {
     return S.mark ?? lineLit();
   },
@@ -40,10 +41,15 @@ export function markedTiles(): number[] {
   return i < 0 ? [] : far >= 0 ? [i, far] : piecesTiles(S.world, i);
 }
 
+/** Pointing at history uses the yard's existing brackets, including on bare tiles. */
+export function pointHistory(tiles: readonly number[]): void {
+  marking.history = tiles;
+}
+
 /** With an empty hand the pointer marks the tile under it and the other end of the same piece. */
-export function hoverTiles(w: Yard): number[] {
+export function hoverTiles(w: Yard): readonly number[] {
   const t = S.hover;
-  if (!t || S.tool !== null) return [];
+  if (!t || S.tool !== null) return marking.history;
   const i = at(w, t.x, t.y);
   if (i < 0 || w.kind[i] === NONE) return [];
   const far = partnerOf(w, i);

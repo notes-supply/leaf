@@ -166,8 +166,8 @@ export function act(y: Yard, a: Act, coins: number, id = ""): Did {
  */
 export function play(y: Yard, c: Command, purse = Infinity): Done<Yard, News> | Turned {
   stepTo(y, c.tick);
-  // An Undo is done in the yard its entry was made in; anything else in the yard it names.
-  const at = yardAt(y, c.do === "undo" ? y.history.at(-1)?.site : c.site);
+  // Both directions follow the entry to its own yard, even after the player changes sites.
+  const at = yardAt(y, c.do === "undo" ? y.history.at(-1)?.site : c.do === "redo" ? y.redo.at(-1)?.site : c.site);
   if (at === null) return { refused: COMMANDS[c.do].refused ?? LOCKED, why: "There is no such yard" };
   const did = act(at, c, purse + Math.floor(y.till / MILLI), c.id ?? "");
   if ("refused" in did) return did;

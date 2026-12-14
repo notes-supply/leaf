@@ -105,11 +105,14 @@ export const stageOrders = (asker: PlayerId, ops: readonly unknown[] = []) =>
         const spread = F.routeOf({ ...r, since });
         spread.carts = CARTS;
         if (cart && c.playerId === asker && n === 0) {
-          // A real cart, two seconds from the square. Leaf settles it as the yard runs.
+          // The post visit reads the receipt before the kite game. Make the first tick
+          // due when Leaf opens the yard, so a fast sign-in cannot miss the delivery
+          // and leave it waiting for the next save. The cart still earns its pay in play.
           const name = Object.keys(shares).find((key) => Number(shares[key]) >= 20);
           const item = name === undefined ? null : F.itemNamed(name);
           if (item === null) throw new Error("No order for 20 goods");
-          const load = F.routeOf({ ...r, since: y.tick, phase: Math.max(0, F.oneWay(r.length) - 20) });
+          y.at -= F.TICK_MS;
+          const load = F.routeOf({ ...r, since: y.tick, phase: F.oneWay(r.length) - 1 });
           load.carts = CARTS;
           for (let s = 0; s < 20; s++) F.push(load, 1, item);
           onArrival += 20;

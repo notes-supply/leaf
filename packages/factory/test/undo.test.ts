@@ -97,6 +97,9 @@ function play(y: F.Yard, c: Rec, purse = Infinity): ReturnType<typeof F.play> {
 const undo = (y: F.Yard, purse = Infinity): ReturnType<typeof F.play> =>
   play(y, { do: "undo", entry: y.history.at(-1)?.id ?? "" }, purse);
 
+const redo = (y: F.Yard, purse = Infinity): ReturnType<typeof F.play> =>
+  play(y, { do: "redo", entry: y.redo.at(-1)?.id ?? "" }, purse);
+
 /** What the Coins of a command come to with as many as it may take: what a purse must hold for it. */
 function priceOf(y: F.Yard, c: Rec, spare: F.Yard | null = null): { price: number; spare: F.Yard | null } {
   const copy = spare ?? F.decode(F.encode(y), y.land);
@@ -266,6 +269,7 @@ function undoneAll(
       spare = null;
     }
   }
+  const last = settings(y);
   let short = 0;
   const kinds = new Set<string>();
   for (const was of done.toReversed()) {
@@ -293,6 +297,15 @@ function undoneAll(
     kinds.add(was.kind);
   }
   expect([y.history.length, settings(y)]).toEqual([0, first]);
+  // Play the entire branch forward on another device. No tick's work is replayed.
+  const next = readsBack(y);
+  for (const [i, change] of done.entries()) {
+    const did = redo(next);
+    expect(did).not.toHaveProperty("refused");
+    expect(coinsOf(did)).toBe(change.coins);
+    expect(settings(next)).toBe(done[i + 1]?.stood ?? last);
+  }
+  expect(next.redo).toHaveLength(0);
   return { kinds, short, undone: done.length };
 }
 
@@ -507,13 +520,42 @@ function linesIn(y: F.Yard, n: number): number[] {
 const xyOf = (y: F.Yard, i: number): Rec => ({ x: i % y.land.w, y: Math.floor(i / y.land.w) });
 
 describe("what Undo puts back", () => {
+  test("Redo charges the original price once. A refused press keeps both stacks, a new edit closes the branch", () => {
+    const yard = F.create({ seed: 1 });
+    must(yard, { do: "build", kind: "mill", ...near(-3, -3), dir: 0, id: "free" });
+    const cost = -coinsOf(play(yard, { do: "build", kind: "mill", ...near(0, -6), dir: 0, id: "paid" }));
+    expect(cost).toBeGreaterThan(0);
+    const old = JSON.parse(F.encode(yard));
+    expect(old.redo).toBeUndefined();
+    const y = F.decode(JSON.stringify(old), yard.land);
+    if (!y) throw new Error("could not load the yard");
+    const undone = play(y, { do: "undo", entry: "paid", id: "back" });
+    expect(coinsOf(undone)).toBe(cost);
+    const saved = F.encode(y);
+    expect(JSON.parse(saved).v).toBe(F.REDO);
+    const next = readsBack(y);
+    expect(redo(next, cost - 1)).toMatchObject({ refused: "cannot_redo" });
+    expect(play(next, { do: "redo", entry: "paid" })).toMatchObject({ refused: "cannot_redo" });
+    expect(F.encode(next)).toBe(saved);
+    const command = { do: "redo", entry: "back", id: "forward" };
+    expect(coinsOf(play(next, command, cost))).toBe(-cost);
+    expect(play(next, command)).toMatchObject({ refused: "cannot_redo" });
+    expect(play(next, { do: "undo", entry: "paid" })).toMatchObject({ refused: "cannot_undo" });
+    must(next, { do: "undo", entry: "forward", id: "other-back" });
+    expect(play(next, command)).toMatchObject({ refused: "cannot_redo" });
+    must(next, { do: "build", kind: "belt", ...near(0, -6), dir: 0, id: "new" });
+    expect(redo(next)).toMatchObject({ refused: "cannot_redo" });
+    expect(JSON.parse(F.encode(next)).redo).toBeUndefined();
+  });
+
   test("is read from the entry before it is done: a piece built is taken away, a piece taken away stands again", () => {
     const y = laid();
     must(y, { do: "remove", ...near(5, -4) });
-    expect(F.undoneOf(y)).toEqual({ gone: [], back: [F.CRATE] });
+    expect(F.undoneOf(y)).toMatchObject({ gone: [], back: [F.CRATE] });
     undo(y);
+    expect(F.undoneOf(y, "redo")).toMatchObject({ gone: [F.CRATE], back: [], tiles: [F.at(y, ...xy(5, -4))] });
     must(y, { do: "build", kind: "crate", ...near(5, 4), dir: 0 });
-    expect(F.undoneOf(y)).toEqual({ gone: [F.CRATE], back: [] });
+    expect(F.undoneOf(y)).toMatchObject({ gone: [F.CRATE], back: [] });
   });
 
   test("a piece taken away comes back as new, holding nothing; pieces moved go back with what they hold now", () => {
@@ -535,6 +577,9 @@ describe("what Undo puts back", () => {
     F.take(y.holders, F.holderOf(y, to), plank, 2);
     expect(undo(y)).not.toHaveProperty("refused");
     expect([y.kind[crate], holds(crate)]).toEqual([F.CRATE, 4]);
+    F.take(y.holders, F.holderOf(y, crate), plank, 1);
+    expect(redo(y)).not.toHaveProperty("refused");
+    expect([y.kind[to], holds(to)]).toEqual([F.CRATE, 3]);
   });
 
   test("a stroke of the brush is one entry, named by its first command: each after it names it, and one Undo puts every line back", () => {
@@ -553,6 +598,10 @@ describe("what Undo puts back", () => {
     undo(y);
     undo(y);
     expect(lines.map((i) => y.tint[i])).toEqual(tints);
+    expect(redo(y)).not.toHaveProperty("refused");
+    expect(lines.map((i) => y.tint[i])).toEqual([4, 4, 4]);
+    expect(redo(y)).not.toHaveProperty("refused");
+    expect(lines.map((i) => y.tint[i])).toEqual([5, 4, 4]);
   });
 
   test("a command with no Undo that changes a piece or the Coins forgets them all; one that does not, keeps them", () => {
@@ -562,8 +611,11 @@ describe("what Undo puts back", () => {
     must(y, { do: "tipOut", item: null, ...near(5, -4) });
     must(y, { do: "collect" });
     expect(y.history.length).toBe(1);
+    undo(y);
+    must(y, { do: "collect" });
+    expect(y.redo).toHaveLength(1);
     must(y, { do: "crate", open: false, ...near(5, -4) });
-    expect(y.history).toEqual([]);
+    expect([y.history, y.redo]).toEqual([[], []]);
   });
 
   test("a splitter set down on a belt, undone after it has handed things on, gives back the belt as new: no way of a splitter's", () => {

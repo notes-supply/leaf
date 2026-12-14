@@ -42,12 +42,14 @@ class Digest {
   readonly lines: string[] = [];
   hash: Hash = createHash("sha1");
   /**
-   * Takes in what the yard is now: its check, as kept but for its tiles, its news since the last, and its power. What Undo would
-   * undo is left out: it is no part of how the yard plays, and has tests of its own (`undo.test.ts`).
+   * Takes in what the yard is now: its check, as kept but for its tiles, its news since the last, and its power. The two history
+   * stacks are left out: they do not affect a tick and have tests of their own (`undo.test.ts`).
    */
   add(y: F.Yard): void {
+    // Older versions also name the pieces in Undo when picking a save version.
+    const playing = y.redo.length ? { ...y, redo: [] } : y;
     this.hash.update(
-      `${F.check({ ...y, history: [] })}\n${placeless(y)}\n${JSON.stringify(F.drain(y))}\n${y.supply / F.HALF_POWER}\n`,
+      `${F.check({ ...playing, history: [] })}\n${placeless(playing)}\n${JSON.stringify(F.drain(y))}\n${y.supply / F.HALF_POWER}\n`,
     );
   }
   /** Ends a line. */

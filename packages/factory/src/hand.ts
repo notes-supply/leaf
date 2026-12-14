@@ -68,6 +68,7 @@ export function handOf(y: Yard): string {
     // The designs kept, by number: none is changed in place (`designs.ts`).
     y.designs.map((d) => d.id),
     y.history.map((e) => [e.id, e.site]),
+    ...(y.redo.length ? [y.redo.map((e) => [e.id, e.site])] : []),
     y.boardBack,
     [...y.launches.levels],
     ...(y.projects ? [Object.keys(y.projects.stages)] : []),

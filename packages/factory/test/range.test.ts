@@ -87,7 +87,7 @@ function spent(y: F.Yard, c: Record<string, unknown>): number | string {
 }
 
 /** The yard as the check has it, but for what Undo would undo. */
-const sum = (y: F.Yard): number => F.check({ ...y, history: [] });
+const sum = (y: F.Yard): number => F.check({ ...y, history: [], redo: [] });
 
 /** Some pieces of graded kinds, each at grade 1: a belt, a splitter, a mill, a tunnel under 2 tiles and, from tier 5, one under 12. */
 function laid(y: F.Yard): { kind: string; x: number; y: number }[] {

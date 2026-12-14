@@ -121,6 +121,20 @@ const recipe: Scene = {
 };
 
 // Add a card here. Its page is built once on each side and stays open across all widths.
+const beltInHand: Scene = {
+  page: "tour",
+  stage: "bench",
+  open: () => `
+      works.close();
+      const {x,y} = works.where("bench")[0];
+      works.zoom(8);
+      works.zoom(-3);
+      works.look(x-1,y);
+      works.pick("belt",0);
+    `,
+  visible: canvas,
+};
+
 const scenes: Record<string, Scene> = {
   keel: project,
   relay: project,
@@ -160,19 +174,8 @@ const scenes: Record<string, Scene> = {
     `,
     visible: canvas,
   },
-  "belt-turn": {
-    page: "tour",
-    stage: "bench",
-    open: () => `
-      works.close();
-      const {x,y} = works.where("bench")[0];
-      works.zoom(8);
-      works.zoom(-3);
-      works.look(x-1,y);
-      works.pick("belt",0);
-    `,
-    visible: canvas,
-  },
+  "belt-turn": beltInHand,
+  history: beltInHand,
   depot: { page: "tour", stage: "depot", open: openDepot, visible: canvas },
   "depot-card": { page: "tour", stage: "depot", open: openDepot, visible: canvas },
   headquarters: {
@@ -213,7 +216,7 @@ const scenes: Record<string, Scene> = {
   },
   interior: {
     page: "factory",
-    open: (phone) => `document.querySelector(".workshop .ws-head button")?.click();
+    open: (phone) => `document.querySelector(".workshop .ws-head > button")?.click();
       factory.card("coils",${phone});
       [...document.querySelectorAll(".k-info.pinned button")].find(b => b.innerText.trim()==="Step inside")?.click();`,
     visible: ".workshop, .k-info.pinned",
@@ -401,7 +404,40 @@ function blockedBench(): F.Yard {
 
 const benchTile = (dx: number) => `(() => {const {x,y}=works.where("bench")[0];return works.page(x+${dx},y)})()`;
 
-function turnBench(): Step[] {
+const hasHistory = name === "history" && (await Bun.file(join(tree, "apps/works/src/ui/history.ts")).exists());
+const historyButton = (way: string) => `document.querySelector('button[aria-label="${way}: Belt"]:enabled')`;
+const historyAt = (way: string) =>
+  `(() => {const r=${historyButton(way)}.getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2}})()`;
+const looking = (way: string) =>
+  until(`${historyButton(way)}?.classList.contains("looking")`, `${way} did not preview the belt`);
+
+/** Finish the phone's preview, then bring the belt back before resizing the same yard. */
+function putBeltBack(): Step[] {
+  return [
+    ["tapAt", historyAt("Undo")],
+    until(historyButton("Redo"), "Undo did not take up the belt"),
+    ["tapAt", historyAt("Redo")],
+    looking("Redo"),
+    ["tapAt", historyAt("Redo")],
+    until(historyButton("Undo"), "Redo did not put the belt back"),
+  ];
+}
+
+function turnBench(first: boolean, phone: boolean): Step[] {
+  if (name === "history") {
+    const steps: Step[] = [];
+    if (first) {
+      steps.push(["tapAt", benchTile(-1)]);
+      if (phone) steps.push(["tapAt", benchTile(-1)]);
+    }
+    steps.push(until(historyButton("Undo"), "Belt missing from Undo"));
+    // At a mouse, point at the control in each build. Only the new buttons can preview on a phone.
+    if (!phone || hasHistory) {
+      steps.push([phone ? "tapAt" : "hoverAt", historyAt("Undo")]);
+      if (hasHistory) steps.push(looking("Undo"));
+    }
+    return [...steps, ["wait", 400]];
+  }
   if (name === "rates") {
     return [
       ["tapAt", benchTile(0)],
@@ -727,6 +763,7 @@ function steps(view: Scene, at: number, focus = ""): Step[] {
     (view.stage === "orders" && !rideToSaltby);
   return widths.flatMap(([w, h, r], i) => [
     (view === recipe ||
+      name === "history" ||
       name === "depot-card" ||
       name === "research" ||
       name === "research-end" ||
@@ -1032,7 +1069,7 @@ function steps(view: Scene, at: number, focus = ""): Step[] {
     // On a phone keep the finger's sheet. A mouse press would leave a
     // hover tip over the controls the picture is meant to show.
     ...(name === "splitter" && w >= 660 ? [...press("Rotate"), ["wait", 400]] : []),
-    ...(view.stage === "bench" ? turnBench() : []),
+    ...(view.stage === "bench" ? turnBench(i === 0, w < 660) : []),
     ...(view.stage === "small" ? [until('works.state().nudge === "bench"', "No Bench lesson")] : []),
     ...(view.stage === "depot" ? depotSteps(i === 0) : []),
     ...(name === "take-home" && i === 0
@@ -1080,6 +1117,7 @@ function steps(view: Scene, at: number, focus = ""): Step[] {
             `(${textFit.toString()})(${name === "research-end" || name === "research-glass"},${linkFit.toString()})`,
           ],
         ]),
+    ...(hasHistory && w < 660 ? putBeltBack() : []),
     ...(name === "fika" || name === "outpost-fika" ? press("Never mind") : []),
   ]);
 }

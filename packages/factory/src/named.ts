@@ -143,9 +143,10 @@ export function keptNames(
       if (p.under) for (const n of p.under) items.add(n);
     }
   for (const b of prints) for (const p of b.pieces ?? []) piece(p);
-  for (const p of historyNamed(raw.history, tiles))
-    if (p === NEWER) newer = true;
-    else piece(p);
+  for (const entries of [raw.history, raw.redo])
+    for (const p of historyNamed(entries, tiles))
+      if (p === NEWER) newer = true;
+      else piece(p);
   items.delete(NONE);
   return { goals, things, items, kinds, plots, span, grade, newer, launches: launchNames(raw.launches) };
 }

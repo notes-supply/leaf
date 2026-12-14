@@ -151,8 +151,16 @@ function mixKept(y: Yard, mix: (v: number) => void): void {
   }
   // Their measures on the way are not mixed in until they land (`designs.ts`), as an order hung counts only from its
   // tick: Leaf has them before the page hears of them (`hear`).
-  mix(y.history.length);
-  for (const { bytes, site } of y.history) {
+  mixEntries(y.history, mix);
+  if (y.redo.length) {
+    mix(-5);
+    mixEntries(y.redo, mix);
+  }
+}
+
+function mixEntries(entries: Yard["history"], mix: (v: number) => void): void {
+  mix(entries.length);
+  for (const { bytes, site } of entries) {
     // An outpost's entry says whose it is first; the home's are as they always were.
     if (site !== null) {
       mix(-4);

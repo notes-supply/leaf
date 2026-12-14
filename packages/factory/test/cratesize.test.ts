@@ -28,7 +28,7 @@ function yard(): { y: F.Yard; i: number } {
   must(y, { do: "build", kind: "crate", x: 4, y: 4, dir: 0 });
   return { y, i: F.at(y, 4, 4) };
 }
-const checkOf = (y: F.Yard): number => F.check({ ...y, history: [] });
+const checkOf = (y: F.Yard): number => F.check({ ...y, history: [], redo: [] });
 const run = (y: F.Yard, ticks: number): void => {
   for (let k = 0; k < ticks; k++) F.step(y);
 };
