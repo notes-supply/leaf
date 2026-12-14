@@ -1,5 +1,6 @@
 import { Deferred, Effect, Latch, type Scope } from "effect";
 
+import { writerWatch } from "../writer-watch.ts";
 import { type Ask, type Job, weighed, whose } from "./lanes.ts";
 import { nextSlice, TEND_WAITS } from "./slices.ts";
 
@@ -31,6 +32,7 @@ export const budget = (nanos: () => bigint, scope: Scope.Scope) =>
           const ran = yield* Effect.exit(Effect.sync(() => ask.work(() => nanos() - began < SLICE_NS)));
           const elapsed = nanos() - began;
           ask.job.simulated += elapsed;
+          writerWatch.spent("tick", elapsed);
           ask.job.request?.slice(elapsed);
           Deferred.doneUnsafe(ask.done, ran);
           yield* Effect.yieldNow;

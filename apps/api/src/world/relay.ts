@@ -28,7 +28,7 @@ import { PlayStore } from "../play/store.ts";
 import { PlayerUuid } from "../wire.ts";
 import { homesSent, laidInWorker } from "../workers/relaying.ts";
 import { WorldClaims } from "./claims.ts";
-import { homesFor, landsOf, preWorld } from "./land.ts";
+import { homePlots, homesFor, landsOf, preWorld } from "./land.ts";
 import { WorldRegions } from "./regions.ts";
 
 /** Pieces of a kind given back as a yard was laid again, by the kind's name. */
@@ -278,6 +278,8 @@ export class Relays extends Context.Service<
           const stored = yield* store.read(player, GAMES.works.id);
           if (Option.isNone(stored)) return null;
           const text = stored.value.state;
+          const home = homePlots(text);
+          if (home && home.read(yield* store.lands([home.land]))?.old === false) return null;
           const bodies = yield* store.lands(F.landsNamed(text));
           const y = F.decode(text, landsOf(text, bodies));
           if (y === null || !preWorld(y)) return null;

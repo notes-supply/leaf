@@ -7,7 +7,7 @@ import { Play, type Playing, Unheld } from "../play/service.ts";
 import { PlayStore } from "../play/store.ts";
 import { homesSent, laidInWorker } from "../workers/relaying.ts";
 import { WorldClaims } from "./claims.ts";
-import { type Box, keptBox, landsOf, placing, settled } from "./land.ts";
+import { type Box, homePlots, keptBox, landsOf, placing } from "./land.ts";
 import { WorldRegions } from "./regions.ts";
 import { gatesAt, lostOf, takeRefusal } from "./relay-gate.ts";
 
@@ -38,10 +38,10 @@ export const homes = Effect.gen(function* () {
     Effect.gen(function* () {
       const stored = yield* store.read(player, GAMES.works.id);
       const text = Option.isSome(stored) ? stored.value.state : "";
-      const ids = F.landsNamed(text);
-      if (ids.length === 0) return { placed: false, settled: false };
-      const y = F.decode(text, landsOf(text, yield* store.lands(ids)));
-      return { placed: true, settled: y !== null && settled(y) };
+      const home = homePlots(text);
+      if (!home) return { placed: F.landsNamed(text).length > 0, settled: false };
+      const plots = home.read(yield* store.lands([home.land]));
+      return { placed: true, settled: plots?.settled ?? false };
     });
   const take = (playing: Playing, site: number, now: number) =>
     Effect.gen(function* () {

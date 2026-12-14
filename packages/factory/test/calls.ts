@@ -57,6 +57,7 @@ function arrowEnd(js: string, from: number): number {
 interface Source {
   /** Each function's body, by name. */
   readonly bodies: Map<string, string>;
+  readonly generators: Set<string>;
   /** The names each function's body declares for itself, its parameters among them, by the function's name. */
   readonly locals: Map<string, ReadonlySet<string>>;
   /** Each name it imports, by the file and name it comes from. */
@@ -180,7 +181,9 @@ function read(file: string, root: URL): Source {
   const js = transpiler.transformSync(readFileSync(new URL(file, root), "utf8"));
   const src = bodiesOf();
   const { bodies, locals } = src;
-  for (const m of js.matchAll(/\bfunction\s+([\w$]+)\s*\(/g)) {
+  const generators = new Set<string>();
+  for (const m of js.matchAll(/\bfunction(?:\s*\*\s*|\s+)([\w$]+)\s*\(/g)) {
+    if (m[0].includes("*")) generators.add(m[1] ?? "");
     const params = (m.index ?? 0) + m[0].length - 1;
     const end = close(js, params);
     const body = js.indexOf("{", end);
@@ -225,7 +228,7 @@ function read(file: string, root: URL): Source {
     const name = named(src, "KIT", key, value);
     if (name) kit.set(key, name);
   }
-  return { bodies, locals, imports, hooks, sets, tables, kit };
+  return { bodies, generators, locals, imports, hooks, sets, tables, kit };
 }
 
 /** Every source file of the package but its content tables, read: its own folder's and the kinds'. */
@@ -316,6 +319,7 @@ export function reached(
     if (body === undefined && imported) return visit(imported[0], imported[1]);
     if (!src || body === undefined || seen.has(key) || excused.has(name)) return;
     seen.add(key);
+    if (src.generators.has(name)) out.push(`${key}: an iterator from a generator`);
     for (const what of makes(body)) out.push(`${key}: ${what}`);
     // Every function it calls, then every one it hands on: but a name it declares for itself.
     const own = src.locals.get(name);

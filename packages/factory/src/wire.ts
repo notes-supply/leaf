@@ -41,6 +41,7 @@ import {
 import { litAt, litOf } from "./power.ts";
 import { fitFlight, hasProjectKey } from "./projects.ts";
 import { lit as litBig, outsOf, OWN, pieceOf, roomRound, sendsThing, takesAt } from "./sizes.ts";
+import { type Steps, together } from "./steps.ts";
 import {
   ACROSS,
   ALL_ITEMS,
@@ -642,7 +643,12 @@ function handSteps(y: Yard, order: TileList, nodeOf: Wire["nodeOf"], segments: n
 
 /** Works out the yard's plumbing from what stands where. */
 export function rewire(y: Yard): Wire {
+  return together(wireSteps(y));
+}
+
+export function* wireSteps(y: Yard): Steps<Wire> {
   const lit = litOf(y);
+  yield;
   const { kind } = y;
   const n = kind.length;
   const work: number[] = [];
@@ -721,7 +727,9 @@ export function rewire(y: Yard): Wire {
     const to = toward(y.land, from, d);
     taken[to] = ((taken[to] ?? 0) & ~(1 << side)) | (16 << side);
   }
-  const { order, ...transport } = compileTransport(y, taken, DELIVERY, taps, atOutlet);
+  yield;
+  const { order, ...transport } = yield* compileTransport(y, taken, DELIVERY, taps, atOutlet);
+  yield;
   const recipes = ALL_KINDS.map((k) => recipesFor(y.open, k));
   const wire: Wire = {
     ...transport,

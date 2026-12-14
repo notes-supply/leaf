@@ -20,12 +20,15 @@ import {
   outpostRule,
   ruleNeeds,
   settledRefusal,
+  settles,
   suggestedHome,
   yardNeeds,
   yardRule,
 } from "@sequoia-leaf/country";
 import { offWorldGround, type WorldGround, worldSiteGround } from "@sequoia-leaf/country/world";
 import * as F from "@sequoia-leaf/factory";
+import { savedHome } from "@sequoia-leaf/factory/codec.ts";
+import { plotsOfRecord } from "@sequoia-leaf/factory/landrecord.ts";
 import type { Site, World } from "@sequoia-leaf/world";
 import { readGrey } from "@sequoia-leaf/world/png";
 
@@ -63,13 +66,29 @@ export type Placing =
   | { readonly refused: Unplaced; readonly why: string };
 
 const GUILD = new Set(F.LAND.plots.map((p) => p.id));
+const oldPlot = (p: { id: string }) => GUILD.has(p.id) && p.id !== F.YARD_PLOT;
 
 /**
  * Whether a yard stands on land of before the world (12-10): the guild land, or a land with guild plots laid on it. Such
  * a yard is laid again round what it built (`relaid`).
  */
-export const preWorld = (y: F.Yard): boolean =>
-  y.land.id === undefined || y.land.plots.some((p) => GUILD.has(p.id) && p.id !== F.YARD_PLOT);
+export const preWorld = (y: F.Yard): boolean => y.land.id === undefined || y.land.plots.some(oldPlot);
+
+// Only the saved home and the immutable land's plot table matter here. A
+// move itself always checks the live yard again in its lane.
+export function homePlots(text: string) {
+  const home = savedHome(text);
+  if (!home) return null;
+  return {
+    land: home.land,
+    read(bodies: Bodies) {
+      const body = bodies.get(home.land);
+      const plots = body && plotsOfRecord(body);
+      if (!plots) return null;
+      return { old: plots.some(oldPlot), settled: plots.some((p) => home.plots.has(p.id) && settles(p)) };
+    },
+  };
+}
 
 /** The land records a yard's text names, read from their bodies; those without a body are left out (the yard then does not read). */
 export function landsOf(text: string, bodies: Bodies): F.Lands {

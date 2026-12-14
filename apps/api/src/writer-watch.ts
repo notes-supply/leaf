@@ -8,6 +8,8 @@ import type { Clock } from "effect";
 // a free event loop is not a long turn on the writer.
 const EVERY_MS = 2;
 const EVERY_NS = BigInt(EVERY_MS) * 1_000_000n;
+type Part = "load" | "save" | "view" | "wiring" | "map" | "tick" | "codec" | "settle";
+type Spent = Partial<Record<Part, bigint>>;
 export class WriterWatch {
   private readonly open = new Set<WriterWindow>();
   private pulse: ReturnType<typeof setInterval> | undefined;
@@ -15,6 +17,12 @@ export class WriterWatch {
   private readonly beat = () => {
     for (const window of this.open) window.sample();
   };
+
+  // Record only synchronous work. Another yard's read can hold up this
+  // request, so these spans belong to the timer, not to the current lane.
+  spent(part: Part, ns: bigint) {
+    for (const window of this.open) window.spent(part, ns);
+  }
 
   start(window: WriterWindow) {
     this.open.add(window);
@@ -34,6 +42,8 @@ export class WriterWatch {
 
 export class WriterWindow {
   private longest = 0n;
+  private nowSpent: Spent | undefined;
+  private atLongest: Spent | undefined;
   private at: bigint;
   private readonly clock: Clock.Clock;
 
@@ -42,14 +52,31 @@ export class WriterWindow {
     this.at = began;
   }
 
+  spent(part: Part, ns: bigint) {
+    const work: Spent = (this.nowSpent ??= {});
+    work[part] = (work[part] ?? 0n) + ns;
+  }
+
   sample() {
     const now = this.clock.monotonicTimeNanosUnsafe();
     const late = now - this.at - EVERY_NS;
-    if (late > this.longest) this.longest = late;
+    if (late > this.longest) {
+      this.longest = late;
+      this.atLongest = this.nowSpent;
+    }
+    this.nowSpent = undefined;
     this.at = now;
+  }
+
+  // The timer includes time outside Play. Leave the remainder unassigned.
+  get partsMs() {
+    if (!this.atLongest) return undefined;
+    return Object.fromEntries(Object.entries(this.atLongest).map(([part, ns]) => [part, Math.round(Number(ns) / 1e6)]));
   }
 
   get delayMs() {
     return Math.round(Number(this.longest) / 1e6);
   }
 }
+
+export const writerWatch = new WriterWatch();
