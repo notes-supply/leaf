@@ -3,7 +3,9 @@ import { HttpBody, HttpRouter, HttpServerRequest, type HttpServerResponse } from
 
 import { MemoryWatch } from "../memory.ts";
 import { httpDuration, httpRequests } from "../metrics.ts";
+import { PlayTimes, RequestPlay } from "../play/timing.ts";
 import type { OutpostTime } from "../workers/relaying.ts";
+import { WriterWatch, WriterWindow } from "./writer.ts";
 
 export interface RequestNote {
   land?: OutpostTime;
@@ -13,6 +15,7 @@ export const RequestNote = Context.Reference<RequestNote | null>("leaf/RequestNo
 
 const METHODS: ReadonlySet<string> = new Set(["GET", "HEAD", "POST", "PUT", "DELETE", "PATCH", "OPTIONS"]);
 const SLOW_MS = 1000;
+const writerWatch = new WriterWatch();
 
 export const since = (began: bigint) =>
   Clock.clockWith((clock) => Effect.sync(() => Number(clock.monotonicTimeNanosUnsafe() - began) / 1e9));
@@ -38,12 +41,21 @@ const codeOf = ({ body }: HttpServerResponse.HttpServerResponse): string | null 
 // The lines say the method, route, status, error code and time, never a body, a cookie or a header.
 export const Observed = HttpRouter.middleware((httpEffect) =>
   Effect.gen(function* () {
-    const began = yield* Clock.clockWith((clock) => clock.monotonicTimeNanos);
+    const clock = yield* Clock.Clock;
+    const began = clock.monotonicTimeNanosUnsafe();
     const { method } = yield* HttpServerRequest.HttpServerRequest;
     const { route: matched } = yield* HttpRouter.RouteContext;
     const route = matched.path === "/*" ? "unmatched" : matched.path;
     const note: RequestNote = { defect: Option.none() };
-    const exit = yield* Effect.exit(Effect.provideService(httpEffect, RequestNote, note));
+    const play = new PlayTimes();
+    const writer = new WriterWindow(clock, began);
+    const exit = yield* Effect.exit(
+      Effect.acquireUseRelease(
+        Effect.sync(() => writerWatch.start(writer)),
+        () => httpEffect.pipe(Effect.provideService(RequestNote, note), Effect.provideService(RequestPlay, play)),
+        () => Effect.sync(() => writerWatch.stop(writer)),
+      ),
+    );
     if (Exit.isFailure(exit) && Cause.hasInterruptsOnly(exit.cause)) return yield* exit;
     const status = Exit.isSuccess(exit) ? exit.value.status : 500;
     const body = Exit.isSuccess(exit) ? exit.value.body : null;
@@ -53,7 +65,10 @@ export const Observed = HttpRouter.middleware((httpEffect) =>
         : body && "contentLength" in body
           ? (body.contentLength ?? null)
           : null;
-    const seconds = yield* since(began);
+    const ended = clock.monotonicTimeNanosUnsafe();
+    const seconds = Number(ended - began) / 1e9;
+    const slow = seconds * 1000 > SLOW_MS;
+    const work = slow ? play.report(ended) : undefined;
     yield* countRequest(method, route, status, seconds, bytes);
     const said = { method, route, status, ms: Math.round(seconds * 1000) };
     if (status >= 500) {
@@ -64,8 +79,11 @@ export const Observed = HttpRouter.middleware((httpEffect) =>
       yield* (status === 500 ? Effect.logError("http_error", why) : Effect.logWarning("http_error", why)).pipe(
         Effect.annotateLogs({ ...said, code }),
       );
-    } else if (seconds * 1000 > SLOW_MS) {
-      yield* Effect.logWarning("http_slow").pipe(Effect.annotateLogs({ ...said, ...note.land }));
+    } else if (slow) {
+      // Synchronous codec calls and local slices have exact timings, even
+      // when the pulse only caught part of the interval. Worker time is separate.
+      const writerMaxMs = Math.max(writer.delayMs, work?.codecMaxMs ?? 0, work?.sliceMaxMs ?? 0);
+      yield* Effect.logWarning("http_slow").pipe(Effect.annotateLogs({ ...said, writerMaxMs, ...work, ...note.land }));
     }
     return yield* exit;
   }),

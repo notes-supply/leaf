@@ -150,17 +150,57 @@ describe("requests", () => {
     expect(sample(await leaf.metrics(), "http_requests_total", { route: "/v1/me", status: "500" })).toBe(1);
   });
 
+  it("keeps the largest writer pause within each overlapping request, up to the reply", async () => {
+    let now = 0n;
+    const pending = Promise.withResolvers<void>();
+    const finish = Promise.withResolvers<void>();
+    const fetcher: Fetcher = async () => {
+      if (now === 0n) {
+        now += 1_600_000_000n;
+        pending.resolve();
+        await finish.promise;
+      } else {
+        now += 1_100_000_000n;
+      }
+      return Response.json(sessionOf(alice, "Alice", "CAPTAIN"));
+    };
+    logged = [];
+    const leaf = testLeaf({ now: T0, monotonic: () => now }, fetcher, {}, { logged });
+    const app = leaf.app();
+    started = { leaf, app };
+    const first = app.request("/v1/me", asAlice("GET"));
+    await pending.promise;
+    // Let the writer yield before the second request. That request answers in one turn.
+    await Bun.sleep(10);
+    const second = await app.request("/v1/me", asAlice("GET", undefined, { Cookie: "seq_session=second" }));
+    finish.resolve();
+    expect([(await first).status, second.status]).toEqual([200, 200]);
+    const slow = lines("http_slow").map((line) => line.annotations);
+    expect(slow).toHaveLength(2);
+    expect(slow[0]).toMatchObject({ ms: 1100, writerMaxMs: 1098 });
+    expect(slow[1]).toMatchObject({ ms: 2700, writerMaxMs: 1598 });
+  });
+
   it("slower than a second are logged as slow", async () => {
     const { app } = start(1100);
 
     expect((await app.request("/v1/game/me", asAlice("GET"))).status).toBe(200);
 
-    expect(lines("http_slow")).toEqual([
+    const slow = lines("http_slow");
+    expect(slow).toEqual([
       expect.objectContaining({
         level: "WARN",
-        annotations: { method: "GET", route: "/v1/game/me", status: 200, ms: expect.any(Number) },
+        annotations: {
+          method: "GET",
+          route: "/v1/game/me",
+          status: 200,
+          ms: expect.any(Number),
+          writerMaxMs: expect.any(Number),
+        },
       }),
     ]);
+    // Waiting a second for a backend with a free writer is not a second-long pause.
+    expect(Number(slow[0]?.annotations.writerMaxMs)).toBeLessThan(1000);
   });
 });
 
@@ -203,6 +243,35 @@ describe("Live", () => {
 });
 
 describe("the play service", () => {
+  it("reports a slow open's longest codec call separately from its total and its catch-up", async () => {
+    let now = 0n;
+    const fake = fakeBackend({ "alice-token": () => Response.json(sessionOf(alice, "Alice", "CAPTAIN")) });
+    logged = [];
+    // Make each synchronous codec operation take 110 ms on the hand clock.
+    let step = 110_000_000n;
+    const leaf = testLeaf({ now: T0, monotonic: () => (now += step) }, fake.fetcher, {}, { logged });
+    const app = leaf.app();
+    started = { leaf, app };
+    expect((await app.request("/v1/game/play/works", asAlice("GET"))).status).toBe(200);
+    const first = lines("http_slow")[0]?.annotations;
+    const jobs = await leaf.metrics();
+    const spent = (phase: string) =>
+      Math.round(1000 * (sample(jobs, "leaf_play_job_seconds_sum", { game: "works", kind: "open", phase }) ?? -1));
+    expect(spent("codec")).toBeGreaterThan(110);
+    expect(first).toMatchObject({
+      codecMaxMs: 110,
+      codecMs: spent("codec"),
+      catchupMs: spent("simulation"),
+      workerMs: 0,
+    });
+    expect(Number(first?.writerMaxMs)).toBeGreaterThanOrEqual(110);
+    // The next open reuses the copy. Give even a short read a slow line.
+    step = 1_100_000_000n;
+    expect((await app.request("/v1/game/play/works", asAlice("GET"))).status).toBe(200);
+    const second = lines("http_slow")[1]?.annotations;
+    expect(second).toMatchObject({ codecMs: 0, codecMaxMs: 0 });
+  });
+
   it("counts a Works command by what became of it, and where its job's time went", async () => {
     const { leaf, app } = start();
     const opened = await app.request("/v1/game/play/works", asAlice("GET"));

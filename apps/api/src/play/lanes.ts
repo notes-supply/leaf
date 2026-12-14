@@ -6,6 +6,7 @@ import { catchupFailed } from "./catchup.ts";
 import { GAMES, type Held, type Played } from "./games.ts";
 import type { Asked } from "./slices.ts";
 import type { Stored } from "./store.ts";
+import type { PlayTimes } from "./timing.ts";
 
 export interface Copy {
   rev: number | null;
@@ -40,6 +41,7 @@ export interface Job {
   readonly seq: number;
   readonly at: number;
   readonly arrived: bigint;
+  readonly request: PlayTimes | null;
   waited: bigint;
   simulated: bigint;
   /** How far behind the job's moment the state it ran was, in ms of the state's time: what keeping it live keeps small. */
@@ -118,7 +120,9 @@ export const jobTimes = (nanos: () => bigint) => ({
     try {
       return make();
     } finally {
-      job.coded += nanos() - began;
+      const elapsed = nanos() - began;
+      job.coded += elapsed;
+      job.request?.coded(elapsed);
     }
   },
 });
