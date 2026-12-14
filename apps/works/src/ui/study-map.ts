@@ -10,8 +10,9 @@ import { type Branch, routeTo } from "./branches.ts";
 import { goalPicture } from "./goal.ts";
 import { gives } from "./standing.ts";
 
-const NAMES = { width: 112, height: 46, gap: 22, step: 54, margin: 8 };
-const SMALL = { width: 40, height: 39, gap: 12, step: 45, margin: 4 };
+// Leave three lines for the name and a separate row for the status or picture.
+const NAMES = { width: 112, height: 58, gap: 22, step: 66, margin: 8 };
+const SMALL = { width: 40, height: 46, gap: 12, step: 52, margin: 4 };
 const size = (n: number): string => `calc(var(--u) * ${n})`;
 const SVG = "http://www.w3.org/2000/svg";
 

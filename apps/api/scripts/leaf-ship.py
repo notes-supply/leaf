@@ -65,7 +65,7 @@ def read(number, *, reviews=True):
                     name conclusion
                     steps(first:4) @include(if:$reviews) {nodes {name}}
                   }
-                  ... on StatusContext { context state }
+                  ... on StatusContext { context state targetUrl @include(if:$reviews) }
                 }}
               }}}}
               reviewThreads(first:100) @include(if:$reviews) {
@@ -228,11 +228,42 @@ def proposed(data, main):
         return merge
 
 
-def tested(data, merge):
+def dispatched(run_id, head, stamp) -> bool | None:
+    """Verify the linked CI attempt. Its status can arrive before the job finishes."""
+    workflow = api(f"actions/runs/{run_id}")
+    if (workflow["head_sha"] != head or workflow["event"] != "workflow_dispatch"
+            or workflow["path"] != ".github/workflows/ci.yml"):
+        return False
+    if workflow["status"] != "completed":
+        return None  # Don't cancel the run by dispatching another copy.
+    if workflow["conclusion"] != "success":
+        return False
+    attempt = workflow["run_attempt"]
+    page = 1
+    while True:
+        jobs = api(f"actions/runs/{run_id}/attempts/{attempt}/jobs?per_page=100&page={page}")
+        for job in jobs["jobs"]:
+            if job["name"] == "ci" and job["head_sha"] == head and job["conclusion"] == "success":
+                return any(s["name"] == stamp and s["conclusion"] == "success" for s in job["steps"])
+        if page * 100 >= jobs["total_count"]:
+            return False
+        page += 1
+
+
+def tested(data, merge) -> bool | None:
     jobs = data["commits"]["nodes"][0]["commit"]["statusCheckRollup"]["contexts"]["nodes"]
     stamp = "Check all jobs including journeys on " + merge["tree"]["oid"]
-    return any(step["name"] == stamp for j in jobs if j.get("name") == "ci" and j["conclusion"] == "SUCCESS"
-               for step in j["steps"]["nodes"])
+    if any(step["name"] == stamp for j in jobs if j.get("name") == "ci" and j["conclusion"] == "SUCCESS"
+           for step in j["steps"]["nodes"]):
+        return True
+    # A dispatch is absent from the PR's CheckRuns. Only follow the run the
+    # green ci status names, and never take the status itself as proof.
+    for j in jobs:
+        if j.get("context") == "ci" and j["state"] == "SUCCESS":
+            target = re.fullmatch(rf"https://github\.com/{REPO}/actions/runs/([0-9]+)", j.get("targetUrl") or "")
+            if target:
+                return dispatched(target[1], data["headRefOid"], stamp)
+    return False
 
 
 def live_main():
@@ -262,7 +293,10 @@ def attempt(number, expected, base, waited, requested, deadline):
     if base and (main != base or data["baseRefOid"] != base):
         sys.exit(f"Main moved since the rollback gate. Review ./leaf read {number} before shipping.")
     merge = proposed(data, main)
-    if not merge or not tested(data, merge):
+    proof = tested(data, merge) if merge else False
+    if proof is None:
+        return "the dispatched ci job to finish", expected
+    if not proof:
         # GitHub sometimes keeps proposing an old base even for a clean PR.
         # A fresh head starts normal PR checks and invalidates every old green.
         reason = f"CI on the merge with main {main[:9]}"

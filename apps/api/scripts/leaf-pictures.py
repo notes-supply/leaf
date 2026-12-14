@@ -1,6 +1,7 @@
 """Take native before and after pictures with the Works review tools."""
 import argparse
 import hashlib
+import json
 import os
 from pathlib import Path
 import runpy
@@ -95,6 +96,12 @@ def shoot(sha, view, engines, widths, dest):
                 temp = Path(staging) / path.name
                 shutil.copyfile(path, temp)
                 os.replace(temp, target)
+        for engine in engines:
+            results = (Path(tmp) / engine / "results.ndjson").read_text().splitlines()
+            measured = [json.loads(line) for line in results if line.startswith('{"textFit":')]
+            if [r["textFit"] for r in measured] != widths:
+                raise RuntimeError(f"Missing {engine} text measurements")
+            (dest / engine / "text-fit.json").write_text(json.dumps(measured, indent=2))
     print(f"{sha[:10]} captured in {time.monotonic()-started:.1f}s", flush=True)
 
 
@@ -142,6 +149,19 @@ def sheets(view, engines, widths, sides, private=None):
         print("PRIVATE. Inspect at 100% on this machine. Never publish. Remove when done.")
         return
     print("Inspect at 100% before sharing. Only synthetic pictures belong in a secret gist.")
+    for label, (sha, directory) in zip(("Before", "After"), sides, strict=True):
+        issues = 0
+        for engine in engines:
+            report = directory / engine / "text-fit.json"
+            shutil.copyfile(report, out / f"{label.lower()}-{engine}.json")
+            for r in json.loads(report.read_text()):
+                count = len(r["findings"])
+                issues += count
+                print(f"{sha[:10]} {engine} {r['textFit']}: {count} text faults over {r['lines']} lines, "
+                      f"{r['steps']} studies and {r['details']} detail cards")
+        print(f"{label}: {issues} text faults")
+    if issues:
+        raise RuntimeError(f"Text crosses a box or overlaps. See after-*.json in {out}")
 
 
 def main():
@@ -175,7 +195,9 @@ def main():
     if not args.preview:
         driver = driver_key(engines)
         sides = [(sha, picture_key(driver, sha, args.view, widths)) for sha in commits]
-    if not args.batch and (args.preview or args.refresh or any(not complete(d, engines, widths) for _, d in sides)):
+    def cached(d):
+        return complete(d, engines, widths) and all((d / engine / "text-fit.json").is_file() for engine in engines)
+    if not args.batch and (args.preview or args.refresh or any(not cached(d) for _, d in sides)):
         # Pin the two revisions before entering the shared queue, even when main advances.
         # Synthetic pairs fit the short batch slot. Keep the larger allowance for a private replay.
         memory = "7G" if args.preview else "4G"
@@ -184,7 +206,7 @@ def main():
     if args.preview:
         return private_pair(args, commits, engines, widths)
     for sha, dest in sides:
-        if not args.refresh and complete(dest, engines, widths):
+        if not args.refresh and cached(dest):
             print(f"{sha[:10]} reused", flush=True)
         else:
             shoot(sha, args.view, engines, widths, dest)

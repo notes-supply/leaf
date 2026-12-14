@@ -1,0 +1,9 @@
+{
+  "id": "research-node-text-fit",
+  "at": "2026-12-14T11:02Z",
+  "title": "research names stay inside their boxes",
+  "lines": [
+    "in The Works, the tick on a research node no longer pokes through the border, and on phones the picture stopped covering the name.",
+    "long names now end with an ellipsis. select the node to read the whole thing."
+  ]
+}
