@@ -16,7 +16,7 @@ type Step =
   | ["finger", "down" | "move" | "up", string]
   | ["wheel", number, number, number]
   | ["wheelAt", string, number]
-  | ["pinch", number, number, number, number]
+  | ["pinch" | "glide", number, number, number, number]
   | ["look", string, number]
   | ["panTo", string]
   | ["click", string]
@@ -44,7 +44,7 @@ function isStep(v: unknown): v is Step {
   const [kind, a, b, c, d] = v as unknown[];
   if (kind === "wheel") return [a, b, c].every((n) => typeof n === "number");
   if (kind === "wheelAt") return typeof a === "string" && typeof b === "number";
-  if (kind === "pinch") return [a, b, c, d].every((n) => typeof n === "number");
+  if (kind === "pinch" || kind === "glide") return [a, b, c, d].every((n) => typeof n === "number");
   if (kind === "look" || kind === "record" || kind === "profile") return typeof a === "string" && typeof b === "number";
   if (kind === "panTo") return typeof a === "string";
   if (kind === "size" || kind === "tap")
@@ -404,6 +404,22 @@ async function run(step: Step): Promise<void> {
     case "move":
     case "up":
       return mouse(step[0], step[1], step[2]);
+    case "glide": {
+      // Keep moving even when the previous event is waiting on a slow paint.
+      const [, x, y, toX, toY] = step;
+      await Promise.all(
+        Array.from({ length: 6 }, async (_, i) => {
+          await Bun.sleep(20 * (i + 1));
+          await send("Input.dispatchMouseEvent", {
+            type: "mouseMoved",
+            buttons: 0,
+            x: Math.round(x + ((toX - x) * (i + 1)) / 6),
+            y: Math.round(y + ((toY - y) * (i + 1)) / 6),
+          });
+        }),
+      );
+      return;
+    }
     case "hoverAt": {
       const { x, y } = await where(step[1]);
       await send("Input.dispatchMouseEvent", { type: "mouseMoved", x: Math.round(x), y: Math.round(y), buttons: 0 });
