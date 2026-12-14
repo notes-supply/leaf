@@ -7,7 +7,7 @@
  * history is read (`docs/COUNTRY.md` 10).
  */
 import { boxPrice } from "./boxes.ts";
-import { build, isDir, plotClearing, refusal } from "./build.ts";
+import { isDir, plotClearing, setDown } from "./build.ts";
 import { fromBase64, toBase64 } from "./bytes.ts";
 import { keptOnto, type KeptPiece, packCells, unpackCells } from "./cells.ts";
 import { clearingState, clearRefusal, isStart } from "./clearing.ts";
@@ -111,7 +111,7 @@ export function stand(
   ungraded: boolean,
   preTransport: boolean,
 ): number {
-  const kept: [number, KeptPiece][] = [];
+  const kept: KeptPiece[] = [];
   const far: KeptPiece[] = [];
   let owed = 0;
   const tiles = y.land.w * y.land.h;
@@ -123,16 +123,16 @@ export function stand(
       const stood = i === null ? null : standOne(y, i, o, ungraded, preTransport);
       if (i === null || stood === null) owed += paidFor(y, o);
       else {
-        kept.push([i, o]);
+        kept.push(o);
         owed += stood;
       }
     }
   }
   for (const o of far) {
     const i = whole(o.tile, tiles - 1);
-    if (i !== null && standsWithItsWayIn(y, i, o)) kept.push([i, o]);
+    if (i !== null && standsWithItsWayIn(y, i, o)) kept.push(o);
   }
-  for (const [i, o] of kept) keptOnto(y, i, o, studied);
+  for (const o of kept) keptOnto(y, o.tile, o, studied);
   return owed;
 }
 
@@ -151,7 +151,7 @@ const standsWithItsWayIn = (y: Yard, i: number, o: KeptPiece): boolean =>
  */
 function standOne(y: Yard, i: number, o: KeptPiece, ungraded: boolean, preTransport: boolean): number | null {
   const { kind: k, dir: d } = o;
-  if (!isKind(k) || !isDir(d)) return null;
+  if (y.kind[i] !== NONE || !isKind(k) || !isDir(d)) return null;
   const span = o.span ?? 0;
   const x = i % y.land.w;
   const z = (i - x) / y.land.w;
@@ -162,14 +162,20 @@ function standOne(y: Yard, i: number, o: KeptPiece, ungraded: boolean, preTransp
       : k === BOX && o.design !== undefined
         ? { grade, design: o.design, kept: true }
         : { grade };
-  const may = (grade: number): boolean => y.kind[i] === NONE && refusal(y, k, x, z, Infinity, d, parts(grade)) === null;
-  const top = Math.min(kept, Math.max(1, highest(y.open, k)));
-  const grade = may(kept) ? kept : top < kept && may(top) ? top : null;
-  if (grade === null) return null;
   // Only a piece kept as one the yard had to hand takes the place of one: the rest were paid for.
   const spare = y.spare[k] ?? 0;
   if (o.free !== true) y.spare[k] = 0;
-  const did = build(y, k, x, z, d, Infinity, parts(grade));
+  // setDown checks the rules before it changes the yard. Only a refusal needs a second try.
+  // Leave lines uncoloured until keptOnto restores each piece's own tint.
+  let grade = kept;
+  let did = setDown(y, k, x, z, d, Infinity, parts(grade));
+  if (!did.ok) {
+    const top = Math.max(1, highest(y.open, k));
+    if (top < kept) {
+      grade = top;
+      did = setDown(y, k, x, z, d, Infinity, parts(grade));
+    }
+  }
   if (o.free !== true) y.spare[k] = spare;
   if (!did.ok) return null;
   // Stood lower than it was kept at: the difference, as today's prices have it.

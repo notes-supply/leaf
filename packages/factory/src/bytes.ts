@@ -86,7 +86,8 @@ export class Reader {
 }
 
 const ABC = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-const INDEX = new Map(ABC.split("").map((c, n) => [c, n]));
+const INDEX = new Int8Array(128).fill(-1);
+for (let n = 0; n < ABC.length; n++) INDEX[ABC.charCodeAt(n)] = n;
 
 /** Bytes as base64 text. */
 export function toBase64(b: Uint8Array & { toBase64?: () => string }): string {
@@ -110,9 +111,8 @@ export function fromBase64(s: string): Uint8Array | null {
   for (let i = 0, o = 0; i < s.length; i += 4) {
     let n = 0;
     for (let k = 0; k < 4; k++) {
-      const c = s[i + k] ?? "";
-      const v = c === "=" && i + k >= s.length - pad ? 0 : INDEX.get(c);
-      if (v === undefined) return null;
+      const v = i + k >= s.length - pad ? 0 : (INDEX[s.charCodeAt(i + k)] ?? -1);
+      if (v < 0) return null;
       n = (n << 6) | v;
     }
     for (let k = 2; k >= 0 && o < out.length; k--) out[o++] = (n >> (k * 8)) & 255;

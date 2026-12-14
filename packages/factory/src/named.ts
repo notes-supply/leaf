@@ -106,16 +106,10 @@ function recordNames(raw: Rec, goals: Set<string>, things: Set<string>, plots: S
     if (typeof id === "string") plots.add(id);
 }
 
-/** The things a kept piece holds, carries, makes or is told to make, by number. */
-const pieceItems = (p: KeptPiece): number[] => [
-  ...[p.item, p.out, p.also, p.making, p.recipe].flatMap((n) => (n === undefined ? [] : [n])),
-  ...(p.held ?? []).map(([n]) => n),
-  ...(p.under ?? []),
-];
-
 /** What a piece kept anywhere in a yard names of itself: its kind, how far under it runs and its grade. */
 interface Piece {
   readonly kind: number;
+  readonly recipe?: number | undefined;
   readonly span?: number | undefined;
   readonly grade?: number | undefined;
 }
@@ -131,18 +125,27 @@ export function keptNames(
   const [items, kinds] = [new Set<number>(), new Set<number>()];
   recordNames(raw, goals, things, plots);
   let [span, grade] = [0, 1];
-  const piece = (p: Piece, made: readonly (number | undefined)[]): void => {
+  const piece = (p: Piece): void => {
     kinds.add(p.kind);
     span = Math.max(span, Math.abs(p.span ?? 0));
     grade = Math.max(grade, p.grade ?? 1);
-    for (const n of made) if (n !== undefined) items.add(n);
+    if (p.recipe !== undefined) items.add(p.recipe);
   };
   let newer = pieces === NEWER;
-  for (const p of pieces === NEWER ? [] : pieces) piece(p, pieceItems(p));
-  for (const b of prints) for (const p of b.pieces ?? []) piece(p, [p.recipe]);
+  if (pieces !== NEWER)
+    for (const p of pieces) {
+      if (p.item !== undefined) items.add(p.item);
+      if (p.out !== undefined) items.add(p.out);
+      if (p.also !== undefined) items.add(p.also);
+      if (p.making !== undefined) items.add(p.making);
+      piece(p);
+      if (p.held) for (const [n] of p.held) items.add(n);
+      if (p.under) for (const n of p.under) items.add(n);
+    }
+  for (const b of prints) for (const p of b.pieces ?? []) piece(p);
   for (const p of historyNamed(raw.history, tiles))
     if (p === NEWER) newer = true;
-    else piece(p, [p.recipe]);
+    else piece(p);
   items.delete(NONE);
   return { goals, things, items, kinds, plots, span, grade, newer, launches: launchNames(raw.launches) };
 }

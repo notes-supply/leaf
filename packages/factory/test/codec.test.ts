@@ -201,6 +201,8 @@ describe("decode refuses whole", () => {
       JSON.stringify({ ...rec, v: 5 }),
       JSON.stringify({ ...rec, cells: undefined }),
       JSON.stringify({ ...rec, cells: "!!!!" }),
+      JSON.stringify({ ...rec, cells: "A=AA" }),
+      JSON.stringify({ ...rec, cells: "A\u0141==" }),
       JSON.stringify({ ...rec, tick: -1 }),
       JSON.stringify({ ...rec, tick: 1.5 }),
       JSON.stringify({ ...rec, plots: "yard" }),
@@ -289,6 +291,37 @@ describe("decode refuses whole", () => {
     expect([F.decode(withCells(good, wide(0))), F.keptLater(withCells(good, wide(0)))]).toEqual([null, false]);
     expect([F.decode(withCells(good, wide(16))), F.keptLater(withCells(good, wide(16)))]).toEqual([null, true]);
   });
+});
+
+test("a full crate reads in item order, keeping the last valid count even from an unordered save", () => {
+  const y = line();
+  const tile = F.at(y, 1, 4);
+  const a = F.item("tool");
+  const b = F.item("plank");
+  const first = Math.min(a, b);
+  const next = Math.max(a, b);
+  const room = y.open.crate;
+  const read = (held: NonNullable<KeptPiece["held"]>) => {
+    const cells = packKept([{ tile, kind: F.CRATE, dir: 0, held }]);
+    const back = F.decode(withCells(F.encode(y), cells), y.land);
+    if (!back) throw new Error("the crate did not read back");
+    const r = F.holderOf(back, tile);
+    expect([F.held(back.holders, r, first), F.held(back.holders, r, next)]).toEqual([3, room - 3]);
+    return F.encode(back);
+  };
+  expect(
+    read([
+      [next, room],
+      [first, 1],
+      [first, 3],
+      [first, 0],
+    ]),
+  ).toBe(
+    read([
+      [first, 3],
+      [next, room],
+    ]),
+  );
 });
 
 describe("what today's rules would not have, read back", () => {
