@@ -98,6 +98,7 @@ const report = {
   through,
   commits: history.length,
   notes: landed.length,
+  landings: landed.map(({ live, note }) => [live, note.id]),
   posts,
   wholeFallback: fallback(landed.map((l) => l.note).filter((n) => n.post !== "now")),
 };
