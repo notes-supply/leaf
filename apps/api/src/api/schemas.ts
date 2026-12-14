@@ -455,17 +455,30 @@ const ViewportSize = Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: FR
 const PositiveHardware = Schema.isBetween({ minimum: 1, maximum: FRAME_HARDWARE_LIMIT });
 
 const Activity = Schema.Struct({ frames: FrameCount, slow: FrameCount });
+const TilePixels = Schema.Number.check(Schema.isGreaterThan(0), Schema.isLessThanOrEqualTo(FRAME_VIEWPORT_LIMIT));
+const WorksTimes = Schema.Record(Schema.Literals(WORKS_PARTS), Schema.optionalKey(FrameMs));
+const WorksGap = Schema.Struct({
+  ageMs: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
+  activity: Schema.Literals(["zoom", "pan", "still"]),
+  px: TilePixels,
+  kept: Schema.Boolean,
+  behind: Schema.NullOr(Schema.Boolean),
+  part: Schema.Literals(WORKS_PARTS),
+  ms: WorksTimes,
+  previous: Schema.optionalKey(WorksTimes),
+});
 const WorksFrames = Schema.Struct({
   renderer: Schema.Literals(WORKS_RENDERERS),
   sprites: Schema.Boolean,
   sheets: Schema.Boolean,
-  px: Schema.Number.check(Schema.isGreaterThan(0), Schema.isLessThanOrEqualTo(FRAME_VIEWPORT_LIMIT)),
+  px: TilePixels,
   zoom: Activity,
   pan: Activity,
   still: Activity,
   wide: FrameCount,
   kept: FrameCount,
   parts: Schema.Record(Schema.Literals(WORKS_PARTS), Schema.optionalKey(FrameCount)),
+  worst: Schema.optionalKey(WorksGap),
   fenceSamples: FrameCount,
   behind: FrameCount,
   afterBehindMs: FrameCount,

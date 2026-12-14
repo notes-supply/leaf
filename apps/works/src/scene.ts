@@ -624,6 +624,7 @@ export function drawYard(art: Art, now: Moment): boolean {
   art.ground.lane = L.lane;
   art.sited.lane = L.lane;
   const hands = handsNow(L, S.clearing);
+  lap("layout");
   // The page's first picture waits for its floor, made a few milliseconds a frame: made all in one, a large
   // screen's took a frame of up to a second on a CPU (the stand-in, while the card compiles the floor).
   const view = { x: cx, y: cy, w: W, h: H };
@@ -704,6 +705,7 @@ export function drawYard(art: Art, now: Moment): boolean {
     lap("marks");
     // Last, over the yard's own picture: the trap (`country/wired.ts`).
     drawCountryTop(g, f.view);
+    lap("map top");
   } else {
     // Further out than a screen pixel for each of the yard's, the yard is its plan (`far.ts`), and the dusk is a
     // plain wash: its layer is let go of, unless the yards drawn back at the 8 step have light to cut out of it.
@@ -713,6 +715,7 @@ export function drawYard(art: Art, now: Moment): boolean {
     // pixels a tile, the yard is only its site on the country (its fence), and its plan is not drawn.
     const at = { x: eyeX() + corner.x, y: eyeY() + corner.y };
     inFrame(() => drawCountry(g, at));
+    lap("map draw");
     if (!framing.map || TILE * S.view.z >= YARDS_FROM) {
       // The neighbours' yards here too, each its plan kept (`far.ts`), from the yard's own pixels in view.
       const z = S.view.z;
@@ -754,6 +757,7 @@ export function drawYard(art: Art, now: Moment): boolean {
     }
     inFrame(() => drawCountryNames(g, at));
     inFrame(() => drawCountryTop(g, at));
+    lap("map top");
     if (!duskLaid) on.dusk.release();
   }
   // The pieces in hand have a layer as large as they are (a whole yard's is some 10 MB): let go of
@@ -787,8 +791,10 @@ function floorLayer(
   const deck = deckAt(f.w.site);
   // The first framebuffer check waits for every draw ahead of it. Bake onto the layer before
   // the country's first draw, then lay the finished floor over the country as usual.
+  lap("floor");
   if (!deck) f.floor.prepare?.(view, hands);
   drawCountry(g, view);
+  lap("map draw");
   if (deck) {
     const y = Math.floor(H * 0.54);
     g.stretch(horizon(), 0, y, W, H - y);

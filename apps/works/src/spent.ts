@@ -1,4 +1,12 @@
-import { type DrawingPaths, WORKS_PARTS, type WorksFrames, type WorksPart } from "@sequoia-leaf/core/page-errors.ts";
+import {
+  type DrawingPaths,
+  FRAME_GAP_LIMIT_MS,
+  WORKS_PARTS,
+  type WorksFrames,
+  type WorksGap,
+  type WorksPart,
+  type WorksTimes,
+} from "@sequoia-leaf/core/page-errors.ts";
 
 const activity = () => ({ frames: 0, slow: 0 });
 const empty = () => ({
@@ -17,12 +25,16 @@ const empty = () => ({
 /** Reuse one draw's timings. The next animation callback tells us whether its gap counted. */
 export class WorksWindow {
   #totals = empty();
-  readonly #ms: Partial<Record<WorksPart, number>> = {};
+  readonly #ms: WorksTimes = {};
+  #opened = -1;
+  #longest = 0;
+  #worst: WorksGap | undefined;
+  #overrun: { next: number; ms: WorksTimes } | undefined;
   #elapsed = 0;
   #px = 0;
   #x = 0;
   #y = 0;
-  #activity: "zoom" | "pan" | "still" = "still";
+  #activity: WorksGap["activity"] = "still";
   start = 0;
   kept = false;
 
@@ -33,11 +45,13 @@ export class WorksWindow {
 
   useCanvas(): void {
     this.#paths = { renderer: "2d", sprites: false, sheets: false };
-    this.#totals = empty();
+    this.take();
+    this.#overrun = undefined;
     this.#px = 0;
   }
 
   begin(at: number): void {
+    if (this.#opened < 0) this.#opened = at;
     this.start = at;
     this.kept = false;
     this.#elapsed = 0;
@@ -58,12 +72,25 @@ export class WorksWindow {
     this.#elapsed += ms;
   }
 
+  #times(): WorksTimes {
+    const times: WorksTimes = {};
+    for (const part of WORKS_PARTS) {
+      const ms = Math.round(this.#ms[part] ?? 0);
+      if (ms > 0) times[part] = Math.min(ms, FRAME_GAP_LIMIT_MS);
+    }
+    return times;
+  }
+
   count(gap: number, slow: boolean, behind: boolean | null): void {
     const t = this.#totals;
     const mode = t[this.#activity];
     t.px = this.#px;
     mode.frames++;
     if (this.kept) t.kept++;
+    // Firefox can stamp the next frame before this callback finished. The expensive
+    // draw then has a short gap and the next frame starts hundreds of ms "late".
+    const previous = this.#overrun;
+    this.#overrun = this.#elapsed > gap + 50 ? { next: this.start + gap, ms: this.#times() } : undefined;
     if (!slow) return;
     mode.slow++;
     const after = Math.max(0, gap - Math.max(0, this.#elapsed));
@@ -73,6 +100,19 @@ export class WorksWindow {
       if ((this.#ms[part] ?? 0) > (this.#ms[largest] ?? 0)) largest = part;
     }
     t.parts[largest] = (t.parts[largest] ?? 0) + 1;
+    if (gap > this.#longest) {
+      this.#longest = gap;
+      this.#worst = {
+        ageMs: Math.round(this.start - this.#opened),
+        activity: this.#activity,
+        px: this.#px,
+        kept: this.kept,
+        behind,
+        part: largest,
+        ms: this.#times(),
+        ...(previous && Math.abs(previous.next - this.start) < 0.01 && { previous: previous.ms }),
+      };
+    }
     // The painter's fence can show outstanding work. The rest of the gap also includes
     // scheduling, compositing and other callbacks, so this is not a GPU timer.
     if (behind !== null) t.fenceSamples++;
@@ -84,8 +124,11 @@ export class WorksWindow {
 
   take(): WorksFrames {
     const t = this.#totals;
+    const worst = this.#worst;
     this.#totals = empty();
-    return { ...this.#paths, ...t, afterBehindMs: Math.round(t.afterBehindMs) };
+    this.#longest = 0;
+    this.#worst = undefined;
+    return { ...this.#paths, ...t, ...(worst && { worst }), afterBehindMs: Math.round(t.afterBehindMs) };
   }
 }
 
