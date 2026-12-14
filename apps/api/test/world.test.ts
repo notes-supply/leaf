@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
 import { minecraftId, type PlayerId, playerId } from "@sequoia-leaf/core";
-import { FACTORY } from "@sequoia-leaf/factory";
+import { FACTORY, OUTPOST_FIRST } from "@sequoia-leaf/factory";
 import { staged } from "@sequoia-leaf/factory/test/yards.ts";
 import { readWorld } from "@sequoia-leaf/world";
 import { Deferred, Effect, Schema } from "effect";
@@ -29,7 +29,7 @@ const world = readWorld(
 const [one = -1, two = -1] = world.sites.filter((s) => s.kind === "home").map((s) => s.id);
 const outpost = world.sites.find((s) => s.kind === "outpost")?.id ?? -1;
 // The caller's outposts while they hold none and new takes are shut.
-const NO_OUTPOSTS = { outposts: [], price: 50_000, open: false };
+const NO_OUTPOSTS = { outposts: [], price: OUTPOST_FIRST, open: false };
 
 const leaves: { dispose: () => Promise<void> }[] = [];
 afterEach(async () => {
