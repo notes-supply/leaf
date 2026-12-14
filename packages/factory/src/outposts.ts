@@ -147,6 +147,7 @@ export function takeOutpost(
   if (no !== null) return { ok: false, ...no };
   const paid = priced(home, outpostPrice(groundOutposts(home)), REASON.outpost);
   home.history = [];
+  home.redo = [];
   return { ok: true, outpost: addOutpost(home, land, site), coins: paid };
 }
 
@@ -183,6 +184,7 @@ export function giveUpOutpost(home: Yard, site: number): string | null {
   );
   home.open = openFor(home, home.outposts.length);
   home.history = [];
+  home.redo = [];
   home.rev++;
   return null;
 }

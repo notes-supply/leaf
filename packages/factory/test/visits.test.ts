@@ -294,8 +294,10 @@ describe("what a visitor is told", () => {
         // A kept blueprint named, which a visitor is told with no name. The name: a tab and spaces to clean.
         const print = batch % 20 === 3 ? y.blueprints.findIndex((b) => b !== null) : -1;
         const named = print >= 0 ? [{ do: "namePrint", slot: print, name: ` Line \t${batch} ` }] : [];
+        const redo = y.redo.at(-1);
         // Each stamped as the owner's page stamps them: about Leaf's clock, now and then behind it or ahead.
         const commands = [
+          ...(redo && !told.has("redo") ? [{ do: "redo", entry: redo.id, tick: clock }] : []),
           ...[
             ...Array.from({ length: 1 + player.int(6) }, () => player.command()),
             ...(lined

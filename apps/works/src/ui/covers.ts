@@ -64,7 +64,7 @@ export const coverReads = (): number => kept.reads;
  * The yard's tools, power and order step back on the far rungs.
  */
 const OVER_CANVAS =
-  "nav.rungs, #purse, #power, #track, #visit, #study, #side button, #dock, #hand, #abroad, .outline-key, #cat";
+  "nav.rungs, #yard-history, #purse, #power, #track, #visit, #study, #side button, #dock, #hand, #abroad, .outline-key, #cat";
 
 /** Where the parts of the interface over the map show now, in CSS pixels; none that is not shown: what a place's card keeps clear of (`ui/place-card.ts`). */
 export function coverBoxes(): Box[] {
@@ -78,8 +78,7 @@ export function coverBoxes(): Box[] {
   return kept.css;
 }
 
-/** The first change on a pinned card brings back Undo. Leave the hand's
- * space from the start so the whole card doesn't jump to the other side. */
+/** Keep the hand's space even when quiet so a message cannot move a pinned card. */
 export function yardCardBoxes(): Box[] {
   if (kept.yard !== null) return kept.yard;
   const boxes = coverBoxes();

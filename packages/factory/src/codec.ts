@@ -303,6 +303,8 @@ export const LARGE_TOTALS = 40;
 export const HOP_CHOICES = 41;
 /** Funded stages, including any special load in a pad and the places they open. */
 export const PROJECT_BOOK = 42;
+/** Only a yard with something to redo needs a reader that keeps the second stack. */
+export const REDO = 43;
 /** Whether a state is kept as version 27 keeps one: its stores of power in thousandths (`CLOCKED`, `TOWN_BUILT`, `SHARES_KEPT`). */
 const inThousandths = (v: unknown): boolean =>
   v === CLOCKED ||
@@ -320,7 +322,8 @@ const inThousandths = (v: unknown): boolean =>
   v === SKY_ISLANDS ||
   v === LARGE_TOTALS ||
   v === HOP_CHOICES ||
-  v === PROJECT_BOOK;
+  v === PROJECT_BOOK ||
+  v === REDO;
 /** The highest grade a Leaf of version 12 builds: a yard keeping one past it is kept as `FOURTH`. */
 const GRADE_AT_12 = 3;
 /** 10: a kind past 15 kept anywhere. It still reads; nothing keeps a yard as it now. */
@@ -399,7 +402,15 @@ export function encode(y: Yard, keep: Keep = {}): string {
     needsLargeLaunches(y.launches) ||
     y.depot.some((v) => v > 1e12) ||
     y.seen.depot.some((v) => v > 1e12);
-  const clocked = y.projects !== null || large || !!y.sky.flights || frontInputs || shared || built || needsClocks(y);
+  const clocked =
+    y.redo.length > 0 ||
+    y.projects !== null ||
+    large ||
+    !!y.sky.flights ||
+    frontInputs ||
+    shared ||
+    built ||
+    needsClocks(y);
   const rec = record(y, keep, pieces, clocked);
   const v = hopping
     ? HOPPING
@@ -426,6 +437,7 @@ export function encode(y: Yard, keep: Keep = {}): string {
                         : clocked
                           ? CLOCKED
                           : versionFor(y, rec, pieces ?? []);
+  if (y.redo.length) return JSON.stringify({ v: REDO, ...rec });
   if (y.projects !== null) return JSON.stringify({ v: PROJECT_BOOK, ...rec });
   if (hopping === "set") return JSON.stringify({ v: HOP_CHOICES, ...rec });
   return JSON.stringify({ v: large ? LARGE_TOTALS : y.sky.flights ? SKY_ISLANDS : v, ...rec });
@@ -526,7 +538,9 @@ function record(y: Yard, keep: Keep, pieces: readonly KeptPiece[] | undefined, c
     ...(keep.names === false ? {} : keptPrintNames(y)),
     ...(y.designsMade > 0 ? { designs: y.designs.map(keptDesign), designsMade: y.designsMade } : {}),
     ...(y.landing.length > 0 ? { landing: y.landing.map(keptLanding) } : {}),
-    ...(y.history.length > 0 ? { history: y.history.map(keptEntry), stamp: stampsOf(y) } : {}),
+    ...(y.history.length > 0 ? { history: y.history.map(keptEntry) } : {}),
+    ...(y.redo.length > 0 ? { redo: y.redo.map(keptEntry) } : {}),
+    ...(y.history.length || y.redo.length ? { stamp: stampsOf(y) } : {}),
     ...keptOutposts(y, clocked),
     ...keptRoutes(y),
     ...((y.towns.ways.length > 0 || y.towns.between !== undefined) && (keep.towns === true || toTown(y))
@@ -659,6 +673,7 @@ function firstPiece(v: unknown): KeptPiece | null {
 
 /** The versions this one reads as its own. */
 const READS: ReadonlySet<unknown> = new Set([
+  REDO,
   PROJECT_BOOK,
   HOP_CHOICES,
   LARGE_TOTALS,
@@ -954,6 +969,7 @@ function finished(y: Yard, raw: Rec, tick: number): Yard {
   y.landing = landingRead(raw.landing, y.designs);
   // What Undo would undo, as kept: none for a yard kept before it had any, or under other rules or other lands.
   y.history = historyOf(raw.history, raw.stamp, y);
+  if (raw.v === REDO) y.redo = historyOf(raw.redo, raw.stamp, y);
   y.news = [];
   return y;
 }

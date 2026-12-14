@@ -251,6 +251,8 @@ export class Player {
   }
   command(): Rec {
     const y = this.y;
+    const redo = y.redo.at(-1);
+    if (this.every && redo && !this.took.has("hand redo")) return { do: "redo", entry: redo.id };
     if (this.every && y.projects) {
       const first = projectAct(y);
       if (first) return first;

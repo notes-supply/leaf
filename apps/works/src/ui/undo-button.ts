@@ -1,8 +1,4 @@
-/**
- * Undo's button at the end of the line over the dock (`dock.ts`): its icon, and what it will undo, short (and where, for
- * another yard of yours: `undo-where.ts`), on the button beside the icon where there is room (a phone has none,
- * `index.html`), and in its name and tip always.
- */
+/** The headquarters' existing button. The yard and the Workshop use historyButtons. */
 import { el } from "@sequoia-leaf/kit/dom.ts";
 import { tip } from "@sequoia-leaf/kit/tip.ts";
 

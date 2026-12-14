@@ -14,7 +14,9 @@ import { factoryHall } from "../era.ts";
 import { enter, visit, walker } from "../interiors/visit.ts";
 import { yardSfx } from "../sound.ts";
 import { S, toolHooks } from "../state.ts";
+import { historyButtons, type HistoryStep } from "../ui/history.ts";
 import { button, yardIcon } from "../ui/parts.ts";
+import { piecesWords } from "../undo-where.ts";
 import { doNow } from "../yard.ts";
 import { finish } from "./finish.ts";
 import { amended, atPiece, beltRun, preview } from "./layout.ts";
@@ -41,6 +43,31 @@ function example(x: number, y: number): F.Piece[] {
   ];
 }
 
+/** Unchanged pieces keep their identity when a layout is amended, even through a whole belt drag. */
+function floorStep(y: F.Yard, now: F.Piece[], next: F.Piece[] | undefined): HistoryStep | null {
+  if (!next) return null;
+  const before = new Set(now);
+  const after = new Set(next);
+  const gone = now.filter((p) => !after.has(p));
+  const back = next.filter((p) => !before.has(p));
+  const pieces = back.length ? back : gone;
+  const first = pieces[0];
+  if (!first) return null;
+  const name =
+    first.kind === F.CRATE && pieces.length === 1
+      ? first.open === false
+        ? "output"
+        : "input"
+      : piecesWords(pieces.map((p) => p.kind));
+  const verb = !back.length ? "Remove" : !gone.length ? "Put back" : gone[0]?.dir !== first.dir ? "Turn" : "Change";
+  return {
+    name,
+    action: `${verb} ${name}`,
+    where: `Workshop · column ${first.x + 1}, row ${first.y + 1}`,
+    tiles: F.tilesOf(y, [...gone, ...back]),
+  };
+}
+
 export function workshop(art: Art, original: F.Design | null, returnToYard: (place?: number) => void, from?: Pt): void {
   const { open } = S.world;
   const room = open.designs;
@@ -60,6 +87,7 @@ export function workshop(art: Art, original: F.Design | null, returnToYard: (pla
   let trial = firstTrial;
   let solid = F.yardSolid(trial.yard);
   const history: F.Piece[][] = [];
+  const redo: F.Piece[][] = [];
   const life = scope();
   const controls = life.turns();
   const person = walker(w * 8 - 52, Math.min(h - 0.5, 11) * TILE);
@@ -78,6 +106,11 @@ export function workshop(art: Art, original: F.Design | null, returnToYard: (pla
   let span = 1;
   let hover: Cursor = { tiles: [] };
   let inspect: F.Piece | undefined;
+  let focus: Cursor | null = null;
+  function showTiles(step: HistoryStep | null) {
+    const tiles = step?.tiles ?? (inspect && F.tilesOf(trial.yard, [inspect]));
+    focus = tiles ? { tiles } : null;
+  }
   let confirm = false;
   let paused = false;
   let greeted = false;
@@ -95,6 +128,7 @@ export function workshop(art: Art, original: F.Design | null, returnToYard: (pla
   const leave = button("wood sm", ["Leave"], () => {
     if (!finishing && pieces !== initial && !confirm) {
       confirm = true;
+      leave.classList.add("ws-discard");
       leave.textContent = "Discard?";
       hint.textContent = "Leave without saving? Press Discard or keep building.";
       yardSfx.no();
@@ -125,6 +159,7 @@ export function workshop(art: Art, original: F.Design | null, returnToYard: (pla
         kept = d;
         initial = pieces;
         history.length = 0;
+        redo.length = 0;
       }
       refresh();
       root.focus();
@@ -147,7 +182,6 @@ export function workshop(art: Art, original: F.Design | null, returnToYard: (pla
     el("b", "ws-name", {
       text: original ? goods.charAt(0).toUpperCase() + goods.slice(1) || "Factory " + original.id : "New factory",
     }),
-    el("b", "ws-brief", { text: original ? "Factory" : "New" }),
     el("span", "ws-size", { text: w - 2 + " × " + (h - 2) }),
   );
   function switchRun() {
@@ -192,14 +226,22 @@ export function workshop(art: Art, original: F.Design | null, returnToYard: (pla
   }
   showRun();
   const readout = el("div", "ws-read", {}, pause, tally);
-  const undo = button("wood sm", [yardIcon("undo"), "Undo"], () => {
-    const previous = history.pop();
-    if (previous) {
+  const edits = historyButtons(
+    life,
+    (direction) => {
+      const [source, to] = direction === "undo" ? [history, redo] : [redo, history];
+      const next = source.pop();
+      if (!next) return;
       inspect = undefined;
-      change(previous, false);
-      yardSfx.undo();
-    }
-  });
+      to.push(pieces);
+      if (change(next, false)) yardSfx.undo();
+      else {
+        to.pop();
+        source.push(next);
+      }
+    },
+    showTiles,
+  );
   const fit = button("wood sm", ["Fit"], () => {
     fit.textContent = lens.toggle() ? "Line" : "Fit";
     hover = { tiles: [] };
@@ -213,7 +255,7 @@ export function workshop(art: Art, original: F.Design | null, returnToYard: (pla
     fit,
     button("wood sm", ["+"], () => lens.zoomBy(1)),
   );
-  const header = el("div", "ws-head", {}, leave, title, readout, price, zooms, save);
+  const header = el("div", "ws-head", {}, leave, edits.root, title, readout, price, zooms, save);
   const drawer = button("wood sm", [yardIcon("projects"), "More"], () => {
     more.hidden = !more.hidden;
     drawer.setAttribute("aria-expanded", String(!more.hidden));
@@ -221,7 +263,7 @@ export function workshop(art: Art, original: F.Design | null, returnToYard: (pla
   });
   more.hidden = true;
   drawer.setAttribute("aria-expanded", "false");
-  const dock = el("div", "ws-dock k-shelf", {}, tools, drawer, undo);
+  const dock = el("div", "ws-dock k-shelf", {}, tools, drawer);
   const root = el(
     "section",
     "workshop",
@@ -246,6 +288,7 @@ export function workshop(art: Art, original: F.Design | null, returnToYard: (pla
       return false;
     }
     if (keep) {
+      redo.length = 0;
       history.push(pieces);
       if (history.length > w * h) history.shift();
     }
@@ -355,11 +398,14 @@ export function workshop(art: Art, original: F.Design | null, returnToYard: (pla
   function refresh(): void {
     confirm = false;
     showRun();
+    leave.classList.remove("ws-discard");
     leave.textContent = "Leave";
     const place = kept && F.boxWhy(kept) === null && pieces === initial;
     save.textContent = place ? "Place" : kept ? "Save copy" : "Save design";
     save.disabled = !pieces.length || (pieces === initial && !place && !(normalised && kept === original));
-    undo.disabled = !history.length;
+    showTiles(null);
+    edits.set("undo", floorStep(trial.yard, pieces, history.at(-1)));
+    edits.set("redo", floorStep(trial.yard, pieces, redo.at(-1)));
     const cost = F.piecesPrice({ pieces: pieces.filter((p) => p.kind !== F.CRATE) });
     price.replaceChildren(el("span", "ws-cost", { text: "To place" }), amount("coin", cost));
     for (const [which, b] of buttons) {
@@ -576,10 +622,7 @@ export function workshop(art: Art, original: F.Design | null, returnToYard: (pla
           if (p) hover = preview(trial.yard, [p]);
         }
       }
-      if (key === "z" && (e.metaKey || e.ctrlKey)) {
-        e.preventDefault();
-        undo.click();
-      }
+      edits.key(e);
     },
     draw(now, dt) {
       if (live) {
@@ -630,7 +673,7 @@ export function workshop(art: Art, original: F.Design | null, returnToYard: (pla
         person,
         now / 1000,
         lag / F.TICK_MS,
-        inspect ? { tiles: F.tilesOf(trial.yard, [inspect]) } : hover,
+        focus ?? hover,
         tool !== "Walk",
         !!live,
         live?.state(S.world) ?? (paused ? "idle" : "working"),

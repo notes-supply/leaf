@@ -134,7 +134,8 @@ describe("the layouts", () => {
       bindName("Shift+Equal", "qwerty"),
       bindName("Shift+Minus", "azerty"),
       bindName("Ctrl+z", "dvorak"),
-    ]).toEqual(["Shift+=", "Shift+)", "Ctrl+Z"]);
+      bindName("Ctrl+Shift+z", "qwertz"),
+    ]).toEqual(["Shift+=", "Shift+)", "Ctrl+Z", "Ctrl+Shift+Z"]);
   });
 });
 
@@ -241,6 +242,18 @@ const caps = (
   }));
 
 describe("a keymap", () => {
+  test("Undo and Redo follow the typed letter with Ctrl or Command, including Shift", () => {
+    const edits = keymap("edits", {
+      undo: { shelf: "Building", does: "Undo", keys: ["Ctrl+z", "KeyZ"] },
+      redo: { shelf: "Building", does: "Redo", keys: ["Ctrl+Shift+z", "Ctrl+y"] },
+    });
+    for (const modifier of ["ctrl", "meta"] as const) {
+      expect(edits.of(press("KeyY", "z", modifier))?.id).toBe("undo");
+      expect(edits.of({ ...press("KeyY", "Z", modifier), shiftKey: true })?.id).toBe("redo");
+      expect(edits.of(press("KeyZ", "y", modifier))?.id).toBe("redo");
+    }
+  });
+
   test("finds what a key is for by its place, whatever it types", () => {
     const keys = gameKeys("finds");
     expect(forKey(keys, press("KeyA", "q"))).toEqual({ id: "left", nth: 0 });

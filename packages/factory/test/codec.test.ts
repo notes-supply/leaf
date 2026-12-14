@@ -212,7 +212,7 @@ describe("decode refuses whole", () => {
       "",
       "not json",
       "[]",
-      JSON.stringify({ ...rec, v: F.PROJECT_BOOK + 1 }),
+      JSON.stringify({ ...rec, v: F.REDO + 1 }),
       JSON.stringify({ ...rec, v: 5 }),
       JSON.stringify({ ...rec, cells: undefined }),
       JSON.stringify({ ...rec, cells: "!!!!" }),
@@ -467,12 +467,8 @@ const LEFT_OUT = new Set([
   "part",
   // A blueprint's name: a visitor is given none, and holds its copy to Leaf's check (`printname.ts`).
   "blueprints.0.name",
-  // What Undo would undo is mixed in as its bytes: an entry's id, span, kinds, spring settings and grade are worked out from them.
-  "history.0.id",
-  "history.0.span",
-  "history.0.top",
-  "history.0.hop",
-  "history.0.grade",
+  // Both stacks are mixed in as bytes. The rest of an entry can be read from them.
+  ...["history", "redo"].flatMap((stack) => ["id", "span", "top", "hop", "grade"].map((key) => `${stack}.0.${key}`)),
   "holders.size",
   "holders.tile",
   "tunnels.size",
@@ -610,14 +606,16 @@ describe("the check", () => {
     const [cx, cz] = y.land.depot;
     expect(F.saveBlueprint(y, 1, F.within(y, cx - 8, cz - 6, cx + 2, cz + 6))).toBeNull();
     for (let k = 0; k < 3000; k++) F.step(y);
-    // Every kind of part is there to change: a holder, a tunnel, an order, a blueprint, something to undo.
+    // Both stacks have an entry to change.
+    must(y, { do: "undo", entry: y.history.at(-1)?.id });
     expect([
       y.holders.size > 0,
       y.tunnels.size > 0,
       y.board.length > 0,
       y.blueprints.some((b) => b),
       y.history.length > 0,
-    ]).toEqual([true, true, true, true, true]);
+      y.redo.length > 0,
+    ]).toEqual([true, true, true, true, true, true]);
     // Flights fitted to a funded stage, with a commission already in hand when the gate opened.
     y.projects = { stages: { keel: { plain: 3 } }, continued: ["foundry"] };
     // A gift to a town's order.

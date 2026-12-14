@@ -31,6 +31,7 @@ import {
   FIXED,
   gradeOf,
   highest,
+  type HistoryDirection,
   holderOf,
   hopReach,
   isGraded,
@@ -538,21 +539,20 @@ export function pickFrom(tx: number, ty: number): boolean {
   return true;
 }
 
-/**
- * Undo pressed: the yard's newest entry undone by the rules, all of it or none, as one command done
- * on the copy at once and sent to Leaf (`doNow`), naming the entry so that another tab's Undo cannot
- * undo it twice. The rules' reason is said when it is not done. Gives back whether it was.
- */
-export function undo(): boolean {
-  const last = S.home.history.at(-1);
+export const undo = () => stepHistory("undo");
+
+/** Both presses name the exact entry, even if a dock confirmation stays up while another tab edits. */
+export function stepHistory(direction: HistoryDirection): boolean {
+  const last = (direction === "undo" ? S.home.history : S.home.redo).at(-1);
   const entry = last?.id ?? "";
   const w = yardAt(S.home, last?.site);
-  if (w && w.routes.length && askBeforeRemoving(removedByUndo(w), () => undoEntry(entry), w)) return false;
-  return undoEntry(entry);
+  const press = () => applyEntry(direction, entry);
+  if (w && w.routes.length && askBeforeRemoving(removedByUndo(w, direction), press, w)) return false;
+  return press();
 }
 
-function undoEntry(entry: string): boolean {
-  const did = doNow({ do: "undo", entry });
+function applyEntry(direction: HistoryDirection, entry: string): boolean {
+  const did = doNow({ do: direction, entry });
   if (refused(did)) return false;
   yardSfx.undo();
   // What was marked or in hand may be what was undone.

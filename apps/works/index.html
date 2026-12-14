@@ -15,6 +15,7 @@
     <link rel="stylesheet" href="./src/designs/workshop.css" />
     <link rel="stylesheet" href="./src/hq/headquarters.css" />
     <link rel="stylesheet" href="./src/ui/orbit.css" />
+    <link rel="stylesheet" href="./src/ui/history.css" />
     <style>
       /* Only where the yard puts things; how they look is the kit's. */
       :root {
@@ -2229,7 +2230,7 @@
         #dock {
           max-width: calc(var(--per) * (var(--slot) + var(--u)) + var(--u) * 11);
         }
-        /* Structured phone hand bar: instruction + Undo/Cancel pinned top-right, actions cleanly below,
+        /* Structured phone hand bar: instruction + Cancel pinned top-right, actions cleanly below,
            and blueprints on a single uniform horizontal rail so the yard stays open to tap. */
         #hand {
           width: auto;
@@ -2660,7 +2661,7 @@
           overflow-y: auto;
           overscroll-behavior: contain;
         }
-        /* The line in two rows at most: what it says in one line with Undo and Cancel at the right,
+        /* The line in two rows at most: what it says in one line with Cancel at the right,
            and everything else in one horizontal strip underneath. */
         #hand > .say {
           grid-column: 1;

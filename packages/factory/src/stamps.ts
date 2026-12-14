@@ -1,5 +1,5 @@
 /**
- * What Undo's history is made under (`history.ts`): the rules' version and each land its entries were
+ * What the history is made under (`history.ts`): its revision and each land its entries were
  * made on. A history kept under another stamp is not read, alike on the page and on Leaf, so what an
  * entry would put back, and what it would cost, are always the rules' and the land's it was made under.
  */
@@ -12,11 +12,15 @@ import type { Yard } from "./yard.ts";
 /** The version of the Works' rules this was built with: the one the page and Leaf compare, and a design is measured under (`designs.ts`). */
 export const RULES = fromMacro("rulesVersions", () => rulesVersions()).works;
 
+// Keep the stamp used by the last Undo-only release. Unrelated edits to the simulation must not
+// empty a player's history. Change this when the settings or prices an entry restores become incompatible.
+const HISTORY_RULES = "076eb38f07a0e0";
+
 /** Each land's stamp, worked out once. */
 const STAMPS = new WeakMap<Land, string>();
 
 /**
- * What a yard's history is made under: the rules' version and 32 bits of the land (its size, its
+ * What a yard's history is made under: the history revision and 32 bits of the land (its size, its
  * ground, water, redwoods and plots, and the depot). A yard read under another has no history.
  */
 export function stampOf(land: Land): string {
@@ -30,7 +34,7 @@ export function stampOf(land: Land): string {
   for (const a of [land.deposit, land.water, land.ford, land.tree, land.plot])
     for (let i = 0; i < a.length; i++) mix(a[i] ?? 0);
   for (const p of land.plots) for (const v of [p.plot, p.price, p.x, p.y, p.w, p.h]) mix(v);
-  const stamp = `${RULES}.${(h >>> 0).toString(36)}`;
+  const stamp = `${HISTORY_RULES}.${(h >>> 0).toString(36)}`;
   STAMPS.set(land, stamp);
   return stamp;
 }

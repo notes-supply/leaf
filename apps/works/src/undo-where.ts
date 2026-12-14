@@ -1,23 +1,20 @@
-/**
- * What Undo will undo, said short on its button (the lead's call, 13-12): the piece and nothing else in the yard you stand
- * in ("Gatherer", "3 belts"); and where the newest entry was made in another yard of yours, that place too ("Gatherer at
- * Birchley", "Belt at home"). No sentence. The history is the player's, kept on the home, so Undo undoes the newest entry
- * wherever it was made (the rules' `play`).
- *
- * What it will undo is the rules' to say, not the page's: `undoneOf` reads the entry against the yard it was made in, as it
- * stands, without doing it: the pieces it would take away, else those it would stand again, else a change of settings.
- */
-import { KIND_INFO, undoneOf, yardAt } from "@sequoia-leaf/factory";
+/** A history preview is read once per edit, from the same entry the rules will apply. */
+import {
+  CARTDOCK,
+  type HistoryDirection,
+  KIND_INFO,
+  LOADING,
+  undoneOf,
+  type Yard,
+  yardAt,
+} from "@sequoia-leaf/factory";
 import { whole } from "@sequoia-leaf/kit/say.ts";
 
 import { S } from "./state.ts";
+import type { HistoryStep } from "./ui/history.ts";
 import { plural } from "./ui/parts.ts";
-import { siteKnown, worldKnown } from "./world-known.ts";
-
-/** Each entry's words, by the entry's id: read once (an entry names the same pieces till the next command makes another). */
-const said = new Map<string, string>();
-/** At most this many entries' words are kept: the history keeps no more (`UNDO_MOST`). */
-const SAID_MOST = 24;
+import { worldKnown } from "./world-known.ts";
+import { nameWords } from "./yours.ts";
 
 /** A kind of piece's name, small. */
 const nameOf = (k: number): string => (KIND_INFO[k]?.name ?? "piece").toLowerCase();
@@ -35,32 +32,69 @@ export function piecesWords(kinds: readonly number[]): string {
   return words.length > 0 ? `${words.join(" and ")} and ${last}` : last;
 }
 
-/** A yard of yours by its place, short: "home", or an outpost by its town ("Birchley"). */
-function placeWords(site: number | null): string {
-  if (site === null) return "home";
-  const town = siteKnown(site)?.town;
-  return (town === undefined ? undefined : worldKnown.now?.towns[town]?.name) ?? "your outpost";
+type Entry = Yard["history"][number];
+const previews = new WeakMap<Entry, { site: number | null; world: typeof worldKnown.now; step: HistoryStep }>();
+const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+const dock = (kind: number) => kind === LOADING || kind === CARTDOCK;
+
+/** What the next press will do, in either direction. A replacement names both sides. */
+function describe(change: NonNullable<ReturnType<typeof undoneOf>>): string {
+  const { gone, back, changed, setting } = change;
+  if (gone.length && back.length) return `Replace ${piecesWords(gone)} with ${piecesWords(back)}`;
+  if (gone.length) return `Remove ${piecesWords(gone)}`;
+  if (back.length) return `Put back ${piecesWords(back)}`;
+  const what = piecesWords(changed);
+  switch (setting) {
+    case "move":
+      return `Move ${what}`;
+    case "turn":
+      return `Turn ${what}`;
+    case "paint":
+      return `Repaint ${what}`;
+    case "grade":
+      return `Change grade of ${what}`;
+    case "clock":
+      return `Change speed of ${what}`;
+    default:
+      return `Change settings on ${what}`;
+  }
 }
 
-/** Words begun with a capital. */
-const capital = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);
+function where(y: Yard, tile: number, move: { x: number; y: number } | null): string {
+  const [x, z] = y.land.depot;
+  const dx = (move?.x ?? tile % y.land.w) - x;
+  const dy = (move?.y ?? Math.floor(tile / y.land.w)) - z;
+  const offset = [
+    dx && `${Math.abs(dx)} ${dx < 0 ? "west" : "east"}`,
+    dy && `${Math.abs(dy)} ${dy < 0 ? "north" : "south"}`,
+  ]
+    .filter(Boolean)
+    .join(", ");
+  return nameWords(y.site) + (offset ? ` · ${offset} of the depot` : "");
+}
 
-/**
- * What Undo's button says beside its icon: the pieces its newest entry would take away or stand again ("Gatherer"), or
- * "Change" for settings alone; with the place, where that entry was made in another yard of yours than the one you stand
- * in ("Gatherer at Birchley"). None with nothing to undo.
- */
-export function undoSays(): string | null {
-  const e = S.home.history.at(-1);
-  if (e === undefined) return null;
-  let what = said.get(e.id);
-  if (what === undefined) {
-    const y = yardAt(S.home, e.site);
-    const undone = y === null ? null : undoneOf(y);
-    const pieces = undone === null ? [] : undone.gone.length > 0 ? undone.gone : undone.back;
-    what = capital(pieces.length > 0 ? piecesWords(pieces) : "change");
-    if (said.size >= SAID_MOST) said.clear();
-    said.set(e.id, what);
-  }
-  return e.site === S.world.site ? what : `${what} at ${placeWords(e.site)}`;
+export function yardStep(way: HistoryDirection): HistoryStep | null {
+  const stage = S.hand.is === "select" ? S.hand.stage : null;
+  if (stage?.is === "saving" || stage?.is === "savingYard") return null;
+  const entry = (way === "undo" ? S.home.history : S.home.redo).at(-1);
+  if (!entry) return null;
+  const known = previews.get(entry);
+  if (known && known.site === S.site && known.world === worldKnown.now) return known.step;
+  const y = yardAt(S.home, entry.site);
+  if (!y) return null;
+  const change = undoneOf(y, way);
+  if (!change) return null;
+  const { gone, back, changed, tiles, coins, move, tooBig } = change;
+  const kinds = gone.length ? gone : back.length ? back : changed;
+  const what = capital(piecesWords(kinds));
+  const step = {
+    name: entry.site === S.site ? what : `${what} at ${nameWords(entry.site)}`,
+    action: tooBig ? `Too much to ${way} at once` : describe(change),
+    where: tiles[0] === undefined ? nameWords(entry.site) : where(y, tiles[0], move),
+    price: coins ? `${coins < 0 ? "Costs" : "Returns"} ${whole(Math.abs(coins))} Coins` : "",
+    warning: gone.some(dock) || back.some(dock) ? "A dock comes back without its routes, carts or loads." : "",
+    tiles: entry.site === S.site ? tiles : [],
+  };
+  previews.set(entry, { site: S.site, world: worldKnown.now, step });
+  return step;
 }

@@ -185,7 +185,7 @@ describe("a state of several yards", () => {
     expect(F.FACTORY.echo?.(y, c ?? { do: "collect", tick: 0 })).toMatchObject({ site: ONE });
   });
 
-  it("undoes, newest first, each command in the yard it was done in", () => {
+  it("undoes and redoes each command in its own yard, even after a reload at another site", () => {
     const y = player({ one: true, two: true });
     const [one, two] = [F.yardAt(y, ONE), F.yardAt(y, TWO)];
     if (!one || !two) throw new Error("no outposts");
@@ -206,12 +206,21 @@ describe("a state of several yards", () => {
         .map((e) => e.site),
     ).toEqual([ONE, null, TWO]);
     const stand = (): (number | undefined)[] => [one.kind[tile], y.kind[there], two.kind[tile]];
-    must(y, { do: "undo", entry: "u-3" });
+    must(y, { do: "undo", entry: "u-3", id: "r-3" });
     expect(stand()).toEqual([F.BELT, F.BELT, F.NONE]);
-    must(y, { do: "undo", entry: "u-2" });
+    must(y, { do: "undo", entry: "u-2", id: "r-2" });
     expect(stand()).toEqual([F.BELT, F.NONE, F.NONE]);
-    must(y, { do: "undo", entry: "u-1" });
+    must(y, { do: "undo", entry: "u-1", id: "r-1" });
     expect(stand()).toEqual([F.NONE, F.NONE, F.NONE]);
+    const saved = F.decode(F.encode(y), lands());
+    if (!saved) throw new Error("could not read back the outposts");
+    for (const id of ["r-1", "r-2", "r-3"]) {
+      must(y, { do: "redo", entry: id, site: TWO, id: `again-${id}` });
+      must(saved, { do: "redo", entry: id, id: `again-${id}` });
+      expect(F.check(saved)).toBe(F.check(y));
+    }
+    expect(stand()).toEqual([F.BELT, F.BELT, F.BELT]);
+    expect(saved.history.slice(-3).map((e) => e.site)).toEqual([ONE, null, TWO]);
   });
 
   it("keeps a plan of an outpost's whole yard as that outpost's, and puts it back there and nowhere else", () => {

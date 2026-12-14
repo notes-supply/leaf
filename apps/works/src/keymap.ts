@@ -39,6 +39,7 @@ export const WORKS_KEYS = keymap("works", {
   another: { shelf: "Building", does: "Pick the piece pointed at", keys: ["KeyQ"] },
   remove: { shelf: "Building", does: "Remove", keys: ["KeyE"] },
   undo: { shelf: "Building", does: "Undo", keys: ["Ctrl+z", "KeyZ"], repeats: true },
+  redo: { shelf: "Building", does: "Redo", keys: ["Ctrl+Shift+z", "Ctrl+y"], repeats: true },
   select: { shelf: "An area", does: "Select", keys: ["KeyF"] },
   move: { shelf: "An area", does: "Move what is marked; with nothing marked, the yard", keys: ["KeyM"] },
   paint: { shelf: "An area", does: "Copy what is marked; with nothing marked, paint a line", keys: ["KeyC"] },

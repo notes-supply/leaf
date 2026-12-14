@@ -61,6 +61,7 @@ import {
   running,
   setTool,
   stepGrade,
+  stepHistory,
   takeAway,
   tapBelt,
   unaim,
@@ -144,6 +145,10 @@ const DOES: Readonly<Record<WorksAction, (e: KeyboardEvent, nth: number) => void
   undo: (e) => {
     e.preventDefault();
     undo();
+  },
+  redo: (e) => {
+    e.preventDefault();
+    stepHistory("redo");
   },
   select: () => setTool(S.tool === "select" ? null : "select"),
   // With nothing marked, the map, once the yard has one.
