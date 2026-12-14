@@ -172,6 +172,15 @@ export function textFit(research: boolean, linkFit: typeof CheckLinks) {
     const room = diagram?.closest(".k-info-mid");
     if (!room || !diagram) continue;
     note("ways taller than the reading pane", diagram.getBoundingClientRect().height - room.clientHeight);
+    if (diagram.matches(".splitter")) {
+      // Some short sheets have room only for the outlets. If any action
+      // fits below them, the member should be able to turn the piece.
+      const actions = [...room.querySelectorAll(".k-info-acts button")];
+      const rotate = actions.find((b) => b.textContent?.trim() === "Rotate");
+      const fold = room.getBoundingClientRect().bottom;
+      if (rotate && actions.some((b) => b.getBoundingClientRect().bottom <= fold))
+        note("Rotate below the fold", rotate.getBoundingClientRect().bottom - fold);
+    }
     const a = tile.getBoundingClientRect();
     for (const b of diagram.querySelectorAll(".k-btn")) {
       const r = b.getBoundingClientRect();

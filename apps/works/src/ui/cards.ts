@@ -725,7 +725,7 @@ function standingCard(art: Art, p: StandingPrint, hands: Hands): Description {
       });
     // What takes things in from every side and hands none on has no way to face (`KindPage.faces`); a tunnel's far mouth turns once wide mouths are unlocked (`farOut`).
     if (page?.faces || p.farOut !== null)
-      actions.push({ label: "Rotate", hint: p.hints.rotate, on: () => hands.turn(x, y) });
+      actions.push({ label: "Rotate", look: "wood sm turn-piece", hint: p.hints.rotate, on: () => hands.turn(x, y) });
     if (page?.flips) actions.push({ label: "Flip", hint: p.hints.flip, on: () => hands.flip(x, y) });
     actions.push(...takeUp(p, hands), ...clearLineAction(p.clears, x, y, hands));
     actions.push({

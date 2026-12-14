@@ -761,9 +761,9 @@ function turnSplitter(): Step[] {
     [
       "eval",
       `(() => {
-      const m = document.querySelector(".k-info.pinned .k-info-mid");
-      m.scrollTop = m.scrollHeight;
-      const r = ${button("Rotate")}.getBoundingClientRect();
+      const b = ${button("Rotate")};
+      b.scrollIntoView({block:"nearest"});
+      const r = b.getBoundingClientRect();
       window.turnAt = {x:r.x+r.width/2,y:r.y+r.height/2};
       return true;
     })()`,
@@ -776,9 +776,13 @@ function turnSplitter(): Step[] {
         `(() => {
         const {x,y} = window.turnAt;
         if (!${button("Rotate")}?.contains(document.elementFromPoint(x,y))) throw Error("Rotate moved under the tap");
+        const m = document.querySelector(".k-info.pinned .k-info-mid");
+        const top = m.scrollTop;
         const remove = ${button("Remove")};
+        remove.scrollIntoView({block:"nearest"});
         const r = remove.getBoundingClientRect();
         if (!remove.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2))) throw Error("Remove out of reach");
+        m.scrollTop = top;
         return true;
       })()`,
       ],
