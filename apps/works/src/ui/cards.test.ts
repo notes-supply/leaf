@@ -10,6 +10,7 @@ import {
   ALL_GOALS,
   ALL_ITEMS,
   ALL_KINDS,
+  arrivalOf,
   at,
   BELT,
   BENCH,
@@ -20,11 +21,15 @@ import {
   giveResearch,
   goal,
   isGraded,
+  isRaw,
+  type Item,
   item,
+  ITEM_INFO,
   LAND,
   landFrom,
   litOf,
   MILL,
+  MILLI,
   play,
   plotOn,
   PLOTS,
@@ -60,8 +65,16 @@ import { depot } from "../kinds/depot.ts";
 import { study as studyPage } from "../kinds/study.ts";
 import { draws, S } from "../state.ts";
 import { cardKey, itemRef, machineRef, nodeRef, orderRef, plotRef, tileRef } from "./card.ts";
+import { stepCard } from "./made.ts";
 import { printOf } from "./prints.ts";
-import { giftRef, tierRef, toolRef, unlockRef } from "./refs.ts";
+import { giftRef, stepRef, tierRef, toolRef, unlockRef } from "./refs.ts";
+
+function useLinks(n: Item) {
+  const p = printOf(itemRef(n));
+  if (p?.card !== "item" || !p.purpose) throw Error(`No use for deposit ${n}`);
+  const { what, next, mentions } = p.purpose;
+  return namedIn(`${what} ${next}`, mentions).parts.flatMap((part) => (typeof part === "string" ? [] : [part.ref]));
+}
 
 /** How many words Leaf has said on the purse in these tests: each newer than the last. */
 let words = 0;
@@ -539,6 +552,35 @@ describe("the cards of tiers 2 and 3", () => {
     ]);
     expect(printOf(giftRef(goal("hall")))).toEqual({ card: "gift", goal: goal("hall") });
     expect(printOf(giftRef(goal("workshop")))).toBeNull();
+  });
+
+  test("the first deposit points straight to the product and machine, later uses keep their links", () => {
+    S.world = staged("small");
+    expect(useLinks(item("deadfall"))).toEqual([itemRef(item("plank")), machineRef(MILL)]);
+    for (const n of ALL_ITEMS.filter(isRaw)) expect(useLinks(n).length).toBeGreaterThan(0);
+    S.world = create({ seed: 5, tier: 10 });
+    for (const n of ALL_ITEMS.filter(isRaw)) expect(useLinks(n).length).toBeGreaterThan(0);
+    expect(useLinks(item("deadfall"))).toContain(itemRef(item("plank")));
+  });
+
+  test("a step's share matches what the depot pays on either side of the change in prices", () => {
+    for (const tier of [3, 4]) {
+      S.world = create({ seed: 5, tier });
+      for (const n of ALL_ITEMS) {
+        const info = ITEM_INFO[n];
+        if (!info?.worth || info.unsold) continue;
+        const p = printOf(stepRef(info.step));
+        if (p?.card !== "step") throw Error(`Missing step for ${info.name}`);
+        const card = stepCard(p.step, p.tier);
+        const body = card.blocks?.[0]?.body;
+        if (typeof body !== "string") throw Error("No price on the step");
+        const share = Number(body.match(/([\d.]+)%/)?.[1]) / 100;
+        expect(Math.round(share * info.worth * MILLI)).toBe(arrivalOf(n, tier));
+        expect(
+          namedIn(body, card.mentions ?? []).parts.flatMap((part) => (typeof part === "string" ? [] : [part.ref])),
+        ).toEqual([tierRef(tier), machineRef(DEPOT)]);
+      }
+    }
   });
 
   test("distinguishes a refused load from a sale before the member builds the belt", () => {

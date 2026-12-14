@@ -26,6 +26,7 @@ import {
   type Act,
   ALL_KINDS,
   type ArmDistance,
+  DEPOT,
   type Dir,
   direction,
   drawnAt,
@@ -107,11 +108,11 @@ import {
 } from "./goal.ts";
 import { groundCard, type GroundPrint, type LandHands, plotCard, type PlotPrint } from "./land.ts";
 import type { LaunchPrint } from "./launch.ts";
-import { depositRows, madeRows } from "./made.ts";
+import { depositRows, madeRows, stepCard } from "./made.ts";
 import type { Flow } from "./numbers.ts";
 import { fitted, TOOL_ICON, yardIcon } from "./parts.ts";
 import { perkCard } from "./perks.ts";
-import { itemNames, itemRef, machineRef, nodeRef, pictureRef, recipeRef, tierRef } from "./refs.ts";
+import { itemNames, itemRef, machineRef, nodeRef, pictureRef, recipeRef, stepRef, tierRef } from "./refs.ts";
 import type { Purpose } from "./relations.ts";
 import { signCard, type SignHands, type SignPrint } from "./signs.ts";
 import type { SorterPrint } from "./sorter.ts";
@@ -135,8 +136,8 @@ export interface ItemPrint {
   readonly depotPay: number | null;
   /** Why the yard may not make it yet, or nothing. */
   readonly lock: string | null;
-  /** What a thing from the ground or a load is for at the yard's tier (`forAt`); none for a thing made. */
-  readonly usedFor: string | null;
+  readonly purpose: Purpose | null;
+  readonly load: string | null;
   /** For a thing from the ground: each plot it lies in, how many tiles of it, and whether the plot is the yard's. */
   readonly found: readonly (readonly [Plot, number, boolean])[];
   /** The node in hand and the board's orders still asking for it, with how many they are owed. */
@@ -357,6 +358,7 @@ export interface GiftPrint {
 
 export type Print =
   | ItemPrint
+  | { readonly card: "step"; readonly step: number; readonly tier: number }
   | RecipePrint
   | MachinePrint
   | StandingPrint
@@ -469,21 +471,34 @@ function itemCard(art: Art, p: ItemPrint, links: readonly Row[], hands: Hands): 
   const tag = p.depotPay === null ? "The depot and cart stops won't take this." : (STEPS[info?.step ?? 0] ?? "");
   return {
     ...itemFace(art, k),
-    tag,
-    brief: recipeSays(k) || p.usedFor || tag,
-    ...(p.depotPay === null ? {} : { aside: amount("coin", exact(info?.worth ?? 0)) }),
+    tag: p.purpose?.what ?? tag,
+    ...(p.purpose ? { mentions: p.purpose.mentions } : {}),
+    brief: p.purpose?.what || recipeSays(k) || p.load || tag,
+    ...(p.depotPay === null
+      ? {}
+      : {
+          aside: el(
+            "span",
+            "k-row k-tight",
+            {},
+            el("span", "k-label", { text: "Base worth" }),
+            amount("coin", exact(info?.worth ?? 0)),
+          ),
+        }),
     stats: [
-      { label: "Step", value: String(info?.step ?? 0) },
+      { label: "Step", value: String(info?.step ?? 0), ref: stepRef(info?.step ?? 0) },
       ...(RECIPE[k] ? [{ label: "Recipe", value: "Show", ref: recipeRef(k) }] : []),
-      { label: "Base worth", value: exact(info?.worth ?? 0) },
-      ...(p.depotPay === null ? [] : [{ label: "Depot pays", value: exact(p.depotPay) }]),
+      ...(p.depotPay === null
+        ? [{ label: "Base worth", value: exact(info?.worth ?? 0) }]
+        : [{ label: "Depot pays", value: exact(p.depotPay), ref: machineRef(DEPOT) }]),
     ],
     sections: sources
       .filter((r) => r.things.length)
       .map(({ label, things }) => ({ label, things, s: "things", look: "lines" })),
     blocks: [
       ...offerRows(p.buyer, hands.buyer).map((body) => ({ body })),
-      ...(p.usedFor === null ? [] : [{ body: p.usedFor }]),
+      ...(p.purpose?.next ? [{ body: p.purpose.next }] : []),
+      ...(p.load === null ? [] : [{ body: p.load }]),
       ...(p.lock && !links.length ? [{ body: `${p.lock}.` }] : []),
     ],
     rows: uses.map(({ label, things }) => ({ label, things, look: "lines" })),
@@ -925,6 +940,8 @@ function describePrint(art: Art, p: Print, hands: Hands, links: readonly Row[]):
   switch (p.card) {
     case "item":
       return itemCard(art, p, links, hands);
+    case "step":
+      return stepCard(p.step, p.tier);
     case "recipe":
       return recipeCard(art, p);
     case "machine":

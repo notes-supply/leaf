@@ -6,6 +6,10 @@
  */
 import {
   CHARGED,
+  DEPOT,
+  DEPOT_SCALE_TIER,
+  DEPOT_SHARE,
+  DEPOT_SHARES,
   GATHERING,
   gathers,
   GROW_OF,
@@ -23,11 +27,26 @@ import {
   ROCKET_OF,
   UNPACKER,
 } from "@sequoia-leaf/factory";
-import type { Entry, Row } from "@sequoia-leaf/kit/card.ts";
-import { perMinute, tilesText, whole } from "@sequoia-leaf/kit/say.ts";
+import type { Description, Entry, Row } from "@sequoia-leaf/kit/card.ts";
+import { exact, perMinute, tilesText, whole } from "@sequoia-leaf/kit/say.ts";
 
 import type { ItemPrint } from "./cards.ts";
-import { itemRef, machineRef, plotRef } from "./refs.ts";
+import { itemRef, machineMention, machineRef, plotRef, tierRef } from "./refs.ts";
+
+/** Step belongs to the good, even when two recipes reach it in different numbers of machines. */
+export function stepCard(step: number, tier: number): Description {
+  const share = tier < DEPOT_SCALE_TIER ? DEPOT_SHARE : (DEPOT_SHARES[step] ?? DEPOT_SHARE);
+  const here = { ref: tierRef(tier), name: `tier ${tier}` };
+  const depot = machineMention(DEPOT);
+  return {
+    name: `Step ${step}`,
+    glance: "Goods from the ground start at 0. Higher steps take more work.",
+    blocks: [
+      { body: `At ${here.name}, the ${depot.name} pays ${exact(100 * share)}% of base worth on sales at this step.` },
+    ],
+    mentions: [here, depot],
+  };
+}
 
 /** A machine that gives a thing of its mix, with how many one of grade 1 gives a minute, and the way out it leaves by where each sends one thing. */
 function mixer(m: Kind, k: Item): Entry {
