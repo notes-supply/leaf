@@ -23,7 +23,7 @@
         "Build here and Home switch between your yards without loading the page.",
         "build a loading dock at the outpost, press Send to and pick Home. a route between your own yards costs nothing.",
         "a cart carries 200 loads. an outpost can hold 8 routes.",
-        "the new Unpacker opens loads at home: 2 by 2, 2,000 Coins, draws 20, hands out up to 4 things a tick.",
+        "the new Unpacker opens loads at home and hands out up to 2,400 things a minute. 2 by 2, 2,000 Coins, draws 20 power.",
         "the depot takes a load as everything inside it."
       ]
     },

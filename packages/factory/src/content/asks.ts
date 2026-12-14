@@ -65,7 +65,7 @@ export const ASKS: Partial<Record<ItemName, readonly Ask[]>> = {
     { from: "Pipwick", line: "Pipwick borrowed a hammer, and now nobody can find Pipwick's hammer." },
   ],
   gear: [
-    { from: "Pipwick", line: "Pipwick is building something that ticks. It should not tick like that." },
+    { from: "Pipwick", line: "Pipwick is building something that rattles. It should not rattle like that." },
     { from: "The quest board", line: "The board's little crank fell off and the quests are stuck at the top." },
   ],
   frame: [

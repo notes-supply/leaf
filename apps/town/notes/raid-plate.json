@@ -11,7 +11,7 @@
       "head": "Also",
       "points": [
         "While you plan, a plate shows the health and mana a figure starts the fight with.",
-        "Ticks on the health bar mark every 250 health. Past 1,250, they mark every 1,000.",
+        "The health bar has a mark every 250 health. Past 1,250, the marks are 1,000 apart.",
         "A shield shows in grey after the health.",
         "On the bench, a figure shows only its stars and items.",
         "Summoned figures have no stars.",

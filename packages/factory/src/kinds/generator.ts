@@ -3,9 +3,10 @@
  * `REACTOR_INFO.takes` units a tick, and gives it as power (`heat.ts`, where the taking is the tick's). It takes no
  * things; its row keeps the heat it took last tick (`Holders.fuel`), for its words and the power it says it makes.
  */
-import { num } from "@sequoia-leaf/core";
+import { num, powerText } from "@sequoia-leaf/core";
 
 import type { KeptPiece } from "../cells.ts";
+import { REACTOR_INFO } from "../content/reactor.ts";
 import type { Yard } from "../yard.ts";
 import { kind, type Words } from "./kind.ts";
 import type { Kit } from "./kit.ts";
@@ -72,7 +73,7 @@ export const generator = kind({
     cost: 150_000,
     draw: 0,
     gives: 3_000,
-    what: "Turns the heat of the reactors beside it into power: up to 3,000 a tick.",
+    what: `Makes up to ${powerText(REACTOR_INFO.takes * REACTOR_INFO.unit)} power from the heat of reactors beside it.`,
   },
   holds: true,
   size: [3, 2],

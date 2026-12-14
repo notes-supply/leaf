@@ -6,7 +6,10 @@
  * (`Holders.out`, `Holders.more`), kept exactly. Its front blocked, it waits, and nothing it holds is
  * lost. It has no grade, so no clock (`hasClock`): it does no timed work of its own.
  */
+import { aMinute } from "@sequoia-leaf/core";
+
 import type { KeptPiece } from "../cells.ts";
+import { MINUTE } from "../content/machines.ts";
 import type { Counts, Wire, Yard } from "../yard.ts";
 import { firstOut, readyPorts } from "./big.ts";
 import { keep, stockOnto } from "./holder.ts";
@@ -100,7 +103,7 @@ export const unpacker = kind({
     cost: 2000,
     draw: 20,
     gives: 0,
-    what: "Opens loads and hands out what they hold, up to 4 a tick.",
+    what: `Opens loads and hands out what they hold, up to ${aMinute(UNPACKS_MOST * MINUTE)}.`,
   },
   holds: true,
   size: [2, 2],
