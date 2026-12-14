@@ -47,7 +47,7 @@ export const REACTOR_RESEARCH: readonly ResearchInfo[] = [
   {
     id: "reactor",
     tier: 9,
-    name: "The reactor",
+    name: "Reactor",
     // As the scrap smelter's research (`smelting.ts`): added since the tier, it is counted apart from its tuning.
     cost: { steelfolio: 25_000 },
     needs: ["turbines"],

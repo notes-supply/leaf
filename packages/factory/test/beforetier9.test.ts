@@ -102,7 +102,7 @@ describe("a yard kept before tier 9's groundwork, past its first launch", () => 
     expect(F.refusal(y, F.GATHERER, bx, bz, Infinity)).toBeNull();
   });
 
-  test("The sky road keeps its 4,321 dishes and now asks for 18 rockets, which a pad launches; it never had a heavy rocket", () => {
+  test("the 54-hour project keeps its 4,321 dishes and asks for 18 regular rockets", () => {
     const y = read();
     expect(BEFORE.read.got).toEqual({ dish: 4321 });
     expect(named(y.got[SKYROAD] ?? F.counts())).toEqual({ dish: 4321 });
@@ -111,7 +111,7 @@ describe("a yard kept before tier 9's groundwork, past its first launch", () => 
     expect(F.rocketSet(F.item("rocket"))?.withPad).toBe(true);
   });
 
-  test("The sky road is finished by its 18 rockets and the dishes it still wants, and pays 6,000,000 Coins once", () => {
+  test("finishing the 54-hour project with the remaining dishes and 18 rockets pays 6,000,000 Coins once", () => {
     const y = read();
     const paid = y.paid;
     for (let k = 0; k < 17; k++) F.deliver(y, ROCKET, 1);

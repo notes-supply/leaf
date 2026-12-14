@@ -54,7 +54,7 @@ describe("the clock's unlocks", () => {
     ]);
   });
 
-  test("Three more lights and the foundry give 12 and 24 slots, which wait for Overclocking; all three, 48", () => {
+  test("the rocket and foundry projects add 12 and 24 slots once Overclocking opens, for 48 in all", () => {
     expect(says("threelights")).toEqual([
       "Overclock slots 12 more: Each of your yards has 12 more overclock slots. A clock past 100% uses one for each 50 points begun.",
     ]);
@@ -64,13 +64,19 @@ describe("the clock's unlocks", () => {
     expect(F.openOf([goal("threelights"), goal("foundry"), goal("overclocking")]).slots).toBe(48);
   });
 
-  test("Mainspring, fed by heavy launches, raises every yard's slots by 4 a level, with no top", () => {
+  test("the Overclock slots track buys four more slots per level with heavy launches and has no cap", () => {
     const t = F.TRACKS.find((k) => k.id === "mainspring");
-    expect(t && [t.name, t.fed, t.raises, t.step, t.top]).toEqual(["Mainspring", "heavy", "slots", { each: 4 }, null]);
+    expect(t && [t.name, t.fed, t.raises, t.step, t.top]).toEqual([
+      "Overclock slots",
+      "heavy",
+      "slots",
+      { each: 4 },
+      null,
+    ]);
     expect(F.raisedBy(F.openOf([goal("overclocking")]), [0, 0, 0, 0, 3]).slots).toBe(24);
   });
 
-  test("a yard that has not raised Mainspring keeps the text it kept; one that has keeps its level by name", () => {
+  test("a yard that has not raised Overclock slots keeps the text it kept; one that has keeps its level by name", () => {
     const y = yard(11);
     const heavy = F.LAUNCH_KINDS.indexOf("heavy");
     const mainspring = F.TRACK_IDS.indexOf("mainspring");

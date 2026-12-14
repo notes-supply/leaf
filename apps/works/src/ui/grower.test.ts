@@ -220,7 +220,7 @@ test("a gatherer on star crystal stands as far through his work as star crystal'
 
 test("star crystal's card names the grower before it is known, from crystal feed, and the gatherer at star crystal's own pace", async () => {
   await opened(create({ seed: 5, tier: 7 }), 1_000);
-  expect(locked(S.world.open, { build: GROWER })).toContain("The grower");
+  expect(locked(S.world.open, { build: GROWER })).toContain("Grower");
   const print = printOf(itemRef(CRYSTAL));
   const rows = print?.card === "item" ? [...madeRows(print), ...depositRows(print)] : [];
   expect(rowsOf(rows).slice(0, 3)).toEqual([

@@ -2,7 +2,7 @@
  * A splitter's own part of its card: its three ways out round its picture, as they lie in the yard,
  * each a button that moves it on a step (`ways.ts`).
  */
-import { BACK, type Dir, direction, LEFT, RIGHT, sideName, SPLITTER } from "@sequoia-leaf/factory";
+import { BACK, type Dir, direction, goal, GOALS, LEFT, RIGHT, sideName, SPLITTER } from "@sequoia-leaf/factory";
 import { type Block, thing } from "@sequoia-leaf/kit/card.ts";
 import { el, icon } from "@sequoia-leaf/kit/dom.ts";
 import { makeCanvas } from "@sequoia-leaf/kit/util.ts";
@@ -29,6 +29,7 @@ export interface WaysPrint {
 
 /** Where on a card each side of a splitter is, round its picture: east, south, west, north. */
 const SIDES = ["2 / 3", "3 / 2", "2 / 1", "1 / 2"] as const;
+const TUNNEL_INPUTS = GOALS[goal("widemouths")]?.title ?? "";
 
 /**
  * What a way's button says, and its colour: shut, turned in, put first, open with nothing to take
@@ -254,7 +255,7 @@ export function wayBlocks(
           );
     out.push({ title: "Ways out", body: locked ? el("div", "ways-under", {}, ways, locked) : ways });
   }
-  if (p.mouthIn) out.push({ title: "Ways in", body: mouthInWays(art, grade, p.mouthIn, onMouth) });
+  if (p.mouthIn) out.push({ title: TUNNEL_INPUTS, body: mouthInWays(art, grade, p.mouthIn, onMouth) });
   if (p.farOut) out.push({ title: "Ways", body: farOutWays(art, grade, p.farOut, onOut, onMouth) });
   return out;
 }

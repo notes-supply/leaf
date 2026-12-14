@@ -439,7 +439,7 @@ describe("the air works", () => {
     );
   });
 
-  test("stopped with nowhere to send its oxygen when nothing is ahead; facing the depot, it hands it in for nothing, and it counts toward A lot of air", () => {
+  test("stopped with nowhere to send its oxygen when nothing is ahead; facing the depot, it hands it in for nothing, and it counts toward Oxygen for a blast furnace", () => {
     // Every goal below tier 9 done, Black rock finished, A lot of air in hand.
     const y = bareYard(30, 20, [26, 16], 9);
     must(y, { do: "take", node: "coal" });

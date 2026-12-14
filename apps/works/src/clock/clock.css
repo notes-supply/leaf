@@ -83,9 +83,8 @@
 /*
  * One side of 100% while it is locked, a row as the others are: the side, and where its number would
  * be, a lock and the name of what opens it, which is its card. The name alone, with no picture, and
- * always whole: where the side and the name are wider together than the card (a phone's sheet: "Under
- * 100%" and "A drawing board" are 328 pixels, and a 360 pixel phone has 274), the name stands on the
- * next line, still ending where the numbers end.
+ * always whole. When the label and the name are too wide together, the name moves below the label
+ * and can wrap to a second line. The lock and name still end where the numbers end.
  */
 .clk-locked {
   display: flex;

@@ -13,7 +13,7 @@ import { learn } from "./goals.ts";
 import { give } from "./yards.ts";
 
 const CLERK = F.goal("clerk");
-const LOCKED_WHY = expect.stringContaining("The order clerk");
+const LOCKED_WHY = expect.stringContaining("Order clerk");
 /** Every folio a goal wants, together. */
 const folios = (g: F.Goal): number => F.FOLIOS.reduce((sum, f) => sum + (F.GOALS[g]?.want[f] ?? 0), 0);
 /** Whether a yard's page may hand orders over by itself, as the rules say it, and as `open` holds it. */
@@ -31,7 +31,7 @@ describe("the order clerk", () => {
     const info = F.GOALS[CLERK];
     const kept = F.RESEARCH.find((r) => r.id === "clerk");
     if (!info || !kept) throw new Error("no order clerk");
-    expect([info.kind, info.tier, info.title, info.needs]).toEqual(["research", 8, "The order clerk", []]);
+    expect([info.kind, info.tier, info.title, info.needs]).toEqual(["research", 8, "Order clerk", []]);
     for (const n of F.ALL_ITEMS)
       expect([F.itemName(n), info.want[n]]).toEqual([F.itemName(n), kept.cost[F.itemName(n)] ?? 0]);
     const others = F.ALL_GOALS.filter((g) => g !== CLERK && F.GOALS[g]?.kind === "research" && F.GOALS[g]?.tier === 8);
