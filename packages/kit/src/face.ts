@@ -449,9 +449,11 @@ function wholeAt(text: string, name: string, taken: readonly { at: number; end: 
   return -1;
 }
 
+export type Mention = { readonly ref: Ref; readonly name: string };
+
 export function namedIn(
   text: string,
-  named: readonly { readonly ref: Ref; readonly name: string }[],
+  named: readonly Mention[],
 ): {
   readonly parts: readonly (string | { readonly ref: Ref; readonly text: string })[];
   readonly after: readonly Ref[];
@@ -460,10 +462,11 @@ export function namedIn(
   const found = new Set<number>();
   const longestFirst = named.map((n, i) => ({ ...n, i })).toSorted((a, b) => b.name.length - a.name.length);
   for (const n of longestFirst) {
-    const at = n.name ? wholeAt(text, n.name, taken) : -1;
-    if (at < 0) continue;
-    taken.push({ at, end: at + n.name.length, ref: n.ref });
-    found.add(n.i);
+    if (!n.name) continue;
+    for (let at = wholeAt(text, n.name, taken); at >= 0; at = wholeAt(text, n.name, taken)) {
+      taken.push({ at, end: at + n.name.length, ref: n.ref });
+      found.add(n.i);
+    }
   }
   const parts: (string | { ref: Ref; text: string })[] = [];
   const end = taken
@@ -476,15 +479,21 @@ export function namedIn(
   return { parts: parts.filter((p) => p !== ""), after: named.filter((_, i) => !found.has(i)).map((n) => n.ref) };
 }
 
-function lineOf(l: Line, h: Hands): HTMLElement {
-  const named = (l.refs ?? []).map((ref) => ({ ref, name: h.describe(ref)?.name ?? "" }));
-  const { parts, after } = namedIn(l.text, named);
+/** Only the names supplied by the speaker can become links. Keep the sentence's own words. */
+export function phraseOf(h: Hands, text: string, named: readonly Mention[]) {
+  const { parts, after } = namedIn(text, named);
   const drawn = parts.map((p) => {
     if (typeof p === "string") return p;
     const link = el("span", "k-named", { text: p.text });
     h.link(link, p.ref);
     return link;
   });
+  return { drawn, after };
+}
+
+function lineOf(l: Line, h: Hands): HTMLElement {
+  const named = (l.refs ?? []).map((ref) => ({ ref, name: h.describe(ref)?.name ?? "" }));
+  const { drawn, after } = phraseOf(h, l.text, named);
   return el("p", "k-read k-info-line", {}, ...drawn, ...after.map((r) => thingOf(h, r)));
 }
 

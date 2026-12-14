@@ -9,7 +9,9 @@ import {
   type Entry,
   type Face,
   type Hands,
+  type Mention,
   MIDDLE,
+  phraseOf,
   type Ref,
   SAID,
   saidOf,
@@ -29,6 +31,7 @@ export type {
   Description,
   Entry,
   Line,
+  Mention,
   Part,
   Ref,
   Row,
@@ -555,6 +558,10 @@ export const thing = (
   ref: Ref,
   opts: Omit<Entry, "ref" | "from" | "locked"> & { readonly bare?: boolean } = {},
 ): HTMLElement => thingOf(hands, ref, opts);
+
+/** Link the names used in a sentence without adding a list of the names it didn't use. */
+export const mentions = (text: string, named: readonly Mention[]): (string | HTMLElement)[] =>
+  phraseOf(hands, text, named).drawn;
 
 export interface LinkOpts {
   readonly acts?: boolean;

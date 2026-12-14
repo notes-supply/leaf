@@ -31,14 +31,14 @@ test("the blast furnace's card says what it can make, and that 1 slag comes out 
   const p = printOf(machineRef(FURNACE));
   if (p?.card !== "machine") throw new Error("no machine card");
   expect(rowsOf(furnace.rows?.(p) ?? [])).toEqual([
-    ["Can make", [STEEL, ANNEALED].map((n) => `${recipeRef(n)} ${perMinute(makes(FURNACE, 1, RECIPE[n] ?? null))}`)],
+    ["Recipes", [STEEL, ANNEALED].map((n) => `${recipeRef(n)} ${perMinute(makes(FURNACE, 1, RECIPE[n] ?? null))}`)],
     ["Slag outlet", [`${itemRef(SLAG)} 1 with each steel`]],
   ]);
   // Before the furnace may be built it can make nothing, and says nothing comes out beside.
   S.world = create({ seed: 2, tier: 9 });
   const before = printOf(machineRef(FURNACE));
   if (before?.card !== "machine") throw new Error("no machine card");
-  expect(rowsOf(furnace.rows?.(before) ?? [])).toEqual([["Can make", []]]);
+  expect(rowsOf(furnace.rows?.(before) ?? [])).toEqual([["Recipes", []]]);
 });
 
 test("the air works' card says it makes oxygen; its kind's words, that it needs no ground and no input, only power", () => {

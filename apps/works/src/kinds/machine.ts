@@ -35,7 +35,7 @@ export function makesA(k: Kind, grade: number, clock = 1): Stat {
 /** What a machine can make, of what is open. */
 const canMake = (p: MachinePrint): Row[] => [
   {
-    label: "Can make",
+    label: "Recipes",
     look: "lines",
     things: p.recipes.map((r) => ({
       ref: recipeRef(r),

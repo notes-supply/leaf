@@ -65,6 +65,8 @@ import {
   type Entry,
   face as faceOf,
   link,
+  type Mention,
+  mentions,
   type Row,
   type Stat,
   thing,
@@ -577,6 +579,29 @@ export function saidOf(p: StandingPrint): string {
   return pageOf(k)?.standing?.said?.(p) ?? p.line ?? KIND_INFO[k]?.what ?? "";
 }
 
+/** A status can say an item's name or its plural. Only link goods the piece is actually dealing with. */
+function statusNames(p: StandingPrint): Mention[] {
+  const goods = new Set([
+    ...p.missing,
+    ...p.holding.map(([n]) => n),
+    p.spare,
+    p.burning?.fuel,
+    p.gathering,
+    p.flow?.out,
+    p.making,
+    p.set,
+  ]);
+  const names: Mention[] = [];
+  for (const n of goods) {
+    if (n == null) continue;
+    const info = ITEM_INFO[n];
+    if (!info) continue;
+    for (const name of new Set([info.name, info.name.toLowerCase(), info.many])) names.push({ ref: itemRef(n), name });
+  }
+  if (p.studying !== null) names.push({ ref: nodeRef(p.studying), name: GOALS[p.studying]?.title ?? "" });
+  return names;
+}
+
 /** A standing piece's pace now, where its kind gives its own (`Standing.pace`). */
 const paceNow = (own: Standing | undefined, p: StandingPrint): Stat | null => own?.pace?.(p) ?? null;
 
@@ -700,7 +725,7 @@ function standingCard(art: Art, p: StandingPrint, hands: Hands): Description {
   }
   // How it stands (`STATUS`): room for two lines where the card has it, and while the card is up never less than its
   // tallest status has taken (`Hands.statusRoom`), so the card is one size whatever it says.
-  const said = el("span", p.trouble ? `${STATUS} k-coral` : STATUS, { text: saidOf(p) });
+  const said = el("span", p.trouble ? `${STATUS} k-coral` : STATUS, {}, ...mentions(saidOf(p), statusNames(p)));
   const room = hands.statusRoom(x, y);
   if (room > 0) said.style.minHeight = `${room}px`;
   const named = el("span", "k-thing-name", { text: base.name });
