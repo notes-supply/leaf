@@ -9,7 +9,7 @@ import { dealOn, dueWay, spills, wayShare } from "../shares.ts";
 import { ACROSS, BELT, CARRY, JOINER, NONE, SORTER, SPAN_MOST, SPANS, SPLITTER } from "../tables.ts";
 import { ahead, farDir, otherMouth, WAY_TURN } from "../tiles.ts";
 import { tunnelOf, type Wire, type Yard } from "../yard.ts";
-import { bringsThrough, comeFirst, lineBringsThrough, takeReady, turnAfter } from "./arrival.ts";
+import { bringsThrough, comeFirst, lineBringsThrough, MAX_PULLS, takeReady, turnAfter } from "./arrival.ts";
 import { goesBeforeLine, goesBeforeWay, isWayIn, wakeSingles } from "./beforeline.ts";
 import { handIntoSegment } from "./line.ts";
 import { feedsTarget, firstWay, isSingle, mergeSource, packsIn, wayRanked } from "./pull.ts";
@@ -248,9 +248,9 @@ function outsStepped(y: Yard, s: number, wire: Wire, del: Delivery): boolean {
 }
 
 /** A fast carrier of one tile stepped behind a merge takes what waits to come into it now too, as one more than one thing hands into does (`opened`). */
-function takesWaiting(y: Yard, i: number, node: number, wire: Wire, del: Delivery): void {
-  if (merges(wire, node) || (CARRY[y.grade[i] ?? 0] ?? 0) <= ACROSS || (wire.nodeHeadroom[node] ?? -1) < 0) return;
-  takeReady(y, i, node, wire, del);
+function takesWaiting(y: Yard, i: number, node: number, wire: Wire, del: Delivery, most?: number): number {
+  if (merges(wire, node) || (CARRY[y.grade[i] ?? 0] ?? 0) <= ACROSS || (wire.nodeHeadroom[node] ?? -1) < 0) return 0;
+  return takeReady(y, i, node, wire, del, most);
 }
 
 /** Whether the way in `s` of `j` (its node `at`) is a belt or a tunnel playing as one line that has not stepped yet this tick. */
@@ -336,8 +336,13 @@ function drainPair(y: Yard, j: number, at: number, wire: Wire, del: Delivery): b
     }
     stepJunction(y, a, wire, del);
     stepJunction(y, b, wire, del);
-    takesWaiting(y, a, an, wire, del);
-    takesWaiting(y, b, bn, wire, del);
+    // A crate can feed several places on the cold start too. Pull one
+    // from each before either side gets another place.
+    for (let round = 0; round < MAX_PULLS; round++) {
+      const first = takesWaiting(y, a, an, wire, del, 1);
+      const second = takesWaiting(y, b, bn, wire, del, 1);
+      if (first + second === 0) break;
+    }
     toA = a;
     toB = b;
     a = previousSingle(y, a, an, wire);

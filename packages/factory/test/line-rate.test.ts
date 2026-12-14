@@ -308,6 +308,20 @@ for (const intake of ["belt", "joiner"] as const) {
   });
 }
 
+test("opposing crates share the first places on an empty line", () => {
+  for (const intake of ["belt", "joiner"] as const) {
+    for (const grade of [8, 9]) {
+      const { y, supply } = mirrored(grade, 3, intake, "short");
+      for (const [i, good] of supply) fill(y, i, good, 24);
+      for (let t = 0; t < 20; t++) {
+        F.step(y);
+        expect(Math.abs((y.depot[TAR] ?? 0) - (y.depot[PLANK] ?? 0))).toBeLessThanOrEqual(1);
+      }
+      expect([y.depot[TAR], y.depot[PLANK]]).toEqual([24, 24]);
+    }
+  }
+});
+
 test("either side can use every place on the belt when its mirror is empty", () => {
   for (const grade of [1, 6, 8, 9]) {
     const rate = F.carried(grade);
