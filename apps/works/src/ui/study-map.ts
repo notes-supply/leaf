@@ -174,11 +174,11 @@ export function studyMap(view: HTMLElement, life: Scope, actions: Actions) {
   function fit() {
     if (lens) apply(fitPaper(lens), true, true);
   }
-  function move(from: Point, to: Point, factor: number) {
+  function move(from: Point, to: Point, factor: number, immediate = false) {
     if (!lens || !current) return;
     const next = current.zoom * factor;
     if (factor < 1 && next <= lens.fit) return fit();
-    apply(look(lens, next, paperAt(current, from), to));
+    apply(look(lens, next, paperAt(current, from), to), false, immediate);
   }
   function zoom(factor: number) {
     if (!current || !lens) return;
@@ -188,7 +188,7 @@ export function studyMap(view: HTMLElement, life: Scope, actions: Actions) {
       xy && xy.x >= 0 && xy.x <= lens.window.width && xy.y >= 0 && xy.y <= lens.window.height
         ? xy
         : middleOf(lens.window);
-    move(at, at, factor);
+    move(at, at, factor, true);
   }
   function focus(p: Point, event?: Event) {
     if (!lens) return;

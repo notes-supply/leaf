@@ -140,6 +140,22 @@ export function textFit(research: boolean) {
         details.add(id);
         check(detail);
       }
+      // The continuous tree lays out every reached tier together. Check the
+      // shrinking and growing labels all the way from Fit to reading size.
+      // Older revisions draw only one tier, so keep visiting those in turn.
+      const sheet = view.querySelector(".study-paper");
+      const closer = document.querySelector<HTMLButtonElement>('.study-scale[aria-label="Zoom in"]');
+      if (sheet && closer && view.querySelector(".study-chart")) {
+        change("all");
+        for (let i = 0; i < 16; i++) {
+          check(view);
+          const before = sheet.getBoundingClientRect().width;
+          closer.click();
+          if (sheet.getBoundingClientRect().width === before) break;
+        }
+        if (!sheet.classList.contains("named")) throw new Error("Could not zoom in to read the tree");
+        break;
+      }
     }
     change(start);
     if (!steps.size) throw new Error("No studies checked");
