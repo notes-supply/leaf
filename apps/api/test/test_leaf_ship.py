@@ -11,6 +11,87 @@ import unittest
 from unittest.mock import patch
 
 
+class Status(unittest.TestCase):
+    # Synthetic consoleJson log windows. The byte limit can cut off the first record.
+    writer = br'''
+broken line with private text
+{"level":"INFO","message":"page_slow","annotations":{"worstGapMs":999}}
+{"level":"INFO","message":"page_report","annotations":{"message":"private"}}
+{"level":"WARN","message":"page_slow","annotations":{"player":"private","page":"works","browser":"chrome","viewportWidth":360,"viewportHeight":800,"devicePixelRatio":2.5,"refreshHz":120,"worstGapMs":577.25,"slow":{"50":9,"100":4,"250":2,"500":1,"1000":0,"private":99},"frames":3000,"watchedSeconds":59.75,"build":"abcdef0123456789abcdef0123456789abcdef01"}}
+{"level":"WARN","message":"page_slow","annotations":{"page":"town","worstGapMs":300}}
+{"level":"WARN","message":"http_slow","annotations":{"method":"POST","route":"/v1/game/play/:game/of/abc12345-1234-1234-1234-123456789012?room=private","status":200,"ms":1739}}
+{"level":"WARN","message":"http_slow","annotations":{"method":"GET","route":"/rooms/private","status":404,"ms":1061}}
+{"level":"WARN","message":"page_freeze","annotations":{"page":"works","browser":"firefox","version":"abc123","view":"map","press":"build","presses":18}}
+{"level":"ERROR","message":"page_error","annotations":{"page":"town","browser":"safari","build":"1234567890abcdef1234567890abcdef12345678","message":"TypeError: Cannot read properties of null 123456789123456789 abc12345-1234-1234-1234-123456789012 in room Private Grove\\nprivate","stack":"private","player":"private"}}
+{"level":"WARN","message":"memory_surge","timestamp":"2026-01-02T03:04:05.000Z","annotations":{"rss":1048576,"room":"private"}}
+{"level":"WARN","message":"memory_surge","annotations":{"room":"private"}}
+'''
+    pages = br'''
+{"level":"ERROR","message":["A page could not be served",{"path":"private"}]}
+{"level":"FATAL","message":"stop_overdue","annotations":{"room":"private","id":"private"}}
+'''
+
+    def setUp(self):
+        self.incident = runpy.run_path(str(Path(__file__).parents[3] / "leaf"))["incident"]
+        self.out = self.enterContext(contextlib.redirect_stdout(io.StringIO()))
+
+    def test_one_worst_example_per_kind_in_the_ship_window(self):
+        def kube(*args):
+            self.assertEqual(args[4:], ("--since=15m", "--limit-bytes=2097152", "--previous=false"))
+            return {("writer-pod", "leaf"): self.writer, ("pages-pod", "pages"): self.pages}[args[1], args[3]]
+
+        with patch.dict(self.incident.__globals__, kube=kube):
+            self.incident(("writer-pod", {"restartCount": 0}), ("pages-pod", {"restartCount": 0}))
+        text = self.out.getvalue()
+        self.assertIn("errors=3 freezes=1 warnings=7", text)
+        self.assertIn("pages FATAL stop_overdue x1", text)
+        self.assertIn("pages ERROR A page could not be served x1", text)
+        self.assertIn("writer ERROR page_error x1 town/safari build=123456789 TypeError: Cannot read properties of null", text)
+        self.assertIn("writer WARN page_freeze x1 works/firefox version=abc123 no answer for 5 s view=map last=build presses=18", text)
+        self.assertIn("writer WARN http_slow x2 POST /v1/game/play/:game/of/:id 200 1739ms", text)
+        self.assertIn("writer WARN page_slow x2 works/chrome build=abcdef012 360x800 dpr=2.5 120Hz "
+                      "gap=577.25ms slow[50/100/250/500/1000]=9/4/2/1/0 3000 frames/59.75s", text)
+        self.assertIn("writer WARN memory_surge x2\n", text)
+        self.assertIn("memory_surge rss=1 MiB", text)
+        self.assertEqual(text.count("page_slow"), 1)
+        self.assertLess(text.index("page_error"), text.index("http_slow"))
+        self.assertLess(text.index("http_slow"), text.index("page_slow"))
+        self.assertNotRegex(text, "private|Private|Grove|123456789123|abc12345-|page_report")
+
+    def test_a_fault_tie_uses_time_across_pods_and_cannot_copy_arbitrary_labels(self):
+        events = [
+            ("writer", {"timestamp": "2026-01-02T03:04:06Z", "level": "WARN", "message": "page_error",
+                        "annotations": {"page": "works", "browser": "private", "version": "private",
+                                        "message": "Error: WebGL context lost in 'private'\nprivate"}}),
+            ("pages", {"timestamp": "2026-01-02T03:04:05Z", "level": "WARN", "message": "page_error",
+                       "annotations": {"message": "Script error"}}),
+            ("writer", {"level": "WARN", "message": "page_slow",
+                        "annotations": {"slow": {"50": "private"}, "frames": True, "worstGapMs": 123456789}}),
+        ]
+        _, _, rows = self.incident.__globals__["summary"]((role, json.dumps(row)) for role, row in events)
+        self.assertIn("writer WARN page_error x2 works/? build=? Error: WebGL context lost", rows[0])
+        self.assertNotRegex(" ".join(rows), "private|Script|123456789|True")
+
+    def test_the_previous_boot_is_separate_and_partial_logs_cannot_clear_ship(self):
+        def kube(*args):
+            if args[3] == "pages":
+                raise subprocess.TimeoutExpired("logs", 20)
+            if args[-1] == "--previous=true":
+                return self.writer
+            return b'{"level":"WARN","message":"http_slow","annotations":{"route":"/rooms/town/1234"}}'
+
+        last = {"terminated": {"finishedAt": "-", "reason": "OOMKilled", "exitCode": 137}}
+        with patch.dict(self.incident.__globals__, kube=kube):
+            self.incident(("writer-pod", {"restartCount": 1, "lastState": last}), ("pages-pod", {"restartCount": 0}))
+        before, current = self.out.getvalue().split("current logs unavailable for pages")
+        self.assertIn("previous, last 15 min", before)
+        self.assertIn("page_error x1", before)
+        self.assertNotIn("page_error", current)
+        self.assertNotIn("current, ", current)
+        self.assertIn("http_slow x1 ? /rooms/:id/:id", current)
+        self.assertNotIn("town", current)
+
+
 class Ship(unittest.TestCase):
     def setUp(self):
         self.head = "a" * 40

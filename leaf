@@ -65,63 +65,213 @@ def release():
     page_state, _, pages = inspect(source, applied, deployments["leaf-pages"], page_pods, "pages")
     if state == "ready" and page_state != "ready":
         state = "pages " + page_state
-    # A crash loop needs the previous boot's evidence even while readiness is red.
-    for pod in pods if not serving else []:
-        for c in pod["status"].get("containerStatuses", []):
-            if c["name"] == "leaf" and c.get("lastState", {}).get("terminated"):
-                return state, sha, (pod["metadata"]["name"], c), pages
-    return state, sha, serving, pages
+
+    def evidence(active, candidates, container):
+        # A crash loop needs the previous boot's evidence even while readiness is red.
+        if active:
+            return active
+        for pod in candidates:
+            for c in pod["status"].get("containerStatuses", []):
+                if c["name"] == container and c.get("lastState", {}).get("terminated"):
+                    return pod["metadata"]["name"], c
+
+    return state, sha, evidence(serving, pods, "leaf"), evidence(pages, page_pods, "pages")
 
 
-def memory(lines):
-    # No raw messages, annotations, request fields or parse errors reach the terminal.
+# Only known labels, bounded measurements and masked diagnostic words may reach
+# the terminal. The message on a page error is arbitrary browser-supplied text.
+ROUTE_WORDS = set("""
+v1 internal healthz metrics unmatched game me play works town raid battler live hello admin players people
+rooms room quests reroll events stream title titles skins guild banners leaf-role presence standings of
+depths held sittings call record camps visitors like requests tally activity grants tuning talk reports
+mutes feedback items buy worn trades with accept decline withdraw office companies keeper leaf gift post
+carts claim outposts purchases rates refund regions ride rides thanks towns visit world world.json yard
+page-errors sign-in sign-out back auth discord callback * :board :game :id :key :name :offer :period
+:picture :player :region :site :span :uuid :way :room
+""".split())
+DIAGNOSTIC_WORDS = set("""
+TypeError Error RangeError ReferenceError SyntaxError NetworkError DOMException AbortError InvalidStateError
+SecurityError Uncaught Unhandled Promise promise rejection ResizeObserver WebGL CPU GPU Leaf Works Town Chrome Firefox
+a an the A An The No not is was has did do does be can cannot Cannot Could could failed Failed to of at in
+on for from with after before into again out Out and but it its this that as by no so or missing unknown
+null undefined read reading properties property set setting function object value access load loading open
+fetch network request response server live lost closed connection timed timeout unavailable invalid
+unexpected token script resource module import dynamically imported file stack size exceeded Maximum memory
+allocation bounds index array buffer context canvas drawing draw render painter card floor country ready
+make made stays keep tiles sent check error loop completed notifications undelivered page frame answer
+game site home land yard state stored works town raid record worker snapshot database credit sync
+scheduled recent deep copy service serving served sign signedout nothing unreadable reloads times
+row Loaded itself who say answered seconds s stopped responding frozen freeze blocked stalled crashed
+Tending Taking Copying due checkpoint catch-up off on-demand end found defined broken
+Script Unexpected JSON map key pressed paint view WebGL2 shader program compiled
+""".split())
+
+
+def message(value, data):
+    if not isinstance(value, str):
+        return "?"
+    if value == "Out of the live room for 60 s":
+        return value
+    # Drop quoted values, paths, room labels and entire opaque tokens (including
+    # UUIDs, numeric IDs and handles). Never copy an unrecognised word or a stack.
+    text = re.split(r"[\r\n]", value[:300], maxsplit=1)[0]
+    for key in ("player", "room", "roomName", "id"):
+        private = data.get(key)
+        if isinstance(private, str) and private:
+            text = text.replace(private, "…")
+    text = re.sub(r"\b(?:room|player|user|account|id)\b.*", "…", text, flags=re.I)
+    text = re.sub(r"""(["'`]).*?(?:\1|$)|\S*/\S*""", "…", text)
+    text = re.sub(r"[^ ():,.!]+", lambda m: m[0] if m[0] in DIAGNOSTIC_WORDS else "…", text)
+    return re.sub(r"(?:…[ .,:]*)+", "… ", text).strip()[:112] or "?"
+
+
+def route(value):
+    if not isinstance(value, str):
+        return "?"
+    path = re.split(r"[?#]", value, maxsplit=1)[0]
+    parts = path.split("/")
+    for i, part in enumerate(parts):
+        # A room can have the same name as a route segment.
+        if i and parts[i - 1] in ("room", "rooms", "people", "of", "skins", "players", "with", "mutes"):
+            if part not in (":room", ":id", ":uuid", ":player"):
+                parts[i] = ":id"
+        elif part and part not in ROUTE_WORDS:
+            parts[i] = ":id"
+    return "/".join(parts)[:96]
+
+
+def number(value, maximum=1_000_000):
+    if type(value) in (float, int) and 0 <= value <= maximum:
+        return round(value, 2)
+    return None
+
+
+def detail(kind, data):
+    def label(key, choices):
+        value = data.get(key)
+        return value if value in choices.split() else "?"
+
+    def measure(key, maximum=1_000_000):
+        value = number(data.get(key), maximum)
+        return "?" if value is None else value
+
+    if kind == "http_slow":
+        method = label("method", "GET POST PUT DELETE HEAD PATCH OPTIONS OTHER")
+        return f'{method} {route(data.get("route"))} {measure("status", 599)} {measure("ms")}ms'
+    if kind not in ("page_slow", "page_error", "page_freeze"):
+        return ""
+    page = label("page", "works town battler")
+    browser = label("browser", "chrome firefox safari edge other")
+    build, version = data.get("build"), data.get("version")
+    revision = "build=?"
+    if isinstance(build, str) and re.fullmatch("[0-9a-f]{40}", build):
+        revision = "build=" + build[:9]
+    elif isinstance(version, str) and re.fullmatch("[0-9a-f]{6,14}", version):
+        revision = "version=" + version
+    where = f"{page}/{browser} {revision}"
+    if kind == "page_slow":
+        slow = data.get("slow")
+        buckets = ("50", "100", "250", "500", "1000")
+        counts = [number(slow.get(k)) if isinstance(slow, dict) else None for k in buckets]
+        values = "/".join("?" if v is None else str(v) for v in counts)
+        return (f'{where} {measure("viewportWidth", 32768)}x{measure("viewportHeight", 32768)} '
+                f'dpr={measure("devicePixelRatio", 32)} {measure("refreshHz", 1000)}Hz '
+                f'gap={measure("worstGapMs", 30000)}ms slow[{"/".join(buckets)}]={values} '
+                f'{measure("frames")} frames/{measure("watchedSeconds", 900)}s')
+    if kind == "page_freeze":
+        view = label("view", "town yard map gates battler")
+        press = label("press", "open button board key wheel map yard take go build home town works close")
+        # FreezeReport has no free text. The watchdog fires after five seconds.
+        why = message(data["message"], data) if data.get("message") else "no answer for 5 s"
+        return f'{where} {why} view={view} last={press} presses={measure("presses")}'
+    return f'{where} {message(data.get("message"), data)}'
+
+
+def summary(lines):
     rows = []
-    levels = Counter()
-    for line in lines:
+    levels, counts, worst = Counter(), Counter(), {}
+    for role, line in lines:
         try:
             event = json.loads(line)
-            if event.get("message") == "page_freeze":
-                levels["freezes"] += 1
-            if event.get("level") in ("ERROR", "FATAL", "WARN"):
-                levels[event["level"]] += 1
-            if event["message"] not in ("memory_surge", "memory_sample", "memory_collected", "heap_stalled"):
+            kind, level = event.get("message"), event.get("level")
+            if isinstance(kind, list) and kind:
+                kind = kind[0]  # Effect can include a second argument with the cause.
+            if level in ("ERROR", "FATAL", "WARN"):
+                levels[level] += 1
+                if kind == "page_freeze":
+                    levels["freezes"] += 1
+                data = event.get("annotations")
+                data = data if isinstance(data, dict) else {}
+                if not isinstance(kind, str) or not re.fullmatch("[a-z][a-z_]{0,62}", kind):
+                    kind = message(kind, data)
+                counts[kind] += 1
+                # The two log streams are in pod order. Break ties by the event time.
+                delay = None
+                if kind == "page_slow":
+                    delay = number(data.get("worstGapMs"), 30000)
+                elif kind == "http_slow":
+                    delay = number(data.get("ms"))
+                at = event.get("timestamp")
+                rank = (("WARN", "ERROR", "FATAL").index(level), kind in ("page_freeze", "page_error"),
+                        delay or 0, at if isinstance(at, str) else "")
+                if kind not in worst or rank >= worst[kind][0]:
+                    worst[kind] = rank, role, level, detail(kind, data)
+            if kind not in ("memory_surge", "memory_sample", "memory_collected", "heap_stalled"):
                 continue
             at = event["timestamp"]
             if not re.fullmatch(r"[0-9T:Z.\-]{20,30}", at):
                 continue
             data = event["annotations"]
-            values = data["after"] if event["message"] == "memory_collected" else data
+            values = data["after"] if kind == "memory_collected" else data
             numbers = [
                 f"{key}={round(values[key] / 1048576)}"
                 for key in ("rss", "current", "peak", "limit", "heapUsed", "heapTotal", "committed")
                 if isinstance(values.get(key), (int, float))
             ]
             duration = values.get("unchangedMs")
-            suffix = f" unchanged={duration}ms" if event["message"] == "heap_stalled" and type(duration) is int else ""
-            rows.append(f'{at} {event["message"]} {" ".join(numbers)} MiB{suffix}')
-        except (ValueError, KeyError, TypeError, AttributeError, OverflowError):
+            suffix = f" unchanged={duration}ms" if kind == "heap_stalled" and type(duration) is int else ""
+            rows.append(f'{at} {kind} {" ".join(numbers)} MiB{suffix}')
+        except (ValueError, KeyError, TypeError, AttributeError, OverflowError, RecursionError):
             continue
-    return rows, levels
+    reports = []
+    for kind, (_, role, level, sample) in sorted(worst.items(), key=lambda item: item[1][0], reverse=True):
+        reports.append(f"{role} {level} {kind} x{counts[kind]} {sample}".rstrip())
+    return rows, levels, reports
 
 
-def incident(name, running):
-    last = running.get("lastState", {}).get("terminated", {})
-    print(f'{name} started {running.get("state", {}).get("running", {}).get("startedAt", "-")} restarts={running["restartCount"]}')
-    print(running.get("imageID", "-"))
-    if last:
-        print(f'last exit {last["finishedAt"]} {last["reason"]} code={last["exitCode"]}')
-    for previous in ([True, False] if last else [False]):
+def incident(pod, pages):
+    sources = []
+    for role, container, target in (("writer", "leaf", pod), ("pages", "pages", pages)):
+        if not target:
+            continue
+        name, running = target
+        last = running.get("lastState", {}).get("terminated", {})
+        print(f'{name} started {running.get("state", {}).get("running", {}).get("startedAt", "-")} restarts={running["restartCount"]}')
+        print(running.get("imageID", "-"))
+        if last:
+            print(f'last exit {last["finishedAt"]} {last["reason"]} code={last["exitCode"]}')
+        sources.append((role, name, container, last))
+    for previous in ([True, False] if any(source[3] for source in sources) else [False]):
         period = "previous" if previous else "current"
-        try:
-            lines = kube("logs", name, "-c", "leaf", "--since=15m", "--limit-bytes=2097152",
-                         "--previous=" + str(previous).lower()).splitlines()
-        except subprocess.SubprocessError:
-            print(f"{period} logs unavailable")
-            continue
-        rows, levels = memory(lines)
-        print(f"{period}, last 15 min / 2 MiB of logs, {len(rows)} memory events, "
+        lines, missing = [], []
+        for role, name, container, last in sources:
+            if previous and not last:
+                continue
+            try:
+                logs = kube("logs", name, "-c", container, "--since=15m", "--limit-bytes=2097152",
+                            "--previous=" + str(previous).lower())
+                lines.extend((role, line) for line in logs.splitlines())
+            except subprocess.SubprocessError:
+                missing.append(role)
+        if missing:
+            print(f"{period} logs unavailable for {', '.join(missing)}")
+            if not lines:
+                continue
+            period += " (partial)"
+        rows, levels, reports = summary(lines)
+        print(f"{period}, last 15 min / 2 MiB per pod, {len(rows)} memory events, "
               f'errors={levels["ERROR"] + levels["FATAL"]} freezes={levels["freezes"]} warnings={levels["WARN"]}')
-        for row in rows[-12:]:
+        for row in reports + rows[-12:]:
             print("  " + row)
 
 
@@ -151,7 +301,7 @@ def main():
         print("Leaf on thasus    ./leaf COMMAND [options]\n")
         commands = {
             "check": ("", "Local images, format, types, imports and page build before pushing"),
-            "status": ("[SHA] [--wait SECONDS]", "Check the release, pages, writer and memory"),
+            "status": ("[SHA] [--wait SECONDS]", "Check the release, pages, writer, faults and memory"),
             "read": ("PR", "Read the checked head and review findings"),
             "gate": ("PR|REF [--dry NAME]", "Compare Works rules or run a dry run on a private snapshot"),
             "pictures": ("VIEW [--base REF] [--head REF]", "Compare one view at native size in both browsers"),
@@ -197,11 +347,8 @@ def main():
             print(summary, flush=True)
             previous = summary
         if success or time.monotonic() >= deadline:
-            if pages:
-                name, running = pages
-                print(f'{name} ready restarts={running["restartCount"]} {running["imageID"]}')
-            if pod:
-                incident(*pod)
+            if pod or pages:
+                incident(pod, pages)
             return 0 if success else 1
         time.sleep(min(5, max(0, deadline - time.monotonic())))
 
