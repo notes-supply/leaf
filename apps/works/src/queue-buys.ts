@@ -22,6 +22,8 @@ export const BUYS = { gap: 1, tries: 3 } as const;
 
 /** A plot the page bought for the queue this page load, and for how much. */
 export interface Bought {
+  readonly site: number | null;
+  readonly plot: Plot;
   readonly name: string;
   readonly price: number;
 }
@@ -54,7 +56,7 @@ export function buyDue(letter: boolean, buy: (plot: Plot, price: number) => bool
   kept.tried.set(triedKey(w, plot), triedAgain(kept.tried.get(triedKey(w, plot)), reads));
   kept.at = S.t;
   const price = plotPrice(w, plot);
-  if (buy(plot, price)) kept.bought.push({ name: w.land.plots[plot]?.name ?? "", price });
+  if (buy(plot, price)) kept.bought.push({ site: w.site, plot, name: w.land.plots[plot]?.name ?? "", price });
   return plot;
 }
 

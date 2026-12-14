@@ -72,7 +72,7 @@ import {
   type Stat,
   thing,
 } from "@sequoia-leaf/kit/card.ts";
-import { amount, el, icon } from "@sequoia-leaf/kit/dom.ts";
+import { amount, el } from "@sequoia-leaf/kit/dom.ts";
 import { exact, perMinute, powerText, whole } from "@sequoia-leaf/kit/say.ts";
 
 import type { Art } from "../art/index.ts";
@@ -109,7 +109,7 @@ import { depositRows, madeRows } from "./made.ts";
 import type { Flow } from "./numbers.ts";
 import { fitted, TOOL_ICON, yardIcon } from "./parts.ts";
 import { perkCard } from "./perks.ts";
-import { itemRef, machineRef, nodeRef, pictureRef, recipeRef, tierRef } from "./refs.ts";
+import { itemNames, itemRef, machineRef, nodeRef, pictureRef, recipeRef, tierRef } from "./refs.ts";
 import { signCard, type SignHands, type SignPrint } from "./signs.ts";
 import type { SorterPrint } from "./sorter.ts";
 import { type FarOutPrint, type MouthInPrint, wayBlocks, type WaysPrint } from "./splitter.ts";
@@ -605,12 +605,7 @@ function statusNames(p: StandingPrint): Mention[] {
     p.set,
   ]);
   const names: Mention[] = [];
-  for (const n of goods) {
-    if (n == null) continue;
-    const info = ITEM_INFO[n];
-    if (!info) continue;
-    for (const name of new Set([info.name, info.name.toLowerCase(), info.many])) names.push({ ref: itemRef(n), name });
-  }
+  for (const n of goods) if (n != null) names.push(...itemNames(n));
   if (p.studying !== null) names.push({ ref: nodeRef(p.studying), name: GOALS[p.studying]?.title ?? "" });
   return names;
 }
@@ -900,7 +895,7 @@ export function rowFace(
 ): Face | null {
   if (p.card === "item" || p.card === "recipe") return itemFace(art, p.item);
   if (p.card === "machine") return machineFace(art, p);
-  if (p.card === "plot") return { name: p.name, icon: icon("star") };
+  if (p.card === "plot") return { name: p.name, icon: yardIcon("plot") };
   if (p.card !== "node") return cardOf(art, p, hands);
   const info = GOALS[p.goal];
   return info ? { name: info.title, icon: goalPic(p) } : null;
