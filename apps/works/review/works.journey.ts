@@ -633,7 +633,6 @@ async function takeGate(j: Journey, end: { x: number; y: number }): Promise<void
     throw Error(
       `Build here must be reachable within 1 second of Take and stay reachable (observed for ${Math.round(ms)} ms)`,
     );
-  console.log(`Build here reachable after ${Math.round(ms)} ms`);
   console.log(`Build here reachable ${Math.round(ms)} ms after Take`);
   await j.until("gate in view", `${scale}>=16`);
 }
