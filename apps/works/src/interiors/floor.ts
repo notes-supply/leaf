@@ -26,13 +26,16 @@ export function backdrop(w: number, h: number) {
 export function surface(floor: HTMLCanvasElement) {
   const { c, g } = makeCanvas(floor.width, floor.height, true);
   g.translate(SIDE, TOP);
+  const brush = figures(g);
+  return { c, ...brush, start: () => brush.put(floor, -SIDE, -TOP) };
+}
+
+export function figures(g: Ctx) {
   const body = out()?.abroad.body ?? yourLook() ?? bake(paintSkin(lookFor("Pipwick")));
   const put = (pic: HTMLCanvasElement, x: number, y: number) => g.drawImage(pic, Math.round(x), Math.round(y));
   return {
-    c,
     g,
     put,
-    start: () => put(floor, -SIDE, -TOP),
     figure: (person: Character, look = body) => {
       const pose = posed(look, person.way, person.pose);
       put(shadeOf(false), person.drawX - 4, person.drawY - 2);
