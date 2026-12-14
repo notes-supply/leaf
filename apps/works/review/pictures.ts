@@ -22,7 +22,7 @@ type Size = readonly [number, number, number];
 type Page = "factory" | "clock" | "shares" | "tour" | "works";
 interface Scene {
   readonly page: Page;
-  readonly lesson?: { readonly dx: number; readonly dy: number; readonly good?: F.Item };
+  readonly lesson?: { readonly dx: number; readonly dy: number; readonly good?: F.Item; readonly step?: boolean };
   readonly piece?: "boiler" | "sorter" | "launchpad" | "leapfrog" | "crate" | "splitter" | "mill";
   readonly stage?:
     | "first"
@@ -80,10 +80,10 @@ const openDepot = () =>
   "works.close(); works.pick(null); works.zoom(8); works.zoom(-2); works.look(...works.state().land.depot);";
 
 /** Six stops on the first line of the lesson yard. Follow a good from its producer. */
-const lesson = (dx: number, dy: number, good?: F.Item): Scene => ({
+const lesson = (dx: number, dy: number, good?: F.Item, step = false): Scene => ({
   page: "tour",
   stage: "small",
-  lesson: { dx, dy, ...(good === undefined ? {} : { good }) },
+  lesson: { dx, dy, step, ...(good === undefined ? {} : { good }) },
   open: () => `
     works.close(); works.pick(null); works.taught(["planks", "pylon", "bench"]);
     works.zoom(8); works.zoom(-2);
@@ -153,6 +153,7 @@ const beltInHand: Scene = {
 const scenes: Record<string, Scene> = {
   "lesson-gatherer": lesson(-5, -3),
   "lesson-deadfall": lesson(-5, -3, F.item("deadfall")),
+  "lesson-step": lesson(-5, -3, F.item("deadfall"), true),
   "lesson-mill": lesson(-4, -3),
   "lesson-plank": lesson(-4, -3, F.item("plank")),
   "lesson-belt": lesson(-3, -3),
@@ -774,7 +775,7 @@ const tapElement = (target: string): Step => [
 ];
 const press = (label: string): Step[] => [until(button(label), "Missing " + label), tapElement(button(label))];
 
-function lessonCard({ dx, dy, good }: NonNullable<Scene["lesson"]>): Step[] {
+function lessonCard({ dx, dy, good, step }: NonNullable<Scene["lesson"]>): Step[] {
   const steps: Step[] = [
     ["tapAt", `(([x,y])=>works.page(x+${dx},y+${dy}))(works.state().land.depot)`],
     until(`document.querySelector('${card}[data-kit-card^="tile:"]')`, "The lesson piece did not open"),
@@ -789,6 +790,8 @@ function lessonCard({ dx, dy, good }: NonNullable<Scene["lesson"]>): Step[] {
       ["wait", 300],
     );
   }
+  // The first number is the step. On older cards it was plain text.
+  if (step) steps.push(tapElement(`document.querySelector('${card} .k-info-stat')`), ["wait", 300]);
   return steps;
 }
 
