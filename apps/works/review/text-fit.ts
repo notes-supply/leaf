@@ -109,10 +109,13 @@ export function textFit(research: boolean, linkFit: typeof CheckLinks) {
           surface = a;
           break;
         }
-        if (a.matches(cards + ", button, .k-chip")) {
+        if (a.matches(cards + ", button, .k-chip, .k-btn")) {
+          // A button's frame is painted over its edge. Its label needs
+          // the space inside the frame, including on read-only badges.
+          const inset = !mark && a.matches(".k-btn") ? parseFloat(style.borderInlineWidth) * scale : 0;
           const outside = Math.max(
-            bounds.left - p.left,
-            p.right - bounds.right,
+            bounds.left + inset - p.left,
+            p.right + inset - bounds.right,
             bounds.top - p.top,
             p.bottom - bounds.bottom,
           );
