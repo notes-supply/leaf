@@ -65,7 +65,7 @@ function partOf(art: Art, p: FlowPart, waiting: boolean): HTMLElement {
   );
 }
 
-export function flowNode(art: Art, f: Flow): HTMLElement {
+export function flowNode(art: Art, f: Flow, rateInStats = false): HTMLElement {
   return el(
     "div",
     "flow",
@@ -78,15 +78,17 @@ export function flowNode(art: Art, f: Flow): HTMLElement {
       {},
       el("span", "fl-dots"),
       slotOf(art, f.out, null, "out"),
-      el(
-        "span",
-        `fl-made${f.slow ? " k-coral" : ""}`,
-        f.slow ? { "aria-label": f.why } : {},
-        f.bolt ? yardIcon("bolt") : null,
-        // Making more than its belt carries, it says what the belt lets it send.
-        f.most === null ? null : el("span", "fl-upto", { text: "up to" }),
-        rate(f.most ?? f.perMinute),
-      ),
+      rateInStats
+        ? null
+        : el(
+            "span",
+            `fl-made${f.slow ? " k-coral" : ""}`,
+            f.slow ? { "aria-label": f.why } : {},
+            f.bolt ? yardIcon("bolt") : null,
+            // Making more than its belt carries, it says what the belt lets it send.
+            f.most === null ? null : el("span", "fl-upto", { text: "up to" }),
+            rate(f.most ?? f.perMinute),
+          ),
     ),
   );
 }

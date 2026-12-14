@@ -1052,6 +1052,87 @@
           }
         }
       }
+      .mill-run {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: var(--k-row-gap);
+        .k-col {
+          flex: 1;
+          min-width: 0;
+        }
+      }
+      /* Keep the Mill's recipe and first control in reach on a short sheet. */
+      .k-tip.k-info.pinned.sheet:has(.mill-run) {
+        --k-info-gap: var(--k-label-gap);
+        --mill-empty: calc(var(--u) * 40);
+        padding: var(--k-label-gap) var(--k-row-gap);
+        .k-info-pic {
+          min-width: 44px;
+          min-height: 44px;
+          padding: 0;
+        }
+        .k-info-pic > canvas {
+          max-width: calc(var(--u) * 16);
+          max-height: calc(var(--u) * 16);
+          object-fit: contain;
+        }
+        .k-info-head .k-name {
+          font: var(--f-name);
+        }
+        .mill-run .fl-part {
+          min-width: 0;
+        }
+        .mill-run .fl-slot {
+          width: calc(var(--u) * 22);
+          height: calc(var(--u) * 22);
+        }
+        .mill-run .fl-slot canvas {
+          max-width: 100%;
+          max-height: 100%;
+          object-fit: contain;
+        }
+        .mill-run .fl-arrow {
+          align-self: center;
+          margin-top: var(--k-gutter);
+        }
+        .k-info-block:has(.mill-run) {
+          padding: 0 var(--k-label-gap);
+        }
+        .k-info-glance,
+        .mill-run .k-col {
+          line-height: var(--t-m);
+        }
+        .mill-run .k-col {
+          gap: 0;
+          justify-content: center;
+        }
+        .mill-run:has(.flow) .k-col {
+          min-height: 3lh;
+        }
+        .k-info-acts:has(> .empty-mill) > .k-info-setting {
+          flex-basis: calc(100% - var(--mill-empty) - var(--k-label-gap));
+          display: grid;
+          grid-template-columns: 44px minmax(0, 1fr);
+          gap: 0 var(--k-label-gap);
+          text-align: center;
+          .k-info-index {
+            grid-area: 1 / 2 / 3;
+          }
+          .k-select {
+            padding-inline-start: var(--k-row-gap);
+          }
+          .k-thing {
+            min-height: 0;
+          }
+        }
+        .k-info-acts:has(> .turn-piece:nth-child(3)) > .k-btn:not(.empty-mill) {
+          flex: 1 1 min-content;
+        }
+        .k-info-acts > .k-btn.empty-mill {
+          flex: 0 0 var(--mill-empty);
+        }
+      }
       /* Keep room for the piece's inputs and what comes out above its controls. */
       .k-info.sheet:has(.k-info-setting) {
         /* When the controls scroll with the contents, lead with the rates,

@@ -239,6 +239,25 @@ describe("a card", () => {
     expect(printOf(ref)).toBeNull();
   });
 
+  test("a Mill names its input and product, and links the next piece only while it connects", () => {
+    const y = staged("small");
+    S.world = y;
+    const mill = tileRef(tileNear(-4, -3));
+    const belt = tileRef(tileNear(-3, -3));
+    const links = () => {
+      const p = printOf(mill);
+      if (p?.card !== "standing" || !p.purpose) throw Error("No Mill on the lesson line");
+      const { what, next, mentions } = p.purpose;
+      return namedIn(`${what} ${next}`, mentions).parts.flatMap((part) => (typeof part === "string" ? [] : [part.ref]));
+    };
+    const recipe = [itemRef(item("deadfall")), itemRef(item("plank"))];
+    expect(links()).toEqual([...recipe, belt]);
+    expect(turn(y, ...xy(-4, -3), 1)).toBe(true);
+    expect(links()).toEqual(recipe);
+    expect(turn(y, ...xy(-4, -3), 0)).toBe(true);
+    expect(links()).toEqual([...recipe, belt]);
+  });
+
   test("of a mill where power does not reach draws its recipe at 0 a minute, short of power, as its line says", () => {
     const y = create({ seed: 5, tier: 2 });
     const lit = litOf(y);
@@ -251,6 +270,7 @@ describe("a card", () => {
     S.world = y;
     expect(printOf(tileRef(dark))).toMatchObject({
       line: "No power here. Place a pylon near it.",
+      purpose: { mentions: expect.arrayContaining([expect.objectContaining({ ref: itemRef(item("plank")) })]) },
       perMinute: "0 /min",
       flow: { out: item("plank"), perMinute: 0, slow: true },
     });
@@ -266,8 +286,8 @@ describe("a card", () => {
     ] as const) {
       const p = printOf(tileRef(i));
       const plot = y.land.plots[y.land.plot[i] ?? -1];
-      if (p?.card !== "standing" || !p.gathering || !plot) throw Error("No Gatherer on the lesson line");
-      const { what, next, mentions } = p.gathering;
+      if (p?.card !== "standing" || !p.purpose || !plot) throw Error("No Gatherer on the lesson line");
+      const { what, next, mentions } = p.purpose;
       const links = (s: string) =>
         namedIn(s, mentions).parts.flatMap((part) => (typeof part === "string" ? [] : [part.ref]));
       expect(links(what)).toEqual([itemRef(raw), plotRef(plot.plot)]);
@@ -286,7 +306,7 @@ describe("a card", () => {
     expect(printOf(tileRef(dark))).toMatchObject({
       perMinute: "0 /min",
       trouble: true,
-      gathering: { item: y.land.deposit[dark] },
+      purpose: { item: y.land.deposit[dark] },
     });
   });
 
