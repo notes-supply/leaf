@@ -25,6 +25,7 @@ import {
   fellPrice,
   fellRefusal,
   FIXED,
+  forAt,
   FRONT_INPUTS,
   gatheredAt,
   GATHERING,
@@ -56,6 +57,7 @@ import {
   LEFT,
   LINE,
   lineUpRefusal,
+  loadHolds,
   locked,
   type MachineRate,
   machineRate,
@@ -201,6 +203,7 @@ function itemPrint(k: Item): ItemPrint {
     item: k,
     depotPay: ITEM_INFO[k]?.unsold ? null : arrivalOf(k, w.open.tier) / MILLI,
     lock: RECIPE[k] ? locked(w.open, { make: k }) : null,
+    usedFor: usedFor(k, w.open.tier),
     found,
     asked,
     makers,
@@ -341,6 +344,7 @@ function standingPrint(i: number, k: Kind): StandingPrint {
     flow: flow && st ? { ...flow, waiting: st.state === "waiting" || st.state === "starved" } : flow,
     gathering: k === GATHERING ? asItem(gatheredAt(w.land, i)) : null,
     seam: k === GATHERING ? seamAt(w.land, i) : null,
+    seamFor: k === GATHERING ? seamFor(i) : null,
     ...madeNow(rate),
     numbers: saysNumbers(w) ? numbersOf(w, i) : [],
     set,
@@ -471,6 +475,22 @@ function tilePrint(i: number): StandingPrint | GroundPrint | null {
     return { card: "ground", ground: "redwood", fell, locked: lock };
   }
   return null;
+}
+
+/**
+ * What a thing from the ground or a load is for at a tier (`forAt`), for its card: a load's says what it holds and that
+ * an unpacker opens it. None for a thing made.
+ */
+function usedFor(k: Item, tier: number): string | null {
+  const load = loadHolds(k);
+  if (load !== null)
+    return `A load of ${whole(load.n)} ${ITEM_INFO[load.thing]?.many ?? ""}: an unpacker opens it. ${forAt(load.thing, tier)}`;
+  return !RECIPE[k] && isRaw(k) ? forAt(k, tier) : null;
+}
+/** What the thing of the seam on a tile is for at the yard's tier (`forAt`); none off a seam. */
+function seamFor(i: number): string | null {
+  const seam = seamAt(S.world.land, i);
+  return seam?.on === true ? forAt(seam.thing, S.world.open.tier) : null;
 }
 
 /** For a piece that breaks a mix, on its holder's row `r`: the place in its mix of the next thing it gives. */

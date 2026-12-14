@@ -7,6 +7,7 @@
  */
 import { coinsText, num, perMinute, powerText } from "@sequoia-leaf/core";
 
+import { BURNS } from "./burns.ts";
 import { CLOCK_LEAST, CLOCK_MOST, drawAt, SLOT_POINTS } from "./clocks.ts";
 import { REACH } from "./content/machines.ts";
 import { ANYWHERE, START, type Tool, type Unlocks } from "./content/nodes.ts";
@@ -26,11 +27,14 @@ import {
   type Item,
   item,
   ITEM_INFO,
+  itemName,
   itemNamed,
   type Kind,
   kind,
   KIND_INFO,
+  kindName,
   kindNamed,
+  MIXES_N,
   NONE,
   OWNS,
   PACE,
@@ -39,6 +43,7 @@ import {
   POWER,
   price,
   RECIPE,
+  RECIPES_N,
 } from "./tables.ts";
 import { carries } from "./wire.ts";
 
@@ -220,6 +225,83 @@ export function recipeSays(out: Item): string {
   const beside = ITEM_INFO[r.also]?.name.toLowerCase();
   return beside === undefined ? said : `${said} Each comes with 1 ${beside}.`;
 }
+
+/** The tier a kind of piece opens at: the start's 0, else the first goal's that unlocks it; none for one nothing opens. */
+function kindTier(k: Kind): number | null {
+  const name = kindName(k);
+  if (START.kinds?.includes(name) === true) return 0;
+  const tiers = GOALS.filter((g) => g.unlocks.kinds?.includes(name) === true).map((g) => g.tier);
+  return tiers.length === 0 ? null : Math.min(...tiers);
+}
+
+/** What takes a thing, each from a tier: the burners that burn it, and the seconds a piece lasts; the things it goes into or breaks into. */
+interface Uses {
+  readonly burns: readonly { readonly tier: number; readonly by: Kind; readonly seconds: number }[];
+  readonly into: readonly { readonly tier: number; readonly out: Item }[];
+}
+const USES = new Map<Item, Uses>();
+function usesOf(n: Item): Uses {
+  const had = USES.get(n);
+  if (had !== undefined) return had;
+  const burns = ALL_KINDS.flatMap((by) => {
+    const fuel = BURNS[by]?.fuels.find((f) => f.fuel === n);
+    const tier = kindTier(by);
+    return fuel === undefined || tier === null ? [] : [{ tier, by, seconds: fuel.ticks / 10 }];
+  });
+  const into = RECIPES_N.flatMap((r) => {
+    const by = kindTier(r.by);
+    if (!r.from.includes(n) || by === null) return [];
+    const own = GOALS.filter((g) => g.unlocks.recipes?.includes(itemName(r.out)) === true).map((g) => g.tier);
+    return [{ tier: Math.max(by, own.length === 0 ? 0 : Math.min(...own)), out: r.out }];
+  });
+  // What breaks it into several (a breaker's salvage, a still's tar): each thing it gives, from its piece's tier.
+  for (const m of MIXES_N) {
+    const tier = kindTier(m.by);
+    if (m.from === n && tier !== null) for (const out of new Set(m.gives)) into.push({ tier, out });
+  }
+  const uses = { burns, into };
+  USES.set(n, uses);
+  return uses;
+}
+
+/** Things named in a list, the first few and how many more: "steel and annealed copper", "bricks, glass, pots and 3 more". */
+function intoList(things: readonly Item[]): string {
+  const names = [...new Set(things)].map((n) => ITEM_INFO[n]?.many ?? "");
+  const shown = names.length > 4 ? [...names.slice(0, 3), `${names.length - 3} more`] : names;
+  return listed(shown);
+}
+
+/**
+ * What a thing is for at a tier, in a sentence or two, from the rules alone: the burners that burn it there and how long
+ * a piece lasts, what it goes into there, and the first tier past it where it goes into more; or that nothing takes it but
+ * the depot. A gate's, a seam's and a load's card say it, so nobody carts a thing home to find out (13-12, the lead).
+ */
+export function forAt(n: Item, tier: number): string {
+  const { burns, into } = usesOf(n);
+  const name = (ITEM_INFO[n]?.name ?? "").toLowerCase();
+  const said = burns
+    .filter((b) => b.tier <= tier)
+    .map((b) => {
+      const by = lower(b.by);
+      return `${cap(name)} burns in ${/^[aeiou]/.test(by) ? "an" : "a"} ${by}: a piece lasts ${num(b.seconds)} second${s(b.seconds)}.`;
+    });
+  const now = into.filter((u) => u.tier <= tier).map((u) => u.out);
+  if (now.length > 0) said.push(`${said.length === 0 ? cap(name) : "It"} goes into ${intoList(now)}.`);
+  // The first tier past it with something new for it to go into.
+  const later = into.filter((u) => u.tier > tier && !now.includes(u.out));
+  const next = later.length === 0 ? null : Math.min(...later.map((u) => u.tier));
+  const soon = intoList(later.filter((u) => u.tier === next).map((u) => u.out));
+  if (next !== null)
+    said.push(
+      said.length === 0
+        ? `Nothing takes ${name} before tier ${next}, when it goes into ${soon}.`
+        : `From tier ${next} it goes into ${soon} too.`,
+    );
+  return said.length === 0 ? `Nothing takes ${name} but the depot.` : said.join(" ");
+}
+
+/** A sentence's first letter made a capital. */
+const cap = (t: string): string => t.charAt(0).toUpperCase() + t.slice(1);
 
 /** What a kind of piece at a grade above the first does more than the first, and what one costs (a tunnel under `span` tiles). */
 export function gradeSays(k: Kind, grade: number, span = 0): string {

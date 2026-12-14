@@ -119,6 +119,8 @@ export interface ItemPrint {
   readonly depotPay: number | null;
   /** Why the yard may not make it yet, or nothing. */
   readonly lock: string | null;
+  /** What a thing from the ground or a load is for at the yard's tier (`forAt`); none for a thing made. */
+  readonly usedFor: string | null;
   /** For a thing from the ground: each plot it lies in, how many tiles of it, and whether the plot is the yard's. */
   readonly found: readonly (readonly [Plot, number, boolean])[];
   /** The node in hand and the board's orders still asking for it, with how many they are owed. */
@@ -186,6 +188,8 @@ export interface StandingPrint extends SorterPrint, CratePrint {
   readonly gathering: Item | null;
   /** A gatherer's tile as seams go: whether it stands on one, and what a load holds there; none off an outpost's seams. */
   readonly seam: SeamAt | null;
+  /** What the thing of the seam it stands on is for at the yard's tier (`forAt`); none off a seam. */
+  readonly seamFor: string | null;
   readonly perMinute: string | null;
   /** How many it makes a minute now, as a number (`perMinute` says it): null where it makes nothing of its own. */
   readonly rate: number | null;
@@ -454,7 +458,11 @@ function itemCard(art: Art, p: ItemPrint): Description {
       { label: "Base worth", value: exact(info?.worth ?? 0) },
       ...(p.depotPay === null ? [] : [{ label: "Depot pays", value: exact(p.depotPay) }]),
     ],
-    blocks: [...(ground ? [{ title: ground[0], body: ground[1] }] : []), ...(p.lock ? [{ body: `${p.lock}.` }] : [])],
+    blocks: [
+      ...(p.usedFor === null ? [] : [{ body: p.usedFor }]),
+      ...(ground ? [{ title: ground[0], body: ground[1] }] : []),
+      ...(p.lock ? [{ body: `${p.lock}.` }] : []),
+    ],
     rows,
   };
 }
@@ -658,6 +666,7 @@ function standingCard(art: Art, p: StandingPrint, hands: Hands): Description {
     trouble: own?.trouble?.(p, hands) ?? [],
     blocks: [
       ...spareBlocks(m),
+      ...(p.seamFor === null ? [] : [{ body: p.seamFor }]),
       ...(own?.blocks?.(p, hands) ?? []),
       ...(p.flow ? [{ body: flowNode(art, p.flow) }] : []),
       ...lines(p.numbers),

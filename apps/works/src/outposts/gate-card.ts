@@ -59,7 +59,8 @@ export function gateCard(g: Gate, said: string | null, now: Finding = { taking: 
   return {
     title: g.site.name,
     under: `Outpost gate in ${g.town}`,
-    lines: [],
+    // What each of its things is for at your tier, before you take it.
+    lines: g.seams.map((x) => x.for),
     facts: gateFacts(g),
     said: taken ?? (taking === g.site.id ? "Taking it…" : said),
     question: null,

@@ -11,6 +11,7 @@
  */
 import {
   ALL_KINDS,
+  BOILER,
   BOX,
   CART_HOLDS,
   CARTDOCK,
@@ -20,6 +21,7 @@ import {
   clearingState,
   CLOCK_LEAST,
   clockOpenedBy,
+  COAL_BURN,
   drawAt,
   GOALS,
   hasClock,
@@ -52,6 +54,7 @@ import {
   slotsUsed,
   status,
   TICK_MS,
+  TICKS,
   UNDO_MOST,
   UNPACKER,
   wayTo,
@@ -404,6 +407,28 @@ const loads: Ask = {
         "Press Send to… on the loading dock, pick Home and press Send here.",
       ],
       show: at < 0 ? { part: `#dock [data-tool="${home ? CARTDOCK : LOADING}"]` } : { card: at, button: null },
+    };
+  },
+};
+
+/** Coal burns in a boiler (13-12, the lead): what a member running short of deadfall asks, and where an outpost's coal goes. */
+const coal: Ask = {
+  id: "coal",
+  ask: "keep my boilers going without belts of deadfall?",
+  has: () => locked(S.world.open, { build: BOILER }) === null && (outpostsOffered() || S.home.outposts.length > 0),
+  about: (o) => kindOpen(o) === BOILER,
+  opens: () => OUTPOST_TIERS[0] ?? 0,
+  answer: () => {
+    const held = S.home.outposts.length > 0;
+    return {
+      lines: [
+        "Burn coal. A boiler takes it from any side, as it takes deadfall.",
+        `A coal lasts ${whole((COAL_BURN * TICK_MS) / 1000)} seconds, as long as ${whole(COAL_BURN / TICKS.burn)} pieces of deadfall, so one slow belt keeps a row of boilers going.`,
+        held
+          ? "Bring your outpost's loads home and belt the coal from the unpacker into your boilers."
+          : "Coal comes from an outpost by a town with coal. Its gate's card says so.",
+      ],
+      show: held ? pieceOr(UNPACKER, tileOf(UNPACKER)) : { outposts: true },
     };
   },
 };
@@ -838,6 +863,7 @@ export const ASKS: readonly Ask[] = [
   builds,
   outpost,
   loads,
+  coal,
   feed,
   land,
   ground,
