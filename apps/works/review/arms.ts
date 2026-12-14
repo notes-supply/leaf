@@ -3,10 +3,12 @@
 import * as F from "@sequoia-leaf/factory";
 import { near, tileNear } from "@sequoia-leaf/factory/test/near.ts";
 import { must } from "@sequoia-leaf/factory/test/yards.ts";
+import { shown } from "@sequoia-leaf/kit/card.ts";
 import { fromLeaf } from "@sequoia-leaf/kit/purse.ts";
 
 import { noteTick } from "../src/counters.ts";
 import { S } from "../src/state.ts";
+import { itemRef, tileRef } from "../src/ui/refs.ts";
 import { installHandles } from "./handles.ts";
 
 const short = location.search.includes("short");
@@ -108,6 +110,18 @@ Object.assign(window, {
       else window.works?.look(base.x + 1, base.y - 1);
       opened.refresh();
       return String(S.view.z * 16);
+    },
+    // At tick 6 the brass joint crosses the south edge of this brick
+    // belt. A real pointer there must still find its load and its card.
+    joint() {
+      const p = window.works?.page(base.x - 1, base.y - 1);
+      return p && { x: p.x, y: p.y + 6 * S.view.z };
+    },
+    underJoint() {
+      const up = shown();
+      if (up?.ref === itemRef(F.item("brick")) && !up.pinned) return "brick";
+      if (up?.ref === tileRef(tileNear(-4, -4)) && up.pinned) return "belt";
+      return up?.ref ?? "none";
     },
     busy() {
       return String(arms.filter((r) => yard.holders.also[r] === gear || yard.holders.out[r] === gear).length);

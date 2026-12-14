@@ -30,6 +30,18 @@ for (const tick of both
       const width = z * 16 || 8;
       plan.push([["eval", `arms.scale(${z})`], String(width)], ["wait", 390], ["shot", `at-${width}`]);
     }
+    plan.push(
+      ["moveAt", "arms.joint()"],
+      ["wait", 780],
+      [["eval", "arms.underJoint()"], "brick"],
+      ["shot", "joint-hover"],
+      ["tapAt", "arms.joint()"],
+      ["wait", 280],
+      [["eval", "arms.underJoint()"], "belt"],
+      ["shot", "joint-press"],
+      ["key", "Escape"],
+      ["move", 1, 1],
+    );
   }
 }
 if (both) {
