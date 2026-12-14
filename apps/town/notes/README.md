@@ -39,7 +39,7 @@ Examples:
 
 ## Who writes it
 
-CI does (`.github/workflows/note.yml`). On a pull request from a branch of this repository that adds no file here and has no `no-note` label, Claude Haiku reads the change and either writes a note, committed to the pull request's branch as `apps/town/notes/<id>.json`, or labels the pull request `no-note` and says why in the job summary. Pull before you push again. To ask again, remove the label. To write a note yourself, add the file: the writer then stays out. Notes come for new features, changes players see or feel, and fixes to things players could hit; refactors, tests, CI, docs, server work with nothing to see yet and switches that ship off get none.
+CI does (`.github/workflows/note.yml`). On a pull request from a branch of this repository that adds no file here and has no `no-note` label, the same writer as Discord reads the change and either writes a note, committed to the pull request's branch as `apps/town/notes/<id>.json`, or labels the pull request `no-note` and says why in the job summary. Pull before you push again. To ask again, remove the label. To write a note yourself, add the file: the writer then stays out. Write only about changes members can see or feel. Fixes to something first shipped that UTC day get no separate note. Nor do tests, CI, docs or features still switched off.
 
 There is no API key: the job signs in with its GitHub OIDC token through Workload Identity Federation (the Claude Console's federation rule for this repository). A failed sign-in writes nothing and says why in the job summary. `bun apps/town/review/note-writer-eval.ts` runs the same prompt over the merged pull requests in `note-writer-eval.json` and prints what it would have written.
 

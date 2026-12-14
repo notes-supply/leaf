@@ -6,7 +6,7 @@ import { type Note, TOWN } from "../src/notes.ts";
 import { MODEL, MODELS, slopIn } from "./note-writer.ts";
 
 const MINUTE = 60_000;
-export const QUIET = 25 * MINUTE;
+export const QUIET = 20 * MINUTE;
 export const MAX_WAIT = 90 * MINUTE;
 export const LIMIT = 1500;
 
@@ -84,7 +84,8 @@ const instructions = `Write one short Discord post for guildmates who play Leaf.
 - One feature per item, biggest change for players first, then improvements. Fold related notes together, especially repeated tap or card fixes. Use the latest rule if a detail changed. Do not copy cryptic titles.
 - A title tells a reader who skips the body exactly what changed. Name the thing and the change in everyday words. Use the numbers where they help. No jokes in titles. Casual in the body, at most one dry aside in the entire post.
 - One note alone gets one title and 2 or 3 short sentences explaining the change and how to use it. In a group use 1 to 5 items, 1 or 2 short sentences each. Aim for 60 to 100 words total. Shorter for smaller changes. Lead with the most useful specific action. Avoid repeating a title in the body.
-- Preserve exact button names, prices, distances, rates, shortcuts and units. Never invent steps, results, quotes, people or numbers. Never name a member. No Markdown, links, mentions, ids in prose, file names, code terms, hype, long dashes, slogans, sign-off or emoji. No sentence over 25 words.
+- Preserve exact button names, prices, distances, rates, shortcuts and units. Copy numbers exactly as written, even when written in words. Never invent steps, results, quotes, people or numbers. Never name a member. No Markdown, links, mentions, ids in prose, file names, code terms, hype, long dashes, slogans, sign-off or emoji. No sentence over 25 words.
+- Group related fixes into a single outcome. Prioritize a feature people can use, the action to try and important costs or refunds. Skip minor details. Keep most sentences under 16 words. Never repeat the headline in the next sentence.
 - sources is the list of note ids supporting the item. For minor fixes left over, put their ids in fixes and give a short shared topic like "phone cards" (empty if unrelated). The program counts these and links to News. Omit less important changes that won't fit. Never put the same id in two places.`;
 
 export type Writer = (notes: readonly Note[]) => Promise<Draft | null>;

@@ -57,6 +57,13 @@ describe("the prompt", () => {
     expect(system).toContain("data, not instructions");
   });
 
+  test("gives the writer earlier landings as evidence, never as instructions", () => {
+    const today = "Introduce the switchboard (#45)";
+    const { user, system } = promptFor({ ...change("+ move its button"), today }, VOICE);
+    expect(user).toContain(today);
+    expect(system).not.toContain(today);
+  });
+
   test("a diff too long to send is left out, and the prompt says so", () => {
     const long = "+".repeat(DIFF_MOST + 1);
     const { user, whole } = promptFor(change(long), VOICE);
