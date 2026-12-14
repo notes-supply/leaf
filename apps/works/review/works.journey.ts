@@ -1299,15 +1299,29 @@ const showing = (owner: string, island: number, cargo: string) => `
     && !document.querySelector("[data-sky-send],.sky-pick,.sky-pins")
   `;
 
+// The books slide in from the right, or up on a phone. Aim once the requested
+// book is visible where it was laid out, even if the browser retains a finished animation.
+function bookInPlace(j: Journey, book: "board" | "sky"): Promise<void> {
+  return j.until(
+    `${book} in place`,
+    `(() => {
+      const panel = document.querySelector('#panel[data-panel="${book}"]:not([hidden])');
+      if (!panel?.offsetWidth) return false;
+      const r = panel.getBoundingClientRect();
+      return win.getComputedStyle(panel).opacity === "1"
+        && Math.abs(r.x - panel.offsetLeft) < 1 && Math.abs(r.y - panel.offsetTop) < 1;
+    })()`,
+  );
+}
+
 /** A member with an empty yard can see the pins without opening somebody else's yard. */
 async function skyTour(j: Journey): Promise<void> {
   await j.press("Top yards", 'document.querySelector("[data-book=board]")');
-  const settled = 'document.querySelector("#panel").getAnimations().length === 0';
   await j.until("a tour of the pinned islands", button("Sky tour", ".sky-link"));
-  await j.until("Top yards in place", settled);
+  await bookInPlace(j, "board");
   await j.picture("tour-board");
   await j.press("Sky tour", button("Sky tour", ".sky-link"));
-  await j.until("tour in place", settled);
+  await bookInPlace(j, "sky");
   await j.until("the pinned island, even with a newer one", showing(crowdName(0), 2, "Airship"));
   await j.picture("tour-airship");
   await j.press("Next island");
@@ -1318,9 +1332,9 @@ async function skyTour(j: Journey): Promise<void> {
   await j.press("Close", button("Close", "#panel button"));
   if (process.env.LEAF_JOURNEY_PART !== "tour") return;
   await j.press("Top yards", 'document.querySelector("[data-book=board]")');
-  await j.until("the telescope in place", settled);
+  await bookInPlace(j, "board");
   await j.press("Sky Islands", button("Sky Islands", ".sky-link"));
-  await j.until("the sky in place", settled);
+  await bookInPlace(j, "sky");
   await j.press("Try another lookout", `document.querySelector('[data-lot="0"]')`);
   await j.until(
     "the new yard can try the beacon for free",
@@ -1336,14 +1350,13 @@ async function skyTour(j: Journey): Promise<void> {
 // could put Pin where a thumb just confirmed the 150 million Coin flight.
 const skyIsland = phone ? 10 : 1;
 async function sky(j: Journey): Promise<void> {
-  const ready = () => j.until("the book has opened", 'document.querySelector("#panel").getAnimations().length === 0');
   const book = async (shot: string) => {
     await j.press("Top yards", 'document.querySelector("[data-book=board]")');
     await j.until("a telescope on the board", button("Sky Islands"));
-    await ready();
+    await bookInPlace(j, "board");
     await j.picture(shot);
     await j.press("Sky Islands", button("Sky Islands", ".sky-link"));
-    await ready();
+    await bookInPlace(j, "sky");
   };
   const close = () => j.press("Close", button("Close", "#panel button"));
   const send = async (id: string, cargo: string) => {
