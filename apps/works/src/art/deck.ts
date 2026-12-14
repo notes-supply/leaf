@@ -13,10 +13,11 @@ const [shadow, edge, rim, shine] = HULL;
 const [amber, lit] = GOLD;
 export const SPAR = 64;
 
+const pictures: { sprite?: Sprite; horizon?: HTMLCanvasElement } = {};
+
 /** The same lilac limb as in the assembly drawing, well below the deck. */
-let below: HTMLCanvasElement | undefined;
 export function horizon(): HTMLCanvasElement {
-  if (below) return below;
+  if (pictures.horizon) return pictures.horizon;
   const { c, g } = makeCanvas(480, 128);
   for (let x = 0; x < c.width; x++) {
     const y = 6 + Math.round((x - 164) ** 2 / 1600);
@@ -30,7 +31,7 @@ export function horizon(): HTMLCanvasElement {
       R(g, x, at, 1, Math.ceil(wind * 2), i % 3 === 0 ? LILAC[2] : LILAC[0]);
     }
   }
-  below = c;
+  pictures.horizon = c;
   return c;
 }
 
@@ -206,5 +207,4 @@ function lock(): Sprite {
   R(g, 42, 17, 6, 2, amber);
   return spr(c, 26, 64);
 }
-const hub: { sprite?: Sprite } = {};
-export const airlock = (): Sprite => (hub.sprite ??= lock());
+export const airlock = (): Sprite => (pictures.sprite ??= lock());

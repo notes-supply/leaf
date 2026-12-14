@@ -581,9 +581,7 @@ export function toMap(): void {
   const w = on.world;
   if (w === null || firstHome.on || homeless.on) return;
   if (deckAt(S.site)) {
-    void buildOn(null).then(() => {
-      if (S.site === null) toMap();
-    });
+    void buildOn(null).then(() => (S.site === null ? toMap() : undefined));
     return;
   }
   leaveMarket();

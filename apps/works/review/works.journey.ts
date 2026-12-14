@@ -1832,7 +1832,14 @@ if (import.meta.main) {
   }
   try {
     const tier = tour ? 1 : part === "sky" || part === "tenth" ? 9 : part === "outposts" ? 5 : null;
-    const yard = part === "keel" ? orbitalYard("keel") : part === "orbit" ? orbitalYard("last") : tier === null ? TESTER : F.create({ tier, seed: 3 });
+    const yard =
+      part === "keel"
+        ? orbitalYard("keel")
+        : part === "orbit"
+          ? orbitalYard("last")
+          : tier === null
+            ? TESTER
+            : F.create({ tier, seed: 3 });
     if (yard === TESTER) crossing(yard);
     const flights = part === "sky" || (!part && !phone && !process.env.LEAF_JOURNEY_HOME);
     if (flights) {
