@@ -618,14 +618,17 @@ const arm: Ask = {
   has: () => usable(LEAPFROG),
   about: (o) => kindOpen(o) === LEAPFROG,
   opens: () => tierOfKind(LEAPFROG),
-  answer: (o) => ({
-    lines: [
-      "Press Reach with an Arm in hand, or press an Arm in your yard.",
-      "Set Pick up (green) and Drop (gold) in tiles from the base.",
-      "For a mixed belt, choose Only this item.",
-    ],
-    show: pieceOr(LEAPFROG, kindOpen(o) === LEAPFROG ? o.picked : tileOf(LEAPFROG)),
-  }),
+  answer: (o) => {
+    const i = kindOpen(o) === LEAPFROG ? o.picked : tileOf(LEAPFROG);
+    return {
+      lines: [
+        "Press Reach with an Arm in hand, or press an Arm in your yard.",
+        "Set Pick up (green) and Drop (gold) in tiles from the base.",
+        "For a mixed belt, choose Only this item.",
+      ],
+      show: i < 0 ? pieceOr(LEAPFROG, i) : { card: i, button: null, lit: [".arm-pickup", ".arm-reach"] },
+    };
+  },
 };
 
 const shares: Ask = {

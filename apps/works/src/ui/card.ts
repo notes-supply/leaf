@@ -346,7 +346,10 @@ export function tileBox(x: number, y: number, ref?: string): Spot {
     // A turn must leave Rotate under the pointer. Frame the whole sweep
     // of the longer end, including when a member changes both distances.
     const r = Math.max(...HOP_REACHES) + 1;
-    return { ...onPage({ x: x - r, y: y - r, w: 2 * r + 1, h: 2 * r + 1 }), keep: hud };
+    // If the player zooms in again while the card stays open, keep
+    // the base clear in preference to squeezing the card off the page.
+    const sweep = onPage({ x: x - r, y: y - r, w: 2 * r + 1, h: 2 * r + 1 });
+    return { ...sweep, keep: { ...hud, partner: box } };
   }
   const other = i < 0 ? -1 : partnerOf(w, i);
   const keep = other < 0 ? hud : { ...hud, partner: onPage(pieceBox(w, other)) };

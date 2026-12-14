@@ -1,3 +1,4 @@
+import { LEAPFROG } from "@sequoia-leaf/factory";
 import { shown as cardShown, watch } from "@sequoia-leaf/kit/card.ts";
 /**
  * Fika, the Works' cat and the one to ask how to do a thing (`asks.ts`): the town's own
@@ -388,8 +389,11 @@ function showCard(i: number, button: string | null, lit: readonly string[] = [])
   const [x, y] = [i % w, Math.floor(i / w)];
   if (mapShown()) countryHome();
   if (window.matchMedia(SMALL).matches) closePanel();
-  viewHooks.look(x * TILE + TILE / 2, y * TILE + TILE / 2);
-  if (cardShown()?.ref !== tileRef(i)) openCard(x, y);
+  // An open Arm has already framed its two ends beside the card.
+  // Centring the base again can put the card back across a belt.
+  const up = cardShown()?.ref === tileRef(i);
+  if (!up || S.world.kind[i] !== LEAPFROG) viewHooks.look(x * TILE + TILE / 2, y * TILE + TILE / 2);
+  if (!up) openCard(x, y);
   if (button !== null) light(() => onCard(button));
   for (const part of lit) light(() => document.querySelector<HTMLElement>(part));
 }

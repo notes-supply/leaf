@@ -305,9 +305,14 @@ async function askAboutArm(j: Journey): Promise<void> {
   await j.press("reach across a belt with an Arm?");
   await j.until("Fika can point to the Arm", button("Show me", "#catsay button"));
   await j.picture("arm-fika");
-  await j.press("Never mind");
-  await j.until("Fika put away", '!document.querySelector("#catsay button")');
-  if (await j.read('Boolean(document.querySelector(".k-info.pinned"))')) await j.input("key", "Escape");
+  await j.press("Show me", button("Show me", "#catsay button"));
+  await j.until("Fika points out both ends", 'document.querySelectorAll(".k-info.pinned .cat-lit").length===2');
+  await j.press("3 tiles ahead", armReach(2));
+  await j.until("the drop stays in reach", chosenReach(2));
+  await j.press("Clock 100%");
+  await j.press("Back", button("Back", ".k-info.pinned button"));
+  await j.until("the Arm after Clock", chosenReach(2));
+  await j.input("key", "Escape");
 }
 
 /** A press on the middle of a town's sign on the map opens that town's card: one over a home, where there is one. */
