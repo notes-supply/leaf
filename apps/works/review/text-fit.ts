@@ -9,7 +9,15 @@ export function textFit(research: boolean) {
   const range = document.createRange();
   const tolerance = 0.5 / devicePixelRatio;
   let lines = 0;
-  type Piece = { left: number; top: number; right: number; bottom: number; field: string; mark: boolean };
+  type Piece = {
+    left: number;
+    top: number;
+    right: number;
+    bottom: number;
+    field: string;
+    mark: boolean;
+    owner: Element;
+  };
   const note = (what: string, by: number) => {
     if (by > tolerance) findings.set(what, Math.max(Math.ceil(by * 10) / 10, findings.get(what) ?? 0));
   };
@@ -39,6 +47,7 @@ export function textFit(research: boolean) {
         bottom: rect.bottom - leading,
         field,
         mark,
+        owner: el,
       };
       let surface: Element = card;
       for (let a: Element | null = el; a; a = a.parentElement) {
@@ -81,7 +90,7 @@ export function textFit(research: boolean) {
       }
       const others = seen.get(surface) ?? [];
       for (const q of others) {
-        if (mark && q.mark) continue;
+        if (mark && (q.mark || el.contains(q.owner))) continue;
         const across = Math.min(p.right, q.right) - Math.max(p.left, q.left);
         if (across > tolerance)
           note(field + " overlaps " + q.field, Math.min(across, Math.min(p.bottom, q.bottom) - Math.max(p.top, q.top)));
@@ -111,7 +120,9 @@ export function textFit(research: boolean) {
         put(el, r, false);
       }
     }
-    for (const mark of root.querySelectorAll(".study-status > .k-i, .study-pic > *, .study-dot"))
+    // A neighbouring button can hide a line even when the button itself
+    // has no words. Its own caption belongs inside it.
+    for (const mark of root.querySelectorAll("button, input, select, .study-status > .k-i, .study-pic > *, .study-dot"))
       put(mark, mark.getBoundingClientRect(), true);
   }
   check(document.body);

@@ -497,10 +497,16 @@ body:has(> #panel[data-panel="research"]:not([hidden])):has(> .k-info.pinned)::a
     padding-left: var(--k-row-gap);
   }
   .study-line {
-    gap: var(--k-row-gap);
+    gap: var(--k-label-gap);
   }
   .study-line:has(.study-later) > .k-dim {
     display: none;
+  }
+  .study-ribbon:has(.study-later) .study-leaf .k-thing-note {
+    max-width: calc(var(--u) * 22);
+    white-space: normal;
+    text-wrap: balance;
+    text-align: center;
   }
   .study-line .study-now,
   .study-line .study-later {
