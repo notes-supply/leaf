@@ -1,6 +1,8 @@
+import type { linkFit as CheckLinks } from "./link-fit.ts";
+
 /** Runs in the photographed page, after its fonts are ready. Keep the report
  * structural. Never put words from the page into a picture log. */
-export function textFit(research: boolean) {
+export function textFit(research: boolean, linkFit: typeof CheckLinks) {
   const surfaces = ".k-info, .k-panel, .k-paper, .k-say, .c-dock, .here-card, .k-plaque, .k-tip, [role=dialog]";
   const cards = surfaces + ", .k-card, .goal, .study-step, .road-tier, .study-ribbon, .study-tools";
   const findings = new Map<string, number>();
@@ -21,7 +23,35 @@ export function textFit(research: boolean) {
   const note = (what: string, by: number) => {
     if (by > tolerance) findings.set(what, Math.max(Math.ceil(by * 10) / 10, findings.get(what) ?? 0));
   };
+  let links = 0;
+  // Measure the actual SVG in page coordinates, including off-screen steps
+  // on the same paper. Ignore dormant cross-tier links until they light up.
+  function checkLinks(root: Element) {
+    const paper = root.querySelector(".study-chart .study-paper");
+    const graph = paper?.querySelector("svg");
+    const matrix = graph?.getScreenCTM();
+    if (!paper || !graph || !matrix || !graph.clientWidth) return;
+    const boxes = [...paper.querySelectorAll<HTMLElement>("[data-step],.study-lock")].map((b) => {
+      const { left, right, top, bottom } = b.getBoundingClientRect();
+      return { id: b.dataset.step ?? "lock", left, right, top, bottom };
+    });
+    const ink = [...graph.querySelectorAll("path")].filter((p) => getComputedStyle(p).stroke !== "none");
+    const lines = ink.map((path) => {
+      const d = path.getAttribute("d") ?? "";
+      return d
+        .slice(1)
+        .split(" L")
+        .map((pair) => {
+          const [x, y] = pair.split(" ").map(Number);
+          return new DOMPoint(x, y).matrixTransform(matrix);
+        });
+    });
+    links += lines.length;
+    const gap = Math.min(8, matrix.a / 3, matrix.d / 3);
+    for (const bad of linkFit(boxes, lines, gap)) note("link " + bad, 1);
+  }
   function check(root: Element) {
+    checkLinks(root);
     for (const name of root.querySelectorAll<HTMLElement>(".study-chart .study-name")) {
       if (getComputedStyle(name).visibility !== "visible") continue;
       const id = name.closest<HTMLElement>("[data-step]")?.dataset.step;
@@ -154,6 +184,7 @@ export function textFit(research: boolean) {
         if (!id || steps.has(id)) continue;
         steps.add(id);
         node.click();
+        if (view.querySelector("path.distant:is(.toward,.next)")) checkLinks(view);
         const detail = document.querySelector<HTMLElement>(".study-detail");
         if (detail?.dataset.research !== id) throw new Error("Study did not open: " + id);
         details.add(id);
@@ -182,6 +213,7 @@ export function textFit(research: boolean) {
   return {
     textFit: innerWidth,
     lines,
+    links,
     steps: steps.size,
     details: details.size,
     findings: Object.fromEntries(findings),

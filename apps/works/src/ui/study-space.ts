@@ -50,24 +50,32 @@ export function paperFor(stages: readonly Stage[], beyond: boolean, vertical: bo
   return { places, bands, lock, width: end.x, height: end.y, vertical };
 }
 
-/** Run down the gutter between ranks. When a prerequisite is several ranks
- * away, cross those ranks between their pictures, never through one. */
+/** The parent keeps its row until the last gutter before a join.
+ * Long side requirements run outside the intervening tiers. Enter the
+ * step from above or below, using the next gutter when a neighbour is in the way. */
 export function elbows(paper: Paper, from: Point, to: Point): Point[] {
   const along = paper.vertical ? "y" : "x";
   const across = paper.vertical ? "x" : "y";
   const point = (c: number, r: number): Point => (paper.vertical ? { x: r, y: c } : { x: c, y: r });
-  const a = from[along];
-  const b = to[along];
-  const first = from[across];
-  const last = to[across];
-  const between = [...paper.places.values()].filter((p) => a < p[along] && p[along] < b).map((p) => p[across]);
-  if (!between.length) return [from, point((a + b) / 2, first), point((a + b) / 2, last), to];
-  const distance = (y: number) => Math.abs(first - y) + Math.abs(last - y);
-  const lane =
-    [first, last, ...between.flatMap((y) => [y - 0.5, y + 0.5])]
-      .filter((y) => between.every((other) => Math.abs(other - y) >= 0.499))
-      .toSorted((u, v) => distance(u) - distance(v))[0] ?? 0;
-  return [from, point(a + 0.5, first), point(a + 0.5, lane), point(b - 0.5, lane), point(b - 0.5, last), to];
+  const a = from[along],
+    b = to[along];
+  const first = from[across],
+    last = to[across];
+  const mid = (paper.vertical ? paper.width : paper.height) / 2;
+  const between = paper.bands.some((band) => a < band.start && band.start < b);
+  if (!between || first === mid) {
+    if (first === last) return [from, to];
+    const bend = b - a <= 1.25 ? (a + b) / 2 : b - 0.5;
+    return [from, point(bend, first), point(bend, last), to];
+  }
+  const span = [...paper.places.values()].filter((p) => a <= p[along] && p[along] <= b);
+  const rows = span.map((p) => p[across]);
+  const edge = first < mid ? Math.min(...rows) - 0.58 : Math.max(...rows) + 0.58;
+  const out = (col: number, row: number) =>
+    span.some((p) => col === p[along] && (row - p[across]) * (edge - p[across]) < 0) ? col + 0.5 : col;
+  const enter = out(a, first),
+    exit = out(b, last);
+  return [from, point(enter, first), point(enter, edge), point(exit, edge), point(exit, last), to];
 }
 
 export interface Camera extends Point {

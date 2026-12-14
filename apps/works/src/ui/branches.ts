@@ -97,41 +97,124 @@ export function roadTo(tier: number, studies: readonly Goal[]): Stage[] {
     const local = (g: Goal) => (family.get(g) ?? []).filter((p) => GOALS[p]?.tier === t);
     const depth = (g: Goal): number => Math.max(0, ...local(g).map((p) => 1 + depth(p)));
     const width = Math.max(2, 1 + Math.max(...here.map(depth)));
-    // Pull short forks up to the study that takes them. A join such as the
-    // launch pad should have its three parents side by side, with a direct
-    // line from each one, even if one of them has a longer branch behind it.
-    const columns = new Map<Goal, number>();
-    for (const g of here.toSorted((a, b) => depth(b) - depth(a))) {
-      const after = here.filter((child) => local(child).includes(g));
-      const next = after.map((child) => columns.get(child) ?? width);
-      columns.set(g, g === last ? width - 1 : next.length ? Math.min(...next) - 1 : depth(g));
-    }
+    const column = (g: Goal) => (g === last ? width - 1 : depth(g));
     const steps: Branch[] = [];
-    const main = new Set<Goal>();
-    const trace = (g: Goal): void => {
-      if (main.has(g)) return;
-      main.add(g);
-      for (const p of local(g)) trace(p);
-    };
-    if (last !== undefined) trace(last);
-    for (let column = 0; column < width; column++) {
-      const inColumn = here.filter((g) => columns.get(g) === column);
-      const middle = inColumn.filter((g) => main.has(g));
-      const sides = inColumn.filter((g) => !main.has(g));
-      // Centre short forks too, even when they have no commission to lead to.
-      const above = Math.ceil(sides.length / 2);
-      const order = [...sides.slice(0, above), ...middle, ...sides.slice(above)];
-      const centre = middle.length ? above + (middle.length - 1) / 2 : (sides.length - 1) / 2;
-      const through = last !== undefined && !local(last).length && column < width - 1;
-      for (const [i, goal] of order.entries()) {
-        const parents = (family.get(goal) ?? []).filter((p) => !already.has(p));
-        if (!local(goal).length && gate !== undefined) parents.push(gate);
-        const row = through ? i - above + (i >= above ? 1 : 0) : i - centre;
-        steps.push({ goal, column, row, parents });
-      }
+    for (const goal of here.toSorted((a, b) => column(a) - column(b))) {
+      const parents = (family.get(goal) ?? []).filter((p) => !already.has(p));
+      if (!local(goal).length && gate !== undefined) parents.push(gate);
+      steps.push({ goal, column: column(goal), row: 0, parents });
     }
     road.push({ tier: t, width, steps });
     gate = last;
   }
-  return road;
+  // Lay out a chain of upgrades on the same side of each tier.
+  const onward = new Set(road.flatMap((s) => s.steps.flatMap((b) => b.parents.filter((p) => sideLink(p, b.goal)))));
+  const earlier = new Map<Goal, number>();
+  return road.map((stage) => {
+    const rows = lanes(stage, earlier, onward);
+    const steps = stage.steps.map((s) => {
+      const row = rows.get(s.goal) ?? 0;
+      earlier.set(s.goal, row);
+      return { ...s, row };
+    });
+    return { ...stage, steps };
+  });
+}
+
+/** Only draw links between side branches in different tiers while following one. */
+export function sideLink(from: Goal, to: Goal): boolean {
+  const p = GOALS[from];
+  return p?.tier !== GOALS[to]?.tier && p?.kind !== "commission" && p?.kind !== "lesson";
+}
+
+/** Give each fork its own rows up to the join. A long link still owns a
+ * row while it runs past intervening columns. Keep the centre clear for
+ * the route to the commission, including the tiers with no requirements. */
+function lanes({ steps, width }: Stage, earlier: ReadonlyMap<Goal, number>, onward: ReadonlySet<Goal>) {
+  const last = steps.findLast((b) => ["commission", "lesson"].includes(GOALS[b.goal]?.kind ?? ""));
+  const main = last ? routeTo(steps, last.goal) : new Set<Goal>();
+  const required = (b: Branch) => main.has(b.goal);
+  const end = new Map(
+    steps.map((b) => [
+      b,
+      Math.max(b.column, ...steps.filter((s) => s.parents.includes(b.goal)).map((s) => s.column - 1)),
+    ]),
+  );
+  const live = (b: Branch, c: number) => b.column <= c && c <= (end.get(b) ?? b.column);
+  const span = (part: Branch[]) => Math.max(0, ...part.map((b) => part.filter((s) => live(s, b.column)).length));
+  const rows = new Map<Goal, number>();
+  // A lone step on the way to the commission separates two forks.
+  const left = new Set(steps);
+  for (const b of steps.filter(required))
+    if (!steps.some((s) => s !== b && required(s) && live(s, b.column))) {
+      rows.set(b.goal, 0);
+      left.delete(b);
+    }
+  function split(b: Branch, group: Branch[]) {
+    if (!left.delete(b)) return;
+    group.push(b);
+    for (const s of left) if (s.parents.includes(b.goal) || b.parents.includes(s.goal)) split(s, group);
+  }
+  const groups = [];
+  for (const b of left) {
+    const group: Branch[] = [];
+    split(b, group);
+    const first = Math.min(...group.map((s) => s.column));
+    const stop = Math.max(...group.map((s) => end.get(s) ?? s.column));
+    const back = group.flatMap((s) => s.parents.filter((p) => sideLink(p, s.goal)))[0];
+    const side = back === undefined ? undefined : earlier.get(back);
+    const edge = side !== undefined ? 2 : Number(group.some((s) => onward.has(s.goal)));
+    groups.push({ group, first, stop, side, edge, size: span(group), trunk: span(group.filter(required)) });
+  }
+  // Main forks work in toward the centre. Leave their side branches outside.
+  const trunk = groups.filter((g) => g.trunk).sort((a, b) => b.edge - a.edge || b.size - b.trunk - (a.size - a.trunk));
+  const above = Array.from(
+    { length: width },
+    (_, c) => trunk.reduce((n, g) => n + (g.first <= c && g.stop >= c ? g.trunk : 0), 0) / 2,
+  );
+  const below = [...above];
+  for (const part of trunk) {
+    const { first, stop, trunk: n, side, size } = part;
+    const top = side !== undefined ? side < 0 : (above[first] ?? 0) >= (below[first] ?? 0);
+    const free = top ? above : below;
+    const edge = (free[first] ?? 0) - n;
+    free.fill(edge, first, stop + 1);
+    lay(part.group, top ? -edge - 0.5 : edge + 0.5, size, top ? -1 : 1);
+  }
+  for (let c = 0; c < width; c++) {
+    const occupied = steps.filter((s) => live(s, c)).map((s) => rows.get(s.goal) ?? 0);
+    above[c] = -Math.min(0, ...occupied);
+    below[c] = Math.max(0, ...occupied);
+  }
+  for (const part of groups.filter((g) => !g.trunk).sort((a, b) => a.edge - b.edge)) {
+    const { first, stop, side, size } = part;
+    if (!last && groups.length === 1) {
+      lay(part.group, (1 - size) / 2, size, 1);
+      continue;
+    }
+    const distance = (a: number[]) => Math.max(...a.slice(first, stop + 1));
+    const top = side !== undefined ? side < 0 : distance(above) <= distance(below);
+    const used = top ? above : below;
+    const edge = distance(used);
+    const dir = top ? -1 : 1;
+    used.fill(edge + size, first, stop + 1);
+    lay(part.group, dir * (edge + 1), size, dir);
+  }
+  function lay(group: Branch[], start: number, count: number, dir: number) {
+    const order = group.toSorted(
+      (a, b) => a.column - b.column || Number(required(b)) - Number(required(a)) || steps.indexOf(a) - steps.indexOf(b),
+    );
+    for (const b of order) {
+      const want = group.filter((s) => b.parents.includes(s.goal)).map((s) => rows.get(s.goal) ?? 0);
+      const at = want.length ? want.reduce((a, b) => a + b) / want.length : last ? start : 0;
+      if (!last && group.filter((s) => live(s, b.column)).length === 1) {
+        rows.set(b.goal, 0);
+        continue;
+      }
+      const taken = group.filter((s) => live(s, b.column)).map((s) => rows.get(s.goal));
+      const free = Array.from({ length: count }, (_, i) => start + dir * i).filter((r) => !taken.includes(r));
+      rows.set(b.goal, free.sort((a, b) => Math.abs(a - at) - Math.abs(b - at))[0] ?? start);
+    }
+  }
+  return rows;
 }

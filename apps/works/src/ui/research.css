@@ -325,6 +325,23 @@ body:has(> #panel[data-panel="research"]:not([hidden])):has(> .k-info.pinned)::a
   min-width: 0;
   overflow-wrap: anywhere;
 }
+/* Leave room for a sentence at reading distance, even when the name
+   occupies all three lines. The centre of the study stays put. */
+.study-use {
+  display: none;
+}
+.study-paper.close {
+  --step-width: calc(var(--u) * 144);
+  --step-height: calc(var(--u) * 80);
+}
+.close .study-step {
+  grid-template-rows: minmax(0, 1fr) auto auto;
+}
+.close .study-use {
+  display: block;
+  grid-column: 1 / -1;
+  text-wrap: pretty;
+}
 .study-paper.compact {
   --step-width: calc(var(--u) * 66);
   --step-height: calc(var(--u) * 44);

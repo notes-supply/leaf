@@ -157,11 +157,11 @@ def sheets(view, engines, widths, sides, private=None):
             for r in json.loads(report.read_text()):
                 count = len(r["findings"])
                 issues += count
-                print(f"{sha[:10]} {engine} {r['textFit']}: {count} text faults over {r['lines']} lines, "
+                print(f"{sha[:10]} {engine} {r['textFit']}: {count} layout faults over {r['lines']} lines, {r['links']} links, "
                       f"{r['steps']} studies and {r['details']} detail cards")
-        print(f"{label}: {issues} text faults")
+        print(f"{label}: {issues} layout faults")
     if issues:
-        raise RuntimeError(f"Text crosses a box or overlaps. See after-*.json in {out}")
+        raise RuntimeError(f"Text or links cross a box or overlap. See after-*.json in {out}")
 
 
 def main():
