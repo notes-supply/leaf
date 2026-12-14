@@ -1,7 +1,7 @@
 /** Projects belong to whoever owns the launches. A funded stage keeps one count per
  * rocket, by name. A completed stage keeps only its key, even if its price changes. */
 import { type Flight, type Project, PROJECTS, type Stage, STAGES } from "./content/projects.ts";
-import { type Rocket, rocketOpen, ROCKETS_N, rocketSet } from "./launch.ts";
+import { PAD_ROCKETS, type Rocket, rocketOpen, ROCKETS_N, rocketSet } from "./launch.ts";
 import { goal, GOALS, item, type Open } from "./tables.ts";
 
 type Counts = Record<string, number>;
@@ -60,20 +60,31 @@ export function withProjects(open: Open, book: ProjectBook | null): Open {
   return { ...open, gates, slots, rockets };
 }
 
-/** Called only after a real pad has consumed the whole load. A flight can bolt on
- * just one part. The last of a special load parks all pads set to it together. */
+/** Bind the cargo to its pad setting once. A launch only sees stages that take that exact load. */
+const FITS = PAD_ROCKETS.map((r) =>
+  STAGES.flatMap((s) => s.flights.filter((f) => flightRocket(f) === r).map((f) => ({ s, f }))),
+);
+
+/** After a pad consumed the full load, fit at most one part. Only finishing the stage
+ * or parking pads after the last special load changes what is open. */
 export function fitFlight(book: ProjectBook, rocket: Rocket): boolean {
-  for (const s of STAGES) {
+  const fits = FITS[rocket.n];
+  if (!fits) return false;
+  for (let i = 0; i < fits.length; i++) {
+    const fit = fits[i];
+    if (!fit) continue;
+    const { s, f } = fit;
     const sent = book.stages[s.key];
-    if (!sent) continue;
-    for (const f of s.flights) {
-      if (flightRocket(f) !== rocket || (sent[f.rocket] ?? 0) >= f.count) continue;
-      const n = (sent[f.rocket] ?? 0) + 1;
-      sent[f.rocket] = n;
-      if (n < f.count) return false;
-      if (s.flights.every((q) => sent[q.rocket] === q.count)) book.stages[s.key] = null;
-      return true;
+    if (!sent || (sent[f.rocket] ?? 0) >= f.count) continue;
+    const n = (sent[f.rocket] ?? 0) + 1;
+    sent[f.rocket] = n;
+    if (n < f.count) return false;
+    for (let k = 0; k < s.flights.length; k++) {
+      const q = s.flights[k];
+      if (q && sent[q.rocket] !== q.count) return !!f.cargo;
     }
+    book.stages[s.key] = null;
+    return true;
   }
   return false;
 }

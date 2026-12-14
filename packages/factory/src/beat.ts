@@ -10,6 +10,7 @@
  * back beats as the yard it was kept from. A yard that does not know the research is never passed over:
  * it does what it did before tier 8, tick for tick. The pass makes nothing.
  */
+import { RELAY_KEY } from "./content/projects.ts";
 import { CHARGED } from "./launch.ts";
 import { hasProjectKey } from "./projects.ts";
 import { goal, ITEM_COUNT, kind } from "./tables.ts";
@@ -56,7 +57,7 @@ export function beat(y: Yard, wire: Wire): void {
   for (let i = 0; i < item.length; i++) item[i] = DOWN[item[i] ?? 0] ?? 0;
   const { under } = y.tunnels;
   for (let k = 0; k < under.length; k++) under[k] = DOWN[under[k] ?? 0] ?? 0;
-  const relay = hasProjectKey(y, "relay");
+  const relay = hasProjectKey(y, RELAY_KEY);
   for (let r = 0; r < y.holders.size; r++) {
     if (relay && y.kind[y.holders.tile[r] ?? -1] === PAD) continue;
     rowBeats(y, r);

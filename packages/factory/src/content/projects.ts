@@ -2,6 +2,7 @@
 import type { ItemName, Wants } from "./items.ts";
 
 export const PROJECTS_OPEN = false;
+export const RELAY_KEY = "relay";
 
 export interface Flight {
   /** The rocket's own parts and cells still have to reach the pad. */
@@ -64,7 +65,7 @@ export const PROJECTS: readonly Project[] = [
         opens: "Join four spans of steel above the Works.",
       },
       {
-        key: "relay",
+        key: RELAY_KEY,
         name: "Relay",
         coins: 48_000_000,
         flights: [
@@ -102,5 +103,6 @@ export const PROJECTS: readonly Project[] = [
 ];
 
 export const STAGES = PROJECTS.flatMap((p) => p.stages);
-const DECKS = STAGES.flatMap((s) => (s.deck ? [{ ...s.deck, key: s.key }] : []));
-export const deckAt = (site: number | null) => DECKS.find((d) => d.site === site);
+const DECKS = new Map<number, Deck & { readonly key: string }>();
+for (const s of STAGES) if (s.deck) DECKS.set(s.deck.site, { ...s.deck, key: s.key });
+export const deckAt = (site: number | null) => (site === null ? undefined : DECKS.get(site));

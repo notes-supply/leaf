@@ -667,6 +667,14 @@ export function power(y: Yard): Power {
   };
 }
 
+/** A stage finished or a pad setting retired. Only the settings, slots and next
+ * commission can change. Keep the yards' power and plumbing, even on the last flight. */
+function finishFreight(y: Yard): void {
+  y.open = openFor(y, (y.home ?? y).outposts.length);
+  y.rev++;
+  if (y.hand === -1) hold(y, nextHand(y.open));
+}
+
 /** How many of each thing the piece on a tile may hold, as its kind says (`Hooks.most`). */
 const mostHeld = (y: Yard, i: number, n: number): number => rulesAt(y, i)?.most(KIT, y, pieceOf(y, i), n) ?? 0;
 
@@ -746,11 +754,7 @@ export const KIT: Kit = {
   forNothing,
   hasProjectKey,
   flew(y, rocket) {
-    if (!y.projects || !fitFlight(y.projects, rocket)) return;
-    // Only settings, slots and commissions change. The yards can keep their power and plumbing.
-    y.open = openFor(y, (y.home ?? y).outposts.length);
-    y.rev++;
-    if (y.hand === -1) hold(y, nextHand(y.open));
+    if (y.projects && fitFlight(y.projects, rocket)) finishFreight(y);
   },
   REACTOR_INFO,
   ROD,

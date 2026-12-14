@@ -22,6 +22,7 @@ import { perMinute, whole } from "@sequoia-leaf/core";
 
 import type { Lay } from "../build.ts";
 import type { KeptPiece } from "../cells.ts";
+import { RELAY_KEY } from "../content/projects.ts";
 import { CLOGGED, LETS_OUT_EVERY } from "../content/rockets.ts";
 import type { Rocket } from "../launch.ts";
 import type { Kept, Piece } from "../pieces.ts";
@@ -156,7 +157,7 @@ export function padReading(k: Kit, y: Yard, i: number): PadReading | null {
   return {
     rocket,
     done: k.forNothing(y.open, rocket),
-    sustained: k.hasProjectKey(y, "relay"),
+    sustained: k.hasProjectKey(y, RELAY_KEY),
     parts: rocket.parts.map((p) => ({ item: p.item, held: k.held(h, r, p.item), need: p.need })),
     ready: isReady(k, h, r, rocket),
     bars: k.CHARGED.bars.map((b) => k.held(h, r, b)),

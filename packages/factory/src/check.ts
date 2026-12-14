@@ -362,13 +362,24 @@ export function check(y: Yard): number {
   mixLaunches(y.launches, mix);
   if (y.projects) {
     mix(0x90400);
-    for (const name of y.projects.continued ?? []) mixText(mix, name);
-    for (const s of STAGES) {
+    const kept = y.projects.continued;
+    if (kept)
+      for (let i = 0; i < kept.length; i++) {
+        const name = kept[i];
+        if (name) mixText(mix, name);
+      }
+    for (let i = 0; i < STAGES.length; i++) {
+      const s = STAGES[i];
+      if (!s) continue;
       const row = y.projects.stages[s.key];
       if (row === undefined) continue;
       mixText(mix, s.key);
       if (row === null) mix(-1);
-      else for (const flight of s.flights) mix(row[flight.rocket] ?? 0);
+      else
+        for (let k = 0; k < s.flights.length; k++) {
+          const f = s.flights[k];
+          if (f) mix(row[f.rocket] ?? 0);
+        }
     }
   }
   if (y.sky.flights || y.sky.show) {
