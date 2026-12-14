@@ -34,7 +34,7 @@ import { tracksPrint, tracksSection } from "./tracks.ts";
 interface Actions {
   study(goal: Goal, into: boolean): void;
   pace(): string;
-  orbit(): void;
+  orbit: () => void;
 }
 
 const tierOf = (g: Goal): number => GOALS[g]?.tier ?? 0;
