@@ -133,7 +133,8 @@ async function beltHistory(j: Journey): Promise<void> {
 const sources = [
   [1, "ingot"],
   [-1, "deadfall"],
-  [-4, "gear"],
+  // Keep the lid visit on its original tile on the 360 px sheet.
+  [crateVisit ? -3 : -4, "gear"],
 ] as const;
 
 /** Only the distant belt carries gears. Only the near belt can feed the mill. */
@@ -151,7 +152,7 @@ function crossing(y: F.Yard): void {
     // One gear. Once it arrives the Arm can move to the mill without
     // carrying a second gear to a machine that cannot take it.
     for (let n = 0; n < (item === "gear" ? 1 : 80); n++) F.put(y.holders, r, F.item(item));
-    if (item !== "gear" || phoneVisit) lay(dx, 3, F.BELT, 3);
+    if (item !== "gear" || phoneVisit || crateVisit) lay(dx, 3, F.BELT, 3);
     if (item !== "gear") lay(dx, 2, F.BELT, 3);
   }
   lay(4, 3, F.CRATE, 3);
@@ -200,9 +201,16 @@ async function sameArmRate(j: Journey, tiles: number, pace: string): Promise<voi
   const rate = (button: string) => `${button}?.querySelector(".k-sub")?.textContent`;
   await j.until(
     `both ends at ${tiles} and ${pace} a minute on both buttons and the card`,
-    `${chosenPickup(tiles)} && ${chosenDrop(tiles)} && ${rate(armPickup(tiles))}?.startsWith("${pace} ")
+    `${chosenPickup(tiles)} && ${chosenDrop(tiles)} && ${rate(armPickup(tiles))}?.startsWith("${pace}/")
       && ${rate(armPickup(tiles))} === ${rate(armDrop(tiles))}
-      && document.querySelector(".k-info.pinned .k-info-stats")?.textContent.includes(${rate(armPickup(tiles))})`,
+      && document.querySelector(".k-info.pinned .k-info-stats")?.textContent.replaceAll(" ","").includes(${rate(armPickup(tiles))})`,
+  );
+  await j.until(
+    "the rates fit inside their buttons",
+    `[...document.querySelectorAll(".k-info.pinned :is(.arm-pickup,.arm-reach) .k-sub")].every(sub=>{
+      const r=sub.getBoundingClientRect(), b=sub.closest("button").getBoundingClientRect();
+      return r.left>=b.left && r.right<=b.right && r.bottom<=b.bottom;
+    })`,
   );
 }
 
@@ -800,7 +808,7 @@ async function phoneArm(j: Journey): Promise<void> {
   await j.picture("arm-touch-built");
   await j.press("Put away");
   await j.tap("The Arm just placed", await j.point(tile(0)));
-  await j.until("both reaches on the sheet", `${chosenPickup(4)} && ${chosenDrop(4)}`);
+  await sameArmRate(j, 4, "21.43");
   await steadyCamera(j, "the two ends above the sheet");
   await j.picture("arm-touch-sheet");
   await j.press("Close", button("Close", ".k-info.pinned button"));

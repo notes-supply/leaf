@@ -1803,18 +1803,36 @@
         }
       }
       /* Four equal choices, with room for a rate under every distance.
-         On a phone give the choices the whole row under their heading. */
-      .k-info-block:has(> .k-info-body > :is(.arm-pickup, .arm-reach)) {
-        padding-inline: var(--k-label-gap);
-        gap: 0;
-      }
-      .k-info:not(.sheet) .k-info-block:has(.arm-pickup, .arm-reach) {
+         Keep the first row of goods in view even with both sets of buttons. */
+      .k-info-block:has(.arm-pickup, .arm-reach) {
         display: grid;
         grid-template-columns: calc(var(--u) * 43) minmax(0, 1fr);
         align-items: center;
+        padding-inline: var(--k-label-gap);
+        gap: 0;
         .k-info-bhead {
           flex-direction: column;
           gap: 0;
+        }
+      }
+      @container arm (282px <= width < 330px) {
+        .k-info-block:has(.arm-pickup, .arm-reach) {
+          grid-template-columns: calc(var(--u) * 25) minmax(0, 1fr);
+          .k-info-title,
+          .k-info-note {
+            font: var(--f-small);
+          }
+          .k-info-title {
+            font-weight: 700;
+          }
+        }
+      }
+      @container arm (width < 282px) {
+        .k-info-block:has(.arm-pickup, .arm-reach) {
+          grid-template-columns: minmax(0, 1fr);
+          .k-info-bhead {
+            flex-direction: row;
+          }
         }
       }
       @container arm (width < 265px) {
