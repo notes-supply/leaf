@@ -1182,7 +1182,7 @@ export async function openWorldUi(w: World, alone: () => void): Promise<void> {
     home: () => void buildOn(null),
   });
   // The world rests in what the status line and a card leave free (`camera.ts`): measured again as they come, go or grow.
-  life.observe([...root.children], "size", () => cameraHooks.remeasure());
+  life.observe([...root.children], "size", () => cameraHooks.resized());
   // A phone can turn while a letter is waiting. The old desktop step can be a map step on a phone.
   life.on(window, "resize", () => {
     if (on.market !== null) {

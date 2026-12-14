@@ -152,8 +152,6 @@ function measure(): void {
   // The corner feed: near in clear of the tools, at the far rungs clear of what covers the map (`ui/feed-place.ts`).
   placeFeed();
 }
-// A rung changed (the yard's building stepped back or forward): the page measured again after the frame (`ui/rungs.ts`).
-rungHooks.changed = measure;
 
 /**
  * The least width, in units, the map's status line is given beside your Coins and power before it goes under them: it
@@ -620,11 +618,18 @@ async function boot(): Promise<Page | null> {
   viewHooks.look = (x, y): void => look(x, y, true);
   // The map's line or card changed size: the camera rests again only where what they cover changed, not as the line's
   // words rewrap on a ride (`rest`).
+  let mapResized = false;
+  cameraHooks.resized = (): void => {
+    mapResized = true;
+    measureAgain();
+  };
   cameraHooks.remeasure = (): void => {
+    mapResized = false;
     const was = covered();
     measure();
     if (covered() !== was) rest();
   };
+  rungHooks.changed = (): void => (mapResized ? cameraHooks.remeasure() : measure());
   followCards(pan);
 
   function fit(): void {
@@ -641,9 +646,9 @@ async function boot(): Promise<Page | null> {
 
   bindYardView(me, art, () => zoomKept(screen, false), fit, measure);
   held.on(window, "resize", fit);
-  // The dock grows a row when the story opens more tools than fit: everything over it moves up. All
-  // that one layout resized is measured once.
-  held.observe(MEASURED.map($), "size", measure);
+  // Unlocking a tool widens the dock. Writing --dockw also resizes the hand, watched here too.
+  // Let the frame measure all three sets of bars together, outside ResizeObserver delivery.
+  held.observe(MEASURED.map($), "size", measureAgain);
 
   // ---------- the clock ----------
 
