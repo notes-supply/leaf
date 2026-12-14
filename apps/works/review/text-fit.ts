@@ -10,7 +10,9 @@ export function textFit(research: boolean) {
   const tolerance = 0.5 / devicePixelRatio;
   let lines = 0;
   type Piece = { left: number; top: number; right: number; bottom: number; field: string; mark: boolean };
-  const tag = (el: Element) => el.classList[0] ?? el.localName;
+  const note = (what: string, by: number) => {
+    if (by > tolerance) findings.set(what, Math.max(Math.ceil(by * 10) / 10, findings.get(what) ?? 0));
+  };
   function check(root: Element) {
     // Separate scroll surfaces. Check all their contents, even a card or
     // branch a long way beyond the viewport, in its own coordinate space.
@@ -21,12 +23,10 @@ export function textFit(research: boolean) {
       if (!card || getComputedStyle(el).visibility !== "visible") return;
       const id =
         card.dataset.step ?? card.dataset.research ?? card.querySelector<HTMLElement>("[data-goal]")?.dataset.goal;
-      const field = [tag(card), id, el.parentElement === card ? "" : el.parentElement && tag(el.parentElement), tag(el)]
+      const field = [card, id, el.parentElement === card ? null : el.parentElement, el]
         .filter(Boolean)
+        .map((part) => (part instanceof Element ? (part.classList[0] ?? part.localName) : part))
         .join(".");
-      const note = (what: string, by: number) => {
-        if (by > tolerance) findings.set(what, Math.max(Math.ceil(by * 10) / 10, findings.get(what) ?? 0));
-      };
       const box = card.getBoundingClientRect();
       const scale = card.offsetWidth ? box.width / card.offsetWidth : 1;
       // Font leading differs between engines. Use the em inside each range
@@ -51,8 +51,7 @@ export function textFit(research: boolean) {
           p.bottom = Math.min(p.bottom, bounds.bottom);
           if (p.right <= p.left || p.bottom <= p.top) return;
         }
-        const scroll = (v: string) => v === "auto" || v === "scroll";
-        if (scroll(style.overflowX) || scroll(style.overflowY)) {
+        if (/auto|scroll/.test(style.overflow)) {
           surface = a;
           break;
         }
@@ -64,7 +63,7 @@ export function textFit(research: boolean) {
             p.bottom - bounds.bottom,
           );
           if (outside > tolerance) {
-            note(field + " outside " + tag(a), outside);
+            note(field + " outside " + (a.classList[0] ?? a.localName), outside);
             break;
           }
         }
