@@ -73,7 +73,10 @@ function wants(k: Kit, y: Yard, i: number, n: number): boolean {
   return rocket !== null && (partNeed(rocket, n) > 0 || isBar(k, n));
 }
 
-/** Room for a part below its rocket's number of it; for a charged cell, while it is ready, short of its cells and not clogged. */
+/**
+ * Room for a part below its rocket's number of it; for a charged cell, while it is ready, short of its cells and not
+ * clogged, and its launch counts for something (`forNothing`: a test once no project asks for one).
+ */
 function room(k: Kit, y: Yard, i: number, n: number): boolean {
   const rocket = rocketOf(k, y, i);
   if (!rocket) return false;
@@ -81,20 +84,21 @@ function room(k: Kit, y: Yard, i: number, n: number): boolean {
   const r = k.holderOf(y, i);
   const need = partNeed(rocket, n);
   if (need > 0) return k.held(h, r, n) < need;
-  if (!isBar(k, n) || k.held(h, r, k.CHARGED.plain) >= CLOGGED) return false;
+  if (!isBar(k, n) || k.held(h, r, k.CHARGED.plain) >= CLOGGED || k.forNothing(y.open, rocket)) return false;
   return chargedIn(k, h, r) < rocket.cells && isReady(k, h, r, rocket);
 }
 
 /**
  * Its step in the tick's work, where power reaches it: ready and holding its rocket's charged cells,
- * it launches. It uses its rocket's number of each part and its rocket's cells, those with the fewest
- * bars first; the rocket's thing has reached the depot, and the yard's launches of each of its kinds go
- * up by 1. Says whether it launched.
+ * it launches, unless that launch would count for nothing (`forNothing`). It uses its rocket's number of
+ * each part and its rocket's cells, those with the fewest bars first; the rocket's thing has reached the
+ * depot, and the yard's launches of each of its kinds go up by 1. Says whether it launched.
  */
 function work(k: Kit, y: Yard, i: number, r: number, _speed: number, wire: Wire): boolean {
   const rocket = rocketOf(k, y, i);
   const h = y.holders;
-  if (!rocket || !isReady(k, h, r, rocket) || chargedIn(k, h, r) < rocket.cells) return false;
+  if (!rocket || !isReady(k, h, r, rocket) || chargedIn(k, h, r) < rocket.cells || k.forNothing(y.open, rocket))
+    return false;
   for (let p = 0; p < rocket.parts.length; p++) {
     const part = rocket.parts[p];
     if (part) k.take(h, r, part.item, part.need);
@@ -126,11 +130,12 @@ const ready = (k: Kit, y: Yard, i: number, to: number): boolean =>
 /**
  * What a launch pad holds and is doing, the one reading its words, its picture and its card take: its
  * rocket; each part it takes, how many it holds and how many it wants; whether it holds them all;
- * its charged cells by bars (1, 2, 3) and in all; its plain cells and whether they clog it; and the
- * ticks to the yard's next beat (`toBeat`).
+ * its charged cells by bars (1, 2, 3) and in all; its plain cells and whether they clog it; the
+ * ticks to the yard's next beat (`toBeat`); and whether its rocket's launch counts for nothing now (`forNothing`).
  */
 export interface PadReading {
   readonly rocket: Rocket;
+  readonly done: boolean;
   readonly parts: readonly { readonly item: Item; readonly held: number; readonly need: number }[];
   readonly ready: boolean;
   readonly bars: readonly number[];
@@ -148,6 +153,7 @@ export function padReading(k: Kit, y: Yard, i: number): PadReading | null {
   const plain = k.held(h, r, k.CHARGED.plain);
   return {
     rocket,
+    done: k.forNothing(y.open, rocket),
     parts: rocket.parts.map((p) => ({ item: p.item, held: k.held(h, r, p.item), need: p.need })),
     ready: isReady(k, h, r, rocket),
     bars: k.CHARGED.bars.map((b) => k.held(h, r, b)),
@@ -164,12 +170,16 @@ export function secondsTo(ticks: number): string {
   return `${whole(s)} second${s === 1 ? "" : "s"}`;
 }
 
-/** How it stands: with no power; clogged with plain cells (in trouble); waiting for its parts; else ready, filling with charged cells. */
+/**
+ * How it stands: with no power; clogged with plain cells (in trouble); idle where its rocket's launch counts for nothing
+ * now (a test once no project asks for one); waiting for its parts; else ready, filling with charged cells.
+ */
 function condition(k: Kit, y: Yard, i: number, lit: boolean): number {
   if (!lit) return as("unpowered", true);
   const p = padReading(k, y, i);
   if (!p) return as("idle");
   if (p.clogged) return as("blocked", true);
+  if (p.done) return as("idle");
   return p.ready ? as("working") : as("waiting");
 }
 
@@ -182,6 +192,11 @@ function words(k: Kit, y: Yard, i: number, state: string): Words {
     return {
       line: `Clogged: holds ${whole(p.plain)} cells with no charge. They leave to the ${direction(y.dir[i] ?? 0)}, ${perMinute(k.MINUTE / LETS_OUT_EVERY)} at most.`,
       stuck: k.CHARGED.plain,
+    };
+  // The test is done: the pad says what is next, the rocket, whose every launch counts.
+  if (p.done)
+    return {
+      line: `Tested. No project asks for a ${p.rocket.name.toLowerCase()} now: set it to Rocket, whose every launch counts.`,
     };
   if (!p.ready) {
     const short = p.parts.filter((q) => q.held < q.need);
@@ -242,12 +257,13 @@ function choose(k: Kit, y: Yard, i: number, out: Item | null, was?: Item): strin
   return null;
 }
 
-/** Why it takes no charged cells now, though its rocket takes them: before it holds every part, or clogged with plain cells. */
+/** Why it takes no charged cells now, though its rocket takes them: before it holds every part, clogged with plain cells, or its test done. */
 function notNow(k: Kit, y: Yard, i: number, n: number): string | null {
   const rocket = rocketOf(k, y, i);
   if (!rocket || !isBar(k, n)) return null;
   const r = k.holderOf(y, i);
   if (k.held(y.holders, r, k.CHARGED.plain) >= CLOGGED) return "The launch pad is full of plain cells: take them out.";
+  if (k.forNothing(y.open, rocket)) return "The launch pad's test is done: set it to Rocket.";
   return isReady(k, y.holders, r, rocket)
     ? null
     : "The launch pad takes charged cells once it holds every part of its rocket.";

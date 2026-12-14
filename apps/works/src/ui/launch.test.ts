@@ -26,6 +26,7 @@ import {
   put,
   type Yard,
 } from "@sequoia-leaf/factory";
+import { testAsked } from "@sequoia-leaf/factory/test/launch.ts";
 import type { Row } from "@sequoia-leaf/kit/card.ts";
 import { el } from "@sequoia-leaf/kit/dom.ts";
 
@@ -65,7 +66,8 @@ function madeOf(n: Item): (string | string[])[][] {
 
 /** A yard on the guild's land, every goal below `tier` done (9: tier 8 known), a mouse in hand. */
 function yard(tier = 9): Yard {
-  const y = create({ seed: 5, tier });
+  // Pipwick's test still asking, as a member's first pad finds it: a test rocket counts, so it fires.
+  const y = testAsked(create({ seed: 5, tier }));
   y.at = ctx().now;
   y.history = [];
   S.finger = false;

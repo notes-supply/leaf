@@ -10,7 +10,7 @@
  */
 import { CHARGE } from "./content/charge.ts";
 import { type ItemName, ITEMS, type Wants } from "./content/items.ts";
-import type { Unlocks } from "./content/nodes.ts";
+import { NODES, type Unlocks } from "./content/nodes.ts";
 import { CLOGGED, LAUNCH_KINDS, ROCKETS } from "./content/rockets.ts";
 import { KIND_DEFS, type KindName } from "./kinds/list.ts";
 import type { Item, Kind, Open, Recipe } from "./tables.ts";
@@ -152,6 +152,23 @@ export const padRockets = (open: Pick<Open, "rockets">): Rocket[] => ROCKETS_N.f
 
 /** The rocket a new launch pad is set to: the first. */
 export const FIRST_ROCKET: Rocket | null = ROCKETS_N[0] ?? null;
+
+/** For each thing, the goals that ask for it: nodes, numbered as goals are (a test rocket's, Pipwick's test). */
+const ASKED_FOR: readonly (readonly number[])[] = Array.from({ length: ITEMS.length }, (_, n) =>
+  NODES.flatMap((node, g) => ((node.want[ITEMS[n] ?? "plank"] ?? 0) > 0 ? [g] : [])),
+);
+
+/**
+ * Whether a launch of a rocket counts for nothing in a yard with these goals done (14-12, the lead): it counts toward no
+ * kind of launch (the test rocket), and no goal not yet done asks for what it counts as. A pad set to it does not fire,
+ * and takes no charged cells to go flat in it; a real rocket's launch is spent on islands and research, so it always counts.
+ */
+export function forNothing(open: Pick<Open, "done">, rocket: Rocket): boolean {
+  if (rocket.kinds.length > 0) return false;
+  const asking = ASKED_FOR[rocket.counts] ?? [];
+  for (let k = 0; k < asking.length; k++) if (open.done[asking[k] ?? 0] !== 1) return false;
+  return true;
+}
 
 const LAUNCHPAD = kindOf("launchpad");
 

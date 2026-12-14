@@ -25,6 +25,16 @@ export function bareYard(w: number, h: number, depot: At, tier = 9, seed = 1): F
   return F.create({ land: bareLand(w, h, [], depot), tier, seed });
 }
 
+/**
+ * The yard as a member's first pad finds it: Pipwick's test still asks for a test rocket, so a pad set to one fires
+ * (`forNothing`: past that project it would not). Says the yard.
+ */
+export function testAsked<Y extends F.Yard>(y: Y): Y {
+  y.done = y.done.filter((g) => g !== F.goal("testfiring"));
+  F.reopen(y);
+  return y;
+}
+
 /** A bare yard at tier 8's opening with the given research learned (and what each needs), and the nodes before the commission done but those named. */
 export function tier8Yard(w: number, h: number, depot: At, research: readonly string[], seed = 1): F.Yard {
   const y = bareYard(w, h, depot, 8, seed);
