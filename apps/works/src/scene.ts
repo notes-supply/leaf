@@ -46,7 +46,7 @@ import {
 import { lessMotion } from "@sequoia-leaf/kit/dom.ts";
 import { aheadUntil } from "@sequoia-leaf/kit/pace.ts";
 import type { Layer, Painter } from "@sequoia-leaf/kit/painter.ts";
-import { CORAL, CREAM, GOLD, INK, SKY } from "@sequoia-leaf/kit/palette.ts";
+import { CORAL, CREAM, GOLD, SKY } from "@sequoia-leaf/kit/palette.ts";
 import { clamp, type Pt } from "@sequoia-leaf/kit/util.ts";
 
 import { ALONG, beltTile, gradedTop, hoodOf, marchAt, PAINTS, ride, TILE, woodOf } from "./art/belts.ts";
@@ -629,7 +629,7 @@ export function drawYard(art: Art, now: Moment): boolean {
     return false;
   }
   // Past the ground the picture is its colour; a plan is laid on nothing, and the page shows round it.
-  const clear = deck ? INK : near ? BEYOND : null;
+  const clear = near ? BEYOND : null;
   if (!g.begin(clear, near ? plainFloor(g) : PLAIN_PLAN && S.view.z * TILE < YARD_ART_FROM)) return true;
   drawnOn.once = true;
   on.check(clear);

@@ -355,7 +355,7 @@ const keepSettings = (): void => {
   // Choosing a home, the page stands on the country's map, not the yard: the yard taken there opens at the screen's own
   // size, close in, never at the map's far zoom (the plan, where nothing moves).
   const choosing = firstHome.on || (homeless.on && !homeless.alone);
-  keepZoom(screen, false, choosing ? 0 : yardZoomSteps());
+  if (!deckAt(S.site)) keepZoom(screen, false, choosing ? 0 : yardZoomSteps());
   keepScreen();
 };
 
@@ -663,7 +663,7 @@ async function boot(): Promise<Page | null> {
     wordPx = Math.max(1, Math.round(unit() * dpr * (dpr >= 2 ? 0.75 : 1)));
   }
 
-  bindYardView(me, art, () => zoomKept(screen, false), fit, measure);
+  bindYardView(me, art, () => (deckAt(S.site) ? 0 : zoomKept(screen, false)), fit, measure);
   held.on(window, "resize", fit);
   // Unlocking a tool widens the dock. Writing --dockw also resizes the hand, watched here too.
   // Let the frame measure all three sets of bars together, outside ResizeObserver delivery.

@@ -1353,7 +1353,7 @@ const showing = (owner: string, island: number, cargo: string) => `
 
 // The books slide in from the right, or up on a phone. Aim once the requested
 // book is visible where it was laid out, even if the browser retains a finished animation.
-function bookInPlace(j: Journey, book: "board" | "sky"): Promise<void> {
+function bookInPlace(j: Journey, book: "board" | "sky" | "orbit" | "tier"): Promise<void> {
   return j.until(
     `${book} in place`,
     `(() => {
@@ -1520,8 +1520,9 @@ async function highDock(j: Journey): Promise<void> {
   const panel = 'document.querySelector("#panel:not([hidden]) .orbit-book")';
   const inspect = async () => {
     await tier();
+    await bookInPlace(j, "tier");
     await j.press("High Dock", 'document.querySelector(".orbit-link")');
-    await j.until("the space project", panel);
+    await bookInPlace(j, "orbit");
   };
   if (!process.env.LEAF_JOURNEY_PART) {
     await tier();
@@ -1542,8 +1543,11 @@ async function highDock(j: Journey): Promise<void> {
     await j.input("tap", p.x, p.y);
   };
   await tap('(({x,y})=>win.worksYardAt(x,y))(win.worksPieces("Launch pad")[0])');
+  await j.until("pad card", button("Road rocket", ".k-info.pinned button"));
+  await j.picture("dock-pad");
   await j.press("Road rocket", button("Road rocket", ".k-info.pinned button"));
   await j.press("High Dock", button("High Dock", ".k-info.pinned button"));
+  await bookInPlace(j, "orbit");
   await j.until("the final delivery", `${panel}?.innerText.includes("34 / 34")`);
   await j.press("Build on High Dock");
   await j.until(

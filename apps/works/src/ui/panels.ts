@@ -80,7 +80,7 @@ const TITLES: Record<PanelId, () => string> = {
   board: () => "Top yards",
   sky: () => "Sky Islands",
   tier: () => tierName(S.world.open.tier),
-  orbit: () => "Space projects",
+  orbit: () => "In orbit",
   research: () => "Research",
   depot: sheetTitle,
   power: () => "Power",

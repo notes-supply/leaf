@@ -36,9 +36,11 @@
   white-space: normal;
   flex: none;
 }
-.orbit-sub,
-.orbit-funds {
+.orbit-sub {
   font: var(--f-small);
+}
+.orbit-funds {
+  font: var(--f-read);
 }
 .orbit-stage {
   padding-block: var(--k-row-gap);
@@ -62,7 +64,7 @@
 }
 @media (min-width: 860px) and (height > 500px) {
   #panel.full[data-panel="orbit"] {
-    --panel-width: min(calc(var(--u) * 388), calc(100vw - var(--edge) * 2));
+    --panel-width: min(calc(var(--u) * 406), calc(100vw - var(--edge) * 2));
     left: var(--edge);
     margin-inline: auto;
     max-height: calc(100dvh - var(--toph, 72px) - var(--bottom) - var(--u) * 4);
@@ -71,7 +73,7 @@
   .orbit-book {
     grid-template-columns: minmax(0, 1.08fr) minmax(0, 1fr);
     grid-template-rows: auto 1fr;
-    column-gap: var(--k-group-gap);
+    column-gap: calc(var(--k-gutter) * 2);
   }
   .orbit-plan {
     grid-column: 2;

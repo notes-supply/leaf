@@ -3,6 +3,7 @@
 import {
   CHARGED,
   type Deck,
+  deckAt,
   type Flight,
   flightRocket,
   goal,
@@ -15,6 +16,7 @@ import {
   PROJECTS,
   projectWait,
   type Stage,
+  STAGES,
   type Yard,
   yardAt,
 } from "@sequoia-leaf/factory";
@@ -88,7 +90,10 @@ export function projectLine(): string | null {
 
 function reward(s: Stage): string {
   const out = [s.slots ? `Each yard gains ${whole(s.slots)} overclock slots.` : s.opens];
-  if (s.gate && S.home.open.gates?.has(s.gate)) out.push(`Needed for ${GOALS[goal(s.gate)]?.title}.`);
+  if (s.gate && S.home.open.gates?.has(s.gate)) {
+    const commission = GOALS[goal(s.gate)];
+    if (commission) out.push(`Build it to reach tier ${commission.tier + 1}.`);
+  }
   return out.join(" ");
 }
 
@@ -100,7 +105,7 @@ function part(n: Item, count: number): HTMLElement {
     "orbit-part",
     {},
     pictureOf(ref, 14),
-    el("span", "k-thing-name", { text: ITEM_INFO[n]?.name ?? "" }),
+    el("span", "k-thing-name", { text: n === CHARGED.gives ? "Charged cell" : (ITEM_INFO[n]?.name ?? "") }),
     el("span", "k-dim", { text: whole(count) }),
   );
   link(a, ref);
@@ -123,7 +128,14 @@ function manifest(s: Stage, f: Flight): HTMLElement {
   return box;
 }
 
-function travel(d: Deck): void {
+/** A return trip keeps one button in the same place in both yards. */
+export function destination(): Deck | undefined {
+  if (!S.home.projects || S.visiting || S.alone) return;
+  if (S.site !== null) return deckAt(S.site);
+  return STAGES.find((s) => s.deck && hasProjectKey(S.home, s.key))?.deck;
+}
+
+export function travel(d: Deck): void {
   if (S.visiting) return;
   if (!yardAt(S.home, d.site)) {
     const did = doNow({ do: "openDeck", deck: d.site });
@@ -159,7 +171,7 @@ function fund(parent: HTMLElement, s: Stage, life: Scope, refresh: () => void): 
     () => {
       const missing = spend.price - coins();
       ask.disabled = pay.disabled = missing > 0;
-      short.textContent = missing > 0 ? `${coinsText(missing)} short` : "Fund once. Flights count from then on.";
+      short.textContent = missing > 0 ? `${coinsText(missing)} short` : "Only flights after funding count.";
     },
   );
   function redraw(): void {
@@ -193,11 +205,11 @@ function overview(p: Project): HTMLElement {
   return el("div", "k-col orbit-overview", {}, title, scene);
 }
 
-function stages(p: Project): HTMLElement {
+function stages(p: Project, current?: Stage): HTMLElement {
   const list = el("div", "k-col orbit-stages");
   for (const [i, s] of p.stages.entries()) {
+    if (s === current) continue;
     const done = hasProjectKey(S.home, s.key);
-    const paid = S.home.projects?.stages[s.key] !== undefined;
     list.append(
       el(
         "div",
@@ -208,9 +220,7 @@ function stages(p: Project): HTMLElement {
           "orbit-pair",
           {},
           el("span", "k-name", { text: `${i + 1}. ${s.name}` }),
-          paid
-            ? el("span", "k-leafy", {}, done ? icon("check") : null, done ? "Built" : "Funded")
-            : amount("coin", s.coins),
+          done ? el("span", "k-leafy", {}, icon("check"), "Built") : amount("coin", s.coins),
         ),
         el("span", "k-read k-dim", { text: reward(s) }),
       ),
@@ -231,7 +241,7 @@ export function orbit(body: HTMLElement, life: Scope): () => void {
       for (const p of PROJECTS.filter(visible)) {
         const s = nextStage(S.home, p);
         const plan = el("div", "k-col orbit-plan");
-        const section = el("div", "orbit-book", {}, overview(p), plan, stages(p));
+        const section = el("div", "orbit-book", {}, overview(p), plan, stages(p, s));
         body.append(section);
         if (s) {
           const paid = S.home.projects?.stages[s.key] !== undefined;
@@ -240,7 +250,7 @@ export function orbit(body: HTMLElement, life: Scope): () => void {
               "div",
               "orbit-pair",
               {},
-              el("span", "k-title", { text: s.name }),
+              el("span", "k-title", { text: `${p.stages.indexOf(s) + 1}. ${s.name}` }),
               paid ? el("span", "k-leafy", { text: "Funded" }) : amount("coin", s.coins),
             ),
             el("div", "k-read", { text: reward(s) }),
@@ -249,7 +259,7 @@ export function orbit(body: HTMLElement, life: Scope): () => void {
           if (!S.visiting && !paid && !wait) update.push(fund(plan, s, life, refresh));
           else if (!S.visiting && wait) plan.append(el("span", "k-dim", {}, icon("lock"), " ", wait));
           plan.append(
-            el("div", "k-label", { text: paid ? "Launch from any pad" : "Each flight needs" }),
+            el("div", "k-label", { text: "Each flight from any pad needs" }),
             ...s.flights.map((f) => manifest(s, f)),
           );
         } else {
@@ -270,7 +280,7 @@ export function orbit(body: HTMLElement, life: Scope): () => void {
         else if (s)
           plan.append(
             el("div", "k-dim k-read", {
-              text: "Set a pad to the rocket shown. Each launch still counts for research.",
+              text: "Cells with any charge will do. Each launch still counts for research.",
             }),
           );
       }

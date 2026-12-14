@@ -15,6 +15,7 @@ import {
   type Goal,
   GOALS,
   isFilled,
+  item,
   power,
   TICK_MS,
   tierName,
@@ -35,18 +36,17 @@ import { livePositionOf } from "../figure/others.ts";
 import { callTrap, out } from "../figure/out.ts";
 import { WORKS_KEYS, type WorksAction } from "../keymap.ts";
 import { activeYard } from "../outposts/active.ts";
-import { buildOn } from "../outposts/building.ts";
 import { S } from "../state.ts";
 import { collect, keepScreen, pendingEdit } from "../yard.ts";
 import { standingIn } from "../yours.ts";
 import { abroadBar, trapWords } from "./abroad.ts";
 import { foldedCard } from "./folds.ts";
-import { goalPicture, nodeKind, wantsShort } from "./goal.ts";
+import { goalPicture, nodeKind, pictureOf, wantsShort } from "./goal.ts";
 import { feed, noticeTip, unreadNotices } from "./notes.ts";
-import { inOrbit, projectLabel } from "./orbit.ts";
+import { destination, inOrbit, projectLabel, travel } from "./orbit.ts";
 import { closePanel, openPanel, type PanelId, togglePanel } from "./panels.ts";
 import { $, button, iconButton, pic, shows, when, type YardIcon, yardIcon } from "./parts.ts";
-import { orderRef } from "./refs.ts";
+import { itemRef, orderRef } from "./refs.ts";
 import { studyStrip } from "./research.ts";
 import { rungBar } from "./rungs.ts";
 import { givenTo, type Next, nextUp, nextWords, researchOpen, studiable, takeable, tierOpen } from "./standing.ts";
@@ -262,6 +262,7 @@ export const booksPrint = () => ({
   yard: hasViews(),
   out: out() !== null,
   deck: !!deckAt(S.site),
+  destination: destination()?.name,
   trapBusy: trapNow()?.busy === true,
   bordersOn: S.borders,
   // Looked for at most once a second, and not at all in a yard of one plot or in a visit.
@@ -350,13 +351,19 @@ function bookButtons(): () => void {
     () => WORKS_KEYS.titled(trapNow()?.button ?? "Pony trap", "trap"),
     () => trapNow()?.tip ?? "",
   );
-  const home =
-    S.home.projects && !S.visiting ? iconButton("wood", icon("back"), "Build at home", () => void buildOn(null)) : null;
-  if (home) {
-    tip(home, "Build at home");
-    host.append(home);
+  host.append(trapBtn);
+  const orbit =
+    S.home.projects && !S.visiting
+      ? iconButton("wood", icon("back"), "Build at home", () => {
+          const d = destination();
+          if (d) travel(d);
+        })
+      : null;
+  if (orbit) {
+    tip(orbit, () => orbit.getAttribute("aria-label") ?? "");
+    host.append(orbit);
   }
-  host.append(trapBtn, bordersBtn, bareButton());
+  host.append(bordersBtn, bareButton());
   const mail = iconButton("wood pip", icon("mail"), "Notices", () => togglePanel("notices"));
   mail.dataset.book = "notices";
   mail.setAttribute("aria-live", "polite");
@@ -375,7 +382,13 @@ function bookButtons(): () => void {
     depotBtn.hidden = p.yard;
     yardBtn.hidden = !p.yard;
     trapBtn.hidden = !p.out || p.deck;
-    if (home) home.hidden = !p.deck;
+    if (orbit) {
+      orbit.hidden = !p.destination;
+      if (p.destination) {
+        orbit.setAttribute("aria-label", p.deck ? "Build at home" : `Build on ${p.destination}`);
+        orbit.replaceChildren(p.deck ? icon("back") : (pictureOf(itemRef(item("rocket")), 14) ?? icon("play")));
+      }
+    }
     trapBtn.disabled = p.trapBusy;
     bordersBtn.classList.toggle("down", p.bordersOn);
     bordersBtn.classList.toggle("blue", p.bordersOn);

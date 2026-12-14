@@ -580,6 +580,12 @@ const mapButton: { now: HTMLButtonElement | null; words: HTMLElement | null } = 
 export function toMap(): void {
   const w = on.world;
   if (w === null || firstHome.on || homeless.on) return;
+  if (deckAt(S.site)) {
+    void buildOn(null).then(() => {
+      if (S.site === null) toMap();
+    });
+    return;
+  }
   leaveMarket();
   setTool(null);
   takeTo(furthestStep(), () => ({ x: (w.size / 2 - place.x) * TILE, y: (w.size / 2 - place.y) * TILE }));

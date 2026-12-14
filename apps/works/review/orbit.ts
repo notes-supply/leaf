@@ -10,7 +10,7 @@ export function orbitalYard(view: string, open = true): F.Yard {
     view === "keel"
       ? forget(F.create({ tier: 10, seed: 3 }), new Set([F.goal("foundry")]))
       : F.create({ tier: 11, seed: 3 });
-  must(y, { do: "build", kind: "launchpad", ...near(-4, -4), dir: 0 });
+  must(y, { do: "build", kind: "launchpad", ...near(4, 1), dir: 0 });
   y.told = y.done.length;
   y.history = [];
   if (!open) return y;
@@ -27,7 +27,7 @@ export function orbitalYard(view: string, open = true): F.Yard {
       book.stages["high-dock"] = { road: 7, heavy: 12 };
       const r = F.ROCKETS_N.find((rocket) => rocket.id === "road");
       if (!r) throw Error("No road rocket");
-      const row = F.holderOf(y, tileNear(-4, -4));
+      const row = F.holderOf(y, tileNear(4, 1));
       for (const { item, need } of [...r.parts, { item: F.CHARGED.gives, need: r.cells }])
         for (let n = 0; n < need; n++) F.put(y.holders, row, item);
     }

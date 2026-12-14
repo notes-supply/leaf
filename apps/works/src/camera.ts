@@ -8,6 +8,7 @@
  * plan's steps, where the yard is read as a plan, it does not go with the figure.
  */
 
+import { deckAt } from "@sequoia-leaf/factory";
 import { clamp, type Pt } from "@sequoia-leaf/kit/util.ts";
 
 import { Follow, onGrid } from "./figure/follow.ts";
@@ -157,8 +158,13 @@ function screen(): { dpr: number; cw: number; ch: number; base: number; clear: n
   const dpr = window.devicePixelRatio || 1;
   const cw = Math.max(1, Math.round(window.innerWidth * dpr));
   const ch = Math.max(1, Math.round(window.innerHeight * dpr));
-  const base = natural(cw, ch);
   const clear = ch - (inset.top + inset.bottom) * dpr;
+  // Open a deck with its rails and collectors in view. A phone still gets a finger-sized grid.
+  const deck = deckAt(S.site);
+  const base =
+    deck && ground
+      ? Math.max(1, Math.round(dpr), Math.round(Math.min(cw / ground.w, clear / ground.h)))
+      : natural(cw, ch);
   const side = Math.max(madeBox.w, madeBox.h);
   // Furthest out, the whole world fits what the interface leaves free, across and down.
   const rests = framing.map

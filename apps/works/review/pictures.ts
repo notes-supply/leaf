@@ -670,7 +670,7 @@ function steps(view: Scene, at: number, focus = ""): Step[] {
       `[...document.querySelectorAll("${view.visible}")].some(e=>e.getBoundingClientRect().width>0)`,
       "Card did not open",
     ),
-    ...(view === platform && hasOrbit ? [until('works.where("house").length === 1', "Deck did not open")] : []),
+    ...(view === platform && hasOrbit ? [until('works.where("house").length > 0', "Deck did not open")] : []),
     ["eval", "document.fonts.ready.then(()=>true)"],
     ...(hasRefund ? [until(button("Thanks"), "No outpost refund on arrival")] : []),
     ["wait", entry === "factory" ? 1600 : standalone ? 300 : 1500],
