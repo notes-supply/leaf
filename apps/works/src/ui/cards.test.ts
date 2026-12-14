@@ -71,7 +71,7 @@ import { giftRef, stepRef, tierRef, toolRef, unlockRef } from "./refs.ts";
 
 function useLinks(n: Item) {
   const p = printOf(itemRef(n));
-  if (p?.card !== "item" || !p.purpose) throw Error(`No use for deposit ${n}`);
+  if (p?.card !== "item" || !p.purpose) throw Error(`No use for item ${n}`);
   const { what, next, mentions } = p.purpose;
   return namedIn(`${what} ${next}`, mentions).parts.flatMap((part) => (typeof part === "string" ? [] : [part.ref]));
 }
@@ -581,6 +581,16 @@ describe("the cards of tiers 2 and 3", () => {
     S.world = create({ seed: 5, tier: 10 });
     for (const n of ALL_ITEMS.filter(isRaw)) expect(useLinks(n).length).toBeGreaterThan(0);
     expect(useLinks(item("deadfall"))).toContain(itemRef(item("plank")));
+  });
+
+  test("a lesson Mill's products lead to the goods they go into as each tier opens", () => {
+    S.world = staged("small");
+    const plank = item("plank");
+    expect(useLinks(plank)).toEqual([itemRef(item("tool")), itemRef(item("frame"))]);
+    expect(useLinks(item("ingot"))).toContain(itemRef(item("tool")));
+    expect(useLinks(item("brick"))).toContain(itemRef(item("frame")));
+    S.world = create({ seed: 5, tier: 1 });
+    expect(useLinks(plank)).toContain(itemRef(item("hamper")));
   });
 
   test("a step's share matches what the depot pays on either side of the change in prices", () => {

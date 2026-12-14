@@ -922,6 +922,10 @@
         display: inline-block;
         max-width: 100%;
       }
+      /* Keep the last name and its full stop together when a good's use wraps. */
+      .k-info[data-kit-card^="item:"] .k-info-glance {
+        text-wrap: balance;
+      }
       /* Leave the first use visible when Back came from a short sheet. */
       .k-info.sheet:has(.k-info-glance) .k-info-head .k-name {
         font: var(--f-name);

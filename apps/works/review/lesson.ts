@@ -71,7 +71,20 @@ async function gatherer(j: Journey, settle: Settle): Promise<void> {
   await j.press("Back", button("Back", card + " button"));
   await j.press("Planks", entry(planks));
   await j.until("what to make", pinned(planks));
+  const tool = itemRef(item("tool"));
+  const frame = itemRef(item("frame"));
+  const destinations = [tool, frame, machineRef(DEPOT)];
+  await j.until(
+    "both uses and the price of planks in reach",
+    destinations.map((ref) => centre(entry(ref))).join(" && "),
+  );
   await j.picture("lesson-planks");
+  for (const ref of destinations) {
+    await j.press("Where planks go", entry(ref));
+    await j.until("the destination of the planks", pinned(ref));
+    await j.press("Back", button("Back", card + " button"));
+    await j.until("back at the plank", pinned(planks));
+  }
   await j.press("Back", button("Back", card + " button"));
   await j.picture("lesson-return");
   await j.press("Mill", entry(mill));
