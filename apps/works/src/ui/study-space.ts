@@ -36,7 +36,7 @@ export function paperFor(stages: readonly Stage[], beyond: boolean, vertical: bo
   let start = 0;
   for (const stage of stages) {
     // Let shorter forks use some of the space above and below the trunk.
-    const spacing = Math.min(1.2, half / Math.max(1, extent(stage)));
+    const spacing = Math.min(vertical ? 1 : 1.2, half / Math.max(1, extent(stage)));
     const length = stage.width + 0.25;
     bands.push({ tier: stage.tier, start, length });
     for (const step of stage.steps)
@@ -83,7 +83,7 @@ export interface Lens {
 }
 
 export function lensFor(paper: Size, room: Size, unit: number, vertical: boolean): Lens {
-  const near = { width: unit * (vertical ? 106 : 134), height: unit * (vertical ? 88 : 70) };
+  const near = { width: unit * (vertical ? 106 : 121), height: unit * (vertical ? 88 : 70) };
   const far = {
     width: Math.min(near.width, room.width / paper.width),
     height: Math.min(near.height, room.height / paper.height),

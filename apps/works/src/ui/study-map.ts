@@ -126,20 +126,20 @@ export function studyMap(view: HTMLElement, life: Scope, actions: Actions) {
     plane.style.height = pitch.height * paper.height + "px";
     // Ascending through a picture, a labelled tile and a full card changes
     // only the type and the marks. Their centres stay on the same grid.
-    const full = Math.min(pitch.width / 134, pitch.height / 70);
+    const full = Math.min(pitch.width / 121, pitch.height / 70);
     const tile = Math.min(pitch.width / 76, pitch.height / 50);
-    const mode = full >= 1.35 ? "named" : tile >= 0.84 ? "compact" : "distant";
+    const small = Math.min(pitch.width / 53, pitch.height / 46);
+    const mode = full >= 1.35 ? "named" : tile >= 0.95 ? "compact" : small >= 0.87 ? "compact small" : "distant";
     const scale =
-      (mode === "named" ? full : mode === "compact" ? tile : Math.min(pitch.width, pitch.height) / 32) / unit;
+      (mode === "named"
+        ? full
+        : mode === "compact"
+          ? tile
+          : mode === "compact small"
+            ? small
+            : Math.min(pitch.width, pitch.height) / 32) / unit;
     plane.className = "study-paper " + mode;
-    function put(node: HTMLElement, p: Point) {
-      node.style.transform = `translate(${p.x * pitch.width}px,${p.y * pitch.height}px) translate(-50%, -50%) scale(${scale})`;
-    }
-    for (const [g, p] of paper.places) {
-      const node = steps.get(g);
-      if (node) put(node, p);
-    }
-    if (paper.lock) put(closed, paper.lock);
+    plane.style.setProperty("--density", String(scale));
   }
   function apply(next: Camera, all = false, immediate = false): void {
     current = next;
@@ -179,7 +179,7 @@ export function studyMap(view: HTMLElement, life: Scope, actions: Actions) {
     if (!lens) return;
     const rect = chart.getBoundingClientRect();
     let at = middleOf(lens.window);
-    const reading = (paper.vertical ? 0.6 : 1.84) / unit;
+    const reading = (paper.vertical ? 0.57 : 2) / unit;
     if (event instanceof MouseEvent && event.detail) {
       // A repeated tap still lands in the same tier heading.
       at = paper.vertical ? { x: at.x, y: event.clientY - rect.top } : { x: event.clientX - rect.left, y: at.y };
@@ -256,6 +256,15 @@ export function studyMap(view: HTMLElement, life: Scope, actions: Actions) {
     rail.replaceChildren(...titles.values());
     plane.replaceChildren(paths.graph, ...steps.values());
     if (paper.lock) plane.append(closed);
+    function position(node: HTMLElement, p: Point) {
+      node.style.left = (100 * p.x) / paper.width + "%";
+      node.style.top = (100 * p.y) / paper.height + "%";
+    }
+    for (const [g, p] of paper.places) {
+      const node = steps.get(g);
+      if (node) position(node, p);
+    }
+    if (paper.lock) position(closed, paper.lock);
     resize();
     if (turn && picked !== null) select(picked, false);
   }

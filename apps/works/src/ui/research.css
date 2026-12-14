@@ -212,6 +212,11 @@ body:has(> #panel[data-panel="research"]:not([hidden])):has(> .k-info.pinned)::a
 .study-paper path.next {
   stroke: var(--k-blue);
 }
+.study-step,
+.study-lock {
+  zoom: var(--density);
+  transform: translate(-50%, -50%);
+}
 .study-lock {
   position: absolute;
   top: 0;
@@ -311,6 +316,13 @@ body:has(> #panel[data-panel="research"]:not([hidden])):has(> .k-info.pinned)::a
 .study-paper.compact {
   --step-width: calc(var(--u) * 66);
   --step-height: calc(var(--u) * 44);
+}
+.study-paper.compact.small {
+  --step-width: calc(var(--u) * 46);
+  --step-height: calc(var(--u) * 40);
+}
+.study-paper.compact.small .study-pic {
+  height: calc(var(--u) * 10);
 }
 .study-paper.distant {
   --step-width: calc(var(--u) * 24);
