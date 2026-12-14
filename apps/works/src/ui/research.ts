@@ -1,7 +1,6 @@
 /**
- * Research, as a screen of its own and as a slim bar in the corner. The screen, top to bottom: what
- * is being studied, with each folio it wants and the pace the Studies give it; what waits after it
- * in the line; what may be studied, as the small tree it is (one that needs another hangs off it);
+ * Research, as a screen of its own and as a slim bar in the corner. An index of every study ready now,
+ * the line with its pace, the available cards, then the tree of those waiting on something else;
  * endless research, at the last tier (`tracks.ts`); and what is known. Every piece of research on it is laid out by `goal.ts`, as a goal is anywhere.
  *
  * Each is kept by what it prints (`researchPrint`, `stripPrint`; `shows`). The screen's bars and the
@@ -27,7 +26,7 @@ import {
   TROUBLE,
 } from "@sequoia-leaf/factory";
 import { describe } from "@sequoia-leaf/kit/card.ts";
-import { el } from "@sequoia-leaf/kit/dom.ts";
+import { el, icon } from "@sequoia-leaf/kit/dom.ts";
 import { perMinute } from "@sequoia-leaf/kit/say.ts";
 import type { Scope } from "@sequoia-leaf/kit/scope.ts";
 
@@ -211,14 +210,28 @@ function heightsOf(body: HTMLElement, kept: ReadonlyMap<Goal, Kept>): { cards: M
 const usual = (cards: ReadonlyMap<Goal, number>): number =>
   cards.size === 0 ? 0 : [...cards.values()].reduce((a, b) => a + b, 0) / cards.size;
 
-/** The card where what is studied would be, with nothing in the line: whether anything is left to know. */
-const nothingStudied = (left: boolean): HTMLElement =>
-  el(
-    "div",
-    "k-card",
-    {},
-    el("div", "k-grow", { text: left ? "Nothing is being studied." : "Everything here is known." }),
+/** The book counts the same choices. A name brings its card to the top without starting it. */
+function studyIndex(ready: readonly Open[], show: (goal: Goal) => void): HTMLElement {
+  const title = (o: Open): string => GOALS[o.goal]?.title ?? "";
+  const pick = el(
+    "select",
+    "k-select",
+    {
+      "aria-label": "Find research ready to study",
+      // Type a name with the game's own keys, without moving the yard.
+      onkeydown: (e) => e.stopPropagation(),
+      onchange: () => {
+        const choice = ready.find((o) => GOALS[o.goal]?.id === pick.value);
+        if (choice) show(choice.goal);
+      },
+    },
+    el("option", "", { value: "", text: `Ready to study (${ready.length})`, disabled: true, selected: true }),
+    ...[...ready]
+      .sort((a, b) => title(a).localeCompare(title(b)))
+      .map((o) => el("option", "", { value: GOALS[o.goal]?.id, text: title(o) })),
   );
+  return el("div", "k-select-box study-index", {}, pick, icon("down"));
+}
 
 /** A card of research that may be studied, and what it was made for (`Open`, as one string): kept while that is the same. */
 interface Kept {
@@ -275,11 +288,12 @@ export function researchScreen(body: HTMLElement, life: Scope): () => void {
       live.push(...shown);
       return shown.map((l) => l.node);
     };
+    const ready = p.todo.filter((o) => o.may);
+    const later = p.todo.filter((o) => !o.may);
     // 1. What is being studied.
-    kids.push(el("div", "k-label", { text: "Being studied" }));
     const first = p.first;
-    if (first === null) kids.push(nothingStudied(p.left));
-    else {
+    if (first) {
+      kids.push(el("div", "k-label", { text: "Being studied" }));
       const [only, more] = gives(first.goal);
       pace = el("div", "k-read k-dim");
       kids.push(
@@ -299,10 +313,8 @@ export function researchScreen(body: HTMLElement, life: Scope): () => void {
     if (p.next.length > 0) kids.push(el("div", "k-label", { text: "Next" }));
     for (const g of p.next)
       kids.push(el("div", "k-card goal", { "data-research": GOALS[g]?.id ?? "" }, head(g, out(g))));
-    // 3. What may be studied: a tree, one that needs another hanging off it.
-    const todo = p.todo.map((o) => o.goal);
-    if (todo.length > 0)
-      kids.push(el("div", "k-label", { text: p.full ? `To study: the line holds ${LINE}` : "To study" }));
+    // 3. The available cards come before any locked branch.
+    const todo = later.map((o) => o.goal);
     /** The piece of research in the list that another hangs off: the first it needs that is in the list. */
     const parent = (g: Goal): Goal | undefined => (GOALS[g]?.needs ?? []).find((m) => todo.includes(m));
     const sc = drawings(p);
@@ -323,12 +335,29 @@ export function researchScreen(body: HTMLElement, life: Scope): () => void {
       });
       return place;
     };
+    if (ready.length > 1 || (first && ready.length)) {
+      // Keep every choice in reach above even a nearly full line. Move its slot so a
+      // choice made while the cards are still being drawn works just the same.
+      const slots = new Map(ready.map((o) => [o.goal, el("div", "study-slot", {}, card(o))]));
+      const rest = el("div", "study-slot", {}, ...slots.values());
+      const index = studyIndex(ready, (g) => {
+        const picked = slots.get(g);
+        if (!picked) return;
+        rest.replaceChildren(...slots.values());
+        index.after(picked);
+        body.scrollTop = 0;
+      });
+      kids.unshift(index);
+      kids.push(rest);
+    } else if (ready[0]) kids.push(el("div", "k-label", { text: "Ready to study" }), card(ready[0]));
+    else if (!p.left) kids.push(el("div", "k-card", { text: "Everything here is known." }));
+    if (later.length) kids.push(el("div", "k-label", { text: p.full ? `The line holds ${LINE}` : "Still locked" }));
     const branch = (o: Open): HTMLElement[] => {
       const hung: HTMLElement[] = [];
-      for (const c of p.todo) if (parent(c.goal) === o.goal) hung.push(el("i", "twig"), ...branch(c));
+      for (const c of later) if (parent(c.goal) === o.goal) hung.push(el("i", "twig"), ...branch(c));
       return hung.length === 0 ? [card(o)] : [el("div", "branch", {}, card(o), ...hung)];
     };
-    for (const o of p.todo) if (parent(o.goal) === undefined) kids.push(...branch(o));
+    for (const o of later) if (parent(o.goal) === undefined) kids.push(...branch(o));
     // 4. Endless research, at the last tier.
     kids.push(...tracksSection(p.tracks));
     // 5. What is known.
