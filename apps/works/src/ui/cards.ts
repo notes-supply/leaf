@@ -470,13 +470,15 @@ function itemCard(art: Art, p: ItemPrint, links: readonly Row[], hands: Hands): 
       { label: "Base worth", value: exact(info?.worth ?? 0) },
       ...(p.depotPay === null ? [] : [{ label: "Depot pays", value: exact(p.depotPay) }]),
     ],
-    sections: sources.filter((r) => r.things.length).map((r) => ({ ...r, s: "things", look: "lines" })),
+    sections: sources
+      .filter((r) => r.things.length)
+      .map(({ label, things }) => ({ label, things, s: "things", look: "lines" })),
     blocks: [
       ...offerRows(p.buyer, hands.buyer).map((body) => ({ body })),
       ...(p.usedFor === null ? [] : [{ body: p.usedFor }]),
       ...(p.lock && !links.length ? [{ body: `${p.lock}.` }] : []),
     ],
-    rows: uses.map((r) => ({ ...r, look: "lines" })),
+    rows: uses.map(({ label, things }) => ({ label, things, look: "lines" })),
   };
 }
 
