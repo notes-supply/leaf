@@ -18,6 +18,7 @@ import { again, coins } from "../yard.ts";
 import { gateHolder, outpostCalls, UNASKED } from "./calls.ts";
 import { gateCard, gateFacts, gateLine, holds } from "./gate-card.ts";
 import { freeGates, type Gate, gateOf } from "./gates.ts";
+import { MORE_GATES } from "./open.ts";
 
 /** The words over the map while a gate is picked. */
 export const FIND_WORDS = "Pick a gate for your outpost";
@@ -90,10 +91,7 @@ export async function findOutpost(): Promise<string | null> {
     idle: {
       title: "Find an outpost",
       under: "",
-      lines: [
-        "Point at a gate to see its seams and price. Press Take on its card to claim it.",
-        "You can hold any number of outposts. When gates run low, the map grows.",
-      ],
+      lines: ["Point at a gate to see its seams and price. Press Take on its card to claim it.", MORE_GATES],
       said: null,
       question: null,
       buttons: [],

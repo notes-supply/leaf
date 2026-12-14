@@ -72,7 +72,7 @@ import { ROOM_TO_MOVE } from "../home/moving.ts";
 import { offered } from "../home/offer.ts";
 import { CARTS_WAIT_WORDS } from "../kinds/route-card.ts";
 import { goodsWords, onRoadTo, stillAsked, WAY } from "../outposts/clearing-way.ts";
-import { outpostOffer, outpostsOffered, outpostWait } from "../outposts/open.ts";
+import { MORE_GATES, outpostOffer, outpostsOffered, outpostWait } from "../outposts/open.ts";
 import { plotAsked } from "../press.ts";
 import { clerkGoal, mayQueue } from "../queue.ts";
 import { buildsOf, wantsOf } from "../sends/docks.ts";
@@ -384,7 +384,7 @@ const outpost: Ask = {
       lines: [
         wait ?? "Press Show me, pick a free gate and press Take on its card.",
         wait ? "Then press Find an outpost on the Tier screen." : outpostOffer(),
-        `Once you hold ${whole(OUTPOST_TIERS.length)}, you can take as many more as you can afford.`,
+        MORE_GATES,
       ],
       show: wait ? { panel: "tier" } : { outposts: true },
     };

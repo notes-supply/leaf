@@ -34,6 +34,7 @@ export function outpostOffer(): string {
 
 /** The button that finds one. */
 export const FIND = "Find an outpost";
+export const MORE_GATES = "You can hold any number of outposts. When gates run low, the map grows.";
 /** Under what the telling is kept as told, among the lessons taken. */
 export const TOLD = "outposts-open";
 
