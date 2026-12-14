@@ -1662,7 +1662,9 @@ export async function visit(j: Journey): Promise<void> {
   // The full local visit also checks transitions between routes in the same frame.
   if (!process.env.LEAF_JOURNEY_HOME) {
     for (const [name, play] of Object.entries(visits)) {
-      if (!part || part === name) await play(j);
+      // The shared visit takes its first gate after the phone. Only the separate
+      // tenth visit starts with nine gates and enough Coins for the flat price.
+      if (part ? part === name : name !== "tenth") await play(j);
     }
   }
   await j.rows([["Back in Town and walking", () => leave(j)]]);
