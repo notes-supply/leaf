@@ -49,7 +49,6 @@ if (pickup === 3) {
   yard.item[tileNear(-3, -4)] = F.item("ingot");
   yard.prog[tileNear(-3, -4)] = F.ACROSS / 2;
   yard.plots = yard.land.plots.map((p) => p.plot);
-  yard.open = { ...yard.open, crate: 500, depot: 500 };
   const stock = ["gear", "brick", "plank", null, "wire", "ingot", "stone", null] as const;
   for (const west of [false, true]) {
     for (const [col, what] of stock.entries()) {
@@ -76,8 +75,13 @@ if (pickup === 3) {
       for (let j = 0; j < 200; j++) F.put(yard.holders, r, F.item(what));
     }
   }
-  yard.lit.fill(1);
-  yard.powered = true;
+  piece("pylon", 8, -6);
+  piece("pylon", 14, -10);
+  piece("pylon", 31, -10);
+  for (const x of [18, 27]) {
+    piece("pylon", x, -15);
+    piece("pylon", x, -4);
+  }
   F.rewire(yard);
 }
 yard.history = [];
