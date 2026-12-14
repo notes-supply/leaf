@@ -832,7 +832,18 @@ describe("a founder", () => {
   });
 });
 
-describe("land that got cheaper", () => {
+describe("Works refunds", () => {
+  test("shows the returned launches with their Coins on the same card as land", () => {
+    const one = cardOf(at(HOME, { refund: 1_000_000, sky: { coins: 1_000_000, launches: 1 } }));
+    expect(one?.given).toBe(1_000_000);
+    expect(one?.lines[0]).toContain("1 rocket launch.");
+    const together = cardOf(at(HOME, { refund: 30_020_000, flat: true, sky: { coins: 30_000_000, launches: 24 } }));
+    expect(together?.given).toBe(30_020_000);
+    expect(together?.lines[0]).toContain("30,000,000 Coins and 24 rocket launches.");
+    expect(together?.lines).toHaveLength(2);
+    expect(together?.buttons).toHaveLength(1);
+  });
+
   test("is told once: its title, the Coins paid back as a value, and one button", () => {
     const card = cardOf(at(HOME, { refund: 5_401_000 }));
     expect(card?.title).toBe("Land got cheaper");

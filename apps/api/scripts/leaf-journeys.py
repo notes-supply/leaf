@@ -51,7 +51,7 @@ def main():
     parser.add_argument("--browser", choices=["chromium", "firefox", "both"], default="both")
     select = parser.add_mutually_exclusive_group()
     select.add_argument("--list", action="store_true", help="list the visits CI runs side by side")
-    select.add_argument("--part", help="play one visit from --list or the local Sky tour (--part tour)")
+    select.add_argument("--part", help="play one visit from --list")
     select.add_argument("--home", action="store_true", help="just enter and leave through the Town door")
     parser.add_argument("--phone", choices=["360", "412"], help="play by touch in a portrait window of this width")
     args = parser.parse_args()
@@ -60,9 +60,7 @@ def main():
     if args.list or args.part is not None:
         names = json.loads(subprocess.check_output(["bun", PLAN, "--list"], cwd=ROOT))
         if args.list:
-            # Keep the telescope visit local until we know why the leading
-            # yard's card sometimes fails to open on hosted browsers (#1057).
-            print(json.dumps([name for name in names if name != "tour"]))
+            print(json.dumps(names))
             return 0
         if args.part not in names:
             parser.error("choose a visit: " + ", ".join(names))

@@ -312,12 +312,6 @@ describe("what a visitor is told", () => {
           ...mouthed.map((c) => Object.assign(c, { tick: clock })),
           // Stamped with Leaf's clock, so the play draws no more for it.
           ...named.map((c) => Object.assign(c, { tick: clock })),
-          ...(batch === 1 && F.spareLaunches(y.launches) > 0
-            ? [
-                { do: "flyIsland", tick: clock, from: 0, price: 1_000_000, launches: 1, cargo: "windmill" },
-                { do: "showIsland", tick: clock, island: 1 },
-              ]
-            : []),
           ...[...designed, ...copied, ...boxedUp, ...swapped, ...forgot].map((c) => Object.assign(c, { tick: clock })),
         ];
         const batched = leafBatch(y, commands, now);

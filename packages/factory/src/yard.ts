@@ -439,7 +439,7 @@ export interface Yard {
   readonly spare: Uint8Array;
   /** Its launches by kind, ever and spent, and its levels of endless research (`launches.ts`): fifteen numbers. */
   readonly launches: Launches;
-  /** Flights already sent from these yards and the island shown to visitors. */
+  /** Flights and the former visitor pin kept by a yard from Sky Islands. */
   sky: Sky;
   blueprints: (Print | null)[];
   /** The player's designs, in the order they were kept (`designs.ts`); and how many they have ever kept: the next one's number. */

@@ -278,6 +278,11 @@ function readClaims(v: unknown): Claims | null {
             ...(v.refund.flat === true ? { flat: true } : {}),
             ...(v.refund.felled === true ? { felled: true } : {}),
             ...(v.refund.clerk === true ? { clerk: true } : {}),
+            ...(isRecord(v.refund.sky) &&
+            typeof v.refund.sky.coins === "number" &&
+            typeof v.refund.sky.launches === "number"
+              ? { sky: { coins: v.refund.sky.coins, launches: v.refund.sky.launches } }
+              : {}),
           }
         : null,
   };
@@ -1074,7 +1079,7 @@ export async function openWorldUi(w: World, alone: () => void): Promise<void> {
     draw();
     return why;
   };
-  /** A card said once's button (a founder's gift, a land refund): the card closed as its close closes it (`pickCard`). */
+  /** A card said once's button (a founder's gift, a Works refund): the card closed as its close closes it (`pickCard`). */
   const told = (): void => {
     pickCard(null);
     draw();
@@ -1479,22 +1484,15 @@ export async function openWorldUi(w: World, alone: () => void): Promise<void> {
       : null;
   if (firstHome.on || homeless.on) suggestFirst(w);
   else if (housed !== null) on.picked = { site: housed };
-  // Cards said once, once Leaf has paid what they say, each till it is left (`pickCard`): a founder's gift, then a land
+  // Cards said once, once Leaf has paid what they say, each till it is left (`pickCard`): a founder's gift, then a Works
   // refund; a card due this open waits behind them.
   const { gift: given, refund } = on.claims;
-  const once: Picked[] = [
-    ...(given ? [{ gift: given.coins }] : []),
-    ...(refund
-      ? [
-          {
-            refund: refund.coins,
-            ...(refund.flat === true ? { flat: true } : {}),
-            ...(refund.felled === true ? { felled: true } : {}),
-            ...(refund.clerk === true ? { clerk: true } : {}),
-          },
-        ]
-      : []),
-  ];
+  const once: Picked[] = [];
+  if (given) once.push({ gift: given.coins });
+  if (refund) {
+    const { coins, ...details } = refund;
+    once.push({ refund: coins, ...details });
+  }
   const [first, ...rest] = once;
   if (first !== undefined && !firstHome.on && !homeless.on) {
     Object.assign(waiting, { queue: [...rest, on.picked], housed });

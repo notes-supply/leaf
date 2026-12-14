@@ -107,32 +107,25 @@ const ledger = async (): Promise<unknown> => [
 
 const launchesOf = (y: Yard): number[][] => [[...y.launches.ever], [...y.launches.spent], [...y.launches.levels]];
 
-it("pays for the island once even after a retry, with the same rocket log and check as the page", async () => {
+it("rejects flights and pins from an old page without charging the yard", async () => {
   const y = tenth(11);
   y.till = 1_000_000_000;
   const tick = await keep(y);
-  const page = await kept();
-  const command = {
-    id: "sky-1",
-    do: "flyIsland",
-    tick,
-    from: 0,
-    price: 1_000_000,
-    launches: 1,
-    cargo: "beacon",
-  } as const;
-  const predicted = play(page, command);
-  if ("refused" in predicted) throw new Error(predicted.why);
-  const one = await batch([command]);
-  expect(one.results).toEqual([{ id: "sky-1", notes: [] }]);
-  expect(await batch([command])).toEqual(one);
-  expect((await batch([{ ...command, id: "sky-2" }])).results).toEqual([{ id: "sky-2", refused: "cannot_fly" }]);
-  const after = await kept();
-  expect([check(after), after.sky.flights, after.launches.spent[0]]).toEqual([check(page), "b", 1]);
-  const debits = await services.query(
-    (sql) => sql`SELECT amount FROM coin_entries WHERE player_id = ${alice} AND game = 'works' AND amount < 0`,
+  const before = await kept();
+  const entries = await ledger();
+  const commands = [
+    { id: "sky-1", do: "flyIsland", tick, from: 0, price: 1_000_000, launches: 1, cargo: "beacon" },
+    { id: "sky-2", do: "showIsland", tick, island: 1 },
+  ];
+  await Promise.all(
+    commands.map(async (command) => {
+      const response = await send("POST", "/v1/game/play/works", { commands: [command] });
+      expect(response.status).toBe(400);
+      expect(await response.json()).toMatchObject({ code: "invalid_command" });
+    }),
   );
-  expect(debits).toEqual([{ amount: -1_000_000 }]);
+  expect(check(await kept())).toBe(check(before));
+  expect(await ledger()).toEqual(entries);
 });
 
 describe("raising a track of endless research in the Works", () => {
