@@ -84,7 +84,7 @@ import { PAID_IN } from "./reasons.ts";
 import { legPiece } from "./route.ts";
 import { OWN, pieceOf, piecesTiles, tilesAt } from "./sizes.ts";
 import { stampsOf } from "./stamps.ts";
-import { BOX, FIXED, gradeOf, isKind, keptKind, type Kind, NONE, SHUTS, SPAN_MOST, SPANS } from "./tables.ts";
+import { BOX, FIXED, gradeOf, isKind, keptKind, type Kind, LEAPFROG, NONE, SHUTS, SPAN_MOST, SPANS } from "./tables.ts";
 import { ground } from "./tiles.ts";
 import {
   changed,
@@ -375,6 +375,7 @@ const REACH: { readonly [D in Name]?: (y: Yard, a: ActOf<D>) => readonly number[
   paint: (y, a) => lineOf(y, tileOf(y, a)),
   side: one,
   sortBut: one,
+  hop: one,
   crateHolds: one,
   frontInputs: one,
   way: one,
@@ -438,7 +439,16 @@ function readId(r: Reader): string | null {
 }
 
 /** What an entry asks of each piece it would stand again: its span, kind and grade (above the first, where it is kept). */
-type Asked = { readonly span: number; readonly kind: number; readonly grade?: number | undefined };
+type Asked = Pick<Named, "span" | "kind" | "grade" | "recipe" | "ways">;
+function hopKept(pieces: readonly Asked[]): Entry["hop"] {
+  let plain = false;
+  for (const p of pieces) {
+    if (p.kind !== LEAPFROG) continue;
+    if (p.recipe !== undefined || p.ways) return "set";
+    plain = true;
+  }
+  return plain ? "plain" : null;
+}
 /** An entry of the pieces it would stand again, made in the yard of `site`, its id read from its first bytes. */
 const entry = (bytes: Uint8Array, pieces: readonly Asked[], site: number | null): Entry => ({
   id: readId(new Reader(bytes)) ?? "",
@@ -446,10 +456,17 @@ const entry = (bytes: Uint8Array, pieces: readonly Asked[], site: number | null)
   site,
   span: pieces.reduce((most, p) => Math.max(most, Math.abs(p.span)), 0),
   top: pieces.reduce((most, p) => Math.max(most, p.kind), -1),
+  hop: hopKept(pieces),
   grade: pieces.reduce((most, p) => Math.max(most, p.grade ?? 1), 1),
 });
 /** What an entry asks of a piece as it stood. */
-const asked = (s: Setting): Asked => ({ span: s.span, kind: s.kind, grade: s.kept.grade });
+const asked = (s: Setting): Asked => ({
+  span: s.span,
+  kind: s.kind,
+  grade: s.kept.grade,
+  recipe: s.kept.recipe,
+  ways: s.kept.ins,
+});
 /** An entry that cannot be undone, under its id: a command's own entry over the cap, or a stroke's. */
 function overCap(id: string, flags: number, site: number | null): Entry {
   const o = new Writer();

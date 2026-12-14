@@ -705,6 +705,7 @@ export const KIT: Kit = {
   placeAfter,
   GATHERING,
   GATHER_WORK,
+  LEAPFROG,
   TINTED,
   GRADED,
   isItem,

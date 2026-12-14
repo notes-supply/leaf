@@ -212,7 +212,7 @@ describe("decode refuses whole", () => {
       "",
       "not json",
       "[]",
-      JSON.stringify({ ...rec, v: F.LARGE_TOTALS + 1 }),
+      JSON.stringify({ ...rec, v: F.HOP_CHOICES + 1 }),
       JSON.stringify({ ...rec, v: 5 }),
       JSON.stringify({ ...rec, cells: undefined }),
       JSON.stringify({ ...rec, cells: "!!!!" }),
@@ -467,10 +467,11 @@ const LEFT_OUT = new Set([
   "part",
   // A blueprint's name: a visitor is given none, and holds its copy to Leaf's check (`printname.ts`).
   "blueprints.0.name",
-  // What Undo would undo is mixed in as its bytes: an entry's id, longest span, highest kind and highest grade are worked out from them.
+  // What Undo would undo is mixed in as its bytes: an entry's id, span, kinds, spring settings and grade are worked out from them.
   "history.0.id",
   "history.0.span",
   "history.0.top",
+  "history.0.hop",
   "history.0.grade",
   "holders.size",
   "holders.tile",

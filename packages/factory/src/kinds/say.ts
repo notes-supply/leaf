@@ -9,6 +9,7 @@ import { num } from "@sequoia-leaf/core";
 import type { Item, Recipe } from "../tables.ts";
 import type { Yard } from "../yard.ts";
 import { crateHolds } from "./cratesize.ts";
+import { hopReach, hopWork } from "./hop.ts";
 import type { Words } from "./kind.ts";
 import type { Kit } from "./kit.ts";
 import { direction } from "./ports.ts";
@@ -329,6 +330,7 @@ function carriedAhead(k: Kit, y: Yard, i: number): number {
 function flatOut(k: Kit, y: Yard, i: number, kind: number, grade: number, recipe: Recipe | null): number {
   if (!k.isKind(kind)) return 0;
   if (kind === k.GATHERING) return k.gathersAt(y.land, i, grade);
+  if (kind === k.LEAPFROG) return (k.MINUTE * (k.PACE[grade] ?? 0)) / hopWork(hopReach(y, i));
   if ((k.WORK_OF[kind] ?? 0) > 0) return k.makes(kind, grade, null);
   if (k.MIX_OF[kind]) return k.mixPerMinute(kind, grade);
   if (k.GROW_OF[kind]) return k.growPerMinute(kind, grade);

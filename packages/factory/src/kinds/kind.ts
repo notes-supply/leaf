@@ -21,6 +21,7 @@ import type { Kept, Piece } from "../pieces.ts";
 import type { Goal, Item, Open, Recipe } from "../tables.ts";
 import type { Dir } from "../tiles.ts";
 import type { Counts, Wire, Yard } from "../yard.ts";
+import type { Hop } from "./hop.ts";
 import type { Kit } from "./kit.ts";
 
 /** What a screen calls a kind, what one costs, the power it draws where power reaches it and the power it gives, and what it is for. */
@@ -46,6 +47,8 @@ export interface Words {
 
 /** The commands that set something on a piece, by what each sets: each kind takes those it has (`Hooks.set`). */
 export interface Setters {
+  /** A spring's landing and choice of cargo. */
+  readonly hop?: (k: Kit, y: Yard, i: number, hop: Hop) => void;
   /**
    * The one thing a machine makes, or none (`recipe`); for a launch pad, its rocket, by what it counts
    * as, with `was`, what the card showed it set to. Says why not, or nothing.

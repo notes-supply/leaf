@@ -1195,6 +1195,33 @@ button.k-info-stat:hover .k-label,
 .k-info-row.k-look-icons .k-info-things {
   gap: var(--k-inline-gap);
 }
+/* Named links with an amount or a note at the other end, one per line. */
+.k-info-row.k-look-lines {
+  gap: var(--k-label-gap);
+}
+.k-info-row.k-look-lines .k-info-things {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0;
+}
+.k-look-lines .k-thing {
+  min-height: calc(var(--u) * 15);
+  font: var(--f-ui);
+}
+.k-look-lines .k-thing-name {
+  flex: 1;
+  text-decoration: underline dotted var(--k-violet);
+  text-underline-offset: var(--u);
+}
+.k-look-lines .k-thing.lit .k-thing-note {
+  color: var(--k-leaf);
+}
+.k-look-lines .k-thing:hover {
+  background: var(--k-mid);
+}
+.k-info.sheet .k-look-lines .k-thing {
+  min-height: calc(var(--u) * 19);
+}
 .k-info-row.k-look-tiles .k-info-things {
   display: grid;
   grid-template-columns: repeat(4, minmax(min-content, 1fr));

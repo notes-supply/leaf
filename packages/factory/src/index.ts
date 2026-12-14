@@ -64,6 +64,7 @@ export {
   SPANNED,
   PRINT_BOXES,
   HOPPING,
+  HOP_CHOICES,
   SKY_ISLANDS,
   LARGE_TOTALS,
   GOODS_STUDIED,
@@ -232,6 +233,7 @@ export * from "./measure.ts";
 export * from "./boxes.ts";
 export * from "./heat.ts";
 export { REACTOR_INFO } from "./content/reactor.ts";
+export { type Hop, type HopReach, HOP_REACHES, hopReach, hopWork, reachForHop } from "./kinds/hop.ts";
 export { generatorGives } from "./kinds/generator.ts";
 export { spentAt } from "./kinds/reactor.ts";
 export * from "./planner.ts";

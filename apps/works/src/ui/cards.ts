@@ -33,23 +33,25 @@ import {
   type Goal,
   GOALS,
   gradeSays,
-  isFolio,
+  isItem,
   isNode,
   type Item,
   ITEM_INFO,
-  itemName,
   type Kind,
   KIND_INFO,
   type Load,
   loadHolds,
+  makes,
   NODES,
   numeral,
   outsAs,
   type Plot,
   POWER,
-  RECIPES_N,
+  REACTOR,
+  RECIPE,
+  recipeSays,
   type Rocket,
-  STUDYING,
+  SPENT,
   tierName,
   type Tool,
   TOOL_INFO,
@@ -58,11 +60,12 @@ import {
 import {
   type Action,
   type Block,
-  describe,
   type Description,
   type Entry,
+  face as faceOf,
   type Row,
   type Stat,
+  thing,
 } from "@sequoia-leaf/kit/card.ts";
 import { amount, el } from "@sequoia-leaf/kit/dom.ts";
 import { exact, perMinute, powerText, whole } from "@sequoia-leaf/kit/say.ts";
@@ -99,7 +102,7 @@ import { madeRows } from "./made.ts";
 import type { Flow } from "./numbers.ts";
 import { fitted, TOOL_ICON, yardIcon } from "./parts.ts";
 import { perkCard } from "./perks.ts";
-import { itemRef, machineRef, nodeRef, pictureRef } from "./refs.ts";
+import { itemRef, machineRef, nodeRef, pictureRef, recipeRef, tierRef } from "./refs.ts";
 import { signCard, type SignHands, type SignPrint } from "./signs.ts";
 import type { SorterPrint } from "./sorter.ts";
 import { type FarOutPrint, type MouthInPrint, wayBlocks, type WaysPrint } from "./splitter.ts";
@@ -129,6 +132,10 @@ export interface ItemPrint {
   readonly asked: readonly Named[];
   /** The machines that make it: its recipe's own, and each the yard may build that makes it too. */
   readonly makers: readonly Kind[];
+}
+
+export interface RecipePrint extends Pick<ItemPrint, "item" | "makers"> {
+  readonly card: "recipe";
 }
 
 export interface MachinePrint {
@@ -333,6 +340,7 @@ export interface GiftPrint {
 
 export type Print =
   | ItemPrint
+  | RecipePrint
   | MachinePrint
   | StandingPrint
   | GroundPrint
@@ -391,15 +399,6 @@ export interface Hands extends LandHands {
 
 // ---------- drawing a card from its print ----------
 
-const GROUND: Readonly<Record<string, readonly [string, string]>> = {
-  deadfall: ["Deadfall", "Fallen branches. A gatherer here picks them up; a mill saws them into planks."],
-  stone: ["A stone outcrop", "A gatherer here picks up stone; a mill fires it into bricks."],
-  ore: ["An ore seam", "A gatherer here picks up ore; a mill smelts it into ingots."],
-  clay: ["A clay bank", "A gatherer here digs clay; a mill fires it into pots."],
-  sand: ["Sand", "A gatherer here shovels sand; a mill melts it into glass."],
-  resin: ["Old stumps weeping resin", "A gatherer here collects resin; a mill presses it into lamp oil."],
-};
-
 const STEPS = ["From the ground", "Worked once", "Put together", "The guild's goods", "Takes the whole yard"];
 
 const nameOf = (k: number): string => KIND_INFO[k]?.name ?? "";
@@ -442,31 +441,58 @@ const machineFace = (art: Art, p: MachinePrint): Face =>
     ? { name: nameOf(p.kind), icon: machinePic(art, p.kind) }
     : { name: gradedName(p), icon: machinePic(art, p.kind, p.grade) };
 
-function itemCard(art: Art, p: ItemPrint): Description {
+function itemCard(art: Art, p: ItemPrint, links: readonly Row[]): Description {
   const k = p.item;
   const info = ITEM_INFO[k];
-  const usedIn = RECIPES_N.filter((r) => r.from.includes(k)).map((r) => ({ ref: itemRef(r.out) }));
-  const rows: Row[] = [];
-  rows.push(...madeRows(p));
-  rows.push({ label: "Used in", things: usedIn });
-  if (isFolio(k)) rows.push({ label: "Studied in", things: [{ ref: machineRef(STUDYING) }] });
+  const rows: Row[] = madeRows(p);
+  if (k === SPENT) rows.push({ label: "From", things: [{ ref: machineRef(REACTOR) }] });
   rows.push({ label: "Asked for by", things: entries(p.asked) });
-  const ground = GROUND[itemName(k)];
+  const tag = p.depotPay === null ? "The depot and cart stops won't take this." : (STEPS[info?.step ?? 0] ?? "");
   return {
     ...itemFace(art, k),
-    tag: p.depotPay === null ? "The depot and cart stops won't take this." : (STEPS[info?.step ?? 0] ?? ""),
+    tag,
+    brief: recipeSays(k) || p.usedFor || tag,
     ...(p.depotPay === null ? {} : { aside: amount("coin", exact(info?.worth ?? 0)) }),
     stats: [
       { label: "Step", value: String(info?.step ?? 0) },
+      ...(RECIPE[k] ? [{ label: "Recipe", value: "Show", ref: recipeRef(k) }] : []),
       { label: "Base worth", value: exact(info?.worth ?? 0) },
       ...(p.depotPay === null ? [] : [{ label: "Depot pays", value: exact(p.depotPay) }]),
     ],
     blocks: [
       ...(p.usedFor === null ? [] : [{ body: p.usedFor }]),
-      ...(ground ? [{ title: ground[0], body: ground[1] }] : []),
-      ...(p.lock ? [{ body: `${p.lock}.` }] : []),
+      ...(p.lock && !links.length ? [{ body: `${p.lock}.` }] : []),
     ],
     rows,
+  };
+}
+
+/** Each amount is for one run. A second output leaves by its own outlet. */
+function recipeCard(art: Art, p: RecipePrint): Description | null {
+  const r = RECIPE[p.item];
+  if (!r) return null;
+  return {
+    name: `${ITEM_INFO[p.item]?.name ?? ""} recipe`,
+    icon: art.item(p.item),
+    brief: recipeSays(p.item),
+    ...(r.from.length === 0 ? { tag: "Made with power alone." } : {}),
+    rows: [
+      {
+        label: "Takes",
+        look: "lines",
+        things: r.from.map((n, i) => ({ ref: itemRef(n), count: `×${r.need[i] ?? 1}` })),
+      },
+      {
+        label: "Makes",
+        look: "lines",
+        things: [p.item, ...(isItem(r.also) ? [r.also] : [])].map((n) => ({ ref: itemRef(n), count: "×1" })),
+      },
+      {
+        label: "Made by",
+        look: "lines",
+        things: p.makers.map((m) => ({ ref: machineRef(m), note: perMinute(makes(m, 1, r)) })),
+      },
+    ],
   };
 }
 
@@ -481,7 +507,7 @@ export const paceOf = (k: Kind, grade: number, clock = 1): Stat | null => pageOf
 const spareBlocks = (p: MachinePrint): Block[] => (p.spare > 0 ? [{ body: `${p.spare} free to place.` }] : []);
 
 /** A kind of piece at a grade: what it is, what it draws, its pace and its price there. */
-function machineCard(art: Art, p: MachinePrint): Description {
+function machineCard(art: Art, p: MachinePrint, linked = false): Description {
   const { kind: k, grade } = p;
   // Above the first grade it says what that grade does more, and costs; at the first, what the kind is.
   const what = grade > 1 ? gradeSays(k, grade, p.span) : (KIND_INFO[k]?.what ?? "");
@@ -497,7 +523,8 @@ function machineCard(art: Art, p: MachinePrint): Description {
   const rows: Row[] = pageOf(k)?.rows?.(p) ?? [];
   return {
     ...machineFace(art, p),
-    tag: p.lock ? `${what} ${p.lock}.` : what,
+    tag: p.lock && !linked ? `${what} ${p.lock}.` : what,
+    brief: what,
     blocks: [...spareBlocks(p), ...lines(p.numbers)],
     ...(FIXED[k] === 1 ? {} : { aside: amount("coin", p.price === 0 ? "free" : p.price) }),
     stats,
@@ -685,9 +712,9 @@ function standingCard(art: Art, p: StandingPrint, hands: Hands): Description {
 }
 
 /** A goal's picture: that of the thing that stands for it, or a note for a goal with nothing to show. */
-function goalPic(p: NodePrint): Node {
+function goalPic(p: Pick<NodePrint, "goal" | "gives">): Node {
   const ref = pictureRef(p.goal, p.gives);
-  return (ref === null ? null : describe(ref)?.icon) ?? yardIcon("orders");
+  return (ref === null ? null : faceOf(ref)?.icon) ?? yardIcon("orders");
 }
 
 /**
@@ -702,8 +729,15 @@ function nodeCard(p: NodePrint, hands: Hands): Description | null {
   const node = isNode(g) ? NODES[g] : undefined;
   const actions: Action[] = [];
   if (p.may) actions.push({ label: "Take it in hand", look: "sm wide", on: () => hands.take(g) });
-  if (p.study === "out") actions.push({ label: "Take out", look: "wood sm", on: () => hands.study(g, false) });
-  if (p.study === "in") actions.push({ label: "Study", look: "sm", on: () => hands.study(g, true) });
+  if (p.study) {
+    const into = p.study === "in";
+    actions.push({
+      label: into ? "Study" : "Take out",
+      toggle: `study-${g}`,
+      look: into ? "sm" : "wood sm",
+      on: () => hands.study(g, into),
+    });
+  }
   if (!node && !p.done && p.research)
     actions.push({ label: "Research", look: "wood sm", on: () => hands.panel("research") });
   // A node says what whoever asked says; research, what it is, in the sentence of the one thing it
@@ -714,7 +748,8 @@ function nodeCard(p: NodePrint, hands: Hands): Description | null {
   return {
     name: info.title,
     icon: goalPic(p),
-    tag: node ? `${nodeKind(g)}, from ${node.from}` : `Tier ${info.tier} research`,
+    tag: el("span", "", {}, node ? `${nodeKind(g)}, from ${node.from} ` : "Research ", thing(tierRef(info.tier))),
+    brief: p.gives.length ? `Unlocks ${p.gives.map((u) => u.name).join(", ")}.` : says,
     ...(info.pay > 0 ? { aside: amount("coin", info.pay) } : {}),
     blocks: [
       ...(says === "" ? [] : [{ body: says }]),
@@ -759,7 +794,7 @@ const toolCard = (p: ToolPrint): Description => ({
 const tierCard = (p: TierPrint): Description => ({
   name: p.open ? tierName(p.tier) : `Tier ${p.tier}`,
   icon: yardIcon("projects"),
-  tag: p.open ? "Open." : "The next tier.",
+  tag: p.open ? "Open." : "Not open yet.",
 });
 
 /** What a finished goal leaves in the town. */
@@ -793,25 +828,38 @@ function sharesCard(art: Art, p: SharesPrint, hands: Hands): Description | null 
 
 /**
  * What a row shows of a thing, from its print: its name and picture without the rest of its card,
- * for an item, a kind of piece or a goal (whose picture is the face of its own `pictureRef`, through
- * `faceOf`); the card's own for anything else.
+ * for an item, a kind of piece or a goal. The card's own for anything else.
  */
-export function rowFace(art: Art, p: Print, hands: Hands, faceOf: (ref: string) => Face | null): Face | null {
-  if (p.card === "item") return itemFace(art, p.item);
+export function rowFace(
+  art: Art,
+  p: Print | Pick<ItemPrint, "card" | "item"> | Pick<NodePrint, "card" | "goal" | "gives">,
+  hands: Hands,
+): Face | null {
+  if (p.card === "item" || p.card === "recipe") return itemFace(art, p.item);
   if (p.card === "machine") return machineFace(art, p);
   if (p.card !== "node") return cardOf(art, p, hands);
-  const ref = pictureRef(p.goal, p.gives);
   const info = GOALS[p.goal];
-  return info ? { name: info.title, icon: (ref === null ? null : faceOf(ref)?.icon) ?? yardIcon("orders") } : null;
+  return info ? { name: info.title, icon: goalPic(p) } : null;
 }
 
 /** A card, drawn from its print alone. */
-export function cardOf(art: Art, p: Print, hands: Hands): Description | null {
+export function cardOf(art: Art, p: Print, hands: Hands, links: readonly Row[] = []): Description | null {
+  const entry = describePrint(art, p, hands, links);
+  if (!entry || !links.length) return entry;
+  const brief = entry.brief ?? (typeof entry.tag === "string" ? entry.tag : undefined);
+  const rows = [...(entry.rows ?? [])];
+  for (const row of links) rows.push({ ...row, look: "lines" });
+  return { ...entry, ...(brief ? { brief } : {}), rows };
+}
+
+function describePrint(art: Art, p: Print, hands: Hands, links: readonly Row[]): Description | null {
   switch (p.card) {
     case "item":
-      return itemCard(art, p);
+      return itemCard(art, p, links);
+    case "recipe":
+      return recipeCard(art, p);
     case "machine":
-      return machineCard(art, p);
+      return machineCard(art, p, links.length > 0);
     case "standing":
       return standingCard(art, p, hands);
     case "ground":

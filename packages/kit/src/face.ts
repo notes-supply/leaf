@@ -43,7 +43,7 @@ export interface Entry {
 export interface Row {
   readonly label: string;
   readonly things: readonly Entry[];
-  readonly look?: "list" | "icons" | "tiles";
+  readonly look?: "list" | "lines" | "icons" | "tiles";
 }
 
 export interface Action {
@@ -304,7 +304,7 @@ function rowOf(label: string | undefined, things: readonly Entry[], look: Row["l
     "div",
     `k-info-row k-look-${look ?? "list"}`,
     {},
-    label ? el("span", "k-label", { text: label }) : null,
+    label ? el(look === "lines" ? "div" : "span", "k-label", { text: label }) : null,
     el("div", "k-info-things", {}, ...things.map((e) => entryOf(e, look, h))),
     ...things.flatMap((e) =>
       look === "tiles" && e.locked

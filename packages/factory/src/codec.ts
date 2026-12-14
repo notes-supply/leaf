@@ -59,6 +59,7 @@ import { LAND, type Land, plotName, plotNamed, plotPrice, XY_MOST } from "./land
 import { anyLaunches, keptLaunches, launchesOnto, needsLargeLaunches } from "./launches.ts";
 import {
   gradePast,
+  hopsIn,
   isGoalAt10,
   type KeptNames,
   keptNames,
@@ -68,7 +69,6 @@ import {
   needsCrateSizes,
   needsFrontInputs,
   needsGoods,
-  needsLeapfrog,
   needsMouths,
   needsMouthWays,
   needsShares,
@@ -297,6 +297,8 @@ export const HOPPING = 38;
 export const SKY_ISLANDS = 39;
 /** Earlier readers would lose large launch and depot counts or reject the yard on its total sales. */
 export const LARGE_TOTALS = 40;
+/** Older readers must not drop a spring's extra reach, chosen item or longer flight. */
+export const HOP_CHOICES = 41;
 /** Whether a state is kept as version 27 keeps one: its stores of power in thousandths (`CLOCKED`, `TOWN_BUILT`, `SHARES_KEPT`). */
 const inThousandths = (v: unknown): boolean =>
   v === CLOCKED ||
@@ -312,7 +314,8 @@ const inThousandths = (v: unknown): boolean =>
   v === GOODS_STUDIED ||
   v === HOPPING ||
   v === SKY_ISLANDS ||
-  v === LARGE_TOTALS;
+  v === LARGE_TOTALS ||
+  v === HOP_CHOICES;
 /** The highest grade a Leaf of version 12 builds: a yard keeping one past it is kept as `FOURTH`. */
 const GRADE_AT_12 = 3;
 /** 10: a kind past 15 kept anywhere. It still reads; nothing keeps a yard as it now. */
@@ -380,8 +383,8 @@ export function encode(y: Yard, keep: Keep = {}): string {
   const boxed = printed || y.boxes.size > 0 || y.outposts.some((o) => o.boxes.size > 0);
   const designed = boxed || y.designsMade > 0;
   const queued = designed || keepsQueue(y) || y.outposts.some(keepsQueue);
-  const hopping = needsLeapfrog(y);
-  const studied = hopping || needsGoods(y);
+  const hopping = hopsIn(y);
+  const studied = hopping !== null || needsGoods(y);
   const shared = studied || queued || needsShares(y);
   const built = y.built.length > 0;
   const frontInputs = needsFrontInputs(y);
@@ -418,6 +421,7 @@ export function encode(y: Yard, keep: Keep = {}): string {
                         : clocked
                           ? CLOCKED
                           : versionFor(y, rec, pieces ?? []);
+  if (hopping === "set") return JSON.stringify({ v: HOP_CHOICES, ...rec });
   return JSON.stringify({ v: large ? LARGE_TOTALS : y.sky.flights ? SKY_ISLANDS : v, ...rec });
 }
 
@@ -648,6 +652,7 @@ function firstPiece(v: unknown): KeptPiece | null {
 
 /** The versions this one reads as its own. */
 const READS: ReadonlySet<unknown> = new Set([
+  HOP_CHOICES,
   LARGE_TOTALS,
   SKY_ISLANDS,
   HOPPING,

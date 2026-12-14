@@ -11,6 +11,7 @@ import type { Design, Measured } from "./designs.ts";
 import { withDocks } from "./docks.ts";
 import type { Heat } from "./heat.ts";
 import type { Sky } from "./islands.ts";
+import { hopReach, reachForHop, retarget } from "./kinds/hop.ts";
 import type { Land } from "./land.ts";
 import type { Launches } from "./launches.ts";
 import type { Retired } from "./retired.ts";
@@ -24,6 +25,7 @@ import {
   type Item,
   ITEM_COUNT,
   type Kind,
+  LEAPFROG,
   MILLI,
   NONE,
   type Open,
@@ -292,6 +294,8 @@ export interface Entry {
   readonly span: number;
   /** The highest kind, by its number, of any piece it would stand again, -1 for none: what keeping it asks too. */
   readonly top: number;
+  /** A Leapfrog put back by Undo, even in a selection with a higher-numbered kind. */
+  readonly hop: "plain" | "set" | null;
   /** The highest grade of any piece it would stand again, 1 for none above the first: and this. */
   readonly grade: number;
 }
@@ -350,9 +354,10 @@ export interface Yard {
    * A splitter's ways out turned to take things in, a bit each as `shut` has them (1 ahead, 2 left,
    * 4 right): never a shut way, nor the way it puts first. Things come in by these and from behind
    * in turn, the next of them kept in `turn` over its next way out (`inTurn`).
+   * For a Leapfrog, how many tiles it skips beyond the first.
    */
   readonly ins: Uint8Array;
-  /** The one thing a machine is told to make, or `NONE`. */
+  /** The one thing a machine makes, a sorter sends to its side or a Leapfrog hops, or `NONE`. */
   readonly set: Uint8Array;
   /** A piece's grade, 1 to 4, or 0 for a kind that has none (and for no piece). */
   readonly grade: Uint8Array;
@@ -836,6 +841,7 @@ function clearTile(y: Yard, i: number): void {
 /** Sets a machine's front inputs or a splitter's ways in; with none left, its next way in goes from `turn` too (`kinds/splitter.ts`). Who takes from whom changes, so the plumbing is worked out again. */
 export function insTo(y: Yard, i: number, ins: number): void {
   if (y.ins[i] === ins) return;
+  if (y.kind[i] === LEAPFROG) retarget(y.holders, holderOf(y, i), hopReach(y, i), reachForHop(ins), NONE);
   y.ins[i] = ins;
   if (ins === 0 && !y.part[i]) y.turn[i] = (y.turn[i] ?? 0) & 3;
   changed(y);
