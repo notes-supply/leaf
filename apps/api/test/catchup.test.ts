@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from "bun:test";
 import { join } from "node:path";
 
 import { type PlayerId, playerId } from "@sequoia-leaf/core";
+import { yardNeeds } from "@sequoia-leaf/country";
 import {
   addOutpost,
   check,
@@ -582,6 +583,11 @@ describe("a cold Works home on its own land", () => {
     const [row] = (await kept(leaf)).states;
     expect(row?.["rev"]).toBe(3);
     expect(decode(String(row?.["state"]), moved.yard.land)?.land.id).toBe(moved.yard.land.id);
+    expect(
+      await leaf.query(
+        (sql) => sql`SELECT estate_w AS w, estate_h AS h FROM play_state WHERE game = 'works' AND estate_rev = rev`,
+      ),
+    ).toEqual([{ ...yardNeeds(moved.yard).room }]);
     await leaf.dispose();
   });
 

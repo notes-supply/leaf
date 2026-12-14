@@ -58,7 +58,7 @@ export {
 export { siteGround, type SiteGround } from "./ground.ts";
 export { CLEAR, HOME_BOX, roomOn } from "./room.ts";
 export { poolsOn, shoresOn, SIDE, straightSide } from "./pools.ts";
-export { type Built, builtNeeds, builtOf, MARGIN } from "./built.ts";
+export { type Built, builtNeeds, builtOf, builtRoom, MARGIN } from "./built.ts";
 export { groundIn, GUILD_RINGS, LAST_RING } from "./rings.ts";
 export {
   along,

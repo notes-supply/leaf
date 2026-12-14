@@ -7,6 +7,7 @@ import { AppConfig } from "../config.ts";
 import { seriesOf } from "../metrics.ts";
 import { PlayerUuid } from "../wire.ts";
 import { processPool } from "../workers/processes.ts";
+import { Estate } from "../world/estate.ts";
 import { goesBefore, nextCatchup, type Weighed } from "./slices.ts";
 import type { SliceAsked, Sliced } from "./tending.ts";
 
@@ -65,6 +66,7 @@ export class Catching extends RpcGroup.make(
         stood: Schema.NullOr(Standing),
         text: Schema.String,
         changed: Schema.Boolean,
+        estate: Schema.optionalKey(Estate),
         standing: Schema.NullOr(Standing),
         won: Schema.Array(Schema.String),
         dueAt: Schema.NullOr(Schema.Number),

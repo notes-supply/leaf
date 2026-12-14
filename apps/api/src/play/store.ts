@@ -15,6 +15,7 @@ import { Context, Effect, Layer, Option, Schema } from "effect";
 import { SqlClient, SqlSchema } from "effect/sql";
 
 import { PlayerUuid } from "../wire.ts";
+import type { Estate } from "../world/estate.ts";
 import { type Bodies, type Given, POSTING } from "./games.ts";
 import { loggingIn } from "./logs.ts";
 
@@ -237,6 +238,7 @@ export class PlayStore extends Context.Service<
       guest: boolean,
       now: number,
       dueAt: number | null,
+      estate?: Estate,
     ) => Effect.Effect<boolean>;
     readonly isAt: (playerId: PlayerId, game: string, rev: number) => Effect.Effect<boolean>;
     // Whatever else writes a state must raise its `rev` too: Leaf holds a copy while the `rev` is its own; and its standing is then worked out again (`restand`).
@@ -247,6 +249,7 @@ export class PlayStore extends Context.Service<
       guest: boolean,
       now: number,
       dueAt: number | null,
+      estate?: Estate,
     ) => Effect.Effect<void>;
     readonly answered: (playerId: PlayerId, game: string, commandId: string) => Effect.Effect<Option.Option<string>>;
     readonly answer: (
@@ -396,10 +399,10 @@ export class PlayStore extends Context.Service<
             Effect.orDie,
           );
         },
-        create: (playerId, game, state, guest, now, dueAt) =>
+        create: (playerId, game, state, guest, now, dueAt, estate) =>
           sql`
-            INSERT INTO play_state (player_id, game, rev, state, guest, updated_at, born, due_at, stood)
-            VALUES (${playerId}, ${game}, 0, ${state}, ${guest ? 1 : 0}, ${now}, ${now}, ${dueAt}, 0)
+            INSERT INTO play_state (player_id, game, rev, state, guest, updated_at, born, due_at, stood, estate_w, estate_h, estate_rev)
+            VALUES (${playerId}, ${game}, 0, ${state}, ${guest ? 1 : 0}, ${now}, ${now}, ${dueAt}, 0, ${estate?.w ?? null}, ${estate?.h ?? null}, ${estate ? 0 : null})
             ON CONFLICT (player_id, game) DO NOTHING
             RETURNING rev
           `.pipe(
@@ -411,9 +414,10 @@ export class PlayStore extends Context.Service<
             Effect.map((rows) => rows.length > 0),
             Effect.orDie,
           ),
-        write: (playerId, game, state, guest, now, dueAt) =>
+        write: (playerId, game, state, guest, now, dueAt, estate) =>
           sql`
             UPDATE play_state SET rev = rev + 1, state = ${state}, guest = ${guest ? 1 : 0}, updated_at = ${now}, due_at = ${dueAt},
+            estate_w = ${estate?.w ?? null}, estate_h = ${estate?.h ?? null}, estate_rev = ${estate ? sql`rev + 1` : null},
             stood = rev + 1 WHERE player_id = ${playerId} AND game = ${game}
           `.pipe(Effect.asVoid, Effect.orDie),
         answered: (playerId, game, commandId) =>

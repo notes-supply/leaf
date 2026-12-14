@@ -101,7 +101,7 @@ export const writer = ({ sql, store, coins, ledger, kept, gifts }: Writers) => {
         Effect.gen(function* () {
           const first =
             rev === null
-              ? store.create(player, played.id, made, guest, at, left.dueAt)
+              ? store.create(player, played.id, made, guest, at, left.dueAt, left.estate)
               : store.isAt(player, played.id, rev);
           if (!(yield* first)) return yield* new Lost();
           yield* also;
@@ -109,7 +109,7 @@ export const writer = ({ sql, store, coins, ledger, kept, gifts }: Writers) => {
           const next = (rev ?? 0) + (left.changed ? 1 : 0);
           if (left.changed) {
             yield* store.stand(player, played.id, rev, stood, left.standing, guest, at);
-            yield* store.write(player, played.id, left.text, guest, at, left.dueAt);
+            yield* store.write(player, played.id, left.text, guest, at, left.dueAt, left.estate);
             yield* store.award(player, left.won, at);
           }
           yield* store.post(player, played.id, next, left.postcard, left.dueAt);

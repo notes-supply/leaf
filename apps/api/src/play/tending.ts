@@ -8,6 +8,7 @@ import {
 } from "@sequoia-leaf/core";
 import { Context } from "effect";
 
+import type { Estate } from "../world/estate.ts";
 import { ctxOf, type Given, type Held, NOTHING_GIVEN, type Opened, type Played } from "./games.ts";
 
 // A state that runs on is written again this long after it was last written, by the sweep (every `TEND_EVERY`): what is saved is at most about a minute behind, so a restart catches nobody up for long.
@@ -39,6 +40,7 @@ export const rests = (held: Held, player: PlayerId, guest: boolean) =>
   standsStill(held, player, guest) && held.unposted() === null;
 
 export interface Left {
+  readonly estate?: Estate;
   readonly text: string;
   readonly changed: boolean;
   readonly standing: Standing | null;
@@ -51,16 +53,17 @@ export function left(
   held: Held,
   game: Opened,
   text: string,
-  before: string,
+  before: { readonly text: string; readonly rev?: number | null },
   given: Given,
   player: PlayerId,
   guest: boolean,
   at: number,
 ): Left {
-  const changed = text !== before;
+  const changed = text !== before.text;
   return {
     text,
     changed,
+    ...(held.estate && (changed || before.rev === null) && { estate: held.estate() }),
     standing: changed ? game.standing() : null,
     won: changed ? game.awards().filter((id) => !given.awards.includes(id)) : [],
     dueAt: played.tends && !standsStill(held, player, guest) ? at + TEND_AFTER : null,
@@ -121,7 +124,7 @@ export function sliceOf(played: Played, held: Held, asked: SliceAsked): Sliced {
   // Refresh only at the target, as when Play opens a yard on the serving thread.
   const opening = !further && asked.world ? { ...given, world: asked.world } : given;
   const game = held.open(ctxOf({ playerId: player, guest }, keptAt, 0, asked.room, opening));
-  const kept = left(played, held, game, game.text(), asked.text, given, player, guest, keptAt);
+  const kept = left(played, held, game, game.text(), asked, given, player, guest, keptAt);
   return { status: "kept", stood, further, at: keptAt, from, running: held.running(at), ...kept };
 }
 
