@@ -325,6 +325,7 @@ function rowIndex(label: string, things: readonly { ref: Ref; name: string }[], 
     "k-select",
     {
       "aria-label": label,
+      "data-focus": `index:${label}`,
       onkeydown: (e) => e.stopPropagation(),
       onchange: () => h.follow(pick.value, pick),
     },
@@ -414,6 +415,7 @@ function settingOf({ label, options }: Setting, card: Ref, h: Hands): HTMLElemen
     "k-select",
     {
       "aria-label": label,
+      "data-focus": `setting:${label}`,
       onkeydown: (e) => e.stopPropagation(),
       onchange: () => {
         const next = choices[Number(pick.value)];
