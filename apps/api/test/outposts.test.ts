@@ -172,6 +172,13 @@ const coinsTo = (leaf: Leaf, player: PlayerId, amount: number) =>
   );
 const purse = (leaf: Leaf, player: PlayerId) => leaf.run(Coins.use((coins) => coins.balance(player)));
 
+/** An earlier buyer has their answer, but their land worker hasn't said it closed yet. */
+async function closingOutpost(leaf: Leaf) {
+  const closed = Deferred.makeUnsafe<void>();
+  await leaf.run(landWorkers.run("outpost")(Effect.acquireRelease(Effect.void, () => Deferred.await(closed))));
+  return () => leaf.run(Deferred.succeed(closed, undefined));
+}
+
 /** Everything a take could change: the gates held, the player's coin entries, land records and yard's rev. */
 async function everything(leaf: Leaf) {
   type Row = Record<string, unknown>;
@@ -277,28 +284,26 @@ describe("an outpost", () => {
   });
 
   it("a yard read after disconnecting mid-take sees the gate and the Coins spent together", async () => {
-    const o = open({}, { testClock: true });
+    const o = open();
     await ready(o, alice, one);
     const before = await purse(o.leaf, alice);
     const till = Math.floor((await stored(o.leaf, alice)).y.till / F.MILLI);
-    const done = Deferred.makeUnsafe<void>();
-    const growing = o.leaf.run(landWorkers.run("grow")(Deferred.await(done)));
+    const close = await closingOutpost(o.leaf);
     try {
-      await until(() => landWorkers.status().active?.kind === "grow", "growth started");
       const page = new AbortController();
       const sent = o.send("POST", "/v1/game/world/outposts", alice, { site: gate, price: FIRST }, page.signal);
       await until(() => landWorkers.status().waiting === 1, "the take waiting");
       page.abort();
       const read = o.send("GET", "/v1/game/play/works");
-      await o.leaf.run(Deferred.succeed(done, undefined));
+      await close();
       const body = await (await read).json();
       const { rev, y } = await stored(o.leaf, alice);
       expect(body).toMatchObject({ rev, purse: { coins: before + till - FIRST } });
       expect(y.outposts.map((post) => post.site)).toEqual([gate]);
+      expect((await everything(o.leaf)).coins.filter((c) => c["amount"] === -FIRST)).toHaveLength(1);
       expect((await sent).ok).toBe(false);
     } finally {
-      await o.leaf.run(Deferred.succeed(done, undefined));
-      await growing;
+      await close();
     }
   });
 
@@ -357,11 +362,7 @@ describe("an outpost", () => {
     const revs = (await everything(leaf)).revs;
     const answers = await Promise.all([answer(take(alice, gate)), answer(take(bob, gate))]);
     expect(answers.map(([status]) => status).toSorted((a, b) => a - b)).toEqual([200, 409]);
-    // The loser is refused, changing nothing: `taken`, or `not_laid` where it waited out the land turn the winner held.
-    const lost = answers.find(([status]) => status === 409);
-    expect(["taken", "not_laid"]).toContain(
-      Schema.decodeUnknownSync(Schema.Struct({ code: Schema.String }))(lost?.[1]).code,
-    );
+    expect(answers).toContainEqual([409, expect.objectContaining({ code: "taken" })]);
     const after = await everything(leaf);
     expect(after.outposts).toHaveLength(1);
     const winner = after.outposts[0]?.["player_id"];
@@ -491,16 +492,22 @@ describe("an outpost", () => {
     expect(await other.query((sql) => sql`SELECT site FROM world_outposts`)).toEqual([]);
   });
 
-  it("is not taken, and nothing changes, when the land turn does not come within 2 seconds", async () => {
+  it("waits through another purchase but leaves everything unchanged after 2 seconds behind region growth", async () => {
     const o = open({}, { testClock: true });
     await ready(o, alice, one);
     const before = await everything(o.leaf);
+    const close = await closingOutpost(o.leaf);
     const done = Deferred.makeUnsafe<void>();
     const growing = o.leaf.run(landWorkers.run("grow")(Deferred.await(done)));
     try {
-      await until(() => landWorkers.status().active?.kind === "grow", "growth started");
+      await until(() => landWorkers.status().waiting === 1, "growth waiting");
       const taking = o.take(alice, gate);
-      await until(() => landWorkers.status().waiting === 1, "the take waiting");
+      await until(() => landWorkers.status().waiting === 2, "the take waiting behind growth");
+      await o.leaf.adjust("3 seconds");
+      expect(landWorkers.status().waiting).toBe(2);
+      await close();
+      await o.leaf.run(o.leaf.asleep(2000));
+      expect(landWorkers.status().active?.kind).toBe("grow");
       await o.leaf.adjust("2 seconds");
       expect(await answer(taking)).toEqual([
         409,
@@ -508,6 +515,7 @@ describe("an outpost", () => {
       ]);
       expect(await everything(o.leaf)).toEqual(before);
     } finally {
+      await close();
       await o.leaf.run(Deferred.succeed(done, undefined));
       await growing;
     }

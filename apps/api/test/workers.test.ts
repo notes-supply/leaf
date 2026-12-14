@@ -163,16 +163,26 @@ describe("Leaf's workers", () => {
     STARTS_MS,
   );
 
-  it("answer an outpost before its worker closes, but give no other land worker its turn until then", async () => {
+  it("answer an outpost at once and keep later buyers in order until its worker closes", async () => {
     const closed = Deferred.makeUnsafe<void>();
     const land = Effect.acquireRelease(Effect.succeed("made"), () => Deferred.await(closed));
-    try {
-      expect(await Effect.runPromise(landWorkers.run("outpost")(land))).toBe("made");
-      expect(landWorkers.status().active?.kind).toBe("outpost");
-    } finally {
-      await Effect.runPromise(Deferred.succeed(closed, undefined));
-    }
-    await Effect.runPromise(landWorkers.drained);
+    const starts: number[] = [];
+    const buy = (gate: number) => landWorkers.run("outpost")(Effect.sync(() => starts.push(gate)));
+    await Effect.runPromise(
+      Effect.gen(function* () {
+        expect(yield* landWorkers.run("outpost")(land)).toBe("made");
+        const second = yield* Effect.forkChild(buy(2), { startImmediately: true });
+        const third = yield* Effect.forkChild(buy(3), { startImmediately: true });
+        yield* TestClock.adjust("11 seconds");
+        expect(landWorkers.status()).toMatchObject({ active: { kind: "outpost" }, waiting: 2 });
+        expect(starts).toEqual([]);
+        yield* Deferred.succeed(closed, undefined);
+        yield* Fiber.join(second);
+        yield* Fiber.join(third);
+        yield* landWorkers.drained;
+      }).pipe(Effect.ensuring(Deferred.succeed(closed, undefined)), Effect.provide(TestClock.layer())),
+    );
+    expect(starts).toEqual([2, 3]);
     expect(landWorkers.status().active).toBeNull();
   });
 
