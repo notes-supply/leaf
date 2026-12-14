@@ -215,7 +215,7 @@ function edgesOf(
     const pickup = behind(y, i);
     const landing = nextOf(y, i);
     if (inside.has(i) !== inside.has(pickup) || inside.has(i) !== inside.has(landing))
-      return { why: "Include the Leapfrog, its pickup and its landing together", tile: i };
+      return { why: "Include the Arm, its pickup and its landing together", tile: i };
   }
   const edges = new Map<number, Edge>();
   const meeting = new Map<number, number>();

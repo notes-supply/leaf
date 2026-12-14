@@ -1632,9 +1632,37 @@
       }
       /* With a long list of goods the buttons can leave the direction and the choice
          between them and the title with no height. Scroll the pinned card as one. */
-      .k-info.pinned > .k-info-mid:has(.sorter-mode) {
+      .k-info.pinned > .k-info-mid:has(.sorter-mode, .arm-reach) {
         flex-shrink: 0;
         overflow: visible;
+      }
+      /* Leave the hand free when Another opens the grade buttons. A long
+         list of things the Arm can pick up scrolls above them. */
+      .k-info.pinned:not(.sheet):has(.arm-reach) {
+        --k-info-gap: var(--k-row-gap);
+        max-height: max(33dvh, calc(var(--handt, 100dvh) - var(--toph, 0px) - 2 * var(--k-inline-gap)));
+        .k-info-block {
+          padding-block: var(--k-label-gap);
+        }
+        .k-info-pic > canvas {
+          max-width: calc(var(--u) * 20);
+          max-height: calc(var(--u) * 20);
+          object-fit: contain;
+        }
+      }
+      .arm-reach > .k-btn,
+      .arm-reach > .k-btn:active {
+        min-height: 44px;
+        min-width: 0;
+        padding-inline: var(--k-label-gap);
+      }
+      .k-info:has(.arm-reach) .k-info-note {
+        white-space: normal;
+        text-align: right;
+      }
+      .k-info:has(.arm-reach) .k-info-acts > .k-slot {
+        min-width: 44px;
+        min-height: 44px;
       }
       /*
        * A sorter's choice of what goes out of its side: side by side where both fit, else one over the
@@ -1922,6 +1950,10 @@
       }
       #cat.new .ask {
         display: block;
+      }
+      /* On the Arm sheet the question mark would cover the pickup. */
+      body:has(.k-info.sheet .arm-reach) #cat .ask {
+        display: none;
       }
       /* What it says when pressed: the questions, then its answer, over everything but a dialog; what does not fit scrolls inside. */
       #catsay {

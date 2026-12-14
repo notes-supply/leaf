@@ -68,6 +68,7 @@ import {
   type Group,
   handSession,
   pressKey,
+  reachInHand,
   S,
   type Tool,
   toolHooks,
@@ -322,6 +323,7 @@ function holding(finger: boolean, flipped: boolean): Hold {
     away: from !== null && !!S.aim && (S.aim.x !== from.x || S.aim.y !== from.y),
     turns: turns(flipped),
     dir: S.dir,
+    hop: reachInHand(),
   };
 }
 

@@ -11,6 +11,7 @@ import {
   type Dir,
   hasClock,
   type Kind,
+  LEAPFROG,
   type Leg,
   type Piece,
   TUNNEL,
@@ -47,6 +48,7 @@ export const buildAct = (kind: Kind, x: number, y: number): Act => ({
   dir: S.dir,
   grade: gradeOn(kind, at(S.world, x, y)),
   ...sideInHand(kind),
+  ...(kind === LEAPFROG ? S.hop : null),
   // Another's clock, of the piece the kind was picked from: the rules give it as far as the yard allows.
   ...(S.clock && hasClock(kind) ? { clock: S.clock } : {}),
   // A Factory does the design chosen for it.
