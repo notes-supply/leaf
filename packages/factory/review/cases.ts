@@ -69,6 +69,7 @@ export const VERSIONS: Readonly<Record<string, readonly number[]>> = {
     F.GOODS_STUDIED,
     F.HOPPING,
     F.SKY_ISLANDS,
+    F.LARGE_TOTALS,
   ],
   cells: [F.VERSION, F.CLOCKED, F.SHARES_KEPT, F.BOXES, F.GOODS_STUDIED],
   standing: [1, 2],
@@ -828,6 +829,10 @@ export function cases(seen: Seen): void {
   sent(sky, { do: "flyIsland", from: 1, cargo: "glasshouse", price: 4_000_000, launches: 5 });
   sent(sky, { do: "flyIsland", from: 2, cargo: "whale", price: 15_000_000, launches: 12 });
   watch(seen, sky);
+  const large = fullV12();
+  large.launches.ever[F.ANY_ROCKET] = 2 ** 32 + 1;
+  large.launches.spent[F.ANY_ROCKET] = 2 ** 32;
+  watch(seen, large, "large-totals");
   for (const part of PART_CASES) {
     const { y, read } = partYard(part);
     watch(seen, y, `part-${part.name}`, read);

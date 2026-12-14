@@ -19,6 +19,39 @@ describe("Sky Islands", () => {
     expect([y.sky.flights, F.spareLaunches(y.launches), y.depot[F.item("rocket")]]).toEqual(["o", 0, 1]);
   });
 
+  for (const before of [1_000_000_000, 0xffff_ffff]) {
+    test(`one more rocket after ${before} is still spendable and stays spent on a reload`, () => {
+      const y = bareYard(32, 30, [27, 25]);
+      const pad = rocketPad(y);
+      pylons(y);
+      fill(y, pad, THREE, 1_000);
+      const n = F.ANY_ROCKET;
+      y.launches.ever[n] = y.launches.spent[n] = before;
+      F.step(y);
+      expect(y.launches.ever[n]).toBe(before + 1);
+      const ready = F.decode(F.encode(y), y.land);
+      if (!ready) throw new Error("could not read a launched rocket");
+      expect(F.spareLaunches(ready.launches)).toBe(1);
+      expect(F.play(ready, { ...flight, tick: ready.tick }, 988_000)).not.toHaveProperty("refused");
+      const text = F.encode(ready);
+      const back = F.decode(text, y.land);
+      if (!back) throw new Error("could not read a paid flight");
+      expect([back.launches.ever[n], back.launches.spent[n]]).toEqual([before + 1, before + 1]);
+      expect(F.spareLaunches(back.launches)).toBe(0);
+      expect(F.encode(back)).toBe(text);
+      expect(F.check(back)).toBe(F.check(ready));
+    });
+  }
+
+  test("the high word of a launch count changes the check", () => {
+    const y = F.create({ tier: 9, seed: 1 });
+    y.launches.ever[F.ANY_ROCKET] = 1;
+    const one = F.check(y);
+    y.launches.ever[F.ANY_ROCKET] = 2 ** 32 + 1;
+    expect(F.check(y)).not.toBe(one);
+    expect(JSON.parse(F.encode(y)).v).toBe(F.LARGE_TOTALS);
+  });
+
   test("a flight spends whole Coins and general launches, leaving story deliveries and specialist launches alone", () => {
     const y = launched(F.create({ tier: 9, seed: 1 }), [1, 0, 0, 0, 1]);
     y.depot[F.item("rocket")] = 17;

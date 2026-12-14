@@ -13,6 +13,21 @@ import { beforeReach } from "./goals.ts";
 import { bareLand } from "./land.ts";
 import { delivering, flatOut, generated, junctions, must } from "./yards.ts";
 
+test("the depot and its last seen totals survive past the old reader's limit", () => {
+  const y = F.create({ tier: 9, seed: 1 });
+  const n = F.item("rocket");
+  y.depot[n] = 1e12 + 2;
+  y.seen.depot[n] = 1e12 + 1;
+  y.sold = 1e15 + 1000;
+  y.paid = 1e15 + 2000;
+  const text = F.encode(y);
+  const back = F.decode(text);
+  if (!back) throw new Error("could not read a busy depot");
+  expect([back.depot[n], back.seen.depot[n], back.sold, back.paid]).toEqual([1e12 + 2, 1e12 + 1, y.sold, y.paid]);
+  expect(F.encode(back)).toBe(text);
+  expect(F.check(back)).toBe(F.check(y));
+});
+
 type Rec = Record<string, unknown>;
 const isRec = (v: unknown): v is Rec => typeof v === "object" && v !== null && !Array.isArray(v);
 /** A kept yard as a record. */
@@ -197,7 +212,7 @@ describe("decode refuses whole", () => {
       "",
       "not json",
       "[]",
-      JSON.stringify({ ...rec, v: F.SKY_ISLANDS + 1 }),
+      JSON.stringify({ ...rec, v: F.LARGE_TOTALS + 1 }),
       JSON.stringify({ ...rec, v: 5 }),
       JSON.stringify({ ...rec, cells: undefined }),
       JSON.stringify({ ...rec, cells: "!!!!" }),

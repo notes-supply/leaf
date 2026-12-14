@@ -56,7 +56,7 @@ import {
   stand,
 } from "./keptplace.ts";
 import { LAND, type Land, plotName, plotNamed, plotPrice, XY_MOST } from "./land.ts";
-import { anyLaunches, keptLaunches, launchesOnto } from "./launches.ts";
+import { anyLaunches, keptLaunches, launchesOnto, needsLargeLaunches } from "./launches.ts";
 import {
   gradePast,
   isGoalAt10,
@@ -295,6 +295,8 @@ export const GOODS_STUDIED = 37;
 export const HOPPING = 38;
 /** Version 39 keeps Sky Islands. A yard only needs it from its first paid flight. */
 export const SKY_ISLANDS = 39;
+/** Earlier readers would lose large launch and depot counts or reject the yard on its total sales. */
+export const LARGE_TOTALS = 40;
 /** Whether a state is kept as version 27 keeps one: its stores of power in thousandths (`CLOCKED`, `TOWN_BUILT`, `SHARES_KEPT`). */
 const inThousandths = (v: unknown): boolean =>
   v === CLOCKED ||
@@ -309,7 +311,8 @@ const inThousandths = (v: unknown): boolean =>
   v === SPANNED ||
   v === GOODS_STUDIED ||
   v === HOPPING ||
-  v === SKY_ISLANDS;
+  v === SKY_ISLANDS ||
+  v === LARGE_TOTALS;
 /** The highest grade a Leaf of version 12 builds: a yard keeping one past it is kept as `FOURTH`. */
 const GRADE_AT_12 = 3;
 /** 10: a kind past 15 kept anywhere. It still reads; nothing keeps a yard as it now. */
@@ -382,7 +385,13 @@ export function encode(y: Yard, keep: Keep = {}): string {
   const shared = studied || queued || needsShares(y);
   const built = y.built.length > 0;
   const frontInputs = needsFrontInputs(y);
-  const clocked = !!y.sky.flights || frontInputs || shared || built || needsClocks(y);
+  const large =
+    y.sold > 1e15 ||
+    y.paid > 1e15 ||
+    needsLargeLaunches(y.launches) ||
+    y.depot.some((v) => v > 1e12) ||
+    y.seen.depot.some((v) => v > 1e12);
+  const clocked = large || !!y.sky.flights || frontInputs || shared || built || needsClocks(y);
   const rec = record(y, keep, pieces, clocked);
   const v = hopping
     ? HOPPING
@@ -409,7 +418,7 @@ export function encode(y: Yard, keep: Keep = {}): string {
                         : clocked
                           ? CLOCKED
                           : versionFor(y, rec, pieces ?? []);
-  return JSON.stringify({ v: y.sky.flights ? SKY_ISLANDS : v, ...rec });
+  return JSON.stringify({ v: large ? LARGE_TOTALS : y.sky.flights ? SKY_ISLANDS : v, ...rec });
 }
 
 /**
@@ -639,6 +648,7 @@ function firstPiece(v: unknown): KeptPiece | null {
 
 /** The versions this one reads as its own. */
 const READS: ReadonlySet<unknown> = new Set([
+  LARGE_TOTALS,
   SKY_ISLANDS,
   HOPPING,
   GOODS_STUDIED,
@@ -829,8 +839,8 @@ export function vouch(
   const serial = whole(raw.serial, 1e9);
   const handed = whole(raw.handed, 1e9);
   const swapAt = whole(raw.swapAt, 1e13);
-  const sold = whole(raw.sold, 1e15);
-  const paid = whole(raw.paid, 1e15);
+  const sold = whole(raw.sold, Number.MAX_SAFE_INTEGER);
+  const paid = whole(raw.paid, Number.MAX_SAFE_INTEGER);
   if (
     ("seed" in raw && seed === null) ||
     tick === null ||
@@ -853,7 +863,15 @@ export function vouch(
 
   const y = roomFor(land, pieces);
   Object.assign(y, { seed, tick, charge, at, till, bank, away: keptAway(raw.away) });
-  Object.assign(y, { serial, handed, swapAt, sold, paid, board: [], depot: untally(raw.depot, 1e12) });
+  Object.assign(y, {
+    serial,
+    handed,
+    swapAt,
+    sold,
+    paid,
+    board: [],
+    depot: untally(raw.depot, Number.MAX_SAFE_INTEGER),
+  });
   y.boardBack = boardBackOf(raw.boardBack);
 
   // Goals in the order they were done, each that today's tables have; and the launches, whose track
@@ -906,7 +924,10 @@ function finished(y: Yard, raw: Rec, tick: number): Yard {
   const seen = isRec(raw.seen) ? raw.seen : {};
   const last = whole(seen.tick, tick);
   const had = whole(seen.till, 1e12);
-  y.seen = last === null || had === null ? here(y) : { tick: last, till: had, depot: untally(seen.depot, 1e12) };
+  y.seen =
+    last === null || had === null
+      ? here(y)
+      : { tick: last, till: had, depot: untally(seen.depot, Number.MAX_SAFE_INTEGER) };
   // The player's routes between their yards, once every yard stands (`routes.ts`).
   routesOnto(y, raw.routes, raw.routesMade);
   y.towns = townsRead(raw.towns);
