@@ -798,6 +798,10 @@ function steps(view: Scene, at: number, focus = ""): Step[] {
                 clock.run(0);
                 if (choice() !== name) throw Error("Workshop did not take the recipe");
               }
+              document.querySelector('.said [data-ref="item:${F.item("lantern")}"]').click();
+              if (!document.querySelector('.k-info.pinned [data-ref="recipe:${F.item("lantern")}"]')) throw Error("No recipe from status");
+              clock.back();
+              clock.card("workshop", ${w < 660});
               return true;
             })()`,
           ],
