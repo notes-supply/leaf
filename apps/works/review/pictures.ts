@@ -622,6 +622,8 @@ async function prepare(base: string, fixture: Scene["stage"] = "mid"): Promise<{
     F.stepTo(yard, 30);
   }
   if (scene?.piece === "splitter") must(yard, { do: "build", kind: "splitter", ...near(-3, 3), dir: 0 });
+  // Stage orders starts the Saltby carts a round and a half in the past.
+  if (name === "carts") F.stepTo(yard, 12_000);
   if (scene?.piece === "mill") must(yard, { do: "build", kind: "mill", ...near(-2, 1), dir: 0 });
   if (name === "crate") {
     // The closed feeder on the outer belt of the Arm crossing.

@@ -2367,7 +2367,6 @@ async function buyCarts(j: Journey): Promise<void> {
   const price = F.cartTotal({ length, carts: F.CARTS_FIRST }, count);
   if (!price) throw Error("No room for carts");
   const coins = 'Number(document.querySelector("#purse .k-cur:not(.leaf) span")?.textContent.replaceAll(",", ""))';
-  const before = Number(await j.read(coins));
   const buy = 'document.querySelector(".k-info.pinned .cart-buy")';
   await j.press("+5", button("+5", ".cart-count button"));
   await j.until("six carts to buy", `${buy}?.innerText.includes("Buy 6 carts")`);
@@ -2377,12 +2376,24 @@ async function buyCarts(j: Journey): Promise<void> {
     `${buy}?.innerText.includes("Buy ${count} carts") && ${buy}.innerText.includes("${whole(price)}") &&
       document.querySelector(".cart-times")?.innerText.includes("every ${timeText(F.cartEvery(length, most))}")`,
   );
+  // The purse still counts down from placing the dock. It moves at least one Coin
+  // per draw until it reaches the actual balance.
+  await j.until(
+    "the dock paid for",
+    `(async () => {
+    const balance = ${coins};
+    await new Promise(ok => win.requestAnimationFrame(ok));
+    return balance === ${coins};
+  })()`,
+  );
+  const before = Number(await j.read(coins));
   await j.press("Buy carts", buy);
   await j.until(
     "confirm at the same price before spending",
-    `${buy}?.classList.contains("asking") &&
+    `${buy}?.classList.contains("asking") && ${buy}.getAttribute("aria-disabled") === null &&
     ${buy}.innerText.includes("${coinsText(price)}") && ${coins} === ${before}`,
   );
+  await j.picture("dock-confirm");
   await j.press("Confirm", buy);
   await j.until(
     "one charge and a full hoist",
