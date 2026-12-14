@@ -420,7 +420,7 @@ export const cardLearnt = (): boolean => keptText(LEARNT) !== null;
  * that paused) leaves it. A finger kept on a belt asks first about what rides it. Asking for a card
  * is kept as learnt on this device.
  */
-export function openCard(x: number, y: number, held = false): boolean {
+export function openCard(x: number, y: number, held = false, press?: At): boolean {
   const ref = (held ? riderAt(x, y) : null) ?? refAt(x, y);
   if (!ref) {
     if (!held) close();
@@ -439,9 +439,11 @@ export function openCard(x: number, y: number, held = false): boolean {
   }
   const b = tileBox(x, y, ref);
   Object.assign(asked, { ref, x, y, at: b, hud: coverVersion() });
-  // A plot spans many tiles. Its sheet can use the space over the one tapped, unlike a piece's.
-  const foot = ref.startsWith("plot:") && lastVia() === "touch" && sheetScreen();
-  return pick(ref, b.x, b.y, b.w, b.h, foot ? { foot: true } : b.keep);
+  // A sale sign's board extends above and beside its post. Keep a thumb's
+  // width clear at the press itself, wherever on the board it landed.
+  if (press && ref.startsWith("plot:") && lastVia() === "touch" && sheetScreen())
+    return pick(ref, press.x - 22, press.y - 22, 44, 44, b.keep);
+  return pick(ref, b.x, b.y, b.w, b.h, b.keep);
 }
 
 /**

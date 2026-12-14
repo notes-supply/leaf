@@ -146,6 +146,23 @@ const scenes: Record<string, Scene> = {
     open: () => 'works.close(); works.open("board");',
     visible: ".board-row .member",
   },
+  "sale-sign": {
+    page: "tour",
+    open: (phone) => `
+      works.close(); works.pick(null);
+      works.zoom(8); works.zoom(-2);
+      const [x,y] = works.state().land.depot;
+      works.look(x,y);
+      const sign = worksSaleSigns()[0];
+      const p = worksScreenAt(sign.x, sign.y);
+      const mid = works.page(x,y);
+      const step = works.page(x+1,y).x - mid.x;
+      // The board was in the bottom quarter when the card opened over it.
+      works.look(x + (p.x-mid.x)/step, y + (p.y-mid.y-${phone ? "innerHeight / 4" : "0"})/step);
+      window.board = () => worksScreenAt(sign.x,sign.y);
+    `,
+    visible: canvas,
+  },
   room: {
     page: "tour",
     open: () => `
@@ -509,6 +526,7 @@ async function prepare(base: string, fixture: Scene["stage"] = "mid"): Promise<{
       ? orbitalYard(name === "research-keel" ? "keel" : name, hasOrbit)
       : studyTier !== null ||
           name === "room" ||
+          name === "sale-sign" ||
           name === "land" ||
           name === "clearing" ||
           name === "next-study" ||
@@ -637,7 +655,7 @@ async function prepare(base: string, fixture: Scene["stage"] = "mid"): Promise<{
   const home = await placeHome(base, rideToSaltby && town ? { ...world, towns: [town] } : world, yard);
   if (name === "buyer") await stage(base, "sittings", [{ later: 6 * 60_000 }]);
   if (scene === project || scene === platform) await stage(base, "town", [{ coins: 200_000_000 }]);
-  if (fixture === "input" || name === "send-to") await stage(base, "town", [{ coins: 10_000 }]);
+  if (fixture === "input" || name === "send-to" || name === "sale-sign") await stage(base, "town", [{ coins: 10_000 }]);
   if (gates) {
     if (name === "tenth-gate") return { at: (await beforeTenth(base, world)).id };
     await stage(base, "town", [{ coins: 1_000_000 }]);
@@ -870,7 +888,17 @@ function tryCoveredUndo(w: number, h: number): Step[] {
 }
 
 function steps(view: Scene, at: number, focus = ""): Step[] {
-  const measure = `(${textFit.toString()})(${name === "research-end" || name === "research-glass"},${linkFit.toString()})`;
+  const fit = `(${textFit.toString()})(${name === "research-end" || name === "research-glass"},${linkFit.toString()})`;
+  const measure =
+    name === "sale-sign"
+      ? `(() => {
+          const result = ${fit};
+          const {x,y} = window.boardTap;
+          if (document.elementFromPoint(x,y)?.closest(".k-info.pinned"))
+            result.findings["plot card covers the opening tap"] = 1;
+          return result;
+        })()`
+      : fit;
   const checkUndo = (w: number) => !preview && name === "room" && hasHistory && w === 412;
   const ready = standalone
     ? `window.${entry} && window.works`
@@ -887,6 +915,7 @@ function steps(view: Scene, at: number, focus = ""): Step[] {
     standalone ||
     view === recipe ||
     name === "room" ||
+    name === "sale-sign" ||
     name === "land" ||
     name === "clearing" ||
     view === landing ||
@@ -899,6 +928,7 @@ function steps(view: Scene, at: number, focus = ""): Step[] {
     (view.stage === "orders" && !rideToSaltby);
   return widths.flatMap(([w, h, r], i) => [
     (view === recipe ||
+      name === "sale-sign" ||
       name === "land" ||
       name === "clearing" ||
       name === "history" ||
@@ -931,6 +961,13 @@ function steps(view: Scene, at: number, focus = ""): Step[] {
     ...(hasRefund ? [until(button("Thanks"), "No outpost refund on arrival")] : []),
     ["wait", entry === "factory" ? 1600 : standalone ? 300 : 1500],
     ...(name === "land" ? landSteps() : []),
+    ...(name === "sale-sign"
+      ? [
+          ["tapAt", "(window.boardTap = window.board())"],
+          until(button("Buy for"), "No price on the tapped board"),
+          ["wait", 300],
+        ]
+      : []),
     ...(name === "kites" && i === 0
       ? [
           ...press("Go to the square"),
