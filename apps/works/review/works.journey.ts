@@ -2367,6 +2367,18 @@ const visits = {
     if (phoneVisit)
       await j.rows([
         ["Undo five belts in six taps, stop for each warning and price, then Redo", () => phoneHistory(j)],
+        [
+          "Close Research with Undo still available",
+          async () => {
+            await j.press("Research", 'document.querySelector("button[data-book=research]")');
+            await bookInPlace(j, "research");
+            await j.press("Close", button("Close", "#panel .k-head button"));
+            await j.until(
+              "back at the belts",
+              'document.querySelector("#panel").hidden && document.querySelector("#yard-history button:enabled")',
+            );
+          },
+        ],
       ]);
     await j.rows([["First touch on a phone gate", () => phoneMap(j)]]);
     // The full visit has already built on this spot in the yard row.

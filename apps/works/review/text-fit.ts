@@ -198,6 +198,17 @@ export function textFit(research: boolean, linkFit: typeof CheckLinks) {
       note("card cuts " + bar.id, Math.min(pinned.top - b.top, b.bottom - pinned.top));
     }
   }
+  // The whole Close button has to clear the yard, including its edges.
+  const close = document.querySelector("#panel.full:not([hidden]) > .k-head > button:last-child");
+  if (close && innerWidth < 660 && innerHeight > 500) {
+    const r = close.getBoundingClientRect();
+    for (const b of document.querySelectorAll('#top button, #top [role="button"]')) {
+      const a = b.getBoundingClientRect();
+      const w = Math.min(r.right, a.right) - Math.max(r.left, a.left);
+      const h = Math.min(r.bottom, a.bottom) - Math.max(r.top, a.top);
+      note("Close over a yard control", Math.min(w, h));
+    }
+  }
   const tier = document.querySelector<HTMLSelectElement>(".study-tier");
   if (research && tier) {
     const start = tier.value;

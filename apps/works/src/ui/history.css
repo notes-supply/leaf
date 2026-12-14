@@ -129,6 +129,12 @@ body:is(.far, .abroad, .yardless, .at-post, .at-gate) #yard-history {
   }
 }
 @media (max-width: 659px) and (min-height: 501px) {
+  body:not(.visiting, .on-map, .hq-pending, .in-hq) #top:has(> #yard-history) {
+    /* A full book closes into the last square, just as on a wide screen.
+       Keep the whole button and the inset of the frame clear. */
+    --book-corner: calc(32 * var(--u));
+    right: calc(var(--edge) + var(--book-corner));
+  }
   #yard-history {
     position: relative;
     inset: auto;
@@ -137,8 +143,15 @@ body:is(.far, .abroad, .yardless, .at-post, .at-gate) #yard-history {
   }
   #yard-history > button {
     width: calc(46 * var(--u));
+    @media (width < 400px) {
+      width: calc(26 * var(--u));
+      flex-direction: column;
+      gap: 0;
+      font: var(--f-small);
+    }
   }
   #yard-history .history-preview {
+    right: calc(-1 * var(--book-corner));
     max-width: min(calc(144 * var(--u)), calc(100vw - 2 * var(--edge)));
   }
   #top:has(#yard-history) #purse {
