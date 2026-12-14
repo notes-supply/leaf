@@ -56,6 +56,12 @@
 .orbit-part canvas {
   justify-self: center;
 }
+/* Keep the manifest clear of a second press where the payment buttons were. */
+.orbit-hint {
+  min-height: calc(var(--u) * 48);
+  display: grid;
+  align-items: center;
+}
 .orbit-confirm {
   display: grid;
   align-items: center;

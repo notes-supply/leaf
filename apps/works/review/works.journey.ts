@@ -1514,7 +1514,24 @@ async function sky(j: Journey): Promise<void> {
   await close();
 }
 
-async function highDock(j: Journey): Promise<void> {
+async function visitLeader(j: Journey): Promise<void> {
+  await j.press("Top yards", 'document.querySelector("[data-book=board]")');
+  await bookInPlace(j, "board");
+  await j.press("The leading yard", 'document.querySelector(".board-row .member")');
+  // Visit navigates the frame. Wait for the next animation frame in Town, as on leaving.
+  const aim = await j.point(centre(button("Visit yard")));
+  j.inside = false;
+  await j.input("tap", aim.x, aim.y);
+  await j.until("the visit loaded", `${frame}?.contentWindow.document.body?.classList.contains("visiting")`);
+  j.inside = true;
+  await j.until(
+    "the other member's yard",
+    'document.body?.classList.contains("visiting") && win.worksPieces && document.querySelector("#visit .who")',
+    12000,
+  );
+}
+
+function orbitBook(j: Journey) {
   const close = () => j.press("Close", button("Close", "#panel button"));
   const tier = () => j.press("Tier", 'document.querySelector("button[data-book=tier]")');
   const panel = 'document.querySelector("#panel:not([hidden]) .orbit-book")';
@@ -1524,6 +1541,38 @@ async function highDock(j: Journey): Promise<void> {
     await j.press("High Dock", 'document.querySelector(".orbit-link")');
     await bookInPlace(j, "orbit");
   };
+  return { close, tier, panel, inspect };
+}
+
+async function keel(j: Journey): Promise<void> {
+  const { close, panel, inspect } = orbitBook(j);
+  await inspect();
+  await j.press("Fund Keel");
+  await j.picture("keel-price");
+  await j.press("Cancel", button("Cancel", ".orbit-plan button"));
+  await j.press("Fund Keel");
+  await j.press("Pay for the Keel", 'document.querySelector(".orbit-confirm button")');
+  await j.until("the Keel is funded", `${panel}?.innerText.includes("Funded")`);
+  await j.picture("keel-funded");
+  await close();
+  await leave(j);
+  await door(j);
+  await inspect();
+  await j.until("funded after reopening", `${panel}?.innerText.includes("Funded")`);
+  await close();
+  await visitLeader(j);
+  await j.press("High Dock", button("High Dock", "#visit button"));
+  await bookInPlace(j, "orbit");
+  await j.until(
+    "the other member's work, read only",
+    `${panel}?.innerText.includes("12 / 34") && !${panel}.querySelector("button")`,
+  );
+  await j.picture("keel-visit");
+  await close();
+}
+
+async function highDock(j: Journey): Promise<void> {
+  const { close, tier, panel, inspect } = orbitBook(j);
   if (!process.env.LEAF_JOURNEY_PART) {
     await tier();
     await j.until(
@@ -1573,6 +1622,10 @@ async function highDock(j: Journey): Promise<void> {
 // Each key gets a fresh Town, yard and browser in its own CI job. Add an independent
 // visit here. Only put rows together when they need what the earlier presses did.
 const visits = {
+  keel: (j: Journey) =>
+    process.env.LEAF_JOURNEY_PART
+      ? j.rows([["Fund a stage, reopen it and inspect a neighbour's work", () => keel(j)]])
+      : Promise.resolve(),
   orbit: (j: Journey) => j.rows([["Launch the final load, build in orbit and return home", () => highDock(j)]]),
   yard: (j: Journey) =>
     j.rows([
@@ -1663,20 +1716,7 @@ export async function visit(j: Journey): Promise<void> {
         roll === "town" ? "Walk out of the Works" : "Visit the leading yard",
         async () => {
           if (roll === "town") return leave(j);
-          await j.press("Top yards", 'document.querySelector("[data-book=board]")');
-          await bookInPlace(j, "board");
-          await j.press("The leading yard", 'document.querySelector(".board-row .member")');
-          // Visit navigates the frame. Wait for the next animation frame in Town, as on leaving.
-          const aim = await j.point(centre(button("Visit yard")));
-          j.inside = false;
-          await j.input("tap", aim.x, aim.y);
-          await j.until("the visit loaded", `${frame}?.contentWindow.document.body?.classList.contains("visiting")`);
-          j.inside = true;
-          await j.until(
-            "the other member's yard",
-            'document.body?.classList.contains("visiting") && win.worksPieces && document.querySelector("#visit .who")',
-            12000,
-          );
+          await visitLeader(j);
         },
       ],
       ["Stay together while the writer changes", () => crossTogether(j, roll)],
@@ -1760,7 +1800,7 @@ if (import.meta.main) {
   const world = readWorld(await Bun.file(join(repo, "packages/world/data/world.json")).text());
   const tour = part === "tour";
   const visiting = process.env.LEAF_JOURNEY_ROLL === "visit";
-  const neighbours = visiting || tour || (!part && !phone && !process.env.LEAF_JOURNEY_HOME);
+  const neighbours = visiting || tour || part === "keel" || (!part && !phone && !process.env.LEAF_JOURNEY_HOME);
   const tmp = process.env.LEAF_JOURNEY_ROLL ? mkdtempSync(join(tmpdir(), "works-change-")) : null;
   const writer = tmp ? { port: freePort(), database: join(tmp, "play.db") } : undefined;
   const start = () => serve(repo, site, "/play/town/", neighbours ? ["--crowd", "2"] : [], true, writer);
@@ -1777,7 +1817,7 @@ if (import.meta.main) {
   }
   try {
     const tier = tour ? 1 : part === "sky" || part === "tenth" ? 9 : part === "outposts" ? 5 : null;
-    const yard = part === "orbit" ? orbitalYard("last") : tier === null ? TESTER : F.create({ tier, seed: 3 });
+    const yard = part === "keel" ? orbitalYard("keel") : part === "orbit" ? orbitalYard("last") : tier === null ? TESTER : F.create({ tier, seed: 3 });
     if (yard === TESTER) crossing(yard);
     const flights = part === "sky" || (!part && !phone && !process.env.LEAF_JOURNEY_HOME);
     if (flights) {
@@ -1808,9 +1848,13 @@ if (import.meta.main) {
     }
     const purse = phone ? 1_000_000_000 : 25_000_000;
     if (part === "tenth") await beforeTenth(base, world);
-    else await stage(base, "town", [{ coins: flights ? purse : tour ? 1_000 : 1_000_000 }]);
+    else await stage(base, "town", [{ coins: flights || part === "keel" ? purse : tour ? 1_000 : 1_000_000 }]);
     if (visiting) {
       await stage(base, "works", [{ text: F.encode({ ...yard, sold: 1_123_456_789 * F.MILLI }) }], crowdName(0));
+    } else if (part === "keel") {
+      const relay = orbitalYard("relay");
+      relay.sold = 1_123_456_789 * F.MILLI;
+      await stage(base, "works", [{ text: F.encode(relay) }], crowdName(0));
     } else if (neighbours) await pinNeighbours(base);
     const url = base + "/sign-in?return_to=" + encodeURIComponent(base + "/play/town/");
     // Let the new land arrive after the yard response, as it does on a real connection.

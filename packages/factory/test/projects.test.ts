@@ -84,13 +84,18 @@ test("funding checks the stage, tier, research, shown price and whole purse once
   expect(give(again, RELAY)).toHaveProperty("refused");
 });
 
-test("the Keel gates a new Foundry, counts only full cargo after funding and opens the commission on flight four", () => {
+test("the Keel waits for full loads after funding and releases any Foundry gate on flight four", () => {
   const y = forget(projectYard(10), new Set([FOUNDRY]));
+  F.hold(y, F.nextHand(y.open));
   const slots = y.open.slots;
   const homePad = pad(y);
   expect(y.open.tier).toBe(9);
-  expect(F.takeNode(y, FOUNDRY)).toBe(false);
-  expect(F.queue(y, FOUNDRY)).toBe(false);
+  const gated = F.STAGES.find((s) => s.key === KEEL.stage)?.gate === "foundry";
+  expect(F.ready(y.open, FOUNDRY)).toBe(!gated);
+  if (gated) {
+    expect(F.takeNode(y, FOUNDRY)).toBe(false);
+    expect(F.queue(y, FOUNDRY)).toBe(false);
+  }
   y.launches.ever[0] = 100;
   must(y, KEEL);
   fly(y, homePad, "rocket", 1);

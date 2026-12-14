@@ -287,7 +287,7 @@ function sheetsRead(): {
         S.visiting ? 0 : window.innerHeight - bottom,
         across(picked) ? window.innerHeight - (picked?.top ?? window.innerHeight) : 0,
       ),
-      left: 0,
+      left: stacked ? track.right : 0,
       right: picked !== undefined && !across(picked) ? Math.max(0, window.innerWidth - picked.left) : 0,
     },
   };

@@ -256,7 +256,17 @@ export function orbit(body: HTMLElement, life: Scope): () => void {
             el("div", "k-read", { text: reward(s) }),
           );
           const wait = paid ? null : projectWait(S.home, p, s);
-          if (!S.visiting && !paid && !wait) update.push(fund(plan, s, life, refresh));
+          if (!S.visiting && paid) {
+            const remaining = s.flights.filter((f) => fitted(s, f) < f.count);
+            const one = remaining.length === 1 ? remaining[0] : undefined;
+            plan.append(
+              el("div", "k-read orbit-hint", {
+                text: one
+                  ? `Choose ${flightRocket(one).name} on any launch pad, then feed it the goods below.`
+                  : "Set a launch pad to any rocket below. The loads can arrive in any order.",
+              }),
+            );
+          } else if (!S.visiting && !wait) update.push(fund(plan, s, life, refresh));
           else if (!S.visiting && wait) plan.append(el("span", "k-dim", {}, icon("lock"), " ", wait));
           plan.append(
             el("div", "k-label", { text: "Each flight from any pad needs" }),
