@@ -79,7 +79,10 @@ export function testBrowser(options: Options) {
       stderr: options.pipeErrors ? "pipe" : "ignore",
       env,
     });
-    return { browser, home, profile, port };
+    // leaf-journeys.py owns startup through the first row. Both engines have
+    // taken over 50 s on cold runners. Only standalone launches need a local clock.
+    const startupDeadline = env.LEAF_JOURNEY && env.LEAF_JOURNEY_ROW ? Infinity : performance.now() + 30_000;
+    return { browser, home, profile, port, startupDeadline };
   } catch (error) {
     rmSync(home, { recursive: true, force: true });
     throw error;

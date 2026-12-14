@@ -351,7 +351,7 @@ async function startBrowser(): Promise<{
     firefox = launched.browser;
     // Let Firefox bind a free port and read it from this profile only.
     const server = Bun.file(join(launched.profile, "WebDriverBiDiServer.json"));
-    for (let k = 0; k < 120 && firefox.exitCode === null; k++) {
+    while (firefox.exitCode === null && performance.now() < launched.startupDeadline) {
       const info: unknown = await server.json().catch(() => null);
       const port = typeof info === "object" && info !== null && "ws_port" in info ? info.ws_port : null;
       const bidi =
@@ -361,17 +361,20 @@ async function startBrowser(): Promise<{
         // A tab of its own: the window's first never takes the focus in sway, and a page without it rests.
         const made = await bidi.send("browsingContext.create", { type: "tab" });
         const context = Reflect.get(Reflect.get(made, "result") ?? {}, "context");
-        if (typeof context !== "string") break;
+        if (typeof context !== "string") throw new Error("Firefox started but returned no tab for the visit");
         return { bidi, context, closed: firefox.exited, stop };
       }
       await Bun.sleep(250);
     }
+    throw new Error(
+      firefox.exitCode === null
+        ? "Firefox did not open its control port in 30 seconds"
+        : `Firefox exited with status ${firefox.exitCode} before opening its control port`,
+    );
   } catch (e) {
     await stop();
     throw e;
   }
-  await stop();
-  throw new Error("Firefox did not start in sway: is sway installed, and the render node right (RENDER)?");
 }
 
 /** What stops sway and lets its folder go, while it runs: also on an interrupt, so no compositor is ever left running. */
