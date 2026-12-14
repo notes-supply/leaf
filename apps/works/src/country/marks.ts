@@ -182,10 +182,8 @@ interface Made {
 export type MarksUse = "live" | "bake";
 const made = new WeakMap<WebGL2RenderingContext, Map<MarksUse, Made>>();
 /** The two programs and the quad's corners, made once a card for every use. */
-const programs = new WeakMap<
-  WebGL2RenderingContext,
-  { readonly plain: WebGLProgram; readonly band: WebGLProgram; readonly corners: WebGLBuffer }
->();
+type Programs = { readonly plain: WebGLProgram; readonly band: WebGLProgram; readonly corners: WebGLBuffer };
+const programs = new WeakMap<WebGL2RenderingContext, Programs>();
 /** Floats an instance: box 4, wash 4, edge 4, its site's byte in sites.png, its edge's width, its region and its place in the world's, and whether it is hatched. */
 const STRIDE = 17;
 
@@ -214,7 +212,8 @@ function held(gl: WebGL2RenderingContext, p: WebGLProgram, corners: WebGLBuffer)
   return { vao, buf };
 }
 
-function make(gl: WebGL2RenderingContext, use: MarksUse): Made {
+/** Ask for the two programs before the first step that draws marks. The first attribute read waits for the link. */
+export function sendMarks(gl: WebGL2RenderingContext): Programs {
   let shared = programs.get(gl);
   if (shared === undefined) {
     storage(gl).buffers.marks = 32;
@@ -224,14 +223,18 @@ function make(gl: WebGL2RenderingContext, use: MarksUse): Made {
     shared = { plain: program(gl, VS, FS(false)), band: program(gl, VS, FS(true)), corners };
     programs.set(gl, shared);
   }
-  const { corners } = shared;
+  return shared;
+}
+
+function make(gl: WebGL2RenderingContext, use: MarksUse): Made {
+  const { corners, plain, band } = sendMarks(gl);
   // Two buffers per pass, two passes per use. Only the corners are shared.
   const first = use === "live" ? 0 : 4;
   const pass = (p: WebGLProgram, slot: number): Pass => {
     const sent = { marks: null, v: new Float32Array(0), at: 0 as const };
     return { p, slot, held: [held(gl, p, corners), held(gl, p, corners)], sent };
   };
-  const m: Made = { plain: pass(shared.plain, first), band: pass(shared.band, first + 2), split: null };
+  const m: Made = { plain: pass(plain, first), band: pass(band, first + 2), split: null };
   const uses = made.get(gl) ?? new Map<MarksUse, Made>();
   uses.set(use, m);
   made.set(gl, uses);

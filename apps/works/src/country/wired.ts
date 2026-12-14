@@ -117,7 +117,7 @@ import { giftPictures } from "./gift.ts";
 import { HOME_COLOURS, homeColourOf } from "./home-colours.ts";
 import { townKite } from "./kites.ts";
 import { type MarketAt, shopsAt } from "./market.ts";
-import { drawMarks, type Hatching, marksMoved, type SiteMark } from "./marks.ts";
+import { drawMarks, type Hatching, marksMoved, sendMarks, type SiteMark } from "./marks.ts";
 import {
   closePick,
   drawWay,
@@ -808,6 +808,9 @@ const SMALL = [0.42, 0.42, 0.4, 0.75] as const;
 const SMALL_WASH = [0, 0, 0, 0.35] as const;
 const NO_WASH = [0, 0, 0, 0] as const;
 
+// One step before the site outlines are baked into the map, give the card their programs.
+const marksSentTo = new WeakSet<Painter>();
+
 /** The marks and the picked site, over the country. */
 function over(p: Painter, corner: Pt): void {
   const w = on.world;
@@ -816,6 +819,7 @@ function over(p: Painter, corner: Pt): void {
   if (sites === undefined) return;
   // Where the country came from its kept tiles, the marks are painted into them: only the picked site's is drawn.
   const marks = marksNow(w);
+  if (TILE * S.view.z === YARD_ART_FROM && !marksSentTo.has(p) && p.custom(sendMarks)) marksSentTo.add(p);
   const live = countryBaked() ? marks.picked : marks.all;
   if (live.length > 0)
     inWorld(p, corner, (gl, cam, fw, fh) => drawMarks(gl, cam, fw, fh, sites, live, hatching(S.view.dpr)));
