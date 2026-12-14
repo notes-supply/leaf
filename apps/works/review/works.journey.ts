@@ -214,8 +214,8 @@ async function leapfrog(j: Journey): Promise<void> {
   await j.until("short pickup", chosenPickup(1));
   await j.input("key", "z");
   await j.until("Undo restored the pickup", chosenPickup(3));
-  await j.press("1 tile back", armPickup(1));
-  await j.until("near feed", chosenPickup(1));
+  await j.press("Redo", button("Redo", "#yard-history button:enabled"));
+  await j.until("Redo takes from the near belt again", chosenPickup(1));
   await j.press("2 tiles ahead", armReach(1));
   await j.until("drop at the mill", chosenReach(1));
   await j.input("key", "Escape");

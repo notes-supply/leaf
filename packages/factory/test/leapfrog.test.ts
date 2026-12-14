@@ -356,6 +356,26 @@ test("changing pickup or undoing it in flight applies only to the next load, eve
   expect(y.item[F.at(y, 38, 14)]).toBe(F.DEADFALL);
 });
 
+test("a longer pickup kept only by Redo survives a save and restores the rate", () => {
+  const y = designYard();
+  put(y, "leapfrog", 38, 15, 1);
+  const i = F.at(y, 38, 15);
+  must(y, { do: "hop", ...spring, pickup: 3, reach: 3, item: "plank", id: "across" });
+  must(y, { do: "undo", entry: "across", id: "near" });
+  expect(F.hopPickup(y, i)).toBe(1);
+  expect(JSON.parse(F.encode(y)).v).toBe(F.ARM_PICKUP);
+  const back = backFromSave(y);
+  must(back, { do: "redo", entry: "near", id: "far" });
+  expect([F.hopPickup(back, i), F.hopReach(back, i), back.set[i], F.machineRate(back, i).nominal]).toEqual([
+    3,
+    3,
+    plank,
+    25,
+  ]);
+  must(back, { do: "undo", entry: "far", id: "again" });
+  expect(F.hopPickup(back, i)).toBe(1);
+});
+
 test("the pickup is kept with the drop through rotation, a plan and an Undo-only save", () => {
   const y = designYard();
   const i = F.at(y, 38, 15);
