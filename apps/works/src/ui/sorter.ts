@@ -4,7 +4,7 @@
  * the item, one for each item it may be set to and one for none.
  */
 import { type Dir, direction, type Item, ITEM_INFO } from "@sequoia-leaf/factory";
-import type { Action, Block, Row } from "@sequoia-leaf/kit/card.ts";
+import type { Block, Row, Setting } from "@sequoia-leaf/kit/card.ts";
 import { choices } from "@sequoia-leaf/kit/choices.ts";
 import { el, icon } from "@sequoia-leaf/kit/dom.ts";
 import { sfx } from "@sequoia-leaf/kit/sound.ts";
@@ -36,7 +36,7 @@ export const sorterSaid = (p: SorterPrint): string =>
   p.set === null ? empty(p) : `Everything else goes ${others(p)}.`;
 
 /** The item it sends to its side, chosen as a machine's recipe is, or none: `sort` sets it. */
-export function sorterActions(art: Art, p: SorterPrint, sort: (item: Item | null) => void): Action[] {
+export function sorterActions(art: Art, p: SorterPrint, sort: (item: Item | null) => void): Setting["options"] {
   const pick = (item: Item | null): void => {
     sort(item);
     sfx.tap();
@@ -44,7 +44,6 @@ export function sorterActions(art: Art, p: SorterPrint, sort: (item: Item | null
   return [
     {
       label: "Nothing",
-      look: "slot",
       icon: icon("more"),
       lit: p.set === null,
       hint: "Nothing",
@@ -53,7 +52,7 @@ export function sorterActions(art: Art, p: SorterPrint, sort: (item: Item | null
     },
     ...p.sorts.map((t) => ({
       label: ITEM_INFO[t]?.name ?? "",
-      look: "slot",
+      ref: itemRef(t),
       icon: art.item(t),
       lit: p.set === t,
       hint: ITEM_INFO[t]?.name ?? "",

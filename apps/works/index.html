@@ -697,9 +697,14 @@
       .gl.counted .gl-end {
         flex: 1 0 auto;
       }
-      .gl-what.k-link:hover .gl-name {
-        text-decoration: underline dotted var(--k-faint);
-        text-underline-offset: calc(var(--u) * 1.5);
+      /* Dots mean the name opens a card. A status, a hint and an action never borrow them. */
+      :is(.k-thing, .gl-what, .gh-what).k-link[data-ref] .k-thing-name,
+      .k-thing-name.k-link[data-ref],
+      .k-named.k-link[data-ref],
+      .k-info-tile.k-link[data-ref] .k-info-tile-name,
+      .k-info-stat.k-link[data-ref]:not([data-ref^="said:"]) > .k-label {
+        text-decoration: underline dotted var(--k-violet);
+        text-underline-offset: var(--u);
       }
       /* What is counted takes only its own width, but for a bar, which takes room the name leaves. */
       .gl-end {
@@ -793,10 +798,6 @@
         width: calc(var(--u) * 22);
         height: calc(var(--u) * 22);
         box-sizing: border-box;
-      }
-      .gh-what.k-link:hover .gh-name {
-        text-decoration: underline dotted var(--k-faint);
-        text-underline-offset: calc(var(--u) * 1.5);
       }
       /*
        * A goal that waits on another lies flat (the kit's `locked`), its name and picture quieter; what
@@ -960,6 +961,41 @@
       .flow .fl-upto {
         color: var(--k-dim);
         white-space: nowrap;
+      }
+      /* Keep room for the piece's inputs and what comes out above its controls. */
+      .k-info.sheet:has(.k-info-setting) {
+        .k-info-aside:has(.paid-back) {
+          display: none;
+        }
+        .k-info-acts > .k-btn {
+          flex: 1 1 40%;
+          flex-direction: column;
+          gap: 0;
+          padding: var(--k-label-gap) 0;
+          line-height: var(--t-m);
+          white-space: normal;
+        }
+      }
+      /* Keep a three-part recipe in one line on the phone. The units go under their numbers. */
+      .k-info.sheet .flow:has(.fl-in > :nth-child(3)) {
+        &,
+        .fl-in {
+          gap: var(--k-label-gap);
+        }
+        .fl-part {
+          min-width: calc(var(--u) * 28);
+        }
+        .fl-rate,
+        .fl-made,
+        .fl-by .k-thing {
+          flex-direction: column;
+          align-items: center;
+        }
+        .fl-top {
+          max-width: calc(var(--u) * 28);
+          white-space: normal;
+          text-align: center;
+        }
       }
 
       /* The tools, along the bottom; and over them, what is in hand and the buttons that act on it. */

@@ -17,6 +17,7 @@ describe("the things a sentence names", () => {
   test("are linked where their names are said whole, never inside a longer word", () => {
     expect(said("Gearbox needs Gear.", [GEAR])).toBe("Gearbox needs [Gear=item:gear].");
     expect(said("Gear, then more gear.", [GEAR])).toBe("[Gear=item:gear], then more gear.");
+    expect(said("Gear for Gear.", [GEAR])).toBe("[Gear=item:gear] for [Gear=item:gear].");
   });
   test("never inside a longer name, which is linked first where it is named too", () => {
     expect(said("Moth Lantern suits a Moth.", [MOTH])).toBe("Moth Lantern suits a [Moth=figure:moth].");

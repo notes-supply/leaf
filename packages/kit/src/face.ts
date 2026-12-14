@@ -36,7 +36,7 @@ export interface Entry {
   readonly note?: string | Node;
   readonly from?: Ref;
   readonly locked?: string;
-  readonly icon?: Node;
+  readonly icon?: Node | null;
   readonly name?: string;
 }
 
@@ -60,6 +60,20 @@ export interface Action {
   // The first press only changes the button's words to `again`; a second press does it, while the card stays on show at that price (`Deck.confirms`).
   readonly ask?: { readonly again: string; readonly price: number };
   readonly on: (button: HTMLButtonElement) => void;
+}
+
+/** A pick from one set, with the reset first. A short set fits as a row of slots. */
+export interface Setting {
+  readonly label: string;
+  readonly options: readonly {
+    readonly label: string;
+    readonly ref?: Ref;
+    readonly icon: Node;
+    readonly lit: boolean;
+    readonly hint: string;
+    readonly about: string;
+    readonly on: () => void;
+  }[];
 }
 
 export interface Line {
@@ -100,6 +114,7 @@ export interface Description {
   readonly sections?: readonly Section[];
   readonly blocks?: readonly Block[];
   readonly rows?: readonly Row[];
+  readonly setting?: Setting;
   readonly actions?: readonly Action[];
   readonly coming?: Promise<unknown>;
 }
@@ -113,7 +128,7 @@ const PARTS: readonly (readonly [Part, (d: Description, pinned: boolean) => bool
   ["sections", (d) => (d.sections?.length ?? 0) > 0],
   ["blocks", (d) => (d.blocks?.length ?? 0) > 0],
   ["rows", (d) => d.rows?.some((r) => r.things.length > 0) ?? false],
-  ["actions", (d, pinned) => pinned && (d.actions?.length ?? 0) > 0],
+  ["actions", (d, pinned) => pinned && ((d.actions?.length ?? 0) > 0 || (d.setting?.options.length ?? 0) > 0)],
 ];
 
 export function partsOf(d: Description, pinned: boolean, glance = false): Part[] {
@@ -141,6 +156,7 @@ export function saidOf(id: string): Description | null {
 export interface Hands {
   describe(ref: Ref): Description | null;
   link(target: HTMLElement, ref: Ref, opts?: { readonly acts?: boolean }): void;
+  follow(ref: Ref, from: HTMLElement): void;
   act(a: Action, button: HTMLButtonElement): void;
   back(): void;
   close(): void;
@@ -187,14 +203,18 @@ const tagLook = (v: string | Node): string =>
 const noteOf = (note: string | Node | undefined, cls: string): Node | null =>
   note === undefined ? null : typeof note === "string" ? el("span", cls, { text: note }) : note;
 
+/** A row and its index share the same name and picture. Resolve them only once. */
+function entryFace(h: Hands, ref: Ref, opts: Pick<Entry, "name" | "icon">) {
+  const d = opts.name !== undefined && opts.icon !== undefined ? null : h.describe(ref);
+  return { name: opts.name ?? d?.name ?? ref, icon: opts.icon ?? d?.icon ?? null };
+}
+
 export function thingOf(
   h: Hands,
   ref: Ref,
   opts: Omit<Entry, "ref" | "from" | "locked"> & { readonly bare?: boolean } = {},
 ): HTMLElement {
-  const d = h.describe(ref);
-  const name = opts.name ?? d?.name ?? ref;
-  const art = opts.icon ?? d?.icon ?? null;
+  const { name, icon: art } = entryFace(h, ref, opts);
   const t = el(
     "span",
     `k-thing${opts.lit ? " lit" : ""}${opts.bare ? " bare" : ""}`,
@@ -262,9 +282,7 @@ function blockOf(b: Block): HTMLElement {
 }
 
 function tileOf(e: Entry, h: Hands): HTMLElement {
-  const d = e.name !== undefined && e.icon !== undefined ? null : h.describe(e.ref);
-  const name = e.name ?? d?.name ?? e.ref;
-  const art = e.icon ?? d?.icon ?? null;
+  const { name, icon: art } = entryFace(h, e.ref, e);
   const tile = el(
     "span",
     `k-slot k-info-tile${e.lit ? " lit" : ""}${e.locked ? " locked" : ""}`,
@@ -299,13 +317,37 @@ function entryOf(e: Entry, look: Row["look"], h: Hands): HTMLElement {
   return el("span", `k-info-make${e.lit ? " lit" : ""}`, {}, pre, el("span", "k-dim k-pix", { text: "→" }), t);
 }
 
+/** Long rows keep their pictures and notes. The index opens the same card as a name in the row. */
+function rowIndex(label: string, things: readonly { ref: Ref; name: string }[], h: Hands): HTMLElement {
+  const choices = things.toSorted((a, b) => a.name.localeCompare(b.name));
+  const pick = el(
+    "select",
+    "k-select",
+    {
+      "aria-label": label,
+      "data-focus": `index:${label}`,
+      onkeydown: (e) => e.stopPropagation(),
+      onchange: () => h.follow(pick.value, pick),
+    },
+    el("option", "", { value: "", text: `${label} (${choices.length})`, selected: true, disabled: true }),
+    ...choices.map((c) => el("option", "", { value: c.ref, text: c.name })),
+  );
+  return el("div", "k-select-box k-info-index", {}, pick, icon("down"));
+}
+
 function rowOf(label: string | undefined, things: readonly Entry[], look: Row["look"], h: Hands): HTMLElement {
+  const listed =
+    look === "lines" && label && things.length >= 8 ? things.map((e) => ({ ...e, ...entryFace(h, e.ref, e) })) : null;
   return el(
     "div",
     `k-info-row k-look-${look ?? "list"}`,
     {},
-    label ? el(look === "lines" ? "div" : "span", "k-label", { text: label }) : null,
-    el("div", "k-info-things", {}, ...things.map((e) => entryOf(e, look, h))),
+    !label
+      ? null
+      : listed
+        ? rowIndex(label, listed, h)
+        : el(look === "lines" ? "div" : "span", "k-label", { text: label }),
+    el("div", "k-info-things", {}, ...(listed ?? things).map((e) => entryOf(e, look, h))),
     ...things.flatMap((e) =>
       look === "tiles" && e.locked
         ? [
@@ -361,6 +403,42 @@ function actionOf(a: Action, card: Ref, h: Hands): HTMLElement {
   return b;
 }
 
+/** The picture opens the selected entry for reading. Only the list changes the setting. */
+function settingOf({ label, options }: Setting, card: Ref, h: Hands): HTMLElement[] {
+  const first = options[0];
+  if (!first) return [];
+  if (options.length <= 7) return options.map((a) => actionOf({ ...a, label: a.hint, look: "slot" }, card, h));
+  const current = options.find((a) => a.lit) ?? first;
+  const choices = [first, ...options.slice(1).toSorted((a, b) => a.label.localeCompare(b.label))];
+  const pick = el(
+    "select",
+    "k-select",
+    {
+      "aria-label": label,
+      "data-focus": `setting:${label}`,
+      onkeydown: (e) => e.stopPropagation(),
+      onchange: () => {
+        const next = choices[Number(pick.value)];
+        // The next print confirms the change. A refusal keeps the old value.
+        pick.value = String(choices.indexOf(current));
+        if (next && next !== current) next.on();
+      },
+    },
+    ...choices.map((a, i) => el("option", "", { value: String(i), text: a.label, selected: a === current })),
+  );
+  const ref = current.ref ?? said(current.label, current.about);
+  return [
+    el(
+      "div",
+      "k-info-setting",
+      {},
+      el("span", "k-label", { text: label }),
+      thingOf(h, ref, { bare: true, name: current.label, icon: current.icon }),
+      el("div", "k-select-box k-info-index", {}, pick, icon("down")),
+    ),
+  ];
+}
+
 const WORDLY = /[\p{L}\p{N}]/u;
 const LONGER = /^ \p{Lu}/u;
 
@@ -373,9 +451,11 @@ function wholeAt(text: string, name: string, taken: readonly { at: number; end: 
   return -1;
 }
 
+export type Mention = { readonly ref: Ref; readonly name: string };
+
 export function namedIn(
   text: string,
-  named: readonly { readonly ref: Ref; readonly name: string }[],
+  named: readonly Mention[],
 ): {
   readonly parts: readonly (string | { readonly ref: Ref; readonly text: string })[];
   readonly after: readonly Ref[];
@@ -384,10 +464,11 @@ export function namedIn(
   const found = new Set<number>();
   const longestFirst = named.map((n, i) => ({ ...n, i })).toSorted((a, b) => b.name.length - a.name.length);
   for (const n of longestFirst) {
-    const at = n.name ? wholeAt(text, n.name, taken) : -1;
-    if (at < 0) continue;
-    taken.push({ at, end: at + n.name.length, ref: n.ref });
-    found.add(n.i);
+    if (!n.name) continue;
+    for (let at = wholeAt(text, n.name, taken); at >= 0; at = wholeAt(text, n.name, taken)) {
+      taken.push({ at, end: at + n.name.length, ref: n.ref });
+      found.add(n.i);
+    }
   }
   const parts: (string | { ref: Ref; text: string })[] = [];
   const end = taken
@@ -400,15 +481,21 @@ export function namedIn(
   return { parts: parts.filter((p) => p !== ""), after: named.filter((_, i) => !found.has(i)).map((n) => n.ref) };
 }
 
-function lineOf(l: Line, h: Hands): HTMLElement {
-  const named = (l.refs ?? []).map((ref) => ({ ref, name: h.describe(ref)?.name ?? "" }));
-  const { parts, after } = namedIn(l.text, named);
+/** Only the names supplied by the speaker can become links. Keep the sentence's own words. */
+export function phraseOf(h: Hands, text: string, named: readonly Mention[]) {
+  const { parts, after } = namedIn(text, named);
   const drawn = parts.map((p) => {
     if (typeof p === "string") return p;
     const link = el("span", "k-named", { text: p.text });
     h.link(link, p.ref);
     return link;
   });
+  return { drawn, after };
+}
+
+function lineOf(l: Line, h: Hands): HTMLElement {
+  const named = (l.refs ?? []).map((ref) => ({ ref, name: h.describe(ref)?.name ?? "" }));
+  const { drawn, after } = phraseOf(h, l.text, named);
   return el("p", "k-read k-info-line", {}, ...drawn, ...after.map((r) => thingOf(h, r)));
 }
 
@@ -537,7 +624,13 @@ function partOf(part: Exclude<Part, "head">, d: Description, f: Face, h: Hands):
         ...(d.rows ?? []).filter((r) => r.things.length > 0).map((r) => rowOf(r.label, r.things, r.look, h)),
       );
     case "actions":
-      return el("div", "k-info-part k-info-acts", {}, ...(d.actions ?? []).map((a) => actionOf(a, f.card, h)));
+      return el(
+        "div",
+        "k-info-part k-info-acts",
+        {},
+        ...(d.setting ? settingOf(d.setting, f.card, h) : []),
+        ...(d.actions ?? []).map((a) => actionOf(a, f.card, h)),
+      );
   }
 }
 
@@ -545,7 +638,14 @@ function partOf(part: Exclude<Part, "head">, d: Description, f: Face, h: Hands):
  * A card: its head at the top, its buttons at the foot, and between them the rest, the one part that
  * scrolls (`MIDDLE`). However short the window, the head and the buttons stay on the card.
  */
-export function drawCard(d: Description, f: Face, h: Hands): HTMLElement {
+export function drawCard(d: Description, f: Face, hands: Hands): HTMLElement {
+  // A thing can be an ingredient of itself. On its own card that is a fact, not a way forward.
+  const h: Hands = {
+    ...hands,
+    link: (target, ref, opts) => {
+      if (ref !== f.card) hands.link(target, ref, opts);
+    },
+  };
   const small = f.glance || !deep(d, f.pinned);
   const card = el(
     "div",

@@ -9,7 +9,9 @@ import {
   type Entry,
   type Face,
   type Hands,
+  type Mention,
   MIDDLE,
+  phraseOf,
   type Ref,
   SAID,
   saidOf,
@@ -22,7 +24,22 @@ import { beside, type Box, footed, type Keep, type Side } from "./place.ts";
 import { longPress } from "./press.ts";
 import { type Release, scope } from "./scope.ts";
 
-export type { Action, Block, Chip, Description, Entry, Line, Part, Ref, Row, Section, Stat, SumRow } from "./face.ts";
+export type {
+  Action,
+  Block,
+  Chip,
+  Description,
+  Entry,
+  Line,
+  Mention,
+  Part,
+  Ref,
+  Row,
+  Section,
+  Setting,
+  Stat,
+  SumRow,
+} from "./face.ts";
 export { deep, partsOf, said } from "./face.ts";
 
 export type Describe = (id: string) => Description | null;
@@ -512,6 +529,7 @@ export const deck = new Deck(view);
 const hands: Hands = {
   describe: (ref) => deck.face(ref),
   link: (target, ref, opts) => link(target, ref, opts),
+  follow: (ref, from) => deck.follow(ref, spotOf(from)),
   act(a, b) {
     if (!deck.confirms(a, refresh)) return;
     a.on(b);
@@ -544,6 +562,10 @@ export const thing = (
   ref: Ref,
   opts: Omit<Entry, "ref" | "from" | "locked"> & { readonly bare?: boolean } = {},
 ): HTMLElement => thingOf(hands, ref, opts);
+
+/** Link the names used in a sentence without adding a list of the names it didn't use. */
+export const mentions = (text: string, named: readonly Mention[]): (string | HTMLElement)[] =>
+  phraseOf(hands, text, named).drawn;
 
 export interface LinkOpts {
   readonly acts?: boolean;
