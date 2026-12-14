@@ -63,6 +63,7 @@ import {
   type Description,
   type Entry,
   face as faceOf,
+  link,
   type Row,
   type Stat,
   thing,
@@ -444,9 +445,9 @@ const machineFace = (art: Art, p: MachinePrint): Face =>
 function itemCard(art: Art, p: ItemPrint, links: readonly Row[]): Description {
   const k = p.item;
   const info = ITEM_INFO[k];
-  const rows: Row[] = madeRows(p);
-  if (k === SPENT) rows.push({ label: "From", things: [{ ref: machineRef(REACTOR) }] });
-  rows.push({ label: "Asked for by", things: entries(p.asked) });
+  const uses: Row[] = [];
+  if (k === SPENT) uses.push({ label: "From", things: [{ ref: machineRef(REACTOR) }] });
+  uses.push({ label: "Asked for by", things: entries(p.asked) }, ...links);
   const tag = p.depotPay === null ? "The depot and cart stops won't take this." : (STEPS[info?.step ?? 0] ?? "");
   return {
     ...itemFace(art, k),
@@ -463,7 +464,7 @@ function itemCard(art: Art, p: ItemPrint, links: readonly Row[]): Description {
       ...(p.usedFor === null ? [] : [{ body: p.usedFor }]),
       ...(p.lock && !links.length ? [{ body: `${p.lock}.` }] : []),
     ],
-    rows,
+    rows: madeRows(p, uses).map((r) => ({ ...r, look: "lines" })),
   };
 }
 
@@ -690,8 +691,11 @@ function standingCard(art: Art, p: StandingPrint, hands: Hands): Description {
   const said = el("span", p.trouble ? `${STATUS} k-coral` : STATUS, { text: saidOf(p) });
   const room = hands.statusRoom(x, y);
   if (room > 0) said.style.minHeight = `${room}px`;
+  const named = el("span", "k-thing-name", { text: base.name });
+  if (!p.factory) link(named, machineRef(k, m.grade, m.span));
   return {
     ...base,
+    named,
     stats: [...ownPace(ownPower(base.stats, p), p.flow, paceNow(own, p)), ...(own?.stats?.(p, hands) ?? [])],
     tag: said,
     // What a kind says is wrong with it comes first, straight under the status; the numbers and rows are under it.
@@ -845,7 +849,7 @@ export function rowFace(
 /** A card, drawn from its print alone. */
 export function cardOf(art: Art, p: Print, hands: Hands, links: readonly Row[] = []): Description | null {
   const entry = describePrint(art, p, hands, links);
-  if (!entry || !links.length) return entry;
+  if (!entry || !links.length || p.card === "item") return entry;
   const brief = entry.brief ?? (typeof entry.tag === "string" ? entry.tag : undefined);
   const rows = [...(entry.rows ?? [])];
   for (const row of links) rows.push({ ...row, look: "lines" });

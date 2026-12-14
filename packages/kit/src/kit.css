@@ -1199,6 +1199,13 @@ button.k-info-stat:hover .k-label,
 .k-info-row.k-look-lines {
   gap: var(--k-label-gap);
 }
+.k-info-index > .k-select {
+  width: 100%;
+  font: var(--f-ui);
+}
+.k-info.sheet .k-info-index > .k-select {
+  min-height: calc(var(--u) * 22);
+}
 .k-info-row.k-look-lines .k-info-things {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -1207,16 +1214,19 @@ button.k-info-stat:hover .k-label,
 .k-look-lines .k-thing {
   min-height: calc(var(--u) * 15);
   font: var(--f-ui);
+  flex-wrap: wrap;
 }
 .k-look-lines .k-thing-name {
   flex: 1;
+}
+.k-look-lines .k-link .k-thing-name {
   text-decoration: underline dotted var(--k-violet);
   text-underline-offset: var(--u);
 }
 .k-look-lines .k-thing.lit .k-thing-note {
   color: var(--k-leaf);
 }
-.k-look-lines .k-thing:hover {
+.k-look-lines .k-thing.k-link:hover {
   background: var(--k-mid);
 }
 .k-info.sheet .k-look-lines .k-thing {
@@ -1364,7 +1374,7 @@ button.k-info-stat:hover .k-label,
 .k-link:is(.k-thing, .k-info-with):hover {
   filter: brightness(1.25);
 }
-.k-thing:hover .k-thing-name {
+.k-thing.k-link:hover .k-thing-name {
   text-decoration: underline dotted var(--k-faint);
   text-underline-offset: calc(var(--u) * 1.5);
 }

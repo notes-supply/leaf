@@ -159,7 +159,14 @@ export function itemRows(land: Land, open: Open, n: Item): Row[] {
   return [
     ...(recipe ? openedBy(land, open, recipeRef(n), recipe.by) : []),
     ...(beside.length ? [{ label: "Made alongside", things: beside.map((r) => ({ ref: recipeRef(r.out) })) }] : []),
-    ...(uses.length ? [{ label: "Used in recipes", things: uses.map((r) => ({ ref: recipeRef(r.out) })) }] : []),
+    ...(uses.length
+      ? [
+          {
+            label: "Used in recipes",
+            things: uses.map((r) => ({ ref: recipeRef(r.out), note: `Takes ${r.need[r.from.indexOf(n)] ?? 1}` })),
+          },
+        ]
+      : []),
     ...(pieces.length ? [{ label: "Used by", things: pieces.map((k) => ({ ref: machineRef(k) })) }] : []),
     ...(launches.length
       ? [

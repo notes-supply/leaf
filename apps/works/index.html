@@ -652,9 +652,13 @@
       .gl.counted .gl-end {
         flex: 1 0 auto;
       }
-      .gl-what.k-link:hover .gl-name {
-        text-decoration: underline dotted var(--k-faint);
-        text-underline-offset: calc(var(--u) * 1.5);
+      /* Dots mean the name opens a card. A status, a hint and an action never borrow them. */
+      :is(.k-thing, .gl-what, .gh-what).k-link[data-ref] .k-thing-name,
+      .k-thing-name.k-link[data-ref],
+      .k-info-tile.k-link[data-ref] .k-info-tile-name,
+      .k-info-stat.k-link[data-ref]:not([data-ref^="said:"]) > .k-label {
+        text-decoration: underline dotted var(--k-violet);
+        text-underline-offset: var(--u);
       }
       /* What is counted takes only its own width, but for a bar, which takes room the name leaves. */
       .gl-end {
@@ -748,10 +752,6 @@
         width: calc(var(--u) * 22);
         height: calc(var(--u) * 22);
         box-sizing: border-box;
-      }
-      .gh-what.k-link:hover .gh-name {
-        text-decoration: underline dotted var(--k-faint);
-        text-underline-offset: calc(var(--u) * 1.5);
       }
       /*
        * A goal that waits on another lies flat (the kit's `locked`), its name and picture quieter; what

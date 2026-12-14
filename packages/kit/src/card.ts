@@ -511,6 +511,7 @@ export const deck = new Deck(view);
 const hands: Hands = {
   describe: (ref) => deck.face(ref),
   link: (target, ref, opts) => link(target, ref, opts),
+  follow: (ref, from) => deck.follow(ref, spotOf(from)),
   act(a, b) {
     if (!deck.confirms(a, refresh)) return;
     a.on(b);

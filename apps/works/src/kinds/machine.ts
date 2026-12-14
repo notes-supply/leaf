@@ -12,7 +12,7 @@ import { sfx } from "@sequoia-leaf/kit/sound.ts";
 import type { Art } from "../art/index.ts";
 import type { Hands, MachinePrint, StandingPrint } from "../ui/cards.ts";
 import { partsWords } from "../ui/parts.ts";
-import { itemRef } from "../ui/refs.ts";
+import { recipeRef } from "../ui/refs.ts";
 import type { KindPage } from "./kind.ts";
 
 const many = (k: Item): string => ITEM_INFO[k]?.many ?? "";
@@ -34,7 +34,14 @@ export function makesA(k: Kind, grade: number, clock = 1): Stat {
 
 /** What a machine can make, of what is open. */
 const canMake = (p: MachinePrint): Row[] => [
-  { label: "Can make", things: p.recipes.map((r) => ({ ref: itemRef(r) })) },
+  {
+    label: "Can make",
+    look: "lines",
+    things: p.recipes.map((r) => ({
+      ref: recipeRef(r),
+      note: perMinute(makes(p.kind, p.grade, RECIPE[r] ?? null) * p.clock),
+    })),
+  },
 ];
 
 /** The buttons that tell a machine one thing to make, or anything. */

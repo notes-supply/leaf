@@ -141,6 +141,7 @@ export function saidOf(id: string): Description | null {
 export interface Hands {
   describe(ref: Ref): Description | null;
   link(target: HTMLElement, ref: Ref, opts?: { readonly acts?: boolean }): void;
+  follow(ref: Ref, from: HTMLElement): void;
   act(a: Action, button: HTMLButtonElement): void;
   back(): void;
   close(): void;
@@ -299,12 +300,32 @@ function entryOf(e: Entry, look: Row["look"], h: Hands): HTMLElement {
   return el("span", `k-info-make${e.lit ? " lit" : ""}`, {}, pre, el("span", "k-dim k-pix", { text: "→" }), t);
 }
 
+/** Long rows keep their pictures and notes. The index opens the same card as a name in the row. */
+function rowIndex(label: string, things: readonly Entry[], h: Hands): HTMLElement {
+  const choices = things
+    .map((e) => ({ ref: e.ref, name: e.name ?? h.describe(e.ref)?.name ?? e.ref }))
+    .toSorted((a, b) => a.name.localeCompare(b.name));
+  const pick = el(
+    "select",
+    "k-select",
+    {
+      "aria-label": label,
+      onkeydown: (e) => e.stopPropagation(),
+      onchange: () => h.follow(pick.value, pick),
+    },
+    el("option", "", { value: "", text: `${label} (${choices.length})`, selected: true, disabled: true }),
+    ...choices.map((c) => el("option", "", { value: c.ref, text: c.name })),
+  );
+  return el("div", "k-select-box k-info-index", {}, pick, icon("down"));
+}
+
 function rowOf(label: string | undefined, things: readonly Entry[], look: Row["look"], h: Hands): HTMLElement {
+  const index = look === "lines" && label && things.length >= 8 ? rowIndex(label, things, h) : null;
   return el(
     "div",
     `k-info-row k-look-${look ?? "list"}`,
     {},
-    label ? el(look === "lines" ? "div" : "span", "k-label", { text: label }) : null,
+    index ?? (label ? el(look === "lines" ? "div" : "span", "k-label", { text: label }) : null),
     el("div", "k-info-things", {}, ...things.map((e) => entryOf(e, look, h))),
     ...things.flatMap((e) =>
       look === "tiles" && e.locked
@@ -545,7 +566,14 @@ function partOf(part: Exclude<Part, "head">, d: Description, f: Face, h: Hands):
  * A card: its head at the top, its buttons at the foot, and between them the rest, the one part that
  * scrolls (`MIDDLE`). However short the window, the head and the buttons stay on the card.
  */
-export function drawCard(d: Description, f: Face, h: Hands): HTMLElement {
+export function drawCard(d: Description, f: Face, hands: Hands): HTMLElement {
+  // A thing can be an ingredient of itself. On its own card that is a fact, not a way forward.
+  const h: Hands = {
+    ...hands,
+    link: (target, ref, opts) => {
+      if (ref !== f.card) hands.link(target, ref, opts);
+    },
+  };
   const small = f.glance || !deep(d, f.pinned);
   const card = el(
     "div",
