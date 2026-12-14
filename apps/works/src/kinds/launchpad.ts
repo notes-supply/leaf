@@ -136,13 +136,16 @@ function said(p: StandingPrint): Block[] {
   return blocks;
 }
 
-/** A button for each rocket the yard may set it to: the one it is set to lit; each names the rocket the card shows it set to. */
+/**
+ * A button for each rocket the yard may set it to: the one it is set to lit; each names the rocket the card shows it set
+ * to. Once its test is done (`PadReading.done`), the rocket's stands out: that is where it goes next.
+ */
 export function rocketButtons(p: StandingPrint, hands: Pick<Hands, "act">): Action[] {
   const pad = p.launch?.pad;
   if (!pad) return [];
   return (p.launch?.rockets ?? []).map((r) => ({
     label: r.name,
-    look: "wood sm",
+    look: pad.done && r.id === "plain" ? "sm" : "wood sm",
     lit: r.n === pad.rocket.n,
     on: () => {
       if (r.n === pad.rocket.n) return;

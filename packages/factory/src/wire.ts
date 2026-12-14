@@ -23,7 +23,7 @@ import { anything, empty, lay } from "./kinds/line.ts";
 import { RULES, TAKES_TURNS } from "./kinds/list.ts";
 import { allowedRecipes, room as makerRoom, wants as makerWants } from "./kinds/maker.ts";
 import { besideWater, gatheredAt, toward } from "./land.ts";
-import { CHARGED, FIRST_ROCKET, PAD_HOLDS, rocketSet } from "./launch.ts";
+import { CHARGED, FIRST_ROCKET, forNothing, PAD_HOLDS, rocketSet } from "./launch.ts";
 import { deliver, giveClearing, giveGoal, giveResearch } from "./orders.ts";
 import {
   carried,
@@ -738,6 +738,7 @@ export const KIT: Kit = {
   rocketSet,
   FIRST_ROCKET,
   PAD_HOLDS,
+  forNothing,
   REACTOR_INFO,
   ROD,
   SPENT,

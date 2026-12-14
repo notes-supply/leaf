@@ -88,6 +88,7 @@ export interface Kit {
   readonly rocketSet: typeof Launch.rocketSet;
   readonly FIRST_ROCKET: typeof Launch.FIRST_ROCKET;
   readonly PAD_HOLDS: typeof Launch.PAD_HOLDS;
+  readonly forNothing: typeof Launch.forNothing;
   /** The reactor's numbers, and what it burns and leaves (`content/reactor.ts`). */
   readonly REACTOR_INFO: typeof Reactor.REACTOR_INFO;
   readonly ROD: typeof Tables.ROD;

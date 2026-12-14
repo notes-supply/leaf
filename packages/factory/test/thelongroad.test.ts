@@ -321,7 +321,8 @@ describe("a launch pad and the rockets of tier 10", () => {
       seen.push([r.id, [...y.launches.ever].map((n, k) => n - (ever[k] ?? 0)), `${(y.depot[r.counts] ?? 0) - depot}`]);
     }
     expect(seen).toEqual([
-      ["test", [0, 0, 0, 0, 0], "1"],
+      // Past Pipwick's test a test launch counts for nothing, so the pad holds fire (`forNothing`).
+      ["test", [0, 0, 0, 0, 0], "0"],
       ["plain", [1, 0, 0, 0, 0], "1"],
       ["wire", [1, 1, 0, 0, 0], "1"],
       ["road", [1, 0, 1, 0, 0], "1"],
