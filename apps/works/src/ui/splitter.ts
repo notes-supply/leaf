@@ -57,7 +57,7 @@ export function splitterWays(
   ways: WaysPrint,
   press: ((way: number) => void) | null,
 ): HTMLElement {
-  const box = el("div", "ways");
+  const box = el("div", "ways splitter");
   const d = ways.dir;
   // A copy: the tile is the belts' own in its grade's wood, kept for every splitter that looks the
   // same, and the arrowheads and the flag drawn on it here are this
