@@ -81,6 +81,7 @@ import type { SeamAt } from "../seams.ts";
 import { SHARES_BUTTON } from "../shares/names.ts";
 import { yardSfx } from "../sound.ts";
 import { armPace } from "./arm.ts";
+import { offerRows, type Quote } from "./buyers.ts";
 import { clearLineAction } from "./clear-line.ts";
 import type { CratePrint } from "./crate.ts";
 import { type DesignHands, designsCard, type DesignsPrint } from "./designs.ts";
@@ -121,6 +122,7 @@ export interface Named {
 
 export interface ItemPrint {
   readonly card: "item";
+  readonly buyer?: Quote | null;
   readonly item: Item;
   /** Coins paid on arrival at the current tier, or null when the depot refuses the item. */
   readonly depotPay: number | null;
@@ -289,6 +291,7 @@ export interface SharesPrint {
 /** A goal: a lesson, a project, a commission or a piece of research. */
 export interface NodePrint {
   readonly card: "node";
+  readonly buyer?: Quote | null;
   readonly gives: readonly Unlock[];
   readonly goal: Goal;
   readonly done: boolean;
@@ -362,6 +365,7 @@ export type Print =
 
 /** What a card's buttons do: the page's own tools, handed in, so that drawing a card reaches no yard. */
 export interface Hands extends LandHands {
+  readonly buyer: (q: Quote) => void;
   /** Does a command (a recipe, a crate shut or opened, emptying), and says whether it was done. */
   act(a: Act): boolean;
   turn(x: number, y: number): void;
@@ -445,7 +449,7 @@ const machineFace = (art: Art, p: MachinePrint): Face =>
     ? { name: nameOf(p.kind), icon: machinePic(art, p.kind) }
     : { name: gradedName(p), icon: machinePic(art, p.kind, p.grade) };
 
-function itemCard(art: Art, p: ItemPrint, links: readonly Row[]): Description {
+function itemCard(art: Art, p: ItemPrint, links: readonly Row[], hands: Hands): Description {
   const k = p.item;
   const info = ITEM_INFO[k];
   const rows: Row[] = madeRows(p);
@@ -464,6 +468,7 @@ function itemCard(art: Art, p: ItemPrint, links: readonly Row[]): Description {
       ...(p.depotPay === null ? [] : [{ label: "Depot pays", value: exact(p.depotPay) }]),
     ],
     blocks: [
+      ...offerRows(p.buyer, hands.buyer).map((body) => ({ body })),
       ...(p.usedFor === null ? [] : [{ body: p.usedFor }]),
       ...(p.lock && !links.length ? [{ body: `${p.lock}.` }] : []),
     ],
@@ -758,6 +763,7 @@ function nodeCard(p: NodePrint, hands: Hands): Description | null {
     brief: p.gives.length ? `Unlocks ${p.gives.map((u) => u.name).join(", ")}.` : says,
     ...(info.pay > 0 ? { aside: amount("coin", info.pay) } : {}),
     blocks: [
+      ...offerRows(p.buyer, hands.buyer).map((body) => ({ body })),
       ...(says === "" ? [] : [{ body: says }]),
       ...(p.done
         ? [{ body: node ? "Done." : "Known." }]
@@ -861,7 +867,7 @@ export function cardOf(art: Art, p: Print, hands: Hands, links: readonly Row[] =
 function describePrint(art: Art, p: Print, hands: Hands, links: readonly Row[]): Description | null {
   switch (p.card) {
     case "item":
-      return itemCard(art, p, links);
+      return itemCard(art, p, links, hands);
     case "recipe":
       return recipeCard(art, p);
     case "machine":
