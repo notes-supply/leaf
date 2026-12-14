@@ -841,7 +841,12 @@ const others = [
   ...crowd.map((m) => ({ id: m.id, guest: false })),
 ];
 // Neighbours' homes are placed before the server answers, so a page never opens on a country half seeded.
-if (!resume && neighbours.length > 0) await leaf.run(seedNeighbours(neighbours));
+// Each split visit needs the same occupied sites, signs and company neighbours.
+// Only Post also needs the neighbours' loading docks and carts.
+if (!resume && neighbours.length > 0) {
+  const visit = process.env.LEAF_JOURNEY_PART;
+  await leaf.run(seedNeighbours(neighbours, visit && visit !== "post" ? ["small", "short"] : undefined));
+}
 // Restore the settled yard on its own land. Taking the site again would try
 // to move the yard. All identities and spending money belong to this rig.
 const preview = process.env["LEAF_PREVIEW_YARD"];

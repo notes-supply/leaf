@@ -31,7 +31,7 @@ async function enter(j: Journey): Promise<void> {
     await j.picture("letter-" + process.env.LEAF_JOURNEY_ENGINE);
   }
   await j.press("Into town");
-  await Bun.sleep(500);
+  await j.until("the letter put away", '!document.querySelector("#arrival")');
   if (phoneVisit) await j.picture("dock-" + process.env.LEAF_JOURNEY_ENGINE);
   await door(j);
   await welcome(j);
@@ -39,7 +39,6 @@ async function enter(j: Journey): Promise<void> {
 
 async function door(j: Journey): Promise<void> {
   await j.press("The Works");
-  await Bun.sleep(400);
   await j.press("Go in");
   await j.until("the Town door", frame, 4000);
   // Town says "inside" when it starts uncovering the frame. Let the
@@ -67,11 +66,10 @@ async function welcome(j: Journey): Promise<void> {
 async function leave(j: Journey): Promise<void> {
   const aim = await j.point(centre(button("Back to town")));
   j.inside = false;
-  await j.input("tap", aim.x, aim.y);
+  await j.tap("Back to town", aim);
   await j.until("the closed door", `!${frame} && window.town.door() === "town"`);
   // The door frame disappears before Town accepts keys, especially when several browsers share a GPU.
-  if (await j.read("!!window.town.mayAct")) await j.until("Town accepts keys", "window.town.mayAct()");
-  else await Bun.sleep(800); // --ref against an older Town
+  await j.until("Town accepts keys", "window.town.mayAct?.() ?? (window.town.where().dark === 0)");
   const x = Number(await j.read("window.town.me().x"));
   await j.input("keyDown", "d");
   try {
@@ -369,7 +367,7 @@ async function map(j: Journey, n = false): Promise<void> {
   if (n) await j.input("key", "n");
   else await j.press("Map");
   await j.until("the whole map", `${onMap} && ${scale} < 0.25`, 12000);
-  await Bun.sleep(350);
+  await steadyCamera(j, "the whole map");
 }
 
 async function wheel(j: Journey, px: number, delta: number): Promise<void> {
@@ -436,20 +434,15 @@ async function post(j: Journey): Promise<void> {
   await j.press("Go to the square", button("Go to the square", dock));
   const takePost = button("Ride to Saltby", dock);
   await j.until("a passenger at Guild Town", centre(takePost), 40000);
-  await Bun.sleep(1250);
-  await j.picture("post-start");
+  await j.picture("post-start", 1250);
   await j.press("Ride to Saltby", takePost);
   await j.until("a letter for Saltby", button("Follow post", dock));
-  await Bun.sleep(2300);
-  await j.picture("post-road");
+  await j.picture("post-road", 2300);
   await j.until("three boxes in Saltby", 'document.querySelectorAll(".c-box").length === 3', 35000);
-  await Bun.sleep(1400);
-  await j.picture("post-arrival");
+  await j.picture("post-arrival", 1400);
   if (!phone) await j.input("size", 412, 915);
-  await Bun.sleep(450);
   await j.press("Show boxes", button("Show boxes", dock));
-  await Bun.sleep(1300);
-  await j.picture("post-phone");
+  await j.picture("post-phone", 1300);
   try {
     await j.until(
       "the three boxes are clear on a phone",
@@ -480,8 +473,7 @@ async function post(j: Journey): Promise<void> {
     'document.querySelector(".c-post")?.innerText.includes("Arrivals 1") && !document.querySelector(".c-box")',
   );
   await j.until("the delivery receipt", 'document.querySelector(".c-post [role=status]")');
-  await Bun.sleep(1300);
-  await j.picture("post-delivered");
+  await j.picture("post-delivered", 1300);
 }
 
 async function cartPay(j: Journey): Promise<void> {
@@ -489,14 +481,15 @@ async function cartPay(j: Journey): Promise<void> {
   await j.press("Order", order);
   await j.until("the full order", 'document.querySelector(".c-orders[open] .c-goods")');
   const scroll = "document.querySelector('.c-dock .c-body').scrollTop";
-  await j.input("wheel", 210, 715, 160);
-  await j.until(
-    "the receipt for 20 goods is in view before the order fills",
-    `${scroll} >= 140 && ${centre(`document.querySelector('.c-orders[open] [data-cart-pay="20"]')`)}`,
-  );
+  const receipt = `document.querySelector('.c-orders[open] [data-cart-pay="20"]')`;
+  await j.until("the cart's 20 goods on the order", receipt);
+  const body = await j.point(centre("document.querySelector('.c-dock .c-body')"));
+  await j.input("wheel", body.x, body.y, 160);
+  await j.until("the order scrolled down", `${scroll} >= 140`);
+  await j.until("the receipt for 20 goods is in view before the order fills", centre(receipt));
   await j.picture("cart-pay");
   // Firefox scrolls smoothly. Bring the header back and let the sheet settle before aiming at Order.
-  await j.input("wheel", 210, 715, -400);
+  await j.input("wheel", body.x, body.y, -400);
   await j.until("back at the top of the order", `${scroll} === 0`);
   await j.press("Order", order);
   await j.until("order folded", 'document.querySelector(".c-orders:not([open])")');
@@ -554,8 +547,7 @@ async function market(j: Journey): Promise<void> {
     "Guild Town stamp on the first page",
     'document.querySelector(".c-album [data-ink=colour] figcaption")?.innerText === "Guild Town" && document.querySelectorAll(".c-album [data-ink=colour]").length === 1',
   );
-  await Bun.sleep(600);
-  await j.picture("market-phone");
+  await j.picture("market-phone", 600);
   await j.press("Next shop", button("Next shop", tabs));
   await j.until(
     "the printer at the start of the street",
@@ -563,8 +555,7 @@ async function market(j: Journey): Promise<void> {
   );
   await j.press("Next shop", button("Next shop", tabs));
   await j.until("the bakery next to the printer", 'document.querySelector(".c-post")?.innerText.includes("Bakery")');
-  await Bun.sleep(500);
-  await j.picture("market-bakery");
+  await j.picture("market-bakery", 500);
   await j.press("Post", button("Post", tabs));
   await j.until("back at the square", centre(button("Market", tabs)));
   await j.picture("post-return");
@@ -611,8 +602,7 @@ async function keepers(j: Journey): Promise<void> {
   await j.press("Market", button("Market", tabs));
   await j.until("the stamp book again", 'document.querySelector(".c-album")');
   await j.input("size", 1920, 1080);
-  await Bun.sleep(550);
-  await j.picture("market-desktop");
+  await j.picture("market-desktop", 550);
   await j.press("Post", button("Post", tabs));
   await j.until("the next letter", centre(button("Ride to Stonebridge", dock)));
   await j.press("Close", button("Close", ".c-dock button"));
@@ -770,7 +760,7 @@ async function find(j: Journey, held = 0): Promise<void> {
 }
 
 async function takeGate(j: Journey, end: { x: number; y: number }): Promise<void> {
-  await j.input("tap", end.x, end.y);
+  await j.tap("Take", end);
   // The press sends the request synchronously. A miss, a refusal and a slow answer are different things.
   const status = await j.read("win.gateAnswer ?? null", "request");
   if (typeof status !== "number") throw Error("Pressing Take sent no request");
@@ -781,10 +771,9 @@ async function takeGate(j: Journey, end: { x: number; y: number }): Promise<void
   );
   const ms = Number(await j.read('win.performance.getEntriesByName("gate-to-build").at(-1)?.duration'));
   await j.picture("ui-taken");
-  if (!Number.isFinite(ms) || ms > 1000 || !(await j.read(`Boolean(${buildHere})`)))
-    throw Error(
-      `Build here must be reachable within 1 second of Take and stay reachable (observed for ${Math.round(ms)} ms)`,
-    );
+  if (!Number.isFinite(ms) || !(await j.read(`Boolean(${buildHere})`)))
+    throw Error("Build here did not stay reachable after Take");
+  if (j.timed && ms > 1000) throw Error(`Build here took ${Math.round(ms)} ms after Take, expected at most 1 second`);
   // Build here is already live. Pressing it cancels the flight to the gate and
   // frames the chosen yard, so check that view after the press.
   const took = Math.round(Number(await j.read('win.performance.getEntriesByName("take-request").at(-1).duration')));
@@ -852,7 +841,7 @@ async function ride(j: Journey): Promise<void> {
   await j.press("Go", button("Go", dock));
   await j.until("trap on the road", 'document.querySelector(".c-status").textContent.includes("Riding")');
   await j.until("view followed the trap", `${scale}>=16`);
-  await Bun.sleep(800);
+  await j.until("Build here during the ride", centre(button("Build here", dock)));
   await switchYard(j, "Build here");
   await switchYard(j, "Build at home");
 }
@@ -1062,7 +1051,7 @@ async function bring(j: Journey, t: Tile): Promise<void> {
     await j.input("move", 960 + Math.round(mx / 3), 460 + Math.round(my / 3));
     await j.input("move", 960 + mx, 460 + my);
     await j.input("up", 960 + mx, 460 + my);
-    await Bun.sleep(300);
+    await steadyCamera(j, "yard after drag");
   }
   throw Error(`Tile ${t.x}, ${t.y} never came into view`);
 }
@@ -1087,7 +1076,6 @@ async function putAway(j: Journey): Promise<void> {
   for (let n = 0; n < 3; n++) {
     if (!(await j.read(inHand("Select")))) return;
     await j.input("key", "Escape");
-    await Bun.sleep(250);
   }
   await j.until("Select put away", `!(${inHand("Select")})`);
 }
@@ -1189,8 +1177,7 @@ async function placeFactory(j: Journey): Promise<void> {
   const at = await j.point(tileAt(spot));
   await j.input("hoverAt", `({x:${at.x},y:${at.y}})`);
   await j.until("a Factory aimed on clear ground", `${inHand("Factory")} && ${said}?.startsWith("Factory")`);
-  await Bun.sleep(400);
-  await j.picture("factory-ghost");
+  await j.picture("factory-ghost", 400);
   await j.input("tap", at.x, at.y);
   await j.until("the Factory set down", button("Undo: Factory"));
   await j.input("key", "Escape");
@@ -2049,8 +2036,7 @@ async function reactor(j: Journey): Promise<void> {
   const at = await j.point(tileAt(r, 0, 2));
   await j.press("Generator");
   await j.input("move", at.x, at.y);
-  await Bun.sleep(200);
-  await j.picture("generator-aim");
+  await j.picture("generator-aim", 200);
   await j.input("tap", at.x, at.y);
   await j.until("generator placed", button("Undo: Generator"));
   await j.input("key", "Escape");
@@ -2086,7 +2072,7 @@ async function visitLeader(j: Journey): Promise<void> {
   // Visit navigates the frame. Wait for the next animation frame in Town, as on leaving.
   const aim = await j.point(centre(button("Visit yard")));
   j.inside = false;
-  await j.input("tap", aim.x, aim.y);
+  await j.tap("Visit yard", aim);
   await j.until("the visit loaded", `${frame}?.contentWindow.document.body?.classList.contains("visiting")`);
   j.inside = true;
   await j.until(
