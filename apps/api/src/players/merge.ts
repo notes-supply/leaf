@@ -85,6 +85,7 @@ export const mergeInto = Effect.fnUntraced(function* (
   yield* moveHistory(sql, from, into);
   yield* moveSittings(sql, from, into);
   yield* moveItems(sql, from, into);
+  yield* sql`UPDATE works_offices SET player_id = ${into}, rev = rev + 1 WHERE player_id = ${from}`;
   yield* moveCompanies(sql, from, into);
   yield* moveSigns(sql, from, into);
   yield* moveHome(sql, from, into, fromPlaced && games["works"] !== "older");

@@ -8,10 +8,17 @@ import {
   DECOR,
   DOORS,
   type Fitting,
+  FIXTURES,
+  FLOORS,
   type Headquarters,
+  LIMITS,
+  type OfficeOrder,
   type Room,
   ROOMS,
+  SEALS,
+  validSize,
   type Visit,
+  WALLS,
 } from "@sequoia-leaf/core/interiors.ts";
 import { readPlayerName } from "@sequoia-leaf/kit/name.ts";
 import { type Answer, ask, isRecord } from "@sequoia-leaf/kit/net.ts";
@@ -33,11 +40,34 @@ function fitting(v: unknown): v is Fitting {
   );
 }
 
+function opening(v: unknown) {
+  return isRecord(v) && number(v.x) && number(v.y) && number(v.span);
+}
 function room(v: unknown, i: number): v is Room {
   return (
     isRecord(v) &&
     listed(ROOMS, v.kind) &&
+    (v.mounts === undefined ||
+      (Array.isArray(v.mounts) &&
+        v.mounts.every((m: unknown) => isRecord(m) && listed(FIXTURES, m.kind) && number(m.x)))) &&
+    (v.mosaic === undefined ||
+      (Array.isArray(v.mosaic) &&
+        v.mosaic.every(
+          (line: unknown) => Array.isArray(line) && line.every((t: unknown) => t === null || listed(FLOORS, t)),
+        ))) &&
+    (v.name === undefined || typeof v.name === "string") &&
     listed(DOORS, v.door) &&
+    listed(FLOORS, v.floor) &&
+    listed(WALLS, v.wall) &&
+    (v.seal === undefined || listed(SEALS, v.seal)) &&
+    isRecord(v.plot) &&
+    number(v.plot.x) &&
+    number(v.plot.y) &&
+    number(v.plot.level) &&
+    typeof v.plot.w === "number" &&
+    typeof v.plot.h === "number" &&
+    validSize({ w: v.plot.w, h: v.plot.h }) &&
+    opening(v.entry) &&
     typeof v.shut === "boolean" &&
     typeof v.parent === "number" &&
     Number.isSafeInteger(v.parent) &&
@@ -55,10 +85,23 @@ export function building(v: unknown): v is Headquarters {
     number(v.id) &&
     number(v.rev) &&
     typeof v.founder === "string" &&
+    (v.personal === undefined ||
+      (isRecord(v.personal) &&
+        number(v.personal.tier) &&
+        Array.isArray(v.personal.offices) &&
+        v.personal.offices.every(number))) &&
     isRecord(v.building) &&
     Array.isArray(v.building.rooms) &&
     v.building.rooms.length > 0 &&
+    v.building.rooms.length <= LIMITS.rooms &&
     v.building.rooms.every(room) &&
+    (v.building.stored === undefined ||
+      (Array.isArray(v.building.stored) &&
+        v.building.stored.length <= LIMITS.stored &&
+        v.building.stored.every((r: unknown) => room(r, 0)))) &&
+    (v.building.links === undefined ||
+      (Array.isArray(v.building.links) &&
+        v.building.links.every((l: unknown) => isRecord(l) && number(l.a) && number(l.b) && opening(l.entry)))) &&
     Array.isArray(v.roster) &&
     v.roster.every((p: unknown) => isRecord(p) && typeof p.player === "string" && typeof p.joined === "boolean")
   );
@@ -109,9 +152,17 @@ export async function open(id: number, rev = 0) {
   return answer(await ask(address + "/" + id + "?differs=" + rev));
 }
 
+export async function onPlot(order: OfficeOrder) {
+  return post("/v1/game/world/office", order);
+}
+
 export async function send(order: CompanyOrder) {
+  return post(address, order);
+}
+
+async function post(url: string, order: CompanyOrder | OfficeOrder) {
   return answer(
-    await ask(address, {
+    await ask(url, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(order),

@@ -4,6 +4,7 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 
 import { CLIENT_HZ, Flag, leaf as leafOf, type PlayerId, playerId, TALK_DEFAULT, utcDay } from "@sequoia-leaf/core";
+import { exampleOffice } from "@sequoia-leaf/core/review/office.ts";
 import { crowdName } from "@sequoia-leaf/factory/test/crowd.ts";
 import { go, seconds } from "@sequoia-leaf/world/ride";
 import { Effect, Layer, Redacted, Schema } from "effect";
@@ -904,6 +905,8 @@ const served = await leaf.serve(
         const made = yield* companies.change(founder, { action: "found" }, clock.now);
         if ("refused" in made || !made.hq) return false;
         const { id, rev } = made.hq;
+        const sql = yield* SqlClient.SqlClient;
+        yield* sql`UPDATE works_companies SET building=${JSON.stringify(exampleOffice())} WHERE id=${id}`;
         const invited = yield* companies.change(founder, { action: "invite", id, rev, player: who.id }, clock.now);
         return "hq" in invited && !!invited.hq;
       }),
