@@ -70,7 +70,8 @@ export function dispatchRefusal(y: Yard, a: Dispatch, coins: number): string | n
   if (why) return why;
   if (offerAt(y, a.town, a.item)?.order !== a.order) return "That offer has changed. Check the goods card";
   if (dock) return null;
-  if (y.kind[i] === BELT && y.item[i] !== NONE && y.item[i] !== a.item) return "That belt carries another good";
+  if (y.kind[i] !== BELT) return "Choose a belt or an unused loading dock";
+  if (y.item[i] !== NONE && y.item[i] !== a.item) return "That belt carries another good";
   return refusal(y, LOADING, a.x, a.y, coins, 0, { dispatch: true });
 }
 

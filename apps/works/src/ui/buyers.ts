@@ -15,7 +15,9 @@ import {
 import { el } from "@sequoia-leaf/kit/dom.ts";
 import { coinsText, exact, whole } from "@sequoia-leaf/kit/say.ts";
 
+import { pictureOf } from "./goal.ts";
 import { button } from "./parts.ts";
+import { itemRef } from "./refs.ts";
 
 export type Quote = Offer & { readonly dock: number };
 
@@ -46,19 +48,26 @@ export function wants(q: Quote): string {
 
 export function offerRows(q: Quote | null | undefined, send: (q: Quote) => void): HTMLElement[] {
   if (!q) return [];
-  const text =
+  const price = q.each === 1 ? "1 Coin" : `${exact(q.each)} Coins`;
+  const terms =
     q.left === null
-      ? "For building. Twice the depot price, with no limit."
-      : `Up to ${whole(q.left)} more from you, plus a share when the order fills. Check the next order before sending more.`;
+      ? `${price} each for building. Twice the depot price, with no limit.`
+      : `${price} each for up to ${whole(q.left)} more, plus a share when the order fills. Orders change. Unwanted goods pay half the depot price.`;
   return [
     el(
       "div",
-      "k-say",
+      "k-col k-tight",
       {},
-      el("b", "", { text: wants(q) }),
-      text,
+      el(
+        "div",
+        "k-row",
+        {},
+        pictureOf(itemRef(q.item), 14),
+        el("b", "", { text: `${q.name} wants ${ITEM_INFO[q.item]?.many ?? ""}` }),
+      ),
+      el("div", "", { text: terms }),
       el("div", "k-dim", {
-        text: `Replace a belt with a loading dock for up to ${coinsText(q.dock)}, or use a free dock. Everything it takes goes there.`,
+        text: `Replace a belt with a dock (up to ${coinsText(q.dock)}) or use a free dock. The whole line goes there.`,
       }),
       button("sm wide", [`Send to ${q.name}`], () => send(q)),
     ),

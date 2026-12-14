@@ -321,7 +321,7 @@ export function place(x: number, y: number): boolean {
       paid(x, y, cost);
     }
     setTool(null);
-    toolHooks.said(`Sending to ${buyer.name}. Feed this dock to load the carts.`);
+    toolHooks.said(`Sending to ${buyer.name}. Everything this dock takes goes there.`, false);
     return true;
   }
   if (raised) lifted(x, y, cost);

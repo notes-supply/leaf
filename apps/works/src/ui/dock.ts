@@ -106,7 +106,7 @@ export const openTools = (): Kind[] => dockOrder(S.world.done).filter(usable);
 
 /** Tools seen in the dock before, so that a new one can make an entrance. */
 let known: Set<Kind | "select" | "paint"> | null = null;
-let message = "";
+let message: { text: string; bad: boolean } | null = null;
 let messageUntil = 0;
 
 /** A price in a slot, which has room for five digits: from six, in thousands ("600k"). Its card says it in full. */
@@ -248,7 +248,7 @@ const idleLine = (f: boolean): { text: string; bad: boolean } => ({
 /** What the line over the dock says just now. */
 function handLine(): { text: string; bad: boolean } {
   if (catchingUp()) return { text: `${CATCHING_UP}.`, bad: false };
-  if (message && performance.now() < messageUntil) return { text: message, bad: true };
+  if (message && performance.now() < messageUntil) return message;
   const tool = S.tool;
   const f = S.finger;
   if (tool === "select") return selectLine(f);
@@ -619,7 +619,7 @@ let handKey: (() => void) | null = null;
 
 export function initDock(art: Art): void {
   activeYard.use(() => {
-    message = "";
+    message = null;
     messageUntil = 0;
   });
   dockKey = when(
@@ -643,9 +643,9 @@ export function refreshDock(): void {
 }
 
 /** Says something on the line over the dock for a few seconds. */
-export function say(text: string): void {
+export function say(text: string, bad = true): void {
   if (!text) return;
-  message = text;
+  message = { text, bad };
   messageUntil = performance.now() + 2600;
   handKey?.();
 }
