@@ -8,6 +8,7 @@ import {
   aim,
   ALL_ITEMS,
   arrivalOf,
+  BELT,
   besideOf,
   BOX,
   boxDesignAt,
@@ -108,7 +109,7 @@ import type { Row } from "@sequoia-leaf/kit/card.ts";
 import { asking } from "@sequoia-leaf/kit/dom.ts";
 import { perMinute, whole } from "@sequoia-leaf/kit/say.ts";
 
-import { clearsAt } from "../belt-line.ts";
+import { clearsAt, lineAt } from "../belt-line.ts";
 import { shown } from "../clock/ratio.ts";
 import { clockShare, mayClock, percentAt } from "../clock/view.ts";
 import { shelf } from "../country/signs.ts";
@@ -149,7 +150,7 @@ import type { ClearingPrint, GroundPrint, PlotPrint } from "./land.ts";
 import { launchPrint } from "./launch.ts";
 import { flowOf, numbersOf, saysNumbers } from "./numbers.ts";
 import { clockRef, machineRef, nodeRef, orderRef, rocketUnlock, sharesRef } from "./refs.ts";
-import { gatheringAt, goalRows, itemPurpose, itemRows, millingAt, openedBy, tierRows } from "./relations.ts";
+import { beltAt, gatheringAt, goalRows, itemPurpose, itemRows, millingAt, openedBy, tierRows } from "./relations.ts";
 import type { FarOutPrint, MouthInPrint, WaysPrint } from "./splitter.ts";
 import {
   given,
@@ -348,7 +349,7 @@ function standingPrint(i: number, k: Kind): StandingPrint {
   // grow the header by another paragraph and put Clock under the pointer.
   const worth = goods && studying !== null && st?.state === "working" ? researchWorth(studying) : null;
   const gathering = k === GATHERING ? gatheringAt(w, i) : null;
-  const purpose = k === MILL ? millingAt(w, i, flow?.out) : gathering;
+  const purpose = k === MILL ? millingAt(w, i, flow?.out) : k === BELT ? beltAt(w, i, lineAt(i)) : gathering;
   // The deposit or recipe and effective rate have their own places even while stopped.
   const working =
     purpose && st?.state === "working"

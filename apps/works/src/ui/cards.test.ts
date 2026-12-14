@@ -56,25 +56,27 @@ import {
   upgradePrice,
   type Yard,
 } from "@sequoia-leaf/factory";
-import { tileNear, xy } from "@sequoia-leaf/factory/test/near.ts";
+import { near, tileNear, xy } from "@sequoia-leaf/factory/test/near.ts";
 import { staged } from "@sequoia-leaf/factory/test/yards.ts";
+import { deck } from "@sequoia-leaf/kit/card.ts";
 import { namedIn } from "@sequoia-leaf/kit/face.ts";
 import { fromLeaf } from "@sequoia-leaf/kit/purse.ts";
 
 import { depot } from "../kinds/depot.ts";
 import { study as studyPage } from "../kinds/study.ts";
-import { draws, S } from "../state.ts";
+import { draws, S, tileTip } from "../state.ts";
 import { cardKey, itemRef, machineRef, nodeRef, orderRef, plotRef, tileRef } from "./card.ts";
 import { stepCard } from "./made.ts";
 import { printOf } from "./prints.ts";
 import { giftRef, stepRef, tierRef, toolRef, unlockRef } from "./refs.ts";
 
-function useLinks(n: Item) {
-  const p = printOf(itemRef(n));
-  if (p?.card !== "item" || !p.purpose) throw Error(`No use for item ${n}`);
+function purposeLinks(ref: string) {
+  const p = printOf(ref);
+  if ((p?.card !== "item" && p?.card !== "standing") || !p.purpose) throw Error(`No purpose for ${ref}`);
   const { what, next, mentions } = p.purpose;
   return namedIn(`${what} ${next}`, mentions).parts.flatMap((part) => (typeof part === "string" ? [] : [part.ref]));
 }
+const useLinks = (n: Item) => purposeLinks(itemRef(n));
 
 /** How many words Leaf has said on the purse in these tests: each newer than the last. */
 let words = 0;
@@ -244,18 +246,53 @@ describe("a card", () => {
     S.world = y;
     const mill = tileRef(tileNear(-4, -3));
     const belt = tileRef(tileNear(-3, -3));
-    const links = () => {
-      const p = printOf(mill);
-      if (p?.card !== "standing" || !p.purpose) throw Error("No Mill on the lesson line");
-      const { what, next, mentions } = p.purpose;
-      return namedIn(`${what} ${next}`, mentions).parts.flatMap((part) => (typeof part === "string" ? [] : [part.ref]));
-    };
+    const links = () => purposeLinks(mill);
     const recipe = [itemRef(item("deadfall")), itemRef(item("plank"))];
     expect(links()).toEqual([...recipe, belt]);
     expect(turn(y, ...xy(-4, -3), 1)).toBe(true);
     expect(links()).toEqual(recipe);
     expect(turn(y, ...xy(-4, -3), 0)).toBe(true);
     expect(links()).toEqual([...recipe, belt]);
+  });
+
+  test("each Belt around the bend links the Mill and Depot only while the line connects them", () => {
+    const y = staged("small");
+    S.world = y;
+    const from = tileRef(tileNear(-4, -3));
+    const to = tileRef(tileNear(0, 0));
+    const line = [tileNear(-3, -3), tileNear(-2, -3), tileNear(-1, -3), tileNear(-1, -2)];
+    for (const i of line) expect(purposeLinks(tileRef(i))).toEqual([from, to]);
+    const rotate = (dx: number, dy: number, dir: 0 | 1) =>
+      expect("refused" in play(y, { do: "turn", ...near(dx, dy), dir, tick: y.tick })).toBe(false);
+    rotate(-4, -3, 1);
+    for (const i of line) expect(purposeLinks(tileRef(i))).toEqual([to]);
+    rotate(-4, -3, 0);
+    rotate(-1, -2, 0);
+    for (const i of line) expect(purposeLinks(tileRef(i))).toEqual([from]);
+  });
+
+  test("a side line joining the lesson's belts shares their destination, not their Mill", () => {
+    const y = staged("small");
+    S.world = y;
+    expect(build(y, BELT, ...xy(-2, -4), 1, Infinity).ok).toBe(true);
+    expect(purposeLinks(tileRef(tileNear(-2, -4)))).toEqual([tileRef(tileNear(0, 0))]);
+  });
+
+  test("pinning the belt hides the lesson at once, but never a refusal", () => {
+    const belt = tileRef(tileNear(-3, -3));
+    S.nudge = { id: "bench", text: "Next lesson", x: 1, y: 1, tool: null, lasting: true };
+    try {
+      expect(tileTip()?.text).toBe(S.nudge.text);
+      deck.open = { stack: [belt], pinned: true, via: "touch", at: {}, from: {}, side: false, preview: false };
+      expect(tileTip()).toBeNull();
+      S.pointed = { x: 1, y: 1, text: "No room", until: S.t + 1 };
+      expect(tileTip()?.text).toBe(S.pointed.text);
+      S.pointed = null;
+      deck.open = null;
+      expect(tileTip()?.text).toBe(S.nudge.text);
+    } finally {
+      deck.open = S.pointed = S.nudge = null;
+    }
   });
 
   test("of a mill where power does not reach draws its recipe at 0 a minute, short of power, as its line says", () => {
