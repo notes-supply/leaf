@@ -7,6 +7,7 @@ import { dirname, isAbsolute, join, resolve } from "node:path";
 import * as F from "@sequoia-leaf/factory";
 import { crowdName } from "@sequoia-leaf/factory/test/crowd.ts";
 import { benchBlock } from "@sequoia-leaf/factory/test/designed.ts";
+import { coinsText } from "@sequoia-leaf/kit/say.ts";
 import { readWorld } from "@sequoia-leaf/world";
 
 import { button, centre, type Journey } from "../../../packages/kit/tools/journey.ts";
@@ -14,7 +15,7 @@ import { POST_NAME } from "../src/country/passengers.ts";
 import { itemRef } from "../src/ui/refs.ts";
 import { buildAndClock, buyPlot } from "./phone-work.ts";
 import { crossRelease, crossTogether, recording, togetherRecording } from "./rollout.ts";
-import { freePort, placeHome, serve, stage } from "./stage.ts";
+import { beforeTenth, freePort, placeHome, serve, stage } from "./stage.ts";
 
 const frame = 'document.querySelector("iframe.door-frame")';
 const phoneVisit = process.env.LEAF_JOURNEY_PART === "phone";
@@ -596,15 +597,16 @@ async function phoneMap(j: Journey): Promise<void> {
   if (!phoneVisit) await j.input("size", 1920, 1080);
 }
 
-async function find(j: Journey): Promise<void> {
+async function find(j: Journey, held = 0): Promise<void> {
   await picker(j);
   // The card is reachable from the gate itself, including on pages without the sign probe.
   const start = await j.point(gate);
   const hover = (x: number, y: number) => j.input("hoverAt", `({x:${Math.round(x)},y:${Math.round(y)}})`);
   await hover(start.x, start.y);
+  const price = coinsText(F.outpostPrice(held));
   await j.until(
-    "Take on Green Field",
-    `win.worksPicking().shown === "Green Field" && ${take}?.innerText.startsWith("Take")`,
+    `Green Field offered for ${price}`,
+    `win.worksPicking().shown === "Green Field" && ${take}?.innerText.includes("${price}")`,
   );
   const end = await j.point(centre(take));
   // One continuous move. Waiting for a frame at every waypoint can park the
@@ -1551,6 +1553,11 @@ const visits = {
       ["Change, take down and hang a sign at the depot", () => signs(j)],
     ]),
   phone: (j: Journey) => j.rows([["First touch on a phone gate", () => phoneMap(j)]]),
+  tenth: (j: Journey) =>
+    j.rows([
+      ["Take a tenth outpost at the flat price", () => find(j, F.OUTPOST_FLAT - 1)],
+      ["Build at the tenth gate", () => switchYard(j, "Build here")],
+    ]),
   outposts: (j: Journey) =>
     j.rows([
       ["Move from a gate to its card and take it", () => find(j)],
@@ -1654,7 +1661,9 @@ export async function visit(j: Journey): Promise<void> {
   // The full local visit also checks transitions between routes in the same frame.
   if (!process.env.LEAF_JOURNEY_HOME) {
     for (const [name, play] of Object.entries(visits)) {
-      if (!part || part === name) await play(j);
+      // The shared visit takes its first gate after the phone. Only the separate
+      // tenth visit starts with nine gates and enough Coins for the flat price.
+      if (part ? part === name : name !== "tenth") await play(j);
     }
   }
   await j.rows([["Back in Town and walking", () => leave(j)]]);
@@ -1709,8 +1718,9 @@ if (import.meta.main) {
     console.log("New writer ready after", Date.now() - began);
   }
   try {
-    const yard = tour ? F.create({ tier: 1, seed: 3 }) : part === "sky" ? F.create({ tier: 9, seed: 3 }) : TESTER;
-    if (part !== "sky" && !tour) crossing(yard);
+    const tier = tour ? 1 : part === "sky" || part === "tenth" ? 9 : part === "outposts" ? 5 : null;
+    const yard = tier === null ? TESTER : F.create({ tier, seed: 3 });
+    if (tier === null) crossing(yard);
     const flights = part === "sky" || (!part && !phone && !process.env.LEAF_JOURNEY_HOME);
     if (flights) {
       yard.launches.ever[F.ANY_ROCKET] = skyIsland * 18;
@@ -1739,7 +1749,8 @@ if (import.meta.main) {
       await stage(base, "world", [{ built: { town, sold: { glass: 21_869 - orders.onArrival } } }]);
     }
     const purse = phone ? 1_000_000_000 : 25_000_000;
-    await stage(base, "town", [{ coins: flights ? purse : tour ? 1_000 : 1_000_000 }]);
+    if (part === "tenth") await beforeTenth(base, world);
+    else await stage(base, "town", [{ coins: flights ? purse : tour ? 1_000 : 1_000_000 }]);
     if (visiting) {
       await stage(base, "works", [{ text: F.encode({ ...yard, sold: 1_123_456_789 * F.MILLI }) }], crowdName(0));
     } else if (neighbours) await pinNeighbours(base);

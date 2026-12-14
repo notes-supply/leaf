@@ -482,6 +482,8 @@ export function countryUi(root: HTMLElement, out: CountryOut): { draw(s: Shown):
     const card = pick === null ? cardOf({ ...s, plots: out.plots }, state.asked) : pick.card;
     dock.hidden = card === null;
     document.body.classList.toggle("at-post", card?.town?.post !== undefined);
+    // Taking a gate zooms past the map into a yard we haven't chosen to build in yet.
+    document.body.classList.toggle("at-gate", card?.buttons.some((b) => "buildHere" in b.does && !b.off) ?? false);
     // A card said once (a founder's gift, a land refund) is a moment: centred, on the kit's moment panel.
     dock.classList.toggle("moment", card?.gift !== undefined || card?.given !== undefined);
     key.hidden = s.view !== "map" || pick !== null;
