@@ -599,8 +599,9 @@ async function find(j: Journey): Promise<void> {
     `win.worksPicking().shown === "Green Field" && ${take}?.innerText.startsWith("Take")`,
   );
   const end = await j.point(centre(take));
-  for (let i = 1; i <= 6; i++)
-    await hover(start.x + ((end.x - start.x) * i) / 6, start.y + ((end.y - start.y) * i) / 6);
+  // Each input waits for a rendered frame. Six stops on the way can count as a deliberate
+  // hover over a different gate on a slow runner. Move to Take and rest there.
+  await hover(end.x, end.y);
   await Bun.sleep(350);
   if (
     !(await j.read(
