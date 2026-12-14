@@ -1,5 +1,5 @@
-/** Editing is shared. A selection belongs to a single revision, so a response
- * from a colleague can never turn an old item index into a new target. */
+/** A selection belongs to a single revision, so a response from another
+ * window or a colleague can never turn an old item index into a new target. */
 import {
   arrange,
   type Change,
@@ -298,7 +298,9 @@ export function office(life: Scope, root: HTMLElement, first: Headquarters, host
     const detail = hidden
       ? "There’s a draught between the pages. A spine of red leather sticks out."
       : boarded
-        ? "A room behind the shelves. Daylight shows between the boards."
+        ? room.damage.length
+          ? "Vines curl around the boards. You can hear water dripping on stone."
+          : "A sliver of light shines between two loose boards."
         : hq.personal
           ? "This wing is shut. Your furniture is still inside."
           : "This wing is shut. Opening it lets everyone on the roster in.";
@@ -478,7 +480,7 @@ export function office(life: Scope, root: HTMLElement, first: Headquarters, host
     clear();
     if (change.action === "repair") {
       const count = hq.building.rooms[change.room]?.damage.length;
-      message(count ? count + " repairs left." : "The glasshouse is blooming again.");
+      message(count ? count + (count === 1 ? " repair left." : " repairs left.") : "The glasshouse is blooming again.");
       if (count) yardSfx.place();
       else yardSfx.ready();
       replay(stage, "hq-bloom");

@@ -234,7 +234,7 @@ export function roomList(plan: Building, at: number, nav: Navigation, tier = Inf
       : i === at
         ? "You are here"
         : r.damage.length
-          ? r.damage.length + " repairs"
+          ? r.damage.length + (r.damage.length === 1 ? " repair" : " repairs")
           : r.plot.w + " × " + r.plot.h;
     const select = button("wood sm", ["Plan"], () => choose(i));
     select.disabled = blocked || home.plot.level !== r.plot.level;

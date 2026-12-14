@@ -181,19 +181,26 @@ export function headquarters() {
     await handle(result, order);
     if (ticket === pending) lock(false);
   }
-  let nextRead = 0;
+  let nextRead = 0,
+    seenTier = S.world.open.tier;
   async function changes() {
-    if (!current || current.personal || !desk || busy || reading || document.hidden || performance.now() < nextRead)
-      return;
+    if (!current || !desk || busy || reading || document.hidden || performance.now() < nextRead) return;
+    // A commission can finish at the desk. Ask for the new room plans
+    // only when the yard advances, without polling a private building.
+    const tier = S.world.open.tier;
+    if (current.personal && seenTier === tier) return;
     const shared = current.roster.some((r) => r.joined);
     nextRead = performance.now() + (shared ? 700 : 2000);
     const ticket = pending;
     reading = true;
-    const reply = shared
-      ? await together(current.id, current.rev, desk.location())
-      : await open(current.id, current.rev);
+    const reply = current.personal
+      ? await onPlot({ action: "enter", id: current.id })
+      : shared
+        ? await together(current.id, current.rev, desk.location())
+        : await open(current.id, current.rev);
     reading = false;
     if (life.closed || ticket !== pending) return;
+    if ("hq" in reply && reply.hq?.personal) seenTier = tier;
     if ("hq" in reply || reply.code === "no_access") await handle(reply);
     if (!life.closed && pending === ticket) desk?.here("hq" in reply ? (reply.here ?? []) : []);
   }
