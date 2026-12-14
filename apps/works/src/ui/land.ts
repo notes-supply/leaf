@@ -146,11 +146,11 @@ const howButton = (hands: Pick<LandHands, "how">): Action => ({
 });
 
 /** What a plot's clearing says on its card: what it wants before it is taken on (at an outpost, how its goods come), or that it is being cleared. */
-function clearingBlocks(c: ClearingPrint | null): Block[] {
+function clearingBlocks(c: ClearingPrint | null, price: number): Block[] {
   if (c?.state === "to clear" && c.cart)
     return [{ body: `Clear it: ${c.words}, delivered to the house. Then it can be bought.` }];
   if (c?.state === "to clear")
-    return [{ body: `Clear it: ${c.words}, delivered to the depot. Then it can be bought.` }];
+    return [{ body: `${coinsText(price)} after clearing. Deliver ${c.words} to the depot.` }];
   if (c?.state === "clearing") return [{ body: "Being cleared. Hand it over in Orders once everything is delivered." }];
   return [];
 }
@@ -208,9 +208,11 @@ function plotBlocks(p: PlotPrint, buys: boolean): Block[] {
     ...(p.bank ? [{ body: "The stream runs through it. A waterwheel must be beside the stream." }] : []),
     // Lined up, why it waits says why it is not for sale yet: once.
     ...(p.state === "not yet" && !p.lined?.waits ? [{ body: `${p.not ?? "Not for sale yet"}.` }] : []),
-    ...clearingBlocks(p.clearing),
+    ...clearingBlocks(p.clearing, p.price),
     ...(p.lined?.waits ? [{ body: `${p.lined.waits}.` }] : []),
-    ...(p.state !== "owned" && !buys ? [{ body: `It costs ${coinsText(p.price)}.` }] : []),
+    ...(p.state !== "owned" && !buys && (p.clearing?.state !== "to clear" || p.clearing.cart)
+      ? [{ body: `It costs ${coinsText(p.price)}.` }]
+      : []),
     ...(p.state !== "owned" && p.bare ? [{ body: BARE_LINE }] : []),
     ...(p.rise === null ? [] : [{ body: p.rise }]),
     ...(p.state === "for sale" && p.short > 0 ? [{ body: `You need ${coinsText(p.short)} more.` }] : []),

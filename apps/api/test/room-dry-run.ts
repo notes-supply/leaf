@@ -1,4 +1,4 @@
-// leaf-dry: play_state works_lands merges coin_entries works_land_refunds works_flat_land_refunds -> read unreadable bought open paid previous baseline owing total most discount
+// leaf-dry: play_state works_lands merges coin_entries works_land_refunds works_flat_land_refunds works_room_refunds? -> read unreadable bought open paid previous baseline owing total most discount settled
 // Reprice only home plots, never the land of an outpost. Count money due after both earlier refunds.
 import { Database } from "bun:sqlite";
 
@@ -50,7 +50,16 @@ const bodies = (text: string): Map<string, string> =>
     }),
   );
 
+const settled = new Set(
+  db.query("SELECT name FROM sqlite_master WHERE name='works_room_refunds'").get()
+    ? db
+        .query<{ player: string }, []>("SELECT player_id AS player FROM works_room_refunds")
+        .all()
+        .map((row) => owner(row.player))
+    : [],
+);
 const tally = {
+  settled: 0,
   read: 0,
   unreadable: 0,
   bought: 0,
@@ -82,6 +91,10 @@ for (const { player, state } of db
   tally.bought++;
   tally.paid += spent;
   tally.previous += returned;
+  if (settled.has(player)) {
+    tally.settled++;
+    continue;
+  }
   const all = F.fullLandCost(y);
   tally.discount += F.homeSaving(y);
   tally.baseline += owed(spent, returned, all);

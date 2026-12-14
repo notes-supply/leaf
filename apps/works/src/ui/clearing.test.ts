@@ -103,8 +103,7 @@ test("a plot to clear: its card says what it wants and its price, and offers Cle
     cart: false,
   });
   expect(bodies(p)).toEqual([
-    "Clear it: 600 lanterns and 900 pipes, delivered to the depot. Then it can be bought.",
-    "It costs 3,500 Coins.",
+    "3,500 Coins after clearing. Deliver 600 lanterns and 900 pipes to the depot.",
     "You save 31,500 Coins here. After this, 90% off the next 4,953,400 Coins of home plots from tier 3.",
   ]);
   expect(plotCard(p, hands).actions?.map((a) => a.label)).toEqual(["Clear it"]);
