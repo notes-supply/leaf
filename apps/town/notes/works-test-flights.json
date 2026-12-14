@@ -1,6 +1,6 @@
 {
   "id": "works-test-flights",
-  "at": "$(date -u +%Y-%m-%dT%H:%MZ)",
+  "at": "2026-12-14T06:45Z",
   "title": "test flights on the launch pad",
   "lines": [
     "the launch pad shows test flights and full launches separately. tests keep flying while supplies last. switch to Rocket for a full launch."
