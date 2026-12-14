@@ -1,25 +1,34 @@
-/** The scrollable paper in the research book. The grid and its lines are measured
- * in kit pixels. Panning moves the paper, without painting another frame of art. */
-import { type Goal, GOALS, isNode, ready } from "@sequoia-leaf/factory";
+/** One pan and zoom surface from the first lesson to the last reached tier.
+ * Only the camera moves during a drag. A zoom changes how much of each
+ * study can be read in place, keeping the very same buttons and lines. */
+import { type Goal, GOALS, isNode, ready, TIERS } from "@sequoia-leaf/factory";
 import { el, icon } from "@sequoia-leaf/kit/dom.ts";
 import type { Scope } from "@sequoia-leaf/kit/scope.ts";
 import { tip } from "@sequoia-leaf/kit/tip.ts";
 
 import { S } from "../state.ts";
-import { type Branch, routeTo } from "./branches.ts";
+import { type Branch, routeTo, type Stage } from "./branches.ts";
 import { goalPicture } from "./goal.ts";
 import { gives } from "./standing.ts";
-
-// Leave three lines for the name and a separate row for the status or picture.
-const NAMES = { width: 112, height: 58, gap: 22, step: 66, margin: 8 };
-const SMALL = { width: 40, height: 46, gap: 12, step: 52, margin: 4 };
-const size = (n: number): string => `calc(var(--u) * ${n})`;
-const SVG = "http://www.w3.org/2000/svg";
+import { studyInput } from "./study-input.ts";
+import { connections, heading } from "./study-road.ts";
+import {
+  type Camera,
+  fitPaper,
+  type Lens,
+  lensFor,
+  look,
+  middleOf,
+  paperAt,
+  paperFor,
+  type Point,
+  screenAt,
+} from "./study-space.ts";
 
 export const titleOf = (g: Goal): string => GOALS[g]?.title ?? "";
 
 /** The little stamp stays legible when the names are small, and never relies on colour alone. */
-export function seal(g: Goal): { mark: Node; status: string; tone: string } {
+function seal(g: Goal): { mark: Node; status: string; tone: string } {
   const { open, line, hand } = S.world;
   const n = line.indexOf(g);
   if (open.done[g] === 1) return { mark: icon("check"), status: isNode(g) ? "Done" : "Known", tone: "known" };
@@ -29,7 +38,7 @@ export function seal(g: Goal): { mark: Node; status: string; tone: string } {
   return { mark: el("i", "study-dot"), status: "Ready", tone: "ready" };
 }
 
-function stamp(g: Goal, choose: (g: Goal) => void, tier: number): HTMLButtonElement {
+function stamp(g: Goal, choose: (g: Goal) => void): HTMLButtonElement {
   const info = GOALS[g];
   const { mark, tone, status } = seal(g);
   const title = titleOf(g);
@@ -42,9 +51,7 @@ function stamp(g: Goal, choose: (g: Goal) => void, tier: number): HTMLButtonElem
       : info?.kind === "lesson"
         ? "Lesson"
         : "Project"
-    : info?.tier === tier
-      ? ""
-      : `Tier ${info?.tier}`;
+    : "";
   const node = el(
     "button",
     `study-step ${tone}${isNode(g) ? " project" : ""}`,
@@ -62,149 +69,211 @@ function stamp(g: Goal, choose: (g: Goal) => void, tier: number): HTMLButtonElem
   return node;
 }
 
-/** One elbow per connection. Forks and joins use the same trunk. */
-function arrow(group: SVGSVGElement, x: number, y: number, to: number, end: number): SVGPathElement {
-  const path = document.createElementNS(SVG, "path");
-  const mid = Math.floor((x + to) / 2);
-  path.setAttribute("d", `M${x} ${y} H${mid} V${end} H${to - 2} m-3 -3 l3 3 -3 3`);
-  group.append(path);
-  return path;
+interface Actions {
+  choose(g: Goal): void;
+  preferred(t: number): Goal | undefined;
+  home(): void;
+  fitted(all: boolean): void;
 }
 
-/** Take over the press only after a drag. A tap on a study still goes to its
- * own button, even on a browser that captures the finger there on contact. */
-function pan(view: HTMLElement, life: Scope): void {
-  let drag: { id: number; x: number; y: number; left: number; top: number; moving: boolean } | null = null;
-  life.on(view, "pointerdown", (e) => {
-    if (!e.isPrimary || e.button !== 0) return;
-    drag = { id: e.pointerId, x: e.clientX, y: e.clientY, left: view.scrollLeft, top: view.scrollTop, moving: false };
-  });
-  life.on(view, "pointermove", (e) => {
-    if (!drag || e.pointerId !== drag.id || !(e.buttons & 1)) return;
-    const dx = drag.x - e.clientX;
-    const dy = drag.y - e.clientY;
-    if (!drag.moving) {
-      if (Math.hypot(dx, dy) < 4) return;
-      drag.moving = true;
-      view.setPointerCapture(e.pointerId);
-      view.classList.add("dragging");
-    }
-    view.scrollTo(drag.left + dx, drag.top + dy);
-  });
-  const end = (): void => {
-    drag = null;
-    view.classList.remove("dragging");
-  };
-  life.on(view, "pointerup", end);
-  life.on(view, "pointercancel", end);
-  life.on(view, "lostpointercapture", (e) => {
-    if (e.target === view) end();
-  });
-}
-
-const nearestGap = (a: number, b: number, start: number, room: number) =>
-  [a, b].filter((d) => start + d >= 0 && start + d <= room).toSorted((u, v) => Math.abs(u) - Math.abs(v))[0];
-
-export function studyMap(view: HTMLElement, life: Scope, choose: (goal: Goal) => void) {
-  const paper = el("div", "study-paper");
-  const nodes = new Map<Goal, HTMLButtonElement>();
-  const paths = new Map<SVGPathElement, { from: Goal; to: Goal }>();
-  let tree: readonly Branch[] = [];
+export function studyMap(view: HTMLElement, life: Scope, actions: Actions) {
+  const rail = el("div", "road-bands");
+  const plane = el("div", "study-paper");
+  const chart = el("div", "study-chart", {}, plane);
+  const closed = el("span", "study-lock", {}, icon("lock"));
+  const steps = new Map<Goal, HTMLButtonElement>();
+  const titles = new Map<number, HTMLButtonElement>();
+  const upright = window.matchMedia("(max-width: 659px) and (height > 500px)");
+  view.append(rail, chart);
+  let stages: readonly Stage[] = [];
+  let tree: Branch[] = [];
+  let paper = paperFor([], false, false);
+  let paths = connections(paper, tree);
+  let lens: Lens | null = null;
+  let current: Camera | null = null;
   let picked: Goal | null = null;
-  let pressed: DOMRect | null = null;
-  view.append(paper);
-  pan(view, life);
+  let unit = 2;
+  let fitted = false;
+  let waiting = false;
+  let painted = 0;
+  let avoid: DOMRect | undefined;
 
-  const centre = (): void => {
-    const node = picked === null ? null : nodes.get(picked);
-    if (!node || !view.clientWidth) return;
-    const r = node.getBoundingClientRect();
-    const box = view.getBoundingClientRect();
-    const x = view.scrollLeft + r.left + r.width / 2 - box.left - view.clientWidth / 2;
-    const y = view.scrollTop + r.top + r.height / 2 - box.top - view.clientHeight / 2;
-    // Keep an edge of the paper in view when centring would cut a little off its first card.
-    view.scrollTo(x < r.width / 2 ? 0 : x, y < r.height / 2 ? 0 : y);
-  };
-  // When entering from a card, put the gap between studies where Show in tree
-  // was pressed. A second press there should leave the selection alone.
-  function leaveClear(from: DOMRect): void {
-    pressed = from;
+  function paint() {
+    const c = current;
+    if (!c || !lens) return;
+    const { x, y, pitch } = c;
+    plane.style.transform = `translate3d(${x}px,${y}px,0)`;
+    const along = paper.vertical ? "height" : "width";
+    const start = paper.vertical ? y : x;
+    const length = lens.window[along];
+    // Clip the heading to the visible part of its tier. A long tier keeps
+    // its name on screen even when its centre is several screens away.
+    for (const band of paper.bands) {
+      const title = titles.get(band.tier);
+      if (!title) continue;
+      const a = Math.round(start + band.start * pitch[along]);
+      const b = Math.round(start + (band.start + band.length) * pitch[along]);
+      const first = Math.max(0, a);
+      const visible = Math.max(0, Math.min(length, b) - first);
+      title.hidden = !visible;
+      if (!visible) continue;
+      title.style[along] = visible + "px";
+      title.style.transform = paper.vertical ? `translateY(${first}px)` : `translateX(${first}px)`;
+    }
+    if (c.zoom === painted) return;
+    painted = c.zoom;
+    plane.style.width = pitch.width * paper.width + "px";
+    plane.style.height = pitch.height * paper.height + "px";
+    // Ascending through a picture, a labelled tile and a full card changes
+    // only the type and the marks. Their centres stay on the same grid.
+    const full = Math.min(pitch.width / 134, pitch.height / 70);
+    const tile = Math.min(pitch.width / 65, pitch.height / 50);
+    const mode = full >= 1.35 ? "named" : tile >= 0.88 ? "compact" : "distant";
+    const scale =
+      (mode === "named" ? full : mode === "compact" ? tile : Math.min(pitch.width, pitch.height) / 32) / unit;
+    plane.className = "study-paper " + mode;
+    function put(node: HTMLElement, p: Point) {
+      node.style.transform = `translate(${p.x * pitch.width}px,${p.y * pitch.height}px) translate(-50%, -50%) scale(${scale})`;
+    }
+    for (const [g, p] of paper.places) {
+      const node = steps.get(g);
+      if (node) put(node, p);
+    }
+    if (paper.lock) put(closed, paper.lock);
+  }
+  function apply(next: Camera, all = false, immediate = false): void {
+    current = next;
+    if (fitted !== all) {
+      fitted = all;
+      actions.fitted(fitted);
+    }
+    avoid = undefined;
+    if (immediate) return paint();
+    if (waiting) return;
+    waiting = true;
+    life.frame(() => {
+      waiting = false;
+      paint();
+    });
+  }
+  function fit() {
+    if (lens) apply(fitPaper(lens), true, true);
+  }
+  function move(from: Point, to: Point, factor: number) {
+    if (!lens || !current) return;
+    const next = current.zoom * factor;
+    if (factor < 1 && next <= lens.fit) return fit();
+    apply(look(lens, next, paperAt(current, from), to));
+  }
+  function zoom(factor: number) {
+    if (!current || !lens) return;
+    const p = picked !== null && paper.places.get(picked);
+    const xy = p && screenAt(current, p);
+    const at =
+      xy && xy.x >= 0 && xy.x <= lens.window.width && xy.y >= 0 && xy.y <= lens.window.height
+        ? xy
+        : middleOf(lens.window);
+    move(at, at, factor);
+  }
+  function focus(p: Point, event?: Event) {
+    if (!lens) return;
+    const rect = chart.getBoundingClientRect();
+    let at = middleOf(lens.window);
+    const reading = (paper.vertical ? 0.78 : 2) / unit;
+    if (event instanceof MouseEvent && event.detail) {
+      // A repeated tap still lands in the same tier heading.
+      at = paper.vertical ? { x: at.x, y: event.clientY - rect.top } : { x: event.clientX - rect.left, y: at.y };
+    }
+    apply(look(lens, reading, p, at), false, true);
+  }
+  function go(tier: number, event: Event) {
+    const g = actions.preferred(tier);
+    if (g === undefined) return;
+    actions.choose(g);
+    const p = paper.places.get(g);
+    if (p) focus(p, event);
+  }
+
+  function select(g: Goal, moveTo: boolean): void {
+    picked = g;
+    const way = routeTo(tree, g);
+    for (const [t, h] of titles) h.setAttribute("aria-pressed", String(GOALS[g]?.tier === t));
+    for (const [other, node] of steps) {
+      node.setAttribute("aria-pressed", String(g === other));
+      node.classList.toggle("along", way.has(other));
+    }
+    paths.mark(g, way);
+    const p = paper.places.get(g);
+    if (moveTo && p) focus(p);
+  }
+
+  // Put the gap between studies where Show in tree was pressed.
+  function leaveClear(from: DOMRect) {
+    if (!lens || !current) return;
     const x = from.left + from.width / 2;
     const y = from.top + from.height / 2;
-    const box = view.getBoundingClientRect();
-    if (x < box.left || x > box.right || y < box.top || y > box.bottom) return;
-    const under = [...nodes.values()]
-      .map((n) => n.getBoundingClientRect())
-      .find((r) => r.left <= x && x <= r.right && r.top <= y && y <= r.bottom);
-    if (!under) return;
-    const dy = nearestGap(
-      under.top - y - 6,
-      under.bottom - y + 6,
-      view.scrollTop,
-      view.scrollHeight - view.clientHeight,
-    );
-    const dx = nearestGap(
-      under.left - x - 10,
-      under.right - x + 10,
-      view.scrollLeft,
-      view.scrollWidth - view.clientWidth,
-    );
-    if (dy !== undefined && (dx === undefined || Math.abs(dy) < Math.abs(dx))) view.scrollTop += dy;
-    else if (dx !== undefined) view.scrollLeft += dx;
-  }
-  life.observe(view, "size", () => {
-    centre();
-    if (pressed) leaveClear(pressed);
-  });
-
-  function draw(layout: readonly Branch[], compact: boolean, tier: number): void {
-    tree = layout;
-    nodes.clear();
-    paths.clear();
-    const { width, height, step, gap, margin } = compact ? SMALL : NAMES;
-    const across = (width + gap) * Math.max(0, ...tree.map((n) => n.column)) + width + 2 * margin;
-    const down = step * Math.max(0, ...tree.map((n) => n.row)) + height + 2 * margin;
-    const graph = document.createElementNS(SVG, "svg");
-    graph.setAttribute("viewBox", `0 0 ${across} ${down}`);
-    graph.setAttribute("aria-hidden", "true");
-    const x = (n: Branch): number => margin + (width + gap) * n.column;
-    const y = (n: Branch): number => margin + step * n.row;
-    for (const n of tree) {
-      const node = stamp(n.goal, choose, tier);
-      node.style.left = size(x(n));
-      node.style.top = size(y(n));
-      nodes.set(n.goal, node);
-      for (const from of n.parents) {
-        const p = tree.find((b) => b.goal === from);
-        if (!p) continue;
-        const path = arrow(graph, x(p) + width, y(p) + height / 2, x(n), y(n) + height / 2);
-        paths.set(path, { from, to: n.goal });
+    const r = chart.getBoundingClientRect();
+    if (x >= r.left && x <= r.right && y >= r.top && y <= r.bottom) {
+      const hit = [...steps.values()]
+        .map((n) => n.getBoundingClientRect())
+        .find((n) => x >= n.left && x <= n.right && y >= n.top && y <= n.bottom);
+      if (hit) {
+        const by = y - hit.top < hit.bottom - y ? y - hit.top + 4 : y - hit.bottom - 4;
+        apply(look(lens, current.zoom, paperAt(current, { x: 0, y: 0 }), { x: 0, y: by }), false, true);
       }
     }
-    paper.classList.toggle("compact", compact);
-    paper.style.width = size(across);
-    paper.style.height = size(down);
-    paper.style.setProperty("--step-width", size(width));
-    paper.style.setProperty("--step-height", size(height));
-    paper.replaceChildren(graph, ...nodes.values());
+    avoid = from;
   }
 
-  function select(g: Goal, move: boolean): void {
-    pressed = null;
-    picked = g;
-    const route = routeTo(tree, g);
-    for (const [other, node] of nodes) {
-      node.setAttribute("aria-pressed", String(g === other));
-      node.classList.toggle("along", route.has(other));
-    }
-    for (const [path, { from, to }] of paths) {
-      const toward = route.has(to);
-      const next = from === g;
-      path.classList.toggle("toward", toward);
-      path.classList.toggle("next", next);
-      if (toward || next) path.parentNode?.appendChild(path);
-    }
-    if (move) centre();
+  function resize() {
+    if (!chart.clientWidth || !chart.clientHeight || !stages.length) return;
+    if (paper.vertical !== upright.matches) return draw(stages);
+    const room = { width: chart.clientWidth, height: chart.clientHeight };
+    const old = current && lens ? paperAt(current, middleOf(lens.window)) : null;
+    unit = parseFloat(getComputedStyle(view).getPropertyValue("--u"));
+    lens = lensFor(paper, room, unit, paper.vertical);
+    painted = 0;
+    const from = avoid;
+    const point = picked === null ? null : paper.places.get(picked);
+    if (fitted) fit();
+    else if (old && current) apply(look(lens, current.zoom, old, middleOf(room)), false, true);
+    else if (point) focus(point);
+    else current = fitPaper(lens);
+    if (from) leaveClear(from);
   }
-  return { draw, select, centre, leaveClear };
+  function draw(layout: readonly Stage[]): void {
+    stages = layout;
+    tree = layout.flatMap((stage) => stage.steps);
+    const turn = upright.matches !== paper.vertical;
+    if (turn) current = null;
+    paper = paperFor(stages, stages.length < TIERS.length, upright.matches);
+    view.classList.toggle("vertical", paper.vertical);
+    paths = connections(paper, tree);
+    steps.clear();
+    titles.clear();
+    for (const stage of stages) titles.set(stage.tier, heading(stage, go));
+    for (const step of tree) steps.set(step.goal, stamp(step.goal, actions.choose));
+    rail.replaceChildren(...titles.values());
+    plane.replaceChildren(paths.graph, ...steps.values());
+    if (paper.lock) plane.append(closed);
+    resize();
+    if (turn && picked !== null) select(picked, false);
+  }
+  life.observe(chart, "size", resize);
+  life.on(upright, "change", () => draw(stages));
+  life.on(view, "focusin", (e) => {
+    if (!current || !lens || !(e.target instanceof HTMLButtonElement) || !e.target.matches(":focus-visible")) return;
+    for (const [goal, node] of steps) {
+      if (node !== e.target) continue;
+      const p = paper.places.get(goal);
+      if (!p) break;
+      const { x, y } = screenAt(current, p);
+      const { width, height } = current.pitch;
+      if (x < width / 2 || y < height / 2 || x > lens.window.width - width / 2 || y > lens.window.height - height / 2)
+        focus(p);
+      break;
+    }
+  });
+  studyInput(view, chart, life, { move, zoom, fit, home: actions.home });
+  return { draw, select, zoom, fit, leaveClear };
 }

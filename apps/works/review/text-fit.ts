@@ -58,7 +58,7 @@ export function textFit(research: boolean) {
           surface = a;
           break;
         }
-        if (/auto|scroll/.test(style.overflow)) {
+        if (a.matches(".study-chart,.road-bands") || /auto|scroll/.test(style.overflow)) {
           surface = a;
           break;
         }
