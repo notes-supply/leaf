@@ -25,13 +25,13 @@ describe("reach research", () => {
     expect([F.openOf([]).range, F.openOf([LONG]).range, F.openOf([LONG, LONGER]).range]).toEqual([1, 2, 3]);
     expect(info("longreach")).toMatchObject({
       tier: 3,
-      name: "Long reach",
+      name: "Build 2 plots away",
       cost: { timber: 150 },
       unlocks: { range: 2 },
     });
     expect(info("longerreach")).toMatchObject({
       tier: 5,
-      name: "Longer reach",
+      name: "Build 3 plots away",
       cost: { timber: 6000, brass: 4000 },
       needs: ["longreach"],
       unlocks: { range: 3 },
@@ -41,7 +41,7 @@ describe("reach research", () => {
     ]);
   });
 
-  test("Longer reach waits on Long reach, and is studied only once tier 5 is open", () => {
+  test("Build 3 plots away waits on Build 2 plots away, and is studied only once tier 5 is open", () => {
     const below5 = F.goalsBelow(5).filter((g) => g !== LONG);
     expect(F.ready(F.openOf(below5), LONGER)).toBe(false);
     expect(F.ready(F.openOf([...below5, LONG]), LONGER)).toBe(true);
@@ -49,7 +49,7 @@ describe("reach research", () => {
     expect(F.ready(F.openOf(F.goalsBelow(3)), LONG)).toBe(true);
   });
 
-  test("nothing waits on either but Longer reach on Long reach", () => {
+  test("only the 3-plot study needs the 2-plot study, and nothing needs the 3-plot study", () => {
     for (const goal of F.GOALS)
       for (const n of goal.needs)
         if (NEW.has(n)) expect([goal.id, F.GOALS[n]?.id]).toEqual(["longerreach", "longreach"]);
@@ -245,23 +245,23 @@ const versionOf = (text: string): unknown => {
 
 /** Yards holding reach research, each in one way, as play leaves them. */
 const HOLDING: Readonly<Record<string, () => F.Yard>> = {
-  "Long reach known": () => {
+  "Build 2 plots away known": () => {
     const y = F.create({ seed: 2, tier: 3 });
     learn(y, LONG);
     return y;
   },
-  "Long reach in the line": () => {
+  "Build 2 plots away in the line": () => {
     const y = F.create({ seed: 2, tier: 3 });
     give(y, { do: "study", research: "longreach" });
     return y;
   },
-  "Long reach given folios": () => {
+  "Build 2 plots away given folios": () => {
     const y = F.create({ seed: 2, tier: 3 });
     give(y, { do: "study", research: "longreach" });
     F.giveGoal(y, LONG, F.item("timber"), 10);
     return y;
   },
-  "Longer reach known": () => {
+  "Build 3 plots away known": () => {
     const y = F.create({ seed: 2, tier: 5 });
     learn(y, LONGER);
     return y;

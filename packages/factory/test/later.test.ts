@@ -63,7 +63,7 @@ describe("the version a yard is kept as", () => {
     }
   });
 
-  test("one holding nothing past version 10 is kept as version 9: every staged yard and kept save without Long reach, a tunnel of 5 tiles", () => {
+  test("one holding nothing past version 10 is kept as version 9: every staged yard and kept save without Build 2 plots away, a tunnel of 5 tiles", () => {
     const yards = [
       ...(["new", "small", "mid", "gate", "large"] as const).map((n) => staged(n)),
       ...SAVES.map(saved),

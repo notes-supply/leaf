@@ -115,12 +115,12 @@ function planAt(w: number, h: number): Checked[] {
     // Under 100% locked: the stretch is shut, and the row names what opens it.
     ...stage({ slots: 6, under: false }),
     ...card("mill", "under-locked"),
-    [["eval", "clock.locked()"], "Under 100%A drawing board"],
+    [["eval", "clock.locked()"], "Under 100%Planks for a drawing board"],
     shot("under-locked"),
     // The row itself, the card's last, with the card scrolled to its end: whole, with no fade over it, and set as the rows over it are.
     [["eval", "clock.end()"], "whole, no fade"],
-    // A phone's sheet is narrower than the side and the name together: there the name stands under, whole.
-    [["eval", "clock.lockedRow()"], `alike, ends with the numbers, ${touch ? "name under" : "one line"}, name whole`],
+    // The full project name goes below the label. On a phone the name itself wraps once.
+    [["eval", "clock.lockedRow()"], `alike, ends with the numbers, name under, lines ${touch ? 2 : 1}, name whole`],
     shot("under-locked-row"),
     ...dragTo(100, 60),
     [SAY, `100 | 50 | 50 ; 3 0 6 of 6 ; peg 100 ; pips free,free,free ; plain ; ${FULL}`],

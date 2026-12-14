@@ -69,7 +69,7 @@ describe("tier 8 and 9's works unlock a step further", () => {
     expect(again && F.check(again)).toBe(F.check(y));
   });
 
-  test("the longest time away a goal gives is the tower's 60 hours, and Nights takes it half as long again", () => {
+  test("the longest time away a goal gives is the tower's 60 hours, and Time away takes it half as long again", () => {
     const nights = F.TRACKS.find((t) => t.id === "nights");
     const own = F.openOf(F.ALL_GOALS.filter((g) => F.isNode(g))).away / 36_000;
     expect([own, nights?.top]).toEqual([60, 10]);

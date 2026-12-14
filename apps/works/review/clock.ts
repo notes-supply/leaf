@@ -269,9 +269,9 @@ Object.assign(window, {
       const ends = Math.round(val.getBoundingClientRect().right) === Math.round(val0.getBoundingClientRect().right);
       const [w, v, n] = [what, val, name].map((node) => node.getBoundingClientRect());
       const under = (v?.top ?? 0) >= (w?.bottom ?? 0) - 1;
-      // Whole: on one line of its own face, none of it cut off.
-      const whole = (n?.height ?? 0) <= val0.getBoundingClientRect().height + 1 && name.scrollWidth <= name.clientWidth;
-      return `${alike ? "alike" : "unlike"}, ${ends ? "ends with the numbers" : "ends elsewhere"}, ${under ? "name under" : "one line"}, ${whole ? "name whole" : "name cut"}`;
+      const lines = Math.round((n?.height ?? 0) / val0.getBoundingClientRect().height);
+      const whole = name.scrollWidth <= name.clientWidth && name.scrollHeight <= name.clientHeight;
+      return `${alike ? "alike" : "unlike"}, ${ends ? "ends with the numbers" : "ends elsewhere"}, ${under ? "name under" : "name beside"}, lines ${lines}, ${whole ? "name whole" : "name cut"}`;
     },
     /** Whether the names another module points at the Clock by are there: the section's own element and its percent field, each once. */
     named: () =>

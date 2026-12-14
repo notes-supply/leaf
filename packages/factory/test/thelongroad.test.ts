@@ -211,12 +211,12 @@ describe("tier 10's tables", () => {
       "launchlog",
     ]);
     const y = F.create({ seed: 4, tier: 10 });
-    expect(F.locked(y.open, { make: STEEL_HULL })).toContain("Bolted on");
+    expect(F.locked(y.open, { make: STEEL_HULL })).toContain("Girders for steel hulls");
     must(y, { do: "take", node: "hullplates" });
     fillHand(y);
     expect([F.locked(y.open, { make: STEEL_HULL }), F.locked(y.open, { tracks: true })]).toEqual([
       null,
-      expect.stringContaining("A log of every launch"),
+      expect.stringContaining("Rocket for 5 tracks"),
     ]);
     for (const id of ["hardhulls", "launchlog"]) {
       must(y, { do: "take", node: id });
@@ -240,17 +240,17 @@ describe("tier 10's tables", () => {
       expect(u?.is).toBe("rocket");
     }
     expect(F.unlockedBy(F.goal("heavypad"), F.LAND)[0]?.says).toBe(
-      "A launch pad can be set to the heavy rocket. It takes 2,000 steel hulls, 8,000 rocket fuel and 2,500 charged cells at once. Its launches feed Mainspring.",
+      "A launch pad can be set to the heavy rocket. It takes 2,000 steel hulls, 8,000 rocket fuel and 2,500 charged cells at once. Its launches feed Overclock slots.",
     );
   });
 
-  test("the tracks: five, each fed by one kind of launch, each level a step of the yard's own number or so many, Nights and Crates with a top", () => {
+  test("the tracks: five, each fed by one kind of launch, each level a step of the yard's own number or so many, Time away and Crate size with a top", () => {
     expect(F.TRACKS.map((t) => [t.id, t.name, t.fed, t.raises, t.step, t.top])).toEqual([
-      ["sidings", "Sidings", "road", "stops", { each: 1 }, null],
-      ["flywheel", "Flywheel", "wire", "depot", { percent: 5 }, null],
-      ["nights", "Nights", "dish", "away", { percent: 5 }, 10],
-      ["crates", "Crates", "any", "crate", { percent: 5 }, 200],
-      ["mainspring", "Mainspring", "heavy", "slots", { each: 4 }, null],
+      ["sidings", "Cart stops", "road", "stops", { each: 1 }, null],
+      ["flywheel", "Depot power", "wire", "depot", { percent: 5 }, null],
+      ["nights", "Time away", "dish", "away", { percent: 5 }, 10],
+      ["crates", "Crate size", "any", "crate", { percent: 5 }, 200],
+      ["mainspring", "Overclock slots", "heavy", "slots", { each: 4 }, null],
     ]);
     expect(F.TRACKS.map((t) => t.id)).toEqual([...F.TRACK_IDS]);
     // Level n costs n launches: n(n + 1) / 2 to reach it.
@@ -261,13 +261,13 @@ describe("tier 10's tables", () => {
       [10, 55],
       [20, 210],
     ]);
-    // A crate of the most any goal gives, at Crates' top, still counts in 16 bits.
+    // A crate of the most any goal gives, at the top level of Crate size, still counts in 16 bits.
     const crates = F.TRACKS[track("crates")];
-    if (!crates) throw new Error("no Crates");
+    if (!crates) throw new Error("no Crate size");
     expect(F.stepped(crates, F.CRATE_MOST, crates.top ?? 0)).toBeLessThanOrEqual(0xffff);
-    // Nights at its top: half as long again as the longest time away any goal gives.
+    // Time away at its top: half as long again as the longest time away any goal gives.
     const nights = F.TRACKS[track("nights")];
-    if (!nights) throw new Error("no Nights");
+    if (!nights) throw new Error("no Time away");
     expect(F.stepped(nights, 48 * 36_000, nights.top ?? 0) / 36_000).toBe(72);
   });
 });
@@ -352,7 +352,7 @@ describe("endless research", () => {
     const y = launched(bareYard(40, 30, [35, 25], 10));
     expect(give(y, { do: "raiseTrack", track: "crates", from: 0 })).toMatchObject({
       refused: "locked",
-      why: expect.stringContaining("A log of every launch"),
+      why: expect.stringContaining("Rocket for 5 tracks"),
     });
   });
 
@@ -379,7 +379,7 @@ describe("endless research", () => {
     }
   });
 
-  test("a wire launch counts for Crates and Flywheel alike, and spending it on one leaves it for the other", () => {
+  test("a wire launch counts for Crate size and Depot power alike, and spending it on one leaves it for the other", () => {
     const y = ready([1, 1, 0, 0, 0]);
     must(y, { do: "raiseTrack", track: "flywheel", from: 0 });
     must(y, { do: "raiseTrack", track: "crates", from: 0 });
@@ -389,7 +389,7 @@ describe("endless research", () => {
     ]);
   });
 
-  test("Crates: a crate holds 5% more of the yard's own size a level, rounded down; a real crate takes that many and reads back with them", () => {
+  test("Crate size: a crate holds 5% more of the yard's own size a level, rounded down; a real crate takes that many and reads back with them", () => {
     const y = ready();
     expect(y.open.crate).toBe(4096);
     raised(y, ["crates", "crates", "crates"]);
@@ -412,7 +412,7 @@ describe("endless research", () => {
     ]);
   });
 
-  test("Flywheel: the depot makes 5% more power a level, of what the yard's research gives it", () => {
+  test("Depot power: the depot makes 5% more power a level, of what the yard's research gives it", () => {
     const y = ready();
     const before = F.power(y).supply;
     // 1,000 from "Power for the town" (12-12).
@@ -421,7 +421,7 @@ describe("endless research", () => {
     expect([y.open.depot, F.power(y).supply - before]).toEqual([1100, 100]);
   });
 
-  test("Sidings: one more cart stop a level", () => {
+  test("Cart stops: one more cart stop a level", () => {
     const y = ready();
     const stops = y.open.stops;
     for (let k = 0; k < stops; k++) must(y, { do: "build", kind: "stop", x: 2 + k, y: 2, dir: 0 });
@@ -433,7 +433,7 @@ describe("endless research", () => {
     must(y, { do: "build", kind: "stop", x: 2 + stops, y: 2, dir: 0 });
   });
 
-  test("Nights: the yard runs 5% longer after its owner leaves a level, up to its top, level 10, 90 hours; past it, refused as full", () => {
+  test("Time away: the yard runs 5% longer after its owner leaves a level, up to its top, level 10, 90 hours; past it, refused as full", () => {
     // 60 hours from "A tower of steel" (12-12).
     const y = ready([0, 0, 0, 60, 0]);
     expect(y.open.away).toBe(60 * 36_000);
@@ -443,7 +443,7 @@ describe("endless research", () => {
     expect([y.launches.levels[track("nights")], y.open.away / 36_000]).toEqual([10, 90]);
     expect(give(y, { do: "raiseTrack", track: "nights", from: 10 })).toMatchObject({
       refused: "cannot_raise",
-      why: "Nights is full: level 10 is its top",
+      why: "Time away is full: level 10 is its top",
     });
     // Its launches are left for another time: 55 spent of 60.
     expect(F.unspentFor(y, track("nights"))).toBe(5);
@@ -487,7 +487,7 @@ describe("endless research", () => {
       [1, 1050, 1100, 2, 29],
       [1, 2_268_000, 2_376_000, 2, 29],
       [2, 4505, 4710, 3, 77],
-      // Mainspring, raised by none: the 48 slots of Overclocking, Three more lights and the foundry, and 4 a level.
+      // Overclock slots starts at the 48 from research and projects, then adds four per level.
       [0, own.slots, own.slots + 4, 1, 30],
     ]);
   });
@@ -564,7 +564,7 @@ const AT0 = 1_800_000_000_000;
 const MINUTE_MS = 60_000;
 
 describe("Leaf's copy and the page's", () => {
-  test("a tier 10 yard with every track raised, its owner gone 59 hours, tended by Leaf and run on by the page, gives one check at every mark, and stands still at Nights' longer time away", () => {
+  test("a tier 10 yard with every track raised, its owner gone 59 hours, tended by Leaf and run on by the page, gives one check at every mark, and stops at the limit set by Time away", () => {
     const start = raised(launched(longRoadYard()), ["crates", "crates", "flywheel", "sidings", "nights", "nights"]);
     charge(start);
     const text = F.encode(start);

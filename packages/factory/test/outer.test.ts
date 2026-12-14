@@ -365,7 +365,7 @@ function lineHours(g: F.Goal): number {
 }
 
 describe("tier 5's first projects", () => {
-  test("A survey of the outer woods and Stakes and string want what a tier 4 yard makes, in the spec's line-hours, and pay 35,000 toward the first plot", () => {
+  test("Tools for the survey and Frames for plots want what a tier 4 yard makes, in the spec's line-hours, and pay 35,000 toward the first plot", () => {
     for (const [id, hours, pays] of [
       ["survey", 1.6, 20_000],
       ["stakes", 1.4, 15_000],

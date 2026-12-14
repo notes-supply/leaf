@@ -10,6 +10,7 @@ import {
   SKY_LOTS,
   type SkyChoice,
   spareLaunches,
+  TRACKS,
 } from "@sequoia-leaf/factory";
 import { amount, asking, asksAgain, el, icon, lessMotion, pressedTwice, unask, when } from "@sequoia-leaf/kit/dom.ts";
 import { coinsText, whole } from "@sequoia-leaf/kit/say.ts";
@@ -23,6 +24,8 @@ import { yardSfx } from "../sound.ts";
 import { S } from "../state.ts";
 import { coins, type Did, member } from "../yard.ts";
 import { button, iconButton } from "./parts.ts";
+
+const SHARED_TRACK = TRACKS.find((t) => t.fed === "any")?.name ?? "Endless";
 
 /** At the head of Top yards, the island this yard shows, or a free look at the first one. */
 export function telescopeButton(open: () => void): HTMLButtonElement {
@@ -266,7 +269,7 @@ export function islands(
     const guide = el("div", "sky-hint k-dim", { text: "Tap a picture to swap it. Each flight is final." });
     const note = el("div", "sky-hint k-dim", {
       text: S.home.launches.ever[ANY_ROCKET]
-        ? "Crates research spends the same launches."
+        ? `${SHARED_TRACK} research spends the same launches.`
         : "Build a launch pad at tier 8. Test rockets don’t count.",
     });
     // Cancel stands where Send stood. The final press costs a fortune and takes a different target.

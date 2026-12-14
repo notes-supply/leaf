@@ -510,7 +510,7 @@ describe("many pieces at once", () => {
     expect(grades([-6, -5], -5)).toEqual([4, 4]);
   });
 
-  test("Upgrade all is offered only with nothing marked, once Upgrading an area is known; a marked area has its own Upgrade", async () => {
+  test("Upgrade all is offered only with nothing marked, once Upgrade area is known; a marked area has its own Upgrade", async () => {
     const y = yardAt(4);
     for (const dx of [-6, -5]) build(y, BELT, ...xy(dx, -5), 0, Infinity);
     build(y, CRATE, ...xy(-2, -5), 0, Infinity);

@@ -240,11 +240,11 @@ describe("the line after the node in hand", () => {
       const did = give(y, { do: "queue", node });
       return "refused" in did ? [did.refused, did.why] : null;
     };
-    expect(why("boiler")).toEqual(["cannot_queue", "A boiler for the workshop is in hand already"]);
+    expect(why("boiler")).toEqual(["cannot_queue", "Bricks for a boiler is in hand already"]);
     expect(why("planks")).toEqual(["cannot_queue", "Planks for the Treasury is done already"]);
-    expect(why("stew")).toEqual(["cannot_queue", "Pots for the campfire stew is not open yet"]);
+    expect(why("stew")).toEqual(["cannot_queue", "Pots for a waterwheel is not open yet"]);
     must(y, { do: "queue", node: "crates" });
-    expect(why("crates")).toEqual(["cannot_queue", "Crates for the market is in the line already"]);
+    expect(why("crates")).toEqual(["cannot_queue", "Planks for crates is in the line already"]);
     must(y, { do: "queue", node: "culvert" });
     must(y, { do: "queue", node: "signs" });
     expect(why("banners")).toEqual(["cannot_queue", `The line holds ${F.QUEUE} projects`]);
@@ -316,14 +316,14 @@ describe("tools", () => {
     const belt = { kind: "belt", x: cx + 2, y: cy - 3, dir: 0, span: 0 };
     expect(give(y, { do: "stand", pieces: [{ ...belt, tint: 2 }] })).toMatchObject({
       refused: "cannot_stand",
-      why: expect.stringContaining("Signs for the paths"),
+      why: expect.stringContaining("Frames for Paint"),
     });
     must(y, { do: "stand", pieces: [belt] });
     const z = without(4, "chain", "drawing");
     must(z, { do: "build", kind: "belt", x: cx + 2, y: cy - 3, dir: 0 });
     expect(give(z, upgrading(z, [F.at(z, cx + 2, cy - 3)]))).toMatchObject({
       refused: F.LOCKED,
-      why: expect.stringContaining("A surveyor's chain"),
+      why: expect.stringContaining("Gears for Select"),
     });
     expect(z.grade[F.at(z, cx + 2, cy - 3)]).toBe(1);
   });

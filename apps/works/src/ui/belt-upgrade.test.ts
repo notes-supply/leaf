@@ -151,7 +151,7 @@ describe("Upgrade belts", () => {
     expect(sent(fake)).toEqual(["upgrade", "undo"]);
   });
 
-  test("is offered only where a belt can be raised, once Upgrading an area is known; with nothing marked, for the whole yard", async () => {
+  test("is offered only where a belt can be raised, once Upgrade area is known; with nothing marked, for the whole yard", async () => {
     const y = yardAt(4);
     line(y);
     const upgrading = goal("upgrading");

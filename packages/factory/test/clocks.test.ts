@@ -234,7 +234,7 @@ describe("setting a clock", () => {
       const did = give(y, { do: "clock", tiles: [i], n, d });
       return "refused" in did ? did.why : "done";
     };
-    expect(tries(1, 2)).toContain("A drawing board");
+    expect(tries(1, 2)).toContain("Planks for a drawing board");
     expect(tries(3, 2)).toContain("Overclocking");
     y.open = { ...y.open, underclock: true, overclock: true };
     expect(tries(3, 2)).toBe("That uses 1 overclock slot. The yard has 0 free");
@@ -325,7 +325,7 @@ describe("setting a clock", () => {
           { n: 3, d: 2 },
         ],
       ),
-    ).toContain("A drawing board");
+    ).toContain("Planks for a drawing board");
     y.open = { ...y.open, underclock: true };
     expect(clocks()).toEqual([
       { n: 3, d: 5 },
