@@ -36,7 +36,7 @@ export interface Entry {
   readonly note?: string | Node;
   readonly from?: Ref;
   readonly locked?: string;
-  readonly icon?: Node;
+  readonly icon?: Node | null;
   readonly name?: string;
 }
 
@@ -188,14 +188,18 @@ const tagLook = (v: string | Node): string =>
 const noteOf = (note: string | Node | undefined, cls: string): Node | null =>
   note === undefined ? null : typeof note === "string" ? el("span", cls, { text: note }) : note;
 
+/** A row and its index share the same name and picture. Resolve them only once. */
+function entryFace(h: Hands, ref: Ref, opts: Pick<Entry, "name" | "icon">) {
+  const d = opts.name !== undefined && opts.icon !== undefined ? null : h.describe(ref);
+  return { name: opts.name ?? d?.name ?? ref, icon: opts.icon ?? d?.icon ?? null };
+}
+
 export function thingOf(
   h: Hands,
   ref: Ref,
   opts: Omit<Entry, "ref" | "from" | "locked"> & { readonly bare?: boolean } = {},
 ): HTMLElement {
-  const d = h.describe(ref);
-  const name = opts.name ?? d?.name ?? ref;
-  const art = opts.icon ?? d?.icon ?? null;
+  const { name, icon: art } = entryFace(h, ref, opts);
   const t = el(
     "span",
     `k-thing${opts.lit ? " lit" : ""}${opts.bare ? " bare" : ""}`,
@@ -263,9 +267,7 @@ function blockOf(b: Block): HTMLElement {
 }
 
 function tileOf(e: Entry, h: Hands): HTMLElement {
-  const d = e.name !== undefined && e.icon !== undefined ? null : h.describe(e.ref);
-  const name = e.name ?? d?.name ?? e.ref;
-  const art = e.icon ?? d?.icon ?? null;
+  const { name, icon: art } = entryFace(h, e.ref, e);
   const tile = el(
     "span",
     `k-slot k-info-tile${e.lit ? " lit" : ""}${e.locked ? " locked" : ""}`,
@@ -301,10 +303,8 @@ function entryOf(e: Entry, look: Row["look"], h: Hands): HTMLElement {
 }
 
 /** Long rows keep their pictures and notes. The index opens the same card as a name in the row. */
-function rowIndex(label: string, things: readonly Entry[], h: Hands): HTMLElement {
-  const choices = things
-    .map((e) => ({ ref: e.ref, name: e.name ?? h.describe(e.ref)?.name ?? e.ref }))
-    .toSorted((a, b) => a.name.localeCompare(b.name));
+function rowIndex(label: string, things: readonly { ref: Ref; name: string }[], h: Hands): HTMLElement {
+  const choices = things.toSorted((a, b) => a.name.localeCompare(b.name));
   const pick = el(
     "select",
     "k-select",
@@ -320,13 +320,18 @@ function rowIndex(label: string, things: readonly Entry[], h: Hands): HTMLElemen
 }
 
 function rowOf(label: string | undefined, things: readonly Entry[], look: Row["look"], h: Hands): HTMLElement {
-  const index = look === "lines" && label && things.length >= 8 ? rowIndex(label, things, h) : null;
+  const listed =
+    look === "lines" && label && things.length >= 8 ? things.map((e) => ({ ...e, ...entryFace(h, e.ref, e) })) : null;
   return el(
     "div",
     `k-info-row k-look-${look ?? "list"}`,
     {},
-    index ?? (label ? el(look === "lines" ? "div" : "span", "k-label", { text: label }) : null),
-    el("div", "k-info-things", {}, ...things.map((e) => entryOf(e, look, h))),
+    !label
+      ? null
+      : listed
+        ? rowIndex(label, listed, h)
+        : el(look === "lines" ? "div" : "span", "k-label", { text: label }),
+    el("div", "k-info-things", {}, ...(listed ?? things).map((e) => entryOf(e, look, h))),
     ...things.flatMap((e) =>
       look === "tiles" && e.locked
         ? [

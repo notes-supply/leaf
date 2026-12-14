@@ -684,6 +684,10 @@ export function facePrint(kind: string, id: string) {
   if (kind === "item" || kind === "recipe")
     return isItem(n) && (kind === "item" || RECIPE[n]) ? ({ card: "item", item: n } as const) : null;
   if (kind === "node") return isGoal(n) ? ({ card: kind, goal: n, gives: gives(n) } as const) : null;
+  if (kind === "plot") {
+    const plot = S.world.land.plots.find((p) => p.plot === n);
+    return plot ? ({ card: kind, name: plot.name } as const) : null;
+  }
   return printOf(`${kind}:${id}`);
 }
 
