@@ -4,7 +4,7 @@ import { LAND } from "@sequoia-leaf/factory";
 import { SIZE } from "@sequoia-leaf/world";
 
 import { pack } from "../art/ground.ts";
-import { countryRow, paintHedge, placeBushes, PLACED, squareBytes } from "./hedge.ts";
+import { countryRow, nearCleared, paintHedge, placeBushes, PLACED, squareBytes } from "./hedge.ts";
 
 /** Two sites with two tiles of open grass between them, open grass round both. */
 const sites = new Uint8Array(SIZE * SIZE);
@@ -73,4 +73,14 @@ test("painting adjacent parts preserves the order of the crowns and shadows acro
   expect(full.subarray((cut - 1) * w, (cut + 1) * w).some((p) => p !== 0xffafdebe)).toBe(true);
   expect(paint(0, cut)).toEqual(full.subarray(0, cut * w));
   expect(paint(cut, 128 - cut)).toEqual(full.subarray(cut * w));
+});
+
+test("cleared tiles win over a neighbouring fringe and the fringe never wraps at the land edge", () => {
+  const plot = new Uint8Array(15);
+  plot[4] = plot[8] = 1;
+  const land = { ...LAND, w: 5, h: 3, plot };
+  const near = nearCleared(land, (p) => p === 1);
+  expect([...near]).toEqual([0, 0, 1, 1, 2, 0, 0, 1, 2, 1, 0, 0, 1, 1, 1]);
+  expect(nearCleared(land, () => false)).toEqual(new Uint8Array(15));
+  expect(nearCleared(land, () => true)).toEqual(new Uint8Array(15).fill(2));
 });
