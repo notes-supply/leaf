@@ -132,6 +132,18 @@ const scenes: Record<string, Scene> = {
   boiler: machine("boiler", false),
   workshop: machine("workshop", false),
   gatherer: machine("gatherer", false),
+  sorter: {
+    page: "tour",
+    open: () => `
+      works.close();
+      works.pick(null);
+      const {x,y} = works.where("sorter")[0];
+      works.zoom(8);
+      works.zoom(-2);
+      works.look(x, y);
+    `,
+    visible: canvas,
+  },
   "next-study": {
     page: "tour",
     open: () => 'works.close(); works.open("tier");',
@@ -312,7 +324,7 @@ async function prepare(base: string, fixture: Scene["stage"] = "mid"): Promise<{
   const world = readWorld(await Bun.file(join(tree, "packages/world/data/world.json")).text());
   const gates = fixture === "free" || fixture === "holding";
   const yard =
-    name === "next-study"
+    name === "next-study" || name === "sorter"
       ? F.create({ tier: 5, seed: 3 })
       : fixture === "depot"
         ? depotYard()
@@ -323,6 +335,12 @@ async function prepare(base: string, fixture: Scene["stage"] = "mid"): Promise<{
             : gates
               ? F.create({ tier: 7, seed: 3 })
               : staged(fixture === "orders" ? "study" : fixture);
+  if (name === "sorter") {
+    const at = near(-3, -2);
+    must(yard, { do: "build", kind: "sorter", ...at, dir: 2 });
+    must(yard, { do: "sort", ...at, item: "glass" });
+    must(yard, { do: "side", ...at, right: true });
+  }
   if (name === "next-study") {
     must(yard, { do: "build", kind: "study", ...near(-4, -3), dir: 0 });
     learn(yard, F.goal("breaker"));
@@ -527,6 +545,14 @@ function steps(view: Scene, at: number, focus = ""): Step[] {
         ]
       : []),
     ...(view.stage === "input" ? feedSteps(i === 0) : []),
+    ...(name === "sorter" && i === 0
+      ? [
+          ["tapAt", "(() => {const {x,y}=works.where('sorter')[0];return works.page(x,y)})()"],
+          until(button("Rotate"), "Sorter card did not open"),
+          ["hoverAt", "({x:1,y:1})"],
+          ["wait", 450],
+        ]
+      : []),
     ...(name === "study-goods" && i === 0
       ? [
           ["tapAt", "(() => {const {x,y}=works.where('study')[0];return works.page(x,y)})()"],
