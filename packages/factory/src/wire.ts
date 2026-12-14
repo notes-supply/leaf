@@ -797,6 +797,7 @@ export const KIT: Kit = {
   sendHeld,
   sendMade,
   boxRun,
+  pieceOf,
   portTo,
   outsOf,
   sendsThing,
