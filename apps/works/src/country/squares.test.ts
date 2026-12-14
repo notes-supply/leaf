@@ -2,7 +2,8 @@ import { expect, test } from "bun:test";
 
 import { readWorld, STAND, type Stand } from "@sequoia-leaf/world";
 
-import { squaresOf } from "./squares.ts";
+import { folkAt, folkOf } from "./life.ts";
+import { hidesFolk, squaresOf } from "./squares.ts";
 
 const text = await Bun.file(new URL("../../../../packages/world/data/world.json", import.meta.url)).text();
 const world = readWorld(text);
@@ -37,5 +38,35 @@ test("what a square holds stands on it, off the tile grid, apart, and off the pa
     }
     // Not every stand on a whole tile: the market is set by art pixels.
     expect(sq.stands.some((s) => !Number.isInteger(s.x) || !Number.isInteger(s.y))).toBe(true);
+  }
+});
+
+test("townsfolk pass behind the whole redwood and come out in front of it", () => {
+  const tree = world.stands.find((s) => s.kind === "redwood") ?? expect.unreachable("the capital's redwood");
+  const hidden = hidesFolk([tree]);
+  const x = tree.x + tree.w / 2;
+  expect(hidden({ x, y: tree.y - 5 })).toBe(true);
+  expect(hidden({ x, y: tree.y - STAND.redwood.reach - 1 })).toBe(false);
+  expect(hidden({ x, y: tree.y + tree.h + 0.3 })).toBe(false);
+});
+
+test("in a full town every person resting has a visible seat to themselves", () => {
+  const squares = squaresOf(world);
+  for (const [i, f] of folkOf(world).entries()) {
+    const seats = squares[i]?.seats ?? [];
+    const used = new Set<string>();
+    for (let t = 0; t < 180; t += 10) {
+      const now = new Set<string>();
+      for (let k = 0; k < f.roles.length; k++) {
+        const p = folkAt(f, k, t);
+        if (!p?.sat) continue;
+        expect(f.hidden(p)).toBe(false);
+        const key = `${p.x},${p.y}`;
+        expect(now.has(key)).toBe(false);
+        now.add(key);
+        used.add(key);
+      }
+    }
+    expect(used).toEqual(new Set(seats.map((s) => `${s.x},${s.y}`)));
   }
 });
