@@ -218,7 +218,7 @@ export function rungBar(): () => void {
   const key = outlineKey();
   document.body.append(bar.nav, key);
   // The key coming at the Town rung, or folding, changes what a sheet at the foot stands over (`main.ts`, `--keyh`).
-  scope().observe(key, "size", () => rungHooks.changed());
+  scope().observe(key, "size", measureAgain);
   // A window made larger or smaller moves the card and the shelf: the bar is placed again then too.
   scope().on(window, "resize", () => {
     if (bar.nav !== null) keepClear(bar.nav);
