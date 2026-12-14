@@ -4,10 +4,12 @@
  */
 import { crateHolds } from "@sequoia-leaf/factory";
 import { BARK } from "@sequoia-leaf/kit/palette.ts";
+import { whole } from "@sequoia-leaf/kit/say.ts";
 import { sfx } from "@sequoia-leaf/kit/sound.ts";
 import { must } from "@sequoia-leaf/kit/util.ts";
 
 import { crateBlocks, smallCrate } from "../ui/crate.ts";
+import { itemRef } from "../ui/refs.ts";
 import type { KindPage } from "./kind.ts";
 
 export const crate: KindPage = {
@@ -22,8 +24,27 @@ export const crate: KindPage = {
   dot: "#a35d3b",
   dock: 11,
   holdsUp: crateHolds,
+  holdsOwn: true,
   empties: true,
   standing: {
+    said: (p) => (p.open ? "Lets items out." : "Keeps items in."),
+    rows: (p) => {
+      const { atOutlet } = p;
+      const held = new Map(p.holding);
+      if (atOutlet !== undefined) held.set(atOutlet, (held.get(atOutlet) ?? 0) + 1);
+      const total = p.count + (atOutlet === undefined ? 0 : 1);
+      return [
+        {
+          label: p.most === null ? "Holds" : `Holds ${whole(total)} of ${whole(p.most)}`,
+          things: [...held].map(([n, count]) => ({
+            ref: itemRef(n),
+            count: `×${whole(count)}`,
+            note: n === atOutlet ? "1 at the outlet" : "",
+          })),
+          empty: "Empty",
+        },
+      ];
+    },
     more: (_art, p, hands) => [
       {
         label: p.open ? "Shut it" : "Open it",
