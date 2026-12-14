@@ -74,7 +74,8 @@ const brick = item("brick");
 const print = (p: Partial<SorterPrint>): SorterPrint => ({
   set: plank,
   sorts: [plank, brick],
-  right: false,
+  straight: 0,
+  branch: 3,
   but: false,
   visiting: false,
   ...p,
@@ -89,8 +90,8 @@ function click(body: Element, control: Element | undefined): void {
 describe("a sorter's card", () => {
   test("offers what goes to its side: only its item, or everything except it, chosen as it is set", () => {
     const sent: boolean[] = [];
-    const [block] = sorterBlocks(print({ right: true }), (but) => sent.push(but) > 0);
-    expect(block?.title).toBe("What goes right");
+    const [block] = sorterBlocks(print({ branch: 1 }), (but) => sent.push(but) > 0);
+    expect(block?.title).toBe("What goes south");
     const body = block?.body;
     if (!(body instanceof Element)) throw new Error("no choice");
     const buttons = [...body.querySelectorAll("button")];
@@ -113,27 +114,54 @@ describe("a sorter's card", () => {
 
   test("says what goes where in each mode, one thing a sentence", () => {
     expect([sorterRows(print({})), sorterSaid(print({}))]).toEqual([
-      [{ label: "Sends left", things: [{ ref: itemRef(plank) }] }],
-      "Everything else goes ahead.",
+      [{ label: "Sends north", things: [{ ref: itemRef(plank) }] }],
+      "Everything else goes east.",
     ]);
-    expect([sorterRows(print({ but: true, right: true })), sorterSaid(print({ but: true, right: true }))]).toEqual([
-      [{ label: "Sends ahead", things: [{ ref: itemRef(plank) }] }],
-      "Everything else goes right.",
+    expect([sorterRows(print({ but: true, branch: 1 })), sorterSaid(print({ but: true, branch: 1 }))]).toEqual([
+      [{ label: "Sends east", things: [{ ref: itemRef(plank) }] }],
+      "Everything else goes south.",
     ]);
     // With no item it is a belt, whatever it is set to send.
     expect([sorterRows(print({ set: null, but: true })), sorterSaid(print({ set: null, but: true }))]).toEqual([
       [],
-      "With nothing set it is a belt.",
+      "With nothing set it carries everything east.",
     ]);
     // The item buttons' tips.
     expect(tips(print({}))).toEqual([
-      "With nothing set it is a belt.",
-      "It goes left. Everything else goes ahead.",
-      "It goes left. Everything else goes ahead.",
+      "With nothing set it carries everything east.",
+      "It goes north. Everything else goes east.",
+      "It goes north. Everything else goes east.",
     ]);
-    expect(tips(print({ but: true }))[1]).toBe("It goes ahead. Everything else goes left.");
-    for (const words of [...tips(print({ but: true, right: true })), sorterSaid(print({ but: true }))])
+    expect(tips(print({ but: true }))[1]).toBe("It goes east. Everything else goes north.");
+    for (const words of [...tips(print({ but: true, branch: 1 })), sorterSaid(print({ but: true }))])
       for (const sentence of String(words).split(". ")) expect(sentence).not.toMatch(/[;—–]| - /);
+  });
+
+  test("turning and flipping a pinned sorter keep both outlets in step with the actual route", () => {
+    const y = create({ seed: 5, tier: 4 });
+    const [x, z] = xy(-4, -3);
+    build(y, SORTER, x, z, 0, Infinity);
+    setSort(y, x, z, plank);
+    S.world = y;
+    const i = at(y, x, z);
+    const ref = tileRef(i);
+    const names = ["east", "south", "west", "north"];
+    for (const dir of [1, 2, 3, 0]) {
+      for (const act of [
+        { do: "turn", dir },
+        { do: "side", right: dir % 2 === 1 },
+      ]) {
+        const before = cardKey(ref);
+        const command = readCommand({ ...act, x, y: z, tick: y.tick });
+        if (!command) throw new Error("unreadable command");
+        expect(play(y, command)).not.toHaveProperty("refused");
+        expect(cardKey(ref)).not.toBe(before);
+        const p = printOf(ref);
+        if (p?.card !== "standing") throw new Error("no sorter card");
+        expect(sorterRows(p)[0]?.label).toContain(names[sorter.sends?.(y, i, plank) ?? -1] ?? "missing exit");
+        expect(sorterSaid(p)).toContain(names[sorter.sends?.(y, i, brick) ?? -1] ?? "missing exit");
+      }
+    }
   });
 
   test("is kept by what goes to its side, and the frame shows each thing leave by the way the rules send it", () => {
@@ -143,7 +171,7 @@ describe("a sorter's card", () => {
     S.world = y;
     const ref = tileRef(at(y, ...xy(-4, -3)));
     const only = cardKey(ref);
-    expect(printOf(ref)).toMatchObject({ set: plank, but: false, right: false });
+    expect(printOf(ref)).toMatchObject({ set: plank, but: false, straight: 0, branch: 3 });
     const i = at(y, ...xy(-4, -3));
     const ways = (): unknown => [plank, brick].map((n) => [sorter.sends?.(y, i, n), sorter.rides?.(y, i, 0, n)]);
     // Facing east: a plank leaves by its left, north (3); a brick ahead, east (0).

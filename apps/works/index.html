@@ -1630,6 +1630,12 @@
       .board-tier > .k-tabs {
         flex: 1;
       }
+      /* With a long list of goods the buttons can leave the direction and the choice
+         between them and the title with no height. Scroll the pinned card as one. */
+      .k-info.pinned > .k-info-mid:has(.sorter-mode) {
+        flex-shrink: 0;
+        overflow: visible;
+      }
       /*
        * A sorter's choice of what goes out of its side: side by side where both fit, else one over the
        * other, and on a narrow card a choice's words on two lines, each a whole line high.

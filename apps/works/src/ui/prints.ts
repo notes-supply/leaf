@@ -105,12 +105,13 @@ import { designRows, designsLit, factoryPrint } from "../designs/designs.ts";
 import { countedAt } from "../grown.ts";
 import { WORKS_KEYS } from "../keymap.ts";
 import { pageOf } from "../kinds/index.ts";
-import { layout, sendsAllBut, sendsRight } from "../layout.ts";
+import { layout, sendsAllBut, sortSide } from "../layout.ts";
 import { onRoadTo, stillAsked } from "../outposts/clearing-way.ts";
 import { clerkGoal, mayLineUp, mayQueue, placeOf, queueView } from "../queue.ts";
 import { isSeam, seamAt } from "../seams.ts";
 import { hasShares, sharesOpenedBy, sharesView } from "../shares/shares.ts";
 import { draws, S } from "../state.ts";
+import { dirAt } from "../tiles.ts";
 import { usable } from "../tools.ts";
 import { coins } from "../yard.ts";
 import type {
@@ -341,7 +342,8 @@ function standingPrint(i: number, k: Kind): StandingPrint {
     numbers: saysNumbers(w) ? numbersOf(w, i) : [],
     set,
     sorts: can ? ALL_ITEMS.filter((t) => can.has(t) || (w.depot[t] ?? 0) > 0 || set === t) : [],
-    right: sendsRight(w, i),
+    straight: dirAt(w, i),
+    branch: sortSide(w, i),
     but: sendsAllBut(w, i),
     size: sizePrint(w, i, k),
     studying,
