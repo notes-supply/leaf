@@ -109,7 +109,8 @@ export function flightArt(town: Town, kite: Kite, path: Flight) {
   function print(g: Ctx) {
     R(g, 0, 0, W, H, PAPER[2]);
     R(g, 3, 3, W - 6, H - 19, BARK[1]);
-    g.drawImage(sky, 4, 4, W - 8, H - 21);
+    // Crop the horizon at native size. Scaling down smudges the lights in Firefox.
+    g.drawImage(sky, 4, 18, W - 8, H - 21, 4, 4, W - 8, H - 21);
     g.drawImage(crescent, 12, 11);
     for (const [a, b] of path.lines) thread(g, point(a), point(b));
     for (const p of stars) star(g, point(p), 2, CREAM);
