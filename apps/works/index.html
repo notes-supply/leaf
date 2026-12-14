@@ -1705,6 +1705,7 @@
       }
       /* Top yards: a line for each yard, its place, its owner's face and name, and its Coins. */
       .board {
+        container: board / inline-size;
         display: flex;
         flex-direction: column;
         gap: var(--k-label-gap);
@@ -1714,7 +1715,7 @@
       }
       .board > .board-row {
         display: grid;
-        grid-template-columns: calc(var(--u) * 10) auto 1fr auto;
+        grid-template-columns: calc(var(--u) * 10) auto 1fr;
         align-items: center;
         gap: var(--k-row-gap);
         padding: var(--k-label-gap) var(--k-row-gap);
@@ -1728,16 +1729,26 @@
       }
       .board-row .who {
         min-width: 0;
-        display: flex;
-        flex-direction: column;
+        display: grid;
+        align-items: center;
+        grid-template-columns: minmax(0, 1fr) auto;
+        column-gap: var(--k-row-gap);
       }
-      .board-row .who > * {
-        overflow: hidden;
-        text-overflow: ellipsis;
-        white-space: nowrap;
+      .board-row .k-cur {
+        grid-column: 2;
+        grid-row: 1 / 3;
       }
       .board-row .k-thing-name {
         color: var(--k-cream);
+      }
+      /* On the narrowest boards the Coins share the tier's line, leaving the name a whole line. */
+      @container board (width < 17em) {
+        .board-row .k-thing-name {
+          grid-column: 1 / -1;
+        }
+        .board-row .k-cur {
+          grid-row: 2;
+        }
       }
 
       .recipe {

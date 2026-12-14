@@ -7,12 +7,13 @@
  */
 
 import { WORKS_STATS } from "@sequoia-leaf/factory/stats.ts";
-import { link } from "@sequoia-leaf/kit/card.ts";
+import { deck, link } from "@sequoia-leaf/kit/card.ts";
 import { amount, el } from "@sequoia-leaf/kit/dom.ts";
 import { member, where } from "@sequoia-leaf/kit/live.ts";
 import { ask, outside } from "@sequoia-leaf/kit/net.ts";
 import { type Board, known, people, readBoard, type Row } from "@sequoia-leaf/kit/person.ts";
 import { waitingLook } from "@sequoia-leaf/kit/play.ts";
+import { shortCoins } from "@sequoia-leaf/kit/say.ts";
 import { faceFor, facesCame } from "@sequoia-leaf/kit/skin.ts";
 import { RAID_STATS } from "@sequoia-leaf/raid/stats.ts";
 
@@ -53,8 +54,14 @@ function line(r: Row): HTMLElement {
     {},
     el("span", "place", { text: String(r.place) }),
     el("span", "k-thing-pic", {}, pic(face, 2)),
-    el("span", "who", {}, el("b", "k-thing-name member", { text: r.name }), el("span", "k-dim", { text: said })),
-    amount("coin", r.score),
+    el(
+      "span",
+      "who",
+      {},
+      el("b", "k-thing-name member", { text: r.name }),
+      el("span", "k-dim", { text: said }),
+      amount("coin", shortCoins(r.score)),
+    ),
   );
   known({ id: r.id, name: r.name, line: said, face });
   // The card goes beside the list, not over it.
@@ -99,6 +106,10 @@ export function board(_art: Art, body: HTMLElement, open: (tour: Tour) => void):
     },
   );
   return () => {
+    // A late face must not detach the row anchoring a member's open card.
+    // Let its Close stay under the finger until the board has focus again.
+    const card = deck.open;
+    if (card?.pinned && card.from instanceof HTMLElement && list.contains(card.from)) return;
     if (Date.now() - readAt >= EVERY_MS) void read();
     draw();
   };
