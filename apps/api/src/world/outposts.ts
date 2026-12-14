@@ -13,7 +13,7 @@ import { Effect } from "effect";
 import { Coins } from "../play/coins.ts";
 import { GAMES } from "../play/games.ts";
 import { Play, type Playing, Unheld } from "../play/service.ts";
-import { homesSent, outpostLandInWorker } from "../workers/relaying.ts";
+import { homesSent, outpostLandInWorker, type OutpostTime } from "../workers/relaying.ts";
 import { WorldClaims } from "./claims.ts";
 import { landsOf } from "./land.ts";
 import { type Sited, WorldRegions } from "./regions.ts";
@@ -106,7 +106,7 @@ export const outposts = Effect.gen(function* () {
   };
 
   /** The member's outpost on `site` taken at `price` Coins, the price their page showed. */
-  const take = (playing: Playing, site: number, price: number, now: number) =>
+  const take = (playing: Playing, site: number, price: number, now: number, measured?: (time: OutpostTime) => void) =>
     Effect.gen(function* () {
       const player: PlayerId = playing.playerId;
       const sited = regions.site(site);
@@ -131,10 +131,13 @@ export const outposts = Effect.gen(function* () {
             if (first !== null) return { refused: first.code, why: first.why };
             const landing = landOf(sited);
             if (landing === null) return { refused: "no_room", why: "The world is not open" };
-            const made = yield* outpostLandInWorker({
-              ...homesSent(regions.now()?.regions ?? [], [sited]),
-              ...landing,
-            });
+            const made = yield* outpostLandInWorker(
+              {
+                ...homesSent(regions.now()?.regions ?? [], [sited]),
+                ...landing,
+              },
+              measured,
+            );
             if ("refused" in made) return made;
             const land = F.landFromRecord(made.record.body, made.record.id);
             if (land === null) return yield* Effect.die(new Error("An outpost's land does not read back"));
