@@ -1663,9 +1663,9 @@ export async function visit(j: Journey): Promise<void> {
 export function journeyPictures(value: string | undefined, engine: string): string | undefined {
   if (!value || /^(0|no|off|false)$/i.test(value)) return;
   const custom = isAbsolute(value);
-  const base = custom ? value : join(process.env.XDG_CACHE_HOME || join(homedir(), ".cache"), "leaf-pictures");
+  const base = custom ? resolve(value) : join(process.env.XDG_CACHE_HOME || join(homedir(), ".cache"), "leaf-pictures");
   // Check the nearest existing parent before creating anything. Follow symlinks, including a link back into a worktree.
-  let dir = resolve(base);
+  let dir = base;
   while (!existsSync(dir)) dir = dirname(dir);
   dir = realpathSync(dir);
   for (;;) {
