@@ -157,7 +157,9 @@ const company = new Company<Drawn>(drawnOf, {
   },
   status: (s) => {
     heardLive(s);
-    if (s !== "open") chatLeft();
+    // Keep an open draft during a restart. Sending still needs a welcome.
+    const state = room?.state();
+    if (s !== "open" && !(state?.at === "down" && state.restarting)) chatLeft();
     if (s === "replaced" || s === "signedout") letGoOf(s);
     showLink();
   },
@@ -225,16 +227,16 @@ const ears: LiveEars = {
   wore: (id, wears) => items.wore?.(id, wears),
 };
 
-/** Sends a frame to the live room this page is in; false when it is in none. */
+/** Only a connected room can accept a press. */
 export function sendLive(m: ToServer): boolean {
-  if (!room || !inRoom()) return false;
+  if (room?.state().at !== "in") return false;
   room.send(m);
   return true;
 }
 
 function alone(): boolean {
   const s = room?.state();
-  return s?.at === "down" && s.ms > ALONE_AFTER;
+  return s?.at === "down" && !s.restarting && s.ms > ALONE_AFTER;
 }
 
 export function roomNow(): { id: string; name: string; rank: string | null }[] | null {
@@ -345,7 +347,10 @@ const dozes = (w: Where | undefined, now: number): boolean => w !== undefined &&
 
 function drawOthers(dt: number, at: LivePlace): void {
   drainSkinQueue();
-  if (alone()) company.goAll();
+  if (alone()) {
+    company.goAll();
+    chatLeft();
+  }
   if (room?.state().at === "down") showLink();
   for (const f of company.all()) {
     f.own.px = f.fig.x;

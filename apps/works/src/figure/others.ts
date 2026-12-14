@@ -12,6 +12,7 @@ import type { Ctx, Pt } from "@sequoia-leaf/kit/util.ts";
 import { activeYard } from "../outposts/active.ts";
 import { S, seenFrom } from "../state.ts";
 import { drawBody } from "./drawn.ts";
+import { type Neighbour, Neighbours, present } from "./neighbours.ts";
 import { writePlate } from "./plate.ts";
 import { SKINS } from "./skins.ts";
 import { type Put, you } from "./you.ts";
@@ -39,8 +40,7 @@ const STANDING = 8;
 /** The way each of a figure's four ways (down, left, right, up) points, in radians from east. */
 const WAY_HEAD = [Math.PI / 2, Math.PI, 0, -Math.PI / 2] as const;
 
-interface Fellow {
-  readonly member: LiveMember;
+interface Fellow extends Neighbour {
   x: number;
   y: number;
   /** The way it last went, in radians from east, while it goes; null standing. */
@@ -50,7 +50,6 @@ interface Fellow {
   up: boolean;
   alpha: number;
   seen: boolean;
-  leaving: boolean;
 }
 
 interface OwnerSent {
@@ -61,15 +60,13 @@ interface OwnerSent {
 
 const liveState: {
   room: LiveRoom | null;
-  me: number | null;
   owner: OwnerSent;
-  fellows: Map<number, Fellow>;
+  fellows: Neighbours<Fellow>;
   visible: RemoteFigure[];
 } = {
   room: null,
-  me: null,
   owner: { x: 0, y: 0, needSend: true },
-  fellows: new Map(),
+  fellows: new Neighbours(makeFellow),
   visible: [],
 };
 
@@ -81,13 +78,9 @@ activeYard.use(() => {
 const clampDir = (n: number): Dir => (n === 1 || n === 2 || n === 3 ? n : 0);
 const clampPose = (n: number): number => (Number.isInteger(n) && n >= 0 && n <= POSE_MAX ? n : POSE.stand);
 
-function addFellow(member: LiveMember): void {
-  const existing = liveState.fellows.get(member.id);
-  if (existing && existing.member.player === member.player) {
-    existing.leaving = false;
-    return;
-  }
-  const fellow: Fellow = {
+function makeFellow(member: LiveMember): Fellow {
+  return {
+    waiting: 0,
     member,
     x: 0,
     y: 0,
@@ -99,13 +92,11 @@ function addFellow(member: LiveMember): void {
     seen: false,
     leaving: false,
   };
-  liveState.fellows.set(member.id, fellow);
 }
 
 /** Attaches the yard's live room so motion can be broadcast and remote figures sampled. */
 export function attachLive(room: LiveRoom | null): void {
   liveState.room = room;
-  liveState.me = null;
   liveState.owner.needSend = true;
   liveState.fellows.clear();
   liveState.visible.length = 0;
@@ -117,37 +108,26 @@ export function detachLive(): void {
 }
 
 /** Handles the room's welcome roster, keeping skins for players still present. */
-export function onLiveWelcome(myId: number, roster: readonly LiveMember[]): void {
-  liveState.me = myId;
+export function onLiveWelcome(myId: number, roster: readonly LiveMember[], restarted = false): void {
   liveState.owner.needSend = true;
-  const present = new Set<number>();
-  for (const m of roster) {
-    if (m.id === myId) continue;
-    present.add(m.id);
-    addFellow(m);
-  }
-  for (const [id, f] of liveState.fellows) {
-    if (!present.has(id)) f.leaving = true;
-  }
+  liveState.fellows.welcome(myId, roster, restarted);
 }
 
 /** Handles a player joining the yard's live room. */
 export function onLiveJoined(member: LiveMember): void {
-  if (member.id === liveState.me) return;
-  addFellow(member);
+  liveState.fellows.meet(member);
 }
 
 /** Handles a player leaving the yard's live room. */
 export function onLiveLeft(id: number): void {
-  const f = liveState.fellows.get(id);
-  if (f) f.leaving = true;
+  liveState.fellows.left(id);
 }
 
 /** Handles a room connection status change. */
 export function onLiveStatus(status: LiveStatus): void {
   if (status === "replaced" || status === "signedout") {
     liveState.room = null;
-    for (const f of liveState.fellows.values()) f.leaving = true;
+    for (const f of liveState.fellows.people.values()) f.leaving = true;
   }
 }
 
@@ -171,10 +151,10 @@ function sendOwner(room: LiveRoom, dt: number): void {
 
 function stepFellows(room: LiveRoom | null, dt: number, dropped: boolean): void {
   liveState.visible.length = 0;
-  for (const [id, f] of liveState.fellows) {
+  for (const f of liveState.fellows.people.values()) {
     if (dropped) f.leaving = true;
-    if (!f.leaving && room) {
-      const m = room.sample(id);
+    if (present(f, dt) && room) {
+      const m = room.sample(f.member.id);
       if (m !== null) {
         f.x = m.x;
         f.y = m.y;
@@ -188,7 +168,7 @@ function stepFellows(room: LiveRoom | null, dt: number, dropped: boolean): void 
     if (f.leaving) {
       f.alpha = Math.max(0, f.alpha - dt * FADE_RATE);
       if (f.alpha <= 0) {
-        liveState.fellows.delete(id);
+        liveState.fellows.forget(f);
         continue;
       }
     } else if (f.seen) {
@@ -207,13 +187,15 @@ export function stepOthers(dt: number): void {
   const state = room?.state();
   const live = state?.at === "in";
   if (room && live) sendOwner(room, dt);
-  const dropped = state !== undefined && ((state.at === "down" && state.ms >= ALONE_AFTER) || state.at === "gone");
+  const dropped =
+    state !== undefined &&
+    ((state.at === "down" && !state.restarting && state.ms >= ALONE_AFTER) || state.at === "gone");
   stepFellows(room, dt, dropped);
 }
 
 /** Draws every visible remote player among the yard's standing sprites. */
 export function drawOthers(put: Put, cx: number, cy: number): void {
-  for (const f of liveState.fellows.values()) {
+  for (const f of liveState.fellows.people.values()) {
     const body = f.seen && f.alpha > 0 ? SKINS.of(f.member.player, f.member.name) : null;
     if (body === null) continue;
     drawBody(put, body, { x: seenFrom(f.x) - cx, foot: seenFrom(f.y) - cy, z: f.y }, f.way, f.pose, f.up, f.alpha);

@@ -1359,11 +1359,10 @@ export async function openWorldUi(w: World, alone: () => void): Promise<void> {
     };
   });
   // A journey through a writer change follows the yard's clock and its owner's last visible pose.
-  Reflect.set(globalThis, "worksVisit", () => ({
-    tick: S.home.tick,
-    reads: yardReads(),
-    owner: visibleOthers().find((f) => f.member.player === S.visiting?.id),
-  }));
+  Reflect.set(globalThis, "worksVisit", () => {
+    const owner = visibleOthers().find((f) => f.member.player === S.visiting?.id);
+    return { tick: S.home.tick, reads: yardReads(), owner: owner && { x: owner.x, alpha: owner.alpha } };
+  });
   Reflect.set(globalThis, "worksPieces", (name: string): { x: number; y: number }[] => {
     const y = S.world;
     const found: { x: number; y: number }[] = [];

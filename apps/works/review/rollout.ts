@@ -167,8 +167,6 @@ export async function crossTogether(j: Journey, view: "town" | "visit"): Promise
       } finally {
         await j.input("keyUp", "a");
       }
-    }
-    if (town) {
       await j.until("several retries", `win.performance.now()-${s}.down > 5450`, 8000);
       await shot("during");
     }
@@ -202,7 +200,7 @@ export async function crossTogether(j: Journey, view: "town" | "visit"): Promise
       `(({frames,gap,notice,missing,lost,back,down,paused}) => ({frames,gap,notice,missing,lost,paused,swap:back-down}))(Object.assign(${s},{stop:true}))`,
     );
     console.log("Writer swap", view, JSON.stringify(result));
-    if (await j.read(`${s}.missing || ${s}.notice || ${s}.lost`))
+    if (await j.read(`!${s}.frames || ${s}.missing || ${s}.notice || ${s}.lost`))
       j.fail("A neighbour disappeared, a connection warning showed or a press was lost");
   } finally {
     ws.close();

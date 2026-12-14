@@ -12,12 +12,12 @@
  */
 import { PIXEL_UNITS } from "@sequoia-leaf/core";
 import type { CountryEars, CountryLive, Mode } from "@sequoia-leaf/kit/country.ts";
-import type { LiveMember } from "@sequoia-leaf/kit/realtime.ts";
 import { type Dir, POSE } from "@sequoia-leaf/kit/skin.ts";
 
 import type { Light } from "../lamplight.ts";
 import { fromCountry } from "../origin.ts";
 import { drawBody, drawTrap, trapLights } from "./drawn.ts";
+import { type Neighbour, Neighbours, present } from "./neighbours.ts";
 import { SKINS } from "./skins.ts";
 import { angleOf, type Face, faceFrom } from "./trap-face.ts";
 import type { Put } from "./you.ts";
@@ -33,8 +33,7 @@ const FLAG_HOP = 2;
 const MARGIN = 40;
 
 /** Somebody heard, as the page draws them. */
-interface Person {
-  readonly member: LiveMember;
+interface Person extends Neighbour {
   x: number;
   y: number;
   /** The way they face: of four on foot, of eight in a trap (`Face`). */
@@ -44,7 +43,6 @@ interface Person {
   up: boolean;
   alpha: number;
   seen: boolean;
-  leaving: boolean;
   /** How far from you, in pixels. */
   far: number;
 }
@@ -71,8 +69,21 @@ const inView = (v: View, x: number, y: number): boolean =>
   x >= v.x - MARGIN && x < v.x + v.w + MARGIN && y >= v.y - MARGIN && y < v.y + v.h + MARGIN * 2;
 
 export class Crowd {
-  readonly #people = new Map<number, Person>();
-  #me: number | null = null;
+  readonly #neighbours = new Neighbours<Person>((member) => ({
+    member,
+    x: 0,
+    y: 0,
+    way: 0,
+    pose: POSE.stand,
+    mode: "foot",
+    up: false,
+    alpha: 0,
+    seen: false,
+    leaving: false,
+    waiting: 0,
+    far: Number.POSITIVE_INFINITY,
+  }));
+  readonly #people = this.#neighbours.people;
   /** The room, once the page has joined it. */
   room: CountryLive | null = null;
   /** How many were drawn in the last frame, and how many plates written. */
@@ -81,47 +92,17 @@ export class Crowd {
 
   /** What the room tells the page, for `joinCountry`. */
   readonly ears: CountryEars = {
-    welcome: (you, roster) => {
-      this.#me = you;
-      const here = new Set(roster.map((m) => m.id));
-      for (const [id, p] of this.#people) if (!here.has(id)) p.leaving = true;
-      this.#meet(roster);
+    welcome: (you, roster, restarted) => this.#neighbours.welcome(you, roster, restarted),
+    met: (people) => {
+      for (const m of people) this.#neighbours.meet(m);
     },
-    met: (people) => this.#meet(people),
     parted: (ids) => {
-      for (const id of ids) {
-        const p = this.#people.get(id);
-        if (p) p.leaving = true;
-      }
+      for (const id of ids) this.#neighbours.left(id);
     },
     status: (s) => {
       if (s === "replaced" || s === "signedout") for (const p of this.#people.values()) p.leaving = true;
     },
   };
-
-  #meet(people: readonly LiveMember[]): void {
-    for (const member of people) {
-      if (member.id === this.#me) continue;
-      const had = this.#people.get(member.id);
-      if (had !== undefined && had.member.player === member.player) {
-        had.leaving = false;
-        continue;
-      }
-      this.#people.set(member.id, {
-        member,
-        x: 0,
-        y: 0,
-        way: 0,
-        pose: POSE.stand,
-        mode: "foot",
-        up: false,
-        alpha: 0,
-        seen: false,
-        leaving: false,
-        far: Number.POSITIVE_INFINITY,
-      });
-    }
-  }
 
   /** Everybody seen now: their name, how they go, where (the page's pixels), the way they face (radians from east) and how much of them shows. */
   seen(): {
@@ -155,8 +136,8 @@ export class Crowd {
   step(dt: number, me: { readonly x: number; readonly y: number }): void {
     SKINS.frame();
     const room = this.room;
-    for (const [id, p] of this.#people) {
-      const m = p.leaving || room === null ? null : room.sample(id);
+    for (const p of this.#people.values()) {
+      const m = present(p, dt) && room ? room.sample(p.member.id) : null;
       if (m !== null) {
         const at = fromCountry(m.x / PIXEL_UNITS, m.y / PIXEL_UNITS);
         [p.x, p.y, p.way, p.pose, p.mode] = [
@@ -171,7 +152,7 @@ export class Crowd {
       }
       p.alpha = Math.max(0, Math.min(1, p.alpha + (p.leaving ? -dt : p.seen ? dt : 0) / FADE));
       if (p.leaving && p.alpha <= 0) {
-        this.#people.delete(id);
+        this.#neighbours.forget(p);
         continue;
       }
       p.far = Math.hypot(p.x - me.x, p.y - me.y);

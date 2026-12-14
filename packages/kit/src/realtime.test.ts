@@ -358,6 +358,9 @@ describe("where the connection is", () => {
     expect(roomState(down({ away: true, downSince: 100 }), 9000)).toEqual({ at: "away" });
     expect(roomState(on("connecting"), 9000)).toEqual({ at: "joining" });
     expect(roomState(on("open"), 9000)).toEqual({ at: "joining" });
+    const replacing = stepConn(on("open", { restart: true, downSince: 6000 }), drop("a", 1006, 11000));
+    expect(roomState(replacing, 15000)).toEqual({ at: "down", ms: 9000, restarting: true });
+    expect(roomState(replacing, 21000)).toEqual({ at: "down", ms: 15000 });
     expect(roomState(down({ downSince: 6000 }), 9000)).toEqual({ at: "down", ms: 3000 });
     expect(roomState(on("open", { downSince: 6000 }), 9000)).toEqual({ at: "down", ms: 3000 });
     expect(roomState({ at: "gone", why: "replaced" }, 9000)).toEqual({ at: "gone", why: "replaced" });

@@ -19,7 +19,7 @@ import { type FakeSocket, HELLO, liveSockets, type Reply, standin, TESTER } from
 
 import { ctx, fakeLeaf, kindAt, net, until, useFakeLeaf } from "../test/fake-leaf.ts";
 import { S } from "./state.ts";
-import { differences, doNow, openYard, runYard, visitFollowing, yardReads } from "./yard.ts";
+import { catchingUp, differences, doNow, openYard, runYard, visitFollowing, watchingYard, yardReads } from "./yard.ts";
 
 useFakeLeaf();
 
@@ -45,12 +45,21 @@ async function visit(yard: Yard = staged("mid")) {
   yard.at = ctx().now;
   let rev = 1;
   const leafAt = () => ({ ...ctx(), now: ctx().now + fake.leaf.ms });
-  const visited = (): Reply => {
+  let next: Promise<void> | null = null;
+  const delayRead = () => {
+    const { promise, resolve } = Promise.withResolvers<void>();
+    next = promise;
+    return resolve;
+  };
+  const visited = (): Reply | Promise<Reply> => {
     fake.leaf.reads.push("visit");
     const at = leafAt();
     WORKS.tend?.(fake.leaf.yard, at, () => true);
     WORKS.advance(fake.leaf.yard, at);
-    return { status: 200, body: { rev, now: "x", state: WORKS.visit?.(fake.leaf.yard, at) } };
+    const reply = { status: 200, body: { rev, now: "x", state: WORKS.visit?.(fake.leaf.yard, at) } };
+    const held = next;
+    next = null;
+    return held ? held.then(() => reply) : reply;
   };
   net.world = standin({
     "GET /v1/game/hello": HELLO,
@@ -103,7 +112,7 @@ async function visit(yard: Yard = staged("mid")) {
     if (tell) say();
     return say;
   };
-  return { fake, room, at, owner, clock, reads: () => fake.leaf.reads.length };
+  return { fake, room, at, owner, clock, delayRead, reads: () => fake.leaf.reads.length };
 }
 
 /** How far each reading of the page's clock moves it on, in milliseconds: above 0, a frame runs a tick or two. */
@@ -231,6 +240,49 @@ describe("a visit, run on a slice of each frame", () => {
     likeLeafs(v.fake.leaf.yard);
     expect(visitFollowing()).toMatchObject({ batches: 9, late: 0, unlike: 0, waiting: 0 });
     expect(v.reads()).toBe(2);
+  });
+});
+
+describe("a visit across a writer change", () => {
+  test("the yard runs under a late read, including a missed build and the next batch exactly once", async () => {
+    const v = await visit();
+    const opened = S.world.tick;
+    await v.at(1000);
+    const spot = pylonSpot();
+    v.owner([{ do: "build", kind: "pylon", dir: 0, ...spot }], undefined, false);
+    const answer = v.delayRead();
+    watchingYard();
+    await v.at(2000);
+    expect(v.reads()).toBe(3);
+    await v.at(2200);
+    v.owner([{ do: "collect" }]);
+    await v.at(3700);
+    expect(catchingUp()).toBe(false);
+    expect(S.world.tick).toBe(opened + 32);
+    expect(kindAt(spot)).toBeUndefined();
+    answer();
+    await v.at(3900);
+    expect(kindAt(spot)).toBe("pylon");
+    expect(S.world.tick).toBe(opened + 34);
+    expect(visitFollowing()).toMatchObject({ batches: 1, late: 0, unlike: 0, waiting: 0 });
+    likeLeafs(v.fake.leaf.yard);
+    expect([yardReads(), v.reads()]).toEqual([3, 3]);
+  });
+
+  test("a read started before the welcome cannot stand in for the new writer's answer", async () => {
+    const v = await visit();
+    const old = v.delayRead();
+    watchingYard();
+    await v.at(1000);
+    const spot = pylonSpot();
+    v.owner([{ do: "build", kind: "pylon", ...spot, dir: 0 }], undefined, false);
+    watchingYard();
+    await v.at(1200);
+    expect(kindAt(spot)).toBe("pylon");
+    old();
+    await v.at(1900);
+    expect([kindAt(spot), yardReads(), v.reads()]).toEqual(["pylon", 3, 4]);
+    likeLeafs(v.fake.leaf.yard);
   });
 });
 

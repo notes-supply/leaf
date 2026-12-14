@@ -263,11 +263,12 @@ const rejoining: { askAt: number; late: boolean; warned: boolean; landing?: Prom
   warned: false,
 };
 
-/** A welcome alone says nothing changed. Keep the owner playing while checking the yard.
- * A command can overtake this read, so try again until a full answer arrives. */
+/** A welcome alone says nothing changed. Keep the owner playing and a visitor looking
+ * around while checking the yard. A command can overtake this read, so try again until a
+ * full answer arrives. */
 export function watchingYard(): void {
   leafOf(link)?.retry();
-  if (link.is === "inStep" && !follow) rejoining.askAt = -Infinity;
+  if (link.is === "inStep") rejoining.askAt = -Infinity;
   else giveWay();
 }
 /** After opening, compare incoming land to the active yard before replacing the rules' copy. */
@@ -311,7 +312,7 @@ const tickAt = (now: number): number => Math.max(shown, base.clock + Math.floor(
  * Resetting to an older sample would freeze the belts for the length of the request. */
 function hearClock(clock: number): void {
   const at = performance.now();
-  if (rejoining.askAt !== Infinity && !follow && link.is === "inStep") {
+  if (rejoining.askAt !== Infinity && link.is === "inStep") {
     const ahead = tickAt(at) - clock;
     if (ahead >= 0 && ahead <= LEAD) return;
   }
@@ -398,8 +399,8 @@ export async function openYard(
  */
 function listen(of: string): void {
   const joined = joinVisit("works", of, {
-    welcome: (youId, _room, roster) => {
-      onLiveWelcome(youId, roster);
+    welcome: (youId, _room, roster, restarted) => {
+      onLiveWelcome(youId, roster, restarted);
       enter({ do: "welcome" });
       watchingYard();
     },
@@ -505,8 +506,10 @@ function take(): boolean {
   hearClock(view.clock - hold);
   rejoining.askAt = Infinity;
   rejoining.late = false;
-  // What has been shown was shown with its news: it is not told again.
-  stepTo(yard, shown);
+  // A visitor may have heard another batch since the writer stamped this read.
+  // Leave its tick for followTo; stepping past it would force a second correction.
+  const next = follow?.told.find((batch) => batch.rev > rev);
+  stepTo(yard, next ? Math.min(shown, next.acts[0]?.tick ?? next.after.tick) : shown);
   drain(yard);
   shown = Math.max(shown, yard.tick);
   target.tick = shown;
@@ -715,7 +718,9 @@ export const collect = (): Did => doNow({ do: "collect" });
  */
 function forward(w: Yard, tick: number, until: number): boolean | null {
   target.tick = tick;
-  const followed = follow ? followTo(follow, w, tick, until, commanded) : true;
+  // The new room may have missed commands during the gap. Keep the last confirmed
+  // yard running, but join the two streams by revision before applying new batches.
+  const followed = follow && rejoining.askAt === Infinity ? followTo(follow, w, tick, until, commanded) : true;
   if (followed === false) giveWay();
   return followed === false ? null : followed === true && runOn(w, tick, until);
 }

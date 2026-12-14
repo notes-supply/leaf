@@ -38,7 +38,7 @@ export interface Play<View, Command extends object, Note, Short = never> {
   send(command: Command, predict?: (copy: View) => View, coins?: number, id?: string): Promise<Answer<Note>>;
   id(): string;
   waiting(): boolean;
-  /** A fresh live connection can wake a failed batch. Never repeat an in-flight request. */
+  /** A fresh live connection wakes a failed batch and invalidates reads from before the welcome. Never repeat an in-flight command. */
   retry(): void;
   owns(id: string): boolean;
   onState(fn: (state: View, differs: boolean) => void): () => void;
@@ -498,7 +498,7 @@ export async function openPlay<View, Command extends object, Note, Short = never
       });
     },
     waiting: () => line.at === "sending" || line.at === "waiting",
-    retry: () => move({ do: "again" }),
+    retry: () => move({ do: line.at === "reading" ? "dropped" : "again" }),
     owns: names.owns,
     onState(fn) {
       hearers.add(fn);
