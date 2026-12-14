@@ -59,18 +59,89 @@ describe("a verified landing", () => {
 
   test("urgent notes go alone in full and leave the quiet clock alone", async () => {
     const urgent = { ...entry("gift", 8), note: { ...note("gift"), post: "now" as const } };
-    const { due, wake } = plan([entry("mill", 0), urgent], 8 * minute);
+    const { deliveries, wake } = await prepare([entry("mill", 0), urgent], 8 * minute, () => {
+      throw new Error("never call the writer");
+    });
     expect(wake).toBe(20 * minute);
-    const [post] = await Promise.all(
-      due.map((g) =>
-        prepare(g, () => {
-          throw new Error("never call the writer");
-        }),
-      ),
-    );
+    const post = deliveries[0]?.packet;
     if (!post) throw new Error("No urgent post");
     expect(post.message).toEqual(messageOf(urgent.note));
     expect(postOf(post, new Map([["gift", urgent.note]])).notes).toEqual([urgent.note]);
+  });
+});
+
+describe("fixes waiting for a headline", () => {
+  const fixes = [entry("tap", 0), entry("button", 1)];
+  const held = [{ ...entry("tap", 0), held: true }, entry("button", 1)];
+  const minor = async () => ({ items: [] });
+
+  test("nothing to send yet, then one closing count and one packet with every receipt", async () => {
+    const quiet = await prepare(fixes, 21 * minute, minor);
+    expect(quiet.deliveries).toEqual([]);
+    expect(quiet.defer.map((n) => n.id)).toEqual(["tap", "button"]);
+    expect(quiet.wake).toBe(day);
+    // Stopped after saving only one of the two decisions.
+    const queued = [...held, entry("mill", 45), entry("box", 46)];
+    const calls: string[][] = [];
+    const publish = await prepare(queued, 66 * minute, async (notes) => {
+      calls.push(notes.map((n) => n.id));
+      return good;
+    });
+    expect(calls).toEqual([["mill", "box"]]);
+    expect(publish.deliveries).toHaveLength(1);
+    expect(publish.deliveries[0]?.packet.ids).toEqual(["mill", "box", "tap", "button"]);
+    expect(publish.deliveries[0]?.copy?.text).toContain("and 3 smaller fixes in the [News tab]");
+    expect(publish.defer).toEqual([]);
+    expect(publish.wake).toBeNull();
+  });
+
+  test("a single fix can wait until the next real headline", async () => {
+    const fixesOnly = await prepare([entry("slip", 0)], 20 * minute, minor);
+    expect(fixesOnly.deliveries).toEqual([]);
+    expect(fixesOnly.wake).toBe(day);
+    const later = await prepare(
+      [{ ...entry("slip", 0), held: true }, entry("mill", 60)],
+      80 * minute,
+      async () => good,
+    );
+    expect(later.deliveries[0]?.packet.ids).toEqual(["mill", "slip"]);
+    expect(later.deliveries[0]?.copy?.text).toContain("and 1 smaller fix in the [News tab]");
+  });
+
+  test("immediate news goes alone and multiple quiet groups get just one line at midnight UTC", async () => {
+    const gift = { ...entry("gift", 32), note: { ...note("gift"), post: "now" as const } };
+    const queued = [...held, gift, entry("slide", 60), entry("flick", 61)];
+    const before = await prepare(queued, day - 1, minor);
+    expect(before.deliveries.map((d) => d.packet.ids)).toEqual([["gift"]]);
+    expect(before.wake).toBe(day);
+    const at = await prepare(queued, day, minor);
+    expect(at.deliveries.map((d) => d.packet.ids)).toEqual([["gift"], ["tap", "button", "slide", "flick"]]);
+    expect(at.deliveries[1]?.at).toBe(day);
+    expect(at.deliveries[1]?.packet.message).toMatchObject({
+      content: expect.stringMatching(/^4 smaller fixes in the \[News tab\][^\n]+$/),
+    });
+    expect(at.wake).toBeNull();
+  });
+
+  test("the last landing of a day can carry fixes, but a late wake cannot pass them into tomorrow", async () => {
+    const last = await prepare([...held, entry("mill", 1439)], day, async () => good);
+    expect(last.deliveries.map((d) => [d.at, d.packet.ids])).toEqual([[day, ["mill", "tap", "button"]]]);
+    const late = await prepare([...held, entry("mill", 1440)], day + 21 * minute, async () => good);
+    expect(late.deliveries.map((d) => [d.at, d.packet.ids])).toEqual([
+      [day, ["tap", "button"]],
+      [day + 20 * minute, ["mill"]],
+    ]);
+  });
+
+  test("the fallback carries the original count and a different channel backlog stays separate", async () => {
+    const crashed = async () => {
+      throw new Error("offline");
+    };
+    const next = await prepare([...held, entry("mill", 30)], 50 * minute, crashed);
+    expect(next.deliveries[0]?.copy?.text).toContain("and 2 smaller fixes");
+    const solo = await prepare([...held, entry("mill", 30, ["west"])], 50 * minute, async () => good);
+    expect(solo.deliveries[0]?.packet.ids).toEqual(["mill"]);
+    expect(solo.wake).toBe(day);
   });
 });
 
@@ -136,7 +207,7 @@ describe("Discord copy", () => {
       expect(copy.match(/^\*\*/gm)).toHaveLength(1);
       expect(copy).toContain("and 1 smaller fix to cards on phones in the [News tab]");
     }
-    expect(fallback([layout])).toContain("**");
+    expect(fallback([layout])).not.toContain("**");
   });
 
   test("one folded count combines different topics and preserves a new phone feature", async () => {
@@ -209,16 +280,12 @@ describe("independent webhook receipts", () => {
     };
   };
   test("both channels get identical copy, a refusal retries only the missing channel", async () => {
-    const { due } = plan([entry("mill", 0), entry("hut", 1)], 21 * minute);
     let writes = 0;
-    const [packet] = await Promise.all(
-      due.map((g) =>
-        prepare(g, async () => {
-          writes++;
-          return good;
-        }),
-      ),
-    );
+    const { deliveries } = await prepare([entry("mill", 0), entry("hut", 1)], 21 * minute, async () => {
+      writes++;
+      return good;
+    });
+    const packet = deliveries[0]?.packet;
     if (!packet) throw new Error("No saved post");
     expect(writes).toBe(1);
     expect(packet.channels).toEqual(pair);

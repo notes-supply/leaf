@@ -29,7 +29,7 @@ permissions: {}
 jobs:
   post:
     if: >-
-      github.ref == 'refs/heads/main' && (
+      vars.LEAF_LANDING_NEWS == 'true' && github.ref == 'refs/heads/main' && (
         (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success') ||
         github.event_name == 'schedule' ||
         (github.event_name == 'workflow_dispatch' && inputs.resume && inputs.replay == '')
@@ -89,22 +89,25 @@ jobs:
         run: bun apps/town/review/news.ts send
 
   wait:
-    if: always() && needs.post.outputs.wake != '' && github.ref == 'refs/heads/main'
+    if: always() && vars.LEAF_LANDING_NEWS == 'true' && needs.post.outputs.wake != '' && github.ref == 'refs/heads/main'
     needs: post
     concurrency:
       group: news-wait
       cancel-in-progress: true
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 255
     permissions:
       actions: write
     steps:
-      - name: Wake at the earlier of 20 minutes quiet or 90 minutes since the first note
+      - name: Wake for the next group or midnight UTC
         env:
           WAKE: ${{ needs.post.outputs.wake }}
           GH_TOKEN: ${{ github.token }}
         run: |
           seconds=$(( (WAKE+999)/1000 - $(date +%s) ))
+          # A day with only small fixes can outlast an Actions runner. Renew
+          # the wait in the next run without relying on a scheduled event.
+          if (( seconds > 14400 )); then seconds=14400; fi
           if (( seconds > 0 )); then sleep "$seconds"; fi
           gh workflow run news.yml -R "$GITHUB_REPOSITORY" --ref main -f resume=true
 

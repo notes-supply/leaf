@@ -5,7 +5,7 @@ import { join } from "node:path";
 
 import { type Note, NOTES, patiently } from "../src/notes.ts";
 import { addedBy } from "./added.ts";
-import { eligible, type Entry, type Packet, plan, postOf, prepare, publish, type Receipt } from "./news-queue.ts";
+import { eligible, type Entry, type Packet, postOf, prepare, publish, type Receipt } from "./news-queue.ts";
 
 function env(name: string): string {
   const v = process.env[name];
@@ -165,7 +165,12 @@ async function compose() {
     const seen = marks.get(key);
     // oxlint-disable-next-line no-await-in-loop -- Record the first verified landing before waiting.
     if (!seen) await mark(note.id, key, live);
-    waiting.push({ note, channels: missing, live: seen ? Date.parse(seen.createdAt) : now });
+    waiting.push({
+      note,
+      channels: missing,
+      live: seen ? Date.parse(seen.createdAt) : now,
+      held: marks.has("news/held/" + note.id),
+    });
   }
   const packets: Packet[] = [];
   const claimed = new Set<string>();
@@ -186,14 +191,15 @@ async function compose() {
       for (const id of packet.ids) claimed.add(id);
     }
   }
-  const { due, wake } = plan(
+  const { deliveries, defer, wake } = await prepare(
     waiting.filter((e) => !claimed.has(e.note.id)),
     now,
   );
-  for (const group of due) {
-    // oxlint-disable-next-line no-await-in-loop -- One composition for every channel.
-    packets.push(await prepare(group));
+  for (const note of defer) {
+    // oxlint-disable-next-line no-await-in-loop -- Save the decision separately from a webhook receipt.
+    await mark(note.id, "news/held/" + note.id, "Count with the next headline or at midnight UTC");
   }
+  for (const delivery of deliveries) packets.push(delivery.packet);
   if (wake !== null) output("wake", wake);
   if (packets.length) {
     writeFileSync(file, JSON.stringify(packets));

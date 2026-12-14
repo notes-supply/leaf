@@ -2,8 +2,9 @@
 // timestamp we have for a landing. Read each note from the revision it landed in.
 import { writeFileSync } from "node:fs";
 
-import { messageOf, type Note, noteAt } from "../src/notes.ts";
-import { batches, bulletin, discord, fallback, type Landing } from "./bulletin.ts";
+import { type Note, noteAt } from "../src/notes.ts";
+import { discord, fallback, type Landing } from "./bulletin.ts";
+import { prepare } from "./news-queue.ts";
 
 function git(...args: string[]) {
   const result = Bun.spawnSync(["git", ...args]);
@@ -69,32 +70,43 @@ for (const sha of history) {
   if (!jobs.some((j) => j.steps.some((s) => s.name === "Tell the cluster" && s.conclusion === "success"))) continue;
   for (const note of waiting.splice(0)) landed.push({ note, live: Math.max(noteAt(note), Date.parse(run.updated_at)) });
 }
-const { due } = batches(landed, Infinity);
-console.log(history.length, "commits,", landed.length, "notes,", waiting.length, "still held,", due.length, "posts");
-const posts = [];
-for (let i = 0; i < due.length; i += 3) {
-  posts.push(
-    // oxlint-disable-next-line no-await-in-loop -- Three concurrent requests at most.
-    ...(await Promise.all(
-      due.slice(i, i + 3).map(async ({ at, notes }) => {
-        const first = notes[0];
-        const time = new Date(at).toISOString();
-        if (first?.post === "now") return { time, immediate: messageOf(first) };
-        const { text, model, failures, folded } = await bulletin(notes);
-        return {
-          time,
-          notes: notes.map((n) => n.id),
-          model,
-          failures,
-          folded,
-          characters: discord(text).content.length,
-          text,
-          fallback: discord(fallback(notes)).content,
-        };
-      }),
-    )),
-  );
-}
+const { deliveries } = await prepare(
+  landed.map(({ note, live }) => ({ note, live, channels: ["preview"] })),
+  Infinity,
+);
+console.log(
+  history.length,
+  "commits,",
+  landed.length,
+  "notes,",
+  waiting.length,
+  "still held,",
+  deliveries.length,
+  "posts",
+);
+const sources = new Map(landed.map(({ note }) => [note.id, note]));
+const posts = deliveries.map(({ at, packet, carried, copy }) => {
+  const time = new Date(at).toISOString();
+  if (!("content" in packet.message)) return { time, immediate: packet.message };
+  const text = packet.message.content;
+  const ids = carried.map((n) => n.id);
+  const fresh = packet.ids
+    .filter((id) => !ids.includes(id))
+    .map((id) => sources.get(id))
+    .filter((n) => n !== undefined);
+  return {
+    time,
+    notes: packet.ids,
+    carried: ids,
+    midnight: !copy,
+    model: copy?.model ?? false,
+    failures: copy?.failures ?? [],
+    folded: copy?.folded ?? carried.length,
+    characters: text.length,
+    text,
+    fallback: discord(fallback(fresh, carried)).content,
+  };
+});
 const report = {
   day,
   through,

@@ -1,5 +1,5 @@
 import { KEPT_FOR, messageOf, type Note, noteAt, type Post } from "../src/notes.ts";
-import { batches, bulletin, discord, type Landing, LIMIT, type Writer } from "./bulletin.ts";
+import { batches, bulletin, closing, discord, type Landing, LIMIT, nextMidnight, type Writer } from "./bulletin.ts";
 
 // Import the previous poster's one week of outstanding work just once.
 // Afterwards a missed delivery cannot age out of the queue.
@@ -9,6 +9,7 @@ export function eligible(notes: readonly Note[], switched: number, now: number, 
 }
 
 export interface Entry extends Landing {
+  readonly held?: boolean;
   readonly channels: readonly string[];
 }
 export interface Packet {
@@ -34,11 +35,67 @@ export function plan(entries: readonly Entry[], now: number) {
   return { due: due.toSorted((a, b) => a.at - b.at), wake };
 }
 
-export async function prepare(group: ReturnType<typeof plan>["due"][number], writer?: Writer): Promise<Packet> {
-  const { notes, channels } = group;
-  const first = notes[0];
-  const message = first?.post === "now" ? messageOf(first) : discord((await bulletin(notes, writer)).text);
-  return { ids: notes.map((n) => n.id), channels, message };
+interface Delivery {
+  readonly at: number;
+  readonly packet: Packet;
+  readonly carried: readonly Note[];
+  readonly copy?: Awaited<ReturnType<typeof bulletin>>;
+}
+interface Waiting {
+  readonly until: number;
+  readonly channels: readonly string[];
+  readonly notes: Note[];
+}
+
+// The replay and the live job take the same path. Preserve the original
+// batch boundaries on resume, without asking the writer about held fixes.
+export async function prepare(entries: readonly Entry[], now: number, writer?: Writer) {
+  const planned = plan(entries, now);
+  const held = new Set(entries.filter((e) => e.held).map((e) => e.note.id));
+  const pending = new Map<string, Waiting>();
+  const deliveries: Delivery[] = [];
+  let wake = planned.wake;
+  function midnight(key: string, group: Waiting) {
+    const { until, channels, notes } = group;
+    const packet = { channels, ids: notes.map((n) => n.id), message: discord(closing(notes, false)) };
+    deliveries.push({ at: until, packet, carried: notes });
+    pending.delete(key);
+  }
+
+  for (const { at, channels, notes } of planned.due) {
+    const first = notes[0];
+    if (!first) continue;
+    if (first.post === "now") {
+      deliveries.push({ at, packet: { ids: [first.id], channels, message: messageOf(first) }, carried: [] });
+      continue;
+    }
+    const key = channels.join(",");
+    // An ordinary batch due exactly at midnight closes the preceding day.
+    const until = nextMidnight(at - 1);
+    const previous = pending.get(key);
+    if (previous && previous.until < until) midnight(key, previous);
+    const carried = pending.get(key)?.notes ?? [];
+    // One durable mark suffices if a run stopped mid-way through saving the
+    // decision for this whole batch. No note has been marked delivered yet.
+    // oxlint-disable-next-line no-await-in-loop -- Later drafts inherit the earlier count.
+    const copy = notes.some((n) => held.has(n.id)) ? null : await bulletin(notes, writer, carried);
+    if (!copy || copy.folded === notes.length + carried.length) {
+      pending.set(key, { until, channels, notes: [...carried, ...notes] });
+      continue;
+    }
+    const packet = { channels, ids: [...notes, ...carried].map((n) => n.id), message: discord(copy.text) };
+    deliveries.push({ at, packet, carried, copy });
+    pending.delete(key);
+  }
+  for (const [key, group] of pending) {
+    if (group.until <= now) midnight(key, group);
+    else wake = Math.min(wake ?? Infinity, group.until);
+  }
+  return {
+    deliveries: deliveries.toSorted((a, b) => a.at - b.at),
+    defer: [...pending.values()].flatMap((g) => g.notes).filter((n) => !held.has(n.id)),
+    wake,
+  };
 }
 
 export function postOf(packet: Packet, notes: ReadonlyMap<string, Note>): Post {

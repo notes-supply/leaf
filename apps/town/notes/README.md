@@ -45,7 +45,11 @@ There is no API key: the job signs in with its GitHub OIDC token through Workloa
 
 ## When Discord gets a post
 
-After a Release succeeds, News checks the build served by Town and the writer's health. It records when each note first became available. A hold or a future date keeps it out until it is live. A note marked `"post": "now"` goes alone straight away. Other notes go together after 20 quiet minutes or 90 minutes from the first one, whichever comes first. A release with no new notes leaves those times alone.
+Delivery is off unless the Actions repository variable `LEAF_LANDING_NEWS` is `true`. Enable it and check the queue with `gh variable set LEAF_LANDING_NEWS -R notes-supply/leaf --body true && gh workflow run news.yml -R notes-supply/leaf --ref main -f resume=true`. Set the variable to `false` to stop new delivery jobs. This leaves the News tab, patch note writer and read-only replays available.
+
+After a Release succeeds, News checks the build served by Town and the writer's health. It records when each note first became available. A hold or a future date keeps it out until it is live. A note marked `"post": "now"` goes alone straight away. Other notes go together after 20 quiet minutes, 90 minutes from the first one or midnight UTC, whichever comes first. A release with no new notes leaves those times alone.
+
+When nothing in a group deserves a headline, the job records that decision and leaves the notes unposted. They join the closing count of the next ordinary post with a headline. At 00:00 UTC, any fixes still waiting from the previous day go in one line. An immediate note never takes that count. The waiting job renews at most every 4 hours so a missed scheduled run cannot strand fixes.
 
 Only the waiting job can be replaced. The next release, a half-hour recovery check or `gh workflow run news.yml --ref main -f resume=true` picks up the original times. The poster saves the exact message in Actions for 90 days before sending. Each configured webhook gets the same copy.
 
