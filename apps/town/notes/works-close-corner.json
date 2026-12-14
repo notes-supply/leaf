@@ -1,0 +1,9 @@
+{
+  "id": "works-close-corner",
+  "at": "2026-12-14T18:31Z",
+  "title": "close and undo stopped sharing a corner",
+  "lines": [
+    "on a phone in the Works, pressing Close could land on Undo instead. the corner behind Close is clear now.",
+    "on narrow screens the arrows sit over the labels so the belt preview still fits."
+  ]
+}
