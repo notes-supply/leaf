@@ -620,9 +620,9 @@ const arm: Ask = {
   opens: () => tierOfKind(LEAPFROG),
   answer: (o) => ({
     lines: [
-      "Choose Reach before building, or press an Arm in the yard.",
-      "Set Pick up on the green tile and Drop on the gold one. Each extra tile slows the Arm.",
-      "For a mixed belt, choose Only this item. If the drop is full, the item goes past.",
+      "Press Reach with an Arm in hand, or press an Arm in your yard.",
+      "Set Pick up (green) and Drop (gold) in tiles from the base.",
+      "For a mixed belt, choose Only this item.",
     ],
     show: pieceOr(LEAPFROG, kindOpen(o) === LEAPFROG ? o.picked : tileOf(LEAPFROG)),
   }),

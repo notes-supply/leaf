@@ -133,10 +133,12 @@ export function armArt() {
     const side = Math.round(3 * fold + 14 * rise);
     const x = DX[d] * along - DY[d] * side;
     const ground = -8 + DY[d] * along;
-    const y = ground - 1 - Math.round(16 * rise + fold * (-3 - 3 * DY[d]));
+    // Carry just high enough to clear the next belt. In a row of Arms
+    // the elbows stay clear of the loads the row above is carrying.
+    const y = ground - 1 - Math.round(10 * rise - 3 * fold * (1 + DY[d]));
     const sweep = 6 - 10 * Math.min(1, (u + 1) * 1.5);
     const jointX = Math.round(x * 0.44 + DX[d] * (sweep - fold) + DY[d] * (6 - fold));
-    const jointY = Math.round((y - 7) * 0.44 - 16 - rise * 5 + 9 * fold);
+    const jointY = Math.round((y + 6) * 0.44 - 17 - rise * 3 + 4 * fold);
     const ax = 5 - Math.min(0, x, jointX);
     const ay = 5 - Math.min(-11, y - 7, jointY);
     const w = ax + Math.max(0, x, jointX) + 6;

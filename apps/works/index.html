@@ -1721,9 +1721,9 @@
       /* Leave the hand free when Another opens the grade buttons. A long
          list of things the Arm can pick up scrolls above them. */
       .k-info.pinned:not(.sheet):has(.arm-reach) {
-        --k-info-gap: var(--k-row-gap);
-        width: min(calc(var(--u) * 242), 100vw - 8px);
-        max-height: max(33dvh, calc(var(--handt, 100dvh) - var(--toph, 0px) - 2 * var(--k-inline-gap)));
+        --k-info-gap: var(--k-label-gap);
+        padding-block: var(--k-row-gap);
+        max-height: max(33dvh, calc(var(--handt, 100dvh) - var(--toph, 0px)));
         .k-info-acts {
           gap: var(--k-label-gap);
         }
