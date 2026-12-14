@@ -248,3 +248,116 @@ test("the two outlets of a splitter cannot borrow turns from the joiner feeding 
   const half = F.carried(2) / 2;
   expect(forkRates(2, 4)).toEqual([half, half, half, half]);
 });
+
+/** Face the exit in each direction. Both sides feed it at the same grade.
+ * Distinct goods let us count what gets through from each side. The bends
+ * bring bursts through two sorters before the last tile turns in. */
+function mirrored(
+  grade: number,
+  dir: number,
+  intake: "belt" | "joiner",
+  approach: "short" | "long" | "bend",
+): { y: F.Yard; supply: Feed[] } {
+  const y = yard(25);
+  const supply: Feed[] = [];
+  const dx = F.DX[dir] ?? 0;
+  const dy = F.DY[dir] ?? 0;
+  const at = (out: number, side: number): [number, number] => [row + out * dx - side * dy, row + out * dy + side * dx];
+  put(y, intake, at(0, 0), dir, grade);
+  const long = approach === "long";
+  if (long) run(y, at(1, 0), dir, 3, grade);
+  put(y, "stop", at(long ? 4 : 1, 0), dir);
+  for (const sign of [-1, 1]) {
+    const good = sign < 0 ? TAR : PLANK;
+    const inward = (dir + (sign < 0 ? 1 : 3)) & 3;
+    if (approach === "bend") {
+      put(y, "belt", at(0, sign), inward, grade);
+      for (const back of [1, 2]) {
+        const [x, z] = at(-back, sign);
+        put(y, "sorter", [x, z], dir, grade);
+        must(y, { do: "sort", x, y: z, item: F.itemName(good) });
+        must(y, { do: "sortBut", x, y: z, but: true });
+      }
+      supply.push([crate(y, at(-3, sign), dir, good, 0), good]);
+    } else {
+      const tiles = long ? 4 : 1;
+      run(y, at(0, sign * tiles), inward, tiles, grade);
+      supply.push([crate(y, at(0, sign * (tiles + 1)), inward, good, 0), good]);
+    }
+  }
+  pylons(y);
+  return { y, supply };
+}
+
+for (const intake of ["belt", "joiner"] as const) {
+  test(`mirrored feeds turning onto one ${intake} share the full rate in every direction`, () => {
+    for (let grade = 1; grade <= F.TOP; grade++) {
+      const half = F.carried(grade) / 2;
+      for (const dir of [0, 1, 2, 3]) {
+        for (const approach of ["short", "long", "bend"] as const) {
+          const { y, supply } = mirrored(grade, dir, intake, approach);
+          expect({ grade, dir, approach, rates: delivered(y, supply) }).toEqual({
+            grade,
+            dir,
+            approach,
+            rates: [half, half],
+          });
+        }
+      }
+    }
+  });
+}
+
+test("either side can use every place on the belt when its mirror is empty", () => {
+  for (const grade of [1, 6, 8, 9]) {
+    const rate = F.carried(grade);
+    for (const side of [0, 1]) {
+      const { y, supply } = mirrored(grade, 3, "belt", "bend");
+      expect(delivered(y, supply.slice(side, side + 1))).toEqual(side === 0 ? [rate, 0] : [0, rate]);
+    }
+  }
+});
+
+test("opposing belts keep their next side across a save, including an odd number of places", () => {
+  const { y, supply } = mirrored(8, 3, "belt", "short");
+  for (const [i, good] of supply) fill(y, i, good, 100);
+  for (let t = 0; t < 16; t++) {
+    const read = F.decode(F.encode(y), y.land);
+    if (!read) throw new Error("the pair did not read back");
+    F.step(y);
+    F.step(read);
+    expect(F.check(read)).toBe(F.check(y));
+  }
+});
+
+// Two things from each side reach an empty turn together. At grade IX all
+// four can get onto it this tick, even though neither elbow held anything.
+for (const intake of ["belt", "joiner"] as const) {
+  test(`two full sorters behind each empty bend fill one tick on a ${intake}`, () => {
+    const { y } = mirrored(9, 3, intake, "bend");
+    const centre = F.at(y, row, row);
+    for (const distance of [1, 2]) {
+      const i = centre + distance * y.land.w;
+      y.item[i - 1] = TAR;
+      y.item[i + 1] = PLANK;
+    }
+    F.step(y);
+    expect(y.item[centre - 1]).toBe(F.NONE);
+    expect(y.item[centre + 1]).toBe(F.NONE);
+    expect((y.depot[TAR] ?? 0) + (y.depot[PLANK] ?? 0)).toBe(3);
+    F.step(y);
+    expect([y.depot[TAR], y.depot[PLANK]]).toEqual([2, 2]);
+  });
+}
+
+test("a diverted load on the other line gives a lone arrival no extra movement", () => {
+  const { y } = mirrored(8, 3, "belt", "bend");
+  const centre = F.at(y, row, row);
+  must(y, { do: "sortBut", x: row + 1, y: row + 1, but: false });
+  y.item[centre - 1 + 2 * y.land.w] = TAR;
+  y.item[centre + 1 + 2 * y.land.w] = PLANK;
+  F.step(y);
+  expect(y.item[centre]).toBe(TAR);
+  expect(y.prog[centre]).toBe(0);
+  expect(y.depot[TAR]).toBe(0);
+});

@@ -6,7 +6,7 @@
 import { sortedWay } from "../kinds/sorter.ts";
 import { toward } from "../land.ts";
 import { dealOn, dueWay, spills, wayShare } from "../shares.ts";
-import { ACROSS, CARRY, NONE, SORTER, SPAN_MOST, SPANS, SPLITTER } from "../tables.ts";
+import { ACROSS, BELT, CARRY, JOINER, NONE, SORTER, SPAN_MOST, SPANS, SPLITTER } from "../tables.ts";
 import { ahead, farDir, otherMouth, WAY_TURN } from "../tiles.ts";
 import { tunnelOf, type Wire, type Yard } from "../yard.ts";
 import { bringsThrough, comeFirst, lineBringsThrough, takeReady, turnAfter } from "./arrival.ts";
@@ -24,6 +24,8 @@ import {
   MAX_DEPTH,
   merges,
   moves,
+  OPPOSED,
+  PAIRED,
   SINGLES,
   tunnelItem,
   tunnelProg,
@@ -272,8 +274,79 @@ export function drain(y: Yard, j: number, wire: Wire, del: Delivery): void {
   const at = nodeAt(wire, j);
   const singles = ((wire.waysIn[at] ?? 0) & SINGLES) >> 4;
   if (singles === 0) return;
+  if ((wire.queue[at] ?? 0) & PAIRED && drainPair(y, j, at, wire, del)) return;
   if (del.takesTurns(y, j)) drainTurns(y, j, at, singles, wire, del);
   else drainInOrder(y, j, at, singles, wire, del);
+}
+
+/** One more carrier in the same approach, stopping at a fork in the inputs. */
+function previousSingle(y: Yard, i: number, node: number, wire: Wire): number {
+  const sources = (wire.waysIn[node] ?? 0) & (SINGLES | FEEDS);
+  if (!(sources & SINGLES) || (sources & (sources - 1)) !== 0) return -1;
+  return mergeSource(y, i, 31 - Math.clz32(sources >> 4), y.kind[i] === SPLITTER);
+}
+
+/** A second item only counts as competition if it can get here this tick.
+ * A sorter along the way may send it elsewhere, even on an empty bend. */
+function reachesPair(y: Yard, src: number, j: number, distance: number, wire: Wire, del: Delivery): boolean {
+  const n = y.item[src] ?? NONE;
+  if (n === NONE) return false;
+  let i = src;
+  for (let d = distance; d >= 0; d -= ACROSS) {
+    if (y.grade[i] !== y.grade[j]) return false;
+    const k = y.kind[i];
+    if (k === SORTER) i = del.wayOut(y, i, sortedWay(y, i, n));
+    else if (k === BELT || k === JOINER) i = ahead(y, i);
+    else return false;
+    if (i === j) return d === 0;
+    if ((wire.nodeHeadroom[nodeAt(wire, i)] ?? -1) < ACROSS) return false;
+  }
+  return false;
+}
+
+/**
+ * Two lines turning in from opposite sides. Walking one all the way back
+ * before starting the other lets the third item beat the one opposite the
+ * first. Offer them in pairs, nearest first, only as far as a thing travels
+ * this tick. An empty sorter still passes a thing from behind this tick.
+ */
+function drainPair(y: Yard, j: number, at: number, wire: Wire, del: Delivery): boolean {
+  const l = mergeSource(y, j, 1, false);
+  const r = mergeSource(y, j, 2, false);
+  const left = y.item[l] === NONE ? -1 : (y.prog[l] ?? 0);
+  const right = y.item[r] === NONE ? -1 : (y.prog[r] ?? 0);
+  const rightFirst = right > left || (left === right && y.turn[j] === 2);
+  let a = rightFirst ? r : l;
+  let b = rightFirst ? l : r;
+  let toA = j;
+  let toB = j;
+  const speed = CARRY[y.grade[j] ?? 0] ?? 0;
+  for (let distance = 0; distance < speed && a >= 0 && b >= 0 && a !== b; distance += ACROSS) {
+    const an = nodeAt(wire, a);
+    const bn = nodeAt(wire, b);
+    if (drained(wire, an) || drained(wire, bn) || !outsStepped(y, a, wire, del) || !outsStepped(y, b, wire, del)) break;
+    // Two simultaneous offers form a queue. Only a lone arrival keeps its
+    // own pitch through an empty turn.
+    if (
+      wire.nodeIn[at] !== wire.phase &&
+      reachesPair(y, a, j, distance, wire, del) &&
+      reachesPair(y, b, j, distance, wire, del)
+    ) {
+      wire.nodeIn[at] = wire.phase;
+    }
+    stepJunction(y, a, wire, del);
+    stepJunction(y, b, wire, del);
+    takesWaiting(y, a, an, wire, del);
+    takesWaiting(y, b, bn, wire, del);
+    toA = a;
+    toB = b;
+    a = previousSingle(y, a, an, wire);
+    b = previousSingle(y, b, bn, wire);
+  }
+  if (toA === j) return false;
+  drain(y, toA, wire, del);
+  drain(y, toB, wire, del);
+  return true;
 }
 
 /** `drain` where the ways take turns: in turn, each that hands to `j` now. */
@@ -446,6 +519,8 @@ export function handIntoCarrier(
     // a moving arrival may need the remainder of the preceding place.
     packs ||= ACROSS % v !== 0;
   }
+  // A segment takes its turn on its first tile just as a single belt does.
+  if (node < wire.segCount && (wire.queue[node] ?? 0) & OPPOSED) y.turn[to] = turnAfter(y, to, side, wire, del);
   const pos = arrivalPos(over, vFrom, v, packs, pull, room);
   let at: number;
   if (node >= 0 && node < wire.segCount) at = handIntoSegment(y, node, n, side, pos, v, pull, wire, del, depth);

@@ -41,7 +41,12 @@ export function stepLimit(marked: number, end: number, v: number): number {
  * independent outlet or a priority side feed the next place is still contested. */
 export const INDEPENDENT = 1;
 export const ONE_QUEUE = 2;
+/** Four bits for the sides fed directly from an outlet. */
 export const FEED_SHIFT = 2;
+/** The belt has a feed from each side and none from behind. */
+export const OPPOSED = 1 << 6;
+/** The two sides are single carriers that can both pass a queue in one tick. */
+export const PAIRED = 1 << 7;
 
 export function drawing(wire: Wire, node: number, out: number, v: number): boolean {
   if (v <= ACROSS) return true;
