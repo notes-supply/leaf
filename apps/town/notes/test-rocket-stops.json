@@ -1,6 +1,6 @@
 {
   "id": "test-rocket-stops",
-  "at": "2026-12-14T06:20Z",
+  "at": "2026-12-14T07:05Z",
   "title": "test rockets know when to stop",
   "lines": [
     "once no project asks for a test rocket, a pad set to one holds fire and lights up Rocket on its card. no more firing nine tests for nobody.",
