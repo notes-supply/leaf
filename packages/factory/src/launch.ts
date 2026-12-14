@@ -153,6 +153,8 @@ export const padRockets = (open: Pick<Open, "rockets">): Rocket[] => ROCKETS_N.f
 /** The rocket a new launch pad is set to: the first. */
 export const FIRST_ROCKET: Rocket | null = ROCKETS_N[0] ?? null;
 
+/** No goals: what a thing no goal asks for has, so the tick makes no array (`budgets.test.ts`). */
+const NO_GOALS: readonly number[] = [];
 /** For each thing, the goals that ask for it: nodes, numbered as goals are (a test rocket's, Pipwick's test). */
 const ASKED_FOR: readonly (readonly number[])[] = Array.from({ length: ITEMS.length }, (_, n) =>
   NODES.flatMap((node, g) => ((node.want[ITEMS[n] ?? "plank"] ?? 0) > 0 ? [g] : [])),
@@ -165,7 +167,7 @@ const ASKED_FOR: readonly (readonly number[])[] = Array.from({ length: ITEMS.len
  */
 export function forNothing(open: Pick<Open, "done">, rocket: Rocket): boolean {
   if (rocket.kinds.length > 0) return false;
-  const asking = ASKED_FOR[rocket.counts] ?? [];
+  const asking = ASKED_FOR[rocket.counts] ?? NO_GOALS;
   for (let k = 0; k < asking.length; k++) if (open.done[asking[k] ?? 0] !== 1) return false;
   return true;
 }
