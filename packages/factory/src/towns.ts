@@ -65,8 +65,7 @@ export interface Built {
 }
 /** A yard told nothing of the towns: on no site, or not opened by Leaf since it was read. */
 export const NO_TOWNS: Towns = { names: [], ways: [], orders: [] };
-/** The most towns, and the longest name, a page is told of; the most of a thing an order wants. */
-const TOWNS_MOST = 64;
+/** The longest name a page is told of, and the most of a thing an order wants. */
 const NAME_MOST = 40;
 const WANT_MOST = 1e7;
 /** The most of a thing a yard is read as having sold to one town's building: more than a yard could sell in an age. */
@@ -88,7 +87,7 @@ const orderTo = (o: TownOrder | null): WorldOrder | null =>
 /** The goods towns build with as Leaf says them, by name, read: those that are no thing, and loads, let go, each town's at most once. */
 function buildsFrom(v: unknown): Item[][] {
   if (!Array.isArray(v)) return [];
-  return v.slice(0, TOWNS_MOST).map((names: unknown) => {
+  return v.map((names: unknown) => {
     if (!Array.isArray(names)) return [];
     const things: Item[] = [];
     for (const name of names) {
@@ -159,12 +158,11 @@ export function townsRead(v: unknown): Towns {
   if (!isRecord(v)) return NO_TOWNS;
   const { names, ways } = v;
   const between = betweenRead(v.between);
-  if (!Array.isArray(names) || !Array.isArray(ways) || names.length !== ways.length || names.length > TOWNS_MOST)
-    return NO_TOWNS;
+  if (!Array.isArray(names) || !Array.isArray(ways) || names.length !== ways.length) return NO_TOWNS;
   const named = names.every((n): n is string => typeof n === "string" && n.length <= NAME_MOST);
   const measured = ways.every((w): w is number | null => w === null || (Number.isSafeInteger(w) && w > 0));
   if (!named || !measured) return NO_TOWNS;
-  const kept = Array.isArray(v.orders) ? v.orders.slice(0, TOWNS_MOST) : [];
+  const kept = Array.isArray(v.orders) ? v.orders.slice(0, names.length) : [];
   const orders = kept.map((o: unknown): TownOrder | null => {
     if (!isRecord(o) || typeof o.n !== "number" || !Array.isArray(o.last)) return null;
     const last = o.last.filter((name): name is string => typeof name === "string");
@@ -190,7 +188,7 @@ export function builtRead(v: unknown): Built[] {
   const seen = new Set<number>();
   return v.flatMap((b: unknown): Built[] => {
     if (!isRecord(b) || typeof b.town !== "number" || !Number.isSafeInteger(b.town) || b.town < 0) return [];
-    if (b.town >= TOWNS_MOST || seen.has(b.town)) return [];
+    if (seen.has(b.town)) return [];
     seen.add(b.town);
     return [{ town: b.town, sold: untally(b.sold, BUILT_MOST) }];
   });

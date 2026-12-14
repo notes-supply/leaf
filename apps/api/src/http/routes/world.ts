@@ -272,6 +272,7 @@ export const GameWorldHandlers = HttpApiBuilder.group(LeafApi, "gameWorld", (han
           }).pipe(
             Effect.tapError((e) => counted(worldOutpostTakes, e.code)),
             Effect.tap(counted(worldOutpostTakes, "held")),
+            Effect.tap(growth.nudge),
           ),
         )
         .handle("giveUpOutpost", ({ params }) =>

@@ -23,7 +23,7 @@ import { yardAt } from "./outposts.ts";
 import { shortOf, writeCommand } from "./page.ts";
 import { capstonesMade, postcard } from "./postcard.ts";
 import { unnamed } from "./printname.ts";
-import { endedRoutes, relengthRoutes } from "./routes.ts";
+import { endedRoutes } from "./routes.ts";
 import { GOALS, isNode, locked, MILLI } from "./tables.ts";
 import { step } from "./tick.ts";
 import { townsFrom } from "./towns.ts";
@@ -117,9 +117,8 @@ function runOn(y: Yard, now: number, more: () => boolean, c?: Command): boolean 
 }
 
 function advance(y: Yard, ctx: Ctx): Yard {
+  // These roads are for new routes. A shortcut through a new region must not reset carts already on the road.
   y.towns = townsFrom(y, ctx);
-  // A road between the player's yards Leaf tells a new length of (a home moved): its route takes it now.
-  relengthRoutes(y);
   runOn(y, ctx.now, () => true);
   if (y.tick >= stillAt(y)) y.at = ctx.now;
   return y;

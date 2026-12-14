@@ -64,10 +64,25 @@ export const homes = Effect.gen(function* () {
         (text, bodies) => {
           const y = F.decode(text, landsOf(text, bodies));
           left = y === null ? null : keptBox(y);
+          const between = (y?.outposts ?? []).flatMap((o) => {
+            if (o.site === null) return [];
+            const length = claims.roadBetween(site, o.site);
+            return length === null ? [] : [{ a: null, b: o.site, length }];
+          });
           if (y !== null && y.plots.length <= 1)
             return Effect.sync(() => {
               const { ground, site: local } = regions.ground(sited);
-              const made = placing(ground, local, sited.place, text, bodies, claims.waysFrom(site) ?? [], stood);
+              const made = placing(
+                ground,
+                local,
+                sited.place,
+                text,
+                bodies,
+                claims.waysFrom(site) ?? [],
+                stood,
+                undefined,
+                between,
+              );
               if ("refused" in made) return made;
               const held = lostOf(text, bodies, made, false, gatesAt({ ground, site: local, place: sited.place }));
               return held.length > 0 ? { refused: "not_placed" as const, why: takeRefusal(text, bodies, held) } : made;
@@ -79,6 +94,7 @@ export const homes = Effect.gen(function* () {
               bodies: [...bodies],
               ...homesSent(regions.now()?.regions ?? [], [sited]),
               ways: claims.waysFrom(site) ?? [],
+              between,
               stood,
             }),
             (made) => made.laid,
