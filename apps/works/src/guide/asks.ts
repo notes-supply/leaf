@@ -241,7 +241,7 @@ const carts: Ask = {
   answer: (o) => {
     const r = routeOf(o);
     const at = r === null ? -1 : dockHere(r);
-    const show = at < 0 ? null : { card: at, button: "Buy a cart" };
+    const show = at < 0 ? null : { card: at, button: "Max" };
     if (r === null) return { lines: [], show };
     const price = nextCart(r);
     if (price === null)
@@ -254,9 +254,9 @@ const carts: Ask = {
       };
     return {
       lines: [
-        "Open a dock's card on the route and press Buy a cart.",
-        `The next cart costs ${coinsText(price)}, then one leaves every ${timeText(cartEvery(r.length, r.carts + 1))}; this road takes ${whole(cartsMost(r.length))} at most.`,
-        `${FIKA.name} once went to sleep in a cart and woke up in another town.`,
+        "Pick how many carts to buy at either dock.",
+        `The next cart costs ${coinsText(price)} and brings departures to one every ${timeText(cartEvery(r.length, r.carts + 1))}.`,
+        `Max picks as many as you can afford, up to the road's limit of ${whole(cartsMost(r.length))} carts.`,
       ],
       show,
     };

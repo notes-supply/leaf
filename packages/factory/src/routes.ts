@@ -254,6 +254,18 @@ export const cartPrice = (carts: number): number | null =>
 export const nextCart = (r: Pick<Route, "length" | "carts">): number | null =>
   r.carts >= cartsMost(r.length) ? null : cartPrice(r.carts);
 
+/** A single order costs exactly what the carts cost separately, rounding each price before adding it. */
+export function cartTotal(r: Pick<Route, "length" | "carts">, count: number): number | null {
+  if (!Number.isInteger(count) || count < 1 || r.carts + count > cartsMost(r.length)) return null;
+  let total = 0;
+  for (let i = 0; i < count; i++) {
+    const price = cartPrice(r.carts + i);
+    if (price === null) return null;
+    total += price;
+  }
+  return total;
+}
+
 /** How many of the player's routes run to towns. */
 const toTowns = (home: Yard): number => home.routes.length - betweenYards(home);
 
@@ -382,32 +394,34 @@ export const dockOf = (r: Pick<Route, "from" | "load">): Dock => ({ site: r.from
 /** The route of a name (`Route.id`): none where it has ended, or never was. */
 export const routeNamed = (home: Yard, id: number): Route | undefined => home.routes.find((r) => r.id === id);
 
-/**
- * Why the route named `route` (`Route.id`) may not have another cart, with `coins` to spend, and where
- * `asked`, at the price the player was shown (a price shown is a price asked): the route ended, as
- * many as a route may have, the price moved since, or Coins short; null if it may.
- */
-export function cartRefusal(home: Yard, route: number, coins: number, asked?: number): string | null {
+/** Check the whole order against the route and purse before touching the till or adding a cart. */
+function cartOrder(home: Yard, route: number, coins: number, count: number, asked?: number) {
   const r = routeNamed(home, route);
   if (r === undefined) return "That route has ended";
-  const price = nextCart(r);
+  const price = cartTotal(r, count);
   if (price === null) return cartsMostWords(r.length);
   if (asked !== undefined && asked !== price) return `The price is now ${whole(price)} Coins`;
-  return coins < price ? `Not enough Coins: ${whole(price - coins)} short` : null;
+  return coins < price ? `Not enough Coins: ${whole(price - coins)} short` : { route: r, price };
 }
 
-/** Gives the route named `route` (`Route.id`) another cart at the price the player was shown (`asked`): refused, saying why (`cartRefusal`, the till's whole Coins with the purse's), or the Coins it moved. */
+/** Why the route cannot take the order at the price shown, or null if it can. */
+export function cartRefusal(home: Yard, route: number, coins: number, asked?: number, count = 1): string | null {
+  const order = cartOrder(home, route, coins, count, asked);
+  return typeof order === "string" ? order : null;
+}
+
+/** Buy all the carts in one go at the quoted total, or leave the yard and its Coins alone. */
 export function buyCart(
   home: Yard,
   route: number,
   coins: number,
   asked: number,
+  count = 1,
 ): { readonly ok: true; readonly coins: CoinChange[] } | { readonly ok: false; readonly why: string } {
-  const why = cartRefusal(home, route, coins + Math.floor(home.till / MILLI), asked);
-  const r = routeNamed(home, route);
-  if (why !== null || r === undefined) return { ok: false, why: why ?? "That route has ended" };
-  const paid = priced(home, nextCart(r) ?? 0, REASON.cart);
-  r.carts++;
+  const order = cartOrder(home, route, coins + Math.floor(home.till / MILLI), count, asked);
+  if (typeof order === "string") return { ok: false, why: order };
+  const paid = priced(home, order.price, count === 1 ? REASON.cart : REASON.carts);
+  order.route.carts += count;
   home.rev++;
   return { ok: true, coins: paid };
 }

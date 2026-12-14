@@ -133,6 +133,7 @@ export {
   cartEvery,
   type CartPlace,
   cartPrice,
+  cartTotal,
   CARTS_FIRST,
   CARTS_MOST,
   cartsMost,
