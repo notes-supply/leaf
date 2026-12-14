@@ -14,6 +14,7 @@ export const REASON = {
   outpost: "An outpost for the Works",
   project: "Funded a stage in orbit",
   cart: "A cart for the Works",
+  carts: "Carts for the Works",
   sky: "A flight to the Sky Islands",
 } as const;
 
