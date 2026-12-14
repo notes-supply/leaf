@@ -43,9 +43,17 @@ function onFile<A, E>(path: string, program: Effect.Effect<A, E, SqlClient.SqlCl
   return Effect.runPromise(program.pipe(Effect.provide(database)));
 }
 
+const beforeEstates = (sql: SqlClient.SqlClient) =>
+  Effect.all([
+    sql`ALTER TABLE play_state DROP COLUMN estate_rev`,
+    sql`ALTER TABLE play_state DROP COLUMN estate_h`,
+    sql`ALTER TABLE play_state DROP COLUMN estate_w`,
+  ]);
+
 /** Restores the schema at migration 65, before yards were laid out again. */
 const beforeRelaid = (sql: SqlClient.SqlClient) =>
   Effect.all([
+    beforeEstates(sql),
     sql`DROP TABLE market_stop`,
     sql`DROP TABLE depot_sign`,
     sql`DROP TABLE market_signs`,
@@ -399,6 +407,7 @@ describe("the database", () => {
       { migration_id: 83, name: "companies" },
       { migration_id: 84, name: "road_works_retired" },
       { migration_id: 85, name: "market_signs" },
+      { migration_id: 86, name: "works_estate" },
     ]);
     expect(await query(path, (sql) => sql`SELECT name, started_at, cursor FROM sync_state ORDER BY name`)).toEqual([
       { name: "achievements", started_at: null, cursor: null },
@@ -424,6 +433,7 @@ describe("the database", () => {
         yield* sql`DROP TABLE world_stood`;
         yield* sql`DROP TABLE works_fell_refunds`;
         yield* sql`DROP TABLE works_filled`;
+        yield* beforeEstates(sql);
         yield* sql`DROP TABLE market_stop`;
         yield* sql`DROP TABLE depot_sign`;
         yield* sql`DROP TABLE market_signs`;
@@ -551,7 +561,7 @@ describe("the database", () => {
 
     expect(account.balance).toBe(110);
     expect(await query(path, (sql) => sql`SELECT max(migration_id) AS latest FROM effect_sql_migrations`)).toEqual([
-      { latest: 85 },
+      { latest: 86 },
     ]);
     expect(await query(path, (sql) => sql`SELECT count(*) AS n FROM announcements`)).toEqual([{ n: 0 }]);
     expect(await query(path, (sql) => sql`SELECT count(*) AS n FROM saves`)).toEqual([{ n: 0 }]);

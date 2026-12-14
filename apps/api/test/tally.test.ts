@@ -507,6 +507,9 @@ describe("the counters' first counts", () => {
       }
       await before.query((sql) => sql`DROP INDEX coin_entries_plots`);
       await before.query((sql) => sql`DROP INDEX play_kept_slot`);
+      await before.query((sql) => sql`ALTER TABLE play_state DROP COLUMN estate_rev`);
+      await before.query((sql) => sql`ALTER TABLE play_state DROP COLUMN estate_h`);
+      await before.query((sql) => sql`ALTER TABLE play_state DROP COLUMN estate_w`);
       await before.query((sql) => sql`ALTER TABLE play_state DROP COLUMN placed`);
       await before.query((sql) => sql`DROP INDEX play_state_unstood`);
       await before.query((sql) => sql`ALTER TABLE play_state DROP COLUMN stood`);
