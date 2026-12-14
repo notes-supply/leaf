@@ -1,0 +1,9 @@
+{
+  "id": "press-again-counts",
+  "at": "2026-12-14T19:21Z",
+  "title": "the second press counts now",
+  "lines": [
+    "in the Works, tapping the buy button the instant it said \"Press again to buy\" could get ignored. it now counts.",
+    "the button only lights once your press will actually go through."
+  ]
+}

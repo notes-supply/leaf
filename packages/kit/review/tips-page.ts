@@ -1,5 +1,6 @@
 import { cut, deck, link, pick, point, refresh, register, settle, thing } from "../src/card.ts";
 import { el } from "../src/dom.ts";
+import { scope } from "../src/scope.ts";
 import { tip } from "../src/tip.ts";
 
 const pressed = { n: 0 };
@@ -249,9 +250,18 @@ function leave(): void {
 }
 
 async function ready(selector: string): Promise<void> {
-  const b = document.querySelector(selector);
+  const b = document.querySelector<HTMLElement>(selector);
   if (!b) throw new Error("Missing button");
-  await Promise.all(b.getAnimations().map((a) => a.finished));
+  const label = b.innerText;
+  if (b.getAttribute("aria-disabled") === "true")
+    await new Promise<void>((resolve) => {
+      const stop = scope().observe(b, { attributeFilter: ["aria-disabled"] }, () => {
+        if (b.getAttribute("aria-disabled") === "true") return;
+        stop();
+        resolve();
+      });
+    });
+  if (!b.isConnected || b.innerText !== label) throw new Error("The question went away before it lit up");
 }
 
 Object.assign(window, {

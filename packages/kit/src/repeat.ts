@@ -4,29 +4,36 @@ import type { Scope } from "./scope.ts";
 
 /** Leave half a second to read a new question, even for a slow double tap. */
 export const QUIET_MS = 500;
+export const quietLeft = (since: number): number => since + QUIET_MS - performance.now();
 
 const controls =
   CONTROLS + ", input, textarea, label[for], [role=slider], [role=tab], [role=radio], [data-press-surface]";
-const reading = new WeakMap<HTMLElement, Animation>();
+const reading = new WeakMap<HTMLElement, number>();
 
 /** Hold the kit's dim look, then light the answer in a single step.
  * A redraw owes only the unread part of the original question. */
 export function readQuestion(b: HTMLElement, since: number, wait?: Scope): void {
-  const delay = since + QUIET_MS - performance.now();
-  if (delay <= 0 || !b.animate || !b.isConnected) return;
-  // Only an end signal. No property changes while the question is dim.
-  const dim = b.animate(null, { delay, duration: 0 });
-  reading.set(b, dim);
+  if (!b.animate || !b.isConnected || quietLeft(since) <= 0 || reading.get(b) === since) return;
+  reading.set(b, since);
   b.classList.add("k-reading");
   b.setAttribute("aria-disabled", "true");
   function ready(): void {
-    if (reading.get(b) !== dim) return;
+    if (reading.get(b) !== since) return;
     reading.delete(b);
     b.classList.remove("k-reading");
     b.removeAttribute("aria-disabled");
   }
+  // The animation's clock can run ahead of the press clock by part of a frame.
+  // Use it only to wake up. The original press decides when the answer lights.
+  function check(): void {
+    if (reading.get(b) !== since) return;
+    const delay = quietLeft(since);
+    if (delay <= 0 || !b.isConnected) return ready();
+    const dim = b.animate(null, { delay, duration: 0 });
+    void dim.finished.then(check, check);
+  }
   wait?.hold(ready);
-  void dim.finished.then(ready, ready);
+  check();
 }
 
 function button(on: EventTarget | null): HTMLElement | null {
@@ -102,7 +109,7 @@ export function guardPresses(life: Scope, win: EventTarget, confirming: (on: Eve
     return !!b && reading.has(b);
   }
   function changed(e: PointerEvent): boolean {
-    if (!last || !inside(last, e) || performance.now() - last.at >= QUIET_MS) return false;
+    if (!last || !inside(last, e) || quietLeft(last.at) <= 0) return false;
     const b = button(e.target);
     if (!b) return false;
     if (target(b) !== last.key) return true;

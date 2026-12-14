@@ -1,7 +1,7 @@
 import { whole } from "@sequoia-leaf/core";
 
 import { CONTROLS, heldAgain, pressesButtons, pressKeysHeld, stillHeld } from "./keys.ts";
-import { guardPresses, QUIET_MS, readQuestion } from "./repeat.ts";
+import { guardPresses, quietLeft, readQuestion } from "./repeat.ts";
 import { type Scope, scope } from "./scope.ts";
 import { makeCanvas, must } from "./util.ts";
 
@@ -240,7 +240,7 @@ class Asking {
 
   tooSoon(on: EventTarget | null): boolean {
     const a = this.#asked;
-    return !!a && performance.now() - a.since < QUIET_MS && this.#landed(a, on);
+    return !!a && quietLeft(a.since) > 0 && this.#landed(a, on);
   }
 
   drawn(key: string, q: Element, on: boolean): void {
