@@ -206,6 +206,14 @@ export interface WorksGap {
   readonly behind: boolean | null;
   readonly part: WorksPart;
   readonly ms: WorksTimes;
+  /** Page callbacks during this gap. First and last are offsets from its start.
+   * The longest quiet stretch includes the wait at either end. Older clients omit this. */
+  readonly timers?: {
+    readonly count: number;
+    readonly quietMs: number;
+    readonly firstMs?: number;
+    readonly lastMs?: number;
+  };
   /** A late animation timestamp can charge the preceding draw to this one's "before". */
   readonly previous?: WorksTimes;
 }
