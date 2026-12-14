@@ -22,7 +22,7 @@ type Size = readonly [number, number, number];
 type Page = "factory" | "clock" | "shares" | "tour" | "works";
 interface Scene {
   readonly page: Page;
-  readonly piece?: "boiler" | "sorter" | "launchpad" | "leapfrog";
+  readonly piece?: "boiler" | "sorter" | "launchpad" | "leapfrog" | "crate";
   readonly stage?:
     | "first"
     | "bench"
@@ -241,6 +241,7 @@ const scenes: Record<string, Scene> = {
   "test-flights": pieceScene("launchpad"),
   "pad-belt": pieceScene("launchpad"),
   sorter: pieceScene("sorter"),
+  crate: pieceScene("crate"),
   arm: pieceScene("leapfrog"),
   "outpost-tier": {
     page: "tour",
@@ -548,6 +549,13 @@ async function prepare(base: string, fixture: Scene["stage"] = "mid"): Promise<{
     if (name === "test-flights") yard.depot[F.item("testrocket")] = 10;
     F.stepTo(yard, 30);
   }
+  if (name === "crate") {
+    // The closed feeder on the outer belt of the Arm crossing.
+    must(yard, { do: "build", kind: "crate", ...near(-3, 4), dir: 3 });
+    must(yard, { do: "crate", ...near(-3, 4), open: false });
+    F.put(yard.holders, F.holderOf(yard, tileNear(-3, 4)), F.item("gear"));
+    must(yard, { do: "build", kind: "belt", ...near(-3, 3), dir: 3 });
+  }
   if (name === "coal") {
     must(yard, { do: "build", kind: "boiler", ...near(-3, -2), dir: 0 });
     const h = F.holderOf(yard, tileNear(-3, -2));
@@ -847,9 +855,7 @@ function steps(view: Scene, at: number, focus = ""): Step[] {
     name === "land" ||
     name === "clearing" ||
     view === landing ||
-    view.piece === "leapfrog" ||
-    view.piece === "sorter" ||
-    view.piece === "launchpad" ||
+    (view.piece && view.piece !== "boiler") ||
     view.stage === "small" ||
     (view.stage === "depot" && !hasHall) ||
     view.stage === "bench" ||
@@ -870,9 +876,7 @@ function steps(view: Scene, at: number, focus = ""): Step[] {
       name === "research-keel" ||
       name === "clerk" ||
       route ||
-      view.piece === "leapfrog" ||
-      view.piece === "sorter" ||
-      view.piece === "launchpad") &&
+      (view.piece && view.piece !== "boiler")) &&
     w < 660
       ? ["phone", w, h]
       : ["size", w, h, r],
@@ -1130,6 +1134,15 @@ function steps(view: Scene, at: number, focus = ""): Step[] {
           until(button(view.piece === "sorter" ? "Rotate" : "Remove"), `${view.piece} card did not open`),
           ["hoverAt", "({x:1,y:1})"],
           ["wait", 450],
+        ]
+      : []),
+    ...(view.piece === "crate" && i === 0
+      ? [
+          ...press("Open it"),
+          until(
+            `${button("Shut it")} && !document.querySelector('.k-info.pinned [data-ref^="item:"]')`,
+            "The crate did not empty",
+          ),
         ]
       : []),
     ...(name === "test-flights" && w < 660

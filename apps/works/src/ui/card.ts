@@ -424,7 +424,11 @@ export function openCard(x: number, y: number, held = false): boolean {
     if (!held) close();
     return false;
   }
-  if (!cardLearnt()) keepText(LEARNT, "1");
+  if (!cardLearnt()) {
+    keepText(LEARNT, "1");
+    // Let the books use the space over the tools before the first sheet is placed.
+    toolHooks.changed();
+  }
   const b = tileBox(x, y, ref);
   Object.assign(asked, { ref, x, y, at: b, hud: coverVersion() });
   // A plot spans many tiles. Its sheet can use the space over the one tapped, unlike a piece's.

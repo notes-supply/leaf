@@ -663,9 +663,11 @@ function standingCard(art: Art, p: StandingPrint, hands: Hands): Description {
   rows.push(...(base.rows ?? []).filter((r) => !rows.some((o) => o.label === r.label)));
 
   const actions: Action[] = own?.actions?.(art, p, hands) ?? [];
-  if (p.count > 0 && (page?.empties === true || p.spare !== null || p.state === "idle"))
+  // The last item can leave between two presses on the lid. Keep its neighbour in place.
+  if (page?.empties === true || (p.count > 0 && (p.spare !== null || p.state === "idle")))
     actions.push({
       label: p.spare === null ? "Empty it" : `Empty the ${many(p.spare)}`,
+      disabled: p.count === 0,
       look: p.spare === null ? "wood sm" : "sm",
       hint: "Empty",
       about:

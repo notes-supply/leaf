@@ -20,7 +20,8 @@ import { beforeTenth, freePort, placeHome, serve, stage } from "./stage.ts";
 
 const frame = 'document.querySelector("iframe.door-frame")';
 const phoneVisit = process.env.LEAF_JOURNEY_PART === "phone";
-const phone = phoneVisit ? 360 : Number(process.env.LEAF_JOURNEY_PHONE);
+const crateVisit = process.env.LEAF_JOURNEY_PART === "crate";
+const phone = phoneVisit ? 360 : Number(process.env.LEAF_JOURNEY_PHONE ?? (crateVisit ? 360 : 0));
 const viewport = phone ? (phone === 360 ? "360x800" : "412x915") : "1920x1080";
 async function enter(j: Journey): Promise<void> {
   // Aim after the letter rises. On a phone this used to put the dock's
@@ -161,6 +162,30 @@ function crossing(y: F.Yard): void {
 }
 
 const crateHolds = (n: F.Item) => `document.querySelector('.k-info.pinned .k-info-rows [data-ref="${itemRef(n)}"]')`;
+
+async function crateLid(j: Journey): Promise<void> {
+  const crate = await j.point('(({x,y})=>win.worksYardAt(x-3,y+4))(win.worksPieces("Depot")[0])');
+  await j.tap("Crate", crate);
+  const gear = crateHolds(F.item("gear"));
+  const open = button("Open it", ".k-info.pinned button");
+  const shut = button("Shut it", ".k-info.pinned button");
+  await j.until("one gear in the shut crate", `${gear} && ${centre(open)}`);
+  const lid = await j.point(centre(open));
+  await j.picture("crate-shut");
+  await j.tap("Open it", lid);
+  await j.until("the last gear left", `${shut} && !${gear}`);
+  const again = await j.point(centre(shut));
+  await j.picture("crate-open");
+  if (!(await j.read(`${button("Empty it", ".k-info.pinned button")}?.disabled`)))
+    j.fail("Empty it should be disabled on an empty crate");
+  if (!(await j.read(`${shut}?.contains(document.elementFromPoint(${lid.x}, ${lid.y}))`))) {
+    j.fail(`The lid moved from ${lid.x},${lid.y} to ${again.x},${again.y}`);
+    return;
+  }
+  await j.tap("Shut it", lid);
+  await j.until("shut again", open);
+  await j.press("Close", button("Close", ".k-info.pinned button"));
+}
 
 async function setLongArm(j: Journey): Promise<void> {
   await j.press("Reach");
@@ -2221,6 +2246,10 @@ async function highDock(j: Journey): Promise<void> {
 // Each key gets a fresh Town, yard and browser in its own CI job. Add an independent
 // visit here. Only put rows together when they need what the earlier presses did.
 const visits = {
+  crate: (j: Journey) =>
+    crateVisit
+      ? j.rows([["Open a crate, let its last gear out and shut it in place", () => crateLid(j)]])
+      : Promise.resolve(),
   research: (j: Journey) => j.rows([["Find, study, pan and follow a recipe", () => research(j)]]),
   keel: (j: Journey) =>
     process.env.LEAF_JOURNEY_PART
@@ -2488,7 +2517,7 @@ if (import.meta.main) {
         LEAF_JOURNEY_ENGINE: engine,
         LEAF_JOURNEY_PICTURES: pictures ? "1" : "",
         LEAF_JOURNEY_OUTPUT: pictures ?? "",
-        ...(phoneVisit ? { LEAF_JOURNEY_PHONE: "360" } : {}),
+        ...(phone ? { LEAF_JOURNEY_PHONE: String(phone) } : {}),
         DRIVE_PACED: "1",
         DRIVE_INIT: init,
         DRIVE_SIZE: viewport,
