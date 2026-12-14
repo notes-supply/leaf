@@ -24,6 +24,7 @@ import {
   flatRefundKey,
   LAND_REFUND,
   refundKey,
+  roomRefundKey,
 } from "../src/world/land-refund.ts";
 import { landsOf } from "../src/world/land.ts";
 import { fakeBackend, sessionOf, testLeaf } from "./support.ts";
@@ -162,7 +163,10 @@ async function open() {
   };
   const clerkPaid = (player: PlayerId) =>
     leaf.query((sql) => sql`SELECT amount, reason, game FROM coin_entries WHERE key = ${clerkRefundKey(player)}`);
+  const roomPaid = (player: PlayerId) =>
+    leaf.query((sql) => sql`SELECT amount, reason, game FROM coin_entries WHERE key = ${roomRefundKey(player)}`);
   return {
+    roomPaid,
     leaf,
     send,
     seen,
@@ -211,7 +215,27 @@ function oldCost(land: F.Land, order: readonly F.Plot[]): number {
   return coins;
 }
 
-describe("the second land refund", () => {
+describe("home land refunds", () => {
+  it("subtracts both earlier payments and never pays more than the saving on the home", async () => {
+    const { leaf, seen, owning, bought, roomPaid, firstPaid, told } = await open();
+    const cost = await owning(alice);
+    await bought(alice, cost + 1_000_000);
+    await firstPaid(alice, 100_000, true);
+    await leaf.query(
+      (sql) =>
+        sql`INSERT INTO works_flat_land_refunds (player_id,coins,at,told_at) VALUES (${alice},300000,${BEFORE},${BEFORE})`,
+    );
+    expect((await seen(alice)).refund).toEqual({ coins: 600_000, room: true });
+    await told(alice);
+    expect((await seen(alice)).refund).toBeUndefined();
+    expect(await roomPaid(alice)).toHaveLength(1);
+    await bought(bob, (await owning(bob)) + 8_000_000);
+    await leaf.query(
+      (sql) => sql`INSERT INTO works_flat_land_refunds (player_id,coins,at) VALUES (${bob},0,${BEFORE})`,
+    );
+    expect((await seen(bob)).refund).toEqual({ coins: 4_500_000, room: true });
+  });
+
   it("pays a yard that bought across step 10, bare and built plots, what it paid above the new cost, the purse after on the answer", async () => {
     const { leaf, send, yardOf, owning, bought, paid } = await open();
     const cost = await owning(alice);
@@ -225,8 +249,8 @@ describe("the second land refund", () => {
     expect(before).toBeGreaterThan(cost);
     await bought(alice, before);
     const res = await send("GET", "/v1/game/world", alice);
-    expect(shown(await res.json()).refund).toEqual({ coins: before - cost, flat: true });
-    expect(await paid(alice)).toEqual([{ amount: before - cost, reason: LAND_REFUND, game: "works" }]);
+    expect(shown(await res.json()).refund).toEqual({ coins: before - cost, flat: true, room: true });
+    expect(await paid(alice)).toEqual([{ amount: before - F.fullLandCost(y), reason: LAND_REFUND, game: "works" }]);
     const [held] = await leaf.query<{ balance: number }>(
       (sql) => sql`SELECT balance FROM coins WHERE player_id = ${alice}`,
     );
@@ -234,7 +258,7 @@ describe("the second land refund", () => {
   });
 
   it("is paid once, however often and at once the page asks: a second run pays nothing; said till told", async () => {
-    const { seen, told, owning, bought, paid } = await open();
+    const { seen, told, owning, bought, roomPaid: paid } = await open();
     await bought(alice, (await owning(alice)) + 50_000);
     const asks = await Promise.all([seen(alice), seen(alice), seen(alice)]);
     expect(asks.map((a) => a.refund?.coins)).toEqual([50_000, 50_000, 50_000]);
@@ -249,10 +273,10 @@ describe("the second land refund", () => {
   });
 
   it("counts what the first refund paid as paid back, never takes Coins, and says a first refund not yet told with it", async () => {
-    const { seen, owning, bought, paid, firstPaid } = await open();
+    const { seen, owning, bought, roomPaid: paid, firstPaid } = await open();
     await bought(alice, (await owning(alice)) + 50_000);
     await firstPaid(alice, 30_000, false);
-    expect((await seen(alice)).refund).toEqual({ coins: 50_000, flat: true });
+    expect((await seen(alice)).refund).toEqual({ coins: 50_000, room: true });
     expect(await paid(alice)).toEqual([{ amount: 20_000, reason: LAND_REFUND, game: "works" }]);
     await bought(bob, (await owning(bob)) + 10_000);
     await firstPaid(bob, 60_000, true);
@@ -261,7 +285,7 @@ describe("the second land refund", () => {
   });
 
   it("pays nothing to a yard that paid the new cost or less, nor to one that bought no land; settles the first refund too", async () => {
-    const { leaf, seen, told, owning, bought, paid } = await open();
+    const { leaf, seen, told, owning, bought, roomPaid: paid } = await open();
     await bought(alice, (await owning(alice)) - 40_000);
     expect(await seen(alice)).not.toHaveProperty("refund");
     expect(await seen(bob)).not.toHaveProperty("refund");
@@ -282,9 +306,9 @@ describe("the second land refund", () => {
   });
 
   it("pays sums under 1,000 Coins too", async () => {
-    const { seen, owning, bought, paid } = await open();
+    const { seen, owning, bought, roomPaid: paid } = await open();
     await bought(alice, (await owning(alice)) + 999);
-    expect((await seen(alice)).refund).toEqual({ coins: 999, flat: true });
+    expect((await seen(alice)).refund).toEqual({ coins: 999, room: true });
     expect(await paid(alice)).toHaveLength(1);
   });
 
@@ -296,7 +320,7 @@ describe("the second land refund", () => {
   });
 
   it("is settled before a batch that buys a plot is played, whatever the batch comes to", async () => {
-    const { leaf, send, owning, bought, paid } = await open();
+    const { leaf, send, owning, bought, roomPaid: paid } = await open();
     await bought(alice, (await owning(alice, 1)) + 15_000);
     const [row] = await leaf.query<{ placed: number }>(
       (sql) => sql`SELECT placed FROM play_state WHERE player_id = ${alice} AND game = 'works'`,
@@ -310,7 +334,7 @@ describe("the second land refund", () => {
   });
 
   it("follows the yard: a player merged into its holder counts their purchases for it, and it is paid to the holder", async () => {
-    const { leaf, seen, owning, bought, paid } = await open();
+    const { leaf, seen, owning, bought, roomPaid: paid } = await open();
     const cost = await owning(alice);
     await bought(alice, cost - 10_000);
     await bought(carol, 35_000);
@@ -326,12 +350,12 @@ describe("the second land refund", () => {
   it("stays settled when the account is linked to another: carried to the player merged into, never paid twice", async () => {
     const { leaf, seen, owning, bought } = await open();
     await bought(alice, (await owning(alice)) + 20_000);
-    expect((await seen(alice)).refund).toEqual({ coins: 20_000, flat: true });
+    expect((await seen(alice)).refund).toEqual({ coins: 20_000, room: true });
     await leaf.run(mergeInto(alice, bob, minecraftId("b0b0b0b0-0000-4000-8000-000000000749"), T0));
-    expect((await seen(bob)).refund).toEqual({ coins: 20_000, flat: true });
+    expect((await seen(bob)).refund).toEqual({ coins: 20_000, room: true });
     expect(
       await leaf.query(
-        (sql) => sql`SELECT count(*) AS n FROM coin_entries WHERE key LIKE ${"works:land-refund-flat:%"}`,
+        (sql) => sql`SELECT count(*) AS n FROM coin_entries WHERE key LIKE ${"works:land-refund-room:%"}`,
       ),
     ).toEqual([{ n: 1 }]);
   });
@@ -371,9 +395,9 @@ describe("the felling refund", () => {
     const { leaf, seen, owning, bought, felling } = await open();
     await bought(alice, (await owning(alice)) + 20_000);
     await felling(alice, oldFellPrices(11));
-    expect((await seen(alice)).refund).toEqual({ coins: 20_000 + 54_900 - 36_600, flat: true, felled: true });
+    expect((await seen(alice)).refund).toEqual({ coins: 20_000 + 54_900 - 36_600, room: true, felled: true });
     await leaf.run(mergeInto(alice, bob, minecraftId("b0b0b0b0-0000-4000-8000-000000000750"), T0));
-    expect((await seen(bob)).refund).toEqual({ coins: 20_000 + 54_900 - 36_600, flat: true, felled: true });
+    expect((await seen(bob)).refund).toEqual({ coins: 20_000 + 54_900 - 36_600, room: true, felled: true });
     expect(
       await leaf.query((sql) => sql`SELECT count(*) AS n FROM coin_entries WHERE key LIKE ${"works:fell-refund:%"}`),
     ).toEqual([{ n: 1 }]);

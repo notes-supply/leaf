@@ -104,8 +104,8 @@ test("a plot to clear: its card says what it wants and its price, and offers Cle
   });
   expect(bodies(p)).toEqual([
     "Clear it: 600 lanterns and 900 pipes, delivered to the depot. Then it can be bought.",
-    "It costs 35,000 Coins.",
-    "Buying it makes the rest of your land less than 1% dearer.",
+    "It costs 3,500 Coins.",
+    "You save 31,500 Coins here. After this, 90% off the next 4,953,400 Coins of home plots from tier 3.",
   ]);
   expect(plotCard(p, hands).actions?.map((a) => a.label)).toEqual(["Clear it"]);
   page.done();
@@ -161,7 +161,7 @@ test("in Orders, Stop asks first, saying the goods delivered are not given back;
   };
   const first = drawn();
   expect(texts(first, "k-name")).toEqual(["Clearing The Old Workings"]);
-  expect(texts(first, "k-d")).toEqual(["Once it is handed over, it can be bought for 35,000 Coins."]);
+  expect(texts(first, "k-d")).toEqual(["Once it is handed over, it can be bought for 3,500 Coins."]);
   pressButton(first);
   const asked = drawn();
   expect(texts(asked, "k-d")).toEqual(["Stop clearing The Old Workings? The goods delivered are not given back."]);
@@ -187,7 +187,7 @@ test("in Orders, once everything is delivered, Hand over clears the plot, and it
   expect([S.world.cleared, sent(fake)]).toEqual([[WORKINGS], ["handClearing"]]);
   const p = card("workings");
   expect(p.clearing?.state).toBe("cleared");
-  expect(plotCard(p, hands).actions?.map((a) => a.label)).toEqual(["Buy for 35,000"]);
+  expect(plotCard(p, hands).actions?.map((a) => a.label)).toEqual(["Buy for 3,500"]);
   page.done();
 });
 

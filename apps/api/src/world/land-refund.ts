@@ -3,7 +3,7 @@
  * owned, and bare land costs half (leaf#774), so a yard that paid more for its land than those rules charge got the
  * difference back, once (`works_land_refunds`, migration 70, from 1,000 Coins up). The second (13-12, the lead): land stops
  * rising at step 10 of the rise (`RISE.steps`), so a yard is paid, once, what it paid for the land it owns above what that
- * land costs now (`landCost`), less what the first paid it; any sum above nothing, no clawback. What it paid is every plot
+ * land cost then (`fullLandCost`), less what the first paid it; any sum above nothing, no clawback. What it paid is every plot
  * purchase on the ledger up to the moment it is paid, its own and those of every player merged into it (the refund follows
  * the yard). A plot bought at today's rules adds the same to both, so it nets to nothing. It is worked out and paid the
  * first time the member's page asks for the world, and before a batch of theirs buys a plot or their yard moves
@@ -44,6 +44,9 @@ export const refundKey = (player: PlayerId): string => `works:land-refund:${play
 /** The key of a player's second land refund (land stops rising at step 10). */
 export const flatRefundKey = (player: PlayerId): string => `works:land-refund-flat:${player}`;
 
+/** A separate receipt for the saving on home land, including yards that settled the earlier refunds. */
+export const roomRefundKey = (player: PlayerId): string => `works:land-refund-room:${player}`;
+
 /** What the Coins entry of a felling refund says. */
 export const FELL_REFUND = "Felling got cheaper";
 
@@ -71,13 +74,25 @@ export const FELL_REASONS = [REASON.fell] as const;
  */
 export const owed = (paid: number, back: number, cost: number): number => Math.max(0, paid - back - cost);
 
+/** Only this cut, never a past difference (for example a plot at an outpost since given up). */
+export function roomOwed(y: F.Yard, paid: number, back: number): number {
+  const full = F.fullLandCost(y);
+  const saving = F.homeSaving(y);
+  return Math.min(saving, owed(paid, back, full - saving));
+}
+
 const Settled = Schema.Struct({ coins: Schema.Int, told: Schema.BooleanFromBit });
 /** A settled refund's Coins while its page has yet to say them; 0 once told, or for none. */
 const untold = (r: Option.Option<typeof Settled.Type>): number =>
   Option.isSome(r) && !r.value.told ? r.value.coins : 0;
 const Paid = Schema.Struct({ paid: Schema.Int, n: Schema.Int });
 
-type Table = "works_land_refunds" | "works_flat_land_refunds" | "works_fell_refunds" | "works_clerk_refunds";
+type Table =
+  | "works_land_refunds"
+  | "works_flat_land_refunds"
+  | "works_room_refunds"
+  | "works_fell_refunds"
+  | "works_clerk_refunds";
 
 /**
  * What a player paid for land (`land`) or for felling on the ledger, their own and every player merged into them, as paid
@@ -129,6 +144,7 @@ export const landRefund = (player: PlayerId) =>
       });
     const firstOf = rowOf("works_land_refunds");
     const flatOf = rowOf("works_flat_land_refunds");
+    const roomOf = rowOf("works_room_refunds");
     const fellOf = rowOf("works_fell_refunds");
     const clerkOf = rowOf("works_clerk_refunds");
     const owesClerk = SqlSchema.findOneOption({
@@ -137,28 +153,51 @@ export const landRefund = (player: PlayerId) =>
       execute: (id) => sql`SELECT player_id FROM works_clerk_owed WHERE player_id = ${id}`,
     });
     const now = yield* Clock.currentTimeMillis;
-    // The second land refund. Two asks at once both work it out: the first to settle it pays.
-    if (Option.isNone(yield* flatOf(player).pipe(Effect.orDie))) {
+    // Settle both prices in the same transaction. An old receipt pays nothing again.
+    if (Option.isNone(yield* roomOf(player).pipe(Effect.orDie))) {
       const bought = yield* paidFor(sql, player, "land");
       const yard = bought.n === 0 ? null : yield* yardOf(player);
       if (yard !== null) {
-        const cost = F.landCost(yard);
+        const cost = F.fullLandCost(yard);
         yield* sql
           .withTransaction(
             Effect.gen(function* () {
-              if (Option.isSome(yield* flatOf(player))) return;
+              if (Option.isSome(yield* roomOf(player))) return;
               const first = yield* firstOf(player);
-              const amount = owed(bought.paid, Option.isSome(first) ? first.value.coins : 0, cost);
+              const flat = yield* flatOf(player);
+              const prior = Option.isSome(first) ? first.value.coins : 0;
+              const second = Option.isSome(flat) ? flat.value.coins : owed(bought.paid, prior, cost);
+              if (Option.isNone(flat)) {
+                if (second > 0)
+                  yield* coins.post(
+                    player,
+                    {
+                      amount: second,
+                      reason: LAND_REFUND,
+                      game: GAMES.works.id,
+                      key: flatRefundKey(player),
+                      free: true,
+                    },
+                    now,
+                  );
+                yield* sql`INSERT INTO works_flat_land_refunds (player_id, coins, at) VALUES (${player}, ${second}, ${now})`;
+                if (Option.isNone(first))
+                  yield* sql`INSERT INTO works_land_refunds (player_id, coins, at, told_at) VALUES (${player}, 0, ${now}, ${now})`;
+              }
+              const amount = roomOwed(yard, bought.paid, prior + second);
               if (amount > 0)
                 yield* coins.post(
                   player,
-                  { amount, reason: LAND_REFUND, game: GAMES.works.id, key: flatRefundKey(player), free: true },
+                  {
+                    amount,
+                    reason: LAND_REFUND,
+                    game: GAMES.works.id,
+                    key: roomRefundKey(player),
+                    free: true,
+                  },
                   now,
                 );
-              yield* sql`INSERT INTO works_flat_land_refunds (player_id, coins, at) VALUES (${player}, ${amount}, ${now})`;
-              // The first refund, never run for this player, is settled at nothing: it is never worked out again.
-              if (Option.isNone(first))
-                yield* sql`INSERT INTO works_land_refunds (player_id, coins, at, told_at) VALUES (${player}, 0, ${now}, ${now})`;
+              yield* sql`INSERT INTO works_room_refunds (player_id, coins, at) VALUES (${player}, ${amount}, ${now})`;
             }),
           )
           .pipe(Effect.orDie);
@@ -212,18 +251,20 @@ export const landRefund = (player: PlayerId) =>
     }
     // What the page has yet to say: the Coins of each refund paid and not told, added up.
     return yield* Effect.gen(function* () {
-      const [first, flat, fell, clerk] = [
+      const [first, flat, room, fell, clerk] = [
         untold(yield* firstOf(player)),
         untold(yield* flatOf(player)),
+        untold(yield* roomOf(player)),
         untold(yield* fellOf(player)),
         untold(yield* clerkOf(player)),
       ];
-      return first + flat + fell + clerk === 0
+      return first + flat + room + fell + clerk === 0
         ? {}
         : {
             refund: {
-              coins: first + flat + fell + clerk,
+              coins: first + flat + room + fell + clerk,
               ...(flat > 0 ? { flat: true } : {}),
+              ...(room > 0 ? { room: true } : {}),
               ...(fell > 0 ? { felled: true } : {}),
               ...(clerk > 0 ? { clerk: true } : {}),
             },
@@ -246,6 +287,11 @@ export const landRefundTold = (player: PlayerId) =>
       WHERE player_id = ${player} AND told_at IS NULL AND coins > 0
       RETURNING player_id
     `.pipe(Effect.orDie);
+    const room = yield* sql`
+      UPDATE works_room_refunds SET told_at = ${now}
+      WHERE player_id = ${player} AND told_at IS NULL AND coins > 0
+      RETURNING player_id
+    `.pipe(Effect.orDie);
     const fell = yield* sql`
       UPDATE works_fell_refunds SET told_at = ${now}
       WHERE player_id = ${player} AND told_at IS NULL AND coins > 0
@@ -256,5 +302,5 @@ export const landRefundTold = (player: PlayerId) =>
       WHERE player_id = ${player} AND told_at IS NULL AND coins > 0
       RETURNING player_id
     `.pipe(Effect.orDie);
-    return { told: first.length + flat.length + fell.length + clerk.length > 0 };
+    return { told: first.length + flat.length + room.length + fell.length + clerk.length > 0 };
   });

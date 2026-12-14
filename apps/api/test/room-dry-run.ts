@@ -4,7 +4,7 @@ import { Database } from "bun:sqlite";
 
 import * as F from "@sequoia-leaf/factory";
 
-import { owed, PLOT_REASONS } from "../src/world/land-refund.ts";
+import { owed, PLOT_REASONS, roomOwed } from "../src/world/land-refund.ts";
 import { landsOf } from "../src/world/land.ts";
 
 const path = process.argv[2];
@@ -82,13 +82,10 @@ for (const { player, state } of db
   tally.bought++;
   tally.paid += spent;
   tally.previous += returned;
-  const all = F.landCost(y);
-  const eligible = y.plots.filter(id => (y.land.plots[id]?.step ?? 0)>=3);
-  const home = F.ownedCost(y.land, eligible);
-  const discount = Math.floor((Math.min(home, 5_000_000) * 9) / 10);
-  tally.discount += discount;
+  const all = F.fullLandCost(y);
+  tally.discount += F.homeSaving(y);
   tally.baseline += owed(spent, returned, all);
-  const due = Math.min(discount, owed(spent, returned, all - discount));
+  const due = roomOwed(y, spent, returned);
   if (!due) continue;
   tally.owing++;
   tally.total += due;

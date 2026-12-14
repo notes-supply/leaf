@@ -15,7 +15,20 @@ import { FELL_FLAT, FELLING, RISE } from "./content/plots.ts";
 import { LAUNCH_KINDS, ROCKETS } from "./content/rockets.ts";
 import { TIERS } from "./content/tiers.ts";
 import { TRACKS } from "./content/tracks.ts";
-import { basePrice, type Land, type Plotted, raisesBy, RISE_TOP, risen, rises } from "./land.ts";
+import {
+  basePrice,
+  fullPlotPrice,
+  HOME_ROOM,
+  type Land,
+  type Plotted,
+  raisesBy,
+  RISE_TOP,
+  risen,
+  rises,
+  roomLeft,
+  roomPlot,
+  roomPrice,
+} from "./land.ts";
 import { type Rocket, ROCKETS_N } from "./launch.ts";
 import { carried, makes } from "./planner.ts";
 import {
@@ -121,6 +134,21 @@ export function riseLine(y: { readonly land: Land; readonly plots: readonly Plot
   const by = raisesBy(y, id);
   if (by === 0) return `Your land is at ${RISE_TOP / 1000} times its starting price, the most it rises.`;
   return `Buying it makes the rest of your land ${by < 1 ? "less than 1" : num(Math.round(by))}% dearer.`;
+}
+
+/** A plot's sign already shows the net price. Explain both the saving and a partial last discount. */
+export function landPriceLine(
+  y: { readonly land: Land; readonly plots: readonly Plot[]; readonly site: number | null },
+  p: Plotted,
+): string | null {
+  const left = roomPlot(p) ? roomLeft(y) : 0;
+  if (left > 0) {
+    const full = fullPlotPrice(y, p.plot);
+    const rest = left - full;
+    const saved = full - roomPrice(full, HOME_ROOM - left);
+    return `You save ${coinsText(saved)} here. ${rest > 0 ? `After this, 90% off the next ${coinsText(rest)} of home plots from tier 3.` : "This plot uses the last of your discount."}`;
+  }
+  return rises(p) ? riseLine(y, p.plot) : null;
 }
 
 /** What a piece draws at half its pace, in per cent of its own, and at twice it, in times its own (`drawAt`). */
@@ -503,7 +531,8 @@ function plotsFor(land: Land, step: number | undefined): Unlock[] {
   const alone = rising.length > 1 ? named.filter((p) => !rises(p)) : named;
   const out = alone.map((p): Unlock => {
     const rest = rises(p) ? ` ${RISE_LINE}` : "";
-    const price = basePrice(land, p);
+    const full = basePrice(land, p);
+    const price = roomPlot(p) ? roomPrice(full) : full;
     return {
       is: "plot",
       plot: p.plot,
@@ -531,7 +560,7 @@ function together(land: Land, plots: readonly Plotted[]): Unlock {
   const first = plots.reduce((a, b) => (basePrice(land, b) < basePrice(land, a) ? b : a));
   const n = num(plots.length);
   const base = atBase(land, plots);
-  const price = risen(basePrice(land, first), 0);
+  const price = roomPrice(risen(basePrice(land, first), 0));
   return {
     is: "land",
     plots: plots.map((p) => p.plot),
@@ -539,7 +568,7 @@ function together(land: Land, plots: readonly Plotted[]): Unlock {
     price: base ? price : null,
     name: `${n} plots`,
     says: base
-      ? `${n} plots are for sale, from ${coinsText(price)}. ${RISE_LINE}`
+      ? `${n} plots are for sale, from ${coinsText(price)} with your home discount. ${RISE_LINE}`
       : `${n} plots are for sale. Each one's sign shows what it costs you. ${RISE_LINE}`,
   };
 }

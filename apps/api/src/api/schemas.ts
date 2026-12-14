@@ -188,6 +188,7 @@ export const WorldShown = Schema.Struct({
     Schema.Struct({
       coins: Schema.Int,
       flat: Schema.optionalKey(Schema.Boolean),
+      room: Schema.optionalKey(Schema.Boolean),
       felled: Schema.optionalKey(Schema.Boolean),
       clerk: Schema.optionalKey(Schema.Boolean),
     }),
