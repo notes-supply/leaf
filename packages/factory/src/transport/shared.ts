@@ -11,7 +11,7 @@ export const MAX_DEPTH = 16;
  * stepped (`arrival.ts`), with where it landed past the belt's end below it (`arrivesAt`, as a normal
  * exit keeps room behind it): the belt steps as if that thing had gone on then (`stepSegment`).
  */
-export const TOOK_TAIL = 0x8000;
+export const TOOK_TAIL = 1 << 30;
 /**
  * Set in `Wire.segBlocked` where a fast carrier took a belt's last thing, which waited at the belt's end,
  * in before the belt stepped, pulling it on into a joiner's line (`joinerLine`) further than its own move
@@ -19,17 +19,18 @@ export const TOOK_TAIL = 0x8000;
  * it as the belt steps (`stepSegment`, `itemWant`), so a line held at a joiner starts again as close
  * behind as it stood.
  */
-export const TOOK_HEAD = 0x4000;
+export const TOOK_HEAD = 1 << 29;
 /**
  * Set in `Wire.tunnelBlocked` where a fast carrier took the thing in a tunnel's way-in mouth, the last
  * in it, before the tunnel stepped (`arrival.ts`), with how far past its end it went below it: the
  * tunnel steps as if that thing had gone on then (`stepTunnel`).
  */
 export const TOOK_IN = 0x80;
-/** Bit 15 in `Wire.segLen` marks a pure closed belt loop. */
-export const LOOP_BIT = 0x8000;
-export const LEN_MASK = 0x7fff;
+/** Even a belt covering a 4,096 × 4,096 land fits below the loop and hand-off bits. */
+export const LOOP_BIT = 1 << 30;
+export const LEN_MASK = LOOP_BIT - 1;
 
+export const EMPTY_U32 = new Uint32Array(0);
 export const EMPTY_I16 = new Int16Array(0);
 export const EMPTY_U16 = new Uint16Array(0);
 export const EMPTY_U8 = new Uint8Array(0);
@@ -108,13 +109,13 @@ export const waitsOn = (y: Yard, to: number, wire: Wire, del: Delivery): boolean
 /** Compiled transport-line arrays embedded into `Wire`. */
 export interface CompiledTransport {
   readonly order: TileList;
-  readonly nodeOf: Int16Array;
+  readonly nodeOf: Wire["nodeOf"];
   readonly segCount: number;
   readonly segTiles: TileList;
   readonly segStart: TileList;
-  readonly segLen: Uint16Array;
+  readonly segLen: Wire["segLen"];
   readonly segOut: TileList;
-  readonly segBlocked: Uint16Array;
+  readonly segBlocked: Wire["segBlocked"];
   readonly tunnelBlocked: Uint8Array;
   readonly tunnelTurns: Uint8Array;
   readonly nodeHeadroom: Int16Array;

@@ -16,12 +16,15 @@ import {
   EMPTY_I16,
   EMPTY_U8,
   EMPTY_U16,
+  EMPTY_U32,
   LOOP_BIT,
   MERGING,
   ORDER,
   targetList,
   tileList,
 } from "./shared.ts";
+
+type Nodes = CompiledTransport["nodeOf"];
 
 const isOwn = (y: Yard, i: number): boolean => y.part[i] === 0 || y.part[i] === OWN;
 const handsKind = (k: number): boolean => (RULES[k]?.hands ?? null) !== null;
@@ -83,7 +86,7 @@ function countInputs(y: Yard, taken: Uint8Array, del: Delivery): Inputs {
 }
 
 /** Representative tile for `t` in `handingOrder`: segment head, tunnel far mouth, multi-tile own tile, or `t`. */
-function repOf(y: Yard, t: number, nodeOf: Int16Array, segCount: number, segHead: readonly number[]): number {
+function repOf(y: Yard, t: number, nodeOf: Nodes, segCount: number, segHead: readonly number[]): number {
   if (t < 0) return -1;
   if (y.part[t] !== 0) return pieceOf(y, t);
   const node = nodeOf.length > 0 ? (nodeOf[t] ?? -1) : -1;
@@ -104,7 +107,7 @@ function nextChild(
   y: Yard,
   i: number,
   c: number,
-  nodeOf: Int16Array,
+  nodeOf: Nodes,
   segCount: number,
   segLen: readonly number[],
   del: Delivery,
@@ -122,7 +125,7 @@ function nextChild(
 /** Topological downstream-before-upstream order with each multi-tile belt segment and tunnel appearing once. */
 function buildOrder(
   y: Yard,
-  nodeOf: Int16Array,
+  nodeOf: Nodes,
   segCount: number,
   segHead: readonly number[],
   segLen: readonly number[],
@@ -165,9 +168,9 @@ function emptyTransport(y: Yard, del: Delivery): CompiledTransport {
     segCount: 0,
     segTiles: EMPTY_U16,
     segStart: EMPTY_U16,
-    segLen: EMPTY_U16,
+    segLen: EMPTY_U32,
     segOut: EMPTY_U16,
-    segBlocked: EMPTY_U16,
+    segBlocked: EMPTY_U32,
     tunnelBlocked: EMPTY_U8,
     tunnelTurns: EMPTY_U8,
     nodeHeadroom: EMPTY_I16,
@@ -208,7 +211,7 @@ function linkBelts(
 }
 
 interface BuiltSegments {
-  readonly nodeOf: Int16Array;
+  readonly nodeOf: Nodes;
   readonly tiles: number[];
   readonly starts: number[];
   readonly lens: number[];
@@ -218,7 +221,8 @@ interface BuiltSegments {
 
 function traceSegments(y: Yard, segNext: Int32Array, segPrev: Int32Array): BuiltSegments {
   const n = y.kind.length;
-  const nodeOf = new Int16Array(n).fill(-1);
+  // At most one node per tile, numbered from zero. Keep -1 free for tiles off the lines.
+  const nodeOf = (n <= 32_768 ? new Int16Array(n) : new Int32Array(n)).fill(-1);
   const tiles: number[] = [];
   const starts: number[] = [];
   const lens: number[] = [];
@@ -272,7 +276,7 @@ const fedWayIn = (y: Yard, i: number, inCount: Uint8Array): boolean =>
   (inCount[i] ?? 0) >= 2 &&
   (CARRY[y.grade[i] ?? 0] ?? 0) > ACROSS;
 
-function isFastSingle(y: Yard, i: number, nodeOf: Int16Array, segCount: number, inCount: Uint8Array): boolean {
+function isFastSingle(y: Yard, i: number, nodeOf: Nodes, segCount: number, inCount: Uint8Array): boolean {
   const k = y.kind[i] ?? NONE;
   if (CARRIES[k] !== 1 || (nodeOf[i] ?? -1) < segCount || (CARRY[y.grade[i] ?? 0] ?? 0) <= ACROSS) return false;
   return SPANS[k] !== 1 || fedFarMouth(y, i, k, inCount);
@@ -281,7 +285,7 @@ function isFastSingle(y: Yard, i: number, nodeOf: Int16Array, segCount: number, 
 /** What the ways in of fast carriers are worked out from: the plumbing so far, and where each tile steps in `order`. */
 interface Plumbing {
   readonly y: Yard;
-  readonly nodeOf: Int16Array;
+  readonly nodeOf: Nodes;
   readonly segCount: number;
   readonly heads: readonly number[];
   /** Each tile's place in `order`, or -1. */
@@ -404,7 +408,7 @@ function stepsOf(order: TileList, n: number): Int32Array {
 }
 
 /** The fast carriers of one tile, in the order things are handed on in: downstream first. */
-function fastOf(y: Yard, order: TileList, nodeOf: Int16Array, segCount: number, inCount: Uint8Array): TileList {
+function fastOf(y: Yard, order: TileList, nodeOf: Nodes, segCount: number, inCount: Uint8Array): TileList {
   const fast: number[] = [];
   for (let o = 0; o < order.length; o++) {
     const i = order[o] ?? 0;
@@ -451,9 +455,9 @@ export function compileTransport(
     segCount,
     segTiles: tileList(tiles, n),
     segStart: tileList(starts, Math.max(1, tiles.length)),
-    segLen: Uint16Array.from(lens),
+    segLen: Uint32Array.from(lens),
     segOut: targetList(outs, n),
-    segBlocked: new Uint16Array(segCount),
+    segBlocked: new Uint32Array(segCount),
     ...compileTunnels(y, inCount),
     nodeHeadroom: new Int16Array(nodeCount),
     nodePull: new Uint8Array(nodeCount),

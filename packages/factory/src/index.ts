@@ -238,6 +238,7 @@ export { type Leg, legKind, legPiece, legSpan, route } from "./route.ts";
 export * from "./status.ts";
 export * from "./tables.ts";
 export { step } from "./tick.ts";
+export { LEN_MASK, LOOP_BIT } from "./transport.ts";
 export * from "./unlocks.ts";
 export { firstWantedWords, outpostWords, type Worth, worthOf, worthWords } from "./worth.ts";
 export { anyCarrying, placeYard, saveYard, type YardPlan, yardPlan, yardRefusal } from "./whole.ts";
