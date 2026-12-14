@@ -22,6 +22,8 @@ const empty = () => ({
   afterBehindMs: 0,
 });
 
+export const TIMER_MS = 50;
+
 /** Reuse one draw's timings. The next animation callback tells us whether its gap counted. */
 export class WorksWindow {
   #totals = empty();
@@ -30,6 +32,10 @@ export class WorksWindow {
   #longest = 0;
   #worst: WorksGap | undefined;
   #overrun: { next: number; ms: WorksTimes } | undefined;
+  // A timer can run after the browser stamped a frame but before it called us.
+  // Keep the timestamps for one maximum gap and read them only for a new worst.
+  readonly #ticks = new Float64Array(Math.ceil(FRAME_GAP_LIMIT_MS / TIMER_MS) + 1);
+  #next = 0;
   #elapsed = 0;
   #px = 0;
   #x = 0;
@@ -72,6 +78,33 @@ export class WorksWindow {
     this.#elapsed += ms;
   }
 
+  timer(at: number): void {
+    this.#ticks[this.#next] = at;
+    this.#next = (this.#next + 1) % this.#ticks.length;
+  }
+
+  #timers(gap: number): NonNullable<WorksGap["timers"]> {
+    let count = 0;
+    let first = gap;
+    let last = 0;
+    let quiet = 0;
+    for (let i = 1; i <= this.#ticks.length; i++) {
+      const at = this.#ticks[(this.#next - i + this.#ticks.length) % this.#ticks.length] ?? 0;
+      const ms = at - this.start;
+      if (ms <= 0) break;
+      if (ms >= gap) continue;
+      if (count === 0) last = ms;
+      count++;
+      quiet = Math.max(quiet, first - ms);
+      first = ms;
+    }
+    return {
+      count,
+      quietMs: Math.round(Math.max(first, quiet)),
+      ...(count > 0 && { firstMs: Math.round(first), lastMs: Math.round(last) }),
+    };
+  }
+
   #times(): WorksTimes {
     const times: WorksTimes = {};
     for (const part of WORKS_PARTS) {
@@ -110,6 +143,7 @@ export class WorksWindow {
         behind,
         part: largest,
         ms: this.#times(),
+        timers: this.#timers(gap),
         ...(previous && Math.abs(previous.next - this.start) < 0.01 && { previous: previous.ms }),
       };
     }
