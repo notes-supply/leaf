@@ -19,12 +19,18 @@ def run_visit(command, engine, part, row, timeout, deadline, startup=60):
     # A wedged browser cannot report its own deadline. Keep the last row outside
     # the browser and stop the private server and driver along with the plan.
     env = {**os.environ, "LEAF_JOURNEY_ROW": str(row)}
+    stages = {Path(f"{row}.serving"): "loading the journey", Path(f"{row}.starting"): "launching the browser"}
     started = time.monotonic()
     with subprocess.Popen(command, cwd=ROOT, env=env, start_new_session=True) as visit:
         # The driver creates this file at the first row. A cold browser can
         # spend 53 seconds opening Town before the first press on a hosted runner.
         until = min(started + startup, deadline)
         while not row.exists() and time.monotonic() < until:
+            for path, stage in stages.items():
+                current = path.read_text() if path.exists() else ""
+                if current and current != stage:
+                    stages[path] = current
+                    print(f"{engine} startup +{time.monotonic() - started:.1f}s {current}", flush=True)
             try:
                 return visit.wait(0.1)
             except subprocess.TimeoutExpired:
@@ -38,7 +44,7 @@ def run_visit(command, engine, part, row, timeout, deadline, startup=60):
             return visit.wait(max(0, until - now))
         except subprocess.TimeoutExpired:
             os.killpg(visit.pid, signal.SIGKILL)
-            where = f"on row: {row.read_text()}" if playing else "starting the play server and browser"
+            where = f"on row: {row.read_text()}" if playing else "during startup (" + ", ".join(stages.values()) + ")"
             elapsed = time.monotonic() - (now if playing else started)
             print(f"{engine} Works journey ({part}) timed out after {elapsed:.0f}s {where}",
                   file=sys.stderr, flush=True)

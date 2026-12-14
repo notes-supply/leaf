@@ -8,8 +8,8 @@ import { sfx } from "@sequoia-leaf/kit/sound.ts";
 import { makeCanvas, must } from "@sequoia-leaf/kit/util.ts";
 import type { Town } from "@sequoia-leaf/world";
 
-import { flightArt } from "../art/flight.ts";
-import { H, W } from "../art/kite-sky.ts";
+import { flightArt, PRINT_SCALE } from "../art/flight.ts";
+import { H, skyline, W } from "../art/kite-sky.ts";
 import { type Kite, stowaway } from "./kites.ts";
 
 const control = (label: string, press: () => void, colour = "wood") =>
@@ -20,7 +20,8 @@ export type KitePage = ReturnType<typeof makeFlight>;
 export function makeFlight(town: Town, latest: Kite) {
   let kite = latest;
   let path = constellation(kite.town, kite.n);
-  let sky = flightArt(town, kite, path);
+  const view = skyline(town);
+  let sky = flightArt(town, kite, path, view);
   const presses: number[] = [];
   const life = scope();
   const { c, g } = makeCanvas(W, H, true);
@@ -70,7 +71,7 @@ export function makeFlight(town: Town, latest: Kite) {
   const save = control(
     "Save picture",
     () => {
-      const print = makeCanvas(W * 6, H * 6);
+      const print = makeCanvas(W * PRINT_SCALE, H * PRINT_SCALE);
       print.g.drawImage(c, 0, 0, print.c.width, print.c.height);
       const download = `${town.name} - ${kite.cut} kite ${kite.n}.png`;
       print.c.toBlob((blob) => {
@@ -153,7 +154,7 @@ export function makeFlight(town: Town, latest: Kite) {
     if (kite.n !== n) {
       kite = { ...latest, n };
       path = constellation(kite.town, n);
-      sky = flightArt(town, kite, path);
+      sky = flightArt(town, kite, path, view);
     }
     title.textContent = `${kite.cut} kite No. ${whole(n)}`;
     const source = { Glass: "building goods", Paper: "letters", Brass: "orders" };
