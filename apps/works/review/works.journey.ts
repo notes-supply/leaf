@@ -1,8 +1,8 @@
 /** ./leaf journeys. Stage once before opening Town. From here on only the browser delivers input. */
 /* oxlint-disable no-await-in-loop -- a visit is ordered */
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
+import { homedir, tmpdir } from "node:os";
+import { dirname, isAbsolute, join, resolve } from "node:path";
 
 import * as F from "@sequoia-leaf/factory";
 import { crowdName } from "@sequoia-leaf/factory/test/crowd.ts";
@@ -635,7 +635,6 @@ async function takeGate(j: Journey, end: { x: number; y: number }): Promise<void
     throw Error(
       `Build here must be reachable within 1 second of Take and stay reachable (observed for ${Math.round(ms)} ms)`,
     );
-  console.log(`Build here reachable after ${Math.round(ms)} ms`);
   console.log(`Build here reachable ${Math.round(ms)} ms after Take`);
   await j.until("gate in view", `${scale}>=16`);
 }
@@ -1764,6 +1763,25 @@ export async function visit(j: Journey): Promise<void> {
   await j.rows([["Back in Town and walking", () => leave(j)]]);
 }
 
+/** A switch such as 1 or yes is never a directory. Only an absolute path outside Git can override scratch. */
+export function journeyPictures(value: string | undefined, engine: string): string | undefined {
+  if (!value || /^(0|no|off|false)$/i.test(value)) return;
+  const custom = isAbsolute(value);
+  const base = custom ? resolve(value) : join(process.env.XDG_CACHE_HOME || join(homedir(), ".cache"), "leaf-pictures");
+  // Check the nearest existing parent before creating anything. Follow symlinks, including a link back into a worktree.
+  let dir = base;
+  while (!existsSync(dir)) dir = dirname(dir);
+  dir = realpathSync(dir);
+  for (;;) {
+    if (existsSync(join(dir, ".git")))
+      throw Error("Choose a picture directory outside Git or use LEAF_JOURNEY_PICTURES=1");
+    if (dirname(dir) === dir) break;
+    dir = dirname(dir);
+  }
+  mkdirSync(base, { recursive: true });
+  return custom ? base : mkdtempSync(join(base, `journey-${engine}-`));
+}
+
 if (import.meta.main) {
   if (process.argv[2] === "--list") {
     console.log(JSON.stringify(Object.keys(visits)));
@@ -1772,6 +1790,8 @@ if (import.meta.main) {
   const part = process.env.LEAF_JOURNEY_PART;
   if (part && !Object.hasOwn(visits, part)) throw Error(`Unknown Works journey: ${part}`);
   const [repo = "", site = "", engine = ""] = process.argv.slice(2);
+  const pictures = journeyPictures(process.env.LEAF_JOURNEY_PICTURES, engine);
+  if (pictures) console.log(`Journey pictures in ${pictures}`);
   console.log(`Works journey in ${engine}`);
   const world = readWorld(await Bun.file(join(repo, "packages/world/data/world.json")).text());
   const tour = part === "tour";
@@ -1866,7 +1886,7 @@ if (import.meta.main) {
       };
     }`,
     );
-    const output = process.env.LEAF_JOURNEY_PICTURES ?? site;
+    const output = pictures ?? site;
     const args =
       engine === "firefox"
         ? [join(import.meta.dir, "real-firefox.ts"), url, "drive-home", viewport, "1", output]
@@ -1885,6 +1905,8 @@ if (import.meta.main) {
         ...process.env,
         LEAF_JOURNEY: "1",
         LEAF_JOURNEY_ENGINE: engine,
+        LEAF_JOURNEY_PICTURES: pictures ? "1" : "",
+        LEAF_JOURNEY_OUTPUT: pictures ?? "",
         ...(phoneVisit ? { LEAF_JOURNEY_PHONE: "360" } : {}),
         DRIVE_PACED: "1",
         DRIVE_INIT: init,
