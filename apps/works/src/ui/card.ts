@@ -294,6 +294,7 @@ export function initCard(art: Art): void {
   register("blueprint", (name) => ({ name, member: true }));
   for (const kind of [
     "item",
+    "step",
     "recipe",
     "machine",
     "tile",

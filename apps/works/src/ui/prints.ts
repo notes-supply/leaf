@@ -21,6 +21,7 @@ import {
   CRATE,
   deckAt,
   DEPOT,
+  DEPOT_SHARES,
   DESIGNS_MOST,
   drawOf,
   farDir,
@@ -147,7 +148,7 @@ import type { ClearingPrint, GroundPrint, PlotPrint } from "./land.ts";
 import { launchPrint } from "./launch.ts";
 import { flowOf, numbersOf, saysNumbers } from "./numbers.ts";
 import { clockRef, machineRef, nodeRef, orderRef, rocketUnlock, sharesRef } from "./refs.ts";
-import { gatheringAt, goalRows, itemRows, openedBy, tierRows } from "./relations.ts";
+import { depositUse, gatheringAt, goalRows, itemRows, openedBy, tierRows } from "./relations.ts";
 import type { FarOutPrint, MouthInPrint, WaysPrint } from "./splitter.ts";
 import {
   given,
@@ -212,7 +213,8 @@ function itemPrint(k: Item): ItemPrint {
     item: k,
     depotPay: ITEM_INFO[k]?.unsold ? null : arrivalOf(k, w.open.tier) / MILLI,
     lock: RECIPE[k] ? locked(w.open, { make: k }) : null,
-    usedFor: usedFor(k, w.open.tier),
+    purpose: depositUse(w.land, w.open, k),
+    load: loadUse(k, w.open.tier),
     found,
     asked,
     makers,
@@ -514,15 +516,12 @@ function tilePrint(i: number): StandingPrint | GroundPrint | null {
   return null;
 }
 
-/**
- * What a thing from the ground or a load is for at a tier (`forAt`), for its card: a load's says what it holds and that
- * an unpacker opens it. None for a thing made.
- */
-function usedFor(k: Item, tier: number): string | null {
+/** A load names what it holds and what opens it. */
+function loadUse(k: Item, tier: number): string | null {
   const load = loadHolds(k);
   if (load !== null)
     return `A load of ${whole(load.n)} ${ITEM_INFO[load.thing]?.many ?? ""}: an unpacker opens it. ${forAt(load.thing, tier)}`;
-  return !RECIPE[k] && isRaw(k) ? forAt(k, tier) : null;
+  return null;
 }
 
 /** For a piece that breaks a mix, on its holder's row `r`: the place in its mix of the next thing it gives. */
@@ -711,6 +710,8 @@ export function printOf(ref: string): Print | null {
   switch (kind) {
     case "item":
       return isItem(n) ? itemPrint(n) : null;
+    case "step":
+      return DEPOT_SHARES[n] === undefined ? null : { card: "step", step: n, tier: S.world.open.tier };
     case "recipe":
       return isItem(n) ? recipePrint(n) : null;
     case "machine":
@@ -775,6 +776,7 @@ export function related(ref: string, p: Print): readonly Row[] {
     case "order":
     case "shares":
     case "signs":
+    case "step":
     case "standing":
       return [];
   }
