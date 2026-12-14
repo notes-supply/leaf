@@ -2,6 +2,8 @@ import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 
+import { QUIET_MS } from "../src/repeat.ts";
+
 const kit = resolve(import.meta.dir, "..");
 const temp = process.env["TMPDIR"] ?? join(homedir(), ".cache");
 mkdirSync(temp, { recursive: true });
@@ -157,6 +159,51 @@ const plan: (Step | [Step, string])[] = [
   ...tapFinger("#mid"),
   [SAY, "pinned Longer Note sheet-top focus=mid pressed=1 clear=yes"],
   [["eval", "tips.bar(null)"], "bar as the page sets it"],
+  ["move", 5, 5],
+  ["eval", "tips.swap()"],
+  ["click", "#swap"],
+  ["downAt", "tips.at('#swap')"],
+  [["eval", "toolState()"], "up clear"],
+  ["upAt", "tips.at('#swap')"],
+  [["eval", "toolState()"], "up clear"],
+  ["wait", QUIET_MS + 40],
+  ["click", "#swap"],
+  [["eval", "toolState()"], "up clear pointerdown pointerup click"],
+  ["move", 5, 5],
+  ["eval", "tips.swap()"],
+  finger("down", "#swap"),
+  finger("up", "#swap"),
+  ["wait", 80],
+  finger("down", "#swap"),
+  ["wait", QUIET_MS + 40],
+  [["eval", "toolState()"], "up clear"],
+  finger("up", "#swap"),
+  ["wait", 80],
+  [["eval", "toolState()"], "up clear"],
+  ["eval", "tips.question()"],
+  [["eval", "loadState()"], "Clear this line"],
+  ["click", ".k-info-acts button"],
+  [["eval", "loadState()"], "Clear 1 item?"],
+  [["eval", "buttonState()"], "true dim"],
+  ["move", 5, 5],
+  ["click", ".k-info-acts button"],
+  [["eval", "loadState()"], "Clear 1 item?"],
+  [["eval", "buttonState()"], "true dim"],
+  ["shot", "line-waiting"],
+  ["eval", "tips.ready('.k-info-acts button')"],
+  [["eval", "buttonState()"], "ready lit"],
+  ["shot", "line-ready"],
+  ["click", ".k-info-acts button"],
+  [["eval", "loadState()"], "empty"],
+  ["eval", "tips.leave()"],
+  [["eval", "tips.attr('#swap', 'aria-disabled')"], "true"],
+  ["key", "Enter"],
+  ["eval", "document.querySelector('#swap').click()"],
+  [["eval", "document.querySelector('#swap').innerText"], "Discard?"],
+  ["eval", "tips.ready('#swap')"],
+  [["eval", "tips.attr('#swap', 'aria-disabled')"], "none"],
+  ["key", "Enter"],
+  [["eval", "document.querySelector('#swap').innerText"], "Left"],
 ];
 
 const steps = plan.map((p) => (typeof p[1] === "string" && Array.isArray(p[0]) ? p[0] : p));

@@ -62,6 +62,19 @@ register("note", (id) =>
 );
 register("stat", (id) => (id === "attack" ? { name: "Attack 15", glance: "Damage a hit does before armour" } : null));
 register("trait", (id) => (id === "kin" ? { name: "Kin", glance: "Kin strike first" } : null));
+const cargo = { count: 1 };
+register("line", () => ({
+  name: "Belt",
+  actions: cargo.count
+    ? [
+        {
+          label: "Clear this line",
+          ask: { again: "Clear 1 item?", price: 0 },
+          on: () => cargo.count--,
+        },
+      ]
+    : [],
+}));
 
 const plain = el("span", "k-chip", { id: "plain" }, "Purse 1,200");
 tip(plain, "Purse", "Coins you carry.");
@@ -181,4 +194,81 @@ function bar(px: string | null): string {
   return `bar ${px ?? "as the page sets it"}`;
 }
 
-Object.assign(window, { tips: { say, at, keeps, reach, wheelHead, attr, point: pointAt, pick: pickAt, pointed, bar } });
+// A card goes away to reveal a tool. Its picture, press feedback and
+// long-press tip must stay at rest throughout a quick second press.
+function swap(): void {
+  deck.close();
+  document.getElementById("swap")?.remove();
+  const tool = el("button", "k-btn wood", { id: "swap", type: "button" }, "Cart stop");
+  tip(tool, "Cart stop", "A stop for a cart.");
+  const remove = el(
+    "button",
+    "k-btn coral",
+    { id: "swap", type: "button", onclick: () => remove.replaceWith(tool) },
+    "Remove",
+  );
+  const events: string[] = [];
+  for (const kind of ["pointerdown", "pointerup", "click"]) tool.addEventListener(kind, () => events.push(kind));
+  document.body.append(remove);
+  const resting = getComputedStyle(remove).borderTopWidth;
+  Object.assign(window, {
+    toolState: () => {
+      const style = getComputedStyle(tool);
+      if (!events.length && style.filter !== "none") return "highlighted";
+      return [style.borderTopWidth === resting ? "up" : "down", deck.open ? "tip" : "clear", ...events].join(" ");
+    },
+  });
+}
+
+function question(): void {
+  document.getElementById("swap")?.remove();
+  pickAt("line:1", 185, 550);
+  const b = document.querySelector<HTMLElement>(".k-info-acts button");
+  Object.assign(window, {
+    loadState: () => (cargo.count ? (b?.isConnected ? b.innerText.trim() : "button replaced") : "empty"),
+    buttonState: () => {
+      if (!b?.isConnected) return "gone";
+      const style = getComputedStyle(b);
+      return [
+        b.getAttribute("aria-disabled") ?? "ready",
+        style.getPropertyValue("--f") === style.getPropertyValue("--k-f-btn-off") ? "dim" : "lit",
+      ].join(" ");
+    },
+  });
+}
+
+function leave(): void {
+  deck.close();
+  const b = el("button", "k-btn wood", { id: "swap", type: "button" }, "Leave");
+  b.addEventListener("click", () => {
+    b.textContent = b.textContent === "Leave" ? "Discard?" : "Left";
+  });
+  document.body.append(b);
+  b.focus();
+  b.click(); // Escape invokes the same button.
+}
+
+async function ready(selector: string): Promise<void> {
+  const b = document.querySelector(selector);
+  if (!b) throw new Error("Missing button");
+  await Promise.all(b.getAnimations().map((a) => a.finished));
+}
+
+Object.assign(window, {
+  tips: {
+    say,
+    at,
+    keeps,
+    reach,
+    wheelHead,
+    attr,
+    point: pointAt,
+    pick: pickAt,
+    pointed,
+    bar,
+    swap,
+    question,
+    leave,
+    ready,
+  },
+});

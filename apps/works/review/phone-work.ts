@@ -142,6 +142,8 @@ export async function buyPlot(j: Journey): Promise<void> {
     "confirmation under the finger",
     `${confirm}?.contains(document.elementFromPoint(${price.x},${price.y}))`,
   );
+  await j.point(centre(confirm));
+  await j.until("the purchase button lights up", `${confirm}?.getAttribute("aria-disabled") === null`);
   await j.picture("phone-price");
   await j.input("tap", price.x, price.y, 180);
   await j.until("the yard grew", `JSON.stringify(win.worksYardBox()) !== ${JSON.stringify(before)}`);
