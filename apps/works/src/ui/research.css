@@ -651,8 +651,11 @@ button.road-tier:hover,
 .folded .road-tier.here {
   gap: var(--k-row-gap);
 }
+/* The name gets one line and the location gets its own. Let the little plan
+   give up space first, even with a two-digit tier number. */
 .folded .here .road-place {
-  min-width: calc(var(--u) * 70);
+  min-width: max-content;
+  white-space: nowrap;
 }
 .folded .road-closed {
   flex: 0 0 calc(var(--u) * 17);
@@ -683,7 +686,8 @@ button.road-tier:hover,
 .folded .road-tier.here::after {
   background: var(--k-edge);
 }
-.folded .road-number span {
+.folded .road-number span,
+.road-bands:has(.road-tier:nth-child(11)) .road-number span {
   display: none;
 }
 .folded .road-tier:not(.here) .road-count {
@@ -719,7 +723,7 @@ button.road-tier:hover,
     line-height: 1;
   }
 }
-@container (max-width: 108px) {
+@media (max-width: 1399px) {
   .road-number span {
     display: none;
   }
