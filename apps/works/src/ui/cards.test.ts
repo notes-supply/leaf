@@ -516,6 +516,12 @@ describe("the cards of tiers 2 and 3", () => {
     expect(printOf(giftRef(goal("workshop")))).toBeNull();
   });
 
+  test("distinguishes a refused load from a sale before the member builds the belt", () => {
+    S.world = create({ seed: 5, tier: 5 });
+    expect(printOf(itemRef(item("slag")))).toMatchObject({ depotPay: null });
+    expect(printOf(itemRef(item("gravel")))).toMatchObject({ depotPay: 0.024 });
+  });
+
   test("of the depot and an item match the yard's actual tier across the tier 3 -> 4 boundary, including while visiting", () => {
     S.world = create({ seed: 5, tier: 3 });
     const t3Depot = printOf(tileRef(S.world.kind.indexOf(DEPOT)));
