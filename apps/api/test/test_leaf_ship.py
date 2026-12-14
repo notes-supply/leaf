@@ -37,8 +37,12 @@ class Ship(unittest.TestCase):
         self.pushes = []
         self.bases = []
         self.cached = None
+        self.status_target = None
+        self.actions = {}
 
         def api(path, *args):
+            if path in self.actions:
+                return self.actions[path]
             if path.startswith("actions/"):
                 return {"workflow_runs": self.releases.pop(0) if self.releases else []}
             self.assertEqual(path, "pulls/1/merge")
@@ -87,6 +91,8 @@ class Ship(unittest.TestCase):
                     jobs.append({"name": "journeys (firefox, yard)", "conclusion": "SUCCESS"})
                 stamp = "Check all jobs including journeys on " + (self.played.pop(0) if self.played else self.tree)
                 ci["steps"] = {"nodes": [{"name": stamp}]}
+            if self.status_target:
+                jobs = [{"context": "ci", "state": state, "targetUrl": self.status_target}]
             commit = self.request["commits"]["nodes"][0]["commit"]
             commit["statusCheckRollup"] = {
                 "state": "SUCCESS" if state == "AWAITING_CI" else state,
@@ -213,6 +219,53 @@ class Ship(unittest.TestCase):
         self.ship(1, self.head, wait=0)
         self.assertFalse(self.dispatches)
         self.assertEqual(len(self.merges), 1)
+
+    def reported_ci(self):
+        self.status_target = "https://github.com/notes-supply/leaf/actions/runs/42"
+        workflow = {"head_sha": self.head, "event": "workflow_dispatch", "path": ".github/workflows/ci.yml",
+                    "status": "completed", "conclusion": "success", "run_attempt": 2}
+        step = {"name": "Check all jobs including journeys on " + self.tree, "conclusion": "success"}
+        job = {"name": "ci", "head_sha": self.head, "conclusion": "success", "steps": [step]}
+        self.actions["actions/runs/42"] = workflow
+        url = "actions/runs/42/attempts/2/jobs?per_page=100&page="
+        self.actions[url + "1"] = {"total_count": 101, "jobs": [{"name": "visit"}] * 100}
+        self.actions[url + "2"] = {"total_count": 101, "jobs": [job]}
+        return workflow, job, step
+
+    def test_dispatch_visible_only_as_a_status_ships_the_proven_tree_once(self):
+        self.reported_ci()
+        self.ship(1, self.head, wait=0)
+        self.assertEqual(len(self.merges), 1)
+        self.assertFalse(self.dispatches or self.pushes)
+
+    def test_status_arriving_before_the_job_finishes_does_not_restart_ci(self):
+        workflow, _, _ = self.reported_ci()
+        workflow.update(status="in_progress", conclusion=None)
+
+        def finish(_):
+            self.assertEqual(workflow["status"], "in_progress")
+            workflow.update(status="completed", conclusion="success")
+
+        with patch("time.sleep", finish):
+            self.ship(1, self.head)
+        self.assertEqual(len(self.merges), 1)
+        self.assertFalse(self.dispatches or self.pushes)
+
+    def test_a_green_status_cannot_stand_in_for_the_tested_merge(self):
+        workflow, job, step = self.reported_ci()
+        for obj, change in (
+            (workflow, {"head_sha": self.main}), (workflow, {"event": "push"}),
+            (workflow, {"path": ".github/workflows/note.yml"}), (workflow, {"conclusion": "failure"}),
+            (job, {"head_sha": self.main}), (job, {"name": "other"}), (job, {"conclusion": "failure"}),
+            (step, {"name": step["name"][:-1] + "0"}), (step, {"conclusion": "skipped"}),
+        ):
+            with self.subTest(change=change), patch.dict(obj, change):
+                with self.assertRaisesRegex(SystemExit, "Still waiting"):
+                    self.ship(1, self.head, wait=0)
+        self.status_target = "https://github.com/another/repo/actions/runs/42"
+        with self.assertRaisesRegex(SystemExit, "Still waiting"):
+            self.ship(1, self.head, wait=0)
+        self.assertFalse(self.merges)
 
     def test_stale_parents_or_conflicts_cannot_ship(self):
         self.request["potentialMergeCommit"]["parents"]["nodes"][0]["oid"] = "0" * 40
