@@ -284,7 +284,7 @@ const scenes: Record<string, Scene> = {
   clerk: { ...research, visible: "[data-research=clerk], .study-ready" },
   "research-route": { ...research, visible: "[data-research=launchpad], .study-ready" },
   "research-road": { ...research, visible: "[data-research=launchpad], .study-ready" },
-  "research-end": { ...research, visible: "[data-research=hullplates], .study-ready" },
+  "research-end": { ...research, visible: "[data-research=wirepad], .study-ready" },
 };
 
 const repo = resolve(import.meta.dir, "../../..");
@@ -437,9 +437,9 @@ async function prepare(base: string, fixture: Scene["stage"] = "mid"): Promise<{
     must(yard, { do: "take", node: "boiler" });
     must(yard, { do: "queue", node: "signs" });
   }
-  if (name === "clerk" || route || name === "research-end") {
+  if (name === "clerk" || route) {
     must(yard, { do: "build", kind: "study", ...near(-4, -3), dir: 0 });
-    must(yard, { do: "study", research: name === "research-end" ? "hullplates" : "cells" });
+    must(yard, { do: "study", research: "cells" });
   }
   if (name === "next-study") {
     must(yard, { do: "build", kind: "study", ...near(-4, -3), dir: 0 });
