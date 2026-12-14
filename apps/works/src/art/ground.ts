@@ -438,12 +438,19 @@ export function keyOf(land: Land, b: Box, cleared: Cleared): string {
   return key;
 }
 
-/** A generator's value, run to its end at once. */
-function done<T>(steps: Generator<void, T, undefined>): T {
-  for (;;) {
-    const step = steps.next();
-    if (step.done === true) return step.value;
-  }
+/** Always make progress, even in a turn spent on the floor itself. The first draw
+ * (and hence upload) must see the whole picture. A draw without a deadline finishes it. */
+type Picture = (until?: number) => HTMLCanvasElement | null;
+function picture(steps: Generator<void, HTMLCanvasElement, undefined>): Picture {
+  let whole: HTMLCanvasElement | null = null;
+  return (until) => {
+    if (whole) return whole;
+    for (;;) {
+      const step = steps.next();
+      if (step.done === true) return (whole = step.value);
+      if (until !== undefined && performance.now() >= until) return null;
+    }
+  };
 }
 
 /** How wide a section of the ferns along the clearing's near edge is, in art pixels. */
@@ -458,37 +465,58 @@ const BLOCK = 16;
 
 interface DepositPic {
   readonly page: ReturnType<typeof groundCache.keep>;
-  readonly c: HTMLCanvasElement;
+  readonly read: Picture;
   readonly sx: number;
   readonly sy: number;
 }
 
 const depositPics = new WeakMap<Land, Map<number, DepositPic>>();
 
+interface Deposit {
+  x: number;
+  y: number;
+  kind: Lying;
+  sx: number;
+  sy: number;
+}
+
+function* paintCuts(
+  land: Land,
+  { c, g }: ReturnType<typeof makeCanvas>,
+  tiles: Deposit[],
+): Generator<void, HTMLCanvasElement, undefined> {
+  for (const { x, y, kind, sx, sy } of tiles) {
+    g.setTransform(1, 0, 0, 1, sx + PAD - x * TILE, sy + PAD - y * TILE);
+    lie(g, kind, x, y);
+    if (isSeam(land, y * land.w + x)) seamStakes(g, x, y);
+    yield;
+  }
+  return c;
+}
+
 function paintBlock(land: Land, pics: Map<number, DepositPic>, tx: number, ty: number): void {
   const x0 = tx - (tx % BLOCK);
   const y0 = ty - (ty % BLOCK);
-  const tiles: { x: number; y: number; kind: Lying }[] = [];
+  const tiles: Deposit[] = [];
   for (let y = y0; y < Math.min(y0 + BLOCK, land.h); y++)
     for (let x = x0; x < Math.min(x0 + BLOCK, land.w); x++) {
       const kind = rawAt(land, y * land.w + x);
-      if (kind) tiles.push({ x, y, kind });
+      if (kind) tiles.push({ x, y, kind, sx: 0, sy: 0 });
     }
 
   const cols = Math.ceil(Math.sqrt(tiles.length));
-  const { c, g } = makeCanvas(cols * CUT, Math.ceil(tiles.length / cols) * CUT);
+  const canvas = makeCanvas(cols * CUT, Math.ceil(tiles.length / cols) * CUT);
+  const { c } = canvas;
+  const read = picture(paintCuts(land, canvas, tiles));
   const indices = tiles.map(({ x, y }) => y * land.w + x);
   const page = groundCache.keep(c.width * c.height * 4, () => {
     for (const i of indices) pics.delete(i);
     c.width = 0;
   });
-  for (const [k, { x, y, kind }] of tiles.entries()) {
-    const sx = (k % cols) * CUT;
-    const sy = Math.floor(k / cols) * CUT;
-    g.setTransform(1, 0, 0, 1, sx + PAD - x * TILE, sy + PAD - y * TILE);
-    lie(g, kind, x, y);
-    if (isSeam(land, y * land.w + x)) seamStakes(g, x, y);
-    pics.set(y * land.w + x, { c, sx, sy, page });
+  for (const [k, tile] of tiles.entries()) {
+    tile.sx = (k % cols) * CUT;
+    tile.sy = Math.floor(k / cols) * CUT;
+    pics.set(tile.y * land.w + tile.x, { read, sx: tile.sx, sy: tile.sy, page });
   }
 }
 
@@ -496,13 +524,9 @@ function paintBlock(land: Land, pics: Map<number, DepositPic>, tx: number, ty: n
 function thingsOn(land: Land, e: Box, ranks: readonly Trunk[], lane: () => Lane | null): Ground["drawThings"] {
   const lying = depositPics.get(land) ?? new Map<number, DepositPic>();
   depositPics.set(land, lying);
-  const standing = new Map<Trunk, HTMLCanvasElement>();
   const ferns: Box = { x: e.x, y: land.h * TILE - 12, w: e.w, h: 70 };
-  const fernParts = new Map<number, HTMLCanvasElement>();
-  // A redwood painted over several calls (`until`): its picture, a few rows at a time, till it is done.
-  const painting = new Map<Trunk, Generator<void, HTMLCanvasElement, undefined>>();
+  const pictures = new Map<Trunk | number, Picture>();
   return (p, view, owned, until) => {
-    let whole = true;
     const lay = (c: HTMLCanvasElement, x: number, y: number, sx = 0, sy = 0, w = c.width, h = c.height): void => {
       const [x0, y0] = [Math.max(x, e.x, view.x), Math.max(y, e.y, view.y)];
       const [x1, y1] = [Math.min(x + w, e.x + e.w, view.x + view.w), Math.min(y + h, e.y + e.h, view.y + view.h)];
@@ -540,37 +564,35 @@ function thingsOn(land: Land, e: Box, ranks: readonly Trunk[], lane: () => Lane 
         }
         if (pic) {
           pic.page.touch();
-          lay(pic.c, tx * TILE - PAD, ty * TILE - PAD, pic.sx, pic.sy, CUT, CUT);
+          const c = pic.read(until);
+          if (!c) return false;
+          lay(c, tx * TILE - PAD, ty * TILE - PAD, pic.sx, pic.sy, CUT, CUT);
         }
       }
     for (const r of ranks) {
       if (!meets(r, view)) continue;
-      let pic = standing.get(r);
-      if (pic === undefined) {
-        // A trunk is the largest picture here: with a time to keep (`until`), painted a few rows a call and left out till done.
-        const steps = painting.get(r) ?? painted(r.w, r.h, trunkPixel(r.hw, r.h, r.seed, r.dim));
-        const more = (): boolean => until === undefined || performance.now() < until;
-        let step = steps.next();
-        while (step.done !== true && more()) step = steps.next();
-        if (step.done !== true) {
-          painting.set(r, steps);
-          whole = false;
-          continue;
-        }
-        painting.delete(r);
-        standing.set(r, (pic = step.value));
+      let read = pictures.get(r);
+      if (!read) {
+        read = picture(painted(r.w, r.h, trunkPixel(r.hw, r.h, r.seed, r.dim)));
+        pictures.set(r, read);
       }
+      const pic = read(until);
+      if (!pic) return false;
       lay(pic, r.x, r.y);
     }
     // The ferns in sections, each made when first in view: a land however wide never asks the card for a picture wider than its atlas.
     const [s0, s1] = [Math.floor((view.x - ferns.x) / FERNS), (view.x + view.w - ferns.x) / FERNS];
     for (let s = Math.max(0, s0); meets(ferns, view) && s < Math.min(s1, ferns.w / FERNS); s++) {
-      let pic = fernParts.get(s);
-      if (pic === undefined)
-        fernParts.set(s, (pic = done(nearFerns(ferns.w, ferns.h, s * FERNS, Math.min(FERNS, ferns.w - s * FERNS)))));
+      let read = pictures.get(s);
+      if (!read) {
+        read = picture(nearFerns(ferns.w, ferns.h, s * FERNS, Math.min(FERNS, ferns.w - s * FERNS)));
+        pictures.set(s, read);
+      }
+      const pic = read(until);
+      if (!pic) return false;
       lay(pic, ferns.x + s * FERNS, ferns.y);
     }
-    return whole;
+    return true;
   };
 }
 
