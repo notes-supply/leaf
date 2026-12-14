@@ -3,9 +3,11 @@
  * `YardPlace`), a place on a land with nothing on it (`emptyPlace`), and a new yard, a place with
  * everything the player starts with and the depot (`emptyYard`).
  */
+import { PROJECTS_OPEN } from "./content/projects.ts";
 import { EMPTY_SKY } from "./islands.ts";
 import { type Land, ownedFirst } from "./land.ts";
 import { noLaunches } from "./launches.ts";
+import { newBook, withProjects } from "./projects.ts";
 import { NO_RETIRED } from "./retired.ts";
 import { BLUEPRINTS_MOST, DEPOT, GOALS, goalsBelow, nextHand, NONE, openOf, STARTING } from "./tables.ts";
 import { counts, hold, holders, place, tunnels, type Yard } from "./yard.ts";
@@ -28,6 +30,7 @@ export const SHARED = [
   "seen",
   "spare",
   "launches",
+  "projects",
   "sky",
   "blueprints",
   "designs",
@@ -112,6 +115,7 @@ export function emptyPlace(land: Land): YardPlace {
  */
 export function emptyYard(land: Land, tier = 0, depot = true): Yard {
   const done = goalsBelow(tier);
+  const projects = PROJECTS_OPEN ? newBook() : null;
   const y: Yard = {
     ...emptyPlace(land),
     seed: null,
@@ -124,6 +128,7 @@ export function emptyYard(land: Land, tier = 0, depot = true): Yard {
     seen: { tick: 0, till: 0, depot: counts() },
     spare: Uint8Array.from(STARTING),
     launches: noLaunches(),
+    projects,
     sky: EMPTY_SKY,
     blueprints: Array.from({ length: BLUEPRINTS_MOST }, () => null),
     designs: [],
@@ -143,7 +148,7 @@ export function emptyYard(land: Land, tier = 0, depot = true): Yard {
     depot: counts(),
     sold: 0,
     paid: 0,
-    open: openOf(done),
+    open: withProjects(openOf(done), projects),
     news: [],
     acted: null,
     history: [],

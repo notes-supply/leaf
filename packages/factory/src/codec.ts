@@ -30,6 +30,7 @@ import { type KeptPiece, keptPieces, packCells, packKept, unpackCells } from "./
 import { here } from "./clock.ts";
 import { chargeOf, keptCharge } from "./clocks.ts";
 import { NODES } from "./content/nodes.ts";
+import { PROJECTS_OPEN } from "./content/projects.ts";
 import { tally, untally } from "./counted.ts";
 import { designsRead, isSpanned, keptDesign, keptLanding, landingRead } from "./designs.ts";
 import { historyOf, keptEntry } from "./history.ts";
@@ -83,6 +84,7 @@ import { arrivalOf, fillBoard, goalsOnto } from "./orders.ts";
 import { boxOf, keptOf, type Piece, placed, printOf, unpackWays } from "./pieces.ts";
 import { keptNames as keptPrintNames, namesOnto } from "./printname.ts";
 import { type KeptBlueprint, keptBlueprint, keptPrint } from "./prints.ts";
+import { newBook, readProjects } from "./projects.ts";
 import { retiredOf, toldKept } from "./retired.ts";
 import { keptRoutes, routesOnto } from "./routes.ts";
 import { stampsOf } from "./stamps.ts";
@@ -299,6 +301,8 @@ export const SKY_ISLANDS = 39;
 export const LARGE_TOTALS = 40;
 /** Older readers must not drop a spring's extra reach, chosen item or longer flight. */
 export const HOP_CHOICES = 41;
+/** Funded stages, including any special load in a pad and the places they open. */
+export const PROJECT_BOOK = 42;
 /** Whether a state is kept as version 27 keeps one: its stores of power in thousandths (`CLOCKED`, `TOWN_BUILT`, `SHARES_KEPT`). */
 const inThousandths = (v: unknown): boolean =>
   v === CLOCKED ||
@@ -315,7 +319,8 @@ const inThousandths = (v: unknown): boolean =>
   v === HOPPING ||
   v === SKY_ISLANDS ||
   v === LARGE_TOTALS ||
-  v === HOP_CHOICES;
+  v === HOP_CHOICES ||
+  v === PROJECT_BOOK;
 /** The highest grade a Leaf of version 12 builds: a yard keeping one past it is kept as `FOURTH`. */
 const GRADE_AT_12 = 3;
 /** 10: a kind past 15 kept anywhere. It still reads; nothing keeps a yard as it now. */
@@ -394,7 +399,7 @@ export function encode(y: Yard, keep: Keep = {}): string {
     needsLargeLaunches(y.launches) ||
     y.depot.some((v) => v > 1e12) ||
     y.seen.depot.some((v) => v > 1e12);
-  const clocked = large || !!y.sky.flights || frontInputs || shared || built || needsClocks(y);
+  const clocked = y.projects !== null || large || !!y.sky.flights || frontInputs || shared || built || needsClocks(y);
   const rec = record(y, keep, pieces, clocked);
   const v = hopping
     ? HOPPING
@@ -421,6 +426,7 @@ export function encode(y: Yard, keep: Keep = {}): string {
                         : clocked
                           ? CLOCKED
                           : versionFor(y, rec, pieces ?? []);
+  if (y.projects !== null) return JSON.stringify({ v: PROJECT_BOOK, ...rec });
   if (hopping === "set") return JSON.stringify({ v: HOP_CHOICES, ...rec });
   return JSON.stringify({ v: large ? LARGE_TOTALS : y.sky.flights ? SKY_ISLANDS : v, ...rec });
 }
@@ -490,6 +496,7 @@ function record(y: Yard, keep: Keep, pieces: readonly KeptPiece[] | undefined, c
     ...(y.felled.includes(1) ? { felled: felledTiles(y) } : {}),
     ...keptClearing(y),
     ...keptLaunches(y.launches),
+    ...(y.projects === null ? {} : { projects: y.projects }),
     ...(y.sky.flights ? { sky: y.sky } : {}),
     done: [...y.done.map(goalId), ...y.retired.done],
     hand: y.hand === -1 ? null : goalId(y.hand),
@@ -652,6 +659,7 @@ function firstPiece(v: unknown): KeptPiece | null {
 
 /** The versions this one reads as its own. */
 const READS: ReadonlySet<unknown> = new Set([
+  PROJECT_BOOK,
   HOP_CHOICES,
   LARGE_TOTALS,
   SKY_ISLANDS,
@@ -886,6 +894,10 @@ export function vouch(
     if (g !== null && !y.done.includes(g)) y.done.push(g);
   }
   launchesOnto(y.launches, raw.launches);
+  if (raw.v === PROJECT_BOOK || raw.projects !== undefined) {
+    y.projects = readProjects(raw.projects);
+    if (!y.projects) return null;
+  } else if (PROJECTS_OPEN) y.projects = newBook(raw);
   if (raw.v === SKY_ISLANDS || raw.sky !== undefined) {
     const sky = readSky(raw.sky);
     if (!sky) return null;

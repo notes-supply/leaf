@@ -207,6 +207,8 @@ describe("allocation", () => {
       "rewire",
       // A goal finished, a standing order filled, and a plot's clearing given all it wants.
       "finish",
+      // A stage finished or its last special load fitted, once per cargo requirement.
+      "finishFreight",
       "filledOrder",
       "filledClearing",
       // The first thing a player gives a town's order: their gift to it begun, once an order.

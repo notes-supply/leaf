@@ -1,4 +1,5 @@
 import { catchingSaid, type PlayerId, type WorldGiven } from "@sequoia-leaf/core";
+import { deckAt } from "@sequoia-leaf/factory/content/projects.ts";
 import { Context, Deferred, Effect, Exit, Metric, Option, Schema } from "effect";
 
 import { playSliceSeconds } from "../metrics.ts";
@@ -193,12 +194,23 @@ const sliceTimed = (job: Job, phase: "queue" | "simulation", ns: bigint) =>
 export const dueAway = (job: Job, seen: Option.Option<StoredAt>): boolean =>
   Option.exists(seen, (at) => at.dueAt !== null && at.dueAt <= job.at && at.rev !== job.lane.copy?.rev);
 
-// Every board must name its own land. Town routes also need the current orders and building goods.
+// A ground outpost names its own land. A deck uses the project's fixed layout on the
+// worker, so it needs no land record. Town routes also need orders and building goods.
 const own = Schema.decodeUnknownOption(
   Schema.fromJsonString(
     Schema.Struct({
       land: Schema.String,
-      outposts: Schema.optionalKey(Schema.Array(Schema.Struct({ land: Schema.String }))),
+      outposts: Schema.optionalKey(
+        Schema.Array(
+          Schema.Union([
+            Schema.Struct({ land: Schema.String }),
+            Schema.Struct({
+              site: Schema.Int,
+              land: Schema.Struct({ w: Schema.Int, h: Schema.Int, x: Schema.Int, y: Schema.Int }),
+            }),
+          ]),
+        ),
+      ),
       routes: Schema.optionalKey(Schema.Array(Schema.Struct({ town: Schema.optionalKey(Schema.Int) }))),
     }),
   ),
@@ -208,7 +220,14 @@ export function yardScope(state: string, ids: readonly string[]) {
   const shape = Option.getOrUndefined(own(state));
   if (!shape) return;
   const { land, outposts = [], routes = [] } = shape;
-  if (ids.length !== 1 + outposts.length || ids[0] !== land || outposts.some((o, i) => o.land !== ids[i + 1])) return;
+  if (ids[0] !== land) return;
+  let next = 1;
+  for (const o of outposts) {
+    if ("site" in o) {
+      if (!deckAt(o.site)) return;
+    } else if (ids[next++] !== o.land) return;
+  }
+  if (next !== ids.length) return;
   return routes.some((r) => r.town !== undefined) ? "town" : "own";
 }
 

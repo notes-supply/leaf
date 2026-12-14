@@ -68,7 +68,12 @@ function flow(k: Kit, y: Yard, i: number, made: Counts): void {
 /** A kept gatherer: holding nothing, its thing out only if it is from the ground or a load of it, and its work below a thing's. */
 function onto(k: Kit, y: Yard, i: number, r: number, o: KeptPiece): void {
   stockOnto(k, y, i, r, o, 1e6);
-  if (o.out !== undefined && k.isItem(o.out) && (k.isRaw(o.out) || k.isLoad(o.out))) y.holders.out[r] = o.out;
+  if (
+    o.out !== undefined &&
+    k.isItem(o.out) &&
+    (k.isRaw(o.out) || k.isLoad(o.out) || o.out === k.gatheredAt(y.land, i))
+  )
+    y.holders.out[r] = o.out;
   workOnto(k, y, r, o, workFor(k, y, i));
 }
 
