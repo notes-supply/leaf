@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 
 import * as F from "../src/index.ts";
 import { fill as fillGoal, forget } from "./goals.ts";
-import { bareYard, crate, fill, holding, ONE, put, pylons, THREE, until } from "./launch.ts";
+import { bareYard, CELL, crate, fill, heavyPad, holding, ONE, put, pylons, THREE, until } from "./launch.ts";
 import { give, must } from "./yards.ts";
 
 const KEEL = { do: "fundStage", stage: "keel", price: 12_000_000 } as const;
@@ -178,6 +178,22 @@ test("Relay protects only cells in pads. The berth needs all freight and heavy r
   fly(back, i, "tarmac", 8);
   expect(F.hasProjectKey(readBack(back), "high-dock")).toBe(true);
   expect([...back.launches.ever]).toEqual([35, 6, 8, 4, 13]);
+});
+
+test("the Relay lets one charger fill a Heavy pad across a long absence", () => {
+  for (const relay of [false, true]) {
+    const y = projectYard();
+    if (!y.projects) throw Error("No book");
+    y.projects.stages.keel = null;
+    if (relay) y.projects.stages.relay = null;
+    F.reopen(y);
+    heavyPad(y);
+    put(y, "charger", [10, 14], 0, 3);
+    crate(y, [9, 14], 0, CELL, 2500);
+    pylons(y);
+    F.stepTo(y, 30 * F.MINUTE);
+    expect(y.launches.ever[F.ANY_ROCKET]).toBe(relay ? 1 : 0);
+  }
 });
 
 test("the private deck stays priced into the berth, with three meteor iron deposits and freight home across a save", () => {

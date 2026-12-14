@@ -50,7 +50,7 @@ import { CORAL, CREAM, GOLD, SKY } from "@sequoia-leaf/kit/palette.ts";
 import { clamp, type Pt } from "@sequoia-leaf/kit/util.ts";
 
 import { ALONG, beltTile, gradedTop, hoodOf, marchAt, PAINTS, ride, TILE, woodOf } from "./art/belts.ts";
-import { deckBounds, deckFloor } from "./art/deck.ts";
+import { deckFloor, horizon, SPAR } from "./art/deck.ts";
 import { BEYOND, glintsIn, type Ground } from "./art/ground.ts";
 import { drawHops, hop, SILL } from "./art/hops.ts";
 import type { Art } from "./art/index.ts";
@@ -779,8 +779,9 @@ function floorLayer(
   drawCountry(g, view);
   const deck = deckAt(f.w.site);
   if (deck) {
-    const { x, y } = deckBounds(deck);
-    g.pic(deckFloor(deck), x - cx, y - cy);
+    const y = Math.floor(H * 0.54);
+    g.stretch(horizon(), 0, y, W, H - y);
+    g.pic(deckFloor(deck), -SPAR - cx, -SPAR - cy);
     return;
   }
   f.floor.lay(view, hands);

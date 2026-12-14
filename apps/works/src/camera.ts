@@ -230,7 +230,7 @@ function fitPicture(carry = false): void {
   const z = S.view.z;
   const small = Math.min(1, z);
   const spare = z > 1 && (resolution.fine || carry) ? 1 : 0;
-  const spill = framing.map ? Infinity : SPILL * 2;
+  const spill = framing.map || deckAt(S.site) ? Infinity : SPILL * 2;
   const w = Math.ceil(Math.min(S.view.w + spare, ground.w + spill) * small);
   const h = Math.ceil(Math.min(S.view.h + spare, ground.h + spill) * small);
   resolution.fit(z, w * h);

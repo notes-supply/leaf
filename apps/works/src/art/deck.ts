@@ -6,11 +6,33 @@ import { R } from "@sequoia-leaf/kit/pix.ts";
 import { type Ctx, makeCanvas } from "@sequoia-leaf/kit/util.ts";
 
 import { TILE } from "./belts.ts";
-import { CLAY, HULL, IRON, spr, type Sprite, STEEL, TEAL } from "./pal.ts";
+import { dockDish } from "./high-dock.ts";
+import { CLAY, HULL, IRON, LILAC, spr, type Sprite, STEEL, TEAL } from "./pal.ts";
 
 const [shadow, edge, rim, shine] = HULL;
 const [amber, lit] = GOLD;
-const margin = 40;
+export const SPAR = 64;
+
+/** The same lilac limb as in the assembly drawing, well below the deck. */
+let below: HTMLCanvasElement | undefined;
+export function horizon(): HTMLCanvasElement {
+  if (below) return below;
+  const { c, g } = makeCanvas(480, 128);
+  for (let x = 0; x < c.width; x++) {
+    const y = 6 + Math.round((x - 164) ** 2 / 1600);
+    R(g, x, y, 1, 1, LILAC[3]);
+    R(g, x, y + 1, 1, 3, LILAC[2]);
+    R(g, x, y + 4, 1, 128, LILAC[1]);
+    for (let i = 0; i < 8; i++) {
+      const wind = Math.sin(x * 0.057 + i * 5) + Math.cos(x * 0.031 + i * 8);
+      if (wind < 0.38) continue;
+      const at = y + 7 + i * 8 + Math.round(Math.sin(x * 0.083 + i) * 2);
+      R(g, x, at, 1, Math.ceil(wind * 2), i % 3 === 0 ? LILAC[2] : LILAC[0]);
+    }
+  }
+  below = c;
+  return c;
+}
 
 /** Meteor iron, caught in the jaws of a collector. The bare metal has the steel item's colours. */
 function iron(g: Ctx, x: number, y: number): void {
@@ -45,7 +67,22 @@ function spars(g: Ctx, w: number, h: number): void {
       if (x % (4 * TILE) === 0) R(g, x + 6, y + 2, 5, 1, lit);
     }
   }
-  for (const x of [-7, w]) {
+  for (const right of [false, true]) {
+    const x = right ? w : -7;
+    // The four dishes fitted by the Relay, on trusses clear of the buildable tiles.
+    for (const top of [false, true]) {
+      const a = right ? w + 23 : -41;
+      const b = top ? 36 : h - 58;
+      const join = top ? b + 22 : b;
+      const foot = right ? w + 5 : -35;
+      R(g, foot, join - 3, 30, 8, shadow);
+      R(g, foot, join - 3, 30, 1, rim);
+      R(g, foot, join + 4, 30, 1, edge);
+      for (let i = 0; i < 30; i++) R(g, foot + i, join - 2 + Math.abs(5 - (i % 10)), 1, 1, STEEL[1]);
+      dockDish((p, q, dx, dy, colour) => R(g, a + 2 * p, b + 2 * q, dx * 2, dy * 2, colour), 0, 0, right, top);
+      R(g, a + 5, join - 2, 8, 6, edge);
+      R(g, a + 7, join, 4, 2, lit);
+    }
     R(g, x, -6, 7, h + 12, shadow);
     R(g, x + 1, 0, 3, h, edge);
     for (let y = 0; y < h; y += 2 * TILE) {
@@ -88,8 +125,8 @@ function spars(g: Ctx, w: number, h: number): void {
 function made(d: Deck): HTMLCanvasElement {
   const w = d.width * TILE,
     h = d.height * TILE;
-  const { c, g } = makeCanvas(w + margin * 2, h + margin * 2);
-  g.translate(margin, margin);
+  const { c, g } = makeCanvas(w + SPAR * 2, h + SPAR * 2);
+  g.translate(SPAR, SPAR);
   spars(g, w, h);
   for (let y = 0; y < h; y += TILE)
     for (let x = 0; x < w; x += TILE) {
@@ -115,10 +152,12 @@ export const deckFloor = (d: Deck): HTMLCanvasElement => {
   return c;
 };
 export const deckBounds = (d: Deck) => ({
-  x: -margin,
-  y: -margin,
-  w: d.width * TILE + 2 * margin,
-  h: d.height * TILE + 2 * margin,
+  // Leave room to slide tiles out from under the books on a phone. Centre the
+  // plates vertically whenever the whole grid fits between the two bars.
+  x: -SPAR,
+  y: -6,
+  w: d.width * TILE + 2 * SPAR,
+  h: d.height * TILE + 12,
 });
 
 /** The same windows, hoist and brass lintel as on the finished project. */

@@ -251,6 +251,9 @@ function sheetsRead(): {
   // back (`body.far`, `body.yardless`), along the bottom the country's bar alone, so Back to you puts
   // you in the middle of what you see.
   const narrow = shown($(S.visiting ? "visit" : "track")) && track.width > window.innerWidth * 0.6;
+  // Beside a small deck the power plaque may hang below the purse, clear of the grid.
+  const stacked = deckAt(S.site) && !narrow && track.right < window.innerWidth / 4;
+  const roof = stacked ? Math.min(top.bottom, $("purse").getBoundingClientRect().bottom) : top.bottom;
   const bottom = shown(handEl) ? hand.top : shown(abroad) ? abroad.getBoundingClientRect().top : window.innerHeight;
   // On the map, its status line across the top and a card picked on it (`country/country.ts`): docked across the foot
   // on a narrow screen, beside the map on a wide one. The world rests in what they leave free (`camera.ts`).
@@ -273,7 +276,7 @@ function sheetsRead(): {
     },
     inset: {
       top: Math.max(
-        narrow ? Math.max(top.bottom, track.bottom, study.bottom) : top.bottom,
+        narrow ? Math.max(top.bottom, track.bottom, study.bottom) : roof,
         // The map's line, wherever it stands: the world framed below it, so that nothing of the map (a town's sign least
         // of all) is behind it.
         status?.bottom ?? 0,

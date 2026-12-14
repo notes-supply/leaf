@@ -8,6 +8,7 @@ import {
   ALL_GOALS,
   ALL_ITEMS,
   ASK,
+  deckAt,
   givenWorth,
   type Goal,
   GOALS,
@@ -105,7 +106,7 @@ export type Next =
   | OrbitStep
   | { readonly is: "take"; readonly count: number }
   | { readonly is: "locked"; readonly goal: Goal; readonly lock: string }
-  | { readonly is: "done" };
+  | { readonly is: "done"; readonly source?: string };
 
 export function nextUp(): Next {
   const w = S.world;
@@ -114,7 +115,9 @@ export function nextUp(): Next {
   const open = nodesOpen().filter((g) => w.open.done[g] !== 1);
   const goal = open.find((g) => GOALS[g]?.kind === "commission") ?? open[0];
   const lock = goal === undefined ? null : lockOf(goal);
-  return goal === undefined || lock === null ? (nextBuild() ?? { is: "done" }) : { is: "locked", goal, lock };
+  if (goal !== undefined && lock !== null) return { is: "locked", goal, lock };
+  const deck = deckAt(w.site);
+  return deck ? { is: "done", source: deck.source } : (nextBuild() ?? { is: "done" });
 }
 
 /**
@@ -125,6 +128,8 @@ export function nextWords(n: Next): { readonly label: string; readonly title: st
   if (n.is === "orbit") return { label: "Space project", title: n.name, line: n.line };
   if (n.is === "take") return { label: `Tier ${S.world.open.tier}`, title: "Take a project", line: `${n.count} ready` };
   if (n.is === "locked") return { label: `Next: ${nodeKind(n.goal)}`, title: GOALS[n.goal]?.title ?? "", line: n.lock };
+  if (n.source)
+    return { label: "", title: n.source, line: "Set a Gatherer on a rock. Send the load home from a Loading dock." };
   const line = S.world.open.tracks ? "Endless research goes on. Find it in Research." : "More tiers are coming.";
   return { label: "", title: "Every project is done", line };
 }

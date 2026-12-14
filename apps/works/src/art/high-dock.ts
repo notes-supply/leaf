@@ -80,14 +80,15 @@ function telegraph(r: Rect, i: number): void {
 /** Dish on a mast of two lattices. */
 function dish(r: Rect, i: number): void {
   const right = i % 2 !== 0;
-  const x = right ? 91 : 50;
-  const top = i < 2;
-  const y = top ? 20 : 44;
+  dockDish(r, right ? 91 : 50, i < 2 ? 20 : 44, right, i < 2);
+}
+
+export function dockDish(r: Rect, x: number, y: number, right: boolean, top: boolean): void {
   fit(r, ROWS.lattice, x + 1, y);
   fit(r, ROWS.lattice, x + 1, y + 5);
   r(x, y + 11, 9, 2, mid);
   r(x + 3, y - 5, 3, 6, edge);
-  const at = top ? 10 : 55;
+  const at = top ? y - 10 : y + 11;
   for (let j = 0; j < 11; j++) {
     const a = right ? x + j - 1 : x + 9 - j;
     const b = at + (top ? 7 - Math.round((j * j) / 14) : Math.round((j * j) / 14));
