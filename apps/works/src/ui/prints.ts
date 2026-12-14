@@ -601,7 +601,7 @@ function nodePrint(g: Goal): NodePrint | null {
     inHand,
     may: node && !done && !inHand && info.kind !== "lesson" && ready(w.open, g),
     study: node || done ? null : lined ? "out" : ready(w.open, g) && w.line.length < LINE ? "in" : null,
-    research: researchOpen() && S.panel !== "research",
+    research: researchOpen(),
     lock: lockOf(g),
     wants: givenTo(g),
     needs,

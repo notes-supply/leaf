@@ -69,6 +69,7 @@ import { coverVersion, yardCardBoxes } from "./covers.ts";
 import { openPanel } from "./panels.ts";
 import { facePrint, printOf, related } from "./prints.ts";
 import { clockRef, DESIGNS_REF, itemRef, plotRef, tileRef } from "./refs.ts";
+import { researchHooks } from "./research.ts";
 import { SMALL } from "./screens.ts";
 import { feedShares, sharesBusy, sharesNode } from "./shares.ts";
 import { showView } from "./views.ts";
@@ -184,10 +185,12 @@ const HANDS: Hands = {
     } else yardSfx.plan();
   },
   // The panel replaces the card that opened it, even when the panel was already visible behind it.
-  panel: (id) => {
+  panel: (id, goal, from) => {
+    const pressed = from?.getBoundingClientRect();
     close();
     if (id === "depot") showView("needs");
     else openPanel(id);
+    if (goal !== undefined) researchHooks.show?.(goal, pressed);
   },
   follow: (ref, from) => {
     // Keep the button's place free as the new card opens. A second press

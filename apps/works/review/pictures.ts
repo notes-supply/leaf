@@ -81,7 +81,7 @@ const research: Scene = {
   page: "works",
   stage: "study",
   open: () => `dispatchEvent(new KeyboardEvent("keydown", { code: "KeyL", key: "l", bubbles: true }))`,
-  visible: ".k-card.lit.goal",
+  visible: ".k-card.lit.goal, .study-page .study-step",
 };
 
 // Add a card here. Its page is built once on each side and stays open across all widths.
@@ -227,13 +227,13 @@ const scenes: Record<string, Scene> = {
   plans: {
     page: "tour",
     stage: "study",
-    open: () => 'works.close(); works.open("research");',
+    open: () => 'works.close(); works.open("research"); document.querySelector(".study-switch")?.click();',
     visible: "[data-research=planchest] .gl-what",
   },
   recipe: {
     page: "tour",
     stage: "study",
-    open: () => 'works.close(); works.open("research");',
+    open: () => 'works.close(); works.open("research"); document.querySelector(".study-switch")?.click();',
     visible: "[data-research=brassfolio] .gl-what",
   },
   yard: { page: "works", open: () => "", visible: canvas },
@@ -279,7 +279,8 @@ const scenes: Record<string, Scene> = {
     open: () => 'works.close(); works.open("tier");',
     visible: ".goal:has([data-goal=crates])",
   },
-  clerk: { ...research, visible: "[data-research=clerk]" },
+  clerk: { ...research, visible: "[data-research=clerk], .study-ready" },
+  "research-route": { ...research, visible: "[data-research=launchpad], .study-ready" },
 };
 
 const repo = resolve(import.meta.dir, "../../..");
@@ -378,7 +379,7 @@ async function prepare(base: string, fixture: Scene["stage"] = "mid"): Promise<{
   if (fixture === "first") return { at: 0 };
   const world = readWorld(await Bun.file(join(tree, "packages/world/data/world.json")).text());
   const gates = fixture === "free" || fixture === "holding";
-  const tierEight = name === "clerk" || name === "projects";
+  const tierEight = name === "clerk" || name === "research-route" || name === "projects";
   const yard =
     tierEight || name === "room" || name === "next-study" || scene?.piece || scene === landing
       ? F.create({ tier: scene?.piece === "launchpad" ? 9 : tierEight ? 8 : 5, seed: 3 })
@@ -429,7 +430,7 @@ async function prepare(base: string, fixture: Scene["stage"] = "mid"): Promise<{
     must(yard, { do: "take", node: "boiler" });
     must(yard, { do: "queue", node: "signs" });
   }
-  if (name === "clerk") {
+  if (name === "clerk" || name === "research-route") {
     must(yard, { do: "build", kind: "study", ...near(-4, -3), dir: 0 });
     must(yard, { do: "study", research: "cells" });
   }
@@ -610,7 +611,14 @@ function steps(view: Scene, at: number, focus = ""): Step[] {
     view.stage === "holding" ||
     (view.stage === "orders" && !rideToSaltby);
   return widths.flatMap(([w, h, r], i) => [
-    (name === "recipe" || view.piece === "launchpad") && w < 660 ? ["phone", w, h] : ["size", w, h, r],
+    (name === "recipe" ||
+      name === "research" ||
+      name === "clerk" ||
+      name === "research-route" ||
+      view.piece === "launchpad") &&
+    w < 660
+      ? ["phone", w, h]
+      : ["size", w, h, r],
     until(`innerWidth === ${w} && innerHeight === ${h} && devicePixelRatio === ${r}`, "Wrong viewport"),
     until(
       `${ready} && [...document.querySelectorAll("${canvas}")].some(c=>c.width && c.style.visibility!=="hidden")`,
@@ -654,12 +662,12 @@ function steps(view: Scene, at: number, focus = ""): Step[] {
     ...(name === "notices"
       ? [until('document.querySelector("#banner:not([hidden]),[data-book=notices][data-n]")', "No Outposts notice")]
       : []),
-    ...(name === "clerk" || name === "projects"
+    ...(name === "clerk" || name === "research-route" || name === "projects"
       ? [
           [
             "eval",
             `(() => {
-            const pick = document.querySelector(".goal-index select, .study-index select");
+            const pick = document.querySelector(".study-ready, .goal-index select, .study-index select");
             if (!pick) return true;
             const projects = ${name === "projects"};
             const action = projects ? "Take" : "Study";
@@ -681,6 +689,25 @@ function steps(view: Scene, at: number, focus = ""): Step[] {
             return true;
           })()`,
           ],
+          ["wait", 300],
+        ]
+      : []),
+    ...(name === "research-route"
+      ? [
+          [
+            "eval",
+            `(() => {
+              const find = document.querySelector(".study-find");
+              if (!find) {
+                document.querySelector("[data-research=launchpad]").scrollIntoView({block:"center"});
+                return true;
+              }
+              find.value = "launch pad";
+              find.dispatchEvent(new Event("input"));
+              return true;
+            })()`,
+          ],
+          until('document.querySelector("[data-research=launchpad]")', "Did not find the launch pad"),
           ["wait", 300],
         ]
       : []),

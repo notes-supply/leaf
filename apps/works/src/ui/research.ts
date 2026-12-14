@@ -1,5 +1,5 @@
 /**
- * Research, as a screen of its own and as a slim bar in the corner. An index of every study ready now,
+ * Research, as a map and a list in the same book, and as a slim bar in the corner. An index of every study ready now,
  * the line with its pace, the available cards, then the tree of those waiting on something else;
  * endless research, at the last tier (`tracks.ts`); and what is known. Every piece of research on it is laid out by `goal.ts`, as a goal is anywhere.
  *
@@ -51,11 +51,14 @@ import {
 } from "./goal.ts";
 import { $, button, fitted, shows } from "./parts.ts";
 import { itemRef, machineRef } from "./refs.ts";
+import { researchTree } from "./research-tree.ts";
 import { given, gives, lockOf, needsOf, researchOf, researchWorth, studyStands } from "./standing.ts";
 import { type TracksPrint, tracksPrint, tracksSection } from "./tracks.ts";
 
 /** What the screen asks of the rest of the page: everything over the yard brought up to date. */
-export const researchHooks: { changed: () => void } = { changed: () => {} };
+export const researchHooks: { changed: () => void; show?: (goal: Goal, from?: DOMRect) => void } = {
+  changed: () => {},
+};
 
 const WORKING = STATES.indexOf("working");
 
@@ -247,7 +250,7 @@ function studyCard(o: Open): Kept {
  * a card whose research stands as it did is kept; the others are made over frames, the first at
  * once (`inFrames`), each in its place in the tree.
  */
-export function researchScreen(body: HTMLElement, life: Scope): () => void {
+function researchList(body: HTMLElement, life: Scope): () => void {
   const drawings = life.turns();
   const kept = new Map<Goal, Kept>();
   let live: Listed[] = [];
@@ -348,6 +351,33 @@ export function researchScreen(body: HTMLElement, life: Scope): () => void {
     }
     for (const l of live) l.update();
   };
+}
+
+/** The chooser and the tree share a book. Only the visible view has live bars or listeners. */
+export function researchScreen(body: HTMLElement, life: Scope): () => void {
+  const views = life.turns();
+  let map: ReturnType<typeof researchTree> | null = null;
+  let refresh: () => void;
+  const toggle = button("wood sm study-switch", ["List"], () => switchTo(!map));
+  toggle.dataset.toggle = "research-view";
+  body.previousElementSibling?.lastElementChild?.before(toggle);
+  function switchTo(tree: boolean): void {
+    body.replaceChildren();
+    body.classList.toggle("study-page", tree);
+    toggle.textContent = tree ? "List" : "Tree";
+    map = tree ? researchTree(body, views(true), { study: setStudied, pace: () => studying().says }) : null;
+    refresh = map?.refresh ?? researchList(body, views(false));
+    refresh();
+  }
+  switchTo(true);
+  researchHooks.show = (g, from) => {
+    if (!map) switchTo(true);
+    map?.show(g, from);
+  };
+  life.hold(() => {
+    delete researchHooks.show;
+  });
+  return () => refresh();
 }
 
 /**
