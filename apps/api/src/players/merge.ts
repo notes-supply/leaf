@@ -198,7 +198,13 @@ const moveFounder = (sql: SqlClient.SqlClient, from: PlayerId, into: PlayerId) =
  */
 const moveRefund = (sql: SqlClient.SqlClient, from: PlayerId, into: PlayerId) =>
   Effect.forEach(
-    ["works_land_refunds", "works_flat_land_refunds", "works_fell_refunds", "works_clerk_refunds"] as const,
+    [
+      "works_land_refunds",
+      "works_flat_land_refunds",
+      "works_room_refunds",
+      "works_fell_refunds",
+      "works_clerk_refunds",
+    ] as const,
     (table) =>
       Effect.gen(function* () {
         yield* sql`

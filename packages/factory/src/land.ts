@@ -554,9 +554,43 @@ export function ownedCost(land: Land, order: readonly Plot[]): number {
  * that risen from the land that rises the yard owns (`risen`, `risingWorth`). Bare land counts for half in both, so any
  * order of buying still comes to the same. Nothing for a plot the land does not have.
  */
-export function plotPrice(y: { readonly land: Land; readonly plots: readonly Plot[] }, id: Plot): number {
+export function fullPlotPrice(y: { readonly land: Land; readonly plots: readonly Plot[] }, id: Plot): number {
   const p = y.land.plots[id];
   if (!p) return 0;
   const base = basePrice(y.land, p);
   return rises(p) ? risen(base, risingWorth(y)) : base;
+}
+
+/** At home, the first 5 million Coins of plots opened from tier 3 (the scholars' hall) cost a tenth.
+ * The old price still drives the rise. The saving is on the total so even a plot that crosses the
+ * limit costs only the difference, and moving house carries the same saving. */
+export const HOME_ROOM = 5_000_000;
+export const roomPlot = (p: Plotted): boolean => p.step >= 3;
+const saving = (total: number): number => Math.floor((Math.min(total, HOME_ROOM) * 9) / 10);
+type Holding = { readonly land: Land; readonly plots: readonly Plot[]; readonly site?: number | null };
+const roomUsed = (y: Holding): number =>
+  ownedCost(
+    y.land,
+    y.plots.filter((id) => {
+      const p = y.land.plots[id];
+      return p !== undefined && roomPlot(p);
+    }),
+  );
+
+/** Coins saved on this home's land so far. Outposts always pay their own prices. */
+export const homeSaving = (y: Holding): number => (y.site == null ? saving(roomUsed(y)) : 0);
+
+export function roomPrice(price: number, used = 0): number {
+  return price - (saving(used + price) - saving(used));
+}
+
+/** The one price for the sign, the clearing queue and the purchase. */
+export function plotPrice(y: Holding, id: Plot): number {
+  const full = fullPlotPrice(y, id);
+  const p = y.land.plots[id];
+  return full && p && roomPlot(p) && y.site == null ? roomPrice(full, roomUsed(y)) : full;
+}
+
+export function roomLeft(y: Holding): number {
+  return y.site == null ? Math.max(0, HOME_ROOM - roomUsed(y)) : 0;
 }

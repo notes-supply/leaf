@@ -276,6 +276,7 @@ function readClaims(v: unknown): Claims | null {
         ? {
             coins: v.refund.coins,
             ...(v.refund.flat === true ? { flat: true } : {}),
+            ...(v.refund.room === true ? { room: true } : {}),
             ...(v.refund.felled === true ? { felled: true } : {}),
             ...(v.refund.clerk === true ? { clerk: true } : {}),
           }
@@ -1489,6 +1490,7 @@ export async function openWorldUi(w: World, alone: () => void): Promise<void> {
           {
             refund: refund.coins,
             ...(refund.flat === true ? { flat: true } : {}),
+            ...(refund.room === true ? { room: true } : {}),
             ...(refund.felled === true ? { felled: true } : {}),
             ...(refund.clerk === true ? { clerk: true } : {}),
           },
