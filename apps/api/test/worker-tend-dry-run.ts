@@ -24,7 +24,7 @@ import townBuilt from "../migrations/0072_town_built.ts";
 import worldOutposts from "../migrations/0073_world_outposts.ts";
 import ordersSized from "../migrations/0074_town_orders_sized.ts";
 import cartPay from "../migrations/0082_town_cart_pay.ts";
-import { CATCHUP_PACE, fitsHomeSlice, yardScope } from "../src/play/catching.ts";
+import { CATCHUP_PACE, yardScope } from "../src/play/catching.ts";
 import { Coins } from "../src/play/coins.ts";
 import { yardEncoder } from "../src/play/copy.ts";
 import { type Bodies, ctxOf, GAMES, type Given, played } from "../src/play/games.ts";
@@ -197,13 +197,11 @@ function* linesOf({ header, yards }: Effect.Success<typeof snapshot>) {
   yield "\n]\n";
 }
 
-async function capture(filename: string) {
-  if (isatty(1)) throw new Error();
+function readSnapshot(filename: string) {
   const source = SqliteClient.layer({ filename, readonly: true, disableWAL: true });
-  const data = await Effect.runPromise(
+  return Effect.runPromise(
     snapshot.pipe(Effect.provide(Layer.merge(PlayStore.layer, Coins.layer).pipe(Layer.provideMerge(source)))),
   );
-  await pipeline(linesOf(data), process.stdout);
 }
 
 const counts = () => ({
@@ -215,7 +213,6 @@ const counts = () => ({
   multipleLands: 0,
   noLand: 0,
   noBody: 0,
-  overLimit: 0,
   clocked: 0,
   clockedFormat: 0,
   clockedAccepted: 0,
@@ -281,10 +278,7 @@ function sideBySide(ask: SliceAsked, bodies: Bodies, given: Given, turn: Turn, t
     // Drop the temporary decoder and its typed arrays even during a long synchronous run.
     if (slices % 8 === 0) Bun.gc(true);
     const previous = slices > 1 ? worker.text : null;
-    // If a later save outgrows the worker budget, Play reads that cut once locally
-    // and finishes without any more save boundaries.
-    const localFinish = previous !== null && ask.lands && !fitsHomeSlice(ask.lands, worker, ask.world);
-    const step = turn({ ...ask, text: worker.text, postcard: worker.postcard, ms: localFinish ? Infinity : ms });
+    const step = turn({ ...ask, text: worker.text, postcard: worker.postcard });
     if (step.status === "unreadable") throw new Error();
     if (step.status === "rests") worker.dueAt = null;
     if (step.status === "kept") {
@@ -511,12 +505,6 @@ const inspect = (home: Home, hour: boolean, totals: Totals, turn: Turn) =>
       : ids.length > 1 && world?.between
         ? { names: [], ways: [], between: world.between }
         : undefined;
-    if (!fitsHomeSlice(records, { text, postcard }, sent)) {
-      yield* sql`ROLLBACK TO home`;
-      yield* sql`RELEASE home`;
-      totals.overLimit++;
-      return;
-    }
     totals.accepted++;
     if (clocked) totals.clockedAccepted++;
 
@@ -660,6 +648,33 @@ async function offline(filename: string, hour: boolean, totals: Totals, turn: Tu
   }
 }
 
+const failed = (totals: Totals) =>
+  totals.errors ||
+  totals.unreadable ||
+  totals.accepted !== totals.compared ||
+  Object.values(totals.differences).some(Boolean);
+
+export async function workerHour(filename: string) {
+  const totals = counts();
+  try {
+    const { header, yards } = await readSnapshot(filename);
+    totals.yards = yards.length;
+    const next = Effect.sync(() => {
+      const home = yards.shift();
+      if (!home) throw new Error("Missing yard in the snapshot");
+      return home;
+    });
+    await Effect.runPromise(replay(header, next, true, totals, cold));
+  } catch {
+    totals.errors++;
+  }
+  const { yards, accepted, compared, slices, unreadable, errors, differences } = totals;
+  return {
+    code: failed(totals) ? 1 : 0,
+    report: { yards, accepted, compared, slices, unreadable, errors, ...differences },
+  };
+}
+
 export async function dryRun(args: readonly string[], turn: Turn = cold) {
   const totals = counts();
   try {
@@ -672,20 +687,15 @@ export async function dryRun(args: readonly string[], turn: Turn = cold) {
   }
   totals.rejected = totals.yards - totals.accepted;
   const { diagnostics, ...numbers } = totals;
-  const failed =
-    totals.errors ||
-    totals.unreadable ||
-    totals.accepted !== totals.compared ||
-    Object.values(totals.differences).some(Boolean);
-  return { code: failed ? 1 : 0, report: diagnostics.length ? { ...numbers, diagnostics } : numbers };
+  return { code: failed(totals) ? 1 : 0, report: diagnostics.length ? { ...numbers, diagnostics } : numbers };
 }
 
 if (import.meta.main) {
   const args = process.argv.slice(2);
   if (args[0] === "--snapshot") {
     try {
-      if (args.length !== 2 || !args[1]) throw new Error();
-      await capture(args[1]);
+      if (args.length !== 2 || !args[1] || isatty(1)) throw new Error();
+      await pipeline(linesOf(await readSnapshot(args[1])), process.stdout);
     } catch {
       console.error(JSON.stringify({ errors: 1 }));
       process.exitCode = 1;

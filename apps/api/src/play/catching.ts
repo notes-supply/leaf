@@ -1,10 +1,8 @@
-import { Buffer } from "node:buffer";
-
 import { catchingSaid, type PlayerId, type WorldGiven } from "@sequoia-leaf/core";
 import { Context, Deferred, Effect, Exit, Metric, Option, Schema } from "effect";
 
 import { playSliceSeconds } from "../metrics.ts";
-import { catchupDropped, type Catchups } from "./catchup.ts";
+import { catchupDropped, type Catchups, type Turn } from "./catchup.ts";
 import type { Coins } from "./coins.ts";
 import { type Bodies, unread } from "./games.ts";
 import { failedAway, type Job, type jobTimes, type Lane, onWorkers, type Progress } from "./lanes.ts";
@@ -117,101 +115,76 @@ const targetOf = (m: Means, job: Job, from: number, was: number): number => {
   return Math.max(from, was, Math.min(now, ...answered.map((other) => other.at)));
 };
 
-// A short run of identical tiles can describe a large board. Bound both
-// the wire and the grid. Anything larger still runs locally, as before.
-const board = Schema.decodeUnknownOption(Schema.fromJsonString(Schema.Struct({ w: Schema.Int, h: Schema.Int })));
-const MAX_BYTES = 1024 * 1024;
-const MAX_TILES = 131_072;
-export function fitsHomeSlice(
-  lands: NonNullable<SliceAsked["lands"]>,
-  stood: Pick<Stood, "text" | "postcard">,
-  world?: SliceAsked["world"],
-) {
-  let bytes =
-    Buffer.byteLength(stood.text) +
-    Buffer.byteLength(stood.postcard ?? "") +
-    (world ? Buffer.byteLength(JSON.stringify(world)) : 0);
-  let tiles = 0;
-  for (const { id, body } of lands) {
-    bytes += Buffer.byteLength(id) + Buffer.byteLength(body);
-    if (bytes > MAX_BYTES) return false;
-    const size = Option.getOrUndefined(board(body));
-    if (!size || size.w <= 0 || size.h <= 0) return false;
-    tiles += size.w * size.h;
-  }
-  return tiles <= MAX_TILES;
-}
-
-const slicesOf = (m: Means, catchups: Catchups, c: Catch) =>
-  Effect.scoped(
-    Effect.gen(function* () {
-      const { job, progress, asking, found } = c;
-      const weigh = (): Weighed => ({
-        waiting: waitedOn(job.lane, m.now(), m.pace.waitingMs),
-        begun: progress.slices > 0,
-        left: leftOf(progress),
-        seq: job.seq,
-      });
-      const asked = { at: m.nanos(), toward: asking.at };
-      const turn = yield* catchups.turn(progress.id, weigh);
-      const first = { rev: found.rev, text: found.state, postcard: found.postcard, due: found.dueAt !== null };
-      let initial: Kept["stood"] | undefined;
-      for (let stood: Stood = first; ;) {
-        progress.text = stood.text;
-        const queued = m.nanos() - asked.at;
-        job.waited += queued;
-        yield* sliceTimed(job, "queue", queued);
-        asked.toward = targetOf(m, job, asking.at, asked.toward);
-        // Fetch only after acquiring a worker. No queued yard holds a land body.
-        let bodies: Bodies | undefined;
-        let lands: SliceAsked["lands"];
-        if (c.ids.length) {
-          bodies = yield* m.inSqlite(job, m.store.lands(c.ids));
-          const records = [];
-          for (const id of c.ids) {
-            const body = bodies.get(id);
-            if (body === undefined) {
-              yield* unread(job.lane.played, job.lane.player, stood.rev, stood.text, bodies);
-              return true;
-            }
-            records.push({ id, body });
+const slicesOf = (m: Means, turn: Turn, c: Catch) =>
+  Effect.gen(function* () {
+    const { job, progress, asking, found } = c;
+    let toward = asking.at;
+    const first = { rev: found.rev, text: found.state, postcard: found.postcard, due: found.dueAt !== null };
+    let initial: Kept["stood"] | undefined;
+    for (let stood: Stood = first; ;) {
+      progress.text = stood.text;
+      toward = targetOf(m, job, asking.at, toward);
+      // Fetch only after acquiring a worker. No queued yard holds a land body.
+      let bodies: Bodies | undefined;
+      let lands: SliceAsked["lands"];
+      if (c.ids.length) {
+        bodies = yield* m.inSqlite(job, m.store.lands(c.ids));
+        const records = [];
+        for (const id of c.ids) {
+          const body = bodies.get(id);
+          if (body === undefined) {
+            yield* unread(job.lane.played, job.lane.player, stood.rev, stood.text, bodies);
+            return true;
           }
-          if (!fitsHomeSlice(records, stood, asking.world)) return false;
-          lands = records;
+          records.push({ id, body });
         }
-        const where = { at: asked.toward, text: stood.text, postcard: stood.postcard, due: stood.due };
-        const began = m.nanos();
-        const sliced = yield* Effect.exit(turn.slice({ ...asking, ...where, ...(lands && { lands }) }));
-        const ran = m.nanos() - began;
-        job.simulated += ran;
-        yield* sliceTimed(job, "simulation", ran);
-        if (Exit.isFailure(sliced)) return yield* failedAway(job, sliced.cause);
-        const { value } = sliced;
-        if (value.status === "rests")
-          yield* m.inSqlite(job, m.store.rest(job.lane.player, job.lane.played.id, stood.rev, true));
-        if (value.status !== "kept") return value.status !== "unreadable";
-        progressed(progress, value, Number(m.nanos() - began) / 1e6);
-        if (!value.further) {
-          if (initial === undefined) return yield* lastKept(m, c, stood, value, bodies);
-          return yield* lastKept(m, c, first, { ...value, stood: initial }, bodies);
-        }
-        lands = undefined;
-        bodies = undefined;
-        job.lane.copy = undefined;
-        if (c.trading) {
-          // An intermediate postcard could fill an order before the rest of this
-          // trip arrives. Commit gifts once, against the original revision.
-          if (initial === undefined) initial = value.stood;
-          stood = { ...first, text: value.text };
-        } else {
-          const rev = yield* written(m, c, stood, value);
-          stood = { rev, text: value.text, postcard: value.postcard ?? stood.postcard, due: value.dueAt !== null };
-        }
-        asked.at = m.nanos();
-        yield* turn.pass;
+        lands = records;
       }
-    }),
-  );
+      const where = { at: toward, text: stood.text, postcard: stood.postcard, due: stood.due };
+      const began = m.nanos();
+      const sliced = yield* Effect.exit(turn.slice({ ...asking, ...where, ...(lands && { lands }) }));
+      const ran = m.nanos() - began;
+      job.simulated += ran;
+      yield* sliceTimed(job, "simulation", ran);
+      if (Exit.isFailure(sliced)) return yield* failedAway(job, sliced.cause);
+      const { value } = sliced;
+      if (value.status === "rests")
+        yield* m.inSqlite(job, m.store.rest(job.lane.player, job.lane.played.id, stood.rev, true));
+      if (value.status === "unreadable" && bodies) {
+        const { player, played } = job.lane;
+        if (yield* unread(played, player, stood.rev, stood.text, bodies))
+          yield* m.inSqlite(job, m.store.rest(player, played.id, stood.rev, false));
+        return true;
+      }
+      if (value.status !== "kept") return value.status !== "unreadable";
+      progressed(progress, value, Number(m.nanos() - began) / 1e6);
+      if (!value.further) {
+        if (initial === undefined) return yield* lastKept(m, c, stood, value, bodies);
+        return yield* lastKept(m, c, first, { ...value, stood: initial }, bodies);
+      }
+      lands = undefined;
+      bodies = undefined;
+      job.lane.copy = undefined;
+      if (c.trading) {
+        // An intermediate postcard could fill an order before the rest of this
+        // trip arrives. Commit gifts once, against the original revision.
+        if (initial === undefined) initial = value.stood;
+        stood = { ...first, text: value.text };
+      } else {
+        const rev = yield* written(m, c, stood, value);
+        stood = { rev, text: value.text, postcard: value.postcard ?? stood.postcard, due: value.dueAt !== null };
+      }
+      const start = m.nanos();
+      yield* turn.pass;
+      yield* waited(m, job, start);
+    }
+  });
+
+const waited = (m: Means, job: Job, start: bigint) => {
+  const elapsed = m.nanos() - start;
+  job.waited += elapsed;
+  return sliceTimed(job, "queue", elapsed);
+};
 
 const sliceTimed = (job: Job, phase: "queue" | "simulation", ns: bigint) =>
   Metric.update(playSliceSeconds({ game: job.lane.played.id, kind: job.kind, phase }), Math.max(0, Number(ns)) / 1e9);
@@ -248,20 +221,11 @@ export const catchingUp = (m: Means) => {
       const catchups = m.catchups;
       if (catchups === null || !onWorkers(played)) return false;
       if (seen !== undefined && (job.kind === "tend" || !dueAway(job, seen))) return false;
-      const found = yield* m.inSqlite(job, m.store.read(player, played.id));
-      if (Option.isNone(found)) return false;
-      const { state, dueAt } = found.value;
-      const ids = played.needs(state);
-      let trading = false;
-      if (ids.length > 0) {
-        if (played.id !== "works" || job.kind !== "tend" || dueAt === null || dueAt > job.at) return false;
-        const scope = yardScope(state, ids);
-        if (scope === undefined) return false;
-        trading = scope === "town";
-      }
-      const { awards } = yield* m.store.given(player, false, job.at);
-      const world = trading || ids.length > 1 ? yield* m.worldFor(player, job.at, trading) : undefined;
-      const room = yield* m.coins.room(player, job.at);
+      // Only a player request needs to know whether it can bypass the queue.
+      // A sweep waits with just a lane, not a save and land for every due yard.
+      const read = m.inSqlite(job, m.store.read(player, played.id));
+      const early = seen === undefined ? undefined : yield* read;
+      if (early && (Option.isNone(early) || played.needs(early.value.state).length > 0)) return false;
       const id = ++begun.catchups;
       const progress: Progress = {
         id,
@@ -273,28 +237,55 @@ export const catchingUp = (m: Means) => {
         ended: Deferred.makeUnsafe(),
       };
       lane.catching = progress;
-      const { guest } = found.value;
-      const asking = {
-        id,
-        game: played.id,
-        player,
-        guest,
-        at: job.at,
-        awards,
-        room,
-        ms: m.pace.sliceMs,
-        ...(world !== undefined && { world }),
-      };
-      const c: Catch = {
-        job,
-        progress,
-        asking,
-        ids,
-        trading,
-        theirs: seen !== undefined,
-        found: found.value,
-      };
-      return yield* slicesOf(m, catchups, c).pipe(
+      return yield* Effect.scoped(
+        Effect.gen(function* () {
+          const weigh = (): Weighed => ({
+            waiting: waitedOn(job.lane, m.now(), m.pace.waitingMs),
+            begun: progress.slices > 0,
+            left: leftOf(progress),
+            seq: job.seq,
+          });
+          const start = m.nanos();
+          const turn = yield* catchups.turn(id, weigh);
+          yield* waited(m, job, start);
+          const found = early ?? (yield* read);
+          if (Option.isNone(found)) return false;
+          const { state, dueAt } = found.value;
+          const ids = early ? [] : played.needs(state);
+          let trading = false;
+          if (ids.length > 0) {
+            if (played.id !== "works" || job.kind !== "tend" || dueAt === null || dueAt > job.at) return false;
+            const scope = yardScope(state, ids);
+            if (scope === undefined) return false;
+            trading = scope === "town";
+          }
+          const { awards } = yield* m.store.given(player, false, job.at);
+          const world = trading || ids.length > 1 ? yield* m.worldFor(player, job.at, trading) : undefined;
+          const room = yield* m.coins.room(player, job.at);
+          const { guest } = found.value;
+          const asking = {
+            id,
+            game: played.id,
+            player,
+            guest,
+            at: job.at,
+            awards,
+            room,
+            ms: m.pace.sliceMs,
+            ...(world !== undefined && { world }),
+          };
+          const c: Catch = {
+            job,
+            progress,
+            asking,
+            ids,
+            trading,
+            theirs: seen !== undefined,
+            found: found.value,
+          };
+          return yield* slicesOf(m, turn, c);
+        }),
+      ).pipe(
         Effect.ensuring(
           Effect.sync(() => {
             if (lane.catching === progress) lane.catching = undefined;
