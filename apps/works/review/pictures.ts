@@ -77,6 +77,13 @@ const pieceScene = (kind: NonNullable<Scene["piece"]>): Scene => ({
   visible: canvas,
 });
 
+const research: Scene = {
+  page: "works",
+  stage: "study",
+  open: () => `dispatchEvent(new KeyboardEvent("keydown", { code: "KeyL", key: "l", bubbles: true }))`,
+  visible: ".k-card.lit.goal",
+};
+
 // Add a card here. Its page is built once on each side and stays open across all widths.
 const scenes: Record<string, Scene> = {
   landing,
@@ -246,13 +253,8 @@ const scenes: Record<string, Scene> = {
     visible: ".c-dock, .here-card",
   },
   outpost: { page: "works", stage: "holding", open: (_, site) => `worksSeeSite(${site})`, visible: ".c-dock" },
-  // Opened by its own key, as a player does (L).
-  research: {
-    page: "works",
-    stage: "study",
-    open: () => `dispatchEvent(new KeyboardEvent("keydown", { code: "KeyL", key: "l", bubbles: true }))`,
-    visible: ".k-card.lit.goal",
-  },
+  research,
+  clerk: { ...research, visible: "[data-research=clerk]" },
 };
 
 const repo = resolve(import.meta.dir, "../../..");
@@ -352,8 +354,8 @@ async function prepare(base: string, fixture: Scene["stage"] = "mid"): Promise<{
   const world = readWorld(await Bun.file(join(tree, "packages/world/data/world.json")).text());
   const gates = fixture === "free" || fixture === "holding";
   const yard =
-    name === "next-study" || scene?.piece || scene === landing
-      ? F.create({ tier: 5, seed: 3 })
+    name === "clerk" || name === "next-study" || scene?.piece || scene === landing
+      ? F.create({ tier: name === "clerk" ? 8 : 5, seed: 3 })
       : fixture === "depot"
         ? depotYard()
         : fixture === "bench"
@@ -383,6 +385,10 @@ async function prepare(base: string, fixture: Scene["stage"] = "mid"): Promise<{
     must(yard, { do: "build", kind: "sorter", ...at, dir: 2 });
     must(yard, { do: "sort", ...at, item: "glass" });
     must(yard, { do: "side", ...at, right: true });
+  }
+  if (name === "clerk") {
+    must(yard, { do: "build", kind: "study", ...near(-4, -3), dir: 0 });
+    must(yard, { do: "study", research: "cells" });
   }
   if (name === "next-study") {
     must(yard, { do: "build", kind: "study", ...near(-4, -3), dir: 0 });
@@ -601,6 +607,28 @@ function steps(view: Scene, at: number, focus = ""): Step[] {
       : []),
     ...(name === "notices"
       ? [until('document.querySelector("#banner:not([hidden]),[data-book=notices][data-n]")', "No Outposts notice")]
+      : []),
+    ...(name === "clerk"
+      ? [
+          [
+            "eval",
+            `(() => {
+            const pick = document.querySelector(".study-index select");
+            if (!pick) return true;
+            for (const id of [...Array.from(pick.options, o => o.value).filter(Boolean), "clerk"]) {
+              pick.value = id;
+              pick.dispatchEvent(new Event("change"));
+              const card = document.querySelector('[data-research="' + id + '"]');
+              const study = [...card.querySelectorAll("button")].find(b => b.innerText.trim() === "Study");
+              const r = study.getBoundingClientRect();
+              if (!study.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)))
+                throw new Error(id + " is out of reach");
+            }
+            return true;
+          })()`,
+          ],
+          ["wait", 300],
+        ]
       : []),
     ...(name === "plans"
       ? [
