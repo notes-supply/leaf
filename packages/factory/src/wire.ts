@@ -17,6 +17,7 @@ import { BUFFER } from "./content/machines.ts";
 import { REACTOR_INFO } from "./content/reactor.ts";
 import { heatGiven, heatOf } from "./heat.ts";
 import { alight } from "./kinds/burner.ts";
+import { handOut } from "./kinds/holder.ts";
 import { armSetting, DROP, hopPickup, SOURCE_SHIFT } from "./kinds/hop.ts";
 import type { Kit } from "./kinds/kit.ts";
 import { anything, empty, lay } from "./kinds/line.ts";
@@ -612,6 +613,32 @@ export function facesArm(y: Yard, from: number, d: number): boolean {
   return ways === 0 && nextOf(y, from) === to;
 }
 
+/** The work of each entry is fixed until the plumbing changes. Keep it
+ * in the low two bits of the entry so the tick reads it with the tile.
+ * Even a land of 4096 by 4096 uses just 26 bits including the two here. */
+export const SEGMENT = 0;
+export const OUTPUT = 1;
+export const JUNCTION = 2;
+const OTHER = 3;
+
+export const stepTile = (entry: number): number => entry >>> 2;
+
+function handSteps(y: Yard, order: TileList, nodeOf: Wire["nodeOf"], segments: number): TileList {
+  const steps = order.BYTES_PER_ELEMENT === 2 && y.kind.length > 16_384 ? new Int32Array(order.length) : order;
+  for (let o = 0; o < order.length; o++) {
+    const i = order[o] ?? 0;
+    const node = nodeOf[i] ?? -1;
+    const k = y.kind[i] ?? NONE;
+    let action = OTHER;
+    if (node >= 0) {
+      if (node < segments) action = SEGMENT;
+      else if (SPANS[k] !== 1) action = JUNCTION;
+    } else if (RULES[k]?.hands === handOut) action = OUTPUT;
+    steps[o] = (i << 2) | action;
+  }
+  return steps;
+}
+
 /** Works out the yard's plumbing from what stands where. */
 export function rewire(y: Yard): Wire {
   const lit = litOf(y);
@@ -697,6 +724,7 @@ export function rewire(y: Yard): Wire {
   const recipes = ALL_KINDS.map((k) => recipesFor(y.open, k));
   const wire: Wire = {
     ...transport,
+    order: handSteps(y, transport.order, transport.nodeOf, transport.segCount),
     arms,
     taps,
     pickups,

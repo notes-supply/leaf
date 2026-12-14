@@ -57,6 +57,12 @@ export function firstLimit(marked: number, limit: number, end: number, draw: boo
   return !draw && (marked & TOOK) !== 0 && (marked & TOOK_TAIL) === 0 ? Math.max(end, limit) : limit;
 }
 
+/** Empty carriers without a fast merge have the same room and pull until
+ * their next hand-in. An empty tunnel has two mouths to mark as stepped.
+ * Blocked tiles keep their existing value 1 in the same waiting table. */
+export const EMPTY_LINE = 2;
+export const EMPTY_TUNNEL = 3;
+
 export const EMPTY_U32 = new Uint32Array(0);
 export const EMPTY_I16 = new Int16Array(0);
 export const EMPTY_U16 = new Uint16Array(0);

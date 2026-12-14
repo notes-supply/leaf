@@ -8,7 +8,7 @@
 import { describe, expect, test } from "bun:test";
 
 import * as F from "../src/index.ts";
-import { wireOf } from "../src/wire.ts";
+import { stepTile, wireOf } from "../src/wire.ts";
 import { bareLand } from "./land.ts";
 import { must } from "./yards.ts";
 
@@ -86,7 +86,7 @@ function run(l: Layout): { line: number; side: number; sideFirst: boolean } {
   const stepsAt = (i: number): number => {
     const node = wire.nodeOf[i] ?? -1;
     for (let o = 0; o < wire.order.length; o++) {
-      const t = wire.order[o] ?? 0;
+      const t = stepTile(wire.order[o] ?? 0);
       if (t === i || (node >= 0 && wire.nodeOf[t] === node)) return o;
     }
     return Infinity;

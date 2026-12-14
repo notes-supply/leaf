@@ -41,21 +41,33 @@ import { BURNS, type Burns } from "./burns.ts";
  * itself part of the tick. So a tile passed over does nothing a step would, and a yard read back, which
  * knows of no tile that waits, runs on as the one kept (`parity.test.ts`).
  *
+ * An empty carrier has the same room every tick until a thing comes in. It still opens in
+ * order. Where a fast merge can pull from its neighbours, every carrier steps in full.
+ *
  * This is the hot path: it loops over the plumbing's lists, which hold only tiles where something
  * stands, and makes no arrays, objects, closures or strings (but for the rare order filled). A kind's
- * step is looked up in a table by the kind's number, one call for each piece that has a step.
+ * step in handing on is chosen when the plumbing is worked out (`handSteps`).
  */
 import { queueOn } from "./clearing.ts";
 import { landedNow } from "./designs.ts";
 import { heatOn } from "./heat.ts";
-import { handOut } from "./kinds/holder.ts";
-import { carryOn } from "./kinds/line.ts";
 import { RULES } from "./kinds/list.ts";
 import { begin, finish, work as make } from "./kinds/maker.ts";
 import { moveCarts } from "./routes.ts";
-import { ITEM_COUNT, NONE, PACE, RECIPE, SPANS, SPLITTER, TIMES_MOST, timesOf } from "./tables.ts";
-import { catchUp, type Delivery, drain, MERGING, stepJunction, stepSegment, stepTunnel } from "./transport.ts";
-import { deliveryOf, KIT, rewire, roomAt, sendOut } from "./wire.ts";
+import { ITEM_COUNT, NONE, PACE, RECIPE, TIMES_MOST, timesOf } from "./tables.ts";
+import { otherMouth } from "./tiles.ts";
+import {
+  catchUp,
+  type Delivery,
+  drain,
+  EMPTY_LINE,
+  EMPTY_TUNNEL,
+  MERGING,
+  stepJunction,
+  stepSegment,
+  stepTunnel,
+} from "./transport.ts";
+import { deliveryOf, JUNCTION, KIT, OUTPUT, rewire, roomAt, SEGMENT, sendOut, stepTile } from "./wire.ts";
 import { holderOf, type Holders, take, type Wire, type Yard } from "./yard.ts";
 
 /**
@@ -314,21 +326,6 @@ function working(y: Yard, wire: Wire): void {
   }
 }
 
-/** Dispatches a single non-segment tile in `handOn` without extra trampoline indirection. */
-function stepOrderTile(y: Yard, wire: Wire, waiting: Uint8Array, i: number, del: Delivery): void {
-  const k = y.kind[i] ?? NONE;
-  if (SPANS[k] === 1 && (y.span[i] ?? 0) < 0) {
-    stepTunnel(y, i, wire, waiting, del);
-    return;
-  }
-  const hands = HANDS[k];
-  if (hands === carryOn || k === SPLITTER) stepJunction(y, i, wire, del);
-  else if (hands === handOut) {
-    const r = holderOf(y, i);
-    if (r >= 0 && y.holders.out[r] !== NONE) sendOut(y, i, r, wire);
-  } else hands?.(KIT, y, i, wire);
-}
-
 /** After a fast carrier more than one thing hands into steps, those of one tile behind it step (`drain`): a belt's, at its tail. */
 function drainAt(y: Yard, wire: Wire, node: number, i: number, del: Delivery): void {
   drain(y, node < wire.segCount ? (wire.segTiles[wire.segStart[node] ?? 0] ?? i) : i, wire, del);
@@ -347,16 +344,35 @@ function handOn(y: Yard, wire: Wire, waiting: Uint8Array): void {
     wire.nodeHeld.fill(0);
     wire.phase = 1;
   }
-  const { order, nodeOf, segCount, waysIn } = wire;
+  const { order, nodeOf, waysIn } = wire;
   const del = deliveryOf(wire);
-  const hasNodes = nodeOf.length > 0;
+  const out = y.holders.out;
+  const rows = y.row;
+  const merging = waysIn.length !== 0;
   for (let o = 0; o < order.length; o++) {
-    const i = order[o] ?? 0;
-    if (waiting[i] === 1) continue;
-    const node = hasNodes ? (nodeOf[i] ?? -1) : -1;
-    if (node >= 0 && node < segCount) stepSegment(y, node, wire, waiting, del);
-    else stepOrderTile(y, wire, waiting, i, del);
-    if (node >= 0 && ((waysIn[node] ?? 0) & MERGING) !== 0) drainAt(y, wire, node, i, del);
+    const entry = order[o] ?? 0;
+    const i = stepTile(entry);
+    const state = waiting[i];
+    if (state === 1) continue;
+    if (state === EMPTY_LINE || state === EMPTY_TUNNEL) {
+      // Room and pull are unchanged. Mark them available at the same
+      // point in the order, so a cycle cannot use next tick's room.
+      wire.nodeStepped[nodeOf[i] ?? -1] = wire.phase;
+      if (state === EMPTY_TUNNEL) wire.nodeStepped[nodeOf[otherMouth(y, i)] ?? -1] = wire.phase;
+      continue;
+    }
+    const action = entry & 3;
+    if (action === SEGMENT) stepSegment(y, nodeOf[i] ?? -1, wire, waiting, del);
+    else if (action === OUTPUT) {
+      const r = rows[i] ?? -1;
+      if (r >= 0 && out[r] !== NONE) sendOut(y, i, r, wire);
+    } else if (action === JUNCTION) stepJunction(y, i, wire, del);
+    else if ((nodeOf[i] ?? -1) >= 0) stepTunnel(y, i, wire, waiting, del);
+    else HANDS[y.kind[i] ?? NONE]?.(KIT, y, i, wire);
+    if (merging) {
+      const node = nodeOf[i] ?? -1;
+      if (node >= 0 && ((waysIn[node] ?? 0) & MERGING) !== 0) drainAt(y, wire, node, i, del);
+    }
   }
   if (wire.fast.length > 0) catchUp(y, wire, del);
 }

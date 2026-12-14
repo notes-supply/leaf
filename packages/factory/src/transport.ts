@@ -12,6 +12,8 @@ export { stepTunnel } from "./transport/tunnel.ts";
 export {
   type CompiledTransport,
   type Delivery,
+  EMPTY_LINE,
+  EMPTY_TUNNEL,
   LEN_MASK,
   LOOP_BIT,
   MERGING,
