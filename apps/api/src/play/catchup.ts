@@ -93,7 +93,7 @@ export const catchupDropped = seriesOf(
 );
 export const catchupFailed = seriesOf(
   Metric.counter("leaf_play_catchup_failed_total", {
-    description: "Catch-ups a worker failed, done on the serving thread instead, by game",
+    description: "Catch-ups a worker failed, by game",
     incremental: true,
   }),
 );

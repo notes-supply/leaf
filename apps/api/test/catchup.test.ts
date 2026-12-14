@@ -13,11 +13,13 @@ import {
   here,
   holderOf,
   item,
+  LEAD,
   LOADING,
   MILLI,
   play as playYard,
   sendToTown,
   stepTo,
+  TICK_MS,
   untally,
   type Yard,
 } from "@sequoia-leaf/factory";
@@ -137,9 +139,6 @@ function asking() {
   return { asked, started, catchup, release: () => gate.resolve(), first: first.promise };
 }
 
-const failing = (real: Catchups | null): Catchups | null =>
-  real && slicesWatched(real, () => Effect.die(new Error("The worker stopped")));
-
 const waiting = (promise: Promise<unknown>) =>
   Promise.race([promise.then(() => false), Bun.sleep(150).then(() => true)]);
 
@@ -222,25 +221,29 @@ for (const pass of PASSES)
       await leaf.dispose();
     });
 
-    it("catches a yard up on the serving thread when its worker fails, kept once, and counts it", async () => {
-      const results = [];
-      for (const [workers, catchup] of [
-        [0, undefined],
-        [1, failing],
-      ] as const) {
-        const { clock, leaf } = leafWith(pass, workers, catchup);
-        // oxlint-disable-next-line no-await-in-loop -- one Leaf after the other
-        await keep(leaf, alice, staged("mid"));
-        clock.now = T0 + 10 * MINUTE;
-        // oxlint-disable-next-line no-await-in-loop -- one Leaf after the other
-        await sweep(leaf);
-        // oxlint-disable-next-line no-await-in-loop -- one Leaf after the other
-        results.push({ kept: await kept(leaf), metrics: await leaf.metrics() });
-        // oxlint-disable-next-line no-await-in-loop -- one Leaf after the other
-        await leaf.dispose();
-      }
-      expect(results[1]?.kept).toEqual(results[0]?.kept);
-      expect(results[1]?.metrics).toMatch(/^leaf_play_catchup_failed_total\{game="works"\} 1$/m);
+    it("leaves a failed tend due for the next sweep, then keeps it once", async () => {
+      let fail = true;
+      const failing = (real: Catchups | null) =>
+        real && slicesWatched(real, (_, slice) => (fail ? Effect.die(new Error("The worker stopped")) : slice));
+      const run = async (workers: number) => {
+        const { clock, leaf } = leafWith(pass, workers, failing);
+        try {
+          await keep(leaf, alice, staged("mid"));
+          clock.now = T0 + 10 * MINUTE;
+          if (workers > 0) {
+            const before = await kept(leaf);
+            await sweep(leaf);
+            expect(await kept(leaf)).toEqual(before);
+            expect(await leaf.metrics()).toMatch(/^leaf_play_catchup_failed_total\{game="works"\} 1$/m);
+            fail = false;
+          }
+          await sweep(leaf);
+          return await kept(leaf);
+        } finally {
+          await leaf.dispose();
+        }
+      };
+      same(pass, await run(1), await run(0));
     });
 
     it("leaves a yard as it was, still due, when Leaf stops while its worker runs it on; the next Leaf tends it", async () => {
@@ -349,7 +352,7 @@ const keepLand = (leaf: Leaf, yard: Yard, body: string) =>
   leaf.query((sql) => sql`INSERT INTO works_lands (id, body, made_at) VALUES (${yard.land.id}, ${body}, ${T0})`);
 
 describe("a cold Works home on its own land", () => {
-  it("fetches a second home's land only after the first gives back its turn", async () => {
+  it("fetches a second home's save and land only after the first gives back its turn", async () => {
     const { yard, body } = await running(39);
     const { first, catchup, release } = asking();
     const both = Promise.withResolvers<void>();
@@ -357,6 +360,7 @@ describe("a cold Works home on its own land", () => {
     if (!workers) throw new Error("Missing worker");
     let turns = 0;
     let reads = 0;
+    let saves = 0;
     const clock = { now: T0 };
     const leaf = testLeaf(
       clock,
@@ -373,6 +377,7 @@ describe("a cold Works home on its own land", () => {
           }),
         play: (store) => ({
           ...store,
+          read: (...args) => Effect.tap(store.read(...args), () => Effect.sync(() => void saves++)),
           lands: (ids) => Effect.tap(store.lands(ids), () => Effect.sync(() => void reads++)),
         }),
       },
@@ -384,10 +389,10 @@ describe("a cold Works home on its own land", () => {
       clock.now += MINUTE;
       const done = sweep(leaf);
       await Promise.all([first, both.promise]);
-      expect(reads).toBe(1);
+      expect([saves, reads]).toEqual([1, 1]);
       release();
       await done;
-      expect(reads).toBe(2);
+      expect([saves, reads]).toEqual([2, 2]);
     } finally {
       release();
       await leaf.dispose();
@@ -423,19 +428,53 @@ describe("a cold Works home on its own land", () => {
     expect(slice(resume).status).toBe("kept");
   });
 
-  it("tends an oversized but readable save locally", async () => {
+  it("resumes a failed worker turn from the last written slice, without repeating its ticks", async () => {
     const { yard, body } = await running(39);
+    const asks: string[] = [];
+    const stop = (workers: Catchups | null) =>
+      workers &&
+      slicesWatched(workers, (ask, slice) => {
+        asks.push(ask.text);
+        return asks.length === 2 ? Effect.die(new Error("Lost the second slice")) : slice;
+      });
+    const { clock, leaf } = leafWith({ pace: { sliceMs: 0 } }, 1, stop);
+    try {
+      await keepLand(leaf, yard, body);
+      await keep(leaf, alice, yard);
+      clock.now += MINUTE;
+      await sweep(leaf);
+      expect(asks).toHaveLength(2);
+      expect(asks[1]).not.toBe(asks[0]);
+      expect((await kept(leaf)).states).toMatchObject([{ rev: 2, state: asks[1] }]);
+      await sweep(leaf);
+      expect(asks[2]).toBe(asks[1]);
+      stepTo(yard, yard.tick + Math.floor(MINUTE / TICK_MS) - LEAD);
+      expect((await kept(leaf)).states).toMatchObject([
+        { state: FACTORY.encode(yard), due_at: clock.now + TEND_AFTER },
+      ]);
+    } finally {
+      await leaf.dispose();
+    }
+  });
+
+  it("keeps every slice of a large home on the worker after the save shrinks", async () => {
+    const { yard, body } = await running(39, { w: 512, h: 400 });
     const { asked, catchup, release } = asking();
     release();
-    const { clock, leaf } = leafWith(PASSES[0], 1, catchup);
+    const { clock, leaf } = leafWith({ pace: { sliceMs: 0 } }, 1, catchup);
     try {
       await keepLand(leaf, yard, body);
       await keep(leaf, alice, yard);
       await leaf.query((sql) => sql`UPDATE play_state SET state = state || ${" ".repeat(1024 * 1024)}`);
       clock.now += MINUTE;
       await sweep(leaf);
-      expect(asked).toHaveLength(0);
-      expect((await kept(leaf)).states).toMatchObject([{ rev: 2, due_at: clock.now + TEND_AFTER }]);
+      expect(asked.length).toBeGreaterThan(1);
+      expect(asked[0]?.text.length).toBeGreaterThan(1024 * 1024);
+      expect(asked[1]?.text.length).toBeLessThan(1024 * 1024);
+      const { states } = await kept(leaf);
+      expect(states).toMatchObject([{ rev: 1 + asked.length, due_at: clock.now + TEND_AFTER }]);
+      stepTo(yard, yard.tick + Math.floor(MINUTE / TICK_MS) - LEAD);
+      expect(states[0]?.["state"]).toBe(FACTORY.encode(yard));
     } finally {
       await leaf.dispose();
     }

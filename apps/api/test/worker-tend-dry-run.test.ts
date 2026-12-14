@@ -8,7 +8,6 @@ import * as F from "@sequoia-leaf/factory";
 import { running } from "@sequoia-leaf/factory/test/running.ts";
 import { Array as Arr } from "effect";
 
-import { fitsHomeSlice } from "../src/play/catching.ts";
 import { ctxOf, played } from "../src/play/games.ts";
 import { slicer } from "../src/play/tending.ts";
 import { ownerId } from "./load/shared.ts";
@@ -130,7 +129,6 @@ it("snapshots without changing the source and replays both targets offline with 
       multipleLands: 0,
       noLand: 1,
       noBody: 0,
-      overLimit: 0,
       clocked: 1,
       clockedFormat: 2,
       clockedAccepted: 1,
@@ -141,6 +139,26 @@ it("snapshots without changing the source and replays both targets offline with 
       differences: { text: 0, check: 0, dueAt: 0, awards: 0, standing: 0, postcard: 0, gifts: 0, built: 0, coins: 0 },
     });
     expect(run(doc, 0, "--hour")).toMatchObject({ compared: 3, errors: 0 });
+    const gate = Bun.spawnSync([process.execPath, join(import.meta.dir, "worker-hour-dry-run.ts"), file]);
+    expect(gate.exitCode).toBe(0);
+    expect(gate.stderr.length).toBe(0);
+    expect(JSON.parse(gate.stdout.toString())).toEqual({
+      yards: 4,
+      accepted: 3,
+      compared: 3,
+      slices: expect.any(Number),
+      unreadable: 0,
+      errors: 0,
+      text: 0,
+      check: 0,
+      dueAt: 0,
+      awards: 0,
+      standing: 0,
+      postcard: 0,
+      gifts: 0,
+      built: 0,
+      coins: 0,
+    });
     expect(run(doc, 1, "--invalid")).toMatchObject({ compared: 0, errors: 1 });
 
     // A cold handoff corrupts carry and transport on the second turn. A key from the save must never become a label.
@@ -242,10 +260,10 @@ it("snapshots without changing the source and replays both targets offline with 
       diagnostics: [{ clocked: 1, version: F.CLOCKED, pieces: 0, keys: [], holders: [] }],
     });
     await leaf.query((sql) => sql`UPDATE play_state SET state = ${F.encode(copy())} WHERE player_id = ${ownerId(1)}`);
-    // A readable save larger than the turn budget stays on the serving thread.
+    // Even a save larger than the old 1 MiB cut-off must be compared.
     await save(8, F.encode(copy()) + " ".repeat(1024 * 1024));
     capture();
-    expect(run(doc, 0)).toMatchObject({ yards: 5, overLimit: 1, accepted: 3, compared: 3, rejected: 2 });
+    expect(run(doc, 0)).toMatchObject({ yards: 5, accepted: 4, compared: 4, rejected: 1 });
     await leaf.query((sql) => sql`DELETE FROM play_state WHERE player_id = ${ownerId(8)}`);
     const missing = await running(117);
     const outpost = copy();
@@ -414,16 +432,3 @@ if (process.env.WORKER_TEND_PROFILE === "1") {
     }
   }, 165_000);
 }
-
-it("charges all boards, roads and save bytes against the same turn budget", () => {
-  const one = { id: "a", body: JSON.stringify({ w: 256, h: 256 }) };
-  const small = { text: "{}", postcard: null };
-  expect(fitsHomeSlice([one, one], small)).toBe(true);
-  expect(fitsHomeSlice([one, one, one], small)).toBe(false);
-  const large = { ...one, body: one.body + " ".repeat(512 * 1024) };
-  expect(fitsHomeSlice([large], small)).toBe(true);
-  expect(fitsHomeSlice([large, large], small)).toBe(false);
-  const almost = { ...small, postcard: "x".repeat(1024 * 1024 - Buffer.byteLength(one.body) - 3) };
-  expect(fitsHomeSlice([one], almost)).toBe(true);
-  expect(fitsHomeSlice([one], almost, { names: [], ways: [], between: [{ a: null, b: 65, length: 10 }] })).toBe(false);
-});
