@@ -123,30 +123,26 @@ export function takeGate(site: number): string | null {
   if (g.stops !== null) return `${g.stops.why}.`;
   at.taking = site;
   void outpostCalls.now.take(site, g.price).then(async (answer) => {
-    if (answer.is === "taken") {
-      await again();
+    // A lost reply can still have bought the gate. The yard read runs behind
+    // the purchase in Leaf's lane and brings its purse too. Never repeat the POST.
+    if (answer.is === "taken" || answer.is === "failed") {
+      const read = await again();
       at.taking = null;
+      if (!read) return false;
+      if (!S.home.outposts.some((o) => o.site === site)) {
+        pickKey(site, UNASKED);
+        return false;
+      }
       // Straight on to the gate's card on the map, not back to the yard first (`closePick`).
       closePick("stay");
       const taken = `${s.name} is yours.`;
-      const more = !S.home.outposts.some((o) => o.site === site)
-        ? " Waiting for its land."
-        : g.next === OUTPOST_FLAT
-          ? ` You have ${whole(g.next)} outposts. The price stops rising here.`
-          : "";
+      const more = g.next === OUTPOST_FLAT ? ` You have ${whole(g.next)} outposts. The price stops rising here.` : "";
       feed(taken + more, "gold");
       findHooks.show(site);
       return true;
     }
     at.taking = null;
-    const said =
-      answer.is === "refused"
-        ? answer.why
-        : answer.is === "closed"
-          ? "Outposts are not open yet."
-          : answer.is === "failed"
-            ? UNASKED
-            : null;
+    const said = answer.is === "refused" ? answer.why : answer.is === "closed" ? "Outposts are not open yet." : null;
     pickKey(site, said);
     return false;
   });

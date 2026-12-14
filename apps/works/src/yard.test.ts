@@ -658,6 +658,30 @@ describe("the yard, on Leaf", () => {
     expect(WORKS.encode(S.world)).toBe(WORKS.encode({ ...fake.leaf.yard, seed: null }));
   });
 
+  test("a purchase stays pending through lost yard reads until the yard and its purse arrive together", async () => {
+    const fake = await opened(undefined, 15_000);
+    const [spot] = clear(1);
+    if (!spot) throw Error("no room");
+    fake.elsewhere({ do: "build", kind: "belt", dir: 0, ...spot });
+    fake.leaf.coins = 0;
+    net.world?.done();
+    let lost = 0;
+    net.world = standin({
+      ...fake.routes,
+      "GET /v1/game/play/works": (sent) => (++lost <= 2 ? "offline" : fake.routes["GET /v1/game/play/works"](sent)),
+    });
+    let done = false;
+    const reading = again().then((read) => {
+      done = true;
+      return read;
+    });
+    await until(() => lost === 2);
+    expect([done, catchingUp(Infinity), balance().coins]).toEqual([false, true, 15_000]);
+    runYard(1000);
+    expect(await reading).toBe(true);
+    expect([kindAt(spot), balance().coins, catchingUp(Infinity)]).toEqual(["belt", 0, false]);
+  });
+
   test("a read of Leaf's yard that ends the page goes to its screen, and is not asked again", async () => {
     const fake = fakeLeaf();
     let opening = true;
