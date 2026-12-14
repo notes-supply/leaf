@@ -52,7 +52,7 @@ export function offerRows(q: Quote | null | undefined, send: (q: Quote) => void)
   const terms =
     q.left === null
       ? `${price} each for building. Twice the depot price, with no limit.`
-      : `${price} each for up to ${whole(q.left)} more, plus a share when the order fills. Orders change. Unwanted goods pay half the depot price.`;
+      : `${price} each for up to ${whole(q.left)} more. Bonus when full. Unwanted goods pay half the depot price.`;
   return [
     el(
       "div",
@@ -67,7 +67,7 @@ export function offerRows(q: Quote | null | undefined, send: (q: Quote) => void)
       ),
       el("div", "", { text: terms }),
       el("div", "k-dim", {
-        text: `Replace a belt with a dock (up to ${coinsText(q.dock)}) or use a free dock. The whole line goes there.`,
+        text: `Send the whole line. Pick a free dock or replace a belt for up to ${coinsText(q.dock)}.`,
       }),
       button("sm wide", [`Send to ${q.name}`], () => send(q)),
     ),
