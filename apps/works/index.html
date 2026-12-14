@@ -918,6 +918,27 @@
         color: var(--k-dim);
         white-space: nowrap;
       }
+      /* Keep a three-part recipe in one line on the phone. The units go under their numbers. */
+      .k-info.sheet .flow:has(.fl-in > :nth-child(3)) {
+        &,
+        .fl-in {
+          gap: var(--k-label-gap);
+        }
+        .fl-part {
+          min-width: calc(var(--u) * 28);
+        }
+        .fl-rate,
+        .fl-made,
+        .fl-by .k-thing {
+          flex-direction: column;
+          align-items: center;
+        }
+        .fl-top {
+          max-width: calc(var(--u) * 28);
+          white-space: normal;
+          text-align: center;
+        }
+      }
 
       /* The tools, along the bottom; and over them, what is in hand and the buttons that act on it. */
       #dock {

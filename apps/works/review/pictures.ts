@@ -759,6 +759,35 @@ function steps(view: Scene, at: number, focus = ""): Step[] {
           ["wait", 300],
         ]
       : []),
+    ...(name === "workshop"
+      ? [
+          [
+            "eval",
+            `(() => {
+              const make = () => document.querySelector(".k-info-setting select");
+              if (!make()) return true;
+              const choice = () => make().selectedOptions[0].textContent;
+              const original = choice();
+              const browse = document.querySelector(".k-info-row select");
+              const recipe = [...browse.options].find(o => o.value === "recipe:${F.item("beacon")}");
+              browse.value = recipe.value;
+              browse.dispatchEvent(new Event("change"));
+              if (!document.querySelector('.k-info.pinned [data-ref="item:${F.item("beacon")}"]')) throw Error("Recipe did not open");
+              clock.back();
+              if (choice() !== original) throw Error("Reading changed what the Workshop makes");
+              for (const name of [${JSON.stringify(F.ITEM_INFO[F.item("beacon")]?.name)}, original]) {
+                const pick = make();
+                pick.value = [...pick.options].find(o => o.textContent === name).value;
+                pick.dispatchEvent(new Event("change"));
+                clock.run(0);
+                if (choice() !== name) throw Error("Workshop did not take the recipe");
+              }
+              return true;
+            })()`,
+          ],
+          ["wait", 300],
+        ]
+      : []),
     ...(view === recipe
       ? [
           [
