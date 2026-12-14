@@ -123,7 +123,10 @@ export const stageWorld = (who: { readonly id: PlayerId; readonly name: string }
  * within the town and never its first (which `{ "town" }` leaves for the asker), with the nth staged
  * yard size on it, and their name kept for its plate.
  */
-export const seedNeighbours = (neighbours: readonly { readonly id: PlayerId; readonly name: string }[]) =>
+export const seedNeighbours = (
+  neighbours: readonly { readonly id: PlayerId; readonly name: string }[],
+  sizes: readonly (typeof SIZES)[number][] = SIZES,
+) =>
   Effect.gen(function* () {
     const towns = yield* homesByTown;
     const { take } = yield* homes;
@@ -133,7 +136,7 @@ export const seedNeighbours = (neighbours: readonly { readonly id: PlayerId; rea
       const site = towns[n % towns.length]?.[1 + 3 * Math.floor(n / towns.length)];
       if (site === undefined) continue;
       yield* names.remember(who.id, who.name, now);
-      yield* stageWorks(who.id, [{ yard: SIZES[n % SIZES.length] }], []);
+      yield* stageWorks(who.id, [{ yard: sizes[n % sizes.length] }], []);
       const taken = yield* take({ playerId: who.id, guest: false }, site, now);
       if (taken.is !== "held")
         yield* Effect.logWarning(`Neighbour ${who.name} has no home on site ${site}: ${JSON.stringify(taken)}`);

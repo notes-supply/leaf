@@ -62,7 +62,7 @@ export const leapfrog = kind({
       if (h.also[r] === k.NONE) {
         const from = k.behind(y, i);
         const n = y.item[from] ?? k.NONE;
-        if (n === k.NONE || !wants(k, y, i, n) || !k.pluck(y, from, i, n, wire)) return false;
+        if (n === k.NONE || !k.pluck(y, from, i, n, wire)) return false;
         y.item[from] = k.NONE;
         y.prog[from] = y.via[from] = 0;
         k.roomBeside(y, from, wire.waiting);

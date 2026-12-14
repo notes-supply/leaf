@@ -151,6 +151,7 @@ let id = 0;
 const pending = new Map<number, (v: unknown) => void>();
 let journey: Journey | undefined;
 let fault: string | undefined;
+let loaded: (() => void) | undefined;
 ws.addEventListener("message", (e) => {
   const msg: unknown = JSON.parse(String(e.data));
   if (!isRecord(msg)) return;
@@ -161,8 +162,11 @@ ws.addEventListener("message", (e) => {
     fault = String(msg.method);
   if (visiting && msg.method === "Runtime.consoleAPICalled" && isRecord(msg.params) && msg.params.type === "error")
     fault = "console.error";
-  if (typeof msg.id === "number") pending.get(msg.id)?.(msg.result);
-  else if (msg.method === "Fetch.requestPaused" && isRecord(msg.params)) void answer(msg.params);
+  if (msg.method === "Page.loadEventFired") loaded?.();
+  if (typeof msg.id === "number") {
+    pending.get(msg.id)?.(msg.result);
+    pending.delete(msg.id);
+  } else if (msg.method === "Fetch.requestPaused" && isRecord(msg.params)) void answer(msg.params);
   else if (msg.method === "Page.screencastFrame" && isRecord(msg.params)) screencast.frame?.(msg.params);
 });
 const send = (method: string, params: Record<string, unknown> = {}): Promise<unknown> =>
@@ -214,8 +218,17 @@ const [width = 1440, height = 900] = (process.env["DRIVE_SIZE"] ?? "1440x900").s
 await metrics(width, height, Number(process.env["DRIVE_DPR"] ?? 1));
 if (init) await send("Performance.enable");
 if (siteDir) await send("Fetch.enable", { patterns: [{ urlPattern: `${new URL(url).origin}/*` }] });
-await send("Page.navigate", { url: visiting ? await townUrl(url) : url });
-await Bun.sleep(1500);
+if (visiting) {
+  const town = await townUrl(url);
+  const ready = new Promise<void>((resolve) => {
+    loaded = resolve;
+  });
+  await send("Page.navigate", { url: town });
+  await ready;
+} else {
+  await send("Page.navigate", { url });
+  await Bun.sleep(1500);
+}
 
 async function tap(x: number, y: number, ms = phone ? 75 : 30): Promise<void> {
   if (phone) {
@@ -458,7 +471,7 @@ async function run(step: Step): Promise<void> {
         await send("Emulation.setTouchEmulationEnabled", { enabled: phone, maxTouchPoints: 5 });
       }
       await metrics(step[1], step[2], phone ? 2 : step[3]);
-      await Bun.sleep(300);
+      if (!visiting) await Bun.sleep(300);
       return;
     case "wait":
       await Bun.sleep(step[1]);
