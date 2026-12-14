@@ -72,7 +72,7 @@ import {
   yardOnCountry,
 } from "./country-behind.ts";
 import { shelf } from "./country/signs.ts";
-import { drawPlan, drawPlanMarks, farStillGone } from "./far.ts";
+import { drawPlan, drawPlanMarks, farStillGone, preparePlan } from "./far.ts";
 import { bits, rings, smoke, smokeTap } from "./fx.ts";
 import type { Box } from "./ground-source.ts";
 import { heldBox, heldMarks } from "./held.ts";
@@ -729,6 +729,7 @@ export function drawYard(art: Art, now: Moment): boolean {
       // step each yard's light, made once, is cut out of it, and its fires smoke (`keptLaid`, `keptSmoke`).
       const laid = back ? keptLaid(back.f, back.stills, z, seen) : [];
       if (back) keptSmoke(back.stills, seen, S.t);
+      if (back && !g.behind) preparePlan(g, w, L);
       if (inDaylight() && laid.length > 0) {
         const s = duskAt(TILE * z);
         on.dusk.begin(W, H, [(DUSK[0] ?? 0) * s, (DUSK[1] ?? 0) * s, (DUSK[2] ?? 0) * s, (DUSK[3] ?? 0) * s]);

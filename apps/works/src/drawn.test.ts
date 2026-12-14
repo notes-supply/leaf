@@ -22,7 +22,7 @@ import { makeGround } from "./art/ground.ts";
 import { labelIndex } from "./country-behind.ts";
 import { keptList, type Label, type LabelSize } from "./country/card.ts";
 import { Country } from "./country/regions.ts";
-import { drawPlan } from "./far.ts";
+import { drawPlan, preparePlan } from "./far.ts";
 import { groundCache } from "./ground-cache.ts";
 import { layout } from "./layout.ts";
 import { handsOf, MadeGround } from "./made-ground.ts";
@@ -387,6 +387,30 @@ describe("a plan's picture", () => {
     expect(plan.painted).toBe(2);
     paintPlan(plan, y, layout(y));
     expect(plan.painted).toBe(2);
+  });
+
+  test("the first step onto a plan reuses its picture and still shows a build since it was prepared", () => {
+    const y = create({ land: bareLand(18, 9, [[2, 4, "deadfall"]], [12, 4]), tier: 4, seed: 1 });
+    const was = { world: S.world, view: S.view };
+    S.world = y;
+    const p = sure(Painter.open(document.createElement("canvas"), scope()), "painter");
+    const frame = (px: number): number => {
+      S.view = { w: 600, h: 400, z: px / 16, dpr: 1 };
+      card.clear();
+      p.begin(null);
+      if (px === 8) preparePlan(p, y, layout(y));
+      else drawPlan(p, y, layout(y), 0, 0);
+      p.end();
+      return card.copied.filter((c) => c.w === y.land.w * 6).length;
+    };
+    try {
+      expect([frame(8), frame(8), frame(6)]).toEqual([0, 1, 0]);
+      frame(8);
+      must(y, { do: "build", kind: "pylon", x: 6, y: 6, dir: 0 });
+      expect([frame(6), frame(6)]).toEqual([1, 0]);
+    } finally {
+      Object.assign(S, was);
+    }
   });
 
   test("emptied by the browser and given back, is painted again whole, and copied to the card again, though nothing in the yard changed", () => {
