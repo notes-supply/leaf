@@ -384,7 +384,7 @@ describe("the powerhouse", () => {
     for (let k = 0; k < 50; k++) {
       const was = y.holders.fuel[r] ?? 0;
       F.step(y);
-      if ((y.holders.fuel[r] ?? 0) > was) seen.push([nameOf(y.holders.making[r]), k]);
+      if ((y.holders.fuel[r] ?? 0) > was) seen.push([nameOf(F.fuelAt(y, i)?.fuel ?? F.NONE), k]);
     }
     expect(seen).toEqual([
       ["pitch", 0],
