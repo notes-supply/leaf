@@ -634,6 +634,20 @@ body.at-post .c-status .c-said {
     padding-block: var(--k-row-gap);
   }
 }
+/* A shop, a stamp and a kite can arrive together. Leave the room above the
+   square for Settings, and keep the last line of the receipt above Ride. */
+@media (max-width: 760px) and (max-height: 850px) {
+  .c-dock:has(#k-town-square-kites),
+  .c-dock:has(#k-town-square-kites) .c-envelope {
+    padding-block: var(--k-label-gap);
+  }
+  .c-dock:has(#k-town-square-kites) :is(.c-body, .c-post, .c-flight) {
+    row-gap: var(--k-label-gap);
+  }
+  .c-dock:has(#k-town-square-kites) .c-buttons {
+    margin-top: var(--k-row-gap);
+  }
+}
 .c-body:has(.c-work) {
   overflow-x: hidden;
 }
