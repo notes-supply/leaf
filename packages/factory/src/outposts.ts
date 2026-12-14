@@ -103,7 +103,10 @@ export function outpostRefusal(home: Yard, coins: number, asked?: number): Outpo
   const tier = OUTPOST_TIERS[n];
   if (tier === undefined) return { code: "too_many", why: `You have ${n} outposts: no more may be taken` };
   if (home.open.tier <= tier)
-    return { code: "not_yet", why: `Outpost ${n + 1} may be taken once tier ${tier}'s commission is done` };
+    return {
+      code: "not_yet",
+      why: `Finish the tier ${tier} commission to take your ${n === 0 ? "first" : "next"} outpost`,
+    };
   const price = outpostPrice(n);
   if (asked !== undefined && asked !== price)
     return { code: "price_moved", why: `The price is now ${whole(price)} Coins` };

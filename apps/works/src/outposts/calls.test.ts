@@ -82,8 +82,12 @@ describe("Leaf's outposts, as the page asks them", () => {
     const closed = leaf(() => [409, { code: "outposts_shut", message: "Shut" }]);
     expect(await leafCalls.take(92, 50_000)).toEqual({ is: "closed" });
     closed.done();
+    const message = "Finish the tier 7 commission to take your next outpost";
+    const early = leaf(() => [409, { code: "not_yet", message }]);
+    expect(await leafCalls.take(92, 150_000)).toEqual({ is: "refused", why: `${message}.` });
+    early.done();
     for (const code of Object.keys(REFUSED).filter((c) => c !== "taken" && c !== "outposts_shut")) {
-      const no = leaf(() => [409, { code, message: "No" }]);
+      const no = leaf(() => [409, { code }]);
       // oxlint-disable-next-line no-await-in-loop -- one refusal at a time: each answer is Leaf till it is done
       expect(await leafCalls.take(92, 50_000)).toEqual({ is: "refused", why: REFUSED[code] ?? "" });
       no.done();

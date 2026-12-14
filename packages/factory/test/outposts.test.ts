@@ -340,7 +340,7 @@ describe("taking an outpost", () => {
     expect(F.takeOutpost(tier6, LANDS[0] ?? F.LAND, ONE, 1e9, F.OUTPOST_FIRST)).toEqual({
       ok: false,
       code: "not_yet",
-      why: "Outpost 1 may be taken once tier 6's commission is done",
+      why: "Finish the tier 6 commission to take your first outpost",
     });
     const y = F.create({ seed: 3, tier: 7 });
     expect(F.takeOutpost(y, LANDS[0] ?? F.LAND, ONE, F.OUTPOST_FIRST - 1, F.OUTPOST_FIRST)).toEqual({
@@ -358,7 +358,7 @@ describe("taking an outpost", () => {
       ok: false,
       why: "You have that outpost already",
     });
-    expect(F.outpostRefusal(y, 1e9)?.why).toBe("Outpost 2 may be taken once tier 7's commission is done");
+    expect(F.outpostRefusal(y, 1e9)?.why).toBe("Finish the tier 7 commission to take your next outpost");
     const later = F.create({ seed: 3, tier: 8 });
     expect(F.outpostPrice(1)).toBe(3 * F.OUTPOST_FIRST);
     expect(F.outpostRefusal(later, F.outpostPrice(0) - 1)).toEqual({

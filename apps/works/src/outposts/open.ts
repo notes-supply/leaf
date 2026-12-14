@@ -6,6 +6,8 @@
  * outpost: the map's picker on the free gates (`find.ts`). Nothing of it while outposts are shut on Leaf, in
  * a visit, in a yard alone, or before a home is taken.
  */
+import { OUTPOST_TIERS, outpostRefusal } from "@sequoia-leaf/factory";
+
 import { S } from "../state.ts";
 import { canAnnounce, feed, tellOpened } from "../ui/notes.ts";
 import { keepScreen, screen } from "../yard.ts";
@@ -28,12 +30,20 @@ export const FIND = "Find an outpost";
 /** Under what the telling is kept as told, among the lessons taken. */
 export const TOLD = "outposts-open";
 
-/** Whether outposts are offered to the member here: live, their own yard in its home on a site, and the rules letting them take one. */
 /** Whether outposts are lit on this page: open on Leaf, or for review. */
 export const outpostsLive = (): boolean => outpostsOpen() || reviewed();
 
-export const outpostsOffered = (): boolean =>
-  outpostsLive() && S.visiting === null && !S.alone && S.home.land.id !== undefined && mayTakeOutpost(S.home);
+const onSite = (): boolean => outpostsLive() && S.visiting === null && !S.alone && S.home.land.id !== undefined;
+
+export const outpostsOffered = (): boolean => onSite() && mayTakeOutpost(S.home);
+
+/** Name the gate's requirement while working on the very commission that opens it. */
+export function outpostWait(): string | null {
+  const home = S.home;
+  if (home.open.tier !== OUTPOST_TIERS[home.outposts.length] || !onSite()) return null;
+  const refusal = outpostRefusal(home, Number.POSITIVE_INFINITY);
+  return refusal?.code === "not_yet" ? `${refusal.why}.` : null;
+}
 
 /** Opens the map's picker on the free gates (`find.ts`'s `findOutpost`, set once the map is open, `wired.ts`): null once open, else why not. */
 export const openHooks: { find: () => Promise<string | null> } = {

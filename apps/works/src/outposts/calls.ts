@@ -47,7 +47,7 @@ export const REFUSED: Readonly<Record<string, string>> = {
   gone: "This account was joined to another. Open the page again.",
   no_home: "Your yard is not on its home's land yet.",
   too_many: "You hold as many outposts as may be held.",
-  not_yet: "Your next outpost waits on a tier's commission.",
+  not_yet: "Finish the commission shown on the gate before taking it.",
   price_moved: "The price has changed. Look at it again.",
   not_enough_coins: "Not enough Coins for this gate.",
   no_room: "This gate's land could not be made.",
@@ -105,6 +105,9 @@ export const leafCalls: OutpostCalls = {
       return { is: "gone", holder: held?.find((h) => h.site === site)?.holder ?? "Somebody" };
     }
     if (code === "outposts_shut") return { is: "closed" };
+    // The rules know how many gates the member holds, even if the page is a step behind.
+    if (code === "not_yet" && isRecord(a.body) && typeof a.body.message === "string" && a.body.message)
+      return { is: "refused", why: `${a.body.message}.` };
     return code === null ? { is: "failed" } : { is: "refused", why: REFUSED[code] ?? "Leaf would not take it." };
   },
   release: async (site) => {
