@@ -204,6 +204,8 @@ export interface StandingPrint extends SorterPrint, CratePrint {
   readonly holding: readonly (readonly [Item, number])[];
   readonly most: number | null;
   readonly count: number;
+  /** A crate's next item still takes room at the outlet. Empty it can only remove stock. */
+  readonly atOutlet?: Item;
   /** What it makes or gathers, and how many a minute at the yard's pace now, as the card says it ("40 /min"; null when none). */
   readonly making: Item | null;
   /** A machine's recipe as its card draws it: what goes in, what comes out, and how many a minute. */
@@ -663,9 +665,11 @@ function standingCard(art: Art, p: StandingPrint, hands: Hands): Description {
   rows.push(...(base.rows ?? []).filter((r) => !rows.some((o) => o.label === r.label)));
 
   const actions: Action[] = own?.actions?.(art, p, hands) ?? [];
-  if (p.count > 0 && (page?.empties === true || p.spare !== null || p.state === "idle"))
+  // The last item can leave between two presses on the lid. Keep its neighbour in place.
+  if (page?.empties === true || (p.count > 0 && (p.spare !== null || p.state === "idle")))
     actions.push({
       label: p.spare === null ? "Empty it" : `Empty the ${many(p.spare)}`,
+      disabled: p.count === 0,
       look: p.spare === null ? "wood sm" : "sm",
       hint: "Empty",
       about:
