@@ -8,8 +8,10 @@ import runpy
 import subprocess
 import sys
 from collections import Counter
+from functools import cache
 from pathlib import Path
 import time
+from urllib.parse import urlencode
 
 KUBE = ["kubectl", "--context", "thasus", "--request-timeout=20s", "-n", "leaf"]
 
@@ -48,7 +50,11 @@ def inspect(source, applied, deploy, pods, container="leaf"):
     running = next((c for c in pod["status"].get("containerStatuses", []) if c["name"] == container), {})
     if not running.get("ready") or "@sha256:" not in image or running.get("imageID") != image:
         return "waiting for the pinned image to be ready", sha, None
-    return "ready", sha, (pod["metadata"]["name"], running)
+    return "ready", sha, pod_evidence(pod, running)
+
+
+def pod_evidence(pod, running):
+    return pod["metadata"]["name"], {**running, "podStart": pod["status"].get("startTime")}
 
 
 def release():
@@ -73,7 +79,7 @@ def release():
         for pod in candidates:
             for c in pod["status"].get("containerStatuses", []):
                 if c["name"] == container and c.get("lastState", {}).get("terminated"):
-                    return pod["metadata"]["name"], c
+                    return pod_evidence(pod, c)
 
     return state, sha, evidence(serving, pods, "leaf"), evidence(pages, page_pods, "pages")
 
@@ -105,6 +111,32 @@ row Loaded itself who say answered seconds s stopped responding frozen freeze bl
 Tending Taking Copying due checkpoint catch-up off on-demand end found defined broken
 Script Unexpected JSON map key pressed paint view WebGL2 shader program compiled
 """.split())
+
+
+@cache
+def server_messages():
+    # Match the entire first argument, never the cause or a page's annotations.
+    # Expand only the finite game vocabulary. Other substitutions stay masked.
+    root = Path(__file__).resolve().parent
+    games = (root / "packages/core/src/games.ts").read_text()
+    ids = re.findall(r'"([a-z]+)"', games.partition("GAME_IDS")[2].partition("]")[0])
+    call = re.compile(r'''(?:Effect\.log(?:Warning|Error|Fatal)|\b(?:logFailure|quietly|report|log))\(\s*
+                          (?:\w+\s*\?\s*)?(["`])([^"`\n]+)\1\s*
+                          (?::\s*"([^"\n]+)"\s*)?[,)]''', re.X)
+    fixed = set()
+    for path in (root / "apps/api/src").rglob("*.ts"):
+        if path.name.endswith(".test.ts"):
+            continue
+        text = path.read_text()
+        literals = [s for _, first, other in call.findall(text) for s in (first, other) if s]
+        if path.name == "jobs.ts":
+            literals.extend(s + " failed" for s in re.findall(r'\bstep\(\s*"[a-z_]+"\s*,\s*"([^"\n]+)"', text))
+        for literal in literals:
+            for game in ids if "$" in literal else [""]:
+                value = re.sub(r"\$\{(?:played\.id|game)\}", game, literal)
+                if re.fullmatch(r"[a-zA-Z _'.,:;()\-]+", value) and not re.search(r"\b[a-fA-F]{6,}\b", value):
+                    fixed.add(value)
+    return fixed
 
 
 def message(value, data):
@@ -238,7 +270,7 @@ def summary(lines):
                     levels["freezes"] += 1
                 data = event.get("annotations")
                 data = data if isinstance(data, dict) else {}
-                if not isinstance(kind, str) or not re.fullmatch("[a-z][a-z_]{0,62}", kind):
+                if not isinstance(kind, str) or kind not in server_messages():
                     kind = message(kind, data)
                 shape = page_shape(data) if kind == "page_slow" else None
                 key = kind, shape
@@ -288,17 +320,119 @@ def summary(lines):
     return rows, levels, reports
 
 
-def incident(pod, pages):
+MEMORY_KINDS = ("memory_sample", "memory_surge", "heap_stalled", "serving_silent")
+LOG_BYTES = 2 * 1024 * 1024
+
+
+def archived_memory(name, started):
+    # kubectl logs only has the latest file of this boot and the preceding one.
+    # Read just this writer's memory events, including any earlier boots of the pod.
+    kinds = "|".join(MEMORY_KINDS)
+    query = ('{cluster="thasus",service="leaf",container="leaf",pod="' + name + '"}'
+             ' |~ "' + kinds + '" | json event="message" | event=~"' + kinds + '"')
+    url = "/api/v1/namespaces/monitoring/services/http:loki:3100/proxy/loki/api/v1/query_range?"
+    end = time.time_ns()
+    while True:
+        params = urlencode(dict(query=query, start=started, end=end, direction="forward", limit=5000))
+        raw = subprocess.check_output(["kubectl", "--context", "apollo", "--request-timeout=5s", "get",
+                                       "--raw", url + params], stderr=subprocess.DEVNULL, timeout=7)
+        values = [pair for stream in json.loads(raw)["data"]["result"] for pair in stream["values"]]
+        for _, line in values:
+            yield line
+        if len(values) < 5000:
+            break
+        started = max(int(ns) for ns, _ in values) + 1
+
+
+def memory_headline(pod, windows):
+    title = "writer memory since pod start"
+    if not pod:
+        return title + " unavailable"
+    name, running = pod
+    boots = running["restartCount"] + 1
+    events = {}
+
+    def collect(records):
+        starts = 0
+        for line in records:
+            try:
+                event = json.loads(line)
+                kind, at, data = event["message"], event["timestamp"], event["annotations"]
+                if kind not in MEMORY_KINDS or not isinstance(data, dict):
+                    continue
+                if not re.fullmatch(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{3})?Z", at):
+                    continue
+                # The worker emits one immediate sample without an interval at startup.
+                first = kind == "memory_sample" and "uptime" in data and "intervalMs" not in data
+                peak, limit = (number(data.get(k), 1 << 40) for k in ("peak", "limit"))
+                events[at, kind] = peak, limit, first
+                starts += first
+            except (ValueError, KeyError, TypeError, RecursionError):
+                continue
+        return starts
+
+    def have_starts():
+        return sum(first for _, _, first in events.values()) >= boots
+
+    for window in windows:
+        collect(window.splitlines())
+    # Kubernetes applies limit-bytes from the beginning. A capped response
+    # can include the startup sample while missing an entire later surge.
+    truncated = any(len(window) >= LOG_BYTES for window in windows)
+    started = running.get("podStart")
+    if started and not have_starts():
+        for previous in (False, True) if boots > 1 else (False,):
+            try:
+                logs = kube("logs", name, "-c", "leaf", f"--limit-bytes={LOG_BYTES}",
+                            "--previous=" + str(previous).lower())
+                collect(logs.splitlines())
+                truncated |= len(logs) >= LOG_BYTES
+            except subprocess.SubprocessError:
+                pass
+    if started and (truncated or not have_starts()):
+        try:
+            archived_starts = collect(archived_memory(name, started))
+            truncated = truncated and archived_starts < boots
+        except (subprocess.SubprocessError, OSError, ValueError, TypeError, KeyError):
+            pass
+    if not events:
+        return title + " unavailable"
+    if truncated or not have_starts():
+        title += " (partial)"
+    # memory.peak is cumulative. Keep the first observation of the exact high
+    # water mark, even if a smaller reading rounds to the same MiB.
+    peak = limit = seen = None
+    warnings = {"memory_surge": [], "heap_stalled": []}
+    for (at, kind), (reading, cap, _) in sorted(events.items()):
+        if reading and (peak is None or reading > peak):
+            peak, seen = reading, at
+        if cap:
+            limit = cap
+        if kind in warnings:
+            warnings[kind].append(at)
+
+    def mib(value):
+        return round(value / 1048576) if value else "?"
+
+    line = f"{title} peak={mib(peak)} MiB first seen={seen or '?'} limit={mib(limit)} MiB"
+    for kind, times in warnings.items():
+        line += f" {kind}={len(times)} last={times[-1] if times else '-'}"
+    return line
+
+
+def incident(pod, pages, release_line=None):
     sources = []
+    output = [release_line] if release_line else []
+    memory = []
     for role, container, target in (("writer", "leaf", pod), ("pages", "pages", pages)):
         if not target:
             continue
         name, running = target
         last = running.get("lastState", {}).get("terminated", {})
-        print(f'{name} started {running.get("state", {}).get("running", {}).get("startedAt", "-")} restarts={running["restartCount"]}')
-        print(running.get("imageID", "-"))
+        output.append(f'{name} started {running.get("state", {}).get("running", {}).get("startedAt", "-")} restarts={running["restartCount"]}')
+        output.append(running.get("imageID", "-"))
         if last:
-            print(f'last exit {last["finishedAt"]} {last["reason"]} code={last["exitCode"]}')
+            output.append(f'last exit {last["finishedAt"]} {last["reason"]} code={last["exitCode"]}')
         sources.append((role, name, container, last))
     for previous in ([True, False] if any(source[3] for source in sources) else [False]):
         period = "previous" if previous else "current"
@@ -307,21 +441,23 @@ def incident(pod, pages):
             if previous and not last:
                 continue
             try:
-                logs = kube("logs", name, "-c", container, "--since=15m", "--limit-bytes=2097152",
+                logs = kube("logs", name, "-c", container, "--since=15m", f"--limit-bytes={LOG_BYTES}",
                             "--previous=" + str(previous).lower())
                 lines.extend((role, line) for line in logs.splitlines())
+                if role == "writer":
+                    memory.append(logs)
             except subprocess.SubprocessError:
                 missing.append(role)
         if missing:
-            print(f"{period} logs unavailable for {', '.join(missing)}")
+            output.append(f"{period} logs unavailable for {', '.join(missing)}")
             if not lines:
                 continue
             period += " (partial)"
         rows, levels, reports = summary(lines)
-        print(f"{period}, last 15 min / 2 MiB per pod, {len(rows)} memory events, "
-              f'errors={levels["ERROR"] + levels["FATAL"]} freezes={levels["freezes"]} warnings={levels["WARN"]}')
-        for row in reports + rows[-12:]:
-            print("  " + row)
+        output.append(f"{period}, last 15 min / 2 MiB per pod, {len(rows)} memory events, "
+                      f'errors={levels["ERROR"] + levels["FATAL"]} freezes={levels["freezes"]} warnings={levels["WARN"]}')
+        output.extend("  " + row for row in reports + rows[-12:])
+    print(memory_headline(pod, memory), *output, sep="\n")
 
 
 def main():
@@ -392,13 +528,12 @@ def main():
             ).returncode == 0
             state = ("ready, includes " if success else "ready, cannot confirm ") + args.sha
         summary = f"{sha or '-'}  {state}"
+        if success or time.monotonic() >= deadline:
+            incident(pod, pages, summary if summary != previous else None)
+            return 0 if success else 1
         if summary != previous:
             print(summary, flush=True)
             previous = summary
-        if success or time.monotonic() >= deadline:
-            if pod or pages:
-                incident(pod, pages)
-            return 0 if success else 1
         time.sleep(min(5, max(0, deadline - time.monotonic())))
 
 
