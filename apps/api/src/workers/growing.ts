@@ -1,12 +1,12 @@
-// The world's next region, made off the thread that serves (`world/growth.ts`, `grower-served.ts`): in a worker of its
-// own, started for each region and stopped after it, so the memory a region takes to make goes back each time.
+// The world's next region (`world/growth.ts`, `grower-served.ts`). A thread leaves some of the land maker's
+// scratch space resident in the writer. Reap a fresh process for each region before releasing the land turn.
 import { TOWN_KINDS, type TownKind } from "@sequoia-leaf/world";
 import { Effect, Schema } from "effect";
 import { Rpc, RpcClient, RpcGroup } from "effect/rpc";
 
 import { Estate } from "../world/estate.ts";
 import { landWorkers } from "./land.ts";
-import { pool } from "./platform.ts";
+import { processPool } from "./processes.ts";
 
 /** A region's files as they travel: its text and its pictures, each a PNG. */
 export const RegionFiles = Schema.Struct({
@@ -42,7 +42,7 @@ const start = RpcClient.make(Growing);
 // One short-lived worker for one region, or for one pass over older saves lacking an estate size.
 export const withGrower = <A, E>(use: (worker: Effect.Success<typeof start>) => Effect.Effect<A, E>) =>
   Effect.scoped(Effect.flatMap(start, use)).pipe(
-    Effect.provide(pool(new URL("./grower.ts", import.meta.url), "land")),
+    Effect.provide(processPool(new URL("./grower-served.ts", import.meta.url), 1)),
     landWorkers.run("grow"),
   );
 
