@@ -13,14 +13,13 @@ import { boiler } from "../kinds/boiler.ts";
 import { makesA } from "../kinds/machine.ts";
 import { study } from "../kinds/study.ts";
 import { S } from "../state.ts";
-import { paceOf } from "./cards.ts";
 import { markedClocks } from "./clocks.ts";
 import { printOf } from "./prints.ts";
-import { clockRef, tileRef } from "./refs.ts";
+import { clockRef, itemRef, tileRef } from "./refs.ts";
 
 useFakeLeaf();
 
-const [MILL, STUDY, BOILER] = [F.kind("mill"), F.kind("study"), F.kind("boiler")];
+const [MILL, STUDY] = [F.kind("mill"), F.kind("study")];
 
 function standing(i: number): Extract<NonNullable<ReturnType<typeof printOf>>, { card: "standing" }> {
   const p = printOf(tileRef(i));
@@ -58,6 +57,32 @@ test("a piece with a clock says the rules' draw at it, and its kind's pace at it
   expect(study.pace?.(STUDY, 1, 0.5)?.value).toBe(
     study.pace?.(STUDY, 1)?.value.replace(/^\d+/, (n) => String(Number(n) / 2)),
   );
-  expect(boiler.pace?.(BOILER, 1, 0.5)?.value).toBe("15 /min");
-  expect(paceOf(BOILER, 1)?.value).toBe("30 /min");
+});
+
+test("the Boiler lists each fuel at its own rate, in burn order, at the clock on the piece", () => {
+  S.world = clockYard();
+  clocking(S.world, {});
+  const i = F.at(S.world, ...AT.boiler);
+  const fuels = () => boiler.rows?.(standing(i).machine)[0]?.things;
+  expect(fuels()).toEqual([
+    { ref: itemRef(F.item("deadfall")), note: "30 /min" },
+    { ref: itemRef(F.item("coal")), note: "2.5 /min" },
+  ]);
+  F.setClocks(S.world, [i], { n: 1, d: 2 });
+  expect(fuels()?.map((f) => f.note)).toEqual(["15 /min", "1.3 /min"]);
+});
+
+test("a standing Boiler counts the fuel still burning even when the next piece is coal", () => {
+  const y = clockYard();
+  S.world = y;
+  const i = F.at(y, ...AT.boiler);
+  const h = F.holderOf(y, i);
+  F.remove(y, AT.boiler[0] - 1, AT.boiler[1]); // Cut the steady supply of deadfall.
+  const stats = () => boiler.standing?.stats?.(standing(i));
+  F.put(y.holders, h, F.item("deadfall"));
+  F.put(y.holders, h, F.item("coal"));
+  F.stepTo(y, 2);
+  expect(stats()).toContainEqual({ label: "Burns", value: "30 /min" });
+  F.stepTo(y, F.TICKS.burn + 2);
+  expect(stats()).toContainEqual({ label: "Burns", value: "2.5 /min" });
 });

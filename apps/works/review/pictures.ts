@@ -18,6 +18,7 @@ type Size = readonly [number, number, number];
 type Page = "factory" | "clock" | "shares" | "tour" | "works";
 interface Scene {
   readonly page: Page;
+  readonly piece?: "boiler" | "sorter";
   readonly stage?:
     "first" | "bench" | "small" | "depot" | "mid" | "input" | "hall" | "orders" | "study" | "free" | "holding";
   readonly open: (phone: boolean, site: number) => string;
@@ -61,6 +62,20 @@ const landing: Scene = {
 
 const openDepot = () =>
   "works.close(); works.pick(null); works.zoom(8); works.zoom(-2); works.look(...works.state().land.depot);";
+
+const pieceScene = (kind: NonNullable<Scene["piece"]>): Scene => ({
+  piece: kind,
+  page: "tour",
+  open: () => `
+      works.close();
+      works.pick(null);
+      const {x,y} = works.where("${kind}")[0];
+      works.zoom(8);
+      works.zoom(-2);
+      works.look(x, y);
+    `,
+  visible: canvas,
+});
 
 // Add a card here. Its page is built once on each side and stays open across all widths.
 const scenes: Record<string, Scene> = {
@@ -146,18 +161,8 @@ const scenes: Record<string, Scene> = {
   boiler: machine("boiler", false),
   workshop: machine("workshop", false),
   gatherer: machine("gatherer", false),
-  sorter: {
-    page: "tour",
-    open: () => `
-      works.close();
-      works.pick(null);
-      const {x,y} = works.where("sorter")[0];
-      works.zoom(8);
-      works.zoom(-2);
-      works.look(x, y);
-    `,
-    visible: canvas,
-  },
+  coal: pieceScene("boiler"),
+  sorter: pieceScene("sorter"),
   "outpost-tier": {
     page: "tour",
     stage: "free",
@@ -347,7 +352,7 @@ async function prepare(base: string, fixture: Scene["stage"] = "mid"): Promise<{
   const world = readWorld(await Bun.file(join(tree, "packages/world/data/world.json")).text());
   const gates = fixture === "free" || fixture === "holding";
   const yard =
-    name === "next-study" || name === "sorter" || scene === landing
+    name === "next-study" || scene?.piece || scene === landing
       ? F.create({ tier: 5, seed: 3 })
       : fixture === "depot"
         ? depotYard()
@@ -366,6 +371,12 @@ async function prepare(base: string, fixture: Scene["stage"] = "mid"): Promise<{
     must(yard, { do: "build", kind: "mill", ...near(-1, -2), dir: 0 });
     yard.item[tileNear(-2, -2)] = F.item("gear");
     yard.holders.out[F.holderOf(yard, tileNear(-4, -2))] = F.item("gear");
+  }
+  if (name === "coal") {
+    must(yard, { do: "build", kind: "boiler", ...near(-3, -2), dir: 0 });
+    const h = F.holderOf(yard, tileNear(-3, -2));
+    for (let i = 0; i < F.FUEL; i++) F.put(yard.holders, h, F.item("coal"));
+    F.stepTo(yard, 2);
   }
   if (name === "sorter") {
     const at = near(-3, -2);
@@ -618,10 +629,10 @@ function steps(view: Scene, at: number, focus = ""): Step[] {
           ["wait", 260],
         ]
       : []),
-    ...(name === "sorter" && i === 0
+    ...(view.piece && i === 0
       ? [
-          ["tapAt", "(() => {const {x,y}=works.where('sorter')[0];return works.page(x,y)})()"],
-          until(button("Rotate"), "Sorter card did not open"),
+          ["tapAt", `(() => {const {x,y}=works.where('${view.piece}')[0];return works.page(x,y)})()`],
+          until(button(view.piece === "sorter" ? "Rotate" : "Remove"), `${view.piece} card did not open`),
           ["hoverAt", "({x:1,y:1})"],
           ["wait", 450],
         ]
