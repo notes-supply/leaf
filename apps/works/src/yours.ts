@@ -1,6 +1,6 @@
 /**
  * Whichever of your yards you stand in is the one you build in. A player
- * past tier 4 holds a home and up to three outposts (`Yard.outposts`), each a whole yard on its own
+ * past tier 4 can hold a home and any number of outposts (`Yard.outposts`), each a whole yard on its own
  * site. The page holds them as one state (`S.home`), which runs, is sent and is held to Leaf's check
  * as a whole, and builds in one of them: the yard you build in (`S.world`, named by its site, `S.site`).
  *

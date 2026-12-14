@@ -6,7 +6,7 @@
  * (`gates.ts`) and what stops it if anything does; only "Take for N Coins" commits. A gate somebody took meanwhile says
  * so and offers the next free gate of the same two things. Taken, the map shows the gate with Build here and Home.
  */
-import { item, roundTrip } from "@sequoia-leaf/factory";
+import { item, OUTPOST_FLAT, roundTrip } from "@sequoia-leaf/factory";
 import { timeText, whole } from "@sequoia-leaf/kit/say.ts";
 import type { Site, World } from "@sequoia-leaf/world";
 
@@ -16,7 +16,7 @@ import { S } from "../state.ts";
 import { feed } from "../ui/notes.ts";
 import { again, coins } from "../yard.ts";
 import { gateHolder, outpostCalls, UNASKED } from "./calls.ts";
-import { gateCard, gateFacts, holds } from "./gate-card.ts";
+import { gateCard, gateFacts, gateLine, holds } from "./gate-card.ts";
 import { freeGates, type Gate, gateOf } from "./gates.ts";
 
 /** The words over the map while a gate is picked. */
@@ -45,7 +45,7 @@ function placesOf(gates: readonly Gate[]): PickPlace[] {
     const kind = g.things.join();
     const first = !kinds.has(kind);
     kinds.add(kind);
-    const take = g.stops === null ? `Enter takes it for ${whole(g.price)} Coins.` : `${g.stops.why}.`;
+    const take = g.stops === null ? `Enter takes it for ${whole(g.price)} Coins.` : "";
     return {
       key: s.id,
       name,
@@ -54,7 +54,7 @@ function placesOf(gates: readonly Gate[]): PickPlace[] {
       node: s.node,
       end: s.gate,
       mark: { name, time: g.road === null ? "" : timeText(roundTrip(g.road)), wants: g.things.map((d) => item(d)) },
-      aria: `${name}, outpost gate in ${g.town}. ${factWords(gateFacts(g))} ${take}`,
+      aria: `${name}, ${g.town}. Outpost ${whole(g.next)}. ${gateLine(g) ?? ""} ${factWords(gateFacts(g))} ${take}`,
       keep: first,
     };
   });
@@ -83,14 +83,17 @@ export async function findOutpost(): Promise<string | null> {
   const held = await heldNow();
   if (held === null) return UNASKED;
   const gates = freeGates(w, held, home).map((s) => gateNow(w, s));
-  if (gates.length === 0) return "Every outpost gate is held now.";
+  if (gates.length === 0) return "All gates are taken. Open the map again when the new land arrives.";
   const of = new Map(gates.map((g) => [g.site.id, g.site]));
   const open = openPick({
     words: FIND_WORDS,
     idle: {
       title: "Find an outpost",
       under: "",
-      lines: ["Point at a gate to see its seams and price. Press Take on its card to claim it."],
+      lines: [
+        "Point at a gate to see its seams and price. Press Take on its card to claim it.",
+        "You can hold any number of outposts. When gates run low, the map grows.",
+      ],
       said: null,
       question: null,
       buttons: [],
@@ -127,12 +130,13 @@ export function takeGate(site: number): string | null {
       at.taking = null;
       // Straight on to the gate's card on the map, not back to the yard first (`closePick`).
       closePick("stay");
-      feed(
-        S.home.outposts.some((o) => o.site === site)
-          ? `The outpost at ${s.name} is yours.`
-          : `The outpost at ${s.name} is yours. Waiting for its land.`,
-        "gold",
-      );
+      const taken = `${s.name} is yours.`;
+      const more = !S.home.outposts.some((o) => o.site === site)
+        ? " Waiting for its land."
+        : g.next === OUTPOST_FLAT
+          ? ` You have ${whole(g.next)} outposts. The price stops rising here.`
+          : "";
+      feed(taken + more, "gold");
       findHooks.show(site);
       return true;
     }
