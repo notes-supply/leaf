@@ -376,6 +376,11 @@ describe("an emote", () => {
 });
 
 describe("the connection, shown", () => {
+  test("a planned restart stays quiet only while the writer is expected back", () => {
+    expect(linkShown({ at: "down", ms: 9000, restarting: true })).toBe("none");
+    expect(linkShown({ at: "down", ms: 15000 })).toBe("reconnecting");
+  });
+
   test("says Reconnecting once it has been down two seconds, until the room welcomes the page again", async () => {
     const { s, room, now, world } = await inTown();
     const clock = world.standin.clock;

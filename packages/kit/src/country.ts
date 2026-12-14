@@ -17,7 +17,7 @@ import { joinLive, type LiveEars, type LiveStatus, type RoomState, type Step } f
 export type { Going, Mark, Mode } from "@sequoia-leaf/core";
 
 export interface CountryEars {
-  welcome?(you: number, roster: readonly LiveMember[]): void;
+  welcome?(you: number, roster: readonly LiveMember[], restarted: boolean): void;
   met?(people: readonly LiveMember[]): void;
   parted?(ids: readonly number[]): void;
   act?(id: number, kind: string, arg: string): void;
@@ -81,13 +81,13 @@ export function joinCountry(ears: CountryEars = {}): CountryLive {
   const live = joinLive(
     COUNTRY_ROOM,
     {
-      welcome(id, _room, roster) {
+      welcome(id, _room, roster, restarted) {
         you = id;
         playout = new Playout();
         people.clear();
         marks.clear();
         for (const m of roster) people.set(m.id, heard(m));
-        ears.welcome?.(id, roster);
+        ears.welcome?.(id, roster, restarted);
         if (watched !== undefined) live.send({ t: "watch", room: watched });
       },
       did: (rev, did, after, ids, room) => ears.did?.(rev, did, after, ids, room),

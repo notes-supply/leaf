@@ -157,6 +157,37 @@ describe("live figures in a Works yard", () => {
     expect(visibleOthers()).toEqual([]);
   });
 
+  test("across a restart a late walker keeps the same pose, even if somebody else gets their number", () => {
+    const fake = fakeRoom();
+    attachLive(fake.room);
+    const owner = member(2, "owner", "Owner");
+    const away = member(3, "late", "Late");
+    const step = { x: 22, y: 7, vx: 0, vy: 0, facing: 0, pose: 0, flags: 0, jump: 0 };
+    onLiveWelcome(1, [owner, away]);
+    fake.samples.set(2, step);
+    fake.samples.set(3, { ...step, x: 33 });
+    stepOthers(0.5);
+    fake.state = { at: "down", ms: 9000, restarting: true };
+    stepOthers(0.5);
+    expect(visibleOthers().map((f) => f.alpha)).toEqual([1, 1]);
+    fake.state = { at: "in" };
+    fake.samples.clear();
+    onLiveWelcome(3, [member(2, "other", "Other")], true);
+    fake.samples.set(2, { ...step, x: 55 });
+    stepOthers(0.5);
+    expect(livePositionOf("owner")?.x).toBe(22);
+    expect(livePositionOf("other")?.x).toBe(55);
+    onLiveJoined({ ...owner, id: 7 });
+    fake.samples.set(7, { ...step, x: 44 });
+    stepOthers(0.01);
+    expect(visibleOthers().find((f) => f.member.player === "owner")).toMatchObject({ x: 44, alpha: 1 });
+    stepOthers(6);
+    expect(livePositionOf("late")).toBeNull();
+    onLiveLeft(2);
+    stepOthers(1);
+    expect(visibleOthers().map((f) => f.member.player)).toEqual(["owner"]);
+  });
+
   test("a figure going somewhere heads the way it goes, and one standing the way it faces, for its marker far out", () => {
     const fake = fakeRoom();
     attachLive(fake.room);

@@ -6,6 +6,7 @@ import {
   type LiveMember,
   type LiveStatus,
   type Motion,
+  REJOIN_FOR,
   type RoomState,
   type Step,
 } from "@sequoia-leaf/kit/realtime.ts";
@@ -35,8 +36,7 @@ export const FADE = 0.3;
 // In seconds.
 export const NAMED_FOR = 3;
 
-// In seconds.
-export const REJOIN_FOR = 5;
+export { REJOIN_FOR };
 
 export interface Placed {
   x: number;
@@ -125,7 +125,7 @@ export const QUIET_FOR = 2000;
 
 export function linkShown(state: RoomState | null): LinkShown {
   if (state?.at === "gone" && state.why !== "closed") return state.why;
-  return state?.at === "down" && state.ms >= QUIET_FOR ? "reconnecting" : "none";
+  return state?.at === "down" && !state.restarting && state.ms >= QUIET_FOR ? "reconnecting" : "none";
 }
 
 export interface Fellow<T> {

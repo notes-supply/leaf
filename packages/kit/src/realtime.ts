@@ -86,8 +86,13 @@ export type RoomState =
   | { readonly at: "in" }
   | { readonly at: "away" }
   | { readonly at: "joining" }
-  | { readonly at: "down"; readonly ms: number }
+  | { readonly at: "down"; readonly ms: number; readonly restarting?: true }
   | { readonly at: "gone"; readonly why: Gone };
+
+// A planned replacement can take several attempts. Keep the last poses through that pause,
+// then let clients show a real outage. Once welcomed, allow late neighbours one more retry.
+const RESTART_MS = 15_000;
+export const REJOIN_FOR = 5; // seconds
 
 export const LIVE_BACKOFF: Backoff = { first: 250, most: 5000, jitter: 0.25 };
 
@@ -198,7 +203,7 @@ export function stepConn<L>(c: Conn<L>, e: ConnEvent<L>): Conn<L> {
         shown: c.shown,
         tries: tries + 1,
         failed: opened ? 0 : c.failed + 1,
-        restart: opened ? e.code === CLOSE.restart : c.restart,
+        restart: c.restart || e.code === CLOSE.restart,
         away: c.away,
         downSince: c.downSince ?? e.now,
         lastTry: c.since,
@@ -232,7 +237,9 @@ export function roomState(c: Conn<unknown>, now: number): RoomState {
   if (c.at === "gone") return { at: "gone", why: c.why };
   if (c.away) return { at: "away" };
   if (c.at === "open" && c.room === "in") return { at: "in" };
-  return c.downSince === null ? { at: "joining" } : { at: "down", ms: now - c.downSince };
+  if (c.downSince === null) return { at: "joining" };
+  const ms = now - c.downSince;
+  return c.restart && ms < RESTART_MS ? { at: "down", ms, restarting: true } : { at: "down", ms };
 }
 
 type Person = LiveMember & { readonly track: Track };
