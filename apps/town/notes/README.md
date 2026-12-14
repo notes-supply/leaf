@@ -43,6 +43,23 @@ CI does (`.github/workflows/note.yml`). On a pull request from a branch of this 
 
 There is no API key: the job signs in with its GitHub OIDC token through Workload Identity Federation (the Claude Console's federation rule for this repository). A failed sign-in writes nothing and says why in the job summary. `bun apps/town/review/note-writer-eval.ts` runs the same prompt over the merged pull requests in `note-writer-eval.json` and prints what it would have written.
 
+## When Discord gets a post
+
+After a Release succeeds, News checks the build served by Town and the writer's health. It records when each note first became available. A hold or a future date keeps it out until it is live. A note marked `"post": "now"` goes alone straight away. Other notes go together after 20 quiet minutes or 90 minutes from the first one, whichever comes first. A release with no new notes leaves those times alone.
+
+Only the waiting job can be replaced. The next release, a half-hour recovery check or `gh workflow run news.yml --ref main -f resume=true` picks up the original times. The poster saves the exact message in Actions for 90 days before sending. Each configured webhook gets the same copy. If the writer fails, up to 5 notes speak for themselves. Prices and progression come first, then actions to try, then numbers. Newer notes break ties.
+
+The original commit holds a success mark per note and channel. One mark proves the whole saved post arrived and lets the next run fill in missing marks. A refused post stays queued. If the job loses Discord's reply, it flags that channel and holds that post so a retry cannot send it twice. Check the channel against the saved post. Use its first note's id and commit, and the channel key from the failed job. Run just the matching command, then resume.
+
+```sh
+# Present in Discord
+gh api "repos/{owner}/{repo}/statuses/$sha" -f state=success -f context="news/$channel/$id" -f description="Posted to Discord"
+# Absent from Discord
+gh api "repos/{owner}/{repo}/statuses/$sha" -f state=success -f context="news/attempt/$channel/$id" -f description=missing
+```
+
+For a read-only replay use `gh workflow run news.yml -f replay=YYYY-MM-DD -f through=FULL_MAIN_SHA`. The artifact includes each post, its character count and its fallback. Times use the end of each promoted Release run as the closest historical record of when it went live. Add `-f evaluate=true` to judge the original changes on their original bases. Neither replay job has a webhook or permission to write receipts.
+
 ## Schema
 
 ```json

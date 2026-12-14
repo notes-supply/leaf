@@ -1,8 +1,19 @@
 name: News
 
 on:
+  workflow_run:
+    workflows: [Release]
+    types: [completed]
+    branches: [main]
+  # Recovery only. A successful Release starts the wait, a dispatch ends it.
+  schedule:
+    - cron: "11,41 * * * *"
   workflow_dispatch:
     inputs:
+      resume:
+        description: Check live, unposted notes on main
+        type: boolean
+        default: false
       replay:
         description: Replay this UTC day without writing marks or posting (YYYY-MM-DD)
         type: string
@@ -16,6 +27,87 @@ on:
 permissions: {}
 
 jobs:
+  post:
+    if: >-
+      github.ref == 'refs/heads/main' && (
+        (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success') ||
+        github.event_name == 'schedule' ||
+        (github.event_name == 'workflow_dispatch' && inputs.resume && inputs.replay == '')
+      )
+    # A pending job can be replaced. The running delivery always finishes.
+    concurrency:
+      group: news
+      cancel-in-progress: false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    permissions:
+      contents: read
+      actions: read
+      statuses: write
+      id-token: write
+    outputs:
+      wake: ${{ steps.plan.outputs.wake }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: jdx/mise-action@f5be966e4a917d54244728e6a5fdcd1d93a35e6c # v5.2.6
+        with:
+          version: "2026.10.17"
+          sha256: fe6dd17e68e09682b31d2e7bb7bb755d22636ac1af5d94621e300f2ca9e9fe8a
+          install_args: bun
+      - run: bun install --frozen-lockfile
+      - uses: ./.github/actions/news-sign-in
+      - name: Check the live revision and write any due posts
+        id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_RUN: ${{ github.event.workflow_run.id }}
+          RELEASE_SHA: ${{ github.event.workflow_run.head_sha }}
+          NEWS_WEBHOOK_ON: ${{ secrets.NEWS_WEBHOOK != '' }}
+          NEWS_WEBHOOK_2_ON: ${{ secrets.NEWS_WEBHOOK_2 != '' }}
+          NEWS_WEBHOOK_3_ON: ${{ secrets.NEWS_WEBHOOK_3 != '' }}
+        run: bun apps/town/review/news.ts prepare
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: steps.plan.outputs.ready == 'true'
+        id: archive
+        with:
+          name: news-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/news.json
+          retention-days: 90
+          if-no-files-found: error
+      - name: Deliver the saved posts
+        if: steps.plan.outputs.ready == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ARCHIVE: ${{ steps.archive.outputs.artifact-id }}
+          NEWS_WEBHOOK: ${{ secrets.NEWS_WEBHOOK }}
+          NEWS_WEBHOOK_2: ${{ secrets.NEWS_WEBHOOK_2 }}
+          NEWS_WEBHOOK_3: ${{ secrets.NEWS_WEBHOOK_3 }}
+        run: bun apps/town/review/news.ts send
+
+  wait:
+    if: always() && needs.post.outputs.wake != '' && github.ref == 'refs/heads/main'
+    needs: post
+    concurrency:
+      group: news-wait
+      cancel-in-progress: true
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      actions: write
+    steps:
+      - name: Wake at the earlier of 20 minutes quiet or 90 minutes since the first note
+        env:
+          WAKE: ${{ needs.post.outputs.wake }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          seconds=$(( (WAKE+999)/1000 - $(date +%s) ))
+          if (( seconds > 0 )); then sleep "$seconds"; fi
+          gh workflow run news.yml -R "$GITHUB_REPOSITORY" --ref main -f resume=true
+
   replay:
     if: github.event_name == 'workflow_dispatch' && inputs.replay != ''
     runs-on: ubuntu-24.04
