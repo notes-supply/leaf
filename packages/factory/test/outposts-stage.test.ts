@@ -28,18 +28,17 @@ function inCrates(y: F.Yard): { held: Record<string, number>; open: boolean } {
 }
 
 describe("the yard for trying outposts", () => {
-  it("is at tier 7 with Coins for outposts, carts and a plot, and may take the first outpost but not yet a second", () => {
+  it("is at tier 7 with Coins for outposts, carts and a plot, and may take a second outpost after the first", () => {
     const y = outpostsYard();
     expect([y.open.tier, Math.floor(y.till / F.MILLI) >= STAGED_COINS]).toEqual([7, true]);
     // The Coins counted are the purse's and the till's: this yard's are all in its till.
     const coins = Math.floor(y.till / F.MILLI);
     expect(F.outpostRefusal(y, coins)).toBeNull();
-    // Taking it pays the till into the purse and the price out of it: what is left pays a second
-    // outpost's 150,000 too, and tier 7's commission is what that waits for.
+    // Taking it pays the till into the purse and the price out of it: what is left pays for a second too.
     expect(F.takeOutpost(y, LAND, SITE, 0, F.outpostPrice(0)).ok).toBe(true);
     const left = coins - F.outpostPrice(0);
     expect(left).toBeGreaterThanOrEqual(F.outpostPrice(1));
-    expect(F.outpostRefusal(y, left)?.code).toBe("not_yet");
+    expect(F.outpostRefusal(y, left)).toBeNull();
   });
 
   it("digs a little star crystal of its own, short of what tier 7 wants", () => {

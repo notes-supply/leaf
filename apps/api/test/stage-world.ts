@@ -7,7 +7,7 @@
 import { readFileSync } from "node:fs";
 
 import { parsePlayerId, type PlayerId, playerId } from "@sequoia-leaf/core";
-import { encode } from "@sequoia-leaf/factory";
+import { encode, OUTPOST_FIRST } from "@sequoia-leaf/factory";
 import { crowdName } from "@sequoia-leaf/factory/test/crowd.ts";
 import { staged } from "@sequoia-leaf/factory/test/yards.ts";
 import { readWorld } from "@sequoia-leaf/world";
@@ -72,6 +72,11 @@ export const stageWorld = (who: { readonly id: PlayerId; readonly name: string }
           INSERT INTO works_land_refunds (player_id, coins, at) VALUES (${player}, ${op.refund}, ${now})
           ON CONFLICT (player_id) DO UPDATE SET coins = excluded.coins, told_at = NULL
         `;
+      if (typeof op.outpostRefund === "number")
+        yield* sql`
+          INSERT INTO works_outpost_refunds (player_id, coins, at) VALUES (${player}, ${op.outpostRefund}, ${now})
+          ON CONFLICT (player_id) DO UPDATE SET coins = excluded.coins, told_at = NULL
+        `;
       // Sold to a town's building, as a keep counts it (`world/orders.ts`).
       const built = op.built;
       if (isRecord(built) && typeof built.town === "number" && isRecord(built.sold)) {
@@ -94,7 +99,7 @@ export const stageWorld = (who: { readonly id: PlayerId; readonly name: string }
       // A gate taken as Leaf takes one (`world/outposts.ts`), at the price given, by the asker or another member (`by`).
       if (typeof op.outpost === "number") {
         const by = typeof op.by === "string" ? parsePlayerId(op.by) : undefined;
-        const price = typeof op.price === "number" ? op.price : 50_000;
+        const price = typeof op.price === "number" ? op.price : OUTPOST_FIRST;
         said = yield* outpost.take({ playerId: by ?? player, guest: false }, op.outpost, price, now);
         continue;
       }

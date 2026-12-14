@@ -335,14 +335,14 @@ describe("what an outpost shares, and what is its own (review of E1a)", () => {
 
 describe("taking an outpost", () => {
   it("is allowed once its tier's commission is done, costs its price, rising, and stands its house", () => {
-    // The first with tier 6's commission, when star crystal first runs short: not before, at tier 6 or below.
-    const tier6 = F.create({ seed: 3, tier: 6 });
-    expect(F.takeOutpost(tier6, LANDS[0] ?? F.LAND, ONE, 1e9, F.OUTPOST_FIRST)).toEqual({
+    // The first with tier 4's commission.
+    const tier4 = F.create({ seed: 3, tier: 4 });
+    expect(F.takeOutpost(tier4, LANDS[0] ?? F.LAND, ONE, 1e9, F.OUTPOST_FIRST)).toEqual({
       ok: false,
       code: "not_yet",
-      why: "Finish the tier 6 commission to take your first outpost",
+      why: "Finish the tier 4 commission to take your first outpost",
     });
-    const y = F.create({ seed: 3, tier: 7 });
+    const y = F.create({ seed: 3, tier: 5 });
     expect(F.takeOutpost(y, LANDS[0] ?? F.LAND, ONE, F.OUTPOST_FIRST - 1, F.OUTPOST_FIRST)).toEqual({
       ok: false,
       code: "not_enough_coins",
@@ -353,25 +353,39 @@ describe("taking an outpost", () => {
     expect(took.coins.map((c) => [c.amount, c.reason])).toEqual([[-F.OUTPOST_FIRST, "An outpost for the Works"]]);
     const [x, z] = took.outpost.land.depot;
     expect(took.outpost.kind[z * took.outpost.land.w + x]).toBe(F.HOUSE);
-    // Taken once: the same site again is refused; a second waits for tier 7's commission, at three times the price.
+    // Taken once: the same site again is refused; a second waits for tier 5's commission.
     expect(F.takeOutpost(y, LANDS[0] ?? F.LAND, ONE, 1e9, F.OUTPOST_FIRST)).toMatchObject({
       ok: false,
       why: "You have that outpost already",
     });
-    expect(F.outpostRefusal(y, 1e9)?.why).toBe("Finish the tier 7 commission to take your next outpost");
-    const later = F.create({ seed: 3, tier: 8 });
-    expect(F.outpostPrice(1)).toBe(3 * F.OUTPOST_FIRST);
+    expect(F.outpostRefusal(y, 1e9)?.why).toBe("Finish the tier 5 commission to take your next outpost");
+    const later = F.create({ seed: 3, tier: 6 });
+    expect(F.outpostPrice(1)).toBe(50_000);
     expect(F.outpostRefusal(later, F.outpostPrice(0) - 1)).toEqual({
       code: "not_enough_coins",
       why: "Not enough Coins: 1 short",
     });
     // A shortfall as every price is written: whole Coins, thousands set apart.
-    expect(F.outpostRefusal(later, 0)?.why).toBe("Not enough Coins: 50,000 short");
+    expect(F.outpostRefusal(later, 0)?.why).toBe("Not enough Coins: 15,000 short");
+  });
+
+  it("opens another gate after each of commissions 4, 5 and 6, then takes Coins alone", () => {
+    for (const tier of [4, 5, 6, 7]) {
+      const y = F.create({ seed: 3, tier });
+      for (let n = 0; n < 4; n++) {
+        const take = F.takeOutpost(y, LANDS[0] ?? F.LAND, ONE + n, 1e9, F.outpostPrice(n));
+        if (tier <= Math.min(4 + n, 6)) {
+          expect(take).toMatchObject({ ok: false, code: "not_yet" });
+          break;
+        }
+        expect(take.ok).toBe(true);
+      }
+    }
   });
 
   it("charges half again after the third, rounding each price in Coins and stopping the rise at the tenth", () => {
     expect(Array.from({ length: 11 }, (_, n) => F.outpostPrice(n))).toEqual([
-      50_000, 150_000, 450_000, 675_000, 1_012_500, 1_518_750, 2_278_125, 3_417_188, 5_125_782, 7_688_673, 7_688_673,
+      15_000, 50_000, 150_000, 225_000, 337_500, 506_250, 759_375, 1_139_063, 1_708_595, 2_562_893, 2_562_893,
     ]);
   });
 
@@ -398,7 +412,7 @@ describe("taking an outpost", () => {
     if (!back) throw Error("The estate did not read back");
     expect(back.outposts.map((o) => o.site)).toEqual(sites.slice(1));
     expect(F.wayBetween(back, site - 1, site)).toBe(123);
-    expect(F.outpostRefusal(back, 7_688_673)).toBeNull();
+    expect(F.outpostRefusal(back, 2_562_893)).toBeNull();
     run(back, 60);
     expect(inCrate(back, site, 27, 12, "ore")).toBeGreaterThan(0);
   });
@@ -407,10 +421,10 @@ describe("taking an outpost", () => {
     const y = F.create({ seed: 3, tier: 7 });
     const till = y.till;
     // A price shown before the last outpost was taken, or by another tab: the rules say what it is now.
-    expect(F.takeOutpost(y, LANDS[0] ?? F.LAND, ONE, 1e9, 3 * F.OUTPOST_FIRST)).toEqual({
+    expect(F.takeOutpost(y, LANDS[0] ?? F.LAND, ONE, 1e9, 50_000)).toEqual({
       ok: false,
       code: "price_moved",
-      why: "The price is now 50,000 Coins",
+      why: "The price is now 15,000 Coins",
     });
     expect([y.outposts.length, y.till]).toEqual([0, till]);
     expect(F.outpostRefusal(y, 1e9, F.OUTPOST_FIRST)).toBeNull();
