@@ -274,7 +274,7 @@ function ask(tx: number, ty: number, pageX: number, pageY: number): void {
     closeCard();
     return;
   }
-  openCard(t.x, t.y);
+  openCard(t.x, t.y, false, { x: pageX, y: pageY });
 }
 
 /** A finger's tap with a tool in hand: aim first, build on the second tap of the same tile. Paint goes on at the first. */
@@ -425,7 +425,7 @@ function fingerDown(d: Down, t: { x: number; y: number }, when: number): void {
   d.hold.after(LONG_PRESS, () => {
     if (d.moved || downs.get(d.id) !== d || isBare() || beyondYard() || mapShown()) return;
     d.moved = true;
-    openCard(...onYard({ clientX: d.x, clientY: d.y }, t), true);
+    openCard(...onYard({ clientX: d.x, clientY: d.y }, t), true, d);
   });
 }
 

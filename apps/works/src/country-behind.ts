@@ -7,6 +7,7 @@
  */
 import type { Land, Yard } from "@sequoia-leaf/factory";
 import type { Painter } from "@sequoia-leaf/kit/painter.ts";
+import { loadPart } from "@sequoia-leaf/kit/part.ts";
 import type { Scope } from "@sequoia-leaf/kit/scope.ts";
 import type { Pt } from "@sequoia-leaf/kit/util.ts";
 import { type Site, SIZE, type Town, type World } from "@sequoia-leaf/world";
@@ -181,14 +182,18 @@ export function askCountry(
   held: Scope,
   opened: (world: World) => unknown,
   failed: (e: unknown) => void,
+  waiting: () => boolean,
 ): void {
   warmTerrain(p);
-  shown.asked = (): void => void openCountry(p, held).then(opened, failed);
+  shown.asked = (): void =>
+    void openCountry(p, held, waiting).then((world) => (world ? opened(world) : failed(null)), failed);
 }
 
 /** The world fetched and laid on the painter's card (again whenever the card is restored), the yard placed on its site. */
-async function openCountry(p: Painter, held: Scope): Promise<Grown> {
-  const country = await (await import("./country-data.ts")).countryData();
+async function openCountry(p: Painter, held: Scope, waiting: () => boolean): Promise<Grown | null> {
+  const part = await loadPart(import("./country-data.ts"), "the map", waiting);
+  if (!part) return null;
+  const country = await part.countryData();
   const { world } = country;
   const pictures = p.webgl ? await prepareTowns(world, held) : undefined;
   prepareTraps(p);

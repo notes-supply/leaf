@@ -5,6 +5,7 @@
 # town's draw (packages/figures), and the country's land and plan (packages/land,
 # packages/country), which the Works' page opens, and the world's map (packages/world). Each build is plain files, so only
 # /app/public goes on to the image, with the pages' guard (packages/kit/tools/build-pages.ts).
+ARG LEAF_PREVIOUS=pages
 FROM docker.io/oven/bun:1.4.5-slim AS pages
 
 WORKDIR /app
@@ -50,6 +51,13 @@ RUN bun build apps/town/src/video/main.ts --target bun --outdir /app/render --ex
       --external '@skia-canvas/linux-arm64-*' --external '@skia-canvas/linux-x64-musl' \
   && cp -r packages/kit/src/fonts /app/render/fonts \
   && find /app/render -exec touch -d @0 {} +
+
+# A standalone build compares its pages to themselves. A release mounts
+# only the last promoted public files and never runs the previous image.
+FROM ${LEAF_PREVIOUS} AS previous
+FROM pages AS site
+RUN --mount=from=previous,source=/app/public,target=/previous \
+    bun packages/kit/tools/keep-pages.ts /previous /app/public
 
 # ffmpeg for the clips of pulls' videos (apps/town/src/video/render.ts), built with only what they use: raw pictures
 # and sound in, scaled, H.264 (Debian's libx264) and AAC out, in MP4. Debian's own ffmpeg added 483 MB to the image.
@@ -117,7 +125,7 @@ COPY packages/country packages/country
 RUN mkdir /data && chown bun:bun /data
 COPY --from=pages /app/render /app/render
 # Keep the pages in the final filesystem layer so a release can compare every server layer.
-COPY --from=pages /app/public /app/public
+COPY --from=site /app/public /app/public
 ENV DATABASE_PATH=/data/leaf.db PORT=3000 NODE_ENV=production PUBLIC_DIR=/app/public \
   LEAF_VIDEO_RENDERER=/app/render/main.js LEAF_VIDEO_FONTS=/app/render/fonts
 USER bun

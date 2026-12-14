@@ -133,6 +133,9 @@ export async function buyPlot(j: Journey): Promise<void> {
   await j.input("tap", at.x, at.y);
   const buy = '[...document.querySelectorAll(".k-info button")].find(b=>b.innerText.startsWith("Buy for"))';
   await thumbButton(j, "Buy", buy);
+  const clear = `!document.elementFromPoint(${at.x},${at.y})?.closest(".k-info")`;
+  if (!(await j.read(clear))) j.fail("The plot card covered its sign press");
+  await j.picture("phone-plot");
   const price = await j.point(centre(buy));
   // Two taps in the same place span the quarter-second card refresh.
   await j.input("tap", price.x, price.y, 180);
@@ -144,6 +147,7 @@ export async function buyPlot(j: Journey): Promise<void> {
   );
   await j.point(centre(confirm));
   await j.until("the purchase button lights up", `${confirm}?.getAttribute("aria-disabled") === null`);
+  if (!(await j.read(clear))) j.fail("The price covered the opening tap");
   await j.picture("phone-price");
   await j.input("tap", price.x, price.y, 180);
   await j.until("the yard grew", `JSON.stringify(win.worksYardBox()) !== ${JSON.stringify(before)}`);

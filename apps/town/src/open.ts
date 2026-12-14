@@ -1,6 +1,7 @@
 import { askToLink } from "@sequoia-leaf/kit/account.ts";
 import { openLeaf } from "@sequoia-leaf/kit/call.ts";
 import { serverCard, shutCard } from "@sequoia-leaf/kit/live.ts";
+import { loadPart } from "@sequoia-leaf/kit/part.ts";
 import { failedToOpen } from "@sequoia-leaf/kit/report.ts";
 
 import { openCallLine } from "./callline.ts";
@@ -30,7 +31,7 @@ async function open(): Promise<void> {
     shutCard("closed");
     return;
   }
-  await import("./main.ts");
+  if (!(await loadPart(import("./main.ts"), "Town"))) return;
   openCallLine();
 }
 
