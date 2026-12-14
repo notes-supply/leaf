@@ -14,7 +14,7 @@
  * on it); nothing here reaches `review/`.
  */
 
-import { ALL_ITEMS, ITEM_INFO, power } from "@sequoia-leaf/factory";
+import { ALL_ITEMS, deckAt, ITEM_INFO, power } from "@sequoia-leaf/factory";
 import { callLine, openLeaf } from "@sequoia-leaf/kit/call.ts";
 import { el, unit } from "@sequoia-leaf/kit/dom.ts";
 import { discardFrameWindow, onFrameShortfall } from "@sequoia-leaf/kit/frame-report.ts";
@@ -32,6 +32,7 @@ import { must } from "@sequoia-leaf/kit/util.ts";
 import { stepFlights, stepWalkers } from "./actors.ts";
 import { noteArrivals } from "./arrivals.ts";
 import { TILE } from "./art/belts.ts";
+import { deckBounds } from "./art/deck.ts";
 import { type Art, openArt } from "./art/index.ts";
 import { isBare } from "./bare.ts";
 import {
@@ -543,7 +544,11 @@ async function openDrawing(params: URLSearchParams, held: Scope) {
   // whole world round it. Known once the painter is: only one on the graphics card draws the country.
   const country = { on: false };
   // With the country, one view from your yard out to the whole of it; without, the yard's ground alone, as ever.
-  const camera = (c: HTMLCanvasElement): void => setCamera(c, country.on ? worldBox : art.ground.bounds, country.on);
+  const camera = (c: HTMLCanvasElement): void => {
+    const deck = deckAt(S.site);
+    if (deck) return setCamera(c, deckBounds(deck));
+    setCamera(c, country.on ? worldBox : art.ground.bounds, country.on);
+  };
   if (!openPicture(scope(), options, camera, cannotDraw, wipe) || !stage.on) return null;
   country.on = countryFor({ open: worldOpen(), drawable: stage.on.p.webgl, choosing: firstHome.on || homeless.on });
   if (country.on) {
@@ -551,6 +556,8 @@ async function openDrawing(params: URLSearchParams, held: Scope) {
     paintInDaylight();
     camera(picture.canvas);
   }
+  // A deck is a small, self-contained yard. Keep the country's camera on the ground.
+  if (S.home.projects) activeYard.use(() => camera(picture.canvas));
   // The yard's floor sent to the card at once, where it compiles beside the opening (`floorOn`).
   floorOn(stage.on.p);
   // A hidden page looks at nothing: the floor's link is not timed across it (`LinkTime`).

@@ -65,6 +65,8 @@ export const takeable = (): Goal[] => nodesOpen().filter((g) => g !== S.world.ha
 export function lockOf(g: Goal): string | null {
   const w = S.world;
   if (w.open.done[g] === 1 || ready(w.open, g)) return null;
+  const stage = w.open.gates?.get(GOALS[g]?.id ?? "");
+  if (stage) return `Build the ${stage}`;
   const left = needsOf(g).filter((n) => n.stands !== "done" && n.stands !== "known");
   if (left.length === 0) return "Not open yet";
   const nodes = left.filter((n) => isNode(n.goal)).length;

@@ -1,0 +1,80 @@
+/* The flight plan beside the work in progress. On the phone the current load comes first after the drawing. */
+.orbit-book {
+  display: grid;
+  flex: none;
+  gap: var(--k-gutter);
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+}
+.orbit-scene {
+  position: relative;
+  background: var(--k-ink);
+  border: var(--u) solid var(--k-edge);
+}
+.orbit-scene canvas {
+  display: block;
+  width: 100%;
+  height: auto;
+  image-rendering: pixelated;
+}
+.orbit-preview {
+  position: absolute;
+  top: var(--k-row-gap);
+  left: var(--k-inline-gap);
+  font: var(--f-small);
+  color: var(--k-dim);
+}
+.k-btn.orbit-link,
+.orbit-pair {
+  display: flex;
+  gap: var(--k-inline-gap);
+  align-items: center;
+  justify-content: space-between;
+}
+.k-btn.orbit-link {
+  text-align: left;
+  white-space: normal;
+  flex: none;
+}
+.orbit-sub,
+.orbit-funds {
+  font: var(--f-small);
+}
+.orbit-stage {
+  padding-block: var(--k-row-gap);
+  border-top: var(--u) solid var(--k-edge);
+}
+.orbit-part {
+  display: grid;
+  align-items: center;
+  grid-template-columns: calc(var(--u) * 16) minmax(0, 1fr) auto;
+  gap: var(--k-inline-gap);
+  min-height: calc(var(--u) * 17);
+}
+.orbit-part canvas {
+  justify-self: center;
+}
+.orbit-confirm {
+  display: grid;
+  align-items: center;
+  min-height: calc(var(--u) * 24);
+  text-align: center;
+}
+@media (min-width: 860px) and (height > 500px) {
+  #panel.full[data-panel="orbit"] {
+    --panel-width: min(calc(var(--u) * 388), calc(100vw - var(--edge) * 2));
+    left: var(--edge);
+    margin-inline: auto;
+    max-height: calc(100dvh - var(--toph, 72px) - var(--bottom) - var(--u) * 4);
+    z-index: 12;
+  }
+  .orbit-book {
+    grid-template-columns: minmax(0, 1.08fr) minmax(0, 1fr);
+    grid-template-rows: auto 1fr;
+    column-gap: var(--k-group-gap);
+  }
+  .orbit-plan {
+    grid-column: 2;
+    grid-row: 1 / 3;
+  }
+}

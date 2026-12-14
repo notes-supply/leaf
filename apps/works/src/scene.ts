@@ -18,6 +18,7 @@ import {
   ACROSS,
   BACK,
   condition,
+  deckAt,
   type Dir,
   DRAW,
   DX,
@@ -45,10 +46,11 @@ import {
 import { lessMotion } from "@sequoia-leaf/kit/dom.ts";
 import { aheadUntil } from "@sequoia-leaf/kit/pace.ts";
 import type { Layer, Painter } from "@sequoia-leaf/kit/painter.ts";
-import { CORAL, CREAM, GOLD, SKY } from "@sequoia-leaf/kit/palette.ts";
+import { CORAL, CREAM, GOLD, INK, SKY } from "@sequoia-leaf/kit/palette.ts";
 import { clamp, type Pt } from "@sequoia-leaf/kit/util.ts";
 
 import { ALONG, beltTile, gradedTop, hoodOf, marchAt, PAINTS, ride, TILE, woodOf } from "./art/belts.ts";
+import { deckBounds, deckFloor } from "./art/deck.ts";
 import { BEYOND, glintsIn, type Ground } from "./art/ground.ts";
 import { drawHops, hop, SILL } from "./art/hops.ts";
 import type { Art } from "./art/index.ts";
@@ -620,13 +622,14 @@ export function drawYard(art: Art, now: Moment): boolean {
   const view = { x: cx, y: cy, w: W, h: H };
   const t = performance.now();
   if (drawnOn.asked < 0) drawnOn.asked = t;
-  const waits = near && !drawnOn.once && t - drawnOn.asked < FIRST_WAIT_MS;
+  const deck = deckAt(w.site);
+  const waits = !deck && near && !drawnOn.once && t - drawnOn.asked < FIRST_WAIT_MS;
   if (waits && !madeFor(ground, g).ahead(view, hands, aheadUntil(t))) {
     lap("ahead");
     return false;
   }
   // Past the ground the picture is its colour; a plan is laid on nothing, and the page shows round it.
-  const clear = near ? BEYOND : null;
+  const clear = deck ? INK : near ? BEYOND : null;
   if (!g.begin(clear, near ? plainFloor(g) : PLAIN_PLAN && S.view.z * TILE < YARD_ART_FROM)) return true;
   drawnOn.once = true;
   on.check(clear);
@@ -774,6 +777,12 @@ function floorLayer(
   const { g, W, H, cx, cy, tx0, ty0, tx1, ty1, view } = f;
   const { land } = f.w;
   drawCountry(g, view);
+  const deck = deckAt(f.w.site);
+  if (deck) {
+    const { x, y } = deckBounds(deck);
+    g.pic(deckFloor(deck), x - cx, y - cy);
+    return;
+  }
   f.floor.lay(view, hands);
   // The neighbours' yards on their sites, made once into kept pictures (`kept-yards.ts`): those alive, their floors
   // alone, what stands and moves on them drawn over them live, as yours is (`stillFrames`); the rest all of them.
@@ -946,6 +955,7 @@ function listYard(f: Frame, trunks: () => void): void {
     const sign = !era.house && (w === S.home ? homeSign() : stillNow.of?.d.sign);
     if (sign) put(enamelSign(sign), dl + 14, dt + 16, dz + 0.2);
   }
+  if (deckAt(w.site)) return;
   trunks();
   // A neighbour's still is drawn only on its site.
   const fences = stillNow.of === null && !yardOnCountry(S.world.land) ? L.fences.length : 0;

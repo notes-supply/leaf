@@ -31,22 +31,38 @@ export const house: KindPage = {
   picture: () => houseSprite().c,
   standing: {
     // What it still asks for and what is on the road first, then the way: a long card scrolls, and these are why it is opened.
-    sections: (p) => [
-      ...goodsSection("Still asks for", p.house?.asks ?? null),
-      ...goodsSection("On the road", p.house?.road ?? null),
-      WAY_SECTION,
-    ],
-    blocks: () => [{ body: KIND_INFO[HOUSE]?.what ?? "" }, { body: GIVING_UP }],
-    actions: (_art, _p, hands) => [{ label: "Show me how", look: "wood sm wide", on: () => hands.how() }],
-    more: (_art, _p, hands) => [
-      {
-        label: "Give up this outpost",
-        look: "coral sm",
-        hint: "Give up",
-        about: GIVING_UP,
-        ask: { again: "No refund: press again", price: 0 },
-        on: () => hands.giveUp(),
-      },
-    ],
+    sections: (p) =>
+      p.house?.deck
+        ? []
+        : [
+            ...goodsSection("Still asks for", p.house?.asks ?? null),
+            ...goodsSection("On the road", p.house?.road ?? null),
+            WAY_SECTION,
+          ],
+    blocks: (p) =>
+      p.house?.deck
+        ? [
+            {
+              body: "The airlock powers the deck. To send goods home, join a loading dock here to a cart dock at home.",
+            },
+          ]
+        : [{ body: KIND_INFO[HOUSE]?.what ?? "" }, { body: GIVING_UP }],
+    actions: (_art, p, hands) =>
+      p.house?.deck
+        ? [{ label: p.house.deck, look: "blue sm", on: () => hands.panel("orbit") }]
+        : [{ label: "Show me how", look: "wood sm wide", on: () => hands.how() }],
+    more: (_art, p, hands) =>
+      p.house?.deck
+        ? []
+        : [
+            {
+              label: "Give up this outpost",
+              look: "coral sm",
+              hint: "Give up",
+              about: GIVING_UP,
+              ask: { again: "No refund: press again", price: 0 },
+              on: () => hands.giveUp(),
+            },
+          ],
   },
 };
