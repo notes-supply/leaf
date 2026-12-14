@@ -392,6 +392,30 @@ describe("sending commands", () => {
     expect(play.state).toEqual({ n: 3 });
   });
 
+  test("a welcome wakes a lost reply once, keeping the original id and command order", async () => {
+    const { routes, leaf } = counterLeaf();
+    world = standin({
+      ...routes,
+      "POST /v1/game/play/raid": (sent) => {
+        const answer = routes["POST /v1/game/play/raid"](sent);
+        return leaf.batches.length === 1 ? "offline" : answer;
+      },
+    });
+    const play = await openPlay<Count, Add, string>("raid", COUNTER, {
+      player: "p",
+      retry: { first: 60000, most: 60000, jitter: 0 },
+    });
+    if ("trouble" in play) throw Error(play.trouble);
+    const first = play.send({ do: "add", by: 3 });
+    await Bun.sleep(5);
+    const second = play.send({ do: "add", by: 1 });
+    play.retry();
+    play.retry();
+    expect(await Promise.all([first, second])).toEqual([{ notes: ["added 3"] }, { notes: ["added 1"] }]);
+    expect(leaf.batches[0]).toEqual(leaf.batches[1]);
+    expect([leaf.n, leaf.batches.length, play.waiting()]).toEqual([4, 3, false]);
+  });
+
   test("a refused command is answered with its code, and Leaf's state shows the page where it guessed wrong", async () => {
     const { routes } = counterLeaf(1);
     const play = await opened(routes);

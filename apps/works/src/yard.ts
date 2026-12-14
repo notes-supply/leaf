@@ -14,8 +14,10 @@
  *   alike, the page only puts on its board the orders Leaf has hung that are new to it (`hung`:
  *   only Leaf can draw them, holding the seed), which count a few seconds after they are hung
  *   (`ORDER_WAITS`), so the copy has them in time.
+ *   A room reconnect or an accepted command that reached Leaf late calls for a fresh read in
+ *   the background. Until it arrives the member can keep working, as with any pending command.
  * - Giving way, now and then, when the copy must take Leaf's yard: checks that differ, a command
- *   Leaf turned down or did at another tick, an order heard of after it began to count, a tab away
+ *   Leaf turned down or did earlier, an order heard of after it began to count, a tab away
  *   over a minute, a yard staged from outside, another page of the owner's acting. The yard takes no
  *   input (`gate`; `doNow` refuses too, for scripts) and the copy stands still; what was already
  *   handed to the kit goes to Leaf and is answered; then Leaf's yard is read, as when the page opens,
@@ -255,12 +257,17 @@ let collectedAt = 0;
 const refusalHearers: ((why: string) => void)[] = [];
 /** Puts away whatever the member has under way, as the yard stops taking input (`gate`). */
 let putAway = (): void => undefined;
-const rejoining: { askAt: number; landing?: Promise<void> } = { askAt: Infinity };
+const rejoining: { askAt: number; late: boolean; warned: boolean; landing?: Promise<void> } = {
+  askAt: Infinity,
+  late: false,
+  warned: false,
+};
 
-/** A welcome alone says nothing changed. Keep the owner's tool while checking the yard.
+/** A welcome alone says nothing changed. Keep the owner playing while checking the yard.
  * A command can overtake this read, so try again until a full answer arrives. */
 export function watchingYard(): void {
-  if (link.is === "inStep" && !follow && S.hand.is !== "idle") rejoining.askAt = -Infinity;
+  leafOf(link)?.retry();
+  if (link.is === "inStep" && !follow) rejoining.askAt = -Infinity;
   else giveWay();
 }
 /** After opening, compare incoming land to the active yard before replacing the rules' copy. */
@@ -299,6 +306,18 @@ export const coins = (): number => balance().coins + (S.visiting ? 0 : Math.floo
 /** Leaf's tick now, as the page reckons it. */
 const tickAt = (now: number): number => Math.max(shown, base.clock + Math.floor((now - base.at) / TICK_MS));
 
+/** Leaf stamps the answer before the work of opening a cold yard. While rejoining, keep
+ * running from its previous clock if the new reading is still within Leaf's allowed lead.
+ * Resetting to an older sample would freeze the belts for the length of the request. */
+function hearClock(clock: number): void {
+  const at = performance.now();
+  if (rejoining.askAt !== Infinity && !follow && link.is === "inStep") {
+    const ahead = tickAt(at) - clock;
+    if (ahead >= 0 && ahead <= LEAD) return;
+  }
+  base = { clock, at };
+}
+
 /** How the member had the screen, as kept on this device: read as the page opens, with a yard or none (`wander.ts`), so what is kept as it goes is theirs. */
 export function readScreen(): void {
   Object.assign(screen, parseScreen(keptText(SCREEN)));
@@ -318,7 +337,7 @@ export function readScreen(): void {
 export async function openYard(
   player: string,
   trouble: (why: Trouble) => void,
-  opts: { readonly room: boolean } = { room: true },
+  opts: { readonly room: boolean; readonly unconfirmed?: (reload: () => void) => void } = { room: true },
 ): Promise<Trouble | null> {
   readScreen();
   opener.player = player;
@@ -328,6 +347,13 @@ export async function openYard(
     {
       player,
       ...(S.visiting ? { of: S.visiting.id } : {}),
+      updateWithPending: (reload) => {
+        // A lost reply can also mean the old writer already committed the command.
+        // Never translate or resubmit it under the new rules.
+        if (!opts.unconfirmed || !pendingEdit()) return reload();
+        go({ do: "end", why: "closed" });
+        opts.unconfirmed(reload);
+      },
       // While Leaf brings the yard up to date, the plaque says how far along it is (`catching.ts`).
       catching: (said) => showCatching(said, S.visiting ? "theirs" : "yours"),
     },
@@ -471,13 +497,14 @@ function take(): boolean {
   }
   // A visit's copy that has begun a batch Leaf kept after this read is further on than it: it stays.
   const rev = leaf.rev;
-  rejoining.askAt = Infinity;
   if (follow && link.is === "inStep" && rev < follow.upTo) return true;
   const hold = held();
   // Leaf's clock further behind what was shown than Leaf does a command ahead of it is a yard put in
   // place of another (by hand), or a copy run ahead of Leaf's: it is taken as it stands.
   if (shown - (view.clock - hold) > LEAD) shown = 0;
-  base = { clock: view.clock - hold, at: performance.now() };
+  hearClock(view.clock - hold);
+  rejoining.askAt = Infinity;
+  rejoining.late = false;
   // What has been shown was shown with its news: it is not told again.
   stepTo(yard, shown);
   drain(yard);
@@ -510,12 +537,21 @@ export function giveWay(differs?: number): void {
   rejoining.askAt = Infinity;
   const began = link.is === "inStep";
   go({ do: "giveWay", now: performance.now(), ...(differs === undefined ? {} : { differs }) });
-  if (began) putAway();
+  if (began) {
+    rejoining.warned = false;
+    putAway();
+  }
 }
 
-/** Stops a press or a key at the window, while Leaf's yard is being taken. */
+/** A genuine correction can still close the gate. Say so on the first press, even if
+ * the correction finishes before the delayed line over the dock would appear. */
 const stop = (e: Event): void => {
-  if (link.is === "givingWay") e.stopImmediatePropagation();
+  if (link.is !== "givingWay") return;
+  e.stopImmediatePropagation();
+  if (!rejoining.warned && (e.type === "pointerdown" || e.type === "keydown" || e.type === "click")) {
+    rejoining.warned = true;
+    for (const fn of refusalHearers) fn("The yard was catching up. Please try that again.");
+  }
 };
 
 /**
@@ -530,9 +566,15 @@ export function gate(away: () => void): void {
     window.addEventListener(type, stop, true);
 }
 
-/** While Leaf's yard is being taken: once nothing the page handed the kit is on its way, it is asked for, and again every couple of seconds. */
+/** Ask when the command line drains, then every couple of seconds until a full read lands.
+ * A press during an in-step read overtakes it: the kit discards that stale reply. */
 function ask(now: number): void {
   const l = link;
+  if (l.is === "inStep" && now >= rejoining.askAt && !l.leaf.waiting()) {
+    rejoining.askAt = now + ASK_EVERY;
+    void l.leaf.refresh();
+    return;
+  }
   if (l.is !== "givingWay" || !askDue(l, now, l.leaf.waiting())) return;
   go({ do: "ask", now });
   void l.leaf.refresh(l.differs);
@@ -586,7 +628,6 @@ function heard({ done, short }: Answered<Sending, News, Heard>): void {
   if (l.is !== "inStep" && l.is !== "givingWay") return;
   const mine = l.sent.filter((sent) => done.some((d) => d.command === sent.command));
   go({ do: "answered", commands: mine.map((sent) => sent.command) });
-  if (short) base = { clock: short.clock, at: performance.now() };
   namesHeard(done);
   const refused = done.some(({ answer }) => "refused" in answer);
   for (const said of refusalsSaid(done)) for (const fn of refusalHearers) fn(said);
@@ -595,12 +636,18 @@ function heard({ done, short }: Answered<Sending, News, Heard>): void {
   const last = mine.at(-1);
   if (l.is === "inStep" && last) {
     // Leaf did just what the copy did, at the same tick: the checks are of the same moment.
-    if (!short || refused || short.tick !== last.tick) giveWay();
-    else if (short.check !== last.check) {
+    if (!short || refused || short.tick < last.tick) giveWay();
+    else if (short.tick > last.tick || rejoining.late) {
+      // Leaf accepted it later than we showed it. Until we take the fresh yard, subsequent
+      // checks also include that timing difference. Read as soon as the command line drains.
+      rejoining.late = true;
+      rejoining.askAt = -Infinity;
+    } else if (short.check !== last.check) {
       if (alone) found++;
       giveWay(alone ? short.tick : undefined);
     } else hang(short.hung, short.landing);
   }
+  if (short) hearClock(short.clock);
   ask(performance.now());
 }
 
@@ -687,14 +734,8 @@ export function runYard(now: number): News[] {
   // is asked for, not collected, so that what Leaf says of the time away is still there to show.
   if (tick - w.tick > BEHIND_MOST) giveWay();
   // While Leaf's yard is being taken, the copy stands still and tells nothing.
-  if (link.is === "givingWay") {
-    ask(now);
-    return [];
-  }
-  if (now >= rejoining.askAt && !leaf.waiting()) {
-    rejoining.askAt = now + ASK_EVERY;
-    void leaf.refresh();
-  }
+  ask(now);
+  if (link.is === "givingWay") return [];
   // A visit does what Leaf told it was done, each at its tick, on the way. Far behind (back from
   // another tab), the copy runs on a slice of each frame, its news told as it goes.
   const caught = forward(w, tick, performance.now() + RUN_MS);
@@ -739,6 +780,13 @@ export const leadAt = (now: number): number =>
 
 /** Whether anything sent to Leaf has not been answered yet. */
 export const waitingForLeaf = (): boolean => leafOf(link)?.waiting() ?? false;
+
+/** The last unanswered edit. Automatic collections need no warning on the way out. */
+export function pendingEdit(): string | undefined {
+  if (link.is !== "inStep" && link.is !== "givingWay") return;
+  const id = link.sent.findLast((s) => s.command.do !== "collect")?.command.id;
+  return typeof id === "string" ? id : undefined;
+}
 
 /** Resolves once nothing the page handed the kit is on its way. */
 export async function drained(): Promise<void> {
@@ -810,6 +858,7 @@ export function letGo(): void {
   found = reads = shown = seen = 0;
   forHome.held = false;
   rejoining.askAt = Infinity;
+  rejoining.late = false;
   putAway = (): void => undefined;
   activeYard.enter(null);
   drawn.open = false;

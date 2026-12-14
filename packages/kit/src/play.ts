@@ -38,6 +38,8 @@ export interface Play<View, Command extends object, Note, Short = never> {
   send(command: Command, predict?: (copy: View) => View, coins?: number, id?: string): Promise<Answer<Note>>;
   id(): string;
   waiting(): boolean;
+  /** A fresh live connection can wake a failed batch. Never repeat an in-flight request. */
+  retry(): void;
   owns(id: string): boolean;
   onState(fn: (state: View, differs: boolean) => void): () => void;
   onAnswer(fn: (answered: Answered<Command, Note, Short>) => void): () => void;
@@ -237,6 +239,8 @@ interface Opening extends Catching {
   readonly player: string;
   readonly of?: string;
   readonly away?: () => boolean;
+  /** Give a game the chance to explain an unanswered press before loading different rules. */
+  readonly updateWithPending?: (reload: () => void) => void;
   readonly retry?: Backoff;
   readonly notYet?: NotYet;
 }
@@ -355,10 +359,11 @@ export async function openPlay<View, Command extends object, Note, Short = never
     if (next === was) return;
     line = next;
     if (next.at === "stopped") return stopped(was, next.why);
+    if (was.at === "waiting" && next.at === "sending" && timer !== null) clearTimeout(timer);
     heard?.();
     if (next.at === "sending" && (was.at !== "sending" || was.batch !== next.batch)) {
       if (line.at === "sending" && line.batch === next.batch) void post(next.batch);
-    } else if (next.at === "waiting" && line === next) {
+    } else if (next.at === "waiting" && was.at !== "waiting" && line === next) {
       timer = setTimeout(() => move({ do: "again" }), backoff(retry, next.tries - 1));
     }
   }
@@ -374,7 +379,11 @@ export async function openPlay<View, Command extends object, Note, Short = never
     for (const p of left) p.answer({ refused: why });
     if (why === "not_you") outside.reload();
     else if (why === "outdated") {
-      if (!loadFor(game, newer)) for (const fn of troubled) fn("closed");
+      const reload = () => {
+        if (!loadFor(game, newer)) for (const fn of troubled) fn("closed");
+      };
+      if (left.length && options.updateWithPending) options.updateWithPending(reload);
+      else reload();
     } else if (why !== "put_away") for (const fn of troubled) fn(why);
   }
 
@@ -487,6 +496,7 @@ export async function openPlay<View, Command extends object, Note, Short = never
       });
     },
     waiting: () => line.at === "sending" || line.at === "waiting",
+    retry: () => move({ do: "again" }),
     owns: names.owns,
     onState(fn) {
       hearers.add(fn);

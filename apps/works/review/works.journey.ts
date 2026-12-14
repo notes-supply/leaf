@@ -1,5 +1,7 @@
 /** ./leaf journeys. Stage once before opening Town. From here on only the browser delivers input. */
 /* oxlint-disable no-await-in-loop -- a visit is ordered */
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import * as F from "@sequoia-leaf/factory";
@@ -11,7 +13,8 @@ import { button, centre, type Journey } from "../../../packages/kit/tools/journe
 import { POST_NAME } from "../src/country/passengers.ts";
 import { itemRef } from "../src/ui/refs.ts";
 import { buildAndClock, buyPlot } from "./phone-work.ts";
-import { placeHome, serve, stage } from "./stage.ts";
+import { crossRelease, recording } from "./rollout.ts";
+import { freePort, placeHome, serve, stage } from "./stage.ts";
 
 const frame = 'document.querySelector("iframe.door-frame")';
 const phoneVisit = process.env.LEAF_JOURNEY_PART === "phone";
@@ -1541,6 +1544,21 @@ const visits = {
 export async function visit(j: Journey): Promise<void> {
   const part = process.env.LEAF_JOURNEY_PART;
   await j.rows([["Enter the Works through Town", () => enter(j)]]);
+  if (process.env.LEAF_JOURNEY_ROLL) {
+    await j.rows([
+      [
+        "Stay in a running yard while Leaf is replaced",
+        async () => {
+          const expected = await crossRelease(j);
+          await leave(j);
+          await door(j);
+          await j.until("both belts after a fresh open", `win.worksPieces("Belt").length === ${expected}`);
+        },
+      ],
+      ["Back in Town and walking", () => leave(j)],
+    ]);
+    return;
+  }
   const live = process.env.LEAF_JOURNEY_LIVE;
   if (live) return steer(j, live);
   if (phone && !part && !process.env.LEAF_JOURNEY_HOME) {
@@ -1578,7 +1596,20 @@ if (import.meta.main) {
   const world = readWorld(await Bun.file(join(repo, "packages/world/data/world.json")).text());
   const tour = part === "tour";
   const neighbours = tour || (!part && !phone && !process.env.LEAF_JOURNEY_HOME);
-  const { base, stop } = await serve(repo, site, "/play/town/", neighbours ? ["--crowd", "2"] : [], true);
+  const tmp = process.env.LEAF_JOURNEY_ROLL ? mkdtempSync(join(tmpdir(), "works-change-")) : null;
+  const writer = tmp ? { port: freePort(), database: join(tmp, "play.db") } : undefined;
+  const start = () => serve(repo, site, "/play/town/", neighbours ? ["--crowd", "2"] : [], true, writer);
+  let server = await start();
+  const base = server.base;
+  const rollout: { pending?: Promise<void> } = {};
+  async function replace() {
+    const began = Date.now();
+    await server.stop();
+    console.log("Writer stopped in", Date.now() - began);
+    await Bun.sleep(4450); // Keep the address down through several retries.
+    server = await start();
+    console.log("New writer ready after", Date.now() - began);
+  }
   try {
     const yard = tour ? F.create({ tier: 1, seed: 3 }) : part === "sky" ? F.create({ tier: 9, seed: 3 }) : TESTER;
     if (part !== "sky" && !tour) crossing(yard);
@@ -1617,7 +1648,8 @@ if (import.meta.main) {
     const init = join(site, `journey-init-${engine}.js`);
     await Bun.write(
       init,
-      `{
+      `${writer ? recording : ""}
+      {
       const request = window.fetch;
       window.addEventListener("pointerdown", (e) => {
         if (e.isTrusted && e.pointerType === "touch" && e.target.id === "words")
@@ -1638,6 +1670,13 @@ if (import.meta.main) {
         ? [join(import.meta.dir, "real-firefox.ts"), url, "drive-home", viewport, "1", output]
         : ["packages/kit/tools/drive.ts", url, output, import.meta.path];
     const child = Bun.spawn([process.execPath, ...args], {
+      ...(writer
+        ? {
+            ipc(message: unknown) {
+              if (message === "replace" && !rollout.pending) rollout.pending = replace();
+            },
+          }
+        : {}),
       stdout: "inherit",
       stderr: "inherit",
       env: {
@@ -1655,6 +1694,8 @@ if (import.meta.main) {
     });
     process.exitCode = await child.exited;
   } finally {
-    await stop();
+    await rollout.pending;
+    await server.stop();
+    if (tmp) rmSync(tmp, { recursive: true, force: true });
   }
 }

@@ -26,12 +26,12 @@ import { callTrap, out } from "../figure/out.ts";
 import { WORKS_KEYS, type WorksAction } from "../keymap.ts";
 import { activeYard } from "../outposts/active.ts";
 import { S } from "../state.ts";
-import { collect, keepScreen } from "../yard.ts";
+import { collect, keepScreen, pendingEdit } from "../yard.ts";
 import { standingIn } from "../yours.ts";
 import { abroadBar, trapWords } from "./abroad.ts";
 import { foldedCard } from "./folds.ts";
 import { goalPicture, nodeKind, wantsShort } from "./goal.ts";
-import { noticeTip, unreadNotices } from "./notes.ts";
+import { feed, noticeTip, unreadNotices } from "./notes.ts";
 import { closePanel, openPanel, type PanelId, togglePanel } from "./panels.ts";
 import { $, button, iconButton, pic, shows, when, type YardIcon, yardIcon } from "./parts.ts";
 import { orderRef } from "./refs.ts";
@@ -373,8 +373,17 @@ function bookButtons(): () => void {
   });
 }
 
-/** Leaves for the town (with `camp`, on to that player's camp): what is in the till goes into the purse on the way out. */
+const leaving = { edit: "", until: 0 };
+/** Leaving destroys the frame and its retry timer. Warn once per edit before relying on
+ * the last keepalive send. A second press can still leave during a long outage. */
 export function toTown(camp?: string): void {
+  const edit = pendingEdit();
+  if (edit && (edit !== leaving.edit || performance.now() > leaving.until)) {
+    leaving.edit = edit;
+    leaving.until = performance.now() + 6000;
+    feed("Your last change is still saving. Press again to leave without waiting.", "coral");
+    return;
+  }
   activeYard.depart();
   collect();
   keepScreen();

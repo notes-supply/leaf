@@ -65,6 +65,7 @@ import {
   MOVED,
   onRefused,
   openYard,
+  pendingEdit,
   runYard,
   TOO_MUCH,
   watchingYard,
@@ -379,6 +380,94 @@ describe("the yard, on Leaf", () => {
     expect([fake.leaf.reads.length, differences()]).toEqual([2, 1]);
   });
 
+  test("a cold read after a welcome neither stops the running yard nor winds its clock back", async () => {
+    const fake = await opened();
+    const held = holding(fake, "GET /v1/game/play/works");
+    watchingYard();
+    runYard(1000);
+    await until(() => held.length === 1);
+    // Leaf stamped this read on arrival, 1.7 seconds before its reply reached the page.
+    performance.now = () => 2700;
+    runYard(2700);
+    expect([S.world.tick, catchingUp(2700)]).toEqual([17, false]);
+    held.shift()?.();
+    await until(() => yardReads() === 2);
+    runYard(2800);
+    expect([yardReads(), S.world.tick]).toEqual([2, 18]);
+  });
+
+  test("an idle hand can start building while reconnecting, and the next read includes the press", async () => {
+    const fake = await opened();
+    const [a] = clear(1);
+    if (!a) throw Error("no room");
+    const held = holding(fake, "GET /v1/game/play/works");
+    watchingYard();
+    runYard(1000);
+    await until(() => held.length === 1);
+    expect(doNow(act({ do: "build", kind: "belt", dir: 0, ...a }))).not.toHaveProperty("refused");
+    expect(pendingEdit()).toBeDefined();
+    await until(() => fake.leaf.posts > 0);
+    held.shift()?.();
+    await Bun.sleep(5);
+    expect(yardReads()).toBe(1);
+    runYard(3100);
+    await until(() => held.length === 1);
+    held.shift()?.();
+    await until(() => yardReads() === 2);
+    expect([yardReads(), kindAt(a), kindOn(fake.leaf.yard, a), fake.leaf.commands.length]).toEqual([
+      2,
+      "belt",
+      "belt",
+      1,
+    ]);
+    expect(pendingEdit()).toBeUndefined();
+  });
+
+  test("a rules change with an unanswered build lets the member check the yard before reloading", async () => {
+    const fake = fakeLeaf();
+    const reloads: (() => void)[] = [];
+    net.world = standin({
+      ...fake.routes,
+      "POST /v1/game/play/works": { status: 200, body: { rules: "00000000000000" } },
+    });
+    await openYard("p", () => undefined, { room: false, unconfirmed: (reload) => reloads.push(reload) });
+    const [a] = clear(1);
+    if (!a) throw Error("no room");
+    doNow(act({ do: "build", kind: "belt", dir: 0, ...a }));
+    await until(() => reloads.length > 0);
+    expect([reloads.length, net.world.reloaded.count]).toEqual([1, 0]);
+    reloads[0]?.();
+    expect(net.world.reloaded.count).toBe(1);
+    expect(net.world.sent.filter((s) => s.method === "POST")).toHaveLength(1);
+  });
+
+  test("a press Leaf accepts late is reconciled at its actual tick without locking out the next press", async () => {
+    const fake = await opened();
+    const [a, b] = clear(2);
+    if (!a || !b) throw Error("no room");
+    // The writer is already at tick 20 when the press from tick 0 reaches it.
+    fake.leaf.ms = 5000;
+    stepTo(fake.leaf.yard, 20);
+    const held = holding(fake, "GET /v1/game/play/works");
+    doNow(act({ do: "build", kind: "belt", dir: 0, ...a }));
+    await until(() => held.length === 1);
+    expect(held.length).toBe(1);
+    runYard(1000);
+    expect(doNow(act({ do: "build", kind: "belt", dir: 0, ...b }))).not.toHaveProperty("refused");
+    await until(() => held.length === 2);
+    held.shift()?.();
+    held.shift()?.();
+    await until(() => yardReads() === 2);
+    expect([yardReads(), differences(), fake.leaf.commands.length, kindAt(a), kindAt(b)]).toEqual([
+      2,
+      0,
+      2,
+      "belt",
+      "belt",
+    ]);
+    expect(check(S.home)).toBe(check(fake.leaf.yard));
+  });
+
   for (const timing of ["before", "after"] as const) {
     test(`rejoining the yard keeps a belt drag released ${timing} the read comes back`, async () => {
       const yard = create({ seed: 5, tier: 2 });
@@ -479,7 +568,10 @@ describe("the yard, on Leaf", () => {
     await until(() => held.length >= 1);
     // The tool's ghost was put away as taking began, and the press reaches nothing.
     expect(S.aim).toBeNull();
+    const blocked: string[] = [];
+    onRefused((why) => blocked.push(why));
     win.dispatchEvent(new Event("keydown"));
+    expect(blocked).toHaveLength(1);
     expect([kindAt(a), said, fake.leaf.posts]).toEqual(["belt", [], 1]);
     held.shift()?.();
     await until(() => !catchingUp(1000 + 1100));
