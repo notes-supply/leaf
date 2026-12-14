@@ -49,16 +49,6 @@ export function postRows(
         ? el("strong", "k-gold", { role: "status" }, `+${whole(post.receipt)} Coins`)
         : el("span", "k-s k-dim", {}, `Sent ${whole(sent)} / ${whole(POST_RUNS)}`),
   );
-  const next = FESTIVAL.find((f) => f.at > marks);
-  const goal = el(
-    "div",
-    "c-pair k-s",
-    {},
-    el("span", "k-dim", {}, `Arrivals ${whole(received)}`),
-    next
-      ? el("span", "", {}, `${next.name} · ${whole(marks)} / ${whole(next.at)} ${next.at === 1 ? "mark" : "marks"}`)
-      : el("span", "k-gold", {}, `Market Street · ${whole(marks)} marks`),
-  );
   const body = el("div", "c-post k-col", {}, heading);
   if (market?.at != null) {
     body.append(...marketRows(market, marks));
@@ -88,7 +78,15 @@ export function postRows(
       ),
     );
   }
-  body.append(goal);
+  body.append(
+    el(
+      "div",
+      "c-pair k-s",
+      {},
+      el("span", "k-dim", {}, `Arrivals ${whole(received)}`),
+      el("span", "k-gold", {}, `Market Street · ${whole(marks)} ${marks === 1 ? "mark" : "marks"}`),
+    ),
+  );
   // A passenger speaks on arrival. Keep this line below the order so it never pushes
   // a different control under the finger that pressed Go to the square.
   const rows = order ? [body, order] : [body];
@@ -97,22 +95,25 @@ export function postRows(
   const nextDoor = newShop || route?.carrying ? null : post.opening;
   const door = newShop ?? nextDoor;
   if (door) {
+    const shop = nextDoor?.shop ?? opened;
+    const extra = FESTIVAL.find((f) => f.at === SHOPS[shop]?.at);
     rows.push(
       el(
         "div",
         "k-row c-opening",
         newShop ? { role: "status" } : {},
-        pic(enamelSign({ town: post.place, shop: nextDoor?.shop ?? opened })),
+        pic(enamelSign({ town: post.place, shop })),
         el(
           "div",
           "k-col k-tight",
           {},
           el(
             "div",
-            "k-row",
+            "k-row k-wrap",
             {},
             el("span", newShop ? "k-s k-gold" : "k-s k-dim", {}, newShop ? "New shop" : "Next shop"),
             el("strong", "k-gold k-read", {}, door.name),
+            extra ? el("span", "k-s", {}, `+ ${extra.name.toLowerCase()}`) : null,
           ),
           nextDoor
             ? el(
@@ -128,6 +129,10 @@ export function postRows(
         ),
       ),
     );
+  } else if (!route?.carrying) {
+    // A short street can still dress its square after the last shop opens.
+    const next = FESTIVAL.find((f) => f.at > marks);
+    if (next) rows.push(el("span", "k-s", {}, `${next.name} at ${whole(next.at)} ${next.at === 1 ? "mark" : "marks"}`));
   }
   const source = market?.stamp != null && market.towns[market.stamp];
   if (source && market?.stamp != null) {

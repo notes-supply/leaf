@@ -201,6 +201,7 @@ const scenes: Record<string, Scene> = {
     visible: ".c-picking .c-dock .c-goods",
   },
   town: { page: "works", stage: "orders", open: (_, site) => `worksTownCard(${site})`, visible: ".c-dock" },
+  square: { page: "works", stage: "orders", open: (_, site) => `worksTownCard(${site})`, visible: ".c-dock" },
   keeper: { page: "works", stage: "orders", open: (_, site) => `worksTownCard(${site})`, visible: ".c-dock" },
   map: { page: "works", stage: "free", open: () => "await worksFindOutpost()", visible: ".c-status" },
   "take-home": {
@@ -374,9 +375,12 @@ async function prepare(base: string, fixture: Scene["stage"] = "mid"): Promise<{
     if (!orders || typeof orders !== "object" || !("saltby" in orders) || typeof orders.saltby !== "number")
       throw new Error("Could not stage town orders");
     if (name === "keeper") await stage(base, "world", [{ built: { town: orders.saltby, sold: { glass: 21_870 } } }]);
-    const square = world.towns[orders.saltby]?.square;
+    // The last good opens the dye shop and lights the first houses.
+    const at = name === "square" ? world.towns.findIndex((t) => t.kind === "capital") : orders.saltby;
+    const square = world.towns[at]?.square;
     if (!square) throw new Error("No square for the staged town");
-    return { at: orders.saltby, focus: `worksCountryAt(${square.x + square.w / 2}, ${square.y + square.h / 2})` };
+    if (name === "square") await stage(base, "world", [{ built: { town: at, sold: { glass: 269 } } }]);
+    return { at, focus: `worksCountryAt(${square.x + square.w / 2}, ${square.y + square.h / 2})` };
   }
   return { at: home.id };
 }
