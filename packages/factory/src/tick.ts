@@ -143,7 +143,8 @@ function power(y: Yard, wire: Wire, waiting: Uint8Array): boolean {
 
 /**
  * A burner with nothing burning takes a piece of the first of its fuels it holds, if it holds any: it
- * burns for that fuel's ticks, and one with more than one fuel notes which it burns (`Holders.making`), for its words.
+ * burns for that fuel's ticks, and one with more than one fuel notes which it burns (`Holders.making`), for its words:
+ * none for its first, so a boiler on deadfall keeps what it kept before it took coal too.
  */
 function takeFuel(y: Yard, i: number, r: number, burns: Burns, waiting: Uint8Array): void {
   const h = y.holders;
@@ -153,7 +154,7 @@ function takeFuel(y: Yard, i: number, r: number, burns: Burns, waiting: Uint8Arr
     if (!fuel || (h.stock[r * ITEM_COUNT + fuel.fuel] ?? 0) === 0) continue;
     take(h, r, fuel.fuel);
     h.fuel[r] = fuel.ticks;
-    if (fuels.length > 1) h.making[r] = fuel.fuel;
+    if (fuels.length > 1) h.making[r] = f === 0 ? NONE : fuel.fuel;
     roomAt(y, i, waiting);
     return;
   }
@@ -199,7 +200,7 @@ function addFuel(y: Yard, i: number, r: number, burns: Burns, waiting: Uint8Arra
     if (!fuel || (h.stock[r * ITEM_COUNT + fuel.fuel] ?? 0) === 0) continue;
     take(h, r, fuel.fuel);
     h.fuel[r] = (h.fuel[r] ?? 0) + fuel.ticks;
-    if (fuels.length > 1) h.making[r] = fuel.fuel;
+    if (fuels.length > 1) h.making[r] = f === 0 ? NONE : fuel.fuel;
     roomAt(y, i, waiting);
     return true;
   }

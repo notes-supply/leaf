@@ -36,14 +36,14 @@ const room = (k: Kit, y: Yard, i: number, n: number): boolean => {
 
 /**
  * What a burner on a tile burns now, as a screen counts what it needs a minute: what it is burning
- * (one of more than one fuel notes it), else the first of its fuels it holds, else its first.
+ * (one of more than one fuel notes it, none noted being its first), else the first of its fuels it holds, else its first.
  */
 export function fuelNow(k: Kit, y: Yard, i: number): Fuel | undefined {
   const b = burnsAt(k, y, i);
   if (!b) return undefined;
   const h = y.holders;
   const r = k.holderOf(y, i);
-  const burning = (h.fuel[r] ?? 0) > 0 ? fuelFor(b, h.making[r] ?? k.NONE) : undefined;
+  const burning = (h.fuel[r] ?? 0) > 0 ? (fuelFor(b, h.making[r] ?? k.NONE) ?? b.fuels[0]) : undefined;
   if (burning) return burning;
   for (let f = 0; f < b.fuels.length; f++) {
     const fuel = b.fuels[f];
