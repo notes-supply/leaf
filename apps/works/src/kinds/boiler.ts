@@ -1,17 +1,16 @@
 /**
- * The boiler on the page: cold, or burning with smoke and a glow while it has deadfall (with the next
+ * The boiler on the page: cold, or burning with smoke and a glow while it has fuel (with the next
  * piece taken the moment the last burns out, as its card says); with less motion asked for, its fire
  * steady and no smoke.
  */
-import { burned, burningAt, DEADFALL, FUEL } from "@sequoia-leaf/factory";
+import { burningAt, FUEL } from "@sequoia-leaf/factory";
 import { lessMotion } from "@sequoia-leaf/kit/dom.ts";
 import { WATER } from "@sequoia-leaf/kit/palette.ts";
-import { perMinute } from "@sequoia-leaf/kit/say.ts";
 import { clamp, hash, must } from "@sequoia-leaf/kit/util.ts";
 
 import { CLAY } from "../art/pal.ts";
 import { smoke } from "../fx.ts";
-import { itemRef } from "../ui/refs.ts";
+import { burnRate, fuelRows } from "./burner.ts";
 import type { KindPage } from "./kind.ts";
 
 const first = <T>(list: readonly T[], i: number): T | undefined => list[clamp(Math.floor(i), 0, list.length - 1)];
@@ -36,7 +35,7 @@ export const boiler: KindPage = {
   map: [CLAY[1], CLAY[0]],
   dot: WATER[3],
   dock: 14,
-  pace: (_k, _grade, clock = 1) => ({ label: "Burns", value: perMinute(burned() * clock) }),
-  rows: () => [{ label: "Burns", things: [{ ref: itemRef(DEADFALL) }] }],
+  standing: { stats: (p) => [{ label: "Burns", value: burnRate(p.burning, p.machine.clock) }] },
+  rows: (p) => fuelRows(p, "Burns, deadfall first"),
   holdsUp: () => FUEL,
 };
