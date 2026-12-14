@@ -573,7 +573,6 @@ async function signs(j: Journey): Promise<void> {
 
 async function picker(j: Journey): Promise<void> {
   await j.press("tier", 'document.querySelector("button[data-book=tier]")');
-  await Bun.sleep(350);
   await j.press("Find an outpost");
   // This can now be the first map opened in the browser. Check both legs of
   // the flight, out of the yard to the plan and from the plan to the gates.
@@ -652,30 +651,31 @@ async function find(j: Journey, held = 0): Promise<void> {
   const price = coinsText(F.outpostPrice(held));
   await j.until(
     `Green Field offered for ${price}`,
-    `win.worksPicking().shown === "Green Field" && ${take}?.innerText.includes("${price}")`,
+    `win.worksPicking().shown === "Green Field" && ${take}?.innerText.includes("${price}") && ${centre(take)}`,
   );
   const end = await j.point(centre(take));
   // One continuous move. Waiting for a frame at every waypoint can park the
   // mouse on another sign for 250 ms, which deliberately selects that gate.
   await j.input("glide", start.x, start.y, end.x, end.y);
-  await Bun.sleep(350);
-  if (
-    !(await j.read(
-      `win.worksPicking().shown === "Green Field" && document.elementFromPoint(${end.x},${end.y})?.closest("button")?.innerText.startsWith("Take")`,
-    ))
-  )
-    throw Error("Lost the selected gate card on the way to Take");
+  await j.until(
+    "Green Field's Take button under the mouse",
+    `win.worksPicking().shown === "Green Field" && ${take}?.matches(":enabled:hover") &&
+     ${take}.innerText.includes("${price}") && ${take}.contains(document.elementFromPoint(${end.x},${end.y}))`,
+  );
   await takeGate(j, end);
 }
 
 async function takeGate(j: Journey, end: { x: number; y: number }): Promise<void> {
   await j.input("tap", end.x, end.y);
-  // The trusted tap waits for a frame. The first reachable frame can already have passed
-  // before the driver gets control back, especially with software rendering.
-  await j.until("gate taken", 'win.performance.getEntriesByName("gate-taken").length');
-  const measured = 'win.performance.getEntriesByName("gate-to-build").at(-1)';
-  await j.until("reachable Build here or its deadline", measured);
-  const ms = Number(await j.read(`${measured}.duration`));
+  // The press sends the request synchronously. A miss, a refusal and a slow answer are different things.
+  const status = await j.read("win.gateAnswer ?? null", "request");
+  if (typeof status !== "number") throw Error("Pressing Take sent no request");
+  if (status !== 200) throw Error(`Take returned ${status || "no response"}`);
+  await j.until(
+    "the new gate drawn with Build here",
+    `!win.worksPicking().open && document.body.classList.contains("at-gate") && ${buildHere}`,
+  );
+  const ms = Number(await j.read('win.performance.getEntriesByName("gate-to-build").at(-1)?.duration'));
   await j.picture("ui-taken");
   if (!Number.isFinite(ms) || ms > 1000 || !(await j.read(`Boolean(${buildHere})`)))
     throw Error(
@@ -683,7 +683,8 @@ async function takeGate(j: Journey, end: { x: number; y: number }): Promise<void
     );
   // Build here is already live. Pressing it cancels the flight to the gate and
   // frames the chosen yard, so check that view after the press.
-  console.log(`Build here reachable ${Math.round(ms)} ms after Take`);
+  const took = Math.round(Number(await j.read('win.performance.getEntriesByName("take-request").at(-1).duration')));
+  console.log(`Take answered in ${took} ms, Build here reachable ${Math.round(ms)} ms later`);
 }
 
 async function switchYard(j: Journey, label: "Build here" | "Build at home"): Promise<void> {
@@ -2295,15 +2296,20 @@ if (import.meta.main) {
           performance.mark("yard-touch");
       }, true);
       window.fetch = async (...args) => {
-        const reply = await request(...args);
+        const taking = args[0] === "/v1/game/world/outposts" && args[1]?.method === "POST";
+        const sent = taking && performance.now();
+        const response = request(...args);
+        if (taking) window.gateAnswer = response.then(r => r.status, () => 0);
+        const reply = await response;
         const path = new URL(reply.url).pathname;
-        if (path === "/v1/game/world/outposts" && reply.ok) {
-          const start = performance.mark("gate-taken").startTime;
+        if (taking && reply.ok) {
+          const start = performance.now();
+          performance.measure("take-request", { start: sent, end: start });
           // Hit-test as soon as the card changes. A busy renderer can delay
           // the next animation frame past the deadline for an already live button.
           const observer = new MutationObserver(check);
           function check() {
-            if (!(${buildHere}) && performance.now() - start <= 1000) return;
+            if (!(${buildHere})) return;
             observer.disconnect();
             cancelAnimationFrame(frame);
             performance.measure("gate-to-build", { start });
