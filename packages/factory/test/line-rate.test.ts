@@ -332,6 +332,22 @@ test("either side can use every place on the belt when its mirror is empty", () 
   }
 });
 
+test("a full sorter with a blocked exit leaves all places to the other side", () => {
+  for (const intake of ["belt", "joiner"] as const) {
+    for (const grade of [6, 8, 9]) {
+      const rate = F.carried(grade);
+      for (const sign of [-1, 1]) {
+        const { y, supply } = mirrored(grade, 3, intake, "bend");
+        const x = row + sign;
+        // The near sorter on this side now sends its load to a missing line.
+        must(y, { do: "sortBut", x, y: row + 1, but: false });
+        expect(delivered(y, supply)).toEqual(sign < 0 ? [0, rate] : [rate, 0]);
+        expect(y.item[F.at(y, x, row + 1)]).toBe(sign < 0 ? TAR : PLANK);
+      }
+    }
+  }
+});
+
 test("opposing belts keep their next side across a save, including an odd number of places", () => {
   const { y, supply } = mirrored(8, 3, "belt", "short");
   for (const [i, good] of supply) fill(y, i, good, 100);
