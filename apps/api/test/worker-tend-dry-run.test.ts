@@ -1,4 +1,4 @@
-import { expect, it } from "bun:test";
+import { afterAll, beforeAll, describe, expect, it } from "bun:test";
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -24,48 +24,21 @@ async function bundle(dir: string) {
   return [process.execPath, join(dir, "worker-tend-dry-run.js")];
 }
 
-it("snapshots without changing the source and replays both targets offline with masked diagnostics", async () => {
-  const dir = mkdtempSync(join(tmpdir(), "worker-tend-"));
-  const file = join(dir, "private.sqlite");
+function masked(output: string) {
+  expect(output).toMatch(/^(\{"[a-zA-Z]+":[0-9{},":a-zA-Z[\].]+\})$/);
+  expect(output).not.toContain(ownerId(1));
+  expect(output).not.toContain("private");
+}
+
+describe("the offline worker comparison", () => {
   const now = Date.UTC(2026, 10, 29);
-  const leaf = testLeaf({ now }, noNetwork, { databasePath: file });
-  const save = (n: number, state: string) =>
-    leaf.query(
-      (sql) => sql`
+  async function seed(leaf: ReturnType<typeof testLeaf>, file: string) {
+    const save = (n: number, state: string) =>
+      leaf.query(
+        (sql) => sql`
     INSERT INTO play_state (player_id, game, rev, state, updated_at, due_at)
     VALUES (${ownerId(n)}, 'works', 1, ${state}, ${now}, ${now})`,
-    );
-  try {
-    const cli = await bundle(dir);
-    const command = (...args: string[]) => Bun.spawnSync([...cli, ...args], { cwd: dir });
-    const doc = join(dir, "private.json");
-    const capture = () => {
-      const result = command("--snapshot", file);
-      expect(result.exitCode).toBe(0);
-      expect(result.stderr.length).toBe(0);
-      expect(Array.isArray(JSON.parse(result.stdout.toString()))).toBe(true);
-      writeFileSync(doc, result.stdout, { mode: 0o600 });
-    };
-    const run = (path: string, exit: number, ...args: string[]) => {
-      const result = command("--replay", path, ...args);
-      expect(result.stderr.toString()).toBe("");
-      expect(result.stdout.toString()).toMatch(/^(\{"[a-zA-Z]+":[0-9{},":a-zA-Z[\].]+\})\n$/);
-      expect(result.stdout.toString()).not.toContain(ownerId(1));
-      expect(result.stdout.toString()).not.toContain("private");
-      expect(result.exitCode).toBe(exit);
-      return JSON.parse(result.stdout.toString());
-    };
-    const absent = join(dir, "absent.sqlite");
-    const missingDb = command("--snapshot", absent);
-    expect(missingDb.exitCode).toBe(1);
-    expect(missingDb.stderr.toString()).toBe('{"errors":1}\n');
-    expect(missingDb.stdout.length).toBe(0);
-    expect(existsSync(absent)).toBe(false);
-    expect(run(absent, 1)).toMatchObject({ errors: 1 });
-    for (const invalid of ["", "[]", "{}", '[\n{"format":"private"},\n{}\n]']) {
-      writeFileSync(doc, invalid, { mode: 0o600 });
-      expect(run(doc, 1)).toMatchObject({ errors: 1 });
-    }
+      );
     const { yard, body, copy } = await running(39);
     const other = await running(78);
     const tile = yard.kind.indexOf(F.GATHERER);
@@ -116,9 +89,68 @@ it("snapshots without changing the source and replays both targets offline with 
       (sql) => sql`INSERT INTO coin_entries (player_id, amount, reason, game, key, at, earned)
       VALUES (${ownerId(1)}, 123, 'test', 'works', 'test', ${yard.at}, 1)`,
     );
-    // SQLite may checkpoint the open fixture. data_version tracks commits from other connections.
-    const before = await leaf.query((sql) => sql`PRAGMA data_version`);
-    capture();
+    return { yard, tile, several, other, copy, save, leaf, file };
+  }
+
+  let dir: string;
+  let cli: string[];
+  beforeAll(async () => {
+    dir = mkdtempSync(join(tmpdir(), "worker-tend-"));
+    cli = await bundle(dir);
+  });
+  afterAll(() => rmSync(dir, { recursive: true, force: true }));
+
+  const command = (...args: string[]) => Bun.spawnSync([...cli, ...args], { cwd: dir });
+  const capture = (file: string) => {
+    const doc = file + ".json";
+    const result = command("--snapshot", file);
+    expect(result.exitCode).toBe(0);
+    expect(result.stderr.length).toBe(0);
+    expect(Array.isArray(JSON.parse(result.stdout.toString()))).toBe(true);
+    writeFileSync(doc, result.stdout, { mode: 0o600 });
+    return doc;
+  };
+  const run = (path: string, exit: number, ...args: string[]) => {
+    const result = command("--replay", path, ...args);
+    expect(result.stderr.toString()).toBe("");
+    expect(result.stdout.toString().endsWith("\n")).toBe(true);
+    masked(result.stdout.toString().slice(0, -1));
+    expect(result.exitCode).toBe(exit);
+    return JSON.parse(result.stdout.toString());
+  };
+
+  it("rejects missing files and a private record without creating a database or echoing input", () => {
+    const absent = join(dir, "absent.sqlite");
+    const missingDb = command("--snapshot", absent);
+    expect(missingDb.exitCode).toBe(1);
+    expect(missingDb.stderr.toString()).toBe('{"errors":1}\n');
+    expect(missingDb.stdout.length).toBe(0);
+    expect(existsSync(absent)).toBe(false);
+    expect(run(absent, 1)).toMatchObject({ errors: 1 });
+    const bad = join(dir, "bad.json");
+    writeFileSync(bad, '[\n{"format":"private"},\n{}\n]', { mode: 0o600 });
+    expect(run(bad, 1)).toMatchObject({ errors: 1 });
+  });
+
+  // Give each case its own SQLite source. Only the CLI bundle is shared.
+  function withYards(name: string, check: (fixture: Awaited<ReturnType<typeof seed>>) => void | Promise<void>) {
+    it(name, async () => {
+      const file = join(mkdtempSync(join(dir, "source-")), "private.sqlite");
+      const leaf = testLeaf({ now }, noNetwork, { databasePath: file });
+      try {
+        const fixture = await seed(leaf, file);
+        // SQLite can checkpoint the fixture. data_version only counts other connections' commits.
+        const before = await leaf.query((sql) => sql`PRAGMA data_version`);
+        await check(fixture);
+        expect(await leaf.query((sql) => sql`PRAGMA data_version`)).toEqual(before);
+      } finally {
+        await leaf.dispose();
+      }
+    });
+  }
+
+  withYards("snapshots and replays both targets through the CLI", async ({ file, leaf }) => {
+    const doc = capture(file);
     expect(command(file).exitCode).toBe(1);
     expect(run(doc, 0)).toEqual({
       yards: 4,
@@ -139,6 +171,12 @@ it("snapshots without changing the source and replays both targets offline with 
       differences: { text: 0, check: 0, dueAt: 0, awards: 0, standing: 0, postcard: 0, gifts: 0, built: 0, coins: 0 },
     });
     expect(run(doc, 0, "--hour")).toMatchObject({ compared: 3, errors: 0 });
+    expect(run(doc, 1, "--invalid")).toMatchObject({ compared: 0, errors: 1 });
+    expect(await leaf.query((sql) => sql`SELECT count(*) AS n FROM town_gifts`)).toEqual([{ n: 0 }]);
+    expect(await leaf.query((sql) => sql`SELECT count(*) AS n FROM town_orders`)).toEqual([{ n: 1 }]);
+  });
+
+  withYards("combines all three offline readers in the one-hour gate", ({ file }) => {
     const gate = Bun.spawnSync([process.execPath, join(import.meta.dir, "worker-hour-dry-run.ts"), file]);
     expect(gate.exitCode).toBe(0);
     expect(gate.stderr.length).toBe(0);
@@ -159,8 +197,10 @@ it("snapshots without changing the source and replays both targets offline with 
       built: 0,
       coins: 0,
     });
-    expect(run(doc, 1, "--invalid")).toMatchObject({ compared: 0, errors: 1 });
+  });
 
+  withYards("masks a cold handoff fault at the second turn", async ({ yard, tile, several, other, file }) => {
+    const doc = capture(file);
     // A cold handoff corrupts carry and transport on the second turn. A key from the save must never become a label.
     let turns = 0;
     let target = 0;
@@ -208,7 +248,17 @@ it("snapshots without changing the source and replays both targets offline with 
         slices: 5,
         unreadable: 0,
         errors: 0,
-        differences: { text: 1, check: 1, dueAt: 0, awards: 0, standing: 0, postcard: 0, gifts: 0, built: 0, coins: 0 },
+        differences: {
+          text: 1,
+          check: 1,
+          dueAt: 0,
+          awards: 0,
+          standing: 0,
+          postcard: 0,
+          gifts: 0,
+          built: 0,
+          coins: 0,
+        },
         diagnostics: [
           {
             clocked: 1,
@@ -235,9 +285,15 @@ it("snapshots without changing the source and replays both targets offline with 
     expect(target).toBe(yard.at + F.LEAD * F.TICK_MS + 3_600_000);
     expect(room).toBe(EARNINGS.hourly);
     expect(awards).toEqual(["synthetic"]);
-    expect(await leaf.query((sql) => sql`PRAGMA data_version`)).toEqual(before);
+  });
+
+  withYards("rejects malformed, truncated and duplicate records without exposing the input", async ({ file }) => {
+    const doc = capture(file);
     const good = readFileSync(doc, "utf8");
     for (const invalid of [
+      "",
+      "[]",
+      "{}",
       good.slice(0, -3),
       good + "{}",
       good.replace('"hour":', '"missing":'),
@@ -245,14 +301,19 @@ it("snapshots without changing the source and replays both targets offline with 
       good.replace(`"player":"${ownerId(2)}"`, `"player":"${ownerId(1)}"`),
     ]) {
       writeFileSync(doc, invalid);
-      expect(run(doc, 1)).toMatchObject({ errors: 1 });
+      // oxlint-disable-next-line no-await-in-loop -- reuse one file, including for truncated streams
+      const { code, report } = await dryRun(["--replay", doc]);
+      expect(code).toBe(1);
+      expect(report.errors).toBe(1);
+      masked(JSON.stringify(report));
     }
-    expect(await leaf.query((sql) => sql`SELECT count(*) AS n FROM town_gifts`)).toEqual([{ n: 0 }]);
-    expect(await leaf.query((sql) => sql`SELECT count(*) AS n FROM town_orders`)).toEqual([{ n: 1 }]);
+  });
+
+  withYards("catches an unposted gift even with no order to give to", async ({ yard, file, leaf }) => {
     // Give to a missing order. Only the serving side posts it on read, so this must trip the gate.
     yard.gifts = [{ town: 1, n: 1, gave: F.untally({ pipe: 400 }, 400) }];
     await leaf.query((sql) => sql`UPDATE play_state SET state = ${F.encode(yard)} WHERE player_id = ${ownerId(1)}`);
-    capture();
+    const doc = capture(file);
     expect(run(doc, 1)).toMatchObject({
       compared: 3,
       unreadable: 0,
@@ -260,19 +321,23 @@ it("snapshots without changing the source and replays both targets offline with 
       differences: { gifts: 1 },
       diagnostics: [{ clocked: 1, version: F.CLOCKED, pieces: 0, keys: [], holders: [] }],
     });
-    await leaf.query((sql) => sql`UPDATE play_state SET state = ${F.encode(copy())} WHERE player_id = ${ownerId(1)}`);
+  });
+
+  withYards("compares saves larger than one MiB", async ({ copy, save, file }) => {
     // Even a save larger than the old 1 MiB cut-off must be compared.
     await save(8, F.encode(copy()) + " ".repeat(1024 * 1024));
-    capture();
+    const doc = capture(file);
     expect(run(doc, 0)).toMatchObject({ yards: 5, accepted: 4, compared: 4, rejected: 1 });
-    await leaf.query((sql) => sql`DELETE FROM play_state WHERE player_id = ${ownerId(8)}`);
+  });
+
+  withYards("distinguishes missing land from worker differences", async ({ copy, save, file }) => {
     const missing = await running(117);
     const outpost = copy();
     F.addOutpost(outpost, missing.yard.land, 2);
     await save(5, F.encode(outpost));
     await save(6, "not a save");
     await save(7, F.encode(missing.yard));
-    capture();
+    const doc = capture(file);
     expect(run(doc, 1)).toMatchObject({
       yards: 7,
       accepted: 3,
@@ -283,11 +348,8 @@ it("snapshots without changing the source and replays both targets offline with 
       differences: { gifts: 0 },
       errors: 0,
     });
-  } finally {
-    await leaf.dispose();
-    rmSync(dir, { recursive: true, force: true });
-  }
-}, 30_000);
+  });
+});
 
 it("resumes a mill mid-recipe after a move with carry, with the same save as an uninterrupted hour with town orders", async () => {
   const { yard } = await running(39);
