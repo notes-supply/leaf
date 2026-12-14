@@ -47,45 +47,25 @@ test("the way to every study leaves unrelated links and studies clear, even betw
     }
 });
 
-test("a fork shares a stem, but two links through the same gutter do not make a fork", () => {
-  const boxes = [
-    { x: 0, y: 0 },
-    { x: 0, y: 2 },
-    { x: 2, y: 0 },
-    { x: 2, y: 2 },
-  ].map(({ x, y }, i) => ({ id: String(i), left: x - 0.4, top: y - 0.4, right: x + 0.4, bottom: y + 0.4 }));
-  const join = [
-    { x: 0, y: 0 },
-    { x: 1, y: 0 },
-    { x: 1, y: 2 },
-    { x: 2, y: 2 },
-  ];
-  expect(
-    linkFit(
-      boxes,
-      [
-        join,
-        [
-          { x: 0, y: 2 },
-          { x: 2, y: 2 },
-        ],
-      ],
-      0.3,
-    ),
-  ).toEqual([]);
-  expect(
-    linkFit(
-      boxes,
-      [
-        join,
-        [
-          { x: 0, y: 2 },
-          { x: 1, y: 2 },
-          { x: 1, y: 0 },
-          { x: 2, y: 0 },
-        ],
-      ],
-      0.3,
-    ),
-  ).not.toEqual([]);
+test("a fork and a join can each share a stem, but a bar between them suggests a false route", () => {
+  const a = { x: 0, y: 0 },
+    b = { x: 0, y: 2 },
+    c = { x: 2, y: 0 },
+    d = { x: 2, y: 2 };
+  const boxes = [a, b, c, d].map(({ x, y }, i) => ({
+    id: String(i),
+    left: x - 0.4,
+    top: y - 0.4,
+    right: x + 0.4,
+    bottom: y + 0.4,
+  }));
+  const top = { x: 1, y: 0 },
+    bottom = { x: 1, y: 2 };
+  const bridge = [a, top, bottom, d];
+  expect(linkFit(boxes, [bridge, [b, d]], 0.3)).toEqual([]);
+  expect(linkFit(boxes, [bridge, [a, c]], 0.3)).toEqual([]);
+  expect(linkFit(boxes, [bridge, [a, c], [b, d]], 0.3)).not.toEqual([]);
+  expect(linkFit(boxes, [bridge, [b, bottom, top, c]], 0.3)).not.toEqual([]);
+  const separate = [a, { x: 0, y: 1 }, { x: 2, y: 1 }, d];
+  expect(linkFit(boxes, [separate, [a, c], [b, d]], 0.3)).toEqual([]);
 });

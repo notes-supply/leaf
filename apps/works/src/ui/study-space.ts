@@ -21,6 +21,8 @@ export interface Band {
 
 export interface Paper extends Size {
   readonly places: ReadonlyMap<Goal, Point>;
+  readonly forks: ReadonlySet<Point>;
+  readonly joins: ReadonlySet<Point>;
   readonly bands: readonly Band[];
   readonly lock: Point | null;
   readonly vertical: boolean;
@@ -31,6 +33,9 @@ const extent = (stage: Stage) => Math.max(0, ...stage.steps.map((s) => Math.abs(
 export function paperFor(stages: readonly Stage[], beyond: boolean, vertical: boolean): Paper {
   const point = (column: number, row: number): Point => (vertical ? { x: row, y: column } : { x: column, y: row });
   const places = new Map<Goal, Point>();
+  const exits = new Set<Goal>();
+  const forks = new Set<Point>();
+  const joins = new Set<Point>();
   const bands: Band[] = [];
   const half = Math.max(1, ...stages.map(extent));
   const middle = half + 0.7;
@@ -40,14 +45,22 @@ export function paperFor(stages: readonly Stage[], beyond: boolean, vertical: bo
     const spacing = Math.min(vertical ? 1 : 1.2, half / Math.max(1, extent(stage)));
     const length = stage.width + 0.25;
     bands.push({ tier: stage.tier, start, length });
-    for (const step of stage.steps)
-      places.set(step.goal, point(start + 0.625 + step.column, middle + spacing * step.row));
+    for (const step of stage.steps) {
+      const at = point(start + 0.625 + step.column, middle + spacing * step.row);
+      places.set(step.goal, at);
+      if (step.parents.length > 1) joins.add(at);
+      for (const g of step.parents) {
+        const from = places.get(g);
+        if (from && exits.has(g)) forks.add(from);
+        exits.add(g);
+      }
+    }
     start += length;
   }
   // Withhold both the names and the number of tiers still to come.
   const lock = beyond ? point(start + 0.625, middle) : null;
   const end = point(start + (beyond ? 1.25 : 0), 2 * middle);
-  return { places, bands, lock, width: end.x, height: end.y, vertical };
+  return { places, forks, joins, bands, lock, width: end.x, height: end.y, vertical };
 }
 
 /** The parent keeps its row until the last gutter before a join.
@@ -65,14 +78,13 @@ export function elbows(paper: Paper, from: Point, to: Point): Point[] {
   const between = paper.bands.some((band) => a < band.start && band.start < b);
   if (!between || first === mid) {
     if (first === last) return [from, to];
-    // When two pairs run straight across, a third link between them
-    // must not join both stems. Leave through the side of each step.
-    if (b - a === 1) {
-      const spots = [...paper.places.values()].filter((p) => p[along] === a || p[along] === b);
+    // A fork into a join in the same gutter looks like a four-way
+    // crossing. Use the gap between the rows instead.
+    if (b - a === 1 && paper.forks.has(from) && paper.joins.has(to)) {
       if (
-        !spots.some((p) => (first - p[across]) * (last - p[across]) < 0) &&
-        spots.some((p) => p[along] === a && p[across] === last) &&
-        spots.some((p) => p[along] === b && p[across] === first)
+        ![...paper.places.values()].some(
+          (p) => (p[along] === a || p[along] === b) && (first - p[across]) * (last - p[across]) < 0,
+        )
       ) {
         const half = (first + last) / 2;
         return [from, point(a, half), point(b, half), to];
