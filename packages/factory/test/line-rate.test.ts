@@ -23,7 +23,7 @@ function yard(width: number, sources: [number, number, "tar"][] = []): F.Yard {
   return y;
 }
 
-/** Fill first, then count whole periods. Even the slowest spring can deliver
+/** Fill first, then count whole periods. Even the slowest Arm can deliver
  * a fractional rate per minute, so never round a missed place away. */
 function delivered(y: F.Yard, supply: Feed[], minutes = 2, good = TAR): number[] {
   const advance = () => {
@@ -52,8 +52,16 @@ function junction(y: F.Yard, piece: "joiner" | "splitter" | "belt", x: number, g
 /** Tar from the north, or both north and south, to the depot on the right. Where
  * the piece only takes from behind, the two feeds meet on the belt behind it.
  * A second, loaded line crosses above a tunnel or hops over the tar.
- * A Leapfrog works at its own machine rate. The belt it jumps must keep its full rate. */
-function inline(piece: Piece, grade: number, from: readonly number[], via: number, hop: number, reach: F.HopReach) {
+ * The Arm and the line it crosses must both keep their full rate. */
+function inline(
+  piece: Piece,
+  grade: number,
+  from: readonly number[],
+  via: number,
+  hop: number,
+  pickup: F.ArmDistance,
+  reach: F.HopReach,
+) {
   const y = yard(26);
   const supply: Feed[] = [];
   junction(y, piece === "splitter" || piece === "joiner" ? piece : "belt", 9, grade, from.length === 2);
@@ -68,29 +76,36 @@ function inline(piece: Piece, grade: number, from: readonly number[], via: numbe
     must(y, { do: "sort", x, y: row, item: "plank" });
     x++;
   }
-  if (piece === "tunnel" || piece === "crossing") {
+  // Only 1 and 1 needs a tunnel. Every longer span can cross the tar itself.
+  if (piece === "tunnel" || piece === "crossing" || (piece === "leapfrog" && pickup === 1 && reach === 0)) {
     const span = piece === "tunnel" ? 1 : 3;
     must(y, { do: "stand", pieces: [{ kind: "tunnel", x, y: row, dir: 0, span, grade }] });
     x += span + 2;
   }
   run(y, [x, row], 0, 22 - x, grade);
   let across = 0;
+  let minutes = 2;
   if (piece === "crossing" || piece === "leapfrog") {
     supply.push([crate(y, [12, 2], 1, PLANK, 0), PLANK]);
-    run(y, [12, 3], 1, 6, grade);
     if (piece === "leapfrog") {
-      put(y, "leapfrog", [12, 9], 1, hop);
-      if (reach !== 1) must(y, { do: "hop", x: 12, y: 9, reach });
-      across = (F.MINUTE * (F.PACE[hop] ?? 0)) / F.hopWork(reach);
+      const base = reach === 0 && pickup > 1 ? row + 1 : row - 1;
+      const to = base + reach + 1;
+      run(y, [12, 3], 1, base - pickup - 2, grade);
+      put(y, "leapfrog", [12, base], 1, hop);
+      if (pickup !== 1 || reach !== 1) must(y, { do: "hop", x: 12, y: base, pickup, reach });
+      run(y, [12, to], 1, 17 - to, grade);
+      const work = F.hopWork(reach, pickup);
+      const perMinute = F.MINUTE * (F.PACE[hop] ?? 0);
+      while ((minutes * perMinute) % work) minutes += 2;
+      across = perMinute / work;
     } else {
-      run(y, [12, 9], 1, 2, grade);
+      run(y, [12, 3], 1, 14, grade);
       across = F.carried(grade);
     }
-    run(y, [12, 10 + reach], 1, 7 - reach, grade);
     put(y, "stop", [12, 17], 0);
     pylons(y);
   }
-  return { got: delivered(y, supply, Number.isInteger(across * 2) ? 2 : 4), want: [F.carried(grade), across] };
+  return { got: delivered(y, supply, minutes), want: [F.carried(grade), across] };
 }
 
 /** A row of just enough grade IV gatherers, 100/min each. In particular six
@@ -148,14 +163,15 @@ for (const piece of pieces) {
       const wrong: string[] = [];
       for (const from of sides) {
         for (const via of [1, 5]) {
-          for (const reach of piece === "leapfrog" ? F.HOP_REACHES : ([1] as const))
-            for (const hop of piece === "leapfrog" ? [1, 2, 3] : [1]) {
-              const { got, want } = inline(piece, grade, from, via, hop, reach);
-              if (got.some((n, k) => n !== want[k]))
-                wrong.push(
-                  `crate, ${from.length} sides via ${via}, spring ${hop}/${reach}: ${got.join("/")} expected ${want.join("/")}`,
-                );
-            }
+          for (const pickup of piece === "leapfrog" ? F.ARM_DISTANCES : ([1] as const))
+            for (const reach of piece === "leapfrog" ? F.HOP_REACHES : ([1] as const))
+              for (const hop of piece === "leapfrog" ? [1, 2, 3] : [1]) {
+                const { got, want } = inline(piece, grade, from, via, hop, pickup, reach);
+                if (got.some((n, k) => n !== want[k]))
+                  wrong.push(
+                    `crate, ${from.length} sides via ${via}, Arm ${hop} at ${pickup}/${reach + 1}: ${got.join("/")} expected ${want.join("/")}`,
+                  );
+              }
         }
         if (piece === "joiner" || piece === "splitter" || piece === "belt") {
           for (const [via, gap] of [
