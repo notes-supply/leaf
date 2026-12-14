@@ -117,7 +117,9 @@ export interface Lens {
 }
 
 export function lensFor(paper: Size, room: Size, unit: number, vertical: boolean): Lens {
-  const near = { width: unit * (vertical ? 106 : 121), height: unit * (vertical ? 88 : 70) };
+  // The phone's narrow lane limits the card width. Keep the same aspect
+  // ratio as the desktop grid so its neighbours stay in sight at full zoom.
+  const near = { width: unit * (vertical ? 106 : 121), height: unit * (vertical ? 62 : 70) };
   const far = {
     width: Math.min(near.width, room.width / paper.width),
     height: Math.min(near.height, room.height / paper.height),

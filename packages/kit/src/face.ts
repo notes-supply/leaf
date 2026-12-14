@@ -658,6 +658,11 @@ function partOf(part: Exclude<Part, "head">, d: Description, f: Face, h: Hands):
   }
 }
 
+/** Keep this just after the scrollable middle so its direction follows the rows. */
+export function scrollCue(): HTMLElement {
+  return el("span", "k-info-cue k-s", { "aria-hidden": "true" }, icon("down"), "Scroll for more");
+}
+
 /**
  * A card: its head at the top, its buttons at the foot, and between them the rest, the one part that
  * scrolls (`MIDDLE`). However short the window, the head and the buttons stay on the card.
@@ -686,7 +691,7 @@ export function drawCard(d: Description, f: Face, hands: Hands): HTMLElement {
   if (d.name || d.tag !== undefined || f.pinned || f.back) add(card, headOf(d, f, small, h));
   if (middle.length > 0) {
     add(card, el("div", "k-info-mid k-scroll", {}, ...middle));
-    if (f.pinned) add(card, el("span", "k-info-cue k-s", { "aria-hidden": "true" }, icon("down"), "Scroll for more"));
+    if (f.pinned) add(card, scrollCue());
   }
   if (parts.includes("actions")) add(card, partOf("actions", d, f, h));
   return card;

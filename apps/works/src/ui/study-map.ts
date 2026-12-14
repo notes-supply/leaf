@@ -98,12 +98,26 @@ export function studyMap(view: HTMLElement, life: Scope, actions: Actions) {
   let current: Camera | null = null;
   let picked: Goal | null = null;
   let unit = 2;
+  let readingWidth = Infinity;
   let fitted = false;
   let waiting = false;
   let painted = 0;
   let measured = "";
   let settle: (() => void) | undefined;
   let avoid: DOMRect | undefined;
+
+  // Only the selected study matters to the phone's caption. Observe that
+  // one card without measuring the paper on every frame of a drag.
+  const inView = new IntersectionObserver(
+    (entries) => {
+      for (const entry of entries) {
+        if (picked !== null && entry.target === steps.get(picked))
+          view.classList.toggle("in-view", entry.intersectionRatio >= 0.99);
+      }
+    },
+    { root: chart, threshold: 0.99 },
+  );
+  life.hold(() => inView.disconnect());
 
   // The last word often distinguishes two studies. If the whole name
   // doesn't fit, leave the picture and let the tip and card give the name.
@@ -157,9 +171,9 @@ export function studyMap(view: HTMLElement, life: Scope, actions: Actions) {
     const tiny = Math.min(pitch.width, pitch.height) < 14;
     const scale =
       (close
-        ? Math.min(pitch.width / 154, pitch.height / 90, lens.window.width / 154)
+        ? Math.min(pitch.width / 154, pitch.height / 90, lens.window.width / 154, readingWidth / 144)
         : mode === "named"
-          ? Math.min(full, 2.1)
+          ? Math.min(full, 2.1, readingWidth / 112)
           : mode === "compact"
             ? tile
             : mode === "compact small"
@@ -229,7 +243,8 @@ export function studyMap(view: HTMLElement, life: Scope, actions: Actions) {
     if (!lens) return;
     const rect = chart.getBoundingClientRect();
     let at = middleOf(lens.window);
-    const reading = (paper.vertical ? 0.57 : 2) / unit;
+    // At 50 px per row the labelled tile is a full 44 px touch target.
+    const reading = paper.vertical ? 50 / lens.near.height : 2 / unit;
     if (event instanceof MouseEvent && event.detail) {
       // A repeated tap still lands in the same tier heading.
       at = paper.vertical ? { x: at.x, y: event.clientY - rect.top } : { x: event.clientX - rect.left, y: at.y };
@@ -246,6 +261,10 @@ export function studyMap(view: HTMLElement, life: Scope, actions: Actions) {
 
   function select(g: Goal, moveTo: boolean): void {
     picked = g;
+    inView.disconnect();
+    view.classList.remove("in-view");
+    const chosen = steps.get(g);
+    if (chosen && paper.vertical) inView.observe(chosen);
     const way = routeTo(tree, g);
     for (const [t, h] of titles) h.setAttribute("aria-pressed", String(GOALS[g]?.tier === t));
     for (const [other, node] of steps) {
@@ -283,6 +302,10 @@ export function studyMap(view: HTMLElement, life: Scope, actions: Actions) {
     if (!chart.clientWidth || !chart.clientHeight || !stages.length) return;
     if (paper.vertical !== upright.matches) return draw(stages);
     const room = { width: chart.clientWidth, height: chart.clientHeight };
+    // A pinch at the middle of the phone is just left of the middle of the
+    // paper. Match the tier rail's width on the right so the whole study
+    // fits around the fingers without changing its line breaks or anchor.
+    readingWidth = paper.vertical ? Math.max(1, room.width - rail.clientWidth) : Infinity;
     const old = current && lens ? paperAt(current, middleOf(lens.window)) : null;
     unit = parseFloat(getComputedStyle(view).getPropertyValue("--u"));
     lens = lensFor(paper, room, unit, paper.vertical);
@@ -335,5 +358,5 @@ export function studyMap(view: HTMLElement, life: Scope, actions: Actions) {
     }
   });
   studyInput(view, chart, life, { move, zoom, fit, home: actions.home });
-  return { draw, select, zoom, fit, leaveClear };
+  return { draw, select, zoom, fit, leaveClear, upright };
 }
