@@ -182,7 +182,6 @@ export const stageTown = (playerId: PlayerId, ops: readonly unknown[], others: r
       }
     }
     for (const op of ops) {
-      // The late-game journey starts with a purse large enough for three Sky Island flights.
       const coins = isRecord(op) ? whole(op.coins, 1e9) : null;
       if (coins === null || coins === 0) continue;
       yield* sql`INSERT OR IGNORE INTO coins (player_id, balance) VALUES (${playerId}, 0)`;

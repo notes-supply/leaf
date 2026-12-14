@@ -187,7 +187,7 @@ const ASKED_FOR: readonly (readonly number[])[] = Array.from({ length: ITEMS.len
 /**
  * Whether a launch of a rocket counts for nothing in a yard with these goals done (14-12, the lead): it counts toward no
  * kind of launch (the test rocket), and no goal not yet done asks for what it counts as. A pad set to it does not fire,
- * and takes no charged cells to go flat in it; a real rocket's launch is spent on islands and research, so it always counts.
+ * and takes no charged cells to go flat in it; a real rocket's launch is spent on research, so it always counts.
  */
 export function forNothing(open: Pick<Open, "done" | "rockets">, rocket: Rocket): boolean {
   if (rocket.n >= ROCKETS_N.length) return !rocketOpen(open, rocket.n);

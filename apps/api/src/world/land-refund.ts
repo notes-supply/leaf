@@ -23,6 +23,9 @@
  * above the price now at what the depot pays for them (`F.clerkRefund`). It settles at the same moments, keyed by the
  * player (`works_clerk_refunds`), and is said on the same card. A yard studying the clerk when it got cheaper needs
  * nothing here: read back, what it was given past the new price finishes it and the rest goes into its till.
+ *
+ * Migration 91 paid back every Sky Islands flight, including the launches. Its receipt follows the member
+ * even if they link accounts before seeing the card.
  */
 import type { PlayerId } from "@sequoia-leaf/core";
 import * as F from "@sequoia-leaf/factory";
@@ -262,12 +265,22 @@ export const landRefund = (player: PlayerId) =>
         untold(yield* clerkOf(player)),
         untold(yield* outpostsOf(player)),
       ];
-      const coins = first + flat + room + fell + clerk + outposts;
+      const sky = yield* SqlSchema.findOne({
+        Request: Schema.String,
+        Result: Schema.Struct({ coins: Schema.Int, launches: Schema.Int }),
+        execute: (id) => sql`
+          SELECT coalesce(sum(e.amount), 0) AS coins, coalesce(sum(r.launches), 0) AS launches
+          FROM works_sky_refunds r JOIN coin_entries e ON e.key = r.entry
+          WHERE r.player_id = ${id} AND r.told_at IS NULL
+        `,
+      })(player);
+      const coins = first + flat + room + fell + clerk + outposts + sky.coins;
       return coins === 0
         ? {}
         : {
             refund: {
               coins,
+              ...(sky.coins > 0 ? { sky } : {}),
               ...(flat > 0 ? { flat: true } : {}),
               ...(room > 0 ? { room: true } : {}),
               ...(fell > 0 ? { felled: true } : {}),
@@ -278,7 +291,7 @@ export const landRefund = (player: PlayerId) =>
     }).pipe(Effect.orDie);
   });
 
-/** The player's page said their land refunds: not said again. Whether there was one to say. */
+/** The player's page said their Works refunds: not said again. Whether there was one to say. */
 export const landRefundTold = (player: PlayerId) =>
   Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient;
@@ -313,5 +326,12 @@ export const landRefundTold = (player: PlayerId) =>
       WHERE player_id = ${player} AND told_at IS NULL
       RETURNING player_id
     `.pipe(Effect.orDie);
-    return { told: first.length + flat.length + room.length + fell.length + clerk.length + outposts.length > 0 };
+    const sky = yield* sql`
+      UPDATE works_sky_refunds SET told_at = ${now}
+      WHERE player_id = ${player} AND told_at IS NULL
+      RETURNING player_id
+    `.pipe(Effect.orDie);
+    return {
+      told: first.length + flat.length + room.length + fell.length + clerk.length + outposts.length + sky.length > 0,
+    };
   });

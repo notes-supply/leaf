@@ -461,13 +461,6 @@ export class Player {
           const from = (y.launches.levels[track] ?? 0) + (this.r() < 0.9 ? 0 : 1);
           return { do: "raiseTrack", track: F.TRACK_IDS[track] ?? "", from };
         }
-        // Take turns between flying and choosing the new island for visitors. No extra random draw.
-        if (this.every && F.spareLaunches(y.launches) > 0) {
-          const island = F.islandCount(y.sky);
-          if (island > y.sky.show) return { do: "showIsland", island };
-          const { from, price, launches, lot } = F.nextFlight(y.sky.flights.length);
-          return { do: "flyIsland", from, price, launches, cargo: lot.choices[island % lot.choices.length]?.id };
-        }
         return { do: "collect" };
       case 23:
         return { do: "first", way: this.pick([null, 0, 1, 2, 3]), ...this.of(F.SPLITTER) };

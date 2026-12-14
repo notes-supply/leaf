@@ -24,6 +24,7 @@ export interface Claim extends PlayerName {
   /** A founder's (here before the country opened): their gate flies the founder's banner, and their trap. */
   readonly founder?: boolean;
 }
+
 /** `GET /v1/game/world`. */
 export interface Claims {
   readonly claims: readonly Claim[];
@@ -70,7 +71,7 @@ export interface Board {
 export type Trap = { readonly at: number } | { readonly ride: Ride };
 /**
  * A site, a town, nothing, `nowhere` (a built yard on no site for which no free home fits: its card says so), or a card
- * said once: a founder's `gift`, or a land `refund`.
+ * said once: a founder's `gift`, or a Works `refund`.
  */
 export type Picked =
   | { readonly site: number }
@@ -221,7 +222,7 @@ export interface Card {
   };
   /** The captions under the three pictures of a founder's gift. */
   readonly gift?: { readonly banner: string; readonly trap: string; readonly coins: string };
-  /** Coins the card gives, shown under the coin picture as `coinsGiven` says them: a land refund. */
+  /** Coins the card gives, shown under the coin picture as `coinsGiven` says them. */
   readonly given?: number;
   /** Facts of one value each, a row each under the lines: a town's road from the dock that picks it. */
   readonly facts?: readonly (readonly [label: string, value: string])[];
@@ -958,21 +959,28 @@ interface RefundReasons {
   readonly felled?: boolean;
   readonly clerk?: boolean;
   readonly outposts?: boolean;
+  /** Included in the total Coins, plus the general launches returned. */
+  readonly sky?: { readonly coins: number; readonly launches: number };
 }
 
 /** One card for every refund paid since the member last acknowledged it. */
-export function refundCard(coins: number, { flat, room, felled, clerk, outposts }: RefundReasons): Card {
+export function refundCard(coins: number, { flat, room, felled, clerk, outposts, sky }: RefundReasons): Card {
   const what = [
-    ...(room || flat || (!felled && !clerk && !outposts) ? ["land"] : []),
+    ...(room || flat || (!felled && !clerk && !outposts && !sky) ? ["land"] : []),
     ...(felled ? ["felling"] : []),
     ...(clerk ? ["the order clerk"] : []),
     ...(outposts ? ["outposts"] : []),
   ];
   const named = what.length > 1 ? `${what.slice(0, -1).join(", ")} and ${what.at(-1) ?? ""}` : (what[0] ?? "");
   return {
-    title: `${named.charAt(0).toUpperCase()}${named.slice(1)} got cheaper`,
+    title: sky ? "Works refund" : `${named.charAt(0).toUpperCase()}${named.slice(1)} got cheaper`,
     under: "",
     lines: [
+      ...(sky
+        ? [
+            `Sky Islands are gone. You got back ${sky.coins === coins ? "your" : whole(sky.coins)} Coins and ${whole(sky.launches)} rocket ${sky.launches === 1 ? "launch" : "launches"}.`,
+          ]
+        : []),
       ...(room ? [ROOM_REFUND] : []),
       ...(flat ? [FLAT_REFUND] : []),
       ...(felled ? [FELL_REFUND] : []),

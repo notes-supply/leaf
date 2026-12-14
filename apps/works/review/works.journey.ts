@@ -53,14 +53,6 @@ async function door(j: Journey): Promise<void> {
 }
 
 async function welcome(j: Journey): Promise<void> {
-  // The tour starts in a new, empty yard. No time away to read about or outposts to take.
-  if (process.env.LEAF_JOURNEY_PART === "tour") {
-    await j.until(
-      "Top yards on the first tier",
-      'document.querySelector("[data-book=board]")?.getBoundingClientRect().width > 0',
-    );
-    return;
-  }
   const letter = 'document.querySelector("#letter:not([hidden])")';
   const banner = 'document.getElementById("banner")'; // --ref before the Notices book
   const book = 'document.querySelector("[data-book=notices]")?.dataset.n';
@@ -744,6 +736,8 @@ async function houseHow(j: Journey): Promise<void> {
 }
 
 async function selectGate(j: Journey): Promise<void> {
+  // Aim at the gate only once the map holds still after N or a resize.
+  await steadyCamera(j, "outpost map");
   const at = await j.point(gate);
   await j.input("tap", at.x, at.y);
   await j.until("your outpost", `(${button("Build at home", dock)})||(${button("Build here", dock)})`);
@@ -1729,40 +1723,9 @@ async function reactor(j: Journey): Promise<void> {
   await j.input("key", "Escape");
 }
 
-/** Two other members have chosen to show different islands. One has already sent
- * another rocket beyond the island they pinned. Use their actual rules and standings. */
-async function pinNeighbours(base: string): Promise<void> {
-  const members = [
-    { owner: crowdName(0), choices: [0, 1, 0, 1, 2, 1, 2], pin: 2, sold: 1_123_456_789 },
-    { owner: crowdName(1), choices: [2, 0, 2], pin: 1, sold: 3_000_000 },
-  ];
-  for (const { owner, choices, pin, sold } of members) {
-    const yard = F.create({ tier: 9, seed: pin });
-    yard.sold = sold * F.MILLI;
-    yard.launches.ever[F.ANY_ROCKET] = 45;
-    for (const [from, pick] of choices.entries()) {
-      const { lot, price, launches } = F.nextFlight(from);
-      const cargo = lot.choices[pick];
-      if (!cargo) throw Error("No such cargo");
-      const result = F.play(yard, { do: "flyIsland", from, cargo: cargo.id, price, launches, tick: 0 });
-      if ("refused" in result) throw Error(result.why);
-    }
-    const shown = F.play(yard, { do: "showIsland", island: pin, tick: 0 });
-    if ("refused" in shown) throw Error(shown.why);
-    await stage(base, "works", [{ text: F.encode(yard) }], owner);
-  }
-}
-
-const showing = (owner: string, island: number, cargo: string) => `
-    document.querySelector(".sky-number")?.innerText === "Island ${island}"
-    && document.querySelector(".sky-tour")?.innerText.includes("${owner}")
-    && document.querySelector(".sky-desk")?.innerText.includes("${cargo}")
-    && !document.querySelector("[data-sky-send],.sky-pick,.sky-pins")
-  `;
-
 // The books slide in from the right, or up on a phone. Aim once the requested
 // book is visible where it was laid out, even if the browser retains a finished animation.
-function bookInPlace(j: Journey, book: "board" | "sky" | "orders" | "research" | "orbit" | "tier"): Promise<void> {
+function bookInPlace(j: Journey, book: "board" | "orders" | "research" | "orbit" | "tier"): Promise<void> {
   return j.until(
     `${book} in place`,
     `(() => {
@@ -1773,154 +1736,6 @@ function bookInPlace(j: Journey, book: "board" | "sky" | "orders" | "research" |
         && Math.abs(r.x - panel.offsetLeft) < 1 && Math.abs(r.y - panel.offsetTop) < 1;
     })()`,
   );
-}
-
-/** A member with an empty yard can see the pins without opening somebody else's yard. */
-async function skyTour(j: Journey): Promise<void> {
-  await j.press("Top yards", 'document.querySelector("[data-book=board]")');
-  await j.until("a tour of the pinned islands", button("Sky tour", ".sky-link"));
-  await bookInPlace(j, "board");
-  await j.until(
-    "the first two names fit beside large Coin totals",
-    `(() => {
-      const names = [...document.querySelectorAll(".board-row .member")].slice(0, 2);
-      return names.length === 2 && names.every(n => {
-        const name = document.createRange();
-        name.selectNodeContents(n);
-        return n.clientWidth > 0 && n.scrollWidth <= n.clientWidth && name.getClientRects().length === 1;
-      });
-    })()`,
-  );
-  await j.picture("tour-board");
-  await j.press("The leading yard", 'document.querySelector(".board-row .member")');
-  await j.until("the full Coin total on the member's card", `${card}.includes("1,123,456,789")`);
-  await j.picture("tour-earnings");
-  await j.press("Close the member's card", 'document.querySelector(".k-info.pinned .k-info-x")');
-  await j.until("the board again", '!document.querySelector(".k-info.pinned")');
-  await j.press("Sky tour", button("Sky tour", ".sky-link"));
-  await bookInPlace(j, "sky");
-  await j.until("the pinned island, even with a newer one", showing(crowdName(0), 2, "Airship"));
-  await j.picture("tour-airship");
-  await j.press("Next island");
-  await j.until("another member's island", showing(crowdName(1), 1, "Moon moth"));
-  await j.picture("tour-moth");
-  await j.press("Previous island");
-  await j.until("the same pin again", showing(crowdName(0), 2, "Airship"));
-  await j.press("Close", button("Close", "#panel button"));
-  if (process.env.LEAF_JOURNEY_PART !== "tour") return;
-  await j.press("Top yards", 'document.querySelector("[data-book=board]")');
-  await bookInPlace(j, "board");
-  await j.press("Sky Islands", button("Sky Islands", ".sky-link"));
-  await bookInPlace(j, "sky");
-  await j.press("Try another lookout", `document.querySelector('[data-lot="0"]')`);
-  await j.until(
-    "the new yard can try the beacon for free",
-    `document.querySelector("[data-sky-send=beacon]:disabled") &&
-      document.querySelector(".sky-plan").innerText.includes("tier 8") &&
-      !document.querySelector(".sky-built,.sky-answer .asking")`,
-  );
-  await j.picture("tour-new");
-  await j.press("Close", button("Close", "#panel button"));
-}
-
-// A first flight for a new launcher. On a phone use the widest fare, when a wrap
-// could put Pin where a thumb just confirmed the 150 million Coin flight.
-const skyIsland = phone ? 10 : 1;
-async function sky(j: Journey): Promise<void> {
-  const book = async (shot: string) => {
-    await j.press("Top yards", 'document.querySelector("[data-book=board]")');
-    await j.until("a telescope on the board", button("Sky Islands"));
-    await bookInPlace(j, "board");
-    await j.picture(shot);
-    await j.press("Sky Islands", button("Sky Islands", ".sky-link"));
-    await bookInPlace(j, "sky");
-  };
-  const close = () => j.press("Close", button("Close", "#panel button"));
-  const send = async (id: string, cargo: string) => {
-    const target = `document.querySelector("[data-sky-send=${id}]")`;
-    if (id === "observatory") {
-      const { x, y } = await j.point(centre(target));
-      await j.input("tap", x, y);
-      await j.until("a request to confirm", 'document.querySelector(".sky-answer .asking")');
-      await j.input("tap", x, y);
-      await j.until(
-        "a second tap cancels without spending",
-        `${target} && !document.querySelector(".sky-answer .asking, .sky-built")`,
-      );
-    }
-    await j.press("Send " + cargo, target);
-    const confirm = 'document.querySelector(".sky-answer .asking")';
-    await j.until("a second press to spend", confirm);
-    await j.picture("sky-confirm-" + id);
-    await j.press("Confirm flight", confirm);
-    await j.until(
-      cargo + " on the island",
-      `[...document.querySelectorAll(".sky-built")].some(b => b.innerText.includes("${cargo}")) && !document.querySelector(".sky-pick")`,
-    );
-    if (process.env.LEAF_JOURNEY_PICTURES) {
-      // Include the rocket's rise and burst, not just the still after the flight.
-      const gaps = await j.read(
-        `new Promise(resolve => {
-        const start = win.performance.now();
-        let last = start, frames = 0, slow = 0, worst = 0;
-        const see = () => {
-          const now = win.performance.now();
-          const gap = now - last;
-          worst = Math.max(worst, gap);
-          if (gap > 50) slow++;
-          frames++;
-          last = now;
-          if (now - start < 1750) win.requestAnimationFrame(see);
-          else resolve([frames, slow, Math.round(worst)]);
-        };
-        win.requestAnimationFrame(see);
-      })`,
-        4000,
-      );
-      console.log("Landing, frames / over 50 ms / worst ms", id, gaps);
-    }
-    await j.picture("sky-land-" + id);
-  };
-  await book("sky-board");
-  if (skyIsland > 1) await j.press("Start another island");
-  await j.until(
-    "the full fare before any payment",
-    `document.querySelector(".sky-number").innerText === "Island ${skyIsland}" && document.querySelector(".sky-total").innerText.includes("${skyIsland === 10 ? "200,000,000" : "20,000,000"}")`,
-  );
-  await j.until("a free preview", 'document.querySelector(".sky-label:not([hidden])")');
-  await j.picture("sky-preview");
-  await j.press("Change garden", `document.querySelector('[data-lot="1"]')`);
-  await send("observatory", "Observatory");
-  await j.press("Plan next flight");
-  await j.press("Back to island");
-  await j.until(
-    "the landed lookout",
-    'document.querySelectorAll(".sky-built").length === 1 && !document.querySelector(".sky-pick")',
-  );
-  await j.press("Plan next flight");
-  await send("glasshouse", "Glasshouse");
-  await j.press("Plan next flight");
-  await send("whale", "Sky whale");
-  await j.press("Pin this one");
-  await j.until("island on show", button("Pin this one", ".sky-pins button:disabled"));
-  await j.press("Start another island");
-  await j.until(
-    "no launch left for the next island",
-    `document.querySelector(".sky-number").innerText === "Island ${skyIsland + 1}" && document.querySelector("[data-sky-send]:disabled")`,
-  );
-  await j.picture("sky-next");
-  await j.press("Previous island");
-  await close();
-  // The next page gets the saved island through Play, with no draft or camera from the first.
-  await leave(j);
-  await door(j);
-  await book("sky-pinned");
-  await j.until(
-    "all three choices kept",
-    'document.querySelectorAll(".sky-built").length === 3 && document.querySelector(".sky-desk").innerText.includes("Glasshouse") && document.querySelector(".sky-pins button:first-child:disabled")',
-  );
-  await j.picture("sky-return");
-  await close();
 }
 
 async function visitLeader(j: Journey): Promise<void> {
@@ -2128,9 +1943,6 @@ const visits = {
       ["Saving a Factory is refused over the piece", () => saveRefused(j)],
       ["Build, save, place and step inside a Factory", () => workshop(j)],
     ]),
-  tour: (j: Journey) => j.rows([["See other members' pinned islands through the telescope", () => skyTour(j)]]),
-  // The trip through Town to revisit a pinned island ends the first visit and its notices.
-  sky: (j: Journey) => j.rows([["Build a Sky Island and put it on show", () => sky(j)]]),
 };
 
 export async function visit(j: Journey): Promise<void> {
@@ -2225,12 +2037,11 @@ if (import.meta.main) {
   if (pictures) console.log(`Journey pictures in ${pictures}`);
   console.log(`Works journey in ${engine}`);
   const world = readWorld(await Bun.file(join(repo, "packages/world/data/world.json")).text());
-  const tour = part === "tour";
   const visiting = process.env.LEAF_JOURNEY_ROLL === "visit";
-  const neighbours = visiting || tour || part === "keel" || (!part && !phone && !process.env.LEAF_JOURNEY_HOME);
   const tmp = process.env.LEAF_JOURNEY_ROLL ? mkdtempSync(join(tmpdir(), "works-change-")) : null;
   const writer = tmp ? { port: freePort(), database: join(tmp, "play.db") } : undefined;
-  const start = () => serve(repo, site, "/play/town/", neighbours ? ["--crowd", "2"] : [], true, writer);
+  const start = () =>
+    serve(repo, site, "/play/town/", visiting || part === "keel" ? ["--crowd", "2"] : [], true, writer);
   let server: Awaited<ReturnType<typeof start>> | undefined;
   const rollout: { pending?: Promise<void> } = {};
   async function replace() {
@@ -2319,7 +2130,7 @@ if (import.meta.main) {
     server = await start();
     starting("staging the yard and its world");
     const base = server.base;
-    const tier = tour ? 1 : part === "sky" || part === "tenth" ? 9 : part === "outposts" ? 5 : null;
+    const tier = part === "tenth" ? 9 : part === "outposts" ? 5 : null;
     const yard =
       part === "keel"
         ? orbitalYard("keel")
@@ -2329,15 +2140,6 @@ if (import.meta.main) {
             ? TESTER
             : F.create({ tier, seed: 3 });
     if (yard === TESTER) crossing(yard);
-    const flights = part === "sky" || (!part && !phone && !process.env.LEAF_JOURNEY_HOME);
-    if (flights) {
-      yard.launches.ever[F.ANY_ROCKET] = skyIsland * 18;
-      for (let from = 0; from < (skyIsland - 1) * F.FLIGHTS; from++) {
-        const { lot, launches, price } = F.nextFlight(from);
-        const did = F.play(yard, { do: "flyIsland", cargo: lot.choices[1].id, from, price, launches, tick: 0 });
-        if ("refused" in did) throw Error(did.why);
-      }
-    }
     if (!part || part === "reactor") (process.env.LEAF_JOURNEY_LIVE ? liveRods : reactorBlock)(yard);
     await stage(base, "works", [{ text: F.encode(yard) }]);
     await placeHome(base, world, yard);
@@ -2356,16 +2158,15 @@ if (import.meta.main) {
       const town = world.towns.findIndex((t) => t.name === "Saltby");
       await stage(base, "world", [{ built: { town, sold: { glass: 21_869 - orders.onArrival } } }]);
     }
-    const purse = phone ? 1_000_000_000 : 25_000_000;
     if (part === "tenth") await beforeTenth(base, world);
-    else await stage(base, "town", [{ coins: flights || part === "keel" ? purse : tour ? 1_000 : 1_000_000 }]);
+    else await stage(base, "town", [{ coins: part === "keel" ? 25_000_000 : 1_000_000 }]);
     if (visiting) {
       await stage(base, "works", [{ text: F.encode({ ...yard, sold: 1_123_456_789 * F.MILLI }) }], crowdName(0));
     } else if (part === "keel") {
       const relay = orbitalYard("relay");
       relay.sold = 1_123_456_789 * F.MILLI;
       await stage(base, "works", [{ text: F.encode(relay) }], crowdName(0));
-    } else if (neighbours) await pinNeighbours(base);
+    }
     const url = base + "/sign-in?return_to=" + encodeURIComponent(base + "/play/town/");
     await child.stdin.write(url);
     await child.stdin.end();

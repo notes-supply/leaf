@@ -469,6 +469,7 @@ describe("the counters' first counts", () => {
         "works_land_refunds",
         "works_flat_land_refunds",
         "works_fell_refunds",
+        "works_sky_refunds",
         "works_clerk_refunds",
         "works_room_refunds",
         "works_clerk_owed",
