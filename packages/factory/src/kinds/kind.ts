@@ -109,8 +109,8 @@ export interface Hooks {
   readonly notNow?: (k: Kit, y: Yard, i: number, n: number) => string | null;
   /** Whether it lets things in by turns: a thing it refuses does not wait (`tick.ts`). */
   readonly turns?: (k: Kit, y: Yard, i: number) => boolean;
-  /** Its step in handing on, once a tick unless it waits: a piece without one hands nothing on. */
-  readonly hands?: (k: Kit, y: Yard, i: number, wire: Wire) => void;
+  /** Its step in handing on, once a tick unless it waits. `powered` says the yard worked this tick, even though a piece may be out of range. */
+  readonly hands?: (k: Kit, y: Yard, i: number, wire: Wire, powered: boolean) => void;
   /** Whether it has something finished that it means to hand to the tile at `to`. */
   readonly ready?: (k: Kit, y: Yard, i: number, to: number) => boolean;
   /**
