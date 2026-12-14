@@ -92,7 +92,7 @@ export class Journey {
   inside = false;
   private title = "open";
   private actions = 0;
-  private started = Date.now();
+  private started = 0;
   private readonly failures: string[] = [];
 
   private pressed = 0;
@@ -225,6 +225,7 @@ export class Journey {
 
   async rows(rows: readonly (readonly [string, () => Promise<void>])[]): Promise<void> {
     for (const [title, act] of rows) {
+      this.started ||= Date.now();
       this.title = title;
       const progress = process.env.LEAF_JOURNEY_ROW;
       if (progress) await Bun.write(progress, title);
