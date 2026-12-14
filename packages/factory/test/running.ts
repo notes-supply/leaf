@@ -12,14 +12,15 @@ const MINUTE = 60_000 / F.TICK_MS;
 
 /** One running yard, built in batches the wire accepts. Start the gatherers in waves, so the
  * entire yard doesn't gather on the same tick. The aisle through the middle holds the depot. */
-async function build(pieces: number) {
+async function build(pieces: number, board?: { w: number; h: number }) {
   const blocks = pieces / BLOCK;
   if (!Number.isInteger(blocks) || blocks < 1 || pieces > 48_360) throw new Error("Expected 1 to 1240 blocks of 39");
   const cols = Math.ceil(Math.sqrt(blocks));
   const rows = Math.ceil(blocks / cols);
   const aisle = 6 * Math.floor(rows / 2);
-  const w = 10 * cols;
-  const h = 6 * rows + 4;
+  const w = board?.w ?? 10 * cols;
+  const h = board?.h ?? 6 * rows + 4;
+  if (w < 10 * cols || h < 6 * rows + 4) throw new Error("Blocks do not fit");
   const deposit = new Uint8Array(w * h).fill(F.NONE);
   const water = new Uint8Array(w * h);
   const fixed: F.Piece[] = [];
@@ -79,7 +80,7 @@ async function build(pieces: number) {
     trunk: new Uint8Array(w * h),
     plot: new Uint8Array(w * h),
     plots: [{ id: F.YARD_PLOT, name: "The Yard", why: "", price: 0, ring: 0, step: 0 }],
-    depot: [w / 2, aisle + 1],
+    depot: [5 * cols, aisle + 1],
   });
   const bytes = new TextEncoder().encode(body);
   const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes));
@@ -127,8 +128,8 @@ function count(text: string): number {
   return new Reader(cells).varint();
 }
 
-export async function running(pieces: number) {
-  const { built, id, body, landRecordBytes, maxCommandBytes } = await build(pieces);
+export async function running(pieces: number, board?: { w: number; h: number }) {
+  const { built, id, body, landRecordBytes, maxCommandBytes } = await build(pieces, board);
   const text = F.FACTORY.encode(built);
   if (count(text) !== pieces) throw new Error("Wrong saved piece count");
   const { land } = built;

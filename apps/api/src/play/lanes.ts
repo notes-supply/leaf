@@ -154,11 +154,21 @@ export const measured = (job: Job, nanos: () => bigint, meter: ((times: JobTimes
 export const onWorkers = (played: Played) =>
   GAMES[played.id] === played && played.tends && played.echoes && !played.showsDoors;
 
-export const failedAway = (job: Job, cause: Cause.Cause<unknown>) =>
-  Cause.hasInterruptsOnly(cause)
-    ? Effect.interrupt
-    : Metric.update(catchupFailed({ game: job.lane.played.id }), 1).pipe(
-        Effect.andThen(Effect.logWarning("A catch-up worker failed: the state is caught up here instead", cause)),
-        Effect.annotateLogs({ player: job.lane.player, game: job.lane.played.id }),
-        Effect.as(false),
-      );
+export const failedAway = (job: Job, cause: Cause.Cause<unknown>) => {
+  if (Cause.hasInterruptsOnly(cause)) return Effect.interrupt;
+  // A stopped worker may have run out of memory. Never repeat its tend on
+  // the writer. The last committed revision is still due at the next sweep.
+  const retry = job.kind === "tend";
+  return Metric.update(catchupFailed({ game: job.lane.played.id }), 1).pipe(
+    Effect.andThen(
+      Effect.logWarning(
+        retry
+          ? "A catch-up worker failed: the state stays due"
+          : "A catch-up worker failed: the state is caught up here instead",
+        cause,
+      ),
+    ),
+    Effect.annotateLogs({ game: job.lane.played.id }),
+    Effect.as(retry),
+  );
+};
