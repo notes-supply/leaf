@@ -28,6 +28,7 @@ import {
   direction,
   drawnAt,
   FIXED,
+  type Fuel,
   GIVES,
   type Goal,
   GOALS,
@@ -169,6 +170,7 @@ export interface StandingPrint extends SorterPrint, CratePrint {
   readonly x: number;
   readonly y: number;
   readonly machine: MachinePrint;
+  readonly burning: Fuel | null;
   /** What its condition says, and whether it is trouble; the state, the thing it is full of and those it waits for. */
   readonly line: string | null;
   /** Whether its ways in take turns: a joiner, a splitter with ways in, a tunnel's far mouth fed from a side (`takesTurns`). */
@@ -470,7 +472,7 @@ function itemCard(art: Art, p: ItemPrint): Description {
 /**
  * What a piece does a minute at a grade's pace, working flat out (the rules' planner), as its kind
  * says (`KindPage.pace`): what a gatherer gathers, a machine makes (from its quickest recipe to its
- * slowest), a Study takes in, a boiler burns, and a belt or what stands in a line of belt carries.
+ * slowest), a Study takes in, and a belt or what stands in a line of belt carries.
  */
 export const paceOf = (k: Kind, grade: number, clock = 1): Stat | null => pageOf(k)?.pace?.(k, grade, clock) ?? null;
 

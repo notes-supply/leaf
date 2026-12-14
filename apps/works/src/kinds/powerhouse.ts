@@ -4,18 +4,15 @@
  * thicker on pitch than on creosote, and thinnest on spirit; cold, its window is dark and it makes no
  * smoke. Its card says what it burns a minute of each fuel, heaviest first.
  */
-import { burningAt, BURNS, fuelAt, kind, MINUTE } from "@sequoia-leaf/factory";
-import type { Row } from "@sequoia-leaf/kit/card.ts";
+import { burningAt, BURNS, fuelAt, kind } from "@sequoia-leaf/factory";
 import { lessMotion } from "@sequoia-leaf/kit/dom.ts";
 import { STONE } from "@sequoia-leaf/kit/palette.ts";
-import { perMinute } from "@sequoia-leaf/kit/say.ts";
 import { hash } from "@sequoia-leaf/kit/util.ts";
 
 import { CLAY, IRON } from "../art/pal.ts";
 import { PAD, powerhouseIcon, powerhouseOf, STACK_TOP, TALL } from "../art/powerhouse.ts";
 import { smoke } from "../fx.ts";
-import type { MachinePrint } from "../ui/cards.ts";
-import { itemRef } from "../ui/refs.ts";
+import { fuelRows } from "./burner.ts";
 import type { KindPage } from "./kind.ts";
 
 const POWERHOUSE = kind("powerhouse");
@@ -28,12 +25,6 @@ const SMOKE: readonly (readonly [number, number, string])[] = [
 ];
 /** Its brick, on the map and in a blueprint's picture. */
 const BRICK = ["#9a4a3c", CLAY[0]] as const;
-
-/** Its fuels a minute, heaviest first: what it burns of each. */
-function fuelRows(p: MachinePrint): Row[] {
-  const things = FUELS.map((f) => ({ ref: itemRef(f.fuel), note: perMinute((MINUTE / f.ticks) * p.clock) }));
-  return [{ label: "Burns, heaviest first", things }];
-}
 
 export const powerhouse: KindPage = {
   picture: () => powerhouseIcon(),
@@ -66,7 +57,7 @@ export const powerhouse: KindPage = {
   lamps: (y, i, x, foot, _at, out) => {
     if (burningAt(y, i)) out.push({ x, y: foot - 10, r: 24, power: 0.8, reach: false });
   },
-  rows: fuelRows,
+  rows: (p) => fuelRows(p, "Burns, heaviest first"),
   holdsUp: () => BURNS[POWERHOUSE]?.holds ?? 8,
   map: BRICK,
   dot: BRICK[0],
