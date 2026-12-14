@@ -88,7 +88,7 @@ export const gatherer: KindPage = {
     pace: (p) => ({ label: "Gathers", value: p.perMinute ?? perMinute(0) }),
     // Where the land has seams of what it gathers: whether it stands on one, so makes loads, or on the plain bed beside.
     stats: (p) => {
-      if (p.gathering && ITEM_INFO[p.gathering.item]?.gather && p.rate && p.rate > 0)
+      if (p.purpose?.item !== undefined && ITEM_INFO[p.purpose.item]?.gather && p.rate && p.rate > 0)
         return [{ label: "Time for 1", value: `${Math.round(60 / p.rate)} seconds` }];
       return p.seam ? [{ label: "On a seam", value: p.seam.on ? "Yes" : "No, 1 at a time" }] : [];
     },

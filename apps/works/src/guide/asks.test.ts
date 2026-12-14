@@ -136,11 +136,10 @@ describe("the answers", () => {
     const price = nextCart(r);
     if (price === null) throw new Error("no next cart");
     const said = ASKS.find((a) => a.id === "carts")?.answer({ picked: dock, panel: null, lists: true });
-    expect(said?.lines[0]).toBe("Open a dock's card on the route and press Buy a cart.");
     expect(said?.lines[1]).toContain(coinsText(price));
     expect(said?.lines[1]).toContain(`every ${timeText(cartEvery(r.length, r.carts + 1))}`);
-    expect(said?.lines[1]).toContain(`${whole(cartsMost(r.length))} at most`);
-    expect(said?.show).toEqual({ card: dock, button: "Buy a cart" });
+    expect(said?.lines[2]).toContain(whole(cartsMost(r.length)));
+    expect(said?.show).toEqual({ card: dock, button: "Max" });
   });
 
   test("each is two or three short sentences, the first what to do", () => {

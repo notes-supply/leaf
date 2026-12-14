@@ -107,7 +107,7 @@ import { type Raise, raiseWire, upgradeAs } from "./raised.ts";
 import { RAISE_TRACK, type TrackCarries } from "./raisetrack.ts";
 import { REASON } from "./reasons.ts";
 import { type Leg, legPiece } from "./route.ts";
-import { buyCart, changeDrop, joinYards, routeNamed, sendToTown } from "./routes.ts";
+import { buyCart, CARTS_MOST, changeDrop, joinYards, routeNamed, sendToTown } from "./routes.ts";
 import { packShares, SHARE_MOST } from "./shares.ts";
 import type { SkyCarries } from "./skycommands.ts";
 import { SORTER_COMMANDS, type SorterCarries } from "./sorters.ts";
@@ -229,8 +229,8 @@ interface Carries
    */
   join: At & { readonly to: number | null; readonly drop: At };
   changeDock: { readonly route: number; readonly drop: At; readonly swap: number | null };
-  /** Another cart for the route of that name (`Route.id`), at the price the player was shown: refused if it is not the price now. */
-  cart: { readonly route: number; readonly price: number };
+  /** One or more carts for a route at the total shown. Older pages send no count and buy one. */
+  cart: { readonly route: number; readonly price: number; readonly count?: number };
   // Nothing: it pays the till in.
   collect: object;
   /**
@@ -764,10 +764,15 @@ export const COMMANDS: { readonly [D in Name]: Spec<D> } = {
   },
   cart: {
     refused: "cannot_buy_cart",
-    read: (v, f) => (whole(v.route, 1e9) && f.price !== null ? { do: "cart", route: v.route, price: f.price } : null),
-    write: (a) => ({ route: a.route, price: a.price }),
+    read: (v, f) => {
+      if (!whole(v.route, 1e9) || f.price === null) return null;
+      if (v.count !== undefined && (!whole(v.count, CARTS_MOST) || v.count < 1)) return null;
+      return { do: "cart", route: v.route, price: f.price, ...(v.count === undefined ? {} : { count: v.count }) };
+    },
+    write: (a) => ({ route: a.route, price: a.price, ...(a.count === undefined ? {} : { count: a.count }) }),
     act: (y, a, coins, no) => {
-      const did = buyCart(y.home ?? y, a.route, coins - Math.floor((y.home ?? y).till / MILLI), a.price);
+      const home = y.home ?? y;
+      const did = buyCart(home, a.route, coins - Math.floor(home.till / MILLI), a.price, a.count);
       return did.ok ? done(did.coins) : no(did.why);
     },
   },

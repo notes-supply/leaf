@@ -4,7 +4,7 @@
  * and hopping onto the belt ahead as it is handed on, the way its brass pointer shows (its card turns
  * it). Its bell swings while a cart of its route stands at the gate (`docking.ts`). Its card says in
  * the rules' words how much has come, or that it is not joined to a loading dock yet; under it, its
- * route in numbers and "Buy a cart", or which of your yards could send here (`route-card.ts`). The
+ * route in numbers and a choice of carts, or which of your yards could send here (`route-card.ts`). The
  * dock has it once you hold an outpost.
  */
 import { CART_HOLDS, NONE } from "@sequoia-leaf/factory";

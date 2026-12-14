@@ -2,8 +2,8 @@
  * A dock's route as its card says it (`route-card.ts`), read from the yard you build in: the far yard's
  * or town's name, the road, the carts and what is where, and the next cart's price against your Coins; for a cart
  * dock with none, your other yards with a loading dock free to send here; for a cart dock, what stops it
- * handing on (`stopOf`); and whether the dock stands at an outpost. And another cart bought at
- * the price its card showed, by the rules' command (one at a price moved since is refused). And the towns a loading
+ * handing on (`stopOf`); and whether the dock stands at an outpost. Carts are bought together at
+ * the total its card showed, by the rules' command (a changed price is refused). And the towns a loading
  * dock can send to, nearest first, with what each wants (`sendsOf`: what the map marks while one is picked), and your
  * other yards it can be joined to, each at the cart dock a route would join there or why not (`joinsOf`).
  */
@@ -15,13 +15,15 @@ import {
   CART_HOLDS,
   CARTDOCK,
   cartDocks,
+  cartPrice,
+  cartsMost,
+  cartTotal,
   deckAt,
   holderOf,
   type Item,
   ITEM_INFO,
   itemName,
   LOADING,
-  nextCart,
   NONE,
   pieceOf,
   ringSize,
@@ -171,6 +173,24 @@ function stopOf(w: Yard, i: number): Stop | null {
   return wants(w, to, thing) ? null : { thing, ahead: kind, side: false };
 }
 
+/** Keep an exact quantity while the card is up. A growing till never adds carts to a quote. */
+export function chooseCarts(route: number, howMany: number | "max"): void {
+  const r = routeNamed(S.home, route);
+  if (!r) return;
+  const room = cartsMost(r.length) - r.carts;
+  let count = 0;
+  if (howMany === "max") {
+    let left = coins();
+    while (count < room) {
+      const price = cartPrice(r.carts + count);
+      if (price === null || price > left) break;
+      left -= price;
+      count++;
+    }
+  } else count = Math.min(howMany, room);
+  S.cartOrder = { route, carts: r.carts, count: Math.max(1, count) };
+}
+
 /** The dock on tile (`x`, `y`) of the yard you build in, a loading dock (`load`) or a cart dock, as its card says it. */
 export function dockView(x: number, y: number, load: boolean): DockView {
   const w = S.world;
@@ -203,7 +223,10 @@ export function dockView(x: number, y: number, load: boolean): DockView {
     };
   }
   const to = r.town === null ? yardAt(S.home, r.to) : null;
-  const price = nextCart(r);
+  const choice = S.cartOrder?.route === r.id && S.cartOrder.carts === r.carts ? S.cartOrder : null;
+  const count = Math.min(choice?.count ?? 1, cartsMost(r.length) - r.carts);
+  const price = cartTotal(r, count);
+  const funds = coins();
   return {
     outpost,
     ...(onDeck ? { onDeck } : {}),
@@ -221,8 +244,11 @@ export function dockView(x: number, y: number, load: boolean): DockView {
       waiting: ringSize(r, WAITING),
       onRoad: onRoad(r),
       arrived: ringSize(r, ARRIVED),
+      count,
       price,
-      short: price === null ? 0 : Math.max(0, price - coins()),
+      bought: choice?.bought ?? 0,
+      canBuy: funds >= (cartPrice(r.carts) ?? Infinity),
+      short: price !== null && price > funds,
       stops: load ? null : stopOf(w, i),
     },
   };
@@ -231,26 +257,27 @@ export function dockView(x: number, y: number, load: boolean): DockView {
 /**
  * What the card of the dock on tile (`x`, `y`) of the yard you build in shows of its route, as one
  * string: part of the key a pinned card is kept by (`cardKey`), since a route's carts and loads are
- * read through the card's hands and not its print. Whether Coins are short, not by how many: the till
- * grows every tick. Nothing for a tile with no dock.
+ * read through the card's hands and not its print. Only affordability changes the card as the till grows.
  */
 export function dockSays(x: number, y: number, load: boolean): string {
   const w = S.world;
   const k = w.kind[at(w, x, y)];
   if (k !== (load ? LOADING : CARTDOCK)) return "";
   const d = dockView(x, y, load);
-  return JSON.stringify(d.joined === null ? d : { ...d.joined, short: d.joined.short > 0 });
+  return JSON.stringify(d.joined ?? d);
 }
 
-/** Buys the route named `route` (its own name, `Route.id`) another cart at `price`, the price its card showed, by the rules' command: said in the feed (the dock's card stays up, its numbers new); else the rules' words (`say`). */
-export function buyCartHere(route: number, price: number, say: (words: string) => void): void {
-  const did = doNow({ do: "cart", route, price });
+/** One command at the quoted total, even for Max. Keep the card open on the new timetable. */
+export function buyCartHere(route: number, count: number, price: number, say: (words: string) => void): void {
+  const did = doNow({ do: "cart", route, count, price });
   if ("refused" in did) {
     say(`${did.why}.`);
     return;
   }
-  const carts = routeNamed(S.home, route)?.carts ?? 0;
-  feed(`Another cart is on the road: ${carts} on this route.`, "gold");
+  // Leave the receipt under the finger until a new quantity is chosen.
+  const r = routeNamed(S.home, route);
+  S.cartOrder = r ? { route, carts: r.carts, count: 0, bought: count } : null;
+  feed(`Bought ${count} ${count === 1 ? "cart" : "carts"}.`, "gold");
 }
 
 /** A free landing, or an explicit exchange with the route already using it. */

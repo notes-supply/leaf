@@ -152,6 +152,7 @@ describe("what the page writes for an act", () => {
     { do: "changeDock", route: 0, drop: { x: 9, y: 2 }, swap: null },
     { do: "changeDock", route: 1, drop: { x: 8, y: 0 }, swap: 0 },
     { do: "cart", route: 0, price: 2_000 },
+    { do: "cart", route: 0, price: 8_630, count: 4 },
     { do: "collect" },
     { do: "undo", entry: "" },
     { do: "undo", entry: "0h5c3g4e0o0y-2" },

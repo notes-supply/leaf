@@ -77,13 +77,14 @@ spec:
             periodSeconds: 10
             timeoutSeconds: 5
             failureThreshold: 6
-          # Measured on 2026-12-10 under live play: 300 to 365 MiB, up to 1.4 cores.
+          # CPU reached 1.4 cores on 2026-12-10. Over 2 hours on 2026-12-14, memory was 384 MiB at the median
+          # and 471 MiB at p90. The limit also covers the child that grows a region.
           resources:
             requests:
               cpu: "1"
               memory: 512Mi
             limits:
-              memory: 1536Mi
+              memory: 3Gi
           securityContext:
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true

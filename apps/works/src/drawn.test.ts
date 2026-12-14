@@ -283,6 +283,79 @@ test("deposits paint over several turns, sharing only a complete picture across 
   groundCache.clear();
 });
 
+test("a finished sheet keeps its art while the next deposit picture is still painting", () => {
+  const land = bareLand(
+    32,
+    32,
+    [
+      [4, 4, "coal"],
+      [20, 4, "clay"],
+    ],
+    [24, 24],
+  );
+  const sc = scope();
+  const p = sure(Painter.open(document.createElement("canvas"), sc), "painter");
+  const source = makeGround(land, true);
+  const floor = new MadeGround(source, p);
+  const hands = handsOf(1, () => true);
+  const both = { x: 0, y: 0, w: 383, h: 127 };
+  const draws: number[] = [];
+  p.from = (_sheet, _sx, _sy, _w, _h, x) => void draws.push(x);
+  p.begin(null);
+  floor.layFloor({ ...both, x: 256, w: 127 }, hands, Infinity);
+  expect(floor.memory.floorSheets).toBe(1);
+  const bytes = groundCache.bytes;
+  floor.layFloor(both, hands, 0);
+  expect(groundCache.bytes).toBe(bytes);
+  expect(draws).toEqual([0, 256]);
+  floor.layFloor(both, hands, Infinity);
+  expect(floor.memory.floorSheets).toBe(3);
+  expect(draws.slice(2)).toEqual([0, 128, 256]);
+  p.end();
+  groundCache.clear();
+  sc.close();
+});
+
+test("new ground uses the tiles' colours until a whole sheet is ready, including during a clearing", () => {
+  // The six sheets here are inside the yard, clear of the forest's separate trunk pictures.
+  const land = bareLand(48, 48, [], [20, 26]);
+  const sc = scope();
+  const p = sure(Painter.open(document.createElement("canvas"), sc), "painter");
+  const floor = new MadeGround(makeGround(land, true), p);
+  const view = { x: 235, y: 226, w: 256, h: 130 };
+  const hands = handsOf(1, () => true);
+  const clearing = handsOf(1, () => false, [0]);
+  let area = 0;
+  p.rect = (x, y, w, h) => {
+    expect(x >= 0 && y >= 0 && x + w <= view.w + 1 && y + h <= view.h + 1).toBe(true);
+    area += w * h;
+  };
+  p.begin(null);
+  floor.layFloor(view, clearing, 0);
+  expect(area).toBe(0);
+  floor.layClearing(view, land, 0, clearing);
+  expect(area).toBe((view.w + 1) * (view.h + 1));
+  expect(floor.memory.floorSheets).toBe(0);
+  area = 0;
+  expect(floor.ahead(view, hands, 0)).toBe(false);
+  floor.layFloor(view, hands, 0);
+  expect(floor.memory.floorSheets).toBe(0);
+  expect(area).toBe((view.w + 1) * (view.h + 1));
+  for (let k = 0; k < 64 && floor.memory.floorSheets === 0; k++) floor.layFloor(view, hands, 0);
+  expect(floor.memory.floorSheets).toBe(1);
+  area = 0;
+  floor.layFloor(view, hands, 0);
+  expect(area).toBeGreaterThan(0);
+  expect(area).toBeLessThan((view.w + 1) * (view.h + 1));
+  area = 0;
+  floor.layFloor(view, hands, Infinity);
+  expect(floor.memory.floorSheets).toBe(6);
+  expect(area).toBe(0);
+  p.end();
+  floor.drop();
+  sc.close();
+});
+
 test("the CPU floor reuses painted sheets across a pan and releases them on drop", () => {
   const sc = scope();
   const p = sure(Painter.open(document.createElement("canvas"), sc), "painter");
@@ -293,7 +366,7 @@ test("the CPU floor reuses painted sheets across a pan and releases them on drop
   const pan = (x: number) => {
     card.clear();
     p.begin(null);
-    floor.layFloor({ x, y: 0, w: 127, h: 127 }, hands);
+    floor.layFloor({ x, y: 0, w: 127, h: 127 }, hands, Infinity);
     p.end();
     return card.copied.length;
   };
@@ -328,7 +401,7 @@ test("a clearing keeps both floors only until the plot has cleared", () => {
   const view = { x: 128, y: 128, w: 120, h: 120 };
   const clearing = handsOf(1, () => false, [0]);
   p.begin(null);
-  floor.layFloor(view, clearing);
+  floor.layFloor(view, clearing, Infinity);
   floor.layClearing(view, land, 0, clearing);
   p.end();
   expect(p.memory.sheets).toBe(2 * 128 * 128 * 4);
@@ -336,6 +409,7 @@ test("a clearing keeps both floors only until the plot has cleared", () => {
   floor.layFloor(
     view,
     handsOf(1, () => true),
+    Infinity,
   );
   p.end();
   expect(p.memory.sheets).toBe(128 * 128 * 4);

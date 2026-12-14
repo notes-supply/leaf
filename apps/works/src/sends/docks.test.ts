@@ -2,14 +2,45 @@ import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
-import { addOutpost, create, item } from "@sequoia-leaf/factory";
+import { addOutpost, create, item, MILLI } from "@sequoia-leaf/factory";
 import { LAND } from "@sequoia-leaf/factory/test/routed.ts";
 import { must } from "@sequoia-leaf/factory/test/yards.ts";
+import { forgetLedger, fromLeaf } from "@sequoia-leaf/kit/purse.ts";
 import { readWorld } from "@sequoia-leaf/world";
 
 import { S } from "../state.ts";
 import { worldKnown } from "../world-known.ts";
-import { joinsOf, sendsOf } from "./docks.ts";
+import { chooseCarts, dockView, joinsOf, sendsOf } from "./docks.ts";
+
+test("Max counts the till once and holds the quote until the member picks again", () => {
+  const home = create({ seed: 3, tier: 3 });
+  home.towns = { names: ["Guild Town", "Saltby"], ways: [null, 1600], orders: [] };
+  S.world = home;
+  const [dx, y] = home.land.depot;
+  const x = dx + 4;
+  must(home, { do: "build", kind: "loading", x, y, dir: 0 });
+  must(home, { do: "send", town: 1, x, y });
+  const route = home.routes[0];
+  if (!route) throw Error("No road to Saltby");
+  const quote = () => dockView(x, y, true).joined;
+  fromLeaf({ coins: 4099, leaf: 0, version: 1 });
+  try {
+    home.till = MILLI;
+    chooseCarts(route.id, "max");
+    expect(quote()).toMatchObject({ count: 2, price: 4100, short: false });
+    home.till += 2210 * MILLI;
+    expect(quote()).toMatchObject({ count: 2, price: 4100 });
+    chooseCarts(route.id, "max");
+    expect(quote()).toMatchObject({ count: 3, price: 6310 });
+    home.till--;
+    expect(quote()).toMatchObject({ count: 3, price: 6310, short: true });
+    route.carts++;
+    expect(quote()).toMatchObject({ count: 1, price: 2100 });
+  } finally {
+    S.cartOrder = null;
+    forgetLedger();
+  }
+});
 
 test("the towns a cart can reach come nearest first, each with its own number, and a town without a road is left out", () => {
   const home = create({ seed: 3, tier: 3 });

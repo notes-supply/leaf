@@ -71,6 +71,7 @@ import {
   MADE_BY,
   makeable,
   makersOf,
+  MILL,
   MILLI,
   MIX_OF,
   MOST,
@@ -148,7 +149,7 @@ import type { ClearingPrint, GroundPrint, PlotPrint } from "./land.ts";
 import { launchPrint } from "./launch.ts";
 import { flowOf, numbersOf, saysNumbers } from "./numbers.ts";
 import { clockRef, machineRef, nodeRef, orderRef, rocketUnlock, sharesRef } from "./refs.ts";
-import { depositUse, gatheringAt, goalRows, itemRows, openedBy, tierRows } from "./relations.ts";
+import { depositUse, gatheringAt, goalRows, itemRows, millingAt, openedBy, tierRows } from "./relations.ts";
 import type { FarOutPrint, MouthInPrint, WaysPrint } from "./splitter.ts";
 import {
   given,
@@ -348,9 +349,10 @@ function standingPrint(i: number, k: Kind): StandingPrint {
   // grow the header by another paragraph and put Clock under the pointer.
   const worth = goods && studying !== null && st?.state === "working" ? researchWorth(studying) : null;
   const gathering = k === GATHERING ? gatheringAt(w, i) : null;
-  // The deposit and effective rate have their own places even while this piece is stopped.
+  const purpose = k === MILL ? millingAt(w, i, flow?.out) : gathering;
+  // The deposit or recipe and effective rate have their own places even while stopped.
   const working =
-    gathering && st?.state === "working"
+    purpose && st?.state === "working"
       ? rate.share < 1
         ? `Power is short. Working at ${Math.floor(rate.share * 100)}%.`
         : "Working."
@@ -379,7 +381,7 @@ function standingPrint(i: number, k: Kind): StandingPrint {
     making: making ? making.out : null,
     // Its recipe as it is now, but whether it waits for its parts: that is as its status says, held steady with it.
     flow: flow && st ? { ...flow, waiting: st.state === "waiting" || st.state === "starved" } : flow,
-    gathering,
+    purpose,
     seam: k === GATHERING ? seamAt(w.land, i) : null,
     ...madeNow(rate),
     numbers: saysNumbers(w) ? numbersOf(w, i) : [],

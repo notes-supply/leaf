@@ -12,6 +12,7 @@ import {
   CHARGED,
   deckAt,
   DEPOT,
+  direction,
   DOES,
   forAt,
   gatheredAt,
@@ -21,6 +22,7 @@ import {
   GROW_OF,
   isFolio,
   isItem,
+  isKind,
   isNode,
   isRaw,
   type Item,
@@ -28,13 +30,17 @@ import {
   itemTier,
   type Kind,
   KIND_INFO,
+  KIT,
   type Land,
   loadHolds,
   LOADING,
   locked,
+  MILL,
   MIX_OF,
+  nextOf,
   NONE,
   type Open,
+  pieceOf,
   REACTOR,
   RECIPE,
   type Recipe,
@@ -42,17 +48,19 @@ import {
   ROCKETS_N,
   ROD,
   STUDY,
+  takes as takesFrom,
   TIERS,
   type Unlock,
   unlockedBy,
   UNPACKER,
+  wants as wantsItem,
   type Yard,
 } from "@sequoia-leaf/factory";
 import type { Mention, Row } from "@sequoia-leaf/kit/card.ts";
 import { coinsText } from "@sequoia-leaf/kit/say.ts";
 
 import { researchListed } from "../figure/reach.ts";
-import { plural } from "./parts.ts";
+import { partsWords, plural } from "./parts.ts";
 import {
   itemNames,
   itemRef,
@@ -63,6 +71,7 @@ import {
   plotRef,
   recipeRef,
   tierRef,
+  tileRef,
   unlockRef,
 } from "./refs.ts";
 
@@ -232,6 +241,29 @@ export function gatheringAt({ land, open, site }: Yard, i: number): (Purpose & {
     return { item, what, next, mentions };
   }
   return { item, what, next: takeTo(land, open, item, mentions), mentions };
+}
+
+/** Name the actual receiving piece only when it takes this outlet and this good.
+ * A full line still connects. A turned belt or a machine set to another recipe may not. */
+export function outletOf(w: Yard, i: number, out?: Item): Mention | null {
+  const ahead = nextOf(w, i);
+  const to = out === undefined ? ahead : KIT.receiver(w, i, ahead, out);
+  if ((to === ahead && !takesFrom(w, to, i)) || (out !== undefined && !wantsItem(w, to, out))) return null;
+  const base = pieceOf(w, to);
+  const kind = w.kind[base] ?? NONE;
+  return isKind(kind) ? { name: machineMention(kind).name, ref: tileRef(base) } : null;
+}
+
+/** Before its first batch, a Mill can still explain what it does and which way it sends things. */
+export function millingAt(w: Yard, i: number, out?: Item): Purpose {
+  const to = outletOf(w, i, out);
+  const next = to ? `Feeds ${/^[aeiou]/.test(to.name) ? "an" : "a"} ${to.name}.` : `Faces ${direction(w.dir[i] ?? 0)}.`;
+  const mentions = to ? [to] : [];
+  const recipe = out === undefined ? null : RECIPE[out];
+  if (!recipe) return { what: sentence(KIND_INFO[MILL]?.what ?? ""), next, mentions };
+  const made = { ref: itemRef(recipe.out), name: ITEM_INFO[recipe.out]?.many ?? "" };
+  mentions.push(...recipe.from.flatMap(itemNames), made);
+  return { what: `Turns ${partsWords(recipe.out)} into ${made.name}.`, next, mentions };
 }
 
 const list = new Intl.ListFormat("en-GB");
