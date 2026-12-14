@@ -26,6 +26,7 @@ import {
   put,
   pylons,
   run,
+  testAsked,
   THREE,
   TWO,
   until,
@@ -285,7 +286,8 @@ const ROCKET = F.item("rocket");
 
 /** A pad facing east on its own tile `at` (covering two tiles round it), in a bare yard with tier 8 known: its tile. */
 function padAt(y: F.Yard, at: At): number {
-  return put(y, "launchpad", at, 0);
+  // As a member's first pad stands: Pipwick's test still asks for a test rocket, so one counts (`forNothing`).
+  return put(testAsked(y), "launchpad", at, 0);
 }
 /** Sets the pad on a tile to a rocket, by what it counts as, as its card does: naming the rocket it was set to. */
 function setRocket(y: F.Yard, pad: number, item: F.ItemName): ReturnType<typeof give> {
@@ -515,6 +517,34 @@ describe("the launch pad", () => {
     const dark = bareYard(60, 30, [55, 25]);
     const far = padAt(dark, [10, 10]);
     expect(F.status(dark, far)?.line).toBe("No power here. Place a pylon near it.");
+  });
+
+  test("never fires a launch that counts for nothing: once no project asks for a test rocket, a pad set to one holds, takes no charged cell and points at the rocket", () => {
+    // Pipwick's test is done in a tier 9 yard: no project asks for a test rocket.
+    const y = bareYard(32, 30, [27, 25]);
+    const pad = put(y, "launchpad", [14, 14], 0);
+    pylons(y);
+    const test = F.rocketSet(y.set[pad] ?? F.NONE);
+    for (const p of test?.parts ?? []) fill(y, pad, p.item, p.need);
+    // A crate of charged cells against its west side gives it none: they would only go flat in it.
+    crate(y, [11, 14], 0, THREE, 50);
+    for (let t = 0; t < 20; t++) F.step(y);
+    expect([test?.id, chargedIn(y, pad)]).toEqual(["test", 0]);
+    // Holding every cell it needs, it still does not fire.
+    fill(y, pad, THREE, test?.cells ?? 0);
+    for (let t = 0; t < 20; t++) F.step(y);
+    expect([y.depot[TESTROCKET] ?? 0, F.status(y, pad)?.state, F.status(y, pad)?.line]).toEqual([
+      0,
+      "idle",
+      "Tested. No project asks for a test rocket now: set it to Rocket, whose every launch counts.",
+    ]);
+    // Set to the rocket, what it holds stays for it, and a rocket's launch always counts.
+    expect("refused" in setRocket(y, pad, "rocket")).toBe(false);
+    const rocket = F.rocketSet(y.set[pad] ?? F.NONE);
+    for (const p of rocket?.parts ?? []) fill(y, pad, p.item, p.need - F.held(y.holders, F.holderOf(y, pad), p.item));
+    fill(y, pad, THREE, (rocket?.cells ?? 0) - chargedIn(y, pad));
+    F.step(y);
+    expect([y.depot[F.item("rocket")], [...y.launches.ever][0]]).toEqual([1, 1]);
   });
 
   test("a test rocket, 100 charged cells at once: 1 charger at grade I against its back does it, and 2 do it sooner", () => {

@@ -17,6 +17,7 @@ import {
   pylons,
   rocketPad,
   run,
+  testAsked,
   THREE,
   TWO,
 } from "@sequoia-leaf/factory/test/launch.ts";
@@ -31,7 +32,7 @@ function tick(y: F.Yard): void {
 }
 
 test("cells of every bars that come in across two beats are all counted over the last minute, those with 1 bar that go flat on a beat's tick too", () => {
-  const y = bareYard(32, 30, [27, 25]);
+  const y = testAsked(bareYard(32, 30, [27, 25]));
   const pad = put(y, "launchpad", [14, 14], 0);
   beginCounts(y);
   // With no power it never launches: one cell of each bars comes in on every tick, the beats' ticks too,
@@ -54,7 +55,7 @@ test("cells of every bars that come in across two beats are all counted over the
 });
 
 test("after a launch that leaves charged cells behind, only what came in after it is counted", () => {
-  const y = bareYard(32, 30, [27, 25]);
+  const y = testAsked(bareYard(32, 30, [27, 25]));
   const pad = rocketPad(y);
   for (const n of [ONE, TWO, THREE]) fill(y, pad, n, 50);
   // A belt into its back, fed a charged cell with 3 bars whenever its first tile is free.

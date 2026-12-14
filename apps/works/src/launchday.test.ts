@@ -22,6 +22,7 @@ import {
   readCommand,
   type Yard,
 } from "@sequoia-leaf/factory";
+import { testAsked } from "@sequoia-leaf/factory/test/launch.ts";
 
 import { ctx, opened, useFakeLeaf } from "../test/fake-leaf.ts";
 import { padCounted } from "./pads.ts";
@@ -51,7 +52,8 @@ function fill(y: Yard, x: number, z: number, name: Parameters<typeof item>[0], c
 
 /** The pad's yard: tier 8 known, the yard owning the Long Meadow and the Old Quarry south of the yard plot. */
 function padYard(): Yard {
-  const y = create({ seed: 6, tier: 9 });
+  // Pipwick's test still asking, as a member's first pad finds it: a test rocket counts, so it fires.
+  const y = testAsked(create({ seed: 6, tier: 9 }));
   y.at = ctx().now;
   for (const name of ["Long Meadow", "The Old Quarry"]) {
     const plot = y.land.plots.find((p) => p.name === name)?.plot ?? null;
