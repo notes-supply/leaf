@@ -190,7 +190,8 @@ export class Journey {
   async until(what: string, expression: string, ms = 6000): Promise<void> {
     const until = Date.now() + ms;
     // Sample on the game's own frames, checking for browser faults between samples.
-    const sample = `Boolean(${expression}) || new Promise(ok => win.requestAnimationFrame(() => ok(false)))`;
+    const sample = `Promise.resolve(${expression}).then(value =>
+      Boolean(value) || new Promise(ok => win.requestAnimationFrame(() => ok(false))))`;
     while (!(await this.read(sample, Math.max(1, until - Date.now()), `waiting for ${what}`))) {
       if (this.timed && Date.now() >= until) throw Error(`${this.title}: expected ${what}`);
     }
@@ -264,7 +265,16 @@ export class Journey {
   async press(label: string, selector = button(label)): Promise<void> {
     await this.settle();
     const aim = centre(selector);
-    await this.until(`reachable ${label}`, aim);
+    // A visible target can still be moving. After Escape the hand changes
+    // height, then the page measures it and puts Fika on the new edge.
+    await this.until(
+      `reachable, stationary ${label}`,
+      `(async () => {
+      const sample = () => new Promise(ok => win.requestAnimationFrame(() => ok(${aim})));
+      const a = await sample(), b = await sample();
+      return a && b && a.x === b.x && a.y === b.y;
+    })()`,
+    );
     await this.tap(label, await this.point(aim));
   }
 
