@@ -17,7 +17,6 @@ import {
   arrivalPos,
   capped,
   type Delivery,
-  EMPTY_LINE,
   FEEDS,
   INDEPENDENT,
   LEN_MASK,
@@ -209,7 +208,6 @@ export function stepJunction(y: Yard, i: number, wire: Wire, del: Delivery): voi
   const n = y.item[i] ?? NONE;
   if (n === NONE) {
     opened(y, i, node, ACROSS + v, v > ACROSS ? v - ACROSS : 0, wire, del);
-    if (wire.waysIn.length === 0) wire.waiting[i] = EMPTY_LINE;
     return;
   }
   const p = y.prog[i] ?? 0;

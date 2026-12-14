@@ -111,8 +111,8 @@ function run(l: Layout): { got: Record<Way, number>; order: Way[] } {
   const wire = wireOf(y);
   const stepsAt = (i: number): number => {
     const node = wire.nodeOf[i] ?? -1;
-    for (let o = 0; o < wire.order.length; o++) {
-      const t = stepTile(wire.order[o] ?? 0);
+    for (let o = 0; o < wire.handSteps.length; o++) {
+      const t = stepTile(wire.handSteps[o] ?? 0);
       if (t === i || (node >= 0 && wire.nodeOf[t] === node)) return o;
     }
     return Infinity;

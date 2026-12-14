@@ -720,11 +720,11 @@ export function rewire(y: Yard): Wire {
     const to = toward(y.land, from, d);
     taken[to] = ((taken[to] ?? 0) & ~(1 << side)) | (16 << side);
   }
-  const transport = compileTransport(y, taken, DELIVERY, taps, atOutlet);
+  const { order, ...transport } = compileTransport(y, taken, DELIVERY, taps, atOutlet);
   const recipes = ALL_KINDS.map((k) => recipesFor(y.open, k));
   const wire: Wire = {
     ...transport,
-    order: handSteps(y, transport.order, transport.nodeOf, transport.segCount),
+    handSteps: handSteps(y, order, transport.nodeOf, transport.segCount),
     arms,
     taps,
     pickups,

@@ -207,7 +207,7 @@ export interface Wire {
    * appears once at its head tile, and each tunnel once at its far mouth (`transport.ts`).
    * Entries carry the action in their low two bits. Read the tile with `stepTile`.
    */
-  readonly order: TileList;
+  readonly handSteps: TileList;
   /**
    * Every piece that works, and every piece that burns for power, in reach, in the plumbing's order,
    * with a clock or none: what everything but the tick reads of them (`flow`).

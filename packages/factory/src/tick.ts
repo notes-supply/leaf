@@ -344,13 +344,13 @@ function handOn(y: Yard, wire: Wire, waiting: Uint8Array): void {
     wire.nodeHeld.fill(0);
     wire.phase = 1;
   }
-  const { order, nodeOf, waysIn } = wire;
+  const { handSteps, nodeOf, waysIn } = wire;
   const del = deliveryOf(wire);
   const out = y.holders.out;
   const rows = y.row;
   const merging = waysIn.length !== 0;
-  for (let o = 0; o < order.length; o++) {
-    const entry = order[o] ?? 0;
+  for (let o = 0; o < handSteps.length; o++) {
+    const entry = handSteps[o] ?? 0;
     const i = stepTile(entry);
     const state = waiting[i];
     if (state === 1) continue;
