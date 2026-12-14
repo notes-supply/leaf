@@ -16,6 +16,7 @@ import { Clock, Effect } from "effect";
 import { SqlClient } from "effect/sql";
 
 import { PlayerNames } from "../src/game/names.ts";
+import { landWorkers } from "../src/workers/land.ts";
 import { WorldClaims, WorldFile } from "../src/world/claims.ts";
 import { outposts } from "../src/world/outposts.ts";
 import { WorldRegions } from "../src/world/regions.ts";
@@ -101,6 +102,9 @@ export const stageWorld = (who: { readonly id: PlayerId; readonly name: string }
         const by = typeof op.by === "string" ? parsePlayerId(op.by) : undefined;
         const price = typeof op.price === "number" ? op.price : OUTPOST_FIRST;
         said = yield* outpost.take({ playerId: by ?? player, guest: false }, op.outpost, price, now);
+        // Staging can buy nine gates back to back. Finish each worker's
+        // cleanup before starting the next take's two-second queue wait.
+        yield* landWorkers.drained;
         continue;
       }
       if (!("home" in op)) continue;

@@ -98,10 +98,11 @@ function open(config: Partial<Settings> = {}, fakes: Fakes = {}) {
   const leaf = testLeaf(clock, fetcher, { worldOpen: true, worldOutposts: true, ...config }, fakes);
   const app = leaf.app();
   leaves.push(leaf, app);
-  const send = (method: string, path: string, player: PlayerId = alice, body?: unknown) =>
+  const send = (method: string, path: string, player: PlayerId = alice, body?: unknown, signal?: AbortSignal) =>
     Promise.resolve(
       app.request(path, {
         method,
+        ...(signal ? { signal } : {}),
         headers: { Cookie: `seq_session=${SESSIONS[player]}`, Origin: ORIGIN, "Content-Type": "application/json" },
         ...(body === undefined ? {} : { body: JSON.stringify(body) }),
       }),
@@ -273,6 +274,32 @@ describe("an outpost", () => {
     const both = await Promise.all([answer(take2(alice, gate)), answer(take2(alice, gate))]);
     expect(both[0]).toEqual(both[1]);
     expect((await everything(leaf2)).coins.filter((c) => c["amount"] === -FIRST)).toHaveLength(1);
+  });
+
+  it("a yard read after disconnecting mid-take sees the gate and the Coins spent together", async () => {
+    const o = open({}, { testClock: true });
+    await ready(o, alice, one);
+    const before = await purse(o.leaf, alice);
+    const till = Math.floor((await stored(o.leaf, alice)).y.till / F.MILLI);
+    const done = Deferred.makeUnsafe<void>();
+    const growing = o.leaf.run(landWorkers.run("grow")(Deferred.await(done)));
+    try {
+      await until(() => landWorkers.status().active?.kind === "grow", "growth started");
+      const page = new AbortController();
+      const sent = o.send("POST", "/v1/game/world/outposts", alice, { site: gate, price: FIRST }, page.signal);
+      await until(() => landWorkers.status().waiting === 1, "the take waiting");
+      page.abort();
+      const read = o.send("GET", "/v1/game/play/works");
+      await o.leaf.run(Deferred.succeed(done, undefined));
+      const body = await (await read).json();
+      const { rev, y } = await stored(o.leaf, alice);
+      expect(body).toMatchObject({ rev, purse: { coins: before + till - FIRST } });
+      expect(y.outposts.map((post) => post.site)).toEqual([gate]);
+      expect((await sent).ok).toBe(false);
+    } finally {
+      await o.leaf.run(Deferred.succeed(done, undefined));
+      await growing;
+    }
   });
 
   it("at a price that has moved, or short of Coins, or before its tier, is refused and changes nothing", async () => {
