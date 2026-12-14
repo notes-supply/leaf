@@ -1,0 +1,9 @@
+{
+  "id": "works-stay-in-the-yard",
+  "at": "2026-12-14T01:45Z",
+  "title": "Keep building through a restart",
+  "lines": [
+    "When the server restarts, the belts keep moving and you can keep building. The Works checks your changes as soon as it reconnects.",
+    "If the rules changed while you were building, the Works asks you to check your yard before trying again."
+  ]
+}

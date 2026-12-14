@@ -407,7 +407,19 @@ async function opened(params: URLSearchParams): Promise<{ id: string; name: stri
   if (of !== null && of !== me.id) S.visiting = { id: of, name: "Someone" };
   document.body.classList.toggle("visiting", S.visiting !== null);
   // In a visit, the owner's name is asked of Leaf meanwhile.
-  const [trouble, owner] = await Promise.all([openYard(me.id, card), S.visiting && askPerson(S.visiting.id)]);
+  const [trouble, owner] = await Promise.all([
+    openYard(me.id, card, {
+      room: true,
+      unconfirmed: (reload) =>
+        pageCard(
+          "The Works updated",
+          "The server hasn't confirmed your last changes. Check what was saved before you try again.",
+          "Check my yard",
+          reload,
+        ),
+    }),
+    S.visiting && askPerson(S.visiting.id),
+  ]);
   // With the world open, a new member's yard is made only where they take their first home: the page opens on the country.
   if (trouble === "no_yard") {
     firstHome.on = true;

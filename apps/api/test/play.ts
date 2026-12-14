@@ -17,6 +17,7 @@ import type { PlayerNames } from "../src/game/names.ts";
 import type { Coins } from "../src/play/coins.ts";
 import type { Play } from "../src/play/service.ts";
 import type { PlayStore } from "../src/play/store.ts";
+import { KeptLive } from "../src/play/tending.ts";
 import type { Quests } from "../src/quests/store.ts";
 import type { WorldClaims } from "../src/world/claims.ts";
 import { Companies } from "../src/world/companies.ts";
@@ -347,12 +348,18 @@ for (const [index, member] of [...members, pebblefoot, ...crowd, ...away, ...atM
   mojang.textures.set(`https://textures.minecraft.net/texture/${texture}`, skinPng(member.look));
 }
 
+// The rollout journey runs two successive copies of the real app against
+// one disposable file. Seed it only once. The replacement must read the first writer's saves.
+const database = process.env.LEAF_JOURNEY_ROLL ? process.env.LEAF_JOURNEY_DB : undefined;
+const resume = database !== undefined && existsSync(database);
+const keptLive = database && KeptLive.defaultValue();
 const leaf = testLeaf(
   clock,
   judging,
   {
     ...(talk ? { moderator: { url: MODERATOR, token: Redacted.make("play") } } : {}),
     publicDir,
+    ...(database ? { databasePath: database, playWorkers: 1 } : {}),
     gzipPages: true,
     publicOrigin: origin,
     gameSignInUrl: `${origin}/sign-in?return_to=`,
@@ -363,6 +370,7 @@ const leaf = testLeaf(
   },
   {
     mojang: mojang.service,
+    ...(keptLive ? { keptLive } : {}),
     log: printLog,
     ...(steady === undefined ? {} : { dice: steadyDice(steady) }),
   },
@@ -562,7 +570,7 @@ async function playTheDay() {
   playingAt = undefined;
 }
 
-await playTheDay();
+if (!resume) await playTheDay();
 const held = (await leaf.account(tester.id)).balance;
 // Tester's Leaf as `--leaf` says after the day: spent down to it, or a staff grant up to it (the widest purse).
 if (leftLeaf !== undefined && held > leftLeaf) {
@@ -832,7 +840,7 @@ const others = [
   ...crowd.map((m) => ({ id: m.id, guest: false })),
 ];
 // Neighbours' homes are placed before the server answers, so a page never opens on a country half seeded.
-if (neighbours.length > 0) await leaf.run(seedNeighbours(neighbours));
+if (!resume && neighbours.length > 0) await leaf.run(seedNeighbours(neighbours));
 // Restore the settled yard on its own land. Taking the site again would try
 // to move the yard. All identities and spending money belong to this rig.
 const preview = process.env["LEAF_PREVIEW_YARD"];
