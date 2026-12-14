@@ -20,7 +20,7 @@
  * `Unlocks`.
  */
 import { ALL_ITEMS, type Counts, type Goal, GOALS, isNode, type Item, NODES, type Unlock } from "@sequoia-leaf/factory";
-import { describe, type Description, link } from "@sequoia-leaf/kit/card.ts";
+import { face, link } from "@sequoia-leaf/kit/card.ts";
 import { el, icon } from "@sequoia-leaf/kit/dom.ts";
 import { coinsText, whole } from "@sequoia-leaf/kit/say.ts";
 
@@ -37,20 +37,11 @@ const SLOT = { row: 14, head: 18 } as const;
  * twice the size where it is small enough to fit so, and cut to the slot where it is larger (a tall
  * machine is known by its head). Nothing for a thing with no card.
  */
-function pictureOf(ref: string | null, size: number): Node | null {
-  const art = ref === null ? null : (faces.of(ref)?.icon ?? null);
+export function pictureOf(ref: string | null, size: number): Node | null {
+  const art = ref === null ? null : (face(ref)?.icon ?? null);
   if (art instanceof HTMLCanvasElement)
     return Math.max(art.width, art.height) * 2 <= size ? pic(art, 2) : fitted(art, size, size);
   return art instanceof Element ? art.cloneNode(true) : null;
-}
-
-/**
- * A row's name and picture for a thing, as its card has them: until the page says how to make just
- * those (`setFaces`, from its prints), its whole card's.
- */
-const faces: { of: (ref: string) => Pick<Description, "name" | "icon"> | null } = { of: describe };
-export function setFaces(of: typeof faces.of): void {
-  faces.of = of;
 }
 
 /** A goal's own picture, as its head shows it, at most `size` across; nothing for a goal with none. */
@@ -114,7 +105,7 @@ function list(
 ): Listed {
   const names = opts.names ?? true;
   const live: (() => void)[] = [];
-  const nameOf = (line: Line): string => line.name ?? faces.of(line.ref)?.name ?? "";
+  const nameOf = (line: Line): string => line.name ?? face(line.ref)?.name ?? "";
   // Every row holds, unseen, each name in the list and the widest count it can show (`shadows`).
   const allNames = names ? lines.map(nameOf) : [];
   const widest = lines.flatMap((line) => {
@@ -376,6 +367,46 @@ export function namedHead(name: string, ref: string, side: Node | null): HTMLEle
     el("span", "gh-name k-name k-thing-name", { text: name }),
   );
   return el("div", "gh", {}, what, side);
+}
+
+/** Show a card by name without taking it. Leave its place in the list so a second
+ * choice puts the first back, with its folds and live bars intact. */
+export function goalIndex(
+  body: HTMLElement,
+  kind: "project" | "research",
+  cards: ReadonlyMap<Goal, HTMLElement>,
+): HTMLElement {
+  const choices = Array.from(cards, ([g, card]) => ({ id: GOALS[g]?.id, title: GOALS[g]?.title ?? "", card })).toSorted(
+    (a, b) => a.title.localeCompare(b.title),
+  );
+  const label =
+    kind === "project"
+      ? `${cards.size} ${cards.size === 1 ? "project" : "projects"} ready`
+      : `Ready to study (${cards.size})`;
+  const place = document.createComment("selected card");
+  let shown: HTMLElement | undefined;
+  const pick = el(
+    "select",
+    "k-select",
+    {
+      "aria-label": kind === "project" ? "Find a project to take" : "Find research ready to study",
+      // Type a name with the game's own keys, without moving the yard.
+      onkeydown: (e) => e.stopPropagation(),
+      onchange: () => {
+        const card = choices.find((c) => c.id === pick.value)?.card;
+        if (!card) return;
+        if (shown) place.replaceWith(shown);
+        card.replaceWith(place);
+        index.after(card);
+        shown = card;
+        body.scrollTop = 0;
+      },
+    },
+    el("option", "", { value: "", text: label, disabled: true, selected: true }),
+    ...choices.map((c) => el("option", "", { value: c.id, text: c.title })),
+  );
+  const index = el("div", "k-select-box goal-index", {}, pick, icon("down"));
+  return index;
 }
 
 /** How a node is spoken of: "Lesson 2 of 4", "Tier 1 project", "Tier 1 commission". */

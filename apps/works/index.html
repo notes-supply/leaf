@@ -1667,12 +1667,17 @@
       .study-slot {
         display: contents;
       }
-      .study-index,
-      .study-index .k-select {
+      .goal-index,
+      .goal-index .k-select {
         width: 100%;
         min-width: 0;
         min-height: 44px;
         text-overflow: ellipsis;
+      }
+      @media (max-width: 659px) {
+        .goal-index .k-select {
+          font: var(--f-ui);
+        }
       }
       /* Research, as the small tree it is: each row a piece of it, the later hanging off the earlier. */
       .branch {
@@ -2341,6 +2346,17 @@
           bottom: var(--floor);
           width: calc(100% - var(--side));
           max-height: min(72vh, calc(100dvh - var(--floor) - var(--sheet-top, 0px) - var(--u) * 2));
+        }
+        /* A full book already covers the tools. Its cards can use the same space. */
+        body.panel-open:has(> #panel.full:not([hidden])) {
+          --sheet-top: var(--top);
+          --sheet-floor: var(--bottom);
+          > .k-tip.k-info.sheet {
+            width: 100%;
+          }
+          .k-info.sheet .k-info-head .k-name {
+            font: var(--f-name);
+          }
         }
         /* Keep the actions and the way back as easy to tap as Build. On a
            crowded card use a smaller picture so the rates still fit. */

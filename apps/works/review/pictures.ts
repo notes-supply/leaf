@@ -4,7 +4,7 @@ import { mkdirSync } from "node:fs";
 import { join, resolve } from "node:path";
 
 import * as F from "@sequoia-leaf/factory";
-import { learn } from "@sequoia-leaf/factory/test/goals.ts";
+import { forget, learn, needsFirst } from "@sequoia-leaf/factory/test/goals.ts";
 import { near, tileNear } from "@sequoia-leaf/factory/test/near.ts";
 import { must, staged } from "@sequoia-leaf/factory/test/yards.ts";
 import { readWorld } from "@sequoia-leaf/world";
@@ -219,6 +219,12 @@ const scenes: Record<string, Scene> = {
     open: () => 'works.close(); works.open("research");',
     visible: "[data-research=planchest] .gl-what",
   },
+  recipe: {
+    page: "tour",
+    stage: "study",
+    open: () => 'works.close(); works.open("research");',
+    visible: "[data-research=brassfolio] .gl-what",
+  },
   yard: { page: "works", open: () => "", visible: canvas },
   input: breaker,
   "input-card": breaker,
@@ -257,6 +263,11 @@ const scenes: Record<string, Scene> = {
   },
   outpost: { page: "works", stage: "holding", open: (_, site) => `worksSeeSite(${site})`, visible: ".c-dock" },
   research,
+  projects: {
+    page: "tour",
+    open: () => 'works.close(); works.open("tier");',
+    visible: ".goal:has([data-goal=crates])",
+  },
   clerk: { ...research, visible: "[data-research=clerk]" },
 };
 
@@ -356,9 +367,10 @@ async function prepare(base: string, fixture: Scene["stage"] = "mid"): Promise<{
   if (fixture === "first") return { at: 0 };
   const world = readWorld(await Bun.file(join(tree, "packages/world/data/world.json")).text());
   const gates = fixture === "free" || fixture === "holding";
+  const tierEight = name === "clerk" || name === "projects";
   const yard =
-    name === "clerk" || name === "next-study" || scene?.piece || scene === landing
-      ? F.create({ tier: scene?.piece === "launchpad" ? 9 : name === "clerk" ? 8 : 5, seed: 3 })
+    tierEight || name === "next-study" || scene?.piece || scene === landing
+      ? F.create({ tier: scene?.piece === "launchpad" ? 9 : tierEight ? 8 : 5, seed: 3 })
       : fixture === "depot"
         ? depotYard()
         : fixture === "bench"
@@ -395,6 +407,13 @@ async function prepare(base: string, fixture: Scene["stage"] = "mid"): Promise<{
     must(yard, { do: "build", kind: "sorter", ...at, dir: 2 });
     must(yard, { do: "sort", ...at, item: "glass" });
     must(yard, { do: "side", ...at, right: true });
+  }
+  if (name === "projects") {
+    // All the optional projects left at tier 8, including crates. One in hand and one in line.
+    const kept = new Set(yard.done.filter((g) => F.GOALS[g]?.kind !== "project").flatMap((g) => needsFirst(g)));
+    forget(yard, new Set(yard.done.filter((g) => !kept.has(g))));
+    must(yard, { do: "take", node: "boiler" });
+    must(yard, { do: "queue", node: "signs" });
   }
   if (name === "clerk") {
     must(yard, { do: "build", kind: "study", ...near(-4, -3), dir: 0 });
@@ -566,6 +585,7 @@ function steps(view: Scene, at: number, focus = ""): Step[] {
   // phone sheet moves to the desktop edge, keeping the same server and yard.
   const reframe =
     standalone ||
+    name === "recipe" ||
     view === landing ||
     view.piece === "launchpad" ||
     view.stage === "small" ||
@@ -575,7 +595,7 @@ function steps(view: Scene, at: number, focus = ""): Step[] {
     view.stage === "holding" ||
     (view.stage === "orders" && !rideToSaltby);
   return widths.flatMap(([w, h, r], i) => [
-    view.piece === "launchpad" && w < 660 ? ["phone", w, h] : ["size", w, h, r],
+    (name === "recipe" || view.piece === "launchpad") && w < 660 ? ["phone", w, h] : ["size", w, h, r],
     until(`innerWidth === ${w} && innerHeight === ${h} && devicePixelRatio === ${r}`, "Wrong viewport"),
     until(
       `${ready} && [...document.querySelectorAll("${canvas}")].some(c=>c.width && c.style.visibility!=="hidden")`,
@@ -619,26 +639,52 @@ function steps(view: Scene, at: number, focus = ""): Step[] {
     ...(name === "notices"
       ? [until('document.querySelector("#banner:not([hidden]),[data-book=notices][data-n]")', "No Outposts notice")]
       : []),
-    ...(name === "clerk"
+    ...(name === "clerk" || name === "projects"
       ? [
           [
             "eval",
             `(() => {
-            const pick = document.querySelector(".study-index select");
+            const pick = document.querySelector(".goal-index select, .study-index select");
             if (!pick) return true;
-            for (const id of [...Array.from(pick.options, o => o.value).filter(Boolean), "clerk"]) {
+            const projects = ${name === "projects"};
+            const action = projects ? "Take" : "Study";
+            const ids = Array.from(pick.options, o => o.value).filter(Boolean);
+            if (projects) {
+              const available = [...document.querySelectorAll(".goal .gh")].filter(h =>
+                [...h.querySelectorAll("button")].some(b => b.innerText.trim() === action));
+              if (!ids.includes("crates") || available.length !== ids.length) throw new Error("Missing projects");
+            }
+            for (const id of [...ids, projects ? "crates" : "clerk"]) {
               pick.value = id;
               pick.dispatchEvent(new Event("change"));
-              const card = document.querySelector('[data-research="' + id + '"]');
-              const study = [...card.querySelectorAll("button")].find(b => b.innerText.trim() === "Study");
-              const r = study.getBoundingClientRect();
-              if (!study.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)))
+              const card = document.querySelector((projects ? '[data-goal=' : '[data-research=') + id + ']');
+              const button = [...card.querySelectorAll("button")].find(b => b.innerText.trim() === action);
+              const r = button.getBoundingClientRect();
+              if (!button.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)))
                 throw new Error(id + " is out of reach");
             }
             return true;
           })()`,
           ],
           ["wait", 300],
+        ]
+      : []),
+    ...(name === "recipe"
+      ? [
+          [
+            "eval",
+            `(document.querySelector('[data-research=brassfolio] .gl-what[data-ref$=":${F.item("brass")}"]').scrollIntoView({block:"center"}),true)`,
+          ],
+          ["wait", 300],
+          [
+            "tapAt",
+            `(() => {
+            const r = document.querySelector('[data-research=brassfolio] .gl-what[data-ref$=":${F.item("brass")}"]').getBoundingClientRect();
+            return {x:r.x+r.width/2,y:r.y+r.height/2};
+          })()`,
+          ],
+          until('document.querySelector(".k-info.pinned")', "Brass folio did not pin"),
+          ["wait", 400],
         ]
       : []),
     ...(name === "plans"
