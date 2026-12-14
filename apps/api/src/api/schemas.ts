@@ -465,6 +465,14 @@ const WorksGap = Schema.Struct({
   behind: Schema.NullOr(Schema.Boolean),
   part: Schema.Literals(WORKS_PARTS),
   ms: WorksTimes,
+  timers: Schema.optionalKey(
+    Schema.Struct({
+      count: FrameCount,
+      quietMs: FrameMs,
+      firstMs: Schema.optionalKey(FrameMs),
+      lastMs: Schema.optionalKey(FrameMs),
+    }),
+  ),
   previous: Schema.optionalKey(WorksTimes),
 });
 const WorksFrames = Schema.Struct({

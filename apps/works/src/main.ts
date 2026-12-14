@@ -24,7 +24,7 @@ import { askPerson } from "@sequoia-leaf/kit/person.ts";
 import type { Trouble } from "@sequoia-leaf/kit/play.ts";
 import { here } from "@sequoia-leaf/kit/presence.ts";
 import { failedToOpen, report } from "@sequoia-leaf/kit/report.ts";
-import { type Scope, scope } from "@sequoia-leaf/kit/scope.ts";
+import { type Release, type Scope, scope } from "@sequoia-leaf/kit/scope.ts";
 import { fromTown, tell } from "@sequoia-leaf/kit/shell.ts";
 import { fontsReady } from "@sequoia-leaf/kit/text.ts";
 import { must } from "@sequoia-leaf/kit/util.ts";
@@ -72,7 +72,7 @@ import { stepClearing } from "./plots.ts";
 import { drawingFor } from "./resolution.ts";
 import { drawYard, groundMemory, wipe } from "./scene.ts";
 import { murmur, yardSfx } from "./sound.ts";
-import { lap, OpeningGap, spent, WorksWindow } from "./spent.ts";
+import { lap, OpeningGap, spent, TIMER_MS, WorksWindow } from "./spent.ts";
 import { builds, eyeX, eyeY, S } from "./state.ts";
 import { aTurn } from "./steps.ts";
 import { NO_LESSONS, type Nudge, stepLessons } from "./teach.ts";
@@ -469,17 +469,31 @@ function paceDrawing(frame: (now: number, dt: number) => void): void {
   // frames' beginnings, and what it went on, the parts (`lap`) of the frame that began it.
   const first = new OpeningGap();
   const measuring = sc.child();
-  measuring.every(50, () => first.timers++);
+  // Share the opening timer with the frame report while drawing at full pace.
+  let stopTimer: Release | undefined;
+  const tick = (): void => {
+    detail.timer(performance.now());
+    if (!measuring.closed) first.timers++;
+  };
+  const pauseTimer = (): void => {
+    stopTimer?.();
+    stopTimer = undefined;
+  };
   measuring.on(window, "blur", () => {
     first.blurred = true;
   });
-  measuring.on(document, "visibilitychange", () => {
-    first.hidden ||= document.hidden;
+  sc.on(document, "visibilitychange", () => {
+    if (document.hidden) {
+      first.hidden = true;
+      pauseTimer();
+    }
   });
   const counting = { was: spent.on, rows: [] as NonNullable<typeof spent.frames> };
   spent.on = true;
   spent.frames ??= counting.rows;
   const loop = paced(sc, (now, dt, resting) => {
+    if (resting) pauseTimer();
+    else stopTimer ??= sc.every(TIMER_MS, tick);
     if (stage.on && stage.on.p.scale > 1) stage.on.p.recover();
     restPicture(resting);
     if (!measuring.closed) first.frame(now, counting.rows.at(-1), resting, document.hidden, document.hasFocus());
