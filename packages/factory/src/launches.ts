@@ -14,15 +14,15 @@ import { levelsCost } from "./tracks.ts";
 
 /** The fifteen numbers: launches ever and spent, by kind of launch, and a level of each track. */
 export interface Launches {
-  readonly ever: Uint32Array;
-  readonly spent: Uint32Array;
+  readonly ever: Float64Array;
+  readonly spent: Float64Array;
   readonly levels: Uint32Array;
 }
 
 /** A yard's launches before its first: none. */
 export const noLaunches = (): Launches => ({
-  ever: new Uint32Array(LAUNCH_KINDS.length),
-  spent: new Uint32Array(LAUNCH_KINDS.length),
+  ever: new Float64Array(LAUNCH_KINDS.length),
+  spent: new Float64Array(LAUNCH_KINDS.length),
   levels: new Uint32Array(TRACK_IDS.length),
 });
 
@@ -32,8 +32,11 @@ const PARTS = [
   ["spent", LAUNCH_KINDS],
   ["levels", TRACK_IDS],
 ] as const;
-/** The most a kept number may be: past it the yard is no yard's. */
-const MOST = 1e9;
+/** What readers through version 39 can restore. Levels cost at least n(n+1)/2 launches, so even
+ * spending every exact integer launch on a single track cannot push its level to this number. */
+const OLD_MOST = 1e9;
+export const needsLargeLaunches = (l: Launches): boolean =>
+  l.ever.some((v) => v > OLD_MOST) || l.spent.some((v) => v > OLD_MOST);
 
 type Rec = Record<string, unknown>;
 const isRec = (v: unknown): v is Rec => typeof v === "object" && v !== null && !Array.isArray(v);
@@ -55,8 +58,8 @@ export function keptLaunches(l: Launches): { launches?: Record<string, Record<st
 }
 
 /** A kept number: a whole number up to the most, or null. */
-const keptNumber = (c: unknown): number | null =>
-  typeof c === "number" && Number.isInteger(c) && c >= 0 && c <= MOST ? c : null;
+const keptNumber = (c: unknown, most: number): number | null =>
+  typeof c === "number" && Number.isInteger(c) && c >= 0 && c <= most ? c : null;
 
 /**
  * Puts back kept launches onto a yard's (as new): each a whole number up to the most, by a name this
@@ -69,11 +72,11 @@ export function launchesOnto(l: Launches, kept: unknown): void {
     const v = kept[part];
     if (!isRec(v)) continue;
     names.forEach((name, n) => {
-      const c = keptNumber(v[name]);
+      const c = keptNumber(v[name], part === "levels" ? OLD_MOST : Number.MAX_SAFE_INTEGER);
       if (c !== null) l[part][n] = c;
     });
   }
-  const level = isRec(kept.levels) ? keptNumber(kept.levels[RETIRED_TRACK.id]) : null;
+  const level = isRec(kept.levels) ? keptNumber(kept.levels[RETIRED_TRACK.id], OLD_MOST) : null;
   const fed = LAUNCH_KINDS.indexOf(RETIRED_TRACK.fed);
   if (level !== null) l.spent[fed] = Math.max(0, (l.spent[fed] ?? 0) - levelsCost(level));
 }
@@ -101,10 +104,12 @@ export function mixLaunches(l: Launches, mix: (v: number) => void): void {
 }
 
 /** Mixes in one part of the launches, the `p`th: each number above 0, by its place. */
-function mixPart(part: Uint32Array, p: number, mix: (v: number) => void): void {
-  for (let n = 0; n < part.length; n++)
-    if ((part[n] ?? 0) > 0) {
-      mix(0x90000 | (p << 8) | n);
-      mix(part[n] ?? 0);
-    }
+function mixPart(part: Float64Array | Uint32Array, p: number, mix: (v: number) => void): void {
+  for (let n = 0; n < part.length; n++) {
+    const value = part[n] ?? 0;
+    if (value === 0) continue;
+    mix(0x90000 | (p << 8) | n);
+    mix(value);
+    if (value > 0xffff_ffff) mix(Math.floor(value / 0x1_0000_0000));
+  }
 }
