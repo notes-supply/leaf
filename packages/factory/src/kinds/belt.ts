@@ -34,6 +34,10 @@ export const belt = kind({
     give: lay,
     hands: carryOn,
     ready: readyAhead,
+    // At a bend fed from both sides the next side survives a reload.
+    onto: (k, y, i, _r, o) => {
+      y.turn[i] = k.whole(o.turn, 2) ?? 0;
+    },
     condition: carrierCondition,
     words: carrierWords,
   },

@@ -424,18 +424,24 @@ function nextToTake(y: Yard, j: number, node: number, turns: boolean, wire: Wire
   return -1;
 }
 
+/** Upper bound on pulls in a tick, shared by a single line and each side of a pair. */
+export const MAX_PULLS = 8;
+
 /**
  * A fast carrier more than one thing hands into, once it has stepped, takes in what has waited at its
  * ways in, in its order (`wayRanked`): where they take turns a thing from each in turn, else all the
  * first way brings before the next. It stops at a way that comes first and brings its thing itself,
  * later in the tick, unless what comes after is a tile ahead of that thing.
+ * Returns how many it took. Paired feeds call this one place at a time.
  */
-export function takeReady(y: Yard, j: number, node: number, wire: Wire, del: Delivery): void {
+export function takeReady(y: Yard, j: number, node: number, wire: Wire, del: Delivery, most = MAX_PULLS): number {
   const turns = del.takesTurns(y, j);
-  for (let n = 0; n < 8 && roomIn(y, j, node, wire); n++) {
+  let n = 0;
+  for (; n < most && roomIn(y, j, node, wire); n++) {
     const s = nextToTake(y, j, node, turns, wire, del);
-    if (s < 0 || !takeFrom(y, j, s, mergeSource(y, j, s, y.kind[j] === SPLITTER), wire, del, 0)) return;
+    if (s < 0 || !takeFrom(y, j, s, mergeSource(y, j, s, y.kind[j] === SPLITTER), wire, del, 0)) break;
   }
+  return n;
 }
 
 /** A splitter's way in (`0` behind, `1` to `3` its ways turned in) by the side a thing comes in by, turned to its own. */
@@ -532,7 +538,7 @@ export function comeFirst(
   const inWay = wayBy(y, to, side, isSplitter);
   if (inWay < 0) return;
   const v = CARRY[y.grade[to] ?? 0] ?? 0;
-  for (let n = 0; n < 8 && roomIn(y, to, node, wire); n++) {
+  for (let n = 0; n < MAX_PULLS && roomIn(y, to, node, wire); n++) {
     const p = placed(wire, node, reach(over, vFrom, v, fromWait, wire.nodePull[node] ?? 0));
     const s = firstBefore(y, to, node, inWay, feeds, p, fromWait, wire, del);
     if (s < 0 || !takeFrom(y, to, s, mergeSource(y, to, s, isSplitter), wire, del, depth)) return;
