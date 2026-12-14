@@ -4,7 +4,8 @@
  * at a time. A charge done uses a cell if it holds one, else one with 1 bar, else one with 2, and it
  * holds a charged cell with 3 bars, charging nothing more until that has left by the left tile of its
  * front. Set against a launch pad's back or side, it hands straight into it. On the beat what it holds
- * loses bars as every other charged cell does (`beat.ts`), the one it holds ready too.
+ * loses bars as every other charged cell does (`beat.ts`), the one it holds ready too. A flat cell on its outlet that
+ * what stands ahead never takes (a launch pad takes none) it takes back up and charges again (`hands`).
  */
 import type { KeptPiece } from "../cells.ts";
 import { CHARGE } from "../content/charge.ts";
@@ -37,20 +38,40 @@ const room = (k: Kit, y: Yard, i: number, n: number): boolean =>
 function work(k: Kit, y: Yard, i: number, r: number, speed: number, wire: Wire): boolean {
   const c = k.CHARGED;
   const h = y.holders;
-  if ((h.count[r] ?? 0) === 0) return false;
+  const back = h.making[r] === c.plain;
+  if ((h.count[r] ?? 0) === 0 && !back) return false;
   h.work[r] = (h.work[r] ?? 0) + speed;
   if ((h.work[r] ?? 0) < c.work) return true;
   h.work[r] = (h.work[r] ?? 0) - c.work;
-  // A cell if it holds one, else one with 1 bar, else one with 2.
-  for (let t = 0; t < c.takes.length; t++) {
-    const n = c.takes[t] ?? k.NONE;
-    if (k.held(h, r, n) === 0) continue;
-    k.take(h, r, n);
-    break;
-  }
+  // The flat cell taken back off its outlet first (`hands`); else a cell if it holds one, else one with 1 bar, else one with 2.
+  if (back) h.making[r] = k.NONE;
+  else
+    for (let t = 0; t < c.takes.length; t++) {
+      const n = c.takes[t] ?? k.NONE;
+      if (k.held(h, r, n) === 0) continue;
+      k.take(h, r, n);
+      break;
+    }
   h.out[r] = c.gives;
   k.roomBeside(y, i, wire.waiting);
   return true;
+}
+
+/**
+ * Its hand-out each tick (`handPorts`), but first: a flat cell on its outlet is never where its line ends (14-12, the
+ * lead). Where what stands ahead never takes one (a launch pad, or nothing at all), it takes the cell back up as the one
+ * it charges next, beside what it holds (`Holders.making`), and hands out the full cell that comes of it.
+ */
+function hands(k: Kit, y: Yard, i: number, wire: Wire): void {
+  const h = y.holders;
+  const r = k.holderOf(y, i);
+  const flat = k.CHARGED.plain;
+  if (h.out[r] === flat && h.making[r] !== flat && !k.wants(y, k.portTo(y, i, 0), flat)) {
+    h.out[r] = k.NONE;
+    h.making[r] = flat;
+    k.roomBeside(y, i, wire.waiting);
+  }
+  handPorts(k, y, i, wire);
 }
 
 /**
@@ -62,7 +83,7 @@ function condition(k: Kit, y: Yard, i: number, lit: boolean): number {
   const r = k.holderOf(y, i);
   const out = asItem(k, y.holders.out[r] ?? k.NONE);
   if (out !== null) return stuckAs(k, y, i, out);
-  return (y.holders.count[r] ?? 0) > 0 ? as("working") : as("waiting");
+  return (y.holders.count[r] ?? 0) > 0 || y.holders.making[r] === k.CHARGED.plain ? as("working") : as("waiting");
 }
 
 /** Its words: "Charging cells.", "Waiting for cells.", or what it holds ready with no room ahead. */
@@ -91,10 +112,14 @@ const most = (k: Kit, y: Yard, i: number, n: number): number => (wants(k, y, i, 
 /** Whether a thing is a cell of any charge, as one a charger may hold ready after a beat. */
 const isCell = (k: Kit, n: number): n is Item => n === k.CHARGED.plain || k.CHARGED.bars.some((b) => b === n);
 
-/** Puts back what a kept one held and was doing: what it takes, up to 4 in all, a cell it held ready, its work below a charge's. */
+/**
+ * Puts back what a kept one held and was doing: what it takes, up to 4 in all, a cell it held ready, a flat cell taken
+ * back off its outlet to charge, its work below a charge's.
+ */
 function onto(k: Kit, y: Yard, i: number, r: number, o: KeptPiece): void {
   stockOnto(k, y, i, r, o, k.CHARGED.holds);
   if (o.out !== undefined && isCell(k, o.out)) y.holders.out[r] = o.out;
+  if (o.making === k.CHARGED.plain) y.holders.making[r] = o.making;
   workOnto(k, y, r, o, k.CHARGED.work);
 }
 
@@ -117,7 +142,7 @@ export const charger = kind({
     wants,
     room,
     give: keep,
-    hands: handPorts,
+    hands,
     ready: readyPorts,
     next: firstOut,
     work,
