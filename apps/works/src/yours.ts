@@ -36,7 +36,7 @@ import { type AskSite, outpostName, type YourPlace, yourPlaceAt, yourPlaces } fr
 import { S } from "./state.ts";
 import type { StillDrawn } from "./stills/drawn.ts";
 import { artOf, keepLandArt } from "./stills/land-art.ts";
-import { worldKnown, yourSite } from "./world-known.ts";
+import { siteKnown, worldKnown, yourSite } from "./world-known.ts";
 
 /** How long a frame may spend making the land art of the yard you are stepping onto, in milliseconds. */
 const ART_MS = 2;
@@ -89,12 +89,14 @@ export function homeAt(): Pt {
  */
 function outpostNamed(site: number): string | null {
   const w = worldKnown.now;
-  const s = w?.sites.find((x) => x.id === site);
+  const s = siteKnown(site);
   if (w === null || s === undefined) return null;
-  const inTown = S.home.outposts.flatMap((o) =>
-    w.sites.some((x) => x.id === o.site && x.town === s.town) && o.site !== null ? [o.site] : [],
-  );
-  return outpostName(Math.max(0, inTown.indexOf(site)), w.towns[s.town]?.name ?? "the country");
+  let before = 0;
+  for (const o of S.home.outposts) {
+    if (o.site === site) break;
+    if (siteKnown(o.site)?.town === s.town) before++;
+  }
+  return outpostName(before, w.towns[s.town]?.name ?? "the country");
 }
 
 /**
