@@ -65,6 +65,7 @@ export interface Lane {
 }
 
 export interface Progress {
+  readonly tend: boolean;
   text?: string;
   readonly id: number;
   from: number | null;
@@ -111,9 +112,14 @@ export const jobTimes = (nanos: () => bigint) => ({
   inSqlite: <A, E>(job: Job, effect: Effect.Effect<A, E>) =>
     Effect.suspend(() => {
       const began = nanos();
+      job.request?.begin("sqlite", began);
       return Effect.ensuring(
         effect,
-        Effect.sync(() => void (job.sqlite += nanos() - began)),
+        Effect.sync(() => {
+          const ended = nanos();
+          job.sqlite += ended - began;
+          job.request?.end("sqlite", ended);
+        }),
       );
     }),
   coded: <A>(job: Job, make: () => A): A => {
@@ -124,14 +130,16 @@ export const jobTimes = (nanos: () => bigint) => ({
       const elapsed = nanos() - began;
       job.coded += elapsed;
       writerWatch.spent("codec", elapsed);
-      job.request?.coded(elapsed);
+      job.request?.spent("codec", began, elapsed);
     }
   },
 });
 
 export const measured = (job: Job, nanos: () => bigint, meter: ((times: JobTimes) => void) | null) =>
   Effect.suspend(() => {
-    const total = nanos() - job.arrived;
+    const ended = nanos();
+    job.request?.end("play", ended);
+    const total = ended - job.arrived;
     const game = job.lane.played.id;
     const phases: Record<JobPhase, bigint> = {
       queue: job.waited,

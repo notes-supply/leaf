@@ -25,6 +25,7 @@ export const inTurns = <A>(steps: Steps<A>, stage: Stage, job?: Job) =>
         Effect.sync(() => {
           const start = now();
           if (job) job.waited += start - asked;
+          job?.request?.end("turn", start);
           let result;
           let elapsed;
           do {
@@ -35,17 +36,18 @@ export const inTurns = <A>(steps: Steps<A>, stage: Stage, job?: Job) =>
           if (job) {
             if (stage === "wiring") {
               job.simulated += elapsed;
-              job.request?.slice(elapsed);
+              job.request?.spent("tick", start, elapsed);
             } else if (stage !== "view") {
               job.coded += elapsed;
-              job.request?.coded(elapsed);
-            }
+              job.request?.spent("codec", start, elapsed);
+            } else job.request?.spent("view", start, elapsed);
           }
           return result;
         }),
       ),
     );
     for (;;) {
+      job?.request?.begin("turn", asked);
       const step = yield* advance;
       if (step.done) return step.value;
       asked = now();

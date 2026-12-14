@@ -10,6 +10,7 @@ import { failedAway, type Job, type jobTimes, type Lane, onWorkers, type Progres
 import type { Weighed } from "./slices.ts";
 import type { PlayStore, Stored, StoredAt } from "./store.ts";
 import type { SliceAsked, Sliced } from "./tending.ts";
+import { during } from "./timing.ts";
 import { inTurns } from "./turns.ts";
 import { NOTHING_DONE, type writer } from "./write.ts";
 
@@ -146,10 +147,10 @@ const slicesOf = (m: Means, turn: Turn, c: Catch) =>
       }
       const where = { at: toward, text: stood.text, postcard: stood.postcard, due: stood.due };
       const began = m.nanos();
-      job.request?.sent(began);
+      job.request?.begin("worker", began);
       const sliced = yield* Effect.exit(turn.slice({ ...asking, ...where, ...(lands && { lands }) }));
       const ended = m.nanos();
-      job.request?.received(ended);
+      job.request?.end("worker", ended);
       const ran = ended - began;
       job.simulated += ran;
       yield* sliceTimed(job, "simulation", ran);
@@ -182,13 +183,16 @@ const slicesOf = (m: Means, turn: Turn, c: Catch) =>
         stood = { rev, text: value.text, postcard: value.postcard ?? stood.postcard, due: value.dueAt !== null };
       }
       const start = m.nanos();
+      job.request?.begin("workerQueue", start);
       yield* turn.pass;
       yield* waited(m, job, start);
     }
   });
 
 const waited = (m: Means, job: Job, start: bigint) => {
-  const elapsed = m.nanos() - start;
+  const end = m.nanos();
+  job.request?.end("workerQueue", end);
+  const elapsed = end - start;
   job.waited += elapsed;
   return sliceTimed(job, "queue", elapsed);
 };
@@ -253,6 +257,7 @@ export const catchingUp = (m: Means) => {
       if (early && (Option.isNone(early) || played.needs(early.value.state).length > 0)) return false;
       const id = ++begun.catchups;
       const progress: Progress = {
+        tend: job.kind === "tend",
         id,
         from: null,
         at: 0,
@@ -271,6 +276,7 @@ export const catchingUp = (m: Means) => {
             seq: job.seq,
           });
           const start = m.nanos();
+          job.request?.begin("workerQueue", start);
           const turn = yield* catchups.turn(id, weigh);
           yield* waited(m, job, start);
           const found = early ?? (yield* read);
@@ -376,7 +382,7 @@ export const readingOf = (
     Effect.gen(function* () {
       const on = wanted(key);
       const answered = Effect.gen(function* () {
-        if (on !== undefined) yield* Deferred.await(on.ended);
+        if (on !== undefined) yield* during(on.tend ? "priorTend" : "priorRead", Deferred.await(on.ended));
         return { answer: yield* asking };
       });
       const got = yield* Effect.raceFirst(answered, Effect.as(Effect.sleep(pace.answerMs), null));

@@ -1754,7 +1754,7 @@ button.k-info-stat:hover:where(:not(.k-guarded)) .k-label,
   background: #0b0710cc;
 }
 /* Over everything a page has, the settings menu too, for a live room it has let go of: the page goes on beneath it. */
-.k-scrim:is(.k-let-go, .k-ask) {
+.k-scrim:is(.k-let-go, .k-ask, [data-cards]) {
   z-index: 96;
 }
 /* Asked before the page has opened: nothing of the page not yet drawn shows behind it, and every word is in the game's face. */

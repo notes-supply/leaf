@@ -363,7 +363,9 @@ export async function openLeaf(page: Page): Promise<Where | null> {
     return where;
   }
   if (!callTop()) watchPage(page);
-  pageCard("Leaf did not open", refused?.words ?? CALL_WORDS.notKept, "Try again", () => outside.reload());
+  if (refused?.words === CALL_WORDS.notLoaded) {
+    pageCard("Leaf was updated", "Reload to open Leaf in Discord.", "Reload", () => outside.reload());
+  } else pageCard("Leaf did not open", refused?.words ?? CALL_WORDS.notKept, "Try again", () => outside.reload());
   return null;
 }
 
