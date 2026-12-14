@@ -453,10 +453,10 @@ describe("the cards of tiers 2 and 3", () => {
       studied: { have: 0, of: 225 },
     });
     expect(printOf(tileRef(at(y, ...xy(-4, -3))))).toMatchObject({ studying: workshop, research: true });
-    // With research's screen the one open, no card offers it: its button would shut the screen.
+    // A linked study can centre the open tree. The building still only opens a closed book.
     S.panel = "research";
     expect([printOf(nodeRef(workshop)), printOf(tileRef(at(y, ...xy(-4, -3))))]).toMatchObject([
-      { research: false },
+      { research: true },
       { research: false },
     ]);
     S.panel = null;

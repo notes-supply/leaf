@@ -12,7 +12,7 @@ import { readWorld } from "@sequoia-leaf/world";
 
 import { button, centre, type Journey, starting } from "../../../packages/kit/tools/journey.ts";
 import { POST_NAME } from "../src/country/passengers.ts";
-import { itemRef } from "../src/ui/refs.ts";
+import { itemRef, recipeRef } from "../src/ui/refs.ts";
 import { orbitalYard } from "./orbit.ts";
 import { buildAndClock, buyPlot } from "./phone-work.ts";
 import { crossRelease, crossTogether, recording, togetherRecording } from "./rollout.ts";
@@ -750,6 +750,99 @@ async function ride(j: Journey): Promise<void> {
   await Bun.sleep(800);
   await switchYard(j, "Build here");
   await switchYard(j, "Build at home");
+}
+
+const roadTier = (t: number) => `document.querySelector('[data-road-tier="${t}"]')`;
+const selectedStudy = (id: string) => `document.querySelector('.study-step[data-step="${id}"][aria-pressed=true]')`;
+
+/** A path from a piece to its study, to a recipe and back, without changing the line by accident. */
+async function research(j: Journey): Promise<void> {
+  const view = 'document.querySelector(".study-view")';
+  await j.input("key", "l");
+  await j.until("the research tree", `${view} && !document.querySelector("#panel").getAnimations().length`);
+  if (await j.read(`document.querySelector(".study-tier option[value='8'], [data-step=launchpad]") !== null`))
+    throw Error("Research of a later tier was shown");
+  await j.press("Find a study or unlock", 'document.querySelector(".study-find")');
+  for (const key of "crystal feed") await j.input("key", key);
+  await j.until("the study for crystal feed", selectedStudy("grower"));
+  await j.press("Study", button("Study", ".study-detail button"));
+  await j.until("the grower in line", 'document.querySelector(".study-now[data-line=grower]")');
+  await j.press("Take out", button("Take out", ".study-detail button"));
+  await j.until("the line empty", '!document.querySelector(".study-line button")');
+  await j.press("The lattice", 'document.querySelector("[data-step=lattices]")');
+  await j.until(
+    "the path through the grower",
+    `${selectedStudy("lattices")} && document.querySelector(".along[data-step=grower]")`,
+  );
+  const from = Number(await j.read(view + ".scrollLeft"));
+  const { x, y } = await j.point(centre(view));
+  const pan = async () => {
+    await j.input("down", x, y);
+    const steps = process.env.SAY_FPS ? 100 : 4;
+    for (let i = 1; i <= steps; i++) await j.input("move", x - Math.round((120 * i) / steps), y);
+    await j.input("up", x - 120, y);
+  };
+  if (process.env.SAY_FPS) {
+    const [stats] = await Promise.all([
+      j.read(
+        `new Promise(done => {
+        const dt = [];
+        let last = 0;
+        const frame = t => {
+          if (last) dt.push(t - last);
+          last = t;
+          if (dt.length < 90) win.requestAnimationFrame(frame);
+          else done(Math.round(1000 * dt.length / dt.reduce((a,b) => a+b, 0)) +
+            " fps, 95% within " + dt.sort((a,b) => a-b)[85].toFixed(1) + " ms");
+        };
+        win.requestAnimationFrame(frame);
+      })`,
+        8000,
+      ),
+      pan(),
+    ]);
+    console.log("Research pan", stats);
+  } else await pan();
+  await j.until(
+    "panned without changing the selection",
+    `${view}.scrollLeft > ${from} + 20 && ${selectedStudy("lattices")}`,
+  );
+  await j.press("Centre on selection");
+  await j.until("the lattice in view", centre(selectedStudy("lattices")));
+  await j.press("Zoom out");
+  await j.until("the road from the first lesson to the signal", `${centre(roadTier(0))} && ${centre(roadTier(7))}`);
+  if (await j.read(`${roadTier(8)} !== null || document.querySelector("[data-road-step=launchpad]") !== null`))
+    throw Error("The overview named a tier still to come");
+  await j.press("The lesson", roadTier(0));
+  await j.until("the last lesson selected", 'document.querySelector(".study-detail[data-research=gears]")');
+  await j.press("Zoom in");
+  await j.until(
+    "the first four lessons",
+    `${selectedStudy("gears")} && document.querySelector(".along[data-step=planks]")`,
+  );
+  await j.press("Zoom out");
+  await j.press("Find my place");
+  await j.until("the current tier", `${roadTier(7)}.getAttribute("aria-pressed") === "true"`);
+  await j.press("Zoom in");
+  await j.press("The lattice", 'document.querySelector("[data-step=lattices]")');
+  const lattice = F.item("lattice");
+  const ingredient = F.RECIPE[lattice]?.from[0];
+  if (ingredient === undefined) throw Error("No first ingredient");
+  await j.press("Lattice recipe", `document.querySelector('.study-detail [data-ref="${recipeRef(lattice)}"]')`);
+  const first = `document.querySelector('.k-info.pinned [data-ref="${itemRef(ingredient)}"]')`;
+  await j.press("First ingredient", first);
+  await j.until("the ingredient's card", cardNamed(F.ITEM_INFO[ingredient]?.name ?? ""));
+  await j.press("Back", button("Back", ".k-info.pinned button"));
+  await j.until("back to the recipe", first);
+  await j.input("key", "Escape");
+  await j.until("recipe closed", '!document.querySelector(".k-info.pinned")');
+  await j.press("List", button("List", "#panel .k-head button"));
+  await j.until("the research list", 'document.querySelector("#panel .plan")');
+  await j.press("The grower", 'document.querySelector(".plan[data-research=grower] .gh-what")');
+  await j.press("Show in tree", button("Show in tree", ".k-info.pinned button"));
+  await j.until("back at the grower on the tree", centre(selectedStudy("grower")));
+  await j.input("key", "Escape");
+  await j.until("research closed", 'document.querySelector("#panel").hidden');
 }
 
 // ---------- designs and Factories ----------
@@ -1861,6 +1954,7 @@ async function highDock(j: Journey): Promise<void> {
 // Each key gets a fresh Town, yard and browser in its own CI job. Add an independent
 // visit here. Only put rows together when they need what the earlier presses did.
 const visits = {
+  research: (j: Journey) => j.rows([["Find, study, pan and follow a recipe", () => research(j)]]),
   keel: (j: Journey) =>
     process.env.LEAF_JOURNEY_PART
       ? j.rows([["Fund a stage, reopen it and inspect a neighbour's work", () => keel(j)]])
