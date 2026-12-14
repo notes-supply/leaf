@@ -10,7 +10,7 @@ import { fileURLToPath } from "node:url";
 
 import * as F from "@sequoia-leaf/factory";
 import { must } from "@sequoia-leaf/factory/test/yards.ts";
-import { readWorld } from "@sequoia-leaf/world";
+import { readWorld, townWays } from "@sequoia-leaf/world";
 import { readGrey } from "@sequoia-leaf/world/png";
 
 import { homeRule, richAt } from "./rule.ts";
@@ -73,6 +73,10 @@ describe("an outpost's seams", () => {
     expect([20, 30, 40].map((r) => by.filter((b) => b === r).length)).toEqual([6, 16, 6]);
     // The capital's four outposts hold stone and coal, as open country's.
     const capital = world.towns.findIndex((t) => t.kind === "capital");
+    for (const { site } of gates) {
+      const tiles = townWays(world, site.node)[capital] ?? null;
+      expect(gateSeams(world, site).road).toEqual(tiles === null ? null : Math.round(tiles));
+    }
     const theirs = gates.filter((g) => g.site.town === capital).map((g) => gateSeams(world, g.site));
     expect(theirs.map((t) => [t.kind, t.tiles])).toEqual(
       Array.from({ length: 4 }, () => [
