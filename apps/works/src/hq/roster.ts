@@ -1,5 +1,6 @@
 /** People are picked by name and home, and every order is sent for a PlayerId. */
 import { type CompanyKey, type CompanyOrder, type Headquarters } from "@sequoia-leaf/core/interiors.ts";
+import { choices } from "@sequoia-leaf/kit/choices.ts";
 import { el, icon, pic } from "@sequoia-leaf/kit/dom.ts";
 import { faceFor } from "@sequoia-leaf/kit/skin.ts";
 
@@ -74,15 +75,10 @@ export function keyring(book: Directory, keys: readonly CompanyKey[], open: (id:
   return area;
 }
 
-export function roster(book: Directory, hq: Headquarters, invite: () => void) {
+function roster(book: Directory, hq: Headquarters) {
   const { founder, roster: members, id, rev } = hq;
   const mine = book.me === founder;
-  const list = el(
-    "fieldset",
-    "hq-list hq-roster",
-    {},
-    person(book, founder, "Founder", ...(mine ? [button("sm", ["Invite"], invite)] : [])),
-  );
+  const list = el("fieldset", "hq-list hq-roster", {}, person(book, founder, "Founder"));
   // Keep the answer below the scrollable names, even after a row disappears.
   const note = el("small", "", {}, "Everyone on the roster can build. The founder holds the invitations.");
   const choice = el("div", "hq-choice", {}, note);
@@ -120,45 +116,67 @@ export function roster(book: Directory, hq: Headquarters, invite: () => void) {
   return el("div", "hq-list", {}, list, choice, button("wood sm", ["My companies"], book.switchCompany));
 }
 
-export function invitees(book: Directory, hq: Headquarters, back: () => void) {
-  const { id, founder, roster: members, rev } = hq;
-  const here = new Set([founder, ...members.map((r) => r.player)]);
-  const filter = el("input", "hq-search", {
+export function company(book: Directory, latest: () => Headquarters) {
+  const page = el("div", "hq-list");
+  const root = el("div", "hq-list", {}, page);
+  let inviting = false;
+  const filter = el("input", "k-field hq-search", {
     type: "search",
     placeholder: "Name or home site",
     "aria-label": "Search neighbours",
     autocomplete: "off",
     oninput: list,
   });
-  const found = el("div", "hq-list");
-  const people = book.people.filter((n) => !here.has(n.player));
+  const found = el("div", "hq-list hq-neighbours");
+  const bar = el("div", "hq-row", {}, filter, button("wood sm", ["Refresh"], book.refresh));
   function list() {
+    const { id, founder, roster: members, rev } = latest();
+    const here = new Map(members.map((r) => [r.player, r.joined]));
     const term = filter.value.trim().toLowerCase();
-    const matches = people.filter((p) => p.name.toLowerCase().includes(term) || String(p.site).includes(term));
+    const matches = book.people.filter(
+      (p) =>
+        p.player !== founder &&
+        !here.get(p.player) &&
+        (p.name.toLowerCase().includes(term) || String(p.site).includes(term)),
+    );
     found.replaceChildren();
-    for (const entry of matches.slice(0, 30)) {
-      const player = entry.player;
-      found.append(
-        person(
-          book,
-          player,
-          "Home " + entry.site,
-          button("sm", ["Invite"], () => book.act({ action: "invite", player, id, rev })),
-        ),
+    // Keep an invited neighbour in place. A second press cannot invite the next name.
+    for (const { player, site } of matches.slice(0, 30)) {
+      const invited = here.has(player);
+      const send = button("sm", [invited ? "Invited" : "Invite"], () =>
+        book.act({ action: "invite", player, id, rev }),
       );
+      send.disabled = invited;
+      found.append(person(book, player, "Home " + site, send));
     }
     if (!matches.length) found.append(el("small", "", {}, term ? "No matches." : "No other neighbours to invite yet."));
     if (matches.length > 30) found.append(el("small", "", {}, "Type a name to narrow the list."));
   }
-
-  list();
-  const bar = el(
-    "div",
-    "hq-row",
-    {},
-    button("wood sm", ["Roster"], back),
-    filter,
-    button("wood sm", ["Refresh"], book.refresh),
-  );
-  return el("div", "hq-list", {}, bar, found);
+  function refresh() {
+    if (inviting) list();
+    else page.replaceChildren(roster(book, latest()));
+  }
+  if (book.me === latest().founder) {
+    const tabs = choices(
+      [
+        { id: "roster", name: "Roster" },
+        { id: "invite", name: "Invite" },
+      ],
+      {
+        kind: "tabs",
+        name: "Company",
+        chosen: "roster",
+        look: "sm",
+        page,
+        choose(id) {
+          inviting = id === "invite";
+          if (inviting) page.replaceChildren(bar, found);
+          refresh();
+        },
+      },
+    );
+    root.prepend(tabs.el);
+  }
+  refresh();
+  return { el: root, refresh };
 }

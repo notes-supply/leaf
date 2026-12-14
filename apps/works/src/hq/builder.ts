@@ -26,6 +26,7 @@ import { R } from "@sequoia-leaf/kit/pix.ts";
 import type { Ctx } from "@sequoia-leaf/kit/util.ts";
 
 import { TILE } from "../art/belts.ts";
+import { awayButton } from "../ui/finger.ts";
 import { button } from "../ui/parts.ts";
 import { pixels } from "./doors.ts";
 import { DIRECTION, floorLabel, opening, reach, type Sketch, sketch, snap, suggest, union } from "./layout.ts";
@@ -35,10 +36,10 @@ import type { Draft, Walk } from "./walk.ts";
 
 export interface Tools {
   latest: () => Headquarters;
-  follow: (change: () => Change, draw: () => void) => void;
+  follow: (change: () => Change, draw: () => void, undo?: () => void) => void;
   view: Walk;
-  slot: HTMLElement;
-  note: (text: string) => void;
+  layout: (row: HTMLElement[], rail: HTMLElement, end: HTMLElement[], title: HTMLElement) => void;
+  note: (text: string, bad?: boolean) => void;
   save: (change: Change) => void;
   cancel: () => void;
 }
@@ -113,7 +114,7 @@ export function wallControl(apply: (span: number) => void) {
 }
 
 export function construction(
-  { latest, follow, view, slot, note, save, cancel }: Tools,
+  { latest, follow, view, layout, note, save, cancel }: Tools,
   at: number,
   kind?: Wing,
   origin?: RoomSource,
@@ -153,24 +154,18 @@ export function construction(
   });
   empty.hidden = !kind || !!project || origin?.from === "stored" || (!source && kind === "empty");
   const apply = button("sm", [project ? "Uncover" : kind ? "Place room" : "Save shape"], () => save(current));
-  const tail = el("div", "hq-ends", {}, empty, button("wood sm", ["Cancel"], cancel), apply);
   width.control.hidden = height.control.hidden = !free;
   side.hidden = hall;
-  slot.replaceChildren(
-    el(
-      "div",
-      "hq-tools",
-      {},
-      title,
-      side,
-      el("div", "hq-size", {}, width.control, height.control, span.control, all.control),
-      tail,
-    ),
+  layout(
+    [el("div", "acts hq-sides-row", {}, side, empty)],
+    el("div", "places hq-tools", {}, width.control, height.control, span.control, all.control),
+    [awayButton(false, cancel), apply],
+    title,
   );
 
   function resize(dw: number, dh: number) {
     const p = current.plot;
-    paint(snap(parent, current, { w: p.w + dw, h: p.h + dh }, current.door, middle(p), true), true);
+    paint(snap(parent, current, { w: p.w + dw, h: p.h + dh }, current.door, middle(p), true));
   }
   const draft: Draft = {
     get preview() {
@@ -221,14 +216,11 @@ export function construction(
         paint(snap(parent, before, { w, h }, before.door, aim, true));
       } else paint(snap(parent, before, r, before.door, { x: centre.x + dx, y: centre.y + dy }, false));
     },
-    release() {
-      frame();
-    },
     tap(p) {
       if (hall) return;
       if (stairs(current.door) || contains(gap(current), p) || contains(parent, p))
         paint(opening(parent, current, current.entry.span, p));
-      else paint(snap(parent, current, current.plot, current.door, p, false), true);
+      else paint(snap(parent, current, current.plot, current.door, p, false));
     },
   };
   function frame() {
@@ -245,12 +237,13 @@ export function construction(
     for (const [d, b] of options) b.setAttribute("aria-pressed", String(d === door));
     width.set(plot.w, LIMITS.min, LIMITS.max);
     height.set(plot.h, LIMITS.min, LIMITS.max);
-    all.control.hidden = span.control.hidden = hall || stairs(door);
+    all.control.hidden = span.control.hidden = hall;
+    all.control.inert = span.control.inert = stairs(door);
     all.set(entry.span, reach(parent, current));
     span.set(entry.span, 1, reach(parent, current));
     empty.classList.toggle("on", current.action === "build" && !current.furnished);
     apply.disabled = !art;
-    if (typeof result === "string") note(CONFLICTS[result]);
+    if (typeof result === "string") note(CONFLICTS[result], true);
     else if (hall) note("Drag a corner to resize the hall.");
     else if (stairs(door)) note("Drag the room. Tap where the stairs should land on both floors.");
     else

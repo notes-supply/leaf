@@ -22,13 +22,18 @@ import {
   wallLength,
   WALLS,
 } from "@sequoia-leaf/core/interiors.ts";
+import { choices } from "@sequoia-leaf/kit/choices.ts";
 import { el } from "@sequoia-leaf/kit/dom.ts";
 import { GOLD } from "@sequoia-leaf/kit/palette.ts";
 import { R } from "@sequoia-leaf/kit/pix.ts";
+import { tip } from "@sequoia-leaf/kit/tip.ts";
 import { clamp, makeCanvas } from "@sequoia-leaf/kit/util.ts";
 
 import { TILE } from "../art/belts.ts";
-import { button } from "../ui/parts.ts";
+import { selectSlot, toolSlot } from "../ui/dock.ts";
+import { awayButton } from "../ui/finger.ts";
+import { button, iconButton, yardIcon } from "../ui/parts.ts";
+import { undoButton } from "../ui/undo-button.ts";
 import { fixtureAt, stroke } from "./brush.ts";
 import { drafts, outline, stepper, type Tools, wallControl } from "./builder.ts";
 import { canopy } from "./glass.ts";
@@ -49,30 +54,29 @@ const walls: Record<Wall, string> = {
   glass: "Glass",
 };
 function samples<K extends string>(
-  choices: readonly K[],
+  keys: readonly K[],
   title: (key: K) => string,
   draw: (key: K) => HTMLCanvasElement,
   choose: (key: K) => void,
 ) {
   const row = el("div", "hq-swatches");
   const buttons = new Map<K, HTMLButtonElement>();
-  for (const key of choices) {
-    const swatch = button("wood sm", [draw(key)], () => choose(key));
-    swatch.title = title(key);
-    swatch.setAttribute("aria-label", swatch.title);
+  for (const key of keys) {
+    const swatch = toolSlot(title(key), draw(key), () => choose(key));
+    tip(swatch, title(key));
     buttons.set(key, swatch);
     row.append(swatch);
   }
   return {
     row,
     select: (value: K | null) => {
-      for (const [key, b] of buttons) b.setAttribute("aria-pressed", String(key === value));
+      for (const [key, b] of buttons) selectSlot(b, key === value);
     },
   };
 }
 
 type Mode = "Room" | "Floor" | "Wall";
-export function paintRoom({ latest, follow, view, slot, note, save, cancel }: Tools, at: number) {
+export function paintRoom({ latest, follow, view, layout, note, save, cancel }: Tools, at: number) {
   const room = latest().building.rooms[at];
   if (!room) return;
   const { plot } = room;
@@ -91,7 +95,7 @@ export function paintRoom({ latest, follow, view, slot, note, save, cancel }: To
   let moving: Mount | undefined;
   let cursor: Mount | undefined;
   let picture: ReturnType<typeof preview>;
-  const name = el("input", "hq-search", {
+  const name = el("input", "k-field name", {
     type: "text",
     maxlength: LIMITS.name,
     placeholder: SHELLS[room.kind].name,
@@ -115,18 +119,9 @@ export function paintRoom({ latest, follow, view, slot, note, save, cancel }: To
     state = previous;
     render();
   }
-  const back = button("wood sm", ["Undo"], () => restore(undo, redo));
-  const forward = button("wood sm", ["Redo"], () => restore(redo, undo));
-  const tabs = new Map<Mode, HTMLButtonElement>();
-  for (const key of ["Room", "Floor", "Wall"] as const) {
-    const b = button("wood sm", [key], () => {
-      mode = key;
-      paint = moving = cursor = undefined;
-      erase = false;
-      controls();
-    });
-    tabs.set(key, b);
-  }
+  const back = undoButton(null, () => restore(undo, redo));
+  const forward = iconButton("wood sm hq-redo", yardIcon("undo"), "Redo", () => restore(redo, undo));
+  tip(forward, "Redo");
   const floors = samples(
     FLOORS,
     (k) => materials[k],
@@ -183,22 +178,31 @@ export function paintRoom({ latest, follow, view, slot, note, save, cancel }: To
     mirror = !mirror;
     controls();
   });
-  const tools = el("div", "hq-ends", {}, fill, reflect, wiped);
-  const palette = el("div", "hq-materials", {}, floors.row, panels.row, fixtures.row, tools);
-  const bar = el("div", "hq-ends hq-modes", {}, ...tabs.values(), back, forward);
-  slot.replaceChildren(
-    el(
-      "div",
-      "hq-tools hq-finish",
-      {},
-      label,
-      palette,
-      bar,
-      el("div", "hq-ends", {}, name, button("wood sm", ["Cancel"], cancel), apply),
-    ),
+  const tools = el("div", "acts hq-paint", {}, fill, reflect, wiped);
+  const palette = el("div", "places hq-tools hq-finish", {}, floors.row, panels.row, fixtures.row, tools);
+  const tabs = choices<Mode>(
+    [
+      { id: "Room", name: "Room" },
+      { id: "Floor", name: "Floor" },
+      { id: "Wall", name: "Wall" },
+    ],
+    {
+      kind: "tabs",
+      name: "Finishes",
+      look: "sm",
+      page: palette,
+      chosen: mode,
+      choose(key) {
+        mode = key;
+        paint = moving = cursor = undefined;
+        erase = false;
+        controls();
+      },
+    },
   );
+  const bar = el("div", "acts hq-modes", {}, tabs.el, back, forward);
+  layout([bar, label], palette, [awayButton(false, cancel), apply], name);
   function controls() {
-    for (const [k, b] of tabs) b.setAttribute("aria-pressed", String(k === mode));
     floors.row.hidden = mode === "Wall";
     panels.row.hidden = mode !== "Room";
     fixtures.row.hidden = mode !== "Wall";
@@ -235,7 +239,7 @@ export function paintRoom({ latest, follow, view, slot, note, save, cancel }: To
     picture = preview(change(), plot.level);
     apply.disabled = typeof picture === "string";
     controls();
-    if (typeof picture === "string") note(CONFLICTS[picture]);
+    if (typeof picture === "string") note(CONFLICTS[picture], true);
   }
   function wall(p: Tile) {
     return p.x >= plot.x && p.x < plot.x + plot.w && p.y < plot.y && p.y >= plot.y - Math.ceil(frame.rise / TILE);
@@ -261,11 +265,11 @@ export function paintRoom({ latest, follow, view, slot, note, save, cancel }: To
       if (!erase && !wall(p)) return;
       const remain = mounts.filter((m) => m !== old);
       if (!erase) {
-        if (!frame.visible(next)) return note("There’s an opening here.");
+        if (!frame.visible(next)) return note("There’s an opening here.", true);
         remain.push(next);
       }
       const updated = { ...state, mounts: remain };
-      if (!fitsWall(remain, plot.w)) return note(CONFLICTS.wall_space);
+      if (!fitsWall(remain, plot.w)) return note(CONFLICTS.wall_space, true);
       record(updated);
     }
   }
@@ -321,12 +325,12 @@ export function paintRoom({ latest, follow, view, slot, note, save, cancel }: To
     tap: (p) => finish(p, p),
     release: finish,
   };
-  follow(change, render);
+  follow(change, render, () => back.click());
   render();
-  view.show(draft, plot);
+  view.show(draft, view.at === at ? undefined : plot);
 }
 
-export function shortcut({ latest, follow, view, slot, note, save, cancel }: Tools, at: number, to: number) {
+export function shortcut({ latest, follow, view, layout, note, save, cancel }: Tools, at: number, to: number) {
   const { rooms, links } = latest().building;
   const preview = drafts(latest);
   const a = rooms[at],
@@ -361,19 +365,18 @@ export function shortcut({ latest, follow, view, slot, note, save, cancel }: Too
     entry = entryAt(a.plot, b.plot, door, n, p);
     scene = preview(change(), a.plot.level);
     apply.disabled = typeof scene === "string";
-    note(typeof scene === "string" ? CONFLICTS[scene] : "Drag the gold opening along the wall.");
+    note(
+      typeof scene === "string" ? CONFLICTS[scene] : "Drag the gold opening along the wall.",
+      typeof scene === "string",
+    );
     span.set(entry.span, 1, max);
     all.set(entry.span, max);
   }
-  slot.replaceChildren(
-    el(
-      "div",
-      "hq-tools",
-      {},
-      el("b", "hq-plan-name", {}, DIRECTION[door] + " · " + roomName(b)),
-      el("div", "hq-size", {}, span.control, all.control),
-      el("div", "hq-ends", {}, seal, button("wood sm", ["Cancel"], cancel), apply),
-    ),
+  layout(
+    [],
+    el("div", "places hq-tools", {}, span.control, all.control, seal),
+    [awayButton(false, cancel), apply],
+    el("b", "hq-plan-name", {}, DIRECTION[door] + " · " + roomName(b)),
   );
   follow(change, () => paint(entry.span, middle(gap({ door, entry }))));
   paint(entry.span, middle(gap({ door, entry })));

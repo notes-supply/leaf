@@ -32,6 +32,7 @@ import {
 import { link } from "@sequoia-leaf/kit/card.ts";
 import { amount, asking, asksAgain, el, icon, pressedTwice, type Spend } from "@sequoia-leaf/kit/dom.ts";
 import { coinsText, whole } from "@sequoia-leaf/kit/say.ts";
+import type { Scope } from "@sequoia-leaf/kit/scope.ts";
 import { tip } from "@sequoia-leaf/kit/tip.ts";
 
 import { PAINTS } from "../art/belts.ts";
@@ -118,6 +119,31 @@ const slotPrice = (cost: number): string => (cost < 100_000 ? String(cost) : `${
 /** How many cart stops stand, of how many may: what the stop's slot says in place of a price. */
 const stopsStand = (): { stand: number; may: number } => ({ stand: stops(S.world), may: S.world.open.stops });
 
+/** The same slot carries tools in the yard and in buildings. */
+export function toolSlot(
+  name: string,
+  picture: Node,
+  on: () => void,
+  slot: { selected?: boolean; caption?: Node; ref?: string } = {},
+) {
+  const b = el(
+    "button",
+    "k-slot",
+    { type: "button", "aria-label": name, onclick: on },
+    el("span", "art", {}, picture),
+    slot.caption ?? null,
+  );
+  if (slot.selected !== undefined) selectSlot(b, slot.selected);
+  // Press to pick it up, point or keep a finger on it to see its card.
+  if (slot.ref) link(b, slot.ref, { acts: true });
+  return b;
+}
+
+export function selectSlot(b: HTMLElement, selected: boolean) {
+  b.classList.toggle("lit", selected);
+  b.setAttribute("aria-pressed", String(selected));
+}
+
 function slotFor(art: Art, k: Kind, fresh: boolean): HTMLElement {
   // At the grade chosen for it: its picture, its price, and its card.
   const grade = gradeInHand(k);
@@ -130,27 +156,22 @@ function slotFor(art: Art, k: Kind, fresh: boolean): HTMLElement {
   const under = limited
     ? el("span", "k-dim", { text: `${stand} of ${may}` })
     : el("span", cost === 0 ? "k-dim" : "k-gold", { text: cost > 0 ? slotPrice(cost) : k === BOX ? "\u00a0" : "free" });
-  const b = el(
-    "button",
-    `k-slot${S.tool === k ? " lit" : ""}${fresh ? " new" : ""}${S.nudge?.tool === k && S.tool !== k ? " nudged" : ""}${full ? " off" : ""}`,
-    {
-      type: "button",
-      "aria-label": KIND_INFO[k]?.name ?? "",
-      "aria-pressed": S.tool === k ? "true" : "false",
-      "data-tool": String(k),
+  const b = toolSlot(
+    KIND_INFO[k]?.name ?? "",
+    fitted(pageOf(k)?.slot?.() ?? art.icon(k, grade), 20, 19),
+    () => {
+      if (full && S.tool !== k) {
+        say(`${locked(S.world.open, { stops: stand + 1 }) ?? "No more may stand"}.`);
+        return;
+      }
+      setTool(S.tool === k ? null : k);
     },
-    el("span", "art", {}, fitted(pageOf(k)?.slot?.() ?? art.icon(k, grade), 20, 19)),
-    under,
+    { selected: S.tool === k, caption: under, ref: machineRef(k, grade) },
   );
-  b.addEventListener("click", () => {
-    if (full && S.tool !== k) {
-      say(`${locked(S.world.open, { stops: stand + 1 }) ?? "No more may stand"}.`);
-      return;
-    }
-    setTool(S.tool === k ? null : k);
-  });
-  // Clicking takes it up as the tool; pointing (or a finger kept on it) shows the machine's card.
-  link(b, machineRef(k, grade), { acts: true });
+  b.dataset.tool = String(k);
+  b.classList.toggle("new", fresh);
+  b.classList.toggle("nudged", S.nudge?.tool === k && S.tool !== k);
+  b.classList.toggle("off", full);
   return b;
 }
 
@@ -163,23 +184,14 @@ function plain(
   more?: string,
   fresh = false,
 ): HTMLElement {
-  const b = el(
-    "button",
-    `k-slot${S.tool === tool ? " lit" : ""}${fresh ? " new" : ""}${S.nudge?.tool === tool && S.tool !== tool ? " nudged" : ""}`,
-    { type: "button", "aria-label": name, "aria-pressed": S.tool === tool ? "true" : "false" },
-    // No name under it: a name is wider than a slot. Its tip and the line above the toolbar say what it is.
-    el("span", "art", {}, yardIcon(pic)),
-  );
-  b.addEventListener("click", () => {
-    setTool(S.tool === tool ? null : tool);
-  });
+  const b = toolSlot(name, yardIcon(pic), () => setTool(S.tool === tool ? null : tool), { selected: S.tool === tool });
+  b.classList.toggle("new", fresh);
+  b.classList.toggle("nudged", S.nudge?.tool === tool && S.tool !== tool);
   tip(b, () => WORKS_KEYS.titled(name, act), more);
   return b;
 }
 
 function buildDock(art: Art): void {
-  const dock = $("dock");
-  const row = $("tools");
   const open = openTools();
   const first = known === null;
   const fresh = (t: Kind | "select" | "paint"): boolean => !first && !(known?.has(t) ?? true);
@@ -202,15 +214,21 @@ function buildDock(art: Art): void {
     plain("remove", "Remove", "spade", "remove", "Right-click does the same."),
     ...(usable("paint") ? [plain("paint", "Paint", "brush", "paint", undefined, fresh("paint"))] : []),
   ];
-  row.replaceChildren(...kids, ...others);
+  showTools([...kids, ...others]);
+}
+
+export function showTools(kids: readonly HTMLElement[]): void {
+  const dock = $("dock");
+  const row = $("tools");
+  row.replaceChildren(...kids);
   // On a narrow screen, more than eight tools go in two even rows.
-  const n = kids.length + others.length;
+  const n = kids.length;
   dock.style.setProperty("--per", String(n <= 8 ? n : Math.ceil(n / 2)));
   shownIn(row, row.querySelector(".nudged, .lit"));
 }
 
 /** On a phone the tools' row scrolls (`index.html`): the tool in hand, or the one a lesson points at, is scrolled into it. */
-function shownIn(row: HTMLElement, b: Element | null): void {
+export function shownIn(row: HTMLElement, b: Element | null): void {
   const r = b?.getBoundingClientRect();
   const v = row.getBoundingClientRect();
   if (r && r.left < v.left) row.scrollLeft -= v.left - r.left;
@@ -243,7 +261,7 @@ function selectLine(f: boolean): { text: string; bad: boolean } {
 }
 
 /** What the line says with nothing in hand: how to open a piece's card, until one has been opened on this device; then nothing. */
-const idleLine = (f: boolean): { text: string; bad: boolean } => ({
+export const idleLine = (f: boolean): { text: string; bad: boolean } => ({
   text: cardLearnt() ? "" : f ? "Tap a piece for its card." : "Pick a tool, or click a piece for its card.",
   bad: false,
 });
@@ -480,18 +498,20 @@ function action(name: string, act: WorksAction, on: () => void): HTMLElement {
   return b;
 }
 
+export function rotateButton(on: () => void): HTMLElement {
+  const turn = iconButton("wood sm", yardIcon("turn"), "Rotate", on);
+  tip(
+    turn,
+    () => WORKS_KEYS.titled("Rotate", "rotate"),
+    "With no tool picked, it rotates the piece you last pointed at.",
+  );
+  return turn;
+}
+
 /** Rotate, and for a sorter in hand Flip, each with its key in its tip. */
 function turning(p: HandPrint): HTMLElement[] {
   const out: HTMLElement[] = [];
-  if (p.turn) {
-    const turn = iconButton("wood sm", yardIcon("turn"), "Rotate", rotate);
-    tip(
-      turn,
-      () => WORKS_KEYS.titled("Rotate", "rotate"),
-      "With no tool picked, it rotates the piece you last pointed at.",
-    );
-    out.push(turn);
-  }
+  if (p.turn) out.push(rotateButton(rotate));
   if (p.flip) {
     const over = iconButton("wood sm", yardIcon("flip"), "Flip", flip);
     tip(over, () => WORKS_KEYS.titled("Flip", "flip"), "Sends the sorter's item out of its other side.");
@@ -521,18 +541,16 @@ const tintButtons = (on: number): HTMLElement[] =>
 /** How far a row that scrolls sideways is scrolled: none for no row. */
 const startOf = (row: Element | null): number => row?.scrollLeft ?? 0;
 
-/** The buttons at the line's end, which never scroll away: Undo, Cancel, and for a finger the gold button. */
-function endButtons(p: HandPrint): HTMLElement[] {
+/** The buttons at the line’s end, which never scroll away. A finger also gets the gold button. */
+export function endButtons(
+  p: Pick<HandPrint, "cancel" | "away" | "go">,
+  putAway?: () => void,
+  build: () => void = confirm,
+): HTMLElement[] {
   const out: HTMLElement[] = [];
-  if (p.undo) out.push(undoButton(p.undoSays));
   // A finger has no Escape: where the cross puts the tool away, it says so in words.
-  if (p.cancel) out.push(awayButton(p.away));
-  if (p.go)
-    out.push(
-      button(p.go.bad ? "sm off" : "sm", [icon("check"), p.go.label], () => {
-        confirm();
-      }),
-    );
+  if (p.cancel) out.push(awayButton(p.away, putAway));
+  if (p.go) out.push(button(p.go.bad ? "sm off" : "sm", [icon("check"), p.go.label], build));
   return out;
 }
 
@@ -592,19 +610,31 @@ function rowGroups(p: HandPrint): HTMLElement[] {
 
 /** The line over the dock, drawn from its print alone. */
 export function drawHand(p: HandPrint): void {
+  const places =
+    p.places.length > 0 ? el("div", "places", {}, ...p.places.map((place) => placeButton(place, p.saving))) : null;
+  const end = endButtons(p);
+  if (p.undo) end.unshift(undoButton(p.undoSays));
+  handStrip(lineHead(p.line), rowGroups(p), end, places, p.building, p.line.text === "");
+}
+
+/** One action line, with scrollable tools and a pinned end on small screens. */
+export function handStrip(
+  words: HTMLElement,
+  groups: HTMLElement[] = [],
+  endKids: HTMLElement[] = [],
+  places: HTMLElement | null = null,
+  building = false,
+  empty = !words.textContent,
+): void {
   const hand = $("hand");
   // Drawn again, scrollable strips stay where the player left them, so a button asking again never jumps.
   const bodyScroll = startOf(hand.querySelector(".body"));
   const gradesScroll = startOf(hand.querySelector(".grades"));
   const placesScroll = startOf(hand.querySelector(".places"));
-  const groups = rowGroups(p);
   const row = groups.length > 0 ? el("div", "row", {}, ...groups) : null;
-  const places =
-    p.places.length > 0 ? el("div", "places", {}, ...p.places.map((place) => placeButton(place, p.saving))) : null;
   const body = row || places ? el("div", "body", {}, row, places) : null;
-  const endKids = endButtons(p);
   const ends = endKids.length > 0 ? el("div", "acts end", {}, ...endKids) : null;
-  const kids: HTMLElement[] = [lineHead(p.line)];
+  const kids: HTMLElement[] = [words];
   if (body) kids.push(body);
   if (ends) kids.push(ends);
   keepTyping(hand, kids);
@@ -613,10 +643,10 @@ export function drawHand(p: HandPrint): void {
   if (gradesEl) gradesEl.scrollLeft = gradesScroll;
   if (places) places.scrollLeft = placesScroll;
   keepAskingInView(hand);
-  hand.classList.toggle("building", p.building);
+  hand.classList.toggle("building", building);
   // With nothing to say and no button, the line is not drawn, but it keeps its place: what measures it
   // (the card's floor, the yard's inset) measures the same, so nothing moves when it comes back.
-  const quiet = p.line.text === "" && body === null && ends === null;
+  const quiet = empty && body === null && ends === null;
   if (hand.classList.contains("quiet") !== quiet) coversMoved();
   hand.classList.toggle("quiet", quiet);
 }
@@ -642,6 +672,33 @@ export function initDock(art: Art): void {
   toolHooks.changed = refreshDock;
   toolHooks.said = say;
   refreshDock();
+}
+
+/** Keep the yard's controls and their listeners intact across a visit. Only the
+ * contents change. Both scenes use the same shelf, action line and measurements. */
+export function borrowDock(life: Scope): void {
+  const tools = $("tools"),
+    hand = $("hand"),
+    dock = $("dock");
+  const slots = [...tools.childNodes],
+    line = [...hand.childNodes];
+  const per = dock.style.getPropertyValue("--per"),
+    classes = hand.className,
+    left = tools.scrollLeft;
+  const savedDock = dockKey,
+    savedHand = handKey;
+  dockKey = handKey = null;
+  life.hold(() => {
+    dockKey = savedDock;
+    handKey = savedHand;
+    dock.style.setProperty("--per", per);
+    tools.replaceChildren(...slots);
+    tools.scrollLeft = left;
+    hand.className = classes;
+    hand.replaceChildren(...line);
+    refreshDock();
+    coversMoved();
+  });
 }
 
 export function refreshDock(): void {
