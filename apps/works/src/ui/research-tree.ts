@@ -1,7 +1,7 @@
 /** Choose a study without starting it. Only the Study button changes the line.
  * Moving around the tree never reconstructs the list of all the yard's studies. */
 import { ALL_GOALS, type Goal, GOALS, isNode, LINE, ready, STUDY, studyRefusal, tierName } from "@sequoia-leaf/factory";
-import { thing } from "@sequoia-leaf/kit/card.ts";
+import { markScroll, scrollCue, thing } from "@sequoia-leaf/kit/card.ts";
 import { el, icon, when } from "@sequoia-leaf/kit/dom.ts";
 import type { Scope } from "@sequoia-leaf/kit/scope.ts";
 import { tip } from "@sequoia-leaf/kit/tip.ts";
@@ -63,7 +63,7 @@ function studyAction(g: Goal, actions: Actions): HTMLElement | null {
 }
 
 /** All names here are links to the very same cards as the yard's. */
-function detail(g: Goal, host: HTMLElement, actions: Actions): Listed[] {
+function detail(g: Goal, host: HTMLElement, actions: Actions, reading: HTMLElement): Listed[] {
   const { open } = S.world;
   const info = GOALS[g];
   if (!info) return [];
@@ -83,7 +83,8 @@ function detail(g: Goal, host: HTMLElement, actions: Actions): Listed[] {
     wants(wantsIn(info.want), () => (done ? info.want : (S.world.got[g] ?? null)), locked),
     isNode(g) || done ? null : wantsWorth(machineRef(STUDY), researchWorth(g).of, () => researchWorth(g).have, locked),
   );
-  const reading = el("div", "study-reading k-scroll");
+  reading.replaceChildren();
+  reading.scrollTop = 0;
   const first = S.world.line[0] === g;
   const [only, more] = rewards;
   const facts = only && !more ? el("div", "k-read k-dim", { text: only.says }) : null;
@@ -137,12 +138,23 @@ export function researchTree(body: HTMLElement, life: Scope, actions: Actions) {
   const queue = el("div", "study-line");
   const view = el("div", "study-view", { "aria-label": "Research tree", role: "region", tabindex: 0 });
   const side = el("div", "study-detail goal", { role: "region", "aria-label": "Selected study" });
+  const reading = el("div", "study-reading k-scroll");
+  const cue = scrollCue();
+  function edges() {
+    if (side.classList.contains("expanded")) markScroll(reading);
+  }
+  life.observe(reading, "size", edges);
+  life.on(reading, "scroll", edges);
   function home(): void {
+    menu(false);
     const g = S.world.line[0] ?? preferred(tierOfYard());
     if (g !== undefined) select(g, true);
   }
   const map = studyMap(view, life, {
-    choose: (g) => select(g, false),
+    choose: (g) => {
+      menu(false);
+      select(g, false);
+    },
     preferred,
     home,
     fitted: (all) => {
@@ -152,7 +164,10 @@ export function researchTree(body: HTMLElement, life: Scope, actions: Actions) {
   const centre = iconButton("wood sm", icon("home"), "Find my place", home);
   const smaller = control("Zoom out", "−", () => map.zoom(1 / 1.5));
   const larger = control("Zoom in", "+", () => map.zoom(1.5));
-  const fit = control("Fit the whole tree", "Fit", map.fit);
+  const fit = control("Fit the whole tree", "Fit", () => {
+    menu(false);
+    map.fit();
+  });
   tip(centre, "Find my place");
   tip(next, "Next match");
   const tools = el(
@@ -168,9 +183,62 @@ export function researchTree(body: HTMLElement, life: Scope, actions: Actions) {
   );
   const row = el("div", "study-work", {}, view, side);
   const tracks = el("div", "study-tracks k-scroll");
-  body.previousElementSibling?.querySelector(".study-switch")?.before(tools);
-  life.hold(() => tools.remove());
-  body.replaceChildren(el("div", "study-ribbon", {}, book, queue, fit), row, tracks);
+  // The phone keeps one row above the paper. Opening either edge leaves
+  // the camera, its anchor and the button under the finger where they were.
+  const ribbon = el("div", "study-ribbon", {}, book, queue, fit);
+  const switcher = body.previousElementSibling?.querySelector(".study-switch");
+  const drawer = el("div", "study-drawer", { id: "study-drawer", hidden: true });
+  const search = button("wood sm study-menu", ["Find"], () => menu(!!drawer.hidden));
+  search.setAttribute("aria-controls", drawer.id);
+  search.dataset.toggle = "study-menu";
+  const nav = el("div", "study-nav", {}, search, drawer);
+  const selectedName = el("span", "study-selected");
+  const more = button(
+    "slate sm study-more",
+    [selectedName, el("span", "study-caption", { text: "Details" }), icon("up")],
+    () => expand(!side.classList.contains("expanded")),
+  );
+  more.setAttribute("aria-label", "Study details");
+  more.dataset.toggle = "study-details";
+
+  function menu(open: boolean) {
+    drawer.hidden = !open;
+    search.setAttribute("aria-expanded", String(open));
+    search.classList.toggle("slate", open);
+    search.classList.toggle("wood", !open);
+    if (open) expand(false);
+  }
+  function expand(open: boolean) {
+    side.classList.toggle("expanded", open);
+    more.setAttribute("aria-expanded", String(open));
+    if (open) {
+      menu(false);
+      edges();
+    }
+  }
+  function arrange() {
+    menu(false);
+    expand(false);
+    reading.classList.toggle("k-info-mid", map.upright.matches);
+    if (map.upright.matches) {
+      switcher?.before(nav);
+      drawer.before(centre, fit);
+      drawer.replaceChildren(tools, ribbon);
+    } else {
+      nav.remove();
+      smaller.before(centre);
+      ribbon.append(fit);
+      switcher?.before(tools);
+      row.before(ribbon);
+    }
+  }
+  body.replaceChildren(row, tracks);
+  arrange();
+  life.on(map.upright, "change", arrange);
+  life.hold(() => {
+    nav.remove();
+    tools.remove();
+  });
   let tier = tierOfYard();
   let selected: Goal | null = null;
   let all: Goal[] = [];
@@ -205,9 +273,12 @@ export function researchTree(body: HTMLElement, life: Scope, actions: Actions) {
     level.value = String(tier);
     progress(tier);
     map.select(g, move);
-    live = detail(g, side, actions);
+    selectedName.textContent = titleOf(g);
+    live = detail(g, side, actions, reading);
+    side.append(cue, more);
     pace = side.querySelector(".study-pace");
     update();
+    edges();
   }
 
   function drawMap(move: boolean): void {

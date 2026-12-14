@@ -234,6 +234,17 @@ export function textFit(research: boolean, linkFit: typeof CheckLinks) {
         if (detail?.dataset.research !== id) throw new Error("Study did not open: " + id);
         details.add(id);
         check(detail);
+        const more = detail.querySelector<HTMLButtonElement>(".study-more");
+        if (more && more.offsetWidth) {
+          more.click();
+          const reading = detail.querySelector<HTMLElement>(".study-reading");
+          if (!reading?.offsetHeight) throw Error("The reading pane did not open: " + id);
+          const cue = detail.querySelector<HTMLElement>(".k-info-cue");
+          if (reading.scrollHeight > reading.clientHeight + 2 !== Boolean(cue?.offsetHeight))
+            throw Error("The study should say when there is more to scroll to: " + id);
+          check(detail);
+          more.click();
+        }
       }
       // The continuous tree lays out every reached tier together. Check the
       // shrinking and growing labels all the way from Fit to reading size.

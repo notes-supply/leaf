@@ -41,7 +41,7 @@ export type {
   Stat,
   SumRow,
 } from "./face.ts";
-export { deep, partsOf, said } from "./face.ts";
+export { deep, partsOf, said, scrollCue } from "./face.ts";
 
 export type Describe = (id: string) => Description | null;
 
@@ -353,10 +353,13 @@ function scrollBack(card: HTMLElement, s: Scrolls): void {
   cue(card);
 }
 
-/** The middle says there is more below what shows (`more`, its foot fading), as a settings page does, and above (`scrolled`). */
 function cue(card: HTMLElement): void {
   const m = middleOf(card);
-  if (!m) return;
+  if (m) markScroll(m);
+}
+
+/** The middle says there is more below what shows (`more`, its foot fading), as a settings page does, and above (`scrolled`). */
+export function markScroll(m: HTMLElement): void {
   m.classList.toggle("more", m.scrollTop + m.clientHeight < m.scrollHeight - 2);
   m.classList.toggle("scrolled", m.scrollTop > 2);
 }

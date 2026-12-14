@@ -379,13 +379,13 @@ const scenes: Record<string, Scene> = {
     open: () => 'works.close(); works.open("tier");',
     visible: ".goal:has([data-goal=crates])",
   },
-  clerk: { ...research, visible: "[data-research=clerk], .study-ready" },
-  "research-line": { ...research, visible: ".study-line .study-later" },
-  "research-route": { ...research, visible: "[data-research=launchpad], .study-ready" },
-  "research-road": { ...research, visible: "[data-research=launchpad], .study-ready" },
-  "research-end": { ...research, visible: "[data-research=wirepad], .study-ready" },
-  "research-clock": { ...research, visible: ".study-ready" },
-  "research-glass": { ...research, visible: ".study-ready" },
+  clerk: { ...research, visible: ".study-chart, [data-research=clerk], .study-ready" },
+  "research-line": { ...research, visible: ".study-chart, .study-line .study-later" },
+  "research-route": { ...research, visible: ".study-chart, [data-research=launchpad], .study-ready" },
+  "research-road": { ...research, visible: ".study-chart, [data-research=launchpad], .study-ready" },
+  "research-end": { ...research, visible: ".study-chart, [data-research=wirepad], .study-ready" },
+  "research-clock": { ...research, visible: ".study-chart, .study-ready" },
+  "research-glass": { ...research, visible: ".study-chart, .study-ready" },
   "research-keel": { ...research, visible: "#panel:not([hidden])" },
 };
 
@@ -1195,7 +1195,7 @@ function steps(view: Scene, at: number, focus = ""): Step[] {
       ? [
           [
             "eval",
-            `((document.querySelector(".study-ribbon .study-scale") ?? document.querySelector(".study-scale[aria-label='Zoom out']"))?.click(), true)`,
+            `((document.querySelector(".study-scale[aria-label='Fit the whole tree']") ?? document.querySelector(".study-scale[aria-label='Zoom out']"))?.click(), true)`,
           ],
           ["wait", 300],
         ]
@@ -1212,7 +1212,7 @@ function steps(view: Scene, at: number, focus = ""): Step[] {
               }
               find.value = document.querySelector("[data-step=launchpad] .study-name")?.textContent ?? "launch pad";
               find.dispatchEvent(new Event("input"));
-              if (${name === "research-road"}) (document.querySelector(".study-ribbon .study-scale") ?? document.querySelector(".study-scale"))?.click();
+              if (${name === "research-road"}) (document.querySelector(".study-scale[aria-label='Fit the whole tree']") ?? document.querySelector(".study-scale"))?.click();
               return true;
             })()`,
           ],
@@ -1418,6 +1418,23 @@ function steps(view: Scene, at: number, focus = ""): Step[] {
             `(document.querySelector('#panel [data-goal="drawing"]').closest('.goal').scrollIntoView({block:'center'}),true)`,
           ],
           ["wait", 300],
+        ]
+      : []),
+    ...(name === "research-line" && w < 660
+      ? [
+          ["eval", '(document.querySelector(".study-menu[aria-expanded=false]")?.click(),true)'],
+          until('document.querySelector(".study-line .study-later")?.offsetHeight', "The research queue did not open"),
+        ]
+      : []),
+    ...(name === "research-route" && w < 660
+      ? [["eval", '(document.querySelector(".study-more[aria-expanded=false]")?.click(),true)']]
+      : []),
+    ...(name === "research-clock" && w < 660
+      ? [
+          until(
+            `!document.querySelector(".study-more") || (document.querySelector(".study-caption")?.offsetHeight && !document.querySelector(".study-detail .gh-what")?.offsetHeight && !document.querySelector(".study-selected")?.offsetHeight)`,
+            "The selected study repeats below its close-up",
+          ),
         ]
       : []),
     ["shot", `ui-${w}`],

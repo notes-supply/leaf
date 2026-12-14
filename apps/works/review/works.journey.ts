@@ -22,7 +22,10 @@ const frame = 'document.querySelector("iframe.door-frame")';
 const phoneVisit = process.env.LEAF_JOURNEY_PART === "phone";
 const crateVisit = process.env.LEAF_JOURNEY_PART === "crate";
 const millVisit = process.env.LEAF_JOURNEY_PART === "mill";
-const phone = phoneVisit ? 360 : Number(process.env.LEAF_JOURNEY_PHONE ?? (crateVisit || millVisit ? 360 : 0));
+const phoneTree = process.env.LEAF_JOURNEY_PART === "phone-tree";
+const phone = phoneVisit
+  ? 360
+  : Number(process.env.LEAF_JOURNEY_PHONE ?? (crateVisit || millVisit || phoneTree ? 360 : 0));
 const viewport = phone ? (phone === 360 ? "360x800" : "412x915") : "1920x1080";
 async function enter(j: Journey): Promise<void> {
   // Aim after the letter rises. On a phone this used to put the dock's
@@ -968,13 +971,38 @@ const selectedStudy = (id: string) => `document.querySelector('.study-step[data-
 /** A path from a piece to its study, to a recipe and back, without changing the line by accident. */
 async function research(j: Journey): Promise<void> {
   const view = 'document.querySelector(".study-chart")';
-  await j.input("key", "l");
+  if (phone) await j.press("Research", 'document.querySelector("button[data-book=research]")');
+  else await j.input("key", "l");
   await j.until("the research tree", `${view} && !document.querySelector("#panel").getAnimations().length`);
   if (await j.read(`document.querySelector(".study-tier option[value='8'], [data-step=launchpad]") !== null`))
     throw Error("Research of a later tier was shown");
+  const opening = 'document.querySelector(".study-menu")';
+  const details = 'document.querySelector(".study-more")';
+  if (phone) {
+    await j.until(
+      "room to pan below a single row of controls",
+      `(() => {
+        const bar = document.querySelector("#panel > .k-head");
+        const paper = ${view}.getBoundingClientRect();
+        return paper.height >= win.innerHeight * 0.7 &&
+          [...bar.querySelectorAll("button")].filter(b=>b.offsetWidth).every(b=>{
+           const r=b.getBoundingClientRect();
+           return r.width>=44 && r.height>=44 && Math.abs(r.y-${opening}.getBoundingClientRect().y)<2;
+          });
+      })()`,
+    );
+    await j.press("Find", opening);
+  }
   await j.press("Find a study or unlock", 'document.querySelector(".study-find")');
   for (const key of "crystal feed") await j.input("key", key);
   await j.until("the study for crystal feed", selectedStudy("grower"));
+  if (phone) {
+    await j.until(
+      "the study fits a thumb at reading size",
+      `(({width,height}) => width >= 44 && height >= 44)(${selectedStudy("grower")}.getBoundingClientRect())`,
+    );
+    await j.press("Find", opening);
+  }
   await j.press("Study", button("Study", ".study-detail button"));
   await j.until("the grower in line", 'document.querySelector(".study-now[data-line=grower]")');
   await j.press("Take out", button("Take out", ".study-detail button"));
@@ -1034,19 +1062,38 @@ async function research(j: Journey): Promise<void> {
   await j.until("the road from the first lesson to the signal", `${centre(roadTier(0))} && ${centre(roadTier(7))}`);
   if (await j.read(`${roadTier(8)} !== null || document.querySelector("[data-step=launchpad]") !== null`))
     throw Error("The overview named a tier still to come");
-  if (process.env.LEAF_JOURNEY_PICTURES && !phone) {
+  if (phone || process.env.LEAF_JOURNEY_PICTURES) {
     const study = 'document.querySelector("[data-step=clockmaking]")';
     await j.press("Clock", study);
     const at = await j.point(centre(study));
     for (let shot = 0; shot < 5; shot++) {
-      if (shot) for (let n = 0; n < 3; n++) await j.input("wheel", at.x, at.y, -92);
-      await Bun.sleep(200);
-      await j.picture("zoom-" + shot + "-" + process.env.LEAF_JOURNEY_ENGINE);
+      if (shot && phone) await j.input("pinch", at.x, at.y, 56, 128);
+      else if (shot) for (let n = 0; n < 3; n++) await j.input("wheel", at.x, at.y, -92);
+      await j.picture("zoom-" + shot + "-" + process.env.LEAF_JOURNEY_ENGINE, 200);
     }
+    if (phone)
+      await j.until(
+        "the whole study and its purpose under the pinch",
+        `(() => {
+          const step = ${study}.getBoundingClientRect();
+          const chart = ${view}.getBoundingClientRect();
+          return step.left >= chart.left && step.right <= chart.right &&
+            ${study}.querySelector(".study-use").offsetHeight &&
+            !document.querySelector(".study-selected").offsetHeight &&
+            !document.querySelector(".study-detail .k-chip")?.offsetHeight;
+        })()`,
+      );
     await j.press("Fit the whole tree");
   }
-  if (process.env.SAY_FPS && !phone) {
+  if (process.env.SAY_FPS) {
     await measured("zoom", async () => {
+      if (phone) {
+        for (let i = 0; i < 12; i++) {
+          const closer = i % 6 < 3;
+          await j.input("pinch", x, y, closer ? 64 : 128, closer ? 128 : 64);
+        }
+        return;
+      }
       for (let i = 0; i < 80; i++) await j.input("wheel", x, y, i % 40 < 20 ? -54 : 54);
     });
     await j.press("Fit the whole tree");
@@ -1056,6 +1103,7 @@ async function research(j: Journey): Promise<void> {
     "the first four lessons",
     `${selectedStudy("gears")} && document.querySelector(".along[data-step=planks]")`,
   );
+  if (phone) await j.press("Find", opening);
   await j.press("Zoom out");
   await j.press("Zoom in");
   await j.press("Find my place");
@@ -1064,6 +1112,7 @@ async function research(j: Journey): Promise<void> {
   const lattice = F.item("lattice");
   const ingredient = F.RECIPE[lattice]?.from[0];
   if (ingredient === undefined) throw Error("No first ingredient");
+  if (phone) await j.press("Study details", details);
   await j.press("Lattice recipe", `document.querySelector('.study-detail [data-ref="${recipeRef(lattice)}"]')`);
   const first = `document.querySelector('.k-info.pinned [data-ref="${itemRef(ingredient)}"]')`;
   await j.press("First ingredient", first);
@@ -1072,6 +1121,7 @@ async function research(j: Journey): Promise<void> {
   await j.until("back to the recipe", first);
   await j.input("key", "Escape");
   await j.until("recipe closed", '!document.querySelector(".k-info.pinned")');
+  if (phone) await j.press("Study details", details);
   await j.press("List", button("List", "#panel .k-head button"));
   await j.until("the research list", 'document.querySelector("#panel .plan")');
   await j.press("Grower", 'document.querySelector(".plan[data-research=grower] .gh-what")');
@@ -1079,13 +1129,15 @@ async function research(j: Journey): Promise<void> {
   await j.until("back at the grower on the tree", centre(selectedStudy("grower")));
   // The drawing board also unlocks a tool called Clock. An exact study
   // name still takes us to the recipe and its use.
+  if (phone) await j.press("Find", opening);
   await j.press("Find a study or unlock", 'document.querySelector(".study-find")');
   for (const key of F.GOALS[F.goal("clockmaking")]?.title.toLowerCase() ?? "") await j.input("key", key);
   const found = selectedStudy("clockmaking");
   await j.until("the exact study", centre(found));
   for (let i = 0; i < 5; i++) await j.press("Zoom in");
   await j.until("the use of the clock", `${found}?.querySelector(".study-use")?.offsetHeight > 0`);
-  await j.input("key", "Escape");
+  if (phone) await j.press("Close", button("Close", "#panel .k-head button"));
+  else await j.input("key", "Escape");
   await j.until("research closed", 'document.querySelector("#panel").hidden');
 }
 
@@ -2314,6 +2366,8 @@ const visits = {
       ? j.rows([["Open a crate, let its last gear out and shut it in place", () => crateLid(j)]])
       : Promise.resolve(),
   research: (j: Journey) => j.rows([["Find, study, pan and follow a recipe", () => research(j)]]),
+  "phone-tree": (j: Journey) =>
+    phoneTree ? j.rows([["Find, study, pinch and read the tree by touch", () => research(j)]]) : Promise.resolve(),
   keel: (j: Journey) =>
     process.env.LEAF_JOURNEY_PART
       ? j.rows([["Fund a stage, reopen it and inspect a neighbour's work", () => keel(j)]])
