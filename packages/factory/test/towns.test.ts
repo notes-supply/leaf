@@ -195,6 +195,53 @@ describe("a town's order", () => {
       { n: 4, want: { pipe: 40, pot: 20, lantern: 10 }, cap: { pipe: 10, pot: 5, lantern: 3 }, last: ["glass"] },
     ],
   };
+  it("sends a finished line in one command, down to the good on the replaced belt", () => {
+    const { y, dock } = home();
+    F.FACTORY.advance(y, ctx(y.at, ORDERED));
+    const pipe = F.item("pipe");
+    expect(F.buyerFor(y, [F.item("glass")])).toBeNull();
+    expect(F.buyerFor(y, [pipe])).toMatchObject({ name: "Saltby", left: 10, each: 1 });
+    const x = dock[0] + 1,
+      z = dock[1],
+      i = F.at(y, x, z);
+    must(y, { do: "build", kind: "belt", x, y: z, dir: 0 });
+    y.item[i] = pipe;
+    const price = F.priceAt(y, F.LOADING, x, z);
+    const send = { do: "dispatch", x, y: z, town: 1, order: 4, item: "pipe", price };
+    const before = F.encode(y);
+    for (const bad of [{ order: 3 }, { price: price + 1 }, { town: 0 }, { item: "pot" }]) {
+      expect(give(y, { ...send, ...bad })).toMatchObject({ refused: "cannot_send" });
+      expect(F.encode(y)).toBe(before);
+    }
+    const result = give(y, send);
+    if ("refused" in result) throw new Error(result.why);
+    expect((result.coins ?? []).reduce((sum, c) => sum + c.amount, 0)).toBe(-price);
+    expect(y.kind[i]).toBe(F.LOADING);
+    expect(y.item[i]).toBe(F.NONE);
+    const saved = F.decode(F.encode(y));
+    const route = saved?.routes[0];
+    if (!saved || !route) throw new Error("Missing shipment");
+    expect(F.ringSize(route, F.WAITING)).toBe(1);
+    arrived(saved, route);
+    expect(F.gaveTo(saved, 1, 4)[pipe]).toBe(1);
+    expect(F.buyerFor(saved, [pipe])?.left).toBe(9);
+  });
+
+  it("uses a free dock once, and prefers a standing buyer to another order", () => {
+    const { y, dock } = home();
+    F.FACTORY.advance(y, ctx(y.at, { ...ORDERED, builds: [[], [], ["pot"]] }));
+    const pot = F.item("pot");
+    expect(F.buyerFor(y, [pot])).toMatchObject({
+      name: "Windhill",
+      left: null,
+      each: (F.arrivalOf(pot, y.open.tier) * 2) / F.MILLI,
+    });
+    const send = { do: "dispatch", x: dock[0], y: dock[1], town: 2, order: null, item: "pot", price: 0 };
+    expect(give(y, send)).toMatchObject({ coins: [] });
+    expect(give(y, send)).toMatchObject({ refused: "cannot_send" });
+    expect(y.routes).toHaveLength(1);
+  });
+
   /** A home told Saltby's order, sending to Saltby, its carts begun; its first route. */
   function sending(): { readonly y: F.Yard; readonly r: F.Route } {
     const { y, dock } = home();

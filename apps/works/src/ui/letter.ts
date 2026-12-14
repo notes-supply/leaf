@@ -5,7 +5,7 @@
  * rules' `finishedSince` and `knownSince`), and the orders waiting to be handed over. It is read on paper, a line at a time; putting it away pays the till into the purse.
  */
 
-import { ALL_ITEMS, type Away, finishedSince, isFilled, knownSince, TICK_MS } from "@sequoia-leaf/factory";
+import { ALL_ITEMS, type Away, finishedSince, isFilled, knownSince, LOADING, TICK_MS } from "@sequoia-leaf/factory";
 import { el, icon } from "@sequoia-leaf/kit/dom.ts";
 import { coinsText, whole } from "@sequoia-leaf/kit/say.ts";
 import type { Scope } from "@sequoia-leaf/kit/scope.ts";
@@ -13,7 +13,9 @@ import { sfx } from "@sequoia-leaf/kit/sound.ts";
 
 import { yardSfx } from "../sound.ts";
 import { S } from "../state.ts";
+import { setTool } from "../tools.ts";
 import { collect } from "../yard.ts";
+import { afterGoal, offerRows } from "./buyers.ts";
 import { itemRef, orderRef } from "./card.ts";
 import { counted, goals, type Listed } from "./goal.ts";
 import { coinsFrom } from "./notes.ts";
@@ -109,7 +111,12 @@ function write(scope: Scope, away: Away, done: () => void): () => void {
   if (lines.length === 0) line(icon("heart"), el("span", "k-grow", { text: "Nothing reached the depot." }));
   // What the yard finished while nobody watched, and what the Studies made known: each a thing that
   // says what it unlocked.
-  list(goals("Finished", finishedSince(S.world)));
+  const finished = finishedSince(S.world);
+  list(goals("Finished", finished));
+  for (const goal of finished) {
+    for (const row of offerRows(afterGoal(S.world, goal), (q) => setTool(LOADING, q)))
+      lines.push(el("div", "line", {}, row));
+  }
   list(goals("Became known", knownSince(S.world)));
   list(
     counted(
