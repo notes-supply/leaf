@@ -3,9 +3,9 @@
  * tiles by three (`art/furnace.ts`). While it works its fire and throat are lit, its runner glows, and
  * its stack lets go a grey puff for each thing it makes. Stopped with a thing that cannot leave, that way is plugged and the fire dims.
  * Its card is a machine's: it can be told one of its two recipes and says what it makes a minute; and
- * it says what comes out of its right side beside a thing, steel's slag.
+ * it says what comes out of its slag outlet beside a thing, steel's slag.
  */
-import { isItem, ITEM_INFO, kind, makes, RECIPE, type Yard } from "@sequoia-leaf/factory";
+import { isItem, ITEM_INFO, kind, makes, outsAs, RECIPE, type Yard } from "@sequoia-leaf/factory";
 import type { Row } from "@sequoia-leaf/kit/card.ts";
 import { lessMotion } from "@sequoia-leaf/kit/dom.ts";
 
@@ -29,7 +29,8 @@ function beside(p: MachinePrint): Row[] {
     if (!isItem(also)) return [];
     return [{ ref: itemRef(also), note: `1 with each ${(ITEM_INFO[out]?.name ?? "").toLowerCase()}` }];
   });
-  return things.length > 0 ? [{ label: "Out of its right side", things }] : [];
+  const outlet = p.facing === null ? null : outsAs(FURNACE, p.facing).find((o) => o.also);
+  return things.length > 0 ? [{ label: outlet ? `Out at the ${outlet.name}` : "Slag outlet", things }] : [];
 }
 
 /** Which of its ways out is stopped, as drawn: stopped with a thing finished, the slag's notch (1) if only slag waits, else the metal's runner (0); -1 for none. */

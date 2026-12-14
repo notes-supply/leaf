@@ -457,7 +457,9 @@ function feedSteps(first: boolean): Step[] {
     ["tapAt", "(() => {const {x, y} = works.where('breaker')[0]; return works.page(x, y)})()"],
     until('document.querySelector(".k-info.pinned")', "Breaker did not pin"),
     ...(hasInputs && first ? press("Take from every side") : []),
-    ...(hasInputs ? [until(button("Close front inputs"), "Front inputs stayed shut")] : []),
+    ...(hasInputs
+      ? [until(`${button("Close front inputs")} || ${button("Close east inputs")}`, "Inputs stayed shut")]
+      : []),
     ["wait", 1400],
     ...(name === "slag"
       ? [

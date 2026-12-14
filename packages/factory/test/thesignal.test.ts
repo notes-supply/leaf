@@ -320,8 +320,11 @@ describe("the grower", () => {
     const shut = said();
     must(y, { do: "crate", x: 8, y: 5, open: true });
     expect([shut, said()]).toEqual([
-      ["Stopped: its star crystals cannot leave by its middle way out. It grows nothing more until they do.", true],
-      ["Waiting: no room ahead for its star crystals, by its middle way out.", false],
+      [
+        "Stopped: its star crystals cannot leave at the middle of the east side. It grows nothing more until they do.",
+        true,
+      ],
+      ["Waiting: no room for its star crystals at the middle of the east side.", false],
     ]);
   });
 
@@ -334,7 +337,7 @@ describe("the grower", () => {
     expect(F.status(y, g)).toEqual({
       state: "blocked",
       trouble: true,
-      line: "Stopped: its star crystals cannot leave by its middle way out. It grows nothing more until they do.",
+      line: "Stopped: its star crystals cannot leave at the middle of the east side. It grows nothing more until they do.",
       stuck: CRYSTAL,
     });
     // Held: its seeds and what it grew, 2 from a new one's first run as from every run.

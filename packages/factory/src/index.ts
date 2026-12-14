@@ -265,7 +265,7 @@ export {
   waysOf,
 } from "./wire.ts";
 export { KIND_DEFS, type KindRules, RULES } from "./kinds/list.ts";
-export { wayNames } from "./kinds/ports.ts";
+export { direction, sideName } from "./kinds/ports.ts";
 export { studyHolds } from "./kinds/study.ts";
 export { byteOfSize, crateHolds, sizeOfByte } from "./kinds/cratesize.ts";
 export {

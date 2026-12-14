@@ -31,7 +31,7 @@ import { firstOut } from "./big.ts";
 import { keep, stockOnto } from "./holder.ts";
 import { kind, type Unchecked, type Words } from "./kind.ts";
 import type { Kit } from "./kit.ts";
-import { front, machinePorts } from "./ports.ts";
+import { direction, front, machinePorts } from "./ports.ts";
 import { as, many, NO_POWER } from "./say.ts";
 
 /** The rocket the pad on its own tile `i` is set to, or null for no pad. */
@@ -180,7 +180,7 @@ function words(k: Kit, y: Yard, i: number, state: string): Words {
   if (!p) return { line: "" };
   if (p.clogged)
     return {
-      line: `Clogged: holds ${whole(p.plain)} cells with no charge. They leave by its front, ${perMinute(k.MINUTE / LETS_OUT_EVERY)} at most.`,
+      line: `Clogged: holds ${whole(p.plain)} cells with no charge. They leave to the ${direction(y.dir[i] ?? 0)}, ${perMinute(k.MINUTE / LETS_OUT_EVERY)} at most.`,
       stuck: k.CHARGED.plain,
     };
   if (!p.ready) {

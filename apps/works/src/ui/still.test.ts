@@ -89,9 +89,9 @@ test("the still's card says what it distils a minute at each grade, its mix of 6
       "icons",
       things(["pitch", "creosote", "pitch", "spirit", "pitch", "creosote"]).map((t) => `${t} `),
     ],
-    ["Left way out", "list", [`${itemRef(item("pitch"))} 60 /min`]],
-    ["Middle way out", "list", [`${itemRef(item("creosote"))} 40 /min`]],
-    ["Right way out", "list", [`${itemRef(item("spirit"))} 20 /min`]],
+    ["Outlet 1", "list", [`${itemRef(item("pitch"))} 60 /min`]],
+    ["Outlet 2", "list", [`${itemRef(item("creosote"))} 40 /min`]],
+    ["Outlet 3", "list", [`${itemRef(item("spirit"))} 20 /min`]],
   ]);
 });
 
@@ -108,6 +108,20 @@ test("a standing still's and breaker's headline is the rate its rows are of: a s
   const standing = printOf(tileRef(at(S.world, x, z)));
   if (standing?.card !== "standing") throw new Error("no standing card");
   const rows = still.standing?.rows?.(standing) ?? [];
+  for (const [straight, edge, first, last] of [
+    [0, "east", "North", "South"],
+    [1, "south", "East", "West"],
+    [2, "west", "South", "North"],
+    [3, "north", "West", "East"],
+  ] as const) {
+    const outlets = still.standing?.rows?.({ ...standing, straight })?.slice(1);
+    expect(outlets?.map((row) => row.label)).toEqual([
+      `${first} end of the ${edge} side`,
+      `Middle of the ${edge} side`,
+      `${last} end of the ${edge} side`,
+    ]);
+    expect(outlets?.map(noted)).toEqual(rows.slice(1).map(noted));
+  }
   const headline = ownPace([still.pace?.(STILL, 3) ?? "none"], null, still.standing?.pace?.(standing) ?? null);
   expect([standing.rate, headline, rows.slice(1).map(noted)]).toEqual([
     240,
@@ -144,11 +158,11 @@ test("what a still gives says it is distilled from tar and by which way out; cre
   const tar = [`${itemRef(item("tar"))} `];
   expect(rowsOf("pitch")).toEqual([
     ["Distilled from", tar],
-    ["In", [`${machineRef(STILL)} 60 /min (left way out)`]],
+    ["In", [`${machineRef(STILL)} 60 /min (outlet 1)`]],
   ]);
   expect(rowsOf("creosote")).toEqual([
     ["Distilled from", tar],
-    ["In", [`${machineRef(STILL)} 40 /min (middle way out)`]],
+    ["In", [`${machineRef(STILL)} 40 /min (outlet 2)`]],
     ["Made from", [`${itemRef(item("pitch"))} `]],
     ["In", [`${machineRef(CRACKER)} 60 /min`]],
   ]);
@@ -165,12 +179,12 @@ test("before the still and the cracker are known, creosote's and spirit's cards 
     expect.stringContaining("The cracker"),
   ]);
   for (const [name, way, per] of [
-    ["creosote", "middle", "40"],
-    ["spirit", "right", "20"],
+    ["creosote", 2, "40"],
+    ["spirit", 3, "20"],
   ] as const)
     expect(rowsOf(name)).toEqual([
       ["Distilled from", [`${itemRef(item("tar"))} `]],
-      ["In", [`${machineRef(STILL)} ${per} /min (${way} way out)`]],
+      ["In", [`${machineRef(STILL)} ${per} /min (outlet ${way})`]],
       ["Made from", [`${itemRef(item(name === "creosote" ? "pitch" : "creosote"))} `]],
       ["In", [`${machineRef(CRACKER)} 60 /min`]],
     ]);

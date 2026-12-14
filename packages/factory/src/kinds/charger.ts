@@ -15,7 +15,7 @@ import { keep, stockOnto, workOnto } from "./holder.ts";
 import { kind, type Words } from "./kind.ts";
 import type { Kit } from "./kit.ts";
 import { outWords } from "./maker.ts";
-import { front, machinePorts } from "./ports.ts";
+import { direction, front, machinePorts } from "./ports.ts";
 import { as, asItem, NO_POWER, rateOf, slow, stuckAs } from "./say.ts";
 
 /** Whether it takes the thing `n`: a cell of any charge but a full one. */
@@ -69,7 +69,8 @@ function condition(k: Kit, y: Yard, i: number, lit: boolean): number {
 function words(k: Kit, y: Yard, i: number, state: string): Words {
   if (state === "unpowered") return { line: NO_POWER };
   const out = asItem(k, y.holders.out[k.holderOf(y, i)] ?? k.NONE);
-  if (out !== null && state === "waiting") return { line: "Waiting: no room ahead for its charged cells." };
+  if (out !== null && state === "waiting")
+    return { line: `Waiting: no room to the ${direction(y.dir[i] ?? 0)} for its charged cells.` };
   if (out !== null) return outWords(k, y, i, state, out);
   return state === "working"
     ? { line: `Charging cells${slow(k, y)}.` }

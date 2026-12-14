@@ -30,7 +30,7 @@ export const loading: KindPage = {
   dot: BARK[3],
   cart: true,
   standing: {
-    blocks: (p, hands) => (hands === undefined ? [] : routeBlocks(p.x, p.y, true, hands)),
+    blocks: (p, hands) => (hands === undefined ? [] : routeBlocks(p.x, p.y, true, hands, p.straight)),
     stats: (p, hands) => (hands === undefined ? [] : routeStats(p.x, p.y, true, hands)),
     more: (_art, p, hands) => routeActions(p.x, p.y, true, hands),
   },

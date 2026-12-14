@@ -1,5 +1,5 @@
 /**
- * Tier 9's cards: the blast furnace's says what it can make and what comes out of its right side
+ * Tier 9's cards: the blast furnace's says what it can make and what comes out of its slag outlet
  * beside its steel, the slag; the air works' says it makes oxygen, and its kind's own words that it
  * needs no ground and no input, only power; and slag's card names the blast furnace among what makes
  * it only once the yard may build one, so a yard before tier 9 is shown what it always was.
@@ -25,13 +25,13 @@ const [STEEL, ANNEALED, SLAG, OXYGEN] = [item("steel"), item("annealed"), item("
 const rowsOf = (rows: readonly Row[]): (string | string[])[][] =>
   rows.map((r) => [r.label, r.things.map((t) => `${t.ref}${typeof t.note === "string" ? ` ${t.note}` : ""}`)]);
 
-test("the blast furnace's card says what it can make, and that 1 slag comes out of its right side with each steel", () => {
+test("the blast furnace's card says what it can make, and that 1 slag comes out of its slag outlet with each steel", () => {
   S.world = create({ seed: 2, tier: 10 });
   const p = printOf(machineRef(FURNACE));
   if (p?.card !== "machine") throw new Error("no machine card");
   expect(rowsOf(furnace.rows?.(p) ?? [])).toEqual([
     ["Can make", [itemRef(STEEL), itemRef(ANNEALED)]],
-    ["Out of its right side", [`${itemRef(SLAG)} 1 with each steel`]],
+    ["Slag outlet", [`${itemRef(SLAG)} 1 with each steel`]],
   ]);
   // Before the furnace may be built it can make nothing, and says nothing comes out beside.
   S.world = create({ seed: 2, tier: 9 });

@@ -380,7 +380,9 @@ describe("the air works", () => {
     const tiles = F.tilesAt(AIRWORKS, 4, 4, 0, y.land.w, y.land.h);
     expect(tiles.map((t) => sidesTaken(y, t))).toEqual([0, 0, 0, 0]);
     expect(F.ALL_ITEMS.filter((n) => F.wants(y, i, n))).toEqual([]);
-    expect(F.outsOf(y, i).map((o) => [o.dx, o.dy, o.also, o.name])).toEqual([[1, 0, false, "left"]]);
+    expect(F.outsOf(y, i).map((o) => [o.dx, o.dy, o.also, o.name])).toEqual([
+      [1, 0, false, "north end of the east side"],
+    ]);
     expect(F.portTo(y, i, 0)).toBe(F.at(y, 6, 4));
   });
 
@@ -461,8 +463,8 @@ describe("the blast furnace", () => {
   test("takes parts even on the left of its front, keeping the middle for metal and the right for slag", () => {
     const { y, i } = furnaceYard();
     expect(F.outsOf(y, i).map((o) => [o.dx, o.dy, o.also, o.name])).toEqual([
-      [1, 0, false, "middle"],
-      [1, 1, true, "right"],
+      [1, 0, false, "middle of the east side"],
+      [1, 1, true, "south end of the east side"],
     ]);
     const tiles = F.tilesAt(FURNACE, AT[0], AT[1], 0, y.land.w, y.land.h);
     const sides = tiles.reduce((n, t) => n + [0, 1, 2, 3].filter((w) => (sidesTaken(y, t) >> w) & 1).length, 0);
@@ -512,7 +514,7 @@ describe("the blast furnace", () => {
     expect([s.state, s.trouble, s.line]).toEqual([
       "blocked",
       true,
-      "Stopped: its slag cannot leave by its right way out. It makes nothing more until it does.",
+      "Stopped: its slag cannot leave at the south end of the east side. It makes nothing more until it does.",
     ]);
     crate(y, SLAG_OUT, 0, SLAG, 0, true);
     until(y, y.tick + 81);

@@ -4,6 +4,7 @@
 import { readyOut, workOnto } from "./holder.ts";
 import { type Hooks, kind } from "./kind.ts";
 import { anything, behindOnly } from "./line.ts";
+import { direction } from "./ports.ts";
 import { as, many, NO_POWER } from "./say.ts";
 
 const HOP = 16;
@@ -22,7 +23,7 @@ export const leapfrog = kind({
     cost: 24,
     draw: 1,
     gives: 0,
-    what: "Takes an item from behind and hops it over 1 tile. Beside a passing belt it picks only what the landing can take.",
+    what: "Hops an item over 1 tile from green to gold. Beside a passing belt it picks only what the landing can take.",
   },
   holds: true,
   graded: true,
@@ -74,11 +75,13 @@ export const leapfrog = kind({
       if (state === "unpowered") return { line: NO_POWER };
       const r = k.holderOf(y, i);
       const out = y.holders.out[r] ?? k.NONE;
-      if (k.isItem(out)) return { line: `Holding ${many(k, out)}. Check the landing 2 tiles ahead.`, stuck: out };
+      const d = y.dir[i] ?? 0;
+      if (k.isItem(out))
+        return { line: `Holding ${many(k, out)}. Check the landing 2 tiles ${direction(d)}.`, stuck: out };
       const n = y.holders.also[r] ?? k.NONE;
       if (k.isItem(n)) return { line: `Hopping ${many(k, n)} over 1 tile.` };
-      if (state === "blocked") return { line: "Put a belt or machine 2 tiles ahead." };
-      return { line: "Waiting for an item behind it that can land 2 tiles ahead." };
+      if (state === "blocked") return { line: `Put a belt or machine 2 tiles ${direction(d)}.` };
+      return { line: `Waiting for an item from the ${direction(d + 2)} that can land 2 tiles ${direction(d)}.` };
     },
     onto(k, y, _i, r, o) {
       if (o.out !== undefined && k.isItem(o.out)) y.holders.out[r] = o.out;

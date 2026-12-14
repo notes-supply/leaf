@@ -592,7 +592,7 @@ const shares: Ask = {
     return {
       lines: [
         `Click a splitter and press Shares on its card. Each way that sends takes a whole number, 0 to ${num(SHARE_MOST)}.`,
-        "1 ahead and 5 left sends 1 of every 6 things ahead and 5 left.",
+        "For example, set East to 1 and North to 5 to send 1 in 6 east and the rest north.",
         "A way that cannot take its thing passes it on or holds the line: the switch under the shares sets which.",
       ],
       // The Shares button on a splitter's card, then the section once its own card is up.

@@ -33,9 +33,9 @@ export const cartdock: KindPage = {
   map: [EARTH[2], EARTH[0]],
   dot: EARTH[2],
   standing: {
-    blocks: (p, hands) => (hands === undefined ? [] : routeBlocks(p.x, p.y, false, hands)),
+    blocks: (p, hands) => (hands === undefined ? [] : routeBlocks(p.x, p.y, false, hands, p.straight)),
     stats: (p, hands) => (hands === undefined ? [] : routeStats(p.x, p.y, false, hands)),
-    trouble: (p, hands) => (hands === undefined ? [] : routeTrouble(p.x, p.y, false, hands)),
+    trouble: (p, hands) => (hands === undefined ? [] : routeTrouble(p.x, p.y, p.straight, hands)),
     more: (_art, p, hands) => routeActions(p.x, p.y, false, hands),
   },
 };

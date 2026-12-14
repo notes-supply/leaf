@@ -148,7 +148,7 @@ describe("the breaker", () => {
     // A belt ahead, full and going nowhere, leaves it waiting.
     must(y, { do: "build", kind: "belt", x: 6, y: 4, dir: 0 });
     for (let k = 0; k < 60; k++) F.step(y);
-    expect(F.status(y, i)?.line).toBe("Waiting: no room ahead for its ingots.");
+    expect(F.status(y, i)?.line).toBe("Waiting: no room to the east for its ingots.");
     expect(y.holders.mix[r]).toBe(2);
   });
 
@@ -278,7 +278,7 @@ describe("slag, which the town does not buy", () => {
       true,
     ]);
     expect(F.status(y, i)).toMatchObject({ state: "waiting", trouble: true });
-    expect(F.status(y, i)?.line).toMatch(/^Waiting: no room ahead for its [a-z]+\.$/);
+    expect(F.status(y, i)?.line).toMatch(/^Waiting: no room to the east for its [a-z]+\.$/);
     // A crate in place of the belt at the depot takes the slag: the line moves, and the breaker is out of trouble.
     must(y, { do: "remove", x: 23, y: 4 });
     must(y, { do: "build", kind: "crate", x: 23, y: 4, dir: 0 });
