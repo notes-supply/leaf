@@ -16,7 +16,7 @@ describe("rocket launches after Sky Islands", () => {
     expect(skyRefund(36)).toEqual({ coins: 1_500_000_000, launches: 216 });
   });
 
-  test("a rocket off a working pad still delivers to the depot and pays for Crates", () => {
+  test("a rocket off a working pad still delivers to the depot and pays for Crate size", () => {
     const y = bareYard(32, 30, [27, 25], 11);
     const pad = rocketPad(y);
     pylons(y);

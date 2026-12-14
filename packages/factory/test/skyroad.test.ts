@@ -18,7 +18,7 @@ const ROCKET = F.item("rocket");
 const HEAVY = F.item("heavyrocket");
 const lineHours = (k: F.Item, n: number): number => F.lineHours(k, n);
 
-describe("The sky road", () => {
+describe("Rockets for 54 hours away", () => {
   test("asks for 18 rockets: 8 heavy rockets' line-hours in rockets, rounded, beside its 10,000 dishes, for 6,000,000 Coins", () => {
     // A heavy rocket was 2,000 hull sections, 8,000 rocket fuel and 2,500 charged cells: 4.03 line-hours;
     // a rocket 900, 3,600 and 1,000: 1.78. Eight heavy rockets are 32.22 line-hours: 18.125 rockets.

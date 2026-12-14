@@ -36,6 +36,7 @@ import {
   DOES,
   drawnAt,
   type Goal,
+  goal,
   GOALS,
   type Item,
   item,
@@ -155,7 +156,9 @@ export function landPriceLine(
 const HALF_DRAWS = (100 * drawAt(POWER, { n: 1, d: 2 })) / POWER;
 const TWICE_DRAWS = drawAt(POWER, { n: 2, d: 1 }) / POWER;
 
-/** What each unlock that is one thing or none lets the yard do, as they are listed: a splitter's flags and ways in, felling, wide mouths, the order clerk's hand-over. */
+const studyName = (id: string): string => GOALS[goal(id)]?.title ?? "";
+
+/** What each unlock that is one thing or none lets the yard do. */
 const FLAGS = [
   {
     is: "first",
@@ -164,7 +167,7 @@ const FLAGS = [
   },
   {
     is: "ins",
-    name: "Ways in",
+    name: studyName("waysin"),
     says: "Set any outlet on a splitter’s card to In. The splitter takes items from each input in turn and sends them through the other outlets.",
   },
   {
@@ -174,7 +177,7 @@ const FLAGS = [
   },
   {
     is: "mouths",
-    name: "Wide mouths",
+    name: studyName("widemouths"),
     says: "A tunnel entrance takes items on three sides. Its card can open the fourth. At the exit, choose one of three sides for Out. The other two take items in turn with the tunnel. Open or shut any input on either card.",
   },
   {
@@ -206,11 +209,11 @@ export const TOOL_INFO: Readonly<Record<Tool, Said>> = {
   paint: { name: "Paint", says: "Gives a belt's whole line a colour, to tell lines apart." },
   select: { name: "Select", says: "Marks out an area to move, copy, remove or save as a blueprint." },
   upgrade: {
-    name: "Upgrading an area",
+    name: studyName("upgrading"),
     says: "Select raises every piece in a marked area to the highest grade the yard may build.",
   },
   whole: {
-    name: "A plan of the whole yard",
+    name: studyName("wholeyard"),
     says: "Select can save the whole yard as a blueprint, of every piece in it, and put it back where it was.",
   },
 };
@@ -498,8 +501,7 @@ const gradesOf = (u: Unlocks): Unlock[] =>
 
 /**
  * A rocket in a sentence: what a pad set to it takes at once, and the track of endless research its
- * launches feed: its own kind's, beside Crates, which every launch feeds; Crates alone for a rocket with
- * no track of its own kind (the heavy rocket).
+ * launches feed. Prefer the track for its own kind over Crate size, which any launch feeds.
  */
 export function rocketSays(r: Rocket): string {
   // Its parts as its table names them: the hulls first.

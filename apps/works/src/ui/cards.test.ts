@@ -371,7 +371,7 @@ describe("the cards of tiers 2 and 3", () => {
     expect(printOf(machineRef(BELT, 2))).toMatchObject({
       grade: 2,
       graded: true,
-      lock: expect.stringContaining("Planed boards for the lines"),
+      lock: expect.stringContaining("Planks for Lines II"),
       price: 1,
       spare: 0,
     });
@@ -491,7 +491,7 @@ describe("the cards of tiers 2 and 3", () => {
     S.world = y;
     const plan = "perk:blueprints.3.400";
     const before = cardKey(plan);
-    expect(printOf(plan)).toMatchObject({ unlock: { says: expect.stringContaining("A surveyor's chain") } });
+    expect(printOf(plan)).toMatchObject({ unlock: { says: expect.stringContaining("Gears for Select") } });
     y.done = [...y.done, goal("chain")];
     reopen(y);
     expect(cardKey(plan)).not.toBe(before);

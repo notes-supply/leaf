@@ -112,7 +112,7 @@ test("the yard's refusals are the rules' own words, and a clock every piece has 
     return c && viewOf(y, tiles).refusal(c);
   };
   expect(refusal([mill], ratio(50))).toBe(F.locked(y.open, { underclock: true }));
-  expect(refusal([mill], ratio(50))).toContain("A drawing board");
+  expect(refusal([mill], ratio(50))).toContain("Planks for a drawing board");
   expect(refusal([mill], ratio(150))).toBeNull();
   expect(refusal([mill], ratio(100))).toBeNull();
   expect(refusal([mill], ratio(151))).toBe("That uses 2 overclock slots. The yard has 1 free");
@@ -174,7 +174,7 @@ test("pieces are each given a clock of their own as one change, by their own til
   const over = [{ n: 2, d: 1 }, { n: 3, d: 2 }, null, null, null];
   expect(v?.refusalEach(over)).toBe("That uses 3 overclock slots. The yard has 2 free");
   clocking(y, { under: false, slots: 2 });
-  expect(clockView(y, five, never, hands)?.refusalEach(some)).toContain("A drawing board");
+  expect(clockView(y, five, never, hands)?.refusalEach(some)).toContain("Planks for a drawing board");
 });
 
 test("every rate the rules give is read back as the very fraction it is", () => {

@@ -117,7 +117,7 @@ describe("the research", () => {
     );
     const most = Math.max(...others.map(lineHours));
     console.log(
-      `A plan of the whole yard: ${lineHours(WHOLE).toFixed(1)} line-hours; the most of any other: ${most.toFixed(1)}`,
+      `Whole-yard blueprint: ${lineHours(WHOLE).toFixed(1)} line-hours; the most of any other: ${most.toFixed(1)}`,
     );
     expect(lineHours(WHOLE)).toBeGreaterThan(4 * most);
     expect(lineHours(WHOLE)).toBeCloseTo(14.6, 1);
@@ -125,7 +125,7 @@ describe("the research", () => {
       {
         is: "tool",
         tool: "whole",
-        name: "A plan of the whole yard",
+        name: "Whole-yard blueprint",
         says: "Select can save the whole yard as a blueprint, of every piece in it, and put it back where it was.",
       },
     ]);
@@ -136,7 +136,7 @@ describe("the research", () => {
     must(y, { do: "saveYard", slot: 0 });
     y.done = y.done.filter((g) => g !== WHOLE);
     F.reopen(y);
-    const locked = { refused: F.LOCKED, why: expect.stringContaining("A plan of the whole yard") };
+    const locked = { refused: F.LOCKED, why: expect.stringContaining("Whole-yard blueprint") };
     expect(give(y, { do: "saveYard", slot: 1 })).toEqual(locked);
     must(y, { do: "clear", tiles: all(y) });
     const text = F.encode(y);

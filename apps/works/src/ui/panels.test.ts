@@ -219,7 +219,7 @@ describe("a panel is kept by what it prints", () => {
         true,
         "Hand over filled orders automatically",
         ["switch", AUTO_WORDS.name, "true", "true"],
-        "Unlock it with The order clerk, a tier 8 research.",
+        "Unlock it with Order clerk, a tier 8 research.",
         true,
       ]);
       // Pressed, it does nothing: the switch stays as kept, on, for when the order clerk is known.
@@ -496,7 +496,7 @@ describe("the tier's screen", () => {
     expect(nextUp()).toEqual({ is: "locked", goal: goal("lanterns"), lock: "10 research left" });
     expect(nextWords(nextUp())).toEqual({
       label: "Next: Tier 3 commission",
-      title: "Lanterns for the great tree",
+      title: "Lanterns for the tree",
       line: "10 research left",
     });
     // Every goal of the slice done: the last tier any goal is of is open, or, once its commission is done, the one after.
@@ -549,7 +549,7 @@ describe("the tier's screen", () => {
 
   test("folded, the box in the corner shows its goal, and on its corner the orders to hand over, else ! while a commission may be taken", () => {
     const y = yardAt(3);
-    const lanterns = { goal: goal("lanterns"), title: "Lanterns for the great tree" };
+    const lanterns = { goal: goal("lanterns"), title: "Lanterns for the tree" };
     // The tier's commission waits on its ten research: nothing to do, nothing on the corner.
     expect(foldedPrint(trackPrint())).toEqual({ ...lanterns, todo: "", badge: null });
     // Its research known, the commission may be taken.

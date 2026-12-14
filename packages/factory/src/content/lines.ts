@@ -48,7 +48,7 @@ export const LINE_NODES: readonly NodeInfo[] = [
     id: "rollers",
     tier: 1,
     kind: "project",
-    title: "Planed boards for the lines",
+    title: "Planks for Lines II",
     from: "The gnomes",
     say: "The plain wooden beds drag by noon. Planed boards with a gear apiece will keep them turning.",
     want: { plank: 100, gear: 40 },
@@ -60,7 +60,7 @@ export const LINE_RESEARCH: readonly ResearchInfo[] = [
   {
     id: "gearedlines",
     tier: 3,
-    name: "Geared lines",
+    name: "Lines IV",
     cost: { timber: 450 },
     needs: ["wax"],
     unlocks: { grades: lineGrades(4) },
@@ -68,7 +68,7 @@ export const LINE_RESEARCH: readonly ResearchInfo[] = [
   {
     id: "woundlines",
     tier: 5,
-    name: "Wound lines",
+    name: "Lines VI",
     cost: { spark: 5000 },
     needs: ["sparkfolio", "brassfittings"],
     unlocks: { grades: lineGrades(6) },
@@ -76,7 +76,7 @@ export const LINE_RESEARCH: readonly ResearchInfo[] = [
   {
     id: "tarlines",
     tier: 6,
-    name: "Varnished lines",
+    name: "Lines VII",
     cost: { spark: 12000 },
     needs: ["varnishing", "woundlines"],
     unlocks: { grades: lineGrades(7) },
@@ -84,7 +84,7 @@ export const LINE_RESEARCH: readonly ResearchInfo[] = [
   {
     id: "launchlines",
     tier: 8,
-    name: "Charged lines",
+    name: "Lines IX",
     cost: { star: 50000 },
     needs: ["charging", "lines4"],
     unlocks: { grades: lineGrades(9) },

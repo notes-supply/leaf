@@ -769,7 +769,7 @@ async function research(j: Journey): Promise<void> {
   await j.until("the grower in line", 'document.querySelector(".study-now[data-line=grower]")');
   await j.press("Take out", button("Take out", ".study-detail button"));
   await j.until("the line empty", '!document.querySelector(".study-line button")');
-  await j.press("The lattice", 'document.querySelector("[data-step=lattices]")');
+  await j.press("Lattice", 'document.querySelector("[data-step=lattices]")');
   await j.until(
     "the path through the grower",
     `${selectedStudy("lattices")} && document.querySelector(".along[data-step=grower]")`,
@@ -824,7 +824,7 @@ async function research(j: Journey): Promise<void> {
   await j.press("Find my place");
   await j.until("the current tier", `${roadTier(7)}.getAttribute("aria-pressed") === "true"`);
   await j.press("Zoom in");
-  await j.press("The lattice", 'document.querySelector("[data-step=lattices]")');
+  await j.press("Lattice", 'document.querySelector("[data-step=lattices]")');
   const lattice = F.item("lattice");
   const ingredient = F.RECIPE[lattice]?.from[0];
   if (ingredient === undefined) throw Error("No first ingredient");
@@ -838,7 +838,7 @@ async function research(j: Journey): Promise<void> {
   await j.until("recipe closed", '!document.querySelector(".k-info.pinned")');
   await j.press("List", button("List", "#panel .k-head button"));
   await j.until("the research list", 'document.querySelector("#panel .plan")');
-  await j.press("The grower", 'document.querySelector(".plan[data-research=grower] .gh-what")');
+  await j.press("Grower", 'document.querySelector(".plan[data-research=grower] .gh-what")');
   await j.press("Show in tree", button("Show in tree", ".k-info.pinned button"));
   await j.until("back at the grower on the tree", centre(selectedStudy("grower")));
   await j.input("key", "Escape");
