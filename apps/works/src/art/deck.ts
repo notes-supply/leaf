@@ -131,10 +131,12 @@ function made(d: Deck): HTMLCanvasElement {
   spars(g, w, h);
   for (let y = 0; y < h; y += TILE)
     for (let x = 0; x < w; x += TILE) {
-      R(g, x, y, TILE, TILE, shadow);
-      R(g, x + 1, y + 1, 15, 15, STEEL[0]);
-      R(g, x + 1, y + 1, 15, 1, edge);
-      R(g, x + 2, y + 2, 1, 1, STEEL[1]);
+      // Keep both seams legible at one screen pixel, beyond the reach of the lamps.
+      R(g, x, y, TILE, TILE, INK);
+      R(g, x + 1, y + 1, 15, 15, edge);
+      R(g, x + 1, y + 1, 15, 1, STEEL[1]);
+      R(g, x + 1, y + 2, 1, 14, STEEL[1]);
+      R(g, x + 2, y + 2, 1, 1, rim);
       R(g, x + 14, y + 14, 1, 1, shadow);
       if ((x + y * 3) % (8 * TILE) === 0) for (let j = 0; j < 3; j++) R(g, x + 8, y + 5 + j * 2, 5, 1, shadow);
       if (x === 0 || x === w - TILE) R(g, x + (x === 0 ? 2 : 12), y + 3, 2, 10, STEEL[1]);
