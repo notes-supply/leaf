@@ -519,7 +519,12 @@ async function journey(): Promise<void> {
   await bidi.send("browsingContext.setViewport", { context, viewport: { width: w, height: h }, devicePixelRatio: 1 });
   await bidi.send("browsingContext.navigate", { context, url: base, wait: "complete" });
   const { visit } = await import("./works.journey.ts");
-  const j = new Journey(ev, journeyInput, () => bidi.errors[0]);
+  // When this visit takes the writer down, Firefox reports the refused socket as a JS error.
+  const unavailable =
+    "Firefox can’t establish a connection to the server at ws://" + new URL(base).host + "/v1/game/live?";
+  const j = new Journey(ev, journeyInput, () =>
+    bidi.errors.find((message) => !process.env.LEAF_JOURNEY_ROLL || !message.startsWith(unavailable)),
+  );
   await visit(j);
   j.finish();
 }

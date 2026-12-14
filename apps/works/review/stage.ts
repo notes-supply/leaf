@@ -49,14 +49,20 @@ export async function serve(
   page: string,
   flags: string[] = [],
   outposts = false,
+  writer?: { port: number; database: string },
 ): Promise<{ base: string; stop: () => Promise<void> }> {
-  const port = freePort();
+  const port = writer?.port ?? freePort();
   const base = `http://127.0.0.1:${port}`;
   const server = Bun.spawn(["bun", "apps/api/test/play.ts", String(port), site, "--world", "14", ...flags], {
     cwd: repo,
-    env: { ...process.env, BUN_RUNTIME_TRANSPILER_CACHE_PATH: "0", WORLD_OUTPOSTS: outposts ? "1" : "0" },
+    env: {
+      ...process.env,
+      BUN_RUNTIME_TRANSPILER_CACHE_PATH: "0",
+      WORLD_OUTPOSTS: outposts ? "1" : "0",
+      ...(writer ? { LEAF_JOURNEY_DB: writer.database, BUN_JSC_useStochasticMutatorScheduler: "0" } : {}),
+    },
     stdout: "ignore",
-    stderr: "ignore",
+    stderr: writer ? "inherit" : "ignore",
   });
   const up = Date.now();
   while (
