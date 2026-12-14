@@ -46,11 +46,25 @@ const breaker: Scene = {
   visible: canvas,
 };
 
+const landing: Scene = {
+  page: "tour",
+  open: () => `
+    works.close();
+    works.pick(null);
+    const {x,y} = works.where("leapfrog")[0];
+    works.zoom(8);
+    works.zoom(-2);
+    works.look(x+1,y);
+  `,
+  visible: canvas,
+};
+
 const openDepot = () =>
   "works.close(); works.pick(null); works.zoom(8); works.zoom(-2); works.look(...works.state().land.depot);";
 
 // Add a card here. Its page is built once on each side and stays open across all widths.
 const scenes: Record<string, Scene> = {
+  landing,
   notices: { page: "works", stage: "free", open: () => "", visible: canvas },
   fika: { page: "works", stage: "free", open: () => "", visible: "#cat" },
   "first-home": { page: "works", stage: "first", open: () => "", visible: ".c-dock button" },
@@ -325,7 +339,7 @@ async function prepare(base: string, fixture: Scene["stage"] = "mid"): Promise<{
   const world = readWorld(await Bun.file(join(tree, "packages/world/data/world.json")).text());
   const gates = fixture === "free" || fixture === "holding";
   const yard =
-    name === "next-study" || name === "sorter"
+    name === "next-study" || name === "sorter" || scene === landing
       ? F.create({ tier: 5, seed: 3 })
       : fixture === "depot"
         ? depotYard()
@@ -336,6 +350,15 @@ async function prepare(base: string, fixture: Scene["stage"] = "mid"): Promise<{
             : gates
               ? F.create({ tier: 7, seed: 3 })
               : staged(fixture === "orders" ? "study" : fixture);
+  if (scene === landing) {
+    // A gear on the landing, a second in the spring. The belt it jumps over is a separate line.
+    must(yard, { do: "build", kind: "leapfrog", ...near(-4, -2), dir: 0 });
+    must(yard, { do: "build", kind: "belt", ...near(-3, -2), dir: 1 });
+    must(yard, { do: "build", kind: "belt", ...near(-2, -2), dir: 0 });
+    must(yard, { do: "build", kind: "mill", ...near(-1, -2), dir: 0 });
+    yard.item[tileNear(-2, -2)] = F.item("gear");
+    yard.holders.out[F.holderOf(yard, tileNear(-4, -2))] = F.item("gear");
+  }
   if (name === "sorter") {
     const at = near(-3, -2);
     must(yard, { do: "build", kind: "sorter", ...at, dir: 2 });
@@ -503,6 +526,7 @@ function steps(view: Scene, at: number, focus = ""): Step[] {
   // phone sheet moves to the desktop edge, keeping the same server and yard.
   const reframe =
     standalone ||
+    view === landing ||
     view.stage === "small" ||
     (view.stage === "depot" && !hasHall) ||
     view.stage === "bench" ||
@@ -562,6 +586,17 @@ function steps(view: Scene, at: number, focus = ""): Step[] {
         ]
       : []),
     ...(view.stage === "input" ? feedSteps(i === 0) : []),
+    ...(view === landing
+      ? [
+          ["tapAt", "(() => {const {x,y}=works.where('leapfrog')[0];return works.page(x+2,y)})()"],
+          until(button("Clear this line"), "The landing did not pin"),
+          ["wait", 420],
+          ...press("Clear this line"),
+          ["hoverAt", "({x:1,y:1})"],
+          until(`!${button("Clear this line")} && ${button("Clear ")}`, "The clear count did not appear"),
+          ["wait", 260],
+        ]
+      : []),
     ...(name === "sorter" && i === 0
       ? [
           ["tapAt", "(() => {const {x,y}=works.where('sorter')[0];return works.page(x,y)})()"],

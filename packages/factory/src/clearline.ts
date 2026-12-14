@@ -1,5 +1,5 @@
 /**
- * A line of belts, and clearing it (`clearLine`): every carrier (belt, splitter, joiner, sorter or
+ * A line of belts, and clearing it (`clearLine`): every carrier (belt, splitter, joiner, sorter, Leapfrog or
  * tunnel) joined to one as things travel on them, downstream and upstream, and as far as anything
  * that is not a carrier. Who is joined is the plumbing's own answer (`wire.ts`): a carrier's ways out
  * or the one tile it hands to, where the carrier there takes things from that side (`takes`), and a
@@ -18,13 +18,16 @@ import type { Spec } from "./commands.ts";
 import { done } from "./did.ts";
 import { spot } from "./fields.ts";
 import { toward } from "./land.ts";
-import { NONE, SPAN_MOST } from "./tables.ts";
-import { at, otherMouth } from "./tiles.ts";
+import { BELT, LEAPFROG, NONE, SPAN_MOST } from "./tables.ts";
+import { ahead, at, behind, otherMouth } from "./tiles.ts";
 import { carries, nextOf, takes, wayOut, waysOf } from "./wire.ts";
-import { tunnelOf, type Yard } from "./yard.ts";
+import { changed, holderOf, tunnelOf, type Yard } from "./yard.ts";
 
 /** Whether the carrier on `from` hands what it carries on to the tile `to`: by a way out or the one tile it hands to, which takes from that side; or as one mouth of a tunnel to the other. */
 function handsTo(y: Yard, from: number, to: number): boolean {
+  // A spring also plucks from a passing belt directly behind it (wire.taps).
+  if (y.kind[to] === LEAPFROG && y.kind[from] === BELT && behind(y, to) === from) return true;
+  if (y.kind[from] === LEAPFROG) return nextOf(y, from) === to && takes(y, to, ahead(y, from));
   if (otherMouth(y, from) === to) return true;
   const ways = waysOf(y.kind[from] ?? NONE);
   for (let way = 0; way < ways; way++) if (wayOut(y, from, way) === to) return takes(y, to, from);
@@ -32,7 +35,7 @@ function handsTo(y: Yard, from: number, to: number): boolean {
 }
 
 /** Whether a tile holds a carrier. */
-const carrier = (y: Yard, i: number): boolean => i >= 0 && carries(y.kind[i] ?? NONE);
+const carrier = (y: Yard, i: number): boolean => i >= 0 && (y.kind[i] === LEAPFROG || carries(y.kind[i] ?? NONE));
 
 /**
  * The line through a tile: the tile and every carrier joined to it, in the order they are reached
@@ -46,12 +49,20 @@ export function beltLine(y: Yard, i: number): number[] {
   seen[i] = 1;
   for (let k = 0; k < line.length; k++) {
     const t = line[k] ?? -1;
-    // The four tiles beside it, and a tunnel's other mouth.
-    for (let way = 0; way < 5; way++) {
-      const j = way < 4 ? toward(y.land, t, way) : otherMouth(y, t);
-      if (!carrier(y, j) || seen[j] === 1 || !(handsTo(y, t, j) || handsTo(y, j, t))) continue;
+    const join = (j: number) => {
+      if (!carrier(y, j) || seen[j] === 1 || !(handsTo(y, t, j) || handsTo(y, j, t))) return;
       seen[j] = 1;
       line.push(j);
+    };
+    join(otherMouth(y, t));
+    if (y.kind[t] === LEAPFROG) join(nextOf(y, t));
+    for (let way = 0; way < 4; way++) {
+      const beside = toward(y.land, t, way);
+      join(beside);
+      // A Leapfrog can feed this tile from two steps away. Its landing
+      // takes from the side of the skipped tile, which stays on its own line.
+      const far = toward(y.land, beside, way);
+      if (y.kind[far] === LEAPFROG) join(far);
     }
   }
   return line;
@@ -71,6 +82,11 @@ export function loadOf(y: Yard, line: readonly number[]): Load {
     const span = y.span[i] ?? 0;
     // A tunnel is counted once, by its way-in mouth, which keeps what is under the ground.
     if (span >= 0) carriers++;
+    if (y.kind[i] === LEAPFROG) {
+      const r = holderOf(y, i);
+      if (y.holders.also[r] !== NONE || y.holders.out[r] !== NONE) items++;
+      continue;
+    }
     if (y.item[i] !== NONE) items++;
     const t = tunnelOf(y, i);
     if (t < 0) continue;
@@ -85,7 +101,16 @@ export function clearLine(y: Yard, x: number, z: number): Load | string {
   if (line.length === 0) return "There is no belt here";
   const load = loadOf(y, line);
   if (load.items === 0) return "There is nothing on this line";
-  for (const i of line) clearCarrier(y, i);
+  for (const i of line) {
+    if (y.kind[i] !== LEAPFROG) {
+      clearCarrier(y, i);
+      continue;
+    }
+    const r = holderOf(y, i);
+    y.holders.also[r] = y.holders.out[r] = NONE;
+    y.holders.work[r] = 0;
+    changed(y);
+  }
   return load;
 }
 

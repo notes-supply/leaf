@@ -154,6 +154,40 @@ describe("the line through a tile", () => {
     ]).toEqual([F.NONE, 0, F.NONE]);
   });
 
+  test.each(["out", "also"] as const)(
+    "one clear at the landing empties a Leapfrog's %s slot and leaves the crossing belt alone",
+    (slot) => {
+      const y = bare();
+      belts(y, [1, 3, 0], [3, 3, 1], [3, 4, 1], [4, 3, 0]);
+      must(y, { do: "build", kind: "leapfrog", x: 2, y: 3, dir: 0 });
+      const r = F.holderOf(y, F.at(y, 2, 3));
+      y.holders[slot][r] = PLANK;
+      y.holders.work[r] = 5;
+      ride(y, [1, 3], [3, 3], [4, 3]);
+      const line = places([1, 3], [2, 3], [4, 3]);
+      for (const x of [1, 2, 4]) expect(lineAt(y, x, 3)).toEqual(line);
+      expect(F.loadOf(y, F.beltLine(y, F.at(y, 4, 3)))).toEqual({ items: 3, carriers: 3 });
+      const did = give(y, { do: "clearLine", x: 4, y: 3 });
+      expect("notes" in did ? did.notes : did).toEqual([{ kind: "cleared", items: 3, carriers: 3 }]);
+      expect([y.holders.out[r], y.holders.also[r], y.holders.work[r]]).toEqual([F.NONE, F.NONE, 0]);
+      expect([on(y, 1, 3), on(y, 3, 3), on(y, 4, 3)]).toEqual([F.NONE, POT, F.NONE]);
+      for (let n = 0; n < 40; n++) F.step(y);
+      expect(on(y, 4, 3)).toBe(F.NONE);
+    },
+  );
+
+  test("reaches the spring from a passing pickup belt, but stops at a landing facing back into it", () => {
+    const y = bare();
+    belts(y, [3, 1, 0], [3, 4, 3]);
+    must(y, { do: "build", kind: "leapfrog", x: 3, y: 2, dir: 1 });
+    expect(lineAt(y, 3, 1)).toEqual(places([3, 1], [3, 2]));
+    expect(lineAt(y, 3, 4)).toEqual(places([3, 4]));
+    const r = F.holderOf(y, F.at(y, 3, 2));
+    y.holders.out[r] = PLANK;
+    must(y, { do: "clearLine", x: 3, y: 2 });
+    expect(y.holders.out[r]).toBe(F.NONE);
+  });
+
   test("ends at a machine and a crate, and leaves what they hold as it was", () => {
     const y = bare();
     belts(y, [1, 3, 0], [2, 3, 0]);
