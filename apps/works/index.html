@@ -1050,8 +1050,13 @@
         --k-info-gap: var(--k-label-gap);
         padding-block: var(--k-row-gap);
         .k-info-acts > .cart-buy {
+          /* A two-digit order and a six-digit price share the line. Keep the total in bold. */
           padding-inline: 0;
+          font-weight: 400;
           .k-asks > span {
+            gap: var(--k-label-gap);
+          }
+          .k-cur {
             gap: var(--k-label-gap);
           }
         }
