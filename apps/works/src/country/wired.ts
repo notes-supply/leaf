@@ -59,6 +59,7 @@ import {
   signUnder,
   streetOf,
 } from "../country-behind.ts";
+import { visibleOthers } from "../figure/others.ts";
 import { SKINS } from "../figure/skins.ts";
 import { youAt } from "../figure/you.ts";
 import { WORKS_KEYS } from "../keymap.ts";
@@ -1357,6 +1358,12 @@ export async function openWorldUi(w: World, alone: () => void): Promise<void> {
       y: (place.y + y + 0.5 - cam.y) * cam.scale + innerHeight / 2,
     };
   });
+  // A journey through a writer change follows the yard's clock and its owner's last visible pose.
+  Reflect.set(globalThis, "worksVisit", () => ({
+    tick: S.home.tick,
+    reads: yardReads(),
+    owner: visibleOthers().find((f) => f.member.player === S.visiting?.id),
+  }));
   Reflect.set(globalThis, "worksPieces", (name: string): { x: number; y: number }[] => {
     const y = S.world;
     const found: { x: number; y: number }[] = [];

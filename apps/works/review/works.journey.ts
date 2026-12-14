@@ -13,7 +13,7 @@ import { button, centre, type Journey } from "../../../packages/kit/tools/journe
 import { POST_NAME } from "../src/country/passengers.ts";
 import { itemRef } from "../src/ui/refs.ts";
 import { buildAndClock, buyPlot } from "./phone-work.ts";
-import { crossRelease, recording } from "./rollout.ts";
+import { crossRelease, crossTogether, recording, togetherRecording } from "./rollout.ts";
 import { freePort, placeHome, serve, stage } from "./stage.ts";
 
 const frame = 'document.querySelector("iframe.door-frame")';
@@ -1586,7 +1586,35 @@ const visits = {
 export async function visit(j: Journey): Promise<void> {
   const part = process.env.LEAF_JOURNEY_PART;
   await j.rows([["Enter the Works through Town", () => enter(j)]]);
-  if (process.env.LEAF_JOURNEY_ROLL) {
+  const roll = process.env.LEAF_JOURNEY_ROLL;
+  if (roll === "town" || roll === "visit") {
+    await j.rows([
+      [
+        roll === "town" ? "Walk out of the Works" : "Visit the leading yard",
+        async () => {
+          if (roll === "town") return leave(j);
+          await j.press("Top yards", 'document.querySelector("[data-book=board]")');
+          await bookInPlace(j, "board");
+          await j.press("The leading yard", 'document.querySelector(".board-row .member")');
+          // Visit navigates the frame. Wait for the next animation frame in Town, as on leaving.
+          const aim = await j.point(centre(button("Visit yard")));
+          j.inside = false;
+          await j.input("tap", aim.x, aim.y);
+          await j.until("the visit loaded", `${frame}?.contentWindow.document.body?.classList.contains("visiting")`);
+          j.inside = true;
+          await j.until(
+            "the other member's yard",
+            'document.body?.classList.contains("visiting") && win.worksPieces && document.querySelector("#visit .who")',
+            12000,
+          );
+        },
+      ],
+      ["Stay together while the writer changes", () => crossTogether(j, roll)],
+    ]);
+    if (roll === "visit") await leave(j);
+    return;
+  }
+  if (roll) {
     await j.rows([
       [
         "Stay in a running yard while Leaf is replaced",
@@ -1638,7 +1666,8 @@ if (import.meta.main) {
   console.log(`Works journey in ${engine}`);
   const world = readWorld(await Bun.file(join(repo, "packages/world/data/world.json")).text());
   const tour = part === "tour";
-  const neighbours = tour || (!part && !phone && !process.env.LEAF_JOURNEY_HOME);
+  const visiting = process.env.LEAF_JOURNEY_ROLL === "visit";
+  const neighbours = visiting || tour || (!part && !phone && !process.env.LEAF_JOURNEY_HOME);
   const tmp = process.env.LEAF_JOURNEY_ROLL ? mkdtempSync(join(tmpdir(), "works-change-")) : null;
   const writer = tmp ? { port: freePort(), database: join(tmp, "play.db") } : undefined;
   const start = () => serve(repo, site, "/play/town/", neighbours ? ["--crowd", "2"] : [], true, writer);
@@ -1685,13 +1714,15 @@ if (import.meta.main) {
     }
     const purse = phone ? 1_000_000_000 : 25_000_000;
     await stage(base, "town", [{ coins: flights ? purse : tour ? 1_000 : 1_000_000 }]);
-    if (neighbours) await pinNeighbours(base);
+    if (visiting) {
+      await stage(base, "works", [{ text: F.encode({ ...yard, sold: 1_123_456_789 * F.MILLI }) }], crowdName(0));
+    } else if (neighbours) await pinNeighbours(base);
     const url = base + "/sign-in?return_to=" + encodeURIComponent(base + "/play/town/");
     // Let the new land arrive after the yard response, as it does on a real connection.
     const init = join(site, `journey-init-${engine}.js`);
     await Bun.write(
       init,
-      `${writer ? recording : ""}
+      `${writer ? (visiting || process.env.LEAF_JOURNEY_ROLL === "town" ? togetherRecording : recording) : ""}
       {
       const request = window.fetch;
       window.addEventListener("pointerdown", (e) => {
