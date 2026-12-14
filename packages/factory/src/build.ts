@@ -9,6 +9,7 @@ import { coinsText } from "@sequoia-leaf/core";
 import { boxDesignAt, boxPrice } from "./boxes.ts";
 import { fellPriceAt } from "./content/plots.ts";
 import { coverRefusal } from "./footprint.ts";
+import type { Hop } from "./kinds/hop.ts";
 import type { Setters } from "./kinds/kind.ts";
 import { RULES } from "./kinds/list.ts";
 import { keepsFor } from "./kinds/maker.ts";
@@ -80,7 +81,7 @@ export type Laid =
  * and whether a sorter sends what it is set to its right (if not said, a new one sends it left and
  * one set down over a sorter sends it as that one did).
  */
-export interface Lay {
+export interface Lay extends Hop {
   readonly grade?: number;
   readonly span?: number;
   readonly right?: boolean;
@@ -409,6 +410,13 @@ function setter<S extends keyof Setters>(
 export function setRecipe(y: Yard, x: number, z: number, out: Item | null, was?: Item): string | null {
   const s = setter(y, x, z, "recipe");
   return s ? s.set(KIT, y, s.i, out, was) : "That cannot make it";
+}
+
+/** Leaves a loaded spring holding its cargo, even when the next pickup changes. */
+export function setHop(y: Yard, x: number, z: number, hop: Hop): boolean {
+  const s = setter(y, x, z, "hop");
+  s?.set(KIT, y, s.i, hop);
+  return s !== null;
 }
 
 /** Sets the one thing a sorter sends to its side, or with nothing makes it a belt. Says whether there was a sorter. */

@@ -349,16 +349,35 @@ function studiesGoods(y: Yard): boolean {
   for (let r = 0; r < h.size; r++) if (h.goods[r] === 1 && y.kind[h.tile[r] ?? -1] === STUDY) return true;
   return false;
 }
-/** Include a spring even when the last one left lives only in a plan, design or Undo. */
-export function needsLeapfrog(y: Yard): boolean {
-  if (y.kind.includes(LEAPFROG) || y.outposts.some((o) => o.kind.includes(LEAPFROG))) return true;
-  if (y.history.some((e) => e.top === LEAPFROG) || y.designs.some((d) => d.pieces.some((p) => p.kind === LEAPFROG)))
-    return true;
+/** An older Leaf can still read an ordinary Leapfrog. Include a choice even
+ * when the last one left lives only in a plan, a design or Undo. */
+export function hopsIn(y: Yard): "plain" | "set" | null {
+  let plain = false;
+  for (const yard of [y, ...y.outposts]) {
+    for (let i = yard.kind.indexOf(LEAPFROG); i >= 0; i = yard.kind.indexOf(LEAPFROG, i + 1)) {
+      if (yard.ins[i] || yard.set[i] !== NONE) return "set";
+      plain = true;
+    }
+  }
+  for (const e of y.history) {
+    if (e.hop === "set") return "set";
+    if (e.hop === "plain") plain = true;
+  }
+  for (const d of y.designs)
+    for (const p of d.pieces) {
+      if (p.kind !== LEAPFROG) continue;
+      if (p.ins || p.recipe !== undefined) return "set";
+      plain = true;
+    }
   for (const b of y.blueprints) {
     if (!b) continue;
-    for (let at = 0; at < b.pieces.length; at += PIECE_PARTS) if (b.pieces[at] === LEAPFROG) return true;
+    for (let at = 0; at < b.pieces.length; at += PIECE_PARTS) {
+      if (b.pieces[at] !== LEAPFROG) continue;
+      if (b.pieces[at + 8] || b.pieces[at + 5] !== NONE) return "set";
+      plain = true;
+    }
   }
-  return false;
+  return plain ? "plain" : null;
 }
 
 /** Whether a yard requires version 37 (`GOODS_STUDIED`): a Study that takes any goods, in any of its yards. */

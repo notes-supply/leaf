@@ -9,6 +9,7 @@ import type { Ctx } from "@sequoia-leaf/core";
 
 import * as F from "../src/index.ts";
 import { answerAsks } from "./designed.ts";
+import { near } from "./near.ts";
 import { boardFilled, clearingFilled, clerkFilled, clocksOpen, outpostless, Player, withLaunches } from "./player.ts";
 import { delivering, generated } from "./yards.ts";
 
@@ -335,6 +336,27 @@ describe("what a visitor is told", () => {
       // The batches did something: this is not a copy and a yard that both stood still; and a copy that heard late is rare.
       expect([done > 40, late <= 2]).toEqual([true, true]);
     }, 30_000);
+
+  test("a visitor sees a spring change its reach and what it accepts", () => {
+    const y = F.create({ seed: 3, tier: 5 });
+    y.at = at0;
+    const shown = F.readView(F.FACTORY.visit?.(y, ctx(at0)));
+    const copy = shown && F.decode(shown.yard, y.land);
+    if (!copy) throw Error("the visit does not read");
+    const tile = near(-3, -3);
+    const batch = leafBatch(
+      y,
+      [
+        { do: "build", kind: "leapfrog", ...tile, dir: 0, tick: 0 },
+        { do: "hop", ...tile, reach: 3, item: "gear", tick: 0 },
+      ],
+      at0,
+    );
+    for (const echo of batch.did) told.add(F.readCommand(echo)?.do ?? "");
+    const [mine, leafs, heard] = follow(copy, batch);
+    const i = F.at(copy, tile.x, tile.y);
+    expect([heard, mine, F.hopReach(copy, i), copy.set[i]]).toEqual([true, leafs, 3, F.item("gear")]);
+  });
 
   test("was told every kind of command", () => {
     expect([...Object.keys(F.REFUSED).filter(outpostless), "collect"].filter((k) => !told.has(k))).toEqual([]);

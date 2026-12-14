@@ -17,6 +17,7 @@ import {
   remove,
   setFirst,
   setFrontInputs,
+  setHop,
   setIn,
   setMouth,
   setRecipe,
@@ -79,6 +80,7 @@ import {
   writeItem,
 } from "./fields.ts";
 import { isId, undo } from "./history.ts";
+import { type Hop, isHopReach } from "./kinds/hop.ts";
 import { RULES } from "./kinds/list.ts";
 import { isPlotId, plotNamed, XY_MOST } from "./land.ts";
 import { paint } from "./lines.ts";
@@ -118,6 +120,7 @@ import {
   type Kind,
   kindName,
   kindNamed,
+  LEAPFROG,
   type Lock,
   locked,
   MILLI,
@@ -131,15 +134,16 @@ import type { Yard } from "./yard.ts";
 interface Carries
   extends SorterCarries, CrateCarries, StudyCarries, PrintCarries, DesignCarries, TrackCarries, SkyCarries {
   /** `clock`: what the piece runs at, as far as the yard allows it (`placeClocks`): Another's, of the piece it was picked from. */
-  build: At & {
-    readonly kind: Kind;
-    readonly dir: Dir;
-    readonly grade: number;
-    readonly right?: boolean;
-    readonly clock?: Clock;
-    /** For a box, the design it does, by its number (`boxes.ts`). */
-    readonly design?: number;
-  };
+  build: At &
+    Hop & {
+      readonly kind: Kind;
+      readonly dir: Dir;
+      readonly grade: number;
+      readonly right?: boolean;
+      readonly clock?: Clock;
+      /** For a box, the design it does, by its number (`boxes.ts`). */
+      readonly design?: number;
+    };
   lay: { readonly legs: readonly Leg[]; readonly turn?: At & { readonly dir: Dir } };
   stand: { readonly pieces: readonly Piece[] };
   placeBlueprint: At & { readonly slot: number; readonly turns: Dir };
@@ -171,6 +175,7 @@ interface Carries
   /** `was`: for a launch pad, the rocket its card showed it set to, by what it counts as (`kinds/launchpad.ts`). */
   recipe: At & { readonly item: Item | null; readonly was?: Item };
   tipOut: At & { readonly item: Item | null };
+  hop: At & Hop;
   frontInputs: At & { readonly on: boolean };
   way: At & { readonly way: number; readonly open: boolean };
   first: At & { readonly way: number | null };
@@ -265,6 +270,18 @@ function onPlot(y: Yard, id: string, no: (why: string) => Turned, f: (p: Plot) =
   return p === null ? no("There is no such plot") : f(p);
 }
 
+/** Another carries both choices. A card press can change either alone. */
+function readHop(v: Record<string, unknown>, f: Fields): Hop | null {
+  if (v.reach !== undefined && !isHopReach(v.reach)) return null;
+  if (v.item !== undefined && f.item === undefined) return null;
+  return { ...(v.reach === undefined ? {} : { reach: v.reach }), ...(f.item === undefined ? {} : { item: f.item }) };
+}
+
+const writeHop = (a: Hop) => ({
+  ...(a.reach === undefined ? {} : { reach: a.reach }),
+  ...(a.item === undefined ? {} : { item: a.item === null ? null : itemName(a.item) }),
+});
+
 /** Every command, by its name. */
 export const COMMANDS: { readonly [D in Name]: Spec<D> } = {
   build: {
@@ -274,11 +291,22 @@ export const COMMANDS: { readonly [D in Name]: Spec<D> } = {
       const grade = gradeOf(v.grade);
       // Which side a sorter sends to is said for a kind that has a side alone, and kept as it is where it is not said.
       const side = k !== null && RULES[k]?.set.side && typeof v.right === "boolean" ? { right: v.right } : {};
+      const hop = k === LEAPFROG ? readHop(v, f) : {};
       const clock = v.clock === undefined ? undefined : clockIn(v.clock);
       // A box names the design it does.
       const design = k === BOX && whole(v.design, DESIGN_ID_MOST) ? { design: v.design } : {};
-      return f.spot && k !== null && isDir(v.dir) && grade !== null && clock !== null
-        ? { do: "build", kind: k, dir: v.dir, grade, ...side, ...(clock ? { clock } : {}), ...design, ...f.spot }
+      return f.spot && k !== null && isDir(v.dir) && grade !== null && clock !== null && hop !== null
+        ? {
+            do: "build",
+            kind: k,
+            dir: v.dir,
+            grade,
+            ...side,
+            ...hop,
+            ...(clock ? { clock } : {}),
+            ...design,
+            ...f.spot,
+          }
         : null;
     },
     write: (a) => ({
@@ -287,6 +315,7 @@ export const COMMANDS: { readonly [D in Name]: Spec<D> } = {
       dir: a.dir,
       ...(a.grade === 1 ? {} : { grade: a.grade }),
       ...(a.right === undefined ? {} : { right: a.right }),
+      ...writeHop(a),
       ...(a.clock === undefined ? {} : { clock: { n: a.clock.n, d: a.clock.d } }),
       ...(a.design === undefined ? {} : { design: a.design }),
     }),
@@ -294,6 +323,8 @@ export const COMMANDS: { readonly [D in Name]: Spec<D> } = {
       const did = build(y, a.kind, a.x, a.y, a.dir, coins, {
         grade: a.grade,
         ...(a.right === undefined ? {} : { right: a.right }),
+        ...(a.reach === undefined ? {} : { reach: a.reach }),
+        ...(a.item === undefined ? {} : { item: a.item }),
         ...(a.design === undefined ? {} : { design: a.design }),
       });
       if (did.ok && a.clock) placeClocks(y, [[at(y, a.x, a.y), a.clock]]);
@@ -457,6 +488,17 @@ export const COMMANDS: { readonly [D in Name]: Spec<D> } = {
     act: (y, a, _coins, no) => doneUnless(setRecipe(y, a.x, a.y, a.item, a.was), no),
   },
   ...SORTER_COMMANDS,
+  hop: {
+    refused: "not_a_leapfrog",
+    read: (v, f) => {
+      const hop = readHop(v, f);
+      return f.spot && hop && (hop.reach !== undefined || hop.item !== undefined)
+        ? { do: "hop", ...f.spot, ...hop }
+        : null;
+    },
+    write: (a) => ({ ...spot(a), ...writeHop(a) }),
+    act: (y, a, _coins, no) => (setHop(y, a.x, a.y, a) ? done() : no("There is no Leapfrog there")),
+  },
   tipOut: {
     refused: "nothing_to_tip_out",
     read: itemAt("tipOut"),

@@ -62,6 +62,7 @@ import {
   locked,
   type MachineRate,
   machineRate,
+  MADE_BY,
   makeable,
   makersOf,
   MILLI,
@@ -98,6 +99,7 @@ import {
   wayShare,
   worthAt,
 } from "@sequoia-leaf/factory";
+import type { Row } from "@sequoia-leaf/kit/card.ts";
 import { asking } from "@sequoia-leaf/kit/dom.ts";
 import { perMinute, whole } from "@sequoia-leaf/kit/say.ts";
 
@@ -127,6 +129,7 @@ import type {
   NodePrint,
   OrderPrint,
   Print,
+  RecipePrint,
   SharesPrint,
   StandingPrint,
   TierPrint,
@@ -138,7 +141,8 @@ import { givenIn } from "./goal.ts";
 import type { ClearingPrint, GroundPrint, PlotPrint } from "./land.ts";
 import { launchPrint } from "./launch.ts";
 import { flowOf, numbersOf, saysNumbers } from "./numbers.ts";
-import { clockRef, nodeRef, orderRef, rocketUnlock, sharesRef } from "./refs.ts";
+import { clockRef, machineRef, nodeRef, orderRef, rocketUnlock, sharesRef } from "./refs.ts";
+import { goalRows, itemRows, openedBy, tierRows } from "./relations.ts";
 import type { FarOutPrint, MouthInPrint, WaysPrint } from "./splitter.ts";
 import {
   given,
@@ -208,6 +212,20 @@ function itemPrint(k: Item): ItemPrint {
     found,
     asked,
     makers,
+  };
+}
+
+/** Only actual recipes, never the planner's estimates for breaking a mix or growing crystals. */
+function recipePrint(k: Item): RecipePrint | null {
+  const recipe = RECIPE[k];
+  if (!recipe) return null;
+  const open = S.world.open;
+  return {
+    card: "recipe",
+    item: k,
+    makers: kindsMaking(k).filter(
+      (m) => MADE_BY[m]?.includes(recipe) && (m === recipe.by || locked(open, { build: m }) === null),
+    ),
   };
 }
 
@@ -658,6 +676,15 @@ const tierPrint = (tier: number): TierPrint => ({ card: "tier", tier, open: tier
 /** What a finished goal leaves in town, if it leaves anything. */
 const giftPrint = (g: Goal): GiftPrint | null => (isNode(g) && NODES[g]?.gift ? { card: "gift", goal: g } : null);
 
+/** A name and picture never need the orders for an item, its deposits, or the progress of a study. */
+export function facePrint(kind: string, id: string) {
+  const n = numberIn(id);
+  if (kind === "item" || kind === "recipe")
+    return isItem(n) && (kind === "item" || RECIPE[n]) ? ({ card: "item", item: n } as const) : null;
+  if (kind === "node") return isGoal(n) ? ({ card: kind, goal: n, gives: gives(n) } as const) : null;
+  return printOf(`${kind}:${id}`);
+}
+
 /** What the card a reference names prints now, or nothing if there is no such card. */
 export function printOf(ref: string): Print | null {
   const at = ref.indexOf(":");
@@ -667,6 +694,8 @@ export function printOf(ref: string): Print | null {
   switch (kind) {
     case "item":
       return isItem(n) ? itemPrint(n) : null;
+    case "recipe":
+      return isItem(n) ? recipePrint(n) : null;
     case "machine":
       return machineOf(id);
     case "tile":
@@ -701,5 +730,35 @@ export function printOf(ref: string): Print | null {
       return designsPrint();
     default:
       return null;
+  }
+}
+
+/** Related entries are only needed on the open card. A name in one of its rows costs no further lookups. */
+export function related(ref: string, p: Print): readonly Row[] {
+  const { land, open } = S.world;
+  switch (p.card) {
+    case "item":
+      return itemRows(land, open, p.item);
+    case "recipe":
+      return openedBy(land, open, ref, RECIPE[p.item]?.by);
+    case "machine":
+      return openedBy(land, open, machineRef(p.kind, p.grade), p.grade > 1 ? p.kind : undefined);
+    case "plot":
+    case "tool":
+    case "perk":
+      return openedBy(land, open, ref);
+    case "tier":
+      return tierRows(land, open, p.tier);
+    case "node":
+      return goalRows(open, p.goal);
+    case "clock":
+    case "designs":
+    case "gift":
+    case "ground":
+    case "order":
+    case "shares":
+    case "signs":
+    case "standing":
+      return [];
   }
 }

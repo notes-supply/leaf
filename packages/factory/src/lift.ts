@@ -108,6 +108,7 @@ function reached(y: Yard, from: number, ours: ReadonlySet<number>, n: Item | nul
     if (k === NONE || seen.has(i) || ours.has(i)) continue;
     seen.add(i);
     if (k === LEAPFROG) {
+      if (n !== null && !wants(y, i, n)) continue;
       const o = nextOf(y, i);
       if (o >= 0 && takes(y, o, ahead(y, i))) next.push(o);
       continue;
