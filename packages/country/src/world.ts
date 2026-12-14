@@ -7,7 +7,7 @@
 import { hashU } from "@sequoia-leaf/core/plane.ts";
 import { landFromRecord, landText, placeOn, type SeamSize, type Yard } from "@sequoia-leaf/factory";
 import type { TownKind } from "@sequoia-leaf/land";
-import { GROUNDS, HEIGHT_STEP, type Site, townWays, type World } from "@sequoia-leaf/world";
+import { GROUNDS, HEIGHT_STEP, roadLengths, type Site, type World } from "@sequoia-leaf/world";
 
 import { SEED, type SiteGround } from "./ground.ts";
 import { type DepositName, outpostRule, outpostSeams, richAt, type SiteRule } from "./rule.ts";
@@ -198,11 +198,14 @@ export function offWorldGround(need: { readonly w: number; readonly h: number },
 export interface GateSeams {
   /** Its town's kind as the land maker names it: the capital's is the metropolis. */
   readonly kind: TownKind;
-  /** Whole road tiles from the capital's square to its gate along the quickest way (`townWays`); null where none joins them. */
+  /** Whole road tiles from the capital's square to its gate along the quickest way; null where none joins them. */
   readonly road: number | null;
   readonly rich: SeamSize;
   readonly tiles: readonly (readonly [DepositName, number])[];
 }
+
+// Every gate measures from the same square. Growing the country gives it a new World and a new road search.
+const fromCapital = new WeakMap<World, ReturnType<typeof roadLengths>>();
 
 /**
  * What an outpost gate would hold were its land made now: its town's two things, at the richness of its road from the
@@ -210,8 +213,13 @@ export interface GateSeams {
  * later road never moves it. The page's card and Leaf's land record both ask this, so they never disagree.
  */
 export function gateSeams(w: World, site: Pick<Site, "node" | "town">): GateSeams {
-  const capital = w.towns.findIndex((t) => t.kind === "capital");
-  const made = capital < 0 ? null : (townWays(w, site.node)[capital] ?? null);
+  let length = fromCapital.get(w);
+  if (!length) {
+    const capital = w.towns.find((t) => t.kind === "capital");
+    length = capital ? roadLengths(w, capital.node) : () => null;
+    fromCapital.set(w, length);
+  }
+  const made = length(site.node);
   const road = made === null ? null : Math.round(made);
   const town = w.towns[site.town]?.kind ?? "open";
   const kind: TownKind = town === "capital" ? "metropolis" : town;

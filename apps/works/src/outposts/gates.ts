@@ -18,21 +18,22 @@ import {
   outpostRefusal,
   type Yard,
 } from "@sequoia-leaf/factory";
-import { edgeLength, route, type Site, type World } from "@sequoia-leaf/world";
+import { roadLengths, type Site, type World } from "@sequoia-leaf/world";
 
 /** Ticks a second. */
 const TICKS = 10;
 
+// Sorting the free gates and showing their cards use one search. Replace it on a move or a new map.
+const fromHome = new WeakMap<World, { from: number; length: ReturnType<typeof roadLengths> }>();
+
 /** The road between two nodes of the world, in tiles: none where no road joins them. */
 export function roadBetween(w: World, from: number, to: number): number | null {
-  const path = route(w, from, to);
-  if (path === null) return null;
-  let tiles = 0;
-  for (const i of path) {
-    const e = w.edges[i];
-    if (e !== undefined) tiles += edgeLength(e);
+  let roads = fromHome.get(w);
+  if (roads?.from !== from) {
+    roads = { from, length: roadLengths(w, from) };
+    fromHome.set(w, roads);
   }
-  return tiles;
+  return roads.length(to);
 }
 
 /** Seconds from a route's joining to its first load at the far end, `road` tiles away: its carts' wait, then one way. */
@@ -72,6 +73,7 @@ export interface Gate {
   readonly road: number | null;
   readonly first: number | null;
   /** What the next outpost costs you, and what stops you taking one now (none). */
+  readonly next: number;
   readonly price: number;
   readonly stops: OutpostRefusal | null;
 }
@@ -95,6 +97,7 @@ export function gateOf(w: World, site: Site, home: Pick<Site, "node"> | undefine
     load: laid.rich,
     road,
     first: road === null ? null : firstLoadSeconds(road),
+    next: yard.outposts.length + 1,
     price: outpostPrice(yard.outposts.length),
     stops: outpostRefusal(yard, coins),
   };
