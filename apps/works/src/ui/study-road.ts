@@ -94,7 +94,9 @@ function join(a: Position, b: Position, positions: Map<Goal, Position>): string 
   if (!between.length) return `H${(a.x + b.x) / 2}`;
   const lanes = [a.y, b.y, ...between.flatMap((p) => [p.y - 1, p.y + 1])];
   const distance = (y: number) => Math.abs(a.y - y) + Math.abs(y - b.y);
-  const y = lanes.sort((u, v) => distance(u) - distance(v)).find((v) => between.every((p) => Math.abs(v - p.y) >= 1));
+  const y = lanes
+    .toSorted((u, v) => distance(u) - distance(v))
+    .find((v) => between.every((p) => Math.abs(v - p.y) >= 1));
   return `H${a.x + 0.5} V${y} H${b.x - 0.5}`;
 }
 
