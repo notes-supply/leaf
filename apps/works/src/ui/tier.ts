@@ -17,7 +17,7 @@
 import { type Goal, GOALS, QUEUE, ready, STUDYING } from "@sequoia-leaf/factory";
 import { el, icon, replay } from "@sequoia-leaf/kit/dom.ts";
 
-import { FIND, OUTPOSTS_LINE, outpostsOffered, showFind } from "../outposts/open.ts";
+import { FIND, OUTPOSTS_LINE, outpostsOffered, outpostWait, showFind } from "../outposts/open.ts";
 import { takeInHand } from "../plots.ts";
 import { yardSfx } from "../sound.ts";
 import { S } from "../state.ts";
@@ -121,6 +121,7 @@ interface TierResearch {
 export function tierPrint(): {
   readonly tier: number;
   readonly outposts: boolean;
+  readonly wait: string | null;
   readonly hand: Goal | -1;
   readonly queue: readonly Goal[];
   readonly commission: Shown | null;
@@ -145,6 +146,7 @@ export function tierPrint(): {
   return {
     tier,
     outposts: outpostsOffered(),
+    wait: outpostWait(),
     hand: w.hand,
     queue: [...w.queue],
     commission: commission === undefined ? null : shown(commission),
@@ -258,7 +260,7 @@ export function tierScreen(body: HTMLElement): () => void {
     };
     if (p.outposts) kids.push(outpostsCard());
     const c = p.commission;
-    if (c) kids.push(goalCard(c.goal, side(c, "Take in hand"), lists(c)));
+    if (c) kids.push(goalCard(c.goal, side(c, "Take in hand"), lists(c), p.wait));
     // Every project of the tiers open is done, and there is no next tier yet: it says so, first.
     else if (p.projects.length === 0) {
       const end = nextWords({ is: "done" });

@@ -158,6 +158,12 @@ const scenes: Record<string, Scene> = {
     `,
     visible: canvas,
   },
+  "outpost-tier": {
+    page: "tour",
+    stage: "free",
+    open: () => 'works.close(); works.open("tier");',
+    visible: ".goal:has([data-goal=roadbed])",
+  },
   "next-study": {
     page: "tour",
     open: () => 'works.close(); works.open("tier");',
@@ -350,7 +356,7 @@ async function prepare(base: string, fixture: Scene["stage"] = "mid"): Promise<{
           : fixture === "input"
             ? sideFeed()
             : gates
-              ? F.create({ tier: 7, seed: 3 })
+              ? F.create({ tier: name === "outpost-tier" ? 6 : 7, seed: 3 })
               : staged(fixture === "orders" ? "study" : fixture);
   if (scene === landing) {
     // A gear on the landing, a second in the spring. The belt it jumps over is a separate line.
