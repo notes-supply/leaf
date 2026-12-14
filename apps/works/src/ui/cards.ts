@@ -47,6 +47,7 @@ import {
   type Load,
   loadHolds,
   makes,
+  MILL,
   NODES,
   numeral,
   outsAs,
@@ -214,7 +215,8 @@ export interface StandingPrint extends SorterPrint, CratePrint {
   readonly making: Item | null;
   /** A machine's recipe as its card draws it: what goes in, what comes out, and how many a minute. */
   readonly flow: Flow | null;
-  readonly gathering: (Purpose & { readonly item: Item }) | null;
+  /** What this piece does on this tile, with its source item when gathering. */
+  readonly purpose: (Purpose & { readonly item?: Item }) | null;
   /** A gatherer's tile as seams go: whether it stands on one, and what a load holds there; none off an outpost's seams. */
   readonly seam: SeamAt | null;
   readonly perMinute: string | null;
@@ -617,7 +619,7 @@ function statusNames(p: StandingPrint, status: string): Mention[] {
     ...p.holding.map(([n]) => n),
     p.spare,
     p.burning?.fuel,
-    p.gathering?.item,
+    p.purpose?.item,
     p.flow?.out,
     p.making,
     p.set,
@@ -669,11 +671,12 @@ const ownPower = (stats: Description["stats"], p: StandingPrint): (Stat | string
 function standingCard(art: Art, p: StandingPrint, hands: Hands): Description {
   const { machine: m, x, y } = p;
   const k = m.kind;
-  const base = machineCard(art, m);
-  if (m.later) return base;
+  const description = machineCard(art, m);
+  if (m.later) return description;
+  const { tag: _tag, ...base } = description;
   const rows: Row[] = heldRows(p, k);
   // A load a seam gives (`ItemInfo.holds`): what that is in things a minute.
-  const holds = p.gathering === null ? null : loadHolds(p.gathering.item);
+  const holds = p.purpose?.item === undefined ? null : loadHolds(p.purpose.item);
   if (holds !== null)
     rows.push({ label: "Inside", things: [{ ref: itemRef(holds.thing), note: perMinute((p.rate ?? 0) * holds.n) }] });
   if (p.studying !== null) rows.push({ label: "Studying", things: [{ ref: nodeRef(p.studying) }] });
@@ -684,12 +687,14 @@ function standingCard(art: Art, p: StandingPrint, hands: Hands): Description {
   rows.push(...(base.rows ?? []).filter((r) => !rows.some((o) => o.label === r.label)));
 
   const actions: Action[] = own?.actions?.(art, p, hands) ?? [];
-  // The last item can leave between two presses on the lid. Keep its neighbour in place.
-  if (page?.empties === true || (p.count > 0 && (p.spare !== null || p.state === "idle")))
+  // Keep the lid and Rotate in place across an empty crate or a Mill starting its next batch.
+  const empties =
+    page?.empties === true || p.spare !== null || (p.state === "idle" && (k !== MILL || p.making === null));
+  if (page?.empties === true || k === MILL || (p.count > 0 && empties))
     actions.push({
-      label: p.spare === null ? "Empty it" : `Empty the ${many(p.spare)}`,
-      disabled: p.count === 0,
-      look: p.spare === null ? "wood sm" : "sm",
+      label: p.spare !== null ? `Empty the ${many(p.spare)}` : k === MILL ? "Empty" : "Empty it",
+      disabled: p.count === 0 || !empties,
+      look: p.spare !== null ? "sm" : k === MILL ? "wood sm empty-mill" : "wood sm",
       hint: "Empty",
       about:
         p.spare === null
@@ -765,20 +770,39 @@ function standingCard(art: Art, p: StandingPrint, hands: Hands): Description {
   if (!p.factory) link(named, machineRef(k, m.grade, m.span));
   // On a short sheet the same price is already on Remove and on the machine's own card.
   const paidBack = !p.visiting && !p.factory && p.refund > 0 && p.refund === m.price;
-  const purpose = p.gathering;
+  const purpose = p.purpose;
+  const mill = k === MILL;
+  const flow = p.flow ? flowNode(art, p.flow, mill) : null;
+  // Until the yard counts feeders, a Mill's two slots fit beside its state.
+  const together = mill && !p.flow?.parts.some((part) => part.perMinute !== null);
+  const state =
+    mill && purpose
+      ? el(
+          "div",
+          "mill-run",
+          {},
+          el("div", "k-col k-tight", {}, el("span", "", {}, ...mentions(purpose.next, purpose.mentions)), said),
+          together ? flow : null,
+        )
+      : said;
   return {
     ...base,
     named,
     ...(paidBack && base.aside ? { aside: el("span", "paid-back", {}, base.aside) } : {}),
     stats: [...ownPace(ownPower(base.stats, p), p.flow, paceNow(own, p)), ...(own?.stats?.(p, hands) ?? [])],
-    ...(purpose ? { tag: purpose.what, glance: purpose.next, mentions: purpose.mentions } : { tag: said }),
+    ...(purpose
+      ? {
+          ...(mill ? { glance: purpose.what } : { tag: purpose.what, glance: purpose.next }),
+          mentions: purpose.mentions,
+        }
+      : { tag: said }),
     // What a kind says is wrong with it comes first, straight under the status; the numbers and rows are under it.
-    trouble: [...(purpose ? [{ body: said }] : []), ...(own?.trouble?.(p, hands) ?? [])],
+    trouble: [...(purpose ? [{ body: state, together: mill }] : []), ...(own?.trouble?.(p, hands) ?? [])],
     blocks: [
       ...spareBlocks(m),
       ...inputs(p),
       ...(own?.blocks?.(p, hands) ?? []),
-      ...(p.flow ? [{ body: flowNode(art, p.flow) }] : []),
+      ...(flow && !together ? [{ body: flow }] : []),
       ...lines(p.numbers),
       ...wayBlocks(art, m.grade, p, hands),
     ],

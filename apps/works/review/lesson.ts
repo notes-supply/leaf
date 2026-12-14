@@ -1,6 +1,6 @@
 /** Follow the first working line in the lessons, with ordinary taps through Town. */
 /* oxlint-disable no-await-in-loop -- each drag starts where the last one left the yard */
-import { DEPOT, item, ITEM_INFO, MILL } from "@sequoia-leaf/factory";
+import { BELT, DEPOT, direction, item, ITEM_INFO, MILL } from "@sequoia-leaf/factory";
 
 import { button, centre, type Journey } from "../../../packages/kit/tools/journey.ts";
 import { itemRef, machineRef, stepRef } from "../src/ui/refs.ts";
@@ -79,6 +79,56 @@ async function gatherer(j: Journey, settle: Settle): Promise<void> {
   await j.press("Close", button("Close", card + " button"));
 }
 
+async function mill(j: Journey, settle: Settle): Promise<void> {
+  const wood = itemRef(item("deadfall"));
+  const planks = itemRef(item("plank"));
+  const tile = '(({x,y})=>win.worksYardAt(x-4,y-3))(win.worksPieces("Depot")[0])';
+  await j.tap("Mill", await bring(j, tile, settle));
+  await j.until("the working Mill", entry(machineRef(MILL)));
+  const belt = await j.read(`document.querySelector('${card} [data-ref^="tile:"]')?.dataset.ref`);
+  if (typeof belt !== "string") throw Error("No outlet on the Mill");
+  const make = `document.querySelector('${card} select[aria-label="Make"]')`;
+  const rotate = button("Rotate", card + " button");
+  const uses = [entry(wood), entry(planks), entry(belt), make, rotate];
+  await j.until("the input, product, outlet and Make in reach", uses.map((hit) => centre(hit)).join(" && "));
+  await j.until(
+    "the rates and Make above the scroll cue",
+    `[${make}, document.querySelector('${card} .k-info-stats')].every(b => {
+    if (!b) return false;
+    const mid = b.closest(".k-info-mid");
+    if (!mid) return true;
+    const fade = mid.classList.contains("more") ? parseFloat(win.getComputedStyle(mid,"::after").height) : 0;
+    return b.getBoundingClientRect().bottom <= mid.getBoundingClientRect().bottom - fade + 1;
+  })`,
+  );
+  await j.picture("lesson-mill");
+  for (const [label, ref] of [
+    ["What the Mill takes", wood],
+    ["What it makes", planks],
+    ["The belt it feeds", belt],
+  ] as const) {
+    await j.press(label, entry(ref));
+    await j.until(label, pinned(ref));
+    if (ref === belt) await j.until("the belt on that tile", entry(machineRef(BELT)));
+    await j.press("Back", button("Back", card + " button"));
+  }
+  await j.until("back at the Mill", entry(belt));
+  const at = await j.point(centre(rotate));
+  for (let turn = 1; turn <= 4; turn++) {
+    await j.tap("Rotate the Mill", at);
+    await j.until(
+      "the Mill's outlet after turning",
+      turn === 4 ? entry(belt) : `document.querySelector('${card}')?.innerText.includes("${direction(turn)}")`,
+    );
+    const now = await j.point(centre(rotate));
+    if (now.x !== at.x || now.y !== at.y) j.fail("Rotate moved between turns");
+  }
+  await j.press("Close", button("Close", card + " button"));
+}
+
 export async function lesson(j: Journey, settle: Settle): Promise<void> {
-  await j.rows([["Read a Gatherer's deposit and follow it to a Mill", () => gatherer(j, settle)]]);
+  await j.rows([
+    ["Read a Gatherer's deposit and follow it to a Mill", () => gatherer(j, settle)],
+    ["Read the Mill on that line and follow its output", () => mill(j, settle)],
+  ]);
 }
