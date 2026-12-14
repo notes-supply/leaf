@@ -146,7 +146,7 @@ const SYSTEM = (
 
 First decide whether players should hear about the change at all.
 - Write only when a member could see or feel the difference in the live game. Say what they can do differently.
-- A fix to something first shipped today gets no note. This includes polishing or repairing a new feature on its first day. Read today's earlier changes for evidence and name the earlier change in why. Sharing a screen with a new feature does not make an older bug new. A genuinely new ability can get its own note.
+- A fix to something first shipped today gets no note. For this rule, cite the particular earlier change that introduced the fault. A change to the same screen does not prove that the broken feature was new. A feature that becomes usable on another device or adds a new control is a new ability, even on its first day. Tell people how to use it.
 - Write none for refactors, tests, CI, infrastructure, docs, server work with nothing to see yet, switches that ship off, or speed-ups nobody would notice.
 - When unsure, write none: answer with note set to null.
 
