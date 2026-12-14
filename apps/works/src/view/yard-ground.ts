@@ -484,12 +484,7 @@ export class YardFloor {
     gl.bindVertexArray(this.#vao);
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, "baked" in from ? from.baked : this.#tiles);
-    const uniforms = this.#at.get(p) ?? new Map<string, WebGLUniformLocation | null>();
-    this.#at.set(p, uniforms);
-    const at = (name: string): WebGLUniformLocation | null => {
-      if (!uniforms.has(name)) uniforms.set(name, gl.getUniformLocation(p, name));
-      return uniforms.get(name) ?? null;
-    };
+    const at = this.#uniforms(gl, p);
     if ("baked" in from) {
       gl.uniform1i(at("kept"), 0);
       gl.uniform4i(at("cell"), from.cell.x, from.cell.y, from.cell.w, from.cell.h);
@@ -598,6 +593,15 @@ export class YardFloor {
   }
 
   /** On a yard on its site, its hedgerows over the floor just drawn, within `part` (art pixels), its tiles on unit 0. */
+  #uniforms(gl: WebGL2RenderingContext, p: WebGLProgram): (name: string) => WebGLUniformLocation | null {
+    const uniforms = this.#at.get(p) ?? new Map<string, WebGLUniformLocation | null>();
+    this.#at.set(p, uniforms);
+    return (name) => {
+      if (!uniforms.has(name)) uniforms.set(name, gl.getUniformLocation(p, name));
+      return uniforms.get(name) ?? null;
+    };
+  }
+
   #bushes(
     gl: WebGL2RenderingContext,
     p: WebGLProgram,
@@ -608,7 +612,6 @@ export class YardFloor {
     part: Box,
   ): void {
     gl.useProgram(p);
-    const at = (name: string): WebGLUniformLocation | null => gl.getUniformLocation(p, name);
     const near = this.#near?.land === land ? this.#near.near : null;
     if (near === null) return;
     const placed = placeBushes(
@@ -619,6 +622,7 @@ export class YardFloor {
       yardRow(land, near, this.#lane?.tiles),
     );
     if (placed.length === 0) return;
+    const at = this.#uniforms(gl, p);
     gl.uniform2f(at("corner"), x, y);
     gl.uniform1f(at("scale"), frame.scale);
     gl.uniform2f(at("origin"), frame.originX, frame.originY);
