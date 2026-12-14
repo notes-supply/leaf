@@ -39,6 +39,11 @@ describe("an outpost gate on the map", () => {
     if (gate === undefined) throw new Error("no gate of the capital");
     const facts = gateCard(gateOf(world, gate, home, create({ seed: 6, tier: 7 }), 1e9), null).facts ?? [];
     expect(facts).toContainEqual(["Stone", "4 now, 16 with its plots cleared"]);
+    // What each thing is for at the member's tier, before it is carted home (13-12, the lead).
+    const card = gateCard(gateOf(world, gate, home, create({ seed: 6, tier: 7 }), 1e9), null);
+    expect(card.lines).toContain(
+      "Coal burns in a boiler: a piece lasts 24 seconds. From tier 9 it goes into steel and annealed copper too.",
+    );
     expect(facts.find(([label]) => label === "Stone worked full")?.[1]).toEndWith(", every plot cleared");
   });
 
