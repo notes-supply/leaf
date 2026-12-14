@@ -109,7 +109,9 @@ const ownOf = (tier: number): F.Goal[] =>
       F.GOALS[g]?.tier === tier &&
       !LATER.has(F.GOALS[g]?.id ?? "") &&
       F.GOALS[g]?.id !== "planarchive" &&
-      F.GOALS[g]?.id !== "reactor",
+      F.GOALS[g]?.id !== "reactor" &&
+      // The order clerk, a convenience off every commission's path, at tier 8's cheapest since 14-12.
+      F.GOALS[g]?.id !== "clerk",
   );
 function tierHours(tier: number): { nodes: number; research: number } {
   const goals = ownOf(tier);
@@ -136,7 +138,7 @@ describe("tier 9's tables", () => {
     expect([F.TIERS[9]?.name, F.tierName(9)]).toEqual(["The furnace", "Tier 9: The furnace"]);
   });
 
-  test("its nodes take 150 to 180 line-hours, about 1.4 times tier 8's, and its research 225 to 250, halved on 12-12 where tier 8's was not", () => {
+  test("its nodes take 150 to 180 line-hours, about 1.4 times tier 8's, and its research 225 to 250, about tier 8's without the order clerk", () => {
     const [eight, nine] = [tierHours(8), tierHours(9)];
     console.log(
       `line-hours, nodes and research: tier 8 ${eight.nodes.toFixed(1)} and ${eight.research.toFixed(1)}; tier 9 ${nine.nodes.toFixed(1)} and ${nine.research.toFixed(1)}`,
@@ -146,8 +148,10 @@ describe("tier 9's tables", () => {
     expect(nine.research).toBeGreaterThan(225);
     expect(nine.research).toBeLessThan(250);
     expect(nine.nodes / eight.nodes).toBeGreaterThan(1.35);
-    expect(nine.research / eight.research).toBeGreaterThan(0.65);
-    expect(nine.research / eight.research).toBeLessThan(0.75);
+    // Halved on 12-12 where tier 8's was not, it was 0.7 of tier 8's with the clerk's 200,000 Star in it; without the clerk,
+    // counted apart since 14-12, about the same.
+    expect(nine.research / eight.research).toBeGreaterThan(1);
+    expect(nine.research / eight.research).toBeLessThan(1.15);
   });
 
   test("the planner's estimate from tier 9's opening is 0.75 times tier 8's: the research its commission waits on, halved on 12-12 where tier 8's was not", () => {

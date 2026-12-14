@@ -51,6 +51,7 @@ export * from "./content/nodes.ts";
 export * from "./content/plots.ts";
 export * from "./content/recipes.ts";
 export * from "./content/research.ts";
+export { CLERK_WAS } from "./content/tier8.ts";
 export * from "./content/tiers.ts";
 export {
   BLUEPRINT_NAMES,

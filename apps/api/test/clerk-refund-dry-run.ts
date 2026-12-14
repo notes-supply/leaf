@@ -1,4 +1,4 @@
-// leaf-dry: play_state works_lands -> yards unreadable clerkDone refundEach refundTotal clerkStudying studyingCovered studyingBackCoins tier8Done tier7Yards tier8Yards worthHourLeast worthHourMedian worthHourMost
+// leaf-dry: play_state works_lands -> yards unreadable clerkDone refundEach refundTotal clerkStudying studyingCovered studyingBackCoins tier8Done tier7Yards tier8Yards worthHourLeast worthHourMedian worthHourMost migrationPicks
 // bun apps/api/test/clerk-refund-dry-run.ts <database path>
 // The order clerk costs what tier 8's cheapest research does (14-12, the lead), on a database opened read-only: only counts
 // leave (no player, no name, no id). Read at main's prices: the yards that know the clerk, and the Coins each would be
@@ -99,8 +99,18 @@ for (const { state } of db
   hours.push(Math.round(((made(y) - before) / 10) * 6));
 }
 
+// The players migration 87 notes as owed, by its own query: it should be the yards that know the clerk.
+const picks =
+  db
+    .query<{ n: number }, []>(
+      `SELECT count(*) AS n FROM play_state WHERE game = 'works' AND json_valid(state)
+       AND EXISTS (SELECT 1 FROM json_each(state, '$.done') WHERE value = 'clerk')`,
+    )
+    .get()?.n ?? 0;
+
 console.log(
   JSON.stringify({
+    migrationPicks: picks,
     ...n,
     worthHourLeast: hours.length === 0 ? 0 : Math.max(0, Math.min(...hours)),
     worthHourMedian: Math.max(0, median(hours)),

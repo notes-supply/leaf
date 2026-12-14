@@ -8,6 +8,7 @@
 import { describe, expect, test } from "bun:test";
 
 import * as F from "../src/index.ts";
+import { designYard } from "./designed.ts";
 import { learn } from "./goals.ts";
 import { give } from "./yards.ts";
 
@@ -19,7 +20,14 @@ const folios = (g: F.Goal): number => F.FOLIOS.reduce((sum, f) => sum + (F.GOALS
 const may = (y: F.Yard): [boolean, boolean] => [F.locked(y.open, { autohand: true }) === null, y.open.autohand];
 
 describe("the order clerk", () => {
-  test("is tier 8 research needing nothing first, costing what the research table says, no less than any tier 8 research before it, and unlocks automatic hand-over alone", () => {
+  test("pays a yard that knew it when it got cheaper the Star folios above its price now, at the depot's price for them", () => {
+    const y = designYard(10);
+    expect(F.clerkRefund(y)).toBe(((F.CLERK_WAS.star - 20_000) * F.arrivalOf(F.item("star"), y.open.tier)) / 1000);
+    expect(F.clerkRefund(y)).toBe(1_620_000);
+    expect(F.clerkRefund(F.create({ seed: 1, tier: 7 }))).toBe(0);
+  });
+
+  test("is tier 8 research needing nothing first, costing what the research table says, no more than tier 8's cheapest, and unlocks automatic hand-over alone", () => {
     const info = F.GOALS[CLERK];
     const kept = F.RESEARCH.find((r) => r.id === "clerk");
     if (!info || !kept) throw new Error("no order clerk");
@@ -28,7 +36,8 @@ describe("the order clerk", () => {
       expect([F.itemName(n), info.want[n]]).toEqual([F.itemName(n), kept.cost[F.itemName(n)] ?? 0]);
     const others = F.ALL_GOALS.filter((g) => g !== CLERK && F.GOALS[g]?.kind === "research" && F.GOALS[g]?.tier === 8);
     expect(others.length).toBeGreaterThan(0);
-    for (const g of others) expect([F.GOALS[g]?.id, folios(CLERK) >= folios(g)]).toEqual([F.GOALS[g]?.id, true]);
+    // It saves presses, so it costs no more than the cheapest research of its tier (14-12, the lead).
+    expect(folios(CLERK)).toBe(Math.min(...others.map(folios)));
     // After every goal there was before it, so that none moved its number (a yard's check counts by
     // them): only research put on the end since comes after it, tier 9's, tier 10's, the plan archive, Overclocking
     // and the reactor's.
