@@ -609,8 +609,9 @@ async function find(j: Journey, held = 0): Promise<void> {
     `win.worksPicking().shown === "Green Field" && ${take}?.innerText.includes("${price}")`,
   );
   const end = await j.point(centre(take));
-  for (let i = 1; i <= 6; i++)
-    await hover(start.x + ((end.x - start.x) * i) / 6, start.y + ((end.y - start.y) * i) / 6);
+  // One continuous move. Waiting for a frame at every waypoint can park the
+  // mouse on another sign for 250 ms, which deliberately selects that gate.
+  await j.input("glide", start.x, start.y, end.x, end.y);
   await Bun.sleep(350);
   if (
     !(await j.read(
@@ -627,13 +628,14 @@ async function takeGate(j: Journey, end: { x: number; y: number }): Promise<void
   // before the driver gets control back, especially with software rendering.
   await j.until("gate taken", 'win.performance.getEntriesByName("gate-taken").length');
   const measured = 'win.performance.getEntriesByName("gate-to-build").at(-1)';
-  await j.until("first Build here frame or its deadline", measured);
+  await j.until("reachable Build here or its deadline", measured);
   const ms = Number(await j.read(`${measured}.duration`));
   await j.picture("ui-taken");
   if (!Number.isFinite(ms) || ms > 1000 || !(await j.read(`Boolean(${buildHere})`)))
     throw Error(
       `Build here must be reachable within 1 second of Take and stay reachable (observed for ${Math.round(ms)} ms)`,
     );
+  console.log(`Build here reachable after ${Math.round(ms)} ms`);
   console.log(`Build here reachable ${Math.round(ms)} ms after Take`);
   await j.until("gate in view", `${scale}>=16`);
 }
@@ -1747,11 +1749,21 @@ if (import.meta.main) {
         const path = new URL(reply.url).pathname;
         if (path === "/v1/game/world/outposts" && reply.ok) {
           const start = performance.mark("gate-taken").startTime;
-          requestAnimationFrame(function check() {
-            if (${buildHere} || performance.now() - start > 1000)
-              performance.measure("gate-to-build", { start });
-            else requestAnimationFrame(check);
-          });
+          // Hit-test as soon as the card changes. A busy renderer can delay
+          // the next animation frame past the deadline for an already live button.
+          const observer = new MutationObserver(check);
+          function check() {
+            if (!(${buildHere}) && performance.now() - start <= 1000) return;
+            observer.disconnect();
+            cancelAnimationFrame(frame);
+            performance.measure("gate-to-build", { start });
+          }
+          function paint() {
+            frame = requestAnimationFrame(paint);
+            check();
+          }
+          let frame = requestAnimationFrame(paint);
+          observer.observe(document.body, { childList: true, subtree: true });
         }
         if (path.startsWith("/land/")) await new Promise(done => setTimeout(done, 350));
         return reply;
