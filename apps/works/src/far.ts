@@ -181,6 +181,18 @@ export function drawPlan(
   return [dx, dy];
 }
 
+/** At 8 pixels a tile the yard is still a picture. Paint its first plan one step ahead,
+ * then put it on the card on a later frame. The first draw still checks it for changes. */
+export function preparePlan(g: Painter, y: Yard, L: Layout): void {
+  if (!g.webgl || countryFar.now !== null) return;
+  const plan = planFor(6);
+  if (plan.land !== y.land) {
+    paintPlan(plan, y, L);
+    return;
+  }
+  if (shown.get(plan)?.painted !== plan.painted) onCard(g, plan, plan.c);
+}
+
 /** The yard's own plan at `P` pixels a tile: one for a yard on its site with the country drawn round it, one for a yard alone. */
 function planFor(P: number): Plan {
   const sited = yardOnCountry(S.world.land);
