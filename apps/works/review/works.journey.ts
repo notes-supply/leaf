@@ -669,7 +669,7 @@ async function takeGate(j: Journey, end: { x: number; y: number }): Promise<void
   await j.input("tap", end.x, end.y);
   // The press sends the request synchronously. A miss, a refusal and a slow answer are different things.
   const status = await j.read("win.gateAnswer ?? null", "request");
-  if (status === null) throw Error("Pressing Take sent no request");
+  if (typeof status !== "number") throw Error("Pressing Take sent no request");
   if (status !== 200) throw Error(`Take returned ${status || "no response"}`);
   await j.until(
     "the new gate drawn with Build here",
@@ -683,7 +683,7 @@ async function takeGate(j: Journey, end: { x: number; y: number }): Promise<void
     );
   // Build here is already live. Pressing it cancels the flight to the gate and
   // frames the chosen yard, so check that view after the press.
-  const took = await j.read('Math.round(win.performance.getEntriesByName("take-request").at(-1).duration)');
+  const took = Math.round(Number(await j.read('win.performance.getEntriesByName("take-request").at(-1).duration')));
   console.log(`Take answered in ${took} ms, Build here reachable ${Math.round(ms)} ms later`);
 }
 
