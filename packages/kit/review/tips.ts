@@ -189,10 +189,10 @@ const plan: (Step | [Step, string])[] = [
   ["click", ".k-info-acts button"],
   [["eval", "loadState()"], "Clear 1 item?"],
   [["eval", "buttonState()"], "true dim"],
-  ["shot", "line-waiting"],
+  // Capturing the screen after touch can take longer than the question lasts.
   ["eval", "tips.ready('.k-info-acts button')"],
   [["eval", "buttonState()"], "ready lit"],
-  ["shot", "line-ready"],
+  [["eval", "loadState()"], "Clear 1 item?"],
   ["click", ".k-info-acts button"],
   [["eval", "loadState()"], "empty"],
   ["eval", "tips.leave()"],

@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
 
-import { guardPresses, QUIET_MS } from "./repeat.ts";
+import { guardPresses, QUIET_MS, readQuestion } from "./repeat.ts";
 import { scope } from "./scope.ts";
 import { aPage, Part } from "./standin.ts";
 
@@ -32,7 +32,7 @@ function presses(confirming: (on: EventTarget | null) => boolean = () => false) 
   const heard: string[] = [];
   for (const kind of ["pointerdown", "pointerup", "pointerenter", "click", "keydown"])
     life.on(win, kind, () => heard.push(kind));
-  const send = (target: Part, kind: string, x = 150, extra = {}) => {
+  const send = (target: Part | HTMLElement, kind: string, x = 150, extra = {}) => {
     const e = Object.assign(new Event(kind, { cancelable: true }), {
       pointerId: 1,
       pointerType: "mouse",
@@ -47,13 +47,47 @@ function presses(confirming: (on: EventTarget | null) => boolean = () => false) 
     win.dispatchEvent(e);
     return !e.defaultPrevented;
   };
-  const tap = (target: Part, x = 150, extra = {}) =>
+  const tap = (target: Part | HTMLElement, x = 150, extra = {}) =>
     ["pointerdown", "pointerup", "click"].map((kind) => send(target, kind, x, extra));
   return { send, tap, heard };
 }
 
 const allowed = [true, true, true];
 const blocked = [false, false, false];
+
+test("the first lit press confirms even when the browser signals the end early on a redrawn question", async () => {
+  const { tap } = presses();
+  const early = Promise.withResolvers<void>();
+  const next = Promise.withResolvers<void>();
+  const question = control("Buy");
+  tap(question);
+  const since = clock.now;
+  const redraw = () => {
+    const b = document.createElement("button");
+    b.classList.add("asking");
+    b.textContent = "Press again to buy";
+    document.body.replaceChildren(b);
+    Object.defineProperty(b, "animate", { value: () => ({ finished: (clock.now < 493 ? early : next).promise }) });
+    readQuestion(b, since);
+    return b;
+  };
+  const first = redraw();
+  clock.now = 185;
+  const second = redraw();
+  expect(first.isConnected).toBe(false);
+  clock.now = 493;
+  early.resolve();
+  await early.promise;
+  expect(second.getAttribute("aria-disabled")).toBe("true");
+  expect(tap(second)).toEqual(blocked);
+  clock.now = QUIET_MS;
+  next.resolve();
+  await next.promise;
+  expect(second.getAttribute("aria-disabled")).toBeNull();
+  const lit = redraw();
+  expect(lit.getAttribute("aria-disabled")).toBeNull();
+  expect(tap(lit)).toEqual(allowed);
+});
 
 test("a disappearing card cannot hand a press to a new button inside the old bounds, even a long hold", () => {
   const { tap, send, heard } = presses();
