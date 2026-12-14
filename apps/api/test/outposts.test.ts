@@ -263,7 +263,7 @@ describe("an outpost", () => {
     expect(await everything(leaf)).toEqual(before);
   });
 
-  it("is refused a fourth time, at the rules' three; and refused on a home site, or with no home", async () => {
+  it("takes a fourth past the tiers, for Coins alone at its price; and is refused on a home site, or with no home", async () => {
     const o = open();
     const { leaf, take } = o;
     expect(await answer(take(alice, gate))).toEqual([409, expect.objectContaining({ code: "no_home" })]);
@@ -272,16 +272,16 @@ describe("an outpost", () => {
     expect((await take(alice, second, F.outpostPrice(1))).status).toBe(200);
     expect(await answer(take(alice, third, F.outpostPrice(2)))).toEqual([
       200,
-      expect.objectContaining({ price: null }),
+      expect.objectContaining({ price: 675_000 }),
+    ]);
+    expect(await answer(take(alice, fourth, F.outpostPrice(3)))).toEqual([
+      200,
+      expect.objectContaining({ price: 1_012_500 }),
     ]);
     const before = await everything(leaf);
-    expect(await answer(take(alice, fourth, F.outpostPrice(3)))).toEqual([
-      409,
-      expect.objectContaining({ code: "too_many" }),
-    ]);
     expect(await answer(take(alice, two))).toEqual([409, expect.objectContaining({ code: "not_outpost" })]);
     expect(await everything(leaf)).toEqual(before);
-    expect((await stored(leaf, alice)).y.outposts.map((o) => o.site)).toEqual([gate, second, third]);
+    expect((await stored(leaf, alice)).y.outposts.map((o) => o.site)).toEqual([gate, second, third, fourth]);
   });
 
   it("raced for by two members at once, goes to exactly one; the other keeps their Coins and yard", async () => {

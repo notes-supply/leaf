@@ -16,8 +16,8 @@
  * by `site` (none: the home); Undo's entries name theirs.
  *
  * An outpost has a house where a home has its depot (`kinds/house.ts`), stood with it. Taking one
- * (`takeOutpost`) costs Coins, the first `OUTPOST_FIRST` and each next `OUTPOST_RISE` times the last,
- * once the commission of its tier (`OUTPOST_TIERS`) is done; it may be given up (`giveUpOutpost`)
+ * (`takeOutpost`) costs Coins (`outpostPrice`), the first three once the commission of their tier
+ * (`OUTPOST_TIERS`) is done, every one after for Coins alone; it may be given up (`giveUpOutpost`)
  * while nothing stands on it but its house, for no Coins back. Leaf takes and gives up outposts in the
  * yard's one transaction with the claim and the land record (`apps/api/src/country/outposts.ts`).
  */
@@ -30,13 +30,21 @@ import { REASON } from "./reasons.ts";
 import { HOUSE, MILLI, NONE } from "./tables.ts";
 import { openFor, place, type Yard } from "./yard.ts";
 
-/** What the first outpost costs, in Coins; each next costs `OUTPOST_RISE` times the last. */
+/** The first three outposts open with their commissions. Every later one asks for Coins alone. */
+export const OUTPOST_TIERS: readonly number[] = [6, 7, 8];
 export const OUTPOST_FIRST = 50_000;
 export const OUTPOST_RISE = 3;
-/** The tier whose commission must be done for each outpost, the first first: as many outposts as there are. */
-export const OUTPOST_TIERS: readonly number[] = [6, 7, 8];
-/** What the `n`th outpost costs (0 the first). */
-export const outpostPrice = (n: number): number => OUTPOST_FIRST * OUTPOST_RISE ** n;
+export const OUTPOST_ONWARD = 1.5;
+/** The tenth outpost and every one after cost the same. */
+export const OUTPOST_FLAT = 10;
+
+/** Price with `held` outposts already. Each rise starts from the whole Coins quoted for the last one. */
+export function outpostPrice(held: number): number {
+  const last = OUTPOST_TIERS.length - 1;
+  let price = OUTPOST_FIRST * OUTPOST_RISE ** Math.min(held, last);
+  for (let n = last; n < Math.min(held, OUTPOST_FLAT - 1); n++) price = Math.round(price * OUTPOST_ONWARD);
+  return price;
+}
 
 /** What every outpost is made from: the player's fields, each read and written on its home. */
 const OUTPOST: object = Object.create(
@@ -87,7 +95,7 @@ export function standHouse(outpost: Yard): Yard {
   return outpost;
 }
 
-/** Why a home may not take another outpost: as many as may be taken, its tier's commission not done, the price moved since it was shown, or Coins short; with what the page says. */
+/** Why a home may not take another outpost: its tier's commission not done, the price moved since it was shown, or Coins short; with what the page says. */
 export interface OutpostRefusal {
   readonly code: "too_many" | "not_yet" | "price_moved" | "not_enough_coins";
   readonly why: string;
@@ -101,8 +109,7 @@ export interface OutpostRefusal {
 export function outpostRefusal(home: Yard, coins: number, asked?: number): OutpostRefusal | null {
   const n = home.outposts.length;
   const tier = OUTPOST_TIERS[n];
-  if (tier === undefined) return { code: "too_many", why: `You have ${n} outposts: no more may be taken` };
-  if (home.open.tier <= tier)
+  if (tier !== undefined && home.open.tier <= tier)
     return {
       code: "not_yet",
       why: `Finish the tier ${tier} commission to take your ${n === 0 ? "first" : "next"} outpost`,

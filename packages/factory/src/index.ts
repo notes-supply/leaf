@@ -103,6 +103,8 @@ export {
   OUTPOST_FIRST,
   OUTPOST_RISE,
   OUTPOST_TIERS,
+  OUTPOST_FLAT,
+  OUTPOST_ONWARD,
   outpostOf,
   outpostPrice,
   type OutpostRefusal,

@@ -118,15 +118,13 @@ export function townsFrom(y: Yard, ctx: Ctx): Towns {
 /** The goods a town of kind `kind` builds with, by name (`TOWN_BUILDS`), as Leaf tells a yard them; none for a kind with none. */
 export const buildsOfKind = (kind: string): readonly string[] => TOWN_BUILDS.builds[kind] ?? [];
 
-/** The most roads between a player's yards a yard is told of: every two of a home and as many outposts as a site's number may be. */
-const BETWEEN_MOST = 4096;
 /** A yard's site as told: null for the home, else a whole number. */
 const isSite = (v: unknown): v is number | null =>
   v === null || (Number.isSafeInteger(v) && typeof v === "number" && v >= 0);
 
 /** The roads between a player's yards as told or kept, read: each of two yards and a whole length; none if absent, or any does not read. */
 function betweenRead(v: unknown): YardWay[] | null {
-  if (!Array.isArray(v) || v.length === 0 || v.length > BETWEEN_MOST) return null;
+  if (!Array.isArray(v) || v.length === 0) return null;
   const read = v.map((w: unknown): YardWay | null => {
     if (!isRecord(w) || !isSite(w.a) || !isSite(w.b) || w.a === w.b) return null;
     const { length } = w;
