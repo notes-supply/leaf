@@ -80,7 +80,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { radeon610m, testBrowser } from "../../../packages/kit/tools/browser.ts";
-import { type Input, Journey } from "../../../packages/kit/tools/journey.ts";
+import { type Input, Journey, starting } from "../../../packages/kit/tools/journey.ts";
 import { type Asked, framesNotAsPlayers, notAsPlayers, type PlayerFacts, stateOf } from "./as-players.ts";
 import type { Recording } from "./record.ts";
 
@@ -325,6 +325,7 @@ async function startBrowser(): Promise<{
   };
   stopping.now = stop;
   try {
+    starting("opening the Wayland display");
     const socket = await socketIn(run, () => sway.exitCode === null);
     if (socket === null)
       throw new Error("Sway never opened its display: is sway installed, and the render node right (RENDER)?");
@@ -352,6 +353,7 @@ async function startBrowser(): Promise<{
     });
     firefox = launched.browser;
     // Let Firefox bind a free port and read it from this profile only.
+    starting("waiting for Firefox’s control port");
     const server = Bun.file(join(launched.profile, "WebDriverBiDiServer.json"));
     while (firefox.exitCode === null && performance.now() < launched.startupDeadline) {
       const info: unknown = await server.json().catch(() => null);
@@ -359,6 +361,7 @@ async function startBrowser(): Promise<{
       const bidi =
         typeof port === "number" ? await Bidi.open(`ws://127.0.0.1:${port}/session`).catch(() => null) : null;
       if (bidi !== null) {
+        starting("opening the Firefox session and tab");
         await bidi.send("session.new", { capabilities: {} });
         // A tab of its own: the window's first never takes the focus in sway, and a page without it rests.
         const made = await bidi.send("browsingContext.create", { type: "tab" });
@@ -518,6 +521,7 @@ async function journeyInput(step: Input): Promise<void> {
 }
 
 async function journey(): Promise<void> {
+  starting("setting up the Firefox viewport");
   const preload = process.env.DRIVE_INIT;
   if (preload)
     await bidi.send("script.addPreloadScript", { functionDeclaration: `() => {\n${readFileSync(preload, "utf8")}\n}` });
@@ -526,6 +530,7 @@ async function journey(): Promise<void> {
     contexts: [context],
   });
   await bidi.send("browsingContext.setViewport", { context, viewport: { width: w, height: h }, devicePixelRatio: 1 });
+  starting("loading Town");
   await bidi.send("browsingContext.navigate", { context, url: base, wait: "complete" });
   const { visit } = await import("./works.journey.ts");
   // When this visit takes the writer down, Firefox reports the refused socket as a JS error.

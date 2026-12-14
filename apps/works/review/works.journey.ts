@@ -9,7 +9,7 @@ import { crowdName } from "@sequoia-leaf/factory/test/crowd.ts";
 import { benchBlock } from "@sequoia-leaf/factory/test/designed.ts";
 import { readWorld } from "@sequoia-leaf/world";
 
-import { button, centre, type Journey } from "../../../packages/kit/tools/journey.ts";
+import { button, centre, type Journey, starting } from "../../../packages/kit/tools/journey.ts";
 import { POST_NAME } from "../src/country/passengers.ts";
 import { itemRef } from "../src/ui/refs.ts";
 import { buildAndClock, buyPlot } from "./phone-work.ts";
@@ -1677,7 +1677,9 @@ if (import.meta.main) {
   const tmp = process.env.LEAF_JOURNEY_ROLL ? mkdtempSync(join(tmpdir(), "works-change-")) : null;
   const writer = tmp ? { port: freePort(), database: join(tmp, "play.db") } : undefined;
   const start = () => serve(repo, site, "/play/town/", neighbours ? ["--crowd", "2"] : [], true, writer);
+  starting("starting the play server");
   let server = await start();
+  starting("staging the yard and its world");
   const base = server.base;
   const rollout: { pending?: Promise<void> } = {};
   async function replace() {
@@ -1766,6 +1768,7 @@ if (import.meta.main) {
       engine === "firefox"
         ? [join(import.meta.dir, "real-firefox.ts"), url, "drive-home", viewport, "1", output]
         : ["packages/kit/tools/drive.ts", url, output, import.meta.path];
+    starting("launching " + engine);
     const child = Bun.spawn([process.execPath, ...args], {
       ...(writer
         ? {

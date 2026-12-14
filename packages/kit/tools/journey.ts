@@ -1,6 +1,14 @@
 /** Trusted input in a top-level page or its full-screen, same-origin game frame. */
 /* oxlint-disable no-await-in-loop -- each input depends on what the last one did */
+import { writeFileSync } from "node:fs";
+
 import { CONTROLS } from "../src/keys.ts";
+
+/** Before the first input the runner still owns the startup deadline. */
+export function starting(stage: string): void {
+  const row = process.env.LEAF_JOURNEY_ROW;
+  if (row) writeFileSync(row + ".starting", stage);
+}
 
 export type Input =
   | ["tap", number, number, number?]
