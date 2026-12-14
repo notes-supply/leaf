@@ -107,7 +107,6 @@ describe("Leaf's workers", () => {
     const entries = workerEntries();
     expect(entries.map((e) => e.slice(SRC.length + 1))).toEqual([
       "workers/checkpointer.ts",
-      "workers/grower.ts",
       "workers/measurer.ts",
       "workers/relayer.ts",
     ]);

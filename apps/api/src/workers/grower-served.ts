@@ -12,7 +12,7 @@ import { RpcServer } from "effect/rpc";
 import { estateOf } from "../world/estate.ts";
 import { landsOf } from "../world/land.ts";
 import { Growing, type RegionFiles } from "./growing.ts";
-import { overWorker } from "./platform.ts";
+import { overIpc } from "./processes.ts";
 
 /** Milliseconds of work before a rest, and how much longer than the work before it each rest is. */
 const WORK = 20;
@@ -90,4 +90,4 @@ const handlers = Growing.toLayer(
   }),
 );
 
-BunRuntime.runMain(Layer.launch(RpcServer.layer(Growing).pipe(Layer.provide(handlers), Layer.provide(overWorker))));
+BunRuntime.runMain(Layer.launch(RpcServer.layer(Growing).pipe(Layer.provide(handlers), Layer.provide(overIpc))));

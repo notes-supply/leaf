@@ -1,6 +1,6 @@
-// A catch-up pool can be idle for minutes between turns. On Bun 1.4.5 a
-// sleeping worker can retain all the process's marking helpers. Keep the
-// existing Effect worker protocol, but give each slot a separate Bun process.
+// Separate Bun processes using the Effect worker protocol. On Bun 1.4.5
+// sleeping catch-up threads can retain the writer's marking helpers, and
+// a grower's scratch memory should go back to the OS with its land turn.
 import { fileURLToPath } from "node:url";
 
 import { Deferred, Effect, Exit, Layer, Scope } from "effect";
@@ -19,7 +19,7 @@ class Channel {
   }
 
   postMessage(message: unknown) {
-    if (!this.child) throw new Error("Missing catch-up process");
+    if (!this.child) throw new Error("Missing worker process");
     this.child.send(message);
   }
 }
@@ -30,7 +30,7 @@ const children = Worker.makePlatform<URL>()({
     Effect.gen(function* () {
       const ready = yield* Deferred.make<void>();
       const closed = Exit.fail(
-        new WorkerError({ reason: new WorkerUnknownError({ message: "The catch-up process stopped", cause: null }) }),
+        new WorkerError({ reason: new WorkerUnknownError({ message: "The worker process stopped", cause: null }) }),
       );
       const fail = () => {
         Deferred.doneUnsafe(deferred, closed);
