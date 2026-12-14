@@ -11,6 +11,13 @@
  * line's pace; gatherers and machines of higher grades then take turns at being what holds a line back.
  */
 export const TICKS = { gather: 15, burn: 20, study: 50 } as const;
+/**
+ * Ticks a boiler burns one coal: 24 seconds, twelve times a piece of deadfall (13-12, the lead's "coal burns"). An
+ * outpost's coal comes home by the load, so a row of boilers on it runs off one slow belt where deadfall needs a
+ * gatherer for each boiler or so. A burner keeps the ticks it has left in a byte (`Holders.fuel`, kept as one), so no
+ * piece burns longer than 255.
+ */
+export const COAL_BURN = 240;
 /** Twenty-fourths of a tile across: a thing on a belt has crossed its tile at so many. */
 export const ACROSS = 24;
 
