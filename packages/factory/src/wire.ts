@@ -407,9 +407,10 @@ export function sendOut(y: Yard, i: number, r: number, wire: Wire): boolean {
   return true;
 }
 
-/** Take a passing item only with a free spring and a willing landing.
- * Aimed inputs (including ordinary machine outputs) hand in normally. */
+/** Both an item resting on the belt and one arriving mid-tick must
+ * match the Arm's choice and have a willing landing. */
 export function pluck(y: Yard, from: number, i: number, n: number, wire: Wire): boolean {
+  if (!wants(y, i, n)) return false;
   const d = y.dir[i] ?? 0;
   if (!((wire.taps?.[from] ?? 0) & (1 << d))) return false;
   const r = holderOf(y, i);

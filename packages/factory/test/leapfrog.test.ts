@@ -142,6 +142,30 @@ test.each(F.HOP_REACHES)("reach %i earns its distance in whole half-ticks at eve
   }
 });
 
+test.each([1, 5, 9])("an Arm set to planks leaves arriving deadfall on a passing grade %i belt", (grade) => {
+  const y = designYard();
+  put(y, "pylon", 37, 15, 0);
+  put(y, "crate", 34, 14, 0);
+  for (let x = 35; x <= 39; x++) put(y, "belt", x, 14, 0, grade);
+  put(y, "crate", 40, 14, 3);
+  F.setOpen(y, 40, 14, false);
+  must(y, { do: "build", kind: "leapfrog", ...spring, dir: 1, item: "plank" });
+  put(y, "crate", 38, 17, 1);
+  F.setOpen(y, 38, 17, false);
+
+  const feed = row(y, 34, 14);
+  const end = row(y, 40, 14);
+  const drop = row(y, 38, 17);
+  for (let n = 0; n < 80; n++) F.put(y.holders, feed, F.DEADFALL);
+  F.stepTo(y, 1200);
+  expect(F.held(y.holders, drop, F.DEADFALL)).toBe(0);
+  expect(F.held(y.holders, end, F.DEADFALL)).toBe(80);
+
+  F.put(y.holders, feed, plank);
+  F.stepTo(y, 1300);
+  expect(F.held(y.holders, drop, plank)).toBe(1);
+});
+
 test("a choice filters a passing belt and a direct feed without taking a rejected item", () => {
   for (const dir of [0, 1]) {
     const y = designYard();
