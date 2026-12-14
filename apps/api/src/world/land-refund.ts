@@ -24,7 +24,7 @@
  * player (`works_clerk_refunds`), and is said on the same card. A yard studying the clerk when it got cheaper needs
  * nothing here: read back, what it was given past the new price finishes it and the rest goes into its till.
  *
- * Migration 90 paid back every Sky Islands flight, including the launches. Its receipt follows the member
+ * Migration 91 paid back every Sky Islands flight, including the launches. Its receipt follows the member
  * even if they link accounts before seeing the card.
  */
 import type { PlayerId } from "@sequoia-leaf/core";

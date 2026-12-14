@@ -14,7 +14,7 @@ import { readWorld } from "@sequoia-leaf/world";
 import { Effect, Option, Schema } from "effect";
 
 import payOutposts, { outpostPrices, outpostRefunds } from "../migrations/0089_works_outpost_refunds.ts";
-import refundIslands from "../migrations/0090_works_sky_refunds.ts";
+import refundIslands from "../migrations/0091_works_sky_refunds.ts";
 import { WorldShown } from "../src/api/schemas.ts";
 import { PlayStore } from "../src/play/store.ts";
 import { mergeInto } from "../src/players/merge.ts";

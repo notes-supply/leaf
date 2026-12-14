@@ -8,6 +8,7 @@ import {
   type CONFLICTS,
   headquarters,
   mayChange,
+  survey,
   type Visit,
 } from "@sequoia-leaf/core/interiors.ts";
 import { Context, Effect, Layer, Option, Schema } from "effect";
@@ -19,16 +20,22 @@ import {
   type CompanyFloor,
   CompanyKey,
   type Headquarters,
+  OriginalBuilding,
   type Visiting,
 } from "../api/companies.ts";
 import { Events } from "../events/store.ts";
 import { PlayerUuid } from "../wire.ts";
 
+const SavedPlan = Schema.Union([Building, OriginalBuilding]);
+function surveyed(plan: typeof SavedPlan.Type): plan is typeof Building.Type {
+  return plan.rooms[0]?.plot !== undefined;
+}
+
 const Stored = Schema.Struct({
   id: Schema.Int,
   founder: PlayerUuid,
   rev: Schema.Int,
-  building: Schema.NullOr(Schema.fromJsonString(Building)),
+  building: Schema.NullOr(Schema.fromJsonString(SavedPlan)),
   roster: Schema.fromJsonString(Schema.Array(Schema.Struct({ player: PlayerUuid, joined: Schema.BooleanFromBit }))),
 });
 
@@ -111,7 +118,8 @@ export class Companies extends Context.Service<
         const result = yield* read({ player, id, rev, minimum });
         if (Option.isNone(result)) return denied;
         const { building, ...data } = result.value;
-        return building ? { hq: { ...data, building } } : away;
+        if (!building) return away;
+        return { hq: { ...data, building: surveyed(building) ? building : survey(building.rooms) } };
       });
 
       const active = new Map<number, InUse>();

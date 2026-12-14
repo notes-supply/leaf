@@ -1,269 +1,113 @@
-/** Building plans are trees. A door leads into one room and its far side
- * always leads back out. Shutting a door leaves its contents intact. */
-export const ROOMS = ["hall", "archive", "glasshouse", "kitchen", "studio", "lounge"] as const;
-export type RoomKind = (typeof ROOMS)[number];
-export const WINGS = ["archive", "glasshouse", "kitchen", "studio", "lounge"] as const;
-export const DOORS = ["west", "north", "east"] as const;
-export type Door = (typeof DOORS)[number];
-export const DAMAGE = ["glass", "roots", "pump"] as const;
-export type Damage = (typeof DAMAGE)[number];
+import { beside, checkPlan, entryAt, freeFloor, landing, reshape, sharedWall, stairs, validSize } from "./floorplan.ts";
+import { furnish, OLD_WINGS, suite } from "./house.ts";
+import {
+  type Building,
+  type Damage,
+  type Decor,
+  type Door,
+  type Finish,
+  fitsMosaic,
+  fitsWall,
+  FITTINGS,
+  footprint,
+  item,
+  LEARN,
+  LIMITS,
+  type Link,
+  obstruction,
+  occupant,
+  type Opening,
+  type Plot,
+  type Room,
+  ROOM_TIERS,
+  SHELLS,
+  type Tile,
+  trimMosaic,
+  type Wing,
+} from "./rooms.ts";
 
-export const SHELLS = {
-  hall: { w: 18, h: 12, name: "Great hall" },
-  archive: { w: 16, h: 10, name: "Library" },
-  glasshouse: { w: 16, h: 12, name: "Glasshouse" },
-  kitchen: { w: 14, h: 10, name: "Kitchen" },
-  studio: { w: 18, h: 11, name: "Atelier" },
-  lounge: { w: 16, h: 10, name: "Common room" },
-} as const;
+export * from "./rooms.ts";
+export * from "./floorplan.ts";
+export * from "./house.ts";
 
-export const DECOR = [
-  "desk",
-  "chair",
-  "bookcase",
-  "globe",
-  "lamp",
-  "fern",
-  "citrus",
-  "roses",
-  "runner",
-  "rug",
-  "sofa",
-  "tea",
-  "gramophone",
-  "aquarium",
-  "easel",
-  "cat",
-] as const;
-export type Decor = (typeof DECOR)[number];
-
-interface Details {
-  readonly name: string;
-  readonly w: number;
-  readonly h: number;
-  readonly flat?: boolean;
-  readonly use?: readonly [string, string];
-}
-export const FITTINGS: Readonly<Record<Decor, Details>> = {
-  desk: { name: "Drafting desk", w: 2, h: 1, use: ["Unroll plans", "Roll up plans"] },
-  chair: { name: "Oak chair", w: 1, h: 1 },
-  bookcase: { name: "Bookcase", w: 2, h: 1 },
-  globe: { name: "Globe", w: 1, h: 1, use: ["Spin", "Stop"] },
-  lamp: { name: "Reading lamp", w: 1, h: 1, use: ["Light", "Dim"] },
-  fern: { name: "Fern", w: 1, h: 1 },
-  citrus: { name: "Orange tree", w: 1, h: 1, use: ["Water", "Pick oranges"] },
-  roses: { name: "Roses", w: 2, h: 1, use: ["Water", "Prune"] },
-  runner: { name: "Runner", w: 2, h: 4, flat: true },
-  rug: { name: "Woven rug", w: 4, h: 3, flat: true },
-  sofa: { name: "Velvet sofa", w: 3, h: 1 },
-  tea: { name: "Tea trolley", w: 2, h: 1, use: ["Brew tea", "Pour tea"] },
-  gramophone: { name: "Gramophone", w: 1, h: 1, use: ["Wind up", "Stop"] },
-  aquarium: { name: "Fish tank", w: 2, h: 1, use: ["Light", "Dim"] },
-  easel: { name: "Easel", w: 1, h: 1, use: ["Paint", "Fresh canvas"] },
-  cat: { name: "Cat basket", w: 1, h: 1, use: ["Pet", "Tuck in"] },
-};
-
-export interface Tile {
-  readonly x: number;
-  readonly y: number;
-}
-export interface Fitting extends Tile {
-  readonly kind: Decor;
-  readonly turned: boolean;
-  readonly on: boolean;
-}
-export interface Room {
-  readonly kind: RoomKind;
-  readonly parent: number;
-  readonly door: Door;
-  readonly shut: boolean;
-  readonly damage: readonly Damage[];
-  readonly items: readonly Fitting[];
-}
-export interface Building {
-  readonly rooms: readonly Room[];
-}
-export type Change =
-  | { readonly action: "door"; readonly room: number; readonly shut: boolean }
-  | { readonly action: "build"; readonly room: number; readonly door: Door; readonly kind: (typeof WINGS)[number] }
-  | { readonly action: "repair"; readonly room: number; readonly fault: Damage }
-  | ({ readonly action: "place"; readonly room: number; readonly kind: Decor; readonly turned: boolean } & Tile)
-  | ({ readonly action: "move"; readonly room: number; readonly index: number; readonly turned: boolean } & Tile)
-  | { readonly action: "remove" | "use"; readonly room: number; readonly index: number };
-
-const limits = { depth: 2, items: 64 };
 export const ROSTER = { employees: 128 } as const;
 
-const item = (kind: Decor, x: number, y: number, on = false, turned = false): Fitting => ({ kind, x, y, on, turned });
-const roomOf = (kind: RoomKind, parent: number, door: Door, items: readonly Fitting[]): Room => ({
-  kind,
-  parent,
-  door,
-  shut: false,
-  damage: [],
-  items,
-});
+export type RoomSource =
+  | {
+      readonly from: "copy" | "stored";
+      readonly index: number;
+    }
+  | { readonly from: "old" };
 
-export function headquarters(): Building {
-  return {
-    rooms: [
-      roomOf("hall", -1, "north", [
-        item("rug", 7, 4),
-        item("desk", 8, 4, true),
-        item("chair", 8, 3),
-        item("chair", 9, 6),
-        item("globe", 6, 4),
-        item("lamp", 10, 4, true),
-        item("bookcase", 4, 1),
-        item("fern", 1, 2),
-        item("citrus", 16, 2, true),
-        item("runner", 2, 6, false, true),
-        item("sofa", 2, 6),
-        item("tea", 3, 8, true),
-        item("lamp", 1, 6, true),
-        item("cat", 5, 6),
-        item("desk", 13, 6),
-        item("chair", 13, 7),
-        item("easel", 15, 5, true),
-        item("roses", 15, 9, true),
-        item("gramophone", 12, 4),
-      ]),
-      {
-        ...roomOf("archive", 0, "west", [
-          item("bookcase", 1, 2),
-          item("bookcase", 1, 4),
-          item("bookcase", 1, 6),
-          item("bookcase", 13, 2),
-          item("bookcase", 13, 4),
-          item("bookcase", 13, 6),
-          item("runner", 7, 3),
-          item("desk", 7, 3, true),
-          item("lamp", 8, 2, true),
-          item("chair", 7, 4),
-          item("globe", 10, 2),
-          item("sofa", 4, 6),
-          item("cat", 6, 7),
-        ]),
-        shut: true,
-      },
-      {
-        ...roomOf("glasshouse", 0, "east", [
-          item("fern", 2, 1),
-          item("fern", 1, 3),
-          item("citrus", 13, 2),
-          item("roses", 2, 9),
-          item("roses", 12, 9),
-          item("aquarium", 7, 2),
-          item("chair", 5, 7),
-        ]),
-        damage: [...DAMAGE],
-      },
-    ],
-  };
+export function sourceRoom(plan: Building, source?: RoomSource): Room | undefined {
+  if (!source || source.from === "old") return;
+  return source.from === "stored" ? plan.stored?.[source.index] : plan.rooms[source.index];
 }
+
+export interface Build {
+  readonly action: "build";
+  readonly room: number;
+  readonly kind: Wing;
+  readonly door: Door;
+  readonly plot?: Plot;
+  readonly entry?: Opening;
+  readonly furnished?: boolean;
+  readonly source?: RoomSource;
+}
+export interface Reshape {
+  readonly action: "reshape";
+  readonly room: number;
+  readonly plot: Plot;
+  readonly door: Door;
+  readonly entry: Opening;
+}
+export type Change =
+  | Build
+  | { readonly action: "store"; readonly room: number }
+  | Reshape
+  | ({ readonly action: "finish"; readonly room: number; readonly name?: string } & Finish)
+  | { readonly action: "connect"; readonly room: number; readonly to: number; readonly entry: Opening }
+  | { readonly action: "wall"; readonly room: number; readonly to: number }
+  | { readonly action: "discover"; readonly room: number }
+  | { readonly action: "conceal"; readonly room: number }
+  | { readonly action: "door"; readonly room: number; readonly shut: boolean }
+  | { readonly action: "repair"; readonly room: number; readonly fault: Damage }
+  | ({ readonly action: "place"; readonly room: number; readonly kind: Decor; readonly turned: boolean } & Tile)
+  | ({
+      readonly action: "move";
+      readonly room: number;
+      readonly to?: number;
+      readonly index: number;
+      readonly turned: boolean;
+    } & Tile)
+  | { readonly action: "remove" | "use"; readonly room: number; readonly index: number };
 
 export function through(plan: Building, parent: number, door: Door): number {
   return plan.rooms.findIndex((r) => r.parent === parent && r.door === door);
 }
 
-export function doorsOf(plan: Building, at: number): readonly Door[] {
-  let room = plan.rooms[at];
-  if (!room) return [];
-  let depth = 0;
-  while (room.parent >= 0) {
-    if (++depth >= limits.depth) return [];
-    room = plan.rooms[room.parent];
-    if (!room) return [];
-  }
-  return depth === 0 ? DOORS : ["west", "east"];
-}
-
-/** If a colleague shuts a door, lead anyone behind it to the nearest open landing. */
-export function landing(plan: Building, at: number): number {
-  let room = plan.rooms[at];
-  if (!room) return 0;
-  let open = at;
-  while (room.parent >= 0) {
-    if (room.shut) open = room.parent;
-    room = plan.rooms[room.parent];
-    if (!room) return 0;
-  }
-  return open;
-}
-
-export function threshold(kind: RoomKind, door: Door | "out"): Tile {
-  const { w, h } = SHELLS[kind];
-  return { x: door === "west" ? 2 : door === "east" ? w - 3 : w / 2, y: door === "out" ? h - 1 : 0 };
-}
-
-export const REPAIRS: Record<Damage, Tile> = {
-  glass: { x: 4, y: 3 },
-  roots: { x: 8, y: 7 },
-  pump: { x: 12, y: 5 },
-};
-
-export function footprint(piece: Fitting) {
-  const { w, h } = FITTINGS[piece.kind];
-  return piece.turned ? { w: h, h: w } : { w, h };
-}
-
-export function covers(piece: Fitting, p: Tile) {
-  const { w, h } = footprint(piece);
-  return p.x >= piece.x && p.x < piece.x + w && p.y >= piece.y && p.y < piece.y + h;
-}
-
-export function occupant(room: Room, p: Tile, flat = false) {
-  return room.items.findIndex((a) => !!FITTINGS[a.kind].flat === flat && covers(a, p));
-}
-
-export function obstruction(room: Room, p: Tile) {
-  return room.damage.find((d) => {
-    const { x, y } = REPAIRS[d];
-    return p.x >= x - 1 && p.x <= x && p.y >= y - 1 && p.y <= y;
-  });
-}
-
-function freeFloor(plan: Building, at: number, room: Room) {
-  const { w, h } = SHELLS[room.kind];
-  const tiles = new Uint8Array(w * h);
-  for (const piece of room.items) {
-    if (FITTINGS[piece.kind].flat) continue;
-    const size = footprint(piece);
-    for (let y = piece.y; y < piece.y + size.h; y++) tiles.fill(1, y * w + piece.x, y * w + piece.x + size.w);
-  }
-  for (const damage of room.damage) {
-    const { x, y } = REPAIRS[damage];
-    for (const i of [y - 1, y]) tiles.fill(1, i * w + x - 1, i * w + x + 1);
-  }
-  const queue: number[] = [];
-  function visit(i: number) {
-    if (tiles[i] !== 0) return;
-    tiles[i] = 2;
-    queue.push(i);
-  }
-  visit((h - 1) * w + w / 2);
-  if (!queue.length) return false;
-  for (const i of queue) {
-    if (i % w !== 0) visit(i - 1);
-    if (i % w !== w - 1) visit(i + 1);
-    visit(i - w);
-    visit(i + w);
-  }
-  if (!doorsOf(plan, at).every((door) => tiles[threshold(room.kind, door).x] === 2)) return false;
-  return room.damage.every((d) => {
-    const { x, y } = REPAIRS[d];
-    return (
-      [x - 1, x].some((u) => tiles[(y - 2) * w + u] === 2 || tiles[(y + 1) * w + u] === 2) ||
-      [y - 1, y].some((v) => tiles[v * w + x - 2] === 2 || tiles[v * w + x + 1] === 2)
-    );
-  });
-}
-
 export const CONFLICTS = {
+  plan_tier: "You haven’t reached this room plan yet.",
+  floor_tier: "Upstairs and downstairs open at tier " + ROOM_TIERS.floors + ".",
+  shape_tier: "Free building opens at tier " + ROOM_TIERS.custom + ".",
+  wall_space: "Give each wall fixture its own stretch of wall.",
+  mosaic_edge: "Leave room for the mosaic or erase the edge first.",
+  room_name: "Give the room a short name using letters, numbers or punctuation.",
   no_room: "There’s no room here.",
   shut: "Open the door first.",
+  damaged: "Finish the repairs before copying this room.",
   no_door: "There’s no door here.",
   built: "That wing has already been built.",
+  size: "Choose sides of 3 to 26 tiles, from the cellar to floor five.",
+  extent: "Keep each floor within 96 × 96 tiles.",
+  overlap: "There’s already a room here. Slide it along the wall.",
+  exit: "Keep the front steps clear.",
+  crossed: "Leave space between the openings.",
+  room_limit: "This building has all 48 rooms.",
+  stored_limit: "Place a stored room to make space.",
+  attached: "Store the rooms beyond this one first and close any shortcuts.",
+  link_limit: "This building has all 64 extra passages.",
+  sealed: "Inspect the blocked passage first.",
   repaired: "That repair is finished.",
   missing: "Someone moved that piece.",
   full: "Put a piece away to make room.",
@@ -276,23 +120,131 @@ export type Conflict = keyof typeof CONFLICTS;
 
 /** A solid piece can sit on a rug. Two rugs or two solid pieces cannot overlap.
  * Use the same rule for a placement ghost and for the write inside the transaction. */
-export function arrange(plan: Building, change: Change): Building | Conflict {
+export function arrange(plan: Building, change: Change, tier = Number.POSITIVE_INFINITY): Building | Conflict {
+  if (
+    tier < ROOM_TIERS.custom &&
+    (change.action === "reshape" || change.action === "connect" || change.action === "wall")
+  )
+    return "shape_tier";
   const at = change.room;
   const room = plan.rooms[at];
   if (!room) return "no_room";
-  const update = (patch: Partial<Room>) => ({
+
+  const update = (patch: Partial<Room>): Building => ({
+    ...plan,
     rooms: plan.rooms.map((r, i) => (i === at ? { ...r, ...patch } : r)),
   });
-  if (change.action === "door") {
+  if (change.action === "door" || change.action === "discover" || change.action === "conceal") {
     if (room.parent < 0) return "no_door";
     if (landing(plan, room.parent) !== room.parent) return "shut";
+    if (change.action === "discover") {
+      if (room.seal === "hidden") return update({ seal: "boarded" });
+      if (room.seal !== "boarded") return "repaired";
+      const { seal: _, ...opened } = room;
+      return { ...plan, rooms: plan.rooms.map((r, i) => (i === at ? { ...opened, shut: false } : r)) };
+    }
+    if (room.seal) return "sealed";
+    if (change.action === "conceal") return update({ shut: true, seal: "hidden" });
     return update({ shut: change.shut });
   }
   if (landing(plan, at) !== at) return "shut";
+  if (change.action === "store") {
+    if (room.parent < 0) return "exit";
+    if (plan.rooms.some((r) => r.parent === at) || plan.links?.some((l) => l.a === at || l.b === at)) return "attached";
+    if ((plan.stored?.length ?? 0) >= LIMITS.stored) return "stored_limit";
+    const renumber = (i: number) => (i > at ? i - 1 : i);
+    const rooms: Room[] = [];
+    for (const [i, r] of plan.rooms.entries()) {
+      if (i !== at) rooms.push(r.parent > at ? { ...r, parent: renumber(r.parent) } : r);
+    }
+    const links = plan.links?.map(({ a, b, entry }) => ({ a: renumber(a), b: renumber(b), entry }));
+    const stored = [...(plan.stored ?? []), { ...room, parent: -1 }];
+    return { rooms, stored, ...(links ? { links } : {}) };
+  }
+  if (change.action === "finish") {
+    const { floor, wall } = change;
+    const tiles = change.mosaic ?? room.mosaic ?? [];
+    const rail = change.mounts ?? room.mounts ?? [];
+    if (!fitsMosaic(tiles, room.plot)) return "mosaic_edge";
+    if (!fitsWall(rail, room.plot.w)) return "wall_space";
+    const mosaic = trimMosaic(tiles);
+    const name = (change.name ?? room.name ?? "").trim().replace(/ +/g, " ");
+    if (name.length > LIMITS.name || !/^[\p{L}\p{M}\p{N} .'’!&()–-]*$/u.test(name)) return "room_name";
+    const { name: _name, mosaic: _tiles, mounts: _rail, ...bare } = room;
+    const finished = {
+      ...bare,
+      floor,
+      wall,
+      ...(name ? { name } : {}),
+      ...(mosaic.length ? { mosaic } : {}),
+      ...(rail.length ? { mounts: rail } : {}),
+    };
+    return { ...plan, rooms: plan.rooms.map((r, i) => (i === at ? finished : r)) };
+  }
+  if (change.action === "reshape") {
+    if (at === 0 && (change.plot.x !== 0 || change.plot.y !== 0 || change.plot.level !== 0)) return "exit";
+    const next = reshape(plan, change);
+    return checkPlan(next) ?? next;
+  }
+  if (change.action === "connect" || change.action === "wall") {
+    const other = plan.rooms[change.to];
+    if (!other || other.parent === at || room.parent === change.to || !sharedWall(room.plot, other.plot))
+      return "no_door";
+    if (landing(plan, change.to) !== change.to) return "shut";
+    const notBetween = (l: Link) => !((l.a === at && l.b === change.to) || (l.b === at && l.a === change.to));
+    const links = (plan.links ?? []).filter(notBetween);
+    if (change.action === "connect") {
+      if (links.length >= LIMITS.links) return "link_limit";
+      links.push({ a: at, b: change.to, entry: change.entry });
+    } else if (links.length === (plan.links?.length ?? 0)) return "no_door";
+    const next = { ...plan, links };
+    return checkPlan(next) ?? next;
+  }
   if (change.action === "build") {
-    if (!doorsOf(plan, at).includes(change.door)) return "no_door";
-    if (through(plan, at, change.door) >= 0) return "built";
-    return { rooms: [...plan.rooms, roomOf(change.kind, at, change.door, [])] };
+    const origin = change.source;
+    const source = sourceRoom(plan, origin);
+    const old = origin?.from === "old" ? OLD_WINGS[change.kind] : undefined;
+    if (origin && !source && !old) return "no_room";
+    const unpack = origin?.from === "stored";
+    const kind = source ? (source.kind === "hall" ? "empty" : source.kind) : change.kind;
+    if (origin?.from === "copy" && tier < ROOM_TIERS.custom) return "shape_tier";
+    if (tier < LEARN[kind]) return "plan_tier";
+    if (tier < ROOM_TIERS.floors && stairs(change.door)) return "floor_tier";
+    const pattern = SHELLS[kind];
+    if (old && change.plot && (change.plot.w !== pattern.w || change.plot.h !== pattern.h)) return "size";
+    if (tier < ROOM_TIERS.custom && change.plot && (change.plot.w !== pattern.w || change.plot.h !== pattern.h))
+      return "shape_tier";
+    if (plan.rooms.length >= LIMITS.rooms) return "room_limit";
+    if (!change.plot && through(plan, at, change.door) >= 0) return "built";
+    if (origin?.from === "copy" && source) {
+      if (landing(plan, origin.index) !== origin.index) return "shut";
+      if (source.damage.length) return "damaged";
+    }
+    const plot = change.plot ?? beside(room.plot, change.door, source?.plot ?? pattern);
+    if (!validSize(plot)) return "size";
+    const entry = change.entry ?? entryAt(room.plot, plot, change.door);
+    const add = suite(kind, at, change.door, plot, entry);
+    const placed = source
+      ? {
+          ...source,
+          kind,
+          parent: at,
+          door: change.door,
+          plot,
+          entry,
+          items: unpack || change.furnished !== false ? source.items : [],
+        }
+      : old
+        ? { ...add, damage: old.damage, seal: old.seal, shut: true }
+        : add;
+    const rooms = [...plan.rooms, placed];
+    const next = unpack
+      ? { ...plan, rooms, stored: (plan.stored ?? []).filter((_, i) => i !== origin.index) }
+      : { ...plan, rooms };
+    const fault = checkPlan(next);
+    if (fault) return fault;
+    if (old || (change.furnished && !source)) rooms[plan.rooms.length] = furnish(next, plan.rooms.length);
+    return next;
   }
   if (change.action === "repair") {
     if (!room.damage.includes(change.fault)) return "repaired";
@@ -303,19 +255,39 @@ export function arrange(plan: Building, change: Change): Building | Conflict {
   const index = change.action === "place" ? items.length : change.index;
   const old = items[index];
   if (change.action !== "place" && !old) return "missing";
+  if (change.action === "move" && old && change.to !== undefined && change.to !== at) {
+    const added = arrange(plan, {
+      action: "place",
+      room: change.to,
+      kind: old.kind,
+      x: change.x,
+      y: change.y,
+      turned: change.turned,
+    });
+    if (typeof added === "string") return added;
+    const target = added.rooms[change.to];
+    if (!target) return "no_room";
+    const moved = { ...old, x: change.x, y: change.y, turned: change.turned };
+    items.splice(index, 1);
+    const withPiece = { ...target, items: [...target.items.slice(0, -1), moved] };
+    return {
+      ...plan,
+      rooms: plan.rooms.map((r, i) => (i === at ? { ...room, items } : i === change.to ? withPiece : r)),
+    };
+  }
   if (change.action === "remove") {
     items.splice(index, 1);
   } else if (change.action === "use" && old) {
     if (!FITTINGS[old.kind].use) return "fixed";
     items[index] = { ...old, on: !old.on };
   } else if (change.action === "place" || change.action === "move") {
-    if (index >= limits.items) return "full";
+    if (index >= LIMITS.items) return "full";
     const { x, y, turned } = change;
     const piece =
       change.action === "place" ? item(change.kind, x, y, false, turned) : old ? { ...old, x, y, turned } : null;
     if (!piece) return "missing";
     const { w, h } = footprint(piece);
-    const shell = SHELLS[room.kind];
+    const shell = room.plot;
     if (!Number.isInteger(x) || !Number.isInteger(y) || x < 0 || y < 0 || x + w > shell.w || y + h > shell.h)
       return "outside";
     const flat = !!FITTINGS[piece.kind].flat;
@@ -343,7 +315,11 @@ export interface CompanyKey {
   readonly role: "founder" | "invited" | "employee";
 }
 
+export type OfficeOrder =
+  { readonly action: "enter"; readonly id?: number } | Extract<CompanyOrder, { action: "edit" }>;
+
 export interface Headquarters {
+  readonly personal?: { readonly tier: number; readonly offices: readonly number[] };
   readonly id: number;
   readonly founder: string;
   readonly rev: number;
@@ -360,7 +336,7 @@ export const COMPANY_ERRORS = {
   not_here: "They are no longer on the roster.",
   no_neighbour: "Choose a player with a home in the Works.",
   no_seat: "The company is full.",
-  stale: "A colleague changed the room. Try again on the updated floor.",
+  stale: "The building changed. Try again on the updated floor.",
 } as const;
 
 /** Membership and invitations are distinct. A founder never needs a second
@@ -401,7 +377,7 @@ export function canStand(building: Building, spot: Visit): boolean {
   const { room: at, x, y } = spot;
   const room = building.rooms[at];
   if (!room || landing(building, at) !== at) return false;
-  const { w, h } = SHELLS[room.kind];
+  const { w, h } = room.plot;
   return (
     Number.isInteger(x) &&
     Number.isInteger(y) &&
