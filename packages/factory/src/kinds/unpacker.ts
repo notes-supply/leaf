@@ -6,7 +6,10 @@
  * (`Holders.out`, `Holders.more`), kept exactly. Its front blocked, it waits, and nothing it holds is
  * lost. It has no grade, so no clock (`hasClock`): it does no timed work of its own.
  */
+import { aMinute } from "@sequoia-leaf/core";
+
 import type { KeptPiece } from "../cells.ts";
+import { MINUTE } from "../content/machines.ts";
 import type { Counts, Wire, Yard } from "../yard.ts";
 import { firstOut, readyPorts } from "./big.ts";
 import { keep, stockOnto } from "./holder.ts";
@@ -28,7 +31,7 @@ const LEFT_MOST = 39;
 const full = (k: Kit, y: Yard, i: number): boolean => (y.holders.count[k.holderOf(y, i)] ?? 0) >= LOADS_WAITING;
 
 /** It opens a load once the last is empty: the first it holds in the tables' order. Says whether it did. */
-function work(k: Kit, y: Yard, i: number, r: number, _speed: number, wire: Wire): boolean {
+function openLoad(k: Kit, y: Yard, i: number, r: number, wire: Wire): boolean {
   const h = y.holders;
   if (h.out[r] !== k.NONE || (h.count[r] ?? 0) === 0) return false;
   for (let n = 0; n < k.ITEM_COUNT; n++) {
@@ -44,11 +47,16 @@ function work(k: Kit, y: Yard, i: number, r: number, _speed: number, wire: Wire)
 }
 
 /** It hands out what it has open from its front: as many as the line there takes, up to `UNPACKS_MOST`, or one to anything else. */
-function hands(k: Kit, y: Yard, i: number, wire: Wire): void {
+function hands(k: Kit, y: Yard, i: number, wire: Wire, powered: boolean): void {
   const r = k.holderOf(y, i);
   if (y.holders.out[r] === k.NONE) return;
   const most = k.carries(y.kind[k.portTo(y, i, 0)] ?? k.NONE) ? UNPACKS_MOST : 1;
-  for (let sent = 0; sent < most && y.holders.out[r] !== k.NONE; sent++) if (!k.sendPort(y, i, r, 0, wire)) return;
+  for (let sent = 0; sent < most; sent++) {
+    // Use the rest of this tick on the next load. An open load can still
+    // drain without power, but opening another takes a working tick.
+    if (y.holders.out[r] === k.NONE && (!powered || !k.litBig(y, y.lit, i) || !openLoad(k, y, i, r, wire))) return;
+    if (!k.sendPort(y, i, r, 0, wire)) return;
+  }
 }
 
 function condition(k: Kit, y: Yard, i: number, lit: boolean): number {
@@ -100,7 +108,7 @@ export const unpacker = kind({
     cost: 2000,
     draw: 20,
     gives: 0,
-    what: "Opens loads and hands out what they hold, up to 4 a tick.",
+    what: `Opens loads and sends out the goods, up to ${aMinute(UNPACKS_MOST * MINUTE)} on a grade IX belt.`,
   },
   holds: true,
   size: [2, 2],
@@ -113,7 +121,7 @@ export const unpacker = kind({
     give: keep,
     hands,
     ready: readyPorts,
-    work,
+    work: (k, y, i, r, _speed, wire) => openLoad(k, y, i, r, wire),
     condition,
     words,
     flow,

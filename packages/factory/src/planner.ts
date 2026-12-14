@@ -4,7 +4,7 @@
  * power) and for balancing. Every piece is taken as working every tick, with power enough and nothing
  * held up; nothing that moves the yard reads it.
  */
-import { ACROSS, TICKS } from "./content/machines.ts";
+import { ACROSS, MINUTE, TICKS } from "./content/machines.ts";
 import { EARLY_TIER_MINUTES, TIER_TARGETS } from "./content/tiers.ts";
 import { gatheredAt, type Land } from "./land.ts";
 import { CHARGED, ROCKET_OF } from "./launch.ts";
@@ -27,8 +27,7 @@ import {
   WORK_OF,
 } from "./tables.ts";
 
-/** Ticks in a minute. */
-export const MINUTE = 600;
+export { MINUTE };
 
 /**
  * How many times a minute a piece of a kind and grade finishes: a gatherer's thing, a machine's

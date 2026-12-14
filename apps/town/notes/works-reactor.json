@@ -13,8 +13,8 @@
         "a fuel rod is 4 star crystal and 1 steel. a reactor burns one for 3 minutes.",
         "each rod leaves a spent rod at the reactor's front. belt them to the depot and the town buys them back for a little.",
         "with two spent rods waiting it starts no new rod. heat nobody takes piles up, and a full reactor stops warming its neighbours.",
-        "a generator takes up to 3,000 power a tick from the reactors it touches.",
-        "four reactors in a square, each with a generator on one outer side and its belts on the other, make 12,000 a tick."
+        "a generator makes up to 3,000 power from the reactors it touches.",
+        "four reactors in a square, each with a generator on one outer side and its belts on the other, make 12,000 power."
       ]
     }
   ]

@@ -350,7 +350,7 @@ export interface Yard {
   /** The side it was handed in from: 0 for none, else 1 and the way to that tile. Only for drawing. */
   readonly via: Uint8Array;
   /**
-   * A line's colour, 0 to 6; a splitter's next way out or a joiner's next way in; a splitter's shut
+   * A line's colour, 0 to 6; a splitter's next way out or a joiner's or opposed belt's next way in; a splitter's shut
    * ways, a bit each; and the way a splitter puts first, 1 + the way, or 0 for none, or for a sorter
    * 3 where it sends the thing it is set to to its right and 0 where to its left (`sortWay`).
    */

@@ -6,7 +6,7 @@
 import { RULES } from "../kinds/list.ts";
 import { toward } from "../land.ts";
 import { outsOf, OWN, pieceOf } from "../sizes.ts";
-import { ACROSS, BELT, CARRIES, CARRY, LEAPFROG, NONE, SORTER, SPANS, SPLITTER, WAYS } from "../tables.ts";
+import { ACROSS, BELT, CARRIES, CARRY, JOINER, LEAPFROG, NONE, SORTER, SPANS, SPLITTER, WAYS } from "../tables.ts";
 import { ahead, farMouth, farOut, otherMouth } from "../tiles.ts";
 import { type TileList, tunnelOf, type Yard } from "../yard.ts";
 import { mergeSide, mergeSource } from "./pull.ts";
@@ -23,7 +23,10 @@ import {
   LOOP_BIT,
   MERGING,
   ONE_QUEUE,
+  OPPOSED,
   ORDER,
+  PAIRED,
+  SINGLES,
   targetList,
   tileList,
 } from "./shared.ts";
@@ -450,7 +453,8 @@ export function* compileTransport(
   const ins = countInputs(y, taken, del);
   const inCount = ins.count;
   const { next, prev } = linkBelts(y, taken, inCount, taps);
-  const { nodeOf, tiles, starts, lens, heads, outs } = traceSegments(y, next, prev);
+  const segments = traceSegments(y, next, prev);
+  const { nodeOf, tiles, starts, lens, heads, outs } = segments;
 
   const segCount = starts.length;
   let nodeCount = segCount;
@@ -458,10 +462,11 @@ export function* compileTransport(
   yield;
   const order = buildOrder(y, nodeOf, segCount, heads, lens, del, pickups);
   yield;
+  const tails = tiles.length > 0 ? starts.map((st) => tiles[st] ?? 0) : [];
   const waysIn = waysInOf(
     { y, nodeOf, segCount, heads, stepsAt: stepsOf(order, n), inSides: ins.sides, del },
     nodeCount,
-    tiles.length > 0 ? starts.map((st) => tiles[st] ?? 0) : [],
+    tails,
     inCount,
   );
 
@@ -475,7 +480,7 @@ export function* compileTransport(
     segOut: targetList(outs, n),
     segBlocked: new Uint32Array(segCount),
     ...compileTunnels(y, inCount),
-    queue: queues(y, del, nodeOf, order, nodeCount, ins),
+    queue: queues(y, del, segments, order, nodeCount, ins, tails, waysIn),
     // Only segments faster than a tile a tick can draw another segment behind them.
     nodeDraw: heads.some((i) => (CARRY[y.grade[i] ?? 0] ?? 0) > ACROSS) ? new Uint8Array(segCount) : EMPTY_U8,
     nodeHeadroom: new Int16Array(nodeCount),
@@ -489,12 +494,43 @@ export function* compileTransport(
   };
 }
 
+/** Two equal runs turn into the same line. Compare from the last junction,
+ * where each run starts its own queue. Different lengths or grades have
+ * different travel times. A through line keeps its priority. */
+function opposingBelts(y: Yard, inlet: number, inputs: Inputs, segments: BuiltSegments): boolean {
+  if (inputs.count[inlet] !== 2) return false;
+  const vertical = ((y.dir[inlet] ?? 0) & 1) === 1;
+  if (inputs.sides[inlet] !== (vertical ? 0b0101 : 0b1010)) return false;
+  const step = vertical ? 1 : y.land.w;
+  const a = inlet - step;
+  const b = inlet + step;
+  const { nodeOf, lens } = segments;
+  return (
+    y.kind[a] === BELT &&
+    y.kind[b] === BELT &&
+    y.grade[a] === y.grade[b] &&
+    (lens[nodeOf[a] ?? -1] ?? 1) === (lens[nodeOf[b] ?? -1] ?? 1) &&
+    ahead(y, a) === inlet &&
+    ahead(y, b) === inlet
+  );
+}
+
 /** Extra room belongs to a queue, not necessarily everyone upstream of it.
  * A fork feeding a contested intake has two independent schedules. Spending
  * one leg's spare progress on the other can starve the intake's other feeder.
  * Follow the existing downstream-first order, once per wiring. Ignore closed
  * ways and unconnected ports. */
-function queues(y: Yard, del: Delivery, nodeOf: Nodes, order: TileList, nodeCount: number, inputs: Inputs): Uint8Array {
+function queues(
+  y: Yard,
+  del: Delivery,
+  segments: BuiltSegments,
+  order: TileList,
+  nodeCount: number,
+  inputs: Inputs,
+  tails: readonly number[],
+  waysIn: Uint16Array,
+): Uint8Array {
+  const { nodeOf } = segments;
   const flags = new Uint8Array(nodeCount);
   const outlets: number[] = [];
   for (const i of order) {
@@ -523,6 +559,11 @@ function queues(y: Yard, del: Delivery, nodeOf: Nodes, order: TileList, nodeCoun
     } else if (connected <= 1 && del.takesTurns(y, i)) {
       // Where inputs take turns, a new queue starts on its own clock.
       marked = ONE_QUEUE;
+    }
+    // On a segment the feeds meet at its tail, while the head is in order.
+    if ((k === BELT || k === JOINER) && opposingBelts(y, tails[node] ?? i, inputs, segments)) {
+      if (k === BELT) marked |= OPPOSED | ONE_QUEUE;
+      if (((waysIn[node] ?? 0) & SINGLES) === 0b110 << 4) marked |= PAIRED;
     }
     flags[node] = marked;
     // A feed running one tile from an outlet can arrive and pass on in the

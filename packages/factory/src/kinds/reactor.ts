@@ -5,7 +5,11 @@
  * the heat it holds (`Holders.fuel`); each rod burned leaves a spent rod waiting at its front (`Holders.out` and
  * `more`), which leaves by its middle way out.
  */
+import { powerText } from "@sequoia-leaf/core";
+
 import type { KeptPiece } from "../cells.ts";
+import { MINUTE } from "../content/machines.ts";
+import { REACTOR_INFO } from "../content/reactor.ts";
 import type { Counts, Yard } from "../yard.ts";
 import { firstOut, handPorts, readyPorts } from "./big.ts";
 import { keep, stockOnto } from "./holder.ts";
@@ -65,6 +69,8 @@ function onto(k: Kit, y: Yard, i: number, r: number, o: KeptPiece): void {
   h.fuel[r] = k.whole(o.fuel, k.REACTOR_INFO.holds) ?? 0;
 }
 
+const heatPower = powerText(REACTOR_INFO.heat * REACTOR_INFO.unit);
+
 export const reactor = kind({
   name: "reactor",
   info: {
@@ -72,7 +78,7 @@ export const reactor = kind({
     cost: 600_000,
     draw: 0,
     gives: 0,
-    what: "Burns a fuel rod for 3 minutes, making heat: 1,000 power a tick, and as much again for each burning reactor beside it, up to 4. Only a generator beside it turns its heat into power. Each spent rod leaves through the outlet.",
+    what: `Burns a fuel rod for ${REACTOR_INFO.rodTicks / MINUTE} minutes. Makes enough heat for ${heatPower} power, plus ${heatPower} for each burning reactor beside it, up to ${REACTOR_INFO.neighbours} neighbours. Only generators beside it turn that heat into power. Spent rods leave through the outlet.`,
   },
   holds: true,
   size: [3, 3],
