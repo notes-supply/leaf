@@ -1227,9 +1227,6 @@ async function interiors(j: Journey, own: boolean): Promise<void> {
   const close = button("Close", ".c-dock button");
   if (await j.read(`Boolean(${close})`)) await j.press("Close", close);
   await j.until("back at the home yard", `win.innerWidth===1920 && !${onMap} && win.worksPieces("Bench").length`);
-  j.inside = false;
-  await j.read('(history.replaceState(null,"","?interiors"),true)');
-  j.inside = true;
   const depot = await j.read('win.worksPieces("Depot")[0]');
   if (!isTile(depot)) throw Error("No Depot in the yard");
   const bookPositions = `[...document.querySelectorAll('#purse,#power,[data-book="orders"],[data-book="research"],[data-book="notices"],#corner .way-out')].map(b=>{
@@ -1833,9 +1830,6 @@ async function interiors(j: Journey, own: boolean): Promise<void> {
         },
       ],
     ]);
-  j.inside = false;
-  await j.read('(history.replaceState(null,"",location.pathname),true)');
-  j.inside = true;
 }
 
 // ---------- the reactor ----------
