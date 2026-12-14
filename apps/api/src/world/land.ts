@@ -8,6 +8,7 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
+import type { YardWay } from "@sequoia-leaf/core";
 import {
   backTo,
   builtOf,
@@ -83,7 +84,7 @@ export function landsOf(text: string, bodies: Bodies): F.Lands {
 
 /**
  * Each cart route's length after a move to a site with roads `ways` to the towns (`townWays`): a route to a town as long
- * as the new site's road to it; a route between yards as it was, outposts not being offered yet.
+ * as the new site's road to it. Routes to outposts have already taken their new length in `placing`.
  */
 export const keptLengths = (y: F.Yard, ways: readonly (number | null)[] = []): number[] =>
   y.routes.map((r) => (r.town === null ? r.length : (ways[r.town] ?? r.length)));
@@ -110,6 +111,7 @@ export function placing(
   ways: readonly (number | null)[] = [],
   stood: Box | null = null,
   pace: () => void = still,
+  between: readonly YardWay[] = [],
 ): Placing {
   const y = F.decode(text, landsOf(text, bodies));
   if (y === null) return { refused: "unreadable", why: "That yard does not read" };
@@ -121,6 +123,11 @@ export function placing(
   const ground = worldSiteGround(world, site, place);
   const settledWhy = settledRefusal(ground, y, back);
   if (settledWhy !== null) return { refused: "settled", why: settledWhy };
+  // Only a move changes the ends of running routes. Keep the loads in their carts and their place in the round.
+  if (between.length > 0) {
+    y.towns = { ...y.towns, between };
+    F.relengthRoutes(y);
+  }
   return laidOn(y, ground, rule, "now", ways, pace);
 }
 

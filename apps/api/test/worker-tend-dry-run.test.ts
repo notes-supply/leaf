@@ -176,7 +176,8 @@ it("snapshots without changing the source and replays both targets offline with 
           [yard.land.id ?? "", yard.land],
           [other.yard.land.id ?? "", other.yard.land],
         ]);
-        expect(F.decode(step.text, lands)?.routes[0]?.length).toBe(step.further ? 10 : ask.world?.between?.[0]?.length);
+        // A new road is an offer for a new route. Even the last slice keeps this route's original timetable.
+        expect(F.decode(step.text, lands)?.routes[0]?.length).toBe(10);
         return step;
       }
       room = ask.room;

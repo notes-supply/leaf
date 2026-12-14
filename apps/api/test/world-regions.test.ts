@@ -3,6 +3,8 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { join } from "node:path";
 
 import { playerId } from "@sequoia-leaf/core";
+import { gateSeams } from "@sequoia-leaf/country/world";
+import { TOWN_KINDS } from "@sequoia-leaf/world";
 import { readRegion } from "@sequoia-leaf/world/regions";
 import { go } from "@sequoia-leaf/world/ride";
 import { Effect, Schema } from "effect";
@@ -10,6 +12,7 @@ import { Effect, Schema } from "effect";
 import { WorldRegionsShown } from "../src/api/schemas.ts";
 import type { Settings } from "../src/config.ts";
 import { estateBox, RESERVE, WorldGrowth } from "../src/world/growth.ts";
+import { outpostLand } from "../src/world/land.ts";
 import { WorldRegions } from "../src/world/regions.ts";
 import { checkRide } from "../src/world/rides.ts";
 import { fakeBackend, rejection, sessionOf, testLeaf } from "./support.ts";
@@ -173,4 +176,40 @@ describe("the world as it grows", () => {
     const rows = await first.leaf.query<{ n: number }>((sql) => sql`SELECT count(*) AS n FROM world_regions`);
     expect(rows[0]?.n).toBe(grew);
   });
+
+  it("replaces even the last gates of all six kinds together while homes are plentiful", async () => {
+    const { leaf } = first;
+    const regions = await leaf.run(WorldRegions);
+    const before = regions.now();
+    if (!before) throw new Error("no world");
+    const held = before.world.sites.filter((s) => s.kind === "outpost");
+    await leaf.query((sql) =>
+      Effect.forEach(
+        held,
+        (s) => sql`INSERT INTO world_outposts (site, player_id, taken_at) VALUES (${s.id}, ${`p-${s.id}`}, ${T0})`,
+      ).pipe(Effect.as([])),
+    );
+    const growth = await leaf.run(WorldGrowth);
+    const left = await leaf.run(growth.free);
+    expect(left.homes).toBeGreaterThanOrEqual(RESERVE.homes);
+    for (const kind of TOWN_KINDS) expect(left.gates[kind]).toBe(0);
+    expect(await leaf.run(growth.look)).toBe(1);
+    const after = regions.now();
+    if (!after) throw new Error("no world");
+    expect(after.world.sites.slice(0, before.world.sites.length)).toEqual([...before.world.sites]);
+    const gates = after.world.sites.slice(before.world.sites.length).filter((s) => s.kind === "outpost");
+    const free = await leaf.run(growth.free);
+    for (const kind of TOWN_KINDS) {
+      const offered = gates.filter((s) => after.world.towns[s.town]?.kind === kind);
+      expect(offered.length).toBeGreaterThanOrEqual(RESERVE.gates);
+      expect(free.gates[kind]).toBe(offered.length);
+    }
+    for (const gate of gates) {
+      const sited = regions.site(gate.id);
+      if (!sited) throw new Error("no gate");
+      const land = outpostLand({ ...regions.ground(sited), place: sited.place }, gateSeams(after.world, gate));
+      expect("record" in land).toBe(true);
+    }
+    expect(await leaf.run(growth.look)).toBe(0);
+  }, 180_000);
 });
