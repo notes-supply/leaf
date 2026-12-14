@@ -11,7 +11,7 @@ import { GAMES } from "../src/play/games.ts";
 import { Play } from "../src/play/service.ts";
 import type { PlayStore } from "../src/play/store.ts";
 import { TEND_AFTER } from "../src/play/tending.ts";
-import { fakeBackend, HOUR, sessionOf, steadyDice, testLeaf } from "./support.ts";
+import { fakeBackend, HOUR, type LogLine, sessionOf, steadyDice, testLeaf } from "./support.ts";
 import { until } from "./waits.ts";
 import { slicesWatched } from "./warm-workers.ts";
 
@@ -197,6 +197,47 @@ describe("what a member waiting is told", () => {
 });
 
 describe("only a page that takes catching_up is told it", () => {
+  it("counts time still waiting on a worker at a slow 202 without charging it as a writer pause", async () => {
+    let now = 0n;
+    const finish = Promise.withResolvers<void>();
+    const logged: LogLine[] = [];
+    const clock = { now: T0 + 60_000, monotonic: () => now };
+    const { fetcher } = fakeBackend({ "alice-token": () => Response.json(sessionOf(alice, "Alice", "CAPTAIN")) });
+    const leaf = testLeaf(
+      clock,
+      fetcher,
+      {},
+      {
+        logged,
+        pace: { answerMs: 400 },
+        catchup: () => ({
+          ahead: () => 0,
+          turn: () =>
+            Effect.succeed({
+              pass: Effect.void,
+              slice: () =>
+                Effect.gen(function* () {
+                  now += 700_000_000n;
+                  yield* Effect.sleep(10);
+                  now += 600_000_000n;
+                  yield* Effect.promise(() => finish.promise);
+                  return { status: "rests" } as const;
+                }),
+            }),
+        }),
+      },
+    );
+    leaves.push(leaf);
+    await keep(leaf, alice);
+    try {
+      expect((await ask(leaf, true)).status).toBe(202);
+      const slow = logged.find((line) => line.message === "http_slow")?.annotations;
+      expect(slow).toMatchObject({ ms: 1300, workerMs: 1300, catchupMs: 1300, writerMaxMs: 698, codecMs: 0 });
+    } finally {
+      finish.resolve();
+    }
+  });
+
   it("answers a page that says so 202, asking it again in 2 seconds, and holds one that does not until its yard opens", async () => {
     const { clock, leaf, slices } = leafWith({ sliceMs: 20, answerMs: 50 });
     await keep(leaf, alice);

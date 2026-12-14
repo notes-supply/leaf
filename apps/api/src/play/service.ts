@@ -56,6 +56,7 @@ import {
 import { PlayPace } from "./pace.ts";
 import { PlayStore, type StoredAt } from "./store.ts";
 import { KeptLive, left, rests } from "./tending.ts";
+import { RequestPlay } from "./timing.ts";
 import { type Lost, NOTHING_DONE, sum, type Taken, writer } from "./write.ts";
 
 const ALLOWANCES_KEPT = 1000;
@@ -518,7 +519,9 @@ export class Play extends Context.Service<
       const drain = (lane: Lane) =>
         Effect.gen(function* () {
           for (let job = lane.jobs[0]; job !== undefined; job = lane.jobs[0]) {
-            yield* job.run;
+            // A second job (for example a trade's other yard) belongs to this caller,
+            // even when an earlier request started the drain.
+            yield* job.request ? Effect.provideService(job.run, RequestPlay, job.request) : job.run;
             lane.jobs.shift();
             if (lane.jobs.length > 0) yield* Effect.yieldNow;
           }
@@ -532,6 +535,8 @@ export class Play extends Context.Service<
 
       const line = <A>(kind: Kind, player: PlayerId, played: Played, work: Work<A>, shared?: Shared<A>) =>
         Effect.gen(function* () {
+          const request = kind === "tend" || kind === "keep" ? null : yield* RequestPlay;
+          if (request) request.asked = true;
           const key = keyOf(player, played);
           const idle = lanes.get(key);
           const lane = idle ?? {
@@ -554,6 +559,7 @@ export class Play extends Context.Service<
               Effect.exit,
             );
           const job: Job = {
+            request,
             kind,
             lane,
             seq: ++arrivals,
