@@ -690,7 +690,7 @@ export const COMMANDS: { readonly [D in Name]: Spec<D> } = {
       f.spot &&
       f.item != null &&
       f.price !== null &&
-      whole(v.town, TOWNS_MOST) &&
+      whole(v.town, SITE_MOST) &&
       (v.order === null || whole(v.order, 1e9))
         ? { do: "dispatch", ...f.spot, town: v.town, order: v.order, item: f.item, price: f.price }
         : null,
