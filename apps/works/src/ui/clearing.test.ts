@@ -102,6 +102,7 @@ test("a plot to clear: its card says what it wants and its price, and offers Cle
   const p = card("workings");
   expect(p.ground.length).toBeGreaterThan(0);
   expect(plotCard(p, hands).tag).toBeUndefined();
+  expect(plotCard(p, hands).brief).toBe(p.why);
   expect(plotCard({ ...p, ground: [] }, hands).tag).toBe(p.why);
   expect(p.clearing).toMatchObject({
     state: "to clear",

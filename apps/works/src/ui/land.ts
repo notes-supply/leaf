@@ -232,7 +232,9 @@ function plotBlocks(p: PlotPrint, buys: boolean): Block[] {
       : []),
     ...(p.state !== "owned" && p.bare ? [{ body: BARE_LINE }] : []),
     ...(p.rise === null ? [] : [{ body: p.rise }]),
-    ...(p.state === "for sale" && p.short > 0 ? [{ body: `You need ${coinsText(p.short)} more.` }] : []),
+    ...(p.ground.length === 0 && p.state === "for sale" && p.short > 0
+      ? [{ body: `You need ${coinsText(p.short)} more.` }]
+      : []),
   ];
 }
 
@@ -258,6 +260,10 @@ export function plotCard(
   hands: Pick<LandHands, "buy" | "clear" | "lineUp" | "takeOut" | "refuse" | "how">,
 ): Description {
   const c = p.clearing;
+  // The short description still belongs in a peek. Where the card has the counts,
+  // use the space beside the sign for the shortfall instead of another block.
+  const short = p.state === "for sale" && p.short > 0 ? `${coinsText(p.short)} short` : "";
+  const tag = p.ground.length ? short : p.why;
   const open = p.state === "for sale" && !p.visiting;
   const buys = open && (c === null || c.state === "cleared");
   // A plot to clear begins at once where none is being cleared and it is for sale; else, with the order
@@ -284,7 +290,8 @@ export function plotCard(
   return {
     name: p.name,
     icon: yardIcon("plot"),
-    ...(p.ground.length === 0 ? { tag: p.why } : {}),
+    brief: p.why,
+    ...(tag ? { tag } : {}),
     mentions: [
       ...(p.stream === null
         ? []
