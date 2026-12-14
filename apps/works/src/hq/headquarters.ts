@@ -24,11 +24,9 @@ export function headquarters() {
     turn = life.turns();
   const root = el("div", "hq", { role: "region", "aria-label": "Headquarters", tabindex: -1 });
   closePanel();
-  enter(
-    life,
-    root,
-    ["top", "visit", "feed", "hand", "dock", "panel"].map((id) => $(id)),
-  );
+  enter(life, root, [
+    ...document.querySelectorAll<HTMLElement>("#top, #visit, #feed, #hand, #dock, #panel, .k-settings-scrim"),
+  ]);
   borrowDock(life);
   const leave = () => life.close();
   life.hold(() => {
