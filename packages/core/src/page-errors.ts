@@ -162,10 +162,17 @@ export const WORKS_RENDERERS = ["swiftshader", "warp", "llvmpipe", "software", "
 export const WORKS_PARTS = [
   "before",
   "page",
+  "layout",
   "ahead",
   "cpu floor",
   "cpu things",
+  "floor ready",
+  "floor layer",
+  "floor check",
+  "floor link",
   "card floor",
+  "floor art",
+  "floor fence",
   "floor",
   "belts",
   "standing",
@@ -178,13 +185,30 @@ export const WORKS_PARTS = [
   "wider floor",
   "words",
   "map programs",
+  "map squares",
   "map roads",
   "map trees",
   "map stands",
   "map textures",
+  "map draw",
+  "map top",
   "after",
 ] as const;
 export type WorksPart = (typeof WORKS_PARTS)[number];
+export type WorksTimes = Partial<Record<WorksPart, number>>;
+
+/** The draw that opened the longest slow gap, at its own view and age in the Works. */
+export interface WorksGap {
+  readonly ageMs: number;
+  readonly activity: "zoom" | "pan" | "still";
+  readonly px: number;
+  readonly kept: boolean;
+  readonly behind: boolean | null;
+  readonly part: WorksPart;
+  readonly ms: WorksTimes;
+  /** A late animation timestamp can charge the preceding draw to this one's "before". */
+  readonly previous?: WorksTimes;
+}
 
 export interface DrawingPaths {
   readonly renderer: (typeof WORKS_RENDERERS)[number];
@@ -207,6 +231,7 @@ export interface WorksFrames extends DrawingPaths {
   readonly kept: number;
   /** One largest part per gap over 50 ms. Fence counts and residual time concern these gaps only. */
   readonly parts: Partial<Record<WorksPart, number>>;
+  readonly worst?: WorksGap;
   readonly fenceSamples: number;
   readonly behind: number;
   readonly afterBehindMs: number;

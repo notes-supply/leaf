@@ -351,6 +351,7 @@ export class ShaderGround implements GroundOnCard {
     this.#p.custom((gl) => {
       ready = this.#floor.ready(gl);
     });
+    lap("floor ready");
     if (ready && this.#by !== this.#floor.makings) this.drop();
     this.#by = this.#floor.makings;
     const land = this.#src.land;
@@ -374,7 +375,7 @@ export class ShaderGround implements GroundOnCard {
     }
     this.#made.drop();
     if (made > 0) this.#p.custom((gl) => this.#floor.baked(gl, made, performance.now() - t0));
-    if (made > 0) lap("card floor");
+    if (made > 0) lap("floor fence");
   }
 
   lay(view: Box, hands: Hands): void {
@@ -398,6 +399,7 @@ export class ShaderGround implements GroundOnCard {
     this.#p.custom((gl) => {
       ready = this.#floor.ready(gl);
     });
+    lap("floor ready");
     return ready || (this.#floor.parallel && this.#made.ahead(view, hands, until));
   }
 
@@ -456,6 +458,7 @@ export class ShaderGround implements GroundOnCard {
     if (queue.length === 0) return 0;
     // Cleared once, when it is first drawn into; after that each part is drawn over what is kept.
     made.layer.begin(b.w, b.h, had ? null : undefined);
+    lap("floor layer");
     let checked = had !== undefined;
     const floor = (part: Box): boolean => {
       let drawn = false;
@@ -463,6 +466,7 @@ export class ShaderGround implements GroundOnCard {
         // WebGL2 promises textures 2048 a side, and a guild's land with its margins is wider: a card may refuse it.
         if (!checked && card.checkFramebufferStatus(card.FRAMEBUFFER) !== card.FRAMEBUFFER_COMPLETE)
           this.#floor.onCpu ??= `the card could not keep the ground (${b.w}×${b.h}) in one texture`;
+        if (!checked) lap("floor check");
         checked = true;
         drawn =
           this.#floor.onCpu === null &&
@@ -486,11 +490,13 @@ export class ShaderGround implements GroundOnCard {
         if (!floor(part)) return this.#unmade(made);
         n++;
       }
+    if (n > 0) lap("card floor");
     for (const [k, part] of queue.entries()) {
       if (k > 0 && performance.now() > until) break;
       if (!made.parts.has(keyOf(part))) {
         if (!floor(part)) return this.#unmade(made);
         n++;
+        lap("card floor");
       }
       // Its pictures made first, a redwood a few rows a frame (`until`): the part stays bare till they all are.
       if (!this.#src.drawThings(NOWHERE, part, hands.cleared, until)) break;
@@ -502,6 +508,7 @@ export class ShaderGround implements GroundOnCard {
       made.bare.delete(keyOf(part));
     }
     made.layer.end();
+    lap("floor art");
     return n;
   }
 

@@ -430,6 +430,16 @@ const works: NonNullable<FrameReport["works"]> = {
   pan: { frames: 180, slow: 0 },
   still: { frames: 3000, slow: 4 },
   parts: { standing: 2, after: 5 },
+  worst: {
+    ageMs: 1120,
+    activity: "zoom",
+    px: 32,
+    kept: true,
+    behind: false,
+    part: "standing",
+    ms: { before: 60, standing: 240, after: 10 },
+    previous: { "floor check": 72 },
+  },
   fenceSamples: 6,
   behind: 3,
   afterBehindMs: 204,
@@ -490,6 +500,8 @@ describe("pages' reports of their frames", () => {
 
   it.each([
     ["shape", { ...works, renderer: "unmasked" }],
+    ["shape", { ...works, worst: { ...works.worst, part: "unknown" } }],
+    ["shape", { ...works, worst: { ...works.worst, ms: { after: -1 } } }],
     ["paths", { ...works, kept: 3201 }],
     ["frames", { ...works, zoom: { frames: 25, slow: 3 } }],
     ["slow", { ...works, zoom: { frames: 20, slow: 2 } }],

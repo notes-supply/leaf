@@ -707,8 +707,11 @@ export async function makeLooks(p: Painter, world: World, held: Scope): Promise<
   const link = (key: "close" | "square"): Promise<void> | undefined => {
     let ready: Promise<void> | undefined;
     const start = performance.now();
+    let programs = start;
     p.custom((gl) => {
-      looks[key] = program(gl, QUAD, closeLook(key === "close" ? null : squaresFor(world)));
+      const squares = key === "close" ? null : squaresFor(world);
+      if (squares) programs = mapTime("map squares", start);
+      looks[key] = program(gl, QUAD, closeLook(squares));
       const fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
       if (!fence) return;
       gl.flush();
@@ -732,7 +735,7 @@ export async function makeLooks(p: Painter, world: World, held: Scope): Promise<
         held.frame(check);
       });
     });
-    mapTime("map programs", start);
+    mapTime("map programs", programs);
     return ready;
   };
   try {
@@ -851,6 +854,7 @@ export class CountryView {
     this.#country = country;
     const { world } = country;
     const squares = squaresFor(world);
+    took("map squares");
     this.#close = looks.close ?? program(gl, QUAD, closeLook(null));
     this.#square = looks.square ?? program(gl, QUAD, closeLook(squares));
     this.#squares = squares.map((q) => q.square);

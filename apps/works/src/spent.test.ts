@@ -90,6 +90,15 @@ test("only counted gaps charge their opening view, even across a window boundary
     wide: 0,
     kept: 1,
     parts: { after: 1, plan: 1 },
+    worst: {
+      ageMs: 0,
+      activity: "still",
+      px: 16,
+      kept: true,
+      behind: true,
+      part: "after",
+      ms: { standing: 10, after: 70 },
+    },
     fenceSamples: 2,
     behind: 1,
     afterBehindMs: 70,
@@ -110,8 +119,45 @@ test("only counted gaps charge their opening view, even across a window boundary
     wide: 0,
     kept: 0,
     parts: { "map programs": 1, standing: 1 },
+    worst: {
+      ageMs: 200,
+      activity: "zoom",
+      px: 0.5,
+      kept: false,
+      behind: null,
+      part: "map programs",
+      ms: { "map programs": 70, after: 50 },
+    },
     fenceSamples: 0,
     behind: 0,
     afterBehindMs: 0,
   });
+});
+
+test("a stale frame timestamp carries the draw that ran into the next slow gap", () => {
+  const w = new WorksWindow({ renderer: "hardware", sprites: false, sheets: false });
+  w.begin(3000);
+  w.view(16, 0, 0, false);
+  w.add("floor layer", 34.8);
+  w.add("floor check", 100.3);
+  w.add("card floor", 20.1);
+  w.count(8, false, false);
+  expect(w.take().worst).toBeUndefined();
+  w.begin(3008);
+  w.view(16, 0, 0, false);
+  w.add("before", 147);
+  w.count(150, true, false);
+  expect(w.take().worst).toMatchObject({
+    ageMs: 8,
+    part: "before",
+    ms: { before: 147, after: 3 },
+    previous: { "floor layer": 35, "floor check": 100, "card floor": 20 },
+  });
+  w.begin(3158);
+  w.add("plan", 95);
+  w.count(16, false, null);
+  // An uncounted pause separates this draw from the next one.
+  w.begin(6000);
+  w.count(160, true, false);
+  expect(w.take().worst?.previous).toBeUndefined();
 });
