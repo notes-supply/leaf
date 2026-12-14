@@ -221,8 +221,8 @@ export interface Wire {
   readonly arms: Int32Array;
   /** A bit per direction from a passing belt to a powered Arm. Above bit 3, a longer reach. */
   readonly taps: Uint8Array | null;
-  /** Two sets of directions from a source to Arms two and three tiles away. */
-  readonly pickups: Uint8Array | null;
+  /** A nibble per distance from a source to Arms two, three and four tiles away. */
+  readonly pickups: Uint16Array | null;
   /** A carrier hands through an Arm to a distant tile. */
   readonly redirects: boolean;
   /** The Arm that accepted the current handoff at an outlet, cleared by that handoff. */
@@ -302,7 +302,7 @@ export interface Entry {
   /** The highest kind, by its number, of any piece it would stand again, -1 for none: what keeping it asks too. */
   readonly top: number;
   /** A Leapfrog put back by Undo, even in a selection with a higher-numbered kind. */
-  readonly hop: "plain" | "set" | "pickup" | null;
+  readonly hop: "plain" | "set" | "pickup" | "ends" | null;
   /** The highest grade of any piece it would stand again, 1 for none above the first: and this. */
   readonly grade: number;
 }

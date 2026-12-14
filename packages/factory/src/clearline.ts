@@ -17,7 +17,7 @@ import { clearCarrier } from "./build.ts";
 import type { Spec } from "./commands.ts";
 import { done } from "./did.ts";
 import { spot } from "./fields.ts";
-import { HOP_REACHES } from "./kinds/hop.ts";
+import { ARM_DISTANCES } from "./kinds/hop.ts";
 import { toward } from "./land.ts";
 import { BELT, LEAPFROG, NONE, SPAN_MOST } from "./tables.ts";
 import { ahead, at, otherMouth, pickupOf } from "./tiles.ts";
@@ -72,7 +72,7 @@ export function beltLine(y: Yard, i: number): number[] {
       // Look back from the landing for every possible spring. Only a
       // spring actually feeding this line joins it, never a skipped belt.
       let far = beside;
-      for (let step = 0; step < HOP_REACHES.length && far >= 0; step++) {
+      for (let step = 1; step < ARM_DISTANCES.length && far >= 0; step++) {
         far = toward(y.land, far, way);
         if (y.kind[far] === LEAPFROG) join(far);
       }

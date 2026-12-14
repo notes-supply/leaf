@@ -8,9 +8,9 @@
  * Pointing at a thing on the yard says what it is; clicking or tapping pins its card.
  */
 import {
+  ARM_DISTANCES,
   at,
   carries,
-  HOP_REACHES,
   isItem,
   LEAPFROG,
   LOADING,
@@ -353,7 +353,7 @@ export function tileBox(x: number, y: number, ref?: string): Spot {
   if (w.kind[i] === LEAPFROG) {
     // A turn must leave Rotate under the pointer. Frame the whole sweep
     // of the longer end, including when a member changes both distances.
-    const r = Math.max(...HOP_REACHES) + 1;
+    const r = Math.max(...ARM_DISTANCES);
     // If the player zooms in again while the card stays open, keep
     // the base clear in preference to squeezing the card off the page.
     const sweep = onPage({ x: x - r, y: y - r, w: 2 * r + 1, h: 2 * r + 1 });

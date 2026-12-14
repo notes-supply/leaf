@@ -154,7 +154,7 @@ describe("the line through a tile", () => {
     ]).toEqual([F.NONE, 0, F.NONE]);
   });
 
-  test.each([2, 3])("clearing a reach %i landing finds the spring but misses every crossed line", (reach) => {
+  test.each([0, 1, 2, 3])("clearing a reach %i landing finds the spring but misses every crossed line", (reach) => {
     const y = bare();
     const to = 3 + reach;
     belts(y, [1, 3, 1], [to, 3, 0]);
@@ -165,7 +165,7 @@ describe("the line through a tile", () => {
     }
     const r = F.holderOf(y, F.at(y, 2, 3));
     y.holders.also[r] = PLANK;
-    y.holders.work[r] = 19;
+    y.holders.work[r] = 11;
     const line = places([1, 3], [2, 3], [to, 3]);
     for (const x of [1, 2, to]) expect(lineAt(y, x, 3)).toEqual(line);
     must(y, { do: "clearLine", x: to, y: 3 });

@@ -1793,8 +1793,7 @@
       .k-info.pinned:has(.arm-reach) .k-info-block {
         padding-block: var(--k-label-gap);
       }
-      /* Fit a whole row of goods under the two distances on a narrow
-         sheet, keeping each button at least 44 pixels high. */
+      /* Keep both rows of distances in sight on a narrow sheet. */
       .k-info.pinned.sheet:has(.arm-reach) {
         container: arm / inline-size;
         --k-info-gap: var(--k-label-gap);
@@ -1803,9 +1802,13 @@
           padding-block: 0 var(--k-label-gap);
         }
       }
-      /* A pair of equal rows. Keep both ends in sight with room for
-         Another, even when the Arm stretches seven tiles across a line. */
+      /* Four equal choices, with room for a rate under every distance.
+         On a phone give the choices the whole row under their heading. */
       .k-info-block:has(> .k-info-body > :is(.arm-pickup, .arm-reach)) {
+        padding-inline: var(--k-label-gap);
+        gap: 0;
+      }
+      .k-info:not(.sheet) .k-info-block:has(.arm-pickup, .arm-reach) {
         display: grid;
         grid-template-columns: calc(var(--u) * 43) minmax(0, 1fr);
         align-items: center;
@@ -1814,16 +1817,7 @@
           gap: 0;
         }
       }
-      /* Two columns of books can leave just 236 pixels for the card.
-         Give the rates the whole row instead of squeezing the numbers. */
       @container arm (width < 265px) {
-        .k-info-block:has(> .k-info-body > :is(.arm-pickup, .arm-reach)) {
-          grid-template-columns: minmax(0, 1fr);
-          gap: 0;
-          .k-info-bhead {
-            flex-direction: row;
-          }
-        }
         .k-info-head .k-info-pic {
           display: none;
         }
