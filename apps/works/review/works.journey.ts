@@ -162,11 +162,12 @@ function crossing(y: F.Yard): void {
   F.setOpen(y, x + 2, z + 2, false);
 }
 
+const crateHolds = (n: F.Item) => `document.querySelector('.k-info.pinned .k-info-rows [data-ref="${itemRef(n)}"]')`;
+
 async function armAcross(j: Journey): Promise<void> {
   // From the depot, as `crossing` builds: the page has the yard as Leaf laid it, whatever else stands in it.
   const tile = (dx: number, dy: number) =>
     j.point(`(({x,y})=>win.worksYardAt(x+${dx},y+${dy}))(win.worksPieces("Depot")[0])`);
-  const held = (n: F.Item) => `document.querySelector('.k-info.pinned .k-info-rows [data-ref="${itemRef(n)}"]')`;
   const close = async () => {
     await j.input("key", "Escape");
     await j.until("card closed", '!document.querySelector(".k-info.pinned")');
@@ -174,7 +175,7 @@ async function armAcross(j: Journey): Promise<void> {
   for (const [dx, item] of sources) {
     const source = await tile(dx, 4);
     await j.input("tap", source.x, source.y);
-    await j.until(`${item} in the source crate`, held(F.item(item)));
+    await j.until(`${item} in the source crate`, crateHolds(F.item(item)));
     await j.press("Open it");
     await j.until("crate open", button("Shut it"));
     await close();
@@ -198,7 +199,7 @@ async function armAcross(j: Journey): Promise<void> {
 
   const receiver = await tile(4, 3);
   await j.input("tap", receiver.x, receiver.y);
-  await j.until("a gear across both lines and the mill", held(F.item("gear")));
+  await j.until("a gear across both lines and the mill", crateHolds(F.item("gear")));
   await j.picture("arm-delivered");
   await close();
 }
@@ -286,6 +287,12 @@ async function armSettings(j: Journey): Promise<void> {
   await j.input("key", "Escape");
   await j.input("key", "z");
   await j.until("Undo removed only the copy", 'win.worksPieces("Arm").length === 1');
+  // One grade for one press. Buying the next costs more.
+  await j.input("tap", base.x, base.y);
+  const raise = '[...document.querySelectorAll(".k-info.pinned button")].find(b => b.innerText.startsWith("Raise to"))';
+  await j.until("Arm can be raised", raise);
+  await j.press("Raise the Arm", raise);
+  await j.until("the next grade is out from under the pointer", '!document.querySelector(".k-info.pinned")');
 }
 
 async function askAboutArm(j: Journey): Promise<void> {

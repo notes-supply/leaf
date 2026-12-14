@@ -187,7 +187,10 @@ const HANDS: Hands = {
   move: moveFrom,
   remove: (x, y) => void takeAway(x, y),
   clearLine: (x, y) => void clearLineAt(x, y),
-  raise: (x, y) => void raiseAt(x, y),
+  raise: (x, y) => {
+    // A second press must not buy another grade or turn the Arm.
+    if (raiseAt(x, y) && S.world.kind[at(S.world, x, y)] === LEAPFROG) close();
+  },
   way: (x, y, way) => void wayAt(x, y, way),
   buy: buyLand,
   clear: clearLand,
@@ -510,8 +513,8 @@ function frameArm(card: HTMLElement, pan: Pan, scale: Scale): (() => void) | und
 
   const cam = S.cam;
   const before = { ...cam, z: S.view.z };
-  const room = right - left - (sheet ? 0 : frame.width + GAP);
-  const ratio = Math.min(1, room / first.w, (below - top) / first.h);
+  const across = right - left - (sheet ? 0 : frame.width + GAP);
+  const ratio = Math.min(1, across / first.w, (below - top) / first.h);
   if (ratio < 1) scale(before.z * ratio);
   const run = askedBox();
   // Keep the base where it was pressed if there is room. At a zoom step
@@ -519,7 +522,7 @@ function frameArm(card: HTMLElement, pan: Pan, scale: Scale): (() => void) | und
   const cx = first.x + first.w / 2;
   const cy = first.y + first.h / 2;
   const edge = left + (!sheet && cx > window.innerWidth / 2 ? frame.width + GAP : 0);
-  const x = Math.max(edge, Math.min(cx - run.w / 2, edge + room - run.w));
+  const x = Math.max(edge, Math.min(cx - run.w / 2, edge + across - run.w));
   const y = sheet ? top : Math.max(top, Math.min(cy - run.h / 2, below - run.h));
   pan(x - run.x, y - run.y);
   moveCard(canvasCard, askedBox());

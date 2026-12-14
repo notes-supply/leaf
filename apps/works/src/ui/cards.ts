@@ -547,7 +547,11 @@ function machineCard(art: Art, p: MachinePrint, linked = false, hands?: Hands): 
     ...machineFace(art, p),
     tag: p.arm ? "Each extra tile takes time." : p.lock && !linked ? `${what} ${p.lock}.` : what,
     brief: what,
-    blocks: [...spareBlocks(p), ...(p.arm ? armEnds(p.arm, grade, p.clock, hands?.setArm) : []), ...lines(p.numbers)],
+    blocks: [
+      ...spareBlocks(p),
+      ...(p.arm ? armEnds(p.arm, grade, p.clock, hands ? (next) => hands.setArm(next) : undefined) : []),
+      ...lines(p.numbers),
+    ],
     ...(FIXED[k] === 1 ? {} : { aside: amount("coin", p.price === 0 ? "free" : p.price) }),
     stats,
     rows,

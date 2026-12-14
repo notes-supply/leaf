@@ -469,7 +469,7 @@ test("Clear this line follows the long pickup from either end but skips the belt
   y.item[F.at(y, 38, 19)] = F.NONE;
   must(y, { do: "build", kind: "leapfrog", ...spring, dir: 1, pickup: 3, reach: 3 });
   const expected = [12, 15, 19].map((z) => F.at(y, 38, z));
-  for (const at of expected) expect(F.beltLine(y, at).sort((a, b) => a - b)).toEqual(expected);
+  for (const at of expected) expect(F.beltLine(y, at).toSorted((a, b) => a - b)).toEqual(expected);
   F.stepTo(y, 2);
   expect(y.holders.also[row(y, 38, 15)]).toBe(plank);
   expect(F.clearLine(y, 38, 12)).toEqual({ items: 1, carriers: 3 });
