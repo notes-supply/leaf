@@ -311,7 +311,8 @@ const GIVE_UP_MS = 5000;
 /**
  * Where the card cannot say it is still compiling, how long the floor's link took on this device: from
  * sending it to the frame that found it done, or 0 if the page's first look found it done (it held
- * nothing up). Kept in the browser, for this device alone.
+ * nothing up). Kept in the browser, for this device alone. Bump this key's version when the floor
+ * shaders or their link method change. Ordinary releases keep the week's reprieve.
  */
 const LINKED = "works.floor-link.v1";
 /** A link slower than this has the device keep the floor on the CPU, for a week: drivers and browsers change. */

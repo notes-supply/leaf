@@ -4,6 +4,7 @@
  * (`MadeGround`), and who has cleared what (`Hands`).
  */
 import type { Land, Plot } from "@sequoia-leaf/factory";
+import { aheadUntil } from "@sequoia-leaf/kit/pace.ts";
 import type { Layer, Painter, Sheet } from "@sequoia-leaf/kit/painter.ts";
 import { report } from "@sequoia-leaf/kit/report.ts";
 import { makeCanvas } from "@sequoia-leaf/kit/util.ts";
@@ -61,6 +62,14 @@ interface Part extends Box {
   readonly entry: ReturnType<typeof groundCache.keep>;
 }
 
+interface FloorPaint {
+  canvas: ReturnType<typeof makeCanvas> | null;
+  current: { key: string; whose: string; rows: ReturnType<Ground["painting"]> } | null;
+  near: { at: string; due: Box[] } | null;
+  until: number;
+  started: boolean;
+}
+
 /** How large a part of the ground made whole is, in art pixels: a view makes the few it shows as they come into it. */
 const PART = 128;
 
@@ -77,7 +86,7 @@ export class MadeGround implements GroundOnCard {
   readonly #made = new Map<string, Map<string, Part>>();
   /** The lane the parts were made with: where it moves, the parts it touched are made again (`#laneNow`). */
   #lane: Lane | null = null;
-  #paint: ReturnType<typeof makeCanvas> | null = null;
+  #paint: FloorPaint | null = null;
 
   constructor(src: Ground, p: Painter) {
     this.#src = src;
@@ -94,14 +103,54 @@ export class MadeGround implements GroundOnCard {
     return { floorSheets, floorBytes, cpuFloor: 1 };
   }
 
+  // The card also owns a stand-in. Allocate nothing for it until it is used.
+  get #work(): FloorPaint {
+    return (this.#paint ??= { canvas: null, current: null, near: null, until: 0, started: false });
+  }
+
   /** The part of the ground a frame of `view` (the page's art pixels) reads (`readBy`), laid at the picture's corner. */
   lay(view: Box, hands: Hands): void {
     this.layFloor(view, hands);
-    this.#src.drawThings(this.#p, readBy(view), hands.cleared);
+    lap("cpu floor");
+    const work = this.#work;
+    if (hands.clearing.length || this.#p.behind || performance.now() >= work.until) return;
+    // The forest at the door gives way to the site. Keep spare sheets on the ground we stay on.
+    if (this.#p.webgl && !this.#src.sited && this.#src.land.id !== undefined) return;
+    this.#wider(view, hands, work);
+    lap("wider floor");
   }
 
-  /** The floor alone a frame of `view` reads. */
-  layFloor(view: Box, hands: Hands): void {
+  /** One sheet in spare time towards the widest near view. Keep only the list of boxes here.
+   * Finished sheets use the same allowance and eviction order as a pan. */
+  #wider(view: Box, hands: Hands, work: FloorPaint): void {
+    const { until } = work;
+    const b = this.#src.bounds;
+    const { width: w, height: h } = this.#p.canvas;
+    const cx = PART * Math.round((view.x + view.w / 2) / PART);
+    const cy = PART * Math.round((view.y + view.h / 2) / PART);
+    const at = `${cx},${cy},${w},${h},${hands.whose}`;
+    const parts = this.#partsFor(hands);
+    if (work.near?.at !== at) {
+      const box = { x: cx - w / 2, y: cy - h / 2, w, h };
+      work.near = { at, due: this.#due(box, parts).toReversed() };
+    }
+    const due = work.near.due;
+    const p = due.at(-1);
+    if (!p || performance.now() >= until) return;
+    const key = keyOf(p);
+    if (!parts.has(key)) {
+      const part = this.#make(p.x, p.y, b, hands, until);
+      if (!part) return;
+      parts.set(key, part);
+    }
+    due.pop();
+  }
+
+  /** One allowance for the ground, its pictures and all the plots clearing over it. */
+  layFloor(view: Box, hands: Hands, until = aheadUntil(performance.now())): void {
+    const work = this.#work;
+    work.started = false;
+    work.until = until;
     const box = readBy(view);
     this.#forgetCleared(hands);
     this.#lay(box, box, hands);
@@ -110,27 +159,24 @@ export class MadeGround implements GroundOnCard {
   ahead(view: Box, hands: Hands, until: number): boolean {
     const box = readBy(view);
     this.#forgetCleared(hands);
-    if (!this.#aheadFloor(box, hands, until)) return false;
-    // What stands on it a part at a time: a view's lying things and ferns, made in one call, took a frame of 170 ms.
-    for (const part of partsIn(box, this.#src.bounds))
-      if (performance.now() > until || !this.#src.drawThings(NOWHERE, part, hands.cleared, until)) return false;
+    const b = this.#src.bounds;
+    const parts = this.#partsFor(hands);
+    for (const [k, p] of this.#due(box, parts).entries()) {
+      if (k > 0 && performance.now() > until) return false;
+      const part = this.#make(p.x, p.y, b, hands, until);
+      if (!part) return false;
+      parts.set(keyOf(p), part);
+    }
     return true;
   }
 
   /** The floor's parts in `view` not made yet, nearest the middle first. */
-  #aheadFloor(view: Box, hands: Hands, until: number): boolean {
-    const b = this.#src.bounds;
-    const parts = this.#partsFor(hands);
+  #due(view: Box, parts: Map<string, Part>): Box[] {
     const [cx, cy] = [view.x + view.w / 2, view.y + view.h / 2];
     const far = (p: Box): number => Math.hypot(p.x + p.w / 2 - cx, p.y + p.h / 2 - cy);
-    const due = partsIn(view, b, PART)
+    return partsIn(view, this.#src.bounds, PART)
       .filter((p) => !parts.has(keyOf(p)))
       .toSorted((p, q) => far(p) - far(q));
-    for (const [k, p] of due.entries()) {
-      if (k > 0 && performance.now() > until) return false;
-      parts.set(keyOf(p), this.#make(p.x, p.y, b, hands));
-    }
-    return true;
   }
 
   /** The `n`th plot as it is once cleared, over the ground in view (the clearing's disc clips it). */
@@ -154,6 +200,10 @@ export class MadeGround implements GroundOnCard {
   /** The parts made for one line of whose the land is, let go with their sheets: one emptied (the card lost) or no longer kept. */
   #forget(whose: string): void {
     const parts = this.#made.get(whose);
+    if (this.#paint) {
+      this.#paint.near = null;
+      if (this.#paint.current?.whose === whose) this.#paint.current = null;
+    }
     this.#made.delete(whose);
     if (parts) for (const part of parts.values()) part.entry.drop();
   }
@@ -165,12 +215,23 @@ export class MadeGround implements GroundOnCard {
     const y0 = Math.max(box.y, view.y, b.y);
     const x1 = Math.min(box.x + box.w, view.x + view.w, b.x + b.w);
     const y1 = Math.min(box.y + box.h, view.y + view.h, b.y + b.h);
+    if (x1 <= x0 || y1 <= y0) return;
     const parts = this.#partsFor(hands);
+    const work = this.#work;
     for (let y = b.y + Math.floor((y0 - b.y) / PART) * PART; y < y1; y += PART)
       for (let x = b.x + Math.floor((x0 - b.x) / PART) * PART; x < x1; x += PART) {
         const key = `${x},${y}`;
-        const part = parts.get(key) ?? this.#make(x, y, b, hands);
-        parts.set(key, part);
+        let part = parts.get(key);
+        // Even a frame spent on cached sheets gets one strip or picture closer.
+        if (!part && (!work.started || performance.now() < work.until)) {
+          work.started = true;
+          part = this.#make(x, y, b, hands, work.until);
+          if (part) parts.set(key, part);
+        }
+        if (!part) {
+          this.#rough(Math.max(x, x0), Math.max(y, y0), Math.min(x + PART, x1), Math.min(y + PART, y1), view, hands);
+          continue;
+        }
         part.entry.touch();
         this.#from(part, box, view);
       }
@@ -186,17 +247,52 @@ export class MadeGround implements GroundOnCard {
       this.#p.from(part.sheet, x0 - part.x, y0 - part.y, x1 - x0, y1 - y0, x0 - view.x, y0 - view.y);
   }
 
-  #make(x: number, y: number, b: Box, hands: Hands): Part {
+  /** A jump may expose hundreds of sheets. Use each tile's flat colour until its own sheet is done.
+   * Merge a run of like tiles. Unclaimed land on a site lets the country underneath show through. */
+  #rough(x0: number, y0: number, x1: number, y1: number, view: Box, hands: Hands): void {
+    for (let y = y0; y < y1;) {
+      const ty = Math.floor(y / TILE);
+      const bottom = Math.min(y1, (ty + 1) * TILE);
+      let start = x0;
+      let colour = this.#src.rough(Math.floor(x0 / TILE), ty, hands.cleared);
+      for (let tx = Math.floor(x0 / TILE) + 1; tx * TILE < x1; tx++) {
+        const next = this.#src.rough(tx, ty, hands.cleared);
+        if (next === colour) continue;
+        if (colour) this.#p.rect(start - view.x, y - view.y, tx * TILE - start, bottom - y, colour);
+        start = tx * TILE;
+        colour = next;
+      }
+      if (colour) this.#p.rect(start - view.x, y - view.y, x1 - start, bottom - y, colour);
+      y = bottom;
+    }
+  }
+
+  #make(x: number, y: number, b: Box, hands: Hands, until: number): Part | undefined {
     const box = { x, y, w: Math.min(PART, b.x + b.w - x), h: Math.min(PART, b.y + b.h - y) };
     // Sheet.put copies the pixels. Repaint the same scratch canvas on the next miss.
-    if (this.#paint?.c.width !== box.w || this.#paint.c.height !== box.h) this.#paint = makeCanvas(box.w, box.h);
-    const { c, g } = this.#paint;
-    const painting = this.#src.painting(g, box, hands.cleared);
-    while (painting.next().done !== true);
+    const work = this.#work;
+    if (work.canvas?.c.width !== box.w || work.canvas.c.height !== box.h) work.canvas = makeCanvas(box.w, box.h);
+    const { c, g } = work.canvas;
     const whose = hands.whose;
+    const key = keyOf(box);
+    if (work.current?.key !== key || work.current.whose !== whose)
+      work.current = { key, whose, rows: this.#src.painting(g, box, hands.cleared) };
+    // Keep at most one unfinished sheet, on the same scratch canvas. Only whole sheets reach the card.
+    for (let row = 1; !work.current.rows.next().done; row++)
+      if (row % 8 === 0 && performance.now() >= until) return undefined;
+    // Finish art on the same schedule as the pixels. Only a complete picture is
+    // drawn into the sheet, once. A later pan needs no new work on its deposits.
+    if (!this.#src.drawThings(NOWHERE, box, hands.cleared, until)) return undefined;
+    this.#src.drawThings(
+      {
+        part: (picture, sx, sy, w, h, dx, dy) => g.drawImage(picture, sx, sy, w, h, dx, dy, w, h),
+      },
+      box,
+      hands.cleared,
+    );
+    work.current = null;
     const sheet = this.#p.sheet(box.w, box.h, () => this.#forget(whose));
     sheet.put(c, 0, 0);
-    const key = keyOf(box);
     const entry = groundCache.keep(box.w * box.h * 4, () => {
       this.#made.get(whose)?.delete(key);
       this.#p.drop(sheet);
@@ -211,6 +307,10 @@ export class MadeGround implements GroundOnCard {
     const moved = laneMoved(this.#lane, now);
     this.#lane = now;
     if (moved === null) return;
+    if (this.#paint) {
+      this.#paint.current = null;
+      this.#paint.near = null;
+    }
     for (const parts of this.#made.values())
       for (const part of parts.values()) if (meets(part, moved)) part.entry.drop();
   }
@@ -395,8 +495,6 @@ export class ShaderGround implements GroundOnCard {
     if (!this.#onCard) {
       this.#made.layFloor(view, hands);
       lap("cpu floor");
-      this.#src.drawThings(this.#p, view, hands.cleared);
-      lap("cpu things");
       return;
     }
     this.#draw(view, hands);
