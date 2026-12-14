@@ -303,7 +303,7 @@ body:has(> #panel[data-panel="research"]:not([hidden])):has(> .k-info.pinned)::a
 .study-reading > * {
   flex: none;
 }
-.study-page :is(.k-link .k-thing-name, .study-line-name, .study-name) {
+.study-page :is(.study-line-name, .study-name) {
   text-decoration: underline dotted var(--k-violet);
   text-underline-offset: var(--u);
 }
