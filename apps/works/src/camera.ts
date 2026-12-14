@@ -200,7 +200,7 @@ export function resize(): void {
 }
 
 /** What the map's interface asks of the page: to have what its line and card cover measured again (`main.ts`). */
-export const cameraHooks: { remeasure: () => void } = { remeasure: () => {} };
+export const cameraHooks: { remeasure: () => void; resized: () => void } = { remeasure: () => {}, resized: () => {} };
 
 /**
  * What the map's line and card cover changed: the camera is bounded again in what they leave free, and sized again
