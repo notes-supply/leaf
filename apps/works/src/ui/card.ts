@@ -644,7 +644,9 @@ export function followCards(pan: Pan, scale: Scale): void {
         return;
       }
       const sheet = document.querySelector(".k-info.sheet");
-      if (!sheet) return;
+      // The recipe list scrolls. Lifting a machine to fit every recipe
+      // would put a link under the tap that opened the sheet.
+      if (!sheet || sheet.querySelector(".k-info-setting")) return;
       const ref = partnerOf(S.world, S.picked) < 0 ? undefined : tileRef(S.picked);
       const short = cut(sheet);
       if (!short && !ref) return;
