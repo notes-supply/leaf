@@ -13,6 +13,7 @@ import { readWorld } from "@sequoia-leaf/world";
 import { button, centre, type Journey } from "../../../packages/kit/tools/journey.ts";
 import { POST_NAME } from "../src/country/passengers.ts";
 import { itemRef } from "../src/ui/refs.ts";
+import { orbitalYard } from "./orbit.ts";
 import { buildAndClock, buyPlot } from "./phone-work.ts";
 import { crossRelease, crossTogether, recording, togetherRecording } from "./rollout.ts";
 import { beforeTenth, freePort, placeHome, serve, stage } from "./stage.ts";
@@ -1513,9 +1514,62 @@ async function sky(j: Journey): Promise<void> {
   await close();
 }
 
+async function highDock(j: Journey): Promise<void> {
+  const close = () => j.press("Close", button("Close", "#panel button"));
+  const tier = () => j.press("Tier", 'document.querySelector("button[data-book=tier]")');
+  const panel = 'document.querySelector("#panel:not([hidden]) .orbit-book")';
+  const inspect = async () => {
+    await tier();
+    await j.press("High Dock", 'document.querySelector(".orbit-link")');
+    await j.until("the space project", panel);
+  };
+  if (!process.env.LEAF_JOURNEY_PART) {
+    await tier();
+    await j.until(
+      "projects stay dark",
+      'document.querySelector("#panel:not([hidden])") && !document.querySelector(".orbit-link")',
+    );
+    await close();
+    return;
+  }
+  await inspect();
+  await j.until("one flight short", `${panel}?.innerText.includes("33 / 34")`);
+  await j.picture("dock-last");
+  await close();
+
+  const tap = async (target: string) => {
+    const p = await j.point(target);
+    await j.input("tap", p.x, p.y);
+  };
+  await tap('(({x,y})=>win.worksYardAt(x,y))(win.worksPieces("Launch pad")[0])');
+  await j.press("Road rocket", button("Road rocket", ".k-info.pinned button"));
+  await j.press("High Dock", button("High Dock", ".k-info.pinned button"));
+  await j.until("the final delivery", `${panel}?.innerText.includes("34 / 34")`);
+  await j.press("Build on High Dock");
+  await j.until(
+    "a new deck",
+    'win.worksPieces("Outpost house").length === 1 && !document.querySelector("#panel:not([hidden])")',
+  );
+  await j.picture("dock-builder");
+  await j.press("Gatherer");
+  await tap("win.worksYardAt(9,9)");
+  const gatherer = 'win.worksPieces("Gatherer").length === 1';
+  await j.until("gatherer on meteor iron", gatherer);
+  await j.input("key", "Escape");
+  const home = () => j.press("Build at home", button("Build at home", "#books button"));
+  await home();
+  await j.until("back home", 'win.worksPieces("Depot").length === 1');
+  await inspect();
+  await j.press("Build on High Dock");
+  await j.until("the gatherer is still there", gatherer);
+  await home();
+  await j.until("the pad is still there", 'win.worksPieces("Launch pad").length === 1');
+}
+
 // Each key gets a fresh Town, yard and browser in its own CI job. Add an independent
 // visit here. Only put rows together when they need what the earlier presses did.
 const visits = {
+  orbit: (j: Journey) => j.rows([["Launch the final load, build in orbit and return home", () => highDock(j)]]),
   yard: (j: Journey) =>
     j.rows([
       ["Place a belt, rotate it and remove it", () => turnPiece(j, "Belt")],
@@ -1719,8 +1773,8 @@ if (import.meta.main) {
   }
   try {
     const tier = tour ? 1 : part === "sky" || part === "tenth" ? 9 : part === "outposts" ? 5 : null;
-    const yard = tier === null ? TESTER : F.create({ tier, seed: 3 });
-    if (tier === null) crossing(yard);
+    const yard = part === "orbit" ? orbitalYard("last") : tier === null ? TESTER : F.create({ tier, seed: 3 });
+    if (yard === TESTER) crossing(yard);
     const flights = part === "sky" || (!part && !phone && !process.env.LEAF_JOURNEY_HOME);
     if (flights) {
       yard.launches.ever[F.ANY_ROCKET] = skyIsland * 18;

@@ -33,6 +33,7 @@ import { pictureOf } from "./goal.ts";
 import { feed } from "./notes.ts";
 import { button } from "./parts.ts";
 import { itemRef } from "./refs.ts";
+import { nextBuild } from "./standing.ts";
 
 /** Each drawing takes one count per flight in table order. */
 const drawings: Record<string, (flights: number[]) => HTMLCanvasElement> = {
@@ -82,10 +83,7 @@ export function projectLabel(w: Yard): string | null {
 export function projectLine(): string | null {
   const p = PROJECTS.find(visible);
   if (!p) return null;
-  const s = nextStage(S.home, p);
-  if (!s) return p.name + " complete";
-  const { have, total } = progress(p);
-  return `${s.name} · ${have} of ${total} flights`;
+  return nextBuild()?.line ?? p.name + " complete";
 }
 
 function reward(s: Stage): string {
@@ -262,7 +260,7 @@ export function orbit(body: HTMLElement, life: Scope): () => void {
           if (!d || !hasProjectKey(S.home, built.key)) continue;
           plan.append(
             el("div", "k-read", {
-              text: `${d.width} × ${d.height} tiles in orbit. Place a gatherer on each of the ${d.spots.length} meteor iron deposits. Join a loading dock here to a cart dock at home.`,
+              text: `${d.width} × ${d.height} tiles in orbit. Place a gatherer on each of the ${d.spots.length} ${d.source.toLowerCase()} deposits. Join a loading dock here to a cart dock at home.`,
             }),
           );
           if (!S.visiting)

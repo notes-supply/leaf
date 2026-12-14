@@ -30,6 +30,8 @@ const goodsSection = (label: string, goods: Goods | null): Section[] =>
 export const house: KindPage = {
   picture: () => houseSprite().c,
   standing: {
+    said: (p) =>
+      p.house?.deck ? `Airlock at ${p.house.deck}. Sells nothing.` : (p.line ?? KIND_INFO[HOUSE]?.what ?? ""),
     // What it still asks for and what is on the road first, then the way: a long card scrolls, and these are why it is opened.
     sections: (p) =>
       p.house?.deck

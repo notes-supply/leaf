@@ -53,7 +53,7 @@ export function withProjects(open: Open, book: ProjectBook | null): Open {
       slots += s.slots ?? 0;
       continue;
     }
-    if (s.gate && !book.continued?.includes(s.gate)) gates.set(s.gate, s.name);
+    if (s.gate && !open.done[goal(s.gate)] && !book.continued?.includes(s.gate)) gates.set(s.gate, s.name);
     if (sent)
       for (const f of s.flights) if (f.cargo && (sent[f.rocket] ?? 0) < f.count) rockets |= 1 << flightRocket(f).n;
   }

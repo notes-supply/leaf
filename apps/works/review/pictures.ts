@@ -10,6 +10,7 @@ import { must, staged } from "@sequoia-leaf/factory/test/yards.ts";
 import { readWorld } from "@sequoia-leaf/world";
 
 import { freeGates } from "../src/outposts/gates.ts";
+import { orbitalYard } from "./orbit.ts";
 import { shootFirefox } from "./shot-firefox.ts";
 import { servePage, type Step } from "./shots.ts";
 import { beforeTenth, freePort, placeHome, serve, stage } from "./stage.ts";
@@ -77,6 +78,20 @@ const pieceScene = (kind: NonNullable<Scene["piece"]>): Scene => ({
   visible: canvas,
 });
 
+const project: Scene = {
+  page: "tour",
+  open: () => `works.close();works.open("${hasOrbit ? "orbit" : "tier"}");`,
+  visible: "#panel:not([hidden])",
+};
+const platform: Scene = {
+  page: "tour",
+  open: () =>
+    hasOrbit
+      ? 'works.close();works.open("orbit"); [...document.querySelectorAll(".orbit-plan button")].find(b=>b.innerText.includes("Build on")).click();'
+      : openDepot(),
+  visible: canvas,
+};
+
 const research: Scene = {
   page: "works",
   stage: "study",
@@ -86,6 +101,10 @@ const research: Scene = {
 
 // Add a card here. Its page is built once on each side and stays open across all widths.
 const scenes: Record<string, Scene> = {
+  keel: project,
+  relay: project,
+  berth: project,
+  deck: platform,
   landing,
   room: {
     page: "tour",
@@ -390,17 +409,19 @@ async function prepare(base: string, fixture: Scene["stage"] = "mid"): Promise<{
   const gateTier = name === "outpost-tier" ? 4 : name === "outpost" ? 5 : name === "tenth-gate" ? 9 : 7;
   const tierEight = name === "clerk" || name === "projects";
   const yard =
-    tierEight || name === "room" || name === "next-study" || scene?.piece || scene === landing
-      ? F.create({ tier: scene?.piece === "launchpad" ? 9 : tierEight ? 8 : 5, seed: 3 })
-      : fixture === "depot"
-        ? depotYard()
-        : fixture === "bench"
-          ? blockedBench()
-          : fixture === "input"
-            ? sideFeed()
-            : gates
-              ? F.create({ tier: gateTier, seed: 3 })
-              : staged(fixture === "orders" ? "study" : fixture);
+    scene === project || scene === platform
+      ? orbitalYard(name, hasOrbit)
+      : tierEight || name === "room" || name === "next-study" || scene?.piece || scene === landing
+        ? F.create({ tier: scene?.piece === "launchpad" ? 9 : tierEight ? 8 : 5, seed: 3 })
+        : fixture === "depot"
+          ? depotYard()
+          : fixture === "bench"
+            ? blockedBench()
+            : fixture === "input"
+              ? sideFeed()
+              : gates
+                ? F.create({ tier: gateTier, seed: 3 })
+                : staged(fixture === "orders" ? "study" : fixture);
   if (name === "room") {
     for (const p of yard.land.plots) if (p.ring === 1) yard.plots.push(p.plot);
   }
@@ -468,6 +489,7 @@ async function prepare(base: string, fixture: Scene["stage"] = "mid"): Promise<{
   const town = world.towns.find((t) => t.name === "Saltby");
   const home = await placeHome(base, rideToSaltby && town ? { ...world, towns: [town] } : world, yard);
   if (name === "buyer") await stage(base, "sittings", [{ later: 6 * 60_000 }]);
+  if (scene === project || scene === platform) await stage(base, "town", [{ coins: 200_000_000 }]);
   if (fixture === "input" || name === "send-to") await stage(base, "town", [{ coins: 10_000 }]);
   if (gates) {
     if (name === "tenth-gate") return { at: (await beforeTenth(base, world)).id };
@@ -544,6 +566,8 @@ const press = (label: string): Step[] => [
 ];
 /** On main the Depot is as far as this player can go. The new build has the
  * door. Found once, then let the same room adapt as the screen changes size. */
+const hasOrbit =
+  (scene === project || scene === platform) && (await Bun.file(join(tree, "apps/works/src/ui/orbit.ts")).exists());
 const hasKites = name === "kites" && (await Bun.file(join(tree, "apps/works/src/country/flight.ts")).exists());
 const hasJobs = name === "keeper" && (await Bun.file(join(tree, "apps/works/src/country/keeper.ts")).exists());
 const hasHall = name === "headquarters" && (await Bun.file(join(tree, "apps/works/src/hq/headquarters.ts")).exists());
@@ -646,6 +670,7 @@ function steps(view: Scene, at: number, focus = ""): Step[] {
       `[...document.querySelectorAll("${view.visible}")].some(e=>e.getBoundingClientRect().width>0)`,
       "Card did not open",
     ),
+    ...(view === platform && hasOrbit ? [until('works.where("house").length === 1', "Deck did not open")] : []),
     ["eval", "document.fonts.ready.then(()=>true)"],
     ...(hasRefund ? [until(button("Thanks"), "No outpost refund on arrival")] : []),
     ["wait", entry === "factory" ? 1600 : standalone ? 300 : 1500],

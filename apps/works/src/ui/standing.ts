@@ -13,6 +13,8 @@ import {
   GOALS,
   isNode,
   locked,
+  nextStage,
+  PROJECTS,
   ready,
   STUDYING,
   studyRefusal,
@@ -78,7 +80,29 @@ export function lockOf(g: Goal): string | null {
  * What comes next with nothing in hand: projects to take, and how many; else the goal the tiers open
  * wait on (the tier's commission first), with what opens it; else nothing, every project being done.
  */
+type OrbitStep = { readonly is: "orbit"; readonly name: string; readonly line: string };
+
+export function nextBuild(): OrbitStep | null {
+  const w = S.world;
+  if (!w.projects) return null;
+  for (const p of PROJECTS) {
+    if (w.open.tier < p.tier) continue;
+    const s = nextStage(w, p);
+    if (!s) continue;
+    const counts = w.projects.stages[s.key];
+    let have = 0;
+    let total = 0;
+    for (const f of s.flights) {
+      have += counts?.[f.rocket] ?? 0;
+      total += f.count;
+    }
+    return { is: "orbit", name: p.name, line: `${s.name} · ${have} of ${total} flights` };
+  }
+  return null;
+}
+
 export type Next =
+  | OrbitStep
   | { readonly is: "take"; readonly count: number }
   | { readonly is: "locked"; readonly goal: Goal; readonly lock: string }
   | { readonly is: "done" };
@@ -90,7 +114,7 @@ export function nextUp(): Next {
   const open = nodesOpen().filter((g) => w.open.done[g] !== 1);
   const goal = open.find((g) => GOALS[g]?.kind === "commission") ?? open[0];
   const lock = goal === undefined ? null : lockOf(goal);
-  return goal === undefined || lock === null ? { is: "done" } : { is: "locked", goal, lock };
+  return goal === undefined || lock === null ? (nextBuild() ?? { is: "done" }) : { is: "locked", goal, lock };
 }
 
 /**
@@ -98,6 +122,7 @@ export function nextUp(): Next {
  * line under it. With every project done and endless research unlocked (tier 10), the line points to it.
  */
 export function nextWords(n: Next): { readonly label: string; readonly title: string; readonly line: string } {
+  if (n.is === "orbit") return { label: "Space project", title: n.name, line: n.line };
   if (n.is === "take") return { label: `Tier ${S.world.open.tier}`, title: "Take a project", line: `${n.count} ready` };
   if (n.is === "locked") return { label: `Next: ${nodeKind(n.goal)}`, title: GOALS[n.goal]?.title ?? "", line: n.lock };
   const line = S.world.open.tracks ? "Endless research goes on. Find it in Research." : "More tiers are coming.";
