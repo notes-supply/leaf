@@ -70,7 +70,9 @@ export function streamers(
     const length = short ? 16 + (windward % 3) : 20 + (windward % 7);
     for (let i = 0; i < length; i++) {
       const wind = Math.sin(i / 5 + phase + side) * i * 0.26;
-      const at = x + Math.round((7 + 0.28 * i) * side + wind);
+      // On the print the tails spread from the spine, inside every cut of cloth.
+      const spread = short ? Math.min(7, i * 0.7) : 7;
+      const at = x + Math.round((spread + 0.28 * i) * side + wind);
       R(g, at - 1, y + i, 4, 1, i % 8 < 2 ? GOLD[0] : cloth[0]);
       R(g, at, y + i, 2, 1, i % 8 < 2 ? CREAM : side < 0 ? cloth[3] : accent);
     }
