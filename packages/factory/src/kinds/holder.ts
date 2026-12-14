@@ -37,14 +37,23 @@ export function readyOut(k: Kit, y: Yard, i: number, to: number): boolean {
  */
 export function stockOnto(k: Kit, y: Yard, i: number, r: number, o: KeptPiece, room: number): void {
   const h = y.holders;
-  const has = k.counts();
-  for (const [n, c] of o.held ?? []) if (k.isItem(n) && (k.whole(c, 1e6) ?? 0) > 0) has[n] = c;
-  for (const n of k.ALL_ITEMS) {
-    const amount = has[n] ?? 0;
-    if (amount === 0) continue;
-    for (let c = Math.min(amount, k.mostHeld(y, i, n)); c > 0 && (h.count[r] ?? 0) < room; c--) k.put(h, r, n);
-  }
   h.idle[r] = 0;
+  if (!o.held?.length) return;
+  const put = (n: number, amount: number): void => {
+    for (let c = Math.min(amount, k.mostHeld(y, i, n)); c > 0 && (h.count[r] ?? 0) < room; c--) k.put(h, r, n);
+  };
+  // Saves list stock once per item in item order. Only an unordered or repeated row needs sorting.
+  let previous = -1;
+  for (const [n] of o.held) {
+    if (n <= previous) {
+      const has = k.counts();
+      for (const [item, c] of o.held) if (k.isItem(item) && (k.whole(c, 1e6) ?? 0) > 0) has[item] = c;
+      for (const item of k.ALL_ITEMS) if (has[item]) put(item, has[item] ?? 0);
+      return;
+    }
+    previous = n;
+  }
+  for (const [n, c] of o.held) if (k.isItem(n) && (k.whole(c, 1e6) ?? 0) > 0) put(n, c);
 }
 
 /** The work toward what a kept holder makes, put back below what that takes (`below`). */
