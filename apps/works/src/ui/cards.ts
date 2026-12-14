@@ -473,7 +473,7 @@ function itemCard(art: Art, p: ItemPrint, links: readonly Row[], hands: Hands): 
   const tag = p.depotPay === null ? "The depot and cart stops won't take this." : (STEPS[info?.step ?? 0] ?? "");
   return {
     ...itemFace(art, k),
-    tag: p.purpose?.what ?? tag,
+    ...(p.purpose && RECIPE[k] ? { glance: p.purpose.what } : { tag: p.purpose?.what ?? tag }),
     ...(p.purpose ? { mentions: p.purpose.mentions } : {}),
     brief: p.purpose?.what || recipeSays(k) || p.load || tag,
     ...(p.depotPay === null

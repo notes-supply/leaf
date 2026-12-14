@@ -149,7 +149,7 @@ import type { ClearingPrint, GroundPrint, PlotPrint } from "./land.ts";
 import { launchPrint } from "./launch.ts";
 import { flowOf, numbersOf, saysNumbers } from "./numbers.ts";
 import { clockRef, machineRef, nodeRef, orderRef, rocketUnlock, sharesRef } from "./refs.ts";
-import { depositUse, gatheringAt, goalRows, itemRows, millingAt, openedBy, tierRows } from "./relations.ts";
+import { gatheringAt, goalRows, itemPurpose, itemRows, millingAt, openedBy, tierRows } from "./relations.ts";
 import type { FarOutPrint, MouthInPrint, WaysPrint } from "./splitter.ts";
 import {
   given,
@@ -214,7 +214,7 @@ function itemPrint(k: Item): ItemPrint {
     item: k,
     depotPay: ITEM_INFO[k]?.unsold ? null : arrivalOf(k, w.open.tier) / MILLI,
     lock: RECIPE[k] ? locked(w.open, { make: k }) : null,
-    purpose: depositUse(w.land, w.open, k),
+    purpose: itemPurpose(w.land, w.open, k),
     load: loadUse(k, w.open.tier),
     found,
     asked,

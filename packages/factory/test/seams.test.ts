@@ -181,18 +181,68 @@ describe("the unpacker", () => {
     },
   );
 
-  test.each(SIZES)(
-    "fed loads of %i, it hands out 4 a tick onto a grade IX line: 2,400 a minute, but 30s every 8 ticks",
-    (size) => {
-      const y = line(size, 4, [5, 2], 9);
-      const before = y.depot[TAR] ?? 0;
-      for (let t = 0; t < 1200; t++) F.step(y);
-      const first = (y.depot[TAR] ?? 0) - before;
-      for (let t = 0; t < 600; t++) F.step(y);
-      const minute = (y.depot[TAR] ?? 0) - before - first;
-      expect(minute).toBe(size === 30 ? 2250 : 2400);
+  test.each(SIZES)("fed loads of %i, it hands out 2,400 a minute onto a grade IX line", (size) => {
+    const y = line(size, 4, [5, 2], 9);
+    const before = y.depot[TAR] ?? 0;
+    for (let t = 0; t < 1200; t++) F.step(y);
+    const first = (y.depot[TAR] ?? 0) - before;
+    for (let t = 0; t < 600; t++) F.step(y);
+    const minute = (y.depot[TAR] ?? 0) - before - first;
+    expect(minute).toBe(2400);
+  });
+
+  test.each(["running", "blocked", "no power", "out of reach"])(
+    "the last 2 of a load and the first 2 of the next, %s",
+    (state) => {
+      const y = yardOn(recorded([], 26));
+      const x = state === "out of reach" ? 2 : 20;
+      build(y, { kind: "unpacker", x, y: 10 });
+      for (let dx = 2; dx <= (state === "blocked" ? 3 : 4); dx++) {
+        build(y, { kind: "belt", x: x + dx, y: 10, grade: 9 });
+      }
+      if (state === "no power") {
+        y.open = { ...y.open, depot: 0 };
+        F.changed(y);
+      }
+      const u = F.at(y, x, 10);
+      const r = F.holderOf(y, u);
+      const h = y.holders;
+      h.out[r] = TAR;
+      h.more[r] = 1;
+      F.put(h, r, F.seamLoad(TAR, 30) ?? F.NONE);
+      F.step(y);
+      expect(tarIn(y)).toBe(32);
+      const canOpen = state === "running" || state === "blocked";
+      expect(h.count[r]).toBe(canOpen ? 0 : 1);
+      expect(ready(y, r)).toBe(state === "running" ? 28 : state === "blocked" ? 30 : 0);
+      const read = F.decode(F.encode(y), landsOf(y));
+      if (!read) throw new Error("the unpacker did not read back");
+      expect(tarIn(read)).toBe(32);
+      if (state === "running") {
+        for (let t = 0; t < 10; t++) {
+          F.step(read);
+          expect(tarIn(read)).toBe(32);
+        }
+        expect(read.depot[TAR]).toBe(32);
+      }
     },
   );
+
+  test("the last tar and the first scrap leave together and reach the depot once", () => {
+    const y = yardOn(recorded([], 26));
+    build(y, { kind: "unpacker", x: 20, y: 10 });
+    for (let x = 22; x < 25; x++) build(y, { kind: "belt", x, y: 10, grade: 9 });
+    const scrap = F.item("salvage");
+    const r = F.holderOf(y, F.at(y, 20, 10));
+    F.put(y.holders, r, F.seamLoad(TAR, 30) ?? F.NONE);
+    for (let t = 0; t < 7; t++) F.step(y);
+    expect(ready(y, r)).toBe(2);
+    F.put(y.holders, r, F.seamLoad(scrap, 20) ?? F.NONE);
+    F.step(y);
+    expect([y.holders.out[r], ready(y, r)]).toEqual([scrap, 18]);
+    for (let t = 0; t < 10; t++) F.step(y);
+    expect([y.depot[TAR], y.depot[scrap]]).toEqual([30, 20]);
+  });
 
   test("onto a machine, not a line, one a tick", () => {
     const y = yardOn(land(17, 40));

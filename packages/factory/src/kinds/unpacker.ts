@@ -31,7 +31,7 @@ const LEFT_MOST = 39;
 const full = (k: Kit, y: Yard, i: number): boolean => (y.holders.count[k.holderOf(y, i)] ?? 0) >= LOADS_WAITING;
 
 /** It opens a load once the last is empty: the first it holds in the tables' order. Says whether it did. */
-function work(k: Kit, y: Yard, i: number, r: number, _speed: number, wire: Wire): boolean {
+function openLoad(k: Kit, y: Yard, i: number, r: number, wire: Wire): boolean {
   const h = y.holders;
   if (h.out[r] !== k.NONE || (h.count[r] ?? 0) === 0) return false;
   for (let n = 0; n < k.ITEM_COUNT; n++) {
@@ -47,11 +47,16 @@ function work(k: Kit, y: Yard, i: number, r: number, _speed: number, wire: Wire)
 }
 
 /** It hands out what it has open from its front: as many as the line there takes, up to `UNPACKS_MOST`, or one to anything else. */
-function hands(k: Kit, y: Yard, i: number, wire: Wire): void {
+function hands(k: Kit, y: Yard, i: number, wire: Wire, powered: boolean): void {
   const r = k.holderOf(y, i);
   if (y.holders.out[r] === k.NONE) return;
   const most = k.carries(y.kind[k.portTo(y, i, 0)] ?? k.NONE) ? UNPACKS_MOST : 1;
-  for (let sent = 0; sent < most && y.holders.out[r] !== k.NONE; sent++) if (!k.sendPort(y, i, r, 0, wire)) return;
+  for (let sent = 0; sent < most; sent++) {
+    // Use the rest of this tick on the next load. An open load can still
+    // drain without power, but opening another takes a working tick.
+    if (y.holders.out[r] === k.NONE && (!powered || !k.litBig(y, y.lit, i) || !openLoad(k, y, i, r, wire))) return;
+    if (!k.sendPort(y, i, r, 0, wire)) return;
+  }
 }
 
 function condition(k: Kit, y: Yard, i: number, lit: boolean): number {
@@ -116,7 +121,7 @@ export const unpacker = kind({
     give: keep,
     hands,
     ready: readyPorts,
-    work,
+    work: (k, y, i, r, _speed, wire) => openLoad(k, y, i, r, wire),
     condition,
     words,
     flow,

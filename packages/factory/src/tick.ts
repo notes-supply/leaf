@@ -108,7 +108,7 @@ function run(y: Yard, wire: Wire, waiting: Uint8Array): void {
     working(y, wire);
     if (wire.paced.clocked.length > 0) clocked(y, wire);
   }
-  handOn(y, wire, waiting);
+  handOn(y, wire, waiting, works);
   if (beats(y)) beat(y, wire);
   // A queued clearing with all it wants is handed over, and the next lined up begun (`clearing.ts`).
   if (y.clearing !== null && (y.clearing.queued === true || y.clearQueue.length > 0)) queueOn(y);
@@ -333,7 +333,7 @@ function drainAt(y: Yard, wire: Wire, node: number, i: number, del: Delivery): v
 
 /** Step every carrier after the tiles it hands to. Drain the inputs to a fast
  * merge as soon as it has stepped, and try the blocked exits again at the end. */
-function handOn(y: Yard, wire: Wire, waiting: Uint8Array): void {
+function handOn(y: Yard, wire: Wire, waiting: Uint8Array, powered: boolean): void {
   wire.phase = (wire.phase + 1) & 255;
   if (wire.phase === 0) {
     wire.nodeStepped.fill(0);
@@ -368,7 +368,7 @@ function handOn(y: Yard, wire: Wire, waiting: Uint8Array): void {
       if (r >= 0 && out[r] !== NONE) sendOut(y, i, r, wire);
     } else if (action === JUNCTION) stepJunction(y, i, wire, del);
     else if ((nodeOf[i] ?? -1) >= 0) stepTunnel(y, i, wire, waiting, del);
-    else HANDS[y.kind[i] ?? NONE]?.(KIT, y, i, wire);
+    else HANDS[y.kind[i] ?? NONE]?.(KIT, y, i, wire, powered);
     if (merging) {
       const node = nodeOf[i] ?? -1;
       if (node >= 0 && ((waysIn[node] ?? 0) & MERGING) !== 0) drainAt(y, wire, node, i, del);
