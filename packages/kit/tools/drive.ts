@@ -90,6 +90,7 @@ const {
   browser,
   home,
   profile: profileDir,
+  startupDeadline,
 } = testBrowser({
   engine: "chromium",
   port: fixedPort,
@@ -115,10 +116,6 @@ process.on("exit", () => {
   browser.kill();
 });
 
-// A hosted Chrome took 56 s to listen. The journey runner already bounds
-// startup until the first row. Keep a separate clock only for standalone shots.
-const supervised = visiting && Boolean(process.env.LEAF_JOURNEY_ROW);
-const started = performance.now();
 async function target(): Promise<{ address: string; port: number }> {
   try {
     // Let Chrome bind its own port and announce it in this launch's private
@@ -135,7 +132,7 @@ async function target(): Promise<{ address: string; port: number }> {
       return { address: info.webSocketDebuggerUrl, port };
     throw new Error("no socket address");
   } catch (e) {
-    if (browser.exitCode !== null || (!supervised && performance.now() - started >= 30_000)) {
+    if (browser.exitCode !== null || performance.now() >= startupDeadline) {
       browser.kill();
       console.error((await said).slice(-2000));
       throw e;
