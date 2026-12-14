@@ -11,6 +11,7 @@ import {
   ARM_DISTANCES,
   at,
   carries,
+  CRATE,
   isItem,
   LEAPFROG,
   LOADING,
@@ -429,7 +430,7 @@ export function openCard(x: number, y: number, held = false): boolean {
     keepText(LEARNT, "1");
     // Let the books use the space over the tools before the first sheet is placed.
     toolHooks.changed();
-    if (sheetScreen()) {
+    if (lastVia() === "touch" && sheetScreen()) {
       // Only on the first tap on this device. The hint sets the floor, then the
       // new floor decides whether the books take one column or two.
       rungHooks.changed();
@@ -609,9 +610,10 @@ function frameArm(card: HTMLElement, pan: Pan, scale: Scale): (() => void) | und
 
 /**
  * Keeps the yard in step with the cards: the tile whose card is pinned is marked on the yard, with a
- * tap. Leave a single tile where the finger pressed it. Lifting it to give a short sheet more room
- * would put a new button under the finger. For a piece with two ends, make room for both above the
- * sheet, or for the other end first if the run is too long.
+ * tap. A finger's card is a sheet the kit keeps off its tile (along the bottom, or the top); where
+ * that leaves it too short to show whole (`cut`), the yard moves the tile up under the top bar, and the card
+ * is placed again beside it, whole along the bottom. For a piece with two ends, make room for both
+ * above the sheet, or for the other end first if the run is too long.
  */
 export function followCards(pan: Pan, scale: Scale): void {
   let was = -1;
@@ -630,28 +632,48 @@ export function followCards(pan: Pan, scale: Scale): void {
     sfx.tap();
     own.frame(() => {
       if (S.picked !== now) return;
+      // A crate's sheet keeps the lid in its first row and scrolls the rest.
+      // Moving it to the foot would put its contents under the opening tap.
+      if (S.world.kind[now] === CRATE) return;
       if (S.world.kind[now] === LEAPFROG) {
         const card = document.querySelector<HTMLElement>(".k-info.pinned");
         if (card) returnView = frameArm(card, pan, scale);
         return;
       }
-      if (partnerOf(S.world, now) < 0) return;
       const sheet = document.querySelector(".k-info.sheet");
       if (!sheet) return;
+      const ref = partnerOf(S.world, S.picked) < 0 ? undefined : tileRef(S.picked);
+      const short = cut(sheet);
+      if (!short && !ref) return;
       const w = S.world.land.w;
-      const box = (): Spot => tileBox(now % w, Math.floor(now / w), tileRef(now));
+      const box = (): Spot => tileBox(S.picked % w, Math.floor(S.picked / w), ref);
       const here = box();
       const other = here.keep?.partner;
-      if (!other) return;
       const style = getComputedStyle(document.body);
       const top = (Number.parseFloat(style.getPropertyValue("--sheet-top")) || 0) + 16;
-      const floor = window.innerHeight - (Number.parseFloat(style.getPropertyValue("--sheet-floor")) || 0);
-      const first = Math.min(here.y, other.y);
-      const last = Math.max(here.y + here.h, other.y + other.h);
-      const r = sheet.getBoundingClientRect();
-      if (!cut(sheet) && first >= top && last <= floor && (last <= r.top || first >= r.bottom)) return;
-      const y = last - first + sheetMinimum(r.height, window.innerHeight) + GAP <= floor - top ? first : other.y;
+      let y = here.y;
+      if (other) {
+        const floor = window.innerHeight - (Number.parseFloat(style.getPropertyValue("--sheet-floor")) || 0);
+        const first = Math.min(here.y, other.y);
+        const last = Math.max(here.y + here.h, other.y + other.h);
+        const r = sheet.getBoundingClientRect();
+        if (!short && first >= top && last <= floor && (last <= r.top || first >= r.bottom)) return;
+        y = last - first + sheetMinimum(r.height, window.innerHeight) + GAP <= floor - top ? first : other.y;
+      }
+      const cam = S.cam;
+      const before = cam.y;
       pan(0, top - y);
+      // When the order returns it would cover the piece we just lifted.
+      // Put it back unless the player has moved, zoomed or changed yards.
+      if (!other && before !== cam.y && style.getPropertyValue("--sheet-top") === style.getPropertyValue("--toph")) {
+        const { x, y: lifted } = cam;
+        const { z, dpr, w, h } = S.view;
+        returnView = () => {
+          if (cam !== S.cam || cam.x !== x || cam.y !== lifted) return;
+          if (z === S.view.z && dpr === S.view.dpr && w === S.view.w && h === S.view.h)
+            pan(0, ((lifted - before) * z) / dpr);
+        };
+      }
       moveCard(canvasCard, box());
     });
   });
