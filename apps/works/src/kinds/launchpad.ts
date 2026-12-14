@@ -204,7 +204,6 @@ export const launchpad: KindPage = {
     blocks: said,
     stats: launches,
     actions: (_art, p, hands) => [
-      { label: "Sky Islands", look: "blue sm", on: () => hands.panel("sky") },
       ...(p.launch?.project ? [{ label: p.launch.project, look: "blue sm", on: () => hands.panel("orbit") }] : []),
       ...rocketButtons(p, hands),
     ],

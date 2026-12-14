@@ -4,6 +4,7 @@ import { mkdirSync } from "node:fs";
 import { join, resolve } from "node:path";
 
 import * as F from "@sequoia-leaf/factory";
+import { crowdName } from "@sequoia-leaf/factory/test/crowd.ts";
 import { forget, learn, needsFirst } from "@sequoia-leaf/factory/test/goals.ts";
 import { near, tileNear } from "@sequoia-leaf/factory/test/near.ts";
 import { must, staged } from "@sequoia-leaf/factory/test/yards.ts";
@@ -106,6 +107,11 @@ const scenes: Record<string, Scene> = {
   berth: project,
   deck: platform,
   landing,
+  "top-yards": {
+    page: "tour",
+    open: () => 'works.close(); works.open("board");',
+    visible: ".board-row .member",
+  },
   room: {
     page: "tour",
     open: () => `
@@ -493,6 +499,16 @@ async function prepare(base: string, fixture: Scene["stage"] = "mid"): Promise<{
     yard.line = yard.line.filter((g) => g !== F.goal("planchest"));
     yard.told = yard.done.length;
     F.reopen(yard);
+  }
+  if (name === "top-yards") {
+    // Include a former pin so the same board shows both old rows on the earlier release.
+    const leader = F.create({ tier: 9, seed: 2 });
+    leader.sold = 1_123_456_789 * F.MILLI;
+    leader.sky = { flights: "ogh", show: 1 };
+    leader.launches.ever[F.ANY_ROCKET] = leader.launches.spent[F.ANY_ROCKET] = 18;
+    await stage(base, "works", [{ others: [312_050, 431_000, 73_254, 21_045, 7_303] }]);
+    await stage(base, "works", [{ text: F.encode(leader) }], crowdName(0));
+    yard.sold = 150_000 * F.MILLI;
   }
   if (name === "buyer") {
     const hall = F.goal("hall");
@@ -965,7 +981,8 @@ async function take(browser: string, url: string, plan: Step[]): Promise<void> {
 
 async function shoot(browser: string, view: Scene, url?: string): Promise<void> {
   if (url) return take(browser, entry === "factory" ? url + "?designs" : url, steps(view, 0));
-  const { base, stop } = await serve(tree, site, path, [], view.stage === "free" || view.stage === "holding");
+  const flags = name === "top-yards" ? ["--crowd", "1"] : [];
+  const { base, stop } = await serve(tree, site, path, flags, view.stage === "free" || view.stage === "holding");
   try {
     const { at, focus } = await prepare(base, view.stage);
     await take(browser, `${base}/sign-in?return_to=${encodeURIComponent(base + path)}`, steps(view, at, focus));

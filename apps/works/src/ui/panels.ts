@@ -55,7 +55,6 @@ import {
   wantsIn,
   wantsOrder,
 } from "./goal.ts";
-import { islands, telescopeButton } from "./islands.ts";
 import { feed, inYard, noticeBook } from "./notes.ts";
 import { inOrbit, orbit } from "./orbit.ts";
 import { $, button, iconButton, shows, wantWords, yardIcon } from "./parts.ts";
@@ -64,7 +63,7 @@ import { given, gives as rewards, needsOf, type Next, nextUp, nextWords, researc
 import { beginButton, tierHooks, tierScreen } from "./tier.ts";
 import { sheet, sheetIcon, sheetTitle } from "./views.ts";
 
-export type PanelId = "notices" | "orders" | "board" | "tier" | "research" | "depot" | "power" | "orbit" | "sky";
+export type PanelId = "notices" | "orders" | "board" | "tier" | "research" | "depot" | "power" | "orbit";
 
 /** What the panels ask of the rest of the screen. */
 export const panelHooks: {
@@ -78,7 +77,6 @@ const TITLES: Record<PanelId, () => string> = {
   notices: () => "Notices",
   orders: () => "Orders",
   board: () => "Top yards",
-  sky: () => "Sky Islands",
   tier: () => tierName(S.world.open.tier),
   orbit: () => "In orbit",
   research: () => "Research",
@@ -531,16 +529,7 @@ type Book = (art: Art, body: HTMLElement, life: Scope) => () => void;
 const BUILD: Record<PanelId, Book> = {
   notices: (_art, body) => noticeBook(body, closePanel),
   orders,
-  board: (art, body) => {
-    body.append(telescopeButton(() => openPanel("sky")));
-    return board(art, body, (tour) =>
-      present("sky", (_art, page, life) => {
-        tour(page, life);
-        return () => {};
-      }),
-    );
-  },
-  sky: (_art, body, life) => islands(body, life),
+  board,
   orbit: (_art, body, life) => orbit(body, life),
   tier: (_art, body) => tierScreen(body),
   research: (_art, body, life) => researchScreen(body, life),
@@ -551,7 +540,6 @@ const HEAD: Record<PanelId, () => Node> = {
   notices: () => icon("mail"),
   orders: () => yardIcon("orders"),
   board: () => yardIcon("board"),
-  sky: () => icon("star"),
   orbit: () => yardIcon("projects"),
   tier: () => yardIcon("projects"),
   research: () => yardIcon("research"),
@@ -559,7 +547,7 @@ const HEAD: Record<PanelId, () => Node> = {
   power: () => yardIcon("bolt"),
 };
 /** The panels that are a full sheet on a phone: each is a screen of its own, with rows to tap. */
-const FULL: ReadonlySet<PanelId> = new Set<PanelId>(["tier", "research", "notices", "orbit", "sky"]);
+const FULL: ReadonlySet<PanelId> = new Set<PanelId>(["tier", "research", "notices", "orbit"]);
 
 /** The panel open: how it is brought up to date, and what it holds while it is open (a Swap waiting for its second press), closed as it shuts or another opens. */
 let open: { readonly refresh: () => void; readonly life: Scope } | null = null;
@@ -579,10 +567,6 @@ export function initPanels(art: Art): void {
 }
 
 export function openPanel(id: PanelId): void {
-  present(id, BUILD[id]);
-}
-
-function present(id: PanelId, build: Book): void {
   // A panel is there only once it has something to say.
   if (id === "orbit" && !inOrbit()) return;
   if (S.panel === id || !theArt || (id === "tier" && !tierOpen()) || (id === "research" && !researchOpen())) return;
@@ -612,7 +596,7 @@ function present(id: PanelId, build: Book): void {
   p.append(body);
   open?.life.close();
   const life = scope();
-  open = { refresh: build(theArt, body, life), life };
+  open = { refresh: BUILD[id](theArt, body, life), life };
   open.refresh();
   p.hidden = false;
   // The focus goes into the panel, so the next Tab is in it and not along the toolbar; the control it

@@ -26,6 +26,18 @@ export function nextFlight(from: number) {
   return { island, lot, from, price: lot.coins * Math.min(island, LAST_SKY_PRICE), launches: lot.launches };
 }
 
+/** Each saved letter paid the price of its position, regardless of which cargo was chosen. */
+export function skyRefund(flights: number): { coins: number; launches: number } {
+  let coins = 0;
+  let launches = 0;
+  for (let n = 0; n < flights; n++) {
+    const flight = nextFlight(n);
+    coins += flight.price;
+    launches += flight.launches;
+  }
+  return { coins, launches };
+}
+
 /** What has landed on an island so far. The scene only needs this island's three letters. */
 export function onIsland(s: Sky, island: number): SkyChoice[] {
   const start = (island - 1) * FLIGHTS;
