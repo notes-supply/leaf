@@ -1,4 +1,4 @@
-// leaf-dry: play_state works_lands merges coin_entries works_land_refunds works_flat_land_refunds works_room_refunds? -> read unreadable bought open paid previous baseline owing total most discount settled
+// leaf-dry: play_state works_lands merges coin_entries works_land_refunds works_flat_land_refunds works_room_refunds? -> read unreadable bought open paid previous baseline owing total most discount settled changed cheaper wrong
 // Reprice only home plots, never the land of an outpost. Count money due after both earlier refunds.
 import { Database } from "bun:sqlite";
 
@@ -59,6 +59,9 @@ const settled = new Set(
     : [],
 );
 const tally = {
+  changed: 0,
+  cheaper: 0,
+  wrong: 0,
   settled: 0,
   read: 0,
   unreadable: 0,
@@ -83,6 +86,19 @@ for (const { player, state } of db
     continue;
   }
   tally.read++;
+  // Check every quote in the hour comparison. Only the price column of the home land may fall.
+  const left = 4_500_000 - F.homeSaving(y);
+  const before = tally.cheaper;
+  for (const place of [y, ...y.outposts]) {
+    for (const p of place.land.plots) {
+      const was = F.fullPlotPrice(place, p.plot);
+      const now = F.plotPrice(place, p.plot);
+      const cut = place === y && p.step >= 3 ? Math.min(left, Math.floor(was * 0.9)) : 0;
+      if (now < was) tally.cheaper++;
+      if (now !== was - cut) tally.wrong++;
+    }
+  }
+  if (tally.cheaper > before) tally.changed++;
 
   if (!paid.has(player)) continue;
   const spent = paid.get(player) ?? 0;
@@ -106,4 +122,4 @@ for (const { player, state } of db
 }
 tally.open = paid.size;
 console.log(JSON.stringify(tally));
-if (tally.unreadable || tally.open) process.exitCode = 1;
+if (tally.unreadable || tally.open || tally.wrong) process.exitCode = 1;
