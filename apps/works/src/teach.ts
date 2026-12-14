@@ -51,6 +51,7 @@ import {
   type Yard,
 } from "@sequoia-leaf/factory";
 
+import { BANNERS, startingOrder } from "./first-line.ts";
 import { WORKS_KEYS, type WorksAction } from "./keymap.ts";
 
 export interface Nudge {
@@ -76,6 +77,7 @@ export interface Nudge {
 export interface Looking {
   readonly picked: number;
   readonly hand: Kind | null;
+  readonly bench?: Nudge | null;
 }
 
 const has = (w: Yard, kind: Kind): number => w.kind.indexOf(kind);
@@ -151,7 +153,9 @@ function trouble(w: Yard, told: (id: string) => boolean, kept: Kept | null): Nud
   if (!told("short") && power(w).pace < 1)
     return {
       id: "short",
-      text: "Your yard is using more power than it makes, so every machine slows down. Check the power bar up top for the current speed.",
+      text: startingOrder(w)
+        ? "Low power slows the line. A Bench can still make poles from frames and gears."
+        : "Your yard is using more power than it makes, so every machine slows down. Check the power bar up top for the current speed.",
       x: cx,
       y: cy - 1,
       tool: null,
@@ -301,6 +305,13 @@ export function nudge(
       };
   }
 
+  if (w.hand === BANNERS && at.bench) {
+    const b = at.bench;
+    const kind = w.kind[b.y * w.land.w + b.x];
+    if (kind === (b.tool === BENCH ? NONE : BENCH)) return b;
+    if (kind === BENCH && at.hand === BENCH) return null;
+  }
+
   // The grades, the first time a kind that has two is in hand: said beside the buttons that choose one.
   if (!told("grades") && at.hand !== null && isGraded(at.hand) && highest(w.open, at.hand) > 1)
     return {
@@ -338,7 +349,9 @@ export function nudge(
       part: "ways",
     };
 
-  if (w.open.board && !told("board"))
+  // The order in the corner has the next step. Save the two book tours for the first delivery.
+  const starting = startingOrder(w);
+  if (!starting && w.open.board && !told("board"))
     return {
       id: "board",
       text: "Side orders are open. Fill one with items, then press Hand over in Orders for extra Coins.",
@@ -352,7 +365,7 @@ export function nudge(
   // tier that has none, its commission and the research it waits on. A tier with neither yet (only
   // research, studied in the Research panel) has no nudge.
   const inTier = GOALS.filter((g) => (g.kind === "project" || g.kind === "commission") && g.tier === w.open.tier);
-  if (w.open.tier >= 1 && inTier.length > 0 && !told("tier"))
+  if (!starting && w.open.tier >= 1 && inTier.length > 0 && !told("tier"))
     return {
       id: "tier",
       text: inTier.some((g) => g.kind === "project")

@@ -229,24 +229,66 @@
         /* It hangs under the top bar's signs, on ropes half as long. */
         --hang: calc(var(--k-hang) / 2);
       }
-      #track > .go {
-        flex: 1;
-        min-width: 0;
+      #track .go {
         padding: 0;
         border: 0;
         background: none;
         text-align: left;
       }
-      #track:has(> .go:hover) {
+      #track .go:hover {
         filter: brightness(1.15);
       }
-      #track:has(> .go:active) {
+      #track .go:active {
         translate: 0 var(--u);
       }
       #track .full {
+        flex: 1;
+        min-width: 0;
+      }
+      #track .full:not([hidden]),
+      #track .go {
         display: flex;
         flex-direction: column;
         gap: var(--k-label-gap);
+      }
+      /* Free the width of the fold for linked names. The bar sits under the count. */
+      #track:has(.gl:not(.tight)) > .fold {
+        position: absolute;
+        top: var(--k-label-gap);
+        right: var(--k-label-gap);
+      }
+      #track:has(.gl:not(.tight)) .go {
+        padding-right: calc(var(--u) * 19);
+      }
+      #track .gl:not(.tight) .gl-what {
+        grid-template-columns: calc(var(--u) * 12) auto;
+        column-gap: 0;
+        font: var(--f-ui);
+      }
+      #track .gl:not(.tight) .gl-pic {
+        width: auto;
+      }
+      #track .gl:not(.tight) .gl-end {
+        flex: none;
+        flex-direction: column-reverse;
+        font: var(--f-ui);
+        gap: 0;
+      }
+      #track .gl:not(.tight) .k-bar {
+        width: 100%;
+        height: calc(var(--u) * 4);
+        border-width: var(--u);
+      }
+      #track .gl:not(.tight) .gl-row {
+        gap: var(--k-label-gap);
+      }
+      #track .first-plan {
+        color: var(--k-dim);
+      }
+      #track .first-plan b {
+        display: block;
+        color: var(--k-gold-lt);
+        font: var(--f-ui);
       }
       /*
        * Folded, it is the square button in its place alone (`hud.ts`), in the top bar's row after the
@@ -361,7 +403,8 @@
       :is(body.abroad, body.far) :is(#hand, #code, #dock) {
         translate: 0 calc(var(--u) * 12);
       }
-      body.abroad #track .full > :nth-child(n + 3) {
+      body.abroad #track .go > :nth-child(n + 3),
+      body.abroad #track .full > :not(.go) {
         display: none;
       }
       /*

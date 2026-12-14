@@ -223,6 +223,7 @@ const yardFields = () => ({
   clearing: new Map<Plot, { at: number; x: number; y: number; reach: number }>(),
   felling: new Map<number, number>(),
   nudge: null,
+  benchHint: null,
   pointed: null,
 });
 
@@ -312,6 +313,8 @@ export const S: {
   panel: string | null;
   /** The nudge being said (`teach.ts`): over its tile, or beside the part of the interface it is about. */
   nudge: Nudge | null;
+  /** A place the member asked to see for the guild order. */
+  benchHint: Nudge | null;
   /** A refusal said over the tile it is about (a save as a design the rules refuse for one piece), until `until` on the screen's clock. */
   pointed: { readonly text: string; readonly x: number; readonly y: number; readonly until: number } | null;
   /** The place of the blueprint in hand whose code was just copied, for a moment while it is held (`ui/code.ts`), or -1. */

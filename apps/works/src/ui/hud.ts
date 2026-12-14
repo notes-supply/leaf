@@ -31,9 +31,11 @@ import { faceFor, facesCame } from "@sequoia-leaf/kit/skin.ts";
 import { sfx } from "@sequoia-leaf/kit/sound.ts";
 import { tip } from "@sequoia-leaf/kit/tip.ts";
 
+import { TILE } from "../art/belts.ts";
 import { bareButton } from "../bare.ts";
 import { livePositionOf } from "../figure/others.ts";
 import { callTrap, out } from "../figure/out.ts";
+import { BANNERS, type BenchPlan, benchStep, firstLine, showLine } from "../first-line.ts";
 import { WORKS_KEYS, type WorksAction } from "../keymap.ts";
 import { activeYard } from "../outposts/active.ts";
 import { S } from "../state.ts";
@@ -41,7 +43,7 @@ import { collect, keepScreen, pendingEdit } from "../yard.ts";
 import { standingIn } from "../yours.ts";
 import { abroadBar, trapWords } from "./abroad.ts";
 import { foldedCard } from "./folds.ts";
-import { goalPicture, nodeKind, pictureOf, wantsShort } from "./goal.ts";
+import { goalPicture, nodeKind, pictureOf, wants, wantsIn, wantsShort } from "./goal.ts";
 import { feed, noticeTip, unreadNotices } from "./notes.ts";
 import { destination, inOrbit, projectLabel, travel } from "./orbit.ts";
 import { closePanel, openPanel, type PanelId, togglePanel } from "./panels.ts";
@@ -134,12 +136,16 @@ const readyCount = (w: Yard): number =>
 export const trackPrint = () => {
   const w = S.world;
   const take: Goal | -1 = takeable().find((g) => GOALS[g]?.kind === "commission") ?? -1;
+  const named = w.hand === BANNERS || GOALS[w.hand]?.kind === "lesson";
   return {
     hand: w.hand,
     next: w.hand === -1 ? nextUp() : null,
     ready: readyCount(w),
     take,
-    wants: w.hand === -1 ? [] : givenTo(w.hand),
+    named,
+    step: benchStep(w, S.benchHint),
+    line: named ? firstLine(w) : null,
+    wants: w.hand === -1 || named ? [] : givenTo(w.hand),
     after: GOALS[w.queue[0] ?? -1]?.title ?? null,
   };
 };
@@ -204,8 +210,49 @@ function fullTrack(p: TrackPrint, said: ReturnType<typeof nextWords> | null, tit
  * again, only what is inside it changes, so whoever is on one of its buttons stays there.
  */
 function tracker(): () => void {
-  const full = el("div", "full");
-  const go = el("button", "go", { type: "button", onclick: openTracked }, full);
+  const go = el("button", "go", { type: "button", onclick: openTracked });
+  const full = el("div", "full", {}, go);
+  let rows: ReturnType<typeof wants> = null;
+  const tipLine = el("div", "k-read");
+  const plan = el("div", "first-plan k-read");
+  const show = button("wood sm", [], () => {
+    const next = firstLine(S.world)?.plan;
+    if (!next) return;
+    if (showing !== null) {
+      hidePlan(next.label);
+      return;
+    }
+    const spot = showLine(S.world, next);
+    S.benchHint = spot && { ...spot, id: "guild", lasting: true };
+    showing = next.out;
+    writePlan(next, benchStep(S.world, spot));
+    tipLine.hidden = true;
+    plan.hidden = false;
+    show.setAttribute("aria-expanded", "true");
+    show.textContent = "Hide plan";
+    if (spot) viewHooks.look(spot.x * TILE + TILE / 2, spot.y * TILE + TILE / 2);
+  });
+  let showing: number | null = null;
+  function writePlan(next: BenchPlan, step: TrackPrint["step"]): void {
+    if (step === "feed") plan.textContent = `Belt ${next.parts} into this Bench.`;
+    else if (step === "connect")
+      plan.textContent = S.benchHint?.tool
+        ? "Turn this Bench to face the depot."
+        : "Belt the output of this Bench to the depot.";
+    else
+      plan.replaceChildren(
+        step === "place" ? next.split : `Feed ${next.parts} to a Bench. Belt its output to the depot.`,
+        el("b", "", { text: next.powerLine }),
+      );
+  }
+  function hidePlan(label: string): void {
+    showing = null;
+    S.benchHint = null;
+    tipLine.hidden = false;
+    plan.hidden = true;
+    show.setAttribute("aria-expanded", "false");
+    show.textContent = label;
+  }
   let title = "";
   let folded = foldedPrint(trackPrint());
   // On a short screen (a phone on its side) there is no room under the top bar for the card open:
@@ -213,12 +260,13 @@ function tracker(): () => void {
   const sideways = window.matchMedia("(max-height: 500px)");
   const fold = foldedCard(
     () => title,
-    go,
+    full,
     $("study"),
     () => !sideways.matches,
   );
   scope().on(sideways, "change", fold.again);
-  $("track").append(go, fold.button, fold.tile);
+  scope().on(fold.button, "click", () => hidePlan(firstLine(S.world)?.plan?.label ?? ""));
+  $("track").append(full, fold.button, fold.tile);
   // Pointing (or a finger kept on it) shows the card of the node in hand, or of the goal waited on.
   link(go, orderRef("story"), { acts: true });
   tip(
@@ -226,10 +274,25 @@ function tracker(): () => void {
     () => folded.title,
     () => folded.todo,
   );
-  return shows(trackPrint, (p) => {
+  const draw = shows(trackPrint, (p) => {
     const said = p.next ? nextWords(p.next) : null;
     title = said?.title ?? GOALS[p.hand]?.title ?? "";
-    full.replaceChildren(...fullTrack(p, said, title).filter((n) => n !== null));
+    go.replaceChildren(...fullTrack(p, said, title).filter((n) => n !== null));
+    // Item links are siblings of the Orders button. A delivery only changes the counts.
+    const want = GOALS[p.hand]?.want;
+    rows = p.named && want ? wants(wantsIn(want), () => S.world.got[p.hand] ?? null) : null;
+    full.replaceChildren(go);
+    if (rows) full.append(rows.node);
+    const next = p.line?.plan;
+    if (p.step === "blocked" || showing !== next?.out) hidePlan(next?.label ?? "");
+    if (p.line) {
+      tipLine.textContent = p.line.tip;
+      if (next) {
+        writePlan(next, p.step);
+        full.append(show, plan);
+      }
+      full.append(tipLine);
+    }
     // Folded: the goal's own picture, inside the button as the books' icons are (the Orders book's where it
     // has none), and what there is to do on its corner.
     folded = foldedPrint(p);
@@ -238,6 +301,10 @@ function tracker(): () => void {
     fold.tile.setAttribute("aria-label", folded.todo === "" ? folded.title : `${folded.title}, ${folded.todo}`);
     fold.named();
   });
+  return () => {
+    draw();
+    rows?.update();
+  };
 }
 
 /** What comes next, under its title: a goal waited on with its lock, or else in words. */

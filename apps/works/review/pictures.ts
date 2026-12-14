@@ -7,7 +7,7 @@ import * as F from "@sequoia-leaf/factory";
 import { crowdName } from "@sequoia-leaf/factory/test/crowd.ts";
 import { forget, learn, needsFirst } from "@sequoia-leaf/factory/test/goals.ts";
 import { near, tileNear } from "@sequoia-leaf/factory/test/near.ts";
-import { must, staged } from "@sequoia-leaf/factory/test/yards.ts";
+import { fillHand, must, staged } from "@sequoia-leaf/factory/test/yards.ts";
 import { readWorld } from "@sequoia-leaf/world";
 
 import { freeGates } from "../src/outposts/gates.ts";
@@ -22,7 +22,18 @@ interface Scene {
   readonly page: Page;
   readonly piece?: "boiler" | "sorter" | "launchpad" | "leapfrog";
   readonly stage?:
-    "first" | "bench" | "small" | "depot" | "mid" | "input" | "hall" | "orders" | "study" | "free" | "holding";
+    | "first"
+    | "bench"
+    | "small"
+    | "short"
+    | "depot"
+    | "mid"
+    | "input"
+    | "hall"
+    | "orders"
+    | "study"
+    | "free"
+    | "holding";
   readonly open: (phone: boolean, site: number) => string;
   readonly visible: string;
 }
@@ -126,6 +137,7 @@ const scenes: Record<string, Scene> = {
   notices: { page: "works", stage: "free", open: () => "", visible: canvas },
   fika: { page: "works", stage: "free", open: () => "", visible: "#cat" },
   "outpost-fika": { page: "works", stage: "free", open: () => "", visible: "#cat" },
+  "first-pole": { page: "works", stage: "short", open: () => "", visible: "#track .go" },
   "first-home": { page: "works", stage: "first", open: () => "", visible: ".c-dock button" },
   "bench-lesson": {
     page: "tour",
@@ -434,6 +446,10 @@ async function prepare(base: string, fixture: Scene["stage"] = "mid"): Promise<{
               : gates
                 ? F.create({ tier: gateTier, seed: 3 })
                 : staged(fixture === "orders" ? "study" : fixture);
+  if (name === "first-pole") {
+    fillHand(yard);
+    yard.told = yard.done.length;
+  }
   if (name === "room") {
     for (const p of yard.land.plots) if (p.ring === 1) yard.plots.push(p.plot);
   }
