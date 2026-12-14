@@ -10,8 +10,6 @@
 import {
   at,
   carries,
-  DX,
-  DY,
   HOP_REACHES,
   isItem,
   LEAPFROG,
@@ -342,22 +340,10 @@ export function tileBox(x: number, y: number, ref?: string): Spot {
   const box = onPage(i < 0 ? { x, y, w: 1, h: 1 } : pieceBox(w, i));
   if (!ref) return box;
   if (w.kind[i] === LEAPFROG) {
-    // Keep both ends in sight at every distance, even on a phone.
-    // The card stays put when the reach changes under the pointer.
-    const d = w.dir[i] ?? 0;
-    const dx = DX[d] ?? 0;
-    const dy = DY[d] ?? 0;
-    const behind = Math.max(...HOP_REACHES);
-    const ahead = behind + 1;
-    return {
-      ...onPage({
-        x: x + Math.min(-dx * behind, dx * ahead),
-        y: y + Math.min(-dy * behind, dy * ahead),
-        w: 1 + Math.abs(dx) * (behind + ahead),
-        h: 1 + Math.abs(dy) * (behind + ahead),
-      }),
-      keep: hud,
-    };
+    // A turn must leave Rotate under the pointer. Frame the whole sweep
+    // of the longer end, including when a member changes both distances.
+    const r = Math.max(...HOP_REACHES) + 1;
+    return { ...onPage({ x: x - r, y: y - r, w: 2 * r + 1, h: 2 * r + 1 }), keep: hud };
   }
   const other = i < 0 ? -1 : partnerOf(w, i);
   const keep = other < 0 ? hud : { ...hud, partner: onPage(pieceBox(w, other)) };
@@ -528,16 +514,20 @@ function frameArm(card: HTMLElement, pan: Pan, scale: Scale): (() => void) | und
   const ratio = Math.min(1, room / first.w, (below - top) / first.h);
   if (ratio < 1) scale(before.z * ratio);
   const run = askedBox();
-  // Use the nearest side with room for a card. Leave a sheet the whole row.
-  const offset = !sheet && run.x + run.w / 2 > window.innerWidth / 2 ? frame.width + GAP : 0;
-  const x = Math.max(left + offset, Math.min(run.x, left + offset + room - run.w));
-  const y = sheet ? top : Math.max(top, Math.min(run.y, below - run.h));
+  // Keep the base where it was pressed if there is room. At a zoom step
+  // the top left of the yard stays fixed, so anchor the base again.
+  const cx = first.x + first.w / 2;
+  const cy = first.y + first.h / 2;
+  const edge = left + (!sheet && cx > window.innerWidth / 2 ? frame.width + GAP : 0);
+  const x = Math.max(edge, Math.min(cx - run.w / 2, edge + room - run.w));
+  const y = sheet ? top : Math.max(top, Math.min(cy - run.h / 2, below - run.h));
   pan(x - run.x, y - run.y);
   moveCard(canvasCard, askedBox());
-  const view = S.view;
+  const { w, h, z, dpr } = S.view;
   const lifted = { ...cam };
   return () => {
-    if (cam !== S.cam || cam.x !== lifted.x || cam.y !== lifted.y || S.view !== view) return;
+    if (cam !== S.cam || cam.x !== lifted.x || cam.y !== lifted.y) return;
+    if (z !== S.view.z || dpr !== S.view.dpr || w !== S.view.w || h !== S.view.h) return;
     scale(before.z);
     const k = S.view.z / S.view.dpr;
     pan((cam.x - before.x) * k, (cam.y - before.y) * k);

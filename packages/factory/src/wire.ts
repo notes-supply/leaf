@@ -18,7 +18,7 @@ import { REACTOR_INFO } from "./content/reactor.ts";
 import { heatGiven, heatOf } from "./heat.ts";
 import { alight } from "./kinds/burner.ts";
 import { keep } from "./kinds/holder.ts";
-import { armSetting, hopPickup, SOURCE_SHIFT } from "./kinds/hop.ts";
+import { armSetting, DROP, hopPickup, SOURCE_SHIFT } from "./kinds/hop.ts";
 import type { Kit } from "./kinds/kit.ts";
 import { anything, empty, lay } from "./kinds/line.ts";
 import { RULES, TAKES_TURNS } from "./kinds/list.ts";
@@ -282,12 +282,9 @@ export function onTurn(
  * (`Wire.taken`, which `takes` reads too), whether it takes that thing (`wants`), and whether it has
  * room for it this tick (its kind's `room`).
  */
-export function accepts(y: Yard, to: number, n: number, side: number, wire: Wire): boolean {
-  if (to < 0 || (((wire.taken[to] ?? 0) >> side) & 1) === 0) return false;
-  return hasRoom(y, to, n, side, wire);
-}
-
-function hasRoom(y: Yard, to: number, n: number, side: number, wire: Wire): boolean {
+export function accepts(y: Yard, to: number, n: number, side: number, wire: Wire, drop = false): boolean {
+  // For a drop the Arm already checked the physical side at rewire.
+  if (!drop && (to < 0 || (((wire.taken[to] ?? 0) >> side) & 1) === 0)) return false;
   const k = y.kind[to] ?? NONE;
   if (PLAIN[k] === 1) return carrierRoom(y, to, wire);
   // A piece of more than one tile takes on the tile handed to, by its ports (`Wire.taken`), and as itself.
@@ -508,22 +505,16 @@ export function pluck(y: Yard, i: number, n: number, wire: Wire): boolean {
   const d = y.dir[i] ?? 0;
   const r = holderOf(y, i);
   if (y.holders.also[r] !== NONE || y.holders.out[r] !== NONE) return false;
+  if (!((wire.arms[r] ?? 0) & DROP)) return false;
   const to = nextOf(y, i);
   const side = (d + 2) & 3;
   // Work runs before the transport phase. Its transient headroom still
   // belongs to the last tick, so judge a carrier by the tile itself.
   if (carries(y.kind[to] ?? NONE)) {
-    if (!takesDrop(y, to, side, wire) || y.item[to] !== NONE || !wants(y, to, n)) return false;
-  } else if (!takesDrop(y, to, side, wire) || !hasRoom(y, to, n, side, wire)) return false;
+    if (y.item[to] !== NONE || !wants(y, to, n)) return false;
+  } else if (!accepts(y, to, n, side, wire, true)) return false;
   y.holders.also[r] = n;
   return true;
-}
-
-/** An Arm drops on the tile, independently of another Arm picking up
- * from the same direction at the edge of the preceding tile. */
-function takesDrop(y: Yard, to: number, side: number, wire: Wire): boolean {
-  const bits = (wire.taken[to] ?? 0) >> side;
-  return !!(bits & 1 || (bits & 16 && sidesTaken(y, to) & (1 << side)));
 }
 
 /** A distant landing opening cannot wake this Arm. Never cache a refusal here. */
@@ -531,7 +522,7 @@ export function landHop(y: Yard, i: number, r: number, wire: Wire): void {
   const to = nextOf(y, i);
   const side = ((y.dir[i] ?? 0) + 2) & 3;
   const n = y.holders.out[r] ?? NONE;
-  if (!takesDrop(y, to, side, wire) || !hasRoom(y, to, n, side, wire)) return;
+  if (!((wire.arms[r] ?? 0) & DROP) || !accepts(y, to, n, side, wire, true)) return;
   handTo(y, to, n, side, 0, 0, true, wire, 0);
   left(y.holders, r);
   // Only the pickup feeds this Arm. It can be a distant segment head or far mouth.
@@ -685,7 +676,12 @@ export function rewire(y: Yard): Wire {
     const from = pickupOf(y, i);
     const passing = lit[i] === 1 && kind[from] === BELT && y.dir[from] !== d;
     if (arms === NO_ARMS) arms = new Int32Array(y.holders.size);
-    arms[holderOf(y, i)] = armSetting(y, i, from, passing);
+    // A landing takes a drop even if a different Arm diverts the adjacent
+    // outlet on that side. Read the physical inlet before any redirection.
+    const dest = nextOf(y, i);
+    const side = (d + 2) & 3;
+    const drop = dest >= 0 && (sidesTaken(y, dest) & (1 << side)) !== 0;
+    arms[holderOf(y, i)] = armSetting(y, i, from, passing, drop);
     if (passing) {
       taps ??= new Uint8Array(n);
       taps[from] = (taps[from] ?? 0) | (1 << (d + (pickup === 1 ? 0 : 4)));
@@ -698,7 +694,6 @@ export function rewire(y: Yard): Wire {
     // Route that one outlet to the Arm. The crossing must neither join its
     // belt segment nor pull its goods into a fast merge. Other sides stay open.
     const to = toward(y.land, from, d);
-    const side = (d + 2) & 3;
     taken[to] = ((taken[to] ?? 0) & ~(1 << side)) | (16 << side);
   }
   const transport = compileTransport(y, taken, DELIVERY, taps);

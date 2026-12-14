@@ -37,14 +37,17 @@ export function pickupTo(y: Yard, i: number, r: number, extra: number, none: num
 }
 
 /** Rewiring resolves the tile and the cycle once, including for a short Arm.
- * The low six bits hold up to 48 half-ticks. A passing belt can also be
- * picked from at rest. Aimed outlets keep their own rules for handing on. */
-export const PASSING = 64;
-export const ARM_WORK = 63;
-export const SOURCE_SHIFT = 7;
+ * Work is a multiple of eight, up to 48 half-ticks. The lower bits tell
+ * whether the pickup is a passing belt and the landing takes this side. */
+export const PASSING = 1;
+export const DROP = 2;
+export const ARM_WORK = 56;
+export const SOURCE_SHIFT = 6;
 
-export function armSetting(y: Yard, i: number, from: number, passing: boolean): number {
-  return (from << SOURCE_SHIFT) | (passing ? PASSING : 0) | hopWork(hopReach(y, i), flightPickup(y, i));
+export function armSetting(y: Yard, i: number, from: number, passing: boolean, drop: boolean): number {
+  return (
+    (from << SOURCE_SHIFT) | (passing ? PASSING : 0) | (drop ? DROP : 0) | hopWork(hopReach(y, i), flightPickup(y, i))
+  );
 }
 
 /** A change of landing, including Undo, keeps the cargo and the distance earned.

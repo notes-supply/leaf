@@ -256,6 +256,17 @@ async function armSettings(j: Journey): Promise<void> {
   await j.press("Gear", armSlot("Gear"));
   await j.until("gears only", gear);
   await j.picture("arm-choice");
+  const rotate = centre(button("Rotate", ".k-info.pinned button"));
+  const atTurn = await j.point(rotate);
+  for (const dir of ["north", "east", "south", "west"]) {
+    await j.input("tap", atTurn.x, atTurn.y);
+    await j.until(
+      "pick up to the " + dir,
+      `document.querySelector('.k-info.pinned .arm-pickup')?.getAttribute("aria-label")?.endsWith("${dir}")`,
+    );
+    const next = await j.point(rotate);
+    if (next.x !== atTurn.x || next.y !== atTurn.y) j.fail("Rotate moved between Arm turns");
+  }
   await j.press("Any item");
   await j.until("no item set", `!${gear} && ${chosenReach(3)}`);
   await j.input("key", "z");
