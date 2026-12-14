@@ -10,8 +10,8 @@ export interface Branch {
 }
 
 /**
- * Show a project when it stands between two studies or opens one, and the commission
- * when research opens it. Earlier tiers stop at their point of entry. The player can
+ * Show a project when it stands between two studies or opens one. Include the
+ * lessons and commissions that open tiers. Earlier tiers stop at their point of entry. The player can
  * follow the rest of that branch in its own tier.
  */
 function familyOf(tier: number, studies: readonly Goal[]): Map<Goal, Goal[]> {
@@ -130,11 +130,12 @@ export function branches(tier: number, studies: readonly Goal[]): Branch[] {
 
 /** The path to a selection, through all of its forks. */
 export function routeTo(tree: readonly Branch[], goal: Goal): ReadonlySet<Goal> {
+  const parents = new Map(tree.map((step) => [step.goal, step.parents]));
   const route = new Set<Goal>();
   const add = (g: Goal): void => {
     if (route.has(g)) return;
     route.add(g);
-    for (const p of tree.find((b) => b.goal === g)?.parents ?? []) add(p);
+    for (const p of parents.get(g) ?? []) add(p);
   };
   add(goal);
   return route;
@@ -154,6 +155,13 @@ export function roadTo(tier: number, studies: readonly Goal[]): Stage[] {
   let gate: Goal | undefined;
   for (let t = 0; t <= tier; t++) {
     const family = direct(familyOf(t, studies));
+    const already =
+      gate === undefined
+        ? new Set<Goal>()
+        : routeTo(
+            road.flatMap((s) => s.steps),
+            gate,
+          );
     const here = [...family.keys()].filter((g) => GOALS[g]?.tier === t);
     const last = here.findLast((g) => GOALS[g]?.kind === "commission" || GOALS[g]?.kind === "lesson");
     const local = (g: Goal) => (family.get(g) ?? []).filter((p) => GOALS[p]?.tier === t);
@@ -177,7 +185,7 @@ export function roadTo(tier: number, studies: readonly Goal[]): Stage[] {
       const centre = middle.length ? above + (middle.length - 1) / 2 : (sides.length - 1) / 2;
       const through = last !== undefined && !local(last).length && column < width - 1;
       for (const [i, goal] of order.entries()) {
-        const parents = family.get(goal) ?? [];
+        const parents = (family.get(goal) ?? []).filter((p) => !already.has(p));
         if (!local(goal).length && gate !== undefined) parents.push(gate);
         const row = through ? i - above + (i >= above ? 1 : 0) : i - centre;
         steps.push({ goal, column, row, parents });

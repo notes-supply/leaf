@@ -82,6 +82,22 @@ interface Link {
   to: Goal;
 }
 
+interface Position {
+  x: number;
+  y: number;
+}
+
+/** When a connection skips columns, run beside the nearest intervening
+ * picture. Otherwise a long line would pass straight through another study. */
+function join(a: Position, b: Position, positions: Map<Goal, Position>): string {
+  const between = [...positions.values()].filter((p) => p.x > a.x && p.x < b.x);
+  if (!between.length) return `H${(a.x + b.x) / 2}`;
+  const lanes = [a.y, b.y, ...between.flatMap((p) => [p.y - 1, p.y + 1])];
+  const distance = (y: number) => Math.abs(a.y - y) + Math.abs(y - b.y);
+  const y = lanes.sort((u, v) => distance(u) - distance(v)).find((v) => between.every((p) => Math.abs(v - p.y) >= 1));
+  return `H${a.x + 0.5} V${y} H${b.x - 0.5}`;
+}
+
 export function studyRoad(host: HTMLElement, choose: (g: Goal) => void, go: (tier: number) => void) {
   const headings = new Map<number, HTMLButtonElement>();
   const points = new Map<Goal, Element>();
@@ -124,7 +140,7 @@ export function studyRoad(host: HTMLElement, choose: (g: Goal) => void, go: (tie
     const graph = el("div", "road-graph", {}, page);
     graph.style.setProperty("--road-across", `${78 / width}cqw`);
     graph.style.setProperty("--road-down", `${78 / (2 * half)}cqh`);
-    const locations = new Map<Goal, { x: number; y: number }>();
+    const locations = new Map<Goal, Position>();
     let left = 0;
     for (const stage of stages) {
       const button = heading(stage, go);
@@ -157,14 +173,10 @@ export function studyRoad(host: HTMLElement, choose: (g: Goal) => void, go: (tie
       for (const from of step.parents) {
         const a = locations.get(from);
         if (!a) continue;
-        // Longer lines use the clear lane above or below the studies. Keep
-        // distant prerequisites folded away until a selection needs them.
+        // Keep distant prerequisites folded away until a selection needs them.
         const across = tierOf(step.goal) !== tierOf(from);
         const gate = GOALS[from]?.kind === "commission" || GOALS[from]?.kind === "lesson";
-        const far = b.x - a.x > 1.8 && !(gate && !step.row);
-        const rail = a.y + b.y < 2 * half ? 0.2 : 2 * half - 0.2;
-        const elbow = far ? `H${a.x + 0.5} V${rail} H${b.x - 0.5}` : `H${(a.x + b.x) / 2}`;
-        const path = ink(page, `M${a.x} ${a.y} ${elbow} V${b.y} H${b.x}`);
+        const path = ink(page, `M${a.x} ${a.y} ${join(a, b, locations)} V${b.y} H${b.x}`);
         if (across && !gate) path.classList.add("distant");
         links.push({ path, from, to: step.goal });
       }

@@ -703,6 +703,7 @@ async function ride(j: Journey): Promise<void> {
   await switchYard(j, "Build at home");
 }
 
+const roadTier = (t: number) => `document.querySelector('[data-road-tier="${t}"]')`;
 const selectedStudy = (id: string) => `document.querySelector('.study-step[data-step="${id}"][aria-pressed=true]')`;
 
 /** A path from a piece to its study, to a recipe and back, without changing the line by accident. */
@@ -759,12 +760,11 @@ async function research(j: Journey): Promise<void> {
   );
   await j.press("Centre on selection");
   await j.until("the lattice in view", centre(selectedStudy("lattices")));
-  const band = (t: number) => `document.querySelector('[data-road-tier="${t}"]')`;
   await j.press("Zoom out");
-  await j.until("the road from the first lesson to the signal", `${centre(band(0))} && ${centre(band(7))}`);
-  if (await j.read(`${band(8)} !== null || document.querySelector("[data-road-step=launchpad]") !== null`))
+  await j.until("the road from the first lesson to the signal", `${centre(roadTier(0))} && ${centre(roadTier(7))}`);
+  if (await j.read(`${roadTier(8)} !== null || document.querySelector("[data-road-step=launchpad]") !== null`))
     throw Error("The overview named a tier still to come");
-  await j.press("The lesson", band(0));
+  await j.press("The lesson", roadTier(0));
   await j.until("the last lesson selected", 'document.querySelector(".study-detail[data-research=gears]")');
   await j.press("Zoom in");
   await j.until(
@@ -773,7 +773,7 @@ async function research(j: Journey): Promise<void> {
   );
   await j.press("Zoom out");
   await j.press("Find my place");
-  await j.until("the current tier", `${band(7)}.getAttribute("aria-pressed") === "true"`);
+  await j.until("the current tier", `${roadTier(7)}.getAttribute("aria-pressed") === "true"`);
   await j.press("Zoom in");
   await j.press("The lattice", 'document.querySelector("[data-step=lattices]")');
   const lattice = F.item("lattice");

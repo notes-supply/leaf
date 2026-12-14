@@ -37,7 +37,7 @@ body:has(> #panel[data-panel="research"]:not([hidden])):has(> .k-info.pinned)::a
   flex: 1;
   min-width: 0;
   align-items: stretch;
-  grid-template-columns: calc(var(--u) * 68) calc(var(--u) * 92) minmax(0, 1fr) auto auto;
+  grid-template-columns: calc(var(--u) * 76) calc(var(--u) * 92) minmax(0, 1fr) auto auto;
   gap: var(--k-inline-gap);
 }
 .study-tools .k-select {
@@ -345,7 +345,7 @@ body:has(> #panel[data-panel="research"]:not([hidden])):has(> .k-info.pinned)::a
     gap: var(--k-row-gap);
   }
   .study-tools {
-    grid-template-columns: 2fr 1fr auto auto;
+    grid-template-columns: 2.4fr 1fr auto auto;
   }
   .study-tools .k-select-box:nth-child(2) {
     grid-column: 2 / -1;
@@ -472,6 +472,8 @@ body:has(> #panel[data-panel="research"]:not([hidden])):has(> .k-info.pinned)::a
 .road-place {
   flex-direction: column;
   text-wrap: balance;
+}
+.road-place > :first-child {
   text-decoration: underline dotted var(--k-violet);
   text-underline-offset: var(--u);
 }
@@ -541,6 +543,7 @@ body:has(> #panel[data-panel="research"]:not([hidden])):has(> .k-info.pinned)::a
   box-sizing: border-box;
   position: absolute;
   display: grid;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
   place-items: center;
   transform: translate(-50%, -50%);
   z-index: 2;
@@ -551,8 +554,8 @@ body:has(> #panel[data-panel="research"]:not([hidden])):has(> .k-info.pinned)::a
   color: var(--k-cream);
 }
 .road-step > * {
-  max-width: 100%;
-  max-height: 100%;
+  max-width: calc(var(--diameter) - 2 * var(--u));
+  max-height: calc(var(--diameter) - 2 * var(--u));
   min-width: 0;
   min-height: 0;
   object-fit: contain;
@@ -644,9 +647,6 @@ body:has(> #panel[data-panel="research"]:not([hidden])):has(> .k-info.pinned)::a
 }
 .folded .road-number span {
   display: none;
-}
-.folded .road-count {
-  margin-top: 0;
 }
 .folded .road-tier:not(.here) .road-count {
   margin-top: 0;
