@@ -681,7 +681,7 @@ body:has(> #panel[data-panel="research"]:not([hidden])):has(> .k-info.pinned)::a
     display: none;
   }
 }
-@container (height > 48px) and (width < 100px) {
+@container (height > 96px) and (width < 100px) {
   .vertical .road-number {
     flex-direction: column;
     font: var(--f-ui);
