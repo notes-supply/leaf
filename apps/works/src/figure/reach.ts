@@ -133,6 +133,7 @@ function built(y: Yard, act: Extract<Act, { do: "build" }>): number[] {
  * them, is done anywhere on the land.
  */
 export function footprint(y: Yard, act: Act): number[] {
+  if (act.do === "dispatch") return [at(y, act.x, act.y)];
   if (act.do === "build") return built(y, act);
   if (act.do === "lay") return act.legs.flatMap((l) => setsDown(y, legPiece(l)));
   if (act.do === "remove") return taken(y, [at(y, act.x, act.y)]);
