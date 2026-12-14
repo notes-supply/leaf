@@ -239,7 +239,7 @@ describe("the charger", () => {
       [7],
     ]);
     expect(F.status(y, F.at(y, 4, 4))?.line).toBe(
-      "Nowhere to send its charged cells with 3 bars: nothing is on the tile it points at.",
+      "Nowhere to send its charged cells with 3 bars. The tile to the east is empty.",
     );
     // A full belt ahead of its way out: it waits.
     const belt = put(y, "belt", [6, 4], 0);

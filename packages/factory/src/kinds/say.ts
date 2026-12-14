@@ -11,6 +11,7 @@ import type { Yard } from "../yard.ts";
 import { crateHolds } from "./cratesize.ts";
 import type { Words } from "./kind.ts";
 import type { Kit } from "./kit.ts";
+import { direction } from "./ports.ts";
 
 /** Goods by how many, in words, the first thing first: "600 lanterns and 900 pipes" (`want`, by thing). */
 export function goodsIn(k: Kit, want: ArrayLike<number>): string {
@@ -241,18 +242,28 @@ function refusedBy(k: Kit, y: Yard, i: number, n: Item, also: boolean): string |
 export function nowhere(k: Kit, y: Yard, i: number, n: Item, also = false, closed = k.closedOf(y, i)): string {
   const refused = refusedBy(k, y, i, n, also) ?? stoppedBy(k, y, i, n, also);
   if (refused !== null) return refused;
-  if (sendings(k, y, i, n, also).some(({ to }) => fullAndShut(k, y, to)))
-    return "The crate it points at is full and shut.";
-  if (takenAhead(k, y, i, n, also) === "never") return `The piece it points at does not take ${many(k, n)}.`;
-  // Only a splitter has ways to shut, or to take things in by.
-  const shut = y.shut[i] ?? 0;
-  const why =
-    closed === 7
-      ? shut === 7
-        ? "all 3 ways are shut"
-        : "every way is shut or takes things in"
-      : `nothing is on ${closed ? "any way that is open" : "the tile it points at"}`;
-  return `Nowhere to send its ${many(k, n)}: ${why}.`;
+  const goods = many(k, n);
+  if (closed === 7) {
+    const why = y.shut[i] === 7 ? "all 3 ways are shut" : "every way is shut or takes things in";
+    return `Nowhere to send its ${goods}: ${why}.`;
+  }
+  // Read the actual outlet, including a sorter's side, a turned tunnel mouth or a machine port.
+  const outs = sendings(k, y, i, n, also).filter(({ to }) => to >= 0);
+  const target = outs.find(({ to }) => fullAndShut(k, y, to)) ?? outs.find(({ to }) => y.kind[to] !== k.NONE);
+  const side = ({ from, to }: { from: number; to: number }): string => direction(y.land.step.indexOf(to - from));
+  if (target) {
+    const { from, to } = target;
+    const name = k.KIND_INFO[y.kind[to] ?? k.NONE]?.name ?? "";
+    const piece = `The ${name} to the ${side(target)}`;
+    if (fullAndShut(k, y, to)) return `${piece} is full and shut.`;
+    if (!k.takes(y, to, from)) return `${piece} takes nothing from this side.`;
+    return `${piece} does not take ${goods}.`;
+  }
+  const empty = outs.map(side);
+  if (empty.length === 0) return `Nowhere to send its ${goods} beyond the edge of the yard.`;
+  if (empty.length === 1) return `Nowhere to send its ${goods}. The tile to the ${empty[0]} is empty.`;
+  const last = empty.pop();
+  return `Nowhere to send its ${goods}. The tiles to the ${empty.join(", ")} and ${last} are empty.`;
 }
 
 /**

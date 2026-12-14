@@ -193,7 +193,7 @@ describe("the scrap smelter, by the real rules", () => {
     expect([said(y, lone).state, said(y, lone).trouble, said(y, lone).line]).toEqual([
       "blocked",
       true,
-      "Nowhere to send its copper: nothing is on the tile it points at.",
+      "Nowhere to send its copper. The tile to the east is empty.",
     ]);
     // Copper, an ingot and copper went in; the fourth, slag, stops it.
     expect([y.depot[COPPER], y.depot[INGOT], said(y, depot).line]).toEqual([
