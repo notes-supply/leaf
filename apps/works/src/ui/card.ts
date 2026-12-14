@@ -66,7 +66,7 @@ import { doNow } from "../yard.ts";
 import { cardOf, type Face, type Hands, rowFace, STATUS } from "./cards.ts";
 import { clockBusy, clockNode, feedClock, keepClock } from "./clocks.ts";
 import { coverVersion, yardCardBoxes } from "./covers.ts";
-import { openPanel } from "./panels.ts";
+import { closePanel, openPanel } from "./panels.ts";
 import { facePrint, printOf, related } from "./prints.ts";
 import { clockRef, DESIGNS_REF, itemRef, plotRef, tileRef } from "./refs.ts";
 import { SMALL } from "./screens.ts";
@@ -143,6 +143,11 @@ function keepStatusRoom(): void {
 export const catHooks: { answer: (id: string) => void } = { answer: () => undefined };
 
 const HANDS: Hands = {
+  buyer: (q) => {
+    close();
+    closePanel();
+    setTool(LOADING, q);
+  },
   act: (a) => !("refused" in doNow(a)),
   turn: (x, y) => void turnAt(x, y),
   turnTo: (x, y, dir) => void turnTo(x, y, dir),
