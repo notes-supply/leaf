@@ -58,7 +58,7 @@ export { packWays, unpackWays } from "./tiles.ts";
 
 /** What a piece keeps when it is copied, moved or kept in a blueprint, besides what it is, where and which way: only what is not as new. */
 export interface Kept {
-  /** What it is set to (`Yard.set`): a machine's or a sorter's thing, a pad's rocket by its thing, a crate's size by its power of two (`kinds/cratesize.ts`). */
+  /** What it is set to (`Yard.set`): a machine's, sorter's or Leapfrog's thing, a pad's rocket by its thing, a crate's size by its power of two (`kinds/cratesize.ts`). */
   readonly recipe?: Item;
   readonly open?: false;
   readonly tint?: number;
@@ -68,7 +68,7 @@ export interface Kept {
    * sorter, 2 where it sends the thing it is set to to its right; with none, it sends it left.
    */
   readonly first?: number;
-  /** For a machine, 1 to take beside its outlets. For a splitter, its ways out turned to take things in, a bit each as `shut` has them: never a shut way, nor the way put first. */
+  /** For a Leapfrog, tiles skipped beyond the first. For a machine, 1 to take beside its outlets. For a splitter, its ways out turned to take things in, a bit each as `shut` has them: never a shut way, nor the way put first. */
   readonly ins?: number;
   /** For a splitter, its shares, packed (`shares.ts`): never on a shut way nor one turned in; with them, no way is put first. */
   readonly shares?: number;

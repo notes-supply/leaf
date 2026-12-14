@@ -17,6 +17,7 @@ import { clearCarrier } from "./build.ts";
 import type { Spec } from "./commands.ts";
 import { done } from "./did.ts";
 import { spot } from "./fields.ts";
+import { HOP_REACHES } from "./kinds/hop.ts";
 import { toward } from "./land.ts";
 import { BELT, LEAPFROG, NONE, SPAN_MOST } from "./tables.ts";
 import { ahead, at, behind, otherMouth } from "./tiles.ts";
@@ -59,10 +60,13 @@ export function beltLine(y: Yard, i: number): number[] {
     for (let way = 0; way < 4; way++) {
       const beside = toward(y.land, t, way);
       join(beside);
-      // A Leapfrog can feed this tile from two steps away. Its landing
-      // takes from the side of the skipped tile, which stays on its own line.
-      const far = toward(y.land, beside, way);
-      if (y.kind[far] === LEAPFROG) join(far);
+      // Look back from the landing for every possible spring. Only a
+      // spring actually feeding this line joins it, never a skipped belt.
+      let far = beside;
+      for (let step = 0; step < HOP_REACHES.length && far >= 0; step++) {
+        far = toward(y.land, far, way);
+        if (y.kind[far] === LEAPFROG) join(far);
+      }
     }
   }
   return line;

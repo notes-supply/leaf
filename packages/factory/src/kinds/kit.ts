@@ -52,6 +52,7 @@ export interface Kit {
   readonly givesTwo: typeof Tables.givesTwo;
   readonly placeAfter: typeof Tables.placeAfter;
   readonly GATHERING: typeof Tables.GATHERING;
+  readonly LEAPFROG: typeof Tables.LEAPFROG;
   readonly GATHER_WORK: typeof Planner.GATHER_WORK;
   readonly TINTED: typeof Tables.TINTED;
   readonly GRADED: typeof Tables.GRADED;
