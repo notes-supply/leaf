@@ -408,9 +408,9 @@ function seeYard(id: number): void {
   // edge of a homestead. Above a phone's sheet keep it at least a tile across.
   const land = s.kind === "outpost" ? yardAt(S.home, id)?.land : undefined;
   if (land) {
-    const [x, y] = land.depot;
+    const [dx, dy] = land.depot;
     while (n < restAt(0).closest && restAt(n).scale < TILE) n++;
-    takeTo(n, () => yardPx({ x: s.x + x + 0.5, y: s.y + y + 0.5 }));
+    takeTo(n, () => yardPx({ x: s.x + dx + 0.5, y: s.y + dy + 0.5 }));
     return;
   }
   takeTo(n, () => yardPx(at));
@@ -953,8 +953,8 @@ export async function openWorldUi(w: World, alone: () => void): Promise<void> {
         const marks = pickLabels();
         const marked = new Set(marks.map((m) => m.text));
         // On the ordinary map your own sites always get a sign. Here they mustn't cover a choice.
-        const background = all.filter((l) => !marked.has(l.text)).map((l) => (l.keep ? { ...l, keep: false } : l));
-        return [...marks, ...background];
+        for (const l of all) if (!marked.has(l.text)) marks.push(l.keep ? { ...l, keep: false } : l);
+        return marks;
       },
     );
   };
