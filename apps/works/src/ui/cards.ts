@@ -559,7 +559,7 @@ function inputs(p: StandingPrint): Block[] {
   if (p.frontInputs === null) return [];
   const outs = outsAs(p.machine.kind, p.straight);
   const except = outs.length === 1 && outs[0] ? `the ${outs[0].name}` : "the outlets";
-  return [{ title: "Inputs", body: `All but ${p.frontInputs ? except : direction(p.straight)}`, line: true }];
+  return [{ title: "Inputs", body: `All but ${p.frontInputs ? except : direction(p.straight)}` }];
 }
 
 /** A standing piece's own power in place of its kind's: at a clock other than 100%, what it draws and what a burner gives at it. */

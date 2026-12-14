@@ -565,6 +565,7 @@ function steps(view: Scene, at: number, focus = ""): Step[] {
   const reframe =
     standalone ||
     view === landing ||
+    view.piece === "launchpad" ||
     view.stage === "small" ||
     (view.stage === "depot" && !hasHall) ||
     view.stage === "bench" ||
@@ -572,7 +573,7 @@ function steps(view: Scene, at: number, focus = ""): Step[] {
     view.stage === "holding" ||
     (view.stage === "orders" && !rideToSaltby);
   return widths.flatMap(([w, h, r], i) => [
-    ["size", w, h, r],
+    view.piece === "launchpad" && w < 660 ? ["phone", w, h] : ["size", w, h, r],
     until(`innerWidth === ${w} && innerHeight === ${h} && devicePixelRatio === ${r}`, "Wrong viewport"),
     until(
       `${ready} && [...document.querySelectorAll("${canvas}")].some(c=>c.width && c.style.visibility!=="hidden")`,
@@ -665,7 +666,7 @@ function steps(view: Scene, at: number, focus = ""): Step[] {
           ["wait", 260],
         ]
       : []),
-    ...(view.piece && i === 0
+    ...(view.piece && (i === 0 || reframe)
       ? [
           [
             "tapAt",

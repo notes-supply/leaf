@@ -337,7 +337,9 @@ async function startBrowser(): Promise<{
       prefs: {
         "layout.css.devPixelsPerPx": `${dpr}.0`,
         ...(software && { "webgl.force-enabled": true }),
-        ...(process.env.LEAF_JOURNEY && { "dom.w3c_touch_events.enabled": 1 }),
+        ...((process.env.LEAF_JOURNEY || steps.some(([step]) => step === "phone")) && {
+          "dom.w3c_touch_events.enabled": 1,
+        }),
       },
       args: ["about:blank"],
       // The display by its socket's whole path: a client takes one as it is.
@@ -387,6 +389,7 @@ for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"] as const)
 type MouseStep = "tapAt" | "hoverAt" | "downAt" | "moveAt" | "upAt";
 type CostStep =
   | ["size", number, number, number]
+  | ["phone", number, number]
   | ["eval" | "shot" | MouseStep | "click" | "key", string]
   | ["wait", number]
   | ["keyDown" | "keyUp", "d", "KeyD"];
@@ -394,6 +397,7 @@ type CostStep =
 function isCostStep(step: unknown): step is CostStep {
   if (!Array.isArray(step)) return false;
   const [kind, arg, code] = step;
+  if (kind === "phone") return step.length === 3 && step.slice(1).every((n) => Number.isInteger(n) && n > 0);
   if (kind === "size") return step.length === 4 && step.slice(1).every((n) => Number.isInteger(n) && n > 0);
   if (kind === "keyDown" || kind === "keyUp") return step.length === 3 && arg === "d" && code === "KeyD";
   if (step.length !== 2) return false;
@@ -546,8 +550,9 @@ async function cost(): Promise<void> {
   const resize = (width: number, height: number, devicePixelRatio: number) =>
     bidi.send("browsingContext.setViewport", { context, viewport: { width, height }, devicePixelRatio });
   const first = steps[0];
-  const [width, height, ratio] = first?.[0] === "size" ? [first[1], first[2], first[3]] : [w, h, dpr];
-  if (first?.[0] === "size") await resize(width, height, ratio);
+  const sized = first?.[0] === "size" || first?.[0] === "phone";
+  const [width, height, ratio] = sized ? [first[1], first[2], first[3] ?? 2] : [w, h, dpr];
+  if (sized) await resize(width, height, ratio);
   await bidi.send("browsingContext.navigate", { context, url: base, wait: "complete" });
   if (
     !(await until(
@@ -558,8 +563,10 @@ async function cost(): Promise<void> {
     throw new Error(`Expected a focused ${width}x${height}@${ratio} tab`);
   if (bidi.errors.length) throw new Error(bidi.errors.join("\n"));
   for (const [kind, arg, y, scale] of steps) {
-    if (kind === "size") await resize(arg, y, scale);
-    else if (kind === "key") {
+    if (kind === "size" || kind === "phone") {
+      phone = kind === "phone";
+      await resize(arg, y, scale ?? 2);
+    } else if (kind === "key") {
       const value = KEYS[arg] ?? arg;
       await bidi.send("input.performActions", {
         context,
