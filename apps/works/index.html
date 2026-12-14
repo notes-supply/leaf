@@ -1042,7 +1042,7 @@
       .cart-times {
         display: flex;
         justify-content: space-between;
-        align-items: baseline;
+        align-items: center;
         gap: var(--k-label-gap);
         white-space: nowrap;
       }
@@ -1051,6 +1051,9 @@
         padding-block: var(--k-row-gap);
         .k-info-acts > .cart-buy {
           padding-inline: 0;
+          .k-asks > span {
+            gap: var(--k-label-gap);
+          }
         }
       }
       /* Remove already shows a full refund. Keep that row of the sheet for what the piece holds. */

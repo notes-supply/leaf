@@ -174,11 +174,6 @@ function stopOf(w: Yard, i: number): Stop | null {
 }
 
 /** Keep an exact quantity while the card is up. A growing till never adds carts to a quote. */
-let buying: { route: number; carts: number; count: number; bought?: number } | null = null;
-export function forgetCartOrder(): void {
-  buying = null;
-}
-
 export function chooseCarts(route: number, howMany: number | "max"): void {
   const r = routeNamed(S.home, route);
   if (!r) return;
@@ -193,7 +188,7 @@ export function chooseCarts(route: number, howMany: number | "max"): void {
       count++;
     }
   } else count = Math.min(howMany, room);
-  buying = { route, carts: r.carts, count: Math.max(1, count) };
+  S.cartOrder = { route, carts: r.carts, count: Math.max(1, count) };
 }
 
 /** The dock on tile (`x`, `y`) of the yard you build in, a loading dock (`load`) or a cart dock, as its card says it. */
@@ -228,7 +223,7 @@ export function dockView(x: number, y: number, load: boolean): DockView {
     };
   }
   const to = r.town === null ? yardAt(S.home, r.to) : null;
-  const choice = buying?.route === r.id && buying.carts === r.carts ? buying : null;
+  const choice = S.cartOrder?.route === r.id && S.cartOrder.carts === r.carts ? S.cartOrder : null;
   const count = Math.min(choice?.count ?? 1, cartsMost(r.length) - r.carts);
   const price = cartTotal(r, count);
   const funds = coins();
@@ -281,7 +276,7 @@ export function buyCartHere(route: number, count: number, price: number, say: (w
   }
   // Leave the receipt under the finger until a new quantity is chosen.
   const r = routeNamed(S.home, route);
-  buying = r ? { route, carts: r.carts, count: 0, bought: count } : null;
+  S.cartOrder = r ? { route, carts: r.carts, count: 0, bought: count } : null;
   feed(`Bought ${count} ${count === 1 ? "cart" : "carts"}.`, "gold");
 }
 

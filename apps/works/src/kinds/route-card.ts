@@ -33,7 +33,7 @@ import {
 } from "@sequoia-leaf/factory";
 import { amount, el } from "@sequoia-leaf/kit/dom.ts";
 import type { Action, Block, Stat } from "@sequoia-leaf/kit/face.ts";
-import { tilesText, timeText, whole } from "@sequoia-leaf/kit/say.ts";
+import { coinsText, tilesText, timeText, whole } from "@sequoia-leaf/kit/say.ts";
 
 import { townPay } from "../ui/town-pay.ts";
 
@@ -238,6 +238,7 @@ function cartOrder(r: RouteView, hands: RouteHands): Action {
   const { count, price } = r;
   const room = cartsMost(r.length) - r.carts;
   const after = r.carts + count;
+  const interval = every(r, after);
   const step = (text: string, label: string, by: number | "max") =>
     el("button", "k-btn wood sm", {
       type: "button",
@@ -265,8 +266,10 @@ function cartOrder(r: RouteView, hands: RouteHands): Action {
       "div",
       "cart-times",
       { "aria-live": "polite" },
-      el("span", "k-label", { text: `${!room ? "All " : count ? "With " : ""}${after} carts` }),
-      el("b", "", { text: `Every ${every(r, after)}` }),
+      el("span", interval.length > 5 ? "k-label" : "k-dim", {
+        text: `${!room ? "All " : count ? "With " : ""}${after} carts`,
+      }),
+      el("b", "", { text: `Every ${interval}` }),
     ),
   );
   if (price === null) {
@@ -283,7 +286,7 @@ function cartOrder(r: RouteView, hands: RouteHands): Action {
       : {
           // A live departure countdown can redraw the very same quote while it asks.
           toggle: `cart-${r.route}-${r.carts}-${count}-${price}`,
-          ask: { again: `Buy ${count} for ${whole(price)} Coins?`, price },
+          ask: { again: `Spend ${coinsText(price)}?`, price },
           on: () => hands.cart(r.route, count, price),
         }),
   };

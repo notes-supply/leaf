@@ -1386,7 +1386,9 @@ function steps(view: Scene, at: number, focus = ""): Step[] {
           ["wait", 450],
         ]
       : []),
-    ...(hasCartOrder ? [...press("+5"), until(button("Buy 6 carts"), "The loading dock has no quote")] : []),
+    ...(hasCartOrder
+      ? [...press("Max"), until(button("Buy "), "The loading dock has no quote"), ["hoverAt", "({x:1,y:1})"]]
+      : []),
     ...(view.piece === "crate" && i === 0
       ? [
           ...press("Open it"),

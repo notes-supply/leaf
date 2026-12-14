@@ -2363,19 +2363,32 @@ async function buyCarts(j: Journey): Promise<void> {
   const length = F.PROJECTS.flatMap((p) => p.stages).find((s) => s.key === "high-dock")?.deck?.distance;
   if (!length) throw Error("No hoist");
   const most = F.cartsMost(length);
-  const count = most - F.CARTS_FIRST;
-  const price = F.cartTotal({ length, carts: F.CARTS_FIRST }, count);
-  if (!price) throw Error("No room for carts");
   const coins = 'Number(document.querySelector("#purse .k-cur:not(.leaf) span")?.textContent.replaceAll(",", ""))';
   const buy = 'document.querySelector(".k-info.pinned .cart-buy")';
-  await j.press("+5", button("+5", ".cart-count button"));
-  await j.until("six carts to buy", `${buy}?.innerText.includes("Buy 6 carts")`);
-  await j.press("Max", button("Max", ".cart-count button"));
-  await j.until(
-    "the whole price and the new interval",
-    `${buy}?.innerText.includes("Buy ${count} carts") && ${buy}.innerText.includes("${whole(price)}") &&
-      document.querySelector(".cart-times")?.innerText.includes("Every ${timeText(F.cartEvery(length, most))}")`,
-  );
+  const order = async (label: string, carts: number, count: number) => {
+    const price = F.cartTotal({ length, carts }, count);
+    if (!price) throw Error("No room for carts");
+    const before = Number(await j.read(coins));
+    await j.press(label, button(label, ".cart-count button"));
+    await j.until(
+      "the whole price and the new interval",
+      `${buy}?.innerText.includes("Buy ${count} carts") && ${buy}.innerText.includes("${whole(price)}") &&
+        document.querySelector(".cart-times")?.innerText.includes("Every ${timeText(F.cartEvery(length, carts + count))}")`,
+    );
+    await j.press("Buy carts", buy);
+    await j.until(
+      "confirm at the same price before spending",
+      `${buy}?.classList.contains("asking") && ${buy}.getAttribute("aria-disabled") === null &&
+        ${buy}.innerText.includes("${coinsText(price)}") && ${coins} === ${before}`,
+    );
+    await j.picture("dock-confirm-" + count);
+    await j.press("Confirm", buy);
+    await j.until(
+      "one charge and the new fleet",
+      `${coins} === ${before - price} && document.querySelector(".cart-times")?.innerText.includes("${carts + count} carts")
+        && document.querySelector(".cart-order + button")?.disabled`,
+    );
+  };
   // The purse still counts down from placing the dock. It moves at least one Coin
   // per draw until it reaches the actual balance.
   await j.until(
@@ -2386,19 +2399,9 @@ async function buyCarts(j: Journey): Promise<void> {
     return balance === ${coins};
   })()`,
   );
-  const before = Number(await j.read(coins));
-  await j.press("Buy carts", buy);
-  await j.until(
-    "confirm at the same price before spending",
-    `${buy}?.classList.contains("asking") && ${buy}.getAttribute("aria-disabled") === null &&
-    ${buy}.innerText.includes("${coinsText(price)}") && ${coins} === ${before}`,
-  );
-  await j.picture("dock-confirm");
-  await j.press("Confirm", buy);
-  await j.until(
-    "one charge and a full hoist",
-    `${coins} === ${before - price} && document.querySelector(".cart-times")?.innerText.includes("All ${most} carts")`,
-  );
+  await order("+5", F.CARTS_FIRST, 6);
+  await j.picture("dock-receipt");
+  await order("Max", F.CARTS_FIRST + 6, most - F.CARTS_FIRST - 6);
   await j.picture("dock-full");
   await j.input("key", "Escape");
   await j.press("Build at home", button("Build at home", "#books button"));
