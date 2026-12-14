@@ -6,7 +6,7 @@
  * only once the interface has changed (`coversMoved`: measured again, the rung changed, a fade ended,
  * the key folded), never each frame.
  */
-import type { Box } from "@sequoia-leaf/kit/place.ts";
+import type { Cover } from "@sequoia-leaf/kit/place.ts";
 
 import type { Bounds } from "../map/zoom.ts";
 
@@ -22,8 +22,8 @@ export const shows = <E extends Panel>(e: E | null, visibility: (e: E) => string
 
 /** What covers the map as last read (CSS pixels, and the screen's own at a pixel ratio), none once the interface has changed; how many times the page was read for it; and whether it changed since `coversChanged` was last asked. */
 const kept: {
-  css: Box[] | null;
-  yard: Box[] | null;
+  css: Cover[] | null;
+  yard: Cover[] | null;
   screen: { dpr: number; at: Bounds[] } | null;
   reads: number;
   moved: boolean;
@@ -67,23 +67,34 @@ const OVER_CANVAS =
   "nav.rungs, #yard-history, #purse, #power, #track, #visit, #study, #side button, #dock, #hand, #abroad, .outline-key, #cat";
 
 /** Where the parts of the interface over the map show now, in CSS pixels; none that is not shown: what a place's card keeps clear of (`ui/place-card.ts`). */
-export function coverBoxes(): Box[] {
+export function coverBoxes(): Cover[] {
   if (kept.css !== null) return kept.css;
   kept.reads++;
-  kept.css = [...document.querySelectorAll(OVER_CANVAS)].flatMap((e): Box[] => {
+  kept.css = [...document.querySelectorAll(OVER_CANVAS)].flatMap((e): Cover[] => {
     if (!(e instanceof HTMLElement) || !shows(e, (s) => getComputedStyle(s).visibility)) return [];
     const r = e.getBoundingClientRect();
-    return r.width === 0 || r.height === 0 ? [] : [{ x: r.left, y: r.top, w: r.width, h: r.height }];
+    if (!r.width || !r.height) return [];
+    // A picture can reach above its slot when the caption wraps. A press
+    // there still picks up the tool, even after a card has gone away.
+    let top = r.top;
+    if (e.id === "dock")
+      for (const art of e.querySelectorAll(".art")) {
+        const pic = art.getBoundingClientRect();
+        if (pic.height) top = Math.min(top, pic.top);
+      }
+    const box = { x: r.left, y: top, w: r.width, h: r.height + (r.top - top) };
+    // Letting a refusal expire must not move Rotate or Remove under a press.
+    return [e.id === "hand" && e.classList.contains("message") ? { ...box, reserve: true } : box];
   });
   return kept.css;
 }
 
-/** Keep the hand's space even when quiet so a message cannot move a pinned card. */
-export function yardCardBoxes(): Box[] {
+/** Keep the same space for messages when the hand falls quiet. */
+export function yardCardBoxes(): Cover[] {
   if (kept.yard !== null) return kept.yard;
   const boxes = coverBoxes();
   const hand = document.querySelector("#hand.quiet")?.getBoundingClientRect();
-  kept.yard = hand ? [...boxes, { x: hand.left, y: hand.top, w: hand.width, h: hand.height }] : boxes;
+  kept.yard = hand ? [...boxes, { x: hand.left, y: hand.top, w: hand.width, h: hand.height, reserve: true }] : boxes;
   return kept.yard;
 }
 

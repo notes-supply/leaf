@@ -22,7 +22,7 @@ type Size = readonly [number, number, number];
 type Page = "factory" | "clock" | "shares" | "tour" | "works";
 interface Scene {
   readonly page: Page;
-  readonly piece?: "boiler" | "sorter" | "launchpad" | "leapfrog" | "crate";
+  readonly piece?: "boiler" | "sorter" | "launchpad" | "leapfrog" | "crate" | "splitter";
   readonly stage?:
     | "first"
     | "bench"
@@ -81,13 +81,13 @@ const openDepot = () =>
 const pieceScene = (kind: NonNullable<Scene["piece"]>): Scene => ({
   piece: kind,
   page: "tour",
-  open: () => `
+  open: (phone) => `
       works.close();
       works.pick(null);
       const {x,y} = works.where("${name === "pad-belt" ? "belt" : kind}")[0];
       works.zoom(8);
       works.zoom(-2);
-      works.look(x + ${kind === "leapfrog" ? 0.5 : 0}, y);
+      works.look(${kind === "splitter" && !phone ? "x+3,y-1" : kind === "leapfrog" ? "x+0.5,y" : "x,y"});
     `,
   visible: canvas,
 });
@@ -244,6 +244,7 @@ const scenes: Record<string, Scene> = {
   "test-flights": pieceScene("launchpad"),
   "pad-belt": pieceScene("launchpad"),
   sorter: pieceScene("sorter"),
+  "splitter-dock": pieceScene("splitter"),
   crate: pieceScene("crate"),
   arm: pieceScene("leapfrog"),
   "outpost-tier": {
@@ -513,7 +514,10 @@ async function prepare(base: string, fixture: Scene["stage"] = "mid"): Promise<{
           name === "next-study" ||
           scene?.piece ||
           scene === landing
-        ? F.create({ tier: scene?.piece === "launchpad" ? 9 : (studyTier ?? 5), seed: 3 })
+        ? F.create({
+            tier: scene?.piece === "launchpad" ? 9 : scene?.piece === "splitter" ? 7 : (studyTier ?? 5),
+            seed: 3,
+          })
         : fixture === "depot"
           ? depotYard()
           : fixture === "bench"
@@ -553,6 +557,7 @@ async function prepare(base: string, fixture: Scene["stage"] = "mid"): Promise<{
     if (name === "test-flights") yard.depot[F.item("testrocket")] = 10;
     F.stepTo(yard, 30);
   }
+  if (scene?.piece === "splitter") must(yard, { do: "build", kind: "splitter", ...near(-3, 3), dir: 0 });
   if (name === "crate") {
     // The closed feeder on the outer belt of the Arm crossing.
     must(yard, { do: "build", kind: "crate", ...near(-3, 4), dir: 3 });

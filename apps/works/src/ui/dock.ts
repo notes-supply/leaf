@@ -645,8 +645,10 @@ export function handStrip(
   hand.classList.toggle("building", building);
   // With nothing to say and no button, the line is not drawn, but it keeps its place: what measures it
   // (the card's floor, the yard's inset) measures the same, so nothing moves when it comes back.
+  const message = !body && !ends && !words.childElementCount;
   const quiet = empty && body === null && ends === null;
-  if (hand.classList.contains("quiet") !== quiet) coversMoved();
+  if (hand.classList.contains("quiet") !== quiet || hand.classList.contains("message") !== message) coversMoved();
+  hand.classList.toggle("message", message);
   hand.classList.toggle("quiet", quiet);
 }
 

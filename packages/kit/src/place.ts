@@ -6,12 +6,17 @@ export interface Box {
   readonly keep?: Keep;
 }
 
+export interface Cover extends Box {
+  /** Keep space for a message if the card can also clear the controls. */
+  readonly reserve?: boolean;
+}
+
 export interface Keep {
   /** A separate part of the thing. If both cannot stay visible, leave this part clear first. */
   readonly partner?: Box;
   /** Try the ordinary card position first, moving only when it would cover something. */
   readonly preferBeside?: boolean;
-  readonly clear?: () => readonly Box[];
+  readonly clear?: () => readonly Cover[];
   readonly foot?: boolean;
   readonly placed?: (at: Box, sheet: boolean) => void;
 }
@@ -164,7 +169,7 @@ export function roomiest(
   size: { readonly w: number; readonly h: number },
   thing: Box,
   room: Room,
-  off: readonly Box[],
+  off: readonly Cover[],
 ): Placed {
   const other = thing.keep?.partner;
   const ends = other ? [around(other)] : [];
@@ -172,9 +177,11 @@ export function roomiest(
     const p = beside(size, thing, room);
     if (p.most >= size.h && clear(p, size, thing, room, off)) return p;
   }
-  // Give up the gutter, then the HUD, before the nearer end. The other end takes priority throughout.
-  const padded = off.length ? fitsBeside(size, thing, room, [...ends, ...off.map(around)]) : null;
-  const found = padded ?? fitsBeside(size, thing, room, [...ends, ...off]);
+  // Give up the gutter, then the message space, before covering a control.
+  const fit = (areas: readonly Box[]) =>
+    (areas.length ? fitsBeside(size, thing, room, [...ends, ...areas.map(around)]) : null) ??
+    fitsBeside(size, thing, room, [...ends, ...areas]);
+  const found = fit(off) ?? (off.some((b) => b.reserve) ? fit(off.filter((b) => !b.reserve)) : null);
   if (found) return found;
   if (!other) {
     const p = beside(size, thing, room);
