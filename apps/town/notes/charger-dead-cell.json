@@ -1,0 +1,9 @@
+{
+  "id": "charger-dead-cell",
+  "at": "2026-12-14T07:45Z",
+  "title": "chargers stopped jamming on dead cells",
+  "lines": [
+    "a cell that went flat on a charger's outlet, where a launch pad won't take it, now goes back in and gets charged again.",
+    "no more rotating a charger to wake it up. our bad."
+  ]
+}
