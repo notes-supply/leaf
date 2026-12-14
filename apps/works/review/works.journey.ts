@@ -736,6 +736,8 @@ async function houseHow(j: Journey): Promise<void> {
 }
 
 async function selectGate(j: Journey): Promise<void> {
+  // Aim at the gate only once the map holds still after N or a resize.
+  await steadyCamera(j, "outpost map");
   const at = await j.point(gate);
   await j.input("tap", at.x, at.y);
   await j.until("your outpost", `(${button("Build at home", dock)})||(${button("Build here", dock)})`);
