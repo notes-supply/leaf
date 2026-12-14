@@ -4,7 +4,6 @@
  */
 import { DEPOT_SCALE_TIER, DEPOT_SHARE, DEPOT_SHARES } from "@sequoia-leaf/factory";
 import { worldOpen } from "@sequoia-leaf/kit/live.ts";
-import { reviewed } from "@sequoia-leaf/kit/shell.ts";
 
 import type { KindPage } from "./kind.ts";
 
@@ -15,7 +14,6 @@ export const depot: KindPage = {
       { label: "Orders", on: () => hands.panel("orders") },
       ...(p.tier !== null ? [{ label: `Tier ${p.tier}`, on: () => hands.panel("tier") }] : []),
       { label: "Items", on: () => hands.panel("depot") },
-      ...(worldOpen() && reviewed("interiors") ? [{ label: "Headquarters", on: hands.headquarters }] : []),
       ...(p.signs
         ? [
             {
@@ -25,6 +23,7 @@ export const depot: KindPage = {
             },
           ]
         : []),
+      ...(worldOpen() ? [{ label: "Headquarters", look: "wood sm depot-open-hq", on: hands.headquarters }] : []),
     ],
     blocks: (p) => [
       {

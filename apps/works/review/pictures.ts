@@ -176,15 +176,12 @@ const scenes: Record<string, Scene> = {
   },
   "belt-turn": beltInHand,
   history: beltInHand,
-  depot: {
-    page: "tour",
-    stage: "depot",
-    open: openDepot,
-    visible: canvas,
-  },
+  depot: { page: "tour", stage: "depot", open: openDepot, visible: canvas },
+  "depot-card": { page: "tour", stage: "depot", open: openDepot, visible: canvas },
   headquarters: {
     page: "tour",
     stage: "depot",
+    // Older builds need the preview address for pictures inside the office.
     open: () => 'history.replaceState(null,"","?interiors");' + openDepot(),
     visible: canvas,
   },
@@ -677,6 +674,8 @@ const hasRefund =
 const hasOffice = hasHall && (await Bun.file(join(tree, "apps/api/src/world/offices.ts")).exists());
 function depotSteps(first: boolean): Step[] {
   const tap: Step = ["tapAt", "works.page(...works.state().land.depot)"];
+  if (name === "depot-card" || (name === "headquarters" && !hasHall))
+    return [tap, until(button("Tier"), "Depot did not open"), ["wait", 330]];
   if (name !== "headquarters")
     return [
       tap,
@@ -684,7 +683,6 @@ function depotSteps(first: boolean): Step[] {
       until("document.querySelector('#panel[data-panel=tier]:not([hidden])')", "Tier did not open"),
       ["wait", 330],
     ];
-  if (!hasHall) return [tap, until(button("Tier"), "Depot did not open"), ["wait", 330]];
   if (!first) return [];
   const found = '[...document.querySelectorAll(".hq button")].find(b=>b.innerText.trim()==="Found company")';
   const foundCompany: Step[] = [
@@ -766,6 +764,7 @@ function steps(view: Scene, at: number, focus = ""): Step[] {
   return widths.flatMap(([w, h, r], i) => [
     (view === recipe ||
       name === "history" ||
+      name === "depot-card" ||
       name === "research" ||
       name === "research-end" ||
       name === "research-line" ||

@@ -195,6 +195,38 @@ test("nearby deposits share a picture, each cut clipped to the view even after a
   groundCache.clear();
 });
 
+test("deposits paint over several turns, sharing only a complete picture across the two floors", () => {
+  const land = bareLand(
+    32,
+    32,
+    Array.from({ length: 64 }, (_, i) => [4 + (i % 8), 4 + Math.floor(i / 8), "coal"] as const),
+    [24, 24],
+  );
+  const forest = makeGround(land);
+  const sited = makeGround(land, true);
+  const seen: HTMLCanvasElement[] = [];
+  const draw = (ground: typeof forest, until?: number) =>
+    ground.drawThings({ part: (c) => void seen.push(c) }, { x: 48, y: 48, w: 64, h: 48 }, () => false, until);
+
+  expect(draw(forest, 0)).toBe(false);
+  expect(groundCache.bytes).toBeGreaterThan(0);
+  groundCache.clear();
+  expect(draw(sited, 0)).toBe(false);
+  expect(seen).toHaveLength(0);
+  for (let i = 0; i < 100 && !draw(i % 2 ? forest : sited, 0); i++) expect(seen).toHaveLength(0);
+  expect(seen.length).toBeGreaterThan(0);
+  expect(draw(forest, 0)).toBe(true);
+  expect(draw(sited, 0)).toBe(true);
+  expect(new Set(seen).size).toBe(1);
+
+  groundCache.clear();
+  expect(draw(forest, 0)).toBe(false);
+  expect(draw(sited)).toBe(true);
+  expect(draw(forest, 0)).toBe(true);
+  expect(new Set(seen).size).toBe(2);
+  groundCache.clear();
+});
+
 test("the CPU floor reuses painted sheets across a pan and releases them on drop", () => {
   const sc = scope();
   const p = sure(Painter.open(document.createElement("canvas"), sc), "painter");

@@ -498,7 +498,7 @@ export class ShaderGround implements GroundOnCard {
         n++;
         lap("card floor");
       }
-      // Its pictures made first, a redwood a few rows a frame (`until`): the part stays bare till they all are.
+      // Give the art a turn to paint (`until`). Leave the part bare until every picture is whole.
       if (!this.#src.drawThings(NOWHERE, part, hands.cleared, until)) break;
       const shift = {
         part: (c: HTMLCanvasElement, sx: number, sy: number, w: number, h: number, x: number, y: number) =>
