@@ -5,6 +5,7 @@
  */
 import {
   ALL_GOALS,
+  ALL_ITEMS,
   ALL_KINDS,
   BURNS,
   carries,
@@ -21,6 +22,7 @@ import {
   isFolio,
   isItem,
   isNode,
+  isRaw,
   type Item,
   ITEM_INFO,
   itemTier,
@@ -35,10 +37,12 @@ import {
   type Open,
   REACTOR,
   RECIPE,
+  type Recipe,
   RECIPES_N,
   ROCKETS_N,
   ROD,
   STUDY,
+  TIERS,
   type Unlock,
   unlockedBy,
   UNPACKER,
@@ -50,6 +54,7 @@ import { coinsText } from "@sequoia-leaf/kit/say.ts";
 import { researchListed } from "../figure/reach.ts";
 import { plural } from "./parts.ts";
 import {
+  itemNames,
   itemRef,
   machineMention,
   machineRef,
@@ -192,16 +197,18 @@ export interface Purpose {
   readonly mentions: readonly Mention[];
 }
 
+function makeAt(r: Recipe, mentions: Mention[]): string {
+  const piece = machineMention(r.by);
+  const product = { ref: itemRef(r.out), name: ITEM_INFO[r.out]?.many ?? "" };
+  mentions.push(product, piece);
+  return `Make ${product.name} at the ${piece.name}.`;
+}
+
 /** One way to use this deposit now. The good's own card lists the other ways. */
 function takeTo(land: Land, open: Open, n: Item, mentions: Mention[]): string {
   const { uses, pieces } = usesOf(land, open, n);
   const makes = uses.find((r) => locked(open, { make: r.out }) === null);
-  if (makes) {
-    const piece = machineMention(makes.by);
-    const product = { ref: itemRef(makes.out), name: ITEM_INFO[makes.out]?.many ?? "" };
-    mentions.push(product, piece);
-    return `Make ${product.name} at the ${piece.name}.`;
-  }
+  if (makes) return makeAt(makes, mentions);
   const piece = machineMention(pieces.find((k) => locked(open, { build: k }) === null) ?? DEPOT);
   mentions.push(piece);
   return `Send to the ${piece.name}.`;
@@ -229,6 +236,28 @@ export function gatheringAt({ land, open, site }: Yard, i: number): (Purpose & {
 
 const list = new Intl.ListFormat("en-GB");
 const sentence = (s: string) => s.split(/(?<=\.)\s/)[0] ?? s;
+
+/** The words in forAt come from these three tables, including the first tier to use a deposit. */
+const names = [
+  ...ALL_ITEMS.flatMap(itemNames),
+  ...ALL_KINDS.map(machineMention),
+  ...TIERS.map((_, tier) => ({ name: `tier ${tier}`, ref: tierRef(tier) })),
+];
+
+export function depositUse(land: Land, open: Open, n: Item): Purpose | null {
+  if (!isRaw(n) || RECIPE[n]) return null;
+  const text = forAt(n, open.tier);
+  const what = sentence(text);
+  const { uses, pieces } = usesOf(land, open, n);
+  // Give the machine as well when the whole use fits in one recipe the member can make now.
+  const only = uses.length === 1 ? uses[0] : null;
+  if (text === what && !pieces.length && only && locked(open, { make: only.out }) === null) {
+    const mentions: Mention[] = [];
+    return { what: makeAt(only, mentions), next: "", mentions };
+  }
+  const mentions = names.filter((m) => m.ref !== itemRef(n) && text.includes(m.name));
+  return { what, next: text.slice(what.length).trim(), mentions };
+}
 
 /** The same uses as the goods card, without naming anything in a later tier. */
 export function studyPurpose(land: Land, open: Open, g: Goal, rewards: readonly Unlock[]): string {
