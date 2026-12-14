@@ -18,6 +18,7 @@ import {
   clockAt,
   clockedOn,
   costOf,
+  CRATE,
   deckAt,
   DEPOT,
   DESIGNS_MOST,
@@ -330,6 +331,7 @@ function standingPrint(i: number, k: Kind): StandingPrint {
   const rate = machineRate(w, i);
   const h = w.holders;
   const r = holderOf(w, i);
+  const atOutlet = k === CRATE && r >= 0 ? asItem(h.out[r] ?? NONE) : null;
   const making = aim(w, i);
   const grade = w.grade[i] ?? 0;
   const set = asItem(w.set[i] ?? NONE);
@@ -363,6 +365,7 @@ function standingPrint(i: number, k: Kind): StandingPrint {
     holding: r < 0 ? [] : ALL_ITEMS.filter((t) => held(h, r, t) > 0).map((t) => [t, held(h, r, t)] as const),
     most: holdsUp(k, i),
     count: r < 0 ? 0 : (h.count[r] ?? 0),
+    ...(atOutlet === null ? {} : { atOutlet }),
     making: making ? making.out : null,
     // Its recipe as it is now, but whether it waits for its parts: that is as its status says, held steady with it.
     flow: flow && st ? { ...flow, waiting: st.state === "waiting" || st.state === "starved" } : flow,
