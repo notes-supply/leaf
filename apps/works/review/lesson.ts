@@ -1,9 +1,9 @@
 /** Follow the first working line in the lessons, with ordinary taps through Town. */
 /* oxlint-disable no-await-in-loop -- each drag starts where the last one left the yard */
-import { item, MILL } from "@sequoia-leaf/factory";
+import { DEPOT, item, ITEM_INFO, MILL } from "@sequoia-leaf/factory";
 
 import { button, centre, type Journey } from "../../../packages/kit/tools/journey.ts";
-import { itemRef, machineRef } from "../src/ui/refs.ts";
+import { itemRef, machineRef, stepRef } from "../src/ui/refs.ts";
 
 const card = ".k-info.pinned";
 const entry = (ref: string) => `document.querySelector('${card} [data-ref="${ref}"]')`;
@@ -44,7 +44,26 @@ async function gatherer(j: Journey, settle: Settle): Promise<void> {
   await j.picture("lesson-gatherer");
   await j.press("Deadfall", entry(wood));
   await j.until("the gathered good", pinned(wood));
+  const step = stepRef(ITEM_INFO[item("deadfall")]?.step ?? 0);
+  const uses = [entry(planks), entry(mill), entry(step), entry(machineRef(DEPOT))];
+  await j.until("the product, machine, step and price in reach", uses.map((hit) => centre(hit)).join(" && "));
   await j.picture("lesson-deadfall");
+  await j.press("What a step means", entry(step));
+  await j.until(
+    "the share of the base worth",
+    `${pinned(step)}?.innerText.includes("%") && ${centre(entry(machineRef(DEPOT)))}`,
+  );
+  await j.picture("lesson-step");
+  await j.press("Back", button("Back", card + " button"));
+  await j.press("Planks from deadfall", entry(planks));
+  await j.until("what uses the deposit", pinned(planks));
+  await j.press("Back", button("Back", card + " button"));
+  await j.press("Mill for the wood", entry(mill));
+  await j.until("what works the deposit", pinned(mill));
+  await j.press("Back", button("Back", card + " button"));
+  await j.press("Depot pays", entry(machineRef(DEPOT)));
+  await j.until("where to bring the good", pinned(machineRef(DEPOT)));
+  await j.press("Back", button("Back", card + " button"));
   await j.press("Back", button("Back", card + " button"));
   await j.press("The deposit's plot", plot);
   await j.until("the plot", `document.querySelector('${card}[data-kit-card^="plot:"]')`);
