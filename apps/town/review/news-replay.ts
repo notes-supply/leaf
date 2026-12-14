@@ -73,8 +73,8 @@ const { due } = batches(landed, Infinity);
 console.log(history.length, "commits,", landed.length, "notes,", waiting.length, "still held,", due.length, "posts");
 const posts = [];
 for (let i = 0; i < due.length; i += 3) {
-  // oxlint-disable-next-line no-await-in-loop -- Three concurrent requests at most.
   posts.push(
+    // oxlint-disable-next-line no-await-in-loop -- Three concurrent requests at most.
     ...(await Promise.all(
       due.slice(i, i + 3).map(async ({ at, notes }) => {
         const first = notes[0];
