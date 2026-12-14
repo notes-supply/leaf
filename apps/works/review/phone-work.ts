@@ -27,7 +27,7 @@ export async function phoneHistory(j: Journey): Promise<void> {
     await place(i - 2, -2);
     await j.until("one more belt", `${belts} === ${n + i + 1}`);
   }
-  await j.press("Put away");
+  // Keep the belt in hand, with Rotate still in place.
   async function finger(way: string) {
     const b = button(way, "#yard-history button:enabled");
     await thumbButton(j, way, b);
@@ -38,6 +38,9 @@ export async function phoneHistory(j: Journey): Promise<void> {
   const undo = await finger("Undo");
   await undo();
   await j.until("first belt preview", preview);
+  await j.until("a pause closes the card", `!${preview}`);
+  await undo();
+  await j.until("a fresh look after the pause", `${belts} === ${n + 5} && ${preview}`);
   for (let i = 5; i > 0; i--) {
     await undo();
     await j.until("one belt taken up and the next step visible", `${belts} === ${n + i - 1} && ${preview}`);
