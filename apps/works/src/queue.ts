@@ -83,7 +83,7 @@ export function queueView(y: Yard): QueueView | null {
   const owned = [...y.plots];
   let total = 0;
   for (const l of line) {
-    total += plotPrice({ land: y.land, plots: owned }, l.plot);
+    total += plotPrice({ land: y.land, plots: owned, site: y.site }, l.plot);
     owned.push(l.plot);
   }
   return { line, total };

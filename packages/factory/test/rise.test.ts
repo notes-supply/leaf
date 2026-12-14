@@ -56,7 +56,7 @@ describe("the rise, by worth", () => {
     ].map(total);
     const [least, most] = [Math.min(...totals), Math.max(...totals)];
     expect(most - least).toBeLessThanOrEqual(72_000);
-    expect(Math.round(least / 1e6)).toBe(67);
+    expect(Math.round(least / 1e6)).toBe(62);
   });
 
   test("counts what the land owned was worth, not how many plots: the three cheapest raise the rest less than the dearest alone", () => {
@@ -66,7 +66,7 @@ describe("the rise, by worth", () => {
     if (!dearest || !other) throw new Error("too few plots");
     const owning = (ps: readonly F.Plotted[]) => ({ land: F.LAND, plots: [...NEAR, ...ps].map((p) => p.plot) });
     expect(F.risingWorth(owning(three))).toBe(three.reduce((sum, p) => sum + p.price, 0));
-    expect(F.plotPrice(owning(three), other.plot)).toBe(F.risen(other.price, F.risingWorth(owning(three))));
+    expect(F.plotPrice(owning(three), other.plot)).toBe(F.risen(other.price, F.risingWorth(owning(three))) / 10);
     expect(F.plotPrice(owning(three), other.plot)).toBeLessThan(F.plotPrice(owning([dearest]), other.plot));
   });
 
@@ -97,10 +97,12 @@ describe("the rise, by worth", () => {
     expect(F.landCost(y)).toBe(paid);
     const ids = order.map((p) => p.plot);
     // The other way round: within each rising plot's whole thousand.
-    expect(Math.abs(F.ownedCost(F.LAND, ids.toReversed()) - paid)).toBeLessThan(12_000);
+    expect(
+      Math.abs(F.ownedCost(F.LAND, ids.toReversed()) - F.homeSaving({ ...y, plots: ids.toReversed() }) - paid),
+    ).toBeLessThan(12_000);
     // Laid again at no price, each counts for what it was worth.
     const relaid = { ...F.LAND, plots: F.LAND.plots.map((p) => ({ ...p, price: 0, worth: p.price })) };
-    expect(F.ownedCost(relaid, ids)).toBe(paid);
+    expect(F.ownedCost(relaid, ids) - F.homeSaving({ land: relaid, plots: ids })).toBe(paid);
     // Bare land counts for half (`isBare`): the guild land's one bare plot costs what half of it does.
     const bare = RISING.find((p) => F.isBare(F.LAND, p.plot));
     if (bare === undefined) throw new Error("the guild land has no bare plot");
@@ -163,5 +165,28 @@ describe("the rise stops at step 10 (13-12)", () => {
     const owning = { land: F.LAND, plots: y.plots.filter((q) => q !== last.plot) };
     expect(F.risingWorth(owning)).toBeGreaterThan(5_000_000);
     expect(F.riseLine(owning, last.plot)).toBe("Your land is at 2.152 times its starting price, the most it rises.");
+  });
+});
+
+describe("room at home from tier 3", () => {
+  test("a tenth until the last partial plot, then the full price. A plot never costs more, including after a move", () => {
+    const y = F.create({ seed: 5, tier: 8 });
+    let paid = 0;
+    for (const p of [...NEAR, ...RISING]) {
+      if (y.plots.includes(p.plot)) continue;
+      const full = F.fullPlotPrice(y, p.plot);
+      const due = F.plotPrice(y, p.plot);
+      expect(F.plotPrice({ land: y.land, plots: y.plots, site: 23 }, p.plot)).toBe(full);
+      expect(due).toBeLessThanOrEqual(full);
+      expect(due).toBeGreaterThanOrEqual(0);
+      if (p.step < 3) expect(due).toBe(full);
+      paid += due;
+      y.plots.push(p.plot);
+      expect(F.landCost(y)).toBe(paid);
+    }
+    expect(F.fullLandCost(y) - paid).toBe(4_500_000);
+    expect(F.roomPrice(1_206_000, 40_000)).toBe(120_600);
+    expect(F.roomPrice(1_206_000, 4_900_000)).toBe(1_116_000);
+    expect(F.roomPrice(1_206_000, 5_000_000)).toBe(1_206_000);
   });
 });

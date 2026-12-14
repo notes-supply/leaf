@@ -1,7 +1,17 @@
 // What the country's interface says and offers, worked out from what the page knows: no DOM, no clock of its own.
 import { clamp, type PlayerName, whole } from "@sequoia-leaf/core";
 import { fits, suggestedHome } from "@sequoia-leaf/country";
-import { countedOf, FELL_FLAT, FELLING, GOALS, item, mostShareOf, RISE_TOP, untally } from "@sequoia-leaf/factory";
+import {
+  countedOf,
+  FELL_FLAT,
+  FELLING,
+  GOALS,
+  HOME_ROOM,
+  item,
+  mostShareOf,
+  RISE_TOP,
+  untally,
+} from "@sequoia-leaf/factory";
 import { type Site, STAND, type Stand, type Town, type World } from "@sequoia-leaf/world";
 import { go, type Ride, seconds } from "@sequoia-leaf/world/ride";
 
@@ -34,6 +44,7 @@ export interface Claims {
   readonly refund?: {
     readonly coins: number;
     readonly flat?: boolean;
+    readonly room?: boolean;
     readonly felled?: boolean;
     readonly clerk?: boolean;
   } | null;
@@ -72,7 +83,13 @@ export type Picked =
   | { readonly town: number }
   | { readonly nowhere: true }
   | { readonly gift: number }
-  | { readonly refund: number; readonly flat?: boolean; readonly felled?: boolean; readonly clerk?: boolean }
+  | {
+      readonly refund: number;
+      readonly flat?: boolean;
+      readonly room?: boolean;
+      readonly felled?: boolean;
+      readonly clerk?: boolean;
+    }
   | null;
 /** A card said once, till it is left: Leaf is told by its kind (`POST /v1/game/world/<kind>`). */
 export type Said = "gift" | "refund";
@@ -936,6 +953,8 @@ export const coinsGiven = (coins: number): string => `+${whole(coins)} Coins`;
 /** Why a refund came back, on its card, where land stopping its rise at step 10 paid it (13-12). */
 export const FLAT_REFUND = `Land stops rising at ${RISE_TOP / 1000} times its starting price, so what you paid above that came back.`;
 
+export const ROOM_REFUND = `You pay 1 Coin in 10 on the first ${whole(HOME_ROOM)} Coins of home plots that open from tier 3. You got the difference back.`;
+
 /** Why a refund came back, on its card, where felling stopping its rise at the tenth redwood paid it (13-12). */
 export const FELL_REFUND = `A redwood after your first ${whole(FELLING.risesFor)} costs ${whole(FELL_FLAT)} Coins, so what you paid above that came back.`;
 
@@ -950,9 +969,9 @@ export const CLERK_REFUND = `The order clerk costs ${whole(CLERK_STAR)} Star fol
  * it was paid back: what came back, and why where land stopping its rise paid it (`flat`), felling's (`felled`), or the
  * clerk's (`clerk`).
  */
-export function refundCard(coins: number, flat = false, felled = false, clerk = false): Card {
+export function refundCard(coins: number, flat = false, felled = false, clerk = false, room = false): Card {
   const what = [
-    ...(flat || (!felled && !clerk) ? ["land"] : []),
+    ...(room || flat || (!felled && !clerk) ? ["land"] : []),
     ...(felled ? ["felling"] : []),
     ...(clerk ? ["the order clerk"] : []),
   ];
@@ -960,7 +979,12 @@ export function refundCard(coins: number, flat = false, felled = false, clerk = 
   return {
     title: `${named.charAt(0).toUpperCase()}${named.slice(1)} got cheaper`,
     under: "",
-    lines: [...(flat ? [FLAT_REFUND] : []), ...(felled ? [FELL_REFUND] : []), ...(clerk ? [CLERK_REFUND] : [])],
+    lines: [
+      ...(room ? [ROOM_REFUND] : []),
+      ...(flat ? [FLAT_REFUND] : []),
+      ...(felled ? [FELL_REFUND] : []),
+      ...(clerk ? [CLERK_REFUND] : []),
+    ],
     said: null,
     question: null,
     buttons: [{ label: "Thanks", does: { told: true }, tone: "yes" }],
@@ -1013,7 +1037,13 @@ export function cardOf(c: Country, asked: Asked = NOTHING_ASKED): Card | null {
   if (c.picked === null) return null;
   if ("gift" in c.picked) return giftCard(c.picked.gift);
   if ("refund" in c.picked)
-    return refundCard(c.picked.refund, c.picked.flat === true, c.picked.felled === true, c.picked.clerk === true);
+    return refundCard(
+      c.picked.refund,
+      c.picked.flat === true,
+      c.picked.felled === true,
+      c.picked.clerk === true,
+      c.picked.room === true,
+    );
   if ("nowhere" in c.picked)
     return {
       title: "No home yet",
