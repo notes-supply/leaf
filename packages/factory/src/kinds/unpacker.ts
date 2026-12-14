@@ -103,7 +103,7 @@ export const unpacker = kind({
     cost: 2000,
     draw: 20,
     gives: 0,
-    what: `Opens loads and hands out what they hold, up to ${aMinute(UNPACKS_MOST * MINUTE)}.`,
+    what: `Opens loads and sends out the goods, up to ${aMinute(UNPACKS_MOST * MINUTE)} on a grade IX belt.`,
   },
   holds: true,
   size: [2, 2],
