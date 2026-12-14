@@ -28,6 +28,7 @@ import {
   type Item,
   ITEM_INFO,
   type Kind,
+  KIND_INFO,
   type Land,
   type Plot,
   ROCKETS_N,
@@ -50,6 +51,8 @@ export const recipeRef = (k: Item): string => `recipe:${k}`;
 /** A kind, at a grade, and for a tunnel the tiles it passes under, which its price goes by: `machine:<kind>.<grade>.<span>`. */
 export const machineRef = (k: Kind, grade = 1, span = 0): string =>
   span > 0 ? `machine:${k}.${grade}.${span}` : grade > 1 ? `machine:${k}.${grade}` : `machine:${k}`;
+/** A piece named in a sentence. Its card keeps the name from the build menu. */
+export const machineMention = (k: Kind) => ({ ref: machineRef(k), name: (KIND_INFO[k]?.name ?? "").toLowerCase() });
 export const tileRef = (i: number): string => `tile:${i}`;
 export const plotRef = (id: Plot): string => `plot:${id}`;
 export const plotMention = ({ plot, name }: { plot: Plot; name: string }) => ({ ref: plotRef(plot), name });

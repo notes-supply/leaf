@@ -30,7 +30,6 @@ import {
   forAt,
   FRONT_INPUTS,
   fuelAt,
-  gatheredAt,
   GATHERING,
   GIVES,
   givesAt,
@@ -148,7 +147,7 @@ import type { ClearingPrint, GroundPrint, PlotPrint } from "./land.ts";
 import { launchPrint } from "./launch.ts";
 import { flowOf, numbersOf, saysNumbers } from "./numbers.ts";
 import { clockRef, machineRef, nodeRef, orderRef, rocketUnlock, sharesRef } from "./refs.ts";
-import { goalRows, itemRows, openedBy, tierRows } from "./relations.ts";
+import { gatheringAt, goalRows, itemRows, openedBy, tierRows } from "./relations.ts";
 import type { FarOutPrint, MouthInPrint, WaysPrint } from "./splitter.ts";
 import {
   given,
@@ -345,6 +344,14 @@ function standingPrint(i: number, k: Kind): StandingPrint {
   // The Studying row already names the project. Changing intake must not
   // grow the header by another paragraph and put Clock under the pointer.
   const worth = goods && studying !== null && st?.state === "working" ? researchWorth(studying) : null;
+  const gathering = k === GATHERING ? gatheringAt(w, i) : null;
+  // The deposit and effective rate have their own places even while this piece is stopped.
+  const working =
+    gathering && st?.state === "working"
+      ? rate.share < 1
+        ? `Power is short. Working at ${Math.floor(rate.share * 100)}%.`
+        : "Working."
+      : null;
   return {
     card: "standing",
     x,
@@ -355,7 +362,7 @@ function standingPrint(i: number, k: Kind): StandingPrint {
       facing: dirAt(w, i),
       ...(k === BOX ? { price: boxPrice(w, boxDesignAt(w, i)) } : {}),
     },
-    line: worth ? `Goods worth ${whole(worth.have)}\u00a0/\u00a0${whole(worth.of)}` : (st?.line ?? null),
+    line: worth ? `Goods worth ${whole(worth.have)}\u00a0/\u00a0${whole(worth.of)}` : (working ?? st?.line ?? null),
     turns: takesTurns(w, i),
     trouble: st?.trouble ?? false,
     state: st?.state ?? null,
@@ -369,9 +376,8 @@ function standingPrint(i: number, k: Kind): StandingPrint {
     making: making ? making.out : null,
     // Its recipe as it is now, but whether it waits for its parts: that is as its status says, held steady with it.
     flow: flow && st ? { ...flow, waiting: st.state === "waiting" || st.state === "starved" } : flow,
-    gathering: k === GATHERING ? asItem(gatheredAt(w.land, i)) : null,
+    gathering,
     seam: k === GATHERING ? seamAt(w.land, i) : null,
-    seamFor: k === GATHERING ? seamFor(i) : null,
     ...madeNow(rate),
     numbers: saysNumbers(w) ? numbersOf(w, i) : [],
     set,
@@ -516,13 +522,6 @@ function usedFor(k: Item, tier: number): string | null {
   if (load !== null)
     return `A load of ${whole(load.n)} ${ITEM_INFO[load.thing]?.many ?? ""}: an unpacker opens it. ${forAt(load.thing, tier)}`;
   return !RECIPE[k] && isRaw(k) ? forAt(k, tier) : null;
-}
-/** What the thing of the seam on a tile is for at the yard's tier (`forAt`); none off a seam. */
-function seamFor(i: number): string | null {
-  const d = deckAt(S.site);
-  if (d) return `${d.source} yields ${d.gives} directly. Send it home by loading dock.`;
-  const seam = seamAt(S.world.land, i);
-  return seam?.on === true ? forAt(seam.thing, S.world.open.tier) : null;
 }
 
 /** For a piece that breaks a mix, on its holder's row `r`: the place in its mix of the next thing it gives. */

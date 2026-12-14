@@ -22,6 +22,7 @@ type Size = readonly [number, number, number];
 type Page = "factory" | "clock" | "shares" | "tour" | "works";
 interface Scene {
   readonly page: Page;
+  readonly lesson?: { readonly dx: number; readonly dy: number; readonly good?: F.Item };
   readonly piece?: "boiler" | "sorter" | "launchpad" | "leapfrog" | "crate" | "splitter" | "mill";
   readonly stage?:
     | "first"
@@ -77,6 +78,20 @@ const landing: Scene = {
 
 const openDepot = () =>
   "works.close(); works.pick(null); works.zoom(8); works.zoom(-2); works.look(...works.state().land.depot);";
+
+/** Six stops on the first line of the lesson yard. Follow a good from its producer. */
+const lesson = (dx: number, dy: number, good?: F.Item): Scene => ({
+  page: "tour",
+  stage: "small",
+  lesson: { dx, dy, ...(good === undefined ? {} : { good }) },
+  open: () => `
+    works.close(); works.pick(null); works.taught(["planks", "pylon", "bench"]);
+    works.zoom(8); works.zoom(-2);
+    const [x,y] = works.state().land.depot;
+    works.look(x+${dx},y+${dy});
+  `,
+  visible: canvas,
+});
 
 const pieceScene = (kind: NonNullable<Scene["piece"]>): Scene => ({
   piece: kind,
@@ -136,6 +151,12 @@ const beltInHand: Scene = {
 };
 
 const scenes: Record<string, Scene> = {
+  "lesson-gatherer": lesson(-5, -3),
+  "lesson-deadfall": lesson(-5, -3, F.item("deadfall")),
+  "lesson-mill": lesson(-4, -3),
+  "lesson-plank": lesson(-4, -3, F.item("plank")),
+  "lesson-belt": lesson(-3, -3),
+  "lesson-depot": lesson(0, 0),
   keel: project,
   relay: project,
   berth: project,
@@ -753,6 +774,24 @@ const tapElement = (target: string): Step => [
 ];
 const press = (label: string): Step[] => [until(button(label), "Missing " + label), tapElement(button(label))];
 
+function lessonCard({ dx, dy, good }: NonNullable<Scene["lesson"]>): Step[] {
+  const steps: Step[] = [
+    ["tapAt", `(([x,y])=>works.page(x+${dx},y+${dy}))(works.state().land.depot)`],
+    until(`document.querySelector('${card}[data-kit-card^="tile:"]')`, "The lesson piece did not open"),
+    ["wait", 300],
+  ];
+  if (good !== undefined) {
+    const name = `document.querySelector('${card} [data-ref="item:${good}"]')`;
+    steps.push(
+      until(name, "No link to the lesson good"),
+      tapElement(name),
+      until(`document.querySelector('${card}[data-kit-card="item:${good}"]')`, "The lesson good did not open"),
+      ["wait", 300],
+    );
+  }
+  return steps;
+}
+
 /** When the foot scrolls with the outlets, all four turns must still
  * work at one spot. Check Remove is reachable without pressing it. */
 function turnSplitter(): Step[] {
@@ -1007,6 +1046,7 @@ function steps(view: Scene, at: number, focus = ""): Step[] {
     (view.stage === "orders" && !rideToSaltby);
   return widths.flatMap(([w, h, r], i) => [
     (view === recipe ||
+      view.lesson ||
       name === "sale-sign" ||
       name === "mill-aim" ||
       name === "save-place" ||
@@ -1382,7 +1422,8 @@ function steps(view: Scene, at: number, focus = ""): Step[] {
     // hover tip over the controls the picture is meant to show.
     ...(name === "splitter" && w >= 660 ? [...press("Rotate"), ["wait", 400]] : []),
     ...(view.stage === "bench" ? turnBench(i === 0, w < 660) : []),
-    ...(view.stage === "small" ? [until('works.state().nudge === "bench"', "No Bench lesson")] : []),
+    ...(view.lesson ? lessonCard(view.lesson) : []),
+    ...(name === "bench-lesson" ? [until('works.state().nudge === "bench"', "No Bench lesson")] : []),
     ...(view.stage === "depot" ? depotSteps(i === 0) : []),
     ...(name === "take-home" && i === 0
       ? [

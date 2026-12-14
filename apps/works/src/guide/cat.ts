@@ -1,5 +1,5 @@
 import { LEAPFROG } from "@sequoia-leaf/factory";
-import { shown as cardShown, watch } from "@sequoia-leaf/kit/card.ts";
+import { deck, shown as cardShown, watch } from "@sequoia-leaf/kit/card.ts";
 /**
  * Fika, the Works' cat and the one to ask how to do a thing (`asks.ts`): the town's own
  * drawing (`@sequoia-leaf/kit/cat.ts`) in its own coat (`@sequoia-leaf/town/folk.ts`), at a whole number
@@ -135,7 +135,17 @@ function spot(): { x: number; y: number } {
     const width = 180 * u; // #catsay
     const box = arm && card ? card.getBoundingClientRect() : null;
     const across = box && box.left < left + width && box.right <= Math.min(right, window.innerWidth - width - 8);
-    return { x: Math.round(across ? right : left), y: Math.round(bar.top + u * 2) };
+    const feet = bar.top + u * 2;
+    // The sheet leaves the last link or Back button clear. Keep Fika's
+    // touch target and first question mark out of the same space.
+    const press = card?.matches(".sheet") && deck.open?.avoid;
+    const under =
+      press &&
+      press.x < left + u * (CAT_W + 18) &&
+      press.x + press.w > left - 4 * u &&
+      press.y < feet &&
+      press.y + press.h > feet - (CAT_H + 9) * u;
+    return { x: Math.round(across || under ? right : left), y: Math.round(feet) };
   }
   return { x: Math.round(u * 6), y: Math.round(window.innerHeight - u * 6) };
 }

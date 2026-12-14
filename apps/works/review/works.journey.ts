@@ -7,12 +7,14 @@ import { dirname, isAbsolute, join, resolve } from "node:path";
 import * as F from "@sequoia-leaf/factory";
 import { crowdName } from "@sequoia-leaf/factory/test/crowd.ts";
 import { benchBlock } from "@sequoia-leaf/factory/test/designed.ts";
+import { staged } from "@sequoia-leaf/factory/test/yards.ts";
 import { coinsText } from "@sequoia-leaf/kit/say.ts";
 import { readWorld } from "@sequoia-leaf/world";
 
 import { button, centre, type Journey, starting, watchPresses } from "../../../packages/kit/tools/journey.ts";
 import { POST_NAME } from "../src/country/passengers.ts";
 import { itemRef, recipeRef } from "../src/ui/refs.ts";
+import { lesson } from "./lesson.ts";
 import { orbitalYard } from "./orbit.ts";
 import { buildAndClock, buyPlot, phoneHistory } from "./phone-work.ts";
 import { crossRelease, crossTogether, recording, togetherRecording } from "./rollout.ts";
@@ -22,10 +24,11 @@ const frame = 'document.querySelector("iframe.door-frame")';
 const phoneVisit = process.env.LEAF_JOURNEY_PART === "phone";
 const crateVisit = process.env.LEAF_JOURNEY_PART === "crate";
 const millVisit = process.env.LEAF_JOURNEY_PART === "mill";
+const lessonVisit = process.env.LEAF_JOURNEY_PART === "lesson";
 const phoneTree = process.env.LEAF_JOURNEY_PART === "phone-tree";
 const phone = phoneVisit
   ? 360
-  : Number(process.env.LEAF_JOURNEY_PHONE ?? (crateVisit || millVisit || phoneTree ? 360 : 0));
+  : Number(process.env.LEAF_JOURNEY_PHONE ?? (crateVisit || millVisit || lessonVisit || phoneTree ? 360 : 0));
 const viewport = phone ? (phone === 360 ? "360x800" : "412x915") : "1920x1080";
 async function enter(j: Journey): Promise<void> {
   // Aim after the letter rises. On a phone this used to put the dock's
@@ -39,7 +42,9 @@ async function enter(j: Journey): Promise<void> {
   await j.until("the letter put away", '!document.querySelector("#arrival")');
   if (phoneVisit) await j.picture("dock-" + process.env.LEAF_JOURNEY_ENGINE);
   await door(j);
-  await welcome(j);
+  // The lessons precede the Outposts notice.
+  if (lessonVisit) await j.until("the lesson yard", 'win.worksPieces?.("Gatherer").length === 3');
+  else await welcome(j);
 }
 
 async function door(j: Journey): Promise<void> {
@@ -2359,6 +2364,7 @@ async function highDock(j: Journey): Promise<void> {
 // Each key gets a fresh Town, yard and browser in its own CI job. Add an independent
 // visit here. Only put rows together when they need what the earlier presses did.
 const visits = {
+  lesson: (j: Journey) => (lessonVisit ? lesson(j, steadyCamera) : Promise.resolve()),
   mill: (j: Journey) =>
     millVisit ? j.rows([["Build a Mill and set its clock to half speed", () => buildAndClock(j)]]) : Promise.resolve(),
   crate: (j: Journey) =>
@@ -2691,8 +2697,9 @@ if (import.meta.main) {
     starting("staging the yard and its world");
     const base = server.base;
     const tier = part === "tenth" ? 9 : part === "outposts" ? 5 : null;
-    const yard =
-      part === "keel"
+    const yard = lessonVisit
+      ? staged("small")
+      : part === "keel"
         ? orbitalYard("keel")
         : part === "orbit"
           ? orbitalYard("last")

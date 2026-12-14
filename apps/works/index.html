@@ -915,6 +915,17 @@
       .k-info .said {
         display: block;
       }
+      /* Keep a short name such as The Yard on one line. A longer name
+         still wraps within the card, with one continuous tap target. */
+      .k-info .k-info-tag .k-named,
+      .k-info .k-info-glance .k-named {
+        display: inline-block;
+        max-width: 100%;
+      }
+      /* Leave the first use visible when Back came from a short sheet. */
+      .k-info.sheet:has(.k-info-glance) .k-info-head .k-name {
+        font: var(--f-name);
+      }
       .k-info.pinned:not(.sheet) .said {
         min-height: 2lh;
       }

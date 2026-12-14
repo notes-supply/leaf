@@ -1,0 +1,9 @@
+{
+  "id": "gatherer-card-next-step",
+  "at": "2026-12-14T19:54Z",
+  "title": "the gatherer knows what it's for now",
+  "lines": [
+    "a placed Gatherer's card names its deposit and plot, then says what to do next, like \"Make planks at the mill.\"",
+    "it also shows its real rate, like \"Power is short. Working at 80%.\" Fika no longer sits on the card's Back button at 360 px."
+  ]
+}

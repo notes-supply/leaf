@@ -1,7 +1,7 @@
 /** The gatherer on the page: a gnome in the hat of what he gathers (his grade's brim), at work on his deposit, with his basket, rake, barrow and cart. */
-import { ALL_ITEMS, GATHER_WORK, isItem, isRaw, makes, NONE, WORK, type Yard } from "@sequoia-leaf/factory";
+import { ALL_ITEMS, GATHER_WORK, isItem, isRaw, ITEM_INFO, makes, NONE, WORK, type Yard } from "@sequoia-leaf/factory";
 import { GREEN, WATER } from "@sequoia-leaf/kit/palette.ts";
-import { perMinute, whole } from "@sequoia-leaf/kit/say.ts";
+import { perMinute } from "@sequoia-leaf/kit/say.ts";
 import { hash, makeCanvas, must } from "@sequoia-leaf/kit/util.ts";
 
 import { cart } from "../art/grade4.ts";
@@ -85,13 +85,15 @@ export const gatherer: KindPage = {
   // Standing, what it gathers now of what lies under it, at that thing's own pace (`rateOf`): a star
   // crystal gatherer is far slower than its kind's pace says.
   standing: {
-    pace: (p) => ({ label: "Gathers", value: perMinute(p.rate ?? 0) }),
+    pace: (p) => ({ label: "Gathers", value: p.perMinute ?? perMinute(0) }),
     // Where the land has seams of what it gathers: whether it stands on one, so makes loads, or on the plain bed beside.
-    stats: (p) =>
-      p.seam === null
-        ? []
-        : [{ label: "On a seam", value: p.seam.on ? `Yes: loads of ${whole(p.seam.load)}` : "No: one at a time" }],
+    stats: (p) => {
+      if (p.gathering && ITEM_INFO[p.gathering.item]?.gather && p.rate && p.rate > 0)
+        return [{ label: "Time for 1", value: `${Math.round(60 / p.rate)} seconds` }];
+      return p.seam ? [{ label: "On a seam", value: p.seam.on ? "Yes" : "No, 1 at a time" }] : [];
+    },
   },
-  rows: () => [{ label: "Gathers", things: ALL_ITEMS.filter(isRaw).map((r) => ({ ref: itemRef(r) })) }],
+  rows: (p) =>
+    p.facing === null ? [{ label: "Gathers", things: ALL_ITEMS.filter(isRaw).map((r) => ({ ref: itemRef(r) })) }] : [],
   faces: true,
 };

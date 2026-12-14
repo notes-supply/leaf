@@ -51,7 +51,9 @@ import {
   upgradePrice,
   type Yard,
 } from "@sequoia-leaf/factory";
-import { xy } from "@sequoia-leaf/factory/test/near.ts";
+import { tileNear, xy } from "@sequoia-leaf/factory/test/near.ts";
+import { staged } from "@sequoia-leaf/factory/test/yards.ts";
+import { namedIn } from "@sequoia-leaf/kit/face.ts";
 import { fromLeaf } from "@sequoia-leaf/kit/purse.ts";
 
 import { depot } from "../kinds/depot.ts";
@@ -241,6 +243,25 @@ describe("a card", () => {
     });
   });
 
+  test("each placed Gatherer leads from its deposit and plot to the good and machine that use it", () => {
+    const y = staged("small");
+    S.world = y;
+    for (const [i, raw, product] of [
+      [tileNear(-5, -3), item("deadfall"), item("plank")],
+      [tileNear(6, -4), item("ore"), item("ingot")],
+      [tileNear(-6, 3), item("stone"), item("brick")],
+    ] as const) {
+      const p = printOf(tileRef(i));
+      const plot = y.land.plots[y.land.plot[i] ?? -1];
+      if (p?.card !== "standing" || !p.gathering || !plot) throw Error("No Gatherer on the lesson line");
+      const { what, next, mentions } = p.gathering;
+      const links = (s: string) =>
+        namedIn(s, mentions).parts.flatMap((part) => (typeof part === "string" ? [] : [part.ref]));
+      expect(links(what)).toEqual([itemRef(raw), plotRef(plot.plot)]);
+      expect(links(next)).toEqual([itemRef(product), machineRef(MILL)]);
+    }
+  });
+
   test("of a gatherer where power does not reach says it gathers 0 a minute", () => {
     const y = create({ seed: 5, tier: 2 });
     const lit = litOf(y);
@@ -249,7 +270,11 @@ describe("a card", () => {
     );
     build(y, GATHERER, dark % y.land.w, Math.floor(dark / y.land.w), 0, Infinity);
     S.world = y;
-    expect(printOf(tileRef(dark))).toMatchObject({ perMinute: "0 /min" });
+    expect(printOf(tileRef(dark))).toMatchObject({
+      perMinute: "0 /min",
+      trouble: true,
+      gathering: { item: y.land.deposit[dark] },
+    });
   });
 
   test("prints plain values only, read back as they are: every card of a yard with a piece of each kind it can stand", () => {
