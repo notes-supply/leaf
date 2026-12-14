@@ -2111,6 +2111,24 @@
         grid-area: 2 / 2;
         justify-self: center;
       }
+      /* Give the outlets some of the space round the tile. The same
+         button fits No belt on one line and a long share on two. */
+      @media (max-width: 659px) {
+        .ways.splitter > .k-btn {
+          justify-self: center;
+          width: calc(100% + var(--k-gutter));
+          min-height: 44px;
+          box-sizing: border-box;
+          padding-inline: 0;
+          white-space: normal;
+          line-height: calc(var(--t-m) - var(--u) * 2);
+          text-align: center;
+        }
+        .ways.splitter canvas {
+          max-width: calc(var(--u) * 32);
+          max-height: calc(var(--u) * 32);
+        }
+      }
       .way-cell {
         display: flex;
         flex-direction: column;

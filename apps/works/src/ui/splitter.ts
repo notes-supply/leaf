@@ -57,7 +57,7 @@ export function splitterWays(
   ways: WaysPrint,
   press: ((way: number) => void) | null,
 ): HTMLElement {
-  const box = el("div", "ways");
+  const box = el("div", "ways splitter");
   const d = ways.dir;
   // A copy: the tile is the belts' own in its grade's wood, kept for every splitter that looks the
   // same, and the arrowheads and the flag drawn on it here are this
@@ -253,7 +253,7 @@ export function wayBlocks(
             el("span", "shr-what", { text: "Shares" }),
             el("b", "shr-opens", {}, icon("lock"), thing(p.sharesLocked)),
           );
-    out.push({ title: "Ways out", body: locked ? el("div", "ways-under", {}, ways, locked) : ways });
+    out.push({ title: "Ways out", together: true, body: locked ? el("div", "ways-under", {}, ways, locked) : ways });
   }
   if (p.mouthIn) out.push({ title: TUNNEL_INPUTS, body: mouthInWays(art, grade, p.mouthIn, onMouth) });
   if (p.farOut) out.push({ title: "Ways", body: farOutWays(art, grade, p.farOut, onOut, onMouth) });

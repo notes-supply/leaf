@@ -24,6 +24,8 @@ export interface Block {
   readonly title?: string;
   readonly note?: string;
   readonly body?: string | Node;
+  /** Let the actions scroll before cutting a diagram into separate views. */
+  readonly together?: boolean;
   readonly line?: boolean;
   readonly lit?: boolean;
 }
@@ -286,7 +288,7 @@ function blockOf(b: Block, d: Description, h: Hands): HTMLElement {
   if (b.line) return el("div", `k-info-block line${b.lit ? " lit" : ""}`, {}, title, body, note);
   return el(
     "div",
-    `k-info-block${b.lit ? " lit" : ""}`,
+    `k-info-block${b.lit ? " lit" : ""}${b.together ? " together" : ""}`,
     {},
     title || note ? el("div", "k-info-bhead", {}, title, note) : null,
     body,
