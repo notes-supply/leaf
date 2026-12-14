@@ -31,6 +31,19 @@ const B = { b: 1 };
 const spot = { x: 0, y: 0, w: 10, h: 10 };
 
 describe("registering and describing", () => {
+  test("a link can show a name without opening a second card, even when both link to each other", () => {
+    const { deck } = table();
+    deck.register("study", () => ({ name: "Oil", tag: deck.face("recipe:oil")?.name ?? "" }));
+    deck.register(
+      "recipe",
+      () => ({ name: "Lamp oil recipe", tag: deck.face("study:press")?.name ?? "" }),
+      () => ({ name: "Lamp oil" }),
+    );
+    expect(deck.describe("study:press")?.tag).toBe("Lamp oil");
+    expect(deck.describe("recipe:oil")?.tag).toBe("Oil");
+    deck.register("recipe", () => ({ name: "Oil recipe" }));
+    expect(deck.face("recipe:oil")?.name).toBe("Oil recipe");
+  });
   test("a reference names a registered kind and an id", () => {
     const { deck } = table();
     expect(deck.describe("item:gear")?.name).toBe("Gear");

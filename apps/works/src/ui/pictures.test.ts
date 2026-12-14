@@ -119,7 +119,7 @@ describe("a picture for everything a screen shows", () => {
     expect(all.length).toBeGreaterThan(30);
     for (const u of all) {
       expect([u.name, pictured(u)]).toEqual([u.name, true]);
-      expect(unlockRef(u)).toMatch(/^(?:machine|item|plot|tool|perk):/);
+      expect(unlockRef(u)).toMatch(/^(?:machine|recipe|plot|tool|perk):/);
     }
   });
 

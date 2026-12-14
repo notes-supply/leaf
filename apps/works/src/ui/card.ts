@@ -66,9 +66,8 @@ import { doNow } from "../yard.ts";
 import { cardOf, type Face, type Hands, rowFace, STATUS } from "./cards.ts";
 import { clockBusy, clockNode, feedClock, keepClock } from "./clocks.ts";
 import { coverVersion, yardCardBoxes } from "./covers.ts";
-import { setFaces } from "./goal.ts";
 import { openPanel } from "./panels.ts";
-import { printOf } from "./prints.ts";
+import { facePrint, printOf, related } from "./prints.ts";
 import { clockRef, DESIGNS_REF, itemRef, plotRef, tileRef } from "./refs.ts";
 import { SMALL } from "./screens.ts";
 import { feedShares, sharesBusy, sharesNode } from "./shares.ts";
@@ -233,12 +232,6 @@ async function stepInside(id: number | null, from?: { x: number; y: number }): P
   workshop(drawn.art, design, (place) => (place === undefined ? openDesigns() : placeDesign(place)), from);
 }
 
-/** What a row of a list shows of a thing, from its print: its name and picture as its card has them, and nothing else of the card. */
-export function rowFaceOf(ref: string): Face | null {
-  const p = printOf(ref);
-  return p && drawn.art && rowFace(drawn.art, p, HANDS, rowFaceOf);
-}
-
 /** Says what every kind of thing in the yard is: each card drawn from its print, and each row of a list from its print's face. */
 export function initCard(art: Art): void {
   activeYard.use((life) =>
@@ -253,11 +246,11 @@ export function initCard(art: Art): void {
   drawn.art = art;
   // A Factory taken up with no design chosen, and a design just saved, show the member's designs.
   toolHooks.designs = () => void openDesigns();
-  setFaces(rowFaceOf);
   // A name the player typed may need to wrap in the middle of a word.
   register("blueprint", (name) => ({ name, member: true }));
   for (const kind of [
     "item",
+    "recipe",
     "machine",
     "tile",
     "plot",
@@ -272,10 +265,18 @@ export function initCard(art: Art): void {
     "designs",
     "signs",
   ]) {
-    register(kind, (id) => {
-      const p = printOf(`${kind}:${id}`);
-      return p && cardOf(art, p, HANDS);
-    });
+    register(
+      kind,
+      (id) => {
+        const ref = `${kind}:${id}`;
+        const p = printOf(ref);
+        return p && cardOf(art, p, HANDS, related(ref, p));
+      },
+      (id): Face | null => {
+        const p = facePrint(kind, id);
+        return p && rowFace(art, p, HANDS);
+      },
+    );
   }
 }
 
@@ -288,8 +289,11 @@ function routeSays(ref: string): string {
 }
 
 /** What the card a reference names prints now, and a dock's route, as one string: the key it is kept by. */
-export const cardKey = (ref: string | null): string =>
-  ref ? `${ref}|${JSON.stringify(printOf(ref))}|${routeSays(ref)}` : "";
+export function cardKey(ref: string | null): string {
+  if (!ref) return "";
+  const p = printOf(ref);
+  return `${ref}|${JSON.stringify(p)}|${JSON.stringify(p && related(ref, p))}|${routeSays(ref)}`;
+}
 
 /** A box of tiles in page pixels, at the current zoom. */
 function onPage(b: Box): Spot {

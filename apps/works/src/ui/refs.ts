@@ -2,6 +2,7 @@
  * The names cards go by. A card is named by a reference, by its number in the rules' tables:
  *
  * - `item:<item>` a thing;
+ * - `recipe:<item>` how a machine makes it, by the one thing its recipe names;
  * - `machine:<kind>` a kind of piece, and `machine:<kind>.<grade>` that kind at a grade above the
  *   first ("Belt II");
  * - `tile:<index>` whatever stands on a tile of the yard;
@@ -35,6 +36,7 @@ import {
 } from "@sequoia-leaf/factory";
 
 export const itemRef = (k: Item): string => `item:${k}`;
+export const recipeRef = (k: Item): string => `recipe:${k}`;
 /** A kind of piece; with a grade above the first, that kind at that grade. */
 /** A kind, at a grade, and for a tunnel the tiles it passes under, which its price goes by: `machine:<kind>.<grade>.<span>`. */
 export const machineRef = (k: Kind, grade = 1, span = 0): string =>
@@ -84,7 +86,7 @@ export function unlockRef(u: Unlock): string {
     case "grade":
       return machineRef(u.kind, u.grade);
     case "recipe":
-      return itemRef(u.item);
+      return recipeRef(u.item);
     case "plot":
       return plotRef(u.plot);
     // Plots put up for sale together: the card of the cheapest, which says how the rest are priced.
