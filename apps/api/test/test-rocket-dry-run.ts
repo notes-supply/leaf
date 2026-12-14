@@ -52,7 +52,7 @@ for (const { state } of db
   let onTestPast = 0;
   for (const p of [y, ...y.outposts])
     for (let i = 0; i < p.kind.length; i++) {
-      if (p.kind[i] !== PAD) continue;
+      if (p.kind[i] !== PAD || F.pieceOf(p, i) !== i) continue;
       n.pads++;
       if (p.set[i] !== TEST) continue;
       n.padsOnTest++;
