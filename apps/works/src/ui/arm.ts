@@ -24,14 +24,11 @@ const itemName = (n: Item | null) => (n === null ? "Any item" : (ITEM_INFO[n]?.n
 export const tilesAway = (tiles: number, dir: number) => `${tilesText(tiles)} ${direction(dir)}`;
 
 /** Four significant digits fit even a clocked Arm on a narrow sheet. */
-const rateNumber = (v: number) => exact(Number(v.toPrecision(4)));
-export const armRate = (v: number) => `${rateNumber(v)} ${PER_MINUTE}`;
+export const armRate = (v: number) => `${exact(Number(v.toPrecision(4)))} ${PER_MINUTE}`;
 
 /** Show the trade before the press, at this Arm's own grade and clock. */
-const moves = (grade: number, clock: number, reach: HopReach, pickup: ArmDistance) =>
-  (makes(LEAPFROG, grade, null) * clock * hopWork(1)) / hopWork(reach, pickup);
 export const armPace = (grade: number, clock: number, reach: HopReach, pickup: ArmDistance = 1) =>
-  armRate(moves(grade, clock, reach, pickup));
+  armRate((makes(LEAPFROG, grade, null) * clock * hopWork(1)) / hopWork(reach, pickup));
 
 export function armEnds(
   arm: { readonly pickup: ArmDistance; readonly reach: HopReach; readonly dir: number },
@@ -51,7 +48,7 @@ export function armEnds(
       return {
         id: String(tiles),
         name: String(tiles),
-        sub: `${rateNumber(moves(grade, clock, reach, pickup))}${PER_MINUTE}`,
+        sub: armPace(grade, clock, reach, pickup),
         change: back ? { pickup } : { reach },
       };
     });

@@ -201,9 +201,9 @@ async function sameArmRate(j: Journey, tiles: number, pace: string): Promise<voi
   const rate = (button: string) => `${button}?.querySelector(".k-sub")?.textContent`;
   await j.until(
     `both ends at ${tiles} and ${pace} a minute on both buttons and the card`,
-    `${chosenPickup(tiles)} && ${chosenDrop(tiles)} && ${rate(armPickup(tiles))}?.startsWith("${pace}/")
+    `${chosenPickup(tiles)} && ${chosenDrop(tiles)} && ${rate(armPickup(tiles))}?.startsWith("${pace} /")
       && ${rate(armPickup(tiles))} === ${rate(armDrop(tiles))}
-      && document.querySelector(".k-info.pinned .k-info-stats")?.textContent.replaceAll(" ","").includes(${rate(armPickup(tiles))})`,
+      && document.querySelector(".k-info.pinned .k-info-stats")?.textContent.includes(${rate(armPickup(tiles))})`,
   );
   await j.until(
     "the rates fit inside their buttons",
