@@ -131,6 +131,8 @@ def main():
     if sys.argv[1:2] == ["check"]:
         if len(sys.argv) != 2:
             sys.exit("Usage: ./leaf check")
+        if subprocess.run([sys.executable, root / "apps/api/scripts/check-images.py"]).returncode:
+            return 1
         for args in (["fmt", "--check"], ["check", "--build"], ["run", "imports"], ["run", "pages"]):
             try:
                 result = subprocess.run(["bun", *args], cwd=root)
@@ -148,7 +150,7 @@ def main():
     if len(sys.argv) == 1 or sys.argv[1] in ("help", "-h", "--help"):
         print("Leaf on thasus    ./leaf COMMAND [options]\n")
         commands = {
-            "check": ("", "Local format, types, imports and page build before pushing"),
+            "check": ("", "Local images, format, types, imports and page build before pushing"),
             "status": ("[SHA] [--wait SECONDS]", "Check the release, pages, writer and memory"),
             "read": ("PR", "Read the checked head and review findings"),
             "gate": ("PR|REF [--dry NAME]", "Compare Works rules or run a dry run on a private snapshot"),
