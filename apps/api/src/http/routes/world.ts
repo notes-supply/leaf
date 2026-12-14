@@ -310,6 +310,7 @@ export const GameWorldHandlers = HttpApiBuilder.group(LeafApi, "gameWorld", (han
                 code: "slow_down",
                 message: "Yards are asked for faster than Leaf answers them",
               });
+            yield* play.beforePictures(playerId);
             const yard = yield* claims.yard(SITE.test(params.site) ? Number(params.site) : -1);
             if (yard.is === "no_such_site")
               return yield* new WorldMissing({ code: "no_such_site", message: "The world has no such site" });

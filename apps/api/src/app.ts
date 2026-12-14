@@ -1,5 +1,5 @@
 import { BunHttpServer, BunServices } from "@effect/platform-bun";
-import { Duration, Effect, Layer } from "effect";
+import { Cause, Duration, Effect, Layer } from "effect";
 import { SecureRandom } from "effect/crypto";
 import { FetchHttpClient, HttpRouter } from "effect/http";
 
@@ -74,11 +74,25 @@ export const routerConfig = { ignoreTrailingSlash: false };
 
 const STOP_GRACE = Duration.millis(200);
 
+// The optimisation is optional. A failed hint mustn't prevent the socket
+// farewell or the server coming up. No page or state travels in the log.
+const handoff = <A>(work: Effect.Effect<A>) =>
+  Effect.catchCause(work, (cause) =>
+    Cause.hasInterruptsOnly(cause) ? Effect.interrupt : Effect.logWarning("works_handover_missed"),
+  );
+
 const Farewell = Layer.effectDiscard(
   Effect.gen(function* () {
     const live = yield* Live;
     const streams = yield* OpenStreams;
-    yield* Effect.addFinalizer(() => Effect.andThen(live.farewell, streams.end));
+    const play = yield* Play;
+    yield* Effect.forkScoped(handoff(play.resume));
+    yield* Effect.addFinalizer(() =>
+      Effect.all(
+        [handoff(Effect.timeoutOption(play.handOver, STOP_GRACE)), Effect.andThen(live.farewell, streams.end)],
+        { concurrency: "unbounded", discard: true },
+      ),
+    );
   }),
 );
 

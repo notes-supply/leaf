@@ -44,6 +44,8 @@ const StoredAt = Schema.Struct({
 export type StoredAt = typeof StoredAt.Type;
 
 const Answered = Schema.Struct({ result: Schema.String });
+const Watched = Schema.Struct({ playerId: PlayerUuid, askedAt: Schema.Int });
+type Watched = typeof Watched.Type;
 
 const readJson = Schema.decodeUnknownOption(Schema.fromJsonString(Schema.Unknown));
 const keptPostcard = (text: string): Option.Option<Postcard> =>
@@ -228,6 +230,8 @@ export class PlayStore extends Context.Service<
   {
     readonly read: (playerId: PlayerId, game: string) => Effect.Effect<Option.Option<Stored>>;
     readonly storedAt: (playerId: PlayerId, game: string) => Effect.Effect<Option.Option<StoredAt>>;
+    readonly handOver: (watched: readonly Watched[]) => Effect.Effect<void>;
+    readonly resume: Effect.Effect<readonly Watched[]>;
     readonly due: (game: string, now: number) => Effect.Effect<readonly PlayerId[]>;
     readonly firstDue: Effect.Effect<ReadonlyMap<string, number>>;
     readonly rest: (playerId: PlayerId, game: string, rev: number, reads: boolean) => Effect.Effect<void>;
@@ -309,6 +313,11 @@ export class PlayStore extends Context.Service<
         Result: StoredAt,
         execute: (of) => sql`SELECT s.rev, s.due_at AS dueAt, ${kept(of)}`,
       });
+      const resume = SqlSchema.findAll({
+        Request: Schema.Void,
+        Result: Watched,
+        execute: () => sql`DELETE FROM works_watched RETURNING player_id AS playerId, asked_at AS askedAt`,
+      });
       const due = SqlSchema.findAll({
         Request: Schema.Struct({ game: Schema.String, now: Schema.Int }),
         Result: Schema.Struct({ playerId: PlayerUuid }),
@@ -365,6 +374,16 @@ export class PlayStore extends Context.Service<
       return PlayStore.of({
         read: (playerId, game) => read({ playerId, game }).pipe(Effect.orDie),
         storedAt: (playerId, game) => storedAt({ playerId, game }).pipe(Effect.orDie),
+        handOver: (watched) =>
+          sql
+            .withTransaction(
+              Effect.gen(function* () {
+                yield* sql`DELETE FROM works_watched`;
+                for (const row of watched) yield* sql`INSERT INTO works_watched ${sql.insert(row)}`;
+              }),
+            )
+            .pipe(Effect.orDie),
+        resume: resume().pipe(Effect.orDie),
         lands: (ids) =>
           ids.length === 0
             ? Effect.succeed(new Map())
