@@ -21,7 +21,7 @@ import { point, shown, surface } from "@sequoia-leaf/kit/card.ts";
 import { placeOf } from "@sequoia-leaf/kit/keyboard.ts";
 import { forControl, heldAgain, typing } from "@sequoia-leaf/kit/keys.ts";
 import { LONG_PRESS } from "@sequoia-leaf/kit/press.ts";
-import { type Scope, scope } from "@sequoia-leaf/kit/scope.ts";
+import { type Listen, type Scope, scope } from "@sequoia-leaf/kit/scope.ts";
 import { unlock } from "@sequoia-leaf/kit/sound.ts";
 
 import { bareHooks, isBare, toggleBare, unbare } from "./bare.ts";
@@ -39,6 +39,7 @@ import { activeYard } from "./outposts/active.ts";
 import { pinched, wheeled } from "./pinch.ts";
 import { isWhole } from "./plans.ts";
 import { askedAt, onYard, pointSign, pressedSign, pressingNow, saleSigns } from "./press.ts";
+import { spent } from "./spent.ts";
 import { S, tileAt, toYard } from "./state.ts";
 import {
   aimAt,
@@ -493,9 +494,27 @@ export function initInput(canvas: InputSurface): void {
     }),
   );
   const life = scope();
+  // A press or a wheel step can run between the browser's frame stamp and our callback.
+  function onInput<K extends keyof GlobalEventHandlersEventMap>(
+    target: EventTarget,
+    kind: K,
+    handle: (event: GlobalEventHandlersEventMap[K]) => void,
+    options?: Listen,
+  ): void {
+    life.on(
+      target,
+      kind,
+      (event) => {
+        const start = performance.now();
+        handle(event);
+        spent.window?.between("input", start, performance.now());
+      },
+      options,
+    );
+  }
   // The interface put away, a press already on the yard (the right button taking pieces away) goes no further.
   bareHooks.hidden = dropPresses;
-  life.on(
+  onInput(
     document,
     "pointerdown",
     (e) => {
@@ -507,11 +526,11 @@ export function initInput(canvas: InputSurface): void {
 
   // A press on the yard is read here: the cards do not put themselves away for it.
   surface(canvas, true);
-  life.on(canvas, "pointerdown", (e) => pressed(e, canvas, life));
+  onInput(canvas, "pointerdown", (e) => pressed(e, canvas, life));
   // For a review page: where the plots for sale's signs are, in world tiles (`review/pair.ts` `--sign`).
   Reflect.set(globalThis, "worksSaleSigns", saleSigns);
 
-  life.on(canvas, "pointermove", (e) => {
+  onInput(canvas, "pointermove", (e) => {
     const d = downs.get(e.pointerId);
     if (e.pointerType === "mouse") mouse = mouseAt(e, d);
     if (!d) return;
@@ -536,18 +555,18 @@ export function initInput(canvas: InputSurface): void {
     d.last = t;
   });
 
-  life.on(canvas, "pointerup", lift);
-  life.on(canvas, "pointercancel", lift);
+  onInput(canvas, "pointerup", lift);
+  onInput(canvas, "pointercancel", lift);
   // A press whose hold on its pointer is lost (to the browser, or another element) is over, as a cancelled one.
-  life.on(canvas, "lostpointercapture", lift);
+  onInput(canvas, "lostpointercapture", lift);
   // A finger's tap is all told by now. The click a browser makes of it afterwards would land on
   // whatever the tap put under the finger: a button of the card it opened.
-  life.on(canvas, "touchend", (e) => e.preventDefault());
-  life.on(canvas, "pointerleave", (e) => {
+  onInput(canvas, "touchend", (e) => e.preventDefault());
+  onInput(canvas, "pointerleave", (e) => {
     if (e.pointerType !== "mouse") return;
     mouse = null;
   });
-  life.on(
+  onInput(
     canvas,
     "wheel",
     (e) => {
@@ -557,7 +576,7 @@ export function initInput(canvas: InputSurface): void {
     { passive: false },
   );
 
-  life.on(window, "keydown", (e) => {
+  onInput(window, "keydown", (e) => {
     unlock();
     // Enter or Space on a button is the button's, whatever the player has put on them.
     if (S.inInterior || typing(e) || inputHooks.settingsUp() || forControl(e)) return;
@@ -567,10 +586,10 @@ export function initInput(canvas: InputSurface): void {
     // A key held down rotates, removes or picks once: only moving the view, zooming and undoing go on.
     else if (act !== undefined && !act.again && takes(act.id)) DOES[act.id](e, act.nth);
   });
-  life.on(window, "keyup", (e) => {
+  onInput(window, "keyup", (e) => {
     held.delete(placeOf(e));
   });
-  life.on(window, "blur", letGo);
+  onInput(window, "blur", letGo);
 }
 
 /**

@@ -37,6 +37,9 @@ export class WorksWindow {
   readonly #ticks = new Float64Array(Math.ceil(FRAME_GAP_LIMIT_MS / TIMER_MS) + 1);
   #next = 0;
   #elapsed = 0;
+  // An input, a read or a map upload can run before the next animation
+  // callback but after its timestamp. Split such work at the timestamp.
+  readonly #jobs: { part: WorksPart; from: number; to: number }[] = [];
   #px = 0;
   #x = 0;
   #y = 0;
@@ -56,12 +59,18 @@ export class WorksWindow {
     this.#px = 0;
   }
 
-  begin(at: number): void {
+  begin(at: number, entered = at): void {
     if (this.#opened < 0) this.#opened = at;
     this.start = at;
     this.kept = false;
     this.#elapsed = 0;
     for (const part of WORKS_PARTS) this.#ms[part] = 0;
+    for (const { part, from, to } of this.#jobs) {
+      const ms = Math.min(to, entered) - Math.max(from, at);
+      if (ms > 0) this.add(part, ms);
+    }
+    this.#jobs.length = 0;
+    this.reached("callback", entered);
   }
 
   view(px: number, x: number, y: number, easing: boolean): void {
@@ -76,6 +85,19 @@ export class WorksWindow {
   add(part: WorksPart, ms: number): void {
     this.#ms[part] = (this.#ms[part] ?? 0) + ms;
     this.#elapsed += ms;
+  }
+
+  /** Up to the first drawing lap, charge just what the earlier parts left. */
+  reached(part: WorksPart, at: number): void {
+    this.add(part, Math.max(0, at - this.start - this.#elapsed));
+  }
+
+  /** Work outside the draw. Keep only substantial jobs until the next timestamp,
+   * bounded even if frames stop while the page is in the background. */
+  between(part: WorksPart, from: number, to: number): void {
+    if (to <= from) return;
+    this.add(part, to - from);
+    if (to - from >= 1 && this.#jobs.length < 32) this.#jobs.push({ part, from, to });
   }
 
   timer(at: number): void {
@@ -115,6 +137,11 @@ export class WorksWindow {
   }
 
   count(gap: number, slow: boolean, behind: boolean | null): void {
+    // The rest belongs to the callback about to begin, even on a short frame.
+    const end = this.start + gap;
+    for (const { part, from, to } of this.#jobs) {
+      if (to > end) this.add(part, Math.max(from, end) - to);
+    }
     const t = this.#totals;
     const mode = t[this.#activity];
     t.px = this.#px;
@@ -179,8 +206,10 @@ export const spent: {
 export function lap(part?: WorksPart | "until free" | "flush"): void {
   if (!spent.on && !spent.window) return;
   const now = performance.now();
-  if (spent.window && part !== "until free" && part !== "flush")
-    spent.window.add(part ?? "before", now - (part ? spent.at : spent.window.start));
+  if (spent.window && part !== "until free" && part !== "flush") {
+    if (part) spent.window.add(part, now - spent.at);
+    else spent.window.reached("before", now);
+  }
   if (spent.on && part) {
     spent.ms[part] = (spent.ms[part] ?? 0) + now - spent.at;
     const frame = spent.frames?.at(-1);

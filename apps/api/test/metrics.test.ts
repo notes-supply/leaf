@@ -533,7 +533,7 @@ const works: NonNullable<FrameReport["works"]> = {
     kept: true,
     behind: false,
     part: "standing",
-    ms: { before: 60, standing: 240, after: 10 },
+    ms: { callback: 20, pace: 2, resize: 4, "yard read": 30, "card begin": 4, standing: 240, after: 10 },
     timers: { count: 1, quietMs: 302, firstMs: 302, lastMs: 302 },
     previous: { "floor check": 72 },
   },

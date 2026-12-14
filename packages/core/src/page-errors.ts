@@ -160,10 +160,20 @@ export interface LongFrame {
 
 export const WORKS_RENDERERS = ["swiftshader", "warp", "llvmpipe", "software", "hardware", "2d"] as const;
 export const WORKS_PARTS = [
+  "callback",
+  "pace",
+  "recover",
+  "resize",
   "before",
+  "yard read",
+  "yard tick",
+  "camera",
+  "input",
   "page",
+  "map tick",
   "layout",
   "ahead",
+  "card begin",
   "cpu floor",
   "cpu things",
   "floor ready",
@@ -184,6 +194,7 @@ export const WORKS_PARTS = [
   "card",
   "wider floor",
   "words",
+  "measure",
   "map programs",
   "map squares",
   "map roads",

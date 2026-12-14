@@ -57,6 +57,24 @@ function rig(focused: boolean) {
 }
 
 describe("a game's frames", () => {
+  test("passes the actual callback time separately from the browser's frame timestamp", () => {
+    const r = rig(true);
+    let stamps: number[] = [];
+    const loop = paced(
+      r.sc,
+      (at, _dt, _rest, entered) => {
+        stamps = [at, entered];
+      },
+      { target: new EventTarget(), focused: () => true, now: () => r.state.t },
+    );
+    loop.wake();
+    r.wait(375);
+    const fn = [...frames.values()][0];
+    fn?.(1000);
+    expect(stamps).toEqual([1000, 1375]);
+    r.sc.close();
+  });
+
   test("come every time the screen shows one while the member is at the page", () => {
     const r = rig(true);
     r.loop.wake();
