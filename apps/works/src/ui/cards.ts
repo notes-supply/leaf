@@ -555,11 +555,11 @@ function heldRows(p: StandingPrint, k: Kind): Row[] {
 }
 
 /** Opening a machine's front never turns an outlet into an input. */
-function inputs(p: StandingPrint): Stat[] {
+function inputs(p: StandingPrint): Block[] {
   if (p.frontInputs === null) return [];
   const outs = outsAs(p.machine.kind, p.straight);
   const except = outs.length === 1 && outs[0] ? `the ${outs[0].name}` : "the outlets";
-  return [{ label: "Inputs", value: `All but ${p.frontInputs ? except : direction(p.straight)}` }];
+  return [{ title: "Inputs", body: `All but ${p.frontInputs ? except : direction(p.straight)}`, line: true }];
 }
 
 /** A standing piece's own power in place of its kind's: at a clock other than 100%, what it draws and what a burner gives at it. */
@@ -665,16 +665,13 @@ function standingCard(art: Art, p: StandingPrint, hands: Hands): Description {
   if (room > 0) said.style.minHeight = `${room}px`;
   return {
     ...base,
-    stats: [
-      ...ownPace(ownPower(base.stats, p), p.flow, paceNow(own, p)),
-      ...(own?.stats?.(p, hands) ?? []),
-      ...inputs(p),
-    ],
+    stats: [...ownPace(ownPower(base.stats, p), p.flow, paceNow(own, p)), ...(own?.stats?.(p, hands) ?? [])],
     tag: said,
     // What a kind says is wrong with it comes first, straight under the status; the numbers and rows are under it.
     trouble: own?.trouble?.(p, hands) ?? [],
     blocks: [
       ...spareBlocks(m),
+      ...inputs(p),
       ...(p.seamFor === null ? [] : [{ body: p.seamFor }]),
       ...(own?.blocks?.(p, hands) ?? []),
       ...(p.flow ? [{ body: flowNode(art, p.flow) }] : []),

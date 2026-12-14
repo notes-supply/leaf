@@ -69,7 +69,7 @@ const pieceScene = (kind: NonNullable<Scene["piece"]>): Scene => ({
   open: () => `
       works.close();
       works.pick(null);
-      const {x,y} = works.where("${kind}")[0];
+      const {x,y} = works.where("${name === "pad-belt" ? "belt" : kind}")[0];
       works.zoom(8);
       works.zoom(-2);
       works.look(x, y);
@@ -674,6 +674,19 @@ function steps(view: Scene, at: number, focus = ""): Step[] {
           until(button(view.piece === "sorter" ? "Rotate" : "Remove"), `${view.piece} card did not open`),
           ["hoverAt", "({x:1,y:1})"],
           ["wait", 450],
+        ]
+      : []),
+    ...(name === "pad" && w < 660
+      ? [
+          [
+            "eval",
+            `(() => {
+              const rows = document.querySelectorAll(".k-info.pinned :is(.k-info-stat,.k-info-block)");
+              [...rows].find(e=>e.textContent.startsWith("Inputs")).scrollIntoView({block:"center"});
+              return true;
+            })()`,
+          ],
+          ["wait", 300],
         ]
       : []),
     ...(name === "study-goods" && i === 0
