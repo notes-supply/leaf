@@ -18,7 +18,7 @@ import { isLandId, type KeptLand, keptLandOf, keptOn, type Lands, piecesOn, tile
 import { type Land, plotName, plotNamed } from "./land.ts";
 import { keptNames, knownHere, regraded } from "./named.ts";
 import { emptyPlace, emptyYard } from "./newyard.ts";
-import { outpostOf, standHouse } from "./outposts.ts";
+import { outpostOf, OUTPOSTS_MOST, standHouse } from "./outposts.ts";
 import {
   ALL_ITEMS,
   BOX,
@@ -40,8 +40,6 @@ const isRec = (v: unknown): v is Rec => typeof v === "object" && v !== null && !
 const whole = (v: unknown, most: number): number | null =>
   typeof v === "number" && Number.isInteger(v) && v >= 0 && v <= most ? v : null;
 
-/** The most outposts a kept state is read with: more than any player may take. */
-const OUTPOSTS_MOST = 16;
 /** The highest site number an outpost is kept under. */
 const SITE_MOST = 0xffffffff;
 

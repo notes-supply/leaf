@@ -369,6 +369,21 @@ describe("taking an outpost", () => {
     expect(F.outpostRefusal(later, 0)?.why).toBe("Not enough Coins: 50,000 short");
   });
 
+  it("costs the tiers' three as ever, then Coins alone: each half again the last, the same from the tenth, to the most a home holds", () => {
+    expect([0, 1, 2].map(F.outpostPrice)).toEqual([50_000, 150_000, 450_000]);
+    expect([3, 4, 5, 6, 7, 8, 9, 10, 63].map(F.outpostPrice)).toEqual([
+      675_000, 1_012_500, 1_518_750, 2_278_125, 3_417_188, 5_125_781, 7_688_672, 7_688_672, 7_688_672,
+    ]);
+    // Past tier 8's commission, every next one is a matter of Coins; at the most a home holds, none.
+    const y = F.create({ seed: 3, tier: 9 });
+    for (let n = 0; n < 3; n++) y.outposts.push(y);
+    expect(F.outpostRefusal(y, 1e9)).toBeNull();
+    expect(F.outpostRefusal(y, F.outpostPrice(3) - 1)?.code).toBe("not_enough_coins");
+    y.outposts.length = F.OUTPOSTS_MOST;
+    y.outposts.fill(y);
+    expect(F.outpostRefusal(y, 1e12)?.code).toBe("too_many");
+  });
+
   it("is refused at a price other than the one it costs now, in the rules' words, nothing paid or taken", () => {
     const y = F.create({ seed: 3, tier: 7 });
     const till = y.till;

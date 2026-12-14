@@ -16,8 +16,8 @@
  * by `site` (none: the home); Undo's entries name theirs.
  *
  * An outpost has a house where a home has its depot (`kinds/house.ts`), stood with it. Taking one
- * (`takeOutpost`) costs Coins, the first `OUTPOST_FIRST` and each next `OUTPOST_RISE` times the last,
- * once the commission of its tier (`OUTPOST_TIERS`) is done; it may be given up (`giveUpOutpost`)
+ * (`takeOutpost`) costs Coins (`outpostPrice`), the first three once the commission of their tier
+ * (`OUTPOST_TIERS`) is done, every one after for Coins alone; it may be given up (`giveUpOutpost`)
  * while nothing stands on it but its house, for no Coins back. Leaf takes and gives up outposts in the
  * yard's one transaction with the claim and the land record (`apps/api/src/country/outposts.ts`).
  */
@@ -30,13 +30,25 @@ import { REASON } from "./reasons.ts";
 import { HOUSE, MILLI, NONE } from "./tables.ts";
 import { openFor, place, type Yard } from "./yard.ts";
 
-/** What the first outpost costs, in Coins; each next costs `OUTPOST_RISE` times the last. */
+/** What the first outpost costs, in Coins; each next of the tiers' (`OUTPOST_TIERS`) costs `OUTPOST_RISE` times the last. */
 export const OUTPOST_FIRST = 50_000;
 export const OUTPOST_RISE = 3;
-/** The tier whose commission must be done for each outpost, the first first: as many outposts as there are. */
+/** The tier whose commission must be done for each of the first outposts, the first first; any after asks for Coins alone. */
 export const OUTPOST_TIERS: readonly number[] = [6, 7, 8];
-/** What the `n`th outpost costs (0 the first). */
-export const outpostPrice = (n: number): number => OUTPOST_FIRST * OUTPOST_RISE ** n;
+/** Each outpost past the tiers' costs this many times the last, up to the tenth (`OUTPOST_FLAT`, 0 the first). */
+export const OUTPOST_ONWARD = 1.5;
+export const OUTPOST_FLAT = 9;
+/**
+ * The most outposts a home holds, and a kept state is read with: past what any member can pay for (some
+ * 440 million Coins), and its roads between yards, every two of them, inside what a yard is told (`towns.ts`).
+ */
+export const OUTPOSTS_MOST = 64;
+/** What the `n`th outpost costs (0 the first), in whole Coins: the tenth's and every one after, the same. */
+export function outpostPrice(n: number): number {
+  const last = OUTPOST_TIERS.length - 1;
+  if (n <= last) return OUTPOST_FIRST * OUTPOST_RISE ** n;
+  return Math.round(outpostPrice(last) * OUTPOST_ONWARD ** (Math.min(n, OUTPOST_FLAT) - last));
+}
 
 /** What every outpost is made from: the player's fields, each read and written on its home. */
 const OUTPOST: object = Object.create(
@@ -100,9 +112,9 @@ export interface OutpostRefusal {
  */
 export function outpostRefusal(home: Yard, coins: number, asked?: number): OutpostRefusal | null {
   const n = home.outposts.length;
+  if (n >= OUTPOSTS_MOST) return { code: "too_many", why: `You have ${n} outposts: no more may be taken` };
   const tier = OUTPOST_TIERS[n];
-  if (tier === undefined) return { code: "too_many", why: `You have ${n} outposts: no more may be taken` };
-  if (home.open.tier <= tier)
+  if (tier !== undefined && home.open.tier <= tier)
     return {
       code: "not_yet",
       why: `Finish the tier ${tier} commission to take your ${n === 0 ? "first" : "next"} outpost`,

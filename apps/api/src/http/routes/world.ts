@@ -1,7 +1,7 @@
 import { PURSE_HEADER } from "@sequoia-leaf/core";
 import type { PlayerId } from "@sequoia-leaf/core";
 import { COMPANY_ERRORS, CONFLICTS } from "@sequoia-leaf/core/interiors.ts";
-import { OUTPOST_TIERS, outpostPrice } from "@sequoia-leaf/factory";
+import { outpostPrice, OUTPOSTS_MOST } from "@sequoia-leaf/factory";
 import { Clock, Effect, Metric } from "effect";
 import { HttpServerRequest } from "effect/http";
 import { HttpApiBuilder, HttpApiSchema } from "effect/http-api";
@@ -127,11 +127,11 @@ export const GameWorldHandlers = HttpApiBuilder.group(LeafApi, "gameWorld", (han
     const relays = yield* Relays;
     const coins = yield* Coins;
     const outpost = yield* outposts;
-    /** The caller's outposts, the next one's price (none past the rules' last), and whether takes are open. */
+    /** The caller's outposts, the next one's price (none past the most a home holds), and whether takes are open. */
     const myOutposts = (player: PlayerId) =>
       Effect.map(Effect.all([claims.outpostsOf(player), offered]), ([held, enabled]) => ({
         outposts: held.map(({ site, since }) => ({ site, since })),
-        price: held.length < OUTPOST_TIERS.length ? outpostPrice(held.length) : null,
+        price: held.length < OUTPOSTS_MOST ? outpostPrice(held.length) : null,
         open: enabled,
       }));
     /** A take's or a giving up's answer: the caller's outposts after it, or why not. */
