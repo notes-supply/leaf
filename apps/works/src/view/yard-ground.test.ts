@@ -117,5 +117,5 @@ test("ground pictures and the floor texture agree on every deposit and on bare t
   const land = { ...LAND, w: deposit.length, h: 1, deposit };
   const tiles = yardTiles(land, () => false);
   expect([...deposit].map((_, i) => rawAt(land, i))).toEqual([...LYING, null, null]);
-  expect([...tiles.filter((_, i) => i % 4 === 0)]).toEqual([...LYING.map((_, i) => i + 1), 0, 0]);
+  expect(tiles.filter((_, i) => i % 4 === 0)).toEqual(Uint8Array.of(...LYING.map((_, i) => i + 1), 0, 0));
 });
