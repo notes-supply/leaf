@@ -38,7 +38,7 @@ function seal(g: Goal): { mark: Node; status: string; tone: string } {
   return { mark: el("i", "study-dot"), status: "Ready", tone: "ready" };
 }
 
-function stamp(g: Goal, choose: (g: Goal) => void): HTMLButtonElement {
+function stamp(g: Goal, choose: (g: Goal) => void) {
   const info = GOALS[g];
   const { mark, tone, status } = seal(g);
   const title = titleOf(g);
@@ -52,6 +52,7 @@ function stamp(g: Goal, choose: (g: Goal) => void): HTMLButtonElement {
         ? "Lesson"
         : "Project"
     : "";
+  const name = el("span", "study-name", { text: title });
   const node = el(
     "button",
     `study-step ${tone}${isNode(g) ? " project" : ""}`,
@@ -62,11 +63,11 @@ function stamp(g: Goal, choose: (g: Goal) => void): HTMLButtonElement {
       onclick: () => choose(g),
     },
     el("span", "study-pic", {}, goalPicture(g, 21)),
-    el("span", "study-name", { text: title }),
+    name,
     el("span", "study-status k-s", {}, mark, el("span", "", { text: [status, where].filter(Boolean).join(" · ") })),
   );
   tip(node, title, only?.says || (unlocks ? `Unlocks ${unlocks}.` : status));
-  return node;
+  return { node, name };
 }
 
 interface Actions {
@@ -82,6 +83,7 @@ export function studyMap(view: HTMLElement, life: Scope, actions: Actions) {
   const chart = el("div", "study-chart", {}, plane);
   const closed = el("span", "study-lock", {}, icon("lock"));
   const steps = new Map<Goal, HTMLButtonElement>();
+  const labels = new Map<HTMLButtonElement, HTMLElement>();
   const titles = new Map<number, HTMLButtonElement>();
   const upright = window.matchMedia("(max-width: 659px) and (height > 500px)");
   view.append(rail, chart);
@@ -96,8 +98,21 @@ export function studyMap(view: HTMLElement, life: Scope, actions: Actions) {
   let fitted = false;
   let waiting = false;
   let painted = 0;
+  let measured = "";
   let settle: (() => void) | undefined;
   let avoid: DOMRect | undefined;
+
+  // The last word often distinguishes two studies. If the whole name
+  // doesn't fit, leave the picture and let the tip and card give the name.
+  // Read all the boxes together, once per type size, never while panning.
+  function fitNames(size: string) {
+    if (size === measured) return;
+    measured = size;
+    const hide = new Set<HTMLButtonElement>();
+    for (const [node, title] of labels)
+      if (title.scrollWidth > title.clientWidth || title.scrollHeight > title.clientHeight) hide.add(node);
+    for (const node of labels.keys()) node.classList.toggle("picture-only", hide.has(node));
+  }
 
   function paint(still = false) {
     const c = current;
@@ -167,6 +182,7 @@ export function studyMap(view: HTMLElement, life: Scope, actions: Actions) {
       const size = tiny ? (scale * 32) / 12 : scale / density;
       place(closed, paper.lock, size, size);
     }
+    if (mode !== "distant") fitNames(mode + density);
     if (!still) settle = life.after(120, () => paint(true));
   }
   function apply(next: Camera, all = false, immediate = false): void {
@@ -261,6 +277,7 @@ export function studyMap(view: HTMLElement, life: Scope, actions: Actions) {
     unit = parseFloat(getComputedStyle(view).getPropertyValue("--u"));
     lens = lensFor(paper, room, unit, paper.vertical);
     painted = 0;
+    measured = "";
     const from = avoid;
     const point = picked === null ? null : paper.places.get(picked);
     if (fitted) fit();
@@ -278,9 +295,14 @@ export function studyMap(view: HTMLElement, life: Scope, actions: Actions) {
     view.classList.toggle("vertical", paper.vertical);
     paths = connections(paper, tree);
     steps.clear();
+    labels.clear();
     titles.clear();
     for (const stage of stages) titles.set(stage.tier, heading(stage, go));
-    for (const step of tree) steps.set(step.goal, stamp(step.goal, actions.choose));
+    for (const step of tree) {
+      const { node, name } = stamp(step.goal, actions.choose);
+      steps.set(step.goal, node);
+      labels.set(node, name);
+    }
     rail.replaceChildren(...titles.values());
     plane.replaceChildren(paths.graph, ...steps.values());
     if (paper.lock) plane.append(closed);

@@ -301,13 +301,23 @@ body:has(> #panel[data-panel="research"]:not([hidden])):has(> .k-info.pinned)::a
 .study-name {
   align-self: center;
   min-width: 0;
-  overflow-wrap: anywhere;
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 3;
+  max-height: 3lh;
+  overflow-wrap: normal;
   overflow: hidden;
   text-wrap: balance;
   line-height: 1.1;
+}
+.picture-only .study-name {
+  visibility: hidden;
+}
+.named .picture-only .study-pic {
+  grid-column: 1 / -1;
+  grid-row: 1;
+  background: none;
+}
+.named .study-name {
+  grid-column: 2;
+  grid-row: 1;
 }
 /* The reading pane always gives the full name, including a long single word. */
 .study-detail .gh-what,
@@ -357,11 +367,14 @@ body:has(> #panel[data-panel="research"]:not([hidden])):has(> .k-info.pinned)::a
   object-fit: contain;
 }
 .compact .study-name {
-  max-width: 100%;
+  width: 100%;
   flex: none;
-  overflow-wrap: normal;
-  text-overflow: ellipsis;
-  -webkit-line-clamp: 2;
+  max-height: 2lh;
+}
+.study-paper.compact .picture-only .study-pic {
+  position: absolute;
+  width: calc(var(--u) * 21);
+  height: calc(var(--u) * 21);
 }
 .compact .study-status {
   position: absolute;
@@ -445,7 +458,7 @@ body:has(> #panel[data-panel="research"]:not([hidden])):has(> .k-info.pinned)::a
 .study-reading > * {
   flex: none;
 }
-.study-page :is(.study-line-name, .study-name) {
+.study-page .study-line-name {
   text-decoration: underline dotted var(--k-violet);
   text-underline-offset: var(--u);
 }
@@ -648,7 +661,7 @@ body:has(> #panel[data-panel="research"]:not([hidden])):has(> .k-info.pinned)::a
     display: none;
   }
 }
-@container (width < 116px) {
+@container (width < 145px) {
   .road-name,
   .road-here span {
     display: none;

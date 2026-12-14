@@ -22,6 +22,14 @@ export function textFit(research: boolean) {
     if (by > tolerance) findings.set(what, Math.max(Math.ceil(by * 10) / 10, findings.get(what) ?? 0));
   };
   function check(root: Element) {
+    for (const name of root.querySelectorAll<HTMLElement>(".study-chart .study-name")) {
+      if (getComputedStyle(name).visibility !== "visible") continue;
+      const id = name.closest<HTMLElement>("[data-step]")?.dataset.step;
+      note(
+        "partial study name " + id,
+        Math.max(name.scrollWidth - name.clientWidth, name.scrollHeight - name.clientHeight),
+      );
+    }
     // Separate scroll surfaces. Check all their contents, even a card or
     // branch a long way beyond the viewport, in its own coordinate space.
     const seen = new Map<Element, Piece[]>();
