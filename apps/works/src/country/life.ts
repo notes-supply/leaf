@@ -9,6 +9,7 @@
 import { lessMotion } from "@sequoia-leaf/kit/dom.ts";
 import { along, edgeLength, type Stand, type Town, type World } from "@sequoia-leaf/world";
 
+import { townFlight } from "../art/kite.ts";
 import type { Machines } from "../art/machine-set.ts";
 import { postArt } from "../art/post.ts";
 import { cobbles, forecourt, shop } from "../art/shops.ts";
@@ -239,7 +240,7 @@ function postLife(
   f: Folk,
   post: PostScene,
   t: number,
-  draw: (c: HTMLCanvasElement, x: number, y: number, up: number, lamp?: number) => void,
+  draw: (c: HTMLCanvasElement, x: number, y: number, up: number, lamp?: number, litFromTop?: number) => void,
 ): void {
   const art = postArt();
   const street = post.marks > 0 ? streetOf(world, f.town) : [];
@@ -290,6 +291,18 @@ function postLife(
     if (h) draw(art.lanterns, h.x + h.w / 2, h.y + h.h, 17, 44);
   }
   const q = f.town.square;
+  if (post.kite) {
+    // Inside the single box, clear of the main road, the parade and the trap.
+    const side = f.town.id % 2 ? 1 : -1;
+    draw(
+      townFlight(post.kite, t),
+      q.x + q.w / 2 + side * 1.8,
+      q.y + q.h - (f.town.kind === "capital" ? 1.75 : 0.75),
+      0,
+      40,
+      24,
+    );
+  }
   const landed = post.landing;
   const age = landed && t > 0 ? t - landed.start : Infinity;
   const parade = post.marks >= FESTIVAL[2].at || (landed?.dance && age >= 1 && age < 13);
@@ -347,13 +360,13 @@ export function townLife(
     if (b.x < view.x || a.x > view.x + view.w || b.y < view.y || a.y > view.y + view.h) continue;
     const post = posts.get(f.town.id);
     if (post)
-      postLife(world, look, f, post, still ? 0 : t, (c, x, y, up, lamp) => {
+      postLife(world, look, f, post, still ? 0 : t, (c, x, y, up, lamp, litFromTop) => {
         const p = onPage(x, y);
         if (!inView(p)) return;
         const px = seen(p.x) - view.x;
         const py = seen(p.y) - view.y - up;
         put(c, px - Math.floor(c.width / 2), py - c.height, p.y + 0.1);
-        if (lamp) light(px, py - Math.floor(c.height / 2), lamp, 0.94);
+        if (lamp) light(px, py - c.height + (litFromTop ?? Math.ceil(c.height / 2)), lamp, 0.94);
       });
     const out = Math.min(f.roles.length, (FEW[f.town.kind] ?? FEW_ELSE) + EACH_HOME * held(f.town.id));
     for (let k = 0; k < out; k++) {

@@ -213,6 +213,21 @@ describe("what the card offers", () => {
     expect(arrival(3, 1)).toMatchObject({ marks: 3, opened: 1, opening: null });
   });
 
+  test("the square can fly the new kite as soon as the receipt arrives, even after the last fare", () => {
+    const place = at(HOME, { town: capital.id });
+    const after = (marks: number, received: number) =>
+      cardOf({
+        ...place,
+        post: { sent: [POST_RUNS], received: [received], riding: null },
+        receipt: { town: 0, paid: POST_PAY, marks },
+      })?.town?.post;
+    expect(after(8, 8)).toMatchObject({ kite: null, nextKite: 1 });
+    expect(after(9, 8)).toMatchObject({ kite: { cut: "Owl", n: 1, tail: "Paper" }, newKite: true, nextKite: 27 });
+    expect(after(9, 10)).toMatchObject({ newKite: true, nextKite: 26 });
+    expect(after(8, 9)).toMatchObject({ newKite: false });
+    expect(after(9, 36)).toMatchObject({ kite: { n: 2 }, newKite: false });
+  });
+
   test("a town: its free home sites of all, and Go to the square, greyed where the trap is", () => {
     const homes = world.sites.filter((s) => s.town === town.id && s.kind === "home").length;
     const c = at(NONE, { town: town.id });
@@ -268,6 +283,19 @@ describe("what the card offers", () => {
     filled: 2,
     paid: null,
   };
+
+  test("a town keeps its cut of silk as the guild changes its tail", () => {
+    const place = at(HOME, { town: capital.id });
+    const given = (building: number, orders: number, letters: number) =>
+      cardOf({
+        ...place,
+        post: { sent: [0], received: [letters], riding: null },
+        boards: [{ ...board, town: 0, filled: 0, orderGoods: orders, built: { all: { glass: building }, yours: {} } }],
+      })?.town?.post?.kite;
+    expect(given(0, 0, 9)).toMatchObject({ cut: "Owl", n: 1, tail: "Paper" });
+    expect(given(0, 91, 9)).toMatchObject({ cut: "Owl", n: 1, tail: "Brass" });
+    expect(given(179, 91, 9)).toMatchObject({ cut: "Owl", n: 2, tail: "Glass" });
+  });
 
   test("a town with an order: what it wants and how far along, how many gave and yours, its pay and the next, a bar; no names", () => {
     const card = cardOf({ ...at(NONE, { town: town.id }), boards: [board], many });

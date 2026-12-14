@@ -25,8 +25,9 @@ import {
   statusOf,
   type View,
 } from "./card.ts";
+import { type KitePage, makeFlight } from "./flight.ts";
 import { type Counter, makeCounter } from "./keeper.ts";
-import type { MarketView } from "./market.ts";
+import type { MarketAt, MarketView } from "./market.ts";
 import { POST_NAME } from "./passengers.ts";
 import { type PickShown, pickWords } from "./pick.ts";
 import { postRows } from "./post-card.ts";
@@ -56,7 +57,7 @@ export interface CountryOut {
   /** The board in the capital's hall up. */
   hall(): void;
   post(run: Run): void;
-  readonly market: (at: number | null) => void;
+  readonly market: (at: MarketAt) => void;
   readonly plots: (town: Town) => number;
   follow(town: number): void;
   /** While a loading dock picks a town (`pick.ts`): its carts sent to the town on the card; Back. */
@@ -69,7 +70,7 @@ export interface CountryOut {
   home(): void;
 }
 export interface Shown extends Country {
-  readonly market?: number | null;
+  readonly market?: MarketAt;
   readonly stamp?: number | null;
   readonly view: View;
   /** A loading dock picking a town: the line says so with Back, and the card is the town's shown (`pick.ts`). */
@@ -248,6 +249,7 @@ export function countryUi(root: HTMLElement, out: CountryOut): { draw(s: Shown):
   const travelTime = document.createTextNode("");
   const travel = stat(travelLabel, travelTime);
   let counter: Counter | null = null;
+  let flight: KitePage | null = null;
   let helping = false;
   let items: ReturnType<typeof makeItems> | undefined;
   const goodPicture = (name: string): Node | null => {
@@ -501,10 +503,17 @@ export function countryUi(root: HTMLElement, out: CountryOut): { draw(s: Shown):
         const id = s.picked.town;
         const here = s.world.towns.find((t) => t.id === id);
         if (here) {
-          const at = s.market ?? null;
+          const kite = town.post.kite;
+          const at = s.market === "kites" && !kite ? null : (s.market ?? null);
+          if (at === "kites" && kite) {
+            if (flight?.town !== kite.town) {
+              flight?.close();
+              flight = makeFlight(here, kite);
+            } else flight.sync(kite);
+          }
           const plots = town.post.plots;
           const trade =
-            at !== null && shelf.signs && at < shopsAt(town.post.marks, plots)
+            typeof at === "number" && shelf.signs && at < shopsAt(town.post.marks, plots)
               ? { town: s.world.towns.indexOf(here), shop: at }
               : null;
           if (trade && helping) {
@@ -513,6 +522,7 @@ export function countryUi(root: HTMLElement, out: CountryOut): { draw(s: Shown):
           }
           market = {
             at,
+            flight: at === "kites" ? flight : null,
             stamp: s.stamp ?? null,
             plots,
             counter: trade && helping ? counter : null,
@@ -539,6 +549,10 @@ export function countryUi(root: HTMLElement, out: CountryOut): { draw(s: Shown):
         market?.at != null && market.sent,
       ]);
     } else if (pick !== null || card?.lines.some((l) => typeof l !== "string")) drawn = JSON.stringify(card);
+    if (!market?.flight && flight) {
+      flight.close();
+      flight = null;
+    }
     if (!market?.counter) {
       counter = null;
       helping = false;
@@ -561,11 +575,12 @@ export function countryUi(root: HTMLElement, out: CountryOut): { draw(s: Shown):
     // A claims or board response between down and up must not take Home out from under the pointer.
     // Replace actions only when their labels, destinations or enabled state actually change.
     const town = card?.town?.post ? card.town : null;
-    const actions = JSON.stringify([state.busy, card?.buttons, town?.homes, counter?.sign]);
+    const actions = JSON.stringify([state.busy, card?.buttons, town?.homes, counter?.sign, flight?.town]);
     if (actions !== state.actions) {
       buttons.classList.toggle("c-journey", town !== null);
       const options = card?.buttons ?? [];
-      if (counter) buttons.replaceChildren(counter.tools, counter.reward, counter.hang);
+      if (flight) buttons.replaceChildren(flight.tools);
+      else if (counter) buttons.replaceChildren(counter.tools, counter.reward, counter.hang);
       else if (town) {
         // Going to a square and accepting its next letter have separate places. The free
         // side shows the trap and homes, including while the trap is on its way.

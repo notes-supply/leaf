@@ -514,6 +514,62 @@ body.at-post .c-status .c-said {
 .c-post-head .k-tabs > .k-btn {
   flex: none;
 }
+.c-post-head:has(#k-town-square-kites) {
+  gap: var(--k-label-gap);
+}
+.c-kite canvas {
+  flex: none;
+}
+.c-flight {
+  display: grid;
+  gap: var(--k-row-gap);
+  text-align: center;
+  justify-items: center;
+}
+.c-kite-number {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  width: 100%;
+  gap: var(--k-label-gap);
+}
+.c-kite-number button:last-child .k-i {
+  transform: scaleX(-1);
+}
+.c-kite-number input {
+  width: 100%;
+  margin: 0;
+  accent-color: var(--k-gold);
+}
+.c-sky {
+  position: relative;
+  width: 100%;
+  outline: var(--u) solid var(--k-edge);
+}
+.c-sky canvas {
+  display: block;
+  width: 100%;
+}
+.c-sky .c-star {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  margin: 0;
+  width: min(17%, max(44px, var(--u) * 22));
+  aspect-ratio: 1;
+  padding: 0;
+  border: none;
+  background: transparent;
+  touch-action: manipulation;
+}
+.c-sky .c-star:enabled {
+  cursor: pointer;
+}
+.c-sky.c-hint .c-reach,
+.c-sky .c-reach:is(:hover, :focus-visible) {
+  box-shadow: inset 0 0 0 calc(var(--u) * 2) var(--k-edge);
+  outline: var(--u) dashed var(--k-gold);
+  outline-offset: calc(var(--u) * -2);
+}
 .c-album {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -543,6 +599,32 @@ body.at-post .c-status .c-said {
   .c-dock:has(.c-album, .c-work) {
     max-height: 62%;
     height: 62%;
+  }
+  /* Hold the rail at the same height through a receipt, a flight and a shop. */
+  .c-dock:has(#k-town-square-kites) {
+    max-height: 65%;
+    height: 65%;
+  }
+  .c-post-head:has(#k-town-square-kites) .k-btn {
+    padding-inline: var(--k-label-gap);
+  }
+  .c-post-head:has(#k-town-square-kites) > :last-child:not(.k-tabs) {
+    text-align: right;
+    line-height: 1;
+  }
+  .c-post-head:has(#k-town-square-kites) .k-tabs {
+    max-width: 100%;
+  }
+  .c-post-head:has(#k-town-square-kites) #k-town-square-help {
+    flex-shrink: 1;
+    white-space: normal;
+    line-height: 1;
+  }
+  .c-post-head:has(#k-town-square-kites) .k-tabs > .k-btn::after {
+    inset: 0;
+  }
+  .c-flight [role="status"] {
+    line-height: 1.1;
   }
   .c-post:has(.k-tabs) {
     gap: var(--k-row-gap);
@@ -633,6 +715,7 @@ body.at-post .c-status .c-said {
   white-space: normal;
   padding-block: var(--k-row-gap);
 }
+.c-kite,
 .c-opening {
   border-top: var(--u) solid var(--k-edge);
   padding-top: var(--k-row-gap);

@@ -129,6 +129,11 @@ const PRINTS = {
   ],
 };
 
+export function landmark(town: Town) {
+  const kind = town.kind === "open" ? (town.id % 2 === 1 ? "corn" : "wheat") : town.kind;
+  return outlined(bitmap(PRINTS[kind], PAL), INK);
+}
+
 function landscape(g: Ctx, town: Town): void {
   const sea = town.kind === "harbour" || town.kind === "crossing";
   const sunset = town.kind === "capital" || town.kind === "open";
@@ -145,8 +150,7 @@ function landscape(g: Ctx, town: Town): void {
   R(g, 3, 17, 30, 1, sea ? WATER[2] : GREEN[3]);
   for (let i = 0; i < 10; i++)
     R(g, 4 + ((i * 13 + town.id) % 25), 18 + (i % 5), (i % 3) + 1, 1, sea ? WATER[3] : GREEN[4]);
-  const kind = town.kind === "open" ? (town.id % 2 === 1 ? "corn" : "wheat") : town.kind;
-  g.drawImage(outlined(bitmap(PRINTS[kind], PAL), INK), 9, 4);
+  g.drawImage(landmark(town), 9, 4);
   // A pair of gulls over the harbour.
   if (town.kind === "harbour") {
     for (const [x, y] of [

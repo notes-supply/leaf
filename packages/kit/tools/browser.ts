@@ -1,6 +1,6 @@
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 
 export function freePort(): number {
   const probe = Bun.listen({ hostname: "127.0.0.1", port: 0, socket: { data: () => undefined } });
@@ -40,6 +40,9 @@ export function testBrowser(options: Options) {
   const profile = join(home, "profile");
   try {
     mkdirSync(profile);
+    // A real press on Save picture belongs with the journey's other pictures,
+    // or in the disposable profile. Never leave a test postcard in Downloads.
+    const downloads = env.LEAF_JOURNEY ? resolve(env.LEAF_JOURNEY_PICTURES || home) : null;
     const port = options.port === undefined ? freePort() : options.port;
     const args: string[] = [options.engine];
     let flags = options.args ?? [];
@@ -57,10 +60,16 @@ export function testBrowser(options: Options) {
     if (options.engine === "chromium") {
       env.XDG_CONFIG_HOME = join(home, "config");
       mkdirSync(env.XDG_CONFIG_HOME);
+      if (downloads) {
+        const first = join(profile, "Default");
+        mkdirSync(first);
+        writeFileSync(join(first, "Preferences"), JSON.stringify({ download: { default_directory: downloads } }));
+      }
       args.push("--headless=new", "--mute-audio", `--user-data-dir=${profile}`);
     } else {
       const prefs = {
         ...options.prefs,
+        ...(downloads ? { "browser.download.folderList": 2, "browser.download.dir": downloads } : {}),
         "ui.textScaleFactor": 100,
         "browser.shell.checkDefaultBrowser": false,
         "media.volume_scale": "0.0",

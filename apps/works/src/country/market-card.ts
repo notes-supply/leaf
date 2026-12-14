@@ -7,6 +7,7 @@ import { type MarketView, SHOPS, shopsAt, stampInk } from "./market.ts";
 /** The book belongs to the rider. Shops belong to everybody who delivers here. */
 export function marketRows(market: MarketView, marks: number): HTMLElement[] {
   const { sent, towns, at, plots, visit } = market;
+  if (at === "kites") return market.flight ? [market.flight.body] : [];
   const count = shopsAt(marks, plots);
   const next = count < plots ? SHOPS[count] : undefined;
   const shop = count > 0 ? SHOPS[at ?? 0] : undefined;

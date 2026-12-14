@@ -206,6 +206,7 @@ const scenes: Record<string, Scene> = {
   town: { page: "works", stage: "orders", open: (_, site) => `worksTownCard(${site})`, visible: ".c-dock" },
   square: { page: "works", stage: "orders", open: (_, site) => `worksTownCard(${site})`, visible: ".c-dock" },
   keeper: { page: "works", stage: "orders", open: (_, site) => `worksTownCard(${site})`, visible: ".c-dock" },
+  kites: { page: "works", stage: "orders", open: (_, site) => `worksTownCard(${site})`, visible: ".c-dock" },
   map: { page: "works", stage: "free", open: () => "await worksFindOutpost()", visible: ".c-status" },
   "take-home": {
     page: "works",
@@ -235,6 +236,7 @@ if (name === "--list") {
   console.log(Object.keys(scenes).join(" "));
   process.exit(0);
 }
+const rideToSaltby = name === "keeper" || name === "kites";
 const scene = scenes[name];
 if (!Object.hasOwn(scenes, name) || !scene) throw new Error("Unknown view");
 const site = join(tree, "public");
@@ -360,7 +362,7 @@ async function prepare(base: string, fixture: Scene["stage"] = "mid"): Promise<{
   await stage(base, "works", [{ text: F.encode(yard) }]);
   // Give the printer a neighbour who can reach the market in a short ride.
   const town = world.towns.find((t) => t.name === "Saltby");
-  const home = await placeHome(base, name === "keeper" && town ? { ...world, towns: [town] } : world, yard);
+  const home = await placeHome(base, rideToSaltby && town ? { ...world, towns: [town] } : world, yard);
   if (fixture === "input" || name === "send-to") await stage(base, "town", [{ coins: 10_000 }]);
   if (gates) {
     await stage(base, "town", [{ coins: 1_000_000 }]);
@@ -384,7 +386,11 @@ async function prepare(base: string, fixture: Scene["stage"] = "mid"): Promise<{
     const orders = await stage(base, "orders", []);
     if (!orders || typeof orders !== "object" || !("saltby" in orders) || typeof orders.saltby !== "number")
       throw new Error("Could not stage town orders");
-    if (name === "keeper") await stage(base, "world", [{ built: { town: orders.saltby, sold: { glass: 21_870 } } }]);
+    if (rideToSaltby) {
+      const given =
+        name === "kites" && "onArrival" in orders && typeof orders.onArrival === "number" ? orders.onArrival : 0;
+      await stage(base, "world", [{ built: { town: orders.saltby, sold: { glass: 21_870 - given } } }]);
+    }
     // The last good opens the dye shop and lights the first houses.
     const at = name === "square" ? world.towns.findIndex((t) => t.kind === "capital") : orders.saltby;
     const square = world.towns[at]?.square;
@@ -407,7 +413,7 @@ const button = (label: string) => {
   const selector =
     name === "take-home"
       ? ".c-buttons button"
-      : name === "keeper"
+      : rideToSaltby
         ? ".c-dock button"
         : name === "fika"
           ? "#catsay button"
@@ -428,6 +434,7 @@ const press = (label: string): Step[] => [
 ];
 /** On main the Depot is as far as this player can go. The new build has the
  * door. Found once, then let the same room adapt as the screen changes size. */
+const hasKites = name === "kites" && (await Bun.file(join(tree, "apps/works/src/country/flight.ts")).exists());
 const hasJobs = name === "keeper" && (await Bun.file(join(tree, "apps/works/src/country/keeper.ts")).exists());
 const hasHall = name === "headquarters" && (await Bun.file(join(tree, "apps/works/src/hq/headquarters.ts")).exists());
 function depotSteps(first: boolean): Step[] {
@@ -508,7 +515,7 @@ function steps(view: Scene, at: number, focus = ""): Step[] {
     view.stage === "bench" ||
     view.stage === "input" ||
     view.stage === "holding" ||
-    (view.stage === "orders" && name !== "keeper");
+    (view.stage === "orders" && !rideToSaltby);
   return widths.flatMap(([w, h, r], i) => [
     ["size", w, h, r],
     until(`innerWidth === ${w} && innerHeight === ${h} && devicePixelRatio === ${r}`, "Wrong viewport"),
@@ -524,6 +531,14 @@ function steps(view: Scene, at: number, focus = ""): Step[] {
     ),
     ["eval", "document.fonts.ready.then(()=>true)"],
     ["wait", entry === "factory" ? 1600 : standalone ? 300 : 1500],
+    ...(name === "kites" && i === 0
+      ? [
+          ...press("Go to the square"),
+          until(button("Market"), "Did not arrive in Saltby"),
+          ...(hasKites ? press("Kites") : []),
+          ["wait", 1200],
+        ]
+      : []),
     ...(name === "keeper" && i === 0
       ? [
           ...press("Go to the square"),

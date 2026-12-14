@@ -4,6 +4,7 @@ import { amount, el, pic } from "@sequoia-leaf/kit/dom.ts";
 
 import { postArt } from "../art/post.ts";
 import { enamelSign } from "../art/signs.ts";
+import { silk } from "../art/silk.ts";
 import { printStamp } from "../art/stamps.ts";
 import { marketRows } from "./market-card.ts";
 import { type MarketView, SHOPS, stampInk } from "./market.ts";
@@ -23,15 +24,17 @@ export function postRows(
       [
         { id: "post", name: "Post" },
         { id: "market", name: "Market" },
+        ...(post.kite ? [{ id: "kites", name: "Kites" }] : []),
         ...(market.help ? [{ id: "help", name: "Help out" }] : []),
       ],
       {
         kind: "tabs",
         name: "Town square",
         look: "sm",
-        chosen: market.counter ? "help" : market.at !== null ? "market" : "post",
+        chosen: market.flight ? "kites" : market.counter ? "help" : market.at !== null ? "market" : "post",
         choose(id) {
           if (id === "post") market.visit(null);
+          else if (id === "kites") market.visit("kites");
           else if (id === "help") market.help?.(true);
           else if (market.counter) market.help?.(false);
           else market.visit(Math.max(0, opened));
@@ -43,7 +46,7 @@ export function postRows(
     "c-pair c-post-head",
     {},
     tabs?.el ?? el("strong", "k-gold", {}, POST_NAME),
-    market?.help
+    market?.help || market?.flight
       ? null
       : post.receipt > 0
         ? el("strong", "k-gold", { role: "status" }, `+${whole(post.receipt)} Coins`)
@@ -158,5 +161,32 @@ export function postRows(
       ),
     );
   } else if (words) rows.push(el("q", "k-read c-passenger", {}, words));
+  if (!route?.carrying) {
+    const { kite, nextKite } = post;
+    const left = `${whole(nextKite)} more ${nextKite === 1 ? "mark" : "marks"}`;
+    if (kite) {
+      rows.push(
+        el(
+          "div",
+          "k-row c-kite",
+          post.newKite ? { role: "status" } : {},
+          pic(silk(kite)),
+          el(
+            "div",
+            "k-col k-tight",
+            {},
+            el(
+              "strong",
+              "k-read k-gold",
+              {},
+              `${post.newKite ? "New " + kite.cut.toLowerCase() : kite.cut} kite No. ${whole(kite.n)}`,
+            ),
+            el("span", "k-s", {}, `Next kite · ${left}`),
+            !market ? el("span", "k-s k-dim", {}, "Fly it in the square for a postcard.") : null,
+          ),
+        ),
+      );
+    } else rows.push(el("span", "k-s k-dim", {}, `First kite · ${left}`));
+  }
   return rows;
 }

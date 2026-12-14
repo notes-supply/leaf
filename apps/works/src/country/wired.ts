@@ -33,6 +33,8 @@ import { regionOfSite } from "@sequoia-leaf/world/regions";
 import { go, type Ride, seconds, seen } from "@sequoia-leaf/world/ride";
 
 import { TILE } from "../art/belts.ts";
+import { gateSign } from "../art/gate-sign.ts";
+import { kiteSign } from "../art/kite.ts";
 import {
   cameraHooks,
   frameAt,
@@ -111,7 +113,8 @@ import { keepClaims, onClaims, refreshClaims as refresh } from "./claims.ts";
 import { countryUi, type Shown } from "./country.ts";
 import { giftPictures } from "./gift.ts";
 import { HOME_COLOURS, homeColourOf } from "./home-colours.ts";
-import { shopsAt } from "./market.ts";
+import { townKite } from "./kites.ts";
+import { type MarketAt, shopsAt } from "./market.ts";
 import { drawMarks, type Hatching, marksMoved, type SiteMark } from "./marks.ts";
 import {
   closePick,
@@ -166,7 +169,7 @@ const on: {
   postError: string | null;
   receipt: PostReceipt | null;
   stamp: number | null;
-  market: number | null;
+  market: MarketAt;
   shopCentre: Pt | null;
   boxes: ReturnType<typeof postBoxes> | null;
   /** The board in Guild Town's hall as Leaf last told it (`/v1/game/world/thanks`). */
@@ -525,15 +528,19 @@ function atSquare(w: World): Town | undefined {
 // shop off screen. A drag or a walk moves it, and the next resize stays with the player.
 const viewCentre = (): Pt => ({ x: S.cam.x + S.view.w / 2, y: S.cam.y + S.view.h / 2 });
 
-function showShop(w: World, at: number | null): void {
+function showShop(w: World, at: MarketAt): void {
   const town = atSquare(w);
   if (!town) return;
   on.shopCentre = null;
   on.market = at;
   draw();
   cameraHooks.remeasure();
-  const plot = at === null ? null : streetOf(w, town)[at];
-  if (!plot || !joined.posts.get(town.id)?.marks) return toSquare(town, true);
+  const plot = typeof at === "number" ? streetOf(w, town)[at] : null;
+  if (!plot || !joined.posts.get(town.id)?.marks) {
+    toSquare(town, true);
+    if (at === "kites") on.shopCentre = viewCentre();
+    return;
+  }
   const room = Math.min((innerWidth - inset.left - inset.right) / 8, (innerHeight - inset.top - inset.bottom) / 8, 64);
   let n = restAt(0).closest;
   while (n > -40 && restAt(n).scale > Math.max(16, room)) n--;
@@ -818,6 +825,10 @@ const placesOf = new WeakMap<World, ReadonlyMap<number, number>>();
 const keptMarks = keptList<Marks>();
 /** The map's labels (`joined.labels`), made again only when what they say changes. */
 const keptLabels = keptList<readonly Label[]>();
+const townSign = (t: Town) => {
+  const kite = joined.posts.get(t.id)?.kite;
+  return kite ? { sign: kiteSign(t.name, kite), small: gateSign(t.name, false).c } : undefined;
+};
 
 /** The marks over the map now: the same list, and no work a home, until what they say changes. */
 function marksNow(w: World): Marks {
@@ -909,6 +920,7 @@ export async function openWorldUi(w: World, alone: () => void): Promise<void> {
   joined.top = top;
   // The labels made once for what they say (the world, the claims, what is picked, the zoom's plates and signs, a dock
   // picking a town) and the same list handed out till that changes: a still or panning frame makes none.
+  let kiteVersion = 0;
   joined.labels = (world) => {
     const scale = TILE * S.view.z;
     const signs = signsAt(S.view.z);
@@ -917,9 +929,20 @@ export async function openWorldUi(w: World, alone: () => void): Promise<void> {
     // The north shop fronts the town's sign. Its card already names the town.
     const browsing = on.market !== null && scale >= YARD_ART_FROM;
     return keptLabels(
-      [world, on.claims, on.picked, scale >= PLATES_FROM, signs, browsing, picking(), outposts.join(), ...picks],
+      [
+        world,
+        on.claims,
+        on.picked,
+        scale >= PLATES_FROM,
+        signs,
+        kiteVersion,
+        browsing,
+        picking(),
+        outposts.join(),
+        ...picks,
+      ],
       () => {
-        const all = labelsOf(world, on.claims, on.picked, scale, signs, outposts);
+        const all = labelsOf(world, on.claims, on.picked, scale, signs, outposts, picking() ? undefined : townSign);
         if (!picking()) {
           const inside = browsing ? atSquare(world) : undefined;
           return inside ? all.filter((l) => l.text !== inside.name) : all;
@@ -1068,7 +1091,12 @@ export async function openWorldUi(w: World, alone: () => void): Promise<void> {
             ? { landing: { start: S.t, box: landed.box, dance: bells.size === POST.boxes.length } }
             : {};
         const stamped = on.receipt?.town === i ? on.receipt.marks : 0;
-        return [t.id, { received, marks: Math.max(stamped, marksAt(on.boards[i], received)), ...landing }];
+        const marks = Math.max(stamped, marksAt(on.boards[i], received));
+        const old = joined.posts.get(t.id)?.kite ?? null;
+        const next = townKite(t, marks, on.boards[i], received);
+        const kite = old?.n === next?.n && old?.tail === next?.tail ? old : next;
+        if (kite !== old) kiteVersion++;
+        return [t.id, { received, marks, kite, ...landing }];
       }),
     );
   }

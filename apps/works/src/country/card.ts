@@ -429,6 +429,7 @@ export function labelsOf(
   scale: number,
   signs: boolean,
   outposts: readonly number[] = [],
+  signFor?: (town: Town) => Pick<Label, "sign" | "small"> | undefined,
 ): Label[] {
   const home = claims.mine === null ? undefined : siteOf(w, claims.mine);
   const named = (s: Site): Label => ({
@@ -437,7 +438,7 @@ export function labelsOf(
     y: s.y + s.h / 2,
     of: { site: s.id },
   });
-  const out = w.towns.map((t) => townLabel(w, t));
+  const out = w.towns.map((t) => Object.assign(townLabel(w, t), signFor?.(t)));
   if (signs) return out;
   if (home) out.push(yoursLabel(home, scale, "home"));
   // Your outposts, as your home is: signed at every step of the map, in your words.
