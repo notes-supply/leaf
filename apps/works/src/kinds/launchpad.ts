@@ -109,7 +109,8 @@ const LOG = GOALS[goal("launchlog")]?.title ?? "";
 function launches(p: StandingPrint): Stat[] {
   const l = p.launch;
   if (!l?.pad) return [];
-  const counted: Stat[] = [{ label: "Launched", value: whole(l.launched) }];
+  const counted: Stat[] = [{ label: "Full launches", value: whole(l.launched) }];
+  if (l.pad.rocket.id === "test") return [{ label: "Test flights", value: whole(l.tests) }, ...counted];
   return l.logged ? counted : [...counted, { label: "Counts toward", value: LOG }];
 }
 
@@ -120,7 +121,7 @@ const CELL_LIFE = (CHARGED.bars.length * CHARGED.beat) / 600;
 function said(p: StandingPrint): Block[] {
   const l = p.launch;
   const pad = l?.pad;
-  if (!l || !pad) return [];
+  if (!l || !pad || pad.done) return [];
   const blocks: Block[] = [{ body: `Every charged cell loses a bar in ${secondsTo(l.toBeat)}.` }];
   const c = l.counted;
   if (c && pad.ready) {
