@@ -101,6 +101,8 @@ function throwOff(face: number, at: Drawn): void {
 
 export const mill: KindPage = {
   ...MACHINE,
+  // A placed Mill shows its own recipe. Its name opens the full list and rates.
+  rows: (p) => (p.facing === null ? MACHINE.rows(p) : []),
   picture: ({ m }, grade) => must(m.saw[lookOf(grade)]?.[0], "saw").c,
   draw(art, y, at) {
     const { m } = art;
