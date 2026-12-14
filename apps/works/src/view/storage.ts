@@ -28,7 +28,6 @@ class Storage {
     floor: 0,
     carts: 0,
     trap: 0,
-    riders: 0,
     marks: 0,
   };
   readonly marks: number[] = [];

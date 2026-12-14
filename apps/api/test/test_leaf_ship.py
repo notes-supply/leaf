@@ -35,7 +35,7 @@ broken line with private text
         self.incident = runpy.run_path(str(Path(__file__).parents[3] / "leaf"))["incident"]
         self.out = self.enterContext(contextlib.redirect_stdout(io.StringIO()))
 
-    def test_one_worst_example_per_kind_in_the_ship_window(self):
+    def test_worst_examples_and_totals_in_the_ship_window(self):
         def kube(*args):
             self.assertEqual(args[4:], ("--since=15m", "--limit-bytes=2097152", "--previous=false"))
             return {("writer-pod", "leaf"): self.writer, ("pages-pod", "pages"): self.pages}[args[1], args[3]]
@@ -48,16 +48,55 @@ broken line with private text
         self.assertIn("pages ERROR A page could not be served x1", text)
         self.assertIn("writer ERROR page_error x1 town/safari build=123456789 TypeError: Cannot read properties of null", text)
         self.assertIn("writer WARN page_freeze x1 works/firefox version=abc123 no answer for 5 s view=map last=build presses=18", text)
-        self.assertIn("writer WARN http_slow x2 POST /v1/game/play/:game/of/:id 200 1739ms "
+        self.assertIn("writer WARN http_slow worst of 2 POST /v1/game/play/:game/of/:id 200 1739ms "
                       "writerMaxMs=215 catchupMs=436 workerMs=0 sliceMaxMs=3 codecMs=225 codecMaxMs=214", text)
-        self.assertIn("writer WARN page_slow x2 works/chrome build=abcdef012 360x800 dpr=2.5 120Hz "
+        self.assertIn("writer WARN page_slow x1 works/chrome build=abcdef012 360x800 dpr=2.5 120Hz "
                       "gap=577.25ms slow[50/100/250/500/1000]=9/4/2/1/0 3000 frames/59.75s", text)
+        self.assertIn("writer WARN page_slow x1 town/? build=? ?x? dpr=? ?Hz gap=300ms", text)
         self.assertIn("writer WARN memory_surge x2\n", text)
         self.assertIn("memory_surge rss=1 MiB", text)
-        self.assertEqual(text.count("page_slow"), 1)
+        self.assertEqual(text.count("page_slow"), 2)
         self.assertLess(text.index("page_error"), text.index("http_slow"))
         self.assertLess(text.index("http_slow"), text.index("page_slow"))
         self.assertNotRegex(text, "private|Private|Grove|123456789123|abc12345-|page_report")
+
+    def test_each_screen_reports_its_own_worst_window(self):
+        logs = br'''
+{"level":"WARN","message":"page_slow","annotations":{"page":"works","browser":"chrome","viewportWidth":411,"viewportHeight":751,"devicePixelRatio":2.625,"refreshHz":60,"worstGapMs":377,"slow":{"50":11,"100":6,"250":2,"500":0,"1000":0},"frames":3100,"watchedSeconds":60,"works":{"renderer":"hardware","id":"private"}}}
+{"level":"WARN","message":"page_slow","annotations":{"page":"works","browser":"firefox","viewportWidth":1680,"viewportHeight":917,"devicePixelRatio":1,"refreshHz":60,"worstGapMs":1067.1,"slow":{"50":8,"100":6,"250":3,"500":2,"1000":1},"frames":3000,"watchedSeconds":58,"player":"private"}}
+{"level":"WARN","message":"page_slow","annotations":{"page":"works","browser":"chrome","viewportWidth":1920,"viewportHeight":953,"devicePixelRatio":1,"refreshHz":60,"worstGapMs":762,"slow":{"50":31,"100":8,"250":5,"500":1,"1000":0},"frames":2900,"watchedSeconds":59,"works":{"renderer":"swiftshader"}}}
+{"level":"WARN","message":"page_slow","annotations":{"page":"works","browser":"chrome","viewportWidth":411,"viewportHeight":751,"devicePixelRatio":2.625,"refreshHz":60,"worstGapMs":312,"slow":{"50":77},"works":{"renderer":"hardware"},"version":"abc123","room":"private"}}
+'''
+        _, levels, rows = self.incident.__globals__["summary"](("writer", line) for line in logs.splitlines())
+        self.assertEqual(levels["WARN"], 4)
+        self.assertEqual(rows, [
+            "writer WARN page_slow x1 works/firefox build=? 1680x917 dpr=1 60Hz "
+            "gap=1067.1ms slow[50/100/250/500/1000]=8/6/3/2/1 3000 frames/58s",
+            "writer WARN page_slow x1 works/chrome build=? 1920x953 dpr=1 60Hz renderer=swiftshader "
+            "gap=762ms slow[50/100/250/500/1000]=31/8/5/1/0 2900 frames/59s",
+            "writer WARN page_slow worst of 2 works/chrome build=? 411x751 dpr=2.625 60Hz renderer=hardware "
+            "gap=377ms slow[50/100/250/500/1000]=11/6/2/0/0 3100 frames/60s",
+        ])
+
+    def test_shape_limit_counts_distinct_screens_and_keeps_other_warnings(self):
+        base = dict(browser="chrome", viewportWidth=412, viewportHeight=915, devicePixelRatio=2,
+                    refreshHz=60, works={"renderer": "hardware"})
+        changes = [{}, {}, {"browser": "firefox"}, {"viewportWidth": 413}, {"viewportHeight": 916},
+                   {"devicePixelRatio": 2.5}, {"refreshHz": 120}, {"works": {"renderer": "software"}},
+                   {"works": {"renderer": "private"}}]
+        lines = [("writer", json.dumps({"level": "WARN", "message": "page_slow",
+                                        "annotations": {**base, **change, "worstGapMs": 300 + i}}))
+                 for i, change in enumerate(changes)]
+        lines.append(("pages", '{"level":"WARN","message":"memory_surge"}'))
+        _, levels, rows = self.incident.__globals__["summary"](lines)
+        self.assertEqual(levels["WARN"], 10)
+        self.assertEqual(len(rows), 7)
+        for i, row in enumerate(rows[:5]):
+            self.assertIn(f"gap={308 - i}ms", row)
+        self.assertIn("renderer=software", rows[1])
+        self.assertIn("and 3 more shapes", rows[5])
+        self.assertIn("pages WARN memory_surge x1", rows[6])
+        self.assertNotIn("private", " ".join(rows))
 
     def test_a_fault_tie_uses_time_across_pods_and_cannot_copy_arbitrary_labels(self):
         events = [
@@ -70,7 +109,7 @@ broken line with private text
                         "annotations": {"slow": {"50": "private"}, "frames": True, "worstGapMs": 123456789}}),
         ]
         _, _, rows = self.incident.__globals__["summary"]((role, json.dumps(row)) for role, row in events)
-        self.assertIn("writer WARN page_error x2 works/? build=? Error: WebGL context lost", rows[0])
+        self.assertIn("writer WARN page_error worst of 2 works/? build=? Error: WebGL context lost", rows[0])
         self.assertNotRegex(" ".join(rows), "private|Script|123456789|True")
 
     def test_the_previous_boot_is_separate_and_partial_logs_cannot_clear_ship(self):

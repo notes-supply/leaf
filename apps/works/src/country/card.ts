@@ -132,7 +132,7 @@ export interface Country {
   /** A built yard that stands on no site yet (with the world open): the site suggested offers to move it there, or later. */
   readonly homeless?: boolean;
   /** The box the member's yard needs on a site (`yardNeeds`): a free site that does not fit it is not offered. */
-  readonly need: Need;
+  readonly need: Need | (() => Need);
   /** What the yard needs of a home it stood on and comes back to (`backTo`), where that is less than `need`. */
   readonly needAt?: (site: number) => Need | undefined;
   /** Whether the member's yard lays on a free home that fits it, as the move there lays it: Move is offered only where it does. */
@@ -332,12 +332,13 @@ export function statusOf(c: Country): Status {
 }
 
 /** What the map marks for this member: their home, or every free home site while they have none, those too small for their yard (`need`) apart. */
-export function marksOf(w: World, claims: Claims, need: Size, room?: Room): Mark[] {
+export function marksOf(w: World, claims: Claims, need: Size | (() => Size), room?: Room): Mark[] {
   const others: Mark[] = claims.claims.filter((c) => c.site !== claims.mine).map((c) => ({ site: c.site, is: "held" }));
   if (claims.mine !== null) return [...others, { site: claims.mine, is: "home" }];
   const held = new Set(claims.claims.map((c) => c.site));
   const free = w.sites.filter((s) => s.kind === "home" && !held.has(s.id));
-  return [...others, ...free.map((s): Mark => ({ site: s.id, is: holds(s, need, room) ? "free" : "small" }))];
+  const box = typeof need === "function" ? need() : need;
+  return [...others, ...free.map((s): Mark => ({ site: s.id, is: holds(s, box, room) ? "free" : "small" }))];
 }
 
 /** Where else a label's post may stand, and which way its board goes from there: under it, or off to its left or right. */
@@ -721,14 +722,16 @@ function siteCard(c: Country, site: Site, asked: Asked): Card {
     };
   }
   // A free home that does not hold the member's yard says so, with both sizes, and offers no take or move.
-  const need = c.needAt?.(site.id) ?? c.need;
-  if (site.kind === "home" && claim === undefined && !mine && !fits(site, need))
-    return {
-      ...card,
-      lines: [who, tooSmall(site, need), rideLine(c, site.node)],
-      question: null,
-      buttons: goButton(c, site.node, "Go"),
-    };
+  if (site.kind === "home" && claim === undefined && !mine) {
+    const need = c.needAt?.(site.id) ?? (typeof c.need === "function" ? c.need() : c.need);
+    if (!fits(site, need))
+      return {
+        ...card,
+        lines: [who, tooSmall(site, need), rideLine(c, site.node)],
+        question: null,
+        buttons: goButton(c, site.node, "Go"),
+      };
+  }
   // Whether the member's yard lays on a free home it could be moved to: seen first, as the move lays it.
   // A yard that has bought land is told here what a site it moves to must hold (`settledRefusal`), as the move tells it.
   const layable = site.kind === "home" && claim === undefined && (home !== undefined || c.homeless === true);

@@ -190,25 +190,30 @@ function wires(y: Yard): Int32Array {
 function fences(y: Yard, owned: readonly boolean[], gate: Gate, lane: Uint8Array): Int32Array {
   const { land } = y;
   const out: number[] = [];
-  const mine = (tx: number, ty: number): boolean =>
-    tx >= 0 && ty >= 0 && tx < land.w && ty < land.h && (owned[land.plot[ty * land.w + tx] ?? NONE] ?? false);
+  // Read each plot once. Its neighbours above and to the left were just visited.
+  const above = new Uint8Array(land.w);
   const wet = (tx: number, ty: number): boolean =>
     tx >= 0 && ty >= 0 && tx < land.w && ty < land.h && land.water[ty * land.w + tx] === 1;
-  for (let ty = 0; ty <= land.h; ty++)
+  for (let ty = 0; ty <= land.h; ty++) {
+    let left = 0;
     for (let tx = 0; tx <= land.w; tx++) {
       // The edge above this tile, and the edge to its left.
       const i = ty * land.w + tx;
-      if (tx < land.w && mine(tx, ty) !== mine(tx, ty - 1) && !(wet(tx, ty) && wet(tx, ty - 1))) {
+      const mine = tx < land.w && ty < land.h && owned[land.plot[i] ?? NONE] ? 1 : 0;
+      if (tx < land.w && mine !== above[tx] && !(wet(tx, ty) && wet(tx, ty - 1))) {
         const atGate = gate.out[1] !== 0 && ty * TILE === gate.y && Math.abs(tx * TILE + 8 - gate.x) < 9;
         const through = ty > 0 && ty < land.h && lane[i] === 1 && lane[i - land.w] === 1;
         if (!atGate && !through) out.push(tx * TILE, ty * TILE, 1);
       }
-      if (ty < land.h && mine(tx, ty) !== mine(tx - 1, ty) && !(wet(tx, ty) && wet(tx - 1, ty))) {
+      if (ty < land.h && mine !== left && !(wet(tx, ty) && wet(tx - 1, ty))) {
         const atGate = gate.out[0] !== 0 && tx * TILE === gate.x && Math.abs(ty * TILE + 8 - gate.y) < 9;
         const through = tx > 0 && tx < land.w && lane[i] === 1 && lane[i - 1] === 1;
         if (!atGate && !through) out.push(tx * TILE, ty * TILE, 0);
       }
+      if (tx < land.w) above[tx] = mine;
+      left = mine;
     }
+  }
   return Int32Array.from(out);
 }
 
@@ -413,26 +418,29 @@ function indexTiles(y: Yard) {
 export function layout(y: Yard): Layout {
   const had = kept.get(y);
   const site = siteGateOf(y.land);
-  if (had?.rev === y.rev && had.site === site) return had;
+  const same = had?.rev === y.rev ? had : null;
+  if (same && same.site === site) return same;
   const { land } = y;
-  const owned = land.plots.map((p) => y.plots.includes(p.plot));
-  // The site's gate, or where the line south from the depot's door meets the yard's fence; and the lane from it.
+  const owned = same?.owned ?? land.plots.map((p) => y.plots.includes(p.plot));
+  // When the country supplies the site's gate only the lane and the openings in the fence can move.
   const gate = gateOf(land, owned);
   const lane = laneFor(y, gate);
   const water = waterIndex(land);
   const made: Layout = {
-    yard: y,
-    rev: y.rev,
-    ...indexTiles(y),
-    waterTiles: water.tiles,
-    waterRows: water.rows,
-    wires: wires(y),
+    ...(same ?? {
+      yard: y,
+      rev: y.rev,
+      ...indexTiles(y),
+      waterTiles: water.tiles,
+      waterRows: water.rows,
+      wires: wires(y),
+      signs: signs(y, owned),
+      owned,
+    }),
     fences: fences(y, owned, gate, lane.path),
     gate,
     site,
     lane,
-    signs: signs(y, owned),
-    owned,
   };
   kept.set(y, made);
   return made;

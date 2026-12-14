@@ -231,6 +231,8 @@ export class MadeGround implements GroundOnCard {
 export interface GroundOnCard {
   /** The CPU backing sheets, whether in use or standing in during compilation. */
   readonly memory: { floorSheets: number; floorBytes: number; cpuFloor: number };
+  /** Give the card the first layer to allocate before the opening view needs it. */
+  reserve?(): void;
   /** Off-screen work only. Called before drawing the country underneath the yard. */
   prepare?(view: Box, hands: Hands): void;
   lay(view: Box, hands: Hands): void;
@@ -346,6 +348,17 @@ export class ShaderGround implements GroundOnCard {
     this.#made = new MadeGround(src, p);
   }
 
+  reserve(): void {
+    if (this.#by !== -1 || this.#floor.parallel || this.#floor.onCpu !== null) return;
+    this.#by = this.#floor.makings;
+    const { w, h } = this.#src.bounds;
+    const layer = this.#p.layer();
+    layer.begin(w, h);
+    layer.end();
+    this.#spare.push(layer);
+    this.#p.custom((gl) => gl.flush());
+  }
+
   prepare(view: Box, hands: Hands): void {
     let ready = false;
     this.#p.custom((gl) => {
@@ -411,6 +424,7 @@ export class ShaderGround implements GroundOnCard {
 
   drop(): void {
     this.#made.drop();
+    for (const layer of this.#spare) layer.release();
     for (const line of this.#lines.keys()) this.#forget(line);
   }
 

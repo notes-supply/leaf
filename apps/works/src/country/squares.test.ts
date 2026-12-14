@@ -1,9 +1,9 @@
 import { expect, test } from "bun:test";
 
-import { readWorld, STAND, type Stand } from "@sequoia-leaf/world";
+import { along, edgeLength, readWorld, STAND, type Stand } from "@sequoia-leaf/world";
 
 import { folkAt, folkOf } from "./life.ts";
-import { hidesFolk, squaresOf } from "./squares.ts";
+import { hidesFolk, squaresOf, waysThrough } from "./squares.ts";
 
 const text = await Bun.file(new URL("../../../../packages/world/data/world.json", import.meta.url)).text();
 const world = readWorld(text);
@@ -11,6 +11,20 @@ const world = readWorld(text);
 const layout = (stands: readonly Stand[], at: { x: number; y: number }): string =>
   stands.map((s) => `${s.kind}@${s.x - at.x},${s.y - at.y}`).join(" ");
 const cover = (s: Stand) => ({ x: s.x, y: s.y - STAND[s.kind].reach, w: s.w, h: s.h + STAND[s.kind].reach });
+
+test("through every town the ways keep their whole-tile samples in order, even round bends", () => {
+  const through = waysThrough(world);
+  const ways = world.edges.flatMap((e) => Array.from({ length: Math.floor(edgeLength(e)) + 1 }, (_, s) => along(e, s)));
+  for (const { square } of world.towns) {
+    for (const margin of [2, 48]) {
+      const x = square.x - margin,
+        y = square.y - margin;
+      const w = square.w + 2 * margin,
+        h = square.h + 2 * margin;
+      expect(through({ x, y, w, h })).toEqual(ways.filter((p) => p.x > x && p.x < x + w && p.y > y && p.y < y + h));
+    }
+  }
+});
 
 test("each town's square is laid out from its own number: the same every time, and no two towns alike", () => {
   const again = squaresOf(readWorld(text));

@@ -9,6 +9,7 @@ import { BARK, GREEN, INK, PAPER } from "@sequoia-leaf/kit/palette.ts";
 import { paint, R } from "@sequoia-leaf/kit/pix.ts";
 import { hash, makeCanvas, vnoise } from "@sequoia-leaf/kit/util.ts";
 
+import { atOnce } from "../steps.ts";
 import { bush, undergrowthPictures } from "./nature.ts";
 import { DEEP, spr, type Sprite, tone } from "./pal.ts";
 
@@ -127,18 +128,28 @@ export interface WoodPictures {
 }
 
 /** Every picture of the woods, drawn now. */
-export const woodPictures = (): WoodPictures => ({
-  broad: [22, 26, 24, 30, 23, 32].map((size, i) =>
+export const woodPictures = (): WoodPictures => atOnce(paintWoods());
+
+/** A kind at a time, before the card needs the atlas. */
+export function* paintWoods(): Generator<void, WoodPictures> {
+  const broad = [22, 26, 24, 30, 23, 32].map((size, i) =>
     tree(size, 401 + i * 13, i % 3 === 2 ? [GREEN[0], GREEN[1], GREEN[2], GREEN[3]] : GREEN),
-  ),
-  pines: [
+  );
+  yield;
+  const pines = [
     [14, 30],
     [16, 34],
     [13, 28],
     [18, 38],
     [15, 32],
-  ].map(([w = 14, h = 30], i) => pine(w, h, 501 + i * 11)),
-  birches: [16, 19, 14, 18].map((size, i) => birch(size, 551 + i * 7)),
-  giants: [38, 44, 34].map((size, i) => giant(size, 571 + i * 5)),
-  under: undergrowthPictures(),
-});
+  ].map(([w = 14, h = 30], i) => pine(w, h, 501 + i * 11));
+  yield;
+  const birches = [16, 19, 14, 18].map((size, i) => birch(size, 551 + i * 7));
+  yield;
+  const giants = [];
+  for (const [i, size] of [38, 44, 34].entries()) {
+    giants.push(giant(size, 571 + i * 5));
+    yield;
+  }
+  return { broad, pines, birches, giants, under: undergrowthPictures() };
+}

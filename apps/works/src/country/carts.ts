@@ -18,6 +18,7 @@ import { ROLL, TURNS_A_SECOND } from "../art/trap.ts";
 import { faceOf } from "../figure/trap-face.ts";
 import { S } from "../state.ts";
 import { type Camera, inWorld, toScreen } from "../view/camera.ts";
+import { INPUTS, program as link } from "../view/program.ts";
 import { storage } from "../view/storage.ts";
 import { artReads } from "./trap.ts";
 
@@ -235,28 +236,16 @@ interface OnCard {
   readonly at: (name: string) => WebGLUniformLocation | null;
 }
 const cards = new WeakMap<WebGL2RenderingContext, OnCard>();
-function shader(gl: WebGL2RenderingContext, p: WebGLProgram, type: number, src: string): void {
-  const s = gl.createShader(type);
-  if (s === null) throw new Error("no shader");
-  gl.shaderSource(s, src);
-  gl.compileShader(s);
-  if (gl.getShaderParameter(s, gl.COMPILE_STATUS) !== true) throw new Error(gl.getShaderInfoLog(s) ?? "shader");
-  gl.attachShader(p, s);
-}
 /** Made on each card the first time a cart is drawn on it (a card lost and restored is a new context). */
 function onCard(gl: WebGL2RenderingContext): OnCard {
   const kept = cards.get(gl);
   if (kept !== undefined) return kept;
-  const program = gl.createProgram();
-  shader(gl, program, gl.VERTEX_SHADER, VS);
-  shader(gl, program, gl.FRAGMENT_SHADER, FS);
-  gl.linkProgram(program);
-  if (gl.getProgramParameter(program, gl.LINK_STATUS) !== true) throw new Error(gl.getProgramInfoLog(program) ?? "");
+  const program = link(gl, VS, FS);
   const quad = gl.createVertexArray();
   gl.bindVertexArray(quad);
   gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
   gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([0, 0, 1, 0, 0, 1, 1, 1]), gl.STATIC_DRAW);
-  const corner = gl.getAttribLocation(program, "corner");
+  const corner = INPUTS.indexOf("corner");
   gl.enableVertexAttribArray(corner);
   gl.vertexAttribPointer(corner, 2, gl.FLOAT, false, 0, 0);
   gl.bindVertexArray(null);
@@ -266,6 +255,7 @@ function onCard(gl: WebGL2RenderingContext): OnCard {
   const premultiplied = gl.getParameter(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL) === true;
   gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
   const image = atlas().canvas;
+  if (gl.getProgramParameter(program, gl.LINK_STATUS) !== true) throw new Error(gl.getProgramInfoLog(program) ?? "");
   storage(gl).buffers.carts = 32;
   storage(gl).textures.carts = image.width * image.height * 4;
   gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, image);

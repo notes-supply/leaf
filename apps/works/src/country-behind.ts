@@ -9,7 +9,7 @@ import type { Land, Yard } from "@sequoia-leaf/factory";
 import type { Painter } from "@sequoia-leaf/kit/painter.ts";
 import type { Scope } from "@sequoia-leaf/kit/scope.ts";
 import type { Pt } from "@sequoia-leaf/kit/util.ts";
-import type { Site, Town, World } from "@sequoia-leaf/world";
+import { type Site, SIZE, type Town, type World } from "@sequoia-leaf/world";
 import { type MarketPlot, marketStreet } from "@sequoia-leaf/world/market";
 import type { Grown } from "@sequoia-leaf/world/regions";
 
@@ -26,10 +26,20 @@ import {
   placeLabels,
   widestOf,
 } from "./country/card.ts";
+import { windowFor } from "./country/cells.ts";
 import type { PostScene } from "./country/post.ts";
 import type { Country, SiteIn } from "./country/regions.ts";
+import { prepareTraps } from "./country/trap.ts";
 import { framing, inWorld, madeBox, place, signsAt } from "./view/camera.ts";
-import { type Bake, CountryView, type Looks, makeLooks, type SiteTiles } from "./view/country.ts";
+import {
+  type Bake,
+  CountryView,
+  type Looks,
+  makeLooks,
+  prepareTowns,
+  type SiteTiles,
+  warmTerrain,
+} from "./view/country.ts";
 import { worldKnown } from "./world-known.ts";
 
 const shown: {
@@ -163,6 +173,8 @@ export const countryFor = (o: {
   readonly choosing: boolean;
 }): boolean => o.open && (o.drawable || o.choosing);
 
+export { linkTerrain } from "./view/country.ts";
+
 /** The country asked for: it opens at the yard's first frame (`drawCountry`), then `opened`, or `failed` with why. */
 export function askCountry(
   p: Painter,
@@ -170,6 +182,7 @@ export function askCountry(
   opened: (world: World) => unknown,
   failed: (e: unknown) => void,
 ): void {
+  warmTerrain(p);
   shown.asked = (): void => void openCountry(p, held).then(opened, failed);
 }
 
@@ -177,11 +190,15 @@ export function askCountry(
 async function openCountry(p: Painter, held: Scope): Promise<Grown> {
   const country = await (await import("./country-data.ts")).countryData();
   const { world } = country;
-  const looks = await makeLooks(p, world, held);
+  const pictures = p.webgl ? await prepareTowns(world, held) : undefined;
+  prepareTraps(p);
   const capital = world.towns.find((t) => t.kind === "capital") ?? world.towns[0];
   const near = (s: { x: number; y: number }): number =>
     capital ? Math.hypot(s.x - capital.square.x, s.y - capital.square.y) : 0;
   const site = world.sites.filter((s) => s.kind === "home").toSorted((a, b) => near(a) - near(b))[0];
+  const win = windowFor(null, { x: site?.x ?? place.x, y: site?.y ?? place.y, w: 0, h: 0 }, 0);
+  const first = win[0] === 0 && win[1] === 0 ? country.picturesOn(win) : null;
+  const looks = await makeLooks(p, world, held, pictures, first?.region.size === SIZE ? first.pictures : undefined);
   if (site) Object.assign(place, { x: site.x, y: site.y });
   Object.assign(madeBox, country.made);
   shown.world = world;
@@ -190,8 +207,9 @@ async function openCountry(p: Painter, held: Scope): Promise<Grown> {
   const lay = (prepared?: Looks): void => {
     shown.view = null;
     p.custom((gl) => {
-      shown.view = new CountryView(gl, country, place, prepared);
-      shown.view.bake = bakeJoined;
+      const view = new CountryView(gl, country, place, prepared);
+      view.bake = bakeJoined;
+      shown.view = view;
     });
   };
   lay(looks);

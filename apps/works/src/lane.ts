@@ -117,6 +117,7 @@ function roughOf(land: Land): { readonly cart: Float32Array; readonly still: Flo
   const cart = new Float32Array(land.w * land.h);
   const still = new Float32Array(land.w * land.h);
   for (let i = 0; i < cart.length; i++) {
+    if (land.plot[i] === NONE) continue;
     const tx = i % land.w;
     const ty = (i - tx) / land.w;
     cart[i] = COST.base + COST.rough * vnoise(tx / 5.3, ty / 5.3, 63);
@@ -137,7 +138,7 @@ export function costsOf(y: Yard, desire: Uint8Array | null, still = false): Floa
   const { w, h } = land;
   const rough = still ? roughOf(land).still : roughOf(land).cart;
   const owned = land.plots.map((p) => y.plots.includes(p.plot));
-  const stands = new Uint8Array(w * h);
+  const beside = still ? null : new Uint8Array(w * h);
   const out = new Float32Array(w * h);
   for (let i = 0; i < w * h; i++) {
     const k = y.kind[i] ?? NONE;
@@ -145,7 +146,13 @@ export function costsOf(y: Yard, desire: Uint8Array | null, still = false): Floa
     const built = k !== NONE && (still ? FIXED[k] === 1 : CARRIES[k] !== 1);
     const blocked = plot === NONE || (land.water[i] === 1 && land.ford[i] !== 1) || redwoodAt(y, i) || built;
     if (blocked) {
-      stands[i] = plot === NONE ? 0 : 1;
+      // Mark the neighbours of a blocked tile once. Most open tiles have none.
+      if (beside && plot !== NONE) {
+        const x = i % w;
+        const left = x > 0 ? 1 : 0;
+        const right = x < w - 1 ? 1 : 0;
+        for (let j = i >= w ? i - w : i; j <= i + w && j < out.length; j += w) beside.fill(1, j - left, j + right + 1);
+      }
       out[i] = Infinity;
       continue;
     }
@@ -155,17 +162,8 @@ export function costsOf(y: Yard, desire: Uint8Array | null, still = false): Floa
     if (k !== NONE && !still) c += COST.belt;
     out[i] = c;
   }
-  if (still) return out;
-  for (let ty = 0; ty < h; ty++)
-    for (let tx = 0; tx < w; tx++) {
-      const i = ty * w + tx;
-      if (out[i] === Infinity) continue;
-      let near = false;
-      for (let dy = -1; dy <= 1 && !near; dy++)
-        for (let dx = -1; dx <= 1; dx++)
-          if (tx + dx >= 0 && ty + dy >= 0 && tx + dx < w && ty + dy < h && stands[i + dy * w + dx] === 1) near = true;
-      if (near) out[i] = (out[i] ?? 0) + COST.beside;
-    }
+  // Multiple neighbours cost just as much as one. Add after rounding to the tile's stored precision.
+  if (beside) for (let i = 0; i < out.length; i++) if (beside[i] === 1) out[i] = (out[i] ?? 0) + COST.beside;
   return out;
 }
 

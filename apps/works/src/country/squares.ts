@@ -9,6 +9,7 @@
  */
 import { along, edgeLength, STAND, type Stand, type StandKind, type Town, type World } from "@sequoia-leaf/world";
 
+import { atOnce } from "../steps.ts";
 import { boxesAt } from "./post.ts";
 
 /** A place on the square, in tiles. */
@@ -87,11 +88,37 @@ const crowded = (at: readonly number[], middle: number): number => {
   return n >= 3 ? best + 0.5 : middle;
 };
 
+/**
+ * The same samples at whole tiles along each way, in order, just where a square can see
+ * them. A point on a way is at least as far along from either end as its distance from
+ * that end in either axis. Skip those lengths even on bends, rounding down to keep the rim.
+ */
+export function waysThrough(world: World): (box: Box) => Spot[] {
+  const ways = world.edges.map((edge) => {
+    const length = edgeLength(edge);
+    return { edge, length, from: along(edge, 0), to: along(edge, length) };
+  });
+  return (b) => {
+    const right = b.x + b.w;
+    const bottom = b.y + b.h;
+    const skip = (p: Spot) => Math.floor(Math.max(0, b.x - p.x, p.x - right, b.y - p.y, p.y - bottom));
+    const lines: Spot[] = [];
+    for (const { edge, from, to, length } of ways) {
+      const end = length - skip(to);
+      for (let s = skip(from); s <= end; s++) {
+        const p = along(edge, s);
+        if (p.x > b.x && p.x < right && p.y > b.y && p.y < bottom) lines.push(p);
+      }
+    }
+    return lines;
+  };
+}
+
 /** One town's square, laid from its number. */
-function laid(town: Town, world: World, ways: readonly Spot[]): Square {
+function laid(town: Town, world: World, ways: (box: Box) => Spot[]): Square {
   const sq = town.square;
   const round: Box = { x: sq.x - 2, y: sq.y - 2, w: sq.w + 4, h: sq.h + 4 };
-  const lines = ways.filter((p) => near({ x: p.x, y: p.y, w: 0, h: 0 }, round, 0));
+  const lines = ways(round);
   // The paths across the square run where its ways cross it: the column and the row most of them lie on.
   const on = lines.filter((p) => p.x >= sq.x && p.x < sq.x + sq.w && p.y >= sq.y && p.y < sq.y + sq.h);
   const [cx, cy] = [
@@ -247,16 +274,23 @@ function laid(town: Town, world: World, ways: readonly Spot[]): Square {
 
 const made = new WeakMap<World, readonly Square[]>();
 
-/** Every town's square, laid once a world. */
-export function squaresOf(world: World): readonly Square[] {
+/** Lay the towns a square at a time while the yard is already open. */
+export function* laySquares(world: World): Generator<void, readonly Square[]> {
   const had = made.get(world);
   if (had) return had;
-  const ways: Spot[] = world.edges.flatMap((e) =>
-    Array.from({ length: Math.floor(edgeLength(e)) + 1 }, (_, s) => along(e, s)),
-  );
-  const out = world.towns.map((town) => laid(town, world, ways));
+  const ways = waysThrough(world);
+  const out: Square[] = [];
+  for (const town of world.towns) {
+    out.push(laid(town, world, ways));
+    yield;
+  }
   made.set(world, out);
   return out;
+}
+
+/** Every town's square, laid once a world. */
+export function squaresOf(world: World): readonly Square[] {
+  return made.get(world) ?? atOnce(laySquares(world));
 }
 
 /** What stands in the towns as drawn: the world file's stands, those on a square laid out again with what the square holds. */

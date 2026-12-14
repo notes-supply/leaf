@@ -7,10 +7,12 @@ import { ell, paint } from "@sequoia-leaf/kit/pix.ts";
 import { makeCanvas, vnoise } from "@sequoia-leaf/kit/util.ts";
 import { SIZE, STAND, type Stand, STAND_KINDS, type StandKind } from "@sequoia-leaf/world";
 
-import { countryPictures } from "../art/country/sprites.ts";
+import { townPictures } from "../art/country/sprites.ts";
 import { trunk } from "../art/nature.ts";
 import { DEEP, spr, type Sprite, tone } from "../art/pal.ts";
+import { atOnce } from "../steps.ts";
 import type { Camera } from "./camera.ts";
+import { INPUTS } from "./program.ts";
 import { storage } from "./storage.ts";
 import { laidOver } from "./woods.ts";
 
@@ -50,9 +52,15 @@ function greatRedwood(): Sprite {
 }
 
 /** Each kind's pictures, by `look`. */
-export function standPictures(): Readonly<Record<StandKind, readonly Sprite[]>> {
-  return { ...countryPictures(), redwood: [greatRedwood()] };
+export type StandPictures = Readonly<Record<StandKind, readonly Sprite[]>>;
+
+export function* paintStands(): Generator<void, StandPictures> {
+  const town = yield* townPictures();
+  yield;
+  return { ...town, redwood: [greatRedwood()] };
 }
+
+export const standPictures = (): StandPictures => atOnce(paintStands());
 
 /**
  * The pictures that do not fit their kind's foot and rise (`STAND`): wider than its foot, or taller than its foot and
@@ -135,9 +143,9 @@ export class Stands {
     made: (vs: string, fs: string) => WebGLProgram,
     light: string,
     stands: readonly Stand[],
+    pics = standPictures(),
   ) {
     this.#gl = gl;
-    const pics = standPictures();
     const wrong = misfits(pics);
     if (wrong.length > 0) throw new Error(`pictures larger than their stand (STAND): ${wrong.join(", ")}`);
     const kinds = STAND_KINDS;
@@ -185,7 +193,7 @@ export class Stands {
     gl.bindVertexArray(this.#quads);
     gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
     gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([0, 0, 1, 0, 0, 1, 1, 1]), gl.STATIC_DRAW);
-    const corner = gl.getAttribLocation(this.program, "corner");
+    const corner = INPUTS.indexOf("corner");
     gl.enableVertexAttribArray(corner);
     gl.vertexAttribPointer(corner, 2, gl.FLOAT, false, 0, 0);
     gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
@@ -193,7 +201,7 @@ export class Stands {
     storage(gl).textures.stands = c.width * c.height * 4;
     storage(gl).buffers.stands = 32 + data.byteLength;
     gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW);
-    const stand = gl.getAttribLocation(this.program, "stand");
+    const stand = INPUTS.indexOf("stand");
     gl.enableVertexAttribArray(stand);
     gl.vertexAttribPointer(stand, 3, gl.FLOAT, false, 0, 0);
     gl.vertexAttribDivisor(stand, 1);

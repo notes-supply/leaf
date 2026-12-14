@@ -14,12 +14,14 @@ import { bridged, groundOf, HEIGHT_STEP, ROAD_UNDER, SIZE, type World } from "@s
 import { REGION, type XY } from "@sequoia-leaf/world/regions";
 
 import { DEEP } from "../art/pal.ts";
-import { WOODS } from "../art/woods.ts";
+import { paintWoods, type WoodPictures, WOODS } from "../art/woods.ts";
 import { type Box, cellKey, cellOf, cellsIn, inWindow, slotOf, windowFor, windowHolds } from "../country/cells.ts";
 import { FAR_BLOCK, WIDE_BLOCK } from "../country/colours.ts";
-import type { Country } from "../country/regions.ts";
-import { squaresOf, townStands } from "../country/squares.ts";
+import type { Country, Pictures } from "../country/regions.ts";
+import { laySquares, squaresOf, townStands } from "../country/squares.ts";
+import { drawingFor } from "../resolution.ts";
 import { spent } from "../spent.ts";
+import { atOnce, inSteps } from "../steps.ts";
 import { type Camera, toScreen } from "./camera.ts";
 import { Hedges } from "./hedge.ts";
 import {
@@ -34,8 +36,9 @@ import {
   tileKey,
   tileOfKey,
 } from "./kept-below.ts";
-import { MARK, Roads } from "./roads.ts";
-import { Stands } from "./stands.ts";
+import { INPUTS, program } from "./program.ts";
+import { layRoads, MARK, Roads, type RoadShapes } from "./roads.ts";
+import { paintStands, type StandPictures, Stands } from "./stands.ts";
 import { mipBytes, storage } from "./storage.ts";
 import { laidOver, Woods } from "./woods.ts";
 import { GROUND_ART } from "./yard-ground.ts";
@@ -503,26 +506,6 @@ ${WORLD_POINT}
   if (a <= 0.0) discard;
   colour = vec4(PAST * a, a);
 }`;
-/** Where each program's inputs are, fixed before it links, so that nothing waits on the link to ask. */
-const INPUTS = ["corner", "placed", "shape", "tile"] as const;
-
-/** A program sent to the card to be made, not waited for (`CountryView.ready`). */
-export function program(gl: WebGL2RenderingContext, vs: string, fs: string): WebGLProgram {
-  const p = gl.createProgram();
-  for (const [type, src] of [
-    [gl.VERTEX_SHADER, vs],
-    [gl.FRAGMENT_SHADER, fs],
-  ] as const) {
-    const s = gl.createShader(type);
-    if (s === null) continue;
-    gl.shaderSource(s, src);
-    gl.compileShader(s);
-    gl.attachShader(p, s);
-  }
-  INPUTS.forEach((name, at) => gl.bindAttribLocation(p, at, name));
-  gl.linkProgram(p);
-  return p;
-}
 function texture(gl: WebGL2RenderingContext, unit: number, setup: () => void): WebGLTexture {
   const t = gl.createTexture();
   gl.activeTexture(gl.TEXTURE0 + unit);
@@ -652,6 +635,8 @@ export interface SiteTiles {
 
 /** The most tiles kept: 256 of them, 64 MB. */
 const MOST_LAYERS = 256;
+const roomFor = (w: number, h: number): number =>
+  (Math.ceil((w + 2) / KEPT_SIDE) + 3) * (Math.ceil((h + 2) / KEPT_SIDE) + 3);
 /** A box of kept tiles, its first and last a side. */
 interface Span {
   readonly tx0: number;
@@ -678,31 +663,213 @@ function mapTime(part: WorksPart, start: number): number {
   return now;
 }
 
+/** Charge only each step's work to the frame it ran in. */
+function* timed<T>(part: WorksPart, steps: Generator<void, T>): Generator<void, T> {
+  for (;;) {
+    const start = performance.now();
+    const step = steps.next();
+    mapTime(part, start);
+    if (step.done) return step.value;
+    yield;
+  }
+}
+
+/** Lay out the towns and paint their buildings a few milliseconds at a time before linking. */
+export function prepareTowns(world: World, held: Scope): Promise<StandPictures> {
+  function* steps() {
+    yield* timed("map squares", laySquares(world));
+    return yield* timed("map stands", paintStands());
+  }
+  return inSteps(steps(), held);
+}
+
 const squaresFor = (world: World) => squaresOf(world).map((q) => ({ square: q.town.square, across: q.cross }));
-const makeStands = (gl: WebGL2RenderingContext, world: World): Stands =>
-  new Stands(gl, (vs, fs) => program(gl, vs, fs), LIGHT_AT, townStands(world));
+const makeStands = (gl: WebGL2RenderingContext, world: World, pictures?: StandPictures): Stands =>
+  new Stands(gl, (vs, fs) => program(gl, vs, fs), LIGHT_AT, townStands(world), pictures);
+
+function quad(gl: WebGL2RenderingContext) {
+  const vao = gl.createVertexArray();
+  const buffer = gl.createBuffer();
+  gl.bindVertexArray(vao);
+  gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([0, 0, 1, 0, 0, 1, 1, 1]), gl.STATIC_DRAW);
+  const at = INPUTS.indexOf("corner");
+  gl.enableVertexAttribArray(at);
+  gl.vertexAttribPointer(at, 2, gl.FLOAT, false, 0, 0);
+  return { vao, buffer };
+}
+
+/** A link to check without ever waiting on the driver. */
+function sent(gl: WebGL2RenderingContext, look: WebGLProgram) {
+  const parallel = gl.getExtension("KHR_parallel_shader_compile");
+  const fence = parallel ? null : gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+  gl.flush();
+  return {
+    look,
+    pending: () =>
+      parallel
+        ? gl.getProgramParameter(look, parallel.COMPLETION_STATUS_KHR) !== true
+        : fence && gl.clientWaitSync(fence, 0, 0) === gl.TIMEOUT_EXPIRED,
+    release: () => {
+      if (fence && !gl.isContextLost()) gl.deleteSync(fence);
+    },
+  };
+}
+
+const warmed = new WeakMap<Painter, ReturnType<typeof sent>>();
+
+/** The plain look is shared by every world. Start linking while the page paints the yard's art. */
+export function linkTerrain(p: Painter): void {
+  if (!p.webgl || BELOW === "instant" || drawingFor(p.renderer).renderer !== "hardware") return;
+  p.custom((gl) => {
+    warmed.set(p, sent(gl, program(gl, QUAD, closeLook(null))));
+    p.restored(() => warmed.delete(p));
+  });
+}
+
+/** Some drivers wait for a draw with the tile's colour, depth and blend state before
+ * compiling the pipeline. Draw just one pixel off screen while the interface opens. */
+export function warmTerrain(p: Painter): void {
+  const link = warmed.get(p);
+  if (!link) return;
+  const waiting = link.pending();
+  link.release();
+  if (waiting) return;
+  const { look } = link;
+  const layer = p.layer();
+  layer.begin(1, 1);
+  p.custom((gl) => {
+    if (gl.getProgramParameter(look, gl.LINK_STATUS) !== true) return;
+    const depth = gl.createRenderbuffer();
+    gl.bindRenderbuffer(gl.RENDERBUFFER, depth);
+    gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT16, 1, 1);
+    gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, depth);
+    gl.bindRenderbuffer(gl.RENDERBUFFER, null);
+    const { vao, buffer } = quad(gl);
+    gl.useProgram(look);
+    const paint = gl.createTexture();
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, paint);
+    gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, 1, 1);
+    const land = gl.createTexture();
+    gl.activeTexture(gl.TEXTURE1);
+    gl.bindTexture(gl.TEXTURE_2D, land);
+    gl.texStorage2D(gl.TEXTURE_2D, 1, gl.R8UI, 1, 1);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+    gl.uniform1i(gl.getUniformLocation(look, "ground"), 1);
+    gl.uniform1f(gl.getUniformLocation(look, "scale"), 1);
+    gl.uniform4f(gl.getUniformLocation(look, "extent"), 0, 0, 1, 1);
+    gl.uniform2f(gl.getUniformLocation(look, "size"), 1, 1);
+    gl.disable(gl.BLEND);
+    gl.enable(gl.DEPTH_TEST);
+    gl.clear(gl.DEPTH_BUFFER_BIT);
+    gl.depthFunc(gl.LESS);
+    gl.depthMask(false);
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    gl.depthMask(true);
+    gl.disable(gl.DEPTH_TEST);
+    gl.deleteRenderbuffer(depth);
+    gl.deleteTexture(land);
+    gl.deleteTexture(paint);
+    gl.deleteBuffer(buffer);
+    gl.deleteVertexArray(vao);
+    gl.flush();
+  });
+  layer.end();
+  layer.release();
+}
+
+const makeRoads = (gl: WebGL2RenderingContext, shape: RoadShapes): Roads =>
+  new Roads(gl, (vs, fs) => program(gl, vs, fs), LIGHT_AT, shape);
+const makeWoods = (gl: WebGL2RenderingContext, pictures?: WoodPictures): Woods =>
+  new Woods(gl, (vs, fs) => program(gl, vs, fs), LIGHT_AT, pictures);
+
+const terrain = (gl: WebGL2RenderingContext) => ({
+  tinted: program(gl, QUAD, TINTED),
+  far: program(gl, QUAD, FAR),
+  kept: program(gl, QUAD, KEPT),
+  tiles: program(gl, TILE_QUAD, TILE),
+  fade: program(gl, QUAD, FADE),
+  haze: program(gl, QUAD, HAZE),
+});
+
+/** Ground and sites have one byte per tile. The first region fills both textures in row order. */
+function tileTexture(gl: WebGL2RenderingContext, unit: number): WebGLTexture {
+  return texture(gl, unit, () => {
+    gl.texStorage2D(gl.TEXTURE_2D, 1, gl.R8UI, SIZE, SIZE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+  });
+}
+
+interface First {
+  ground: WebGLTexture;
+  sites: WebGLTexture;
+}
+
+/** Send each byte of a 16 MiB picture once. WebGL may copy the whole view, even for a small rectangle. */
+function* sendFirst(p: Painter, pictures: Pictures, looks: Looks): Generator<void> {
+  const rows = 512;
+  p.custom((gl) => {
+    looks.first = { ground: tileTexture(gl, 0), sites: tileTexture(gl, 8) };
+  });
+  yield;
+  for (const [which, unit] of [
+    ["ground", 0],
+    ["sites", 8],
+  ] as const) {
+    for (let y = 0; y < SIZE; y += rows) {
+      const t = looks.first?.[which];
+      if (!t) return;
+      p.custom((gl) => {
+        gl.activeTexture(gl.TEXTURE0 + unit);
+        gl.bindTexture(gl.TEXTURE_2D, t);
+        const part = pictures[which].subarray(y * SIZE, (y + rows) * SIZE);
+        numbers(gl, () => gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, y, SIZE, rows, gl.RED_INTEGER, gl.UNSIGNED_BYTE, part));
+      });
+      yield;
+    }
+  }
+}
 
 export interface Looks {
+  first?: First;
+  store?: TileStore;
+  terrain?: ReturnType<typeof terrain>;
   close?: WebGLProgram;
   square?: WebGLProgram;
   stands?: Stands;
+  roads?: Roads;
+  woods?: Woods;
 }
 
 /**
- * The first question about a road's inputs can wait for every program sent before it.
- * Give each of the two expensive ground links a turn of its own while the yard is playable.
- * A frame alone can pass before the driver catches up. Poll a fence without blocking,
+ * A first texture upload can wait for every program sent before it.
+ * Link the two close looks separately, and check each without waiting on the driver.
+ * A frame alone can pass before the driver catches up. Poll completion without blocking,
  * falling through to the usual link checks if it fails or the card never signals it.
  * ?country=instant keeps the previous single batch available.
  */
-export async function makeLooks(p: Painter, world: World, held: Scope): Promise<Looks> {
+export async function makeLooks(
+  p: Painter,
+  world: World,
+  held: Scope,
+  pictures?: StandPictures,
+  first?: Pictures,
+): Promise<Looks> {
   const looks: Looks = {};
   if (!p.webgl || BELOW === "instant") return looks;
   // A restored context needs fresh programs, even if it is the same WebGL object.
   const reset = p.restored(() => {
+    delete looks.first;
+    delete looks.store;
+    delete looks.terrain;
     delete looks.close;
     delete looks.square;
     delete looks.stands;
+    delete looks.roads;
+    delete looks.woods;
   });
   const link = (key: "close" | "square"): Promise<void> | undefined => {
     let ready: Promise<void> | undefined;
@@ -712,20 +879,13 @@ export async function makeLooks(p: Painter, world: World, held: Scope): Promise<
       const squares = key === "close" ? null : squaresFor(world);
       if (squares) programs = mapTime("map squares", start);
       looks[key] = program(gl, QUAD, closeLook(squares));
-      const fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
-      if (!fence) return;
-      gl.flush();
+      const status = sent(gl, looks[key]);
       ready = new Promise<void>((done) => {
         const release = held.hold(() => {
-          if (looks[key] && !gl.isContextLost()) gl.deleteSync(fence);
+          if (looks[key]) status.release();
         });
         const check = (): void => {
-          if (
-            looks[key] &&
-            !gl.isContextLost() &&
-            performance.now() - start < 3000 &&
-            gl.clientWaitSync(fence, 0, 0) === gl.TIMEOUT_EXPIRED
-          ) {
+          if (looks[key] && !gl.isContextLost() && performance.now() - start < 3000 && status.pending()) {
             held.frame(check);
             return;
           }
@@ -739,17 +899,58 @@ export async function makeLooks(p: Painter, world: World, held: Scope): Promise<
     return ready;
   };
   try {
-    await link("close");
+    const pre = warmed.get(p);
+    if (pre) looks.close = pre.look;
+    else await link("close");
     await link("square");
     if (!looks.square) return looks;
+    if (BELOW !== "live") {
+      const tiles = performance.now();
+      p.custom((gl, { w, h }) => {
+        looks.store = new TileStore(gl);
+        looks.store.keep(Math.min(MOST_LAYERS, roomFor(w, h)));
+      });
+      mapTime("map textures", tiles);
+    }
     // Give the town atlas a frame of its own. Painting it in the same frame
     // as the first region upload stalled the opening yard on integrated graphics.
     const start = performance.now();
     p.custom((gl) => {
-      looks.stands = makeStands(gl, world);
+      looks.stands = makeStands(gl, world, pictures);
     });
     mapTime("map stands", start);
-    await new Promise<void>((done) => held.frame(() => done()));
+    const frame = () => new Promise<void>((done) => held.frame(() => done()));
+    await frame();
+    if (!looks.stands) return looks;
+    const shape = await inSteps(timed("map roads", layRoads(world)), held);
+    if (!looks.stands) return looks;
+    const roads = performance.now();
+    p.custom((gl) => {
+      looks.roads = makeRoads(gl, shape);
+    });
+    mapTime("map roads", roads);
+    await frame();
+    if (!looks.roads) return looks;
+    const trees = await inSteps(timed("map trees", paintWoods()), held);
+    if (!looks.roads) return looks;
+    const woods = performance.now();
+    p.custom((gl) => {
+      looks.woods = makeWoods(gl, trees);
+    });
+    mapTime("map trees", woods);
+    await frame();
+    if (!looks.woods) return looks;
+    // Keep shader work out of the first 16 MiB texture transfer.
+    const programs = performance.now();
+    p.custom((gl) => {
+      looks.terrain = terrain(gl);
+    });
+    mapTime("map programs", programs);
+    await frame();
+    if (looks.terrain && first) {
+      await inSteps(timed("map textures", sendFirst(p, first, looks)), held);
+      await frame();
+    }
     return looks;
   } finally {
     reset();
@@ -796,8 +997,7 @@ export class CountryView {
   /** The hedgerows round the sites, under the ways, over the ground. */
   readonly #hedges: Hedges;
   /** The tiles kept; null until the country is first drawn close in, and for good where the card could not keep them. */
-  #tiles: Kept | null = null;
-  #keeps = true;
+  readonly #store: TileStore;
   /** Whether the last draw had every tile in view made (`TILES_A_FRAME` a frame at most): a picture taken before it has is half filled. */
   complete = true;
   /** What is painted into the tiles kept below 8 pixels a tile over the ground; and whether the last draw came from them, the marks with it. */
@@ -826,6 +1026,8 @@ export class CountryView {
    * window (10), bound to their units at each draw: a painter sharing the card binds its own between.
    */
   readonly #textures: WebGLTexture[] = [];
+  readonly #bound = new Map<WebGLProgram, number>();
+  #frame = 0;
   /** The window's north-west square (`cells.ts`), each slot's square as sent (its key), and the slots sent, a bit each. */
   #window: XY;
   readonly #slots: (string | null)[] = [null, null, null, null];
@@ -852,22 +1054,24 @@ export class CountryView {
     };
     this.#gl = gl;
     this.#country = country;
+    this.#store = looks.store ?? new TileStore(gl);
     const { world } = country;
     const squares = squaresFor(world);
     took("map squares");
     this.#close = looks.close ?? program(gl, QUAD, closeLook(null));
     this.#square = looks.square ?? program(gl, QUAD, closeLook(squares));
     this.#squares = squares.map((q) => q.square);
-    this.#tinted = program(gl, QUAD, TINTED);
-    this.#far = program(gl, QUAD, FAR);
-    this.#kept = program(gl, QUAD, KEPT);
-    this.#keptTiles = program(gl, TILE_QUAD, TILE);
-    this.#fade = program(gl, QUAD, FADE);
-    this.#haze = program(gl, QUAD, HAZE);
+    const ground = looks.terrain ?? terrain(gl);
+    this.#tinted = ground.tinted;
+    this.#far = ground.far;
+    this.#kept = ground.kept;
+    this.#keptTiles = ground.tiles;
+    this.#fade = ground.fade;
+    this.#haze = ground.haze;
     took("map programs");
-    this.#roads = new Roads(gl, (vs, fs) => program(gl, vs, fs), LIGHT_AT, world);
+    this.#roads = looks.roads ?? makeRoads(gl, atOnce(layRoads(world)));
     took("map roads");
-    this.#woods = new Woods(gl, (vs, fs) => program(gl, vs, fs), LIGHT_AT);
+    this.#woods = looks.woods ?? makeWoods(gl);
     this.#hedges = new Hedges(
       gl,
       (vs, fs) => program(gl, vs, fs),
@@ -891,10 +1095,7 @@ export class CountryView {
     memory.textures.haze = 1;
     memory.textures.wide = 4;
     memory.buffers.quads = 2 * 8 * Float32Array.BYTES_PER_ELEMENT;
-    this.#textures[0] = texture(gl, 0, () => {
-      gl.texStorage2D(gl.TEXTURE_2D, 1, gl.R8UI, SIZE, SIZE);
-      nearest();
-    });
+    this.#textures[0] = looks.first?.ground ?? tileTexture(gl, 0);
     this.#textures[1] = texture(gl, 1, () => {
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, 256, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, TINTS);
       nearest();
@@ -910,10 +1111,7 @@ export class CountryView {
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
     });
-    this.#textures[8] = texture(gl, 8, () => {
-      gl.texStorage2D(gl.TEXTURE_2D, 1, gl.R8UI, SIZE, SIZE);
-      nearest();
-    });
+    this.#textures[8] = looks.first?.sites ?? tileTexture(gl, 8);
     // No haze and no land past the window until they come: none of either.
     this.#textures[9] = texture(gl, 9, () => {
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, 1, 1, 0, gl.RED, gl.UNSIGNED_BYTE, new Uint8Array(1));
@@ -928,11 +1126,11 @@ export class CountryView {
     // Send each picture once instead of handing WebGL the same array for every square.
     const cells = cellsIn(this.#windowBox());
     if (this.#window[0] === 0 && this.#window[1] === 0 && country.regionOn(this.#window)?.size === SIZE)
-      this.#send(this.#window, cells);
+      this.#send(this.#window, cells, !!looks.first);
     else for (const c of cells) this.#send(c);
     this.#farMipmaps();
-    this.#quad = this.#vao(new Float32Array([0, 0, 1, 0, 0, 1, 1, 1]));
-    this.#tileQuads = this.#vao(new Float32Array([0, 0, 1, 0, 0, 1, 1, 1]));
+    this.#quad = quad(gl).vao;
+    this.#tileQuads = quad(gl).vao;
     this.#tileList = gl.createBuffer();
     gl.bindBuffer(gl.ARRAY_BUFFER, this.#tileList);
     const tile = INPUTS.indexOf("tile");
@@ -975,7 +1173,7 @@ export class CountryView {
    * covers four), or a wild square's ground a tile. `whole` lists all four slots for a single upload
    * of the first region. Kept tiles made on it before go. False where it has none yet.
    */
-  #send(c: XY, whole?: readonly XY[]): boolean {
+  #send(c: XY, whole?: readonly XY[], sent = false): boolean {
     const gl = this.#gl;
     const country = this.#country;
     const made = country.picturesOn(c);
@@ -1012,8 +1210,10 @@ export class CountryView {
       gl.texSubImage2D(gl.TEXTURE_2D, 0, sx / step, sy / step, side / step, side / step, format, type, bytes);
     };
     numbers(gl, () => {
-      sub(0, gl.RED_INTEGER, gl.UNSIGNED_BYTE, part.ground, 1);
-      sub(8, gl.RED_INTEGER, gl.UNSIGNED_BYTE, part.sites, 1);
+      if (!sent) {
+        sub(0, gl.RED_INTEGER, gl.UNSIGNED_BYTE, part.ground, 1);
+        sub(8, gl.RED_INTEGER, gl.UNSIGNED_BYTE, part.sites, 1);
+      }
       sub(2, gl.RED, gl.UNSIGNED_BYTE, part.height, HEIGHT_STEP);
       sub(3, gl.RGBA, gl.UNSIGNED_BYTE, part.far, FAR_BLOCK);
       gl.pixelStorei(gl.UNPACK_ROW_LENGTH, 0);
@@ -1095,7 +1295,7 @@ export class CountryView {
     ] as const)
       gl.texParameteri(gl.TEXTURE_2D, k, v);
     gl.activeTexture(gl.TEXTURE0);
-    const k = this.#tiles;
+    const k = this.#store.tiles;
     if (k === null) return;
     for (const key of k.at.keys()) {
       const [tx, ty] = placeOfKey(key);
@@ -1181,18 +1381,6 @@ export class CountryView {
     }
   }
 
-  #vao(corners: Float32Array): WebGLVertexArrayObject {
-    const gl = this.#gl;
-    const vao = gl.createVertexArray();
-    gl.bindVertexArray(vao);
-    const buf = gl.createBuffer();
-    gl.bindBuffer(gl.ARRAY_BUFFER, buf);
-    gl.bufferData(gl.ARRAY_BUFFER, corners, gl.STATIC_DRAW);
-    gl.enableVertexAttribArray(INPUTS.indexOf("corner"));
-    gl.vertexAttribPointer(INPUTS.indexOf("corner"), 2, gl.FLOAT, false, 0, 0);
-    return vao;
-  }
-
   /**
    * Whether the country can be drawn without waiting on the card: not while it is still compiling its
    * programs (where it can say so). Once they are made, whether they could be; the page draws the yard
@@ -1208,8 +1396,8 @@ export class CountryView {
       [...programs, this.#keptTiles].some((p) => gl.getProgramParameter(p, ext.COMPLETION_STATUS_KHR) !== true)
     )
       return false;
-    this.#linked = programs.every((p) => gl.getProgramParameter(p, gl.LINK_STATUS) === true);
     const failed = programs.find((p) => gl.getProgramParameter(p, gl.LINK_STATUS) !== true);
+    this.#linked = failed === undefined;
     if (failed) report("error", `Works country: the card could not make it: ${gl.getProgramInfoLog(failed) ?? ""}`);
     this.#tilesLinked();
     return this.#linked;
@@ -1225,23 +1413,30 @@ export class CountryView {
     if (!this.#linked) return;
     this.#follow(cam, w, h);
     gl.viewport(0, 0, w, h);
+    const holds = this.#holds(cam, w, h);
+    this.#frame++;
     const set = (p: WebGLProgram, c: Camera = cam, cw = w, ch = h): void => {
       gl.useProgram(p);
+      // A kept view usually reads just one program. Sampler units stay with a program for its life.
+      const last = this.#bound.get(p);
+      if (last === undefined) {
+        ["ground", "tints", "height", "far"].forEach((name, unit) =>
+          gl.uniform1i(gl.getUniformLocation(p, name), unit),
+        );
+        gl.uniform1i(gl.getUniformLocation(p, "haze"), 9);
+        gl.uniform1i(gl.getUniformLocation(p, "wide"), 10);
+      }
+      if (last !== this.#frame) {
+        this.#bound.set(p, this.#frame);
+        const { extent } = this.#country;
+        gl.uniform2i(gl.getUniformLocation(p, "win"), this.#window[0], this.#window[1]);
+        gl.uniform1i(gl.getUniformLocation(p, "filled"), p === this.#far && !holds ? 0 : this.#filled);
+        gl.uniform4f(gl.getUniformLocation(p, "extent"), extent.x, extent.y, extent.w, extent.h);
+      }
       gl.uniform2f(gl.getUniformLocation(p, "centre"), c.x, c.y);
       gl.uniform1f(gl.getUniformLocation(p, "scale"), c.scale);
       gl.uniform2f(gl.getUniformLocation(p, "size"), cw, ch);
     };
-    const { extent } = this.#country;
-    for (const p of [this.#close, this.#square, this.#tinted, this.#far, this.#fade, this.#kept, this.#haze]) {
-      gl.useProgram(p);
-      ["ground", "tints", "height", "far"].forEach((name, unit) => gl.uniform1i(gl.getUniformLocation(p, name), unit));
-      gl.uniform1i(gl.getUniformLocation(p, "haze"), 9);
-      gl.uniform1i(gl.getUniformLocation(p, "wide"), 10);
-      gl.uniform2i(gl.getUniformLocation(p, "win"), this.#window[0], this.#window[1]);
-      gl.uniform1i(gl.getUniformLocation(p, "filled"), this.#filled);
-      gl.uniform4f(gl.getUniformLocation(p, "extent"), extent.x, extent.y, extent.w, extent.h);
-    }
-    gl.useProgram(this.#close);
     this.#textures.forEach((t, unit) => {
       gl.activeTexture(gl.TEXTURE0 + unit);
       gl.bindTexture(gl.TEXTURE_2D, t);
@@ -1250,12 +1445,7 @@ export class CountryView {
     gl.bindVertexArray(this.#quad);
     // Past the squares the card holds, the land drawn back over the extent: made the first time a view reaches there.
     // Far out with any of the view past them, the whole view drawn from it, so no square's edge shows between the two.
-    const holds = this.#holds(cam, w, h);
     if (!holds) this.#wideOn();
-    if (!holds && cam.scale < 1) {
-      gl.useProgram(this.#far);
-      gl.uniform1i(gl.getUniformLocation(this.#far, "filled"), 0);
-    }
     // Drawn from tiles kept, the map's marks painted in below 8 pixels a tile (made as it is drawn till they are);
     // live where they cannot be: close in, each tile its colour drawing back, and far out the map's.
     this.complete = true;
@@ -1325,8 +1515,8 @@ export class CountryView {
     // first for the most a view of this frame wants at any step close in (at 16 pixels a tile): a store made again at a
     // step lets go of every tile kept and waits on the card.
     const ring = (gw + 2) * (gh + 2);
-    const room = (Math.ceil((w + 2) / KEPT_SIDE) + 3) * (Math.ceil((h + 2) / KEPT_SIDE) + 3);
-    const k = this.#keep(ring <= MOST_LAYERS ? Math.max(ring, Math.min(room, MOST_LAYERS)) : gw * gh);
+    const room = roomFor(w, h);
+    const k = this.#store.keep(ring <= MOST_LAYERS ? Math.max(ring, Math.min(room, MOST_LAYERS)) : gw * gh);
     if (!k) return false;
     // One scale's tiles kept at a time: a step to another scale lets go of the last one's.
     if (this.#at !== at || this.#lowKey !== null) {
@@ -1363,6 +1553,7 @@ export class CountryView {
       gl.depthMask(true);
       gl.clear(gl.DEPTH_BUFFER_BIT);
       gl.depthFunc(gl.ALWAYS);
+      gl.disable(gl.BLEND);
       this.#roads.draw(c, KEPT_SIDE, KEPT_SIDE);
       gl.depthFunc(gl.LESS);
       gl.depthMask(false);
@@ -1470,7 +1661,7 @@ export class CountryView {
     const { tx0, tx1, ty0, ty1 } = v.span;
     const gw = tx1 - tx0 + 1;
     const gh = ty1 - ty0 + 1;
-    const k = this.#keep((gw + 2) * (gh + 2));
+    const k = this.#store.keep((gw + 2) * (gh + 2));
     if (!k) return false;
     const wide = v.at < 1 && !holds;
     const now = performance.now();
@@ -1513,7 +1704,6 @@ export class CountryView {
       gl.framebufferTextureLayer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, k.tiles, 0, t.layer);
       const c = tileCamera(t.tx, t.ty, v);
       set(look, c, KEPT_SIDE, KEPT_SIDE);
-      if (look === this.#far) gl.uniform1i(gl.getUniformLocation(look, "filled"), wide ? 0 : this.#filled);
       gl.bindVertexArray(this.#quad);
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
       if (this.bake !== null) {
@@ -1529,10 +1719,7 @@ export class CountryView {
       gl.bindVertexArray(this.#quad);
     }
     this.#wasAt(cam);
-    if (index.includes(-1)) {
-      if (look === this.#far) gl.uniform1i(gl.getUniformLocation(look, "filled"), wide ? 0 : this.#filled);
-      return false;
-    }
+    if (index.includes(-1)) return false;
     this.#drawTiles(k.tiles, v.first[0], v.first[1], tx0, ty0, gw, index, w, h);
     this.baked = true;
     return true;
@@ -1623,7 +1810,7 @@ export class CountryView {
 
   /** The map's marks changed on `boxes` of the world: the tiles kept below 8 pixels a tile on them, with a mark's edge round them, are let go. */
   letMarksGo(boxes: readonly Box[]): void {
-    const k = this.#tiles;
+    const k = this.#store.tiles;
     if (k === null || this.#lowKey === null || boxes.length === 0) return;
     letGo(this.#bookOf(k), boxes, this.#at, 4 / this.#at + 1);
   }
@@ -1637,7 +1824,7 @@ export class CountryView {
 
   /** Lets go of the kept tiles on a box of the world (a square sent again), to be made again from what it holds now. */
   #drop(box: Box): void {
-    const k = this.#tiles;
+    const k = this.#store.tiles;
     if (k === null) return;
     for (const key of k.at.keys()) {
       const t = keptBox(...placeOfKey(key), this.#at);
@@ -1731,11 +1918,23 @@ export class CountryView {
     }
     return 0;
   }
+}
+
+/** The texture array and the two framebuffers that draw into it. They need only
+ * the view size, so check both before uploading the world and building mipmaps. */
+class TileStore {
+  readonly #gl: WebGL2RenderingContext;
+  tiles: Kept | null = null;
+  #keeps = true;
+
+  constructor(gl: WebGL2RenderingContext) {
+    this.#gl = gl;
+  }
 
   /** Tiles kept for a view of `n` of them, and half as many again to go back to; made again larger as the view needs. Null where the card cannot keep them. */
-  #keep(n: number): Kept | null {
+  keep(n: number): Kept | null {
     const gl = this.#gl;
-    const had = this.#tiles;
+    const had = this.tiles;
     if (had && had.layers >= n) return had;
     if (!this.#keeps) return null;
     // At most 256 tiles (64 MB): a view on a 4K screen wants some 160 with the ring, at every step, its tiles made at
@@ -1753,7 +1952,7 @@ export class CountryView {
       gl.deleteFramebuffer(had.first);
       gl.deleteRenderbuffer(had.depth);
     }
-    this.#tiles = null;
+    this.tiles = null;
     const memory = storage(gl);
     memory.textures.tiles = memory.textures.index = memory.textures.scratch = memory.depth = 0;
     if (layers < n) return null;
@@ -1805,7 +2004,7 @@ export class CountryView {
     memory.textures.tiles = layers * KEPT_SIDE * KEPT_SIDE * 4;
     memory.textures.scratch = KEPT_SIDE * KEPT_SIDE * 4;
     memory.depth = KEPT_SIDE * KEPT_SIDE * 2;
-    this.#tiles = {
+    this.tiles = {
       tiles,
       layers,
       at: new Map(),
@@ -1816,14 +2015,14 @@ export class CountryView {
       first,
       depth,
     };
-    return this.#tiles;
+    return this.tiles;
   }
 }
 
 /** The framebuffer the card draws into now (null: the page's own), to put back after drawing a tile. */
 function drawingInto(gl: WebGL2RenderingContext): WebGLFramebuffer | null {
   const bound: unknown = gl.getParameter(gl.FRAMEBUFFER_BINDING);
-  return bound instanceof WebGLFramebuffer ? bound : null;
+  return bound && bound instanceof WebGLFramebuffer ? bound : null;
 }
 
 /** Numbers sent to the card as they are: a painter sharing it has it premultiply what it is given by its alpha. */

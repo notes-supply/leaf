@@ -24,7 +24,7 @@ import { askPerson } from "@sequoia-leaf/kit/person.ts";
 import type { Trouble } from "@sequoia-leaf/kit/play.ts";
 import { here } from "@sequoia-leaf/kit/presence.ts";
 import { failedToOpen, report } from "@sequoia-leaf/kit/report.ts";
-import { type Scope, scope } from "@sequoia-leaf/kit/scope.ts";
+import { type Release, type Scope, scope } from "@sequoia-leaf/kit/scope.ts";
 import { fromTown, tell } from "@sequoia-leaf/kit/shell.ts";
 import { fontsReady } from "@sequoia-leaf/kit/text.ts";
 import { must } from "@sequoia-leaf/kit/util.ts";
@@ -51,7 +51,7 @@ import {
   yardZoomSteps,
   zooming,
 } from "./camera.ts";
-import { askCountry, countryFor } from "./country-behind.ts";
+import { askCountry, countryFor, linkTerrain } from "./country-behind.ts";
 import { thanksUp } from "./country/thanks.ts";
 import { firstHome, homeless, openWorldUi, tickCountry } from "./country/wired.ts";
 import { atTheGate, callers, handOver, onNews, yardFirsts } from "./events.ts";
@@ -61,7 +61,7 @@ import { updateFx } from "./fx.ts";
 import { groundCache } from "./ground-cache.ts";
 import { initCat, placeCat } from "./guide/cat.ts";
 import { initInput, inputHooks, pointInFrame, stepInput } from "./input.ts";
-import { floorOn, tellFloor } from "./made-ground.ts";
+import { floorOn, madeFor, tellFloor } from "./made-ground.ts";
 import { opening } from "./opened.ts";
 import { activeYard } from "./outposts/active.ts";
 import { bindArt } from "./outposts/building.ts";
@@ -72,7 +72,7 @@ import { stepClearing } from "./plots.ts";
 import { drawingFor } from "./resolution.ts";
 import { drawYard, groundMemory, wipe } from "./scene.ts";
 import { murmur, yardSfx } from "./sound.ts";
-import { lap, OpeningGap, spent, WorksWindow } from "./spent.ts";
+import { lap, OpeningGap, spent, TIMER_MS, WorksWindow } from "./spent.ts";
 import { builds, eyeX, eyeY, S } from "./state.ts";
 import { aTurn } from "./steps.ts";
 import { NO_LESSONS, type Nudge, stepLessons } from "./teach.ts";
@@ -469,17 +469,31 @@ function paceDrawing(frame: (now: number, dt: number) => void): void {
   // frames' beginnings, and what it went on, the parts (`lap`) of the frame that began it.
   const first = new OpeningGap();
   const measuring = sc.child();
-  measuring.every(50, () => first.timers++);
+  // Share the opening timer with the frame report while drawing at full pace.
+  let stopTimer: Release | undefined;
+  const tick = (): void => {
+    detail.timer(performance.now());
+    if (!measuring.closed) first.timers++;
+  };
+  const pauseTimer = (): void => {
+    stopTimer?.();
+    stopTimer = undefined;
+  };
   measuring.on(window, "blur", () => {
     first.blurred = true;
   });
-  measuring.on(document, "visibilitychange", () => {
-    first.hidden ||= document.hidden;
+  sc.on(document, "visibilitychange", () => {
+    if (document.hidden) {
+      first.hidden = true;
+      pauseTimer();
+    }
   });
   const counting = { was: spent.on, rows: [] as NonNullable<typeof spent.frames> };
   spent.on = true;
   spent.frames ??= counting.rows;
   const loop = paced(sc, (now, dt, resting) => {
+    if (resting) pauseTimer();
+    else stopTimer ??= sc.every(TIMER_MS, tick);
     if (stage.on && stage.on.p.scale > 1) stage.on.p.recover();
     restPicture(resting);
     if (!measuring.closed) first.frame(now, counting.rows.at(-1), resting, document.hidden, document.hasFocus());
@@ -537,10 +551,7 @@ async function openDrawing(params: URLSearchParams, held: Scope) {
       ...(stage.on ? painterBytes(stage.on.p) : {}),
     };
   });
-  const art = await openArt(S.world.land, held);
-  // What a change of the yard built on swaps in the page (`outposts/building.ts`).
-  bindArt(art);
-  await aTurn(held);
+  let art: Art | null = null;
 
   // The yard's picture, shown small and enlarged by the page; over it, the words, which also take every press.
   rememberView(params.get("view"));
@@ -555,25 +566,29 @@ async function openDrawing(params: URLSearchParams, held: Scope) {
   const country = { on: false };
   // With the country, one view from your yard out to the whole of it; without, the yard's ground alone, as ever.
   const camera = (c: HTMLCanvasElement): void => {
+    if (!art) return;
     const deck = deckAt(S.site);
     if (deck) return setCamera(c, deckBounds(deck));
     setCamera(c, country.on ? worldBox : art.ground.bounds, country.on);
   };
   if (!openPicture(scope(), options, camera, cannotDraw, wipe) || !stage.on) return null;
   country.on = countryFor({ open: worldOpen(), drawable: stage.on.p.webgl, choosing: firstHome.on || homeless.on });
-  if (country.on) {
-    // With the country, plans are painted in its daylight and the scene lays the dusk over both (`plan.ts`).
-    paintInDaylight();
-    camera(picture.canvas);
-  }
-  // A deck is a small, self-contained yard. Keep the country's camera on the ground.
-  if (S.home.projects) activeYard.use(() => camera(picture.canvas));
   // The yard's floor sent to the card at once, where it compiles beside the opening (`floorOn`).
   floorOn(stage.on.p);
+  if (country.on) linkTerrain(stage.on.p);
   // A hidden page looks at nothing: the floor's link is not timed across it (`LinkTime`).
   held.on(document, "visibilitychange", () => {
     if (document.hidden && stage.on) floorOn(stage.on.p).hidden();
   });
+  // Send the floor's programs before painting the art. The driver can link while the
+  // interface and the pieces are being made, instead of holding up the first view.
+  await aTurn(held);
+  art = await openArt(S.world.land, held);
+  bindArt(art);
+  if (country.on) paintInDaylight();
+  camera(picture.canvas);
+  if (S.home.projects) activeYard.use(() => camera(picture.canvas));
+
   // The country failing to open leaves the yard as it is without it, and says so.
   if (country.on)
     askCountry(
@@ -613,6 +628,7 @@ async function openInterface(art: Art, me: string, canvas: HTMLCanvasElement, he
   S.finger = matchMedia("(pointer: coarse)").matches;
   initDock(art, held);
   initCat();
+  refreshHud();
   await aTurn(held);
   initInput(canvas);
 }
@@ -675,6 +691,10 @@ async function boot(): Promise<Page | null> {
 
   bindYardView(me, art, () => (deckAt(S.site) ? 0 : zoomKept(screen, false)), fit, measure);
   held.on(window, "resize", fit);
+  // With the view set, let the card allocate its floor before the first frame checks it.
+  if (stage.on?.p.webgl && S.view.z >= 1 && !deckAt(S.site) && !firstHome.on && !homeless.on)
+    madeFor(art.ground, stage.on.p).reserve?.();
+  await aTurn(held);
   // Unlocking a tool widens the dock. Writing --dockw also resizes the hand, watched here too.
   // Let the frame measure all three sets of bars together, outside ResizeObserver delivery.
   held.observe(MEASURED.map($), "size", measureAgain);
@@ -840,7 +860,8 @@ async function boot(): Promise<Page | null> {
   activeYard.use(() => {
     restaged(null);
     callers();
-    refreshAll();
+    // The first advance updates the whole interface from the latest tick.
+    if (told || S.held) refreshAll();
   });
   paceDrawing(frame);
   /** A yard was put in place of the one the page had: the depot's sounds and the lessons begin again from it (with these taken). */
