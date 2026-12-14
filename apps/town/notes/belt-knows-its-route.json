@@ -1,0 +1,9 @@
+{
+  "id": "belt-knows-its-route",
+  "at": "2026-12-14T21:04Z",
+  "title": "belts finally say where they're going",
+  "lines": [
+    "the Belt card now tells you what it connects, like \"From the mill to the depot.\" even when it's empty.",
+    "if a belt has no clear route, it says which way it faces. a pinned card also keeps the Bench lesson out of the way until it closes."
+  ]
+}
