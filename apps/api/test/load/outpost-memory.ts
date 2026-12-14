@@ -79,13 +79,34 @@ try {
   await Bun.sleep(500);
   const baseMiB = mib(process.memoryUsage.rss());
   let peak = process.memoryUsage.rss();
-  const sampler = setInterval(() => (peak = Math.max(peak, process.memoryUsage.rss())), 2);
+  let last = performance.now();
+  let longest = 0;
+  const sample = () => {
+    const at = performance.now();
+    longest = Math.max(longest, at - last);
+    last = at;
+    peak = Math.max(peak, process.memoryUsage.rss());
+  };
+  const sampler = setInterval(sample, 2);
   const start = performance.now();
-  const done = await leaf.run(take(busy, gate, F.outpostPrice(0), now));
+  const times = {};
+  const done = await leaf.run(take(busy, gate, F.outpostPrice(0), now, (time) => Object.assign(times, time)));
+  sample();
   const ms = Math.round(performance.now() - start);
   clearInterval(sampler);
   const peakMiB = mib(Math.max(peak, process.memoryUsage.rss()));
-  console.log(JSON.stringify({ gate, baseMiB, peakMiB, riseMiB: peakMiB - baseMiB, ms, done }));
+  console.log(
+    JSON.stringify({
+      gate,
+      ...times,
+      writerGapMs: Math.round(longest),
+      baseMiB,
+      peakMiB,
+      riseMiB: peakMiB - baseMiB,
+      ms,
+      done,
+    }),
+  );
   if (done.is !== "done") throw new Error("The outpost was not taken");
 } finally {
   await leaf.dispose();

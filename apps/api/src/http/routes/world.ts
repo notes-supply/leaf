@@ -45,6 +45,7 @@ import { Relays } from "../../world/relay.ts";
 import { marketStop, Rides } from "../../world/rides.ts";
 import { worldSwitch } from "../../world/switch.ts";
 import { homes } from "../../world/take.ts";
+import { RequestNote } from "../observe.ts";
 import { playingOf } from "./shared.ts";
 
 const companyErrors = { ...COMPANY_ERRORS, ...CONFLICTS };
@@ -278,7 +279,10 @@ export const GameWorldHandlers = HttpApiBuilder.group(LeafApi, "gameWorld", (han
                 code: "slow_down",
                 message: "Outposts are being taken faster than Leaf makes them",
               });
-            const done = yield* outpost.take(playingOf(identity), payload.site, payload.price, now);
+            const note = yield* RequestNote;
+            const done = yield* outpost.take(playingOf(identity), payload.site, payload.price, now, (time) => {
+              if (note) note.land = time;
+            });
             return yield* outpostAnswer(identity.playerId, done);
           }).pipe(
             Effect.tapError((e) => counted(worldOutpostTakes, e.code)),
