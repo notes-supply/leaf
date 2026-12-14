@@ -723,6 +723,9 @@ body.at-post .c-status .c-said {
 .k-info.sheet .depot-open-signs {
   grid-column: 2;
 }
+.k-info.sheet .depot-open-hq {
+  grid-column: 1 / -1;
+}
 .k-info.sheet .depot-take-down {
   padding-inline: 0;
   white-space: normal;

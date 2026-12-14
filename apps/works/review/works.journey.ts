@@ -560,6 +560,10 @@ async function signs(j: Journey): Promise<void> {
     const depot = await j.point('(({x,y})=>win.worksYardAt(x,y))(win.worksPieces("Depot")[0])');
     await j.input("tap", depot.x, depot.y);
     await j.until("depot sheet", centre(button("Signs", ".k-info.sheet button")));
+    await j.until(
+      "Headquarters fits alongside the sign controls",
+      `((b) => b && b.scrollWidth <= b.clientWidth)(${button("Headquarters", ".k-info.sheet button")})`,
+    );
     await j.picture("depot-" + w);
     await j.press("Signs", button("Signs", ".k-info.sheet button"));
     await j.until("letter still on the depot", home("Sealed letter"));
