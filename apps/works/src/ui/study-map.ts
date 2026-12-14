@@ -70,9 +70,9 @@ function stamp(g: Goal, choose: (g: Goal) => void): HTMLButtonElement {
 }
 
 interface Actions {
-  choose(g: Goal): void;
+  choose: (g: Goal) => void;
   preferred(t: number): Goal | undefined;
-  home(): void;
+  home: () => void;
   fitted(all: boolean): void;
 }
 

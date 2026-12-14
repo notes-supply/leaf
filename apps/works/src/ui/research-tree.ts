@@ -115,6 +115,13 @@ function detail(g: Goal, host: HTMLElement, actions: Actions): Listed[] {
   return [...cost, ...links];
 }
 
+const control = (name: string, text: string, run: () => void) => {
+  const b = button("wood sm study-scale", [text], run);
+  b.setAttribute("aria-label", name);
+  tip(b, name);
+  return b;
+};
+
 export function researchTree(body: HTMLElement, life: Scope, actions: Actions) {
   const level = picker("Research tier", "study-tier");
   const available = picker("Find research ready to study", "study-ready");
@@ -143,12 +150,6 @@ export function researchTree(body: HTMLElement, life: Scope, actions: Actions) {
     },
   });
   const centre = iconButton("wood sm", icon("home"), "Find my place", home);
-  const control = (name: string, text: string, run: () => void) => {
-    const b = button("wood sm study-scale", [text], run);
-    b.setAttribute("aria-label", name);
-    tip(b, name);
-    return b;
-  };
   const smaller = control("Zoom out", "−", () => map.zoom(1 / 1.5));
   const larger = control("Zoom in", "+", () => map.zoom(1.5));
   const fit = control("Fit the whole tree", "Fit", map.fit);
@@ -270,10 +271,10 @@ export function researchTree(body: HTMLElement, life: Scope, actions: Actions) {
       pace = null;
       return;
     }
-    const next = level.value;
+    const choice = level.value;
     if (row.hidden) drawMap(false);
-    if (next === "all") return map.fit();
-    const g = preferred(Number(next));
+    if (choice === "all") return map.fit();
+    const g = preferred(Number(choice));
     if (g !== undefined) select(g, true);
   });
 

@@ -26,11 +26,12 @@ export interface Paper extends Size {
   readonly vertical: boolean;
 }
 
+const extent = (stage: Stage) => Math.max(0, ...stage.steps.map((s) => Math.abs(s.row)));
+
 export function paperFor(stages: readonly Stage[], beyond: boolean, vertical: boolean): Paper {
   const point = (column: number, row: number): Point => (vertical ? { x: row, y: column } : { x: column, y: row });
   const places = new Map<Goal, Point>();
   const bands: Band[] = [];
-  const extent = (stage: Stage) => Math.max(0, ...stage.steps.map((s) => Math.abs(s.row)));
   const half = Math.max(1, ...stages.map(extent));
   const middle = half + 0.7;
   let start = 0;
@@ -65,7 +66,7 @@ export function elbows(paper: Paper, from: Point, to: Point): Point[] {
   const lane =
     [first, last, ...between.flatMap((y) => [y - 0.5, y + 0.5])]
       .filter((y) => between.every((other) => Math.abs(other - y) >= 0.499))
-      .sort((u, v) => distance(u) - distance(v))[0] ?? 0;
+      .toSorted((u, v) => distance(u) - distance(v))[0] ?? 0;
   return [from, point(a + 0.5, first), point(a + 0.5, lane), point(b - 0.5, lane), point(b - 0.5, last), to];
 }
 
@@ -101,6 +102,13 @@ export const paperAt = (c: Camera, p: Point): Point => ({
   y: (p.y - c.y) / c.pitch.height,
 });
 
+// Allow the first and last steps to reach the middle, but keep the
+// paper in reach when dragging beyond either end of the road.
+const place = (wanted: number, space: number, length: number, step: number) => {
+  const edge = Math.min(space / 2, step);
+  return Math.max(edge - length * step, Math.min(space - edge, wanted));
+};
+
 /** The two axes fill the available space at fit and return to the kit's
  * natural proportions at reading distance. An anchor on the paper stays
  * under the pointer or the moving midpoint of two fingers throughout. */
@@ -110,12 +118,6 @@ export function look(lens: Lens, scale: number, anchor: Point, at: Point): Camer
   const pitch = (near: number, far: number) => (zoom >= 1 ? near * zoom : near * Math.pow(far / near, amount));
   const width = pitch(lens.near.width, lens.far.width);
   const height = pitch(lens.near.height, lens.far.height);
-  // Allow the first and last steps to reach the middle, but keep the
-  // paper in reach when dragging beyond either end of the road.
-  const place = (wanted: number, space: number, length: number, step: number) => {
-    const edge = Math.min(space / 2, step);
-    return Math.max(edge - length * step, Math.min(space - edge, wanted));
-  };
   return {
     zoom,
     pitch: { width, height },

@@ -51,6 +51,12 @@ test("zoom keeps the road under a stationary cursor or the moving middle of two 
   }
 });
 
+const intersects = (p: Point, a: Point, b: Point) =>
+  p.x > Math.min(a.x, b.x) - 0.49 &&
+  p.x < Math.max(a.x, b.x) + 0.49 &&
+  p.y > Math.min(a.y, b.y) - 0.49 &&
+  p.y < Math.max(a.y, b.y) + 0.49;
+
 test("no branch crosses a different step on its way to the launch or beyond", () => {
   for (const vertical of [true, false]) {
     const paper = paperFor(all, false, vertical);
@@ -59,11 +65,6 @@ test("no branch crosses a different step on its way to the launch or beyond", ()
       if (!p) throw new Error("Missing step");
       return p;
     };
-    const intersects = (p: Point, a: Point, b: Point) =>
-      p.x > Math.min(a.x, b.x) - 0.49 &&
-      p.x < Math.max(a.x, b.x) + 0.49 &&
-      p.y > Math.min(a.y, b.y) - 0.49 &&
-      p.y < Math.max(a.y, b.y) + 0.49;
     for (const s of all)
       for (const b of s.steps) {
         for (const parent of b.parents) {

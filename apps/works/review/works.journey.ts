@@ -828,10 +828,10 @@ async function research(j: Journey): Promise<void> {
     const study = 'document.querySelector("[data-step=clockmaking]")';
     await j.press("Clock", study);
     const at = await j.point(centre(study));
-    for (let frame = 0; frame < 5; frame++) {
-      if (frame) for (let n = 0; n < 3; n++) await j.input("wheel", at.x, at.y, -92);
+    for (let shot = 0; shot < 5; shot++) {
+      if (shot) for (let n = 0; n < 3; n++) await j.input("wheel", at.x, at.y, -92);
       await Bun.sleep(200);
-      await j.picture("zoom-" + frame + "-" + process.env.LEAF_JOURNEY_ENGINE);
+      await j.picture("zoom-" + shot + "-" + process.env.LEAF_JOURNEY_ENGINE);
     }
     await j.press("Fit the whole tree");
   }
