@@ -412,7 +412,7 @@ describe("taking an outpost", () => {
     if (!back) throw Error("The estate did not read back");
     expect(back.outposts.map((o) => o.site)).toEqual(sites.slice(1));
     expect(F.wayBetween(back, site - 1, site)).toBe(123);
-    expect(F.outpostRefusal(back, 7_688_673)).toBeNull();
+    expect(F.outpostRefusal(back, 2_562_893)).toBeNull();
     run(back, 60);
     expect(inCrate(back, site, 27, 12, "ore")).toBeGreaterThan(0);
   });
