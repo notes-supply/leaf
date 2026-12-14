@@ -7,6 +7,7 @@ import {
   ALL_GOALS,
   ALL_ITEMS,
   ALL_KINDS,
+  BELT,
   BURNS,
   carries,
   CHARGED,
@@ -51,6 +52,7 @@ import {
   STUDY,
   takes as takesFrom,
   TIERS,
+  toward,
   type Unlock,
   unlockedBy,
   UNPACKER,
@@ -61,6 +63,7 @@ import type { Mention, Row } from "@sequoia-leaf/kit/card.ts";
 import { coinsText } from "@sequoia-leaf/kit/say.ts";
 
 import { researchListed } from "../figure/reach.ts";
+import { feeds } from "../kinds/carrier.ts";
 import { partsWords, plural } from "./parts.ts";
 import {
   itemNames,
@@ -250,9 +253,58 @@ export function outletOf(w: Yard, i: number, out?: Item): Mention | null {
   const ahead = nextOf(w, i);
   const to = out === undefined ? ahead : KIT.receiver(w, i, ahead, out);
   if ((to === ahead && !takesFrom(w, to, i)) || (out !== undefined && !wantsItem(w, to, out))) return null;
-  const base = pieceOf(w, to);
+  return placed(w, to);
+}
+
+function placed(w: Yard, i: number): Mention | null {
+  const base = pieceOf(w, i);
   const kind = w.kind[base] ?? NONE;
   return isKind(kind) ? { name: machineMention(kind).name, ref: tileRef(base) } : null;
+}
+
+// Clear this line already finds the connected carriers once per yard revision.
+// On an ordinary run of belts there is only one way out. After a join there
+// may be several ways in, so don't credit a single piece with feeding them all.
+const routes = new WeakMap<readonly number[], Purpose | null>();
+
+function beltRoute(w: Yard, line: readonly number[]): Purpose | null {
+  if (line.some((t) => w.kind[t] !== BELT)) return null;
+  let from: Mention | null = null;
+  let to: Mention | null = null;
+  let joined = false;
+  for (const t of line) {
+    if (w.kind[nextOf(w, t)] !== BELT) to = outletOf(w, t);
+    if (joined) continue;
+    let inputs = 0;
+    for (let side = 0; side < 4; side++) {
+      const source = toward(w.land, t, side);
+      if (!feeds(w, source, t) || KIT.receiver(w, source, t, NONE) !== t) continue;
+      if (++inputs > 1) {
+        joined = true;
+        from = null;
+        break;
+      }
+      if (w.kind[source] !== BELT) from = placed(w, source);
+    }
+  }
+  if (!from && !to) return null;
+  const what = sentence(KIND_INFO[BELT]?.what ?? "");
+  if (from && to && from.name !== to.name)
+    return { what, next: `From the ${from.name} to the ${to.name}.`, mentions: [from, to] };
+  if (to) return { what, next: `Feeds the ${to.name}.`, mentions: [to] };
+  return from && { what, next: `Takes from the ${from.name}.`, mentions: [from] };
+}
+
+/** Splitters and Arms can send different goods different ways. Show the belt's own direction when there is no single route. */
+export function beltAt(w: Yard, i: number, line: readonly number[]): Purpose {
+  if (!routes.has(line)) routes.set(line, beltRoute(w, line));
+  return (
+    routes.get(line) ?? {
+      what: sentence(KIND_INFO[BELT]?.what ?? ""),
+      next: `Faces ${direction(w.dir[i] ?? 0)}.`,
+      mentions: [],
+    }
+  );
 }
 
 /** Before its first batch, a Mill can still explain what it does and which way it sends things. */

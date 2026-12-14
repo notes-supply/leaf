@@ -24,8 +24,10 @@
  */
 import {
   type Act,
+  ALL_ITEMS,
   ALL_KINDS,
   type ArmDistance,
+  BELT,
   DEPOT,
   type Dir,
   direction,
@@ -626,6 +628,14 @@ function statusNames(p: StandingPrint, status: string): Mention[] {
   ]);
   const names: Mention[] = [];
   for (const n of goods) if (n != null) names.push(...itemNames(n));
+  // The held status can still name a load that has passed the tile.
+  if (p.machine.kind === BELT && p.state !== "idle")
+    for (const n of ALL_ITEMS) {
+      const name = many(n);
+      if (status.includes(name)) names.push({ name, ref: itemRef(n) });
+      const first = name.charAt(0).toUpperCase() + name.slice(1);
+      if (status.startsWith(first)) names.push({ name: first, ref: itemRef(n) });
+    }
   // A refusal can name the piece ahead or the one that would supply power.
   if (p.trouble)
     for (const k of ALL_KINDS) {

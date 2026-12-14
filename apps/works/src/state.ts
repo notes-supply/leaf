@@ -410,9 +410,9 @@ export interface Tip {
 export const tilePointed = (): NonNullable<typeof S.pointed> | null =>
   S.pointed !== null && S.t < S.pointed.until ? S.pointed : null;
 
-/** What is being said over a tile of the yard, as words pointing at it: a refusal about it first, else the lesson. */
+/** Keep a lesson behind a pinned card for when it closes. Refusals still speak at once. */
 export function tileTip(): Tip | null {
-  const n = tilePointed() ?? tileNudge();
+  const n = tilePointed() ?? (shown()?.pinned ? null : tileNudge());
   return n === null ? null : { text: n.text, x: n.x * TILE + 8, y: n.y * TILE - 6, under: n.y * TILE + 28 };
 }
 

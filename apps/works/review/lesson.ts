@@ -139,9 +139,43 @@ async function mill(j: Journey, settle: Settle): Promise<void> {
   await j.press("Close", button("Close", card + " button"));
 }
 
+async function belt(j: Journey, settle: Settle): Promise<void> {
+  const tile = '(({x,y})=>win.worksYardAt(x-3,y-3))(win.worksPieces("Depot")[0])';
+  await j.tap("Belt", await bring(j, tile, settle));
+  await j.until("the belt on the first line", entry(machineRef(BELT)));
+  const ends = await j.read(`[...document.querySelectorAll('${card} [data-ref^="tile:"]')].map(e=>e.dataset.ref)`);
+  if (!Array.isArray(ends) || ends.length !== 2 || typeof ends[0] !== "string" || typeof ends[1] !== "string")
+    throw Error("The belt must name both ends of the lesson line");
+  const [source, to] = ends;
+  const rotate = button("Rotate", card + " button");
+  await j.until(
+    "both ends and Rotate in reach",
+    [entry(source), entry(to), rotate].map((hit) => centre(hit)).join(" && "),
+  );
+  await j.picture("lesson-belt");
+  for (const [label, ref, kind] of [
+    ["Where the belt starts", source, MILL],
+    ["Where the belt ends", to, DEPOT],
+  ] as const) {
+    await j.press(label, entry(ref));
+    await j.until("the piece at that end", `${pinned(ref)} && ${entry(machineRef(kind))}`);
+    await j.press("Back", button("Back", card + " button"));
+    await j.until("back at the belt", entry(machineRef(BELT)));
+  }
+  const at = await j.point(centre(rotate));
+  for (let turn = 1; turn <= 4; turn++) {
+    await j.tap("Rotate the belt", at);
+    await j.until("only a connected line names the Depot", turn === 4 ? entry(to) : `!${entry(to)}`);
+    const now = await j.point(centre(rotate));
+    if (now.x !== at.x || now.y !== at.y) j.fail("Rotate moved between turns of the belt");
+  }
+  await j.press("Close", button("Close", card + " button"));
+}
+
 export async function lesson(j: Journey, settle: Settle): Promise<void> {
   await j.rows([
     ["Read a Gatherer's deposit and follow it to a Mill", () => gatherer(j, settle)],
     ["Read the Mill on that line and follow its output", () => mill(j, settle)],
+    ["Follow the Belt around the bend to the Depot and back to the Mill", () => belt(j, settle)],
   ]);
 }
