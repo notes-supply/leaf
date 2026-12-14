@@ -809,7 +809,8 @@ async function phoneArm(j: Journey): Promise<void> {
   await j.press("Put away");
   await j.tap("The Arm just placed", await j.point(tile(0)));
   await sameArmRate(j, 4, "21.43");
-  await steadyCamera(j, "the two ends above the sheet");
+  await steadyCamera(j, "the Arm beside the sheet");
+  await j.until("both ends and the base clear of the sheet", `${uncovered(-4)} && ${uncovered(0)} && ${uncovered(4)}`);
   await j.picture("arm-touch-sheet");
   await j.press("Close", button("Close", ".k-info.pinned button"));
 }

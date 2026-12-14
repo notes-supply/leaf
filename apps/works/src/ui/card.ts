@@ -443,8 +443,12 @@ export function openCard(x: number, y: number, held = false): boolean {
  */
 export function keepCardBeside(): void {
   if (!pinnedBeside(asked.ref)) return;
-  const b = askedBox();
+  let b = askedBox();
   const a = asked.at;
+  // Measuring the HUD again isn't a pan. Keep the Arm's original tap
+  // clear through the reflow, including subpixel rounding on a resize.
+  if (S.world.kind[S.picked] === LEAPFROG && b.h === a.h && Math.abs(b.x - a.x) < 0.5 && Math.abs(b.y - a.y) < 0.5)
+    b = a;
   if (b.x === a.x && b.y === a.y && b.w === a.w && b.h === a.h && asked.hud === coverVersion()) return;
   asked.hud = coverVersion();
   asked.at = b;
@@ -572,13 +576,19 @@ function frameArm(card: HTMLElement, pan: Pan, scale: Scale): (() => void) | und
   const y = sheet ? row : Math.max(top, Math.min(cy - run.h / 2, below - run.h));
   pan(x - run.x, y - run.y);
   const framed = askedBox();
+  let spot = framed;
   if (sheet && first.keep?.partner) {
-    // Until the player moves again, keep both the sweep and the original
-    // tile clear. The base has already moved inside the sweep.
-    asked.at = framed;
-    asked.hud = coverVersion();
-    moveCard(canvasCard, { ...framed, keep: { ...framed.keep, partner: first.keep.partner } });
-  } else moveCard(canvasCard, framed);
+    // A short sheet can give up one end. Keep the sweep and the tap
+    // together as one span so neither disappears behind the controls.
+    const tap = first.keep.partner;
+    const y = Math.min(tap.y, framed.y);
+    const h = Math.max(tap.y + tap.h, framed.y + framed.h) - y;
+    const partner = { x: framed.x, y, w: framed.w, h };
+    spot = { ...framed, keep: { ...hud, partner } };
+  }
+  asked.at = spot;
+  asked.hud = coverVersion();
+  moveCard(canvasCard, spot);
   const { w, h, z, dpr } = S.view;
   const lifted = { ...cam };
   return () => {
