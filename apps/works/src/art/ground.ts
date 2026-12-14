@@ -19,7 +19,7 @@ import { isSeam } from "../seams.ts";
 import { shapes } from "../shapes.ts";
 import { paintHedge } from "../view/hedge.ts";
 import { TILE } from "./belts.ts";
-import { lie, LYING, type Lying, patchOf, rawAt, seamStakes } from "./lying.ts";
+import { lie, LYING, type Lying, patchAt, patchOf, rawAt, seamStakes } from "./lying.ts";
 import { nearFerns, trunkBox, trunkPixel } from "./nature.ts";
 import { DEEP, PAL, tone } from "./pal.ts";
 
@@ -627,7 +627,11 @@ export function makeGround(land: Land, sited = false): Ground {
     rough(tx, ty, cleared) {
       if (tx < 0 || ty < 0 || tx >= land.w || ty >= land.h) return ROUGH.margin;
       const i = ty * land.w + tx;
-      return land.water[i] === 1 ? ROUGH.water : cleared(land.plot[i] ?? -1) ? ROUGH.cleared : ROUGH.wild;
+      if (land.water[i] === 1) return ROUGH.water;
+      if (gr.lane?.tiles[i] === 1) return EARTH[1];
+      const patch = patchAt(land, i);
+      if (patch) return patchOf(patch, false, 0.5, 0.5, tx * TILE, ty * TILE, ty * TILE);
+      return cleared(land.plot[i] ?? -1) ? ROUGH.cleared : sited ? NOTHING : ROUGH.wild;
     },
   };
   return gr;
