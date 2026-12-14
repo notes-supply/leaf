@@ -20,7 +20,7 @@ import { HEIGHT, WIDTH } from "../art/highlands.ts";
 import { cargoPic, islandName, telescope } from "../art/sky.ts";
 import { yardSfx } from "../sound.ts";
 import { S } from "../state.ts";
-import { coins, doNow } from "../yard.ts";
+import { coins, doNow, member } from "../yard.ts";
 import { button, iconButton } from "./parts.ts";
 
 /** At the head of Top yards, the island this yard shows, or a free look at the first one. */
@@ -30,6 +30,7 @@ export function telescopeButton(open: () => void): HTMLButtonElement {
   return skyLink(
     "Sky Islands",
     n ? islandName(n) : "Look through the telescope",
+    S.visiting?.id ?? member(),
     n || 1,
     n ? onIsland(sky, n) : SKY_LOTS.map((l) => l.choices[0]),
     open,
@@ -39,12 +40,13 @@ export function telescopeButton(open: () => void): HTMLButtonElement {
 export function skyLink(
   title: string,
   detail: string,
+  owner: string,
   n: number,
   parts: readonly SkyChoice[],
   open: () => void,
 ): HTMLButtonElement {
   const { c, g } = makeCanvas(WIDTH, HEIGHT);
-  telescope(n, parts)(g, 0);
+  telescope(owner, n, parts)(g, 0);
   const b = button(
     "wood sky-link",
     [c, el("span", "k-col", {}, title, el("span", "sky-caption", { text: detail })), icon("play")],
@@ -82,7 +84,7 @@ export function skyBook(body: HTMLElement, life: Scope, step: (by: number) => vo
       if (!document.hidden) draw();
     });
 
-  function show(n: number, parts: readonly SkyChoice[], preview = "", arriving = false): void {
+  function show(owner: string, n: number, parts: readonly SkyChoice[], preview = "", arriving = false): void {
     name.textContent = islandName(n);
     index.textContent = `Island ${whole(n)}`;
     label.hidden = !preview;
@@ -92,7 +94,7 @@ export function skyBook(body: HTMLElement, life: Scope, step: (by: number) => vo
       `${preview ? "Preview of " : ""}${islandName(n)}, ${parts.map((c) => c.name).join(", ")}`,
     );
     started = performance.now();
-    paint = telescope(n, parts, arriving && !lessMotion());
+    paint = telescope(owner, n, parts, arriving && !lessMotion());
     draw();
   }
 
@@ -166,7 +168,7 @@ export function islands(body: HTMLElement, life: Scope): () => void {
       previous.disabled = n === 1;
       next.disabled = n >= islandCount(sky) && (!full || visitor);
       const caption = visitor ? "Preview" : `Preview · Flight ${built.length + 1} of ${FLIGHTS}`;
-      show(n, parts, preview ? caption : "", !!arrival);
+      show(S.visiting?.id ?? member(), n, parts, preview ? caption : "", !!arrival);
       slots(parts, built.length, visitor ? undefined : picks);
     },
   );
