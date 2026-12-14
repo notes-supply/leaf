@@ -7,6 +7,60 @@ async function thumbButton(j: Journey, name: string, b = button(name, "#hand but
   await j.until(`${name} within reach`, `${centre(b)} && ${b}.offsetHeight >= 44 && ${b}.offsetWidth >= 44`);
 }
 
+/** Make the edits after claiming the home, which clears any history on the old land. */
+export async function phoneHistory(j: Journey): Promise<void> {
+  const belts = 'win.worksPieces("Belt").length';
+  const splitters = 'win.worksPieces("Splitter").length';
+  const n = Number(await j.read(belts));
+  const m = Number(await j.read(splitters));
+  async function place(dx: number, dy: number) {
+    const p = await j.point(`(({x,y})=>win.worksYardAt(x+${dx},y+${dy}))(win.worksPieces("Depot")[0])`);
+    await j.input("tap", p.x, p.y);
+    await j.input("tap", p.x, p.y);
+  }
+  await j.press("Splitter");
+  await place(-2, 0);
+  await j.until("a paid splitter", `${splitters} === ${m + 1}`);
+  await j.press("Belt");
+  /* oxlint-disable no-await-in-loop -- each tap checks the piece left by the previous one */
+  for (let i = 0; i < 5; i++) {
+    await place(i - 2, -2);
+    await j.until("one more belt", `${belts} === ${n + i + 1}`);
+  }
+  await j.press("Put away");
+  async function finger(way: string) {
+    const b = button(way, "#yard-history button:enabled");
+    await thumbButton(j, way, b);
+    const at = await j.point(centre(b));
+    return () => j.input("tap", at.x, at.y);
+  }
+  const preview = 'document.querySelector("#yard-history [role=status]:not([hidden])")';
+  const undo = await finger("Undo");
+  await undo();
+  await j.until("first belt preview", preview);
+  for (let i = 5; i > 0; i--) {
+    await undo();
+    await j.until("one belt taken up and the next step visible", `${belts} === ${n + i - 1} && ${preview}`);
+  }
+  await undo();
+  if ((await j.read(splitters)) !== m + 1) throw Error("The splitter refund needed a separate look");
+  await undo();
+  await j.until("splitter removed", `${splitters} === ${m}`);
+  // The next step removes a dock with a route. A look must not open the confirmation.
+  await undo();
+  await j.until("dock warning", `${preview}?.querySelector(".k-coral")`);
+  const redo = await finger("Redo");
+  await redo();
+  if ((await j.read(splitters)) !== m) throw Error("Redo spent Coins on its first tap");
+  await redo();
+  await j.until("splitter back", `${splitters} === ${m + 1}`);
+  for (let i = 0; i < 5; i++) {
+    await redo();
+    await j.until("one belt put back", `${belts} === ${n + i + 1}`);
+  }
+  /* oxlint-enable no-await-in-loop */
+}
+
 export async function buildAndClock(j: Journey): Promise<void> {
   await j.press("Mill");
   await thumbButton(j, "Put away");
