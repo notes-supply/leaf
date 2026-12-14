@@ -196,6 +196,9 @@ body:has(> #panel[data-panel="research"]:not([hidden])):has(> .k-info.pinned)::a
   stroke-width: var(--u);
   vector-effect: non-scaling-stroke;
 }
+.study-paper.distant path {
+  stroke-width: calc(var(--u) / 2);
+}
 .study-paper path.distant {
   stroke: none;
 }
@@ -283,6 +286,7 @@ body:has(> #panel[data-panel="research"]:not([hidden])):has(> .k-info.pinned)::a
 }
 .study-pic {
   display: grid;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
   place-items: center;
   min-height: 0;
   background: var(--k-deep);
@@ -305,11 +309,11 @@ body:has(> #panel[data-panel="research"]:not([hidden])):has(> .k-info.pinned)::a
   overflow-wrap: anywhere;
 }
 .study-paper.compact {
-  --step-width: calc(var(--u)*56);
-  --step-height: calc(var(--u)*44);
+  --step-width: calc(var(--u) * 66);
+  --step-height: calc(var(--u) * 44);
 }
 .study-paper.distant {
-  --step-width: calc(var(--u)*24);
+  --step-width: calc(var(--u) * 24);
   --step-height: var(--step-width);
 }
 .study-paper:is(.compact, .distant) .study-step {
@@ -439,7 +443,7 @@ body:has(> #panel[data-panel="research"]:not([hidden])):has(> .k-info.pinned)::a
     gap: var(--k-row-gap);
   }
   .study-tools {
-    grid-template-columns: minmax(0, 1.8fr) minmax(0, 1fr) auto auto auto;
+    grid-template-columns: calc(var(--u) * 65) minmax(0, 1fr) auto auto auto;
   }
   .study-tools .k-select-box:nth-child(2) {
     grid-column: 2 / -1;
@@ -565,47 +569,70 @@ body:has(> #panel[data-panel="research"]:not([hidden])):has(> .k-info.pinned)::a
 .road-count {
   white-space: nowrap;
 }
-.vertical .road-tier {
-  flex-direction: column;
-  gap: var(--k-label-gap);
+.road-title {
+  display: flex;
+  align-items: center;
+  gap: var(--k-inline-gap);
+  max-width: 100%;
+  min-width: 0;
 }
-@container (width < 29em) {
+@container (width < 620px) {
+  .road-title {
+    font: var(--f-small);
+  }
   .road-count {
     display: none;
   }
 }
-@container (width < 18em) {
-  .road-name,
-  .road-number,
-  .road-here {
-    font: var(--f-small);
+@container (width < 365px) {
+  .road-title {
+    flex-direction: column;
+    gap: 0;
+    line-height: 1.1;
   }
-}
-@container (width < 13em) {
   .road-number .k-i,
-  .road-here span {
-    display: none;
-  }
-}
-@container (width < 9em) {
-  .road-number span,
   .road-tier.here .road-name {
     display: none;
   }
 }
-@container (width < 6em) {
-  .road-name {
+@container (width < 145px) {
+  .road-name,
+  .road-here span {
     display: none;
   }
 }
-@container (width < 3em) and (height < 3em) {
+@container (width < 89px) {
+  .road-number span {
+    display: none;
+  }
+}
+@container (width < 54px) {
   .road-here {
     display: none;
   }
 }
-@container (width < 1.5em) or (height < .6em) {
-  .road-number,
-  .road-here {
+@container (width < 35px) or (height < 12px) {
+  .road-title {
     display: none;
+  }
+}
+.vertical .road-number span {
+  display: inline;
+}
+.vertical .road-here {
+  text-transform: capitalize;
+}
+@container (height > 30px) {
+  .vertical .road-here {
+    display: block;
+  }
+}
+@container (height > 48px) and (width < 100px) {
+  .vertical .road-number {
+    flex-direction: column;
+    font: var(--f-ui);
+  }
+  .vertical .road-number span {
+    font: var(--f-small);
   }
 }

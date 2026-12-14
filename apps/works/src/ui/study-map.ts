@@ -127,8 +127,8 @@ export function studyMap(view: HTMLElement, life: Scope, actions: Actions) {
     // Ascending through a picture, a labelled tile and a full card changes
     // only the type and the marks. Their centres stay on the same grid.
     const full = Math.min(pitch.width / 134, pitch.height / 70);
-    const tile = Math.min(pitch.width / 65, pitch.height / 50);
-    const mode = full >= 1.35 ? "named" : tile >= 0.88 ? "compact" : "distant";
+    const tile = Math.min(pitch.width / 76, pitch.height / 50);
+    const mode = full >= 1.35 ? "named" : tile >= 0.84 ? "compact" : "distant";
     const scale =
       (mode === "named" ? full : mode === "compact" ? tile : Math.min(pitch.width, pitch.height) / 32) / unit;
     plane.className = "study-paper " + mode;
@@ -179,7 +179,7 @@ export function studyMap(view: HTMLElement, life: Scope, actions: Actions) {
     if (!lens) return;
     const rect = chart.getBoundingClientRect();
     let at = middleOf(lens.window);
-    const reading = (paper.vertical ? 0.78 : 2) / unit;
+    const reading = (paper.vertical ? 0.6 : 1.84) / unit;
     if (event instanceof MouseEvent && event.detail) {
       // A repeated tap still lands in the same tier heading.
       at = paper.vertical ? { x: at.x, y: event.clientY - rect.top } : { x: event.clientX - rect.left, y: at.y };

@@ -120,7 +120,7 @@ export function researchTree(body: HTMLElement, life: Scope, actions: Actions) {
   const available = picker("Find research ready to study", "study-ready");
   const find = el("input", "study-find", {
     type: "search",
-    placeholder: "Study or unlock",
+    placeholder: "Search",
     "aria-label": "Find a study or unlock",
     autocomplete: "off",
   });
@@ -239,7 +239,8 @@ export function researchTree(body: HTMLElement, life: Scope, actions: Actions) {
       at = 0;
     } else if (matches.length) at = (at + delta + matches.length) % matches.length;
     next.disabled = matches.length < 2;
-    count.textContent = !query ? "" : matches.length ? `${at + 1} / ${matches.length}` : "No match";
+    count.textContent =
+      !query || matches.length === 1 ? "" : matches.length ? `${at + 1} / ${matches.length}` : "No match";
     const g = matches[at];
     if (g !== undefined) show(g);
   }

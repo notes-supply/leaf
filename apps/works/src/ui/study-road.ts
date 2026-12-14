@@ -29,10 +29,22 @@ export function heading(stage: Stage, go: (tier: number, at: Event) => void): HT
       "aria-label": `${name}. ${status}${here ? ". You are here" : ""}`,
       onclick: (event) => go(tier, event),
     },
-    el("span", "road-number", {}, here ? icon("play") : icon("check"), el("span", "", { text: "Tier " }), String(tier)),
-    el("span", "road-name", { text: TIERS[tier]?.name }),
-    el("span", "road-count k-s", { text: how }),
-    here ? el("span", "road-here k-s", {}, el("span", "", { text: "You are " }), "here") : null,
+    el(
+      "span",
+      "road-title",
+      {},
+      el(
+        "span",
+        "road-number",
+        {},
+        here ? icon("play") : icon("check"),
+        el("span", "", { text: "Tier " }),
+        String(tier),
+      ),
+      el("span", "road-name", { text: TIERS[tier]?.name }),
+      el("span", "road-count k-s", { text: how }),
+      here ? el("span", "road-here k-s", {}, el("span", "", { text: "You are " }), "here") : null,
+    ),
   );
   tip(button, name, status);
   return button;

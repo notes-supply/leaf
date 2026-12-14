@@ -58,76 +58,6 @@ function direct(family: ReadonlyMap<Goal, Goal[]>): Map<Goal, Goal[]> {
   return lines;
 }
 
-/** Keep a fork and its branches together. Roots belonging to no branch share
- * the last rows, so finding an independent study never means panning past a
- * whole column of empty space. */
-export function branches(tier: number, studies: readonly Goal[]): Branch[] {
-  const before = direct(familyOf(tier, studies));
-  const after = new Map<Goal, Goal[]>();
-  for (const [child, parents] of before) {
-    for (const parent of parents) {
-      const children = after.get(parent) ?? [];
-      children.push(child);
-      after.set(parent, children);
-    }
-  }
-  const placed: Branch[] = [];
-  const free = new Set(before.keys());
-  const loose: Goal[] = [];
-  let top = 0;
-  let width = 3;
-  for (const g of free) {
-    const kin: Goal[] = [];
-    function collect(one: Goal): void {
-      if (!free.delete(one)) return;
-      kin.push(one);
-      for (const parent of before.get(one) ?? []) collect(parent);
-      for (const child of after.get(one) ?? []) collect(child);
-    }
-    collect(g);
-    if (kin.length === 1) {
-      loose.push(g);
-      continue;
-    }
-    const depth = (one: Goal): number => 1 + Math.max(-1, ...(before.get(one) ?? []).map(depth));
-    const last = Math.max(...kin.map(depth));
-    // Pull short branches forward until their next step is in the next column.
-    const place = (one: Goal): number => {
-      const children = after.get(one);
-      return children ? Math.min(...children.map(place)) - 1 : depth(one);
-    };
-    const columns = Array.from({ length: last + 1 }, (_, col) => kin.filter((k) => place(k) === col));
-    const height = Math.max(...columns.map((col) => col.length));
-    const rows = new Map<Goal, number>();
-    for (const col of columns) for (const [i, one] of col.entries()) rows.set(one, (height - col.length) / 2 + i);
-    const mid = (near: readonly Goal[], fallback: number): number =>
-      near.length ? near.reduce((sum, k) => sum + (rows.get(k) ?? 0), 0) / near.length : fallback;
-    // Sweep down the branches and back. Keep all the parents of a join near
-    // it and preserve the table order for ties.
-    for (const forward of [true, false, true]) {
-      for (const col of forward ? columns : columns.toReversed()) {
-        const near = forward ? before : after;
-        const want = (one: Goal): number => mid(near.get(one) ?? [], rows.get(one) ?? 0);
-        col.sort((a, b) => want(a) - want(b));
-        let next = 0;
-        for (const [i, one] of col.entries()) {
-          const y = Math.max(next, Math.min(height - col.length + i, Math.round(want(one) * 2) / 2));
-          rows.set(one, y);
-          next = y + 1;
-        }
-      }
-    }
-    for (const [column, col] of columns.entries())
-      for (const goal of col)
-        placed.push({ goal, column, row: top + (rows.get(goal) ?? 0), parents: before.get(goal) ?? [] });
-    top += height;
-    width = Math.max(width, columns.length);
-  }
-  for (const [i, goal] of loose.entries())
-    placed.push({ goal, column: i % width, row: top + Math.floor(i / width), parents: [] });
-  return placed;
-}
-
 /** The path to a selection, through all of its forks. */
 export function routeTo(tree: readonly Branch[], goal: Goal): ReadonlySet<Goal> {
   const parents = new Map(tree.map((step) => [step.goal, step.parents]));
@@ -147,7 +77,7 @@ export interface Stage {
   readonly steps: readonly Branch[];
 }
 
-/** At a distance each tier gets one band. A root needs the preceding commission,
+/** Each tier gets one band on the paper. A root needs the preceding commission,
  * or the last lesson. A side branch never becomes a requirement of the next tier.
  * Put the route to each commission in the middle and its side branches above and below. */
 export function roadTo(tier: number, studies: readonly Goal[]): Stage[] {
@@ -167,6 +97,15 @@ export function roadTo(tier: number, studies: readonly Goal[]): Stage[] {
     const local = (g: Goal) => (family.get(g) ?? []).filter((p) => GOALS[p]?.tier === t);
     const depth = (g: Goal): number => Math.max(0, ...local(g).map((p) => 1 + depth(p)));
     const width = Math.max(2, 1 + Math.max(...here.map(depth)));
+    // Pull short forks up to the study that takes them. A join such as the
+    // launch pad should have its three parents side by side, with a direct
+    // line from each one, even if one of them has a longer branch behind it.
+    const columns = new Map<Goal, number>();
+    for (const g of here.toSorted((a, b) => depth(b) - depth(a))) {
+      const after = here.filter((child) => local(child).includes(g));
+      const next = after.map((child) => columns.get(child) ?? width);
+      columns.set(g, g === last ? width - 1 : next.length ? Math.min(...next) - 1 : depth(g));
+    }
     const steps: Branch[] = [];
     const main = new Set<Goal>();
     const trace = (g: Goal): void => {
@@ -176,7 +115,7 @@ export function roadTo(tier: number, studies: readonly Goal[]): Stage[] {
     };
     if (last !== undefined) trace(last);
     for (let column = 0; column < width; column++) {
-      const inColumn = here.filter((g) => (g === last ? width - 1 : depth(g)) === column);
+      const inColumn = here.filter((g) => columns.get(g) === column);
       const middle = inColumn.filter((g) => main.has(g));
       const sides = inColumn.filter((g) => !main.has(g));
       // Centre short forks too, even when they have no commission to lead to.
