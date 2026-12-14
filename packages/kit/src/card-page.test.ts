@@ -125,6 +125,46 @@ describe("a card drawn again", () => {
       expect(words(card)).toContain(`Holds ${i}`);
     }
   });
+  test("a Clock stays off the button that opened it when the yard measures its tools again", () => {
+    const target = el("canvas");
+    Object.defineProperty(globalThis, "window", {
+      value: { ...WINDOW, innerWidth: 1920, innerHeight: 1080 },
+    });
+    let x = Infinity;
+    const keep = {
+      preferBeside: true,
+      clear: () => [
+        { x: 12, y: 126, w: 396, h: 132 },
+        { x: 51, y: 843, w: 1818, h: 96 },
+      ],
+      placed: (at: { x: number }) => {
+        x = at.x;
+      },
+    };
+    const rect = spyOn(Part.prototype, "getBoundingClientRect").mockReturnValue({
+      left: 0,
+      top: 0,
+      width: 660,
+      height: 651,
+      right: 660,
+      bottom: 651,
+    });
+    surface(target, true);
+    try {
+      register("gauge", (id) => ({ name: `Gauge ${id}` }));
+      pick("gauge:1", 816, 402, 288, 288, keep);
+      const button = { x: 1448, y: 635, w: 294, h: 48 };
+      deck.follow("gauge:2", button);
+      expect(x + 660).toBeLessThan(button.x);
+      rect.mockClear();
+      moveCard(canvasCard, { x: 816, y: 402, w: 288, h: 288, keep });
+      expect(x + 660).toBeLessThan(button.x);
+      expect(rect).not.toHaveBeenCalled();
+    } finally {
+      rect.mockRestore();
+      surface(target);
+    }
+  });
   test("a framed canvas replaces a hover in one draw and moves the same card without measuring it", () => {
     const page = shown.page;
     if (!page) throw new Error("no page");
