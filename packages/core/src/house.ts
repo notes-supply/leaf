@@ -60,13 +60,13 @@ interface OldWing {
 export const OLD_WINGS: Readonly<Partial<Record<Wing, OldWing>>> = {
   glasshouse: {
     title: "Overgrown glasshouse",
-    clue: "Water drips behind the boards. Something green is growing through the cracks.",
+    clue: "Water drips behind the boards. Vines push through a crack.",
     seal: "boarded",
     damage: DAMAGE,
   },
   observatory: {
     title: "Behind the shelves",
-    clue: "A draught turns the pages of a red book. Tiny lights dance in the dust.",
+    clue: "A draught turns the pages of a red book.",
     seal: "hidden",
     damage: [],
   },

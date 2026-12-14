@@ -32,7 +32,8 @@ import { TILE } from "../art/belts.ts";
 import { button } from "../ui/parts.ts";
 import { icon as sample } from "./furniture.ts";
 import { DIRECTION, floorLabel } from "./layout.ts";
-import { cover, roomArt } from "./scene.ts";
+import { looseBook } from "./loft.ts";
+import { roomArt } from "./scene.ts";
 
 export const repairs: Record<Damage, { name: string; action: string; detail: string }> = {
   glass: {
@@ -64,11 +65,14 @@ function miniature(room: Room) {
   // A thumbnail has no neighbours. A copied room's parent index belongs
   // to the source plan and could point right back to this single entry.
   const { c, g } = makeCanvas(158, 90);
+  if (room.seal === "hidden") {
+    looseBook(g, c.width / 2, c.height - 8);
+    return c;
+  }
   const scale = Math.min((c.width - 4) / (w * TILE + 16), c.height / (h * TILE + 96));
   g.translate(Math.round((c.width - w * TILE * scale) / 2), Math.round(c.height - (h * TILE + 8) * scale));
   g.scale(scale, scale);
-  if (room.seal === "hidden") cover(g, w * TILE, h * TILE);
-  else roomArt({ rooms: [{ ...room, parent: -1 }] }, 0, 17).draw(g, 0, 0, true);
+  roomArt({ rooms: [{ ...room, parent: -1 }] }, 0, 17).draw(g, 0, 0, true);
   return c;
 }
 

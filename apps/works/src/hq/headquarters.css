@@ -693,6 +693,8 @@
 .hq-patterns .hq-samples {
   overflow: auto;
   overscroll-behavior: contain;
+  grid-auto-rows: max-content;
+  align-content: start;
 }
 .hq-patterns .hq-few {
   grid-template-columns: repeat(auto-fit, minmax(min(290px, 100%), 1fr));
@@ -725,6 +727,13 @@
   color: var(--k-cream);
 }
 @media (max-width: 740px) {
+  .hq-few .k-btn.sm canvas {
+    width: min(100%, 158px);
+  }
+  .hq-few .k-btn.sm {
+    padding: var(--k-row-gap);
+    gap: var(--k-label-gap);
+  }
   .hq-patterns .hq-lines .k-btn.sm {
     font: var(--f-typed);
   }

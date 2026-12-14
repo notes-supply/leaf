@@ -315,6 +315,31 @@ function library(g: Ctx, x: number, n: number, seed: number) {
   }
 }
 
+/** A close look at the clue keeps the hidden room out of the catalogue. */
+export function looseBook(g: Ctx, mid: number, foot: number) {
+  g.save();
+  g.translate(mid, foot);
+  library(g, -43, 86, 17);
+  R(g, -40, -70, 80, 66, "#15133163");
+  glow(g, 4, -33, 32, "#faad4169");
+  for (let i = 0; i < 16; i++) {
+    const x = Math.floor(i / 4);
+    R(g, x, -39 + i, 8, 2, INK);
+    R(g, x + 1, -39 + i, 6, 1, "#a93237");
+    R(g, x + 2, -39 + i, 2, 1, i === 2 || i === 12 ? CREAM : "#ff6747");
+  }
+  for (const [x, y] of [
+    [-5, -31],
+    [14, -42],
+    [0, -49],
+    [17, -27],
+  ] as const) {
+    R(g, x - 1, y, 3, 1, GOLD[1]);
+    R(g, x, y - 1, 1, 3, CREAM);
+  }
+  g.restore();
+}
+
 export function fixture(g: Ctx, kind: Fixture, mid: number, seed: number, rise: number, outside: boolean) {
   const width = RAIL[kind].w * TILE;
   switch (kind) {

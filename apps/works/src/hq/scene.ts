@@ -48,7 +48,7 @@ export interface Actor {
   draw(): void;
 }
 
-export function cover(g: Ctx, w: number, h: number) {
+function cover(g: Ctx, w: number, h: number) {
   R(g, -7, -36, w + 14, h + 43, INK);
   R(g, -5, -34, w + 10, h + 39, "#43304a");
   R(g, -4, -33, w + 8, h + 37, "#251d34");

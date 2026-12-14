@@ -1238,7 +1238,12 @@ async function interiors(j: Journey, own: boolean): Promise<void> {
           await j.input("phone", 360, 800);
           await j.until(
             "the restoration choices on a phone",
-            "win.innerWidth===360 && document.querySelector('.hq-sheet')?.offsetWidth<=360",
+            `win.innerWidth===360 && document.querySelector('.hq-sheet')?.offsetWidth<=360 &&
+            [...document.querySelectorAll(".hq-samples button")].every(b=>{
+              const {top,bottom}=b.getBoundingClientRect();
+              return b.querySelector("canvas").getBoundingClientRect().top>=top &&
+                b.querySelector("small").getBoundingClientRect().bottom<=bottom;
+            })`,
           );
           await j.picture("hq-project-phone");
           await j.press("Find Overgrown glasshouse");
