@@ -1,0 +1,170 @@
+/** The lens looks out over one continuous storey. Keep only the pixels in
+ * the window in the animated canvas, even when a plan takes up a whole block. */
+import type { Rect } from "@sequoia-leaf/core/interiors.ts";
+import { lessMotion } from "@sequoia-leaf/kit/dom.ts";
+import type { Scope } from "@sequoia-leaf/kit/scope.ts";
+import { clamp, type Pt } from "@sequoia-leaf/kit/util.ts";
+
+import { TILE } from "../art/belts.ts";
+
+const fit = (n: number, u: number, v: number) => (u >= v ? (u + v) / 2 : clamp(n, u, v));
+
+export function lens(life: Scope, stage: HTMLElement, c: HTMLCanvasElement, box: Rect, home: Rect) {
+  let world = box,
+    focus = home;
+  let sw = 0,
+    sh = 0,
+    zoom = 1,
+    mode: "room" | "floor" | "free" | "plan" = "room";
+  let left = 0,
+    top = 0,
+    x = 0,
+    y = 0,
+    aimX = 0,
+    aimY = 0;
+  const still = lessMotion();
+  function whole(r: Rect) {
+    return Math.min(sw / ((r.w + 3) * TILE), sh / ((r.h + 8) * TILE));
+  }
+  function position() {
+    const width = Math.min(Math.ceil(sw / zoom) + 2, (world.w + 14) * TILE),
+      height = Math.min(Math.ceil(sh / zoom) + 2, (world.h + 15) * TILE);
+    const a = world.x * TILE,
+      b = world.y * TILE;
+    const w = world.w * TILE,
+      h = world.h * TILE;
+    x = fit(x, a + width / 2 - 7 * TILE, a + w - width / 2 + 7 * TILE);
+    y = fit(y, b + height / 2 - 10 * TILE, b + h - height / 2 + 5 * TILE);
+    const u = Math.round(x - width / 2),
+      v = Math.round(y - height / 2);
+    if (c.width !== width || c.height !== height) {
+      c.width = width;
+      c.height = height;
+      c.style.width = width * zoom + "px";
+      c.style.height = height * zoom + "px";
+      c.style.left = Math.floor((sw - width * zoom) / 2) + "px";
+      c.style.top = Math.floor((sh - height * zoom) / 2) + "px";
+    }
+    if (left !== u || !c.dataset.left) c.dataset.left = String(u);
+    if (top !== v || !c.dataset.top) c.dataset.top = String(v);
+    left = u;
+    top = v;
+  }
+  function setZoom(z: number) {
+    zoom = z;
+    c.width = 1;
+  }
+  function frame(r: Rect, view: "room" | "floor" | "plan") {
+    mode = view;
+    focus = r;
+    // Leave enough of the neighbouring wings visible to read the openings.
+    const near = Math.min(4, sw / (Math.max(22, r.w + 9) * TILE), sh / (Math.max(18, r.h + 8) * TILE));
+    setZoom(view !== "room" ? whole(r) : Math.max(1, Math.floor(near * 4) / 4));
+    aimX = x = (r.x + r.w / 2) * TILE;
+    aimY = y = (r.y + r.h / 2 - 1.9) * TILE;
+    position();
+  }
+  function resize() {
+    const changed = sw !== stage.clientWidth || sh !== stage.clientHeight;
+    sw = stage.clientWidth;
+    sh = stage.clientHeight;
+    if (!sw || !sh) return;
+    if (mode === "floor" || mode === "plan" || (changed && mode === "room")) frame(focus, mode);
+    else position();
+  }
+  resize();
+  life.observe(stage, "size", resize);
+  function point(e: Pick<MouseEvent, "clientX" | "clientY">) {
+    const r = c.getBoundingClientRect();
+    return {
+      x: left + ((e.clientX - r.left) * c.width) / r.width,
+      y: top + ((e.clientY - r.top) * c.height) / r.height,
+    };
+  }
+  return {
+    point,
+    tile(e: MouseEvent) {
+      const p = point(e);
+      return { x: Math.floor(p.x / TILE), y: Math.floor(p.y / TILE) };
+    },
+    bounds(r: Rect) {
+      world = r;
+      if (mode === "floor") frame(r, "floor");
+      else position();
+    },
+    frame,
+    arrive(r: Rect) {
+      if (mode !== "room") return;
+      focus = r;
+      aimX = (r.x + r.w / 2) * TILE;
+      aimY = (r.y + r.h / 2 - 1.9) * TILE;
+    },
+    sees(p: Pt) {
+      const u = (p.x + 0.5) * TILE - left,
+        v = (p.y + 0.5) * TILE - top;
+      return u >= 0 && u < c.width && v >= 0 && v < c.height;
+    },
+    viewport(dt: number): Rect {
+      const k = still ? 1 : 1 - Math.exp(-dt / 92);
+      if (x !== aimX || y !== aimY) {
+        const previousX = x,
+          previousY = y;
+        x = Math.abs(aimX - x) < 0.4 ? aimX : x + (aimX - x) * k;
+        y = Math.abs(aimY - y) < 0.4 ? aimY : y + (aimY - y) * k;
+        position();
+        if (x === previousX) aimX = x;
+        if (y === previousY) aimY = y;
+      }
+      return { x: left, y: top, w: c.width, h: c.height };
+    },
+    toggle(near?: Pt) {
+      if (mode !== "floor") {
+        frame(world, "floor");
+        return true;
+      } else {
+        mode = "free";
+        setZoom(Math.min(6, Math.max(whole(world) * 1.5, Math.min(sw / 240, sh / 176), 1.5)));
+        aimX = x = near?.x ?? x;
+        aimY = y = near?.y ?? y;
+        position();
+      }
+      return false;
+    },
+    zoomBy(n: number, anchor?: Pt) {
+      const z = clamp(zoom * Math.pow(1.3, n), Math.min(1, whole(world)), 6);
+      if (anchor) {
+        x += (anchor.x - x) * (1 - zoom / z);
+        y += (anchor.y - y) * (1 - zoom / z);
+      }
+      mode = "free";
+      aimX = x;
+      aimY = y;
+      setZoom(z);
+      position();
+    },
+    pan(dx: number, dy: number) {
+      mode = "free";
+      x -= dx / zoom;
+      y -= dy / zoom;
+      position();
+      aimX = x;
+      aimY = y;
+    },
+    follow(u: number, v: number) {
+      if (mode === "floor" || mode === "plan") return;
+      if (mode === "room") {
+        const a = (focus.x + focus.w / 2) * TILE,
+          b = (focus.y + focus.h / 2 - 1.9) * TILE;
+        const marginX = sw / zoom / 2 - 32,
+          marginY = sh / zoom / 2 - 40;
+        aimX = clamp(a, u - marginX, u + marginX);
+        aimY = clamp(b, v - marginY, v + marginY);
+        return;
+      }
+      const mx = sw / (zoom * 6),
+        my = sh / (zoom * 5);
+      aimX = clamp(aimX, u - mx, u + mx);
+      aimY = clamp(aimY, v - my, v + my);
+    },
+  };
+}

@@ -23,7 +23,7 @@ import type { Town } from "@sequoia-leaf/world";
 
 import { arms, beltTile, woodOf } from "../src/art/belts.ts";
 import { factoryOf } from "../src/art/factory.ts";
-import { flightArt } from "../src/art/flight.ts";
+import { flightArt, PRINT_SCALE } from "../src/art/flight.ts";
 import { cart } from "../src/art/grade4.ts";
 import { gathererHat } from "../src/art/hats.ts";
 import { hoodOf } from "../src/art/hoods.ts";
@@ -465,6 +465,12 @@ export function sheets(art: Art, which: string): void {
   for (const id of ["top", "track", "feed", "hand", "dock", "panel", "card", "letter", "study"])
     document.getElementById(id)?.remove();
   if (which === "kites") return showSheet(kites(), 2, 1800);
+  if (which === "postcards")
+    return showSheet(
+      kites().map(({ name, pics: views }) => ({ name, pics: views.slice(-1) })),
+      PRINT_SCALE,
+      1980,
+    );
   if (which === "factory") {
     factorySheet(art);
     return;
