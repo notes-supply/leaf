@@ -134,22 +134,35 @@ export const laidInWorker = (laying: typeof Laying.Type) =>
     Effect.catchCause((cause) => Effect.as(Effect.logError("A yard's land was not made in its worker", cause), later)),
   );
 
+/** Time waiting for the land turn, starting, running and closing the worker, and the part
+ * the worker itself spent reading the region and making the land. */
+export interface OutpostTime {
+  readonly landMs: number;
+  readonly landWorkerMs: number;
+}
+
 /**
  * An outpost gate's land made in a worker started for it, in the land turn a take waits on (`landWorkers`); or, where
  * the turn did not come or the worker failed, refused for now (`not_laid`): nothing changes, and a failure is logged.
  */
-export const outpostLandInWorker = (laying: typeof OutpostLaying.Type) =>
-  Effect.scoped(
-    Effect.gen(function* () {
-      const client = yield* RpcClient.make(Relaying);
-      return yield* client.Outpost(laying);
-    }),
-  ).pipe(
-    Effect.provide(relayers()),
-    landWorkers.run("outpost"),
-    Effect.map((made) => made.laid),
-    Effect.catchTag("TimeoutError", () => Effect.succeed(later.laid)),
-    Effect.catchCause((cause) =>
-      Effect.as(Effect.logError("An outpost's land was not made in its worker", cause), later.laid),
-    ),
-  );
+export const outpostLandInWorker = (laying: typeof OutpostLaying.Type, measured?: (time: OutpostTime) => void) =>
+  Effect.suspend(() => {
+    const start = performance.now();
+    return Effect.scoped(
+      Effect.gen(function* () {
+        const client = yield* RpcClient.make(Relaying);
+        return yield* client.Outpost(laying);
+      }),
+    ).pipe(
+      Effect.provide(relayers()),
+      landWorkers.run("outpost"),
+      Effect.map((made) => {
+        measured?.({ landMs: Math.round(performance.now() - start), landWorkerMs: Math.round(made.took) });
+        return made.laid;
+      }),
+      Effect.catchTag("TimeoutError", () => Effect.succeed(later.laid)),
+      Effect.catchCause((cause) =>
+        Effect.as(Effect.logError("An outpost's land was not made in its worker", cause), later.laid),
+      ),
+    );
+  });

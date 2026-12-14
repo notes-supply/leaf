@@ -18,7 +18,7 @@ import { mergeInto } from "../src/players/merge.ts";
 import { landWorkers } from "../src/workers/land.ts";
 import { landsOf } from "../src/world/land.ts";
 import { outposts } from "../src/world/outposts.ts";
-import { fakeBackend, type Fakes, sessionOf, testLeaf } from "./support.ts";
+import { fakeBackend, type Fakes, type LogLine, sessionOf, type TestClock, testLeaf } from "./support.ts";
 import { until } from "./waits.ts";
 
 const alice = playerId("10000000-0000-0000-0000-000000000001");
@@ -90,7 +90,7 @@ afterEach(async () => {
 
 /** A Leaf with the world open and outposts offered (unless told otherwise), Alice and Bob signed in. */
 function open(config: Partial<Settings> = {}, fakes: Fakes = {}) {
-  const clock = { now: T0 };
+  const clock: TestClock = { now: T0 };
   const { fetcher } = fakeBackend({
     "alice-token": () => Response.json(sessionOf(alice, "Alice", "CAPTAIN")),
     "bob-token": () => Response.json(sessionOf(bob, "Bob", "RECRUIT")),
@@ -114,7 +114,7 @@ function open(config: Partial<Settings> = {}, fakes: Fakes = {}) {
   // The yard opened as a page opens it: one changed by hand is run on and saved, as the rules keep it.
   const settle = async (player: PlayerId) =>
     expect((await send("GET", "/v1/game/play/works", player)).status).toBe(200);
-  return { leaf, send, claim, take, giveUp, seen, settle };
+  return { leaf, send, claim, take, giveUp, seen, settle, clock };
 }
 type Leaf = ReturnType<typeof open>["leaf"];
 
@@ -192,6 +192,23 @@ async function ready(o: ReturnType<typeof open>, player: PlayerId, home: number,
 }
 
 describe("an outpost", () => {
+  it("reports land time only on the slow request that made the land", async () => {
+    const logged: LogLine[] = [];
+    const o = open({}, { logged });
+    await ready(o, alice, one);
+    logged.length = 0;
+    // Both requests cross the logging threshold, even on a fast test machine.
+    let now = 0n;
+    o.clock.monotonic = () => (now += 1_100_000_000n);
+    expect((await o.take(alice, gate)).status).toBe(200);
+    expect((await o.take(alice, gate)).status).toBe(200);
+    const slow = logged.filter((line) => line.message === "http_slow").map((line) => line.annotations);
+    expect(slow).toHaveLength(2);
+    expect(slow[0]).toMatchObject({ landMs: expect.any(Number), landWorkerMs: expect.any(Number) });
+    expect(slow[1]).not.toHaveProperty("landMs");
+    expect(slow[1]).not.toHaveProperty("landWorkerMs");
+  });
+
   it("is taken at the price shown: the gate held, its land kept, the yard holding it, its price paid; shown to everyone", async () => {
     const o = open();
     const { leaf, take, seen } = o;
