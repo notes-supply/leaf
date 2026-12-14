@@ -331,6 +331,7 @@ const scenes: Record<string, Scene> = {
     visible: ".goal:has([data-goal=crates])",
   },
   clerk: { ...research, visible: "[data-research=clerk], .study-ready" },
+  "research-line": { ...research, visible: ".study-line .study-later" },
   "research-route": { ...research, visible: "[data-research=launchpad], .study-ready" },
   "research-road": { ...research, visible: "[data-research=launchpad], .study-ready" },
   "research-end": { ...research, visible: "[data-research=wirepad], .study-ready" },
@@ -439,7 +440,7 @@ async function prepare(base: string, fixture: Scene["stage"] = "mid"): Promise<{
   const studyTier =
     name === "research-end" || name === "research-glass"
       ? 10
-      : name === "clerk" || route || name === "projects"
+      : name === "clerk" || name === "research-line" || route || name === "projects"
         ? 8
         : null;
   const yard =
@@ -507,9 +508,11 @@ async function prepare(base: string, fixture: Scene["stage"] = "mid"): Promise<{
     must(yard, { do: "take", node: "boiler" });
     must(yard, { do: "queue", node: "signs" });
   }
-  if (name === "clerk" || route) {
+  if (name === "clerk" || name === "research-line" || route) {
     must(yard, { do: "build", kind: "study", ...near(-4, -3), dir: 0 });
     must(yard, { do: "study", research: "cells" });
+    if (name === "research-line")
+      for (const research of ["hulls", "rocketfuel", "clerk"]) must(yard, { do: "study", research });
   }
   if (name === "next-study") {
     must(yard, { do: "build", kind: "study", ...near(-4, -3), dir: 0 });
@@ -726,6 +729,7 @@ function steps(view: Scene, at: number, focus = ""): Step[] {
     (view === recipe ||
       name === "research" ||
       name === "research-end" ||
+      name === "research-line" ||
       name === "research-glass" ||
       name === "research-keel" ||
       name === "clerk" ||

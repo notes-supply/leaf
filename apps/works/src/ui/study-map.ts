@@ -42,9 +42,9 @@ function stamp(g: Goal, choose: (g: Goal) => void): HTMLButtonElement {
   const info = GOALS[g];
   const { mark, tone, status } = seal(g);
   const title = titleOf(g);
-  const unlocks = gives(g)
-    .map((u) => u.name)
-    .join(", ");
+  const rewards = gives(g);
+  const unlocks = rewards.map((u) => u.name).join(", ");
+  const only = rewards.length === 1 && rewards[0]?.name === title ? rewards[0] : null;
   const where = isNode(g)
     ? info?.kind === "commission"
       ? "Commission"
@@ -65,7 +65,7 @@ function stamp(g: Goal, choose: (g: Goal) => void): HTMLButtonElement {
     el("span", "study-name", { text: title }),
     el("span", "study-status k-s", {}, mark, el("span", "", { text: [status, where].filter(Boolean).join(" · ") })),
   );
-  tip(node, title, unlocks ? `Unlocks ${unlocks}.` : status);
+  tip(node, title, only?.says || (unlocks ? `Unlocks ${unlocks}.` : status));
   return node;
 }
 
@@ -129,8 +129,9 @@ export function studyMap(view: HTMLElement, life: Scope, actions: Actions) {
     // only the type and the marks. Their centres stay on the same grid.
     const full = Math.min(pitch.width / 121, pitch.height / 70);
     const tile = Math.min(pitch.width / 76, pitch.height / 50);
-    const small = Math.min(pitch.width / 53, pitch.height / 46);
-    const mode = full >= 1.35 ? "named" : tile >= 0.95 ? "compact" : small >= 0.87 ? "compact small" : "distant";
+    const small = Math.min(pitch.width / 59, pitch.height / 46);
+    const mode = full >= 1.35 ? "named" : tile >= 0.95 ? "compact" : small >= 0.8 ? "compact small" : "distant";
+    const tiny = Math.min(pitch.width, pitch.height) < 14;
     const scale =
       (mode === "named"
         ? full
@@ -139,15 +140,19 @@ export function studyMap(view: HTMLElement, life: Scope, actions: Actions) {
           : mode === "compact small"
             ? small
             : Math.min(pitch.width, pitch.height) / 32) / unit;
-    plane.className = "study-paper " + mode;
+    plane.className = "study-paper " + mode + (tiny ? " tiny" : "");
     // Scale a laid-out label during a gesture. Typesetting every line on
     // every frame costs Firefox a second frame. Set the type at its exact
     // size on the pixel grid once the fingers or wheel come to rest.
     settle?.();
-    const density = still ? scale : 1;
+    // At phone Fit a step may only be four pixels high. Give it a simple
+    // block of ink in its lane instead of shrinking a picture to noise.
+    const density = still && !tiny ? scale : 1;
+    const sx = tiny ? Math.min(scale * 2.5, pitch.width / (32 * unit)) : scale / density;
+    const sy = tiny ? Math.min(scale * 2.5, pitch.height / (32 * unit)) : scale / density;
     plane.style.setProperty("--density", String(density));
     function place(node: HTMLElement, p: Point) {
-      node.style.transform = `translate(${(p.x * pitch.width) / density}px,${(p.y * pitch.height) / density}px) translate(-50%, -50%) scale(${scale / density})`;
+      node.style.transform = `translate(${(p.x * pitch.width) / density}px,${(p.y * pitch.height) / density}px) translate(-50%, -50%) scale(${sx}, ${sy})`;
     }
     for (const [g, p] of paper.places) {
       const node = steps.get(g);

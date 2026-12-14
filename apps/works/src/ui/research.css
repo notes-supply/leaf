@@ -75,6 +75,9 @@ body:has(> #panel[data-panel="research"]:not([hidden])):has(> .k-info.pinned)::a
 .study-find::placeholder {
   color: var(--k-faint);
 }
+.study-find:not(:focus)::-webkit-search-cancel-button {
+  display: none;
+}
 .study-search .k-btn:disabled {
   display: none;
 }
@@ -317,7 +320,7 @@ body:has(> #panel[data-panel="research"]:not([hidden])):has(> .k-info.pinned)::a
   --step-height: calc(var(--u) * 44);
 }
 .study-paper.compact.small {
-  --step-width: calc(var(--u) * 46);
+  --step-width: calc(var(--u) * 52);
   --step-height: calc(var(--u) * 40);
 }
 .study-paper.compact.small .study-pic {
@@ -356,6 +359,8 @@ body:has(> #panel[data-panel="research"]:not([hidden])):has(> .k-info.pinned)::a
 .compact .study-name {
   max-width: 100%;
   flex: none;
+  overflow-wrap: normal;
+  text-overflow: ellipsis;
   -webkit-line-clamp: 2;
 }
 .compact .study-status {
@@ -383,6 +388,30 @@ body:has(> #panel[data-panel="research"]:not([hidden])):has(> .k-info.pinned)::a
 }
 .distant .study-step:is(.current, .queued)::after {
   background: var(--k-blue);
+}
+.tiny .study-step {
+  background: var(--k-violet);
+  box-shadow: none;
+  border: none;
+}
+.study-paper.tiny .study-step::after,
+.tiny .study-pic {
+  display: none;
+}
+.tiny .study-step.known {
+  background: var(--k-tier-2);
+}
+.tiny .study-step.ready {
+  background: var(--k-leaf);
+}
+.tiny .study-step.along {
+  background: var(--k-gold);
+}
+.tiny .study-step:is(.current, .queued) {
+  background: var(--k-blue);
+}
+.tiny .study-step[aria-pressed="true"] {
+  background: var(--k-cream);
 }
 .study-detail.goal {
   display: flex;
@@ -469,6 +498,9 @@ body:has(> #panel[data-panel="research"]:not([hidden])):has(> .k-info.pinned)::a
   }
   .study-line {
     gap: var(--k-row-gap);
+  }
+  .study-line:has(.study-later) > .k-dim {
+    display: none;
   }
   .study-line .study-now,
   .study-line .study-later {
@@ -606,7 +638,7 @@ body:has(> #panel[data-panel="research"]:not([hidden])):has(> .k-info.pinned)::a
     display: none;
   }
 }
-@container (width < 145px) {
+@container (width < 116px) {
   .road-name,
   .road-here span {
     display: none;
@@ -632,10 +664,15 @@ body:has(> #panel[data-panel="research"]:not([hidden])):has(> .k-info.pinned)::a
 }
 .vertical .road-here {
   text-transform: capitalize;
+  display: block;
 }
-@container (height > 30px) {
-  .vertical .road-here {
-    display: block;
+@container (height <= 30px) {
+  .vertical .road-tier.here .road-title {
+    flex-direction: row;
+    gap: var(--k-label-gap);
+  }
+  .vertical .road-tier.here .road-number span {
+    display: none;
   }
 }
 @container (height > 48px) and (width < 100px) {
