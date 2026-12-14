@@ -6,7 +6,7 @@
  */
 import { describe, expect, test } from "bun:test";
 
-import { type KeptPiece, packKept, unpackCells } from "../src/cells.ts";
+import { type KeptPiece, keptPieces, packCells, packKept, unpackCells } from "../src/cells.ts";
 import * as F from "../src/index.ts";
 import { benchDesign } from "./designed.ts";
 import { beforeReach } from "./goals.ts";
@@ -24,6 +24,7 @@ function record(text: string): Rec {
 
 /** Reads a yard back from what it keeps, and says it is the same yard, with the same check. */
 function roundTrip(y: F.Yard): F.Yard {
+  expect(packCells(y)).toEqual(packKept(keptPieces(y)));
   const back = F.decode(F.encode(y), y.land);
   if (!back) throw new Error("the yard did not read back");
   expect(F.check(back)).toBe(F.check(y));

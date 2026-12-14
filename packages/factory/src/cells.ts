@@ -146,52 +146,48 @@ export interface KeptPiece {
 }
 type Building = { -readonly [K in keyof KeptPiece]: KeptPiece[K] };
 
-/** The parts of one number each, by their bit, in the order the bytes have them: those before the span, and after it. */
-const EARLY = [
-  [4, "out"],
-  [8, "work"],
-  [16, "making"],
-  [32, "turn"],
-  [64, "recipe"],
-] as const;
-const LATE = [
-  [512, "fuel"],
-  [2048, "tint"],
-  [4096, "ways"],
-  [8192, "grade"],
-] as const;
+// Single numbers in the bytes before and after the tunnel span. Read and
+// write the fields directly. The numeric order is part of the save format.
+const OUT = 4;
+const WORK = 8;
+const MAKING = 16;
+const TURN = 32;
+const RECIPE = 64;
+const FUEL = 512;
+const TINT = 2048;
+const WAYS = 4096;
+const GRADE = 8192;
 
 // ---------- off the yard ----------
 
-/** What a holder's row holds ready beside its finished thing, as kept: a by-product, more of the thing and its place in a mix, where it has any. */
-function heldOut(h: Holders, r: number): Partial<Building> {
-  const [also, more, mix] = [h.also[r] ?? NONE, h.more[r] ?? 0, h.mix[r] ?? 0];
-  return {
-    ...(also === NONE ? {} : { also }),
-    ...(more === 0 ? {} : { more }),
-    ...(mix === 0 ? {} : { mix }),
-  };
-}
-
-/** What a holder's row holds and is doing, as kept: only what there is. */
-function heldBy(h: Holders, r: number): Partial<Building> {
-  const kinds = ALL_ITEMS.filter((n) => held(h, r, n) > 0);
-  const [out, work, making, fuel, carry] = [
-    h.out[r] ?? NONE,
-    h.work[r] ?? 0,
-    h.making[r] ?? NONE,
-    h.fuel[r] ?? 0,
-    h.carry[r] ?? 0,
-  ];
-  return {
-    ...(kinds.length > 0 ? { held: kinds.map((n): [number, number] => [n, held(h, r, n)]) } : {}),
-    ...(out === NONE ? {} : { out }),
-    ...heldOut(h, r),
-    ...(work === 0 ? {} : { work }),
-    ...(making === NONE ? {} : { making }),
-    ...(fuel === 0 ? {} : { fuel }),
-    ...(carry === 0 ? {} : { carry }),
-  };
+/** Attach only the stock and work this row has, in item order. */
+function heldBy(p: Building, h: Holders, r: number): void {
+  const kinds = h.kinds[r] ?? 0;
+  if (kinds > 0) {
+    const pairs: [number, number][] = [];
+    for (const n of ALL_ITEMS) {
+      const count = held(h, r, n);
+      if (count > 0) pairs.push([n, count]);
+      if (pairs.length === kinds) break;
+    }
+    p.held = pairs;
+  }
+  const out = h.out[r] ?? NONE;
+  const also = h.also[r] ?? NONE;
+  const more = h.more[r] ?? 0;
+  const mix = h.mix[r] ?? 0;
+  const work = h.work[r] ?? 0;
+  const making = h.making[r] ?? NONE;
+  const fuel = h.fuel[r] ?? 0;
+  const carry = h.carry[r] ?? 0;
+  if (out !== NONE) p.out = out;
+  if (also !== NONE) p.also = also;
+  if (more) p.more = more;
+  if (mix) p.mix = mix;
+  if (work) p.work = work;
+  if (making !== NONE) p.making = making;
+  if (fuel) p.fuel = fuel;
+  if (carry) p.carry = carry;
 }
 
 /**
@@ -200,70 +196,95 @@ function heldBy(h: Holders, r: number): Partial<Building> {
  * a tick never changes (`hand.ts`).
  */
 export function setAt(y: Yard, i: number): Partial<Building> {
-  const [recipe, tint, ways, grade] = [y.set[i] ?? NONE, y.tint[i] ?? 0, waysOn(y, i), y.grade[i] ?? 0];
-  const clock = clockAt(y.holders, holderOf(y, i));
+  const settings: Partial<Building> = {};
+  settingsAt(settings, y, i, holderOf(y, i));
+  return settings;
+}
+
+function settingsAt(p: Partial<Building>, y: Yard, i: number, r: number): void {
+  const recipe = y.set[i] ?? NONE;
+  const tint = y.tint[i] ?? 0;
+  const ways = waysOn(y, i);
+  const grade = y.grade[i] ?? 0;
+  const clock = clockAt(y.holders, r);
   const shares = sharesAt(y, i);
   const design = boxDesignAt(y, i);
-  return {
-    ...(recipe === NONE ? {} : { recipe }),
-    ...(SHUTS[y.kind[i] ?? NONE] === 1 && y.holders.open[holderOf(y, i)] === 0 ? { closed: true } : {}),
-    ...(y.kind[i] === STUDY && y.holders.goods[holderOf(y, i)] === 1 ? { goods: true } : {}),
-    ...(y.free[i] === 1 ? { free: true } : {}),
-    ...(tint === 0 ? {} : { tint }),
-    ...(ways === 0 ? {} : { ways }),
-    ...(grade > 1 ? { grade } : {}),
-    ...(clock === null ? {} : { clock }),
-    ...(shares === 0 ? {} : { shares }),
-    ...(design === undefined ? {} : { design }),
-  };
+  if (recipe !== NONE) p.recipe = recipe;
+  if (SHUTS[y.kind[i] ?? NONE] === 1 && y.holders.open[r] === 0) p.closed = true;
+  if (y.kind[i] === STUDY && y.holders.goods[r] === 1) p.goods = true;
+  if (y.free[i] === 1) p.free = true;
+  if (tint) p.tint = tint;
+  if (ways) p.ways = ways;
+  if (grade > 1) p.grade = grade;
+  if (clock !== null) p.clock = clock;
+  if (shares) p.shares = shares;
+  if (design !== undefined) p.design = design;
 }
 
-/** How the piece on a tile is set, as kept: as its owner set it (`setAt`), and the way a splitter sends next and its place in its shares' round, which ticks move on. */
-function settingsAt(y: Yard, i: number): Partial<Building> {
+function spanAt(p: Building, y: Yard, i: number): void {
+  const span = y.span[i] ?? 0;
+  if (span === 0) return;
+  const at = tunnelOf(y, i) * SPAN_MOST;
+  const under: number[] = [];
+  const along: number[] = [];
+  for (let s = 0; s < span; s++) {
+    under.push(y.tunnels.under[at + s] ?? NONE);
+    along.push(y.tunnels.along[at + s] ?? 0);
+  }
+  p.span = span;
+  p.under = under;
+  p.along = along;
+}
+
+/** Assemble one piece in place. A save visits every tile, including the many with no settings. */
+export function keptPiece(y: Yard, i: number): KeptPiece {
+  const p: Building = { tile: i, kind: y.kind[i] ?? NONE, dir: y.dir[i] ?? 0 };
+  const item = y.item[i] ?? NONE;
+  if (item !== NONE) {
+    p.item = item;
+    p.prog = y.prog[i] ?? 0;
+    p.via = y.via[i] ?? 0;
+  }
+  const r = holderOf(y, i);
+  if (r >= 0) heldBy(p, y.holders, r);
   const turn = y.turn[i] ?? 0;
   const dealt = y.shares.get(i)?.dealt ?? 0;
-  const run = y.kind[i] === BOX ? y.boxes.get(i) : undefined;
-  return {
-    ...(turn === 0 ? {} : { turn }),
-    ...(dealt === 0 ? {} : { dealt }),
-    ...(run ? { made: Array.from(run.made.subarray(0, run.pace?.outs.length ?? 0)) } : {}),
-    ...setAt(y, i),
-  };
-}
-
-function spanAt(y: Yard, i: number): Partial<Building> {
-  const span = y.span[i] ?? 0;
-  if (span === 0) return {};
-  const at = tunnelOf(y, i) * SPAN_MOST;
-  const under = Array.from({ length: Math.max(0, span) }, (_, s) => y.tunnels.under[at + s] ?? NONE);
-  return { span, under, along: under.map((_, s) => y.tunnels.along[at + s] ?? 0) };
-}
-
-/** The piece on a tile, as kept. */
-export function keptPiece(y: Yard, i: number): KeptPiece {
-  const r = holderOf(y, i);
-  const item = y.item[i] ?? NONE;
-  return {
-    tile: i,
-    kind: y.kind[i] ?? NONE,
-    dir: y.dir[i] ?? 0,
-    ...(item === NONE ? {} : { item, prog: y.prog[i] ?? 0, via: y.via[i] ?? 0 }),
-    ...(r >= 0 ? heldBy(y.holders, r) : {}),
-    ...settingsAt(y, i),
-    ...spanAt(y, i),
-  };
+  const run = p.kind === BOX ? y.boxes.get(i) : undefined;
+  if (turn) p.turn = turn;
+  if (dealt) p.dealt = dealt;
+  if (run) p.made = Array.from(run.made.subarray(0, run.pace?.outs.length ?? 0));
+  settingsAt(p, y, i, r);
+  spanAt(p, y, i);
+  return p;
 }
 
 /** The yard's pieces as bytes, in tile order: a piece of more than one tile on its own tile alone. */
-export const packCells = (y: Yard): Uint8Array => packKept(keptPieces(y));
+export function packCells(y: Yard): Uint8Array {
+  // The format begins with a count. Only the count needs a second scan.
+  // Emit each piece before moving on so a save never holds a second yard.
+  let count = 0;
+  for (let i = 0; i < y.kind.length; i++) if (keptAt(y, i)) count++;
+  const o = new Writer();
+  o.varint(count);
+  let last = -1;
+  for (let i = 0; i < y.kind.length; i++) {
+    if (!keptAt(y, i)) continue;
+    o.varint(i - last - 1);
+    last = i;
+    writeKept(o, keptPiece(y, i));
+  }
+  return o.bytes();
+}
+
+function keptAt(y: Yard, i: number): boolean {
+  const kind = y.kind[i] ?? NONE;
+  return kind !== NONE && FIXED[kind] !== 1 && (y.part[i] === 0 || y.part[i] === OWN);
+}
 
 /** Every piece of the yard as kept, in tile order, each once, by its own tile: all but the depot. */
 export function keptPieces(y: Yard): KeptPiece[] {
   const pieces: KeptPiece[] = [];
-  for (let i = 0; i < y.kind.length; i++) {
-    const kind = y.kind[i] ?? NONE;
-    if (kind !== NONE && FIXED[kind] !== 1 && (y.part[i] === 0 || y.part[i] === OWN)) pieces.push(keptPiece(y, i));
-  }
+  for (let i = 0; i < y.kind.length; i++) if (keptAt(y, i)) pieces.push(keptPiece(y, i));
   return pieces;
 }
 
@@ -273,10 +294,17 @@ export function keptPieces(y: Yard): KeptPiece[] {
 function partsOf(p: KeptPiece): number {
   let flags = 0;
   if (p.held !== undefined) flags |= 2;
-  for (const [bit, key] of EARLY) if (p[key] !== undefined) flags |= bit;
+  if (p.out !== undefined) flags |= OUT;
+  if (p.work !== undefined) flags |= WORK;
+  if (p.making !== undefined) flags |= MAKING;
+  if (p.turn !== undefined) flags |= TURN;
+  if (p.recipe !== undefined) flags |= RECIPE;
   if (p.span !== undefined) flags |= 128;
   if (p.closed) flags |= 256;
-  for (const [bit, key] of LATE) if (p[key] !== undefined) flags |= bit;
+  if (p.fuel !== undefined) flags |= FUEL;
+  if (p.tint !== undefined) flags |= TINT;
+  if (p.ways !== undefined) flags |= WAYS;
+  if (p.grade !== undefined) flags |= GRADE;
   if (p.free) flags |= 1024;
   if (p.kind > 15) flags |= HIGH;
   if (p.also !== undefined) flags |= ALSO;
@@ -308,16 +336,6 @@ function writeSpan(o: Writer, p: KeptPiece): void {
   }
 }
 
-/** Writes those of a kept piece's parts of one number each that it has: a byte each, but work a varint. */
-function writeNumbers(o: Writer, p: KeptPiece, parts: typeof EARLY | typeof LATE): void {
-  for (const [, key] of parts) {
-    const v = p[key];
-    if (v === undefined) continue;
-    if (key === "work") o.varint(v);
-    else o.byte(v);
-  }
-}
-
 /** Writes a kept piece, from its first byte. */
 function writeKept(o: Writer, p: KeptPiece): void {
   const f = partsOf(p);
@@ -328,9 +346,16 @@ function writeKept(o: Writer, p: KeptPiece): void {
   }
   if (f !== 0) o.varint(f);
   if (p.held) writeHeld(o, p.held);
-  writeNumbers(o, p, EARLY);
+  if (p.out !== undefined) o.byte(p.out);
+  if (p.work !== undefined) o.varint(p.work);
+  if (p.making !== undefined) o.byte(p.making);
+  if (p.turn !== undefined) o.byte(p.turn);
+  if (p.recipe !== undefined) o.byte(p.recipe);
   if (p.span !== undefined) writeSpan(o, p);
-  writeNumbers(o, p, LATE);
+  if (p.fuel !== undefined) o.byte(p.fuel);
+  if (p.tint !== undefined) o.byte(p.tint);
+  if (p.ways !== undefined) o.byte(p.ways);
+  if (p.grade !== undefined) o.byte(p.grade);
   if (f & HIGH) o.byte(p.kind >> 4);
   if (p.also !== undefined) o.byte(p.also);
   if (p.more !== undefined) o.byte(p.more);
@@ -396,13 +421,23 @@ function readSpan(r: Reader, p: Building): void {
 
 /** Reads the parts `f` says follow onto a piece; false for bytes that are no yard's. */
 function readParts(r: Reader, p: Building, f: number): boolean {
-  const pairs = f & 2 ? heldOf(r) : [];
-  if (!pairs) return false;
-  if (f & 2) p.held = pairs;
-  for (const [bit, key] of EARLY) if (f & bit) p[key] = key === "work" ? r.varint() : r.byte();
+  if (f & 2) {
+    const pairs = heldOf(r);
+    if (!pairs) return false;
+    p.held = pairs;
+  }
+  if (f & OUT) p.out = r.byte();
+  if (f & WORK) p.work = r.varint();
+  if (f & MAKING) p.making = r.byte();
+  if (f & TURN) p.turn = r.byte();
+  if (f & RECIPE) p.recipe = r.byte();
   if (f & 128) readSpan(r, p);
-  for (const [bit, key] of LATE) if (f & bit) p[key] = r.byte();
-  Object.assign(p, f & 256 ? { closed: true } : {}, f & 1024 ? { free: true } : {});
+  if (f & FUEL) p.fuel = r.byte();
+  if (f & TINT) p.tint = r.byte();
+  if (f & WAYS) p.ways = r.byte();
+  if (f & GRADE) p.grade = r.byte();
+  if (f & 256) p.closed = true;
+  if (f & 1024) p.free = true;
   if (f & HIGH && !readHigh(r, p)) return false;
   readHeldOut(r, p, f);
   return true;

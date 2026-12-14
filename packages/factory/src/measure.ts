@@ -6,7 +6,7 @@
 import { beat } from "./beat.ts";
 import { paceOf } from "./boxes.ts";
 import type { Dir } from "./build.ts";
-import { keptPieces, packKept } from "./cells.ts";
+import { packCells } from "./cells.ts";
 import { DESIGN_BUDGET, DESIGN_SPAN_MOST, DESIGN_WARM, DESIGN_WINDOW } from "./content/machines.ts";
 import { type Design, designRead, designStamp, type Edge, keptMeasured, type Measured, parsed } from "./designs.ts";
 import { RULES } from "./kinds/list.ts";
@@ -96,7 +96,7 @@ function stateOf(l: Lifted): Uint8Array {
     const least = Math.min(...f.things.map((n) => held(h, f.row, n)));
     for (const n of f.things) fill(h, f.row, n, FILL - least);
   }
-  return packKept(keptPieces(l.y));
+  return packCells(l.y);
 }
 
 /** Whether two states are alike, byte for byte. */
