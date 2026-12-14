@@ -93,7 +93,7 @@ if (!green) throw Error("No Green Field on the test map");
 const gate = `win.worksScreenAt(${green.x + green.w / 2},${green.y + green.h / 2})`;
 
 async function turnPiece(j: Journey, piece: "Belt" | "Splitter"): Promise<void> {
-  // The crossing's far feeder now occupies the third tile west.
+  // The crossing's gear belt will go here once both pieces have been lifted.
   const spot = await j.point('(({x,y})=>win.worksYardAt(x-4,y+3))(win.worksPieces("Depot")[0])');
   await j.press(piece);
   await j.input("tap", spot.x, spot.y);
@@ -133,7 +133,8 @@ async function beltHistory(j: Journey): Promise<void> {
 const sources = [
   [1, "ingot"],
   [-1, "deadfall"],
-  [-3, "gear"],
+  // Keep the lid visit on its original tile on the 360 px sheet.
+  [crateVisit ? -3 : -4, "gear"],
 ] as const;
 
 /** Only the distant belt carries gears. Only the near belt can feed the mill. */
@@ -151,7 +152,7 @@ function crossing(y: F.Yard): void {
     // One gear. Once it arrives the Arm can move to the mill without
     // carrying a second gear to a machine that cannot take it.
     for (let n = 0; n < (item === "gear" ? 1 : 80); n++) F.put(y.holders, r, F.item(item));
-    lay(dx, 3, F.BELT, 3);
+    if (item !== "gear" || phoneVisit || crateVisit) lay(dx, 3, F.BELT, 3);
     if (item !== "gear") lay(dx, 2, F.BELT, 3);
   }
   lay(4, 3, F.CRATE, 3);
@@ -192,15 +193,27 @@ async function crateLid(j: Journey): Promise<void> {
 
 async function setLongArm(j: Journey): Promise<void> {
   await j.press("Reach");
-  await j.until("the Arm in hand starts at 1 back and 2 ahead", `${chosenPickup(1)} && ${chosenReach(1)}`);
-  await j.press("3 tiles back", armPickup(3));
-  await j.until("pickup 3", chosenPickup(3));
-  await j.press("4 tiles ahead", armReach(3));
+  await j.until("the Arm in hand starts at 1 back and 2 ahead", `${chosenPickup(1)} && ${chosenDrop(2)}`);
+  await j.press("4 tiles back", armPickup(4));
+  await j.until("pickup 4", chosenPickup(4));
+  await j.press("4 tiles ahead", armDrop(4));
+  await sameArmRate(j, 4, "21.43");
+}
+
+async function sameArmRate(j: Journey, tiles: number, pace: string): Promise<void> {
   const rate = (button: string) => `${button}?.querySelector(".k-sub")?.textContent`;
   await j.until(
-    "the longest pair shows the same rate on both buttons and the card",
-    `${chosenPickup(3)} && ${chosenReach(3)} && ${rate(armPickup(3))} === ${rate(armReach(3))}
-      && document.querySelector(".k-info.pinned .k-info-stats")?.textContent.includes(${rate(armPickup(3))})`,
+    `both ends at ${tiles} and ${pace} a minute on both buttons and the card`,
+    `${chosenPickup(tiles)} && ${chosenDrop(tiles)} && ${rate(armPickup(tiles))}?.startsWith("${pace} /")
+      && ${rate(armPickup(tiles))} === ${rate(armDrop(tiles))}
+      && document.querySelector(".k-info.pinned .k-info-stats")?.textContent.includes(${rate(armPickup(tiles))})`,
+  );
+  await j.until(
+    "the rates fit inside their buttons",
+    `[...document.querySelectorAll(".k-info.pinned :is(.arm-pickup,.arm-reach) .k-sub")].every(sub=>{
+      const r=sub.getBoundingClientRect(), b=sub.closest("button").getBoundingClientRect();
+      return r.left>=b.left && r.right<=b.right && r.bottom<=b.bottom;
+    })`,
   );
 }
 
@@ -212,6 +225,13 @@ async function armAcross(j: Journey): Promise<void> {
     await j.input("key", "Escape");
     await j.until("card closed", '!document.querySelector(".k-info.pinned")');
   };
+  // Reuse the splitter's tile for the far feeder. This belt points
+  // straight into the pickup. The one feeding the mill runs past it.
+  const feed = await tile(-4, 3);
+  await j.press("Belt");
+  await j.input("tap", feed.x, feed.y);
+  await j.until("a belt four tiles west", button("Undo: Belt"));
+  await close();
   for (const [dx, item] of sources) {
     const source = await tile(dx, 4);
     await j.input("tap", source.x, source.y);
@@ -244,19 +264,19 @@ async function leapfrog(j: Journey): Promise<void> {
     j.point(`(({x,y})=>win.worksYardAt(x+${dx},y+${dy}))(win.worksPieces("Depot")[0])`);
   const base = await tile(0, 3);
   await j.input("tap", base.x, base.y);
-  await j.until("the placed Arm kept both ends", `${chosenPickup(3)} && ${chosenReach(3)}`);
+  await j.until("the placed Arm kept both ends", `${chosenPickup(4)} && ${chosenDrop(4)}`);
   await j.press("1 tile back", armPickup(1));
   await j.until("short pickup", chosenPickup(1));
   await j.input("key", "z");
-  await j.until("Undo restored the pickup", chosenPickup(3));
+  await j.until("Undo restored the pickup", chosenPickup(4));
   await j.input("key", "Escape");
   await j.until("closed before Redo", '!document.querySelector(".k-info.pinned")');
   await j.press("Redo", button("Redo", "#yard-history button:enabled"));
   const placed = await tile(0, 3);
   await j.input("tap", placed.x, placed.y);
   await j.until("Redo takes from the near belt again", chosenPickup(1));
-  await j.press("2 tiles ahead", armReach(1));
-  await j.until("drop at the mill", chosenReach(1));
+  await j.press("2 tiles ahead", armDrop(2));
+  await j.until("drop at the mill", chosenDrop(2));
   await j.input("key", "Escape");
   // The mill has no other feed. Its first plank stays in the shut crate.
   const output = await tile(2, 2);
@@ -274,8 +294,19 @@ async function leapfrog(j: Journey): Promise<void> {
 const armSlot = (what: string) => button(what, ".k-info.pinned .k-info-pin");
 const armPickup = (n: number) => `document.querySelector('.k-info.pinned .arm-pickup button:nth-child(${n})')`;
 const chosenPickup = (n: number) => `${armPickup(n)}?.getAttribute("aria-checked")==="true"`;
-const armReach = (n: number) => `document.querySelector('.k-info.pinned .arm-reach button:nth-child(${n})')`;
-const chosenReach = (n: number) => `${armReach(n)}?.getAttribute("aria-checked")==="true"`;
+const armDrop = (n: number) => `document.querySelector('.k-info.pinned .arm-reach button:nth-child(${n})')`;
+const chosenDrop = (n: number) => `${armDrop(n)}?.getAttribute("aria-checked")==="true"`;
+
+async function armBeside(j: Journey): Promise<void> {
+  const base = await j.point('(({x,y})=>win.worksYardAt(x,y+3))(win.worksPieces("Depot")[0])');
+  await j.input("tap", base.x, base.y);
+  await j.until("the Arm feeding the mill", `${chosenPickup(1)} && ${chosenDrop(2)}`);
+  await j.press("1 tile ahead", armDrop(1));
+  await sameArmRate(j, 1, "75");
+  await j.picture("arm-beside");
+  await j.input("key", "Escape");
+  await j.until("card closed", '!document.querySelector(".k-info.pinned")');
+}
 
 /** Start with the short Arm that fed the mill. Change each setting on its
  * own, take Another, then open the new Arm and check both settings travelled. */
@@ -284,15 +315,17 @@ async function armSettings(j: Journey): Promise<void> {
   const gear = `${armSlot("Gear")}?.classList.contains("lit")`;
   const base = await at(3);
   await j.input("tap", base.x, base.y);
-  await j.until("the Arm starts at 1", chosenReach(1));
+  await j.until("the Arm starts at 1", chosenDrop(1));
   await j.press("2 tiles back", armPickup(2));
   await j.until("pickup 2", chosenPickup(2));
   await j.press("3 tiles back", armPickup(3));
   await j.until("pickup 3", chosenPickup(3));
-  await j.press("3 tiles ahead", armReach(2));
-  await j.until("reach 2", chosenReach(2));
-  await j.press("4 tiles ahead", armReach(3));
-  await j.until("reach 3", chosenReach(3));
+  await j.press("4 tiles back", armPickup(4));
+  await j.until("pickup 4", chosenPickup(4));
+  await j.press("3 tiles ahead", armDrop(3));
+  await j.until("drop 3", chosenDrop(3));
+  await j.press("4 tiles ahead", armDrop(4));
+  await j.until("drop 4", chosenDrop(4));
   await j.press("Gear", armSlot("Gear"));
   await j.until("gears only", gear);
   await j.picture("arm-choice");
@@ -309,7 +342,7 @@ async function armSettings(j: Journey): Promise<void> {
     await j.picture("arm-turn-" + dir);
   }
   await j.press("Any item");
-  await j.until("no item set", `!${gear} && ${chosenReach(3)}`);
+  await j.until("no item set", `!${gear} && ${chosenDrop(4)}`);
   await j.input("key", "z");
   await j.until("Undo restored Gear", gear);
   await j.picture("arm-undo");
@@ -322,7 +355,7 @@ async function armSettings(j: Journey): Promise<void> {
   await j.until("two Arms", 'win.worksPieces("Arm").length === 2');
   await j.input("key", "Escape");
   await j.input("tap", other.x, other.y);
-  await j.until("Another kept both ends and Gear", `${chosenPickup(3)} && ${chosenReach(3)} && ${gear}`);
+  await j.until("Another kept both ends and Gear", `${chosenPickup(4)} && ${chosenDrop(4)} && ${gear}`);
   await j.picture("arm-copy");
   await j.input("key", "Escape");
   await j.input("key", "z");
@@ -338,7 +371,7 @@ async function armSettings(j: Journey): Promise<void> {
 async function askAboutArm(j: Journey): Promise<void> {
   const tile = await j.point('(({x,y})=>win.worksYardAt(x,y))(win.worksPieces("Arm")[0])');
   await j.input("tap", tile.x, tile.y);
-  await j.until("the Arm in the yard", chosenReach(3));
+  await j.until("the Arm in the yard", chosenDrop(4));
   await j.press("Fika", 'document.querySelector("#cat")');
   await j.picture("arm-asks");
   await j.press("reach across a belt with an Arm?");
@@ -346,11 +379,11 @@ async function askAboutArm(j: Journey): Promise<void> {
   await j.picture("arm-fika");
   await j.press("Show me", button("Show me", "#catsay button"));
   await j.until("Fika points out both ends", 'document.querySelectorAll(".k-info.pinned .cat-lit").length===2');
-  await j.press("3 tiles ahead", armReach(2));
-  await j.until("the drop stays in reach", chosenReach(2));
+  await j.press("3 tiles ahead", armDrop(3));
+  await j.until("the drop stays in reach", chosenDrop(3));
   await j.press("Clock 100%");
   await j.press("Back", button("Back", ".k-info.pinned button"));
-  await j.until("the Arm after Clock", chosenReach(2));
+  await j.until("the Arm after Clock", chosenDrop(3));
   await j.input("key", "Escape");
 }
 
@@ -765,7 +798,7 @@ async function phoneArm(j: Journey): Promise<void> {
   const at = await j.point(tile(0));
   await j.tap("Aim across the mill", at);
   const uncovered = (dx: number) => `(({x,y})=>document.elementFromPoint(x,y)?.id==="words")(${tile(dx)})`;
-  await j.until("the two ends clear of the books", `${uncovered(-3)} && ${uncovered(4)}`);
+  await j.until("the two ends clear of the books", `${uncovered(-4)} && ${uncovered(4)}`);
   await steadyCamera(j, "the Arm preview");
   const aimed = await j.point(tile(0));
   const next = await j.point(tile(1));
@@ -778,8 +811,9 @@ async function phoneArm(j: Journey): Promise<void> {
   await j.picture("arm-touch-built");
   await j.press("Put away");
   await j.tap("The Arm just placed", await j.point(tile(0)));
-  await j.until("both reaches on the sheet", `${chosenPickup(3)} && ${chosenReach(3)}`);
-  await steadyCamera(j, "the two ends above the sheet");
+  await sameArmRate(j, 4, "21.43");
+  await steadyCamera(j, "the Arm beside the sheet");
+  await j.until("both ends and the base clear of the sheet", `${uncovered(-4)} && ${uncovered(0)} && ${uncovered(4)}`);
   await j.picture("arm-touch-sheet");
   await j.press("Close", button("Close", ".k-info.pinned button"));
 }
@@ -2266,6 +2300,7 @@ const visits = {
       ["Turn a splitter four times in place", () => turnPiece(j, "Splitter")],
       ["Set both ends in hand and take gears across two lines and a mill", () => armAcross(j)],
       ["Undo the pickup and feed a mill over a second belt", () => leapfrog(j)],
+      ["Set both ends to the neighbouring belts at full speed", () => armBeside(j)],
       ["Set reach and Only this item, Undo and take Another Arm", () => armSettings(j)],
       ["Ask Fika about taking goods at a distance", () => askAboutArm(j)],
       ["Loading dock, Send to and Back", () => sendBack(j)],

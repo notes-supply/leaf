@@ -1,8 +1,18 @@
-/** An Arm takes an item from one to three tiles behind and drops it two to four ahead.
+/** An Arm takes an item from one to four tiles behind and drops it one to four ahead.
  * The thing in flight lives in the holder's second slot, so beats, moves and
  * saves see it too. Once landed it waits in out until the receiver takes it. */
 import { readyOut, workOnto } from "./holder.ts";
-import { ARM_WORK, flightPickup, hopPickup, hopReach, hopWork, PASSING, reachForHop, SOURCE_SHIFT } from "./hop.ts";
+import {
+  ARM_WORK,
+  flightPickup,
+  hopPickup,
+  hopReach,
+  hopWork,
+  PASSING,
+  pickupForHop,
+  reachForHop,
+  SOURCE_SHIFT,
+} from "./hop.ts";
 import { gradeKept } from "./kept.ts";
 import { type Hooks, kind, type Setters } from "./kind.ts";
 import { behindOnly } from "./line.ts";
@@ -13,7 +23,7 @@ const wants: NonNullable<Hooks["wants"]> = (k, y, i, n) => y.set[i] === k.NONE |
 
 const hop: NonNullable<Setters["hop"]> = (k, y, i, choice) => {
   if (choice.pickup !== undefined) k.shutTo(y, i, choice.pickup - 1);
-  if (choice.reach !== undefined) k.insTo(y, i, choice.reach - 1);
+  if (choice.reach !== undefined) k.insTo(y, i, choice.reach === 0 ? 3 : choice.reach - 1);
   if (choice.item !== undefined && y.set[i] !== (choice.item ?? k.NONE)) {
     y.set[i] = choice.item ?? k.NONE;
     k.changed(y);
@@ -23,8 +33,8 @@ const hop: NonNullable<Setters["hop"]> = (k, y, i, choice) => {
 const keeps: NonNullable<Hooks["keeps"]> = (k, _kind, v) => ({
   ...gradeKept(k, v),
   ...(typeof v.recipe === "number" && k.isItem(v.recipe) ? { recipe: v.recipe } : {}),
-  ...(v.shut === 1 || v.shut === 2 ? { shut: v.shut } : {}),
-  ...(v.ins === 1 || v.ins === 2 ? { ins: v.ins } : {}),
+  ...(v.shut === 1 || v.shut === 2 || v.shut === 3 ? { shut: v.shut } : {}),
+  ...(v.ins === 1 || v.ins === 2 || v.ins === 3 ? { ins: v.ins } : {}),
 });
 
 const landing: NonNullable<Hooks["next"]> = (k, y, i) => k.toward(y.land, k.ahead(y, i), y.dir[i] ?? 0);
@@ -41,7 +51,7 @@ export const leapfrog = kind({
     cost: 24,
     draw: 1,
     gives: 0,
-    what: "Picks up 1 to 3 tiles behind and drops 2 to 4 tiles ahead. Each extra tile takes time.",
+    what: "Picks up 1 to 4 tiles behind and drops 1 to 4 tiles ahead. Longer trips take more time.",
   },
   holds: true,
   graded: true,
@@ -53,7 +63,7 @@ export const leapfrog = kind({
     wants,
     set: { hop },
     laid: hop,
-    asLaid: (_k, p) => ({ ...p, pickup: reachForHop(p.shut), reach: reachForHop(p.ins), item: p.recipe ?? null }),
+    asLaid: (_k, p) => ({ ...p, pickup: pickupForHop(p.shut), reach: reachForHop(p.ins), item: p.recipe ?? null }),
     waysTo(k, y, i, kept) {
       k.shutTo(y, i, kept.shut ?? 0);
       k.insTo(y, i, kept.ins ?? 0);
@@ -110,7 +120,7 @@ export const leapfrog = kind({
       const out = y.holders.out[r] ?? k.NONE;
       const d = y.dir[i] ?? 0;
       const reach = hopReach(y, i);
-      const target = `${reach + 1} tiles ${direction(d)}`;
+      const target = `${reach + 1} tile${reach === 0 ? "" : "s"} ${direction(d)}`;
       if (k.isItem(out)) return { line: `Holding ${many(k, out)}. Check ${target}.`, stuck: out };
       const n = y.holders.also[r] ?? k.NONE;
       if (k.isItem(n)) return { line: `Moving ${many(k, n)} to the tile ${target}.` };

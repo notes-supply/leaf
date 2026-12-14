@@ -12,7 +12,8 @@ import { itemRef, tileRef } from "../src/ui/refs.ts";
 import { installHandles } from "./handles.ts";
 
 const short = location.search.includes("short");
-const pickup = location.search.includes("both") ? 3 : 1;
+const beside = location.search.includes("beside");
+const pickup = location.search.includes("four") ? 4 : location.search.includes("both") ? 3 : 1;
 const from = -3 - pickup;
 const yard = F.create({ tier: 7, seed: 3 });
 const base = near(-3, -3);
@@ -21,13 +22,14 @@ function piece(kind: F.KindName, x: number, y: number, dir = 0): void {
   must(yard, { do: "build", kind, dir, ...near(x, y) });
 }
 
+if (pickup === 4) piece("pylon", from, -5);
 piece("crate", from - 1, -3);
 piece("belt", from, -3, 1);
 piece("leapfrog", -3, -3);
-const landing = short ? -1 : 1;
+const landing = beside ? -2 : short ? -1 : 1;
 piece("belt", landing, -3);
 piece("crate", landing + 1, -3);
-F.setOpen(yard, base.x + (short ? 3 : 5), base.y, false);
+F.setOpen(yard, base.x + landing + 4, base.y, false);
 for (let x = from + 1; x < landing; x++) {
   if (x === -3) continue;
   const north = x >= -1;
@@ -36,10 +38,10 @@ for (let x = from + 1; x < landing; x++) {
   piece("crate", x, end);
   const crate = near(x, end);
   F.setOpen(yard, crate.x, crate.y, false);
-  must(yard, { do: "paint", ...near(x, -3), tint: x + 6 });
+  must(yard, { do: "paint", ...near(x, -3), tint: x === -6 ? 3 : x + 6 });
   for (const z of [-5, -2]) yard.item[tileNear(x, z)] = F.item(x === -1 ? "ingot" : x === -2 ? "plank" : "brick");
 }
-if (!short) must(yard, { do: "hop", ...base, reach: 3, pickup, item: "gear" });
+if (!short) must(yard, { do: "hop", ...base, reach: beside ? 0 : 3, pickup, item: "gear" });
 yard.item[tileNear(from, -3)] = gear;
 yard.prog[tileNear(from, -3)] = F.ACROSS / 2;
 // Two banks facing each other. Every Arm reaches across five live
@@ -101,7 +103,7 @@ Object.assign(window, {
       window.works?.close();
       window.works?.pick(null);
       window.works?.zoom(8);
-      window.works?.look(base.x + (short || pickup === 3 ? 1 : 2), base.y - 1);
+      window.works?.look(base.x + (pickup === 4 || beside ? 0 : short || pickup === 3 ? 1 : 2), base.y - 1);
       opened.refresh();
     },
     scale(step: number, banks = false) {

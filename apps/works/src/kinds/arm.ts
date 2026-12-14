@@ -1,12 +1,11 @@
 /** The Arm is still "leapfrog" in commands, plans and yard saves. */
 import { DX, DY, flightPickup, hopReach, hopWork, isItem, nextOf, PACE, TICK_MS } from "@sequoia-leaf/factory";
 import { GOLD } from "@sequoia-leaf/kit/palette.ts";
-import { exact, PER_MINUTE } from "@sequoia-leaf/kit/say.ts";
 
 import { FOLDED, stroke } from "../art/arm.ts";
 import { TILE } from "../art/belts.ts";
 import { IRON } from "../art/pal.ts";
-import { armActions, armBlocks, armPace, tilesAway } from "../ui/arm.ts";
+import { armActions, armBlocks, armPace, armRate, tilesAway } from "../ui/arm.ts";
 import type { KindPage } from "./kind.ts";
 
 /** The empty fingers return during the first quarter of a cycle. While
@@ -76,7 +75,7 @@ export const arm: KindPage = {
   standing: {
     blocks: armBlocks,
     actions: armActions,
-    pace: (p) => ({ label: "Moves", value: `${exact(p.rate ?? 0)} ${PER_MINUTE}` }),
+    pace: (p) => ({ label: "Moves", value: armRate(p.rate ?? 0) }),
     said: (p) => `${tilesAway(p.pickup ?? 1, p.straight + 2)} to ${tilesAway((p.reach ?? 1) + 1, p.straight)}`,
   },
   says: (h) =>

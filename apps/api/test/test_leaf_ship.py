@@ -19,7 +19,7 @@ broken line with private text
 {"level":"INFO","message":"page_report","annotations":{"message":"private"}}
 {"level":"WARN","message":"page_slow","annotations":{"player":"private","page":"works","browser":"chrome","viewportWidth":360,"viewportHeight":800,"devicePixelRatio":2.5,"refreshHz":120,"worstGapMs":577.25,"slow":{"50":9,"100":4,"250":2,"500":1,"1000":0,"private":99},"frames":3000,"watchedSeconds":59.75,"build":"abcdef0123456789abcdef0123456789abcdef01"}}
 {"level":"WARN","message":"page_slow","annotations":{"page":"town","worstGapMs":300}}
-{"level":"WARN","message":"http_slow","annotations":{"method":"POST","route":"/v1/game/play/:game/of/abc12345-1234-1234-1234-123456789012?room=private","status":200,"ms":1739}}
+{"level":"WARN","message":"http_slow","annotations":{"method":"POST","route":"/v1/game/play/:game/of/abc12345-1234-1234-1234-123456789012?room=private","status":200,"ms":1739,"writerMaxMs":215,"catchupMs":436,"workerMs":0,"sliceMaxMs":3,"codecMs":225,"codecMaxMs":214}}
 {"level":"WARN","message":"http_slow","annotations":{"method":"GET","route":"/rooms/private","status":404,"ms":1061}}
 {"level":"WARN","message":"page_freeze","annotations":{"page":"works","browser":"firefox","version":"abc123","view":"map","press":"build","presses":18}}
 {"level":"ERROR","message":"page_error","annotations":{"page":"town","browser":"safari","build":"1234567890abcdef1234567890abcdef12345678","message":"TypeError: Cannot read properties of null 123456789123456789 abc12345-1234-1234-1234-123456789012 in room Private Grove\\nprivate","stack":"private","player":"private"}}
@@ -48,7 +48,8 @@ broken line with private text
         self.assertIn("pages ERROR A page could not be served x1", text)
         self.assertIn("writer ERROR page_error x1 town/safari build=123456789 TypeError: Cannot read properties of null", text)
         self.assertIn("writer WARN page_freeze x1 works/firefox version=abc123 no answer for 5 s view=map last=build presses=18", text)
-        self.assertIn("writer WARN http_slow x2 POST /v1/game/play/:game/of/:id 200 1739ms", text)
+        self.assertIn("writer WARN http_slow x2 POST /v1/game/play/:game/of/:id 200 1739ms "
+                      "writerMaxMs=215 catchupMs=436 workerMs=0 sliceMaxMs=3 codecMs=225 codecMaxMs=214", text)
         self.assertIn("writer WARN page_slow x2 works/chrome build=abcdef012 360x800 dpr=2.5 120Hz "
                       "gap=577.25ms slow[50/100/250/500/1000]=9/4/2/1/0 3000 frames/59.75s", text)
         self.assertIn("writer WARN memory_surge x2\n", text)
