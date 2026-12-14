@@ -6,13 +6,14 @@ import { Listened } from "./standin.ts";
 
 class Thing extends Listened {
   isConnected = true;
+  readonly ownerDocument = new Listened();
   getBoundingClientRect(): { left: number; top: number; right: number; bottom: number } {
     return { left: 0, top: 0, right: 40, bottom: 20 };
   }
 }
 
 const pointer = (type: string, pointerId: number, x = 0, y = 0, pointerType = "touch"): Event =>
-  Object.assign(new Event(type), { pointerId, pointerType, clientX: x, clientY: y });
+  Object.assign(new Event(type), { pointerId, pointerType, clientX: x, clientY: y, isPrimary: true });
 const tap = (pointerId: number): Click => ({ detail: 1, pointerId });
 // A click from the keyboard: Chrome's names no pointer (-1); Safari's has no pointer at all.
 const KEYS: readonly Click[] = [{ detail: 0, pointerId: -1 }, { detail: 0 }];
@@ -39,6 +40,9 @@ describe("a long press", () => {
   test("held still asks once, and the click that ends it is the press's, not the thing's", () => {
     const { thing, asked, click } = pressed();
     thing.dispatchEvent(pointer("pointerdown", 1));
+    thing.ownerDocument.dispatchEvent(
+      Object.assign(pointer("gotpointercapture", 1), { composedPath: () => [thing, thing.ownerDocument] }),
+    );
     jest.advanceTimersByTime(LONG_PRESS - 1);
     expect(asked).toEqual([]);
     jest.advanceTimersByTime(1);
@@ -102,11 +106,31 @@ describe("a long press", () => {
     expect(asked).toEqual(["asked"]);
   });
 
-  test("a second finger's press replaces the first, and lifted before it lasts asks nothing", () => {
+  test("neither finger of a pinch pins a tip, even if they land on different studies", () => {
+    const { thing, asked } = pressed();
+    const second = pressed();
+    thing.dispatchEvent(pointer("pointerdown", 1));
+    const other = Object.assign(pointer("pointerdown", 2), { isPrimary: false });
+    thing.ownerDocument.dispatchEvent(other);
+    second.thing.dispatchEvent(other);
+    jest.advanceTimersByTime(LONG_PRESS);
+    expect([asked, second.asked]).toEqual([[], []]);
+    expect(thing.ownerDocument.listening).toBe(0);
+  });
+
+  test("a drag captured by the chart cancels the study's hold before it can pin a tip", () => {
     const { thing, asked } = pressed();
     thing.dispatchEvent(pointer("pointerdown", 1));
-    thing.dispatchEvent(pointer("pointerdown", 2));
-    thing.dispatchEvent(pointer("pointerup", 2));
+    thing.ownerDocument.dispatchEvent(pointer("gotpointercapture", 1));
+    jest.advanceTimersByTime(LONG_PRESS);
+    expect(asked).toEqual([]);
+    expect(thing.ownerDocument.listening).toBe(0);
+  });
+
+  test("two fingers on the same button cancel the hold", () => {
+    const { thing, asked } = pressed();
+    thing.dispatchEvent(pointer("pointerdown", 1));
+    thing.dispatchEvent(Object.assign(pointer("pointerdown", 2), { isPrimary: false }));
     jest.advanceTimersByTime(LONG_PRESS);
     expect(asked).toEqual([]);
   });
