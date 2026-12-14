@@ -29,6 +29,7 @@ import { Coins } from "../../play/coins.ts";
 import { GAMES } from "../../play/games.ts";
 import { Play } from "../../play/service.ts";
 import { PlayStore } from "../../play/store.ts";
+import { stillInTurns } from "../../play/turns.ts";
 import { Tuning } from "../../tuning/tuning.ts";
 import { WorldClaims } from "../../world/claims.ts";
 import { Companies } from "../../world/companies.ts";
@@ -321,7 +322,8 @@ export const GameWorldHandlers = HttpApiBuilder.group(LeafApi, "gameWorld", (han
             // A yard on a land of its own is read with its land record (`works_lands`).
             const bodies =
               yard.state === null ? new Map<string, string>() : yield* store.lands(GAMES.works.needs(yard.state));
-            const still = yard.state === null ? { view: null } : GAMES.works.still(yard.state, bodies);
+            const still =
+              yard.state === null ? { view: null } : yield* stillInTurns(GAMES.works.still(yard.state, bodies));
             if (still === null)
               return yield* new StateUnreadable({ code: "state_unreadable", message: "That yard does not read" });
             return HttpApiSchema.withHeaders({

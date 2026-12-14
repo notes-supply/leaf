@@ -23,6 +23,7 @@ import { MemoryWatch, retained } from "../memory.ts";
 import { playOutcome, worksBufferGrowth } from "../metrics.ts";
 import { WorldClaims } from "../world/claims.ts";
 import { TownOrders } from "../world/orders.ts";
+import { writerWatch } from "../writer-watch.ts";
 import { Asked } from "./asked.ts";
 import { budget } from "./budget.ts";
 import { type Behind, catchingUp, CatchupPace, dueAway, readingOf } from "./catching.ts";
@@ -57,6 +58,7 @@ import { PlayPace } from "./pace.ts";
 import { PlayStore, type StoredAt } from "./store.ts";
 import { KeptLive, left, rests } from "./tending.ts";
 import { RequestPlay } from "./timing.ts";
+import { inTurns } from "./turns.ts";
 import { type Lost, NOTHING_DONE, sum, type Taken, writer } from "./write.ts";
 
 const ALLOWANCES_KEPT = 1000;
@@ -65,7 +67,7 @@ export { SLICE_NS } from "./budget.ts";
 const TRIES = 3;
 export const HELD_TEXT_BYTES = 4 * 1024 * 1024;
 
-type Work<A> = (job: Job) => Effect.Effect<() => A, Lost>;
+type Work<A> = (job: Job) => Effect.Effect<(() => A) | Effect.Effect<A>, Lost>;
 
 interface Shared<A> {
   readonly answers: Map<string, Deferred.Deferred<A>>;
@@ -339,7 +341,11 @@ export class Play extends Context.Service<
           const { rev, state: text, guest, dueAt, postcard } = found.value;
           // Every record it names, read or not: a record is parsed once and kept (`Played.read`), but a read never hangs on that.
           const bodies = yield* inSqlite(job, store.lands(played.needs(text)));
-          const held = coded(job, () => played.read(text, postcard, bodies));
+          // Keep the new state private until the last step succeeds. Other
+          // jobs in this lane still wait for the whole read and settlement.
+          const held = played.reading
+            ? yield* inTurns(played.reading(text, postcard, bodies), "load", job)
+            : coded(job, () => played.read(text, postcard, bodies));
           const rest =
             held === null
               ? yield* unread(played, player, rev, text, bodies)
@@ -353,6 +359,8 @@ export class Play extends Context.Service<
           const ctx = ctxOf({ playerId: job.lane.player, guest: copy.guest }, copy.at, 0, 0, given);
           if (!copy.held.run(ctx, () => false, command)) return;
           copy.unsaved = true;
+          const wire = copy.held.prepare?.();
+          if (wire) yield* inTurns(wire, "wiring", job);
           if (watch && copy.held.ticks) job.ticks = copy.held.ticks(copy.at, command);
           try {
             for (let more = true; more;) more = yield* slice(job, (time) => copy.held.run(ctx, time, command));
@@ -468,8 +476,10 @@ export class Play extends Context.Service<
             results.push(result);
             answers.push({ id, result });
           }
-          const text = coded(job, () => game.text());
+          const text = game.pack ? yield* inTurns(game.pack(), "save", job) : coded(job, () => game.text());
+          const began = nanos();
           const leftAs = left(played, copy.held, game, text, copy, given, player, playing.guest, at);
+          writerWatch.spent("settle", nanos() - began);
           const { standing } = leftAs;
           const refused = answers.filter((a) => "refused" in a.result).length;
           const keptAnswers = answers.map(({ id, result }) => ({ id, kept: keptOf(result) }));
@@ -574,10 +584,12 @@ export class Play extends Context.Service<
             run: Effect.suspend(() => {
               job.waited += nanos() - job.arrived;
               // A keep is never settled: keeping a state live never writes it (the sweep does, `TEND_AFTER`).
-              const settled =
-                kind === "keep"
-                  ? Effect.map(work(job), (then) => then())
-                  : Effect.flatMap(work(job), (then) => Effect.map(settle(job), then));
+              const settled = Effect.flatMap(work(job), (then) =>
+                Effect.andThen(
+                  kind === "keep" ? Effect.void : settle(job),
+                  typeof then === "function" ? Effect.sync(then) : then,
+                ),
+              );
               const doing =
                 job.gone && kind !== "keep"
                   ? Effect.asVoid(again(settle(job)))
@@ -775,8 +787,9 @@ export class Play extends Context.Service<
             const ctx = (seed: number): Ctx => ctxOf(playing, job.at, seed, room, got.given);
             const seed = yield* dice;
             const purse = yield* coins.balances(playing.playerId);
-            return (): Opening => {
-              const view = got.copy.held.open(ctx(seed)).view(ctx(0));
+            return Effect.gen(function* () {
+              const game = got.copy.held.open(ctx(seed));
+              const view = game.show ? yield* inTurns(game.show(ctx(0), false), "view", job) : game.view(ctx(0));
               return {
                 status: "open",
                 rev: got.copy.rev ?? 0,
@@ -784,8 +797,8 @@ export class Play extends Context.Service<
                 view,
                 purse,
                 on: onOf(got.copy),
-              };
-            };
+              } satisfies Opening;
+            });
           }),
         ).pipe(
           Effect.ensuring(
@@ -851,18 +864,18 @@ export class Play extends Context.Service<
                 const ctx = (seed: number): Ctx => ctxOf(caller, job.at, seed, 0, got.given);
                 const seed = yield* dice;
                 const purse = yield* coins.balances(caller.playerId);
-                return (): Visiting => {
-                  const { visit } = got.copy.held.open(ctx(seed));
-                  if (visit === null) return { status: "nothing" };
+                return Effect.gen(function* () {
+                  const { visit, show } = got.copy.held.open(ctx(seed));
+                  if (visit === null) return { status: "nothing" } satisfies Visiting;
                   return {
                     status: "open",
                     rev: got.copy.rev ?? 0,
                     now: job.at,
-                    view: visit(ctx(0)),
+                    view: show ? yield* inTurns(show(ctx(0), true), "view", job) : visit(ctx(0)),
                     purse,
                     on: onOf(got.copy),
-                  };
-                };
+                  } satisfies Visiting;
+                });
               }),
             );
             return yield* tells ? reading(keyOf(player, played), visiting) : visiting;

@@ -146,6 +146,8 @@ export interface Size {
 /** The guild land's plot ids: a plot of one was the guild's, not a site's own. */
 const GUILD_IDS = new Set(LAND.plots.map((p) => p.id));
 
+export const settles = (plot: Pick<PlotParts, "id" | "price">): boolean => !GUILD_IDS.has(plot.id) && plot.price > 0;
+
 /**
  * Whether a yard has bought a plot of its site's own land, one the guild land has not and that had a price (a plot its
  * land was laid with, or carried on by a move, is its own at no price): settled there, it moves only to grow
@@ -154,7 +156,7 @@ const GUILD_IDS = new Set(LAND.plots.map((p) => p.id));
 export const settled = (y: Yard): boolean =>
   y.plots.some((p) => {
     const plot = y.land.plots[p];
-    return plot !== undefined && !GUILD_IDS.has(plot.id) && plot.price > 0;
+    return plot !== undefined && settles(plot);
   });
 
 /**

@@ -2,6 +2,7 @@ import type { PlayerId } from "@sequoia-leaf/core";
 import { Cause, Context, type Deferred, Effect, Metric } from "effect";
 
 import { type JobPhase, playJobSeconds } from "../metrics.ts";
+import { writerWatch } from "../writer-watch.ts";
 import { catchupFailed } from "./catchup.ts";
 import { GAMES, type Held, type Played } from "./games.ts";
 import type { Asked } from "./slices.ts";
@@ -122,6 +123,7 @@ export const jobTimes = (nanos: () => bigint) => ({
     } finally {
       const elapsed = nanos() - began;
       job.coded += elapsed;
+      writerWatch.spent("codec", elapsed);
       job.request?.coded(elapsed);
     }
   },

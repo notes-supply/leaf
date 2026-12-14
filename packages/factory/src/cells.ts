@@ -44,6 +44,7 @@ import { RULES } from "./kinds/list.ts";
 import { waysOn } from "./pieces.ts";
 import { sharesAt } from "./shares.ts";
 import { OWN } from "./sizes.ts";
+import { type Steps, together } from "./steps.ts";
 import {
   ACROSS,
   ALL_ITEMS,
@@ -260,18 +261,25 @@ export function keptPiece(y: Yard, i: number): KeptPiece {
 
 /** The yard's pieces as bytes, in tile order: a piece of more than one tile on its own tile alone. */
 export function packCells(y: Yard): Uint8Array {
+  return together(packCellSteps(y));
+}
+
+export function* packCellSteps(y: Yard): Steps<Uint8Array> {
   // The format begins with a count. Only the count needs a second scan.
   // Emit each piece before moving on so a save never holds a second yard.
   let count = 0;
   for (let i = 0; i < y.kind.length; i++) if (keptAt(y, i)) count++;
   const o = new Writer();
   o.varint(count);
+  yield;
   let last = -1;
+  let written = 0;
   for (let i = 0; i < y.kind.length; i++) {
     if (!keptAt(y, i)) continue;
     o.varint(i - last - 1);
     last = i;
     writeKept(o, keptPiece(y, i));
+    if (++written % 512 === 0) yield;
   }
   return o.bytes();
 }

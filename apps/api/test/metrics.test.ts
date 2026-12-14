@@ -10,6 +10,7 @@ import type { Settings } from "../src/config.ts";
 import { scheduledSync } from "../src/jobs.ts";
 import { background, Tripwire } from "../src/memory.ts";
 import { containerSample } from "../src/metrics.ts";
+import { writerWatch } from "../src/writer-watch.ts";
 import { LiveClient } from "./live-client.ts";
 import { asPage, fakeBackend, type Fetcher, type LogLine, rejection, sample, sessionOf, testLeaf } from "./support.ts";
 
@@ -157,10 +158,13 @@ describe("requests", () => {
     const fetcher: Fetcher = async () => {
       if (now === 0n) {
         now += 1_600_000_000n;
+        writerWatch.spent("map", 1_200_000_000n);
         pending.resolve();
         await finish.promise;
       } else {
         now += 1_100_000_000n;
+        writerWatch.spent("load", 150_000_000n);
+        writerWatch.spent("load", 700_000_000n);
       }
       return Response.json(sessionOf(alice, "Alice", "CAPTAIN"));
     };
@@ -177,8 +181,8 @@ describe("requests", () => {
     expect([(await first).status, second.status]).toEqual([200, 200]);
     const slow = lines("http_slow").map((line) => line.annotations);
     expect(slow).toHaveLength(2);
-    expect(slow[0]).toMatchObject({ ms: 1100, writerMaxMs: 1098 });
-    expect(slow[1]).toMatchObject({ ms: 2700, writerMaxMs: 1598 });
+    expect(slow[0]).toMatchObject({ ms: 1100, writerMaxMs: 1098, writerPartsMs: { load: 850 } });
+    expect(slow[1]).toMatchObject({ ms: 2700, writerMaxMs: 1598, writerPartsMs: { map: 1200 } });
   });
 
   it("slower than a second are logged as slow", async () => {
