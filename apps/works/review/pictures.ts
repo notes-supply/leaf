@@ -512,7 +512,7 @@ async function prepare(base: string, fixture: Scene["stage"] = "mid"): Promise<{
     must(yard, { do: "build", kind: "study", ...near(-4, -3), dir: 0 });
     must(yard, { do: "study", research: "cells" });
     if (name === "research-line")
-      for (const research of ["hulls", "rocketfuel", "clerk"]) must(yard, { do: "study", research });
+      for (const id of ["hulls", "rocketfuel", "clerk"]) must(yard, { do: "study", research: id });
   }
   if (name === "next-study") {
     must(yard, { do: "build", kind: "study", ...near(-4, -3), dir: 0 });

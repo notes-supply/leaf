@@ -151,14 +151,18 @@ export function studyMap(view: HTMLElement, life: Scope, actions: Actions) {
     const sx = tiny ? Math.min(scale * 2.5, pitch.width / (32 * unit)) : scale / density;
     const sy = tiny ? Math.min(scale * 2.5, pitch.height / (32 * unit)) : scale / density;
     plane.style.setProperty("--density", String(density));
-    function place(node: HTMLElement, p: Point) {
-      node.style.transform = `translate(${(p.x * pitch.width) / density}px,${(p.y * pitch.height) / density}px) translate(-50%, -50%) scale(${sx}, ${sy})`;
+    function place(node: HTMLElement, p: Point, width = sx, height = sy) {
+      node.style.transform = `translate(${(p.x * pitch.width) / density}px,${(p.y * pitch.height) / density}px) translate(-50%, -50%) scale(${width}, ${height})`;
     }
     for (const [g, p] of paper.places) {
       const node = steps.get(g);
       if (node) place(node, p);
     }
-    if (paper.lock) place(closed, paper.lock);
+    if (paper.lock) {
+      // Unlike the bars at phone Fit, the lock must stay square.
+      const size = tiny ? (scale * 32) / 12 : scale / density;
+      place(closed, paper.lock, size, size);
+    }
     if (!still) settle = life.after(120, () => paint(true));
   }
   function apply(next: Camera, all = false, immediate = false): void {

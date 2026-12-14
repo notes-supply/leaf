@@ -394,6 +394,10 @@ body:has(> #panel[data-panel="research"]:not([hidden])):has(> .k-info.pinned)::a
   box-shadow: none;
   border: none;
 }
+.tiny .study-lock {
+  width: calc(var(--u) * 12);
+  height: calc(var(--u) * 12);
+}
 .study-paper.tiny .study-step::after,
 .tiny .study-pic {
   display: none;
