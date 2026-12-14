@@ -12,7 +12,7 @@ import { ctxOf, played } from "../src/play/games.ts";
 import { slicer } from "../src/play/tending.ts";
 import { ownerId } from "./load/shared.ts";
 import { noNetwork, testLeaf } from "./support.ts";
-import { dryRun, workerHour } from "./worker-tend-dry-run.ts";
+import { dryRun } from "./worker-tend-dry-run.ts";
 
 async function bundle(dir: string) {
   const build = await Bun.build({
@@ -139,9 +139,10 @@ it("snapshots without changing the source and replays both targets offline with 
       differences: { text: 0, check: 0, dueAt: 0, awards: 0, standing: 0, postcard: 0, gifts: 0, built: 0, coins: 0 },
     });
     expect(run(doc, 0, "--hour")).toMatchObject({ compared: 3, errors: 0 });
-    const gate = await workerHour(file);
-    expect(gate.code).toBe(0);
-    expect(gate.report).toEqual({
+    const gate = Bun.spawnSync([process.execPath, join(import.meta.dir, "worker-hour-dry-run.ts"), file]);
+    expect(gate.exitCode).toBe(0);
+    expect(gate.stderr.length).toBe(0);
+    expect(JSON.parse(gate.stdout.toString())).toEqual({
       yards: 4,
       accepted: 3,
       compared: 3,

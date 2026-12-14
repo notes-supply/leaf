@@ -654,10 +654,13 @@ const failed = (totals: Totals) =>
   totals.accepted !== totals.compared ||
   Object.values(totals.differences).some(Boolean);
 
-export async function workerHour(filename: string) {
+export async function workerHour(filename: string, part = 0, of = 1) {
   const totals = counts();
   try {
-    const { header, yards } = await readSnapshot(filename);
+    const { header, yards: all } = await readSnapshot(filename);
+    // Each reader has the same frozen roster, with equal lengths in player
+    // order. Spread the expensive estates across readers, one turn per yard.
+    const yards = all.toSorted((a, b) => b.state.length - a.state.length).filter((_, i) => i % of === part);
     totals.yards = yards.length;
     const next = Effect.sync(() => {
       const home = yards.shift();
