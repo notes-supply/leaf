@@ -17,6 +17,8 @@ export {
   LEN_MASK,
   LOOP_BIT,
   MERGING,
+  OPPOSED,
+  PAIRED,
   owes,
   targetAt,
   targetList,

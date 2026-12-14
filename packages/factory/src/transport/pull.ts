@@ -27,6 +27,7 @@ import {
   FEEDS,
   LEN_MASK,
   ORDER,
+  PAIRED,
   tunnelItem,
   tunnelProg,
 } from "./shared.ts";
@@ -235,7 +236,9 @@ export function packsIn(
   const following = wire.nodeIn[node] === wire.phase;
   wire.nodeIn[node] = wire.phase;
   if (waited) return true;
-  const feeds = spare ? (wire.queue[node] ?? 0) >> FEED_SHIFT : 0;
+  const flags = wire.queue[node] ?? 0;
+  if (following && flags & PAIRED) return true;
+  const feeds = spare ? (flags >> FEED_SHIFT) & 15 : 0;
   const direct = (feeds & (1 << side)) !== 0;
   if (del.takesTurns(y, to)) {
     const from = toward(y.land, to, side);

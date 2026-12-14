@@ -70,6 +70,7 @@ import {
   isRaw,
   ITEM_COUNT,
   ITEM_INFO,
+  JOINER,
   type Kind,
   KIND_INFO,
   LEAPFROG,
@@ -124,7 +125,9 @@ import {
   drain,
   farOnTurn,
   handIntoCarrier,
+  OPPOSED,
   owes,
+  PAIRED,
   readyCarrier,
   stepJunction,
   stepTunnel,
@@ -250,6 +253,10 @@ export function ready(y: Yard, i: number, to: number): boolean {
 export function takesTurns(y: Yard, to: number): boolean {
   if (to < 0) return false;
   const k = y.kind[to] ?? NONE;
+  if (k === BELT) {
+    const wire = y.wire;
+    return wire !== null && ((wire.queue[wire.nodeOf[to] ?? -1] ?? 0) & OPPOSED) !== 0;
+  }
   if (TAKES_TURNS[k] !== 1) return false;
   return RULES[k]?.turns(KIT, y, to) ?? false;
 }
@@ -284,6 +291,13 @@ export function accepts(y: Yard, to: number, n: number, side: number, wire: Wire
   // For a drop the Arm already checked the physical side at rewire.
   if (!drop && (to < 0 || (((wire.taken[to] ?? 0) >> side) & 1) === 0)) return false;
   const k = y.kind[to] ?? NONE;
+  if (k === BELT || k === JOINER) {
+    const flags = wire.queue[wire.nodeOf[to] ?? -1] ?? 0;
+    // The pair is already being offered in turn. Asking about the other
+    // side again can reserve a place for a later item behind its sorter.
+    if (flags & PAIRED || (k === BELT && !(flags & OPPOSED))) return carrierRoom(y, to, wire);
+    return ROOM[JOINER]?.(KIT, y, to, n, side, wire) ?? false;
+  }
   if (PLAIN[k] === 1) return carrierRoom(y, to, wire);
   // A piece of more than one tile takes on the tile handed to, by its ports (`Wire.taken`), and as itself.
   const own = pieceOf(y, to);
