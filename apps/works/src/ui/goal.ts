@@ -378,6 +378,46 @@ export function namedHead(name: string, ref: string, side: Node | null): HTMLEle
   return el("div", "gh", {}, what, side);
 }
 
+/** Show a card by name without taking it. Leave its place in the list so a second
+ * choice puts the first back, with its folds and live bars intact. */
+export function goalIndex(
+  body: HTMLElement,
+  kind: "project" | "research",
+  cards: ReadonlyMap<Goal, HTMLElement>,
+): HTMLElement {
+  const choices = Array.from(cards, ([g, card]) => ({ id: GOALS[g]?.id, title: GOALS[g]?.title ?? "", card })).toSorted(
+    (a, b) => a.title.localeCompare(b.title),
+  );
+  const label =
+    kind === "project"
+      ? `${cards.size} ${cards.size === 1 ? "project" : "projects"} ready`
+      : `Ready to study (${cards.size})`;
+  const place = document.createComment("selected card");
+  let shown: HTMLElement | undefined;
+  const pick = el(
+    "select",
+    "k-select",
+    {
+      "aria-label": kind === "project" ? "Find a project to take" : "Find research ready to study",
+      // Type a name with the game's own keys, without moving the yard.
+      onkeydown: (e) => e.stopPropagation(),
+      onchange: () => {
+        const card = choices.find((c) => c.id === pick.value)?.card;
+        if (!card) return;
+        if (shown) place.replaceWith(shown);
+        card.replaceWith(place);
+        index.after(card);
+        shown = card;
+        body.scrollTop = 0;
+      },
+    },
+    el("option", "", { value: "", text: label, disabled: true, selected: true }),
+    ...choices.map((c) => el("option", "", { value: c.id, text: c.title })),
+  );
+  const index = el("div", "k-select-box goal-index", {}, pick, icon("down"));
+  return index;
+}
+
 /** How a node is spoken of: "Lesson 2 of 4", "Tier 1 project", "Tier 1 commission". */
 export function nodeKind(g: Goal): string {
   const info = GOALS[g];

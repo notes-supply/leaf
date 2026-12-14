@@ -27,6 +27,7 @@ import { foldedHead, foldedList } from "./folds.ts";
 import {
   type Begin,
   goalCard,
+  goalIndex,
   head,
   leaves,
   type Listed,
@@ -116,7 +117,7 @@ interface TierResearch {
 /**
  * What the tier's screen prints: the tier, the node in hand and those in line after it; the tier's
  * commission, while it is not done; its research, where the tiers open have any; the projects not
- * done, the tier's own first; and the projects and commissions done.
+ * done, open before locked, newest tier first; and the projects and commissions done.
  */
 export function tierPrint(): {
   readonly tier: number;
@@ -159,11 +160,11 @@ export function tierPrint(): {
             studied,
             ready: studied === null ? firstToStudy() : null,
           },
-    // The tier's own projects first, then any of an earlier tier not yet done.
+    // Leave a locked project below every one the member can take, even in an earlier tier.
     projects: open
       .filter((g) => GOALS[g]?.kind === "project")
-      .toSorted((a, b) => (GOALS[b]?.tier ?? 0) - (GOALS[a]?.tier ?? 0))
-      .map(shown),
+      .map(shown)
+      .toSorted((a, b) => Number(b.take) - Number(a.take) || (GOALS[b.goal]?.tier ?? 0) - (GOALS[a.goal]?.tier ?? 0)),
     done: nodes.filter((g) => w.open.done[g] === 1),
   };
 }
@@ -269,11 +270,15 @@ export function tierScreen(body: HTMLElement): () => void {
       );
     }
     if (p.research) kids.push(...researchPart(p.research, keep));
+    const available = new Map<Goal, HTMLElement>();
     const cards = p.projects.map((g) => {
       const parts = lists(g).map((l) => l.node);
       const lit = p.hand === g.goal ? " lit" : g.lock === null ? "" : " locked";
-      return el("div", `k-card goal${lit}`, {}, foldedHead(g.goal, side(g, "Take"), parts), ...parts);
+      const card = el("div", `k-card goal${lit}`, {}, foldedHead(g.goal, side(g, "Take"), parts), ...parts);
+      if (g.take && g.goal !== p.hand && !p.queue.includes(g.goal)) available.set(g.goal, card);
+      return card;
     });
+    if (available.size) kids.unshift(goalIndex(body, "project", available));
     if (cards.length > 0) kids.push(...foldedList("projects", "Projects", el("div", "goals-projects", {}, ...cards)));
     if (p.done.length > 0)
       kids.push(...foldedList("done", "Done", el("div", "goals-done", {}, ...p.done.map((g) => head(g)))));
