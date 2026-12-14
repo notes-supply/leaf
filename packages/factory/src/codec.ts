@@ -26,7 +26,7 @@
  */
 import { isDir, plotState } from "./build.ts";
 import { fromBase64, toBase64 } from "./bytes.ts";
-import { type KeptPiece, keptPieces, packCells, packKept, unpackCells } from "./cells.ts";
+import { type KeptPiece, keptPieces, packCellSteps, packKept, unpackCells } from "./cells.ts";
 import { here } from "./clock.ts";
 import { chargeOf, keptCharge } from "./clocks.ts";
 import { NODES } from "./content/nodes.ts";
@@ -88,6 +88,7 @@ import { newBook, readProjects } from "./projects.ts";
 import { retiredOf, toldKept } from "./retired.ts";
 import { keptRoutes, routesOnto } from "./routes.ts";
 import { stampsOf } from "./stamps.ts";
+import { type Steps, together } from "./steps.ts";
 import {
   ALL_GOALS,
   BLUEPRINTS_BEFORE,
@@ -389,6 +390,10 @@ export interface Keep {
  * and 20 for a yard on a land record (`SITED`).
  */
 export function encode(y: Yard, keep: Keep = {}): string {
+  return together(encodeSteps(y, keep));
+}
+
+export function* encodeSteps(y: Yard, keep: Keep = {}): Steps<string> {
   // Only versions before SITED need the list to choose a save version.
   const pieces = y.land.id === undefined ? keptPieces(y) : undefined;
   const spanned = y.designs.some((d) => isSpanned(d.made)) || y.landing.some((l) => l.made && isSpanned(l.made));
@@ -417,7 +422,7 @@ export function encode(y: Yard, keep: Keep = {}): string {
     shared ||
     built ||
     needsClocks(y);
-  const rec = record(y, keep, pieces, clocked);
+  const rec = yield* record(y, keep, pieces, clocked);
   const v = hopping
     ? HOPPING
     : studied
@@ -498,8 +503,22 @@ const toTown = (y: Yard): boolean => y.routes.some((r) => r.town !== null);
 const keptPrints = (raw: Rec): KeptBlueprint[] =>
   (Array.isArray(raw.blueprints) ? raw.blueprints : []).map(keptBlueprint);
 
+// A single place can hold a plan of a whole factory. Do not have a
+// neighbour's first picture repack every plan on one turn.
+function* printSteps(y: Yard): Steps<{ blueprints?: unknown[] }> {
+  const end = y.blueprints.findLastIndex((b) => b !== null) + 1;
+  if (!end) return {};
+  // Keep the four original places even when the last ones are empty.
+  const blueprints = [];
+  for (const print of y.blueprints.slice(0, Math.max(BLUEPRINTS_BEFORE, end))) {
+    if (print) yield;
+    blueprints.push(print && keptPrint(print));
+  }
+  return { blueprints };
+}
+
 /** A yard as kept, but for its version: `clocked`, as version 27 keeps it (`CLOCKED`). */
-function record(y: Yard, keep: Keep, pieces: readonly KeptPiece[] | undefined, clocked: boolean): Rec {
+function* record(y: Yard, keep: Keep, pieces: readonly KeptPiece[] | undefined, clocked: boolean): Steps<Rec> {
   const away = keep.away === undefined ? y.away : keep.away;
   return {
     land: y.land.id ?? keptLandOf(y.land),
@@ -534,22 +553,15 @@ function record(y: Yard, keep: Keep, pieces: readonly KeptPiece[] | undefined, c
     depot: tally(y.depot),
     sold: y.sold,
     paid: y.paid,
-    cells: toBase64(pieces ? packKept(pieces) : packCells(y)),
-    ...(y.blueprints.some((b) => b !== null)
-      ? {
-          // As many places as every yard had, and any past them up to the last that holds something.
-          blueprints: y.blueprints
-            .slice(0, Math.max(BLUEPRINTS_BEFORE, y.blueprints.findLastIndex((b) => b !== null) + 1))
-            .map((b) => b && keptPrint(b)),
-        }
-      : {}),
+    cells: toBase64(pieces ? packKept(pieces) : yield* packCellSteps(y)),
+    ...(yield* printSteps(y)),
     ...(keep.names === false ? {} : keptPrintNames(y)),
     ...(y.designsMade > 0 ? { designs: y.designs.map(keptDesign), designsMade: y.designsMade } : {}),
     ...(y.landing.length > 0 ? { landing: y.landing.map(keptLanding) } : {}),
     ...(y.history.length > 0 ? { history: y.history.map(keptEntry) } : {}),
     ...(y.redo.length > 0 ? { redo: y.redo.map(keptEntry) } : {}),
-    ...(y.history.length || y.redo.length ? { stamp: stampsOf(y) } : {}),
-    ...keptOutposts(y, clocked),
+    ...(y.history.length || y.redo.length ? { stamp: yield* stampsOf(y) } : {}),
+    ...(yield* keptOutposts(y, clocked)),
     ...keptRoutes(y),
     ...((y.towns.ways.length > 0 || y.towns.between !== undefined) && (keep.towns === true || toTown(y))
       ? { towns: townsKept(y.towns) }
@@ -644,7 +656,7 @@ function fromFirst(raw: Rec, land: Land): Yard | null {
   y.told = y.done.length;
   if (y.hand !== -1 && y.done.includes(y.hand)) hold(y, nextHand(y.open));
   // Its pieces where they stood, as far as the tier lets them stand; each that cannot is paid back.
-  earn(y, stand(y, pieces, undefined, true, true));
+  earn(y, together(stand(y, pieces, undefined, true, true)));
   // What the till holds was not earned while away.
   y.seen = here(y);
   fillBoard(y);
@@ -749,6 +761,14 @@ export function landsNamed(text: string): string[] {
   return [...(isLandId(raw.land) ? [raw.land] : []), ...outposts];
 }
 
+/** What the home owns, without opening the factory or reading any of its outposts. */
+export function savedHome(text: string) {
+  const raw = parsed(text);
+  if (!isRec(raw) || !isLandId(raw.land)) return null;
+  const plots = Array.isArray(raw.plots) && READS.has(raw.v) ? raw.plots : [];
+  return { land: raw.land, plots: new Set<string>(plots.filter((p) => typeof p === "string")) };
+}
+
 /**
  * The land a kept yard is read on: the record it names, from `given` (lands by id, or the one land
  * a caller holds, which must be that record), or none if it is not given; for a yard that names
@@ -766,6 +786,10 @@ function landFor(raw: Rec, given: Land | Lands): Land | null {
  * record it is not given.
  */
 export function decode(text: string | null | undefined, given: Land | Lands = LAND): Yard | null {
+  return together(decodeSteps(text, given));
+}
+
+export function* decodeSteps(text: string | null | undefined, given: Land | Lands): Steps<Yard | null> {
   const raw = text ? parsed(text) : null;
   if (!isRec(raw)) return null;
   const land = landFor(raw, given);
@@ -779,10 +803,12 @@ export function decode(text: string | null | undefined, given: Land | Lands = LA
   // Pieces with a part this Leaf does not know are a newer Leaf's (`NEWER`): not read, as bytes that are not pieces.
   const pieces = on && bytes ? unpackCells(bytes, on.w * on.h) : null;
   if (!on || !Array.isArray(pieces)) return null;
+  yield;
   const kept = keptPrints(raw);
   // Anything this Leaf does not know, anywhere: a newer Leaf's yard (`keptLater`), not read with it let go.
   if (!knownHere(keptNames(raw, pieces, kept, on.w * on.h), land)) return null;
-  return vouch(raw, piecesOn(on, land, pieces), kept, land, on, landsIn(given));
+  yield;
+  return yield* vouchSteps(raw, piecesOn(on, land, pieces), kept, land, on, landsIn(given));
 }
 
 /** No lands by id: a yard read on one land given reads no outpost. */
@@ -867,6 +893,17 @@ export function vouch(
   on: KeptLand,
   lands: Lands = NO_LANDS,
 ): Yard | null {
+  return together(vouchSteps(raw, pieces, prints, land, on, lands));
+}
+
+function* vouchSteps(
+  raw: Rec,
+  pieces: readonly KeptPiece[],
+  prints: readonly KeptBlueprint[],
+  land: Land,
+  on: KeptLand,
+  lands: Lands,
+): Steps<Yard | null> {
   const seed = "seed" in raw ? whole(raw.seed, 0xffffffff) : null;
   const charge = chargeOf(raw.charge, inThousandths(raw.v));
   const tick = whole(raw.tick, 1e12);
@@ -941,7 +978,10 @@ export function vouch(
   const ungraded = raw.v === UNGRADED;
   const preTransport = isPreTransport(raw.v);
   const shift = [land.origin[0] - on.x, land.origin[1] - on.y] as const;
-  y.blueprints = Array.from({ length: BLUEPRINTS_MOST }, (_, k) => blueprint(prints[k], ungraded, preTransport, shift));
+  for (let k = 0; k < BLUEPRINTS_MOST; k++) {
+    if (prints[k]?.pieces) yield;
+    y.blueprints[k] = blueprint(prints[k], ungraded, preTransport, shift);
+  }
   namesOnto(y, raw.names);
 
   // Plots in the order they were bought, each that the land has.
@@ -954,13 +994,16 @@ export function vouch(
   // its boxes do, each measured again where the rules have changed since it was (`designs.ts`).
   landOnto(y, raw, on);
   Object.assign(y, designsRead(raw.designs, raw.designsMade));
-  earn(y, stand(y, pieces, studied, ungraded, preTransport));
+  yield;
+  earn(y, yield* stand(y, pieces, studied, ungraded, preTransport));
   // Its outposts, each on its own land, before its board is filled and its history read (`OUTPOSTS`).
-  return outpostsOnto(y, raw.outposts, lands, studied, inThousandths(raw.v)) ? finished(y, raw, tick) : null;
+  if (!(yield* outpostsOnto(y, raw.outposts, lands, studied, inThousandths(raw.v)))) return null;
+  yield;
+  return yield* finished(y, raw, tick);
 }
 
 /** A yard read back made whole, once its pieces and its outposts stand: its board filled, when its owner last saw it, its history and no news. */
-function finished(y: Yard, raw: Rec, tick: number): Yard {
+function* finished(y: Yard, raw: Rec, tick: number): Steps<Yard> {
   fillBoard(y);
   // A yard kept before it knew its owner's last command is taken as last seen at its last tick.
   const seen = isRec(raw.seen) ? raw.seen : {};
@@ -978,8 +1021,9 @@ function finished(y: Yard, raw: Rec, tick: number): Yard {
   // The measures on their way to the player's designs (`designs.ts`).
   y.landing = landingRead(raw.landing, y.designs);
   // What Undo would undo, as kept: none for a yard kept before it had any, or under other rules or other lands.
-  y.history = historyOf(raw.history, raw.stamp, y);
-  if (raw.v === REDO || raw.v === ARM_PICKUP || raw.v === ARM_ENDS) y.redo = historyOf(raw.redo, raw.stamp, y);
+  yield;
+  y.history = yield* historyOf(raw.history, raw.stamp, y);
+  if (raw.v === REDO || raw.v === ARM_PICKUP || raw.v === ARM_ENDS) y.redo = yield* historyOf(raw.redo, raw.stamp, y);
   y.news = [];
   return y;
 }

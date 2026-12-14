@@ -431,13 +431,13 @@ function fastOf(y: Yard, order: TileList, nodeOf: Nodes, segCount: number, inCou
 }
 
 /** Compiles multi-tile same-grade belt segments (`len >= 2`), carrier nodes, fast merge list, and `order`. */
-export function compileTransport(
+export function* compileTransport(
   y: Yard,
   taken: Uint8Array,
   del: Delivery,
   taps: Uint8Array | null,
   pickups?: Pickups,
-): CompiledTransport {
+): Generator<void, CompiledTransport> {
   const n = y.kind.length;
   let hasCarrier = false;
   for (let i = 0; i < n; i++)
@@ -455,7 +455,9 @@ export function compileTransport(
   const segCount = starts.length;
   let nodeCount = segCount;
   for (let i = 0; i < n; i++) if (CARRIES[y.kind[i] ?? NONE] === 1 && nodeOf[i] === -1) nodeOf[i] = nodeCount++;
+  yield;
   const order = buildOrder(y, nodeOf, segCount, heads, lens, del, pickups);
+  yield;
   const waysIn = waysInOf(
     { y, nodeOf, segCount, heads, stepsAt: stepsOf(order, n), inSides: ins.sides, del },
     nodeCount,

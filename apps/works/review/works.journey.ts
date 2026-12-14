@@ -2348,7 +2348,11 @@ const visits = {
       ]);
     await j.rows([["First touch on a phone gate", () => phoneMap(j)]]);
     // The full visit has already built on this spot in the yard row.
-    if (phoneVisit) await j.rows([["Aim and build a long Arm by touch", () => phoneArm(j)]]);
+    if (phoneVisit)
+      await j.rows([
+        ["Aim and build a long Arm by touch", () => phoneArm(j)],
+        ["Buy a plot after the price lights up", () => buyPlot(j)],
+      ]);
   },
   tenth: (j: Journey) =>
     j.rows([

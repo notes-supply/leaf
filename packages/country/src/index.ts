@@ -34,6 +34,7 @@ export {
   REGROWN_MOST,
   ruleNeeds,
   settled,
+  settles,
   SETTLED_ROOM,
   settledRefusal,
   siteLand,

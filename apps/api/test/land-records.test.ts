@@ -13,7 +13,8 @@ import { Effect } from "effect";
 import { GAMES } from "../src/play/games.ts";
 import { restandAll } from "../src/play/restand.ts";
 import { Play } from "../src/play/service.ts";
-import { fakeBackend, type Fakes, type LogLine, sessionOf, testLeaf } from "./support.ts";
+import { homePlots, landsOf, preWorld, settled } from "../src/world/land.ts";
+import { fakeBackend, type Fakes, type LogLine, sessionOf, type TestClock, testLeaf } from "./support.ts";
 
 const alice = playerId("10000000-0000-0000-0000-000000000001");
 const bob = playerId("10000000-0000-0000-0000-000000000002");
@@ -81,8 +82,7 @@ function evictingStore() {
   return { state, play };
 }
 
-function leafWith(withRecord: boolean, salt = withRecord ? 1 : 2, fakes: Fakes = {}) {
-  const clock = { now: T0 };
+function leafWith(withRecord: boolean, salt = withRecord ? 1 : 2, fakes: Fakes = {}, clock: TestClock = { now: T0 }) {
   const { fetcher } = fakeBackend({ "alice-token": () => Response.json(sessionOf(alice, "Alice", "CAPTAIN")) });
   const logged: LogLine[] = [];
   const leaf = testLeaf(clock, fetcher, { worldOpen: true }, { ...fakes, logged });
@@ -126,6 +126,58 @@ function leafWith(withRecord: boolean, salt = withRecord ? 1 : 2, fakes: Fakes =
 }
 
 describe("a Works yard on a land of its own", () => {
+  it("finds old plots and a purchase from the saved home exactly as opening the yard does", () => {
+    const { text, body, id } = onItsLand(13);
+    const bodies = new Map([[id, body]]);
+    const yard = F.decode(text, landsOf(text, bodies));
+    if (!yard) throw new Error("the placed yard did not read");
+    const check = () =>
+      expect(homePlots(F.encode(yard))?.read(bodies)).toEqual({ old: preWorld(yard), settled: settled(yard) });
+    expect(settled(yard)).toBe(false);
+    check();
+    const paid = yard.land.plots.find((p) => p.price > 0 && !yard.plots.includes(p.plot));
+    if (!paid) throw new Error("the site had no plot for sale");
+    yard.plots.push(paid.plot);
+    expect(settled(yard)).toBe(true);
+    check();
+  });
+
+  it("shows a visitor and the owner the same complete yard as separate reads while the map reads its saved revision", async () => {
+    // Let just two steps fit in each turn. The visitor joins the lane
+    // after the owner has fetched the records, before the read returns.
+    let ns = 0n;
+    const fetch = Promise.withResolvers<void>();
+    const clock = { now: T0 + 25_000, monotonic: () => (ns += 1_000_000n) };
+    const on = leafWith(
+      true,
+      12,
+      {
+        play: (store) => ({
+          ...store,
+          lands: (ids) => Effect.tap(store.lands(ids), () => Effect.sync(() => fetch.resolve())),
+        }),
+      },
+      clock,
+    );
+    await on.kept;
+    const opening = on.open();
+    await fetch.promise;
+    const [opened, visited, still] = await Promise.all([opening, on.visit(), on.still()]);
+    expect([opened.status, visited.status, still.status]).toEqual(["open", "open", 200]);
+    const one = leafWith(true, 12, {}, { now: clock.now });
+    await one.kept;
+    const before = await (await one.still()).json();
+    const expected = await one.open();
+    if (expected.status !== "open") throw new Error("the control did not open");
+    // A queued visitor defers the write until the last job in the lane.
+    // The view is ready for its owner while the revision is still the old one.
+    expect(opened).toEqual({ ...expected, rev: 1 });
+    expect(visited).toEqual(await one.visit());
+    expect(await on.stored()).toEqual(await one.stored());
+    const after = await (await one.still()).json();
+    expect([before, after]).toContainEqual(await still.json());
+  });
+
   it("is read with its land record from `works_lands`: opened, sent to, visited, and its still served", async () => {
     const on = leafWith(true);
     await on.kept;

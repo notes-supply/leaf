@@ -9,8 +9,9 @@
 import { boxPrice } from "./boxes.ts";
 import { isDir, plotClearing, setDown } from "./build.ts";
 import { fromBase64, toBase64 } from "./bytes.ts";
-import { keptOnto, type KeptPiece, packCells, unpackCells } from "./cells.ts";
+import { keptOnto, type KeptPiece, packCellSteps, unpackCells } from "./cells.ts";
 import { clearingState, clearRefusal, isStart } from "./clearing.ts";
+import { type Steps } from "./steps.ts";
 export { keepsQueue } from "./clearing.ts";
 import { chargeOf, keptCharge } from "./clocks.ts";
 import { deckAt } from "./content/projects.ts";
@@ -105,18 +106,20 @@ const paidFor = (y: Yard, o: KeptPiece): number =>
  * could not stand at all, today's price at the grade it was kept at (but for one of the pieces to
  * hand, which goes back to hand).
  */
-export function stand(
+export function* stand(
   y: Yard,
   pieces: readonly KeptPiece[],
   studied: Goal | undefined,
   ungraded: boolean,
   preTransport: boolean,
-): number {
+): Steps<number> {
   const kept: KeptPiece[] = [];
   const far: KeptPiece[] = [];
   let owed = 0;
   const tiles = y.land.w * y.land.h;
+  let n = 0;
   for (const o of pieces) {
+    if (++n % 512 === 0) yield;
     const i = whole(o.tile, tiles - 1);
     // The far end of a piece that runs under tiles (a tunnel's far mouth) stands with its way in.
     if (i !== null && isFarMouth(o)) far.push(o);
@@ -133,7 +136,11 @@ export function stand(
     const i = whole(o.tile, tiles - 1);
     if (i !== null && standsWithItsWayIn(y, i, o)) kept.push(o);
   }
-  for (const o of kept) keptOnto(y, o.tile, o, studied);
+  yield;
+  for (const o of kept) {
+    keptOnto(y, o.tile, o, studied);
+    if (++n % 512 === 0) yield;
+  }
   return owed;
 }
 
@@ -251,19 +258,22 @@ export function roomFor(land: Land, pieces: readonly KeptPiece[]): Yard {
 // ---------- outposts ----------
 
 /** A home's outposts as kept, each its place by its site, in the order taken: nothing for a home with none. `clocked`: as version 27 keeps them. */
-export function keptOutposts(y: Yard, clocked: boolean): { outposts?: Rec[] } {
+export function* keptOutposts(y: Yard, clocked: boolean): Steps<{ outposts?: Rec[] }> {
   if (y.outposts.length === 0) return {};
-  return {
-    outposts: y.outposts.map((o) => ({
+  const outposts: Rec[] = [];
+  for (const o of y.outposts) {
+    yield;
+    outposts.push({
       site: o.site,
       land: o.land.id ?? keptLandOf(o.land),
       charge: keptCharge(o.charge, clocked),
       plots: o.plots.map((p) => plotName(o.land, p)),
       ...(o.felled.includes(1) ? { felled: felledTiles(o) } : {}),
       ...keptClearing(o),
-      cells: toBase64(packCells(o)),
-    })),
-  };
+      cells: toBase64(yield* packCellSteps(o)),
+    });
+  }
+  return { outposts };
 }
 
 /**
@@ -273,16 +283,17 @@ export function keptOutposts(y: Yard, clocked: boolean): { outposts?: Rec[] } {
  * none. Says false for any that cannot be read (a land not given, pieces that are not pieces, two of
  * one site, or anything this Leaf does not know): the state is then not read at all.
  */
-export function outpostsOnto(
+export function* outpostsOnto(
   home: Yard,
   kept: unknown,
   lands: Lands,
   studied: Goal | undefined,
   clocked: boolean,
-): boolean {
+): Steps<boolean> {
   if (kept === undefined) return true;
   if (!Array.isArray(kept)) return false;
   for (const o of kept) {
+    yield;
     const read = isRec(o) ? outpostRead(home, o, lands) : null;
     if (read === null) return false;
     const { site, land, on, pieces } = read;
@@ -294,7 +305,8 @@ export function outpostsOnto(
       if (p !== null && !outpost.plots.includes(p)) outpost.plots.push(p);
     }
     landOnto(outpost, o, on);
-    earn(home, stand(outpost, piecesOn(on, land, pieces), studied, false, false));
+    yield;
+    earn(home, yield* stand(outpost, piecesOn(on, land, pieces), studied, false, false));
   }
   return true;
 }

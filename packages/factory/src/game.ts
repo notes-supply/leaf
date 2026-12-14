@@ -8,7 +8,7 @@ import { type Ctx, type Done, type Game, LOGGED, type Logged } from "@sequoia-le
 
 import { check } from "./check.ts";
 import { awayOf, here, stillAt, TICK_MS } from "./clock.ts";
-import { decode, encode, landsNamed } from "./codec.ts";
+import { decode, encode, encodeSteps, landsNamed } from "./codec.ts";
 import { type Act, type ActOf, COMMANDS, LOCKED, readAct, type Spec } from "./commands.ts";
 import { keptDesign, landMeasure, measureResult, toMeasure } from "./designs.ts";
 import { type Did, payback, type Turned } from "./did.ts";
@@ -23,6 +23,7 @@ import { shortOf, writeCommand } from "./page.ts";
 import { capstonesMade, postcard } from "./postcard.ts";
 import { unnamed } from "./printname.ts";
 import { endedRoutes } from "./routes.ts";
+import { type Steps, together } from "./steps.ts";
 import { GOALS, isNode, locked, MILLI } from "./tables.ts";
 import { step } from "./tick.ts";
 import { townsFrom } from "./towns.ts";
@@ -208,10 +209,12 @@ const SITE_MOST = 0xffffffff;
  * The yard as a page is given it at `now`: a visitor's (`names` false) with each blueprint called by its place. Both
  * with what Leaf told it of the towns, so that a visitor's copy sends a dock to a town as its owner's does.
  */
-const view = (y: Yard, now: number, names = true): View => ({
-  yard: encode(y, { seed: false, away: awayOf(y), names, towns: true }),
-  clock: clockOf(y, now),
-});
+export function* viewSteps(y: Yard, now: number, names: boolean): Steps<View> {
+  const yard = yield* encodeSteps(y, { seed: false, away: awayOf(y), names, towns: true });
+  return { yard, clock: clockOf(y, now) };
+}
+
+const view = (y: Yard, now: number, names = true): View => together(viewSteps(y, now, names));
 
 /** Leaf checks the price against the balance left by earlier commands in this batch.
  * Every price pays in the till and any retired research first. Keep the ledger's refusal

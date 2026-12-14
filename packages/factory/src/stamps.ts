@@ -7,6 +7,7 @@ import { fromMacro } from "@sequoia-leaf/core";
 import { rulesVersions } from "@sequoia-leaf/core/build/rules.ts" with { type: "macro" };
 
 import type { Land } from "./land.ts";
+import { type Steps, together } from "./steps.ts";
 import type { Yard } from "./yard.ts";
 
 /** The version of the Works' rules this was built with: the one the page and Leaf compare, and a design is measured under (`designs.ts`). */
@@ -24,6 +25,10 @@ const STAMPS = new WeakMap<Land, string>();
  * ground, water, redwoods and plots, and the depot). A yard read under another has no history.
  */
 export function stampOf(land: Land): string {
+  return together(stampSteps(land));
+}
+
+function* stampSteps(land: Land): Steps<string> {
   const known = STAMPS.get(land);
   if (known !== undefined) return known;
   let h = 0x811c9dc5 | 0;
@@ -31,8 +36,10 @@ export function stampOf(land: Land): string {
     h = Math.imul(h ^ v, 0x01000193);
   };
   for (const v of [land.w, land.h, ...land.depot]) mix(v);
-  for (const a of [land.deposit, land.water, land.ford, land.tree, land.plot])
+  for (const a of [land.deposit, land.water, land.ford, land.tree, land.plot]) {
     for (let i = 0; i < a.length; i++) mix(a[i] ?? 0);
+    yield;
+  }
   for (const p of land.plots) for (const v of [p.plot, p.price, p.x, p.y, p.w, p.h]) mix(v);
   const stamp = `${HISTORY_RULES}.${(h >>> 0).toString(36)}`;
   STAMPS.set(land, stamp);
@@ -44,5 +51,8 @@ export function stampOf(land: Land): string {
  * its site and its land's, so that a history outlives none of the lands its entries were made on.
  * A state of one yard is stamped as its land is.
  */
-export const stampsOf = (y: Yard): string =>
-  [stampOf(y.land), ...y.outposts.map((o) => `${o.site}:${stampOf(o.land)}`)].join(",");
+export function* stampsOf(y: Yard): Steps<string> {
+  const stamps = [yield* stampSteps(y.land)];
+  for (const o of y.outposts) stamps.push(`${o.site}:${yield* stampSteps(o.land)}`);
+  return stamps.join(",");
+}

@@ -85,6 +85,7 @@ import { PAID_IN } from "./reasons.ts";
 import { legPiece } from "./route.ts";
 import { OWN, pieceOf, piecesTiles, tilesAt } from "./sizes.ts";
 import { stampsOf } from "./stamps.ts";
+import type { Steps } from "./steps.ts";
 import { BOX, FIXED, gradeOf, isKind, keptKind, type Kind, LEAPFROG, NONE, SHUTS, SPAN_MOST, SPANS } from "./tables.ts";
 import { ground } from "./tiles.ts";
 import {
@@ -677,16 +678,19 @@ export const keptEntry = (e: Entry): string => (e.site === null ? "" : `${e.site
  * each entry, read on its own yard's land; or none at all for any that is not one, or names a yard
  * the player has not, or for a history kept under other rules or other lands, or none kept.
  */
-export function historyOf(kept: unknown, stamp: unknown, home: Yard): Entry[] {
-  if (!Array.isArray(kept) || stamp !== stampsOf(home)) return [];
-  const read = kept.flatMap((b) => {
+export function* historyOf(kept: unknown, stamp: unknown, home: Yard): Steps<Entry[]> {
+  if (!Array.isArray(kept) || stamp !== (yield* stampsOf(home))) return [];
+  const read: Entry[] = [];
+  for (const b of kept) {
     const e = keptBytes(b);
     const on = e && yardAt(home, e.site);
     const named: Named[] = [];
     const seen = (p: Named | Newer): void => void (p !== NEWER && named.push(p));
-    return e && on && readEntry(e.bytes, on.kind.length, seen) ? [entry(e.bytes, named, e.site)] : [];
-  });
-  return read.length === kept.length ? capped(read) : [];
+    if (!e || !on || !readEntry(e.bytes, on.kind.length, seen)) return [];
+    read.push(entry(e.bytes, named, e.site));
+    if (read.length % 8 === 0) yield;
+  }
+  return capped(read);
 }
 
 // ---------- undoing ----------
