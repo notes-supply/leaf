@@ -170,10 +170,13 @@ async function crateLid(j: Journey): Promise<void> {
   const open = button("Open it", ".k-info.pinned button");
   const shut = button("Shut it", ".k-info.pinned button");
   await j.until("one gear in the shut crate", `${gear} && ${centre(open)}`);
+  const tileClear = `!document.elementFromPoint(${crate.x},${crate.y})?.closest(".k-info.pinned")`;
+  if (!(await j.read(tileClear))) j.fail("The crate card covered the tap that opened it");
   const lid = await j.point(centre(open));
   await j.picture("crate-shut");
   await j.tap("Open it", lid);
   await j.until("the last gear left", `${shut} && !${gear}`);
+  if (!(await j.read(tileClear))) j.fail("The empty crate card covered the first tap");
   const again = await j.point(centre(shut));
   await j.picture("crate-open");
   if (!(await j.read(`${button("Empty it", ".k-info.pinned button")}?.disabled`)))
