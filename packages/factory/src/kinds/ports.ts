@@ -23,6 +23,16 @@ export function machinePorts(w: number, h: number, out: Ports["out"]): Ports {
 /** A tile of its front, from its left as it faces: 0 the leftmost. */
 export const front = (w: number, fromLeft: number): readonly [number, number] => [w - 1, fromLeft];
 
-/** What a piece's ways out are called, by how many it has, from its left as it faces: "left", "middle", "right". */
-export const wayNames = (n: number): readonly string[] =>
-  n === 3 ? ["left", "middle", "right"] : n === 2 ? ["left", "right"] : ["front"];
+/** Tile directions run clockwise from east. Name the side the player sees on the page. */
+const compass = ["east", "south", "west", "north"] as const;
+export const direction = (d: number): string => compass[d & 3] ?? compass[0];
+export const sideName = (d: number): string => direction(d).replace(/^./, (c) => c.toUpperCase());
+
+/** Several outlets can face the same way. Tell the player where along that edge to look. */
+export function outletName(d: number, width: number, slot: number): string {
+  const edge = `${direction(d)} side`;
+  if (width === 1) return edge;
+  if (slot === 0) return `${direction(d - 1)} end of the ${edge}`;
+  if (slot === width - 1) return `${direction(d + 1)} end of the ${edge}`;
+  return `middle of the ${edge}`;
+}

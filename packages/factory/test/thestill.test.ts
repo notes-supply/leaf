@@ -293,7 +293,7 @@ describe("the still", () => {
     expect(F.status(y, i)).toMatchObject({
       state: "blocked",
       trouble: true,
-      line: "Stopped: its creosote cannot leave by its middle way out. It makes nothing else until it does.",
+      line: "Stopped: its creosote cannot leave at the middle of the east side. It makes nothing else until it does.",
     });
     // Given a belt there, into a crate, it goes on.
     must(y, { do: "build", kind: "belt", x: 6, y: 4, dir: 0 });
@@ -314,8 +314,8 @@ describe("the still", () => {
     const shut = [F.status(y, i)?.line, F.status(y, i)?.trouble];
     must(y, { do: "crate", x: 6, y: 4, open: true });
     expect([shut, [F.status(y, i)?.line, F.status(y, i)?.trouble]]).toEqual([
-      ["Stopped: its creosote cannot leave by its middle way out. It makes nothing else until it does.", true],
-      ["Waiting: no room ahead for its creosote, by its middle way out.", false],
+      ["Stopped: its creosote cannot leave at the middle of the east side. It makes nothing else until it does.", true],
+      ["Waiting: no room for its creosote at the middle of the east side.", false],
     ]);
   });
 

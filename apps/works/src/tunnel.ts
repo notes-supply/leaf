@@ -12,6 +12,7 @@ import {
   BACK,
   BELT,
   type Dir,
+  direction,
   DX,
   DY,
   farDir,
@@ -68,7 +69,7 @@ function whyNot(from: Tile, x: number, y: number, grade: number): string | null 
   const w = S.world;
   const n = ahead(from, x, y, S.dir);
   const most = w.open.span;
-  if (n < 1) return "A tunnel comes up straight ahead of where it goes in";
+  if (n < 1) return `This tunnel comes up directly ${direction(S.dir)} of its entrance`;
   if (n < 2 || n > most + 1) return `A tunnel passes under ${most === 1 ? "1 tile" : `1 to ${num(most)} tiles`}`;
   if (kindAt(w, x, y) !== NONE) return "Something is here already";
   return refusal(w, TUNNEL, from.x, from.y, Infinity, S.dir, { grade, span: n - 1 });

@@ -38,7 +38,7 @@ export const still = kind({
     cost: 8000,
     draw: 60,
     gives: 0,
-    what: "Distils tar into pitch, creosote and spirit, each out of its own part of its front. It makes one at a time, and stops while that one cannot leave.",
+    what: "Distils tar into pitch, creosote and spirit, each through its own outlet. It makes one at a time, and stops while that one cannot leave.",
   },
   graded: true,
   holds: true,

@@ -51,7 +51,7 @@ function planAt(w: number, h: number): Checked[] {
     // In turn: the ways as they were, and a Shares button.
     says("shares.stage()", "in turn"),
     ...card,
-    says("shares.ways()", `Ahead: Open / Left: Open / Right: No belt ; Shares${sheet}`),
+    says("shares.ways()", `East: Open / North: Open / South: No belt ; Shares${sheet}`),
     shot("turns-card"),
     does("shares.open()"),
     ["wait", 250],
@@ -128,7 +128,7 @@ function planAt(w: number, h: number): Checked[] {
     shot("yard"),
     does(`shares.see(${touch ? -1 : 0})`),
     ...card,
-    says("shares.ways()", `Ahead: 1 of 6 / Left: 5 of 6 / Right: No belt ; Shares 1:5:0${sheet}`),
+    says("shares.ways()", `East: 1 of 6 / North: 5 of 6 / South: No belt ; Shares 1:5:0${sheet}`),
     shot("set-card"),
     // Back to turns in one press.
     ...open,
@@ -147,7 +147,7 @@ function planAt(w: number, h: number): Checked[] {
     ...card,
     says(
       "shares.ways()",
-      `Ahead: Open / Left: Open / Right: No belt ; no button, SharesFlags for the splitters${sheet}`,
+      `East: Open / North: Open / South: No belt ; no button, SharesFlags for the splitters${sheet}`,
     ),
     shot("locked-card"),
     // The cat's question, and Show me.
@@ -156,7 +156,7 @@ function planAt(w: number, h: number): Checked[] {
     ["wait", 400],
     says(
       "shares.cat()",
-      "FikaHow do I send a share of a line each way?Click a splitter and press Shares on its card. Each way that sends takes a whole number, 0 to 12.1 ahead and 5 left sends 1 of every 6 things ahead and 5 left.A way that cannot take its thing passes it on or holds the line: the switch under the shares sets which.Show meBackNever mind",
+      "FikaHow do I send a share of a line each way?Click a splitter and press Shares on its card. Each way that sends takes a whole number, 0 to 12.For example, set East to 1 and North to 5 to send 1 in 6 east and the rest north.A way that cannot take its thing passes it on or holds the line: the switch under the shares sets which.Show meBackNever mind",
     ),
     shot("cat"),
     says("shares.show()", "Splitter I, Shares there"),

@@ -177,7 +177,7 @@ function fullAndShut(k: Kit, y: Yard, i: number): boolean {
   return r >= 0 && h.open[r] === 0 && (h.count[r] ?? 0) + (h.out[r] === k.NONE ? 0 : 1) >= crateHolds(y, i);
 }
 
-/** The name of the way out of a piece of more than one tile that sends a thing it holds ready (`Out.name`): "left", "middle", "right". */
+/** The name of the way out of a piece of more than one tile that sends a thing it holds ready (`Out.name`). */
 export function wayFor(k: Kit, y: Yard, i: number, n: Item, also = false): string {
   return k.outsOf(y, i).find((o) => o.also === also && k.sendsThing(o, n))?.name ?? "";
 }
@@ -200,8 +200,8 @@ export function heldAs(k: Kit, y: Yard, i: number, out: Item): number {
 export function heldWords(k: Kit, y: Yard, i: number, state: string, out: Item, until: string, also = false): Words {
   const way = wayFor(k, y, i, out, also);
   return state === "blocked"
-    ? { line: `Stopped: its ${many(k, out)} cannot leave by its ${way} way out. ${until}`, stuck: out }
-    : { line: `Waiting: no room ahead for its ${many(k, out)}, by its ${way} way out.` };
+    ? { line: `Stopped: its ${many(k, out)} cannot leave at the ${way}. ${until}`, stuck: out }
+    : { line: `Waiting: no room for its ${many(k, out)} at the ${way}.` };
 }
 
 /** The sink a thing held ready would go into and that never takes it, as named: "the depot", "the cart stop"; or nothing. */

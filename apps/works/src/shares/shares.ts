@@ -24,9 +24,6 @@ import {
   type Yard,
 } from "@sequoia-leaf/factory";
 
-/** A splitter's ways out, as a card names them: ahead, left and right of the way it faces. */
-export const WAYS = ["Ahead", "Left", "Right"] as const;
-
 /** A share for each way: ahead, left, right. */
 export type Each = readonly [number, number, number];
 
@@ -48,6 +45,7 @@ export interface SharesHands {
 export interface SharesView {
   /** The splitter's own tile. */
   readonly tile: number;
+  readonly sides: readonly number[];
   readonly ways: readonly [Way, Way, Way];
   /** Whether it has shares; with none it sends its things in turn. */
   readonly set: boolean;
@@ -84,6 +82,7 @@ export function sharesView(y: Yard, i: number, hands: SharesHands | null): Share
   };
   return {
     tile: i,
+    sides,
     ways: [way(0), way(1), way(2)],
     set: packed > 0,
     spill: packed > 0 ? spills(packed) : true,

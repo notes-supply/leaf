@@ -2,7 +2,7 @@
  * A splitter's own part of its card: its three ways out round its picture, as they lie in the yard,
  * each a button that moves it on a step (`ways.ts`).
  */
-import { BACK, type Dir, LEFT, RIGHT, SPLITTER } from "@sequoia-leaf/factory";
+import { BACK, type Dir, direction, LEFT, RIGHT, sideName, SPLITTER } from "@sequoia-leaf/factory";
 import { type Block, thing } from "@sequoia-leaf/kit/card.ts";
 import { el, icon } from "@sequoia-leaf/kit/dom.ts";
 import { makeCanvas } from "@sequoia-leaf/kit/util.ts";
@@ -74,7 +74,7 @@ export function splitterWays(
     if (ways.first === k && flag && at) g.drawImage(flag.c, at[0] - flag.ax, at[1] - flag.ay);
     const { state, look } = wayLook(ways, k);
     // Seen, a button's place says which way it is; read out, its name has to.
-    const named = { "aria-label": `${["Ahead", "Left", "Right"][k]}: ${state}` };
+    const named = { "aria-label": `${sideName(side)}: ${state}` };
     const way = el(
       press ? "button" : "span",
       `k-btn ${look}`,
@@ -130,12 +130,11 @@ export function mouthInWays(
   const box = el("div", "ways");
   const d = mouthIn.dir;
   const tile = mouthTile(art, grade, mouthIn.arms, d, d, mouthIn.tint);
-  const names = ["Ahead", "Left", "Right", "Behind"] as const;
   ([d, LEFT[d], RIGHT[d], BACK[d]] as const).forEach((side, k) => {
     const isOpen = mouthIn.open[k] === true;
     const state = isOpen ? "In" : "Shut";
     const look = isOpen ? "wood" : "coral";
-    const named = { "aria-label": `${names[k]}: ${state}` };
+    const named = { "aria-label": `${sideName(side)}: ${state}` };
     const way = el(
       press ? "button" : "span",
       `k-btn ${look}`,
@@ -164,9 +163,8 @@ export function farOutWays(
   const box = el("div", "ways");
   const d = farOut.dir;
   const tile = mouthTile(art, grade, farOut.arms, farOut.out, BACK[d], farOut.tint);
-  const names = ["Ahead", "Left", "Right"] as const;
   ([d, LEFT[d], RIGHT[d]] as const).forEach((side, k) => {
-    const name = names[k] ?? "";
+    const name = sideName(side);
     if (side === farOut.out) {
       const named = { "aria-label": `${name}: Out` };
       const out = el(
@@ -203,7 +201,7 @@ export function farOutWays(
       "button",
       "k-btn sm slate",
       {
-        "aria-label": `Send ${name.toLowerCase()}`,
+        "aria-label": `Send ${direction(side)}`,
         type: "button",
         "data-focus": `out-${side}`,
         onclick: () => pressOut(side),

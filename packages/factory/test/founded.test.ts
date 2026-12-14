@@ -58,7 +58,7 @@ describe("the commission of tier 9, by the real rules", () => {
     expect([s?.state, s?.trouble, s?.line]).toEqual([
       "blocked",
       true,
-      "Stopped: its slag cannot leave by its right way out. It makes nothing more until it does.",
+      "Stopped: its slag cannot leave at the south end of the east side. It makes nothing more until it does.",
     ]);
   }, 120_000);
 });

@@ -132,7 +132,7 @@ const FLAGS = [
   {
     is: "ins",
     name: "Ways in",
-    says: "A splitter's ahead, left or right can be set to In on its card: it takes items in there as well as from behind, in turn, and sends them out of its other ways.",
+    says: "Set any outlet on a splitter’s card to In. The splitter takes items from each input in turn and sends them through the other outlets.",
   },
   {
     is: "felling",
@@ -142,7 +142,7 @@ const FLAGS = [
   {
     is: "mouths",
     name: "Wide mouths",
-    says: "A tunnel's entrance takes items from behind and both sides (and from its front once opened on its card). Its exit can be turned ahead, left or right and takes items from its other two sides in turn with the tunnel; any input side on either end can be shut or opened on its card.",
+    says: "A tunnel entrance takes items on three sides. Its card can open the fourth. At the exit, choose one of three sides for Out. The other two take items in turn with the tunnel. Open or shut any input on either card.",
   },
   {
     is: "autohand",

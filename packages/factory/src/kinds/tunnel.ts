@@ -20,6 +20,7 @@ import { gradeKept, tintKept, upTo } from "./kept.ts";
 import { kind, type Unchecked } from "./kind.ts";
 import type { Kit } from "./kit.ts";
 import { anything, carrierCondition, carrierWords, lay, readyAhead } from "./line.ts";
+import { direction } from "./ports.ts";
 import { passUnder } from "./under.ts";
 
 /**
@@ -149,7 +150,7 @@ function refusal(k: Kit, y: Yard, i: number, d: number, l: Lay): string | null {
   if (exitOf(k, y, x, z, d, l.span)) return null;
   return underDepot(k, y, x, z, d, l.span)
     ? "A tunnel cannot go under the depot"
-    : `A tunnel needs a free tile to come up on, 1 to ${y.open.span} tiles ahead`;
+    : `A tunnel needs a free tile to come up on, 1 to ${y.open.span} tiles ${direction(d)}`;
 }
 
 /**

@@ -124,6 +124,7 @@ export interface Standing {
  * turning it.
  */
 export interface Hold {
+  readonly dir: Dir;
   readonly finger: boolean;
   readonly from: boolean;
   readonly away: boolean;

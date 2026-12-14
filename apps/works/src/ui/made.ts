@@ -22,7 +22,6 @@ import {
   RECIPE,
   ROCKET_OF,
   UNPACKER,
-  wayNames,
 } from "@sequoia-leaf/factory";
 import type { Entry, Row } from "@sequoia-leaf/kit/card.ts";
 import { perMinute, tilesText, whole } from "@sequoia-leaf/kit/say.ts";
@@ -37,7 +36,7 @@ function mixer(m: Kind, k: Item): Entry {
   return {
     ref: machineRef(m),
     note: perMinute(mixPerMinute(m, 1) * mixShare(m, k)),
-    ...(way < 0 ? {} : { tag: `${wayNames(outs.length)[way] ?? ""} way out` }),
+    ...(way < 0 ? {} : { tag: `outlet ${way + 1}` }),
   };
 }
 

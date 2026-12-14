@@ -213,6 +213,7 @@ function machinePrint(k: Kind, grade = 1, span = 0, clock = 1): MachinePrint {
   const key = S.visiting || S.finger ? null : WORKS_KEYS.names("tool")[openTools().indexOf(k)];
   return {
     card: "machine",
+    facing: null,
     kind: k,
     grade,
     graded: isGraded(k) && (grade > 1 || highest(w.open, k) > 1),
@@ -323,6 +324,7 @@ function standingPrint(i: number, k: Kind): StandingPrint {
     // A Factory costs what its design's pieces cost, not its kind's nothing.
     machine: {
       ...machinePrint(k, Math.max(1, grade), w.span[i], clockShare(w, i)),
+      facing: dirAt(w, i),
       ...(k === BOX ? { price: boxPrice(w, boxDesignAt(w, i)) } : {}),
     },
     line: worth ? `Goods worth ${whole(worth.have)}\u00a0/\u00a0${whole(worth.of)}` : (st?.line ?? null),

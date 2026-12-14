@@ -1,4 +1,4 @@
-import { DX, DY, isItem, LEAPFROG, makes, PACE, WORK_OF } from "@sequoia-leaf/factory";
+import { direction, DX, DY, isItem, LEAPFROG, makes, PACE, WORK_OF } from "@sequoia-leaf/factory";
 import { GOLD, GREEN } from "@sequoia-leaf/kit/palette.ts";
 import { perMinute } from "@sequoia-leaf/kit/say.ts";
 import { must } from "@sequoia-leaf/kit/util.ts";
@@ -38,5 +38,5 @@ export const leapfrog: KindPage = {
   dot: GOLD[2],
   dock: 29,
   pace: (k, grade, clock = 1) => ({ label: "Hops", value: perMinute(makes(k, grade, null) * clock) }),
-  says: (h) => `Green picks up. Gold lands 2 tiles ahead.${h.finger ? "" : h.turns}`,
+  says: (h) => `Green picks up. Gold lands 2 tiles ${direction(h.dir)}.${h.finger ? "" : h.turns}`,
 };

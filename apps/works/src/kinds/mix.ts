@@ -3,7 +3,7 @@
  * of its mix in order as a row of pictures, and what it gives of each a minute. One whose ways out
  * each send one thing (the still's three) says it by way out, naming each.
  */
-import { isItem, type Item, type Kind, MIX_OF, mixPerMinute, mixShare, outsAs, wayNames } from "@sequoia-leaf/factory";
+import { isItem, type Item, type Kind, MIX_OF, mixPerMinute, mixShare, outsAs } from "@sequoia-leaf/factory";
 import type { Row, Stat } from "@sequoia-leaf/kit/card.ts";
 import { perMinute } from "@sequoia-leaf/kit/say.ts";
 
@@ -22,7 +22,7 @@ export const mixPace = (
   now: (p) => ({ label, value: perMinute(p.rate ?? 0) }),
 });
 
-/** A word with its first letter made a capital: "Left". */
+/** A word with its first letter made a capital: "North". */
 const capital = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);
 
 /**
@@ -30,7 +30,7 @@ const capital = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);
  * gives a minute, of `total` a minute in all (at the card's grade flat out, or on a standing one what
  * it gives now, no more than its ways out carry), by its way out where each sends one thing.
  */
-export function mixRows(k: Kind, next: number | null, total: number): Row[] {
+export function mixRows(k: Kind, next: number | null, total: number, facing: number | null = null): Row[] {
   const gives = MIX_OF[k]?.gives ?? [];
   const each = (n: Item): { ref: ReturnType<typeof itemRef>; note: string } => ({
     ref: itemRef(n),
@@ -41,8 +41,13 @@ export function mixRows(k: Kind, next: number | null, total: number): Row[] {
     look: "icons",
     things: gives.map((n, at) => ({ ref: itemRef(n), lit: at === next })),
   };
-  const ways = outsAs(k, 0).flatMap((o) => (isItem(o.only) ? [o.only] : []));
+  const ways = outsAs(k, facing ?? 0).flatMap((o) => (isItem(o.only) ? [{ name: o.name, item: o.only }] : []));
   if (ways.length === 0) return [strip, { label: "A minute", things: [...new Set(gives)].map(each) }];
-  const names = wayNames(ways.length);
-  return [strip, ...ways.map((n, w): Row => ({ label: `${capital(names[w] ?? "")} way out`, things: [each(n)] }))];
+  return [
+    strip,
+    ...ways.map((o, w): Row => ({
+      label: facing === null ? `Outlet ${w + 1}` : capital(o.name),
+      things: [each(o.item)],
+    })),
+  ];
 }

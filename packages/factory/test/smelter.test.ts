@@ -271,7 +271,7 @@ describe("the staged smelting yard", () => {
     const i = F.at(y, SMELTS[0], SMELTS[1]);
     until(y, y.tick + 6000);
     expect([y.depot[COPPER], y.depot[INGOT], y.depot[SLAG]]).toEqual([2, 1, 0]);
-    expect([said(y, i).state, said(y, i).line]).toEqual(["waiting", "Waiting: no room ahead for its copper."]);
+    expect([said(y, i).state, said(y, i).line]).toEqual(["waiting", "Waiting: no room to the east for its copper."]);
   });
 });
 

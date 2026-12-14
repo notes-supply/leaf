@@ -14,24 +14,14 @@
  * each new view. The section is one element for as long as it is up, so what is typed stays: the card
  * is not drawn again while it is `busy`.
  */
-import { SHARE_MOST } from "@sequoia-leaf/factory";
+import { SHARE_MOST, sideName } from "@sequoia-leaf/factory";
 import { el, replay } from "@sequoia-leaf/kit/dom.ts";
 import { perMinuteNode } from "@sequoia-leaf/kit/say.ts";
 import { scope } from "@sequoia-leaf/kit/scope.ts";
 
 import { typedField } from "../ui/typed.ts";
 import { SHARES_ID } from "./names.ts";
-import {
-  aMinute,
-  type Each,
-  eachOf,
-  NOT_A_SHARE,
-  refusal,
-  roundOf,
-  type SharesView,
-  WAYS,
-  withShare,
-} from "./shares.ts";
+import { aMinute, type Each, eachOf, NOT_A_SHARE, refusal, roundOf, type SharesView, withShare } from "./shares.ts";
 
 export interface SharesSection {
   readonly node: HTMLElement;
@@ -56,7 +46,7 @@ interface Row {
 const NONE = { shut: "Shut", in: "Takes things in", sends: "" } as const;
 
 /** What the rows list of a view: they are made again only when this differs. */
-const shapeOf = (v: SharesView): string => JSON.stringify([v.ways.map((w) => w.state), v.ask === null]);
+const shapeOf = (v: SharesView): string => JSON.stringify([v.sides, v.ways.map((w) => w.state), v.ask === null]);
 
 export function sharesSection(first: SharesView): SharesSection {
   const life = scope();
@@ -144,7 +134,7 @@ export function sharesSection(first: SharesView): SharesSection {
     s.rows = [];
     const cells: Node[] = [head];
     for (const [way, w] of s.view.ways.entries()) {
-      const name = WAYS[way] ?? "";
+      const name = sideName(s.view.sides[way] ?? 0);
       const what = el("span", "shr-what", { text: name });
       if (!w.sends) {
         cells.push(what, el("span", "shr-none", { text: NONE[w.state] }));

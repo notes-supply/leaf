@@ -19,7 +19,7 @@
  */
 import type { Opened } from "./kinds/kind.ts";
 import { KIND_DEFS } from "./kinds/list.ts";
-import { wayNames } from "./kinds/ports.ts";
+import { outletName } from "./kinds/ports.ts";
 import { BIG, FRONT_INPUTS, item, NONE, SIZE_H, SIZE_W } from "./tables.ts";
 import type { Yard } from "./yard.ts";
 
@@ -65,8 +65,7 @@ function asFacing(w: number, h: number, d: number, lx: number, ly: number): read
 /**
  * An output, as a piece facing a way has it: its tile from the piece's own tile, the way it leaves,
  * what leaves (0 the thing finished, 1 a by-product), the one thing it sends, or `NONE` for any
- * (`Ports.out.only`), and what it is called by its place along the piece's front, from its left as it
- * faces (`wayNames`): a still's "left", "middle" and "right", a grower's one "middle".
+ * (`Ports.out.only`), and what it is called by its position on the screen (`outletName`).
  */
 export interface Out {
   readonly dx: number;
@@ -123,7 +122,7 @@ function facing(k: number, d: number): Facing {
     // A thing by its name, which the type holds to the things there are; one written past the type is
     // refused as the tables are built (`item` throws), never read as a way out for anything.
     const only = o.only === undefined ? NONE : item(o.only);
-    const name = wayNames(h)[o.at[1]] ?? "";
+    const name = outletName(d, h, o.at[1]);
     return { dx: bx + cx, dy: by + cy, way: d, also: o.sends === "also", only, name };
   });
   return { dx, dy, takes, opened: [...opened].map(([when, bits]) => ({ when, takes: bits })), outs };

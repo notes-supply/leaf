@@ -24,6 +24,8 @@ import {
   cartEvery,
   CARTS_WAIT,
   cartsMostWords,
+  type Dir,
+  direction,
   ITEM_INFO,
   KIND_INFO,
   NONE,
@@ -165,9 +167,9 @@ function joinedBlocks(r: RouteView): Block[] {
 }
 
 /** Why a cart dock is stopped, for the top of its card; nothing while it hands on, or for a loading dock. */
-export function routeTrouble(x: number, y: number, load: boolean, hands: RouteHands): Block[] {
-  const stops = load ? null : (hands.dockAt(x, y, load).joined?.stops ?? null);
-  return stops === null ? [] : [{ body: stopWords(stops) }];
+export function routeTrouble(x: number, y: number, facing: Dir, hands: RouteHands): Block[] {
+  const stops = hands.dockAt(x, y, false).joined?.stops ?? null;
+  return stops === null ? [] : [{ body: stopWords(stops, facing) }];
 }
 
 /** A dock's route in rows: none while it is not joined. */
@@ -176,38 +178,34 @@ export function routeStats(x: number, y: number, load: boolean, hands: RouteHand
   return d.joined === null ? [] : joinedStats(d.joined, load);
 }
 
-/** Which way a cart dock hands its load, and how it does: said on its card, joined or not. */
-export const HANDS_AHEAD =
-  "It hands its load out of its front, the way its pointer points: onto a belt, or into the piece there. Rotate turns it.";
-
 /** How an outpost's house is fed by cart, said on a cart dock's card there and on the house's own. */
 export const FEEDING_THE_HOUSE =
   "The house takes only what this outpost's clearing asks for. Face a cart dock into the house, or belt it there. Anything else stops the dock and all behind it.";
 
 /** Why a cart dock is stopped, in words: "Stopped: the outpost house ahead does not take pipes." */
-export function stopWords(s: Stop): string {
+export function stopWords(s: Stop, facing: Dir): string {
   const name = (KIND_INFO[s.ahead]?.name ?? "").toLowerCase();
   if (s.ahead === NONE)
-    return "Stopped: nothing stands ahead of it to take what it holds. Rotate it toward a belt, or the piece its load is for.";
-  if (s.side) return `Stopped: the ${name} ahead takes nothing from this side.`;
-  return `Stopped: the ${name} ahead does not take ${ITEM_INFO[s.thing]?.many ?? "it"}.`;
+    return `Stopped: nothing to the ${direction(facing)} takes this load. Rotate the dock toward a belt or machine.`;
+  if (s.side) return `Stopped: the ${name} to the ${direction(facing)} takes nothing from this side.`;
+  return `Stopped: the ${name} to the ${direction(facing)} does not take ${ITEM_INFO[s.thing]?.many ?? "it"}.`;
 }
 
 /** What a cart dock's card says of how it hands on: its route, its way, and at an outpost how the house is fed (what stops it is `routeTrouble`). */
-function cartDockBlocks(d: DockView): Block[] {
+function cartDockBlocks(d: DockView, facing: Dir): Block[] {
   return [
     ...(d.joined === null
       ? [{ body: `${d.landing} of the ${d.outpost ? "house" : "depot"}.` }, ...notJoined(d.loading)]
       : joinedBlocks(d.joined)),
-    { body: HANDS_AHEAD },
+    { body: `It sends its load ${direction(facing)} onto a belt or into a machine. Rotate turns the dock.` },
     ...(d.outpost ? [{ body: FEEDING_THE_HOUSE }] : []),
   ];
 }
 
 /** A dock's blocks about its route: its numbers, or that it is not joined yet; a cart dock's, how it hands on. */
-export function routeBlocks(x: number, y: number, load: boolean, hands: RouteHands): Block[] {
+export function routeBlocks(x: number, y: number, load: boolean, hands: RouteHands, facing: Dir): Block[] {
   const d = hands.dockAt(x, y, load);
-  if (!load) return cartDockBlocks(d);
+  if (!load) return cartDockBlocks(d, facing);
   if (d.joined !== null) return joinedBlocks(d.joined);
   return [
     {

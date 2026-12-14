@@ -5,14 +5,16 @@
  */
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 
-import { type Dir, LAND } from "@sequoia-leaf/factory";
+import { at, type Dir, LAND, sideName, turn } from "@sequoia-leaf/factory";
 import { el } from "@sequoia-leaf/kit/dom.ts";
 import { drawInto } from "@sequoia-leaf/kit/into.ts";
 import { FakeCard, standInCanvases } from "@sequoia-leaf/kit/standin-gl.ts";
 import { aPage } from "@sequoia-leaf/kit/standin.ts";
 
+import { sharesYard, SPLITTER } from "../../test/shares-yard.ts";
 import { makeArt } from "../art/index.ts";
-import { farOutWays, mouthInWays } from "./splitter.ts";
+import { sharesView } from "../shares/shares.ts";
+import { farOutWays, mouthInWays, splitterWays } from "./splitter.ts";
 
 const away = { take: (): void => undefined };
 let art: ReturnType<typeof makeArt>;
@@ -27,6 +29,39 @@ afterAll(() => away.take());
 const textOf = (node: Element): string => [...node.childNodes].map((k) => k.textContent ?? "").join("");
 const click = (node: Element | undefined): void => void node?.dispatchEvent(new Event("click"));
 
+test("turning a splitter keeps the shares and every spoken outlet on the same side of the picture", () => {
+  const y = sharesYard();
+  const names = new Map([
+    ["2 / 3", "East"],
+    ["3 / 2", "South"],
+    ["2 / 1", "West"],
+    ["1 / 2", "North"],
+  ]);
+  for (const dir of [1, 2, 3, 0] as const) {
+    expect(turn(y, ...SPLITTER, dir)).toBe(true);
+    const shares = sharesView(y, at(y, ...SPLITTER), null);
+    const card = splitterWays(
+      art,
+      1,
+      {
+        arms: 0,
+        dir,
+        tint: 0,
+        shut: [],
+        ins: [],
+        led: [true, true, true],
+        first: -1,
+        shares: null,
+      },
+      () => {},
+    );
+    const controls = [...card.querySelectorAll("button")];
+    const sides = controls.map((b) => names.get(b.style.gridArea) ?? "missing side");
+    expect(shares?.sides.map(sideName)).toEqual(sides);
+    expect(controls.map((b) => b.getAttribute("aria-label"))).toEqual(sides.map((side) => `${side}: Open`));
+  }
+});
+
 describe("tunnel mouth card controls", () => {
   test("mouthInWays renders all four sides around the entrance and toggles In/Shut on click; visitor mode has no buttons", () => {
     const calls: [Dir, boolean][] = [];
@@ -35,10 +70,10 @@ describe("tunnel mouth card controls", () => {
     );
     const buttons = [...box.querySelectorAll("button")];
     expect(buttons.map((b) => [b.getAttribute("aria-label"), textOf(b)])).toEqual([
-      ["Ahead: Shut", "Shut"],
-      ["Left: In", "In"],
-      ["Right: In", "In"],
-      ["Behind: In", "In"],
+      ["East: Shut", "Shut"],
+      ["North: In", "In"],
+      ["South: In", "In"],
+      ["West: In", "In"],
     ]);
     click(buttons[0]);
     click(buttons[1]);
@@ -50,10 +85,10 @@ describe("tunnel mouth card controls", () => {
     const visit = mouthInWays(art, 1, { arms: 0, dir: 0, tint: 0, open: [false, true, true, true] }, null);
     expect(visit.querySelectorAll("button").length).toBe(0);
     expect([...visit.querySelectorAll("span")].map((s) => [s.getAttribute("aria-label"), textOf(s)])).toEqual([
-      ["Ahead: Shut", "Shut"],
-      ["Left: In", "In"],
-      ["Right: In", "In"],
-      ["Behind: In", "In"],
+      ["East: Shut", "Shut"],
+      ["North: In", "In"],
+      ["South: In", "In"],
+      ["West: In", "In"],
     ]);
   });
 
@@ -69,13 +104,13 @@ describe("tunnel mouth card controls", () => {
     );
     const buttons = [...box.querySelectorAll("button")];
     expect(buttons.map((b) => [b.getAttribute("aria-label"), textOf(b)])).toEqual([
-      ["Ahead: Out", "Out"],
-      ["Left: Shut", "Shut"],
-      ["Send left", "Out"],
-      ["Right: In", "In"],
-      ["Send right", "Out"],
+      ["East: Out", "Out"],
+      ["North: Shut", "Shut"],
+      ["Send north", "Out"],
+      ["South: In", "In"],
+      ["Send south", "Out"],
     ]);
-    // Clicking Left: Shut reopens left without redirecting Out; clicking Send left redirects Out to north (3).
+    // Clicking North: Shut reopens left without redirecting Out; clicking Send north redirects Out to north (3).
     click(buttons[1]);
     click(buttons[3]);
     click(buttons[2]);
@@ -88,9 +123,9 @@ describe("tunnel mouth card controls", () => {
     const visit = farOutWays(art, 1, { arms: 0, dir: 0, out: 0, tint: 0, shut: [false, true, false] }, null, null);
     expect(visit.querySelectorAll("button").length).toBe(0);
     expect([...visit.querySelectorAll("span")].map((s) => [s.getAttribute("aria-label"), textOf(s)])).toEqual([
-      ["Ahead: Out", "Out"],
-      ["Left: Shut", "Shut"],
-      ["Right: In", "In"],
+      ["East: Out", "Out"],
+      ["North: Shut", "Shut"],
+      ["South: In", "In"],
     ]);
   });
 
@@ -114,23 +149,23 @@ describe("tunnel mouth card controls", () => {
       );
     // Start with an east-facing far mouth turned left (north = 3).
     drawInto(host, draw(3, [false, false, false]));
-    const sendAhead = [...host.querySelectorAll("button")].find((b) => b.getAttribute("aria-label") === "Send ahead");
+    const sendAhead = [...host.querySelectorAll("button")].find((b) => b.getAttribute("aria-label") === "Send east");
     sendAhead?.focus();
     click(sendAhead);
     expect(outs).toEqual([0]);
-    // Refresh card with exit now pointing ahead (east = 0): focus must stay on Ahead: Out, not jump to Left: In.
+    // Refresh card with exit now pointing ahead (east = 0): focus must stay on East: Out, not jump to North: In.
     drawInto(host, draw(0, [false, false, false]));
     const afterRedirect = document.activeElement;
-    expect(afterRedirect?.getAttribute("aria-label")).toBe("Ahead: Out");
+    expect(afterRedirect?.getAttribute("aria-label")).toBe("East: Out");
     click(afterRedirect ?? undefined);
     expect(ins).toEqual([]);
     expect(outs).toEqual([0, 0]);
-    // Toggling Left: In -> Left: Shut keeps focus on Left: Shut across refresh.
-    const leftIn = [...host.querySelectorAll("button")].find((b) => b.getAttribute("aria-label") === "Left: In");
+    // Toggling North: In -> North: Shut keeps focus on North: Shut across refresh.
+    const leftIn = [...host.querySelectorAll("button")].find((b) => b.getAttribute("aria-label") === "North: In");
     leftIn?.focus();
     click(leftIn);
     expect(ins).toEqual([[3, false]]);
     drawInto(host, draw(0, [false, true, false]));
-    expect(document.activeElement?.getAttribute("aria-label")).toBe("Left: Shut");
+    expect(document.activeElement?.getAttribute("aria-label")).toBe("North: Shut");
   });
 });
