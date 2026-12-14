@@ -38,6 +38,7 @@ import {
   mixShare,
 } from "./planner.ts";
 import { litAt, litOf } from "./power.ts";
+import { fitFlight, hasProjectKey } from "./projects.ts";
 import { lit as litBig, outsOf, OWN, pieceOf, roomRound, sendsThing, takesAt } from "./sizes.ts";
 import {
   ACROSS,
@@ -75,6 +76,7 @@ import {
   locked,
   makesThing,
   MIX_OF,
+  nextHand,
   NONE,
   PACE,
   PACE_MOST,
@@ -134,9 +136,11 @@ import {
   counts,
   enough,
   held,
+  hold,
   holderOf,
   type Holders,
   insTo,
+  openFor,
   type Paced,
   place,
   put,
@@ -740,6 +744,14 @@ export const KIT: Kit = {
   FIRST_ROCKET,
   PAD_HOLDS,
   forNothing,
+  hasProjectKey,
+  flew(y, rocket) {
+    if (!y.projects || !fitFlight(y.projects, rocket)) return;
+    // Only settings, slots and commissions change. The yards can keep their power and plumbing.
+    y.open = openFor(y, (y.home ?? y).outposts.length);
+    y.rev++;
+    if (y.hand === -1) hold(y, nextHand(y.open));
+  },
   REACTOR_INFO,
   ROD,
   SPENT,

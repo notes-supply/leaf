@@ -23,6 +23,7 @@
  */
 import { type CoinChange, whole } from "@sequoia-leaf/core";
 
+import { deckAt } from "./content/projects.ts";
 import { priced } from "./did.ts";
 import type { Land } from "./land.ts";
 import { emptyPlace, SHARED, type YardPlace } from "./newyard.ts";
@@ -37,6 +38,10 @@ export const OUTPOST_FIRST = PRICES[0];
 export const OUTPOST_ONWARD = 1.5;
 /** The tenth outpost and every one after cost the same. */
 export const OUTPOST_FLAT = 10;
+
+/** Only gates on the ground raise the price of another gate. */
+export const groundOutposts = (home: Yard): number =>
+  !home.projects ? home.outposts.length : home.outposts.reduce((n, o) => (deckAt(o.site) ? n : n + 1), 0);
 
 /** Price with `held` outposts already. Each rise starts from the whole Coins quoted for the last one. */
 export function outpostPrice(held: number): number {
@@ -107,7 +112,7 @@ export interface OutpostRefusal {
  * moved since is refused, saying what it is now); null if it may.
  */
 export function outpostRefusal(home: Yard, coins: number, asked?: number): OutpostRefusal | null {
-  const n = home.outposts.length;
+  const n = groundOutposts(home);
   const tier = OUTPOST_TIERS[n];
   if (tier !== undefined && home.open.tier <= tier)
     return {
@@ -136,11 +141,11 @@ export function takeOutpost(
 ):
   | { readonly ok: true; readonly outpost: Yard; readonly coins: CoinChange[] }
   | ({ readonly ok: false } & OutpostRefusal) {
-  if (home.home !== null || yardAt(home, site) !== null)
+  if (home.home !== null || deckAt(site) || yardAt(home, site) !== null)
     return { ok: false, code: "too_many", why: "You have that outpost already" };
   const no = outpostRefusal(home, coins + Math.floor(home.till / MILLI), asked);
   if (no !== null) return { ok: false, ...no };
-  const paid = priced(home, outpostPrice(home.outposts.length), REASON.outpost);
+  const paid = priced(home, outpostPrice(groundOutposts(home)), REASON.outpost);
   home.history = [];
   return { ok: true, outpost: addOutpost(home, land, site), coins: paid };
 }
@@ -148,7 +153,7 @@ export function takeOutpost(
 /** Why an outpost may not be given up: none of that site, something standing on it but its house, or more routes between the player's yards than the outposts left allow; null if it may. */
 export function giveUpRefusal(home: Yard, site: number): string | null {
   const o = yardAt(home, site);
-  if (o === null || o === home) return "You have no outpost there";
+  if (o === null || o === home || deckAt(site)) return "You have no outpost there";
   if (o.kind.some((k) => k !== NONE && k !== HOUSE)) return "Take up everything on the outpost first";
   // Its docks taken up, its own routes have ended: those left between the player's yards are counted against the outposts left.
   const over = betweenYards(home) - ROUTES_EACH * (home.outposts.length - 1);

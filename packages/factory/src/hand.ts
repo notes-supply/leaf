@@ -70,6 +70,7 @@ export function handOf(y: Yard): string {
     y.history.map((e) => [e.id, e.site]),
     y.boardBack,
     [...y.launches.levels],
+    ...(y.projects ? [Object.keys(y.projects.stages)] : []),
     ...(y.sky.flights ? [y.sky] : []),
     y.routes.map(routeOf),
     // The towns' orders as Leaf told them, which change what a town's route does.
@@ -98,7 +99,15 @@ export function yardHandOf(home: Yard, site: number | null): string | null {
   const y = yardAt(home, site);
   // The routes with an end in it, as Leaf joins them and buys their carts: its docks give or take by them.
   const routes = home.routes.filter((r) => r.from === site || r.to === site).map(routeOf);
-  return y === null ? null : JSON.stringify([home.seen.tick, [...home.launches.levels], setOf(y), routes]);
+  return y === null
+    ? null
+    : JSON.stringify([
+        home.seen.tick,
+        [...home.launches.levels],
+        ...(home.projects ? [Object.keys(home.projects.stages)] : []),
+        setOf(y),
+        routes,
+      ]);
 }
 
 /** Whether a yard of two states of a player is the same in its owner's hand: the later's that yard is the earlier's run on, and nothing more. */

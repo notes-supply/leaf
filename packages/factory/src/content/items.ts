@@ -269,7 +269,7 @@ const OWN: Record<Exclude<ItemName, LoadName>, ItemInfo> = {
   // Oxygen is worth nothing, but the town takes it: not `unsold`, so the depot and cart stops take it
   // and "A lot of air" can be finished; the board never asks for it (`noAsk`).
   oxygen: { name: "Oxygen", many: "oxygen", step: 1, worth: 0, noAsk: true },
-  steel: { name: "Steel", many: "steel", step: 2, worth: 12 },
+  steel: { name: "Steel", many: "steel", step: 2, worth: 12, gather: 150 },
   annealed: { name: "Annealed copper", many: "annealed copper", step: 2, worth: 8 },
   girder: { name: "Girder", many: "girders", step: 3, worth: 36 },
   cable: { name: "Cable", many: "cable", step: 3, worth: 26 },

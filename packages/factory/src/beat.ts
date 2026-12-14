@@ -11,9 +11,11 @@
  * it does what it did before tier 8, tick for tick. The pass makes nothing.
  */
 import { CHARGED } from "./launch.ts";
-import { goal, ITEM_COUNT } from "./tables.ts";
+import { hasProjectKey } from "./projects.ts";
+import { goal, ITEM_COUNT, kind } from "./tables.ts";
 import type { Wire, Yard } from "./yard.ts";
 
+const PAD = kind("launchpad");
 /** The research a yard knows before its charged cells lose bars. */
 const CHARGING = goal(CHARGED.known);
 const { down: DOWN, plain: PLAIN, beat: BEAT } = CHARGED;
@@ -54,6 +56,10 @@ export function beat(y: Yard, wire: Wire): void {
   for (let i = 0; i < item.length; i++) item[i] = DOWN[item[i] ?? 0] ?? 0;
   const { under } = y.tunnels;
   for (let k = 0; k < under.length; k++) under[k] = DOWN[under[k] ?? 0] ?? 0;
-  for (let r = 0; r < y.holders.size; r++) rowBeats(y, r);
+  const relay = hasProjectKey(y, "relay");
+  for (let r = 0; r < y.holders.size; r++) {
+    if (relay && y.kind[y.holders.tile[r] ?? -1] === PAD) continue;
+    rowBeats(y, r);
+  }
   wire.waiting.fill(0);
 }

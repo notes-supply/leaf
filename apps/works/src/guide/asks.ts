@@ -24,6 +24,7 @@ import {
   COAL_BURN,
   drawAt,
   GOALS,
+  groundOutposts,
   hasClock,
   highest,
   HOUSE,
@@ -377,7 +378,7 @@ const outpost: Ask = {
   ask: "get an outpost?",
   has: () => outpostsOffered() || outpostWait() !== null,
   about: () => false,
-  opens: () => OUTPOST_TIERS[S.home.outposts.length] ?? 0,
+  opens: () => OUTPOST_TIERS[groundOutposts(S.home)] ?? 0,
   answer: () => {
     const wait = outpostWait();
     return {
@@ -394,7 +395,7 @@ const outpost: Ask = {
 const loads: Ask = {
   id: "loads",
   ask: "bring loads home from my outpost?",
-  has: () => S.home.outposts.length > 0,
+  has: () => groundOutposts(S.home) > 0,
   about: (o) => [LOADING, CARTDOCK, UNPACKER].some((k) => kindOpen(o) === k),
   opens: () => OUTPOST_TIERS[0] ?? 0,
   answer: () => {
@@ -415,11 +416,11 @@ const loads: Ask = {
 const coal: Ask = {
   id: "coal",
   ask: "keep my boilers going without belts of deadfall?",
-  has: () => locked(S.world.open, { build: BOILER }) === null && (outpostsOffered() || S.home.outposts.length > 0),
+  has: () => locked(S.world.open, { build: BOILER }) === null && (outpostsOffered() || groundOutposts(S.home) > 0),
   about: (o) => kindOpen(o) === BOILER,
   opens: () => OUTPOST_TIERS[0] ?? 0,
   answer: () => {
-    const held = S.home.outposts.length > 0;
+    const held = groundOutposts(S.home) > 0;
     return {
       lines: [
         "Burn coal. A boiler takes it from any side, as it takes deadfall.",
@@ -446,7 +447,7 @@ const pieceOr = (k: Kind, i: number): Show =>
 const feed: Ask = {
   id: "feed",
   ask: "clear a plot at my outpost?",
-  has: () => S.home.outposts.length > 0,
+  has: () => groundOutposts(S.home) > 0,
   about: (o) => kindOpen(o) === HOUSE || (S.world.site !== null && forSale(S.world).includes(plotAsked(S.world))),
   opens: () => OUTPOST_TIERS[0] ?? 0,
   answer: () => {
