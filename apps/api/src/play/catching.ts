@@ -143,8 +143,11 @@ const slicesOf = (m: Means, turn: Turn, c: Catch) =>
       }
       const where = { at: toward, text: stood.text, postcard: stood.postcard, due: stood.due };
       const began = m.nanos();
+      job.request?.sent(began);
       const sliced = yield* Effect.exit(turn.slice({ ...asking, ...where, ...(lands && { lands }) }));
-      const ran = m.nanos() - began;
+      const ended = m.nanos();
+      job.request?.received(ended);
+      const ran = ended - began;
       job.simulated += ran;
       yield* sliceTimed(job, "simulation", ran);
       if (Exit.isFailure(sliced)) return yield* failedAway(job, sliced.cause);
