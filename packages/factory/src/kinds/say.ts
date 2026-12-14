@@ -256,7 +256,12 @@ export function nowhere(k: Kit, y: Yard, i: number, n: Item, also = false, close
     const name = k.KIND_INFO[y.kind[to] ?? k.NONE]?.name ?? "";
     const piece = `The ${name} to the ${side(target)}`;
     if (fullAndShut(k, y, to)) return `${piece} is full and shut.`;
-    if (!k.takes(y, to, from)) return `${piece} takes nothing from this side.`;
+    if (!k.takes(y, to, from)) {
+      const own = k.pieceOf(y, to);
+      const outlet = k.outsOf(y, own).find((_, p) => k.portTo(y, own, p) === from);
+      if (outlet) return `${piece} sends out at the ${outlet.name}. Feed it at another tile.`;
+      return `${piece} takes nothing from this side.`;
+    }
     return `${piece} does not take ${goods}.`;
   }
   const empty = outs.map(side);

@@ -321,6 +321,19 @@ function doors(n: number): { y: F.Yard; pad: number; starts: number[] } {
 }
 
 describe("the launch pad", () => {
+  test("the belt at the pad's outlet explains the jam while its neighbour delivers fuel", () => {
+    const y = bareYard(32, 30, [27, 25]);
+    const pad = padAt(y, [14, 14]);
+    const middle = put(y, "belt", [17, 14], 2);
+    const beside = put(y, "belt", [17, 13], 2);
+    y.item[middle] = y.item[beside] = FUEL;
+    F.stepTo(y, 30);
+    expect(holding(y, pad, [FUEL])).toEqual([1]);
+    expect(y.item[middle]).toBe(FUEL);
+    expect(F.status(y, middle)?.line).toContain("middle of the east side");
+    expect(y.item[beside]).toBe(F.NONE);
+  });
+
   test("takes no charged cell until it holds its hull sections and fuel, and no plain cell ever", () => {
     const y = bareYard(32, 30, [27, 25]);
     const pad = padAt(y, [14, 14]);

@@ -44,6 +44,7 @@ import {
   loadHolds,
   NODES,
   numeral,
+  outsAs,
   type Plot,
   POWER,
   RECIPES_N,
@@ -553,6 +554,14 @@ function heldRows(p: StandingPrint, k: Kind): Row[] {
   return [{ label, things: holding.map(([t, c]) => ({ ref: itemRef(t), count: `×${c}` })) }];
 }
 
+/** Opening a machine's front never turns an outlet into an input. */
+function inputs(p: StandingPrint): Stat[] {
+  if (p.frontInputs === null) return [];
+  const outs = outsAs(p.machine.kind, p.straight);
+  const except = outs.length === 1 && outs[0] ? `the ${outs[0].name}` : "the outlets";
+  return [{ label: "Inputs", value: `All but ${p.frontInputs ? except : direction(p.straight)}` }];
+}
+
 /** A standing piece's own power in place of its kind's: at a clock other than 100%, what it draws and what a burner gives at it. */
 const ownPower = (stats: Description["stats"], p: StandingPrint): (Stat | string)[] =>
   (stats ?? []).flatMap((st) => {
@@ -659,9 +668,7 @@ function standingCard(art: Art, p: StandingPrint, hands: Hands): Description {
     stats: [
       ...ownPace(ownPower(base.stats, p), p.flow, paceNow(own, p)),
       ...(own?.stats?.(p, hands) ?? []),
-      ...(p.frontInputs === null
-        ? []
-        : [{ label: "Inputs", value: p.frontInputs ? "Every side" : `All but ${direction(p.straight)}` }]),
+      ...inputs(p),
     ],
     tag: said,
     // What a kind says is wrong with it comes first, straight under the status; the numbers and rows are under it.

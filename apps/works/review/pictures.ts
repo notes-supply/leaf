@@ -18,7 +18,7 @@ type Size = readonly [number, number, number];
 type Page = "factory" | "clock" | "shares" | "tour" | "works";
 interface Scene {
   readonly page: Page;
-  readonly piece?: "boiler" | "sorter";
+  readonly piece?: "boiler" | "sorter" | "launchpad";
   readonly stage?:
     "first" | "bench" | "small" | "depot" | "mid" | "input" | "hall" | "orders" | "study" | "free" | "holding";
   readonly open: (phone: boolean, site: number) => string;
@@ -169,6 +169,8 @@ const scenes: Record<string, Scene> = {
   workshop: machine("workshop", false),
   gatherer: machine("gatherer", false),
   coal: pieceScene("boiler"),
+  pad: pieceScene("launchpad"),
+  "pad-belt": pieceScene("launchpad"),
   sorter: pieceScene("sorter"),
   "outpost-tier": {
     page: "tour",
@@ -355,7 +357,7 @@ async function prepare(base: string, fixture: Scene["stage"] = "mid"): Promise<{
   const gates = fixture === "free" || fixture === "holding";
   const yard =
     name === "clerk" || name === "next-study" || scene?.piece || scene === landing
-      ? F.create({ tier: name === "clerk" ? 8 : 5, seed: 3 })
+      ? F.create({ tier: scene?.piece === "launchpad" ? 9 : name === "clerk" ? 8 : 5, seed: 3 })
       : fixture === "depot"
         ? depotYard()
         : fixture === "bench"
@@ -373,6 +375,12 @@ async function prepare(base: string, fixture: Scene["stage"] = "mid"): Promise<{
     must(yard, { do: "build", kind: "mill", ...near(-1, -2), dir: 0 });
     yard.item[tileNear(-2, -2)] = F.item("gear");
     yard.holders.out[F.holderOf(yard, tileNear(-4, -2))] = F.item("gear");
+  }
+  if (scene?.piece === "launchpad") {
+    must(yard, { do: "build", kind: "launchpad", ...near(-4, -4), dir: 0 });
+    must(yard, { do: "build", kind: "belt", ...near(-1, -4), dir: 2 });
+    yard.item[tileNear(-1, -4)] = F.item("fuel");
+    F.stepTo(yard, 30);
   }
   if (name === "coal") {
     must(yard, { do: "build", kind: "boiler", ...near(-3, -2), dir: 0 });
@@ -659,7 +667,10 @@ function steps(view: Scene, at: number, focus = ""): Step[] {
       : []),
     ...(view.piece && i === 0
       ? [
-          ["tapAt", `(() => {const {x,y}=works.where('${view.piece}')[0];return works.page(x,y)})()`],
+          [
+            "tapAt",
+            `(() => {const {x,y}=works.where('${name === "pad-belt" ? "belt" : view.piece}')[0];return works.page(x,y)})()`,
+          ],
           until(button(view.piece === "sorter" ? "Rotate" : "Remove"), `${view.piece} card did not open`),
           ["hoverAt", "({x:1,y:1})"],
           ["wait", 450],

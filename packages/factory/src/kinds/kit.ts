@@ -157,6 +157,7 @@ export interface Kit {
   /** A box doing the player's design of a number (`boxes.ts`). */
   readonly boxRun: typeof Boxes.boxRun;
   readonly portTo: typeof Wire.portTo;
+  readonly pieceOf: typeof Wire.pieceOf;
   readonly outsOf: typeof Wire.outsOf;
   readonly sendsThing: typeof Wire.sendsThing;
   readonly takesAt: typeof Wire.takesAt;
