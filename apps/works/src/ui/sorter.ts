@@ -3,7 +3,7 @@
  * of what goes out of its side (only that item, or everything except it), and the buttons that set
  * the item, one for each item it may be set to and one for none.
  */
-import { type Item, ITEM_INFO } from "@sequoia-leaf/factory";
+import { type Dir, type Item, ITEM_INFO } from "@sequoia-leaf/factory";
 import type { Action, Block, Row } from "@sequoia-leaf/kit/card.ts";
 import { choices } from "@sequoia-leaf/kit/choices.ts";
 import { el, icon } from "@sequoia-leaf/kit/dom.ts";
@@ -13,34 +13,29 @@ import type { Art } from "../art/index.ts";
 import { itemRef } from "./refs.ts";
 
 /**
- * What a sorter's parts are drawn from: the item it is set to, the items it may be, whether it sends
- * to its right, whether it sends everything except its item there, and whether it is a visit.
+ * What a sorter's parts are drawn from: the item it is set to, the items it may be, both ways out,
+ * whether it sends everything except its item there, and whether it is a visit.
  */
 export interface SorterPrint {
   readonly set: Item | null;
   readonly sorts: readonly Item[];
-  readonly right: boolean;
+  readonly straight: Dir;
+  readonly branch: Dir;
   readonly but: boolean;
   readonly visiting: boolean;
 }
 
-const sideOf = (p: SorterPrint): string => (p.right ? "right" : "left");
+// Name the two exits as they are on the screen. A sorter facing west sends its right turn north.
+const direction = ["east", "south", "west", "north"] as const;
+const selected = (p: SorterPrint) => direction[p.but ? p.straight : p.branch];
+const others = (p: SorterPrint) => direction[p.but ? p.branch : p.straight];
+const empty = (p: SorterPrint) => `With nothing set it carries everything ${direction[p.straight]}.`;
 
-/** The row naming the item it is set to and where it goes: out of its side, or ahead; none while it is set to nothing. */
 export const sorterRows = (p: SorterPrint): Row[] =>
-  p.set === null ? [] : [{ label: p.but ? "Sends ahead" : `Sends ${sideOf(p)}`, things: [{ ref: itemRef(p.set) }] }];
+  p.set === null ? [] : [{ label: `Sends ${selected(p)}`, things: [{ ref: itemRef(p.set) }] }];
 
-/** What it says of itself under its name: where everything but its item goes. */
 export const sorterSaid = (p: SorterPrint): string =>
-  p.set === null
-    ? "With nothing set it is a belt."
-    : p.but
-      ? `Everything else goes ${sideOf(p)}.`
-      : "Everything else goes ahead.";
-
-/** What a button that sets an item says it does, as the sorter is set to send. */
-const itemAbout = (p: SorterPrint): string =>
-  p.but ? `It goes ahead. Everything else goes ${sideOf(p)}.` : `It goes ${sideOf(p)}. Everything else goes ahead.`;
+  p.set === null ? empty(p) : `Everything else goes ${others(p)}.`;
 
 /** The item it sends to its side, chosen as a machine's recipe is, or none: `sort` sets it. */
 export function sorterActions(art: Art, p: SorterPrint, sort: (item: Item | null) => void): Action[] {
@@ -55,7 +50,7 @@ export function sorterActions(art: Art, p: SorterPrint, sort: (item: Item | null
       icon: icon("more"),
       lit: p.set === null,
       hint: "Nothing",
-      about: "With nothing set it is a belt.",
+      about: empty(p),
       on: () => pick(null),
     },
     ...p.sorts.map((t) => ({
@@ -64,7 +59,7 @@ export function sorterActions(art: Art, p: SorterPrint, sort: (item: Item | null
       icon: art.item(t),
       lit: p.set === t,
       hint: ITEM_INFO[t]?.name ?? "",
-      about: itemAbout(p),
+      about: `It goes ${selected(p)}. Everything else goes ${others(p)}.`,
       on: () => pick(p.set === t ? null : t),
     })),
   ];
@@ -84,7 +79,7 @@ export function sorterBlocks(p: SorterPrint, setBut: (but: boolean) => boolean):
     ],
     {
       kind: "radio",
-      name: `What goes ${sideOf(p)}`,
+      name: `What goes ${direction[p.branch]}`,
       chosen,
       look: "sm",
       choose: (id) => {
@@ -97,5 +92,5 @@ export function sorterBlocks(p: SorterPrint, setBut: (but: boolean) => boolean):
       },
     },
   );
-  return [{ title: `What goes ${sideOf(p)}`, body: el("div", "sorter-mode", {}, row.el) }];
+  return [{ title: `What goes ${direction[p.branch]}`, body: el("div", "sorter-mode", {}, row.el) }];
 }
