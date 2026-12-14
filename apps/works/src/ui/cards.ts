@@ -25,6 +25,7 @@
 import {
   type Act,
   type Dir,
+  direction,
   drawnAt,
   FIXED,
   GIVES,
@@ -588,9 +589,9 @@ function standingCard(art: Art, p: StandingPrint, hands: Hands): Description {
   actions.push(...(own?.more?.(art, p, hands) ?? []));
   if (p.frontInputs !== null)
     actions.push({
-      label: p.frontInputs ? "Close front inputs" : "Take from every side",
+      label: p.frontInputs ? `Close ${direction(p.straight)} inputs` : "Take from every side",
       look: "wood sm",
-      about: "The outlets stay clear. The back and both sides always take things in.",
+      about: "The outlets stay clear. The other three sides always take things in.",
       on: () => {
         if (hands.act({ do: "frontInputs", x, y, on: !p.frontInputs })) yardSfx.belt();
       },
@@ -648,7 +649,9 @@ function standingCard(art: Art, p: StandingPrint, hands: Hands): Description {
     stats: [
       ...ownPace(ownPower(base.stats, p), p.flow, paceNow(own, p)),
       ...(own?.stats?.(p, hands) ?? []),
-      ...(p.frontInputs === null ? [] : [{ label: "Inputs", value: p.frontInputs ? "Every side" : "Back and sides" }]),
+      ...(p.frontInputs === null
+        ? []
+        : [{ label: "Inputs", value: p.frontInputs ? "Every side" : `All but ${direction(p.straight)}` }]),
     ],
     tag: said,
     // What a kind says is wrong with it comes first, straight under the status; the numbers and rows are under it.
