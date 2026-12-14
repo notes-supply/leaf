@@ -667,6 +667,7 @@ export function rewire(y: Yard): Wire {
   const taken = new Uint8Array(n);
   for (let i = 0; i < n; i++) if (kind[i] !== NONE) taken[i] = sidesTaken(y, i);
   let redirects = false;
+  let atOutlet: Map<number, number[]> | undefined;
   let arms = NO_ARMS;
   let taps: Uint8Array | null = null;
   let pickups: Uint8Array | null = null;
@@ -691,12 +692,17 @@ export function rewire(y: Yard): Wire {
     pickups[from] = (pickups[from] ?? 0) | (1 << (d + (pickup - 2) * 4));
     if (passing) continue;
     if (carries(kind[from] ?? NONE)) redirects = true;
+    atOutlet ??= new Map();
+    const source = pieceOf(y, from);
+    const list = atOutlet.get(source);
+    if (list) list.push(i);
+    else atOutlet.set(source, [i]);
     // Route that one outlet to the Arm. The crossing must neither join its
     // belt segment nor pull its goods into a fast merge. Other sides stay open.
     const to = toward(y.land, from, d);
     taken[to] = ((taken[to] ?? 0) & ~(1 << side)) | (16 << side);
   }
-  const transport = compileTransport(y, taken, DELIVERY, taps);
+  const transport = compileTransport(y, taken, DELIVERY, taps, atOutlet);
   const recipes = ALL_KINDS.map((k) => recipesFor(y.open, k));
   const wire: Wire = {
     ...transport,

@@ -440,6 +440,32 @@ test.each(["belt", "joiner", "sorter", "splitter", "tunnel"] as const)(
   },
 );
 
+test("an aimed outlet can refill a distant Arm on the tick it lands, in either direction", () => {
+  for (const dir of [1, 3]) {
+    const sign = dir === 1 ? 1 : -1;
+    for (const inlet of ["crate", "belt", "joiner"] as const) {
+      const y = designYard();
+      const from = 15 - 3 * sign;
+      const feed = from - (inlet === "crate" ? 0 : 2 * sign);
+      const to = 15 + 4 * sign;
+      put(y, "crate", 38, feed, dir);
+      if (inlet !== "crate") {
+        put(y, "belt", 38, from - sign, dir);
+        put(y, inlet, 38, from, dir);
+      }
+      must(y, { do: "build", kind: "leapfrog", ...spring, dir, pickup: 3, reach: 3 });
+      put(y, "crate", 38, to, dir);
+      F.setOpen(y, 38, to, false);
+      for (let n = 0; n < 40; n++) F.put(y.holders, row(y, 38, feed), plank);
+      const count = () => F.held(y.holders, row(y, 38, to), plank);
+      F.stepTo(y, 60);
+      const before = count();
+      F.stepTo(y, 660);
+      expect([dir, inlet, count() - before]).toEqual([dir, inlet, 25]);
+    }
+  }
+});
+
 test("a distant shut crate and a wrong item wait at their own outlet until allowed", () => {
   const y = designYard();
   put(y, "crate", 38, 13, 1);
