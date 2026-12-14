@@ -71,15 +71,17 @@ export const TIER_8_RESEARCH: readonly ResearchInfo[] = [
 /**
  * Tier 8's late research, put on the very end of `RESEARCH`, after every other table there, so that no
  * goal's number moves (a yard's check mixes research in by its number). The order clerk lets the page
- * hand filled side orders over by itself (`Unlocks.autohand`): a late and costly unlock on purpose, at
- * twice the Star folios of the dearest tier 8 research before it (the third-tier chargers', 100,000).
+ * hand filled side orders over by itself (`Unlocks.autohand`). It saves presses, so it costs no more than
+ * tier 8's cheapest research, 20,000 Star folios (14-12, the lead): members drowning in presses get it
+ * first. It cost 200,000 before; what a yard paid above that came back once (`CLERK_WAS`, the server's refund).
  */
+export const CLERK_WAS = { star: 200000 } as const;
 export const TIER_8_LATE_RESEARCH: readonly ResearchInfo[] = [
   {
     id: "clerk",
     tier: 8,
     name: "The order clerk",
-    cost: { star: 200000 },
+    cost: { star: 20000 },
     unlocks: { autohand: true },
   },
 ];

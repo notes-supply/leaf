@@ -49,8 +49,8 @@ const HOURS: readonly (readonly [string, number])[] = [
   ["launchpad", 56],
   ["charger2", 22],
   ["charger3", 56],
-  // Not SPEC-2's: the order clerk (automatic hand-over), at twice the dearest of tier 8's research before it.
-  ["clerk", 111],
+  // Not SPEC-2's: the order clerk (automatic hand-over), at tier 8's cheapest research since 14-12.
+  ["clerk", 11.1],
 ];
 
 /** A goal's grade III line-hours: each thing it wants, as the planner counts it (`lineHours`: a rocket as its parts). */

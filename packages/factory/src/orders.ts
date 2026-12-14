@@ -24,6 +24,7 @@ import { ASKS } from "./content/asks.ts";
 import { DEPOT_SCALE_TIER } from "./content/items.ts";
 import { NODES, QUEUE } from "./content/nodes.ts";
 import { LINE } from "./content/research.ts";
+import { CLERK_WAS } from "./content/tier8.ts";
 import { TIERS } from "./content/tiers.ts";
 import { LAND, type Land } from "./land.ts";
 import { yardsOf } from "./outposts.ts";
@@ -172,6 +173,19 @@ export function giveResearch(y: Yard, g: Goal, thing: number, n: number): number
   got[thing] = (got[thing] ?? 0) + took;
   if (took * each >= left) finish(y, g);
   return took;
+}
+
+/**
+ * What a yard that knew the order clerk when it got cheaper (14-12, the lead) is paid back once, in whole Coins: the Star
+ * folios it paid above the clerk's price now (`CLERK_WAS`), at what the depot pays for one at its tier. None for a yard
+ * that does not know it. The server pays it, once a player (`world/land-refund.ts`).
+ */
+export function clerkRefund(y: Yard): number {
+  const clerk = goalNamed("clerk");
+  if (clerk === null || y.open.done[clerk] !== 1) return 0;
+  const star = item("star");
+  const back = CLERK_WAS.star - (GOALS[clerk]?.want[star] ?? 0);
+  return Math.max(0, Math.floor((back * arrivalOf(star, y.open.tier)) / MILLI));
 }
 
 /**

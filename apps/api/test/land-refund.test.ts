@@ -16,7 +16,15 @@ import { Effect, Option, Schema } from "effect";
 import { WorldShown } from "../src/api/schemas.ts";
 import { PlayStore } from "../src/play/store.ts";
 import { mergeInto } from "../src/players/merge.ts";
-import { FELL_REFUND, fellRefundKey, flatRefundKey, LAND_REFUND, refundKey } from "../src/world/land-refund.ts";
+import {
+  CLERK_REFUND,
+  clerkRefundKey,
+  FELL_REFUND,
+  fellRefundKey,
+  flatRefundKey,
+  LAND_REFUND,
+  refundKey,
+} from "../src/world/land-refund.ts";
 import { landsOf } from "../src/world/land.ts";
 import { fakeBackend, sessionOf, testLeaf } from "./support.ts";
 
@@ -143,7 +151,33 @@ async function open() {
   };
   const fellPaid = (player: PlayerId) =>
     leaf.query((sql) => sql`SELECT amount, reason, game FROM coin_entries WHERE key = ${fellRefundKey(player)}`);
-  return { leaf, send, seen, told, yardOf, owning, buyingNext, bought, paid, firstPaid, felling, fellPaid };
+  /** The player's yard knowing the order clerk, and, where `owed`, noted as knowing it when it got cheaper (migration 87). */
+  const knowingClerk = async (player: PlayerId, owed = true) => {
+    const y = await yardOf(player);
+    y.done = [...y.done, F.goal("clerk")];
+    F.reopen(y);
+    await keep(player, y);
+    if (owed) await leaf.query((sql) => sql`INSERT INTO works_clerk_owed (player_id) VALUES (${player})`);
+    return F.clerkRefund(await yardOf(player));
+  };
+  const clerkPaid = (player: PlayerId) =>
+    leaf.query((sql) => sql`SELECT amount, reason, game FROM coin_entries WHERE key = ${clerkRefundKey(player)}`);
+  return {
+    leaf,
+    send,
+    seen,
+    told,
+    yardOf,
+    owning,
+    buyingNext,
+    bought,
+    paid,
+    firstPaid,
+    felling,
+    fellPaid,
+    knowingClerk,
+    clerkPaid,
+  };
 }
 
 /** What each redwood cost before 13-12: the first 1,000, each after half as much again, rounded down to a whole 100, for ever. */
@@ -343,5 +377,47 @@ describe("the felling refund", () => {
     expect(
       await leaf.query((sql) => sql`SELECT count(*) AS n FROM coin_entries WHERE key LIKE ${"works:fell-refund:%"}`),
     ).toEqual([{ n: 1 }]);
+  });
+});
+
+describe("the order clerk's refund", () => {
+  it("pays a yard that knew the clerk when it got cheaper what it paid above the price now, once, said till told", async () => {
+    const { seen, told, knowingClerk, clerkPaid } = await open();
+    const owed = await knowingClerk(alice);
+    expect(owed).toBeGreaterThan(0);
+    const asks = await Promise.all([seen(alice), seen(alice)]);
+    expect(asks.map((a) => a.refund)).toEqual([
+      { coins: owed, clerk: true },
+      { coins: owed, clerk: true },
+    ]);
+    expect(await clerkPaid(alice)).toEqual([{ amount: owed, reason: CLERK_REFUND, game: "works" }]);
+    expect(await told(alice)).toEqual({ told: true });
+    expect(await seen(alice)).not.toHaveProperty("refund");
+    expect(await clerkPaid(alice)).toHaveLength(1);
+  });
+
+  it("pays nothing to a yard that learnt the clerk at the new price, nor to one owed that does not know it", async () => {
+    const { leaf, seen, knowingClerk, clerkPaid } = await open();
+    await knowingClerk(alice, false);
+    await leaf.query((sql) => sql`INSERT INTO works_clerk_owed (player_id) VALUES (${bob})`);
+    expect(await seen(alice)).not.toHaveProperty("refund");
+    expect(await seen(bob)).not.toHaveProperty("refund");
+    expect([...(await clerkPaid(alice)), ...(await clerkPaid(bob))]).toEqual([]);
+    expect(await leaf.query((sql) => sql`SELECT player_id AS player, coins FROM works_clerk_refunds`)).toEqual([
+      { player: bob, coins: 0 },
+    ]);
+  });
+
+  it("is owed by the player merged into when the merged yard knew it, and paid once", async () => {
+    const { leaf, seen, knowingClerk } = await open();
+    const owed = await knowingClerk(alice);
+    await leaf.run(mergeInto(alice, bob, minecraftId("b0b0b0b0-0000-4000-8000-000000000751"), T0));
+    expect(await leaf.query((sql) => sql`SELECT player_id AS player FROM works_clerk_owed`)).toEqual([{ player: bob }]);
+    const refund = (await seen(bob)).refund;
+    expect(refund === undefined || refund.clerk === true).toBe(true);
+    expect(
+      await leaf.query((sql) => sql`SELECT count(*) AS n FROM coin_entries WHERE key LIKE ${"works:clerk-refund:%"}`),
+    ).toEqual([{ n: refund === undefined ? 0 : 1 }]);
+    expect(owed).toBeGreaterThan(0);
   });
 });

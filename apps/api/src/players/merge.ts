@@ -92,6 +92,9 @@ export const mergeInto = Effect.fnUntraced(function* (
   yield* moveStood(sql, from, into, games["works"] === "moved" || games["works"] === "newer");
   yield* moveFounder(sql, from, into);
   yield* moveRefund(sql, from, into);
+  // Owed the clerk's refund and not yet paid it (migration 87): the yard that knew the clerk is `into`'s now.
+  yield* sql`INSERT OR IGNORE INTO works_clerk_owed (player_id) SELECT ${into} FROM works_clerk_owed WHERE player_id = ${from}`;
+  yield* sql`DELETE FROM works_clerk_owed WHERE player_id = ${from}`;
   yield* sql`
     INSERT INTO merges (from_id, into_id, account, moved, merged_at)
     VALUES (${from}, ${into}, ${account}, ${JSON.stringify({ games })}, ${now})
@@ -188,13 +191,14 @@ const moveFounder = (sql: SqlClient.SqlClient, from: PlayerId, into: PlayerId) =
   });
 
 /**
- * A land or felling refund settled (`works_land_refunds`, `works_flat_land_refunds`, `works_fell_refunds`) follows the yard: `from`'s row becomes `into`'s,
+ * A land, felling or clerk refund settled (`works_land_refunds`, `works_flat_land_refunds`, `works_fell_refunds`,
+ * `works_clerk_refunds`) follows the yard: `from`'s row becomes `into`'s,
  * its Coins added to any `into` was paid, told if either was, so the one player is never worked out and paid again for
  * the same land.
  */
 const moveRefund = (sql: SqlClient.SqlClient, from: PlayerId, into: PlayerId) =>
   Effect.forEach(
-    ["works_land_refunds", "works_flat_land_refunds", "works_fell_refunds"] as const,
+    ["works_land_refunds", "works_flat_land_refunds", "works_fell_refunds", "works_clerk_refunds"] as const,
     (table) =>
       Effect.gen(function* () {
         yield* sql`

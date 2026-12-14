@@ -17,6 +17,12 @@
  * once, what it paid for felling above what the redwoods it has felled cost now (`fellingCost`); any sum above nothing.
  * What it paid is every felling on the ledger, its own and merged players'. It settles beside the second land refund,
  * at the same moments, keyed by the player (`works_fell_refunds`, migration 77), and is said on the same card.
+ *
+ * The order clerk's refund (14-12, the lead): the clerk costs no more than tier 8's cheapest research, so a yard that knew
+ * it when it got cheaper (`works_clerk_owed`, read from the saves by migration 87) is paid, once, the Star folios it paid
+ * above the price now at what the depot pays for them (`F.clerkRefund`). It settles at the same moments, keyed by the
+ * player (`works_clerk_refunds`), and is said on the same card. A yard studying the clerk when it got cheaper needs
+ * nothing here: read back, what it was given past the new price finishes it and the rest goes into its till.
  */
 import type { PlayerId } from "@sequoia-leaf/core";
 import * as F from "@sequoia-leaf/factory";
@@ -44,6 +50,12 @@ export const FELL_REFUND = "Felling got cheaper";
 /** The key of a player's felling refund: one a player, so it is paid once. */
 export const fellRefundKey = (player: PlayerId): string => `works:fell-refund:${player}`;
 
+/** What the Coins entry of the order clerk's refund says. */
+export const CLERK_REFUND = "The order clerk got cheaper";
+
+/** The key of a player's clerk refund: one a player, so it is paid once. */
+export const clerkRefundKey = (player: PlayerId): string => `works:clerk-refund:${player}`;
+
 /**
  * The ledger reasons of a plot bought: today's, and the one the page posted before Leaf owned the Works (#49, 11-22).
  * The queries below and the index of migration 70 name them as written, so the index serves them.
@@ -65,7 +77,7 @@ const untold = (r: Option.Option<typeof Settled.Type>): number =>
   Option.isSome(r) && !r.value.told ? r.value.coins : 0;
 const Paid = Schema.Struct({ paid: Schema.Int, n: Schema.Int });
 
-type Table = "works_land_refunds" | "works_flat_land_refunds" | "works_fell_refunds";
+type Table = "works_land_refunds" | "works_flat_land_refunds" | "works_fell_refunds" | "works_clerk_refunds";
 
 /**
  * What a player paid for land (`land`) or for felling on the ledger, their own and every player merged into them, as paid
@@ -118,6 +130,12 @@ export const landRefund = (player: PlayerId) =>
     const firstOf = rowOf("works_land_refunds");
     const flatOf = rowOf("works_flat_land_refunds");
     const fellOf = rowOf("works_fell_refunds");
+    const clerkOf = rowOf("works_clerk_refunds");
+    const owesClerk = SqlSchema.findOneOption({
+      Request: Schema.String,
+      Result: Schema.Struct({ player_id: Schema.String }),
+      execute: (id) => sql`SELECT player_id FROM works_clerk_owed WHERE player_id = ${id}`,
+    });
     const now = yield* Clock.currentTimeMillis;
     // The second land refund. Two asks at once both work it out: the first to settle it pays.
     if (Option.isNone(yield* flatOf(player).pipe(Effect.orDie))) {
@@ -169,20 +187,45 @@ export const landRefund = (player: PlayerId) =>
           .pipe(Effect.orDie);
       }
     }
+    // The clerk's refund, the same way, for a yard that knew the clerk when it got cheaper.
+    if (
+      Option.isNone(yield* clerkOf(player).pipe(Effect.orDie)) &&
+      Option.isSome(yield* owesClerk(player).pipe(Effect.orDie))
+    ) {
+      const yard = yield* yardOf(player);
+      if (yard !== null)
+        yield* sql
+          .withTransaction(
+            Effect.gen(function* () {
+              if (Option.isSome(yield* clerkOf(player))) return;
+              const amount = F.clerkRefund(yard);
+              if (amount > 0)
+                yield* coins.post(
+                  player,
+                  { amount, reason: CLERK_REFUND, game: GAMES.works.id, key: clerkRefundKey(player), free: true },
+                  now,
+                );
+              yield* sql`INSERT INTO works_clerk_refunds (player_id, coins, at) VALUES (${player}, ${amount}, ${now})`;
+            }),
+          )
+          .pipe(Effect.orDie);
+    }
     // What the page has yet to say: the Coins of each refund paid and not told, added up.
     return yield* Effect.gen(function* () {
-      const [first, flat, fell] = [
+      const [first, flat, fell, clerk] = [
         untold(yield* firstOf(player)),
         untold(yield* flatOf(player)),
         untold(yield* fellOf(player)),
+        untold(yield* clerkOf(player)),
       ];
-      return first + flat + fell === 0
+      return first + flat + fell + clerk === 0
         ? {}
         : {
             refund: {
-              coins: first + flat + fell,
+              coins: first + flat + fell + clerk,
               ...(flat > 0 ? { flat: true } : {}),
               ...(fell > 0 ? { felled: true } : {}),
+              ...(clerk > 0 ? { clerk: true } : {}),
             },
           };
     }).pipe(Effect.orDie);
@@ -208,5 +251,10 @@ export const landRefundTold = (player: PlayerId) =>
       WHERE player_id = ${player} AND told_at IS NULL AND coins > 0
       RETURNING player_id
     `.pipe(Effect.orDie);
-    return { told: first.length + flat.length + fell.length > 0 };
+    const clerk = yield* sql`
+      UPDATE works_clerk_refunds SET told_at = ${now}
+      WHERE player_id = ${player} AND told_at IS NULL AND coins > 0
+      RETURNING player_id
+    `.pipe(Effect.orDie);
+    return { told: first.length + flat.length + fell.length + clerk.length > 0 };
   });
