@@ -17,6 +17,7 @@ import {
   nextStage,
   PROJECTS,
   ready,
+  type Standing,
   STUDYING,
   studyRefusal,
   takeRefusal,
@@ -27,6 +28,10 @@ import { researchListed } from "../figure/reach.ts";
 import { layout } from "../layout.ts";
 import { S } from "../state.ts";
 import { type Begin, type Count, type Given, givenIn, type Need, nodeKind, type Stands } from "./goal.ts";
+
+/** The original gear order's words are part of the saved yard and its checksum. */
+export const orderLine = ({ from, line }: Standing): string =>
+  from === "Pipwick" ? line.replace(/\btick(s?)\b/g, "rattle$1") : line;
 
 /** Use this land's prices. The Study can already have opened more room than a project gives. */
 export function gives(g: Goal) {

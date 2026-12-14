@@ -4,6 +4,6 @@
   "title": "The Works: faster rendering and factory simulation",
   "lines": [
     "Large Works yards now render about twice as fast when zoomed out and simulate 20–35% faster.",
-    "Pylon wires, belt passes, lamp lookups, map alarms, and factory ticks all do far less work each frame."
+    "Pylon wires, belt passes, lamp lookups, map alarms and the factory simulation all take less work each frame."
   ]
 }

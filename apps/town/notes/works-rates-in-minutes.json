@@ -1,0 +1,9 @@
+{
+  "id": "works-rates-in-minutes",
+  "at": "2026-12-14T20:59Z",
+  "title": "How fast the Unpacker works",
+  "lines": [
+    "The Unpacker now shows how many items it can send out in a minute on a grade IX belt.",
+    "The Generator and Reactor show power in the same units as the rest of the yard."
+  ]
+}
