@@ -77,6 +77,23 @@ describe("a box beside a thing", () => {
   });
 });
 
+test("a full-width card leaves the top controls clear or covers them completely", () => {
+  const room = { w: 412, h: 915 };
+  const plot = { x: 180, y: 537, w: 32, h: 32 };
+  const purse = { x: 10, y: 10, w: 215, h: 48 };
+  const history = { x: 306, y: 10, w: 96, h: 96 };
+  for (const h of [300, 410, 430, 485, 510, 650]) {
+    const size = { w: room.w - EDGE * 2, h };
+    const p = roomiest(size, plot, room, [purse, history]);
+    const card = { ...p, w: size.w, h: Math.min(h, p.most) };
+    expect(overlaps(card, plot)).toBe(false);
+    for (const control of [purse, history]) {
+      expect(!overlaps(card, control) || (p.y <= control.y && p.y + card.h >= control.y + control.h)).toBe(true);
+    }
+    if (h === 300) expect(overlaps(card, history)).toBe(false);
+  }
+});
+
 describe("a piece with two ends", () => {
   test("a tunnel's card clears both mouths where an ordinary card would hide the exit", () => {
     const room = { w: 1440, h: 900 };

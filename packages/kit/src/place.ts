@@ -176,7 +176,14 @@ export function roomiest(
   const padded = off.length ? fitsBeside(size, thing, room, [...ends, ...off.map(around)]) : null;
   const found = padded ?? fitsBeside(size, thing, room, [...ends, ...off]);
   if (found) return found;
-  if (!other) return beside(size, thing, room);
+  if (!other) {
+    const p = beside(size, thing, room);
+    // When the card has to cover the top row, leave no strip of a button
+    // above it. Moving up keeps the piece and its second press clear.
+    if (p.side === "above" && size.w >= room.w - 2 * EDGE && off.some((b) => b.y < p.y && p.y < b.y + b.h))
+      return { ...p, y: EDGE };
+    return p;
+  }
   const both = off.length ? fitsBeside(size, thing, room, ends) : null;
   return both ?? fitsBeside(size, other, room, off) ?? beside(size, other, room);
 }
