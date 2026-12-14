@@ -197,6 +197,53 @@ describe("what a member waiting is told", () => {
 });
 
 describe("only a page that takes catching_up is told it", () => {
+  it("counts the sweep a GET joins before its own job exists, without giving it the sweep's worker time", async () => {
+    let now = 0n;
+    const finish = Promise.withResolvers<void>();
+    let waiting: (() => boolean) | undefined;
+    const logged: LogLine[] = [];
+    const clock = { now: T0 + 60_000, monotonic: () => now };
+    const { fetcher } = fakeBackend({ "alice-token": () => Response.json(sessionOf(alice, "Alice", "CAPTAIN")) });
+    const leaf = testLeaf(
+      clock,
+      fetcher,
+      {},
+      {
+        logged,
+        catchup: () => ({
+          ahead: () => 0,
+          turn: (_, weigh) =>
+            Effect.succeed({
+              pass: Effect.void,
+              slice: () =>
+                Effect.promise(async () => {
+                  waiting = () => weigh().waiting;
+                  await finish.promise;
+                  return { status: "rests" } as const;
+                }),
+            }),
+        }),
+      },
+    );
+    leaves.push(leaf);
+    await keep(leaf, alice);
+    const tending = sweep(leaf);
+    try {
+      await until(() => !!waiting, "sweep holding the worker");
+      const request = ask(leaf, true);
+      await until(() => waiting?.() === true, "open waiting for the sweep");
+      now += 1_950_000_000n;
+      finish.resolve();
+      expect((await request).status).toBe(200);
+      const slow = logged.find((line) => line.message === "http_slow")?.annotations;
+      expect(slow).toMatchObject({ ms: 1950, workerMs: 0, catchupMs: 0 });
+      expect(slow?.requestMs).toEqual({ priorTend: 1950 });
+    } finally {
+      finish.resolve();
+      await tending;
+    }
+  });
+
   it("counts time still waiting on a worker at a slow 202 without charging it as a writer pause", async () => {
     let now = 0n;
     const finish = Promise.withResolvers<void>();
@@ -233,6 +280,7 @@ describe("only a page that takes catching_up is told it", () => {
       expect((await ask(leaf, true)).status).toBe(202);
       const slow = logged.find((line) => line.message === "http_slow")?.annotations;
       expect(slow).toMatchObject({ ms: 1300, workerMs: 1300, catchupMs: 1300, writerMaxMs: 698, codecMs: 0 });
+      expect(slow?.requestMs).toEqual({ worker: 1300 });
     } finally {
       finish.resolve();
     }

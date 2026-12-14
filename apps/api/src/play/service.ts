@@ -57,7 +57,7 @@ import {
 import { PlayPace } from "./pace.ts";
 import { PlayStore, type StoredAt } from "./store.ts";
 import { KeptLive, left, rests } from "./tending.ts";
-import { RequestPlay } from "./timing.ts";
+import { during, RequestPlay } from "./timing.ts";
 import { inTurns } from "./turns.ts";
 import { type Lost, NOTHING_DONE, sum, type Taken, writer } from "./write.ts";
 
@@ -546,7 +546,6 @@ export class Play extends Context.Service<
       const line = <A>(kind: Kind, player: PlayerId, played: Played, work: Work<A>, shared?: Shared<A>) =>
         Effect.gen(function* () {
           const request = kind === "tend" || kind === "keep" ? null : yield* RequestPlay;
-          if (request) request.asked = true;
           const key = keyOf(player, played);
           const idle = lanes.get(key);
           const lane = idle ?? {
@@ -582,7 +581,10 @@ export class Play extends Context.Service<
             sqlite: 0n,
             gone: false,
             run: Effect.suspend(() => {
-              job.waited += nanos() - job.arrived;
+              const started = nanos();
+              job.waited += started - job.arrived;
+              request?.end("lane", started);
+              request?.begin("play", started);
               // A keep is never settled: keeping a state live never writes it (the sweep does, `TEND_AFTER`).
               const settled = Effect.flatMap(work(job), (then) =>
                 Effect.andThen(
@@ -601,6 +603,7 @@ export class Play extends Context.Service<
               Deferred.doneUnsafe(done, Exit.interrupt());
             },
           };
+          request?.begin("lane", job.arrived);
           lane.jobs.push(job);
           if (kind !== "tend" && kind !== "keep" && played.tends) asked(key, player, played, job.at);
           if (idle === undefined) {
@@ -831,7 +834,7 @@ export class Play extends Context.Service<
             }
             const same = JSON.stringify([keyOf(playing.playerId, played), sent.map((one) => one.id)]);
             const inLine = sent.length > 0 ? sending.get(same) : undefined;
-            if (inLine !== undefined) return yield* Deferred.await(inLine);
+            if (inLine !== undefined) return yield* during("sameBatch", Deferred.await(inLine));
             const failing = playOutcome(played.id, "failed", sent.length);
             const answered = yield* ask(
               "batch",

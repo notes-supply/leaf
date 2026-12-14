@@ -1,49 +1,111 @@
-import { Context } from "effect";
+import { Clock, Context, Effect } from "effect";
 
 export const RequestPlay = Context.Reference<PlayTimes | null>("leaf/RequestPlay", { defaultValue: () => null });
 
 const ms = (ns: bigint) => Math.round(Number(ns) / 1e6);
 
-// A request can queue on a lane another request started, run several jobs or answer
-// 202 while work carries on. Only the counters travel with its jobs, never the request.
+// An open can wait for an earlier catch-up before it even has a lane job.
+// Count the wait even if a 202 reaches the page first.
+type Before = "relay" | "priorTend" | "priorRead" | "sameBatch";
+export const during = <A, E, R>(part: Before, work: Effect.Effect<A, E, R>) =>
+  Effect.gen(function* () {
+    const request = yield* RequestPlay;
+    if (!request) return yield* work;
+    const clock = yield* Clock.Clock;
+    request.begin(part, clock.monotonicTimeNanosUnsafe());
+    return yield* Effect.ensuring(
+      work,
+      Effect.sync(() => request.end(part, clock.monotonicTimeNanosUnsafe())),
+    );
+  });
+
+// One request can run several jobs (both sides of a trade). Charge each
+// instant once. A more specific wait wins over a general one, and actual
+// work on the writer wins over any concurrent wait.
+const priority = [
+  "worker",
+  "sqlite",
+  "workerQueue",
+  "turn",
+  "play",
+  "lane",
+  "priorTend",
+  "priorRead",
+  "sameBatch",
+  "relay",
+] as const;
+type Phase = (typeof priority)[number];
+type Part = Phase | "entry" | "tick" | "codec" | "view" | "reply";
+
+// Only counters travel with jobs. No request, job or yard is kept here.
+// Entry covers admission and the handler up to the first Play operation.
+// Reply covers handovers between operations and preparing the HTTP response.
 export class PlayTimes {
-  asked = false;
-  private codec = 0n;
   private longestCodec = 0n;
-  private local = 0n;
   private longestSlice = 0n;
   private worker = 0n;
-  private running = 0n;
+  private readonly active: Partial<Record<Phase, number>> = {};
+  private readonly elapsed: Partial<Record<Part, bigint>> = {};
+  private between: "entry" | "reply" = "entry";
+  private last: bigint;
 
-  coded(elapsed: bigint) {
-    this.codec += elapsed;
-    if (elapsed > this.longestCodec) this.longestCodec = elapsed;
+  constructor(began: bigint) {
+    this.last = began;
   }
 
-  slice(elapsed: bigint) {
-    this.local += elapsed;
-    if (elapsed > this.longestSlice) this.longestSlice = elapsed;
+  private until(at: bigint) {
+    if (at === this.last) return;
+    let part: Part = this.between;
+    for (const candidate of priority) {
+      if (this.active[candidate]) {
+        part = candidate;
+        break;
+      }
+    }
+    this.elapsed[part] = (this.elapsed[part] ?? 0n) + at - this.last;
+    this.last = at;
   }
 
-  // Sum each RPC's end minus its start. At a 202, count the part of
-  // any outstanding RPC up to the reply, even if the job is still running.
-  sent(at: bigint) {
-    this.worker -= at;
-    this.running++;
+  begin(part: Phase, at: bigint) {
+    this.until(at);
+    this.active[part] = (this.active[part] ?? 0) + 1;
+    this.between = "reply";
+    if (part === "worker") this.worker -= at;
   }
 
-  received(at: bigint) {
-    this.worker += at;
-    this.running--;
+  end(part: Phase, at: bigint) {
+    this.until(at);
+    this.active[part] = (this.active[part] ?? 0) - 1;
+    if (part === "worker") this.worker += at;
+  }
+
+  spent(part: "codec" | "tick" | "view", start: bigint, elapsed: bigint) {
+    this.until(start);
+    this.elapsed[part] = (this.elapsed[part] ?? 0n) + elapsed;
+    this.last = start + elapsed;
+    if (part === "codec" && elapsed > this.longestCodec) this.longestCodec = elapsed;
+    if (part === "tick" && elapsed > this.longestSlice) this.longestSlice = elapsed;
   }
 
   report(at: bigint) {
-    if (!this.asked) return;
-    const remote = this.worker + this.running * at;
+    if (this.between === "entry") return;
+    this.until(at);
+    const remote = this.worker + BigInt(this.active.worker ?? 0) * at;
+    // Round boundaries so that even a request split across many tiny
+    // phases adds up to exactly the rounded HTTP duration.
+    const requestMs: Record<string, number> = {};
+    let through = 0n;
+    for (const [key, elapsed] of Object.entries(this.elapsed)) {
+      const was = ms(through);
+      through += elapsed;
+      const duration = ms(through) - was;
+      if (duration) requestMs[key] = duration;
+    }
     return {
-      catchupMs: ms(this.local + remote),
+      requestMs,
+      catchupMs: ms((this.elapsed.tick ?? 0n) + remote),
       workerMs: ms(remote),
-      codecMs: ms(this.codec),
+      codecMs: ms(this.elapsed.codec ?? 0n),
       codecMaxMs: ms(this.longestCodec),
       sliceMaxMs: ms(this.longestSlice),
     };
