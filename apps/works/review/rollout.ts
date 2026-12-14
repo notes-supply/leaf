@@ -40,7 +40,7 @@ export const recording = `{
 export async function crossRelease(j: Journey): Promise<number> {
   const s = "win.releaseRecord";
   const belt = "win.worksPieces('Belt').length";
-  await j.until("Leaf connected", `${s}?.live`);
+  await j.until("Leaf connected and the yard in place", `${s}?.live && win.worksPieces`);
   const x = Math.round(960 - 3 * Number(await j.read("win.worksScreenAt(1,0).x-win.worksScreenAt(0,0).x")));
   const before = Number(await j.read(belt));
   await j.press("Belt");

@@ -1552,7 +1552,8 @@ export async function visit(j: Journey): Promise<void> {
           const expected = await crossRelease(j);
           await leave(j);
           await door(j);
-          await j.until("both belts after a fresh open", `win.worksPieces("Belt").length === ${expected}`);
+          // The door can open before the country has finished fetching its claims.
+          await j.until("both belts after a fresh open", `win.worksPieces?.("Belt").length === ${expected}`);
         },
       ],
       ["Back in Town and walking", () => leave(j)],
