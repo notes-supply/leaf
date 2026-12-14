@@ -12,6 +12,7 @@ import { seal, titleOf } from "./study-map.ts";
 const SVG = "http://www.w3.org/2000/svg";
 const percent = (n: number) => `${100 * n}%`;
 const pad = 0.35;
+const spanOf = (stage: Stage) => Math.max(3, stage.width) + 2 * pad;
 const tierOf = (g: Goal) => GOALS[g]?.tier ?? 0;
 
 function paper(width: number, height: number) {
@@ -136,7 +137,9 @@ export function studyRoad(host: HTMLElement, choose: (g: Goal) => void, go: (tie
     links.length = 0;
     headings.clear();
     const half = Math.max(3, ...tree.map((s) => Math.abs(s.row))) + 1;
-    const width = stages.reduce((sum, stage) => sum + stage.width + 2 * pad, 0);
+    // Leave room for just one lock. Even the length of the road stays a surprise.
+    const beyond = stages.length < TIERS.length ? 2.5 : 0;
+    const width = stages.reduce((sum, stage) => sum + spanOf(stage), beyond);
     const page = paper(width, 2 * half);
     const bands = el("div", "road-bands");
     const graph = el("div", "road-graph", {}, page);
@@ -152,14 +155,14 @@ export function studyRoad(host: HTMLElement, choose: (g: Goal) => void, go: (tie
         small(stage, button);
         continue;
       }
-      const span = stage.width + pad * 2;
+      const span = spanOf(stage);
       button.style.width = percent(span / width);
       const band = el("div", "road-band");
       band.style.left = percent(left / width);
       band.style.width = button.style.width;
       graph.append(band);
       for (const step of stage.steps) {
-        const x = left + pad + step.column + 0.5;
+        const x = left + (span - stage.width) / 2 + step.column + 0.5;
         const y = half + step.row;
         const node = point(step.goal, choose);
         node.style.left = percent(x / width);
@@ -168,6 +171,19 @@ export function studyRoad(host: HTMLElement, choose: (g: Goal) => void, go: (tie
         locations.set(step.goal, { x, y });
       }
       left += span;
+    }
+    if (beyond) {
+      const closed = el("div", "road-tier road-closed", {}, narrow ? icon("lock") : null, "Next tier");
+      bands.append(closed);
+      if (!narrow) {
+        closed.style.width = percent(beyond / width);
+        const end = el("div", "road-end", {}, icon("lock"));
+        end.style.left = percent((left + beyond / 2) / width);
+        graph.append(end);
+        const gate = tree.findLast((s) => GOALS[s.goal]?.kind === "commission");
+        const at = gate && locations.get(gate.goal);
+        if (at) ink(page, `M${at.x} ${at.y} H${left + beyond / 2}`).classList.add("road-further");
+      }
     }
     for (const step of tree) {
       const b = locations.get(step.goal);

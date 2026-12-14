@@ -448,6 +448,8 @@ body:has(> #panel[data-panel="research"]:not([hidden])):has(> .k-info.pinned)::a
   gap: 0;
 }
 .road-tier {
+  container-type: inline-size;
+  box-sizing: border-box;
   min-width: 0;
   flex: none;
   flex-direction: column;
@@ -466,9 +468,27 @@ body:has(> #panel[data-panel="research"]:not([hidden])):has(> .k-info.pinned)::a
   box-shadow: inset 0 0 0 var(--u) var(--k-brass);
   color: var(--k-gold-lt);
 }
-.road-tier:hover,
+button.road-tier:hover,
 .road-step:hover {
   background: var(--k-edge);
+}
+.road-tier.road-closed {
+  cursor: default;
+  color: var(--k-faint);
+  justify-content: center;
+  background: var(--k-deep);
+}
+.road-end {
+  position: absolute;
+  z-index: 2;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  background: var(--k-deep);
+  padding: var(--k-label-gap);
+}
+.study-road path.road-further {
+  stroke: var(--k-edge);
+  stroke-dasharray: 4px 4px;
 }
 .road-place {
   flex-direction: column;
@@ -628,6 +648,19 @@ body:has(> #panel[data-panel="research"]:not([hidden])):has(> .k-info.pinned)::a
   line-height: 1;
   flex: 1;
 }
+.folded .road-tier.here {
+  gap: var(--k-row-gap);
+}
+.folded .here .road-place {
+  min-width: calc(var(--u) * 70);
+}
+.folded .road-closed {
+  flex: 0 0 calc(var(--u) * 17);
+  min-height: calc(var(--u) * 17);
+  justify-content: start;
+  gap: var(--k-group-gap);
+  font: var(--f-ui);
+}
 .folded .road-number {
   font: var(--f-ui);
   min-width: calc(var(--u) * 23);
@@ -647,6 +680,9 @@ body:has(> #panel[data-panel="research"]:not([hidden])):has(> .k-info.pinned)::a
   width: var(--u);
   background: var(--k-tier-2);
 }
+.folded .road-tier.here::after {
+  background: var(--k-edge);
+}
 .folded .road-number span {
   display: none;
 }
@@ -655,6 +691,7 @@ body:has(> #panel[data-panel="research"]:not([hidden])):has(> .k-info.pinned)::a
 }
 .folded .road-tier > svg {
   width: 24%;
+  min-width: 0;
   height: 78%;
   max-height: calc(var(--u) * 24);
 }
@@ -680,6 +717,16 @@ body:has(> #panel[data-panel="research"]:not([hidden])):has(> .k-info.pinned)::a
   .road-place {
     font: var(--f-ui);
     line-height: 1;
+  }
+}
+@container (max-width: 108px) {
+  .road-number span {
+    display: none;
+  }
+}
+@container (max-width: 76px) {
+  .road-place {
+    font: var(--f-small);
   }
 }
 @media (max-width: 1030px), (max-height: 500px) {
