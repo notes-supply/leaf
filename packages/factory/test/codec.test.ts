@@ -212,7 +212,7 @@ describe("decode refuses whole", () => {
       "",
       "not json",
       "[]",
-      JSON.stringify({ ...rec, v: F.HOP_CHOICES + 1 }),
+      JSON.stringify({ ...rec, v: F.PROJECT_BOOK + 1 }),
       JSON.stringify({ ...rec, v: 5 }),
       JSON.stringify({ ...rec, cells: undefined }),
       JSON.stringify({ ...rec, cells: "!!!!" }),
@@ -618,6 +618,8 @@ describe("the check", () => {
       y.blueprints.some((b) => b),
       y.history.length > 0,
     ]).toEqual([true, true, true, true, true]);
+    // Flights fitted to a funded stage, with a commission already in hand when the gate opened.
+    y.projects = { stages: { keel: { plain: 3 } }, continued: ["foundry"] };
     // A gift to a town's order.
     y.gifts = [{ town: 1, n: 2, gave: F.untally({ pipe: 3 }, 9) }];
     // What it has sold to a town's building.

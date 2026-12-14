@@ -251,6 +251,10 @@ export class Player {
   }
   command(): Rec {
     const y = this.y;
+    if (this.every && y.projects) {
+      const first = projectAct(y);
+      if (first) return first;
+    }
     if (this.every && !this.took.has("hand hop")) {
       const i = y.kind.indexOf(F.LEAPFROG);
       if (i >= 0) return { do: "hop", reach: 3, item: "plank", x: i % y.land.w, y: Math.floor(i / y.land.w) };
@@ -623,5 +627,23 @@ export function clocksOpen(y: F.Yard): F.Yard {
   return y;
 }
 
-/** Random play has no outposts. Joining yards and changing landings need one (routes.test.ts). */
+/** A yard about to fund the first stage, or ready to visit its completed deck. */
+export function projectStart(built: boolean): F.Yard {
+  const y = F.create({ tier: 11, seed: 24 });
+  y.projects = F.newBook();
+  if (built) for (const stage of F.STAGES) y.projects.stages[stage.key] = null;
+  F.reopen(y);
+  return y;
+}
+
+export function projectAct(y: F.Yard): Rec | null {
+  for (const s of F.STAGES) {
+    if (s.deck && F.hasProjectKey(y, s.key) && !F.yardAt(y, s.deck.site)) return { do: "openDeck", deck: s.deck.site };
+    if (y.projects?.stages[s.key] !== null)
+      return y.projects?.stages[s.key] === undefined ? { do: "fundStage", stage: s.key, price: s.coins } : null;
+  }
+  return null;
+}
+
+/** Random play builds in one yard. Joining yards and changing landings need two (routes.test.ts). */
 export const outpostless = (k: string): boolean => k !== "join" && k !== "changeDock";
