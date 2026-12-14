@@ -33,7 +33,7 @@ test("a mill or a gatherer with a full shut crate just ahead is in trouble; open
     return [kind, shut?.state, shut?.trouble, shut?.line, open?.state, open?.trouble];
   });
   expect(seen).toEqual([
-    ["mill", "blocked", true, "The crate it points at is full and shut.", "waiting", false],
-    ["gatherer", "blocked", true, "The crate it points at is full and shut.", "waiting", false],
+    ["mill", "blocked", true, "The Crate to the east is full and shut.", "waiting", false],
+    ["gatherer", "blocked", true, "The Crate to the east is full and shut.", "waiting", false],
   ]);
 });

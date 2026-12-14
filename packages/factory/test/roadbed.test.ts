@@ -48,7 +48,7 @@ describe("the commission of tier 6, by the real rules", () => {
     const [tarmac = 0, sleepers = 0, varnish = 0] = stopped;
     expect([tarmac, sleepers < 4000, varnish < 1000]).toEqual([2000, true, true]);
     const said = lines(y);
-    expect(said.has("Nowhere to send its pitch: nothing is on the tile it points at.")).toBe(true);
+    expect(said.has("Nowhere to send its pitch. The tile to the east is empty.")).toBe(true);
     expect(said.has("Waiting: no room for its pitch at the north end of the east side.")).toBe(true);
   });
 });
