@@ -358,8 +358,11 @@ export async function openPlay<View, Command extends object, Note, Short = never
     const next = stepLine(was, e);
     if (next === was) return;
     line = next;
+    if (was.at === "waiting" && next.at !== "waiting" && timer !== null) {
+      clearTimeout(timer);
+      timer = null;
+    }
     if (next.at === "stopped") return stopped(was, next.why);
-    if (was.at === "waiting" && next.at === "sending" && timer !== null) clearTimeout(timer);
     heard?.();
     if (next.at === "sending" && (was.at !== "sending" || was.batch !== next.batch)) {
       if (line.at === "sending" && line.batch === next.batch) void post(next.batch);
@@ -369,7 +372,6 @@ export async function openPlay<View, Command extends object, Note, Short = never
   }
 
   function stopped(was: Line<P>, why: Stopped): void {
-    if (timer !== null) clearTimeout(timer);
     unhear();
     const left = unanswered(was);
     settle(
