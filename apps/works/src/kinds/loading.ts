@@ -4,7 +4,7 @@
  * its bell swings while a cart of its route stands at the gate for its load (`docking.ts`). It takes
  * things in from every side, as a cart stop does, for the carts of its route; its card says in the
  * rules' words what it holds for the next cart, or that it is not joined to a cart dock yet; under it,
- * its route in numbers and "Buy a cart", or "Send to…" (`route-card.ts`). The dock has it once you hold
+ * its route in numbers and a choice of carts, or "Send to…" (`route-card.ts`). The dock has it once you hold
  * an outpost.
  */
 import { CART_HOLDS } from "@sequoia-leaf/factory";

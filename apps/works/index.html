@@ -1021,6 +1021,33 @@
         color: var(--k-dim);
         white-space: nowrap;
       }
+      .cart-order {
+        flex: 1 1 100%;
+        min-width: 0;
+        display: grid;
+        gap: var(--k-label-gap);
+      }
+      .cart-count {
+        display: grid;
+        grid-template-columns: repeat(5, minmax(0, 1fr)) minmax(0, 1.4fr);
+        gap: var(--k-label-gap);
+        align-items: center;
+        text-align: center;
+        .k-btn.sm {
+          min-width: 0;
+          padding-inline: 0;
+        }
+      }
+      .cart-times {
+        display: flex;
+        justify-content: space-between;
+        align-items: baseline;
+        gap: var(--k-label-gap);
+      }
+      .k-info.sheet:has(.cart-order) {
+        --k-info-gap: var(--k-label-gap);
+        padding-block: var(--k-row-gap);
+      }
       /* Remove already shows a full refund. Keep that row of the sheet for what the piece holds. */
       .k-info.sheet:has(.k-info-setting, .crate-size) .k-info-aside:has(.paid-back) {
         display: none;

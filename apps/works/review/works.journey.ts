@@ -8,7 +8,7 @@ import * as F from "@sequoia-leaf/factory";
 import { crowdName } from "@sequoia-leaf/factory/test/crowd.ts";
 import { benchBlock } from "@sequoia-leaf/factory/test/designed.ts";
 import { staged } from "@sequoia-leaf/factory/test/yards.ts";
-import { coinsText } from "@sequoia-leaf/kit/say.ts";
+import { coinsText, timeText, whole } from "@sequoia-leaf/kit/say.ts";
 import { readWorld } from "@sequoia-leaf/world";
 
 import { button, centre, type Journey, starting, watchPresses } from "../../../packages/kit/tools/journey.ts";
@@ -2356,8 +2356,41 @@ async function highDock(j: Journey): Promise<void> {
   await tap(loader);
   await j.until("a route down the hoist", button("Change cart dock", ".k-info.pinned button"));
   await j.picture("dock-hoist");
+}
+
+/** The brand new hoist is empty, with no income to mask a wrong charge. */
+async function buyCarts(j: Journey): Promise<void> {
+  const length = F.PROJECTS.flatMap((p) => p.stages).find((s) => s.key === "high-dock")?.deck?.distance;
+  if (!length) throw Error("No hoist");
+  const most = F.cartsMost(length);
+  const count = most - F.CARTS_FIRST;
+  const price = F.cartTotal({ length, carts: F.CARTS_FIRST }, count);
+  if (!price) throw Error("No room for carts");
+  const coins = 'Number(document.querySelector("#purse .k-cur:not(.leaf) span")?.textContent.replaceAll(",", ""))';
+  const before = Number(await j.read(coins));
+  const buy = 'document.querySelector(".k-info.pinned .cart-buy")';
+  await j.press("+5", button("+5", ".cart-count button"));
+  await j.until("six carts to buy", `${buy}?.innerText.includes("Buy 6 carts")`);
+  await j.press("Max", button("Max", ".cart-count button"));
+  await j.until(
+    "the whole price and the new interval",
+    `${buy}?.innerText.includes("Buy ${count} carts") && ${buy}.innerText.includes("${whole(price)}") &&
+      document.querySelector(".cart-times")?.innerText.includes("every ${timeText(F.cartEvery(length, most))}")`,
+  );
+  await j.press("Buy carts", buy);
+  await j.until(
+    "confirm at the same price before spending",
+    `${buy}?.classList.contains("asking") &&
+    ${buy}.innerText.includes("${coinsText(price)}") && ${coins} === ${before}`,
+  );
+  await j.press("Confirm", buy);
+  await j.until(
+    "one charge and a full hoist",
+    `${coins} === ${before - price} && document.querySelector(".cart-times")?.innerText.includes("All ${most} carts")`,
+  );
+  await j.picture("dock-full");
   await j.input("key", "Escape");
-  await home();
+  await j.press("Build at home", button("Build at home", "#books button"));
   await j.until("the pad is still there", 'win.worksPieces("Launch pad").length === 1');
 }
 
@@ -2378,7 +2411,13 @@ const visits = {
     process.env.LEAF_JOURNEY_PART
       ? j.rows([["Fund a stage, reopen it and inspect a neighbour's work", () => keel(j)]])
       : Promise.resolve(),
-  orbit: (j: Journey) => j.rows([["Launch the final load, build in orbit and return home", () => highDock(j)]]),
+  orbit: (j: Journey) =>
+    process.env.LEAF_JOURNEY_PART
+      ? j.rows([
+          ["Launch the final load and build in orbit", () => highDock(j)],
+          ["Buy a full hoist of carts at the quoted price and return home", () => buyCarts(j)],
+        ])
+      : j.rows([["Check the locked High Dock", () => highDock(j)]]),
   yard: (j: Journey) =>
     j.rows([
       ["Place a belt, rotate it and remove it", () => turnPiece(j, "Belt")],

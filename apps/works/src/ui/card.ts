@@ -56,7 +56,7 @@ import { activeYard } from "../outposts/active.ts";
 import { giveUpHere } from "../outposts/give-up.ts";
 import { buyLand, clearLand, lineUpLand, takeInHand } from "../plots.ts";
 import { lineWith, lineWithout } from "../queue.ts";
-import { buyCartHere, changeDock, dockSays, dockView } from "../sends/docks.ts";
+import { buyCartHere, changeDock, chooseCarts, dockSays, dockView, forgetCartOrder } from "../sends/docks.ts";
 import { sendFrom } from "../sends/offering.ts";
 import { yardSfx } from "../sound.ts";
 import { gradeInHand, pickupInHand, reachInHand, S, toolHooks, toPage } from "../state.ts";
@@ -223,7 +223,12 @@ const HANDS: Hands = {
     else said(why);
   },
   changeDock: (route) => changeDock(route, said),
-  cart: (route, price) => buyCartHere(route, price, said),
+  chooseCarts: (route, count) => {
+    chooseCarts(route, count);
+    sfx.tap();
+    refreshCard();
+  },
+  cart: (route, count, price) => buyCartHere(route, count, price, said),
   // The rules say why a piece of research cannot go in the line, on the line over the dock.
   study: (g, into) => {
     const did = doNow({ do: into ? "study" : "unstudy", research: g });
@@ -629,6 +634,7 @@ export function followCards(pan: Pan, scale: Scale): void {
     keepStatusRoom();
     const now = S.picked;
     if (now === was) return;
+    forgetCartOrder();
     was = now;
     if (now < 0) returnView?.();
     returnView = undefined;

@@ -5,8 +5,8 @@
  * - Joined: where it goes or comes from and the road's length; how many carts, what a cart carries and
  *   its time there and back with its stands, so how often one leaves (`cartEvery`); until its carts
  *   begin (`CARTS_WAIT` after the join), how long until the first leaves; what is on the road now, and
- *   what waits at the far end. "Buy a cart" with its price, and how often one would leave with it; at
- *   the most a route of its length has (`cartsMost`), the rules' words.
+ *   what waits at the far end. Pick more carts up to the road's limit, with the total price and new
+ *   departure interval together at the foot of the card.
  * - A loading dock not joined: "Send to…" (`offering.ts`: a town picked on the map), and that the first cart leaves
  *   `CARTS_WAIT` after it is sent.
  * - A cart dock not joined: "Nothing is sent here yet", and which of your other yards have a loading
@@ -23,7 +23,7 @@ import {
   CART_STANDS,
   cartEvery,
   CARTS_WAIT,
-  cartsMostWords,
+  cartsMost,
   type Dir,
   direction,
   ITEM_INFO,
@@ -31,7 +31,7 @@ import {
   NONE,
   TICK_MS,
 } from "@sequoia-leaf/factory";
-import { amount } from "@sequoia-leaf/kit/dom.ts";
+import { amount, el } from "@sequoia-leaf/kit/dom.ts";
 import type { Action, Block, Stat } from "@sequoia-leaf/kit/face.ts";
 import { tilesText, timeText, whole } from "@sequoia-leaf/kit/say.ts";
 
@@ -73,6 +73,8 @@ export interface RouteView {
   readonly waiting: number;
   readonly onRoad: number;
   readonly arrived: number;
+  /** Carts to add and their total price. No price once the road is full. */
+  readonly count: number;
   readonly price: number | null;
   readonly short: number;
   /** For a cart dock, what stops it handing on now; none while it hands on, or is a loading dock. */
@@ -111,8 +113,8 @@ export interface RouteHands {
   dockAt(x: number, y: number, load: boolean): DockView;
   /** Opens "Send to…" for the loading dock there. */
   send(x: number, y: number, to?: number | null): void;
-  /** Buys the route of a name another cart at the price its card shows. */
-  cart(route: number, price: number): void;
+  chooseCarts(route: number, count: number | "max"): void;
+  cart(route: number, count: number, price: number): void;
   changeDock(route: number): void;
   refuse(why: string): void;
 }
@@ -160,12 +162,9 @@ function joinedStats(r: RouteView, load: boolean): (Stat | string)[] {
   ];
 }
 
-/** What the route's rows cannot hold: that a town takes each load as it comes, and the most carts a road takes. */
+/** A town takes each load as it comes. */
 function joinedBlocks(r: RouteView): Block[] {
-  return [
-    ...(r.town ? [{ body: `${r.far} takes each load at its square as it comes.` }] : []),
-    ...(r.price === null ? [{ body: `${cartsMostWords(r.length)}.` }] : []),
-  ];
+  return r.town ? [{ body: `${r.far} takes each load at its square as it comes.` }] : [];
 }
 
 /** Why a cart dock is stopped, for the top of its card; nothing while it hands on, or for a loading dock. */
@@ -232,7 +231,59 @@ function notJoined(loading: readonly string[]): Block[] {
   return [{ body: "Nothing is sent here yet." }, { body: from }];
 }
 
-/** "Buy a cart" at its price, with how often a cart would leave with it; or "Send to…" for a loading dock not joined. */
+/** Even a full road keeps the same space. No other action can move under a second press. */
+function cartOrder(r: RouteView, hands: RouteHands): Action {
+  const { count, price } = r;
+  const room = cartsMost(r.length) - r.carts;
+  const after = r.carts + (price === null ? 0 : count);
+  const step = (text: string, label: string, by: number | "max") =>
+    el("button", "k-btn wood sm", {
+      type: "button",
+      text,
+      "aria-label": label,
+      disabled: price === null || (by !== "max" && (by < 0 ? count === 1 : count === room)),
+      onclick: () => hands.chooseCarts(r.route, by === "max" ? by : count + by),
+    });
+  const controls = el(
+    "div",
+    "cart-order",
+    { role: "group", "aria-label": "Carts to buy" },
+    el(
+      "div",
+      "cart-count",
+      {},
+      step("−5", "5 fewer carts", -5),
+      step("−", "1 fewer cart", -1),
+      el("b", "k-name", { text: price === null ? 0 : count }),
+      step("+", "1 more cart", 1),
+      step("+5", "5 more carts", 5),
+      step("Max", "Most carts you can afford on this route", "max"),
+    ),
+    el(
+      "div",
+      "cart-times",
+      { "aria-live": "polite" },
+      el("span", "", { text: `${price === null ? "All" : "With"} ${after} carts` }),
+      el("b", "", { text: `One every ${every(r, after)}` }),
+    ),
+  );
+  if (price === null) return { controls, label: "Route full", look: "sm wide", disabled: true, on: () => {} };
+  const enough = r.short === 0;
+  return {
+    controls,
+    label: count === 1 ? "Buy a cart" : `Buy ${count} carts`,
+    look: enough ? "sm wide cart-buy" : "sm wide cart-buy off",
+    after: amount("coin", price),
+    ...(enough
+      ? {
+          ask: { again: `Buy ${count} for ${whole(price)} Coins?`, price },
+          on: () => hands.cart(r.route, count, price),
+        }
+      : { on: () => hands.refuse(`Not enough Coins: ${whole(r.short)} short`) }),
+  };
+}
+
+/** Choose carts for a route, or "Send to…" for a loading dock not joined. */
 export function routeActions(x: number, y: number, load: boolean, hands: RouteHands): Action[] {
   const d = hands.dockAt(x, y, load);
   if (d.joined === null) {
@@ -248,24 +299,8 @@ export function routeActions(x: number, y: number, load: boolean, hands: RouteHa
     ];
   }
   const r = d.joined;
-  const price = r.price;
   const change: Action[] = r.town
     ? []
     : [{ label: "Change cart dock", look: "sm wide", on: () => hands.changeDock(r.route) }];
-  if (price === null) return change;
-  const about = `With another cart, one leaves every ${every(r, r.carts + 1)} instead of every ${every(r, r.carts)}.`;
-  const enough = r.short === 0;
-  return [
-    ...change,
-    {
-      label: "Buy a cart",
-      look: enough ? "sm wide" : "sm wide off",
-      after: amount("coin", price),
-      hint: "Buy a cart",
-      about,
-      ...(enough
-        ? { ask: { again: "Buy it? Press again", price }, on: () => hands.cart(r.route, price) }
-        : { on: () => hands.refuse(`Not enough Coins: ${whole(r.short)} short`) }),
-    },
-  ];
+  return [...change, cartOrder(r, hands)];
 }
