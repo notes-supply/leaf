@@ -103,7 +103,11 @@ export function studyMap(view: HTMLElement, life: Scope, actions: Actions) {
     const c = current;
     if (!c || !lens) return;
     const { x, y, pitch } = c;
-    plane.style.transform = `translate3d(${x}px,${y}px,0)`;
+    // Keep the camera precise, but land the composited paper on pixels.
+    // Half a pixel at the centre of an odd-height window blurs every name.
+    const ratio = window.devicePixelRatio;
+    const pixel = (v: number) => Math.round(v * ratio) / ratio;
+    plane.style.transform = `translate3d(${pixel(x)}px,${pixel(y)}px,0)`;
     const along = paper.vertical ? "height" : "width";
     const start = paper.vertical ? y : x;
     const length = lens.window[along];
@@ -152,7 +156,7 @@ export function studyMap(view: HTMLElement, life: Scope, actions: Actions) {
     const sy = tiny ? Math.min(scale * 2.5, pitch.height / (32 * unit)) : scale / density;
     plane.style.setProperty("--density", String(density));
     function place(node: HTMLElement, p: Point, width = sx, height = sy) {
-      node.style.transform = `translate(${(p.x * pitch.width) / density}px,${(p.y * pitch.height) / density}px) translate(-50%, -50%) scale(${width}, ${height})`;
+      node.style.transform = `translate(${pixel(p.x * pitch.width) / density}px,${pixel(p.y * pitch.height) / density}px) translate(-50%, -50%) scale(${width}, ${height})`;
     }
     for (const [g, p] of paper.places) {
       const node = steps.get(g);
