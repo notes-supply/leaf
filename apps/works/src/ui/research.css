@@ -686,7 +686,6 @@ body:has(> #panel[data-panel="research"]:not([hidden])):has(> .k-info.pinned)::a
   display: inline;
 }
 .vertical .road-here {
-  text-transform: capitalize;
   display: block;
 }
 @container (height <= 30px) {

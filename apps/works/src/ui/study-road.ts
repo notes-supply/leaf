@@ -10,7 +10,7 @@ import { elbows, type Paper, type Point } from "./study-space.ts";
 
 const SVG = "http://www.w3.org/2000/svg";
 
-export function heading(stage: Stage, go: (tier: number, at: Event) => void): HTMLButtonElement {
+export function heading(stage: Stage, vertical: boolean, go: (tier: number, at: Event) => void): HTMLButtonElement {
   const { open } = S.world;
   const { tier, steps } = stage;
   const here = tier === open.tier;
@@ -43,7 +43,15 @@ export function heading(stage: Stage, go: (tier: number, at: Event) => void): HT
       ),
       el("span", "road-name", { text: TIERS[tier]?.name }),
       el("span", "road-count k-s", { text: how }),
-      here ? el("span", "road-here k-s", {}, el("span", "", { text: "You are " }), "here") : null,
+      here
+        ? el(
+            "span",
+            "road-here k-s",
+            {},
+            vertical ? null : el("span", "", { text: "You are " }),
+            vertical ? "Here" : "here",
+          )
+        : null,
     ),
   );
   tip(button, name, status);

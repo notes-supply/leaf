@@ -297,7 +297,7 @@ export function studyMap(view: HTMLElement, life: Scope, actions: Actions) {
     steps.clear();
     labels.clear();
     titles.clear();
-    for (const stage of stages) titles.set(stage.tier, heading(stage, go));
+    for (const stage of stages) titles.set(stage.tier, heading(stage, paper.vertical, go));
     for (const step of tree) {
       const { node, name } = stamp(step.goal, actions.choose);
       steps.set(step.goal, node);
