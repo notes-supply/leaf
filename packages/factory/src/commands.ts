@@ -80,7 +80,7 @@ import {
   writeItem,
 } from "./fields.ts";
 import { isId, reverse } from "./history.ts";
-import { type Hop, isHopReach } from "./kinds/hop.ts";
+import { type Hop, isHopReach, isPickup } from "./kinds/hop.ts";
 import { RULES } from "./kinds/list.ts";
 import { isPlotId, plotNamed, XY_MOST } from "./land.ts";
 import { paint } from "./lines.ts";
@@ -296,7 +296,7 @@ function onPlot(y: Yard, id: string, no: (why: string) => Turned, f: (p: Plot) =
 
 /** Another carries both distances and the filter. A card press can change one alone. */
 function readHop(v: Record<string, unknown>, f: Fields): Hop | null {
-  if (v.pickup !== undefined && !isHopReach(v.pickup)) return null;
+  if (v.pickup !== undefined && !isPickup(v.pickup)) return null;
   if (v.reach !== undefined && !isHopReach(v.reach)) return null;
   if (v.item !== undefined && f.item === undefined) return null;
   return {

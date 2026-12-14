@@ -2,7 +2,7 @@
  * A far mouth fed from a side takes turns with its own tunnel (`farOnTurn`), its way in 0. Faster
  * than a tile a tick, the tunnel's things come into it as a belt's do into a joiner (`arrival.ts`):
  * the thing that crosses its edge this tick, while the tunnel has not stepped, or one held there once
- * it has, comes in in its turn, taken in as it would have gone on (`TOOK_IN` for the last in the
+ * it has, comes in in its turn, taken in as it would have gone on (`TOOK_TAIL` for the last in the
  * tunnel). The tunnel ends at the far mouth's edge: its places are its way-in mouth (0) and the tiles
  * under the ground (1 to `span`). Zero-allocation.
  */
@@ -16,7 +16,7 @@ import {
   moves,
   owes,
   reach,
-  TOOK_IN,
+  recordExit,
   tunnelItem,
   tunnelProg,
 } from "./shared.ts";
@@ -135,7 +135,7 @@ export function farWaited(y: Yard, far: number, wire: Wire): boolean {
 /**
  * Takes into the far mouth `far` the next thing its own tunnel brings this tick (`farFront`), from
  * behind, as it would have gone on: from the way-in mouth before the tunnel steps, the tunnel steps as
- * if it had (`TOOK_IN`). Says whether it did.
+ * if it had (`TOOK_TAIL`). Says whether it did.
  */
 export function takeFarLine(y: Yard, far: number, wire: Wire, del: Delivery, depth: number): boolean {
   const k = farFront(y, far, wire);
@@ -150,8 +150,8 @@ export function takeFarLine(y: Yard, far: number, wire: Wire, del: Delivery, dep
   const over = farOver(y, far, wayIn, k, wire);
   const waited = tunnelProg(y, wayIn, far, at, span, k) >= ACROSS;
   clearTunnelSlot(y, wayIn, far, at, span, k);
-  if (k === 0 && !stepped(wayIn, wire)) wire.tunnelBlocked[row] = TOOK_IN | over;
   if (k === 0) del.roomBeside(y, wayIn, wire.waiting);
-  del.hand(y, far, n, side, over, CARRY[y.grade[far] ?? 0] ?? 0, waited, wire, depth);
+  const landed = del.hand(y, far, n, side, over, CARRY[y.grade[far] ?? 0] ?? 0, waited, wire, depth);
+  if (!stepped(wayIn, wire)) recordExit(wire.tunnelBlocked, row, k, landed, over, waited);
   return true;
 }

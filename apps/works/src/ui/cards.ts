@@ -24,6 +24,7 @@
  */
 import {
   type Act,
+  type ArmDistance,
   type Dir,
   direction,
   drawnAt,
@@ -149,7 +150,7 @@ export interface RecipePrint extends Pick<ItemPrint, "item" | "makers"> {
 export interface MachinePrint {
   readonly card: "machine";
   /** The Arm in hand, with both ends set before placing. */
-  readonly arm?: { readonly pickup: HopReach; readonly reach: HopReach; readonly dir: Dir };
+  readonly arm?: { readonly pickup: ArmDistance; readonly reach: HopReach; readonly dir: Dir };
   /** A catalogue entry has no place or direction in the yard. */
   readonly facing: Dir | null;
   readonly kind: Kind;
@@ -189,7 +190,7 @@ export interface StandingPrint extends SorterPrint, CratePrint {
   readonly y: number;
   readonly machine: MachinePrint;
   /** An Arm’s pickup and tiles skipped ahead. Its filter is in set. */
-  readonly pickup?: HopReach;
+  readonly pickup?: ArmDistance;
   readonly reach?: HopReach;
   readonly burning: Fuel | null;
   /** What its condition says, and whether it is trouble; the state, the thing it is full of and those it waits for. */
@@ -547,7 +548,7 @@ function machineCard(art: Art, p: MachinePrint, linked = false, hands?: Hands): 
   const rows: Row[] = pageOf(k)?.rows?.(p) ?? [];
   return {
     ...machineFace(art, p),
-    tag: p.arm ? "Each extra tile takes time." : p.lock && !linked ? `${what} ${p.lock}.` : what,
+    tag: p.arm ? "Longer trips take more time." : p.lock && !linked ? `${what} ${p.lock}.` : what,
     brief: what,
     blocks: [
       ...spareBlocks(p),
@@ -716,9 +717,10 @@ function standingCard(art: Art, p: StandingPrint, hands: Hands): Description {
         look: raise.enough ? "sm" : "sm off",
         after: amount("coin", raise.cost),
         hint: `Raise to ${numeral(raise.to)}`,
-        about: p.reach
-          ? `Moves ${armPace(raise.to, 1, p.reach, p.pickup)} at this reach. Draws ${powerText(drawnAt(k, raise.to) / POWER)} power at 100%.`
-          : gradeSays(k, raise.to, p.machine.span),
+        about:
+          p.reach !== undefined
+            ? `Moves ${armPace(raise.to, 1, p.reach, p.pickup)} at this reach. Draws ${powerText(drawnAt(k, raise.to) / POWER)} power at 100%.`
+            : gradeSays(k, raise.to, p.machine.span),
         on: () => hands.raise(x, y),
       });
     // What takes things in from every side and hands none on has no way to face (`KindPage.faces`); a tunnel's far mouth turns once wide mouths are unlocked (`farOut`).

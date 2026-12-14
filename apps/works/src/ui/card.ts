@@ -8,9 +8,9 @@
  * Pointing at a thing on the yard says what it is; clicking or tapping pins its card.
  */
 import {
+  ARM_DISTANCES,
   at,
   carries,
-  HOP_REACHES,
   isItem,
   LEAPFROG,
   LOADING,
@@ -353,7 +353,7 @@ export function tileBox(x: number, y: number, ref?: string): Spot {
   if (w.kind[i] === LEAPFROG) {
     // A turn must leave Rotate under the pointer. Frame the whole sweep
     // of the longer end, including when a member changes both distances.
-    const r = Math.max(...HOP_REACHES) + 1;
+    const r = Math.max(...ARM_DISTANCES);
     // If the player zooms in again while the card stays open, keep
     // the base clear in preference to squeezing the card off the page.
     const sweep = onPage({ x: x - r, y: y - r, w: 2 * r + 1, h: 2 * r + 1 });
@@ -443,8 +443,12 @@ export function openCard(x: number, y: number, held = false): boolean {
  */
 export function keepCardBeside(): void {
   if (!pinnedBeside(asked.ref)) return;
-  const b = askedBox();
+  let b = askedBox();
   const a = asked.at;
+  // Measuring the HUD again isn't a pan. Keep the Arm's original tap
+  // clear through the reflow, including subpixel rounding on a resize.
+  if (S.world.kind[S.picked] === LEAPFROG && b.h === a.h && Math.abs(b.x - a.x) < 0.5 && Math.abs(b.y - a.y) < 0.5)
+    b = a;
   if (b.x === a.x && b.y === a.y && b.w === a.w && b.h === a.h && asked.hud === coverVersion()) return;
   asked.hud = coverVersion();
   asked.at = b;
@@ -566,9 +570,25 @@ function frameArm(card: HTMLElement, pan: Pan, scale: Scale): (() => void) | und
   const cy = first.y + first.h / 2;
   const edge = left + (!sheet && cx > window.innerWidth / 2 ? frame.width + GAP : 0);
   const x = Math.max(edge, Math.min(cx - run.w / 2, edge + across - run.w));
-  const y = sheet ? top : Math.max(top, Math.min(cy - run.h / 2, below - run.h));
+  // Keep the side that was clear of the press. In particular a tap near
+  // the tools leaves the Arm below a top sheet, not under its buttons.
+  const row = card.classList.contains("top") ? floor - run.h - 2 * GAP : top;
+  const y = sheet ? row : Math.max(top, Math.min(cy - run.h / 2, below - run.h));
   pan(x - run.x, y - run.y);
-  moveCard(canvasCard, askedBox());
+  const framed = askedBox();
+  let spot = framed;
+  if (sheet && first.keep?.partner) {
+    // A short sheet can give up one end. Keep the sweep and the tap
+    // together as one span so neither disappears behind the controls.
+    const tap = first.keep.partner;
+    const y = Math.min(tap.y, framed.y);
+    const h = Math.max(tap.y + tap.h, framed.y + framed.h) - y;
+    const partner = { x: framed.x, y, w: framed.w, h };
+    spot = { ...framed, keep: { ...hud, partner } };
+  }
+  asked.at = spot;
+  asked.hud = coverVersion();
+  moveCard(canvasCard, spot);
   const { w, h, z, dpr } = S.view;
   const lifted = { ...cam };
   return () => {

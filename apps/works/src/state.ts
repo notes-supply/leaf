@@ -5,6 +5,7 @@
 
 import {
   ALL_KINDS,
+  type ArmDistance,
   type Clock,
   type Dir,
   emptyYard,
@@ -382,7 +383,7 @@ function armUnderHand(): number {
 }
 
 export const reachInHand = (): HopReach => S.hop?.reach ?? hopReach(S.world, armUnderHand());
-export const pickupInHand = (): HopReach => S.hop?.pickup ?? hopPickup(S.world, armUnderHand());
+export const pickupInHand = (): ArmDistance => S.hop?.pickup ?? hopPickup(S.world, armUnderHand());
 
 /** Where the piece in hand stands, aimed at a tile: there, but for a tunnel whose way in is set, which stands where it goes in. */
 export const standsOn = (aim: Tile): Tile => (S.hand.is === "tunnel" ? S.hand.from : aim);

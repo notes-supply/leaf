@@ -50,6 +50,7 @@ import {
   NONE,
   type Offer,
   otherMouth,
+  pickupForHop,
   type Piece,
   piecesAt,
   placed,
@@ -920,7 +921,7 @@ function setDown(): boolean {
     if (kindAt(w, p.x, p.y) !== p.kind) return false;
     if (
       p.kind === LEAPFROG &&
-      (hopPickup(w, i) !== reachForHop(p.shut) ||
+      (hopPickup(w, i) !== pickupForHop(p.shut) ||
         hopReach(w, i) !== reachForHop(p.ins) ||
         (p.recipe ?? NONE) !== w.set[i])
     )

@@ -26,6 +26,7 @@ import type { KeptPiece } from "./cells.ts";
 import { PLOTS } from "./content/plots.ts";
 import { historyNamed, keptEntry } from "./history.ts";
 import { sizeOfByte } from "./kinds/cratesize.ts";
+import { laterHop, savedHop } from "./kinds/hop.ts";
 import { ALL_BUT, sortsAllBut } from "./kinds/sorter.ts";
 import { KNOWN_AT_10 } from "./known10.ts";
 import { type Land, plotNamed } from "./land.ts";
@@ -350,38 +351,28 @@ function studiesGoods(y: Yard): boolean {
   for (let r = 0; r < h.size; r++) if (h.goods[r] === 1 && y.kind[h.tile[r] ?? -1] === STUDY) return true;
   return false;
 }
-/** Older readers must leave the yard alone even when only a plan, a design
- * or a history entry remembers the longer pickup. Keep every other yard at its old version. */
+/** Keep the oldest version that can restore every Arm, including one in a plan or history. */
 export function hopsIn(y: Yard): Entry["hop"] {
   let hop: Entry["hop"] = null;
   for (const yard of [y, ...y.outposts]) {
     for (let i = yard.kind.indexOf(LEAPFROG); i >= 0; i = yard.kind.indexOf(LEAPFROG, i + 1)) {
-      if (yard.shut[i] || yard.first[i]) return "pickup";
-      if (yard.ins[i] || yard.set[i] !== NONE) hop = "set";
-      else hop ??= "plain";
+      const ways = packWays(yard.shut[i] ?? 0, yard.first[i] ?? 0, yard.ins[i] ?? 0);
+      hop = laterHop(hop, savedHop(ways, yard.set[i] !== NONE));
+      if (hop === "ends") return hop;
     }
   }
-  for (const e of y.redo) if (e.hop === "pickup") return "pickup";
-  for (const e of y.history) {
-    if (e.hop === "pickup") return "pickup";
-    if (e.hop === "set") hop = "set";
-    else hop ??= e.hop;
-  }
+  for (const e of y.redo) hop = laterHop(hop, e.hop);
+  for (const e of y.history) hop = laterHop(hop, e.hop);
   for (const d of y.designs)
     for (const p of d.pieces) {
       if (p.kind !== LEAPFROG) continue;
-      if (p.shut) return "pickup";
-      if (p.ins || p.recipe !== undefined) hop = "set";
-      else hop ??= "plain";
+      hop = laterHop(hop, savedHop(packWays(p.shut ?? 0, 0, p.ins ?? 0), p.recipe !== undefined));
     }
   for (const b of y.blueprints) {
     if (!b) continue;
     for (let at = 0; at < b.pieces.length; at += PIECE_PARTS) {
       if (b.pieces[at] !== LEAPFROG) continue;
-      const ways = b.pieces[at + 8] ?? 0;
-      if (ways & 7) return "pickup";
-      if (ways || b.pieces[at + 5] !== NONE) hop = "set";
-      else hop ??= "plain";
+      hop = laterHop(hop, savedHop(b.pieces[at + 8] ?? 0, b.pieces[at + 5] !== NONE));
     }
   }
   return hop;

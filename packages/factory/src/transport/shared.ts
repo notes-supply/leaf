@@ -1,34 +1,67 @@
 /**
  * Shared constants, interfaces, and zero-allocation helpers for the 1D transport-line belt engine.
  */
-import { ACROSS, CARRY, JOINER, NONE } from "../tables.ts";
+import { ACROSS, NONE } from "../tables.ts";
 import type { TileList, Wire, Yard } from "../yard.ts";
 
 /** Maximum pass-through hops in one tick: guards pure-junction cycles without limiting real lines. */
 export const MAX_DEPTH = 16;
-/**
- * Set in `Wire.segBlocked` where a fast carrier took the thing on a belt's first tile in before the belt
- * stepped (`arrival.ts`), with where it landed past the belt's end below it (`arrivesAt`, as a normal
- * exit keeps room behind it): the belt steps as if that thing had gone on then (`stepSegment`).
- */
+/** Until a line steps, its blocked slot records the last thing taken from it by a fast merge.
+ * The low bits are the distance that thing travelled past the edge. */
+export const ADVANCE = 1 << 28;
+export const TOOK = 1 << 29;
 export const TOOK_TAIL = 1 << 30;
-/**
- * Set in `Wire.segBlocked` where a fast carrier took a belt's last thing, which waited at the belt's end,
- * in before the belt stepped, pulling it on into a joiner's line (`joinerLine`) further than its own move
- * took it, with where it landed past the end below it: the things that waited behind it come up behind
- * it as the belt steps (`stepSegment`, `itemWant`), so a line held at a joiner starts again as close
- * behind as it stood.
- */
-export const TOOK_HEAD = 1 << 29;
-/**
- * Set in `Wire.tunnelBlocked` where a fast carrier took the thing in a tunnel's way-in mouth, the last
- * in it, before the tunnel stepped (`arrival.ts`), with how far past its end it went below it: the
- * tunnel steps as if that thing had gone on then (`stepTunnel`).
- */
-export const TOOK_IN = 0x80;
+
 /** Even a belt covering a 4,096 × 4,096 land fits below the loop and hand-off bits. */
 export const LOOP_BIT = 1 << 30;
 export const LEN_MASK = LOOP_BIT - 1;
+
+/** A merge may take several things before the line steps. Keep the last landing,
+ * including whether that took the line's first tile. Its next thing can follow
+ * a tile behind that landing, just as when the line moves it itself. */
+export function recordExit(
+  slots: Uint32Array,
+  index: number,
+  k: number,
+  at: number,
+  over: number,
+  waited: boolean,
+): void {
+  slots[index] = TOOK | (at > over && waited ? ADVANCE : 0) | (k === 0 ? TOOK_TAIL : 0) | at;
+}
+
+/** First available position, behind the preceding exit when a merge stepped first. */
+export function stepLimit(marked: number, end: number, v: number): number {
+  const mask = TOOK | TOOK_TAIL;
+  return end + ((marked & TOOK) !== 0 ? (marked & ~(mask | ADVANCE)) - ACROSS : v);
+}
+
+/** For carriers that can take more than one thing in a tick, the next one may
+ * close up behind a pull when the intake draws a single queue in turn. At an
+ * independent outlet or a priority side feed the next place is still contested. */
+export const INDEPENDENT = 1;
+export const ONE_QUEUE = 2;
+export const FEED_SHIFT = 2;
+
+export function drawing(wire: Wire, node: number, out: number, v: number): boolean {
+  if (v <= ACROSS) return true;
+  const next = wire.nodeOf[out] ?? -1;
+  if (next < 0 || (((wire.queue[next] ?? 0) & ONE_QUEUE) === 0 && wire.nodeDraw[next] !== wire.phase)) return false;
+  wire.nodeDraw[node] = wire.phase;
+  return true;
+}
+
+/** Items already en route when a merge takes one early may still queue at the
+ * edge. They only pass it if the receiver has room for another admission. */
+export function firstLimit(marked: number, limit: number, end: number, draw: boolean): number {
+  return !draw && (marked & TOOK) !== 0 && (marked & TOOK_TAIL) === 0 ? Math.max(end, limit) : limit;
+}
+
+/** Empty carriers without a fast merge have the same room and pull until
+ * their next hand-in. An empty tunnel has two mouths to mark as stepped.
+ * Blocked tiles keep their existing value 1 in the same waiting table. */
+export const EMPTY_LINE = 2;
+export const EMPTY_TUNNEL = 3;
 
 export const EMPTY_U32 = new Uint32Array(0);
 export const EMPTY_I16 = new Int16Array(0);
@@ -54,6 +87,7 @@ export const targetAt = (list: TileList, idx: number, tiles: number): number => 
 /** Static callbacks supplied once by `wire.ts` so `transport/` stays strictly below `wire.ts`. */
 export interface Delivery {
   readonly accepts: (y: Yard, to: number, n: number, side: number, wire: Wire) => boolean;
+  /** Commit the hand-off. Returns the space released past the giver's edge, in its units. */
   readonly hand: (
     y: Yard,
     to: number,
@@ -64,7 +98,7 @@ export interface Delivery {
     fromWait: boolean,
     wire: Wire,
     depth: number,
-  ) => void;
+  ) => number;
   readonly roomBeside: (y: Yard, i: number, waiting: Uint8Array) => void;
   readonly takesTurns: (y: Yard, to: number) => boolean;
   /** Whether the tile at `i` has something finished that it means to hand to the tile at `to` (`wire.ts`'s `ready`). */
@@ -116,12 +150,15 @@ export interface CompiledTransport {
   readonly segLen: Wire["segLen"];
   readonly segOut: TileList;
   readonly segBlocked: Wire["segBlocked"];
-  readonly tunnelBlocked: Uint8Array;
+  readonly tunnelBlocked: Uint32Array;
   readonly tunnelTurns: Uint8Array;
   readonly nodeHeadroom: Int16Array;
   readonly nodePull: Uint8Array;
   readonly nodeStepped: Uint8Array;
-  readonly nodePulled: Uint8Array;
+  /** Which queues may draw their followers up to a released place (transport/compile.ts). */
+  readonly queue: Uint8Array;
+  /** A queue drawn forward this tick can in turn draw the next one. */
+  readonly nodeDraw: Uint8Array;
   readonly fast: TileList;
   readonly waysIn: Uint16Array;
   readonly nodeIn: Uint8Array;
@@ -147,72 +184,17 @@ export function pullFor(v: number, limit: number, hadTail: boolean): number {
   return limit < base ? limit : base;
 }
 
-/** Computes clamped arrival position on a line given incoming excess, speeds, pull, and headroom. */
-export function arrivalPos(
-  over: number,
-  vFrom: number,
-  v: number,
-  fromWait: boolean,
-  pull: number,
-  headroom: number,
-): number {
-  const scaled = scaleOver(over, vFrom, v);
-  const want = (fromWait || vFrom > v) && pull > scaled ? pull : scaled;
-  const pos = want < headroom ? want : headroom;
-  return pos < 0 ? 0 : pos;
-}
-
 /**
- * Where in the carrier `to` a thing handed to it `over` past its edge at `vFrom` comes to by the tick's
- * end, where it came from a carrier as fast as `to`, faster than a tile a tick or having waited at its
- * edge (`sentAt`): as `to` places it (`arrivalPos`), further where it waited and `to` pulls it up behind
- * what went before, and less where `to` holds it back. What handed it keeps room behind it from there;
- * `over` for anything else.
+ * The receiving line sets the position once, after any earlier arrivals have taken their places.
+ * A moving queue follows the same pitch as one that was waiting.
+ * Only use that space when actually following a thing, never to skip across an empty line.
  */
-export function arrivesAt(y: Yard, to: number, over: number, vFrom: number, fromWait: boolean, wire: Wire): number {
-  if (vFrom <= ACROSS && !fromWait) return over;
-  const node = wire.nodeOf.length > 0 ? (wire.nodeOf[to] ?? -1) : -1;
-  if (node < 0 || wire.nodeStepped[node] !== wire.phase || (CARRY[y.grade[to] ?? 0] ?? 0) !== vFrom) return over;
-  return arrivalPos(over, vFrom, vFrom, fromWait, wire.nodePull[node] ?? 0, wire.nodeHeadroom[node] ?? 0);
+export function arrivalPos(over: number, vFrom: number, v: number, packs: boolean, pull: number, room: number): number {
+  const want = reach(over, vFrom, v, packs, pull);
+  return Math.max(0, Math.min(want, room));
 }
 
-/**
- * How far past its edge a thing a carrier of speed `v` sends into `to` comes to there, where nothing
- * merges fast or `v` is a tile a tick or slower: one that waited at its edge, going into a joiner or into
- * a carrier whose own room a joiner set so this tick (`Wire.nodePulled`), as far as `to` pulls it up
- * behind what went before (`arrivesAt`); else `over`. What sent it keeps room behind it from there
- * (`pulledOn`), so a line held while its joiner took a thing from a side starts again as close behind as
- * it stood, as one belt's things do, and carries as much as the belt would.
- */
-export function sentAt(y: Yard, to: number, over: number, v: number, waited: boolean, wire: Wire): number {
-  return v <= ACROSS && waited && joinerLine(y, to, wire) ? arrivesAt(y, to, over, v, true, wire) : over;
-}
-
-/**
- * How far past its edge a splitter or sorter, whose ways out `closed` shuts, says its thing went
- * (`at`, where it was placed; -1 where refused): with another way out open, as far as it could have
- * gone, since its next thing may go there, and one the way it chose cannot take that far goes on to
- * the next way, as at every grade and whichever way the tick steps it.
- */
-export function sentOver(closed: number, at: number, over: number): number {
-  const open = ~closed & 7;
-  return at < 0 || (open & (open - 1)) === 0 ? at : over;
-}
-
-/** Whether `to` is a joiner, or a carrier whose room a joiner's line pulled up this tick (`Wire.nodePulled`). */
-export function joinerLine(y: Yard, to: number, wire: Wire): boolean {
-  if (to < 0) return false;
-  if (y.kind[to] === JOINER) return true;
-  const node = wire.nodeOf.length > 0 ? (wire.nodeOf[to] ?? -1) : -1;
-  return node >= 0 && wire.nodePulled[node] === wire.phase;
-}
-
-/** Marks the carrier (its node) whose thing, sent `over` past its edge by its own move, was pulled on to `at` in a joiner's line (`sentAt`): its room is so pulled up this tick. */
-export function pulledOn(wire: Wire, node: number, at: number, over: number): void {
-  if (node >= 0 && at > over) wire.nodePulled[node] = wire.phase;
-}
-
-/** Where in a carrier of speed `v` a thing comes to by the tick's end, `over` past its edge at `vFrom`, before what is ahead stops it. */
+/** Free reach is for deciding the order contenders arrive in. It reserves no space. */
 export function reach(over: number, vFrom: number, v: number, waited: boolean, pull: number): number {
   const scaled = scaleOver(over, vFrom, v);
   return (waited || vFrom > v) && pull > scaled ? pull : scaled;

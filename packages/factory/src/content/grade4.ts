@@ -1,9 +1,7 @@
 /**
- * Grade 4, for gatherers and lines: its research, put on the end of `RESEARCH` (`research.ts`), after
- * tier 8's, in this order, since a yard keeps where each goal stands in the table. Both are tier 7's
- * and paid in Star folios, so both need the Star folio known. A grade 4 line carries 600 things in
- * a minute, twice a grade 3 one, and costs 40 times a grade 1 piece; a grade 4 gatherer works 2.5
- * times as fast as a grade 1 one. There are no grade 4 machines.
+ * Gatherer IV and Lines VIII keep their places in `RESEARCH`. A yard keeps each
+ * goal's place in the table. Both cost Star folios at tier 7. Lines VIII kept the original
+ * research id `lines4` when the range of belt grades grew.
  */
 import type { ResearchInfo } from "./research.ts";
 

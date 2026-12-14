@@ -33,6 +33,7 @@ import {
   OWN,
   plotState,
   redwoodAt,
+  stepTile,
   tunnelOf,
   wayOut,
   waysOf,
@@ -217,10 +218,10 @@ const tunnelEntryOf = (y: Yard, i: number): number =>
   i + (y.land.step[(y.dir[i] ?? 0) & 3] ?? 0) * ((y.span[i] ?? 0) - 1);
 
 function recordWireItems(s: Seen, y: Yard, wire: NonNullable<Yard["wire"]>): void {
-  const { segTiles, order } = wire;
+  const { segTiles, handSteps } = wire;
   for (let c = 0; c < segTiles.length; c++) markCarried(s, y, segTiles[c] ?? 0);
-  for (let o = 0; o < order.length; o++) {
-    const i = order[o] ?? 0;
+  for (let o = 0; o < handSteps.length; o++) {
+    const i = stepTile(handSteps[o] ?? 0);
     if (!carries(y.kind[i] ?? NONE)) continue;
     markCarried(s, y, i);
     if ((y.span[i] ?? 0) < 0) markCarried(s, y, tunnelEntryOf(y, i));
@@ -256,9 +257,9 @@ function propagateNode(s: Seen, y: Yard, i: number): void {
 }
 
 function propagateWire(s: Seen, y: Yard, wire: NonNullable<Yard["wire"]>): void {
-  const { order, nodeOf, segCount } = wire;
-  for (let o = order.length - 1; o >= 0; o--) {
-    const i = order[o] ?? 0;
+  const { handSteps, nodeOf, segCount } = wire;
+  for (let o = handSteps.length - 1; o >= 0; o--) {
+    const i = stepTile(handSteps[o] ?? 0);
     const node = nodeOf[i] ?? -1;
     if (node >= 0 && node < segCount) propagateSegment(s, y, wire, node);
     else propagateNode(s, y, i);

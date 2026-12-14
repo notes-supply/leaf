@@ -173,20 +173,22 @@ function hops(): void {
     );
   };
   for (let z = 0; z + 1 < stage.land.h && places.length < 1000; z += 2) {
-    for (let x = 0; x + 9 <= stage.land.w && places.length < 1000; x++) {
-      if (![0, 1, 2, 3, 4, 5, 6, 7, 8].every((d) => free(x + d, z) && free(x + d, z + 1))) continue;
+    for (let x = 0; x + 10 <= stage.land.w && places.length < 1000; x++) {
+      if (![0, 1, 2, 3, 4, 5, 6, 7, 8, 9].every((d) => free(x + d, z) && free(x + d, z + 1))) continue;
       places.push([x, z], [x, z + 1]);
-      x += 8;
+      x += 9;
     }
   }
   if (places.length !== 1000) throw Error("No room for 1,000 Arms");
   const cases = (
     [
       [null, 1],
-      [0, 3],
+      ["feeders", 4],
+      [0, 1],
       [1, 1],
       [3, 1],
       [3, 3],
+      [3, 4],
     ] as const
   ).map(([reach, pickup], order) => {
     const y = structuredClone(stage);
@@ -194,7 +196,7 @@ function hops(): void {
     if (reach !== null)
       for (const [x, z] of places) {
         const base = x + 1 + pickup;
-        const to = base + 1 + (reach || 3);
+        const to = base + 1 + (reach === "feeders" ? 3 : reach);
         F.place(y, F.at(y, x, z), F.CRATE, 0);
         F.place(y, F.at(y, x + 1, z), F.BELT, z % 2 ? 3 : 1);
         F.place(y, F.at(y, to, z), F.CRATE, 0);
@@ -202,7 +204,7 @@ function hops(): void {
         sinks.push(F.holderOf(y, F.at(y, to, z)));
         const r = F.holderOf(y, F.at(y, x, z));
         for (let i = 0; i < 1200; i++) F.put(y.holders, r, plank);
-        if (reach) {
+        if (reach !== "feeders") {
           const did = F.build(y, F.LEAPFROG, base, z, 0, Infinity, { pickup, reach, item: plank });
           if (!did.ok) throw Error(did.why);
         }
@@ -216,22 +218,23 @@ function hops(): void {
   for (let round = 0; round < 15; round++) {
     for (const c of cases) {
       const start = now();
-      F.stepTo(c.y, c.y.tick + 480);
-      c.times.push(((now() - start) * 1000) / 480);
+      F.stepTo(c.y, c.y.tick + 560);
+      c.times.push(((now() - start) * 1000) / 560);
     }
     const first = cases.shift();
     if (first) cases.push(first);
   }
-  console.log("large + Arms | pickup / drop | pieces | median µs/tick | landed in 7,200 ticks");
+  console.log("large + Arms | pickup / drop | pieces | median µs/tick | landed in 8,400 ticks");
   for (const c of cases.toSorted((a, b) => a.order - b.order)) {
     const landed = c.delivered() - c.before;
     console.log(
-      c.reach ? [c.pickup, c.reach + 1].join("/") : c.reach === 0 ? "feeders" : "stage",
+      typeof c.reach === "number" ? [c.pickup, c.reach + 1].join("/") : (c.reach ?? "stage"),
       pieces(c.y),
       c.times.toSorted((a, b) => a - b)[7]?.toFixed(2),
       landed,
     );
-    if (c.reach && landed !== (places.length * 7200 * 2) / F.hopWork(c.reach, c.pickup)) throw Error("An Arm stalled");
+    if (typeof c.reach === "number" && landed !== (places.length * 8400 * 2) / F.hopWork(c.reach, c.pickup))
+      throw Error("An Arm stalled");
   }
 }
 

@@ -181,7 +181,7 @@ export interface Seen {
   readonly depot: Counts;
 }
 
-/** Compact tile index list: `Uint16Array` on lands up to 65,535 tiles, `Int32Array` beyond. */
+/** Compact tile list. Use 32 bits when a tile and any flags would overflow 16 bits. */
 export type TileList = Uint16Array | Int32Array;
 
 /**
@@ -205,8 +205,9 @@ export interface Wire {
   /**
    * Tiles that hand things on, each after the tiles it hands to: each multi-tile belt segment
    * appears once at its head tile, and each tunnel once at its far mouth (`transport.ts`).
+   * Entries carry the action in their low two bits. Read the tile with `stepTile`.
    */
-  readonly order: TileList;
+  readonly handSteps: TileList;
   /**
    * Every piece that works, and every piece that burns for power, in reach, in the plumbing's order,
    * with a clock or none: what everything but the tick reads of them (`flow`).
@@ -221,8 +222,8 @@ export interface Wire {
   readonly arms: Int32Array;
   /** A bit per direction from a passing belt to a powered Arm. Above bit 3, a longer reach. */
   readonly taps: Uint8Array | null;
-  /** Two sets of directions from a source to Arms two and three tiles away. */
-  readonly pickups: Uint8Array | null;
+  /** A nibble per distance from a source to Arms two, three and four tiles away. */
+  readonly pickups: Uint16Array | null;
   /** A carrier hands through an Arm to a distant tile. */
   readonly redirects: boolean;
   /** The Arm that accepted the current handoff at an outlet, cleared by that handoff. */
@@ -240,6 +241,7 @@ export interface Wire {
    * 1 for each tile that waits: it holds a thing the tile it hands to has no room for, so handing
    * on passes it over until a tile beside it may have room (`tick.ts`). Forgotten whenever the yard
    * is changed other than by its ticks: with the plumbing, and after a command (`waitingFrom`).
+   * Empty lines reuse their room until the next arrival (`EMPTY_LINE` and `EMPTY_TUNNEL`).
    */
   readonly waiting: Uint8Array;
   /** The yard's `rev` when `waiting` was last forgotten. */
@@ -258,7 +260,7 @@ export interface Wire {
   /** Tile ahead of each segment's head (`>= kind.length` or `< 0` for off-map). */
   readonly segOut: TileList;
   readonly segBlocked: Uint32Array;
-  readonly tunnelBlocked: Uint8Array;
+  readonly tunnelBlocked: Uint32Array;
   /**
    * For each tunnel's row, 1 where something hands into a side of its far mouth (wide mouths): its ways
    * in take turns, as a joiner's do (`transport/tunnel.ts`). A tunnel fed from behind alone plays as one line.
@@ -267,12 +269,10 @@ export interface Wire {
   readonly nodeHeadroom: Int16Array;
   readonly nodePull: Uint8Array;
   readonly nodeStepped: Uint8Array;
-  /**
-   * For each node, the tick (`phase`) its room was last set by a thing it sent that was pulled on into a
-   * joiner, or into a carrier so set itself (`transport/shared.ts`'s `sentAt`): the line behind a joiner
-   * comes up behind what went on into it.
-   */
-  readonly nodePulled: Uint8Array;
+  /** Which queues may draw their followers up to a released place (transport/compile.ts). */
+  readonly queue: Uint8Array;
+  /** A queue drawn forward this tick can in turn draw the next one. */
+  readonly nodeDraw: Uint8Array;
   /**
    * Carriers of one tile faster than a tile a tick (joiners, splitters, sorters, belts of one tile, far
    * mouths that take turns), downstream first, for the end of handing on (`transport/catchup.ts`).
@@ -304,7 +304,7 @@ export interface Entry {
   /** The highest kind, by its number, of any piece it would stand again, -1 for none: what keeping it asks too. */
   readonly top: number;
   /** A Leapfrog put back by Undo, even in a selection with a higher-numbered kind. */
-  readonly hop: "plain" | "set" | "pickup" | null;
+  readonly hop: "plain" | "set" | "pickup" | "ends" | null;
   /** The highest grade of any piece it would stand again, 1 for none above the first: and this. */
   readonly grade: number;
 }

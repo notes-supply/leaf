@@ -17,7 +17,7 @@ import { BUFFER } from "./content/machines.ts";
 import { REACTOR_INFO } from "./content/reactor.ts";
 import { heatGiven, heatOf } from "./heat.ts";
 import { alight } from "./kinds/burner.ts";
-import { keep } from "./kinds/holder.ts";
+import { handOut } from "./kinds/holder.ts";
 import { armSetting, DROP, hopPickup, SOURCE_SHIFT } from "./kinds/hop.ts";
 import type { Kit } from "./kinds/kit.ts";
 import { anything, empty, lay } from "./kinds/line.ts";
@@ -69,7 +69,6 @@ import {
   isRaw,
   ITEM_COUNT,
   ITEM_INFO,
-  JOINER,
   type Kind,
   KIND_INFO,
   LEAPFROG,
@@ -93,7 +92,6 @@ import {
   SPAN_MOST,
   SPANS,
   SPENT,
-  SPLITTER,
   TIMES_MOST,
   timesOf,
   TINTED,
@@ -130,7 +128,6 @@ import {
   stepJunction,
   stepTunnel,
   tileList,
-  turnAfter,
   waitsOn,
 } from "./transport.ts";
 import {
@@ -310,21 +307,16 @@ function handTo(
   fromWait: boolean,
   wire: Wire,
   depth: number,
-): void {
+): number {
   const k = y.kind[to] ?? NONE;
   if (CARRIES[k] === 1) {
     // A fast line may pass several goods through this tile without leaving
     // one there at tick end. Offer each arrival once, before it moves on.
-    if (wire.taps && wire.taps[to] && pickedUp(y, to, n, wire)) return;
-    // A joiner's, or a splitter's with ways in, next way in (`turnAfter`).
-    if (k === JOINER || (k === SPLITTER && (y.ins[to] ?? 0) !== 0)) y.turn[to] = turnAfter(y, to, side, wire, DELIVERY);
-    handIntoCarrier(y, to, n, side, over, vFrom, fromWait, wire, deliveryOf(wire), depth);
-    return;
+    if (wire.taps && wire.taps[to] && pickedUp(y, to, n, wire)) return over;
+    return handIntoCarrier(y, to, n, side, over, vFrom, fromWait, wire, deliveryOf(wire), depth);
   }
-  const own = pieceOf(y, to);
-  const give = GIVE[k];
-  if (give === keep) keep(KIT, y, own, n, side, over, wire);
-  else if (give) give(KIT, y, own, n, side, over, wire);
+  GIVE[k]?.(KIT, y, pieceOf(y, to), n, side, over, wire);
+  return over;
 }
 
 /**
@@ -431,7 +423,7 @@ function offer(y: Yard, to: number, n: number, side: number, wire: Wire): boolea
  * Where an adjacent Arm is sharing with a longer one, it gets first refusal. */
 function armsAtOutlet(y: Yard, from: number, to: number, side: number, wire: Wire): number {
   const d = (side + 2) & 3;
-  const long = ((wire.pickups?.[from] ?? 0) & (17 << d)) << 4;
+  const long = ((wire.pickups?.[from] ?? 0) & (0x111 << d)) << 4;
   return y.kind[to] === LEAPFROG && !y.shut[to] && y.dir[to] === d ? long | (1 << d) : long;
 }
 
@@ -481,12 +473,12 @@ export function armAt(y: Yard, from: number, bit: number): number {
 }
 
 /** In the low nibble a passing tap is adjacent. In the high nibble
- * the other mask gives the exact distance, two or three tiles. */
+ * the other mask gives the exact distance, two to four tiles. */
 export function passingMask(wire: Wire, from: number): number {
   const taps = wire.taps?.[from] ?? 0;
   const far = taps >> 4;
   if (!far) return taps;
-  return (taps & 15) | (((wire.pickups?.[from] ?? 0) & (far | (far << 4))) << 4);
+  return (taps & 15) | (((wire.pickups?.[from] ?? 0) & (far | (far << 4) | (far << 8))) << 4);
 }
 
 /** A passing item is offered in order of distance, then direction. The nearer
@@ -609,7 +601,8 @@ const NO_ARMS = new Int32Array(0);
 /** Whether an Arm facing d can take from this exact outlet. Check the
  * individual port, not merely the anchor of a machine several tiles wide. */
 export function facesArm(y: Yard, from: number, d: number): boolean {
-  if (from < 0 || y.kind[from] === NONE) return false;
+  // Even an adjacent drop has its own destination. It cannot be diverted by a longer pickup.
+  if (from < 0 || y.kind[from] === NONE || y.kind[from] === LEAPFROG) return false;
   if (y.part[from] !== 0) {
     const own = pieceOf(y, from);
     for (const o of outsOf(y, own)) if (o.way === d && own + o.dx + o.dy * y.land.w === from) return true;
@@ -619,6 +612,32 @@ export function facesArm(y: Yard, from: number, d: number): boolean {
   const ways = waysOf(y.kind[from] ?? NONE);
   for (let w = 0; w < ways; w++) if (wayOut(y, from, w) === to) return true;
   return ways === 0 && nextOf(y, from) === to;
+}
+
+/** The work of each entry is fixed until the plumbing changes. Keep it
+ * in the low two bits of the entry so the tick reads it with the tile.
+ * Even a land of 4096 by 4096 uses just 26 bits including the two here. */
+export const SEGMENT = 0;
+export const OUTPUT = 1;
+export const JUNCTION = 2;
+const OTHER = 3;
+
+export const stepTile = (entry: number): number => entry >>> 2;
+
+function handSteps(y: Yard, order: TileList, nodeOf: Wire["nodeOf"], segments: number): TileList {
+  const steps = order.BYTES_PER_ELEMENT === 2 && y.kind.length > 16_384 ? new Int32Array(order.length) : order;
+  for (let o = 0; o < order.length; o++) {
+    const i = order[o] ?? 0;
+    const node = nodeOf[i] ?? -1;
+    const k = y.kind[i] ?? NONE;
+    let action = OTHER;
+    if (node >= 0) {
+      if (node < segments) action = SEGMENT;
+      else if (SPANS[k] !== 1) action = JUNCTION;
+    } else if (RULES[k]?.hands === handOut) action = OUTPUT;
+    steps[o] = (i << 2) | action;
+  }
+  return steps;
 }
 
 /** Works out the yard's plumbing from what stands where. */
@@ -670,7 +689,7 @@ export function rewire(y: Yard): Wire {
   let atOutlet: Map<number, number[]> | undefined;
   let arms = NO_ARMS;
   let taps: Uint8Array | null = null;
-  let pickups: Uint8Array | null = null;
+  let pickups: Uint16Array | null = null;
   for (let i = kind.indexOf(LEAPFROG); i >= 0; i = kind.indexOf(LEAPFROG, i + 1)) {
     const d = y.dir[i] ?? 0;
     const pickup = hopPickup(y, i);
@@ -688,7 +707,7 @@ export function rewire(y: Yard): Wire {
       taps[from] = (taps[from] ?? 0) | (1 << (d + (pickup === 1 ? 0 : 4)));
     }
     if (pickup === 1 || (!passing && !facesArm(y, from, d))) continue;
-    pickups ??= new Uint8Array(n);
+    pickups ??= new Uint16Array(n);
     pickups[from] = (pickups[from] ?? 0) | (1 << (d + (pickup - 2) * 4));
     if (passing) continue;
     if (carries(kind[from] ?? NONE)) redirects = true;
@@ -702,10 +721,11 @@ export function rewire(y: Yard): Wire {
     const to = toward(y.land, from, d);
     taken[to] = ((taken[to] ?? 0) & ~(1 << side)) | (16 << side);
   }
-  const transport = compileTransport(y, taken, DELIVERY, taps, atOutlet);
+  const { order, ...transport } = compileTransport(y, taken, DELIVERY, taps, atOutlet);
   const recipes = ALL_KINDS.map((k) => recipesFor(y.open, k));
   const wire: Wire = {
     ...transport,
+    handSteps: handSteps(y, order, transport.nodeOf, transport.segCount),
     arms,
     taps,
     pickups,
@@ -789,11 +809,10 @@ const PICKING_UP: Delivery = {
   },
   hand(y, to, n, side, over, vFrom, fromWait, wire, depth) {
     const r = wire.receiving;
-    if (r < 0) handTo(y, to, n, side, over, vFrom, fromWait, wire, depth);
-    else {
-      wire.receiving = -1;
-      y.holders.also[r] = n;
-    }
+    if (r < 0) return handTo(y, to, n, side, over, vFrom, fromWait, wire, depth);
+    wire.receiving = -1;
+    y.holders.also[r] = n;
+    return over;
   },
 };
 
