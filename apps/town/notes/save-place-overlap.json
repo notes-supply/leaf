@@ -1,0 +1,9 @@
+{
+  "id": "save-place-overlap",
+  "at": "2026-12-14T17:41Z",
+  "title": "save stopped saving itself twice",
+  "lines": [
+    "in the Works, pressing Save on a marked selection and pressing again could drop the blueprint into an empty place by accident.",
+    "the places now sit above the old controls, so the second press lands on nothing. on a phone Save stays in the bottom row."
+  ]
+}
