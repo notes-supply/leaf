@@ -1,0 +1,135 @@
+/** Runs in the photographed page, after its fonts are ready. Keep the report
+ * structural. Never put words from the page into a picture log. */
+export function textFit(research: boolean) {
+  const cards =
+    ".k-card, .k-info, .k-panel, .k-paper, .k-say, .c-dock, .here-card, .goal, .study-step, .road-tier, .study-ribbon, .study-tools";
+  const findings = new Map<string, number>();
+  const steps = new Set<string>();
+  const details = new Set<string>();
+  const range = document.createRange();
+  const tolerance = 0.5 / devicePixelRatio;
+  let lines = 0;
+  type Piece = { left: number; top: number; right: number; bottom: number; field: string; mark: boolean };
+  const note = (what: string, by: number) => {
+    if (by > tolerance) findings.set(what, Math.max(Math.ceil(by * 10) / 10, findings.get(what) ?? 0));
+  };
+  function check(root: Element) {
+    // Separate scroll surfaces. Check all their contents, even a card or
+    // branch a long way beyond the viewport, in its own coordinate space.
+    const surfaces = new Map<Element, Piece[]>();
+    const put = (el: Element, rect: DOMRect, mark: boolean) => {
+      if (!rect.width || !rect.height) return;
+      const card = el.closest<HTMLElement>(cards);
+      if (!card || getComputedStyle(el).visibility !== "visible") return;
+      const id =
+        card.dataset.step ?? card.dataset.research ?? card.querySelector<HTMLElement>("[data-goal]")?.dataset.goal;
+      const field = [card, id, el.parentElement === card ? null : el.parentElement, el]
+        .filter(Boolean)
+        .map((part) => (part instanceof Element ? (part.classList[0] ?? part.localName) : part))
+        .join(".");
+      const box = card.getBoundingClientRect();
+      const scale = card.offsetWidth ? box.width / card.offsetWidth : 1;
+      // Font leading differs between engines. Use the em inside each range
+      // rectangle, not the extra ascent/descent reserved above and below it.
+      const leading = mark ? 0 : Math.max(0, rect.height - parseFloat(getComputedStyle(el).fontSize) * scale) / 2;
+      const p: Piece = {
+        left: rect.left,
+        top: rect.top + leading,
+        right: rect.right,
+        bottom: rect.bottom - leading,
+        field,
+        mark,
+      };
+      let surface: Element = card;
+      for (let a: Element | null = el; a; a = a.parentElement) {
+        const style = getComputedStyle(a);
+        if (style.opacity === "0") return;
+        const bounds = a.getBoundingClientRect();
+        // A deliberately shortened label is painted only up to the ellipsis.
+        if (style.textOverflow === "ellipsis" || Number(style.webkitLineClamp) > 0) {
+          p.right = Math.min(p.right, bounds.right);
+          p.bottom = Math.min(p.bottom, bounds.bottom);
+          if (p.right <= p.left || p.bottom <= p.top) return;
+        }
+        if (/auto|scroll/.test(style.overflow)) {
+          surface = a;
+          break;
+        }
+        if (a.matches(cards + ", button, .k-chip")) {
+          const outside = Math.max(
+            bounds.left - p.left,
+            p.right - bounds.right,
+            bounds.top - p.top,
+            p.bottom - bounds.bottom,
+          );
+          if (outside > tolerance) {
+            note(field + " outside " + (a.classList[0] ?? a.localName), outside);
+            break;
+          }
+        }
+        if (a.matches(".k-info, .k-panel, .k-paper, .k-say, .c-dock, .here-card")) {
+          surface = a;
+          break;
+        }
+      }
+      const others = surfaces.get(surface) ?? [];
+      for (const q of others) {
+        if (mark && q.mark) continue;
+        const across = Math.min(p.right, q.right) - Math.max(p.left, q.left);
+        if (across > tolerance)
+          note(field + " overlaps " + q.field, Math.min(across, Math.min(p.bottom, q.bottom) - Math.max(p.top, q.top)));
+      }
+      others.push(p);
+      surfaces.set(surface, others);
+      if (!mark) lines++;
+    };
+    const walk = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    for (let text = walk.nextNode(); text; text = walk.nextNode()) {
+      const el = text.parentElement;
+      const value = text.textContent ?? "";
+      if (!el || !value.trim() || el.closest("script, style, option, [hidden]")) continue;
+      range.setStart(text, value.length - value.trimStart().length);
+      range.setEnd(text, value.trimEnd().length);
+      for (const r of range.getClientRects()) put(el, r, false);
+    }
+    for (const mark of root.querySelectorAll(".study-status > .k-i, .study-pic > *, .study-dot"))
+      put(mark, mark.getBoundingClientRect(), true);
+  }
+  check(document.body);
+  const tier = document.querySelector<HTMLSelectElement>(".study-tier");
+  if (research && tier) {
+    const start = tier.value;
+    const change = (v: string) => {
+      tier.value = v;
+      tier.dispatchEvent(new Event("change"));
+    };
+    // Visit each reached tier and each unique study, including its whole
+    // reading pane. No Study, Take or purchase button is pressed.
+    for (const option of tier.options) {
+      if (!/^\d+$/.test(option.value)) continue;
+      change(option.value);
+      const view = document.querySelector(".study-view");
+      if (!view) throw new Error("Missing research tree");
+      check(view);
+      for (const node of view.querySelectorAll<HTMLButtonElement>("[data-step]")) {
+        const id = node.dataset.step;
+        if (!id || steps.has(id)) continue;
+        steps.add(id);
+        node.click();
+        const detail = document.querySelector<HTMLElement>(".study-detail");
+        if (detail?.dataset.research !== id) throw new Error("Study did not open: " + id);
+        details.add(id);
+        check(detail);
+      }
+    }
+    change(start);
+    if (!steps.size) throw new Error("No studies checked");
+  }
+  return {
+    textFit: innerWidth,
+    lines,
+    steps: steps.size,
+    details: details.size,
+    findings: Object.fromEntries(findings),
+  };
+}

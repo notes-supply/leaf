@@ -15,6 +15,7 @@ import { orbitalYard } from "./orbit.ts";
 import { shootFirefox } from "./shot-firefox.ts";
 import { servePage, type Step } from "./shots.ts";
 import { beforeTenth, freePort, placeHome, serve, stage } from "./stage.ts";
+import { textFit } from "./text-fit.ts";
 
 type Size = readonly [number, number, number];
 type Page = "factory" | "clock" | "shares" | "tour" | "works";
@@ -333,6 +334,7 @@ const scenes: Record<string, Scene> = {
   "research-route": { ...research, visible: "[data-research=launchpad], .study-ready" },
   "research-road": { ...research, visible: "[data-research=launchpad], .study-ready" },
   "research-end": { ...research, visible: "[data-research=wirepad], .study-ready" },
+  "research-glass": { ...research, visible: ".study-ready" },
   "research-keel": { ...research, visible: "#panel:not([hidden])" },
 };
 
@@ -434,7 +436,12 @@ async function prepare(base: string, fixture: Scene["stage"] = "mid"): Promise<{
   const world = readWorld(await Bun.file(join(tree, "packages/world/data/world.json")).text());
   const gates = fixture === "free" || fixture === "holding";
   const gateTier = name === "outpost-tier" ? 4 : name === "outpost" ? 5 : name === "tenth-gate" ? 9 : 7;
-  const studyTier = name === "research-end" ? 10 : name === "clerk" || route || name === "projects" ? 8 : null;
+  const studyTier =
+    name === "research-end" || name === "research-glass"
+      ? 10
+      : name === "clerk" || route || name === "projects"
+        ? 8
+        : null;
   const yard =
     scene === project || scene === platform || name === "research-keel"
       ? orbitalYard(name === "research-keel" ? "keel" : name, hasOrbit)
@@ -719,6 +726,7 @@ function steps(view: Scene, at: number, focus = ""): Step[] {
     (view === recipe ||
       name === "research" ||
       name === "research-end" ||
+      name === "research-glass" ||
       name === "research-keel" ||
       name === "clerk" ||
       route ||
@@ -814,6 +822,23 @@ function steps(view: Scene, at: number, focus = ""): Step[] {
             `!document.querySelector(".study-page") || document.querySelector("[data-research=foundry] .study-reading .k-chip")`,
             "Missing stage on the foundry",
           ),
+          ["wait", 300],
+        ]
+      : []),
+    ...(name === "research-glass"
+      ? [
+          [
+            "eval",
+            `(() => {
+            const tier = document.querySelector(".study-tier");
+            tier.value = "2";
+            tier.dispatchEvent(new Event("change"));
+            const windows = document.querySelector("[data-step=windows]");
+            windows.click();
+            windows.scrollIntoView({block:"center",inline:"center"});
+            return true;
+          })()`,
+          ],
           ["wait", 300],
         ]
       : []),
@@ -1022,6 +1047,7 @@ function steps(view: Scene, at: number, focus = ""): Step[] {
         ]
       : []),
     ["shot", `ui-${w}`],
+    ...(preview ? [] : [["eval", `(${textFit.toString()})(${name === "research-end" || name === "research-glass"})`]]),
     ...(name === "fika" || name === "outpost-fika" ? press("Never mind") : []),
   ]);
 }
@@ -1031,7 +1057,8 @@ async function take(browser: string, url: string, plan: Step[]): Promise<void> {
   mkdirSync(dir, { recursive: true });
   const first = widths[0];
   if (!first) throw new Error("No widths");
-  if (browser === "firefox") return shootFirefox(url, plan, dir);
+  const results = preview ? undefined : join(dir, "results.ndjson");
+  if (browser === "firefox") return shootFirefox(url, plan, dir, results);
   const file = join(dir, "steps.json");
   await Bun.write(file, JSON.stringify(plan));
   const child = Bun.spawn([process.execPath, join(repo, "packages/kit/tools/drive.ts"), url, dir, file], {
@@ -1042,7 +1069,7 @@ async function take(browser: string, url: string, plan: Step[]): Promise<void> {
       DRIVE_DPR: String(first[2]),
       DRIVE_PACED: "1",
     },
-    stdout: "ignore",
+    stdout: results ? Bun.file(results) : "ignore",
     stderr: preview ? "ignore" : "inherit",
   });
   if ((await child.exited) !== 0) throw new Error("Chromium failed");
