@@ -4,6 +4,7 @@ import { mkdirSync } from "node:fs";
 import { join, resolve } from "node:path";
 
 import * as F from "@sequoia-leaf/factory";
+import { learn } from "@sequoia-leaf/factory/test/goals.ts";
 import { near, tileNear } from "@sequoia-leaf/factory/test/near.ts";
 import { must, staged } from "@sequoia-leaf/factory/test/yards.ts";
 import { readWorld } from "@sequoia-leaf/world";
@@ -131,6 +132,11 @@ const scenes: Record<string, Scene> = {
   boiler: machine("boiler", false),
   workshop: machine("workshop", false),
   gatherer: machine("gatherer", false),
+  "next-study": {
+    page: "tour",
+    open: () => 'works.close(); works.open("tier");',
+    visible: ".goal:has([data-goal=townlight]) .gl-note",
+  },
   "study-tier": {
     page: "tour",
     stage: "hall",
@@ -304,15 +310,21 @@ async function prepare(base: string, fixture: Scene["stage"] = "mid"): Promise<{
   const world = readWorld(await Bun.file(join(tree, "packages/world/data/world.json")).text());
   const gates = fixture === "free" || fixture === "holding";
   const yard =
-    fixture === "depot"
-      ? depotYard()
-      : fixture === "bench"
-        ? blockedBench()
-        : fixture === "input"
-          ? sideFeed()
-          : gates
-            ? F.create({ tier: 7, seed: 3 })
-            : staged(fixture === "orders" ? "study" : fixture);
+    name === "next-study"
+      ? F.create({ tier: 5, seed: 3 })
+      : fixture === "depot"
+        ? depotYard()
+        : fixture === "bench"
+          ? blockedBench()
+          : fixture === "input"
+            ? sideFeed()
+            : gates
+              ? F.create({ tier: 7, seed: 3 })
+              : staged(fixture === "orders" ? "study" : fixture);
+  if (name === "next-study") {
+    must(yard, { do: "build", kind: "study", ...near(-4, -3), dir: 0 });
+    learn(yard, F.goal("breaker"));
+  }
   if (name === "study-goods" || name === "study-tier") {
     must(yard, { do: "build", kind: "study", ...near(-3, -2), dir: 0 });
     must(yard, { do: "study", research: "workshop" });
@@ -530,6 +542,15 @@ function steps(view: Scene, at: number, focus = ""): Step[] {
           ...press("Build at home"),
           until('document.querySelector(".c-dock").innerText.includes("Your home.")', "Not back home"),
           ["wait", 1200],
+        ]
+      : []),
+    ...(name === "next-study"
+      ? [
+          [
+            "eval",
+            `(document.querySelector('.goal:has([data-goal=townlight]) .gl-note').scrollIntoView({block:'center'}),true)`,
+          ],
+          ["wait", 300],
         ]
       : []),
     ...(name === "study-tier"
