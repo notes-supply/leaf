@@ -46,24 +46,9 @@ function mixer(m: Kind, k: Item): Entry {
  * what, each with how many of it one of grade 1 gives a minute, first where its recipes only turn one
  * of the mix's things into another (creosote from pitch), and so for each mix that gives it, in the
  * order its machines are named (copper broken in a breaker, then smelted in a scrap smelter); for a load,
- * what it holds, what fills it and what opens it; or for a thing from the ground, who gathers it and where it lies.
+ * what it holds, what fills it and what opens it; or for a thing from the ground, who gathers it.
  */
-/** Keep uses and outstanding orders ahead of the long list of plots. */
-export function madeRows(p: ItemPrint, uses: readonly Row[] = []): Row[] {
-  const rows = [...origins(p), ...uses];
-  if (p.found.length)
-    rows.push({
-      label: "Lies in",
-      things: p.found.map(([plot, tiles, yours]) => ({
-        ref: plotRef(plot),
-        note: tilesText(tiles),
-        ...(yours ? { lit: true, tag: "yours" } : {}),
-      })),
-    });
-  return rows;
-}
-
-function origins(p: ItemPrint): Row[] {
+export function madeRows(p: ItemPrint): Row[] {
   const k = p.item;
   const recipe = RECIPE[k];
   const mixes = [...new Set(p.makers.map((m) => MIX_OF[m]).filter((m) => m?.gives.includes(k)))];
@@ -159,4 +144,20 @@ function grownRows(p: ItemPrint): Row[] {
         .map((m) => ({ ref: machineRef(m), note: perMinute(makes(m, 1, plan)) })),
     },
   ];
+}
+
+/** A long run of plots follows the things this goes into. */
+export function depositRows(p: ItemPrint): Row[] {
+  return p.found.length
+    ? [
+        {
+          label: "Lies in",
+          things: p.found.map(([plot, tiles, yours]) => ({
+            ref: plotRef(plot),
+            note: tilesText(tiles),
+            ...(yours ? { lit: true, tag: "yours" } : {}),
+          })),
+        },
+      ]
+    : [];
 }

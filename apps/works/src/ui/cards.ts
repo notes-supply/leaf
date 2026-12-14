@@ -100,7 +100,7 @@ import {
 } from "./goal.ts";
 import { groundCard, type GroundPrint, type LandHands, plotCard, type PlotPrint } from "./land.ts";
 import type { LaunchPrint } from "./launch.ts";
-import { madeRows } from "./made.ts";
+import { depositRows, madeRows } from "./made.ts";
 import type { Flow } from "./numbers.ts";
 import { fitted, TOOL_ICON, yardIcon } from "./parts.ts";
 import { perkCard } from "./perks.ts";
@@ -449,9 +449,9 @@ const machineFace = (art: Art, p: MachinePrint): Face =>
 function itemCard(art: Art, p: ItemPrint, links: readonly Row[], hands: Hands): Description {
   const k = p.item;
   const info = ITEM_INFO[k];
-  const uses: Row[] = [];
-  if (k === SPENT) uses.push({ label: "From", things: [{ ref: machineRef(REACTOR) }] });
-  uses.push({ label: "Asked for by", things: entries(p.asked) }, ...links);
+  const sources = madeRows(p);
+  if (k === SPENT) sources.push({ label: "From", things: [{ ref: machineRef(REACTOR) }] });
+  const uses = [{ label: "Asked for by", things: entries(p.asked) }, ...links, ...depositRows(p)];
   const tag = p.depotPay === null ? "The depot and cart stops won't take this." : (STEPS[info?.step ?? 0] ?? "");
   return {
     ...itemFace(art, k),
@@ -464,12 +464,13 @@ function itemCard(art: Art, p: ItemPrint, links: readonly Row[], hands: Hands): 
       { label: "Base worth", value: exact(info?.worth ?? 0) },
       ...(p.depotPay === null ? [] : [{ label: "Depot pays", value: exact(p.depotPay) }]),
     ],
+    sections: sources.filter((r) => r.things.length).map((r) => ({ ...r, s: "things", look: "lines" })),
     blocks: [
       ...offerRows(p.buyer, hands.buyer).map((body) => ({ body })),
       ...(p.usedFor === null ? [] : [{ body: p.usedFor }]),
       ...(p.lock && !links.length ? [{ body: `${p.lock}.` }] : []),
     ],
-    rows: madeRows(p, uses).map((r) => ({ ...r, look: "lines" })),
+    rows: uses.map((r) => ({ ...r, look: "lines" })),
   };
 }
 
@@ -716,6 +717,7 @@ function standingCard(art: Art, p: StandingPrint, hands: Hands): Description {
     ],
     ...(own?.sections ? { sections: [...(base.sections ?? []), ...own.sections(p)] } : {}),
     rows,
+    ...(!p.visiting && own?.setting ? { setting: own.setting(art, p, hands) } : {}),
     actions: p.visiting ? [] : actions,
   };
 }

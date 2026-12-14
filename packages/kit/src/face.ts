@@ -62,6 +62,20 @@ export interface Action {
   readonly on: (button: HTMLButtonElement) => void;
 }
 
+/** A pick from one set, with the reset first. A short set fits as a row of slots. */
+export interface Setting {
+  readonly label: string;
+  readonly options: readonly {
+    readonly label: string;
+    readonly ref?: Ref;
+    readonly icon: Node;
+    readonly lit: boolean;
+    readonly hint: string;
+    readonly about: string;
+    readonly on: () => void;
+  }[];
+}
+
 export interface Line {
   readonly text: string;
   readonly refs?: readonly Ref[];
@@ -100,6 +114,7 @@ export interface Description {
   readonly sections?: readonly Section[];
   readonly blocks?: readonly Block[];
   readonly rows?: readonly Row[];
+  readonly setting?: Setting;
   readonly actions?: readonly Action[];
   readonly coming?: Promise<unknown>;
 }
@@ -113,7 +128,7 @@ const PARTS: readonly (readonly [Part, (d: Description, pinned: boolean) => bool
   ["sections", (d) => (d.sections?.length ?? 0) > 0],
   ["blocks", (d) => (d.blocks?.length ?? 0) > 0],
   ["rows", (d) => d.rows?.some((r) => r.things.length > 0) ?? false],
-  ["actions", (d, pinned) => pinned && (d.actions?.length ?? 0) > 0],
+  ["actions", (d, pinned) => pinned && ((d.actions?.length ?? 0) > 0 || (d.setting?.options.length ?? 0) > 0)],
 ];
 
 export function partsOf(d: Description, pinned: boolean, glance = false): Part[] {
@@ -387,6 +402,41 @@ function actionOf(a: Action, card: Ref, h: Hands): HTMLElement {
   return b;
 }
 
+/** The picture opens the selected entry for reading. Only the list changes the setting. */
+function settingOf({ label, options }: Setting, card: Ref, h: Hands): HTMLElement[] {
+  const first = options[0];
+  if (!first) return [];
+  if (options.length <= 7) return options.map((a) => actionOf({ ...a, label: a.hint, look: "slot" }, card, h));
+  const current = options.find((a) => a.lit) ?? first;
+  const choices = [first, ...options.slice(1).toSorted((a, b) => a.label.localeCompare(b.label))];
+  const pick = el(
+    "select",
+    "k-select",
+    {
+      "aria-label": label,
+      onkeydown: (e) => e.stopPropagation(),
+      onchange: () => {
+        const next = choices[Number(pick.value)];
+        // The next print confirms the change. A refusal keeps the old value.
+        pick.value = String(choices.indexOf(current));
+        if (next && next !== current) next.on();
+      },
+    },
+    ...choices.map((a, i) => el("option", "", { value: String(i), text: a.label, selected: a === current })),
+  );
+  const ref = current.ref ?? said(current.label, current.about);
+  return [
+    el(
+      "div",
+      "k-info-setting",
+      {},
+      el("span", "k-label", { text: label }),
+      thingOf(h, ref, { bare: true, name: current.label, icon: current.icon }),
+      el("div", "k-select-box k-info-index", {}, pick, icon("down")),
+    ),
+  ];
+}
+
 const WORDLY = /[\p{L}\p{N}]/u;
 const LONGER = /^ \p{Lu}/u;
 
@@ -563,7 +613,13 @@ function partOf(part: Exclude<Part, "head">, d: Description, f: Face, h: Hands):
         ...(d.rows ?? []).filter((r) => r.things.length > 0).map((r) => rowOf(r.label, r.things, r.look, h)),
       );
     case "actions":
-      return el("div", "k-info-part k-info-acts", {}, ...(d.actions ?? []).map((a) => actionOf(a, f.card, h)));
+      return el(
+        "div",
+        "k-info-part k-info-acts",
+        {},
+        ...(d.setting ? settingOf(d.setting, f.card, h) : []),
+        ...(d.actions ?? []).map((a) => actionOf(a, f.card, h)),
+      );
   }
 }
 

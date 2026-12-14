@@ -22,7 +22,21 @@ import { beside, type Box, footed, type Keep, type Side } from "./place.ts";
 import { longPress } from "./press.ts";
 import { type Release, scope } from "./scope.ts";
 
-export type { Action, Block, Chip, Description, Entry, Line, Part, Ref, Row, Section, Stat, SumRow } from "./face.ts";
+export type {
+  Action,
+  Block,
+  Chip,
+  Description,
+  Entry,
+  Line,
+  Part,
+  Ref,
+  Row,
+  Section,
+  Setting,
+  Stat,
+  SumRow,
+} from "./face.ts";
 export { deep, partsOf, said } from "./face.ts";
 
 export type Describe = (id: string) => Description | null;

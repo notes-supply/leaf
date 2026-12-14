@@ -1201,7 +1201,24 @@ button.k-info-stat:hover .k-label,
 }
 .k-info-index > .k-select {
   width: 100%;
+  min-width: 0;
   font: var(--f-ui);
+}
+.k-info-setting {
+  display: flex;
+  align-items: center;
+  flex: 1 1 100%;
+  min-width: 0;
+  gap: var(--k-row-gap);
+}
+.k-info-setting > .k-info-index {
+  flex: 1;
+  min-width: 0;
+}
+.k-info-setting > .k-thing {
+  justify-content: center;
+  min-width: calc(var(--u) * 20);
+  min-height: calc(var(--u) * 20);
 }
 .k-info.sheet .k-info-index > .k-select {
   min-height: calc(var(--u) * 22);

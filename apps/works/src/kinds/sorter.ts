@@ -61,7 +61,10 @@ export const sorter: KindPage = {
   flips: true,
   standing: {
     rows: sorterRows,
-    actions: (art, p, hands) => sorterActions(art, p, (item) => hands.act({ do: "sort", x: p.x, y: p.y, item })),
+    setting: (art, p, hands) => ({
+      label: "Sort",
+      options: sorterActions(art, p, (item) => hands.act({ do: "sort", x: p.x, y: p.y, item })),
+    }),
     blocks: (p, hands) => (hands ? sorterBlocks(p, (but) => hands.act({ do: "sortBut", x: p.x, y: p.y, but })) : []),
     // Its rules' line is of every belt; what it does is its own to say.
     said: sorterSaid,

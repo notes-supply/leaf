@@ -4,7 +4,7 @@
  * thing to make.
  */
 import { isItem, type Item, ITEM_INFO, type Kind, MADE_BY, makes, RECIPE } from "@sequoia-leaf/factory";
-import type { Action, Row, Stat } from "@sequoia-leaf/kit/card.ts";
+import type { Row, Setting, Stat } from "@sequoia-leaf/kit/card.ts";
 import { icon } from "@sequoia-leaf/kit/dom.ts";
 import { perMinute } from "@sequoia-leaf/kit/say.ts";
 import { sfx } from "@sequoia-leaf/kit/sound.ts";
@@ -45,7 +45,7 @@ const canMake = (p: MachinePrint): Row[] => [
 ];
 
 /** The buttons that tell a machine one thing to make, or anything. */
-function recipes(art: Art, p: StandingPrint, hands: Hands): Action[] {
+function recipes(art: Art, p: StandingPrint, hands: Hands): Setting["options"] {
   const { x, y } = p;
   const pick = (item: Item | null): void => {
     hands.act({ do: "recipe", x, y, item });
@@ -54,16 +54,15 @@ function recipes(art: Art, p: StandingPrint, hands: Hands): Action[] {
   return [
     {
       label: "Any recipe",
-      look: "slot",
       icon: icon("more"),
       lit: p.set === null,
       hint: "Any recipe",
       about: "It makes whichever item its inputs combine into.",
       on: () => pick(null),
     },
-    ...p.machine.recipes.map((out): Action => ({
-      label: `Only ${many(out)}`,
-      look: "slot",
+    ...p.machine.recipes.map((out) => ({
+      label: ITEM_INFO[out]?.name ?? "",
+      ref: recipeRef(out),
       icon: art.item(out),
       lit: p.set === out,
       hint: `Only ${many(out)}`,
@@ -78,6 +77,6 @@ export const MACHINE = {
   pointer: "holding",
   pace: makesA,
   rows: canMake,
-  standing: { actions: recipes },
+  standing: { setting: (art, p, hands) => ({ label: "Make", options: recipes(art, p, hands) }) },
   faces: true,
 } as const satisfies Partial<KindPage>;
