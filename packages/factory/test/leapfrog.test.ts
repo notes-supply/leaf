@@ -567,3 +567,25 @@ test("a charger hands a flat cell to a distant Arm before taking it back for cha
   expect(F.held(y.holders, row(y, 40, 14), F.CHARGED.plain)).toBe(1);
   expect(y.holders.making[r]).toBe(F.NONE);
 });
+
+test.each([1, 5, 9])("a grade %i joiner does not wait on a rejected item for an Arm overhead", (grade) => {
+  const y = designYard();
+  put(y, "pylon", 37, 14, 0);
+  put(y, "crate", 38, 11, 1);
+  put(y, "belt", 38, 12, 1, grade);
+  put(y, "crate", 36, 13, 0);
+  put(y, "belt", 37, 13, 0, grade);
+  put(y, "joiner", 38, 13, 0, grade);
+  put(y, "belt", 39, 13, 0, grade);
+  put(y, "crate", 40, 13, 0);
+  F.setOpen(y, 40, 13, false);
+  must(y, { do: "build", kind: "leapfrog", ...spring, dir: 1, pickup: 3, item: "plank" });
+  put(y, "crate", 38, 17, 1);
+  const ingot = F.item("ingot");
+  F.put(y.holders, row(y, 38, 11), F.DEADFALL);
+  for (let n = 0; n < 12; n++) F.put(y.holders, row(y, 36, 13), ingot);
+  F.stepTo(y, 250);
+  expect(F.held(y.holders, row(y, 40, 13), ingot)).toBe(12);
+  expect(y.item[F.at(y, 38, 12)]).toBe(F.DEADFALL);
+  expect(F.status(y, F.at(y, 38, 12))?.trouble).toBe(true);
+});

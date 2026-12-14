@@ -347,14 +347,17 @@ export function tileBox(x: number, y: number, ref?: string): Spot {
     const d = w.dir[i] ?? 0;
     const dx = DX[d] ?? 0;
     const dy = DY[d] ?? 0;
-    const run = (start: number, end: number) =>
-      onPage({
-        x: x + Math.min(dx * start, dx * end),
-        y: y + Math.min(dy * start, dy * end),
-        w: 1 + Math.abs(dx * (end - start)),
-        h: 1 + Math.abs(dy * (end - start)),
-      });
-    return { ...run(-Math.max(...HOP_REACHES), 0), keep: { ...hud, partner: run(1, Math.max(...HOP_REACHES) + 1) } };
+    const behind = Math.max(...HOP_REACHES);
+    const ahead = behind + 1;
+    return {
+      ...onPage({
+        x: x + Math.min(-dx * behind, dx * ahead),
+        y: y + Math.min(-dy * behind, dy * ahead),
+        w: 1 + Math.abs(dx) * (behind + ahead),
+        h: 1 + Math.abs(dy) * (behind + ahead),
+      }),
+      keep: hud,
+    };
   }
   const other = i < 0 ? -1 : partnerOf(w, i);
   const keep = other < 0 ? hud : { ...hud, partner: onPage(pieceBox(w, other)) };
@@ -495,6 +498,52 @@ export function refreshCard(): void {
   keepStatusRoom();
 }
 
+type Pan = (dx: number, dy: number) => void;
+type Scale = (z: number) => void;
+
+/** Make room once, for both sets of choices. The two distances can then
+ * change under a still pointer without moving the card or the yard. */
+function frameArm(card: HTMLElement, pan: Pan, scale: Scale): (() => void) | undefined {
+  const sheet = card.classList.contains("sheet");
+  const frame = card.getBoundingClientRect();
+  const style = getComputedStyle(document.body);
+  const top = (Number.parseFloat(style.getPropertyValue(sheet ? "--sheet-top" : "--toph")) || 0) + 2 * GAP;
+  const floor = window.innerHeight - (Number.parseFloat(style.getPropertyValue("--sheet-floor")) || 0);
+  const bottom = sheet
+    ? floor - sheetMinimum(frame.height, window.innerHeight)
+    : Number.parseFloat(style.getPropertyValue("--handt")) || floor;
+  const first = askedBox();
+  // On a phone the side column and Fika stand at opposite ends of the sheet.
+  const cat = sheet ? document.getElementById("cat")?.getBoundingClientRect() : undefined;
+  const left = sheet ? (cat?.right ?? 0) + GAP / 2 : 2 * GAP;
+  const right = sheet ? frame.width - GAP / 2 : window.innerWidth - 2 * GAP;
+  const below = bottom - GAP;
+  const fits = first.x >= left && first.y >= top && first.x + first.w <= right && first.y + first.h <= below;
+  const beside = first.x + first.w <= frame.left || first.x >= frame.right;
+  if (fits && (sheet ? first.y + first.h <= frame.top : beside)) return;
+
+  const cam = S.cam;
+  const before = { ...cam, z: S.view.z };
+  const room = right - left - (sheet ? 0 : frame.width + GAP);
+  const ratio = Math.min(1, room / first.w, (below - top) / first.h);
+  if (ratio < 1) scale(before.z * ratio);
+  const run = askedBox();
+  // Use the nearest side with room for a card. Leave a sheet the whole row.
+  const offset = !sheet && run.x + run.w / 2 > window.innerWidth / 2 ? frame.width + GAP : 0;
+  const x = Math.max(left + offset, Math.min(run.x, left + offset + room - run.w));
+  const y = sheet ? top : Math.max(top, Math.min(run.y, below - run.h));
+  pan(x - run.x, y - run.y);
+  moveCard(canvasCard, askedBox());
+  const view = S.view;
+  const lifted = { ...cam };
+  return () => {
+    if (cam !== S.cam || cam.x !== lifted.x || cam.y !== lifted.y || S.view !== view) return;
+    scale(before.z);
+    const k = S.view.z / S.view.dpr;
+    pan((cam.x - before.x) * k, (cam.y - before.y) * k);
+  };
+}
+
 /**
  * Keeps the yard in step with the cards: the tile whose card is pinned is marked on the yard, with a
  * tap. A finger's card is a sheet the kit keeps off its tile (along the bottom, or the top); where
@@ -502,7 +551,7 @@ export function refreshCard(): void {
  * is placed again beside it, whole along the bottom. For a piece with two ends, make room for both
  * above the sheet, or for the other end first if the run is too long.
  */
-export function followCards(pan: (dx: number, dy: number) => void): void {
+export function followCards(pan: Pan, scale: Scale): void {
   let was = -1;
   let returnView: (() => void) | undefined;
   const own = scope();
@@ -518,8 +567,14 @@ export function followCards(pan: (dx: number, dy: number) => void): void {
     if (now < 0) return;
     sfx.tap();
     own.frame(() => {
+      if (S.picked !== now) return;
+      if (S.world.kind[now] === LEAPFROG) {
+        const card = document.querySelector<HTMLElement>(".k-info.pinned");
+        if (card) returnView = frameArm(card, pan, scale);
+        return;
+      }
       const sheet = document.querySelector(".k-info.sheet");
-      if (!sheet || S.picked !== now) return;
+      if (!sheet) return;
       const ref = partnerOf(S.world, S.picked) < 0 ? undefined : tileRef(S.picked);
       const short = cut(sheet);
       if (!short && !ref) return;

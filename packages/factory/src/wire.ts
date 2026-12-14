@@ -240,7 +240,10 @@ const PLAIN = Uint8Array.from(RULES, (r) => (r.wants === anything && r.room === 
 /** Whether the tile at `i` has something finished that it means to hand to the tile at `to`. */
 export function ready(y: Yard, i: number, to: number): boolean {
   if (i < 0) return false;
-  if (CARRIES[y.kind[i] ?? NONE] === 1 && y.wire) return readyCarrier(y, i, to, y.wire, DELIVERY);
+  // A turn-taking crossing must not wait for an outlet serving an Arm.
+  const wire = y.wire;
+  if (wire && (wire.taken[to] ?? 0) >= 16 && outletMask(y, i, to)) return false;
+  if (CARRIES[y.kind[i] ?? NONE] === 1 && wire) return readyCarrier(y, i, to, wire, DELIVERY);
   const r = rulesAt(y, i);
   return r ? r.ready(KIT, y, pieceOf(y, i), to) : false;
 }

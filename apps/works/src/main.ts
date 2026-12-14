@@ -37,6 +37,7 @@ import { type Art, openArt } from "./art/index.ts";
 import { isBare } from "./bare.ts";
 import {
   cameraHooks,
+  cardScale,
   ease,
   inset,
   inView,
@@ -658,7 +659,7 @@ async function boot(): Promise<Page | null> {
     if (covered() !== was) rest();
   };
   rungHooks.changed = (): void => (mapResized ? cameraHooks.remeasure() : measure());
-  followCards(pan);
+  followCards(pan, cardScale);
 
   function fit(): void {
     measure();

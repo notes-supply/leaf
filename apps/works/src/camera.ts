@@ -383,6 +383,18 @@ function stepAbout(by: number, about: Pt, withYou: boolean): boolean {
   return S.view.z !== before;
 }
 
+/** Settle immediately on the largest yard step that leaves the selected
+ * span in view. An open card stays in the yard, even on a narrow phone. */
+export function cardScale(z: number): void {
+  if (z === S.view.z) return;
+  const { base, rests, at } = screen();
+  const limit = Math.max(1, z);
+  const step = framing.map ? rests.findLastIndex((r) => r <= limit) - at : Math.floor(limit) - base;
+  if (step === steps) return;
+  settle();
+  stepAbout(step - steps, { x: 0, y: 0 }, false);
+}
+
 /** With the country, the step furthest out (as `zoomSteps` counts): the whole country. */
 export const furthestStep = (): number => -screen().at;
 
