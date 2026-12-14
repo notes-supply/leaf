@@ -251,9 +251,13 @@ export function studyMap(view: HTMLElement, life: Scope, actions: Actions) {
     if (moveTo && p) focus(p);
   }
 
-  // Put the gap between studies where Show in tree was pressed.
+  // A card can open Research before the book's first resize. Keep the
+  // original press until we can put a gap between studies under it.
   function leaveClear(from: DOMRect) {
-    if (!lens || !current) return;
+    if (!lens || !current) {
+      avoid = from;
+      return;
+    }
     const x = from.left + from.width / 2;
     const y = from.top + from.height / 2;
     const r = chart.getBoundingClientRect();
