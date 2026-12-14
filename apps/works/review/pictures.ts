@@ -262,7 +262,7 @@ const scenes: Record<string, Scene> = {
     visible: ".c-dock, .here-card",
   },
   outpost: { page: "works", stage: "holding", open: (_, site) => `worksSeeSite(${site})`, visible: ".c-dock" },
-  "outpost-refund": { page: "works", stage: "free", open: (_, site) => `worksSeeSite(${site})`, visible: ".c-dock" },
+  "outpost-refund": { page: "works", stage: "free", open: () => "", visible: canvas },
   research,
   projects: {
     page: "tour",
@@ -517,6 +517,9 @@ const press = (label: string): Step[] => [
 const hasKites = name === "kites" && (await Bun.file(join(tree, "apps/works/src/country/flight.ts")).exists());
 const hasJobs = name === "keeper" && (await Bun.file(join(tree, "apps/works/src/country/keeper.ts")).exists());
 const hasHall = name === "headquarters" && (await Bun.file(join(tree, "apps/works/src/hq/headquarters.ts")).exists());
+const hasRefund =
+  name === "outpost-refund" &&
+  (await Bun.file(join(tree, "apps/api/migrations/0088_works_outpost_refunds.ts")).exists());
 function depotSteps(first: boolean): Step[] {
   const tap: Step = ["tapAt", "works.page(...works.state().land.depot)"];
   if (name !== "headquarters")
@@ -613,6 +616,7 @@ function steps(view: Scene, at: number, focus = ""): Step[] {
       "Card did not open",
     ),
     ["eval", "document.fonts.ready.then(()=>true)"],
+    ...(hasRefund ? [until(button("Thanks"), "No outpost refund on arrival")] : []),
     ["wait", entry === "factory" ? 1600 : standalone ? 300 : 1500],
     ...(name === "kites" && i === 0
       ? [
