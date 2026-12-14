@@ -1739,6 +1739,15 @@
       .k-info.pinned:has(.arm-reach) .k-info-block {
         padding-block: var(--k-label-gap);
       }
+      /* Fit a whole row of goods under the two distances on a narrow
+         sheet, keeping each button at least 44 pixels high. */
+      .k-info.pinned.sheet:has(.arm-reach) {
+        --k-info-gap: var(--k-label-gap);
+        padding-top: var(--k-label-gap);
+        .k-info-block {
+          padding-block: var(--u);
+        }
+      }
       /* A pair of equal rows. Keep both ends in sight with room for
          Another, even when the Arm stretches seven tiles across a line. */
       .k-info-block:has(> .k-info-body > :is(.arm-pickup, .arm-reach)) {
