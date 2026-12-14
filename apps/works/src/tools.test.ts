@@ -77,6 +77,7 @@ import {
   runOver,
   runStart,
   setTool,
+  stepHistory,
   takeAway,
   tapBelt,
   turnAt,
@@ -89,6 +90,7 @@ import { cardKey, moveFrom, tileRef } from "./ui/card.ts";
 import { handPrint } from "./ui/dock.ts";
 import { printOf } from "./ui/prints.ts";
 import { machineRef } from "./ui/refs.ts";
+import { yardStep } from "./undo-where.ts";
 import { again, coins, differences, doNow, runYard } from "./yard.ts";
 
 useFakeLeaf();
@@ -765,17 +767,28 @@ describe("a drag ends with what is in hand", () => {
 });
 
 describe("Undo, done by the rules", () => {
+  test("a dock warns about lost routes in both directions before the press", async () => {
+    await opened(yardAt(3), 100_000);
+    const here = near(4, 0);
+    expect(doNow(act({ do: "build", kind: "loading", ...here, dir: 0 }))).not.toHaveProperty("refused");
+    expect(yardStep("undo")?.warning).toBeTruthy();
+    expect(undo()).toBe(true);
+    expect(yardStep("redo")?.warning).toBeTruthy();
+    expect(stepHistory("redo")).toBe(true);
+    expect(kindAt(here)).toBe("loading");
+  });
+
   test("is one command naming the yard's newest entry, done alike on the page and on Leaf, and shows while there is one", async () => {
     const fake = await opened(yardAt(2), 100);
     const [a] = clear(1);
     if (!a) throw new Error("no room");
-    expect(handPrint().undo).toBe(false);
+    expect(!!yardStep("undo")).toBe(false);
     setTool(BELT);
     expect(place(a.x, a.y)).toBe(true);
     const id = S.world.history.at(-1)?.id;
-    expect(handPrint().undo).toBe(true);
+    expect(!!yardStep("undo")).toBe(true);
     expect(undo()).toBe(true);
-    expect([kindAt(a), S.world.history, handPrint().undo]).toEqual([undefined, [], false]);
+    expect([kindAt(a), S.world.history, !!yardStep("undo")]).toEqual([undefined, [], false]);
     await until(() => fake.leaf.commands.length >= 2);
     await Bun.sleep(2);
     expect(fake.leaf.commands.slice(1)).toMatchObject([{ do: "undo", entry: id }]);
@@ -790,10 +803,15 @@ describe("Undo, done by the rules", () => {
     expect(place(a.x, a.y)).toBe(true);
     await until(() => fake.leaf.posts >= 1);
     await again();
-    expect([kindAt(a), handPrint().undo]).toEqual(["belt", true]);
+    expect([kindAt(a), !!yardStep("undo")]).toEqual(["belt", true]);
     expect(undo()).toBe(true);
     await until(() => fake.leaf.posts >= 2);
     expect([kindAt(a), kindOn(fake.leaf.yard, a)]).toEqual([undefined, undefined]);
+    await again();
+    expect(yardStep("redo")?.tiles).toEqual([at(S.world, a.x, a.y)]);
+    expect(stepHistory("redo")).toBe(true);
+    await until(() => fake.leaf.posts >= 3);
+    expect([kindAt(a), kindOn(fake.leaf.yard, a), differences()]).toEqual(["belt", "belt", 0]);
   });
 
   test("another page's Undo of the same thing comes first: this page's is refused by Leaf, and nothing is undone twice", async () => {
@@ -850,12 +868,12 @@ describe("Undo, done by the rules", () => {
     setTool(CRATE);
     expect(place(a.x, a.y)).toBe(true);
     await until(() => fake.leaf.posts >= 1);
-    expect(handPrint().undo).toBe(true);
+    expect(!!yardStep("undo")).toBe(true);
     // The crate's card: Shut it; Leaf says it is done.
     expect("refused" in doNow({ do: "crate", x: a.x, y: a.y, open: false })).toBe(false);
     await until(() => fake.leaf.posts >= 2);
     const open = (y: Yard): number | undefined => y.holders.open[holderOf(y, at(y, a.x, a.y))];
-    expect(handPrint().undo).toBe(false);
+    expect(!!yardStep("undo")).toBe(false);
     expect(undo()).toBe(false);
     await Bun.sleep(5);
     expect([kindAt(a), open(S.world), kindOn(fake.leaf.yard, a), open(fake.leaf.yard)]).toEqual([

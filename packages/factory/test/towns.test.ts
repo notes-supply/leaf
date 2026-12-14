@@ -105,8 +105,12 @@ describe("a route to a town", () => {
     must(y, { do: "send", town: 2, x: dock[0], y: dock[1] });
     for (let k = 0; k < 600; k++) F.step(y);
     expect(y.routes.length).toBe(1);
-    must(y, { do: "remove", x: dock[0], y: dock[1] });
+    must(y, { do: "remove", x: dock[0], y: dock[1], id: "lift" });
     expect(y.routes).toEqual([]);
+    must(y, { do: "undo", entry: "lift", id: "restore" });
+    expect([y.kind[F.at(y, ...dock)], y.routes]).toEqual([F.LOADING, []]);
+    must(y, { do: "redo", entry: "restore" });
+    expect([y.kind[F.at(y, ...dock)], y.routes]).toEqual([F.NONE, []]);
   });
 
   it("is kept with its town and read back the same, as the newest version; a state with no route to a town is kept as before", () => {
@@ -125,7 +129,7 @@ describe("a route to a town", () => {
     ]);
     expect(back && F.check(back)).toBe(F.check(y));
     expect(F.keptLater(text)).toBe(false);
-    expect(F.keptLater(JSON.stringify({ ...JSON.parse(text), v: F.PROJECT_BOOK + 1 }))).toBe(true);
+    expect(F.keptLater(JSON.stringify({ ...JSON.parse(text), v: F.REDO + 1 }))).toBe(true);
   });
 
   it("buys another cart by a command at the price shown, and refuses one at a price moved since", () => {

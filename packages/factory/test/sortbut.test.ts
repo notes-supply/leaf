@@ -19,8 +19,8 @@ import { give, must } from "./yards.ts";
 const plank = F.item("plank");
 const brick = F.item("brick");
 const yard = (tier = 4): F.Yard => F.create({ land: bareLand(15, 9, [], [12, 4]), tier, seed: 1 });
-/** The check of a yard but for what Undo would undo. */
-const checkOf = (y: F.Yard): number => F.check({ ...y, history: [] });
+/** The check of a yard apart from either stack of edits. */
+const checkOf = (y: F.Yard): number => F.check({ ...y, history: [], redo: [] });
 const run = (y: F.Yard, ticks: number): void => {
   for (let k = 0; k < ticks; k++) F.step(y);
 };
@@ -359,6 +359,6 @@ describe("the version a yard keeping it is kept as", () => {
     expect(newerThan(text, F.BOARD_BACK)).toBe(true);
     expect(newerThan(text, F.SORT_BUT)).toBe(false);
     expect(F.keptLater(text, y.land)).toBe(false);
-    expect(F.keptLater(JSON.stringify({ ...JSON.parse(text), v: F.PROJECT_BOOK + 1 }), y.land)).toBe(true);
+    expect(F.keptLater(JSON.stringify({ ...JSON.parse(text), v: F.REDO + 1 }), y.land)).toBe(true);
   });
 });

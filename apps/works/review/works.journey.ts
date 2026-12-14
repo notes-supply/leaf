@@ -120,6 +120,17 @@ async function turnPiece(j: Journey, piece: "Belt" | "Splitter"): Promise<void> 
   await j.until("piece removed", `!(${remove})`);
 }
 
+/** Pick up where the first row removed its belt. Check the floor itself, as well as both presses. */
+async function beltHistory(j: Journey): Promise<void> {
+  const belts = 'win.worksPieces("Belt").length';
+  const n = Number(await j.read(belts));
+  const history = "#yard-history button:enabled";
+  await j.press("Undo", button("Undo", history));
+  await j.until("the belt returned", `${belts} === ${n + 1}`);
+  await j.press("Redo", button("Redo", history));
+  await j.until("the belt was removed again", `${belts} === ${n}`);
+}
+
 const sources = [
   [1, "ingot"],
   [-1, "deadfall"],
@@ -442,6 +453,8 @@ async function kites(j: Journey): Promise<void> {
   await j.picture("kite-knot");
   await j.press("Undo", button("Undo", ".c-tools button"));
   await j.until("a way back", 'document.querySelector(".c-reach:enabled")');
+  await j.press("Redo", button("Redo", ".c-tools button:enabled"));
+  await j.until("back at the dead end", '!document.querySelector(".c-reach:enabled")');
   await j.press("Reset", button("Reset", ".c-tools button"));
   await trace([2, 8, 13, 14, 8, 9, 4, 3, 9, 15]);
   const save = button("Save picture", ".c-tools button");
@@ -1213,6 +1226,10 @@ async function workshop(j: Journey): Promise<void> {
   await j.until("the original is kept", button("Save copy", ".ws-head button:enabled"));
   await j.press("Undo", button("Undo", ".workshop button"));
   await j.until("one undo returns to the saved design", button("Place", ".ws-head button:enabled"));
+  await j.press("Redo", button("Redo", ".workshop button:enabled"));
+  await j.until("redo restores the edited copy", button("Save copy", ".ws-head button:enabled"));
+  await j.press("Undo", button("Undo", ".workshop button:enabled"));
+  await j.until("the original can be placed again", button("Place", ".ws-head button:enabled"));
   await j.press("Leave");
   await j.until("returned to the yard", '!document.querySelector(".workshop")');
   // Leave already returns to the yard. Escape would open Settings over the tools.
@@ -2108,6 +2125,7 @@ const visits = {
   yard: (j: Journey) =>
     j.rows([
       ["Place a belt, rotate it and remove it", () => turnPiece(j, "Belt")],
+      ["Undo removing the belt, then Redo", () => beltHistory(j)],
       ["Turn a splitter four times in place", () => turnPiece(j, "Splitter")],
       ["Feed a mill over a second belt with an Arm", () => leapfrog(j)],
       ["Set reach and Only this item, Undo and take Another Arm", () => armSettings(j)],

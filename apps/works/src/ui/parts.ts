@@ -186,6 +186,29 @@ const ICONS = {
     "........w.",
     "...wwwww..",
   ],
+  // One step either way. The brass stop and straight pointer belong to history alone.
+  earlier: [
+    "YY.....w..",
+    "Yy....ww..",
+    "Yy...www..",
+    "Yy..wwwwww",
+    "Yy.wwwwwww",
+    "Yy..wwwwww",
+    "Yy...www..",
+    "Yy....ww..",
+    "oo.....w..",
+  ],
+  later: [
+    "..w.....YY",
+    "..ww....yY",
+    "..www...yY",
+    "wwwwww..yY",
+    "wwwwwww.yY",
+    "wwwwww..yY",
+    "..www...yY",
+    "..ww....yY",
+    "..w.....oo",
+  ],
   // Select: an area marked out in dashes, and the pointer that marks it.
   select: [
     "ww.ww.ww..",

@@ -10,6 +10,7 @@ export const REASON = {
   buyPlot: "A plot for the Works",
   fell: "Felled in the Works",
   undo: "Undone in the Works",
+  redo: "Redone in the Works",
   outpost: "An outpost for the Works",
   project: "Funded a stage in orbit",
   cart: "A cart for the Works",

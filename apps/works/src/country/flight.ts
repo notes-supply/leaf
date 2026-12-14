@@ -3,6 +3,7 @@
 import { whole } from "@sequoia-leaf/core";
 import { COLUMNS, constellation, fly } from "@sequoia-leaf/core/kites.ts";
 import { el, icon, lessMotion } from "@sequoia-leaf/kit/dom.ts";
+import { forControl, typing } from "@sequoia-leaf/kit/keys.ts";
 import { scope } from "@sequoia-leaf/kit/scope.ts";
 import { sfx } from "@sequoia-leaf/kit/sound.ts";
 import { makeCanvas, must } from "@sequoia-leaf/kit/util.ts";
@@ -10,6 +11,7 @@ import type { Town } from "@sequoia-leaf/world";
 
 import { flightArt, PRINT_SCALE } from "../art/flight.ts";
 import { H, skyline, W } from "../art/kite-sky.ts";
+import { historyButtons } from "../ui/history.ts";
 import { type Kite, stowaway } from "./kites.ts";
 
 const control = (label: string, press: () => void, colour = "wood") =>
@@ -23,6 +25,7 @@ export function makeFlight(town: Town, latest: Kite) {
   const view = skyline(town);
   let sky = flightArt(town, kite, path, view);
   const presses: number[] = [];
+  const redo: number[] = [];
   const life = scope();
   const { c, g } = makeCanvas(W, H, true);
   c.className = "k-px";
@@ -60,11 +63,21 @@ export function makeFlight(town: Town, latest: Kite) {
     field,
     hint,
   );
-  const undo = control("Undo", () => {
-    presses.pop();
-    refresh();
-  });
+  const edits = historyButtons(
+    life,
+    (direction) => {
+      const [from, to] = direction === "undo" ? [presses, redo] : [redo, presses];
+      const star = from.pop();
+      if (star === undefined) return;
+      to.push(star);
+      refresh();
+    },
+    (step) => {
+      for (const [star, b] of buttons) b.classList.toggle("c-peek", step?.tiles?.includes(star) ?? false);
+    },
+  );
   const reset = control("Reset", () => {
+    redo.length = 0;
     presses.length = 0;
     refresh();
   });
@@ -94,7 +107,10 @@ export function makeFlight(town: Town, latest: Kite) {
     },
     "gold",
   );
-  const tools = el("div", "c-tools", {}, undo, reset, save);
+  const tools = el("div", "c-tools", {}, edits.root, reset, save);
+  life.on(window, "keydown", (e) => {
+    if (tools.isConnected && !e.defaultPrevented && !typing(e) && !forControl(e)) edits.key(e);
+  });
   const buttons = new Map<number, HTMLButtonElement>();
   let stop: (() => void) | undefined;
   let flight = must(fly(path, presses));
@@ -112,6 +128,7 @@ export function makeFlight(town: Town, latest: Kite) {
       sfx.boing();
       return;
     }
+    redo.length = 0;
     presses.push(p);
     sfx.pluck((p % COLUMNS) + 2 - Math.floor(p / COLUMNS));
     refresh(here);
@@ -120,7 +137,16 @@ export function makeFlight(town: Town, latest: Kite) {
     stop?.();
     flight = must(fly(path, presses));
     field.classList.remove("c-hint");
-    undo.disabled = reset.disabled = !presses.length;
+    reset.disabled = !presses.length;
+    const line = (action: string, star: number) => ({
+      name: "",
+      action,
+      where: `Star ${flight.at + 1} to star ${star + 1}`,
+      tiles: [flight.at, star],
+    });
+    const again = redo.at(-1);
+    edits.set("undo", presses.length ? line("Take back the line", presses.at(-2) ?? path.start) : null);
+    edits.set("redo", again !== undefined ? line("Draw the line", again) : null);
     save.disabled = !flight.done;
     for (const [p, b] of buttons) {
       b.disabled = flight.done || p === flight.at;
@@ -175,6 +201,7 @@ export function makeFlight(town: Town, latest: Kite) {
       field.append(b);
     }
     presses.length = 0;
+    redo.length = 0;
     refresh();
   }
 

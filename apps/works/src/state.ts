@@ -32,19 +32,7 @@ import { type Scope, scope } from "@sequoia-leaf/kit/scope.ts";
 import type { Pt } from "@sequoia-leaf/kit/util.ts";
 
 import { TILE } from "./art/belts.ts";
-import {
-  aimOf,
-  groupOf,
-  type Hand,
-  type HandEvent,
-  IDLE,
-  markOf,
-  runOf,
-  type Stage,
-  step,
-  type Tile,
-  toolOf,
-} from "./hand.ts";
+import { aimOf, groupOf, type Hand, type HandEvent, IDLE, markOf, runOf, step, type Tile, toolOf } from "./hand.ts";
 import { pageOf } from "./kinds/index.ts";
 import { activeYard } from "./outposts/active.ts";
 import { resolution } from "./resolution.ts";
@@ -460,7 +448,3 @@ export function tileAt(pageX: number, pageY: number): { x: number; y: number } {
 
 /** The middle of a tile, in the yard's pixels. */
 export const mid = (x: number, y: number): Pt => ({ x: x * TILE + TILE / 2, y: y * TILE + TILE / 2 });
-
-/** Whether Undo shows: while the yard has something to undo, kept with it, so after a reload and on another device too; not while saving. */
-export const undoes = (stage: Stage | null): boolean =>
-  stage?.is !== "saving" && stage?.is !== "savingYard" && S.world.history.length > 0;

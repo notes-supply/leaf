@@ -68,6 +68,7 @@ export {
   HOPPING,
   HOP_CHOICES,
   PROJECT_BOOK,
+  REDO,
   SKY_ISLANDS,
   LARGE_TOTALS,
   GOODS_STUDIED,
@@ -221,7 +222,7 @@ export {
 } from "./named.ts";
 export * from "./game.ts";
 export { handOf, sameHand, sameYardHand, yardHandOf } from "./hand.ts";
-export { removedByUndo, UNDO_BYTES, UNDO_ENTRY, UNDO_MOST, undoneOf } from "./history.ts";
+export { type HistoryDirection, removedByUndo, UNDO_BYTES, UNDO_ENTRY, UNDO_MOST, undoneOf } from "./history.ts";
 export { buyerFor, type Buyer, type Offer, dispatchRefusal } from "./trade.ts";
 export * from "./land.ts";
 export { landFromRecord, landPartsOf, landText } from "./landrecord.ts";

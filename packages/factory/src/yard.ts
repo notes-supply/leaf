@@ -482,6 +482,8 @@ export interface Yard {
   acted: number | null;
   /** What Undo would undo, the newest last (`history.ts`). */
   history: Entry[];
+  /** The inverse of each Undo, next to redo last. Shared by the home and its outposts. */
+  redo: Entry[];
   /**
    * How many changes the rules have made to the yard other than running it on: each command done
    * (`play`), and each time what is open is worked out again (`reopen`, as a goal is finished).

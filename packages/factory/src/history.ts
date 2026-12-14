@@ -1,8 +1,8 @@
 /**
- * Undo, done by the rules: the yard keeps, with it, what it takes to undo each of the last things
- * done to it (`Yard.history`, the newest last), so the page and Leaf undo the same thing as one
- * command (`{ do: "undo", entry }`), all of it or none, and an Undo is still there after a reload or
- * on another device.
+ * The yard keeps two stacks of the same entries. An Undo reverses the newest change in `history`
+ * and keeps the inverse in `redo`. Redo does the same going the other way. Both follow the named
+ * entry to its site. Both keep just the player's settings and the cost, never a tick of production.
+ * A fresh edit starts a new branch. A refusal changes neither stack.
  *
  * An entry is named by the command that made it: its id, the page's, unique among the player's
  * commands to the Works, which Leaf answers it by. Page and Leaf both hand it to the rules (`play`),
@@ -46,13 +46,13 @@
  * there (`packSettings`).
  *
  * The history never outlives the rules or the land it was made under: it is kept stamped with both
- * (`stampOf`: the rules' version, as the page and Leaf compare it, and the land's own bytes), and a
+ * (`stampOf`: the history revision and the land's own bytes), and a
  * yard read under another stamp has none, alike on the page and on Leaf. What an entry would put back,
  * and what it would cost, were the rules' and the land's when it was made.
  *
  * An entry may be as large as `UNDO_ENTRY`: room for the largest thing a player can do at once, a
  * plan of the whole yard put back over another yard on the guild's land, every tile of it changed
- * (`test/whole.test.ts` measures it). At most `UNDO_MOST` entries and `UNDO_BYTES` bytes in all,
+ * (`test/whole.test.ts` measures it). At most `UNDO_MOST` entries and `UNDO_BYTES` bytes per stack,
  * room for two of those, the oldest let go first. A command whose own entry is over `UNDO_ENTRY`
  * (on a land larger than the guild's) is still done, and kept, under its id, as one that cannot be
  * undone; a stroke over it goes on as one, so that no part of it is undone.
@@ -133,13 +133,7 @@ export const SETTING_PARTS = 255;
 /** In that byte: a clock follows, its numerator and denominator (varints), after the parts of a byte each. */
 const CLOCK_PART = 128;
 
-/** Why an Undo is refused. */
-const UNDO_SAYS = {
-  nothing: "Nothing to undo",
-  notLast: "Cannot undo: that is no longer the last thing done",
-  tooBig: "Cannot undo: that changed too much at once",
-  changed: "Cannot undo: it has changed since",
-} as const;
+export type HistoryDirection = "undo" | "redo";
 
 /** A command's id, as Leaf takes one: up to 64 letters, digits and `_ . : -`; none for a test's. */
 export const isId = (v: unknown): v is string => typeof v === "string" && /^[\w.:-]{0,64}$/.test(v);
@@ -512,6 +506,13 @@ function capped(history: readonly Entry[]): Entry[] {
   return out;
 }
 
+function pushEntry(y: Yard, kept: readonly Entry[], u: Undone): Entry[] {
+  const bytes = written(y, u);
+  return bytes.length > UNDO_ENTRY
+    ? [overCap(u.id, u.flags, y.site)]
+    : capped([...kept, entry(bytes, u.was.map(asked), y.site)]);
+}
+
 /** The stroke of the brush a command adds to: the newest entry, if it is a stroke's and the command names it (`onto`). */
 function strokeOf(y: Yard, a: Act): Undoing | null {
   const top = y.history.at(-1);
@@ -554,7 +555,10 @@ function undoing(y: Yard, b: Before, id: string, stroke: Undoing | null, coins: 
  */
 export function after(y: Yard, a: Act, b: Before | null, changes: readonly CoinChange[], id: string): void {
   if (!b) {
-    if (FORGETS.has(a.do)) y.history = [];
+    if (FORGETS.has(a.do)) {
+      y.history = [];
+      y.redo = [];
+    }
     return;
   }
   const stroke = strokeOf(y, a);
@@ -563,12 +567,8 @@ export function after(y: Yard, a: Act, b: Before | null, changes: readonly CoinC
   const coins = changes.reduce((n, c) => n + (PAID_IN.has(c.reason) ? 0 : c.amount), 0);
   const u = undoing(y, b, id, stroke, coins, a.do);
   if (u.tiles.length === 0 && u.coins === 0) return;
-  const bytes = written(y, u);
-  const kept = stroke ? y.history.slice(0, -1) : y.history;
-  y.history =
-    bytes.length > UNDO_ENTRY
-      ? [overCap(u.id, u.flags, y.site)]
-      : capped([...kept, entry(bytes, u.was.map(asked), y.site)]);
+  y.history = pushEntry(y, stroke ? y.history.slice(0, -1) : y.history, u);
+  y.redo = [];
 }
 
 // ---------- reading ----------
@@ -683,18 +683,7 @@ export function historyOf(kept: unknown, stamp: unknown, home: Yard): Entry[] {
 
 // ---------- undoing ----------
 
-/** Why the newest entry, named `id`, cannot be undone with `coins` to spend; null if it can. */
-export function undoRefusal(y: Yard, id: string, coins: number): string | null {
-  const top = y.history.at(-1);
-  if (!top) return UNDO_SAYS.nothing;
-  if (top.id !== id) return UNDO_SAYS.notLast;
-  const u = readEntry(top.bytes, y.kind.length);
-  if (!u || u.flags & TOO_BIG) return UNDO_SAYS.tooBig;
-  if (sumOf(y, u.tiles) !== u.sum || !fitsBack(y, u)) return UNDO_SAYS.changed;
-  // What the command gave back is taken: the Coins it moved to the player, past what there is to spend.
-  const short = u.coins - coins;
-  return short > 0 ? `Not enough Coins: ${short} short` : null;
-}
+const stack = (y: Yard, direction: HistoryDirection): Entry[] => (direction === "undo" ? y.history : y.redo);
 
 /** The own tiles of the pieces an entry's command changed where they stand: each still stands, and Undo keeps it. */
 const keptOn = (u: Undoing): Set<number> =>
@@ -711,27 +700,44 @@ function goneFrom(y: Yard, u: Undoing, kept: ReadonlySet<number>): Set<number> {
 }
 
 /** The pieces Undo would take up in the entry's yard. A move keeps the routes of its docks. */
-export function removedByUndo(y: Yard): number[] {
-  const top = y.history.at(-1);
+export function removedByUndo(y: Yard, direction: HistoryDirection = "undo"): number[] {
+  const top = stack(y, direction).at(-1);
   if (!top || top.site !== y.site) return [];
   const u = readEntry(top.bytes, y.kind.length);
   return u && !u.back ? [...goneFrom(y, u, keptOn(u))] : [];
 }
 
-/**
- * What Undo would do to the pieces of the yard its newest entry was made in (`y`, that yard), read from the entry and the
- * yard as it stands, without doing it: the kinds it would take away, and the kinds it would stand again where they stood
- * and no longer stand. None where there is no entry of this yard, or it does not read; both empty for a change of a
- * piece's settings alone. What a page says Undo will do (the Works' Undo button), at no cost but the entry's own reading.
- */
-export function undoneOf(y: Yard): { readonly gone: number[]; readonly back: number[] } | null {
-  const top = y.history.at(-1);
+/** Read the same entry a press will apply. A move keeps its pieces, even when it returns to bare ground. */
+export function undoneOf(y: Yard, direction: HistoryDirection = "undo") {
+  const top = stack(y, direction).at(-1);
   if (!top || top.site !== y.site) return null;
   const u = readEntry(top.bytes, y.kind.length);
   if (u === null) return null;
-  const gone = u.back ? [] : [...goneFrom(y, u, keptOn(u))].map((i) => y.kind[i] ?? NONE);
-  const back = u.was.filter((s) => y.kind[s.tile] !== s.kind).map((s) => s.kind);
-  return { gone: gone.filter((k) => k !== NONE), back };
+  const kept = keptOn(u);
+  const gone = u.back ? [] : [...goneFrom(y, u, kept)].map((i) => y.kind[i] ?? NONE);
+  const back = u.back ? [] : u.was.filter((s) => !kept.has(s.tile)).map((s) => s.kind);
+  const keptKinds = u.was.filter((s) => u.back || kept.has(s.tile)).map((s) => s.kind);
+  return {
+    gone,
+    back,
+    changed: keptKinds,
+    tiles: u.tiles,
+    coins: -u.coins,
+    move: u.back,
+    setting: settingChanged(u),
+    tooBig: (u.flags & TOO_BIG) !== 0,
+  };
+}
+
+/** The bits past UP are in SETTINGS order. A turn can also change the ways in. */
+function settingChanged(u: Undoing) {
+  if (u.back) return "move";
+  if (u.flags & STROKE) return "paint";
+  const bits = u.masks.reduce((m, n) => m | (n >> 1), 0);
+  if (bits & 1) return "turn";
+  if (bits & 2) return "grade";
+  if (bits & CLOCK_BITS) return "clock";
+  return "settings";
 }
 
 /**
@@ -806,20 +812,43 @@ function putBack(y: Yard, u: Undoing): void {
   restoreClocks(y, clocks);
 }
 
-/**
- * Undoes the newest entry, named `id`, with `coins` to spend: all of it or, refused, none. Says the
- * Coins it moves to the player: what the command cost, or less than nothing for what it gave.
- */
-export function undo(y: Yard, id: string, coins: number): { ok: true; coins: number } | { ok: false; why: string } {
-  const why = undoRefusal(y, id, coins);
-  const u = why === null ? readEntry(y.history.at(-1)?.bytes ?? new Uint8Array(), y.kind.length) : null;
-  if (!u) return { ok: false, why: why ?? UNDO_SAYS.changed };
+/** Take the opposite snapshot before lifting anything. The checksum and setting masks are written afterwards. */
+function inverse(y: Yard, u: Undoing, id: string): Undone {
+  const { flags, tiles } = u;
+  const was = tiles.flatMap((i) => settingAt(y, i) ?? []);
+  const up = goneFrom(y, u, keptOn(u));
+  const box = u.back && boxOf(piecesAt(y, tiles));
+  const back = u.back && box ? { turns: (4 - u.back.turns) & 3, x: box.x, y: box.y } : null;
+  return { id, flags, tiles, was, up, back, coins: -u.coins };
+}
+
+/** Undo and Redo differ only in which stack gives the entry and which takes its inverse. */
+export function reverse(
+  y: Yard,
+  direction: HistoryDirection,
+  name: string,
+  coins: number,
+  id: string,
+): { ok: true; coins: number } | { ok: false; why: string } {
+  const from = stack(y, direction);
+  const top = from.at(-1);
+  if (!top) return { ok: false, why: `Nothing to ${direction}` };
+  if (top.id !== name || top.site !== y.site)
+    return { ok: false, why: `Cannot ${direction}: that is no longer the last thing done` };
+  const u = readEntry(top.bytes, y.kind.length);
+  if (!u || u.flags & TOO_BIG) return { ok: false, why: `Cannot ${direction}: that changed too much at once` };
+  const why = `Cannot ${direction}: it has changed since`;
+  if (sumOf(y, u.tiles) !== u.sum || !fitsBack(y, u)) return { ok: false, why };
+  if (u.coins > coins) return { ok: false, why: `Not enough Coins: ${u.coins - coins} short` };
+  const other = inverse(y, u, id);
   if (u.back) {
     // The pieces moved, from where they stand now, as one: the move's own refusal leaves all as it was.
     const now = u.tiles.filter((i) => y.kind[i] !== NONE);
-    if (move(y, now, u.back.turns, u.back.x, u.back.y) !== null) return { ok: false, why: UNDO_SAYS.changed };
+    if (move(y, now, u.back.turns, u.back.x, u.back.y) !== null) return { ok: false, why };
   } else putBack(y, u);
-  y.history.pop();
+  from.pop();
+  if (direction === "undo") y.redo = pushEntry(y, y.redo, other);
+  else y.history = pushEntry(y, y.history, other);
   changed(y);
   y.powered = false;
   return { ok: true, coins: -u.coins };

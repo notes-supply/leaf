@@ -1,6 +1,6 @@
 /**
  * The tools along the bottom, and over them the line that says what is in hand with the buttons
- * that act on it: turn, undo, and (for a finger, which cannot hover) build and put away. With
+ * that act on it: turn, and (for a finger, which cannot hover) build and put away. With
  * Select in hand the line holds what is done to the marked pieces, and the yard's blueprints. With a
  * kind in hand that the yard may build above the first grade, the line holds a button for each
  * grade it may build: the numeral and the price of one; the one chosen is lit, and is what the
@@ -44,6 +44,7 @@ import { turns, WORKS_KEYS, type WorksAction } from "../keymap.ts";
 import { flips, pageOf } from "../kinds/index.ts";
 import type { Hold } from "../kinds/kind.ts";
 import { activeYard } from "../outposts/active.ts";
+import { pointHistory } from "../pinned.ts";
 import {
   askSave,
   copyable,
@@ -73,7 +74,6 @@ import {
   S,
   type Tool,
   toolHooks,
-  undoes,
 } from "../state.ts";
 import {
   clearMark,
@@ -84,12 +84,13 @@ import {
   saveMarkedAsDesign,
   setGrade,
   setTool,
+  stepHistory,
   upgradeCost,
   upgradeMark,
   usable,
 } from "../tools.ts";
 import { aimedSpan } from "../tunnel.ts";
-import { undoSays } from "../undo-where.ts";
+import { yardStep } from "../undo-where.ts";
 import { CATCHING_UP, catchingUp, coins } from "../yard.ts";
 import { type Belted, belted, beltsButton } from "./belt-upgrade.ts";
 import { cardLearnt, machineRef, openDesigns, openMarked } from "./card.ts";
@@ -97,10 +98,10 @@ import { markedClocks } from "./clocks.ts";
 import { copyButton, pasteButton } from "./code.ts";
 import { coversMoved } from "./covers.ts";
 import { awayButton, builtLine, fingerLine, putsAway } from "./finger.ts";
+import { historyButtons } from "./history.ts";
 import { heldName, keepTyping, lineHead } from "./naming.ts";
 import { $, button, fitted, iconButton, shows, when, type YardIcon, yardIcon } from "./parts.ts";
 import { binButton, keepAskingInView, type Place, placeButton, placesOf, yardButtons } from "./places.ts";
-import { undoButton } from "./undo-button.ts";
 
 /** Every kind this page draws, as a tool. */
 export const TOOLS: readonly Kind[] = DRAWN;
@@ -375,9 +376,6 @@ interface HandPrint {
   readonly turn: boolean;
   /** Flip, for a sorter in hand. */
   readonly flip: boolean;
-  readonly undo: boolean;
-  /** What Undo says it will undo before it is pressed, short, and where when that is another yard of yours (`undo-where.ts`). */
-  readonly undoSays: string | null;
   /** A blueprint held, and whether its bin asks to be pressed again. */
   readonly bin: { readonly slot: number; readonly asking: boolean } | null;
   /** Copy code, for a blueprint held but a plan of the whole yard; Paste code, with nothing marked. */
@@ -475,8 +473,6 @@ export function handPrint(): HandPrint {
     upgrade: belted(upgradeOf(stage)),
     turn: builds(tool) || turnsInHand(g),
     flip: flipsInHand(tool),
-    undo: undoes(stage),
-    undoSays: undoSays(),
     bin: typeof g?.as === "number" ? { slot: g.as, asking: asking(deleteKey(g.as)) } : null,
     copy: copyable(g),
     paste: pasteOffered(stage),
@@ -612,9 +608,7 @@ function rowGroups(p: HandPrint): HTMLElement[] {
 export function drawHand(p: HandPrint): void {
   const places =
     p.places.length > 0 ? el("div", "places", {}, ...p.places.map((place) => placeButton(place, p.saving))) : null;
-  const end = endButtons(p);
-  if (p.undo) end.unshift(undoButton(p.undoSays));
-  handStrip(lineHead(p.line), rowGroups(p), end, places, p.building, p.line.text === "");
+  handStrip(lineHead(p.line), rowGroups(p), endButtons(p), places, p.building, p.line.text === "");
 }
 
 /** One action line, with scrollable tools and a pinned end on small screens. */
@@ -654,7 +648,10 @@ export function handStrip(
 let dockKey: (() => void) | null = null;
 let handKey: (() => void) | null = null;
 
-export function initDock(art: Art): void {
+export function initDock(art: Art, life: Scope): void {
+  const history = historyButtons(life, stepHistory, (step) => pointHistory(step?.tiles ?? []));
+  history.root.id = "yard-history";
+  $("top").prepend(history.root);
   activeYard.use(() => {
     message = null;
     messageUntil = 0;
@@ -668,7 +665,12 @@ export function initDock(art: Art): void {
       buildDock(art);
     },
   );
-  handKey = shows(handPrint, drawHand);
+  const refreshHand = shows(handPrint, drawHand);
+  handKey = () => {
+    history.set("undo", yardStep("undo"));
+    history.set("redo", yardStep("redo"));
+    refreshHand();
+  };
   toolHooks.changed = refreshDock;
   toolHooks.said = say;
   refreshDock();
