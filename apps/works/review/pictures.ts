@@ -219,6 +219,12 @@ const scenes: Record<string, Scene> = {
     open: () => 'works.close(); works.open("research");',
     visible: "[data-research=planchest] .gl-what",
   },
+  recipe: {
+    page: "tour",
+    stage: "study",
+    open: () => 'works.close(); works.open("research");',
+    visible: "[data-research=brassfolio] .gl-what",
+  },
   yard: { page: "works", open: () => "", visible: canvas },
   input: breaker,
   "input-card": breaker,
@@ -566,6 +572,7 @@ function steps(view: Scene, at: number, focus = ""): Step[] {
   // phone sheet moves to the desktop edge, keeping the same server and yard.
   const reframe =
     standalone ||
+    name === "recipe" ||
     view === landing ||
     view.piece === "launchpad" ||
     view.stage === "small" ||
@@ -575,7 +582,7 @@ function steps(view: Scene, at: number, focus = ""): Step[] {
     view.stage === "holding" ||
     (view.stage === "orders" && !rideToSaltby);
   return widths.flatMap(([w, h, r], i) => [
-    view.piece === "launchpad" && w < 660 ? ["phone", w, h] : ["size", w, h, r],
+    (name === "recipe" || view.piece === "launchpad") && w < 660 ? ["phone", w, h] : ["size", w, h, r],
     until(`innerWidth === ${w} && innerHeight === ${h} && devicePixelRatio === ${r}`, "Wrong viewport"),
     until(
       `${ready} && [...document.querySelectorAll("${canvas}")].some(c=>c.width && c.style.visibility!=="hidden")`,
@@ -639,6 +646,24 @@ function steps(view: Scene, at: number, focus = ""): Step[] {
           })()`,
           ],
           ["wait", 300],
+        ]
+      : []),
+    ...(name === "recipe"
+      ? [
+          [
+            "eval",
+            `(document.querySelector('[data-research=brassfolio] .gl-what[data-ref$=":${F.item("brass")}"]').scrollIntoView({block:"center"}),true)`,
+          ],
+          ["wait", 300],
+          [
+            "tapAt",
+            `(() => {
+            const r = document.querySelector('[data-research=brassfolio] .gl-what[data-ref$=":${F.item("brass")}"]').getBoundingClientRect();
+            return {x:r.x+r.width/2,y:r.y+r.height/2};
+          })()`,
+          ],
+          until('document.querySelector(".k-info.pinned")', "Brass folio did not pin"),
+          ["wait", 400],
         ]
       : []),
     ...(name === "plans"

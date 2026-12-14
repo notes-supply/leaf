@@ -62,6 +62,7 @@ const sameThing = (a: Ref | undefined, b: Ref | undefined): boolean => a === b |
 
 export class Deck {
   readonly kinds = new Map<string, Describe>([[SAID, saidOf]]);
+  readonly #faces = new Map<string, Describe>();
   open: Open | null = null;
   pointed: Ref | null = null;
   held = false;
@@ -75,8 +76,16 @@ export class Deck {
     this.view = view;
   }
 
-  register(kind: string, describe: Describe): void {
+  register(kind: string, describe: Describe, face?: Describe): void {
     this.kinds.set(kind, describe);
+    if (face) this.#faces.set(kind, face);
+    else this.#faces.delete(kind);
+  }
+
+  /** The name and picture in a row. Following the link builds the full card, never its neighbours' cards. */
+  face(ref: Ref): Description | null {
+    const [kind, id] = kindOf(ref);
+    return (this.#faces.get(kind) ?? this.kinds.get(kind))?.(id) ?? null;
   }
 
   describe(ref: Ref): Description | null {
@@ -500,7 +509,7 @@ const view: View = {
 export const deck = new Deck(view);
 
 const hands: Hands = {
-  describe: (ref) => deck.describe(ref),
+  describe: (ref) => deck.face(ref),
   link: (target, ref, opts) => link(target, ref, opts),
   act(a, b) {
     if (!deck.confirms(a, refresh)) return;
@@ -511,7 +520,9 @@ const hands: Hands = {
   close: () => deck.close(),
 };
 
-export const register = (kind: string, describe: Describe): void => deck.register(kind, describe);
+export const register = (kind: string, describe: Describe, face?: Describe): void =>
+  deck.register(kind, describe, face);
+export const face = (ref: Ref): Description | null => deck.face(ref);
 export const describe = (ref: Ref): Description | null => deck.describe(ref);
 export const watch = (fn: Watcher): (() => void) => deck.watch(fn);
 export const hold = (on: boolean): void => deck.hold(on);
@@ -541,7 +552,7 @@ function pressable(target: HTMLElement, ref: Ref): void {
   if (!target.hasAttribute("role")) target.setAttribute("role", "button");
   if (!target.hasAttribute("tabindex")) target.tabIndex = 0;
   if (!target.textContent?.trim() && !target.hasAttribute("aria-label"))
-    target.setAttribute("aria-label", deck.describe(ref)?.name ?? ref);
+    target.setAttribute("aria-label", deck.face(ref)?.name ?? ref);
 }
 
 export function link(target: HTMLElement, ref: Ref | (() => Ref), opts: LinkOpts = {}): void {
