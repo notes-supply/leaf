@@ -181,7 +181,7 @@ export const WorldShown = Schema.Struct({
   gift: Schema.optionalKey(Schema.Struct({ coins: Schema.Int })),
   /**
    * Land refunds their page has yet to say (`world/land-refund.ts`): the Coins they paid, `flat` where the second (land
-   * stops rising at step 10) paid some, `felled` where the felling refund did, `clerk` where the order clerk's did. Said
+   * stops rising at step 10) paid some, `felled` where the felling refund did, `clerk` where the order clerk's did and `outposts` where gates got cheaper. Said
    * till `POST /world/refund`.
    */
   refund: Schema.optionalKey(
@@ -190,6 +190,7 @@ export const WorldShown = Schema.Struct({
       flat: Schema.optionalKey(Schema.Boolean),
       felled: Schema.optionalKey(Schema.Boolean),
       clerk: Schema.optionalKey(Schema.Boolean),
+      outposts: Schema.optionalKey(Schema.Boolean),
     }),
   ),
 });

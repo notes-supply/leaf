@@ -77,7 +77,12 @@ const untold = (r: Option.Option<typeof Settled.Type>): number =>
   Option.isSome(r) && !r.value.told ? r.value.coins : 0;
 const Paid = Schema.Struct({ paid: Schema.Int, n: Schema.Int });
 
-type Table = "works_land_refunds" | "works_flat_land_refunds" | "works_fell_refunds" | "works_clerk_refunds";
+type Table =
+  | "works_land_refunds"
+  | "works_flat_land_refunds"
+  | "works_fell_refunds"
+  | "works_clerk_refunds"
+  | "works_outpost_refunds";
 
 /**
  * What a player paid for land (`land`) or for felling on the ledger, their own and every player merged into them, as paid
@@ -131,6 +136,8 @@ export const landRefund = (player: PlayerId) =>
     const flatOf = rowOf("works_flat_land_refunds");
     const fellOf = rowOf("works_fell_refunds");
     const clerkOf = rowOf("works_clerk_refunds");
+    // Paid at the change of price from the old receipts, including gates since given up.
+    const outpostsOf = rowOf("works_outpost_refunds");
     const owesClerk = SqlSchema.findOneOption({
       Request: Schema.String,
       Result: Schema.Struct({ player_id: Schema.String }),
@@ -212,20 +219,23 @@ export const landRefund = (player: PlayerId) =>
     }
     // What the page has yet to say: the Coins of each refund paid and not told, added up.
     return yield* Effect.gen(function* () {
-      const [first, flat, fell, clerk] = [
+      const [first, flat, fell, clerk, outposts] = [
         untold(yield* firstOf(player)),
         untold(yield* flatOf(player)),
         untold(yield* fellOf(player)),
         untold(yield* clerkOf(player)),
+        untold(yield* outpostsOf(player)),
       ];
-      return first + flat + fell + clerk === 0
+      const coins = first + flat + fell + clerk + outposts;
+      return coins === 0
         ? {}
         : {
             refund: {
-              coins: first + flat + fell + clerk,
+              coins,
               ...(flat > 0 ? { flat: true } : {}),
               ...(fell > 0 ? { felled: true } : {}),
               ...(clerk > 0 ? { clerk: true } : {}),
+              ...(outposts > 0 ? { outposts: true } : {}),
             },
           };
     }).pipe(Effect.orDie);
@@ -256,5 +266,10 @@ export const landRefundTold = (player: PlayerId) =>
       WHERE player_id = ${player} AND told_at IS NULL AND coins > 0
       RETURNING player_id
     `.pipe(Effect.orDie);
-    return { told: first.length + flat.length + fell.length + clerk.length > 0 };
+    const outposts = yield* sql`
+      UPDATE works_outpost_refunds SET told_at = ${now}
+      WHERE player_id = ${player} AND told_at IS NULL
+      RETURNING player_id
+    `.pipe(Effect.orDie);
+    return { told: first.length + flat.length + fell.length + clerk.length + outposts.length > 0 };
   });

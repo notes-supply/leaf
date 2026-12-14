@@ -31,12 +31,7 @@ export interface Claims {
   /** A founder's gift their page has yet to say: the Coins it paid; none (or null) for none. */
   readonly gift?: { readonly coins: number } | null;
   /** Refunds their page has yet to say: the Coins they paid, `flat` where land stopping its rise paid some, `felled` where felling's did, `clerk` where the order clerk's did; none (or null) for none. */
-  readonly refund?: {
-    readonly coins: number;
-    readonly flat?: boolean;
-    readonly felled?: boolean;
-    readonly clerk?: boolean;
-  } | null;
+  readonly refund?: ({ readonly coins: number } & RefundReasons) | null;
 }
 /** A town's board as Leaf tells it (`GET /v1/game/world/towns`): its open order, its next, how many have filled, what you were paid. */
 export interface Board {
@@ -72,7 +67,7 @@ export type Picked =
   | { readonly town: number }
   | { readonly nowhere: true }
   | { readonly gift: number }
-  | { readonly refund: number; readonly flat?: boolean; readonly felled?: boolean; readonly clerk?: boolean }
+  | ({ readonly refund: number } & RefundReasons)
   | null;
 /** A card said once, till it is left: Leaf is told by its kind (`POST /v1/game/world/<kind>`). */
 export type Said = "gift" | "refund";
@@ -945,22 +940,31 @@ const CLERK_STAR = GOALS.find((g) => g.id === "clerk")?.want[item("star")] ?? 0;
 /** Why a refund came back, on its card, where the order clerk getting cheaper paid it (14-12). */
 export const CLERK_REFUND = `The order clerk costs ${whole(CLERK_STAR)} Star folios now, as little as any tier 8 research, so what you paid above that came back at what the depot pays for them.`;
 
-/**
- * The card a member whose land, felling or order clerk got cheaper is shown once, the first time they open the Works after
- * it was paid back: what came back, and why where land stopping its rise paid it (`flat`), felling's (`felled`), or the
- * clerk's (`clerk`).
- */
-export function refundCard(coins: number, flat = false, felled = false, clerk = false): Card {
+interface RefundReasons {
+  readonly flat?: boolean;
+  readonly felled?: boolean;
+  readonly clerk?: boolean;
+  readonly outposts?: boolean;
+}
+
+/** One card for every refund paid since the member last acknowledged it. */
+export function refundCard(coins: number, { flat, felled, clerk, outposts }: RefundReasons): Card {
   const what = [
-    ...(flat || (!felled && !clerk) ? ["land"] : []),
+    ...(flat || (!felled && !clerk && !outposts) ? ["land"] : []),
     ...(felled ? ["felling"] : []),
     ...(clerk ? ["the order clerk"] : []),
+    ...(outposts ? ["outposts"] : []),
   ];
   const named = what.length > 1 ? `${what.slice(0, -1).join(", ")} and ${what.at(-1) ?? ""}` : (what[0] ?? "");
   return {
     title: `${named.charAt(0).toUpperCase()}${named.slice(1)} got cheaper`,
     under: "",
-    lines: [...(flat ? [FLAT_REFUND] : []), ...(felled ? [FELL_REFUND] : []), ...(clerk ? [CLERK_REFUND] : [])],
+    lines: [
+      ...(flat ? [FLAT_REFUND] : []),
+      ...(felled ? [FELL_REFUND] : []),
+      ...(clerk ? [CLERK_REFUND] : []),
+      ...(outposts ? ["You got the difference back for every outpost you paid for, even one you gave up."] : []),
+    ],
     said: null,
     question: null,
     buttons: [{ label: "Thanks", does: { told: true }, tone: "yes" }],
@@ -1012,8 +1016,7 @@ export const NO_FIT = "No free site holds your yard yet. More homes come as the 
 export function cardOf(c: Country, asked: Asked = NOTHING_ASKED): Card | null {
   if (c.picked === null) return null;
   if ("gift" in c.picked) return giftCard(c.picked.gift);
-  if ("refund" in c.picked)
-    return refundCard(c.picked.refund, c.picked.flat === true, c.picked.felled === true, c.picked.clerk === true);
+  if ("refund" in c.picked) return refundCard(c.picked.refund, c.picked);
   if ("nowhere" in c.picked)
     return {
       title: "No home yet",

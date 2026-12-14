@@ -243,12 +243,12 @@ describe("an outpost", () => {
     const o = open();
     const { leaf, claim, take } = o;
     expect((await claim(alice, one)).status).toBe(200);
-    // A new yard: tier 6's commission not done.
+    // A new yard: tier 4's commission not done.
     let before = await everything(leaf);
     expect(await answer(take(alice, gate))).toEqual([409, expect.objectContaining({ code: "not_yet" })]);
     expect(await everything(leaf)).toEqual(before);
-    // At tier 7 with the welcome Coins only: short.
-    await atTier(leaf, alice, 7);
+    // At tier 5 with the welcome Coins only: short.
+    await atTier(leaf, alice, 5);
     await o.settle(alice);
     before = await everything(leaf);
     expect(await answer(take(alice, gate))).toEqual([409, expect.objectContaining({ code: "not_enough_coins" })]);
@@ -258,7 +258,7 @@ describe("an outpost", () => {
     before = await everything(leaf);
     expect(await answer(take(alice, gate, FIRST - 1))).toEqual([
       409,
-      { code: "price_moved", message: "The price is now 50,000 Coins" },
+      { code: "price_moved", message: "The price is now 15,000 Coins" },
     ]);
     expect(await everything(leaf)).toEqual(before);
   });
@@ -272,11 +272,11 @@ describe("an outpost", () => {
     expect((await take(alice, second, F.outpostPrice(1))).status).toBe(200);
     expect(await answer(take(alice, third, F.outpostPrice(2)))).toEqual([
       200,
-      expect.objectContaining({ price: 675_000 }),
+      expect.objectContaining({ price: 225_000 }),
     ]);
     expect(await answer(take(alice, fourth, F.outpostPrice(3)))).toEqual([
       200,
-      expect.objectContaining({ price: 1_012_500 }),
+      expect.objectContaining({ price: 337_500 }),
     ]);
     const before = await everything(leaf);
     expect(await answer(take(alice, two))).toEqual([409, expect.objectContaining({ code: "not_outpost" })]);
