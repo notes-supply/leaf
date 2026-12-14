@@ -84,10 +84,10 @@ for (const { player, state } of db
   tally.previous += returned;
   const all = F.landCost(y);
   const home = F.ownedCost(y.land, y.plots);
-  const discount = Math.floor((Math.min(home, 2_000_000) * 9) / 10);
+  const discount = Math.floor((Math.min(home, 5_000_000) * 9) / 10);
   tally.discount += discount;
   tally.baseline += owed(spent, returned, all);
-  const due = owed(spent, returned, all - discount);
+  const due = Math.min(discount, owed(spent, returned, all - discount));
   if (!due) continue;
   tally.owing++;
   tally.total += due;
