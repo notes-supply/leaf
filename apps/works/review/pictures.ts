@@ -175,6 +175,7 @@ const scenes: Record<string, Scene> = {
   yard: { page: "works", open: () => "", visible: canvas },
   input: breaker,
   "input-card": breaker,
+  slag: breaker,
   home: { page: "tour", stage: "hall", open: () => "works.homeOffer()", visible: ".here-card" },
   offers: {
     page: "tour",
@@ -431,7 +432,21 @@ function feedSteps(first: boolean): Step[] {
     ...(hasInputs && first ? press("Take from every side") : []),
     ...(hasInputs ? [until(button("Close front inputs"), "Front inputs stayed shut")] : []),
     ["wait", 1400],
-    ...(name === "input-card"
+    ...(name === "slag"
+      ? [
+          [
+            "tapAt",
+            `(() => {
+            const link = document.querySelector('.k-info.pinned [data-ref="item:${F.item("slag")}"]');
+            link.scrollIntoView({block:"center"});
+            const r = link.getBoundingClientRect();
+            return {x:r.x+r.width/2,y:r.y+r.height/2};
+          })()`,
+          ],
+          until('document.querySelector(".k-info.pinned .k-name")?.innerText.includes("Slag")', "No slag card"),
+        ]
+      : []),
+    ...(name === "input-card" || name === "slag"
       ? [
           ["hoverAt", "({x:1,y:1})"],
           ["wait", 300],
