@@ -191,7 +191,7 @@ export function moveHand(e: HandEvent): void {
 export const pressKey = (target: string, price = 0): Spend => ({ on: `${target}@${S.world.rev}`, price });
 
 /** Called whenever the tool in hand, or what it is aimed at, changes, and to say something: the interface listens (`dock.ts`). */
-export const toolHooks: { changed: () => void; said: (text: string) => void; designs: () => void } = {
+export const toolHooks: { changed: () => void; said: (text: string, bad?: boolean) => void; designs: () => void } = {
   changed: () => {},
   said: () => {},
   designs: () => {},
