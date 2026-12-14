@@ -142,6 +142,8 @@ describe("what the page writes for an act", () => {
     { do: "boardBack", back: 0 },
     { do: "raiseTrack", track: 3, from: 0 },
     { do: "raiseTrack", track: 2, from: 9 },
+    { do: "fundStage", stage: "keel", price: 12_000_000 },
+    { do: "openDeck", deck: 0x7fff_fff0 },
     { do: "send", town: 1, x: 4, y: 5 },
     { do: "dispatch", town: 1, item: F.item("glass"), order: 4, price: 500, x: 4, y: 5 },
     { do: "dispatch", town: 2, item: F.item("varnish"), order: null, price: 0, x: 4, y: 5 },

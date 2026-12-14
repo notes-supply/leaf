@@ -5,7 +5,7 @@
 import { describe, expect, test } from "bun:test";
 
 import * as F from "../src/index.ts";
-import { boardFilled, clearingFilled, clocksOpen, outpostless, Player, withLaunches } from "./player.ts";
+import { boardFilled, clearingFilled, clocksOpen, outpostless, Player, projectStart, withLaunches } from "./player.ts";
 import { generated } from "./yards.ts";
 
 /**
@@ -51,6 +51,8 @@ describe("random play", () => {
     ["a yard with tier 8's research done", () => F.create({ seed: 18, tier: 9 })],
     ["a yard with tier 9's research done", () => F.create({ seed: 19, tier: 10 })],
     ["a yard with tier 10 done, launches to spend", () => withLaunches(F.create({ seed: 20, tier: 11 }))],
+    ["a new space project", () => projectStart(false)],
+    ["a finished space project", () => projectStart(true)],
     ["a delivering yard, its board filled", boardFilled],
     ["a yard clearing a plot, all it wants delivered", clearingFilled],
     ["a generated yard", () => F.decode(F.encode(generated().y), generated().y.land) ?? F.create()],

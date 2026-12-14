@@ -14,6 +14,7 @@ import type { Sky } from "./islands.ts";
 import { hopReach, reachForHop, retarget } from "./kinds/hop.ts";
 import type { Land } from "./land.ts";
 import type { Launches } from "./launches.ts";
+import { type ProjectBook, withProjects } from "./projects.ts";
 import type { Retired } from "./retired.ts";
 import type { Route } from "./routes.ts";
 import type { Shares } from "./shares.ts";
@@ -439,6 +440,7 @@ export interface Yard {
   readonly spare: Uint8Array;
   /** Its launches by kind, ever and spent, and its levels of endless research (`launches.ts`): fifteen numbers. */
   readonly launches: Launches;
+  projects: ProjectBook | null;
   /** Flights and the former visitor pin kept by a yard from Sky Islands. */
   sky: Sky;
   blueprints: (Print | null)[];
@@ -548,7 +550,7 @@ export function reserve(y: Yard, holderRows: number, tunnelRows: number): void {
  * number (`tracks.ts`). The one way it is worked out, for `reopen` and as an outpost is taken or given up.
  */
 export const openFor = (y: Yard, outposts: number): Open =>
-  raisedBy(withDocks(openOf(y.done), outposts), y.launches.levels);
+  withProjects(raisedBy(withDocks(openOf(y.done), outposts), y.launches.levels), y.projects);
 
 /**
  * Works out again what is open, from the goals done. The depot's power, how far power reaches, how

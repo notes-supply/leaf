@@ -1,12 +1,12 @@
 /** The sail maker cuts these from folded silk. Digits run from the seam in
  * shadow to the sun on the cloth. A different thread picks out the embroidery. */
 import { mix } from "@sequoia-leaf/core";
-import { CREAM, GOLD, INK, WATER } from "@sequoia-leaf/kit/palette.ts";
+import { BARK, CREAM, EARTH, GOLD, GREEN, INK, PAPER, WATER } from "@sequoia-leaf/kit/palette.ts";
 import { bitmap, outlined } from "@sequoia-leaf/kit/pix.ts";
 import { makeCanvas } from "@sequoia-leaf/kit/util.ts";
 
 import { type Kite, stowaway } from "../country/kites.ts";
-import { CLAY, PAL } from "./pal.ts";
+import { CLAY, PAL, STEEL, TEAL } from "./pal.ts";
 
 const fold = (half: string[]) => half.map((s) => s + s.split("").toReversed().join(""));
 const CUTS = {
@@ -166,20 +166,20 @@ const CUTS = {
 } satisfies Record<Kite["cut"], string[]>;
 
 const SILKS = [
-  ["#73382b", "#af5832", "#e99445", "#ffcb70"],
-  ["#354371", "#5064a0", "#7799c7", "#b2e2e7"],
-  CLAY,
-  ["#463460", "#74529a", "#a886c2", "#dec1e7"],
-  ["#235350", "#338273", "#6db497", "#b4e5ac"],
-  ["#7f293b", "#b24053", "#e76d76", "#ffc698"],
-  ["#5d3852", "#914877", "#d27da0", "#ffd2c9"],
-  ["#273764", WATER[1], WATER[2], WATER[3]],
+  [BARK[1], BARK[4], GOLD[0], GOLD[2]],
+  STEEL,
+  [CLAY[0], CLAY[1], CLAY[2], PAPER[1]],
+  [BARK[0], BARK[2], BARK[4], GOLD[0]],
+  [GREEN[0], GREEN[2], GREEN[3], TEAL],
+  [WATER[0], WATER[1], TEAL, PAPER[2]],
+  [EARTH[0], EARTH[1], PAPER[0], PAPER[1]],
+  WATER,
 ] as const;
 
 export function dye(k: Kite) {
   const thread = mix(k.town, k.n);
   const cloth = SILKS[(k.town + k.n - 1) % SILKS.length] ?? CLAY;
-  const accent = [GOLD[2], WATER[3], CLAY[3], CREAM][thread % 4] ?? CREAM;
+  const accent = [GOLD[2], WATER[3], PAPER[1], CREAM][thread % 4] ?? CREAM;
   return { cloth, thread, accent };
 }
 

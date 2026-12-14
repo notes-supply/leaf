@@ -11,6 +11,7 @@
 import { CHARGE } from "./content/charge.ts";
 import { type ItemName, ITEMS, type Wants } from "./content/items.ts";
 import { NODES, type Unlocks } from "./content/nodes.ts";
+import { STAGES } from "./content/projects.ts";
 import { CLOGGED, LAUNCH_KINDS, ROCKETS } from "./content/rockets.ts";
 import { KIND_DEFS, type KindName } from "./kinds/list.ts";
 import type { Item, Kind, Open, Recipe } from "./tables.ts";
@@ -106,12 +107,35 @@ export const ROCKETS_N: readonly Rocket[] = ROCKETS.map((r, n) => ({
   withPad: r.withPad,
 }));
 
+/** Extra freight has a distinct setting. Keep ordinary rockets alone in research and
+ * the planner, so a paid stage never changes a running pad or its normal price. */
+const loads = STAGES.flatMap((s) => s.flights.filter((f) => f.cargo));
+export const PAD_ROCKETS: readonly Rocket[] = [
+  ...ROCKETS_N,
+  ...loads.map(({ rocket, cargo }, i) => {
+    const n = ROCKETS.findIndex((r) => r.id === rocket);
+    const base = ROCKETS_N[n];
+    const spec = ROCKETS[n];
+    if (!base || !spec || !cargo) throw Error(`Unknown rocket ${rocket}`);
+    const parts = { ...spec.parts };
+    for (const k of ITEMS) if (cargo.goods[k]) parts[k] = (parts[k] ?? 0) + cargo.goods[k];
+    return Object.assign({}, base, {
+      n: ROCKETS_N.length + i,
+      name: cargo.name,
+      parts: partsOf(parts),
+      sets: thing(cargo.sets),
+      withPad: false,
+    });
+  }),
+];
+if (PAD_ROCKETS.length > 32) throw Error("No more bits for rocket settings");
+
 /** Each rocket, by the thing a pad set to it keeps (`Yard.set`, `RocketInfo.sets`). */
 const SET: readonly (Rocket | null)[] = Array.from(
   { length: ITEMS.length },
-  (_, n) => ROCKETS_N.find((r) => r.sets === n) ?? null,
+  (_, n) => PAD_ROCKETS.find((r) => r.sets === n) ?? null,
 );
-if (new Set(ROCKETS_N.map((r) => r.sets)).size !== ROCKETS_N.length) throw new Error("two rockets keep one thing");
+if (new Set(PAD_ROCKETS.map((r) => r.sets)).size !== PAD_ROCKETS.length) throw new Error("two rockets keep one thing");
 /**
  * The rocket a launch pad set to the thing `n` launches, or null for a thing no rocket keeps. Whether a
  * yard may set a pad to it is `locked`'s to say (`{ rocket }`, `Open.rockets`).
@@ -131,7 +155,7 @@ export const rocketSet = (n: number): Rocket | null => SET[n] ?? null;
 export const PAD_HOLDS: Uint32Array = (() => {
   const most = new Uint32Array(ITEMS.length);
   const cells = Math.max(0, ...ROCKETS_N.map((r) => r.cells));
-  for (const r of ROCKETS_N) for (const p of r.parts) most[p.item] = Math.max(most[p.item] ?? 0, p.need);
+  for (const r of PAD_ROCKETS) for (const p of r.parts) most[p.item] = Math.max(most[p.item] ?? 0, p.need);
   for (const b of CHARGED.bars) most[b] = cells;
   most[CHARGED.plain] = CLOGGED - 1 + cells;
   return most;
@@ -148,7 +172,7 @@ export const rocketsOpen = (unlocks: readonly Unlocks[]): number =>
 export const rocketOpen = (open: Pick<Open, "rockets">, n: number): boolean => (open.rockets & (1 << n)) !== 0;
 
 /** The rockets a launch pad may be set to with what is open, in their order. */
-export const padRockets = (open: Pick<Open, "rockets">): Rocket[] => ROCKETS_N.filter((r) => rocketOpen(open, r.n));
+export const padRockets = (open: Pick<Open, "rockets">): Rocket[] => PAD_ROCKETS.filter((r) => rocketOpen(open, r.n));
 
 /** The rocket a new launch pad is set to: the first. */
 export const FIRST_ROCKET: Rocket | null = ROCKETS_N[0] ?? null;
@@ -165,7 +189,8 @@ const ASKED_FOR: readonly (readonly number[])[] = Array.from({ length: ITEMS.len
  * kind of launch (the test rocket), and no goal not yet done asks for what it counts as. A pad set to it does not fire,
  * and takes no charged cells to go flat in it; a real rocket's launch is spent on research, so it always counts.
  */
-export function forNothing(open: Pick<Open, "done">, rocket: Rocket): boolean {
+export function forNothing(open: Pick<Open, "done" | "rockets">, rocket: Rocket): boolean {
+  if (rocket.n >= ROCKETS_N.length) return !rocketOpen(open, rocket.n);
   if (rocket.kinds.length > 0) return false;
   const asking = ASKED_FOR[rocket.counts] ?? NO_GOALS;
   for (let k = 0; k < asking.length; k++) if (open.done[asking[k] ?? 0] !== 1) return false;

@@ -9,6 +9,7 @@
 import type { Postcard, RouteCarts } from "@sequoia-leaf/core";
 
 import { NODES } from "./content/nodes.ts";
+import { deckAt } from "./content/projects.ts";
 import { tally } from "./counted.ts";
 import { isFilled } from "./orders.ts";
 import { routeSince } from "./routes.ts";
@@ -55,6 +56,7 @@ export function postcard(y: Yard): Postcard {
 export function routeCarts(y: Yard): RouteCarts[] {
   const out: RouteCarts[] = [];
   for (const r of y.routes) {
+    if (deckAt(r.from) || deckAt(r.to)) continue;
     const from = r.from === null ? {} : { from: r.from };
     const end = r.town !== null ? { town: r.town } : r.to === null ? {} : { to: r.to };
     out.push(Object.assign({}, from, end, { length: r.length, carts: r.carts, since: routeSince(y, r.since) }));

@@ -14,7 +14,7 @@
  * on it); nothing here reaches `review/`.
  */
 
-import { ALL_ITEMS, ITEM_INFO, power } from "@sequoia-leaf/factory";
+import { ALL_ITEMS, deckAt, ITEM_INFO, power } from "@sequoia-leaf/factory";
 import { callLine, openLeaf } from "@sequoia-leaf/kit/call.ts";
 import { el, unit } from "@sequoia-leaf/kit/dom.ts";
 import { discardFrameWindow, onFrameShortfall } from "@sequoia-leaf/kit/frame-report.ts";
@@ -32,6 +32,7 @@ import { must } from "@sequoia-leaf/kit/util.ts";
 import { stepFlights, stepWalkers } from "./actors.ts";
 import { noteArrivals } from "./arrivals.ts";
 import { TILE } from "./art/belts.ts";
+import { deckBounds } from "./art/deck.ts";
 import { type Art, openArt } from "./art/index.ts";
 import { isBare } from "./bare.ts";
 import {
@@ -250,6 +251,9 @@ function sheetsRead(): {
   // back (`body.far`, `body.yardless`), along the bottom the country's bar alone, so Back to you puts
   // you in the middle of what you see.
   const narrow = shown($(S.visiting ? "visit" : "track")) && track.width > window.innerWidth * 0.6;
+  // Beside a small deck the power plaque may hang below the purse, clear of the grid.
+  const stacked = deckAt(S.site) && !narrow && track.right < window.innerWidth / 4;
+  const roof = stacked ? Math.min(top.bottom, $("purse").getBoundingClientRect().bottom) : top.bottom;
   const bottom = shown(handEl) ? hand.top : shown(abroad) ? abroad.getBoundingClientRect().top : window.innerHeight;
   // On the map, its status line across the top and a card picked on it (`country/country.ts`): docked across the foot
   // on a narrow screen, beside the map on a wide one. The world rests in what they leave free (`camera.ts`).
@@ -272,7 +276,7 @@ function sheetsRead(): {
     },
     inset: {
       top: Math.max(
-        narrow ? Math.max(top.bottom, track.bottom, study.bottom) : top.bottom,
+        narrow ? Math.max(top.bottom, track.bottom, study.bottom) : roof,
         // The map's line, wherever it stands: the world framed below it, so that nothing of the map (a town's sign least
         // of all) is behind it.
         status?.bottom ?? 0,
@@ -283,7 +287,7 @@ function sheetsRead(): {
         S.visiting ? 0 : window.innerHeight - bottom,
         across(picked) ? window.innerHeight - (picked?.top ?? window.innerHeight) : 0,
       ),
-      left: 0,
+      left: stacked ? track.right : 0,
       right: picked !== undefined && !across(picked) ? Math.max(0, window.innerWidth - picked.left) : 0,
     },
   };
@@ -354,7 +358,7 @@ const keepSettings = (): void => {
   // Choosing a home, the page stands on the country's map, not the yard: the yard taken there opens at the screen's own
   // size, close in, never at the map's far zoom (the plan, where nothing moves).
   const choosing = firstHome.on || (homeless.on && !homeless.alone);
-  keepZoom(screen, false, choosing ? 0 : yardZoomSteps());
+  if (!deckAt(S.site)) keepZoom(screen, false, choosing ? 0 : yardZoomSteps());
   keepScreen();
 };
 
@@ -543,7 +547,11 @@ async function openDrawing(params: URLSearchParams, held: Scope) {
   // whole world round it. Known once the painter is: only one on the graphics card draws the country.
   const country = { on: false };
   // With the country, one view from your yard out to the whole of it; without, the yard's ground alone, as ever.
-  const camera = (c: HTMLCanvasElement): void => setCamera(c, country.on ? worldBox : art.ground.bounds, country.on);
+  const camera = (c: HTMLCanvasElement): void => {
+    const deck = deckAt(S.site);
+    if (deck) return setCamera(c, deckBounds(deck));
+    setCamera(c, country.on ? worldBox : art.ground.bounds, country.on);
+  };
   if (!openPicture(scope(), options, camera, cannotDraw, wipe) || !stage.on) return null;
   country.on = countryFor({ open: worldOpen(), drawable: stage.on.p.webgl, choosing: firstHome.on || homeless.on });
   if (country.on) {
@@ -551,6 +559,8 @@ async function openDrawing(params: URLSearchParams, held: Scope) {
     paintInDaylight();
     camera(picture.canvas);
   }
+  // A deck is a small, self-contained yard. Keep the country's camera on the ground.
+  if (S.home.projects) activeYard.use(() => camera(picture.canvas));
   // The yard's floor sent to the card at once, where it compiles beside the opening (`floorOn`).
   floorOn(stage.on.p);
   // A hidden page looks at nothing: the floor's link is not timed across it (`LinkTime`).
@@ -656,7 +666,7 @@ async function boot(): Promise<Page | null> {
     wordPx = Math.max(1, Math.round(unit() * dpr * (dpr >= 2 ? 0.75 : 1)));
   }
 
-  bindYardView(me, art, () => zoomKept(screen, false), fit, measure);
+  bindYardView(me, art, () => (deckAt(S.site) ? 0 : zoomKept(screen, false)), fit, measure);
   held.on(window, "resize", fit);
   // Unlocking a tool widens the dock. Writing --dockw also resizes the hand, watched here too.
   // Let the frame measure all three sets of bars together, outside ResizeObserver delivery.

@@ -50,6 +50,8 @@ export * from "./content/machines.ts";
 export * from "./content/nodes.ts";
 export * from "./content/plots.ts";
 export * from "./content/recipes.ts";
+export * from "./content/projects.ts";
+export * from "./projects.ts";
 export * from "./content/research.ts";
 export { CLERK_WAS } from "./content/tier8.ts";
 export * from "./content/tiers.ts";
@@ -65,6 +67,7 @@ export {
   PRINT_BOXES,
   HOPPING,
   HOP_CHOICES,
+  PROJECT_BOOK,
   SKY_ISLANDS,
   LARGE_TOTALS,
   GOODS_STUDIED,
@@ -101,6 +104,7 @@ export {
   addOutpost,
   giveUpOutpost,
   giveUpRefusal,
+  groundOutposts,
   OUTPOST_FIRST,
   OUTPOST_TIERS,
   OUTPOST_FLAT,
