@@ -626,11 +626,13 @@ async function takeGate(j: Journey, end: { x: number; y: number }): Promise<void
   await j.until("gate taken", 'win.performance.getEntriesByName("gate-taken").length');
   const measured = 'win.performance.getEntriesByName("gate-to-build").at(-1)';
   await j.until("first Build here frame or its deadline", measured);
-  const ms = await j.read(`${measured}.duration`);
+  const ms = Number(await j.read(`${measured}.duration`));
   await j.picture("ui-taken");
-  if (typeof ms !== "number" || ms > 1000 || !(await j.read(`Boolean(${buildHere})`)))
-    throw Error(`Build here must be reachable within 1 second of Take and stay reachable (first frame: ${ms} ms)`);
-  console.log(`Build here reachable ${ms} ms after Take`);
+  if (!Number.isFinite(ms) || ms > 1000 || !(await j.read(`Boolean(${buildHere})`)))
+    throw Error(
+      `Build here must be reachable within 1 second of Take and stay reachable (observed for ${Math.round(ms)} ms)`,
+    );
+  console.log(`Build here reachable ${Math.round(ms)} ms after Take`);
   await j.until("gate in view", `${scale}>=16`);
 }
 
