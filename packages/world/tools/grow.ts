@@ -1,12 +1,12 @@
 // Grows the country past the first region, as Leaf does when its free homes run low (`src/grow.ts`): each region into
 // <folder>/<n>/ (world.json, ground.png, sites.png, height.png), on from the regions already there.
-// bun tools/grow.ts <regions> <folder> [seed]
+// bun tools/grow.ts <regions> <folder> [seed] [town kinds short of gates...]
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { growNext, type RegionData, roadChecks } from "../src/grow.ts";
 import { firstRegion, joinRegions, readRegion } from "../src/regions.ts";
-import { HEIGHT_STEP } from "../src/world.ts";
+import { HEIGHT_STEP, TOWN_KINDS } from "../src/world.ts";
 import { readGrey, writeGrey } from "./png.ts";
 
 const DATA = join(import.meta.dir, "../data");
@@ -36,9 +36,14 @@ if (import.meta.main) {
     Number(process.argv[4] ?? 3),
   ];
   const made = readGrown(folder);
+  const gates = process.argv.slice(5).map((name) => {
+    const kind = TOWN_KINDS.find((k) => k === name);
+    if (!kind) throw new Error(`Unknown town kind: ${name}`);
+    return kind;
+  });
   while (made.length <= count) {
     const started = performance.now();
-    const next = growNext(seed, made);
+    const next = growNext(seed, made, undefined, gates);
     const at = join(folder, String(made.length));
     mkdirSync(at, { recursive: true });
     writeFileSync(join(at, "world.json"), next.made.text);

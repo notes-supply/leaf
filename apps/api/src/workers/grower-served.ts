@@ -47,7 +47,7 @@ const handlers = Growing.toLayer(
         const yard = decode(text, landsOf(text, new Map(bodies)));
         return yard === null ? null : estateOf(yard);
       }),
-    Grow: ({ seed, made }) =>
+    Grow: ({ seed, made, gates }) =>
       Effect.sync(() => {
         const started = performance.now();
         const worked = { since: started, busy: 0 };
@@ -63,6 +63,7 @@ const handlers = Growing.toLayer(
           seed,
           made.map((m, k) => regionOf(m, k === 0)),
           pace,
+          gates,
         );
         // Each picture packed, a rest after each as after any work.
         const size = next.file.size;
