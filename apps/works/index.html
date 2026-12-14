@@ -2133,6 +2133,10 @@
           max-width: calc(var(--u) * 32);
           max-height: calc(var(--u) * 32);
         }
+        /* When the actions scroll, put Rotate just below the outlets. */
+        .k-info.sheet .k-info-mid:has(.ways.splitter) > .k-info-acts > .turn-piece {
+          order: -1;
+        }
       }
       .way-cell {
         display: flex;
