@@ -1,7 +1,17 @@
 // What the country's interface says and offers, worked out from what the page knows: no DOM, no clock of its own.
 import { clamp, type PlayerName, whole } from "@sequoia-leaf/core";
 import { fits, suggestedHome } from "@sequoia-leaf/country";
-import { countedOf, FELL_FLAT, FELLING, GOALS, item, mostShareOf, RISE_TOP, untally } from "@sequoia-leaf/factory";
+import {
+  countedOf,
+  FELL_FLAT,
+  FELLING,
+  GOALS,
+  HOME_ROOM,
+  item,
+  mostShareOf,
+  RISE_TOP,
+  untally,
+} from "@sequoia-leaf/factory";
 import { type Site, STAND, type Stand, type Town, type World } from "@sequoia-leaf/world";
 import { go, type Ride, seconds } from "@sequoia-leaf/world/ride";
 
@@ -15,6 +25,7 @@ export interface Claim extends PlayerName {
   readonly founder?: boolean;
 }
 interface Refund {
+  readonly room?: boolean;
   readonly flat?: boolean;
   readonly felled?: boolean;
   readonly clerk?: boolean;
@@ -939,6 +950,8 @@ export const coinsGiven = (coins: number): string => `+${whole(coins)} Coins`;
 /** Why a refund came back, on its card, where land stopping its rise at step 10 paid it (13-12). */
 export const FLAT_REFUND = `Land stops rising at ${RISE_TOP / 1000} times its starting price, so what you paid above that came back.`;
 
+export const ROOM_REFUND = `You pay 1 Coin in 10 on the first ${whole(HOME_ROOM)} Coins of home plots that open from tier 3. You got the difference back.`;
+
 /** Why a refund came back, on its card, where felling stopping its rise at the tenth redwood paid it (13-12). */
 export const FELL_REFUND = `A redwood after your first ${whole(FELLING.risesFor)} costs ${whole(FELL_FLAT)} Coins, so what you paid above that came back.`;
 
@@ -949,9 +962,9 @@ const CLERK_STAR = GOALS.find((g) => g.id === "clerk")?.want[item("star")] ?? 0;
 export const CLERK_REFUND = `The order clerk costs ${whole(CLERK_STAR)} Star folios now, as little as any tier 8 research, so what you paid above that came back at what the depot pays for them.`;
 
 /** One receipt, until the member dismisses it, even when several refunds arrive together. */
-function refundCard({ refund, flat, felled, clerk, sky }: Refund & { readonly refund: number }): Card {
+function refundCard({ refund, flat, room, felled, clerk, sky }: Refund & { readonly refund: number }): Card {
   const what = [
-    ...(flat || (!felled && !clerk && !sky) ? ["land"] : []),
+    ...(room || flat || (!felled && !clerk && !sky) ? ["land"] : []),
     ...(felled ? ["felling"] : []),
     ...(clerk ? ["the order clerk"] : []),
   ];
@@ -965,6 +978,7 @@ function refundCard({ refund, flat, felled, clerk, sky }: Refund & { readonly re
             `Sky Islands are gone. You got back ${sky.coins === refund ? "your" : whole(sky.coins)} Coins and ${whole(sky.launches)} rocket ${sky.launches === 1 ? "launch" : "launches"}.`,
           ]
         : []),
+      ...(room ? [ROOM_REFUND] : []),
       ...(flat ? [FLAT_REFUND] : []),
       ...(felled ? [FELL_REFUND] : []),
       ...(clerk ? [CLERK_REFUND] : []),

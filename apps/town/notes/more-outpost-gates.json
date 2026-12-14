@@ -1,0 +1,9 @@
+{
+  "id": "more-outpost-gates",
+  "at": "2026-12-14T08:22Z",
+  "title": "more gates out in the country",
+  "lines": [
+    "when a kind of town has fewer than 2 free outpost gates left, the map grows.",
+    "the towns running short open 16 gates between them on the new land. the new town has 4 of its own."
+  ]
+}

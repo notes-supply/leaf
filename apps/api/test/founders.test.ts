@@ -150,7 +150,7 @@ describe("a founder", () => {
     expect((await seen(bob)).claims.find((c) => c.player === alice)).toMatchObject({ founder: true });
   });
 
-  it("is a member whose yard of before the world the sweep lays again: paid the cheapest plot its new land has for sale", async () => {
+  it("is a member whose yard of before the world the sweep lays again: paid the full price of its cheapest plot before the home discount", async () => {
     const { leaf, seen, paid, yardOf } = await open(true);
     // A yard of the guild land with a plot it could buy, as the 43 laid on 12-12 were: no home, so Leaf houses it.
     const before = staged("hall");
@@ -167,7 +167,7 @@ describe("a founder", () => {
     expect(after.land.id).not.toBeUndefined();
     const forSale = after.land.plots
       .filter((p) => F.plotState(after, p.plot).state === "for sale")
-      .map((p) => F.plotPrice(after, p.plot));
+      .map((p) => F.fullPlotPrice(after, p.plot));
     expect(forSale.length).toBeGreaterThan(0);
     expect(gift).toEqual({ coins: Math.min(...forSale) });
     // The plot it could buy before is laid again at the same Coin (#697's gate), so the gift is what it was going to be.

@@ -1,11 +1,11 @@
 /**
- * The world grows by itself (`WORLD_GROW`, while it is open): whenever its free homes fall short of the reserve, Leaf
+ * The world grows by itself (`WORLD_GROW`, while it is open): whenever its free homes or gates fall short, Leaf
  * makes the next region (`@sequoia-leaf/world/grow`) in a worker off the thread that serves, keeps it
- * (`WorldRegions.add`) and looks again. It looks as Leaf starts, after each home taken (`nudge`), and every ten minutes,
+ * (`WorldRegions.add`) and looks again. It looks as Leaf starts, after a home or gate is taken (`nudge`), and every ten minutes,
  * one region at a time; a member never waits for it, the reserve being there for them meanwhile.
  */
 import { roomy, yardNeeds } from "@sequoia-leaf/country";
-import { ESTATE_YARD, GREAT, type Site } from "@sequoia-leaf/world";
+import { ESTATE_YARD, GREAT, type Site, TOWN_KINDS, type TownKind } from "@sequoia-leaf/world";
 import { type Grown, regionOfSite, WORLD_SEED } from "@sequoia-leaf/world/regions";
 import { Clock, Context, Duration, Effect, Layer, Metric, Option, Queue, Schema, Semaphore } from "effect";
 import { SqlClient, SqlSchema } from "effect/sql";
@@ -23,22 +23,32 @@ import { worldSwitch } from "./switch.ts";
  * The free homes the world keeps: homes a new yard fits, estates the largest yards there are fit, and great estates
  * (13-12, the lead: a grown region's, `GREAT`), where a yard several times today's largest has room to move.
  */
-export const RESERVE = { homes: 40, estates: 4, great: GREAT.count } as const;
+export const RESERVE = { homes: 40, estates: 4, great: GREAT.count, gates: 2 } as const;
 /** The largest yard box a grown region makes room for: its largest stamp, 112 by 84, with 4 tiles clear all round. */
 const LARGEST = { w: 120, h: 92 } as const;
 /** How often Leaf looks besides; and the most regions one look grows before it looks again. */
 const EVERY = Duration.minutes(10);
 const MOST = 4;
 
-/** The world's free homes: those a new yard fits, and those that fit an estate as large as the largest yard needs. */
+/** Free homes by size, and free outpost gates by the kind of town whose seams they have. */
 export interface Free {
   readonly homes: number;
   readonly estates: number;
   readonly estate: { readonly w: number; readonly h: number };
   readonly great: number;
+  readonly gates: Readonly<Record<TownKind, number>>;
 }
+const emptyGates = (): Record<TownKind, number> => ({
+  capital: 0,
+  crossing: 0,
+  harbour: 0,
+  "wood-edge": 0,
+  hills: 0,
+  open: 0,
+});
+const wanted = (free: Free) => TOWN_KINDS.filter((kind) => free.gates[kind] < RESERVE.gates);
 export const short = (free: Free): boolean =>
-  free.homes < RESERVE.homes || free.estates < RESERVE.estates || free.great < RESERVE.great;
+  free.homes < RESERVE.homes || free.estates < RESERVE.estates || free.great < RESERVE.great || wanted(free).length > 0;
 
 /** Whether a home site is a great estate: a grown region's, its yard box the largest yard's (`ESTATE_YARD`, `GREAT`). */
 export const isGreat = (w: Grown, site: Site): boolean =>
@@ -60,9 +70,9 @@ const Held = Schema.Struct({ site: Schema.Int });
 export class WorldGrowth extends Context.Service<
   WorldGrowth,
   {
-    /** Asks Leaf to look at the reserve soon (after a home is taken); returns at once. */
+    /** Asks Leaf to look at the reserve soon (after a home or gate is taken); returns at once. */
     readonly nudge: Effect.Effect<void>;
-    /** The world's free homes now. */
+    /** The world's free homes and gates now. */
     readonly free: Effect.Effect<Free>;
     /** Looks at the reserve and grows the world until it is met, at most `MOST` regions: how many it grew. */
     readonly look: Effect.Effect<number>;
@@ -80,6 +90,11 @@ export class WorldGrowth extends Context.Service<
         Result: Held,
         execute: () => sql`SELECT site FROM world_homes`,
       })(undefined).pipe(Effect.orDie);
+      const heldGates = SqlSchema.findOne({
+        Request: Schema.Array(Schema.Int),
+        Result: Schema.Struct({ n: Schema.Int }),
+        execute: (ids) => sql`SELECT count(*) AS n FROM world_outposts WHERE ${sql.in("site", ids)}`,
+      });
       const missing = SqlSchema.findAll({
         Request: Schema.Void,
         Result: Schema.Struct({ playerId: PlayerUuid }),
@@ -120,40 +135,52 @@ export class WorldGrowth extends Context.Service<
       });
       const free = Effect.gen(function* () {
         const country = regions.now();
-        if (country === null) return { homes: 0, estates: 0, estate: LARGEST, great: 0 };
+        const gates = emptyGates();
+        if (country === null) return { homes: 0, estates: 0, estate: LARGEST, great: 0, gates };
         const taken = new Set((yield* held).map((h) => h.site));
         const estate = yield* largest;
         const homes = country.world.sites.filter((s) => s.kind === "home" && !taken.has(s.id));
+        // The plan tells which gates a town sent out. Only counts come back from the holdings table.
+        for (const kind of TOWN_KINDS) {
+          const ids = country.world.sites
+            .filter((s) => s.kind === "outpost" && country.world.towns[s.town]?.kind === kind)
+            .map((s) => s.id);
+          if (ids.length > 0) gates[kind] = ids.length - (yield* heldGates(ids).pipe(Effect.orDie)).n;
+        }
         return {
           homes: homes.filter((s) => roomy(s, yardNeeds(null).room)).length,
           estates: homes.filter((s) => roomy(s, estate)).length,
           estate,
           great: homes.filter((s) => isGreat(country.world, s)).length,
+          gates,
         };
       });
-      const growOne = Effect.gen(function* () {
-        const country = regions.now();
-        if (country === null) return;
-        const made = country.regions.map(({ text, ground, sites, height }) => ({ text, ground, sites, height }));
-        const [took, grew] = yield* Effect.timed(growInWorker(WORLD_SEED, made));
-        const region = yield* regions.add(grew.region, yield* Clock.currentTimeMillis);
-        yield* Metric.update(worldGrowth.seconds, Duration.toSeconds(took));
-        yield* Metric.update(worldGrowth.core, grew.took > 0 ? grew.busy / grew.took : 0);
-        yield* Effect.logInfo("The world grew a region", {
-          region: region.file.region,
-          cell: region.file.cell,
-          report: grew.report,
-          passed: grew.passed,
-          core: grew.took > 0 ? grew.busy / grew.took : 0,
+      const growOne = (gates: readonly TownKind[]) =>
+        Effect.gen(function* () {
+          const country = regions.now();
+          if (country === null) return;
+          const made = country.regions.map(({ text, ground, sites, height }) => ({ text, ground, sites, height }));
+          const [took, grew] = yield* Effect.timed(growInWorker(WORLD_SEED, made, gates));
+          const region = yield* regions.add(grew.region, yield* Clock.currentTimeMillis);
+          yield* Metric.update(worldGrowth.seconds, Duration.toSeconds(took));
+          yield* Metric.update(worldGrowth.core, grew.took > 0 ? grew.busy / grew.took : 0);
+          yield* Effect.logInfo("The world grew a region", {
+            region: region.file.region,
+            cell: region.file.cell,
+            report: grew.report,
+            passed: grew.passed,
+            core: grew.took > 0 ? grew.busy / grew.took : 0,
+          });
         });
-      });
       // One look at a time, so no two grow the same next region.
       const one = yield* Semaphore.make(1);
       // A worker that fails, or a region that will not grow, is a fault of this look: the loop logs it and looks again.
       const look = Effect.gen(function* () {
         let grew = 0;
-        while (grew < MOST && short(yield* free)) {
-          yield* growOne;
+        while (grew < MOST && regions.now() !== null) {
+          const left = yield* free;
+          if (!short(left)) break;
+          yield* growOne(wanted(left));
           grew++;
         }
         return grew;

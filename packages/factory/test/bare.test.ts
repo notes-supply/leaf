@@ -47,11 +47,11 @@ describe("bare land", () => {
 
   test("costs half: a plot past the first ring half its risen price, rounded down to whole thousands", () => {
     const none = owning(bare, NEAR);
-    expect(F.plotPrice(none, ONE.plot)).toBe(F.risen(Math.floor(ONE.price / 2), 0));
-    expect(F.plotPrice(owning(deposit, NEAR), ONE.plot)).toBe(F.risen(ONE.price, 0));
-    expect(F.plotPrice(none, ONE.plot) % 1000).toBe(0);
+    expect(F.fullPlotPrice(none, ONE.plot)).toBe(F.risen(Math.floor(ONE.price / 2), 0));
+    expect(F.fullPlotPrice(owning(deposit, NEAR), ONE.plot)).toBe(F.risen(ONE.price, 0));
+    expect(F.fullPlotPrice(none, ONE.plot) % 1000).toBe(0);
     // Half, but for the climb it no longer makes over its other half, and the rounding.
-    const [half, full] = [F.plotPrice(none, ONE.plot), F.plotPrice(owning(deposit, NEAR), ONE.plot)];
+    const [half, full] = [F.fullPlotPrice(none, ONE.plot), F.fullPlotPrice(owning(deposit, NEAR), ONE.plot)];
     expect(half).toBeLessThanOrEqual(full / 2);
     expect(half).toBeGreaterThan(full / 2 - 0.05 * full);
   });
@@ -60,7 +60,7 @@ describe("bare land", () => {
     const near = NEAR.find((p) => p.price > 0);
     if (near === undefined) throw new Error("no priced plot in the first ring");
     const land = landWith(near.plot, () => undefined);
-    expect(F.plotPrice(owning(land, []), near.plot)).toBe(Math.floor(near.price / 2));
+    expect(F.fullPlotPrice(owning(land, []), near.plot)).toBe(Math.floor(near.price / 2));
   });
 
   test("owned, counts half its worth toward the rise, so the rest rise less than after the same plot with something in it", () => {

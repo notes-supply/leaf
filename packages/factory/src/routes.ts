@@ -473,7 +473,7 @@ export function sendsFrom(
 
 /**
  * Each route between two of the player's yards takes the length Leaf now tells of the road between
- * them (`wayBetween`: a home moved), at once, as the yard is opened; one Leaf tells nothing of, and a
+ * them (`wayBetween`) as the home moves. A route Leaf tells nothing of, and a
  * route to a town, keeps the length it was joined at. Before a route's carts begin (`since`) only its
  * length changes. After, its timetable is set again from the tick it is told at (`since` that tick,
  * `phase` where cart 0 is then, both never negative, so a save always holds them) so that each cart is
@@ -547,7 +547,7 @@ const field = (v: unknown, k: string): unknown => (typeof v === "object" && v !=
 
 /** A route as kept, read back holding nothing yet, named `id` where it keeps no name (version 22's, by its place): null for one that is not a route. */
 function routeRead(k: unknown, place: number): Route | null {
-  const town = upTo(field(k, "town"), 255);
+  const town = upTo(field(k, "town"), 0xffffffff);
   const [from, to] = [keptSite(field(k, "from")), town === null ? keptSite(field(k, "to")) : null];
   const [load, kept, length, since] = ["load", "drop", "length", "since"].map((f) => upTo(field(k, f), 1e12));
   const drop = town === null ? kept : -1;

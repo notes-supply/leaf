@@ -61,6 +61,8 @@ export interface Link {
 /** What a region grown after the first is made with: where it is, and what the regions made before it fix at its edges. */
 export interface RegionPlan {
   readonly region: number;
+  /** Towns sending outposts to this new ground, in addition to the local town's own gates. */
+  readonly outpostTowns?: readonly number[];
   /** Its square of the lattice: its north-west tile is `cell` times `REGION`. */
   readonly cell: XY;
   /** For each side with a made region across it, that region's height texels along it (0 to 1), the row or column beside it. */
@@ -219,7 +221,6 @@ const FEATURE_SIZE: Record<FeatureKind, XY> = {
   field: [200, 130],
   quay: [10, 18],
 };
-const OUTPOSTS = 4;
 /** Tiles in from the coast a harbour's cell is looked for, and from its square's middle to the nearest sea, after. */
 const HARBOUR_INLAND = 60;
 const HARBOUR_SHORE = 26;
@@ -1867,7 +1868,7 @@ export function makeLand(asked: Plan): Made {
   // ---- Towns grown as villages. Farmsteads are scattered over good ground round each town, thicker near its heart and
   // at road crossings, each its stamp's box with room to grow round it. A lane runs to each from the ways already laid,
   // the cheapest way over the land (round woods, along valleys), stopping where it first meets a way, so lanes fork and
-  // share their first stretch. Nearest the heart first, within the minute; a town's farthest four are its outposts.
+  // share their first stretch. Nearest the heart first, within the minute; the farthest are outposts.
   /** The stamps a site may hold, 4 tiles clear all round (`packages/country/src/stamp.ts`): the homestead, rings 2 and 3. */
   const STAMPS: readonly XY[] = [
     [48 + 8, 36 + 8],
@@ -2129,15 +2130,18 @@ export function makeLand(asked: Plan): Made {
    * by their homes. A site holding 112 by 84 holds 80 by 60 too.
    */
   const QUOTA: readonly number[] = grown === undefined ? [0, 2 * (9 - 5) + 2, 2 * 5 + 2] : [0, 2, 2];
-  /** Home sites the country must have: the floor of 140 counts those the land maker takes (it refuses about 1 in 40), and a few over. */
-  const HOMES = grown === undefined ? 150 : (spots[0]?.plan.homes[0] ?? 18);
+  // On a look for gates, give more of the new farmsteads to outposts. Keep the four local gates, the large homes
+  // and the great estates. A look for homes alone lays the same town as before.
+  const away = grown?.outpostTowns?.length ?? 0;
+  const OUTPOSTS = 4 + away;
+  const HOMES = grown === undefined ? 150 : away > 0 ? 6 : (spots[0]?.plan.homes[0] ?? 18);
   const TOWN_LEAST = 4;
   /** Home sites a town by the water had no room for, taken up by the towns after it (never past the capital's). */
   let short = 0;
   let capitalHomes = 0;
   /** Every farmstead's box laid so far, in every town. */
   const placed: Rect[] = [];
-  const plannedOf = spots.map((sp) => Math.round(between(...sp.plan.homes)) + OUTPOSTS);
+  const plannedOf = spots.map((sp) => (away > 0 ? HOMES : Math.round(between(...sp.plan.homes))) + OUTPOSTS);
   const plannedAll = plannedOf.reduce((n, v) => n + v, 0);
   /** Each town's share of a quota, by its homes, the capital's rounded up. */
   const shareOf = (id: number, q: number): number =>
@@ -2239,7 +2243,8 @@ export function makeLand(asked: Plan): Made {
     lay(scatter(q2 * 8, 2, false), q2);
     lay(scatter(q1 * 8, 1, false), mine.length + q1);
     lay(scatter(want * 4, 0, false), want);
-    if (mine.length < 10 + OUTPOSTS) lay(scatter(want * 4, 0, true), 10 + OUTPOSTS);
+    const close = Math.min(10, HOMES) + OUTPOSTS;
+    if (mine.length < close) lay(scatter(want * 4, 0, true), close);
     if (mine.length < TOWN_LEAST + OUTPOSTS) lay(scatter(400, 0, true, true), TOWN_LEAST + OUTPOSTS, 10);
     short = Math.max(0, short + planned - mine.length);
     if (id === 0) capitalHomes = mine.length - OUTPOSTS;
@@ -2258,13 +2263,14 @@ export function makeLand(asked: Plan): Made {
   for (const { id, mine } of growers) {
     const spot = spots[id];
     if (spot === undefined) continue;
-    // Its farthest four homesteads are its outposts.
+    // Its farthest small homesteads are its outposts.
     const outposts = new Set(
       mine
         .filter((m) => m.st.stamp === 0)
         .toSorted((a, b) => b.t - a.t)
         .slice(0, OUTPOSTS),
     );
+    if (away > 0 && outposts.size < OUTPOSTS) throw new Error(`no room for ${OUTPOSTS} outposts`);
     if (outposts.size < OUTPOSTS) warn(`seed ${SEED}: ${spot.name} has no room for its outposts`);
     if (mine.length - OUTPOSTS < TOWN_LEAST) warn(`seed ${SEED}: ${spot.name} has ${mine.length - OUTPOSTS} homes`);
     for (const m of mine) {
@@ -3087,6 +3093,7 @@ export function makeLand(asked: Plan): Made {
    */
   function regionFile(g: RegionPlan, f: WorldFile): RegionFile {
     const [n0, t0, s0] = [g.from.nodes, g.from.towns, g.from.sites];
+    let gate = 0;
     // Its nodes numbered on from the world's, but for a made region's port its road begins at, which keeps its number.
     const foreign = new Map(
       entries.flatMap((e) => (e.link.stretches.length === 0 ? [[to(e.node), e.link.node] as const] : [])),
@@ -3140,7 +3147,7 @@ export function makeLand(asked: Plan): Made {
       sites: f.sites.map((s) => ({
         ...box(s),
         id: s.id + s0,
-        town: s.town + t0,
+        town: (s.kind === "outpost" ? g.outpostTowns?.[gate++] : undefined) ?? s.town + t0,
         gate: xy(s.gate),
         yard: box(s.yard),
         node: id(s.node),

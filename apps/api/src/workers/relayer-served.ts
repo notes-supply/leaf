@@ -50,7 +50,7 @@ const handlers = Relaying.toLayer(
         const took = performance.now() - started;
         return { laid, busy: took, took };
       }),
-    Lay: ({ kind, text, bodies, regions, homes, ways, stood }) =>
+    Lay: ({ kind, text, bodies, regions, homes, ways, between, stood }) =>
       Effect.sync(() => {
         const started = performance.now();
         const worked = { since: started, busy: 0 };
@@ -84,7 +84,7 @@ const handlers = Relaying.toLayer(
             const home = homes[0] === undefined ? null : homeOf(homes[0]);
             if (home === null) return { laid: { refused: "not_placed" as const, why: "No such home" }, home: null };
             return {
-              laid: placing(home.ground, home.site, home.place, text, records, ways, stood ?? null, pace),
+              laid: placing(home.ground, home.site, home.place, text, records, ways, stood ?? null, pace, between),
               home: 0,
             };
           }

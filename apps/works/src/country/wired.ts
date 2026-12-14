@@ -276,6 +276,7 @@ function readClaims(v: unknown): Claims | null {
         ? {
             coins: v.refund.coins,
             ...(v.refund.flat === true ? { flat: true } : {}),
+            ...(v.refund.room === true ? { room: true } : {}),
             ...(v.refund.felled === true ? { felled: true } : {}),
             ...(v.refund.clerk === true ? { clerk: true } : {}),
             ...(isRecord(v.refund.sky) &&

@@ -713,7 +713,7 @@ describe("a cold Works home on its own land", () => {
     await keep(leaf, owner(1), yard);
     await keep(leaf, owner(2), yard);
     const several = copy();
-    addOutpost(several, yard.land, 2);
+    for (let site = 2; site <= 11; site++) addOutpost(several, yard.land, site);
     await keep(leaf, owner(3), several);
     const routed = copy();
     routed.towns = { names: ["Town"], ways: [10], orders: [] };
@@ -727,7 +727,7 @@ describe("a cold Works home on its own land", () => {
     clock.now += MINUTE;
     await sweep(leaf);
     expect(new Set(asked.map((a) => a.player))).toEqual(new Set([owner(3), owner(4)]));
-    expect(asked.find((a) => a.player === owner(3))?.lands).toHaveLength(2);
+    expect(asked.find((a) => a.player === owner(3))?.lands).toHaveLength(11);
     expect((await kept(leaf)).states).toMatchObject(
       Array.from({ length: 4 }, () => ({ due_at: clock.now + TEND_AFTER })),
     );

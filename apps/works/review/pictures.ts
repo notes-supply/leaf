@@ -93,6 +93,17 @@ const scenes: Record<string, Scene> = {
     open: () => 'works.close(); works.open("board");',
     visible: ".board-row .member",
   },
+  room: {
+    page: "tour",
+    open: () => `
+      works.close(); works.pick(null);
+      const {x,y} = works.forSale();
+      works.look(x,y);
+      await new Promise(r=>setTimeout(r,400));
+      works.card(x,y);
+    `,
+    visible: card,
+  },
   notices: { page: "works", stage: "free", open: () => "", visible: canvas },
   fika: { page: "works", stage: "free", open: () => "", visible: "#cat" },
   "first-home": { page: "works", stage: "first", open: () => "", visible: ".c-dock button" },
@@ -375,7 +386,7 @@ async function prepare(base: string, fixture: Scene["stage"] = "mid"): Promise<{
   const gates = fixture === "free" || fixture === "holding";
   const tierEight = name === "clerk" || name === "projects";
   const yard =
-    tierEight || name === "next-study" || scene?.piece || scene === landing
+    tierEight || name === "room" || name === "next-study" || scene?.piece || scene === landing
       ? F.create({ tier: scene?.piece === "launchpad" ? 9 : tierEight ? 8 : 5, seed: 3 })
       : fixture === "depot"
         ? depotYard()
@@ -386,6 +397,9 @@ async function prepare(base: string, fixture: Scene["stage"] = "mid"): Promise<{
             : gates
               ? F.create({ tier: name === "outpost-tier" ? 6 : 7, seed: 3 })
               : staged(fixture === "orders" ? "study" : fixture);
+  if (name === "room") {
+    for (const p of yard.land.plots) if (p.ring === 1) yard.plots.push(p.plot);
+  }
   if (scene === landing) {
     // A gear on the landing, a second in the spring. The belt it jumps over is a separate line.
     must(yard, { do: "build", kind: "leapfrog", ...near(-4, -2), dir: 0 });
@@ -602,6 +616,7 @@ function steps(view: Scene, at: number, focus = ""): Step[] {
   const reframe =
     standalone ||
     name === "recipe" ||
+    name === "room" ||
     view === landing ||
     view.piece === "launchpad" ||
     view.stage === "small" ||

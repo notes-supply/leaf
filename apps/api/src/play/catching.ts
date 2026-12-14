@@ -198,7 +198,7 @@ const own = Schema.decodeUnknownOption(
   Schema.fromJsonString(
     Schema.Struct({
       land: Schema.String,
-      outposts: Schema.optionalKey(Schema.Array(Schema.Struct({ land: Schema.String })).check(Schema.isMaxLength(3))),
+      outposts: Schema.optionalKey(Schema.Array(Schema.Struct({ land: Schema.String }))),
       routes: Schema.optionalKey(Schema.Array(Schema.Struct({ town: Schema.optionalKey(Schema.Int) }))),
     }),
   ),
