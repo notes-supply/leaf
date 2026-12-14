@@ -13,7 +13,7 @@ import { report } from "@sequoia-leaf/kit/report.ts";
 
 import { TILE } from "../art/belts.ts";
 import { MARGIN } from "../art/ground.ts";
-import { LYING, rawAt } from "../art/lying.ts";
+import { patchAt } from "../art/lying.ts";
 import { CLAY, COAL, DEEP, IRON, LILAC } from "../art/pal.ts";
 import type { Box, Cleared } from "../ground-source.ts";
 import { FAR, type Lane } from "../lane.ts";
@@ -29,8 +29,7 @@ const ramp = (name: string, hexes: readonly string[]): string =>
 export function yardTiles(land: Land, cleared: Cleared): Uint8Array {
   const out = new Uint8Array(land.w * land.h * 4);
   for (let i = 0; i < land.w * land.h; i++) {
-    const raw = rawAt(land, i);
-    out[i * 4] = raw ? LYING.indexOf(raw) + 1 : 0;
+    out[i * 4] = patchAt(land, i);
     out[i * 4 + 1] = land.water[i] === 1 ? (land.ford[i] === 1 ? 2 : 1) : 0;
     out[i * 4 + 2] = cleared(land.plot[i] ?? -1) ? 1 : 0;
     out[i * 4 + 3] = 255;
@@ -396,8 +395,8 @@ export class YardFloor {
   /** The lane's field on the card, and the lane it was sent for (undefined: none sent yet). */
   #laneTex: WebGLTexture | null = null;
   #lane: Lane | null | undefined = undefined;
-  /** The land's tiles' nearness to cleared ground as last sent (`nearCleared`), and the lane's tiles: which cells may hold a bush. */
-  #near: { readonly land: Land; readonly near: Uint8Array; readonly lane: Uint8Array | undefined } | null = null;
+  /** The land's tiles' nearness to cleared ground as last sent (`nearCleared`). The lane masks the result at draw time. */
+  #near: { readonly land: Land; readonly near: Uint8Array } | null = null;
   /** The bushes' cells on the card. */
   #drawn: Bushes | null = null;
   readonly #at = new Map<WebGLProgram, Map<string, WebGLUniformLocation | null>>();
@@ -505,11 +504,10 @@ export class YardFloor {
       const b = lane?.box ?? { x: 0, y: 0, w: 0, h: 0 };
       gl.uniform4i(at("laneBox"), b.x, b.y, b.w, b.h);
       this.#sendLane(gl, lane);
-      if (this.#near !== null && this.#near.lane !== lane?.tiles) this.#whose = null;
     }
-    if ("whose" in from && this.#whose !== from.whose) {
+    if ("whose" in from && (this.#near?.land !== land || this.#whose !== from.whose)) {
       // How near cleared ground each tile is, where a yard on its site has its hedgerows (`view/hedge.ts`), none on its lane.
-      this.#near = { land, near: nearCleared(land, from.cleared), lane: from.lane?.tiles };
+      this.#near = { land, near: nearCleared(land, from.cleared) };
       // The painter has the card premultiply what it is given by its alpha: tiles are numbers, not colours.
       const premultiplied = gl.getParameter(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL) === true;
       gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
@@ -613,7 +611,13 @@ export class YardFloor {
     const at = (name: string): WebGLUniformLocation | null => gl.getUniformLocation(p, name);
     const near = this.#near?.land === land ? this.#near.near : null;
     if (near === null) return;
-    const placed = placeBushes(part.x, part.y, part.x + part.w, part.y + part.h, yardRow(land, near, this.#near?.lane));
+    const placed = placeBushes(
+      part.x,
+      part.y,
+      part.x + part.w,
+      part.y + part.h,
+      yardRow(land, near, this.#lane?.tiles),
+    );
     if (placed.length === 0) return;
     gl.uniform2f(at("corner"), x, y);
     gl.uniform1f(at("scale"), frame.scale);

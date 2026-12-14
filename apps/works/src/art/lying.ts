@@ -3,7 +3,7 @@
  * start, tier 5's salvage, tier 6's tar, tier 7's star crystal and tier 9's coal. Each is drawn over the floor on its tile, never in ranks, by its own
  * painter; and the floor round each tile that holds one is a soft-edged patch of its own colours.
  */
-import { isItem, itemName, type Land, RAW } from "@sequoia-leaf/factory";
+import { item, type Land, RAW } from "@sequoia-leaf/factory";
 import { BARK, CREAM, EARTH, GOLD, GREEN, INK, PAPER, STONE } from "@sequoia-leaf/kit/palette.ts";
 import { ell, outlined, R } from "@sequoia-leaf/kit/pix.ts";
 import { type Ctx, hash, vnoise } from "@sequoia-leaf/kit/util.ts";
@@ -15,11 +15,16 @@ import { CLAY, COAL, IRON, LILAC } from "./pal.ts";
 /** What lies in the ground and is drawn there: the six, tier 5's salvage, tier 6's tar, tier 7's star crystal and tier 9's coal, in the things' order. */
 export const LYING = [...RAW, "salvage", "tar", "crystal", "coal"] as const;
 export type Lying = (typeof LYING)[number];
+/** Index in the floor palette, plus one. Zero is bare ground. */
+const patches = new Uint8Array(256);
+LYING.forEach((name, i) => {
+  patches[item(name)] = i + 1;
+});
+export const patchAt = (land: Land, i: number): number => patches[land.deposit[i] ?? -1] ?? 0;
 /** What lies in the ground on a tile of a land, by name, or nothing. */
 export const rawAt = (land: Land, i: number): Lying | null => {
-  const n = land.deposit[i] ?? -1;
-  const name = isItem(n) ? itemName(n) : null;
-  return LYING.find((r) => r === name) ?? null;
+  const patch = patchAt(land, i);
+  return patch === 0 ? null : (LYING[patch - 1] ?? null);
 };
 
 function line(g: Ctx, x0: number, y0: number, x1: number, y1: number, col: string): void {
