@@ -84,7 +84,7 @@ describe("the assembler", () => {
       8000,
       6000,
     ]);
-    expect(F.locked(F.create({ land, tier: 5, seed: 1 }).open, { build: ASSEMBLER })).toContain("The assembler");
+    expect(F.locked(F.create({ land, tier: 5, seed: 1 }).open, { build: ASSEMBLER })).toContain("Assembler");
     expect(F.highest(yard().open, ASSEMBLER)).toBe(3);
     expect(F.SIZE_W[ASSEMBLER]).toBe(3);
     expect(F.SIZE_H[ASSEMBLER]).toBe(3);

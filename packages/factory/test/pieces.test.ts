@@ -72,7 +72,7 @@ describe("a cart stop", () => {
 
   test("a yard may stand only as many as it has unlocked", () => {
     expect(give(yard(3), { do: "build", kind: "stop", x: 3, y: 4, dir: 0 })).toMatchObject({
-      why: expect.stringContaining("The cart track"),
+      why: expect.stringContaining("Cart stop"),
     });
     const y = yard();
     const most = y.open.stops;
@@ -564,7 +564,7 @@ describe("a splitter with a way put first", () => {
   test("is refused, with its own code, until the yard has unlocked it, set by its command or kept on a piece stood", () => {
     const y = yard(4);
     must(y, { do: "build", kind: "splitter", x: 4, y: 4, dir: 0 });
-    const no = { refused: "locked", why: expect.stringContaining("Flags for the splitters") };
+    const no = { refused: "locked", why: expect.stringContaining("Tools for First on splitters") };
     expect(give(y, { do: "first", x: 4, y: 4, way: 0 })).toMatchObject(no);
     const piece = { kind: "splitter", x: 6, y: 6, dir: 0, span: 0, first: 2 };
     expect(give(y, { do: "stand", pieces: [piece] })).toMatchObject({
@@ -660,7 +660,7 @@ describe("a splitter with a way in", () => {
     must(early, { do: "build", kind: "splitter", x: 4, y: 4, dir: 0 });
     expect(give(early, { do: "wayIn", x: 4, y: 4, way: 1, on: true })).toMatchObject({
       refused: "locked",
-      why: expect.stringContaining("Ways in"),
+      why: expect.stringContaining("Splitter inputs"),
     });
     expect(F.GOALS[F.goal("waysin")]?.needs).toEqual([F.goal("flags")]);
     const y = yard(5);

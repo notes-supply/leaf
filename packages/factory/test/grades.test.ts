@@ -115,7 +115,7 @@ describe("building over a piece of the same kind", () => {
     const y = yard(3);
     expect(give(y, { do: "build", kind: "mill", x: 5, y: 6, dir: 0, grade: 2 })).toMatchObject({
       refused: "cannot_build",
-      why: expect.stringContaining("Second-tier machines"),
+      why: expect.stringContaining("Machines II"),
     });
     expect(spent(y, { do: "lay", legs: legs(1) })).toBe(3);
     expect(spent(y, { do: "lay", legs: legs(2) })).toBe(3);
@@ -203,7 +203,7 @@ describe("keeping a grade", () => {
     expect(back && F.piecesOf(back.blueprints[0]?.pieces ?? new Uint16Array()).map((p) => p.grade)).toEqual([2]);
     expect(give(yard(3), { do: "stand", pieces })).toMatchObject({
       refused: "cannot_stand",
-      why: expect.stringContaining("Second-tier machines"),
+      why: expect.stringContaining("Machines II"),
     });
   });
 });
@@ -280,7 +280,7 @@ describe("splitters, joiners and sorters", () => {
       });
     expect(give(yard(), { do: "build", kind: "splitter", x: 2, y: 2, dir: 0, grade: 5 })).toMatchObject({
       refused: "cannot_build",
-      why: expect.stringContaining("Brass rollers for the lines"),
+      why: expect.stringContaining("Gears for Lines V"),
     });
   });
 

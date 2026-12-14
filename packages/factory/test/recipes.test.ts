@@ -100,7 +100,7 @@ describe("a recipe not unlocked", () => {
     const { y, r } = machine(F.MILL, 3);
     const oil = F.item("oil");
     const resin = F.item("resin");
-    expect(F.setRecipe(y, 2, 4, oil)).toContain("The oil press");
+    expect(F.setRecipe(y, 2, 4, oil)).toContain("Lamp oil");
     expect(give(y, { do: "recipe", x: 2, y: 4, item: "oil" })).toMatchObject({ refused: "cannot_set_recipe" });
     expect(offer(y, resin, 4)).toBe(0);
     // A mill made to hold resin works nothing out of it.

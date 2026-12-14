@@ -11,7 +11,7 @@ export const GRADE_4_RESEARCH: readonly ResearchInfo[] = [
   {
     id: "gatherer4",
     tier: 7,
-    name: "Fourth-grade gatherers",
+    name: "Gatherer IV",
     cost: { star: 10000 },
     needs: ["starfolio"],
     unlocks: { grades: { gatherer: 4 } },
@@ -19,7 +19,7 @@ export const GRADE_4_RESEARCH: readonly ResearchInfo[] = [
   {
     id: "lines4",
     tier: 7,
-    name: "Star-iron lines",
+    name: "Lines VIII",
     cost: { star: 20000 },
     needs: ["starfolio", "tarlines"],
     unlocks: { grades: { belt: 8, tunnel: 8, splitter: 8, joiner: 8, sorter: 8 } },

@@ -12,7 +12,7 @@ export const SMELTING_RESEARCH: readonly ResearchInfo[] = [
   {
     id: "smelting",
     tier: 9,
-    name: "Scrap smelting",
+    name: "Scrap smelter",
     cost: { steelfolio: 25_000 },
     needs: ["steelfolios"],
     unlocks: { kinds: ["smelter"] },
@@ -20,7 +20,7 @@ export const SMELTING_RESEARCH: readonly ResearchInfo[] = [
   {
     id: "smelter2",
     tier: 9,
-    name: "Second-tier scrap smelters",
+    name: "Scrap smelter II",
     cost: { steelfolio: 30_000 },
     needs: ["smelting"],
     unlocks: { grades: { smelter: 2 } },
@@ -28,7 +28,7 @@ export const SMELTING_RESEARCH: readonly ResearchInfo[] = [
   {
     id: "smelter3",
     tier: 9,
-    name: "Third-tier scrap smelters",
+    name: "Scrap smelter III",
     cost: { steelfolio: 75_000, star: 30_000 },
     needs: ["smelter2"],
     unlocks: { grades: { smelter: 3 } },

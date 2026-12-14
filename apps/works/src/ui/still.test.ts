@@ -175,8 +175,8 @@ test("what a still gives says it is distilled from tar and by which way out; cre
 test("before the still and the cracker are known, creosote's and spirit's cards name them both, so the card says what to research", async () => {
   await opened(create({ seed: 5, tier: 6 }), 1_000);
   expect([locked(S.world.open, { build: STILL }), locked(S.world.open, { build: CRACKER })]).toEqual([
-    expect.stringContaining("The still"),
-    expect.stringContaining("The cracker"),
+    expect.stringContaining("Still"),
+    expect.stringContaining("Cracker"),
   ]);
   for (const [name, way, per] of [
     ["creosote", 2, "40"],

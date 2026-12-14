@@ -119,8 +119,8 @@ describe("tier 8's tables", () => {
     expect(F.kindsMaking(F.item("testrocket")).map(F.kindName)).toEqual(["launchpad"]);
     // Before either is researched, a thing's maker is named and locked.
     const y = F.create({ seed: 1, tier: 8 });
-    expect(F.locked(y.open, { make: THREE })).toContain("The charger");
-    expect(F.locked(y.open, { make: F.item("rocket") })).toContain("The launch pad");
+    expect(F.locked(y.open, { make: THREE })).toContain("Charger");
+    expect(F.locked(y.open, { make: F.item("rocket") })).toContain("Launch pad");
   });
 
   test("the board never asks for a rocket or a charged cell, even with every tier 8 node done and every thing makeable", () => {
@@ -488,7 +488,7 @@ describe("the launch pad", () => {
     // A heavy rocket comes with tier 10's research (`thelongroad.test.ts`): not with the pad.
     expect(give(y, { do: "recipe", ...at, item: "heavyrocket", was: "testrocket" })).toMatchObject({
       refused: "cannot_set_recipe",
-      why: expect.stringContaining("The heavy rocket"),
+      why: expect.stringContaining("Heavy rocket"),
     });
     must(y, { do: "recipe", ...at, item: "rocket", was: "testrocket" });
     fill(y, pad, HULL, 900);
