@@ -99,7 +99,13 @@ function detail(g: Goal, host: HTMLElement, actions: Actions): Listed[] {
   if (reason && open.gates?.has(info.id)) {
     const plan = inOrbit() && projectLabel(S.home);
     reading.append(
-      el("div", "k-row", {}, lockChip(reason), plan ? button("wood sm", [plan, icon("play")], actions.orbit) : null),
+      el(
+        "div",
+        "k-row k-wrap",
+        {},
+        lockChip(reason),
+        plan ? button("wood sm", [plan, icon("play")], actions.orbit) : null,
+      ),
     );
   }
   reading.append(...links.map((l) => l.node));
