@@ -493,7 +493,7 @@ const button = (label: string) => {
   const selector =
     name === "take-home"
       ? ".c-buttons button"
-      : rideToSaltby
+      : rideToSaltby || name === "outpost-refund"
         ? ".c-dock button"
         : name === "fika"
           ? "#catsay button"
