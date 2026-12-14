@@ -17,6 +17,7 @@ import { patchAt } from "../art/lying.ts";
 import { CLAY, COAL, DEEP, IRON, LILAC } from "../art/pal.ts";
 import type { Box, Cleared } from "../ground-source.ts";
 import { FAR, type Lane } from "../lane.ts";
+import { lap } from "../spent.ts";
 import { BUSH_IN, BUSH_OUT, BUSH_VERTEX, Bushes, HEDGE_PAINT, nearCleared, placeBushes, yardRow } from "./hedge.ts";
 import { storage } from "./storage.ts";
 
@@ -646,6 +647,7 @@ export class YardFloor {
         this.#programs = null;
         report("error", "Works floor: the card could not make it, so the floor stays made on the CPU");
       }
+      lap("floor link");
     }
     return this.#programs;
   }

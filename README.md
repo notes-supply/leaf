@@ -183,10 +183,12 @@ revision the player saw, so an older floor cannot replace a colleague's work.
 
 ### Check a release from this checkout
 
-Run `./leaf status` with Python 3 and kubectl access to thasus. It reads Flux, the Deployment and the
-serving container, then reports its start, restarts, last exit and numeric memory events. Error counts
-cover only the last 15 minutes or 2 MiB of current and previous logs. Missing logs mean unknown.
-No exec, raw log lines or cluster writes.
+Run `./leaf status` with Python 3 and kubectl access to thasus. It reads Flux and both deployments,
+then shows restarts, the last exit and memory events. Each warning or error gets one line per kind
+with its count and the pod that logged the worst case. The longest stall wins for slow pages and
+requests. For faults of equal severity it shows the latest example. Browser messages keep only
+recognised diagnostic words. Each pod contributes up to 15 minutes or 2 MiB per boot, with the
+previous boot shown separately. Missing logs mean unknown. No exec, raw log lines or cluster writes.
 
 After a merge, `git fetch origin main` and run `./leaf status <merge-sha> --wait 180`. Exit 0 requires
 the signed source and applied artifact to agree, one ready pod running the pinned image and the requested

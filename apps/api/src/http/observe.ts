@@ -3,8 +3,10 @@ import { HttpBody, HttpRouter, HttpServerRequest, type HttpServerResponse } from
 
 import { MemoryWatch } from "../memory.ts";
 import { httpDuration, httpRequests } from "../metrics.ts";
+import type { OutpostTime } from "../workers/relaying.ts";
 
 export interface RequestNote {
+  land?: OutpostTime;
   defect: Option.Option<unknown>;
 }
 export const RequestNote = Context.Reference<RequestNote | null>("leaf/RequestNote", { defaultValue: () => null });
@@ -63,7 +65,7 @@ export const Observed = HttpRouter.middleware((httpEffect) =>
         Effect.annotateLogs({ ...said, code }),
       );
     } else if (seconds * 1000 > SLOW_MS) {
-      yield* Effect.logWarning("http_slow").pipe(Effect.annotateLogs(said));
+      yield* Effect.logWarning("http_slow").pipe(Effect.annotateLogs({ ...said, ...note.land }));
     }
     return yield* exit;
   }),

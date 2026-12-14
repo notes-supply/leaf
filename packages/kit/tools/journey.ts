@@ -128,14 +128,13 @@ export class Journey {
     }
   }
 
-  async read(expression: string, ms = 2000, reason = "no answer in 2 seconds"): Promise<unknown> {
+  // A request already in flight has the page's AbortSignal. Use its answer or abort,
+  // without racing it against another deadline in the driver.
+  async read(expression: string, ms: number | "request" = 2000, reason = "no answer in 2 seconds"): Promise<unknown> {
     this.check();
     const win = this.inside ? "document.querySelector('iframe.door-frame').contentWindow" : "window";
-    const value = await this.bounded(
-      this.evaluate(`(win => (document => (${expression}))(win.document))(${win})`),
-      ms,
-      reason,
-    );
+    const work = this.evaluate(`(win => (document => (${expression}))(win.document))(${win})`);
+    const value = await (ms === "request" ? work : this.bounded(work, ms, reason));
     this.check();
     return value;
   }
