@@ -129,7 +129,7 @@ function spot(): { x: number; y: number } {
     // Never mind. Give Fika and her whole answer the free end of the bar.
     const card = cat.card;
     const left = bar.left + u * 6;
-    const right = bar.right - u * (CAT_W + 6);
+    const right = bar.right - u * (CAT_W + 18); // Leave room for her first question mark.
     const width = 180 * u; // #catsay
     const box = card?.matches(".pinned:not(.sheet):has(.arm-reach)") ? card.getBoundingClientRect() : null;
     const across = box && box.left < left + width && box.right <= Math.min(right, window.innerWidth - width - 8);
