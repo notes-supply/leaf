@@ -267,6 +267,7 @@ async function armSettings(j: Journey): Promise<void> {
     );
     const next = await j.point(rotate);
     if (next.x !== atTurn.x || next.y !== atTurn.y) j.fail("Rotate moved between Arm turns");
+    await j.picture("arm-turn-" + dir);
   }
   await j.press("Any item");
   await j.until("no item set", `!${gear} && ${chosenReach(3)}`);

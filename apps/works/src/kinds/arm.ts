@@ -62,7 +62,8 @@ export const arm: KindPage = {
       const py = carrying ? yGrip : foot - 9 - TILE * pickup * DY[d];
       at.put(pic, px - (pic.width >> 1), py - (pic.height >> 1), carrying ? above + 1 : z - TILE * pickup * DY[d] - 3);
     }
-    at.put(carrying ? rig.grip : rig.free, x - 6, yGrip - 6, above + 2, at.a);
+    const claw = carrying ? rig.grip : pos < -FOLDED / 2 ? rig.tucked : rig.free;
+    at.put(claw, x - (claw.width >> 1), yGrip - 6, above + 2, at.a);
     return foot - 16;
   },
   pointer: "bare",

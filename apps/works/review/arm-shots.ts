@@ -25,5 +25,17 @@ for (const tick of both
     : [0, 2, 5, 7, 9, 12, 14, 15.75, 16, 19, 21]) {
   const where = tick === 0 ? "belt" : tick < duration ? "arm" : tick === duration + 5 ? "crate" : "landed";
   plan.push([["eval", `arms.tick(${tick})`], where], ["wait", 140], ["shot", `arm-${tick}`]);
+  if (both && tick === 6) {
+    for (const z of [4, 2, 1, 0, 8]) {
+      const width = z * 16 || 8;
+      plan.push([["eval", `arms.scale(${z})`], String(width)], ["wait", 390], ["shot", `at-${width}`]);
+    }
+  }
+}
+if (both) {
+  plan.push([["eval", "arms.tick(73)"], "crate"], [["eval", "arms.busy()"], "20"]);
+  for (const z of [3, 2, 1]) {
+    plan.push([["eval", `arms.scale(${z},true)`], String(z * 16)], ["wait", 390], ["shot", `packed-${z * 16}`]);
+  }
 }
 if (await playShots("arms", resolve(out), only, plan, both ? "?both" : short ? "?short" : "")) process.exitCode = 1;

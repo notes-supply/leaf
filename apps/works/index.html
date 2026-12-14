@@ -1722,7 +1722,7 @@
          list of things the Arm can pick up scrolls above them. */
       .k-info.pinned:not(.sheet):has(.arm-reach) {
         --k-info-gap: var(--k-row-gap);
-        width: min(calc(var(--u) * 220), 100vw - 8px);
+        width: min(calc(var(--u) * 242), 100vw - 8px);
         max-height: max(33dvh, calc(var(--handt, 100dvh) - var(--toph, 0px) - 2 * var(--k-inline-gap)));
         .k-info-acts {
           gap: var(--k-label-gap);
@@ -1730,14 +1730,14 @@
         .k-info-acts > .k-btn {
           padding-inline: var(--k-label-gap);
         }
-        .k-info-block {
-          padding-block: var(--k-label-gap);
-        }
         .k-info-pic > canvas {
           max-width: calc(var(--u) * 20);
           max-height: calc(var(--u) * 20);
           object-fit: contain;
         }
+      }
+      .k-info.pinned:has(.arm-reach) .k-info-block {
+        padding-block: var(--k-label-gap);
       }
       /* A pair of equal rows. Keep both ends in sight with room for
          Another, even when the Arm stretches seven tiles across a line. */

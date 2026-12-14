@@ -117,23 +117,26 @@ export function armArt() {
     ],
     PAL,
   );
+  // The empty claw folds in over the turntable. Nothing at rest
+  // projects into a neighbouring belt or hides its load.
+  const tucked = bitmap(["...k=+k...", "..k*++k..", ".k+=kk+k.", "k+ik..i+k", "kyk...kok", ".ok...ko."], PAL);
   const shadow = bitmap(["..kkkk..", "kkkkkkkk", "..kkkk.."], { k: INK });
 
   function cut(d: Dir, reach: HopReach, pickup: HopReach, pos: number): Pose {
     const back = TILE * pickup;
     const fold = pos < 0 ? -pos / FOLDED : 0;
-    const along = pos < 0 ? -back + Math.round((back - 6) * fold) : pos - back;
+    const along = pos < 0 ? -back + Math.round((back - 3) * fold) : pos - back;
     // Swing through the same high point above the pivot for every pair
     // of ends. Each half can then share its poses with the other lengths.
     const u = pos < 0 ? -1 : along / (along < 0 ? back : TILE * (reach + 0.5));
     const rise = 1 - u * u;
-    const side = Math.round(6 * fold + 14 * rise);
+    const side = Math.round(3 * fold + 14 * rise);
     const x = DX[d] * along - DY[d] * side;
     const ground = -8 + DY[d] * along;
-    const y = ground - 1 - Math.round(16 * rise + fold * (1 - 6 * DY[d]));
+    const y = ground - 1 - Math.round(16 * rise + fold * (-3 - 3 * DY[d]));
     const sweep = 6 - 10 * Math.min(1, (u + 1) * 1.5);
-    const jointX = Math.round(x * 0.44 + DX[d] * sweep + DY[d] * 6);
-    const jointY = Math.round((y - 7) * 0.44 - 16 - rise * 5);
+    const jointX = Math.round(x * 0.44 + DX[d] * (sweep - fold) + DY[d] * (6 - fold));
+    const jointY = Math.round((y - 7) * 0.44 - 16 - rise * 5 + 9 * fold);
     const ax = 5 - Math.min(0, x, jointX);
     const ay = 5 - Math.min(-11, y - 7, jointY);
     const w = ax + Math.max(0, x, jointX) + 6;
@@ -158,7 +161,7 @@ export function armArt() {
     const slot = ((leg - 1) * 4 + d) * stride + rear + along;
     return (cuttings[slot] ??= cut(d, reach, pickup, pos));
   }
-  return { tool, base, pose, grip, free, shadow };
+  return { tool, base, pose, grip, free, tucked, shadow };
 }
 
 export type ArmArt = ReturnType<typeof armArt>;

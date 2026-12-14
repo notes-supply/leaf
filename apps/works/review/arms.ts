@@ -40,6 +40,46 @@ for (let x = from + 1; x < landing; x++) {
 if (!short) must(yard, { do: "hop", ...base, reach: 3, pickup, item: "gear" });
 yard.item[tileNear(from, -3)] = gear;
 yard.prog[tileNear(from, -3)] = F.ACROSS / 2;
+// Two banks facing each other. Every Arm reaches across five live
+// belts, with ten sharing the same feed and receiving line.
+const packed = near(22.5, -9.5);
+const arms: number[] = [];
+if (pickup === 3) {
+  piece("belt", -3, -4);
+  yard.item[tileNear(-3, -4)] = F.item("ingot");
+  yard.prog[tileNear(-3, -4)] = F.ACROSS / 2;
+  yard.plots = yard.land.plots.map((p) => p.plot);
+  yard.open = { ...yard.open, crate: 500, depot: 500 };
+  const stock = ["gear", "brick", "plank", null, "wire", "ingot", "stone", null] as const;
+  for (const west of [false, true]) {
+    for (const [col, what] of stock.entries()) {
+      const x = west ? 30 - col : 15 + col;
+      const down = (col % 2 === 0) !== west;
+      const dir = down ? 1 : 3;
+      for (let z = -14; z <= -5; z++) {
+        const i = tileNear(x, z);
+        if (col === 3) {
+          const p = near(x, z);
+          const did = F.build(yard, F.LEAPFROG, p.x, p.y, west ? 2 : 0, Infinity, { pickup, reach: 3, item: gear });
+          if (!did.ok) throw Error(did.why);
+          arms.push(F.holderOf(yard, i));
+        } else F.place(yard, i, F.BELT, dir, col === 0 || col === 7 ? 5 : 3);
+      }
+      if (col === 3) continue;
+      const exit = near(x, down ? -4 : -15);
+      F.place(yard, F.at(yard, exit.x, exit.y), F.CRATE, dir);
+      F.setOpen(yard, exit.x, exit.y, false);
+      if (!what) continue;
+      const inlet = tileNear(x, down ? -15 : -4);
+      F.place(yard, inlet, F.CRATE, dir);
+      const r = F.holderOf(yard, inlet);
+      for (let j = 0; j < 200; j++) F.put(yard.holders, r, F.item(what));
+    }
+  }
+  yard.lit.fill(1);
+  yard.powered = true;
+  F.rewire(yard);
+}
 yard.history = [];
 S.world = yard;
 S.alone = true;
@@ -57,6 +97,16 @@ Object.assign(window, {
       window.works?.zoom(8);
       window.works?.look(base.x + (short || pickup === 3 ? 1 : 2), base.y - 1);
       opened.refresh();
+    },
+    scale(step: number, banks = false) {
+      window.works?.zoom(step - (S.view.z >= 1 ? S.view.z : 0));
+      if (banks) window.works?.look(packed.x, packed.y);
+      else window.works?.look(base.x + 1, base.y - 1);
+      opened.refresh();
+      return String(S.view.z * 16);
+    },
+    busy() {
+      return String(arms.filter((r) => yard.holders.also[r] === gear || yard.holders.out[r] === gear).length);
     },
     tick(to: number) {
       while (yard.tick < Math.floor(to)) {
