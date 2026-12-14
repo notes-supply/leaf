@@ -8,6 +8,7 @@ import { BARK, CREAM, GOLD, GREEN, INK, PAPER, SKY, STONE, WATER } from "@sequoi
 import { bitmap, ell, flipped, outlined, paint, R, rgb, shingles } from "@sequoia-leaf/kit/pix.ts";
 import { type Ctx, hash, makeCanvas } from "@sequoia-leaf/kit/util.ts";
 
+import { armArt } from "./arm.ts";
 import { lineHoods, starClad } from "./grade4.ts";
 import { GATHERED, GATHERER_GRADES, type Hat, HATS, thingHat } from "./hats.ts";
 import { bm, CLAY, DARK, IRON, PAL, spr, type Sprite } from "./pal.ts";
@@ -985,25 +986,6 @@ function pips(marks: number): Canvas {
 
 const mirror = (s: Sprite): Sprite => ({ c: flipped(s.c), ax: s.c.width - s.ax, ay: s.ay });
 
-/** Enamel cheeks, brass goggles and a spring that crouches and uncoils. */
-function leapfrog(spring: number): Sprite {
-  const chin = [
-    "..oYYo....oYYo..",
-    ".oYwwyo..oYwwyo.",
-    ".oywkkoggoYwkko.",
-    ".doYYoGllGoyyod.",
-    ".dgGllGggGllGgd.",
-    "dGgggkggggkgggGd",
-    "dggkkkkkkkkkkggd",
-    ".dgowwrRRrwwogd.",
-    "..ddoyyyyyyodd..",
-  ];
-  const coil = [".....oyYYyo.....", "......kbyo......", ".....oyYYyo.....", ".....oybk.......", ".....oyYYyo....."];
-  const foot = ["..gGGdxxxxdGGg..", ".dggdyYBnnYdggd.", ".oYYoBBBBBBoYYo.", ".xbbxbxxxxbxbbx."];
-  const rows = [...chin, ...coil.slice(0, spring), ...foot];
-  return bm(rows, 8, rows.length);
-}
-
 /** The set, made in four steps (`steps.ts`): the gnomes, the mills, the buildings, and the marks and the rest. */
 export function* makeMachines(): Generator<void, Machines> {
   const gnomes = HATS.map((hat) => [0, 1, 2, 3, 4].map((p) => gnome(hat, p)));
@@ -1058,7 +1040,7 @@ export function* makeMachines(): Generator<void, Machines> {
         b: WATER[3],
       }),
     ),
-    leapfrog: [2, 0, 5].map(leapfrog),
+    arm: armArt(),
     crate: [false, true].map((big) => [false, true].map((open) => crate(big, open))),
     depot: depot(),
     fly: [0, 1, 2, 3].map((s) => outlined(wheelPic(s, GOLD[1], GOLD[0], GOLD[0], CREAM, DEPOT.wheelR), INK)),

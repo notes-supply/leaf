@@ -171,14 +171,14 @@ async function leapfrog(j: Journey): Promise<void> {
     await j.until("crate open", button("Shut it"));
     await close();
   }
-  await j.press("Leapfrog");
+  await j.press("Arm");
   const at = await tile(0, 3);
   await j.input("move", at.x, at.y);
   await j.picture("leapfrog-aim");
   await j.input("tap", at.x, at.y);
-  await j.until("spring placed", button("Undo: Leapfrog"));
+  await j.until("Arm placed", button("Undo: Arm"));
   await j.input("key", "Escape");
-  await j.until("empty hand", button("Leapfrog", 'button[aria-pressed="false"]'));
+  await j.until("empty hand", button("Arm", 'button[aria-pressed="false"]'));
 
   // The mill has no other feed. Its first plank stays in the shut crate, even between hops.
   const output = await tile(2, 2);
@@ -187,6 +187,59 @@ async function leapfrog(j: Journey): Promise<void> {
   await j.until("a plank from the mill", held(F.item("plank")));
   await j.picture("leapfrog");
   await close();
+}
+
+const armSlot = (what: string) => button(what, ".k-info.pinned .k-info-pin");
+const armReach = (n: number) => `document.querySelector('.k-info.pinned .arm-reach button:nth-child(${n})')`;
+const chosenReach = (n: number) => `${armReach(n)}?.getAttribute("aria-checked")==="true"`;
+
+/** Start with the short Arm that fed the mill. Change each setting on its
+ * own, take Another, then open the new Arm and check both settings travelled. */
+async function armSettings(j: Journey): Promise<void> {
+  const at = (dy: number) => j.point(`(({x,y})=>win.worksYardAt(x,y+${dy}))(win.worksPieces("Depot")[0])`);
+  const gear = `${armSlot("Gear")}?.classList.contains("lit")`;
+  const base = await at(3);
+  await j.input("tap", base.x, base.y);
+  await j.until("the Arm starts at 1", chosenReach(1));
+  await j.press("2 tiles", armReach(2));
+  await j.until("reach 2", chosenReach(2));
+  await j.press("3 tiles", armReach(3));
+  await j.until("reach 3", chosenReach(3));
+  await j.press("Gear", armSlot("Gear"));
+  await j.until("gears only", gear);
+  await j.picture("arm-choice");
+  await j.press("Any item");
+  await j.until("no item set", `!${gear} && ${chosenReach(3)}`);
+  await j.input("key", "z");
+  await j.until("Undo restored Gear", gear);
+  await j.picture("arm-undo");
+  await j.press("Another");
+  await j.until("Arm in hand", button("Arm", 'button[aria-pressed="true"]'));
+  const other = await at(4);
+  await j.input("move", other.x, other.y);
+  await j.picture("arm-another");
+  await j.input("tap", other.x, other.y);
+  await j.until("two Arms", 'win.worksPieces("Arm").length === 2');
+  await j.input("key", "Escape");
+  await j.input("tap", other.x, other.y);
+  await j.until("Another kept reach 3 and Gear", `${chosenReach(3)} && ${gear}`);
+  await j.picture("arm-copy");
+  await j.input("key", "Escape");
+  await j.input("key", "z");
+  await j.until("Undo removed only the copy", 'win.worksPieces("Arm").length === 1');
+}
+
+async function askAboutArm(j: Journey): Promise<void> {
+  const tile = await j.point('(({x,y})=>win.worksYardAt(x,y))(win.worksPieces("Arm")[0])');
+  await j.input("tap", tile.x, tile.y);
+  await j.until("the Arm in the yard", chosenReach(3));
+  await j.press("Fika", 'document.querySelector("#cat")');
+  await j.press("pick one item off a mixed belt?");
+  await j.until("Fika can point to the Arm", button("Show me", "#catsay button"));
+  await j.picture("arm-fika");
+  await j.press("Never mind");
+  await j.until("Fika put away", '!document.querySelector("#catsay button")');
+  if (await j.read('Boolean(document.querySelector(".k-info.pinned"))')) await j.input("key", "Escape");
 }
 
 /** A press on the middle of a town's sign on the map opens that town's card: one over a home, where there is one. */
@@ -2096,7 +2149,9 @@ const visits = {
     j.rows([
       ["Place a belt, rotate it and remove it", () => turnPiece(j, "Belt")],
       ["Turn a splitter four times in place", () => turnPiece(j, "Splitter")],
-      ["Feed a mill over a second belt with a Leapfrog", () => leapfrog(j)],
+      ["Feed a mill over a second belt with an Arm", () => leapfrog(j)],
+      ["Set reach and Only this item, Undo and take Another Arm", () => armSettings(j)],
+      ["Ask Fika about picking one good off a belt", () => askAboutArm(j)],
       ["Loading dock, Send to and Back", () => sendBack(j)],
       ["Map", () => map(j)],
       ["Every step of the wheel", () => zoom(j)],

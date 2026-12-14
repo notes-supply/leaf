@@ -36,6 +36,7 @@ import {
   type Kind,
   KIND_INFO,
   kindName,
+  LEAPFROG,
   LOADING,
   locked,
   nextCart,
@@ -611,6 +612,22 @@ function splitterFor(open: Open): number {
   return hasShares(kindOpen(open) ?? -1) ? open.picked : w.kind.findIndex((k) => hasShares(k));
 }
 
+const arm: Ask = {
+  id: "leapfrog",
+  ask: "pick one item off a mixed belt?",
+  has: () => usable(LEAPFROG),
+  about: (o) => kindOpen(o) === LEAPFROG,
+  opens: () => tierOfKind(LEAPFROG),
+  answer: (o) => ({
+    lines: [
+      "Set an Arm beside the belt with the green corners on it.",
+      "Choose a reach on its card, then pick a good under Only this item.",
+      "If the belt or machine in the gold corners has no room, the item goes past.",
+    ],
+    show: pieceOr(LEAPFROG, kindOpen(o) === LEAPFROG ? o.picked : tileOf(LEAPFROG)),
+  }),
+};
+
 const shares: Ask = {
   id: "shares",
   ask: "send a share of a line each way?",
@@ -873,6 +890,7 @@ export const ASKS: readonly Ask[] = [
   bare,
   speed,
   faster,
+  arm,
   shares,
   factories,
   clearings,

@@ -7,7 +7,21 @@
  *
  * Pointing at a thing on the yard says what it is; clicking or tapping pins its card.
  */
-import { at, carries, isItem, LOADING, NONE, pieceOf, piecesAt, redwoodAt, tilesOf } from "@sequoia-leaf/factory";
+import {
+  at,
+  carries,
+  DX,
+  DY,
+  HOP_REACHES,
+  isItem,
+  LEAPFROG,
+  LOADING,
+  NONE,
+  pieceOf,
+  piecesAt,
+  redwoodAt,
+  tilesOf,
+} from "@sequoia-leaf/factory";
 import {
   canvasCard,
   close,
@@ -317,6 +331,21 @@ export function tileBox(x: number, y: number, ref?: string): Spot {
   const i = ref?.startsWith("tile:") ? at(w, x, y) : -1;
   const box = onPage(i < 0 ? { x, y, w: 1, h: 1 } : pieceBox(w, i));
   if (!ref) return box;
+  if (w.kind[i] === LEAPFROG && !sheetScreen()) {
+    // Keep the pickup in sight, and leave all the possible landings free.
+    // The card stays put when the reach changes under the pointer.
+    const d = w.dir[i] ?? 0;
+    const dx = DX[d] ?? 0;
+    const dy = DY[d] ?? 0;
+    const run = (start: number, end: number) =>
+      onPage({
+        x: x + Math.min(dx * start, dx * end),
+        y: y + Math.min(dy * start, dy * end),
+        w: 1 + Math.abs(dx * (end - start)),
+        h: 1 + Math.abs(dy * (end - start)),
+      });
+    return { ...run(-1, 0), keep: { ...hud, partner: run(1, Math.max(...HOP_REACHES) + 1) } };
+  }
   const other = i < 0 ? -1 : partnerOf(w, i);
   const keep = other < 0 ? hud : { ...hud, partner: onPage(pieceBox(w, other)) };
   return { ...box, keep };

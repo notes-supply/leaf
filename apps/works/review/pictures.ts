@@ -19,7 +19,7 @@ type Size = readonly [number, number, number];
 type Page = "factory" | "clock" | "shares" | "tour" | "works";
 interface Scene {
   readonly page: Page;
-  readonly piece?: "boiler" | "sorter" | "launchpad";
+  readonly piece?: "boiler" | "sorter" | "launchpad" | "leapfrog";
   readonly stage?:
     "first" | "bench" | "small" | "depot" | "mid" | "input" | "hall" | "orders" | "study" | "free" | "holding";
   readonly open: (phone: boolean, site: number) => string;
@@ -73,7 +73,7 @@ const pieceScene = (kind: NonNullable<Scene["piece"]>): Scene => ({
       const {x,y} = works.where("${name === "pad-belt" ? "belt" : kind}")[0];
       works.zoom(8);
       works.zoom(-2);
-      works.look(x, y);
+      works.look(x + ${kind === "leapfrog" ? 2 : 0}, y);
     `,
   visible: canvas,
 });
@@ -204,6 +204,7 @@ const scenes: Record<string, Scene> = {
   "test-flights": pieceScene("launchpad"),
   "pad-belt": pieceScene("launchpad"),
   sorter: pieceScene("sorter"),
+  arm: pieceScene("leapfrog"),
   "outpost-tier": {
     page: "tour",
     stage: "free",
@@ -451,6 +452,15 @@ async function prepare(base: string, fixture: Scene["stage"] = "mid"): Promise<{
     for (let i = 0; i < F.FUEL; i++) F.put(yard.holders, h, F.item("coal"));
     F.stepTo(yard, 2);
   }
+  if (name === "arm") {
+    const at = near(-3, -3);
+    must(yard, { do: "build", kind: "leapfrog", ...at, dir: 0 });
+    for (const x of [-4, -2, -1, 0]) {
+      for (let z = -4; z <= -2; z++) must(yard, { do: "build", kind: "belt", ...near(x, z), dir: 1 });
+    }
+    must(yard, { do: "build", kind: "belt", ...near(1, -3), dir: 0 });
+    if (hasHopCard) must(yard, { do: "hop", ...at, reach: 3, item: "gear" });
+  }
   if (name === "sorter") {
     const at = near(-3, -2);
     must(yard, { do: "build", kind: "sorter", ...at, dir: 2 });
@@ -568,6 +578,7 @@ const press = (label: string): Step[] => [
     })()`,
   ],
 ];
+const hasHopCard = name === "arm" && (await Bun.file(join(tree, "apps/works/src/ui/arm.ts")).exists());
 const hasOrbit =
   (scene === project || scene === platform) && (await Bun.file(join(tree, "apps/works/src/ui/orbit.ts")).exists());
 /** Earlier revisions stopped at the Depot or required a company. Enter the
@@ -658,6 +669,7 @@ function steps(view: Scene, at: number, focus = ""): Step[] {
     name === "recipe" ||
     name === "room" ||
     view === landing ||
+    view.piece === "leapfrog" ||
     view.piece === "launchpad" ||
     view.stage === "small" ||
     (view.stage === "depot" && !hasHall) ||
@@ -671,6 +683,7 @@ function steps(view: Scene, at: number, focus = ""): Step[] {
       name === "research-end" ||
       name === "clerk" ||
       route ||
+      view.piece === "leapfrog" ||
       view.piece === "launchpad") &&
     w < 660
       ? ["phone", w, h]
