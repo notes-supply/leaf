@@ -917,6 +917,18 @@
         color: var(--k-dim);
         white-space: nowrap;
       }
+      /* Keep room for the piece's inputs and what comes out above its controls. */
+      .k-info.sheet:has(.k-info-setting) {
+        .k-info-aside:has(.paid-back) {
+          display: none;
+        }
+        .k-info-acts > .k-btn {
+          flex: 1 1 40%;
+          flex-direction: column;
+          gap: var(--k-label-gap);
+          white-space: normal;
+        }
+      }
       /* Keep a three-part recipe in one line on the phone. The units go under their numbers. */
       .k-info.sheet .flow:has(.fl-in > :nth-child(3)) {
         &,

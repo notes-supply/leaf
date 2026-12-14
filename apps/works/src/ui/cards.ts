@@ -730,9 +730,12 @@ function standingCard(art: Art, p: StandingPrint, hands: Hands): Description {
   if (room > 0) said.style.minHeight = `${room}px`;
   const named = el("span", "k-thing-name", { text: base.name });
   if (!p.factory) link(named, machineRef(k, m.grade, m.span));
+  // On a short sheet the same price is already on Remove and on the machine's own card.
+  const paidBack = !p.visiting && !p.factory && p.refund > 0 && p.refund === m.price;
   return {
     ...base,
     named,
+    ...(paidBack && base.aside ? { aside: el("span", "paid-back", {}, base.aside) } : {}),
     stats: [...ownPace(ownPower(base.stats, p), p.flow, paceNow(own, p)), ...(own?.stats?.(p, hands) ?? [])],
     tag: said,
     // What a kind says is wrong with it comes first, straight under the status; the numbers and rows are under it.
