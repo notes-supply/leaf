@@ -360,7 +360,7 @@ function draw(): void {
     view: on.view,
     first: firstHome.on,
     homeless: homeless.on,
-    need: need(),
+    need,
     needAt: (site) => (backAt(site) ? backNeed() : undefined),
     ...(on.lays === null || firstHome.on ? {} : { lays: on.lays }),
     boards: on.boards,
@@ -722,7 +722,7 @@ export function tickCountry(): void {
   if (w === null || !("ride" in on.trap)) return;
   const ride = on.trap.ride;
   const left = secondsLeft(
-    { world: w, claims: on.claims, me: "", trap: on.trap, picked: null, now: clock(), need: need() },
+    { world: w, claims: on.claims, me: "", trap: on.trap, picked: null, now: clock(), need },
     ride,
   );
   if (left === 0) {
@@ -851,7 +851,9 @@ function marksNow(w: World): Marks {
   // From `YARDS_FROM` a neighbour's yard is drawn on its site, once it has come.
   const yards = TILE * S.view.z >= YARDS_FROM;
   const grown = countryWorld();
-  const inputs = [w, grown, on.claims, need(), mapShown(), yards, yards ? neighboursVersion() : -1, on.picked];
+  // Key the size by the same yard as need(). Working out a move scans the entire land,
+  // and a member who already has a home needs it only on a free home's card.
+  const inputs = [w, grown, on.claims, S.home, mapShown(), yards, yards ? neighboursVersion() : -1, on.picked];
   return keptMarks(inputs, () => marksFor(w, grown, yards));
 }
 
@@ -868,7 +870,7 @@ function marksFor(w: World, grown: ReturnType<typeof countryWorld>, yards: boole
   };
   const all: SiteMark[] = [];
   // The marks, which the key reads, out where the key shows; the site picked at every step.
-  for (const m of mapShown() ? marksOf(w, on.claims, need(), on.room ?? undefined) : []) {
+  for (const m of mapShown() ? marksOf(w, on.claims, need, on.room ?? undefined) : []) {
     const b = box(m.site);
     if (b === undefined) continue;
     if (m.is === "held") {
@@ -905,7 +907,7 @@ function top(p: Painter, corner: Pt): void {
   const t = "at" in on.trap ? standingTrap(w, on.trap.at) : seen(w, on.trap.ride, clock());
   const me = member();
   const founder = on.claims.claims.some((c) => c.player === me?.id && c.founder === true);
-  drawTrap(p, corner, t, clock(), me === null ? null : SKINS.of(me.id, me.name), founder, !!on.post?.riding);
+  drawTrap(p, corner, t, clock(), () => (me === null ? null : SKINS.of(me.id, me.name)), founder, !!on.post?.riding);
   on.boxes?.(deliveryAt(w));
 }
 

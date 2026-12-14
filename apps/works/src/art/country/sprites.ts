@@ -11,6 +11,7 @@ import { BARK, CREAM, EARTH, GOLD, GREEN, INK, PAPER, SKY, STONE, WATER } from "
 import { ell, outlined, R, shingles } from "@sequoia-leaf/kit/pix.ts";
 import { type Ctx, hash, makeCanvas, vnoise } from "@sequoia-leaf/kit/util.ts";
 
+import { atOnce } from "../../steps.ts";
 import { arch, crate, lantern, planks, PURPLE, stones, workshop } from "../machines.ts";
 import { rock } from "../nature.ts";
 import { CLAY, DARK, DEEP, spr, type Sprite } from "../pal.ts";
@@ -444,15 +445,35 @@ export function countryPictures(): Pictures {
       [9, 7],
     ].map(([w = 10, h = 8], i) => boulder(w, h, 731 + i * 5)),
     fallen: [0, 1].map((i) => fallen(791 + i)),
-    hall: [townHall()],
-    house: [0, 1, 2].map(house),
+    ...atOnce(townPictures()),
+  };
+}
+
+/** A town atlas uses only the buildings and market. The trees have an atlas of their own. */
+export function* townPictures() {
+  const hall = [townHall()];
+  yield;
+  const houses = [];
+  for (let i = 0; i < 3; i++) {
+    houses.push(house(i));
+    yield;
+  }
+  const fittings = {
     shed: [workshop(true, 0)],
     lamp: [lamp()],
     crates: [crates()],
     well: [well()],
     sign: [sign()],
     board: [board()],
-    stall: [...[0, 1, 2].map(stall), ...[0, 1, 2].map(stallTurned)],
+  };
+  yield;
+  const stalls = [...[0, 1, 2].map(stall), ...[0, 1, 2].map(stallTurned)];
+  yield;
+  return {
+    hall,
+    house: houses,
+    ...fittings,
+    stall: stalls,
     cart: [0, 1].map(cart),
     bench: [bench(), benchBack(), benchSide(true), benchSide(false)],
     trough: [trough()],

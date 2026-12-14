@@ -88,6 +88,19 @@ const at = (claims: Claims, picked: Country["picked"], trap: Country["trap"] = {
 const labels = (c: Country, asked?: Asked): string[] => cardOf(c, asked)?.buttons.map((b) => b.label) ?? [];
 
 describe("what the card offers", () => {
+  test("a settled map and a held site's card never size a move, a free home's card still does", () => {
+    let calls = 0;
+    const need = () => {
+      calls++;
+      return NEW_YARD;
+    };
+    expect(marksOf(world, HOME, need)).toEqual(marksOf(world, HOME, NEW_YARD));
+    cardOf({ ...at(HOME, { site: homeSite.id }), need });
+    expect(calls).toBe(0);
+    expect(cardOf({ ...at(HOME, { site: freeSite.id }), need })).toEqual(cardOf(at(HOME, { site: freeSite.id })));
+    expect(calls).toBe(1);
+  });
+
   test("a free home site, to a member with no home: Go, and make it theirs", () => {
     const c = at(NONE, { site: freeSite.id });
     expect(cardOf(c)?.lines[0]).toBe("Free.");

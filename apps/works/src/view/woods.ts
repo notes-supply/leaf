@@ -159,9 +159,14 @@ export class Woods {
   readonly program: WebGLProgram;
   readonly #atlas: WebGLTexture;
 
-  constructor(gl: WebGL2RenderingContext, made: (vs: string, fs: string) => WebGLProgram, light: string) {
+  constructor(
+    gl: WebGL2RenderingContext,
+    made: (vs: string, fs: string) => WebGLProgram,
+    light: string,
+    pictures = woodPictures(),
+  ) {
     this.#gl = gl;
-    const a = atlasOf(woodPictures());
+    const a = atlasOf(pictures);
     this.program = made(treesV(a, light), TREES_F);
     this.#atlas = gl.createTexture();
     gl.activeTexture(gl.TEXTURE6);

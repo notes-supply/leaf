@@ -24,6 +24,7 @@ import {
 } from "../art/trap.ts";
 import { S } from "../state.ts";
 import { type Camera, inWorld, toScreen } from "../view/camera.ts";
+import { INPUTS, program } from "../view/program.ts";
 import { storage } from "../view/storage.ts";
 
 /** A way it faces: which picture, slanted how far (`slanted`: down the screen for a slope above 0), turned over to its left side. */
@@ -135,13 +136,6 @@ function faceInto(
   }
 }
 
-/** Every face, moment and place of the spokes in one canvas (`faceInto`, a face a column). */
-function atlas(driver: Body | null, founder: boolean, post: boolean): HTMLCanvasElement {
-  const { c, g } = makeCanvas(CELL_W * FACES.length, CELL_H * MOMENTS * SPOKES);
-  for (let k = 0; k < FACES.length; k++) faceInto(g, k * CELL_W, k, driver, founder, post);
-  return c;
-}
-
 const VS = `#version 300 es
 in vec2 corner;
 uniform vec4 rect;
@@ -222,70 +216,6 @@ void main() {
   }
 }`;
 
-/** What the trap needs on a card: its program, its quad, and its atlas. */
-interface OnCard {
-  readonly program: WebGLProgram;
-  readonly quad: WebGLVertexArrayObject;
-  readonly art: WebGLTexture;
-  readonly at: (name: string) => WebGLUniformLocation | null;
-}
-/** Made on each card the first time the trap is drawn on it (a card lost and restored is a new context). */
-const cards = new WeakMap<WebGL2RenderingContext, OnCard>();
-const drawn: { atlas: HTMLCanvasElement | null; driver: Body | null | undefined; founder: boolean; post: boolean } = {
-  atlas: null,
-  driver: undefined,
-  post: false,
-  founder: false,
-};
-
-function shader(gl: WebGL2RenderingContext, p: WebGLProgram, type: number, src: string): void {
-  const s = gl.createShader(type);
-  if (s === null) throw new Error("no shader");
-  gl.shaderSource(s, src);
-  gl.compileShader(s);
-  if (gl.getShaderParameter(s, gl.COMPILE_STATUS) !== true) throw new Error(gl.getShaderInfoLog(s) ?? "shader");
-  gl.attachShader(p, s);
-}
-function onCard(gl: WebGL2RenderingContext, driver: Body | null, founder: boolean, post: boolean): OnCard {
-  const kept = cards.get(gl);
-  const same = drawn.driver === driver && drawn.founder === founder && drawn.post === post;
-  if (kept !== undefined && same) return kept;
-  if (!same || drawn.atlas === null)
-    [drawn.atlas, drawn.driver, drawn.founder, drawn.post] = [atlas(driver, founder, post), driver, founder, post];
-  const program = kept?.program ?? gl.createProgram();
-  if (kept === undefined) {
-    shader(gl, program, gl.VERTEX_SHADER, VS);
-    shader(gl, program, gl.FRAGMENT_SHADER, FS);
-    gl.linkProgram(program);
-    if (gl.getProgramParameter(program, gl.LINK_STATUS) !== true) throw new Error(gl.getProgramInfoLog(program) ?? "");
-  }
-  const quad = kept?.quad ?? gl.createVertexArray();
-  if (kept === undefined) {
-    gl.bindVertexArray(quad);
-    gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
-    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([0, 0, 1, 0, 0, 1, 1, 1]), gl.STATIC_DRAW);
-    const corner = gl.getAttribLocation(program, "corner");
-    gl.enableVertexAttribArray(corner);
-    gl.vertexAttribPointer(corner, 2, gl.FLOAT, false, 0, 0);
-    gl.bindVertexArray(null);
-  }
-  const art = kept?.art ?? gl.createTexture();
-  gl.activeTexture(gl.TEXTURE0);
-  gl.bindTexture(gl.TEXTURE_2D, art);
-  // Colours with their alpha multiplied in, as the painter blends; the card's own setting put back after.
-  const premultiplied = gl.getParameter(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL) === true;
-  gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
-  storage(gl).buffers.trap = 32;
-  storage(gl).textures.trap = drawn.atlas.width * drawn.atlas.height * 4;
-  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, drawn.atlas);
-  gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, premultiplied);
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
-  const made: OnCard = { program, quad, art, at: (name) => gl.getUniformLocation(program, name) };
-  cards.set(gl, made);
-  return made;
-}
-
 /** Which of the sixteen ways a heading (radians, east 0, south a quarter turn) faces. */
 export const faceOf = (heading: number): number =>
   ((Math.round(heading / (Math.PI / 8)) % FACES.length) + FACES.length) % FACES.length;
@@ -324,7 +254,7 @@ export function drawTrapOn(
   seen: Seen,
   now: number,
   screen: number,
-  driver: Body | null = null,
+  driver: () => Body | null,
   founder = false,
   post = false,
 ): void {
@@ -335,44 +265,60 @@ export function drawTrapOn(
   const [px, css] = [far ? 0 : Math.max(1, Math.round(cam.scale / TILE)), cam.scale / screen];
   const reach = far ? PULSE * css : CELL_W * px;
   if (sx < -reach || sy < -reach || sx > w + reach || sy > h + reach) return;
-  const c = onCard(gl, driver, founder, post);
+  const c = ridingOn(gl);
+  // A marker or an off-screen trap need not bake the driver's whole set of poses.
+  const body = far ? (c.own?.body ?? null) : driver();
+  const own = (c.own ??= { art: textureOn(gl, "trap"), body, founder, post, made: 0 });
+  if (own.body !== body || own.founder !== founder || own.post !== post) {
+    own.body = body;
+    own.founder = founder;
+    own.post = post;
+    own.made = 0;
+  }
+  // Standing still needs one direction, crossing from side to front or back two,
+  // and a marker none. Fill a column only when the trap first faces that way.
+  const faces = far ? [] : blendOf(seen.heading);
+  for (const { face } of faces) {
+    if (own.made & (1 << face)) continue;
+    bakeFace(gl, c, own, face, post);
+    own.made |= 1 << face;
+  }
   gl.viewport(0, 0, w, h);
   gl.useProgram(c.program);
   gl.bindVertexArray(c.quad);
   gl.activeTexture(gl.TEXTURE0);
-  gl.bindTexture(gl.TEXTURE_2D, c.art);
-  gl.uniform1i(c.at("art"), 0);
-  gl.uniform2f(c.at("size"), w, h);
+  gl.bindTexture(gl.TEXTURE_2D, own.art);
+  gl.uniform1i(c.loc.art, 0);
+  gl.uniform2f(c.loc.size, w, h);
   gl.enable(gl.BLEND);
   gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
   const quad = (mode: number, x: number, y: number, qw: number, qh: number): void => {
-    gl.uniform1i(c.at("mode"), mode);
-    gl.uniform4f(c.at("rect"), x, y, qw, qh);
+    gl.uniform1i(c.loc.mode, mode);
+    gl.uniform4f(c.loc.rect, x, y, qw, qh);
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
   };
   if (far) {
-    gl.uniform3f(c.at("tint"), 0.96, 0.73, 0.37);
-    gl.uniform1f(c.at("pulse"), 1);
-    gl.uniform1f(c.at("heading"), seen.heading);
+    gl.uniform3f(c.loc.tint, 0.96, 0.73, 0.37);
+    gl.uniform1f(c.loc.pulse, 1);
+    gl.uniform1f(c.loc.heading, seen.heading);
     // Riding, the drop, a ring swelling out from it and fading as it nods the way it goes; standing, the still mark.
-    gl.uniform1f(c.at("beat"), seen.speed > 0.05 ? (now / BEAT) % 1 : -1);
-    gl.uniform1f(c.at("alpha"), PULSE / MARK);
+    gl.uniform1f(c.loc.beat, seen.speed > 0.05 ? (now / BEAT) % 1 : -1);
+    gl.uniform1f(c.loc.alpha, PULSE / MARK);
     const r = Math.round((PULSE / 2) * css);
     quad(2, sx - r, sy - r, 2 * r, 2 * r);
     return;
   }
-  const faces = blendOf(seen.heading);
   const view = FACES[faces[0]?.face ?? 0]?.view ?? "side";
   // The shadow: long from the side, short end on.
   const [shw, shh] = view === "side" ? [34 * px, 7 * px] : [22 * px, 8 * px];
-  gl.uniform1f(c.at("alpha"), 1);
+  gl.uniform1f(c.loc.alpha, 1);
   quad(1, sx - shw / 2, sy - shh / 2 - px, shw, shh);
   const { moment, turned } = stepOf(seen, now);
   const row = moment + (turned ? MOMENTS : 0);
   const [aw, ah] = [CELL_W * FACES.length, CELL_H * MOMENTS * SPOKES];
   for (const { face, weight } of faces) {
-    gl.uniform1f(c.at("alpha"), weight);
-    gl.uniform4f(c.at("cell"), (face * CELL_W) / aw, (row * CELL_H) / ah, CELL_W / aw, CELL_H / ah);
+    gl.uniform1f(c.loc.alpha, weight);
+    gl.uniform4f(c.loc.cell, (face * CELL_W) / aw, (row * CELL_H) / ah, CELL_W / aw, CELL_H / ah);
     quad(0, sx - SPOT_X * px, sy - SPOT_Y * px, CELL_W * px, CELL_H * px);
   }
 }
@@ -404,7 +350,7 @@ export function drawTrap(
   corner: Pt,
   seen: Seen,
   now: number,
-  driver: Body | null = null,
+  driver: () => Body | null,
   founder = false,
   post = false,
 ): void {
@@ -421,23 +367,22 @@ const OTHER_MARK = 16;
 /** The most other members' figures a card keeps; past it, the one drawn longest ago is made over for another. */
 const DRIVERS_KEPT = 32;
 
-/**
- * A figure on the trap's bench as a card keeps it, made a face (a column of the atlas) at a time, outside the frame's
- * drawing: whose look (null, the empty bench), its texture, how many of its faces are made, and the frame it was last
- * drawn or waited for in.
- */
-interface Figure {
+/** The look on the bench (null, the empty bench) and its texture, painted one direction at a time. */
+interface Bench {
   body: Body | null;
   /** On a founder's trap (`founderBanner`). */
   founder: boolean;
   readonly art: WebGLTexture;
+}
+/** Another rider's figure, made a column at a time after drawing. */
+interface Figure extends Bench {
   faces: number;
   used: number;
 }
 /** Whether a figure has every face made, and may be drawn. */
 const ready = (f: Figure | null | undefined): f is Figure => f !== null && f !== undefined && f.faces === FACES.length;
 
-/** What other members' traps need on a card: a program of their own, its quad and its inputs found once, and their figures. */
+/** One program and quad for all traps. Only the figures use different textures. */
 interface Riding {
   readonly program: WebGLProgram;
   readonly quad: WebGLVertexArrayObject;
@@ -448,7 +393,9 @@ interface Riding {
     >
   >;
   /** The empty bench, drawn for a rider till the plain figure is made. */
-  readonly bench: Figure;
+  bench: Figure | null;
+  /** The member's own trap, with one bit per direction already painted. */
+  own: (Bench & { post: boolean; made: number }) | null;
   /** The plain figure everybody waits in (`SKINS.plain`), drawn for a rider till their own is made. */
   plain: Figure | null;
   /** Each rider's own figure by whose it is: their look coming later is made again into the same texture. */
@@ -461,32 +408,34 @@ interface Riding {
 const ridingCards = new WeakMap<WebGL2RenderingContext, Riding>();
 
 /** A figure's texture, the atlas's size, none of its faces made yet. */
-function figureOn(gl: WebGL2RenderingContext, body: Body | null, founder = false): Figure {
+function textureOn(gl: WebGL2RenderingContext, kind: "trap" | "figures"): WebGLTexture {
   const art = gl.createTexture();
   gl.activeTexture(gl.TEXTURE0);
   gl.bindTexture(gl.TEXTURE_2D, art);
   const [aw, ah] = [CELL_W * FACES.length, CELL_H * MOMENTS * SPOKES];
-  storage(gl).buffers.riders = 32;
-  storage(gl).textures.figures += aw * ah * 4;
+  storage(gl).textures[kind] += aw * ah * 4;
   gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, aw, ah, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
-  return { body, founder, art, faces: 0, used: 0 };
+  return art;
 }
 
-/** The figure's next face drawn into the column, and made into its texture there. */
-function bakeFace(gl: WebGL2RenderingContext, c: Riding, f: Figure): void {
+function figureOn(gl: WebGL2RenderingContext, body: Body | null, founder = false): Figure {
+  return { body, founder, art: textureOn(gl, "figures"), faces: 0, used: 0 };
+}
+
+/** One face drawn into the column, and made into its texture there. */
+function bakeFace(gl: WebGL2RenderingContext, c: Riding, f: Bench, face: number, post = false): void {
   const { c: column, g } = c.column;
   g.clearRect(0, 0, column.width, column.height);
-  faceInto(g, 0, f.faces, f.body, f.founder);
+  faceInto(g, 0, face, f.body, f.founder, post);
   gl.activeTexture(gl.TEXTURE0);
   gl.bindTexture(gl.TEXTURE_2D, f.art);
   // Colours with their alpha multiplied in, as the painter blends; the card's own setting put back after.
   const premultiplied = gl.getParameter(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL) === true;
   gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
-  gl.texSubImage2D(gl.TEXTURE_2D, 0, f.faces * CELL_W, 0, gl.RGBA, gl.UNSIGNED_BYTE, column);
+  gl.texSubImage2D(gl.TEXTURE_2D, 0, face * CELL_W, 0, gl.RGBA, gl.UNSIGNED_BYTE, column);
   gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, premultiplied);
-  f.faces++;
 }
 
 /** The rider's own figure for `body` on their trap (a founder's or not), to be made: the one kept for them (started again if their look has come since), or the one drawn longest ago made over. */
@@ -514,23 +463,29 @@ function figureFor(gl: WebGL2RenderingContext, c: Riding, id: string, body: Body
   return f;
 }
 
+/** Get the program and its locations before a link check could wait on the first map draw. */
+export function prepareTraps(p: Painter): void {
+  p.custom((gl) => {
+    ridingOn(gl);
+    p.restored(() => ridingCards.delete(gl));
+  });
+}
+
 function ridingOn(gl: WebGL2RenderingContext): Riding {
   const kept = ridingCards.get(gl);
   if (kept !== undefined) return kept;
-  const program = gl.createProgram();
-  shader(gl, program, gl.VERTEX_SHADER, VS);
-  shader(gl, program, gl.FRAGMENT_SHADER, FS);
-  gl.linkProgram(program);
-  if (gl.getProgramParameter(program, gl.LINK_STATUS) !== true) throw new Error(gl.getProgramInfoLog(program) ?? "");
+  const p = program(gl, VS, FS);
+  storage(gl).buffers.trap = 32;
   const quad = gl.createVertexArray();
   gl.bindVertexArray(quad);
   gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
   gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([0, 0, 1, 0, 0, 1, 1, 1]), gl.STATIC_DRAW);
-  const corner = gl.getAttribLocation(program, "corner");
+  const corner = INPUTS.indexOf("corner");
   gl.enableVertexAttribArray(corner);
   gl.vertexAttribPointer(corner, 2, gl.FLOAT, false, 0, 0);
   gl.bindVertexArray(null);
-  const at = (name: string): WebGLUniformLocation | null => gl.getUniformLocation(program, name);
+  if (gl.getProgramParameter(p, gl.LINK_STATUS) !== true) throw new Error(gl.getProgramInfoLog(p) ?? "");
+  const at = (name: string): WebGLUniformLocation | null => gl.getUniformLocation(p, name);
   const loc = {
     art: at("art"),
     size: at("size"),
@@ -545,10 +500,11 @@ function ridingOn(gl: WebGL2RenderingContext): Riding {
   };
   const column = makeCanvas(CELL_W, CELL_H * MOMENTS * SPOKES);
   const made: Riding = {
-    program,
+    program: p,
     quad,
     loc,
-    bench: figureOn(gl, null),
+    own: null,
+    bench: null,
     plain: null,
     drivers: new Map(),
     column,
@@ -594,6 +550,7 @@ export function drawRidersOn(
   if (riders.count === 0) return;
   const c = ridingOn(gl);
   c.frame++;
+  const bench = (c.bench ??= figureOn(gl, null));
   const { loc } = c;
   const far = !artReads(screen);
   const px = far ? 0 : Math.max(1, Math.round(cam.scale / TILE));
@@ -605,7 +562,7 @@ export function drawRidersOn(
   gl.activeTexture(gl.TEXTURE0);
   // A texture of its own bound even where none is read (the marker): left with the painter's, the card may refuse
   // to draw at all, that texture being the one the frame is drawn into.
-  gl.bindTexture(gl.TEXTURE_2D, c.bench.art);
+  gl.bindTexture(gl.TEXTURE_2D, bench.art);
   gl.uniform1i(loc.art, 0);
   gl.uniform2f(loc.size, w, h);
   gl.enable(gl.BLEND);
@@ -638,7 +595,7 @@ export function drawRidersOn(
           wanted = body;
           wantedFounder = founder;
         }
-        art = ready(c.plain) ? c.plain.art : ready(c.bench) ? c.bench.art : null;
+        art = ready(c.plain) ? c.plain.art : ready(bench) ? bench.art : null;
       }
     }
     // Far out, or close in before even the empty bench is made: the drop.
@@ -693,14 +650,14 @@ export function drawRidersOn(
   // the empty bench, then the plain figure, then the nearest rider close in still waiting; made, it is drawn next frame.
   const plain = riders.plain();
   if (c.plain === null && plain !== null) c.plain = figureOn(gl, plain);
-  const making = !ready(c.bench)
-    ? c.bench
+  const making = !ready(bench)
+    ? bench
     : c.plain !== null && !ready(c.plain)
       ? c.plain
       : want >= 0 && wanted !== null
         ? figureFor(gl, c, riders.ids[want] ?? "", wanted, wantedFounder)
         : null;
   if (making === null) return;
-  do bakeFace(gl, c, making);
+  do bakeFace(gl, c, making, making.faces++);
   while (!ready(making) && performance.now() < until);
 }

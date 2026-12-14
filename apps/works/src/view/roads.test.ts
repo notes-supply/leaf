@@ -3,12 +3,14 @@ import { expect, test } from "bun:test";
 import { edgeLength, pieceLength, readWorld } from "@sequoia-leaf/world";
 import file from "@sequoia-leaf/world/data/world.json";
 
-import { roadPieces } from "./roads.ts";
+import { atOnce } from "../steps.ts";
+import { layRoads } from "./roads.ts";
 
 const world = readWorld(JSON.stringify(file));
 
 test("every way but a square's is drawn whole from its pieces, its arcs in short ones, the rounds first and roads last", () => {
-  const pieces = roadPieces(world);
+  const { pieces, boxes } = atOnce(layRoads(world));
+  expect(boxes.length).toBe(pieces.length / 2);
   const n = pieces.length / 8;
   const at = (i: number, k: number): number => pieces[i * 8 + k] ?? Number.NaN;
   let [drawn, rounds, last] = [0, 0, -1];

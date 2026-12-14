@@ -22,6 +22,7 @@ import { makeGround } from "./art/ground.ts";
 import { labelIndex } from "./country-behind.ts";
 import { keptList, type Label, type LabelSize } from "./country/card.ts";
 import { Country } from "./country/regions.ts";
+import { drawTrapOn } from "./country/trap.ts";
 import { drawPlan, preparePlan } from "./far.ts";
 import { groundCache } from "./ground-cache.ts";
 import { layout } from "./layout.ts";
@@ -82,6 +83,38 @@ test("the painter reads its test pixel once the card has caught up, including af
   sc.close();
 });
 
+test("the marker needs no trap art, the trap only the directions it faces, redrawn when its look changes", () => {
+  const sc = scope();
+  const p = sure(Painter.open(document.createElement("canvas"), sc), "painter");
+  card.clear();
+  p.custom((gl) => {
+    const cam = { x: 0, y: 0, scale: 16 };
+    let looks = 0;
+    const driver = () => {
+      looks++;
+      return null;
+    };
+    const draw = (screen: number, heading: number, founder = false, x = 0) => {
+      const trap = { x, y: 0, speed: 0, wheel: 0, arrived: true, heading };
+      drawTrapOn(gl, cam, 640, 480, trap, 1, screen, driver, founder);
+    };
+    draw(4, 0);
+    draw(16, 0, false, 120);
+    expect(looks).toBe(0);
+    expect(card.copied).toHaveLength(0);
+    draw(16, 0);
+    expect(looks).toBe(1);
+    draw(16, Math.PI);
+    draw(16, 0);
+    expect(card.copied).toHaveLength(2);
+    expect(card.copied[0]?.x).not.toBe(card.copied[1]?.x);
+    draw(16, 0, true);
+    expect(card.copied).toHaveLength(3);
+    expect(card.copied[2]?.x).toBe(card.copied[0]?.x);
+  });
+  sc.close();
+});
+
 test.each(["square", "stands"])("country links in turns and forgets %s on restore", async (last) => {
   const world = readWorld(await Bun.file(new URL("../../../packages/world/data/world.json", import.meta.url)).text());
   const sc = scope();
@@ -119,13 +152,14 @@ test.each(["square", "stands"])("country links in turns and forgets %s on restor
 
 test("the opening country sends the first region once, but only its overlapping squares in a shifted view", async () => {
   const file = firstRegion(await Bun.file(new URL("../../../packages/world/data/world.json", import.meta.url)).text());
-  const ground = new Uint8Array(1);
+  const ground = new Uint8Array(SIZE * SIZE);
+  const sites = new Uint8Array(SIZE * SIZE);
   const bytes = new Uint8Array(1);
   const country = await Country.open(
     { file, urls: ["", "", ""] },
     Promise.resolve({ files: [], urls: [] }),
     bytes,
-    async () => ({ ground, sites: bytes, height: bytes, far: bytes, wide: bytes, blocks: bytes }),
+    async () => ({ ground, sites, height: bytes, far: bytes, wide: bytes, blocks: bytes }),
     { files: async () => null, wilds: async () => null },
   );
   const sc = scope();
@@ -143,6 +177,28 @@ test("the opening country sends the first region once, but only its overlapping 
     [0, 0, REGION, REGION],
     [0, REGION, REGION, REGION],
   ]);
+
+  // Through the door the largest pictures arrive in turns. Every row goes once and to the right place.
+  card.clear();
+  sc.frame = (draw) => {
+    queueMicrotask(() => draw(performance.now()));
+    return () => {};
+  };
+  const looks = await makeLooks(p, country.world, sc, undefined, country.picturesOn([0, 0])?.pictures);
+  p.custom((gl) => {
+    const view = new CountryView(gl, country, { x: REGION, y: REGION }, looks);
+    expect(view.sites?.regions).toEqual([0, 0, 0, 0]);
+  });
+  for (const source of [ground, sites]) {
+    let next = 0;
+    for (const { pic, x, y, w, h } of card.copied) {
+      if (!(pic instanceof Uint8Array) || pic.buffer !== source.buffer) continue;
+      expect([x, y, w, pic.byteOffset, pic.byteLength]).toEqual([0, next, SIZE, y * SIZE, h * SIZE]);
+      expect(h).toBeLessThan(SIZE);
+      next += h;
+    }
+    expect(next).toBe(SIZE);
+  }
   sc.close();
   country.close();
 });

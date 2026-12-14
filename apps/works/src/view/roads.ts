@@ -12,6 +12,7 @@
 import { type EdgeKind, SIZE, WIDTH, type World } from "@sequoia-leaf/world";
 
 import type { Camera } from "./camera.ts";
+import { INPUTS } from "./program.ts";
 import { storage } from "./storage.ts";
 import { GROUND_ART } from "./yard-ground.ts";
 
@@ -29,17 +30,21 @@ export const MARK = { road: 0.5, bridge: 0.25 } as const;
  * and radius) and what (0 straight, 1 arc, 2 round; its style; an arc's angles). The rounds first, where two ways or
  * more meet, then the ways narrowest first, so that a road crosses over the end of a lane.
  */
-export function roadPieces(world: World): Float32Array {
+function* makePieces(world: World): Generator<void, Float32Array> {
   const out: number[] = [];
   const widest = new Map<number, number>();
   const meeting = new Map<number, number>();
   const ways = world.edges.filter((e) => STYLE[e.kind] >= 0);
-  for (const e of ways)
+  let i = 0;
+  for (const e of ways) {
+    if (++i % 256 === 0) yield;
     for (const n of [e.a, e.b]) {
       meeting.set(n, (meeting.get(n) ?? 0) + 1);
       widest.set(n, Math.max(widest.get(n) ?? 0, STYLE[e.kind]));
     }
+  }
   for (const [n, count] of meeting) {
+    if (++i % 256 === 0) yield;
     const at = world.nodes[n];
     const style = widest.get(n) ?? 0;
     if (count > 1 && at !== undefined) out.push(at.x, at.y, HALF[style] ?? 1, 0, 2, style, 0, 0);
@@ -47,6 +52,7 @@ export function roadPieces(world: World): Float32Array {
   for (const style of [0, 1, 2])
     for (const e of ways) {
       if (STYLE[e.kind] !== style) continue;
+      if (++i % 128 === 0) yield;
       for (const p of e.pieces) {
         if ("line" in p) {
           out.push(...p.line, 0, style, 0, 0);
@@ -199,25 +205,61 @@ void main() {
 }`;
 
 /** Each piece's box in the world (west, north, east, south), its half width and two art pixels about it. */
-function boxesOf(pieces: Float32Array): Float32Array {
+function* boxesOf(pieces: Float32Array): Generator<void, Float32Array> {
   const out = new Float32Array((pieces.length / 8) * 4);
-  for (let i = 0; i * 8 < pieces.length; i++) {
-    const at = (k: number): number => pieces[i * 8 + k] ?? 0;
-    const type = at(4);
-    const reach = (type === 2 ? at(2) : (HALF[at(5)] ?? 2)) + 0.25;
-    // A straight's ends; an arc's stretch by its ends and middle, bulged by its sagitta; a round's middle.
-    let xs = [at(0), at(2)];
-    let ys = [at(1), at(3)];
-    let more = reach;
+  for (let k = 0; k < pieces.length; k += 8) {
+    if (k % (512 * 8) === 0) yield;
+    const x = pieces[k] ?? 0,
+      y = pieces[k + 1] ?? 0,
+      r = pieces[k + 2] ?? 0;
+    const type = pieces[k + 4];
+    let more = (type === 2 ? r : (HALF[pieces[k + 5] ?? 0] ?? 2)) + 0.25;
+    // A straight's ends; an arc's ends and middle, bulged by its sagitta; a round's middle.
+    let x0 = x,
+      y0 = y,
+      x1 = x,
+      y1 = y;
     if (type === 1) {
-      const turns = [at(6), (at(6) + at(7)) / 2, at(7)];
-      xs = turns.map((a) => at(0) + at(2) * Math.cos(a));
-      ys = turns.map((a) => at(1) + at(2) * Math.sin(a));
-      more += at(2) * (1 - Math.cos(Math.abs(at(7) - at(6)) / 2));
-    } else if (type === 2) [xs, ys] = [[at(0)], [at(1)]];
-    out.set([Math.min(...xs) - more, Math.min(...ys) - more, Math.max(...xs) + more, Math.max(...ys) + more], i * 4);
+      const a = pieces[k + 6] ?? 0,
+        b = pieces[k + 7] ?? 0,
+        mid = (a + b) / 2;
+      const ax = x + r * Math.cos(a),
+        bx = x + r * Math.cos(b),
+        mx = x + r * Math.cos(mid);
+      const ay = y + r * Math.sin(a),
+        by = y + r * Math.sin(b),
+        my = y + r * Math.sin(mid);
+      x0 = Math.min(ax, bx, mx);
+      x1 = Math.max(ax, bx, mx);
+      y0 = Math.min(ay, by, my);
+      y1 = Math.max(ay, by, my);
+      more += r * (1 - Math.cos(Math.abs(b - a) / 2));
+    } else if (type !== 2) {
+      const end = pieces[k + 3] ?? 0;
+      x0 = Math.min(x, r);
+      x1 = Math.max(x, r);
+      y0 = Math.min(y, end);
+      y1 = Math.max(y, end);
+    }
+    const i = k / 2;
+    out[i] = x0 - more;
+    out[i + 1] = y0 - more;
+    out[i + 2] = x1 + more;
+    out[i + 3] = y1 + more;
   }
   return out;
+}
+
+export interface RoadShapes {
+  readonly pieces: Float32Array;
+  readonly boxes: Float32Array;
+}
+
+/** Lay out the network off the card so a long road can be made across turns. */
+export function* layRoads(world: World): Generator<void, RoadShapes> {
+  const pieces = yield* makePieces(world);
+  const boxes = yield* boxesOf(pieces);
+  return { pieces, boxes };
 }
 
 /** The country's ways on a card: their pieces and boxes, and the program that lays those a frame sees. */
@@ -231,19 +273,24 @@ export class Roads {
   readonly #seen: Float32Array;
   readonly #buffer: WebGLBuffer;
 
-  constructor(gl: WebGL2RenderingContext, made: (vs: string, fs: string) => WebGLProgram, light: string, world: World) {
+  constructor(
+    gl: WebGL2RenderingContext,
+    made: (vs: string, fs: string) => WebGLProgram,
+    light: string,
+    shape: RoadShapes,
+  ) {
     this.#gl = gl;
     this.program = made(ROADS_V, roadsF(light));
-    const pieces = roadPieces(world);
+    const { pieces } = shape;
     this.#pieces = pieces;
-    this.#boxes = boxesOf(pieces);
+    this.#boxes = shape.boxes;
     this.#seen = new Float32Array(pieces.length);
     this.#quads = gl.createVertexArray();
     gl.bindVertexArray(this.#quads);
     const corners = gl.createBuffer();
     gl.bindBuffer(gl.ARRAY_BUFFER, corners);
     gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([0, 0, 1, 0, 0, 1, 1, 1]), gl.STATIC_DRAW);
-    const corner = gl.getAttribLocation(this.program, "corner");
+    const corner = INPUTS.indexOf("corner");
     gl.enableVertexAttribArray(corner);
     gl.vertexAttribPointer(corner, 2, gl.FLOAT, false, 0, 0);
     this.#buffer = gl.createBuffer();
@@ -254,7 +301,7 @@ export class Roads {
       ["geo", 0],
       ["what", 16],
     ] as const) {
-      const at = gl.getAttribLocation(this.program, name);
+      const at = INPUTS.indexOf(name);
       gl.enableVertexAttribArray(at);
       gl.vertexAttribPointer(at, 4, gl.FLOAT, false, 32, off);
       gl.vertexAttribDivisor(at, 1);
