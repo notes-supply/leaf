@@ -4,7 +4,7 @@ import { resolve as fullPath } from "node:path";
 import { audit } from "./audit.ts";
 import { testBrowser } from "./browser.ts";
 import { gcStart } from "./gc.ts";
-import { Journey, starting } from "./journey.ts";
+import { Journey, starting, townUrl } from "./journey.ts";
 
 type Step =
   | ["size" | "tap", number, number, number?]
@@ -214,8 +214,7 @@ const [width = 1440, height = 900] = (process.env["DRIVE_SIZE"] ?? "1440x900").s
 await metrics(width, height, Number(process.env["DRIVE_DPR"] ?? 1));
 if (init) await send("Performance.enable");
 if (siteDir) await send("Fetch.enable", { patterns: [{ urlPattern: `${new URL(url).origin}/*` }] });
-if (visiting) starting("loading Town");
-await send("Page.navigate", { url });
+await send("Page.navigate", { url: visiting ? await townUrl(url) : url });
 await Bun.sleep(1500);
 
 async function tap(x: number, y: number, ms = phone ? 75 : 30): Promise<void> {

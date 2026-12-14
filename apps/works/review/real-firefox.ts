@@ -80,7 +80,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { radeon610m, testBrowser } from "../../../packages/kit/tools/browser.ts";
-import { type Input, Journey, starting } from "../../../packages/kit/tools/journey.ts";
+import { type Input, Journey, starting, townUrl } from "../../../packages/kit/tools/journey.ts";
 import { type Asked, framesNotAsPlayers, notAsPlayers, type PlayerFacts, stateOf } from "./as-players.ts";
 import type { Recording } from "./record.ts";
 
@@ -530,12 +530,12 @@ async function journey(): Promise<void> {
     contexts: [context],
   });
   await bidi.send("browsingContext.setViewport", { context, viewport: { width: w, height: h }, devicePixelRatio: 1 });
-  starting("loading Town");
-  await bidi.send("browsingContext.navigate", { context, url: base, wait: "complete" });
+  const url = await townUrl(base);
+  await bidi.send("browsingContext.navigate", { context, url, wait: "complete" });
   const { visit } = await import("./works.journey.ts");
   // When this visit takes the writer down, Firefox reports the refused socket as a JS error.
   const unavailable =
-    "Firefox can’t establish a connection to the server at ws://" + new URL(base).host + "/v1/game/live?";
+    "Firefox can’t establish a connection to the server at ws://" + new URL(url).host + "/v1/game/live?";
   const j = new Journey(ev, journeyInput, () =>
     bidi.errors.find((message) => !process.env.LEAF_JOURNEY_ROLL || !message.startsWith(unavailable)),
   );

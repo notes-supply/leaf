@@ -7,7 +7,16 @@ import { CONTROLS } from "../src/keys.ts";
 /** Before the first input the runner still owns the startup deadline. */
 export function starting(stage: string): void {
   const row = process.env.LEAF_JOURNEY_ROW;
-  if (row) writeFileSync(row + ".starting", stage);
+  if (row) writeFileSync(row + (process.env.LEAF_JOURNEY_ENGINE ? ".starting" : ".serving"), stage);
+}
+
+export async function townUrl(url: string): Promise<string> {
+  if (url !== "-") return url;
+  starting("waiting for the staged yard");
+  const town = await Bun.stdin.text();
+  if (!town) throw Error("No staged Town to open");
+  starting("loading Town");
+  return town;
 }
 
 export type Input =

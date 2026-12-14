@@ -1686,57 +1686,17 @@ if (import.meta.main) {
   const tmp = process.env.LEAF_JOURNEY_ROLL ? mkdtempSync(join(tmpdir(), "works-change-")) : null;
   const writer = tmp ? { port: freePort(), database: join(tmp, "play.db") } : undefined;
   const start = () => serve(repo, site, "/play/town/", neighbours ? ["--crowd", "2"] : [], true, writer);
-  starting("starting the play server");
-  let server = await start();
-  starting("staging the yard and its world");
-  const base = server.base;
+  let server: Awaited<ReturnType<typeof start>> | undefined;
   const rollout: { pending?: Promise<void> } = {};
   async function replace() {
     const began = Date.now();
-    await server.stop();
+    await server?.stop();
     console.log("Writer stopped in", Date.now() - began);
     await Bun.sleep(4450); // Keep the address down through several retries.
     server = await start();
     console.log("New writer ready after", Date.now() - began);
   }
-  try {
-    const tier = tour ? 1 : part === "sky" || part === "tenth" ? 9 : part === "outposts" ? 5 : null;
-    const yard = tier === null ? TESTER : F.create({ tier, seed: 3 });
-    if (tier === null) crossing(yard);
-    const flights = part === "sky" || (!part && !phone && !process.env.LEAF_JOURNEY_HOME);
-    if (flights) {
-      yard.launches.ever[F.ANY_ROCKET] = skyIsland * 18;
-      for (let from = 0; from < (skyIsland - 1) * F.FLIGHTS; from++) {
-        const { lot, launches, price } = F.nextFlight(from);
-        const did = F.play(yard, { do: "flyIsland", cargo: lot.choices[1].id, from, price, launches, tick: 0 });
-        if ("refused" in did) throw Error(did.why);
-      }
-    }
-    if (!part || part === "reactor") (process.env.LEAF_JOURNEY_LIVE ? liveRods : reactorBlock)(yard);
-    await stage(base, "works", [{ text: F.encode(yard) }]);
-    await placeHome(base, world, yard);
-    if (
-      (part === "headquarters" || (!part && !phone && !process.env.LEAF_JOURNEY_HOME)) &&
-      !(await stage(base, "company", []))
-    )
-      throw Error("The neighbouring company did not send an invitation");
-    // Only the post visit needs an incoming cart. Leave the other yards and their timetables alone.
-    const receipt = part === "post" || (!part && !phone && !process.env.LEAF_JOURNEY_HOME);
-    const orders = await stage(base, "orders", receipt ? [{ cart: true }] : []);
-    if (receipt) {
-      // Leave the last shop one good short after the cart. The letter should open it.
-      if (!orders || typeof orders !== "object" || !("onArrival" in orders) || typeof orders.onArrival !== "number")
-        throw Error("No order staged for Market Street");
-      const town = world.towns.findIndex((t) => t.name === "Saltby");
-      await stage(base, "world", [{ built: { town, sold: { glass: 21_869 - orders.onArrival } } }]);
-    }
-    const purse = phone ? 1_000_000_000 : 25_000_000;
-    if (part === "tenth") await beforeTenth(base, world);
-    else await stage(base, "town", [{ coins: flights ? purse : tour ? 1_000 : 1_000_000 }]);
-    if (visiting) {
-      await stage(base, "works", [{ text: F.encode({ ...yard, sold: 1_123_456_789 * F.MILLI }) }], crowdName(0));
-    } else if (neighbours) await pinNeighbours(base);
-    const url = base + "/sign-in?return_to=" + encodeURIComponent(base + "/play/town/");
+  async function launch() {
     // Let the new land arrive after the yard response, as it does on a real connection.
     const init = join(site, `journey-init-${engine}.js`);
     await Bun.write(
@@ -1777,10 +1737,9 @@ if (import.meta.main) {
     const output = process.env.LEAF_JOURNEY_PICTURES ?? site;
     const args =
       engine === "firefox"
-        ? [join(import.meta.dir, "real-firefox.ts"), url, "drive-home", viewport, "1", output]
-        : ["packages/kit/tools/drive.ts", url, output, import.meta.path];
-    starting("launching " + engine);
-    const child = Bun.spawn([process.execPath, ...args], {
+        ? [join(import.meta.dir, "real-firefox.ts"), "-", "drive-home", viewport, "1", output]
+        : ["packages/kit/tools/drive.ts", "-", output, import.meta.path];
+    return Bun.spawn([process.execPath, ...args], {
       ...(writer
         ? {
             ipc(message: unknown) {
@@ -1788,6 +1747,7 @@ if (import.meta.main) {
             },
           }
         : {}),
+      stdin: "pipe",
       stdout: "inherit",
       stderr: "inherit",
       env: {
@@ -1803,10 +1763,63 @@ if (import.meta.main) {
         ...(process.env.GITHUB_ACTIONS ? { DRIVE_ANGLE: "swiftshader" } : {}),
       },
     });
+  }
+  // Start cold browsers alongside the play server. Send the sign-in URL only
+  // once the yard is complete, before either browser navigates away from blank.
+  const child = await launch();
+  try {
+    starting("starting the play server");
+    server = await start();
+    starting("staging the yard and its world");
+    const base = server.base;
+    const tier = tour ? 1 : part === "sky" || part === "tenth" ? 9 : part === "outposts" ? 5 : null;
+    const yard = tier === null ? TESTER : F.create({ tier, seed: 3 });
+    if (tier === null) crossing(yard);
+    const flights = part === "sky" || (!part && !phone && !process.env.LEAF_JOURNEY_HOME);
+    if (flights) {
+      yard.launches.ever[F.ANY_ROCKET] = skyIsland * 18;
+      for (let from = 0; from < (skyIsland - 1) * F.FLIGHTS; from++) {
+        const { lot, launches, price } = F.nextFlight(from);
+        const did = F.play(yard, { do: "flyIsland", cargo: lot.choices[1].id, from, price, launches, tick: 0 });
+        if ("refused" in did) throw Error(did.why);
+      }
+    }
+    if (!part || part === "reactor") (process.env.LEAF_JOURNEY_LIVE ? liveRods : reactorBlock)(yard);
+    await stage(base, "works", [{ text: F.encode(yard) }]);
+    await placeHome(base, world, yard);
+    if (
+      (part === "headquarters" || (!part && !phone && !process.env.LEAF_JOURNEY_HOME)) &&
+      !(await stage(base, "company", []))
+    )
+      throw Error("The neighbouring company did not send an invitation");
+    // Only the post visit needs an incoming cart. Leave the other yards and their timetables alone.
+    const receipt = part === "post" || (!part && !phone && !process.env.LEAF_JOURNEY_HOME);
+    const orders = await stage(base, "orders", receipt ? [{ cart: true }] : []);
+    if (receipt) {
+      // Leave the last shop one good short after the cart. The letter should open it.
+      if (!orders || typeof orders !== "object" || !("onArrival" in orders) || typeof orders.onArrival !== "number")
+        throw Error("No order staged for Market Street");
+      const town = world.towns.findIndex((t) => t.name === "Saltby");
+      await stage(base, "world", [{ built: { town, sold: { glass: 21_869 - orders.onArrival } } }]);
+    }
+    const purse = phone ? 1_000_000_000 : 25_000_000;
+    if (part === "tenth") await beforeTenth(base, world);
+    else await stage(base, "town", [{ coins: flights ? purse : tour ? 1_000 : 1_000_000 }]);
+    if (visiting) {
+      await stage(base, "works", [{ text: F.encode({ ...yard, sold: 1_123_456_789 * F.MILLI }) }], crowdName(0));
+    } else if (neighbours) await pinNeighbours(base);
+    const url = base + "/sign-in?return_to=" + encodeURIComponent(base + "/play/town/");
+    await child.stdin.write(url);
+    await child.stdin.end();
+    starting("yard ready");
     process.exitCode = await child.exited;
   } finally {
+    if (child.exitCode === null) {
+      child.kill();
+      await child.exited;
+    }
     await rollout.pending;
-    await server.stop();
+    await server?.stop();
     if (tmp) rmSync(tmp, { recursive: true, force: true });
   }
 }
