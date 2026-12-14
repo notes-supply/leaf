@@ -14,6 +14,7 @@ import {
   DEPOT,
   direction,
   DOES,
+  FIRST_WANTED,
   forAt,
   gatheredAt,
   GATHERING,
@@ -276,19 +277,26 @@ const names = [
   ...TIERS.map((_, tier) => ({ name: `tier ${tier}`, ref: tierRef(tier) })),
 ];
 
-export function depositUse(land: Land, open: Open, n: Item): Purpose | null {
-  if (!isRaw(n) || RECIPE[n]) return null;
-  const text = forAt(n, open.tier);
+function useWords(n: Item, text: string): Purpose {
   const what = sentence(text);
+  const mentions = names.filter((m) => m.ref !== itemRef(n) && text.includes(m.name));
+  return { what, next: text.slice(what.length).trim(), mentions };
+}
+
+export function itemPurpose(land: Land, open: Open, n: Item): Purpose | null {
+  // The lesson's Mill products lead to what uses them now, as in the tree.
+  const recipe = RECIPE[n];
+  if (recipe) return recipe.by === MILL && FIRST_WANTED[n] === 0 ? useWords(n, sentence(forAt(n, open.tier))) : null;
+  if (!isRaw(n)) return null;
+  const text = forAt(n, open.tier);
   const { uses, pieces } = usesOf(land, open, n);
   // Give the machine as well when the whole use fits in one recipe the member can make now.
   const only = uses.length === 1 ? uses[0] : null;
-  if (text === what && !pieces.length && only && locked(open, { make: only.out }) === null) {
+  if (text === sentence(text) && !pieces.length && only && locked(open, { make: only.out }) === null) {
     const mentions: Mention[] = [];
     return { what: makeAt(only, mentions), next: "", mentions };
   }
-  const mentions = names.filter((m) => m.ref !== itemRef(n) && text.includes(m.name));
-  return { what, next: text.slice(what.length).trim(), mentions };
+  return useWords(n, text);
 }
 
 /** The same uses as the goods card, without naming anything in a later tier. */
