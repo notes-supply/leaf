@@ -35,6 +35,80 @@ broken line with private text
         self.incident = runpy.run_path(str(Path(__file__).parents[3] / "leaf"))["incident"]
         self.out = self.enterContext(contextlib.redirect_stdout(io.StringIO()))
 
+    start = "2026-01-02T03:00:00Z"
+    history = br'''
+{"timestamp":"2026-01-02T03:00:01.000Z","level":"INFO","message":"memory_sample","annotations":{"uptime":0,"peak":104857600,"limit":1073741824}}
+{"timestamp":"2026-01-02T03:02:24.200Z","level":"WARN","message":"memory_surge","annotations":{"peak":838860799,"limit":1073741824,"player":"private"}}
+{"timestamp":"2026-01-02T03:02:29.200Z","level":"WARN","message":"memory_surge","annotations":{"peak":838860800,"limit":1073741824,"routes":["private"]}}
+{"timestamp":"2026-01-02T03:05:01.000Z","level":"WARN","message":"heap_stalled","annotations":{"peak":838860800,"limit":1073741824,"room":"private"}}
+'''
+    recent = br'''
+{"timestamp":"2026-01-02T04:05:01.000Z","level":"INFO","message":"memory_sample","annotations":{"uptime":3900,"intervalMs":60000,"peak":838860800,"limit":1073741824}}
+{"timestamp":"2026-01-02T04:05:02.000Z","level":"WARN","message":"A page's copy of the works state was not Leaf's","annotations":{"player":"private","room":"private"}}
+'''
+
+    def test_surge_an_hour_ago_leads_status_without_inflating_the_ship_window(self):
+        def kube(*args):
+            if args[3] == "pages":
+                return b'{"timestamp":"2026-01-02T04:05:12.000Z","level":"INFO","message":"memory_sample","annotations":{"peak":999999999}}'
+            return self.recent if "--since=15m" in args else self.history + self.recent
+
+        writer = ("writer-pod", {"restartCount": 0, "podStart": self.start})
+        with patch.dict(self.incident.__globals__, kube=kube):
+            self.incident(writer, ("pages-pod", {"restartCount": 0}), "ready")
+        headline, rest = self.out.getvalue().split("\n", 1)
+        self.assertEqual(headline, "writer memory since pod start peak=800 MiB first seen=2026-01-02T03:02:29.200Z "
+                         "limit=1024 MiB memory_surge=2 last=2026-01-02T03:02:29.200Z "
+                         "heap_stalled=1 last=2026-01-02T03:05:01.000Z")
+        self.assertIn("errors=0 freezes=0 warnings=1", rest)
+        self.assertIn("writer WARN A page's copy of the works state was not Leaf's x1", rest)
+        self.assertNotRegex(rest, "memory_surge|heap_stalled|private")
+
+    def test_rotated_boot_and_live_tail_overlap_without_double_counting(self):
+        writer = ("writer-pod", {"restartCount": 1, "podStart": self.start})
+        restart = self.recent.replace(b'"uptime":3900,"intervalMs":60000', b'"uptime":0')
+        tail = self.history.splitlines()[-1]
+        globals_ = self.incident.__globals__
+        with patch.dict(globals_, kube=lambda *args: tail, archived_memory=lambda *args: self.history.splitlines()):
+            line = globals_["memory_headline"](writer, [tail, restart])
+        self.assertIn("memory_surge=2", line)
+        self.assertIn("heap_stalled=1", line)
+        self.assertNotRegex(line, "partial|private")
+
+        def offline(*args):
+            raise subprocess.TimeoutExpired("logs", 5)
+
+        with patch.dict(globals_, kube=offline, archived_memory=offline):
+            self.assertIn("(partial)", globals_["memory_headline"](writer, [restart]))
+            self.assertIn("unavailable", globals_["memory_headline"](writer, []))
+
+    def test_byte_cap_can_cut_off_the_end_even_when_startup_is_visible(self):
+        writer = ("writer-pod", {"restartCount": 0, "podStart": self.start})
+        prefix = self.history.splitlines()[1]
+        globals_ = self.incident.__globals__
+        with patch.dict(globals_, LOG_BYTES=len(prefix), archived_memory=lambda *args: []):
+            self.assertIn("(partial)", globals_["memory_headline"](writer, [prefix]))
+        with patch.dict(globals_, LOG_BYTES=len(prefix), archived_memory=lambda *args: self.history.splitlines()):
+            line = globals_["memory_headline"](writer, [prefix])
+        self.assertIn("memory_surge=2", line)
+        self.assertNotIn("partial", line)
+
+    def test_only_fixed_server_sentences_survive_unmasked(self):
+        logs = br'''
+{"level":"ERROR","message":["A yard's land was not made in its worker",{"cause":"private"}]}
+{"level":"WARN","message":"A page's copy of the private state was not Leaf's"}
+{"level":"WARN","message":"A page's copy of the works state was not Leaf's in room Hidden Grove"}
+{"level":"WARN","message":"A player with Leaf of their own was not taken into another","annotations":{"player":"private"}}
+{"level":"WARN","message":"Tending the works state of abcd1234 failed"}
+{"level":"WARN","message":"deadbeef"}
+{"level":"WARN","message":"page_error","annotations":{"message":"A yard's land was not made in its worker","room":"private"}}
+'''
+        _, _, rows = self.incident.__globals__["summary"](("writer", line) for line in logs.splitlines())
+        self.assertIn("writer ERROR A yard's land was not made in its worker x1", rows)
+        self.assertIn("writer WARN A player with Leaf of their own was not taken into another x1", rows)
+        self.assertNotRegex(" ".join(rows), "private|Hidden|Grove|abcd1234|deadbeef|page's copy")
+        self.assertEqual(" ".join(rows).count("A yard's land"), 1)
+
     def test_worst_examples_and_totals_in_the_ship_window(self):
         def kube(*args):
             self.assertEqual(args[4:], ("--since=15m", "--limit-bytes=2097152", "--previous=false"))
