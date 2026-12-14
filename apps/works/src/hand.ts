@@ -14,7 +14,7 @@
  * hands it in; nothing here reads the yard, the purse or the page.
  */
 
-import { BELT, type Kind, TUNNEL } from "@sequoia-leaf/factory";
+import { BELT, type Kind, type Offer, TUNNEL } from "@sequoia-leaf/factory";
 
 import type { Aim, Group, Mark, Run, Tool } from "./state.ts";
 
@@ -45,6 +45,7 @@ export type Hand =
   | {
       readonly is: "build";
       readonly kind: Kind;
+      readonly buyer?: Offer;
       readonly aim: Aim | null;
       readonly faced: number;
       readonly done?: true;
@@ -79,7 +80,7 @@ export type Hand =
 
 export type HandEvent =
   /** A tool taken up, or with null put away. */
-  | { readonly do: "pick"; readonly tool: Tool }
+  | { readonly do: "pick"; readonly tool: Tool; readonly buyer?: Offer }
   /** Escape, or the dock's cancel. A finger's aim is put away before the tool is: a mouse's follows the pointer. */
   | { readonly do: "back"; readonly finger: boolean }
   /** The press that began a drag is lost (the window lost focus, the press was cancelled, the yard is being taken): the drag ends, doing nothing. */
@@ -113,12 +114,12 @@ export type HandEvent =
 export const IDLE: Hand = { is: "idle" };
 
 /** The hand that takes up a tool, aimed at nothing yet. */
-function taken(tool: Tool): Hand {
+function taken(tool: Tool, buyer?: Offer): Hand {
   if (tool === null) return IDLE;
   if (tool === "remove") return { is: "remove", aim: null };
   if (tool === "paint") return { is: "paint", aim: null, stroke: null };
   if (tool === "select") return { is: "select", stage: { is: "empty" } };
-  return { is: "build", kind: tool, aim: null, faced: -1 };
+  return { is: "build", kind: tool, ...(buyer ? { buyer } : {}), aim: null, faced: -1 };
 }
 
 /** The belt in hand: where a run of it ends up, laid or not. A mouse's aim stays where the pointer is; a finger's is put away. */
@@ -182,7 +183,8 @@ function back(h: Hand, finger: boolean): Hand {
 
 /** The hand aimed at a tile (or at nothing): a finger's Build or Remove just done is said no more. */
 function aimedAt(h: Hand, aim: Aim | null, faced: number | undefined): Hand {
-  if (h.is === "build") return { is: "build", kind: h.kind, aim, faced: faced ?? h.faced };
+  if (h.is === "build")
+    return { is: "build", kind: h.kind, ...(h.buyer ? { buyer: h.buyer } : {}), aim, faced: faced ?? h.faced };
   if (h.is === "tunnel") return { ...h, aim, faced: faced ?? h.faced };
   if (h.is === "remove") return { is: "remove", aim };
   if (h.is === "paint" || h.is === "beltTaps") return { ...h, aim };
@@ -199,7 +201,7 @@ const doneWith = (h: Hand): Hand => (h.is === "build" || h.is === "remove" ? { .
 export function step(h: Hand, e: HandEvent): Hand {
   switch (e.do) {
     case "pick":
-      return taken(e.tool);
+      return taken(e.tool, e.buyer);
     case "back":
       return back(h, e.finger);
     case "drop":
