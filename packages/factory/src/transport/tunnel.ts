@@ -16,6 +16,7 @@ import {
   ADVANCE,
   clearTunnelSlot,
   type Delivery,
+  EMPTY_TUNNEL,
   firstLimit,
   MAX_DEPTH,
   merges,
@@ -188,6 +189,7 @@ export function finishTunnel(
   // With turns the far mouth stepped as its own carrier (`stepFarMouth`), and says when it waits.
   if (turns) return;
   updateFarHeadroom(y, far, farNode, exited, farExitLimit, len, v, wire);
+  if (!hadAny && wire.waysIn.length === 0) waiting[far] = EMPTY_TUNNEL;
   finishFarMouth(y, far, out, hadFar, blockedK === 0 && !moved && headRefused, wire, del);
 }
 

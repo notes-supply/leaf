@@ -181,7 +181,7 @@ export interface Seen {
   readonly depot: Counts;
 }
 
-/** Compact tile index list: `Uint16Array` on lands up to 65,535 tiles, `Int32Array` beyond. */
+/** Compact tile list. Use 32 bits when a tile and any flags would overflow 16 bits. */
 export type TileList = Uint16Array | Int32Array;
 
 /**
@@ -205,8 +205,9 @@ export interface Wire {
   /**
    * Tiles that hand things on, each after the tiles it hands to: each multi-tile belt segment
    * appears once at its head tile, and each tunnel once at its far mouth (`transport.ts`).
+   * Entries carry the action in their low two bits. Read the tile with `stepTile`.
    */
-  readonly order: TileList;
+  readonly handSteps: TileList;
   /**
    * Every piece that works, and every piece that burns for power, in reach, in the plumbing's order,
    * with a clock or none: what everything but the tick reads of them (`flow`).
@@ -240,6 +241,7 @@ export interface Wire {
    * 1 for each tile that waits: it holds a thing the tile it hands to has no room for, so handing
    * on passes it over until a tile beside it may have room (`tick.ts`). Forgotten whenever the yard
    * is changed other than by its ticks: with the plumbing, and after a command (`waitingFrom`).
+   * Empty lines reuse their room until the next arrival (`EMPTY_LINE` and `EMPTY_TUNNEL`).
    */
   readonly waiting: Uint8Array;
   /** The yard's `rev` when `waiting` was last forgotten. */
