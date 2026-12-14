@@ -98,6 +98,7 @@ test("only counted gaps charge their opening view, even across a window boundary
       behind: true,
       part: "after",
       ms: { standing: 10, after: 70 },
+      timers: { count: 0, quietMs: 80 },
     },
     fenceSamples: 2,
     behind: 1,
@@ -127,11 +128,37 @@ test("only counted gaps charge their opening view, even across a window boundary
       behind: null,
       part: "map programs",
       ms: { "map programs": 70, after: 50 },
+      timers: { count: 0, quietMs: 120 },
     },
     fenceSamples: 0,
     behind: 0,
     afterBehindMs: 0,
   });
+});
+
+test("the worst gap distinguishes missing frames from missing timer callbacks, even after a minute", () => {
+  const w = new WorksWindow({ renderer: "hardware", sprites: false, sheets: false });
+  for (let ms = 50; ms <= 60_000; ms += 50) w.timer(ms);
+  w.begin(60_010);
+  for (let ms = 60_050; ms <= 60_400; ms += 50) w.timer(ms);
+  w.count(400, true, false);
+  w.begin(60_410);
+  w.count(350, true, false);
+  expect(w.take().worst?.timers).toEqual({ count: 8, firstMs: 40, lastMs: 390, quietMs: 50 });
+  w.begin(60_760);
+  w.count(1067, true, false);
+  expect(w.take().worst?.timers).toEqual({ count: 0, quietMs: 1067 });
+});
+
+test("only callbacks between frame timestamps count, including a partial stall and a late animation callback", () => {
+  const w = new WorksWindow({ renderer: "hardware", sprites: false, sheets: false });
+  w.begin(100);
+  for (const ms of [125, 175, 450, 520]) w.timer(ms);
+  w.count(400, true, false);
+  expect(w.take().worst?.timers).toEqual({ count: 3, firstMs: 25, lastMs: 350, quietMs: 275 });
+  w.begin(500);
+  w.count(120, true, false);
+  expect(w.take().worst?.timers).toEqual({ count: 1, firstMs: 20, lastMs: 20, quietMs: 100 });
 });
 
 test("a stale frame timestamp carries the draw that ran into the next slow gap", () => {
