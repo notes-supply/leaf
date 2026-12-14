@@ -1,8 +1,8 @@
 {
   "id": "works-test-flights",
-  "at": "2026-12-14T06:45Z",
+  "at": "2026-12-14T07:06Z",
   "title": "test flights on the launch pad",
   "lines": [
-    "the launch pad shows test flights and full launches separately. tests keep flying while supplies last. switch to Rocket for a full launch."
+    "a pad set to Test rocket shows test flights and full launches separately. once testing is done, it stops asking for charged cells."
   ]
 }

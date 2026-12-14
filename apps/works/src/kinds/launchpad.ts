@@ -121,10 +121,8 @@ const CELL_LIFE = (CHARGED.bars.length * CHARGED.beat) / 600;
 function said(p: StandingPrint): Block[] {
   const l = p.launch;
   const pad = l?.pad;
-  if (!l || !pad) return [];
+  if (!l || !pad || pad.done) return [];
   const blocks: Block[] = [{ body: `Every charged cell loses a bar in ${secondsTo(l.toBeat)}.` }];
-  if (pad.rocket.id === "test")
-    blocks.push({ body: "Test flights repeat while supplies last. Switch to Rocket for a full launch." });
   const c = l.counted;
   if (c && pad.ready) {
     const flat = c.stood && c.most < pad.rocket.cells ? " Cells go flat as fast as they come." : "";
