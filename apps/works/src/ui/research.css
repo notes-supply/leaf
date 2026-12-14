@@ -325,6 +325,36 @@ body:has(> #panel[data-panel="research"]:not([hidden])):has(> .k-info.pinned)::a
   min-width: 0;
   overflow-wrap: anywhere;
 }
+/* Leave room for a sentence at reading distance, even when the name
+   occupies all three lines. The centre of the study stays put. */
+.study-use {
+  display: none;
+}
+.study-paper.near {
+  --step-width: calc(var(--u) * 144);
+  --step-height: calc(var(--u) * 80);
+}
+.near .study-step {
+  grid-template-rows: auto auto auto;
+  align-content: center;
+  height: auto;
+  min-height: var(--step-height);
+  gap: var(--k-inline-gap);
+}
+.near .study-pic {
+  height: calc(var(--u) * 22);
+  align-self: center;
+}
+@media (width < 660px) {
+  .near .study-use {
+    font: var(--f-ui);
+  }
+}
+.near .study-use {
+  display: block;
+  grid-column: 1 / -1;
+  text-wrap: pretty;
+}
 .study-paper.compact {
   --step-width: calc(var(--u) * 66);
   --step-height: calc(var(--u) * 44);

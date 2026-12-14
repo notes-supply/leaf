@@ -11,6 +11,7 @@ import { fillHand, must, staged } from "@sequoia-leaf/factory/test/yards.ts";
 import { readWorld } from "@sequoia-leaf/world";
 
 import { freeGates } from "../src/outposts/gates.ts";
+import { linkFit } from "./link-fit.ts";
 import { orbitalYard } from "./orbit.ts";
 import { shootFirefox } from "./shot-firefox.ts";
 import { servePage, type Step } from "./shots.ts";
@@ -335,6 +336,7 @@ const scenes: Record<string, Scene> = {
   "research-route": { ...research, visible: "[data-research=launchpad], .study-ready" },
   "research-road": { ...research, visible: "[data-research=launchpad], .study-ready" },
   "research-end": { ...research, visible: "[data-research=wirepad], .study-ready" },
+  "research-clock": { ...research, visible: ".study-ready" },
   "research-glass": { ...research, visible: ".study-ready" },
   "research-keel": { ...research, visible: "#panel:not([hidden])" },
 };
@@ -438,7 +440,7 @@ async function prepare(base: string, fixture: Scene["stage"] = "mid"): Promise<{
   const gates = fixture === "free" || fixture === "holding";
   const gateTier = name === "outpost-tier" ? 4 : name === "outpost" ? 5 : name === "tenth-gate" ? 9 : 7;
   const studyTier =
-    name === "research-end" || name === "research-glass"
+    name === "research-end" || name === "research-glass" || name === "research-clock"
       ? 10
       : name === "clerk" || name === "research-line" || route || name === "projects"
         ? 8
@@ -731,6 +733,7 @@ function steps(view: Scene, at: number, focus = ""): Step[] {
       name === "research-end" ||
       name === "research-line" ||
       name === "research-glass" ||
+      name === "research-clock" ||
       name === "research-keel" ||
       name === "clerk" ||
       route ||
@@ -829,24 +832,32 @@ function steps(view: Scene, at: number, focus = ""): Step[] {
           ["wait", 300],
         ]
       : []),
-    ...(name === "research-glass"
+    ...(name === "research-glass" || name === "research-clock"
       ? [
           [
             "eval",
             `(() => {
             const tier = document.querySelector(".study-tier");
-            tier.value = "2";
+            tier.value = "${name === "research-clock" ? 4 : 2}";
             tier.dispatchEvent(new Event("change"));
-            const windows = document.querySelector("[data-step=windows]");
+            const target = document.querySelector("[data-step=${name === "research-clock" ? "clockmaking" : "windows"}]");
             if(document.querySelector(".study-chart")) {
               const find=document.querySelector(".study-find");
-              find.value=windows.querySelector(".study-name").textContent;
+              find.value=target.querySelector(".study-name").textContent;
               find.dispatchEvent(new Event("input"));
+              // An earlier book may find a tool with the same name first.
+              for(let i=0;i<10 && target.getAttribute("aria-pressed")!=="true";i++)
+                find.dispatchEvent(new KeyboardEvent("keydown",{key:"Enter"}));
+              if(target.getAttribute("aria-pressed")!=="true")throw Error("Did not reach the selected study");
               find.value="";
               find.dispatchEvent(new Event("input"));
+              if (${name === "research-clock"}) {
+                const zoom=document.querySelector(".study-scale[aria-label='Zoom in']");
+                for(let i=0;i<5;i++)zoom.click();
+              }
             } else {
-              windows.click();
-              windows.scrollIntoView({block:"center",inline:"center"});
+              target.click();
+              target.scrollIntoView({block:"center",inline:"center"});
             }
             return true;
           })()`,
@@ -1062,7 +1073,14 @@ function steps(view: Scene, at: number, focus = ""): Step[] {
         ]
       : []),
     ["shot", `ui-${w}`],
-    ...(preview ? [] : [["eval", `(${textFit.toString()})(${name === "research-end" || name === "research-glass"})`]]),
+    ...(preview
+      ? []
+      : [
+          [
+            "eval",
+            `(${textFit.toString()})(${name === "research-end" || name === "research-glass"},${linkFit.toString()})`,
+          ],
+        ]),
     ...(name === "fika" || name === "outpost-fika" ? press("Never mind") : []),
   ]);
 }

@@ -9,6 +9,7 @@ import { tip } from "@sequoia-leaf/kit/tip.ts";
 import { S } from "../state.ts";
 import { type Branch, routeTo, type Stage } from "./branches.ts";
 import { goalPicture } from "./goal.ts";
+import { studyPurpose } from "./relations.ts";
 import { gives } from "./standing.ts";
 import { studyInput } from "./study-input.ts";
 import { connections, heading } from "./study-road.ts";
@@ -43,6 +44,7 @@ function stamp(g: Goal, choose: (g: Goal) => void) {
   const { mark, tone, status } = seal(g);
   const title = titleOf(g);
   const rewards = gives(g);
+  const purpose = studyPurpose(S.world.land, S.world.open, g, rewards);
   const unlocks = rewards.map((u) => u.name).join(", ");
   const only = rewards.length === 1 && rewards[0]?.name === title ? rewards[0] : null;
   const where = isNode(g)
@@ -59,11 +61,12 @@ function stamp(g: Goal, choose: (g: Goal) => void) {
     {
       type: "button",
       "data-step": info?.id,
-      "aria-label": [title, where, status, unlocks].filter(Boolean).join(". "),
+      "aria-label": [title, where, status, unlocks, purpose].filter(Boolean).join(". "),
       onclick: () => choose(g),
     },
     el("span", "study-pic", {}, goalPicture(g, 21)),
     name,
+    el("span", "study-use k-s", { text: purpose }),
     el("span", "study-status k-s", {}, mark, el("span", "", { text: [status, where].filter(Boolean).join(" · ") })),
   );
   tip(node, title, only?.says || (unlocks ? `Unlocks ${unlocks}.` : status));
@@ -150,16 +153,19 @@ export function studyMap(view: HTMLElement, life: Scope, actions: Actions) {
     const tile = Math.min(pitch.width / 76, pitch.height / 50);
     const small = Math.min(pitch.width / 59, pitch.height / 46);
     const mode = full >= 1.35 ? "named" : tile >= 0.95 ? "compact" : small >= 0.8 ? "compact small" : "distant";
+    const close = full >= 2.4;
     const tiny = Math.min(pitch.width, pitch.height) < 14;
     const scale =
-      (mode === "named"
-        ? full
-        : mode === "compact"
-          ? tile
-          : mode === "compact small"
-            ? small
-            : Math.min(pitch.width, pitch.height) / 32) / unit;
-    plane.className = "study-paper " + mode + (tiny ? " tiny" : "");
+      (close
+        ? Math.min(pitch.width / 154, pitch.height / 90, lens.window.width / 154)
+        : mode === "named"
+          ? Math.min(full, 2.1)
+          : mode === "compact"
+            ? tile
+            : mode === "compact small"
+              ? small
+              : Math.min(pitch.width, pitch.height) / 32) / unit;
+    plane.className = "study-paper " + mode + (close ? " near" : tiny ? " tiny" : "");
     // Scale a laid-out label during a gesture. Typesetting every line on
     // every frame costs Firefox a second frame. Set the type at its exact
     // size on the pixel grid once the fingers or wheel come to rest.
@@ -182,7 +188,7 @@ export function studyMap(view: HTMLElement, life: Scope, actions: Actions) {
       const size = tiny ? (scale * 32) / 12 : scale / density;
       place(closed, paper.lock, size, size);
     }
-    if (mode !== "distant") fitNames(mode + density);
+    if (mode !== "distant") fitNames(plane.className + density);
     if (!still) settle = life.after(120, () => paint(true));
   }
   function apply(next: Camera, all = false, immediate = false): void {

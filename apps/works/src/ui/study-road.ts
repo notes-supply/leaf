@@ -5,7 +5,7 @@ import { el, icon } from "@sequoia-leaf/kit/dom.ts";
 import { tip } from "@sequoia-leaf/kit/tip.ts";
 
 import { S } from "../state.ts";
-import type { Branch, Stage } from "./branches.ts";
+import { type Branch, sideLink, type Stage } from "./branches.ts";
 import { elbows, type Paper, type Point } from "./study-space.ts";
 
 const SVG = "http://www.w3.org/2000/svg";
@@ -78,9 +78,7 @@ export function connections(paper: Paper, tree: readonly Branch[]) {
       if (!a) continue;
       const path = ink(elbows(paper, a, b));
       // Cross-tier side requirements surface only while following that path.
-      const parent = GOALS[from];
-      if (parent?.tier !== GOALS[step.goal]?.tier && parent?.kind !== "commission" && parent?.kind !== "lesson")
-        path.classList.add("distant");
+      if (sideLink(from, step.goal)) path.classList.add("distant");
       links.push({ from, to: step.goal, path });
     }
   }

@@ -7,15 +7,19 @@ import {
   ALL_GOALS,
   ALL_KINDS,
   BURNS,
+  carries,
   CHARGED,
+  forAt,
   type Goal,
   GOALS,
   GROW_OF,
   isFolio,
   isNode,
   type Item,
+  ITEM_INFO,
   itemTier,
   type Kind,
+  KIND_INFO,
   type Land,
   MIX_OF,
   type Open,
@@ -25,11 +29,14 @@ import {
   ROCKETS_N,
   ROD,
   STUDY,
+  type Unlock,
   unlockedBy,
 } from "@sequoia-leaf/factory";
 import type { Row } from "@sequoia-leaf/kit/card.ts";
+import { coinsText } from "@sequoia-leaf/kit/say.ts";
 
 import { researchListed } from "../figure/reach.ts";
+import { plural } from "./parts.ts";
 import { itemRef, machineRef, nodeRef, plotRef, recipeRef, tierRef, unlockRef } from "./refs.ts";
 
 /** Reverse the very unlocks on the goal cards, including every plot in a group. */
@@ -143,7 +150,7 @@ function takes(k: Kind, n: Item): boolean {
   );
 }
 
-export function itemRows(land: Land, open: Open, n: Item): Row[] {
+function usesOf(land: Land, open: Open, n: Item) {
   const by = sources(land);
   const uses = RECIPES_N.filter((r) => r.from.includes(n) && itemTier(r.out) <= open.tier);
   const pieces = ALL_KINDS.filter(
@@ -154,6 +161,46 @@ export function itemRows(land: Land, open: Open, n: Item): Row[] {
       (CHARGED.bars.includes(n) || r.parts.some((p) => p.item === n)) &&
       (r.withPad ? itemTier(r.counts) <= open.tier : by.get(`perk:rocket.${r.n}`)?.some((g) => listedGoal(open, g))),
   );
+  return { uses, pieces, launches };
+}
+
+const list = new Intl.ListFormat("en-GB");
+const sentence = (s: string) => s.split(/(?<=\.)\s/)[0] ?? s;
+
+/** The same uses as the goods card, without naming anything in a later tier. */
+export function studyPurpose(land: Land, open: Open, g: Goal, rewards: readonly Unlock[]): string {
+  const info = GOALS[g];
+  if (!info) return "";
+  if (info.kind === "commission") return `Opens tier ${info.tier + 1}.`;
+  const [first, more] = rewards;
+  if (first?.is === "recipe") {
+    const n = first.item;
+    const { uses, pieces, launches } = usesOf(land, open, n);
+    const many = ITEM_INFO[n]?.many ?? first.name;
+    if (launches.length) return `Launch pads take ${many}.`;
+    const by = pieces[0];
+    if (by !== undefined) return `The ${(KIND_INFO[by]?.name ?? "").toLowerCase()} takes ${many}.`;
+    if (uses.length) return sentence(forAt(n, open.tier));
+    const wants = ALL_GOALS.find(
+      (other) => isNode(other) && listedGoal(open, other) && (GOALS[other]?.want[n] ?? 0) > 0,
+    );
+    if (wants !== undefined) return `Used in “${GOALS[wants]?.title}”.`;
+    return `Sell ${many} at the depot.`;
+  }
+  if (first?.is === "grade" && more && !carries(first.kind))
+    return (
+      "Speeds up " +
+      list.format(rewards.map((r) => (r.is === "grade" ? plural(KIND_INFO[r.kind]?.name ?? r.name) : r.name))) +
+      "."
+    );
+  if (first) return sentence(first.says);
+  const next = ALL_GOALS.find((other) => listedGoal(open, other) && GOALS[other]?.needs.includes(g));
+  if (next !== undefined) return `Leads to ${GOALS[next]?.title}.`;
+  return info.pay ? `Pays ${coinsText(info.pay)}.` : "";
+}
+
+export function itemRows(land: Land, open: Open, n: Item): Row[] {
+  const { uses, pieces, launches } = usesOf(land, open, n);
   const recipe = RECIPE[n];
   const beside = RECIPES_N.filter((r) => r.also === n && itemTier(r.out) <= open.tier);
   return [
