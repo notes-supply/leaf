@@ -4,6 +4,9 @@
  * costs and does is its own module's (`kinds/<kind>.ts`), numbered in `kinds/list.ts`.
  */
 
+/** Ticks in a minute, shared by the planner and the pieces' descriptions. */
+export const MINUTE = 600;
+
 /**
  * Ticks for a gatherer to gather one thing, for a boiler to burn one piece, and for a Study to take
  * in one folio, at grade 1; a belt at grade 1 carries a thing across a tile in 4. A gatherer is a
