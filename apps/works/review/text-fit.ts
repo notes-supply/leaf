@@ -97,7 +97,19 @@ export function textFit(research: boolean) {
       if (!el || !value.trim() || el.closest("script, style, option, [hidden]")) continue;
       range.setStart(text, value.length - value.trimStart().length);
       range.setEnd(text, value.trimEnd().length);
-      for (const r of range.getClientRects()) put(el, r, false);
+      // Chromium returns both the original and the shortened end of a
+      // clamped line. It's one run at exactly the same origin. Two different
+      // text nodes at that origin must still fail.
+      const runs = [...range.getClientRects()];
+      for (const [i, r] of runs.entries()) {
+        if (
+          i > 0 &&
+          runs.slice(0, i).some((other) => other.left === r.left && other.top === r.top && other.width >= r.width) &&
+          Number(getComputedStyle(el).webkitLineClamp) > 0
+        )
+          continue;
+        put(el, r, false);
+      }
     }
     for (const mark of root.querySelectorAll(".study-status > .k-i, .study-pic > *, .study-dot"))
       put(mark, mark.getBoundingClientRect(), true);

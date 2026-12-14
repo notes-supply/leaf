@@ -824,6 +824,16 @@ async function research(j: Journey): Promise<void> {
   await j.until("the road from the first lesson to the signal", `${centre(roadTier(0))} && ${centre(roadTier(7))}`);
   if (await j.read(`${roadTier(8)} !== null || document.querySelector("[data-step=launchpad]") !== null`))
     throw Error("The overview named a tier still to come");
+  if (process.env.LEAF_JOURNEY_PICTURES && !phone) {
+    const study = 'document.querySelector("[data-step=clockmaking]")';
+    await j.press("Clockmaking", study);
+    const at = await j.point(centre(study));
+    for (let frame = 0; frame < 5; frame++) {
+      if (frame) for (let n = 0; n < 3; n++) await j.input("wheel", at.x, at.y, -92);
+      await j.picture("zoom-" + frame + "-" + process.env.LEAF_JOURNEY_ENGINE);
+    }
+    await j.press("Fit the whole tree");
+  }
   if (process.env.SAY_FPS && !phone) {
     await measured("zoom", async () => {
       for (let i = 0; i < 80; i++) await j.input("wheel", x, y, i % 40 < 20 ? -54 : 54);
