@@ -61,8 +61,18 @@ export const centre = (element: string) => `(() => {
   return b.contains(document.elementFromPoint(x,y)) ? {x,y} : null;
 })()`;
 
-// Run in the browser. The driver moves the pointer before pressing, so record the actual
-// press in capture, after hover and before the game can close or redraw the card.
+type Witness = (event: PointerEvent) => void;
+
+/** Install in the test browser before a game can swallow an immediate second
+ * press in window capture. Record the actual target even for a blocked press. */
+export function watchPresses(): void {
+  const frame: Window & { journeyDown?: Witness | null } = window;
+  frame.journeyDown = null;
+  window.addEventListener("pointerdown", (e) => frame.journeyDown?.(e), true);
+}
+
+// The driver moves the pointer before pressing, so record the actual press
+// in capture, after hover and before the game can close or redraw the card.
 function arm(controls: string): void {
   const top: Window & { repeatPress?: () => { x: number; y: number; swap: string } | null } = window;
   const target = (el: Element | null) => {
@@ -77,34 +87,39 @@ function arm(controls: string): void {
   for (const doc of [document, document.querySelector<HTMLIFrameElement>("iframe.door-frame")?.contentDocument]) {
     const view = doc?.defaultView;
     if (!doc || !view) continue;
-    doc.addEventListener(
-      "pointerdown",
-      (e) => {
-        if (!e.isTrusted) return;
-        listen.abort();
-        const { clientX: x, clientY: y } = e;
-        const before = target(e.target instanceof view.Element ? e.target : null);
-        top.repeatPress = () => {
-          const hit = document.elementFromPoint(x, y);
-          const after = target(
-            hit instanceof HTMLIFrameElement ? (hit.contentDocument?.elementFromPoint(x, y) ?? null) : hit,
-          );
-          if (!after) return null;
-          // A rebuilt toggle must still act on the same thing on the same card.
-          if (
-            before &&
-            before.what === after.what &&
-            (before.b === after.b ||
-              (before.b.dataset.toggle && after.b.dataset.toggle) ||
-              (before.name === after.name && (before.name || before.what)))
-          )
-            return null;
-          const from = before?.name || before?.what || before?.b.tagName || "the view";
-          return { x, y, swap: `${from} → ${after.name || after.what || after.b.tagName}` };
-        };
-      },
-      { capture: true, signal: listen.signal },
-    );
+    const witness = (e: PointerEvent) => {
+      if (!e.isTrusted) return;
+      listen.abort();
+      const { clientX: x, clientY: y } = e;
+      const before = target(e.target instanceof view.Element ? e.target : null);
+      top.repeatPress = () => {
+        const hit = document.elementFromPoint(x, y);
+        const after = target(
+          hit instanceof HTMLIFrameElement ? (hit.contentDocument?.elementFromPoint(x, y) ?? null) : hit,
+        );
+        if (!after) return null;
+        // A rebuilt toggle must still act on the same thing on the same card.
+        if (
+          before &&
+          before.what === after.what &&
+          (before.b === after.b ||
+            (before.b.dataset.toggle && after.b.dataset.toggle) ||
+            (before.name === after.name && (before.name || before.what)))
+        )
+          return null;
+        const from = before?.name || before?.what || before?.b.tagName || "the view";
+        return { x, y, swap: `${from} → ${after.name || after.what || after.b.tagName}` };
+      };
+    };
+    const frame: Window & { journeyDown?: Witness | null } = view;
+    if (frame.journeyDown === undefined)
+      doc.addEventListener("pointerdown", witness, { capture: true, signal: listen.signal });
+    else {
+      frame.journeyDown = witness;
+      listen.signal.addEventListener("abort", () => {
+        frame.journeyDown = null;
+      });
+    }
   }
 }
 

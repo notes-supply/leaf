@@ -22,7 +22,7 @@ type Size = readonly [number, number, number];
 type Page = "factory" | "clock" | "shares" | "tour" | "works";
 interface Scene {
   readonly page: Page;
-  readonly piece?: "boiler" | "sorter" | "launchpad" | "leapfrog" | "crate" | "splitter";
+  readonly piece?: "boiler" | "sorter" | "launchpad" | "leapfrog" | "crate" | "splitter" | "mill";
   readonly stage?:
     | "first"
     | "bench"
@@ -263,6 +263,12 @@ const scenes: Record<string, Scene> = {
   },
   clock: machine("mill", true),
   mill: machine("mill", false),
+  "mill-tap": pieceScene("mill"),
+  "mill-aim": {
+    page: "tour",
+    open: () => openDepot() + 'works.pick("mill",0);',
+    visible: canvas,
+  },
   boiler: machine("boiler", false),
   workshop: machine("workshop", false),
   gatherer: machine("gatherer", false),
@@ -538,6 +544,7 @@ async function prepare(base: string, fixture: Scene["stage"] = "mid"): Promise<{
           name === "room" ||
           name === "sale-sign" ||
           name === "save-place" ||
+          name === "mill-aim" ||
           name === "land" ||
           name === "clearing" ||
           name === "next-study" ||
@@ -592,6 +599,7 @@ async function prepare(base: string, fixture: Scene["stage"] = "mid"): Promise<{
     F.stepTo(yard, 30);
   }
   if (scene?.piece === "splitter") must(yard, { do: "build", kind: "splitter", ...near(-3, 3), dir: 0 });
+  if (scene?.piece === "mill") must(yard, { do: "build", kind: "mill", ...near(-2, 1), dir: 0 });
   if (name === "crate") {
     // The closed feeder on the outer belt of the Arm crossing.
     must(yard, { do: "build", kind: "crate", ...near(-3, 4), dir: 3 });
@@ -941,12 +949,12 @@ function tryCoveredUndo(w: number, h: number): Step[] {
 function steps(view: Scene, at: number, focus = ""): Step[] {
   const fit = `(${textFit.toString()})(${name === "research-end" || name === "research-glass"},${linkFit.toString()})`;
   const measure =
-    name === "sale-sign"
+    name === "sale-sign" || name === "mill-tap"
       ? `(() => {
           const result = ${fit};
-          const {x,y} = window.boardTap;
+          const {x,y} = window.openingTap;
           if (document.elementFromPoint(x,y)?.closest(".k-info.pinned"))
-            result.findings["plot card covers the opening tap"] = 1;
+            result.findings["card covers the opening tap"] = 1;
           return result;
         })()`
       : name === "save-place"
@@ -981,6 +989,7 @@ function steps(view: Scene, at: number, focus = ""): Step[] {
     view === recipe ||
     name === "room" ||
     name === "sale-sign" ||
+    name === "mill-aim" ||
     name === "save-place" ||
     name === "land" ||
     name === "clearing" ||
@@ -995,6 +1004,7 @@ function steps(view: Scene, at: number, focus = ""): Step[] {
   return widths.flatMap(([w, h, r], i) => [
     (view === recipe ||
       name === "sale-sign" ||
+      name === "mill-aim" ||
       name === "save-place" ||
       name === "land" ||
       name === "clearing" ||
@@ -1030,9 +1040,15 @@ function steps(view: Scene, at: number, focus = ""): Step[] {
     ...(name === "land" ? landSteps() : []),
     ...(name === "sale-sign"
       ? [
-          ["tapAt", "(window.boardTap = window.board())"],
+          ["tapAt", "(window.openingTap = window.board())"],
           until(button("Buy for"), "No price on the tapped board"),
           ["wait", 300],
+        ]
+      : []),
+    ...(name === "mill-aim" && w < 660
+      ? [
+          ["tapAt", "(({x,y})=>works.page(x-2,y+1))(works.where('depot')[0])"],
+          until(button("Build"), "No Build button for the Mill"),
         ]
       : []),
     ...(name === "save-place"
@@ -1307,7 +1323,7 @@ function steps(view: Scene, at: number, focus = ""): Step[] {
       ? [
           [
             "tapAt",
-            `(() => {const {x,y}=works.where('${name === "pad-belt" ? "belt" : view.piece}')[0];return works.page(x,y)})()`,
+            `(() => {const {x,y}=works.where('${name === "pad-belt" ? "belt" : view.piece}')[0];return window.openingTap = works.page(x,y)})()`,
           ],
           until(button(view.piece === "sorter" ? "Rotate" : "Remove"), `${view.piece} card did not open`),
           ["hoverAt", "({x:1,y:1})"],
