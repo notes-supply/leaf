@@ -37,7 +37,7 @@ body:has(> #panel[data-panel="research"]:not([hidden])):has(> .k-info.pinned)::a
   flex: 1;
   min-width: 0;
   align-items: stretch;
-  grid-template-columns: calc(var(--u) * 76) calc(var(--u) * 92) minmax(0, 1fr) auto auto;
+  grid-template-columns: calc(var(--u) * 76) calc(var(--u) * 92) minmax(0, 1fr) auto auto auto;
   gap: var(--k-inline-gap);
 }
 .study-tools .k-select {
@@ -75,6 +75,9 @@ body:has(> #panel[data-panel="research"]:not([hidden])):has(> .k-info.pinned)::a
 .study-find::placeholder {
   color: var(--k-faint);
 }
+.study-find:not(:focus)::-webkit-search-cancel-button {
+  display: none;
+}
 .study-search .k-btn:disabled {
   display: none;
 }
@@ -98,7 +101,13 @@ body:has(> #panel[data-panel="research"]:not([hidden])):has(> .k-info.pinned)::a
 .study-leaf {
   flex: none;
 }
+.study-ribbon .study-scale {
+  flex: none;
+  min-height: calc(var(--u) * 22);
+}
 .study-line {
+  flex: 1;
+  justify-content: flex-end;
   min-height: calc(var(--u) * 22);
   white-space: nowrap;
 }
@@ -138,28 +147,45 @@ body:has(> #panel[data-panel="research"]:not([hidden])):has(> .k-info.pinned)::a
   display: grid;
   min-width: 0;
   min-height: 0;
-  grid-template-columns: minmax(0, 1fr) min(37%, calc(var(--u) * 202));
+  grid-template-columns: minmax(0, 1fr) min(33%, calc(var(--u) * 198));
   gap: var(--k-gutter);
 }
 .study-view {
-  display: flex;
+  display: grid;
   min-width: 0;
   min-height: 0;
+  grid-template-rows: calc(var(--u) * 22) minmax(0, 1fr);
   cursor: grab;
   background: var(--k-deep);
-  box-shadow: inset 0 0 0 var(--u) var(--k-ink);
   overscroll-behavior: contain;
   touch-action: none;
-  overflow-anchor: none;
+  user-select: none;
+}
+.study-view.vertical {
+  grid-template-rows: minmax(0, 1fr);
+  grid-template-columns: calc(var(--u) * 24) minmax(0, 1fr);
 }
 .study-view.dragging,
 .study-view.dragging * {
   cursor: grabbing;
 }
-.study-paper {
+.road-bands,
+.study-chart {
   position: relative;
-  flex: none;
-  margin: auto;
+  min-width: 0;
+  min-height: 0;
+  overflow: clip;
+}
+.study-chart {
+  contain: layout paint;
+}
+.study-paper {
+  position: absolute;
+  left: 0;
+  top: 0;
+  will-change: transform;
+  --step-width: calc(var(--u) * 112);
+  --step-height: calc(var(--u) * 58);
 }
 .study-paper svg {
   display: block;
@@ -167,20 +193,46 @@ body:has(> #panel[data-panel="research"]:not([hidden])):has(> .k-info.pinned)::a
   height: 100%;
   fill: none;
   stroke: var(--k-violet);
-  stroke-width: 1.5;
-  stroke-linejoin: miter;
   pointer-events: none;
+}
+.study-paper path {
+  stroke-width: var(--u);
+  vector-effect: non-scaling-stroke;
+}
+.study-paper.distant path {
+  stroke-width: calc(var(--u) / 2);
+}
+.study-paper path.distant {
+  stroke: none;
+}
+.study-paper path.closed {
+  stroke: var(--k-edge);
+  stroke-dasharray: 3 3;
 }
 .study-paper path.toward {
   stroke: var(--k-gold);
-  stroke-width: 2;
 }
 .study-paper path.next {
   stroke: var(--k-blue);
-  stroke-width: 2;
+}
+.study-step,
+.study-lock {
+  zoom: var(--density);
+}
+.study-lock {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: grid;
+  place-items: center;
+  width: calc(var(--u) * 22);
+  height: calc(var(--u) * 22);
+  background: var(--k-deep);
 }
 .study-step {
   position: absolute;
+  left: 0;
+  top: 0;
   display: grid;
   grid-template-columns: calc(var(--u) * 22) minmax(0, 1fr);
   grid-template-rows: 1fr auto;
@@ -241,6 +293,7 @@ body:has(> #panel[data-panel="research"]:not([hidden])):has(> .k-info.pinned)::a
 }
 .study-pic {
   display: grid;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
   place-items: center;
   min-height: 0;
   background: var(--k-deep);
@@ -248,13 +301,23 @@ body:has(> #panel[data-panel="research"]:not([hidden])):has(> .k-info.pinned)::a
 .study-name {
   align-self: center;
   min-width: 0;
-  overflow-wrap: anywhere;
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 3;
+  max-height: 3lh;
+  overflow-wrap: normal;
   overflow: hidden;
   text-wrap: balance;
   line-height: 1.1;
+}
+.picture-only .study-name {
+  visibility: hidden;
+}
+.named .picture-only .study-pic {
+  grid-column: 1 / -1;
+  grid-row: 1;
+  background: none;
+}
+.named .study-name {
+  grid-column: 2;
+  grid-row: 1;
 }
 /* The reading pane always gives the full name, including a long single word. */
 .study-detail .gh-what,
@@ -262,7 +325,22 @@ body:has(> #panel[data-panel="research"]:not([hidden])):has(> .k-info.pinned)::a
   min-width: 0;
   overflow-wrap: anywhere;
 }
-.study-paper.compact .study-step {
+.study-paper.compact {
+  --step-width: calc(var(--u) * 66);
+  --step-height: calc(var(--u) * 44);
+}
+.study-paper.compact.small {
+  --step-width: calc(var(--u) * 52);
+  --step-height: calc(var(--u) * 40);
+}
+.study-paper.compact.small .study-pic {
+  height: calc(var(--u) * 10);
+}
+.study-paper.distant {
+  --step-width: calc(var(--u) * 24);
+  --step-height: var(--step-width);
+}
+.study-paper:is(.compact, .distant) .study-step {
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -270,28 +348,87 @@ body:has(> #panel[data-panel="research"]:not([hidden])):has(> .k-info.pinned)::a
   text-align: center;
   padding: var(--k-label-gap);
   gap: var(--k-label-gap);
-  font: var(--f-small);
 }
-.compact .study-pic {
-  height: calc(var(--u) * 21);
+.study-paper:is(.compact, .distant) .study-pic {
   flex: none;
   background: none;
+  width: calc(var(--u) * 14);
+  height: calc(var(--u) * 14);
+}
+.study-paper.distant .study-pic {
+  width: calc(var(--u) * 18);
+  height: calc(var(--u) * 18);
+}
+.study-pic > * {
+  min-width: 0;
+  min-height: 0;
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
 }
 .compact .study-name {
-  max-width: 100%;
+  width: 100%;
   flex: none;
+  max-height: 2lh;
+}
+.study-paper.compact .picture-only .study-pic {
+  position: absolute;
+  width: calc(var(--u) * 21);
+  height: calc(var(--u) * 21);
 }
 .compact .study-status {
   position: absolute;
-  right: calc(-1 * var(--u));
-  top: calc(-1 * var(--u));
-  min-width: calc(var(--u) * 12);
-  min-height: calc(var(--u) * 12);
+  right: var(--u);
+  top: var(--u);
   justify-content: center;
-  background: var(--k-deep);
 }
-.compact .study-status span {
+.compact .study-status span,
+.distant .study-name,
+.distant .study-status {
   display: none;
+}
+.distant .study-step:is(.known, .ready, .current, .queued)::after {
+  content: "";
+  position: absolute;
+  right: 0;
+  top: 0;
+  width: calc(var(--u) * 4);
+  height: calc(var(--u) * 4);
+  background: var(--k-tier-2);
+}
+.distant .study-step.ready::after {
+  background: var(--k-leaf);
+}
+.distant .study-step:is(.current, .queued)::after {
+  background: var(--k-blue);
+}
+.tiny .study-step {
+  background: var(--k-violet);
+  box-shadow: none;
+  border: none;
+}
+.tiny .study-lock {
+  width: calc(var(--u) * 12);
+  height: calc(var(--u) * 12);
+}
+.study-paper.tiny .study-step::after,
+.tiny .study-pic {
+  display: none;
+}
+.tiny .study-step.known {
+  background: var(--k-tier-2);
+}
+.tiny .study-step.ready {
+  background: var(--k-leaf);
+}
+.tiny .study-step.along {
+  background: var(--k-gold);
+}
+.tiny .study-step:is(.current, .queued) {
+  background: var(--k-blue);
+}
+.tiny .study-step[aria-pressed="true"] {
+  background: var(--k-cream);
 }
 .study-detail.goal {
   display: flex;
@@ -321,7 +458,7 @@ body:has(> #panel[data-panel="research"]:not([hidden])):has(> .k-info.pinned)::a
 .study-reading > * {
   flex: none;
 }
-.study-page :is(.study-line-name, .study-name) {
+.study-page .study-line-name {
   text-decoration: underline dotted var(--k-violet);
   text-underline-offset: var(--u);
 }
@@ -363,7 +500,7 @@ body:has(> #panel[data-panel="research"]:not([hidden])):has(> .k-info.pinned)::a
     gap: var(--k-row-gap);
   }
   .study-tools {
-    grid-template-columns: 2.4fr 1fr auto auto;
+    grid-template-columns: calc(var(--u) * 65) minmax(0, 1fr) auto auto auto;
   }
   .study-tools .k-select-box:nth-child(2) {
     grid-column: 2 / -1;
@@ -377,7 +514,16 @@ body:has(> #panel[data-panel="research"]:not([hidden])):has(> .k-info.pinned)::a
     padding-left: var(--k-row-gap);
   }
   .study-line {
-    gap: var(--k-row-gap);
+    gap: var(--k-label-gap);
+  }
+  .study-line:has(.study-later) > .k-dim {
+    display: none;
+  }
+  .study-ribbon:has(.study-later) .study-leaf .k-thing-note {
+    max-width: calc(var(--u) * 22);
+    white-space: normal;
+    text-wrap: balance;
+    text-align: center;
   }
   .study-line .study-now,
   .study-line .study-later {
@@ -424,7 +570,7 @@ body:has(> #panel[data-panel="research"]:not([hidden])):has(> .k-info.pinned)::a
 }
 @media (max-height: 500px) {
   .study-tools {
-    grid-template-columns: calc(var(--u) * 55) calc(var(--u) * 72) minmax(0, 1fr) auto auto;
+    grid-template-columns: calc(var(--u) * 55) calc(var(--u) * 72) minmax(0, 1fr) auto auto auto;
   }
   .study-search {
     grid-column: auto;
@@ -438,325 +584,125 @@ body:has(> #panel[data-panel="research"]:not([hidden])):has(> .k-info.pinned)::a
   }
 }
 
-/* The whole road, as far as this yard has reached. The heading and the
-   graph share column widths, so a commission always leads into the next tier. */
-.study-work.overview {
-  grid-template-columns: minmax(0, 1fr);
-  grid-template-rows: minmax(0, 1fr) auto;
-  gap: var(--k-row-gap);
-}
-.study-road {
-  display: grid;
-  min-height: 0;
-  grid-template-rows: auto minmax(0, 1fr);
-  background: var(--k-deep);
-  overscroll-behavior: contain;
-}
-.road-bands,
-.road-tier,
-.road-number,
-.road-place,
-.road-reward {
-  display: flex;
-  align-items: center;
-  gap: var(--k-row-gap);
-}
-.road-bands {
-  align-items: stretch;
-  gap: 0;
-}
+/* The rail is part of the same surface. Its headings follow the actual
+   width of each tier and give way to the number when space is tight. */
 .road-tier {
-  container-type: inline-size;
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: flex;
+  width: 100%;
+  height: 100%;
+  align-items: center;
+  justify-content: center;
+  gap: var(--k-inline-gap);
+  container-type: size;
   box-sizing: border-box;
-  min-width: 0;
-  flex: none;
-  flex-direction: column;
-  position: relative;
-  padding: var(--k-inline-gap) var(--k-label-gap);
-  color: var(--k-dim);
-  font: var(--f-small);
-  background: var(--k-plum);
+  overflow: hidden;
   cursor: pointer;
   border: none;
-  box-shadow:
-    inset var(--u) 0 0 var(--k-deep),
-    inset 0 calc(-1 * var(--u)) var(--k-edge);
+  padding: 0;
+  font: var(--f-ui);
+  color: var(--k-dim);
+  background: var(--k-plum);
+  box-shadow: inset 0 0 0 var(--u) var(--k-deep);
+}
+.road-tier.here {
+  color: var(--k-gold-lt);
+}
+.road-tier:hover,
+.road-tier:focus-visible {
+  background: var(--k-mid);
 }
 .road-tier[aria-pressed="true"] {
   box-shadow: inset 0 0 0 var(--u) var(--k-brass);
   color: var(--k-gold-lt);
 }
-button.road-tier:hover,
-.road-step:hover {
-  background: var(--k-edge);
+.road-number {
+  display: flex;
+  gap: var(--k-label-gap);
+  align-items: center;
+  white-space: nowrap;
 }
-.road-tier.road-closed {
-  cursor: default;
-  color: var(--k-faint);
-  justify-content: center;
-  background: var(--k-deep);
-}
-.road-end {
-  position: absolute;
-  z-index: 2;
-  top: 50%;
-  transform: translate(-50%, -50%);
-  background: var(--k-deep);
-  padding: var(--k-label-gap);
-}
-.study-road path.road-further {
-  stroke: var(--k-edge);
-  stroke-dasharray: 4px 4px;
-}
-.road-place {
-  flex-direction: column;
-  text-wrap: balance;
-}
-.road-place > :first-child {
+.road-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
   text-decoration: underline dotted var(--k-violet);
   text-underline-offset: var(--u);
-}
-.road-number {
-  color: var(--k-cream);
   white-space: nowrap;
 }
-.road-number .k-i {
-  color: var(--k-leaf);
-}
-.here .road-number,
 .road-here,
-.here .road-number .k-i {
-  color: var(--k-gold-lt);
-}
 .road-count {
-  color: var(--k-dim);
   white-space: nowrap;
 }
-.road-tier:not(.here) .road-count {
-  margin-top: auto;
-}
-.road-graph {
-  min-width: 0;
-  min-height: 0;
-  position: relative;
-  container-type: size;
-}
-.road-band {
-  position: absolute;
-  height: 100%;
-  box-shadow: inset var(--u) 0 0 var(--k-plum);
-}
-.road-band:nth-child(odd) {
-  background: var(--k-plum);
-  opacity: 0.48;
-}
-.road-graph > svg {
-  position: absolute;
-  inset: 0;
-  z-index: 1;
-  width: 100%;
-  height: 100%;
-}
-.study-road svg {
-  pointer-events: none;
-}
-.study-road path {
-  vector-effect: non-scaling-stroke;
-  fill: none;
-  stroke: var(--k-violet);
-  stroke-width: var(--u);
-}
-.study-road .distant {
-  stroke: none;
-}
-.study-road path.toward {
-  stroke: var(--k-gold);
-}
-.study-road path.next {
-  stroke: var(--k-blue);
-}
-.road-step {
-  --diameter: min(calc(var(--u) * 22), var(--road-across), var(--road-down));
-  width: var(--diameter);
-  height: var(--diameter);
-  box-sizing: border-box;
-  position: absolute;
-  display: grid;
-  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
-  place-items: center;
-  overflow: hidden;
-  transform: translate(-50%, -50%);
-  z-index: 2;
-  cursor: pointer;
-  padding: 0;
-  border: var(--u) solid var(--k-violet);
-  background: var(--k-mid);
-  color: var(--k-cream);
-}
-.road-step > * {
-  max-width: calc(var(--diameter) - 2 * var(--u));
-  max-height: calc(var(--diameter) - 2 * var(--u));
-  min-width: 0;
-  min-height: 0;
-  object-fit: contain;
-}
-.road-step.known {
-  border-color: var(--k-tier-2);
-}
-.road-step.waiting {
-  border-color: var(--k-edge);
-  background: var(--k-plum);
-}
-.road-step.along {
-  border-color: var(--k-brass);
-}
-.road-step.current::before,
-.road-step.queued::before,
-.road-step.known::before {
-  content: "";
-  position: absolute;
-  top: calc(-1 * var(--u));
-  right: calc(-1 * var(--u));
-  width: calc(2 * var(--u));
-  height: calc(2 * var(--u));
-  background: var(--k-tier-2);
-}
-.road-step.current::before,
-.road-step.queued::before {
-  background: var(--k-blue);
-  box-shadow: 0 0 0 var(--u) var(--k-ink);
-}
-.road-step[aria-pressed="true"] {
-  box-shadow: 0 0 0 var(--u) var(--k-gold);
-  border-color: var(--k-gold);
-  background: var(--k-bark);
-}
-.overview .study-detail.goal {
-  flex-direction: row;
+.road-title {
+  display: flex;
   align-items: center;
-  min-height: calc(var(--u) * 23);
-  padding-inline: var(--k-row-gap);
-}
-.road-zoom {
-  margin-left: auto;
-  white-space: nowrap;
-}
-.road-reward {
-  margin-left: var(--k-gutter);
-}
-.study-road.folded {
-  display: block;
-}
-.folded .road-bands {
-  flex-direction: column;
-  height: 100%;
-}
-.folded .road-tier {
-  flex: 1 0 44px;
-  min-height: 44px;
-  flex-direction: row;
-  padding: 0 var(--k-inline-gap);
   gap: var(--k-inline-gap);
-  text-align: left;
-}
-.folded .road-place {
-  gap: 0;
-  align-items: start;
-  font: var(--f-ui);
-  line-height: 1;
-  flex: 1;
-}
-.folded .road-tier.here {
-  gap: var(--k-row-gap);
-}
-/* The name gets one line and the location gets its own. Let the little plan
-   give up space first, even with a two-digit tier number. */
-.folded .here .road-place {
-  min-width: max-content;
-  white-space: nowrap;
-}
-.folded .road-closed {
-  flex: 0 0 calc(var(--u) * 17);
-  min-height: calc(var(--u) * 17);
-  justify-content: start;
-  gap: var(--k-group-gap);
-  font: var(--f-ui);
-}
-.folded .road-number {
-  font: var(--f-ui);
-  min-width: calc(var(--u) * 23);
-}
-.folded .road-number .k-i {
-  position: relative;
-  z-index: 1;
-  background-color: var(--k-plum);
-}
-.folded .road-tier:not(:last-child)::after {
-  content: "";
-  position: absolute;
-  z-index: 1;
-  left: calc(var(--u) * 9);
-  top: calc(50% + 6 * var(--u));
-  height: calc(100% - 12 * var(--u));
-  width: var(--u);
-  background: var(--k-tier-2);
-}
-.folded .road-tier.here::after {
-  background: var(--k-edge);
-}
-.folded .road-number span,
-.road-bands:has(.road-tier:nth-child(11)) .road-number span {
-  display: none;
-}
-.folded .road-tier:not(.here) .road-count {
-  margin-top: 0;
-}
-.folded .road-tier > svg {
-  width: 24%;
+  max-width: 100%;
   min-width: 0;
-  height: 78%;
-  max-height: calc(var(--u) * 24);
 }
-.folded path {
-  stroke-width: 1;
-}
-.folded .road-dot {
-  stroke-linecap: square;
-  stroke-width: 3;
-  stroke: var(--k-dim);
-}
-.folded .road-dot.known {
-  stroke: var(--k-tier-2);
-}
-.folded .road-dot.along {
-  stroke: var(--k-brass);
-}
-.folded .road-dot[aria-pressed="true"] {
-  stroke: var(--k-gold);
-  stroke-width: 5;
-}
-@media (min-width: 1031px) and (max-width: 1799px) {
-  .road-place {
-    font: var(--f-ui);
-    line-height: 1;
+@container (width < 620px) {
+  .road-title {
+    font: var(--f-small);
+  }
+  .road-count {
+    display: none;
   }
 }
-@media (max-width: 1399px) {
+@container (width < 365px) {
+  .road-title {
+    flex-direction: column;
+    gap: 0;
+    line-height: 1.1;
+  }
+  .road-number .k-i,
+  .road-tier.here .road-name {
+    display: none;
+  }
+}
+@container (width < 145px) {
+  .road-name,
+  .road-here span {
+    display: none;
+  }
+}
+@container (width < 89px) {
   .road-number span {
     display: none;
   }
 }
-@container (max-width: 76px) {
-  .road-place {
-    font: var(--f-small);
-  }
-}
-@media (max-width: 1030px), (max-height: 500px) {
-  .road-reward,
-  .overview .study-detail .k-chip {
+@container (width < 54px) {
+  .road-here {
     display: none;
   }
-  .overview .study-detail > .k-thing {
+}
+@container (width < 35px) or (height < 12px) {
+  .road-title {
+    display: none;
+  }
+}
+.vertical .road-number span {
+  display: inline;
+}
+.vertical .road-here {
+  display: block;
+}
+@container (height <= 30px) {
+  .vertical .road-tier.here .road-title {
+    flex-direction: row;
+    gap: var(--k-label-gap);
+  }
+  .vertical .road-tier.here .road-number span {
+    display: none;
+  }
+}
+@container (height > 96px) and (width < 100px) {
+  .vertical .road-number {
+    flex-direction: column;
     font: var(--f-ui);
+  }
+  .vertical .road-number span {
+    font: var(--f-small);
   }
 }

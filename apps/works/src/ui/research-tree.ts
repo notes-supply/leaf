@@ -7,7 +7,7 @@ import type { Scope } from "@sequoia-leaf/kit/scope.ts";
 import { tip } from "@sequoia-leaf/kit/tip.ts";
 
 import { S } from "../state.ts";
-import { branches, roadTo } from "./branches.ts";
+import { roadTo } from "./branches.ts";
 import {
   goalPicture,
   goals,
@@ -23,12 +23,10 @@ import {
 } from "./goal.ts";
 import { inOrbit, projectLabel } from "./orbit.ts";
 import { button, iconButton } from "./parts.ts";
-import { machineRef, nodeRef, tierRef, unlockRef } from "./refs.ts";
+import { machineRef, tierRef } from "./refs.ts";
 import { listedGoal } from "./relations.ts";
-import { SMALL } from "./screens.ts";
 import { given, gives, lockOf, needsOf, researchOf, researchWorth } from "./standing.ts";
-import { seal, studyMap, titleOf } from "./study-map.ts";
-import { studyRoad } from "./study-road.ts";
+import { studyMap, titleOf } from "./study-map.ts";
 import { tracksPrint, tracksSection } from "./tracks.ts";
 
 interface Actions {
@@ -117,12 +115,19 @@ function detail(g: Goal, host: HTMLElement, actions: Actions): Listed[] {
   return [...cost, ...links];
 }
 
+const control = (name: string, text: string, run: () => void) => {
+  const b = button("wood sm study-scale", [text], run);
+  b.setAttribute("aria-label", name);
+  tip(b, name);
+  return b;
+};
+
 export function researchTree(body: HTMLElement, life: Scope, actions: Actions) {
   const level = picker("Research tier", "study-tier");
   const available = picker("Find research ready to study", "study-ready");
   const find = el("input", "study-find", {
     type: "search",
-    placeholder: "Study or unlock",
+    placeholder: "Search",
     "aria-label": "Find a study or unlock",
     autocomplete: "off",
   });
@@ -130,41 +135,26 @@ export function researchTree(body: HTMLElement, life: Scope, actions: Actions) {
   const next = iconButton("wood sm", icon("play"), "Next match", () => match(1));
   const book = el("div", "study-leaf");
   const queue = el("div", "study-line");
-  const view = el("div", "study-view k-scroll", { "aria-label": "Research tree", role: "region", tabindex: 0 });
+  const view = el("div", "study-view", { "aria-label": "Research tree", role: "region", tabindex: 0 });
   const side = el("div", "study-detail goal", { role: "region", "aria-label": "Selected study" });
-  const map = studyMap(view, life, (g) => select(g, false));
-  const across = el("div", "study-road k-scroll", { "aria-label": "All tiers", role: "region" });
-  const road = studyRoad(
-    across,
-    (g) => select(g, false),
-    (t) => {
-      const goal = preferred(t);
-      if (goal !== undefined) select(goal, false);
+  function home(): void {
+    const g = S.world.line[0] ?? preferred(tierOfYard());
+    if (g !== undefined) select(g, true);
+  }
+  const map = studyMap(view, life, {
+    choose: (g) => select(g, false),
+    preferred,
+    home,
+    fitted: (all) => {
+      level.value = all ? "all" : String(tier);
     },
-  );
-  const narrow = window.matchMedia(SMALL);
-  const folded = window.matchMedia("(max-width: 1030px), (max-height: 500px)");
-  let overview = false;
-  const centre = iconButton("wood sm", icon("home"), "Centre on selection", () => {
-    if (!overview) return map.centre();
-    const goal = S.world.line[0] ?? preferred(tierOfYard());
-    if (goal !== undefined) select(goal, true);
   });
-  tip(centre, () => (overview ? "Find my place" : "Centre on selection"));
+  const centre = iconButton("wood sm", icon("home"), "Find my place", home);
+  const smaller = control("Zoom out", "−", () => map.zoom(1 / 1.5));
+  const larger = control("Zoom in", "+", () => map.zoom(1.5));
+  const fit = control("Fit the whole tree", "Fit", map.fit);
+  tip(centre, "Find my place");
   tip(next, "Next match");
-  const scale = button("wood sm study-scale", ["−"], () => {
-    overview = !overview;
-    if (selected !== null) tier = tierOf(selected);
-    drawMap(true);
-  });
-  scale.dataset.toggle = "research-scale";
-  tip(scale, () => (overview ? "Zoom in" : "All tiers"));
-  life.on(narrow, "change", () => {
-    if (!row.hidden && !overview) drawMap(true);
-  });
-  life.on(folded, "change", () => {
-    if (!row.hidden && overview) drawMap(true);
-  });
   const tools = el(
     "div",
     "study-tools",
@@ -173,16 +163,18 @@ export function researchTree(body: HTMLElement, life: Scope, actions: Actions) {
     box(available),
     el("div", "study-search", {}, find, count, next),
     centre,
-    scale,
+    smaller,
+    larger,
   );
-  const row = el("div", "study-work", {}, view, across, side);
+  const row = el("div", "study-work", {}, view, side);
   const tracks = el("div", "study-tracks k-scroll");
   body.previousElementSibling?.querySelector(".study-switch")?.before(tools);
   life.hold(() => tools.remove());
-  body.replaceChildren(el("div", "study-ribbon", {}, book, queue), row, tracks);
+  body.replaceChildren(el("div", "study-ribbon", {}, book, queue, fit), row, tracks);
   let tier = tierOfYard();
   let selected: Goal | null = null;
   let all: Goal[] = [];
+  let findable: Goal[] = [];
   let live: Listed[] = [];
   let pace: HTMLElement | null = null;
   let fill: HTMLElement | null = null;
@@ -201,32 +193,17 @@ export function researchTree(body: HTMLElement, life: Scope, actions: Actions) {
   }
 
   function progress(t: number): void {
-    const here = all.filter((g) => tierOf(g) === t);
+    const studies = all.filter((g) => tierOf(g) === t);
+    const here = studies.length ? studies : findable.filter((g) => tierOf(g) === t);
     const known = here.filter((g) => S.world.open.done[g] === 1).length;
-    book.replaceChildren(thing(tierRef(t), { note: here.length ? `${known} / ${here.length} known` : `Tier ${t}` }));
+    book.replaceChildren(thing(tierRef(t), { note: `${known} / ${here.length} ${studies.length ? "known" : "done"}` }));
   }
 
   function select(g: Goal, move: boolean): void {
     selected = g;
-    if (overview) {
-      tier = tierOf(g);
-      progress(tier);
-      road.select(g);
-      const { mark, status } = seal(g);
-      const [first, more] = gives(g);
-      const reward = first && !more ? thing(unlockRef(first), { name: first.name }) : null;
-      side.dataset.research = GOALS[g]?.id ?? "";
-      side.replaceChildren(
-        thing(nodeRef(g)),
-        el("span", "k-chip", {}, mark, status),
-        ...(reward ? [el("div", "road-reward", {}, el("span", "k-s k-dim", { text: "Unlocks" }), reward)] : []),
-        el("span", "road-zoom k-s k-dim", { text: "+ to zoom in" }),
-      );
-      if (move) across.querySelector(".road-tier[aria-pressed=true]")?.scrollIntoView({ block: "nearest" });
-      live = [];
-      pace = null;
-      return;
-    }
+    tier = tierOf(g);
+    level.value = String(tier);
+    progress(tier);
     map.select(g, move);
     live = detail(g, side, actions);
     pace = side.querySelector(".study-pace");
@@ -235,42 +212,24 @@ export function researchTree(body: HTMLElement, life: Scope, actions: Actions) {
 
   function drawMap(move: boolean): void {
     book.hidden = false;
-    centre.disabled = scale.disabled = false;
-    level.value = overview ? "all" : String(tier);
+    centre.disabled = smaller.disabled = larger.disabled = fit.disabled = false;
     tracks.hidden = true;
     row.hidden = false;
-    row.classList.toggle("overview", overview);
-    view.hidden = overview;
-    across.hidden = !overview;
-    scale.textContent = overview ? "+" : "−";
-    scale.setAttribute("aria-label", overview ? "Zoom in" : "Zoom out");
-    centre.setAttribute("aria-label", overview ? "Find my place" : "Centre on selection");
-    if (overview) {
-      road.draw(roadTo(tierOfYard(), all), folded.matches);
-      selected ??= preferred(tier) ?? null;
-    } else {
-      const tree = branches(tier, all);
-      if (selected === null || !tree.some((b) => b.goal === selected)) selected = preferred(tier) ?? null;
-      progress(tier);
-      map.draw(tree, narrow.matches, tier);
-    }
+    const stages = roadTo(tierOfYard(), all);
+    findable = stages.flatMap((stage) => stage.steps.map((step) => step.goal));
+    if (selected === null || !findable.includes(selected)) selected = preferred(tier) ?? null;
+    map.draw(stages);
     if (selected !== null) select(selected, move);
   }
 
   /** A direct entry from another card, the queue, a name or an unlock. */
   function show(g: Goal | undefined, from?: DOMRect): void {
     // A card can open the book at its current study too.
-    if (g === undefined) {
-      if (from) map.leaveClear(from);
-      return;
+    if (g !== undefined) {
+      if (!findable.includes(g)) return;
+      if (row.hidden) drawMap(false);
+      select(g, true);
     }
-    if (!all.includes(g)) return;
-    if (from) overview = false;
-    if ((!overview && tier !== tierOf(g)) || row.hidden || (from && view.hidden)) {
-      selected = g;
-      tier = tierOf(g);
-      drawMap(true);
-    } else select(g, true);
     if (from) map.leaveClear(from);
   }
 
@@ -278,12 +237,15 @@ export function researchTree(body: HTMLElement, life: Scope, actions: Actions) {
     const query = find.value.trim().toLowerCase();
     if (delta === 0) {
       matches = query
-        ? all.filter((g) => [titleOf(g), ...gives(g).map((u) => u.name)].some((s) => s.toLowerCase().includes(query)))
+        ? findable.filter((g) =>
+            [titleOf(g), ...gives(g).map((u) => u.name)].some((s) => s.toLowerCase().includes(query)),
+          )
         : [];
       at = 0;
     } else if (matches.length) at = (at + delta + matches.length) % matches.length;
     next.disabled = matches.length < 2;
-    count.textContent = !query ? "" : matches.length ? `${at + 1} / ${matches.length}` : "No match";
+    count.textContent =
+      !query || matches.length === 1 ? "" : matches.length ? `${at + 1} / ${matches.length}` : "No match";
     const g = matches[at];
     if (g !== undefined) show(g);
   }
@@ -305,19 +267,18 @@ export function researchTree(body: HTMLElement, life: Scope, actions: Actions) {
     if (level.value === "tracks") {
       row.hidden = true;
       book.hidden = true;
-      centre.disabled = scale.disabled = true;
+      centre.disabled = smaller.disabled = larger.disabled = fit.disabled = true;
       tracks.hidden = false;
       tracks.replaceChildren(...tracksSection(tracksPrint()));
       live = [];
       pace = null;
       return;
     }
-    overview = level.value === "all";
-    if (!overview) {
-      tier = Number(level.value);
-      selected = null;
-    }
-    drawMap(true);
+    const choice = level.value;
+    if (row.hidden) drawMap(false);
+    if (choice === "all") return map.fit();
+    const g = preferred(Number(choice));
+    if (g !== undefined) select(g, true);
   });
 
   function lineUp(): void {
@@ -369,7 +330,7 @@ export function researchTree(body: HTMLElement, life: Scope, actions: Actions) {
       return `${w.open.tier}|${w.open.gates?.size ?? 0}|${w.done.length}|${w.hand}|${w.line.join(",")}|${row.hidden ? JSON.stringify(tracksPrint()) : ""}`;
     },
     () => {
-      const first = all.length === 0;
+      const first = findable.length === 0;
       all = researchOf();
       const tiers = Array.from({ length: tierOfYard() + 1 }, (_, t) => t);
       const choices = all

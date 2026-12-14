@@ -1,22 +1,38 @@
 /** Runs in the photographed page, after its fonts are ready. Keep the report
  * structural. Never put words from the page into a picture log. */
 export function textFit(research: boolean) {
-  const cards =
-    ".k-card, .k-info, .k-panel, .k-paper, .k-say, .c-dock, .here-card, .goal, .study-step, .road-tier, .study-ribbon, .study-tools";
+  const surfaces = ".k-info, .k-panel, .k-paper, .k-say, .c-dock, .here-card, .k-plaque, .k-tip, [role=dialog]";
+  const cards = surfaces + ", .k-card, .goal, .study-step, .road-tier, .study-ribbon, .study-tools";
   const findings = new Map<string, number>();
   const steps = new Set<string>();
   const details = new Set<string>();
   const range = document.createRange();
   const tolerance = 0.5 / devicePixelRatio;
   let lines = 0;
-  type Piece = { left: number; top: number; right: number; bottom: number; field: string; mark: boolean };
+  type Piece = {
+    left: number;
+    top: number;
+    right: number;
+    bottom: number;
+    field: string;
+    mark: boolean;
+    owner: Element;
+  };
   const note = (what: string, by: number) => {
     if (by > tolerance) findings.set(what, Math.max(Math.ceil(by * 10) / 10, findings.get(what) ?? 0));
   };
   function check(root: Element) {
+    for (const name of root.querySelectorAll<HTMLElement>(".study-chart .study-name")) {
+      if (getComputedStyle(name).visibility !== "visible") continue;
+      const id = name.closest<HTMLElement>("[data-step]")?.dataset.step;
+      note(
+        "partial study name " + id,
+        Math.max(name.scrollWidth - name.clientWidth, name.scrollHeight - name.clientHeight),
+      );
+    }
     // Separate scroll surfaces. Check all their contents, even a card or
     // branch a long way beyond the viewport, in its own coordinate space.
-    const surfaces = new Map<Element, Piece[]>();
+    const seen = new Map<Element, Piece[]>();
     const put = (el: Element, rect: DOMRect, mark: boolean) => {
       if (!rect.width || !rect.height) return;
       const card = el.closest<HTMLElement>(cards);
@@ -39,6 +55,7 @@ export function textFit(research: boolean) {
         bottom: rect.bottom - leading,
         field,
         mark,
+        owner: el,
       };
       let surface: Element = card;
       for (let a: Element | null = el; a; a = a.parentElement) {
@@ -51,7 +68,14 @@ export function textFit(research: boolean) {
           p.bottom = Math.min(p.bottom, bounds.bottom);
           if (p.right <= p.left || p.bottom <= p.top) return;
         }
-        if (/auto|scroll/.test(style.overflow)) {
+        // The middle of a hover card is cropped until pinned. Both there
+        // and in a scrolling reading pane the words must still fit across.
+        if (a.matches(".k-info-mid, .study-reading")) {
+          note(field + " outside reading width", Math.max(bounds.left - p.left, p.right - bounds.right));
+          surface = a;
+          break;
+        }
+        if (a.matches(".study-chart,.road-bands") || /auto|scroll/.test(style.overflow)) {
           surface = a;
           break;
         }
@@ -67,20 +91,20 @@ export function textFit(research: boolean) {
             break;
           }
         }
-        if (a.matches(".k-info, .k-panel, .k-paper, .k-say, .c-dock, .here-card")) {
+        if (a.matches(surfaces)) {
           surface = a;
           break;
         }
       }
-      const others = surfaces.get(surface) ?? [];
+      const others = seen.get(surface) ?? [];
       for (const q of others) {
-        if (mark && q.mark) continue;
+        if (mark && (q.mark || el.contains(q.owner))) continue;
         const across = Math.min(p.right, q.right) - Math.max(p.left, q.left);
         if (across > tolerance)
           note(field + " overlaps " + q.field, Math.min(across, Math.min(p.bottom, q.bottom) - Math.max(p.top, q.top)));
       }
       others.push(p);
-      surfaces.set(surface, others);
+      seen.set(surface, others);
       if (!mark) lines++;
     };
     const walk = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
@@ -90,9 +114,23 @@ export function textFit(research: boolean) {
       if (!el || !value.trim() || el.closest("script, style, option, [hidden]")) continue;
       range.setStart(text, value.length - value.trimStart().length);
       range.setEnd(text, value.trimEnd().length);
-      for (const r of range.getClientRects()) put(el, r, false);
+      // Chromium returns both the original and the shortened end of a
+      // clamped line. It's one run at exactly the same origin. Two different
+      // text nodes at that origin must still fail.
+      const runs = [...range.getClientRects()];
+      for (const [i, r] of runs.entries()) {
+        if (
+          i > 0 &&
+          runs.slice(0, i).some((other) => other.left === r.left && other.top === r.top && other.width >= r.width) &&
+          Number(getComputedStyle(el).webkitLineClamp) > 0
+        )
+          continue;
+        put(el, r, false);
+      }
     }
-    for (const mark of root.querySelectorAll(".study-status > .k-i, .study-pic > *, .study-dot"))
+    // A neighbouring button can hide a line even when the button itself
+    // has no words. Its own caption belongs inside it.
+    for (const mark of root.querySelectorAll("button, input, select, .study-status > .k-i, .study-pic > *, .study-dot"))
       put(mark, mark.getBoundingClientRect(), true);
   }
   check(document.body);
@@ -120,6 +158,22 @@ export function textFit(research: boolean) {
         if (detail?.dataset.research !== id) throw new Error("Study did not open: " + id);
         details.add(id);
         check(detail);
+      }
+      // The continuous tree lays out every reached tier together. Check the
+      // shrinking and growing labels all the way from Fit to reading size.
+      // Older revisions draw only one tier, so keep visiting those in turn.
+      const sheet = view.querySelector(".study-paper");
+      const closer = document.querySelector<HTMLButtonElement>('.study-scale[aria-label="Zoom in"]');
+      if (sheet && closer && view.querySelector(".study-chart")) {
+        change("all");
+        for (let i = 0; i < 16; i++) {
+          check(view);
+          const before = sheet.getBoundingClientRect().width;
+          closer.click();
+          if (sheet.getBoundingClientRect().width === before) break;
+        }
+        if (!sheet.classList.contains("named")) throw new Error("Could not zoom in to read the tree");
+        break;
       }
     }
     change(start);

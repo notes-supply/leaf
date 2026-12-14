@@ -40,7 +40,7 @@ export const study: KindPage = {
           sfx.clack();
         },
       },
-      ...(p.research ? [{ label: "Research", on: () => hands.panel("research") }] : []),
+      ...(p.research ? [{ label: "Research", on: (b: HTMLElement) => hands.panel("research", undefined, b) }] : []),
     ],
   },
 };

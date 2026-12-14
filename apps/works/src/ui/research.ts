@@ -378,6 +378,8 @@ export function researchScreen(body: HTMLElement, life: Scope): () => void {
   }
   switchTo(true);
   researchHooks.show = (g, from) => {
+    // Measure the place the card occupied with the book at rest.
+    if (from) body.parentElement?.classList.remove("slide");
     if (!map) switchTo(true);
     map?.show(g, from);
   };

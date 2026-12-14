@@ -21,7 +21,7 @@ export async function townUrl(url: string): Promise<string> {
 
 export type Input =
   | ["tap", number, number, number?]
-  | ["glide", number, number, number, number]
+  | ["glide" | "pinch", number, number, number, number]
   | ["move" | "down" | "up" | "size" | "phone", number, number]
   | ["hoverAt" | "key" | "keyDown" | "keyUp" | "shot", string]
   | ["wheel", number, number, number];
