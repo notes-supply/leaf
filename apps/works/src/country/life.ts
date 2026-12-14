@@ -45,7 +45,7 @@ const SMOKE = "#9a82a8";
 type Role =
   | { readonly is: "walk"; readonly stops: readonly Spot[] }
   | { readonly is: "group"; readonly group: number; readonly at: number; readonly of: number }
-  | { readonly is: "sit"; readonly seat: Seat };
+  | { readonly is: "sit"; readonly seat: Seat; readonly stop: Spot | undefined };
 /** A town's townsfolk: its square's seats and open places, what hides them, and each one's part, in the order they come out. */
 interface Folk {
   readonly town: Town;
@@ -98,22 +98,38 @@ export function folkOf(world: World): readonly Folk[] {
     const lines = ways.filter((p) => near(town, p.x, p.y, 48));
     const offWay = (p: Spot): boolean => lines.every((q) => Math.hypot(p.x - q.x, p.y - q.y) > OFF_WAY);
     const open = (sq?.open ?? []).filter(offWay);
-    const all = [...stands.filter((s) => s.kind !== "bench" && s.kind !== "crates").map(before), ...open].filter(
-      offWay,
-    );
+    // Each sitter visits a stall of their own, clear of the groups and other
+    // walkers' stops. In a tight square a sitter without a stall stays put.
+    const hidden = hidesFolk(stands);
+    const seats = sq?.seats ?? [];
+    const doors = stands
+      .filter((s) => s.kind !== "bench" && s.kind !== "crates")
+      .map((s) => ({ kind: s.kind, p: before(s) }))
+      .filter(({ p }) => offWay(p) && !hidden(p));
+    const free = doors
+      .filter(({ kind, p }) => kind === "stall" && open.every((q) => Math.hypot(p.x - q.x, p.y - q.y) > 1.3))
+      .map(({ p }) => p);
+    const visits: Spot[] = [];
+    for (const seat of seats) {
+      const away = (p: Spot) => Math.hypot(p.x - seat.x, p.y - seat.y);
+      const nearest = free.filter((p) => !visits.includes(p)).toSorted((a, b) => away(a) - away(b))[0];
+      if (!nearest) break;
+      visits.push(nearest);
+    }
+    const all = [...doors.map(({ p }) => p).filter((p) => !visits.includes(p)), ...open];
     const houses = world.stands.filter((s) => near(town, s.x, s.y, 40) && s.kind === "house");
     const distance = (s: Stand) =>
       Math.hypot(s.x - town.square.x - town.square.w / 2, s.y - town.square.y - town.square.h / 2);
     houses.sort((a, b) => distance(a) - distance(b));
-    const seats = sq?.seats ?? [];
     const most = MOST[town.kind] ?? MOST_ELSE;
     // In the order they come out: two walk, two stand in a group, one sits, and again; groups of three, or two.
     let grouped = 0;
     const roles = Array.from({ length: most }, (_, k): Role => {
       const part = k % 5;
       // One resting place each. Anyone without one joins the walkers.
-      const seat = seats[Math.floor(k / 5)];
-      if (part === 4 && seat) return { is: "sit", seat };
+      const index = Math.floor(k / 5);
+      const seat = seats[index];
+      if (part === 4 && seat) return { is: "sit", seat, stop: visits[index] };
       if (part === 2 || part === 3) {
         const n = grouped++;
         return { is: "group", group: Math.floor(n / 3), at: n % 3, of: 3 };
@@ -140,7 +156,7 @@ export function folkOf(world: World): readonly Folk[] {
       boxes: boxesAt(town),
       stalls: stands.filter((s) => s.kind === "stall"),
       houses,
-      hidden: hidesFolk(stands),
+      hidden,
       open,
       spots,
       roles,
@@ -187,10 +203,8 @@ export function folkAt(f: Folk, k: number, t: number): Now | null {
   if (role.is === "sit") {
     // A short stroll across the square, then back to the same seat for a nap.
     const u = t + hash(f.town.id, k, 6) * LEG.sit;
-    const leg = Math.floor(u / LEG.sit);
-    const into = u - leg * LEG.sit;
-    const stop = f.open[Math.floor(hash(id, leg, 7) * f.open.length)];
-    const { seat } = role;
+    const into = u % LEG.sit;
+    const { seat, stop } = role;
     if (!stop) return goes(seat, seat, 0, 0, seat);
     const walk = walkFor(seat, stop, LEG.walk);
     if (into < LEG.walk) return goes(seat, stop, into, walk);
@@ -359,9 +373,12 @@ export function townLife(
       // The first mark lights the stalls. Some gnomes take a lantern with them and
       // put it down by their boots when they sit.
       if (post && post.marks >= FESTIVAL[0].at && f.roles[k]?.is === "sit") {
-        const lamp = postArt().lamp;
-        const lx = x + (at.left ? -7 : 7);
-        const ly = y + (at.sat ? 3 : at.step === 1 ? 0 : -1);
+        const art = postArt();
+        const lamp = at.sat ? art.lamp : art.carried;
+        // The arm leans a pixel over each boot with the two walking frames.
+        const lean = at.step === null ? 0 : at.step === 0 ? -1 : 1;
+        const lx = x + (at.left ? -1 : 1) * (at.sat ? 7 : 6) + lean;
+        const ly = y + (at.sat ? 3 : at.step === 1 ? 1 : 0);
         put(lamp, lx - Math.floor(lamp.width / 2), ly - lamp.height, p.y);
         light(lx, ly - lamp.height / 2, 31, 0.94);
       }

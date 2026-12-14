@@ -88,6 +88,7 @@ function makePostArt() {
     lanterns: garland(true),
     flags: garland(false),
     lamp: outlined(c, INK),
+    carried: c,
   };
 }
 const kept: { art?: ReturnType<typeof makePostArt> } = {};
