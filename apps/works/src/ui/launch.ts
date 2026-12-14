@@ -6,6 +6,7 @@
  * the last minute). A card draws from this alone.
  */
 import {
+  item,
   kind,
   LAUNCH_KINDS,
   padAt,
@@ -30,6 +31,7 @@ export interface LaunchPrint {
   readonly rockets: readonly Rocket[];
   /** The rockets the yard has ever launched (`Yard.launches`, of the kind every rocket but the test rocket counts as). */
   readonly launched: number;
+  readonly tests: number;
   /** Whether the yard keeps a log of its launches yet ("A log of every launch", tier 10), which spends them on endless research. */
   readonly logged: boolean;
 }
@@ -45,6 +47,7 @@ export function launchPrint(y: Yard, i: number): LaunchPrint | null {
     counted: pad ? padCounted(y, i) : null,
     rockets: pad ? padRockets(y.open) : [],
     launched: y.launches.ever[LAUNCH_KINDS.indexOf("any")] ?? 0,
+    tests: y.depot[item("testrocket")] ?? 0,
     logged: y.open.tracks,
   };
 }

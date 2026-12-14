@@ -170,6 +170,7 @@ const scenes: Record<string, Scene> = {
   gatherer: machine("gatherer", false),
   coal: pieceScene("boiler"),
   pad: pieceScene("launchpad"),
+  "test-flights": pieceScene("launchpad"),
   "pad-belt": pieceScene("launchpad"),
   sorter: pieceScene("sorter"),
   "outpost-tier": {
@@ -380,6 +381,7 @@ async function prepare(base: string, fixture: Scene["stage"] = "mid"): Promise<{
     must(yard, { do: "build", kind: "launchpad", ...near(-4, -4), dir: 0 });
     must(yard, { do: "build", kind: "belt", ...near(-1, -4), dir: 2 });
     yard.item[tileNear(-1, -4)] = F.item("fuel");
+    if (name === "test-flights") yard.depot[F.item("testrocket")] = 10;
     F.stepTo(yard, 30);
   }
   if (name === "coal") {
@@ -675,6 +677,12 @@ function steps(view: Scene, at: number, focus = ""): Step[] {
           until(button(view.piece === "sorter" ? "Rotate" : "Remove"), `${view.piece} card did not open`),
           ["hoverAt", "({x:1,y:1})"],
           ["wait", 450],
+        ]
+      : []),
+    ...(name === "test-flights" && w < 660
+      ? [
+          ["eval", '(document.querySelector(".k-info.pinned .k-info-stats").scrollIntoView({block:"center"}),true)'],
+          ["wait", 300],
         ]
       : []),
     ...(name === "pad" && w < 660

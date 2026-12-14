@@ -132,6 +132,7 @@ test("a standing pad's card shows each part filling, its charged cells by bars, 
   expect([litAt(y, c), litAt(y, pad)]).toEqual([true, true]);
   fill(y, pad, HULL, 60);
   fill(y, pad, FUEL, 200);
+  y.depot[item("testrocket")] = 10;
   await opened(y, 1_000);
   // A line brings it a cell a second: the charger charges them all.
   for (let s = 1; s <= 70; s++) {
@@ -154,24 +155,27 @@ test("a standing pad's card shows each part filling, its charged cells by bars, 
   const said = (launchpad.standing?.blocks?.(print) ?? []).map((b) => b.body);
   const counted = print.launch?.counted;
   expect([said.length, counted?.seconds, (counted?.came ?? 0) > 40 && (counted?.came ?? 0) <= 70]).toEqual([
-    3,
+    4,
     60,
     true,
   ]);
   expect(said[0]).toMatch(/^Every charged cell loses a bar in \d+ seconds?\.$/);
-  // What a launch is for, as a label and a value each: none yet, and the log in tier 10 they count toward.
+  // The ten tests reached the depot but none count towards a full launch.
   const stats = (launch: typeof print.launch) => launchpad.standing?.stats?.({ ...print, launch }) ?? [];
   expect(stats(print.launch)).toEqual([
-    { label: "Launched", value: "0" },
-    { label: "Counts toward", value: "A log of every launch" },
+    { label: "Test flights", value: "10" },
+    { label: "Full launches", value: "0" },
   ]);
-  // Once the yard keeps its log, the second goes.
+  // A full launch counts towards the log even after switching back to tests.
   const launch = print.launch;
   if (!launch) throw new Error("no launch print");
-  expect(stats({ ...launch, launched: 1, logged: true })).toEqual([{ label: "Launched", value: "1" }]);
+  expect(stats({ ...launch, launched: 1, logged: true })).toEqual([
+    { label: "Test flights", value: "10" },
+    { label: "Full launches", value: "1" },
+  ]);
   // It has not launched since the yard was opened: the most is counted from then.
-  expect(said[1]).toBe(`The most it has held since you opened the yard: ${counted?.most}.`);
-  expect(said[2]).toBe(
+  expect(said[2]).toBe(`The most it has held since you opened the yard: ${counted?.most}.`);
+  expect(said[3]).toBe(
     `In the last minute, ${counted?.came} charged cells came in. To hold 100 at once, it needs about 37 /min.`,
   );
   // It never held 100 at once from one charger at grade I: its picture shows its rocket whole and its pips part lit.

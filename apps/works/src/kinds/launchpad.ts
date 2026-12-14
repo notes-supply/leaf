@@ -109,7 +109,8 @@ const LOG = GOALS[goal("launchlog")]?.title ?? "";
 function launches(p: StandingPrint): Stat[] {
   const l = p.launch;
   if (!l?.pad) return [];
-  const counted: Stat[] = [{ label: "Launched", value: whole(l.launched) }];
+  const counted: Stat[] = [{ label: "Full launches", value: whole(l.launched) }];
+  if (l.pad.rocket.id === "test") return [{ label: "Test flights", value: whole(l.tests) }, ...counted];
   return l.logged ? counted : [...counted, { label: "Counts toward", value: LOG }];
 }
 
@@ -122,6 +123,8 @@ function said(p: StandingPrint): Block[] {
   const pad = l?.pad;
   if (!l || !pad) return [];
   const blocks: Block[] = [{ body: `Every charged cell loses a bar in ${secondsTo(l.toBeat)}.` }];
+  if (pad.rocket.id === "test")
+    blocks.push({ body: "Test flights repeat while supplies last. Switch to Rocket for a full launch." });
   const c = l.counted;
   if (c && pad.ready) {
     const flat = c.stood && c.most < pad.rocket.cells ? " Cells go flat as fast as they come." : "";
