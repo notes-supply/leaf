@@ -64,6 +64,8 @@ export interface Action {
   readonly off?: boolean;
   /** Keep its space without accepting a press or opening a reason. */
   readonly disabled?: boolean;
+  /** Inputs for this action that must stay with its button when the rest of the card scrolls. */
+  readonly controls?: Node;
   readonly after?: Node | null;
   readonly hint?: string;
   readonly about?: string;
@@ -653,7 +655,10 @@ function partOf(part: Exclude<Part, "head">, d: Description, f: Face, h: Hands):
         "k-info-part k-info-acts",
         {},
         ...(d.setting ? settingOf(d.setting, f.card, h) : []),
-        ...(d.actions ?? []).map((a) => actionOf(a, f.card, h)),
+        ...(d.actions ?? []).flatMap((a) => {
+          const button = actionOf(a, f.card, h);
+          return a.controls ? [a.controls, button] : [button];
+        }),
       );
   }
 }

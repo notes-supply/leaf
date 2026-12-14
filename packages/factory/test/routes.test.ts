@@ -341,6 +341,55 @@ describe("a route", () => {
     expect(F.cartRefusal(y, name, 1e9)).toBe("A route of 160 tiles has at most 6 carts: one more would wait in line");
   });
 
+  it("buys a whole order from the outpost in one debit, at the sum of the individual prices", () => {
+    const { y } = player();
+    const r = route(y);
+    y.till = F.MILLI * 30 + 1;
+    const price = 2_000 + 2_100 + 2_210 + 2_320;
+    expect(F.cartTotal(r, 4)).toBe(price);
+    const command = F.readCommand(
+      F.writeCommand({ do: "cart", route: r.id, count: 4, price, site: SITE, tick: y.tick }),
+    );
+    if (!command) throw new Error("No cart order");
+    const bought = F.play(y, command, price - 30);
+    if ("refused" in bought) throw new Error(bought.why);
+    expect(bought.coins?.map((c) => c.amount)).toEqual([30, -price]);
+    expect([y.till, r.carts, F.cartEvery(r.length, r.carts)]).toEqual([1, 6, 5]);
+    const after = F.encode(y);
+    expect(F.play(y, command)).toHaveProperty("refused");
+    expect(F.encode(y)).toBe(after);
+  });
+
+  it("never buys part of a cart order or pays in the till for a refused order", () => {
+    const { y } = player();
+    const r = route(y);
+    y.till = 10 * F.MILLI;
+    const buy = { do: "cart", route: r.id, count: 3, price: 6_310, tick: y.tick } as const;
+    const before = F.encode(y);
+    expect(F.play(y, buy, buy.price - 11)).toHaveProperty("refused");
+    expect(F.play(y, { ...buy, price: 2_000 })).toHaveProperty("refused");
+    expect(F.play(y, { ...buy, count: 5 })).toHaveProperty("refused");
+    expect(F.encode(y)).toBe(before);
+    // A cart bought since the quote leaves room for three, but at a different price.
+    expect(F.buyCart(y, r.id, 2_000, 2_000).ok).toBe(true);
+    const changed = F.encode(y);
+    expect(F.play(y, buy)).toHaveProperty("refused");
+    expect(F.encode(y)).toBe(changed);
+  });
+
+  it("prices a full long route one cart at a time and rejects invalid quantities on the wire", () => {
+    const { y } = player(8_000);
+    const r = route(y);
+    const count = F.CARTS_MOST - r.carts;
+    const price = Array.from({ length: count }, (_, n) => F.cartPrice(r.carts + n) ?? 0).reduce((a, b) => a + b, 0);
+    expect(F.cartTotal(r, count)).toBe(price);
+    expect(F.cartTotal(r, count + 1)).toBeNull();
+    for (const bad of [0, -1, 1.5, F.CARTS_MOST + 1, "2", null])
+      expect(F.readCommand({ do: "cart", route: r.id, count: bad, price, tick: y.tick })).toBeNull();
+    expect(F.buyCart(y, r.id, price, price, count).ok).toBe(true);
+    expect(r.carts).toBe(F.CARTS_MOST);
+  });
+
   it("buys a cart only at the price the player was shown: one that has moved since is refused, saying what it is now", () => {
     const { y } = player();
     const till = y.till;

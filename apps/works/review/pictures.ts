@@ -23,7 +23,7 @@ type Page = "factory" | "clock" | "shares" | "tour" | "works";
 interface Scene {
   readonly page: Page;
   readonly lesson?: { readonly dx: number; readonly dy: number; readonly good?: F.Item; readonly step?: boolean };
-  readonly piece?: "boiler" | "sorter" | "launchpad" | "leapfrog" | "crate" | "splitter" | "mill";
+  readonly piece?: "boiler" | "sorter" | "launchpad" | "leapfrog" | "crate" | "splitter" | "mill" | "loading";
   readonly stage?:
     | "first"
     | "bench"
@@ -300,6 +300,7 @@ const scenes: Record<string, Scene> = {
   "pad-belt": pieceScene("launchpad"),
   sorter: pieceScene("sorter"),
   "splitter-dock": pieceScene("splitter"),
+  carts: { ...pieceScene("loading"), stage: "orders" },
   crate: pieceScene("crate"),
   arm: pieceScene("leapfrog"),
   "outpost-tier": {
@@ -621,6 +622,8 @@ async function prepare(base: string, fixture: Scene["stage"] = "mid"): Promise<{
     F.stepTo(yard, 30);
   }
   if (scene?.piece === "splitter") must(yard, { do: "build", kind: "splitter", ...near(-3, 3), dir: 0 });
+  // Stage orders starts the Saltby carts a round and a half in the past.
+  if (name === "carts") F.stepTo(yard, 12_000);
   if (scene?.piece === "mill") must(yard, { do: "build", kind: "mill", ...near(-2, 1), dir: 0 });
   if (name === "crate") {
     // The closed feeder on the outer belt of the Arm crossing.
@@ -702,6 +705,7 @@ async function prepare(base: string, fixture: Scene["stage"] = "mid"): Promise<{
   const home = await placeHome(base, rideToSaltby && town ? { ...world, towns: [town] } : world, yard);
   if (name === "buyer") await stage(base, "sittings", [{ later: 6 * 60_000 }]);
   if (scene === project || scene === platform) await stage(base, "town", [{ coins: 200_000_000 }]);
+  if (name === "carts") await stage(base, "town", [{ coins: 1_000_000 }]);
   if (fixture === "input" || name === "send-to" || name === "sale-sign") await stage(base, "town", [{ coins: 10_000 }]);
   if (gates) {
     if (name === "tenth-gate") return { at: (await beforeTenth(base, world)).id };
@@ -834,6 +838,8 @@ function turnSplitter(): Step[] {
 
 const readsQuestion = scene === landing && (await Bun.file(join(tree, "packages/kit/src/repeat.ts")).exists());
 const hasHopCard = name === "arm" && (await Bun.file(join(tree, "apps/works/src/ui/arm.ts")).exists());
+const hasCartOrder =
+  name === "carts" && Object.hasOwn(await import(join(tree, "packages/factory/src/index.ts")), "cartTotal");
 const armRules = hasHopCard ? await Bun.file(join(tree, "packages/factory/src/kinds/hop.ts")).text() : "";
 const hasPickup = armRules.includes("hopPickup");
 const pickupDistance = armRules.includes("ARM_DISTANCES") ? 4 : 3;
@@ -1379,6 +1385,9 @@ function steps(view: Scene, at: number, focus = ""): Step[] {
           ["hoverAt", "({x:1,y:1})"],
           ["wait", 450],
         ]
+      : []),
+    ...(hasCartOrder
+      ? [...press("Max"), until(button("Buy "), "The loading dock has no quote"), ["hoverAt", "({x:1,y:1})"]]
       : []),
     ...(view.piece === "crate" && i === 0
       ? [
