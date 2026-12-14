@@ -11,6 +11,7 @@ import { coinsText, num, tilesText, whole } from "@sequoia-leaf/kit/say.ts";
 import type { RouteHands } from "../kinds/route-card.ts";
 import { type Goods, WAY_SECTION } from "../outposts/clearing-way.ts";
 import type { PlotWait } from "../queue.ts";
+import { yardIcon } from "./parts.ts";
 import { itemNames, itemRef, machineRef, plotMention, tierRef, tileRef } from "./refs.ts";
 
 /** A tile with nothing on it that has a card: the stream, or a redwood. */
@@ -282,8 +283,8 @@ export function plotCard(
     lines.length > 0 ? lines : open && c?.state === "to clear" ? [clearButton(p.plot, c.other, hands)] : [];
   return {
     name: p.name,
-    icon: icon("star"),
-    tag: p.why,
+    icon: yardIcon("plot"),
+    ...(p.ground.length === 0 ? { tag: p.why } : {}),
     mentions: [
       ...(p.stream === null
         ? []

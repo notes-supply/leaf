@@ -837,6 +837,22 @@ button.k-slot:hover {
 .k-info-mid.more::after {
   opacity: 1;
 }
+/* A fade alone can look like the end of a section. Keep the cue outside the moving rows
+   and give it the same height at both ends so the actions stay put. */
+.k-info-cue {
+  display: none;
+}
+.k-info-mid:is(.more, .scrolled) + .k-info-cue {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  gap: var(--k-inline-gap);
+  color: var(--k-cream);
+}
+.k-info-mid.scrolled:not(.more) + .k-info-cue > .k-i {
+  transform: rotate(180deg);
+}
 .k-tip.k-info.pinned {
   z-index: 89;
   pointer-events: auto;

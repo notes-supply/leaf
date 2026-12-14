@@ -657,7 +657,10 @@ export function drawCard(d: Description, f: Face, hands: Hands): HTMLElement {
   const parts = partsOf(d, f.pinned, f.glance);
   const middle = parts.filter((p) => p !== "head" && p !== "actions").map((p) => partOf(p, d, f, h));
   if (d.name || d.tag !== undefined || f.pinned || f.back) add(card, headOf(d, f, small, h));
-  if (middle.length > 0) add(card, el("div", "k-info-mid k-scroll", {}, ...middle));
+  if (middle.length > 0) {
+    add(card, el("div", "k-info-mid k-scroll", {}, ...middle));
+    if (f.pinned) add(card, el("span", "k-info-cue k-s", { "aria-hidden": "true" }, icon("down"), "Scroll for more"));
+  }
   if (parts.includes("actions")) add(card, partOf("actions", d, f, h));
   return card;
 }

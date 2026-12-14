@@ -71,7 +71,7 @@ import {
   type Stat,
   thing,
 } from "@sequoia-leaf/kit/card.ts";
-import { amount, el, icon } from "@sequoia-leaf/kit/dom.ts";
+import { amount, el } from "@sequoia-leaf/kit/dom.ts";
 import { exact, perMinute, powerText, whole } from "@sequoia-leaf/kit/say.ts";
 
 import type { Art } from "../art/index.ts";
@@ -884,7 +884,7 @@ export function rowFace(
 ): Face | null {
   if (p.card === "item" || p.card === "recipe") return itemFace(art, p.item);
   if (p.card === "machine") return machineFace(art, p);
-  if (p.card === "plot") return { name: p.name, icon: icon("star") };
+  if (p.card === "plot") return { name: p.name, icon: yardIcon("plot") };
   if (p.card !== "node") return cardOf(art, p, hands);
   const info = GOALS[p.goal];
   return info ? { name: info.title, icon: goalPic(p) } : null;

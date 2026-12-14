@@ -150,23 +150,12 @@ test("Swap on an order given something asks while its panel is open: shut and op
   expect(swapPressed(reopened, order.id, redraw)).toBe(true);
 });
 
-/** Just enough of an element for a card's words and pictures: it takes what it is given and holds nothing. */
-class Part extends EventTarget {
-  className = "";
-  textContent = "";
-  readonly style = { setProperty: (): void => undefined };
-  readonly setAttribute = (): void => undefined;
-  readonly appendChild = <T>(kid: T): T => kid;
-}
-
 test("Buy on a plot's card, pressed once, asks again after the card follows what lies in its ground and comes back", async () => {
   await opened(yardAt(3), 1_000);
   const ref = plotRef(plotOn(LAND, "meadow"));
   const print = printOf(ref);
   if (print?.card !== "plot") throw new Error("no plot card");
-  // Its card, drawn once on a page that holds nothing.
-  const doc = { createElement: () => new Part(), createTextNode: () => new Part() };
-  Object.defineProperty(globalThis, "document", { value: doc, configurable: true });
+  const page = aPage();
   const card = plotCard(print, {
     buy: () => true,
     clear: () => true,
@@ -175,7 +164,7 @@ test("Buy on a plot's card, pressed once, asks again after the card follows what
     how: () => undefined,
     refuse: () => undefined,
   });
-  Reflect.deleteProperty(globalThis, "document");
+  page.done();
   const [buy] = card.actions ?? [];
   const [inGround] = print.ground;
   if (!buy || !inGround) throw new Error("a plot with nothing to buy or nothing in its ground");

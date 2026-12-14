@@ -105,7 +105,19 @@ const ICONS = {
     ".mmmmmmmm.",
     "..m....m..",
   ],
-  // Plot borders: four dusk-green plots framed by dashed gold seams and corners.
+  // A plot: its wooden sign set into a slice of turf.
+  plot: [
+    "..NNNNNN..",
+    "..nBBnBn..",
+    "..BBBBBB..",
+    "....nb....",
+    ".l..nb..G.",
+    "lGGGnbGGGl",
+    "ggdggggdgg",
+    ".EegEeEge.",
+    ".eEeeeEee.",
+    ".bbbbbbbb.",
+  ],
   // The pony trap's wheel: its rim, spokes and hub.
   trap: [
     "..bbbbb..",
@@ -118,6 +130,7 @@ const ICONS = {
     ".bn.B.nb.",
     "..bbbbb..",
   ],
+  // Plot borders: four dusk-green plots framed by dashed gold seams and corners.
   borders: [
     "YY..y..YY",
     "YGg...GgY",

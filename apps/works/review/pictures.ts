@@ -682,7 +682,8 @@ const tapElement = (target: string): Step => [
 const press = (label: string): Step[] => [until(button(label), "Missing " + label), tapElement(button(label))];
 const hasHopCard = name === "arm" && (await Bun.file(join(tree, "apps/works/src/ui/arm.ts")).exists());
 const hasLand =
-  (name === "land" || name === "clearing") && (await Bun.file(join(tree, "apps/works/src/ui/ground.ts")).exists());
+  (name === "land" || name === "clearing" || name === "room") &&
+  (await Bun.file(join(tree, "apps/works/src/ui/ground.ts")).exists());
 const hasOrbit =
   (scene === project || scene === platform || name === "research-keel") &&
   (await Bun.file(join(tree, "apps/works/src/ui/orbit.ts")).exists());
@@ -1203,6 +1204,27 @@ function steps(view: Scene, at: number, focus = ""): Step[] {
           ],
         ]),
     ...(hasLand && name === "land" ? findLand() : []),
+    ...(hasLand && name === "room"
+      ? [
+          [
+            "eval",
+            `(() => {
+              const mid = document.querySelector(".k-info.pinned .k-info-mid");
+              const cue = mid.parentElement.querySelector(".k-info-cue");
+              const more = mid.scrollTop + mid.clientHeight < mid.scrollHeight - 2;
+              if (more !== !!cue?.offsetHeight) throw Error("The card should say when there is more to scroll to");
+              const study = mid.querySelector('[data-ref^="node:"]');
+              mid.scrollTop = mid.scrollHeight;
+              const box = mid.getBoundingClientRect();
+              const row = study?.getBoundingClientRect();
+              if (!row || row.top < box.top - 1 || row.bottom > box.bottom + 1)
+                throw Error("Cannot reach the study that unlocks this plot");
+              mid.scrollTop = 0;
+              return true;
+            })()`,
+          ],
+        ]
+      : []),
     ...(hasLand && name === "clearing"
       ? [
           [
@@ -1210,8 +1232,8 @@ function steps(view: Scene, at: number, focus = ""): Step[] {
             `(() => {
               const clearing = document.querySelector('.clearing [data-ref^="plot:"]');
               const queued = document.querySelector('.queue .q-row[data-plot]');
-              if (!clearing || !document.querySelector('.queue [data-ref="' + clearing.dataset.ref + '"]'))
-                throw Error("The current clearing needs the same link above and in the queue");
+              if (!clearing || document.querySelector('.queue .q-row > .k-row [data-ref="' + clearing.dataset.ref + '"]'))
+                throw Error("The current clearing has its own card above the queue");
               if (!queued?.querySelector('[data-ref="plot:' + queued.dataset.plot + '"]') ||
                   queued.querySelectorAll('[data-ref^="item:"]').length !== 2)
                 throw Error("The queued plot and both goods need their cards");

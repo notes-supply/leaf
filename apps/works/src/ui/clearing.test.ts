@@ -25,10 +25,10 @@ import { aPage, Part, press } from "@sequoia-leaf/kit/standin.ts";
 import { type FakeLeaf, isRecord, opened, until, useFakeLeaf } from "../../test/fake-leaf.ts";
 import { WAY_SECTION } from "../outposts/clearing-way.ts";
 import { clearLand, lineUpLand } from "../plots.ts";
-import { clerkGoal, lineWith, lineWithout } from "../queue.ts";
+import { clerkGoal, lineWith, lineWithout, queueView } from "../queue.ts";
 import { S } from "../state.ts";
 import { setTool } from "../tools.ts";
-import { clearingCard, queueCard } from "./clearing.ts";
+import { clearingCard, queueCard, queueLine } from "./clearing.ts";
 import { plotCard, type PlotPrint } from "./land.ts";
 import { printOf } from "./prints.ts";
 import { itemRef, nodeRef, plotRef } from "./refs.ts";
@@ -100,6 +100,9 @@ test("a plot to clear: its card says what it wants and its price, and offers Cle
   const page = aPage();
   await opened(nine(), 1_000_000);
   const p = card("workings");
+  expect(p.ground.length).toBeGreaterThan(0);
+  expect(plotCard(p, hands).tag).toBeUndefined();
+  expect(plotCard({ ...p, ground: [] }, hands).tag).toBe(p.why);
   expect(p.clearing).toMatchObject({
     state: "to clear",
     words: "600 lanterns and 900 pipes",
@@ -222,14 +225,11 @@ test("with the order clerk, a second plot is lined up from its card, shown in Or
   const lined = card("flats");
   expect(lined.lined).toEqual({ place: 1, of: 1, waits: null });
   expect(plotCard(lined, hands).actions?.map((a) => a.label)).toEqual(["Take out of the line"]);
-  // Orders: the line, a row a plot: the one being cleared, then the one lined up, with what it wants.
+  // The current plot has its own card. The total still buys both plots, in order.
+  expect(queueLine()).toMatchObject({ current: true, total: queueView(S.world)?.total });
   const [line] = queueCard();
   page.body.replaceChildren(line);
-  expect(links(line)).toEqual([
-    plotRef(WORKINGS),
-    plotRef(FLATS),
-    ...(lined.clearing?.given ?? []).map(([k]) => itemRef(k)),
-  ]);
+  expect(links(line)).toEqual([plotRef(FLATS), ...(lined.clearing?.given ?? []).map(([k]) => itemRef(k))]);
   // Its presses: sooner, later, take out.
   expect(partOf(line).querySelectorAll("k-btn").length).toBe(3);
   plotCard(lined, hands).actions?.[0]?.on(el("button"));

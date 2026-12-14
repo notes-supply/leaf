@@ -4,9 +4,9 @@
  * asks first, saying that what was delivered is not given back (`clearing.ts` in the rules).
  *
  * Under it, with the order clerk, the line of clearings (`queue.ts`): the plots the queue cleared that
- * are still to buy, the one being cleared, then those lined up, in order, each with its price as the
+ * are still to buy, then those lined up, in order, each with its price as the
  * land stands; one lined up with what it wants delivered, why it waits, and a press to move it sooner
- * or later or take it out; the line's total, which is what its rows cost bought in that order; and
+ * or later or take it out; the total, including the plot being cleared; and
  * what the page bought for the queue since it was opened (`queue-buys.ts`).
  */
 import { clearingReady, clearingWant, type Counts, type Plot, plotPrice } from "@sequoia-leaf/factory";
@@ -85,30 +85,26 @@ export function clearingCard(life: Scope, again: () => void, live: Listed[]): HT
 /** The line of clearings as Orders prints it: the line and its total, how many Coins there are, and what the page bought for it; null with nothing to show. Never in a visit. */
 export function queueLine(): {
   readonly line: readonly Lined[];
+  readonly current: boolean;
   readonly total: number;
   readonly coins: number;
   readonly bought: ReturnType<typeof boughtByQueue>;
 } | null {
   const view = S.visiting === null ? queueView(S.world) : null;
-  // The plot being cleared is in the line where it stands, so the rows come to the total; alone, its own card says it all.
-  const line = view?.line.some((l) => l.is !== "clearing") ? view.line : [];
+  // The current plot has its own card above. Its purchase still counts towards the total.
+  const line = view?.line.filter((l) => l.is !== "clearing") ?? [];
+  const current = view?.line.some((l) => l.is === "clearing") ?? false;
   const bought = S.visiting === null ? boughtByQueue() : [];
   // The purse is part of what is printed only while a cleared plot waits for Coins: Orders is not drawn again with every Coin earned.
   const purse = line.some((l) => l.is === "to buy") ? coins() : 0;
-  return line.length === 0 && bought.length === 0 ? null : { line, total: view?.total ?? 0, coins: purse, bought };
+  return line.length === 0 && bought.length === 0
+    ? null
+    : { line, current, total: view?.total ?? 0, coins: purse, bought };
 }
 
-/** A row of the line: a plot the queue cleared, still to buy, with whether the Coins for it are there; the one being cleared; or a plot lined up, with what it wants, why it waits, and its presses. */
+/** A plot the queue cleared, still to buy, or a plot lined up, with what it wants, why it waits, and its presses. */
 function queueRow(l: Lined, place: number, of: number, purse: number): HTMLElement {
   const price = el("span", "k-chip", {}, amount("coin", l.price));
-  if (l.is === "clearing")
-    return el(
-      "div",
-      "q-row",
-      {},
-      el("div", "k-row", {}, el("div", "k-name", {}, plotName(l)), price),
-      el("div", "k-d", { text: "Being cleared." }),
-    );
   if (l.is === "to buy") {
     const short = Math.max(0, l.price - purse);
     return el(
@@ -159,14 +155,15 @@ export function queueCard(): HTMLElement[] {
             "div",
             "k-card order queue",
             { "data-order": "queue" },
+            el("div", "k-name", { text: "Clearing queue" }),
+            ...rows,
             el(
               "div",
               "k-row",
               {},
-              el("div", "k-name", { text: "Lined up to clear" }),
-              el("span", "k-chip", {}, "Total ", amount("coin", q.total)),
+              el("span", "k-d", { text: q.current ? "Total with the current plot" : "Total" }),
+              el("span", "k-chip", {}, amount("coin", q.total)),
             ),
-            ...rows,
           ),
         ];
   const bought =
