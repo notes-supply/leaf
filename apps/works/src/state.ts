@@ -209,6 +209,7 @@ const yardFields = () => ({
   hop: null,
   design: null,
   hover: null,
+  cartOrder: null,
   brought: null,
   clearing: new Map<Plot, { at: number; x: number; y: number; reach: number }>(),
   felling: new Map<number, number>(),
@@ -288,6 +289,8 @@ export const S: {
   finger: boolean;
   /** The tile whose card is pinned open (the kit's pinned card is the one source of it), or -1. */
   readonly picked: number;
+  /** The order or receipt on this dock's card, good only for that route and fleet. */
+  cartOrder: { route: number; carts: number; count: number; bought?: number } | null;
   /**
    * The tile the view was last brought to (a walk of the Trouble list, a tap on the map), when, in
    * screen seconds, and whether its card was opened: on a phone it is not, and the piece is marked
