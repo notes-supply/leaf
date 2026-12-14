@@ -55,7 +55,7 @@ import {
   roomFor,
   stand,
 } from "./keptplace.ts";
-import { LAND, type Land, plotName, plotNamed, plotPrice, XY_MOST } from "./land.ts";
+import { fullPlotPrice, LAND, type Land, plotName, plotNamed, XY_MOST } from "./land.ts";
 import { anyLaunches, keptLaunches, launchesOnto, needsLargeLaunches } from "./launches.ts";
 import {
   gradePast,
@@ -592,7 +592,7 @@ function fromFirst(raw: Rec, land: Land): Yard | null {
     if (p === null || y.plots.includes(p)) continue;
     if (plotState(y, p).state === "for sale") y.plots.push(p);
     // A plot the tier does not sell yet is paid back, in the till, at what it would cost again.
-    else earn(y, plotPrice(y, p) * MILLI);
+    else earn(y, fullPlotPrice(y, p) * MILLI);
   }
   const cells: unknown[] = Array.isArray(raw.cells) ? raw.cells : [];
   // Its tiles were the guild's first land's.

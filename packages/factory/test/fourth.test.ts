@@ -269,7 +269,7 @@ describe("tier 6's commission", () => {
       "Rust Hollow must be cleared first",
     );
     expect(refused({ do: "clearPlot", plot: "diggings" })).toBe("The Deep Diggings does not touch the yard's land yet");
-    expect(buy(y, "rusthollow")).toBe(F.risen(1_400_000, 35_000 + 220_000));
+    expect(buy(y, "rusthollow")).toBe(F.risen(1_400_000, 35_000 + 220_000) / 10);
     expect(
       forSale(
         y,
@@ -280,7 +280,7 @@ describe("tier 6's commission", () => {
 });
 
 describe("the price of the fourth ring", () => {
-  test("owning 20 plots of the second and third rings, bought cheapest first: 414,000 to 2,275,000 Coins a plot", () => {
+  test("owning 20 plots of the second and third rings, bought cheapest first: 41,400 to 227,500 Coins a plot", () => {
     const y = nine(7);
     y.till = 1e15;
     cheapestFirst(
@@ -293,7 +293,7 @@ describe("the price of the fourth ring", () => {
       .map((p) => p.id)
       .map((id) => priceIn(y, id))
       .toSorted((a, b) => a - b);
-    expect([prices[0], prices[15], prices[16], prices.at(-1)]).toEqual([414_000, 730_000, 730_000, 2_275_000]);
+    expect([prices[0], prices[15], prices[16], prices.at(-1)]).toEqual([41_400, 73_000, 73_000, 227_500]);
     expect(
       forSale(
         y,
@@ -305,7 +305,7 @@ describe("the price of the fourth ring", () => {
       y,
       F.LAND.plots.filter((p) => p.step === 6).map((p) => p.id),
     );
-    expect([paid.length, paid[0], paid.at(-1), sum(paid)]).toEqual([32, 528_000, 3_228_000, 41_514_000]);
+    expect([paid.length, paid[0], paid.at(-1), sum(paid)]).toEqual([32, 52_800, 3_228_000, 39_064_740]);
   });
 
   test("owning all 40: 645,000 to 3,228,000; then all 32 bought cheapest first come to 42,830,000, the last 3,228,000", () => {
@@ -318,7 +318,7 @@ describe("the price of the fourth ring", () => {
           F.LAND.plots.filter((p) => p.step === 5).map((p) => p.id),
         ),
       ),
-    ).toBe(23_710_000);
+    ).toBe(19_220_440);
     const prices = F.LAND.plots
       .filter((p) => p.step === 6)
       .map((p) => p.id)

@@ -848,7 +848,7 @@ describe("land that got cheaper", () => {
     expect(card?.given).toBe(35_000);
     expect(card?.title).toBe("Outposts got cheaper");
     expect(card?.buttons).toEqual([{ label: "Thanks", does: { told: true }, tone: "yes" }]);
-    const both = cardOf(at(HOME, { refund: 90_000, outposts: true, felled: true }));
+    const both = cardOf(at(HOME, { refund: 90_000, outposts: true, room: true }));
     expect(both?.lines).toHaveLength(2);
     expect(both?.given).toBe(90_000);
   });

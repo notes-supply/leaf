@@ -2055,21 +2055,21 @@ describe("an Undo in the Works", () => {
     const grant = { amount: 300_000, reason: "A test's grant", game: null, key: `grant:${alice}` };
     await services.run(Coins.use((coins) => coins.post(alice, grant, clock.now)));
     const { results } = await works([
-      { do: "buyPlot", plot: "workings", price: 35_000 },
-      { do: "buyPlot", plot: "skyfall", price: 223_000 },
+      { do: "buyPlot", plot: "workings", price: 3500 },
+      { do: "buyPlot", plot: "skyfall", price: 22_300 },
     ]);
     expect(results).toEqual([
       { id: `u-${ids - 1}`, notes: [] },
       { id: `u-${ids}`, refused: "plot_not_for_sale" },
     ]);
     expect((await entries(alice)).slice(-1)).toEqual([
-      { amount: -35_000, reason: "A plot for the Works", game: "works", key: expect.any(String) },
+      { amount: -3500, reason: "A plot for the Works", game: "works", key: expect.any(String) },
     ]);
-    expect(await coinsOf(alice)).toBe(265_300);
-    expect((await works([{ do: "buyPlot", plot: "skyfall", price: 225_000 }])).results).toEqual([
+    expect(await coinsOf(alice)).toBe(296_800);
+    expect((await works([{ do: "buyPlot", plot: "skyfall", price: 22_500 }])).results).toEqual([
       { id: `u-${ids}`, notes: [] },
     ]);
-    expect([await coinsOf(alice), (await yardShown()).plots.length]).toEqual([40_300, 11]);
+    expect([await coinsOf(alice), (await yardShown()).plots.length]).toEqual([274_300, 11]);
   });
 
   it("is refused whole when another game has spent the Coins it would take back since: the yard and the ledger as they were", async () => {

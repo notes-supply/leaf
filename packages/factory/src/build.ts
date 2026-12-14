@@ -14,7 +14,7 @@ import type { Setters } from "./kinds/kind.ts";
 import { RULES } from "./kinds/list.ts";
 import { keepsFor } from "./kinds/maker.ts";
 import { digs, exitOf } from "./kinds/tunnel.ts";
-import { type Land, ownedCost, plotPrice } from "./land.ts";
+import { fullPlotPrice, homeSaving, type Land, ownedCost, plotPrice } from "./land.ts";
 import { join } from "./lines.ts";
 import { isBig, pieceOf } from "./sizes.ts";
 import {
@@ -596,7 +596,7 @@ export function plotRefusal(y: Yard, id: Plot, shown: number, coins: number): st
 
 /**
  * A founder's Coins (the gift of a member whose yard was here before the country opened): what the cheapest plot the
- * yard can buy next costs now. Of the plots for sale (one to be cleared first among them, as it is bought once cleared);
+ * yard can buy next costs before the home saving, so the gift never falls. Of the plots for sale (one to be cleared first among them, as it is bought once cleared);
  * with none for sale, of every plot it does not own yet; and for a yard that owns every plot, what its dearest would cost
  * it bought last, the rest owned.
  */
@@ -606,10 +606,10 @@ export function founderCoins(y: Yard): number {
   let dearest = 0;
   for (const p of y.land.plots) {
     if (y.plots.includes(p.plot)) {
-      dearest = Math.max(dearest, plotPrice({ land: y.land, plots: y.plots.filter((q) => q !== p.plot) }, p.plot));
+      dearest = Math.max(dearest, fullPlotPrice({ land: y.land, plots: y.plots.filter((q) => q !== p.plot) }, p.plot));
       continue;
     }
-    const costs = plotPrice(y, p.plot);
+    const costs = fullPlotPrice(y, p.plot);
     notOwned = Math.min(notOwned, costs);
     if (plotState(y, p.plot).state === "for sale") forSale = Math.min(forSale, costs);
   }
@@ -662,8 +662,11 @@ export function fell(y: Yard, x: number, z: number, shown: number, coins: number
 }
 
 /** What the land a yard owns costs today, its home's and each outpost's, bought from none in the order owned (`ownedCost`). */
-export const landCost = (y: Yard): number =>
+export const fullLandCost = (y: Yard): number =>
   [y, ...y.outposts].reduce((n, place) => n + ownedCost(place.land, place.plots), 0);
+
+/** Today's price of all its land, after the home saving. */
+export const landCost = (y: Yard): number => fullLandCost(y) - homeSaving(y);
 
 /** Buys a plot at the price the player was shown, and says what it cost. */
 export function buyPlot(y: Yard, id: Plot, shown: number, coins: number): Spent {

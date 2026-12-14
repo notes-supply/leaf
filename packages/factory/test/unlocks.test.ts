@@ -188,7 +188,10 @@ describe("what is unlocked", () => {
       for (const e of F.unlocked(u, F.LAND)) {
         if (e.is === "plot") {
           const plot = F.LAND.plots.find((p) => p.plot === e.plot);
-          expect([e.name, e.price]).toEqual([plot?.name ?? "", plot?.price ?? -1]);
+          expect([e.name, e.price]).toEqual([
+            plot?.name ?? "",
+            plot ? F.plotPrice({ land: F.LAND, plots: [] }, plot.plot) : -1,
+          ]);
         }
         if (e.is === "tool") expect([e.name, e.says]).toEqual([F.TOOL_INFO[e.tool].name, F.TOOL_INFO[e.tool].says]);
         if (e.is === "board") expect(e.says).toContain(String(F.HOOKS_MOST));
@@ -206,9 +209,9 @@ describe("what is unlocked", () => {
           .map((p) => p.id)
           .map((id) => F.plotOn(F.LAND, id)),
         first: F.plotOn(F.LAND, "workings"),
-        price: 35_000,
+        price: 3500,
         name: "40 plots",
-        says: "40 plots are for sale, from 35,000 Coins. Every 500,000 Coins of land you buy, at its starting price, makes the rest 8% dearer, up to 2.152 times its starting price.",
+        says: "40 plots are for sale, from 3,500 Coins with your home discount. Every 500,000 Coins of land you buy, at its starting price, makes the rest 8% dearer, up to 2.152 times its starting price.",
       },
     ]);
     // Tier 6's commission puts the fourth ring up the same way. By then a yard owns plots of the second

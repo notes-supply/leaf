@@ -201,6 +201,7 @@ const moveRefund = (sql: SqlClient.SqlClient, from: PlayerId, into: PlayerId) =>
     [
       "works_land_refunds",
       "works_flat_land_refunds",
+      "works_room_refunds",
       "works_fell_refunds",
       "works_clerk_refunds",
       "works_outpost_refunds",

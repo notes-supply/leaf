@@ -2,7 +2,7 @@
 // Count all pre-cutover purchases, including gates since given up. Only totals leave the snapshot.
 import { Database } from "bun:sqlite";
 
-import { outpostPrices, outpostRefunds } from "../migrations/0088_works_outpost_refunds.ts";
+import { outpostPrices, outpostRefunds } from "../migrations/0089_works_outpost_refunds.ts";
 
 const path = process.argv[2];
 if (!path) throw new Error("Expected a snapshot path");
