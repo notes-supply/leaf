@@ -474,7 +474,8 @@ export function compileTransport(
     segBlocked: new Uint32Array(segCount),
     ...compileTunnels(y, inCount),
     queue: queues(y, del, nodeOf, order, nodeCount, ins),
-    nodeDraw: new Uint8Array(nodeCount),
+    // Only segments faster than a tile a tick can draw another segment behind them.
+    nodeDraw: heads.some((i) => (CARRY[y.grade[i] ?? 0] ?? 0) > ACROSS) ? new Uint8Array(segCount) : EMPTY_U8,
     nodeHeadroom: new Int16Array(nodeCount),
     nodePull: new Uint8Array(nodeCount),
     nodeStepped: new Uint8Array(nodeCount),

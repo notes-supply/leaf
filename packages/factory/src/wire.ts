@@ -17,7 +17,6 @@ import { BUFFER } from "./content/machines.ts";
 import { REACTOR_INFO } from "./content/reactor.ts";
 import { heatGiven, heatOf } from "./heat.ts";
 import { alight } from "./kinds/burner.ts";
-import { keep } from "./kinds/holder.ts";
 import { armSetting, DROP, hopPickup, SOURCE_SHIFT } from "./kinds/hop.ts";
 import type { Kit } from "./kinds/kit.ts";
 import { anything, empty, lay } from "./kinds/line.ts";
@@ -315,10 +314,7 @@ function handTo(
     if (wire.taps && wire.taps[to] && pickedUp(y, to, n, wire)) return over;
     return handIntoCarrier(y, to, n, side, over, vFrom, fromWait, wire, deliveryOf(wire), depth);
   }
-  const own = pieceOf(y, to);
-  const give = GIVE[k];
-  if (give === keep) keep(KIT, y, own, n, side, over, wire);
-  else if (give) give(KIT, y, own, n, side, over, wire);
+  GIVE[k]?.(KIT, y, pieceOf(y, to), n, side, over, wire);
   return over;
 }
 
