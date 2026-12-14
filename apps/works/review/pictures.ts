@@ -22,7 +22,7 @@ type Size = readonly [number, number, number];
 type Page = "factory" | "clock" | "shares" | "tour" | "works";
 interface Scene {
   readonly page: Page;
-  readonly piece?: "boiler" | "sorter" | "launchpad" | "leapfrog";
+  readonly piece?: "boiler" | "sorter" | "launchpad" | "leapfrog" | "crate";
   readonly stage?:
     | "first"
     | "bench"
@@ -150,6 +150,9 @@ const scenes: Record<string, Scene> = {
     page: "tour",
     open: () => `
       works.close(); works.pick(null);
+      const [dx,dy] = works.state().land.depot;
+      if (${hasHistory} && !works.where("belt").length && !works.build("belt",dx-3,dy))
+        throw Error("Could not place a belt for Undo");
       const {x,y} = works.forSale();
       works.look(x,y);
       await new Promise(r=>setTimeout(r,400));
@@ -241,6 +244,7 @@ const scenes: Record<string, Scene> = {
   "test-flights": pieceScene("launchpad"),
   "pad-belt": pieceScene("launchpad"),
   sorter: pieceScene("sorter"),
+  crate: pieceScene("crate"),
   arm: pieceScene("leapfrog"),
   "outpost-tier": {
     page: "tour",
@@ -414,7 +418,8 @@ function blockedBench(): F.Yard {
 
 const benchTile = (dx: number) => `(() => {const {x,y}=works.where("bench")[0];return works.page(x+${dx},y)})()`;
 
-const hasHistory = name === "history" && (await Bun.file(join(tree, "apps/works/src/ui/history.ts")).exists());
+const hasHistory =
+  (name === "history" || name === "room") && (await Bun.file(join(tree, "apps/works/src/ui/history.ts")).exists());
 const historyButton = (way: string) => `document.querySelector('button[aria-label="${way}: Belt"]:enabled')`;
 const historyAt = (way: string) =>
   `(() => {const r=${historyButton(way)}.getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2}})()`;
@@ -547,6 +552,13 @@ async function prepare(base: string, fixture: Scene["stage"] = "mid"): Promise<{
     yard.item[tileNear(-1, -4)] = F.item("fuel");
     if (name === "test-flights") yard.depot[F.item("testrocket")] = 10;
     F.stepTo(yard, 30);
+  }
+  if (name === "crate") {
+    // The closed feeder on the outer belt of the Arm crossing.
+    must(yard, { do: "build", kind: "crate", ...near(-3, 4), dir: 3 });
+    must(yard, { do: "crate", ...near(-3, 4), open: false });
+    F.put(yard.holders, F.holderOf(yard, tileNear(-3, 4)), F.item("gear"));
+    must(yard, { do: "build", kind: "belt", ...near(-3, 3), dir: 3 });
   }
   if (name === "coal") {
     must(yard, { do: "build", kind: "boiler", ...near(-3, -2), dir: 0 });
@@ -828,7 +840,29 @@ function findLand(): Step[] {
   ];
 }
 
+/** Tap the top quarter of Undo where it used to show above the plot card.
+ * Report a leaked press with this picture's measurements, even on the old build. */
+function tryCoveredUndo(w: number, h: number): Step[] {
+  const undo = historyButton("Undo");
+  return [
+    until(undo, "No belt to undo"),
+    ["phone", w, h],
+    ["tapAt", `(() => {const r=${undo}.getBoundingClientRect();return {x:r.x+r.width/4,y:r.y+r.height/4}})()`],
+    [
+      "eval",
+      `(() => {
+        const undo = ${undo};
+        if (!undo || undo.classList.contains("looking") || !works.where("belt").length || !document.querySelector(".k-info.pinned"))
+          window.roomFit.findings["tap reached Undo"] = 1;
+        return window.roomFit;
+      })()`,
+    ],
+  ];
+}
+
 function steps(view: Scene, at: number, focus = ""): Step[] {
+  const measure = `(${textFit.toString()})(${name === "research-end" || name === "research-glass"},${linkFit.toString()})`;
+  const checkUndo = (w: number) => !preview && name === "room" && hasHistory && w === 412;
   const ready = standalone
     ? `window.${entry} && window.works`
     : entry === "tour"
@@ -847,9 +881,7 @@ function steps(view: Scene, at: number, focus = ""): Step[] {
     name === "land" ||
     name === "clearing" ||
     view === landing ||
-    view.piece === "leapfrog" ||
-    view.piece === "sorter" ||
-    view.piece === "launchpad" ||
+    (view.piece && view.piece !== "boiler") ||
     view.stage === "small" ||
     (view.stage === "depot" && !hasHall) ||
     view.stage === "bench" ||
@@ -870,9 +902,7 @@ function steps(view: Scene, at: number, focus = ""): Step[] {
       name === "research-keel" ||
       name === "clerk" ||
       route ||
-      view.piece === "leapfrog" ||
-      view.piece === "sorter" ||
-      view.piece === "launchpad") &&
+      (view.piece && view.piece !== "boiler")) &&
     w < 660
       ? ["phone", w, h]
       : ["size", w, h, r],
@@ -1132,6 +1162,15 @@ function steps(view: Scene, at: number, focus = ""): Step[] {
           ["wait", 450],
         ]
       : []),
+    ...(view.piece === "crate" && i === 0
+      ? [
+          ...press("Open it"),
+          until(
+            `${button("Shut it")} && !document.querySelector('.k-info.pinned [data-ref^="item:"]')`,
+            "The crate did not empty",
+          ),
+        ]
+      : []),
     ...(name === "test-flights" && w < 660
       ? [
           ["eval", '(document.querySelector(".k-info.pinned .k-info-stats").scrollIntoView({block:"center"}),true)'],
@@ -1207,14 +1246,7 @@ function steps(view: Scene, at: number, focus = ""): Step[] {
         ]
       : []),
     ["shot", `ui-${w}`],
-    ...(preview
-      ? []
-      : [
-          [
-            "eval",
-            `(${textFit.toString()})(${name === "research-end" || name === "research-glass"},${linkFit.toString()})`,
-          ],
-        ]),
+    ...(preview ? [] : [["eval", checkUndo(w) ? `(window.roomFit = ${measure}, true)` : measure]]),
     ...(hasLand && name === "land" ? findLand() : []),
     ...(hasLand && name === "room"
       ? [
@@ -1237,6 +1269,7 @@ function steps(view: Scene, at: number, focus = ""): Step[] {
           ],
         ]
       : []),
+    ...(checkUndo(w) ? tryCoveredUndo(w, h) : []),
     ...(hasLand && name === "clearing"
       ? [
           [
@@ -1254,7 +1287,7 @@ function steps(view: Scene, at: number, focus = ""): Step[] {
           ],
         ]
       : []),
-    ...(hasHistory && w < 660 ? putBeltBack() : []),
+    ...(name === "history" && hasHistory && w < 660 ? putBeltBack() : []),
     ...(name === "fika" || name === "outpost-fika" ? press("Never mind") : []),
   ]);
 }

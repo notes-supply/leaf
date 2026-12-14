@@ -40,10 +40,16 @@ export interface Entry {
   readonly name?: string;
 }
 
-export interface Row {
-  readonly label: string;
+interface Things {
+  readonly label?: string;
   readonly things: readonly Entry[];
+  /** Show the empty state in the same row as the last thing that left. */
+  readonly empty?: string;
   readonly look?: "list" | "lines" | "icons" | "tiles";
+}
+
+export interface Row extends Things {
+  readonly label: string;
 }
 
 export interface Action {
@@ -54,6 +60,8 @@ export interface Action {
   readonly look?: string;
   readonly lit?: boolean;
   readonly off?: boolean;
+  /** Keep its space without accepting a press or opening a reason. */
+  readonly disabled?: boolean;
   readonly after?: Node | null;
   readonly hint?: string;
   readonly about?: string;
@@ -96,7 +104,7 @@ export type Section =
       readonly cols: readonly string[];
       readonly rows: readonly (readonly string[])[];
     }
-  | { readonly s: "things"; readonly label?: string; readonly things: readonly Entry[]; readonly look?: Row["look"] };
+  | (Things & { readonly s: "things" });
 
 export interface Description {
   readonly name: string;
@@ -123,13 +131,15 @@ export interface Description {
 
 export type Part = "head" | "glance" | "trouble" | "chips" | "stats" | "sections" | "blocks" | "rows" | "actions";
 
+const hasRow = (r: Row): boolean => r.things.length > 0 || !!r.empty;
+
 const PARTS: readonly (readonly [Part, (d: Description, pinned: boolean) => boolean])[] = [
   ["trouble", (d) => (d.trouble?.length ?? 0) > 0],
   ["chips", (d) => (d.chips?.length ?? 0) > 0],
   ["stats", (d) => (d.stats?.length ?? 0) > 0],
   ["sections", (d) => (d.sections?.length ?? 0) > 0],
   ["blocks", (d) => (d.blocks?.length ?? 0) > 0],
-  ["rows", (d) => d.rows?.some((r) => r.things.length > 0) ?? false],
+  ["rows", (d) => d.rows?.some(hasRow) ?? false],
   ["actions", (d, pinned) => pinned && ((d.actions?.length ?? 0) > 0 || (d.setting?.options.length ?? 0) > 0)],
 ];
 
@@ -337,7 +347,7 @@ function rowIndex(label: string, things: readonly { ref: Ref; name: string }[], 
   return el("div", "k-select-box k-info-index", {}, pick, icon("down"));
 }
 
-function rowOf(label: string | undefined, things: readonly Entry[], look: Row["look"], h: Hands): HTMLElement {
+function rowOf({ label, things, look, empty }: Things, h: Hands): HTMLElement {
   const listed =
     look === "lines" && label && things.length >= 8 ? things.map((e) => ({ ...e, ...entryFace(h, e.ref, e) })) : null;
   return el(
@@ -349,7 +359,13 @@ function rowOf(label: string | undefined, things: readonly Entry[], look: Row["l
       : listed
         ? rowIndex(label, listed, h)
         : el(look === "lines" ? "div" : "span", "k-label", { text: label }),
-    el("div", "k-info-things", {}, ...(listed ?? things).map((e) => entryOf(e, look, h))),
+    el(
+      "div",
+      "k-info-things",
+      {},
+      !things.length && empty ? el("span", "k-thing k-dim", { text: empty }) : null,
+      ...(listed ?? things).map((e) => entryOf(e, look, h)),
+    ),
     ...things.flatMap((e) =>
       look === "tiles" && e.locked
         ? [
@@ -397,11 +413,11 @@ function actionOf(a: Action, card: Ref, h: Hands): HTMLElement {
   const b: HTMLButtonElement = el(
     "button",
     actionLook(a, ask),
-    { type: "button", "aria-label": actionName(a, ask), onclick: press },
+    { type: "button", "aria-label": actionName(a, ask), disabled: a.disabled, onclick: press },
     ...(a.ask === undefined ? face : [asksAgain(spend, face, a.ask.again)]),
   );
   if (a.toggle) b.dataset.toggle = JSON.stringify([card, a.toggle]);
-  if (a.hint) h.link(b, said(a.hint, a.about ?? ""), { acts: true });
+  if (a.hint && !a.disabled) h.link(b, said(a.hint, a.about ?? ""), { acts: true });
   return b;
 }
 
@@ -548,7 +564,7 @@ function sectionOf(s: Section, h: Hands): HTMLElement {
       return el("div", "k-info-sec", {}, label, grid);
     }
     case "things":
-      return rowOf(s.label, s.things, s.look, h);
+      return rowOf(s, h);
   }
 }
 
@@ -619,12 +635,7 @@ function partOf(part: Exclude<Part, "head">, d: Description, f: Face, h: Hands):
     case "blocks":
       return el("div", "k-info-part k-info-blocks", {}, ...(d.blocks ?? []).map((b) => blockOf(b, d, h)));
     case "rows":
-      return el(
-        "div",
-        "k-info-part k-info-rows",
-        {},
-        ...(d.rows ?? []).filter((r) => r.things.length > 0).map((r) => rowOf(r.label, r.things, r.look, h)),
-      );
+      return el("div", "k-info-part k-info-rows", {}, ...(d.rows ?? []).filter(hasRow).map((r) => rowOf(r, h)));
     case "actions":
       return el(
         "div",
