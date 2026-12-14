@@ -1,0 +1,9 @@
+{
+  "id": "crate-lid-steady",
+  "at": "2026-12-14T14:51Z",
+  "title": "the crate lid holds still now",
+  "lines": [
+    "the crate card keeps its layout when the last item leaves. A second tap on the lid now shuts it instead of landing somewhere else.",
+    "the card also says what the lid does and what's inside, like Holds 1 of 1,024, or Empty when it's out. Empty it greys out when nothing is left."
+  ]
+}
