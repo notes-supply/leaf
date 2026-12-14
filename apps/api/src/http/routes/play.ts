@@ -11,6 +11,7 @@ import type { Behind } from "../../play/catching.ts";
 import { GAMES, type Played } from "../../play/games.ts";
 import { type Opening, Play, type Playing, type Shown } from "../../play/service.ts";
 import { PlayStore } from "../../play/store.ts";
+import { during } from "../../play/timing.ts";
 import { Tallies } from "../../tally/store.ts";
 import { landRefund } from "../../world/land-refund.ts";
 import { Relays } from "../../world/relay.ts";
@@ -108,9 +109,12 @@ export const GamePlayHandlers = HttpApiBuilder.group(LeafApi, "gamePlay", (handl
             // A Works yard of before the world opened before the sweep reached it is laid again first: a page that
             // takes `catching_up` is told so meanwhile, any other read held until it is done.
             if (played.id === GAMES.works.id) {
-              const relaying = (yield* takesCatchingUp)
-                ? yield* relays.opening(playingOf(identity))
-                : yield* Effect.as(relays.due(playingOf(identity)), null);
+              const relaying = yield* during(
+                "relay",
+                (yield* takesCatchingUp)
+                  ? relays.opening(playingOf(identity))
+                  : Effect.as(relays.due(playingOf(identity)), null),
+              );
               if (relaying !== null) return catchingUp(relaying);
             }
             const shown = yield* readOrOpen(play, playingOf(identity), played, differs);

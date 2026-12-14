@@ -10,6 +10,7 @@ import type { Settings } from "../src/config.ts";
 import { scheduledSync } from "../src/jobs.ts";
 import { background, Tripwire } from "../src/memory.ts";
 import { containerSample } from "../src/metrics.ts";
+import { PlayTimes } from "../src/play/timing.ts";
 import { writerWatch } from "../src/writer-watch.ts";
 import { LiveClient } from "./live-client.ts";
 import { asPage, fakeBackend, type Fetcher, type LogLine, rejection, sample, sessionOf, testLeaf } from "./support.ts";
@@ -247,6 +248,24 @@ describe("Live", () => {
 });
 
 describe("the play service", () => {
+  it("divides elapsed time once when jobs overlap and rounds to the same millisecond as HTTP", () => {
+    const times = new PlayTimes(0n);
+    times.begin("lane", 600_000n);
+    times.begin("lane", 800_000n);
+    times.end("lane", 1_200_000n);
+    times.begin("play", 1_200_000n);
+    times.begin("worker", 1_800_000n);
+    times.end("lane", 2_000_000n);
+    times.begin("play", 2_000_000n);
+    times.spent("codec", 3_000_000n, 2_000_000n);
+    times.end("play", 6_000_000n);
+    times.end("worker", 7_800_000n);
+    times.end("play", 8_400_000n);
+    const line = times.report(9_200_000n);
+    expect(line?.requestMs).toEqual({ entry: 1, play: 1, worker: 4, codec: 2, reply: 1 });
+    expect(line?.workerMs).toBe(6);
+  });
+
   it("reports a slow open's longest codec call separately from its total and its catch-up", async () => {
     let now = 0n;
     const fake = fakeBackend({ "alice-token": () => Response.json(sessionOf(alice, "Alice", "CAPTAIN")) });
@@ -269,6 +288,10 @@ describe("the play service", () => {
       workerMs: 0,
     });
     expect(Number(first?.writerMaxMs)).toBeGreaterThanOrEqual(110);
+    const parts = first?.requestMs;
+    if (!parts || typeof parts !== "object") throw new Error("Missing request breakdown");
+    expect(parts).toMatchObject({ codec: spent("codec"), sqlite: spent("sqlite") });
+    expect(Object.values(parts).reduce<number>((a, b) => a + Number(b), 0)).toBe(Number(first?.ms));
     // The next open reuses the copy. Give even a short read a slow line.
     step = 1_100_000_000n;
     expect((await app.request("/v1/game/play/works", asAlice("GET"))).status).toBe(200);

@@ -46,7 +46,7 @@ export const Observed = HttpRouter.middleware((httpEffect) =>
     const { route: matched } = yield* HttpRouter.RouteContext;
     const route = matched.path === "/*" ? "unmatched" : matched.path;
     const note: RequestNote = { defect: Option.none() };
-    const play = new PlayTimes();
+    const play = new PlayTimes(began);
     const writer = new WriterWindow(clock, began);
     const exit = yield* Effect.exit(
       Effect.acquireUseRelease(

@@ -29,11 +29,12 @@ export const budget = (nanos: () => bigint, scope: Scope.Scope) =>
           }
           const began = nanos();
           ask.job.waited += began - ask.asked;
+          ask.job.request?.end("turn", began);
           const ran = yield* Effect.exit(Effect.sync(() => ask.work(() => nanos() - began < SLICE_NS)));
           const elapsed = nanos() - began;
           ask.job.simulated += elapsed;
           writerWatch.spent("tick", elapsed);
-          ask.job.request?.slice(elapsed);
+          ask.job.request?.spent("tick", began, elapsed);
           Deferred.doneUnsafe(ask.done, ran);
           yield* Effect.yieldNow;
         }
@@ -43,7 +44,9 @@ export const budget = (nanos: () => bigint, scope: Scope.Scope) =>
     return (job: Job, work: (more: () => boolean) => boolean) =>
       Effect.suspend(() => {
         const done = Deferred.makeUnsafe<boolean>();
-        asks.push({ job, asked: nanos(), work, done });
+        const at = nanos();
+        job.request?.begin("turn", at);
+        asks.push({ job, asked: at, work, done });
         asked.openUnsafe();
         return Deferred.await(done).pipe(Effect.tap(() => Effect.yieldNow));
       });
