@@ -27,22 +27,43 @@ import {
   SPANS,
 } from "./tables.ts";
 import { ahead, at, otherMouth } from "./tiles.ts";
-import { nextOf, portTo, sendsOf, takes, wants, wayOut, waysOf, wireOf } from "./wire.ts";
+import {
+  armAt,
+  nextOf,
+  outletMask,
+  passingMask,
+  portTo,
+  sendsOf,
+  takes,
+  wants,
+  wayOut,
+  waysOf,
+  wireOf,
+} from "./wire.ts";
 import { changed, held, holderOf, type Holders, place, type Yard } from "./yard.ts";
 /**
  * The tiles the piece on a tile hands things to: a tunnel's way-in mouth its far mouth, under the
  * ground; a piece with ways each way open; a piece of more than one tile each of its ways out; any
  * other the one tile it hands to.
  */
-export function handsTo(y: Yard, t: number): number[] {
+export function handsTo(y: Yard, t: number, n: Item | null = null): number[] {
   const i = pieceOf(y, t);
   const k = y.kind[i] ?? NONE;
   if (k === NONE) return [];
   if (SPANS[k] === 1 && (y.span[i] ?? 0) > 0) return [otherMouth(y, i)];
-  if (waysOf(k) > 0) return [0, 1, 2].map((w) => wayOut(y, i, w)).filter((o) => o >= 0);
-  if (isBig(k)) return outsOf(y, i).flatMap((_, port) => [portTo(y, i, port)].filter((o) => o >= 0));
-  const n = nextOf(y, i);
-  return n >= 0 ? [n] : [];
+  const out: number[] = [];
+  const send = (from: number, to: number) => {
+    if (to < 0) return;
+    const mask = outletMask(y, from, to);
+    if (!mask) out.push(to);
+    else for (let bit = 0; mask >> bit !== 0; bit++) if (mask & (1 << bit)) out.push(armAt(y, from, bit));
+  };
+  if (waysOf(k) > 0) {
+    const ways = n === null ? 7 : sendsOf(y, i, n);
+    for (let w = 0; w < waysOf(k); w++) if ((ways >> w) & 1) send(i, wayOut(y, i, w));
+  } else if (isBig(k)) outsOf(y, i).forEach((o, port) => send(i + o.dx + o.dy * y.land.w, portTo(y, i, port)));
+  else send(i, nextOf(y, i));
+  return out;
 }
 
 /** The research a yard knows before its charged cells lose bars, and how often they do (`beat.ts`). */
@@ -113,8 +134,6 @@ function reached(y: Yard, from: number, ours: ReadonlySet<number>, n: Item | nul
       if (o >= 0 && takes(y, o, ahead(y, i))) next.push(o);
       continue;
     }
-    const taps = wireOf(y).taps?.[i] ?? 0;
-    for (let d = 0; taps >> d !== 0; d++) if (taps & (1 << d)) next.push(toward(y.land, i, d));
     if (CARRIES[k] !== 1) {
       if (n === null || wants(y, i, n)) found.push(i);
       continue;
@@ -123,9 +142,9 @@ function reached(y: Yard, from: number, ours: ReadonlySet<number>, n: Item | nul
       next.push(otherMouth(y, i));
       continue;
     }
-    const ways = waysOf(k) > 0 && n !== null ? sendsOf(y, i, n) : 7;
-    const to = waysOf(k) > 0 ? [0, 1, 2].map((w) => ((ways >> w) & 1 ? wayOut(y, i, w) : -1)) : handsTo(y, i);
-    for (const o of to) if (o >= 0 && takes(y, o, i)) next.push(o);
+    const passing = passingMask(wireOf(y), i);
+    for (let bit = 0; passing >> bit !== 0; bit++) if (passing & (1 << bit)) next.push(armAt(y, i, bit));
+    for (const o of handsTo(y, i, n)) if (takes(y, o, i)) next.push(o);
   }
   return found;
 }

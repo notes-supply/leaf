@@ -77,7 +77,7 @@ import {
   UNPACKER,
   WORK_OF,
 } from "./tables.ts";
-import { behind, unpackWays } from "./tiles.ts";
+import { pickupOf, unpackWays } from "./tiles.ts";
 import { nextOf, takes } from "./wire.ts";
 import { type Counts, counts, holderOf, type Landing, type Print, type PrintBox, type Yard } from "./yard.ts";
 
@@ -212,7 +212,7 @@ function edgesOf(
   // Measuring substitutes adjacent crates at the boundary. Keep each
   // spring's pickup and landing inside so neither can become a probe.
   for (let i = y.kind.indexOf(LEAPFROG); i >= 0; i = y.kind.indexOf(LEAPFROG, i + 1)) {
-    const pickup = behind(y, i);
+    const pickup = pickupOf(y, i);
     const landing = nextOf(y, i);
     if (inside.has(i) !== inside.has(pickup) || inside.has(i) !== inside.has(landing))
       return { why: "Include the Arm, its pickup and its landing together", tile: i };

@@ -18,6 +18,7 @@ import { REACTOR_INFO } from "./content/reactor.ts";
 import { heatGiven, heatOf } from "./heat.ts";
 import { alight } from "./kinds/burner.ts";
 import { keep } from "./kinds/holder.ts";
+import { armSetting, DROP, hopPickup, SOURCE_SHIFT } from "./kinds/hop.ts";
 import type { Kit } from "./kinds/kit.ts";
 import { anything, empty, lay } from "./kinds/line.ts";
 import { RULES, TAKES_TURNS } from "./kinds/list.ts";
@@ -111,6 +112,7 @@ import {
   ground,
   kindAt,
   otherMouth,
+  pickupOf,
   unpackWays,
   WAY_TURN,
   wayIn,
@@ -144,6 +146,7 @@ import {
   type Paced,
   place,
   put,
+  shutTo,
   take,
   type TileList,
   tunnelOf,
@@ -207,6 +210,7 @@ export function sidesTaken(y: Yard, i: number): number {
  */
 export function takes(y: Yard, to: number, from: number): boolean {
   if (to < 0) return false;
+  if (y.kind[to] === LEAPFROG && y.shut[to]) return from >= 0 && pickupOf(y, to) === from;
   for (let way = 0; way < 4; way++) if (toward(y.land, to, way) === from) return ((sidesTaken(y, to) >> way) & 1) === 1;
   return false;
 }
@@ -236,7 +240,10 @@ const PLAIN = Uint8Array.from(RULES, (r) => (r.wants === anything && r.room === 
 /** Whether the tile at `i` has something finished that it means to hand to the tile at `to`. */
 export function ready(y: Yard, i: number, to: number): boolean {
   if (i < 0) return false;
-  if (CARRIES[y.kind[i] ?? NONE] === 1 && y.wire) return readyCarrier(y, i, to, y.wire, DELIVERY);
+  // A turn-taking crossing must not wait for an outlet serving an Arm.
+  const wire = y.wire;
+  if (wire && (wire.taken[to] ?? 0) >= 16 && outletMask(y, i, to)) return false;
+  if (CARRIES[y.kind[i] ?? NONE] === 1 && wire) return readyCarrier(y, i, to, wire, DELIVERY);
   const r = rulesAt(y, i);
   return r ? r.ready(KIT, y, pieceOf(y, i), to) : false;
 }
@@ -275,8 +282,9 @@ export function onTurn(
  * (`Wire.taken`, which `takes` reads too), whether it takes that thing (`wants`), and whether it has
  * room for it this tick (its kind's `room`).
  */
-export function accepts(y: Yard, to: number, n: number, side: number, wire: Wire): boolean {
-  if (to < 0 || (((wire.taken[to] ?? 0) >> side) & 1) === 0) return false;
+export function accepts(y: Yard, to: number, n: number, side: number, wire: Wire, drop = false): boolean {
+  // For a drop the Arm already checked the physical side at rewire.
+  if (!drop && (to < 0 || (((wire.taken[to] ?? 0) >> side) & 1) === 0)) return false;
   const k = y.kind[to] ?? NONE;
   if (PLAIN[k] === 1) return carrierRoom(y, to, wire);
   // A piece of more than one tile takes on the tile handed to, by its ports (`Wire.taken`), and as itself.
@@ -307,13 +315,10 @@ function handTo(
   if (CARRIES[k] === 1) {
     // A fast line may pass several goods through this tile without leaving
     // one there at tick end. Offer each arrival once, before it moves on.
-    if (wire.taps) {
-      const mask = wire.taps[to] ?? 0;
-      for (let d = 0; mask >> d !== 0; d++) if (mask & (1 << d) && pluck(y, to, toward(y.land, to, d), n, wire)) return;
-    }
+    if (wire.taps && wire.taps[to] && pickedUp(y, to, n, wire)) return;
     // A joiner's, or a splitter's with ways in, next way in (`turnAfter`).
     if (k === JOINER || (k === SPLITTER && (y.ins[to] ?? 0) !== 0)) y.turn[to] = turnAfter(y, to, side, wire, DELIVERY);
-    handIntoCarrier(y, to, n, side, over, vFrom, fromWait, wire, DELIVERY, depth);
+    handIntoCarrier(y, to, n, side, over, vFrom, fromWait, wire, deliveryOf(wire), depth);
     return;
   }
   const own = pieceOf(y, to);
@@ -373,9 +378,10 @@ export function refused(y: Yard, i: number, to: number, wire: Wire): void {
  */
 export function passTo(y: Yard, i: number, to: number, side: number, wire: Wire): boolean {
   const n = y.item[i] ?? NONE;
-  if (!accepts(y, to, n, side, wire)) return false;
+  const del = deliveryOf(wire);
+  if (!del.accepts(y, to, n, side, wire)) return false;
   const p = y.prog[i] ?? ACROSS;
-  handTo(y, to, n, side, p > ACROSS ? p - ACROSS : 0, CARRY[y.grade[i] ?? 0] ?? 0, p === ACROSS, wire, 0);
+  del.hand(y, to, n, side, p > ACROSS ? p - ACROSS : 0, CARRY[y.grade[i] ?? 0] ?? 0, p === ACROSS, wire, 0);
   y.item[i] = NONE;
   y.prog[i] = 0;
   y.via[i] = 0;
@@ -388,8 +394,9 @@ export const passWay = (y: Yard, i: number, way: number, wire: Wire): boolean =>
   passTo(y, i, wayOut(y, i, way), ((y.dir[i] ?? 0) + (WAY_TURN[way] ?? 0) + 2) & 3, wire);
 
 /** Carrier headroom & step hooks exposed on `KIT` for kinds (`kinds/line.ts`, `kinds/splitter.ts`, `kinds/sorter.ts`, `kinds/joiner.ts`, `kinds/under.ts`). */
-export const stepJunctionOf = (y: Yard, i: number, wire: Wire): void => stepJunction(y, i, wire, DELIVERY);
-export const stepTunnelOf = (y: Yard, i: number, wire: Wire): void => stepTunnel(y, i, wire, wire.waiting, DELIVERY);
+export const stepJunctionOf = (y: Yard, i: number, wire: Wire): void => stepJunction(y, i, wire, deliveryOf(wire));
+export const stepTunnelOf = (y: Yard, i: number, wire: Wire): void =>
+  stepTunnel(y, i, wire, wire.waiting, deliveryOf(wire));
 
 /** A holder hands on its finished piece (its row `r`), to the tile ahead. Says whether it did. */
 export function sendOut(y: Yard, i: number, r: number, wire: Wire): boolean {
@@ -397,44 +404,129 @@ export function sendOut(y: Yard, i: number, r: number, wire: Wire): boolean {
   const n = h.out[r] ?? NONE;
   const to = ahead(y, i);
   const side = ((y.dir[i] ?? 0) + 2) & 3;
-  if (!accepts(y, to, n, side, wire)) {
+  if (!offer(y, to, n, side, wire)) {
     refused(y, i, to, wire);
     return false;
   }
-  handTo(y, to, n, side, 0, 0, true, wire, 0);
   left(h, r);
   roomAt(y, i, wire.waiting);
   return true;
 }
 
+/** A holder offers its item to an adjacent tile or the Arm taking from
+ * this outlet. Neither can fall through onto a belt crossed on the way. */
+function offer(y: Yard, to: number, n: number, side: number, wire: Wire): boolean {
+  if (accepts(y, to, n, side, wire)) {
+    handTo(y, to, n, side, 0, 0, true, wire, 0);
+    return true;
+  }
+  if (!((wire.taken[to] ?? 0) & (16 << side))) return false;
+  const r = handAtOutlet(y, to, n, side, wire);
+  if (r < 0) return false;
+  y.holders.also[r] = n;
+  return true;
+}
+
+/** The Arms using this outlet, in the same bit order as passing pickups.
+ * Where an adjacent Arm is sharing with a longer one, it gets first refusal. */
+function armsAtOutlet(y: Yard, from: number, to: number, side: number, wire: Wire): number {
+  const d = (side + 2) & 3;
+  const long = ((wire.pickups?.[from] ?? 0) & (17 << d)) << 4;
+  return y.kind[to] === LEAPFROG && !y.shut[to] && y.dir[to] === d ? long | (1 << d) : long;
+}
+
+/** The nearest free Arm set to take this item from this particular outlet.
+ * A shut crate, sorter or splitter still chooses what it sends, if anything. */
+function handAtOutlet(y: Yard, to: number, n: number, side: number, wire: Wire): number {
+  const from = to + (y.land.step[side] ?? 0);
+  const mask = armsAtOutlet(y, from, to, side, wire);
+  for (let bit = (side + 2) & 3; mask >> bit !== 0; bit += 4) {
+    if (!(mask & (1 << bit))) continue;
+    const i = armAt(y, from, bit);
+    if (!wants(y, i, n)) continue;
+    const r = holderOf(y, i);
+    if (y.holders.also[r] === NONE && y.holders.out[r] === NONE) return r;
+  }
+  return -1;
+}
+
+/** For walking a line outside the tick. A masked outlet hands to these
+ * Arms instead of to the crossing. An ordinary outlet has no mask. */
+export function outletMask(y: Yard, from: number, to: number): number {
+  if (to < 0 || from < 0) return 0;
+  const wire = wireOf(y);
+  if (!wire.pickups || (wire.taken[to] ?? 0) < 16) return 0;
+  const side = y.land.step.indexOf(from - to);
+  if (side < 0 || !((wire.taken[to] ?? 0) & (16 << side))) return 0;
+  return armsAtOutlet(y, from, to, side, wire);
+}
+
+/** Which piece an outlet feeds, even when it cannot take another item
+ * right now. If none wants it, name the closest one in the refusal. */
+export function receiver(y: Yard, from: number, to: number, n: number): number {
+  const mask = outletMask(y, from, to);
+  let nearest = to;
+  for (let bit = 0; mask >> bit !== 0; bit++) {
+    if (!(mask & (1 << bit))) continue;
+    const i = armAt(y, from, bit);
+    if (wants(y, i, n)) return i;
+    if (nearest === to) nearest = i;
+  }
+  return nearest;
+}
+
+/** The Arm on one bit of a pickup mask. All these steps were checked at rewire. */
+export function armAt(y: Yard, from: number, bit: number): number {
+  return from + (y.land.step[bit & 3] ?? 0) * (1 + (bit >> 2));
+}
+
+/** In the low nibble a passing tap is adjacent. In the high nibble
+ * the other mask gives the exact distance, two or three tiles. */
+export function passingMask(wire: Wire, from: number): number {
+  const taps = wire.taps?.[from] ?? 0;
+  const far = taps >> 4;
+  if (!far) return taps;
+  return (taps & 15) | (((wire.pickups?.[from] ?? 0) & (far | (far << 4))) << 4);
+}
+
+/** A passing item is offered in order of distance, then direction. The nearer
+ * hand gets first refusal, including on a belt moving several items a tick. */
+function pickedUp(y: Yard, from: number, n: number, wire: Wire): boolean {
+  const mask = passingMask(wire, from);
+  for (let bit = 0; mask >> bit !== 0; bit++)
+    if (mask & (1 << bit) && pluck(y, armAt(y, from, bit), n, wire)) return true;
+  return false;
+}
+
 /** Both an item resting on the belt and one arriving mid-tick must
  * match the Arm's choice and have a willing landing. */
-export function pluck(y: Yard, from: number, i: number, n: number, wire: Wire): boolean {
+export function pluck(y: Yard, i: number, n: number, wire: Wire): boolean {
   if (!wants(y, i, n)) return false;
   const d = y.dir[i] ?? 0;
-  if (!((wire.taps?.[from] ?? 0) & (1 << d))) return false;
   const r = holderOf(y, i);
   if (y.holders.also[r] !== NONE || y.holders.out[r] !== NONE) return false;
+  if (!((wire.arms[r] ?? 0) & DROP)) return false;
   const to = nextOf(y, i);
   const side = (d + 2) & 3;
   // Work runs before the transport phase. Its transient headroom still
   // belongs to the last tick, so judge a carrier by the tile itself.
   if (carries(y.kind[to] ?? NONE)) {
-    if (!((wire.taken[to] ?? 0) & (1 << side)) || y.item[to] !== NONE || !wants(y, to, n)) return false;
-  } else if (!accepts(y, to, n, side, wire)) return false;
+    if (y.item[to] !== NONE || !wants(y, to, n)) return false;
+  } else if (!accepts(y, to, n, side, wire, true)) return false;
   y.holders.also[r] = n;
   return true;
 }
 
-/** Never cache a refusal here. A distant landing opening cannot wake its spring. */
+/** A distant landing opening cannot wake this Arm. Never cache a refusal here. */
 export function landHop(y: Yard, i: number, r: number, wire: Wire): void {
   const to = nextOf(y, i);
   const side = ((y.dir[i] ?? 0) + 2) & 3;
   const n = y.holders.out[r] ?? NONE;
-  if (!accepts(y, to, n, side, wire)) return;
+  if (!((wire.arms[r] ?? 0) & DROP) || !accepts(y, to, n, side, wire, true)) return;
   handTo(y, to, n, side, 0, 0, true, wire, 0);
   left(y.holders, r);
-  roomBeside(y, i, wire.waiting);
+  // Only the pickup feeds this Arm. It can be a distant segment head or far mouth.
+  wire.waiting[(wire.arms[r] ?? 0) >> SOURCE_SHIFT] = 0;
 }
 
 /** A finished thing has left a holder's row: the next of the same it holds is ready (`Holders.more`), or none is. */
@@ -457,8 +549,7 @@ export function sendPort(y: Yard, i: number, r: number, port: number, wire: Wire
   const w = y.land.w;
   const to = toward(y.land, i + o.dx + o.dy * w, o.way);
   const side = (o.way + 2) & 3;
-  if (!accepts(y, to, n, side, wire)) return false;
-  handTo(y, to, n, side, 0, 0, true, wire, 0);
+  if (!offer(y, to, n, side, wire)) return false;
   if (o.also) slot[r] = NONE;
   else left(y.holders, r);
   roomRound(y, i, wire.waiting);
@@ -475,8 +566,7 @@ export function sendHeld(y: Yard, i: number, r: number, port: number, n: number,
   if (!o || held(y.holders, r, n) === 0) return false;
   const to = toward(y.land, i + o.dx + o.dy * y.land.w, o.way);
   const side = (o.way + 2) & 3;
-  if (!accepts(y, to, n, side, wire)) return false;
-  handTo(y, to, n, side, 0, 0, true, wire, 0);
+  if (!offer(y, to, n, side, wire)) return false;
   take(y.holders, r, n);
   roomRound(y, i, wire.waiting);
   return true;
@@ -492,8 +582,7 @@ export function sendMade(y: Yard, i: number, port: number, n: number, wire: Wire
   if (!o) return false;
   const to = toward(y.land, i + o.dx + o.dy * y.land.w, o.way);
   const side = (o.way + 2) & 3;
-  if (!accepts(y, to, n, side, wire)) return false;
-  handTo(y, to, n, side, 0, 0, true, wire, 0);
+  if (!offer(y, to, n, side, wire)) return false;
   roomRound(y, i, wire.waiting);
   return true;
 }
@@ -514,6 +603,23 @@ export function notTaking(y: Yard, to: number, n: number): string | null {
 
 /** The yard's plumbing as it stands, worked out first if a change left it unknown. */
 export const wireOf = (y: Yard): Wire => y.wire ?? rewire(y);
+
+const NO_ARMS = new Int32Array(0);
+
+/** Whether an Arm facing d can take from this exact outlet. Check the
+ * individual port, not merely the anchor of a machine several tiles wide. */
+export function facesArm(y: Yard, from: number, d: number): boolean {
+  if (from < 0 || y.kind[from] === NONE) return false;
+  if (y.part[from] !== 0) {
+    const own = pieceOf(y, from);
+    for (const o of outsOf(y, own)) if (o.way === d && own + o.dx + o.dy * y.land.w === from) return true;
+    return false;
+  }
+  const to = toward(y.land, from, d);
+  const ways = waysOf(y.kind[from] ?? NONE);
+  for (let w = 0; w < ways; w++) if (wayOut(y, from, w) === to) return true;
+  return ways === 0 && nextOf(y, from) === to;
+}
 
 /** Works out the yard's plumbing from what stands where. */
 export function rewire(y: Yard): Wire {
@@ -560,19 +666,51 @@ export function rewire(y: Yard): Wire {
   const every = { work: tileList(work, n), burners: tileList(burners, n) };
   const taken = new Uint8Array(n);
   for (let i = 0; i < n; i++) if (kind[i] !== NONE) taken[i] = sidesTaken(y, i);
+  let redirects = false;
+  let atOutlet: Map<number, number[]> | undefined;
+  let arms = NO_ARMS;
   let taps: Uint8Array | null = null;
-  for (const i of work) {
-    if (kind[i] !== LEAPFROG) continue;
-    const from = behind(y, i);
-    if (kind[from] !== BELT || ahead(y, from) === i) continue;
-    taps ??= new Uint8Array(n);
-    taps[from] = (taps[from] ?? 0) | (1 << (y.dir[i] ?? 0));
+  let pickups: Uint8Array | null = null;
+  for (let i = kind.indexOf(LEAPFROG); i >= 0; i = kind.indexOf(LEAPFROG, i + 1)) {
+    const d = y.dir[i] ?? 0;
+    const pickup = hopPickup(y, i);
+    const from = pickupOf(y, i);
+    const passing = lit[i] === 1 && kind[from] === BELT && y.dir[from] !== d;
+    if (arms === NO_ARMS) arms = new Int32Array(y.holders.size);
+    // A landing takes a drop even if a different Arm diverts the adjacent
+    // outlet on that side. Read the physical inlet before any redirection.
+    const dest = nextOf(y, i);
+    const side = (d + 2) & 3;
+    const drop = dest >= 0 && (sidesTaken(y, dest) & (1 << side)) !== 0;
+    arms[holderOf(y, i)] = armSetting(y, i, from, passing, drop);
+    if (passing) {
+      taps ??= new Uint8Array(n);
+      taps[from] = (taps[from] ?? 0) | (1 << (d + (pickup === 1 ? 0 : 4)));
+    }
+    if (pickup === 1 || (!passing && !facesArm(y, from, d))) continue;
+    pickups ??= new Uint8Array(n);
+    pickups[from] = (pickups[from] ?? 0) | (1 << (d + (pickup - 2) * 4));
+    if (passing) continue;
+    if (carries(kind[from] ?? NONE)) redirects = true;
+    atOutlet ??= new Map();
+    const source = pieceOf(y, from);
+    const list = atOutlet.get(source);
+    if (list) list.push(i);
+    else atOutlet.set(source, [i]);
+    // Route that one outlet to the Arm. The crossing must neither join its
+    // belt segment nor pull its goods into a fast merge. Other sides stay open.
+    const to = toward(y.land, from, d);
+    taken[to] = ((taken[to] ?? 0) & ~(1 << side)) | (16 << side);
   }
-  const transport = compileTransport(y, taken, DELIVERY, taps);
+  const transport = compileTransport(y, taken, DELIVERY, taps, atOutlet);
   const recipes = ALL_KINDS.map((k) => recipesFor(y.open, k));
   const wire: Wire = {
     ...transport,
+    arms,
     taps,
+    pickups,
+    redirects,
+    receiving: -1,
     taken,
     work: every.work,
     burners: every.burners,
@@ -639,10 +777,35 @@ export const DELIVERY: Delivery = {
   drain,
 };
 
+/** The carrier hands immediately after a successful offer. Remember the
+ * receiver only for this pair of calls. An internal arrival at a tunnel's
+ * far mouth has no offer and must never be taken from the surface above it. */
+const PICKING_UP: Delivery = {
+  ...DELIVERY,
+  accepts(y, to, n, side, wire) {
+    if (!((wire.taken[to] ?? 0) & (16 << side))) return accepts(y, to, n, side, wire);
+    wire.receiving = handAtOutlet(y, to, n, side, wire);
+    return wire.receiving >= 0;
+  },
+  hand(y, to, n, side, over, vFrom, fromWait, wire, depth) {
+    const r = wire.receiving;
+    if (r < 0) handTo(y, to, n, side, over, vFrom, fromWait, wire, depth);
+    else {
+      wire.receiving = -1;
+      y.holders.also[r] = n;
+    }
+  },
+};
+
+export const deliveryOf = (wire: Wire): Delivery => (wire.redirects ? PICKING_UP : DELIVERY);
+
 /** The tile a piece of more than one tile's way out `port` sends to, or -1. */
-export function portTo(y: Yard, i: number, port: number): number {
+export function portTo(y: Yard, i: number, port: number, item?: number): number {
   const o = outsOf(y, i)[port];
-  return o ? toward(y.land, i + o.dx + o.dy * y.land.w, o.way) : -1;
+  if (!o) return -1;
+  const from = i + o.dx + o.dy * y.land.w;
+  const to = toward(y.land, from, o.way);
+  return item === undefined ? to : receiver(y, from, to, item);
 }
 
 /** The power there is and the power drawn; the share of ticks the machines work on (`pace`), and as every screen says it (`speed`). */
@@ -774,6 +937,7 @@ export const KIT: Kit = {
   place,
   tunnelRow,
   insTo,
+  shutTo,
   unpackWays,
   mostHeld,
   // The tiles about a piece.
@@ -818,6 +982,7 @@ export const KIT: Kit = {
   boxRun,
   pieceOf,
   portTo,
+  receiver,
   outsOf,
   sendsThing,
   takesAt,

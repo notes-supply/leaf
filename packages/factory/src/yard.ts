@@ -11,7 +11,7 @@ import type { Design, Measured } from "./designs.ts";
 import { withDocks } from "./docks.ts";
 import type { Heat } from "./heat.ts";
 import type { Sky } from "./islands.ts";
-import { hopReach, reachForHop, retarget } from "./kinds/hop.ts";
+import { pickupTo, reachForHop, retarget } from "./kinds/hop.ts";
 import type { Land } from "./land.ts";
 import type { Launches } from "./launches.ts";
 import { type ProjectBook, withProjects } from "./projects.ts";
@@ -215,10 +215,18 @@ export interface Wire {
   readonly burners: TileList;
   /** The same, as the tick runs them (`Paced`): read by the tick, and by the power book for what burned. */
   readonly paced: Paced;
-  /** For each tile, the sides it takes things in from, a bit each (`sidesTaken`). */
+  /** Sides that take from the adjacent outlet in bits 0–3. Bits 4–7 route that outlet to a distant Arm. */
   readonly taken: Uint8Array;
-  /** Directions to powered Leapfrogs picking from each belt, or null without taps. */
+  /** Per active Arm's holder row, pickup tile, passing-belt flag and work (kinds/hop.ts). */
+  readonly arms: Int32Array;
+  /** A bit per direction from a passing belt to a powered Arm. Above bit 3, a longer reach. */
   readonly taps: Uint8Array | null;
+  /** Two sets of directions from a source to Arms two and three tiles away. */
+  readonly pickups: Uint8Array | null;
+  /** A carrier hands through an Arm to a distant tile. */
+  readonly redirects: boolean;
+  /** The Arm that accepted the current handoff at an outlet, cleared by that handoff. */
+  receiving: number;
   /** For each kind of machine, the recipes it may make (`recipesFor`): all a machine reads of what is unlocked. */
   readonly recipes: readonly (readonly Recipe[])[];
   /** Bitset (`(ITEM_COUNT + 7) >> 3` bytes per kind) where bit `out` is 1 if kind `k` may make output `out`. */
@@ -296,7 +304,7 @@ export interface Entry {
   /** The highest kind, by its number, of any piece it would stand again, -1 for none: what keeping it asks too. */
   readonly top: number;
   /** A Leapfrog put back by Undo, even in a selection with a higher-numbered kind. */
-  readonly hop: "plain" | "set" | null;
+  readonly hop: "plain" | "set" | "pickup" | null;
   /** The highest grade of any piece it would stand again, 1 for none above the first: and this. */
   readonly grade: number;
 }
@@ -842,10 +850,19 @@ function clearTile(y: Yard, i: number): void {
   y.boxes.delete(i);
 }
 
+/** An Arm keeps its pickup in the bits a splitter uses for its shut ways. */
+export function shutTo(y: Yard, i: number, shut: number): void {
+  if (y.shut[i] === shut) return;
+  if (y.kind[i] === LEAPFROG) {
+    pickupTo(y, i, holderOf(y, i), shut, NONE);
+    changed(y);
+  } else y.shut[i] = shut;
+}
+
 /** Sets a machine's front inputs or a splitter's ways in; with none left, its next way in goes from `turn` too (`kinds/splitter.ts`). Who takes from whom changes, so the plumbing is worked out again. */
 export function insTo(y: Yard, i: number, ins: number): void {
   if (y.ins[i] === ins) return;
-  if (y.kind[i] === LEAPFROG) retarget(y.holders, holderOf(y, i), hopReach(y, i), reachForHop(ins), NONE);
+  if (y.kind[i] === LEAPFROG) retarget(y, i, holderOf(y, i), reachForHop(ins), NONE);
   y.ins[i] = ins;
   if (ins === 0 && !y.part[i]) y.turn[i] = (y.turn[i] ?? 0) & 3;
   changed(y);

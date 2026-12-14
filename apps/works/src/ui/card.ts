@@ -10,8 +10,6 @@
 import {
   at,
   carries,
-  DX,
-  DY,
   HOP_REACHES,
   isItem,
   LEAPFROG,
@@ -59,11 +57,12 @@ import { lineWith, lineWithout } from "../queue.ts";
 import { buyCartHere, changeDock, dockSays, dockView } from "../sends/docks.ts";
 import { sendFrom } from "../sends/offering.ts";
 import { yardSfx } from "../sound.ts";
-import { S, toolHooks, toPage } from "../state.ts";
+import { gradeInHand, pickupInHand, reachInHand, S, toolHooks, toPage } from "../state.ts";
 import {
   flipAt,
   forgetDesign,
   hold,
+  keepAim,
   pickFrom,
   placeDesign,
   raiseAt,
@@ -82,7 +81,7 @@ import { clockBusy, clockNode, feedClock, keepClock } from "./clocks.ts";
 import { coverVersion, yardCardBoxes } from "./covers.ts";
 import { closePanel, openPanel } from "./panels.ts";
 import { facePrint, printOf, related } from "./prints.ts";
-import { clockRef, DESIGNS_REF, itemRef, plotRef, tileRef } from "./refs.ts";
+import { clockRef, DESIGNS_REF, itemRef, machineRef, plotRef, tileRef } from "./refs.ts";
 import { researchHooks } from "./research.ts";
 import { SMALL } from "./screens.ts";
 import { feedShares, sharesBusy, sharesNode } from "./shares.ts";
@@ -172,7 +171,22 @@ const HANDS: Hands = {
     closePanel();
     setTool(LOADING, q);
   },
-  act: (a) => !("refused" in doNow(a)),
+  act: (a) => {
+    if ("refused" in doNow(a)) return false;
+    // The buttons select immediately. Keep the printed settings in step,
+    // even if Undo comes before the next tick would refresh the card.
+    if (a.do === "hop") refreshCard();
+    return true;
+  },
+  setArm: (choice) => {
+    if (S.tool !== LEAPFROG) return false;
+    S.hop = { ...S.hop, ...choice };
+    keepAim(true);
+    toolHooks.changed();
+    // The other row offers different rates now, even before the next yard tick.
+    refreshCard();
+    return true;
+  },
   turn: (x, y) => void turnAt(x, y),
   turnTo: (x, y, dir) => void turnTo(x, y, dir),
   mouth: (x, y, dir, open) => void mouthAt(x, y, dir, open),
@@ -181,7 +195,10 @@ const HANDS: Hands = {
   move: moveFrom,
   remove: (x, y) => void takeAway(x, y),
   clearLine: (x, y) => void clearLineAt(x, y),
-  raise: (x, y) => void raiseAt(x, y),
+  raise: (x, y) => {
+    // A second press must not buy another grade or turn the Arm.
+    if (raiseAt(x, y) && S.world.kind[at(S.world, x, y)] === LEAPFROG) close();
+  },
   way: (x, y, way) => void wayAt(x, y, way),
   buy: buyLand,
   clear: clearLand,
@@ -333,20 +350,14 @@ export function tileBox(x: number, y: number, ref?: string): Spot {
   const i = ref?.startsWith("tile:") ? at(w, x, y) : -1;
   const box = onPage(i < 0 ? { x, y, w: 1, h: 1 } : pieceBox(w, i));
   if (!ref) return box;
-  if (w.kind[i] === LEAPFROG && !sheetScreen()) {
-    // Keep the pickup in sight, and leave all the possible landings free.
-    // The card stays put when the reach changes under the pointer.
-    const d = w.dir[i] ?? 0;
-    const dx = DX[d] ?? 0;
-    const dy = DY[d] ?? 0;
-    const run = (start: number, end: number) =>
-      onPage({
-        x: x + Math.min(dx * start, dx * end),
-        y: y + Math.min(dy * start, dy * end),
-        w: 1 + Math.abs(dx * (end - start)),
-        h: 1 + Math.abs(dy * (end - start)),
-      });
-    return { ...run(-1, 0), keep: { ...hud, partner: run(1, Math.max(...HOP_REACHES) + 1) } };
+  if (w.kind[i] === LEAPFROG) {
+    // A turn must leave Rotate under the pointer. Frame the whole sweep
+    // of the longer end, including when a member changes both distances.
+    const r = Math.max(...HOP_REACHES) + 1;
+    // If the player zooms in again while the card stays open, keep
+    // the base clear in preference to squeezing the card off the page.
+    const sweep = onPage({ x: x - r, y: y - r, w: 2 * r + 1, h: 2 * r + 1 });
+    return { ...sweep, keep: { ...hud, partner: box } };
   }
   const other = i < 0 ? -1 : partnerOf(w, i);
   const keep = other < 0 ? hud : { ...hud, partner: onPage(pieceBox(w, other)) };
@@ -440,6 +451,14 @@ export function closeCard(): void {
   close();
 }
 
+/** The same reach controls on the Arm in hand and the Arm on the yard. */
+export function openArm(b: HTMLButtonElement): void {
+  if (S.tool !== LEAPFROG) return;
+  const r = b.getBoundingClientRect();
+  const ref = machineRef(LEAPFROG, gradeInHand(LEAPFROG));
+  pick(ref, r.x, r.y, r.width, r.height, lastVia() === "touch" && sheetScreen() ? { foot: true } : hud);
+}
+
 /**
  * Pins the card of the area Select has marked beside it, a sheet for a finger: what is set on all of
  * it at once, its pieces' clocks (`clocks.ts`). Asked again with the card up, it is put away.
@@ -479,6 +498,84 @@ export function refreshCard(): void {
   keepStatusRoom();
 }
 
+type Pan = (dx: number, dy: number) => void;
+type Scale = (z: number) => void;
+
+/** At the first tap, fit both ends clear of the books and the hand. Zoom
+ * about the actual touch so a second tap there still builds on that tile.
+ * At the edge the player can pan the rest, keeping the tiles big enough to tap. */
+export function frameArmAim(x: number, y: number, scale: (z: number, about: At) => void): void {
+  if (!S.aim || !sheetScreen()) return;
+  const vertical = (S.dir & 1) !== 0;
+  const mid = vertical ? y : x;
+  const cross = vertical ? x : y;
+  let left = 0;
+  let right = vertical ? window.innerHeight : window.innerWidth;
+  for (const box of yardCardBoxes()) {
+    const start = vertical ? box.x : box.y;
+    if (cross < start || cross > start + (vertical ? box.w : box.h)) continue;
+    const edge = vertical ? box.y : box.x;
+    const end = edge + (vertical ? box.h : box.w);
+    if (end < mid) left = Math.max(left, end);
+    if (edge > mid) right = Math.min(right, edge);
+  }
+  const base = onPage({ x: S.aim.x, y: S.aim.y, w: 1, h: 1 });
+  const a = vertical ? base.y : base.x;
+  const back = pickupInHand();
+  const drop = reachInHand() + 1;
+  const low = a - (S.dir < 2 ? back : drop) * base.w;
+  const high = a + (1 + (S.dir < 2 ? drop : back)) * base.w;
+  const fit = Math.min((mid - left - 4) / (mid - low), (right - mid - 4) / (high - mid));
+  if (fit < 1 && base.w > 24) scale(S.view.z * Math.max(24 / base.w, fit), { x, y });
+}
+
+/** Make room once, for both sets of choices. The two distances can then
+ * change under a still pointer without moving the card or the yard. */
+function frameArm(card: HTMLElement, pan: Pan, scale: Scale): (() => void) | undefined {
+  const sheet = card.classList.contains("sheet");
+  const frame = card.getBoundingClientRect();
+  const style = getComputedStyle(document.body);
+  const top = (Number.parseFloat(style.getPropertyValue(sheet ? "--sheet-top" : "--toph")) || 0) + 2 * GAP;
+  const floor = window.innerHeight - (Number.parseFloat(style.getPropertyValue("--sheet-floor")) || 0);
+  const bottom = sheet
+    ? floor - sheetMinimum(frame.height, window.innerHeight)
+    : Number.parseFloat(style.getPropertyValue("--handt")) || floor;
+  const first = askedBox();
+  // On a phone the side column and Fika stand at opposite ends of the sheet.
+  const cat = sheet ? document.getElementById("cat")?.getBoundingClientRect() : undefined;
+  const left = sheet ? (cat?.right ?? 0) + GAP / 2 : 2 * GAP;
+  const right = sheet ? frame.width - GAP / 2 : window.innerWidth - 2 * GAP;
+  const below = bottom - GAP;
+  const fits = first.x >= left && first.y >= top && first.x + first.w <= right && first.y + first.h <= below;
+  const beside = first.x + first.w <= frame.left || first.x >= frame.right;
+  if (fits && (sheet ? first.y + first.h <= frame.top : beside)) return;
+
+  const cam = S.cam;
+  const before = { ...cam, z: S.view.z };
+  const across = right - left - (sheet ? 0 : frame.width + GAP);
+  const ratio = Math.min(1, across / first.w, (below - top) / first.h);
+  if (ratio < 1) scale(before.z * ratio);
+  const run = askedBox();
+  // Keep the base where it was pressed if there is room. At a zoom step
+  // the top left of the yard stays fixed, so anchor the base again.
+  const cx = first.x + first.w / 2;
+  const cy = first.y + first.h / 2;
+  const edge = left + (!sheet && cx > window.innerWidth / 2 ? frame.width + GAP : 0);
+  const x = Math.max(edge, Math.min(cx - run.w / 2, edge + across - run.w));
+  const y = sheet ? top : Math.max(top, Math.min(cy - run.h / 2, below - run.h));
+  pan(x - run.x, y - run.y);
+  moveCard(canvasCard, askedBox());
+  const { w, h, z, dpr } = S.view;
+  const lifted = { ...cam };
+  return () => {
+    if (cam !== S.cam || cam.x !== lifted.x || cam.y !== lifted.y) return;
+    if (z !== S.view.z || dpr !== S.view.dpr || w !== S.view.w || h !== S.view.h) return;
+    scale(before.z);
+    const k = S.view.z / S.view.dpr;
+    pan((cam.x - before.x) * k, (cam.y - before.y) * k);
+  };
+}
+
 /**
  * Keeps the yard in step with the cards: the tile whose card is pinned is marked on the yard, with a
  * tap. A finger's card is a sheet the kit keeps off its tile (along the bottom, or the top); where
@@ -486,7 +583,7 @@ export function refreshCard(): void {
  * is placed again beside it, whole along the bottom. For a piece with two ends, make room for both
  * above the sheet, or for the other end first if the run is too long.
  */
-export function followCards(pan: (dx: number, dy: number) => void): void {
+export function followCards(pan: Pan, scale: Scale): void {
   let was = -1;
   let returnView: (() => void) | undefined;
   const own = scope();
@@ -502,8 +599,14 @@ export function followCards(pan: (dx: number, dy: number) => void): void {
     if (now < 0) return;
     sfx.tap();
     own.frame(() => {
+      if (S.picked !== now) return;
+      if (S.world.kind[now] === LEAPFROG) {
+        const card = document.querySelector<HTMLElement>(".k-info.pinned");
+        if (card) returnView = frameArm(card, pan, scale);
+        return;
+      }
       const sheet = document.querySelector(".k-info.sheet");
-      if (!sheet || S.picked !== now) return;
+      if (!sheet) return;
       const ref = partnerOf(S.world, S.picked) < 0 ? undefined : tileRef(S.picked);
       const short = cut(sheet);
       if (!short && !ref) return;

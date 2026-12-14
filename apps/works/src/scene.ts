@@ -26,6 +26,7 @@ import {
   FIXED,
   GIVES,
   holderOf,
+  hopPickup,
   hopReach,
   isFilled,
   isItem,
@@ -48,7 +49,7 @@ import {
 import { lessMotion } from "@sequoia-leaf/kit/dom.ts";
 import { aheadUntil } from "@sequoia-leaf/kit/pace.ts";
 import type { Layer, Painter } from "@sequoia-leaf/kit/painter.ts";
-import { CORAL, CREAM, GOLD, SKY } from "@sequoia-leaf/kit/palette.ts";
+import { CORAL, CREAM, GOLD, INK, LEAF, SKY } from "@sequoia-leaf/kit/palette.ts";
 import { clamp, type Pt } from "@sequoia-leaf/kit/util.ts";
 
 import { ALONG, beltTile, gradedTop, hoodOf, marchAt, PAINTS, ride, TILE, woodOf } from "./art/belts.ts";
@@ -112,6 +113,7 @@ import {
   type Group,
   handGrade,
   type Mark,
+  pickupInHand,
   reachInHand,
   S,
   standsOn,
@@ -436,19 +438,22 @@ function wear(art: Art, page: KindPage, k: number, c: number, head: number): voi
   }
 }
 
-/** The green pickup, a dotted hop and the gold landing, in tile centres. */
-function hopMarks(g: Painter, x: number, y: number, d: number, reach: number): void {
-  const distance = TILE * (reach + 1);
-  const dx = DX[d] ?? 0,
-    dy = DY[d] ?? 0;
-  corners(g, x - dx * TILE, y - dy * TILE, TILE, TILE, "#95de99", true);
-  for (let a = 10; a <= distance - 10; a += 4) {
-    const px = x + 7 + dx * a,
-      py = y + 7 + dy * a;
-    g.rect(px - 1, py - 1, 4, 4, "#361c22");
-    g.rect(px, py, 2, 2, GOLD[2]);
+/** Green to the pickup, gold to the drop. Keep the centre of each end
+ * clear so the member can see the item or port under the corners. */
+function hopMarks(g: Painter, x: number, y: number, d: number, reach: number, pickup: number): void {
+  const dx = DX[d] ?? 0;
+  const dy = DY[d] ?? 0;
+  for (let sign = -1; sign <= 1; sign += 2) {
+    const distance = TILE * (sign < 0 ? pickup : reach + 1);
+    const colour = sign < 0 ? LEAF : GOLD[2];
+    for (let a = 10; a <= distance - 10; a += 4) {
+      const px = x + 7 + dx * sign * a;
+      const py = y + 7 + dy * sign * a;
+      g.rect(px - 1, py - 1, 4, 4, INK);
+      g.rect(px, py, 2, 2, colour);
+    }
+    corners(g, x + dx * sign * distance, y + dy * sign * distance, TILE, TILE, colour, true);
   }
-  corners(g, x + dx * distance, y + dy * distance, TILE, TILE, GOLD[2], true);
 }
 
 /** The lines between pylons (`wires.ts`). */
@@ -548,7 +553,14 @@ function inHand(f: Frame, grp: Group): void {
   g.from(f.held, 0, 0, wide, high, box.x * TILE - ROOM.side - cx, box.y * TILE - ROOM.top - cy, 0.88);
   const single = grp.at.length === 1 ? grp.at[0] : null;
   if (single?.kind === LEAPFROG)
-    hopMarks(g, single.x * TILE - cx, single.y * TILE - cy, single.dir, reachForHop(single.ins));
+    hopMarks(
+      g,
+      single.x * TILE - cx,
+      single.y * TILE - cy,
+      single.dir,
+      reachForHop(single.ins),
+      reachForHop(single.shut),
+    );
   const bad = grp.why.some((r) => r !== null);
   corners(g, box.x * TILE - cx, box.y * TILE - cy, box.w * TILE, box.h * TILE, bad ? CORAL : GOLD[2], true);
 }
@@ -1113,7 +1125,14 @@ function marksLayer(f: Frame): void {
   }
   if (S.picked !== null && w.kind[S.picked] === LEAPFROG && tool === null) {
     const i = S.picked;
-    hopMarks(g, (i % land.w) * TILE - cx, Math.floor(i / land.w) * TILE - cy, (w.dir[i] ?? 0) & 3, hopReach(w, i));
+    hopMarks(
+      g,
+      (i % land.w) * TILE - cx,
+      Math.floor(i / land.w) * TILE - cy,
+      (w.dir[i] ?? 0) & 3,
+      hopReach(w, i),
+      hopPickup(w, i),
+    );
   }
   if (marking.mark) marked(g, w, marking.mark, cx, cy);
   else if (S.corner) corners(g, S.corner.x * TILE - cx, S.corner.y * TILE - cy, TILE, TILE, GOLD[2], true);
@@ -1182,7 +1201,7 @@ function marksLayer(f: Frame): void {
         inletsOn(g, art, tool, S.dir, x, y, w.kind[i] === tool ? (w.ins[i] ?? 0) : 1);
       }
       const col = bad ? CORAL : GOLD[2];
-      if (tool === LEAPFROG) hopMarks(g, x, y, S.dir, reachInHand());
+      if (tool === LEAPFROG) hopMarks(g, x, y, S.dir, reachInHand(), pickupInHand());
       if (REACHES[tool] === 1) {
         const ring = ((REACH.pylon * w.open.reach) / 10_000) * TILE;
         pixelRing(g, x + 8, y + 8, ring, ring, col, 2);

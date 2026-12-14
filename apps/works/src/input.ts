@@ -16,7 +16,7 @@
  * that does not move it brings the interface back, and only the keys that look about are taken.
  */
 
-import { at, BELT } from "@sequoia-leaf/factory";
+import { at, BELT, LEAPFROG } from "@sequoia-leaf/factory";
 import { point, shown, surface } from "@sequoia-leaf/kit/card.ts";
 import { placeOf } from "@sequoia-leaf/kit/keyboard.ts";
 import { forControl, heldAgain, typing } from "@sequoia-leaf/kit/keys.ts";
@@ -25,7 +25,7 @@ import { type Scope, scope } from "@sequoia-leaf/kit/scope.ts";
 import { unlock } from "@sequoia-leaf/kit/sound.ts";
 
 import { bareHooks, isBare, toggleBare, unbare } from "./bare.ts";
-import { holdView, pan, releaseRide, track, zoom } from "./camera.ts";
+import { cardScale, holdView, pan, releaseRide, track, zoom } from "./camera.ts";
 import { tickPick } from "./country/pick.ts";
 import { countryHome, countryPress, mapShown, toMap } from "./country/wired.ts";
 import { callerAt } from "./events.ts";
@@ -68,7 +68,7 @@ import {
   undo,
 } from "./tools.ts";
 import { setWayIn } from "./tunnel.ts";
-import { closeCard, openCard, pointTile, stillPointer } from "./ui/card.ts";
+import { closeCard, frameArmAim, openCard, pointTile, stillPointer } from "./ui/card.ts";
 import { openTools, refreshDock } from "./ui/dock.ts";
 import { toggleBorders } from "./ui/hud.ts";
 import { closePanel, togglePanel } from "./ui/panels.ts";
@@ -334,7 +334,10 @@ function lift(e: PointerEvent): void {
   if (d.finger) {
     if (d.moved || !lifted) return;
     if (S.hand.is === "idle" || mapShown()) ask(...onYard(e, t), e.clientX, e.clientY);
-    else fingerTap(t.x, t.y);
+    else {
+      fingerTap(t.x, t.y);
+      if (S.tool === LEAPFROG && S.aim?.why === null) frameArmAim(e.clientX, e.clientY, cardScale);
+    }
     return;
   }
   if (d.doing === "hand") {

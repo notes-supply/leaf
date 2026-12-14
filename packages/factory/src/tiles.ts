@@ -2,7 +2,7 @@
  * The tiles about a piece: the four ways, the tile ahead of a piece, behind it and to its sides by the
  * way it faces, a tunnel's other mouth, and whether anything may stand on a tile at all (`ground`).
  */
-import { hopReach } from "./kinds/hop.ts";
+import { hopPickup, hopReach } from "./kinds/hop.ts";
 import { farDir, farInDir, farSlotShut } from "./kinds/tunnel.ts";
 import { tileAt, toward } from "./land.ts";
 import { LEAPFROG, NONE } from "./tables.ts";
@@ -62,6 +62,15 @@ export function ahead(y: Yard, i: number): number {
     for (let step = 1; step < reach; step++) to = toward(y.land, to, d);
   }
   return to;
+}
+
+/** The Arm's pickup, whether a passing belt or the outlet facing the Arm. */
+export function pickupOf(y: Yard, i: number): number {
+  const d = (y.dir[i] ?? 0) + 2;
+  const pickup = hopPickup(y, i);
+  let from = toward(y.land, i, d);
+  for (let step = 1; step < pickup; step++) from = toward(y.land, from, d);
+  return from;
 }
 
 /** The tile behind a piece, and to its left and right; -1 off the map. */

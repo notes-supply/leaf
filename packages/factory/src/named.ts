@@ -55,7 +55,7 @@ import {
   TOP,
 } from "./tables.ts";
 import { packWays } from "./tiles.ts";
-import { PIECE_PARTS, type Yard } from "./yard.ts";
+import { type Entry, PIECE_PARTS, type Yard } from "./yard.ts";
 
 /** What a kept yard names, as `keptNames` gathers it. */
 export interface KeptNames {
@@ -350,35 +350,41 @@ function studiesGoods(y: Yard): boolean {
   for (let r = 0; r < h.size; r++) if (h.goods[r] === 1 && y.kind[h.tile[r] ?? -1] === STUDY) return true;
   return false;
 }
-/** An older Leaf can still read an ordinary Leapfrog. Include a choice even
- * when the last one left lives only in a plan, a design or Undo. */
-export function hopsIn(y: Yard): "plain" | "set" | null {
-  let plain = false;
+/** Older readers must leave the yard alone even when only a plan, a design
+ * or a history entry remembers the longer pickup. Keep every other yard at its old version. */
+export function hopsIn(y: Yard): Entry["hop"] {
+  let hop: Entry["hop"] = null;
   for (const yard of [y, ...y.outposts]) {
     for (let i = yard.kind.indexOf(LEAPFROG); i >= 0; i = yard.kind.indexOf(LEAPFROG, i + 1)) {
-      if (yard.ins[i] || yard.set[i] !== NONE) return "set";
-      plain = true;
+      if (yard.shut[i] || yard.first[i]) return "pickup";
+      if (yard.ins[i] || yard.set[i] !== NONE) hop = "set";
+      else hop ??= "plain";
     }
   }
+  for (const e of y.redo) if (e.hop === "pickup") return "pickup";
   for (const e of y.history) {
-    if (e.hop === "set") return "set";
-    if (e.hop === "plain") plain = true;
+    if (e.hop === "pickup") return "pickup";
+    if (e.hop === "set") hop = "set";
+    else hop ??= e.hop;
   }
   for (const d of y.designs)
     for (const p of d.pieces) {
       if (p.kind !== LEAPFROG) continue;
-      if (p.ins || p.recipe !== undefined) return "set";
-      plain = true;
+      if (p.shut) return "pickup";
+      if (p.ins || p.recipe !== undefined) hop = "set";
+      else hop ??= "plain";
     }
   for (const b of y.blueprints) {
     if (!b) continue;
     for (let at = 0; at < b.pieces.length; at += PIECE_PARTS) {
       if (b.pieces[at] !== LEAPFROG) continue;
-      if (b.pieces[at + 8] || b.pieces[at + 5] !== NONE) return "set";
-      plain = true;
+      const ways = b.pieces[at + 8] ?? 0;
+      if (ways & 7) return "pickup";
+      if (ways || b.pieces[at + 5] !== NONE) hop = "set";
+      else hop ??= "plain";
     }
   }
-  return plain ? "plain" : null;
+  return hop;
 }
 
 /** Whether a yard requires version 37 (`GOODS_STUDIED`): a Study that takes any goods, in any of its yards. */

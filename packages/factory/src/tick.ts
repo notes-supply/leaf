@@ -56,6 +56,7 @@ import { moveCarts } from "./routes.ts";
 import { ITEM_COUNT, NONE, PACE, RECIPE, SPANS, SPLITTER, TIMES_MOST, timesOf } from "./tables.ts";
 import {
   catchUp,
+  type Delivery,
   drain,
   MERGING,
   stepJunction,
@@ -64,7 +65,7 @@ import {
   stepTunnel,
   stepTunnelPlain,
 } from "./transport.ts";
-import { DELIVERY, KIT, rewire, roomAt, sendOut } from "./wire.ts";
+import { deliveryOf, KIT, rewire, roomAt, sendOut } from "./wire.ts";
 import { holderOf, type Holders, take, type Wire, type Yard } from "./yard.ts";
 
 /**
@@ -324,14 +325,14 @@ function working(y: Yard, wire: Wire): void {
 }
 
 /** Dispatches a single non-segment tile in `handOn` without extra trampoline indirection. */
-function stepOrderTile(y: Yard, wire: Wire, waiting: Uint8Array, i: number): void {
+function stepOrderTile(y: Yard, wire: Wire, waiting: Uint8Array, i: number, del: Delivery): void {
   const k = y.kind[i] ?? NONE;
   if (SPANS[k] === 1 && (y.span[i] ?? 0) < 0) {
-    stepTunnel(y, i, wire, waiting, DELIVERY);
+    stepTunnel(y, i, wire, waiting, del);
     return;
   }
   const hands = HANDS[k];
-  if (hands === carryOn || k === SPLITTER) stepJunction(y, i, wire, DELIVERY);
+  if (hands === carryOn || k === SPLITTER) stepJunction(y, i, wire, del);
   else if (hands === handOut) {
     const r = holderOf(y, i);
     if (r >= 0 && y.holders.out[r] !== NONE) sendOut(y, i, r, wire);
@@ -342,14 +343,14 @@ function stepOrderTile(y: Yard, wire: Wire, waiting: Uint8Array, i: number): voi
  * `stepOrderTile` where nothing merges fast: a tunnel steps by `transport/plain.ts`. A copy, not a
  * flag, so that it stays small enough to be folded into `handOn`'s loop, as `stepOrderTile` is.
  */
-function stepPlainTile(y: Yard, wire: Wire, waiting: Uint8Array, i: number): void {
+function stepPlainTile(y: Yard, wire: Wire, waiting: Uint8Array, i: number, del: Delivery): void {
   const k = y.kind[i] ?? NONE;
   if (SPANS[k] === 1 && (y.span[i] ?? 0) < 0) {
-    stepTunnelPlain(y, i, wire, waiting, DELIVERY);
+    stepTunnelPlain(y, i, wire, waiting, del);
     return;
   }
   const hands = HANDS[k];
-  if (hands === carryOn || k === SPLITTER) stepJunction(y, i, wire, DELIVERY);
+  if (hands === carryOn || k === SPLITTER) stepJunction(y, i, wire, del);
   else if (hands === handOut) {
     const r = holderOf(y, i);
     if (r >= 0 && y.holders.out[r] !== NONE) sendOut(y, i, r, wire);
@@ -357,25 +358,25 @@ function stepPlainTile(y: Yard, wire: Wire, waiting: Uint8Array, i: number): voi
 }
 
 /** After a fast carrier more than one thing hands into steps, those of one tile behind it step (`drain`): a belt's, at its tail. */
-function drainAt(y: Yard, wire: Wire, node: number, i: number): void {
-  drain(y, node < wire.segCount ? (wire.segTiles[wire.segStart[node] ?? 0] ?? i) : i, wire, DELIVERY);
+function drainAt(y: Yard, wire: Wire, node: number, i: number, del: Delivery): void {
+  drain(y, node < wire.segCount ? (wire.segTiles[wire.segStart[node] ?? 0] ?? i) : i, wire, del);
 }
 
 /**
  * `handOn`'s steps where a fast carrier more than one thing hands into stands: the carriers of one
  * tile behind each such step right after it (`drainAt`), and the fast ones catch up at the end.
  */
-function stepMerging(y: Yard, wire: Wire, waiting: Uint8Array): void {
+function stepMerging(y: Yard, wire: Wire, waiting: Uint8Array, del: Delivery): void {
   const { order, nodeOf, segCount, waysIn } = wire;
   for (let o = 0; o < order.length; o++) {
     const i = order[o] ?? 0;
     if (waiting[i] === 1) continue;
     const node = nodeOf[i] ?? -1;
-    if (node >= 0 && node < segCount) stepSegment(y, node, wire, waiting, DELIVERY);
-    else stepOrderTile(y, wire, waiting, i);
-    if (node >= 0 && ((waysIn[node] ?? 0) & MERGING) !== 0) drainAt(y, wire, node, i);
+    if (node >= 0 && node < segCount) stepSegment(y, node, wire, waiting, del);
+    else stepOrderTile(y, wire, waiting, i, del);
+    if (node >= 0 && ((waysIn[node] ?? 0) & MERGING) !== 0) drainAt(y, wire, node, i, del);
   }
-  if (wire.fast.length > 0) catchUp(y, wire, DELIVERY);
+  if (wire.fast.length > 0) catchUp(y, wire, del);
 }
 
 /**
@@ -397,22 +398,23 @@ function handOn(y: Yard, wire: Wire, waiting: Uint8Array): void {
     wire.nodeHeld.fill(0);
     wire.phase = 1;
   }
+  const del = deliveryOf(wire);
   const order = wire.order;
   const nodeOf = wire.nodeOf;
   const segCount = wire.segCount;
   const hasNodes = nodeOf.length > 0;
   if (wire.waysIn.length !== 0) {
-    stepMerging(y, wire, waiting);
+    stepMerging(y, wire, waiting, del);
     return;
   }
   for (let o = 0; o < order.length; o++) {
     const i = order[o] ?? 0;
     if (waiting[i] === 1) continue;
     const node = hasNodes ? (nodeOf[i] ?? -1) : -1;
-    if (node >= 0 && node < segCount) stepSegmentPlain(y, node, wire, waiting, DELIVERY);
-    else stepPlainTile(y, wire, waiting, i);
+    if (node >= 0 && node < segCount) stepSegmentPlain(y, node, wire, waiting, del);
+    else stepPlainTile(y, wire, waiting, i, del);
   }
-  if (wire.fast.length > 0) catchUp(y, wire, DELIVERY);
+  if (wire.fast.length > 0) catchUp(y, wire, del);
 }
 
 // ---------- waiting ----------

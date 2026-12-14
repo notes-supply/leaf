@@ -374,7 +374,7 @@ function indexTiles(y: Yard) {
       if (k === NONE || FIXED[k] === 1) continue;
       built++;
       if (STUDIES[k] === 1) hasStudy = true;
-      if (k === LEAPFROG && y.ins[i]) longHops = true;
+      if (k === LEAPFROG && (y.ins[i] || y.shut[i] || y.first[i])) longHops = true;
       const page = pageOf(k);
       const a = draws(k) ? armsAt(y, i) : 0;
       arms[i] = a;

@@ -20,16 +20,22 @@ import { spot } from "./fields.ts";
 import { HOP_REACHES } from "./kinds/hop.ts";
 import { toward } from "./land.ts";
 import { BELT, LEAPFROG, NONE, SPAN_MOST } from "./tables.ts";
-import { ahead, at, behind, otherMouth } from "./tiles.ts";
-import { carries, nextOf, takes, wayOut, waysOf } from "./wire.ts";
+import { ahead, at, otherMouth, pickupOf } from "./tiles.ts";
+import { carries, facesArm, nextOf, outletMask, takes, wayOut, waysOf } from "./wire.ts";
 import { changed, holderOf, tunnelOf, type Yard } from "./yard.ts";
 
 /** Whether the carrier on `from` hands what it carries on to the tile `to`: by a way out or the one tile it hands to, which takes from that side; or as one mouth of a tunnel to the other. */
 function handsTo(y: Yard, from: number, to: number): boolean {
-  // A spring also plucks from a passing belt directly behind it (wire.taps).
-  if (y.kind[to] === LEAPFROG && y.kind[from] === BELT && behind(y, to) === from) return true;
+  if (
+    y.kind[to] === LEAPFROG &&
+    pickupOf(y, to) === from &&
+    (y.kind[from] === BELT || facesArm(y, from, y.dir[to] ?? 0))
+  )
+    return true;
   if (y.kind[from] === LEAPFROG) return nextOf(y, from) === to && takes(y, to, ahead(y, from));
   if (otherMouth(y, from) === to) return true;
+  // A long pickup owns the outlet that would otherwise feed this crossing.
+  if (outletMask(y, from, to)) return false;
   const ways = waysOf(y.kind[from] ?? NONE);
   for (let way = 0; way < ways; way++) if (wayOut(y, from, way) === to) return takes(y, to, from);
   return ways === 0 && nextOf(y, from) === to && takes(y, to, from);
@@ -56,7 +62,10 @@ export function beltLine(y: Yard, i: number): number[] {
       line.push(j);
     };
     join(otherMouth(y, t));
-    if (y.kind[t] === LEAPFROG) join(nextOf(y, t));
+    if (y.kind[t] === LEAPFROG) {
+      join(pickupOf(y, t));
+      join(nextOf(y, t));
+    }
     for (let way = 0; way < 4; way++) {
       const beside = toward(y.land, t, way);
       join(beside);
@@ -112,7 +121,7 @@ export function clearLine(y: Yard, x: number, z: number): Load | string {
     }
     const r = holderOf(y, i);
     y.holders.also[r] = y.holders.out[r] = NONE;
-    y.holders.work[r] = 0;
+    y.holders.work[r] = y.first[i] = 0;
     changed(y);
   }
   return load;

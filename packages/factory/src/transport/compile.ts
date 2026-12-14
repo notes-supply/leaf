@@ -122,6 +122,10 @@ function nextChild(
   return pieceChild(y, i, k, c, del);
 }
 
+/** Only aimed outlets with a distant pickup have extra downstream
+ * neighbours. No entry for an ordinary outlet or a passing belt. */
+type Pickups = ReadonlyMap<number, readonly number[]> | undefined;
+
 /** Topological downstream-before-upstream order with each multi-tile belt segment and tunnel appearing once. */
 function buildOrder(
   y: Yard,
@@ -130,6 +134,7 @@ function buildOrder(
   segHead: readonly number[],
   segLen: readonly number[],
   del: Delivery,
+  pickups: Pickups,
 ): TileList {
   const n = y.kind.length;
   const seen = new Uint8Array(n);
@@ -148,7 +153,10 @@ function buildOrder(
     while (top > 0) {
       const i = stack[top - 1] ?? 0;
       const c = child[i] ?? 0;
-      const next = nextChild(y, i, c, nodeOf, segCount, segLen, del);
+      // Give a distant Arm its chance to land before this outlet tries
+      // to refill it, just as when the two stand side by side.
+      const arms = pickups?.get(i);
+      const next = arms?.[c] ?? nextChild(y, i, c - (arms?.length ?? 0), nodeOf, segCount, segLen, del);
       if (next === -2) {
         top--;
         order.push(i);
@@ -161,9 +169,9 @@ function buildOrder(
   return tileList(order, n);
 }
 
-function emptyTransport(y: Yard, del: Delivery): CompiledTransport {
+function emptyTransport(y: Yard, del: Delivery, pickups: Pickups): CompiledTransport {
   return {
-    order: buildOrder(y, EMPTY_I16, 0, [], [], del),
+    order: buildOrder(y, EMPTY_I16, 0, [], [], del, pickups),
     nodeOf: EMPTY_I16,
     segCount: 0,
     segTiles: EMPTY_U16,
@@ -423,6 +431,7 @@ export function compileTransport(
   taken: Uint8Array,
   del: Delivery,
   taps: Uint8Array | null,
+  pickups?: Pickups,
 ): CompiledTransport {
   const n = y.kind.length;
   let hasCarrier = false;
@@ -431,7 +440,7 @@ export function compileTransport(
       hasCarrier = true;
       break;
     }
-  if (!hasCarrier) return emptyTransport(y, del);
+  if (!hasCarrier) return emptyTransport(y, del, pickups);
 
   const ins = countInputs(y, taken, del);
   const inCount = ins.count;
@@ -441,7 +450,7 @@ export function compileTransport(
   const segCount = starts.length;
   let nodeCount = segCount;
   for (let i = 0; i < n; i++) if (CARRIES[y.kind[i] ?? NONE] === 1 && nodeOf[i] === -1) nodeOf[i] = nodeCount++;
-  const order = buildOrder(y, nodeOf, segCount, heads, lens, del);
+  const order = buildOrder(y, nodeOf, segCount, heads, lens, del, pickups);
   const waysIn = waysInOf(
     { y, nodeOf, segCount, heads, stepsAt: stepsOf(order, n), inSides: ins.sides, del },
     nodeCount,

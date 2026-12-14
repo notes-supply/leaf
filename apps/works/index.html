@@ -1775,10 +1775,14 @@
       /* Leave the hand free when Another opens the grade buttons. A long
          list of things the Arm can pick up scrolls above them. */
       .k-info.pinned:not(.sheet):has(.arm-reach) {
-        --k-info-gap: var(--k-row-gap);
-        max-height: max(33dvh, calc(var(--handt, 100dvh) - var(--toph, 0px) - 2 * var(--k-inline-gap)));
-        .k-info-block {
-          padding-block: var(--k-label-gap);
+        --k-info-gap: var(--k-label-gap);
+        padding-block: var(--k-row-gap);
+        max-height: max(33dvh, calc(var(--handt, 100dvh) - var(--toph, 0px)));
+        .k-info-acts {
+          gap: var(--k-label-gap);
+        }
+        .k-info-acts > .k-btn {
+          padding-inline: var(--k-label-gap);
         }
         .k-info-pic > canvas {
           max-width: calc(var(--u) * 20);
@@ -1786,11 +1790,61 @@
           object-fit: contain;
         }
       }
-      .arm-reach > .k-btn,
-      .arm-reach > .k-btn:active {
+      .k-info.pinned:has(.arm-reach) .k-info-block {
+        padding-block: var(--k-label-gap);
+      }
+      /* Fit a whole row of goods under the two distances on a narrow
+         sheet, keeping each button at least 44 pixels high. */
+      .k-info.pinned.sheet:has(.arm-reach) {
+        container: arm / inline-size;
+        --k-info-gap: var(--k-label-gap);
+        padding-top: var(--k-label-gap);
+        .k-info-block {
+          padding-block: 0 var(--k-label-gap);
+        }
+      }
+      /* A pair of equal rows. Keep both ends in sight with room for
+         Another, even when the Arm stretches seven tiles across a line. */
+      .k-info-block:has(> .k-info-body > :is(.arm-pickup, .arm-reach)) {
+        display: grid;
+        grid-template-columns: calc(var(--u) * 43) minmax(0, 1fr);
+        align-items: center;
+        .k-info-bhead {
+          flex-direction: column;
+          gap: 0;
+        }
+      }
+      /* Two columns of books can leave just 236 pixels for the card.
+         Give the rates the whole row instead of squeezing the numbers. */
+      @container arm (width < 265px) {
+        .k-info-block:has(> .k-info-body > :is(.arm-pickup, .arm-reach)) {
+          grid-template-columns: minmax(0, 1fr);
+          gap: 0;
+          .k-info-bhead {
+            flex-direction: row;
+          }
+        }
+        .k-info-head .k-info-pic {
+          display: none;
+        }
+      }
+      :is(.arm-pickup, .arm-reach) > .k-btn,
+      :is(.arm-pickup, .arm-reach) > .k-btn:active {
         min-height: 44px;
         min-width: 0;
         padding-inline: var(--k-label-gap);
+      }
+      .k-info-block:has(.arm-pickup) .k-info-title {
+        color: var(--k-leaf);
+      }
+      .k-info:has(.arm-reach) .k-info-aside:has(.paid-back) {
+        display: none;
+      }
+      /* A turn can leave a load waiting. Give the distances the same line
+         height as the warning so Rotate stays under the pointer. */
+      .k-info:has(.arm-reach) .said {
+        font: var(--f-read);
+        text-wrap: balance;
       }
       .k-info:has(.arm-reach) .k-info-note {
         white-space: normal;
@@ -2260,6 +2314,17 @@
           justify-content: flex-end;
           gap: var(--k-row-gap);
           margin-left: 0;
+        }
+        /* Leave the right end for Put away. After Build, the same tap lands
+           on the line of text, even at 360 px. */
+        #hand:has(.arm-aim) {
+          grid-template-columns: auto minmax(0, 1fr);
+          > .end {
+            grid-column: 1;
+          }
+          > .say {
+            grid-column: 2;
+          }
         }
         /* Pressing Build, Put away or Rotate should be as easy as picking a tool. */
         #hand > .end .k-btn.sm,

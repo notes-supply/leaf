@@ -614,18 +614,21 @@ function splitterFor(open: Open): number {
 
 const arm: Ask = {
   id: "leapfrog",
-  ask: "pick one item off a mixed belt?",
+  ask: "reach across a belt with an Arm?",
   has: () => usable(LEAPFROG),
   about: (o) => kindOpen(o) === LEAPFROG,
   opens: () => tierOfKind(LEAPFROG),
-  answer: (o) => ({
-    lines: [
-      "Set an Arm beside the belt with the green corners on it.",
-      "Choose a reach on its card, then pick a good under Only this item.",
-      "If the belt or machine in the gold corners has no room, the item goes past.",
-    ],
-    show: pieceOr(LEAPFROG, kindOpen(o) === LEAPFROG ? o.picked : tileOf(LEAPFROG)),
-  }),
+  answer: (o) => {
+    const i = kindOpen(o) === LEAPFROG ? o.picked : tileOf(LEAPFROG);
+    return {
+      lines: [
+        "Press Reach with an Arm in hand, or press an Arm in your yard.",
+        "Set Pick up (green) and Drop (gold) in tiles from the base.",
+        "For a mixed belt, choose Only this item.",
+      ],
+      show: i < 0 ? pieceOr(LEAPFROG, i) : { card: i, button: null, lit: [".arm-pickup", ".arm-reach"] },
+    };
+  },
 };
 
 const shares: Ask = {

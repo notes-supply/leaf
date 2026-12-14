@@ -33,6 +33,7 @@ import {
   highest,
   type HistoryDirection,
   holderOf,
+  hopPickup,
   hopReach,
   isGraded,
   isItem,
@@ -533,7 +534,7 @@ export function pickFrom(tx: number, ty: number): boolean {
   S.clock = clockAt(S.world.holders, holderOf(S.world, i));
   if (k === LEAPFROG) {
     const item = S.world.set[i] ?? NONE;
-    S.hop = { reach: hopReach(S.world, i), item: isItem(item) ? item : null };
+    S.hop = { pickup: hopPickup(S.world, i), reach: hopReach(S.world, i), item: isItem(item) ? item : null };
   }
   yardSfx.pick();
   return true;
@@ -917,7 +918,13 @@ function setDown(): boolean {
   const changes = g.at.some((p) => {
     const i = at(w, p.x, p.y);
     if (kindAt(w, p.x, p.y) !== p.kind) return false;
-    if (p.kind === LEAPFROG && (hopReach(w, i) !== reachForHop(p.ins) || (p.recipe ?? NONE) !== w.set[i])) return true;
+    if (
+      p.kind === LEAPFROG &&
+      (hopPickup(w, i) !== reachForHop(p.shut) ||
+        hopReach(w, i) !== reachForHop(p.ins) ||
+        (p.recipe ?? NONE) !== w.set[i])
+    )
+      return true;
     const turns = (turnable(w, p.x, p.y) && dirOf(i) !== p.dir) || sortsOtherwise(w, i, p) || farChanged(w, i, p);
     return turns || gradeOf(p.kind, p.grade) !== (w.grade[i] ?? 0) || carrying(w, i);
   });

@@ -294,14 +294,20 @@ function onPlot(y: Yard, id: string, no: (why: string) => Turned, f: (p: Plot) =
   return p === null ? no("There is no such plot") : f(p);
 }
 
-/** Another carries both choices. A card press can change either alone. */
+/** Another carries both distances and the filter. A card press can change one alone. */
 function readHop(v: Record<string, unknown>, f: Fields): Hop | null {
+  if (v.pickup !== undefined && !isHopReach(v.pickup)) return null;
   if (v.reach !== undefined && !isHopReach(v.reach)) return null;
   if (v.item !== undefined && f.item === undefined) return null;
-  return { ...(v.reach === undefined ? {} : { reach: v.reach }), ...(f.item === undefined ? {} : { item: f.item }) };
+  return {
+    ...(v.pickup === undefined ? {} : { pickup: v.pickup }),
+    ...(v.reach === undefined ? {} : { reach: v.reach }),
+    ...(f.item === undefined ? {} : { item: f.item }),
+  };
 }
 
 const writeHop = (a: Hop) => ({
+  ...(a.pickup === undefined ? {} : { pickup: a.pickup }),
   ...(a.reach === undefined ? {} : { reach: a.reach }),
   ...(a.item === undefined ? {} : { item: a.item === null ? null : itemName(a.item) }),
 });
@@ -347,6 +353,7 @@ export const COMMANDS: { readonly [D in Name]: Spec<D> } = {
       const did = build(y, a.kind, a.x, a.y, a.dir, coins, {
         grade: a.grade,
         ...(a.right === undefined ? {} : { right: a.right }),
+        ...(a.pickup === undefined ? {} : { pickup: a.pickup }),
         ...(a.reach === undefined ? {} : { reach: a.reach }),
         ...(a.item === undefined ? {} : { item: a.item }),
         ...(a.design === undefined ? {} : { design: a.design }),
@@ -516,7 +523,7 @@ export const COMMANDS: { readonly [D in Name]: Spec<D> } = {
     refused: "not_a_leapfrog",
     read: (v, f) => {
       const hop = readHop(v, f);
-      return f.spot && hop && (hop.reach !== undefined || hop.item !== undefined)
+      return f.spot && hop && (hop.pickup !== undefined || hop.reach !== undefined || hop.item !== undefined)
         ? { do: "hop", ...f.spot, ...hop }
         : null;
     },

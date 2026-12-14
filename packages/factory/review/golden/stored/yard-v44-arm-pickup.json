@@ -1,0 +1,595 @@
+{
+  "text": "{\"v\":44,\"land\":{\"w\":144,\"h\":108,\"x\":64,\"y\":48},\"seed\":1,\"tick\":130,\"charge\":0,\"at\":0,\"till\":0,\"bank\":2,\"told\":132,\"seen\":{\"tick\":130,\"till\":0,\"depot\":{}},\"plots\":[\"yard\"],\"done\":[\"planks\",\"ingots\",\"tools\",\"gears\",\"boiler\",\"crates\",\"culvert\",\"signs\",\"banners\",\"stew\",\"chain\",\"drawing\",\"rakes\",\"windows\",\"shells\",\"hall\",\"rollers\",\"wax\",\"oilpress\",\"workshop\",\"flywheel\",\"tooling\",\"sorter\",\"planchest\",\"carttrack\",\"nightshift\",\"upgrading\",\"brassfolio\",\"lanterns\",\"flags\",\"longculvert\",\"secondcart\",\"shelves\",\"kits\",\"roadmill\",\"rollcall\",\"survey\",\"stakes\",\"tooling3\",\"flywheel2\",\"nightshift2\",\"studydesk\",\"waysin\",\"pipework\",\"fireworks\",\"roadridge\",\"market\",\"lenses\",\"roadcamp\",\"clockmaking\",\"observatory\",\"orreryplans\",\"sky\",\"nightshift3\",\"wholeyard\",\"felling\",\"deepculvert\",\"widemouths\",\"assembler\",\"longreach\",\"longerreach\",\"breaker\",\"firstcopper\",\"windings\",\"ballast\",\"bulbs\",\"sparkfolio\",\"telegraphy\",\"farwire\",\"lightstrings\",\"townlight\",\"marketlights\",\"wholewood\",\"breaker2\",\"breaker3\",\"planroom\",\"still\",\"powerhouse\",\"cracker\",\"tarring\",\"gatepath\",\"sleepers\",\"pitprops\",\"paving\",\"vaultwinch\",\"varnishing\",\"roadbed\",\"hallroof\",\"greatroad\",\"ridgepath\",\"ridgewire\",\"still2\",\"still3\",\"deeperculvert\",\"grower\",\"lumps\",\"lattices\",\"counting\",\"crabminds\",\"starfolio\",\"dishes\",\"signal\",\"listening\",\"allears\",\"almanac\",\"moonlumps\",\"towncells\",\"threelights\",\"skyroad\",\"grower2\",\"grower3\",\"deepestculvert\",\"cells\",\"warmhats\",\"charging\",\"hulls\",\"rocketfuel\",\"launchpad\",\"testfiring\",\"launch\",\"charger2\",\"charger3\",\"gatherer4\",\"gearedlines\",\"brassfittings\",\"woundlines\",\"tarlines\",\"lines4\",\"launchlines\",\"clerk\",\"planarchive\",\"overclocking\"],\"hand\":null,\"line\":[],\"got\":{},\"board\":[{\"id\":0,\"title\":\"Engines and banner poles for the Treasury\",\"from\":\"The Treasury\",\"line\":\"The vault's winch gave out again. Cinfy has been looking at it and sighing.\",\"want\":{\"engine\":380,\"pole\":390},\"pay\":164395,\"filled\":{},\"starts\":50},{\"id\":1,\"title\":\"Frames for the quest board\",\"from\":\"The quest board\",\"line\":\"Somebody painted the quest notes, and now they want frames.\",\"want\":{\"frame\":1760},\"pay\":121775,\"filled\":{},\"starts\":50},{\"id\":2,\"title\":\"Tools and banner poles for Pipwick\",\"from\":\"Pipwick\",\"line\":\"Pipwick borrowed a hammer, and now nobody can find Pipwick's hammer.\",\"want\":{\"tool\":870,\"pole\":450},\"pay\":177755,\"filled\":{},\"starts\":50},{\"id\":3,\"title\":\"Banner poles and engines for Tindra\",\"from\":\"Tindra\",\"line\":\"Tindra wants a pole by her stall. For a banner. A small one. With a moth on it.\",\"want\":{\"engine\":410,\"pole\":480},\"pay\":186095,\"filled\":{},\"starts\":50},{\"id\":4,\"title\":\"Gears and engines for Pipwick\",\"from\":\"Pipwick\",\"line\":\"Pipwick is building something that ticks. It should not tick like that.\",\"want\":{\"gear\":900,\"engine\":350},\"pay\":145685,\"filled\":{},\"starts\":50},{\"id\":5,\"title\":\"Banner poles and engines for the quest board\",\"from\":\"The quest board\",\"line\":\"The guild took another hill and there is nowhere to pin that it did.\",\"want\":{\"engine\":500,\"pole\":440},\"pay\":214360,\"filled\":{},\"starts\":50},{\"id\":6,\"title\":\"Engines for Fika\",\"from\":\"Fika\",\"line\":\"Fika sleeps on the bellows and would like them warmer. An engine, then. Meow.\",\"want\":{\"engine\":840},\"pay\":157390,\"filled\":{},\"starts\":50},{\"id\":7,\"title\":\"Engines and banner poles for Fika\",\"from\":\"Fika\",\"line\":\"Fika sleeps on the bellows and would like them warmer. An engine, then. Meow.\",\"want\":{\"engine\":440,\"pole\":440},\"pay\":184385,\"filled\":{},\"starts\":50}],\"serial\":8,\"handed\":0,\"swapAt\":0,\"depot\":{},\"sold\":0,\"paid\":0,\"cells\":\"CuM4kIAIjwGQgAiNAYCACACAgAgAg8CAIA0BZAAAhYCAQJIgAACAgAjeBo2AgIACAIDIoAMaAEoCAAaPioChAQIHCggKggEBAQIAAgEC\",\"blueprints\":[null,{\"print\":\"nwEBAAEC\",\"boxes\":[[1,1,2,1743331145]]},{\"whole\":\"AEMyAQBDMwEAQTQAAEI0AINDNEANAwQFRDQAAEU0AJ9MOgABAg==\",\"boxes\":[[76,58,2,1743331145]]},null],\"designs\":[{\"id\":2,\"w\":3,\"h\":2,\"pieces\":\"AAABAAABAAGDAQFADQMEBQIBAA==\",\"shares\":[[3,4114]],\"edges\":[[-1,1,0,1],[1,-1,1,1],[3,1,0,0]],\"stamp\":\"m2.yq8lgp\",\"in\":{\"brick\":270,\"ingot\":270},\"out\":{\"gear\":270},\"draw\":2734},{\"id\":3,\"w\":3,\"h\":2,\"pieces\":\"AAEAAQAAAQCDAQFADQMEBQIBAA==\",\"shares\":[[3,4114]],\"edges\":[[1,-1,1,1],[-1,1,0,1],[3,1,0,0]],\"stamp\":\"\",\"in\":{},\"out\":{},\"draw\":0},{\"id\":4,\"w\":3,\"h\":2,\"pieces\":\"AAEAAQAAAQCDAQFADQFkBQIBAA==\",\"shares\":[[3,4114]],\"edges\":[[1,-1,1,1],[-1,1,0,1],[3,1,0,0]],\"stamp\":\"m2.yq8lgp\",\"span\":6000,\"in\":{\"brick\":3,\"ingot\":3},\"out\":{\"gear\":3},\"draw\":9}],\"designsMade\":4,\"landing\":[{\"at\":180,\"design\":3,\"made\":{\"stamp\":\"m2.yq8lgp\",\"in\":{\"brick\":270,\"ingot\":270},\"out\":{\"gear\":270},\"draw\":2734}}],\"history\":[\"B2Nhc2UtMTMAADSwyA8AAZABAeVBgEAC\",\"B2Nhc2UtMTQAAEoVu8EAASAB5UGASQBAAg==\"],\"stamp\":\"076eb38f07a0e0.1iofy2u\"}",
+  "read": {
+    "coins": { "till": 0, "bank": 2, "paid": 0, "sold": 0, "handed": 0, "serial": 8 },
+    "told": 132,
+    "depot": [],
+    "seen": { "tick": 130, "till": 0, "depot": [] },
+    "plots": ["yard"],
+    "cleared": [],
+    "clearing": null,
+    "begun": 0,
+    "felled": [],
+    "spare": [
+      ["belt", 7],
+      ["gatherer", 1],
+      ["mill", 1]
+    ],
+    "goals": {
+      "done": [
+        "planks",
+        "ingots",
+        "tools",
+        "gears",
+        "boiler",
+        "crates",
+        "culvert",
+        "signs",
+        "banners",
+        "stew",
+        "chain",
+        "drawing",
+        "rakes",
+        "windows",
+        "shells",
+        "hall",
+        "rollers",
+        "wax",
+        "oilpress",
+        "workshop",
+        "flywheel",
+        "tooling",
+        "sorter",
+        "planchest",
+        "carttrack",
+        "nightshift",
+        "upgrading",
+        "brassfolio",
+        "lanterns",
+        "flags",
+        "longculvert",
+        "secondcart",
+        "shelves",
+        "kits",
+        "roadmill",
+        "rollcall",
+        "survey",
+        "stakes",
+        "tooling3",
+        "flywheel2",
+        "nightshift2",
+        "studydesk",
+        "waysin",
+        "pipework",
+        "fireworks",
+        "roadridge",
+        "market",
+        "lenses",
+        "roadcamp",
+        "clockmaking",
+        "observatory",
+        "orreryplans",
+        "sky",
+        "nightshift3",
+        "wholeyard",
+        "felling",
+        "deepculvert",
+        "widemouths",
+        "assembler",
+        "longreach",
+        "longerreach",
+        "breaker",
+        "firstcopper",
+        "windings",
+        "ballast",
+        "bulbs",
+        "sparkfolio",
+        "telegraphy",
+        "farwire",
+        "lightstrings",
+        "townlight",
+        "marketlights",
+        "wholewood",
+        "breaker2",
+        "breaker3",
+        "planroom",
+        "still",
+        "powerhouse",
+        "cracker",
+        "tarring",
+        "gatepath",
+        "sleepers",
+        "pitprops",
+        "paving",
+        "vaultwinch",
+        "varnishing",
+        "roadbed",
+        "hallroof",
+        "greatroad",
+        "ridgepath",
+        "ridgewire",
+        "still2",
+        "still3",
+        "deeperculvert",
+        "grower",
+        "lumps",
+        "lattices",
+        "counting",
+        "crabminds",
+        "starfolio",
+        "dishes",
+        "signal",
+        "listening",
+        "allears",
+        "almanac",
+        "moonlumps",
+        "towncells",
+        "threelights",
+        "skyroad",
+        "grower2",
+        "grower3",
+        "deepestculvert",
+        "cells",
+        "warmhats",
+        "charging",
+        "hulls",
+        "rocketfuel",
+        "launchpad",
+        "testfiring",
+        "launch",
+        "charger2",
+        "charger3",
+        "gatherer4",
+        "gearedlines",
+        "brassfittings",
+        "woundlines",
+        "tarlines",
+        "lines4",
+        "launchlines",
+        "clerk",
+        "planarchive",
+        "overclocking"
+      ],
+      "hand": null,
+      "queue": [],
+      "line": []
+    },
+    "got": [],
+    "board": {
+      "orders": [
+        [
+          0,
+          "Engines and banner poles for the Treasury",
+          "The Treasury",
+          "The vault's winch gave out again. Cinfy has been looking at it and sighing.",
+          164395,
+          50,
+          [
+            ["engine", 380],
+            ["pole", 390]
+          ],
+          []
+        ],
+        [
+          1,
+          "Frames for the quest board",
+          "The quest board",
+          "Somebody painted the quest notes, and now they want frames.",
+          121775,
+          50,
+          [["frame", 1760]],
+          []
+        ],
+        [
+          2,
+          "Tools and banner poles for Pipwick",
+          "Pipwick",
+          "Pipwick borrowed a hammer, and now nobody can find Pipwick's hammer.",
+          177755,
+          50,
+          [
+            ["pole", 450],
+            ["tool", 870]
+          ],
+          []
+        ],
+        [
+          3,
+          "Banner poles and engines for Tindra",
+          "Tindra",
+          "Tindra wants a pole by her stall. For a banner. A small one. With a moth on it.",
+          186095,
+          50,
+          [
+            ["engine", 410],
+            ["pole", 480]
+          ],
+          []
+        ],
+        [
+          4,
+          "Gears and engines for Pipwick",
+          "Pipwick",
+          "Pipwick is building something that ticks. It should not tick like that.",
+          145685,
+          50,
+          [
+            ["engine", 350],
+            ["gear", 900]
+          ],
+          []
+        ],
+        [
+          5,
+          "Banner poles and engines for the quest board",
+          "The quest board",
+          "The guild took another hill and there is nowhere to pin that it did.",
+          214360,
+          50,
+          [
+            ["engine", 500],
+            ["pole", 440]
+          ],
+          []
+        ],
+        [
+          6,
+          "Engines for Fika",
+          "Fika",
+          "Fika sleeps on the bellows and would like them warmer. An engine, then. Meow.",
+          157390,
+          50,
+          [["engine", 840]],
+          []
+        ],
+        [
+          7,
+          "Engines and banner poles for Fika",
+          "Fika",
+          "Fika sleeps on the bellows and would like them warmer. An engine, then. Meow.",
+          184385,
+          50,
+          [
+            ["engine", 440],
+            ["pole", 440]
+          ],
+          []
+        ]
+      ],
+      "swapAt": 0
+    },
+    "blueprints": {
+      "open": 24,
+      "kept": [
+        [
+          1,
+          [
+            false,
+            [
+              [
+                ["box", 1, 1, 0, 0, null],
+                [true, 0, 0, 0, 0, 1]
+              ]
+            ],
+            [[1, 1, 2, 1743331145]]
+          ]
+        ],
+        [
+          2,
+          [
+            true,
+            [
+              [
+                ["belt", 3, 2, 1, 0, null],
+                [true, 0, 0, 0, 0, 1]
+              ],
+              [
+                ["belt", 3, 3, 1, 0, null],
+                [true, 0, 0, 0, 0, 1]
+              ],
+              [
+                ["belt", 1, 4, 0, 0, null],
+                [true, 0, 0, 0, 0, 1]
+              ],
+              [
+                ["belt", 2, 4, 0, 0, null],
+                [true, 0, 0, 0, 0, 1]
+              ],
+              [
+                ["bench", 3, 4, 0, 0, "gear"],
+                [true, 0, 0, 0, 0, 1]
+              ],
+              [
+                ["splitter", 4, 4, 0, 0, null],
+                [true, 0, 0, 0, 0, 1]
+              ],
+              [
+                ["belt", 5, 4, 0, 0, null],
+                [true, 0, 0, 0, 0, 1]
+              ],
+              [
+                ["box", 12, 10, 0, 0, null],
+                [true, 0, 0, 0, 0, 1]
+              ]
+            ],
+            [[12, 10, 2, 1743331145]]
+          ]
+        ]
+      ]
+    },
+    "away": null,
+    "designs": {
+      "made": 4,
+      "kept": [
+        [
+          [2, 3, 2],
+          [
+            [
+              ["belt", 0, 1, 0, 0, null],
+              [true, 0, 0, 0, 0, 1]
+            ],
+            [
+              ["belt", 1, 0, 1, 0, null],
+              [true, 0, 0, 0, 0, 1]
+            ],
+            [
+              ["bench", 1, 1, 0, 0, "gear"],
+              [true, 0, 0, 0, 0, 1]
+            ],
+            [
+              ["splitter", 2, 1, 0, 0, null],
+              [true, 0, 0, 0, 0, 1]
+            ]
+          ],
+          [
+            [2, 3, 4],
+            [3, 4114]
+          ],
+          [
+            [-1, 1, 0, true],
+            [1, -1, 1, true],
+            [3, 1, 0, false]
+          ],
+          [
+            [
+              ["brick", 270],
+              ["ingot", 270]
+            ],
+            [["gear", 270]],
+            2734
+          ]
+        ],
+        [
+          [3, 3, 2],
+          [
+            [
+              ["belt", 1, 0, 1, 0, null],
+              [true, 0, 0, 0, 0, 1]
+            ],
+            [
+              ["belt", 0, 1, 0, 0, null],
+              [true, 0, 0, 0, 0, 1]
+            ],
+            [
+              ["bench", 1, 1, 0, 0, "gear"],
+              [true, 0, 0, 0, 0, 1]
+            ],
+            [
+              ["splitter", 2, 1, 0, 0, null],
+              [true, 0, 0, 0, 0, 1]
+            ]
+          ],
+          [
+            [2, 3, 4],
+            [3, 4114]
+          ],
+          [
+            [1, -1, 1, true],
+            [-1, 1, 0, true],
+            [3, 1, 0, false]
+          ],
+          [[], [], 0]
+        ],
+        [
+          [4, 3, 2],
+          [
+            [
+              ["belt", 1, 0, 1, 0, null],
+              [true, 0, 0, 0, 0, 1]
+            ],
+            [
+              ["belt", 0, 1, 0, 0, null],
+              [true, 0, 0, 0, 0, 1]
+            ],
+            [
+              ["bench", 1, 1, 0, 0, "gear"],
+              [true, 0, 0, 0, 0, 1]
+            ],
+            [
+              ["splitter", 2, 1, 0, 0, null],
+              [true, 0, 0, 0, 0, 1]
+            ]
+          ],
+          [
+            [2, 1, 100],
+            [3, 4114]
+          ],
+          [
+            [1, -1, 1, true],
+            [-1, 1, 0, true],
+            [3, 1, 0, false]
+          ],
+          [
+            [
+              ["brick", 3],
+              ["ingot", 3]
+            ],
+            [["gear", 3]],
+            9
+          ]
+        ]
+      ]
+    },
+    "landing": [
+      [
+        180,
+        3,
+        [
+          [
+            ["brick", 270],
+            ["ingot", 270]
+          ],
+          [["gear", 270]],
+          2734
+        ],
+        null
+      ]
+    ],
+    "pieces": [
+      {
+        "at": [3, 2],
+        "kind": "belt",
+        "set": [1, 1, 0, 0, 0, 0, 0, null],
+        "free": 1,
+        "span": 0,
+        "carries": [null, 0],
+        "holds": null,
+        "under": null
+      },
+      {
+        "at": [3, 3],
+        "kind": "belt",
+        "set": [1, 1, 0, 0, 0, 0, 0, null],
+        "free": 1,
+        "span": 0,
+        "carries": [null, 0],
+        "holds": null,
+        "under": null
+      },
+      {
+        "at": [1, 4],
+        "kind": "belt",
+        "set": [0, 1, 0, 0, 0, 0, 0, null],
+        "free": 1,
+        "span": 0,
+        "carries": [null, 0],
+        "holds": null,
+        "under": null
+      },
+      {
+        "at": [2, 4],
+        "kind": "belt",
+        "set": [0, 1, 0, 0, 0, 0, 0, null],
+        "free": 1,
+        "span": 0,
+        "carries": [null, 0],
+        "holds": null,
+        "under": null
+      },
+      {
+        "at": [3, 4],
+        "kind": "bench",
+        "set": [0, 1, 0, 0, 0, 0, 0, "gear"],
+        "free": 0,
+        "span": 0,
+        "carries": [null, 0],
+        "holds": {
+          "out": null,
+          "also": null,
+          "more": 0,
+          "making": null,
+          "work": 0,
+          "mix": 0,
+          "open": 1,
+          "fuel": 0,
+          "stock": []
+        },
+        "under": null
+      },
+      {
+        "at": [4, 4],
+        "kind": "splitter",
+        "set": [0, 1, 0, 0, 0, 0, 0, null],
+        "free": 0,
+        "span": 0,
+        "carries": [null, 0],
+        "holds": null,
+        "under": null
+      },
+      {
+        "at": [5, 4],
+        "kind": "belt",
+        "set": [0, 1, 0, 0, 0, 0, 0, null],
+        "free": 1,
+        "span": 0,
+        "carries": [null, 0],
+        "holds": null,
+        "under": null
+      },
+      {
+        "at": [4, 10],
+        "kind": "study",
+        "set": [0, 1, 0, 0, 0, 0, 0, null],
+        "free": 0,
+        "span": 0,
+        "carries": [null, 0],
+        "holds": {
+          "out": null,
+          "also": null,
+          "more": 0,
+          "making": null,
+          "work": 0,
+          "mix": 0,
+          "open": 1,
+          "fuel": 0,
+          "stock": []
+        },
+        "under": null
+      },
+      {
+        "at": [5, 10],
+        "kind": "leapfrog",
+        "set": [0, 1, 0, 0, 2, 1, 2, "deadfall"],
+        "free": 0,
+        "span": 0,
+        "carries": [null, 0],
+        "holds": {
+          "out": null,
+          "also": "deadfall",
+          "more": 0,
+          "making": null,
+          "work": 26,
+          "mix": 0,
+          "open": 1,
+          "fuel": 0,
+          "stock": []
+        },
+        "under": null
+      },
+      {
+        "at": [12, 10],
+        "kind": "box",
+        "set": [0, 1, 0, 0, 0, 0, 0, null],
+        "free": 0,
+        "span": 0,
+        "carries": [null, 0],
+        "holds": {
+          "out": null,
+          "also": null,
+          "more": 0,
+          "making": null,
+          "work": 130,
+          "mix": 0,
+          "open": 1,
+          "fuel": 0,
+          "stock": [
+            ["brick", 10],
+            ["ingot", 10]
+          ]
+        },
+        "under": null
+      }
+    ],
+    "boxes": [[[12, 10], 2, [2, 0, 0]]]
+  }
+}

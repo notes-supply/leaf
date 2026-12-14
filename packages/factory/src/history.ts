@@ -93,6 +93,7 @@ import {
   holderOf,
   place,
   redwoodAt,
+  shutTo,
   tunnelRow,
   uncover,
   vacate,
@@ -191,6 +192,9 @@ function settingAt(y: Yard, i: number): Setting | null {
 /** A clock is put back by the Undo as a whole, once every other setting is (`restoreClocks`), never one setting at a time. */
 const clockLater = (): void => undefined;
 
+// An Arm keeps the origin of its load in first. Delivery clears it without changing a setting.
+const keptFirst = (y: Yard, i: number): number => (y.kind[i] === LEAPFROG ? 0 : (y.first[i] ?? 0));
+
 /**
  * The settings a command may change on a piece where it stands, each as the yard holds it on a tile
  * (`at`), as a kept piece has it (`of`), and set back as the command that changes it sets it (`to`):
@@ -206,8 +210,12 @@ const SETTINGS: readonly {
   { at: (y, i) => y.grade[i] ?? 0, of: (s) => s.kept.grade ?? gradeOf(s.kind), to: (y, i, v) => (y.grade[i] = v) },
   { at: (y, i) => y.tint[i] ?? 0, of: (s) => s.kept.tint ?? 0, to: (y, i, v) => (y.tint[i] = v) },
   { at: (y, i) => y.set[i] ?? NONE, of: (s) => s.kept.recipe ?? NONE, to: (y, i, v) => (y.set[i] = v) },
-  { at: (y, i) => y.shut[i] ?? 0, of: (s) => s.kept.shut ?? 0, to: (y, i, v) => (y.shut[i] = v) },
-  { at: (y, i) => y.first[i] ?? 0, of: (s) => (s.kept.first ?? -1) + 1, to: (y, i, v) => (y.first[i] = v) },
+  { at: (y, i) => y.shut[i] ?? 0, of: (s) => s.kept.shut ?? 0, to: shutTo },
+  {
+    at: keptFirst,
+    of: (s) => (s.kept.first ?? -1) + 1,
+    to: (y, i, v) => (y.first[i] = v),
+  },
   { at: (y, i) => y.ins[i] ?? 0, of: (s) => s.kept.ins ?? 0, to: insTo },
   {
     at: (y, i) => (SHUTS[y.kind[i] ?? NONE] === 1 ? (y.holders.open[holderOf(y, i)] ?? 1) : 1),
@@ -416,7 +424,7 @@ function sumOf(y: Yard, tiles: readonly number[]): number {
     mix(redwoodAt(y, i) ? ~i : i);
     if (own !== i) mix(0x40000 | (y.part[i] ?? 0));
     for (const part of ["kind", "dir", "grade", "tint", "shut", "first", "ins", "set", "free", "span"] as const)
-      mix(y[part][own] ?? 0);
+      mix(part === "first" ? keptFirst(y, own) : (y[part][own] ?? 0));
     mix(SHUTS[y.kind[own] ?? NONE] === 1 ? (y.holders.open[holderOf(y, own)] ?? 1) : -1);
   }
   return h >>> 0;
@@ -438,13 +446,14 @@ function readId(r: Reader): string | null {
 /** What an entry asks of each piece it would stand again: its span, kind and grade (above the first, where it is kept). */
 type Asked = Pick<Named, "span" | "kind" | "grade" | "recipe" | "ways">;
 function hopKept(pieces: readonly Asked[]): Entry["hop"] {
-  let plain = false;
+  let hop: Entry["hop"] = null;
   for (const p of pieces) {
     if (p.kind !== LEAPFROG) continue;
-    if (p.recipe !== undefined || p.ways) return "set";
-    plain = true;
+    if ((p.ways ?? 0) & 7) return "pickup";
+    if (p.recipe !== undefined || p.ways) hop = "set";
+    else hop ??= "plain";
   }
-  return plain ? "plain" : null;
+  return hop;
 }
 /** An entry of the pieces it would stand again, made in the yard of `site`, its id read from its first bytes. */
 const entry = (bytes: Uint8Array, pieces: readonly Asked[], site: number | null): Entry => ({
@@ -462,7 +471,7 @@ const asked = (s: Setting): Asked => ({
   kind: s.kind,
   grade: s.kept.grade,
   recipe: s.kept.recipe,
-  ways: s.kept.ins,
+  ways: packWays(s.kept.shut ?? 0, (s.kept.first ?? -1) + 1, s.kept.ins ?? 0),
 });
 /** An entry that cannot be undone, under its id: a command's own entry over the cap, or a stroke's. */
 function overCap(id: string, flags: number, site: number | null): Entry {

@@ -66,7 +66,7 @@ function hands(k: Kit, y: Yard, i: number, wire: Wire): void {
   const h = y.holders;
   const r = k.holderOf(y, i);
   const flat = k.CHARGED.plain;
-  if (h.out[r] === flat && h.making[r] !== flat && !k.wants(y, k.portTo(y, i, 0), flat)) {
+  if (h.out[r] === flat && h.making[r] !== flat && !k.wants(y, k.portTo(y, i, 0, flat), flat)) {
     h.out[r] = k.NONE;
     h.making[r] = flat;
     k.roomBeside(y, i, wire.waiting);

@@ -23,6 +23,7 @@ import {
   ITEM_INFO,
   type Kind,
   KIND_INFO,
+  LEAPFROG,
   locked,
   MOST,
   numeral,
@@ -69,6 +70,7 @@ import {
   gradeInHand,
   type Group,
   handSession,
+  pickupInHand,
   pressKey,
   reachInHand,
   S,
@@ -93,7 +95,7 @@ import { aimedSpan } from "../tunnel.ts";
 import { yardStep } from "../undo-where.ts";
 import { CATCHING_UP, catchingUp, coins } from "../yard.ts";
 import { type Belted, belted, beltsButton } from "./belt-upgrade.ts";
-import { cardLearnt, machineRef, openDesigns, openMarked } from "./card.ts";
+import { cardLearnt, machineRef, openArm, openDesigns, openMarked } from "./card.ts";
 import { markedClocks } from "./clocks.ts";
 import { copyButton, pasteButton } from "./code.ts";
 import { coversMoved } from "./covers.ts";
@@ -342,6 +344,7 @@ function holding(finger: boolean, flipped: boolean): Hold {
     away: from !== null && !!S.aim && (S.aim.x !== from.x || S.aim.y !== from.y),
     turns: turns(flipped),
     dir: S.dir,
+    pickup: pickupInHand(),
     hop: reachInHand(),
   };
 }
@@ -597,6 +600,8 @@ function rowGroups(p: HandPrint): HTMLElement[] {
   const tools = [...turning(p), ...copyButton(p.copy), ...binButton(p.bin)];
   const out: HTMLElement[] = [];
   if (tints.length > 0) out.push(el("div", "tints", {}, ...tints));
+  if (p.kind === LEAPFROG)
+    out.push(el("div", p.go ? "acts tools arm-aim" : "acts tools", {}, button("sm", ["Reach"], openArm)));
   if (grades.length > 0) out.push(el("div", `grades${p.gradesNudged ? " nudged" : ""}`, {}, ...grades));
   if (wide.length > 0) out.push(el("div", "acts wide", {}, ...wide));
   if (marked.length > 0) out.push(el("div", "acts tight", {}, ...marked));
