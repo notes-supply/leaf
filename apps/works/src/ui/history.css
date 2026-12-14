@@ -5,8 +5,8 @@
   z-index: 6;
   display: inline-flex;
   flex: none;
-  gap: var(--u);
-  padding: var(--u);
+  gap: var(--k-label-gap);
+  border: var(--u) solid var(--k-ink);
   color: var(--k-cream);
   background: var(--k-ink);
   box-shadow: 0 var(--u) 0 var(--k-ink);
@@ -134,7 +134,6 @@ body:is(.far, .abroad, .yardless, .at-post, .at-gate) #yard-history {
     inset: auto;
     order: 1;
     flex-direction: column;
-    margin-top: var(--k-hang);
   }
   #yard-history > button {
     width: calc(46 * var(--u));

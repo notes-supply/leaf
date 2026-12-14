@@ -155,6 +155,8 @@ describe("what the page writes for an act", () => {
     { do: "collect" },
     { do: "undo", entry: "" },
     { do: "undo", entry: "0h5c3g4e0o0y-2" },
+    { do: "redo", entry: "" },
+    { do: "redo", entry: "0h5c3g4e0o0y-3" },
   ];
 
   test("reads back off the wire as the same act, for every kind of act", () => {

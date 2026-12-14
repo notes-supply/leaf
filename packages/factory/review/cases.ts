@@ -71,6 +71,7 @@ export const VERSIONS: Readonly<Record<string, readonly number[]>> = {
     F.SKY_ISLANDS,
     F.LARGE_TOTALS,
     F.HOP_CHOICES,
+    F.REDO,
   ],
   cells: [F.VERSION, F.CLOCKED, F.SHARES_KEPT, F.BOXES, F.GOODS_STUDIED],
   standing: [1],
@@ -835,6 +836,9 @@ export function cases(seen: Seen): void {
   sent(hop, { do: "hop", x: hx, y: hz, reach: 3, item: F.itemName(F.DEADFALL) });
   hop.holders.work[r] = 26;
   watch(seen, hop, "hop-choices");
+  const redo = fullV11();
+  sent(redo, { do: "undo", entry: redo.history.at(-1)?.id });
+  watch(seen, redo, "redo");
   for (const part of PART_CASES) {
     const { y, read } = partYard(part);
     watch(seen, y, `part-${part.name}`, read);

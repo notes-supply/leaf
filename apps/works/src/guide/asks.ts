@@ -738,10 +738,9 @@ const undo: Ask = {
   opens: () => 0,
   answer: () => ({
     lines: [
-      "Undo and Redo sit at the top right. Point at one to see what it changes. On a phone, tap once to look and again to do it.",
-      `Undo takes back up to ${whole(UNDO_MOST)} changes. Redo puts them back until you make another change.`,
-      "A removed piece comes back empty. A dock also loses its routes and carts.",
-      "Undo with Z or Ctrl+Z. Redo with Ctrl+Shift+Z or Ctrl+Y.",
+      `Use Undo and Redo at the top right for your last ${whole(UNDO_MOST)} changes.`,
+      "Point to see a change, or tap once to look and again to make it.",
+      "Pieces come back empty and docks lose their routes and carts.",
     ],
     show: { part: "#yard-history" },
   }),

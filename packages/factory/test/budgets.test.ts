@@ -181,13 +181,13 @@ describe("allocation", () => {
     const tiles = loopIn("check.ts", "mixPieces", "kind.length");
     expect([tiles.includes("pieceWord"), makes(tiles)]).toEqual([true, []]);
     // What the rest makes, once a call: its hash's closures, its loops over the goals, the orders, the
-    // blueprints and what Undo would undo. Anything more, a per-tile array among it, is new here.
+    // blueprints and history entries. Anything more, a per-tile array among it, is new here.
     expect(check.makes.map(kindOf)).toEqual([
       "check.ts:check: a closure",
       "check.ts:mixGoals: a closure",
       "check.ts:mixGoals: an iterator",
       "check.ts:mixGoals: a copy",
-      "check.ts:mixKept: an iterator",
+      "check.ts:mixEntries: an iterator",
       "check.ts:mixBoard: an iterator",
     ]);
     // How long it takes here, as a number to read: a shared machine's clock is no limit.
