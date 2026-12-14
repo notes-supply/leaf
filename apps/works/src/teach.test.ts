@@ -13,6 +13,7 @@ import {
   FOLIOS,
   GATHERER,
   highest,
+  holderOf,
   isGraded,
   isNode,
   item,
@@ -22,6 +23,7 @@ import {
   locked,
   MILL,
   NONE,
+  put,
   PYLON,
   ready,
   RECIPES_N,
@@ -38,6 +40,7 @@ import {
 } from "@sequoia-leaf/factory";
 import { near, xy } from "@sequoia-leaf/factory/test/near.ts";
 
+import { benchStep, besideDepot, firstLine, showLine } from "./first-line.ts";
 import { type Looking, NO_LESSONS, nudge, OPENS, RECENT, SAID_FOR, stepLessons } from "./teach.ts";
 
 const none = new Set<string>();
@@ -55,6 +58,12 @@ function past(lessons: number): Yard {
     ],
   ];
   for (const lesson of wants.slice(0, lessons)) for (const [name, n] of lesson) deliver(w, item(name), n);
+  return w;
+}
+
+function firstPole(): Yard {
+  const w = create({ seed: 4, tier: 1 });
+  deliver(w, item("pole"), 1);
   return w;
 }
 
@@ -145,8 +154,40 @@ describe("teaching", () => {
     expect(nudge(later, new Set(["bench"]), false)).toBeNull();
   });
 
+  test("the last lesson leads to a powered Bench that can send a pole before the book tours", () => {
+    const w = past(2);
+    deliver(w, item("tool"), 10);
+    deliver(w, item("gear"), 10);
+    deliver(w, item("frame"), 10);
+    expect(nudge(w, none, false)).toBeNull();
+    const plan = firstLine(w)?.plan;
+    const spot = besideDepot(w);
+    if (!plan || !spot) throw new Error("Missing commission plan");
+    expect(plan.out).toBe(item("pole"));
+    const hint = showLine(w, plan);
+    expect(hint).toMatchObject({ ...spot, tool: BENCH });
+    const looking = { picked: -1, hand: null, bench: hint && { ...hint, id: "guild", lasting: true } };
+    expect(nudge(w, none, false, looking)).toBe(looking.bench);
+    const { x, y, dir } = spot;
+    const i = at(w, x, y);
+    expect(w.kind[i]).toBe(NONE);
+    expect(litOf(w)[i]).toBe(1);
+    build(w, BENCH, x, y, dir, 999);
+    expect(nudge(w, none, false, looking)).toBeNull();
+    expect(benchStep(w, hint)).toBe("feed");
+    expect(showLine(w, plan)).toMatchObject({ x, y, tool: null });
+    put(w.holders, holderOf(w, i), item("frame"));
+    put(w.holders, holderOf(w, i), item("gear"));
+    run(w, 200);
+    expect(w.got[w.hand]?.[item("pole")]).toBe(1);
+    expect(nudge(w, none, false)?.id).toBe("board");
+    expect(firstLine(w)?.plan?.out).toBe(item("engine"));
+    deliver(w, item("engine"), 1);
+    expect(firstLine(w)?.plan).toBeNull();
+  });
+
   test("later it speaks up once for the board, for a shortage of power, and for a machine that has jammed", () => {
-    const w = create({ seed: 4, tier: 1 });
+    const w = firstPole();
     expect(nudge(w, none, false)?.id).toBe("board");
     const taught = new Set(["board", "tier"]);
     expect(nudge(w, taught, false)).toBeNull();
@@ -188,7 +229,7 @@ describe("teaching each new idea, once, where it is met", () => {
 
   test("nothing new is said in tier 0; when tier 1 opens, where the tier's screen is, beside its button, after the board", () => {
     expect(nudge(past(2), new Set(["bench"]), false, { picked: -1, hand: BELT })).toBeNull();
-    const w = create({ seed: 4, tier: 1 });
+    const w = firstPole();
     expect(nudge(w, none, false)?.id).toBe("board");
     expect(nudge(w, quiet, false)).toMatchObject({ id: "tier", part: "tier", lasting: false });
     expect(nudge(w, new Set([...quiet, "tier"]), false)).toBeNull();
@@ -272,7 +313,7 @@ describe("lessons, step by step", () => {
   });
 
   test("a card cannot spend the time for a lesson behind it", () => {
-    const w = create({ seed: 4, tier: 1 });
+    const w = firstPole();
     const card = { picked: at(w, ...w.land.depot), hand: null };
     const first = stepLessons(NO_LESSONS, w, new Set(), when(0));
     const held = stepLessons(first.lessons, w, new Set(), when(1, { looking: card }));
@@ -318,7 +359,7 @@ describe("lessons, step by step", () => {
   });
 
   test("a lesson is new once a page: hidden meanwhile (out of the fence, the letter) and said again, it does not move the view again", () => {
-    const w = create({ seed: 4, tier: 1 });
+    const w = firstPole();
     const told = new Set(["select", "short", "starved"]);
     let now = stepLessons(NO_LESSONS, w, told, when(0));
     expect([now.show?.id, now.fresh]).toEqual(["board", true]);
@@ -332,7 +373,7 @@ describe("lessons, step by step", () => {
   });
 
   test("a lesson not learnt by doing is said for a while and then taken", () => {
-    const w = create({ seed: 4, tier: 1 });
+    const w = firstPole();
     const told = new Set(["select", "short", "starved"]);
     let now = stepLessons(NO_LESSONS, w, told, when(0));
     expect([now.show?.id, now.fresh]).toEqual(["board", true]);
@@ -371,7 +412,7 @@ describe("lessons after the first tier, for a yard that met their idea recently"
     }
     expect(heard).toEqual([]);
     // The same yard, as if it had only just opened tier 1's ideas, would hear them.
-    const early = create({ seed: 4, tier: 1 });
+    const early = firstPole();
     expect(early.done.length).toBeLessThan(RECENT);
     expect(stepLessons(NO_LESSONS, early, none, when(0)).show?.id).toBe("board");
   });

@@ -708,7 +708,7 @@ async function boot(): Promise<Page | null> {
         isBare() ||
         document.body.matches(".at-post, .on-map"),
       finger: S.finger,
-      looking: { picked: S.picked, hand: builds(S.tool) ? S.tool : null },
+      looking: { picked: S.picked, hand: builds(S.tool) ? S.tool : null, bench: S.benchHint },
     });
     lessons = step.lessons;
     screen.taught.push(...step.taken);
