@@ -40,8 +40,6 @@ const isRec = (v: unknown): v is Rec => typeof v === "object" && v !== null && !
 const whole = (v: unknown, most: number): number | null =>
   typeof v === "number" && Number.isInteger(v) && v >= 0 && v <= most ? v : null;
 
-/** The most outposts a kept state is read with: more than any player may take. */
-const OUTPOSTS_MOST = 16;
 /** The highest site number an outpost is kept under. */
 const SITE_MOST = 0xffffffff;
 
@@ -280,7 +278,7 @@ export function outpostsOnto(
   clocked: boolean,
 ): boolean {
   if (kept === undefined) return true;
-  if (!Array.isArray(kept) || kept.length > OUTPOSTS_MOST) return false;
+  if (!Array.isArray(kept)) return false;
   for (const o of kept) {
     const read = isRec(o) ? outpostRead(home, o, lands) : null;
     if (read === null) return false;

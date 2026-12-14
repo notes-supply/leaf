@@ -151,12 +151,12 @@ export const WorldClaim = Schema.Struct({
 export const OutpostBody = Schema.Struct({ site: Schema.Int, price: Schema.Int });
 
 /**
- * The caller's outposts, in the order taken, each with since when it is held; the next one's price in Coins (null: no
- * more may be taken, `OUTPOST_TIERS`); and whether new takes are open (`WORLD_OUTPOSTS`). Shut never hides one held.
+ * The caller's outposts, in the order taken, the next price in Coins and whether new takes are open
+ * (`WORLD_OUTPOSTS`). Shut never hides an outpost already held.
  */
 export const MyOutposts = Schema.Struct({
   outposts: Schema.Array(Schema.Struct({ site: Schema.Int, since: Schema.Int })),
-  price: Schema.NullOr(Schema.Int),
+  price: Schema.Int,
   open: Schema.Boolean,
 });
 
