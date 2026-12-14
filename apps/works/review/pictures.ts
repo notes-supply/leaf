@@ -444,7 +444,7 @@ async function prepare(base: string, fixture: Scene["stage"] = "mid"): Promise<{
   // Give the printer a neighbour who can reach the market in a short ride.
   const town = world.towns.find((t) => t.name === "Saltby");
   const home = await placeHome(base, rideToSaltby && town ? { ...world, towns: [town] } : world, yard);
-  if (name === "buyer") await stage(base, "works", [{ away: 6 }]);
+  if (name === "buyer") await stage(base, "sittings", [{ later: 6 * 60_000 }]);
   if (fixture === "input" || name === "send-to") await stage(base, "town", [{ coins: 10_000 }]);
   if (gates) {
     await stage(base, "town", [{ coins: 1_000_000 }]);
