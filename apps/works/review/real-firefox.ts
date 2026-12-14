@@ -464,6 +464,10 @@ async function tap(at: string, kind: MouseStep = "tapAt", ms = 30): Promise<void
   if (kind === "downAt" || kind === "tapAt") pointer.push({ type: "pointerDown", button: 0 });
   if (kind === "tapAt") pointer.push({ type: "pause", duration: ms });
   if (kind === "upAt" || kind === "tapAt") pointer.push({ type: "pointerUp", button: 0 });
+  await movePointer(pointer);
+}
+
+async function movePointer(pointer: object[]): Promise<void> {
   await bidi.send("input.performActions", {
     context,
     actions: [
@@ -495,6 +499,7 @@ async function journeyInput(step: Input): Promise<void> {
     await bidi.send("browsingContext.setViewport", { context, viewport: { width: x, height: y }, devicePixelRatio: 1 });
     return;
   }
+  if (kind === "glide") return movePointer([{ type: "pointerMove", x: step[3], y: step[4], duration: 120 }]);
   if (kind === "hoverAt") return tap(x, kind);
   if (kind === "tap") return tap(`({x:${x},y:${y}})`, "tapAt", step[3]);
   if (kind === "key" || kind === "keyDown" || kind === "keyUp") {
