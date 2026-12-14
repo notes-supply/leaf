@@ -96,9 +96,10 @@ export function studyMap(view: HTMLElement, life: Scope, actions: Actions) {
   let fitted = false;
   let waiting = false;
   let painted = 0;
+  let settle: (() => void) | undefined;
   let avoid: DOMRect | undefined;
 
-  function paint() {
+  function paint(still = false) {
     const c = current;
     if (!c || !lens) return;
     const { x, y, pitch } = c;
@@ -120,7 +121,7 @@ export function studyMap(view: HTMLElement, life: Scope, actions: Actions) {
       title.style[along] = visible + "px";
       title.style.transform = paper.vertical ? `translateY(${first}px)` : `translateX(${first}px)`;
     }
-    if (c.zoom === painted) return;
+    if (c.zoom === painted && !still) return;
     painted = c.zoom;
     plane.style.width = pitch.width * paper.width + "px";
     plane.style.height = pitch.height * paper.height + "px";
@@ -139,16 +140,30 @@ export function studyMap(view: HTMLElement, life: Scope, actions: Actions) {
             ? small
             : Math.min(pitch.width, pitch.height) / 32) / unit;
     plane.className = "study-paper " + mode;
-    plane.style.setProperty("--density", String(scale));
+    // Scale a laid-out label during a gesture. Typesetting every line on
+    // every frame costs Firefox a second frame. Set the type at its exact
+    // size on the pixel grid once the fingers or wheel come to rest.
+    settle?.();
+    const density = still ? scale : 1;
+    plane.style.setProperty("--density", String(density));
+    function place(node: HTMLElement, p: Point) {
+      node.style.transform = `translate(${(p.x * pitch.width) / density}px,${(p.y * pitch.height) / density}px) translate(-50%, -50%) scale(${scale / density})`;
+    }
+    for (const [g, p] of paper.places) {
+      const node = steps.get(g);
+      if (node) place(node, p);
+    }
+    if (paper.lock) place(closed, paper.lock);
+    if (!still) settle = life.after(120, () => paint(true));
   }
   function apply(next: Camera, all = false, immediate = false): void {
     current = next;
-    if (fitted !== all) {
+    if (fitted !== all || all) {
       fitted = all;
       actions.fitted(fitted);
     }
     avoid = undefined;
-    if (immediate) return paint();
+    if (immediate) return paint(true);
     if (waiting) return;
     waiting = true;
     life.frame(() => {
@@ -256,15 +271,6 @@ export function studyMap(view: HTMLElement, life: Scope, actions: Actions) {
     rail.replaceChildren(...titles.values());
     plane.replaceChildren(paths.graph, ...steps.values());
     if (paper.lock) plane.append(closed);
-    function position(node: HTMLElement, p: Point) {
-      node.style.left = (100 * p.x) / paper.width + "%";
-      node.style.top = (100 * p.y) / paper.height + "%";
-    }
-    for (const [g, p] of paper.places) {
-      const node = steps.get(g);
-      if (node) position(node, p);
-    }
-    if (paper.lock) position(closed, paper.lock);
     resize();
     if (turn && picked !== null) select(picked, false);
   }

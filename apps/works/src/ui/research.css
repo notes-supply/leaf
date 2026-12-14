@@ -215,7 +215,6 @@ body:has(> #panel[data-panel="research"]:not([hidden])):has(> .k-info.pinned)::a
 .study-step,
 .study-lock {
   zoom: var(--density);
-  transform: translate(-50%, -50%);
 }
 .study-lock {
   position: absolute;

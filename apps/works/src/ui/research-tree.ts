@@ -192,9 +192,10 @@ export function researchTree(body: HTMLElement, life: Scope, actions: Actions) {
   }
 
   function progress(t: number): void {
-    const here = all.filter((g) => tierOf(g) === t);
+    const studies = all.filter((g) => tierOf(g) === t);
+    const here = studies.length ? studies : findable.filter((g) => tierOf(g) === t);
     const known = here.filter((g) => S.world.open.done[g] === 1).length;
-    book.replaceChildren(thing(tierRef(t), { note: here.length ? `${known} / ${here.length} known` : `Tier ${t}` }));
+    book.replaceChildren(thing(tierRef(t), { note: `${known} / ${here.length} ${studies.length ? "known" : "done"}` }));
   }
 
   function select(g: Goal, move: boolean): void {

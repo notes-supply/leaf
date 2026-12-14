@@ -826,10 +826,11 @@ async function research(j: Journey): Promise<void> {
     throw Error("The overview named a tier still to come");
   if (process.env.LEAF_JOURNEY_PICTURES && !phone) {
     const study = 'document.querySelector("[data-step=clockmaking]")';
-    await j.press("Clockmaking", study);
+    await j.press("Clock", study);
     const at = await j.point(centre(study));
     for (let frame = 0; frame < 5; frame++) {
       if (frame) for (let n = 0; n < 3; n++) await j.input("wheel", at.x, at.y, -92);
+      await Bun.sleep(200);
       await j.picture("zoom-" + frame + "-" + process.env.LEAF_JOURNEY_ENGINE);
     }
     await j.press("Fit the whole tree");
