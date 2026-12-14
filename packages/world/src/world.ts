@@ -212,18 +212,16 @@ function edgesAt(w: World): number[][] {
   return at;
 }
 
-/** The node not yet done that is soonest reached, or -1 when none is reached. */
-function soonest(seconds: Float64Array, done: Uint8Array): number {
-  let [n, best] = [-1, Infinity];
-  // Finding a gate scans the frontier once per node. Keep the lower node number first
-  // on a tie, without calling a function for every pair of nodes.
-  for (let i = 0; i < seconds.length; i++) {
-    const t = seconds[i] ?? Infinity;
-    if (done[i] === 0 && t < best) {
-      n = i;
-      best = t;
-    }
+/** Remove the soonest of the reached nodes, keeping the lower node number first on a tie. */
+function soonest(seconds: Float64Array, pending: number[]): number {
+  let [n, best, place] = [-1, Infinity, -1];
+  for (let k = 0; k < pending.length; k++) {
+    const node = pending[k] ?? -1;
+    const t = seconds[node] ?? Infinity;
+    if (t < best || (t === best && node < n)) [n, best, place] = [node, t, k];
   }
+  const last = pending.pop();
+  if (last !== undefined && place < pending.length) pending[place] = last;
   return n;
 }
 
@@ -232,17 +230,19 @@ export function reach(w: World, from: number): { readonly seconds: Float64Array;
   const at = edgesAt(w);
   const seconds = new Float64Array(w.nodes.length).fill(Infinity);
   const via = new Int32Array(w.nodes.length).fill(-1);
-  const done = new Uint8Array(w.nodes.length);
+  const pending: number[] = [];
   seconds[from] = 0;
-  for (let n = from; n >= 0; n = soonest(seconds, done)) {
-    done[n] = 1;
+  for (let n = from; n >= 0; n = soonest(seconds, pending)) {
     const here = seconds[n] ?? 0;
     for (const i of at[n] ?? []) {
       const e = w.edges[i];
       if (e === undefined) continue;
       const m = e.a === n ? e.b : e.a;
       const t = here + edgeLength(e) / PACE[e.kind];
-      if (t < (seconds[m] ?? 0)) [seconds[m], via[m]] = [t, i];
+      if (t < (seconds[m] ?? 0)) {
+        if (seconds[m] === Infinity) pending.push(m);
+        [seconds[m], via[m]] = [t, i];
+      }
     }
   }
   return { seconds, via };
@@ -270,17 +270,27 @@ function wayVia(w: World, via: Int32Array, from: number, to: number): number[] |
  * along the quickest way (`route`), in tiles; null where no way joins them. One search for every town.
  */
 export function townWays(w: World, from: number): (number | null)[] {
+  const length = roadLengths(w, from);
+  return w.towns.map((t) => length(t.node));
+}
+
+/** Road tiles to any number of destinations from one search, along the same quickest way as `route`. */
+export function roadLengths(w: World, from: number): (to: number) => number | null {
   const { via } = reach(w, from);
-  return w.towns.map((t) => {
-    const way = wayVia(w, via, from, t.node);
+  const known = new Map<number, number>();
+  return (to) => {
+    const kept = known.get(to);
+    if (kept !== undefined) return kept;
+    const way = wayVia(w, via, from, to);
     if (way === null) return null;
     let length = 0;
     for (const e of way) {
       const edge = w.edges[e];
       if (edge !== undefined) length += edgeLength(edge);
     }
+    known.set(to, length);
     return length;
-  });
+  };
 }
 
 /** The site at a tile, if any. */

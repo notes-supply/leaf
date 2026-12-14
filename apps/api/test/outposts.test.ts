@@ -44,6 +44,25 @@ function road(a: number, b: number): number {
   if (way === null) throw new Error(`no road from ${a} to ${b}`);
   return Math.round(way.reduce((n, e) => n + (world.edges[e] === undefined ? 0 : edgeLength(world.edges[e])), 0));
 }
+function routeHome(y: F.Yard, length: number): void {
+  const post = F.yardAt(y, gate);
+  if (post === null) throw new Error("no outpost");
+  // An empty tile, every fourth each way, so no two docks touch and each is its own.
+  const spot = (at: F.Yard, kind: F.Kind): number => {
+    for (let z = 0; z < at.land.h; z += 4)
+      for (let x = 0; x < at.land.w; x += 4)
+        if (at.kind[z * at.land.w + x] === F.NONE && F.refusal(at, kind, x, z, Infinity) === null)
+          return z * at.land.w + x;
+    throw new Error("nowhere to build");
+  };
+  const load = spot(post, F.LOADING);
+  const [lx, lz] = [load % post.land.w, Math.floor(load / post.land.w)];
+  must(y, { do: "build", kind: "loading", x: lx, y: lz, dir: 0, site: gate });
+  const drop = spot(y, F.CARTDOCK);
+  must(y, { do: "build", kind: "cartdock", x: drop % y.land.w, y: Math.floor(drop / y.land.w), dir: 0 });
+  expect(F.joinDocks(y, { from: gate, load, to: null, drop }, length)).toBeNull();
+}
+
 /** The roads between yards the yard was told as the page opened it: its view's yard, as the page reads it. */
 const Opened = Schema.Struct({
   state: Schema.Struct({
@@ -281,7 +300,9 @@ describe("an outpost", () => {
     const before = await everything(leaf);
     expect(await answer(take(alice, two))).toEqual([409, expect.objectContaining({ code: "not_outpost" })]);
     expect(await everything(leaf)).toEqual(before);
-    expect((await stored(leaf, alice)).y.outposts.map((o) => o.site)).toEqual([gate, second, third, fourth]);
+    const saved = await stored(leaf, alice);
+    expect(saved.y.outposts.map((o) => o.site)).toEqual([gate, second, third, fourth]);
+    expect(yardScope(saved.text, GAMES.works.needs(saved.text))).toBe("own");
   });
 
   it("raced for by two members at once, goes to exactly one; the other keeps their Coins and yard", async () => {
@@ -474,6 +495,8 @@ describe("an outpost", () => {
         { a: gate, b: second, length: road(gate, second) },
       ]);
     expect(byYards((await toldNow()) ?? [])).toEqual(told(one));
+    await changed(leaf, alice, (y) => routeHome(y, road(one, gate)));
+    await o.settle(alice);
     // Moved: the home's two roads are told anew, the one between the outposts as it was.
     // The first home after hers that takes the yard as it is (a site too small for it refuses, changing nothing).
     let moved = -1;
@@ -487,6 +510,7 @@ describe("an outpost", () => {
     expect(moved).not.toBe(-1);
     expect(byYards((await toldNow()) ?? [])).toEqual(told(moved));
     expect(road(moved, gate)).not.toBe(road(one, gate));
+    expect((await stored(leaf, alice)).y.routes[0]?.length).toBe(road(moved, gate));
   });
 
   it("keeps its home eligible for a cold worker turn when a gate is taken", async () => {
@@ -513,24 +537,7 @@ describe("an outpost", () => {
     expect((await take(alice, second, F.outpostPrice(1))).status).toBe(200);
     // As many routes from the first outpost home as two outposts allow (`ROUTES_EACH` each); the second holds only its house.
     await changed(leaf, alice, (y) => {
-      const post = F.yardAt(y, gate);
-      if (post === null) throw new Error("no outpost");
-      // An empty tile, every fourth each way, so no two docks touch and each is its own.
-      const spot = (at: F.Yard, kind: F.Kind): number => {
-        for (let z = 0; z < at.land.h; z += 4)
-          for (let x = 0; x < at.land.w; x += 4)
-            if (at.kind[z * at.land.w + x] === F.NONE && F.refusal(at, kind, x, z, Infinity) === null)
-              return z * at.land.w + x;
-        throw new Error("nowhere to build");
-      };
-      for (let k = 0; k < 2 * F.ROUTES_EACH; k++) {
-        const load = spot(post, F.LOADING);
-        const [lx, lz] = [load % post.land.w, Math.floor(load / post.land.w)];
-        must(y, { do: "build", kind: "loading", x: lx, y: lz, dir: 0, site: gate });
-        const drop = spot(y, F.CARTDOCK);
-        must(y, { do: "build", kind: "cartdock", x: drop % y.land.w, y: Math.floor(drop / y.land.w), dir: 0 });
-        expect([k, F.joinDocks(y, { from: gate, load, to: null, drop }, 500)]).toEqual([k, null]);
-      }
+      for (let k = 0; k < 2 * F.ROUTES_EACH; k++) routeHome(y, 500);
     });
     await o.settle(alice);
     const before = await everything(leaf);

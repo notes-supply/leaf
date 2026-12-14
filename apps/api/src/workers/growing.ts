@@ -1,5 +1,6 @@
 // The world's next region, made off the thread that serves (`world/growth.ts`, `grower-served.ts`): in a worker of its
 // own, started for each region and stopped after it, so the memory a region takes to make goes back each time.
+import { TOWN_KINDS, type TownKind } from "@sequoia-leaf/world";
 import { Effect, Schema } from "effect";
 import { Rpc, RpcClient, RpcGroup } from "effect/rpc";
 
@@ -30,7 +31,10 @@ export class Growing extends RpcGroup.make(
     payload: { text: Schema.String, bodies: Schema.Array(Schema.Tuple([Schema.String, Schema.String])) },
     success: Schema.NullOr(Estate),
   }),
-  Rpc.make("Grow", { payload: { seed: Schema.Int, made: Schema.Array(RegionFiles) }, success: Grew }),
+  Rpc.make("Grow", {
+    payload: { seed: Schema.Int, made: Schema.Array(RegionFiles), gates: Schema.Array(Schema.Literals(TOWN_KINDS)) },
+    success: Grew,
+  }),
 ) {}
 
 const start = RpcClient.make(Growing);
@@ -43,5 +47,5 @@ export const withGrower = <A, E>(use: (worker: Effect.Success<typeof start>) => 
   );
 
 /** The next region of the world whose regions so far are `made` (the first first), grown in a worker started for it. */
-export const growInWorker = (seed: number, made: readonly (typeof RegionFiles.Type)[]) =>
-  withGrower((worker) => worker.Grow({ seed, made }));
+export const growInWorker = (seed: number, made: readonly (typeof RegionFiles.Type)[], gates: readonly TownKind[]) =>
+  withGrower((worker) => worker.Grow({ seed, made, gates }));

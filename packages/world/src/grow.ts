@@ -20,7 +20,16 @@ import {
   SIDES,
   type XY,
 } from "./regions.ts";
-import { along, edgeLength, GROUNDS, HEIGHT_STEP, MIN_RADIUS, type Piece, pieceLength } from "./world.ts";
+import {
+  along,
+  edgeLength,
+  GROUNDS,
+  HEIGHT_STEP,
+  MIN_RADIUS,
+  type Piece,
+  pieceLength,
+  type TownKind,
+} from "./world.ts";
 
 /** A region made: its file, and its pictures a byte a tile (ground and sites) or a texel (heights). */
 export interface RegionData {
@@ -71,9 +80,14 @@ export interface GrownRegion extends RegionData {
 /**
  * The next region of the world whose regions so far are `made` (the first first): made on the first square in
  * `placesNext` order that a road can be laid to from a region beside it and that has room for a town. The same regions
- * always grow the same next one.
+ * and the same need for outposts always grow the same next one.
  */
-export function growNext(seed: number, made: readonly RegionData[], pace?: () => void): GrownRegion {
+export function growNext(
+  seed: number,
+  made: readonly RegionData[],
+  pace?: () => void,
+  gates: readonly TownKind[] = [],
+): GrownRegion {
   const world = joinRegions(made.map((m) => m.file));
   const passed: string[] = [];
   for (const cell of placesNext(seed, world)) {
@@ -84,7 +98,8 @@ export function growNext(seed: number, made: readonly RegionData[], pace?: () =>
     }
     let got: Made;
     try {
-      got = makeLand({ seed, grown, ...(pace === undefined ? {} : { pace }) });
+      const outpostTowns = sendOutposts(world, cell, gates);
+      got = makeLand({ seed, grown: { ...grown, outpostTowns }, ...(pace === undefined ? {} : { pace }) });
     } catch (e) {
       passed.push(`${key(cell)}: ${e instanceof Error ? e.message : String(e)}`);
       continue;
@@ -92,6 +107,27 @@ export function growNext(seed: number, made: readonly RegionData[], pace?: () =>
     return { file: readRegion(got.text), ground: got.ground, sites: got.sites, height: got.height, made: got, passed };
   }
   throw new Error(`nowhere to grow: ${passed.join("; ")}`);
+}
+
+/**
+ * The nearest town of each kind running short sends outposts to the new region. Even the capital can send them,
+ * without a second capital or a harbour with no sea. Share 16 gates round the short kinds, at least 2 apiece even
+ * when all 6 run out together. The local town keeps the 4 it would have made for itself.
+ */
+function sendOutposts(world: Grown, [i, j]: XY, gates: readonly TownKind[]): number[] {
+  if (!gates.length) return [];
+  const towns = gates.map((kind) => {
+    let best = Infinity;
+    let town: number | undefined;
+    for (const { id, kind: here, square } of world.towns) {
+      if (here !== kind) continue;
+      const d = Math.hypot(square.x + square.w / 2 - (i + 0.5) * REGION, square.y + square.h / 2 - (j + 0.5) * REGION);
+      if (d < best) [town, best] = [id, d];
+    }
+    if (town === undefined) throw new Error(`no ${kind} town to send outposts`);
+    return town;
+  });
+  return Array.from({ length: 16 }, (_, k) => towns[k % towns.length] ?? 0);
 }
 
 /**

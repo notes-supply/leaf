@@ -145,6 +145,24 @@ describe("a route to a town", () => {
 });
 
 describe("Leaf telling the towns", () => {
+  it("keeps the roads, goods and deliveries as new regions add towns", () => {
+    const { y, dock } = home();
+    const town = 256;
+    const names = Array.from({ length: town + 1 }, (_, i) => `Town ${i}`);
+    const ways = names.map((_, i) => 100 + i);
+    const builds = names.map(() => ["pipe"]);
+    F.FACTORY.advance(y, ctx(y.at, { names, ways, builds }));
+    must(y, { do: "send", town, x: dock[0], y: dock[1] });
+    y.built = [{ town, sold: F.untally({ pipe: 5 }, 5) }];
+    const kept = F.decode(F.encode(y));
+    expect(kept?.routes[0]?.town).toBe(town);
+    expect(kept?.built[0]?.sold[F.item("pipe")]).toBe(5);
+    const shown = F.decode(F.FACTORY.view(y, ctx(y.at)).yard);
+    expect(shown?.towns.names).toEqual(names);
+    expect(shown?.towns.ways).toEqual(ways);
+    expect(shown?.towns.builds?.[town]).toEqual([F.item("pipe")]);
+  });
+
   it("as it opens the yard: the roads it says, or, saying none, the roads told before; never kept, always shown", () => {
     const y = F.create({ seed: 3, tier: 3 });
     expect(y.towns.ways).toEqual([]);
