@@ -5,7 +5,32 @@ import { must } from "@sequoia-leaf/factory/test/yards.ts";
 
 import { button, type Journey } from "../../../packages/kit/tools/journey.ts";
 import { itemRef, machineRef, nodeRef, tierRef } from "../src/ui/refs.ts";
-import { card, link, type Near, pinned, reveal } from "./line.ts";
+import { card, link, type Near, opening, pinned, reveal } from "./line.ts";
+
+export function sideOrders(): F.Yard {
+  const y = F.create({ tier: 3, seed: 1 });
+  const first = y.board[0];
+  if (!first) throw Error("No side order on the board");
+  F.stepTo(y, first.starts);
+  for (const k of F.ALL_ITEMS) F.deliver(y, k, Math.floor((first.want[k] ?? 0) / 2));
+  y.seen = F.here(y);
+  return y;
+}
+
+export async function inspectSideOrders(j: Journey) {
+  await opening(j, "Orders", () => j.press("Orders", 'document.querySelector("button[data-book=orders]")'));
+  const row = "#panel [data-order]";
+  await j.until("a side order", `document.querySelector('${row}')`);
+  for (const id of ["frame", "engine"] as const) {
+    const ref = itemRef(F.item(id));
+    const name = `document.querySelector('${row} [data-ref="${ref}"] .gl-name')`;
+    await reveal(j, name, "book");
+    await j.press(id, name);
+    await j.until(id, pinned(ref));
+    await j.press("Close", button("Close", card + " button"));
+  }
+  await j.press("Close Orders", button("Close", "#panel > .k-head button"));
+}
 
 /** Leave the last good a belt short of the depot. Joining the line earns the real notice. */
 export function oneBeltShort(y: F.Yard) {
