@@ -321,14 +321,11 @@ export const carriedAt = (y: Yard, i: number): number => look(y).carried[i] ?? N
 
 // ---------- a plan ----------
 
-export interface Plan {
+interface PlanTiles {
   /** Pixels to a tile. */
   readonly px: number;
   /** A yard on its site, the country round it: no plots' edges, and ground it has not bought left to the country (`CLEAR`). */
   readonly sited: boolean;
-  /** The picture: the land's tiles, `px` pixels each. */
-  readonly c: HTMLCanvasElement;
-  readonly g: Ctx;
   /** What was drawn on each tile, as one number (`numberOf`); and the look it was last compared at. */
   drawn: Uint32Array;
   turn: number;
@@ -340,6 +337,12 @@ export interface Plan {
   /** The yard's look a painting was begun for (`look`'s turn; -1 for none), and the row of tiles it goes on from: one painted a share at a time (`paintPlan`, `until`). */
   goal: number;
   row: number;
+}
+
+export interface Plan extends PlanTiles {
+  /** The picture: the land's tiles, `px` pixels each. */
+  readonly c: HTMLCanvasElement;
+  readonly g: Ctx;
   /** The marks for a cart stop and a Study, drawn over the picture. */
   readonly stop: HTMLCanvasElement;
   readonly study: HTMLCanvasElement;
@@ -373,12 +376,10 @@ const UNPAINTED = 0xffffffff;
 /** A sited plan's tile of ground not bought, with nothing on it, under it or in it, and dry: left clear for the country (no tile's number is this either). */
 const CLEAR = 0xfffffffe;
 
-/** A plan at so many pixels to a tile, with nothing drawn on it yet. */
-export function makePlan(px: number, sited = false): Plan {
-  const p: Plan = {
+function blankPlan(px: number, sited: boolean): PlanTiles {
+  return {
     px,
     sited,
-    ...makeCanvas(1, 1),
     drawn: new Uint32Array(0),
     turn: -1,
     land: null,
@@ -386,6 +387,28 @@ export function makePlan(px: number, sited = false): Plan {
     painted: 0,
     goal: -1,
     row: 0,
+  };
+}
+
+/** A neighbour goes straight on a sheet. The sheet takes pixels, so there is
+ * no canvas to copy through or restore, and no marks to draw over it. */
+export interface NeighbourPlan extends PlanTiles {
+  readonly c: ImageData;
+  readonly pen: TilePen;
+}
+
+const images: { g?: Ctx } = {};
+
+export function neighbourPlan(px: number, land: Land): NeighbourPlan {
+  const c = (images.g ??= makeCanvas(1, 1).g).createImageData(land.w * px, land.h * px);
+  return { ...blankPlan(px, true), c, pen: pixelPen(c, 0) };
+}
+
+/** A plan at so many pixels to a tile, with nothing drawn on it yet. */
+export function makePlan(px: number, sited = false): Plan {
+  const p: Plan = {
+    ...blankPlan(px, sited),
+    ...makeCanvas(1, 1),
     stop: mark(px, false, GOLD[2], GOLD[0]),
     study: mark(px, true, CREAM, SKY[4]),
   };
@@ -461,26 +484,43 @@ const midLit = (y: Yard, i: number, k: number): number =>
 
 type TilePen = Pick<Ctx, "fillRect" | "fillStyle" | "clearRect">;
 
-/** A first paint at a new scale touches every tile. These are solid, whole-pixel
- * rectangles. Write them in strips instead of submitting thousands of canvas
- * operations in the frame that changes scale. A strip is at most 16 tile rows. */
+/** The same opaque, whole-pixel marks in a strip or a neighbour's whole picture. */
+function pixelPen(image: ImageData, top: number) {
+  const { width } = image;
+  const pixels = new Uint32Array(image.data.buffer);
+  function fill(x: number, y: number, w: number, h: number, col: number): void {
+    for (let i = (y - top) * width + x; h > 0; h--, i += width) for (let j = i; j < i + w; j++) pixels[j] = col;
+  }
+  return {
+    fillStyle: "",
+    clearRect(x: number, y: number, w: number, h: number) {
+      fill(x, y, w, h, 0);
+    },
+    fillRect(x: number, y: number, w: number, h: number) {
+      fill(x, y, w, h, pack(this.fillStyle));
+    },
+    restart(row: number) {
+      top = row;
+      pixels.fill(0);
+    },
+  };
+}
+
+/** A first paint at a new scale touches every tile. Write them in strips instead
+ * of submitting thousands of canvas operations in the frame that changes scale. */
 function firstPaint(p: Plan, top: number) {
   const { width, height } = p.c;
   const image = p.g.createImageData(width, Math.min(16 * p.px, height - top));
-  const pixels = new Uint32Array(image.data.buffer);
+  const pen = pixelPen(image, top);
   return {
-    fillStyle: "",
+    ...pen,
     // A tile left clear has not been painted on this fresh strip.
     clearRect() {},
-    fillRect(x: number, y: number, w: number, h: number) {
-      const col = pack(this.fillStyle);
-      for (let i = (y - top) * width + x; h > 0; h--, i += width) for (let j = i; j < i + w; j++) pixels[j] = col;
-    },
     through(bottom: number, stop = false) {
       if (bottom <= top || (!stop && bottom < height && bottom < top + image.height)) return;
       p.g.putImageData(image, 0, top);
       top = bottom;
-      if (top < height) pixels.fill(0);
+      if (top < height) pen.restart(top);
     },
   };
 }
@@ -619,26 +659,33 @@ export const planShown = (p: Plan, y: Yard): boolean => p.turn === look(y).turn;
  * most, a row of tiles at a time, going on next time from the row it reached; from the top again where
  * the yard changed meanwhile (`planShown` says once it is whole).
  */
-export function paintPlan(p: Plan, y: Yard, L: Layout, at?: Window, until = Infinity): HTMLCanvasElement {
+export function paintPlan<P extends Plan | NeighbourPlan>(
+  p: P,
+  y: Yard,
+  L: Layout,
+  at?: Window,
+  until = Infinity,
+): P["c"] {
   const s = look(y);
   const { land } = y;
   const win = at ?? { x0: 0, y0: 0, w: land.w, h: land.h };
   if (p.turn === s.turn && p.land === land && sameWindow(p.window, win)) return p.c;
   const depot = land.depot[1] * land.w + land.depot[0];
-  return paintRows(p, land, win, s.turn, until, (i) => numberOf(s, y, L, i, depot, p.sited));
+  paintRows(p, land, win, s.turn, until, (i) => numberOf(s, y, L, i, depot, p.sited));
+  return p.c;
 }
 
 /** The picture already on screen says exactly what is on each tile. Prepare
  * those same tiles at another scale without looking at the yard a second time.
  * A change since this pass is still checked by paintPlan before the draw. */
-export function prepareScale(p: Plan, shown: Plan, until: number): void {
+export function prepareScale(p: Plan | NeighbourPlan, shown: Plan | NeighbourPlan, until: number): void {
   if (!shown.land || !shown.window || shown.turn < 0 || p.sited !== shown.sited) return;
   if (p.land === shown.land && p.turn >= 0 && sameWindow(p.window, shown.window)) return;
   paintRows(p, shown.land, shown.window, shown.turn, until, (i) => shown.drawn[i] ?? CLEAR, true);
 }
 
 function paintRows(
-  p: Plan,
+  p: Plan | NeighbourPlan,
   land: Land,
   win: Window,
   turn: number,
@@ -651,8 +698,10 @@ function paintRows(
   if (fresh) {
     p.land = land;
     p.window = win;
-    p.c.width = win.w * p.px;
-    p.c.height = win.h * p.px;
+    if ("g" in p) {
+      p.c.width = win.w * p.px;
+      p.c.height = win.h * p.px;
+    }
     p.drawn = new Uint32Array(land.w * land.h).fill(UNPAINTED);
     p.turn = -1;
     p.goal = -1;
@@ -662,28 +711,32 @@ function paintRows(
   // A first pass remains a first pass across turns. If the yard changed
   // mid-paint, revisit the earlier rows with the usual per-tile comparisons.
   const blank = p.drawn[p.row * land.w + win.x0] === UNPAINTED;
-  const strip = strips && blank ? firstPaint(p, (p.row - win.y0) * P) : null;
+  const strip = strips && blank && "g" in p ? firstPaint(p, (p.row - win.y0) * P) : null;
+  const pen = strip ?? ("g" in p ? p.g : p.pen);
+  const cleared = !("g" in p);
   let painted = false;
   for (let ty = p.row; ty < win.y0 + win.h; ty++) {
     if (ty > p.row && performance.now() >= until) {
       strip?.through((ty - win.y0) * P, true);
       p.row = ty;
       if (painted) p.painted++;
-      return p.c;
+      return;
     }
     for (let tx = win.x0; tx < win.x0 + win.w; tx++) {
       const i = ty * land.w + tx;
       const now = code(i);
-      if (now === p.drawn[i]) continue;
+      const was = p.drawn[i];
+      if (now === was) continue;
       p.drawn[i] = now;
-      tile(strip ?? p.g, P, (tx - win.x0) * P, (ty - win.y0) * P, now);
+      // New image data starts transparent. A later change to clear must erase the tile.
+      if (cleared && was === UNPAINTED && now === CLEAR) continue;
+      tile(pen, P, (tx - win.x0) * P, (ty - win.y0) * P, now);
       painted = true;
     }
     strip?.through((ty - win.y0 + 1) * P);
   }
   if (painted) p.painted++;
   p.turn = turn;
-  return p.c;
 }
 
 /**
