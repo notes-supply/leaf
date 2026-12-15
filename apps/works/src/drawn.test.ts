@@ -666,6 +666,20 @@ describe("neighbours' plans far out", () => {
     expect(frame()).toBe(20);
     expect(frame()).toBe(0);
     expect(frame()).toBe(0);
+    // Spare frames can prepare the adjacent step for the twenty visible
+    // yards. The one beyond the edge should take no space on the card.
+    p.begin(null);
+    for (let i = 0; i < 60; i++) far.prepare(p, 4, 3, Infinity);
+    p.end();
+    expect(card.copied.filter((c) => c.w === 18 * 3)).toHaveLength(20);
+    const changed = sure(yards[0], "first yard");
+    must(changed.yard, { do: "build", kind: "pylon", x: 6, y: 6, dir: 0 });
+    changed.layout = layout(changed.yard);
+    card.clear();
+    p.begin(null);
+    far.draw(p, yards, 3, [600, 400]);
+    p.end();
+    expect(card.copied.filter((c) => c.w === 18 * 3)).toHaveLength(1);
   });
 });
 

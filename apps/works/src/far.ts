@@ -42,7 +42,7 @@ import { type FarYard, FarYards } from "./map/yards.ts";
 import { dashes } from "./marks.ts";
 import { fromCountry, origin, toCountry } from "./origin.ts";
 import { hoverTiles, markedTiles, pinPulse } from "./pinned.ts";
-import { alarm, blockColour, makePlan, overPlan, paintPlan, type Plan } from "./plan.ts";
+import { alarm, blockColour, makePlan, overPlan, paintPlan, type Plan, prepareScale } from "./plan.ts";
 import { plotAsked } from "./press.ts";
 import { lap } from "./spent.ts";
 import { builds, eyeX, eyeY, type Group, S, standsOn, tileNudge } from "./state.ts";
@@ -184,17 +184,30 @@ export function drawPlan(
   return [dx, dy];
 }
 
-/** At eight pixels the yard is still a picture. Only spare time goes to the first
- * plan. Never put a partial plan on the card. If the wheel gets there first,
- * drawPlan finishes the rows and checks for changes before showing it. */
-export function preparePlan(g: Painter, y: Yard, L: Layout, until: number): void {
+// The map rests in physical pixels per tile, looking one step further out
+// first. At two pixels a tile the next step showing plans can only be in.
+const adjacent: Record<number, readonly number[]> = { 8: [6], 6: [4], 4: [3, 6], 3: [2, 4], 2: [3] };
+
+/** Use spare time only. At eight the yard is still a picture. Further out,
+ * use the visible plans as the source for the adjacent scales. drawPlan
+ * still finishes any rows the wheel overtakes and checks for changes. */
+export function preparePlan(g: Painter, y: Yard, L: Layout, until: number, neighbours = false): void {
   if (!g.webgl || countryFar.now !== null || performance.now() >= until) return;
-  const plan = planFor(6);
-  if (plan.land !== y.land || plan.turn < 0) {
-    paintPlan(plan, y, L, undefined, until);
-    return;
+  const px = Math.round(TILE * S.view.z);
+  for (const next of adjacent[px] ?? []) {
+    if (performance.now() >= until) return;
+    const plan = planFor(next);
+    if (plan.land !== y.land || plan.turn < 0) {
+      if (px === 8) paintPlan(plan, y, L, undefined, until);
+      else prepareScale(plan, planFor(px), until);
+      return;
+    }
+    if (shown.get(plan)?.painted !== plan.painted) {
+      onCard(g, plan, plan.c);
+      return;
+    }
+    if (neighbours) farYards.prepare(g, px, next, until);
   }
-  if (shown.get(plan)?.painted !== plan.painted) onCard(g, plan, plan.c);
 }
 
 /** The yard's own plan at `P` pixels a tile: one for a yard on its site with the country drawn round it, one for a yard alone. */
