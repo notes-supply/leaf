@@ -506,6 +506,19 @@ const perform = (type: string, actions: object[]) =>
 async function journeyInput(step: Input): Promise<void> {
   const [kind, x, y] = step;
   if (kind === "shot") return picture(x);
+  if (kind === "away") {
+    const made = await bidi.send("browsingContext.create", { type: "tab" });
+    const blank = Reflect.get(Reflect.get(made, "result") ?? {}, "context");
+    if (typeof blank !== "string") throw Error("No background tab");
+    try {
+      await bidi.send("browsingContext.activate", { context: blank });
+      await Bun.sleep(x);
+    } finally {
+      await bidi.send("browsingContext.close", { context: blank });
+      await bidi.send("browsingContext.activate", { context });
+    }
+    return;
+  }
   if (kind === "size" || kind === "phone") {
     phone = kind === "phone";
     await bidi.send("browsingContext.setViewport", { context, viewport: { width: x, height: y }, devicePixelRatio: 1 });
@@ -560,7 +573,11 @@ async function journey(): Promise<void> {
     ],
     contexts: [context],
   });
-  await bidi.send("browsingContext.setViewport", { context, viewport: { width: w, height: h }, devicePixelRatio: 1 });
+  await bidi.send("browsingContext.setViewport", {
+    context,
+    viewport: { width: w, height: h },
+    devicePixelRatio: process.env.LEAF_JOURNEY_PART === "frames" ? Number(process.env.DRIVE_DPR ?? 1) : 1,
+  });
   startup?.watch(ev, async () => {
     const shot = await bidi.send("browsingContext.captureScreenshot", { context });
     return Reflect.get(Reflect.get(shot, "result") ?? {}, "data");

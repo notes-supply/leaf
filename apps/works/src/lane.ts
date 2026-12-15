@@ -5,7 +5,7 @@
  *
  * - **The way a cart would drive.** The trunk is the cheapest way over the land's tiles from the gate's
  *   inside tile to the tile at the depot's door; each branch is the cheapest way from any tile of the trunk
- *   to a tile beside its dock (all found in one search, so no branch depends on another). Nothing that
+ *   or an earlier branch to a tile beside its dock. Nothing that
  *   stands is crossed: a machine, the depot, a redwood, the stream but at a ford, land off the site. A belt
  *   lies flat and may be crossed, dearly, so a lane meets a line of belts square and goes over it in one
  *   tile, as a cart would. Where no way exists the lane stops at the free tile it reached nearest its end,
@@ -167,8 +167,17 @@ export function costsOf(y: Yard, desire: Uint8Array | null, still = false): Floa
   return out;
 }
 
-/** Each yard's desire line, and what it was worked out from. */
-const desires = new WeakMap<Yard, { readonly key: string; readonly line: Uint8Array }>();
+// A read replaces the yard but keeps its land. Never compare local revisions across
+// copies. Each land holds just its last search inputs and result, with no yard attached.
+function equalCosts(a: Float32Array, b: Float32Array): boolean {
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false;
+  return true;
+}
+
+type Desire = { readonly key: string; readonly line: Uint8Array; readonly costs: Float32Array };
+const desires = new WeakMap<Yard, Desire>();
+const recentDesire = new WeakMap<Land, Desire>();
 
 /**
  * The lane's desire line, by tile: the way a cart would wear from the gate to the door, and from it to each dock,
@@ -185,6 +194,11 @@ export function desireOf(y: Yard, gate: Gate): Uint8Array {
   if (had?.key === key) return had.line;
   const { w, h } = land;
   const costs = costsOf(y, null, true);
+  const recent = recentDesire.get(land);
+  if (recent?.key === key && equalCosts(recent.costs, costs)) {
+    desires.set(y, recent);
+    return recent.line;
+  }
   const owned = ownedTiles(y);
   const line = new Uint8Array(w * h);
   const start = startOf(land, costs, gate);
@@ -201,22 +215,22 @@ export function desireOf(y: Yard, gate: Gate): Uint8Array {
       // The nearest dock to the trunk first; each later one from the trunk or a branch already laid, so tracks fork late.
       const wanted = new Uint8Array(w * h);
       for (const d of docks) wanted[d] = 1;
-      const near = search(land, costs, owned, tiles, wanted, docks.length).dist;
-      const from = [...tiles];
-      for (const d of docks.toSorted((a, b) => (near[a] ?? Infinity) - (near[b] ?? Infinity) || a - b)) {
-        if ((near[d] ?? Infinity) === Infinity) continue;
-        const one = new Uint8Array(w * h);
-        one[d] = 1;
-        const run = search(land, costs, owned, from, one, 1);
-        for (const t of back(run.by, d))
-          if (line[t] !== 1) {
-            line[t] = 1;
-            from.push(t);
-          }
+      const paths = search(land, costs, owned, tiles, wanted, docks.length);
+      const near = paths.dist;
+      const order = docks.toSorted((a, b) => (near[a] ?? Infinity) - (near[b] ?? Infinity) || a - b);
+      for (const d of order) {
+        const limit = near[d] ?? Infinity;
+        if (limit === Infinity) continue;
+        paths.through(limit);
+        const run = back(paths.by, d);
+        for (const t of run) line[t] = 1;
+        paths.add(run);
       }
     }
   }
-  desires.set(y, { key, line });
+  const made = { key, line, costs };
+  desires.set(y, made);
+  recentDesire.set(land, made);
   return line;
 }
 
@@ -249,6 +263,9 @@ class Heap {
   #cost = new Float64Array(1024);
   #tile = new Int32Array(1024);
   size = 0;
+  get least(): number {
+    return this.#cost[0] ?? Infinity;
+  }
   // No pair is made in these: they run for every step of every search.
   #less(a: number, b: number): boolean {
     const ca = this.#cost[a] ?? 0;
@@ -300,9 +317,13 @@ class Heap {
 }
 
 /**
- * The cheapest ways from `from` (each at no cost) over the land's tiles, as far as `stop` says (once every
- * tile it wants is reached), with whose step each tile was reached by (-1 for none). A step across a
+ * The cheapest ways from `from` (each at no cost) over the land's tiles, until every wanted
+ * tile is reached, keeping each tile's predecessor (-1 for none). A step across a
  * fence (between land the yard owns and not) is never a corner: a lane goes through a hedge square.
+ *
+ * A new branch adds starting tiles, so distances can only get cheaper. Keep the heap and give
+ * just the new tiles cost zero. Up to the previous price of the next dock, relax every improvement.
+ * No more expensive path can win. The order of the docks is decided once, before the first branch.
  */
 function search(
   land: Land,
@@ -311,50 +332,61 @@ function search(
   from: readonly number[],
   wanted: Uint8Array,
   wants: number,
-): { dist: Float64Array; by: Int32Array } {
+) {
   const { w, h } = land;
   const dist = new Float64Array(w * h).fill(Infinity);
   const by = new Int32Array(w * h).fill(-1);
-  const done = new Uint8Array(w * h);
   const heap = new Heap();
-  for (const t of from) {
-    if (!((costs[t] ?? Infinity) < Infinity) || dist[t] === 0) continue;
-    dist[t] = 0;
-    heap.push(0, t);
-  }
   const got = { cost: 0 };
-  let left = wants;
-  while (heap.size > 0 && left > 0) {
-    const t = heap.pop(got);
-    if (done[t] === 1 || got.cost > (dist[t] ?? Infinity)) continue;
-    done[t] = 1;
-    if (wanted[t] === 1) left--;
-    const tx = t % w;
-    const ty = (t - tx) / w;
-    for (let s = 0; s < 8; s++) {
-      const dx = STEP_X[s] ?? 0;
-      const dy = STEP_Y[s] ?? 0;
-      const len = STEP_LEN[s] ?? 1;
-      const nx = tx + dx;
-      const ny = ty + dy;
-      if (nx < 0 || ny < 0 || nx >= w || ny >= h) continue;
-      const n = ny * w + nx;
-      const c = costs[n] ?? Infinity;
-      if (c === Infinity || done[n] === 1) continue;
-      if (dx !== 0 && dy !== 0) {
-        // No corner cut past what stands, and none through a fence.
-        if ((costs[ty * w + nx] ?? Infinity) === Infinity || (costs[ny * w + tx] ?? Infinity) === Infinity) continue;
-        if (owned[t] !== owned[n]) continue;
-      }
-      const d = got.cost + c * len;
-      if (d < (dist[n] ?? Infinity)) {
-        dist[n] = d;
-        by[n] = t;
-        heap.push(d, n);
+  function add(tiles: readonly number[]) {
+    for (const t of tiles) {
+      if (!((costs[t] ?? Infinity) < Infinity) || dist[t] === 0) continue;
+      dist[t] = 0;
+      by[t] = -1;
+      heap.push(0, t);
+    }
+  }
+  function through(limit: number, left = Infinity) {
+    while (heap.size > 0 && left > 0 && heap.least <= limit) {
+      const t = heap.pop(got);
+      if (got.cost > (dist[t] ?? Infinity)) continue;
+      if (wanted[t] === 1) left--;
+      const tx = t % w;
+      const ty = (t - tx) / w;
+      for (let s = 0; s < 8; s++) {
+        const dx = STEP_X[s] ?? 0;
+        const dy = STEP_Y[s] ?? 0;
+        const len = STEP_LEN[s] ?? 1;
+        const nx = tx + dx;
+        const ny = ty + dy;
+        if (nx < 0 || ny < 0 || nx >= w || ny >= h) continue;
+        const n = ny * w + nx;
+        const c = costs[n] ?? Infinity;
+        const known = dist[n] ?? Infinity;
+        if (c === Infinity || got.cost >= known) continue;
+        if (dx !== 0 && dy !== 0) {
+          // No corner cut past what stands, and none through a fence.
+          if ((costs[ty * w + nx] ?? Infinity) === Infinity || (costs[ny * w + tx] ?? Infinity) === Infinity) continue;
+          if (owned[t] !== owned[n]) continue;
+        }
+        const d = got.cost + c * len;
+        if (d < known) {
+          dist[n] = d;
+          by[n] = t;
+          heap.push(d, n);
+        } else if (d === known) {
+          // A fresh search would have popped the cheaper predecessor first, then the
+          // smaller tile. Preserve that choice even if the new route was found later.
+          const was = by[n] ?? -1;
+          const cost = dist[was] ?? Infinity;
+          if (got.cost < cost || (got.cost === cost && t < was)) by[n] = t;
+        }
       }
     }
   }
-  return { dist, by };
+  add(from);
+  through(Infinity, wants);
+  return { dist, by, add, through };
 }
 
 /** The tiles back from `t` to where its search began, that one first. */
@@ -638,21 +670,19 @@ export function makeLane(y: Yard, gate: Gate, costs: Float32Array = costsOf(y, d
               wanted[t] = 1;
               wants++;
             }
-        const first = search(land, costs, owned, tiles, wanted, wants).dist;
-        const nearest = (n: number): number => Math.min(...(beside[n] ?? []).map((t) => first[t] ?? Infinity));
+        const found = search(land, costs, owned, tiles, wanted, wants);
+        const nearest = (n: number): number => Math.min(...(beside[n] ?? []).map((t) => found.dist[t] ?? Infinity));
         /** The line laid so far each tile is on (the trunk, or a branch), and its place on it. */
         const onLine = new Map<number, { readonly line: number[]; readonly k: number }>();
         tiles.forEach((t, k) => onLine.set(t, { line: tiles, k }));
-        const from = [...tiles];
         const order = docks
           .map((_, n) => n)
           .toSorted((a, b) => nearest(a) - nearest(b) || (docks[a] ?? 0) - (docks[b] ?? 0));
         for (const n of order) {
           const d = docks[n] ?? -1;
           const sides = beside[n] ?? [];
-          const want = new Uint8Array(w * land.h);
-          for (const t of sides) want[t] = 1;
-          const found = search(land, costs, owned, from, want, sides.length > 0 ? 1 : 0);
+          if (!sides.length) continue;
+          found.through(nearest(n));
           let [end2, best] = [-1, Infinity];
           for (const t of sides) if ((found.dist[t] ?? Infinity) < best) [end2, best] = [t, found.dist[t] ?? Infinity];
           const got = end2 >= 0;
@@ -680,10 +710,9 @@ export function makeLane(y: Yard, gate: Gate, costs: Float32Array = costsOf(y, d
           for (const t of run) pts2.push(...middle(land, t));
           if (got) pts2.push(...middle(land, d));
           ways.push(shape(pts2, WIDE.branch, room, !got));
+          found.add(run);
           run.forEach((t, j) => {
-            if (onLine.has(t)) return;
-            onLine.set(t, { line: run, k: j });
-            from.push(t);
+            if (!onLine.has(t)) onLine.set(t, { line: run, k: j });
           });
         }
       }
@@ -701,10 +730,12 @@ interface Kept {
   readonly gate: string;
   readonly depot: string;
   readonly docks: string;
+  readonly plots: string;
   readonly costs: Float32Array;
 }
 
 const kept = new WeakMap<Yard, Kept>();
+const recentLane = new WeakMap<Land, Kept>();
 
 /**
  * The yard's lane from `gate`, kept by the yard: worked out again only when it could come out otherwise
@@ -718,14 +749,24 @@ export function laneFor(y: Yard, gate: Gate): Lane {
   if (had && had.rev === y.rev && had.gate === gateKey) return had.lane;
   const costs = costsOf(y, desireOf(y, gate));
   const docks = docksOf(y)
-    .map((i) => `${i}:${y.dir[i] ?? 0}`)
+    .map((i) => `${i}:${y.kind[i]}:${y.dir[i] ?? 0}`)
     .join();
-  if (had && had.gate === gateKey && had.depot === depot && had.docks === docks && same(had, costs)) {
-    kept.set(y, { ...had, rev: y.rev, costs });
-    return had.lane;
-  }
-  const lane = makeLane(y, gate, costs);
-  kept.set(y, { lane, rev: y.rev, gate: gateKey, depot, docks, costs });
+  const plots = y.plots.join();
+  const previous = had ?? recentLane.get(y.land);
+  // Only edits to this copy can use the off-path shortcut. A new copy must
+  // match every cost, each dock's outlet and every plot boundary.
+  const lane =
+    previous &&
+    previous.gate === gateKey &&
+    previous.depot === depot &&
+    previous.docks === docks &&
+    previous.plots === plots &&
+    (had ? same(had, costs) : equalCosts(previous.costs, costs))
+      ? previous.lane
+      : makeLane(y, gate, costs);
+  const made = { lane, rev: y.rev, gate: gateKey, depot, docks, plots, costs };
+  kept.set(y, made);
+  recentLane.set(y.land, made);
   return lane;
 }
 

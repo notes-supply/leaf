@@ -55,6 +55,28 @@ describe("the yard's lane", () => {
     expect(underPieces(y, lane)).toBe(0);
   });
 
+  test("a fresh copy on the same land keeps the lane only while the ways agree", () => {
+    const y = staged("hall");
+    const gate = gateIn(y);
+    const before = laneFor(y, gate);
+    const copy = () => {
+      const now = F.decode(F.encode(y), y.land);
+      if (!now) throw Error("The yard did not read back");
+      return now;
+    };
+    expect(laneFor(copy(), gate)).toBe(before);
+    // Two fresh reads can have the same local revision despite a new obstruction.
+    const trunk = before.ways[0]?.at ?? new Float32Array(0);
+    const k = Math.floor(trunk.length / 4);
+    const i = Math.floor((trunk[2 * k + 1] ?? 0) / 16) * y.land.w + Math.floor((trunk[2 * k] ?? 0) / 16);
+    expect("refused" in give(y, { do: "build", kind: "crate", ...at(y, i), dir: 0 })).toBe(false);
+    const next = copy();
+    const bent = laneFor(next, gate);
+    expect(bent).not.toBe(before);
+    expect(bent).toEqual(makeLane(next, gate));
+    expect(underPieces(next, bent)).toBe(0);
+  });
+
   test("a piece put down away from it leaves the very same lane", () => {
     const y = staged("hall");
     const gate = gateIn(y);

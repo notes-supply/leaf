@@ -21,6 +21,7 @@ export async function townUrl(url: string): Promise<string> {
 }
 
 export type Input =
+  | ["away", number]
   | ["tap", number, number, number?]
   | ["glide" | "pinch", number, number, number, number]
   | ["move" | "down" | "up" | "size" | "phone", number, number]
@@ -277,7 +278,7 @@ export class Journey {
         if ((await this.read(frame, 2000, "waiting for a frame without a dialog")) !== true)
           throw Error(`${this.title}: unexpected dialog or frame loss`);
       })(),
-      2000,
+      2000 + (kind === "away" ? x : 0),
       `no frame in 2 seconds after ${step[0]}`,
     );
     if (kind === "size" || kind === "phone")
