@@ -283,6 +283,93 @@ test("deposits paint over several turns, sharing only a complete picture across 
   groundCache.clear();
 });
 
+for (const parallel of [false, true])
+  test(`the first floor is checked before any links or paint with parallel compile ${parallel ? "on" : "off"}`, () => {
+    const sc = scope();
+    const p = sure(Painter.open(document.createElement("canvas"), sc), "painter");
+    const land = bareLand(32, 32, [], [12, 18]);
+    const forest = makeGround(land);
+    const ground = parallel ? forest : makeGround(land, true);
+    const checked: number[] = [];
+    let clears = 0;
+    const before = card.programs;
+    p.custom((gl) => {
+      gl.getSupportedExtensions = () => (parallel ? ["KHR_parallel_shader_compile"] : []);
+      gl.checkFramebufferStatus = () => {
+        checked.push(card.programs - before);
+        return gl.FRAMEBUFFER_COMPLETE;
+      };
+      gl.clear = () => void clears++;
+    });
+    const shader = floorOn(p, land);
+    expect(checked).toEqual([0]);
+    expect(clears).toBe(0);
+    if (!parallel) expect(card.programs).toBeGreaterThan(before);
+    const kept = sure(
+      [...card.textures.values()].find((t) => t.w === forest.bounds.w && t.h === forest.bounds.h),
+      "opening layer",
+    );
+    shader.ready = () => true;
+    shader.baked = () => {};
+    shader.draw = () => true;
+    const first = madeFor(ground, p);
+    first.prepare?.(
+      { x: 0, y: 0, w: 40, h: 40 },
+      handsOf(1, () => true),
+    );
+    expect(checked).toEqual([0]);
+    expect(clears).toBe(1);
+    expect(card.textures.get(kept.id)).toBe(kept);
+    first.drop();
+    expect(card.textures.has(kept.id)).toBe(false);
+    sc.close();
+  });
+
+test("losing the card before the first picture also loses the checked framebuffer", () => {
+  const sc = scope();
+  const p = sure(Painter.open(document.createElement("canvas"), sc), "painter");
+  const land = bareLand(32, 32, [], [12, 18]);
+  let checks = 0;
+  p.custom((gl) => {
+    gl.getSupportedExtensions = () => ["KHR_parallel_shader_compile"];
+    gl.checkFramebufferStatus = () => {
+      checks++;
+      return gl.FRAMEBUFFER_COMPLETE;
+    };
+  });
+  const shader = floorOn(p, land);
+  expect(checks).toBe(1);
+  card.lose();
+  card.restore();
+  shader.ready = () => true;
+  shader.baked = () => {};
+  shader.draw = () => true;
+  const first = madeFor(makeGround(land), p);
+  first.prepare?.(
+    { x: 0, y: 0, w: 40, h: 40 },
+    handsOf(1, () => true),
+  );
+  expect(checks).toBe(2);
+  first.drop();
+  sc.close();
+});
+
+test("a refused opening layer is released and the yard still has the CPU floor", () => {
+  const sc = scope();
+  const p = sure(Painter.open(document.createElement("canvas"), sc), "painter");
+  const land = bareLand(32, 32, [], [12, 18]);
+  const count = card.textures.size;
+  p.custom((gl) => {
+    gl.getSupportedExtensions = () => ["KHR_parallel_shader_compile"];
+    gl.checkFramebufferStatus = () => gl.FRAMEBUFFER_UNSUPPORTED;
+  });
+  const shader = floorOn(p, land);
+  expect(shader.onCpu).toContain("one texture");
+  expect(card.textures.size).toBe(count);
+  expect(madeFor(makeGround(land), p).memory.cpuFloor).toBe(1);
+  sc.close();
+});
+
 test("the country takes the forest's checked layer but none of its picture", () => {
   const sc = scope();
   const p = sure(Painter.open(document.createElement("canvas"), sc), "painter");

@@ -10,7 +10,7 @@ import { report } from "@sequoia-leaf/kit/report.ts";
 import { makeCanvas } from "@sequoia-leaf/kit/util.ts";
 
 import { TILE } from "./art/belts.ts";
-import type { Ground } from "./art/ground.ts";
+import { type Ground, groundBounds } from "./art/ground.ts";
 import { groundCache } from "./ground-cache.ts";
 import type { Box, Cleared } from "./ground-source.ts";
 import { type IBox, type Lane, laneMoved } from "./lane.ts";
@@ -331,8 +331,6 @@ export class MadeGround implements GroundOnCard {
 export interface GroundOnCard {
   /** The CPU backing sheets, whether in use or standing in during compilation. */
   readonly memory: { floorSheets: number; floorBytes: number; cpuFloor: number };
-  /** Give the card the first layer to allocate before the opening view needs it. */
-  reserve?(): void;
   /** Off-screen work only. Called before drawing the country underneath the yard. */
   prepare?(view: Box, hands: Hands): void;
   lay(view: Box, hands: Hands): void;
@@ -452,23 +450,13 @@ export class ShaderGround implements GroundOnCard {
     this.#made = new MadeGround(src, p);
   }
 
-  reserve(): void {
-    if (this.#by !== -1 || this.#floor.parallel || this.#floor.onCpu !== null) return;
-    this.#by = this.#floor.makings;
-    const { w, h } = this.#src.bounds;
-    const layer = this.#p.layer();
-    layer.begin(w, h);
-    layer.end();
-    this.#spare.push(layer);
-    this.#p.custom((gl) => gl.flush());
-  }
-
   prepare(view: Box, hands: Hands): void {
     let ready = false;
     this.#p.custom((gl) => {
       ready = this.#floor.ready(gl);
     });
     lap("floor ready");
+    if (!ready && this.#floor.never) takeOpening(this.#p);
     if (ready && this.#by !== this.#floor.makings) this.drop();
     this.#by = this.#floor.makings;
     const land = this.#src.land;
@@ -568,11 +556,12 @@ export class ShaderGround implements GroundOnCard {
     const line = lineOf(hands);
     const b = this.#src.bounds;
     const had = this.#lines.get(line);
+    const first = had ? undefined : takeOpening(this.#p, b);
     const made = had ?? {
-      layer: this.#spare.pop() ?? this.#p.layer(),
-      w: b.w,
-      h: b.h,
-      checked: false,
+      layer: first?.layer ?? this.#spare.pop() ?? this.#p.layer(),
+      w: first?.w ?? b.w,
+      h: first?.h ?? b.h,
+      checked: first !== undefined,
       parts: new Set<string>(),
       bare: new Set<string>(),
       lane: this.#src.lane,
@@ -678,15 +667,48 @@ export class ShaderGround implements GroundOnCard {
   }
 }
 
+// A status query waits for earlier commands on the card. Do it on the empty layer
+// before any floor or map programs go to the driver. Either the forest or the
+// smaller sited ground can be first, depending on when the country arrives.
+const opening = new WeakMap<Painter, Pick<Made, "layer" | "w" | "h">>();
+
+function reserveOpening(p: Painter, gl: WebGL2RenderingContext, floor: YardFloor, land: Land): void {
+  const { w, h } = groundBounds(land);
+  if (Math.max(w, h) > p.most) return;
+  const start = performance.now();
+  const layer = p.layer();
+  layer.begin(w, h, null);
+  const ready = gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
+  layer.end();
+  floor.layerMs = performance.now() - start;
+  if (ready) opening.set(p, { layer, w, h });
+  else {
+    layer.release();
+    if (!gl.isContextLost()) floor.onCpu = `the card could not keep the ground (${w}×${h}) in one texture`;
+  }
+}
+
+function takeOpening(p: Painter, bounds?: Box) {
+  const first = opening.get(p);
+  if (!first) return;
+  opening.delete(p);
+  if (bounds && first.w >= bounds.w && first.h >= bounds.h) return first;
+  first.layer.release();
+  return undefined;
+}
+
 const floors = new WeakMap<Painter, YardFloor>();
 /** The yard's floor on a painter's card, asked for as soon as its picture opens (`YardFloor.open`), made again after the card is lost and restored. */
-export function floorOn(p: Painter): YardFloor {
+export function floorOn(p: Painter, first?: Land): YardFloor {
   const had = floors.get(p);
   if (had) return had;
   const floor = new YardFloor();
   floors.set(p, floor);
-  p.restored(() => floor.forget());
-  p.custom((gl) => floor.open(gl));
+  p.restored(() => {
+    takeOpening(p);
+    floor.forget();
+  });
+  p.custom((gl) => floor.open(gl, first && (() => reserveOpening(p, gl, floor, first))));
   return floor;
 }
 
@@ -701,7 +723,8 @@ export function tellFloor(p: Painter, longest: number, parts: string): void {
   const floor = floors.get(p);
   if (!floor || !p.webgl) return;
   const frame = `longest frame in the first 2 s ${Math.round(longest)} ms${parts ? ` (${parts})` : ""}`;
-  const card = `Works floor: ${family(p.renderer)}; parallel compile ${floor.parallel ? "yes" : "no"}`;
+  const check = floor.layerMs === null ? "" : `; first layer ${Math.round(floor.layerMs)} ms`;
+  const card = `Works floor: ${family(p.renderer)}; parallel compile ${floor.parallel ? "yes" : "no"}${check}`;
   const now = (): string => {
     if (floor.onCpu !== null) return `kept on the CPU floor: ${floor.onCpu}`;
     const made = floor.firstMade;
