@@ -269,69 +269,65 @@ export function docksOf(y: Yard): number[] {
 /** The eight steps, across before corners: across, down, and how long each is. */
 const STEP_X = Int8Array.of(1, -1, 0, 0, 1, -1, 1, -1);
 
-/** A heap of tiles by cost, then by place: ties always go the same way, whatever else the land holds. */
-class Heap {
-  #cost = new Float64Array(1024);
-  #tile = new Int32Array(1024);
-  size = 0;
-  get least(): number {
-    return this.#cost[0] ?? Infinity;
+// Every step costs at least 0.3 (base ground on the desire line). A tile's
+// predecessors therefore all lie in earlier quarter-cost buckets. Finish
+// those first and the order inside a bucket cannot change the cheapest way.
+// Keep the exact prices in dist. The buckets only decide what to visit next.
+const PER_COST = Math.ceil(1 / (COST.base * COST.desired));
+
+/** A bucket queue with one entry per waiting tile. A cheaper offer moves it
+ * between lists instead of leaving another copy for a later search step. */
+class Frontier {
+  #heads = new Int32Array(512);
+  // Links are tile + 1, with 0 for no link. At the head, back is -(bucket + 1).
+  readonly #back: Int32Array;
+  readonly #next: Int32Array;
+  #low = Infinity;
+  #size = 0;
+
+  constructor(tiles: number) {
+    this.#back = new Int32Array(tiles);
+    this.#next = new Int32Array(tiles);
   }
-  // Each sift moves the intervening entries once, then fills the hole.
+
+  waiting(limit: number): boolean {
+    if (!this.#size) return false;
+    while (this.#heads[this.#low] === 0) this.#low++;
+    return this.#low <= limit * PER_COST;
+  }
+
   push(cost: number, tile: number): void {
-    if (this.size === this.#tile.length) {
-      const [c, t] = [new Float64Array(this.size * 2), new Int32Array(this.size * 2)];
-      c.set(this.#cost);
-      t.set(this.#tile);
-      [this.#cost, this.#tile] = [c, t];
+    const bucket = Math.floor(cost * PER_COST);
+    if (bucket >= this.#heads.length) {
+      const heads = new Int32Array(Math.max(this.#heads.length * 2, bucket + 1));
+      heads.set(this.#heads);
+      this.#heads = heads;
     }
-    const costs = this.#cost;
-    const tiles = this.#tile;
-    let k = this.size++;
-    while (k > 0) {
-      const up = (k - 1) >> 1;
-      const c = costs[up] ?? 0;
-      const t = tiles[up] ?? 0;
-      if (c < cost || (c === cost && t <= tile)) break;
-      costs[k] = c;
-      tiles[k] = t;
-      k = up;
-    }
-    costs[k] = cost;
-    tiles[k] = tile;
+    const back = this.#back[tile] ?? 0;
+    if (back) this.#unlink(tile, back);
+    else this.#size++;
+    const next = this.#heads[bucket] ?? 0;
+    if (next) this.#back[next - 1] = tile + 1;
+    this.#next[tile] = next;
+    this.#back[tile] = -bucket - 1;
+    this.#heads[bucket] = tile + 1;
+    if (bucket < this.#low) this.#low = bucket;
   }
-  /** The cheapest: its tile, and its cost in `got`. */
-  pop(got: { cost: number }): number {
-    const costs = this.#cost;
-    const tiles = this.#tile;
-    const top = tiles[0] ?? -1;
-    got.cost = costs[0] ?? 0;
-    const last = --this.size;
-    if (last === 0) return top;
-    const cost = costs[last] ?? 0;
-    const tile = tiles[last] ?? 0;
-    let k = 0;
-    while (2 * k + 1 < last) {
-      let child = 2 * k + 1;
-      let c = costs[child] ?? 0;
-      let t = tiles[child] ?? 0;
-      if (child + 1 < last) {
-        const right = costs[child + 1] ?? 0;
-        const other = tiles[child + 1] ?? 0;
-        if (right < c || (right === c && other < t)) {
-          child++;
-          c = right;
-          t = other;
-        }
-      }
-      if (cost < c || (cost === c && tile <= t)) break;
-      costs[k] = c;
-      tiles[k] = t;
-      k = child;
-    }
-    costs[k] = cost;
-    tiles[k] = tile;
-    return top;
+
+  pop(): number {
+    const tile = (this.#heads[this.#low] ?? 0) - 1;
+    this.#unlink(tile, -this.#low - 1);
+    this.#back[tile] = 0;
+    this.#size--;
+    if (!this.#size) this.#low = Infinity;
+    return tile;
+  }
+
+  #unlink(tile: number, back: number): void {
+    const next = this.#next[tile] ?? 0;
+    if (back < 0) this.#heads[-back - 1] = next;
+    else this.#next[back - 1] = next;
+    if (next) this.#back[next - 1] = back;
   }
 }
 
@@ -340,7 +336,7 @@ class Heap {
  * tile is reached, keeping each tile's predecessor (-1 for none). A step across a
  * fence (between land the yard owns and not) is never a corner: a lane goes through a hedge square.
  *
- * A new branch adds starting tiles, so distances can only get cheaper. Keep the heap and give
+ * A new branch adds starting tiles, so distances can only get cheaper. Keep the frontier and give
  * just the new tiles cost zero. Up to the previous price of the next dock, relax every improvement.
  * No more expensive path can win. The order of the docks is decided once, before the first branch.
  */
@@ -355,23 +351,22 @@ function* search(
   const { w, h } = land;
   const dist = new Float64Array(w * h).fill(Infinity);
   const by = new Int32Array(w * h).fill(-1);
-  const heap = new Heap();
-  const got = { cost: 0 };
+  const queue = new Frontier(dist.length);
   function add(tiles: readonly number[]) {
     for (const t of tiles) {
       if (!((costs[t] ?? Infinity) < Infinity) || dist[t] === 0) continue;
       dist[t] = 0;
       by[t] = -1;
-      heap.push(0, t);
+      queue.push(0, t);
     }
   }
   // Carry the tile offsets from row to row. Only the x coordinate needs
   // a separate bounds check to avoid wrapping round the end of a row.
   const offsets = Int32Array.of(1, -1, w, -w, w + 1, w - 1, 1 - w, -1 - w);
   function expand(limit: number, left: number): number {
-    for (let count = 0; count < 512 && heap.size && left > 0 && heap.least <= limit; count++) {
-      const t = heap.pop(got);
-      if (got.cost > (dist[t] ?? Infinity)) continue;
+    for (let count = 0; count < 512 && left > 0 && queue.waiting(limit); count++) {
+      const t = queue.pop();
+      const price = dist[t] ?? Infinity;
       if (wanted[t] === 1) left--;
       const tx = t % w;
       for (let s = 0; s < 8; s++) {
@@ -381,33 +376,33 @@ function* search(
         if (nx < 0 || nx >= w || n < 0 || n >= costs.length) continue;
         const c = costs[n] ?? Infinity;
         const known = dist[n] ?? Infinity;
-        if (c === Infinity || got.cost >= known) continue;
+        if (c === Infinity || price >= known) continue;
         if (s >= 4) {
           // No corner cut past what stands, and none through a fence.
           if ((costs[t + dx] ?? Infinity) === Infinity || (costs[n - dx] ?? Infinity) === Infinity) continue;
           if (owned[t] !== owned[n]) continue;
         }
-        const d = got.cost + (s < 4 ? c : c * Math.SQRT2);
+        const d = price + (s < 4 ? c : c * Math.SQRT2);
         if (d < known) {
           dist[n] = d;
           by[n] = t;
-          heap.push(d, n);
+          queue.push(d, n);
         } else if (d === known) {
-          // A fresh search would have popped the cheaper predecessor first, then the
-          // smaller tile. Preserve that choice even if the new route was found later.
+          // A tie goes to the cheaper predecessor, then the smaller tile,
+          // regardless of the order in its bucket or when a branch was added.
           const was = by[n] ?? -1;
           const cost = dist[was] ?? Infinity;
-          if (got.cost < cost || (got.cost === cost && t < was)) by[n] = t;
+          if (price < cost || (price === cost && t < was)) by[n] = t;
         }
       }
     }
     return left;
   }
-  // Keep the heap and its tie order while a long search yields between batches.
+  // Keep the frontier while a long search yields between batches.
   function* through(limit: number, left = Infinity) {
-    while (heap.size > 0 && left > 0 && heap.least <= limit) {
+    while (left > 0 && queue.waiting(limit)) {
       left = expand(limit, left);
-      if (heap.size > 0 && left > 0 && heap.least <= limit) yield;
+      if (left > 0 && queue.waiting(limit)) yield;
     }
   }
   add(from);
