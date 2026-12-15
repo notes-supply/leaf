@@ -1,10 +1,10 @@
 /**
- * A sorter's own parts of its card: the row that says where the item it is set to goes, the choice
+ * A sorter's own parts of its card: the choice
  * of what goes out of its side (only that item, or everything except it), and the buttons that set
  * the item, one for each item it may be set to and one for none.
  */
 import { type Dir, direction, type Item, ITEM_INFO } from "@sequoia-leaf/factory";
-import type { Block, Row, Setting } from "@sequoia-leaf/kit/card.ts";
+import type { Block, Setting } from "@sequoia-leaf/kit/card.ts";
 import { choices } from "@sequoia-leaf/kit/choices.ts";
 import { el, icon } from "@sequoia-leaf/kit/dom.ts";
 import { sfx } from "@sequoia-leaf/kit/sound.ts";
@@ -28,12 +28,6 @@ export interface SorterPrint {
 const selected = (p: SorterPrint) => direction(p.but ? p.straight : p.branch);
 const others = (p: SorterPrint) => direction(p.but ? p.branch : p.straight);
 const empty = (p: SorterPrint) => `With nothing set it carries everything ${direction(p.straight)}.`;
-
-export const sorterRows = (p: SorterPrint): Row[] =>
-  p.set === null ? [] : [{ label: `Sends ${selected(p)}`, things: [{ ref: itemRef(p.set) }] }];
-
-export const sorterSaid = (p: SorterPrint): string =>
-  p.set === null ? empty(p) : `Everything else goes ${others(p)}.`;
 
 /** The item it sends to its side, chosen as a machine's recipe is, or none: `sort` sets it. */
 export function sorterActions(art: Art, p: SorterPrint, sort: (item: Item | null) => void): Setting["options"] {
@@ -89,5 +83,7 @@ export function sorterBlocks(p: SorterPrint, setBut: (but: boolean) => boolean):
       },
     },
   );
-  return [{ title: `What goes ${direction(p.branch)}`, body: el("div", "sorter-mode", {}, row.el) }];
+  return [
+    { title: `What goes ${direction(p.branch)}`, together: "from-top", body: el("div", "sorter-mode", {}, row.el) },
+  ];
 }

@@ -4,7 +4,8 @@ import { put } from "@sequoia-leaf/factory/test/launch.ts";
 import { xy } from "@sequoia-leaf/factory/test/near.ts";
 
 import { button, centre, type Journey } from "../../../packages/kit/tools/journey.ts";
-import { card, type Near, open, pinned, placed } from "./line.ts";
+import { itemRef } from "../src/ui/refs.ts";
+import { card, link, type Near, open, pinned, placed } from "./line.ts";
 
 export function routesYard(): F.Yard {
   const y = F.create({ tier: 7, seed: 3 });
@@ -15,6 +16,10 @@ export function routesYard(): F.Yard {
   put(y, "belt", xy(-3, 1), 1);
   const why = F.setFirst(y, ...xy(-3, 0), 0);
   if (why) throw Error(why);
+  put(y, "sorter", xy(-3, 2), 1);
+  put(y, "belt", xy(-3, 3), 1);
+  put(y, "crate", xy(-2, 2), 3);
+  if (!F.setSort(y, ...xy(-3, 2), F.item("glass"))) throw Error("cannot sort glass");
   y.history = [];
   y.seen = F.here(y);
   return y;
@@ -42,7 +47,9 @@ async function splitter(j: Journey, near: Near) {
       return Math.round(r.y + r.height / 2 - m.getBoundingClientRect().y - m.clientHeight / 2);
     })()`);
     if (typeof delta !== "number" || !delta) return;
-    const at = await j.point(centre(mid));
+    // The card forwards a wheel over its heading to the middle. It stays
+    // put as names under the pointer move out of the way.
+    const at = await j.point(centre(`document.querySelector('${card} .k-info-head')`));
     await j.input("wheel", at.x, at.y, delta);
   };
   const followed = new Set<string>();
@@ -60,11 +67,12 @@ async function splitter(j: Journey, near: Near) {
       "same outlets, same priority",
       `${toggle("North")} && ${toggle("South")} && ${toggle("East")}?.getAttribute("aria-label")==="East: First"`,
     );
+    return ref;
   };
   await follow("West belt", F.BELT);
   await follow("North crate", F.CRATE);
   await follow("East belt", F.BELT);
-  await follow("South belt", F.BELT);
+  const south = await follow("South belt", F.BELT);
   await reach(toggle("North"));
   await j.press("Put the crate first", toggle("North"));
   await j.until("the crate gets the first item", `${toggle("North")}?.getAttribute("aria-label")==="North: First"`);
@@ -77,8 +85,63 @@ async function splitter(j: Journey, near: Near) {
   await tapAgain("In");
   await tapAgain("Open");
   await j.press("Close", button("Close", card + " button"));
+  return south;
+}
+
+async function sorter(j: Journey, near: Near, inlet: string) {
+  await open(j, near, -3, 2, F.SORTER);
+  const glass = itemRef(F.item("glass"));
+  const filter = link(glass, ".k-info-tag");
+  const source = link(inlet, ".k-info-glance");
+  const route = (row: string) =>
+    `document.querySelector('${card} .k-info-${row} [data-ref^="tile:"]:not([data-ref="${inlet}"])')`;
+  const selected = route("tag"),
+    other = route("glance");
+  const mode = (n: number) => `document.querySelectorAll("${card} .sorter-mode [role=radio]")[${n}]`;
+  await j.picture("sorter-lines");
+  await j.until(
+    "the incoming belt, both outlets and the filter",
+    [source, selected, other, filter, mode(0), mode(1)].map((t) => centre(t)).join(" && "),
+  );
+  await j.until(
+    "both choices in full",
+    `[${mode(0)},${mode(1)}].every(b => b.getBoundingClientRect().bottom <= b.closest(".k-info-mid").getBoundingClientRect().bottom)`,
+  );
+  const side = await j.read(`${selected}?.dataset.ref`);
+  const ahead = await j.read(`${other}?.dataset.ref`);
+  if (typeof side !== "string" || typeof ahead !== "string" || side === ahead) throw Error("No separate outlets");
+  const reaches = (what: string, rest: string) =>
+    `${selected}?.dataset.ref==="${what}" && ${other}?.dataset.ref==="${rest}" && ${source} && ${filter}`;
+  const before = await j.point(centre(mode(0)));
+  await j.press("Everything except glass", mode(1));
+  await j.until("send glass straight on", reaches(ahead, side));
+  await j.picture("sorter-except");
+  const after = await j.point(centre(mode(0)));
+  if (before.x !== after.x || before.y !== after.y) j.fail("The choice moved as the routes swapped");
+  await j.press("Only glass", mode(0));
+  await j.until("send glass to the crate", reaches(side, ahead));
+  const follow = async (name: string, target: string, ref: string) => {
+    await j.press(name, target);
+    await j.until(name, pinned(ref));
+    await j.press("Back", button("Back", card + " button"));
+    await j.until("back to the same route", reaches(side, ahead));
+  };
+  await follow("Glass", filter, glass);
+  await follow("Feeding belt", source, inlet);
+  await follow("The crate", selected, side);
+  await follow("The other belt", other, ahead);
+  await j.press("Close", button("Close", card + " button"));
 }
 
 export async function routing(j: Journey, near: Near): Promise<void> {
-  await j.rows([["Follow the incoming belt and all three exits, then put the crate first", () => splitter(j, near)]]);
+  let inlet = "";
+  await j.rows([
+    [
+      "Follow the incoming belt and all three exits, then put the crate first",
+      async () => {
+        inlet = await splitter(j, near);
+      },
+    ],
+    ["Follow the south belt into a Sorter and swap which goods reach the crate", () => sorter(j, near, inlet)],
+  ]);
 }

@@ -613,8 +613,7 @@ function takeUp(p: StandingPrint, hands: Hands): Action[] {
 /**
  * The line under a standing piece's name. What is wrong with it is the rules' to say, as the Trouble
  * list says it; a machine waiting for its parts, which it is short of is in its rows, not in a
- * sentence; else a kind may say what it does in its own words (a cart stop, a sorter: the rules' line
- * for either is of every sink or belt).
+ * sentence; a cart stop has its own words for the delivery.
  */
 export function saidOf(p: StandingPrint): string {
   if (p.cause) return p.cause.line;

@@ -1074,7 +1074,15 @@
         }
       }
       /* Remove already shows a full refund. Keep that row of the sheet for what the piece holds. */
-      .k-info.sheet:has(.k-info-setting, .crate-size, .cart-order, .front-inputs, .belt-run, .ways.splitter)
+      .k-info.sheet:has(
+          .k-info-setting,
+          .crate-size,
+          .cart-order,
+          .front-inputs,
+          .belt-run,
+          .ways.splitter,
+          .sorter-mode
+        )
         .k-info-aside:has(.paid-back) {
         display: none;
       }
@@ -2063,7 +2071,7 @@
       }
       /* With a long list of goods the buttons can leave the direction and the choice
          between them and the title with no height. Scroll the pinned card as one. */
-      .k-info.pinned > .k-info-mid:has(.sorter-mode, .arm-reach) {
+      .k-info.pinned > .k-info-mid:has(.arm-reach) {
         flex-shrink: 0;
         overflow: visible;
       }
@@ -2205,6 +2213,41 @@
        */
       .sorter-mode > .k-tabs {
         flex-wrap: wrap;
+      }
+      @media (max-width: 659px) {
+        /* A Sorter needs both choices in view even above the phone tools.
+           The cue below them can stand on its own without fading the labels. */
+        .k-tip.k-info.sheet:has(.sorter-mode) {
+          --k-info-gap: var(--u);
+          .k-info-glance,
+          .k-info-tag,
+          .said {
+            line-height: var(--t-m);
+          }
+          .k-info-mid.more::after {
+            opacity: 0;
+          }
+          padding-inline: var(--k-row-gap);
+          padding-block: var(--k-label-gap);
+        }
+        .k-tip.k-info.sheet:has(.sorter-mode) .k-info-block:has(.said) {
+          padding: 0;
+          background: none;
+          box-shadow: none;
+        }
+        .k-tip.k-info.sheet .k-info-block:has(.sorter-mode) {
+          padding: 0 var(--k-label-gap);
+        }
+        .k-info.sheet .sorter-mode > .k-tabs {
+          display: grid;
+          grid-template-columns: 1fr 2fr;
+        }
+        .k-info.sheet .sorter-mode > .k-tabs > .k-btn {
+          font: var(--f-read);
+          line-height: var(--t-m);
+          padding-inline: 0;
+          min-height: 44px;
+        }
       }
       .sorter-mode > .k-tabs > .k-btn,
       .sorter-mode > .k-tabs > .k-btn:active {

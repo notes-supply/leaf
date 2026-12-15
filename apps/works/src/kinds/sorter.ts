@@ -21,7 +21,7 @@ import { GOLD } from "@sequoia-leaf/kit/palette.ts";
 import { arms, withArm } from "../art/belts.ts";
 import { meeting } from "../art/meeting.ts";
 import { dirAt } from "../tiles.ts";
-import { sorterActions, sorterBlocks, sorterRows, sorterSaid } from "../ui/sorter.ts";
+import { sorterActions, sorterBlocks } from "../ui/sorter.ts";
 import { carries, straight } from "./carrier.ts";
 import type { KindPage } from "./kind.ts";
 
@@ -60,13 +60,10 @@ export const sorter: KindPage = {
   faces: true,
   flips: true,
   standing: {
-    rows: sorterRows,
     setting: (art, p, hands) => ({
       label: "Sort",
       options: sorterActions(art, p, (item) => hands.act({ do: "sort", x: p.x, y: p.y, item })),
     }),
     blocks: (p, hands) => (hands ? sorterBlocks(p, (but) => hands.act({ do: "sortBut", x: p.x, y: p.y, but })) : []),
-    // Its rules' line is of every belt; what it does is its own to say.
-    said: sorterSaid,
   },
 };
