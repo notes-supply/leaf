@@ -802,7 +802,7 @@ function standingCard(art: Art, p: StandingPrint, hands: Hands): Description {
     stats: [...ownPace(ownPower(base.stats, p), p.flow, paceNow(own, p)), ...(own?.stats?.(p, hands) ?? [])],
     ...(purpose
       ? {
-          ...(mill ? { glance: purpose.what } : { tag: purpose.what, glance: purpose.next }),
+          ...(mill || !purpose.next ? { glance: purpose.what } : { tag: purpose.what, glance: purpose.next }),
           mentions: purpose.mentions,
         }
       : { tag: said }),
