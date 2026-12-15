@@ -4,6 +4,6 @@
   "title": "The loading dock shows what a town pays for each good",
   "lines": [
     "Each good at the loading dock now lists its price per unit next to the count.",
-    "When a town order fills partway through the load, the row shows both prices, like 320 at 1 Coin, then 2 Coins each."
+    "When a town order fills partway through the load, the row shows both prices."
   ]
 }
