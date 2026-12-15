@@ -128,6 +128,7 @@ import { onRoadTo, stillAsked } from "../outposts/clearing-way.ts";
 import { clerkGoal, mayLineUp, mayQueue, placeOf, queueView } from "../queue.ts";
 import { seamAt } from "../seams.ts";
 import { cartRef } from "../sends/road.ts";
+import { sourcesFor } from "../sends/sources.ts";
 import { hasShares, sharesOpenedBy, sharesView } from "../shares/shares.ts";
 import { draws, pickupInHand, reachInHand, S } from "../state.ts";
 import { dirAt } from "../tiles.ts";
@@ -409,7 +410,7 @@ function standingPrint(i: number, k: Kind): StandingPrint {
         ? makingAt(k, flow?.out)
         : recipeAt(w, i, k, flow?.out, !!cause)
       : null;
-  const purpose = arm ? armAt(w, i) : (usual ?? made ?? (MIX_OF[k] ? piecePurpose(k) : null));
+  const purpose = arm ? armAt(w, i) : (usual ?? made ?? (k === UNPACKER || MIX_OF[k] ? piecePurpose(k) : null));
   // The deposit or recipe and effective rate have their own places even while stopped.
   const moving = arm ? asItem(h.also[r] ?? NONE) : null;
   const working =
@@ -446,6 +447,9 @@ function standingPrint(i: number, k: Kind): StandingPrint {
     purpose,
     cause,
     seam: k === GATHERING ? seamAt(w.land, i) : null,
+    ...(k === UNPACKER && !S.visiting && !S.alone && !S.inInterior && !deckAt(w.site)
+      ? { loadSources: sourcesFor(S.home, w, i) }
+      : {}),
     ...madeNow(rate),
     numbers: saysNumbers(w) ? numbersOf(w, i) : [],
     set,

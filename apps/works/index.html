@@ -1078,11 +1078,15 @@
         .k-info-aside:has(.paid-back) {
         display: none;
       }
-      /* Leave the reason and the rates in view together on a tall machine card. */
       .k-tip.k-info.pinned:has(.front-inputs),
       .k-tip.k-info.sheet:has(.belt-run) {
-        --k-info-gap: var(--k-label-gap);
         padding-block: var(--k-row-gap);
+      }
+      /* Fit the Unpacker's route beside its status without moving the buttons. */
+      .k-tip.k-info.pinned:has(.front-inputs),
+      .k-tip.k-info.sheet:has(.belt-run),
+      .k-tip.k-info.sheet .k-info-mid:has(.load-sources) {
+        --k-info-gap: var(--k-label-gap);
         .k-info-block {
           padding-block: var(--k-label-gap);
         }
