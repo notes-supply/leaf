@@ -252,7 +252,11 @@ const phonePlot: Scene = {
   visible: canvas,
 };
 
-const landBook: Scene = { page: "tour", open: () => "works.close();", visible: "#books .bad:not([hidden])" };
+const landBook: Scene = {
+  page: "tour",
+  open: () => "works.close();",
+  visible: "#books .bad:not([hidden]), #more-books",
+};
 
 const scenes: Record<string, Scene> = {
   "powerhouse-cold": { ...lesson(-5, -3), stage: "power" },
@@ -326,6 +330,7 @@ const scenes: Record<string, Scene> = {
   },
   "phone-plot": phonePlot,
   "phone-yard": phonePlot,
+  "phone-drawer": phonePlot,
   "sale-sign": {
     page: "tour",
     open: (phone) => `
@@ -667,6 +672,7 @@ const samples =
   name === "phone-plot" && (await Bun.file(join(tree, "apps/works/review/card-room.ts")).exists())
     ? Object.keys(cardSamples)
     : [];
+const hasDrawer = await Bun.file(join(tree, "apps/works/src/ui/book-drawer.ts")).exists();
 const historyButton = (way: string) => `document.querySelector('button[aria-label="${way}: Belt"]:enabled')`;
 const historyAt = (way: string) =>
   `(() => {const r=${historyButton(way)}.getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2}})()`;
@@ -829,6 +835,10 @@ async function prepare(base: string, fixture: Scene["stage"] = "mid"): Promise<{
       if (!F.takeClearing(yard, F.plotOn(yard.land, "workings"), "#1")) throw Error("No plot to clear");
       must(yard, { do: "build", kind: "splitter", ...near(-3, 3), dir: 0 });
       F.stepTo(yard, 12_000);
+      // Leave both books with badges, and an order ready to hand over.
+      forget(yard, new Set([F.goal("grower3"), F.goal("still3")]));
+      const first = yard.board[0];
+      if (first) first.filled.set(first.want);
       yard.history = [];
       await stage(base, "town", [{ coins: 150_000_000 }]);
     }
@@ -1440,6 +1450,27 @@ function landSteps(): Step[] {
   ];
 }
 
+/** CSS pixels of the yard available to the player. Keep only the geometry,
+ * never titles or amounts. The old bar had no drawer to open. */
+function phoneLayout(root = document.body) {
+  const box = (q: string) => {
+    const r = root.querySelector(q)?.getBoundingClientRect();
+    return r && r.width ? [r.x, r.y, r.width, r.height] : null;
+  };
+  return {
+    purse: box("#purse"),
+    history: box("#yard-history"),
+    power: box("#power"),
+    meter: box("#power .k-bar"),
+    side: box("#side"),
+    map: box("#corner .map-out"),
+    tools: box("#tools"),
+    more: box("#more-books"),
+    drawer: box("#book-drawer"),
+    card: box(".k-info.pinned"),
+  };
+}
+
 /** Search by resource, read the first matching plot and check that another tap cannot spend anything. */
 function findLand(): Step[] {
   return [
@@ -1610,7 +1641,8 @@ function steps(view: Scene, at: number, focus = ""): Step[] {
     done(true);
   })))`,
   ];
-  const fit = `(${textFit.toString()})(${name === "research-end" || name === "research-glass"},${linkFit.toString()},${cardRoom.toString()})`;
+  const layout = `(${textFit.toString()})(${name === "research-end" || name === "research-glass"},${linkFit.toString()},${cardRoom.toString()})`;
+  const fit = view === phonePlot ? `({...(${layout}), hud: (${phoneLayout.toString()})()})` : layout;
   const measure =
     name === "phone-plot" || name === "sale-sign" || name === "mill-tap"
       ? `(() => {
@@ -1750,6 +1782,13 @@ function steps(view: Scene, at: number, focus = ""): Step[] {
     ["eval", "document.fonts.ready.then(()=>true)"],
     ...(hasRefund ? [until(button("Thanks"), "No outpost refund on arrival")] : []),
     ["wait", entry === "factory" ? 1600 : standalone ? 300 : 1500],
+    ...(hasDrawer && w < 660 && (name === "phone-drawer" || view === landBook)
+      ? [
+          ...(measured ? [["eval", "(window.openingSample = works.record(3000), true)"]] : []),
+          tapElement('document.querySelector("#more-books")'),
+          until('document.querySelector("#book-drawer")?.offsetWidth', "More did not open the books"),
+        ]
+      : []),
     ...(view === landBook ? landSteps() : []),
     ...(name === "plot-mixed"
       ? [
@@ -2248,6 +2287,7 @@ function steps(view: Scene, at: number, focus = ""): Step[] {
     ...(preview || (measured && !checkUndo(w))
       ? []
       : [["eval", checkUndo(w) ? `(window.roomFit = ${measure}, true)` : measure]]),
+    ...(name === "phone-drawer" && hasDrawer && w < 660 ? [tapElement('document.querySelector("#more-books")')] : []),
     ...(gateTour ? gatePictures(w, i) : []),
     ...(!preview && process.env.LEAF_PICTURE_CARDS === "1" ? cardPictures(`${w}x${h}`, view.frame) : []),
     ...(process.env.LEAF_PICTURE_CARDS === "1" && w === 360 && h === 640 ? samplePictures(`${w}x${h}`) : []),

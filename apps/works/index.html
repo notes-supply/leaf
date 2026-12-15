@@ -207,7 +207,7 @@
       }
 
       /* How many pieces are in trouble is coral: what waits to be handed over is gold. */
-      .pip.bad[data-n]::after {
+      .pip:is(.bad, .trouble)[data-n]::after {
         color: #2b0b12;
         background: var(--k-coral);
       }
@@ -3209,9 +3209,9 @@
           --side: calc(var(--sidew, calc(var(--edge) + var(--u) * 20)) + var(--u) * 3);
         }
         /*
-         * The side column: the yard's books (on an upright phone the way out and the gear first), a
-         * button to a row, down the right side. Where they do not all fit above its foot, the rest go
-         * on in a second column to its left, from the top, so that every button stays in reach.
+         * The side column: a button to a row down the right side. Where the
+         * books wrap, the next column starts at the top to its left. In the
+         * phone yard, the other books open in a drawer instead (below).
          */
         #books,
         #side {
@@ -3348,8 +3348,134 @@
           display: none;
         }
       }
+      #more-books {
+        display: none;
+      }
+      @media (max-width: 659px) {
+        /* The name can have its own line. Keep the bolt, count and meter together below it. */
+        #power {
+          flex: none;
+          white-space: nowrap;
+        }
+        #power.named {
+          display: grid;
+          grid-template-columns: auto auto auto;
+          text-align: left;
+        }
+        #power.named.short {
+          grid-template-columns: auto auto;
+        }
+        #power .yard-name {
+          grid-column: 1 / -1;
+        }
+
+        /* Fade only the edge with another tool beyond it. Keep the prices legible. */
+        #tools.more-left {
+          --fade-left: calc(12 * var(--u));
+        }
+        #tools.more-right {
+          --fade-right: calc(12 * var(--u));
+        }
+        #tools:is(.more-left, .more-right) {
+          --ends: linear-gradient(
+            to right,
+            #0002,
+            black var(--fade-left, 0px),
+            black calc(100% - var(--fade-right, 0px)),
+            #0002
+          );
+          -webkit-mask-image: var(--ends);
+          mask-image: var(--ends);
+        }
+
+        /* In the yard the presses that can wait live in More. The map and
+           the room indoors have their own controls in the same corner. */
+        body:not(.in-hq, .hq-pending, .on-map, .far, .abroad, .at-post, .yardless) {
+          #books > [data-drawer],
+          #corner > :is([data-drawer], .home-out) {
+            display: none;
+          }
+          #books > #more-books {
+            display: inline-flex;
+            order: 2;
+          }
+        }
+        #more-books[data-n] .k-i {
+          translate: 0 calc(var(--u) * 3);
+        }
+        /* Don't leave half an order sticking out from behind the books. */
+        #top:has(#book-drawer:not([hidden])) {
+          z-index: 8;
+          #track:has(> .fold[aria-expanded="true"]),
+          & + #study {
+            visibility: hidden;
+          }
+        }
+
+        #book-drawer {
+          position: fixed;
+          z-index: 6;
+          top: calc(var(--toph) + var(--k-row-gap));
+          right: var(--side);
+          box-sizing: border-box;
+          width: min(calc(var(--u) * 138), calc(100vw - var(--side) - var(--edge)));
+          max-height: calc(100dvh - var(--toph) - var(--sheet-floor) - var(--k-row-gap) * 2);
+          display: flex;
+          flex-direction: column;
+          gap: var(--k-label-gap);
+          padding: var(--k-label-gap) var(--k-inline-gap);
+          overflow-y: auto;
+          overscroll-behavior: contain;
+        }
+        #book-drawer > button {
+          display: grid;
+          grid-template-columns: calc(var(--u) * 14) minmax(0, 1fr);
+          justify-items: center;
+          flex: none;
+          width: 100%;
+          padding-inline: var(--k-inline-gap);
+          gap: var(--k-inline-gap);
+          font: var(--f-ui);
+          text-align: left;
+          white-space: normal;
+        }
+        #book-drawer > .home-out .words,
+        #book-drawer > [data-drawer]::before {
+          justify-self: start;
+        }
+        #book-drawer > [data-drawer]::before {
+          content: attr(data-drawer);
+          order: 1;
+        }
+        #book-drawer > .pip[data-n]::after {
+          left: auto;
+          right: calc(var(--u) * -3);
+        }
+        /* A tall hand can leave less than six slots. Scroll in the same
+           column then, with room for badges just outside each button. */
+        body:not(.in-hq, .hq-pending) :is(#side, #books) {
+          grid-auto-flow: row;
+          grid-template-columns: calc(var(--u) * 20);
+          grid-template-rows: none;
+          grid-auto-rows: calc(var(--u) * 20);
+          overflow-y: auto;
+          overscroll-behavior: contain;
+          scrollbar-width: none;
+        }
+        @media (max-height: 500px) {
+          body:not(.in-hq, .hq-pending) #side {
+            overflow: visible;
+          }
+          body:not(.in-hq, .hq-pending) #books {
+            top: calc(var(--at) - var(--k-inline-gap));
+            right: calc(var(--edge) - var(--k-inline-gap));
+            padding-block: var(--k-inline-gap);
+            padding-right: var(--k-inline-gap);
+          }
+        }
+      }
       /*
-       * An upright phone: the way out and the gear lead the side column, above the books, under the top
+       * An upright phone: the way out leads the side column, above the books, under the top
        * bar. The top bar is then the purse alone, and the power with the order folded, each row as wide
        * as the screen, whatever the purse holds. The column stops above the line over the tools.
        */
@@ -3368,6 +3494,12 @@
           right: var(--edge);
           display: grid;
           max-height: calc(100dvh - var(--sheet-floor, 0px) - var(--at) - var(--u) * 3);
+        }
+        body:not(.in-hq, .hq-pending) #side {
+          top: calc(var(--at) - var(--k-inline-gap));
+          right: calc(var(--edge) - var(--k-inline-gap));
+          padding-block: var(--k-inline-gap);
+          padding-right: var(--k-inline-gap);
         }
         #books,
         #corner {
@@ -3394,10 +3526,18 @@
         #purse {
           gap: var(--k-row-gap);
           padding-inline: var(--k-row-gap);
+          box-sizing: border-box;
+          max-width: 100%;
         }
         /* The purse alone on the first row, however little it holds, and the power under it. */
         #bar {
           flex-direction: column;
+        }
+        /* Only the second row can extend below Undo and Redo. */
+        #gauge {
+          width: 100%;
+          align-items: flex-end;
+          min-height: var(--gauge-height, 0px);
         }
       }
       /*
