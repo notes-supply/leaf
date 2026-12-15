@@ -167,8 +167,17 @@ export function costsOf(y: Yard, desire: Uint8Array | null, still = false): Floa
   return out;
 }
 
-/** Each yard's desire line, and what it was worked out from. */
-const desires = new WeakMap<Yard, { readonly key: string; readonly line: Uint8Array }>();
+// A read replaces the yard but keeps its land. Never compare local revisions across
+// copies. Each land holds just its last search inputs and result, with no yard attached.
+function equalCosts(a: Float32Array, b: Float32Array): boolean {
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false;
+  return true;
+}
+
+type Desire = { readonly key: string; readonly line: Uint8Array; readonly costs: Float32Array };
+const desires = new WeakMap<Yard, Desire>();
+const recentDesire = new WeakMap<Land, Desire>();
 
 /**
  * The lane's desire line, by tile: the way a cart would wear from the gate to the door, and from it to each dock,
@@ -185,6 +194,11 @@ export function desireOf(y: Yard, gate: Gate): Uint8Array {
   if (had?.key === key) return had.line;
   const { w, h } = land;
   const costs = costsOf(y, null, true);
+  const recent = recentDesire.get(land);
+  if (recent?.key === key && equalCosts(recent.costs, costs)) {
+    desires.set(y, recent);
+    return recent.line;
+  }
   const owned = ownedTiles(y);
   const line = new Uint8Array(w * h);
   const start = startOf(land, costs, gate);
@@ -216,7 +230,9 @@ export function desireOf(y: Yard, gate: Gate): Uint8Array {
       }
     }
   }
-  desires.set(y, { key, line });
+  const made = { key, line, costs };
+  desires.set(y, made);
+  recentDesire.set(land, made);
   return line;
 }
 
@@ -701,10 +717,12 @@ interface Kept {
   readonly gate: string;
   readonly depot: string;
   readonly docks: string;
+  readonly plots: string;
   readonly costs: Float32Array;
 }
 
 const kept = new WeakMap<Yard, Kept>();
+const recentLane = new WeakMap<Land, Kept>();
 
 /**
  * The yard's lane from `gate`, kept by the yard: worked out again only when it could come out otherwise
@@ -718,14 +736,24 @@ export function laneFor(y: Yard, gate: Gate): Lane {
   if (had && had.rev === y.rev && had.gate === gateKey) return had.lane;
   const costs = costsOf(y, desireOf(y, gate));
   const docks = docksOf(y)
-    .map((i) => `${i}:${y.dir[i] ?? 0}`)
+    .map((i) => `${i}:${y.kind[i]}:${y.dir[i] ?? 0}`)
     .join();
-  if (had && had.gate === gateKey && had.depot === depot && had.docks === docks && same(had, costs)) {
-    kept.set(y, { ...had, rev: y.rev, costs });
-    return had.lane;
-  }
-  const lane = makeLane(y, gate, costs);
-  kept.set(y, { lane, rev: y.rev, gate: gateKey, depot, docks, costs });
+  const plots = y.plots.join();
+  const previous = had ?? recentLane.get(y.land);
+  // Only edits to this copy can use the off-path shortcut. A new copy must
+  // match every cost, each dock's outlet and every plot boundary.
+  const lane =
+    previous &&
+    previous.gate === gateKey &&
+    previous.depot === depot &&
+    previous.docks === docks &&
+    previous.plots === plots &&
+    (had ? same(had, costs) : equalCosts(previous.costs, costs))
+      ? previous.lane
+      : makeLane(y, gate, costs);
+  const made = { lane, rev: y.rev, gate: gateKey, depot, docks, plots, costs };
+  kept.set(y, made);
+  recentLane.set(y.land, made);
   return lane;
 }
 
