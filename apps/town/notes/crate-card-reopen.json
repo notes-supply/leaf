@@ -1,0 +1,8 @@
+{
+  "id": "crate-card-reopen",
+  "at": "2026-12-15T05:23Z",
+  "title": "The crate card updates when you shut and reopen it",
+  "lines": [
+    "Shutting a crate and reopening it could leave the card showing the closed lid. Now the card follows the lid every time."
+  ]
+}
