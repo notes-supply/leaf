@@ -3,11 +3,12 @@ import { afterEach, describe, expect, it } from "bun:test";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
-import { CATCHING_UP, playerId } from "@sequoia-leaf/core";
+import { CATCHING_UP, playerId, postGoods, postMarks } from "@sequoia-leaf/core";
 import * as F from "@sequoia-leaf/factory";
 import { readWorld } from "@sequoia-leaf/world";
 import { Effect } from "effect";
 
+import streetStart from "../migrations/0094_town_street.ts";
 import { TownOrders } from "../src/world/orders.ts";
 import { fakeBackend, sessionOf, testLeaf } from "./support.ts";
 
@@ -165,6 +166,7 @@ describe("a town's order", () => {
         members: 3,
         yours: { pipe: 10, pot: 5, lantern: 2 },
         cartPay: 17,
+        helpGiven: 10 * 30 + 5 * 9 + 2 * 48,
       },
       next: { plank: 200 },
       orderGoods: 51,
@@ -186,7 +188,7 @@ describe("a town's order", () => {
       paid: { n: 1, coins: PAY / 4 },
     });
     // A donor who went away before the last cart earns the same match. Reopening does not double it.
-    const share = F.shareOf(F.helpFor(5), 17, 68);
+    const share = F.helpFor(F.item("pipe"), 10) + F.helpFor(F.item("pot"), 5) + F.helpFor(F.item("lantern"), 2);
     expect(after.saltby).toMatchObject({ paid: { help: share } });
     for (let i = 0; i < 2; i++) {
       clock.now += 1_000;
@@ -369,7 +371,26 @@ describe("an order open to all", () => {
     await keep(solo, { pot: 68 }, T0 + HOUR);
     await keep(solo, { pot: 1 }, T0 + 2 * HOUR);
     expect(await paid(solo)).toBe(68 + PAY);
-    expect(await leaf.run(TownOrders.use((o) => o.earned(solo)))).toBe(F.helpFor(5));
+    expect(await leaf.run(TownOrders.use((o) => o.earned(solo)))).toBe(F.helpFor(F.item("pot"), 68));
+  });
+
+  it("keeps all paid help, old marks and the part load on a street when the steps grow", async () => {
+    const { leaf, keep } = await posted();
+    await keep(solo, { pot: 68 }, T0);
+    await leaf.query((sql) => sql`UPDATE town_gifts SET help = 4256000 WHERE town = ${SALTBY}`);
+    await leaf.query((sql) => sql`INSERT INTO town_built VALUES (${SALTBY}, 'hull', ${solo}, 17, ${T0})`);
+    await leaf.query((sql) => sql`DROP TABLE town_street_start`);
+    await leaf.run(streetStart);
+    const [start] = await leaf.query<{ goods: number; marks: number }>(
+      (sql) => sql`SELECT goods, marks FROM town_street_start WHERE town = ${SALTBY}`,
+    );
+    expect(start).toEqual({ goods: 80, marks: 17 });
+    if (!start) throw new Error("Missing street");
+    const goods = 85 + postGoods(start.marks) - start.goods;
+    expect(postMarks(2, goods)).toBe(19);
+    expect(postGoods(18) - goods).toBe(3405);
+    await keep(solo, { pot: 69 }, T0 + HOUR);
+    expect(await leaf.run(TownOrders.use((o) => o.earned(solo)))).toBe(4256000);
   });
 
   it("preserves old receipts and pays missing arrival Coins, even if the last cart brings extra", async () => {
@@ -386,18 +407,18 @@ describe("an order open to all", () => {
     await keep(solo, { pipe: 10, pot: 1 }, T0 + HOUR);
     expect(await paid(solo)).toBe(11);
     expect(await shown(T0 + HOUR)).toMatchObject({
-      order: { given: { pipe: 10, pot: 23 }, cartPay: 11 },
+      order: { given: { pipe: 10, pot: 23 }, cartPay: 11, helpGiven: 309 },
       paid: null,
       filled: 0,
     });
     await keep(solo, WANT, T0 + 2 * HOUR);
     expect(await paid(other)).toBe(22 + F.shareOf(PAY, 22, 68));
     expect(await paid(solo)).toBe(68 + F.shareOf(PAY, 46, 68));
-    expect(await leaf.run(TownOrders.use((o) => o.earned(other)))).toBe(F.shareOf(F.helpFor(3), 22, 68));
+    expect(await leaf.run(TownOrders.use((o) => o.earned(other)))).toBe(F.helpFor(F.item("pot"), 22));
     expect(await shown(T0 + 2 * HOUR)).toMatchObject({
       orderGoods: 68,
       filled: 1,
-      paid: { n: 1, help: F.shareOf(F.helpFor(5), 46, 68) },
+      paid: { n: 1, help: 309 + Math.floor(((30 * 30 + 19 * 9 + 8 * 48) * 35) / 57) },
     });
   });
 });

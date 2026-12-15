@@ -2,8 +2,8 @@ import { BARK, CREAM, GOLD, GREEN, INK, PAPER, SKY } from "@sequoia-leaf/kit/pal
 import { bitmap, outlined, R } from "@sequoia-leaf/kit/pix.ts";
 import { makeCanvas } from "@sequoia-leaf/kit/util.ts";
 
-/** The first order plants every stall. Later orders add flowers, then
- * rotate the colours along the market. At most nine small sprites. */
+/** The first order plants every stall. The street grows a flower every four
+ * shops. Every fill rotates the colours along the market. At most nine small sprites. */
 const beds = new Map<number, HTMLCanvasElement>();
 const petals = [
   [SKY[4], SKY[5], GOLD[2]],
@@ -17,8 +17,8 @@ const stems = [
   [8, 5],
   [16, 5],
 ] as const;
-export function flowerBox(planting: number, stall: number) {
-  const size = Math.min(planting, 3);
+export function flowerBox(planting: number, stall: number, shops: number) {
+  const size = Math.min(planting, 1 + Math.floor(shops / 4), 3);
   const colour = (planting + stall) % petals.length;
   const key = size * petals.length + colour;
   const kept = beds.get(key);

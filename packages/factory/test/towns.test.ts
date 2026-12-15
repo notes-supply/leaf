@@ -443,17 +443,21 @@ describe("one shared town order", () => {
     expect(F.poolOf(older, 9000).target).toBe(9100);
   });
 
-  it("saves a proportional match from each tier and never finishes research with help alone", () => {
-    for (let tier = 0; tier < F.TIERS.length; tier++) {
-      const expected = F.ALL_GOALS.filter((g) => F.GOALS[g]?.tier === Math.max(3, tier)).reduce(
-        (n, g) => n + (F.ASK[g] ?? 0),
-        0,
-      );
-      expect(F.helpFor(tier)).toBe(Math.floor(expected / 100));
-      expect(F.shareOf(F.helpFor(tier), 50, 200)).toBe(Math.floor(expected / 400));
-    }
+  it("matches the worth of the goods that fitted, including a mixed last cart", () => {
+    const want = F.untally({ plank: 200, gear: 200 }, 200);
+    const gave = F.untally({ plank: 140, gear: 60, brass: 50 }, 200);
+    expect(F.helpFor(F.item("plank"), 200)).toBe(1800);
+    expect(F.helpFor(F.item("gear"), 200)).toBe(6000);
+    expect(F.orderHelp(want, gave, 200)).toBe(140 * 9 + 60 * 30);
+    expect(F.orderHelp(want, gave, 150, F.untally({ gear: 50 }, 200))).toBe(
+      50 * 30 + Math.floor(((140 * 9 + 10 * 30) * 100) / 150),
+    );
+    expect(F.orderHelp(want, gave, 50, F.untally({ gear: 50 }, 200))).toBe(50 * 30);
+  });
+
+  it("saves matching help and never finishes research with help alone", () => {
     const y = F.create({ tier: 3 });
-    const help = F.helpFor(10);
+    const help = F.helpFor(F.item("gear"), 200);
     const opening = ctx(y.at, { names: [], ways: [], townHelp: help });
     F.FACTORY.advance(y, opening);
     const g = F.goal("oilpress");

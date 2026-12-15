@@ -56,7 +56,7 @@ export function marketRows(market: MarketView, marks: number): HTMLElement[] {
       "div",
       "k-s k-dim",
       {},
-      `1 mark per letter or ${POST.goodsPerMark} goods. +${POST.marksPerOrder} per full order.`,
+      `1 mark per letter. The first mark from goods takes ${whole(POST.firstMark)} goods. Each mark after that takes ${whole(POST.morePerMark)} more.`,
     ),
     el("div", "c-pair", {}, el("strong", "", {}, "Stamp book"), `${whole(collected)} / ${whole(towns.length)}`),
     page,

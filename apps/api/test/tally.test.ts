@@ -495,6 +495,7 @@ describe("the counters' first counts", () => {
         "talk_reports",
         "talk_days",
         "world_homes",
+        "town_street_start",
         "town_gifts",
         "town_orders",
         "world_regions",

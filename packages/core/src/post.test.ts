@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 
-import { POST, POST_RUNS, postBox, postMarks, postTo } from "./post.ts";
+import { POST, POST_RUNS, postBox, postGoods, postMarks, postTo } from "./post.ts";
 
 test("a round reaches every square once, even after the country grows", () => {
   for (const towns of [2, 7, 8, 21, 64, 101]) {
@@ -24,11 +24,16 @@ test("each square uses every seal", () => {
   }
 });
 
-test("every cart counts, including the end of one order and the start of the next", () => {
-  expect(postMarks(0, 0, 0, 90)).toBe(9);
-  expect(postMarks(0, 0, 0, 100)).toBe(10);
-  expect(postMarks(0, 4, 0, 105)).toBe(10);
-  expect(postMarks(0, 4, 1, 105)).toBe(10 + POST.marksPerOrder);
-  expect(postMarks(0, 4, 1, 106)).toBe(11 + POST.marksPerOrder);
-  expect(postMarks(1, 20, 1, 100_000)).toBe(10_003 + POST.marksPerOrder);
+test("orders and building goods earn the next mark together, at one cart more each time", () => {
+  expect(postGoods(0)).toBe(0);
+  expect(postGoods(1)).toBe(10);
+  expect(postGoods(2)).toBe(220);
+  expect(postGoods(3)).toBe(630);
+  expect(postGoods(2187)).toBe(478_100_070);
+  for (let mark = 1; mark <= 2187; mark++) {
+    const goods = postGoods(mark);
+    expect(postMarks(0, goods - 1)).toBe(mark - 1);
+    expect(postMarks(0, goods)).toBe(mark);
+    expect(postMarks(2, goods)).toBe(mark + 2);
+  }
 });
