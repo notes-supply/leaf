@@ -36,8 +36,7 @@ export async function reveal(j: Journey, target: string, inView: "card" | "book"
     await j.input("wheel", at.x, at.y, Math.round((rest * delta) / (delta - rest)));
 }
 
-export async function open(j: Journey, near: Near, dx: number, dy: number, kind: F.Kind, grade = 1) {
-  const at = await near(dx, dy);
+export async function opening(j: Journey, name: string, press: () => Promise<void>) {
   if (process.env.SAY_FPS)
     await j.read(`(() => {
     win.banksSample = new Promise(done => {
@@ -55,7 +54,14 @@ export async function open(j: Journey, near: Near, dx: number, dy: number, kind:
     });
     return true;
   })()`);
-  await j.tap(F.KIND_INFO[kind]?.name ?? "Machine", at);
+  await press();
+  if (process.env.SAY_FPS) console.log("180 frames from opening", name, await j.read("win.banksSample", 8000));
+}
+
+export async function open(j: Journey, near: Near, dx: number, dy: number, kind: F.Kind, grade = 1) {
+  const at = await near(dx, dy);
+  const name = F.KIND_INFO[kind]?.name ?? "Machine";
+  await opening(j, name, () => j.tap(name, at));
   await j.until("the placed machine", placed(kind, grade));
   await j.until(
     "the piece clear of its card",
@@ -65,6 +71,4 @@ export async function open(j: Journey, near: Near, dx: number, dy: number, kind:
     return !document.elementFromPoint(p.x,p.y)?.closest("${card}");
   })()`,
   );
-  if (process.env.SAY_FPS)
-    console.log("180 frames from opening", F.KIND_INFO[kind]?.name, await j.read("win.banksSample", 8000));
 }

@@ -13,7 +13,7 @@ import { readWorld } from "@sequoia-leaf/world";
 
 import { freeGates } from "../src/outposts/gates.ts";
 import { chargeYard } from "./charge.ts";
-import { oneBeltShort } from "./commissions.ts";
+import { oneBeltShort, sideOrders } from "./commissions.ts";
 import { boxes, goodsYard } from "./goods.ts";
 import { heatYard } from "./heat.ts";
 import { linkFit } from "./link-fit.ts";
@@ -251,6 +251,13 @@ const scenes: Record<string, Scene> = {
   "goods-pitch": goodScene("pitch"),
   "goods-load": goodScene("deadfall20"),
   "goods-cell": goodScene("charged3"),
+  "side-orders": {
+    page: "tour",
+    frame: "#panel",
+    open: () =>
+      'works.close(); works.open("orders"); document.querySelector("#panel [data-order]")?.scrollIntoView({block:"start"});',
+    visible: "#panel [data-order]",
+  },
   "commission-first": commission("banners"),
   "commission-ready": commission("banners"),
   "commission-waiting": commission("lanterns"),
@@ -729,7 +736,9 @@ async function prepare(base: string, fixture: Scene["stage"] = "mid"): Promise<{
                               ? sideFeed()
                               : gates
                                 ? F.create({ tier: gateTier, seed: 3 })
-                                : staged(fixture === "orders" ? "study" : fixture);
+                                : name === "side-orders"
+                                  ? sideOrders()
+                                  : staged(fixture === "orders" ? "study" : fixture);
   if (scene?.commission) {
     // A home claimed before a yard first runs gets different plots. Keep
     // both sides on the same land even when staging crosses that boundary.

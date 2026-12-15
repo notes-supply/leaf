@@ -15,7 +15,7 @@ import { button, centre, type Journey, starting, watchPresses } from "../../../p
 import { POST_NAME } from "../src/country/passengers.ts";
 import { itemRef, machineRef, recipeRef } from "../src/ui/refs.ts";
 import { chargeVisit, chargeYard } from "./charge.ts";
-import { finishCommission, inspectCommission, oneBeltShort } from "./commissions.ts";
+import { finishCommission, inspectCommission, inspectSideOrders, oneBeltShort, sideOrders } from "./commissions.ts";
 import { goods, goodsYard } from "./goods.ts";
 import { heatVisit, heatYard } from "./heat.ts";
 import { bring as bringOnPhone, lesson } from "./lesson.ts";
@@ -43,6 +43,7 @@ const frame = 'document.querySelector("iframe.door-frame")';
 const buyersVisit = process.env.LEAF_JOURNEY_PART === "buyers";
 const phoneVisit = process.env.LEAF_JOURNEY_PART === "phone";
 const plotsVisit = process.env.LEAF_JOURNEY_PART === "plots";
+const sideOrdersVisit = process.env.LEAF_JOURNEY_PART === "side-orders";
 const commissionsVisit = process.env.LEAF_JOURNEY_PART === "commissions";
 const crateVisit = process.env.LEAF_JOURNEY_PART === "crate";
 const millVisit = process.env.LEAF_JOURNEY_PART === "mill";
@@ -63,6 +64,7 @@ const phone = phoneVisit
       process.env.LEAF_JOURNEY_PHONE ??
         (crateVisit ||
         plotsVisit ||
+        sideOrdersVisit ||
         commissionsVisit ||
         millVisit ||
         lessonVisit ||
@@ -95,8 +97,8 @@ async function enter(j: Journey): Promise<void> {
   await door(j);
   // The lessons and the first commission precede the Outposts notice.
   if (lessonVisit) await j.until("the lesson yard", 'win.worksPieces?.("Gatherer").length === 3');
-  else if (commissionsVisit)
-    await j.until("the first tier", centre('document.querySelector("button[data-book=tier]")'));
+  else if (commissionsVisit || sideOrdersVisit)
+    await j.until("the tier book", centre('document.querySelector("button[data-book=tier]")'));
   else await welcome(j);
 }
 
@@ -2608,6 +2610,8 @@ async function buyCarts(j: Journey): Promise<void> {
 // Each key gets a fresh Town, yard and browser in its own CI job. Add an independent
 // visit here. Only put rows together when they need what the earlier presses did.
 const visits = {
+  "side-orders": (j: Journey) =>
+    sideOrdersVisit ? j.rows([["Follow the goods on a side order", () => inspectSideOrders(j)]]) : Promise.resolve(),
   commissions: (j: Journey) =>
     commissionsVisit
       ? j.rows([
@@ -3007,9 +3011,11 @@ if (import.meta.main) {
                         ? orbitalYard("keel")
                         : part === "orbit"
                           ? orbitalYard("last")
-                          : tier === null
-                            ? TESTER
-                            : F.create({ tier, seed: 3 });
+                          : sideOrdersVisit
+                            ? sideOrders()
+                            : tier === null
+                              ? TESTER
+                              : F.create({ tier, seed: 3 });
     if (yard === TESTER) crossing(yard);
     if (commissionsVisit) oneBeltShort(yard);
     if (cartStopVisit) cartStopLine(yard);
