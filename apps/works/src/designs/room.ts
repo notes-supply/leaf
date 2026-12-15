@@ -45,8 +45,9 @@ function guide(g: Ctx, art: Art, w: number, cursor: Cursor) {
       const area = F.boxOf([p]);
       const cx = (area.x + area.w * 0.5) * TILE;
       if (p.kind !== F.BELT && p.kind !== F.TUNNEL) {
-        const img = p.kind === assembler ? jig(p.grade ?? 1, 0) : art.icon(p.kind, p.grade);
+        const img = p.kind === assembler ? jig(p.grade ?? 1, 0) : art.icon(p.kind, p.grade, undefined, p.dir);
         g.drawImage(img, cx - (img.width >> 1), (area.y + area.h) * TILE - img.height);
+        if (p.kind === F.LEAPFROG) continue;
       }
       const pointer = art.m.pointerLit[p.dir];
       if (pointer)
@@ -82,6 +83,8 @@ export function painter(art: Art, w: number, h: number, hall: Hall, seed: number
   const dropping = new Map<number, number>();
   let prize: { x: number; y: number; at: number; item: F.Item } | null = null;
   const { c, g, put, start, figure } = surface(floor);
+  const signs: { pic: HTMLCanvasElement; x: number; y: number }[] = [];
+  let marked = 0;
   const centre = (pic: HTMLCanvasElement, x: number, y: number) =>
     put(pic, x - (pic.width >> 1), y - (pic.height >> 1));
   let last: F.Yard | null = null;
@@ -103,6 +106,7 @@ export function painter(art: Art, w: number, h: number, hall: Hall, seed: number
     real: false,
     ghost: 0,
     still: false,
+    half: false,
     own: false,
     powered: true,
     working: false,
@@ -124,6 +128,14 @@ export function painter(art: Art, w: number, h: number, hall: Hall, seed: number
     },
     stand: (s, x, y) => put(s.c, x - s.ax, y - s.ay),
     put,
+    front(pic, x, y) {
+      const sign = signs[marked++];
+      if (sign) {
+        sign.pic = pic;
+        sign.x = x;
+        sign.y = y;
+      } else signs.push({ pic, x, y });
+    },
   };
   return {
     c,
@@ -159,6 +171,8 @@ export function painter(art: Art, w: number, h: number, hall: Hall, seed: number
       if (building) put(marks, 0, 0);
       const steps = marchAt(t);
       const fresh = y !== last;
+      if (fresh) at.mem.puffAt.fill(0);
+      marked = 0;
       last = y;
       for (let i = 0; i < y.kind.length; i++) {
         const k = y.kind[i] ?? F.NONE;
@@ -197,6 +211,7 @@ export function painter(art: Art, w: number, h: number, hall: Hall, seed: number
         const page = pageOf(k);
         if (!page?.draw) continue;
         at.i = i;
+        at.powered = k !== F.LEAPFROG || powered;
         at.d = dirAt(y, i);
         at.grade = y.grade[i] ?? 1;
         at.look = lookOf(at.grade);
@@ -213,6 +228,10 @@ export function painter(art: Art, w: number, h: number, hall: Hall, seed: number
           if (F.isItem(item) && beat !== 5) centre(art.item(item), at.cx, at.foot - 21);
         } else page.draw(art, y, at);
         if (page.pointer) pointersOn(art, at, k, false, false);
+      }
+      for (let i = 0; i < marked; i++) {
+        const sign = signs[i];
+        if (sign) put(sign.pic, sign.x, sign.y);
       }
       for (const [i, began] of dropping) {
         const age = (now - began) / 0.38;

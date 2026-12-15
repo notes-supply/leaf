@@ -20,19 +20,22 @@ import { armActions, armBlocks, armPace, armRate, tilesAway } from "../ui/arm.ts
 import type { KindPage } from "./kind.ts";
 
 export const arm: KindPage = {
-  picture: ({ m }) => m.arm.tool,
+  picture: ({ m }, _grade, _carrying, d) => must(m.arm.tool[d]),
   draw(art, y, at) {
     const { arm: rig } = art.m;
     const { i, d, cx, foot, z, mem } = at;
     const item = isItem(at.out) ? at.out : at.also;
     const loaded = isItem(item);
-    const reach = at.real ? hopReach(y, i) : 1;
-    const pickup = at.real ? flightPickup(y, i) : 1;
+    // Inside a Factory, yard effects (at.real) are off. An Arm with a
+    // holder still has a real route and clock. Only the ghost lacks one.
+    const placed = at.r >= 0;
+    const reach = placed ? hopReach(y, i) : 1;
+    const pickup = placed ? flightPickup(y, i) : 1;
     const path = rig.stroke(d, reach, pickup);
-    let t = at.real ? 0 : 0.5;
+    let t = placed ? 0 : 0.5;
     let ease = 0;
     let carrying = false;
-    if (loaded || (at.real && mem.puffAt[i])) {
+    if (loaded || (placed && mem.puffAt[i])) {
       const h = y.holders;
       const den = h.den[at.r] || 1;
       const speed = (PACE[at.grade] ?? 2) * (h.num[at.r] || 1);
@@ -83,9 +86,15 @@ export const arm: KindPage = {
     }
     const claw = carrying ? rig.grip : rig.free;
     at.put(claw, x - (claw.width >> 1), yGrip - 6, above + 2, at.a);
+    // Keep the plate in front even when the boom four tiles below
+    // reaches up over this base. A north or south claw swings to one
+    // side of the pin, leaving the other side clear for the plate.
+    const put = at.front ?? at.put;
+    const front = z + 8 * TILE;
+    if (at.half) put(must(rig.small[d]), cx - 7 + DY[d], foot - (d === 1 ? 16 : 14), front, at.a);
+    else put(must(rig.plate[d]), cx - 5 + DY[d] * 2, foot - (d === 1 ? 12 : 9), front, at.a);
     return foot - 16;
   },
-  pointer: "bare",
   partner: nextOf,
   faces: true,
   map: [IRON[4], IRON[1]],
