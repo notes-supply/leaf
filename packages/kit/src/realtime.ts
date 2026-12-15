@@ -431,10 +431,10 @@ export function joinLive(first: string, ears: LiveEars = {}, encode = encodeMove
     switch (next.at) {
       case "connecting":
         timer = setTimeout(
-          () => {
+          timedTask("live retry", () => {
             next.link.socket.close(CLOSE.done, "late");
             move({ do: "dropped", link: next.link, code: CLOSE.done, now: outside.now(), chance: Math.random() });
-          },
+          }),
           Math.max(0, next.since + outside.deadline - now),
         );
         if (was.at !== "connecting") status("connecting");
@@ -451,7 +451,7 @@ export function joinLive(first: string, ears: LiveEars = {}, encode = encodeMove
         if (fresh) status("closed");
         if (conn !== next) return;
         if (next.retryAt <= now) return tryNow();
-        timer = setTimeout(tryNow, next.retryAt - now);
+        timer = setTimeout(timedTask("live retry", tryNow), next.retryAt - now);
         return;
       }
       case "gone": {

@@ -57,7 +57,7 @@ export function inSteps<T>(
 /** Gives the browser a turn: what is waiting (input, a frame, the town's own work) goes first. */
 export const aTurn = (sc: Scope): Promise<void> =>
   new Promise((done) => {
-    sc.after(0, done);
+    sc.after(0, done, "next turn");
   });
 
 /** How long a frame may spend making the rows of a long list, in milliseconds. */

@@ -279,9 +279,13 @@ export class Chooser {
     this.#loading ??= this.#load();
     void this.#loading.then(() => this.#ask());
     // Who has which, asked again while the chooser is up: a site somebody takes meanwhile is marked theirs.
-    life.every(CLAIMS_EVERY, () => {
-      if (this.#town !== null) void this.#homes.claims(CAPITAL).then((claims) => this.#do({ do: "claims", claims }));
-    });
+    life.every(
+      CLAIMS_EVERY,
+      () => {
+        if (this.#town !== null) void this.#homes.claims(CAPITAL).then((claims) => this.#do({ do: "claims", claims }));
+      },
+      "site claims",
+    );
     this.#redraw();
   }
 
@@ -374,7 +378,7 @@ export class Chooser {
     if (choices.is === "chosen") await this.#takeInLarger(choices.sites);
     this.#do({ do: "choices", answer: choices, now: outside.now() });
     const again = this.#c.again;
-    if (again !== null && this.#life !== null) this.#life.after(again * 1000, () => void this.#ask());
+    if (again !== null && this.#life !== null) this.#life.after(again * 1000, () => void this.#ask(), "site choice");
   }
 
   /** The larger sites further out that Leaf offers (a yard few home sites hold) shown on the map with the rest, fetched the first time. */
@@ -450,7 +454,7 @@ export class Chooser {
     await takeSite({
       save: (most) => this.#hooks.save(most),
       take: (site) => this.#homes.take(site),
-      wait: (seconds) => new Promise<void>((go) => scope().after(seconds * 1000, go)),
+      wait: (seconds) => new Promise<void>((go) => scope().after(seconds * 1000, go, "site take")),
       now: () => this.#c,
       do: (e) => this.#do(e),
     });
@@ -474,7 +478,7 @@ export class Chooser {
   /** The player has a home: the page opens again a moment later, on the yard there. */
   #reopen(took: Took | null): void {
     this.#hooks.housed(took);
-    scope().after(OPEN_AFTER, () => outside.reload());
+    scope().after(OPEN_AFTER, () => outside.reload(), "site reload");
   }
 
   /** The chooser's title: choosing a home, or moving one. */

@@ -1,4 +1,4 @@
-import { scope } from "./scope.ts";
+import { scope, timedTask } from "./scope.ts";
 import { type Settings, settings } from "./settings.ts";
 import { type Hiss, note, penta, type Tone } from "./voice.ts";
 
@@ -41,8 +41,8 @@ function make(): AudioContext | null {
 // Making the context waits on the browser's audio service (86–147 ms in Chromium), so it is made while the page is
 // idle, before the first press, and starts suspended; the press only resumes it, which does not wait.
 if (typeof window !== "undefined") {
-  if (typeof requestIdleCallback === "function") requestIdleCallback(() => make(), { timeout: 3000 });
-  else scope().after(1000, make);
+  if (typeof requestIdleCallback === "function") requestIdleCallback(timedTask("sound start", make), { timeout: 3000 });
+  else scope().after(1000, make, "sound start");
 }
 
 export function unlock(): void {

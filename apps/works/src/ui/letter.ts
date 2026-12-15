@@ -63,11 +63,15 @@ export function letters(owner: Scope): Letters {
     const fading = owner.child();
     to({ at: "fading", scope: fading });
     root.classList.add("gone");
-    fading.after(350, () => {
-      root.hidden = true;
-      root.replaceChildren();
-      to(HIDDEN);
-    });
+    fading.after(
+      350,
+      () => {
+        root.hidden = true;
+        root.replaceChildren();
+        to(HIDDEN);
+      },
+      "letter",
+    );
     put();
     return true;
   };
@@ -144,10 +148,14 @@ function write(scope: Scope, away: Away, done: () => void): () => void {
   root.classList.remove("gone");
   root.hidden = false;
   lines.forEach((row, i) => {
-    scope.after(380 + i * 280, () => {
-      row.classList.add("in");
-      yardSfx.letter();
-    });
+    scope.after(
+      380 + i * 280,
+      () => {
+        row.classList.add("in");
+        yardSfx.letter();
+      },
+      "letter",
+    );
   });
   go.focus({ preventScroll: true });
   return () => {

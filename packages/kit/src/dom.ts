@@ -19,12 +19,16 @@ export function pressHeld(down: Pick<PointerEvent, "pointerType" | "target"> | n
     down !== null &&
     (down.pointerType === "mouse" || (down.target instanceof Element && !!down.target.closest(CONTROLS)));
   if (held || owed.size === 0) return;
-  page.after(0, () => {
-    if (held) return; // A new press began before this draw. Its lift will drain the queue.
-    const due = [...owed];
-    owed.clear();
-    for (const fn of due) fn();
-  });
+  page.after(
+    0,
+    () => {
+      if (held) return; // A new press began before this draw. Its lift will drain the queue.
+      const due = [...owed];
+      owed.clear();
+      for (const fn of due) fn();
+    },
+    "press release",
+  );
 }
 
 export const unheld =
@@ -229,10 +233,14 @@ class Asking {
   }
 
   #over(): void {
-    page.after(0, () => {
-      const was = this.#asked;
-      if (was && was.at < this.#presses && !this.#landed(was, this.#on)) this.unask();
-    });
+    page.after(
+      0,
+      () => {
+        const was = this.#asked;
+        if (was && was.at < this.#presses && !this.#landed(was, this.#on)) this.unask();
+      },
+      "confirm",
+    );
   }
 
   asking(key: string): boolean {
@@ -306,7 +314,7 @@ class Asking {
       keys: pressKeysHeld(),
     };
     this.#asked = asked;
-    wait.after(4000, () => this.unask());
+    wait.after(4000, () => this.unask(), "confirm");
     wait.hold(() => {
       if (this.#asked === asked) this.#asked = null;
     });
@@ -399,9 +407,13 @@ export function say(text: string): void {
   if (!region?.isConnected) region = document.body.appendChild(el("div", "k-said", { role: "status" }));
   const to = region;
   to.textContent = "";
-  page.after(50, () => {
-    to.textContent = text;
-  });
+  page.after(
+    50,
+    () => {
+      to.textContent = text;
+    },
+    "announce",
+  );
 }
 
 export function unit(): number {

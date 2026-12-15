@@ -391,5 +391,5 @@ export function callLine(life: Scope, text: () => string): void {
     line.textContent = text();
   };
   draw();
-  life.every(LINE_EVERY_MS, draw);
+  life.every(LINE_EVERY_MS, draw, "call line");
 }

@@ -41,7 +41,8 @@ export function finish(
     icon.replaceChildren(pic(factoryOf(art.item, outs, ready ? "work" : "wait", next).c));
   }
   show();
-  const off = life.every(250, () => {
+  const off = life.every(250, tick, "workshop");
+  function tick(): void {
     if (ready) {
       if (!lessMotion()) show();
       return;
@@ -71,6 +72,6 @@ export function finish(
     );
     if (!lessMotion()) replay(icon, "ws-first");
     yardSfx.arrive(3);
-  });
+  }
   return panel;
 }

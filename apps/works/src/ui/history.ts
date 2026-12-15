@@ -52,7 +52,7 @@ export function historyButtons(
         },
         { capture: true },
       );
-      run.after(3000, () => show(null));
+      run.after(3000, () => show(null), "undo notice");
     }
     panel.replaceChildren(
       el("span", "k-s k-gold", { text: hint }),
