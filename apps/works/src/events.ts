@@ -7,6 +7,7 @@
 import { goalNamed, isFilled, isNode, item, ITEM_INFO, type News, NODES, type Standing } from "@sequoia-leaf/factory";
 import { CREAM, GOLD } from "@sequoia-leaf/kit/palette.ts";
 import { coinsText, num } from "@sequoia-leaf/kit/say.ts";
+import { timedTask } from "@sequoia-leaf/kit/scope.ts";
 import { tell } from "@sequoia-leaf/kit/shell.ts";
 import { hash, type Pt } from "@sequoia-leaf/kit/util.ts";
 
@@ -166,12 +167,15 @@ export function handOver(id: number, auto = false): boolean {
     speak(p, THANKS[Math.floor(hash(order.id, 9, 3) * THANKS.length)] ?? "Thank you!", 2.2);
     burst(p.x, p.y - 18, 8, [GOLD[2], CREAM], 30);
     coinsFrom(toPage(p.x, p.y - 16), pay);
-    window.setTimeout(() => {
-      p.speed = 30;
-      send(p, [awayFrom(p, s)], () => {
-        p.gone = true;
-      });
-    }, 900);
+    window.setTimeout(
+      timedTask("order", () => {
+        p.speed = 30;
+        send(p, [awayFrom(p, s)], () => {
+          p.gone = true;
+        });
+      }),
+      900,
+    );
   };
   // A gate within a toss of the door, the crate is tossed from it; further, the yard's hand carries it out along the lane and tosses it from inside the gate.
   if (Math.hypot(s.inside.x - s.door.x, s.inside.y - s.door.y) <= TOSS_MOST) {

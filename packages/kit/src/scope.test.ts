@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, jest, test } from "bun:test";
 
-import { scope } from "./scope.ts";
+import { scope, timedTask, watchTasks } from "./scope.ts";
 import { Listened } from "./standin.ts";
 
 beforeEach(() => {
@@ -97,6 +97,22 @@ describe("a scope", () => {
     s.close();
     jest.advanceTimersByTime(1000);
     expect(ran).toEqual(["soon", "tick", "tick", "late"]);
+  });
+
+  test("only the watched page reports timers, including ones armed before it opened", () => {
+    const sc = scope();
+    const page = sc.child();
+    const ran: string[] = [];
+    sc.after(10, () => {}, "card hover");
+    sc.every(20, () => {}, "rides");
+    sc.every(5, () => {}, null);
+    watchTasks(page, (task) => ran.push(task));
+    jest.advanceTimersByTime(35);
+    timedTask("live send", () => {})();
+    page.close();
+    jest.advanceTimersByTime(90);
+    sc.close();
+    expect(ran).toEqual(["card hover", "rides", "live send"]);
   });
 
   test("a frame it asks for is not drawn once it has closed", () => {

@@ -6,6 +6,7 @@ import { dialogOpen } from "@sequoia-leaf/kit/dialog.ts";
 import { amount, el } from "@sequoia-leaf/kit/dom.ts";
 import { fly, type PurseBar, purseBar } from "@sequoia-leaf/kit/pursebar.ts";
 import { whole } from "@sequoia-leaf/kit/say.ts";
+import { timedTask } from "@sequoia-leaf/kit/scope.ts";
 import type { Pt } from "@sequoia-leaf/kit/util.ts";
 
 import { homeAsked } from "../home/offer.ts";
@@ -52,12 +53,14 @@ export function feed(text: string, tone: Tone = "gold"): void {
   while (f.children.length > 3) f.firstElementChild?.remove();
   // At the far rungs, clear of the ladder, the key, the bar and a place's card.
   placeFeed();
-  setTimeout(() => {
-    row.classList.add("gone");
-  }, 6500);
-  setTimeout(() => {
-    row.remove();
-  }, 7500);
+  setTimeout(
+    timedTask("toast", () => row.classList.add("gone")),
+    6500,
+  );
+  setTimeout(
+    timedTask("toast", () => row.remove()),
+    7500,
+  );
 }
 
 /** The book owns one slot in the toolbar. Nothing arriving may open it or change a page being read. */

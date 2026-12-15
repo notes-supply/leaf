@@ -1328,7 +1328,7 @@ export async function openWorldUi(w: World, alone: () => void): Promise<void> {
     if (answer.status === 200) heardRides(w, answer.body, clock());
   };
   void riding();
-  life.every(RIDES_EVERY, () => void riding());
+  life.every(RIDES_EVERY, () => void riding(), "rides");
   // Everyone's carts on the roads to the towns, asked for every half minute while the page is in view.
   const carting = async (): Promise<void> => {
     if (document.visibilityState !== "visible") return;
@@ -1336,7 +1336,7 @@ export async function openWorldUi(w: World, alone: () => void): Promise<void> {
     if (answer.status === 200) heardAll(w, answer.body);
   };
   void carting();
-  life.every(CARTS_EVERY, () => void carting());
+  life.every(CARTS_EVERY, () => void carting(), "carts");
   // The towns' boards, asked for as often as the carts: what a town's card shows, and what you were paid.
   async function boarding(): Promise<void> {
     if (document.visibilityState !== "visible") return;
@@ -1376,10 +1376,14 @@ export async function openWorldUi(w: World, alone: () => void): Promise<void> {
   };
   void boarding();
   void thanking();
-  life.every(CARTS_EVERY, () => {
-    void boarding();
-    void thanking();
-  });
+  life.every(
+    CARTS_EVERY,
+    () => {
+      void boarding();
+      void thanking();
+    },
+    "boards",
+  );
   Reflect.set(globalThis, "worksCarts", cartsShown);
   // For a review page: a town's card up, by the town's place; and where a tile of your yard is on the page, after looking at it.
   Reflect.set(globalThis, "worksTownCard", (town: number): string => {

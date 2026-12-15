@@ -2,9 +2,11 @@ import {
   type DrawingPaths,
   FRAME_GAP_LIMIT_MS,
   WORKS_PARTS,
+  WORKS_TIMERS,
   type WorksFrames,
   type WorksGap,
   type WorksPart,
+  type WorksTimer,
   type WorksTimes,
 } from "@sequoia-leaf/core/page-errors.ts";
 
@@ -24,10 +26,14 @@ const empty = () => ({
 
 export const TIMER_MS = 50;
 
-/** Reuse one draw's timings. The next animation callback tells us whether its gap counted. */
+const HISTORY = 1024;
+type Span = { part: WorksPart; from: number; to: number };
+const timers = new Set<WorksPart>(WORKS_TIMERS);
+const isTimer = (part: WorksPart): part is WorksTimer => timers.has(part);
+
+/** Store spans in a bounded ring. Only a slow frame has to total them. */
 export class WorksWindow {
   #totals = empty();
-  readonly #ms: WorksTimes = {};
   #opened = -1;
   #longest = 0;
   #worst: WorksGap | undefined;
@@ -36,10 +42,10 @@ export class WorksWindow {
   // Keep the timestamps for one maximum gap and read them only for a new worst.
   readonly #ticks = new Float64Array(Math.ceil(FRAME_GAP_LIMIT_MS / TIMER_MS) + 1);
   #next = 0;
-  #elapsed = 0;
-  // An input, a read or a map upload can run before the next animation
-  // callback but after its timestamp. Split such work at the timestamp.
-  readonly #jobs: { part: WorksPart; from: number; to: number }[] = [];
+  #entered = 0;
+  #cursor = 0;
+  readonly #jobs: Span[] = [];
+  #write = 0;
   #px = 0;
   #x = 0;
   #y = 0;
@@ -63,14 +69,7 @@ export class WorksWindow {
     if (this.#opened < 0) this.#opened = at;
     this.start = at;
     this.kept = false;
-    this.#elapsed = 0;
-    for (const part of WORKS_PARTS) this.#ms[part] = 0;
-    for (const { part, from, to } of this.#jobs) {
-      const ms = Math.min(to, entered) - Math.max(from, at);
-      if (ms > 0) this.add(part, ms);
-    }
-    this.#jobs.length = 0;
-    this.reached("callback", entered);
+    this.#entered = this.#cursor = entered;
   }
 
   view(px: number, x: number, y: number, easing: boolean): void {
@@ -82,22 +81,18 @@ export class WorksWindow {
     this.#y = y;
   }
 
-  add(part: WorksPart, ms: number): void {
-    this.#ms[part] = (this.#ms[part] ?? 0) + ms;
-    this.#elapsed += ms;
-  }
-
-  /** Up to the first drawing lap, charge just what the earlier parts left. */
   reached(part: WorksPart, at: number): void {
-    this.add(part, Math.max(0, at - this.start - this.#elapsed));
+    if (at > this.#cursor) this.between(part, this.#cursor, at);
+    this.#cursor = at;
   }
 
-  /** Work outside the draw. Keep only substantial jobs until the next timestamp,
-   * bounded even if frames stop while the page is in the background. */
+  /** Keep even a timer shorter than the clock resolution. Reuse its slot after a full turn. */
   between(part: WorksPart, from: number, to: number): void {
-    if (to <= from) return;
-    this.add(part, to - from);
-    if (to - from >= 1 && this.#jobs.length < 32) this.#jobs.push({ part, from, to });
+    const job = (this.#jobs[this.#write] ??= { part, from, to });
+    job.part = part;
+    job.from = from;
+    job.to = to;
+    this.#write = (this.#write + 1) % HISTORY;
   }
 
   timer(at: number): void {
@@ -105,7 +100,7 @@ export class WorksWindow {
     this.#next = (this.#next + 1) % this.#ticks.length;
   }
 
-  #timers(gap: number): NonNullable<WorksGap["timers"]> {
+  #timers(gap: number, ran: Partial<Record<WorksTimer, number>>): NonNullable<WorksGap["timers"]> {
     let count = 0;
     let first = gap;
     let last = 0;
@@ -123,44 +118,59 @@ export class WorksWindow {
     return {
       count,
       quietMs: Math.round(Math.max(first, quiet)),
+      ...(Object.keys(ran).length > 0 && { ran }),
       ...(count > 0 && { firstMs: Math.round(first), lastMs: Math.round(last) }),
     };
   }
 
-  #times(): WorksTimes {
+  // A browser can stamp a frame part way through the previous draw, an input, or a timer.
+  // Intersect each span with the gap exactly once. Keep the two unobserved waits separate.
+  #times(start: number, end: number, ran?: Partial<Record<WorksTimer, number>>): WorksTimes {
     const times: WorksTimes = {};
-    for (const part of WORKS_PARTS) {
-      const ms = Math.round(this.#ms[part] ?? 0);
-      if (ms > 0) times[part] = Math.min(ms, FRAME_GAP_LIMIT_MS);
+    let before = Math.max(0, Math.min(end, this.#entered) - start);
+    let after = end - start - before;
+    let until = end;
+    for (let i = 1; i <= HISTORY; i++) {
+      const job = this.#jobs[(this.#write - i + HISTORY) % HISTORY];
+      if (!job || job.to < start) break;
+      const { part, from, to } = job;
+      if (from >= end) continue;
+      if (ran && from >= start && isTimer(part)) ran[part] = (ran[part] ?? 0) + 1;
+      const a = Math.max(start, from);
+      const b = Math.min(until, to);
+      if (b <= a) continue;
+      times[part] = (times[part] ?? 0) + (b - a);
+      const early = Math.max(0, Math.min(this.#entered, b) - a);
+      before -= early;
+      after -= b - a - early;
+      until = a;
     }
+    if (before > 0) times.delivery = before;
+    if (after > 0) times.after = after;
     return times;
   }
 
   count(gap: number, slow: boolean, behind: boolean | null): void {
-    // The rest belongs to the callback about to begin, even on a short frame.
     const end = this.start + gap;
-    for (const { part, from, to } of this.#jobs) {
-      if (to > end) this.add(part, Math.max(from, end) - to);
-    }
     const t = this.#totals;
     const mode = t[this.#activity];
     t.px = this.#px;
     mode.frames++;
     if (this.kept) t.kept++;
-    // Firefox can stamp the next frame before this callback finished. The expensive
-    // draw then has a short gap and the next frame starts hundreds of ms "late".
     const previous = this.#overrun;
-    this.#overrun = this.#elapsed > gap + 50 ? { next: this.start + gap, ms: this.#times() } : undefined;
+    this.#overrun =
+      this.#cursor > end + 50 ? { next: end, ms: rounded(this.#times(this.#entered, this.#cursor)) } : undefined;
     if (!slow) return;
     mode.slow++;
-    const after = Math.max(0, gap - Math.max(0, this.#elapsed));
-    this.#ms.after = after;
+    const ran = gap > this.#longest ? {} : undefined;
+    const ms = this.#times(this.start, end, ran);
+    const after = ms.after ?? 0;
     let largest: WorksPart = "after";
     for (const part of WORKS_PARTS) {
-      if ((this.#ms[part] ?? 0) > (this.#ms[largest] ?? 0)) largest = part;
+      if ((ms[part] ?? 0) > (ms[largest] ?? 0)) largest = part;
     }
     t.parts[largest] = (t.parts[largest] ?? 0) + 1;
-    if (gap > this.#longest) {
+    if (ran) {
       this.#longest = gap;
       this.#worst = {
         ageMs: Math.round(this.start - this.#opened),
@@ -169,8 +179,8 @@ export class WorksWindow {
         kept: this.kept,
         behind,
         part: largest,
-        ms: this.#times(),
-        timers: this.#timers(gap),
+        ms: rounded(ms),
+        timers: this.#timers(gap, ran),
         ...(previous && Math.abs(previous.next - this.start) < 0.01 && { previous: previous.ms }),
       };
     }
@@ -193,6 +203,15 @@ export class WorksWindow {
   }
 }
 
+function rounded(ms: WorksTimes): WorksTimes {
+  const times: WorksTimes = {};
+  for (const part of WORKS_PARTS) {
+    const value = Math.round(ms[part] ?? 0);
+    if (value > 0) times[part] = Math.min(value, FRAME_GAP_LIMIT_MS);
+  }
+  return times;
+}
+
 /** The page keeps one frame. Only the meter and review tools keep running sums or rows. */
 export const spent: {
   window: WorksWindow | null;
@@ -207,8 +226,7 @@ export function lap(part?: WorksPart | "until free" | "flush"): void {
   if (!spent.on && !spent.window) return;
   const now = performance.now();
   if (spent.window && part !== "until free" && part !== "flush") {
-    if (part) spent.window.add(part, now - spent.at);
-    else spent.window.reached("before", now);
+    spent.window.reached(part ?? "opening", now);
   }
   if (spent.on && part) {
     spent.ms[part] = (spent.ms[part] ?? 0) + now - spent.at;

@@ -15,6 +15,7 @@ import { type Catching, caughtUp } from "./catching.ts";
 import { keepText, keptText } from "./keep.ts";
 import { ask, type Backoff, backoff, isRecord, outside } from "./net.ts";
 import { fromLeaf, owe, settle } from "./purse.ts";
+import { timedTask } from "./scope.ts";
 
 export interface PlayReader<View, Note, Short = never> {
   view(v: unknown): View | null;
@@ -467,9 +468,12 @@ export async function openPlay<View, Command extends object, Note, Short = never
         }),
       );
     if (typeof window !== "undefined") {
-      const still = window.setInterval(() => {
-        if (!document.hidden && !quiet() && outside.now() - calledAt >= STILL_HERE) void refresh();
-      }, STILL_HERE / 4);
+      const still = window.setInterval(
+        timedTask("play refresh", () => {
+          if (!document.hidden && !quiet() && outside.now() - calledAt >= STILL_HERE) void refresh();
+        }),
+        STILL_HERE / 4,
+      );
       unheard.push(() => window.clearInterval(still));
     }
   }

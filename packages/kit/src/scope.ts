@@ -1,4 +1,34 @@
+import type { WorksTimer } from "@sequoia-leaf/core/page-errors.ts";
+
 export type Release = () => void;
+
+type Task = WorksTimer | "other frame";
+type Watch = (task: Task, from: number, to: number) => void;
+const tasks: { watch?: Watch } = {};
+
+/** The drawing loop times itself. While it runs, account for other callbacks on its page too. */
+export function watchTasks(sc: Scope, fn: Watch): void {
+  tasks.watch = fn;
+  sc.hold(() => {
+    if (tasks.watch === fn) delete tasks.watch;
+  });
+}
+
+function run(task: Task, fn: () => void): void {
+  const tell = tasks.watch;
+  if (!tell) return fn();
+  const from = performance.now();
+  try {
+    fn();
+  } finally {
+    tell(task, from, performance.now());
+  }
+}
+
+export const timedTask =
+  (task: WorksTimer, fn: () => void): (() => void) =>
+  () =>
+    run(task, fn);
 
 export interface Listen {
   readonly capture?: boolean;
@@ -68,11 +98,11 @@ export class Scope {
     return this.#own(() => target.removeEventListener(kind, heard, opts));
   }
 
-  after(ms: number, fn: () => void): Release {
+  after(ms: number, fn: () => void, task: WorksTimer = "timeout"): Release {
     if (this.closed) return nothing;
     const ran = (): void => {
       off();
-      fn();
+      run(task, fn);
     };
     KEPT.set(ran, this);
     const id = setTimeout(ran, ms);
@@ -80,19 +110,20 @@ export class Scope {
     return off;
   }
 
-  every(ms: number, fn: () => void): Release {
+  every(ms: number, fn: () => void, task: WorksTimer | null = "interval"): Release {
     if (this.closed) return nothing;
-    const ran = (): void => fn();
+    const ran = (): void => (task === null ? fn() : run(task, fn));
     KEPT.set(ran, this);
     const id = setInterval(ran, ms);
     return this.#own(() => clearInterval(id));
   }
 
-  frame(fn: (t: number) => void): Release {
+  frame(fn: (t: number) => void, paced = false): Release {
     if (this.closed) return nothing;
     const drawn = (t: number): void => {
       off();
-      fn(t);
+      if (paced || !tasks.watch) fn(t);
+      else run("other frame", () => fn(t));
     };
     KEPT.set(drawn, this);
     const id = requestAnimationFrame(drawn);

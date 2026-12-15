@@ -31,6 +31,7 @@ import {
   SLOW_BUCKETS,
   WORKS_PARTS,
   WORKS_RENDERERS,
+  WORKS_TIMERS,
 } from "@sequoia-leaf/core/page-errors.ts";
 import { Effect, Option, Schema } from "effect";
 import { HttpApiSchema } from "effect/http-api";
@@ -471,6 +472,7 @@ const WorksGap = Schema.Struct({
       quietMs: FrameMs,
       firstMs: Schema.optionalKey(FrameMs),
       lastMs: Schema.optionalKey(FrameMs),
+      ran: Schema.optionalKey(Schema.Record(Schema.Literals(WORKS_TIMERS), Schema.optionalKey(FrameCount))),
     }),
   ),
   previous: Schema.optionalKey(WorksTimes),

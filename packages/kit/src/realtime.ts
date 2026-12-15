@@ -25,6 +25,7 @@ import { confirmSignedIn, device, type LetGo, member } from "./live.ts";
 import { type Backoff, backoff, type LiveSocket, outside } from "./net.ts";
 import { Playout, Track } from "./playout.ts";
 import { askAgain, heardAbout, inRoom, letGo } from "./presence.ts";
+import { timedTask } from "./scope.ts";
 import { titlesChanged } from "./settings.ts";
 
 export { Flag, type LiveMember, type Motion } from "@sequoia-leaf/core";
@@ -380,7 +381,7 @@ export function joinLive(first: string, ears: LiveEars = {}, encode = encodeMove
     const wait = sendIn(m, sent, sentAt, outside.now());
     if (wait === 0) return sendNow();
     if (wait === null || later) return;
-    later = setTimeout(sendNow, wait);
+    later = setTimeout(timedTask("live send", sendNow), wait);
   }
 
   function pingOnce(l: Link): void {
@@ -391,7 +392,10 @@ export function joinLive(first: string, ears: LiveEars = {}, encode = encodeMove
   function ping(l: Link, n: number): void {
     if (current(conn) !== l) return;
     pingOnce(l);
-    pinger = setTimeout(() => ping(l, n + 1), n < 5 ? PING_FIRST : PING_EVERY);
+    pinger = setTimeout(
+      timedTask("live ping", () => ping(l, n + 1)),
+      n < 5 ? PING_FIRST : PING_EVERY,
+    );
   }
 
   function watch(l: Link): void {
@@ -404,7 +408,10 @@ export function joinLive(first: string, ears: LiveEars = {}, encode = encodeMove
     }
     if (now - l.heard >= SILENT_MS && (l.pinged === null || l.pinged < l.heard)) pingOnce(l);
     const due = Math.max(l.heard + SILENT_MS, (l.pinged ?? 0) + ANSWER_MS);
-    timer = setTimeout(() => watch(l), Math.max(50, due - now));
+    timer = setTimeout(
+      timedTask("live watch", () => watch(l)),
+      Math.max(50, due - now),
+    );
   }
 
   function move(e: ConnEvent<Link>): void {

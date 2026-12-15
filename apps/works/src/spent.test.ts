@@ -68,19 +68,19 @@ test("only counted gaps charge their opening view, even across a window boundary
   w.begin(0);
   w.view(16, 0, 0, false);
   w.kept = true;
-  w.add("standing", 10);
+  w.reached("standing", 10);
   tally.frame(80, true, true, w);
   w.begin(80);
   w.view(16, 3, 0, false);
-  w.add("plan", 25);
-  w.add("plan", 20);
+  w.reached("plan", 105);
+  w.reached("plan", 125);
   tally.frame(150, true, false, w);
   w.begin(150);
   w.view(16, 4, 0, true);
   tally.frame(200, true, true, w);
   w.begin(200);
   w.view(0.5, 6, 0, false);
-  w.add("map programs", 70);
+  w.reached("map programs", 270);
   expect(tally.take(210)?.works).toEqual({
     ...paths,
     px: 16,
@@ -109,7 +109,7 @@ test("only counted gaps charge their opening view, even across a window boundary
   tally.frame(500, true, true, w);
   w.begin(500);
   w.view(0.5, 6, 0, false);
-  w.add("standing", 45);
+  w.reached("standing", 545);
   tally.frame(570, true, null, w);
   expect(tally.take(570)?.works).toEqual({
     ...paths,
@@ -168,59 +168,82 @@ test("a late callback separates the wait from pacing, recovery, resizing and dra
   w.reached("recover", 437);
   w.reached("resize", 462);
   w.reached("before", 465);
-  w.add("card begin", 10);
+  w.reached("card begin", 475);
   w.count(380, true, true);
   expect(w.take().worst).toMatchObject({
-    part: "callback",
-    ms: { callback: 330, pace: 5, recover: 2, resize: 25, before: 3, "card begin": 10, after: 5 },
+    part: "delivery",
+    ms: { delivery: 330, pace: 5, recover: 2, resize: 25, before: 3, "card begin": 10, after: 5 },
   });
 });
 
 test("a read across a frame stamp and input after it only charge the time they occupy in each gap", () => {
   const w = new WorksWindow({ renderer: "hardware", sprites: false, sheets: false });
   w.begin(100);
-  w.add("page", 5);
+  w.reached("page", 105);
   w.between("map textures", 110, 150);
   w.between("yard read", 155, 425);
   w.between("input", 430, 445);
   w.count(80, true, false);
   expect(w.take().worst?.ms).toEqual({ page: 5, "map textures": 40, "yard read": 25, after: 10 });
   w.begin(180, 455);
-  w.add("yard tick", 5);
+  w.reached("yard tick", 460);
   w.count(300, true, false);
   const worst = w.take().worst;
   expect(worst?.part).toBe("yard read");
-  expect(worst?.ms).toEqual({ callback: 15, "yard read": 245, input: 15, "yard tick": 5, after: 20 });
+  expect(worst?.ms).toEqual({ delivery: 15, "yard read": 245, input: 15, "yard tick": 5, after: 20 });
   expect(worst?.previous).toBeUndefined();
   w.begin(480, 545);
   w.count(70, true, false);
-  expect(w.take().worst?.ms).toEqual({ callback: 65, after: 5 });
+  expect(w.take().worst?.ms).toEqual({ delivery: 65, after: 5 });
 });
 
 test("a stale frame timestamp carries the draw that ran into the next slow gap", () => {
   const w = new WorksWindow({ renderer: "hardware", sprites: false, sheets: false });
   w.begin(3000);
   w.view(16, 0, 0, false);
-  w.add("floor layer", 34.8);
-  w.add("floor check", 100.3);
-  w.add("card floor", 20.1);
+  w.reached("floor layer", 3034.8);
+  w.reached("floor check", 3135.1);
+  w.reached("card floor", 3155.2);
   w.count(8, false, false);
   expect(w.take().worst).toBeUndefined();
-  w.begin(3008);
+  w.begin(3008, 3155.2);
   w.view(16, 0, 0, false);
-  w.add("before", 147);
   w.count(150, true, false);
   expect(w.take().worst).toMatchObject({
     ageMs: 8,
-    part: "before",
-    ms: { before: 147, after: 3 },
+    part: "floor check",
+    ms: { "floor layer": 27, "floor check": 100, "card floor": 20, after: 3 },
     previous: { "floor layer": 35, "floor check": 100, "card floor": 20 },
   });
   w.begin(3158);
-  w.add("plan", 95);
+  w.reached("plan", 3253);
   w.count(16, false, null);
   // An uncounted pause separates this draw from the next one.
   w.begin(6000);
   w.count(160, true, false);
   expect(w.take().worst?.previous).toBeUndefined();
+});
+
+test("a late draw, its tail, other frames and timers are charged only inside each gap", () => {
+  const w = new WorksWindow({ renderer: "hardware", sprites: false, sheets: false });
+  w.begin(0, 15);
+  w.reached("pace", 16);
+  w.reached("layout", 65);
+  w.reached("finish", 78);
+  w.between("rides", 80, 80);
+  w.between("other frame", 81, 87);
+  w.between("card hover", 90, 112);
+  w.between("live ping", 113, 114);
+  w.count(100, true, true);
+  expect(w.take().worst).toMatchObject({
+    ms: { delivery: 15, pace: 1, layout: 49, finish: 13, "other frame": 6, "card hover": 10, after: 6 },
+    timers: { count: 0, ran: { rides: 1, "card hover": 1 } },
+  });
+  w.begin(100, 140);
+  w.reached("pace", 141);
+  w.count(60, true, false);
+  expect(w.take().worst).toMatchObject({
+    ms: { delivery: 27, "card hover": 12, "live ping": 1, pace: 1, after: 19 },
+    timers: { count: 0, ran: { "live ping": 1 } },
+  });
 });

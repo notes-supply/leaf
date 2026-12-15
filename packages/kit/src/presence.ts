@@ -1,5 +1,6 @@
 import { device, member } from "./live.ts";
 import { ask, isRecord, put } from "./net.ts";
+import { timedTask } from "./scope.ts";
 
 export type Place = "town" | "camp" | "works" | "table" | "grove" | "country";
 
@@ -121,7 +122,10 @@ export function here(place: Place | null, camp: string | null = null): void {
   const to = place === null ? null : { place, camp: place === "camp" ? camp : null };
   const moved = to?.place !== at?.place || to?.camp !== at?.camp;
   at = to;
-  timer ??= setInterval(() => void send(), EVERY);
+  timer ??= setInterval(
+    timedTask("presence", () => void send()),
+    EVERY,
+  );
   if (moved && to !== null) void send(false, true);
 }
 

@@ -661,9 +661,13 @@ export function link(target: HTMLElement, ref: Ref | (() => Ref), opts: LinkOpts
   let rested = nothing;
   const later = (): void => {
     rested();
-    rested = own.after(REST_MS, () => {
-      if (target.isConnected && target.matches(":hover")) deck.rest(now(), target, "mouse", target, side);
-    });
+    rested = own.after(
+      REST_MS,
+      () => {
+        if (target.isConnected && target.matches(":hover")) deck.rest(now(), target, "mouse", target, side);
+      },
+      "card hover",
+    );
   };
   own.on(target, "pointerenter", (e) => {
     if (e.pointerType !== "mouse") return;
@@ -746,9 +750,13 @@ export function point(ref: Ref | null, x: number, y: number, w = 0, h = 0, keep?
   page.pointAt = ref === null ? null : spot;
   if (ref === null) return;
   deck.glance(ref, spot, "mouse", CANVAS);
-  page.pointWait = live.after(REST_MS, () => {
-    if (page.pointing === ref) deck.rest(ref, page.pointAt ?? spot, "mouse", CANVAS);
-  });
+  page.pointWait = live.after(
+    REST_MS,
+    () => {
+      if (page.pointing === ref) deck.rest(ref, page.pointAt ?? spot, "mouse", CANVAS);
+    },
+    "card hover",
+  );
 }
 
 export function pick(ref: Ref | null, x: number, y: number, w = 0, h = 0, keep?: Keep): boolean {
