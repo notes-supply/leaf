@@ -4,6 +4,7 @@ import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync } from "node:f
 import { homedir, tmpdir } from "node:os";
 import { dirname, isAbsolute, join, resolve } from "node:path";
 
+import { postGoods } from "@sequoia-leaf/core";
 import * as F from "@sequoia-leaf/factory";
 import { crowdName } from "@sequoia-leaf/factory/test/crowd.ts";
 import { benchBlock } from "@sequoia-leaf/factory/test/designed.ts";
@@ -3173,7 +3174,7 @@ if (import.meta.main) {
       if (!orders || typeof orders !== "object" || !("onArrival" in orders) || typeof orders.onArrival !== "number")
         throw Error("No order staged for Market Street");
       const town = world.towns.findIndex((t) => t.name === "Saltby");
-      await stage(base, "world", [{ built: { town, sold: { glass: 21_869 - orders.onArrival } } }]);
+      await stage(base, "world", [{ built: { town, sold: { glass: postGoods(2187) - 1 - orders.onArrival } } }]);
     }
     if (part === "tenth" || framesVisit) await beforeTenth(base, world);
     else await stage(base, "town", [{ coins: part === "keel" ? 25_000_000 : 1_000_000 }]);

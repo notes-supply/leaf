@@ -4,9 +4,8 @@ import { CART_HOLDS } from "../kinds/rings.ts";
 export const TOWN_ORDERS = {
   goods: CART_HOLDS,
   coinsPerGood: 2,
-  /** A solo order earns this fraction of a tier's research. Early yards save it for the Study. */
-  researchPercent: 1,
-  studyTier: 3,
+  /** Each unit of worth accepted for an order earns this much matching help. */
+  helpPerWorth: 3,
   staples: ["plank", "brick", "ingot"],
   other: ["tool", "gear", "frame", "hamper", "shell", "glass", "pot", "timber"],
   likes: {

@@ -17,6 +17,7 @@ import {
   POST_PAY,
   POST_RUNS,
   postBox,
+  postGoods,
   postTo,
   PURSE_HEADER,
 } from "@sequoia-leaf/core";
@@ -202,7 +203,9 @@ describe("the towns' post", () => {
     const site = world.sites.find((s) => s.kind === "home" && s.id !== home?.id);
     expect((await send("POST", "/v1/game/world/claim", bob, { site: site?.id })).status).toBe(200);
     const to = postTo(0, 1, TOWNS);
-    await leaf.query((sql) => sql`INSERT INTO town_built VALUES (${to}, 'glass', ${alice}, 20, ${clock.now})`);
+    await leaf.query(
+      (sql) => sql`INSERT INTO town_built VALUES (${to}, 'glass', ${alice}, ${postGoods(2)}, ${clock.now})`,
+    );
     for (const player of [alice, bob]) expect((await ride(0, 1, player)).status).toBe(200);
     clock.now += rideMs(0, to);
     const both = await Promise.all(
@@ -327,7 +330,9 @@ describe("the shopkeepers", () => {
       return marksAt(shown.towns[1], shown.post.received[1] ?? 0);
     };
     expect(await marks()).toBe(1);
-    await leaf.query((sql) => sql`INSERT INTO town_built VALUES (1, 'glass', ${alice}, 10, ${clock.now})`);
+    await leaf.query(
+      (sql) => sql`INSERT INTO town_built VALUES (1, 'glass', ${alice}, ${postGoods(2) - 10}, ${clock.now})`,
+    );
     await leaf.query((sql) => sql`UPDATE town_orders SET want = '{"glass":1000}' WHERE town=1 AND n=1`);
     await leaf.query(
       (sql) => sql`
@@ -350,10 +355,11 @@ describe("the shopkeepers", () => {
         (sql) =>
           sql`UPDATE town_gifts SET given = ${JSON.stringify({ glass })}, counted = ${glass} WHERE town=1 AND n=1`,
       );
-    await credit(249);
+    const toOpen = postGoods(26) - (postGoods(2) - 10);
+    await credit(toOpen - 1);
     expect(await marks()).toBe(26);
     expect(await code(await job(dye))).toEqual([400, "shop_shut"]);
-    await credit(250);
+    await credit(toOpen);
     expect(await marks()).toBe(27);
     expect((await job(dye)).status).toBe(200);
   });
