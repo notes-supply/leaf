@@ -360,8 +360,11 @@ function cue(card: HTMLElement): void {
 
 /** The middle says there is more below what shows (`more`, its foot fading), as a settings page does, and above (`scrolled`). */
 export function markScroll(m: HTMLElement): void {
-  m.classList.toggle("more", m.scrollTop + m.clientHeight < m.scrollHeight - 2);
-  m.classList.toggle("scrolled", m.scrollTop > 2);
+  // Measure before switching the cue. A layout read between the two changes
+  // can hide it for a moment and clamp the last row one cue short of the end.
+  const { scrollTop, clientHeight, scrollHeight } = m;
+  m.classList.toggle("more", scrollTop + clientHeight < scrollHeight - 2);
+  m.classList.toggle("scrolled", scrollTop > 2);
 }
 
 /** Whether a card shows less than all it holds: its middle cut short, or the card itself where even its head and buttons do not fit. */
