@@ -10,6 +10,7 @@ import { tip } from "@sequoia-leaf/kit/tip.ts";
 import { WORKS_KEYS } from "../keymap.ts";
 import { coversMoved } from "./covers.ts";
 import { $, iconButton } from "./parts.ts";
+import { PHONE } from "./screens.ts";
 
 export function bookDrawer(gear: HTMLElement, keep: readonly HTMLElement[]) {
   const host = $("books");
@@ -31,7 +32,7 @@ export function bookDrawer(gear: HTMLElement, keep: readonly HTMLElement[]) {
 
   // A full book can slide a new control under the opening finger, for
   // example a node of the research tree. Protect just that spot once.
-  const phone = matchMedia("(max-width: 659px)");
+  const phone = matchMedia(PHONE);
   scope().on(host, "click", () => {
     if (!phone.matches || !drawer.hidden) return;
     const sheet = document.querySelector<HTMLElement>(".k-settings-scrim:not([hidden])") ?? $("panel");
