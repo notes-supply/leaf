@@ -30,16 +30,13 @@ export const helpCard = (): Description => ({
 });
 export const matching = (n: number) =>
   el("span", "", {}, ...helpLinks(`Town help doubles goods here. ${helpWorth(n)} worth left.`));
-export const bonus = (n: number, help?: number) => coins(n) + (help ? ` + ${helpWorth(help)} help` : "");
+// On a narrow card, break after Coins so the amount and its link stay together.
+const withHelp = (n: number, amount: string) => coins(n) + " " + `+ ${amount} help`.replaceAll(" ", "\u00a0");
+export const bonus = (n: number, help?: number) => (help ? withHelp(n, helpWorth(help)) : coins(n));
 
-/**
- * The least a member can earn uses the cheapest remaining goods. Where even a single
- * whole unit isn't guaranteed, a costlier choice can still earn more than one.
- */
-export function finishBonus(n: number, help?: number): string {
-  if (!help) return coins(n);
-  return `${coins(n)} + ${help < 10 ? "some" : `at least ${helpWorth(help)}`} help`;
-}
+/** A more valuable choice may earn a whole unit even when the cheapest mix cannot guarantee one. */
+export const finishBonus = (n: number, help?: number) =>
+  help ? withHelp(n, help < 10 ? "some" : `at least ${helpWorth(help)}`) : coins(n);
 
 type Share = { now: number; most: number; help?: number; possible?: number };
 
