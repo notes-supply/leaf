@@ -25,7 +25,7 @@ import { bring as bringOnPhone, lesson } from "./lesson.ts";
 import { link, opening, pinned, placed, reveal } from "./line.ts";
 import { makers, makingThings } from "./makers.ts";
 import { orbitalYard } from "./orbit.ts";
-import { buildAndClock, buyPlot, phoneHistory } from "./phone-work.ts";
+import { buildAndClock, buyPlot, phoneBooks, phoneHistory, phoneTools, pressBook } from "./phone-work.ts";
 import { inspectPlot } from "./plot-links.ts";
 import { powerVisit, powerYard } from "./power.ts";
 import { crossRelease, crossTogether, recording, togetherRecording } from "./rollout.ts";
@@ -1227,7 +1227,7 @@ const selectedStudy = (id: string) => `document.querySelector('.study-step[data-
 /** A path from a piece to its study, to a recipe and back, without changing the line by accident. */
 async function research(j: Journey): Promise<void> {
   const view = 'document.querySelector(".study-chart")';
-  if (phone) await j.press("Research", 'document.querySelector("button[data-book=research]")');
+  if (phone) await pressBook(j, "Research", 'document.querySelector("button[data-book=research]")');
   else await j.input("key", "l");
   await j.until("the research tree", `${view} && !document.querySelector("#panel").getAnimations().length`);
   if (await j.read(`document.querySelector(".study-tier option[value='8'], [data-step=launchpad]") !== null`))
@@ -2509,7 +2509,7 @@ function bookInPlace(j: Journey, book: "board" | "orders" | "research" | "orbit"
 }
 
 async function visitLeader(j: Journey): Promise<void> {
-  await j.press("Top yards", 'document.querySelector("[data-book=board]")');
+  await pressBook(j, "Top yards", 'document.querySelector("[data-book=board]")');
   await bookInPlace(j, "board");
   await j.press("The leading yard", 'document.querySelector(".board-row .member")');
   // Visit navigates the frame. Wait for the next animation frame in Town, as on leaving.
@@ -2606,7 +2606,7 @@ async function highDock(j: Journey): Promise<void> {
   const gatherer = 'win.worksPieces("Gatherer").length === 1';
   await j.until("gatherer on meteor iron", gatherer);
   await j.input("key", "Escape");
-  const home = () => j.press("Build at home", button("Build at home", "#books button"));
+  const home = () => pressBook(j, "Build at home", button("Build at home", "#books button"));
   await home();
   await j.until("back home", 'win.worksPieces("Depot").length === 1');
   await j.press("Cart dock");
@@ -2674,7 +2674,7 @@ async function buyCarts(j: Journey): Promise<void> {
   await order("Max", F.CARTS_FIRST + 6, most - F.CARTS_FIRST - 6);
   await j.picture("dock-full");
   await j.input("key", "Escape");
-  await j.press("Build at home", button("Build at home", "#books button"));
+  await pressBook(j, "Build at home", button("Build at home", "#books button"));
   await j.until("the pad is still there", 'win.worksPieces("Launch pad").length === 1');
 }
 
@@ -2817,11 +2817,13 @@ const visits = {
     if (phoneVisit)
       await j.rows([
         ["Find the capital beside home and return to the yard in the same place", () => mapButton(j)],
+        ["Open the other books and close them in place", () => phoneBooks(j)],
+        ["Reach both ends of the build strip by key", () => phoneTools(j)],
         ["Undo five belts in six taps, stop for each warning and price, then Redo", () => phoneHistory(j)],
         [
           "Close Research with Undo still available",
           async () => {
-            await j.press("Research", 'document.querySelector("button[data-book=research]")');
+            await pressBook(j, "Research", 'document.querySelector("button[data-book=research]")');
             await bookInPlace(j, "research");
             await j.press("Close", button("Close", "#panel .k-head button"));
             await j.until(

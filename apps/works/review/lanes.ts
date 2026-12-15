@@ -235,6 +235,16 @@ function yardOn(site: Site, stage: (typeof STAGES)[number]): F.Yard | null {
   return y;
 }
 
+// The painted sheets show the original lanes. Also compare the paths the
+// figures use and every field sample after the crate has displaced a lane.
+function lanePrint(lane: Lane): string {
+  const hash = new Bun.CryptoHasher("sha256");
+  hash.update(JSON.stringify([lane.box, lane.reached]));
+  hash.update(lane.path).update(lane.tiles).update(lane.field);
+  for (const w of lane.ways) hash.update(w.at).update(w.half);
+  return hash.digest("hex");
+}
+
 function firstTick(y: F.Yard): number {
   const start = performance.now();
   F.step(y);
@@ -359,6 +369,7 @@ for (let k = 0, n = 0; k < homes.length && n < many; k += step) {
     const t1 = performance.now();
     const bent = laneFor(base, gate);
     bendMs = performance.now() - t1;
+    if (reads) console.log("Site", site.id, "bend", bendMs.toFixed(2), "lanes", lanePrint(kept), lanePrint(bent));
     const moved = laneMoved(kept, bent);
     bendOn = moved === null ? 0 : Math.max(moved.w, moved.h) / 16;
   }

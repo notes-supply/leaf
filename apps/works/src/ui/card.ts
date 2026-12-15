@@ -87,7 +87,7 @@ import { facePrint, printOf, related } from "./prints.ts";
 import { clockRef, DESIGNS_REF, itemRef, machineRef, plotRef, tileRef } from "./refs.ts";
 import { researchHooks } from "./research.ts";
 import { rungHooks } from "./rungs.ts";
-import { SMALL } from "./screens.ts";
+import { PHONE, SMALL } from "./screens.ts";
 import { feedShares, sharesBusy, sharesNode } from "./shares.ts";
 import { showView } from "./views.ts";
 
@@ -560,7 +560,14 @@ export function frameArmAim(x: number, y: number, scale: (z: number, about: At) 
   const cross = vertical ? x : y;
   let left = 0;
   let right = vertical ? window.innerHeight : window.innerWidth;
-  for (const box of yardCardBoxes()) {
+  // Fika's question mark extends above the cat and can cover the pickup
+  // on a phone once the second column of books is out of the way.
+  const boxes = [...yardCardBoxes()];
+  if (window.matchMedia(PHONE).matches) {
+    const ask = document.querySelector("#cat.new .ask")?.getBoundingClientRect();
+    if (ask?.width) boxes.push({ x: ask.left, y: ask.top, w: ask.width, h: ask.height });
+  }
+  for (const box of boxes) {
     const start = vertical ? box.x : box.y;
     if (cross < start || cross > start + (vertical ? box.w : box.h)) continue;
     const edge = vertical ? box.y : box.x;

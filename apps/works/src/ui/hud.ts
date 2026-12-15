@@ -4,8 +4,8 @@
  * yard's books, and the way back to town. The tier's screen has its button only once tier 1 is open,
  * and research only once the Study may be built. The last button is the depot's until the yard owns
  * a second plot, and from then the yard's (`views.ts`): the same sheet, with its map and its list of
- * trouble, and on the button how many pieces are in trouble. On a phone the books' buttons are a
- * column down the right side, on an upright phone under the way out and the gear (`index.html`). In
+ * trouble, and on the button how many pieces are in trouble. On a phone Notices, Orders and this
+ * tier stay in the column. More opens the other books beside it (`book-drawer.ts`). In
  * a visit, only "Top yards" of the books, and in the node's place a strip that says whose yard it is.
  */
 
@@ -42,6 +42,7 @@ import { S } from "../state.ts";
 import { collect, keepScreen, pendingEdit } from "../yard.ts";
 import { standingIn } from "../yours.ts";
 import { abroadBar, trapWords } from "./abroad.ts";
+import { bookDrawer } from "./book-drawer.ts";
 import { foldedCard } from "./folds.ts";
 import { goalPicture, nodeKind, pictureOf, wants, wantsIn, wantsShort } from "./goal.ts";
 import { feed, noticeTip, unreadNotices } from "./notes.ts";
@@ -374,7 +375,7 @@ export function bookNames(
   ]);
 }
 
-function bookButtons(): () => void {
+function bookButtons(gear: HTMLElement): () => void {
   const host = $("books");
   const make = (
     id: PanelId,
@@ -438,6 +439,7 @@ function bookButtons(): () => void {
   books.set("notices", mail);
   titles.set("notices", () => "Notices");
   if (!S.visiting) host.append(mail);
+  const { button: more, other } = bookDrawer(gear, [mail, ordersBtn, tierBtn]);
   return shows(booksPrint, (p) => {
     set(mail, p.notices > 0 ? String(p.notices) : null);
     mail.classList.toggle("wood", !p.notices);
@@ -452,7 +454,8 @@ function bookButtons(): () => void {
     if (orbit) {
       orbit.hidden = !p.destination;
       if (p.destination) {
-        orbit.setAttribute("aria-label", p.deck ? "Build at home" : `Build on ${p.destination}`);
+        orbit.dataset.drawer = p.deck ? "Build at home" : `Build on ${p.destination}`;
+        orbit.setAttribute("aria-label", orbit.dataset.drawer);
         orbit.replaceChildren(p.deck ? icon("back") : (pictureOf(itemRef(item("rocket")), 14) ?? icon("play")));
       }
     }
@@ -470,6 +473,15 @@ function bookButtons(): () => void {
     }
     yardBtn.setAttribute("aria-label", names.get("yard") ?? "");
     yardBtn.classList.toggle("down", p.panel === "depot");
+    const badges = other.filter((b) => !b.hidden && b.dataset.n);
+    const waiting = badges.reduce((sum, b) => sum + Number(b.dataset.n), 0);
+    set(more, waiting ? String(waiting) : null);
+    more.classList.toggle("trouble", badges.includes(yardBtn));
+    more.classList.toggle(
+      "nudged",
+      other.some((b) => !b.hidden && b.classList.contains("nudged")),
+    );
+    more.setAttribute("aria-description", badges.map((b) => b.getAttribute("aria-label")).join(". "));
   });
 }
 
@@ -551,12 +563,12 @@ let parts: (() => void)[] = [];
 
 export function initHud(gear: HTMLElement): void {
   parts = S.visiting
-    ? [visitStrip(S.visiting), bookButtons(), rungBar()]
+    ? [visitStrip(S.visiting), bookButtons(gear), rungBar()]
     : [
         powerPlaque(),
         tracker(),
         studyStrip(() => openPanel("research")),
-        bookButtons(),
+        bookButtons(gear),
         abroadBar({ closePanel, look: (x, y) => viewHooks.look(x, y), land: () => showView("land") }),
         rungBar(),
       ];

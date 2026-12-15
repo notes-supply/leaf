@@ -268,8 +268,6 @@ export function docksOf(y: Yard): number[] {
 
 /** The eight steps, across before corners: across, down, and how long each is. */
 const STEP_X = Int8Array.of(1, -1, 0, 0, 1, -1, 1, -1);
-const STEP_Y = Int8Array.of(0, 0, 1, -1, 1, 1, -1, -1);
-const STEP_LEN = Float64Array.of(1, 1, 1, 1, Math.SQRT2, Math.SQRT2, Math.SQRT2, Math.SQRT2);
 
 /** A heap of tiles by cost, then by place: ties always go the same way, whatever else the land holds. */
 class Heap {
@@ -279,20 +277,7 @@ class Heap {
   get least(): number {
     return this.#cost[0] ?? Infinity;
   }
-  // No pair is made in these: they run for every step of every search.
-  #less(a: number, b: number): boolean {
-    const ca = this.#cost[a] ?? 0;
-    const cb = this.#cost[b] ?? 0;
-    return ca < cb || (ca === cb && (this.#tile[a] ?? 0) < (this.#tile[b] ?? 0));
-  }
-  #swap(a: number, b: number): void {
-    const c = this.#cost[a] ?? 0;
-    const t = this.#tile[a] ?? 0;
-    this.#cost[a] = this.#cost[b] ?? 0;
-    this.#tile[a] = this.#tile[b] ?? 0;
-    this.#cost[b] = c;
-    this.#tile[b] = t;
-  }
+  // Each sift moves the intervening entries once, then fills the hole.
   push(cost: number, tile: number): void {
     if (this.size === this.#tile.length) {
       const [c, t] = [new Float64Array(this.size * 2), new Int32Array(this.size * 2)];
@@ -300,31 +285,52 @@ class Heap {
       t.set(this.#tile);
       [this.#cost, this.#tile] = [c, t];
     }
-    this.#cost[this.size] = cost;
-    this.#tile[this.size] = tile;
-    for (let k = this.size++; k > 0;) {
+    const costs = this.#cost;
+    const tiles = this.#tile;
+    let k = this.size++;
+    while (k > 0) {
       const up = (k - 1) >> 1;
-      if (!this.#less(k, up)) break;
-      this.#swap(k, up);
+      const c = costs[up] ?? 0;
+      const t = tiles[up] ?? 0;
+      if (c < cost || (c === cost && t <= tile)) break;
+      costs[k] = c;
+      tiles[k] = t;
       k = up;
     }
+    costs[k] = cost;
+    tiles[k] = tile;
   }
   /** The cheapest: its tile, and its cost in `got`. */
   pop(got: { cost: number }): number {
-    const top = this.#tile[0] ?? -1;
-    got.cost = this.#cost[0] ?? 0;
-    this.size--;
-    this.#swap(0, this.size);
-    for (let k = 0; ;) {
-      const l = 2 * k + 1;
-      const r = l + 1;
-      let m = k;
-      if (l < this.size && this.#less(l, m)) m = l;
-      if (r < this.size && this.#less(r, m)) m = r;
-      if (m === k) break;
-      this.#swap(k, m);
-      k = m;
+    const costs = this.#cost;
+    const tiles = this.#tile;
+    const top = tiles[0] ?? -1;
+    got.cost = costs[0] ?? 0;
+    const last = --this.size;
+    if (last === 0) return top;
+    const cost = costs[last] ?? 0;
+    const tile = tiles[last] ?? 0;
+    let k = 0;
+    while (2 * k + 1 < last) {
+      let child = 2 * k + 1;
+      let c = costs[child] ?? 0;
+      let t = tiles[child] ?? 0;
+      if (child + 1 < last) {
+        const right = costs[child + 1] ?? 0;
+        const other = tiles[child + 1] ?? 0;
+        if (right < c || (right === c && other < t)) {
+          child++;
+          c = right;
+          t = other;
+        }
+      }
+      if (cost < c || (cost === c && tile <= t)) break;
+      costs[k] = c;
+      tiles[k] = t;
+      k = child;
     }
+    costs[k] = cost;
+    tiles[k] = tile;
     return top;
   }
 }
@@ -359,34 +365,29 @@ function* search(
       heap.push(0, t);
     }
   }
-  // Keep the heap and its tie order between turns. A distant dock can
-  // otherwise send one search over the entire land inside a single frame.
-  function* through(limit: number, left = Infinity) {
-    let count = 0;
-    while (heap.size > 0 && left > 0 && heap.least <= limit) {
-      if (++count % 512 === 0) yield;
+  // Carry the tile offsets from row to row. Only the x coordinate needs
+  // a separate bounds check to avoid wrapping round the end of a row.
+  const offsets = Int32Array.of(1, -1, w, -w, w + 1, w - 1, 1 - w, -1 - w);
+  function expand(limit: number, left: number): number {
+    for (let count = 0; count < 512 && heap.size && left > 0 && heap.least <= limit; count++) {
       const t = heap.pop(got);
       if (got.cost > (dist[t] ?? Infinity)) continue;
       if (wanted[t] === 1) left--;
       const tx = t % w;
-      const ty = (t - tx) / w;
       for (let s = 0; s < 8; s++) {
         const dx = STEP_X[s] ?? 0;
-        const dy = STEP_Y[s] ?? 0;
-        const len = STEP_LEN[s] ?? 1;
         const nx = tx + dx;
-        const ny = ty + dy;
-        if (nx < 0 || ny < 0 || nx >= w || ny >= h) continue;
-        const n = ny * w + nx;
+        const n = t + (offsets[s] ?? 0);
+        if (nx < 0 || nx >= w || n < 0 || n >= costs.length) continue;
         const c = costs[n] ?? Infinity;
         const known = dist[n] ?? Infinity;
         if (c === Infinity || got.cost >= known) continue;
-        if (dx !== 0 && dy !== 0) {
+        if (s >= 4) {
           // No corner cut past what stands, and none through a fence.
-          if ((costs[ty * w + nx] ?? Infinity) === Infinity || (costs[ny * w + tx] ?? Infinity) === Infinity) continue;
+          if ((costs[t + dx] ?? Infinity) === Infinity || (costs[n - dx] ?? Infinity) === Infinity) continue;
           if (owned[t] !== owned[n]) continue;
         }
-        const d = got.cost + c * len;
+        const d = got.cost + (s < 4 ? c : c * Math.SQRT2);
         if (d < known) {
           dist[n] = d;
           by[n] = t;
@@ -399,6 +400,14 @@ function* search(
           if (got.cost < cost || (got.cost === cost && t < was)) by[n] = t;
         }
       }
+    }
+    return left;
+  }
+  // Keep the heap and its tie order while a long search yields between batches.
+  function* through(limit: number, left = Infinity) {
+    while (heap.size > 0 && left > 0 && heap.least <= limit) {
+      left = expand(limit, left);
+      if (heap.size > 0 && left > 0 && heap.least <= limit) yield;
     }
   }
   add(from);
@@ -555,10 +564,11 @@ function* fieldOf(land: Land, ways: readonly Way[]) {
   const bw = Math.max(0, Math.min(mw, Math.ceil(x1 / SAMPLE)) - bx + 1);
   const bh = Math.max(0, Math.min(mh, Math.ceil(y1 / SAMPLE)) - by + 1);
   const field = new Uint8Array(bw * bh).fill(FAR);
-  for (const wy of ways) {
+  // Keep the inner pixel loop out of the suspended generator.
+  function stamp(wy: Way, first: number) {
     const m = wy.half.length;
-    for (let j = 0; j < m; j++) {
-      if ((j & 255) === 0) yield;
+    const end = Math.min(m, first + 256);
+    for (let j = first; j < end; j++) {
       const k = Math.min(m - 1, j + 1);
       const [ax, ay, bx2, by2] = [wy.at[2 * j] ?? 0, wy.at[2 * j + 1] ?? 0, wy.at[2 * k] ?? 0, wy.at[2 * k + 1] ?? 0];
       const [ha, hb] = [wy.half[j] ?? 0, wy.half[k] ?? 0];
@@ -570,21 +580,28 @@ function* fieldOf(land: Land, ways: readonly Way[]) {
       const i1 = Math.min(bx + bw - 1, Math.ceil((Math.max(ax, bx2) + r) / SAMPLE));
       const j0 = Math.max(by, Math.floor((Math.min(ay, by2) - r) / SAMPLE));
       const j1 = Math.min(by + bh - 1, Math.ceil((Math.max(ay, by2) + r) / SAMPLE));
-      for (let jj = j0; jj <= j1; jj++)
+      for (let jj = j0; jj <= j1; jj++) {
+        const py = jj * SAMPLE - ay;
+        const row = (jj - by) * bw - bx;
         for (let ii = i0; ii <= i1; ii++) {
           const px = ii * SAMPLE - ax;
-          const py = jj * SAMPLE - ay;
           const t = ll > 0 ? Math.max(0, Math.min(1, (px * dx + py * dy) / ll)) : 0;
           const qx = px - dx * t;
           const qy = py - dy * t;
           const d2 = qx * qx + qy * qy;
           if (d2 > rr) continue;
           const v = enc(Math.sqrt(d2) - (ha + (hb - ha) * t));
-          const at = (jj - by) * bw + (ii - bx);
+          const at = row + ii;
           if (v < (field[at] ?? FAR)) field[at] = v;
         }
+      }
     }
   }
+  for (const wy of ways)
+    for (let j = 0; j < wy.half.length; j += 256) {
+      yield;
+      stamp(wy, j);
+    }
   return { field, box: { x: bx, y: by, w: bw, h: bh } };
 }
 
