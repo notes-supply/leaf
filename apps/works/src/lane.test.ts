@@ -3,9 +3,10 @@ import { describe, expect, test } from "bun:test";
 import * as F from "@sequoia-leaf/factory";
 import { give, staged } from "@sequoia-leaf/factory/test/yards.ts";
 
-import { gateOf, tellGate } from "./figure/gate.ts";
+import { gateOf, prepareGate, tellGate } from "./figure/gate.ts";
 import { doorTile, type Gate, type Lane, laneFor, laneMoved, laneTd, makeLane } from "./lane.ts";
 import { layout } from "./layout.ts";
+import { atOnce } from "./steps.ts";
 
 const ownedOf = (y: F.Yard): boolean[] => y.land.plots.map((p) => y.plots.includes(p.plot));
 const gateIn = (y: F.Yard): Gate => gateOf(y.land, ownedOf(y));
@@ -242,8 +243,11 @@ describe("the yard's gate", () => {
   test("a site supplied after opening leaves the same picture as a site known from the start", () => {
     const { y, tile } = gatedTo("east", false);
     const alone = layout(y);
+    const lane = atOnce(prepareGate(y, ...tile));
+    expect(layout(y)).toBe(alone);
     tellGate(y.land, ...tile);
     const sited = layout(y);
+    expect(lane).toBe(sited.lane);
     const expected = layout(gatedTo("east").y);
     expect(sited.gate).not.toEqual(alone.gate);
     expect(sited.gate).toEqual(expected.gate);
@@ -251,6 +255,18 @@ describe("the yard's gate", () => {
     expect(sited.fences).toEqual(expected.fences);
     expect(sited.standTiles).toEqual(expected.standTiles);
     expect(sited.signs).toEqual(expected.signs);
+  });
+
+  test("a build while the gate is being prepared uses the edited yard", () => {
+    const { y, tile } = gatedTo("west", false);
+    const alone = layout(y);
+    const steps = prepareGate(y, ...tile);
+    expect(steps.next().done).toBe(false);
+    const i = freeOff(y, alone.lane, 3);
+    expect("refused" in give(y, { do: "build", kind: "crate", ...at(y, i), dir: 0 })).toBe(false);
+    expect(atOnce(steps)).toBeUndefined();
+    tellGate(y.land, ...tile);
+    expect(layout(y).lane).toEqual(makeLane(y, gateIn(y)));
   });
 
   test.each(Object.keys(SIDES) as (keyof typeof SIDES)[])(

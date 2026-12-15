@@ -15,11 +15,12 @@ export function onClaims(receive: (body: unknown) => void): () => void {
   return () => listeners.delete(receive);
 }
 
-export async function refreshClaims(): Promise<unknown> {
+export async function refreshClaims(prepare?: (body: unknown) => Promise<unknown> | undefined): Promise<unknown> {
   const id = ++claims.asked;
   claims.at = performance.now();
   const { status, body } = await ask("/v1/game/world");
   if (status !== 200 || !isRecord(body) || !Array.isArray(body.claims)) return null;
+  if (prepare && id >= claims.shown) await prepare(body);
   // A read begun before a claim can finish after the read that followed it.
   if (id < claims.shown) return claims.body;
   claims.shown = id;
