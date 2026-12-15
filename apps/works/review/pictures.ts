@@ -838,6 +838,24 @@ function turnSplitter(): Step[] {
 
 const readsQuestion = scene === landing && (await Bun.file(join(tree, "packages/kit/src/repeat.ts")).exists());
 const hasHopCard = name === "arm" && (await Bun.file(join(tree, "apps/works/src/ui/arm.ts")).exists());
+const hasQuote = name === "buyer" && (await Bun.file(join(tree, "apps/works/src/sends/road.ts")).exists());
+/** From the receipt to the good, its timetable and the buyer. None of these presses dispatches a line. */
+function followQuote(): Step[] {
+  const good = "document.querySelector('#letter .trade-quote [data-ref^=\"item:\"]')";
+  const road = "document.querySelector('.k-info.pinned .trade-quote [data-ref^=\"road:\"]')";
+  const town = 'document.querySelector(".k-info.pinned .trade-town")';
+  return [
+    until(good, "Missing cargo"),
+    tapElement(good),
+    until(road, "No route for this good"),
+    tapElement(road),
+    until("document.querySelector('.k-info.pinned[data-kit-card^=\"road:\"]')", "No cart timetable"),
+    tapElement('document.querySelector(".k-info.pinned .k-info-back")'),
+    until(town, "No buyer for this good"),
+    tapElement(town),
+    until('document.querySelector(".c-dock .c-orders, .c-dock .c-builds")?.offsetHeight', "No town prices"),
+  ];
+}
 const hasCartOrder =
   name === "carts" && Object.hasOwn(await import(join(tree, "packages/factory/src/index.ts")), "cartTotal");
 const armRules = hasHopCard ? await Bun.file(join(tree, "packages/factory/src/kinds/hop.ts")).text() : "";
@@ -1023,6 +1041,13 @@ function steps(view: Scene, at: number, focus = ""): Step[] {
           return result;
         })()`
         : fit;
+  // Sample the running page before taking the picture. A screenshot can itself stall a frame.
+  const measured =
+    !preview && process.env.LEAF_CARD_FRAMES
+      ? `works.record(1200).then(({rows}) => ({...(${measure}), frames: rows.length,
+        longest: Math.max(...rows.map(r => r.dt)),
+        work: Math.max(...rows.map(r => Object.values(r.parts).reduce((a,b) => a+b,0))) }))`
+      : null;
   const checkUndo = (w: number) => !preview && name === "room" && hasHistory && w === 412;
   const markCorner: Step = ["tapAt", "(() => {const {x,y}=works.where('leapfrog')[0];return works.page(x,y)})()"];
   const ready = standalone
@@ -1490,8 +1515,11 @@ function steps(view: Scene, at: number, focus = ""): Step[] {
           ),
         ]
       : []),
+    ...(measured && !checkUndo(w) ? [["eval", measured]] : []),
     ["shot", `ui-${w}`],
-    ...(preview ? [] : [["eval", checkUndo(w) ? `(window.roomFit = ${measure}, true)` : measure]]),
+    ...(preview || (measured && !checkUndo(w))
+      ? []
+      : [["eval", checkUndo(w) ? `(window.roomFit = ${measure}, true)` : measure]]),
     ...(name === "splitter-dock" && w < 660 ? turnSplitter() : []),
     ...(readsQuestion
       ? [
@@ -1525,6 +1553,7 @@ function steps(view: Scene, at: number, focus = ""): Step[] {
         ]
       : []),
     ...(checkUndo(w) ? tryCoveredUndo(w, h) : []),
+    ...(hasQuote && i === widths.length - 1 ? followQuote() : []),
     ...(hasLand && name === "clearing"
       ? [
           [

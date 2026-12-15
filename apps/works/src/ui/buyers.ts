@@ -1,29 +1,45 @@
 /** The receipt, the away letter and the cards all point to the same buyer. */
 import {
   ALL_ITEMS,
+  BELT,
   buyerFor,
+  CART_HOLDS,
   costOf,
   type Goal,
   GOALS,
   type Item,
   ITEM_INFO,
   LOADING,
+  MILLI,
   type Offer,
   RECIPE,
+  roundTrip,
+  wayTo,
   type Yard,
 } from "@sequoia-leaf/factory";
+import { link, mentions } from "@sequoia-leaf/kit/card.ts";
 import { el } from "@sequoia-leaf/kit/dom.ts";
-import { coinsText, exact, whole } from "@sequoia-leaf/kit/say.ts";
+import { coinsText, timeText, whole } from "@sequoia-leaf/kit/say.ts";
 
+import { townBuyers } from "../country/buyers.ts";
+import { cartValue, paid } from "../sends/prices.ts";
+import { roadRef } from "../sends/road.ts";
 import { pictureOf } from "./goal.ts";
 import { button } from "./parts.ts";
-import { itemRef } from "./refs.ts";
+import { itemRef, machineMention } from "./refs.ts";
 
-export type Quote = Offer & { readonly dock: number };
+export type Quote = Offer & {
+  readonly dock: number;
+  readonly length: number;
+  readonly cart: ReturnType<typeof cartValue>;
+};
 
 export function quote(y: Yard, items: readonly Item[]): Quote | null {
   const offer = buyerFor(y, items);
-  return offer && { ...offer, dock: costOf(y, LOADING) };
+  if (!offer) return null;
+  const length = wayTo(y, offer.town);
+  if (length === null) return null;
+  return { ...offer, dock: costOf(y, LOADING), length, cart: cartValue(y, offer.town, offer.item) };
 }
 
 /** Try the finished goods before their ingredients. Never imply that a town wants the end product when it wants a part. */
@@ -42,33 +58,50 @@ export function afterGoal(y: Yard, goal: Goal): Quote | null {
 
 export function wants(q: Quote): string {
   const goods = ITEM_INFO[q.item]?.many ?? "";
-  const price = q.each === 1 ? "1 Coin" : `${exact(q.each)} Coins`;
-  return `${q.name} wants ${goods} · ${price} each`;
+  return `${q.name} wants ${goods} · ${paid(q.each * MILLI)} each`;
 }
 
 export function offerRows(q: Quote | null | undefined, send: (q: Quote) => void): HTMLElement[] {
   if (!q) return [];
-  const price = q.each === 1 ? "1 Coin" : `${exact(q.each)} Coins`;
+  const good = el("span", "k-named", { text: ITEM_INFO[q.item]?.many ?? "" });
+  link(good, itemRef(q.item));
+  const town = el("button", "k-named trade-town", {
+    type: "button",
+    text: q.name,
+    onclick: () => townBuyers.open(q.town, q.item),
+  });
+  const road = el("span", "k-named", { text: "Free route" });
+  link(road, roadRef(q.length));
+  const price = paid(q.each * MILLI);
   const terms =
     q.left === null
-      ? `${price} each for building. Twice the depot price, with no limit.`
-      : `${price} each for up to ${whole(q.left)} more. Bonus when full. Unwanted goods pay half the depot price.`;
+      ? `${price} each for building, with no limit.`
+      : q.left >= CART_HOLDS
+        ? `${price} each for ${whole(q.left)} more.`
+        : `${whole(q.left)} at ${price}, ${whole(CART_HOLDS - q.left)} at ${paid(q.cart.each)}.`;
+  const place = `Use a loading dock or replace a belt for ${q.dock ? `up to ${coinsText(q.dock)}` : "free"}.`;
   return [
     el(
       "div",
-      "k-col k-tight",
+      "trade-quote k-col k-tight",
       {},
+      el("div", "k-row", {}, pictureOf(itemRef(q.item), 14), el("span", "", {}, "Sell ", good, " to ", town)),
       el(
         "div",
-        "k-row",
+        "k-row k-wrap",
         {},
-        pictureOf(itemRef(q.item), 14),
-        el("b", "", { text: `${q.name} wants ${ITEM_INFO[q.item]?.many ?? ""}` }),
+        el("span", "k-grow", { text: `Cart of ${whole(CART_HOLDS)} now` }),
+        el("b", "k-gold", { text: paid(q.cart.total) }),
       ),
-      el("div", "", { text: terms }),
-      el("div", "k-dim", {
-        text: `Send the whole line. Pick a free dock or replace a belt for up to ${coinsText(q.dock)}.`,
-      }),
+      el("div", "", { text: q.left === null ? terms : `${terms} Bonus when the order fills.` }),
+      el(
+        "div",
+        "k-row k-wrap",
+        {},
+        el("span", "k-grow", {}, road),
+        el("span", "", { text: `${timeText(roundTrip(q.length))} round trip` }),
+      ),
+      el("div", "k-dim", {}, ...mentions(place, [machineMention(LOADING), machineMention(BELT)])),
       button("sm wide", [`Send to ${q.name}`], () => send(q)),
     ),
   ];

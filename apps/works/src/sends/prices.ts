@@ -1,0 +1,40 @@
+/** A cart priced as if it reached the square now. The guild bonus comes later. */
+import {
+  arrivalOf,
+  CART_HOLDS,
+  gaveTo,
+  type Item,
+  loadHolds,
+  MILLI,
+  TOWN_BUILDS,
+  townAsks,
+  townBuilds,
+  townSells,
+  type Yard,
+} from "@sequoia-leaf/factory";
+import { exact } from "@sequoia-leaf/kit/say.ts";
+
+/** As in deliver, the depot buys the contents of a packed load. All sums stay in thousandths. */
+function sale(home: Yard, town: number, item: Item): number {
+  const tier = home.open.tier;
+  const builds = townBuilds(home, town, item);
+  if (!builds && !townAsks(home, town, item)) return townSells(item, tier);
+  const load = loadHolds(item);
+  const paid = load ? load.n * arrivalOf(load.thing, tier) : arrivalOf(item, tier);
+  return builds ? paid + arrivalOf(item, tier) * (TOWN_BUILDS.pays - 1) : paid;
+}
+
+/** Only the part up to the member's cap counts for the order. The rest sells on the same cart. */
+export function cartValue(home: Yard, town: number, item: Item, count = CART_HOLDS) {
+  const order = home.towns.orders[town];
+  const left =
+    order && (order.want[item] ?? 0) > 0
+      ? Math.max(0, (order.cap[item] ?? 0) - (gaveTo(home, town, order.n)[item] ?? 0))
+      : 0;
+  const ordered = Math.min(count, left);
+  const each = sale(home, town, item);
+  return { ordered, each, total: ordered * MILLI + (count - ordered) * each };
+}
+
+/** A fractional price is a price too. coinsText rounds it to a whole Coin. */
+export const paid = (milli: number): string => (milli === MILLI ? "1 Coin" : `${exact(milli / MILLI)} Coins`);
