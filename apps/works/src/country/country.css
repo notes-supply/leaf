@@ -510,6 +510,14 @@ body:is(.at-post, .at-gate) :is(#dock, #hand, #coach, #track, #study, #walk, #ab
   body.at-post .c-head {
     max-width: calc(100% - var(--side, 0px));
   }
+  /* On the map the books stay hidden. Close belongs in their column here,
+     clear of the Key and Post buttons that return when the card shuts. */
+  body.on-map.at-post .c-dock:has(.c-post) {
+    max-height: min(65%, 100% - var(--sideb, 0px) - var(--k-row-gap));
+    .c-head {
+      max-width: none;
+    }
+  }
   body.at-post #books,
   body.at-post #books * {
     visibility: hidden !important;

@@ -372,9 +372,9 @@ export interface Label {
   /** Its own board instead of a sign's with its words (`gateSign`): a town's mark while a dock picks a town (`pick.ts`). */
   readonly sign?: HTMLCanvasElement;
   /** Its own board's pixels to a sign's, where not the Map's (`names`): a mark drawn smaller on a cramped screen. */
-  readonly scale?: number;
-  /** A smaller board it gives way to where no spot is free for its own (`sign`). */
-  readonly small?: HTMLCanvasElement;
+  readonly scale?: number | "compact";
+  /** Where no spot is free, a smaller picture or a shorter name on a low post. */
+  readonly small?: HTMLCanvasElement | string;
   /** Placed though every spot is taken (its smaller board, where it has one): a mark the player must see. */
   readonly keep?: boolean;
 }
@@ -496,7 +496,10 @@ function yoursLabel(s: Site, scale: number, what: "home" | "outpost"): Label {
       { x: mx, y: s.y + s.h, way: "down" },
       { x: s.x, y: my, way: "left" },
       { x: s.x + s.w, y: my, way: "right" },
+      // With the town card open, there may only be room just under the flag.
+      ...(what === "home" ? [{ x: mx, y: my, way: "down" as const }] : []),
     ],
+    ...(what === "home" ? { small: "Home" } : {}),
     // Your home and outposts are placed though every spot is taken: a town's name beside would otherwise drop them.
     keep: true,
   };
@@ -552,11 +555,12 @@ export function placeLabels(
   // A mark to keep may stand on a taller post, a board's height and a gap at a time, before it gives way.
   const standsOf = (l: Label): { board: Box; post: Box | null }[] => {
     const z = sizeOf(l);
+    const post = l.scale === "compact" ? 2 : z.post;
     const spots = [{ x: l.x, y: l.y, way: "up" as const }, ...(l.otherwise ?? [])];
     return (l.keep === true ? [0, 1, 2] : [0]).flatMap((lift) =>
       spots.flatMap((spot) => {
         const foot = toScreen(spot.x, spot.y);
-        const tall = { ...z, post: z.post + lift * (z.h + LABEL_GAP) };
+        const tall = { ...z, post: post + lift * (z.h + LABEL_GAP) };
         return foot.x < 0 || foot.y < 0 || foot.x >= screen.w || foot.y >= screen.h
           ? []
           : [standAt(foot, spot.way, tall, screen)];
@@ -567,18 +571,21 @@ export function placeLabels(
     [board, post ?? board].every((b) => taken.every((t) => apart(b, t)));
   for (const l of labels) {
     if (l.room && !hasRoom(widest[l.room.among], l.room.tiles, screen.pxPerTile)) continue;
-    const looks = l.small === undefined ? [l] : [l, { ...l, sign: l.small }];
-    const tried = looks.map((look) => ({ look, stands: standsOf(look) }));
-    const found = tried.flatMap(({ look, stands }) => stands.filter(free).map((at) => ({ look, at })))[0];
-    const last = tried.at(-1);
-    const kept = l.keep === true && last?.stands[0] ? { look: last.look, at: last.stands[0] } : undefined;
-    const put = found ?? kept;
-    if (put === undefined) continue;
-    taken.push(put.at.board, ...(put.at.post ? [put.at.post] : []));
+    let look = l;
+    let stands = standsOf(l);
+    let at = stands.find(free);
+    if (!at && l.small !== undefined) {
+      look = typeof l.small === "string" ? { ...l, text: l.small, scale: "compact" } : { ...l, sign: l.small };
+      stands = standsOf(look);
+      at = stands.find(free);
+    }
+    if (!at && l.keep) at = stands[0];
+    if (!at) continue;
+    taken.push(at.board, ...(at.post ? [at.post] : []));
     out.push({
-      text: l.text,
-      ...put.at,
-      ...(put.look.sign ? { sign: put.look.sign } : {}),
+      text: look.text,
+      ...at,
+      ...(look.sign ? { sign: look.sign } : {}),
       ...(l.of ? { of: l.of } : {}),
     });
   }

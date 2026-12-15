@@ -750,6 +750,15 @@ describe("placing the Map's labels", () => {
     expect(place(saltby, under, ...sides, home).map((l) => l.text)).toEqual(["Saltby", "Wheatley", "Westby", "Eastby"]);
   });
 
+  test("a home directly below a town shortens its board and post only when needed", () => {
+    const home = { text: "Your home", small: "Home", x: 200, y: 120, keep: true };
+    expect(place(home)[0]?.text).toBe(home.text);
+    expect(place(saltby, home)).toEqual([
+      { text: saltby.text, board: [170, 78, 60, 12], post: [199, 90, 2, 10] },
+      { text: home.small, board: [180, 106, 40, 12], post: [199, 118, 2, 2] },
+    ]);
+  });
+
   test("a site's name needs room for the widest of its kind: a step names every site of a kind, or none", () => {
     const free = [sited("Oak End", 60, 100, "free"), sited("Linnet Meadow", 200, 100, "free")];
     expect(place(...free)).toEqual([]);
