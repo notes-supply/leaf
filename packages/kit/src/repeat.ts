@@ -59,7 +59,22 @@ interface Last {
   readonly key: string;
   readonly name: string;
   readonly button: WeakRef<HTMLElement> | null;
+  readonly touch: Point | null;
+  readonly sheet?: HTMLElement;
   at: number;
+}
+
+function different(b: HTMLElement, last: Last): boolean {
+  if (target(b) !== last.key) return true;
+  // Fit / Line and Pause / Resume keep the button itself. A redraw
+  // needs the same name or an explicit key for the two directions.
+  return b !== last.button?.deref() && !b.dataset.toggle && (!last.name || label(b) !== last.name);
+}
+
+// Placement can change again as the yard moves the subject into view.
+const sheets = new WeakMap<Document, (card: HTMLElement) => void>();
+export function guardSheet(card: HTMLElement): void {
+  sheets.get(document)?.(card);
 }
 
 function area(b: HTMLElement | null, e: Point): Last["box"] {
@@ -85,6 +100,32 @@ function swallow(e: Event): void {
 export function guardPresses(life: Scope, win: EventTarget, confirming: (on: EventTarget | null) => boolean): void {
   const first = { capture: true };
   let last: Last | null = null;
+  const page = document;
+  // When the sheet covers the opening tap, leave just that spot on the
+  // sheet itself for the next press. The rest of the button (including
+  // Back on a short card) is usable immediately, even on a slow frame.
+  function cover(card: HTMLElement): void {
+    if (!last?.touch || (last.sheet === card && card.classList.contains("k-over-tap"))) return;
+    const { clientX: x, clientY: y } = last.touch;
+    const b = button(page.elementFromPoint(x, y));
+    if (!b || !card.contains(b) || !different(b, last) || b.classList.contains("asking") || reading.has(b)) return;
+    last.sheet?.classList.remove("k-over-tap");
+    last = { ...last, box: area(null, last.touch), sheet: card };
+    card.style.setProperty("--k-tap-at", `${y - STILL}px auto auto ${x - STILL}px`);
+    card.style.setProperty("--k-tap-size", `${STILL * 2 + 1}px`);
+    card.classList.add("k-over-tap");
+  }
+  sheets.set(page, cover);
+  function forget(): void {
+    last?.sheet?.classList.remove("k-over-tap");
+    last = null;
+  }
+  life.hold(() => {
+    sheets.delete(page);
+    forget();
+  });
+  life.on(win, "resize", forget);
+  life.on(win, "wheel", forget, { capture: true, passive: true });
   let blocked: number | null = null;
   let muted: HTMLElement | null = null;
   // Browsers still apply :hover and :active when a press is swallowed.
@@ -111,18 +152,20 @@ export function guardPresses(life: Scope, win: EventTarget, confirming: (on: Eve
   function changed(e: PointerEvent): boolean {
     if (!last || !inside(last, e) || quietLeft(last.at) <= 0) return false;
     const b = button(e.target);
-    if (!b) return false;
-    if (target(b) !== last.key) return true;
-    // Fit / Line and Pause / Resume keep the button itself. A redraw
-    // needs the same name or an explicit key for the two directions.
-    return b !== last.button?.deref() && !b.dataset.toggle && (!last.name || label(b) !== last.name);
+    return !!b && different(b, last);
   }
   function down(e: PointerEvent): void {
     if (!e.isPrimary || e.button !== 0) {
-      last = null;
+      forget();
       return;
     }
     blocked = null;
+    if (last?.sheet && inside(last, e) && e.target instanceof Element && last.sheet.contains(e.target)) {
+      blocked = e.pointerId;
+      forget();
+      swallow(e);
+      return;
+    }
     if (early(e.target) || changed(e)) {
       blocked = e.pointerId;
       mute(e.target);
@@ -130,12 +173,14 @@ export function guardPresses(life: Scope, win: EventTarget, confirming: (on: Eve
       return;
     }
     release();
+    forget();
     const b = button(e.target);
     last = {
       box: area(b, e),
       key: target(b),
       name: b ? label(b) : "",
       button: b ? new WeakRef(b) : null,
+      touch: e.pointerType === "touch" ? { clientX: e.clientX, clientY: e.clientY } : null,
       at: performance.now(),
     };
   }
@@ -152,7 +197,7 @@ export function guardPresses(life: Scope, win: EventTarget, confirming: (on: Eve
     "pointerout",
     (e) => {
       if (e.pointerType !== "mouse") return;
-      if (!e.relatedTarget) last = null;
+      if (!e.relatedTarget) forget();
       if (muted && blocked === null && button(e.relatedTarget) !== muted) release();
     },
     first,
@@ -162,7 +207,7 @@ export function guardPresses(life: Scope, win: EventTarget, confirming: (on: Eve
     win,
     "pointermove",
     (e) => {
-      if (last && !inside(last, e)) last = null;
+      if (last && !inside(last, e)) forget();
       if (blocked === e.pointerId) swallow(e);
       else if (muted && !early(e.target) && !changed(e)) release();
     },
@@ -188,7 +233,7 @@ export function guardPresses(life: Scope, win: EventTarget, confirming: (on: Eve
         release();
         blocked = null;
         swallow(e);
-      } else last = null;
+      } else forget();
     },
     first,
   );
@@ -217,19 +262,25 @@ export function guardPresses(life: Scope, win: EventTarget, confirming: (on: Eve
       label(b) !== clicked.name
     )
       readQuestion(b, clicked.at);
+    // Closing a hint can uncover a sheet without placing it again.
+    if (last?.touch && !b.isConnected) {
+      const sheet = page.querySelector<HTMLElement>(".k-info.sheet");
+      if (sheet) cover(sheet);
+    }
   });
   life.on(
     win,
     "keydown",
     (e) => {
       if (pressesButtons(e.code) && early(e.target)) return swallow(e);
-      last = null;
+      forget();
     },
     first,
   );
   life.on(win, "blur", () => {
     release();
-    last = blocked = null;
+    forget();
+    blocked = null;
   });
   life.hold(release);
 }

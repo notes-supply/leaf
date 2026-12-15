@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
 
-import { guardPresses, QUIET_MS, readQuestion } from "./repeat.ts";
+import { guardPresses, guardSheet, QUIET_MS, readQuestion } from "./repeat.ts";
 import { scope } from "./scope.ts";
 import { aPage, Part } from "./standin.ts";
 
@@ -160,6 +160,24 @@ test("a tile owns only a finger's tap, including the next finger with a new poin
   tap(field, 150, { pointerType: "touch", pointerId: 2 });
   expect(tap(gear, 153, { pointerType: "touch", pointerId: 3 })).toEqual(blocked);
   expect(tap(gear, 185, { pointerType: "touch", pointerId: 4 })).toEqual(allowed);
+});
+
+test("a sheet catches the second tap at the same spot but leaves the rest of the new button usable", () => {
+  const { tap } = presses();
+  const sheet = document.createElement("section");
+  const back = document.createElement("button");
+  const finger = { pointerType: "touch" };
+  sheet.append(back);
+  document.body.append(sheet);
+  Object.assign(document, { elementFromPoint: () => back });
+  tap(control("Follow the belt"), 150, finger);
+  guardSheet(sheet);
+  expect(tap(back, 129, finger)).toEqual(allowed);
+  tap(new Part("canvas"), 150, finger);
+  guardSheet(sheet);
+  clock.now = QUIET_MS + 1;
+  expect(tap(back, 150, finger)).toEqual(blocked);
+  expect(tap(back, 150, finger)).toEqual(allowed);
 });
 
 test("a rebuilt confirmation must wait even after moving away, including keyboard presses", () => {

@@ -1,0 +1,10 @@
+{
+  "id": "phone-cards-more-room",
+  "at": "2026-12-15T16:08Z",
+  "title": "Works cards use the full gap between the phone controls",
+  "lines": [
+    "On a phone, a card opened from a plot sign now gets the space between the top and bottom bars. Before, it was squeezed so short that its heading faded under the header.",
+    "Section headings stay in view with their rows, and Clock and Shares keep their scroll position when they update.",
+    "A quick second tap no longer hits a new button that appeared under your finger."
+  ]
+}

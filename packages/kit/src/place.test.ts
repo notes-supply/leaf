@@ -125,56 +125,47 @@ describe("a piece with two ends", () => {
     expect([overlaps(card, close), overlaps(card, far)]).toEqual([true, false]);
   });
 
-  test("a tall touch sheet lets its middle scroll before covering either mouth", () => {
+  test("the taller sheet uses the edge that puts less of it over a pair of mouths", () => {
     const room = { w: 412, h: 915, ceiling: 198, floor: 118 };
     const a = { x: 190, y: 214, w: 32, h: 32 };
     const b = { ...a, y: 278 };
     for (const [near, far] of [
       [a, b],
       [b, a],
-    ] as const) {
-      const s = sheet(558, { ...near, keep: { partner: far } }, room);
-      const y = s.edge === "top" ? room.ceiling : room.h - room.floor - s.most;
-      const card = { x: 0, y, w: room.w, h: s.most };
-      expect([overlaps(card, near), overlaps(card, far)]).toEqual([false, false]);
-      expect(s.most).toBeGreaterThanOrEqual(room.h / 3);
-    }
+    ] as const)
+      expect(sheet(558, { ...near, keep: { partner: far } }, room)).toBe("bottom");
   });
 
   test("the sheet changes edges to leave both ends clear, or the far end if it must", () => {
     const room = { w: 412, h: 915, ceiling: 170, floor: 120 };
     const far = { x: 190, y: 620, w: 32, h: 32 };
     const near = { ...far, y: 470, keep: { partner: far } };
-    expect(sheet(240, near, room).edge).toBe("top");
-    expect(sheet(240, { ...near, y: 260 }, room).edge).toBe("top");
+    expect(sheet(240, near, room)).toBe("top");
+    expect(sheet(240, { ...near, y: 260 }, room)).toBe("top");
   });
 });
 
 describe("a sheet under a finger", () => {
-  test("goes along the bottom, or the top where the bottom would cover the thing, and covers it from neither", () => {
+  test("a full sheet stays clear when it fits, then uses the larger gap", () => {
     for (const room of ROOMS) {
-      const floor = room.floor ?? 0;
+      const floor = room.h - (room.floor ?? 0);
       const ceiling = room.ceiling ?? 0;
       for (const h of [120, 400, 900])
         for (const thing of things(room)) {
-          const s = sheet(h, thing, room);
-          const tall = Math.min(h, s.most);
-          const top = s.edge === "top" ? ceiling : room.h - floor - tall;
-          const t0 = Math.max(0, thing.y);
-          const t1 = Math.min(room.h, thing.y + thing.h);
-          const apart = top + tall <= t0 || top >= t1;
-          if (!apart && t1 > t0) throw new Error(`${JSON.stringify({ room, h, thing, s })} covers the thing`);
-          expect(top).toBeGreaterThanOrEqual(s.edge === "top" ? ceiling : 0);
-          expect(top + tall).toBeLessThanOrEqual(room.h - (s.edge === "bottom" ? floor : 0));
+          const edge = sheet(h, thing, room);
+          const above = thing.y - ceiling;
+          const below = floor - (thing.y + thing.h);
+          const gap = edge === "top" ? above : below;
+          expect(gap).toBeGreaterThanOrEqual(Math.min(h + GAP, Math.max(above, below)));
         }
     }
   });
 
   test("is at the bottom for a thing at the top, at the top for a thing at the bottom, and at the bottom for no thing", () => {
     const room = { w: 390, h: 844, floor: 96 };
-    expect(sheet(300, { x: 100, y: 80, w: 40, h: 40 }, room).edge).toBe("bottom");
-    expect(sheet(300, { x: 100, y: 640, w: 40, h: 40 }, room).edge).toBe("top");
-    expect(sheet(300, null, room).edge).toBe("bottom");
+    expect(sheet(300, { x: 100, y: 80, w: 40, h: 40 }, room)).toBe("bottom");
+    expect(sheet(300, { x: 100, y: 640, w: 40, h: 40 }, room)).toBe("top");
+    expect(sheet(300, null, room)).toBe("bottom");
   });
 });
 
@@ -242,7 +233,7 @@ describe("a card asking for the most room, clear of what stands over the canvas 
 
   test("under a finger, a sheet along the bottom whatever it covers: the game moves what is under it", () => {
     const low: Box = { x: 100, y: 500, w: 40, h: 40, keep: { foot: true } };
-    expect(sheet(200, low, room).edge).toBe("bottom");
-    expect(sheet(200, { ...low, keep: {} }, room).edge).toBe("top");
+    expect(sheet(200, low, room)).toBe("bottom");
+    expect(sheet(200, { ...low, keep: {} }, room)).toBe("top");
   });
 });

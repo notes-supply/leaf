@@ -126,12 +126,10 @@ export function followSize(size: () => { w: number; h: number }, move: (card: HT
 }
 
 export function placeSheet(card: HTMLElement, height: number, spot: Box | null, area: Room): void {
-  const s = sheet(height, spot, area);
-  card.classList.toggle("top", s.edge === "top");
+  card.classList.toggle("top", sheet(height, spot, area) === "top");
   card.style.transform = "";
-  const there = card.getBoundingClientRect().height;
-  card.style.maxHeight = s.most < there ? `${s.most}px` : "";
-  const h = Math.min(there, s.most);
-  const y = s.edge === "top" ? (area.ceiling ?? 0) : area.h - (area.floor ?? 0) - h;
-  told(spot, { x: 0, y, w: area.w, h }, true);
+  if (spot?.keep?.placed) {
+    const r = card.getBoundingClientRect();
+    spot.keep.placed({ x: r.left, y: r.top, w: r.width, h: r.height }, true);
+  }
 }

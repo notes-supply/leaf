@@ -11,7 +11,6 @@ import {
   ARM_DISTANCES,
   at,
   carries,
-  CRATE,
   isItem,
   LEAPFROG,
   LOADING,
@@ -24,7 +23,6 @@ import {
 import {
   canvasCard,
   close,
-  cut,
   deck,
   lastVia,
   moveCard,
@@ -39,10 +37,9 @@ import {
 } from "@sequoia-leaf/kit/card.ts";
 import { unask, unheld } from "@sequoia-leaf/kit/dom.ts";
 import { keepText, keptText } from "@sequoia-leaf/kit/keep.ts";
-import { CONTROLS } from "@sequoia-leaf/kit/keys.ts";
 import { sheetScreen, sheetsWhere } from "@sequoia-leaf/kit/measure.ts";
 import { loadPart } from "@sequoia-leaf/kit/part.ts";
-import { GAP, sheetMinimum } from "@sequoia-leaf/kit/place.ts";
+import { GAP } from "@sequoia-leaf/kit/place.ts";
 import { coinsText } from "@sequoia-leaf/kit/say.ts";
 import { scope } from "@sequoia-leaf/kit/scope.ts";
 import { sfx } from "@sequoia-leaf/kit/sound.ts";
@@ -141,8 +138,7 @@ const said = (why: string): void => {
 /**
  * The room kept for the status of the pinned card's piece (`STATUS`): the tallest it has been while
  * that card has been up. A status that goes back to fewer lines leaves the card the size it was, so a
- * card grows once at most, and never jumps back. A finger's sheet keeps none: it is one size whatever
- * it says (a long status goes to its scrolling middle, `fitHead`), and its head has no room to spare.
+ * card never jumps back. This keeps Rotate still on a sheet attached to the top as well.
  */
 const room = { ref: "", wide: 0, px: 0 };
 
@@ -150,7 +146,7 @@ const room = { ref: "", wide: 0, px: 0 };
 function keepStatusRoom(): void {
   const up = shown();
   const ref = up?.pinned ? up.ref : "";
-  const said = ref === "" ? null : document.querySelector<HTMLElement>(`.k-info.pinned:not(.sheet) .${STATUS}`);
+  const said = ref === "" ? null : document.querySelector<HTMLElement>(`.k-info.pinned .${STATUS}`);
   if (ref !== room.ref || window.innerWidth !== room.wide) {
     Object.assign(room, { ref, wide: window.innerWidth, px: 0 });
     // What was kept was another card's, or this one's at another width: it is measured as it is.
@@ -418,7 +414,7 @@ export function pointTile(mouse: At, t: At, empty: boolean): void {
 }
 
 /** The tile a card was last asked for on, what it was asked about, and where the tile stood on the page when the card was last placed beside it. */
-const asked = { ref: "", x: 0, y: 0, at: { x: 0, y: 0, w: 0, h: 0 }, hud: -1, tap: null as At | null };
+const asked = { ref: "", x: 0, y: 0, at: { x: 0, y: 0, w: 0, h: 0 }, hud: -1 };
 
 /** Where the area Select has marked is on the page, a card beside it keeping clear of the HUD; nothing, with none marked. */
 function markBox(): Spot | null {
@@ -460,9 +456,9 @@ export function openCard(x: number, y: number, held = false, press?: At): boolea
     }
   }
   const b = tileBox(x, y, ref);
-  Object.assign(asked, { ref, x, y, at: b, hud: coverVersion(), tap: press ?? null });
-  // A sale sign's board extends above and beside its post. Keep a thumb's
-  // width clear at the press itself, wherever on the board it landed.
+  Object.assign(asked, { ref, x, y, at: b, hud: coverVersion() });
+  // A sale sign's board extends above and beside its post. Prefer the
+  // edge that leaves a thumb's width clear where the press landed.
   if (press && ref.startsWith("plot:") && lastVia() === "touch" && sheetScreen())
     return pick(ref, press.x - 22, press.y - 22, 44, 44, b.keep);
   return pick(ref, b.x, b.y, b.w, b.h, b.keep);
@@ -582,6 +578,13 @@ export function frameArmAim(x: number, y: number, scale: (z: number, about: At) 
   if (fit < 1 && base.w > 24) scale(S.view.z * Math.max(24 / base.w, fit), { x, y });
 }
 
+/** A quiet message line is clear ground above the build strip. */
+function groundBelow(floor: number): number {
+  return document.querySelector("#hand.quiet")
+    ? (document.getElementById("dock")?.getBoundingClientRect().top ?? floor)
+    : floor;
+}
+
 /** Make room once, for both sets of choices. The two distances can then
  * change under a still pointer without moving the card or the yard. */
 function frameArm(card: HTMLElement, pan: Pan, scale: Scale): (() => void) | undefined {
@@ -590,8 +593,10 @@ function frameArm(card: HTMLElement, pan: Pan, scale: Scale): (() => void) | und
   const style = getComputedStyle(document.body);
   const top = (Number.parseFloat(style.getPropertyValue(sheet ? "--sheet-top" : "--toph")) || 0) + 2 * GAP;
   const floor = window.innerHeight - (Number.parseFloat(style.getPropertyValue("--sheet-floor")) || 0);
+  // Limit how far the camera zooms out for a tall sheet. A full-height
+  // sheet would otherwise leave the entire Arm only a few pixels wide.
   const bottom = sheet
-    ? floor - sheetMinimum(frame.height, window.innerHeight)
+    ? floor - Math.min(frame.height, window.innerHeight / 3)
     : Number.parseFloat(style.getPropertyValue("--handt")) || floor;
   const first = askedBox();
   // On a phone the side column and Fika stand at opposite ends of the sheet.
@@ -617,7 +622,9 @@ function frameArm(card: HTMLElement, pan: Pan, scale: Scale): (() => void) | und
   const x = Math.max(edge, Math.min(cx - run.w / 2, edge + across - run.w));
   // Keep the side that was clear of the press. In particular a tap near
   // the tools leaves the Arm below a top sheet, not under its buttons.
-  const row = card.classList.contains("top") ? floor - run.h - 2 * GAP : top;
+  const row = card.classList.contains("top")
+    ? Math.max(floor - run.h - 2 * GAP, (frame.bottom + groundBelow(floor) - run.h) / 2)
+    : top;
   const y = sheet ? row : Math.max(top, Math.min(cy - run.h / 2, below - run.h));
   pan(x - run.x, y - run.y);
   const framed = askedBox();
@@ -645,33 +652,8 @@ function frameArm(card: HTMLElement, pan: Pan, scale: Scale): (() => void) | und
   };
 }
 
-/** Lifting a tile makes a longer sheet. Leave its links out of the original tap.
- * The head and text move as one, so one reading gives the nearest clear gap
- * above the link. Where the fixed buttons cover the tap, keep the original view. */
-function liftSheet(sheet: Element, spot: Spot, tap: At | null): boolean {
-  moveCard(canvasCard, spot);
-  if (!tap || spot.keep?.partner) return true;
-  const hit = document.elementFromPoint(tap.x, tap.y)?.closest(CONTROLS);
-  if (!hit || !sheet.contains(hit)) return true;
-  if (sheet.classList.contains("top") || hit.closest(".k-info-acts")) return false;
-  const links = [...sheet.querySelectorAll(CONTROLS)]
-    .map((e) => e.getBoundingClientRect())
-    .filter((r) => r.left <= tap.x && tap.x <= r.right)
-    .toSorted((a, b) => b.top - a.top);
-  let clear = tap.y;
-  for (const r of links) if (r.top <= clear && clear < r.bottom + GAP) clear = r.top - GAP;
-  const lower = sheet.getBoundingClientRect().top + tap.y - clear;
-  moveCard(canvasCard, { ...spot, h: Math.max(spot.h, lower - spot.y - GAP) });
-  return true;
-}
-
-/**
- * Keeps the yard in step with the cards: the tile whose card is pinned is marked on the yard, with a
- * tap. A finger's card is a sheet the kit keeps off its tile (along the bottom, or the top); where
- * that leaves it too short to show whole (`cut`), the yard moves the tile up under the top bar, and the card
- * is placed again beside it, whole along the bottom. For a piece with two ends, make room for both
- * above the sheet, or for the other end first if the run is too long.
- */
+/** Move a covered piece into the space left by the sheet. Keep both
+ * ends together when they fit and favour the far end otherwise. */
 export function followCards(pan: Pan, scale: Scale): void {
   let was = -1;
   let returnView: (() => void) | undefined;
@@ -687,49 +669,41 @@ export function followCards(pan: Pan, scale: Scale): void {
     if (now < 0) returnView?.();
     returnView = undefined;
     if (now < 0) return;
-    const tap = asked.ref === tileRef(now) ? asked.tap : null;
-    asked.tap = null;
     sfx.tap();
     own.frame(() => {
       if (S.picked !== now) return;
-      // A crate's sheet keeps the lid in its first row and scrolls the rest.
-      // Moving it to the foot would put its contents under the opening tap.
-      if (S.world.kind[now] === CRATE) return;
       if (S.world.kind[now] === LEAPFROG) {
         const card = document.querySelector<HTMLElement>(".k-info.pinned");
         if (card) returnView = frameArm(card, pan, scale);
         return;
       }
       const sheet = document.querySelector(".k-info.sheet");
-      // The recipe list scrolls. Lifting a machine to fit every recipe
-      // would put a link under the tap that opened the sheet.
-      if (!sheet || sheet.querySelector(".k-info-setting")) return;
-      const ref = partnerOf(S.world, S.picked) < 0 ? undefined : tileRef(S.picked);
-      const short = cut(sheet);
-      if (!short && !ref) return;
-      const w = S.world.land.w;
-      const box = (): Spot => tileBox(S.picked % w, Math.floor(S.picked / w), ref);
+      if (!sheet) return;
+      const width = S.world.land.w;
+      const box = () => tileBox(now % width, Math.floor(now / width), tileRef(now));
       const here = box();
       const other = here.keep?.partner;
+      const first = Math.min(here.y, other?.y ?? here.y);
+      const last = Math.max(here.y + here.h, other ? other.y + other.h : 0);
       const style = getComputedStyle(document.body);
-      const top = sheetTileY(style);
-      let y = here.y;
-      if (other) {
-        const floor = window.innerHeight - (Number.parseFloat(style.getPropertyValue("--sheet-floor")) || 0);
-        const first = Math.min(here.y, other.y);
-        const last = Math.max(here.y + here.h, other.y + other.h);
-        const r = sheet.getBoundingClientRect();
-        if (!short && first >= top && last <= floor && (last <= r.top || first >= r.bottom)) return;
-        y = last - first + sheetMinimum(r.height, window.innerHeight) + GAP <= floor - top ? first : other.y;
-      }
+      const top = Number.parseFloat(style.getPropertyValue("--sheet-top")) || 0;
+      const floor = window.innerHeight - (Number.parseFloat(style.getPropertyValue("--sheet-floor")) || 0);
+      const end = groundBelow(floor);
+      const r = sheet.getBoundingClientRect();
+      if (first >= top && last <= end && (last <= r.top || first >= r.bottom)) return;
+      // Keep the edge chosen for the opening press. If there's no
+      // ground above the card, use the quiet strip below it.
+      const below = here.y + here.h / 2 >= top + r.height || floor - top - r.height < here.h + GAP;
+      const ground = (below ? end : floor) - top - r.height;
+      const both = last - first + GAP <= ground;
+      const subject = other ?? here;
+      const span = both ? last - first : subject.h;
+      const inset = Math.min(2 * GAP, (ground - span) / 2);
+      const y = below ? end - span - inset : top + inset;
       const cam = S.cam;
       const before = cam.y;
-      pan(0, top - y);
-      if (!liftSheet(sheet, box(), tap)) {
-        pan(0, ((cam.y - before) * S.view.z) / S.view.dpr);
-        moveCard(canvasCard, here);
-        return;
-      }
+      pan(0, y - (both ? first : subject.y));
+      moveCard(canvasCard, box());
       // When the order returns it would cover the piece we just lifted.
       // Put it back unless the player has moved, zoomed or changed yards.
       if (!other && before !== cam.y && style.getPropertyValue("--sheet-top") === style.getPropertyValue("--toph")) {
