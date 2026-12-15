@@ -1,0 +1,9 @@
+{
+  "id": "loading-dock-unit-prices",
+  "at": "2026-12-15T01:25Z",
+  "title": "The loading dock shows what a town pays for each good",
+  "lines": [
+    "Each good at the loading dock now lists its price per unit next to the count.",
+    "When a town order fills partway through the load, the row shows both prices, like 320 at 1 Coin, then 2 Coins each."
+  ]
+}
