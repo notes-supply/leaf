@@ -166,6 +166,14 @@ export function textFit(research: boolean, linkFit: typeof CheckLinks) {
       put(mark, mark.getBoundingClientRect(), true);
   }
   check(document.body);
+  // A short card may scroll its instructions. Never shrink a sentence to label size.
+  for (const body of document.querySelectorAll(
+    '.k-info.pinned[data-kit-card^="tile:"] :is(.k-info-glance, .k-info-body, .said, .k-info-tag)',
+  )) {
+    if (!body.getClientRects().length || !body.textContent?.trim()) continue;
+    const style = getComputedStyle(body);
+    note("piece text below body size", parseFloat(style.getPropertyValue("--t-m")) - parseFloat(style.fontSize));
+  }
   // The refund sits beside Remove. No other action shares the last row.
   for (const actions of document.querySelectorAll('.k-info.pinned[data-kit-card^="tile:"] .k-info-acts')) {
     const remove = actions.querySelector("button.coral:last-of-type");

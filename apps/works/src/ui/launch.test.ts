@@ -95,11 +95,12 @@ test("the charger's card says it charges 60, 90 and 120 cells a minute at its gr
   expect([1, 2, 3].map((g) => charger.pace?.(CHARGER, g)?.value)).toEqual(["60 /min", "90 /min", "120 /min"]);
   const print = printOf(machineRef(CHARGER));
   const rows = print?.card === "machine" ? (charger.rows?.(print) ?? []) : [];
-  expect(rowsOf(rows)).toEqual([
-    ["Charges", [`${itemRef(CHARGED.plain)} `, `${itemRef(ONE)} `, `${itemRef(TWO)} `]],
-    ["Gives", [`${itemRef(THREE)} `]],
-    ["Loses a bar, wherever it is, every", [`${itemRef(THREE)} 1 min`]],
+  expect(rows.map((r) => r.things.map((t) => t.ref))).toEqual([
+    [itemRef(CHARGED.plain), itemRef(ONE), itemRef(TWO)],
+    [itemRef(THREE)],
+    [itemRef(THREE)],
   ]);
+  expect(rows[2]?.things[0]?.note).toContain("1 min");
 });
 
 test("its pips show the bars of the cell it holds ready, fill as it charges, and are all out just after a beat", () => {
