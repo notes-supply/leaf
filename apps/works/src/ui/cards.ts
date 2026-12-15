@@ -40,6 +40,7 @@ import {
   type Goal,
   GOALS,
   gradeSays,
+  GROW_OF,
   type Hop,
   type HopReach,
   isItem,
@@ -747,7 +748,11 @@ function standingCard(art: Art, p: StandingPrint, hands: Hands): Description {
     actions.push({
       label: p.frontInputs ? `Close ${direction(p.straight)} inputs` : "Take from every side",
       toggle: "front-inputs",
-      look: isMaker(k) || MIX_OF[k] || p.rods || p.launch?.charge ? "wood sm front-inputs" : "wood sm",
+      look: GROW_OF[k]
+        ? "wood sm grower-intake"
+        : isMaker(k) || MIX_OF[k] || p.rods || p.launch?.charge
+          ? "wood sm front-inputs"
+          : "wood sm",
       about: "The outlets stay clear. The other three sides always take things in.",
       on: () => {
         if (hands.act({ do: "frontInputs", x, y, on: !p.frontInputs })) yardSfx.belt();
@@ -830,7 +835,7 @@ function standingCard(art: Art, p: StandingPrint, hands: Hands): Description {
   // On a backed-up line the receiver is the next link to follow. Put it
   // before the route back to the supplier, even on a short sheet.
   const heldBelt = k === BELT && p.cause !== null;
-  const ends = k === JOINER || k === TUNNEL || k === STUDY;
+  const ends = k === JOINER || k === TUNNEL || k === STUDY || !!GROW_OF[k];
   const flow = p.flow ? flowNode(art, p.flow) : null;
   // Until the yard counts feeders, a Mill's two slots fit beside its state.
   const together = k === MILL && !p.flow?.parts.some((part) => part.perMinute !== null);

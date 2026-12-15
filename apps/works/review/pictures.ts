@@ -15,6 +15,7 @@ import { freeGates } from "../src/outposts/gates.ts";
 import { chargeYard } from "./charge.ts";
 import { oneBeltShort, sideOrders } from "./commissions.ts";
 import { boxes, goodsYard } from "./goods.ts";
+import { growerLine } from "./grower.ts";
 import { heatYard } from "./heat.ts";
 import { linkFit } from "./link-fit.ts";
 import { makingThings } from "./makers.ts";
@@ -244,6 +245,7 @@ const scenes: Record<string, Scene> = {
   "wheel-dark": { ...lesson(12, 2), stage: "power" },
   "joiner-lines": { ...lesson(-3, 0), stage: "joiner" },
   "cart-stop": { ...lesson(-3, -3), stage: "routing" },
+  "grower-line": { ...lesson(3, -2), stage: "routing" },
   "splitter-lines": { ...lesson(-3, 0), stage: "routing" },
   "sorter-lines": { ...lesson(-3, 2), stage: "routing" },
   "tunnel-in": { ...lesson(-5, -3), stage: "routing" },
@@ -755,6 +757,7 @@ async function prepare(base: string, fixture: Scene["stage"] = "mid"): Promise<{
     const other = F.ALL_GOALS.find((g) => F.GOALS[g]?.kind === "project" && F.takeRefusal(yard, g) === null);
     if (other === undefined || !F.takeNode(yard, other)) throw Error("No other project to take");
   }
+  if (name === "grower-line") growerLine(yard);
   if (name === "first-pole") {
     fillHand(yard);
     yard.told = yard.done.length;

@@ -17,6 +17,7 @@ import { itemRef, machineRef, recipeRef } from "../src/ui/refs.ts";
 import { chargeVisit, chargeYard } from "./charge.ts";
 import { finishCommission, inspectCommission, inspectSideOrders, oneBeltShort, sideOrders } from "./commissions.ts";
 import { goods, goodsYard } from "./goods.ts";
+import { growerLine, inspectGrower } from "./grower.ts";
 import { heatVisit, heatYard } from "./heat.ts";
 import { bring as bringOnPhone, lesson } from "./lesson.ts";
 import { link, pinned, placed } from "./line.ts";
@@ -57,6 +58,7 @@ const joinerVisit = process.env.LEAF_JOURNEY_PART === "joiner";
 const cartStopVisit = process.env.LEAF_JOURNEY_PART === "cart-stop";
 const routingVisit = process.env.LEAF_JOURNEY_PART === "routing";
 const charging = process.env.LEAF_JOURNEY_PART === "charge";
+const growerVisit = process.env.LEAF_JOURNEY_PART === "grower";
 const heatLines = process.env.LEAF_JOURNEY_PART === "heat";
 const tunnelVisit = process.env.LEAF_JOURNEY_PART === "tunnel";
 const powerLines = process.env.LEAF_JOURNEY_PART === "power";
@@ -78,6 +80,7 @@ const phone = phoneVisit
         cartStopVisit ||
         routingVisit ||
         charging ||
+        growerVisit ||
         heatLines ||
         tunnelVisit ||
         powerLines ||
@@ -2628,6 +2631,12 @@ const visits = {
   plots: (j: Journey) =>
     plotsVisit ? j.rows([["Check a plot's ground and what to build there", () => inspectPlot(j)]]) : Promise.resolve(),
   charge: (j: Journey) => (charging ? chargeVisit(j, (dx, dy) => nearDepot(j, dx, dy)) : Promise.resolve()),
+  grower: (j: Journey) =>
+    growerVisit
+      ? j.rows([
+          ["Follow both supplies and the outlet at a Grower", () => inspectGrower(j, (dx, dy) => nearDepot(j, dx, dy))],
+        ])
+      : Promise.resolve(),
   heat: (j: Journey) => (heatLines ? heatVisit(j, (dx, dy) => nearDepot(j, dx, dy)) : Promise.resolve()),
   tunnel: (j: Journey) =>
     tunnelVisit
@@ -3011,7 +3020,7 @@ if (import.meta.main) {
       ? staged(studyVisit ? "study" : "small")
       : stallsVisit
         ? banks()
-        : routingVisit || cartStopVisit
+        : routingVisit || cartStopVisit || growerVisit
           ? routesYard()
           : charging
             ? chargeYard()
@@ -3035,6 +3044,7 @@ if (import.meta.main) {
                               ? TESTER
                               : F.create({ tier, seed: 3 });
     if (yard === TESTER) crossing(yard);
+    if (growerVisit) growerLine(yard);
     if (commissionsVisit) oneBeltShort(yard);
     if (cartStopVisit) cartStopLine(yard);
     if (!part || part === "reactor") (process.env.LEAF_JOURNEY_LIVE ? liveRods : reactorBlock)(yard);

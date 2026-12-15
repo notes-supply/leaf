@@ -85,7 +85,6 @@ test("the grower's card says what it gives out, takes and nets a minute at each 
   expect(rowsOf(rows)).toEqual([
     ["Gives out", [`${itemRef(CRYSTAL)} 20 /min`]],
     ["Takes", [`${itemRef(CRYSTAL)} 10 /min`, `${itemRef(FEED)} 10 /min`]],
-    ["Net", [`${itemRef(CRYSTAL)} 10 /min`]],
   ]);
 });
 
@@ -107,7 +106,6 @@ test("a standing grower's headline and rows are its runs as the rules give them:
     [
       ["Gives out", [`${itemRef(CRYSTAL)} ${perMinute(runs * 2)}`]],
       ["Takes", [`${itemRef(CRYSTAL)} ${perMinute(runs)}`, `${itemRef(FEED)} ${perMinute(runs)}`]],
-      ["Net", [`${itemRef(CRYSTAL)} ${perMinute(runs)}`]],
     ],
   ]);
   expect(i).toBeGreaterThan(0);

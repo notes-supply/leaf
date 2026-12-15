@@ -41,6 +41,7 @@ import {
   type Goal,
   GOALS,
   goodsText,
+  GROW_OF,
   hasClock,
   held,
   highest,
@@ -426,6 +427,7 @@ function standingPrint(i: number, k: Kind): StandingPrint {
   const launch = launchPrint(w, i, stop?.side === "in" ? stop.pieces : undefined);
   const cart = k === STOP && st ? cartStopAt(w, i, st.line) : null;
   const study = STUDIES[k] ? studyAt(w, i, studying, goods, stop?.pieces) : null;
+  const growing = GROW_OF[k] ? throughAt(w, i, k, stop?.side === "out") : null;
   const gathering = k === GATHERING ? gatheringAt(w, i) : null;
   const junction =
     k === SORTER
@@ -445,7 +447,7 @@ function standingPrint(i: number, k: Kind): StandingPrint {
             ? wheelAt(w, i)
             : launch?.charge
               ? chargePurpose
-              : (junction ?? gathering ?? cart?.purpose ?? study);
+              : (junction ?? growing ?? gathering ?? cart?.purpose ?? study);
   // A warning may change the next link but must never add or remove a slot on the card.
   const outletNamed = cause && !st?.missing?.length;
   const made =

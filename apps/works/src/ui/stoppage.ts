@@ -4,6 +4,7 @@ import {
   CHARGED,
   CRATE,
   direction,
+  GROW_OF,
   isKind,
   isMaker,
   type Item,
@@ -82,6 +83,13 @@ export function causeAt(
   if (why.side === "in") {
     // The purpose already names the missing folios, suppliers and research.
     if (w.kind[i] === STUDY) return { line: near.length ? "Waiting for a delivery." : "No line feeds it.", mentions };
+    // The Grower's route names its suppliers, and the purpose gives the return share.
+    const crop = GROW_OF[w.kind[i] ?? NONE];
+    if (crop)
+      return {
+        line: why.goods.length === crop.takes.length ? "Both inputs are empty." : `Waiting for ${goods}.`,
+        mentions,
+      };
     // All the parts are already named as links just above the state.
     if (
       flow &&
