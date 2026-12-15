@@ -1,6 +1,7 @@
 /** A status describes this piece. Its links go to the actual neighbouring pieces, including
  * the first belt of a backed-up line. Each belt can have a different item on it. */
 import {
+  CHARGED,
   CRATE,
   direction,
   isKind,
@@ -12,14 +13,14 @@ import {
   NONE,
   REACTOR,
   type Status,
-  stoppage,
+  type Stoppage,
   type Yard,
 } from "@sequoia-leaf/factory";
 import type { Mention } from "@sequoia-leaf/kit/card.ts";
 import { namedIn } from "@sequoia-leaf/kit/face.ts";
 
 import type { Flow } from "./numbers.ts";
-import { itemNames, machineMention, tileRef } from "./refs.ts";
+import { itemNames, itemRef, machineMention, tileRef } from "./refs.ts";
 
 export interface Cause {
   readonly line: string;
@@ -54,10 +55,17 @@ export function neighbours(w: Yard, i: number, pieces: readonly number[]): Menti
   });
 }
 
-export function causeAt(w: Yard, i: number, st: Status, flow: Flow | null): Cause | null {
-  const why = stoppage(w, i, st);
-  if (!why) return null;
-  const near = neighbours(w, i, why.pieces);
+export function causeAt(
+  w: Yard,
+  i: number,
+  st: Status,
+  flow: Flow | null,
+  why: Stoppage,
+  supply?: readonly Mention[],
+): Cause {
+  // The inlet and the outlet may both be belts. Keep the two names distinct
+  // even when one appears in the status and the other in the outlet row.
+  const near = why.side === "in" && supply ? supply : neighbours(w, i, why.pieces);
   const mentions = [...near, ...why.goods.flatMap(itemNames)];
   const links = list.format(near.map(({ name }, index) => (index === 0 ? name : "the " + name)));
   const check = links ? ` Check the ${links}.` : "";
@@ -79,6 +87,11 @@ export function causeAt(w: Yard, i: number, st: Status, flow: Flow | null): Caus
     return { line: line + check, mentions };
   }
   if (st.waitingOut !== undefined && near.length) {
+    if (w.kind[i] === CHARGED.by) {
+      const bars = CHARGED.bars.indexOf(st.waitingOut) + 1;
+      const name = bars ? `${bars}-bar cell` : "flat cell";
+      return { line: `No room for a ${name}.${check}`, mentions: [{ name, ref: itemRef(st.waitingOut) }, ...near] };
+    }
     if (w.kind[i] === CRATE) return { line: `No room for ${goods} on the ${links}.`, mentions };
     const line = isMaker(w.kind[i] ?? NONE)
       ? `Made ${goods}. The\u00a0${links} ${near.length === 1 ? "has" : "have"} no room.`

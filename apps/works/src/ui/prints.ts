@@ -104,6 +104,7 @@ import {
   SPANS,
   SPLITTER,
   status,
+  stoppage,
   stops,
   STUDIES,
   takes,
@@ -166,7 +167,7 @@ import { givenIn } from "./goal.ts";
 import { groundOf } from "./ground.ts";
 import { generatorAt, reactorAt } from "./heat.ts";
 import type { ClearingPrint, GroundPrint, PlotPrint } from "./land.ts";
-import { launchPrint } from "./launch.ts";
+import { chargePurpose, launchPrint } from "./launch.ts";
 import { flowOf, numbersOf, saysNumbers } from "./numbers.ts";
 import { connectionAt, pylonAt, wheelAt } from "./power.ts";
 import { clockRef, machineRef, nodeRef, orderRef, rocketUnlock, sharesRef } from "./refs.ts";
@@ -417,6 +418,9 @@ function standingPrint(i: number, k: Kind): StandingPrint {
   const burner = fuels && st ? burnerAt(w, i, fuels, st, burning) : null;
   const generator = k === GENERATOR && st ? generatorAt(w, i, st) : null;
   const reactor = k === REACTOR && st ? reactorAt(w, i, st) : null;
+  const own = k === BOX || k === LOADING || k === CARTDOCK || k === UNPACKER;
+  const stop = !own && st ? stoppage(w, i, st) : null;
+  const launch = launchPrint(w, i, stop?.side === "in" ? stop.pieces : undefined);
   const gathering = k === GATHERING ? gatheringAt(w, i) : null;
   const junction =
     k === SORTER
@@ -424,8 +428,7 @@ function standingPrint(i: number, k: Kind): StandingPrint {
       : k === SPLITTER
         ? { what: `Splits up to ${waysOf(k)} ways.`, next: "", mentions: [] }
         : null;
-  const own = k === BOX || k === LOADING || k === CARTDOCK || k === UNPACKER;
-  const cause = !own && st ? causeAt(w, i, st, flow) : null;
+  const cause = stop && st ? causeAt(w, i, st, flow, stop, launch?.charge?.from) : null;
   const usual =
     k === BELT
       ? beltAt(w, i, lineAt(i), !!cause)
@@ -435,7 +438,9 @@ function standingPrint(i: number, k: Kind): StandingPrint {
           ? deliveryAt(w, i)
           : k === WHEEL
             ? wheelAt(w, i)
-            : (junction ?? gathering);
+            : launch?.charge
+              ? chargePurpose
+              : (junction ?? gathering);
   // A warning may change the next link but must never add or remove a slot on the card.
   const outletNamed = cause && !st?.missing?.length;
   const made =
@@ -530,7 +535,7 @@ function standingPrint(i: number, k: Kind): StandingPrint {
     farOut: farOutPrint(i, k),
     mix: mixAt(k, r),
     counted: countedAt(w, i),
-    launch: launchPrint(w, i),
+    launch,
     clock: clocks(i, k) ? { ref: clockRef(i), says: `${shown(percentAt(w, i))}%` } : null,
     clocked: clockedPrint(i, k),
     ...sharesOn(i, k),

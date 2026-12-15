@@ -8,7 +8,7 @@
  * Its card says what it charges a minute, as the rules' `rateOf` gives it standing, and how long until
  * every charged cell loses a bar.
  */
-import { CHARGED, isItem, kind, makes, outsAs, secondsTo, TICK_MS } from "@sequoia-leaf/factory";
+import { CHARGED, direction, isItem, kind, makes, outsAs, TICK_MS } from "@sequoia-leaf/factory";
 import type { Block, Row, Stat } from "@sequoia-leaf/kit/card.ts";
 import { perMinute, timeText } from "@sequoia-leaf/kit/say.ts";
 
@@ -47,9 +47,52 @@ const takes = (): Row[] => [
   },
 ];
 
-/** How long until every charged cell loses a bar, as its card says it. */
-const nextBeat = (p: StandingPrint): Block[] =>
-  p.launch ? [{ body: `Every charged cell loses a bar in ${secondsTo(p.launch.toBeat)}.` }] : [];
+const list = new Intl.ListFormat("en-GB");
+function state(p: StandingPrint): string {
+  const from = p.launch?.charge?.from ?? [];
+  const supply = list.format(from.map((end) => "the " + end.name));
+  return (p.line ?? "") + (supply ? ` Fed by ${supply}.` : "");
+}
+
+/** The same three acceptable charges, with the stock in each. */
+function stock(p: StandingPrint): Row[] {
+  const held = new Map(p.holding);
+  return [
+    {
+      label: `Holds ${p.count} of ${CHARGED.holds}`,
+      things: CHARGED.takes.map((n) => {
+        const bars = CHARGED.bars.indexOf(n) + 1;
+        return {
+          ref: itemRef(n),
+          ...(bars ? { name: `${bars} ${bars === 1 ? "bar" : "bars"}` } : {}),
+          count: `×${held.get(n) ?? 0}`,
+        };
+      }),
+    },
+  ];
+}
+
+/** Keep the outlet in the same slot while the status names a blockage. */
+function outlet(p: StandingPrint): Stat[] {
+  const to = p.launch?.charge?.to;
+  return [
+    to && (!p.cause || p.missing.length)
+      ? { label: "Outlet", value: to.name, ref: to.ref }
+      : { label: "Outlet", value: direction(p.straight) },
+  ];
+}
+
+function nextBeat(p: StandingPrint): Block[] {
+  if (!p.launch) return [];
+  const every = timeText((CHARGED.beat * TICK_MS) / 1000);
+  return [
+    {
+      title: "Each charge",
+      line: true,
+      body: `Drops 1 bar every ${every}. Next in ${p.launch.untilBeat}.`,
+    },
+  ];
+}
 
 export const charger: KindPage = {
   picture: (_p, n) => chargerIcon(n),
@@ -64,8 +107,9 @@ export const charger: KindPage = {
   },
   pointer: "bare",
   pace: (k, grade) => charges(makes(k, grade, null)),
-  rows: takes,
-  standing: { pace: (p) => charges(p.rate ?? 0), blocks: nextBeat },
+  rows: (p) => (p.facing === null ? takes() : []),
+  standing: { pace: (p) => charges(p.rate ?? 0), said: state, stats: outlet, rows: stock, blocks: nextBeat },
+  holdsOwn: true,
   holdsUp: () => CHARGED.holds,
   map: [LILAC[2], LILAC[1]],
   dot: LILAC[3],

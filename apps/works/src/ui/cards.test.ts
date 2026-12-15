@@ -16,6 +16,7 @@ import {
   BELT,
   BENCH,
   build,
+  CHARGED,
   create,
   DEPOT,
   direction,
@@ -297,6 +298,52 @@ test("a Generator follows the same Reactor through a cold start and names both w
   expect(paired.heatFrom.map((m) => m.name)).toEqual(
     [3, 2].map((d) => `${direction(d)} ${machineMention(REACTOR).name}`),
   );
+});
+
+test("the Charger countdown keeps the card until a displayed second changes", () => {
+  const y = create({ tier: 9, seed: 3 });
+  S.world = y;
+  const ref = tileRef(put(y, "charger", xy(2, 3), 0));
+  until(y, 101);
+  const key = cardKey(ref);
+  until(y, 109);
+  expect(cardKey(ref)).toEqual(key);
+  until(y, 111);
+  expect(cardKey(ref)).not.toEqual(key);
+});
+
+test("a Charger keeps the two crates distinct and follows the actual charge when its outlet backs up", () => {
+  const y = create({ tier: 9, seed: 3 });
+  S.world = y;
+  const i = put(y, "charger", xy(2, 3), 0);
+  const from = crate(y, xy(1, 3), 0, CHARGED.plain, 200);
+  const to = crate(y, xy(4, 3), 0, CHARGED.gives, 0, true);
+  const empty = put(y, "charger", xy(-4, 0), 0);
+  const inlet = put(y, "belt", xy(-5, 0), 0);
+  put(y, "belt", xy(-2, 0), 0);
+  const waiting = printOf(tileRef(empty));
+  if (waiting?.card !== "standing" || !waiting.launch?.charge) throw Error("No cell inlet");
+  const source = waiting.cause?.mentions.find((m) => m.ref === tileRef(inlet));
+  expect(source).toEqual(waiting.launch.charge.from[0]);
+  expect(source?.name).not.toBe(waiting.launch.charge.to?.name);
+  const held = put(y, "charger", xy(3, -3), 0);
+  const belt = put(y, "belt", xy(5, -3), 0);
+  fill(y, held, CHARGED.plain, 3);
+  until(y, 100);
+  const p = printOf(tileRef(i));
+  if (p?.card !== "standing" || !p.launch?.charge) throw Error("No cell supply");
+  const ends = p.launch.charge;
+  expect(ends.to?.ref).toBe(tileRef(to));
+  expect(ends.from[0]?.name).not.toBe(ends.to?.name);
+  expect(namedIn(saidOf(p), ends.from).parts.flatMap((part) => (typeof part === "string" ? [] : [part.ref]))).toEqual([
+    tileRef(from),
+  ]);
+  const purpose = [itemRef(CHARGED.plain), itemRef(CHARGED.gives)];
+  expect(purposeLinks(tileRef(i))).toEqual(purpose);
+  expect(purposeLinks(tileRef(held))).toEqual(purpose);
+  expect(causeLinks(held)).toEqual([itemRef(CHARGED.gives), tileRef(belt)]);
+  until(y, CHARGED.beat + 1);
+  expect(causeLinks(held)).toEqual([itemRef(item("charged2")), tileRef(belt)]);
 });
 
 test("the Reactor links an inlet and outlet on opposite edges and only generators sharing a side", () => {
