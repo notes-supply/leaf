@@ -95,7 +95,7 @@ import {
 import { aimedSpan } from "../tunnel.ts";
 import { yardStep } from "../undo-where.ts";
 import { CATCHING_UP, catchingUp, coins } from "../yard.ts";
-import { type Belted, belted, beltsButton } from "./belt-upgrade.ts";
+import { type Belted, belted, beltsButton, upgradePrices } from "./belt-upgrade.ts";
 import { cardLearnt, machineRef, openArm, openDesigns, openMarked } from "./card.ts";
 import { markedClocks } from "./clocks.ts";
 import { copyButton, pasteButton } from "./code.ts";
@@ -422,11 +422,13 @@ interface Upgrade {
  * Upgrade, once "Upgrading an area" is known: for the area marked, or with Select in hand and
  * nothing marked, for the whole yard; nothing where nothing there can be raised.
  */
-function upgradeOf(stage: Stage | null): Upgrade | null {
+function upgradeOf(stage: Stage | null): Belted<Upgrade> | null {
   const all = stage?.is === "empty";
   if ((!all && stage?.is !== "marked") || locked(S.world.open, { use: "upgrade" }) !== null) return null;
-  const cost = upgradeCost(all);
-  return cost > 0 ? { all, cost, asking: asking(upgradeKey(all, cost)), short: Math.max(0, cost - coins()) } : null;
+  const { cost, belts } = upgradePrices(all ? null : stage.mark);
+  return cost > 0
+    ? belted({ all, cost, asking: asking(upgradeKey(all, cost)), short: Math.max(0, cost - coins()) }, belts)
+    : null;
 }
 
 /** What Upgrade's press waiting for a second spends on: what it raises (the whole yard, or the area marked), at its price. */
@@ -492,7 +494,7 @@ export function handPrint(): HandPrint {
     design: acting && designsLit(S.world),
     designs: tool === "select" && !acting && S.visiting === null && designsLit(S.world),
     clock: acting && markedClocks(),
-    upgrade: belted(upgradeOf(stage)),
+    upgrade: upgradeOf(stage),
     turn: builds(tool) || turnsInHand(g),
     flip: flipsInHand(tool),
     bin: typeof g?.as === "number" ? { slot: g.as, asking: asking(deleteKey(g.as)) } : null,

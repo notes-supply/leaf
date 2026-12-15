@@ -29,6 +29,7 @@ import {
   type Yard,
 } from "@sequoia-leaf/factory";
 import { xy } from "@sequoia-leaf/factory/test/near.ts";
+import { countReads } from "@sequoia-leaf/factory/test/reads.ts";
 import { aPage, press } from "@sequoia-leaf/kit/standin.ts";
 
 import { coinsAre, ctx, type FakeLeaf, isRecord, opened, until, useFakeLeaf } from "../../test/fake-leaf.ts";
@@ -95,6 +96,24 @@ function line(y: Yard): void {
 }
 
 describe("Upgrade belts", () => {
+  test("Select updates both shortfalls without reading the whole yard again", async () => {
+    const y = yardAt(4);
+    line(y);
+    await opened(y);
+    setTool("select");
+    const reads = countReads(S.world);
+    const first = handPrint().upgrade;
+    expect(first?.belts?.short).toBeGreaterThan(0);
+    coinsAre(100_000);
+    const start = reads();
+    expect(handPrint().upgrade).toMatchObject({
+      cost: first?.cost,
+      short: 0,
+      belts: { cost: first?.belts?.cost, short: 0 },
+    });
+    expect(reads() - start).toBeLessThan(y.kind.length);
+  });
+
   test("names what it raises: belts, splitters, joiners, sorters and tunnels, and nothing else", () => {
     expect([BELT, SPLITTER, JOINER, SORTER, TUNNEL].map(isBelt)).toEqual([true, true, true, true, true]);
     expect([MILL, CRATE].map(isBelt)).toEqual([false, false]);
