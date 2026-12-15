@@ -642,6 +642,38 @@ describe("the lines between pylons", () => {
     expect(boxes.length).toBe(202);
   });
 
+  test("a long network uploads the lines without the empty yard between them, even as the view moves", () => {
+    const sc = scope();
+    const p = sure(Painter.open(document.createElement("canvas"), sc), "painter");
+    const wires = new Wires();
+    const ends: number[][] = [];
+    for (let i = 0; i < 26; i++) {
+      const x = i * 112;
+      ends.push([x, -23, x + 112, -23], [2912, x - 23, 2912, x + 89]);
+    }
+    const L = strung(...ends);
+    const frame = (x: number, y: number): void => {
+      card.clear();
+      p.begin(null);
+      wires.draw(p, { ...view, x, y }, L, { x: 0, y: 0 });
+      p.end();
+    };
+    frame(0, -23);
+    const sheet = sure(card.copied.at(-1), "wire upload");
+    expect(p.memory.sheets).toBeLessThan(1024 * 1024);
+    expect(card.boxesFrom(sheet.onto).some((b) => b.x === 0 && b.y === 0)).toBe(true);
+    frame(2713, 2690);
+    expect(card.copied).toHaveLength(0);
+    const parts = card.boxesFrom(sheet.onto);
+    expect(parts.some((b) => b.x <= 199 && b.x + b.w > 199 && b.y <= 199 && b.y + b.h > 199)).toBe(true);
+    expect(parts.every((b) => b.x >= 0 && b.y >= 0 && b.x + b.w <= view.w && b.y + b.h <= view.h)).toBe(true);
+    frame(1100, 980);
+    expect(p.sent.boxes).toBe(0);
+    wires.drop();
+    expect(p.memory.sheets).toBe(0);
+    sc.close();
+  });
+
   test("on WebGL, bakes static wires once onto a cached sheet, reuses it across frames, and repaints after context restore", () => {
     const sc = scope();
     const p = sure(Painter.open(document.createElement("canvas"), sc), "painter");

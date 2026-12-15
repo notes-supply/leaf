@@ -1,7 +1,7 @@
 /**
  * The sagging lines between pylons, with a glint running along each. The lines are worked out once
  * for each change to the yard, as the pixels along each sag: on WebGL the static dark lines are
- * baked onto a cached Sheet so every frame draws them in one quad plus only the glints, on Canvas
+ * baked onto one cached Sheet so every frame draws just the visible strips and the glints, on Canvas
  * 2D consecutive same-row or same-column pixels are merged into spans, and on a plain Pen every
  * pixel is drawn individually. A pixel two stretches of line lie on is drawn for each, and so is
  * darker.
@@ -99,14 +99,16 @@ function strung(ax: number, ay: number, bx: number, by: number): Line {
 const shows = (line: Line, view: Box): boolean =>
   line.x1 >= view.x && line.x0 < view.x + view.w && line.y1 >= view.y && line.y0 < view.y + view.h;
 
-/** Cached WebGL sheet holding all static dark wire pixels inside their tight bounding box. */
+/** One horizontal strip of the sheet, in yard pixels. */
+interface Strip extends Box {
+  readonly sx: number;
+  readonly sy: number;
+}
+
 interface Baked {
   readonly painter: Painter;
   readonly sheet: Sheet;
-  readonly x: number;
-  readonly y: number;
-  readonly w: number;
-  readonly h: number;
+  readonly strips: readonly Strip[];
 }
 
 /** Tight bounding box covering all wire pixels. */
@@ -124,16 +126,96 @@ function wireBounds(lines: readonly Line[]): Box {
   return { x: minX, y: minY, w: maxX - minX + 1, h: maxY - minY + 1 };
 }
 
-/** Paints all static dark wire pixels onto an offscreen canvas sized to `b`. */
-function paintWires(lines: readonly Line[], b: Box): HTMLCanvasElement {
-  const { c, g } = makeCanvas(b.w, b.h);
+// One yard tile. A network across a whole site can span 35 MB of mostly
+// transparent pixels. Pack occupied squares in reading order on the same
+// sheet, so neighbouring squares still draw together in one strip.
+const SIDE = 16;
+
+function pack(lines: readonly Line[], b: Box, most: number) {
+  // A small sheet (up to 1 MiB) or a dense network is cheaper in one piece.
+  if (b.w * b.h <= 512 * 512) return null;
+  const cols = Math.ceil(b.w / SIDE);
+  const rows = Math.ceil(b.h / SIDE);
+  const slots = new Int32Array(cols * rows);
+  let count = 0;
+  for (const { xs, ys } of lines) {
+    for (let k = 0; k < xs.length; k++) {
+      const col = Math.floor(((xs[k] ?? 0) - b.x) / SIDE);
+      const row = Math.floor(((ys[k] ?? 0) - b.y) / SIDE);
+      const at = row * cols + col;
+      if (slots[at] === 0) {
+        slots[at] = 1;
+        count++;
+      }
+    }
+  }
+  const w = cols * SIDE;
+  const h = Math.ceil(count / cols) * SIDE;
+  if (w > most || h > most || w * h * 2 > b.w * b.h) return null;
+
+  const strips: Strip[] = [];
+  let slot = 0;
+  for (let at = 0; at < slots.length;) {
+    if (!slots[at]) {
+      at++;
+      continue;
+    }
+    const col = at % cols;
+    const x = col * SIDE;
+    const y = Math.floor(at / cols) * SIDE;
+    const sx = (slot % cols) * SIDE;
+    const sy = Math.floor(slot / cols) * SIDE;
+    const limit = at + Math.min(cols - col, cols - (slot % cols));
+    const start = at;
+    while (at < limit && slots[at]) slots[at++] = slot++;
+    strips.push({
+      x: b.x + x,
+      y: b.y + y,
+      w: Math.min((at - start) * SIDE, b.w - x),
+      h: Math.min(SIDE, b.h - y),
+      sx,
+      sy,
+    });
+  }
+  return { w, h, cols, slots, strips };
+}
+
+/** Keep all coats of ink on a pixel together, even across a strip boundary. */
+function paintWires(lines: readonly Line[], b: Box, packed: ReturnType<typeof pack>): HTMLCanvasElement {
+  const { c, g } = makeCanvas(packed?.w ?? b.w, packed?.h ?? b.h);
   g.fillStyle = WIRE;
   g.globalAlpha = FAINT;
   // Use the same contiguous spans as the direct drawing path. Keep each line separate:
   // a crossing or a shared post gets its second coat of translucent ink.
-  for (const { runs } of lines)
-    for (let k = 0; k + 3 < runs.length; k += 4)
-      g.fillRect((runs[k] ?? 0) - b.x, (runs[k + 1] ?? 0) - b.y, runs[k + 2] ?? 1, runs[k + 3] ?? 1);
+  for (const { runs } of lines) {
+    for (let k = 0; k + 3 < runs.length; k += 4) {
+      let x = (runs[k] ?? 0) - b.x;
+      let y = (runs[k + 1] ?? 0) - b.y;
+      let w = runs[k + 2] ?? 1;
+      let h = runs[k + 3] ?? 1;
+      if (!packed) {
+        g.fillRect(x, y, w, h);
+        continue;
+      }
+      // A run is only ever one pixel wide or one pixel high.
+      const { slots, cols } = packed;
+      for (;;) {
+        const slot = slots[Math.floor(y / SIDE) * cols + Math.floor(x / SIDE)] ?? 0;
+        const dx = x % SIDE;
+        const dy = y % SIDE;
+        const dw = Math.min(w, SIDE - dx);
+        const dh = Math.min(h, SIDE - dy);
+        g.fillRect((slot % cols) * SIDE + dx, Math.floor(slot / cols) * SIDE + dy, dw, dh);
+        if (w > dw) {
+          x += dw;
+          w -= dw;
+        } else if (h > dh) {
+          y += dh;
+          h -= dh;
+        } else break;
+      }
+    }
+  }
   return c;
 }
 
@@ -170,7 +252,7 @@ export class Wires {
     this.#baked = null;
   }
 
-  /** Bakes all static dark wire pixels once into a tight-bounds `Sheet` on WebGL. */
+  /** Bakes all static dark wire pixels once into a sheet on WebGL. */
   #bake(g: Painter, lines: readonly Line[]): Baked | null {
     if (this.#baked && this.#baked.painter !== g) {
       this.#dropBaked();
@@ -183,16 +265,18 @@ export class Wires {
       this.#dropBaked();
       return null;
     }
+    const packed = pack(lines, b, g.most);
+    const { w, h } = packed ?? b;
     const sheet =
-      this.#baked && this.#baked.w === b.w && this.#baked.h === b.h
+      this.#baked && this.#baked.sheet.w === w && this.#baked.sheet.h === h
         ? this.#baked.sheet
         : (this.#dropBaked(),
-          g.sheet(b.w, b.h, () => {
+          g.sheet(w, h, () => {
             // The card took the lines back: baked again at the next frame.
             this.#dirty = true;
           }));
-    sheet.put(paintWires(lines, b), 0, 0);
-    return (this.#baked = { painter: g, sheet, ...b });
+    sheet.put(paintWires(lines, b, packed), 0, 0);
+    return (this.#baked = { painter: g, sheet, strips: packed?.strips ?? [{ ...b, sx: 0, sy: 0 }] });
   }
 
   /** Draws only the 3 moving glint pixels along each visible wire. */
@@ -244,12 +328,15 @@ export class Wires {
       if (g.webgl) {
         const baked = this.#bake(g, lines);
         if (baked) {
-          const x0 = Math.max(view.x, baked.x);
-          const y0 = Math.max(view.y, baked.y);
-          const x1 = Math.min(view.x + view.w, baked.x + baked.w);
-          const y1 = Math.min(view.y + view.h, baked.y + baked.h);
-          if (x1 > x0 && y1 > y0)
-            g.from(baked.sheet, x0 - baked.x, y0 - baked.y, x1 - x0, y1 - y0, x0 - view.x, y0 - view.y);
+          for (const s of baked.strips) {
+            if (s.y >= view.y + view.h) break;
+            if (s.y + s.h <= view.y || s.x >= view.x + view.w || s.x + s.w <= view.x) continue;
+            const x0 = Math.max(view.x, s.x);
+            const y0 = Math.max(view.y, s.y);
+            const x1 = Math.min(view.x + view.w, s.x + s.w);
+            const y1 = Math.min(view.y + view.h, s.y + s.h);
+            g.from(baked.sheet, s.sx + x0 - s.x, s.sy + y0 - s.y, x1 - x0, y1 - y0, x0 - view.x, y0 - view.y);
+          }
           this.#glints(g, lines, view, L, corner, glint);
           return;
         }
