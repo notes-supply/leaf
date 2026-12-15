@@ -1,0 +1,10 @@
+{
+  "id": "town-orders-any-mix",
+  "at": "2026-12-15T15:55Z",
+  "title": "Town orders fill from one cart of any mix, and flowers go up in the square",
+  "lines": [
+    "A fresh town order now takes 200 goods in any mix of the listed ones. Each order lists a staple a first yard can make.",
+    "Before loading docks open, press Send spares for this order on a town's card to send spare depot goods after your own work is fed.",
+    "A full order plants flowers in the square and pays Coins plus town help. Help doubles goods for a Study or plot clearing."
+  ]
+}
