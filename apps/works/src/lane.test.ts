@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import * as F from "@sequoia-leaf/factory";
+import { bareLand } from "@sequoia-leaf/factory/test/land.ts";
 import { give, staged } from "@sequoia-leaf/factory/test/yards.ts";
 
 import { gateOf, prepareGate, tellGate } from "./figure/gate.ts";
@@ -43,6 +44,23 @@ function freeOff(y: F.Yard, lane: Lane, away: number): number {
 const at = (y: F.Yard, i: number): { x: number; y: number } => ({ x: i % y.land.w, y: Math.floor(i / y.land.w) });
 
 describe("the yard's lane", () => {
+  test("equally short detours keep their side of the lane until the other way is cheaper", () => {
+    const land = bareLand(18, 9, [], [12, 4]);
+    const y = F.create({ land, tier: 4, seed: 1 });
+    const gate: Gate = { tile: [8, 6], x: 128, y: 104, out: [-1, 0], mouth: [120, 104] };
+    const costs = new Float32Array(y.kind.length).fill(1);
+    costs[6 * land.w + 10] = Infinity;
+    const north = 5 * land.w + 10;
+    const south = 7 * land.w + 10;
+    const tied = makeLane(y, gate, costs);
+    expect(tied.path[north]).toBe(1);
+    expect(tied.path[south]).toBe(0);
+    costs[north] = 1.01;
+    const cheaper = makeLane(y, gate, costs);
+    expect(cheaper.path[north]).toBe(0);
+    expect(cheaper.path[south]).toBe(1);
+  });
+
   test("runs from the gate to the depot's door, between what stands and never under it", () => {
     const y = staged("hall");
     const lane = makeLane(y, gateIn(y));

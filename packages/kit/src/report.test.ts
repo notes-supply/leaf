@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, jest, test } from "bun:test";
 
 import { type Browser, browserOf, PAGE_ERRORS_PATH } from "@sequoia-leaf/core";
 
@@ -48,6 +48,35 @@ describe("a page's reports of its failures", () => {
       },
     ]);
     expect(w.sent.find((s) => s.path === PAGE_ERRORS_PATH)?.keepalive).toBe(true);
+  });
+
+  test("a resting page gets a full visible minute before counting its pictures again", () => {
+    open();
+    const doc = Object.assign(new EventTarget(), { hidden: false, querySelector: () => null });
+    Object.defineProperty(globalThis, "document", { value: doc, configurable: true });
+    jest.useFakeTimers();
+    let scans = 0;
+    const stop = watchMemory(() => ({ canvases: ++scans }));
+    try {
+      jest.advanceTimersByTime(60_000);
+      doc.hidden = true;
+      doc.dispatchEvent(new Event("visibilitychange"));
+      jest.advanceTimersByTime(61_000);
+      doc.hidden = false;
+      doc.dispatchEvent(new Event("visibilitychange"));
+      jest.advanceTimersByTime(2_000);
+      expect(scans).toBe(0);
+      jest.advanceTimersByTime(59_000);
+      expect(scans).toBe(1);
+      stop();
+      doc.dispatchEvent(new Event("visibilitychange"));
+      jest.advanceTimersByTime(61_000);
+      expect(scans).toBe(1);
+    } finally {
+      stop();
+      jest.useRealTimers();
+      Reflect.deleteProperty(globalThis, "document");
+    }
   });
 
   test("one out-of-memory reading survives a full allowance and is taken at the failure", async () => {
