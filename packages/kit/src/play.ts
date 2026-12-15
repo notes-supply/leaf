@@ -19,6 +19,9 @@ import { timedTask } from "./scope.ts";
 
 export interface PlayReader<View, Note, Short = never> {
   view(v: unknown): View | null;
+  /** A large refresh can be unpacked in turns. A command can still overtake
+   * the read while it is being prepared, before any of it reaches the page. */
+  prepare?(view: View): Promise<void>;
   notes(v: unknown): Note[] | null;
   short?(v: unknown): Short | null;
 }
@@ -322,14 +325,19 @@ export async function openPlay<View, Command extends object, Note, Short = never
     for (const { p, answer } of done) p.answer(answer);
   }
 
-  function took(body: Record<string, unknown>, batch: readonly P[], behind: readonly P[]): (() => void) | null {
+  function took(
+    body: Record<string, unknown>,
+    batch: readonly P[],
+    behind: readonly P[],
+    prepared?: View,
+  ): (() => void) | null {
     const rules = otherRules(game, body);
     if (rules !== null) {
       newer = rules;
       return null;
     }
     const short = batch.length > 0 && reader.short !== undefined;
-    const view = short ? null : reader.view(body.state);
+    const view = short ? null : (prepared ?? reader.view(body.state));
     if (!short && view === null) return null;
     const answers = answersOf(body.results, (v) => reader.notes(v));
     if (answers === null) return null;
@@ -428,7 +436,15 @@ export async function openPlay<View, Command extends object, Note, Short = never
     const ended = endOf(reply);
     if (ended !== null) return move({ do: "stop", why: ended });
     const fresh = reply.status === 200 && isRecord(reply.body) ? reply.body : null;
-    const heard = fresh ? took({ ...fresh, results: [] }, [], []) : () => undefined;
+    let prepared: View | undefined;
+    if (fresh && reader.prepare && otherRules(game, fresh) === null) {
+      const view = reader.view(fresh.state);
+      if (view === null) return move({ do: "stop", why: "outdated" });
+      await reader.prepare(view);
+      if (line !== asked) return;
+      prepared = view;
+    }
+    const heard = fresh ? took({ ...fresh, results: [] }, [], [], prepared) : () => undefined;
     if (!heard) return move({ do: "stop", why: "outdated" });
     heard();
     if (line === asked) move({ do: "answered" });

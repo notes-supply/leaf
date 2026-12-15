@@ -17,7 +17,8 @@ ROOT = Path(__file__).resolve().parents[3]
 REVIEW = ROOT / "apps/works/review"
 PLAN = REVIEW / "pictures.ts"
 CACHE = Path(os.environ.get("XDG_CACHE_HOME", Path.home() / ".cache")) / "leaf-pictures"
-SIZES = {360: (800, 2), 412: (915, 2), 1440: (900, 1), 1920: (1080, 1), 2000: (749, 1)}
+SIZES = {360: (800, 2), 412: (915, 2), 1440: (900, 1), 1920: (1080, 1), 2000: (749, 1),
+         2048: (1006, 2), 3440: (1305, 1)}
 ENGINES = ("chromium", "firefox")
 gate = runpy.run_path(str(Path(__file__).with_name("leaf-gate.py")))
 

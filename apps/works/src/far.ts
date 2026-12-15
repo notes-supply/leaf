@@ -181,13 +181,14 @@ export function drawPlan(
   return [dx, dy];
 }
 
-/** At 8 pixels a tile the yard is still a picture. Paint its first plan one step ahead,
- * then put it on the card on a later frame. The first draw still checks it for changes. */
-export function preparePlan(g: Painter, y: Yard, L: Layout): void {
-  if (!g.webgl || countryFar.now !== null) return;
+/** At eight pixels the yard is still a picture. Only spare time goes to the first
+ * plan. Never put a partial plan on the card. If the wheel gets there first,
+ * drawPlan finishes the rows and checks for changes before showing it. */
+export function preparePlan(g: Painter, y: Yard, L: Layout, until: number): void {
+  if (!g.webgl || countryFar.now !== null || performance.now() >= until) return;
   const plan = planFor(6);
-  if (plan.land !== y.land) {
-    paintPlan(plan, y, L);
+  if (plan.land !== y.land || plan.turn < 0) {
+    paintPlan(plan, y, L, undefined, until);
     return;
   }
   if (shown.get(plan)?.painted !== plan.painted) onCard(g, plan, plan.c);

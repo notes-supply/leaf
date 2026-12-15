@@ -508,6 +508,20 @@ const scenes: Record<string, Scene> = {
   square: { page: "works", stage: "orders", open: (_, site) => `worksTownCard(${site})`, visible: ".c-dock" },
   keeper: { page: "works", stage: "orders", open: (_, site) => `worksTownCard(${site})`, visible: ".c-dock" },
   kites: { page: "works", stage: "orders", open: (_, site) => `worksTownCard(${site})`, visible: ".c-dock" },
+  "map-plan": {
+    page: "tour",
+    stage: "study",
+    open: () => `
+      works.close(); works.pick(null);
+      works.hold(true, 0, 359.25);
+      const six = worksRests().findIndex(n => Math.abs(n * devicePixelRatio - 6) < 0.001);
+      if (six < 0) throw Error("No six-pixel map step");
+      works.zoom(-100);
+      works.zoom(six);
+      works.look(...works.state().land.depot);
+    `,
+    visible: canvas,
+  },
   "map-home": {
     page: "works",
     stage: "free",
@@ -880,6 +894,11 @@ async function prepare(base: string, fixture: Scene["stage"] = "mid"): Promise<{
     await stage(base, "works", [{ others: [312_050, 431_000, 73_254, 21_045, 7_303] }]);
     await stage(base, "works", [{ text: F.encode(leader) }], crowdName(0));
     yard.sold = 150_000 * F.MILLI;
+  }
+  // Give the plan fixed belt colours. The first loads can reach different tiles
+  // before the view is held, even with both pictures stopped at the same hour.
+  if (name === "map-plan") {
+    for (let i = 0; i < yard.kind.length; i++) if (F.carries(yard.kind[i] ?? F.NONE)) yard.tint[i] = 2;
   }
   if (name === "buyer") {
     const hall = F.goal("hall");
@@ -1570,6 +1589,7 @@ function steps(view: Scene, at: number, focus = ""): Step[] {
   // phone sheet moves to the desktop edge, keeping the same server and yard.
   const reframe =
     standalone ||
+    name === "map-plan" ||
     view.lesson ||
     view.frame ||
     view.commission ||
