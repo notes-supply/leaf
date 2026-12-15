@@ -10,6 +10,7 @@ import { hash } from "@sequoia-leaf/kit/util.ts";
 
 import { STEEL } from "../art/pal.ts";
 import { generatorOf, generatorSmall, LAMPS } from "../art/reactor.ts";
+import { powerVia } from "./burner.ts";
 import type { KindPage } from "./kind.ts";
 
 const PLATE = [STEEL[2], STEEL[0]] as const;
@@ -31,6 +32,10 @@ export const generator: KindPage = {
   },
   lamps: (y, i, x, foot, _at, out) => {
     if (lampsOf(y, holderOf(y, i)) > 0) out.push({ x, y: foot - 14, r: 16, power: 0.5, reach: false });
+  },
+  standing: {
+    stats: powerVia,
+    rows: ({ heatFrom }) => (heatFrom && heatFrom.length > 1 ? [{ label: "Heat from", things: heatFrom }] : []),
   },
   map: PLATE,
   // On the plan its middle is brass while it takes heat: its wheel turning.

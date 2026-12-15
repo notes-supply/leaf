@@ -18,6 +18,7 @@ import {
   build,
   create,
   DEPOT,
+  direction,
   GATHERER,
   giveResearch,
   goal,
@@ -38,6 +39,7 @@ import {
   plotOn,
   PLOTS,
   power,
+  REACTOR,
   refusal,
   reopen,
   setFirst,
@@ -252,6 +254,49 @@ test("a full Reactor points to the Generator beyond power reach until a post con
   until(y, 170);
   expect(printOf(tileRef(i))).toMatchObject({ state: "giving" });
   expect(purposeLinks(tileRef(i))).toContain(tileRef(g));
+});
+
+test("a cold Generator links to its unpowered Reactor, then draws heat when a post reaches it", () => {
+  const y = bareYard(32, 32, [14, 12], 10);
+  S.world = y;
+  const g = put(y, "generator", [19, 14], 0);
+  const r = put(y, "reactor", [22, 14], 0);
+  fill(y, r, item("rod"), 1);
+  until(y, 10);
+  const p = printOf(tileRef(g));
+  if (p?.card !== "standing" || !p.heatFrom) throw Error("No heat sources");
+  expect(p.state).toBe("cold");
+  expect(printOf(tileRef(r))).toMatchObject({ state: "unpowered" });
+  expect(namedIn(saidOf(p), p.heatFrom).parts.flatMap((part) => (typeof part === "string" ? [] : [part.ref]))).toEqual([
+    tileRef(r),
+  ]);
+  put(y, "pylon", [18, 11], 0);
+  until(y, 20);
+  expect(printOf(tileRef(g))).toMatchObject({ state: "giving" });
+  expect(purposeLinks(tileRef(g))).toEqual([tileRef(r)]);
+});
+
+test("a Generator follows the same Reactor through a cold start and names both when another joins", () => {
+  const y = create({ tier: 7, seed: 3 });
+  S.world = y;
+  y.done = [...y.done, goal("reactor")];
+  reopen(y);
+  const g = put(y, "generator", xy(-4, 2), 0);
+  const ref = tileRef(g);
+  expect(printOf(ref)).toMatchObject({ heatFrom: [], state: "cold" });
+  const one = put(y, "reactor", xy(-4, 0), 0);
+  expect(purposeLinks(ref)).toEqual([tileRef(one)]);
+  fill(y, one, item("rod"), 1);
+  until(y, y.tick + 20);
+  expect(purposeLinks(ref)).toEqual([tileRef(one)]);
+  expect(printOf(ref)).toMatchObject({ state: "giving", connection: { via: { ref: tileRef(tileNear(0, 0)) } } });
+  const two = put(y, "reactor", xy(-7, 2), 1);
+  const paired = printOf(ref);
+  if (paired?.card !== "standing" || !paired.heatFrom) throw Error("No heat sources");
+  expect(paired.heatFrom.map((m) => m.ref)).toEqual([tileRef(one), tileRef(two)]);
+  expect(paired.heatFrom.map((m) => m.name)).toEqual(
+    [3, 2].map((d) => `${direction(d)} ${machineMention(REACTOR).name}`),
+  );
 });
 
 test("the Reactor links an inlet and outlet on opposite edges and only generators sharing a side", () => {

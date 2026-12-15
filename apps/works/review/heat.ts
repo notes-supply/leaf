@@ -25,6 +25,7 @@ export function heatYard(): F.Yard {
   put(y, "belt", xy(-6, 0), 0);
   put(y, "belt", xy(-2, 0), 0);
   put(y, "generator", xy(-4, 2), 0);
+  put(y, "reactor", xy(-7, 2), 1);
   const lit = put(y, "reactor", xy(4, 0), 0);
   put(y, "belt", xy(6, 0), 0);
   put(y, "generator", xy(4, 2), 0);
@@ -105,6 +106,53 @@ async function rods(j: Journey, near: Near) {
   await j.press("Close", close);
 }
 
+async function generators(j: Journey, near: Near) {
+  const another = button("Another", card + " button");
+  const via = `document.querySelector('${card} .k-info-stat[data-ref^="tile:"]')`;
+  await open(j, near, 0, -3, F.GENERATOR);
+  await j.picture("generator-cold");
+  await j.until("the heat source and power line", [beside, via, another].map(centre).join(" && "));
+  await j.press("The cold reactor", beside);
+  await j.until("its spent rods", link(itemRef(F.SPENT)));
+  await reveal(j, next);
+  await j.press("Where its spent rods are stuck", next);
+  await j.until("the full crate", placed(F.CRATE));
+  await j.press("Close", close);
+  await open(j, near, 4, 2, F.GENERATOR);
+  await j.picture("generator-lit");
+  await j.until("the live reactor and power connection", [beside, via, another].map(centre).join(" && "));
+  const depot = await j.read(via + ".dataset.ref");
+  const source = await j.read(beside + ".dataset.ref");
+  if (typeof depot !== "string" || typeof source !== "string") throw Error("No wire or heat source");
+  await j.press("The depot taking power", via);
+  await j.until("the depot", `${pinned(depot)} && ${placed(F.DEPOT)}`);
+  await j.press("Back", back);
+  await reveal(j, beside);
+  await j.press("The burning reactor", beside);
+  await j.until("the reactor with fuel", `${pinned(source)} && ${placed(F.REACTOR)}`);
+  await j.press("Close", close);
+  await open(j, near, -4, 2, F.GENERATOR);
+  await j.picture("generator-pair");
+  const rows = `document.querySelectorAll('${card} .k-info-rows [data-ref^="tile:"]')`;
+  const first = await j.read(rows + "[0]?.dataset.ref");
+  const second = await j.read(rows + "[1]?.dataset.ref");
+  if (typeof first !== "string" || typeof second !== "string" || first === second)
+    throw Error("The Generator must name both reactors separately");
+  const lead = link(first, ".k-info-rows"),
+    other = link(second, ".k-info-rows");
+  await j.until("the reactors on two sides", [lead, other, another].map(centre).join(" && "));
+  await j.press("The reactor above", lead);
+  await j.until("the upper reactor", `${pinned(first)} && ${placed(F.REACTOR)}`);
+  await j.press("Back", back);
+  await reveal(j, other);
+  await j.press("The reactor to the left", other);
+  await j.until("the other reactor", `${pinned(second)} && ${placed(F.REACTOR)}`);
+  await j.press("Close", close);
+}
+
 export async function heatVisit(j: Journey, near: Near) {
-  await j.rows([["Follow a reactor’s inlet, generator and blocked outlet", () => rods(j, near)]]);
+  await j.rows([
+    ["Follow a reactor’s inlet, generator and blocked outlet", () => rods(j, near)],
+    ["Trace a generator to its power line and the reactors beside it", () => generators(j, near)],
+  ]);
 }

@@ -210,6 +210,7 @@ export interface StandingPrint extends SorterPrint, CratePrint {
   readonly burning: Fuel | null;
   readonly fuelFrom?: readonly Mention[];
   readonly rods?: Rods;
+  readonly heatFrom?: readonly Mention[];
   /** What its condition says, and whether it is trouble; the state, the thing it is full of and those it waits for. */
   readonly line: string | null;
   /** Whether its ways in take turns: a joiner, a splitter with ways in, a tunnel's far mouth fed from a side (`takesTurns`). */
@@ -648,6 +649,7 @@ function statusNames(p: StandingPrint, status: string): Mention[] {
   if (p.connection) names.push(p.connection.via);
   if (p.fuelFrom) names.push(...p.fuelFrom);
   if (p.rods) names.push(...p.rods.names);
+  if (p.heatFrom) names.push(...p.heatFrom);
   for (const n of goods) if (n != null) names.push(...itemNames(n));
   // The held status can still name a load that has passed the tile.
   if ((carries(p.machine.kind) || p.machine.kind === LEAPFROG) && p.state !== "idle")
@@ -701,6 +703,7 @@ const ownPower = (stats: Description["stats"], p: StandingPrint): (Stat | string
   (stats ?? []).flatMap((st) => {
     if (typeof st === "string" || (st.label !== "Draws" && st.label !== "Gives")) return [st];
     const now = st.label === "Draws" ? p.clocked?.draws : p.clocked?.gives;
+    if (st.label === "Gives" && p.heatFrom) return [{ ...st, label: "Limit" }];
     if (st.label === "Gives" && (p.connection === null || (p.fuelFrom && !p.burning)))
       return [{ ...st, label: "Can give", value: now == null ? st.value : powerText(now) }];
     return [now === null || now === undefined ? st : { ...st, value: powerText(now) }];

@@ -36,6 +36,7 @@ import {
   FRONT_INPUTS,
   fuelAt,
   GATHERING,
+  GENERATOR,
   GIVES,
   givesAt,
   type Goal,
@@ -163,7 +164,7 @@ import { type DesignsPrint, forgetKey } from "./designs.ts";
 import { openTools } from "./dock.ts";
 import { givenIn } from "./goal.ts";
 import { groundOf } from "./ground.ts";
-import { reactorAt } from "./heat.ts";
+import { generatorAt, reactorAt } from "./heat.ts";
 import type { ClearingPrint, GroundPrint, PlotPrint } from "./land.ts";
 import { launchPrint } from "./launch.ts";
 import { flowOf, numbersOf, saysNumbers } from "./numbers.ts";
@@ -412,8 +413,9 @@ function standingPrint(i: number, k: Kind): StandingPrint {
   const pylon = k === PYLON ? pylonAt(w, i) : null;
   const burning = st?.state === "giving" ? (fuelAt(w, i) ?? null) : null;
   const fuels = BURNS[k];
-  const connection = k === WHEEL || fuels ? connectionAt(w, i) : undefined;
+  const connection = k === WHEEL || k === GENERATOR || fuels ? connectionAt(w, i) : undefined;
   const burner = fuels && st ? burnerAt(w, i, fuels, st, burning) : null;
+  const generator = k === GENERATOR && st ? generatorAt(w, i, st) : null;
   const reactor = k === REACTOR && st ? reactorAt(w, i, st) : null;
   const gathering = k === GATHERING ? gatheringAt(w, i) : null;
   const junction =
@@ -448,6 +450,7 @@ function standingPrint(i: number, k: Kind): StandingPrint {
       ? crateAt(w, i, !!cause)
       : (usual ??
         made ??
+        generator?.purpose ??
         reactor?.purpose ??
         burner?.purpose ??
         (k === PYLON || k === UNPACKER || MIX_OF[k] ? piecePurpose(k) : null));
@@ -473,12 +476,13 @@ function standingPrint(i: number, k: Kind): StandingPrint {
     },
     line: worth
       ? `Goods worth ${whole(worth.have)}\u00a0/\u00a0${whole(worth.of)}`
-      : (working ?? pylon?.line ?? reactor?.line ?? burner?.line ?? st?.line ?? null),
+      : (working ?? pylon?.line ?? generator?.line ?? reactor?.line ?? burner?.line ?? st?.line ?? null),
     turns: takesTurns(w, i),
     trouble: st?.trouble ?? false,
     state: st?.state ?? null,
     burning,
     ...(burner ? { fuelFrom: burner.from } : {}),
+    ...(generator ? { heatFrom: generator.sources } : {}),
     ...(reactor ? { rods: reactor.rods } : {}),
     spare: st?.spare ?? null,
     missing: st?.missing ?? [],
