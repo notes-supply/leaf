@@ -162,28 +162,22 @@ test("a tile owns only a finger's tap, including the next finger with a new poin
   expect(tap(gear, 185, { pointerType: "touch", pointerId: 4 })).toEqual(allowed);
 });
 
-test("when a sheet moves over the tap, only the action now under the finger waits", () => {
+test("a sheet catches the second tap at the same spot but leaves the rest of the new button usable", () => {
   const { tap } = presses();
   const sheet = document.createElement("section");
-  const lid = document.createElement("button");
-  const move = document.createElement("button");
+  const back = document.createElement("button");
   const finger = { pointerType: "touch" };
-  tap(new Part("canvas"), 150, finger);
-  const finished = Promise.withResolvers<void>();
-  for (const b of [lid, move]) Object.defineProperty(b, "animate", { value: () => ({ finished: finished.promise }) });
-  sheet.append(lid, move);
+  sheet.append(back);
   document.body.append(sheet);
-  let under = lid;
-  Object.assign(document, { elementFromPoint: () => under });
+  Object.assign(document, { elementFromPoint: () => back });
+  tap(control("Follow the belt"), 150, finger);
   guardSheet(sheet);
-  expect(lid.getAttribute("aria-disabled")).toBe("true");
-  under = move;
+  expect(tap(back, 129, finger)).toEqual(allowed);
+  tap(new Part("canvas"), 150, finger);
   guardSheet(sheet);
-  expect(lid.getAttribute("aria-disabled")).toBeNull();
-  expect(move.getAttribute("aria-disabled")).toBe("true");
-  expect(tap(move, 150, finger)).toEqual(blocked);
-  expect(tap(lid, 230, finger)).toEqual(allowed);
-  finished.resolve();
+  clock.now = QUIET_MS + 1;
+  expect(tap(back, 150, finger)).toEqual(blocked);
+  expect(tap(back, 150, finger)).toEqual(allowed);
 });
 
 test("a rebuilt confirmation must wait even after moving away, including keyboard presses", () => {

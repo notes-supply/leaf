@@ -911,6 +911,15 @@ button.k-slot:hover:where(:not(.k-guarded)) {
   padding-top: calc(var(--k-gutter) + env(safe-area-inset-top, 0px));
   padding-bottom: var(--k-gutter);
 }
+/* A repeated tap lands on the sheet, clear of the new action underneath. */
+.k-info.sheet.k-over-tap::after {
+  content: "";
+  position: fixed;
+  z-index: 4;
+  inset: var(--k-tap-at);
+  width: var(--k-tap-size);
+  height: var(--k-tap-size);
+}
 .k-info-head {
   display: flex;
   align-items: center;
