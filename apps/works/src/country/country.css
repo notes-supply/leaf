@@ -459,6 +459,10 @@ body.on-map.c-picking #power * {
   .c-body.k-info-mid {
     --k-info-gap: var(--k-label-gap);
   }
+  /* Give the whole reward the same body face as the building prices. At 360 px both buyers stay in reach. */
+  .c-split b:has(.k-named) {
+    font: var(--f-ui);
+  }
   /* Keep the last price as bright as the first, just above the scroll cue. */
   .c-body.k-info-mid::after {
     background: linear-gradient(transparent 60%, var(--k-plum));
