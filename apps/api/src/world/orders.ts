@@ -18,6 +18,7 @@ const OrderRow = Schema.Struct({
   town: Schema.Int,
   n: Schema.Int,
   want: Schema.String,
+  carried: Schema.Int,
   pay: Schema.Int,
   filledAt: Schema.NullOr(Schema.Int),
 });
@@ -121,7 +122,7 @@ export class TownOrders extends Context.Service<
         Request: Schema.NullOr(PlayerUuid),
         Result: OpenRow,
         execute: (player) => sql`
-          SELECT o.town, o.n, o.want, o.pay, o.filled_at AS filledAt, p.want AS previous,
+          SELECT o.town, o.n, o.want, o.carried, o.pay, o.filled_at AS filledAt, p.want AS previous,
             (SELECT coalesce(sum(g.counted), 0) FROM town_gifts g
               WHERE g.town=o.town AND g.n=o.n AND g.player_id IS NOT ${player}) AS others
           FROM town_orders o LEFT JOIN town_orders p ON p.town=o.town AND p.n=o.n-1
@@ -137,7 +138,7 @@ export class TownOrders extends Context.Service<
         Request: Schema.Struct({ town: Schema.Int, n: Schema.Int }),
         Result: OrderRow,
         execute: ({ town, n }) => sql`
-          SELECT town, n, want, pay, filled_at AS filledAt FROM town_orders WHERE town=${town} AND n=${n}
+          SELECT town, n, want, carried, pay, filled_at AS filledAt FROM town_orders WHERE town=${town} AND n=${n}
         `,
       });
       const grants = SqlSchema.findOne({
@@ -242,7 +243,7 @@ export class TownOrders extends Context.Service<
           return towns.map((_t, place): WorldOrder | null => {
             const open = openOf(rows, place)[0];
             if (open === undefined) return null;
-            const { target, want } = F.poolOf(countsOf(open.want));
+            const { target, want } = F.poolOf(countsOf(open.want), open.carried);
             const last = open.previous === null ? [] : Object.keys(F.tally(F.poolOf(countsOf(open.previous)).want));
             const limit = Math.max(0, target - open.others);
             return { n: open.n, want: F.tally(want), cap: F.tally(want.map((n) => Math.min(n, limit))), limit, last };
@@ -371,7 +372,7 @@ export class TownOrders extends Context.Service<
               yield* late(player, o, had, gave, tier, now);
               continue;
             }
-            const { target, want } = F.poolOf(countsOf(o.want));
+            const { target, want } = F.poolOf(countsOf(o.want), o.carried);
             const receipt = cartReceipt(want, want, gave, had);
             if (had && receipt.coins === 0 && had.given === receipt.given) continue;
             // Another cart may have arrived after this yard set out. Honour its arrival
@@ -422,7 +423,7 @@ export class TownOrders extends Context.Service<
           return towns.map((_t, place): TownShown => {
             const [open, next] = openOf(rows, place);
             const to = open === undefined ? [] : gifts.filter((g) => g.town === place && g.n === open.n);
-            const { target, want } = F.poolOf(countsOf(open?.want ?? "{}"));
+            const { target, want } = F.poolOf(countsOf(open?.want ?? "{}"), open?.carried);
             const given = onBoard(to);
             const yours = to.find((g) => g.playerId === player);
             const paid = gifts
@@ -446,7 +447,7 @@ export class TownOrders extends Context.Service<
                       cartPay: yours?.cartPay ?? 0,
                       anyone: true,
                     },
-              next: next === undefined ? null : F.tally(F.poolOf(countsOf(next.want)).want),
+              next: next === undefined ? null : F.tally(F.poolOf(countsOf(next.want), next.carried).want),
               filled: (open?.n ?? 1) - 1,
               orderGoods: credited.get(place) ?? 0,
               paid: paid === undefined ? null : { n: paid.n, coins: paid.paid ?? 0, help: paid.help },

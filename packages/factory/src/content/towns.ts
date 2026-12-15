@@ -3,8 +3,6 @@ import { CART_HOLDS } from "../kinds/rings.ts";
 /** One full cart of any mix. Every order includes something made by a mill on the starting plot. */
 export const TOWN_ORDERS = {
   goods: CART_HOLDS,
-  /** A ceiling on the old guild-sized asks. Keep the order, every choice, every receipt and its Coin pot. */
-  postedGoods: 5 * CART_HOLDS,
   coinsPerGood: 2,
   /** A solo order earns this fraction of a tier's research. Early yards save it for the Study. */
   researchPercent: 1,

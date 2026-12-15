@@ -15,8 +15,8 @@ if (!path) throw new Error("Missing snapshot");
 const db = new Database(path, { readonly: true });
 const land = db.query<{ body: string }, [string]>("SELECT body FROM works_lands WHERE id = ?");
 const open = db
-  .query<{ town: number; n: number; want: string }, []>(
-    "SELECT town,n,want FROM town_orders WHERE filled_at IS NULL ORDER BY town,n",
+  .query<{ town: number; n: number; want: string; carried?: number }, []>(
+    "SELECT * FROM town_orders WHERE filled_at IS NULL ORDER BY town,n",
   )
   .all();
 const gifts = db.query<{ given: string; counted: number }, [number, number]>(
@@ -49,13 +49,13 @@ const totals = {
 for (const o of open) {
   const given = gifts.all(o.town, o.n);
   const want = countsOf(o.want);
-  const pool = F.poolOf(want);
+  const counted = given.reduce((n, g) => n + g.counted, 0);
+  const pool = F.poolOf(want, o.carried ?? counted);
   if (pool.target < want.reduce((a, b) => a + b, 0)) totals.shortened++;
   for (const k of F.ALL_ITEMS) if (want[k] && !pool.want[k]) totals.choicesLost++;
   const staple = F.TOWN_ORDERS.staples.find((s) => pool.want[F.item(s)] === pool.target);
-  if (staple && pool.target > 0) totals.readyToFill++;
+  if (staple && pool.target > counted && pool.target <= counted + F.CART_HOLDS) totals.readyToFill++;
   if (!given.length) continue;
-  const counted = given.reduce((n, g) => n + g.counted, 0);
   totals.leftNow += Math.max(0, pool.target - counted);
   const left = want.slice();
   for (const g of given) {

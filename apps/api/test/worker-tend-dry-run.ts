@@ -72,6 +72,7 @@ const Header = Schema.Struct({
         town: Schema.Int,
         n: Schema.Int,
         want: Schema.String,
+        carried: Schema.optionalKey(Schema.Int),
         pay: Schema.Int,
         givers: Schema.Int,
         posted_at: Schema.Int,
@@ -162,7 +163,7 @@ const snapshot = Effect.gen(function* () {
           yield* sql`SELECT player_id, game, rev, '' AS state, updated_at FROM play_state WHERE game = 'works' ORDER BY player_id`,
         standings:
           yield* sql`SELECT player_id, game, score, also, guest, updated_at FROM standings WHERE game = 'works'`,
-        town_orders: yield* sql`SELECT town, n, want, pay, givers, posted_at, filled_at FROM town_orders`,
+        town_orders: yield* sql`SELECT * FROM town_orders`,
         town_built: yield* sql`SELECT town, thing, player_id, sold, at FROM town_built`,
         town_gifts: yield* sql`SELECT * FROM town_gifts`,
         coins:
@@ -586,12 +587,15 @@ function replay(
       yield* townBuilt;
       yield* ordersSized;
       yield* cartPay;
-      yield* townHelp;
+      // An older snapshot still needs the starting count taken from its gifts.
+      const shared = tables.town_orders.every((o) => o.carried !== undefined);
+      if (shared) yield* townHelp;
       // Outposts held, read as each yard is told its roads between gates (`WorldClaims.towns`): none on a lone home.
       yield* worldOutposts;
       for (const [table, rows] of Object.entries(tables)) {
         for (const row of rows) yield* sql`INSERT INTO ${sql(table)} ${sql.insert(row)}`;
       }
+      if (!shared) yield* townHelp;
     }),
   ).pipe(Layer.provideMerge(memory));
   const services = Layer.merge(WorldClaims.layer, TownOrders.layer).pipe(

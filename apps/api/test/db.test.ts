@@ -43,11 +43,17 @@ function onFile<A, E>(path: string, program: Effect.Effect<A, E, SqlClient.SqlCl
   return Effect.runPromise(program.pipe(Effect.provide(database)));
 }
 
-const beforeEstates = (sql: SqlClient.SqlClient) =>
+const beforeTownHelp = (sql: SqlClient.SqlClient) =>
   Effect.all([
     sql`DROP INDEX town_open`,
     sql`DROP INDEX town_help`,
     sql`ALTER TABLE town_gifts DROP COLUMN help`,
+    sql`ALTER TABLE town_orders DROP COLUMN carried`,
+  ]);
+
+const beforeEstates = (sql: SqlClient.SqlClient) =>
+  Effect.all([
+    beforeTownHelp(sql),
     sql`DROP TABLE works_watched`,
     sql`DROP TABLE works_sky_refunds`,
     sql`DROP TABLE works_outpost_refunds`,
@@ -430,6 +436,34 @@ describe("the database", () => {
       { name: "achievements", started_at: null, cursor: null },
       { name: "credits", started_at: null, cursor: null },
     ]);
+  });
+
+  it("keeps all past gifts and freezes the starting count of the shared order just once", async () => {
+    const path = join(directory, "leaf.db");
+    await onFile(
+      path,
+      Effect.gen(function* () {
+        const sql = yield* SqlClient.SqlClient;
+        yield* beforeTownHelp(sql);
+        yield* sql`DELETE FROM effect_sql_migrations WHERE migration_id >= 93`;
+        yield* sql`INSERT INTO town_orders (town,n,want,pay,givers,posted_at)
+        VALUES (0,1,'{"tool":1200}',2000,4,0), (0,2,'{"gear":600}',1000,4,0)`;
+        yield* sql`INSERT INTO town_gifts (town,n,player_id,given,counted,cart_pay,at)
+        VALUES (0,1,${alice},'{"tool":300}',300,300,1), (0,1,'second','{"tool":75}',75,75,1)`;
+      }),
+    );
+    expect(await query(path, (sql) => sql`SELECT n,carried,pay FROM town_orders ORDER BY n`)).toEqual([
+      { n: 1, carried: 375, pay: 2000 },
+      { n: 2, carried: 0, pay: 1000 },
+    ]);
+    expect(
+      await query(
+        path,
+        (sql) => sql`SELECT sum(counted) AS given,sum(cart_pay) AS paid,sum(help) AS help FROM town_gifts`,
+      ),
+    ).toEqual([{ given: 375, paid: 375, help: 0 }]);
+    await query(path, (sql) => sql`UPDATE town_gifts SET counted=110 WHERE player_id='second'`);
+    expect(await query(path, (sql) => sql`SELECT carried FROM town_orders WHERE n=1`)).toEqual([{ carried: 375 }]);
   });
 
   it("gives existing founders their accolade dated from the gift ledger, leaving gifts and prior awards alone", async () => {

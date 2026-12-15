@@ -325,12 +325,11 @@ export function drawOrder({ town, kind, n }: { town: number; kind: string; n: nu
   return { want, pay: goods * coinsPerGood };
 }
 
-/** A posted mix becomes alternatives without rewriting it. Older orders without a starter get planks too. */
-export function poolOf(posted: Counts) {
-  const target = Math.min(
-    TOWN_ORDERS.postedGoods,
-    posted.reduce((a, b) => a + b, 0),
-  );
+/** Keep every posted choice and receipt. No order needs more than a cart beyond
+ * what the town had already counted at the change. Never move the target with later gifts. */
+export function poolOf(posted: Counts, carried = 0) {
+  const total = posted.reduce((a, b) => a + b, 0);
+  const target = Math.min(carried + TOWN_ORDERS.goods, total);
   const want = posted.map((n) => (n > 0 ? target : 0));
   if (!TOWN_ORDERS.staples.some((name) => want[item(name)])) want[item("plank")] = target;
   return { target, want };

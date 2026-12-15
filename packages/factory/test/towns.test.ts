@@ -390,9 +390,12 @@ describe("one shared town order", () => {
   });
 
   it("keeps every option on a large posted order and adds a mill good where needed", () => {
-    const pool = F.poolOf(F.untally({ wire: 8000, tool: 1000, pipe: 100 }, 1e6));
-    expect(pool.target).toBe(5 * F.CART_HOLDS);
-    expect(F.tally(pool.want)).toEqual({ plank: 1000, wire: 1000, tool: 1000, pipe: 1000 });
+    const older = F.untally({ wire: 8000, tool: 1000, pipe: 100 }, 1e6);
+    expect(F.poolOf(older).target).toBe(F.CART_HOLDS);
+    const pool = F.poolOf(older, 700);
+    expect(pool.target).toBe(700 + F.CART_HOLDS);
+    expect(F.tally(pool.want)).toEqual({ plank: 900, wire: 900, tool: 900, pipe: 900 });
+    expect(F.poolOf(older, 9000).target).toBe(9100);
   });
 
   it("saves a proportional match from each tier and never finishes research with help alone", () => {

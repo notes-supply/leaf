@@ -166,7 +166,7 @@ describe("a town's order", () => {
         yours: { pipe: 10, pot: 5, lantern: 2 },
         cartPay: 17,
       },
-      next: { plank: 400 },
+      next: { plank: 200 },
       orderGoods: 51,
       filled: 0,
       paid: null,
@@ -180,7 +180,7 @@ describe("a town's order", () => {
     expect(await Promise.all(MEMBERS.map(coins))).toEqual(MEMBERS.map(() => 17 + PAY / 4));
     const after = await towns(bo);
     expect(after.saltby).toMatchObject({
-      order: { n: 2, want: { plank: 400 } },
+      order: { n: 2, want: { plank: 200 } },
       orderGoods: 68,
       filled: 1,
       paid: { n: 1, coins: PAY / 4 },
@@ -346,7 +346,7 @@ describe("an order open to all", () => {
     expect(await told(T0)).toMatchObject({ n: 1, limit: 38, cap: { pipe: 38, pot: 38, lantern: 38, plank: 38 } });
     expect(await shown(T0)).toMatchObject({
       order: { target: 68, given: { pot: 30, pipe: 4 }, yours: { pipe: 4 }, anyone: true, pay: PAY },
-      next: { plank: 400 },
+      next: { plank: 200 },
     });
     expect(
       await leaf.query((sql) => sql`SELECT n, want, pay FROM town_orders WHERE town=${SALTBY} ORDER BY n`),
@@ -362,7 +362,7 @@ describe("an order open to all", () => {
     expect(await filled()).toBe(T0);
     expect(await told(T0)).toMatchObject({
       n: 2,
-      limit: 400,
+      limit: 200,
       last: expect.arrayContaining(["pipe", "pot", "lantern"]),
     });
     await keep(solo, { pot: 68 }, T0 + HOUR);
