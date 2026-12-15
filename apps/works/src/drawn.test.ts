@@ -556,17 +556,27 @@ describe("a plan's picture", () => {
     const was = { world: S.world, view: S.view };
     S.world = y;
     const p = sure(Painter.open(document.createElement("canvas"), scope()), "painter");
-    const frame = (px: number): number => {
+    const frame = (px: number, until = Infinity): number => {
       S.view = { w: 600, h: 400, z: px / 16, dpr: 1 };
       card.clear();
       p.begin(null);
-      if (px === 8) preparePlan(p, y, layout(y));
+      if (px === 8) preparePlan(p, y, layout(y), until);
       else drawPlan(p, y, layout(y), 0, 0);
       p.end();
       return card.copied.filter((c) => c.w === y.land.w * 6).length;
     };
     try {
-      expect([frame(8), frame(8), frame(6)]).toEqual([0, 1, 0]);
+      // A late frame, then one with time to paint one row. Neither the next
+      // share nor a late upload should put a partial picture on the card.
+      const clock = { t: 0 };
+      const real = performance.now.bind(performance);
+      performance.now = () => ++clock.t;
+      try {
+        expect([frame(8, 0), frame(8, clock.t + 2), frame(8), frame(8, 0)]).toEqual([0, 0, 0, 0]);
+      } finally {
+        performance.now = real;
+      }
+      expect([frame(8), frame(6)]).toEqual([1, 0]);
       frame(8);
       must(y, { do: "build", kind: "pylon", x: 6, y: 6, dir: 0 });
       expect([frame(6), frame(6)]).toEqual([1, 0]);
