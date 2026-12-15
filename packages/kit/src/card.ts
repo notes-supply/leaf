@@ -23,6 +23,7 @@ import { drawInto } from "./into.ts";
 import { fitHead, length, sheetScreen } from "./measure.ts";
 import { beside, type Box, footed, type Keep, type Side } from "./place.ts";
 import { longPress } from "./press.ts";
+import { guardSheet } from "./repeat.ts";
 import { type Release, scope } from "./scope.ts";
 
 export type {
@@ -363,6 +364,13 @@ export function markScroll(m: HTMLElement): void {
   // Measure before switching the cue. A layout read between the two changes
   // can hide it for a moment and clamp the last row one cue short of the end.
   const { scrollTop, clientHeight, scrollHeight } = m;
+  // A sticky heading leaves with its section. Once the section is too
+  // short to show that heading, don't leave half of it under the head.
+  if ((scrollTop || m.classList.contains("scrolled")) && m.closest(".k-info.sheet")) {
+    const edge = m.getBoundingClientRect().top;
+    for (const label of m.querySelectorAll(".k-info-row > .k-label"))
+      label.classList.toggle("past", label.getBoundingClientRect().top < edge - 0.5);
+  }
   m.classList.toggle("more", scrollTop + clientHeight < scrollHeight - 2);
   m.classList.toggle("scrolled", scrollTop > 2);
 }
@@ -420,6 +428,7 @@ function placeCard(card: HTMLElement, o: Open, how: "keep" | "follow" | "new"): 
     }
   }
   scrollBack(card, scrolled);
+  if (card.classList.contains("sheet")) guardSheet(card);
   return placed;
 }
 
@@ -520,13 +529,10 @@ const howPlaced = (prev: Open | null, o: Open): "keep" | "follow" | "new" =>
 const sameShown = (prev: Open | null, o: Open): boolean =>
   sameCard(prev, o) && prev.stack.length === o.stack.length && sameThing(prev.stack.at(-1), o.stack.at(-1));
 
-type Swapped = { node: HTMLElement; scrolled: Scrolls | null };
-
-function swapIn(was: HTMLElement | null, card: HTMLElement, again: boolean): Swapped {
+function swapIn(was: HTMLElement | null, card: HTMLElement, again: boolean): HTMLElement {
   if (was && again) {
-    const scrolled = scrollsOf(was);
     drawInto(was, card);
-    return { node: was, scrolled };
+    return was;
   }
   const focused = was?.contains(document.activeElement) ?? false;
   if (was) {
@@ -535,7 +541,7 @@ function swapIn(was: HTMLElement | null, card: HTMLElement, again: boolean): Swa
   } else document.body.append(card);
   hear(card);
   if (focused && card.hasAttribute("tabindex")) card.focus({ preventScroll: true });
-  return { node: card, scrolled: null };
+  return card;
 }
 
 function putAway(was: HTMLElement | null): void {
@@ -565,7 +571,10 @@ const view: View = {
     unpeek();
     describedBy(null);
     if (!o || !d) return putAway(was);
-    const { node: card, scrolled } = swapIn(was, drawCard(d, faceOf(o), hands), sameShown(prev, o));
+    // Building the next card can move a live block (Clock or Shares)
+    // out of the old one, collapsing the middle and resetting its scroll.
+    const scrolled = was && sameShown(prev, o) ? scrollsOf(was) : null;
+    const card = swapIn(was, drawCard(d, faceOf(o), hands), scrolled !== null);
     page.node = card;
     observeOpen(card, o.from);
     if (!placeCard(card, o, howPlaced(prev, o))) return deck.close();

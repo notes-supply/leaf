@@ -171,10 +171,13 @@ export function drawPlan(
       P,
       view,
     );
+  lap("nearby plans");
   const plan = planFor(P);
   const painted = paintPlan(plan, y, L);
   const pic = country?.cut(painted, y, L.owned, P, plan.painted) ?? painted;
+  lap("plan");
   g.from(onCard(g, plan, pic), 0, 0, pic.width, pic.height, dx, dy);
+  lap("plan upload");
   overPlan(g, plan, y, dx, dy, S.borders, view, plotAsked(y));
   // In the country, the yard's own lamplight over its plan, as the land round it has its towns' (`map/markers.ts`).
   if (country !== null) yardLamplight(g, y, L, dx, dy, z);
@@ -248,6 +251,7 @@ function neighboursFar(dx: number, dy: number, z: number) {
 
 /** The yard's plan at `P` pixels a tile as the far rungs lay it (`drawPlan`: cut to its plots in the country), for the rung drawn under the near view as the view moves to it or from it (`under.ts`). */
 export function planAt(y: Yard, L: Layout, P: number): HTMLCanvasElement {
+  lap("nearby plans");
   const plan = planFor(P);
   const painted = paintPlan(plan, y, L);
   return countryFar.now?.cut(painted, y, L.owned, P, plan.painted) ?? painted;

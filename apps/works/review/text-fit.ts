@@ -1,8 +1,78 @@
 import type { linkFit as CheckLinks } from "./link-fit.ts";
 
+/** The subject can move or sit behind the sheet. Only the fixed bars
+ * bound a scrolling card. Resolve the safe area lengths in the page. */
+export function cardRoom(card: HTMLElement, redraw?: () => void) {
+  const r = card.getBoundingClientRect();
+  const kind = card.dataset.kitCard?.split(":")[0];
+  const panes = [card, ...card.querySelectorAll<HTMLElement>(".k-info-mid")];
+  const scrolls = panes.some((p) => p.scrollHeight > p.clientHeight + 2);
+  let clipped = Math.max(0, -r.top, -r.left, r.right - innerWidth, r.bottom - innerHeight);
+  let spare = 0;
+  let reset = 0;
+  if (card.classList.contains("sheet")) {
+    const gap = document.createElement("div");
+    gap.style.cssText =
+      "position:fixed;visibility:hidden;top:var(--sheet-top,0px);bottom:max(var(--floor,var(--sheet-floor,0px)),var(--over-key,0px))";
+    if (card.matches("body:is(.far,.abroad) > :not(.top)"))
+      gap.style.top = "max(var(--sheet-top,0px),var(--sideb,0px))";
+    card.append(gap);
+    const available = gap.getBoundingClientRect();
+    const gutter = 2 * parseFloat(getComputedStyle(gap).getPropertyValue("--u"));
+    gap.remove();
+    clipped = Math.max(clipped, available.top - r.top, r.bottom - available.bottom);
+    if (scrolls) spare = Math.max(0, available.height - r.height - gutter);
+  } else if (scrolls) {
+    let bottom = innerHeight;
+    for (const hud of document.querySelectorAll("#dock, #hand, #side button, #cat, #abroad")) {
+      const b = hud.getBoundingClientRect();
+      // The line reserved for the next message stays clear even while quiet.
+      if (b.bottom <= r.bottom || b.right <= r.left || b.left >= r.right) continue;
+      if (hud.id === "hand" || getComputedStyle(hud).visibility === "visible") bottom = Math.min(bottom, b.top);
+    }
+    // Floating cards leave a four-pixel edge at the window or the next bar.
+    spare = Math.max(0, bottom - r.bottom - 4);
+  }
+  for (const pane of panes) {
+    clipped = Math.max(clipped, pane.scrollWidth - pane.clientWidth);
+    if (pane.scrollHeight > pane.clientHeight + 1) {
+      const start = pane.scrollTop;
+      // These samples share a single frame. Deliver the scroll before
+      // reading the cue and section labels, then restore the opening view.
+      const move = (top: number) => {
+        pane.scrollTop = top;
+        pane.dispatchEvent(new Event("scroll"));
+      };
+      if (/^(scroll|auto)$/.test(getComputedStyle(pane).overflowY)) move(pane.scrollHeight);
+      clipped = Math.max(clipped, pane.scrollHeight - pane.clientHeight - pane.scrollTop);
+      // At the last row a section label must not straddle the header.
+      const edge = pane.getBoundingClientRect().top;
+      for (const label of pane.querySelectorAll(".k-info-row > .k-label")) {
+        if (getComputedStyle(label).visibility !== "visible") continue;
+        const { top, bottom } = label.getBoundingClientRect();
+        clipped = Math.max(clipped, Math.min(edge - top, bottom - edge));
+      }
+      if (redraw && pane.matches(".k-info-mid")) {
+        // A live update must leave the last row where the player put it.
+        const last = pane.scrollTop;
+        redraw();
+        const next = card.querySelector<HTMLElement>(".k-info-mid");
+        reset = Math.max(0, last - (next?.scrollTop ?? 0));
+        if (next) next.scrollTop = start;
+      } else move(start);
+    }
+  }
+  return { kind, spare, clipped, reset };
+}
+
 /** Runs in the photographed page, after its fonts are ready. Keep the report
  * structural. Never put words from the page into a picture log. */
-export function textFit(research: boolean, linkFit: typeof CheckLinks) {
+export function textFit(
+  research: boolean,
+  linkFit: typeof CheckLinks,
+  measureCard: typeof cardRoom,
+  root: Element = document.body,
+) {
   const surfaces = ".k-info, .k-panel, .k-paper, .k-say, .c-dock, .here-card, .k-plaque, .k-tip, [role=dialog]";
   const cards = surfaces + ", .k-card, .goal, .study-step, .road-tier, .study-ribbon, .study-tools";
   const findings = new Map<string, number>();
@@ -165,7 +235,13 @@ export function textFit(research: boolean, linkFit: typeof CheckLinks) {
     for (const mark of root.querySelectorAll("button, input, select, .study-status > .k-i, .study-pic > *, .study-dot"))
       put(mark, mark.getBoundingClientRect(), true);
   }
-  check(document.body);
+  check(root);
+  for (const card of document.querySelectorAll<HTMLElement>(".k-info.pinned")) {
+    const { kind, spare, clipped, reset } = measureCard(card);
+    if (spare > 1) note(kind + " scrolls with room to spare", spare);
+    if (clipped > 1) note(kind + " clipped", clipped);
+    if (reset > 1) note(kind + " loses its last row on refresh", reset);
+  }
   // A short card may scroll its instructions. Never shrink a sentence to label size.
   for (const body of document.querySelectorAll(
     '.k-info.pinned[data-kit-card^="tile:"] :is(.k-info-glance, .k-info-body, .said, .k-info-tag)',
@@ -292,7 +368,7 @@ export function textFit(research: boolean, linkFit: typeof CheckLinks) {
     if (!steps.size) throw new Error("No studies checked");
   }
   return {
-    textFit: innerWidth,
+    textFit: `${innerWidth}x${innerHeight}`,
     lines,
     links,
     steps: steps.size,

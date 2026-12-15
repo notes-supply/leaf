@@ -150,6 +150,11 @@ export class WorksWindow {
     return times;
   }
 
+  /** A journey can sample a fast frame too. The page itself only totals slow frames. */
+  sample() {
+    return { at: this.start, px: this.#px, ms: this.#times(this.start, performance.now()) };
+  }
+
   count(gap: number, slow: boolean, behind: boolean | null): void {
     const end = this.start + gap;
     const t = this.#totals;

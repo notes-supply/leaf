@@ -9,10 +9,12 @@ import { forget, learn, needsFirst } from "@sequoia-leaf/factory/test/goals.ts";
 import { near, tileNear } from "@sequoia-leaf/factory/test/near.ts";
 import { smelterBanks } from "@sequoia-leaf/factory/test/smelteryard.ts";
 import { fillHand, must, staged } from "@sequoia-leaf/factory/test/yards.ts";
+import { CONTROLS } from "@sequoia-leaf/kit/keys.ts";
 import { readWorld } from "@sequoia-leaf/world";
 
 import { squaresOf } from "../src/country/squares.ts";
 import { freeGates } from "../src/outposts/gates.ts";
+import { cardSamples } from "./card-room.ts";
 import { chargeYard } from "./charge.ts";
 import { oneBeltShort, sideOrders } from "./commissions.ts";
 import { boxes, goodsYard } from "./goods.ts";
@@ -26,7 +28,7 @@ import { backedUpCrate, cartStopLine, joinerYard, routesYard } from "./routing.t
 import { shootFirefox } from "./shot-firefox.ts";
 import { servePage, type Step } from "./shots.ts";
 import { beforeTenth, freePort, placeHome, serve, stage } from "./stage.ts";
-import { textFit } from "./text-fit.ts";
+import { cardRoom, textFit } from "./text-fit.ts";
 import { layTunnel } from "./tunnel.ts";
 
 type Size = readonly [number, number, number];
@@ -224,6 +226,32 @@ const beltInHand: Scene = {
   visible: canvas,
 };
 
+// A clearing under a tall purse and the named yard's power. Centre its
+// sign in the remaining space, where keeping clear used to halve a sheet.
+const phonePlot: Scene = {
+  page: "tour",
+  stage: "holding",
+  open: () => `
+    works.close(); works.pick(null);
+    works.zoom(8); works.zoom(-2);
+    works.seePlot("n-workings", true);
+    works.close();
+    document.querySelector('#track button[aria-expanded=true]')?.click();
+    await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+    const [x,y] = works.state().land.depot;
+    const post = works.seePlot("n-workings");
+    const depot = works.page(x,y);
+    const step = works.page(x+1,y).x - depot.x;
+    const top = document.querySelector("#top").getBoundingClientRect().bottom;
+    const floor = document.querySelector("#hand").getBoundingClientRect().top;
+    const aim = (top+floor)/2 + 4;
+    const distance = p => Math.hypot(p.x-innerWidth/2,p.y-aim);
+    window.board = () => worksSaleSigns().map(s=>worksScreenAt(s.x,s.y)).sort((a,b)=>distance(a)-distance(b))[0];
+    works.look(x + (post.x-depot.x)/step, y + (post.y-depot.y+post.y-aim)/step - .625);
+  `,
+  visible: canvas,
+};
+
 const landBook: Scene = { page: "tour", open: () => "works.close();", visible: "#books .bad:not([hidden])" };
 
 const scenes: Record<string, Scene> = {
@@ -296,6 +324,8 @@ const scenes: Record<string, Scene> = {
     open: () => 'works.close(); works.open("board");',
     visible: ".board-row .member",
   },
+  "phone-plot": phonePlot,
+  "phone-yard": phonePlot,
   "sale-sign": {
     page: "tour",
     open: (phone) => `
@@ -307,8 +337,10 @@ const scenes: Record<string, Scene> = {
       const p = worksScreenAt(sign.x, sign.y);
       const mid = works.page(x,y);
       const step = works.page(x+1,y).x - mid.x;
-      // The board was in the bottom quarter when the card opened over it.
-      works.look(x + (p.x-mid.x)/step, y + (p.y-mid.y-${phone ? "innerHeight / 4" : "0"})/step);
+      // The board was in the bottom quarter. On a short phone stop just
+      // above the tools so the tap still lands on the sign.
+      const by = ${phone} ? Math.min(innerHeight/4, document.querySelector("#hand").getBoundingClientRect().top - mid.y - 32) : 0;
+      works.look(x + (p.x-mid.x)/step, y + (p.y-mid.y-by)/step);
       window.board = () => worksScreenAt(sign.x,sign.y);
     `,
     visible: canvas,
@@ -631,6 +663,10 @@ const benchTile = (dx: number) => `(() => {const {x,y}=works.where("bench")[0];r
 
 const hasHistory =
   (name === "history" || name === "room") && (await Bun.file(join(tree, "apps/works/src/ui/history.ts")).exists());
+const samples =
+  name === "phone-plot" && (await Bun.file(join(tree, "apps/works/review/card-room.ts")).exists())
+    ? Object.keys(cardSamples)
+    : [];
 const historyButton = (way: string) => `document.querySelector('button[aria-label="${way}: Belt"]:enabled')`;
 const historyAt = (way: string) =>
   `(() => {const r=${historyButton(way)}.getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2}})()`;
@@ -739,7 +775,7 @@ async function prepare(base: string, fixture: Scene["stage"] = "mid"): Promise<{
           })
         : fixture === "depot"
           ? depotYard()
-          : fixture === "banks"
+          : fixture === "banks" || scene === phonePlot
             ? smelterBanks()
             : fixture === "routing"
               ? routesYard()
@@ -787,8 +823,15 @@ async function prepare(base: string, fixture: Scene["stage"] = "mid"): Promise<{
     fillHand(yard);
     yard.told = yard.done.length;
   }
-  if (name === "room" || name === "land" || name === "clearing" || name === "plot-mixed") {
+  if (scene === phonePlot || name === "room" || name === "land" || name === "clearing" || name === "plot-mixed") {
     for (const p of yard.land.plots) if (p.ring === 1) yard.plots.push(p.plot);
+    if (scene === phonePlot) {
+      if (!F.takeClearing(yard, F.plotOn(yard.land, "workings"), "#1")) throw Error("No plot to clear");
+      must(yard, { do: "build", kind: "splitter", ...near(-3, 3), dir: 0 });
+      F.stepTo(yard, 12_000);
+      yard.history = [];
+      await stage(base, "town", [{ coins: 150_000_000 }]);
+    }
     if (name === "clearing") {
       yard.done.push(F.goal("clerk"));
       yard.told = yard.done.length;
@@ -909,6 +952,7 @@ async function prepare(base: string, fixture: Scene["stage"] = "mid"): Promise<{
   // Give the printer a neighbour who can reach the market in a short ride.
   const town = world.towns.find((t) => t.name === "Saltby");
   const home = await placeHome(base, rideToSaltby && town ? { ...world, towns: [town] } : world, yard);
+  if (scene === phonePlot) await stage(base, "orders", []);
   if (name === "buyer") await stage(base, "sittings", [{ later: 6 * 60_000 }]);
   if (scene === project || scene === platform) await stage(base, "town", [{ coins: 200_000_000 }]);
   if (name === "carts") await stage(base, "town", [{ coins: 1_000_000 }]);
@@ -1459,7 +1503,7 @@ function tryCoveredUndo(w: number, h: number): Step[] {
 
 /** Measure the frame, including the border, in each revision. Keep a second
  * native view of the last row when a member has to scroll to reach it. */
-function cardPictures(w: number, frame = ".k-info.pinned"): Step[] {
+function cardPictures(w: string, frame = ".k-info.pinned"): Step[] {
   return [
     [
       "eval",
@@ -1504,7 +1548,7 @@ function cardPictures(w: number, frame = ".k-info.pinned"): Step[] {
         window.restoreCardScroll = () => scroll(false);
         await scroll(true);
         const land = ${!!scene?.commission} ? works.state().land.id : undefined;
-        return {cardFit: innerWidth, land, before, end: box(), moved: panes().some((p,i) => p.scrollTop > start[i] + 1)};
+        return {cardFit: "${w}", land, before, end: box(), moved: panes().some((p,i) => p.scrollTop > start[i] + 1)};
       })()`,
     ],
     ["shot", `end-${w}`],
@@ -1540,16 +1584,44 @@ function gatePictures(w: number, index: number): Step[] {
 
 const gateTour = name === "callers" && (await Bun.file(join(tree, "apps/works/review/callers.ts")).exists());
 
+/** Include every sampled kind on the shortest phone in the same visit. */
+function samplePictures(size: string): Step[] {
+  const shots: Step[] = [];
+  for (const kind of samples) {
+    const key = `${size}-${kind}`;
+    shots.push(
+      ["eval", `(works.sampleCard("${kind}", window.openingTap), true)`],
+      ["shot", `ui-${key}`],
+      ...cardPictures(key),
+    );
+  }
+  return shots;
+}
+
 function steps(view: Scene, at: number, focus = ""): Step[] {
-  const fit = `(${textFit.toString()})(${name === "research-end" || name === "research-glass"},${linkFit.toString()})`;
+  // As in the journeys, let the yard settle for two frames before
+  // looking for a new control under a second press in the same place.
+  const secondTap: Step = [
+    "eval",
+    `new Promise(done => requestAnimationFrame(() => requestAnimationFrame(() => {
+    const {x,y} = window.openingTap;
+    const control = document.elementFromPoint(x,y)?.closest("${CONTROLS}, input, textarea, label[for]");
+    window.newControl = !!control && !control.closest(':disabled,[inert],[aria-disabled="true"]');
+    done(true);
+  })))`,
+  ];
+  const fit = `(${textFit.toString()})(${name === "research-end" || name === "research-glass"},${linkFit.toString()},${cardRoom.toString()})`;
   const measure =
-    name === "sale-sign" || name === "mill-tap"
+    name === "phone-plot" || name === "sale-sign" || name === "mill-tap"
       ? `(() => {
           const result = ${fit};
-          const {x,y} = window.openingTap;
-          if (document.elementFromPoint(x,y)?.closest(".k-info.pinned"))
-            result.findings["card covers the opening tap"] = 1;
-          return result;
+          if (window.newControl) result.findings["new control under the opening tap"] = 1;
+          for (const {kind, lines, findings} of window.survey ?? []) {
+            result.lines += lines;
+            for (const [problem, px] of Object.entries(findings))
+              result.findings[problem.startsWith(kind + " ") ? problem : kind + " " + problem] = px;
+          }
+          return {...result, survey: window.survey};
         })()`
       : name === "save-place"
         ? `(() => {
@@ -1568,7 +1640,7 @@ function steps(view: Scene, at: number, focus = ""): Step[] {
   // Sample the running page before taking the picture. A screenshot can itself stall a frame.
   const measured =
     !preview && process.env.LEAF_CARD_FRAMES
-      ? `works.record(1200).then(({rows}) => ({...(${measure}), frames: rows.length,
+      ? `(window.openingSample ?? works.record(1200)).then(({rows}) => ({...(${measure}), frames: rows.length,
         fps: 1000 * rows.length / rows.reduce((n, r) => n + r.dt, 0),
         over50: rows.filter(r => r.dt > 50).length,
         longest: Math.max(...rows.map(r => r.dt)),
@@ -1622,6 +1694,7 @@ function steps(view: Scene, at: number, focus = ""): Step[] {
       view.commission ||
       name.startsWith("plot-") ||
       name === "outpost" ||
+      view === phonePlot ||
       view.lesson ||
       name === "goods-buyer" ||
       name === "sale-sign" ||
@@ -1694,10 +1767,38 @@ function steps(view: Scene, at: number, focus = ""): Step[] {
           until(button("Buy for"), "No price on the plot with the stream"),
         ]
       : []),
+    ...(name === "phone-plot"
+      ? [
+          [
+            "eval",
+            `(async () => {
+            const point = window.board();
+            const room = ${cardRoom.toString()};
+            const check = ${textFit.toString()};
+            const links = ${linkFit.toString()};
+            window.survey = ${JSON.stringify(samples)}.map(kind => {
+              const sample = works.sampleCard(kind, point);
+              const {lines, findings} = check(false, links, card => room(card, works.redrawCard), sample);
+              return {kind, lines, findings};
+            });
+            works.close();
+            // Finish painting the bare yard before measuring the real tap.
+            await new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)));
+            return true;
+          })()`,
+          ],
+          ...(measured ? [["eval", "(window.openingSample = works.record(3000), true)"]] : []),
+          ["tapAt", "(window.openingTap = window.board())"],
+          until(`document.querySelector('.k-info.pinned[data-kit-card^="plot:"]')`, "The clearing did not open"),
+          secondTap,
+          ["wait", 300],
+        ]
+      : []),
     ...(name === "sale-sign"
       ? [
           ["tapAt", "(window.openingTap = window.board())"],
           until(button("Buy for"), "No price on the tapped board"),
+          secondTap,
           ["wait", 300],
         ]
       : []),
@@ -1985,6 +2086,7 @@ function steps(view: Scene, at: number, focus = ""): Step[] {
             button(view.piece === "house" ? "Show me how" : view.piece === "sorter" ? "Rotate" : "Remove"),
             `${view.piece} card did not open`,
           ),
+          ...(name === "mill-tap" ? [secondTap] : []),
           ["hoverAt", "({x:1,y:1})"],
           ["wait", 450],
         ]
@@ -2142,12 +2244,13 @@ function steps(view: Scene, at: number, focus = ""): Step[] {
         ]
       : []),
     ...(measured && !checkUndo(w) ? [["eval", measured]] : []),
-    ["shot", `ui-${w}`],
+    ["shot", `ui-${w}x${h}`],
     ...(preview || (measured && !checkUndo(w))
       ? []
       : [["eval", checkUndo(w) ? `(window.roomFit = ${measure}, true)` : measure]]),
     ...(gateTour ? gatePictures(w, i) : []),
-    ...(!preview && process.env.LEAF_PICTURE_CARDS === "1" ? cardPictures(w, view.frame) : []),
+    ...(!preview && process.env.LEAF_PICTURE_CARDS === "1" ? cardPictures(`${w}x${h}`, view.frame) : []),
+    ...(process.env.LEAF_PICTURE_CARDS === "1" && w === 360 && h === 640 ? samplePictures(`${w}x${h}`) : []),
     ...(name === "goods-buyer"
       ? [...press("Saltby"), until('!document.querySelector(".k-info.pinned")', "Still on the good")]
       : []),
@@ -2256,7 +2359,11 @@ async function shoot(browser: string, view: Scene, url?: string): Promise<void> 
   const { base, stop } = await serve(tree, site, path, flags, view.stage === "free" || view.stage === "holding");
   try {
     const { at, focus } = await prepare(base, view.stage);
-    await take(browser, `${base}/sign-in?return_to=${encodeURIComponent(base + path)}`, steps(view, at, focus));
+    await take(
+      browser,
+      `${base}/sign-in?return_to=${encodeURIComponent(base + path + (view === phonePlot ? "?designs" : ""))}`,
+      steps(view, at, focus),
+    );
   } finally {
     await stop();
   }

@@ -80,6 +80,7 @@ import { seamAt } from "../seams.ts";
 import { townOrderHooks } from "../sends/docks.ts";
 import { dockLinks, stillThere } from "../sends/ends.ts";
 import { sendHooks } from "../sends/offering.ts";
+import { spent } from "../spent.ts";
 import { S } from "../state.ts";
 import { setTool } from "../tools.ts";
 import { openDockCard } from "../ui/card.ts";
@@ -1444,6 +1445,7 @@ export async function openWorldUi(w: World, alone: () => void): Promise<void> {
     };
   });
   // A journey through a writer change follows the yard's clock and its owner's last visible pose.
+  Reflect.set(globalThis, "worksFrameParts", () => spent.window?.sample());
   Reflect.set(globalThis, "worksVisit", () => {
     const owner = visibleOthers().find((f) => f.member.player === S.visiting?.id);
     return {

@@ -631,7 +631,7 @@ export function drawYard(art: Art, now: Moment): boolean {
   g.origin(resolution.offset(eyeX()), resolution.offset(eyeY()));
   const w = S.world;
   lap("view");
-  const L: Layout = layout(w);
+  const L: Layout = layout(w, lap);
   lap("layout");
   const near = S.view.z >= 1;
   // On its site, with the country drawn round it, the yard is its land alone, to its edge, as a neighbour's is; till then,
@@ -746,13 +746,15 @@ export function drawYard(art: Art, now: Moment): boolean {
           ? yardsDrawnBack({ art, floor, g, dusk: on.dusk, held: on.held, w, L, seen })
           : null;
       lap("yard back");
-      const [dx, dy] = back?.at ?? drawPlan(g, w, L, corner.x, corner.y, [W, H], stillsAround(seen));
+      const around = back ? [] : stillsAround(seen);
+      lap("neighbours");
+      const [dx, dy] = back?.at ?? drawPlan(g, w, L, corner.x, corner.y, [W, H], around);
       // One light over the country and every yard's plan: the yard's dusk close in, the map's daylight
       // far out (`duskAt`). A yard alone, with no country, has its plan painted at dusk (`plan.ts`). At the 8
       // step each yard's light, made once, is cut out of it, and its fires smoke (`keptLaid`, `keptSmoke`).
       const laid = back ? keptLaid(back.f, back.stills, z, seen) : [];
       if (back) keptSmoke(back.stills, seen, S.t);
-      lap("plan");
+      lap(back ? "dusk" : "plan");
       if (back && !g.behind) {
         preparePlan(g, w, L, aheadUntil(spent.window?.start ?? t));
         lap("plan ahead");
