@@ -1043,8 +1043,9 @@ function standingLayer(f: Frame, others: readonly Still[]): void {
 
   // The gnomes, and the member in their own yard.
   eachPerson(art, cx, cy, put, light);
-
+  lap("standing");
   drawListed(g, 0);
+  lap("sprite draw");
 
   // What the depot takes in hops over the sill and is gone; what a cart stop takes hops into its cart, which rolls under with it.
   for (let n = 0; n < L.intoDepot.length; n++) {
@@ -1074,8 +1075,10 @@ function standingLayer(f: Frame, others: readonly Still[]): void {
   }
   drawHops(g, S.t, cx, cy);
 
+  lap("standing");
   wiring.draw(g, f.view, L, corner);
   for (const o of others) asStill(o, (sf) => wiresOf(sf.w).draw(g, sf.view, sf.L, corner));
+  lap("wire picture");
 
   for (const b of bits) {
     if (b.glow) continue;
@@ -1398,6 +1401,7 @@ function yardsDrawnBack(o: {
     steps: marchAt(w.tick),
   };
   const stills = [ownStill(w, art), ...stillsAround(seen)];
+  lap("neighbours");
   layNeighbours(o.g, seen, stills, (d, part) => bakeStill(f, d, part), letStillGo, DRAWN_BACK);
   return { at: [-Math.round(seen.x * DRAWN_BACK.k), -Math.round(seen.y * DRAWN_BACK.k)], f, stills };
 }
