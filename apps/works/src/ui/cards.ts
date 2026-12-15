@@ -692,7 +692,7 @@ const ownPower = (stats: Description["stats"], p: StandingPrint): (Stat | string
   (stats ?? []).flatMap((st) => {
     if (typeof st === "string" || (st.label !== "Draws" && st.label !== "Gives")) return [st];
     const now = st.label === "Draws" ? p.clocked?.draws : p.clocked?.gives;
-    if (st.label === "Gives" && (p.connection === null || (p.fuelFrom && p.state !== "giving")))
+    if (st.label === "Gives" && (p.connection === null || (p.fuelFrom && !p.burning)))
       return [{ ...st, label: "Can give", value: now == null ? st.value : powerText(now) }];
     return [now === null || now === undefined ? st : { ...st, value: powerText(now) }];
   });

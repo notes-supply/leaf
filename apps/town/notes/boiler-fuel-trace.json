@@ -4,7 +4,7 @@
   "title": "A Boiler's card shows where its fuel comes from",
   "lines": [
     "A cold Boiler points to the belt or crate that should feed it. A running one marks the fuel it is burning.",
-    "Each fuel row shows its count, capacity and burn rate in burn order. Tap a fuel to follow it in the yard.",
+    "Each fuel row shows its count, capacity and burn rate in burn order. Tap a fuel to open its card.",
     "The card also links the Pylon or Depot next to the power figure. A cold Boiler reads Can give."
   ]
 }
