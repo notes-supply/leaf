@@ -177,7 +177,9 @@ const beltInHand: Scene = {
 
 const scenes: Record<string, Scene> = {
   pylon: { ...lesson(-6, 0), stage: "power" },
-  "pylon-dark": { ...lesson(15, 4), stage: "power" },
+  "pylon-dark": { ...lesson(17, 4), stage: "power" },
+  wheel: { ...lesson(11, -5), stage: "power" },
+  "wheel-dark": { ...lesson(12, 2), stage: "power" },
   "splitter-lines": { ...lesson(-3, 0), stage: "routing" },
   "sorter-lines": { ...lesson(-3, 2), stage: "routing" },
   "bench-tools": { ...lesson(-3, 0), stage: "makers" },

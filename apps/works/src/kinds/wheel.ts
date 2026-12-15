@@ -28,4 +28,5 @@ export const wheel: KindPage = {
   map: [WATER[3], WATER[1]],
   dot: WATER[3],
   dock: 13,
+  standing: { said: (p) => (p.connection ? `Running. ${p.connection.line}` : (p.line ?? "")) },
 };

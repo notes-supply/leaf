@@ -14,7 +14,10 @@ export function powerYard(): F.Yard {
   put(y, "pylon", xy(-3, 0), 0);
   put(y, "pylon", xy(-6, 0), 0);
   put(y, "pylon", xy(-6, 3), 0);
-  put(y, "pylon", xy(15, 4), 0);
+  put(y, "pylon", xy(17, 4), 0);
+  put(y, "pylon", xy(6, -3), 0);
+  put(y, "wheel", xy(11, -5), 0);
+  put(y, "wheel", xy(12, 2), 0);
   y.seen = F.here(y);
   y.history = [];
   return y;
@@ -41,9 +44,34 @@ async function wires(j: Journey, near: Near) {
   await j.press("The depot", next);
   await j.until("the depot at the head of the line", placed(F.DEPOT));
   await j.press("Close", close);
-  await open(j, near, 15, 4, F.PYLON);
+  await open(j, near, 17, 4, F.PYLON);
   await j.picture("pylon-dark");
   await j.press("How to connect another pylon", link(machineRef(F.PYLON)));
+  await j.until("the pylon in the book", pinned(machineRef(F.PYLON)));
+  await j.press("Close", close);
+}
+
+async function wheels(j: Journey, near: Near) {
+  const plot = `document.querySelector('${card} .k-info-glance [data-ref^="plot:"]')`;
+  const close = button("Close", card + " button");
+  await open(j, near, 11, -5, F.WHEEL);
+  await j.picture("wheel");
+  await j.until(
+    "the plot, the post and the first action",
+    [plot, next, button("Another", card + " button")].map(centre).join(" && "),
+  );
+  const via = await j.read(`${next}.dataset.ref`);
+  if (typeof via !== "string") throw Error("No wire to follow");
+  await j.press("The post in reach", next);
+  await j.until("the post by the stream", pinned(via) + " && " + placed(F.PYLON));
+  await j.press("Back", button("Back", card + " button"));
+  await j.press("The plot by the stream", plot);
+  await j.until("the wheel's plot", `document.querySelector('${card}[data-kit-card^="plot:"]')`);
+  await j.press("Close", close);
+  await open(j, near, 12, 2, F.WHEEL);
+  await j.picture("wheel-dark");
+  await j.until("a wheel outside the network", `!${next} && ${centre(link(machineRef(F.PYLON)))}`);
+  await j.press("How to power it", link(machineRef(F.PYLON)));
   await j.until("the pylon in the book", pinned(machineRef(F.PYLON)));
   await j.press("Close", close);
 }
@@ -51,5 +79,6 @@ async function wires(j: Journey, near: Near) {
 export async function powerVisit(j: Journey, near: Near) {
   await j.rows([
     ["Follow the wires to a branch and back to the depot, then inspect an unconnected post", () => wires(j, near)],
+    ["Open a waterwheel, follow its post and plot, then check one beyond reach", () => wheels(j, near)],
   ]);
 }
