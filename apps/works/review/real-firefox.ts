@@ -80,6 +80,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { radeon610m, testBrowser } from "../../../packages/kit/tools/browser.ts";
+import { startup } from "../../../packages/kit/tools/journey-start.ts";
 import { type Input, Journey, starting, townUrl } from "../../../packages/kit/tools/journey.ts";
 import { type Asked, framesNotAsPlayers, notAsPlayers, type PlayerFacts, stateOf } from "./as-players.ts";
 import type { Recording } from "./record.ts";
@@ -130,6 +131,7 @@ class Bidi {
     ws.addEventListener("message", (e) => {
       const m: unknown = JSON.parse(String(e.data));
       if (typeof m !== "object" || m === null) return;
+      if (startup && "method" in m && "params" in m) startup.event(m.method, m.params);
       if ("method" in m && m.method === "browsingContext.userPromptOpened")
         this.errors.push("Unexpected browser dialog");
       if ("method" in m && m.method === "log.entryAdded") {
@@ -551,10 +553,18 @@ async function journey(): Promise<void> {
   if (preload)
     await bidi.send("script.addPreloadScript", { functionDeclaration: `() => {\n${readFileSync(preload, "utf8")}\n}` });
   await bidi.send("session.subscribe", {
-    events: ["log.entryAdded", "browsingContext.userPromptOpened"],
+    events: [
+      "log.entryAdded",
+      "browsingContext.userPromptOpened",
+      ...(startup ? ["network.beforeRequestSent", "network.responseCompleted", "network.fetchError"] : []),
+    ],
     contexts: [context],
   });
   await bidi.send("browsingContext.setViewport", { context, viewport: { width: w, height: h }, devicePixelRatio: 1 });
+  startup?.watch(ev, async () => {
+    const shot = await bidi.send("browsingContext.captureScreenshot", { context });
+    return Reflect.get(Reflect.get(shot, "result") ?? {}, "data");
+  });
   const url = await townUrl(base);
   await bidi.send("browsingContext.navigate", { context, url, wait: "complete" });
   const { visit } = await import("./works.journey.ts");
