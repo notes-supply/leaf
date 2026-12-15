@@ -1,5 +1,6 @@
 /** The pylon on the page: its lamps burn full, low and guttering, or out, by the yard's power; taller once pylons reach further. */
 import { GOLD, WATER } from "@sequoia-leaf/kit/palette.ts";
+import { tilesText } from "@sequoia-leaf/kit/say.ts";
 import { must } from "@sequoia-leaf/kit/util.ts";
 
 import type { KindPage } from "./kind.ts";
@@ -22,4 +23,14 @@ export const pylon: KindPage = {
   mapLamp: GOLD[2],
   dot: WATER[3],
   dock: 12,
+  standing: {
+    stats: ({ pylon }) =>
+      pylon
+        ? [
+            { label: "Power reaches", value: tilesText(pylon.reach) },
+            { label: "Wire spans", value: tilesText(pylon.span) },
+          ]
+        : [],
+    rows: ({ pylon }) => (pylon?.branches.length ? [{ label: "Wires out", things: pylon.branches }] : []),
+  },
 };

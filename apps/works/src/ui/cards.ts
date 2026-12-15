@@ -121,6 +121,7 @@ import { depositRows, madeRows, stepCard } from "./made.ts";
 import type { Flow } from "./numbers.ts";
 import { fitted, TOOL_ICON, yardIcon } from "./parts.ts";
 import { perkCard } from "./perks.ts";
+import type { PylonPrint } from "./power.ts";
 import { itemNames, itemRef, machineRef, nodeRef, pictureRef, recipeRef, stepRef, tierRef } from "./refs.ts";
 import type { Purpose } from "./relations.ts";
 import { signCard, type SignHands, type SignPrint } from "./signs.ts";
@@ -220,6 +221,7 @@ export interface StandingPrint extends SorterPrint, CratePrint {
   readonly count: number;
   /** A crate's next item still takes room at the outlet. Empty it can only remove stock. */
   readonly atOutlet?: Item;
+  readonly pylon?: PylonPrint;
   /** What it makes or gathers, and how many a minute at the yard's pace now, as the card says it ("40 /min"; null when none). */
   readonly making: Item | null;
   /** A machine's recipe as its card draws it: what goes in, what comes out, and how many a minute. */
@@ -637,6 +639,7 @@ function statusNames(p: StandingPrint, status: string): Mention[] {
     p.set,
   ]);
   const names: Mention[] = [...(p.cause?.mentions ?? [])];
+  if (p.pylon) names.push(p.pylon.via);
   for (const n of goods) if (n != null) names.push(...itemNames(n));
   // The held status can still name a load that has passed the tile.
   if ((carries(p.machine.kind) || p.machine.kind === LEAPFROG) && p.state !== "idle")
@@ -847,7 +850,7 @@ function standingCard(art: Art, p: StandingPrint, hands: Hands): Description {
       : { tag: report }),
     // What a kind says is wrong with it comes first, straight under the status; the numbers and rows are under it.
     trouble: [
-      ...(purpose ? [{ body: state, together: p.size ? ("from-top" as const) : recipe || !!p.cause }] : []),
+      ...(purpose ? [{ body: state, together: p.size || p.pylon ? ("from-top" as const) : recipe || !!p.cause }] : []),
       ...(heldBelt && purpose?.next ? [{ body: purpose.next }] : []),
       ...(own?.trouble?.(p, hands) ?? []),
     ],

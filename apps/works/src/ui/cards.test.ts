@@ -7,6 +7,7 @@
 import { describe, expect, test } from "bun:test";
 
 import {
+  addOutpost,
   ALL_GOALS,
   ALL_ITEMS,
   ALL_KINDS,
@@ -21,6 +22,7 @@ import {
   giveResearch,
   goal,
   holderOf,
+  HOUSE,
   isGraded,
   isRaw,
   type Item,
@@ -75,7 +77,7 @@ import { cardKey, itemRef, machineRef, nodeRef, orderRef, plotRef, tileRef } fro
 import { saidOf } from "./cards.ts";
 import { stepCard } from "./made.ts";
 import { printOf } from "./prints.ts";
-import { giftRef, stepRef, tierRef, toolRef, unlockRef } from "./refs.ts";
+import { giftRef, machineMention, stepRef, tierRef, toolRef, unlockRef } from "./refs.ts";
 
 function purposeLinks(ref: string) {
   const p = printOf(ref);
@@ -135,6 +137,40 @@ test("the crate keeps the inlet and the outlet straight, including its last gear
   expect(printOf(tileRef(i))).toMatchObject({ count: 0, atOutlet: gear });
   expect(purposeLinks(tileRef(i))).toEqual([tileRef(from)]);
   expect(causeLinks(i)).toEqual([itemRef(gear), tileRef(to)]);
+});
+
+test("a pylon follows the wires in both directions and switches to the remaining post when one goes", () => {
+  const y = create({ tier: 1, seed: 3 });
+  S.world = y;
+  const first = put(y, "pylon", xy(-3, 0), 0);
+  const second = put(y, "pylon", xy(-6, 0), 0);
+  const end = put(y, "pylon", xy(-8, -5), 0);
+  const post = (i: number) => {
+    const p = printOf(tileRef(i));
+    if (p?.card !== "standing" || !p.pylon) throw Error("No pylon");
+    const { via, branches } = p.pylon;
+    return {
+      back: namedIn(saidOf(p), [via]).parts.flatMap((part) => (typeof part === "string" ? [] : [part.ref])),
+      next: branches.map((b) => b.ref),
+      dark: p.trouble,
+    };
+  };
+  expect(post(second)).toEqual({ back: [tileRef(first)], next: [tileRef(end)], dark: false });
+  expect(post(first).back).toEqual([tileRef(tileNear(0, 0))]);
+  expect(post(end).back).toEqual([tileRef(second)]);
+  expect("refused" in play(y, { do: "remove", ...near(-6, 0), tick: y.tick })).toBe(false);
+  expect(post(end).back).toEqual([tileRef(first)]);
+  expect("refused" in play(y, { do: "remove", ...near(-3, 0), tick: y.tick })).toBe(false);
+  expect(post(end)).toMatchObject({ back: [tileRef(tileNear(0, 0))], next: [], dark: true });
+});
+
+test("a pylon on an outpost leads back to the house", () => {
+  const outpost = addOutpost(create({ tier: 7, seed: 3 }), LAND, 91001);
+  S.world = outpost;
+  const p = printOf(tileRef(put(outpost, "pylon", xy(-3, 0), 0)));
+  if (p?.card !== "standing" || !p.pylon) throw Error("No pylon");
+  expect(p.pylon.via).toEqual({ name: machineMention(HOUSE).name, ref: tileRef(at(outpost, ...outpost.land.depot)) });
+  expect(namedIn(saidOf(p), [p.pylon.via]).parts).toContainEqual({ ref: p.pylon.via.ref, text: p.pylon.via.name });
 });
 
 /** How many words Leaf has said on the purse in these tests: each newer than the last. */

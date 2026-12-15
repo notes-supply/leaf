@@ -15,6 +15,7 @@ import { freeGates } from "../src/outposts/gates.ts";
 import { linkFit } from "./link-fit.ts";
 import { makingThings } from "./makers.ts";
 import { orbitalYard } from "./orbit.ts";
+import { powerYard } from "./power.ts";
 import { backedUpCrate, routesYard } from "./routing.ts";
 import { shootFirefox } from "./shot-firefox.ts";
 import { servePage, type Step } from "./shots.ts";
@@ -43,6 +44,7 @@ interface Scene {
     | "small"
     | "banks"
     | "routing"
+    | "power"
     | "makers"
     | "short"
     | "depot"
@@ -174,6 +176,8 @@ const beltInHand: Scene = {
 };
 
 const scenes: Record<string, Scene> = {
+  pylon: { ...lesson(-6, 0), stage: "power" },
+  "pylon-dark": { ...lesson(15, 4), stage: "power" },
   "splitter-lines": { ...lesson(-3, 0), stage: "routing" },
   "sorter-lines": { ...lesson(-3, 2), stage: "routing" },
   "bench-tools": { ...lesson(-3, 0), stage: "makers" },
@@ -628,15 +632,17 @@ async function prepare(base: string, fixture: Scene["stage"] = "mid"): Promise<{
             ? smelterBanks()
             : fixture === "routing"
               ? routesYard()
-              : fixture === "makers"
-                ? makingThings()
-                : fixture === "bench"
-                  ? blockedBench()
-                  : fixture === "input"
-                    ? sideFeed()
-                    : gates
-                      ? F.create({ tier: gateTier, seed: 3 })
-                      : staged(fixture === "orders" ? "study" : fixture);
+              : fixture === "power"
+                ? powerYard()
+                : fixture === "makers"
+                  ? makingThings()
+                  : fixture === "bench"
+                    ? blockedBench()
+                    : fixture === "input"
+                      ? sideFeed()
+                      : gates
+                        ? F.create({ tier: gateTier, seed: 3 })
+                        : staged(fixture === "orders" ? "study" : fixture);
   if (name === "first-pole") {
     fillHand(yard);
     yard.told = yard.done.length;
@@ -1361,6 +1367,7 @@ function steps(view: Scene, at: number, focus = ""): Step[] {
     view.stage === "small" ||
     view.stage === "banks" ||
     view.stage === "routing" ||
+    view.stage === "power" ||
     view.stage === "makers" ||
     (view.stage === "depot" && !hasHall) ||
     view.stage === "bench" ||

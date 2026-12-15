@@ -1,0 +1,10 @@
+{
+  "id": "pylon-card-wires",
+  "at": "2026-12-15T03:49Z",
+  "title": "Pylon cards show reach, wire span and where each wire goes",
+  "lines": [
+    "A Pylon's card now gives two distances: how far its power reaches and how far its wire spans.",
+    "It also links to the post or Depot it hangs from, with the distance and direction. Wires out list each branch the same way.",
+    "A Pylon with no link says it is out of reach and what to connect it to."
+  ]
+}
