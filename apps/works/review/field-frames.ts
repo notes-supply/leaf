@@ -72,7 +72,7 @@ export async function frameVisit(j: Journey, near: Near) {
   const buffer = async (at: number) => {
     const expected = Math.round(w * screen.dpr) + "x" + Math.round(h * screen.dpr);
     const size = await j.read('(() => {const c=document.querySelector("#view");return c.width+"x"+c.height})()');
-    if (size !== expected) j.fail(`At ${at} px the map resized the ${expected} buffer to ${size}`);
+    if (size !== expected) j.fail(`At ${at} px the map resized the ${expected} buffer to ${String(size)}`);
   };
   await j.rows([
     [
