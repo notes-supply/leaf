@@ -105,7 +105,7 @@ import { hoverTiles, marking, pinMark } from "./pinned.ts";
 import { inDaylight } from "./plan.ts";
 import { plotAsked } from "./press.ts";
 import { resolution } from "./resolution.ts";
-import { lap } from "./spent.ts";
+import { lap, spent } from "./spent.ts";
 import {
   builds,
   draws,
@@ -752,7 +752,7 @@ export function drawYard(art: Art, now: Moment): boolean {
       if (back) keptSmoke(back.stills, seen, S.t);
       lap("plan");
       if (back && !g.behind) {
-        preparePlan(g, w, L);
+        preparePlan(g, w, L, aheadUntil(spent.window?.start ?? t));
         lap("plan ahead");
       }
       if (inDaylight() && laid.length > 0) {
