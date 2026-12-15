@@ -5,6 +5,7 @@
  * LEAF_FRAMES_CARTS=1 puts four carts on three routes apiece from forty synthetic homes.
  * LEAF_FRAMES_ALLOCATIONS=1 counts new elements and canvas sizes during the visit.
  * LEAF_FRAMES_BUILD=1 places, turns and removes a splitter beside the working lines.
+ * LEAF_FRAMES_RESUME=1 leaves at 32 pixels a tile and checks for a redundant resize on return.
  * LEAF_FRAMES_LAPS=1 reports the most expensive work at each zoom step, even under 50 ms.
  * PROFILE=path with Firefox marks long frame intervals in its local profile.
  * LEAF_FRAMES_PLAY_ONLY=1 ends the measurement before the minute away. */
@@ -249,6 +250,23 @@ export async function frameVisit(j: Journey, near: Near, edit: () => Promise<voi
     [
       "Catch up after a minute in another tab",
       async () => {
+        if (process.env.LEAF_FRAMES_RESUME) {
+          for (const at of [20, 24, 32]) {
+            await j.input("wheel", x, y, -100);
+            await j.until("the next step in", `${pixels}===${at}`);
+          }
+          // Watch the existing canvas across the real tab switch. A smaller
+          // budget can stick, but a trip down and back to the same size is waste.
+          await j.read(`(() => {
+            const c = document.querySelector("#view");
+            const size = () => c.width + "x" + c.height;
+            const sizes = [size()];
+            const observer = new win.MutationObserver(() => sizes.push(size()));
+            observer.observe(c, { attributes: true, attributeFilter: ["width", "height"] });
+            win.returnSizes = () => { observer.disconnect(); return sizes; };
+            return true;
+          })()`);
+        }
         const tick = Number(await j.read("win.worksVisit().tick"));
         const reads = Number(await j.read("win.worksVisit().reads"));
         await j.input("away", 63_000);
@@ -261,6 +279,12 @@ export async function frameVisit(j: Journey, near: Near, edit: () => Promise<voi
         console.log("New yard reads on return", countRead);
         if (countRead) console.log("Yard read on return", await j.read("win.worksVisit().readCost"));
         await Bun.sleep(3500);
+        if (process.env.LEAF_FRAMES_RESUME) {
+          const sizes = await j.read("win.returnSizes()");
+          if (!Array.isArray(sizes) || !sizes.length) throw Error("No picture sizes on return");
+          console.log("Picture sizes across the tab switch", sizes.join(" → "));
+          if (sizes.length > 1 && sizes[0] === sizes.at(-1)) j.fail("The hidden yard resized and restored its picture");
+        }
         await j.input("away", 300);
         await results(j, count, "return");
       },
