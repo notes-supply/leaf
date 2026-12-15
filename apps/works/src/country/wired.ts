@@ -2,6 +2,7 @@ import { clamp, POST, POST_RUNS, postBox, whole } from "@sequoia-leaf/core";
 import { backTo, ruleNeeds, yardNeeds, yardRule } from "@sequoia-leaf/country";
 import {
   deckAt,
+  hearTownOrder,
   helpLeft,
   isItem,
   ITEM_INFO,
@@ -1376,6 +1377,9 @@ export async function openWorldUi(w: World, alone: () => void): Promise<void> {
     if (answer.status !== 200 || version !== before) return;
     hearSigns(answer.body, w.towns, beforeSigns);
     on.boards = boardsOf(answer.body);
+    if (!S.visiting)
+      for (const { town, order } of on.boards)
+        if (order?.last) hearTownOrder(S.home, town, { ...order, last: order.last });
     const post = readPost(answer.body);
     if (post) {
       const run = post.riding;

@@ -47,6 +47,8 @@ export interface Board {
     readonly members: number;
     readonly yours: Readonly<Record<string, number>>;
     readonly cap: Readonly<Record<string, number>>;
+    readonly limit?: number;
+    readonly last?: readonly string[];
     readonly pay: number;
     readonly cartPay?: number;
     /** The goods share one target. Help is measured in tenths of worth. */

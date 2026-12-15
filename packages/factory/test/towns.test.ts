@@ -338,6 +338,47 @@ describe("one shared town order", () => {
     }
   });
 
+  it("keeps a yard in step when another town receives goods, then uses the new quote on joining", () => {
+    const { y, dock } = home();
+    const order = (n: number, limit: number) => ({
+      n,
+      limit,
+      want: { plank: 200 },
+      cap: { plank: limit },
+      last: n > 1 ? ["brick"] : [],
+    });
+    const tell = (n: number, limit: number) =>
+      F.FACTORY.advance(
+        y,
+        ctx(y.at, { names: TOWNS.names, ways: WAYS, orders: [null, order(n, limit), order(1, 200)] }),
+      );
+    tell(1, 200);
+    const page = F.decode(F.FACTORY.view(y, ctx(y.at)).yard, y.land);
+    if (!page) throw Error("unreadable yard");
+    tell(1, 199);
+    expect(F.check(page)).toBe(F.check(y));
+    tell(2, 200);
+    expect(F.check(page)).toBe(F.check(y));
+    expect(F.sameHand(page, y)).toBe(true);
+    F.hearTownOrder(page, 1, order(2, 190));
+    F.hearTownOrder(page, 1, order(1, 20));
+    F.hearTownOrder(page, 1, order(2, 199));
+    expect(F.orderLeft(page, 1, F.item("plank"))).toBe(190);
+    expect(page.towns.orders[1]?.last).toEqual([F.item("brick")]);
+    tell(2, 190);
+    const send = { do: "send", town: 1, x: dock[0], y: dock[1] };
+    must(y, send);
+    must(page, send);
+    expect(F.check(page)).toBe(F.check(y));
+    F.hearTownOrder(page, 2, order(2, 180));
+    expect(F.check(page)).toBe(F.check(y));
+    F.hearTownOrder(page, 1, order(2, 180));
+    expect(F.orderLeft(page, 1, F.item("plank"))).toBe(190);
+    tell(2, 180);
+    expect(F.check(page)).not.toBe(F.check(y));
+    expect(F.sameHand(page, y)).toBe(false);
+  });
+
   it("counts either choice across one cart, sells the rest and stops quoting a full order", () => {
     const { y, dock } = home();
     const want = { gear: 200, plank: 200 };
@@ -365,6 +406,10 @@ describe("one shared town order", () => {
     const send = { do: "townPickup", town: 1, n: 1, send: true };
     expect(give(y, { ...send, n: 2 })).toMatchObject({ refused: "cannot_send" });
     must(y, send);
+    const joined = F.check(y);
+    F.hearTownOrder(y, 1, { n: 2, want, cap: want, limit: 200, last: [] });
+    expect(y.towns.orders[1]?.n).toBe(1);
+    expect(F.check(y)).toBe(joined);
     F.deliver(y, F.item("plank"), 22);
     expect(y.open.done[F.goal("planks")]).toBe(1);
     expect(F.tally(F.gaveTo(y, 1, 1))).toEqual({ plank: 10 });

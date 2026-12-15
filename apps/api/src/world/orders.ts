@@ -68,6 +68,8 @@ export interface TownShown {
     readonly members: number;
     readonly yours: Record<string, number>;
     readonly cap: Record<string, number>;
+    readonly limit: number;
+    readonly last: readonly string[];
     readonly pay: number;
     /** Coins already paid to you for goods on this order, separate from the bonus when full. */
     readonly cartPay: number;
@@ -84,6 +86,17 @@ export interface TownShown {
   readonly paid: { readonly n: number; readonly coins: number; readonly help: number } | null;
   /** How many of each good it builds with members have sold to its building for ever (`all`), and you (`yours`). */
   readonly built: { readonly all: Record<string, number>; readonly yours: Record<string, number> };
+}
+
+/** The map and the simulation must agree before the first cart or depot pickup starts. */
+function offer(open: OpenRow) {
+  const { target, want } = F.poolOf(countsOf(open.want), open.carried);
+  const last = open.previous === null ? [] : Object.keys(F.tally(F.poolOf(countsOf(open.previous)).want));
+  const limit = Math.max(0, target - open.others);
+  return {
+    target,
+    order: { n: open.n, want: F.tally(want), cap: F.tally(want.map((n) => Math.min(n, limit))), limit, last },
+  };
 }
 
 /** All goods already accepted, including any surplus of one choice under the earlier rules. */
@@ -242,11 +255,7 @@ export class TownOrders extends Context.Service<
           const rows = yield* boards(now, player ?? null);
           return towns.map((_t, place): WorldOrder | null => {
             const open = openOf(rows, place)[0];
-            if (open === undefined) return null;
-            const { target, want } = F.poolOf(countsOf(open.want), open.carried);
-            const last = open.previous === null ? [] : Object.keys(F.tally(F.poolOf(countsOf(open.previous)).want));
-            const limit = Math.max(0, target - open.others);
-            return { n: open.n, want: F.tally(want), cap: F.tally(want.map((n) => Math.min(n, limit))), limit, last };
+            return open ? offer(open).order : null;
           });
         }).pipe(Effect.orDie);
 
@@ -423,7 +432,7 @@ export class TownOrders extends Context.Service<
           return towns.map((_t, place): TownShown => {
             const [open, next] = openOf(rows, place);
             const to = open === undefined ? [] : gifts.filter((g) => g.town === place && g.n === open.n);
-            const { target, want } = F.poolOf(countsOf(open?.want ?? "{}"), open?.carried);
+            const posted = open && offer(open);
             const given = onBoard(to);
             const yours = to.find((g) => g.playerId === player);
             const paid = gifts
@@ -432,16 +441,14 @@ export class TownOrders extends Context.Service<
             return {
               town: place,
               order:
-                open === undefined
+                !open || !posted
                   ? null
                   : {
-                      n: open.n,
-                      want: F.tally(want),
+                      ...posted.order,
                       given: F.tally(given),
                       members: to.filter((g) => g.counted > 0).length,
                       yours: yours === undefined ? {} : F.tally(countsOf(yours.given)),
-                      cap: F.tally(want.map((n) => Math.min(n, Math.max(0, target - open.others)))),
-                      target,
+                      target: posted.target,
                       help,
                       pay: open.pay,
                       cartPay: yours?.cartPay ?? 0,
