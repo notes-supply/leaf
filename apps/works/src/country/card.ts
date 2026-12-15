@@ -16,6 +16,7 @@ import { type Site, STAND, type Stand, type Town, type World } from "@sequoia-le
 import { go, type Ride, seconds } from "@sequoia-leaf/world/ride";
 
 import { ROOM_TO_MOVE } from "../home/moving.ts";
+import type { Sale } from "../sends/prices.ts";
 import { type Post, postAt, type PostCard, type PostReceipt, type Run } from "./post.ts";
 
 export interface Claim extends PlayerName {
@@ -211,6 +212,8 @@ export interface Card {
   readonly said: string | null;
   readonly question: string | null;
   readonly buttons: readonly Button[];
+  /** One full cart of each good, before the loading dock is sent. */
+  readonly sale?: { readonly town: number; readonly length: number; readonly goods: readonly Sale[] };
   /** The site whose land is shown on the card, as a yard made there would stand on it (a first home's). */
   readonly land?: number;
   readonly town?: {

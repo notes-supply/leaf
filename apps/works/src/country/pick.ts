@@ -8,7 +8,7 @@
  * acts as its card's main button does. Back, Escape or an act done puts the view back exactly where it was, its zoom
  * kept as the yard's never the picker's (`keepView`). Shut, nothing here runs: no frame pays for it.
  */
-import { CART_HOLDS, CARTS_FIRST, CARTS_WAIT, type Item, roundTrip, TICK_MS } from "@sequoia-leaf/factory";
+import { CART_HOLDS, CARTS_FIRST, CARTS_WAIT, type Item, ITEM_INFO, roundTrip, TICK_MS } from "@sequoia-leaf/factory";
 import { layer } from "@sequoia-leaf/kit/dialog.ts";
 import { el, unit } from "@sequoia-leaf/kit/dom.ts";
 import type { Painter } from "@sequoia-leaf/kit/painter.ts";
@@ -22,6 +22,7 @@ import { type MarkSays, townMark } from "../art/town-mark.ts";
 import { furthestStep, inset, inView, keepView, restAt, takeTo } from "../camera.ts";
 import { named, placedUnder } from "../country-behind.ts";
 import { WORKS_KEYS } from "../keymap.ts";
+import { paid, type Sale } from "../sends/prices.ts";
 import { townOffer } from "../ui/town-pay.ts";
 import { framing, place } from "../view/camera.ts";
 import { lookAt, worldAt, worldCamera } from "../world-camera.ts";
@@ -29,15 +30,14 @@ import { type Card, type Fact, factWords, type Label, townLabel } from "./card.t
 
 /**
  * A town a loading dock can send to: its place among the world's towns, name, road in tiles, its order's goods (none
- * with no order) and those as words, and what it builds with as words (none where Leaf told none).
+ * with no order) and current prices for the goods on the line, the order and the building list.
  */
 export interface PickTown {
   readonly town: number;
   readonly name: string;
   readonly length: number;
   readonly wants: readonly Item[];
-  readonly words: string | null;
-  readonly builds: string | null;
+  readonly sales: readonly Sale[];
 }
 
 /**
@@ -173,35 +173,27 @@ const CART_FACTS: readonly Fact[] = [
 ];
 /** How many goods in all a count by name holds. */
 const sumOf = (c: Readonly<Record<string, number>>): number => Object.values(c).reduce((n, v) => n + Math.max(0, v), 0);
-/** What a town builds with, what it pays for it, and how many have been sold to its building, by all and by you. */
-function buildFacts(t: PickTown): readonly Fact[] {
-  if (t.builds === null) return [];
-  const built = pickHooks.built(t.town);
-  return [
-    ["Builds with", t.builds],
-    ["Pays for them", "twice the depot's price"],
-    ...(built === null
-      ? []
-      : ([
-          ["Built so far", whole(sumOf(built.all))],
-          ["Yours", whole(sumOf(built.yours))],
-        ] as const)),
-  ];
+/** Prices and the free road are at the top. The order's bonuses and building totals follow. */
+function cardFacts(t: PickTown, goods: readonly Sale[]): Fact[] {
+  const pays = t.wants.length ? pickHooks.pays(t.town) : null;
+  const built = goods.some((g) => g.building) ? pickHooks.built(t.town) : null;
+  const facts: Fact[] = [];
+  if (pays) for (const { label, value } of townOffer({ all: pays.all, most: pays.most })) facts.push([label, value]);
+  if (built) facts.push(["Built so far", whole(sumOf(built.all))], ["Yours", whole(sumOf(built.yours))]);
+  facts.push(["Road", tilesText(t.length)], ["Carts to start", whole(CARTS_FIRST)]);
+  return facts;
 }
-/** What a cart earns on arrival and the bonuses when this order fills. */
-function payFacts(t: PickTown): readonly Fact[] {
-  const pays = t.words === null ? null : pickHooks.pays(t.town);
-  return pays === null ? [] : townOffer(pays).map(({ label, value }) => [label, value]);
+
+function saleWords(t: PickTown): string {
+  const goods = t.sales;
+  const prices = goods.map((g): Fact => [ITEM_INFO[g.item]?.name ?? "", paid(g.total)]);
+  return factWords([
+    ["Free route", `${timeText(roundTrip(t.length))} round trip`],
+    ["Full cart", whole(CART_HOLDS)],
+    ...prices,
+    ...cardFacts(t, goods),
+  ]);
 }
-/** Keep both prices together above the road and cart details on a phone. */
-const cardFacts = (t: PickTown): readonly Fact[] => [
-  ["There and back", timeText(roundTrip(t.length))],
-  ...(t.words === null ? [] : [["Wants", t.words] as const]),
-  ...payFacts(t),
-  ...buildFacts(t),
-  ["Road", tilesText(t.length)],
-  ...CART_FACTS,
-];
 
 /** A route to another yard of yours, a row each: the time there and back, the road, when its first cart leaves, and the carts. */
 const yardFacts = (y: PickYard): readonly Fact[] =>
@@ -253,7 +245,7 @@ export function sendAsk(w: World, o: SendOffer): PickAsk {
         node: town.node,
         end: { x: q.x + q.w / 2, y: q.y + q.h / 2 },
         mark: { name: t.name, time: timeText(roundTrip(t.length)), wants: t.wants },
-        aria: `${t.name}. ${factWords(cardFacts(t))} Enter sends here.`,
+        aria: `${t.name}. ${saleWords(t)} Enter sends here.`,
       },
     ];
   });
@@ -288,6 +280,7 @@ export function sendAsk(w: World, o: SendOffer): PickAsk {
     places: [...townPlaces, ...yardPlaces],
     card: (p, said) => {
       const t = towns.get(p.key);
+      const goods = t?.sales ?? [];
       const y = yards.get(p.key);
       const why = y === undefined ? null : yardWhy(y);
       return {
@@ -299,7 +292,8 @@ export function sendAsk(w: World, o: SendOffer): PickAsk {
             : y?.site === null
               ? ["At home, belt loads from the cart dock into an unpacker."]
               : [],
-        facts: t !== undefined ? cardFacts(t) : y !== undefined ? yardFacts(y) : [],
+        ...(t ? { sale: { town: t.town, length: t.length, goods } } : {}),
+        facts: t !== undefined ? cardFacts(t, goods) : y !== undefined ? yardFacts(y) : [],
         said,
         question: null,
         buttons: why === null ? [{ label: "Send here", does: { send: p.key }, tone: "send" }] : [],

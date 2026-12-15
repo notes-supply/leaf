@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
-import { addOutpost, create, item, MILLI } from "@sequoia-leaf/factory";
+import { addOutpost, at, CART_HOLDS, create, item, MILLI, townSells, untally } from "@sequoia-leaf/factory";
 import { LAND } from "@sequoia-leaf/factory/test/routed.ts";
 import { must } from "@sequoia-leaf/factory/test/yards.ts";
 import { forgetLedger, fromLeaf } from "@sequoia-leaf/kit/purse.ts";
@@ -57,7 +57,7 @@ test("the towns a cart can reach come nearest first, each with its own number, a
   ]);
 });
 
-test("each town says what it builds with, where Leaf told it, as many of each", () => {
+test("the cart picker follows the latest building list and prices the belt pointing into the dock first", () => {
   const home = create({ seed: 3, tier: 3 });
   const builds = [[], [item("hull"), item("steelhull")], [item("girder"), item("turbine")]];
   home.towns = { names: ["Guild Town", "Saltby", "Windhill"], ways: [null, 3200, 1600], orders: [], builds };
@@ -65,12 +65,30 @@ test("each town says what it builds with, where Leaf told it, as many of each", 
   const [dx, y] = home.land.depot;
   must(home, { do: "build", kind: "loading", x: dx + 4, y, dir: 0 });
   const { towns } = sendsOf(dx + 4, y);
-  expect(towns.map((t) => [t.name, t.builds])).toEqual([
-    ["Windhill", "girders and turbines"],
-    ["Saltby", "hull sections and steel hulls"],
+  expect(towns.map((t) => [t.name, t.sales.map((g) => g.item)])).toEqual([
+    ["Windhill", [item("girder"), item("turbine")]],
+    ["Saltby", [item("hull"), item("steelhull")]],
   ]);
   home.towns = { ...home.towns, builds: [[], [], [item("hull")]] };
-  expect(towns[0]?.builds).toBe("hull sections");
+  expect(towns[0]?.sales.map((g) => g.item)).toEqual([item("hull")]);
+  const x = dx + 3;
+  must(home, { do: "build", kind: "belt", x, y, dir: 0 });
+  const from = at(home, x, y);
+  home.item[from] = item("stone");
+  home.towns = {
+    ...home.towns,
+    orders: [null, null, { n: 1, want: untally({ hull: 40 }, 100), cap: untally({ hull: 10 }, 100), last: [] }],
+  };
+  expect(towns[0]?.sales[0]).toMatchObject({
+    item: item("stone"),
+    onLine: true,
+    total: CART_HOLDS * townSells(item("stone"), home.open.tier),
+  });
+  home.item[from] = item("hull");
+  expect(towns[0]?.sales).toHaveLength(1);
+  expect(towns[0]?.sales[0]).toMatchObject({ onLine: true, building: true, ordered: 10 });
+  home.dir[from] = 2;
+  expect(towns[0]?.sales[0]?.onLine).toBe(false);
 });
 
 test("a dock joins your other yards: each with its cart docks, by the road Leaf told, or why not", () => {

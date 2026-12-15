@@ -91,6 +91,14 @@ body.c-picking #corner > .map-out * {
     width: 22em;
   }
 }
+/* Keep Send here on the same spot when a new order or a belt adds another good.
+   A full town offer used this much room. On a phone the sheet's own limit wins. */
+.c-dock:has(.c-sale) {
+  height: 28.5em;
+}
+.c-dock:has(.c-sale) .c-body {
+  flex: 1;
+}
 .c-body p {
   margin: 0;
 }
@@ -318,6 +326,14 @@ body.on-map.c-picking #power * {
 .c-goods {
   display: grid;
   gap: var(--k-row-gap);
+}
+.cart-sale .k-thing {
+  box-sizing: border-box;
+  width: 100%;
+}
+.cart-sale .k-thing-count {
+  margin-left: auto;
+  color: var(--k-gold);
 }
 .c-goods > .c-pair,
 .c-good,
