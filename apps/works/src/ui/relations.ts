@@ -7,6 +7,7 @@ import {
   ALL_GOALS,
   ALL_ITEMS,
   ALL_KINDS,
+  behind,
   BELT,
   BURNS,
   carries,
@@ -52,6 +53,9 @@ import {
   RECIPES_N,
   ROCKETS_N,
   ROD,
+  sortedWay,
+  SORTER,
+  sortWay,
   STUDY,
   takes as takesFrom,
   TIERS,
@@ -60,6 +64,7 @@ import {
   unlockedBy,
   UNPACKER,
   wants as wantsItem,
+  wayOut,
   type Yard,
 } from "@sequoia-leaf/factory";
 import type { Mention, Row } from "@sequoia-leaf/kit/card.ts";
@@ -67,6 +72,8 @@ import { coinsText, tilesText } from "@sequoia-leaf/kit/say.ts";
 
 import { researchListed } from "../figure/reach.ts";
 import { feeds } from "../kinds/carrier.ts";
+import { sortSide } from "../kinds/sorter.ts";
+import { dirAt } from "../tiles.ts";
 import { plural } from "./parts.ts";
 import {
   itemNames,
@@ -283,6 +290,41 @@ export function armAt(w: Yard, i: number): Purpose {
   return {
     what: `Picks up ${end(pickup, dir + 2, hopPickup(w, i))}.`,
     next: `Drops ${end(drop, dir, hopReach(w, i) + 1)}.`,
+    mentions,
+  };
+}
+
+/** The same exit as a load takes. The other goods use the other exit.
+ * Qualify the names by direction since all three pieces can be belts. */
+export function sorterAt(w: Yard, i: number, set: Item | null): Purpose {
+  const straight = dirAt(w, i);
+  const branch = sortSide(w, i);
+  const mentions: Mention[] = [];
+  const nameAt = (tile: number, side: number) => {
+    const piece = placed(w, tile);
+    if (!piece) return null;
+    const name = `${direction(side)} ${piece.name}`;
+    mentions.push({ name, ref: piece.ref });
+    return `the ${name}`;
+  };
+  const out = (way: number, item?: Item) => {
+    const side = way === 0 ? straight : branch;
+    const tile = wayOut(w, i, way);
+    const name =
+      tile >= 0 && takesFrom(w, tile, i) && (item === undefined || wantsItem(w, tile, item))
+        ? nameAt(tile, side)
+        : null;
+    return name ? `to ${name}` : direction(side);
+  };
+  const from = behind(w, i);
+  const source = nameAt(from, straight + 2);
+  const feed = source ? ` ${feeds(w, from, i) ? "Fed by" : "No feed from"} ${source}.` : "";
+  if (set === null) return { what: piecePurpose(SORTER).what, next: `Everything goes ${out(0)}.${feed}`, mentions };
+  const way = sortedWay(w, i, set);
+  mentions.push(...itemNames(set));
+  return {
+    what: `Sends ${ITEM_INFO[set]?.many} ${out(way, set)}.`,
+    next: `Others go ${out(way === 0 ? sortWay(w, i) : 0)}.${feed}`,
     mentions,
   };
 }

@@ -97,6 +97,7 @@ import {
   routeAt,
   RULES,
   sharesAt,
+  SORTER,
   SPANS,
   SPLITTER,
   status,
@@ -175,6 +176,7 @@ import {
   piecePurpose,
   placed,
   recipeAt,
+  sorterAt,
   tierRows,
 } from "./relations.ts";
 import type { FarOutPrint, MouthInPrint, WaysPrint } from "./splitter.ts";
@@ -401,7 +403,12 @@ function standingPrint(i: number, k: Kind): StandingPrint {
   // grow the header by another paragraph and put Clock under the pointer.
   const worth = goods && studying !== null && st?.state === "working" ? researchWorth(studying) : null;
   const gathering = k === GATHERING ? gatheringAt(w, i) : null;
-  const split = k === SPLITTER ? { what: `Splits up to ${waysOf(k)} ways.`, next: "", mentions: [] } : null;
+  const junction =
+    k === SORTER
+      ? sorterAt(w, i, set)
+      : k === SPLITTER
+        ? { what: `Splits up to ${waysOf(k)} ways.`, next: "", mentions: [] }
+        : null;
   const own = k === BOX || k === LOADING || k === CARTDOCK || k === UNPACKER;
   const cause = !own && st ? causeAt(w, i, st, flow) : null;
   const usual =
@@ -411,7 +418,7 @@ function standingPrint(i: number, k: Kind): StandingPrint {
         ? loadingAt(i)
         : k === CARTDOCK
           ? deliveryAt(w, i)
-          : (split ?? gathering);
+          : (junction ?? gathering);
   // A warning may change the next link but must never add or remove a slot on the card.
   const outletNamed = cause && !st?.missing?.length;
   const made =

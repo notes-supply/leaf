@@ -8,6 +8,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 
 import { at, build, create, item, LAND, NONE, play, readCommand, setSort, SORTER } from "@sequoia-leaf/factory";
+import { put } from "@sequoia-leaf/factory/test/launch.ts";
 import { xy } from "@sequoia-leaf/factory/test/near.ts";
 import { CORAL, INK } from "@sequoia-leaf/kit/palette.ts";
 import { FakeCard, standInCanvases } from "@sequoia-leaf/kit/standin-gl.ts";
@@ -19,7 +20,7 @@ import { S } from "../state.ts";
 import { cardKey, tileRef } from "./card.ts";
 import { printOf } from "./prints.ts";
 import { itemRef } from "./refs.ts";
-import { sorterActions, sorterBlocks, type SorterPrint, sorterRows, sorterSaid } from "./sorter.ts";
+import { sorterActions, sorterBlocks, type SorterPrint } from "./sorter.ts";
 
 /** The colour of each pixel its boxes fill, by "x,y", of each canvas made under `kept`. */
 const painted = new WeakMap<object, Map<string, string>>();
@@ -112,28 +113,40 @@ describe("a sorter's card", () => {
     expect(sorterBlocks(print({ visiting: true }), () => true)).toEqual([]);
   });
 
-  test("says what goes where in each mode, one thing a sentence", () => {
-    expect([sorterRows(print({})), sorterSaid(print({}))]).toEqual([
-      [{ label: "Sends north", things: [{ ref: itemRef(plank) }] }],
-      "Everything else goes east.",
-    ]);
-    expect([sorterRows(print({ but: true, branch: 1 })), sorterSaid(print({ but: true, branch: 1 }))]).toEqual([
-      [{ label: "Sends east", things: [{ ref: itemRef(plank) }] }],
-      "Everything else goes south.",
-    ]);
-    // With no item it is a belt, whatever it is set to send.
-    expect([sorterRows(print({ set: null, but: true })), sorterSaid(print({ set: null, but: true }))]).toEqual([
-      [],
-      "With nothing set it carries everything east.",
-    ]);
-    // The item buttons' tips.
+  test("opens the actual feeder, the two exits and the filter even when all three pieces are belts", () => {
+    const y = create({ seed: 3, tier: 7 });
+    put(y, "sorter", xy(3, 0), 2);
+    put(y, "belt", xy(4, 0), 2);
+    put(y, "belt", xy(2, 0), 2);
+    put(y, "belt", xy(3, 1), 1);
+    S.world = y;
+    const i = at(y, ...xy(3, 0));
+    const links = () => {
+      const p = printOf(tileRef(i));
+      if (p?.card !== "standing" || !p.purpose) throw Error("no sorter routes");
+      return p.purpose.mentions
+        .filter((m) => p.purpose?.what.includes(m.name) || p.purpose?.next.includes(m.name))
+        .map((m) => m.ref);
+    };
+    const source = tileRef(at(y, ...xy(4, 0))),
+      ahead = tileRef(at(y, ...xy(2, 0))),
+      side = tileRef(at(y, ...xy(3, 1)));
+    expect(new Set(links())).toEqual(new Set([source, ahead]));
+    setSort(y, ...xy(3, 0), plank);
+    expect(new Set(links())).toEqual(new Set([source, ahead, side, itemRef(plank)]));
+    // A belt turned away cannot take this way out.
+    y.dir[at(y, ...xy(3, 1))] = 3;
+    expect(links()).not.toContain(side);
+  });
+
+  test("the item buttons describe both directions before changing the filter", () => {
     expect(tips(print({}))).toEqual([
       "With nothing set it carries everything east.",
       "It goes north. Everything else goes east.",
       "It goes north. Everything else goes east.",
     ]);
     expect(tips(print({ but: true }))[1]).toBe("It goes east. Everything else goes north.");
-    for (const words of [...tips(print({ but: true, branch: 1 })), sorterSaid(print({ but: true }))])
+    for (const words of tips(print({ but: true, branch: 1 })))
       for (const sentence of String(words).split(". ")) expect(sentence).not.toMatch(/[;—–]| - /);
   });
 
@@ -158,8 +171,8 @@ describe("a sorter's card", () => {
         expect(cardKey(ref)).not.toBe(before);
         const p = printOf(ref);
         if (p?.card !== "standing") throw new Error("no sorter card");
-        expect(sorterRows(p)[0]?.label).toContain(names[sorter.sends?.(y, i, plank) ?? -1] ?? "missing exit");
-        expect(sorterSaid(p)).toContain(names[sorter.sends?.(y, i, brick) ?? -1] ?? "missing exit");
+        expect(p.purpose?.what).toContain(names[sorter.sends?.(y, i, plank) ?? -1] ?? "missing exit");
+        expect(p.purpose?.next).toContain(names[sorter.sends?.(y, i, brick) ?? -1] ?? "missing exit");
       }
     }
   });
@@ -182,7 +195,11 @@ describe("a sorter's card", () => {
     const c = readCommand({ do: "sortBut", x: xy(-4, -3)[0], y: xy(-4, -3)[1], but: true, tick: y.tick });
     if (!c) throw new Error("does not read");
     expect(play(y, c)).not.toHaveProperty("refused");
-    expect(printOf(ref)).toMatchObject({ set: plank, but: true });
+    expect(printOf(ref)).toMatchObject({
+      set: plank,
+      but: true,
+      purpose: { what: expect.stringContaining("east"), next: expect.stringContaining("north") },
+    });
     expect(cardKey(ref)).not.toBe(only);
     expect(ways()).toEqual([
       [0, 0],

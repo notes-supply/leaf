@@ -175,6 +175,7 @@ const beltInHand: Scene = {
 
 const scenes: Record<string, Scene> = {
   "splitter-lines": { ...lesson(-3, 0), stage: "routing" },
+  "sorter-lines": { ...lesson(-3, 2), stage: "routing" },
   "bench-tools": { ...lesson(-3, 0), stage: "makers" },
   "workshop-lanterns": { ...lesson(3, 0), stage: "makers" },
   "lesson-gatherer": lesson(-5, -3),
