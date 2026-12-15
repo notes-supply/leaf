@@ -61,7 +61,7 @@ import { updateFx } from "./fx.ts";
 import { groundCache } from "./ground-cache.ts";
 import { initCat, placeCat } from "./guide/cat.ts";
 import { initInput, inputHooks, pointInFrame, stepInput } from "./input.ts";
-import { floorOn, madeFor, tellFloor } from "./made-ground.ts";
+import { floorOn, tellFloor } from "./made-ground.ts";
 import { opening } from "./opened.ts";
 import { activeYard } from "./outposts/active.ts";
 import { bindArt } from "./outposts/building.ts";
@@ -621,8 +621,10 @@ async function openDrawing(params: URLSearchParams, held: Scope) {
   };
   if (!openPicture(scope(), options, camera, cannotDraw, wipe) || !stage.on) return null;
   country.on = countryFor({ open: worldOpen(), drawable: stage.on.p.webgl, choosing: firstHome.on || homeless.on });
-  // The yard's floor sent to the card at once, where it compiles beside the opening (`floorOn`).
-  floorOn(stage.on.p);
+  // Check the opening layer before sending the yard and country shaders. A choice of site
+  // or a deck opens without a yard floor.
+  const yard = !deckAt(S.site) && !firstHome.on && !homeless.on;
+  floorOn(stage.on.p, yard ? S.world.land : undefined);
   if (country.on) linkTerrain(stage.on.p);
   // A hidden page looks at nothing: the floor's link is not timed across it (`LinkTime`).
   held.on(document, "visibilitychange", () => {
@@ -740,9 +742,6 @@ async function boot(): Promise<Page | null> {
 
   bindYardView(me, art, () => (deckAt(S.site) ? 0 : zoomKept(screen, false)), fit, measure);
   held.on(window, "resize", fit);
-  // With the view set, let the card allocate its floor before the first frame checks it.
-  if (stage.on?.p.webgl && S.view.z >= 1 && !deckAt(S.site) && !firstHome.on && !homeless.on)
-    madeFor(art.ground, stage.on.p).reserve?.();
   await aTurn(held);
   // Unlocking a tool widens the dock. Writing --dockw also resizes the hand, watched here too.
   // Let the frame measure all three sets of bars together, outside ResizeObserver delivery.

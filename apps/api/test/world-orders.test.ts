@@ -141,7 +141,7 @@ async function open() {
   const towns = async (m: (typeof MEMBERS)[number]) => {
     const [status, body] = await send(m, "GET", "/v1/game/world/towns");
     const list = field(body, "towns");
-    return { status, saltby: Array.isArray(list) ? list[SALTBY] : undefined };
+    return { status, helpEarned: field(body, "helpEarned"), saltby: Array.isArray(list) ? list[SALTBY] : undefined };
   };
   return { leaf, clock, batch, sendMix, coins, towns, stored };
 }
@@ -156,6 +156,7 @@ describe("a town's order", () => {
     clock.now += 15 * 60 * 1000;
     for (const m of MEMBERS.slice(0, 3)) await batch(m, []);
     const part = await towns(ada);
+    expect(part.helpEarned).toBe(0);
     expect(part.saltby).toMatchObject({
       town: SALTBY,
       order: {
@@ -190,6 +191,9 @@ describe("a town's order", () => {
     // A donor who went away before the last cart earns the same match. Reopening does not double it.
     const share = F.helpFor(F.item("pipe"), 10) + F.helpFor(F.item("pot"), 5) + F.helpFor(F.item("lantern"), 2);
     expect(after.saltby).toMatchObject({ paid: { help: share } });
+    // The receipt can reach a contributor before the yard has synced.
+    expect(after.helpEarned).toBe(share);
+    expect((await stored(bo)).y?.townHelp.earned).toBe(0);
     for (let i = 0; i < 2; i++) {
       clock.now += 1_000;
       await batch(bo, []);
@@ -233,7 +237,7 @@ describe("gifts to an order that filled before the yard was told", () => {
     await keep(sliced, 400);
     expect(await paid(sliced)).toEqual([{ n: expected }]);
     // Late sales are worth the depot rate. They never add another cart to Market Street.
-    const boards = await leaf.run(TownOrders.use((o) => o.shown(sliced, T0)));
+    const { towns: boards } = await leaf.run(TownOrders.use((o) => o.shown(sliced, T0)));
     expect(boards[SALTBY]?.orderGoods).toBe(0);
   });
 });
@@ -282,7 +286,7 @@ describe("a town's building", () => {
       { thing: "steelhull", player: one, sold: 1 },
     ]);
     await keep(one, card({ hull: 9, steelhull: 1 }));
-    const shown = await leaf.run(TownOrders.use((o) => o.shown(one, T0)));
+    const { towns: shown } = await leaf.run(TownOrders.use((o) => o.shown(one, T0)));
     expect(shown[SALTBY]?.built).toEqual({ all: { hull: 11, steelhull: 1 }, yours: { hull: 9, steelhull: 1 } });
     expect(shown.filter((t) => t.town !== SALTBY).every((t) => Object.keys(t.built.all).length === 0)).toBe(true);
     const paid = await leaf.query<{ n: number }>((sql) => sql`SELECT count(*) AS n FROM coin_entries`);
@@ -324,7 +328,7 @@ describe("an order open to all", () => {
     const keep = (player: typeof solo, gave: Record<string, number>, at: number) =>
       leaf.run(TownOrders.use((o) => o.keep(player, card(gave), at)));
     const told = (at: number) => leaf.run(TownOrders.use((o) => o.told(at, solo))).then((t) => t[SALTBY]);
-    const shown = (at: number) => leaf.run(TownOrders.use((o) => o.shown(solo, at))).then((t) => t[SALTBY]);
+    const shown = (at: number) => leaf.run(TownOrders.use((o) => o.shown(solo, at))).then((t) => t.towns[SALTBY]);
     const paid = async (player: typeof solo) =>
       (
         await leaf.query<{ n: number }>(
@@ -372,6 +376,18 @@ describe("an order open to all", () => {
     await keep(solo, { pot: 1 }, T0 + 2 * HOUR);
     expect(await paid(solo)).toBe(68 + PAY);
     expect(await leaf.run(TownOrders.use((o) => o.earned(solo)))).toBe(F.helpFor(F.item("pot"), 68));
+  });
+
+  it("reports all of your help on the same board as your latest receipt", async () => {
+    const { leaf, keep } = await posted();
+    await keep(solo, { pot: 68 }, T0);
+    const second = JSON.stringify({ gifts: [{ town: SALTBY, n: 2, gave: { plank: 200 } }] });
+    await leaf.run(TownOrders.use((o) => o.keep(solo, second, T0)));
+    const { towns, helpEarned } = await leaf.run(TownOrders.use((o) => o.shown(solo, T0)));
+    const latest = F.helpFor(F.item("plank"), 200);
+    expect(towns[SALTBY]?.paid).toMatchObject({ n: 2, help: latest });
+    expect(helpEarned).toBe(latest + F.helpFor(F.item("pot"), 68));
+    expect(helpEarned).toBe(await leaf.run(TownOrders.use((o) => o.earned(solo))));
   });
 
   it("keeps all paid help, old marks and the part load on a street when the steps grow", async () => {

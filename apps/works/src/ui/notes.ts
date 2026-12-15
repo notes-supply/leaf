@@ -1,7 +1,7 @@
 /** What the yard says in passing: the purse and Coins flying to it, a line of news, and the notice when the node in hand is finished. */
 
 import { type Goal, GOALS, isNode, LOADING, NODES } from "@sequoia-leaf/factory";
-import { mentions, shown } from "@sequoia-leaf/kit/card.ts";
+import { type Mention, mentions, shown } from "@sequoia-leaf/kit/card.ts";
 import { dialogOpen } from "@sequoia-leaf/kit/dialog.ts";
 import { amount, el } from "@sequoia-leaf/kit/dom.ts";
 import { fly, type PurseBar, purseBar } from "@sequoia-leaf/kit/pursebar.ts";
@@ -45,10 +45,12 @@ export function coinsFrom(from: Pt, pay: number): void {
 export type Tone = "gold" | "leaf" | "coral" | "rose";
 
 /** A line of news, said once in the corner and then gone. */
-export function feed(text: string, tone: Tone = "gold"): void {
+export function feed(text: string, tone: Tone = "gold", names?: readonly Mention[]): void {
   if (!text) return;
   const f = $("feed");
-  const row = el("div", tone === "gold" ? "k-toast" : `k-toast ${tone}`, { text });
+  const row = el("div", tone === "gold" ? "k-toast" : `k-toast ${tone}`);
+  if (names) row.append(...mentions(text, names));
+  else row.textContent = text;
   f.append(row);
   while (f.children.length > 3) f.firstElementChild?.remove();
   // At the far rungs, clear of the ladder, the key, the bar and a place's card.

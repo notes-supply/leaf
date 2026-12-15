@@ -15,7 +15,7 @@ import { paid } from "../sends/prices.ts";
 import { townLink } from "../sends/road.ts";
 import { sellTo } from "../sends/sale.ts";
 import { itemRef, machineRef } from "../ui/refs.ts";
-import { bonus, coins, finishBonus, helpWorth, orderRate } from "../ui/town-pay.ts";
+import { bonus, coins, finishBonus, helpLine, helpLinks, helpWorth, orderRate } from "../ui/town-pay.ts";
 import { pickupPurpose, townPurpose } from "./buyers.ts";
 import {
   type Asked,
@@ -195,7 +195,13 @@ const purpose = (p: typeof townPurpose) =>
   );
 
 const orderFact = (label: string, value: string) =>
-  el("div", "c-pair c-split", {}, el("span", "k-dim", {}, label), el("b", "k-gold", {}, value));
+  el(
+    "div",
+    "c-pair c-split",
+    {},
+    el("span", "k-dim", {}, ...helpLinks(label)),
+    el("b", "k-gold", {}, ...helpLinks(value)),
+  );
 
 function orderRows(order: NonNullable<Square["order"]>, reading: boolean, out: CountryOut): HTMLElement {
   const {
@@ -219,6 +225,7 @@ function orderRows(order: NonNullable<Square["order"]>, reading: boolean, out: C
     "c-order-toggle k-row",
     {
       type: "button",
+      "data-toggle": `town-order-${town}`,
       "aria-expanded": String(reading),
       onclick: () => toggle.setAttribute("aria-expanded", String(toggle.getAttribute("aria-expanded") !== "true")),
     },
@@ -246,16 +253,9 @@ function orderRows(order: NonNullable<Square["order"]>, reading: boolean, out: C
     "div",
     "c-receipt k-col",
     {},
-    el(
-      "p",
-      "k-read c-match",
-      {},
-      ...mentions("Town help doubles goods for a Study or plot clearing. 10 help turns 10 worth into 20.", [
-        { name: "Study", ref: machineRef(STUDY) },
-      ]),
-    ),
+    el("p", "k-read c-match", {}, ...mentions(helpLine, [{ name: "Study", ref: machineRef(STUDY) }])),
     orderFact("Help per 1 worth sent", whole(TOWN_ORDERS.helpPerWorth)),
-    orderFact("Help left", helpWorth(bank)),
+    orderFact(bank.pending ? "Help on its way" : "Help left", helpWorth(bank.worth)),
   );
   const rows = el("div", "c-ledger k-col k-tight");
   for (const g of goods) {
@@ -511,7 +511,7 @@ export function countryUi(root: HTMLElement, life: Scope | null, out: CountryOut
             "c-goods",
             {},
             ...card.facts.map(([label, value]) =>
-              el("div", "c-pair", {}, el("span", "k-label", {}, label), el("b", "", {}, value)),
+              el("div", "c-pair", {}, el("span", "k-label", {}, label), el("b", "", {}, ...helpLinks(value))),
             ),
           ),
       ...(card.town ? townRows(card.town, travel, market, reading, out) : []),
