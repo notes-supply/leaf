@@ -97,7 +97,7 @@ export function offerRows(q: Quote | null | undefined, send: (q: Quote) => void,
             "k-row k-wrap",
             {},
             el("span", "k-grow", { text: `${price} each` }),
-            el("span", "k-label", { text: "Building · No limit" }),
+            el("span", "k-label", { text: "Builds with · No limit" }),
           )
         : el("div", "", { text: q.left === null ? terms : `${terms} Bonus when the order fills.` }),
       freeRoute(q.length),

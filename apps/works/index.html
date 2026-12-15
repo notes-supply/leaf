@@ -430,6 +430,16 @@
       .land-list {
         min-height: 0;
       }
+      /* Reading a card from Land keeps the chooser behind it. Following or
+         returning from a link must never expose another action under the press. */
+      body.panel-open:has(> #panel .land-list):has(> .k-info.pinned)::after {
+        content: "";
+        position: fixed;
+        inset: 0;
+        z-index: 88;
+        background: var(--k-plum);
+        opacity: 0.6;
+      }
       .land-sale {
         display: grid;
         grid-template-columns: minmax(0, 1fr);
@@ -3199,7 +3209,7 @@
           max-height: min(72vh, calc(100dvh - var(--floor) - var(--sheet-top, 0px) - var(--u) * 2));
         }
         /* A full book already covers the tools. Its cards can use the same space. */
-        body.panel-open:has(> #panel.full:not([hidden])) {
+        body.panel-open:has(> #panel.full:not([hidden]), > #panel .land-list) {
           --sheet-top: var(--top);
           --sheet-floor: var(--bottom);
           > .k-tip.k-info.sheet {

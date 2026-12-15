@@ -186,6 +186,8 @@ const beltInHand: Scene = {
   visible: canvas,
 };
 
+const landBook: Scene = { page: "tour", open: () => "works.close();", visible: "#books .bad:not([hidden])" };
+
 const scenes: Record<string, Scene> = {
   "powerhouse-cold": { ...lesson(-5, -3), stage: "power" },
   "powerhouse-lit": { ...lesson(3, -3), stage: "power" },
@@ -263,6 +265,8 @@ const scenes: Record<string, Scene> = {
     `,
     visible: "#hand .places",
   },
+  "plot-stream": landBook,
+  "plot-mixed": landBook,
   room: {
     page: "tour",
     open: () => `
@@ -277,11 +281,7 @@ const scenes: Record<string, Scene> = {
     `,
     visible: card,
   },
-  land: {
-    page: "tour",
-    open: () => "works.close();",
-    visible: "#books .bad:not([hidden])",
-  },
+  land: landBook,
   clearing: {
     page: "tour",
     open: () => 'works.close(); works.open("orders"); document.querySelector(".clearing")?.scrollIntoView();',
@@ -636,7 +636,7 @@ async function prepare(base: string, fixture: Scene["stage"] = "mid"): Promise<{
   const studyTier =
     name === "research-end" || name === "research-glass" || name === "research-clock"
       ? 10
-      : name === "clerk" || name === "research-line" || route || name === "projects"
+      : name === "clerk" || name === "research-line" || route || name === "projects" || name.startsWith("plot-")
         ? 8
         : null;
   const yard =
@@ -688,7 +688,7 @@ async function prepare(base: string, fixture: Scene["stage"] = "mid"): Promise<{
     fillHand(yard);
     yard.told = yard.done.length;
   }
-  if (name === "room" || name === "land" || name === "clearing") {
+  if (name === "room" || name === "land" || name === "clearing" || name === "plot-mixed") {
     for (const p of yard.land.plots) if (p.ring === 1) yard.plots.push(p.plot);
     if (name === "clearing") {
       yard.done.push(F.goal("clerk"));
@@ -1147,7 +1147,7 @@ const armRules = hasHopCard ? await Bun.file(join(tree, "packages/factory/src/ki
 const hasPickup = armRules.includes("hopPickup");
 const pickupDistance = armRules.includes("ARM_DISTANCES") ? 4 : 3;
 const hasLand =
-  (name === "land" || name === "clearing" || name === "room") &&
+  (scene === landBook || name === "clearing" || name === "room") &&
   (await Bun.file(join(tree, "apps/works/src/ui/ground.ts")).exists());
 const hasOrbit =
   (scene === project || scene === platform || name === "research-keel") &&
@@ -1398,6 +1398,7 @@ function steps(view: Scene, at: number, focus = ""): Step[] {
   const reframe =
     standalone ||
     view === recipe ||
+    name.startsWith("plot-") ||
     name === "room" ||
     name === "sale-sign" ||
     name === "mill-aim" ||
@@ -1421,6 +1422,7 @@ function steps(view: Scene, at: number, focus = ""): Step[] {
     (view.stage === "orders" && !rideToSaltby);
   return widths.flatMap(([w, h, r], i) => [
     (view === recipe ||
+      name.startsWith("plot-") ||
       name === "outpost" ||
       view.lesson ||
       name === "goods-buyer" ||
@@ -1459,7 +1461,23 @@ function steps(view: Scene, at: number, focus = ""): Step[] {
     ["eval", "document.fonts.ready.then(()=>true)"],
     ...(hasRefund ? [until(button("Thanks"), "No outpost refund on arrival")] : []),
     ["wait", entry === "factory" ? 1600 : standalone ? 300 : 1500],
-    ...(name === "land" ? landSteps() : []),
+    ...(view === landBook ? landSteps() : []),
+    ...(name === "plot-mixed"
+      ? [
+          tapElement(
+            `document.querySelector('.land-sale:has([data-ref="item:${F.item("salvage")}"]):has([data-ref="item:${F.item("tar")}"]) [data-ref^="plot:"]')`,
+          ),
+          until(button("Clear it"), "No clearing on the plot with salvage and tar"),
+        ]
+      : []),
+    ...(name === "plot-stream"
+      ? [
+          tapElement(
+            `document.querySelector('.land-sale:has([data-ref="item:${F.item("sand")}"]) [data-ref^="plot:"]')`,
+          ),
+          until(button("Buy for"), "No price on the plot with the stream"),
+        ]
+      : []),
     ...(name === "sale-sign"
       ? [
           ["tapAt", "(window.openingTap = window.board())"],

@@ -13,6 +13,7 @@ import { type Goods, WAY_SECTION } from "../outposts/clearing-way.ts";
 import type { PlotWait } from "../queue.ts";
 import { yardIcon } from "./parts.ts";
 import { itemNames, itemRef, machineRef, plotMention, tierRef, tileRef } from "./refs.ts";
+import type { Purpose } from "./relations.ts";
 
 /** A tile with nothing on it that has a card: the stream, or a redwood. */
 export type GroundPrint =
@@ -36,6 +37,7 @@ export interface PlotPrint {
   readonly plot: Plot;
   readonly name: string;
   readonly why: string;
+  readonly purpose: Purpose | null;
   /** What it costs the yard now. */
   readonly price: number;
   /** What buying it does to the price of the rest (`riseLine`), where it is for sale and rises; else null. */
@@ -222,7 +224,7 @@ export const BARE_LINE = "Half price for bare land";
  */
 function plotBlocks(p: PlotPrint, buys: boolean): Block[] {
   return [
-    ...(p.stream !== null ? [{ body: "The stream runs through it. A waterwheel must be beside the stream." }] : []),
+    ...(p.stream !== null ? [{ body: "Put a waterwheel beside the stream for power." }] : []),
     // Lined up, why it waits says why it is not for sale yet: once.
     ...(p.state === "not yet" && !p.lined?.waits ? [{ body: `${p.not ?? "Not for sale yet"}.` }] : []),
     ...clearingBlocks(p.clearing, p.price),
@@ -292,14 +294,15 @@ export function plotCard(
     icon: yardIcon("plot"),
     brief: p.why,
     ...(tag ? { tag } : {}),
+    ...(p.purpose ? { glance: p.purpose.what } : {}),
     mentions: [
+      ...(p.purpose?.mentions ?? p.ground.flatMap(([k]) => itemNames(k))),
       ...(p.stream === null
         ? []
         : [
             { name: "stream", ref: tileRef(p.stream) },
             { name: "waterwheel", ref: machineRef(WHEEL) },
           ]),
-      ...p.ground.flatMap(([k]) => itemNames(k)),
       ...(c?.given.flatMap(([k]) => itemNames(k)) ?? []),
       ...(p.lined?.waits?.plots.map(plotMention) ?? []),
       ...TIERS.map((_, tier) => ({ name: `tier ${tier}`, ref: tierRef(tier) })),
