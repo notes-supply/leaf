@@ -889,7 +889,7 @@ button.k-slot:hover:where(:not(.k-guarded)) {
   left: 0;
   width: 100%;
   max-width: none;
-  max-height: min(72vh, calc(100vh - var(--sheet-floor, 0px) - 8px));
+  max-height: min(72vh, calc(100vh - var(--sheet-floor, 0px) - var(--sheet-top, 0px) - 8px));
   overflow-y: auto;
   transform: none;
   padding-bottom: calc(var(--k-gutter) + env(safe-area-inset-bottom, 0px));
@@ -901,11 +901,15 @@ button.k-slot:hover:where(:not(.k-guarded)) {
 .k-tip.k-info.sheet.top {
   top: var(--sheet-top, 0px);
   bottom: auto;
-  max-height: min(72vh, calc(100vh - var(--sheet-top, 0px) - 8px));
   border-width: 0 0 calc(var(--u) * 5);
   border-image: var(--k-f-eave) 0 6 5 / 0 calc(var(--u) * 6) calc(var(--u) * 5);
   box-shadow: 0 var(--u) 0 var(--k-ink);
-  padding: calc(var(--k-gutter) + env(safe-area-inset-top, 0px)) var(--k-gutter) var(--k-gutter);
+}
+/* Changing edges must not replace the card's own horizontal spacing.
+   The same row should wrap the same way before and after placement. */
+.k-tip.k-info.sheet:where(.top) {
+  padding-top: calc(var(--k-gutter) + env(safe-area-inset-top, 0px));
+  padding-bottom: var(--k-gutter);
 }
 .k-info-head {
   display: flex;
@@ -1194,6 +1198,17 @@ button.k-info-stat:hover:where(:not(.k-guarded)) .k-label,
   flex-direction: column;
   gap: var(--k-inline-gap);
   min-width: 0;
+}
+/* Keep a section's label below the head while its rows scroll past.
+   Paint it above the fade at the top of the moving pane. */
+.k-info.sheet .k-info-row > .k-label {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--k-plum);
+}
+.k-info.sheet .k-info-row > .k-label.past {
+  visibility: hidden;
 }
 /* A row of pictures only sits beside the next one where it fits. */
 .k-info-row.k-look-icons {

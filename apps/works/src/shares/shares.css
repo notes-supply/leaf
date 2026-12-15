@@ -130,6 +130,12 @@
   .shr .shr-turns {
     min-height: 40px;
   }
+  /* A second column of books can leave less than a line per choice. */
+  .shr .shr-blocked > .k-btn {
+    white-space: normal;
+    line-height: var(--t-m);
+    text-wrap: balance;
+  }
   .shr-rows {
     gap: var(--k-label-gap);
   }

@@ -128,6 +128,8 @@ export function followSize(size: () => { w: number; h: number }, move: (card: HT
 export function placeSheet(card: HTMLElement, height: number, spot: Box | null, area: Room): void {
   card.classList.toggle("top", sheet(height, spot, area) === "top");
   card.style.transform = "";
-  const { x, y, width, height: h } = card.getBoundingClientRect();
-  told(spot, { x, y, w: width, h }, true);
+  if (spot?.keep?.placed) {
+    const r = card.getBoundingClientRect();
+    spot.keep.placed({ x: r.left, y: r.top, w: r.width, h: r.height }, true);
+  }
 }

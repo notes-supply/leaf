@@ -2832,6 +2832,10 @@
       #cat.new .ask {
         display: block;
       }
+      /* A full sheet leaves just enough room for Fika on the toolbar. */
+      body:has(> .k-info.sheet) #cat .ask {
+        top: 0;
+      }
       /* On the Arm sheet the question mark would cover the pickup. */
       body:has(.k-info.sheet .arm-reach) #cat .ask {
         display: none;

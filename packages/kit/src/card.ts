@@ -23,6 +23,7 @@ import { drawInto } from "./into.ts";
 import { fitHead, length, sheetScreen } from "./measure.ts";
 import { beside, type Box, footed, type Keep, type Side } from "./place.ts";
 import { longPress } from "./press.ts";
+import { guardSheet } from "./repeat.ts";
 import { type Release, scope } from "./scope.ts";
 
 export type {
@@ -363,6 +364,13 @@ export function markScroll(m: HTMLElement): void {
   // Measure before switching the cue. A layout read between the two changes
   // can hide it for a moment and clamp the last row one cue short of the end.
   const { scrollTop, clientHeight, scrollHeight } = m;
+  // A sticky heading leaves with its section. Once the section is too
+  // short to show that heading, don't leave half of it under the head.
+  if ((scrollTop || m.classList.contains("scrolled")) && m.closest(".k-info.sheet")) {
+    const edge = m.getBoundingClientRect().top;
+    for (const label of m.querySelectorAll(".k-info-row > .k-label"))
+      label.classList.toggle("past", label.getBoundingClientRect().top < edge - 0.5);
+  }
   m.classList.toggle("more", scrollTop + clientHeight < scrollHeight - 2);
   m.classList.toggle("scrolled", scrollTop > 2);
 }
@@ -420,6 +428,7 @@ function placeCard(card: HTMLElement, o: Open, how: "keep" | "follow" | "new"): 
     }
   }
   scrollBack(card, scrolled);
+  if (card.classList.contains("sheet")) guardSheet(card);
   return placed;
 }
 

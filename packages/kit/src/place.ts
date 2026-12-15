@@ -247,10 +247,6 @@ export function clear(
   return (!other || !overlaps(card, around(other))) && !off.some((b) => overlaps(b, card));
 }
 
-/** A long sheet can scroll its middle to expose both ends. Leave it the third of the screen
- * reserved for sheets above the Works' tools before giving up the nearer end. */
-export const sheetMinimum = (h: number, screen: number): number => Math.min(h, screen / 3);
-
 /** Pick the edge that leaves the subject clear, or covers the least of it.
  * Only the screen and its fixed controls limit the height of a sheet. */
 export function sheet(h: number, thing: Box | null, room: Room): "top" | "bottom" {

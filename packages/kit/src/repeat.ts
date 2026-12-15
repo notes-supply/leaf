@@ -59,7 +59,22 @@ interface Last {
   readonly key: string;
   readonly name: string;
   readonly button: WeakRef<HTMLElement> | null;
+  readonly touch: { x: number; y: number } | null;
   at: number;
+}
+
+function different(b: HTMLElement, last: Last): boolean {
+  if (target(b) !== last.key) return true;
+  // Fit / Line and Pause / Resume keep the button itself. A redraw
+  // needs the same name or an explicit key for the two directions.
+  return b !== last.button?.deref() && !b.dataset.toggle && (!last.name || label(b) !== last.name);
+}
+
+// A sheet can come up over the tap that opened it. While changed targets
+// are guarded, show the new control under the finger as unavailable too.
+const sheets = new WeakMap<Document, (card: HTMLElement) => void>();
+export function guardSheet(card: HTMLElement): void {
+  sheets.get(document)?.(card);
 }
 
 function area(b: HTMLElement | null, e: Point): Last["box"] {
@@ -85,6 +100,21 @@ function swallow(e: Event): void {
 export function guardPresses(life: Scope, win: EventTarget, confirming: (on: EventTarget | null) => boolean): void {
   const first = { capture: true };
   let last: Last | null = null;
+  const guarding = life.turns();
+  const page = document;
+  sheets.set(page, (card) => {
+    if (!last?.touch || quietLeft(last.at) <= 0) return;
+    const b = button(page.elementFromPoint(last.touch.x, last.touch.y));
+    // The yard can move and place the sheet again after the first frame.
+    const hit = b && card.contains(b) && different(b, last) ? b : null;
+    const wait = guarding(hit);
+    if (hit) readQuestion(hit, last.at, wait);
+  });
+  life.hold(() => sheets.delete(page));
+  function forget(): void {
+    if (last?.touch) guarding(null);
+    last = null;
+  }
   let blocked: number | null = null;
   let muted: HTMLElement | null = null;
   // Browsers still apply :hover and :active when a press is swallowed.
@@ -111,15 +141,11 @@ export function guardPresses(life: Scope, win: EventTarget, confirming: (on: Eve
   function changed(e: PointerEvent): boolean {
     if (!last || !inside(last, e) || quietLeft(last.at) <= 0) return false;
     const b = button(e.target);
-    if (!b) return false;
-    if (target(b) !== last.key) return true;
-    // Fit / Line and Pause / Resume keep the button itself. A redraw
-    // needs the same name or an explicit key for the two directions.
-    return b !== last.button?.deref() && !b.dataset.toggle && (!last.name || label(b) !== last.name);
+    return !!b && different(b, last);
   }
   function down(e: PointerEvent): void {
     if (!e.isPrimary || e.button !== 0) {
-      last = null;
+      forget();
       return;
     }
     blocked = null;
@@ -130,12 +156,14 @@ export function guardPresses(life: Scope, win: EventTarget, confirming: (on: Eve
       return;
     }
     release();
+    forget();
     const b = button(e.target);
     last = {
       box: area(b, e),
       key: target(b),
       name: b ? label(b) : "",
       button: b ? new WeakRef(b) : null,
+      touch: e.pointerType === "touch" ? { x: e.clientX, y: e.clientY } : null,
       at: performance.now(),
     };
   }
@@ -152,7 +180,7 @@ export function guardPresses(life: Scope, win: EventTarget, confirming: (on: Eve
     "pointerout",
     (e) => {
       if (e.pointerType !== "mouse") return;
-      if (!e.relatedTarget) last = null;
+      if (!e.relatedTarget) forget();
       if (muted && blocked === null && button(e.relatedTarget) !== muted) release();
     },
     first,
@@ -162,7 +190,7 @@ export function guardPresses(life: Scope, win: EventTarget, confirming: (on: Eve
     win,
     "pointermove",
     (e) => {
-      if (last && !inside(last, e)) last = null;
+      if (last && !inside(last, e)) forget();
       if (blocked === e.pointerId) swallow(e);
       else if (muted && !early(e.target) && !changed(e)) release();
     },
@@ -188,7 +216,7 @@ export function guardPresses(life: Scope, win: EventTarget, confirming: (on: Eve
         release();
         blocked = null;
         swallow(e);
-      } else last = null;
+      } else forget();
     },
     first,
   );
@@ -223,13 +251,14 @@ export function guardPresses(life: Scope, win: EventTarget, confirming: (on: Eve
     "keydown",
     (e) => {
       if (pressesButtons(e.code) && early(e.target)) return swallow(e);
-      last = null;
+      forget();
     },
     first,
   );
   life.on(win, "blur", () => {
     release();
-    last = blocked = null;
+    forget();
+    blocked = null;
   });
   life.hold(release);
 }
