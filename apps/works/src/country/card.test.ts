@@ -303,7 +303,8 @@ describe("what the card offers", () => {
       n: 3,
       want: { pipe: 60, pot: 60 },
       target: 60,
-      help: 60_000,
+      help: 540,
+      helpGiven: 300,
       given: { pipe: 30, pot: 5 },
       members: 3,
       yours: { pipe: 10 },
@@ -325,8 +326,8 @@ describe("what the card offers", () => {
         boards: [{ ...board, town: 0, filled: 0, orderGoods: orders, built: { all: { glass: building }, yours: {} } }],
       })?.town?.post?.kite;
     expect(given(0, 0, 9)).toMatchObject({ cut: "Owl", n: 1, tail: "Paper" });
-    expect(given(0, 91, 9)).toMatchObject({ cut: "Owl", n: 1, tail: "Brass" });
-    expect(given(179, 91, 9)).toMatchObject({ cut: "Owl", n: 2, tail: "Glass" });
+    expect(given(0, 7291, 9)).toMatchObject({ cut: "Owl", n: 1, tail: "Brass" });
+    expect(given(70_000, 7291, 9)).toMatchObject({ cut: "Owl", n: 2, tail: "Glass" });
   });
 
   test("a town with an order: what it wants and how far along, how many gave and yours, its pay and the next, a bar; no names", () => {
@@ -343,7 +344,7 @@ describe("what the card offers", () => {
       pay: 1_000,
       cartPay: 10,
       gave: 10,
-      share: { now: 166, most: 583, help: 10_000, possible: 35_000 },
+      share: { now: 166, most: 583, help: 300, possible: 525 },
       next: [{ item: "plank", name: "planks" }],
     });
   });

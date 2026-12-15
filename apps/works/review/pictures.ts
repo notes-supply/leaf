@@ -3,6 +3,7 @@
 import { mkdirSync } from "node:fs";
 import { join, resolve } from "node:path";
 
+import { postGoods } from "@sequoia-leaf/core";
 import * as F from "@sequoia-leaf/factory";
 import { crowdName } from "@sequoia-leaf/factory/test/crowd.ts";
 import { forget, learn, needsFirst } from "@sequoia-leaf/factory/test/goals.ts";
@@ -1020,7 +1021,7 @@ async function prepare(base: string, fixture: Scene["stage"] = "mid"): Promise<{
     if (rideToSaltby) {
       const given =
         name === "kites" && "onArrival" in orders && typeof orders.onArrival === "number" ? orders.onArrival : 0;
-      await stage(base, "world", [{ built: { town: orders.saltby, sold: { glass: 21_870 - given } } }]);
+      await stage(base, "world", [{ built: { town: orders.saltby, sold: { glass: postGoods(2187) - given } } }]);
     }
     // The last good opens the dye shop and lights the first houses.
     const at = name === "square" ? world.towns.findIndex((t) => t.kind === "capital") : orders.saltby;
