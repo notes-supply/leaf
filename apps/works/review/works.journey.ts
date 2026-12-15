@@ -16,7 +16,7 @@ import { POST_NAME } from "../src/country/passengers.ts";
 import { itemRef, machineRef, recipeRef } from "../src/ui/refs.ts";
 import { chargeVisit, chargeYard } from "./charge.ts";
 import { finishCommission, inspectCommission, inspectSideOrders, oneBeltShort, sideOrders } from "./commissions.ts";
-import { frameScreen, frameVisit, watchGaps } from "./field-frames.ts";
+import { frameScreen, frameTraffic, frameVisit, watchGaps } from "./field-frames.ts";
 import { goods, goodsYard } from "./goods.ts";
 import { growerLine, inspectGrower } from "./grower.ts";
 import { heatVisit, heatYard } from "./heat.ts";
@@ -3059,6 +3059,7 @@ if (import.meta.main) {
           // The visit still requires a real 200. Only the page loses this reply.
           if (${part === "tenth"}) throw new TypeError("Lost Take reply");
         }
+        ${framesVisit ? frameTraffic(world) : ""}
         if (path.startsWith("/land/")) await new Promise(done => setTimeout(done, 350));
         return reply;
       };
