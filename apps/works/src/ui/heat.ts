@@ -1,6 +1,7 @@
 /** Trace just the edges that the heat calculation uses. Pieces meeting at a corner
  * do not exchange heat. An unpowered neighbour cannot take heat. */
 import {
+  direction,
   feedingPieces,
   GENERATOR,
   holderOf,
@@ -8,6 +9,7 @@ import {
   type Kind,
   KIT,
   litAt,
+  piecesTiles,
   REACTOR,
   ROD,
   SPENT,
@@ -18,7 +20,7 @@ import {
 } from "@sequoia-leaf/factory";
 import type { Mention } from "@sequoia-leaf/kit/card.ts";
 
-import { itemNames, machineMention } from "./refs.ts";
+import { itemNames, machineMention, tileRef } from "./refs.ts";
 import { outletTile, piecePurpose, type Purpose } from "./relations.ts";
 import { neighbours } from "./stoppage.ts";
 
@@ -35,7 +37,25 @@ function contacts(w: Yard, i: number, kind: Kind) {
   // Only live neighbours exchange heat. With none, distinguish a missing
   // piece from one that just needs a power connection.
   const unpowered = beside.length > 0 && !powered.length;
-  return { pieces: neighbours(w, i, unpowered ? beside : powered), unpowered };
+  return { pieces: onSides(w, i, kind, unpowered ? beside : powered), unpowered };
+}
+
+function onSides(w: Yard, i: number, kind: Kind, tiles: readonly number[]): Mention[] {
+  if (tiles.length < 2) return neighbours(w, i, tiles);
+  // A wide piece can touch an edge off centre. Name the shared side
+  // as seen from this machine, even if the two centres are diagonal.
+  const own = piecesTiles(w, i);
+  const sides = tiles.map((t) => {
+    const other = piecesTiles(w, t);
+    return w.land.step.findIndex((step) => own.some((p) => other.includes(p + step)));
+  });
+  const piece = machineMention(kind).name;
+  return tiles.map((t, n) => {
+    const side = sides[n] ?? 0;
+    const same = tiles.filter((_, m) => sides[m] === side);
+    const number = same.length > 1 ? " " + (same.indexOf(t) + 1) : "";
+    return { ref: tileRef(t), name: `${direction(side)} ${piece}${number}` };
+  });
 }
 
 const list = new Intl.ListFormat("en-GB");
@@ -78,4 +98,22 @@ export function reactorAt(w: Yard, i: number, st: Status) {
     generators: heat.unpowered ? [] : beside,
   };
   return { rods, purpose, line };
+}
+
+/** Trace just the reactors close enough to give this generator heat. */
+export function generatorAt(w: Yard, i: number, st: Status) {
+  const { pieces: sources, unpowered } = contacts(w, i, REACTOR);
+  const one = sources.length === 1 ? sources[0] : null;
+  const purpose: Purpose = {
+    what: one ? `Turns heat from the ${one.name} into power.` : "Turns heat into power.",
+    next: "",
+    mentions: one ? [one] : [],
+  };
+  let line = st.line;
+  if (st.state === "cold") {
+    if (unpowered) line = `No power reaches ${named(sources)}.`;
+    else if (!sources.length) line = `Needs a ${machineMention(REACTOR).name} against one side.`;
+    else line = "Waiting for heat.";
+  }
+  return { sources, purpose, line };
 }

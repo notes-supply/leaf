@@ -180,6 +180,9 @@ const beltInHand: Scene = {
 const scenes: Record<string, Scene> = {
   "powerhouse-cold": { ...lesson(-5, -3), stage: "power" },
   "powerhouse-lit": { ...lesson(3, -3), stage: "power" },
+  "generator-cold": { ...lesson(0, -3), stage: "heat" },
+  "generator-lit": { ...lesson(4, 2), stage: "heat" },
+  "generator-pair": { ...lesson(-4, 2), stage: "heat" },
   "reactor-cold": { ...lesson(-4, 0), stage: "heat" },
   "reactor-lit": { ...lesson(4, 0), stage: "heat" },
   "reactor-blocked": { ...lesson(0, -5), stage: "heat" },
