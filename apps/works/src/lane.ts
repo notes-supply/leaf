@@ -662,7 +662,10 @@ export function makeLane(y: Yard, gate: Gate, costs: Float32Array = costsOf(y, d
   return atOnce(trace(y, gate, costs));
 }
 
-function* trace(y: Yard, gate: Gate, costs: Float32Array) {
+export type LanePart = "lane costs" | "lane" | "lane field";
+type LaneLap = (part: LanePart) => void;
+
+function* trace(y: Yard, gate: Gate, costs: Float32Array, lap?: LaneLap) {
   const { land } = y;
   const { w } = land;
   const owned = ownedTiles(y);
@@ -757,6 +760,7 @@ function* trace(y: Yard, gate: Gate, costs: Float32Array) {
       }
     }
   }
+  lap?.("lane");
   const { field, box } = yield* fieldOf(land, ways);
   yield;
   const lane = { ways, path, field, box, reached, tiles: new Uint8Array(0) };
@@ -789,7 +793,7 @@ export function laneFor(y: Yard, gate: Gate): Lane {
 }
 
 /** The same lane for a layout that can give the browser a turn before it is shown. */
-export function* laneSteps(y: Yard, gate: Gate): Generator<void, Lane> {
+export function* laneSteps(y: Yard, gate: Gate, lap?: LaneLap): Generator<void, Lane> {
   const had = kept.get(y);
   const gateKey = `${gate.x},${gate.y},${gate.out.join()},${gate.tile.join()},${gate.mouth.join()}`;
   const depot = y.land.depot.join();
@@ -812,7 +816,9 @@ export function* laneSteps(y: Yard, gate: Gate): Generator<void, Lane> {
     previous.plots === plots &&
     ((had ? same(had, costs) : equalCosts(previous.costs, costs)) ||
       (previous.traced !== previous.costs && equalCosts(previous.traced, costs)));
-  const lane = reuse ? previous.lane : yield* trace(y, gate, costs);
+  lap?.("lane costs");
+  const lane = reuse ? previous.lane : yield* trace(y, gate, costs, lap);
+  if (!reuse) lap?.("lane field");
   const traced = reuse ? previous.traced : costs;
   const made = { lane, rev: y.rev, gate: gateKey, depot, docks, plots, costs, traced };
   kept.set(y, made);

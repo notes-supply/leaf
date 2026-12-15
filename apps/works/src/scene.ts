@@ -661,12 +661,12 @@ export function drawYard(art: Art, now: Moment): boolean {
   drawnOn.once = true;
   on.check(clear);
   keptLooksAged(g);
+  const floor = madeFor(ground, g);
   // One ground's floor kept at a time, the other's let go when the yard changes ground.
   if (drawnOn.ground !== ground) {
-    if (drawnOn.ground) letFloorGo(drawnOn.ground);
+    if (drawnOn.ground) letFloorGo(drawnOn.ground, floor);
     drawnOn.ground = ground;
   }
-  const floor = madeFor(ground, g);
   if (near) {
     if (w !== drawn) carry(w);
     const { land } = w;
@@ -1401,6 +1401,7 @@ function yardsDrawnBack(o: {
     steps: marchAt(w.tick),
   };
   const stills = [ownStill(w, art), ...stillsAround(seen)];
+  lap("neighbours");
   layNeighbours(o.g, seen, stills, (d, part) => bakeStill(f, d, part), letStillGo, DRAWN_BACK);
   return { at: [-Math.round(seen.x * DRAWN_BACK.k), -Math.round(seen.y * DRAWN_BACK.k)], f, stills };
 }
