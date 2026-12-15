@@ -199,7 +199,7 @@ export function dockSale(x: number, y: number, hands: RouteHands): Block[] {
       rows.append(
         el(
           "div",
-          "k-info-stat",
+          "k-info-stat k-wrap k-tight",
           {},
           thing(itemRef(g.item), { name: `${whole(g.count)} ${name ?? ""}` }),
           el("span", "k-label", { text: unitPrice(g, g.count) }),
