@@ -7,7 +7,8 @@ import { bonus, finishBonus, helpBalance, helpWorth } from "./town-pay.ts";
 test("help is shown in whole worth, never rounded past what the yard gets", () => {
   expect([0, 9, 10, 169, 1692, 12349].map(helpWorth)).toEqual(["0", "<1", "1", "16", "169", "1,234"]);
   expect(bonus(400, 1692)).toBe("400 Coins + 169 help");
-  expect(finishBonus(400, 1206)).toBe("400 Coins · 120+ help");
+  expect(finishBonus(268, 1206)).toBe("268 Coins + at least 120 help");
+  expect(finishBonus(2, 9)).toBe("2 Coins + some help");
 });
 
 test("a receipt ahead of the yard shows only the incoming help until the yard can spend it", () => {

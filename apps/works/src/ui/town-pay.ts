@@ -32,9 +32,14 @@ export const matching = (n: number) =>
   el("span", "", {}, ...helpLinks(`Town help doubles goods here. ${helpWorth(n)} worth left.`));
 export const bonus = (n: number, help?: number) => coins(n) + (help ? ` + ${helpWorth(help)} help` : "");
 
-/** The cheapest remaining mix is a lower bound. Keep a sub-unit quote separate from the exact receipt. */
-export const finishBonus = (n: number, help?: number) =>
-  help ? `${coins(n)} · ${whole(Math.floor(help / 10))}+ help` : coins(n);
+/**
+ * The least a member can earn uses the cheapest remaining goods. Where even a single
+ * whole unit isn't guaranteed, a costlier choice can still earn more than one.
+ */
+export function finishBonus(n: number, help?: number): string {
+  if (!help) return coins(n);
+  return `${coins(n)} + ${help < 10 ? "some" : `at least ${helpWorth(help)}`} help`;
+}
 
 type Share = { now: number; most: number; help?: number; possible?: number };
 
