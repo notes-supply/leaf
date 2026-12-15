@@ -52,6 +52,48 @@ export async function followCrate(j: Journey, near: Near) {
   await j.press("Close", button("Close", card + " button"));
 }
 
+export function joinerYard(): F.Yard {
+  const y = F.create({ tier: 7, seed: 3 });
+  put(y, "joiner", xy(-3, 0), 0);
+  put(y, "belt", xy(-2, 0), 0);
+  for (const [dx, dy, dir] of [
+    [-1, 0, 0],
+    [0, -1, 1],
+    [0, 1, 3],
+  ] as const) {
+    put(y, "belt", xy(-3 + dx, dy), dir);
+    crate(y, xy(-3 + 2 * dx, 2 * dy), dir, F.item("gear"), 128);
+  }
+  y.history = [];
+  y.seen = F.here(y);
+  return y;
+}
+
+export async function joiner(j: Journey, near: Near) {
+  await open(j, near, -3, 0, F.JOINER);
+  const links = `document.querySelectorAll('${card} .line-ends [data-ref^="tile:"]')`;
+  await j.until("three feeds and an outlet", links + ".length === 4");
+  await j.until("the load in view", centre(`document.querySelector('${card} .said')`));
+  await j.picture("joiner-lines");
+  const followed = new Set<string>();
+  const follow = async (side: number) => {
+    const target = `${links}[${side}]`;
+    const ref = await j.read(target + "?.dataset.ref");
+    if (typeof ref !== "string" || followed.has(ref)) throw Error("No separate belt");
+    followed.add(ref);
+    await reveal(j, target);
+    await j.press("Follow the belt", target);
+    await j.until("the placed belt", `${pinned(ref)} && ${placed(F.BELT)}`);
+    await j.press("Back", button("Back", card + " button"));
+    await j.until("the Joiner again", placed(F.JOINER));
+  };
+  await follow(0);
+  await follow(1);
+  await follow(2);
+  await follow(3);
+  await j.press("Close", button("Close", card + " button"));
+}
+
 export function routesYard(): F.Yard {
   const y = F.create({ tier: 7, seed: 3 });
   put(y, "splitter", xy(-3, 0), 0);

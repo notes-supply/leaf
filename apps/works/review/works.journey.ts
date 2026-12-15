@@ -26,7 +26,7 @@ import { buildAndClock, buyPlot, phoneHistory } from "./phone-work.ts";
 import { inspectPlot } from "./plot-links.ts";
 import { powerVisit, powerYard } from "./power.ts";
 import { crossRelease, crossTogether, recording, togetherRecording } from "./rollout.ts";
-import { backedUpCrate, followCrate, routesYard, routing } from "./routing.ts";
+import { backedUpCrate, followCrate, joiner, joinerYard, routesYard, routing } from "./routing.ts";
 import { beforeTenth, freePort, placeHome, serve, stage } from "./stage.ts";
 import { banks, stalls } from "./stalls.ts";
 
@@ -40,6 +40,7 @@ const millVisit = process.env.LEAF_JOURNEY_PART === "mill";
 const lessonVisit = process.env.LEAF_JOURNEY_PART === "lesson";
 const goodsVisit = process.env.LEAF_JOURNEY_PART === "goods";
 const makersVisit = process.env.LEAF_JOURNEY_PART === "makers";
+const joinerVisit = process.env.LEAF_JOURNEY_PART === "joiner";
 const routingVisit = process.env.LEAF_JOURNEY_PART === "routing";
 const charging = process.env.LEAF_JOURNEY_PART === "charge";
 const heatLines = process.env.LEAF_JOURNEY_PART === "heat";
@@ -56,6 +57,7 @@ const phone = phoneVisit
         millVisit ||
         lessonVisit ||
         stallsVisit ||
+        joinerVisit ||
         routingVisit ||
         charging ||
         heatLines ||
@@ -2607,6 +2609,10 @@ const visits = {
   charge: (j: Journey) => (charging ? chargeVisit(j, (dx, dy) => nearDepot(j, dx, dy)) : Promise.resolve()),
   heat: (j: Journey) => (heatLines ? heatVisit(j, (dx, dy) => nearDepot(j, dx, dy)) : Promise.resolve()),
   power: (j: Journey) => (powerLines ? powerVisit(j, (dx, dy) => nearDepot(j, dx, dy)) : Promise.resolve()),
+  joiner: (j: Journey) =>
+    joinerVisit
+      ? j.rows([["Follow each belt at the Joiner", () => joiner(j, (dx, dy) => nearDepot(j, dx, dy))]])
+      : Promise.resolve(),
   routing: (j: Journey) => (routingVisit ? routing(j, (dx, dy) => nearDepot(j, dx, dy)) : Promise.resolve()),
   goods: (j: Journey) => (goodsVisit ? goods(j, (dx, dy) => nearDepot(j, dx, dy)) : Promise.resolve()),
   makers: (j: Journey) => (makersVisit ? makers(j, (dx, dy) => nearDepot(j, dx, dy)) : Promise.resolve()),
@@ -2978,13 +2984,15 @@ if (import.meta.main) {
                   ? goodsYard()
                   : makersVisit
                     ? makingThings()
-                    : part === "keel"
-                      ? orbitalYard("keel")
-                      : part === "orbit"
-                        ? orbitalYard("last")
-                        : tier === null
-                          ? TESTER
-                          : F.create({ tier, seed: 3 });
+                    : joinerVisit
+                      ? joinerYard()
+                      : part === "keel"
+                        ? orbitalYard("keel")
+                        : part === "orbit"
+                          ? orbitalYard("last")
+                          : tier === null
+                            ? TESTER
+                            : F.create({ tier, seed: 3 });
     if (yard === TESTER) crossing(yard);
     if (commissionsVisit) oneBeltShort(yard);
     if (!part || part === "reactor") (process.env.LEAF_JOURNEY_LIVE ? liveRods : reactorBlock)(yard);

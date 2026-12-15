@@ -8,6 +8,7 @@ import {
   isMaker,
   type Item,
   ITEM_INFO,
+  JOINER,
   KIND_INFO,
   LEAPFROG,
   NONE,
@@ -39,8 +40,8 @@ export function neighbours(w: Yard, i: number, pieces: readonly number[]): Menti
     const name = machineMention(k).name;
     const ref = tileRef(t);
     const same = pieces.filter((p) => w.kind[p] === k);
-    // A crate names the inlet and the outlet on separate lines. They can both be belts.
-    if (w.kind[i] === CRATE && same.every((p) => step.includes(p - i)))
+    // A blocked outlet can be named separately from its inlets. All can be belts.
+    if ((w.kind[i] === CRATE || w.kind[i] === JOINER) && same.every((p) => step.includes(p - i)))
       return [{ ref, name: `${direction(step.indexOf(t - i))} ${name}` }];
     if (same.length === 1) return [{ ref, name }];
     if (same.every((p) => step.includes(p - i)))

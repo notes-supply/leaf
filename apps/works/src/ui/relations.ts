@@ -12,7 +12,6 @@ import {
   BURNS,
   carries,
   CHARGED,
-  CRATE,
   deckAt,
   DEPOT,
   direction,
@@ -34,6 +33,7 @@ import {
   type Item,
   ITEM_INFO,
   itemTier,
+  JOINER,
   type Kind,
   kind,
   KIND_INFO,
@@ -318,9 +318,9 @@ export function placed(w: Yard, i: number): Mention | null {
   return isKind(kind) ? { name: machineMention(kind).name, ref: tileRef(base) } : null;
 }
 
-/** A crate takes any good. Its inlet may be an Arm dropping over a crossing.
+/** A Crate or Joiner takes any good. An Arm can drop over a crossing.
  * The blocked load already names the outlet, even when it refuses the item. */
-export function crateAt(w: Yard, i: number, blocked: boolean): Purpose {
+export function throughAt(w: Yard, i: number, k: Kind, blocked: boolean): Purpose {
   const feeds = feedingPieces(w, i, ALL_ITEMS);
   const out = KIT.receiver(w, i, nextOf(w, i), NONE);
   const target = !blocked && takesFrom(w, out, i) ? pieceOf(w, out) : null;
@@ -334,7 +334,8 @@ export function crateAt(w: Yard, i: number, blocked: boolean): Purpose {
       : blocked
         ? ""
         : `Faces ${direction(dirAt(w, i))}.`;
-  return { what: piecePurpose(CRATE).what, next, mentions };
+  const purpose = piecePurpose(k);
+  return { what: purpose.what, next, mentions: [...mentions, ...purpose.mentions] };
 }
 
 /** The pickup and drop are the two squares the member chose. Name those
@@ -480,7 +481,9 @@ const purposes = new Map<Kind, Purpose>();
 export function piecePurpose(k: Kind): Purpose {
   const known = purposes.get(k);
   if (known) return known;
-  const what = sentence(KIND_INFO[k]?.what ?? "");
+  // The Joiner's second sentence explains when to use one in place of a belt.
+  const description = KIND_INFO[k]?.what ?? "";
+  const what = k === JOINER ? description : sentence(description);
   const self = machineRef(k);
   const purpose = { what, next: "", mentions: names.filter((m) => m.ref !== self && what.includes(m.name)) };
   purposes.set(k, purpose);

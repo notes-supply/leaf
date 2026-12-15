@@ -20,7 +20,7 @@ import { linkFit } from "./link-fit.ts";
 import { makingThings } from "./makers.ts";
 import { orbitalYard } from "./orbit.ts";
 import { powerYard } from "./power.ts";
-import { backedUpCrate, routesYard } from "./routing.ts";
+import { backedUpCrate, joinerYard, routesYard } from "./routing.ts";
 import { shootFirefox } from "./shot-firefox.ts";
 import { servePage, type Step } from "./shots.ts";
 import { beforeTenth, freePort, placeHome, serve, stage } from "./stage.ts";
@@ -50,6 +50,7 @@ interface Scene {
     | "small"
     | "banks"
     | "routing"
+    | "joiner"
     | "charge"
     | "heat"
     | "power"
@@ -240,6 +241,7 @@ const scenes: Record<string, Scene> = {
   "pylon-dark": { ...lesson(17, 4), stage: "power" },
   wheel: { ...lesson(11, -5), stage: "power" },
   "wheel-dark": { ...lesson(12, 2), stage: "power" },
+  "joiner-lines": { ...lesson(-3, 0), stage: "joiner" },
   "splitter-lines": { ...lesson(-3, 0), stage: "routing" },
   "sorter-lines": { ...lesson(-3, 2), stage: "routing" },
   "goods-gear": goodScene("gear"),
@@ -718,13 +720,15 @@ async function prepare(base: string, fixture: Scene["stage"] = "mid"): Promise<{
                       ? goodsYard()
                       : fixture === "makers"
                         ? makingThings()
-                        : fixture === "bench"
-                          ? blockedBench()
-                          : fixture === "input"
-                            ? sideFeed()
-                            : gates
-                              ? F.create({ tier: gateTier, seed: 3 })
-                              : staged(fixture === "orders" ? "study" : fixture);
+                        : fixture === "joiner"
+                          ? joinerYard()
+                          : fixture === "bench"
+                            ? blockedBench()
+                            : fixture === "input"
+                              ? sideFeed()
+                              : gates
+                                ? F.create({ tier: gateTier, seed: 3 })
+                                : staged(fixture === "orders" ? "study" : fixture);
   if (scene?.commission) {
     // A home claimed before a yard first runs gets different plots. Keep
     // both sides on the same land even when staging crosses that boundary.
@@ -1469,6 +1473,7 @@ function steps(view: Scene, at: number, focus = ""): Step[] {
     view.stage === "small" ||
     view.stage === "banks" ||
     view.stage === "routing" ||
+    view.stage === "joiner" ||
     view.stage === "charge" ||
     view.stage === "heat" ||
     view.stage === "power" ||

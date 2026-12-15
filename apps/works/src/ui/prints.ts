@@ -62,6 +62,7 @@ import {
   isRaw,
   type Item,
   ITEM_INFO,
+  JOINER,
   type Kind,
   kindsMaking,
   landPriceLine,
@@ -172,7 +173,6 @@ import { clockRef, machineRef, nodeRef, orderRef, rocketUnlock, sharesRef } from
 import {
   armAt,
   beltAt,
-  crateAt,
   gatheringAt,
   goalRows,
   itemPurpose,
@@ -185,6 +185,7 @@ import {
   plotPurpose,
   recipeAt,
   sorterAt,
+  throughAt,
   tierRows,
 } from "./relations.ts";
 import type { FarOutPrint, MouthInPrint, WaysPrint } from "./splitter.ts";
@@ -449,8 +450,8 @@ function standingPrint(i: number, k: Kind): StandingPrint {
       : null;
   const purpose = arm
     ? armAt(w, i)
-    : k === CRATE
-      ? crateAt(w, i, !!cause)
+    : k === CRATE || k === JOINER
+      ? throughAt(w, i, k, !!cause)
       : (usual ??
         made ??
         generator?.purpose ??

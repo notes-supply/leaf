@@ -940,7 +940,7 @@
          still wraps within the card, with one continuous tap target. */
       .k-info .k-info-tag .k-named,
       .k-info .k-info-glance .k-named,
-      .k-info .wide-ports .k-named[data-ref^="tile:"] {
+      .k-info :is(.wide-ports, .line-ends) .k-named[data-ref^="tile:"] {
         display: inline-block;
         max-width: 100%;
       }
@@ -1147,12 +1147,12 @@
         display: none;
       }
       .k-tip.k-info.pinned:has(.front-inputs),
-      .k-tip.k-info.sheet:has(.belt-run, .ways.splitter, .burn-order) {
+      .k-tip.k-info.sheet:has(.belt-run, .line-ends, .ways.splitter, .burn-order) {
         padding-block: var(--k-row-gap);
       }
       /* Fit the Unpacker's route beside its status without moving the buttons. */
       .k-tip.k-info.pinned:has(.front-inputs),
-      .k-tip.k-info.sheet:has(.belt-run, .ways.splitter, .burn-order),
+      .k-tip.k-info.sheet:has(.belt-run, .line-ends, .ways.splitter, .burn-order),
       .k-tip.k-info.sheet .k-info-mid:has(.load-sources) {
         --k-info-gap: var(--k-label-gap);
         .k-info-block {
@@ -1194,7 +1194,7 @@
         }
       }
       /* Keep the first action in reach even with both a clock and a grade. */
-      .k-tip.k-info.sheet:has(.front-inputs, .belt-run) {
+      .k-tip.k-info.sheet:has(.front-inputs, .belt-run, .line-ends) {
         padding-inline: var(--k-row-gap);
         .k-info-head .k-name {
           font: var(--f-name);
@@ -1480,6 +1480,17 @@
         flex-flow: row nowrap;
         gap: var(--k-label-gap);
         white-space: nowrap;
+      }
+      /* Leave the directions and the load together under a long purpose. */
+      .k-tip.k-info.sheet:has(.line-ends) {
+        padding-block: var(--k-label-gap);
+        .k-info-block:has(.line-ends) {
+          padding-block: 0;
+        }
+        .line-ends .k-col {
+          gap: 0;
+          line-height: var(--t-m);
+        }
       }
       /* Keep a three-part recipe in one line on the phone. The units go under their numbers. */
       .k-info.sheet .flow:has(.fl-in > :nth-child(3)) {
