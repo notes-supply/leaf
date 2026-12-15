@@ -4,6 +4,6 @@
   "title": "A Splitter's card links the pieces beside it",
   "lines": [
     "The Splitter card now names the piece on each side. Tap a name to open that neighbour.",
-    "The button under each name still changes only that way. A new label says whether the Splitter is fed or has no feed."
+    "Tap an outlet button to change just that way. The inlet shows which piece feeds the Splitter."
   ]
 }
