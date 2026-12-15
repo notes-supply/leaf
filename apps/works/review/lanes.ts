@@ -23,13 +23,13 @@ import { deflateSync } from "node:zlib";
 import { fits, holdsOn, landOr, outpostRule, yardNeeds, yardRule } from "@sequoia-leaf/country";
 import { gateSeams, type WorldGround, worldSiteGround } from "@sequoia-leaf/country/world";
 import * as F from "@sequoia-leaf/factory";
-import { decodeSteps } from "@sequoia-leaf/factory/codec.ts";
 import { give, staged } from "@sequoia-leaf/factory/test/yards.ts";
 import { Scope } from "@sequoia-leaf/kit/scope.ts";
 import { readWorld, type Site } from "@sequoia-leaf/world";
 import { readGrey } from "@sequoia-leaf/world/png";
 
 import { floorOf } from "../src/art/ground.ts";
+import { readForPlay } from "../src/catch-up.ts";
 import { gateOf, tellGate } from "../src/figure/gate.ts";
 import { costsOf, docksOf, type Lane, laneFor, laneMoved, laneTd, makeLane } from "../src/lane.ts";
 import { layout } from "../src/layout.ts";
@@ -235,6 +235,12 @@ function yardOn(site: Site, stage: (typeof STAGES)[number]): F.Yard | null {
   return y;
 }
 
+function firstTick(y: F.Yard): number {
+  const start = performance.now();
+  F.step(y);
+  return performance.now() - start;
+}
+
 // Include the same nine outposts as the visit through Town. Their lands
 // are already in hand when a tab wakes, but all their yards must be read.
 const outposts = reads
@@ -285,9 +291,12 @@ for (let k = 0, n = 0; k < homes.length && n < many; k += step) {
     const reading = new Scope();
     const slices: number[] = [];
     // oxlint-disable-next-line no-await-in-loop -- time one read at a time, before the next site's work
-    const unpacked = await inSteps(decodeSteps(text, lands), reading, (from, to) => slices.push(to - from));
+    const unpacked = await inSteps(readForPlay(text, lands), reading, (from, to) => slices.push(to - from));
     reading.close();
     if (!unpacked || F.encode(unpacked) !== F.encode(next)) throw Error("The read changed between turns");
+    const cold = firstTick(next);
+    const ready = firstTick(unpacked);
+    if (F.encode(unpacked) !== F.encode(next)) throw Error("The first tick changed after preparing the yard");
     console.log(
       "Site",
       site.id,
@@ -303,6 +312,10 @@ for (let k = 0, n = 0; k < homes.length && n < many; k += step) {
       slices.length,
       "longest",
       Math.max(...slices).toFixed(2),
+      "first tick",
+      cold.toFixed(2),
+      "prepared",
+      ready.toFixed(2),
     );
   }
   // Steadiness: the same yard with a pylon put down away from the lane, then one on it.
