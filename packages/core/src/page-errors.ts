@@ -225,6 +225,8 @@ export const WORKS_PARTS = [
   "floor",
   "belts",
   "standing",
+  "sprite draw",
+  "wire picture",
   "dusk",
   "marks",
   "neighbours",
