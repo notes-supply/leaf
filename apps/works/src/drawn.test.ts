@@ -13,7 +13,7 @@ import { GOLD } from "@sequoia-leaf/kit/palette.ts";
 import type { Pen } from "@sequoia-leaf/kit/pix.ts";
 import { scope } from "@sequoia-leaf/kit/scope.ts";
 import { FakeCard, standInCanvases } from "@sequoia-leaf/kit/standin-gl.ts";
-import { must as sure } from "@sequoia-leaf/kit/util.ts";
+import { canvases, must as sure } from "@sequoia-leaf/kit/util.ts";
 import { readWorld, SIZE } from "@sequoia-leaf/world";
 import { firstRegion, REGION } from "@sequoia-leaf/world/regions";
 
@@ -798,7 +798,19 @@ describe("neighbours' plans far out", () => {
       p.end();
       return card.copied.filter((c) => c.w === 18 * 4).length;
     };
-    expect(frame()).toBe(20);
+    // A cold zoom needs the pictures, but no canvas or cart and Study stamps for each site.
+    const make = canvases.make;
+    let made = 0;
+    canvases.make = () => {
+      made++;
+      return make();
+    };
+    try {
+      expect(frame()).toBe(20);
+      expect(made).toBeLessThanOrEqual(1);
+    } finally {
+      canvases.make = make;
+    }
     expect(frame()).toBe(0);
     expect(frame()).toBe(0);
     // Spare frames can prepare the adjacent step for the twenty visible

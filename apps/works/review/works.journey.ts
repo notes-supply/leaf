@@ -591,6 +591,8 @@ async function townBuyers(j: Journey): Promise<void> {
     await j.press(back, button(back, ".k-info.pinned button"));
     await j.until("back to the buyers", `!document.querySelector(".k-info.pinned") && ${centre(entry)}`);
   };
+  await explainHelp(j, "town");
+  await j.until("the same folded order", 'document.querySelector(".c-order-toggle[aria-expanded=false]")');
   await visit("loading dock", loading, machineRef(F.LOADING));
   await visit("order good", order, String(await j.read(order + ".dataset.ref")));
   await visit("hull", builds, itemRef(F.item("hull")), "Saltby");
@@ -770,6 +772,18 @@ async function post(j: Journey): Promise<void> {
   await j.picture("post-delivered", 1300);
 }
 
+/** Follow the quoted or earned amount from either end of the road. */
+async function explainHelp(j: Journey, from: "town" | "post"): Promise<void> {
+  const word = `document.querySelector('.c-summary [data-ref="town-help:worth"]')`;
+  await j.until("help beside the amount", centre(word));
+  await opening(j, "town help", () => j.press("help", word));
+  await j.until("the explanation of help", pinned("town-help:worth"));
+  await j.until("the Study from the explanation", centre(link(machineRef(F.STUDY), ".k-info-blocks")));
+  await j.picture(from + "-help");
+  await j.press("Close", button("Close", ".k-info.pinned button"));
+  await j.until("back at the same receipt", `!document.querySelector(".k-info.pinned") && ${centre(word)}`);
+}
+
 async function cartPay(j: Journey): Promise<void> {
   const order = 'document.querySelector(".c-order-toggle")';
   await j.press("Order", order);
@@ -785,6 +799,13 @@ async function cartPay(j: Journey): Promise<void> {
   await j.until("the order scrolled down", `${scroll} >= 140`);
   await j.until("the receipt for 20 goods is in view before the order fills", centre(receipt));
   await j.picture("cart-pay");
+}
+
+async function postHelp(j: Journey): Promise<void> {
+  const order = 'document.querySelector(".c-order-toggle")';
+  const scroll = "document.querySelector('.c-dock .c-body').scrollTop";
+  const body = await j.point(centre("document.querySelector('.c-dock .c-body')"));
+  await explainHelp(j, "post");
   // Firefox scrolls smoothly. Bring the header back and let the sheet settle before aiming at Order.
   await j.input("wheel", body.x, body.y, -400);
   await j.until("back at the top of the order", `${scroll} === 0`);
@@ -2807,6 +2828,7 @@ const visits = {
       ],
       ["Ride the post from Guild Town to Saltby and match the seal", () => post(j)],
       ["Read the receipt for the first cart at Saltby", () => cartPay(j)],
+      ["Open town help from the cart receipt and return to the same order", () => postHelp(j)],
       ["Fly Saltby’s whale through the stars and save its postcard", () => kites(j)],
       ["Open Saltby’s ice cream shop with the letter and walk back past its printer and bakery", () => market(j)],
       ["Help all 8 keepers and hang the baker’s sign", () => keepers(j)],
