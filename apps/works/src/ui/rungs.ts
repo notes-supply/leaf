@@ -132,7 +132,8 @@ export const measureAgain = (): void => {
  */
 export function measureRung(): void {
   const covers = coversChanged();
-  if (remeasure.due) {
+  const moved = (remeasure.due || covers) && bar.nav !== null && keepClear(bar.nav);
+  if (remeasure.due || moved) {
     remeasure.due = false;
     rungHooks.changed();
   } else if (covers) placeFeed();
@@ -167,21 +168,23 @@ const styled = (e: Element): string => getComputedStyle(e).visibility;
 
 /** Where the bar stands now (`placeClear`), from the project card and the tool shelf as they are shown. */
 function clearPlace(nav: HTMLElement): string {
+  if (nav.hidden) return "";
   const track = document.getElementById("track");
-  const card = nav.hidden || !shows(track, styled) ? null : track.getBoundingClientRect();
+  if (!shows(track, styled)) return "";
+  const card = track.getBoundingClientRect();
+  if (card.height === 0) return "";
   const dock = document.getElementById("dock");
   const floor = shows(dock, styled) ? dock.getBoundingClientRect().top : window.innerHeight;
-  return placeClear(card === null || card.height === 0 ? null : card, nav.offsetHeight, window.innerHeight, floor);
+  return placeClear(card, nav.offsetHeight, window.innerHeight, floor);
 }
 
 /** The bar put where it keeps clear (`clearPlace`), its style changed only when its place does. */
-function keepClear(nav: HTMLElement): void {
+function keepClear(nav: HTMLElement): boolean {
   const place = clearPlace(nav);
-  if (nav.dataset["place"] === place) return;
+  if (nav.dataset["place"] === place) return false;
   nav.dataset["place"] = place;
   nav.style.cssText = place;
-  // Moved, it covers another part of the screen: what keeps clear of it is measured again (`main.ts`).
-  rungHooks.changed();
+  return true;
 }
 
 /**
@@ -218,15 +221,19 @@ export function rungBar(): () => void {
   const key = outlineKey();
   document.body.append(bar.nav, key);
   // The key coming at the Town rung, or folding, changes what a sheet at the foot stands over (`main.ts`, `--keyh`).
-  scope().observe(key, "size", measureAgain);
-  // A window made larger or smaller moves the card and the shelf: the bar is placed again then too.
-  scope().on(window, "resize", () => {
-    if (bar.nav !== null) keepClear(bar.nav);
-  });
+  // The page already watches the project and dock. Read their boxes together with the bar
+  // on a change, never between the HUD's writes and the rest of the frame on a steady yard.
+  scope().observe([key, bar.nav], "size", measureAgain);
+  scope().on(window, "resize", measureAgain);
+  measureAgain();
   // The yard's building fades out and back as the rung changes (`index.html`): once a fade ends, what covers the map is read again.
   for (const kind of ["transitionend", "transitioncancel"]) scope().on(document, kind, coversMoved);
+  let near: boolean | undefined;
   return () => {
-    tellRung(rungHooks.now());
-    if (bar.nav !== null) keepClear(bar.nav);
+    const rung = rungHooks.now();
+    const yardless = document.body.classList.contains("yardless");
+    if (rung === shown.rung && near === yardless) return;
+    near = yardless;
+    tellRung(rung);
   };
 }
