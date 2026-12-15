@@ -48,6 +48,25 @@ interface Part {
   used: number;
 }
 
+interface Order {
+  readonly seen: Box;
+  readonly parts: readonly { readonly box: Box; readonly key: string; readonly distance: number }[];
+}
+
+/** Keep the same centre-first order until the camera moves. Parts are clipped at a yard's edges. */
+function ordered(seen: Box, land: Land, scale: number): Order {
+  const mx = seen.x + seen.w / 2;
+  const my = seen.y + seen.h / 2;
+  const parts = partsIn(seen, { x: 0, y: 0, w: land.w * TILE, h: land.h * TILE }, SIDE / scale)
+    .map((box) => ({
+      box,
+      key: `${box.x},${box.y}`,
+      distance: Math.hypot(box.x + box.w / 2 - mx, box.y + box.h / 2 - my),
+    }))
+    .toSorted((a, b) => a.distance - b.distance);
+  return { seen, parts };
+}
+
 /** Each still's parts at a scale, by its tag and that scale (`Laid`). */
 const kept = new Map<
   string,
@@ -55,7 +74,8 @@ const kept = new Map<
     readonly yard: Yard;
     readonly scale: number;
     readonly parts: Map<string, Part>;
-    readonly ahead: Map<string, number>;
+    readonly ahead: Map<string, number | "ready">;
+    order: Order | null;
   }
 >();
 const spare: Layer[] = [];
@@ -107,18 +127,18 @@ export function layNeighbours(
       yard: d.yard,
       scale: laid.scale,
       parts: new Map<string, Part>(),
-      ahead: new Map<string, number>(),
+      ahead: new Map<string, number | "ready">(),
+      order: null,
     };
     kept.set(keyOf(d), y);
-    const [mx, my] = [seen.x + seen.w / 2, seen.y + seen.h / 2];
-    const away = (b: Box): number => Math.hypot(b.x + b.w / 2 - mx, b.y + b.h / 2 - my);
-    for (const box of partsIn(seen, { x: 0, y: 0, w: land.w * TILE, h: land.h * TILE }, SIDE / laid.scale).toSorted(
-      (a, b) => away(a) - away(b),
-    )) {
-      const key = `${box.x},${box.y}`;
+    if (y.ahead.size === 0 && clock.squares > 0 && performance.now() >= until) continue;
+    const was = y.order?.seen;
+    if (!y.order || !was || was.x !== seen.x || was.y !== seen.y || was.w !== seen.w || was.h !== seen.h)
+      y.order = ordered(seen, land, laid.scale);
+    for (const { box, key } of y.order.parts) {
       let part = y.parts.get(key);
       // The pictures that stand on its floor first, a few squares a frame: made for the first time, they are most of a part's cost.
-      if (part === undefined && !ahead(d, box, y.ahead, until)) continue;
+      if (part === undefined && !ahead(d, box, key, y.ahead, until)) continue;
       if (part === undefined && (made === 0 || performance.now() < until)) {
         const layer = spare.pop() ?? g.layer();
         if (make(g, layer, d, box, bake, laid.scale)) {
@@ -136,11 +156,12 @@ export function layNeighbours(
 }
 
 /** Whether the pictures that stand on the floor of `box` are all made, making more of them, a square at a time, while the frame's time lasts (one square a frame at least). */
-function ahead(d: StillDrawn, box: Box, done: Map<string, number>, until: number): boolean {
-  const key = `${box.x},${box.y}`;
-  const squares = partsIn(box, box, AHEAD);
+function ahead(d: StillDrawn, box: Box, key: string, done: Map<string, number | "ready">, until: number): boolean {
   let k = done.get(key) ?? 0;
-  if (k >= squares.length) return true;
+  if (k === "ready") return true;
+  // Building the squares and asking for the yard's layout are part of the same budget as painting.
+  if (clock.squares > 0 && performance.now() >= until) return false;
+  const squares = partsIn(box, box, AHEAD);
   const L = layout(d.yard);
   const cleared = (n: number): boolean => L.owned[n] === true;
   const ground = groundOf(d.yard.land);
@@ -152,8 +173,9 @@ function ahead(d: StillDrawn, box: Box, done: Map<string, number>, until: number
     if (square && !ground.drawThings(NOWHERE, square, cleared, until)) break;
     k++;
   }
-  done.set(key, k);
-  return k >= squares.length && performance.now() < until;
+  const ready = k >= squares.length;
+  done.set(key, ready ? "ready" : k);
+  return ready && performance.now() < until;
 }
 
 /** A land's ground on its site, made once: what stands on its floor drawn from it, its pictures kept. */
@@ -222,8 +244,10 @@ function letGo(part: Part): void {
 
 /** Past as many parts as are kept, those laid longest ago let go. */
 function trim(): void {
+  let count = 0;
+  for (const y of kept.values()) count += y.parts.size;
+  if (count <= KEPT) return;
   const all = [...kept.values()].flatMap((y) => [...y.parts].map(([key, part]) => ({ y, key, part })));
-  if (all.length <= KEPT) return;
   for (const { y, key, part } of all.toSorted((a, b) => a.part.used - b.part.used).slice(0, all.length - KEPT)) {
     if (part.used === clock.frame) break;
     letGo(part);

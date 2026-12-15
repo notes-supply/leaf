@@ -13,7 +13,7 @@ import { GOLD } from "@sequoia-leaf/kit/palette.ts";
 import type { Pen } from "@sequoia-leaf/kit/pix.ts";
 import { scope } from "@sequoia-leaf/kit/scope.ts";
 import { FakeCard, standInCanvases } from "@sequoia-leaf/kit/standin-gl.ts";
-import { must as sure } from "@sequoia-leaf/kit/util.ts";
+import { canvases, must as sure } from "@sequoia-leaf/kit/util.ts";
 import { readWorld, SIZE } from "@sequoia-leaf/world";
 import { firstRegion, REGION } from "@sequoia-leaf/world/regions";
 
@@ -26,7 +26,7 @@ import { drawTrapOn } from "./country/trap.ts";
 import { drawPlan, preparePlan } from "./far.ts";
 import { groundCache } from "./ground-cache.ts";
 import { layout } from "./layout.ts";
-import { handsOf, MadeGround } from "./made-ground.ts";
+import { floorOn, handsOf, letFloorGo, madeFor, MadeGround } from "./made-ground.ts";
 import { FarYards } from "./map/yards.ts";
 import { dashes } from "./marks.ts";
 import { watchPicture } from "./picture-watch.ts";
@@ -281,6 +281,54 @@ test("deposits paint over several turns, sharing only a complete picture across 
   expect(draw(forest, 0)).toBe(true);
   expect(new Set(seen).size).toBe(2);
   groundCache.clear();
+});
+
+test("the country takes the forest's checked layer but none of its picture", () => {
+  const sc = scope();
+  const p = sure(Painter.open(document.createElement("canvas"), sc), "painter");
+  const land = bareLand(32, 32, [], [12, 18]);
+  const forest = makeGround(land);
+  const site = makeGround(land, true);
+  let checks = 0;
+  let clears = 0;
+  p.custom((gl) => {
+    gl.getSupportedExtensions = () => ["KHR_parallel_shader_compile"];
+    gl.checkFramebufferStatus = () => {
+      checks++;
+      return gl.FRAMEBUFFER_COMPLETE;
+    };
+    gl.clear = () => void clears++;
+  });
+  const shader = floorOn(p);
+  const sites: boolean[] = [];
+  shader.ready = () => true;
+  shader.baked = () => {};
+  shader.draw = (_gl, _frame, _land, from) => {
+    if ("sited" in from) sites.push(from.sited);
+    return true;
+  };
+  const hands = handsOf(1, () => true);
+  const view = { x: 0, y: 0, w: 40, h: 40 };
+  const first = madeFor(forest, p);
+  const second = madeFor(site, p);
+  first.prepare?.(view, hands);
+  expect(sites).toContain(false);
+  const kept = sure(
+    [...card.textures.values()].find((t) => t.w === forest.bounds.w && t.h === forest.bounds.h),
+    "forest layer",
+  );
+  letFloorGo(forest, second);
+  second.prepare?.(view, hands);
+  expect(sites).toContain(true);
+  expect(checks).toBe(1);
+  expect(clears).toBe(2);
+  expect(card.textures.get(kept.id)).toBe(kept);
+  shader.makings++;
+  second.prepare?.(view, hands);
+  expect(checks).toBe(2);
+  expect(card.textures.has(kept.id)).toBe(false);
+  second.drop();
+  sc.close();
 });
 
 test("a finished sheet keeps its art while the next deposit picture is still painting", () => {
@@ -663,7 +711,19 @@ describe("neighbours' plans far out", () => {
       p.end();
       return card.copied.filter((c) => c.w === 18 * 4).length;
     };
-    expect(frame()).toBe(20);
+    // A cold zoom needs the pictures, but no canvas or cart and Study stamps for each site.
+    const make = canvases.make;
+    let made = 0;
+    canvases.make = () => {
+      made++;
+      return make();
+    };
+    try {
+      expect(frame()).toBe(20);
+      expect(made).toBeLessThanOrEqual(1);
+    } finally {
+      canvases.make = make;
+    }
     expect(frame()).toBe(0);
     expect(frame()).toBe(0);
     // Spare frames can prepare the adjacent step for the twenty visible

@@ -42,7 +42,7 @@ import { type Arms, TILE } from "./art/belts.ts";
 import { drawnFrom } from "./big.ts";
 import { gateOf, siteGateOf } from "./figure/gate.ts";
 import { pageOf } from "./kinds/index.ts";
-import { type Gate, type Lane, laneSteps } from "./lane.ts";
+import { type Gate, type Lane, type LanePart, laneSteps } from "./lane.ts";
 import { sharedEdges, type Stretch } from "./shapes.ts";
 import { draws, type Group } from "./state.ts";
 import { atOnce } from "./steps.ts";
@@ -435,7 +435,7 @@ export function layout(y: Yard, lap?: LayoutLap): Layout {
 
 // Only the frame drawing its own layout reports these laps. A read or a
 // neighbour building a layout in parts already has its own time in the record.
-type LayoutLap = (part: "lane" | "piece index" | "wires" | "signs") => void;
+type LayoutLap = (part: LanePart | "piece index" | "wires" | "signs") => void;
 
 /** A read can work out the first layout while the yard is still private. No part
  * of the layout is published until the lane, pieces, wires and fence all agree. */
@@ -448,8 +448,7 @@ export function* layoutSteps(y: Yard, lap?: LayoutLap): Generator<void, Layout> 
   const owned = same?.owned ?? land.plots.map((p) => y.plots.includes(p.plot));
   // When the country supplies the site's gate only the lane and the openings in the fence can move.
   const gate = gateOf(land, owned);
-  const lane = yield* laneSteps(y, gate);
-  lap?.("lane");
+  const lane = yield* laneSteps(y, gate, lap);
   yield;
   const tiles = same ?? indexTiles(y);
   const water = waterIndex(land);

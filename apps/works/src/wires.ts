@@ -129,9 +129,11 @@ function paintWires(lines: readonly Line[], b: Box): HTMLCanvasElement {
   const { c, g } = makeCanvas(b.w, b.h);
   g.fillStyle = WIRE;
   g.globalAlpha = FAINT;
-  for (const { xs, ys } of lines) {
-    for (let k = 0; k < xs.length; k++) g.fillRect((xs[k] ?? 0) - b.x, (ys[k] ?? 0) - b.y, 1, 1);
-  }
+  // Use the same contiguous spans as the direct drawing path. Keep each line separate:
+  // a crossing or a shared post gets its second coat of translucent ink.
+  for (const { runs } of lines)
+    for (let k = 0; k + 3 < runs.length; k += 4)
+      g.fillRect((runs[k] ?? 0) - b.x, (runs[k + 1] ?? 0) - b.y, runs[k + 2] ?? 1, runs[k + 3] ?? 1);
   return c;
 }
 
