@@ -8,8 +8,8 @@ export const card = ".k-info.pinned";
 export const pinned = (ref: string) => `document.querySelector('${card}[data-kit-card="${ref}"]')`;
 export const link = (ref: string, area = ".said") => `document.querySelector('${card} ${area} [data-ref="${ref}"]')`;
 
-export const placed = (k: F.Kind, grade = 1) =>
-  `document.querySelector('${card}[data-kit-card^="tile:"] .k-thing-name[data-ref="${machineRef(k, grade)}"]')`;
+export const placed = (k: F.Kind, grade = 1, span = 0) =>
+  `document.querySelector('${card}[data-kit-card^="tile:"] .k-thing-name[data-ref="${machineRef(k, grade, span)}"]')`;
 export const next = `document.querySelector('${card} .said [data-ref^="tile:"]')`;
 type Point = { x: number; y: number };
 export type Near = (dx: number, dy: number) => Promise<Point>;
@@ -58,11 +58,11 @@ export async function opening(j: Journey, name: string, press: () => Promise<voi
   if (process.env.SAY_FPS) console.log("180 frames from opening", name, await j.read("win.banksSample", 8000));
 }
 
-export async function open(j: Journey, near: Near, dx: number, dy: number, kind: F.Kind, grade = 1) {
+export async function open(j: Journey, near: Near, dx: number, dy: number, kind: F.Kind, grade = 1, span = 0) {
   const at = await near(dx, dy);
   const name = F.KIND_INFO[kind]?.name ?? "Machine";
   await opening(j, name, () => j.tap(name, at));
-  await j.until("the placed machine", placed(kind, grade));
+  await j.until("the placed machine", placed(kind, grade, span));
   await j.until(
     "the piece clear of its card",
     `(() => {

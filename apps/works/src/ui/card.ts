@@ -382,7 +382,9 @@ export function tileBox(x: number, y: number, ref?: string): Spot {
     return { ...sweep, keep: { ...hud, partner: box } };
   }
   const other = i < 0 ? -1 : partnerOf(w, i);
-  const keep = other < 0 ? hud : { ...hud, partner: onPage(pieceBox(w, other)) };
+  // Following a link makes the other mouth a cover. If both ends and the
+  // HUD cannot fit, keep Back clear of the HUD before the second mouth.
+  const keep = other < 0 ? hud : { ...hud, partner: { ...onPage(pieceBox(w, other)), reserve: true } };
   return { ...box, keep };
 }
 

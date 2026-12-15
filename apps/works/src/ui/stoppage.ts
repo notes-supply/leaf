@@ -12,9 +12,11 @@ import {
   KIND_INFO,
   LEAPFROG,
   NONE,
+  otherMouth,
   REACTOR,
   type Status,
   type Stoppage,
+  TUNNEL,
   type Yard,
 } from "@sequoia-leaf/factory";
 import type { Mention } from "@sequoia-leaf/kit/card.ts";
@@ -39,9 +41,14 @@ export function neighbours(w: Yard, i: number, pieces: readonly number[]): Menti
     if (!isKind(k)) return [];
     const name = machineMention(k).name;
     const ref = tileRef(t);
+    if (w.kind[i] === TUNNEL && t === otherMouth(w, i))
+      return [{ ref, name: (w.span[i] ?? 0) > 0 ? "far mouth" : "entrance" }];
     const same = pieces.filter((p) => w.kind[p] === k);
     // A blocked outlet can be named separately from its inlets. All can be belts.
-    if ((w.kind[i] === CRATE || w.kind[i] === JOINER) && same.every((p) => step.includes(p - i)))
+    if (
+      (w.kind[i] === CRATE || w.kind[i] === JOINER || w.kind[i] === TUNNEL) &&
+      same.every((p) => step.includes(p - i))
+    )
       return [{ ref, name: `${direction(step.indexOf(t - i))} ${name}` }];
     if (same.length === 1) return [{ ref, name }];
     if (same.every((p) => step.includes(p - i)))

@@ -49,6 +49,7 @@ import {
   NODES,
   NONE,
   type Open,
+  otherMouth,
   pickupOf,
   pieceOf,
   REACTOR,
@@ -339,8 +340,11 @@ export function cartStopAt(w: Yard, i: number, what: string) {
  * The blocked load already names the outlet, even when it refuses the item. */
 export function throughAt(w: Yard, i: number, k: Kind, blocked: boolean): Purpose {
   const feeds = feedingPieces(w, i, ALL_ITEMS);
-  const out = KIT.receiver(w, i, nextOf(w, i), NONE);
-  const target = !blocked && takesFrom(w, out, i) ? pieceOf(w, out) : null;
+  // A Tunnel joins its two mouths underground, independently of any crossing.
+  const span = w.span[i] ?? 0;
+  if (span < 0) feeds.unshift(otherMouth(w, i));
+  const out = span > 0 ? otherMouth(w, i) : KIT.receiver(w, i, nextOf(w, i), NONE);
+  const target = !blocked && (span > 0 || takesFrom(w, out, i)) ? pieceOf(w, out) : null;
   const mentions = neighbours(w, i, target === null ? feeds : [...feeds, target]);
   const from = list.format(mentions.slice(0, feeds.length).map((m) => `the ${m.name}`));
   const to = mentions[feeds.length];
@@ -352,7 +356,9 @@ export function throughAt(w: Yard, i: number, k: Kind, blocked: boolean): Purpos
         ? ""
         : `Faces ${direction(dirAt(w, i))}.`;
   const purpose = piecePurpose(k);
-  return { what: purpose.what, next, mentions: [...mentions, ...purpose.mentions] };
+  // A placed span can exceed the initial range after research.
+  const what = span ? purpose.what.replace(/\d+ to \d+ tiles/, tilesText(Math.abs(span))) : purpose.what;
+  return { what, next, mentions: [...mentions, ...purpose.mentions] };
 }
 
 /** The pickup and drop are the two squares the member chose. Name those

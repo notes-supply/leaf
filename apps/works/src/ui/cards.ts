@@ -70,6 +70,7 @@ import {
   tierName,
   type Tool,
   TOOL_INFO,
+  TUNNEL,
   type Unlock,
 } from "@sequoia-leaf/factory";
 import {
@@ -832,9 +833,6 @@ function standingCard(art: Art, p: StandingPrint, hands: Hands): Description {
         said,
       )
     : said;
-  report.classList.add(STATUS);
-  const room = hands.statusRoom(x, y);
-  if (room > 0) report.style.minHeight = `${room}px`;
   const named = el("span", "k-thing-name", { text: base.name });
   if (!p.factory) link(named, machineRef(k, m.grade, m.span));
   // On a short sheet the same price is already on Remove and on the machine's own card.
@@ -844,7 +842,7 @@ function standingCard(art: Art, p: StandingPrint, hands: Hands): Description {
   // On a backed-up line the receiver is the next link to follow. Put it
   // before the route back to the supplier, even on a short sheet.
   const heldBelt = k === BELT && p.cause !== null;
-  const ends = k === JOINER;
+  const ends = k === JOINER || k === TUNNEL;
   const flow = p.flow ? flowNode(art, p.flow) : null;
   // Until the yard counts feeders, a Mill's two slots fit beside its state.
   const together = k === MILL && !p.flow?.parts.some((part) => part.perMinute !== null);
@@ -866,6 +864,11 @@ function standingCard(art: Art, p: StandingPrint, hands: Hands): Description {
       : p.loadSources
         ? unpacking(said, p.loadSources, p.state === "idle")
         : said;
+  // Shutting an input changes the route as well as the state. Keep room for both.
+  const measured = k === TUNNEL ? state : report;
+  measured.classList.add(STATUS);
+  const room = hands.statusRoom(x, y);
+  if (room > 0) measured.style.minHeight = `${room}px`;
   return {
     ...base,
     named,

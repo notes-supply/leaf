@@ -110,6 +110,7 @@ import {
   takesTurns,
   TOOLS,
   toward,
+  TUNNEL,
   type Unlock,
   unlocked,
   UNPACKER,
@@ -335,6 +336,7 @@ function mouthInPrint(i: number, k: Kind): MouthInPrint | null {
   const d = w.dir[i] ?? 0;
   const shut = w.shut[i] ?? 0;
   return {
+    tile: i,
     arms: layout(w).arms[i] ?? 0,
     dir: isDir(d) ? d : 0,
     tint: w.tint[i] ?? 0,
@@ -349,6 +351,7 @@ function farOutPrint(i: number, k: Kind): FarOutPrint | null {
   const d = w.dir[i] ?? 0;
   const shut = w.shut[i] ?? 0;
   return {
+    tile: i,
     arms: layout(w).arms[i] ?? 0,
     dir: isDir(d) ? d : 0,
     out: farDir(w, i),
@@ -452,7 +455,7 @@ function standingPrint(i: number, k: Kind): StandingPrint {
       : null;
   const purpose = arm
     ? armAt(w, i)
-    : k === CRATE || k === JOINER
+    : k === CRATE || k === JOINER || k === TUNNEL
       ? throughAt(w, i, k, !!cause)
       : (usual ??
         made ??

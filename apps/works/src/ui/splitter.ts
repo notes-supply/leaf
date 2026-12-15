@@ -108,6 +108,7 @@ export function splitterWays(
 
 /** A tunnel's way-in mouth's four intake sides (once wide mouths are unlocked), as its card shows them. */
 export interface MouthInPrint {
+  readonly tile: number;
   readonly arms: number;
   readonly dir: Dir;
   readonly tint: number;
@@ -117,6 +118,7 @@ export interface MouthInPrint {
 
 /** A tunnel's far mouth's output and intake sides (once wide mouths are unlocked), as its card shows them. */
 export interface FarOutPrint {
+  readonly tile: number;
   readonly arms: number;
   readonly dir: Dir;
   readonly out: Dir;
@@ -145,7 +147,7 @@ export function mouthInWays(
   mouthIn: MouthInPrint,
   press: ((dir: Dir, open: boolean) => void) | null,
 ): HTMLElement {
-  const box = el("div", "ways");
+  const box = el("div", "ways mouth-in");
   const d = mouthIn.dir;
   const tile = mouthTile(art, grade, mouthIn.arms, d, d, mouthIn.tint);
   ([d, LEFT[d], RIGHT[d], BACK[d]] as const).forEach((side, k) => {
@@ -156,7 +158,15 @@ export function mouthInWays(
     const way = el(
       press ? "button" : "span",
       `k-btn ${look}`,
-      press ? { ...named, type: "button", "data-focus": `in-${side}`, onclick: () => press(side, !isOpen) } : named,
+      press
+        ? {
+            ...named,
+            type: "button",
+            "data-focus": `in-${side}`,
+            "data-toggle": `mouth-${mouthIn.tile}-${side}`,
+            onclick: () => press(side, !isOpen),
+          }
+        : named,
       state,
     );
     way.style.gridArea = SIDES[side] ?? "";
@@ -178,17 +188,19 @@ export function farOutWays(
   pressOut: ((dir: Dir) => void) | null,
   pressIn: ((dir: Dir, open: boolean) => void) | null,
 ): HTMLElement {
-  const box = el("div", "ways");
+  const box = el("div", "ways mouth-out");
   const d = farOut.dir;
   const tile = mouthTile(art, grade, farOut.arms, farOut.out, BACK[d], farOut.tint);
   ([d, LEFT[d], RIGHT[d]] as const).forEach((side, k) => {
     const name = sideName(side);
+    // The chosen outlet and the choice that sets it send the same command.
+    const outlet = { "data-focus": `out-${side}`, "data-toggle": `out-${farOut.tile}-${side}` };
     if (side === farOut.out) {
       const named = { "aria-label": `${name}: Out` };
       const out = el(
         pressOut ? "button" : "span",
         "k-btn",
-        pressOut ? { ...named, type: "button", "data-focus": `out-${side}`, onclick: () => pressOut(side) } : named,
+        pressOut ? { ...named, ...outlet, type: "button", onclick: () => pressOut(side) } : named,
         "Out",
       );
       out.style.gridArea = SIDES[side] ?? "";
@@ -211,6 +223,7 @@ export function farOutWays(
         "aria-label": `${name}: ${state}`,
         type: "button",
         "data-focus": `in-${side}`,
+        "data-toggle": `mouth-${farOut.tile}-${side}`,
         onclick: () => pressIn(side, isShut),
       },
       state,
@@ -221,7 +234,7 @@ export function farOutWays(
       {
         "aria-label": `Send ${direction(side)}`,
         type: "button",
-        "data-focus": `out-${side}`,
+        ...outlet,
         onclick: () => pressOut(side),
       },
       "Out",
@@ -272,7 +285,9 @@ export function wayBlocks(
           );
     out.push({ together: "from-top", body: locked ? el("div", "ways-under", {}, ways, locked) : ways });
   }
-  if (p.mouthIn) out.push({ title: TUNNEL_INPUTS, body: mouthInWays(art, grade, p.mouthIn, onMouth) });
-  if (p.farOut) out.push({ title: "Ways", body: farOutWays(art, grade, p.farOut, onOut, onMouth) });
+  if (p.mouthIn)
+    out.push({ together: "from-top", title: TUNNEL_INPUTS, body: mouthInWays(art, grade, p.mouthIn, onMouth) });
+  if (p.farOut)
+    out.push({ together: "from-top", title: "Ways", body: farOutWays(art, grade, p.farOut, onOut, onMouth) });
   return out;
 }

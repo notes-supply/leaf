@@ -1492,6 +1492,10 @@
           line-height: var(--t-m);
         }
       }
+      /* Shutting an input shortens the route. Keep the same switch under the finger. */
+      .k-info.sheet:has(.mouth-in, .mouth-out) .line-ends .k-col {
+        min-height: 3lh;
+      }
       /* Keep a three-part recipe in one line on the phone. The units go under their numbers. */
       .k-info.sheet .flow:has(.fl-in > :nth-child(3)) {
         &,
@@ -2692,7 +2696,7 @@
           line-height: calc(var(--t-m) - var(--u) * 2);
           text-align: center;
         }
-        .ways.splitter canvas {
+        .ways canvas {
           max-width: calc(var(--u) * 32);
           max-height: calc(var(--u) * 32);
         }
