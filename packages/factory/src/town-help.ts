@@ -1,5 +1,6 @@
 import { TOWN_ORDERS } from "./content/towns.ts";
 import { ASK, GOALS, RESEARCH_WORTH } from "./tables.ts";
+import type { Gift } from "./towns.ts";
 import { counts, type Yard } from "./yard.ts";
 
 /** Match one per cent of the tier's research cost for a whole cart. Same tenths of worth as a Study. */
@@ -26,16 +27,32 @@ export function matched(y: Yard, k: number, offered: number, needed: number): nu
   return extra;
 }
 
+/** The player's gift to a town's order, made the first time anything is given to it. */
+function giftTo(home: Yard, town: number, n: number): Gift {
+  for (let i = 0; i < home.gifts.length; i++) {
+    const g = home.gifts[i];
+    if (g !== undefined && g.town === town && g.n === n) return g;
+  }
+  return begunGift(home, town, n);
+}
+
+/** The player's first gift to a town's order: made once an order, as an order filled is. */
+function begunGift(home: Yard, town: number, n: number): Gift {
+  const made: Gift = { town, n, gave: counts(), total: 0 };
+  // Gifts to orders two or more before a town's newest are let go: Leaf has tallied them by then.
+  home.gifts = [...home.gifts.filter((g) => g.town !== town || g.n >= n - 1), made];
+  return made;
+}
+
 /** One cumulative postcard per member and order, whether a good comes by cart or from the depot. */
 export function supply(home: Yard, town: number, k: number, n: number): number {
   const order = home.towns.orders[town];
   if (!order?.want[k]) return 0;
-  let gift = home.gifts.find((g) => g.town === town && g.n === order.n);
-  if (!gift) {
-    gift = { town, n: order.n, gave: counts(), total: 0 };
-    home.gifts = [...home.gifts.filter((g) => g.town !== town || g.n >= order.n - 1), gift];
+  const gift = giftTo(home, town, order.n);
+  if (gift.total === undefined) {
+    gift.total = 0;
+    for (let i = 0; i < gift.gave.length; i++) gift.total += gift.gave[i] ?? 0;
   }
-  gift.total ??= gift.gave.reduce((a, b) => a + b, 0);
   const given = gift.gave[k] ?? 0;
   const left = order.limit === undefined ? (order.cap[k] ?? 0) - given : order.limit - gift.total;
   const took = Math.min(n, Math.max(0, left));

@@ -55,6 +55,13 @@ const TOWNS: F.Towns = {
   builds: [[], [], [F.item("varnish")]],
 };
 
+/** A depot can send to Saltby before the yard has a loading dock. */
+const planks = F.untally({ plank: F.CART_HOLDS }, F.CART_HOLDS);
+export const pickupOrders: F.Towns["orders"] = [
+  null,
+  { n: 1, want: planks, cap: planks, limit: F.CART_HOLDS, last: [] },
+];
+
 /**
  * A seeded player who gives a yard commands off the wire, valid and not, with ticks between: every
  * kind of command, on pieces of every kind, now and then a tick ahead or in the past.
@@ -75,7 +82,7 @@ export class Player {
     this.took = took;
     this.every = every;
     // Told the roads to the towns, as Leaf tells a yard on a site: so that its loading docks may send.
-    if (every) (y.home ?? y).towns = TOWNS;
+    if (every) (y.home ?? y).towns = y.open.kinds[F.LOADING] ? TOWNS : { ...TOWNS, orders: pickupOrders };
     this.names = every ? { items: F.ITEMS.length, nodes: F.NODES.length, research: F.RESEARCH.length } : BEFORE_6;
   }
   int(n: number): number {
@@ -251,6 +258,8 @@ export class Player {
   }
   command(): Rec {
     const y = this.y;
+    if (this.every && y.towns.orders[1] && !y.townPickup && !y.open.kinds[F.LOADING])
+      return { do: "townPickup", town: 1, n: y.towns.orders[1].n, send: true };
     const redo = y.redo.at(-1);
     if (this.every && redo && !this.took.has("hand redo")) return { do: "redo", entry: redo.id };
     if (this.every && y.projects) {
