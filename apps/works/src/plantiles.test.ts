@@ -15,7 +15,7 @@ import { FakeCard, standInCanvases } from "@sequoia-leaf/kit/standin-gl.ts";
 
 import { pack } from "./art/ground.ts";
 import { layout } from "./layout.ts";
-import { makePlan, paintPlan, prepareScale } from "./plan.ts";
+import { makePlan, neighbourPlan, paintPlan, prepareScale } from "./plan.ts";
 
 const away = { take: (): void => undefined };
 beforeAll(() => {
@@ -33,8 +33,8 @@ interface Box {
 
 /** Capture both ways a plan can be made. A paint with a deadline uses the same
  * rectangles as later tile changes. The first whole plan puts strips of pixels. */
-function picture(y: Yard, px: number, boxes?: Box[], from?: number): Uint32Array {
-  const p = makePlan(px);
+function picture(y: Yard, px: number, boxes?: Box[], from?: number, sited = false): Uint32Array<ArrayBuffer> {
+  const p = makePlan(px, sited);
   const width = y.land.w * px;
   const pixels = new Uint32Array(width * y.land.h * px);
   let colour = 0;
@@ -56,7 +56,7 @@ function picture(y: Yard, px: number, boxes?: Box[], from?: number): Uint32Array
   });
   const plan = { ...p, g };
   if (from) {
-    const source = makePlan(from);
+    const source = makePlan(from, sited);
     paintPlan(source, y, layout(y));
     // Stop partway through a strip, then let the next frame and the wheel finish it.
     prepareScale(plan, source, 0);
@@ -109,4 +109,18 @@ test("a plan's tile draws within its own pixels at every scale, 2 pixels a tile 
       );
       expect([name, px, across.slice(0, 3)]).toEqual([name, px, []]);
     }
+});
+
+test("a neighbour sent straight to its sheet matches a sited plan, even when the wheel overtakes the paint", () => {
+  for (const [, y] of yards()) {
+    const L = layout(y);
+    const source = neighbourPlan(4, y.land);
+    paintPlan(source, y, L);
+    for (const px of [2, 3, 4, 6, 8]) {
+      const plan = neighbourPlan(px, y.land);
+      prepareScale(plan, source, 0);
+      const pic = paintPlan(plan, y, L);
+      expect(new Uint32Array(pic.data.buffer)).toEqual(picture(y, px, [], undefined, true));
+    }
+  }
 });

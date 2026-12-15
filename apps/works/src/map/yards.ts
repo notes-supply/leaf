@@ -10,7 +10,7 @@ import type { Land, Yard } from "@sequoia-leaf/factory";
 import type { Painter, Sheet } from "@sequoia-leaf/kit/painter.ts";
 
 import type { Layout } from "../layout.ts";
-import { makePlan, paintPlan, type Plan, prepareScale } from "../plan.ts";
+import { type NeighbourPlan, neighbourPlan, paintPlan, prepareScale } from "../plan.ts";
 
 /** A yard to draw far out: the yard, its layout, and where its land's corner lies on the picture, in its pixels. */
 export interface FarYard {
@@ -22,7 +22,7 @@ export interface FarYard {
 
 /** One yard's plan in hand at a size: its picture as last put on the card, the sheet the painter keeps it on, and the frame it was last drawn in. */
 interface InHand {
-  readonly plan: Plan;
+  readonly plan: NeighbourPlan;
   sheet: Sheet | null;
   /** Which painting of the plan the sheet holds; -1 once the card took it back. */
   put: number;
@@ -80,7 +80,7 @@ export class FarYards {
       if (view !== undefined && (y.x >= view[0] || y.y >= view[1] || y.x + w * P <= 0 || y.y + h * P <= 0)) continue;
       let hand = hands.get(y.yard.land);
       if (hand === undefined) {
-        hands.set(y.yard.land, (hand = { plan: makePlan(P, true), sheet: null, put: -1, used: 0 }));
+        hands.set(y.yard.land, (hand = { plan: neighbourPlan(P, y.yard.land), sheet: null, put: -1, used: 0 }));
         made = true;
       }
       hand.used = this.#frame;
@@ -108,7 +108,7 @@ export class FarYards {
         for (const hands of this.#hands.values())
           for (const held of hands.values()) if (held.used !== this.#frame) spare -= pixelsOf(held);
         if (land.w * land.h * next * next > spare) return;
-        hand = { plan: makePlan(next, true), sheet: null, put: -1, used: this.#frame - 1 };
+        hand = { plan: neighbourPlan(next, land), sheet: null, put: -1, used: this.#frame - 1 };
         plans.set(land, hand);
       }
       if (hand.plan.turn < 0) prepareScale(hand.plan, source.plan, until);
