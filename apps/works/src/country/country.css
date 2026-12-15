@@ -101,7 +101,15 @@ body.c-picking #corner > .map-out * {
 }
 .c-body.k-info-mid {
   --k-info-gap: var(--k-row-gap);
-  --k-info-reach: 0px;
+  margin-block: 0;
+  padding-block: 0;
+}
+/* End the fades at the sheet edges, clear of the scroll cue. */
+.c-body.k-info-mid::before {
+  top: 0;
+}
+.c-body.k-info-mid::after {
+  bottom: 0;
 }
 .c-body.k-info-mid:is(.more, .scrolled) + .k-info-cue + .c-buttons {
   margin-top: var(--k-label-gap);
