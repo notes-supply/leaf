@@ -290,10 +290,17 @@ for (let k = 0, n = 0; k < homes.length && n < many; k += step) {
     if (laneMoved(first.lane, again.lane)) throw Error("The lane moved on a read");
     const reading = new Scope();
     const slices: number[] = [];
+    const coldLands = new Map(lands);
+    // An opening has no paths or terrain noise cached under this land.
+    coldLands.set(y.land.id ?? "", { ...y.land });
     // oxlint-disable-next-line no-await-in-loop -- time one read at a time, before the next site's work
-    const unpacked = await inSteps(readForPlay(text, lands), reading, (from, to) => slices.push(to - from));
+    const unpacked = await inSteps(readForPlay(text, coldLands), reading, (from, to) => slices.push(to - from));
     reading.close();
     if (!unpacked || F.encode(unpacked) !== F.encode(next)) throw Error("The read changed between turns");
+    const startDraw = performance.now();
+    const seen = layout(unpacked);
+    const coldLayout = performance.now() - startDraw;
+    if (laneMoved(first.lane, seen.lane)) throw Error("The first lane changed while preparing the yard");
     const cold = firstTick(next);
     const ready = firstTick(unpacked);
     if (F.encode(unpacked) !== F.encode(next)) throw Error("The first tick changed after preparing the yard");
@@ -312,6 +319,8 @@ for (let k = 0, n = 0; k < homes.length && n < many; k += step) {
       slices.length,
       "longest",
       Math.max(...slices).toFixed(2),
+      "opening layout",
+      coldLayout.toFixed(2),
       "first tick",
       cold.toFixed(2),
       "prepared",

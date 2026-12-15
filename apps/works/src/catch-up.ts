@@ -4,18 +4,20 @@
  * the frames after. Growers and launch pads are still counted at every tick (`counters.ts`). Where the
  * yard stands still is read again at every tick, as `stepTo` does.
  */
-import { type Lands, stepTo, stillAt, type Yard, yardsOf } from "@sequoia-leaf/factory";
+import { type Lands, stepTo, stillAt, type Yard, yardAt, yardsOf } from "@sequoia-leaf/factory";
 import { decodeSteps } from "@sequoia-leaf/factory/codec.ts";
 import { wireSteps } from "@sequoia-leaf/factory/wire.ts";
 
 import { beginCounts, counting, noteTick } from "./counters.ts";
+import { layoutSteps } from "./layout.ts";
 
 /** The first tick needs the plumbing of the home and every outpost. Make it
- * while the read can still yield to input, before the yard starts ticking. */
-export function* readForPlay(text: string, lands: Lands): Generator<void, Yard | null> {
+ * while the read can still yield to input, then lay out just the yard in view. */
+export function* readForPlay(text: string, lands: Lands, site: number | null = null): Generator<void, Yard | null> {
   const home = yield* decodeSteps(text, lands);
   if (home) {
     for (const y of yardsOf(home)) if (!y.wire) yield* wireSteps(y);
+    yield* layoutSteps(yardAt(home, site) ?? home);
   }
   return home;
 }

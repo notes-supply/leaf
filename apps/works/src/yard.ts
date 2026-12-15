@@ -498,7 +498,7 @@ async function prepareRead(view: View): Promise<void> {
   const reading = scope().child();
   const cost = { turns: 0, longest: 0, total: 0 };
   try {
-    const yard = await inSteps(readForPlay(view.yard, lands), reading, (from, to) => {
+    const yard = await inSteps(readForPlay(view.yard, lands, S.site), reading, (from, to) => {
       spent.window?.between("yard read", from, to);
       cost.turns++;
       cost.longest = Math.max(cost.longest, to - from);
