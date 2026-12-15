@@ -26,14 +26,14 @@ const MEMBERS = ["Ada", "Bo", "Cy", "Di"].map((name, k) => ({
 }));
 const [ada, bo, , di] = MEMBERS;
 if (ada === undefined || bo === undefined || di === undefined) throw new Error("four members");
-/** Saltby's first order, set small for the test: 40 pipes, 20 pots and 8 lanterns; a quarter of each from any one member. */
+/** Saltby's first order, set small for the test: an old request for 40 pipes, 20 pots and 8 lanterns. */
 const WANT = { pipe: 40, pot: 20, lantern: 8 };
 const PAY = 1_000;
-/** What each member sends: a quarter of each good, and two lanterns more than a member's share, which the town buys. */
+/** What each member sends: a quarter of the order in a mixed cart. */
 const MIX = [
   ...Array.from({ length: 10 }, () => "pipe" as const),
   ...Array.from({ length: 5 }, () => "pot" as const),
-  ...Array.from({ length: 4 }, () => "lantern" as const),
+  ...Array.from({ length: 2 }, () => "lantern" as const),
 ];
 
 const leaves: { dispose: () => Promise<void> }[] = [];
@@ -159,13 +159,14 @@ describe("a town's order", () => {
       town: SALTBY,
       order: {
         n: 1,
-        want: WANT,
+        target: 68,
+        want: { pipe: 68, pot: 68, lantern: 68, plank: 68 },
         given: { pipe: 30, pot: 15, lantern: 6 },
         members: 3,
         yours: { pipe: 10, pot: 5, lantern: 2 },
         cartPay: 17,
       },
-      next: { plank: 400 },
+      next: { plank: 200 },
       orderGoods: 51,
       filled: 0,
       paid: null,
@@ -179,11 +180,19 @@ describe("a town's order", () => {
     expect(await Promise.all(MEMBERS.map(coins))).toEqual(MEMBERS.map(() => 17 + PAY / 4));
     const after = await towns(bo);
     expect(after.saltby).toMatchObject({
-      order: { n: 2, want: { plank: 400 } },
+      order: { n: 2, want: { plank: 200 } },
       orderGoods: 68,
       filled: 1,
       paid: { n: 1, coins: PAY / 4 },
     });
+    // A donor who went away before the last cart earns the same match. Reopening does not double it.
+    const share = F.shareOf(F.helpFor(5), 17, 68);
+    expect(after.saltby).toMatchObject({ paid: { help: share } });
+    for (let i = 0; i < 2; i++) {
+      clock.now += 1_000;
+      await batch(bo, []);
+      expect((await stored(bo)).y?.townHelp).toEqual({ earned: share, used: 0 });
+    }
     // Order 3 drawn from data, shown in advance.
     expect(field(after.saltby, "next")).not.toBeNull();
   });
@@ -298,7 +307,7 @@ describe("an order open to all", () => {
   const HOUR = 60 * 60 * 1000;
   const solo = playerId("60000000-0000-0000-0000-000000000001");
   const other = playerId("60000000-0000-0000-0000-000000000002");
-  /** A Leaf with Saltby's order 1 posted at `T0` (want as `WANT`, four members at most), and order 2 shown. */
+  /** A Leaf with Saltby's order 1 posted at `T0` (an earlier mix, open immediately), and order 2 shown. */
   async function posted() {
     const leaf = testLeaf({ now: T0 }, fakeBackend({}).fetcher, { worldOpen: true });
     leaves.push(leaf);
@@ -312,7 +321,7 @@ describe("an order open to all", () => {
       JSON.stringify({ waiting: "", till: 0, tier: 5, gifts: [{ town: SALTBY, n: 1, gave }] });
     const keep = (player: typeof solo, gave: Record<string, number>, at: number) =>
       leaf.run(TownOrders.use((o) => o.keep(player, card(gave), at)));
-    const told = (at: number) => leaf.run(TownOrders.use((o) => o.told(at))).then((t) => t[SALTBY]);
+    const told = (at: number) => leaf.run(TownOrders.use((o) => o.told(at, solo))).then((t) => t[SALTBY]);
     const shown = (at: number) => leaf.run(TownOrders.use((o) => o.shown(solo, at))).then((t) => t[SALTBY]);
     const paid = async (player: typeof solo) =>
       (
@@ -330,91 +339,64 @@ describe("an order open to all", () => {
     return { leaf, keep, told, shown, paid, filled };
   }
 
-  it("holds each member to their share for six hours, then tells every yard it may give all the order wants", async () => {
-    const { told, shown } = await posted();
-    expect((await told(T0 + 6 * HOUR - 1))?.cap).toEqual({ pipe: 10, pot: 5, lantern: 2 });
-    expect((await shown(T0 + 6 * HOUR - 1))?.order).toMatchObject({
-      cap: { pipe: 10, pot: 5, lantern: 2 },
-      anyone: false,
+  it("keeps the posted order and preview and tells each yard what is still open across all choices", async () => {
+    const { leaf, keep, told, shown } = await posted();
+    await keep(other, { pot: 30 }, T0);
+    await keep(solo, { pipe: 4 }, T0);
+    expect(await told(T0)).toMatchObject({ n: 1, limit: 38, cap: { pipe: 38, pot: 38, lantern: 38, plank: 38 } });
+    expect(await shown(T0)).toMatchObject({
+      order: { target: 68, given: { pot: 30, pipe: 4 }, yours: { pipe: 4 }, anyone: true, pay: PAY },
+      next: { plank: 200 },
     });
-    expect((await told(T0 + 6 * HOUR))?.cap).toEqual(WANT);
-    expect((await shown(T0 + 6 * HOUR))?.order).toMatchObject({ cap: WANT, anyone: true });
+    expect(
+      await leaf.query((sql) => sql`SELECT n, want, pay FROM town_orders WHERE town=${SALTBY} ORDER BY n`),
+    ).toEqual([
+      { n: 1, want: JSON.stringify(WANT), pay: PAY },
+      { n: 2, want: '{"plank":400}', pay: PAY },
+    ]);
   });
 
-  it("pays each counted good on arrival, including earlier carts, once across stale saves and a change of cap", async () => {
+  it("a single line can fill and earn the whole reward immediately, once across stale saves", async () => {
+    const { leaf, keep, paid, filled, told } = await posted();
+    await keep(solo, { pot: 68 }, T0);
+    expect(await filled()).toBe(T0);
+    expect(await told(T0)).toMatchObject({
+      n: 2,
+      limit: 200,
+      last: expect.arrayContaining(["pipe", "pot", "lantern"]),
+    });
+    await keep(solo, { pot: 68 }, T0 + HOUR);
+    await keep(solo, { pot: 1 }, T0 + 2 * HOUR);
+    expect(await paid(solo)).toBe(68 + PAY);
+    expect(await leaf.run(TownOrders.use((o) => o.earned(solo)))).toBe(F.helpFor(5));
+  });
+
+  it("preserves old receipts and pays missing arrival Coins, even if the last cart brings extra", async () => {
     const { leaf, keep, shown, paid } = await posted();
     await leaf.query(
       (sql) => sql`
-      INSERT INTO town_gifts (town, n, player_id, given, counted, at)
-      VALUES (${SALTBY}, 1, ${solo}, '{"pipe":3}', 3, ${T0}), (${SALTBY}, 1, ${other}, '{"pot":2}', 2, ${T0})
+      INSERT INTO town_gifts (town,n,player_id,given,counted,at)
+      VALUES (${SALTBY},1,${solo},'{"pipe":3}',3,${T0}), (${SALTBY},1,${other},'{"pot":22}',22,${T0})
     `,
     );
     await keep(solo, { pipe: 3 }, T0);
-    expect(await paid(solo)).toBe(3);
     await keep(solo, { pipe: 10, pot: 1 }, T0 + HOUR);
     await keep(solo, { pipe: 1 }, T0 + HOUR);
     await keep(solo, { pipe: 10, pot: 1 }, T0 + HOUR);
     expect(await paid(solo)).toBe(11);
     expect(await shown(T0 + HOUR)).toMatchObject({
-      order: { cartPay: 11, yours: { pipe: 10, pot: 1 } },
+      order: { given: { pipe: 10, pot: 23 }, cartPay: 11 },
       paid: null,
       filled: 0,
     });
-    await keep(solo, WANT, T0 + 7 * HOUR);
-    // The other member had not returned since their old cart. Both get the full bonus for their share.
-    expect(await paid(other)).toBe(2 + Math.floor((PAY * 2) / 70));
-    expect(await paid(solo)).toBe(68 + Math.floor((PAY * 68) / 70));
-    expect((await shown(T0 + 7 * HOUR))?.order?.cartPay).toBe(0);
-  });
-
-  it("is filled by one member after six hours and paid once, whatever is saved again or late", async () => {
-    const { keep, paid, filled } = await posted();
-    await keep(solo, WANT, T0 + HOUR);
-    expect(await filled()).toBeNull();
-    await keep(solo, WANT, T0 + 7 * HOUR);
-    expect(await filled()).toBe(T0 + 7 * HOUR);
-    expect(await paid(solo)).toBe(68 + PAY);
-    // The same save again, and an older one, pay nothing more.
-    await keep(solo, WANT, T0 + 8 * HOUR);
-    await keep(solo, { pipe: 30 }, T0 + 9 * HOUR);
-    expect(await paid(solo)).toBe(68 + PAY);
-  });
-
-  it("shares the pay by what counted when another member gave in the first hours", async () => {
-    const { keep, paid } = await posted();
-    await keep(other, WANT, T0 + HOUR);
-    await keep(solo, WANT, T0 + 7 * HOUR);
-    // The other member's 17 counted under the cap; the order's 68 from the member who finished it.
-    expect([await paid(other), await paid(solo)]).toEqual([
-      17 + Math.floor((PAY * 17) / (17 + 68)),
-      68 + Math.floor((PAY * 68) / (17 + 68)),
-    ]);
-  });
-
-  it("counts its six hours from when it opened: the order before it filled, for an order shown in advance", async () => {
-    const { leaf, told } = await posted();
-    await leaf.query(
-      (sql) => sql`UPDATE town_orders SET filled_at = ${T0 + 10 * HOUR} WHERE town = ${SALTBY} AND n = 1`,
-    );
-    expect((await told(T0 + 15 * HOUR))?.cap).toEqual({ plank: 100 });
-    expect((await told(T0 + 16 * HOUR))?.cap).toEqual({ plank: 400 });
-  });
-
-  it("is drawn again by what the yards make where it was shown in advance by the worth rule; the open order stays", async () => {
-    const { leaf, keep, told } = await posted();
-    await keep(solo, { pipe: 3 }, T0);
-    const rows = () =>
-      leaf.query<{ n: number; want: string; sized: number }>(
-        (sql) => sql`SELECT n, want, sized FROM town_orders WHERE town = ${SALTBY} ORDER BY n`,
-      );
-    expect((await rows()).map((r) => r.sized)).toEqual([0, 0]);
-    expect((await told(T0))?.want).toEqual(WANT);
-    const [open, next] = await rows();
-    expect(open).toEqual({ n: 1, want: JSON.stringify(WANT), sized: 0 });
-    expect(next?.sized).toBe(1);
-    expect(next?.want).not.toBe(JSON.stringify({ plank: 400 }));
-    // Drawn once: told again, it stays.
-    await told(T0 + HOUR);
-    expect((await rows())[1]).toEqual(next);
+    await keep(solo, WANT, T0 + 2 * HOUR);
+    expect(await paid(other)).toBe(22 + F.shareOf(PAY, 22, 68));
+    expect(await paid(solo)).toBe(68 + F.shareOf(PAY, 46, 68));
+    expect(await leaf.run(TownOrders.use((o) => o.earned(other)))).toBe(F.shareOf(F.helpFor(3), 22, 68));
+    expect(await shown(T0 + 2 * HOUR)).toMatchObject({
+      orderGoods: 68,
+      filled: 1,
+      paid: { n: 1, help: F.shareOf(F.helpFor(5), 46, 68) },
+    });
   });
 });

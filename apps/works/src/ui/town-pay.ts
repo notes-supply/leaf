@@ -3,32 +3,28 @@ import { whole } from "@sequoia-leaf/kit/say.ts";
 
 import { paid } from "../sends/prices.ts";
 
-const coins = (n: number) => `${whole(n)} ${n === 1 ? "Coin" : "Coins"}`;
+export const coins = (n: number) => `${whole(n)} ${n === 1 ? "Coin" : "Coins"}`;
 export const orderRate = { label: "On arrival", value: `${paid(MILLI)} each` };
-const maxBonus = (most: number) => ({ label: "Your max bonus", value: coins(most) });
+/** A small delivery can earn a fraction of a unit. The Study counts tenths too. */
+export const helpWorth = (n: number) => whole(Math.floor(n / 10)) + (n % 10 ? `.${n % 10}` : "");
+export const matching = (n: number) => `Town help doubles goods here. ${helpWorth(n)} worth left.`;
+export const bonus = (n: number, help?: number) => coins(n) + (help ? ` + ${helpWorth(help)} help` : "");
 
-/** Before choosing a town, compare its rate, your possible bonus and the guild's whole pot. */
-export function townOffer(pays: { cartPay?: number; most: number; all: number }) {
+type Share = { now: number; most: number; help?: number; possible?: number };
+
+/** The part of an order still available to the member about to send a cart. */
+export function townOffer(pays: { most: number; all: number; possible?: number }) {
   return [
-    ...(pays.cartPay === undefined ? [] : [orderRate]),
     { label: "Guild bonus when full", value: coins(pays.all) },
-    maxBonus(pays.most),
+    { label: "If you finish it", value: bonus(pays.most, pays.possible) },
   ];
 }
 
-/** The same receipt at both ends of a route. A bonus is a ceiling while more carts can arrive. */
-export function townReceipt(
-  cartPay: number | undefined,
-  share: { now: number; most: number },
-): { label: string; value: string; receipt?: number }[] {
+/** The same receipt at both ends of a route. */
+export function townPay(cartPay: number | undefined, share: Share) {
   return [
-    ...(cartPay === undefined ? [] : [{ label: "Your carts earned", value: coins(cartPay), receipt: cartPay }]),
-    { label: "Bonus if full now", value: share.now ? `up to ${coins(share.now)}` : coins(0) },
-    maxBonus(share.most),
+    ...(cartPay === undefined ? [] : [orderRate, { label: "Paid so far", value: coins(cartPay), receipt: cartPay }]),
+    { label: "When full", value: bonus(share.now, share.help) },
+    { label: "If you finish it", value: bonus(share.most, share.possible) },
   ];
-}
-
-/** At the dock, one arrival price serves the whole order. Towns put that price beside each good. */
-export function townPay(cartPay: number | undefined, share: { now: number; most: number }) {
-  return [...(cartPay === undefined ? [] : [orderRate]), ...townReceipt(cartPay, share)];
 }

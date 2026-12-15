@@ -116,6 +116,7 @@ export type PostCard = ReturnType<typeof postAt>;
 
 /** Only towns in view draw these. Rebuilt on a board response, never per frame. */
 export interface PostScene {
+  readonly filled?: number;
   readonly marks: number;
   readonly kite: Kite | null;
   readonly received: number;

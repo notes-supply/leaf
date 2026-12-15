@@ -411,6 +411,16 @@ export function check(y: Yard): number {
     mixPieces(o, mix);
   }
   mixRoutes(y, mix);
+  if (y.townHelp.earned || y.townHelp.used) {
+    mix(-15);
+    mixNum(mix, y.townHelp.earned);
+    mixNum(mix, y.townHelp.used);
+  }
+  if (y.townPickup) {
+    mix(-16);
+    mix(y.townPickup.town);
+    mix(y.townPickup.n);
+  }
   // What the player has given the towns' orders.
   for (let i = 0; i < y.gifts.length; i++) {
     const g = y.gifts[i];
@@ -437,6 +447,7 @@ export function check(y: Yard): number {
     mix(-9);
     mix(i);
     mix(o.n);
+    if (o.limit !== undefined) mix(o.limit);
   }
   return h >>> 0;
 }

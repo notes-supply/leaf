@@ -71,6 +71,7 @@ export {
   REDO,
   ARM_PICKUP,
   ARM_ENDS,
+  TOWN_HELP,
   SKY_ISLANDS,
   LARGE_TOTALS,
   GOODS_STUDIED,
@@ -173,19 +174,14 @@ export {
   BUILT_MOST,
   buildsOfKind,
   townBuilds,
-  capAt,
-  capOf,
   countedOf,
-  mostShareOf,
   shareOf,
-  type Drawn,
   drawOrder,
-  yardsMaking,
+  poolOf,
+  orderLeft,
   gaveTo,
-  giversOf,
   type Gift,
   NO_TOWNS,
-  sharedUntil,
   TOWN_ROUTES,
   type TownOrder,
   type Towns,
@@ -195,6 +191,7 @@ export {
   wayBetween,
   wayTo,
 } from "./towns.ts";
+export { helpFor, helpLeft } from "./town-help.ts";
 export { TOWN_BUILDS, TOWN_ORDERS } from "./content/towns.ts";
 export { madePerMinute } from "./planner.ts";
 export { tally, untally } from "./counted.ts";

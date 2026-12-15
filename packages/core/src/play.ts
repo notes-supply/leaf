@@ -25,6 +25,8 @@ export interface WorldGiven {
   readonly names: readonly string[];
   readonly ways: readonly (number | null)[];
   readonly orders?: readonly (WorldOrder | null)[];
+  /** Total town help earned by this member, in tenths of worth. */
+  readonly townHelp?: number;
   readonly builds?: readonly (readonly string[])[];
   readonly between?: readonly YardWay[];
 }
@@ -44,6 +46,7 @@ export interface WorldOrder {
   readonly n: number;
   readonly want: Readonly<Record<string, unknown>>;
   readonly cap: Readonly<Record<string, unknown>>;
+  readonly limit?: number;
   readonly last: readonly string[];
 }
 

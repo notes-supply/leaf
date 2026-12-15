@@ -310,6 +310,8 @@ export const REDO = 43;
 export const ARM_PICKUP = 44;
 /** Only an adjacent drop, a fourth pickup or its load needs the new interpretation of the ways byte. */
 export const ARM_ENDS = 45;
+/** Older readers must not forget a pickup or a match already used, or give each choice its own limit. */
+export const TOWN_HELP = 46;
 /** Whether a state is kept as version 27 keeps one: its stores of power in thousandths (`CLOCKED`, `TOWN_BUILT`, `SHARES_KEPT`). */
 const inThousandths = (v: unknown): boolean =>
   v === CLOCKED ||
@@ -330,7 +332,8 @@ const inThousandths = (v: unknown): boolean =>
   v === PROJECT_BOOK ||
   v === REDO ||
   v === ARM_PICKUP ||
-  v === ARM_ENDS;
+  v === ARM_ENDS ||
+  v === TOWN_HELP;
 /** The highest grade a Leaf of version 12 builds: a yard keeping one past it is kept as `FOURTH`. */
 const GRADE_AT_12 = 3;
 /** 10: a kind past 15 kept anywhere. It still reads; nothing keeps a yard as it now. */
@@ -413,7 +416,10 @@ export function* encodeSteps(y: Yard, keep: Keep = {}): Steps<string> {
     needsLargeLaunches(y.launches) ||
     y.depot.some((v) => v > 1e12) ||
     y.seen.depot.some((v) => v > 1e12);
+  const townHelp =
+    y.townHelp.earned > 0 || y.townPickup !== null || (toTown(y) && y.towns.orders.some((o) => o?.limit !== undefined));
   const clocked =
+    townHelp ||
     y.redo.length > 0 ||
     y.projects !== null ||
     large ||
@@ -448,6 +454,7 @@ export function* encodeSteps(y: Yard, keep: Keep = {}): Steps<string> {
                         : clocked
                           ? CLOCKED
                           : versionFor(y, rec, pieces ?? []);
+  if (townHelp) return JSON.stringify({ v: TOWN_HELP, ...rec });
   if (hopping === "ends") return JSON.stringify({ v: ARM_ENDS, ...rec });
   if (hopping === "pickup") return JSON.stringify({ v: ARM_PICKUP, ...rec });
   if (y.redo.length) return JSON.stringify({ v: REDO, ...rec });
@@ -563,9 +570,12 @@ function* record(y: Yard, keep: Keep, pieces: readonly KeptPiece[] | undefined, 
     ...(y.history.length || y.redo.length ? { stamp: yield* stampsOf(y) } : {}),
     ...(yield* keptOutposts(y, clocked)),
     ...keptRoutes(y),
-    ...((y.towns.ways.length > 0 || y.towns.between !== undefined) && (keep.towns === true || toTown(y))
+    ...((y.towns.ways.length > 0 || y.towns.between !== undefined) &&
+    (keep.towns === true || toTown(y) || y.townPickup !== null)
       ? { towns: townsKept(y.towns) }
       : {}),
+    ...(y.townHelp.earned ? { townHelp: y.townHelp } : {}),
+    ...(y.townPickup ? { townPickup: y.townPickup } : {}),
     ...(y.gifts.length > 0 ? { gifts: giftsKept(y.gifts) } : {}),
     ...(y.built.length > 0 ? { built: builtKept(y.built) } : {}),
   };
@@ -693,6 +703,7 @@ function firstPiece(v: unknown): KeptPiece | null {
 
 /** The versions this one reads as its own. */
 const READS: ReadonlySet<unknown> = new Set([
+  TOWN_HELP,
   ARM_ENDS,
   ARM_PICKUP,
   REDO,
@@ -1003,7 +1014,7 @@ function* vouchSteps(
 }
 
 /** A yard read back made whole, once its pieces and its outposts stand: its board filled, when its owner last saw it, its history and no news. */
-function* finished(y: Yard, raw: Rec, tick: number): Steps<Yard> {
+function* finished(y: Yard, raw: Rec, tick: number): Steps<Yard | null> {
   fillBoard(y);
   // A yard kept before it knew its owner's last command is taken as last seen at its last tick.
   const seen = isRec(raw.seen) ? raw.seen : {};
@@ -1017,13 +1028,25 @@ function* finished(y: Yard, raw: Rec, tick: number): Steps<Yard> {
   routesOnto(y, raw.routes, raw.routesMade);
   y.towns = townsRead(raw.towns);
   y.gifts = giftsRead(raw.gifts);
+  if (isRec(raw.townHelp)) {
+    const earned = whole(raw.townHelp.earned, Number.MAX_SAFE_INTEGER);
+    const used = whole(raw.townHelp.used, earned ?? 0);
+    if (earned === null || used === null) return null;
+    y.townHelp = { earned, used };
+  }
+  if (isRec(raw.townPickup)) {
+    const town = whole(raw.townPickup.town, y.towns.orders.length - 1);
+    const n = whole(raw.townPickup.n, 1e9);
+    if (town !== null && n !== null && y.towns.orders[town]?.n === n) y.townPickup = { town, n };
+  }
   y.built = builtRead(raw.built);
   // The measures on their way to the player's designs (`designs.ts`).
   y.landing = landingRead(raw.landing, y.designs);
   // What Undo would undo, as kept: none for a yard kept before it had any, or under other rules or other lands.
   yield;
   y.history = yield* historyOf(raw.history, raw.stamp, y);
-  if (raw.v === REDO || raw.v === ARM_PICKUP || raw.v === ARM_ENDS) y.redo = yield* historyOf(raw.redo, raw.stamp, y);
+  if (raw.v === REDO || raw.v === ARM_PICKUP || raw.v === ARM_ENDS || raw.v === TOWN_HELP)
+    y.redo = yield* historyOf(raw.redo, raw.stamp, y);
   y.news = [];
   return y;
 }

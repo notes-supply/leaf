@@ -2,10 +2,10 @@
 import {
   arrivalOf,
   CART_HOLDS,
-  gaveTo,
   type Item,
   loadHolds,
   MILLI,
+  orderLeft,
   TOWN_BUILDS,
   townAsks,
   townBuilds,
@@ -24,13 +24,9 @@ function sale(home: Yard, town: number, item: Item): number {
   return builds ? paid + arrivalOf(item, tier) * (TOWN_BUILDS.pays - 1) : paid;
 }
 
-/** Only the part up to the member's cap counts for the order. The rest sells on the same cart. */
+/** Only the part the order still needs counts. The rest sells on the same cart. */
 export function cartValue(home: Yard, town: number, item: Item, count = CART_HOLDS) {
-  const order = home.towns.orders[town];
-  const left =
-    order && (order.want[item] ?? 0) > 0
-      ? Math.max(0, (order.cap[item] ?? 0) - (gaveTo(home, town, order.n)[item] ?? 0))
-      : 0;
+  const left = orderLeft(home, town, item);
   const ordered = Math.min(count, left);
   const each = sale(home, town, item);
   return { left, ordered, each, total: ordered * MILLI + (count - ordered) * each };

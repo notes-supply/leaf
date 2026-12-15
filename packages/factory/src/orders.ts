@@ -64,6 +64,7 @@ import {
   STUDIES,
   workOf,
 } from "./tables.ts";
+import { matched, supply } from "./town-help.ts";
 import { type Counts, counts, earn, hold, reopen, type Standing, type Yard } from "./yard.ts";
 
 /** The share of an order's work a thing four machines deep or more takes, and a thing no machine makes. */
@@ -124,6 +125,11 @@ export function deliver(y: Yard, thing: number, n: number): void {
     if (used === 0) break;
     left -= used;
   }
+  // Spare goods only, after the yard's own work. The order number prevents a new collection on rollover.
+  if (left > 0 && y.townPickup) {
+    const { town, n: orderNumber } = y.townPickup;
+    if (y.towns.orders[town]?.n === orderNumber) supply(y, town, thing, left);
+  }
 }
 
 /** Puts up to `n` of a thing toward the first that wants it, the node in hand, the plot being cleared and then the board, and says how many it took. */
@@ -150,9 +156,13 @@ export function giveGoal(y: Yard, g: Goal, thing: number, n: number): number {
   const want = GOALS[g]?.want;
   const got = y.got[g];
   const need = want && got ? (want[thing] ?? 0) - (got[thing] ?? 0) : 0;
-  if (!want || !got || need <= 0) return 0;
-  const took = Math.min(n, need);
-  got[thing] = (got[thing] ?? 0) + took;
+  if (!want || !got || need <= 0 || n <= 0) return 0;
+  // A Study can switch back to folios after other goods have paid part of the ask.
+  const each = RESEARCH_WORTH[thing] ?? 0;
+  const left = isResearch(g) && each > 0 && y.townHelp.earned ? (ASK[g] ?? 0) - givenWorth(got) : 0;
+  const extra = left > 0 ? matched(y, thing, n, Math.min(need, Math.floor(left / each))) : 0;
+  const took = Math.min(n, (left > 0 ? Math.min(need, Math.ceil(left / each)) : need) - extra);
+  got[thing] = (got[thing] ?? 0) + took + extra;
   // Research is known once given its ask in worth (`ASK`), what goods any Study gave it counted with its folios: of
   // folios alone, exactly when every folio it wants is given.
   if (isResearch(g) ? givenWorth(got) >= (ASK[g] ?? 0) : isFilled(want, got)) finish(y, g);
@@ -169,9 +179,10 @@ export function giveResearch(y: Yard, g: Goal, thing: number, n: number): number
   const each = RESEARCH_WORTH[thing] ?? 0;
   const left = (ASK[g] ?? 0) - givenWorth(got);
   if (!got || each <= 0 || left <= 0 || n <= 0) return 0;
-  const took = Math.min(n, Math.ceil(left / each));
-  got[thing] = (got[thing] ?? 0) + took;
-  if (took * each >= left) finish(y, g);
+  const extra = matched(y, thing, n, Math.floor(left / each));
+  const took = Math.min(n, Math.ceil(left / each) - extra);
+  got[thing] = (got[thing] ?? 0) + took + extra;
+  if ((took + extra) * each >= left) finish(y, g);
   return took;
 }
 
@@ -197,8 +208,9 @@ export function giveClearing(y: Yard, thing: number, n: number): number {
   const c = y.clearing;
   const need = c ? (c.want[thing] ?? 0) - (c.filled[thing] ?? 0) : 0;
   if (!c || need <= 0) return 0;
-  const took = Math.min(n, need);
-  c.filled[thing] = (c.filled[thing] ?? 0) + took;
+  const extra = matched(y, thing, n, need);
+  const took = Math.min(n, need - extra);
+  c.filled[thing] = (c.filled[thing] ?? 0) + took + extra;
   if (isFilled(c.want, c.filled)) filledClearing(y, c.plot);
   return took;
 }

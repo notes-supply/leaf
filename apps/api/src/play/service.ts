@@ -272,8 +272,18 @@ export class Play extends Context.Service<
         Effect.gen(function* () {
           const world = yield* claims.towns(player);
           if (!world) return null;
-          if (!trading) return world.between ? { names: [], ways: [], between: world.between } : null;
-          return { ...world, orders: yield* towns.told(at), builds: towns.builds() };
+          if (!trading) {
+            const townHelp = yield* towns.earned(player);
+            return world.between || townHelp
+              ? { names: [], ways: [], ...(world.between ? { between: world.between } : {}), townHelp }
+              : null;
+          }
+          return {
+            ...world,
+            orders: yield* towns.told(at, player),
+            townHelp: yield* towns.earned(player),
+            builds: towns.builds(),
+          };
         });
       const givenTo = (played: Played, player: PlayerId, doors: boolean, at: number) =>
         Effect.gen(function* () {

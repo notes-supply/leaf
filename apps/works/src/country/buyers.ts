@@ -1,4 +1,4 @@
-import { arrivalOf, buildsOfKind, type Item, itemNamed, LOADING, TOWN_BUILDS } from "@sequoia-leaf/factory";
+import { arrivalOf, buildsOfKind, DEPOT, type Item, itemNamed, LOADING, TOWN_BUILDS } from "@sequoia-leaf/factory";
 import type { Town } from "@sequoia-leaf/world";
 
 import { machineMention } from "../ui/refs.ts";
@@ -9,8 +9,15 @@ export const townBuyers: { open(town: number, item?: Item): void } = { open: () 
 
 const dock = machineMention(LOADING);
 export const townPurpose: Purpose = {
-  what: `Sell goods from a ${dock.name}.`,
+  what: `Any mix by ${dock.name}.`,
   mentions: [dock],
+  next: "",
+};
+
+const depot = machineMention(DEPOT);
+export const pickupPurpose: Purpose = {
+  what: `Spare goods from your ${depot.name}.`,
+  mentions: [depot],
   next: "",
 };
 

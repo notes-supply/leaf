@@ -70,12 +70,12 @@ export const townOrderHooks: { yours: (town: number) => NonNullable<RouteView["o
   yours: () => null,
 };
 
-/** What town `town`'s order wants, as many of each ("pipes, pots and lanterns"); none with no order. */
+/** What town `town`'s order wants, any mix ("pipes, pots or lanterns"); none with no order. */
 export function wantsOf(town: number): string | null {
   const order = S.home.towns.orders[town] ?? null;
   if (order === null) return null;
   const names = ALL_ITEMS.filter((k) => (order.want[k] ?? 0) > 0).map((k) => ITEM_INFO[k]?.many ?? itemName(k));
-  return names.length <= 1 ? (names[0] ?? null) : `${names.slice(0, -1).join(", ")} and ${names.at(-1) ?? ""}`;
+  return names.length <= 1 ? (names[0] ?? null) : `${names.slice(0, -1).join(", ")} or ${names.at(-1) ?? ""}`;
 }
 
 /** A list as a sentence says it: "a, b and c"; none for none. */

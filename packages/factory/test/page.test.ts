@@ -145,6 +145,8 @@ describe("what the page writes for an act", () => {
     { do: "fundStage", stage: "keel", price: 12_000_000 },
     { do: "openDeck", deck: 0x7fff_fff0 },
     { do: "send", town: 1, x: 4, y: 5 },
+    { do: "townPickup", town: 1, n: 1, send: true },
+    { do: "townPickup", town: 1, n: 1, send: false },
     { do: "dispatch", town: 1, item: F.item("glass"), order: 4, price: 500, x: 4, y: 5 },
     { do: "dispatch", town: 2, item: F.item("varnish"), order: null, price: 0, x: 4, y: 5 },
     { do: "join", x: 4, y: 5, to: null, drop: { x: 9, y: 2 } },

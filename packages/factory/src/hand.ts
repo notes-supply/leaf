@@ -75,7 +75,9 @@ export function handOf(y: Yard): string {
     ...(y.sky.flights ? [y.sky] : []),
     y.routes.map(routeOf),
     // The towns' orders as Leaf told them, which change what a town's route does.
-    y.towns.orders.map((o) => o?.n ?? 0),
+    y.towns.orders.map((o) => (o?.limit === undefined ? (o?.n ?? 0) : [o.n, o.limit])),
+    ...(y.townPickup ? [y.townPickup] : []),
+    ...(y.townHelp.earned ? [y.townHelp.earned] : []),
   ]);
 }
 
@@ -104,6 +106,8 @@ export function yardHandOf(home: Yard, site: number | null): string | null {
     ? null
     : JSON.stringify([
         home.seen.tick,
+        ...(home.townHelp.earned ? [home.townHelp.earned] : []),
+        ...(home.townPickup ? [home.townPickup] : []),
         [...home.launches.levels],
         ...(home.projects ? [Object.keys(home.projects.stages)] : []),
         setOf(y),
