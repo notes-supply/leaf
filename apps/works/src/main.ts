@@ -500,7 +500,7 @@ function cannotDraw(): null {
   return null;
 }
 
-function paceDrawing(frame: (now: number, dt: number) => void): void {
+function paceDrawing(frame: (now: number, dt: number, hidden: boolean) => void): void {
   const sc = scope();
   const p = stage.on?.p;
   const detail = new WorksWindow(p?.webgl ? drawingFor(p.renderer) : { renderer: "2d", sprites: false, sheets: false });
@@ -528,27 +528,24 @@ function paceDrawing(frame: (now: number, dt: number) => void): void {
   measuring.on(window, "blur", () => {
     first.blurred = true;
   });
-  sc.on(document, "visibilitychange", () => {
-    if (document.hidden) {
-      first.hidden = true;
-      pauseTimer();
-    }
-  });
   const counting = { was: spent.on, rows: [] as NonNullable<typeof spent.frames> };
   spent.on = true;
   spent.frames ??= counting.rows;
   const loop = paced(sc, (now, dt, resting, entered) => {
     detail.begin(now, entered);
     detail.reached("pace", performance.now());
-    if (resting) pauseTimer();
+    const hidden = document.hidden;
+    if (resting || hidden) pauseTimer();
     else stopTimer ??= sc.every(TIMER_MS, tick, null);
     if (stage.on && stage.on.p.scale > 1) stage.on.p.recover();
     detail.reached("recover", performance.now());
-    restPicture(resting);
+    // A throttled frame in a hidden tab must not shrink the active picture.
+    // Growing it back can block the first visible frame on a new WebGL buffer.
+    if (!hidden) restPicture(resting);
     detail.reached("resize", performance.now());
-    if (!measuring.closed) first.frame(now, counting.rows.at(-1), resting, document.hidden, document.hasFocus());
+    if (!measuring.closed) first.frame(now, counting.rows.at(-1), resting, hidden, document.hasFocus());
     counting.rows.length = 0;
-    frame(now, dt);
+    frame(now, dt, hidden);
     detail.view(S.view.z * TILE, eyeX(), eyeY(), zooming());
     if (!measuring.closed && now - first.at >= 2000 && stage.on) {
       measuring.close();
@@ -557,6 +554,15 @@ function paceDrawing(frame: (now: number, dt: number) => void): void {
       if (!counting.was) [spent.on, spent.ms] = [false, {}];
     }
     detail.reached("finish", performance.now());
+  });
+  sc.on(document, "visibilitychange", () => {
+    if (document.hidden) {
+      first.hidden = true;
+      pauseTimer();
+    } else {
+      // The first frame can arrive before focus, especially inside Town.
+      loop.wake();
+    }
   });
   loop.wake();
 }
@@ -909,11 +915,14 @@ async function boot(): Promise<Page | null> {
 
   let told = false;
   /** A frame, as often as the kit paces them (`pace.ts`): each the screen shows while the member is at the page, a few a second while not. Behind the chooser, which covers it all (`home/chooser.ts`), nothing is drawn. */
-  function frame(now: number, dt: number): void {
+  function frame(now: number, dt: number, hidden: boolean): void {
     count(now);
     lap();
     if (!S.held) advance(dt, now);
     lap("page");
+    // Keep advancing the yard in browsers that send background frames. Town
+    // still gets its first picture when the door was opened just before hiding.
+    if (hidden && told) return;
     const pictured = document.body.classList.contains("choosing") || draw(now);
     // What a rung changed over the page, read after the frame is drawn, the page laid out by then (`tellRung`): the
     // feed placed again with it, so a note said on the map is not left behind the tools once the view steps back in.
