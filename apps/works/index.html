@@ -3499,9 +3499,15 @@
            floor of a card keep their places. */
         body:not(.in-hq, .hq-pending, .far, .abroad, .on-map):has(> #hand.message) {
           #side {
-            max-height: calc(100dvh - var(--bottom) - var(--dockh, 0px) - var(--at) - var(--k-row-gap));
-            /* On shorter screens give up one unit between rows before scrolling. */
-            grid-auto-rows: minmax(calc(var(--u) * 20), calc(var(--u) * 21));
+            --room: calc(100dvh - var(--bottom) - var(--dockh, 0px) - var(--at) - var(--k-row-gap));
+            max-height: var(--room);
+            /* Eight squares and seven gaps. Give up one unit of the gap
+               before scrolling, keeping the full button under the finger. */
+            grid-auto-rows: clamp(
+              calc(var(--u) * 20),
+              calc((var(--room) - 7 * var(--k-label-gap)) / 8),
+              calc(var(--u) * 21)
+            );
             align-items: start;
             row-gap: var(--k-label-gap);
           }
