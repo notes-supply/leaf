@@ -334,6 +334,10 @@ function drainAt(y: Yard, wire: Wire, node: number, i: number, del: Delivery): v
 /** Step every carrier after the tiles it hands to. Drain the inputs to a fast
  * merge as soon as it has stepped, and try the blocked exits again at the end. */
 function handOn(y: Yard, wire: Wire, waiting: Uint8Array, powered: boolean): void {
+  if (wire.unpacking) {
+    wire.unpacking.sent.fill(0);
+    wire.unpacking.powered = powered;
+  }
   wire.phase = (wire.phase + 1) & 255;
   if (wire.phase === 0) {
     wire.nodeStepped.fill(0);

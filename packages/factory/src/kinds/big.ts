@@ -16,9 +16,12 @@ import { MAKER } from "./maker.ts";
  */
 export function handPorts(k: Kit, y: Yard, i: number, wire: Wire): void {
   const r = k.holderOf(y, i);
+  // A fast belt may already have taken the last item on its own step.
+  const h = y.holders;
+  if (h.out[r] === k.NONE && h.also[r] === k.NONE) return;
   const n = k.outsOf(y, i).length;
   for (let p = 0; p < n; p++) k.sendPort(y, i, r, p, wire);
-  if ((y.holders.den[r] ?? 0) === 0) return;
+  if ((h.den[r] ?? 0) === 0 || (h.out[r] === k.NONE && h.also[r] === k.NONE)) return;
   for (let p = 0; p < n; p++) {
     if (!k.carries(y.kind[k.portTo(y, i, p)] ?? k.NONE)) continue;
     for (let sent = 1; sent < SENDS_MOST && k.sendPort(y, i, r, p, wire); sent++);
@@ -35,7 +38,7 @@ export function readyPorts(k: Kit, y: Yard, i: number, to: number): boolean {
   for (let p = 0; p < outs.length; p++) {
     const o = outs[p];
     const n = (o?.also ? y.holders.also[r] : y.holders.out[r]) ?? k.NONE;
-    if (o && k.portTo(y, i, p) === to && n !== k.NONE && k.sendsThing(o, n)) return true;
+    if (o && n !== k.NONE && k.sendsThing(o, n) && k.portTo(y, i, p) === to) return true;
   }
   return false;
 }

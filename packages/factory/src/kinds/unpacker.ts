@@ -46,17 +46,26 @@ function openLoad(k: Kit, y: Yard, i: number, r: number, wire: Wire): boolean {
   return false;
 }
 
-/** It hands out what it has open from its front: as many as the line there takes, up to `UNPACKS_MOST`, or one to anything else. */
-function hands(k: Kit, y: Yard, i: number, wire: Wire, powered: boolean): void {
+/** A fast belt can take an item on its own turn, before the Unpacker steps.
+ * Both spend the same allowance. Open the next load immediately if there is
+ * time for another item, just as on an uninterrupted line. */
+export function sendUnpacked(k: Kit, y: Yard, i: number, r: number, wire: Wire): boolean {
+  const turn = wire.unpacking;
+  if (!turn || y.holders.out[r] === k.NONE) return false;
+  const sent = turn.sent[r] ?? 0;
+  if (sent >= UNPACKS_MOST || !k.sendPort(y, i, r, 0, wire)) return false;
+  turn.sent[r] = sent + 1;
+  if (sent + 1 < UNPACKS_MOST && y.holders.out[r] === k.NONE && turn.powered && k.litBig(y, y.lit, i))
+    openLoad(k, y, i, r, wire);
+  return true;
+}
+
+/** One item to a neighbour, or the rest of the allowance on a line. */
+function hands(k: Kit, y: Yard, i: number, wire: Wire): void {
   const r = k.holderOf(y, i);
   if (y.holders.out[r] === k.NONE) return;
-  const most = k.carries(y.kind[k.portTo(y, i, 0)] ?? k.NONE) ? UNPACKS_MOST : 1;
-  for (let sent = 0; sent < most; sent++) {
-    // Use the rest of this tick on the next load. An open load can still
-    // drain without power, but opening another takes a working tick.
-    if (y.holders.out[r] === k.NONE && (!powered || !k.litBig(y, y.lit, i) || !openLoad(k, y, i, r, wire))) return;
-    if (!k.sendPort(y, i, r, 0, wire)) return;
-  }
+  if (!k.carries(y.kind[k.portTo(y, i, 0)] ?? k.NONE)) k.sendPort(y, i, r, 0, wire);
+  else while (sendUnpacked(k, y, i, r, wire));
 }
 
 function condition(k: Kit, y: Yard, i: number, lit: boolean): number {

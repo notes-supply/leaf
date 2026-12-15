@@ -494,6 +494,17 @@ function handIntoSingle(
   return landed;
 }
 
+/** A finished thing at an outlet on this belt, including one away from the machine's middle. */
+function outletReady(y: Yard, to: number, node: number, wire: Wire, del: Delivery): boolean {
+  const feeds = (wire.waysIn[node] ?? 0) & FEEDS;
+  for (let s = 0; s < 3; s++) {
+    if (!((feeds >> s) & 1)) continue;
+    const src = mergeSource(y, to, s, false);
+    if (src >= 0 && y.part[src] !== 0 && del.ready(y, src, to)) return true;
+  }
+  return false;
+}
+
 /** Dispatches an arriving item `n` into any carrying tile `to`. */
 export function handIntoCarrier(
   y: Yard,
@@ -519,6 +530,10 @@ export function handIntoCarrier(
   let packs = fromWait;
   if (stepped && merges(wire, node)) {
     packs = packsIn(y, to, node, side, fromWait, follows && pull - over >= ACROSS && !capped(wire, node), wire, del);
+    // A fractional pitch on either belt can strand part of a place on
+    // each side of a merge. Close the gap while the outlet is waiting.
+    if (!packs && v > ACROSS && pull > over && (v % ACROSS !== 0 || vFrom % ACROSS !== 0) && y.kind[to] === BELT)
+      packs = outletReady(y, to, node, wire, del);
   } else if (follows && v <= ACROSS) {
     // At a fractional pitch, e.g. 9 units per tick on a 24-unit tile,
     // a moving arrival may need the remainder of the preceding place.

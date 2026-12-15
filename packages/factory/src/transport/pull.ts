@@ -7,6 +7,7 @@ import { sortedWay } from "../kinds/sorter.ts";
 import { toward } from "../land.ts";
 import {
   ACROSS,
+  BELT,
   CARRIES,
   CARRY,
   CRATE,
@@ -141,6 +142,7 @@ function pullFromHolder(
   wire: Wire,
   del: Delivery,
 ): boolean {
+  if (y.part[src] !== 0 && y.kind[dst] === BELT) return del.pullPort(y, src, dst, wire);
   if (ahead(y, src) !== dst) return false;
   const h = y.holders;
   const r = holderOf(y, src);
