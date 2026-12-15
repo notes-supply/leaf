@@ -21,14 +21,8 @@ export async function inspectSideOrders(j: Journey) {
   await opening(j, "Orders", () => j.press("Orders", 'document.querySelector("button[data-book=orders]")'));
   const row = "#panel [data-order]";
   await j.until("a side order", `document.querySelector('${row}')`);
-  for (const id of ["frame", "engine"] as const) {
-    const ref = itemRef(F.item(id));
-    const name = `document.querySelector('${row} [data-ref="${ref}"] .gl-name')`;
-    await reveal(j, name, "book");
-    await j.press(id, name);
-    await j.until(id, pinned(ref));
-    await j.press("Close", button("Close", card + " button"));
-  }
+  await fromBook(j, row, itemRef(F.item("frame")), " .gl-name");
+  await fromBook(j, row, itemRef(F.item("engine")), " .gl-name");
   await j.press("Close Orders", button("Close", "#panel > .k-head button"));
 }
 
@@ -46,8 +40,8 @@ export function oneBeltShort(y: F.Yard) {
   y.seen = F.here(y);
 }
 
-async function fromBook(j: Journey, row: string, ref: string) {
-  const target = `document.querySelector('${row} [data-ref="${ref}"]')`;
+async function fromBook(j: Journey, row: string, ref: string, part = "") {
+  const target = `document.querySelector('${row} [data-ref="${ref}"]${part}')`;
   await reveal(j, target, "book");
   await j.press(ref, target);
   await j.until(ref, pinned(ref));
