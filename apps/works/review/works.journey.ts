@@ -95,6 +95,7 @@ const phone = phoneVisit
           : 0),
     );
 const framesVisit = process.env.LEAF_JOURNEY_PART === "frames";
+const neighbours = framesVisit && process.env.LEAF_FRAMES_MAP ? 12 : 0;
 const viewport = phone ? (phone === 360 ? "360x800" : "412x915") : "1920x1080";
 async function enter(j: Journey): Promise<void> {
   // Aim after the letter rises. On a phone this used to put the dock's
@@ -2985,7 +2986,14 @@ if (import.meta.main) {
   const tmp = process.env.LEAF_JOURNEY_ROLL ? mkdtempSync(join(tmpdir(), "works-change-")) : null;
   const writer = tmp ? { port: freePort(), database: join(tmp, "play.db") } : undefined;
   const start = () =>
-    serve(repo, site, "/play/town/", visiting || part === "keel" ? ["--crowd", "2"] : [], true, writer);
+    serve(
+      repo,
+      site,
+      "/play/town/",
+      neighbours ? ["--crowd", String(neighbours)] : visiting || part === "keel" ? ["--crowd", "2"] : [],
+      true,
+      writer,
+    );
   let server: Awaited<ReturnType<typeof start>> | undefined;
   const rollout: { pending?: Promise<void> } = {};
   async function replace() {
@@ -3126,7 +3134,19 @@ if (import.meta.main) {
     if (!part || part === "reactor") (process.env.LEAF_JOURNEY_LIVE ? liveRods : reactorBlock)(yard);
     if (tunnelVisit) layTunnel(yard);
     await stage(base, "works", [{ text: F.encode(yard) }]);
-    await placeHome(base, world, yard);
+    const home = await placeHome(base, world, yard);
+    if (neighbours) {
+      const yards = [yard, staged("mid"), staged("small")].map((y) => ({ y, text: F.encode(y) }));
+      const free = { ...world, sites: world.sites.filter((s) => s.id !== home.id) };
+      for (let n = 0; n < neighbours; n++) {
+        const next = yards[n % yards.length];
+        if (!next) throw Error("No neighbour to stage");
+        await stage(base, "works", [{ text: next.text }], crowdName(n));
+        const at = await placeHome(base, free, next.y, crowdName(n));
+        free.sites = free.sites.filter((s) => s.id !== at.id);
+        starting(`placed home ${n + 1} of ${neighbours}`);
+      }
+    }
     if (
       (part === "headquarters" || (!part && !phone && !process.env.LEAF_JOURNEY_HOME)) &&
       !(await stage(base, "company", []))
