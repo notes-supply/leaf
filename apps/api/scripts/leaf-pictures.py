@@ -17,8 +17,12 @@ ROOT = Path(__file__).resolve().parents[3]
 REVIEW = ROOT / "apps/works/review"
 PLAN = REVIEW / "pictures.ts"
 CACHE = Path(os.environ.get("XDG_CACHE_HOME", Path.home() / ".cache")) / "leaf-pictures"
-SIZES = {360: (800, 2), 412: (915, 2), 1440: (900, 1), 1920: (1080, 1), 2000: (749, 1),
-         2048: (1006, 2), 3440: (1305, 1)}
+SIZES = {"360x800": 2, "360x640": 2, "390x664": 2, "390x610": 2, "390x690": 2, "412x915": 2,
+         "1440x900": 1, "1920x1080": 1, "2000x749": 1, "2048x1006": 2, "3440x1305": 1}
+# Keep the original --widths choices. A width alone takes its first height.
+DEFAULTS = {}
+for size in SIZES:
+    DEFAULTS.setdefault(size.split("x")[0], size)
 ENGINES = ("chromium", "firefox")
 gate = runpy.run_path(str(Path(__file__).with_name("leaf-gate.py")))
 
@@ -38,8 +42,9 @@ def dimensions(path):
 def frames(where, engines, widths):
     for engine in engines:
         for w in widths:
-            h, scale = SIZES[w]
-            yield engine, w, (w * scale, h * scale), where / engine / f"ui-{w}.png"
+            width, height = map(int, w.split("x"))
+            scale = SIZES[w]
+            yield engine, w, (width * scale, height * scale), where / engine / f"ui-{w}.png"
 
 
 def complete(where, engines, widths):
@@ -79,7 +84,7 @@ def prepare(sha, tree):
 
 
 def sizes(widths):
-    return ",".join(f"{w}x{SIZES[w][0]}x{SIZES[w][1]}" for w in widths)
+    return ",".join(f"{w}x{SIZES[w]}" for w in widths)
 
 
 def shoot(sha, view, engines, widths, dest, cards=False):
@@ -106,12 +111,15 @@ def shoot(sha, view, engines, widths, dest, cards=False):
                 raise RuntimeError(f"Missing {engine} text measurements")
             if cards:
                 bounds = [json.loads(line) for line in results if line.startswith('{"cardFit":')]
-                if [r["cardFit"] for r in bounds] != widths:
+                if [r["cardFit"] for r in bounds if "-" not in r["cardFit"]] != widths:
                     raise RuntimeError(f"Missing {engine} card measurements")
-                for w, box in zip(widths, bounds, strict=True):
+                for box in bounds:
+                    w = box["cardFit"]
                     path = Path(tmp) / engine / f"end-{w}.png"
                     if dimensions(path) != dimensions(path.with_name(f"ui-{w}.png")):
                         raise RuntimeError(f"Wrong size for {path.name}")
+                    if "-" in w:
+                        shutil.copyfile(path.with_name(f"ui-{w}.png"), dest / engine / f"ui-{w}.png")
                     shutil.copyfile(path, dest / engine / path.name)
                     (dest / engine / f"card-{w}.json").write_text(json.dumps(box))
             (dest / engine / "text-fit.json").write_text(json.dumps(measured, indent=2))
@@ -164,7 +172,7 @@ def card_pair(file, sides, engine, w, size, ratio, font):
     for title, (sha, _), source, box in zip(("Before", "After"), sides, frames, boxes, strict=True):
         args.append("(")
         for part in ("ui", "end") if bottom else ("ui",):
-            label = f"{title}  {sha[:10]}   {engine}  {w} px"
+            label = f"{title}  {sha[:10]}   {engine}  {w}"
             if part == "end":
                 label = "Scrolled to the bottom" if box["moved"] else "Same view"
             args.extend(["(", "-size", f"{width}x52", "xc:#171920", "-gravity", "west", "-annotate", "+16+0", label, ")",
@@ -181,11 +189,11 @@ def sheets(view, engines, widths, sides, private=None, cards=False):
     out = Path(tempfile.mkdtemp(prefix="leaf-private-" if private else view + "-", dir=private or CACHE))
     font = read("fc-match", "-f", "%{file}", "monospace")
     for engine, w, (x, y), _ in frames(out, engines, widths):
-        h, ratio = SIZES[w]
+        ratio = SIZES[w]
         args = ["magick", "-limit", "thread", "2", "-font", font, "-pointsize", "18",
                 "-background", "#171920", "-fill", "#f7f5eb", "-gravity", "west"]
         for title, (sha, directory) in zip(("Before", "After"), sides, strict=True):
-            label = f"{title}  {sha[:12]}   {engine}  {w}x{h} @{ratio}x   {view}"
+            label = f"{title}  {sha[:12]}   {engine}  {w} @{ratio}x   {view}"
             if private:
                 label = "PRIVATE  " + label
             args.extend(["(", "-size", f"{x}x52", "xc:#171920", "-annotate", "+16+0", label,
@@ -196,6 +204,10 @@ def sheets(view, engines, widths, sides, private=None, cards=False):
             raise RuntimeError("Sheet changed the size of the pictures")
         if cards:
             card_pair(out / "cards" / file.name, sides, engine, w, (x, y), ratio, font)
+            # The shortest phone also opens each registered yard card at the same touch.
+            for other in sorted((sides[0][1] / engine).glob(f"card-{w}-*.json")):
+                key = other.stem.removeprefix("card-")
+                card_pair(out / "cards" / f"{view}-{engine}-{key}.png", sides, engine, key, (x, y), ratio, font)
     print(f"{len(widths)*len(engines)} native pairs in {out}")
     if cards:
         print(f"Whole cards and last rows in {out / 'cards'}")
@@ -215,7 +227,7 @@ def sheets(view, engines, widths, sides, private=None, cards=False):
                       f"{r['steps']} studies and {r['details']} detail cards")
         print(f"{label}: {issues} layout faults")
     if issues:
-        raise RuntimeError(f"Text or links cross a box or overlap. See after-*.json in {out}")
+        raise RuntimeError(f"Layout faults found. See after-*.json in {out}")
 
 
 def main():
@@ -225,7 +237,8 @@ def main():
     parser.add_argument("view", choices=read("bun", PLAN, "--list").split())
     parser.add_argument("--base", default="origin/main", help="left commit (default origin/main)")
     parser.add_argument("--head", default="HEAD", help="right commit (default HEAD)")
-    parser.add_argument("--widths", default="360,412,1440,1920")
+    parser.add_argument("--widths", default="360,360x640,390,412,1440,1920",
+                        help="comma-separated widths or sizes, e.g. 360,360x640,390x664")
     parser.add_argument("--browser", choices=ENGINES)
     parser.add_argument("--cards", action="store_true", help="also pair the complete pinned cards and their last rows")
     parser.add_argument("--refresh", action="store_true", help="reshoot even cached sides")
@@ -240,9 +253,9 @@ def main():
             parser.error("--preview needs yard, a positive number and a local desktop session outside CI")
     elif args.hour:
         parser.error("--hour needs --preview")
-    widths = list(dict.fromkeys(int(n) for n in args.widths.split(",")))
+    widths = list(dict.fromkeys(DEFAULTS.get(n, n) for n in args.widths.split(",")))
     if not widths or not all(n in SIZES for n in widths):
-        parser.error("use widths from " + ",".join(map(str, SIZES)))
+        parser.error("use a width or a size from " + ",".join(SIZES))
     engines = (args.browser,) if args.browser else ENGINES
     os.environ["PATH"] = str(Path(read("bun", "-e", "console.log(process.execPath)")).parent) + ":" + os.environ["PATH"]
     commits = [gate["revision"](ref) for ref in (args.base, args.head)]
