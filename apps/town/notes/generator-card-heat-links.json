@@ -1,0 +1,10 @@
+{
+  "id": "generator-card-heat-links",
+  "at": "2026-12-15T05:48Z",
+  "title": "A Generator's card links to the Reactors heating it",
+  "lines": [
+    "A placed Generator now shows where its heat comes from, the power it is making now and its limit.",
+    "The heat link opens the Reactor sharing its edge. With more than one, the card names each side separately.",
+    "If the only neighbour has no power, the card points to that machine."
+  ]
+}
