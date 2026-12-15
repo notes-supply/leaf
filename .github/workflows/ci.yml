@@ -192,6 +192,11 @@ jobs:
           path: ${{ runner.temp }}/world-passed
           key: world-${{ runner.os }}-${{ runner.arch }}-${{ steps.world.outputs.key }}
           lookup-only: true
+      # Match the writer on API servers only. The factory allocation test
+      # needs the default scheduler's ca= counter to measure bytes per tick.
+      - name: Bound the API test servers' collector wait
+        if: matrix.dirs == 'apps/api'
+        run: echo 'BUN_JSC_useStochasticMutatorScheduler=0' >> "$GITHUB_ENV"
       - name: Test
         env:
           DIRS: ${{ matrix.dirs }}
@@ -382,13 +387,14 @@ jobs:
           cat "$RUNNER_TEMP/firefox-read.log"
       - run: ./leaf journeys --browser ${{ matrix.browser }} --part ${{ matrix.part }}
         env:
-          LEAF_JOURNEY_SERVER_LOG: ${{ runner.temp }}/works-server.jsonl
-      - name: Keep the play server's request timings on failure
+          BUN_JSC_useStochasticMutatorScheduler: "0"
+          LEAF_JOURNEY_EVIDENCE: ${{ runner.temp }}/works-startup
+      - name: Keep the browser, play server and API startup evidence on failure
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: works-server-${{ matrix.browser }}-${{ matrix.part }}
-          path: ${{ runner.temp }}/works-server.jsonl
+          path: ${{ runner.temp }}/works-startup/
           retention-days: 7
           if-no-files-found: ignore
 

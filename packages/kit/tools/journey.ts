@@ -3,6 +3,7 @@
 import { writeFileSync } from "node:fs";
 
 import { CONTROLS } from "../src/keys.ts";
+import { startup } from "./journey-start.ts";
 
 /** Before the first input the runner still owns the startup deadline. */
 export function starting(stage: string): void {
@@ -124,7 +125,14 @@ function arm(controls: string): void {
 }
 
 export class Journey {
-  inside = false;
+  private inWorks = false;
+  get inside() {
+    return this.inWorks;
+  }
+  set inside(entered: boolean) {
+    if (entered) startup?.stop();
+    this.inWorks = entered;
+  }
   // Software rendering on a shared runner proves outcomes, not frame budgets.
   // The runner still bounds the whole visit, including a blocked renderer.
   readonly timed: boolean;
