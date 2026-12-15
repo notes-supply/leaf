@@ -103,9 +103,6 @@ export async function serve(
       ...process.env,
       BUN_RUNTIME_TRANSPILER_CACHE_PATH: "0",
       WORLD_OUTPOSTS: outposts ? "1" : "0",
-      // Match the writer. Bun 1.4.5 can wait forever for sleeping markers
-      // after the walkers connect, before accepting the page check (oven-sh/bun#49314).
-      BUN_JSC_useStochasticMutatorScheduler: "0",
       ...(writer ? { LEAF_JOURNEY_DB: writer.database } : {}),
     },
     stdout: "pipe",

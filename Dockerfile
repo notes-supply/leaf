@@ -26,6 +26,7 @@ COPY packages/world/package.json packages/world/
 COPY apps/town/package.json apps/town/
 COPY apps/works/package.json apps/works/
 COPY apps/battler/package.json apps/battler/
+ARG BUN_JSC_useStochasticMutatorScheduler
 RUN bun install --frozen-lockfile --production
 
 COPY packages/kit packages/kit
@@ -104,6 +105,7 @@ COPY packages/critters/package.json packages/critters/
 COPY packages/world/package.json packages/world/
 COPY packages/land/package.json packages/land/
 COPY packages/country/package.json packages/country/
+ARG BUN_JSC_useStochasticMutatorScheduler
 RUN bun install --frozen-lockfile --production
 
 COPY apps/api apps/api

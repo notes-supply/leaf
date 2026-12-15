@@ -179,7 +179,7 @@ jobs:
           {
             bun --revision
             bun build packages/world/src/make.test.ts --target=bun
-            git ls-tree HEAD -- packages/world bun.lock bunfig.toml mise.toml package.json tsconfig*.json \
+            git ls-tree HEAD -- packages/world bun.lock bunfig.toml mise.toml .mise/config.toml package.json tsconfig*.json \
               .github/workflows/ci.yml apps/works/test/fresh.ts
           } > "$RUNNER_TEMP/world-inputs"
           digest=$(sha256sum "$RUNNER_TEMP/world-inputs")
@@ -192,11 +192,6 @@ jobs:
           path: ${{ runner.temp }}/world-passed
           key: world-${{ runner.os }}-${{ runner.arch }}-${{ steps.world.outputs.key }}
           lookup-only: true
-      # Match the writer on API servers only. The factory allocation test
-      # needs the default scheduler's ca= counter to measure bytes per tick.
-      - name: Bound the API test servers' collector wait
-        if: matrix.dirs == 'apps/api'
-        run: echo 'BUN_JSC_useStochasticMutatorScheduler=0' >> "$GITHUB_ENV"
       - name: Test
         env:
           DIRS: ${{ matrix.dirs }}
@@ -387,7 +382,6 @@ jobs:
           cat "$RUNNER_TEMP/firefox-read.log"
       - run: ./leaf journeys --browser ${{ matrix.browser }} --part ${{ matrix.part }}
         env:
-          BUN_JSC_useStochasticMutatorScheduler: "0"
           LEAF_JOURNEY_EVIDENCE: ${{ runner.temp }}/works-startup
       - name: Keep the browser, play server and API startup evidence on failure
         if: failure()

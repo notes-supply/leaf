@@ -462,6 +462,8 @@ def incident(pod, pages, release_line=None):
 
 def main():
     root = Path(__file__).resolve().parent
+    # Also cover plain Python shells and commands which switch to a different checkout.
+    os.environ.update(runpy.run_path(str(root / "apps/api/scripts/bun-options.py"))["OPTIONS"])
     tools = {p.stem.removeprefix("leaf-"): p for p in (root / "apps/api/scripts").glob("leaf-*.py")}
     if sys.argv[1:2] == ["check"]:
         if len(sys.argv) != 2:

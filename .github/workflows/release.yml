@@ -135,6 +135,7 @@ jobs:
           sbom: false
           tags: ${{ env.IMAGE }}:${{ github.sha }}
           build-args: |
+            BUN_JSC_useStochasticMutatorScheduler=${{ env.BUN_JSC_useStochasticMutatorScheduler }}
             LEAF_PAGE_BUILD=${{ github.sha }}
             LEAF_PREVIOUS=${{ steps.pages.outputs.from || 'pages' }}
           labels: org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
