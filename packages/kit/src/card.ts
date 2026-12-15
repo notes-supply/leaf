@@ -529,13 +529,10 @@ const howPlaced = (prev: Open | null, o: Open): "keep" | "follow" | "new" =>
 const sameShown = (prev: Open | null, o: Open): boolean =>
   sameCard(prev, o) && prev.stack.length === o.stack.length && sameThing(prev.stack.at(-1), o.stack.at(-1));
 
-type Swapped = { node: HTMLElement; scrolled: Scrolls | null };
-
-function swapIn(was: HTMLElement | null, card: HTMLElement, again: boolean): Swapped {
+function swapIn(was: HTMLElement | null, card: HTMLElement, again: boolean): HTMLElement {
   if (was && again) {
-    const scrolled = scrollsOf(was);
     drawInto(was, card);
-    return { node: was, scrolled };
+    return was;
   }
   const focused = was?.contains(document.activeElement) ?? false;
   if (was) {
@@ -544,7 +541,7 @@ function swapIn(was: HTMLElement | null, card: HTMLElement, again: boolean): Swa
   } else document.body.append(card);
   hear(card);
   if (focused && card.hasAttribute("tabindex")) card.focus({ preventScroll: true });
-  return { node: card, scrolled: null };
+  return card;
 }
 
 function putAway(was: HTMLElement | null): void {
@@ -574,7 +571,10 @@ const view: View = {
     unpeek();
     describedBy(null);
     if (!o || !d) return putAway(was);
-    const { node: card, scrolled } = swapIn(was, drawCard(d, faceOf(o), hands), sameShown(prev, o));
+    // Building the next card can move a live block (Clock or Shares)
+    // out of the old one, collapsing the middle and resetting its scroll.
+    const scrolled = was && sameShown(prev, o) ? scrollsOf(was) : null;
+    const card = swapIn(was, drawCard(d, faceOf(o), hands), scrolled !== null);
     page.node = card;
     observeOpen(card, o.from);
     if (!placeCard(card, o, howPlaced(prev, o))) return deck.close();
