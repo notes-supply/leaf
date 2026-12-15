@@ -349,6 +349,17 @@ jobs:
         browser: [chromium, firefox]
         part: ${{ fromJSON(needs.changes.outputs.visits) }}
     steps:
+      - name: Read Firefox ahead of the first visit
+        if: matrix.browser == 'firefox'
+        run: |
+          # Cold runners can spend most of startup faulting in the browser.
+          # Stream each file into the page cache during setup. Never wait on it.
+          (
+            shopt -s nullglob
+            files=(/usr/lib/firefox/{libxul.so,omni.ja,browser/omni.ja} /usr/lib/x86_64-linux-gnu/libgallium-*.so)
+            printf '%s\n' "${files[@]}" | xargs -P4 -n1 cat >/dev/null
+            echo "Firefox startup files read in ${SECONDS}s"
+          ) </dev/null >"$RUNNER_TEMP/firefox-read.log" 2>&1 &
       - *checkout
       - *mise
       - *install
@@ -368,6 +379,7 @@ jobs:
           ubuntu=(sudo apt-get -o Dir::Etc::sourcelist="$source_list" -o Dir::Etc::sourceparts=-)
           "${ubuntu[@]}" update -qq
           "${ubuntu[@]}" install -y --no-install-recommends sway libgl1-mesa-dri
+          cat "$RUNNER_TEMP/firefox-read.log"
       - run: ./leaf journeys --browser ${{ matrix.browser }} --part ${{ matrix.part }}
         env:
           LEAF_JOURNEY_SERVER_LOG: ${{ runner.temp }}/works-server.jsonl
