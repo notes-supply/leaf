@@ -1,0 +1,9 @@
+{
+  "id": "powerhouse-fuel-trace",
+  "at": "2026-12-15T04:26Z",
+  "title": "A Powerhouse shows where its fuel comes from",
+  "lines": [
+    "Open a Powerhouse to see the belt or crate feeding it and its link to the grid.",
+    "The fuel burning right now is marked in the list, in burn order, beside the amounts held."
+  ]
+}

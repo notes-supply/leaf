@@ -11,7 +11,6 @@ import {
   BACK,
   BELT,
   besideOf,
-  BOILER,
   BOX,
   boxDesignAt,
   boxPrice,
@@ -410,7 +409,7 @@ function standingPrint(i: number, k: Kind): StandingPrint {
   const worth = goods && studying !== null && st?.state === "working" ? researchWorth(studying) : null;
   const pylon = k === PYLON ? pylonAt(w, i) : null;
   const burning = st?.state === "giving" ? (fuelAt(w, i) ?? null) : null;
-  const fuels = k === BOILER ? BURNS[k] : null;
+  const fuels = BURNS[k];
   const connection = k === WHEEL || fuels ? connectionAt(w, i) : undefined;
   const burner = fuels && st ? burnerAt(w, i, fuels, st, burning) : null;
   const gathering = k === GATHERING ? gatheringAt(w, i) : null;

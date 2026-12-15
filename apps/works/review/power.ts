@@ -24,6 +24,12 @@ export function powerYard(): F.Yard {
   const coal = F.item("coal");
   crate(y, xy(5, 1), 2, coal, 64);
   fill(y, fire, coal, 4);
+  put(y, "powerhouse", xy(-5, -3), 0);
+  put(y, "belt", xy(-6, -3), 0);
+  const stack = put(y, "powerhouse", xy(3, -3), 0);
+  const pitch = F.item("pitch");
+  crate(y, xy(2, -3), 0, pitch, 64);
+  fill(y, stack, pitch, 4);
   until(y, 8);
   y.seen = F.here(y);
   y.history = [];
@@ -100,12 +106,13 @@ async function fires(
   const fuel = link(itemRef(good), ".k-info-glance");
   const available = F.BURNS[k]?.fuels ?? [];
   if (!available.length) throw Error("No fuels");
+  const rates = available.map((f) => link(itemRef(f.fuel), ".k-info-rows"));
   const coldLinks = available.map((f) => link(itemRef(f.fuel), ".k-info-glance"));
   await open(j, near, ...at, k);
   await j.picture(name + "-cold");
   await j.until(
     "the possible fuels, the inlet and the first action",
-    [...coldLinks, next, via, button("Clock 100%", card + " button")].map(centre).join(" && "),
+    [...coldLinks, ...rates, next, via, button("Clock 100%", card + " button")].map(centre).join(" && "),
   );
   const source = await j.read(`${via}.dataset.ref`);
   if (typeof source !== "string") throw Error("No wire to follow");
@@ -119,7 +126,7 @@ async function fires(
   await j.picture(name + "-lit");
   await j.until(
     "the fire, its current fuel and its feeder",
-    [next, link(itemRef(good)), fuel].map(centre).join(" && "),
+    [next, link(itemRef(good)), fuel, ...rates, button("Clock 100%", card + " button")].map(centre).join(" && "),
   );
   await j.press("What it burns", fuel);
   await j.until("the fuel", pinned(itemRef(good)));
@@ -136,6 +143,10 @@ export async function powerVisit(j: Journey, near: Near) {
     [
       "Check a Boiler short of fuel and another burning coal",
       () => fires(j, near, F.BOILER, [-3, 3], [4, 1], "boiler", F.item("coal")),
+    ],
+    [
+      "Check a Powerhouse short of fuel and another burning pitch",
+      () => fires(j, near, F.kind("powerhouse"), [-5, -3], [3, -3], "powerhouse", F.item("pitch")),
     ],
   ]);
 }

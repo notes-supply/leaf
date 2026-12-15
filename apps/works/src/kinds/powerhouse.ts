@@ -12,10 +12,11 @@ import { hash } from "@sequoia-leaf/kit/util.ts";
 import { CLAY, IRON } from "../art/pal.ts";
 import { PAD, powerhouseIcon, powerhouseOf, STACK_TOP, TALL } from "../art/powerhouse.ts";
 import { smoke } from "../fx.ts";
-import { fuelRows } from "./burner.ts";
+import { fuelRows, powerVia } from "./burner.ts";
 import type { KindPage } from "./kind.ts";
 
 const POWERHOUSE = kind("powerhouse");
+const ORDER = "Burns, heaviest first";
 const FUELS = BURNS[POWERHOUSE]?.fuels ?? [];
 /** Its smoke by its fuel, heaviest first: how long between puffs, how many, and how dark. */
 const SMOKE: readonly (readonly [number, number, string])[] = [
@@ -57,7 +58,9 @@ export const powerhouse: KindPage = {
   lamps: (y, i, x, foot, _at, out) => {
     if (burningAt(y, i)) out.push({ x, y: foot - 10, r: 24, power: 0.8, reach: false });
   },
-  rows: (p) => fuelRows(p, "Burns, heaviest first"),
+  holdsOwn: true,
+  standing: { stats: powerVia, rows: (p) => fuelRows(p.machine, ORDER, p) },
+  rows: (p) => fuelRows(p, ORDER),
   holdsUp: () => BURNS[POWERHOUSE]?.holds ?? 8,
   map: BRICK,
   dot: BRICK[0],

@@ -1112,6 +1112,14 @@
       .k-tip.k-info.sheet:has(.burn-order) .k-info-block:has(.said) {
         padding: 0 var(--k-label-gap);
       }
+      /* Leave the third fuel in view on a short sheet, with the price and controls in place. */
+      .k-tip.k-info.sheet:has(.burn-order):has(.k-info-things > :nth-child(3)) {
+        padding-block: var(--k-label-gap);
+        .k-info-row,
+        .k-info-things {
+          row-gap: var(--k-label-gap);
+        }
+      }
       /* Keep the first action in reach even with both a clock and a grade. */
       .k-tip.k-info.sheet:has(.front-inputs, .belt-run) {
         padding-inline: var(--k-row-gap);
