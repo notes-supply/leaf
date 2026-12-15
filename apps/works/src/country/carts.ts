@@ -10,7 +10,7 @@
 import { CART_PACE, cartAtTime, type CartPlace, type Route, routeSince, type Yard } from "@sequoia-leaf/factory";
 import type { Painter } from "@sequoia-leaf/kit/painter.ts";
 import { makeCanvas, type Pt } from "@sequoia-leaf/kit/util.ts";
-import { along, type Edge, edgeLength, route, type World } from "@sequoia-leaf/world";
+import { along, cartRoads, type Edge, edgeLength, type World } from "@sequoia-leaf/world";
 
 import { TILE } from "../art/belts.ts";
 import { cartLook } from "../art/cart.ts";
@@ -80,23 +80,34 @@ interface Way {
   readonly edges: readonly Edge[];
   readonly flip: readonly boolean[];
   readonly from: Float64Array;
+  readonly lengths: Float64Array;
   readonly total: number;
 }
 
 /** Each road worked out once, by site and far end (null: no road joins them). */
-const ways = new Map<string, Way | null>();
+interface Roads {
+  readonly path: ReturnType<typeof cartRoads>;
+  readonly ways: Map<string, Way | null>;
+}
+const roads = new WeakMap<World, Roads>();
 export function wayOf(w: World, r: Pick<CartRoute, "site" | "town" | "to">): Way | null {
   const key = r.town === null ? `${r.site}>${r.to}` : `${r.site}:${r.town}`;
-  const kept = ways.get(key);
+  let known = roads.get(w);
+  if (!known) {
+    known = { path: cartRoads(w), ways: new Map() };
+    roads.set(w, known);
+  }
+  const kept = known.ways.get(key);
   if (kept !== undefined) return kept;
   const s = w.sites.find((x) => x.id === r.site);
   const t = r.town === null ? w.sites.find((x) => x.id === r.to) : w.towns[r.town];
-  const path = s === undefined || t === undefined ? null : route(w, s.node, t.node);
+  const path = s === undefined || t === undefined ? null : known.path(s.node, t.node);
   let made: Way | null = null;
   if (path !== null && s !== undefined) {
     const edges: Edge[] = [];
     const flip: boolean[] = [];
     const from = new Float64Array(path.length);
+    const lengths = new Float64Array(path.length);
     let node = s.node;
     let total = 0;
     path.forEach((i, k) => {
@@ -105,12 +116,14 @@ export function wayOf(w: World, r: Pick<CartRoute, "site" | "town" | "to">): Way
       edges.push(e);
       flip.push(e.b === node);
       from[k] = total;
-      total += edgeLength(e);
+      const length = edgeLength(e);
+      lengths[k] = length;
+      total += length;
       node = e.a === node ? e.b : e.a;
     });
-    made = { edges, flip, from, total };
+    made = { edges, flip, from, lengths, total };
   }
-  ways.set(key, made);
+  known.ways.set(key, made);
   return made;
 }
 
@@ -121,7 +134,7 @@ export function pointOn(way: Way, s: number): { x: number; y: number; heading: n
   while (k > 0 && (way.from[k] ?? 0) > at) k--;
   const e = way.edges[k];
   if (e === undefined) return { x: 0, y: 0, heading: 0 };
-  const len = edgeLength(e);
+  const len = way.lengths[k] ?? 0;
   const into = at - (way.from[k] ?? 0);
   const p = along(e, way.flip[k] ? len - into : into);
   return { x: p.x, y: p.y, heading: way.flip[k] ? p.heading + Math.PI : p.heading };
@@ -137,10 +150,8 @@ interface Placed {
   near: number;
 }
 
-/** Cart `c` of a route at Leaf's moment `nowMs`: on its road, at the square, or in the line by the gate; none where no road joins them. */
-export function cartOn(w: World, r: CartRoute, c: number, nowMs: number): Omit<Placed, "near"> | null {
-  const way = wayOf(w, r);
-  if (way === null) return null;
+/** Cart `c` of a route at Leaf's moment `nowMs`: on its road, at the square, or in the line by the gate. */
+function cartOn(way: Way, r: CartRoute, c: number, nowMs: number): Omit<Placed, "near"> {
   const at: CartPlace = cartAtTime(r, c, nowMs);
   // Waiting in the line by the gate, a cart stands back along the road behind the one loading.
   const p = pointOn(way, at.behind > 0 ? at.behind * LINE : at.along * way.total);
@@ -288,10 +299,12 @@ const near = (k: number): number => placed[order[k] ?? 0]?.near ?? 0;
 function place(w: World, routes: readonly CartRoute[], cam: Camera, nowMs: number): void {
   let n = 0;
   let far = -1;
-  for (const r of routes)
+  for (const r of routes) {
+    if (!r.carts) continue;
+    const way = wayOf(w, r);
+    if (!way) continue;
     for (let c = 0; c < r.carts; c++) {
-      const at = cartOn(w, r, c, nowMs);
-      if (at === null) continue;
+      const at = cartOn(way, r, c, nowMs);
       const d = (at.x - cam.x) ** 2 + (at.y - cam.y) ** 2;
       let slot = n;
       if (n === DRAWN) {
@@ -312,6 +325,7 @@ function place(w: World, routes: readonly CartRoute[], cam: Camera, nowMs: numbe
         for (let k = 1; k < DRAWN; k++) if ((placed[k]?.near ?? 0) > (placed[far]?.near ?? 0)) far = k;
       }
     }
+  }
   for (let k = 0; k < n; k++) order[k] = k;
   // The nearest first: a few passes of picking the least.
   for (let k = 0; k < n; k++) {
