@@ -1,5 +1,5 @@
 /** The phone's More button borrows the actual books from the bar. Their actions,
- * tips, badges and keyboard controls stay with them, even as the yard changes. */
+ * tips and keyboard controls stay with them, even as the yard changes. */
 import { el, icon } from "@sequoia-leaf/kit/dom.ts";
 import { forControl } from "@sequoia-leaf/kit/keys.ts";
 import { guardSheet } from "@sequoia-leaf/kit/repeat.ts";
@@ -12,13 +12,12 @@ import { coversMoved } from "./covers.ts";
 import { $, iconButton } from "./parts.ts";
 import { PHONE } from "./screens.ts";
 
-export function bookDrawer(gear: HTMLElement, keep: readonly HTMLElement[]) {
+export function bookDrawer(other: readonly HTMLElement[]): void {
   const host = $("books");
-  const other = [...host.children, gear].filter((b): b is HTMLElement => b instanceof HTMLElement && !keep.includes(b));
   for (const b of other) b.dataset.drawer = b.getAttribute("aria-label") ?? "";
 
   const drawer = el("div", "k-tip", { id: "book-drawer", role: "group", "aria-label": "More", hidden: true });
-  const button = iconButton("wood pip", icon("more"), "More", () => {
+  const button = iconButton("wood", icon("more"), "More", () => {
     if (opened) opened.close();
     else open();
     sfx.tap();
@@ -103,5 +102,4 @@ export function bookDrawer(gear: HTMLElement, keep: readonly HTMLElement[]) {
     );
     life.on(phone, "change", dismiss);
   }
-  return { button, other };
 }
