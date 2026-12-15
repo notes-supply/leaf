@@ -768,7 +768,7 @@ function standingCard(art: Art, p: StandingPrint, hands: Hands): Description {
     actions.push(...takeUp(p, hands), ...clearLineAction(p.clears, x, y, hands));
     actions.push({
       label: "Remove",
-      look: "coral sm",
+      look: "coral sm remove-piece",
       after: p.refund > 0 ? amount("coin", `+${whole(p.refund)}`) : null,
       hint: "Remove",
       ...(p.free ? {} : { about: "Any items inside it are lost." }),

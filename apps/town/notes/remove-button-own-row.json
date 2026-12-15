@@ -1,0 +1,9 @@
+{
+  "id": "remove-button-own-row",
+  "at": "2026-12-15T01:53Z",
+  "title": "Remove and its refund share the bottom row of a piece's card",
+  "lines": [
+    "On a placed piece's card, Remove now sits alone on the last row with its refund beside it. This includes the scrap smelter.",
+    "The other buttons stay where they were."
+  ]
+}

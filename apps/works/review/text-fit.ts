@@ -166,6 +166,18 @@ export function textFit(research: boolean, linkFit: typeof CheckLinks) {
       put(mark, mark.getBoundingClientRect(), true);
   }
   check(document.body);
+  // The refund sits beside Remove. No other action shares the last row.
+  for (const actions of document.querySelectorAll('.k-info.pinned[data-kit-card^="tile:"] .k-info-acts')) {
+    const remove = actions.querySelector("button.coral:last-of-type");
+    if (!remove?.firstChild) continue;
+    const bar = remove.getBoundingClientRect();
+    note("Remove shares a row", actions.getBoundingClientRect().width - bar.width);
+    const refund = remove.querySelector(".k-cur");
+    if (refund) {
+      range.selectNodeContents(remove.firstChild);
+      note("refund below Remove", range.getBoundingClientRect().right - refund.getBoundingClientRect().left);
+    }
+  }
   // A member must be able to see all the outlets around the same tile.
   for (const tile of document.querySelectorAll(".k-info.pinned .ways > canvas")) {
     const diagram = tile.parentElement;
