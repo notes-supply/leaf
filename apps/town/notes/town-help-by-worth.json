@@ -1,0 +1,19 @@
+{
+  "id": "town-help-by-worth",
+  "at": "2026-12-15T17:39Z",
+  "title": "Town help now follows the worth you deliver, and Market Street marks cost more each step",
+  "lines": [
+    "Each unit of worth sent to a town order earns 3 help. A full cart of planks gives 180 help at any tier.",
+    "The first goods mark on a street takes 10 goods. Each mark after that takes 200 more than the one before. Letters still give 1 mark.",
+    "Marks you already earned stay. Flowers change colour with each fill and grow as shops open."
+  ],
+  "more": [
+    {
+      "head": "On the order card",
+      "points": [
+        "The quote reads \"or more\" because a better mix of goods can only raise it.",
+        "Next mark shows how many goods are left to the next mark."
+      ]
+    }
+  ]
+}
