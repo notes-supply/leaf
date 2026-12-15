@@ -55,8 +55,10 @@ import {
   unlocked,
   unlockedBy,
   upgradePrice,
+  WORKSHOP,
   type Yard,
 } from "@sequoia-leaf/factory";
+import { fill, put, until } from "@sequoia-leaf/factory/test/launch.ts";
 import { near, tileNear, xy } from "@sequoia-leaf/factory/test/near.ts";
 import { smelterBanks } from "@sequoia-leaf/factory/test/smelteryard.ts";
 import { staged } from "@sequoia-leaf/factory/test/yards.ts";
@@ -279,6 +281,31 @@ describe("a card", () => {
     if ("refused" in gone) throw new Error(gone.why);
     expect(printOf(ref)).toBeNull();
   });
+
+  for (const [kind, product, parts] of [
+    [BENCH, "tool", ["plank", "ingot"]],
+    [WORKSHOP, "lantern", ["glass", "ingot", "oil"]],
+  ] as const) {
+    test(`the ${product} recipe keeps its links through a stop and points to its own outlet while working`, () => {
+      const y = create({ seed: 3, tier: 5 });
+      S.world = y;
+      const i = put(y, kind === BENCH ? "bench" : "workshop", xy(-3, 0), 0);
+      const ref = tileRef(i);
+      const belt = tileRef(put(y, "belt", xy(-2, 0), 0));
+      expect(purposeLinks(ref)).toEqual([belt]);
+      setRecipe(y, ...xy(-3, 0), item(product));
+      const recipe = [...parts, product].map((n) => itemRef(item(n)));
+      until(y, y.tick + 20);
+      expect(purposeLinks(ref)).toEqual([...recipe, belt]);
+      expect(printOf(ref)).toMatchObject({ missing: parts.map(item) });
+      for (const part of parts) fill(y, i, item(part), 3);
+      until(y, y.tick + 20);
+      expect(printOf(ref)).toMatchObject({ state: "working" });
+      expect(purposeLinks(ref)).toEqual([...recipe, belt]);
+      expect(turn(y, ...xy(-3, 0), 1)).toBe(true);
+      expect(purposeLinks(ref)).toEqual(recipe);
+    });
+  }
 
   test("a Mill names its input and product, and links the next piece only while it connects", () => {
     const y = staged("small");

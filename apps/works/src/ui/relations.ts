@@ -323,11 +323,12 @@ export function makingAt(k: Kind, out?: Item): Purpose {
   };
 }
 
-/** Before its first batch, a Mill can still explain what it does and which way it sends things. */
-export function millingAt(w: Yard, i: number, out?: Item): Purpose {
+/** A machine with one outlet names the piece it feeds, even between batches. */
+export function recipeAt(w: Yard, i: number, k: Kind, out?: Item, waiting = false): Purpose {
+  const made = makingAt(k, out);
   const to = outletOf(w, i, out);
+  if (!to && waiting) return made;
   const next = to ? `Feeds ${/^[aeiou]/.test(to.name) ? "an" : "a"} ${to.name}.` : `Faces ${direction(w.dir[i] ?? 0)}.`;
-  const made = makingAt(MILL, out);
   return { ...made, next, mentions: to ? [to, ...made.mentions] : made.mentions };
 }
 

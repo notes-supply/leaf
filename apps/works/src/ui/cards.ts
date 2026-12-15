@@ -788,20 +788,26 @@ function standingCard(art: Art, p: StandingPrint, hands: Hands): Description {
   // On a short sheet the same price is already on Remove and on the machine's own card.
   const paidBack = !p.visiting && !p.factory && p.refund > 0 && p.refund === m.price;
   const purpose = p.purpose;
-  const mill = k === MILL;
+  const recipe = isMaker(k) && p.frontInputs === null;
   // On a backed-up line the receiver is the next link to follow. Put it
   // before the route back to the supplier, even on a short sheet.
   const heldBelt = k === BELT && p.cause !== null;
-  const flow = p.flow ? flowNode(art, p.flow, mill || p.frontInputs !== null) : null;
+  const flow = p.flow ? flowNode(art, p.flow) : null;
   // Until the yard counts feeders, a Mill's two slots fit beside its state.
-  const together = mill && !p.flow?.parts.some((part) => part.perMinute !== null);
+  const together = k === MILL && !p.flow?.parts.some((part) => part.perMinute !== null);
   const state =
-    mill && purpose
+    recipe && purpose
       ? el(
           "div",
-          "mill-run",
+          "recipe-run",
           {},
-          el("div", "k-col k-tight", {}, el("span", "", {}, ...mentions(purpose.next, purpose.mentions)), said),
+          el(
+            "div",
+            "k-col k-tight",
+            {},
+            purpose.next ? el("span", "", {}, ...mentions(purpose.next, purpose.mentions)) : null,
+            said,
+          ),
           together ? flow : null,
         )
       : said;
@@ -812,7 +818,7 @@ function standingCard(art: Art, p: StandingPrint, hands: Hands): Description {
     stats: [...ownPace(ownPower(base.stats, p), p.flow, paceNow(own, p)), ...(own?.stats?.(p, hands) ?? [])],
     ...(purpose
       ? {
-          ...(mill || heldBelt || !purpose.next
+          ...(recipe || heldBelt || !purpose.next
             ? { glance: purpose.what }
             : { tag: purpose.what, glance: purpose.next }),
           mentions: purpose.mentions,
@@ -820,7 +826,7 @@ function standingCard(art: Art, p: StandingPrint, hands: Hands): Description {
       : { tag: said }),
     // What a kind says is wrong with it comes first, straight under the status; the numbers and rows are under it.
     trouble: [
-      ...(purpose ? [{ body: state, together: mill || !!p.cause }] : []),
+      ...(purpose ? [{ body: state, together: recipe || !!p.cause }] : []),
       ...(heldBelt && purpose?.next ? [{ body: purpose.next }] : []),
       ...(own?.trouble?.(p, hands) ?? []),
     ],
