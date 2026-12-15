@@ -17,6 +17,8 @@
  */
 import { givesTwo, GROW_OF, held, holderOf, kind, OWN, type Yard } from "@sequoia-leaf/factory";
 
+import { countedTiles, type KeptCounts } from "./counted-tiles.ts";
+
 const GROWER = kind("grower");
 const GROW = GROW_OF[GROWER];
 /** Ticks in a second of the yard's clock, and seconds counted over. */
@@ -40,16 +42,7 @@ export interface Counted {
   readonly seconds: number;
 }
 
-/**
- * What is counted of a yard: the count of changes its growers were last found at, their own tiles, and
- * each one's count. Kept by the yard, never the page: a neighbour's yard ticked on the page beside
- * yours (`stills/`) never touches what is counted of yours.
- */
-interface Kept {
-  rev: number;
-  tiles: number[];
-  readonly counts: Map<number, Count>;
-}
+type Kept = KeptCounts<Count>;
 const keptBy = new WeakMap<Yard, Kept>();
 function keptOf(y: Yard): Kept {
   const had = keptBy.get(y);
@@ -59,16 +52,7 @@ function keptOf(y: Yard): Kept {
   return made;
 }
 
-/** The yard's growers, by their own tiles, found again whenever it changes. */
-function growersOf(y: Yard): readonly number[] {
-  const kept = keptOf(y);
-  if (kept.rev === y.rev) return kept.tiles;
-  kept.rev = y.rev;
-  kept.tiles = [];
-  for (let i = 0; i < y.kind.length; i++) if (y.kind[i] === GROWER && y.part[i] === OWN) kept.tiles.push(i);
-  for (const t of kept.counts.keys()) if (!kept.tiles.includes(t)) kept.counts.delete(t);
-  return kept.tiles;
-}
+const growersOf = (y: Yard): readonly number[] => countedTiles(y, GROWER, keptOf(y));
 
 /** Whether the page counts a tick at a time for a yard: while it has any grower. */
 export const counting = (y: Yard): boolean => GROW !== null && growersOf(y).length > 0;

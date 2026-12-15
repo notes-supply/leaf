@@ -20,6 +20,7 @@
  */
 import { beats, CHARGED, held, holderOf, kind, NONE, OWN, rocketSet, type Yard } from "@sequoia-leaf/factory";
 
+import { countedTiles, type KeptCounts } from "./counted-tiles.ts";
 import { launched as noteLaunch } from "./fx.ts";
 
 const PAD = kind("launchpad");
@@ -52,16 +53,7 @@ export interface PadCounted {
   readonly seconds: number;
 }
 
-/**
- * What is counted of a yard: the count of changes its pads were last found at, their own tiles, and
- * each one's count. Kept by the yard, never the page: a neighbour's yard ticked on the page beside
- * yours (`stills/`) never touches what is counted of yours.
- */
-interface Kept {
-  rev: number;
-  tiles: number[];
-  readonly counts: Map<number, Count>;
-}
+type Kept = KeptCounts<Count>;
 const keptBy = new WeakMap<Yard, Kept>();
 function keptOf(y: Yard): Kept {
   const had = keptBy.get(y);
@@ -71,16 +63,7 @@ function keptOf(y: Yard): Kept {
   return made;
 }
 
-/** The yard's pads, by their own tiles, found again whenever it changes. */
-function padsOf(y: Yard): readonly number[] {
-  const kept = keptOf(y);
-  if (kept.rev === y.rev) return kept.tiles;
-  kept.rev = y.rev;
-  kept.tiles = [];
-  for (let i = 0; i < y.kind.length; i++) if (y.kind[i] === PAD && y.part[i] === OWN) kept.tiles.push(i);
-  for (const t of kept.counts.keys()) if (!kept.tiles.includes(t)) kept.counts.delete(t);
-  return kept.tiles;
-}
+const padsOf = (y: Yard): readonly number[] => countedTiles(y, PAD, keptOf(y));
 
 /** Whether the page counts a tick at a time for a yard: while it has any pad. */
 export const counting = (y: Yard): boolean => padsOf(y).length > 0;
