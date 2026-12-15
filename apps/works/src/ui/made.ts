@@ -25,10 +25,10 @@ import {
   outsAs,
   RECIPE,
   ROCKET_OF,
-  UNPACKER,
+  TICK_MS,
 } from "@sequoia-leaf/factory";
 import type { Description, Entry, Row } from "@sequoia-leaf/kit/card.ts";
-import { exact, perMinute, tilesText, whole } from "@sequoia-leaf/kit/say.ts";
+import { exact, perMinute, tilesText, timeText, whole } from "@sequoia-leaf/kit/say.ts";
 
 import type { ItemPrint } from "./cards.ts";
 import { itemRef, machineMention, machineRef, plotRef, tierRef } from "./refs.ts";
@@ -101,8 +101,8 @@ export function madeRows(p: ItemPrint): Row[] {
     return mix && recipe.from.every((part) => mix.gives.includes(part)) ? [...mixed, ...made] : [...made, ...mixed];
   }
   if (mix) return mixed;
-  const holds = loadHolds(k);
-  if (holds !== null) return loadRows(holds);
+  // The name gives the quantity. The first line links the unpacker and contents.
+  if (loadHolds(k)) return [{ label: "Filled by", things: [{ ref: machineRef(GATHERING), note: "on a seam" }] }];
   if (!isRaw(k)) return launchRows(p);
   return [
     ...grownRows(p),
@@ -110,14 +110,8 @@ export function madeRows(p: ItemPrint): Row[] {
   ];
 }
 
-/** For a load (`ItemInfo.holds`): what it holds and how many, the gatherer that fills it on a seam, and the unpacker that opens it. */
-function loadRows(holds: { readonly thing: Item; readonly n: number }): Row[] {
-  return [
-    { label: "Holds", things: [{ ref: itemRef(holds.thing), count: `×${whole(holds.n)}` }] },
-    { label: "Filled by", things: [{ ref: machineRef(GATHERING), note: "on a seam" }] },
-    { label: "Opened by", things: [{ ref: machineRef(UNPACKER) }] },
-  ];
-}
+/** All charged cells drop a bar on the same beat, even in a machine. */
+export const chargeInterval = timeText((CHARGED.beat * TICK_MS) / 1000);
 
 /**
  * For a charged cell (tier 8): what a charger charges and in what, at grade 1, and what it becomes on
@@ -132,7 +126,7 @@ function launchRows(p: ItemPrint): Row[] {
     return [
       { label: "Charged from", things: CHARGED.takes.map((n) => ({ ref: itemRef(n) })) },
       { label: "In", things: p.makers.map((m) => ({ ref: machineRef(m), note: perMinute(makes(m, 1, null)) })) },
-      { label: `Every ${CHARGED.beat / 10} seconds it becomes`, things: [{ ref: itemRef(next) }] },
+      { label: "Drops to", things: [{ ref: itemRef(next), note: `Every ${chargeInterval}` }] },
     ];
   }
   const r = ROCKET_OF[k] ? makersOf(k)[0] : undefined;

@@ -8,13 +8,14 @@
  * Its card says what it charges a minute, as the rules' `rateOf` gives it standing, and how long until
  * every charged cell loses a bar.
  */
-import { CHARGED, direction, isItem, kind, makes, outsAs, TICK_MS } from "@sequoia-leaf/factory";
+import { CHARGED, direction, isItem, kind, makes, outsAs } from "@sequoia-leaf/factory";
 import type { Block, Row, Stat } from "@sequoia-leaf/kit/card.ts";
-import { perMinute, timeText } from "@sequoia-leaf/kit/say.ts";
+import { perMinute } from "@sequoia-leaf/kit/say.ts";
 
 import { chargerIcon, chargerOf, PAD, TALL } from "../art/charger.ts";
 import { LILAC } from "../art/pal.ts";
 import type { StandingPrint } from "../ui/cards.ts";
+import { chargeInterval } from "../ui/made.ts";
 import { itemRef } from "../ui/refs.ts";
 import type { Drawn, KindPage } from "./kind.ts";
 
@@ -36,15 +37,13 @@ export function pipsOf(tick: number, at: Pick<Drawn, "out" | "working" | "work">
   return at.working ? Math.min(3, Math.floor((at.work / CHARGED.work) * 4)) : 0;
 }
 
-/** All charged cells drop a bar together, even inside another machine. */
-const interval = timeText((CHARGED.beat * TICK_MS) / 1000);
 const charges = (n: number): Stat => ({ label: "Charges", value: perMinute(n) });
 const takes = (): Row[] => [
   { label: "Charges", things: CHARGED.takes.map((n) => ({ ref: itemRef(n) })) },
   { label: "Gives", things: [{ ref: itemRef(CHARGED.gives) }] },
   {
     label: "Charge loss",
-    things: [{ ref: itemRef(CHARGED.gives), name: "All charged cells", note: `1 bar every ${interval}` }],
+    things: [{ ref: itemRef(CHARGED.gives), name: "All charged cells", note: `1 bar every ${chargeInterval}` }],
   },
 ];
 
@@ -89,7 +88,7 @@ function nextBeat(p: StandingPrint): Block[] {
     {
       title: "Charge",
       line: true,
-      body: `Drops 1 bar every ${interval}. Next in ${p.launch.untilBeat}.`,
+      body: `Drops 1 bar every ${chargeInterval}. Next in ${p.launch.untilBeat}.`,
     },
   ];
 }

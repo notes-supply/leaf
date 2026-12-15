@@ -59,11 +59,16 @@ export function wants(q: Quote): string {
   return `${q.name} wants ${goods} · ${paid(q.each * MILLI)} each`;
 }
 
-export function offerRows(q: Quote | null | undefined, send: (q: Quote) => void): HTMLElement[] {
+/** On the good's own card the name and picture are already above the offer. */
+export function offerRows(q: Quote | null | undefined, send: (q: Quote) => void, shown?: Item): HTMLElement[] {
   if (!q) return [];
-  const good = el("span", "k-named", { text: ITEM_INFO[q.item]?.many ?? "" });
-  link(good, itemRef(q.item));
   const town = townLink(q.name, q.town, q.item);
+  let title = null;
+  if (q.item !== shown) {
+    const good = el("span", "k-named", { text: ITEM_INFO[q.item]?.many ?? "" });
+    link(good, itemRef(q.item));
+    title = el("div", "k-row", {}, pictureOf(itemRef(q.item), 14), el("span", "", {}, "Sell ", good, " to ", town));
+  }
   const price = paid(q.each * MILLI);
   const terms =
     q.left === null
@@ -71,21 +76,30 @@ export function offerRows(q: Quote | null | undefined, send: (q: Quote) => void)
       : q.left >= CART_HOLDS
         ? `${price} each for ${whole(q.left)} more.`
         : `${whole(q.left)} at ${price}, ${whole(CART_HOLDS - q.left)} at ${paid(q.cart.each)}.`;
-  const place = `Use a loading dock or replace a belt for ${q.dock ? `up to ${coinsText(q.dock)}` : "free"}.`;
+  const place = `Use a loading dock or ${title ? "replace" : "swap"} a belt for ${q.dock ? `up to ${coinsText(q.dock)}` : "free"}.`;
   return [
     el(
       "div",
       "trade-quote k-col k-tight",
       {},
-      el("div", "k-row", {}, pictureOf(itemRef(q.item), 14), el("span", "", {}, "Sell ", good, " to ", town)),
+      title,
       el(
         "div",
         "k-row k-wrap",
         {},
-        el("span", "k-grow", { text: `Cart of ${whole(CART_HOLDS)} now` }),
+        title ? null : town,
+        el("span", title ? "k-grow" : "k-label k-grow", { text: `Cart of ${whole(CART_HOLDS)}${title ? " now" : ""}` }),
         el("b", "k-gold", { text: paid(q.cart.total) }),
       ),
-      el("div", "", { text: q.left === null ? terms : `${terms} Bonus when the order fills.` }),
+      !title && q.left === null
+        ? el(
+            "div",
+            "k-row k-wrap",
+            {},
+            el("span", "k-grow", { text: `${price} each` }),
+            el("span", "k-label", { text: "Building · No limit" }),
+          )
+        : el("div", "", { text: q.left === null ? terms : `${terms} Bonus when the order fills.` }),
       freeRoute(q.length),
       el("div", "k-dim", {}, ...mentions(place, [machineMention(LOADING), machineMention(BELT)])),
       button("sm wide", [`Send to ${q.name}`], () => send(q)),

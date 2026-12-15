@@ -2,28 +2,44 @@ import { expect, test } from "bun:test";
 
 import {
   ALL_GOALS,
+  ALL_ITEMS,
   ALL_KINDS,
   BELT,
   CARTDOCK,
+  CHARGED,
   create,
+  DEPOT,
   forAt,
   goal,
   GOALS,
   isNode,
+  type Item,
   item,
   ITEM_INFO,
   type Kind,
   kind,
   KIND_INFO,
   LAND,
+  STUDY,
+  TIERS,
   unlockedBy,
+  UNPACKER,
 } from "@sequoia-leaf/factory";
 import type { Row } from "@sequoia-leaf/kit/card.ts";
 import { namedIn } from "@sequoia-leaf/kit/face.ts";
 
 import { researchListed } from "../figure/reach.ts";
 import { itemRef, machineRef, nodeRef, plotRef, recipeRef, tierRef, unlockRef } from "./refs.ts";
-import { goalRows, itemRows, makingAt, openedBy, piecePurpose, studyPurpose, tierRows } from "./relations.ts";
+import {
+  goalRows,
+  itemPurpose,
+  itemRows,
+  makingAt,
+  openedBy,
+  piecePurpose,
+  studyPurpose,
+  tierRows,
+} from "./relations.ts";
 
 const refs = (rows: readonly Row[]): string[] => rows.flatMap((row) => row.things.map((t) => t.ref));
 
@@ -77,6 +93,42 @@ test("the way from an ingredient to a study includes the machine that makes it",
   expect(refs(itemRows(LAND, open, item("glass")))).not.toContain(recipeRef(item("bulb")));
   const later = create({ tier: 5, seed: 3 }).open;
   expect(refs(itemRows(LAND, later, item("glass")))).toContain(recipeRef(item("bulb")));
+});
+
+test("every good has a next use, and refused goods never send someone to sell them at the depot", () => {
+  for (let tier = 0; tier < TIERS.length; tier++) {
+    const { open } = create({ tier, seed: 3 });
+    for (const n of ALL_ITEMS) {
+      const purpose = itemPurpose(LAND, open, n);
+      expect(purpose.what.length).toBeGreaterThan(0);
+      const refs = links(purpose);
+      expect(refs.length).toBeGreaterThan(0);
+      if (ITEM_INFO[n]?.unsold) expect(refs).not.toContain(machineRef(DEPOT));
+    }
+  }
+});
+
+test("products link from use to use without revealing a later recipe", () => {
+  const { open } = create({ tier: 3, seed: 3 });
+  const forGood = (n: Item) => links(itemPurpose(LAND, open, n));
+  expect(forGood(item("gear"))).toContain(itemRef(item("engine")));
+  expect(forGood(item("glass"))).not.toContain(itemRef(item("bulb")));
+  expect(forGood(item("brass"))).toContain(machineRef(STUDY));
+  // A town can already be buying a later good. Its card leads with the offer
+  // until there is a use the member can see, without giving away the launch.
+  expect(itemPurpose(LAND, open, item("hull")).sale).toBe(true);
+  expect(forGood(item("hull"))).not.toContain(machineRef(kind("launchpad")));
+  const later = create({ tier: 10, seed: 3 });
+  const use = (n: Item) => links(itemPurpose(later.land, later.open, n));
+  expect(use(item("hull"))).toContain(machineRef(kind("launchpad")));
+  expect(use(item("pitch"))).toContain(machineRef(kind("powerhouse")));
+  expect(use(item("slag"))).toContain(itemRef(item("gravel")));
+  expect(use(item("feed"))).toContain(machineRef(kind("grower")));
+  expect(use(item("deadfall20"))).toEqual([machineRef(UNPACKER), itemRef(item("deadfall"))]);
+  expect(use(item("cell"))).toContain(machineRef(CHARGED.by));
+  expect(use(CHARGED.gives)).toContain(machineRef(kind("launchpad")));
+  expect(use(item("rocket"))).toContain(machineRef(DEPOT));
+  expect(use(item("spent"))).toEqual([machineRef(DEPOT)]);
 });
 
 test("the closest zoom describes a current recipe or the machine that takes its output", () => {

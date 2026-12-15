@@ -32,7 +32,6 @@ import {
   fellPrice,
   fellRefusal,
   FIXED,
-  forAt,
   FRONT_INPUTS,
   fuelAt,
   GATHERING,
@@ -70,7 +69,6 @@ import {
   LEFT,
   LINE,
   lineUpRefusal,
-  loadHolds,
   LOADING,
   locked,
   type MachineRate,
@@ -254,7 +252,6 @@ function itemPrint(k: Item): ItemPrint {
     depotPay: ITEM_INFO[k]?.unsold ? null : arrivalOf(k, w.open.tier) / MILLI,
     lock: RECIPE[k] ? locked(w.open, { make: k }) : null,
     purpose: itemPurpose(w.land, w.open, k),
-    load: loadUse(k, w.open.tier),
     found,
     asked,
     makers,
@@ -640,14 +637,6 @@ function tilePrint(i: number): StandingPrint | GroundPrint | null {
   return null;
 }
 
-/** A load names what it holds and what opens it. */
-function loadUse(k: Item, tier: number): string | null {
-  const load = loadHolds(k);
-  if (load !== null)
-    return `A load of ${whole(load.n)} ${ITEM_INFO[load.thing]?.many ?? ""}: an unpacker opens it. ${forAt(load.thing, tier)}`;
-  return null;
-}
-
 /** For a piece that breaks a mix, on its holder's row `r`: the place in its mix of the next thing it gives. */
 const mixAt = (k: Kind, r: number): number | null => (MIX_OF[k] && r >= 0 ? (S.world.holders.mix[r] ?? 0) : null);
 
@@ -880,7 +869,7 @@ export function related(ref: string, p: Print): readonly Row[] {
   const { land, open } = S.world;
   switch (p.card) {
     case "item":
-      return itemRows(land, open, p.item);
+      return itemRows(land, open, p.item, p.purpose.mentions);
     case "recipe":
       return openedBy(land, open, ref, RECIPE[p.item]?.by);
     case "machine":
