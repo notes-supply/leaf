@@ -13,6 +13,7 @@ import { readWorld } from "@sequoia-leaf/world";
 
 import { freeGates } from "../src/outposts/gates.ts";
 import { linkFit } from "./link-fit.ts";
+import { makingThings } from "./makers.ts";
 import { orbitalYard } from "./orbit.ts";
 import { shootFirefox } from "./shot-firefox.ts";
 import { servePage, type Step } from "./shots.ts";
@@ -31,6 +32,7 @@ interface Scene {
     | "bench"
     | "small"
     | "banks"
+    | "makers"
     | "short"
     | "depot"
     | "mid"
@@ -161,6 +163,8 @@ const beltInHand: Scene = {
 };
 
 const scenes: Record<string, Scene> = {
+  "bench-tools": { ...lesson(-3, 0), stage: "makers" },
+  "workshop-lanterns": { ...lesson(3, 0), stage: "makers" },
   "lesson-gatherer": lesson(-5, -3),
   "lesson-deadfall": lesson(-5, -3, F.item("deadfall")),
   "lesson-step": lesson(-5, -3, F.item("deadfall"), true),
@@ -607,13 +611,15 @@ async function prepare(base: string, fixture: Scene["stage"] = "mid"): Promise<{
           ? depotYard()
           : fixture === "banks"
             ? smelterBanks()
-            : fixture === "bench"
-              ? blockedBench()
-              : fixture === "input"
-                ? sideFeed()
-                : gates
-                  ? F.create({ tier: gateTier, seed: 3 })
-                  : staged(fixture === "orders" ? "study" : fixture);
+            : fixture === "makers"
+              ? makingThings()
+              : fixture === "bench"
+                ? blockedBench()
+                : fixture === "input"
+                  ? sideFeed()
+                  : gates
+                    ? F.create({ tier: gateTier, seed: 3 })
+                    : staged(fixture === "orders" ? "study" : fixture);
   if (name === "first-pole") {
     fillHand(yard);
     yard.told = yard.done.length;
@@ -1249,6 +1255,7 @@ function steps(view: Scene, at: number, focus = ""): Step[] {
     (view.piece && view.piece !== "boiler") ||
     view.stage === "small" ||
     view.stage === "banks" ||
+    view.stage === "makers" ||
     (view.stage === "depot" && !hasHall) ||
     view.stage === "bench" ||
     view.stage === "input" ||

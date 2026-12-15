@@ -15,6 +15,7 @@ import {
 import type { Mention } from "@sequoia-leaf/kit/card.ts";
 import { namedIn } from "@sequoia-leaf/kit/face.ts";
 
+import type { Flow } from "./numbers.ts";
 import { itemNames, machineMention, tileRef } from "./refs.ts";
 
 export interface Cause {
@@ -47,7 +48,7 @@ function neighbours(w: Yard, i: number, pieces: readonly number[]): Mention[] {
   });
 }
 
-export function causeAt(w: Yard, i: number, st: Status): Cause | null {
+export function causeAt(w: Yard, i: number, st: Status, flow: Flow | null): Cause | null {
   const why = stoppage(w, i, st);
   if (!why) return null;
   const near = neighbours(w, i, why.pieces);
@@ -56,6 +57,18 @@ export function causeAt(w: Yard, i: number, st: Status): Cause | null {
   const check = links ? ` Check the ${links}.` : "";
   const goods = list.format(why.goods.map(many));
   if (why.side === "in") {
+    // All the parts are already named as links just above the state.
+    if (
+      flow &&
+      flow.parts.length > 1 &&
+      why.goods.length === flow.parts.length &&
+      flow.parts.every((p) => p.have === 0)
+    )
+      return {
+        line:
+          (flow.parts.length === 2 ? "Both inputs are empty." : `All ${flow.parts.length} inputs are empty.`) + check,
+        mentions,
+      };
     const line = isMaker(w.kind[i] ?? NONE) && st.spare === undefined ? `Waiting for ${goods}.` : st.line;
     return { line: line + check, mentions };
   }
