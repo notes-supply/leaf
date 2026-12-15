@@ -5,9 +5,9 @@ const mill = "(({x,y,w,h}) => win.worksScreenAt(x+w/2-2,y+h/2+1))(win.worksYardB
 
 const more = 'document.getElementById("more-books")';
 
-/** A wide screen and versions before the phone drawer show every book directly. */
+/** Follow the book's actual position, including on an older --ref. */
 export async function pressBook(j: Journey, label: string, target: string): Promise<void> {
-  if (await j.read(`Boolean(${more}?.offsetWidth)`)) await j.press("More", more);
+  if (await j.read(`Boolean(${more}?.offsetWidth && !(${target})?.offsetWidth)`)) await j.press("More", more);
   await j.press(label, target);
 }
 
@@ -15,16 +15,23 @@ export async function pressBook(j: Journey, label: string, target: string): Prom
 export async function phoneBooks(j: Journey): Promise<void> {
   if (!(await j.read(`Boolean(${more})`))) return; // --ref before the drawer
   await j.input("phone", 360, 640);
-  await j.until("More within reach", centre(more));
+  await j.until(
+    "More clear of the tools and the hint",
+    `(() => {
+      const b = ${more}, r = b.getBoundingClientRect();
+      return b.contains(document.elementFromPoint(r.x + r.width / 2, r.bottom - 1));
+    })()`,
+  );
+  await j.picture("phone-column");
   const at = await j.point(centre(more));
   const drawer = 'document.querySelector("#book-drawer")';
   await j.tap("More", at);
   await j.until(
-    "the other books and their total",
+    "More and its books have no badges and all their buttons are in reach",
     `(() => {
       const buttons = [...${drawer}.querySelectorAll('button')].filter(b => b.offsetWidth);
-      const n = buttons.reduce((n, b) => n + Number(b.dataset.n || 0), 0);
-      return buttons.length > 0 && n === Number(${more}.dataset.n || 0) && buttons.every(b => {
+      if (${more}.dataset.n || buttons.some(b => b.dataset.n)) return false;
+      return buttons.length > 0 && buttons.every(b => {
         const r = b.getBoundingClientRect();
         return b.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
       });
@@ -53,11 +60,18 @@ export async function phoneBooks(j: Journey): Promise<void> {
   );
   await j.input("key", "Escape");
   await j.until("book closed", 'document.querySelector("#panel").hidden');
-  // At this height the research tree slides a project under the opening tap.
-  await pressBook(j, "Research", 'document.querySelector("button[data-book=research]")');
+  // Both books with counts are one tap away without opening More.
+  await j.press("Research", 'document.querySelector("button[data-book=research]")');
   await j.until("research tree", 'document.querySelector(".study-chart")');
   await j.input("key", "Escape");
   await j.until("tree closed", 'document.querySelector("#panel").hidden');
+  await j.press(
+    "The yard",
+    'document.querySelector("#books .bad:not([hidden]), #books [data-book=depot]:not([hidden])")',
+  );
+  await j.until("yard open", 'document.querySelector("#panel[data-panel=depot]:not([hidden])")');
+  await j.input("key", "Escape");
+  await j.until("yard closed", 'document.querySelector("#panel").hidden');
   await j.input("phone", 360, 800);
 }
 

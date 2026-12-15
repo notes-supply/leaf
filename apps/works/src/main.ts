@@ -61,7 +61,7 @@ import { updateFx } from "./fx.ts";
 import { groundCache } from "./ground-cache.ts";
 import { initCat, placeCat } from "./guide/cat.ts";
 import { initInput, inputHooks, pointInFrame, stepInput } from "./input.ts";
-import { floorOn, madeFor, tellFloor } from "./made-ground.ts";
+import { floorOn, tellFloor } from "./made-ground.ts";
 import { opening } from "./opened.ts";
 import { activeYard } from "./outposts/active.ts";
 import { bindArt } from "./outposts/building.ts";
@@ -228,12 +228,14 @@ function gaugeHeight(purse: DOMRect, plaque: DOMRect): number {
 }
 
 /** The bars round the screen, read: the top bar, the side column, what stands down the sides, the key, the dock. */
-function barsRead(): { top: DOMRect; dock: DOMRect; bars: Record<string, string> } {
+function barsRead(): { top: DOMRect; dock: DOMRect; column: DOMRect; bars: Record<string, string> } {
   const top = $("top").getBoundingClientRect();
   // How far the side column reaches in from the screen's right edge, in one column or two: on an
   // upright phone the way out, the gear and the books (`#side`), on a phone on its side the books
   // alone, whichever stands fixed down the side. What stands beside it keeps clear of it.
-  const column = [$("side"), $("books")].find((e) => getComputedStyle(e).position === "fixed") ?? $("books");
+  const column = (
+    [$("side"), $("books")].find((e) => getComputedStyle(e).position === "fixed") ?? $("books")
+  ).getBoundingClientRect();
   // Where what stands down the sides ends (the way out and the gear; the rung bar): a sheet at the foot,
   // the books stepped back, runs under them and stops there.
   const sides = [...$("corner").children, ...document.querySelectorAll("nav.rungs:not([hidden])")];
@@ -256,13 +258,14 @@ function barsRead(): { top: DOMRect; dock: DOMRect; bars: Record<string, string>
   return {
     top,
     dock,
+    column,
     bars: {
       "--gauge-height": `${Math.ceil(gaugeHeight(purse, plaque))}px`,
       "--linel": `${beside ? Math.round(panelsRight) : 0}px`,
       "--linet": `${beside ? 0 : Math.round(under)}px`,
       "--liner": `${Math.round(window.innerWidth - side)}px`,
       "--toph": `${Math.round(top.bottom)}px`,
-      "--sidew": `${Math.round(window.innerWidth - column.getBoundingClientRect().left)}px`,
+      "--sidew": `${Math.round(window.innerWidth - column.left)}px`,
       "--sideb": `${Math.round(Math.max(0, ...sides.map((e) => e.getBoundingClientRect().bottom)))}px`,
       // The key to the outlines over the country's bar at the Town rung: a sheet at the foot stands over it (`index.html`).
       "--keyh": `${Math.round(document.querySelector(".outline-key")?.getBoundingClientRect().height ?? 0)}px`,
@@ -278,7 +281,7 @@ function sheetsRead(): {
   props: Record<string, string>;
   inset: { top: number; bottom: number; left: number; right: number };
 } {
-  const { top, dock, bars } = barsRead();
+  const { top, dock, column, bars } = barsRead();
   // Under the top bar: the order in hand, or in a visit whose yard it is.
   const track = trackStrip().getBoundingClientRect();
   // The research being studied hangs under the order in hand, when it is there.
@@ -313,6 +316,7 @@ function sheetsRead(): {
       "--trackb": `${Math.round(track.bottom)}px`,
       "--handh": `${Math.round(hand.height)}px`,
       "--handt": `${Math.round(hand.top)}px`,
+      "--message-right": column.bottom > hand.top ? "var(--side)" : "var(--edge)",
       "--sheet-floor": `${Math.round(window.innerHeight - floor)}px`,
       // The country's bar, which the key to the outlines stands over on a phone (`ui/outline-key.ts`).
       "--abroadh": `${Math.round(abroad.getBoundingClientRect().height)}px`,
@@ -355,7 +359,7 @@ const shown = (e: HTMLElement): boolean => shows(e, (x) => getComputedStyle(x).v
 function coach(n: Nudge | null): void {
   const box = $("coach");
   const part = n?.part;
-  let at =
+  const at =
     part === "tier" || part === "research"
       ? document.querySelector(`#books [data-book="${part}"]`)
       : part === "grades"
@@ -365,7 +369,6 @@ function coach(n: Nudge | null): void {
           : part === "ways"
             ? document.querySelector(".k-info .ways")
             : null;
-  if (part === "research" && at && !at.getClientRects().length) at = $("more-books");
   if (!n || !(at instanceof HTMLElement) || at.hidden || S.panel !== null) {
     box.hidden = true;
     return;
@@ -621,8 +624,10 @@ async function openDrawing(params: URLSearchParams, held: Scope) {
   };
   if (!openPicture(scope(), options, camera, cannotDraw, wipe) || !stage.on) return null;
   country.on = countryFor({ open: worldOpen(), drawable: stage.on.p.webgl, choosing: firstHome.on || homeless.on });
-  // The yard's floor sent to the card at once, where it compiles beside the opening (`floorOn`).
-  floorOn(stage.on.p);
+  // Check the opening layer before sending the yard and country shaders. A choice of site
+  // or a deck opens without a yard floor.
+  const yard = !deckAt(S.site) && !firstHome.on && !homeless.on;
+  floorOn(stage.on.p, yard ? S.world.land : undefined);
   if (country.on) linkTerrain(stage.on.p);
   // A hidden page looks at nothing: the floor's link is not timed across it (`LinkTime`).
   held.on(document, "visibilitychange", () => {
@@ -740,9 +745,6 @@ async function boot(): Promise<Page | null> {
 
   bindYardView(me, art, () => (deckAt(S.site) ? 0 : zoomKept(screen, false)), fit, measure);
   held.on(window, "resize", fit);
-  // With the view set, let the card allocate its floor before the first frame checks it.
-  if (stage.on?.p.webgl && S.view.z >= 1 && !deckAt(S.site) && !firstHome.on && !homeless.on)
-    madeFor(art.ground, stage.on.p).reserve?.();
   await aTurn(held);
   // Unlocking a tool widens the dock. Writing --dockw also resizes the hand, watched here too.
   // Let the frame measure all three sets of bars together, outside ResizeObserver delivery.

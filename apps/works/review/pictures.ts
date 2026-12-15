@@ -1437,8 +1437,11 @@ function feedSteps(first: boolean): Step[] {
 
 /** Use the yard button. Before Land was available here, the map was the only view of plots for sale. */
 function landSteps(): Step[] {
+  const yard = 'document.querySelector("#books .bad:not([hidden])")';
   return [
-    tapElement('document.querySelector("#books .bad:not([hidden])")'),
+    // On older phone layouts The yard was inside More.
+    ["eval", `(${yard}.offsetWidth || document.querySelector("#more-books").click(), true)`],
+    tapElement(yard),
     until('document.querySelector(".views [role=tab]")', "The yard did not open"),
     ["wait", 300],
     ...(hasLand
@@ -1463,8 +1466,13 @@ function phoneLayout(root = document.body) {
     history: box("#yard-history"),
     power: box("#power"),
     meter: box("#power .k-bar"),
+    order: box("#track > .pip"),
     side: box("#side"),
     map: box("#corner .map-out"),
+    research: box("#books [data-book=research]"),
+    yard: box("#books .bad"),
+    cat: box("#cat"),
+    dock: box("#dock"),
     tools: box("#tools"),
     more: box("#more-books"),
     drawer: box("#book-drawer"),
@@ -1783,7 +1791,7 @@ function steps(view: Scene, at: number, focus = ""): Step[] {
     ["eval", "document.fonts.ready.then(()=>true)"],
     ...(hasRefund ? [until(button("Thanks"), "No outpost refund on arrival")] : []),
     ["wait", entry === "factory" ? 1600 : standalone ? 300 : 1500],
-    ...(hasDrawer && w < 660 && (name === "phone-drawer" || view === landBook)
+    ...(hasDrawer && w < 660 && name === "phone-drawer"
       ? [
           ...(measured ? [["eval", "(window.openingSample = works.record(3000), true)"]] : []),
           tapElement('document.querySelector("#more-books")'),
