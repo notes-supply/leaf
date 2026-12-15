@@ -110,6 +110,8 @@ export interface Delivery {
   readonly ready: (y: Yard, i: number, to: number) => boolean;
   readonly nextOf: (y: Yard, i: number) => number;
   readonly wayOut: (y: Yard, i: number, way: number) => number;
+  /** A finished thing at the port touching a fast belt, taken on the belt's turn. */
+  readonly pullPort: (y: Yard, src: number, to: number, wire: Wire) => boolean;
   readonly portTo: (y: Yard, i: number, port: number) => number;
   /** Steps the carriers of one tile behind the fast carrier `j` more than one thing hands into, right after it (`junction.ts`'s `drain`): a tunnel whose far mouth merges asks it between its far mouth and its tunnel. */
   readonly drain: (y: Yard, j: number, wire: Wire, del: Delivery) => void;

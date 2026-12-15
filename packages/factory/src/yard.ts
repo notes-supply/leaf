@@ -220,6 +220,9 @@ export interface Wire {
   readonly taken: Uint8Array;
   /** Per active Arm's holder row, pickup tile, passing-belt flag and work (kinds/hop.ts). */
   readonly arms: Int32Array;
+  /** How much of each Unpacker's allowance both the belt and its own step
+   * have used this tick. Only present in a yard with Unpackers. */
+  readonly unpacking: { readonly sent: Uint8Array; powered: boolean } | null;
   /** A bit per direction from a passing belt to a powered Arm. Above bit 3, a longer reach. */
   readonly taps: Uint8Array | null;
   /** A nibble per distance from a source to Arms two, three and four tiles away. */

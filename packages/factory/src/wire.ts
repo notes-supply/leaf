@@ -16,6 +16,7 @@ import { clockAt, drawOf, givesAt } from "./clocks.ts";
 import { BUFFER } from "./content/machines.ts";
 import { REACTOR_INFO } from "./content/reactor.ts";
 import { heatGiven, heatOf } from "./heat.ts";
+import { readyPorts } from "./kinds/big.ts";
 import { alight } from "./kinds/burner.ts";
 import { handOut } from "./kinds/holder.ts";
 import { armSetting, DROP, hopPickup, SOURCE_SHIFT } from "./kinds/hop.ts";
@@ -23,6 +24,7 @@ import type { Kit } from "./kinds/kit.ts";
 import { anything, empty, lay } from "./kinds/line.ts";
 import { RULES, TAKES_TURNS } from "./kinds/list.ts";
 import { allowedRecipes, room as makerRoom, wants as makerWants } from "./kinds/maker.ts";
+import { sendUnpacked, UNPACKS_MOST } from "./kinds/unpacker.ts";
 import { besideWater, gatheredAt, toward } from "./land.ts";
 import { CHARGED, FIRST_ROCKET, forNothing, PAD_HOLDS, rocketSet } from "./launch.ts";
 import { deliver, giveClearing, giveGoal, giveResearch } from "./orders.ts";
@@ -99,6 +101,7 @@ import {
   TINTED,
   TINTS,
   TOP,
+  UNPACKER,
   WAYS,
   WORK_OF,
 } from "./tables.ts";
@@ -246,7 +249,9 @@ export function ready(y: Yard, i: number, to: number): boolean {
   if (wire && (wire.taken[to] ?? 0) >= 16 && outletMask(y, i, to)) return false;
   if (CARRIES[y.kind[i] ?? NONE] === 1 && wire) return readyCarrier(y, i, to, wire, DELIVERY);
   const r = rulesAt(y, i);
-  return r ? r.ready(KIT, y, pieceOf(y, i), to) : false;
+  const own = pieceOf(y, i);
+  if (y.kind[i] === UNPACKER && (wire?.unpacking?.sent[holderOf(y, own)] ?? 0) >= UNPACKS_MOST) return false;
+  return r ? r.ready(KIT, y, own, to) : false;
 }
 
 /** Whether the tile at `to` lets things in by turns (a joiner, or a splitter with ways in): a thing it refuses does not wait. */
@@ -536,6 +541,18 @@ export function landHop(y: Yard, i: number, r: number, wire: Wire): void {
   wire.waiting[(wire.arms[r] ?? 0) >> SOURCE_SHIFT] = 0;
 }
 
+/** A fast belt can take a finished good before the machine itself steps.
+ * The adjacent tile names the port. The machine's middle owns its stock.
+ * Use the same hand-off as the machine, including the Unpacker’s limit. */
+function pullPort(y: Yard, src: number, to: number, wire: Wire): boolean {
+  if (RULES[y.kind[src] ?? NONE]?.ready !== readyPorts) return false;
+  const i = pieceOf(y, src);
+  if (y.kind[i] === UNPACKER) return sendUnpacked(KIT, y, i, holderOf(y, i), wire);
+  const ports = outsOf(y, i);
+  for (let p = 0; p < ports.length; p++) if (portTo(y, i, p) === to) return sendPort(y, i, holderOf(y, i), p, wire);
+  return false;
+}
+
 /** A finished thing has left a holder's row: the next of the same it holds is ready (`Holders.more`), or none is. */
 function left(h: Holders, r: number): void {
   const more = h.more[r] ?? 0;
@@ -748,6 +765,7 @@ export function* wireSteps(y: Yard): Steps<Wire> {
   const wire: Wire = {
     ...transport,
     handSteps: handSteps(y, order, transport.nodeOf, transport.segCount),
+    unpacking: kind.includes(UNPACKER) ? { sent: new Uint8Array(y.holders.size), powered: false } : null,
     arms,
     taps,
     pickups,
@@ -816,6 +834,7 @@ export const DELIVERY: Delivery = {
   nextOf,
   wayOut,
   portTo,
+  pullPort,
   drain,
 };
 

@@ -402,7 +402,9 @@ function considered(
 function nextToTake(y: Yard, j: number, node: number, turns: boolean, wire: Wire, del: Delivery): number {
   const isSplitter = y.kind[j] === SPLITTER;
   const ways = isSplitter ? 4 : 3;
-  const turn = firstWay(y, j, isSplitter, del);
+  const turn = turns ? firstWay(y, j, isSplitter, del) : 0;
+  const inputs = wire.waysIn[node] ?? 0;
+  const connected = (inputs & FEEDS) | ((inputs & SINGLES) >> 4);
   const owed = turns ? owedOf(wire, node) : 0;
   const cap = capped(wire, node);
   let held = -1;
@@ -412,6 +414,8 @@ function nextToTake(y: Yard, j: number, node: number, turns: boolean, wire: Wire
   for (let pass = owed === 0 ? 1 : 0; pass < 2; pass++)
     for (let r = 0; r < ways; r++) {
       const s = wayRanked(wire, node, r, turns, turn, ways);
+      // An unconnected side is not a waiting outlet, even if a machine stands there.
+      if (!((connected >> s) & 1)) continue;
       // The first pass the ways owed a place, the second the rest.
       if (s >= 0 && ((owed >> s) & 1) === pass) continue;
       const h = considered(y, j, node, s, held, fullBefore(waited, bringing), wire, del);
@@ -435,6 +439,8 @@ export const MAX_PULLS = 8;
  * Returns how many it took. Paired feeds call this one place at a time.
  */
 export function takeReady(y: Yard, j: number, node: number, wire: Wire, del: Delivery, most = MAX_PULLS): number {
+  // A single carrier steps itself. Only a belt, tunnel or holder can be pulled now.
+  if (((wire.waysIn[node] ?? 0) & FEEDS) === 0) return 0;
   const turns = del.takesTurns(y, j);
   let n = 0;
   for (; n < most && roomIn(y, j, node, wire); n++) {
@@ -601,7 +607,7 @@ function firstAmong(
   const isSplitter = y.kind[to] === SPLITTER;
   const ways = isSplitter ? 4 : 3;
   const turns = del.takesTurns(y, to);
-  const turn = firstWay(y, to, isSplitter, del);
+  const turn = turns ? firstWay(y, to, isSplitter, del) : 0;
   const cap = capped(wire, node);
   let first = mode !== 2;
   // Into a slower line: whether a way that comes before this one (the one coming in too) waited, and how many bring a

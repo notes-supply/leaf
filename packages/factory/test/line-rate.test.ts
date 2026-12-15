@@ -391,3 +391,150 @@ test("a diverted load on the other line gives a lone arrival no extra movement",
   expect(y.prog[centre]).toBe(0);
   expect(y.depot[TAR]).toBe(0);
 });
+
+const VARNISH = F.item("varnish");
+
+/** Two Assembler IIIs facing south. A belt runs west from the right outlet
+ * past the left one, then south. Measure each side by replacing the right
+ * machine with a known flow of tar. Moving the supply north lets its line
+ * step first, just as on a yard with a longer feeder. */
+function sideFeed(grade: number, corner: boolean, load: number | "pair", up = grade, down = grade, high = true) {
+  const turn = corner ? 6 : 5;
+  let y = F.create({ land: bareLand(14, 15, [], [turn, 12]), tier: F.TIERS.length, seed: 1 });
+  y.done = [...F.ALL_GOALS];
+  F.reopen(y);
+  const assembler = (x: number, high: boolean) => {
+    put(y, "assembler", [x, 5], 1, 3);
+    must(y, { do: "recipe", x, y: 5, item: "varnish" });
+    for (const [j, item] of [F.item("spirit"), F.item("oil")].entries()) {
+      const feed = x - 1 + j * 2;
+      if (high) run(y, [feed, 2], 1, 2, 5);
+      crate(y, [feed, high ? 1 : 3], 1, item, 2400);
+    }
+  };
+  assembler(6, false);
+  if (load === "pair") assembler(9, true);
+  else if (high) run(y, [9, 2], 1, 5, up);
+  const supply = load === "pair" ? -1 : crate(y, [9, high ? 1 : 6], 1, TAR, 0);
+  run(y, [9, 7], 2, 3, up);
+  put(y, "belt", [6, 7], corner ? 1 : 2, grade);
+  run(y, [turn, corner ? 8 : 7], 1, corner ? 3 : 4, down);
+  pylons(y);
+  const minute = (reload = false) => {
+    let count = 0;
+    for (let tick = 0; tick < F.MINUTE; tick++) {
+      if (load !== "pair") {
+        count += load;
+        const n = Math.floor(count / F.MINUTE);
+        count -= n * F.MINUTE;
+        if (n && (y.holders.count[F.holderOf(y, supply)] ?? 0) < 100) fill(y, supply, TAR, n);
+      }
+      // Reload while both outlets are feeding. The belt taking first
+      // must leave exactly the same stock as the machine handing over.
+      if (reload && (tick === 17 || tick === 18)) {
+        const read = F.decode(F.encode(y), y.land);
+        if (!read) throw new Error("could not read back the Assembler line");
+        F.step(y);
+        F.step(read);
+        expect(F.check(read)).toBe(F.check(y));
+        y = read;
+      } else F.step(y);
+    }
+  };
+  minute();
+  const before = y.depot[VARNISH] ?? 0;
+  const tar = y.depot[TAR] ?? 0;
+  minute(load === "pair");
+  minute();
+  return [((y.depot[VARNISH] ?? 0) - before) / 2, ((y.depot[TAR] ?? 0) - tar) / 2];
+}
+
+for (let grade = 1; grade <= F.TOP; grade++) {
+  for (const corner of [false, true]) {
+    test(`an Assembler feeds a grade ${grade} ${corner ? "bend" : "straight"} beside a passing load`, () => {
+      const capacity = F.carried(grade);
+      for (const load of new Set([
+        0,
+        Math.floor(capacity / 2),
+        360,
+        540,
+        600,
+        capacity - 540,
+        capacity - 60,
+        capacity,
+      ])) {
+        if (load < 0 || load > capacity) continue;
+        expect(sideFeed(grade, corner, load), `${load} through`).toEqual([Math.min(540, capacity - load), load]);
+        // A full belt keeps its existing priority. When the machine
+        // stepped first, it already got every place it could use.
+        const [made] = sideFeed(grade, corner, load, grade, grade, false);
+        expect(made, `machine first, ${load} through`).toBe(Math.min(540, capacity));
+      }
+      expect(sideFeed(grade, corner, "pair")).toEqual([Math.min(1080, capacity), 0]);
+    });
+  }
+}
+
+test("a full grade VII line keeps the same priority in either order", () => {
+  for (const corner of [false, true]) {
+    expect(sideFeed(7, corner, 1200)).toEqual([0, 1200]);
+    expect(sideFeed(7, corner, 1200, 7, 7, false)).toEqual([540, 660]);
+  }
+});
+
+test("a change of belt speed still leaves the machine the spare places", () => {
+  expect(sideFeed(9, false, "pair", 9, 7)).toEqual([1080, 0]);
+  expect(sideFeed(6, false, 600, 5)).toEqual([300, 600]);
+  expect(sideFeed(7, false, 900, 6)).toEqual([300, 900]);
+  expect(sideFeed(7, false, 360, 6, 6)).toEqual([540, 360]);
+  expect(sideFeed(7, false, 900, 7, 6)).toEqual([0, 900]);
+});
+
+test("the Unpacker shares a passing belt and spends the same four places when an Arm takes one", () => {
+  for (const size of [20, 30, 40] as const) {
+    for (const grade of [7, 8, 9]) {
+      const y = F.create({ land: bareLand(18, 16, [], [13, 7]), tier: F.TIERS.length, seed: 1 });
+      y.done = [...F.ALL_GOALS];
+      F.reopen(y);
+      F.addOutpost(y, bareLand(18, 16, [], [13, 7]), 1);
+      const u = put(y, "unpacker", [6, 7], 0);
+      const load = F.seamLoad(TAR, size);
+      if (load === null) throw new Error("no load of tar for this test");
+      const loads = crate(y, [5, 7], 0, load, 600);
+      const through = crate(y, [8, 1], 1, PLANK, 0);
+      run(y, [8, 2], 1, 5, grade);
+      run(y, [8, 7], 0, 4, grade);
+      if (grade === 9) {
+        put(y, "leapfrog", [8, 8], 1, 3);
+        put(y, "crate", [8, 10], 1);
+      }
+      pylons(y);
+      const h = y.holders;
+      const r = F.holderOf(y, u);
+      const src = F.holderOf(y, loads);
+      const remaining = () => {
+        const closed = (h.count[src] ?? 0) + (h.out[src] === F.NONE ? 0 : 1) + (h.count[r] ?? 0);
+        return closed * size + (h.out[r] === F.NONE ? 0 : 1 + (h.more[r] ?? 0));
+      };
+      let most = 0;
+      const minute = () => {
+        for (let t = 0; t < F.MINUTE; t++) {
+          if (grade !== 9) fill(y, through, PLANK, 1);
+          const n = remaining();
+          F.step(y);
+          most = Math.max(most, n - remaining());
+        }
+      };
+      minute();
+      const before = remaining();
+      const plank = y.depot[PLANK] ?? 0;
+      const tar = y.depot[TAR] ?? 0;
+      minute();
+      const passing = grade === 9 ? 0 : F.MINUTE;
+      expect((y.depot[PLANK] ?? 0) - plank).toBe(passing);
+      expect(before - remaining()).toBe(F.carried(grade) - passing);
+      expect(most).toBeLessThanOrEqual(4);
+      if (grade === 9) expect((y.depot[TAR] ?? 0) - tar).toBeLessThan(before - remaining());
+    }
+  }
+});
