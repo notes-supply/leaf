@@ -1,0 +1,9 @@
+{
+  "id": "town-help-explained",
+  "at": "2026-12-15T18:20Z",
+  "title": "Tap \"help\" anywhere in town orders to see what it does",
+  "lines": [
+    "The word help in orders, route cards and the feed now opens a short explanation of town help.",
+    "Help on its way shows up right after a fill, before the yard catches up. Amounts show whole worth, with <1 for small bits."
+  ]
+}
