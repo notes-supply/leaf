@@ -13,7 +13,7 @@ import { readWorld } from "@sequoia-leaf/world";
 
 import { button, centre, type Journey, starting, watchPresses } from "../../../packages/kit/tools/journey.ts";
 import { POST_NAME } from "../src/country/passengers.ts";
-import { itemRef, recipeRef } from "../src/ui/refs.ts";
+import { itemRef, machineRef, recipeRef } from "../src/ui/refs.ts";
 import { bring as bringOnPhone, lesson } from "./lesson.ts";
 import { link, pinned, placed } from "./line.ts";
 import { makers, makingThings } from "./makers.ts";
@@ -25,6 +25,7 @@ import { beforeTenth, freePort, placeHome, serve, stage } from "./stage.ts";
 import { banks, stalls } from "./stalls.ts";
 
 const frame = 'document.querySelector("iframe.door-frame")';
+const buyersVisit = process.env.LEAF_JOURNEY_PART === "buyers";
 const phoneVisit = process.env.LEAF_JOURNEY_PART === "phone";
 const crateVisit = process.env.LEAF_JOURNEY_PART === "crate";
 const millVisit = process.env.LEAF_JOURNEY_PART === "mill";
@@ -37,7 +38,16 @@ const phone = phoneVisit
   ? 360
   : Number(
       process.env.LEAF_JOURNEY_PHONE ??
-        (crateVisit || millVisit || lessonVisit || stallsVisit || routingVisit || makersVisit || phoneTree ? 360 : 0),
+        (crateVisit ||
+        millVisit ||
+        lessonVisit ||
+        stallsVisit ||
+        routingVisit ||
+        makersVisit ||
+        phoneTree ||
+        buyersVisit
+          ? 360
+          : 0),
     );
 const viewport = phone ? (phone === 360 ? "360x800" : "412x915") : "1920x1080";
 async function enter(j: Journey): Promise<void> {
@@ -454,6 +464,66 @@ async function townSign(j: Journey): Promise<void> {
   await j.press("Close", button("Close", ".c-dock button"));
 }
 
+/** Start at a sign, without a route. Each name reaches its own ordinary card. */
+async function townBuyers(j: Journey): Promise<void> {
+  const zoom = Number(await j.read(scale));
+  await map(j);
+  const sign = 'win.worksSigns().find(s => s.text === "Saltby")';
+  await j.until("Saltby on the map", sign);
+  await j.tap("Saltby", await j.point(sign));
+  const order = `document.querySelector('.c-goods [data-ref^="item:"]')`;
+  const builds = `document.querySelector('.c-builds [data-ref^="item:"]')`;
+  const loading = 'document.querySelector(".c-purpose [data-ref]")';
+  await j.until("both buyers and the loading dock", [order, builds, loading].map((e) => centre(e)).join(" && "));
+  await j.until(
+    "the last building price in reach",
+    centre('document.querySelector(".c-builds .c-offer:last-of-type [data-ref]")'),
+  );
+  await j.picture("town-buyers", 450);
+  if (phone) {
+    const sheet = 'document.querySelector(".c-dock .c-body")';
+    const at = await j.point(centre(sheet));
+    await j.input("wheel", at.x, at.y, 600);
+    // At 412 the heading is visible even before Firefox starts the scroll.
+    const bottom = centre('document.querySelector(".c-dock .c-body > :last-child")');
+    await j.until(
+      "the Post and the bottom of the card",
+      bottom + " && " + centre('document.querySelector(".c-post-head")'),
+    );
+    await j.picture("town-post", 450);
+    await j.input("wheel", at.x, at.y, -600);
+    await j.until("back at the top of the prices", sheet + ".scrollTop === 0");
+  }
+
+  const visit = async (label: string, entry: string, ref: string, back = "Close") => {
+    await j.press(label, entry);
+    await j.until(label + " card", `document.querySelector('.k-info.pinned[data-kit-card="${ref}"]')`);
+    await j.picture("town-" + label, 450);
+    await j.press(back, button(back, ".k-info.pinned button"));
+    await j.until("back to the buyers", `!document.querySelector(".k-info.pinned") && ${centre(entry)}`);
+  };
+  await visit("loading dock", loading, machineRef(F.LOADING));
+  await visit("order good", order, String(await j.read(order + ".dataset.ref")));
+  await visit("hull", builds, itemRef(F.item("hull")), "Saltby");
+  await j.press("Order", 'document.querySelector(".c-order-toggle")');
+  await j.until("your limit on each good", centre('document.querySelector(".c-order-good .c-pair")'));
+  await j.picture("town-shares");
+  await j.press("Close", button("Close", ".c-dock button"));
+  for (const t of testWorld.towns) {
+    if (t.name === "Saltby") continue;
+    const other = `win.worksSigns().find(s => s.of.town === ${t.id})`;
+    await steadyCamera(j, "the map");
+    await j.until(t.name + " on the map", other);
+    await j.tap(t.name, await j.point(other));
+    await j.until(t.name + " open", `document.querySelector(".c-dock h2")?.textContent === ${JSON.stringify(t.name)}`);
+    await j.picture("town-" + t.name, 240);
+    await j.press("Close", button("Close", ".c-dock button"));
+  }
+  await j.press("Yard");
+  await j.until("back at your yard", `!${onMap} && ${scale} === ${zoom}`);
+  await steadyCamera(j, "the yard");
+}
+
 async function sendBack(j: Journey): Promise<void> {
   // Build on the belt's now empty tile. Come back by pressing the map's Back with the mouse.
   const x = Math.round(960 - Number(await j.read(scale)) * 3);
@@ -556,9 +626,12 @@ async function post(j: Journey): Promise<void> {
   await j.press(POST_NAME);
   await j.until("the next shop on the town card", 'document.querySelector(".c-opening canvas")');
   await j.picture("post-map");
-  const order = 'document.querySelector(".c-orders > summary")';
+  const order = 'document.querySelector(".c-order-toggle")';
   await j.press("Order", order);
-  await j.until("the full order", 'document.querySelector(".c-orders[open] .c-goods")');
+  await j.until(
+    "the full order",
+    'document.querySelector(".c-orders:has(.c-order-toggle[aria-expanded=true]) .c-goods")',
+  );
   await j.press("Order", order);
   await j.picture("post-go");
   await j.press("Go to the square", button("Go to the square", dock));
@@ -607,11 +680,14 @@ async function post(j: Journey): Promise<void> {
 }
 
 async function cartPay(j: Journey): Promise<void> {
-  const order = 'document.querySelector(".c-orders > summary")';
+  const order = 'document.querySelector(".c-order-toggle")';
   await j.press("Order", order);
-  await j.until("the full order", 'document.querySelector(".c-orders[open] .c-goods")');
+  await j.until(
+    "the full order",
+    'document.querySelector(".c-orders:has(.c-order-toggle[aria-expanded=true]) .c-goods")',
+  );
   const scroll = "document.querySelector('.c-dock .c-body').scrollTop";
-  const receipt = `document.querySelector('.c-orders[open] [data-cart-pay="20"]')`;
+  const receipt = `document.querySelector('.c-orders:has(.c-order-toggle[aria-expanded=true]) .c-receipt [data-cart-pay="20"]')`;
   await j.until("the cart's 20 goods on the order", receipt);
   const body = await j.point(centre("document.querySelector('.c-dock .c-body')"));
   await j.input("wheel", body.x, body.y, 160);
@@ -622,7 +698,7 @@ async function cartPay(j: Journey): Promise<void> {
   await j.input("wheel", body.x, body.y, -400);
   await j.until("back at the top of the order", `${scroll} === 0`);
   await j.press("Order", order);
-  await j.until("order folded", 'document.querySelector(".c-orders:not([open])")');
+  await j.until("order folded", 'document.querySelector(".c-order-toggle[aria-expanded=false]")');
 }
 
 const kiteNumber = (n: number) => `document.querySelector(".c-kite-number strong")?.innerText.endsWith(" ${n}")`;
@@ -2488,6 +2564,10 @@ const visits = {
   routing: (j: Journey) => (routingVisit ? routing(j, (dx, dy) => nearDepot(j, dx, dy)) : Promise.resolve()),
   makers: (j: Journey) => (makersVisit ? makers(j, (dx, dy) => nearDepot(j, dx, dy)) : Promise.resolve()),
   stalls: (j: Journey) => (stallsVisit ? stalls(j, (dx, dy) => nearDepot(j, dx, dy)) : Promise.resolve()),
+  buyers: (j: Journey) =>
+    buyersVisit
+      ? j.rows([["Follow a town’s prices to its goods and loading dock", () => townBuyers(j)]])
+      : Promise.resolve(),
   lesson: (j: Journey) => (lessonVisit ? lesson(j, steadyCamera) : Promise.resolve()),
   mill: (j: Journey) =>
     millVisit ? j.rows([["Build a Mill and set its clock to half speed", () => buildAndClock(j)]]) : Promise.resolve(),

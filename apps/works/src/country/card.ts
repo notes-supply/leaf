@@ -18,6 +18,7 @@ import { go, type Ride, seconds } from "@sequoia-leaf/world/ride";
 import { ROOM_TO_MOVE } from "../home/moving.ts";
 import type { Freight } from "../outposts/freight.ts";
 import type { Sale } from "../sends/prices.ts";
+import { buildingGoods } from "./buyers.ts";
 import { type Post, postAt, type PostCard, type PostReceipt, type Run } from "./post.ts";
 
 export interface Claim extends PlayerName {
@@ -77,7 +78,7 @@ export type Trap = { readonly at: number } | { readonly ride: Ride };
  */
 export type Picked =
   | { readonly site: number }
-  | { readonly town: number }
+  | { readonly town: number; readonly viaPost?: true }
   | { readonly nowhere: true }
   | { readonly gift: number }
   | ({ readonly refund: number } & RefundReasons)
@@ -148,6 +149,8 @@ export interface Country {
   readonly post?: Post | null;
   readonly postError?: string | null;
   readonly receipt?: PostReceipt | null;
+  /** The home yard's tier sets what its building goods sell for. */
+  readonly tier?: number;
   /** A good's name as many of it ("pipes"); its own name where none is given. */
   readonly many?: (name: string) => string;
   /** Whether the board in the capital's hall has plaques: the capital's card opens it. */
@@ -223,7 +226,9 @@ export interface Card {
     readonly away: number;
     readonly riding: boolean;
     readonly order: ReturnType<typeof orderOf>;
+    readonly builds: ReturnType<typeof buildingGoods>;
     readonly post?: PostCard;
+    readonly viaPost?: true;
   };
   /** The captions under the three pictures of a founder's gift. */
   readonly gift?: { readonly banner: string; readonly trap: string; readonly coins: string };
@@ -870,7 +875,8 @@ function townCard(c: Country, town: Town): Card {
   const homes = c.world.sites.filter((s) => s.town === town.id && s.kind === "home");
   const held = new Set(c.claims.claims.map((k) => k.site));
   const free = homes.filter((s) => !held.has(s.id)).length;
-  const board = c.boards?.find((b) => b.town === c.world.towns.indexOf(town));
+  const place = c.world.towns.indexOf(town);
+  const board = c.boards?.find((b) => b.town === place);
   const away = rideTo(c, town.node);
   const post =
     c.post && c.claims.mine !== null && !c.homeless && !c.first
@@ -904,8 +910,10 @@ function townCard(c: Country, town: Town): Card {
       homes: { free, of: homes.length },
       away,
       riding: away > 0 && "ride" in c.trap && c.trap.ride.to === town.node,
+      builds: buildingGoods(town, c.tier ?? 1),
       order: board === undefined ? null : orderOf(board, c.many ?? ((name) => name)),
       ...(post ? { post } : {}),
+      ...(c.picked && "town" in c.picked && c.picked.viaPost ? { viaPost: true } : {}),
     },
     said: post ? (c.postError ?? null) : null,
     question: null,
