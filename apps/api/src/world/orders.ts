@@ -122,7 +122,10 @@ export class TownOrders extends Context.Service<
     /** Tallies the gifts a yard's postcard says (`postcard`, as written), inside the write's transaction: fills, pays and posts. */
     readonly keep: (player: PlayerId, postcard: string, now: number) => Effect.Effect<void>;
     /** Every town's open order, next order and filled count, as the player's page shows them. */
-    readonly shown: (player: PlayerId, now: number) => Effect.Effect<readonly TownShown[]>;
+    readonly shown: (
+      player: PlayerId,
+      now: number,
+    ) => Effect.Effect<{ towns: readonly TownShown[]; helpEarned: number }>;
     /** A single square as the keeper or a delivery sees it, without reading every town's board. */
     readonly marks: (town: number) => Effect.Effect<number>;
     /** The goods each town of the world builds with, by the town's place, by name (`F.TOWN_BUILDS`), as a yard is told them. */
@@ -428,7 +431,7 @@ export class TownOrders extends Context.Service<
           const [all, mine] = [yield* builtAll(undefined), yield* builtBy(player)];
           const builtAt = (rows: readonly BuiltRow[], town: number): Record<string, number> =>
             Object.fromEntries(rows.filter((r) => r.town === town && r.sold > 0).map((r) => [r.thing, r.sold]));
-          return towns.map((_t, place): TownShown => {
+          const boardsShown = towns.map((_t, place): TownShown => {
             const [open, next] = openOf(rows, place);
             const to = open === undefined ? [] : gifts.filter((g) => g.town === place && g.n === open.n);
             const posted = open && offer(open);
@@ -464,6 +467,9 @@ export class TownOrders extends Context.Service<
               built: { all: builtAt(all, place), yours: builtAt(mine, place) },
             };
           });
+          // The same snapshot as the receipts, including earlier fills the card no longer lists.
+          const helpEarned = gifts.reduce((sum, g) => sum + (g.playerId === player ? g.help : 0), 0);
+          return { towns: boardsShown, helpEarned };
         }).pipe(Effect.orDie);
 
       const builds = () => (regions.now()?.world.towns ?? []).map((t) => F.buildsOfKind(t.kind));

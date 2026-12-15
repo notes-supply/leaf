@@ -3,7 +3,6 @@ import { backTo, ruleNeeds, yardNeeds, yardRule } from "@sequoia-leaf/country";
 import {
   deckAt,
   hearTownOrder,
-  helpLeft,
   isItem,
   ITEM_INFO,
   itemName,
@@ -89,7 +88,7 @@ import { openDockCard } from "../ui/card.ts";
 import { coinsFrom, feed } from "../ui/notes.ts";
 import { closePanel } from "../ui/panels.ts";
 import { $, button } from "../ui/parts.ts";
-import { helpWorth } from "../ui/town-pay.ts";
+import { helpBalance, helpNames, helpWorth } from "../ui/town-pay.ts";
 import { inWorld, OFF_WORLD, place, signsAt, YARD_ART_FROM, YARDS_FROM } from "../view/camera.ts";
 import { lookAt, worldAt, worldCamera, zoomTo } from "../world-camera.ts";
 import { worldKnown } from "../world-known.ts";
@@ -178,6 +177,7 @@ const on: {
   claims: Claims;
   /** The towns' boards as Leaf last told them (`/v1/game/world/towns`). */
   boards: readonly Board[];
+  helpEarned: number;
   post: Post | null;
   postError: string | null;
   receipt: PostReceipt | null;
@@ -207,6 +207,7 @@ const on: {
   world: null,
   claims: NONE,
   boards: [],
+  helpEarned: 0,
   post: null,
   postError: null,
   receipt: null,
@@ -381,7 +382,7 @@ function draw(): void {
     receipt: on.receipt,
     stamp: on.stamp,
     tier: S.home.open.tier,
-    helpLeft: helpLeft(S.home),
+    help: helpBalance(S.home, on.helpEarned),
     ...(!S.home.open.kinds[LOADING] &&
     !S.visiting &&
     S.site === null &&
@@ -467,7 +468,7 @@ function sayPaid(w: World, boards: readonly Board[]): void {
     keepText(key, String(b.paid.n));
     const name = w.towns[b.town]?.name ?? "A town";
     const help = b.paid.help ? ` and ${helpWorth(b.paid.help)} in town help` : "";
-    feed(`${name} filled order ${whole(b.paid.n)}. You earned ${whole(b.paid.coins)} Coins${help}.`, "gold");
+    feed(`${name} filled order ${whole(b.paid.n)}. You earned ${whole(b.paid.coins)} Coins${help}.`, "gold", helpNames);
   }
 }
 
@@ -1389,6 +1390,8 @@ export async function openWorldUi(w: World, alone: () => void): Promise<void> {
     if (answer.status !== 200 || version !== before) return;
     hearSigns(answer.body, w.towns, beforeSigns);
     on.boards = boardsOf(answer.body);
+    if (isRecord(answer.body) && num(answer.body.helpEarned))
+      on.helpEarned = Math.max(on.helpEarned, answer.body.helpEarned);
     if (!S.visiting)
       for (const { town, order } of on.boards)
         if (order?.last) hearTownOrder(S.home, town, { ...order, last: order.last });

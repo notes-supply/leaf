@@ -432,7 +432,7 @@ export const GameWorldHandlers = HttpApiBuilder.group(LeafApi, "gameWorld", (han
             const now = yield* Clock.currentTimeMillis;
             return {
               post: yield* post.shown(playerId, now),
-              towns: yield* orders.shown(playerId, now),
+              ...(yield* orders.shown(playerId, now)),
               signs: yield* keeper.signs(playerId),
             };
           }),
