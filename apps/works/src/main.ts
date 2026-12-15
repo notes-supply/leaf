@@ -346,24 +346,27 @@ function coach(n: Nudge | null): void {
   box.hidden = false;
   const r = at.getBoundingClientRect();
   const hand = $("hand");
-  const tool = part === "tool" && shown(hand);
-  // A tool hint sits over the instruction line, between Fika and the column of books.
+  // A grade can sit one row below Build. Keep the hint above the whole
+  // strip, between Fika and the column of books, just like a tool hint.
+  const overHand = (part === "tool" || part === "grades") && shown(hand);
   const cat = $("cat");
   const ask = cat.querySelector(".ask");
   const left =
-    tool && shown(cat) ? Math.max(cat.getBoundingClientRect().right, ask?.getBoundingClientRect().right ?? 0) + 6 : 8;
+    overHand && shown(cat)
+      ? Math.max(cat.getBoundingClientRect().right, ask?.getBoundingClientRect().right ?? 0) + 6
+      : 8;
   const side = $("side");
   const column = getComputedStyle(side).position === "fixed" ? side : $("books");
   const right =
-    tool && getComputedStyle(column).position === "fixed"
+    overHand && getComputedStyle(column).position === "fixed"
       ? column.getBoundingClientRect().left - 6
       : window.innerWidth - 8;
   box.style.setProperty("--room", `${right - left}px`);
   const b = box.getBoundingClientRect();
   // Under what is at the top of the page, over what is at the bottom; over a card's ways, whose buttons are under them.
-  const below = part !== "ways" && r.top < window.innerHeight / 2;
+  const below = !overHand && part !== "ways" && r.top < window.innerHeight / 2;
   const x = Math.round(Math.min(Math.max(left, r.left + r.width / 2 - b.width / 2), right - b.width));
-  const above = tool ? Math.min(r.top, hand.getBoundingClientRect().top) : r.top;
+  const above = overHand ? Math.min(r.top, hand.getBoundingClientRect().top) : r.top;
   const y = Math.round(below ? r.bottom + 10 : above - b.height - 10);
   box.classList.toggle("below", below);
   box.classList.toggle("on-card", part === "ways");

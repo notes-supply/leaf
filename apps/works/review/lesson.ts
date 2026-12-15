@@ -172,10 +172,40 @@ async function belt(j: Journey, settle: Settle): Promise<void> {
   await j.press("Close", button("Close", card + " button"));
 }
 
+/** A wide screen can be a touch screen too. Keep the two actions in different places. */
+async function buildByTouch(j: Journey, settle: Settle): Promise<void> {
+  await j.input("phone", 1920, 1080);
+  const tile = '(({x,y})=>win.worksYardAt(x-2,y))(win.worksPieces("Depot")[0])';
+  await settle(j, "the wide yard");
+  // Bring the site down from above the first line after the change of screen.
+  const dy = Math.min(570, Math.max(-370, 460 - (await j.point(tile)).y));
+  await j.input("down", 960, 460);
+  await j.input("move", 960, 460 + Math.round(dy / 2));
+  await j.input("move", 960, 460 + dy);
+  await j.input("up", 960, 460 + dy);
+  await settle(j, "the belt site");
+  await j.press("Belt", button("Belt", "#tools button"));
+  await j.tap("Aim the belt beside the Depot", await j.point(tile));
+  await j.until("ready to build a belt", button("Build", "#hand button"));
+  await j.picture("belt-aim");
+  const belts = 'win.worksPieces("Belt").length';
+  const before = Number(await j.read(belts));
+  const rotate = centre(button("Rotate", "#hand button"));
+  const at = await j.point(rotate);
+  const away = button("Put away", "#hand button");
+  await j.press("Build", button("Build", "#hand button"));
+  await j.until("built by touch", `${belts} === ${before + 1} && ${away}`);
+  const now = await j.point(rotate);
+  if (now.x !== at.x || now.y !== at.y) j.fail("Rotate moved when the belt was built");
+  await j.picture("belt-built");
+  await j.press("Put away", away);
+}
+
 export async function lesson(j: Journey, settle: Settle): Promise<void> {
   await j.rows([
     ["Read a Gatherer's deposit and follow it to a Mill", () => gatherer(j, settle)],
     ["Read the Mill on that line and follow its output", () => mill(j, settle)],
     ["Follow the Belt around the bend to the Depot and back to the Mill", () => belt(j, settle)],
+    ["Keep Build clear of Put away on a wide touch screen", () => buildByTouch(j, settle)],
   ]);
 }
