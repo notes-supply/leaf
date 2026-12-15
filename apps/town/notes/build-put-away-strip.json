@@ -1,0 +1,9 @@
+{
+  "id": "build-put-away-strip",
+  "at": "2026-12-15T09:12Z",
+  "title": "Build and Put away no longer swap places on a wide touch screen",
+  "lines": [
+    "After placing a belt on a wide touch screen, Put away used to appear right where you had just pressed Build. Now Build stays left and Put away has its own spot on the right.",
+    "On a phone, the grade hint now sits above the whole strip instead of covering Build."
+  ]
+}

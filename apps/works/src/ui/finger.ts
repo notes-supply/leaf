@@ -41,7 +41,7 @@ export const putsAway = (): boolean =>
 /** The cross that puts back what is in hand (`cancel`): in words, "Put away", where for a finger it leaves nothing in hand (`away`). */
 export function awayButton(away: boolean, on: () => void = cancel): HTMLElement {
   const b = away
-    ? button("wood sm", [icon("close"), "Put away"], on)
+    ? button("wood sm away", [icon("close"), "Put away"], on)
     : iconButton("wood sm", icon("close"), "Cancel", on);
   tip(b, () => WORKS_KEYS.titled(away ? "Put away" : "Cancel", "back"));
   return b;

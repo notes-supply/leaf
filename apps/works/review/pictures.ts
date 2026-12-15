@@ -29,6 +29,7 @@ type Size = readonly [number, number, number];
 type Page = "factory" | "clock" | "shares" | "tour" | "works";
 interface Scene {
   readonly page: Page;
+  readonly frame?: "#hand";
   readonly lesson?: { readonly dx: number; readonly dy: number; readonly good?: F.Item; readonly step?: boolean };
   readonly piece?:
     | "boiler"
@@ -120,6 +121,26 @@ const lesson = (dx: number, dy: number, good?: F.Item, step = false): Scene => (
 function goodScene(name: keyof typeof boxes): Scene {
   const [dx, dy] = boxes[name];
   return { ...lesson(dx, dy, F.item(name)), stage: "goods" };
+}
+
+/** A wide screen can be a touch screen too. Show the same strip either side of Build. */
+function beltByTouch(built: boolean, grades = false): Scene {
+  return {
+    page: "tour",
+    stage: grades ? "study" : "small",
+    frame: "#hand",
+    open: () =>
+      openDepot() +
+      `
+      works.finger(true);
+      const [x,y] = works.state().land.depot;
+      if (works.where("belt").some(b => b.x === x-2 && b.y === y)) works.remove(x-2,y);
+      works.pick("belt",0);
+      works.tap(x-2,y);
+      ${built ? 'document.querySelector("#hand .aim").click();' : ""}
+    `,
+    visible: built ? "#hand .end:not(:has(.aim))" : "#hand .aim",
+  };
 }
 
 const picturePiece = (kind: string) =>
@@ -354,6 +375,10 @@ const scenes: Record<string, Scene> = {
   clock: machine("mill", true),
   mill: machine("mill", false),
   "mill-tap": pieceScene("mill"),
+  "belt-aim": beltByTouch(false),
+  "belt-built": beltByTouch(true),
+  "belt-grades": beltByTouch(false, true),
+  "belt-placed": beltByTouch(true, true),
   "mill-aim": {
     page: "tour",
     open: () => openDepot() + 'works.pick("mill",0);',
@@ -1303,15 +1328,20 @@ function tryCoveredUndo(w: number, h: number): Step[] {
 
 /** Measure the frame, including the border, in each revision. Keep a second
  * native view of the last row when a member has to scroll to reach it. */
-function cardPictures(w: number): Step[] {
+function cardPictures(w: number, frame = ".k-info.pinned"): Step[] {
   return [
     [
       "eval",
       `(async () => {
-        const card = () => document.querySelector(".k-info.pinned");
+        const card = () => document.querySelector("${frame}");
         if (!card()?.offsetHeight) throw Error("--cards needs an open card at ${w}px");
         const box = () => {
           const {left, top, right, bottom} = card().getBoundingClientRect();
+          const hint = card().id === "hand" && document.querySelector("#coach:not([hidden])");
+          if (hint && getComputedStyle(hint).visibility === "visible") {
+            const b = hint.getBoundingClientRect();
+            return {left: Math.min(left,b.left), top: Math.min(top,b.top), right: Math.max(right,b.right), bottom};
+          }
           return {left, top, right, bottom};
         };
         const before = box();
@@ -1397,6 +1427,7 @@ function steps(view: Scene, at: number, focus = ""): Step[] {
   // phone sheet moves to the desktop edge, keeping the same server and yard.
   const reframe =
     standalone ||
+    view.frame ||
     view === recipe ||
     name.startsWith("plot-") ||
     name === "room" ||
@@ -1905,7 +1936,7 @@ function steps(view: Scene, at: number, focus = ""): Step[] {
     ...(preview || (measured && !checkUndo(w))
       ? []
       : [["eval", checkUndo(w) ? `(window.roomFit = ${measure}, true)` : measure]]),
-    ...(!preview && process.env.LEAF_PICTURE_CARDS === "1" ? cardPictures(w) : []),
+    ...(!preview && process.env.LEAF_PICTURE_CARDS === "1" ? cardPictures(w, view.frame) : []),
     ...(name === "goods-buyer"
       ? [...press("Saltby"), until('!document.querySelector(".k-info.pinned")', "Still on the good")]
       : []),

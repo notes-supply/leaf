@@ -209,6 +209,11 @@ export function textFit(research: boolean, linkFit: typeof CheckLinks) {
       note("outlet covers its tile", Math.min(width, height));
     }
   }
+  // A grade on the second row must not cover the actions just above it with its hint.
+  const hand = document.querySelector("#hand:has(.grades.nudged)");
+  const coach = document.querySelector("#coach:not([hidden])");
+  if (hand && coach && getComputedStyle(coach).visibility === "visible")
+    note("grade hint covers the hand", coach.getBoundingClientRect().bottom - hand.getBoundingClientRect().top);
   // At phone widths a floating card can span the whole top row. A strip
   // left over a button still takes presses even if its label is hidden.
   const pinned = document.querySelector(".k-info.pinned:not(.sheet)")?.getBoundingClientRect();
