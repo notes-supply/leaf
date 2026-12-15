@@ -682,6 +682,9 @@ export function* wireSteps(y: Yard): Steps<Wire> {
   yield;
   const { kind } = y;
   const n = kind.length;
+  // Keep the original tile order, including the covered tiles of large
+  // machines. The first one reached can set the order of hand-offs.
+  const occupied: number[] = [];
   const work: number[] = [];
   const burners: number[] = [];
   // As the tick runs them (`Paced`): those with no clock, and those with one.
@@ -697,6 +700,8 @@ export function* wireSteps(y: Yard): Steps<Wire> {
   let demand = 0;
   for (let i = 0; i < n; i++) {
     const k = kind[i] ?? NONE;
+    if (k === NONE) continue;
+    occupied.push(i);
     const r = RULES[k];
     // A piece of more than one tile is listed once, by its own tile, and has power if any of its tiles has.
     if (!r || !isOwn(y, i) || carries(k)) continue;
@@ -721,7 +726,7 @@ export function* wireSteps(y: Yard): Steps<Wire> {
   }
   const every = { work: tileList(work, n), burners: tileList(burners, n) };
   const taken = new Uint8Array(n);
-  for (let i = 0; i < n; i++) if (kind[i] !== NONE) taken[i] = sidesTaken(y, i);
+  for (const i of occupied) taken[i] = sidesTaken(y, i);
   let redirects = false;
   let atOutlet: Map<number, number[]> | undefined;
   let arms = NO_ARMS;
@@ -759,7 +764,7 @@ export function* wireSteps(y: Yard): Steps<Wire> {
     taken[to] = ((taken[to] ?? 0) & ~(1 << side)) | (16 << side);
   }
   yield;
-  const { order, ...transport } = yield* compileTransport(y, taken, DELIVERY, taps, atOutlet);
+  const { order, ...transport } = yield* compileTransport(y, occupied, taken, DELIVERY, taps, atOutlet);
   yield;
   const recipes = ALL_KINDS.map((k) => recipesFor(y.open, k));
   const wire: Wire = {
