@@ -375,6 +375,12 @@ const scenes: Record<string, Scene> = {
   square: { page: "works", stage: "orders", open: (_, site) => `worksTownCard(${site})`, visible: ".c-dock" },
   keeper: { page: "works", stage: "orders", open: (_, site) => `worksTownCard(${site})`, visible: ".c-dock" },
   kites: { page: "works", stage: "orders", open: (_, site) => `worksTownCard(${site})`, visible: ".c-dock" },
+  "map-home": {
+    page: "works",
+    stage: "free",
+    open: () => 'document.querySelector("#corner .map-out").click()',
+    visible: "body.on-map .c-status",
+  },
   map: { page: "works", stage: "free", open: () => "await worksFindOutpost()", visible: ".c-status" },
   "take-home": {
     page: "works",

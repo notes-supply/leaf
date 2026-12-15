@@ -847,6 +847,20 @@ async function phoneArm(j: Journey): Promise<void> {
   await j.press("Close", button("Close", ".k-info.pinned button"));
 }
 
+/** On a phone Map shares its column with the door out. It must turn into Yard in place. */
+async function mapButton(j: Journey): Promise<void> {
+  const at = await j.point(centre(button("Map")));
+  const zoom = Number(await j.read(scale));
+  await j.picture("phone-before-map");
+  await map(j);
+  await j.picture("phone-map");
+  const back = await j.point(centre(button("Yard")));
+  if (back.x !== at.x || back.y !== at.y) throw Error("Yard moved away from Map");
+  await j.tap("Yard", at);
+  await j.until("back at the yard", `!${onMap} && ${scale} === ${zoom}`);
+  await steadyCamera(j, "the yard");
+}
+
 async function phoneMap(j: Journey): Promise<void> {
   // Only the combined visit arrives from a desktop and goes on to another one.
   if (!phoneVisit) await j.input("phone", 360, 800);
@@ -2479,6 +2493,7 @@ const visits = {
   phone: async (j: Journey) => {
     if (phoneVisit)
       await j.rows([
+        ["Open the map and return to the yard in the same place", () => mapButton(j)],
         ["Undo five belts in six taps, stop for each warning and price, then Redo", () => phoneHistory(j)],
         [
           "Close Research with Undo still available",
