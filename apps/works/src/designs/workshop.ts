@@ -375,6 +375,7 @@ export function workshop(art: Art, original: F.Design | null, returnToYard: (pla
   function turn(): void {
     if (inspect) return alter({ ...inspect, dir: F.right(inspect.dir) });
     dir = F.right(dir);
+    buttons.get(F.LEAPFROG)?.firstElementChild?.replaceWith(pic(art.icon(F.LEAPFROG, 1, undefined, dir)));
     yardSfx.turn();
     refresh();
   }

@@ -79,7 +79,7 @@ export interface Art {
   /** A splitter taking things in from behind and from its left, for the card of what lets it. */
   waysIn: HTMLCanvasElement;
   /** A machine's picture for a button or a card, as it stands at a grade (the first, unless said). */
-  icon: (kind: Kind, grade?: number, carrying?: Item) => HTMLCanvasElement;
+  icon: (kind: Kind, grade?: number, carrying?: Item, d?: Dir) => HTMLCanvasElement;
 }
 
 /** Where the undergrowth grows on each plot, on its own tiles alone (`shapes.ts`), by the plot's place in the land's list. */
@@ -258,8 +258,8 @@ function boardNotes(): readonly [HTMLCanvasElement, HTMLCanvasElement] {
 
 /** A copy of each kind's picture, for a button or a card. */
 function icons(parts: Parts): Art["icon"] {
-  return (kind, grade = 1, carrying = thing("plank")) => {
-    const src = must(pageOf(kind), "a kind's page").picture(parts, grade, carrying);
+  return (kind, grade = 1, carrying = thing("plank"), d = 0) => {
+    const src = must(pageOf(kind), "a kind's page").picture(parts, grade, carrying, d);
     const { c, g } = makeCanvas(src.width, src.height);
     g.drawImage(src, 0, 0);
     return c;

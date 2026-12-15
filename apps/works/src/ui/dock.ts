@@ -171,7 +171,7 @@ function slotFor(art: Art, k: Kind, fresh: boolean): HTMLElement {
     : el("span", cost === 0 ? "k-dim" : "k-gold", { text: cost > 0 ? slotPrice(cost) : k === BOX ? "\u00a0" : "free" });
   const b = toolSlot(
     KIND_INFO[k]?.name ?? "",
-    fitted(pageOf(k)?.slot?.() ?? art.icon(k, grade), 20, 19),
+    fitted(pageOf(k)?.slot?.() ?? art.icon(k, grade, undefined, S.tool === k ? S.dir : 0), 20, 19),
     () => {
       if (full && S.tool !== k) {
         say(`${locked(S.world.open, { stops: stand + 1 }) ?? "No more may stand"}.`);
@@ -674,7 +674,7 @@ export function initDock(art: Art, life: Scope): void {
   });
   dockKey = when(
     () =>
-      `${openTools().join()}|${usable("select")}|${usable("paint")}|${S.tool}|${S.design}|${S.nudge?.tool}|${openTools()
+      `${openTools().join()}|${usable("select")}|${usable("paint")}|${S.tool}|${S.tool === LEAPFROG ? S.dir : 0}|${S.design}|${S.nudge?.tool}|${openTools()
         .map((k) => `${gradeInHand(k)}:${costOf(S.world, k, gradeInHand(k))}`)
         .join()}|${openTools().some((k) => MOST[k] === "stops") ? `${stopsStand().stand}/${stopsStand().may}` : ""}`,
     () => {

@@ -64,6 +64,8 @@ export interface Drawn {
   ghost: number;
   /** Drawn as a neighbour's yard held still (`stills/`): nothing of it moves, and it lets nothing go (no puff). */
   still: boolean;
+  /** The country shows the yard at eight pixels a tile. */
+  half: boolean;
   /** Of the yard you build in, not a neighbour's: what flies off it is in its own pixels (`art/hops.ts`). */
   own: boolean;
   powered: boolean;
@@ -86,6 +88,8 @@ export interface Drawn {
   readonly stand: (s: Sprite, x: number, y: number, z: number, a?: number) => void;
   /** Puts a picture into the frame with its corner at (x, y). */
   readonly put: (c: HTMLCanvasElement, x: number, y: number, z: number, a?: number) => void;
+  /** A workshop paints directly onto the floor. Keep fixed signs for a last pass there. */
+  readonly front?: Drawn["put"];
 }
 
 /** What a kind's lamps are given (`lamps.ts`): the yard's pace and how bright its lamps burn, how far a pylon's light reaches, whether pylons stand tall, and whether a piece is at work and a mill firing. */
@@ -136,7 +140,7 @@ export interface Hold {
 
 export interface KindPage {
   /** How it is pictured standing idle at a grade, for the dock and the cards: every kind has one. */
-  readonly picture: (p: Parts, grade: number, carrying: Item) => HTMLCanvasElement;
+  readonly picture: (p: Parts, grade: number, carrying: Item, d: Dir) => HTMLCanvasElement;
   /** Its picture in a dock slot, for one whose own is not known by its top (`fitted` keeps the top of a tall one): the Factory, whole at half size. */
   readonly slot?: () => HTMLCanvasElement;
   /**

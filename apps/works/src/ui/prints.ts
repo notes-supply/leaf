@@ -628,7 +628,11 @@ function clockPrint(id: string): ClockPrint | null {
   const i = numberIn(id);
   const k = i < 0 ? NONE : (w.kind[i] ?? NONE);
   if (!isKind(k) || !clocks(i, k)) return null;
-  return { card: "clock", ref: clockRef(i), of: machinePrint(k, Math.max(1, w.grade[i] ?? 0), w.span[i]) };
+  return {
+    card: "clock",
+    ref: clockRef(i),
+    of: { ...machinePrint(k, Math.max(1, w.grade[i] ?? 0), w.span[i]), facing: dirAt(w, i) },
+  };
 }
 
 /** The tips of a standing piece's buttons, each with its key where it has one: Another's only where it can be picked up. */
