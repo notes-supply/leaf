@@ -59,6 +59,7 @@ import { buyLand, clearLand, lineUpLand, takeInHand } from "../plots.ts";
 import { lineWith, lineWithout } from "../queue.ts";
 import { buyCartHere, changeDock, chooseCarts, dockSays, dockView } from "../sends/docks.ts";
 import { sendFrom } from "../sends/offering.ts";
+import { roadCard } from "../sends/road.ts";
 import { yardSfx } from "../sound.ts";
 import { gradeInHand, pickupInHand, reachInHand, S, toolHooks, toPage } from "../state.ts";
 import {
@@ -304,6 +305,7 @@ export function initCard(art: Art): void {
   toolHooks.designs = () => void openDesigns();
   // A name the player typed may need to wrap in the middle of a word.
   register("blueprint", (name) => ({ name, member: true }));
+  register("road", roadCard);
   for (const kind of [
     "item",
     "step",
