@@ -3,11 +3,12 @@
  * `packages/factory/src/content/plots.ts`), as the page draws and prints it now that tier 9 has given
  * coal its thing: on each of the six plots, the floor and what is drawn over it change only on and
  * round the coal, which is drawn in its own dark colours; the map shows coal on its tiles, apart from
- * tar, stone and ore; and each plot's card says the coal it holds, and nothing else it says changes.
+ * tar, stone and ore. The plot links the coal it holds without changing its price or clearing.
  */
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 
 import { create, item, LAND, type Land, landFrom, NONE, PLOTS, type Plotted } from "@sequoia-leaf/factory";
+import { namedIn } from "@sequoia-leaf/kit/face.ts";
 import { FakeCard, standInCanvases } from "@sequoia-leaf/kit/standin-gl.ts";
 import type { Ctx } from "@sequoia-leaf/kit/util.ts";
 
@@ -19,7 +20,7 @@ import type { Box } from "./ground-source.ts";
 import { liesOf } from "./plan.ts";
 import { S } from "./state.ts";
 import { printOf } from "./ui/prints.ts";
-import { plotRef } from "./ui/refs.ts";
+import { itemRef, plotRef } from "./ui/refs.ts";
 
 const away = { take: (): void => undefined };
 beforeAll(() => {
@@ -81,20 +82,21 @@ function recorder(): { g: Ctx; calls: string[] } {
 }
 
 /** Each of the six plots' cards, as the page prints it for a yard at tier 9 on a land. */
-function cards(land: Land): unknown[] {
+function cards(land: Land) {
   S.world = create({ seed: 1, tier: 9, land });
-  return COAL.map((p) => printOf(plotRef(p.plot)));
+  return COAL.map((p) => {
+    const card = printOf(plotRef(p.plot));
+    if (card?.card !== "plot") throw Error("No card for " + p.name);
+    const { purpose, ground, ...rest } = card;
+    const words = purpose ? namedIn(purpose.what, purpose.mentions).parts : [];
+    return {
+      coal: ground.find(([k]) => k === COAL_ITEM)?.[1] ?? 0,
+      linked: words.some((word) => typeof word !== "string" && word.ref === itemRef(COAL_ITEM)),
+      other: { ...rest, ground: ground.filter(([k]) => k !== COAL_ITEM) },
+    };
+  });
 }
-
 const COAL_ITEM = item("coal");
-/** What a plot's card says lies in it, by thing and tiles. */
-const groundOf = (c: unknown): [number, number][] =>
-  c !== null && typeof c === "object" && "ground" in c && Array.isArray(c.ground) ? c.ground : [];
-/** A plot's card as text, with the coal it holds left out of what lies in it. */
-const withoutCoal = (c: unknown): string =>
-  c !== null && typeof c === "object"
-    ? JSON.stringify({ ...c, ground: groundOf(c).filter(([n]) => n !== COAL_ITEM) })
-    : JSON.stringify(c);
 /** Whether a pixel of the page is within `tiles` tiles of a tile of coal. */
 const nearCoal = (x: number, y: number, tiles: number): boolean =>
   COAL.flatMap(coalTiles).some((i) => {
@@ -161,12 +163,12 @@ describe("coal on the page", () => {
     expect((["tar", "stone", "ore"] as const).map((n) => liesOf(item(n)) === coal)).toEqual([false, false, false]);
   });
 
-  test("each plot's card says the coal it holds, and the rest of what it said: its price and its clearing", () => {
+  test("only the plots with coal link to it, keeping their price, clearing and other deposits", () => {
     const [now, was] = [cards(LAND), cards(WAS)];
-    expect(now.every((c) => c !== null && typeof c === "object" && "card" in c && c.card === "plot")).toBe(true);
     for (const [k, p] of COAL.entries()) {
-      expect([p.id, groundOf(now[k]).find(([n]) => n === COAL_ITEM)?.[1]]).toEqual([p.id, coalTiles(p).length]);
-      expect(withoutCoal(now[k])).toBe(withoutCoal(was[k]));
+      expect(was[k]).toMatchObject({ coal: 0, linked: false });
+      expect(now[k]).toMatchObject({ coal: coalTiles(p).length, linked: true });
+      expect(now[k]?.other).toEqual(was[k]?.other);
     }
   });
 });

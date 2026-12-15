@@ -22,6 +22,7 @@ import { link, pinned, placed } from "./line.ts";
 import { makers, makingThings } from "./makers.ts";
 import { orbitalYard } from "./orbit.ts";
 import { buildAndClock, buyPlot, phoneHistory } from "./phone-work.ts";
+import { inspectPlot } from "./plot-links.ts";
 import { powerVisit, powerYard } from "./power.ts";
 import { crossRelease, crossTogether, recording, togetherRecording } from "./rollout.ts";
 import { backedUpCrate, followCrate, routesYard, routing } from "./routing.ts";
@@ -31,6 +32,7 @@ import { banks, stalls } from "./stalls.ts";
 const frame = 'document.querySelector("iframe.door-frame")';
 const buyersVisit = process.env.LEAF_JOURNEY_PART === "buyers";
 const phoneVisit = process.env.LEAF_JOURNEY_PART === "phone";
+const plotsVisit = process.env.LEAF_JOURNEY_PART === "plots";
 const crateVisit = process.env.LEAF_JOURNEY_PART === "crate";
 const millVisit = process.env.LEAF_JOURNEY_PART === "mill";
 const lessonVisit = process.env.LEAF_JOURNEY_PART === "lesson";
@@ -47,6 +49,7 @@ const phone = phoneVisit
   : Number(
       process.env.LEAF_JOURNEY_PHONE ??
         (crateVisit ||
+        plotsVisit ||
         millVisit ||
         lessonVisit ||
         stallsVisit ||
@@ -2587,6 +2590,8 @@ async function buyCarts(j: Journey): Promise<void> {
 // Each key gets a fresh Town, yard and browser in its own CI job. Add an independent
 // visit here. Only put rows together when they need what the earlier presses did.
 const visits = {
+  plots: (j: Journey) =>
+    plotsVisit ? j.rows([["Check a plot's ground and what to build there", () => inspectPlot(j)]]) : Promise.resolve(),
   charge: (j: Journey) => (charging ? chargeVisit(j, (dx, dy) => nearDepot(j, dx, dy)) : Promise.resolve()),
   heat: (j: Journey) => (heatLines ? heatVisit(j, (dx, dy) => nearDepot(j, dx, dy)) : Promise.resolve()),
   power: (j: Journey) => (powerLines ? powerVisit(j, (dx, dy) => nearDepot(j, dx, dy)) : Promise.resolve()),
@@ -2944,7 +2949,7 @@ if (import.meta.main) {
     server = await start();
     starting("staging the yard and its world");
     const base = server.base;
-    const tier = part === "tenth" ? 9 : part === "outposts" ? 5 : null;
+    const tier = part === "tenth" ? 9 : part === "outposts" ? 5 : plotsVisit ? 7 : null;
     const yard = lessonVisit
       ? staged("small")
       : stallsVisit

@@ -231,14 +231,46 @@ function makeAt(r: Recipe, mentions: Mention[]): string {
   return `Make ${product.name} at the ${piece.name}.`;
 }
 
+/** Choose the same use for a plot as for a gatherer standing on its deposit. */
+function nextUse(land: Land, open: Open, n: Item): Recipe | Kind {
+  const { uses, pieces } = usesOf(land, open, n);
+  return (
+    uses.find((r) => locked(open, { make: r.out }) === null) ??
+    pieces.find((k) => locked(open, { build: k }) === null) ??
+    DEPOT
+  );
+}
+
 /** One way to use this deposit now. The good's own card lists the other ways. */
 function takeTo(land: Land, open: Open, n: Item, mentions: Mention[]): string {
-  const { uses, pieces } = usesOf(land, open, n);
-  const makes = uses.find((r) => locked(open, { make: r.out }) === null);
-  if (makes) return makeAt(makes, mentions);
-  const piece = machineMention(pieces.find((k) => locked(open, { build: k }) === null) ?? DEPOT);
+  const use = nextUse(land, open, n);
+  if (typeof use !== "number") return makeAt(use, mentions);
+  const piece = machineMention(use);
   mentions.push(piece);
   return `Send to the ${piece.name}.`;
+}
+
+/** Connect each deposit to one use. Name the receiver once even when
+ * several deposits can feed it. The ground row keeps the tile counts. */
+export function plotPurpose({ land, open, site }: Yard, ground: readonly (readonly [Item, number])[]): Purpose | null {
+  if (site !== null || !ground.length) return null;
+  const by = new Map<Kind, string[]>();
+  for (const [n] of ground) {
+    const use = nextUse(land, open, n);
+    const k = typeof use === "number" ? use : use.by;
+    const goods = by.get(k) ?? [];
+    goods.push(ITEM_INFO[n]?.many ?? "");
+    by.set(k, goods);
+  }
+  const many = plural(machineMention(GATHERING).name);
+  const source = { ref: machineRef(GATHERING), name: many.charAt(0).toUpperCase() + many.slice(1) };
+  const mentions: Mention[] = [source, ...ground.flatMap(([n]) => itemNames(n))];
+  const routes = [...by].map(([k, goods]) => {
+    const place = machineMention(k);
+    mentions.push(place);
+    return `${list.format(goods)} to the ${place.name}`;
+  });
+  return { what: `${source.name} feed ${list.format(routes)}.`, next: "", mentions };
 }
 
 /** A placed gatherer is about this tile. The catalogue still shows every deposit. */

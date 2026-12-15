@@ -6,7 +6,8 @@
  */
 import { afterEach, expect, test } from "bun:test";
 
-import { create, item, type Place } from "@sequoia-leaf/factory";
+import { create, DEPOT, GATHERING, item, kind, MILL, type Place, plotOn } from "@sequoia-leaf/factory";
+import { namedIn } from "@sequoia-leaf/kit/face.ts";
 import { aPage, Part } from "@sequoia-leaf/kit/standin.ts";
 
 import { S } from "../state.ts";
@@ -14,7 +15,7 @@ import { landForSale } from "./land-list.ts";
 // The panels first, as the page has them: the sheet's views are one of them.
 import { closePanel } from "./panels.ts";
 import { printOf } from "./prints.ts";
-import { itemRef, plotRef } from "./refs.ts";
+import { itemRef, machineRef, plotRef } from "./refs.ts";
 import { hasViews, landSheet, viewHooks } from "./views.ts";
 
 const page = { done: () => {} };
@@ -75,6 +76,35 @@ test("the first grant opens the yard sheet before the member buys any land", () 
   expect(S.world.plots).toHaveLength(1);
   expect(hasViews()).toBe(true);
   expect(landForSale(S.world).length).toBeGreaterThan(0);
+});
+
+test("a plot links its deposits to machines the yard can use now, once per destination", () => {
+  const links = (id: string) => {
+    const p = printOf(plotRef(plotOn(S.world.land, id)));
+    if (p?.card !== "plot" || !p.purpose) throw Error("No use for this plot");
+    const { what, mentions } = p.purpose;
+    return namedIn(what, mentions).parts.flatMap((part) => (typeof part === "string" ? [] : [part.ref]));
+  };
+  S.world = create({ seed: 3, tier: 5 });
+  const source = machineRef(GATHERING);
+  expect(links("stream")).toEqual([source, itemRef(item("sand")), machineRef(MILL)]);
+  const salvage = itemRef(item("salvage"));
+  const tar = itemRef(item("tar"));
+  expect(links("workings")).toEqual([source, salvage, tar, machineRef(DEPOT)]);
+  S.world = create({ seed: 3, tier: 8 });
+  expect(links("workings")).toEqual([source, salvage, machineRef(kind("breaker")), tar, machineRef(kind("still"))]);
+  for (const plot of S.world.land.plots) {
+    const p = printOf(plotRef(plot.plot));
+    if (p?.card !== "plot") throw Error("No card for " + plot.id);
+    if (!p.ground.length) {
+      expect(p.purpose).toBeNull();
+      continue;
+    }
+    const refs = links(plot.id);
+    expect(refs[0]).toBe(source);
+    expect(new Set(refs).size).toBe(refs.length);
+    for (const [k] of p.ground) expect(refs).toContain(itemRef(k));
+  }
 });
 
 test("find land by a deposit or by name, then read the same tile counts from either card", () => {

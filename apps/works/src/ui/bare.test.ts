@@ -28,6 +28,7 @@ const print = (over: Partial<PlotPrint> = {}): PlotPrint => ({
   plot: plotOn(LAND, "meadow"),
   name: "Little Star Field",
   why: "",
+  purpose: null,
   price: 750,
   rise: null,
   state: "for sale",
