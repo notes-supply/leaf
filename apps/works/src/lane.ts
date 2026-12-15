@@ -233,9 +233,8 @@ function* desireSteps(y: Yard, gate: Gate) {
       const near = paths.dist;
       const order = docks.toSorted((a, b) => (near[a] ?? Infinity) - (near[b] ?? Infinity) || a - b);
       for (const d of order) {
-        const limit = near[d] ?? Infinity;
-        if (limit === Infinity) continue;
-        yield* paths.through(limit);
+        if (near[d] === Infinity) continue;
+        yield* paths.through(() => near[d] ?? Infinity);
         const run = back(paths.by, d);
         for (const t of run) line[t] = 1;
         paths.add(run);
@@ -401,20 +400,24 @@ function search(land: Land, costs: Float32Array, owned: Uint8Array) {
     return left;
   }
   // Keep the frontier while a long search yields between batches.
-  function* through(limit: number, left = Infinity, wanted?: Uint8Array) {
-    while (left > 0 && queue.waiting(limit)) {
-      left = expand(limit, left, wanted);
-      if (left > 0 && queue.waiting(limit)) yield;
+  // A new branch can lower the price of reaching a dock. Recheck that
+  // bound between batches, keeping all ties at the new price.
+  function* through(limit: () => number, left = Infinity, wanted?: Uint8Array) {
+    let price = limit();
+    while (left > 0 && queue.waiting(price)) {
+      left = expand(price, left, wanted);
+      price = limit();
+      if (left > 0 && queue.waiting(price)) yield;
     }
   }
   // Once the trunk is traced, its tiles are the new sources. Reuse the
   // same yard-sized arrays for its branches, private to this drawing.
-  function* find(from: readonly number[], wanted: Uint8Array, wants: number) {
+  function* find(from: readonly number[], wanted: Uint8Array, wants: number, enough = () => Infinity) {
     dist.fill(Infinity);
     by.fill(-1);
     queue.clear();
     add(from);
-    yield* through(Infinity, wants, wanted);
+    yield* through(enough, wants, wanted);
   }
   return { dist, by, add, through, find };
 }
@@ -717,8 +720,19 @@ function* trace(y: Yard, gate: Gate, costs: Float32Array, before?: Lane, lap?: L
               wanted[t] = 1;
               wants++;
             }
-        yield* found.find(tiles, wanted, wants);
-        const nearest = (n: number): number => Math.min(...(beside[n] ?? []).map((t) => found.dist[t] ?? Infinity));
+        const nearest = (n: number): number => {
+          let cost = Infinity;
+          for (const t of beside[n] ?? []) cost = Math.min(cost, found.dist[t] ?? Infinity);
+          return cost;
+        };
+        // One side of each dock is enough. An isolated or costly far side
+        // need not send the search across the land. No remaining step can
+        // change the order once it costs more than every dock's best offer.
+        yield* found.find(tiles, wanted, wants, () => {
+          let last = 0;
+          for (let n = 0; n < beside.length; n++) if (beside[n]?.length) last = Math.max(last, nearest(n));
+          return last;
+        });
         /** The line laid so far each tile is on (the trunk, or a branch), and its place on it. */
         const onLine = new Map<number, { readonly line: number[]; readonly k: number }>();
         tiles.forEach((t, k) => onLine.set(t, { line: tiles, k }));
@@ -729,7 +743,7 @@ function* trace(y: Yard, gate: Gate, costs: Float32Array, before?: Lane, lap?: L
           const d = docks[n] ?? -1;
           const sides = beside[n] ?? [];
           if (!sides.length) continue;
-          yield* found.through(nearest(n));
+          yield* found.through(() => nearest(n));
           let [end2, best] = [-1, Infinity];
           for (const t of sides) if ((found.dist[t] ?? Infinity) < best) [end2, best] = [t, found.dist[t] ?? Infinity];
           const got = end2 >= 0;

@@ -171,6 +171,33 @@ describe("the yard's lane", () => {
     expect(laneMoved(before, gone)).toBeNull();
   });
 
+  test("a dock with one isolated approach keeps its branch without searching the entire site", () => {
+    const w = 192;
+    const land = bareLand(w, w, [], [110, 91]);
+    const y = F.create({ land, tier: 8, seed: 3 });
+    const gate: Gate = { tile: [78, 93], x: 1248, y: 1496, out: [-1, 0], mouth: [1240, 1496] };
+    const d = 100 * w + 90;
+    y.kind[d] = F.LOADING;
+    const costs = new Float32Array(w * w).fill(1);
+    // The east side is open, but cut off on every side. The north side faces the lane.
+    for (const t of [d, d + 1 - w, d + 1 + w, d + 2]) costs[t] = Infinity;
+    const seen = new Set<PropertyKey>();
+    const lane = makeLane(
+      y,
+      gate,
+      new Proxy(costs, {
+        get(target, key): unknown {
+          if (key !== "length") seen.add(key);
+          return Reflect.get(target, key);
+        },
+      }),
+    );
+    expect(lane.ways).toHaveLength(2);
+    expect(lane.path[d - w]).toBe(1);
+    expect(lane.path[d + 1]).toBe(0);
+    expect(seen.size).toBeLessThan(costs.length / 2);
+  });
+
   test("with no free way to the door, it stops at the free tile it reached nearest the door", () => {
     const y = staged("hall");
     const [dx, dy] = doorTile(y.land);
