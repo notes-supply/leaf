@@ -90,6 +90,7 @@ import {
   yardAt,
   yardsOf,
 } from "@sequoia-leaf/factory";
+import { decodeSteps } from "@sequoia-leaf/factory/codec.ts";
 import { unask } from "@sequoia-leaf/kit/dom.ts";
 import { keepText, keptText } from "@sequoia-leaf/kit/keep.ts";
 import { outside } from "@sequoia-leaf/kit/net.ts";
@@ -109,6 +110,7 @@ import { activeYard } from "./outposts/active.ts";
 import { buildsOn } from "./outposts/builds-on.ts";
 import { spent } from "./spent.ts";
 import { S } from "./state.ts";
+import { inSteps } from "./steps.ts";
 import {
   ASK_EVERY,
   askDue,
@@ -234,7 +236,12 @@ const go = (e: LinkEvent<Leaf, Sending>): void => {
 };
 /** How often the copy has been found not to be Leaf's yard, and how many times it has become Leaf's yard as read. */
 let found = 0;
-let reads = 0;
+interface ReadCost {
+  turns: number;
+  longest: number;
+  total: number;
+}
+const reads: { count: number; last: ReadCost | undefined } = { count: 0, last: undefined };
 
 /** Where the page is in the yard's room on Leaf, which tells it every batch Leaf keeps of the yard. */
 let room: Room<LiveRoom> = { is: "out" };
@@ -355,7 +362,7 @@ export async function openYard(
   opener.player = player;
   const opened = await openPlay<View, Sending, News, Heard>(
     "works",
-    { view: readView, notes: readNotes, short: readAnswer },
+    { view: readView, notes: readNotes, short: readAnswer, prepare: prepareRead },
     {
       player,
       ...(S.visiting ? { of: S.visiting.id } : {}),
@@ -374,6 +381,7 @@ export async function openYard(
   if ("trouble" in opened) return opened.trouble;
   // A yard on a land of its own is read with its land's record: fetched first (`lands.ts`).
   const landed = await fetchLands(opened.state.yard);
+  if (landed) await prepareRead(opened.state);
   go({ do: "open", leaf: opened });
   shown = 0;
   // A page opening on its yard builds on the home until Leaf's yard is taken: then on the yard of yours chosen (below).
@@ -482,9 +490,33 @@ function read(): void {
   rejoining.landing = takeWhenLanded(text);
 }
 
+// A prepared read belongs only to that reply. The kit can still discard it
+// if a press overtook it. Neither the copy nor the land holdings change here.
+const prepared = new WeakMap<View, { yard: Yard | null; cost: ReadCost }>();
+
+async function prepareRead(view: View): Promise<void> {
+  if (!holdsLands(view.yard)) return;
+  const reading = scope().child();
+  const cost = { turns: 0, longest: 0, total: 0 };
+  try {
+    const yard = await inSteps(decodeSteps(view.yard, lands), reading, (from, to) => {
+      spent.window?.between("yard read", from, to);
+      cost.turns++;
+      cost.longest = Math.max(cost.longest, to - from);
+      cost.total += to - from;
+    });
+    prepared.set(view, { yard, cost });
+  } finally {
+    reading.close();
+  }
+}
+
 /** Takes Leaf's yard once the land it names has come, if the copy is still giving way for it. */
 async function takeWhenLanded(text: string): Promise<void> {
-  if ((await fetchLands(text)) && link.is === "givingWay" && link.leaf.state.yard === text) took();
+  if (!(await fetchLands(text)) || link.is !== "givingWay" || link.leaf.state.yard !== text) return;
+  const view = link.leaf.state;
+  await prepareRead(view);
+  if (link.is === "givingWay" && link.leaf.state === view) took();
 }
 
 /** Whether two lands are one: the guild land, or the same land record. */
@@ -500,7 +532,9 @@ function took(): void {
 function take(): boolean {
   const leaf = leafOf(link);
   const view = leaf?.state;
-  const yard = view ? decode(view.yard, lands) : null;
+  const made = view && prepared.get(view);
+  const yard = made ? made.yard : view ? decode(view.yard, lands) : null;
+  if (view) prepared.delete(view);
   // A yard the page cannot read, or one whose yard built on (your home, or the outpost chosen, `S.site`) is on another
   // land than the page's art was made for (the land fetched first, so the page loads again straight onto it), loads the
   // page again.
@@ -537,7 +571,8 @@ function take(): boolean {
   ownLands(view.yard);
   // A press waiting for a second was for the yard it was shown on (`pressKey`).
   unask();
-  reads++;
+  reads.count++;
+  reads.last = made?.cost;
   seen = Math.max(seen, rev);
   // What the yard as read has of what a visit was told is let go; none of the rest is begun.
   if (follow) {
@@ -858,7 +893,10 @@ export async function saveForHome(most: number): Promise<{ readonly saved: boole
 export const differences = (): number => found;
 
 /** How many times the copy has become Leaf's yard as read since the page opened, the opening included. */
-export const yardReads = (): number => reads;
+export const yardReads = (): number => reads.count;
+
+/** Unpacking time on the last read the page took, for the visit that puts the tab away. */
+export const yardReadCost = (): ReadCost | undefined => reads.last;
 
 /** Whether the page is in the yard's room on Leaf, hearing every batch. */
 export const inRoom = (): boolean => room.is === "live";
@@ -877,7 +915,8 @@ export const visitFollowing = () =>
 export function letGo(): void {
   leafOf(link)?.close();
   go({ do: "close" });
-  found = reads = shown = seen = 0;
+  found = reads.count = shown = seen = 0;
+  reads.last = undefined;
   forHome.held = false;
   rejoining.askAt = Infinity;
   rejoining.late = false;

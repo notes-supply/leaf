@@ -131,7 +131,9 @@ export async function frameVisit(j: Journey, near: Near) {
         // Firefox can advance at reduced rate in a hidden tab. Chrome stops entirely and
         // normally takes a fresh copy. Both must show the elapsed minute on the yard's clock.
         await j.until("the elapsed minute on the yard clock", `win.worksVisit().tick >= ${tick + 600}`, 10_000);
-        console.log("New yard reads on return", Number(await j.read("win.worksVisit().reads")) - reads);
+        const countRead = Number(await j.read("win.worksVisit().reads")) - reads;
+        console.log("New yard reads on return", countRead);
+        if (countRead) console.log("Yard read on return", await j.read("win.worksVisit().readCost"));
         await Bun.sleep(3500);
         await j.input("away", 300);
         await results(j, count, "return");
