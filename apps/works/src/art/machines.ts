@@ -1040,7 +1040,7 @@ export function* makeMachines(): Generator<void, Machines> {
         b: WATER[3],
       }),
     ),
-    arm: armArt(),
+    arm: yield* armArt(),
     crate: [false, true].map((big) => [false, true].map((open) => crate(big, open))),
     depot: depot(),
     fly: [0, 1, 2, 3].map((s) => outlined(wheelPic(s, GOLD[1], GOLD[0], GOLD[0], CREAM, DEPOT.wheelR), INK)),

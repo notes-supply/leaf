@@ -1,23 +1,18 @@
 /** An iron turntable and two nested booms. Each pose has a pin for the
  * suspended load, so a moving belt and the fingers meet on the same pixel. */
-import { type ArmDistance, type Dir, DX, DY, type HopReach } from "@sequoia-leaf/factory";
-import { BARK, GOLD, INK } from "@sequoia-leaf/kit/palette.ts";
+import { ARM_DISTANCES, type ArmDistance, type Dir, DX, DY, type HopReach } from "@sequoia-leaf/factory";
+import { BARK, GOLD, INK, STONE } from "@sequoia-leaf/kit/palette.ts";
 import { bitmap, R } from "@sequoia-leaf/kit/pix.ts";
-import { type Ctx, makeCanvas } from "@sequoia-leaf/kit/util.ts";
+import { type Ctx, makeCanvas, must } from "@sequoia-leaf/kit/util.ts";
 
 import { TILE } from "./belts.ts";
-import { bm, IRON, PAL, type Sprite, STEEL } from "./pal.ts";
+import { bm, PAL, type Sprite } from "./pal.ts";
 
 interface Pose extends Sprite {
   x: number;
   y: number;
   ground: number;
 }
-
-export const FOLDED = 24;
-
-/** From the centre of the pickup to the receiving edge of the landing. */
-export const stroke = (reach: HopReach, pickup: ArmDistance) => TILE * (pickup + reach) + TILE / 2;
 
 function boom(g: Ctx, x: number, y: number, ex: number, ey: number, lower: boolean) {
   const dx = ex - x;
@@ -38,67 +33,76 @@ function boom(g: Ctx, x: number, y: number, ex: number, ey: number, lower: boole
         R(g, px - r - 1, py - r - 1, r * 2 + 3, r * 2 + 3, INK);
         continue;
       }
-      const top = collar ? GOLD[2] : sleeve ? GOLD[1] : STEEL[3];
-      const body = collar ? GOLD[0] : sleeve ? BARK[4] : STEEL[2];
-      const bottom = sleeve || collar ? BARK[1] : IRON[2];
+      const top = collar ? GOLD[2] : sleeve ? GOLD[1] : STONE[3];
+      const body = collar ? GOLD[0] : sleeve ? BARK[4] : STONE[2];
+      const bottom = sleeve || collar ? BARK[1] : STONE[0];
       for (let s = -r; s <= r; s++)
         R(g, px + (across ? 0 : s), py + (across ? s : 0), 1, 1, s === -r ? top : s === r ? bottom : body);
     }
   }
 }
 
-export function armArt() {
+export interface ArmArt {
+  readonly tool: HTMLCanvasElement;
+  readonly base: Sprite;
+  readonly grip: HTMLCanvasElement;
+  readonly free: HTMLCanvasElement;
+  readonly shadow: HTMLCanvasElement;
+  readonly stroke: (d: Dir, reach: HopReach, pickup: ArmDistance) => readonly Pose[];
+}
+
+export function* armArt(): Generator<void, ArmArt> {
   const tool = bm(
     [
       "...oYYo........",
-      "..oY++yooo.....",
-      "..oyIioyYYoo...",
-      "..i+ooibnoYyo..",
-      "..i*+i..xbbyo..",
-      "..i*+i....i*+i.",
-      "..iyoi...iJiiJi",
-      "..i*+i...Ji..iJ",
-      "..i*+i...o....o",
-      ".i+**+i........",
-      ".iJ++Ji........",
+      "..oYssyooo.....",
+      "..oyZhoyYYoo...",
+      "..hsoohbnoYyo..",
+      "..htsh..xbbyo..",
+      "..htsh....htsh.",
+      "..hyoh...hShhSh",
+      "..htsh...Sh..hS",
+      "..htsh...o....o",
+      ".hsttsh........",
+      ".hSssSh........",
       "..oyyo.........",
-      ".+****+iiiiii..",
-      "ijiiiiiiiiijji.",
-      "ioo=+++===iyoi.",
-      "iIIiIIIIIIiIIi.",
+      ".sttttshhhhhh..",
+      "hshhhhhhhhhssh.",
+      "hoohssshhhhyoh.",
+      "hZZhZZZZZZhZZh.",
     ],
     7,
     16,
   ).c;
   const base = bm(
     [
-      ".....=++=.....",
-      "...=+****+=...",
-      "..=+8++++*+=..",
-      "..i+jiIIij+i..",
-      "..iI=++++=Ii..",
-      "...iioyyoii...",
-      ".iJ=iiiiii=Ji.",
-      "i++********++i",
-      "i*ii======ii*i",
-      "i=IKyoyoyoKI=i",
-      "iiIiiIIIIiiIii",
-      ".KIIKKKKKKIIK.",
+      ".....hssh.....",
+      "...hsttttsh...",
+      "..hswsssstsh..",
+      "..hsshZZhssh..",
+      "..hZhsssshZh..",
+      "...hhoyyohh...",
+      ".hShhhhhhhhSh.",
+      "hssttttttttssh",
+      "hthhhhhhhhhhth",
+      "hhZkyoyoyokZhh",
+      "hhZhhZZZZhhZhh",
+      ".kZZkkkkkkZZk.",
     ],
     7,
     12,
   );
-  const pivot = bitmap(["..kkk..", ".k***+k.", "k*+jj=K", "k+jyo=K", "k=iyoIK", ".K===K.", "..kkk.."], PAL);
-  const elbow = bitmap(["..kkk..", ".koYyok.", "kyY++ok", "kyoIIbk", "koobbbk", ".kbbbk.", "..kkk.."], PAL);
-  const wrist = bitmap([".kkk.", "k*++k", "k+ioK", ".KIK."], PAL);
+  const pivot = bitmap(["..kkk..", ".ktttsk.", "ktssshk", "kssyohk", "khhyoZk", ".khhhk.", "..kkk.."], PAL);
+  const elbow = bitmap(["..kkk..", ".koYyok.", "kyYssok", "kyoZZbk", "koobbbk", ".kbbbk.", "..kkk.."], PAL);
+  const wrist = bitmap([".kkk.", "ktssk", "kshok", ".kZk."], PAL);
   const grip = bitmap(
     [
-      "....k=+ik....",
-      "..kk*+++=kk..",
-      ".k+==kkk==+k.",
-      "k+ikk...kki+k",
-      "k+i.......i+k",
-      "koi.......iok",
+      "....khshk....",
+      "..kktssshkk..",
+      ".kshhkkkhhsk.",
+      "kshkk...kkhsk",
+      "ksh.......hsk",
+      "koh.......hok",
       "kyo.......oyk",
       ".kok.....kok.",
       "..k.......k..",
@@ -107,38 +111,25 @@ export function armArt() {
   );
   const free = bitmap(
     [
-      "....k=+ik....",
-      "...k*+++=k...",
-      "..k+=kkk=+k..",
-      ".k+ik...ki+k.",
+      "....khshk....",
+      "...ktssshk...",
+      "..kshkkkhsk..",
+      ".kshk...khsk.",
       ".kok.....kok.",
       "kyk.......kyk",
       ".k.........k.",
     ],
     PAL,
   );
-  // The empty claw folds in over the turntable. Nothing at rest
-  // projects into a neighbouring belt or hides its load.
-  const tucked = bitmap(["...k=+k...", "..k*++k..", ".k+=kk+k.", "k+ik..i+k", "kyk...kok", ".ok...ko."], PAL);
   const shadow = bitmap(["..kkkk..", "kkkkkkkk", "..kkkk.."], { k: INK });
 
-  function cut(d: Dir, reach: HopReach, pickup: ArmDistance, pos: number): Pose {
-    const back = TILE * pickup;
-    const fold = pos < 0 ? -pos / FOLDED : 0;
-    const along = pos < 0 ? -back + Math.round((back - 3) * fold) : pos - back;
-    // Swing through the same high point above the pivot for every pair
-    // of ends. Each half can then share its poses with the other lengths.
-    const u = pos < 0 ? -1 : along / (along < 0 ? back : TILE * (reach + 0.5));
-    const rise = 1 - u * u;
-    const side = Math.round(3 * fold + 14 * rise);
-    const x = DX[d] * along - DY[d] * side;
+  function cut(d: Dir, along: number, rise: number): Pose {
+    const x = DX[d] * along - DY[d] * rise;
     const ground = -8 + DY[d] * along;
-    // Carry just high enough to clear the next belt. In a row of Arms
-    // the elbows stay clear of the loads the row above is carrying.
-    const y = ground - 1 - Math.round(10 * rise - 3 * fold * (1 + DY[d]));
-    const sweep = 6 - 10 * Math.min(1, (u + 1) * 1.5);
-    const jointX = Math.round(x * 0.44 + DX[d] * (sweep - fold) + DY[d] * (6 - fold));
-    const jointY = Math.round((y + 6) * 0.44 - 17 - rise * 3 + 4 * fold);
+    const y = ground - 1 - Math.abs(DX[d]) * rise;
+    // Keep a bend in the elbow as the wrist passes the turntable.
+    const jointX = Math.round(x * 0.48 - DX[d] * (6 + rise * 0.75) + DY[d] * 11);
+    const jointY = Math.round(y * 0.5 - 18 - rise * 0.25);
     const ax = 5 - Math.min(0, x, jointX);
     const ay = 5 - Math.min(-11, y - 7, jointY);
     const w = ax + Math.max(0, x, jointX) + 6;
@@ -152,18 +143,46 @@ export function armArt() {
     return { c, ax, ay, x, y, ground };
   }
 
-  // At most one drawing per distinct pixel of travel, shared by every
-  // Arm facing that way. Nothing is redrawn or uploaded on repeat trips.
-  const cuttings: Pose[] = [];
-  const rear = FOLDED + 4 * TILE;
-  const stride = rear + 3 * TILE + TILE / 2 + 1;
-  function pose(d: Dir, reach: HopReach, pickup: ArmDistance, pos: number): Pose {
-    const along = pos - pickup * TILE;
-    const leg = along < 0 ? pickup : reach + 1;
-    const slot = ((leg - 1) * 4 + d) * stride + rear + along;
-    return (cuttings[slot] ??= cut(d, reach, pickup, pos));
+  // The wrist describes two quarter ellipses, meeting over the pin. The
+  // same half-stroke serves all four choices at the other end. Walk the
+  // arc in pixel steps so even the short end gets a smooth lift and set-down.
+  function leg(d: Dir, end: number): Pose[] {
+    const path: Pose[] = [];
+    const lift = 9;
+    let length = 0;
+    let lastX = 0;
+    let lastY = lift;
+    const steps = 4 * (Math.abs(end) + lift);
+    for (let n = 0; n <= steps; n++) {
+      const angle = (n * Math.PI) / (2 * steps);
+      const x = end * Math.sin(angle);
+      const y = lift * Math.cos(angle);
+      length += Math.hypot(x - lastX, y - lastY);
+      lastX = x;
+      lastY = y;
+      if (length < path.length && n < steps) continue;
+      path.push(cut(d, Math.round(x), Math.round(y)));
+      if (Math.round(y) === 0) break;
+    }
+    return path;
   }
-  return { tool, base, pose, grip, free, tucked, shadow };
-}
 
-export type ArmArt = ReturnType<typeof armArt>;
+  const strokes: Pose[][] = [];
+  for (const d of [0, 1, 2, 3] as const) {
+    const backs: Pose[][] = [];
+    const fronts: Pose[][] = [];
+    for (const distance of ARM_DISTANCES) {
+      backs.push(leg(d, -TILE * distance).toReversed());
+      yield;
+      fronts.push(leg(d, TILE * (distance - 0.5)).slice(1));
+      yield;
+    }
+    for (const back of backs) for (const front of fronts) strokes.push(back.concat(front));
+  }
+
+  // From the centre of the pickup to the receiving edge of the landing.
+  const ends = ARM_DISTANCES.length;
+  const stroke = (d: Dir, reach: HopReach, pickup: ArmDistance) =>
+    must(strokes[(d * ends + pickup - 1) * ends + reach]);
+  return { tool, base, stroke, grip, free, shadow };
+}

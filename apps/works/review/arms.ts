@@ -9,6 +9,7 @@ import { fromLeaf } from "@sequoia-leaf/kit/purse.ts";
 import { noteTick } from "../src/counters.ts";
 import { S } from "../src/state.ts";
 import { itemRef, tileRef } from "../src/ui/refs.ts";
+import { armFrames } from "./arm-frames.ts";
 import { installHandles } from "./handles.ts";
 
 const short = location.search.includes("short");
@@ -99,6 +100,7 @@ installHandles(opened);
 opened.hold(true, 0, 360);
 Object.assign(window, {
   arms: {
+    frames: armFrames,
     look() {
       window.works?.close();
       window.works?.pick(null);
@@ -113,8 +115,8 @@ Object.assign(window, {
       opened.refresh();
       return String(S.view.z * 16);
     },
-    // At tick 6 the brass joint crosses the south edge of this brick
-    // belt. A real pointer there must still find its load and its card.
+    // The boom sweeps over this brick belt. A pointer there must
+    // still find its load and its card.
     joint() {
       const p = window.works?.page(base.x - 1, base.y - 1);
       return p && { x: p.x, y: p.y + 6 * S.view.z };

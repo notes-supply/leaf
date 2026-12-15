@@ -12,16 +12,12 @@ import {
   TICK_MS,
 } from "@sequoia-leaf/factory";
 import { GOLD } from "@sequoia-leaf/kit/palette.ts";
+import { must } from "@sequoia-leaf/kit/util.ts";
 
-import { FOLDED, stroke } from "../art/arm.ts";
 import { TILE } from "../art/belts.ts";
 import { IRON } from "../art/pal.ts";
 import { armActions, armBlocks, armPace, armRate, tilesAway } from "../ui/arm.ts";
 import type { KindPage } from "./kind.ts";
-
-/** The empty fingers return during the first quarter of a cycle. While
- * they're coming back the next item stays visible at the pickup. */
-const GRAB = 0.25;
 
 export const arm: KindPage = {
   picture: ({ m }) => m.arm.tool,
@@ -32,39 +28,52 @@ export const arm: KindPage = {
     const loaded = isItem(item);
     const reach = at.real ? hopReach(y, i) : 1;
     const pickup = at.real ? flightPickup(y, i) : 1;
-    const length = stroke(reach, pickup);
-    let pos = -FOLDED;
+    const path = rig.stroke(d, reach, pickup);
+    let t = at.real ? 0 : 0.5;
+    let ease = 0;
     let carrying = false;
-    if (loaded || (at.real && mem.face[i])) {
+    if (loaded || (at.real && mem.puffAt[i])) {
       const h = y.holders;
-      const speed = ((PACE[at.grade] ?? 0) * (h.num[at.r] || 1)) / (h.den[at.r] || 1);
-      const lead = at.powered && !at.still ? at.lead * speed * at.pace : 0;
-      const work = hopWork(reach, pickup);
-      const p = isItem(at.out) ? 1 : loaded ? Math.min(1, (at.work + lead) / work) : 0;
-      if (p >= GRAB) {
-        const t = (p - GRAB) / (1 - GRAB);
-        pos = Math.round(length * t * t * (3 - 2 * t));
+      const den = h.den[at.r] || 1;
+      const speed = (PACE[at.grade] ?? 2) * (h.num[at.r] || 1);
+      const done = at.work * den + (h.carry[at.r] ?? 0);
+      // A clock carries fractions and a fast Arm keeps the surplus after
+      // landing. Count the ticks of this trip, so it ends exactly on the handoff.
+      const ticks = Math.floor(done / speed);
+      const duration = ticks + Math.ceil((hopWork(reach, pickup) * den - done) / speed);
+      // On a fresh feed after resting, the fingers are already there.
+      // Keep that earlier start until the handoff, even on a passing belt
+      // where the first tick of work and the pickup happen together.
+      if (!loaded || ticks === 0) mem.face[i] = 0;
+      if (loaded && !mem.puffAt[i]) mem.face[i] = 1;
+      // A little quicker empty. Give an eight-tick trip full easing. A
+      // one-tick trip gets just three frames each way at 60 Hz. Carry a
+      // little more speed through its corners to keep the middle in sight.
+      const grab = duration <= 2 ? 0.5 : mem.face[i] ? 1 / duration : 0.46;
+      ease = Math.min(1, (duration - 2) / 6);
+      const lead = at.powered && !at.still ? at.lead * at.pace : 0;
+      const p = isItem(at.out) ? 1 : loaded ? (ticks + lead) / duration : 0;
+      if (p >= grab) {
         carrying = true;
-        mem.face[i] = pos;
-        mem.puffAt[i] = at.t;
-      } else {
-        const last = Math.min(length, mem.face[i] ?? 0);
-        const elapsed = ((at.t - (mem.puffAt[i] ?? 0)) * 1000 * speed) / (work * TICK_MS);
-        const left = 1 - Math.max(p, elapsed) / GRAB;
-        if (last && left > 0) pos = Math.round(last * Math.min(1, left));
-        else {
-          mem.face[i] = 0;
-          if (loaded) pos = -Math.round(FOLDED * (1 - p / GRAB));
-        }
+        t = (p - grab) / (1 - grab);
+        mem.puffAt[i] = at.t + ((1 - at.lead) * TICK_MS) / 1000;
+      } else if (mem.puffAt[i]) {
+        // A drop can empty the holder before the next feed. Finish the
+        // return on the screen clock and wait open at the pickup.
+        const elapsed = ((at.t - (mem.puffAt[i] ?? 0)) * 1000) / TICK_MS;
+        const returned = Math.max(p, elapsed / Math.max(2, duration)) / grab;
+        if (returned < 1) t = 1 - returned;
+        else if (!loaded) mem.puffAt[i] = 0;
       }
     }
 
-    const pose = rig.pose(d, reach, pickup, pos);
+    const travel = t + ease * t * (1 - t) * (2 * t - 1);
+    const pose = must(path[Math.round((path.length - 1) * travel)]);
     const x = cx + pose.x;
     const yGrip = foot + pose.y;
-    const above = pos === -FOLDED ? z + 0.1 : z + Math.max(0, pose.ground + 8) + 32;
+    const above = z + Math.max(0, pose.ground + 8) + 32;
     at.stand(rig.base, cx, foot, z, at.a);
-    if (pos >= 0) at.put(rig.shadow, x - 4, foot + pose.ground, z + pose.ground - 4, 0.35);
+    if (at.real) at.put(rig.shadow, x - 4, foot + pose.ground, z + pose.ground - 4, 0.35);
     at.stand(pose, cx, foot, above, at.a);
     if (loaded) {
       const pic = art.item(item);
@@ -72,7 +81,7 @@ export const arm: KindPage = {
       const py = carrying ? yGrip : foot - 9 - TILE * pickup * DY[d];
       at.put(pic, px - (pic.width >> 1), py - (pic.height >> 1), carrying ? above + 1 : z - TILE * pickup * DY[d] - 3);
     }
-    const claw = carrying ? rig.grip : pos < -FOLDED / 2 ? rig.tucked : rig.free;
+    const claw = carrying ? rig.grip : rig.free;
     at.put(claw, x - (claw.width >> 1), yGrip - 6, above + 2, at.a);
     return foot - 16;
   },
