@@ -745,13 +745,14 @@ async function boot(): Promise<Page | null> {
     nudgeAt = S.t + 0.4;
     const step = stepLessons(lessons, S.world, new Set(screen.taught), {
       t: S.t,
-      // One thing at a time: while a home is asked of a new member, the lesson waits.
+      // A lesson can move Back under the tap that followed a link.
+      // Wait until the member is back on the sheet they opened.
       hidden:
         letter.reading() ||
         S.panel !== null ||
         S.visiting !== null ||
         isBare() ||
-        document.body.matches(".at-post, .on-map"),
+        document.body.matches(".at-post, .on-map, :has(> .k-info.sheet .k-info-back)"),
       finger: S.finger,
       looking: { picked: S.picked, hand: builds(S.tool) ? S.tool : null, bench: S.benchHint },
     });
