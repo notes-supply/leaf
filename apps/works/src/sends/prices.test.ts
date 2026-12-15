@@ -3,9 +3,10 @@ import { expect, test } from "bun:test";
 import * as F from "@sequoia-leaf/factory";
 import { must } from "@sequoia-leaf/factory/test/yards.ts";
 
+import { freight, selling } from "./cargo.ts";
 import { cartValue } from "./prices.ts";
 
-test("the full cart quote matches what reaches the order and the till, even across a cap", () => {
+function toTown() {
   const home = F.create({ seed: 3, tier: 3 });
   home.towns = F.townsFrom(home, {
     now: home.at,
@@ -27,6 +28,11 @@ test("the full cart quote matches what reaches the order and the till, even acro
   must(home, { do: "send", town: 1, x, y });
   const route = home.routes[0];
   if (!route) throw Error("No road to Saltby");
+  return { home, route };
+}
+
+test("the full cart quote matches what reaches the order and the till, even across a cap", () => {
+  const { home, route } = toTown();
   // An order that also builds, one that doesn't, the last order, building only and half price.
   const goods = (["pipe", "pot", "glass", "hull", "plank"] as const).map(F.item);
   let total = 0;
@@ -45,4 +51,36 @@ test("the full cart quote matches what reaches the order and the till, even acro
   expect(ordered).toBe(given);
   expect(total).toBe(home.sold - sold + given * F.MILLI);
   expect(cartValue(home, 1, F.item("pipe")).ordered).toBe(0);
+});
+
+test("a dock and a moving cart share the same order, including after an item changes hands", () => {
+  const { home, route } = toTown();
+  const pipe = F.item("pipe");
+  const plank = F.item("plank");
+  for (let i = 0; i < 8; i++) {
+    F.push(route, F.WAITING, pipe);
+    F.push(route, 1, pipe);
+  }
+  const moving = () => freight(route, home.tick);
+  expect(moving()).toEqual([{ item: pipe, waiting: 8, aboard: 8, arrived: 0 }]);
+  expect(selling(home, 1, moving())).toEqual([
+    {
+      item: pipe,
+      count: 16,
+      half: false,
+      price: 10 * F.MILLI + 6 * F.arrivalOf(pipe, home.open.tier) * F.TOWN_BUILDS.pays,
+    },
+  ]);
+  // The number waiting has not changed. Its contents have.
+  F.shift(route, F.WAITING);
+  F.push(route, F.WAITING, plank);
+  expect(selling(home, 1, moving())).toContainEqual({
+    item: plank,
+    count: 1,
+    half: true,
+    price: F.townSells(plank, home.open.tier),
+  });
+  F.shift(route, 1);
+  F.push(route, F.ARRIVED, pipe);
+  expect(moving()).toContainEqual({ item: pipe, waiting: 7, aboard: 7, arrived: 1 });
 });

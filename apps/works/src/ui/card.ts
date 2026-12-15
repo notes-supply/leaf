@@ -60,6 +60,7 @@ import { lineWith, lineWithout } from "../queue.ts";
 import { buyCartHere, changeDock, chooseCarts, dockSays, dockView } from "../sends/docks.ts";
 import { sendFrom } from "../sends/offering.ts";
 import { roadCard } from "../sends/road.ts";
+import { cartCard, trip } from "../sends/trip.ts";
 import { yardSfx } from "../sound.ts";
 import { gradeInHand, pickupInHand, reachInHand, S, toolHooks, toPage } from "../state.ts";
 import {
@@ -306,6 +307,7 @@ export function initCard(art: Art): void {
   // A name the player typed may need to wrap in the middle of a word.
   register("blueprint", (name) => ({ name, member: true }));
   register("road", roadCard);
+  register("carts", (id) => cartCard(trip(S.home, Number(id))));
   for (const kind of [
     "item",
     "step",
@@ -341,6 +343,7 @@ export function initCard(art: Art): void {
 
 /** What a tile's dock shows of its route (`dockSays`), read through the card's hands and not its print; nothing for any other card. */
 function routeSays(ref: string): string {
+  if (ref.startsWith("carts:")) return JSON.stringify(trip(S.home, Number(ref.slice("carts:".length))));
   if (!ref.startsWith("tile:")) return "";
   const i = Number(ref.slice("tile:".length));
   const w = S.world;

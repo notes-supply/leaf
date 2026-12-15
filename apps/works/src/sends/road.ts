@@ -16,6 +16,8 @@ import { tilesText, timeText, whole } from "@sequoia-leaf/kit/say.ts";
 import { townBuyers } from "../country/buyers.ts";
 import { machineMention } from "../ui/refs.ts";
 
+/** A route with carts already running is named by its permanent number, even after a dock moves. */
+export const cartRef = (id: number) => `carts:${id}`;
 export const roadRef = (length: number): string => `road:${length}`;
 
 export function townLink(name: string, town: number, item?: Item): HTMLButtonElement {
