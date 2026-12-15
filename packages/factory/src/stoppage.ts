@@ -7,6 +7,7 @@ import { ARM_DISTANCES } from "./kinds/hop.ts";
 import { keepsFor } from "./kinds/maker.ts";
 import { refusingSink, sendings } from "./kinds/say.ts";
 import { gatheredAt, toward } from "./land.ts";
+import { CHARGED } from "./launch.ts";
 import { pieceOf, tilesAt } from "./sizes.ts";
 import { type Status, status } from "./status.ts";
 import { GATHERING, GROW_OF, isMaker, type Item, LEAPFROG, MIX_OF, NONE } from "./tables.ts";
@@ -70,7 +71,11 @@ export function feedingPieces(y: Yard, i: number, goods: readonly Item[]): numbe
 export function stoppage(y: Yard, tile: number, st: Status | null = status(y, tile)): Stoppage | null {
   if (!st) return null;
   const i = pieceOf(y, tile);
-  if (st.missing?.length) return { side: "in", goods: st.missing, pieces: feedingPieces(y, i, st.missing) };
+  if (st.missing?.length) {
+    // A Charger asks for one cell. A partly charged one also works.
+    const accepts = y.kind[i] === CHARGED.by ? CHARGED.takes : st.missing;
+    return { side: "in", goods: st.missing, pieces: feedingPieces(y, i, accepts) };
+  }
   const n = st.stuck ?? st.waitingOut;
   if (n === undefined) return null;
   const targets =

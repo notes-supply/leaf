@@ -59,6 +59,29 @@ test("a long Arm feeds the dropped tile, not the belt it crosses", () => {
   expect(F.stoppage(y, mill)?.pieces).toEqual([]);
 });
 
+test("a Charger can be fed by an Arm set to a partly charged cell, but not a full one", () => {
+  const y = bareYard(18, 12, [10, 5]);
+  const i = put(y, "charger", [6, 5], 0);
+  const arm = put(y, "leapfrog", [4, 5], 0);
+  must(y, { do: "hop", x: 4, y: 5, item: "charged2" });
+  expect(F.stoppage(y, i)?.pieces).toEqual([arm]);
+  must(y, { do: "hop", x: 4, y: 5, item: "charged3" });
+  expect(F.stoppage(y, i)?.pieces).toEqual([]);
+});
+
+test("a backed-up Charger follows the belt and its cell as the cell loses a bar", () => {
+  const y = bareYard(18, 12, [10, 5]);
+  const i = put(y, "charger", [6, 5], 0);
+  const belt = put(y, "belt", [8, 5], 0);
+  fill(y, i, F.CHARGED.plain, 3);
+  until(y, 100);
+  const before = F.check(y);
+  expect(F.stoppage(y, i)).toEqual({ side: "out", goods: [F.CHARGED.gives], pieces: [belt] });
+  expect(F.check(y)).toEqual(before);
+  until(y, F.CHARGED.beat + 1);
+  expect(F.stoppage(y, i)).toEqual({ side: "out", goods: [F.item("charged2")], pieces: [belt] });
+});
+
 test("the sorter points down the chosen branch on both sides of the handoff", () => {
   const y = bareYard(18, 12, [10, 5]);
   const sorter = put(y, "sorter", [6, 5], 0);

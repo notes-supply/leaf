@@ -12,6 +12,7 @@ import { fillHand, must, staged } from "@sequoia-leaf/factory/test/yards.ts";
 import { readWorld } from "@sequoia-leaf/world";
 
 import { freeGates } from "../src/outposts/gates.ts";
+import { chargeYard } from "./charge.ts";
 import { heatYard } from "./heat.ts";
 import { linkFit } from "./link-fit.ts";
 import { makingThings } from "./makers.ts";
@@ -45,6 +46,7 @@ interface Scene {
     | "small"
     | "banks"
     | "routing"
+    | "charge"
     | "heat"
     | "power"
     | "makers"
@@ -180,6 +182,9 @@ const beltInHand: Scene = {
 const scenes: Record<string, Scene> = {
   "powerhouse-cold": { ...lesson(-5, -3), stage: "power" },
   "powerhouse-lit": { ...lesson(3, -3), stage: "power" },
+  "charger-empty": { ...lesson(-4, 0), stage: "charge" },
+  "charger-held": { ...lesson(3, -3), stage: "charge" },
+  "charger-working": { ...lesson(2, 3), stage: "charge" },
   "generator-cold": { ...lesson(0, -3), stage: "heat" },
   "generator-lit": { ...lesson(4, 2), stage: "heat" },
   "generator-pair": { ...lesson(-4, 2), stage: "heat" },
@@ -647,19 +652,21 @@ async function prepare(base: string, fixture: Scene["stage"] = "mid"): Promise<{
             ? smelterBanks()
             : fixture === "routing"
               ? routesYard()
-              : fixture === "heat"
-                ? heatYard()
-                : fixture === "power"
-                  ? powerYard()
-                  : fixture === "makers"
-                    ? makingThings()
-                    : fixture === "bench"
-                      ? blockedBench()
-                      : fixture === "input"
-                        ? sideFeed()
-                        : gates
-                          ? F.create({ tier: gateTier, seed: 3 })
-                          : staged(fixture === "orders" ? "study" : fixture);
+              : fixture === "charge"
+                ? chargeYard()
+                : fixture === "heat"
+                  ? heatYard()
+                  : fixture === "power"
+                    ? powerYard()
+                    : fixture === "makers"
+                      ? makingThings()
+                      : fixture === "bench"
+                        ? blockedBench()
+                        : fixture === "input"
+                          ? sideFeed()
+                          : gates
+                            ? F.create({ tier: gateTier, seed: 3 })
+                            : staged(fixture === "orders" ? "study" : fixture);
   if (name === "first-pole") {
     fillHand(yard);
     yard.told = yard.done.length;
@@ -1384,6 +1391,7 @@ function steps(view: Scene, at: number, focus = ""): Step[] {
     view.stage === "small" ||
     view.stage === "banks" ||
     view.stage === "routing" ||
+    view.stage === "charge" ||
     view.stage === "heat" ||
     view.stage === "power" ||
     view.stage === "makers" ||

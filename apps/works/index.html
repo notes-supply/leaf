@@ -929,13 +929,13 @@
          still wraps within the card, with one continuous tap target. */
       .k-info .k-info-tag .k-named,
       .k-info .k-info-glance .k-named,
-      .k-info .rod-run .k-named[data-ref^="tile:"] {
+      .k-info .wide-ports .k-named[data-ref^="tile:"] {
         display: inline-block;
         max-width: 100%;
       }
-      /* A rod name stays a single target. Keep it inline so its full stop
+      /* Rod and cell names stay single targets. Keep it inline so its full stop
          cannot wrap onto the next line by itself in Chromium. */
-      .k-info .rod-run .k-named[data-ref^="item:"] {
+      .k-info .wide-ports .k-named[data-ref^="item:"] {
         white-space: nowrap;
       }
       /* Keep the last name with its sentence when a use or a stoppage wraps. */
@@ -1114,8 +1114,8 @@
         text-decoration: underline dotted var(--k-faint);
         text-underline-offset: var(--k-label-gap);
       }
-      /* A Reactor's input rule sits next to its label. Both may wrap. */
-      .k-info:has(.rod-run) .k-info-block.line {
+      /* A wide piece's input rule sits next to its label. Both may wrap. */
+      .k-info:has(.wide-ports) .k-info-block.line {
         grid-template-columns: max-content minmax(0, 1fr);
         font: var(--f-small);
         .k-info-title {
@@ -1185,9 +1185,15 @@
           }
         }
       }
+      /* An outlet changes from a short direction to a named receiver as it turns.
+         Keep the labels above their values so the controls below stay still. */
+      .k-tip.k-info.pinned:not(.sheet):has(.charge-run) .k-info-stat {
+        flex-flow: column;
+        align-items: flex-start;
+      }
       /* A full turn must leave Rotate under the finger. Give the input
          switch room for the longest side and reserve the rest for Rotate. */
-      .k-tip.k-info.pinned:has(.rod-run) .k-info-acts {
+      .k-tip.k-info.pinned:has(.wide-ports) .k-info-acts {
         > .front-inputs {
           flex: 1 1 54%;
         }
@@ -1195,7 +1201,16 @@
           flex: 1 1 30%;
         }
       }
-      .k-tip.k-info.sheet:has(.rod-run) .k-info-acts > .front-inputs {
+      .k-tip.k-info.pinned:not(.sheet):has(.charge-run) .k-info-acts {
+        > .front-inputs,
+        > .clk-open {
+          padding-inline: 0;
+        }
+        > .front-inputs {
+          flex-basis: 65%;
+        }
+      }
+      .k-tip.k-info.sheet:has(.wide-ports) .k-info-acts > .front-inputs {
         min-height: calc(2lh + 2 * var(--k-label-gap) + 5 * var(--u));
       }
       /* Make and its picture share a column when the recipe has a button next to it. */

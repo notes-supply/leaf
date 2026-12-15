@@ -91,7 +91,7 @@ function words(k: Kit, y: Yard, i: number, state: string): Words {
   if (state === "unpowered") return { line: NO_POWER };
   const out = asItem(k, y.holders.out[k.holderOf(y, i)] ?? k.NONE);
   if (out !== null && state === "waiting")
-    return { line: `Waiting: no room to the ${direction(y.dir[i] ?? 0)} for its charged cells.` };
+    return { line: `Waiting: no room to the ${direction(y.dir[i] ?? 0)} for its charged cells.`, waitingOut: out };
   if (out !== null) return outWords(k, y, i, state, out);
   return state === "working"
     ? { line: `Charging cells${slow(k, y)}.` }

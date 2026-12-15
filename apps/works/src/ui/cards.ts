@@ -29,6 +29,7 @@ import {
   type ArmDistance,
   BELT,
   carries,
+  CHARGED,
   DEPOT,
   type Dir,
   direction,
@@ -116,7 +117,7 @@ import {
 } from "./goal.ts";
 import type { Rods } from "./heat.ts";
 import { groundCard, type GroundPrint, type LandHands, plotCard, type PlotPrint } from "./land.ts";
-import type { LaunchPrint } from "./launch.ts";
+import { chargePurpose, type LaunchPrint } from "./launch.ts";
 import { unpacking } from "./loads.ts";
 import { depositRows, madeRows, stepCard } from "./made.ts";
 import type { Flow } from "./numbers.ts";
@@ -289,7 +290,7 @@ export interface StandingPrint extends SorterPrint, CratePrint {
   readonly mix: number | null;
   /** For a grower: what it took in and gave out in the yard's last minute, as the page counted it (`grown.ts`). */
   readonly counted: { readonly took: number; readonly gave: number; readonly seconds: number } | null;
-  /** For a charger or a launch pad: the ticks to the next beat, and a pad's reading and what the page counted of it (`launch.ts`). */
+  /** For a charger or a launch pad: the time to the next beat, and a pad's reading and what the page counted of it (`launch.ts`). */
   readonly launch: LaunchPrint | null;
   /**
    * Its clock, where it has one and the yard may set clocks (never in a visit): the clock's own card
@@ -571,7 +572,8 @@ const spareBlocks = (p: MachinePrint): Block[] => (p.spare > 0 ? [{ body: `${p.s
 function machineCard(art: Art, p: MachinePrint, linked = false, hands?: Hands): Description {
   const { kind: k, grade } = p;
   // Above the first grade it says what that grade does more, and costs; at the first, what the kind is.
-  const what = grade > 1 ? gradeSays(k, grade, p.span) : (KIND_INFO[k]?.what ?? "");
+  const charge = k === CHARGED.by && grade === 1 && !p.later;
+  const what = charge ? chargePurpose.what : grade > 1 ? gradeSays(k, grade, p.span) : (KIND_INFO[k]?.what ?? "");
   if (p.later) return { ...machineFace(art, p), tag: what };
   const stats: Stat[] = [];
   const draw = drawnAt(k, grade) / POWER;
@@ -586,6 +588,7 @@ function machineCard(art: Art, p: MachinePrint, linked = false, hands?: Hands): 
   const rows: Row[] = pageOf(k)?.rows?.(p) ?? [];
   return {
     ...machineFace(art, p),
+    ...(charge ? { mentions: chargePurpose.mentions } : {}),
     tag: p.arm ? "Longer trips take more time." : p.lock && !linked ? `${what} ${p.lock}.` : what,
     brief: what,
     blocks: [
@@ -650,6 +653,7 @@ function statusNames(p: StandingPrint, status: string): Mention[] {
   if (p.fuelFrom) names.push(...p.fuelFrom);
   if (p.rods) names.push(...p.rods.names);
   if (p.heatFrom) names.push(...p.heatFrom);
+  if (p.launch?.charge) names.push(...p.launch.charge.from);
   for (const n of goods) if (n != null) names.push(...itemNames(n));
   // The held status can still name a load that has passed the tile.
   if ((carries(p.machine.kind) || p.machine.kind === LEAPFROG) && p.state !== "idle")
@@ -692,7 +696,7 @@ function inputs(p: StandingPrint): Block[] {
   return [
     {
       title: "Inputs",
-      ...(p.rods ? { line: true } : {}),
+      ...(p.rods || p.launch?.charge ? { line: true } : {}),
       body: `All but ${p.frontInputs ? except : direction(p.straight)}`,
     },
   ];
@@ -750,7 +754,8 @@ function standingCard(art: Art, p: StandingPrint, hands: Hands): Description {
   if (p.frontInputs !== null)
     actions.push({
       label: p.frontInputs ? `Close ${direction(p.straight)} inputs` : "Take from every side",
-      look: isMaker(k) || MIX_OF[k] || p.rods ? "wood sm front-inputs" : "wood sm",
+      toggle: "front-inputs",
+      look: isMaker(k) || MIX_OF[k] || p.rods || p.launch?.charge ? "wood sm front-inputs" : "wood sm",
       about: "The outlets stay clear. The other three sides always take things in.",
       on: () => {
         if (hands.act({ do: "frontInputs", x, y, on: !p.frontInputs })) yardSfx.belt();
@@ -810,7 +815,8 @@ function standingCard(art: Art, p: StandingPrint, hands: Hands): Description {
   if (p.cause) said.classList.add("cause");
   if (p.size) said.classList.add("crate-lid");
   if (p.fuelFrom) said.classList.add("burn-order");
-  if (p.rods) said.classList.add("burn-order", "rod-run");
+  if (p.rods || p.launch?.charge) said.classList.add("burn-order", "wide-ports");
+  if (p.launch?.charge) said.classList.add("charge-run");
   if (k === BELT) said.classList.add("belt-run");
   // The distance or direction controls keep their place when a turn swaps neighbours.
   const report = route
@@ -876,7 +882,9 @@ function standingCard(art: Art, p: StandingPrint, hands: Hands): Description {
             {
               body: state,
               together:
-                p.size || p.pylon || p.rods || p.connection !== undefined ? ("from-top" as const) : recipe || !!p.cause,
+                p.size || p.pylon || p.rods || p.launch?.charge || p.connection !== undefined
+                  ? ("from-top" as const)
+                  : recipe || !!p.cause,
             },
           ]
         : []),
