@@ -3279,7 +3279,7 @@
           );
           bottom: var(--floor);
           width: calc(100% - var(--side));
-          max-height: min(72vh, calc(100dvh - var(--floor) - var(--sheet-top, 0px) - var(--u) * 2));
+          max-height: calc(100dvh - var(--floor) - var(--sheet-top, 0px) - var(--u) * 2);
         }
         /* A full book already covers the tools. Its cards can use the same space. */
         body.panel-open:has(> #panel.full:not([hidden]), > #panel .land-list) {
@@ -3312,10 +3312,7 @@
           width: 100%;
           padding-inline: max(var(--k-group-gap), env(safe-area-inset-left, 0px))
             max(var(--k-group-gap), env(safe-area-inset-right, 0px));
-          max-height: min(
-            72vh,
-            calc(100dvh - var(--floor) - max(var(--sheet-top, 0px), var(--sideb, 0px)) - var(--u) * 2)
-          );
+          max-height: calc(100dvh - var(--floor) - max(var(--sheet-top, 0px), var(--sideb, 0px)) - var(--u) * 2);
         }
         /*
          * At the Town rung the key stands over the country's bar, bottom right, three units up
@@ -3324,11 +3321,8 @@
         body.town-rung:is(.abroad, .far) > .k-tip.k-info.sheet:not(.top) {
           --over-key: calc(var(--bottom) + var(--abroadh, 0px) + var(--u) * 5 + var(--keyh, 0px));
           bottom: max(var(--floor), var(--over-key));
-          max-height: min(
-            72vh,
-            calc(
-              100dvh - max(var(--floor), var(--over-key)) - max(var(--sheet-top, 0px), var(--sideb, 0px)) - var(--u) * 2
-            )
+          max-height: calc(
+            100dvh - max(var(--floor), var(--over-key)) - max(var(--sheet-top, 0px), var(--sideb, 0px)) - var(--u) * 2
           );
         }
         #hand:has(> .say:empty) {

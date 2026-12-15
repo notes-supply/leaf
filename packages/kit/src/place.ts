@@ -37,11 +37,6 @@ export interface Placed {
   readonly most: number;
 }
 
-export interface Sheeted {
-  readonly edge: "top" | "bottom";
-  readonly most: number;
-}
-
 export const EDGE = 4;
 export const GAP = 8;
 
@@ -256,20 +251,17 @@ export function clear(
  * reserved for sheets above the Works' tools before giving up the nearer end. */
 export const sheetMinimum = (h: number, screen: number): number => Math.min(h, screen / 3);
 
-export function sheet(h: number, thing: Box | null, room: Room): Sheeted {
-  const floor = room.floor ?? 0;
-  const ceiling = room.ceiling ?? 0;
-  const full = room.h - floor - EDGE;
-  if (!thing || thing.keep?.foot === true) return { edge: "bottom", most: Math.floor(full) };
+/** Pick the edge that leaves the subject clear, or covers the least of it.
+ * Only the screen and its fixed controls limit the height of a sheet. */
+export function sheet(h: number, thing: Box | null, room: Room): "top" | "bottom" {
+  if (!thing || thing.keep?.foot) return "bottom";
   const t = within(thing, room);
   const partner = thing.keep?.partner;
   const other = partner ? within(partner, room) : t;
-  const under = room.h - floor - (Math.max(t.y1, other.y1) + GAP);
-  const over = Math.min(t.y0, other.y0) - GAP - ceiling;
-  if (h <= under) return { edge: "bottom", most: Math.floor(Math.min(full, under)) };
-  if (h <= over) return { edge: "top", most: Math.floor(Math.min(full, over)) };
-  if (partner && Math.max(under, over) < sheetMinimum(h, room.h)) return sheet(h, partner, room);
-  return under >= over
-    ? { edge: "bottom", most: Math.floor(Math.max(0, under)) }
-    : { edge: "top", most: Math.floor(over) };
+  const under = room.h - (room.floor ?? 0) - Math.max(t.y1, other.y1) - GAP;
+  const over = Math.min(t.y0, other.y0) - GAP - (room.ceiling ?? 0);
+  if (h <= under) return "bottom";
+  if (h <= over) return "top";
+  if (partner) return sheet(h, partner, room);
+  return under >= over ? "bottom" : "top";
 }
