@@ -1,4 +1,4 @@
-// leaf-dry: play_state works_lands town_orders town_gifts -> posted contributors counted credited wanted missing missingIngot missingGear missingHamper surplus perGoodFull payingRoutes oldCaps newGoods newUseful readyToFill shortened choicesLost creditedNow leftNow lost unread
+// leaf-dry: play_state works_lands town_orders town_gifts -> posted contributors counted credited wanted missing missingIngot missingGear missingHamper surplus perGoodFull payingRoutes oldCaps newGoods newUseful goodsOnRoad pooledInHour readyToFill shortened choicesLost creditedNow leftNow lost unread
 // Compare the posted orders with the shared targets. Recreate the old limits for an hour
 // on each route that was contributing, to distinguish stopped lines from a full good.
 // No member, route or yard leaves the gate.
@@ -38,6 +38,8 @@ const totals = {
   oldCaps: 0,
   newGoods: 0,
   newUseful: 0,
+  goodsOnRoad: 0,
+  pooledInHour: 0,
   readyToFill: 0,
   shortened: 0,
   choicesLost: 0,
@@ -90,9 +92,29 @@ for (const o of open) {
     const routes = y.routes.filter((r) => r.town === o.town);
     if (!routes.length) continue;
     totals.payingRoutes += routes.length;
+    for (const r of routes) {
+      // The first ring holds the dock's goods. Each following ring holds one cart.
+      for (let k = F.WAITING; k <= r.carts; k++) totals.goodsOnRoad += F.ringSize(r, k);
+    }
     const saved = y.towns.orders[o.town];
     if (saved && F.ALL_ITEMS.some((k) => (saved.cap[k] ?? 0) < (want[k] ?? 0))) totals.oldCaps++;
     const before = F.gaveTo(y, o.town, o.n).slice();
+    const shared = F.decode(forgetting(row.state), lands);
+    if (!shared) {
+      totals.unread++;
+      continue;
+    }
+    const earlier = before.reduce((a, b) => a + b, 0);
+    const limit = earlier + pool.target - counted;
+    const pooled = [...shared.towns.orders];
+    pooled[o.town] = { n: o.n, want: pool.want, cap: pool.want.map((n) => Math.min(n, limit)), limit, last: [] };
+    shared.towns = { ...shared.towns, orders: pooled };
+    const again = anHour(shared);
+    if ("refused" in again) {
+      totals.unread++;
+      continue;
+    }
+    totals.pooledInHour += F.gaveTo(again.y, o.town, o.n).reduce((a, b) => a + b, 0) - earlier;
     const orders = [...y.towns.orders];
     orders[o.town] = { n: o.n, want, cap: want.slice(), last: [] };
     y.towns = { ...y.towns, orders };
