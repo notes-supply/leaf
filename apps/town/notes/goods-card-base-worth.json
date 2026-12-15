@@ -1,0 +1,9 @@
+{
+  "id": "goods-card-base-worth",
+  "at": "2026-12-15T08:32Z",
+  "title": "Base worth moves to the figures on goods cards",
+  "lines": [
+    "The goods card header now keeps just the picture and name, with the use or buyer right below.",
+    "Base worth sits last with the other figures on every good, including ones the depot refuses. A phone shows two columns, a wide card can fit four."
+  ]
+}
