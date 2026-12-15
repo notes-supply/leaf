@@ -86,7 +86,7 @@ import { $, button } from "../ui/parts.ts";
 import { inWorld, OFF_WORLD, place, signsAt, YARD_ART_FROM, YARDS_FROM } from "../view/camera.ts";
 import { lookAt, worldAt, worldCamera, zoomTo } from "../world-camera.ts";
 import { worldKnown } from "../world-known.ts";
-import { yardReads } from "../yard.ts";
+import { yardReadCost, yardReads } from "../yard.ts";
 import { townBuyers } from "./buyers.ts";
 import {
   type Board,
@@ -1415,7 +1415,12 @@ export async function openWorldUi(w: World, alone: () => void): Promise<void> {
   // A journey through a writer change follows the yard's clock and its owner's last visible pose.
   Reflect.set(globalThis, "worksVisit", () => {
     const owner = visibleOthers().find((f) => f.member.player === S.visiting?.id);
-    return { tick: S.home.tick, reads: yardReads(), owner: owner && { x: owner.x, alpha: owner.alpha } };
+    return {
+      tick: S.home.tick,
+      reads: yardReads(),
+      readCost: yardReadCost(),
+      owner: owner && { x: owner.x, alpha: owner.alpha },
+    };
   });
   Reflect.set(globalThis, "worksPieces", (name: string): { x: number; y: number }[] => {
     const y = S.world;

@@ -95,9 +95,9 @@ afterEach(() => {
   forgetLedger();
 });
 
-async function opened(routes: Record<string, Route>): Promise<Play<Count, Add, string>> {
+async function opened(routes: Record<string, Route>, reader = COUNTER): Promise<Play<Count, Add, string>> {
   world = standin(routes);
-  const play = await openPlay<Count, Add, string>("raid", COUNTER, {
+  const play = await openPlay<Count, Add, string>("raid", reader, {
     player: "p",
     retry: { first: 1, most: 4, jitter: 0 },
     notYet: { every: 1, tries: 3 },
@@ -450,6 +450,27 @@ describe("sending commands", () => {
     expect(heard).toEqual([true]);
     await play.refresh();
     expect(play.state).toEqual({ n: 42 });
+  });
+
+  test("a press overtaking a refresh while it is being unpacked keeps its state and revision", async () => {
+    const { routes } = counterLeaf(5);
+    const started = Promise.withResolvers<Count>();
+    const finish = Promise.withResolvers<void>();
+    const play = await opened(routes, {
+      ...COUNTER,
+      prepare(view) {
+        started.resolve(view);
+        return finish.promise;
+      },
+    });
+    const read = play.refresh();
+    expect(await started.promise).toEqual({ n: 5 });
+    await play.send({ do: "add", by: 2 });
+    const rev = play.rev;
+    finish.resolve();
+    await read;
+    expect(play.state).toEqual({ n: 7 });
+    expect(play.rev).toBe(rev);
   });
 
   test("a refresh asked before a command, answered after it, does not take the page back", async () => {

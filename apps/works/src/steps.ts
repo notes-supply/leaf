@@ -21,13 +21,18 @@ export function atOnce<T>(steps: Generator<void, T>): T {
  * Every step, a few milliseconds of them at a time, with the browser given a turn between (a message
  * to itself, which no timer's least wait holds back). Nothing more is run once `sc` has closed.
  */
-export function inSteps<T>(steps: Generator<void, T>, sc: Scope): Promise<T> {
+export function inSteps<T>(
+  steps: Generator<void, T>,
+  sc: Scope,
+  timed?: (from: number, to: number) => void,
+): Promise<T> {
   const turn = new MessageChannel();
   sc.hold(() => turn.port1.close());
   return new Promise((done, failed) => {
     const run = (): void => {
+      const start = performance.now();
       try {
-        const until = performance.now() + SLICE_MS;
+        const until = start + SLICE_MS;
         for (let next = steps.next(); ; next = steps.next()) {
           if (next.done) {
             turn.port1.close();
@@ -39,6 +44,8 @@ export function inSteps<T>(steps: Generator<void, T>, sc: Scope): Promise<T> {
         turn.port2.postMessage(0);
       } catch (error) {
         failed(error);
+      } finally {
+        timed?.(start, performance.now());
       }
     };
     sc.on(turn.port1, "message", run);
