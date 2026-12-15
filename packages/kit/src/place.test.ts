@@ -192,6 +192,20 @@ describe("a card asking for the most room, clear of what stands over the canvas 
     expect(card.h).toBeGreaterThanOrEqual(tools.y - order.y - order.h - GAP * 2);
   });
 
+  test("a linked card can overlap an Arm's sweep but leaves the press, base and top controls clear", () => {
+    const room = { w: 1920, h: 1080 };
+    const size = { w: 660, h: 1072 };
+    const gear = { x: 1787, y: 622, w: 72, h: 30 };
+    const arm = { x: 916, y: 515, w: 64, h: 64 };
+    const top = { x: 879, y: 12, w: 1029, h: 60 };
+    const tools = { x: 86, y: 924, w: 1749, h: 144 };
+    const sweep = { x: 660, y: 259, w: 576, h: 576, keep: { partner: gear, preferBeside: true } };
+    const p = roomiest(size, sweep, room, [arm, top, tools]);
+    const card = { ...p, w: size.w, h: Math.min(p.most, size.h) };
+    expect([arm, top, tools, gear].some((b) => overlaps(card, b))).toBe(false);
+    expect(card.h).toBeGreaterThanOrEqual(tools.y - top.y - top.h - GAP * 2);
+  });
+
   test("a tall card borrows the quiet message strip before it covers the tools", () => {
     const screen = { w: 1920, h: 1080 };
     const piece = { x: 624, y: 552, w: 96, h: 96, keep: { preferBeside: true } };

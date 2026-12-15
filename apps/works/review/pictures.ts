@@ -1197,6 +1197,55 @@ function tryCoveredUndo(w: number, h: number): Step[] {
   ];
 }
 
+/** Measure the frame, including the border, in each revision. Keep a second
+ * native view of the last row when a member has to scroll to reach it. */
+function cardPictures(w: number): Step[] {
+  return [
+    [
+      "eval",
+      `(async () => {
+        const card = () => document.querySelector(".k-info.pinned");
+        if (!card()?.offsetHeight) throw Error("--cards needs an open card at ${w}px");
+        const box = () => {
+          const {left, top, right, bottom} = card().getBoundingClientRect();
+          return {left, top, right, bottom};
+        };
+        const before = box();
+        const panes = () => [card(), ...card().querySelectorAll(".k-info-mid")];
+        const start = panes().map(p => p.scrollTop);
+        const scroll = async end => {
+          // A live count can replace the middle. Re-read it until the last
+          // row and its scroll cue agree in the painted card.
+          const until = performance.now() + 2000;
+          let still = 0;
+          while (still < 2) {
+            if (performance.now() > until) throw Error("The card never finished scrolling");
+            let ready = true;
+            panes().forEach((p, i) => {
+              if (!/^(auto|scroll)$/.test(getComputedStyle(p).overflowY)) return;
+              const max = p.scrollHeight - p.clientHeight;
+              const top = end ? max : Math.min(start[i] ?? 0, max);
+              if (Math.abs(p.scrollTop - top) > 1) {
+                p.scrollTo({top, behavior: "instant"});
+                ready = false;
+              }
+              if (end && p.matches(".k-info-mid.more")) ready = false;
+            });
+            still = ready ? still + 1 : 0;
+            await new Promise(resolve => requestAnimationFrame(resolve));
+          }
+          return true;
+        };
+        window.restoreCardScroll = () => scroll(false);
+        await scroll(true);
+        return {cardFit: innerWidth, before, end: box(), moved: panes().some((p,i) => p.scrollTop > start[i] + 1)};
+      })()`,
+    ],
+    ["shot", `end-${w}`],
+    ["eval", "window.restoreCardScroll()"],
+  ];
+}
+
 function steps(view: Scene, at: number, focus = ""): Step[] {
   const fit = `(${textFit.toString()})(${name === "research-end" || name === "research-glass"},${linkFit.toString()})`;
   const measure =
@@ -1711,6 +1760,7 @@ function steps(view: Scene, at: number, focus = ""): Step[] {
     ...(preview || (measured && !checkUndo(w))
       ? []
       : [["eval", checkUndo(w) ? `(window.roomFit = ${measure}, true)` : measure]]),
+    ...(!preview && process.env.LEAF_PICTURE_CARDS === "1" ? cardPictures(w) : []),
     ...(name === "splitter-dock" && w < 660 ? turnSplitter() : []),
     ...(readsQuestion
       ? [

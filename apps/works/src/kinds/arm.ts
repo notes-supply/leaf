@@ -1,5 +1,16 @@
 /** The Arm is still "leapfrog" in commands, plans and yard saves. */
-import { DX, DY, flightPickup, hopReach, hopWork, isItem, nextOf, PACE, TICK_MS } from "@sequoia-leaf/factory";
+import {
+  DX,
+  DY,
+  flightPickup,
+  hopReach,
+  hopWork,
+  isItem,
+  ITEM_INFO,
+  nextOf,
+  PACE,
+  TICK_MS,
+} from "@sequoia-leaf/factory";
 import { GOLD } from "@sequoia-leaf/kit/palette.ts";
 
 import { FOLDED, stroke } from "../art/arm.ts";
@@ -76,7 +87,8 @@ export const arm: KindPage = {
     blocks: armBlocks,
     actions: armActions,
     pace: (p) => ({ label: "Moves", value: armRate(p.rate ?? 0) }),
-    said: (p) => `${tilesAway(p.pickup ?? 1, p.straight + 2)} to ${tilesAway((p.reach ?? 1) + 1, p.straight)}`,
+    said: (p) =>
+      p.state === "waiting" ? `Waiting for ${p.set === null ? "an item" : ITEM_INFO[p.set]?.many}.` : (p.line ?? ""),
   },
   says: (h) =>
     `Pick up ${tilesAway(h.pickup ?? 1, h.dir + 2)}. Drop ${tilesAway((h.hop ?? 1) + 1, h.dir)}.${h.finger ? "" : h.turns}`,

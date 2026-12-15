@@ -47,6 +47,7 @@ import {
   ITEM_INFO,
   type Kind,
   KIND_INFO,
+  LEAPFROG,
   type Load,
   loadHolds,
   makes,
@@ -634,7 +635,7 @@ function statusNames(p: StandingPrint, status: string): Mention[] {
   const names: Mention[] = [...(p.cause?.mentions ?? [])];
   for (const n of goods) if (n != null) names.push(...itemNames(n));
   // The held status can still name a load that has passed the tile.
-  if (p.machine.kind === BELT && p.state !== "idle")
+  if ((p.machine.kind === BELT || p.machine.kind === LEAPFROG) && p.state !== "idle")
     for (const n of ALL_ITEMS) {
       const name = many(n);
       if (status.includes(name)) names.push({ name, ref: itemRef(n) });
@@ -778,16 +779,29 @@ function standingCard(art: Art, p: StandingPrint, hands: Hands): Description {
   // How it stands (`STATUS`): room for two lines where the card has it, and while the card is up never less than its
   // tallest status has taken (`Hands.statusRoom`), so the card is one size whatever it says.
   const status = saidOf(p);
-  const said = el("span", p.trouble ? `${STATUS} k-coral` : STATUS, {}, ...mentions(status, statusNames(p, status)));
+  const arm = k === LEAPFROG && p.purpose;
+  const said = el("span", p.trouble ? "k-coral" : "", {}, ...mentions(status, statusNames(p, status)));
   if (p.cause) said.classList.add("cause");
   if (k === BELT) said.classList.add("belt-run");
+  // The distance controls need their place even when a turn swaps both neighbours.
+  const report = arm
+    ? el(
+        "div",
+        "arm-line",
+        {},
+        el("span", "", {}, ...mentions(arm.what, arm.mentions)),
+        el("span", "", {}, ...mentions(arm.next, arm.mentions)),
+        said,
+      )
+    : said;
+  report.classList.add(STATUS);
   const room = hands.statusRoom(x, y);
-  if (room > 0) said.style.minHeight = `${room}px`;
+  if (room > 0) report.style.minHeight = `${room}px`;
   const named = el("span", "k-thing-name", { text: base.name });
   if (!p.factory) link(named, machineRef(k, m.grade, m.span));
   // On a short sheet the same price is already on Remove and on the machine's own card.
   const paidBack = !p.visiting && !p.factory && p.refund > 0 && p.refund === m.price;
-  const purpose = p.purpose;
+  const purpose = arm ? null : p.purpose;
   const recipe = isMaker(k) && p.frontInputs === null;
   // On a backed-up line the receiver is the next link to follow. Put it
   // before the route back to the supplier, even on a short sheet.
@@ -823,7 +837,7 @@ function standingCard(art: Art, p: StandingPrint, hands: Hands): Description {
             : { tag: purpose.what, glance: purpose.next }),
           mentions: purpose.mentions,
         }
-      : { tag: said }),
+      : { tag: report }),
     // What a kind says is wrong with it comes first, straight under the status; the numbers and rows are under it.
     trouble: [
       ...(purpose ? [{ body: state, together: recipe || !!p.cause }] : []),

@@ -22,6 +22,8 @@ import {
   type Goal,
   GOALS,
   GROW_OF,
+  hopPickup,
+  hopReach,
   isFolio,
   isItem,
   isKind,
@@ -42,6 +44,7 @@ import {
   nextOf,
   NONE,
   type Open,
+  pickupOf,
   pieceOf,
   REACTOR,
   RECIPE,
@@ -60,7 +63,7 @@ import {
   type Yard,
 } from "@sequoia-leaf/factory";
 import type { Mention, Row } from "@sequoia-leaf/kit/card.ts";
-import { coinsText } from "@sequoia-leaf/kit/say.ts";
+import { coinsText, tilesText } from "@sequoia-leaf/kit/say.ts";
 
 import { researchListed } from "../figure/reach.ts";
 import { feeds } from "../kinds/carrier.ts";
@@ -260,6 +263,27 @@ function placed(w: Yard, i: number): Mention | null {
   const base = pieceOf(w, i);
   const kind = w.kind[base] ?? NONE;
   return isKind(kind) ? { name: machineMention(kind).name, ref: tileRef(base) } : null;
+}
+
+/** The pickup and drop are the two squares the member chose. Name those
+ * places even if a piece on one of them cannot pass the current load. */
+export function armAt(w: Yard, i: number): Purpose {
+  const pickup = placed(w, pickupOf(w, i));
+  const drop = placed(w, nextOf(w, i));
+  const dir = w.dir[i] ?? 0;
+  const mentions: Mention[] = [];
+  const end = (piece: Mention | null, side: number, tiles: number) => {
+    const way = direction(side);
+    if (!piece) return `${tilesText(tiles)} ${way}`;
+    const name = pickup?.name === drop?.name ? `${way} ${piece.name}` : piece.name;
+    mentions.push({ name, ref: piece.ref });
+    return `at the ${name}`;
+  };
+  return {
+    what: `Picks up ${end(pickup, dir + 2, hopPickup(w, i))}.`,
+    next: `Drops ${end(drop, dir, hopReach(w, i) + 1)}.`,
+    mentions,
+  };
 }
 
 // Clear this line already finds the connected carriers once per yard revision.

@@ -2173,11 +2173,19 @@
       .k-info:has(.arm-reach) .k-info-aside:has(.paid-back) {
         display: none;
       }
-      /* A turn can leave a load waiting. Give the distances the same line
-         height as the warning so Rotate stays under the pointer. */
-      .k-info:has(.arm-reach) .said {
+      /* Leave room for both ends and the load, including an empty drop
+         after a turn. Rotate stays under the pointer. */
+      .k-info .said.arm-line {
         font: var(--f-read);
+        line-height: var(--t-m);
+        min-height: 3lh;
         text-wrap: balance;
+      }
+      .k-info.pinned:not(.sheet) .said.arm-line {
+        min-height: 4lh;
+      }
+      .arm-line > span {
+        display: block;
       }
       .k-info:has(.arm-reach) .k-info-note {
         white-space: normal;

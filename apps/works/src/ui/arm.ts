@@ -12,13 +12,15 @@ import {
   LEAPFROG,
   makes,
 } from "@sequoia-leaf/factory";
-import type { Action, Block } from "@sequoia-leaf/kit/card.ts";
+import { type Action, type Block, mentions } from "@sequoia-leaf/kit/card.ts";
 import { choices } from "@sequoia-leaf/kit/choices.ts";
+import { el } from "@sequoia-leaf/kit/dom.ts";
 import { exact, PER_MINUTE, tilesText } from "@sequoia-leaf/kit/say.ts";
 import { sfx } from "@sequoia-leaf/kit/sound.ts";
 
 import type { Art } from "../art/index.ts";
 import type { Hands, StandingPrint } from "./cards.ts";
+import { itemNames } from "./refs.ts";
 
 const itemName = (n: Item | null) => (n === null ? "Any item" : (ITEM_INFO[n]?.name ?? ""));
 export const tilesAway = (tiles: number, dir: number) => `${tilesText(tiles)} ${direction(dir)}`;
@@ -75,7 +77,13 @@ export function armEnds(
 
 export function armBlocks(p: StandingPrint, hands?: Hands): Block[] {
   const arm = { pickup: p.pickup ?? 1, reach: p.reach ?? 1, dir: p.straight };
-  const filter = { title: "Only this item", note: p.set === null && !p.visiting ? "" : itemName(p.set) };
+  const note =
+    p.set === null
+      ? p.visiting
+        ? itemName(null)
+        : ""
+      : el("span", "", {}, ...mentions(itemName(p.set), itemNames(p.set)));
+  const filter = { title: "Only this item", note };
   const set = p.visiting || !hands ? undefined : (choice: Hop) => hands.act({ do: "hop", x: p.x, y: p.y, ...choice });
   return [...armEnds(arm, p.machine.grade, p.machine.clock, set), filter];
 }
