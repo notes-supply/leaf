@@ -2,6 +2,9 @@ import { expect, test } from "bun:test";
 
 import {
   ALL_GOALS,
+  ALL_KINDS,
+  BELT,
+  CARTDOCK,
   create,
   forAt,
   goal,
@@ -9,18 +12,39 @@ import {
   isNode,
   item,
   ITEM_INFO,
+  type Kind,
   kind,
   KIND_INFO,
   LAND,
   unlockedBy,
 } from "@sequoia-leaf/factory";
 import type { Row } from "@sequoia-leaf/kit/card.ts";
+import { namedIn } from "@sequoia-leaf/kit/face.ts";
 
 import { researchListed } from "../figure/reach.ts";
-import { machineRef, nodeRef, plotRef, recipeRef, tierRef, unlockRef } from "./refs.ts";
-import { goalRows, itemRows, openedBy, studyPurpose, tierRows } from "./relations.ts";
+import { itemRef, machineRef, nodeRef, plotRef, recipeRef, tierRef, unlockRef } from "./refs.ts";
+import { goalRows, itemRows, openedBy, piecePurpose, studyPurpose, tierRows } from "./relations.ts";
 
 const refs = (rows: readonly Row[]): string[] => rows.flatMap((row) => row.things.map((t) => t.ref));
+
+function purposeLinks(k: Kind) {
+  const { what, mentions } = piecePurpose(k);
+  return namedIn(what, mentions).parts.flatMap((part) => (typeof part === "string" ? [] : [part.ref]));
+}
+
+test("a piece leads to the goods and pieces its own purpose names, without a yard or a running machine", () => {
+  for (const k of ALL_KINDS) {
+    expect(piecePurpose(k).what).toBeTruthy();
+    expect(purposeLinks(k)).not.toContain(machineRef(k));
+  }
+  expect(purposeLinks(CARTDOCK)).toContain(machineRef(BELT));
+  expect(purposeLinks(kind("smelter"))).toEqual([
+    itemRef(item("salvage")),
+    itemRef(item("copper")),
+    itemRef(item("ingot")),
+    itemRef(item("slag")),
+  ]);
+});
 
 test("each unlock leads back to its goal, even the other plots in a parcel", () => {
   const { open } = create({ tier: 10, seed: 3 });
