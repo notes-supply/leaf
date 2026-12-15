@@ -64,6 +64,7 @@ import {
   signUnder,
   streetOf,
 } from "../country-behind.ts";
+import { prepareGate } from "../figure/gate.ts";
 import { visibleOthers } from "../figure/others.ts";
 import { SKINS } from "../figure/skins.ts";
 import { youAt } from "../figure/you.ts";
@@ -82,6 +83,7 @@ import { dockLinks, stillThere } from "../sends/ends.ts";
 import { sendHooks } from "../sends/offering.ts";
 import { spent } from "../spent.ts";
 import { S } from "../state.ts";
+import { inSteps } from "../steps.ts";
 import { setTool } from "../tools.ts";
 import { openDockCard } from "../ui/card.ts";
 import { coinsFrom, feed } from "../ui/notes.ts";
@@ -332,9 +334,9 @@ function tellRide(ride: Ride | null): void {
 }
 
 /** The site the running yard stands on, by Leaf's claims: the member's home, or in a visit its owner's. */
-function runningHome(w: World): Site | undefined {
+function runningHome(w: World, claims = on.claims): Site | undefined {
   const who = S.visiting?.id;
-  const site = who === undefined ? on.claims.mine : on.claims.claims.find((c) => c.player === who)?.site;
+  const site = who === undefined ? claims.mine : claims.claims.find((c) => c.player === who)?.site;
   return site === null || site === undefined ? undefined : w.sites.find((s) => s.id === site);
 }
 
@@ -342,9 +344,9 @@ function runningHome(w: World): Site | undefined {
  * The yard laid on its home site (in a visit, its owner's); with none, where the renderer put it. Close in the camera is
  * the yard's own (its pixels), so it stays on the same part of the yard; out on the country it stays over the same world point.
  */
-function yardSite(w: World): Site | undefined {
+function yardSite(w: World, claims = on.claims): Site | undefined {
   if (homeless.on) return;
-  return S.site === null ? runningHome(w) : w.sites.find((s) => s.id === S.site);
+  return S.site === null ? runningHome(w, claims) : w.sites.find((s) => s.id === S.site);
 }
 
 function placeYard(w: World): void {
@@ -1335,7 +1337,17 @@ export async function openWorldUi(w: World, alone: () => void): Promise<void> {
   // With no yard yet, the stand-in is kept off the world: nothing of a yard is drawn till one is made. A built yard on no
   // site is kept off it too, drawn alone: never on a site it does not hold.
   if (firstHome.on || homeless.on) Object.assign(place, { x: OFF_WORLD, y: OFF_WORLD });
-  await refresh();
+  // The first claims put the country behind the yard. Finish the route
+  // from its site gate before combining that work with the first map draw.
+  await refresh((answer) => {
+    const claims = readClaims(answer);
+    const site = claims && yardSite(w, claims);
+    const { land } = S.world;
+    if (!site || !land.id || land.w !== site.w || land.h !== site.h) return;
+    return inSteps(prepareGate(S.world, site.gate.x - site.x, site.gate.y - site.y), life, (from, to) =>
+      spent.window?.between("lane", from, to),
+    );
+  });
   bindYardPlace(() => yardSite(w));
   activeYard.use((yard) => {
     yard.hold(closePick);
