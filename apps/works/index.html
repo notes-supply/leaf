@@ -988,6 +988,7 @@
       }
       /* Keep a good with the comma or full stop that follows it. A long
          commission title can still wrap as one link. */
+      .k-info:has(.grower-intake) .k-info-glance .k-named[data-ref^="item:"],
       .k-info[data-kit-card^="item:"] .k-info-glance .k-named:is([data-ref^="item:"], [data-ref^="machine:"]) {
         display: inline;
         white-space: nowrap;
@@ -1261,12 +1262,14 @@
           flex: 1 1 30%;
         }
       }
-      .k-tip.k-info.pinned:not(.sheet):has(.charge-run) .k-info-acts {
+      .k-tip.k-info.pinned:not(.sheet):has(.charge-run, .grower-intake) .k-info-acts {
         > .front-inputs,
+        > .grower-intake,
         > .clk-open {
           padding-inline: 0;
         }
-        > .front-inputs {
+        > .front-inputs,
+        > .grower-intake {
           flex-basis: 65%;
         }
       }
@@ -1477,11 +1480,12 @@
       .k-info.pinned:has(.study-intake) .k-info-glance {
         min-height: 2lh;
       }
-      /* Both labels of the Study's switch get the same room. */
-      .k-tip.k-info.sheet .k-info-acts:has(.study-intake) {
+      /* Both labels of the Study and Grower switches get the same room. */
+      .k-tip.k-info.sheet .k-info-acts:has(.study-intake, .grower-intake) {
         display: grid;
         grid-template-columns: repeat(2, minmax(0, 1fr));
-        .study-intake {
+        .study-intake,
+        .grower-intake {
           min-height: calc(2lh + 2 * var(--k-label-gap) + 5 * var(--u));
         }
       }

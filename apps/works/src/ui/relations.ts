@@ -359,12 +359,20 @@ export function cartStopAt(w: Yard, i: number, what: string) {
 /** A Crate or Joiner takes any good. An Arm can drop over a crossing.
  * The blocked load already names the outlet, even when it refuses the item. */
 export function throughAt(w: Yard, i: number, k: Kind, blocked: boolean): Purpose {
-  const feeds = feedingPieces(w, i, ALL_ITEMS);
+  const crop = GROW_OF[k];
+  const feeds = feedingPieces(w, i, crop?.takes ?? ALL_ITEMS);
   // A Tunnel joins its two mouths underground, independently of any crossing.
   const span = w.span[i] ?? 0;
   if (span < 0) feeds.unshift(otherMouth(w, i));
-  const out = span > 0 ? otherMouth(w, i) : KIT.receiver(w, i, nextOf(w, i), NONE);
-  const target = !blocked && (span > 0 || takesFrom(w, out, i)) ? pieceOf(w, out) : null;
+  let target: number | null = null;
+  if (!blocked) {
+    if (crop) target = outletTile(w, i, crop.gives);
+    else if (span > 0) target = otherMouth(w, i);
+    else {
+      const out = KIT.receiver(w, i, nextOf(w, i), NONE);
+      if (takesFrom(w, out, i)) target = pieceOf(w, out);
+    }
+  }
   const mentions = neighbours(w, i, target === null ? feeds : [...feeds, target]);
   const from = list.format(mentions.slice(0, feeds.length).map((m) => `the ${m.name}`));
   const to = mentions[feeds.length];
@@ -526,7 +534,14 @@ export function piecePurpose(k: Kind): Purpose {
   if (known) return known;
   // The Joiner's second sentence explains when to use one in place of a belt.
   const description = KIND_INFO[k]?.what ?? "";
-  const what = k === JOINER ? description : sentence(description);
+  let what = k === JOINER ? description : sentence(description);
+  const crop = GROW_OF[k];
+  if (crop) {
+    // The seed is also the product. Give the return share once, even while the bed is full.
+    const seed = ITEM_INFO[crop.gives]?.many;
+    what = what.replace(`from ${seed} and `, "with ");
+    what += ` Send ${crop.extraEvery} of every ${crop.extraEvery + 1} back.`;
+  }
   const self = machineRef(k);
   const purpose = { what, next: "", mentions: names.filter((m) => m.ref !== self && what.includes(m.name)) };
   purposes.set(k, purpose);

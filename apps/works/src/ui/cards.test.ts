@@ -31,6 +31,7 @@ import {
   type Item,
   item,
   ITEM_INFO,
+  kind,
   LAND,
   landFrom,
   LEAPFROG,
@@ -98,6 +99,22 @@ function causeLinks(i: number) {
   if (p?.card !== "standing" || !p.cause) throw Error(`No cause for ${i}`);
   return namedIn(p.cause.line, p.cause.mentions).parts.flatMap((part) => (typeof part === "string" ? [] : [part.ref]));
 }
+
+test("the Grower follows a feeder along its edge and the splitter at its outlet, even while waiting for seed", () => {
+  const y = create({ tier: 8, seed: 3 });
+  S.world = y;
+  const i = at(y, ...xy(3, -2));
+  expect(build(y, kind("grower"), ...xy(3, -2), 0, Infinity).ok).toBe(true);
+  const incoming = put(y, "belt", xy(1, -3), 0);
+  const outgoing = put(y, "splitter", xy(5, -2), 0);
+  const here = tileRef(i);
+  const goods = [itemRef(item("crystal")), itemRef(item("feed"))] as const;
+  expect(purposeLinks(here)).toEqual([...goods, tileRef(incoming), tileRef(outgoing)]);
+  fill(y, i, item("feed"), 4);
+  expect(causeLinks(i)).toEqual([goods[0]]);
+  expect(turn(y, ...xy(1, -3), 3)).toBe(true);
+  expect(purposeLinks(here)).toEqual([...goods, tileRef(outgoing)]);
+});
 
 test("the full Assembler has made its varnish and points to the belt, with neither input marked short", () => {
   S.world = smelterBanks();

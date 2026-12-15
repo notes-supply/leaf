@@ -9,7 +9,7 @@
  * and what is net, from its runs as the rules' `rateOf` gives them; and standing, what it took in and
  * gave out in the yard's last minute, as the page counted it (`grown.ts`).
  */
-import { GROW_OF, grownPerRun, growPerMinute, growthAt, kind } from "@sequoia-leaf/factory";
+import { GROW_OF, grownPerRun, growPerMinute, growthAt, ITEM_INFO, kind } from "@sequoia-leaf/factory";
 import type { Block, Row, Stat } from "@sequoia-leaf/kit/card.ts";
 import { perMinute } from "@sequoia-leaf/kit/say.ts";
 
@@ -21,31 +21,29 @@ import type { KindPage } from "./kind.ts";
 
 const GROWER = kind("grower");
 const GROW = GROW_OF[GROWER];
-/** What it grows a run, on the whole: 3 for every 2 runs. */
+/** What it grows per run, including the share sent back. */
 const PER_RUN = grownPerRun(GROWER);
 
 /** Its net a minute, from its runs a minute, as its card's pace. */
 const net = (runs: number): Stat => ({ label: "Grows, net", value: perMinute(runs * (PER_RUN - 1)) });
 
-/** Its rows a minute, from its runs a minute: what it gives out, what it takes (star crystals back into it, and feed), and what is net. */
+/** Give the two flows. The net rate is already in the headline. */
 function grows(runs: number): Row[] {
   if (!GROW) return [];
   return [
     { label: "Gives out", things: [{ ref: itemRef(GROW.gives), note: perMinute(runs * PER_RUN) }] },
     { label: "Takes", things: GROW.takes.map((n) => ({ ref: itemRef(n), note: perMinute(runs) })) },
-    { label: "Net", things: [{ ref: itemRef(GROW.gives), note: perMinute(runs * (PER_RUN - 1)) }] },
   ];
 }
-
-/** "3 star crystals", "1 star crystal". */
-const crystals = (n: number): string => `${n} star crystal${n === 1 ? "" : "s"}`;
 
 /** What it took in and gave out in the yard's last minute, as the page counted it; nothing until it has counted a second. */
 function lastMinute(p: StandingPrint): Block[] {
   const c = p.counted;
-  if (!c || c.seconds < 1) return [];
+  if (!c || c.seconds < 1 || !GROW) return [];
+  const crop = ITEM_INFO[GROW.gives];
+  const name = c.took === 1 ? crop?.name.toLowerCase() : crop?.many;
   const over = c.seconds >= 60 ? "the last minute" : `the last ${c.seconds} second${c.seconds === 1 ? "" : "s"}`;
-  return [{ body: `In ${over} it took in ${crystals(c.took)} and gave out ${c.gave}.` }];
+  return [{ body: `In ${over} it took in ${c.took} ${name} and gave out ${c.gave}.` }];
 }
 
 export const grower: KindPage = {
