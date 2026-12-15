@@ -431,7 +431,8 @@ function names(p: Painter, corner: Pt): void {
   // As the whole sign stands (`gateSign`): its board, then its post down to the foot; a board of its own on the same post.
   const sizeOf = (l: Label): LabelSize => {
     const board = signBounds(l.text, l.sign);
-    const by = l.scale ?? k;
+    // Take one step off a large sign when the full board has nowhere to stand.
+    const by = l.scale === "compact" ? (k > 2 ? k - 1 : k) : (l.scale ?? k);
     return {
       w: board.width * by,
       h: board.height * by,

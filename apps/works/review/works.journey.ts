@@ -888,7 +888,18 @@ async function mapButton(j: Journey): Promise<void> {
   const zoom = Number(await j.read(scale));
   await j.picture("phone-before-map");
   await map(j);
-  await j.picture("phone-map");
+  await j.picture("phone-map-" + process.env.LEAF_JOURNEY_ENGINE, 450);
+  const capital = testWorld.towns.find((t) => t.kind === "capital");
+  if (!capital) throw Error("No capital on the map");
+  const sign = `win.worksSigns().find(s => s.of.town === ${capital.id})`;
+  await j.until("the capital on the map", sign);
+  await j.tap(capital.name, await j.point(sign));
+  await j.until(
+    "the capital’s card",
+    `document.querySelector(".c-dock h2")?.textContent === ${JSON.stringify(capital.name)}`,
+  );
+  await j.picture("capital-" + process.env.LEAF_JOURNEY_ENGINE, 800);
+  await j.press("Close", button("Close", ".c-dock button"));
   const back = await j.point(centre(button("Yard")));
   if (back.x !== at.x || back.y !== at.y) throw Error("Yard moved away from Map");
   await j.tap("Yard", at);
@@ -2543,7 +2554,7 @@ const visits = {
   phone: async (j: Journey) => {
     if (phoneVisit)
       await j.rows([
-        ["Open the map and return to the yard in the same place", () => mapButton(j)],
+        ["Find the capital beside home and return to the yard in the same place", () => mapButton(j)],
         ["Undo five belts in six taps, stop for each warning and price, then Redo", () => phoneHistory(j)],
         [
           "Close Research with Undo still available",
