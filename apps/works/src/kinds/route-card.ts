@@ -38,7 +38,7 @@ import type { Action, Block, Stat } from "@sequoia-leaf/kit/face.ts";
 import { coinsText, tilesText, timeText, whole } from "@sequoia-leaf/kit/say.ts";
 
 import type { selling } from "../sends/cargo.ts";
-import { paid } from "../sends/prices.ts";
+import { paid, unitPrice } from "../sends/prices.ts";
 import { townLink } from "../sends/road.ts";
 import { itemRef } from "../ui/refs.ts";
 import { townPay } from "../ui/town-pay.ts";
@@ -181,22 +181,29 @@ export function dockSale(x: number, y: number, hands: RouteHands): Block[] {
     el("div", "", {}, "To ", townLink(r.far, id, goods[0]?.item), " · Free"),
   );
   if (goods.length) {
-    body.append(
+    const rows = el(
+      "div",
+      "k-info-stats listed",
+      {},
       el(
         "div",
-        "k-row k-wrap",
+        "k-info-stat",
         {},
-        el("span", "k-grow k-label", { text: "Waiting and aboard" }),
-        el("b", "k-gold", { text: paid(goods.reduce((sum, g) => sum + g.price, 0)) + " now" }),
+        el("span", "k-label", { text: "Waiting and aboard" }),
+        el("b", "k-gold", { text: paid(goods.reduce((sum, g) => sum + g.total, 0)) + " now" }),
       ),
     );
     for (const g of goods)
-      body.append(
-        thing(itemRef(g.item), {
-          count: whole(g.count),
-          ...(g.half ? { note: "Half price" } : {}),
-        }),
+      rows.append(
+        el(
+          "div",
+          "k-info-stat",
+          {},
+          thing(itemRef(g.item), { count: whole(g.count) }),
+          el("span", "k-label", { text: unitPrice(g, g.count) }),
+        ),
       );
+    body.append(rows);
   }
   if (r.town.wants.length) {
     const wanted = r.town.wants.map((item) => ({ name: ITEM_INFO[item]?.many ?? "", ref: itemRef(item) }));
