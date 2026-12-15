@@ -1,0 +1,10 @@
+{
+  "id": "sorter-card-follows-both-exits",
+  "at": "2026-12-15T03:12Z",
+  "title": "A Sorter's card shows where each item goes and links its belts",
+  "lines": [
+    "Select a Sorter to see where its set item goes and where everything else goes. Each exit links to the piece it feeds.",
+    "The belt feeding the Sorter is linked too, with a note if it isn't actually feeding it.",
+    "Both choices now fit side by side on a phone."
+  ]
+}
