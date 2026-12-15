@@ -99,9 +99,15 @@ export function markCovers(y: Yard, tiles: readonly number[]): Covers {
 /** Whether a piece is drawn from a tile: its own tile, for one of more than one; every tile of one of one. */
 export const drawnFrom = (y: Yard, i: number): boolean => y.part[i] === 0 || y.part[i] === OWN;
 
+// An Arm moves every frame. Its box and outlet move only with the tile.
+const origin = { x: 0, top: 0 };
+const layouts = FACING.map((directions, k) =>
+  directions.map((_, d) => ({ box: boxAt(k, d, 0, 0), ways: waysOutOf(origin, k, d) })),
+);
+
 /** Sets where a piece is drawn, from its own tile's top-left corner in the picture (`x`, `top`): over its box, its foot the box's foot. */
 export function boxIn(at: Drawn, k: number, d: number, x: number, top: number): void {
-  const b = boxAt(k, d, 0, 0);
+  const b = layouts[k]?.[d & 3]?.box ?? boxAt(k, d, 0, 0);
   at.x = x + b.x * TILE;
   at.top = top + b.y * TILE;
   at.w = b.w * TILE;
@@ -138,7 +144,7 @@ export interface WayOut {
  * The ways out of a piece drawn over its box (`boxIn`): for one of one tile, ahead; for one of more,
  * each of its kind's (`KindDef.ports`).
  */
-export function waysOutOf(at: Drawn, k: number, d: number): WayOut[] {
+export function waysOutOf(at: Pick<Drawn, "x" | "top">, k: number, d: number): WayOut[] {
   const outs = FACING[k]?.[d & 3]?.outs ?? [];
   const [cx, cy] = cornerOf(k, d & 3);
   // Its own tile, from the box's corner.
@@ -159,19 +165,18 @@ export function waysOutOf(at: Drawn, k: number, d: number): WayOut[] {
  * its by-product).
  */
 export function pointersOn(art: Art, at: Drawn, k: number, holding: boolean, lit: boolean): void {
-  for (const way of waysOutOf(at, k, at.d)) {
+  const ways = layouts[k]?.[at.d]?.ways;
+  if (!ways) return;
+  for (const way of ways) {
+    const x = at.x + way.x;
+    const y = at.top + way.y;
     const p = (lit ? art.m.pointerLit : art.m.pointer)[way.d];
-    if (p) at.put(p, way.x - Math.floor(p.width / 2), way.y - Math.floor(p.height / 2), at.z + 0.4, at.a);
+    if (p) at.put(p, x - Math.floor(p.width / 2), y - Math.floor(p.height / 2), at.z + 0.4, at.a);
     const sends = way.also ? at.also : at.out;
     if (!at.real || !holding || !isItem(sends)) continue;
     const pic = art.item(sends);
     const [dx, dy] = [DX[way.d] ?? 0, DY[way.d] ?? 0];
-    at.put(
-      pic,
-      way.x - dx * 4 - Math.floor(pic.width / 2),
-      way.y - dy * 4 - Math.floor(pic.height / 2) - 2,
-      at.z + 0.5,
-    );
+    at.put(pic, x - dx * 4 - Math.floor(pic.width / 2), y - dy * 4 - Math.floor(pic.height / 2) - 2, at.z + 0.5);
   }
 }
 

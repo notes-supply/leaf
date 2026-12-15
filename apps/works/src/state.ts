@@ -195,8 +195,9 @@ export const toolHooks: { changed: () => void; said: (text: string, bad?: boolea
 function pinnedTile(): number {
   const card = shown();
   // A piece's clock, pressed for from its card, is still about its tile.
-  const id = card?.pinned ? (/^(?:tile|clock):(\d+)$/.exec(card.ref)?.[1] ?? "") : "";
-  return /^\d+$/.test(id) ? Number(id) : -1;
+  if (!card?.pinned) return -1;
+  const id = /^(?:tile|clock):(\d+)$/.exec(card.ref)?.[1];
+  return id === undefined ? -1 : Number(id);
 }
 
 // Values with tile, plot or piece coordinates belong to this visit to a yard.

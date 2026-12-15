@@ -14,6 +14,7 @@ const duration = four ? 28 : both ? 24 : short ? 8 : 16;
 const plan: Checked[] = [
   ["size", 1440, 900],
   ready("arms"),
+  [["eval", "(arms.frames(), 'continuous')"], "continuous"],
   ["wait", 470],
   does("arms.look()"),
   ["move", 1, 1],
