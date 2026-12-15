@@ -1,0 +1,9 @@
+{
+  "id": "charger-card-follows-cells",
+  "at": "2026-12-15T06:35Z",
+  "title": "A Charger's card names what feeds it and what takes its cells",
+  "lines": [
+    "A placed Charger now shows where its cells come from and what takes the full ones. Tap either name to open that piece.",
+    "The card also lists all three charges it accepts with counts, and the time until each charge loses a bar."
+  ]
+}
