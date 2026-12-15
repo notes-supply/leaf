@@ -262,11 +262,19 @@ export function gatheringAt({ land, open, site }: Yard, i: number): (Purpose & {
 
 /** Name the actual receiving piece only when it takes this outlet and this good.
  * A full line still connects. A turned belt or a machine set to another recipe may not. */
-export function outletOf(w: Yard, i: number, out?: Item): Mention | null {
+export function outletTile(w: Yard, i: number, out?: Item): number | null {
   const ahead = nextOf(w, i);
-  const to = out === undefined ? ahead : KIT.receiver(w, i, ahead, out);
-  if ((to === ahead && !takesFrom(w, to, i)) || (out !== undefined && !wantsItem(w, to, out))) return null;
-  return placed(w, to);
+  // A wide machine hands off from the edge of its footprint, not its middle.
+  const port = KIT.outsOf(w, i).find((_, p) => KIT.portTo(w, i, p) === ahead);
+  const from = port ? i + port.dx + port.dy * w.land.w : i;
+  const to = out === undefined ? ahead : KIT.receiver(w, from, ahead, out);
+  if ((to === ahead && !takesFrom(w, to, from)) || (out !== undefined && !wantsItem(w, to, out))) return null;
+  return pieceOf(w, to);
+}
+
+export function outletOf(w: Yard, i: number, out?: Item): Mention | null {
+  const tile = outletTile(w, i, out);
+  return tile === null ? null : placed(w, tile);
 }
 
 /** A piece on the named square opens at its own tile, even at a multi-tile edge. */

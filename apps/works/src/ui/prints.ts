@@ -90,6 +90,7 @@ import {
   POWER,
   priceAt,
   PYLON,
+  REACTOR,
   ready,
   RECIPE,
   recipesFor,
@@ -162,6 +163,7 @@ import { type DesignsPrint, forgetKey } from "./designs.ts";
 import { openTools } from "./dock.ts";
 import { givenIn } from "./goal.ts";
 import { groundOf } from "./ground.ts";
+import { reactorAt } from "./heat.ts";
 import type { ClearingPrint, GroundPrint, PlotPrint } from "./land.ts";
 import { launchPrint } from "./launch.ts";
 import { flowOf, numbersOf, saysNumbers } from "./numbers.ts";
@@ -412,6 +414,7 @@ function standingPrint(i: number, k: Kind): StandingPrint {
   const fuels = BURNS[k];
   const connection = k === WHEEL || fuels ? connectionAt(w, i) : undefined;
   const burner = fuels && st ? burnerAt(w, i, fuels, st, burning) : null;
+  const reactor = k === REACTOR && st ? reactorAt(w, i, st) : null;
   const gathering = k === GATHERING ? gatheringAt(w, i) : null;
   const junction =
     k === SORTER
@@ -443,7 +446,11 @@ function standingPrint(i: number, k: Kind): StandingPrint {
     ? armAt(w, i)
     : k === CRATE
       ? crateAt(w, i, !!cause)
-      : (usual ?? made ?? burner?.purpose ?? (k === PYLON || k === UNPACKER || MIX_OF[k] ? piecePurpose(k) : null));
+      : (usual ??
+        made ??
+        reactor?.purpose ??
+        burner?.purpose ??
+        (k === PYLON || k === UNPACKER || MIX_OF[k] ? piecePurpose(k) : null));
   // The deposit or recipe and effective rate have their own places even while stopped.
   const moving = arm ? asItem(h.also[r] ?? NONE) : null;
   const working =
@@ -466,12 +473,13 @@ function standingPrint(i: number, k: Kind): StandingPrint {
     },
     line: worth
       ? `Goods worth ${whole(worth.have)}\u00a0/\u00a0${whole(worth.of)}`
-      : (working ?? pylon?.line ?? burner?.line ?? st?.line ?? null),
+      : (working ?? pylon?.line ?? reactor?.line ?? burner?.line ?? st?.line ?? null),
     turns: takesTurns(w, i),
     trouble: st?.trouble ?? false,
     state: st?.state ?? null,
     burning,
     ...(burner ? { fuelFrom: burner.from } : {}),
+    ...(reactor ? { rods: reactor.rods } : {}),
     spare: st?.spare ?? null,
     missing: st?.missing ?? [],
     holding: r < 0 ? [] : ALL_ITEMS.filter((t) => held(h, r, t) > 0).map((t) => [t, held(h, r, t)] as const),

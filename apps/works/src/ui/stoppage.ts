@@ -10,6 +10,7 @@ import {
   KIND_INFO,
   LEAPFROG,
   NONE,
+  REACTOR,
   type Status,
   stoppage,
   type Yard,
@@ -86,6 +87,7 @@ export function causeAt(w: Yard, i: number, st: Status, flow: Flow | null): Caus
   }
   // Keep the refusal's own explanation, e.g. a full, shut crate or a depot that refuses slag.
   if (why.unsold && near[0]) return { line: `The ${near[0].name} does not take ${goods}.`, mentions };
+  if (w.kind[i] === REACTOR) return { line: `Full of ${goods}.${check}`, mentions };
   // The drop and its link are already on the Arm, directly above this line.
   if (w.kind[i] === LEAPFROG) return { line: `Cannot drop ${goods}.`, mentions };
   const named = namedIn(st.line, mentions).parts.some((p) => typeof p !== "string" && p.ref.startsWith("item:"));

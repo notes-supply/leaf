@@ -62,7 +62,7 @@ import {
   WORKSHOP,
   type Yard,
 } from "@sequoia-leaf/factory";
-import { crate, fill, put, until } from "@sequoia-leaf/factory/test/launch.ts";
+import { bareYard, crate, fill, put, until } from "@sequoia-leaf/factory/test/launch.ts";
 import { near, tileNear, xy } from "@sequoia-leaf/factory/test/near.ts";
 import { smelterBanks } from "@sequoia-leaf/factory/test/smelteryard.ts";
 import { bought, staged } from "@sequoia-leaf/factory/test/yards.ts";
@@ -232,6 +232,55 @@ test("a waterwheel names the plot and loses its connection when the last post go
   expect("refused" in play(y, { do: "remove", ...near(6, -3), tick: y.tick })).toBe(false);
   expect(printOf(ref)).toMatchObject({ connection: null });
   expect(purposeLinks(ref)).toEqual([plot]);
+});
+
+test("a full Reactor points to the Generator beyond power reach until a post connects it", () => {
+  const y = bareYard(32, 32, [14, 12], 10);
+  S.world = y;
+  const i = put(y, "reactor", [19, 14], 0);
+  const g = put(y, "generator", [22, 14], 0);
+  fill(y, i, item("rod"), 1);
+  until(y, 150);
+  const p = printOf(tileRef(i));
+  if (p?.card !== "standing" || !p.rods) throw Error("No rods");
+  expect(p.state).toBe("waiting");
+  expect(printOf(tileRef(g))).toMatchObject({ state: "unpowered" });
+  expect(
+    namedIn(saidOf(p), p.rods.names).parts.flatMap((part) => (typeof part === "string" ? [] : [part.ref])),
+  ).toEqual([tileRef(g)]);
+  put(y, "pylon", [18, 11], 0);
+  until(y, 170);
+  expect(printOf(tileRef(i))).toMatchObject({ state: "giving" });
+  expect(purposeLinks(tileRef(i))).toContain(tileRef(g));
+});
+
+test("the Reactor links an inlet and outlet on opposite edges and only generators sharing a side", () => {
+  const y = create({ tier: 7, seed: 3 });
+  S.world = y;
+  y.done = [...y.done, goal("reactor")];
+  reopen(y);
+  const i = put(y, "reactor", xy(-4, 0), 0);
+  const feed = put(y, "belt", xy(-6, 0), 0);
+  const out = put(y, "belt", xy(-2, 0), 0);
+  put(y, "generator", xy(-7, 2), 0);
+  const gen = put(y, "generator", xy(-4, 2), 0);
+  const ref = tileRef(i);
+  expect(purposeLinks(ref)).toEqual([itemRef(item("rod")), tileRef(gen)]);
+  const p = printOf(ref);
+  if (p?.card !== "standing" || !p.rods) throw Error("No rods");
+  expect(p.rods.to?.ref).toBe(tileRef(out));
+  expect(p.rods.names.find((m) => m.ref === tileRef(feed))?.name).not.toBe(p.rods.to?.name);
+  expect(
+    namedIn(saidOf(p), p.rods.names).parts.flatMap((part) => (typeof part === "string" ? [] : [part.ref])),
+  ).toEqual([itemRef(item("rod")), tileRef(feed)]);
+  const other = put(y, "generator", xy(-4, -3), 0);
+  const more = printOf(ref);
+  if (more?.card !== "standing" || !more.rods) throw Error("No rods");
+  expect(more.rods.generators.map((g) => g.ref)).toEqual([tileRef(other), tileRef(gen)]);
+  expect(new Set(more.rods.generators.map((g) => g.name)).size).toBe(2);
+  expect("refused" in play(y, { do: "remove", ...near(-2, 0), tick: y.tick })).toBe(false);
+  put(y, "belt", xy(-2, 0), 2);
+  expect(printOf(ref)).toMatchObject({ rods: { to: null } });
 });
 
 test("a cold boiler links both fuels and its inlet, and keeps the feed in reach as it starts burning", () => {

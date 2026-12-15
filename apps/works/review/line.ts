@@ -1,7 +1,7 @@
 /** A placed piece in a member visit. A link to its neighbour names the actual yard tile. */
 import * as F from "@sequoia-leaf/factory";
 
-import { type Journey } from "../../../packages/kit/tools/journey.ts";
+import { centre, type Journey } from "../../../packages/kit/tools/journey.ts";
 import { machineRef } from "../src/ui/refs.ts";
 
 export const card = ".k-info.pinned";
@@ -13,6 +13,28 @@ export const placed = (k: F.Kind, grade = 1) =>
 export const next = `document.querySelector('${card} .said [data-ref^="tile:"]')`;
 type Point = { x: number; y: number };
 export type Near = (dx: number, dy: number) => Promise<Point>;
+/** On Back a short sheet can keep off the last press by scrolling with
+ * its actions. Reach the requested row in the same way a member can. */
+export async function reveal(j: Journey, target: string) {
+  const mid = `document.querySelector('${card} .k-info-mid')`;
+  const distance = `(() => {
+    if (${centre(target)}) return 0;
+    const m = ${mid}, el = ${target};
+    if (!m?.contains(el)) return 0;
+    const r = el.getBoundingClientRect();
+    return Math.round(r.y + r.height / 2 - m.getBoundingClientRect().y - m.clientHeight / 2);
+  })()`;
+  const delta = await j.read(distance);
+  if (typeof delta !== "number" || !delta) return;
+  // A wheel over the heading scrolls just the card. At high pixel ratios
+  // a wheel step can cover less ground, so check the row before pressing.
+  const at = await j.point(centre(`document.querySelector('${card} .k-info-head')`));
+  await j.input("wheel", at.x, at.y, delta);
+  const rest = await j.read(distance);
+  if (typeof rest === "number" && rest && Math.abs(rest) < Math.abs(delta))
+    await j.input("wheel", at.x, at.y, Math.round((rest * delta) / (delta - rest)));
+}
+
 export async function open(j: Journey, near: Near, dx: number, dy: number, kind: F.Kind, grade = 1) {
   const at = await near(dx, dy);
   if (process.env.SAY_FPS)

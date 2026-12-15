@@ -928,9 +928,15 @@
       /* Keep a short name such as The Yard on one line. A longer name
          still wraps within the card, with one continuous tap target. */
       .k-info .k-info-tag .k-named,
-      .k-info .k-info-glance .k-named {
+      .k-info .k-info-glance .k-named,
+      .k-info .rod-run .k-named[data-ref^="tile:"] {
         display: inline-block;
         max-width: 100%;
+      }
+      /* A rod name stays a single target. Keep it inline so its full stop
+         cannot wrap onto the next line by itself in Chromium. */
+      .k-info .rod-run .k-named[data-ref^="item:"] {
+        white-space: nowrap;
       }
       /* Keep the last name with its sentence when a use or a stoppage wraps. */
       .k-info[data-kit-card^="item:"] .k-info-glance,
@@ -1108,6 +1114,17 @@
         text-decoration: underline dotted var(--k-faint);
         text-underline-offset: var(--k-label-gap);
       }
+      /* A Reactor's input rule sits next to its label. Both may wrap. */
+      .k-info:has(.rod-run) .k-info-block.line {
+        grid-template-columns: max-content minmax(0, 1fr);
+        font: var(--f-small);
+        .k-info-title {
+          color: var(--k-gold);
+        }
+        .k-info-body {
+          color: var(--k-cream);
+        }
+      }
       /* Leave the last fuel in view at a phone's width. */
       .k-tip.k-info.sheet:has(.burn-order) .k-info-block:has(.said) {
         padding: 0 var(--k-label-gap);
@@ -1167,6 +1184,19 @@
             grid-column: 1 / -1;
           }
         }
+      }
+      /* A full turn must leave Rotate under the finger. Give the input
+         switch room for the longest side and reserve the rest for Rotate. */
+      .k-tip.k-info.pinned:has(.rod-run) .k-info-acts {
+        > .front-inputs {
+          flex: 1 1 54%;
+        }
+        > .turn-piece {
+          flex: 1 1 30%;
+        }
+      }
+      .k-tip.k-info.sheet:has(.rod-run) .k-info-acts > .front-inputs {
+        min-height: calc(2lh + 2 * var(--k-label-gap) + 5 * var(--u));
       }
       /* Make and its picture share a column when the recipe has a button next to it. */
       .k-tip.k-info.sheet
