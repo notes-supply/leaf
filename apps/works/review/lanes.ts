@@ -7,7 +7,7 @@
  *
  *     bun apps/works/review/lanes.ts [out-dir] [--sites <n>] [--reads]
  * With --reads, time the frames journey's yard on each site, before and after a fresh
- * copy arrives. The regular pictures also check that the same lane is drawn.
+ * copy arrives and after lifting a crate away from the lane. The pictures also check that the same lane is drawn.
  *
  * Measures: whether the trunk reached the depot's door; a branch for each dock; pixels of lane under what stands
  * (never more than its edge's wander: the lane runs between); the longest dead-straight run (points within 0.75
@@ -341,6 +341,17 @@ for (let k = 0, n = 0; k < homes.length && n < many; k += step) {
   if (spots.off >= 0 && putAt(spots.off)) {
     offPut = true;
     steadyOff = laneFor(base, gate) === kept;
+    if (reads) {
+      const lifted = give(base, { do: "remove", x: spots.off % y.land.w, y: Math.floor(spots.off / y.land.w) });
+      if ("refused" in lifted) throw Error("Could not lift the crate away from the lane");
+      const t0 = performance.now();
+      const restored = laneFor(base, gate);
+      const elapsed = performance.now() - t0;
+      if (laneMoved(kept, restored)) throw Error("The lane moved after lifting the crate");
+      console.log("Site", site.id, "lift away from lane", elapsed.toFixed(2), "kept", kept === restored);
+      if (!putAt(spots.off)) throw Error("Could not put back the crate away from the lane");
+      laneFor(base, gate);
+    }
   }
   let bendMs = 0;
   if (spots.on >= 0 && putAt(spots.on)) {
