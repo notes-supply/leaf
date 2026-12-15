@@ -256,9 +256,9 @@ if (visiting) {
 
 async function tap(x: number, y: number, ms = phone ? 75 : 30): Promise<void> {
   if (phone) {
-    await mouse("down", x, y);
-    await Bun.sleep(ms);
-    await mouse("up", x, y);
+    // A busy renderer can acknowledge touchStart after the long-press threshold.
+    // Time the lift from dispatch and wait for both replies before the next input.
+    await Promise.all([mouse("down", x, y), Bun.sleep(ms).then(() => mouse("up", x, y))]);
     return;
   }
   const at = { x: Math.round(x), y: Math.round(y), button: "left", clickCount: 1 };
