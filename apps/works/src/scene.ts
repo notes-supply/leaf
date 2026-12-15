@@ -1398,6 +1398,7 @@ function yardsDrawnBack(o: {
     steps: marchAt(w.tick),
   };
   const stills = [ownStill(w, art), ...stillsAround(seen)];
+  lap("neighbours");
   layNeighbours(o.g, seen, stills, (d, part) => bakeStill(f, d, part), letStillGo, DRAWN_BACK);
   return { at: [-Math.round(seen.x * DRAWN_BACK.k), -Math.round(seen.y * DRAWN_BACK.k)], f, stills };
 }
