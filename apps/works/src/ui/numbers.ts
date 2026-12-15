@@ -23,7 +23,7 @@ import {
   needs,
   NONE,
   RECIPES_N,
-  status,
+  type Status,
   type Yard,
 } from "@sequoia-leaf/factory";
 import { perMinute } from "@sequoia-leaf/kit/say.ts";
@@ -98,7 +98,7 @@ export interface Flow {
 }
 
 /** The recipe of the machine standing on a tile, or null for a piece with none in mind. */
-export function flowOf(w: Yard, i: number, counts: boolean): Flow | null {
+export function flowOf(w: Yard, i: number, counts: boolean, st: Status | null): Flow | null {
   // Between batches it holds nothing to aim at: it is counted for what it last began (`countedFor`),
   // as the yard's Items are, so its card says the same between batches as during them.
   const recipe = countedFor(w, i);
@@ -109,7 +109,7 @@ export function flowOf(w: Yard, i: number, counts: boolean): Flow | null {
   const { nominal, share, effective, most } = machineRate(w, i, recipe);
   const h = w.holders;
   const r = holderOf(w, i);
-  const state = status(w, i)?.state;
+  const state = st?.state;
   // What it makes now, the power's share first and then the belt it hands to (`machineRate`): its parts
   // a minute are of that, and the machines before them are counted for it at the same share of power,
   // as what they make flat out over the share (where no power reaches it, flat out, to its belt).
@@ -124,7 +124,8 @@ export function flowOf(w: Yard, i: number, counts: boolean): Flow | null {
     dark: state === "unpowered",
     why: state === "unpowered" ? "no power here" : share < 1 ? SHORT : "",
     bolt: state === "unpowered" || share < 1,
-    waiting: state === "waiting" || state === "starved",
+    // An outlet waiting for room has already made its item. Only inputs can be short.
+    waiting: !!st?.missing?.length,
     parts: recipe.from.map((item, part) => {
       const by = first[part];
       const top = by ? highest(w.open, by.kind) : 1;

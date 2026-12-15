@@ -7,6 +7,7 @@ import * as F from "@sequoia-leaf/factory";
 import { crowdName } from "@sequoia-leaf/factory/test/crowd.ts";
 import { forget, learn, needsFirst } from "@sequoia-leaf/factory/test/goals.ts";
 import { near, tileNear } from "@sequoia-leaf/factory/test/near.ts";
+import { smelterBanks } from "@sequoia-leaf/factory/test/smelteryard.ts";
 import { fillHand, must, staged } from "@sequoia-leaf/factory/test/yards.ts";
 import { readWorld } from "@sequoia-leaf/world";
 
@@ -28,6 +29,7 @@ interface Scene {
     | "first"
     | "bench"
     | "small"
+    | "banks"
     | "short"
     | "depot"
     | "mid"
@@ -161,6 +163,10 @@ const scenes: Record<string, Scene> = {
   "lesson-plank": lesson(-4, -3, F.item("plank")),
   "lesson-belt": lesson(-3, -3),
   "lesson-depot": lesson(0, 0),
+  "smelter-jam": { ...lesson(-4, 0), stage: "banks" },
+  "smelter-feed": { ...lesson(2, 0), stage: "banks" },
+  "slag-belt": { ...lesson(-2, 0), stage: "banks" },
+  "assembler-outlet": { ...lesson(-1, -5), stage: "banks" },
   keel: project,
   relay: project,
   berth: project,
@@ -593,13 +599,15 @@ async function prepare(base: string, fixture: Scene["stage"] = "mid"): Promise<{
           })
         : fixture === "depot"
           ? depotYard()
-          : fixture === "bench"
-            ? blockedBench()
-            : fixture === "input"
-              ? sideFeed()
-              : gates
-                ? F.create({ tier: gateTier, seed: 3 })
-                : staged(fixture === "orders" ? "study" : fixture);
+          : fixture === "banks"
+            ? smelterBanks()
+            : fixture === "bench"
+              ? blockedBench()
+              : fixture === "input"
+                ? sideFeed()
+                : gates
+                  ? F.create({ tier: gateTier, seed: 3 })
+                  : staged(fixture === "orders" ? "study" : fixture);
   if (name === "first-pole") {
     fillHand(yard);
     yard.told = yard.done.length;
@@ -1106,6 +1114,7 @@ function steps(view: Scene, at: number, focus = ""): Step[] {
     view === landing ||
     (view.piece && view.piece !== "boiler") ||
     view.stage === "small" ||
+    view.stage === "banks" ||
     (view.stage === "depot" && !hasHall) ||
     view.stage === "bench" ||
     view.stage === "input" ||

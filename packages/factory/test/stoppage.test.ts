@@ -1,0 +1,85 @@
+import { expect, test } from "bun:test";
+
+import * as F from "../src/index.ts";
+import { bareYard, crate, fill, put, until } from "./launch.ts";
+import { smelterYard, SMELTS } from "./smelteryard.ts";
+import { must } from "./yards.ts";
+
+test("a full smelter follows its copper to the belt and each held load to the slag refused at the depot", () => {
+  const y = smelterYard(false);
+  until(y, y.tick + 6000);
+  const before = F.check(y);
+  const smelter = F.at(y, ...SMELTS);
+  const first = F.at(y, 10, 6);
+  expect(F.stoppage(y, smelter)).toEqual({ side: "out", goods: [F.item("copper")], pieces: [first] });
+  for (let i = first; i < F.at(y, 24, 6); i++) {
+    const held = y.item[i] ?? F.NONE;
+    if (!F.isItem(held)) throw new Error("The stopped belt should still be loaded.");
+    expect(F.stoppage(y, i)).toEqual({ side: "out", goods: [held], pieces: [i + 1] });
+  }
+  expect(F.stoppage(y, F.at(y, 24, 6))).toEqual({
+    side: "out",
+    goods: [F.item("slag")],
+    unsold: true,
+    pieces: [F.at(y, ...y.land.depot)],
+  });
+  expect(F.check(y)).toEqual(before);
+});
+
+test("both edges feeding a smelter count, but a belt pointing away does not", () => {
+  const y = smelterYard();
+  const i = F.at(y, ...SMELTS);
+  expect(F.stoppage(y, i + 1)?.pieces.toSorted((a, b) => a - b)).toEqual([F.at(y, 7, 6), F.at(y, 7, 7)]);
+  must(y, { do: "turn", x: 7, y: 7, dir: 1 });
+  expect(F.stoppage(y, i)).toEqual({ side: "in", goods: [F.item("salvage")], pieces: [F.at(y, 7, 6)] });
+});
+
+test("a full bench points to the missing ingredient's feed, never to the mill set to its other part", () => {
+  const y = bareYard(18, 12, [10, 5]);
+  const bench = put(y, "bench", [7, 5], 0);
+  must(y, { do: "recipe", x: 7, y: 5, item: "tool" });
+  put(y, "mill", [7, 4], 1);
+  must(y, { do: "recipe", x: 7, y: 4, item: "plank" });
+  const belt = put(y, "belt", [6, 5], 0);
+  fill(y, bench, F.item("plank"), F.BUFFER);
+  expect(F.status(y, bench)?.state).toBe("starved");
+  expect(F.stoppage(y, bench)).toEqual({ side: "in", goods: [F.item("ingot")], pieces: [belt] });
+  fill(y, bench, F.item("ingot"), 1);
+  expect(F.stoppage(y, bench)).toBeNull();
+});
+
+test("a long Arm feeds the dropped tile, not the belt it crosses", () => {
+  const y = bareYard(18, 12, [10, 5]);
+  const mill = put(y, "mill", [7, 5], 0);
+  must(y, { do: "recipe", x: 7, y: 5, item: "plank" });
+  const arm = put(y, "leapfrog", [5, 5], 0);
+  put(y, "belt", [6, 5], 1);
+  expect(F.stoppage(y, mill)?.pieces).toEqual([arm]);
+  must(y, { do: "hop", x: 5, y: 5, item: "ore" });
+  expect(F.stoppage(y, mill)?.pieces).toEqual([]);
+});
+
+test("the sorter points down the chosen branch on both sides of the handoff", () => {
+  const y = bareYard(18, 12, [10, 5]);
+  const sorter = put(y, "sorter", [6, 5], 0);
+  const mill = put(y, "mill", [7, 5], 0);
+  const bin = crate(y, [6, 4], 3, F.item("deadfall"), y.open.crate, true);
+  must(y, { do: "recipe", x: 7, y: 5, item: "plank" });
+  expect(F.stoppage(y, mill)?.pieces).toEqual([sorter]);
+  must(y, { do: "sort", x: 6, y: 5, item: "deadfall" });
+  y.item[sorter] = F.item("deadfall");
+  y.prog[sorter] = F.ACROSS;
+  expect(F.stoppage(y, mill)?.pieces).toEqual([]);
+  expect(F.stoppage(y, sorter)?.pieces).toEqual([bin]);
+});
+
+test("a by-product names the receiver of that outlet, even with steel at the other one", () => {
+  const y = bareYard(18, 12, [10, 5], 10);
+  const furnace = put(y, "furnace", [6, 5], 0);
+  put(y, "belt", [8, 5], 0);
+  const bin = crate(y, [8, 6], 0, F.item("slag"), y.open.crate, true);
+  const r = F.holderOf(y, furnace);
+  y.holders.out[r] = F.item("steel");
+  y.holders.also[r] = F.item("slag");
+  expect(F.stoppage(y, furnace)).toEqual({ side: "out", goods: [F.item("slag")], pieces: [bin] });
+});

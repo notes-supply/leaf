@@ -288,9 +288,14 @@ function waitsOn(k: Kit, y: Yard, i: number, r: number): { n: Item; also: boolea
 
 /** What a machine holds ready with nowhere to send it says (with `also`, its by-product), for one that hands on ahead or by its ways out. */
 export function outWords(k: Kit, y: Yard, i: number, state: string, out: Item, also = false): Words {
+  const outlet = also ? { byproduct: true } : {};
   return state === "blocked"
-    ? { line: nowhere(k, y, i, out, also), stuck: out }
-    : { line: `Waiting: no room to the ${direction(y.dir[i] ?? 0)} for its ${many(k, out)}.` };
+    ? { line: nowhere(k, y, i, out, also), stuck: out, ...outlet }
+    : {
+        line: `Waiting: no room to the ${direction(y.dir[i] ?? 0)} for its ${many(k, out)}.`,
+        waitingOut: out,
+        ...outlet,
+      };
 }
 
 /** The words for how a machine stands. */

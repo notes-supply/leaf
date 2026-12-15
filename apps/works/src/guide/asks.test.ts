@@ -19,6 +19,8 @@ import {
   type Towns,
   type Yard,
 } from "@sequoia-leaf/factory";
+import { tileNear } from "@sequoia-leaf/factory/test/near.ts";
+import { smelterBanks } from "@sequoia-leaf/factory/test/smelteryard.ts";
 import { must } from "@sequoia-leaf/factory/test/yards.ts";
 import { coinsText, timeText, whole } from "@sequoia-leaf/kit/say.ts";
 
@@ -44,7 +46,24 @@ function routed(): number {
 const NOTHING_OPEN = { picked: -1, panel: null, lists: true } as const;
 const ids = (open: { picked: number; panel: string | null; lists: boolean }): string[] => asked(open).map((a) => a.id);
 
+function showCause(picked: number) {
+  const open = { picked, panel: null, lists: false };
+  return asked(open)
+    .find((a) => a.id === "stopped")
+    ?.answer(open).show;
+}
+
 describe("the questions", () => {
+  test("Show me takes the member to the machine they asked about, including one waiting for its supply", () => {
+    S.world = create({ seed: 3 });
+    expect(showCause(-1)).toBeNull();
+    S.world = smelterBanks();
+    for (const tile of [tileNear(2, 0), tileNear(-4, 0), tileNear(-2, 0)]) {
+      expect(ids({ ...NOTHING_OPEN, picked: tile }).slice(0, SHOWN)).toContain("stopped");
+      expect(showCause(tile)).toMatchObject({ card: tile, button: null });
+    }
+  });
+
   test("are a player's, each finishing How do I ... with a question mark: 10 or more, six shown at once", () => {
     expect(ASKS.length).toBeGreaterThanOrEqual(10);
     expect(new Set(ASKS.map((a) => a.id)).size).toBe(ASKS.length);

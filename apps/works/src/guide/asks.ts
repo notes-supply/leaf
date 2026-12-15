@@ -86,6 +86,7 @@ import { usable } from "../tools.ts";
 import { troubled } from "../trouble.ts";
 import { landForSale } from "../ui/land-list.ts";
 import type { PanelId } from "../ui/panels.ts";
+import { tileRef } from "../ui/refs.ts";
 import type { View } from "../ui/views.ts";
 
 /** The Works' cat, as the town knows it. */
@@ -686,28 +687,43 @@ const filled: Ask = {
   },
 };
 
+const showCause = (card: number): Show => ({
+  card,
+  button: null,
+  lit: [`.k-info.pinned[data-kit-card="${tileRef(card)}"] .said`],
+});
+
 const stopped: Ask = {
   id: "stopped",
-  ask: "fix a stopped machine?",
+  ask: "see why a machine stopped?",
   has: () => true,
-  about: (o) => o.panel === "depot",
+  about: (o) => o.panel === "depot" || (o.picked >= 0 && stoppedAt(o.picked)),
   opens: () => 0,
   answer: (o) => {
+    if (o.picked >= 0 && stoppedAt(o.picked))
+      return {
+        lines: ["Read what this piece needs. Follow the underlined names along the line."],
+        show: showCause(o.picked),
+      };
     const found = troubled(S.world);
     const n = found.count;
-    const now = n === 0 ? "Nothing is stopped now." : `${are(n, "piece", "pieces")} stopped now.`;
-    // A yard of one plot has no Trouble list yet: the stopped piece's own card says why.
-    if (!o.lists)
-      return {
-        lines: ["Click a piece that has stopped: its card says why.", now],
-        show: n === 0 ? null : { card: found.tiles[0] ?? -1, button: null },
-      };
+    const tile = n > 0 ? found.tiles[0] : undefined;
+    const now = n > 0 ? `${are(n, "piece", "pieces")} in trouble now.` : "There are no pieces in trouble now.";
     return {
-      lines: ["Open the yard's sheet at Trouble: it lists each stopped piece and why.", now],
-      show: { view: "trouble" },
+      lines: [
+        "Open the piece to see what it needs or what is in the way.",
+        "Follow the underlined names along the line.",
+        now,
+      ],
+      show: tile !== undefined ? showCause(tile) : o.lists ? { view: "trouble" } : null,
     };
   },
 };
+
+function stoppedAt(i: number): boolean {
+  const st = status(S.world, i);
+  return !!st && (st.trouble || st.state === "waiting");
+}
 
 const more: Ask = {
   id: "power",

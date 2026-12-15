@@ -262,6 +262,7 @@ export { litAt, litOf, repower, squared } from "./power.ts";
 export { type Reach, reachOf, unworkedPlots, workedIn } from "./reach.ts";
 export { type Leg, legKind, legPiece, legSpan, route } from "./route.ts";
 export * from "./status.ts";
+export * from "./stoppage.ts";
 export * from "./tables.ts";
 export { step } from "./tick.ts";
 export { LEN_MASK, LOOP_BIT } from "./transport.ts";

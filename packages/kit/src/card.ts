@@ -401,8 +401,13 @@ function placeCard(card: HTMLElement, o: Open, how: "keep" | "follow" | "new"): 
     const actions = card.querySelector(".k-info-acts");
     if (actions) {
       const room = middle.clientHeight;
-      const split = [...middle.querySelectorAll<HTMLElement>(".k-info-block.together")].some(
-        (block) => block.offsetHeight > room,
+      // The first statement and its explanation belong together. In a short
+      // sheet after Back the foot can otherwise leave just the first line.
+      const first = middle.querySelector(":scope > .k-info-glance + .k-info-blocks > .together:first-child");
+      const split = [...middle.querySelectorAll<HTMLElement>(".k-info-block.together")].some((block) =>
+        block === first
+          ? block.getBoundingClientRect().bottom - middle.getBoundingClientRect().top + middle.scrollTop > room
+          : block.offsetHeight > room,
       );
       if (room < 44 || split) middle.append(actions);
     }

@@ -931,9 +931,16 @@
         display: inline-block;
         max-width: 100%;
       }
-      /* Keep the last name and its full stop together when a good's use wraps. */
-      .k-info[data-kit-card^="item:"] .k-info-glance {
+      /* Keep the last name with its sentence when a use or a stoppage wraps. */
+      .k-info[data-kit-card^="item:"] .k-info-glance,
+      .k-info:has(.said.cause) .k-info-glance,
+      .k-info .said.cause {
         text-wrap: balance;
+      }
+      /* The cue already says there is more. Leave the last line of the
+         refusal at full contrast above a belt's fixed controls. */
+      .k-info.sheet .k-info-mid.more:has(.belt-run.cause):not(:has(.k-info-acts))::after {
+        opacity: 0;
       }
       /* Leave the first use visible when Back came from a short sheet. */
       .k-info.sheet:has(.k-info-glance) .k-info-head .k-name {
@@ -1075,8 +1082,107 @@
         }
       }
       /* Remove already shows a full refund. Keep that row of the sheet for what the piece holds. */
-      .k-info.sheet:has(.k-info-setting, .crate-size, .cart-order) .k-info-aside:has(.paid-back) {
+      .k-info.sheet:has(.k-info-setting, .crate-size, .cart-order, .front-inputs, .belt-run)
+        .k-info-aside:has(.paid-back) {
         display: none;
+      }
+      /* Leave the reason and the rates in view together on a tall machine card. */
+      .k-tip.k-info.pinned:has(.front-inputs),
+      .k-tip.k-info.sheet:has(.belt-run) {
+        --k-info-gap: var(--k-label-gap);
+        padding-block: var(--k-row-gap);
+        .k-info-block {
+          padding-block: var(--k-label-gap);
+        }
+        .k-info-glance,
+        .k-info-tag,
+        .said {
+          line-height: var(--t-m);
+        }
+      }
+      /* Keep the first action in reach even with both a clock and a grade. */
+      .k-tip.k-info.sheet:has(.front-inputs, .belt-run) {
+        padding-inline: var(--k-row-gap);
+        .k-info-head .k-name {
+          font: var(--f-name);
+        }
+        .k-info-block {
+          padding-inline: var(--k-label-gap);
+        }
+        .k-info-acts > .k-btn {
+          flex: 1 1 40%;
+          padding: var(--k-label-gap) 0;
+          gap: 0;
+          flex-direction: column;
+          white-space: normal;
+          line-height: var(--t-m);
+        }
+        .k-info-head,
+        .k-info-main,
+        .k-info-aside {
+          gap: var(--k-label-gap);
+        }
+        .k-info-pic {
+          min-width: calc(var(--u) * 18);
+          min-height: 44px;
+          padding: 0;
+        }
+        /* Even the shortest smelter sheet has room for one row of controls. */
+        .k-info-acts:has(> .front-inputs):not(:has(> .k-info-setting)) {
+          > .front-inputs,
+          > .turn-piece {
+            order: -1;
+          }
+        }
+        /* On a belt reached from another piece, give Raise and Clear the wide column. */
+        .k-info-acts:has(> .turn-piece:nth-child(2)):has(> .k-btn:nth-child(6)) {
+          display: grid;
+          grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+          > .k-btn {
+            flex-direction: row;
+            flex-wrap: wrap;
+            column-gap: var(--k-label-gap);
+          }
+          > .k-why {
+            grid-column: 1 / -1;
+          }
+        }
+      }
+      /* Make and its picture share a column when the recipe has a button next to it. */
+      .k-tip.k-info.sheet
+        :is(.k-info-acts:has(> .empty-mill), .k-info-mid > .k-info-acts:has(> .front-inputs))
+        > .k-info-setting {
+        display: grid;
+        grid-template-columns: 44px minmax(0, 1fr);
+        gap: 0 var(--k-label-gap);
+        text-align: center;
+        .k-info-index {
+          grid-area: 1 / 2 / 3;
+        }
+        .k-select {
+          padding-inline-start: var(--k-row-gap);
+        }
+        .k-thing {
+          min-height: 0;
+        }
+      }
+      /* When the controls scroll, keep the first action and Rotate straight
+         under the reason for stopping. */
+      .k-tip.k-info.sheet .k-info-mid:has(> .k-info-acts > .front-inputs),
+      .k-tip.k-info.sheet .k-info-mid:has(.belt-run.cause):has(> .k-info-acts) {
+        > .k-info-glance,
+        > .k-info-blocks:has(.said),
+        > .k-info-acts {
+          order: -1;
+        }
+        .k-info-setting {
+          order: -2;
+          flex-basis: 60%;
+        }
+        .k-info-acts:has(> .k-info-setting) > .turn-piece {
+          order: -1;
+          flex: 0 0 calc(var(--u) * 48);
+        }
       }
       /* Keep the count and the lid in view. With five sizes the choices get their own line. */
       .k-info.sheet:has(.crate-size) {
@@ -1165,19 +1271,6 @@
         }
         .k-info-acts:has(> .empty-mill) > .k-info-setting {
           flex-basis: calc(100% - var(--mill-empty) - var(--k-label-gap));
-          display: grid;
-          grid-template-columns: 44px minmax(0, 1fr);
-          gap: 0 var(--k-label-gap);
-          text-align: center;
-          .k-info-index {
-            grid-area: 1 / 2 / 3;
-          }
-          .k-select {
-            padding-inline-start: var(--k-row-gap);
-          }
-          .k-thing {
-            min-height: 0;
-          }
         }
         .k-info-acts:has(> .turn-piece:nth-child(3)) > .k-btn:not(.empty-mill) {
           flex: 1 1 min-content;
@@ -2414,6 +2507,11 @@
       }
       #catsay::after {
         left: var(--tail, calc(var(--u) * 5));
+      }
+      #catsay.under::after {
+        top: calc(var(--u) * -5);
+        bottom: auto;
+        transform: scaleY(-1);
       }
       #catsay .cat-body {
         min-height: 0;

@@ -179,6 +179,19 @@ describe("a sheet under a finger", () => {
 });
 
 describe("a card asking for the most room, clear of what stands over the canvas (a place on a map)", () => {
+  test("a linked card scrolls between the order and tools so pressing Back again cannot take a project", () => {
+    const screen = { w: 1920, h: 1080 };
+    const size = { w: 660, h: 781 };
+    const order = { x: 12, y: 126, w: 396, h: 132 };
+    const tools = { x: 12, y: 858, w: 1896, h: 210 };
+    const copper = { x: 1148, y: 334, w: 132, h: 45 };
+    const machine = { x: 912, y: 432, w: 96, h: 96, keep: { partner: copper, preferBeside: true } };
+    const p = roomiest(size, machine, screen, [order, tools]);
+    const card = { ...p, w: size.w, h: Math.min(p.most, size.h) };
+    expect([order, tools, copper, machine].some((b) => overlaps(card, b))).toBe(false);
+    expect(card.h).toBeGreaterThanOrEqual(tools.y - order.y - order.h - GAP * 2);
+  });
+
   test("a tall card borrows the quiet message strip before it covers the tools", () => {
     const screen = { w: 1920, h: 1080 };
     const piece = { x: 624, y: 552, w: 96, h: 96, keep: { preferBeside: true } };

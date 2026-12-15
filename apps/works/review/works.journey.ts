@@ -14,21 +14,25 @@ import { readWorld } from "@sequoia-leaf/world";
 import { button, centre, type Journey, starting, watchPresses } from "../../../packages/kit/tools/journey.ts";
 import { POST_NAME } from "../src/country/passengers.ts";
 import { itemRef, recipeRef } from "../src/ui/refs.ts";
-import { lesson } from "./lesson.ts";
+import { bring as bringOnPhone, lesson } from "./lesson.ts";
 import { orbitalYard } from "./orbit.ts";
 import { buildAndClock, buyPlot, phoneHistory } from "./phone-work.ts";
 import { crossRelease, crossTogether, recording, togetherRecording } from "./rollout.ts";
 import { beforeTenth, freePort, placeHome, serve, stage } from "./stage.ts";
+import { banks, stalls } from "./stalls.ts";
 
 const frame = 'document.querySelector("iframe.door-frame")';
 const phoneVisit = process.env.LEAF_JOURNEY_PART === "phone";
 const crateVisit = process.env.LEAF_JOURNEY_PART === "crate";
 const millVisit = process.env.LEAF_JOURNEY_PART === "mill";
 const lessonVisit = process.env.LEAF_JOURNEY_PART === "lesson";
+const stallsVisit = process.env.LEAF_JOURNEY_PART === "stalls";
 const phoneTree = process.env.LEAF_JOURNEY_PART === "phone-tree";
 const phone = phoneVisit
   ? 360
-  : Number(process.env.LEAF_JOURNEY_PHONE ?? (crateVisit || millVisit || lessonVisit || phoneTree ? 360 : 0));
+  : Number(
+      process.env.LEAF_JOURNEY_PHONE ?? (crateVisit || millVisit || lessonVisit || stallsVisit || phoneTree ? 360 : 0),
+    );
 const viewport = phone ? (phone === 360 ? "360x800" : "412x915") : "1920x1080";
 async function enter(j: Journey): Promise<void> {
   // Aim after the letter rises. On a phone this used to put the dock's
@@ -1243,6 +1247,18 @@ async function bring(j: Journey, t: Tile): Promise<void> {
   throw Error(`Tile ${t.x}, ${t.y} never came into view`);
 }
 
+/** Show me can leave the next piece off the screen. Drag the yard to bring it back. */
+async function nearDepot(j: Journey, dx: number, dy: number): Promise<Tile> {
+  await steadyCamera(j, "the yard");
+  const depot = await j.read('win.worksPieces("Depot")[0]');
+  if (!isTile(depot)) throw Error("No depot in the yard");
+  const t = { x: depot.x + dx, y: depot.y + dy };
+  const tile = tileAt(t);
+  if (phone) return bringOnPhone(j, tile, steadyCamera);
+  await bring(j, t);
+  return j.point(tile);
+}
+
 /** Select taken and the bench's block marked by a drag across it. */
 async function markBlock(j: Journey): Promise<void> {
   const bench = await benchTile(j);
@@ -2425,6 +2441,7 @@ async function buyCarts(j: Journey): Promise<void> {
 // Each key gets a fresh Town, yard and browser in its own CI job. Add an independent
 // visit here. Only put rows together when they need what the earlier presses did.
 const visits = {
+  stalls: (j: Journey) => (stallsVisit ? stalls(j, (dx, dy) => nearDepot(j, dx, dy)) : Promise.resolve()),
   lesson: (j: Journey) => (lessonVisit ? lesson(j, steadyCamera) : Promise.resolve()),
   mill: (j: Journey) =>
     millVisit ? j.rows([["Build a Mill and set its clock to half speed", () => buildAndClock(j)]]) : Promise.resolve(),
@@ -2767,13 +2784,15 @@ if (import.meta.main) {
     const tier = part === "tenth" ? 9 : part === "outposts" ? 5 : null;
     const yard = lessonVisit
       ? staged("small")
-      : part === "keel"
-        ? orbitalYard("keel")
-        : part === "orbit"
-          ? orbitalYard("last")
-          : tier === null
-            ? TESTER
-            : F.create({ tier, seed: 3 });
+      : stallsVisit
+        ? banks()
+        : part === "keel"
+          ? orbitalYard("keel")
+          : part === "orbit"
+            ? orbitalYard("last")
+            : tier === null
+              ? TESTER
+              : F.create({ tier, seed: 3 });
     if (yard === TESTER) crossing(yard);
     if (!part || part === "reactor") (process.env.LEAF_JOURNEY_LIVE ? liveRods : reactorBlock)(yard);
     await stage(base, "works", [{ text: F.encode(yard) }]);

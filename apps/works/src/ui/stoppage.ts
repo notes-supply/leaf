@@ -1,0 +1,80 @@
+/** A status describes this piece. Its links go to the actual neighbouring pieces, including
+ * the first belt of a backed-up line. Each belt can have a different item on it. */
+import {
+  direction,
+  isKind,
+  isMaker,
+  type Item,
+  ITEM_INFO,
+  KIND_INFO,
+  NONE,
+  type Status,
+  stoppage,
+  type Yard,
+} from "@sequoia-leaf/factory";
+import type { Mention } from "@sequoia-leaf/kit/card.ts";
+import { namedIn } from "@sequoia-leaf/kit/face.ts";
+
+import { itemNames, machineMention, tileRef } from "./refs.ts";
+
+export interface Cause {
+  readonly line: string;
+  readonly mentions: readonly Mention[];
+}
+
+const list = new Intl.ListFormat("en-GB");
+const many = (n: Item) => ITEM_INFO[n]?.many ?? "";
+
+/** Qualify identical neighbours before making links. Two belts can even meet the same edge. */
+function neighbours(w: Yard, i: number, pieces: readonly number[]): Mention[] {
+  const { step, w: width } = w.land;
+  return pieces.flatMap((t) => {
+    const k = w.kind[t] ?? NONE;
+    if (!isKind(k)) return [];
+    const name = machineMention(k).name;
+    const ref = tileRef(t);
+    const same = pieces.filter((p) => w.kind[p] === k);
+    if (same.length === 1) return [{ ref, name }];
+    if (same.every((p) => step.includes(p - i)))
+      return [{ ref, name: `${name} to the ${direction(step.indexOf(t - i))}` }];
+    if (same.length === 2) {
+      const vertical = same.every((p) => p % width === t % width);
+      const first = vertical ? Math.min(...same) : Math.min(...same.map((p) => p % width));
+      const which = vertical ? (t === first ? "upper" : "lower") : t % width === first ? "left" : "right";
+      return [{ ref, name: `${which} ${name}` }];
+    }
+    return [{ ref, name: `${name} ${same.indexOf(t) + 1}` }];
+  });
+}
+
+export function causeAt(w: Yard, i: number, st: Status): Cause | null {
+  const why = stoppage(w, i, st);
+  if (!why) return null;
+  const near = neighbours(w, i, why.pieces);
+  const mentions = [...near, ...why.goods.flatMap(itemNames)];
+  const links = list.format(near.map(({ name }, index) => (index === 0 ? name : "the " + name)));
+  const check = links ? ` Check the ${links}.` : "";
+  const goods = list.format(why.goods.map(many));
+  if (why.side === "in") {
+    const line = isMaker(w.kind[i] ?? NONE) && st.spare === undefined ? `Waiting for ${goods}.` : st.line;
+    return { line: line + check, mentions };
+  }
+  if (st.waitingOut !== undefined && near.length) {
+    const line = isMaker(w.kind[i] ?? NONE)
+      ? `Made ${goods}. The\u00a0${links} ${near.length === 1 ? "has" : "have"} no room.`
+      : `No room for ${goods}.${check}`;
+    return { line, mentions };
+  }
+  // Keep the refusal's own explanation, e.g. a full, shut crate or a depot that refuses slag.
+  if (why.unsold && near[0]) return { line: `The ${near[0].name} does not take ${goods}.`, mentions };
+  const named = namedIn(st.line, mentions).parts.some((p) => typeof p !== "string" && p.ref.startsWith("item:"));
+  const held = named ? "" : `Holding ${goods}. `;
+  for (const t of why.pieces) {
+    const name = KIND_INFO[w.kind[t] ?? NONE]?.name;
+    if (!name || !st.line.toLowerCase().includes(name.toLowerCase())) continue;
+    const ref = tileRef(t);
+    mentions.push({ ref, name }, { ref, name: name.toLowerCase() });
+    if (near.length === 1) return { line: held + st.line, mentions };
+  }
+  return { line: held + st.line + check, mentions };
+}

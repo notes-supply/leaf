@@ -23,14 +23,22 @@ import { namedIn } from "@sequoia-leaf/kit/face.ts";
 
 import { researchListed } from "../figure/reach.ts";
 import { itemRef, machineRef, nodeRef, plotRef, recipeRef, tierRef, unlockRef } from "./refs.ts";
-import { goalRows, itemRows, openedBy, piecePurpose, studyPurpose, tierRows } from "./relations.ts";
+import { goalRows, itemRows, makingAt, openedBy, piecePurpose, studyPurpose, tierRows } from "./relations.ts";
 
 const refs = (rows: readonly Row[]): string[] => rows.flatMap((row) => row.things.map((t) => t.ref));
 
-function purposeLinks(k: Kind) {
-  const { what, mentions } = piecePurpose(k);
+function links({ what, mentions }: ReturnType<typeof makingAt>) {
   return namedIn(what, mentions).parts.flatMap((part) => (typeof part === "string" ? [] : [part.ref]));
 }
+
+const purposeLinks = (k: Kind) => links(piecePurpose(k));
+
+test("the recipe links both furnace products and an air works with no material input", () => {
+  expect(links(makingAt(kind("airworks"), item("oxygen")))).toContain(itemRef(item("oxygen")));
+  expect(links(makingAt(kind("furnace"), item("steel")))).toEqual(
+    (["ingot", "coal", "oxygen", "steel", "slag"] as const).map((n) => itemRef(item(n))),
+  );
+});
 
 test("a piece leads to the goods and pieces its own purpose names, without a yard or a running machine", () => {
   for (const k of ALL_KINDS) {

@@ -242,18 +242,22 @@ export function initCat(): void {
 
 // ---------- the bubble ----------
 
-/** Puts the bubble over the cat, its tail on it, inside the window; what does not fit above scrolls inside it. */
+/** Keep the questions in reach when a tall sheet has lifted Fika close to the top of the phone. */
 function placeBubble(): void {
   const box = $("catsay");
   const c = $("cat").getBoundingClientRect();
   const edge = 8;
   // Keep the foot by Fika when More adds a long list. The header, buttons
   // and frame count towards the height too. Only the questions scroll.
-  const bottom = c.top - unit() * 4;
-  box.style.maxHeight = `${Math.max(0, Math.floor(bottom - edge))}px`;
+  const gap = unit() * 4;
+  const above = c.top - gap - edge;
+  const below = window.innerHeight - edge - c.bottom - gap;
+  const under = below > above;
+  box.classList.toggle("under", under);
+  box.style.maxHeight = `${Math.max(0, Math.floor(under ? below : above))}px`;
   const b = box.getBoundingClientRect();
   const x = Math.round(Math.min(Math.max(edge, c.left), window.innerWidth - b.width - edge));
-  const y = Math.round(Math.max(edge, bottom - b.height));
+  const y = Math.round(under ? c.bottom + gap : Math.max(edge, c.top - gap - b.height));
   box.style.transform = `translate(${x}px, ${y}px)`;
   box.style.setProperty("--tail", `${Math.round(c.left + c.width / 2 - x - unit() * 3)}px`);
 }
