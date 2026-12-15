@@ -32,6 +32,8 @@ export const study: KindPage = {
     more: (_art, p, hands) => [
       {
         label: p.goods ? "Folios only" : "Takes goods",
+        toggle: "study-goods",
+        look: "wood sm study-intake",
         hint: p.goods ? "Folios only" : "Takes goods",
         about:
           "Takes goods: any goods belted in count toward research at their worth. Folios only: it takes folios alone.",

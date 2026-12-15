@@ -187,6 +187,7 @@ import {
   plotPurpose,
   recipeAt,
   sorterAt,
+  studyAt,
   throughAt,
   tierRows,
 } from "./relations.ts";
@@ -411,8 +412,7 @@ function standingPrint(i: number, k: Kind): StandingPrint {
   const can = arm || sets(k, "sort") ? new Set(makeable(w)) : null;
   const studying = STUDIES[k] === 1 ? (w.line[0] ?? null) : null;
   const goods = r >= 0 && h.goods[r] === 1;
-  // The Studying row already names the project. Changing intake must not
-  // grow the header by another paragraph and put Clock under the pointer.
+  // The purpose already names the research. Keep just the progress in the status.
   const worth = goods && studying !== null && st?.state === "working" ? researchWorth(studying) : null;
   const pylon = k === PYLON ? pylonAt(w, i) : null;
   const burning = st?.state === "giving" ? (fuelAt(w, i) ?? null) : null;
@@ -425,6 +425,7 @@ function standingPrint(i: number, k: Kind): StandingPrint {
   const stop = !own && st ? stoppage(w, i, st) : null;
   const launch = launchPrint(w, i, stop?.side === "in" ? stop.pieces : undefined);
   const cart = k === STOP && st ? cartStopAt(w, i, st.line) : null;
+  const study = STUDIES[k] ? studyAt(w, i, studying, goods, stop?.pieces) : null;
   const gathering = k === GATHERING ? gatheringAt(w, i) : null;
   const junction =
     k === SORTER
@@ -444,7 +445,7 @@ function standingPrint(i: number, k: Kind): StandingPrint {
             ? wheelAt(w, i)
             : launch?.charge
               ? chargePurpose
-              : (junction ?? gathering ?? cart?.purpose);
+              : (junction ?? gathering ?? cart?.purpose ?? study);
   // A warning may change the next link but must never add or remove a slot on the card.
   const outletNamed = cause && !st?.missing?.length;
   const made =
@@ -465,6 +466,7 @@ function standingPrint(i: number, k: Kind): StandingPrint {
         (k === PYLON || k === UNPACKER || MIX_OF[k] ? piecePurpose(k) : null));
   // The deposit or recipe and effective rate have their own places even while stopped.
   const moving = arm ? asItem(h.also[r] ?? NONE) : null;
+  const idleStudy = study && st?.state === "idle" ? st.line.split(/(?<=\.)\s/).at(-1) : null;
   const working =
     (usual || made || MIX_OF[k] || arm) && st?.state === "working"
       ? rate.share < 1
@@ -485,7 +487,15 @@ function standingPrint(i: number, k: Kind): StandingPrint {
     },
     line: worth
       ? `Goods worth ${whole(worth.have)}\u00a0/\u00a0${whole(worth.of)}`
-      : (working ?? cart?.line ?? pylon?.line ?? generator?.line ?? reactor?.line ?? burner?.line ?? st?.line ?? null),
+      : (idleStudy ??
+        working ??
+        cart?.line ??
+        pylon?.line ??
+        generator?.line ??
+        reactor?.line ??
+        burner?.line ??
+        st?.line ??
+        null),
     turns: takesTurns(w, i),
     trouble: st?.trouble ?? false,
     state: st?.state ?? null,

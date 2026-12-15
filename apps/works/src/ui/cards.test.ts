@@ -980,6 +980,26 @@ describe("the cards of tiers 2 and 3", () => {
     expect(printOf(tileRef(at(y, ...xy(0, -3))))).toMatchObject({ studying: null, research: true });
   });
 
+  test("the Study links its remaining folios, research and supplier through a change of intake", () => {
+    const y = create({ seed: 5, tier: 3 });
+    S.world = y;
+    const [x, z] = xy(-4, -3);
+    const i = at(y, x, z);
+    const here = tileRef(i);
+    const belt = tileRef(at(y, x - 1, z));
+    build(y, STUDY, x, z, 0, Infinity);
+    build(y, BELT, x - 1, z, 0, Infinity);
+    expect(purposeLinks(here)).toEqual([belt]);
+    const g = goal("workshop");
+    play(y, { do: "study", research: g, tick: y.tick });
+    expect(purposeLinks(here)).toEqual([itemRef(item("timber")), belt, nodeRef(g)]);
+    expect(causeLinks(i)).toEqual([]);
+    play(y, { do: "studyGoods", x, y: z, on: true, tick: y.tick });
+    expect(purposeLinks(here)).toEqual([belt, nodeRef(g)]);
+    expect(turn(y, x - 1, z, 1)).toBe(true);
+    expect(purposeLinks(here)).toEqual([nodeRef(g)]);
+  });
+
   test("only folios use the Study's clock when it switches between folios and goods", () => {
     const y = create({ seed: 5, tier: 3 });
     S.world = y;
