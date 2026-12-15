@@ -183,6 +183,7 @@ const scenes: Record<string, Scene> = {
   "reactor-cold": { ...lesson(-4, 0), stage: "heat" },
   "reactor-lit": { ...lesson(4, 0), stage: "heat" },
   "reactor-blocked": { ...lesson(0, -5), stage: "heat" },
+  "reactor-edge": { ...lesson(-4, -4), stage: "heat" },
   "boiler-cold": { ...lesson(-3, 3), stage: "power" },
   "boiler-lit": { ...lesson(4, 1), stage: "power" },
   pylon: { ...lesson(-6, 0), stage: "power" },

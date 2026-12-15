@@ -17,6 +17,10 @@ export function heatYard(): F.Yard {
   fill(y, shut, F.SPENT, F.crateHolds(y, shut));
   fill(y, blocked, F.ROD, F.REACTOR_INFO.rods);
   until(y, F.REACTOR_INFO.rodTicks * F.REACTOR_INFO.spentMost + 10);
+  const edge = put(y, "reactor", xy(-4, -4), 0);
+  put(y, "generator", xy(-7, -4), 0);
+  fill(y, edge, F.ROD, 1);
+  until(y, y.tick + F.REACTOR_INFO.holds);
   put(y, "reactor", xy(-4, 0), 0);
   put(y, "belt", xy(-6, 0), 0);
   put(y, "belt", xy(-2, 0), 0);
@@ -92,6 +96,12 @@ async function rods(j: Journey, near: Near) {
   );
   await j.press("The blocked outlet", next);
   await j.until("the full crate", placed(F.CRATE));
+  await j.press("Close", close);
+  await open(j, near, -4, -4, F.REACTOR);
+  await j.picture("reactor-edge");
+  await j.until("the generator without power", centre(next));
+  await j.press("The generator without power", next);
+  await j.until("the unpowered generator", placed(F.GENERATOR));
   await j.press("Close", close);
 }
 
