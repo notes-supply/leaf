@@ -8,6 +8,7 @@ import { must } from "@sequoia-leaf/factory/test/yards.ts";
 import { forgetLedger, fromLeaf } from "@sequoia-leaf/kit/purse.ts";
 import { readWorld } from "@sequoia-leaf/world";
 
+import { freightAt } from "../outposts/freight.ts";
 import { S } from "../state.ts";
 import { worldKnown } from "../world-known.ts";
 import { chooseCarts, dockView, joinsOf, sendsOf } from "./docks.ts";
@@ -29,6 +30,7 @@ test("a free sender becomes a route to the chosen dock and follows a change of d
   const free = dock();
   if (free.joined || !free.loading[0]) throw Error("The new sender is missing");
   expect(stillThere(home, free.loading[0])).toBe(true);
+  expect(freightAt(home, SITE)?.routes).toEqual([]);
   must(home, { do: "join", site: SITE, x: 20, y: 18, to: null, tx: x, ty: y });
   expect(stillThere(home, free.loading[0])).toBe(false);
   const route = dock().joined;
@@ -37,11 +39,13 @@ test("a free sender becomes a route to the chosen dock and follows a change of d
   expect(from).toMatchObject({ site: SITE, tile: at(outpost, 20, 18) });
   expect(to).toMatchObject({ site: null, tile: at(home, x, y) });
   expect(trip(home, route.route)?.ends).toEqual(route.ends);
+  expect(freightAt(home, SITE)?.routes).toEqual([{ id: route.route, from, to }]);
   must(home, { do: "changeDock", route: route.route, tx: x + 1, ty: y, swap: null });
   expect(stillThere(home, from)).toBe(true);
   expect(stillThere(home, to)).toBe(false);
   expect(dock()).toMatchObject({ joined: null, loading: [] });
   expect(trip(home, route.route)?.ends?.to.tile).toBe(at(home, x + 1, y));
+  expect(freightAt(home, SITE)?.routes[0]?.to.tile).toBe(at(home, x + 1, y));
 });
 
 test("Max counts the till once and holds the quote until the member picks again", () => {

@@ -4,22 +4,36 @@
  * ordinary bed, single things. The ground marks seam tiles (`art/ground.ts`), a gatherer's card says whether it stands
  * on one (`ui/prints.ts`), and the dock's line says so as one is placed (`ui/dock.ts`).
  */
-import { isItem, type Item, type Land, NONE, richness, type Yard } from "@sequoia-leaf/factory";
+import { isItem, type Item, type Land, NONE, type Plot, richness, seamLoad, type Yard } from "@sequoia-leaf/factory";
 
 /** Whether a tile of a land is a seam: its deposit richer than an ordinary bed. */
 export const isSeam = (land: Land, i: number): boolean => (land.deposit[i] ?? NONE) !== NONE && richness(land, i) > 1;
 
-/** Each land's seams by thing: how many a load holds there; none for a thing it has no seam of. */
-const loadsOf = new WeakMap<Land, ReadonlyMap<number, number>>();
-function seamLoads(land: Land): ReadonlyMap<number, number> {
-  const had = loadsOf.get(land);
-  if (had !== undefined) return had;
-  const loads = new Map<number, number>();
+/** Survey each land once. Clearing a plot changes which seams can be worked, never the seams themselves. */
+interface Seam {
+  size: number;
+  all: number;
+  plots: Map<Plot, number>;
+}
+
+const surveyed = new WeakMap<Land, ReadonlyMap<Item, Seam>>();
+function seamsOf(land: Land): ReadonlyMap<Item, Seam> {
+  const had = surveyed.get(land);
+  if (had) return had;
+  const seams = new Map<Item, Seam>();
   if (land.rich !== undefined)
-    for (let i = 0; i < land.deposit.length; i++)
-      if (isSeam(land, i)) loads.set(land.deposit[i] ?? NONE, richness(land, i));
-  loadsOf.set(land, loads);
-  return loads;
+    for (let i = 0; i < land.deposit.length; i++) {
+      if (!isSeam(land, i)) continue;
+      const thing = land.deposit[i] ?? NONE;
+      if (!isItem(thing)) continue;
+      const seam = seams.get(thing) ?? { size: richness(land, i), all: 0, plots: new Map<Plot, number>() };
+      seam.all++;
+      const plot = land.plots[land.plot[i] ?? -1]?.plot;
+      if (plot !== undefined) seam.plots.set(plot, (seam.plots.get(plot) ?? 0) + 1);
+      seams.set(thing, seam);
+    }
+  surveyed.set(land, seams);
+  return seams;
 }
 
 /** A gatherer's tile as seams go: the thing under it, whether it is a seam, and how many a load of it holds on this land's seams. */
@@ -34,28 +48,26 @@ export function seamAt(land: Land, i: number): SeamAt | null {
   const thing = land.deposit[i] ?? NONE;
   if (!isItem(thing)) return null;
   if (isSeam(land, i)) return { thing, on: true, load: richness(land, i) };
-  const load = seamLoads(land).get(thing);
+  const load = seamsOf(land).get(thing)?.size;
   return load === undefined ? null : { thing, on: false, load };
 }
 
 /** A yard's seams of one thing: those on plots it owns (to work now), and all of them on its land. */
 export interface SeamCount {
   readonly thing: Item;
+  readonly load: Item | null;
   readonly now: number;
   readonly all: number;
 }
 
 /** A yard's seams by thing, in the things' order: none on a land with none (a home). */
 export function seamCounts(y: Pick<Yard, "land" | "plots">): SeamCount[] {
-  const { land } = y;
-  const counts = new Map<Item, { now: number; all: number }>();
-  for (let i = 0; i < land.deposit.length; i++) {
-    if (!isSeam(land, i)) continue;
-    const thing = land.deposit[i] ?? NONE;
-    if (!isItem(thing)) continue;
-    const c = counts.get(thing) ?? { now: 0, all: 0 };
-    const plot = land.plots[land.plot[i] ?? -1]?.plot;
-    counts.set(thing, { now: c.now + (plot !== undefined && y.plots.includes(plot) ? 1 : 0), all: c.all + 1 });
-  }
-  return [...counts].toSorted(([a], [b]) => a - b).map(([thing, c]) => ({ thing, now: c.now, all: c.all }));
+  return [...seamsOf(y.land)]
+    .toSorted(([a], [b]) => a - b)
+    .map(([thing, seam]) => ({
+      thing,
+      load: seamLoad(thing, seam.size),
+      now: y.plots.reduce((n, plot) => n + (seam.plots.get(plot) ?? 0), 0),
+      all: seam.all,
+    }));
 }

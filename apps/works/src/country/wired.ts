@@ -70,10 +70,10 @@ import { activeYard } from "../outposts/active.ts";
 import { buildOn } from "../outposts/building.ts";
 import { gateHolder, heardWorld } from "../outposts/calls.ts";
 import { findHooks, findOutpost, nextGate } from "../outposts/find.ts";
-import { seamWords } from "../outposts/gate-card.ts";
+import { freightAt } from "../outposts/freight.ts";
 import { openHooks, outpostsLive } from "../outposts/open.ts";
 import { bindYardPlace, locateYard } from "../outposts/view.ts";
-import { seamAt, seamCounts } from "../seams.ts";
+import { seamAt } from "../seams.ts";
 import { townOrderHooks } from "../sends/docks.ts";
 import { dockLinks, stillThere } from "../sends/ends.ts";
 import { sendHooks } from "../sends/offering.ts";
@@ -92,7 +92,6 @@ import {
   type Board,
   type Claim,
   type Claims,
-  type Fact,
   homeFor,
   keptList,
   type Label,
@@ -382,7 +381,7 @@ function draw(): void {
       mine: yourOutposts(),
       building: S.site,
       holder: gateHolder,
-      seams: outpostSeams,
+      freight: (site) => freightAt(S.home, site),
     },
   });
 }
@@ -457,13 +456,6 @@ function sayPaid(w: World, boards: readonly Board[]): void {
 /** Your outposts' sites, in the order taken: none in a visit, where the state is its owner's. */
 const yourOutposts = (): number[] =>
   S.visiting === null ? S.home.outposts.flatMap((o) => (o.site === null ? [] : [o.site])) : [];
-
-/** An outpost of yours's seam tiles as its card says them, by thing: those on plots it owns, and with every plot cleared. */
-function outpostSeams(site: number): Fact[] {
-  const y = yardAt(S.home, site);
-  if (y === null || y === S.home) return [];
-  return seamCounts(y).map((c): Fact => [ITEM_INFO[c.thing]?.name ?? "", seamWords(c.now, c.all)]);
-}
 
 /** Every read of the world updates the map, the open card and the neighbours together. */
 function claimed(answer: unknown): void {

@@ -9,6 +9,7 @@ import { playerName } from "@sequoia-leaf/kit/name.ts";
 import type { Town } from "@sequoia-leaf/world";
 
 import { makeItems } from "../art/items.ts";
+import { freightRows } from "../outposts/freight-card.ts";
 import { townLink } from "../sends/road.ts";
 import { sellTo } from "../sends/sale.ts";
 import { itemRef } from "../ui/refs.ts";
@@ -247,6 +248,7 @@ export function countryUi(root: HTMLElement, out: CountryOut) {
   const body = el("div", "c-body k-scroll k-col");
   const details = el("div", "c-details k-scroll k-col");
   const buttons = el("div", "k-wrap c-buttons");
+  const outpostTrip = document.createTextNode("");
   const travelLabel = document.createTextNode("");
   const travelTime = document.createTextNode("");
   const travel = stat(travelLabel, travelTime);
@@ -367,7 +369,7 @@ export function countryUi(root: HTMLElement, out: CountryOut) {
                 "div",
                 "c-sub k-dim",
                 {},
-                card.under,
+                card.outpost && card.outpost.town >= 0 ? townLink(card.under, card.outpost.town) : card.under,
                 card.town?.order && !card.town.post ? barOf(card.town.order.bar) : null,
               )
             : null,
@@ -381,11 +383,13 @@ export function countryUi(root: HTMLElement, out: CountryOut) {
         ),
       ),
       card.sale ? sellTo(card.sale.length, card.sale.goods) : null,
-      ...card.lines.map((l) =>
-        typeof l === "string"
-          ? el("p", "k-read", {}, l)
-          : el("p", "k-read", {}, "Home of ", el("span", "k-pix", {}, playerName(l))),
-      ),
+      ...(card.outpost
+        ? [freightRows(card.outpost.freight), el("p", "k-read", {}, outpostTrip)]
+        : card.lines.map((l) =>
+            typeof l === "string"
+              ? el("p", "k-read", {}, l)
+              : el("p", "k-read", {}, "Home of ", el("span", "k-pix", {}, playerName(l))),
+          )),
       card.facts === undefined
         ? null
         : el(
@@ -553,6 +557,12 @@ export function countryUi(root: HTMLElement, out: CountryOut) {
         market?.counter?.sign,
         market?.at != null && market.sent,
       ]);
+    } else if (card?.outpost) {
+      // Only the ride changes each second. Keep the links a member is reading or pressing.
+      const { lines, ...gate } = card;
+      const trip = lines.filter((l) => typeof l === "string").join(" ");
+      if (outpostTrip.data !== trip) outpostTrip.data = trip;
+      drawn = JSON.stringify(gate);
     } else if (pick !== null || card?.lines.some((l) => typeof l !== "string")) drawn = JSON.stringify(card);
     if (!market?.flight && flight) {
       flight.close();

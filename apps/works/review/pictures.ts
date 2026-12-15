@@ -419,7 +419,7 @@ const scenes: Record<string, Scene> = {
     open: (_, site) => `await worksFindOutpost(); worksPickGate(${site})`,
     visible: ".c-dock .c-buttons button",
   },
-  outpost: { page: "works", stage: "holding", open: (_, site) => `worksSeeSite(${site})`, visible: ".c-dock" },
+  outpost: { page: "tour", stage: "holding", open: (_, site) => `worksSeeSite(${site})`, visible: ".c-dock" },
   "outpost-refund": { page: "works", stage: "free", open: () => "", visible: canvas },
   research,
   projects: {
@@ -748,7 +748,8 @@ async function prepare(base: string, fixture: Scene["stage"] = "mid"): Promise<{
       await stage(base, "world", [{ outpostRefund: 35_000 }]);
       return { at: home.id };
     }
-    const target = freeGates(world, new Set(), home)[0];
+    // A held gate is a comparison of the same deposits on both builds. A finder still starts at the nearest.
+    const target = freeGates(world, new Set(), fixture === "holding" ? undefined : home)[0];
     if (!target) throw new Error("No free gate");
     if (fixture === "holding") {
       const result = await stage(base, "world", [{ outpost: target.id, price: F.outpostPrice(0) }]);
@@ -958,6 +959,43 @@ function tapInCard(target: string): Step[] {
   ];
 }
 
+const hasFreight =
+  name === "outpost" && (await Bun.file(join(tree, "apps/works/src/outposts/freight-card.ts")).exists());
+/** From the deposit and its load to the cart timetable and the exact receiving dock. */
+function followFreight(): Step[] {
+  const panel = "document.querySelector('.c-dock .c-freight')";
+  const pinned = "document.querySelector('.k-info.pinned')";
+  const timetable = `${panel}?.querySelector('[data-ref^="carts:"]')`;
+  const receive = `${pinned}?.querySelector('[data-dock="arrival"]')`;
+  const followGood = (i: number): Step[] => {
+    const good = `${panel}.querySelectorAll('[data-ref^="item:"]')[${i}]`;
+    return [
+      ["eval", `(window.loadCard=${good}.dataset.ref,true)`],
+      ...tapInCard(good),
+      until(`${pinned}?.dataset.kitCard === window.loadCard`, "No card for this good"),
+      ...tapInCard(`${pinned}.querySelector('[aria-label="Close"]')`),
+      until(`!${pinned}`, "The good did not close"),
+      until(timetable, "Closing the good lost the outpost"),
+    ];
+  };
+  return [
+    until(
+      `${panel}?.querySelectorAll('[data-ref^="item:"]').length >= 2 && ${timetable}`,
+      "The gate needs the deposit, load and cart route",
+    ),
+    ...followGood(0),
+    ...followGood(1),
+    ...tapInCard(timetable),
+    until(`${pinned}?.dataset.kitCard.startsWith("carts:") && ${receive}`, "No route from the outpost"),
+    ...tapInCard(receive),
+    until(
+      `works.state().land.id===window.homeLand && ${pinned}?.dataset.kitCard.startsWith("tile:") &&
+      ${pinned}?.querySelector('.k-info-glance [data-ref^="tile:"]')`,
+      "No dock feeding the Unpacker at Home",
+    ),
+    ["eval", "(works.close(),true)"],
+  ];
+}
 const hasEnds = name === "cartdock" && (await Bun.file(join(tree, "apps/works/src/sends/ends.ts")).exists());
 /** Two docks stand at Home. The route leads out to the sender and back to the same tile. */
 function followDocks(): Step[] {
@@ -1225,6 +1263,7 @@ function steps(view: Scene, at: number, focus = ""): Step[] {
     (view.stage === "orders" && !rideToSaltby);
   return widths.flatMap(([w, h, r], i) => [
     (view === recipe ||
+      name === "outpost" ||
       view.lesson ||
       name === "sale-sign" ||
       name === "mill-aim" ||
@@ -1251,7 +1290,7 @@ function steps(view: Scene, at: number, focus = ""): Step[] {
       "Page never opened",
     ),
     ["wait", standalone ? 350 : 900],
-    ...(i === 0 && name === "cartdock" ? deliverToHome(at) : []),
+    ...(i === 0 && (name === "cartdock" || name === "outpost") ? deliverToHome(at) : []),
     ["eval", `(async()=>{${i && !reframe ? "" : focus + ";" + view.open(w < 660, at)};return true})()`],
     until(
       `[...document.querySelectorAll("${view.visible}")].some(e=>e.getBoundingClientRect().width>0)`,
@@ -1708,6 +1747,7 @@ function steps(view: Scene, at: number, focus = ""): Step[] {
     ...(hasQuote && i === widths.length - 1 ? followQuote() : []),
     ...(hasTrip && i === widths.length - 1 ? followCart() : []),
     ...(hasEnds && (w === 1440 || w === 360) ? followDocks() : []),
+    ...(hasFreight && (w === 1440 || w === 360) ? followFreight() : []),
     ...(hasPrices && i === widths.length - 1
       ? [
           tapElement(`document.querySelector('.c-picking .cart-sale [data-ref="item:${F.item("stone")}"]')`),
