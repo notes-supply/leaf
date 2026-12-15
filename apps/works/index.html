@@ -963,6 +963,10 @@
         .trade-quote .k-row {
           gap: var(--k-label-gap);
         }
+        /* Wrap between the town, cart and price before breaking a word. */
+        .trade-quote .k-label.k-grow {
+          flex-basis: max-content;
+        }
         /* The cue can sit just below Send. Keep the action above the scroll fade. */
         .trade-quote .wide {
           z-index: 1;
@@ -1210,6 +1214,10 @@
           flex-direction: column;
           white-space: normal;
           line-height: var(--t-m);
+        }
+        /* Leave the whole price inside its button beside Clock. */
+        .k-info-acts > .k-btn:has(.k-cur) {
+          min-width: min-content;
         }
         .k-info-head,
         .k-info-main,
