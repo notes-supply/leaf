@@ -4,8 +4,8 @@
  * yard's books, and the way back to town. The tier's screen has its button only once tier 1 is open,
  * and research only once the Study may be built. The last button is the depot's until the yard owns
  * a second plot, and from then the yard's (`views.ts`): the same sheet, with its map and its list of
- * trouble, and on the button how many pieces are in trouble. On a phone Notices, Orders and this
- * tier stay in the column. More opens the other books beside it (`book-drawer.ts`). In
+ * trouble, and on the button how many pieces are in trouble. Every book that can carry a count
+ * stays in the phone column. More opens the others beside it (`book-drawer.ts`). In
  * a visit, only "Top yards" of the books, and in the node's place a strip that says whose yard it is.
  */
 
@@ -395,7 +395,7 @@ function bookButtons(gear: HTMLElement): () => void {
     return b;
   };
   const ordersBtn = make("orders", "orders", () => "Orders", "orders");
-  make("board", "board", () => "Top yards", "board");
+  const board = make("board", "board", () => "Top yards", "board");
   const tierBtn = make("tier", "projects", tierName, "tier");
   const researchBtn = make("research", "research", () => "Research", "research");
   const depotBtn = make("depot", "depot", () => "The depot", "depot");
@@ -431,7 +431,8 @@ function bookButtons(gear: HTMLElement): () => void {
     tip(orbit, () => orbit.getAttribute("aria-label") ?? "");
     host.append(orbit);
   }
-  host.append(bordersBtn, bareButton());
+  const bare = bareButton();
+  host.append(bordersBtn, bare);
   const mail = iconButton("wood pip", icon("mail"), "Notices", () => togglePanel("notices"));
   mail.dataset.book = "notices";
   mail.setAttribute("aria-live", "polite");
@@ -439,7 +440,7 @@ function bookButtons(gear: HTMLElement): () => void {
   books.set("notices", mail);
   titles.set("notices", () => "Notices");
   if (!S.visiting) host.append(mail);
-  const { button: more, other } = bookDrawer(gear, [mail, ordersBtn, tierBtn]);
+  bookDrawer([board, trapBtn, ...(orbit ? [orbit] : []), bordersBtn, bare, gear]);
   return shows(booksPrint, (p) => {
     set(mail, p.notices > 0 ? String(p.notices) : null);
     mail.classList.toggle("wood", !p.notices);
@@ -473,15 +474,6 @@ function bookButtons(gear: HTMLElement): () => void {
     }
     yardBtn.setAttribute("aria-label", names.get("yard") ?? "");
     yardBtn.classList.toggle("down", p.panel === "depot");
-    const badges = other.filter((b) => !b.hidden && b.dataset.n);
-    const waiting = badges.reduce((sum, b) => sum + Number(b.dataset.n), 0);
-    set(more, waiting ? String(waiting) : null);
-    more.classList.toggle("trouble", badges.includes(yardBtn));
-    more.classList.toggle(
-      "nudged",
-      other.some((b) => !b.hidden && b.classList.contains("nudged")),
-    );
-    more.setAttribute("aria-description", badges.map((b) => b.getAttribute("aria-label")).join(". "));
   });
 }
 

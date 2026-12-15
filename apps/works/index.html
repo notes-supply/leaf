@@ -207,7 +207,7 @@
       }
 
       /* How many pieces are in trouble is coral: what waits to be handed over is gold. */
-      .pip:is(.bad, .trouble)[data-n]::after {
+      .pip.bad[data-n]::after {
         color: #2b0b12;
         background: var(--k-coral);
       }
@@ -3400,9 +3400,6 @@
             order: 2;
           }
         }
-        #more-books[data-n] .k-i {
-          translate: 0 calc(var(--u) * 3);
-        }
         /* Don't leave half an order sticking out from behind the books. */
         #top:has(#book-drawer:not([hidden])) {
           z-index: 8;
@@ -3447,11 +3444,7 @@
           content: attr(data-drawer);
           order: 1;
         }
-        #book-drawer > .pip[data-n]::after {
-          left: auto;
-          right: calc(var(--u) * -3);
-        }
-        /* A tall hand can leave less than six slots. Scroll in the same
+        /* A tall hand can leave fewer slots than buttons. Scroll in the same
            column then, with room for badges just outside each button. */
         body:not(.in-hq, .hq-pending) :is(#side, #books) {
           grid-auto-flow: row;
@@ -3501,6 +3494,21 @@
           padding-block: var(--k-inline-gap);
           padding-right: var(--k-inline-gap);
         }
+        /* With no controls above the tools, the column can reach down to
+           the strip. A hint beside More stops short of it. Fika and the
+           floor of a card keep their places. */
+        body:not(.in-hq, .hq-pending, .far, .abroad, .on-map):has(> #hand.message) {
+          #side {
+            max-height: calc(100dvh - var(--bottom) - var(--dockh, 0px) - var(--at) - var(--k-row-gap));
+            /* On shorter screens give up one unit between rows before scrolling. */
+            grid-auto-rows: minmax(calc(var(--u) * 20), calc(var(--u) * 21));
+            align-items: start;
+            row-gap: var(--k-label-gap);
+          }
+          #hand:not(.quiet) {
+            right: var(--message-right, var(--edge));
+          }
+        }
         #books,
         #corner {
           display: contents;
@@ -3538,6 +3546,10 @@
           width: 100%;
           align-items: flex-end;
           min-height: var(--gauge-height, 0px);
+        }
+        /* Centre the folded order on the power count, below any yard name. */
+        #track:has(> .fold[aria-expanded="false"]) {
+          padding-bottom: var(--k-label-gap);
         }
       }
       /*
