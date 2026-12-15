@@ -1,11 +1,11 @@
 /** Trace the wires drawn in the yard. One line of three posts and one out of reach. */
 import * as F from "@sequoia-leaf/factory";
-import { put } from "@sequoia-leaf/factory/test/launch.ts";
+import { crate, fill, put, until } from "@sequoia-leaf/factory/test/launch.ts";
 import { xy } from "@sequoia-leaf/factory/test/near.ts";
 import { bought } from "@sequoia-leaf/factory/test/yards.ts";
 
 import { button, centre, type Journey } from "../../../packages/kit/tools/journey.ts";
-import { machineRef } from "../src/ui/refs.ts";
+import { itemRef, machineRef } from "../src/ui/refs.ts";
 import { card, link, type Near, next, open, pinned, placed } from "./line.ts";
 
 export function powerYard(): F.Yard {
@@ -18,6 +18,13 @@ export function powerYard(): F.Yard {
   put(y, "pylon", xy(6, -3), 0);
   put(y, "wheel", xy(11, -5), 0);
   put(y, "wheel", xy(12, 2), 0);
+  put(y, "boiler", xy(-3, 3), 0);
+  put(y, "belt", xy(-4, 3), 0);
+  const fire = put(y, "boiler", xy(4, 1), 0);
+  const coal = F.item("coal");
+  crate(y, xy(5, 1), 2, coal, 64);
+  fill(y, fire, coal, 4);
+  until(y, 8);
   y.seen = F.here(y);
   y.history = [];
   return y;
@@ -76,9 +83,59 @@ async function wheels(j: Journey, near: Near) {
   await j.press("Close", close);
 }
 
+/** Trace an empty inlet and a full one. Names can change as a stock burns, so
+ * keep following the actual tile links. */
+async function fires(
+  j: Journey,
+  near: Near,
+  k: F.Kind,
+  at: readonly [number, number],
+  lit: readonly [number, number],
+  name: string,
+  good: F.Item,
+) {
+  const close = button("Close", card + " button");
+  const back = button("Back", card + " button");
+  const via = `document.querySelector('${card} .k-info-stat[data-ref^="tile:"]')`;
+  const fuel = link(itemRef(good), ".k-info-glance");
+  const available = F.BURNS[k]?.fuels ?? [];
+  if (!available.length) throw Error("No fuels");
+  const coldLinks = available.map((f) => link(itemRef(f.fuel), ".k-info-glance"));
+  await open(j, near, ...at, k);
+  await j.picture(name + "-cold");
+  await j.until(
+    "the possible fuels, the inlet and the first action",
+    [...coldLinks, next, via, button("Clock 100%", card + " button")].map(centre).join(" && "),
+  );
+  const source = await j.read(`${via}.dataset.ref`);
+  if (typeof source !== "string") throw Error("No wire to follow");
+  await j.press("The power connection", via);
+  await j.until("the connected post or depot", pinned(source));
+  await j.press("Back", back);
+  await j.press("The empty inlet", next);
+  await j.until("the belt going into the burner", placed(F.BELT));
+  await j.press("Close", close);
+  await open(j, near, ...lit, k);
+  await j.picture(name + "-lit");
+  await j.until(
+    "the fire, its current fuel and its feeder",
+    [next, link(itemRef(good)), fuel].map(centre).join(" && "),
+  );
+  await j.press("What it burns", fuel);
+  await j.until("the fuel", pinned(itemRef(good)));
+  await j.press("Back", back);
+  await j.press("The fuel supply", next);
+  await j.until("the crate by the burner", placed(F.CRATE));
+  await j.press("Close", close);
+}
+
 export async function powerVisit(j: Journey, near: Near) {
   await j.rows([
     ["Follow the wires to a branch and back to the depot, then inspect an unconnected post", () => wires(j, near)],
     ["Open a waterwheel, follow its post and plot, then check one beyond reach", () => wheels(j, near)],
+    [
+      "Check a Boiler short of fuel and another burning coal",
+      () => fires(j, near, F.BOILER, [-3, 3], [4, 1], "boiler", F.item("coal")),
+    ],
   ]);
 }

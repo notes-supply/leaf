@@ -207,6 +207,7 @@ export interface StandingPrint extends SorterPrint, CratePrint {
   readonly pickup?: ArmDistance;
   readonly reach?: HopReach;
   readonly burning: Fuel | null;
+  readonly fuelFrom?: readonly Mention[];
   /** What its condition says, and whether it is trouble; the state, the thing it is full of and those it waits for. */
   readonly line: string | null;
   /** Whether its ways in take turns: a joiner, a splitter with ways in, a tunnel's far mouth fed from a side (`takesTurns`). */
@@ -643,6 +644,7 @@ function statusNames(p: StandingPrint, status: string): Mention[] {
   const names: Mention[] = [...(p.cause?.mentions ?? [])];
   if (p.pylon) names.push(p.pylon.via);
   if (p.connection) names.push(p.connection.via);
+  if (p.fuelFrom) names.push(...p.fuelFrom);
   for (const n of goods) if (n != null) names.push(...itemNames(n));
   // The held status can still name a load that has passed the tile.
   if ((carries(p.machine.kind) || p.machine.kind === LEAPFROG) && p.state !== "idle")
@@ -690,7 +692,7 @@ const ownPower = (stats: Description["stats"], p: StandingPrint): (Stat | string
   (stats ?? []).flatMap((st) => {
     if (typeof st === "string" || (st.label !== "Draws" && st.label !== "Gives")) return [st];
     const now = st.label === "Draws" ? p.clocked?.draws : p.clocked?.gives;
-    if (st.label === "Gives" && p.connection === null)
+    if (st.label === "Gives" && (p.connection === null || (p.fuelFrom && p.state !== "giving")))
       return [{ ...st, label: "Can give", value: now == null ? st.value : powerText(now) }];
     return [now === null || now === undefined ? st : { ...st, value: powerText(now) }];
   });
@@ -795,6 +797,7 @@ function standingCard(art: Art, p: StandingPrint, hands: Hands): Description {
   const said = el("span", p.trouble ? "k-coral" : "", {}, ...mentions(status, statusNames(p, status)));
   if (p.cause) said.classList.add("cause");
   if (p.size) said.classList.add("crate-lid");
+  if (p.fuelFrom) said.classList.add("burn-order");
   if (k === BELT) said.classList.add("belt-run");
   // The distance or direction controls keep their place when a turn swaps neighbours.
   const report = route

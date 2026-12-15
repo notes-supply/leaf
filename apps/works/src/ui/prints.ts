@@ -11,6 +11,7 @@ import {
   BACK,
   BELT,
   besideOf,
+  BOILER,
   BOX,
   boxDesignAt,
   boxPrice,
@@ -128,6 +129,7 @@ import { shelf } from "../country/signs.ts";
 import { designRows, designsLit, factoryPrint } from "../designs/designs.ts";
 import { countedAt } from "../grown.ts";
 import { WORKS_KEYS } from "../keymap.ts";
+import { burnerAt } from "../kinds/burner.ts";
 import { feeds } from "../kinds/carrier.ts";
 import { pageOf } from "../kinds/index.ts";
 import { layout, sendsAllBut, sortSide } from "../layout.ts";
@@ -407,6 +409,10 @@ function standingPrint(i: number, k: Kind): StandingPrint {
   // grow the header by another paragraph and put Clock under the pointer.
   const worth = goods && studying !== null && st?.state === "working" ? researchWorth(studying) : null;
   const pylon = k === PYLON ? pylonAt(w, i) : null;
+  const burning = st?.state === "giving" ? (fuelAt(w, i) ?? null) : null;
+  const fuels = k === BOILER ? BURNS[k] : null;
+  const connection = k === WHEEL || fuels ? connectionAt(w, i) : undefined;
+  const burner = fuels && st ? burnerAt(w, i, fuels, st, burning) : null;
   const gathering = k === GATHERING ? gatheringAt(w, i) : null;
   const junction =
     k === SORTER
@@ -438,7 +444,7 @@ function standingPrint(i: number, k: Kind): StandingPrint {
     ? armAt(w, i)
     : k === CRATE
       ? crateAt(w, i, !!cause)
-      : (usual ?? made ?? (k === PYLON || k === UNPACKER || MIX_OF[k] ? piecePurpose(k) : null));
+      : (usual ?? made ?? burner?.purpose ?? (k === PYLON || k === UNPACKER || MIX_OF[k] ? piecePurpose(k) : null));
   // The deposit or recipe and effective rate have their own places even while stopped.
   const moving = arm ? asItem(h.also[r] ?? NONE) : null;
   const working =
@@ -461,11 +467,12 @@ function standingPrint(i: number, k: Kind): StandingPrint {
     },
     line: worth
       ? `Goods worth ${whole(worth.have)}\u00a0/\u00a0${whole(worth.of)}`
-      : (working ?? pylon?.line ?? st?.line ?? null),
+      : (working ?? pylon?.line ?? burner?.line ?? st?.line ?? null),
     turns: takesTurns(w, i),
     trouble: st?.trouble ?? false,
     state: st?.state ?? null,
-    burning: st?.state === "giving" ? (fuelAt(w, i) ?? null) : null,
+    burning,
+    ...(burner ? { fuelFrom: burner.from } : {}),
     spare: st?.spare ?? null,
     missing: st?.missing ?? [],
     holding: r < 0 ? [] : ALL_ITEMS.filter((t) => held(h, r, t) > 0).map((t) => [t, held(h, r, t)] as const),
@@ -490,7 +497,7 @@ function standingPrint(i: number, k: Kind): StandingPrint {
     but: sendsAllBut(w, i),
     size: sizePrint(w, i, k),
     ...(pylon ? { pylon } : {}),
-    ...(k === WHEEL ? { connection: connectionAt(w, i) } : {}),
+    ...(connection !== undefined ? { connection } : {}),
     studying,
     research: researchOpen() && S.panel !== "research",
     raise: raise === null ? null : { to: grade + 1, cost: raise, enough: coins() >= raise },
