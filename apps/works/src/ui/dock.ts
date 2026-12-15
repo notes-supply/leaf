@@ -238,6 +238,15 @@ export function showTools(kids: readonly HTMLElement[]): void {
   const n = kids.length;
   dock.style.setProperty("--per", String(n <= 8 ? n : Math.ceil(n / 2)));
   shownIn(row, row.querySelector(".nudged, .lit"));
+  toolEdges(row);
+}
+
+/** Leave each edge clear as soon as the first or last tool is in view. */
+function toolEdges(row: HTMLElement): void {
+  const left = row.scrollLeft;
+  const end = row.scrollWidth - row.clientWidth;
+  row.classList.toggle("more-left", end > 0 && left > 0.5);
+  row.classList.toggle("more-right", end > 0 && left < end - 0.5);
 }
 
 /** On a phone the tools' row scrolls (`index.html`): the tool in hand, or the one a lesson points at, is scrolled into it. */
@@ -665,6 +674,10 @@ let dockKey: (() => void) | null = null;
 let handKey: (() => void) | null = null;
 
 export function initDock(art: Art, life: Scope): void {
+  const tools = $("tools");
+  const edges = () => toolEdges(tools);
+  life.on(tools, "scroll", edges, { passive: true });
+  life.observe(tools, "size", edges);
   const history = historyButtons(life, stepHistory, (step) => pointHistory(step?.tiles ?? []));
   history.root.id = "yard-history";
   $("top").prepend(history.root);
@@ -712,6 +725,7 @@ export function borrowDock(life: Scope): void {
     dock.style.setProperty("--per", per);
     tools.replaceChildren(...slots);
     tools.scrollLeft = left;
+    toolEdges(tools);
     hand.className = classes;
     hand.replaceChildren(...line);
     refreshDock();

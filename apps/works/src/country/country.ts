@@ -1,8 +1,8 @@
 // The country's interface over the map: one status line with Go home and the way back to your yard, and one docked card
 // for what is picked. The map draws itself and says what was pressed (`select`); this never measures it. Its look is `country.css`.
-import { POST, POST_RUNS, whole } from "@sequoia-leaf/core";
+import { POST_RUNS, whole } from "@sequoia-leaf/core";
 import { sameSign, shopsAt } from "@sequoia-leaf/core/keepers.ts";
-import { type Item, ITEM_INFO, itemNamed, STUDY } from "@sequoia-leaf/factory";
+import { type Item, ITEM_INFO, itemNamed, STUDY, TOWN_ORDERS } from "@sequoia-leaf/factory";
 import { markScroll, mentions, scrollCue, thing } from "@sequoia-leaf/kit/card.ts";
 import { el, icon, pic, unit } from "@sequoia-leaf/kit/dom.ts";
 import { playerName } from "@sequoia-leaf/kit/name.ts";
@@ -15,7 +15,7 @@ import { paid } from "../sends/prices.ts";
 import { townLink } from "../sends/road.ts";
 import { sellTo } from "../sends/sale.ts";
 import { itemRef, machineRef } from "../ui/refs.ts";
-import { bonus, coins, helpWorth, orderRate } from "../ui/town-pay.ts";
+import { bonus, coins, finishBonus, helpWorth, orderRate } from "../ui/town-pay.ts";
 import { pickupPurpose, townPurpose } from "./buyers.ts";
 import {
   type Asked,
@@ -184,7 +184,7 @@ const purpose = (p: typeof townPurpose) =>
     "div",
     "c-purpose k-row",
     {},
-    pic(flowerBox(1, 0)),
+    pic(flowerBox(1, 0, 0)),
     el(
       "div",
       "k-col k-tight",
@@ -238,7 +238,9 @@ function orderRows(order: NonNullable<Square["order"]>, reading: boolean, out: C
     {},
     earned,
     gave ? orderFact("Your bonus when full", bonus(share.now, share.help)) : null,
-    left ? orderFact(`If you send ${whole(left)}${gave ? " more" : ""}`, bonus(share.most, share.possible)) : null,
+    left
+      ? orderFact(`If you send ${whole(left)}${gave ? " more" : ""}`, finishBonus(share.most, share.possible))
+      : null,
   );
   const receipt = el(
     "div",
@@ -252,6 +254,7 @@ function orderRows(order: NonNullable<Square["order"]>, reading: boolean, out: C
         { name: "Study", ref: machineRef(STUDY) },
       ]),
     ),
+    orderFact("Help per 1 worth sent", whole(TOWN_ORDERS.helpPerWorth)),
     orderFact("Help left", helpWorth(bank)),
   );
   const rows = el("div", "c-ledger k-col k-tight");
@@ -270,12 +273,7 @@ function orderRows(order: NonNullable<Square["order"]>, reading: boolean, out: C
   receipt.append(
     rows,
     orderFact(`${whole(members)} ${members === 1 ? "giver" : "givers"}`, `${coins(pay)} to split`),
-    el(
-      "p",
-      "k-s k-dim",
-      {},
-      `Every ${whole(POST.goodsPerMark)} goods add 1 mark. A full order adds ${whole(POST.marksPerOrder)} more.`,
-    ),
+    orderFact("Next mark", `${whole(order.nextMark)} more ${order.nextMark === 1 ? "good" : "goods"}`),
     orderFact("Orders filled", whole(filled)),
   );
   if (lastPaid) receipt.append(orderFact(`Order ${whole(lastPaid.n)} paid`, bonus(lastPaid.coins, lastPaid.help)));
