@@ -40,6 +40,8 @@ import {
 } from "@sequoia-leaf/factory";
 import { vnoise } from "@sequoia-leaf/kit/util.ts";
 
+import { atOnce } from "./steps.ts";
+
 /** Art pixels between the field's points. */
 export const SAMPLE = 4;
 /** A field's point no lane is near. */
@@ -111,12 +113,13 @@ const COST = {
 
 /** The ground's own roughness by tile, kept by the land: the noise a cart reads, and the rougher one the desire line reads, worked out once. */
 const roughs = new WeakMap<Land, { readonly cart: Float32Array; readonly still: Float32Array }>();
-function roughOf(land: Land): { readonly cart: Float32Array; readonly still: Float32Array } {
+function* roughOf(land: Land) {
   const had = roughs.get(land);
   if (had) return had;
   const cart = new Float32Array(land.w * land.h);
   const still = new Float32Array(land.w * land.h);
   for (let i = 0; i < cart.length; i++) {
+    if ((i & 2047) === 0) yield;
     if (land.plot[i] === NONE) continue;
     const tx = i % land.w;
     const ty = (i - tx) / land.w;
@@ -134,13 +137,19 @@ function roughOf(land: Land): { readonly cart: Float32Array; readonly still: Flo
  * near where it stands. `still`: as the land lies with nothing built on it but the depot, for the desire line itself.
  */
 export function costsOf(y: Yard, desire: Uint8Array | null, still = false): Float32Array {
+  return atOnce(costSteps(y, desire, still));
+}
+
+function* costSteps(y: Yard, desire: Uint8Array | null, still = false) {
   const { land } = y;
   const { w, h } = land;
-  const rough = still ? roughOf(land).still : roughOf(land).cart;
+  const ground = yield* roughOf(land);
+  const rough = still ? ground.still : ground.cart;
   const owned = land.plots.map((p) => y.plots.includes(p.plot));
   const beside = still ? null : new Uint8Array(w * h);
   const out = new Float32Array(w * h);
   for (let i = 0; i < w * h; i++) {
+    if ((i & 4095) === 0) yield;
     const k = y.kind[i] ?? NONE;
     const plot = land.plot[i] ?? NONE;
     const built = k !== NONE && (still ? FIXED[k] === 1 : CARRIES[k] !== 1);
@@ -187,13 +196,17 @@ const recentDesire = new WeakMap<Land, Desire>();
  * near the piece, and the lane comes back to it when the piece is taken up.
  */
 export function desireOf(y: Yard, gate: Gate): Uint8Array {
+  return atOnce(desireSteps(y, gate));
+}
+
+function* desireSteps(y: Yard, gate: Gate) {
   const { land } = y;
   const docks = docksOf(y);
   const key = `${gate.tile.join()}|${land.depot.join()}|${docks.join()}|${y.plots.join()}`;
   const had = desires.get(y);
   if (had?.key === key) return had.line;
   const { w, h } = land;
-  const costs = costsOf(y, null, true);
+  const costs = yield* costSteps(y, null, true);
   const recent = recentDesire.get(land);
   if (recent?.key === key && equalCosts(recent.costs, costs)) {
     desires.set(y, recent);
@@ -207,7 +220,7 @@ export function desireOf(y: Yard, gate: Gate): Uint8Array {
   if (start >= 0) {
     const want = new Uint8Array(w * h);
     want[doorAt] = 1;
-    const trunk = search(land, costs, owned, [start], want, 1);
+    const trunk = yield* search(land, costs, owned, [start], want, 1);
     const end = (trunk.dist[doorAt] ?? Infinity) < Infinity ? doorAt : nearestReached(land, trunk.dist, door);
     const tiles = end < 0 ? [] : back(trunk.by, end);
     for (const t of tiles) line[t] = 1;
@@ -215,13 +228,13 @@ export function desireOf(y: Yard, gate: Gate): Uint8Array {
       // The nearest dock to the trunk first; each later one from the trunk or a branch already laid, so tracks fork late.
       const wanted = new Uint8Array(w * h);
       for (const d of docks) wanted[d] = 1;
-      const paths = search(land, costs, owned, tiles, wanted, docks.length);
+      const paths = yield* search(land, costs, owned, tiles, wanted, docks.length);
       const near = paths.dist;
       const order = docks.toSorted((a, b) => (near[a] ?? Infinity) - (near[b] ?? Infinity) || a - b);
       for (const d of order) {
         const limit = near[d] ?? Infinity;
         if (limit === Infinity) continue;
-        paths.through(limit);
+        yield* paths.through(limit);
         const run = back(paths.by, d);
         for (const t of run) line[t] = 1;
         paths.add(run);
@@ -325,7 +338,7 @@ class Heap {
  * just the new tiles cost zero. Up to the previous price of the next dock, relax every improvement.
  * No more expensive path can win. The order of the docks is decided once, before the first branch.
  */
-function search(
+function* search(
   land: Land,
   costs: Float32Array,
   owned: Uint8Array,
@@ -346,8 +359,12 @@ function search(
       heap.push(0, t);
     }
   }
-  function through(limit: number, left = Infinity) {
+  // Keep the heap and its tie order between turns. A distant dock can
+  // otherwise send one search over the entire land inside a single frame.
+  function* through(limit: number, left = Infinity) {
+    let count = 0;
     while (heap.size > 0 && left > 0 && heap.least <= limit) {
+      if (++count % 512 === 0) yield;
       const t = heap.pop(got);
       if (got.cost > (dist[t] ?? Infinity)) continue;
       if (wanted[t] === 1) left--;
@@ -385,7 +402,7 @@ function search(
     }
   }
   add(from);
-  through(Infinity, wants);
+  yield* through(Infinity, wants);
   return { dist, by, add, through };
 }
 
@@ -523,7 +540,7 @@ const enc = (td: number): number => Math.max(0, Math.min(FAR, Math.round(td * 4)
 const BAND = 8;
 
 /** The field of `ways` over a land, in the box they reach (in points, clamped to the land). */
-function fieldOf(land: Land, ways: readonly Way[]): { field: Uint8Array; box: IBox } {
+function* fieldOf(land: Land, ways: readonly Way[]) {
   let [x0, y0, x1, y1] = [Infinity, Infinity, -Infinity, -Infinity];
   for (const wy of ways)
     for (let j = 0; j < wy.half.length; j++) {
@@ -541,6 +558,7 @@ function fieldOf(land: Land, ways: readonly Way[]): { field: Uint8Array; box: IB
   for (const wy of ways) {
     const m = wy.half.length;
     for (let j = 0; j < m; j++) {
+      if ((j & 255) === 0) yield;
       const k = Math.min(m - 1, j + 1);
       const [ax, ay, bx2, by2] = [wy.at[2 * j] ?? 0, wy.at[2 * j + 1] ?? 0, wy.at[2 * k] ?? 0, wy.at[2 * k + 1] ?? 0];
       const [ha, hb] = [wy.half[j] ?? 0, wy.half[k] ?? 0];
@@ -624,6 +642,10 @@ function startOf(land: Land, costs: Float32Array, gate: Gate): number {
 
 /** The yard's lane from its gate, as it is now: the generator itself, worked out whole. */
 export function makeLane(y: Yard, gate: Gate, costs: Float32Array = costsOf(y, desireOf(y, gate))): Lane {
+  return atOnce(trace(y, gate, costs));
+}
+
+function* trace(y: Yard, gate: Gate, costs: Float32Array) {
   const { land } = y;
   const { w } = land;
   const owned = ownedTiles(y);
@@ -646,7 +668,7 @@ export function makeLane(y: Yard, gate: Gate, costs: Float32Array = costsOf(y, d
   if (start >= 0) {
     const wantDoor = new Uint8Array(w * land.h);
     wantDoor[doorAt] = 1;
-    const trunk = search(land, costs, owned, [start], wantDoor, 1);
+    const trunk = yield* search(land, costs, owned, [start], wantDoor, 1);
     reached = (trunk.dist[doorAt] ?? Infinity) < Infinity;
     const end = reached ? doorAt : nearestReached(land, trunk.dist, door);
     const tiles = end < 0 ? [] : back(trunk.by, end);
@@ -670,7 +692,7 @@ export function makeLane(y: Yard, gate: Gate, costs: Float32Array = costsOf(y, d
               wanted[t] = 1;
               wants++;
             }
-        const found = search(land, costs, owned, tiles, wanted, wants);
+        const found = yield* search(land, costs, owned, tiles, wanted, wants);
         const nearest = (n: number): number => Math.min(...(beside[n] ?? []).map((t) => found.dist[t] ?? Infinity));
         /** The line laid so far each tile is on (the trunk, or a branch), and its place on it. */
         const onLine = new Map<number, { readonly line: number[]; readonly k: number }>();
@@ -682,7 +704,7 @@ export function makeLane(y: Yard, gate: Gate, costs: Float32Array = costsOf(y, d
           const d = docks[n] ?? -1;
           const sides = beside[n] ?? [];
           if (!sides.length) continue;
-          found.through(nearest(n));
+          yield* found.through(nearest(n));
           let [end2, best] = [-1, Infinity];
           for (const t of sides) if ((found.dist[t] ?? Infinity) < best) [end2, best] = [t, found.dist[t] ?? Infinity];
           const got = end2 >= 0;
@@ -718,7 +740,8 @@ export function makeLane(y: Yard, gate: Gate, costs: Float32Array = costsOf(y, d
       }
     }
   }
-  const { field, box } = fieldOf(land, ways);
+  const { field, box } = yield* fieldOf(land, ways);
+  yield;
   const lane = { ways, path, field, box, reached, tiles: new Uint8Array(0) };
   return { ...lane, tiles: tilesOf(land, lane) };
 }
@@ -743,11 +766,17 @@ const recentLane = new WeakMap<Land, Kept>();
  * cheaper); else the lane it had, the very same value, so nothing drawn from it is made again.
  */
 export function laneFor(y: Yard, gate: Gate): Lane {
+  return atOnce(laneSteps(y, gate));
+}
+
+/** The same lane for a layout that can give the browser a turn before it is shown. */
+export function* laneSteps(y: Yard, gate: Gate): Generator<void, Lane> {
   const had = kept.get(y);
   const gateKey = `${gate.x},${gate.y},${gate.out.join()},${gate.tile.join()},${gate.mouth.join()}`;
   const depot = y.land.depot.join();
   if (had && had.rev === y.rev && had.gate === gateKey) return had.lane;
-  const costs = costsOf(y, desireOf(y, gate));
+  const desire = yield* desireSteps(y, gate);
+  const costs = yield* costSteps(y, desire);
   const docks = docksOf(y)
     .map((i) => `${i}:${y.kind[i]}:${y.dir[i] ?? 0}`)
     .join();
@@ -763,7 +792,7 @@ export function laneFor(y: Yard, gate: Gate): Lane {
     previous.plots === plots &&
     (had ? same(had, costs) : equalCosts(previous.costs, costs))
       ? previous.lane
-      : makeLane(y, gate, costs);
+      : yield* trace(y, gate, costs);
   const made = { lane, rev: y.rev, gate: gateKey, depot, docks, plots, costs };
   kept.set(y, made);
   recentLane.set(y.land, made);

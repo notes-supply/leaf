@@ -22,7 +22,7 @@ import { siteGateOf, tellGate } from "./figure/gate.ts";
 import type { Box } from "./ground-source.ts";
 import { groundOf } from "./kept-yards.ts";
 import { giveLands, lands, takeLands } from "./lands.ts";
-import { layout } from "./layout.ts";
+import { layoutSteps } from "./layout.ts";
 import { S } from "./state.ts";
 import type { StillDrawn } from "./stills/drawn.ts";
 import { artOf } from "./stills/land-art.ts";
@@ -259,6 +259,32 @@ export function neighbourDrawn(site: number): boolean {
   return h !== undefined && h.still !== null && h.still.art !== null && h.laid && h.ground;
 }
 
+// A live outpost can change while its layout is being prepared. Resume only
+// the same revision and site gate. The weak key goes with the copy being drawn.
+const preparing = new WeakMap<
+  Yard,
+  {
+    rev: number;
+    site: ReturnType<typeof siteGateOf>;
+    steps: ReturnType<typeof layoutSteps>;
+  }
+>();
+
+function laid(y: Yard, until: number): boolean {
+  const site = siteGateOf(y.land);
+  let job = preparing.get(y);
+  if (!job || job.rev !== y.rev || job.site !== site) {
+    job = { rev: y.rev, site, steps: layoutSteps(y) };
+    preparing.set(y, job);
+  }
+  while (performance.now() < until) {
+    if (!job.steps.next().done) continue;
+    preparing.delete(y);
+    return true;
+  }
+  return false;
+}
+
 /**
  * A neighbour that has come, once ready to be drawn, its land laid at `at`: its land's art (`artOf`, a
  * few trees at a time), then its layout, then its land's ground, each a frame's work at most, while the
@@ -276,20 +302,20 @@ function ready(held: Held, at: Box, until: number): StillDrawn | null {
     on.version++;
     return null;
   }
+  // A new arrival can spend this frame's budget. Already visible homes
+  // should still be drawn while its paths are being made.
+  if (held.laid && held.ground) return still;
   if (performance.now() >= until) return null;
   if (!held.laid) {
-    layout(still.yard);
+    if (!laid(still.yard, until)) return null;
     held.laid = true;
     on.version++;
     return null;
   }
-  if (!held.ground) {
-    groundOf(still.yard.land);
-    held.ground = true;
-    on.version++;
-    return null;
-  }
-  return still;
+  groundOf(still.yard.land);
+  held.ground = true;
+  on.version++;
+  return null;
 }
 
 /** Your other yards beside the one you build in, by the yard: each made ready as a neighbour's is (`ready`). */
