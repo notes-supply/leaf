@@ -7,6 +7,7 @@ import {
   ALL_GOALS,
   ALL_ITEMS,
   ALL_KINDS,
+  at,
   behind,
   BELT,
   BURNS,
@@ -316,6 +317,22 @@ export function placed(w: Yard, i: number): Mention | null {
   const base = pieceOf(w, i);
   const kind = w.kind[base] ?? NONE;
   return isKind(kind) ? { name: machineMention(kind).name, ref: tileRef(base) } : null;
+}
+
+/** Trace just the receiving edges and Arms that can deliver a good this piece accepts. */
+export function inletsAt(w: Yard, i: number): Mention[] {
+  const goods = ALL_ITEMS.filter((n) => wantsItem(w, i, n));
+  return neighbours(w, i, feedingPieces(w, i, goods));
+}
+
+export function cartStopAt(w: Yard, i: number, what: string) {
+  const depot = placed(w, at(w, ...w.land.depot)) ?? machineMention(DEPOT);
+  const inlets = inletsAt(w, i);
+  return {
+    purpose: { what, next: "", mentions: [depot] },
+    inlets,
+    line: inlets.length ? `Fed by ${list.format(inlets.map((m) => "the " + m.name))}.` : "No line feeds it.",
+  };
 }
 
 /** A Crate or Joiner takes any good. An Arm can drop over a crossing.

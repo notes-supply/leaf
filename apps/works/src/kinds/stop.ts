@@ -18,6 +18,4 @@ export const stop: KindPage = {
   spot: "stop",
   cart: true,
   dock: 10,
-  // Its rules' line is of every sink; what it does is its own to say.
-  standing: { said: () => "Items handed in here reach the depot at once." },
 };

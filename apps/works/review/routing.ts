@@ -94,6 +94,32 @@ export async function joiner(j: Journey, near: Near) {
   await j.press("Close", button("Close", card + " button"));
 }
 
+export function cartStopLine(y: F.Yard) {
+  put(y, "stop", xy(-3, -3), 0);
+  put(y, "belt", xy(-4, -3), 0);
+  crate(y, xy(-3, -4), 1, F.item("gear"), 128);
+  y.history = [];
+}
+
+export async function followCartStop(j: Journey, near: Near) {
+  await open(j, near, -3, -3, F.STOP);
+  await j.picture("cart-stop");
+  const follow = async (part: string, n: number, kind: F.Kind) => {
+    const target = `document.querySelectorAll('${card} ${part} [data-ref^="tile:"]')[${n}]`;
+    const ref = await j.read(target + "?.dataset.ref");
+    if (typeof ref !== "string") throw Error("Missing Cart stop link in " + part);
+    await reveal(j, target);
+    await j.press(F.KIND_INFO[kind]?.name ?? "Follow", target);
+    await j.until("the connected piece", `${pinned(ref)} && ${placed(kind)}`);
+    await j.press("Back", button("Back", card + " button"));
+    await j.until("the Cart stop again", placed(F.STOP));
+  };
+  await follow(".k-info-glance", 0, F.DEPOT);
+  await follow(".said", 0, F.BELT);
+  await follow(".said", 1, F.CRATE);
+  await j.press("Close", button("Close", card + " button"));
+}
+
 export function routesYard(): F.Yard {
   const y = F.create({ tier: 7, seed: 3 });
   put(y, "splitter", xy(-3, 0), 0);

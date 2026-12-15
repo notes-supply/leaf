@@ -185,6 +185,8 @@ async function buildByTouch(j: Journey, settle: Settle): Promise<void> {
   await j.input("up", 960, 460 + dy);
   await settle(j, "the belt site");
   await j.press("Belt", button("Belt", "#tools button"));
+  await j.until("Belt in hand", button("Belt", '#tools button[aria-pressed="true"]'));
+  await settle(j, "the belt site with the tool in hand");
   await j.tap("Aim the belt beside the Depot", await j.point(tile));
   await j.until("ready to build a belt", button("Build", "#hand button"));
   await j.picture("belt-aim");
