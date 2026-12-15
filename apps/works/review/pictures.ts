@@ -496,7 +496,7 @@ const scenes: Record<string, Scene> = {
   },
   // Catch a group crossing behind the redwood and a nap on the bench at its foot.
   townsfolk: { page: "tour", stage: "orders", open: () => "works.hold(true, 0, 359.25)", visible: canvas },
-  flowers: { page: "tour", stage: "orders", open: () => "works.hold(true, 0, 359.25)", visible: canvas },
+  flowers: { page: "tour", stage: "orders", open: () => "works.hold(false)", visible: canvas },
   "send-to": {
     page: "tour",
     stage: "orders",
@@ -1550,6 +1550,8 @@ function steps(view: Scene, at: number, focus = ""): Step[] {
   const measured =
     !preview && process.env.LEAF_CARD_FRAMES
       ? `works.record(1200).then(({rows}) => ({...(${measure}), frames: rows.length,
+        fps: 1000 * rows.length / rows.reduce((n, r) => n + r.dt, 0),
+        over50: rows.filter(r => r.dt > 50).length,
         longest: Math.max(...rows.map(r => r.dt)),
         work: Math.max(...rows.map(r => Object.values(r.parts).reduce((a,b) => a+b,0))) }))`
       : null;
