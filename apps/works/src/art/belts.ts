@@ -121,12 +121,17 @@ export function beltTile(a: Arms, main: Dir, step: number, tier: number, tint = 
   const hue = PAINTS[tint - 1];
   const arm = (side: number): boolean => armAt(a, side) === 1 || armAt(a, side) === 2;
   // Which arm, if any, a pixel's bed belongs to: 0 to 3 for a side, 4 for the middle, -1 for none.
-  const part = (x: number, y: number): number => {
+  // The bed is a square with straight arms the same width. Widening both
+  // by a pixel gives the rail and by two gives its outline. Narrowing both
+  // gives the bed without its painted rim, even where an arm meets the edge.
+  const part = (x: number, y: number, half = HALF): number => {
     const u = x - 7.5;
     const v = y - 7.5;
-    if (Math.abs(u) <= HALF && Math.abs(v) <= HALF) return 4;
-    if (Math.abs(v) <= HALF) return u > 0 ? (arm(0) ? 0 : -1) : arm(2) ? 2 : -1;
-    if (Math.abs(u) <= HALF) return v > 0 ? (arm(1) ? 1 : -1) : arm(3) ? 3 : -1;
+    const across = Math.abs(u) <= half;
+    const down = Math.abs(v) <= half;
+    if (across && down) return 4;
+    if (down) return u > 0 ? (arm(0) ? 0 : -1) : arm(2) ? 2 : -1;
+    if (across) return v > 0 ? (arm(1) ? 1 : -1) : arm(3) ? 3 : -1;
     return -1;
   };
   /**
@@ -145,27 +150,17 @@ export function beltTile(a: Arms, main: Dir, step: number, tier: number, tint = 
     return null;
   };
   const bed = (x: number, y: number): boolean => x >= 0 && y >= 0 && x < TILE && y < TILE && part(x, y) >= 0;
-  const near = (x: number, y: number, r: number): boolean => {
-    for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) if (bed(x + dx, y + dy)) return true;
-    return false;
-  };
-  /** Whether a pixel of the bed lies along its edge. An arm runs on past the side of the tile it goes out by. */
-  const brim = (x: number, y: number): boolean => {
-    for (let dy = -1; dy <= 1; dy++)
-      for (let dx = -1; dx <= 1; dx++) if (part(clamp(x + dx, 0, 15), clamp(y + dy, 0, 15)) < 0) return true;
-    return false;
-  };
   const isBed = (x: number, y: number): boolean => part(x, y) >= 0;
   const armOf = (side: number): number => armAt(a, side);
   /** A pixel next to the bed: its rail, or the paint, lit along the top and the left whichever way the belt runs. */
   const edgeAt = (x: number, y: number): string | null => {
-    if (!near(x, y, 1)) return near(x, y, 2) ? INK : null;
+    if (part(x, y, HALF + 1) < 0) return part(x, y, HALF + 2) >= 0 ? INK : null;
     if (hue) return bed(x + 1, y) || bed(x, y + 1) || bed(x + 1, y + 1) ? hue.lit : hue.dim;
     if (look) return railIn(look, isBed, x, y, step);
     return x + y < 15 ? wood.railLit : wood.rail;
   };
   const bedAt = (x: number, y: number, p: number): string => {
-    if (hue && brim(x, y)) return hue.dim;
+    if (hue && part(x, y, HALF - 1) < 0) return hue.dim;
     if (look) return bedIn(look, armOf, main, p, x, y, step);
     // An arm that things come in along runs the other way from the side it is on.
     const way = p === 4 ? main : wayOf(armOf, p);
