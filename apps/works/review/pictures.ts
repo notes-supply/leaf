@@ -359,6 +359,7 @@ const scenes: Record<string, Scene> = {
   cartdock: { ...pieceScene("cartdock"), stage: "holding" },
   unpacker: { ...pieceScene("unpacker"), stage: "holding" },
   crate: pieceScene("crate"),
+  "crate-end": pieceScene("crate"),
   "crate-backup": pieceScene("crate"),
   arm: pieceScene("leapfrog"),
   "outpost-tier": {
@@ -710,7 +711,7 @@ async function prepare(base: string, fixture: Scene["stage"] = "mid"): Promise<{
     backedUpCrate(yard);
     F.stepTo(yard, yard.tick + 30);
   }
-  if (name === "crate") {
+  if (name === "crate" || name === "crate-end") {
     // The closed feeder on the outer belt of the Arm crossing.
     must(yard, { do: "build", kind: "crate", ...near(-3, 4), dir: 3 });
     must(yard, { do: "crate", ...near(-3, 4), open: false });
@@ -1742,6 +1743,13 @@ function steps(view: Scene, at: number, focus = ""): Step[] {
             "eval",
             `(document.querySelector(".k-info.pinned ${hasTrip ? ".trade-town" : ".k-info-stats"}").scrollIntoView({block:"start"}), true)`,
           ],
+        ]
+      : []),
+    // One scroll, before the framing pass which can adjust a changing card.
+    ...(name === "crate-end"
+      ? [
+          ["eval", '(document.querySelector(".k-info.pinned .k-info-mid").scrollBy(0, 480), true)'],
+          ["wait", 300],
         ]
       : []),
     ...(name === "crate" && i === 0

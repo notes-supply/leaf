@@ -229,6 +229,19 @@ async function crateLid(j: Journey): Promise<void> {
   }
   await j.tap("Shut it", lid);
   await j.until("shut again", open);
+  const middle = 'document.querySelector(".k-info.pinned .k-info-mid")';
+  if (await j.read(`${middle}.scrollHeight > ${middle}.clientHeight + 1`)) {
+    const head = await j.point(centre('document.querySelector(".k-info.pinned .k-info-head")'));
+    await j.input("wheel", head.x, head.y, 480);
+    await j.until("the crate scrolled", `${middle}.scrollTop > 0`);
+    await j.picture("crate-end");
+    const gap = await j.read(`new Promise(resolve => win.requestAnimationFrame(() => {
+      const m = ${middle};
+      resolve(m.scrollHeight - m.clientHeight - m.scrollTop);
+    }))`);
+    if (typeof gap !== "number") throw Error("No crate scroll position");
+    if (gap > 1) j.fail(`The crate stopped ${gap} px short of the end`);
+  }
   await j.press("Close", button("Close", ".k-info.pinned button"));
 }
 

@@ -1,0 +1,9 @@
+{
+  "id": "card-last-row-reachable",
+  "at": "2026-12-15T07:49Z",
+  "title": "Cards scroll to their last row in Firefox on a phone",
+  "lines": [
+    "On a narrow screen in Firefox, a long card could stop a little short of the end. Remove or a stock link could stay under the fade.",
+    "Scrolling now reaches the last row."
+  ]
+}
