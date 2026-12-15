@@ -1036,10 +1036,10 @@ describe("the cards of tiers 2 and 3", () => {
     expect(purposeLinks(here)).toEqual([belt]);
     const g = goal("workshop");
     play(y, { do: "study", research: g, tick: y.tick });
-    expect(purposeLinks(here)).toEqual([itemRef(item("timber")), belt, nodeRef(g)]);
+    expect(purposeLinks(here)).toEqual([nodeRef(g), itemRef(item("timber")), belt]);
     expect(causeLinks(i)).toEqual([]);
     play(y, { do: "studyGoods", x, y: z, on: true, tick: y.tick });
-    expect(purposeLinks(here)).toEqual([belt, nodeRef(g)]);
+    expect(purposeLinks(here)).toEqual([nodeRef(g), belt]);
     expect(turn(y, x - 1, z, 1)).toBe(true);
     expect(purposeLinks(here)).toEqual([nodeRef(g)]);
   });

@@ -1476,8 +1476,9 @@
           white-space: normal;
         }
       }
-      /* Keep room for the longer list of folios when the Study takes goods instead. */
+      /* Reserve two lines across intake changes, and keep a longer supplier line clear of the status on Back. */
       .k-info.pinned:has(.study-intake) .k-info-glance {
+        flex-shrink: 0;
         min-height: 2lh;
       }
       /* Both labels of the Study and Grower switches get the same room. */
