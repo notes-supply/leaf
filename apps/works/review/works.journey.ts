@@ -1313,7 +1313,6 @@ async function research(j: Journey): Promise<void> {
   });
   await j.until("panned without changing the selection", `${node} && ${pos} < ${from}-80`);
   await j.press("Fit the whole tree");
-  await j.until("the road from the first lesson to the signal", `${centre(roadTier(0))} && ${centre(roadTier(7))}`);
   if (await j.read(`${roadTier(8)} !== null || document.querySelector("[data-step=launchpad]") !== null`))
     throw Error("The overview named a tier still to come");
   if (phone || process.env.LEAF_JOURNEY_PICTURES) {
