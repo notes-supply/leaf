@@ -1087,12 +1087,12 @@
         display: none;
       }
       .k-tip.k-info.pinned:has(.front-inputs),
-      .k-tip.k-info.sheet:has(.belt-run, .ways.splitter) {
+      .k-tip.k-info.sheet:has(.belt-run, .ways.splitter, .burn-order) {
         padding-block: var(--k-row-gap);
       }
       /* Fit the Unpacker's route beside its status without moving the buttons. */
       .k-tip.k-info.pinned:has(.front-inputs),
-      .k-tip.k-info.sheet:has(.belt-run, .ways.splitter),
+      .k-tip.k-info.sheet:has(.belt-run, .ways.splitter, .burn-order),
       .k-tip.k-info.sheet .k-info-mid:has(.load-sources) {
         --k-info-gap: var(--k-label-gap);
         .k-info-block {
@@ -1103,6 +1103,14 @@
         .said {
           line-height: var(--t-m);
         }
+      }
+      .k-info-stat[data-ref^="tile:"] > b {
+        text-decoration: underline dotted var(--k-faint);
+        text-underline-offset: var(--k-label-gap);
+      }
+      /* Leave the last fuel in view at a phone's width. */
+      .k-tip.k-info.sheet:has(.burn-order) .k-info-block:has(.said) {
+        padding: 0 var(--k-label-gap);
       }
       /* Keep the first action in reach even with both a clock and a grade. */
       .k-tip.k-info.sheet:has(.front-inputs, .belt-run) {

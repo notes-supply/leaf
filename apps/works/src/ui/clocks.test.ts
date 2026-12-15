@@ -78,11 +78,11 @@ test("a standing Boiler counts the fuel still burning even when the next piece i
   const i = F.at(y, ...AT.boiler);
   const h = F.holderOf(y, i);
   F.remove(y, AT.boiler[0] - 1, AT.boiler[1]); // Cut the steady supply of deadfall.
-  const stats = () => boiler.standing?.stats?.(standing(i));
+  const fire = () => boiler.standing?.rows?.(standing(i))[0]?.things.find((f) => f.lit);
   F.put(y.holders, h, F.item("deadfall"));
   F.put(y.holders, h, F.item("coal"));
   F.stepTo(y, 2);
-  expect(stats()).toContainEqual({ label: "Burns", value: "30 /min" });
+  expect(fire()).toMatchObject({ ref: itemRef(F.item("deadfall")), note: "30 /min" });
   F.stepTo(y, F.TICKS.burn + 2);
-  expect(stats()).toContainEqual({ label: "Burns", value: "2.5 /min" });
+  expect(fire()).toMatchObject({ ref: itemRef(F.item("coal")), note: "2.5 /min" });
 });

@@ -198,6 +198,29 @@ test("a waterwheel names the plot and loses its connection when the last post go
   expect(purposeLinks(ref)).toEqual([plot]);
 });
 
+test("a cold boiler links both fuels and its inlet, and keeps the feed in reach as it starts burning", () => {
+  const y = create({ tier: 7, seed: 3 });
+  S.world = y;
+  const post = put(y, "pylon", xy(-3, 0), 0);
+  const piece = put(y, "boiler", xy(-3, 3), 0);
+  const belt = put(y, "belt", xy(-4, 3), 0);
+  put(y, "belt", xy(-3, 4), 0);
+  const ref = tileRef(piece);
+  const links = () => {
+    const p = printOf(ref);
+    if (p?.card !== "standing" || !p.fuelFrom) throw Error("No feeder");
+    expect(p.connection?.via.ref).toBe(tileRef(post));
+    return namedIn(saidOf(p), p.fuelFrom).parts.flatMap((part) => (typeof part === "string" ? [] : [part.ref]));
+  };
+  expect(purposeLinks(ref)).toEqual([itemRef(item("deadfall")), itemRef(item("coal"))]);
+  expect(printOf(ref)).toMatchObject({ state: "cold", burning: null });
+  expect(links()).toEqual([tileRef(belt)]);
+  fill(y, piece, item("coal"), 2);
+  until(y, 20);
+  expect(printOf(ref)).toMatchObject({ state: "giving", burning: { fuel: item("coal") } });
+  expect(links()).toEqual([tileRef(belt)]);
+});
+
 /** How many words Leaf has said on the purse in these tests: each newer than the last. */
 let words = 0;
 /** Leaf says the member's Coins are now `coins`. */

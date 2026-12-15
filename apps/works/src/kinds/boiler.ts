@@ -10,10 +10,12 @@ import { clamp, hash, must } from "@sequoia-leaf/kit/util.ts";
 
 import { CLAY } from "../art/pal.ts";
 import { smoke } from "../fx.ts";
-import { burnRate, fuelRows } from "./burner.ts";
+import { fuelRows, powerVia } from "./burner.ts";
 import type { KindPage } from "./kind.ts";
 
 const first = <T>(list: readonly T[], i: number): T | undefined => list[clamp(Math.floor(i), 0, list.length - 1)];
+
+const ORDER = "Burn order";
 
 export const boiler: KindPage = {
   picture: ({ m }) => must(m.boiler[1], "boiler").c,
@@ -35,7 +37,8 @@ export const boiler: KindPage = {
   map: [CLAY[1], CLAY[0]],
   dot: WATER[3],
   dock: 14,
-  standing: { stats: (p) => [{ label: "Burns", value: burnRate(p.burning, p.machine.clock) }] },
-  rows: (p) => fuelRows(p, "Burns, deadfall first"),
+  holdsOwn: true,
+  standing: { stats: powerVia, rows: (p) => fuelRows(p.machine, ORDER, p) },
+  rows: (p) => fuelRows(p, ORDER),
   holdsUp: () => FUEL,
 };
