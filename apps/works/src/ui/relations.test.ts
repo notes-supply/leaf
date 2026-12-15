@@ -20,6 +20,8 @@ import {
   kind,
   KIND_INFO,
   LAND,
+  NODES,
+  ROCKETS_N,
   STUDY,
   TIERS,
   unlockedBy,
@@ -31,6 +33,7 @@ import { namedIn } from "@sequoia-leaf/kit/face.ts";
 import { researchListed } from "../figure/reach.ts";
 import { itemRef, machineRef, nodeRef, plotRef, recipeRef, tierRef, unlockRef } from "./refs.ts";
 import {
+  commissionPurpose,
   goalRows,
   itemPurpose,
   itemRows,
@@ -145,6 +148,31 @@ test("the closest zoom describes a current recipe or the machine that takes its 
   const cells = goal("cells");
   const later = create({ tier: 8, seed: 3 }).open;
   expect(studyPurpose(LAND, later, cells, unlockedBy(cells, LAND)).toLowerCase()).toContain(charger.name.toLowerCase());
+});
+
+test("commissions link both tiers and the place that actually counts a delivery", () => {
+  for (const g of ALL_GOALS) {
+    const info = GOALS[g];
+    if (info?.kind !== "commission") {
+      expect(commissionPurpose(g, false)).toBeNull();
+      continue;
+    }
+    const { open } = create({ tier: info.tier, seed: 3 });
+    const rocket = ROCKETS_N.find((r) => info.want[r.counts]);
+    for (const inHand of [false, true]) {
+      const ask = commissionPurpose(g, inHand);
+      if (!ask) throw Error(info.title);
+      expect(ask.what).toBe(studyPurpose(LAND, open, g, unlockedBy(g, LAND)));
+      const words = (what: string) => links({ ...ask, what });
+      expect(words(ask.from)).toEqual([tierRef(info.tier)]);
+      expect(words(ask.what)).toEqual([tierRef(info.tier + 1)]);
+      expect(words(ask.next)).toEqual(
+        rocket ? [itemRef(rocket.counts), machineRef(kind("launchpad"))] : [machineRef(DEPOT)],
+      );
+      // The speaker's "still on a shelf" must never open the Still.
+      expect(words(NODES[g]?.say ?? "")).not.toContain(machineRef(kind("still")));
+    }
+  }
 });
 
 test("the next tier points to its commission but keeps what lies beyond it hidden", () => {

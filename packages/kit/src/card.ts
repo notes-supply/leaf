@@ -423,6 +423,24 @@ function placeCard(card: HTMLElement, o: Open, how: "keep" | "follow" | "new"): 
   return placed;
 }
 
+/** Leave the book and its surroundings clear when a card can stand beside them. */
+const bookRoom = new WeakMap<Element, NonNullable<Keep["clear"]>>();
+export function keepCardsBeside(book: Element, clear: Keep["clear"]): void {
+  if (clear) bookRoom.set(book, clear);
+  else bookRoom.delete(book);
+}
+
+function atLink(at: Open["at"]): Spot | null {
+  const spot = spotOf(at);
+  if (!spot || !(at instanceof Element)) return spot;
+  for (let e: Element | null = at; e; e = e.parentElement) {
+    const clear = bookRoom.get(e);
+    const book = clear && spotOf(e);
+    if (book) return { ...spot, keep: { partner: book, clear } };
+  }
+  return spot;
+}
+
 // A link vanishes when followed. Keep the next card off the press, including
 // when a canvas follows its piece without measuring the card again.
 function offPress(o: Open, origin: Spot | null): Spot | null {
@@ -438,7 +456,7 @@ function offPress(o: Open, origin: Spot | null): Spot | null {
 function placeNow(card: HTMLElement, o: Open, how: "keep" | "follow" | "new"): boolean {
   const isSheet = card.classList.contains("sheet");
   const r0 = isSheet ? room() : { w: window.innerWidth, h: window.innerHeight, floor: 0, ceiling: 0 };
-  const spot = offPress(o, spotOf(o.at));
+  const spot = offPress(o, isSheet ? spotOf(o.at) : atLink(o.at));
   card.style.maxHeight = "";
   const r = card.getBoundingClientRect();
   const size = { w: r.width, h: r.height };

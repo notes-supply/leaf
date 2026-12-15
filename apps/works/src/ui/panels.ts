@@ -25,6 +25,7 @@ import {
   unlockedBy,
   type Yard,
 } from "@sequoia-leaf/factory";
+import { keepCardsBeside, mentions } from "@sequoia-leaf/kit/card.ts";
 import { choices } from "@sequoia-leaf/kit/choices.ts";
 import { amount, asking, asksAgain, el, icon, pressedTwice, replay, type Spend } from "@sequoia-leaf/kit/dom.ts";
 import { exact, whole } from "@sequoia-leaf/kit/say.ts";
@@ -41,8 +42,10 @@ import { doNow, screen } from "../yard.ts";
 import { autoHandRows } from "./autohand.ts";
 import { board } from "./board.ts";
 import { clearingCard, clearingLine, queueCard, queueLine } from "./clearing.ts";
+import { coverBoxes } from "./covers.ts";
 import {
   goalCard,
+  head,
   leaves,
   type Listed,
   lockChip,
@@ -58,6 +61,7 @@ import {
 import { feed, inYard, noticeBook } from "./notes.ts";
 import { inOrbit, orbit } from "./orbit.ts";
 import { $, button, iconButton, shows, wantWords, yardIcon } from "./parts.ts";
+import { commissionPurpose } from "./relations.ts";
 import { researchHooks, researchScreen } from "./research.ts";
 import {
   given,
@@ -332,21 +336,23 @@ function orders(_art: Art, body: HTMLElement, life: Scope): () => void {
       const lists = some(
         wants(wantsIn(o.want), () => S.world.got[g] ?? null),
         needs(p.needs, { given, begin: beginButton }),
-        unlocks(g, rewards(g)),
+        unlocks(g, rewards(g), { tierShown: true }),
         leaves(g),
       );
       live.push(...lists);
-      kids.push(goalCard(g, o.pay > 0 ? el("span", "k-chip", {}, amount("coin", o.pay)) : null, lists));
+      kids.push(goalCard(g, o.pay > 0 ? el("span", "k-chip", {}, amount("coin", o.pay)) : null, lists, true));
     } else if (p.next) {
       // Nothing in hand: what comes next, as the corner says it, and the way to the tier's screen.
       const { label, title, line } = nextWords(p.next);
+      const ask = p.next.is === "locked" ? commissionPurpose(p.next.goal, false) : null;
       kids.push(
         el(
           "div",
-          "k-card lit goal",
+          ask ? "k-card lit goal commission" : "k-card lit goal",
           {},
-          label ? el("div", "k-label", { text: label }) : null,
-          el("div", "k-title", { text: title }),
+          label ? el("div", "k-label", {}, ...mentions(label, ask?.mentions ?? [])) : null,
+          ask && p.next.is === "locked" ? head(p.next.goal) : el("div", "k-title", { text: title }),
+          ask ? el("div", "k-read", {}, ...mentions(ask.what, ask.mentions)) : null,
           p.next.is === "locked" ? lockChip(line) : el("div", "k-d", { text: line }),
           p.next.is === "done" || !tierOpen()
             ? null
@@ -615,6 +621,7 @@ export function presentPanel(
   );
   p.append(el("header", "k-head", {}, picture, title, x));
   const body = el("div", "k-body k-scroll");
+  keepCardsBeside(p, id === "tier" || id === "orders" || id === "notices" ? coverBoxes : undefined);
   p.append(body);
   open?.life.close();
   const life = scope();

@@ -15,8 +15,9 @@ type Point = { x: number; y: number };
 export type Near = (dx: number, dy: number) => Promise<Point>;
 /** On Back a short sheet can keep off the last press by scrolling with
  * its actions. Reach the requested row in the same way a member can. */
-export async function reveal(j: Journey, target: string) {
-  const mid = `document.querySelector('${card} .k-info-mid')`;
+export async function reveal(j: Journey, target: string, inView: "card" | "book" = "card") {
+  const inside = inView === "book" ? "#panel .k-body" : `${card} .k-info-mid`;
+  const mid = `document.querySelector('${inside}')`;
   const distance = `(() => {
     if (${centre(target)}) return 0;
     const m = ${mid}, el = ${target};
@@ -28,7 +29,7 @@ export async function reveal(j: Journey, target: string) {
   if (typeof delta !== "number" || !delta) return;
   // A wheel over the heading scrolls just the card. At high pixel ratios
   // a wheel step can cover less ground, so check the row before pressing.
-  const at = await j.point(centre(`document.querySelector('${card} .k-info-head')`));
+  const at = await j.point(centre(inView === "book" ? mid : `document.querySelector('${card} .k-info-head')`));
   await j.input("wheel", at.x, at.y, delta);
   const rest = await j.read(distance);
   if (typeof rest === "number" && rest && Math.abs(rest) < Math.abs(delta))

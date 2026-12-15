@@ -15,6 +15,7 @@ import { button, centre, type Journey, starting, watchPresses } from "../../../p
 import { POST_NAME } from "../src/country/passengers.ts";
 import { itemRef, machineRef, recipeRef } from "../src/ui/refs.ts";
 import { chargeVisit, chargeYard } from "./charge.ts";
+import { finishCommission, inspectCommission, oneBeltShort } from "./commissions.ts";
 import { goods, goodsYard } from "./goods.ts";
 import { heatVisit, heatYard } from "./heat.ts";
 import { bring as bringOnPhone, lesson } from "./lesson.ts";
@@ -33,6 +34,7 @@ const frame = 'document.querySelector("iframe.door-frame")';
 const buyersVisit = process.env.LEAF_JOURNEY_PART === "buyers";
 const phoneVisit = process.env.LEAF_JOURNEY_PART === "phone";
 const plotsVisit = process.env.LEAF_JOURNEY_PART === "plots";
+const commissionsVisit = process.env.LEAF_JOURNEY_PART === "commissions";
 const crateVisit = process.env.LEAF_JOURNEY_PART === "crate";
 const millVisit = process.env.LEAF_JOURNEY_PART === "mill";
 const lessonVisit = process.env.LEAF_JOURNEY_PART === "lesson";
@@ -50,6 +52,7 @@ const phone = phoneVisit
       process.env.LEAF_JOURNEY_PHONE ??
         (crateVisit ||
         plotsVisit ||
+        commissionsVisit ||
         millVisit ||
         lessonVisit ||
         stallsVisit ||
@@ -77,8 +80,10 @@ async function enter(j: Journey): Promise<void> {
   await j.until("the letter put away", '!document.querySelector("#arrival")');
   if (phoneVisit) await j.picture("dock-" + process.env.LEAF_JOURNEY_ENGINE);
   await door(j);
-  // The lessons precede the Outposts notice.
+  // The lessons and the first commission precede the Outposts notice.
   if (lessonVisit) await j.until("the lesson yard", 'win.worksPieces?.("Gatherer").length === 3');
+  else if (commissionsVisit)
+    await j.until("the first tier", centre('document.querySelector("button[data-book=tier]")'));
   else await welcome(j);
 }
 
@@ -2590,6 +2595,13 @@ async function buyCarts(j: Journey): Promise<void> {
 // Each key gets a fresh Town, yard and browser in its own CI job. Add an independent
 // visit here. Only put rows together when they need what the earlier presses did.
 const visits = {
+  commissions: (j: Journey) =>
+    commissionsVisit
+      ? j.rows([
+          ["Follow a commission to its tier, depot and goods", () => inspectCommission(j)],
+          ["Finish it and follow the receipt", () => finishCommission(j, (dx, dy) => nearDepot(j, dx, dy))],
+        ])
+      : Promise.resolve(),
   plots: (j: Journey) =>
     plotsVisit ? j.rows([["Check a plot's ground and what to build there", () => inspectPlot(j)]]) : Promise.resolve(),
   charge: (j: Journey) => (charging ? chargeVisit(j, (dx, dy) => nearDepot(j, dx, dy)) : Promise.resolve()),
@@ -2949,7 +2961,7 @@ if (import.meta.main) {
     server = await start();
     starting("staging the yard and its world");
     const base = server.base;
-    const tier = part === "tenth" ? 9 : part === "outposts" ? 5 : plotsVisit ? 7 : null;
+    const tier = part === "tenth" ? 9 : part === "outposts" ? 5 : plotsVisit ? 7 : commissionsVisit ? 1 : null;
     const yard = lessonVisit
       ? staged("small")
       : stallsVisit
@@ -2974,6 +2986,7 @@ if (import.meta.main) {
                           ? TESTER
                           : F.create({ tier, seed: 3 });
     if (yard === TESTER) crossing(yard);
+    if (commissionsVisit) oneBeltShort(yard);
     if (!part || part === "reactor") (process.env.LEAF_JOURNEY_LIVE ? liveRods : reactorBlock)(yard);
     await stage(base, "works", [{ text: F.encode(yard) }]);
     await placeHome(base, world, yard);
