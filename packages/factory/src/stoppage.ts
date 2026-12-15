@@ -40,7 +40,7 @@ function supplies(y: Yard, from: number, to: number, n: Item): boolean {
 }
 
 /** Look only along the receiving edges and back as far as an Arm can drop, even in a very large yard. */
-function sources(y: Yard, i: number, goods: readonly Item[]): number[] {
+export function feedingPieces(y: Yard, i: number, goods: readonly Item[]): number[] {
   const { w, h } = y.land;
   const tiles = y.part[i] === 0 ? [i] : tilesAt(y.kind[i] ?? NONE, i % w, Math.floor(i / w), y.dir[i] ?? 0, w, h);
   const found = new Set<number>();
@@ -48,7 +48,7 @@ function sources(y: Yard, i: number, goods: readonly Item[]): number[] {
     for (let d = 0; d < 4; d++) {
       const from = toward(y.land, to, d);
       if (from < 0 || !takes(y, to, from)) continue;
-      if (goods.some((n) => supplies(y, from, to, n))) found.add(pieceOf(y, from));
+      if (y.kind[from] !== NONE && goods.some((n) => supplies(y, from, to, n))) found.add(pieceOf(y, from));
       let arm = from;
       for (let distance = 1; distance < ARM_DISTANCES.length; distance++) {
         arm = toward(y.land, arm, d);
@@ -70,7 +70,7 @@ function sources(y: Yard, i: number, goods: readonly Item[]): number[] {
 export function stoppage(y: Yard, tile: number, st: Status | null = status(y, tile)): Stoppage | null {
   if (!st) return null;
   const i = pieceOf(y, tile);
-  if (st.missing?.length) return { side: "in", goods: st.missing, pieces: sources(y, i, st.missing) };
+  if (st.missing?.length) return { side: "in", goods: st.missing, pieces: feedingPieces(y, i, st.missing) };
   const n = st.stuck ?? st.waitingOut;
   if (n === undefined) return null;
   const targets =

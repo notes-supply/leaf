@@ -12,10 +12,12 @@ import {
   BURNS,
   carries,
   CHARGED,
+  CRATE,
   deckAt,
   DEPOT,
   direction,
   DOES,
+  feedingPieces,
   FIRST_WANTED,
   forAt,
   gatheredAt,
@@ -88,6 +90,7 @@ import {
   tileRef,
   unlockRef,
 } from "./refs.ts";
+import { neighbours } from "./stoppage.ts";
 
 /** Reverse the very unlocks on the goal cards, including every plot in a group. */
 const byLand = new WeakMap<Land, Map<string, Goal[]>>();
@@ -271,6 +274,25 @@ export function placed(w: Yard, i: number): Mention | null {
   const base = pieceOf(w, i);
   const kind = w.kind[base] ?? NONE;
   return isKind(kind) ? { name: machineMention(kind).name, ref: tileRef(base) } : null;
+}
+
+/** A crate takes any good. Its inlet may be an Arm dropping over a crossing.
+ * The blocked load already names the outlet, even when it refuses the item. */
+export function crateAt(w: Yard, i: number, blocked: boolean): Purpose {
+  const feeds = feedingPieces(w, i, ALL_ITEMS);
+  const out = KIT.receiver(w, i, nextOf(w, i), NONE);
+  const target = !blocked && takesFrom(w, out, i) ? pieceOf(w, out) : null;
+  const mentions = neighbours(w, i, target === null ? feeds : [...feeds, target]);
+  const from = list.format(mentions.slice(0, feeds.length).map((m) => `the ${m.name}`));
+  const to = mentions[feeds.length];
+  const next = from
+    ? `From ${from}${to ? ` to the ${to.name}` : ""}.`
+    : to
+      ? `Outlet to the ${to.name}.`
+      : blocked
+        ? ""
+        : `Faces ${direction(dirAt(w, i))}.`;
+  return { what: piecePurpose(CRATE).what, next, mentions };
 }
 
 /** The pickup and drop are the two squares the member chose. Name those

@@ -1,11 +1,50 @@
 /** Trace the pieces touching a junction, including separate belts of the same kind. */
 import * as F from "@sequoia-leaf/factory";
-import { put } from "@sequoia-leaf/factory/test/launch.ts";
+import { crate, put } from "@sequoia-leaf/factory/test/launch.ts";
 import { xy } from "@sequoia-leaf/factory/test/near.ts";
 
 import { button, centre, type Journey } from "../../../packages/kit/tools/journey.ts";
 import { itemRef } from "../src/ui/refs.ts";
 import { card, link, type Near, open, pinned, placed } from "./line.ts";
+
+/** One gear on the north belt with nowhere to go and the next already out of stock. */
+export function backedUpCrate(y: F.Yard) {
+  crate(y, xy(3, 4), 3, F.item("gear"), 2);
+  put(y, "belt", xy(2, 4), 0);
+  put(y, "belt", xy(3, 3), 3);
+}
+
+export async function followCrate(j: Journey, near: Near) {
+  await open(j, near, 3, 4, F.CRATE);
+  const gear = itemRef(F.item("gear"));
+  const target = (row: string) => `document.querySelector('${card} ${row} [data-ref^="tile:"]')`;
+  const inlet = target(".k-info-glance");
+  const outlet = target(".said");
+  const shut = button("Shut it", card + " button");
+  await j.picture("crate-backup");
+  await j.until("the two belts, the gear and the lid", [inlet, outlet, link(gear), shut].map(centre).join(" && "));
+  const from = await j.read(`${inlet}?.dataset.ref`);
+  const to = await j.read(`${outlet}?.dataset.ref`);
+  if (typeof from !== "string" || typeof to !== "string" || from === to) throw Error("No separate belts");
+  const here = await j.point(centre(shut));
+  const reopen = button("Open it", card + " button");
+  await j.tap("Shut it", here);
+  await j.until("the gear held back", `${reopen} && !${outlet}`);
+  if (!(await j.read(`${reopen}.contains(document.elementFromPoint(${here.x},${here.y}))`)))
+    throw Error("The lid moved when the warning cleared");
+  await j.tap("Open it", here);
+  await j.until("the same belt without room", `${outlet}?.dataset.ref === "${to}"`);
+  const follow = async (label: string, press: string, ref: string) => {
+    await j.press(label, press);
+    await j.until(label, pinned(ref));
+    await j.press("Back", button("Back", card + " button"));
+    await j.until("the gear at the outlet again", link(gear));
+  };
+  await follow("Gear", link(gear), gear);
+  await follow("The belt without room", outlet, to);
+  await follow("The inlet belt", inlet, from);
+  await j.press("Close", button("Close", card + " button"));
+}
 
 export function routesYard(): F.Yard {
   const y = F.create({ tier: 7, seed: 3 });

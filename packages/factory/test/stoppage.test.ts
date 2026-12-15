@@ -83,3 +83,25 @@ test("a by-product names the receiver of that outlet, even with steel at the oth
   y.holders.also[r] = F.item("slag");
   expect(F.stoppage(y, furnace)).toEqual({ side: "out", goods: [F.item("slag")], pieces: [bin] });
 });
+
+test("an open crate follows its unsent gear to the first belt or full crate, a shut one keeps it", () => {
+  for (const end of ["backed up", "full", "wrong way", "taking", "empty tile"]) {
+    const y = bareYard(18, 16, [13, 12]);
+    const gear = F.item("gear");
+    const i = crate(y, [4, 3], 0, gear, 2);
+    if (end === "wrong way" || end === "backed up") put(y, "belt", [5, 3], end === "wrong way" ? 2 : 0);
+    if (end === "full" || end === "taking") crate(y, [5, 3], 0, gear, end === "full" ? y.open.crate : 0, true);
+    until(y, 30);
+    const before = F.check(y);
+    const why = F.stoppage(y, i);
+    if (end === "taking") expect(why).toBeNull();
+    else {
+      expect(why).toEqual({ side: "out", goods: [gear], pieces: end === "empty tile" ? [] : [i + 1] });
+      if (end === "backed up") expect(F.status(y, i)?.waitingOut).toBe(gear);
+      else expect(F.status(y, i)?.stuck).toBe(gear);
+    }
+    expect(F.check(y)).toEqual(before);
+    must(y, { do: "crate", x: 4, y: 3, open: false });
+    expect(F.stoppage(y, i)).toBeNull();
+  }
+});

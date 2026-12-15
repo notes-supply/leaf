@@ -10,7 +10,7 @@ import { keep, stockOnto } from "./holder.ts";
 import { kind, type Unchecked, type Words } from "./kind.ts";
 import type { Kit } from "./kit.ts";
 import { aheadOf, allButAhead, anything } from "./line.ts";
-import { as, holding } from "./say.ts";
+import { as, asItem, crateOutlet, holding } from "./say.ts";
 
 /** Room for one more: what it holds and what it has out, under what it holds at most. */
 function room(k: Kit, y: Yard, i: number): boolean {
@@ -59,8 +59,11 @@ function condition(k: Kit, y: Yard, i: number): number {
 
 function words(k: Kit, y: Yard, i: number, state: string): Words {
   const r = k.holderOf(y, i);
-  const count = y.holders.count[r] ?? 0;
-  const line = `Holds ${count} of ${crateHolds(y, i)}${count > 0 ? `: ${holding(k, y, r)}` : ""}.`;
+  // An open crate picks and sends in the same step. An item left out did not get through.
+  const out = asItem(k, y.holders.out[r] ?? k.NONE);
+  if (out !== null && state !== "shut") return crateOutlet(k, y, i, out);
+  const count = (y.holders.count[r] ?? 0) + (out === null ? 0 : 1);
+  const line = `Holds ${count} of ${crateHolds(y, i)}${count > 0 ? `: ${holding(k, y, r, out)}` : ""}.`;
   return { line: state === "shut" ? `Shut: it lets no items out. ${line}` : line };
 }
 

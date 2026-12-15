@@ -20,7 +20,7 @@ import { makers, makingThings } from "./makers.ts";
 import { orbitalYard } from "./orbit.ts";
 import { buildAndClock, buyPlot, phoneHistory } from "./phone-work.ts";
 import { crossRelease, crossTogether, recording, togetherRecording } from "./rollout.ts";
-import { routesYard, routing } from "./routing.ts";
+import { backedUpCrate, followCrate, routesYard, routing } from "./routing.ts";
 import { beforeTenth, freePort, placeHome, serve, stage } from "./stage.ts";
 import { banks, stalls } from "./stalls.ts";
 
@@ -191,6 +191,7 @@ function crossing(y: F.Yard): void {
   lay(2, 3, F.MILL, 3);
   lay(2, 2, F.CRATE, 3);
   F.setOpen(y, x + 2, z + 2, false);
+  if (crateVisit) backedUpCrate(y);
 }
 
 const crateHolds = (n: F.Item) => `document.querySelector('.k-info.pinned .k-info-rows [data-ref="${itemRef(n)}"]')`;
@@ -2573,7 +2574,13 @@ const visits = {
     millVisit ? j.rows([["Build a Mill and set its clock to half speed", () => buildAndClock(j)]]) : Promise.resolve(),
   crate: (j: Journey) =>
     crateVisit
-      ? j.rows([["Open a crate, let its last gear out and shut it in place", () => crateLid(j)]])
+      ? j.rows([
+          ["Open a crate, let its last gear out and shut it in place", () => crateLid(j)],
+          [
+            "Follow the next crate's last gear to the backed-up belt",
+            () => followCrate(j, (dx, dy) => nearDepot(j, dx, dy)),
+          ],
+        ])
       : Promise.resolve(),
   research: (j: Journey) => j.rows([["Find, study, pan and follow a recipe", () => research(j)]]),
   "phone-tree": (j: Journey) =>

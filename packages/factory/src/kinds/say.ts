@@ -61,10 +61,10 @@ export const cap = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1)
 /** A number as a thing, or nothing where it is none. */
 export const asItem = (k: Kit, n: number): Item | null => (k.isItem(n) ? n : null);
 
-/** What a holder's row holds, as words: "3 planks and 1 pot". */
-export function holding(k: Kit, y: Yard, r: number): string {
+/** What a holder's row holds, including a crate's item already out of stock at its outlet. */
+export function holding(k: Kit, y: Yard, r: number, outlet: Item | null = null): string {
   const parts = k.ALL_ITEMS.flatMap((n) => {
-    const c = k.held(y.holders, r, n);
+    const c = k.held(y.holders, r, n) + (outlet === n ? 1 : 0);
     return c > 0 ? [`${c} ${c === 1 ? (k.ITEM_INFO[n]?.name ?? "").toLowerCase() : many(k, n)}`] : [];
   });
   const last = parts.pop() ?? "";
@@ -244,7 +244,17 @@ function refusedBy(k: Kit, y: Yard, i: number, n: Item, also: boolean): string |
  */
 export function nowhere(k: Kit, y: Yard, i: number, n: Item, also = false, closed = k.closedOf(y, i)): string {
   const refused = refusedBy(k, y, i, n, also) ?? stoppedBy(k, y, i, n, also);
-  if (refused !== null) return refused;
+  return refused ?? atExit(k, y, i, n, also, closed);
+}
+
+/** A crate may hold a load indefinitely without being in trouble. On its card, follow
+ * the first piece alone. That piece can tell us why its own load cannot leave. */
+export function crateOutlet(k: Kit, y: Yard, i: number, n: Item): Words {
+  if (takenAhead(k, y, i, n) === "yes") return { line: `No room for ${many(k, n)}.`, waitingOut: n };
+  return { line: refusedBy(k, y, i, n, false) ?? atExit(k, y, i, n, false, 0), stuck: n };
+}
+
+function atExit(k: Kit, y: Yard, i: number, n: Item, also: boolean, closed: number): string {
   const goods = many(k, n);
   if (closed === 7) {
     const why = y.shut[i] === 7 ? "all 3 ways are shut" : "every way is shut or takes things in";

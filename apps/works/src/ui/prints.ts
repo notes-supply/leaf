@@ -166,6 +166,7 @@ import { clockRef, machineRef, nodeRef, orderRef, rocketUnlock, sharesRef } from
 import {
   armAt,
   beltAt,
+  crateAt,
   gatheringAt,
   goalRows,
   itemPurpose,
@@ -427,7 +428,11 @@ function standingPrint(i: number, k: Kind): StandingPrint {
         ? makingAt(k, flow?.out)
         : recipeAt(w, i, k, flow?.out, !!cause)
       : null;
-  const purpose = arm ? armAt(w, i) : (usual ?? made ?? (k === UNPACKER || MIX_OF[k] ? piecePurpose(k) : null));
+  const purpose = arm
+    ? armAt(w, i)
+    : k === CRATE
+      ? crateAt(w, i, !!cause)
+      : (usual ?? made ?? (k === UNPACKER || MIX_OF[k] ? piecePurpose(k) : null));
   // The deposit or recipe and effective rate have their own places even while stopped.
   const moving = arm ? asItem(h.also[r] ?? NONE) : null;
   const working =

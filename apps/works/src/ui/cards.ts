@@ -786,6 +786,7 @@ function standingCard(art: Art, p: StandingPrint, hands: Hands): Description {
   const route = (k === LEAPFROG || p.ways) && p.purpose;
   const said = el("span", p.trouble ? "k-coral" : "", {}, ...mentions(status, statusNames(p, status)));
   if (p.cause) said.classList.add("cause");
+  if (p.size) said.classList.add("crate-lid");
   if (k === BELT) said.classList.add("belt-run");
   // The distance or direction controls keep their place when a turn swaps neighbours.
   const report = route
@@ -846,7 +847,7 @@ function standingCard(art: Art, p: StandingPrint, hands: Hands): Description {
       : { tag: report }),
     // What a kind says is wrong with it comes first, straight under the status; the numbers and rows are under it.
     trouble: [
-      ...(purpose ? [{ body: state, together: recipe || !!p.cause }] : []),
+      ...(purpose ? [{ body: state, together: p.size ? ("from-top" as const) : recipe || !!p.cause }] : []),
       ...(heldBelt && purpose?.next ? [{ body: purpose.next }] : []),
       ...(own?.trouble?.(p, hands) ?? []),
     ],

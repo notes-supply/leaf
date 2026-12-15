@@ -60,7 +60,7 @@ import {
   WORKSHOP,
   type Yard,
 } from "@sequoia-leaf/factory";
-import { fill, put, until } from "@sequoia-leaf/factory/test/launch.ts";
+import { crate, fill, put, until } from "@sequoia-leaf/factory/test/launch.ts";
 import { near, tileNear, xy } from "@sequoia-leaf/factory/test/near.ts";
 import { smelterBanks } from "@sequoia-leaf/factory/test/smelteryard.ts";
 import { staged } from "@sequoia-leaf/factory/test/yards.ts";
@@ -119,6 +119,22 @@ test("the two smelters keep their purpose, but lead to different goods and to th
   expect(causeLinks(belt)).toEqual([tileRef(tileNear(0, 0)), itemRef(item("slag"))]);
   expect(causeLinks(east)).toEqual([itemRef(item("salvage")), tileRef(feed)]);
   expect(purposeLinks(tileRef(feed))).toContain(tileRef(tileNear(2, 3)));
+});
+
+test("the crate keeps the inlet and the outlet straight, including its last gear backed up on a belt", () => {
+  const y = create({ tier: 7, seed: 3 });
+  S.world = y;
+  const gear = item("gear");
+  const i = crate(y, xy(-4, 0), 0, gear, 2, true);
+  const from = put(y, "belt", xy(-5, 0), 0);
+  const to = put(y, "belt", xy(-3, 0), 0);
+  put(y, "belt", xy(-4, -1), 0); // Passes by.
+  expect(purposeLinks(tileRef(i))).toEqual([tileRef(from), tileRef(to)]);
+  expect("refused" in play(y, { do: "crate", ...near(-4, 0), open: true, tick: y.tick })).toBe(false);
+  until(y, 30);
+  expect(printOf(tileRef(i))).toMatchObject({ count: 0, atOutlet: gear });
+  expect(purposeLinks(tileRef(i))).toEqual([tileRef(from)]);
+  expect(causeLinks(i)).toEqual([itemRef(gear), tileRef(to)]);
 });
 
 /** How many words Leaf has said on the purse in these tests: each newer than the last. */

@@ -1200,9 +1200,51 @@
         }
       }
       /* Keep the count and the lid in view. With five sizes the choices get their own line. */
-      .k-info.sheet:has(.crate-size) {
+      .k-tip.k-info.sheet:has(.crate-lid) {
         --k-info-gap: var(--k-label-gap);
-        padding-block: var(--k-row-gap);
+        padding: var(--k-row-gap);
+        .k-info-head .k-name {
+          font: var(--f-name);
+        }
+        .k-info-tag,
+        .k-info-glance,
+        .crate-lid {
+          font: var(--f-read);
+          line-height: var(--t-m);
+        }
+        .k-info-block:has(.crate-lid) {
+          padding: 0 var(--k-label-gap);
+        }
+        /* When the controls scroll with the contents, the lid stays above
+           the changing list of goods. Remove stays alone at the bottom. */
+        .k-info-mid:has(> .k-info-acts) {
+          flex-flow: row wrap;
+          align-content: start;
+          > *,
+          &::before,
+          &::after {
+            flex: 0 0 100%;
+            min-width: 0;
+          }
+          &::before {
+            order: -3;
+          }
+          > .k-info-acts {
+            display: contents;
+            > .k-btn {
+              flex: 1 1 40%;
+            }
+          }
+          > .k-info-tag,
+          > .k-info-glance,
+          > .k-info-blocks:has(.said),
+          > .k-info-acts > .k-btn:nth-child(-n + 2) {
+            order: -2;
+          }
+          > .k-info-rows {
+            order: -1;
+          }
+        }
         .k-info-row {
           flex-direction: row;
           flex-wrap: wrap;
