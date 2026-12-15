@@ -90,7 +90,6 @@ import {
   yardAt,
   yardsOf,
 } from "@sequoia-leaf/factory";
-import { decodeSteps } from "@sequoia-leaf/factory/codec.ts";
 import { unask } from "@sequoia-leaf/kit/dom.ts";
 import { keepText, keptText } from "@sequoia-leaf/kit/keep.ts";
 import { outside } from "@sequoia-leaf/kit/net.ts";
@@ -99,7 +98,7 @@ import { balance } from "@sequoia-leaf/kit/purse.ts";
 import { joinVisit, type LiveRoom } from "@sequoia-leaf/kit/realtime.ts";
 import { scope } from "@sequoia-leaf/kit/scope.ts";
 
-import { runOn } from "./catch-up.ts";
+import { readForPlay, runOn } from "./catch-up.ts";
 import { showCatching } from "./catching.ts";
 import { commanded, keepCounts } from "./counters.ts";
 import { attachLive, detachLive, onLiveJoined, onLiveLeft, onLiveStatus, onLiveWelcome } from "./figure/others.ts";
@@ -499,7 +498,7 @@ async function prepareRead(view: View): Promise<void> {
   const reading = scope().child();
   const cost = { turns: 0, longest: 0, total: 0 };
   try {
-    const yard = await inSteps(decodeSteps(view.yard, lands), reading, (from, to) => {
+    const yard = await inSteps(readForPlay(view.yard, lands), reading, (from, to) => {
       spent.window?.between("yard read", from, to);
       cost.turns++;
       cost.longest = Math.max(cost.longest, to - from);
