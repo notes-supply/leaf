@@ -5,7 +5,26 @@ import { must } from "@sequoia-leaf/factory/test/yards.ts";
 
 import { button, type Journey } from "../../../packages/kit/tools/journey.ts";
 import { itemRef, machineRef, nodeRef, tierRef } from "../src/ui/refs.ts";
-import { card, link, type Near, pinned, reveal } from "./line.ts";
+import { card, link, type Near, opening, pinned, reveal } from "./line.ts";
+
+export function sideOrders(): F.Yard {
+  const y = F.create({ tier: 3, seed: 1 });
+  const first = y.board[0];
+  if (!first) throw Error("No side order on the board");
+  F.stepTo(y, first.starts);
+  for (const k of F.ALL_ITEMS) F.deliver(y, k, Math.floor((first.want[k] ?? 0) / 2));
+  y.seen = F.here(y);
+  return y;
+}
+
+export async function inspectSideOrders(j: Journey) {
+  await opening(j, "Orders", () => j.press("Orders", 'document.querySelector("button[data-book=orders]")'));
+  const row = "#panel [data-order]";
+  await j.until("a side order", `document.querySelector('${row}')`);
+  await fromBook(j, row, itemRef(F.item("frame")), " .gl-name");
+  await fromBook(j, row, itemRef(F.item("engine")), " .gl-name");
+  await j.press("Close Orders", button("Close", "#panel > .k-head button"));
+}
 
 /** Leave the last good a belt short of the depot. Joining the line earns the real notice. */
 export function oneBeltShort(y: F.Yard) {
@@ -21,8 +40,8 @@ export function oneBeltShort(y: F.Yard) {
   y.seen = F.here(y);
 }
 
-async function fromBook(j: Journey, row: string, ref: string) {
-  const target = `document.querySelector('${row} [data-ref="${ref}"]')`;
+async function fromBook(j: Journey, row: string, ref: string, part = "") {
+  const target = `document.querySelector('${row} [data-ref="${ref}"]${part}')`;
   await reveal(j, target, "book");
   await j.press(ref, target);
   await j.until(ref, pinned(ref));

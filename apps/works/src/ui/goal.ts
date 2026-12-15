@@ -93,18 +93,8 @@ export interface Listed {
 const shadows = (texts: readonly string[]): HTMLElement[] =>
   [...new Set(texts)].map((text) => el("span", "gl-shadow", { "aria-hidden": "true", text }));
 
-/**
- * A label and its rows of things. With no label (what a goal wants, the first rows under its head)
- * there is none; with `names` off (the corner and an order, where a row is its picture, its bar and
- * its count) a row has no name, and with `links` off it is not a link either, for it sits inside
- * something that is pressed (the corner).
- */
-function list(
-  label: string | null,
-  lines: readonly Line[],
-  opts: { readonly names?: boolean; readonly links?: boolean } = {},
-): Listed {
-  const names = opts.names ?? true;
+/** Only the corner omits names and links. The whole corner is one button. */
+function list(label: string | null, lines: readonly Line[], names: boolean): Listed {
   const live: (() => void)[] = [];
   const nameOf = (line: Line): string => line.name ?? face(line.ref)?.name ?? "";
   // Every row holds, unseen, each name in the list and the widest count it can show (`shadows`).
@@ -130,7 +120,7 @@ function list(
           )
         : null,
     );
-    if (opts.links ?? names) link(what, line.ref);
+    if (names) link(what, line.ref);
     const end = el("span", "gl-end");
     const count = line.count;
     if (line.locked !== undefined) end.append(icon("lock"), el("span", "gl-n", { text: whole(line.locked) }));
@@ -171,11 +161,8 @@ function list(
 }
 
 /** A list, or nothing where it would have no rows. */
-const listed = (
-  label: string | null,
-  lines: readonly Line[],
-  opts: { readonly names?: boolean; readonly links?: boolean } = {},
-): Listed | null => (lines.length === 0 ? null : list(label, lines, opts));
+const listed = (label: string | null, lines: readonly Line[], names = true): Listed | null =>
+  lines.length === 0 ? null : list(label, lines, names);
 /** The lists that have rows, of those asked for. */
 export const some = (...lists: readonly (Listed | null)[]): Listed[] => lists.flatMap((l) => (l ? [l] : []));
 
@@ -229,19 +216,7 @@ const givenLines = (given: Given, locked = false): Line[] =>
 export const wantsGiven = (given: Given, locked = false): Listed | null => listed(null, givenLines(given, locked));
 
 /** The same in the corner: each row its picture, its bar and its count, and nothing in it pressed. */
-export const wantsShort = (given: Given): Listed | null =>
-  listed(null, givenLines(given), { names: false, links: false });
-
-/**
- * What an order wants, kept up to date as `wants` is: each row its picture, its bar and its count, for
- * the order's title names the things. The picture shows the thing's card.
- */
-export const wantsOrder = (want: Wants, got: () => Counts | null): Listed | null =>
-  listed(
-    null,
-    want.map(([k, of]): Line => ({ ref: itemRef(k), count: () => ({ have: got()?.[k] ?? 0, of }) })),
-    { names: false, links: true },
-  );
+export const wantsShort = (given: Given): Listed | null => listed(null, givenLines(given), false);
 
 /** What opens a goal that is not open, as a count beside a lock: "9 research left". */
 export const lockChip = (words: string): HTMLElement => el("span", "k-chip", {}, icon("lock"), words);

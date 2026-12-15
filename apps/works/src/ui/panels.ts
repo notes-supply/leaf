@@ -56,11 +56,11 @@ import {
   type Wants,
   wants,
   wantsIn,
-  wantsOrder,
 } from "./goal.ts";
 import { feed, inYard, noticeBook } from "./notes.ts";
 import { inOrbit, orbit } from "./orbit.ts";
 import { $, button, iconButton, shows, wantWords, yardIcon } from "./parts.ts";
+import { itemNames } from "./refs.ts";
 import { commissionPurpose } from "./relations.ts";
 import { researchHooks, researchScreen } from "./research.ts";
 import {
@@ -122,9 +122,9 @@ export function placed<T extends Placed>(places: readonly number[], hung: readon
   return [...(kept.length < places.length ? filledFirst(kept) : kept), ...filledFirst(fresh)];
 }
 
-/** An order of the board as the orders panel prints it: its title, line and pay, what it wants, whether it is filled or counts yet, and why it cannot be swapped now. */
+/** An order of the board as the orders panel prints it: who asks, their line and pay, what it wants, whether it is filled or counts yet, and why it cannot be swapped now. */
 interface OrderLine extends Placed {
-  readonly title: string;
+  readonly from: string;
   readonly line: string;
   readonly pay: number;
   readonly want: Wants;
@@ -184,7 +184,7 @@ export function ordersPrint(): {
     orders: w.board.map((s) => ({
       id: s.id,
       full: isFilled(s.want, s.filled),
-      title: s.title,
+      from: s.from,
       line: orderLine(s),
       pay: s.pay,
       want: wantsIn(s.want),
@@ -371,7 +371,7 @@ function orders(_art: Art, body: HTMLElement, life: Scope): () => void {
     places = shown.map((s) => s.id);
     for (const s of shown) {
       const filled = (): Counts | null => S.world.board.find((b) => b.id === s.id)?.filled ?? null;
-      const rows = wantsOrder(s.want, filled);
+      const rows = wants(s.want, filled);
       if (rows) live.push(rows);
       const ask = swapKey(s.id);
       const act = s.full
@@ -401,9 +401,7 @@ function orders(_art: Art, body: HTMLElement, life: Scope): () => void {
           "Swap",
           s.why ?? `Replaces this order with a new one. Free, once every ${(SWAP_EVERY * TICK_MS) / 60_000} minutes.`,
         );
-      // Its title names what it wants and who asks; what it pays and its button are on the title's
-      // line, so the button is in the same spot whatever the card's height; then what it wants, each
-      // a picture, a bar and a count; and last and quietest, the asker's line.
+      // Keep pay and the button beside the requester. The bars name the goods.
       kids.push(
         el(
           "div",
@@ -414,11 +412,19 @@ function orders(_art: Art, body: HTMLElement, life: Scope): () => void {
             "div",
             "k-row",
             {},
-            el("div", "k-name", { text: s.title }),
+            el("div", "k-name", { text: s.from }),
             el("span", "k-row", {}, amount("coin", s.pay), act),
           ),
           rows?.node ?? null,
-          el("div", "k-d", { text: s.line }),
+          el(
+            "div",
+            "k-d",
+            {},
+            ...mentions(
+              s.line,
+              s.want.flatMap(([k]) => itemNames(k)),
+            ),
+          ),
         ),
       );
     }
