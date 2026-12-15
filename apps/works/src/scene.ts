@@ -345,6 +345,7 @@ const onTile: Drawn = {
   real: true,
   ghost: 0,
   still: false,
+  half: false,
   own: true,
   powered: true,
   working: false,
@@ -404,6 +405,7 @@ function piece(
   onTile.ghost = ghost;
   // A neighbour's yard that stands lets nothing go; one that runs puffs at its own place, as yours does.
   onTile.still = stillNow.of?.d.runs === false;
+  onTile.half = S.view.z < 1;
   onTile.own = stillNow.of === null;
   onTile.powered = !real || litAt(y, i);
   onTile.working = c >= 0 && c % TROUBLE === WORKING;

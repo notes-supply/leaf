@@ -464,8 +464,8 @@ const lines = (sentences: readonly string[]): Block[] =>
 const listBlocks = (...lists: readonly (Listed | null)[]): Block[] => some(...lists).map((l) => ({ body: l.node }));
 
 /** A machine's picture cut to a card's slot: a tall machine is known by its head. */
-const machinePic = (art: Art, k: Kind, grade = 1): HTMLCanvasElement =>
-  fitted(pageOf(k)?.slot?.() ?? art.icon(k, grade), 22, 22);
+const machinePic = (art: Art, k: Kind, grade = 1, d: Dir = 0): HTMLCanvasElement =>
+  fitted(pageOf(k)?.slot?.() ?? art.icon(k, grade, undefined, d), 22, 22);
 
 /**
  * What a kind of piece is called on its card: "Belt", and once the yard may build it higher, "Belt I"
@@ -489,7 +489,7 @@ const itemFace = (art: Art, k: Item): Face => ({ name: ITEM_INFO[k]?.name ?? "",
 const machineFace = (art: Art, p: MachinePrint): Face =>
   p.later
     ? { name: nameOf(p.kind), icon: machinePic(art, p.kind) }
-    : { name: gradedName(p), icon: machinePic(art, p.kind, p.grade) };
+    : { name: gradedName(p), icon: machinePic(art, p.kind, p.grade, p.facing ?? p.arm?.dir) };
 
 function itemCard(art: Art, p: ItemPrint, links: readonly Row[], hands: Hands): Description {
   const k = p.item;
@@ -1021,7 +1021,7 @@ function clockCard(art: Art, p: ClockPrint, hands: Hands): Description | null {
   const face =
     typeof p.of === "number"
       ? { icon: yardIcon(TOOL_ICON.select), tag: `${p.of} piece${p.of === 1 ? "" : "s"}` }
-      : { icon: machinePic(art, p.of.kind, p.of.grade), tag: gradedName(p.of) };
+      : { icon: machinePic(art, p.of.kind, p.of.grade, p.of.facing ?? undefined), tag: gradedName(p.of) };
   return { name: "Clock", ...face, blocks: [{ body: clock }] };
 }
 
