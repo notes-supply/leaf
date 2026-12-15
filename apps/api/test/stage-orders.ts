@@ -42,16 +42,20 @@ export const stageOrders = (asker: PlayerId, ops: readonly unknown[] = []) =>
     const saltby = world?.towns.findIndex((t) => t.name === "Saltby") ?? -1;
     if (world === undefined || saltby < 0) return { is: "no_saltby" };
     const cart = ops.some((op) => typeof op === "object" && op !== null && Reflect.get(op, "cart") === true);
-    // Give the capital a row of planted stalls through the same settlement path as a delivery.
-    if (ops.some((op) => typeof op === "object" && op !== null && Reflect.get(op, "flowers") === true)) {
+    const held = yield* claims.all;
+    // The first order is a neighbour's. For the later market also show the player's receipt.
+    const fills = ops.find((op) => typeof op === "object" && op !== null && "flowers" in op);
+    if (typeof fills === "object" && fills !== null && "flowers" in fills) {
+      const count = fills.flowers === 1 ? 1 : 8;
+      const player = count === 1 ? (held.find((c) => c.playerId !== asker)?.playerId ?? asker) : asker;
       const town = world.towns.findIndex((t) => t.kind === "capital");
-      for (let i = 0; i < 8; i++) {
-        const open = (yield* orders.told(now, asker))[town];
+      for (let i = 0; i < count; i++) {
+        const open = (yield* orders.told(now, player))[town];
         if (!open) throw new Error("No capital order");
         const [name] = Object.keys(open.want);
         if (!name) throw new Error("Missing goods");
         const gave = { [name]: open.limit };
-        yield* sql.withTransaction(orders.keep(asker, JSON.stringify({ gifts: [{ town, n: open.n, gave }] }), now));
+        yield* sql.withTransaction(orders.keep(player, JSON.stringify({ gifts: [{ town, n: open.n, gave }] }), now));
       }
     }
     const told = yield* orders.told(now);
@@ -61,7 +65,6 @@ export const stageOrders = (asker: PlayerId, ops: readonly unknown[] = []) =>
     const choices = Object.keys(shares);
     let stone: { x: number; y: number } | null = null;
     let onArrival = 0;
-    const held = yield* claims.all;
     for (const [k, c] of held.entries()) {
       const [row] = yield* sql<{ state: string; rev: number }>`
         SELECT state, rev FROM play_state WHERE player_id = ${c.playerId} AND game = 'works'

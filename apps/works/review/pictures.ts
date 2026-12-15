@@ -11,6 +11,7 @@ import { smelterBanks } from "@sequoia-leaf/factory/test/smelteryard.ts";
 import { fillHand, must, staged } from "@sequoia-leaf/factory/test/yards.ts";
 import { readWorld } from "@sequoia-leaf/world";
 
+import { squaresOf } from "../src/country/squares.ts";
 import { freeGates } from "../src/outposts/gates.ts";
 import { chargeYard } from "./charge.ts";
 import { oneBeltShort, sideOrders } from "./commissions.ts";
@@ -495,6 +496,7 @@ const scenes: Record<string, Scene> = {
   },
   // Catch a group crossing behind the redwood and a nap on the bench at its foot.
   townsfolk: { page: "tour", stage: "orders", open: () => "works.hold(true, 0, 359.25)", visible: canvas },
+  flowers: { page: "tour", stage: "orders", open: () => "works.hold(true, 0, 359.25)", visible: canvas },
   "send-to": {
     page: "tour",
     stage: "orders",
@@ -923,6 +925,15 @@ async function prepare(base: string, fixture: Scene["stage"] = "mid"): Promise<{
     }
     return { at: target.id };
   }
+  if (name === "flowers") {
+    const capital = world.towns.findIndex((t) => t.kind === "capital");
+    const stall = squaresOf(world)[capital]?.stands.find((s) => s.kind === "stall");
+    if (!stall) throw new Error("Missing market stall");
+    // All the lanterns and flags already hang. See just what the first order adds.
+    await stage(base, "world", [{ built: { town: capital, sold: { glass: 269 } } }]);
+    await stage(base, "orders", [{ flowers: 1 }]);
+    return { at: capital, focus: `worksCountryAt(${stall.x + stall.w / 2 - 0.6}, ${stall.y + stall.h - 1})` };
+  }
   if (name === "townsfolk") {
     const redwood = world.stands.find((s) => s.kind === "redwood");
     const capital = world.towns.findIndex((t) => t.kind === "capital");
@@ -935,7 +946,7 @@ async function prepare(base: string, fixture: Scene["stage"] = "mid"): Promise<{
     const orders = await stage(
       base,
       "orders",
-      name === "square" ? [{ flowers: true }] : name === "town" ? [{ receipt: true }] : [],
+      name === "square" ? [{ flowers: 8 }] : name === "town" ? [{ receipt: true }] : [],
     );
     if (!orders || typeof orders !== "object" || !("saltby" in orders) || typeof orders.saltby !== "number")
       throw new Error("Could not stage town orders");
