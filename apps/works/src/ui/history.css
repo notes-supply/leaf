@@ -99,10 +99,12 @@
   gap: 0;
   font: var(--f-small);
 }
-body:is(.visiting, .on-map, .hq-pending, .in-hq) #yard-history {
+body:is(.visiting, .hq-pending, .in-hq) #yard-history {
   display: none;
 }
-body:is(.far, .abroad, .yardless, .at-post, .at-gate) #yard-history {
+/* On a phone the purse wraps beside Undo and Redo. Keep their space on the map
+   so the doorway never slides up under the finger that pressed Map. */
+body:is(.on-map, .far, .abroad, .yardless, .at-post, .at-gate) #yard-history {
   visibility: hidden;
   pointer-events: none;
 }
@@ -129,7 +131,7 @@ body:is(.far, .abroad, .yardless, .at-post, .at-gate) #yard-history {
   }
 }
 @media (max-width: 659px) and (min-height: 501px) {
-  body:not(.visiting, .on-map, .hq-pending, .in-hq) #top:has(> #yard-history) {
+  body:not(.visiting, .hq-pending, .in-hq) #top:has(> #yard-history) {
     /* A full book closes into the last square, just as on a wide screen.
        Keep the whole button and the inset of the frame clear. */
     --book-corner: calc(32 * var(--u));
