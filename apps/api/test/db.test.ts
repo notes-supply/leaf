@@ -45,6 +45,7 @@ function onFile<A, E>(path: string, program: Effect.Effect<A, E, SqlClient.SqlCl
 
 const beforeTownHelp = (sql: SqlClient.SqlClient) =>
   Effect.all([
+    sql`DROP TABLE town_street_start`,
     sql`DROP INDEX town_open`,
     sql`DROP INDEX town_help`,
     sql`ALTER TABLE town_gifts DROP COLUMN help`,
@@ -431,6 +432,7 @@ describe("the database", () => {
       { migration_id: 91, name: "works_sky_refunds" },
       { migration_id: 92, name: "works_watched" },
       { migration_id: 93, name: "town_help" },
+      { migration_id: 94, name: "town_street" },
     ]);
     expect(await query(path, (sql) => sql`SELECT name, started_at, cursor FROM sync_state ORDER BY name`)).toEqual([
       { name: "achievements", started_at: null, cursor: null },
@@ -464,6 +466,9 @@ describe("the database", () => {
     ).toEqual([{ given: 375, paid: 375, help: 0 }]);
     await query(path, (sql) => sql`UPDATE town_gifts SET counted=110 WHERE player_id='second'`);
     expect(await query(path, (sql) => sql`SELECT carried FROM town_orders WHERE n=1`)).toEqual([{ carried: 375 }]);
+    expect(await query(path, (sql) => sql`SELECT goods,marks FROM town_street_start WHERE town=0`)).toEqual([
+      { goods: 370, marks: 37 },
+    ]);
   });
 
   it("gives existing founders their accolade dated from the gift ledger, leaving gifts and prior awards alone", async () => {
@@ -576,6 +581,7 @@ describe("the database", () => {
           "talk_days",
           "item_holdings",
           "item_worn",
+          "town_street_start",
           "town_gifts",
           "town_orders",
           "world_regions",
@@ -619,7 +625,7 @@ describe("the database", () => {
 
     expect(account.balance).toBe(110);
     expect(await query(path, (sql) => sql`SELECT max(migration_id) AS latest FROM effect_sql_migrations`)).toEqual([
-      { latest: 93 },
+      { latest: 94 },
     ]);
     expect(await query(path, (sql) => sql`SELECT count(*) AS n FROM announcements`)).toEqual([{ n: 0 }]);
     expect(await query(path, (sql) => sql`SELECT count(*) AS n FROM saves`)).toEqual([{ n: 0 }]);

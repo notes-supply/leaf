@@ -911,8 +911,11 @@ button.k-slot:hover:where(:not(.k-guarded)) {
   padding-top: calc(var(--k-gutter) + env(safe-area-inset-top, 0px));
   padding-bottom: var(--k-gutter);
 }
-/* A repeated tap lands on the sheet, clear of the new action underneath. */
-.k-info.sheet.k-over-tap::after {
+/* A repeated tap lands on the sheet, clear of the new action underneath.
+   The panel's own pseudo-elements already draw its wooden frame. */
+.k-info.sheet.k-over-tap::after,
+.k-panel.k-over-tap > .k-body::after,
+.k-scrim.k-over-tap::after {
   content: "";
   position: fixed;
   z-index: 4;
