@@ -893,6 +893,11 @@ async function prepare(base: string, fixture: Scene["stage"] = "mid"): Promise<{
     await stage(base, "works", [{ text: F.encode(leader) }], crowdName(0));
     yard.sold = 150_000 * F.MILLI;
   }
+  // Give the plan fixed belt colours. The first loads can reach different tiles
+  // before the view is held, even with both pictures stopped at the same hour.
+  if (name === "map-plan") {
+    for (let i = 0; i < yard.kind.length; i++) if (yard.kind[i] === F.BELT) yard.tint[i] = 2;
+  }
   if (name === "buyer") {
     const hall = F.goal("hall");
     yard.done = [...yard.done.filter((g) => g !== hall), hall];
