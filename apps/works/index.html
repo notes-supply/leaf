@@ -1114,11 +1114,13 @@
         text-decoration: underline dotted var(--k-faint);
         text-underline-offset: var(--k-label-gap);
       }
-      /* A wide piece's input rule sits next to its label. Both may wrap. */
+      /* Only the label is small. The input rule and charge countdown are body text. */
       .k-info:has(.wide-ports) .k-info-block.line {
         grid-template-columns: max-content minmax(0, 1fr);
-        font: var(--f-small);
+        font: var(--f-read);
+        line-height: var(--t-m);
         .k-info-title {
+          font: var(--f-small);
           color: var(--k-gold);
         }
         .k-info-body {
@@ -1184,6 +1186,10 @@
             grid-column: 1 / -1;
           }
         }
+      }
+      /* Keep the same two lines when the front input switch shortens its rule. */
+      .k-tip.k-info.pinned:not(.sheet):has(.charge-run) .k-info-block.line .k-info-body {
+        min-height: 2lh;
       }
       /* An outlet changes from a short direction to a named receiver as it turns.
          Keep the labels above their values so the controls below stay still. */

@@ -36,14 +36,15 @@ export function pipsOf(tick: number, at: Pick<Drawn, "out" | "working" | "work">
   return at.working ? Math.min(3, Math.floor((at.work / CHARGED.work) * 4)) : 0;
 }
 
-/** What it charges a minute, from what. */
+/** All charged cells drop a bar together, even inside another machine. */
+const interval = timeText((CHARGED.beat * TICK_MS) / 1000);
 const charges = (n: number): Stat => ({ label: "Charges", value: perMinute(n) });
 const takes = (): Row[] => [
   { label: "Charges", things: CHARGED.takes.map((n) => ({ ref: itemRef(n) })) },
   { label: "Gives", things: [{ ref: itemRef(CHARGED.gives) }] },
   {
-    label: "Loses a bar, wherever it is, every",
-    things: [{ ref: itemRef(CHARGED.gives), note: timeText((CHARGED.beat * TICK_MS) / 1000) }],
+    label: "Charge loss",
+    things: [{ ref: itemRef(CHARGED.gives), name: "All charged cells", note: `1 bar every ${interval}` }],
   },
 ];
 
@@ -84,12 +85,11 @@ function outlet(p: StandingPrint): Stat[] {
 
 function nextBeat(p: StandingPrint): Block[] {
   if (!p.launch) return [];
-  const every = timeText((CHARGED.beat * TICK_MS) / 1000);
   return [
     {
-      title: "Each charge",
+      title: "Charge",
       line: true,
-      body: `Drops 1 bar every ${every}. Next in ${p.launch.untilBeat}.`,
+      body: `Drops 1 bar every ${interval}. Next in ${p.launch.untilBeat}.`,
     },
   ];
 }

@@ -35,7 +35,7 @@ export function fuelRows({ kind, clock }: MachinePrint, label: string, piece?: S
 
 /** The network it supplies, beside the amount of power. */
 export function powerVia({ connection }: StandingPrint): Stat[] {
-  return connection ? [{ label: "Via", value: connection.via.name, ref: connection.via.ref }] : [];
+  return connection ? [{ label: "Power to", value: connection.via.name, ref: connection.via.ref }] : [];
 }
 
 const choices = new Intl.ListFormat("en-GB", { type: "disjunction" });
