@@ -39,7 +39,7 @@ import { activeYard } from "./outposts/active.ts";
 import { pinched, wheeled } from "./pinch.ts";
 import { isWhole } from "./plans.ts";
 import { askedAt, onYard, pointSign, pressedSign, pressingNow, saleSigns } from "./press.ts";
-import { spent } from "./spent.ts";
+import { lap, spent } from "./spent.ts";
 import { S, tileAt, toYard } from "./state.ts";
 import {
   aimAt,
@@ -501,13 +501,14 @@ export function initInput(canvas: InputSurface): void {
     handle: (event: GlobalEventHandlersEventMap[K]) => void,
     options?: Listen,
   ): void {
+    const part = kind === "wheel" ? "wheel" : kind.startsWith("pointer") ? "pointer" : "input";
     life.on(
       target,
       kind,
       (event) => {
         const start = performance.now();
         handle(event);
-        spent.window?.between("input", start, performance.now());
+        spent.window?.between(part, start, performance.now());
       },
       options,
     );
@@ -650,8 +651,13 @@ export function stepInput(dt: number): void {
     steerYou(dx, dy, presses.n);
     if (dx !== 0 || dy !== 0) holdView(false);
     if (stepYou(dt)) keepAim(true);
+    lap("walk");
     track(dt);
-  } else if (dx !== 0 || dy !== 0) pan(-dx * dt * 620, -dy * dt * 620);
+    lap("follow");
+  } else {
+    if (dx !== 0 || dy !== 0) pan(-dx * dt * 620, -dy * dt * 620);
+    lap("input");
+  }
   stepOthers(dt);
 }
 
