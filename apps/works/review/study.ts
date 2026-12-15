@@ -18,11 +18,11 @@ export async function inspectStudy(j: Journey, reach: Near) {
   await j.press("Workshop research", link(research, purpose));
   await j.until("the research in hand", pinned(research));
   await back();
-  await j.press("Bench", `document.querySelector('${card} ${purpose} [data-ref^="tile:"]')`);
-  await j.until("the Bench below it", placed(F.BENCH));
-  await back();
   await j.press("Timber folios", link(folio, purpose));
   await j.until("the folio", pinned(folio));
+  await back();
+  await j.press("Bench", `document.querySelector('${card} ${purpose} [data-ref^="tile:"]')`);
+  await j.until("the Bench below it", placed(F.BENCH));
   await back();
   const take = button("Takes goods", card + " button");
   const only = button("Folios only", card + " button");

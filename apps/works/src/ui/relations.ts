@@ -341,10 +341,10 @@ export function studyAt(w: Yard, i: number, g: Goal | null, goods: boolean, supp
       : DOES[STUDY]?.[1];
   const feeds = folios.length ? neighbours(w, i, suppliers ?? feedingPieces(w, i, folios)) : inletsAt(w, i);
   const from = feeds.length ? " from " + list.format(feeds.map(({ name }) => "the " + name)) : "";
-  const to = research?.title ?? "research";
+  const subject = research?.title ?? "new machines and upgrades";
   const mentions = [...folios.flatMap(itemNames), ...feeds];
-  if (g !== null) mentions.push({ ref: nodeRef(g), name: to });
-  return { what: `Puts ${input}${from} toward ${to}.`, next: "", mentions };
+  if (g !== null) mentions.push({ ref: nodeRef(g), name: subject });
+  return { what: `${DOES[STUDY]?.[0]} ${subject} with ${input}${from}.`, next: "", mentions };
 }
 
 /** The house accepts only what the current clearing still wants. The goods and
