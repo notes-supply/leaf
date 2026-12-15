@@ -10,7 +10,7 @@ import type { Land, Yard } from "@sequoia-leaf/factory";
 import type { Painter, Sheet } from "@sequoia-leaf/kit/painter.ts";
 
 import type { Layout } from "../layout.ts";
-import { makePlan, paintPlan, type Plan } from "../plan.ts";
+import { makePlan, paintPlan, type Plan, prepareScale } from "../plan.ts";
 
 /** A yard to draw far out: the yard, its layout, and where its land's corner lies on the picture, in its pixels. */
 export interface FarYard {
@@ -33,6 +33,23 @@ interface InHand {
 const SPARE_PIXELS = 4 * 2560 * 1440;
 
 const pixelsOf = (hand: InHand): number => hand.plan.c.width * hand.plan.c.height;
+
+function onCard(g: Painter, hand: InHand): Sheet {
+  const pic = hand.plan.c;
+  if (hand.sheet?.w !== pic.width || hand.sheet.h !== pic.height) {
+    if (hand.sheet !== null) g.drop(hand.sheet);
+    // The card may take back what the sheet holds: then the plan is put on it again at the next frame.
+    hand.sheet = g.sheet(pic.width, pic.height, () => {
+      hand.put = -1;
+    });
+    hand.put = -1;
+  }
+  if (hand.put !== hand.plan.painted) {
+    hand.put = hand.plan.painted;
+    hand.sheet.put(pic, 0, 0);
+  }
+  return hand.sheet;
+}
 
 export class FarYards {
   /** The plans in hand, by their pixels a tile, then by the yard's land. */
@@ -68,22 +85,36 @@ export class FarYards {
       }
       hand.used = this.#frame;
       const pic = paintPlan(hand.plan, y.yard, y.layout);
-      if (hand.sheet?.w !== pic.width || hand.sheet.h !== pic.height) {
-        if (hand.sheet !== null) g.drop(hand.sheet);
-        // The card may take back what the sheet holds: then the plan is put on it again at the next frame.
-        const held = hand;
-        hand.sheet = g.sheet(pic.width, pic.height, () => {
-          held.put = -1;
-        });
-        hand.put = -1;
-      }
-      if (hand.put !== hand.plan.painted) {
-        hand.put = hand.plan.painted;
-        hand.sheet.put(pic, 0, 0);
-      }
-      g.from(hand.sheet, 0, 0, pic.width, pic.height, y.x, y.y);
+      g.from(onCard(g, hand), 0, 0, pic.width, pic.height, y.x, y.y);
     }
     if (made) this.#trim(g);
+  }
+
+  /** Spend spare time on one neighbouring yard at the next zoom step.
+   * Start only from a plan actually shown this frame. Leave room for the
+   * pictures already held so preparing a zoom never evicts a visible plan. */
+  prepare(g: Painter, shown: number, next: number, until: number): void {
+    const current = this.#hands.get(shown);
+    if (!current) return;
+    const plans = this.#hands.get(next) ?? new Map<Land, InHand>();
+    this.#hands.set(next, plans);
+    for (const [land, source] of current) {
+      if (source.used !== this.#frame) continue;
+      let hand = plans.get(land);
+      if (hand?.sheet) continue;
+      if (performance.now() >= until) return;
+      if (!hand) {
+        let spare = SPARE_PIXELS;
+        for (const hands of this.#hands.values())
+          for (const held of hands.values()) if (held.used !== this.#frame) spare -= pixelsOf(held);
+        if (land.w * land.h * next * next > spare) return;
+        hand = { plan: makePlan(next, true), sheet: null, put: -1, used: this.#frame - 1 };
+        plans.set(land, hand);
+      }
+      if (hand.plan.turn < 0) prepareScale(hand.plan, source.plan, until);
+      else onCard(g, hand);
+      return;
+    }
   }
 
   /** After a plan was made: the plans not drawn this frame, least lately drawn first, let go while all held hold more than this frame's and `SPARE_PIXELS`. */

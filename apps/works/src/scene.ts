@@ -755,8 +755,8 @@ export function drawYard(art: Art, now: Moment): boolean {
       const laid = back ? keptLaid(back.f, back.stills, z, seen) : [];
       if (back) keptSmoke(back.stills, seen, S.t);
       lap(back ? "dusk" : "plan");
-      if (back && !g.behind) {
-        preparePlan(g, w, L, aheadUntil(spent.window?.start ?? t));
+      if (!g.behind) {
+        preparePlan(g, w, L, aheadUntil(spent.window?.start ?? t), around.length > 0);
         lap("plan ahead");
       }
       if (inDaylight() && laid.length > 0) {
