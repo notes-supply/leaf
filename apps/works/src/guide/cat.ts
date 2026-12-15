@@ -94,7 +94,7 @@ function cardOver(bar: DOMRect | null): DOMRect | null {
   const c = card.getBoundingClientRect();
   const u = unit();
   const x = (bar?.left ?? 0) + u * 6;
-  const y = bar?.top ?? window.innerHeight;
+  const y = bar ? bar.top + u * 2 : window.innerHeight;
   const covers = c.left < x + u * CAT_W && c.right > x && c.top < y && c.bottom > y - u * CAT_H;
   return covers && c.bottom > window.innerHeight / 2 ? c : null;
 }
