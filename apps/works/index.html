@@ -1944,15 +1944,20 @@
           --tools-height: calc(var(--overlap) * (var(--dockh, 0px) + var(--hand-row) + var(--u) * 14));
         }
       }
-      /* Break between the parts of a title first. On a narrow phone even
-         the second part can be wider than the space beside Close. */
+      /* Give single words like Research their full width beside the controls. */
       #panel .k-title span {
+        white-space: nowrap;
+      }
+      /* Break a tier name between its two parts first. On a narrow phone even
+         the second part can be wider than the space beside Close. */
+      #panel[data-panel="tier"] > .k-head .k-title {
+        min-width: 0;
+      }
+      #panel[data-panel="tier"] > .k-head .k-title span {
         display: inline-block;
         max-width: 100%;
+        white-space: normal;
         overflow-wrap: anywhere;
-      }
-      #panel > .k-head .k-title {
-        min-width: 0;
       }
       #panel.slide {
         animation: slide-in 0.18s ease-out;
@@ -3313,8 +3318,10 @@
       @media (max-width: 659px) and (min-height: 501px) {
         /* Leave the opening tap on the blank end of the heading. The rows
            still have the whole width for the order, its count and price. */
-        #panel[data-panel="orders"] > .k-head > .k-btn {
-          margin-inline-end: calc(var(--side) - var(--edge));
+        #panel[data-panel="orders"] > .k-head::before {
+          content: "";
+          order: 1;
+          width: calc(var(--side) - var(--edge) - var(--k-inline-gap));
         }
         #side {
           --at: calc(var(--toph, calc(var(--top) + var(--u) * 24)) + var(--u) * 3);
