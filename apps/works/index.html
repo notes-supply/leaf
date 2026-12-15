@@ -934,6 +934,7 @@
       }
       /* Keep the last name with its sentence when a use or a stoppage wraps. */
       .k-info[data-kit-card^="item:"] .k-info-glance,
+      .k-info:has(.recipe-run) .k-info-glance,
       .k-info:has(.said.cause) .k-info-glance,
       .k-info .said.cause {
         text-wrap: balance;
@@ -1012,8 +1013,7 @@
         bottom: calc(var(--u) * -2);
         color: var(--k-gold);
       }
-      .flow .fl-slot.short .fl-have,
-      .flow .fl-made.k-coral .fl-rate {
+      .flow .fl-slot.short .fl-have {
         color: var(--k-coral);
       }
       .flow .fl-rate {
@@ -1032,15 +1032,6 @@
       }
       .flow .fl-arrow {
         margin-top: calc(var(--u) * 16);
-      }
-      .flow .fl-made {
-        display: inline-flex;
-        align-items: center;
-        gap: var(--k-label-gap);
-      }
-      .flow .fl-upto {
-        color: var(--k-dim);
-        white-space: nowrap;
       }
       .cart-order {
         flex: 1 1 100%;
@@ -1151,7 +1142,11 @@
       }
       /* Make and its picture share a column when the recipe has a button next to it. */
       .k-tip.k-info.sheet
-        :is(.k-info-acts:has(> .empty-mill), .k-info-mid > .k-info-acts:has(> .front-inputs))
+        :is(
+          .k-info-acts:has(> .empty-mill),
+          .k-info-mid:has(.recipe-run) > .k-info-acts,
+          .k-info-mid > .k-info-acts:has(> .front-inputs)
+        )
         > .k-info-setting {
         display: grid;
         grid-template-columns: 44px minmax(0, 1fr);
@@ -1162,6 +1157,7 @@
         }
         .k-select {
           padding-inline-start: var(--k-row-gap);
+          text-overflow: ellipsis;
         }
         .k-thing {
           min-height: 0;
@@ -1169,6 +1165,12 @@
       }
       /* When the controls scroll, keep the first action and Rotate straight
          under the reason for stopping. */
+      .k-tip.k-info.sheet
+        .k-info-mid:has(.recipe-run):has(> .k-info-acts > .k-info-setting):not(:has(.empty-mill))
+        > .k-info-stats {
+        order: -1;
+      }
+      .k-tip.k-info.sheet .k-info-mid:has(.recipe-run):has(> .k-info-acts > .k-info-setting):not(:has(.empty-mill)),
       .k-tip.k-info.sheet .k-info-mid:has(> .k-info-acts > .front-inputs),
       .k-tip.k-info.sheet .k-info-mid:has(.belt-run.cause):has(> .k-info-acts) {
         > .k-info-glance,
@@ -1212,7 +1214,7 @@
           }
         }
       }
-      .mill-run {
+      .recipe-run {
         display: flex;
         align-items: center;
         justify-content: space-between;
@@ -1222,8 +1224,8 @@
           min-width: 0;
         }
       }
-      /* Keep the Mill's recipe and first control in reach on a short sheet. */
-      .k-tip.k-info.pinned.sheet:has(.mill-run) {
+      /* Keep the recipe and first control in reach on a short sheet. */
+      .k-tip.k-info.pinned.sheet:has(.recipe-run) {
         --k-info-gap: var(--k-label-gap);
         --mill-empty: calc(var(--u) * 40);
         padding: var(--k-label-gap) var(--k-row-gap);
@@ -1240,34 +1242,34 @@
         .k-info-head .k-name {
           font: var(--f-name);
         }
-        .mill-run .fl-part {
+        .recipe-run .fl-part {
           min-width: 0;
         }
-        .mill-run .fl-slot {
+        .recipe-run .fl-slot {
           width: calc(var(--u) * 22);
           height: calc(var(--u) * 22);
         }
-        .mill-run .fl-slot canvas {
+        .recipe-run .fl-slot canvas {
           max-width: 100%;
           max-height: 100%;
           object-fit: contain;
         }
-        .mill-run .fl-arrow {
+        .recipe-run .fl-arrow {
           align-self: center;
           margin-top: var(--k-gutter);
         }
-        .k-info-block:has(.mill-run) {
+        .k-info-block:has(.recipe-run) {
           padding: 0 var(--k-label-gap);
         }
         .k-info-glance,
-        .mill-run .k-col {
+        .recipe-run .k-col {
           line-height: var(--t-m);
         }
-        .mill-run .k-col {
+        .recipe-run .k-col {
           gap: 0;
           justify-content: center;
         }
-        .mill-run:has(.flow) .k-col {
+        .recipe-run:has(.flow) .k-col {
           min-height: 3lh;
         }
         .k-info-acts:has(> .empty-mill) > .k-info-setting {
@@ -1314,7 +1316,6 @@
           min-width: calc(var(--u) * 28);
         }
         .fl-rate,
-        .fl-made,
         .fl-by .k-thing {
           flex-direction: column;
           align-items: center;

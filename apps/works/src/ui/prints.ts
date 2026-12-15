@@ -76,7 +76,6 @@ import {
   MADE_BY,
   makeable,
   makersOf,
-  MILL,
   MILLI,
   MIX_OF,
   MOST,
@@ -165,10 +164,10 @@ import {
   itemPurpose,
   itemRows,
   makingAt,
-  millingAt,
   openedBy,
   outletOf,
   piecePurpose,
+  recipeAt,
   tierRows,
 } from "./relations.ts";
 import type { FarOutPrint, MouthInPrint, WaysPrint } from "./splitter.ts";
@@ -392,20 +391,23 @@ function standingPrint(i: number, k: Kind): StandingPrint {
   const worth = goods && studying !== null && st?.state === "working" ? researchWorth(studying) : null;
   const gathering = k === GATHERING ? gatheringAt(w, i) : null;
   const own = k === BOX || k === LOADING || k === CARTDOCK || k === UNPACKER;
-  const cause = !own && st ? causeAt(w, i, st) : null;
+  const cause = !own && st ? causeAt(w, i, st, flow) : null;
   const usual =
-    k === MILL
-      ? millingAt(w, i, flow?.out)
-      : k === BELT
-        ? beltAt(w, i, lineAt(i), !!cause)
-        : k === LOADING
-          ? loadingAt(i)
-          : k === CARTDOCK
-            ? deliveryAt(w, i)
-            : gathering;
-  // A change of load or reach can clear a warning under the pointer. The kind
-  // decides which lines have a place on the card, never the current warning.
-  const made = !own && !usual && isMaker(k) ? makingAt(k, flow?.out) : null;
+    k === BELT
+      ? beltAt(w, i, lineAt(i), !!cause)
+      : k === LOADING
+        ? loadingAt(i)
+        : k === CARTDOCK
+          ? deliveryAt(w, i)
+          : gathering;
+  // A warning may change the next link but must never add or remove a slot on the card.
+  const outletNamed = cause && !st?.missing?.length;
+  const made =
+    !own && isMaker(k)
+      ? FRONT_INPUTS[k] || outletNamed
+        ? makingAt(k, flow?.out)
+        : recipeAt(w, i, k, flow?.out, !!cause)
+      : null;
   const purpose = usual ?? made ?? (MIX_OF[k] ? piecePurpose(k) : null);
   // The deposit or recipe and effective rate have their own places even while stopped.
   const working =
