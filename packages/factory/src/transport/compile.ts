@@ -82,12 +82,12 @@ function countPieceInputs(y: Yard, i: number, k: number, taken: Uint8Array, ins:
 }
 
 /** Counts how many handing pieces feed each tile `to` on a side `to` takes from, and on which sides. */
-function countInputs(y: Yard, taken: Uint8Array, del: Delivery): Inputs {
+function countInputs(y: Yard, occupied: readonly number[], taken: Uint8Array, del: Delivery): Inputs {
   const n = y.kind.length;
   const ins = { count: new Uint8Array(n), sides: new Uint8Array(n) };
-  for (let i = 0; i < n; i++) {
+  for (const i of occupied) {
     const k = y.kind[i] ?? NONE;
-    if (k !== NONE && isOwn(y, i) && handsKind(k)) countPieceInputs(y, i, k, taken, ins, del);
+    if (isOwn(y, i) && handsKind(k)) countPieceInputs(y, i, k, taken, ins, del);
   }
   return ins;
 }
@@ -136,6 +136,7 @@ type Pickups = ReadonlyMap<number, readonly number[]> | undefined;
 /** Topological downstream-before-upstream order with each multi-tile belt segment and tunnel appearing once. */
 function buildOrder(
   y: Yard,
+  occupied: readonly number[],
   nodeOf: Nodes,
   segCount: number,
   segHead: readonly number[],
@@ -146,7 +147,7 @@ function buildOrder(
   const n = y.kind.length;
   const seen = new Uint8Array(n);
   const child = new Uint8Array(n);
-  const stack = new Int32Array(n);
+  const stack = new Int32Array(occupied.length);
   const order: number[] = [];
   let top = 0;
   const enter = (t: number): void => {
@@ -155,7 +156,7 @@ function buildOrder(
     seen[i] = 1;
     if (handsKind(y.kind[i] ?? NONE)) stack[top++] = i;
   };
-  for (let s = 0; s < n; s++) {
+  for (const s of occupied) {
     enter(s);
     while (top > 0) {
       const i = stack[top - 1] ?? 0;
@@ -176,9 +177,9 @@ function buildOrder(
   return tileList(order, n);
 }
 
-function emptyTransport(y: Yard, del: Delivery, pickups: Pickups): CompiledTransport {
+function emptyTransport(y: Yard, occupied: readonly number[], del: Delivery, pickups: Pickups): CompiledTransport {
   return {
-    order: buildOrder(y, EMPTY_I16, 0, [], [], del, pickups),
+    order: buildOrder(y, occupied, EMPTY_I16, 0, [], [], del, pickups),
     nodeOf: EMPTY_I16,
     segCount: 0,
     segTiles: EMPTY_U16,
@@ -203,6 +204,7 @@ function emptyTransport(y: Yard, del: Delivery, pickups: Pickups): CompiledTrans
 
 function linkBelts(
   y: Yard,
+  occupied: readonly number[],
   taken: Uint8Array,
   inCount: Uint8Array,
   taps: Uint8Array | null,
@@ -210,7 +212,7 @@ function linkBelts(
   const n = y.kind.length;
   const next = new Int32Array(n).fill(-1);
   const prev = new Int32Array(n).fill(-1);
-  for (let i = 0; i < n; i++) {
+  for (const i of occupied) {
     if (y.kind[i] !== BELT) continue;
     const to = ahead(y, i);
     if (to < 0 || to === i || y.kind[to] !== BELT) continue;
@@ -235,7 +237,7 @@ interface BuiltSegments {
   readonly outs: number[];
 }
 
-function traceSegments(y: Yard, segNext: Int32Array, segPrev: Int32Array): BuiltSegments {
+function traceSegments(y: Yard, occupied: readonly number[], segNext: Int32Array, segPrev: Int32Array): BuiltSegments {
   const n = y.kind.length;
   // At most one node per tile, numbered from zero. Keep -1 free for tiles off the lines.
   const nodeOf = (n <= 32_768 ? new Int16Array(n) : new Int32Array(n)).fill(-1);
@@ -260,8 +262,8 @@ function traceSegments(y: Yard, segNext: Int32Array, segPrev: Int32Array): Built
     heads.push(head);
     outs.push(ahead(y, head));
   };
-  for (let i = 0; i < n; i++) if (y.kind[i] === BELT && segPrev[i] === -1 && segNext[i] !== -1) emit(i, false);
-  for (let i = 0; i < n; i++) if (y.kind[i] === BELT && nodeOf[i] === -1 && segNext[i] !== -1) emit(i, true);
+  for (const i of occupied) if (y.kind[i] === BELT && segPrev[i] === -1 && segNext[i] !== -1) emit(i, false);
+  for (const i of occupied) if (y.kind[i] === BELT && nodeOf[i] === -1 && segNext[i] !== -1) emit(i, true);
   return { nodeOf, tiles, starts, lens, heads, outs };
 }
 
@@ -270,11 +272,11 @@ const fedFarMouth = (y: Yard, i: number, k: number, inCount: Uint8Array): boolea
   SPANS[k] === 1 && (y.span[i] ?? 0) < 0 && (inCount[i] ?? 0) > 0;
 
 /** Precomputes far-mouth turn flags for tunnels with side feeds. */
-function compileTunnels(y: Yard, inCount: Uint8Array) {
+function compileTunnels(y: Yard, occupied: readonly number[], inCount: Uint8Array) {
   const rows = y.tunnels.size;
   if (rows === 0) return { tunnelBlocked: EMPTY_U32, tunnelTurns: EMPTY_U8 };
   const tunnelTurns = new Uint8Array(rows);
-  for (let i = 0; i < y.kind.length; i++) {
+  for (const i of occupied) {
     const k = y.kind[i] ?? NONE;
     if (!fedFarMouth(y, i, k, inCount)) continue;
     const wayInTile = otherMouth(y, i);
@@ -301,6 +303,7 @@ function isFastSingle(y: Yard, i: number, nodeOf: Nodes, segCount: number, inCou
 /** What the ways in of fast carriers are worked out from: the plumbing so far, and where each tile steps in `order`. */
 interface Plumbing {
   readonly y: Yard;
+  readonly occupied: readonly number[];
   readonly nodeOf: Nodes;
   readonly segCount: number;
   readonly heads: readonly number[];
@@ -399,7 +402,7 @@ function tailsIn(p: Plumbing, out: Uint16Array, tails: readonly number[], inCoun
 function waysInOf(p: Plumbing, nodeCount: number, tails: readonly number[], inCount: Uint8Array): Uint16Array {
   const out = new Uint16Array(nodeCount);
   let any = tailsIn(p, out, tails, inCount);
-  for (let i = 0; i < p.y.kind.length; i++) {
+  for (const i of p.occupied) {
     const node = p.nodeOf[i] ?? -1;
     if (node >= p.segCount && fedWayIn(p.y, i, inCount)) {
       // A fast tunnel's way-in mouth fed from more than one side merges as a belt's first tile does, its tunnel the line.
@@ -436,35 +439,30 @@ function fastOf(y: Yard, order: TileList, nodeOf: Nodes, segCount: number, inCou
 /** Compiles multi-tile same-grade belt segments (`len >= 2`), carrier nodes, fast merge list, and `order`. */
 export function* compileTransport(
   y: Yard,
+  occupied: readonly number[],
   taken: Uint8Array,
   del: Delivery,
   taps: Uint8Array | null,
   pickups?: Pickups,
 ): Generator<void, CompiledTransport> {
   const n = y.kind.length;
-  let hasCarrier = false;
-  for (let i = 0; i < n; i++)
-    if (CARRIES[y.kind[i] ?? NONE] === 1) {
-      hasCarrier = true;
-      break;
-    }
-  if (!hasCarrier) return emptyTransport(y, del, pickups);
+  if (!occupied.some((i) => CARRIES[y.kind[i] ?? NONE] === 1)) return emptyTransport(y, occupied, del, pickups);
 
-  const ins = countInputs(y, taken, del);
+  const ins = countInputs(y, occupied, taken, del);
   const inCount = ins.count;
-  const { next, prev } = linkBelts(y, taken, inCount, taps);
-  const segments = traceSegments(y, next, prev);
+  const { next, prev } = linkBelts(y, occupied, taken, inCount, taps);
+  const segments = traceSegments(y, occupied, next, prev);
   const { nodeOf, tiles, starts, lens, heads, outs } = segments;
 
   const segCount = starts.length;
   let nodeCount = segCount;
-  for (let i = 0; i < n; i++) if (CARRIES[y.kind[i] ?? NONE] === 1 && nodeOf[i] === -1) nodeOf[i] = nodeCount++;
+  for (const i of occupied) if (CARRIES[y.kind[i] ?? NONE] === 1 && nodeOf[i] === -1) nodeOf[i] = nodeCount++;
   yield;
-  const order = buildOrder(y, nodeOf, segCount, heads, lens, del, pickups);
+  const order = buildOrder(y, occupied, nodeOf, segCount, heads, lens, del, pickups);
   yield;
   const tails = tiles.length > 0 ? starts.map((st) => tiles[st] ?? 0) : [];
   const waysIn = waysInOf(
-    { y, nodeOf, segCount, heads, stepsAt: stepsOf(order, n), inSides: ins.sides, del },
+    { y, occupied, nodeOf, segCount, heads, stepsAt: stepsOf(order, n), inSides: ins.sides, del },
     nodeCount,
     tails,
     inCount,
@@ -479,7 +477,7 @@ export function* compileTransport(
     segLen: Uint32Array.from(lens),
     segOut: targetList(outs, n),
     segBlocked: new Uint32Array(segCount),
-    ...compileTunnels(y, inCount),
+    ...compileTunnels(y, occupied, inCount),
     queue: queues(y, del, segments, order, nodeCount, ins, tails, waysIn),
     // Only segments faster than a tile a tick can draw another segment behind them.
     nodeDraw: heads.some((i) => (CARRY[y.grade[i] ?? 0] ?? 0) > ACROSS) ? new Uint8Array(segCount) : EMPTY_U8,
