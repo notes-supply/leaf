@@ -1,5 +1,5 @@
 /** LEAF_GPU=610m ./leaf journeys --part frames. Measure the same windows the page sends in play.
- * LEAF_FRAME_CASE=wide|sharp|fractional|laptop|fast selects another screen. Chromium's
+ * LEAF_FRAME_CASE=wide|sharp|fractional|laptop|fast|desk selects another screen. Chromium's
  * headless display runs at 60 Hz. Firefox also sets the compositor's refresh rate.
  * LEAF_FRAMES_PLAY_ONLY=1 ends the measurement before the minute away. */
 /* oxlint-disable no-await-in-loop -- each move is a trusted input on the next frame */
@@ -14,6 +14,7 @@ const screens = {
   fractional: { size: "3200x1588", dpr: 0.8, hz: 164 },
   laptop: { size: "1920x953", dpr: 1, hz: 72 },
   fast: { size: "1920x927", dpr: 1, hz: 164 },
+  desk: { size: "2560x1307", dpr: 1, hz: 164 },
 };
 
 export function frameScreen(engine: string) {
@@ -68,6 +69,11 @@ export async function frameVisit(j: Journey, near: Near) {
   const x = Math.round(w / 2),
     y = Math.round(h / 2);
   const since = () => j.read("win.frameWindows.length").then(Number);
+  const buffer = async (at: number) => {
+    const expected = Math.round(w * screen.dpr) + "x" + Math.round(h * screen.dpr);
+    const size = await j.read('(() => {const c=document.querySelector("#view");return c.width+"x"+c.height})()');
+    if (size !== expected) j.fail(`At ${at} px the map resized the ${expected} buffer to ${size}`);
+  };
   await j.rows([
     [
       "Open a smelter beside the loaded belts and drag the yard",
@@ -97,10 +103,12 @@ export async function frameVisit(j: Journey, near: Near) {
           await j.until("the next step out", `${pixels}<${at}`);
         }
         await j.until("the plan", pixels + "===4");
+        await buffer(4);
         if (reference) await Bun.sleep(2000);
         for (const at of [6, 8, 16]) {
           await j.input("wheel", x, y, -100);
           await j.until("the next step in", `${pixels}===${at}`);
+          await buffer(at);
         }
       },
     ],

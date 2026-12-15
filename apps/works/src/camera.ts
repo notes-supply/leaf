@@ -199,7 +199,9 @@ export function resize(): void {
   S.view = { w: Math.ceil(cw / z), h: Math.ceil(ch / z), z, dpr };
   resolution.origin.x = resolution.origin.y = resolution.from.x = resolution.from.y = 0;
   raster.marks = Math.min(markSize(base, z), markSize(base, 1 / 4));
-  fitPicture();
+  // A plan already draws one backing pixel per screen pixel. The rounded world
+  // span below a pixel per art pixel can cover a fraction more than the screen.
+  fitPicture(false, framing.map && z < 1 ? { w: cw, h: ch } : undefined);
   S.cam.x = mx - S.view.w / 2;
   S.cam.y = my - S.view.h / 2;
   bound();
@@ -225,14 +227,14 @@ export function rest(): void {
  * Sizes the picture to the view, and no larger than the yard's ground and the light that spills past it. Over the map,
  * the view's whole: the country is drawn past the regions made, wild land fading into haze.
  */
-function fitPicture(carry = false): void {
+function fitPicture(carry: boolean, plan?: { w: number; h: number }): void {
   if (ground === null) return;
   const z = S.view.z;
   const small = Math.min(1, z);
   const spare = z > 1 && (resolution.fine || carry) ? 1 : 0;
   const spill = framing.map || deckAt(S.site) ? Infinity : SPILL * 2;
-  const w = Math.ceil(Math.min(S.view.w + spare, ground.w + spill) * small);
-  const h = Math.ceil(Math.min(S.view.h + spare, ground.h + spill) * small);
+  const w = plan?.w ?? Math.ceil(Math.min(S.view.w + spare, ground.w + spill) * small);
+  const h = plan?.h ?? Math.ceil(Math.min(S.view.h + spare, ground.h + spill) * small);
   resolution.fit(z, w * h);
   sizeBuffers(w, h, raster.marks, resolution.scale);
 }

@@ -506,6 +506,20 @@ const scenes: Record<string, Scene> = {
   square: { page: "works", stage: "orders", open: (_, site) => `worksTownCard(${site})`, visible: ".c-dock" },
   keeper: { page: "works", stage: "orders", open: (_, site) => `worksTownCard(${site})`, visible: ".c-dock" },
   kites: { page: "works", stage: "orders", open: (_, site) => `worksTownCard(${site})`, visible: ".c-dock" },
+  "map-plan": {
+    page: "tour",
+    stage: "study",
+    open: () => `
+      works.close(); works.pick(null);
+      works.hold(true, 0, 359.25);
+      const six = worksRests().findIndex(n => Math.abs(n * devicePixelRatio - 6) < 0.001);
+      if (six < 0) throw Error("No six-pixel map step");
+      works.zoom(-100);
+      works.zoom(six);
+      works.look(...works.state().land.depot);
+    `,
+    visible: canvas,
+  },
   "map-home": {
     page: "works",
     stage: "free",
@@ -1553,6 +1567,7 @@ function steps(view: Scene, at: number, focus = ""): Step[] {
   // phone sheet moves to the desktop edge, keeping the same server and yard.
   const reframe =
     standalone ||
+    name === "map-plan" ||
     view.lesson ||
     view.frame ||
     view.commission ||
