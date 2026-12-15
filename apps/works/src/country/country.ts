@@ -2,18 +2,20 @@
 // for what is picked. The map draws itself and says what was pressed (`select`); this never measures it. Its look is `country.css`.
 import { POST, POST_RUNS, whole } from "@sequoia-leaf/core";
 import { sameSign, shopsAt } from "@sequoia-leaf/core/keepers.ts";
-import { type Item, itemNamed } from "@sequoia-leaf/factory";
-import { link } from "@sequoia-leaf/kit/card.ts";
-import { el, icon, pic } from "@sequoia-leaf/kit/dom.ts";
+import { type Item, ITEM_INFO, itemNamed } from "@sequoia-leaf/factory";
+import { markScroll, mentions, scrollCue, thing } from "@sequoia-leaf/kit/card.ts";
+import { el, icon, unit } from "@sequoia-leaf/kit/dom.ts";
 import { playerName } from "@sequoia-leaf/kit/name.ts";
+import type { Scope } from "@sequoia-leaf/kit/scope.ts";
 import type { Town } from "@sequoia-leaf/world";
 
-import { makeItems } from "../art/items.ts";
 import { freightRows } from "../outposts/freight-card.ts";
+import { paid } from "../sends/prices.ts";
 import { townLink } from "../sends/road.ts";
 import { sellTo } from "../sends/sale.ts";
 import { itemRef } from "../ui/refs.ts";
-import { townPay } from "../ui/town-pay.ts";
+import { orderRate, townReceipt } from "../ui/town-pay.ts";
+import { townPurpose } from "./buyers.ts";
 import {
   type Asked,
   type Button,
@@ -131,33 +133,82 @@ const stat = (label: string | Text, value: string | Text): HTMLElement =>
 const freeHomes = (homes: NonNullable<Card["town"]>["homes"]): HTMLElement =>
   stat("Homes free", `${whole(homes.free)} of ${whole(homes.of)}`);
 
-/** Keep the same two counts in the same columns across all the goods, including ones you haven't sent yet. */
-function townRows(
-  town: NonNullable<Card["town"]>,
-  picture: (item: string) => Node | null,
-  travel: HTMLElement,
-  market: MarketView | undefined,
-): HTMLElement[] {
+type Square = NonNullable<Card["town"]>;
+
+/** Only the name and picture take a press. The price stays in its own column. */
+function priced(item: Item, price: string, full = false): HTMLElement {
+  const name = ITEM_INFO[item]?.name ?? "";
+  const what = thing(itemRef(item), { name });
+  return el(
+    "div",
+    full ? "c-offer c-full" : "c-offer",
+    {},
+    what,
+    el(
+      "span",
+      "k-col k-tight",
+      {},
+      el("b", "k-gold", {}, price),
+      full ? el("span", "k-s k-dim", {}, "Your share full") : null,
+    ),
+  );
+}
+
+function buildingRows({ builds, order }: Square): HTMLElement {
+  const overlap = builds.some(({ item }) => order?.goods.some((g) => itemNamed(g.item) === item && g.yours < g.cap));
+  return el(
+    "section",
+    "c-builds k-look-lines",
+    {},
+    el("div", "c-pair", {}, el("b", "k-gold", {}, "Builds with"), el("span", "k-s k-dim", {}, "No limit")),
+    ...builds.map(({ item, each }) => priced(item, `${paid(each)} each`)),
+    overlap ? el("p", "k-s k-dim", {}, "Carts fill your share of the order first.") : null,
+  );
+}
+
+/** Leave the prices in view. The order opens the two counts for each good and the receipt. */
+function townRows(town: Square, travel: HTMLElement, market: MarketView | undefined, reading: boolean): HTMLElement[] {
   const { homes, order } = town;
   const last = () => el("div", "c-pair", {}, freeHomes(homes), travel);
   const here = town.away === 0 && (!town.post?.route?.carrying || town.post.route.destination);
-  if (!order || market?.at != null) return town.post ? postRows(town.post, here, market) : [last()];
+  if (market?.at != null && town.post) return postRows(town.post, here, market);
+  const buyers = el("div", "c-buyers k-col");
+  if (order) buyers.append(orderRows(order, reading));
+  if (town.builds.length) buyers.append(buildingRows(town));
+  if (!town.post) return [buyers, last()];
+  // A sign opens at the prices. Leave the letter, stamp and shops in view on a post run.
+  if (market || town.viaPost || town.post.route?.carrying) {
+    buyers.classList.add("c-post-buyers");
+    return postRows(town.post, here, market, buyers);
+  }
+  return [buyers, ...postRows(town.post, here, market)];
+}
+
+function orderRows(order: NonNullable<Square["order"]>, reading: boolean): HTMLElement {
   const { n, members, filled, goods, pay, anyone, share, next } = order;
-  const progress = el("div", "c-goods");
+  const price = order.cartPay === undefined ? "" : orderRate.value;
+  const progress = el("div", "c-goods k-look-lines");
   for (const g of goods) {
+    const item = itemNamed(g.item);
+    const good = item === null ? el("span", "", {}, g.name) : priced(item, price, g.yours >= g.cap);
     progress.append(
       el(
         "div",
-        "c-pair",
+        "c-order-good",
         {},
-        el("span", "c-good", { "data-item": String(itemNamed(g.item)) }, picture(g.item), g.name),
-        el("span", "c-count", {}, `${whole(g.given)} / ${whole(g.want)}`),
-        el("span", "k-s", {}, `you ${whole(g.yours)} / ${whole(g.cap)}`),
+        good,
+        el(
+          "div",
+          "c-pair k-s k-dim",
+          {},
+          el("span", "", {}, `Guild ${whole(g.given)} / ${whole(g.want)}`),
+          el("span", "", {}, `You ${whole(g.yours)} / ${whole(g.cap)}`),
+        ),
       ),
     );
   }
   const payRows = el("div", "c-pair c-pay");
-  for (const fact of townPay(order.cartPay, share)) {
+  for (const fact of townReceipt(order.cartPay, share)) {
     const row = stat(fact.label, fact.value);
     if (fact.receipt !== undefined) row.dataset.cartPay = String(fact.receipt);
     payRows.append(row);
@@ -167,15 +218,9 @@ function townRows(
       "div",
       "c-pair k-s k-dim",
       {},
-      `Order ${whole(n)}`,
-      el(
-        "span",
-        "",
-        {},
-        `${whole(members)} ${members === 1 ? "member" : "members"} gave${filled ? ` · ${whole(filled)} ${filled === 1 ? "order" : "orders"} filled` : ""}`,
-      ),
+      `${whole(members)} ${members === 1 ? "member" : "members"} gave`,
+      el("span", "", {}, filled ? `${whole(filled)} ${filled === 1 ? "order" : "orders"} filled` : ""),
     ),
-    progress,
     payRows,
     el(
       "div",
@@ -191,31 +236,35 @@ function townRows(
         "div",
         "k-wrap c-next",
         {},
-        el("span", "k-label", {}, "Next"),
+        el("span", "k-label", {}, "Next order"),
         ...next.map((g) => {
-          const good = el(
-            "span",
-            "c-good",
-            { "aria-label": `${whole(g.count)} ${g.name}` },
-            picture(g.item) ?? g.name,
-            whole(g.count),
-          );
           const item = itemNamed(g.item);
-          if (item !== null) link(good, itemRef(item));
+          if (item === null) return `${whole(g.count)} ${g.name}`;
+          const good = thing(itemRef(item), { bare: true, count: whole(g.count) });
+          good.setAttribute("aria-label", `${whole(g.count)} ${g.name}`);
           return good;
         }),
       ),
     );
-  rows.push(el("p", "k-read", {}, "Send it by cart from a loading dock."));
-  if (!town.post) return [...rows, last()];
-  const fold = el(
-    "details",
+  const toggle = el(
+    "button",
+    "c-order-toggle k-row",
+    {
+      type: "button",
+      "aria-expanded": String(reading),
+      onclick: () => toggle.setAttribute("aria-expanded", String(toggle.getAttribute("aria-expanded") !== "true")),
+    },
+    `Order ${whole(n)}`,
+  );
+  return el(
+    "section",
     "c-orders",
     {},
-    el("summary", "", {}, el("span", "k-row", {}, "Order", barOf(order.bar))),
+    el("div", "c-sub c-order-head", {}, toggle, barOf(order.bar)),
+    progress,
     el(
       "div",
-      "k-col",
+      "c-receipt k-col",
       {},
       ...rows,
       el(
@@ -226,7 +275,6 @@ function townRows(
       ),
     ),
   );
-  return postRows(town.post, here, market, fold);
 }
 
 /** On a crowded map the post is reachable without aiming at a small square. */
@@ -239,11 +287,18 @@ function postButtons(s: Shown, out: CountryOut): HTMLElement[] {
   const open = (i: number) => (post.sent[i] ?? 0) < POST_RUNS;
   const town = s.world.towns.find((t, i) => t.node === node && open(i)) ?? s.world.towns.find((_, i) => open(i));
   if (!town) return [];
-  return [el("button", "k-btn sm gold", { type: "button", onclick: () => out.select({ town: town.id }) }, POST_NAME)];
+  return [
+    el(
+      "button",
+      "k-btn sm gold",
+      { type: "button", onclick: () => out.select({ town: town.id, viaPost: true }) },
+      POST_NAME,
+    ),
+  ];
 }
 
 /** The interface in `root`; `draw` shows it as `s` says, as often as the page likes (each second while riding). */
-export function countryUi(root: HTMLElement, out: CountryOut) {
+export function countryUi(root: HTMLElement, life: Scope | null, out: CountryOut) {
   const line = el("div", "c-status k-plaque", { role: "status" });
   const body = el("div", "c-body k-scroll k-col");
   const details = el("div", "c-details k-scroll k-col");
@@ -255,12 +310,16 @@ export function countryUi(root: HTMLElement, out: CountryOut) {
   let counter: Counter | null = null;
   let flight: KitePage | null = null;
   let helping = false;
-  let items: ReturnType<typeof makeItems> | undefined;
-  const goodPicture = (name: string): Node | null => {
-    const item = itemNamed(name);
-    return item === null ? null : pic((items ??= makeItems())(item));
-  };
-  const dock = el("section", "c-dock k-panel", { "aria-label": "Picked on the map" }, body, buttons);
+  const dock = el("section", "c-dock k-panel", { "aria-label": "Picked on the map" }, body, scrollCue(), buttons);
+  // A phone can show exactly the last price and none of the post below it.
+  function edges(): void {
+    if (body.classList.contains("k-info-mid")) markScroll(body);
+  }
+  life?.observe(body, "size", edges);
+  life?.on(body, "scroll", edges);
+  life?.on(body, "click", (e) => {
+    if (e.target instanceof Element && e.target.closest(".c-order-toggle")) edges();
+  });
   const key = el(
     "aside",
     "c-key k-panel k-col k-tight",
@@ -353,7 +412,7 @@ export function countryUi(root: HTMLElement, out: CountryOut) {
       figure(icon("coin", 2), el("span", "k-title", {}, gift.coins)),
     );
   };
-  const cardBody = (card: Card, market: MarketView | undefined): Node[] =>
+  const cardBody = (card: Card, market: MarketView | undefined, reading: boolean): Node[] =>
     [
       el(
         "header",
@@ -363,14 +422,21 @@ export function countryUi(root: HTMLElement, out: CountryOut) {
           "div",
           "k-col",
           {},
-          el("h2", "k-title", {}, card.sale ? townLink(card.title, card.sale.town) : card.title),
-          card.under
+          card.town
+            ? el(
+                "div",
+                "k-row k-wrap",
+                {},
+                el("h2", "k-title", {}, card.title),
+                el("span", "k-s k-dim", {}, card.under),
+              )
+            : el("h2", "k-title", {}, card.sale ? townLink(card.title, card.sale.town) : card.title),
+          card.under && !card.town
             ? el(
                 "div",
                 "c-sub k-dim",
                 {},
                 card.outpost && card.outpost.town >= 0 ? townLink(card.under, card.outpost.town) : card.under,
-                card.town?.order && !card.town.post ? barOf(card.town.order.bar) : null,
               )
             : null,
         ),
@@ -382,6 +448,9 @@ export function countryUi(root: HTMLElement, out: CountryOut) {
           icon("close"),
         ),
       ),
+      card.town && market?.at == null
+        ? el("p", "c-purpose k-read", {}, ...mentions(townPurpose.what, townPurpose.mentions))
+        : null,
       card.sale ? sellTo(card.sale.length, card.sale.goods) : null,
       ...(card.outpost
         ? [freightRows(card.outpost.freight), el("p", "k-read", {}, outpostTrip)]
@@ -400,7 +469,7 @@ export function countryUi(root: HTMLElement, out: CountryOut) {
               el("div", "c-pair", {}, el("span", "k-label", {}, label), el("b", "", {}, value)),
             ),
           ),
-      ...(card.town ? townRows(card.town, goodPicture, travel, market) : []),
+      ...(card.town ? townRows(card.town, travel, market, reading) : []),
       card.gift === undefined ? null : giftRow(card.gift),
       // Coins a card gives (a land refund): the coin picture over its value, as the gift's Coins are drawn.
       card.given === undefined
@@ -423,6 +492,7 @@ export function countryUi(root: HTMLElement, out: CountryOut) {
     ].filter((n): n is HTMLElement => n !== null);
 
   function draw(s: Shown): void {
+    if (state.shown?.picked !== s.picked) dock.style.setProperty("--sign-room", "0px");
     if (state.shown !== null && keyOf(state.shown.picked) !== keyOf(s.picked)) state.asked = NOTHING_ASKED;
     const picking = state.shown?.pick != null;
     state.shown = s;
@@ -573,8 +643,9 @@ export function countryUi(root: HTMLElement, out: CountryOut) {
       helping = false;
     }
     if (drawn === "" || drawn !== state.drawn) {
-      const reading = body.querySelector(".c-orders[open]") && body.querySelector("h2")?.textContent === card?.title;
-      const rows = card === null ? [] : cardBody(card, market);
+      const same = body.querySelector("h2")?.textContent === card?.title;
+      const reading = same && !!body.querySelector('.c-order-toggle[aria-expanded="true"]');
+      const rows = card === null ? [] : cardBody(card, market, reading);
       // Only a place with a journey or a destination to choose needs the phone action row.
       // Keep the scroll window when the remaining travel time changes.
       const byPlace =
@@ -585,7 +656,8 @@ export function countryUi(root: HTMLElement, out: CountryOut) {
         details.replaceChildren(...rows.slice(1));
         body.replaceChildren(heading, details);
       } else body.replaceChildren(...rows);
-      if (reading) body.querySelector(".c-orders")?.setAttribute("open", "");
+      if (!same && card?.town) body.scrollTop = 0;
+      body.classList.toggle("k-info-mid", !!body.querySelector(".c-buyers:not(.c-post-buyers)"));
     }
     // A claims or board response between down and up must not take Home out from under the pointer.
     // Replace actions only when their labels, destinations or enabled state actually change.
@@ -610,6 +682,7 @@ export function countryUi(root: HTMLElement, out: CountryOut) {
       } else buttons.replaceChildren(...options.map(button));
       state.actions = actions;
     }
+    if (drawn !== state.drawn) edges();
     state.drawn = drawn;
   }
   const pickLine = (): HTMLElement[] => [
@@ -623,10 +696,23 @@ export function countryUi(root: HTMLElement, out: CountryOut) {
       .map((e) => e.getBoundingClientRect())
       .filter((r) => r.width > 0);
   function showBuyer(item?: Item): void {
-    const order = body.querySelector(".c-orders");
-    order?.setAttribute("open", "");
-    const good = item === undefined ? null : body.querySelector(`.c-goods [data-item="${item}"]`);
-    (good ?? order?.querySelector("summary"))?.scrollIntoView({ block: "nearest" });
+    const group = body.querySelector(".c-buyers");
+    if (!group) return;
+    if (group.classList.contains("c-post-buyers"))
+      group.querySelector(".c-order-toggle")?.setAttribute("aria-expanded", "true");
+    // When the same good is on both lists, the building buys it once the order share fills.
+    const target =
+      item === undefined ? null : group.querySelector(`.c-offer:not(.c-full) [data-ref="${itemRef(item)}"]`);
+    (target ?? group).scrollIntoView({ block: "nearest" });
   }
-  return { draw, clear, showBuyer };
+  // Only on opening a town by touch. If a link would cover the sign, land
+  // the gap above it there instead. The travel buttons stay at the foot.
+  function clearSign(x: number, y: number): void {
+    if (innerWidth > 760 || !body.querySelector(".c-buyers:not(.c-post-buyers)")) return;
+    const hit = document.elementFromPoint(x, y)?.closest("button, .k-link");
+    if (!hit || !body.contains(hit)) return;
+    const room = y - hit.getBoundingClientRect().top + unit();
+    dock.style.setProperty("--sign-room", `${Math.ceil(room)}px`);
+  }
+  return { draw, clear, showBuyer, clearSign };
 }

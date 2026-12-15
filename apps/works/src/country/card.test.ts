@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 
 import { POST_PAY, POST_RUNS } from "@sequoia-leaf/core";
 import { fits, yardNeeds } from "@sequoia-leaf/country";
+import * as F from "@sequoia-leaf/factory";
 import { aPage } from "@sequoia-leaf/kit/standin.ts";
 import { readWorld, type Site, STAND } from "@sequoia-leaf/world";
 import { go, seconds } from "@sequoia-leaf/world/ride";
@@ -245,6 +246,7 @@ describe("what the card offers", () => {
     const homes = world.sites.filter((s) => s.town === town.id && s.kind === "home").length;
     const c = at(NONE, { town: town.id });
     expect(cardOf(c)?.town).toEqual({
+      builds: expect.any(Array),
       homes: { free: homes, of: homes },
       away: rideTo(c, town.node),
       riding: false,
@@ -258,6 +260,21 @@ describe("what the card offers", () => {
     expect(cardOf(at(NONE, { town: capital.id }))?.buttons.map((b) => [b.label, b.off])).toEqual([
       ["Go to the square", true],
     ]);
+  });
+
+  test("before and after the depot price changes, every town quotes what a cart of that good earns there", () => {
+    for (const tier of [3, 4]) {
+      const yard = F.create({ tier, seed: 3 });
+      for (const t of world.towns) {
+        const goods = F.buildsOfKind(t.kind).map((name) => F.itemNamed(name) ?? expect.unreachable(name));
+        yard.towns = { names: [t.name], ways: [1_600], orders: [], builds: [goods] };
+        const offers = goods.map((item) => {
+          const quote = F.buyerFor(yard, [item]) ?? expect.unreachable("no buyer");
+          return { item, each: Math.round(quote.each * F.MILLI) };
+        });
+        expect(cardOf({ ...at(HOME, { town: t.id }), tier })?.town?.builds).toEqual(offers);
+      }
+    }
   });
 
   test("the capital's card opens the board in its hall only while the board has plaques; no other town's", () => {
@@ -334,7 +351,7 @@ describe("what the card offers", () => {
     try {
       const { countryUi } = await import("./country.ts");
       const idle = (): never => expect.unreachable("no action pressed");
-      const ui = countryUi(document.body, {
+      const ui = countryUi(document.body, null, {
         select: idle,
         go: idle,
         claim: idle,

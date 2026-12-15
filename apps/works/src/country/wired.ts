@@ -373,6 +373,7 @@ function draw(): void {
     postError: on.postError,
     receipt: on.receipt,
     stamp: on.stamp,
+    tier: S.home.open.tier,
     many: manyOf,
     hall: hallOpens(),
     pick: pickShown(),
@@ -661,6 +662,7 @@ export function countryPress(pageX: number, pageY: number): boolean {
   if (sign !== null) {
     pickCard(sign);
     draw();
+    if ("town" in sign) on.ui?.clearSign(pageX, pageY);
     return true;
   }
   // Where the towns' things are drawn, the capital's hall and its notice board open the board in the hall.
@@ -686,6 +688,7 @@ export function countryPress(pageX: number, pageY: number): boolean {
   const town = site === undefined ? townAt(w, at) : null;
   pickCard(site !== undefined ? { site: site.id } : town !== null ? { town } : null);
   draw();
+  if (town !== null) on.ui?.clearSign(pageX, pageY);
   return true;
 }
 
@@ -1212,7 +1215,7 @@ export async function openWorldUi(w: World, alone: () => void): Promise<void> {
   on.boxes = postBoxes(root, (box, pt) => {
     if (on.post?.riding) void sendPost(on.post.riding, pt, box);
   });
-  on.ui = countryUi(root, {
+  on.ui = countryUi(root, life, {
     select: (p) => {
       // While a dock picks a town, the card's close puts that town's card away.
       if (picking()) return unpick();

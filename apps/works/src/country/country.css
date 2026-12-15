@@ -99,6 +99,13 @@ body.c-picking #corner > .map-out * {
 .c-dock:has(.c-sale) .c-body {
   flex: 1;
 }
+.c-body.k-info-mid {
+  --k-info-gap: var(--k-row-gap);
+  --k-info-reach: 0px;
+}
+.c-body.k-info-mid:is(.more, .scrolled) + .k-info-cue + .c-buttons {
+  margin-top: var(--k-label-gap);
+}
 .c-body p {
   margin: 0;
 }
@@ -259,7 +266,7 @@ body.on-map.c-picking #power * {
     margin-top: var(--k-group-gap);
     min-height: min(var(--sheet-floor, 0px), 20dvh);
   }
-  .c-body:has(> .c-details) + .c-buttons > .k-btn {
+  .c-body:has(> .c-details) ~ .c-buttons > .k-btn {
     min-height: 44px;
   }
   /* On a narrow screen the key covers none of the map: it opens from its button in the status line, and goes while a card's sheet is open. */
@@ -313,10 +320,7 @@ body.on-map.c-picking #power * {
   image-rendering: pixelated;
 }
 
-/* The town's rows share the mill's small label and value. The two counts line up even when a name wraps. */
-:is(.c-body, .c-details):has(.c-goods) > .k-read {
-  margin-block: var(--k-label-gap);
-}
+/* A price belongs to its good. Keep both in the same row as names wrap. */
 .c-pair {
   display: flex;
   justify-content: space-between;
@@ -336,22 +340,91 @@ body.on-map.c-picking #power * {
   color: var(--k-gold);
 }
 .c-goods > .c-pair,
-.c-good,
 .c-next {
   display: flex;
   align-items: center;
 }
-.c-good {
+.c-buyers {
+  border-block: var(--u) solid var(--k-edge);
+  padding-block: var(--k-label-gap);
+  gap: var(--k-row-gap);
+}
+.c-builds,
+.c-orders .c-goods {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--k-label-gap);
+}
+.c-builds > .c-pair {
+  padding-block: var(--k-label-gap);
+}
+.c-offer {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) max-content;
+  gap: var(--k-inline-gap);
+  align-items: center;
+}
+.c-offer .k-thing {
+  justify-self: start;
+  flex-wrap: nowrap;
   gap: var(--k-inline-gap);
 }
-.c-count {
-  margin-left: auto;
-  white-space: nowrap;
-}
-.c-goods .k-s {
-  min-width: 6.4em;
+.c-offer > .k-col {
   text-align: right;
-  white-space: nowrap;
+}
+.c-offer b {
+  font: var(--f-ui);
+}
+.c-order-head {
+  margin-bottom: var(--k-label-gap);
+}
+/* Closing the dock card lands on the count. Keep the count still and only the label pressable. */
+.c-order-toggle {
+  border: 0;
+  background: none;
+  padding: var(--k-label-gap) 0;
+  color: var(--k-gold);
+  font: inherit;
+  cursor: pointer;
+}
+.c-order-toggle::before {
+  content: "";
+  border: calc(var(--u) * 2) solid transparent;
+  border-left: calc(var(--u) * 3) solid currentColor;
+  border-right: 0;
+}
+.c-order-toggle[aria-expanded="true"]::before {
+  transform: rotate(90deg);
+}
+.c-post-buyers:has(.c-order-toggle[aria-expanded="false"]) :is(.c-goods, .c-builds),
+.c-orders:has(.c-order-toggle[aria-expanded="false"]) .c-receipt,
+.c-orders:has(.c-order-toggle[aria-expanded="false"]) .c-goods .c-pair {
+  display: none;
+}
+.c-receipt,
+.c-order-good .c-pair {
+  margin-block: var(--k-label-gap);
+}
+.c-order-good .c-pair {
+  flex-wrap: wrap;
+}
+@media (max-width: 760px) {
+  /* Leave the gap between each 44px link clear for a second press on the sign. */
+  .c-buyers,
+  .c-builds > .c-pair {
+    padding-block: 0;
+  }
+  .c-body.k-info-mid {
+    --k-info-gap: var(--k-label-gap);
+  }
+  /* Keep the last price as bright as the first, just above the scroll cue. */
+  .c-body.k-info-mid::after {
+    background: linear-gradient(transparent 60%, var(--k-plum));
+  }
+  .c-buyers .k-thing,
+  .c-order-toggle {
+    min-height: 44px;
+  }
 }
 .c-pay {
   display: grid;
@@ -512,8 +585,8 @@ body:is(.at-post, .at-gate) :is(#dock, #hand, #coach, #track, #study, #walk, #ab
   }
   /* On the map the books stay hidden. Close belongs in their column here,
      clear of the Key and Post buttons that return when the card shuts. */
-  body.on-map.at-post .c-dock:has(.c-post) {
-    max-height: min(65%, 100% - var(--sideb, 0px) - var(--k-row-gap));
+  body.on-map .c-dock:has(.c-post, .c-buyers) {
+    max-height: calc(min(65%, 100% - var(--sideb, 0px) - var(--k-row-gap)) - var(--sign-room, 0px));
     .c-head {
       max-width: none;
     }
@@ -616,7 +689,7 @@ body.at-post .c-status .c-said {
 }
 @media (max-width: 760px) {
   /* Leave the stamp or passenger under the next shop in view. No new height while delivering. */
-  .c-dock:has(.c-opening) {
+  .c-dock:has(.c-opening, .c-buyers:not(.c-post-buyers)) {
     max-height: 65%;
   }
   /* Leave both rows of stamp names in view below the two rows of 44px buttons. */
@@ -626,7 +699,7 @@ body.at-post .c-status .c-said {
   }
   /* Keep Ride at the foot even on a short receipt. The next town's Order
      would otherwise appear under the finger that set out. */
-  .c-body:has(+ .c-journey > .k-btn) {
+  .c-body:has(~ .c-journey > .k-btn) {
     flex-grow: 1;
   }
   /* Hold the rail at the same height through a receipt, a flight and a shop. */
@@ -803,18 +876,6 @@ body.at-post .c-status .c-said {
 }
 .c-journey > .k-col:nth-child(2) .k-info-stat {
   justify-content: flex-end;
-}
-.c-orders > summary {
-  cursor: pointer;
-  padding-block: var(--k-row-gap);
-  color: var(--k-gold);
-}
-.c-orders > summary > span {
-  display: inline-flex;
-  width: calc(100% - 1.6em);
-}
-.c-orders[open] > .k-col {
-  margin-block: var(--k-row-gap);
 }
 .c-box {
   position: absolute;
