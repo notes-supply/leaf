@@ -193,16 +193,19 @@ export function dockSale(x: number, y: number, hands: RouteHands): Block[] {
         el("b", "k-gold", { text: paid(goods.reduce((sum, g) => sum + g.total, 0)) + " now" }),
       ),
     );
-    for (const g of goods)
+    for (const g of goods) {
+      const item = ITEM_INFO[g.item];
+      const name = g.count === 1 ? item?.name.toLowerCase() : item?.many;
       rows.append(
         el(
           "div",
           "k-info-stat",
           {},
-          thing(itemRef(g.item), { count: whole(g.count) }),
+          thing(itemRef(g.item), { name: `${whole(g.count)} ${name ?? ""}` }),
           el("span", "k-label", { text: unitPrice(g, g.count) }),
         ),
       );
+    }
     body.append(rows);
   }
   if (r.town.wants.length) {
