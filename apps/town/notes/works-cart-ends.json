@@ -1,0 +1,9 @@
+{
+  "id": "works-cart-ends",
+  "at": "2026-12-15T01:36Z",
+  "title": "Follow a cart route to either dock",
+  "lines": [
+    "Press a yard name on a dock or its route to see the dock there.",
+    "At the cart dock, press the piece it feeds to see what happens next."
+  ]
+}

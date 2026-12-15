@@ -25,6 +25,7 @@ import {
   DEPOT,
   DEPOT_SHARES,
   DESIGNS_MOST,
+  direction,
   drawOf,
   farDir,
   fellPrice,
@@ -109,6 +110,7 @@ import {
   UNPACKER,
   wayShare,
   worthAt,
+  type Yard,
 } from "@sequoia-leaf/factory";
 import type { Row } from "@sequoia-leaf/kit/card.ts";
 import { asking } from "@sequoia-leaf/kit/dom.ts";
@@ -165,6 +167,7 @@ import {
   makingAt,
   millingAt,
   openedBy,
+  outletOf,
   piecePurpose,
   tierRows,
 } from "./relations.ts";
@@ -346,9 +349,20 @@ const madeNow = (r: MachineRate): Pick<StandingPrint, "perMinute" | "rate"> =>
 function loadingAt(i: number) {
   const purpose = piecePurpose(LOADING);
   const route = routeAt(S.world, i, true);
-  return route && route.town !== null
+  return route && !S.visiting && !deckAt(route.from) && !deckAt(route.to)
     ? { ...purpose, mentions: [...purpose.mentions, { name: "route", ref: cartRef(route.id) }] }
     : purpose;
+}
+
+/** The receiving piece actually facing the dock, including a direct handoff without a belt. */
+function deliveryAt(w: Yard, i: number) {
+  const to = outletOf(w, i);
+  if (!to) return piecePurpose(CARTDOCK);
+  return {
+    what: `Sends deliveries ${direction(dirAt(w, i))} to the ${to.name} in the order they came.`,
+    next: "",
+    mentions: [to],
+  };
 }
 
 function standingPrint(i: number, k: Kind): StandingPrint {
@@ -386,7 +400,9 @@ function standingPrint(i: number, k: Kind): StandingPrint {
         ? beltAt(w, i, lineAt(i), !!cause)
         : k === LOADING
           ? loadingAt(i)
-          : gathering;
+          : k === CARTDOCK
+            ? deliveryAt(w, i)
+            : gathering;
   // A change of load or reach can clear a warning under the pointer. The kind
   // decides which lines have a place on the card, never the current warning.
   const made = !own && !usual && isMaker(k) ? makingAt(k, flow?.out) : null;
