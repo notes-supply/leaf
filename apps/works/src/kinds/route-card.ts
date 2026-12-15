@@ -180,7 +180,7 @@ function joinedStats(r: RouteView, load: boolean): (Stat | string)[] {
   ];
 }
 
-const list = new Intl.ListFormat("en-GB");
+const list = new Intl.ListFormat("en-GB", { type: "disjunction" });
 
 /** The total is for what is at the dock and on the road now. Future bonuses have their own rows. */
 export function dockSale(x: number, y: number, hands: RouteHands): Block[] {
