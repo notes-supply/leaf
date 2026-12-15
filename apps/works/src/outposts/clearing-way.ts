@@ -19,11 +19,11 @@ export const WAY = [
 ] as const;
 
 /** The way as a card's section: a numbered line a step. */
-export const WAY_SECTION: Section = {
+export const WAY_SECTION = {
   s: "says",
   label: "From home to the house",
   lines: WAY.map((text, n) => ({ text: `${whole(n + 1)}. ${text}` })),
-};
+} satisfies Section;
 
 /** Goods by thing, how many of each. */
 export type Goods = readonly (readonly [Item, number])[];

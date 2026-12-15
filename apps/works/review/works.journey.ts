@@ -20,7 +20,7 @@ import { goods, goodsYard } from "./goods.ts";
 import { growerLine, inspectGrower } from "./grower.ts";
 import { heatVisit, heatYard } from "./heat.ts";
 import { bring as bringOnPhone, lesson } from "./lesson.ts";
-import { link, pinned, placed } from "./line.ts";
+import { link, opening, pinned, placed, reveal } from "./line.ts";
 import { makers, makingThings } from "./makers.ts";
 import { orbitalYard } from "./orbit.ts";
 import { buildAndClock, buyPlot, phoneHistory } from "./phone-work.ts";
@@ -1135,15 +1135,37 @@ async function phoneYards(j: Journey): Promise<void> {
     j.fail("A map action left a yard button under the finger");
 }
 
-/** The outpost's house pressed with the mouse, its Show me how, and Fika's way: five steps, the cart dock's Show me pressed. */
-async function houseHow(j: Journey): Promise<void> {
+/** From the house to the depot and back, then the cart dock in Fika's five steps. */
+async function houseHow(j: Journey, touch = !!phone): Promise<void> {
   const house = await j.point('(({x,y})=>win.worksYardTileAt(x+1,y+1))(win.worksPieces("Outpost house")[0])');
-  if (!phone) await j.input("hoverAt", `({x:${house.x},y:${house.y}})`);
-  await j.input("tap", house.x, house.y);
-  await j.press("Show me how", button("Show me how", ".k-info.pinned button"));
+  if (!touch) await j.input("hoverAt", `({x:${house.x},y:${house.y}})`);
+  await opening(j, "Outpost house", () => j.tap("Outpost house", house));
+  await j.until("the house on this outpost", placed(F.HOUSE));
+  await j.picture("outpost-house");
+  if (touch) {
+    const giveUp = button("Give up outpost", ".k-info.pinned button");
+    await reveal(j, giveUp);
+    await j.press("Give up outpost", giveUp);
+    await j.until("a second press needed", centre('document.querySelector(".k-info.pinned .asking")'));
+    await j.picture("house-confirm");
+  }
+  const depot = machineRef(F.DEPOT);
+  await j.press("Depot", link(depot, ".k-info-glance"));
+  await j.until("how a depot works", pinned(depot));
+  await j.press("Back", button("Back", ".k-info.pinned button"));
+  await j.until("the house again", placed(F.HOUSE));
+  const how = button("Show me how", ".k-info.pinned button");
+  await reveal(j, how);
+  await j.picture("house-again");
+  await j.press("Show me how", how);
   await j.until("the way in five steps", 'document.querySelectorAll("#catsay .cat-step").length === 5');
   await j.picture("house-how");
-  await j.press("Show me", '[...document.querySelectorAll("#catsay .cat-step")][1]?.querySelector("button")');
+  const show = 'document.querySelectorAll("#catsay .cat-step")[1]?.querySelector("button")';
+  if (!(await j.read(centre(show)))) {
+    const body = await j.point(centre('document.querySelector("#catsay .cat-body")'));
+    await j.input("wheel", body.x, body.y, 100);
+  }
+  await j.press("Show me", show);
   await j.until("Fika put away", 'document.querySelector("#catsay").hidden');
   await j.input("key", "Escape");
   await j.until("card closed", '!document.querySelector(".k-info.pinned")');
@@ -2788,6 +2810,16 @@ const visits = {
       ["Build here", () => switchYard(j, "Build here")],
       ["Close the card", () => j.press("Close", button("Close", ".c-dock button"))],
       ["The house's Show me how, and a step's Show me", () => houseHow(j)],
+      [
+        "Follow the house links on a phone",
+        async () => {
+          await j.input("phone", 360, 800);
+          await steadyCamera(j, "the outpost on a phone");
+          await houseHow(j, true);
+          await j.input("size", 1920, 1080);
+          await steadyCamera(j, "the outpost again");
+        },
+      ],
       ["Map from the outpost", () => map(j)],
       ["Drag to four corners from the outpost", () => corners(j)],
       ["N frames the country", () => map(j, true)],

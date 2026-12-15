@@ -1,0 +1,8 @@
+{
+  "id": "outpost-house",
+  "at": "2026-12-15T11:08Z",
+  "title": "Follow deliveries to an outpost house",
+  "lines": [
+    "The house links to the plot you’re clearing and the pieces feeding it. It lists what the plot still needs and what’s on the road."
+  ]
+}
