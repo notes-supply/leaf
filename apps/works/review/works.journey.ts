@@ -2677,7 +2677,14 @@ async function buyCarts(j: Journey): Promise<void> {
 // Each key gets a fresh Town, yard and browser in its own CI job. Add an independent
 // visit here. Only put rows together when they need what the earlier presses did.
 const visits = {
-  frames: (j: Journey) => (framesVisit ? frameVisit(j, (dx, dy) => nearDepot(j, dx, dy)) : Promise.resolve()),
+  frames: (j: Journey) =>
+    framesVisit
+      ? frameVisit(
+          j,
+          (dx, dy) => nearDepot(j, dx, dy),
+          () => turnPiece(j, "Splitter"),
+        )
+      : Promise.resolve(),
   "side-orders": (j: Journey) =>
     sideOrdersVisit ? j.rows([["Follow the goods on a side order", () => inspectSideOrders(j)]]) : Promise.resolve(),
   commissions: (j: Journey) =>

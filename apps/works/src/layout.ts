@@ -427,15 +427,19 @@ function indexTiles(y: Yard) {
  * a command done, a goal finished) and for each yard taken, and kept by exactly those: one for each
  * yard drawn (the running yard's, and each neighbour's held still), let go with the yard.
  */
-export function layout(y: Yard): Layout {
+export function layout(y: Yard, lap?: LayoutLap): Layout {
   const had = kept.get(y);
   if (had?.rev === y.rev && had.site === siteGateOf(y.land)) return had;
-  return atOnce(layoutSteps(y));
+  return atOnce(layoutSteps(y, lap));
 }
+
+// Only the frame drawing its own layout reports these laps. A read or a
+// neighbour building a layout in parts already has its own time in the record.
+type LayoutLap = (part: "lane" | "piece index" | "wires" | "signs") => void;
 
 /** A read can work out the first layout while the yard is still private. No part
  * of the layout is published until the lane, pieces, wires and fence all agree. */
-export function* layoutSteps(y: Yard): Generator<void, Layout> {
+export function* layoutSteps(y: Yard, lap?: LayoutLap): Generator<void, Layout> {
   const had = kept.get(y);
   const site = siteGateOf(y.land);
   const same = had?.rev === y.rev ? had : null;
@@ -445,10 +449,16 @@ export function* layoutSteps(y: Yard): Generator<void, Layout> {
   // When the country supplies the site's gate only the lane and the openings in the fence can move.
   const gate = gateOf(land, owned);
   const lane = yield* laneSteps(y, gate);
+  lap?.("lane");
   yield;
   const tiles = same ?? indexTiles(y);
   const water = waterIndex(land);
+  lap?.("piece index");
   yield;
+  const network = same ?? wires(y);
+  lap?.("wires");
+  const boards = same?.signs ?? signs(y, owned);
+  lap?.("signs");
   const made: Layout = {
     ...(same ?? {
       yard: y,
@@ -456,8 +466,8 @@ export function* layoutSteps(y: Yard): Generator<void, Layout> {
       ...tiles,
       waterTiles: water.tiles,
       waterRows: water.rows,
-      ...wires(y),
-      signs: signs(y, owned),
+      ...network,
+      signs: boards,
       owned,
     }),
     fences: fences(y, owned, gate, lane.path),
