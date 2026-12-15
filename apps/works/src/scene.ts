@@ -628,7 +628,9 @@ export function drawYard(art: Art, now: Moment): boolean {
   const cy = (camY = Math.floor(eyeY()) + corner.y);
   g.origin(resolution.offset(eyeX()), resolution.offset(eyeY()));
   const w = S.world;
+  lap("view");
   const L: Layout = layout(w);
+  lap("layout");
   const near = S.view.z >= 1;
   // On its site, with the country drawn round it, the yard is its land alone, to its edge, as a neighbour's is; till then,
   // and for good where the country cannot be drawn, the forest's floor.
@@ -637,7 +639,7 @@ export function drawYard(art: Art, now: Moment): boolean {
   art.ground.lane = L.lane;
   art.sited.lane = L.lane;
   const hands = handsNow(L, S.clearing);
-  lap("layout");
+  lap("plots");
   // The page's first picture waits for its floor, made a few milliseconds a frame: made all in one, a large
   // screen's took a frame of up to a second on a CPU (the stand-in, while the card compiles the floor).
   const view = { x: cx, y: cy, w: W, h: H };
@@ -741,13 +743,18 @@ export function drawYard(art: Art, now: Moment): boolean {
         TILE * z >= YARD_ART_FROM && countryShown()
           ? yardsDrawnBack({ art, floor, g, dusk: on.dusk, held: on.held, w, L, seen })
           : null;
+      lap("yard back");
       const [dx, dy] = back?.at ?? drawPlan(g, w, L, corner.x, corner.y, [W, H], stillsAround(seen));
       // One light over the country and every yard's plan: the yard's dusk close in, the map's daylight
       // far out (`duskAt`). A yard alone, with no country, has its plan painted at dusk (`plan.ts`). At the 8
       // step each yard's light, made once, is cut out of it, and its fires smoke (`keptLaid`, `keptSmoke`).
       const laid = back ? keptLaid(back.f, back.stills, z, seen) : [];
       if (back) keptSmoke(back.stills, seen, S.t);
-      if (back && !g.behind) preparePlan(g, w, L);
+      lap("plan");
+      if (back && !g.behind) {
+        preparePlan(g, w, L);
+        lap("plan ahead");
+      }
       if (inDaylight() && laid.length > 0) {
         const s = duskAt(TILE * z);
         on.dusk.begin(W, H, [(DUSK[0] ?? 0) * s, (DUSK[1] ?? 0) * s, (DUSK[2] ?? 0) * s, (DUSK[3] ?? 0) * s]);

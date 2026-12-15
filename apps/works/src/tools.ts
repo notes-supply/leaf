@@ -75,6 +75,7 @@ import {
 } from "@sequoia-leaf/factory";
 import { close as closeCards } from "@sequoia-leaf/kit/card.ts";
 import { GOLD, SKY } from "@sequoia-leaf/kit/palette.ts";
+import { timedTask } from "@sequoia-leaf/kit/scope.ts";
 
 import { buildAct, gradeOn, groupAct, layAct, raisedOn } from "./acts.ts";
 import { PAINTS, TILE } from "./art/belts.ts";
@@ -681,9 +682,7 @@ export function commitRun(): boolean {
   run.legs.forEach((leg, n) => {
     // The belts go down one after another along the run, each with its own clack.
     window.setTimeout(
-      () => {
-        landed(leg.x, leg.y, !leg.tunnel, n);
-      },
+      timedTask("landing", () => landed(leg.x, leg.y, !leg.tunnel, n)),
       Math.min(n, 14) * 28,
     );
   });
@@ -952,11 +951,14 @@ function landWave(pieces: readonly Piece[], aim: Tile): void {
   const wave: Piece[][] = [];
   for (const p of pieces) (wave[Math.min(14, Math.round(Math.hypot(p.x - aim.x, p.y - aim.y)))] ??= []).push(p);
   wave.forEach((these, n) => {
-    window.setTimeout(() => {
-      these.forEach((p, k) => {
-        landed(p.x, p.y, p.kind === BELT, n, k > 0);
-      });
-    }, n * 28);
+    window.setTimeout(
+      timedTask("landing", () => {
+        these.forEach((p, k) => {
+          landed(p.x, p.y, p.kind === BELT, n, k > 0);
+        });
+      }),
+      n * 28,
+    );
   });
 }
 

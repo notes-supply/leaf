@@ -71,7 +71,7 @@ export function watchPicture(p: Painter, sc: Scope): (clear: string | null) => v
     listen();
     due = true;
   });
-  sc.every(25_000, () => (due = true));
+  sc.every(25_000, () => (due = true), "picture check");
   return (clear) => {
     // Even the first check waits for a quiet frame. A pixel read can flush all the
     // work ahead of it, just when the first picture is opening the Town door.

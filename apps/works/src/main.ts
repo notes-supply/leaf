@@ -24,7 +24,7 @@ import { askPerson } from "@sequoia-leaf/kit/person.ts";
 import type { Trouble } from "@sequoia-leaf/kit/play.ts";
 import { here } from "@sequoia-leaf/kit/presence.ts";
 import { failedToOpen, report } from "@sequoia-leaf/kit/report.ts";
-import { type Release, type Scope, scope } from "@sequoia-leaf/kit/scope.ts";
+import { type Release, type Scope, scope, watchTasks } from "@sequoia-leaf/kit/scope.ts";
 import { fromTown, tell } from "@sequoia-leaf/kit/shell.ts";
 import { fontsReady } from "@sequoia-leaf/kit/text.ts";
 import { must } from "@sequoia-leaf/kit/util.ts";
@@ -474,6 +474,7 @@ function paceDrawing(frame: (now: number, dt: number) => void): void {
   const p = stage.on?.p;
   const detail = new WorksWindow(p?.webgl ? drawingFor(p.renderer) : { renderer: "2d", sprites: false, sheets: false });
   spent.window = detail;
+  watchTasks(sc, (part, from, to) => detail.between(part, from, to));
   sc.hold(() => {
     if (spent.window === detail) spent.window = null;
   });
@@ -509,7 +510,7 @@ function paceDrawing(frame: (now: number, dt: number) => void): void {
     detail.begin(now, entered);
     detail.reached("pace", performance.now());
     if (resting) pauseTimer();
-    else stopTimer ??= sc.every(TIMER_MS, tick);
+    else stopTimer ??= sc.every(TIMER_MS, tick, null);
     if (stage.on && stage.on.p.scale > 1) stage.on.p.recover();
     detail.reached("recover", performance.now());
     restPicture(resting);
@@ -518,11 +519,13 @@ function paceDrawing(frame: (now: number, dt: number) => void): void {
     counting.rows.length = 0;
     frame(now, dt);
     detail.view(S.view.z * TILE, eyeX(), eyeY(), zooming());
-    if (measuring.closed || now - first.at < 2000 || !stage.on) return;
-    measuring.close();
-    tellFloor(stage.on.p, first.longest, first.parts);
-    if (spent.frames === counting.rows) spent.frames = null;
-    if (!counting.was) [spent.on, spent.ms] = [false, {}];
+    if (!measuring.closed && now - first.at >= 2000 && stage.on) {
+      measuring.close();
+      tellFloor(stage.on.p, first.longest, first.parts);
+      if (spent.frames === counting.rows) spent.frames = null;
+      if (!counting.was) [spent.on, spent.ms] = [false, {}];
+    }
+    detail.reached("finish", performance.now());
   });
   loop.wake();
 }
@@ -789,11 +792,12 @@ async function boot(): Promise<Page | null> {
         refreshAll();
       }
     }
+    lap("page");
     stepWalkers(dt);
     stepFlights(dt);
     updateFx(dt);
     stepClearing();
-    lap("page");
+    lap("effects");
     ease(dt);
     lap("camera");
     stepInput(dt);
@@ -803,12 +807,15 @@ async function boot(): Promise<Page | null> {
     tickNotes(dt);
     const p = power(S.world);
     murmur(S.t, Math.min(1, p.demand / 45) * p.pace);
+    lap("page");
     slow -= dt;
     if (slow > 0) return;
     slow = 0.25;
     if (!S.visiting) yardFirsts();
     atTheGate(letter.reading());
+    lap("page");
     refreshAll();
+    lap("hud");
   }
 
   /** False while the page's first picture waits for its floor (`drawYard`). */
@@ -821,9 +828,11 @@ async function boot(): Promise<Page | null> {
     }
     // What is aimed is drawn of the yard as it is: worked out again if the yard or the purse has changed under it.
     pointInFrame();
+    lap("point");
     keepAim();
+    lap("aim");
     keepCardBeside();
-    lap("input");
+    lap("card place");
     // The frame's beginning: one start for all that is made ahead in it, the floor's and the far map's (`aheadUntil`).
     tickCountry();
     lap("map tick");

@@ -84,12 +84,17 @@ export function paced(
   function drawNext(): void {
     next?.();
     resting = false;
-    next = sc.frame(run);
+    next = sc.frame(run, true);
   }
   function ask(t: number): void {
     resting = !isAt(t, { touched, focused: at.focused(), watching: watching() });
-    if (!resting) next = sc.frame(run);
-    else next = sc.after(Math.max(0, 1000 / REST_FPS - (t - last) - EARLY_MS), () => (next = sc.frame(run)));
+    if (!resting) next = sc.frame(run, true);
+    else
+      next = sc.after(
+        Math.max(0, 1000 / REST_FPS - (t - last) - EARLY_MS),
+        () => (next = sc.frame(run, true)),
+        "pace timer",
+      );
   }
   function run(t: number): void {
     // The animation timestamp can be much older than the callback that delivers it.

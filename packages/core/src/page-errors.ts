@@ -159,8 +159,43 @@ export interface LongFrame {
 }
 
 export const WORKS_RENDERERS = ["swiftshader", "warp", "llvmpipe", "software", "hardware", "2d"] as const;
+// Timer names are fixed at their call sites. Never send a function name or argument.
+export const WORKS_TIMERS = [
+  "timeout",
+  "interval",
+  "pace timer",
+  "rides",
+  "carts",
+  "boards",
+  "picture check",
+  "memory",
+  "presence",
+  "play refresh",
+  "live send",
+  "live ping",
+  "live watch",
+  "card hover",
+  "landing",
+  "order",
+  "toast",
+] as const;
+export type WorksTimer = (typeof WORKS_TIMERS)[number];
 export const WORKS_PARTS = [
-  "callback",
+  "callback", // Older pages called the wait for animation delivery this.
+  "delivery",
+  "other frame",
+  ...WORKS_TIMERS,
+  "opening",
+  "finish",
+  "effects",
+  "hud",
+  "point",
+  "aim",
+  "card place",
+  "view",
+  "plots",
+  "yard back",
+  "plan ahead",
   "pace",
   "recover",
   "resize",
@@ -217,15 +252,17 @@ export interface WorksGap {
   readonly behind: boolean | null;
   readonly part: WorksPart;
   readonly ms: WorksTimes;
-  /** Page callbacks during this gap. First and last are offsets from its start.
+  /** Ticks of the 50 ms scheduling probe during this gap. First and last are offsets from its start.
    * The longest quiet stretch includes the wait at either end. Older clients omit this. */
   readonly timers?: {
     readonly count: number;
     readonly quietMs: number;
     readonly firstMs?: number;
     readonly lastMs?: number;
+    /** Other page timers started during the gap. Synchronous time is included in ms by name. */
+    readonly ran?: Partial<Record<WorksTimer, number>>;
   };
-  /** A late animation timestamp can charge the preceding draw to this one's "before". */
+  /** The full preceding draw when its work overran the next timestamp by over 50 ms. */
   readonly previous?: WorksTimes;
 }
 

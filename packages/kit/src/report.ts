@@ -74,13 +74,17 @@ export function watchMemory(read: () => PageMemory): () => void {
 function afterMinute(w: Watch): void {
   if (!w.memory) return;
   w.memoryTimer?.();
-  w.memoryTimer = w.sc.after(61_000, () => {
-    if (typeof document === "undefined" || !document.hidden) {
-      const memory = sampleMemory(w);
-      if (memory) post({ ...pageReport(w.page), kind: "memory", memory });
-    }
-    afterMinute(w);
-  });
+  w.memoryTimer = w.sc.after(
+    61_000,
+    () => {
+      if (typeof document === "undefined" || !document.hidden) {
+        const memory = sampleMemory(w);
+        if (memory) post({ ...pageReport(w.page), kind: "memory", memory });
+      }
+      afterMinute(w);
+    },
+    "memory",
+  );
 }
 
 function sampleMemory(w: Watch): PageMemory | undefined {
