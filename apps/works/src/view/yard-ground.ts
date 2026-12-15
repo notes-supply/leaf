@@ -366,6 +366,8 @@ export class YardFloor {
   parallel = false;
   /** How long after it was sent the floor came ready, in milliseconds; null until it has. */
   readyIn: number | null = null;
+  /** Allocation and validation of the opening framebuffer before any floor programs are sent. */
+  layerMs: number | null = null;
   /** The first parts of the floor made (`baked`): how many, and how long the card took, from the page sending them to a fence after them read done at a later frame; null until it has. */
   firstMade: { parts: number; ms: number | null } | null = null;
   /** Told when the first parts are made, or the floor is kept on the CPU after all (`tell`). */
@@ -413,13 +415,12 @@ export class YardFloor {
    * compiling as the page opens. A device whose link was slow last time (`slowLinkHere`) is not sent
    * it at all: there no frame shown while it links is free, in Firefox not even a 2D canvas's.
    */
-  open(gl: WebGL2RenderingContext): void {
+  open(gl: WebGL2RenderingContext, reserve?: () => void): void {
     this.parallel = gl.getSupportedExtensions()?.includes("KHR_parallel_shader_compile") === true;
-    if (this.parallel) return;
-    const slow = slowLinkHere(Date.now());
-    this.#never = slow !== null;
-    if (slow !== null) this.onCpu = slow;
-    else this.start(gl, true);
+    if (!this.parallel) this.onCpu = slowLinkHere(Date.now());
+    if (this.onCpu === null) reserve?.();
+    this.#never = this.onCpu !== null;
+    if (!this.#never && !this.parallel) this.start(gl, true);
   }
 
   /**

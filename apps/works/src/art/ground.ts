@@ -596,6 +596,13 @@ function thingsOn(land: Land, e: Box, ranks: readonly Trunk[], lane: () => Lane 
   };
 }
 
+/** The full backing size, known as soon as the yard is read, before its art is made. */
+export function groundBounds(land: Land, sited = false): Box {
+  return sited
+    ? { x: 0, y: 0, w: land.w * TILE, h: land.h * TILE }
+    : { x: -MARGIN.l, y: -MARGIN.t, w: land.w * TILE + MARGIN.l + MARGIN.r, h: land.h * TILE + MARGIN.t + MARGIN.b };
+}
+
 /**
  * The ground of a land, to be painted a box at a time: the source of a yard alone, the forest round it;
  * or, `sited`, of a yard on its site with the country drawn round it, its land alone, to its edge, as a
@@ -604,9 +611,7 @@ function thingsOn(land: Land, e: Box, ranks: readonly Trunk[], lane: () => Lane 
 export function makeGround(land: Land, sited = false): Ground {
   const at = floorOf(land, undefined, true, sited, () => gr.lane);
   const ranks = trunks(land);
-  const bounds: Box = sited
-    ? { x: 0, y: 0, w: land.w * TILE, h: land.h * TILE }
-    : { x: -MARGIN.l, y: -MARGIN.t, w: land.w * TILE + MARGIN.l + MARGIN.r, h: land.h * TILE + MARGIN.t + MARGIN.b };
+  const bounds = groundBounds(land, sited);
   const gr: Ground = {
     land,
     bounds,

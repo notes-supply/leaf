@@ -178,7 +178,7 @@ function* costSteps(y: Yard, desire: Uint8Array | null, still = false) {
 
 // A read replaces the yard but keeps its land. Never compare local revisions across
 // copies. Each land holds just its last search inputs and result, with no yard attached.
-function equalCosts(a: Float32Array, b: Float32Array): boolean {
+function sameSamples(a: Float32Array | Uint8Array, b: Float32Array | Uint8Array): boolean {
   if (a.length !== b.length) return false;
   for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false;
   return true;
@@ -208,7 +208,7 @@ function* desireSteps(y: Yard, gate: Gate) {
   const { w, h } = land;
   const costs = yield* costSteps(y, null, true);
   const recent = recentDesire.get(land);
-  if (recent?.key === key && equalCosts(recent.costs, costs)) {
+  if (recent?.key === key && sameSamples(recent.costs, costs)) {
     desires.set(y, recent);
     return recent.line;
   }
@@ -665,7 +665,7 @@ export function makeLane(y: Yard, gate: Gate, costs: Float32Array = costsOf(y, d
 export type LanePart = "lane costs" | "lane" | "lane field";
 type LaneLap = (part: LanePart) => void;
 
-function* trace(y: Yard, gate: Gate, costs: Float32Array, lap?: LaneLap) {
+function* trace(y: Yard, gate: Gate, costs: Float32Array, before?: Lane, lap?: LaneLap) {
   const { land } = y;
   const { w } = land;
   const owned = ownedTiles(y);
@@ -761,6 +761,19 @@ function* trace(y: Yard, gate: Gate, costs: Float32Array, lap?: LaneLap) {
     }
   }
   lap?.("lane");
+  // A cheaper tile requires a new search, but often changes no way. Equal centres, widths and
+  // path tiles mean the field, its floor pixels and the card's copy are all still current.
+  if (
+    before &&
+    before.reached === reached &&
+    before.ways.length === ways.length &&
+    ways.every((way, i) => {
+      const was = before.ways[i];
+      return was && sameSamples(was.at, way.at) && sameSamples(was.half, way.half);
+    }) &&
+    sameSamples(before.path, path)
+  )
+    return before;
   const { field, box } = yield* fieldOf(land, ways);
   yield;
   const lane = { ways, path, field, box, reached, tiles: new Uint8Array(0) };
@@ -814,10 +827,10 @@ export function* laneSteps(y: Yard, gate: Gate, lap?: LaneLap): Generator<void, 
     previous.depot === depot &&
     previous.docks === docks &&
     previous.plots === plots &&
-    ((had ? same(had, costs) : equalCosts(previous.costs, costs)) ||
-      (previous.traced !== previous.costs && equalCosts(previous.traced, costs)));
+    ((had ? same(had, costs) : sameSamples(previous.costs, costs)) ||
+      (previous.traced !== previous.costs && sameSamples(previous.traced, costs)));
   lap?.("lane costs");
-  const lane = reuse ? previous.lane : yield* trace(y, gate, costs, lap);
+  const lane = reuse ? previous.lane : yield* trace(y, gate, costs, previous?.lane, lap);
   if (!reuse) lap?.("lane field");
   const traced = reuse ? previous.traced : costs;
   const made = { lane, rev: y.rev, gate: gateKey, depot, docks, plots, costs, traced };
