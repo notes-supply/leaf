@@ -93,13 +93,16 @@ const lesson = (dx: number, dy: number, good?: F.Item, step = false): Scene => (
   visible: canvas,
 });
 
+const picturePiece = (kind: string) =>
+  name === "carts" ? "window.stoneDock" : `works.where('${name === "pad-belt" ? "belt" : kind}')[0]`;
+
 const pieceScene = (kind: NonNullable<Scene["piece"]>): Scene => ({
   piece: kind,
   page: "tour",
   open: (phone) => `
       works.close();
       works.pick(null);
-      const {x,y} = works.where("${name === "pad-belt" ? "belt" : kind}")[0];
+      const {x,y} = ${picturePiece(kind)};
       works.zoom(8);
       works.zoom(-2);
       works.look(${kind === "splitter" && !phone ? "x+3,y-1" : kind === "leapfrog" ? "x+0.5,y" : "x,y"});
@@ -745,6 +748,10 @@ async function prepare(base: string, fixture: Scene["stage"] = "mid"): Promise<{
     const orders = await stage(base, "orders", []);
     if (!orders || typeof orders !== "object" || !("saltby" in orders) || typeof orders.saltby !== "number")
       throw new Error("Could not stage town orders");
+    if (name === "carts") {
+      if (!("stone" in orders) || !orders.stone) throw new Error("Missing the dock sending stone");
+      return { at: orders.saltby, focus: `window.stoneDock = ${JSON.stringify(orders.stone)}` };
+    }
     if (rideToSaltby) {
       const given =
         name === "kites" && "onArrival" in orders && typeof orders.onArrival === "number" ? orders.onArrival : 0;
@@ -866,6 +873,20 @@ function followQuote(): Step[] {
     until(town, "No buyer for this good"),
     tapElement(town),
     until('document.querySelector(".c-dock .c-orders, .c-dock .c-builds")?.offsetHeight', "No town prices"),
+  ];
+}
+const hasTrip = name === "carts" && (await Bun.file(join(tree, "apps/works/src/sends/trip.ts")).exists());
+function followCart(): Step[] {
+  const routeLink = "document.querySelector('.k-info.pinned [data-ref^=\"carts:\"]')";
+  const dock = 'document.querySelector(\'.k-info.pinned[data-kit-card^="carts:"] [data-ref^="tile:"]\')';
+  return [
+    until(routeLink, "Missing the route to town"),
+    tapElement(routeLink),
+    until(dock, "The route has no loading dock"),
+    tapElement(dock),
+    until(routeLink, "The dock lost its route"),
+    tapElement('document.querySelector(".k-info.pinned .trade-town")'),
+    until('document.querySelector(".c-dock .c-orders, .c-dock .c-builds")?.offsetHeight', "No customer at the far end"),
   ];
 }
 const hasCartOrder =
@@ -1414,10 +1435,7 @@ function steps(view: Scene, at: number, focus = ""): Step[] {
       : []),
     ...(view.piece && (i === 0 || reframe)
       ? [
-          [
-            "tapAt",
-            `(() => {const {x,y}=works.where('${name === "pad-belt" ? "belt" : view.piece}')[0];return window.openingTap = works.page(x,y)})()`,
-          ],
+          ["tapAt", `(() => {const {x,y}=${picturePiece(view.piece)};return window.openingTap = works.page(x,y)})()`],
           until(button(view.piece === "sorter" ? "Rotate" : "Remove"), `${view.piece} card did not open`),
           ["hoverAt", "({x:1,y:1})"],
           ["wait", 450],
@@ -1425,6 +1443,14 @@ function steps(view: Scene, at: number, focus = ""): Step[] {
       : []),
     ...(hasCartOrder
       ? [...press("Max"), until(button("Buy "), "The loading dock has no quote"), ["hoverAt", "({x:1,y:1})"]]
+      : []),
+    ...(hasCartOrder && w === 360
+      ? [
+          [
+            "eval",
+            `(document.querySelector(".k-info.pinned ${hasTrip ? ".trade-town" : ".k-info-stats"}").scrollIntoView({block:"start"}), true)`,
+          ],
+        ]
       : []),
     ...(view.piece === "crate" && i === 0
       ? [
@@ -1566,6 +1592,7 @@ function steps(view: Scene, at: number, focus = ""): Step[] {
       : []),
     ...(checkUndo(w) ? tryCoveredUndo(w, h) : []),
     ...(hasQuote && i === widths.length - 1 ? followQuote() : []),
+    ...(hasTrip && i === widths.length - 1 ? followCart() : []),
     ...(hasPrices && i === widths.length - 1
       ? [
           tapElement(`document.querySelector('.c-picking .cart-sale [data-ref="item:${F.item("stone")}"]')`),

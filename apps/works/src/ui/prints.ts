@@ -66,6 +66,7 @@ import {
   LINE,
   lineUpRefusal,
   loadHolds,
+  LOADING,
   locked,
   type MachineRate,
   machineRate,
@@ -90,6 +91,7 @@ import {
   recipesFor,
   redwoodAt,
   RIGHT,
+  routeAt,
   RULES,
   sharesAt,
   SPANS,
@@ -121,6 +123,7 @@ import { layout, sendsAllBut, sortSide } from "../layout.ts";
 import { onRoadTo, stillAsked } from "../outposts/clearing-way.ts";
 import { clerkGoal, mayLineUp, mayQueue, placeOf, queueView } from "../queue.ts";
 import { seamAt } from "../seams.ts";
+import { cartRef } from "../sends/road.ts";
 import { hasShares, sharesOpenedBy, sharesView } from "../shares/shares.ts";
 import { draws, pickupInHand, reachInHand, S } from "../state.ts";
 import { dirAt } from "../tiles.ts";
@@ -150,7 +153,17 @@ import type { ClearingPrint, GroundPrint, PlotPrint } from "./land.ts";
 import { launchPrint } from "./launch.ts";
 import { flowOf, numbersOf, saysNumbers } from "./numbers.ts";
 import { clockRef, machineRef, nodeRef, orderRef, rocketUnlock, sharesRef } from "./refs.ts";
-import { beltAt, gatheringAt, goalRows, itemPurpose, itemRows, millingAt, openedBy, tierRows } from "./relations.ts";
+import {
+  beltAt,
+  gatheringAt,
+  goalRows,
+  itemPurpose,
+  itemRows,
+  millingAt,
+  openedBy,
+  piecePurpose,
+  tierRows,
+} from "./relations.ts";
 import type { FarOutPrint, MouthInPrint, WaysPrint } from "./splitter.ts";
 import {
   given,
@@ -324,6 +337,15 @@ const holdsUp = (k: Kind, i: number): number | null => pageOf(k)?.holdsUp?.(S.wo
 const madeNow = (r: MachineRate): Pick<StandingPrint, "perMinute" | "rate"> =>
   r.nominal > 0 ? { perMinute: perMinute(r.effective), rate: r.effective } : { perMinute: null, rate: null };
 
+/** A route named in the rules' own purpose line opens this dock's timetable. */
+function loadingAt(i: number) {
+  const purpose = piecePurpose(LOADING);
+  const route = routeAt(S.world, i, true);
+  return route && route.town !== null
+    ? { ...purpose, mentions: [...purpose.mentions, { name: "route", ref: cartRef(route.id) }] }
+    : purpose;
+}
+
 function standingPrint(i: number, k: Kind): StandingPrint {
   const w = S.world;
   const x = i % w.land.w;
@@ -350,7 +372,14 @@ function standingPrint(i: number, k: Kind): StandingPrint {
   // grow the header by another paragraph and put Clock under the pointer.
   const worth = goods && studying !== null && st?.state === "working" ? researchWorth(studying) : null;
   const gathering = k === GATHERING ? gatheringAt(w, i) : null;
-  const purpose = k === MILL ? millingAt(w, i, flow?.out) : k === BELT ? beltAt(w, i, lineAt(i)) : gathering;
+  const purpose =
+    k === MILL
+      ? millingAt(w, i, flow?.out)
+      : k === BELT
+        ? beltAt(w, i, lineAt(i))
+        : k === LOADING
+          ? loadingAt(i)
+          : gathering;
   // The deposit or recipe and effective rate have their own places even while stopped.
   const working =
     purpose && st?.state === "working"

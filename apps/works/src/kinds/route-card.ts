@@ -26,15 +26,21 @@ import {
   cartsMost,
   type Dir,
   direction,
+  type Item,
   ITEM_INFO,
   KIND_INFO,
   NONE,
   TICK_MS,
 } from "@sequoia-leaf/factory";
+import { mentions, thing } from "@sequoia-leaf/kit/card.ts";
 import { amount, el } from "@sequoia-leaf/kit/dom.ts";
 import type { Action, Block, Stat } from "@sequoia-leaf/kit/face.ts";
 import { coinsText, tilesText, timeText, whole } from "@sequoia-leaf/kit/say.ts";
 
+import type { selling } from "../sends/cargo.ts";
+import { paid } from "../sends/prices.ts";
+import { townLink } from "../sends/road.ts";
+import { itemRef } from "../ui/refs.ts";
 import { townPay } from "../ui/town-pay.ts";
 
 /** A yard of yours as a sentence goes from it (`nameWords`): "home", "the outpost in Stonehill". */
@@ -46,13 +52,12 @@ export interface RouteView {
   readonly route: number;
   readonly landing?: string;
   readonly far: string;
-  /** Whether it ends at a town's square (`far` the town's name), not a cart dock in another of your yards. */
-  readonly town: boolean;
+  readonly town: {
+    readonly id: number;
+    readonly wants: readonly Item[];
+    readonly selling: ReturnType<typeof selling>;
+  } | null;
   readonly hoist?: boolean;
-  /** For a town's route, what its order wants (as many: "pipes, pots and lanterns"); none with no order. */
-  readonly wants?: string | null;
-  /** For a town's route, the goods on it its town is not asking for, which sell for half (as many: "stone"). */
-  readonly half?: string | null;
   /**
    * For a town's route, its order as it stands for you (the map's town card's numbers): the goods you have given of the
    * most you may, and your share for them so far and at most, in Coins; none with no order, or before Leaf has told it.
@@ -133,16 +138,14 @@ const STAND = timeText((CART_STANDS * TICK_MS) / 1000);
 function joinedStats(r: RouteView, load: boolean): (Stat | string)[] {
   const town = r.town
     ? [
-        r.far,
-        ...(r.wants ? [{ label: "Wants", value: r.wants }] : []),
         ...(r.order
           ? [
+              "Your share",
               { label: "You gave", value: `${whole(r.order.gave)} of ${whole(r.order.may)}` },
               ...townPay(r.order.cartPay, r.order),
             ]
           : []),
-        ...(r.half ? [{ label: "Sells for half", value: r.half }] : []),
-        "The route",
+        "The carts",
       ]
     : [{ label: load ? "Sends to" : "Comes from", value: r.far }];
   return [
@@ -164,9 +167,42 @@ function joinedStats(r: RouteView, load: boolean): (Stat | string)[] {
   ];
 }
 
-/** A town takes each load as it comes. */
-function joinedBlocks(r: RouteView): Block[] {
-  return r.town ? [{ body: `${r.far} takes each load at its square as it comes.` }] : [];
+const list = new Intl.ListFormat("en-GB");
+
+/** The total is for what is at the dock and on the road now. Future bonuses have their own rows. */
+export function dockSale(x: number, y: number, hands: RouteHands): Block[] {
+  const r = hands.dockAt(x, y, true).joined;
+  if (!r?.town) return [];
+  const { selling: goods, id } = r.town;
+  const body = el(
+    "div",
+    "k-col k-tight k-look-lines",
+    {},
+    el("div", "", {}, "To ", townLink(r.far, id, goods[0]?.item), " · Free"),
+  );
+  if (goods.length) {
+    body.append(
+      el(
+        "div",
+        "k-row k-wrap",
+        {},
+        el("span", "k-grow k-label", { text: "Waiting and aboard" }),
+        el("b", "k-gold", { text: paid(goods.reduce((sum, g) => sum + g.price, 0)) + " now" }),
+      ),
+    );
+    for (const g of goods)
+      body.append(
+        thing(itemRef(g.item), {
+          count: whole(g.count),
+          ...(g.half ? { note: "Half price" } : {}),
+        }),
+      );
+  }
+  if (r.town.wants.length) {
+    const wanted = r.town.wants.map((item) => ({ name: ITEM_INFO[item]?.many ?? "", ref: itemRef(item) }));
+    body.append(el("div", "", {}, ...mentions(`Wants ${list.format(wanted.map((g) => g.name))}.`, wanted)));
+  }
+  return [{ body }];
 }
 
 /** Why a cart dock is stopped, for the top of its card; nothing while it hands on, or for a loading dock. */
@@ -199,8 +235,10 @@ function cartDockBlocks(d: DockView, facing: Dir): Block[] {
   return [
     ...(d.joined === null
       ? [{ body: `${d.landing} of the ${d.outpost ? "house" : "depot"}.` }, ...notJoined(d.loading)]
-      : joinedBlocks(d.joined)),
-    { body: `It sends its load ${direction(facing)} onto a belt or into a machine. Rotate turns the dock.` },
+      : []),
+    {
+      body: `It sends its load ${direction(facing)} onto a belt or into a machine. Rotate turns the dock.`,
+    },
     ...(d.outpost && !d.onDeck ? [{ body: FEEDING_THE_HOUSE }] : []),
   ];
 }
@@ -209,7 +247,7 @@ function cartDockBlocks(d: DockView, facing: Dir): Block[] {
 export function routeBlocks(x: number, y: number, load: boolean, hands: RouteHands, facing: Dir): Block[] {
   const d = hands.dockAt(x, y, load);
   if (!load) return cartDockBlocks(d, facing);
-  if (d.joined !== null) return joinedBlocks(d.joined);
+  if (d.joined !== null) return [];
   return [
     {
       body: d.onDeck
@@ -217,8 +255,8 @@ export function routeBlocks(x: number, y: number, load: boolean, hands: RouteHan
         : d.outpost
           ? "Build a cart dock in the yard you want to send to. Press Send to… and pick that yard on the map."
           : d.yards
-            ? "Not sending anywhere yet. Send to… opens the map: pick a town there, or another of your yards."
-            : "Not sending anywhere yet. Send to… opens the map: pick a town there.",
+            ? "Pick a town or another of your yards on the map."
+            : "Pick a town on the map.",
     },
     { body: `The first cart leaves ${CARTS_WAIT_WORDS} after you send it.` },
   ];

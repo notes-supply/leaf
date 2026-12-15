@@ -12,7 +12,6 @@ import {
   ALL_ITEMS,
   ARRIVED,
   at,
-  CART_HOLDS,
   CARTDOCK,
   cartDocks,
   cartPrice,
@@ -36,8 +35,6 @@ import {
   takes,
   TICK_MS,
   toward,
-  townAsks,
-  townBuilds,
   townRefusal,
   WAITING,
   wants,
@@ -56,6 +53,7 @@ import { feed } from "../ui/notes.ts";
 import { yourSite } from "../world-known.ts";
 import { coins, doNow } from "../yard.ts";
 import { nameWords } from "../yours.ts";
+import { freight, selling } from "./cargo.ts";
 import { dockChoice, dockPlace } from "./choice.ts";
 import { cartSales } from "./prices.ts";
 
@@ -150,20 +148,6 @@ export function joinsOf(x: number, y: number): { yards: PickYard[]; refused: str
   return { yards: out, refused: why === null ? null : `${why}.` };
 }
 
-/** The goods waiting for or riding a town's route that its town is not asking for nor builds with, as many of each ("stone and planks"); none where there are none. */
-function halfWords(r: Route): string | null {
-  const town = r.town;
-  if (town === null) return null;
-  const seen = new Set<number>();
-  for (let q = 0; q <= r.carts; q++)
-    for (let n = 0; n < ringSize(r, q); n++) {
-      const k = r.rings[q * CART_HOLDS + (((r.heads[q] ?? 0) + n) % CART_HOLDS)] ?? NONE;
-      if (!townAsks(S.home, town, k) && !townBuilds(S.home, town, k)) seen.add(k);
-    }
-  const names = [...seen].map((k) => ITEM_INFO[k]?.many ?? "something");
-  return names.length <= 1 ? (names[0] ?? null) : `${names.slice(0, -1).join(", ")} and ${names.at(-1) ?? ""}`;
-}
-
 /** Whether a yard has a loading dock standing with no route. */
 const freeLoading = (y: Yard): boolean =>
   Array.from(y.kind.keys()).some(
@@ -248,8 +232,15 @@ export function dockView(x: number, y: number, load: boolean): DockView {
       route: r.id,
       ...(to ? { landing: dockPlace(to, r.drop) } : {}),
       far: r.town !== null ? (S.home.towns.names[r.town] ?? "a town") : nameWords(load ? r.to : r.from),
-      town: r.town !== null,
-      ...(r.town === null ? {} : { wants: wantsOf(r.town), half: halfWords(r), order: townOrderHooks.yours(r.town) }),
+      town:
+        r.town === null
+          ? null
+          : {
+              id: r.town,
+              wants: wantedOf(r.town),
+              selling: selling(S.home, r.town, freight(r, S.home.tick)),
+            },
+      ...(r.town === null ? {} : { order: townOrderHooks.yours(r.town) }),
       length: r.length,
       carts: r.carts,
       round: roundTrip(r.length),
