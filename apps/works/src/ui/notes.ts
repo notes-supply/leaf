@@ -48,12 +48,9 @@ export type Tone = "gold" | "leaf" | "coral" | "rose";
 export function feed(text: string, tone: Tone = "gold", names?: readonly Mention[]): void {
   if (!text) return;
   const f = $("feed");
-  const row = el(
-    "div",
-    tone === "gold" ? "k-toast" : `k-toast ${tone}`,
-    {},
-    ...(names ? mentions(text, names) : [text]),
-  );
+  const row = el("div", tone === "gold" ? "k-toast" : `k-toast ${tone}`);
+  if (names) row.append(...mentions(text, names));
+  else row.textContent = text;
   f.append(row);
   while (f.children.length > 3) f.firstElementChild?.remove();
   // At the far rungs, clear of the ladder, the key, the bar and a place's card.

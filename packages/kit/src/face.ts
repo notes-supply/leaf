@@ -280,7 +280,9 @@ function statOf(s: Stat, h: Hands): HTMLElement {
     "k-info-stat",
     ref ? { type: "button" } : {},
     el("span", "k-label", { text: s.label }),
-    el("b", tone, {}, ...(s.mentions && !ref ? phraseOf(h, s.value, s.mentions).drawn : [s.value])),
+    s.mentions && !ref
+      ? el("b", tone, {}, ...phraseOf(h, s.value, s.mentions).drawn)
+      : el("b", tone, { text: s.value }),
   );
   if (ref) h.link(box, ref);
   return box;
