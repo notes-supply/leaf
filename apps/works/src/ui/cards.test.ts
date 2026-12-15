@@ -65,7 +65,7 @@ import {
 import { crate, fill, put, until } from "@sequoia-leaf/factory/test/launch.ts";
 import { near, tileNear, xy } from "@sequoia-leaf/factory/test/near.ts";
 import { smelterBanks } from "@sequoia-leaf/factory/test/smelteryard.ts";
-import { staged } from "@sequoia-leaf/factory/test/yards.ts";
+import { bought, staged } from "@sequoia-leaf/factory/test/yards.ts";
 import { deck } from "@sequoia-leaf/kit/card.ts";
 import { namedIn } from "@sequoia-leaf/kit/face.ts";
 import { fromLeaf } from "@sequoia-leaf/kit/purse.ts";
@@ -171,6 +171,31 @@ test("a pylon on an outpost leads back to the house", () => {
   if (p?.card !== "standing" || !p.pylon) throw Error("No pylon");
   expect(p.pylon.via).toEqual({ name: machineMention(HOUSE).name, ref: tileRef(at(outpost, ...outpost.land.depot)) });
   expect(namedIn(saidOf(p), [p.pylon.via]).parts).toContainEqual({ ref: p.pylon.via.ref, text: p.pylon.via.name });
+});
+
+test("a waterwheel names the plot and loses its connection when the last post goes", () => {
+  const y = create({ tier: 7, seed: 3 });
+  bought(y, "stream");
+  S.world = y;
+  const post = put(y, "pylon", xy(6, -3), 0);
+  const wheel = put(y, "wheel", xy(11, -5), 0);
+  const other = put(y, "wheel", xy(12, 2), 0);
+  const ref = tileRef(wheel);
+  const plot = plotRef(plotOn(y.land, "stream"));
+  expect(purposeLinks(ref)).toEqual([plot]);
+  expect(purposeLinks(tileRef(other))).toEqual([plot]);
+  const p = printOf(ref);
+  if (p?.card !== "standing" || !p.connection) throw Error("No wire");
+  expect(p.connection.via.ref).toBe(tileRef(post));
+  expect(namedIn(saidOf(p), [p.connection.via]).parts).toContainEqual({
+    ref: tileRef(post),
+    text: p.connection.via.name,
+  });
+  expect(printOf(tileRef(other))).toMatchObject({ state: "unpowered", trouble: true });
+  expect(printOf(tileRef(other))).toMatchObject({ connection: null });
+  expect("refused" in play(y, { do: "remove", ...near(6, -3), tick: y.tick })).toBe(false);
+  expect(printOf(ref)).toMatchObject({ connection: null });
+  expect(purposeLinks(ref)).toEqual([plot]);
 });
 
 /** How many words Leaf has said on the purse in these tests: each newer than the last. */

@@ -121,7 +121,7 @@ import { depositRows, madeRows, stepCard } from "./made.ts";
 import type { Flow } from "./numbers.ts";
 import { fitted, TOOL_ICON, yardIcon } from "./parts.ts";
 import { perkCard } from "./perks.ts";
-import type { PylonPrint } from "./power.ts";
+import type { Connection, PylonPrint } from "./power.ts";
 import { itemNames, itemRef, machineRef, nodeRef, pictureRef, recipeRef, stepRef, tierRef } from "./refs.ts";
 import type { Purpose } from "./relations.ts";
 import { signCard, type SignHands, type SignPrint } from "./signs.ts";
@@ -222,6 +222,8 @@ export interface StandingPrint extends SorterPrint, CratePrint {
   /** A crate's next item still takes room at the outlet. Empty it can only remove stock. */
   readonly atOutlet?: Item;
   readonly pylon?: PylonPrint;
+  /** A producer out of reach has no connection. */
+  readonly connection?: Connection | null;
   /** What it makes or gathers, and how many a minute at the yard's pace now, as the card says it ("40 /min"; null when none). */
   readonly making: Item | null;
   /** A machine's recipe as its card draws it: what goes in, what comes out, and how many a minute. */
@@ -640,6 +642,7 @@ function statusNames(p: StandingPrint, status: string): Mention[] {
   ]);
   const names: Mention[] = [...(p.cause?.mentions ?? [])];
   if (p.pylon) names.push(p.pylon.via);
+  if (p.connection) names.push(p.connection.via);
   for (const n of goods) if (n != null) names.push(...itemNames(n));
   // The held status can still name a load that has passed the tile.
   if ((carries(p.machine.kind) || p.machine.kind === LEAPFROG) && p.state !== "idle")
@@ -687,6 +690,8 @@ const ownPower = (stats: Description["stats"], p: StandingPrint): (Stat | string
   (stats ?? []).flatMap((st) => {
     if (typeof st === "string" || (st.label !== "Draws" && st.label !== "Gives")) return [st];
     const now = st.label === "Draws" ? p.clocked?.draws : p.clocked?.gives;
+    if (st.label === "Gives" && p.connection === null)
+      return [{ ...st, label: "Can give", value: now == null ? st.value : powerText(now) }];
     return [now === null || now === undefined ? st : { ...st, value: powerText(now) }];
   });
 
@@ -850,7 +855,14 @@ function standingCard(art: Art, p: StandingPrint, hands: Hands): Description {
       : { tag: report }),
     // What a kind says is wrong with it comes first, straight under the status; the numbers and rows are under it.
     trouble: [
-      ...(purpose ? [{ body: state, together: p.size || p.pylon ? ("from-top" as const) : recipe || !!p.cause }] : []),
+      ...(purpose
+        ? [
+            {
+              body: state,
+              together: p.size || p.pylon || p.connection !== undefined ? ("from-top" as const) : recipe || !!p.cause,
+            },
+          ]
+        : []),
       ...(heldBelt && purpose?.next ? [{ body: purpose.next }] : []),
       ...(own?.trouble?.(p, hands) ?? []),
     ],

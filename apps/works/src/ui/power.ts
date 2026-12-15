@@ -1,14 +1,32 @@
 /** Connections on the yard. A wire points back along the same line the yard draws. */
-import { at, DEPOT, direction, HOUSE, PYLON, REACH, type Yard } from "@sequoia-leaf/factory";
+import {
+  at,
+  besideWater,
+  DEPOT,
+  direction,
+  HOUSE,
+  litAt,
+  NONE,
+  piecesTiles,
+  PYLON,
+  REACH,
+  squared,
+  WHEEL,
+  type Yard,
+} from "@sequoia-leaf/factory";
 import type { Entry, Mention } from "@sequoia-leaf/kit/card.ts";
 import { tilesText } from "@sequoia-leaf/kit/say.ts";
 
 import { layout } from "../layout.ts";
-import { machineMention, tileRef } from "./refs.ts";
+import { machineMention, plotMention, tileRef } from "./refs.ts";
+import { piecePurpose, type Purpose } from "./relations.ts";
 
-export interface PylonPrint {
+export interface Connection {
   readonly via: Mention;
   readonly line: string;
+}
+
+export interface PylonPrint extends Connection {
   readonly branches: readonly Entry[];
   readonly reach: number;
   readonly span: number;
@@ -27,8 +45,7 @@ export function pylonAt(w: Yard, i: number): PylonPrint {
   const wire = layout(w).pylons.get(i);
   const depot = at(w, ...w.land.depot);
   const from = wire?.from ?? depot;
-  const source = w.kind[depot] === HOUSE ? HOUSE : DEPOT;
-  const via = { ...machineMention(from === depot ? source : PYLON), ref: tileRef(from) };
+  const via = sourceAt(w, depot, from);
   return {
     via,
     line: wire
@@ -38,4 +55,59 @@ export function pylonAt(w: Yard, i: number): PylonPrint {
     reach: Math.floor((REACH.pylon * w.open.reach) / 10_000),
     span: Math.floor((REACH.link * w.open.reach) / 10_000),
   };
+}
+
+/** The two ends a post can point back to are a live post and the building at the head of the line. */
+function sourceAt(w: Yard, depot: number, from: number): Mention {
+  const source = w.kind[depot] === HOUSE ? HOUSE : DEPOT;
+  return { ...machineMention(from === depot ? source : PYLON), ref: tileRef(from) };
+}
+
+/** The rules decide whether the piece is connected. Point to the
+ * nearest live post or the depot. Any tile under the piece can count,
+ * so look one reach from each such tile, never across the whole yard. */
+export function connectionAt(w: Yard, i: number): Connection | null {
+  if (!litAt(w, i)) return null;
+  const {
+    w: width,
+    h: height,
+    depot: [cx, cy],
+  } = w.land;
+  const depot = at(w, cx, cy);
+  const reach = squared(REACH.pylon, w.open.reach);
+  const radius = Math.floor(Math.sqrt(reach));
+  const root = squared(REACH.depot);
+  let nearest = Infinity;
+  let from = depot;
+  for (const tile of piecesTiles(w, i)) {
+    const x = tile % width;
+    const y = Math.floor(tile / width);
+    const d = (x - cx) ** 2 + (y - cy) ** 2;
+    if (d <= root && d < nearest) {
+      nearest = d;
+      from = depot;
+    }
+    for (let z = Math.max(0, y - radius); z <= Math.min(height - 1, y + radius); z++) {
+      for (let col = Math.max(0, x - radius); col <= Math.min(width - 1, x + radius); col++) {
+        const t = z * width + col;
+        if (w.kind[t] !== PYLON || w.lit[t] !== 1) continue;
+        const dist = (x - col) ** 2 + (y - z) ** 2;
+        if (dist <= reach && dist < nearest) {
+          from = t;
+          nearest = dist;
+        }
+      }
+    }
+  }
+  if (nearest === Infinity) return null;
+  const via = sourceAt(w, depot, from);
+  return { via, line: `In reach of the ${via.name}${from === depot ? "" : " " + along(w, i, from)}.` };
+}
+
+export function wheelAt(w: Yard, i: number): Purpose {
+  const purpose = piecePurpose(WHEEL);
+  const plot = w.land.plots[w.land.plot[i] ?? NONE];
+  if (!plot || !besideWater(w.land, i)) return purpose;
+  const source = plotMention(plot);
+  return { what: `${purpose.what.slice(0, -1)} beside the stream in ${source.name}.`, next: "", mentions: [source] };
 }

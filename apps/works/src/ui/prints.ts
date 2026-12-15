@@ -113,6 +113,7 @@ import {
   UNPACKER,
   wayShare,
   waysOf,
+  WHEEL,
   worthAt,
   type Yard,
 } from "@sequoia-leaf/factory";
@@ -163,7 +164,7 @@ import { groundOf } from "./ground.ts";
 import type { ClearingPrint, GroundPrint, PlotPrint } from "./land.ts";
 import { launchPrint } from "./launch.ts";
 import { flowOf, numbersOf, saysNumbers } from "./numbers.ts";
-import { pylonAt } from "./power.ts";
+import { connectionAt, pylonAt, wheelAt } from "./power.ts";
 import { clockRef, machineRef, nodeRef, orderRef, rocketUnlock, sharesRef } from "./refs.ts";
 import {
   armAt,
@@ -422,7 +423,9 @@ function standingPrint(i: number, k: Kind): StandingPrint {
         ? loadingAt(i)
         : k === CARTDOCK
           ? deliveryAt(w, i)
-          : (junction ?? gathering);
+          : k === WHEEL
+            ? wheelAt(w, i)
+            : (junction ?? gathering);
   // A warning may change the next link but must never add or remove a slot on the card.
   const outletNamed = cause && !st?.missing?.length;
   const made =
@@ -487,6 +490,7 @@ function standingPrint(i: number, k: Kind): StandingPrint {
     but: sendsAllBut(w, i),
     size: sizePrint(w, i, k),
     ...(pylon ? { pylon } : {}),
+    ...(k === WHEEL ? { connection: connectionAt(w, i) } : {}),
     studying,
     research: researchOpen() && S.panel !== "research",
     raise: raise === null ? null : { to: grade + 1, cost: raise, enough: coins() >= raise },
