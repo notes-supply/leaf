@@ -2,8 +2,8 @@ import { BARK, CREAM, GOLD, GREEN, INK, PAPER, SKY } from "@sequoia-leaf/kit/pal
 import { bitmap, outlined, R } from "@sequoia-leaf/kit/pix.ts";
 import { makeCanvas } from "@sequoia-leaf/kit/util.ts";
 
-/** One box per stall, then more blooms in each box. The next planting changes
- * one box at a time even after they are full. At most nine small sprites. */
+/** The first order plants every stall. Later orders add flowers, then
+ * rotate the colours along the market. At most nine small sprites. */
 const beds = new Map<number, HTMLCanvasElement>();
 const petals = [
   [SKY[4], SKY[5], GOLD[2]],

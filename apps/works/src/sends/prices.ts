@@ -24,7 +24,7 @@ function sale(home: Yard, town: number, item: Item): number {
   return builds ? paid + arrivalOf(item, tier) * (TOWN_BUILDS.pays - 1) : paid;
 }
 
-/** Only the part up to the member's cap counts for the order. The rest sells on the same cart. */
+/** Only the part the order still needs counts. The rest sells on the same cart. */
 export function cartValue(home: Yard, town: number, item: Item, count = CART_HOLDS) {
   const left = orderLeft(home, town, item);
   const ordered = Math.min(count, left);

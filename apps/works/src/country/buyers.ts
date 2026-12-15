@@ -9,14 +9,14 @@ export const townBuyers: { open(town: number, item?: Item): void } = { open: () 
 
 const dock = machineMention(LOADING);
 export const townPurpose: Purpose = {
-  what: `Send goods from a ${dock.name} to plant flowers in the square.`,
+  what: `Any mix by ${dock.name}.`,
   mentions: [dock],
   next: "",
 };
 
 const depot = machineMention(DEPOT);
 export const pickupPurpose: Purpose = {
-  what: `Send spare goods from your ${depot.name} to plant flowers in the square.`,
+  what: `Spare goods from your ${depot.name}.`,
   mentions: [depot],
   next: "",
 };

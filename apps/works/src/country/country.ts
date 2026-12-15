@@ -180,7 +180,19 @@ function townRows(
 }
 
 const purpose = (p: typeof townPurpose) =>
-  el("div", "c-purpose k-row", {}, pic(flowerBox(1, 0)), el("p", "k-read", {}, ...mentions(p.what, p.mentions)));
+  el(
+    "div",
+    "c-purpose k-row",
+    {},
+    pic(flowerBox(1, 0)),
+    el(
+      "div",
+      "k-col k-tight",
+      {},
+      el("span", "", {}, "Flowers for the square"),
+      el("p", "k-read", {}, ...mentions(p.what, p.mentions)),
+    ),
+  );
 
 const orderFact = (label: string, value: string) =>
   el("div", "c-pair c-split", {}, el("span", "k-dim", {}, label), el("b", "k-gold", {}, value));
@@ -215,16 +227,17 @@ function orderRows(order: NonNullable<Square["order"]>, reading: boolean, out: C
   const mix = el("div", "k-wrap c-mix");
   for (const g of goods) {
     const k = itemNamed(g.item);
-    mix.append(k === null ? g.name : thing(itemRef(k), { name: g.name }));
+    mix.append(k === null ? g.name : thing(itemRef(k), { name: ITEM_INFO[k]?.name ?? g.name }));
   }
   const left = Math.max(0, bar.of - bar.done);
-  const earned = orderFact(`You gave ${whole(gave)}`, `${coins(order.cartPay ?? 0)} paid`);
+  const earned = orderFact(`You gave ${whole(gave)}`, gave ? `${coins(order.cartPay ?? 0)} paid` : orderRate.value);
+  earned.dataset.cartPay = String(order.cartPay ?? 0);
   const summary = el(
     "div",
     "c-summary k-col k-tight",
     {},
     earned,
-    gave ? orderFact("When full", bonus(share.now, share.help)) : null,
+    gave ? orderFact("Your bonus when full", bonus(share.now, share.help)) : null,
     left ? orderFact(`If you send ${whole(left)}${gave ? " more" : ""}`, bonus(share.most, share.possible)) : null,
   );
   const receipt = el(
@@ -235,7 +248,7 @@ function orderRows(order: NonNullable<Square["order"]>, reading: boolean, out: C
       "p",
       "k-read c-match",
       {},
-      ...mentions("Town help doubles goods for a Study or a clearing until you use it up.", [
+      ...mentions("Town help doubles goods for a Study or plot clearing. 10 help turns 10 worth into 20.", [
         { name: "Study", ref: machineRef(STUDY) },
       ]),
     ),
@@ -254,11 +267,8 @@ function orderRows(order: NonNullable<Square["order"]>, reading: boolean, out: C
       ),
     );
   }
-  const arrival = orderFact("Paid on arrival", coins(order.cartPay ?? 0));
-  arrival.dataset.cartPay = String(order.cartPay ?? 0);
   receipt.append(
     rows,
-    arrival,
     orderFact(`${whole(members)} ${members === 1 ? "giver" : "givers"}`, `${coins(pay)} to split`),
     el(
       "p",
@@ -294,9 +304,7 @@ function orderRows(order: NonNullable<Square["order"]>, reading: boolean, out: C
       "div",
       "c-goods",
       {},
-      el("div", "c-pair k-s k-dim", {}, "Any mix", el("span", "", {}, orderRate.value)),
       mix,
-      summary,
       collecting === null
         ? null
         : el(
@@ -305,10 +313,12 @@ function orderRows(order: NonNullable<Square["order"]>, reading: boolean, out: C
             {
               type: "button",
               "aria-pressed": String(collecting),
+              "data-toggle": `town-pickup-${town}-${n}`,
               onclick: () => out.pickup(town, n, !collecting),
             },
             collecting ? "Stop sending spares" : other ? "Switch to this order" : "Send spares for this order",
           ),
+      summary,
       other ? el("p", "k-s k-dim", {}, "Sending spares to ", townLink(other.name, other.town), ".") : null,
     ),
     receipt,

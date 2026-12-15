@@ -92,6 +92,15 @@ export const stageOrders = (asker: PlayerId, ops: readonly unknown[] = []) =>
         postcards: {},
         world: { ...towns, orders: told },
       });
+      if (
+        c.playerId === asker &&
+        ops.some((op) => typeof op === "object" && op !== null && Reflect.get(op, "receipt") === true)
+      ) {
+        const name = choices[0];
+        if (!name) throw new Error("Missing order goods");
+        y.gifts = [{ town: saltby, n: order.n, gave: F.untally({ [name]: 20 }, 20) }];
+        yield* sql.withTransaction(orders.keep(asker, JSON.stringify(F.postcard(y)), now));
+      }
       // Only a yard past tier 2's commission has loading docks.
       if ((y.open.kinds[F.LOADING] ?? 0) === 0) continue;
       const first = dockTile(y);

@@ -378,10 +378,14 @@ body.on-map.c-picking #power * {
   gap: var(--k-inline-gap);
 }
 .c-mix {
-  gap: var(--k-label-gap) var(--k-gutter);
+  display: flex;
+  gap: var(--k-label-gap) var(--k-inline-gap);
   align-items: center;
 }
 .c-mix .k-thing {
+  min-width: min-content;
+  flex: 1 1 min-content;
+  font: var(--f-ui);
   flex-wrap: nowrap;
   gap: var(--k-label-gap);
 }
@@ -442,6 +446,12 @@ body.on-map.c-picking #power * {
 }
 @media (max-width: 760px) {
   /* Leave the gap between each 44px link clear for a second press on the sign. */
+  .c-purpose .k-col,
+  .c-buyers,
+  .c-orders .c-goods {
+    gap: 0;
+  }
+  .c-summary,
   .c-buyers,
   .c-builds > .c-pair {
     padding-block: 0;

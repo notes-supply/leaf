@@ -44,6 +44,7 @@ import { inspectStudy } from "./study.ts";
 import { inspectTunnel, layTunnel } from "./tunnel.ts";
 
 const frame = 'document.querySelector("iframe.door-frame")';
+const pickupVisit = process.env.LEAF_JOURNEY_PART === "town-pickup";
 const buyersVisit = process.env.LEAF_JOURNEY_PART === "buyers";
 const phoneVisit = process.env.LEAF_JOURNEY_PART === "phone";
 const plotsVisit = process.env.LEAF_JOURNEY_PART === "plots";
@@ -88,7 +89,8 @@ const phone = phoneVisit
         goodsVisit ||
         makersVisit ||
         phoneTree ||
-        buyersVisit
+        buyersVisit ||
+        pickupVisit
           ? 360
           : 0),
     );
@@ -107,7 +109,7 @@ async function enter(j: Journey): Promise<void> {
   if (phoneVisit) await j.picture("dock-" + process.env.LEAF_JOURNEY_ENGINE);
   await door(j);
   // The lessons and the first commission precede the Outposts notice.
-  if (lessonVisit) await j.until("the lesson yard", 'win.worksPieces?.("Gatherer").length === 3');
+  if (lessonVisit || pickupVisit) await j.until("the lesson yard", 'win.worksPieces?.("Gatherer").length === 3');
   else if (commissionsVisit || sideOrdersVisit || studyVisit)
     await j.until("the tier book", centre('document.querySelector("button[data-book=tier]")'));
   else await welcome(j);
@@ -524,6 +526,31 @@ async function townSign(j: Journey): Promise<void> {
   await j.press("Close", button("Close", ".c-dock button"));
 }
 
+/** A member without docks can volunteer the depot's spares for just this order. */
+async function townPickup(j: Journey): Promise<void> {
+  const zoom = Number(await j.read(scale));
+  await j.press("Fika", 'document.querySelector("#cat")');
+  await j.press("fill a town order on my own?");
+  await j.press("Show me", button("Show me", "#catsay button"));
+  await j.until("Fika points to the map", 'document.querySelector(".map-out.cat-lit")');
+  await map(j);
+  const sign = 'win.worksSigns().find(s => s.text === "Guild Town")';
+  await j.until("the capital on the map", sign);
+  await j.tap("Guild Town", await j.point(sign));
+  const pickup = 'document.querySelector(".c-collect")';
+  const chosen = pickup + '.getAttribute("aria-pressed")';
+  await j.until("send spare goods", centre(pickup));
+  await j.press("Send spares", pickup);
+  await j.until("a collection for this order", chosen + ' === "true"');
+  await j.picture("town-pickup", 400);
+  await j.press("Stop sending", pickup);
+  await j.until("spare goods stay at home", chosen + ' === "false"');
+  await j.press("Close", button("Close", ".c-dock button"));
+  await j.press("Yard");
+  await j.until("back at your yard", `!${onMap} && ${scale} === ${zoom}`);
+  await steadyCamera(j, "the yard");
+}
+
 /** Start at a sign, without a route. Each name reaches its own ordinary card. */
 async function townBuyers(j: Journey): Promise<void> {
   const zoom = Number(await j.read(scale));
@@ -749,7 +776,7 @@ async function cartPay(j: Journey): Promise<void> {
     'document.querySelector(".c-orders:has(.c-order-toggle[aria-expanded=true]) .c-goods")',
   );
   const scroll = "document.querySelector('.c-dock .c-body').scrollTop";
-  const receipt = `document.querySelector('.c-orders:has(.c-order-toggle[aria-expanded=true]) .c-receipt [data-cart-pay="20"]')`;
+  const receipt = `document.querySelector('.c-orders:has(.c-order-toggle[aria-expanded=true]) [data-cart-pay="20"]')`;
   await j.until("the cart's 20 goods on the order", receipt);
   const body = await j.point(centre("document.querySelector('.c-dock .c-body')"));
   await j.input("wheel", body.x, body.y, 160);
@@ -2388,7 +2415,7 @@ function reactorGround(y: F.Yard, wide: number, high: number, left: number, up: 
  * A live visit, steered from outside (`LEAF_JOURNEY_LIVE`, a folder): it runs the steps of `1.json`, writes what they
  * read to `1.done.json`, then waits for `2.json`, and so on, till a step says `quit` or `leave` (walk back in Town).
  * `press` a button by its words (optionally with its selector as in the rows above); `tile` (x, y of the yard) or `piece` (a kind's name, dx, dy) to tap; `move`, `down`
- * and `up` at a tile, for a drag; `key`; `wheel` (delta at the middle); `read` an expression of the page (`win`); `picture`; `wait` in ms.
+ * and `up` at a tile, for a drag; `key`; `sign` (a town); `wheel` (delta at the middle or a selector); `read` an expression of the page (`win`); `picture`; `wait` in ms.
  * Start it with `LEAF_JOURNEY_LIVE=DIR ./leaf journeys --part reactor --browser chromium`, for ten minutes' play before a piece opens.
  */
 async function steer(j: Journey, dir: string): Promise<void> {
@@ -2423,8 +2450,13 @@ async function steer(j: Journey, dir: string): Promise<void> {
           const at = await pieceTile(String(a), Number(b), Number(c));
           await j.input("tap", at.x, at.y);
         } else if (kind === "key") await j.input("key", String(a));
-        else if (kind === "wheel") await j.input("wheel", 960, 540, Number(a));
-        else if (kind === "read") read.push(await j.read(String(a)));
+        else if (kind === "sign") {
+          await steadyCamera(j, "the map");
+          await j.tap(String(a), await j.point(`win.worksSigns().find(s => s.text === ${JSON.stringify(a)})`));
+        } else if (kind === "wheel") {
+          const at = typeof b === "string" ? await j.point(centre(b)) : { x: 960, y: 540 };
+          await j.input("wheel", at.x, at.y, Number(a));
+        } else if (kind === "read") read.push(await j.read(String(a)));
         else if (kind === "picture") await j.picture(String(a));
         else if (kind === "wait") await Bun.sleep(Number(a));
       } catch (error) {
@@ -2686,6 +2718,10 @@ const visits = {
   goods: (j: Journey) => (goodsVisit ? goods(j, (dx, dy) => nearDepot(j, dx, dy)) : Promise.resolve()),
   makers: (j: Journey) => (makersVisit ? makers(j, (dx, dy) => nearDepot(j, dx, dy)) : Promise.resolve()),
   stalls: (j: Journey) => (stallsVisit ? stalls(j, (dx, dy) => nearDepot(j, dx, dy)) : Promise.resolve()),
+  "town-pickup": (j: Journey) =>
+    pickupVisit
+      ? j.rows([["Send spare goods for one town order before docks open", () => townPickup(j)]])
+      : Promise.resolve(),
   buyers: (j: Journey) =>
     buyersVisit
       ? j.rows([["Follow a town’s prices to its goods and loading dock", () => townBuyers(j)]])
@@ -3056,7 +3092,7 @@ if (import.meta.main) {
     const base = server.base;
     const tier =
       part === "tenth" ? 9 : part === "outposts" ? 5 : plotsVisit || tunnelVisit ? 7 : commissionsVisit ? 1 : null;
-    const early = lessonVisit || studyVisit;
+    const early = lessonVisit || studyVisit || pickupVisit;
     const yard = early
       ? staged(studyVisit ? "study" : "small")
       : stallsVisit || framesVisit
