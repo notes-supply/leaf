@@ -387,8 +387,10 @@ function standingPrint(i: number, k: Kind): StandingPrint {
         : k === LOADING
           ? loadingAt(i)
           : gathering;
-  const made = !own && isMaker(k) && (FRONT_INPUTS[k] || cause) ? makingAt(k, flow?.out) : null;
-  const purpose = usual ?? made ?? (!own && (MIX_OF[k] || cause || st?.trouble) ? piecePurpose(k) : null);
+  // A change of load or reach can clear a warning under the pointer. The kind
+  // decides which lines have a place on the card, never the current warning.
+  const made = !own && !usual && isMaker(k) ? makingAt(k, flow?.out) : null;
+  const purpose = usual ?? made ?? (MIX_OF[k] ? piecePurpose(k) : null);
   // The deposit or recipe and effective rate have their own places even while stopped.
   const working =
     (usual || made || MIX_OF[k]) && st?.state === "working"
