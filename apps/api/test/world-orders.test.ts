@@ -343,6 +343,7 @@ describe("an order open to all", () => {
     const { leaf, keep, told, shown } = await posted();
     await keep(other, { pot: 30 }, T0);
     await keep(solo, { pipe: 4 }, T0);
+    expect((await shown(T0))?.order).toMatchObject((await told(T0)) ?? {});
     expect(await told(T0)).toMatchObject({ n: 1, limit: 38, cap: { pipe: 38, pot: 38, lantern: 38, plank: 38 } });
     expect(await shown(T0)).toMatchObject({
       order: { target: 68, given: { pot: 30, pipe: 4 }, yours: { pipe: 4 }, anyone: true, pay: PAY },
