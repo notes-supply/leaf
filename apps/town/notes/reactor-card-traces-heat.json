@@ -1,0 +1,9 @@
+{
+  "id": "reactor-card-traces-heat",
+  "at": "2026-12-15T04:58Z",
+  "title": "A Reactor's card now links its fuel, Generator and spent rods",
+  "lines": [
+    "A cold Reactor points back to the piece feeding it. A burning one links the Generator taking its heat.",
+    "A full one points at whatever is blocking its spent rods. The card shows both rod counts together."
+  ]
+}
