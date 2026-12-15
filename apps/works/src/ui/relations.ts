@@ -329,6 +329,19 @@ const names = [
   ...TIERS.map((_, tier) => ({ name: `tier ${tier}`, ref: tierRef(tier) })),
 ];
 
+/** What this kind does, independently of what a particular piece is doing now.
+ * The names never change with a load, so find their links just once per kind. */
+const purposes = new Map<Kind, Purpose>();
+export function piecePurpose(k: Kind): Purpose {
+  const known = purposes.get(k);
+  if (known) return known;
+  const what = sentence(KIND_INFO[k]?.what ?? "");
+  const self = machineRef(k);
+  const purpose = { what, next: "", mentions: names.filter((m) => m.ref !== self && what.includes(m.name)) };
+  purposes.set(k, purpose);
+  return purpose;
+}
+
 function useWords(n: Item, text: string): Purpose {
   const what = sentence(text);
   const mentions = names.filter((m) => m.ref !== itemRef(n) && text.includes(m.name));
