@@ -62,8 +62,13 @@ export function watchMemory(read: () => PageMemory): () => void {
   const w = watch;
   if (!w) return () => {};
   w.memory = read;
+  // A suspended tab can deliver an overdue timer beside its first frame back.
+  // Count a visible minute, starting again when the page comes back.
+  const unlisten =
+    typeof document === "undefined" ? undefined : w.sc.on(document, "visibilitychange", () => afterMinute(w));
   afterMinute(w);
   return () => {
+    unlisten?.();
     if (w.memory === read) {
       w.memoryTimer?.();
       delete w.memory;
@@ -74,6 +79,10 @@ export function watchMemory(read: () => PageMemory): () => void {
 function afterMinute(w: Watch): void {
   if (!w.memory) return;
   w.memoryTimer?.();
+  if (typeof document !== "undefined" && document.hidden) {
+    delete w.memoryTimer;
+    return;
+  }
   w.memoryTimer = w.sc.after(
     61_000,
     () => {
