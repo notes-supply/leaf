@@ -464,11 +464,10 @@ type TilePen = Pick<Ctx, "fillRect" | "fillStyle" | "clearRect">;
 /** A first paint at a new scale touches every tile. These are solid, whole-pixel
  * rectangles. Write them in strips instead of submitting thousands of canvas
  * operations in the frame that changes scale. A strip is at most 16 tile rows. */
-function firstPaint(p: Plan) {
+function firstPaint(p: Plan, top: number) {
   const { width, height } = p.c;
-  const image = p.g.createImageData(width, Math.min(16 * p.px, height));
+  const image = p.g.createImageData(width, Math.min(16 * p.px, height - top));
   const pixels = new Uint32Array(image.data.buffer);
-  let top = 0;
   return {
     fillStyle: "",
     // A tile left clear has not been painted on this fresh strip.
@@ -477,8 +476,8 @@ function firstPaint(p: Plan) {
       const col = pack(this.fillStyle);
       for (let i = (y - top) * width + x; h > 0; h--, i += width) for (let j = i; j < i + w; j++) pixels[j] = col;
     },
-    through(bottom: number) {
-      if (bottom < height && bottom < top + image.height) return;
+    through(bottom: number, stop = false) {
+      if (bottom <= top || (!stop && bottom < height && bottom < top + image.height)) return;
       p.g.putImageData(image, 0, top);
       top = bottom;
       if (top < height) pixels.fill(0);
@@ -623,8 +622,30 @@ export const planShown = (p: Plan, y: Yard): boolean => p.turn === look(y).turn;
 export function paintPlan(p: Plan, y: Yard, L: Layout, at?: Window, until = Infinity): HTMLCanvasElement {
   const s = look(y);
   const { land } = y;
-  const n = y.kind.length;
   const win = at ?? { x0: 0, y0: 0, w: land.w, h: land.h };
+  if (p.turn === s.turn && p.land === land && sameWindow(p.window, win)) return p.c;
+  const depot = land.depot[1] * land.w + land.depot[0];
+  return paintRows(p, land, win, s.turn, until, (i) => numberOf(s, y, L, i, depot, p.sited));
+}
+
+/** The picture already on screen says exactly what is on each tile. Prepare
+ * those same tiles at another scale without looking at the yard a second time.
+ * A change since this pass is still checked by paintPlan before the draw. */
+export function prepareScale(p: Plan, shown: Plan, until: number): void {
+  if (!shown.land || !shown.window || shown.turn < 0 || p.sited !== shown.sited) return;
+  if (p.land === shown.land && p.turn >= 0 && sameWindow(p.window, shown.window)) return;
+  paintRows(p, shown.land, shown.window, shown.turn, until, (i) => shown.drawn[i] ?? CLEAR, true);
+}
+
+function paintRows(
+  p: Plan,
+  land: Land,
+  win: Window,
+  turn: number,
+  until: number,
+  code: (i: number) => number,
+  strips = until === Infinity,
+) {
   // A new picture's tiles all differ from what there is (`UNPAINTED`).
   const fresh = p.land !== land || !sameWindow(p.window, win);
   if (fresh) {
@@ -632,25 +653,27 @@ export function paintPlan(p: Plan, y: Yard, L: Layout, at?: Window, until = Infi
     p.window = win;
     p.c.width = win.w * p.px;
     p.c.height = win.h * p.px;
-    p.drawn = new Uint32Array(n).fill(UNPAINTED);
+    p.drawn = new Uint32Array(land.w * land.h).fill(UNPAINTED);
     p.turn = -1;
     p.goal = -1;
   }
-  if (p.turn === s.turn) return p.c;
-  if (p.goal !== s.turn) [p.goal, p.row] = [s.turn, win.y0];
-  const depot = land.depot[1] * land.w + land.depot[0];
+  if (p.goal !== turn) [p.goal, p.row] = [turn, win.y0];
   const P = p.px;
-  const strip = fresh && until === Infinity ? firstPaint(p) : null;
+  // A first pass remains a first pass across turns. If the yard changed
+  // mid-paint, revisit the earlier rows with the usual per-tile comparisons.
+  const blank = p.drawn[p.row * land.w + win.x0] === UNPAINTED;
+  const strip = strips && blank ? firstPaint(p, (p.row - win.y0) * P) : null;
   let painted = false;
   for (let ty = p.row; ty < win.y0 + win.h; ty++) {
     if (ty > p.row && performance.now() >= until) {
+      strip?.through((ty - win.y0) * P, true);
       p.row = ty;
       if (painted) p.painted++;
       return p.c;
     }
     for (let tx = win.x0; tx < win.x0 + win.w; tx++) {
       const i = ty * land.w + tx;
-      const now = numberOf(s, y, L, i, depot, p.sited);
+      const now = code(i);
       if (now === p.drawn[i]) continue;
       p.drawn[i] = now;
       tile(strip ?? p.g, P, (tx - win.x0) * P, (ty - win.y0) * P, now);
@@ -659,7 +682,7 @@ export function paintPlan(p: Plan, y: Yard, L: Layout, at?: Window, until = Infi
     strip?.through((ty - win.y0 + 1) * P);
   }
   if (painted) p.painted++;
-  p.turn = s.turn;
+  p.turn = turn;
   return p.c;
 }
 

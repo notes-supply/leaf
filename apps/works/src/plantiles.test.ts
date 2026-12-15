@@ -15,7 +15,7 @@ import { FakeCard, standInCanvases } from "@sequoia-leaf/kit/standin-gl.ts";
 
 import { pack } from "./art/ground.ts";
 import { layout } from "./layout.ts";
-import { makePlan, paintPlan } from "./plan.ts";
+import { makePlan, paintPlan, prepareScale } from "./plan.ts";
 
 const away = { take: (): void => undefined };
 beforeAll(() => {
@@ -33,7 +33,7 @@ interface Box {
 
 /** Capture both ways a plan can be made. A paint with a deadline uses the same
  * rectangles as later tile changes. The first whole plan puts strips of pixels. */
-function picture(y: Yard, px: number, boxes?: Box[]): Uint32Array {
+function picture(y: Yard, px: number, boxes?: Box[], from?: number): Uint32Array {
   const p = makePlan(px);
   const width = y.land.w * px;
   const pixels = new Uint32Array(width * y.land.h * px);
@@ -54,7 +54,15 @@ function picture(y: Yard, px: number, boxes?: Box[]): Uint32Array {
       return true;
     },
   });
-  paintPlan({ ...p, g }, y, layout(y), undefined, boxes ? Number.MAX_VALUE : Infinity);
+  const plan = { ...p, g };
+  if (from) {
+    const source = makePlan(from);
+    paintPlan(source, y, layout(y));
+    // Stop partway through a strip, then let the next frame and the wheel finish it.
+    prepareScale(plan, source, 0);
+    prepareScale(plan, source, 0);
+    prepareScale(plan, source, Infinity);
+  } else paintPlan(plan, y, layout(y), undefined, boxes ? Number.MAX_VALUE : Infinity);
   return pixels;
 }
 
@@ -90,6 +98,7 @@ test("a plan's tile draws within its own pixels at every scale, 2 pixels a tile 
       const boxes: Box[] = [];
       const changed = picture(y, px, boxes);
       expect(picture(y, px)).toEqual(changed);
+      expect(picture(y, px, undefined, px === 2 ? 3 : 2)).toEqual(changed);
       expect(boxes.length).toBeGreaterThan(y.land.w * y.land.h);
       const across = boxes.filter(
         (b) =>
