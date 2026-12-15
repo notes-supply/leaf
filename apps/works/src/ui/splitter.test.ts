@@ -49,14 +49,17 @@ test("turning a splitter keeps the shares and every spoken outlet on the same si
         tint: 0,
         shut: [],
         ins: [],
+        tile: at(y, ...SPLITTER),
+        fed: false,
         led: [true, true, true],
+        beside: [],
         first: -1,
         shares: null,
       },
       () => {},
     );
     const controls = [...card.querySelectorAll("button")];
-    const sides = controls.map((b) => names.get(b.style.gridArea) ?? "missing side");
+    const sides = controls.map((b) => names.get(b.parentElement?.style.gridArea ?? "") ?? "missing side");
     expect(shares?.sides.map(sideName)).toEqual(sides);
     expect(controls.map((b) => b.getAttribute("aria-label"))).toEqual(sides.map((side) => `${side}: Open`));
   }

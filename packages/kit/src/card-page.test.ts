@@ -371,6 +371,32 @@ describe("a card longer than the window", () => {
     expect(card.contains(actions)).toBe(true);
   });
 
+  test("a diagram that fits alone keeps its bottom link on screen with the rows above it", () => {
+    const page = shown.page;
+    if (!page) throw new Error("no page");
+    Object.defineProperty(globalThis, "window", { value: { ...WINDOW, matchMedia: () => ({ matches: true }) } });
+    register("routes", () => ({
+      name: "Splitter",
+      stats: [{ label: "Carries", value: "150 /min" }],
+      blocks: [{ body: "Ways", together: "from-top" }],
+      actions: [{ label: "Rotate", on: () => undefined }],
+    }));
+    const tile = { x: 90, y: 170, w: 32, h: 32 };
+    deck.pin("routes:1", tile, "touch", canvasCard);
+    const card = cards(page.body)[0];
+    const middle = card?.querySelector(".k-info-mid");
+    const ways = middle?.querySelector(".k-info-block");
+    const actions = card?.querySelector(".k-info-acts");
+    if (!middle || !ways || !actions) throw Error("missing reach controls");
+    Object.assign(middle, { clientHeight: 280, scrollHeight: 325 });
+    Object.assign(ways, { offsetHeight: 246, getBoundingClientRect: () => ({ top: 79, bottom: 325 }) });
+    moveCard(canvasCard, tile);
+    expect(middle.contains(actions)).toBe(true);
+    Object.assign(middle, { clientHeight: 350, scrollHeight: 350 });
+    moveCard(canvasCard, tile);
+    expect(middle.contains(actions)).toBe(false);
+  });
+
   test("scrolls only what is between its head and its buttons, and keeps its place there as it is drawn again", () => {
     const page = shown.page;
     if (!page) throw new Error("no page");

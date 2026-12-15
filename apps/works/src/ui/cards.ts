@@ -28,6 +28,7 @@ import {
   ALL_KINDS,
   type ArmDistance,
   BELT,
+  carries,
   DEPOT,
   type Dir,
   direction,
@@ -639,7 +640,7 @@ function statusNames(p: StandingPrint, status: string): Mention[] {
   const names: Mention[] = [...(p.cause?.mentions ?? [])];
   for (const n of goods) if (n != null) names.push(...itemNames(n));
   // The held status can still name a load that has passed the tile.
-  if ((p.machine.kind === BELT || p.machine.kind === LEAPFROG) && p.state !== "idle")
+  if ((carries(p.machine.kind) || p.machine.kind === LEAPFROG) && p.state !== "idle")
     for (const n of ALL_ITEMS) {
       const name = many(n);
       if (status.includes(name)) names.push({ name, ref: itemRef(n) });
@@ -783,18 +784,18 @@ function standingCard(art: Art, p: StandingPrint, hands: Hands): Description {
   // How it stands (`STATUS`): room for two lines where the card has it, and while the card is up never less than its
   // tallest status has taken (`Hands.statusRoom`), so the card is one size whatever it says.
   const status = saidOf(p);
-  const arm = k === LEAPFROG && p.purpose;
+  const route = (k === LEAPFROG || p.ways) && p.purpose;
   const said = el("span", p.trouble ? "k-coral" : "", {}, ...mentions(status, statusNames(p, status)));
   if (p.cause) said.classList.add("cause");
   if (k === BELT) said.classList.add("belt-run");
-  // The distance controls need their place even when a turn swaps both neighbours.
-  const report = arm
+  // The distance or direction controls keep their place when a turn swaps neighbours.
+  const report = route
     ? el(
         "div",
-        "arm-line",
+        p.ways ? "ways-line" : "arm-line",
         {},
-        el("span", "", {}, ...mentions(arm.what, arm.mentions)),
-        el("span", "", {}, ...mentions(arm.next, arm.mentions)),
+        el("span", "", {}, ...mentions(route.what, route.mentions)),
+        route.next ? el("span", "", {}, ...mentions(route.next, route.mentions)) : null,
         said,
       )
     : said;
@@ -805,7 +806,7 @@ function standingCard(art: Art, p: StandingPrint, hands: Hands): Description {
   if (!p.factory) link(named, machineRef(k, m.grade, m.span));
   // On a short sheet the same price is already on Remove and on the machine's own card.
   const paidBack = !p.visiting && !p.factory && p.refund > 0 && p.refund === m.price;
-  const purpose = arm ? null : p.purpose;
+  const purpose = route ? null : p.purpose;
   const recipe = isMaker(k) && p.frontInputs === null;
   // On a backed-up line the receiver is the next link to follow. Put it
   // before the route back to the supplier, even on a short sheet.

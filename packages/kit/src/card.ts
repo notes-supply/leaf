@@ -396,7 +396,11 @@ function placeCard(card: HTMLElement, o: Open, how: "keep" | "follow" | "new"): 
   const placed = placeNow(card, o, how);
   // Keep at least one control, or a whole diagram, in view at a time.
   // When the foot takes that space, scroll the buttons with the contents.
-  if (middle && card.classList.contains("sheet") && middle.scrollHeight > middle.clientHeight + 1) {
+  if (
+    middle &&
+    middle.scrollHeight > middle.clientHeight + 1 &&
+    (card.classList.contains("sheet") || middle.querySelector(".from-top"))
+  ) {
     cue(card);
     const actions = card.querySelector(".k-info-acts");
     if (actions) {
@@ -404,8 +408,8 @@ function placeCard(card: HTMLElement, o: Open, how: "keep" | "follow" | "new"): 
       // The first statement and its explanation belong together. In a short
       // sheet after Back the foot can otherwise leave just the first line.
       const first = middle.querySelector(":scope > .k-info-glance + .k-info-blocks > .together:first-child");
-      const split = [...middle.querySelectorAll<HTMLElement>(".k-info-block.together")].some((block) =>
-        block === first
+      const split = [...middle.querySelectorAll<HTMLElement>(".together")].some((block) =>
+        block === first || block.classList.contains("from-top")
           ? block.getBoundingClientRect().bottom - middle.getBoundingClientRect().top + middle.scrollTop > room
           : block.offsetHeight > room,
       );

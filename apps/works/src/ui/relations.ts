@@ -259,7 +259,8 @@ export function outletOf(w: Yard, i: number, out?: Item): Mention | null {
   return placed(w, to);
 }
 
-function placed(w: Yard, i: number): Mention | null {
+/** A piece on the named square opens at its own tile, even at a multi-tile edge. */
+export function placed(w: Yard, i: number): Mention | null {
   const base = pieceOf(w, i);
   const kind = w.kind[base] ?? NONE;
   return isKind(kind) ? { name: machineMention(kind).name, ref: tileRef(base) } : null;

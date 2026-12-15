@@ -945,7 +945,7 @@
         opacity: 0;
       }
       /* Leave the first use visible when Back came from a short sheet. */
-      .k-info.sheet:has(.k-info-glance) .k-info-head .k-name {
+      .k-info.sheet:has(.k-info-glance, .ways.splitter) .k-info-head .k-name {
         font: var(--f-name);
       }
       .k-info.pinned:not(.sheet) .said {
@@ -1074,17 +1074,17 @@
         }
       }
       /* Remove already shows a full refund. Keep that row of the sheet for what the piece holds. */
-      .k-info.sheet:has(.k-info-setting, .crate-size, .cart-order, .front-inputs, .belt-run)
+      .k-info.sheet:has(.k-info-setting, .crate-size, .cart-order, .front-inputs, .belt-run, .ways.splitter)
         .k-info-aside:has(.paid-back) {
         display: none;
       }
       .k-tip.k-info.pinned:has(.front-inputs),
-      .k-tip.k-info.sheet:has(.belt-run) {
+      .k-tip.k-info.sheet:has(.belt-run, .ways.splitter) {
         padding-block: var(--k-row-gap);
       }
       /* Fit the Unpacker's route beside its status without moving the buttons. */
       .k-tip.k-info.pinned:has(.front-inputs),
-      .k-tip.k-info.sheet:has(.belt-run),
+      .k-tip.k-info.sheet:has(.belt-run, .ways.splitter),
       .k-tip.k-info.sheet .k-info-mid:has(.load-sources) {
         --k-info-gap: var(--k-label-gap);
         .k-info-block {
@@ -2188,7 +2188,7 @@
       .k-info.pinned:not(.sheet) .said.arm-line {
         min-height: 4lh;
       }
-      .arm-line > span {
+      :is(.arm-line, .ways-line) > span {
         display: block;
       }
       .k-info:has(.arm-reach) .k-info-note {
@@ -2376,10 +2376,49 @@
         grid-area: 2 / 2;
         justify-self: center;
       }
+      .ways.splitter .way-cell {
+        align-items: center;
+        justify-content: center;
+        min-width: 0;
+        gap: var(--k-label-gap);
+        text-align: center;
+        font: var(--f-read);
+      }
+      .ways.splitter .k-btn {
+        width: 100%;
+      }
+      .ways.splitter .k-named {
+        max-width: 100%;
+        overflow-wrap: anywhere;
+      }
+      /* Turning an outlet into the inlet must not move Rotate. */
+      .ways.splitter .k-label {
+        min-height: max(44px, calc(var(--u) * 20));
+        display: grid;
+        place-items: center;
+      }
+      /* Put the north and south names beside the buttons so the
+         controls stay directly above and below the tile. */
+      .ways.splitter .across {
+        justify-self: center;
+        width: calc(300% + 2 * var(--k-inline-gap));
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: var(--k-inline-gap);
+        justify-items: center;
+        > :first-child {
+          grid-column: 2;
+        }
+      }
       /* Give the outlets some of the space round the tile. The same
          button fits No belt on one line and a long share on two. */
       @media (max-width: 659px) {
-        .ways.splitter > .k-btn {
+        .k-info.sheet .said.ways-line {
+          font: var(--f-read);
+          line-height: var(--t-m);
+          text-wrap: balance;
+        }
+        .ways.splitter .k-btn {
           justify-self: center;
           width: calc(100% + var(--k-gutter));
           min-height: 44px;

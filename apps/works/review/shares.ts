@@ -99,7 +99,7 @@ Object.assign(window, {
     ways(): string {
       settle();
       const card = document.querySelector(".k-info.pinned");
-      const ways = [...document.querySelectorAll(".k-info.pinned .ways > .k-btn")].map(
+      const ways = [...document.querySelectorAll(".k-info.pinned .ways .k-btn")].map(
         (b) => b.getAttribute("aria-label") ?? "",
       );
       const button =

@@ -3,7 +3,7 @@
  * each a button that moves it on a step (`ways.ts`).
  */
 import { BACK, type Dir, direction, goal, GOALS, LEFT, RIGHT, sideName, SPLITTER } from "@sequoia-leaf/factory";
-import { type Block, thing } from "@sequoia-leaf/kit/card.ts";
+import { type Block, link, type Mention, thing } from "@sequoia-leaf/kit/card.ts";
 import { el, icon } from "@sequoia-leaf/kit/dom.ts";
 import { makeCanvas } from "@sequoia-leaf/kit/util.ts";
 
@@ -15,12 +15,16 @@ import { pic } from "./parts.ts";
 
 /** A splitter's ways out (ahead, left, right) as its card shows them: its picture, and each way shut, turned in, led somewhere, and the way put first. */
 export interface WaysPrint {
+  readonly tile: number;
   readonly arms: number;
   readonly dir: Dir;
   readonly tint: number;
   readonly shut: readonly boolean[];
   readonly ins: readonly boolean[];
   readonly led: readonly boolean[];
+  /** Neighbouring pieces in compass order, starting at east. */
+  readonly beside: readonly (Mention | null)[];
+  readonly fed: boolean;
   /** The way put first (0 ahead, 1 left, 2 right), or -1. */
   readonly first: number;
   /** Each way's share (ahead, left, right) where it has shares (`shares/shares.ts`); null where it sends in turn. */
@@ -35,11 +39,11 @@ const TUNNEL_INPUTS = GOALS[goal("widemouths")]?.title ?? "";
  * What a way's button says, and its colour: shut, turned in, put first, open with nothing to take
  * from it, or open: with shares, its share of a round ("1 of 6", slate for none).
  */
-function wayLook(ways: WaysPrint, k: number): { readonly state: string; readonly look: string } {
+function wayLook(ways: WaysPrint, k: number, side: Dir): { readonly state: string; readonly look: string } {
   if (ways.shut[k] === true) return { state: "Shut", look: "coral" };
   if (ways.ins[k] === true) return { state: "In", look: "wood" };
   if (ways.first === k) return { state: "First", look: "" };
-  if (ways.led[k] !== true) return { state: "No belt", look: "slate" };
+  if (ways.led[k] !== true) return { state: ways.beside[side] ? "No exit" : "No belt", look: "slate" };
   if (ways.shares === null) return { state: "Open", look: "green" };
   const share = ways.shares[k] ?? 0;
   return { state: ofRound(share, ways.shares), look: share > 0 ? "green" : "slate" };
@@ -57,11 +61,21 @@ export function splitterWays(
   ways: WaysPrint,
   press: ((way: number) => void) | null,
 ): HTMLElement {
-  const box = el("div", "ways splitter");
+  const box = el("div", "ways splitter", { role: "group", "aria-label": "Ways in and out" });
   const d = ways.dir;
-  // A copy: the tile is the belts' own in its grade's wood, kept for every splitter that looks the
-  // same, and the arrowheads and the flag drawn on it here are this
-  // splitter's alone.
+  // A press on a neighbour follows it without changing the outlet above it.
+  const cell = (side: Dir, control: HTMLElement) => {
+    const piece = ways.beside[side];
+    const slot = el("div", side === 1 || side === 3 ? "way-cell across" : "way-cell", {}, control);
+    slot.style.gridArea = SIDES[side];
+    if (piece) {
+      const name = el("span", "k-named", { text: piece.name, "aria-label": `${sideName(side)} ${piece.name}` });
+      link(name, piece.ref);
+      slot.append(name);
+    }
+    box.append(slot);
+  };
+  // The tile is shared, so draw the arrowheads and flag on a copy.
   const shared = beltTile(ways.arms, d, 5, woodOf(grade), ways.tint);
   const { c: tile, g } = makeCanvas(shared.width, shared.height);
   g.drawImage(shared, 0, 0);
@@ -73,7 +87,7 @@ export function splitterWays(
     const flag = art.m.pennant[side];
     const at = FLAG_AT[side];
     if (ways.first === k && flag && at) g.drawImage(flag.c, at[0] - flag.ax, at[1] - flag.ay);
-    const { state, look } = wayLook(ways, k);
+    const { state, look } = wayLook(ways, k, side);
     // Seen, a button's place says which way it is; read out, its name has to.
     const named = { "aria-label": `${sideName(side)}: ${state}` };
     const way = el(
@@ -82,9 +96,12 @@ export function splitterWays(
       press ? { ...named, type: "button", onclick: () => press(k) } : named,
       state,
     );
-    way.style.gridArea = SIDES[side] ?? "";
-    box.append(way);
+    // Open, First, Shut and In are steps on the same outlet of the same piece.
+    if (press) way.dataset.toggle = `splitter-${ways.tile}-${side}`;
+    cell(side, way);
   });
+  const back = BACK[d];
+  if (ways.beside[back]) cell(back, el("span", "k-label", { text: ways.fed ? "From" : "No feed" }));
   box.append(pic(tile, 3));
   return box;
 }
@@ -253,7 +270,7 @@ export function wayBlocks(
             el("span", "shr-what", { text: "Shares" }),
             el("b", "shr-opens", {}, icon("lock"), thing(p.sharesLocked)),
           );
-    out.push({ title: "Ways out", together: true, body: locked ? el("div", "ways-under", {}, ways, locked) : ways });
+    out.push({ together: "from-top", body: locked ? el("div", "ways-under", {}, ways, locked) : ways });
   }
   if (p.mouthIn) out.push({ title: TUNNEL_INPUTS, body: mouthInWays(art, grade, p.mouthIn, onMouth) });
   if (p.farOut) out.push({ title: "Ways", body: farOutWays(art, grade, p.farOut, onOut, onMouth) });

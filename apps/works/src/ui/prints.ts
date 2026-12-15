@@ -8,6 +8,7 @@ import {
   aim,
   ALL_ITEMS,
   arrivalOf,
+  BACK,
   BELT,
   besideOf,
   BOX,
@@ -97,6 +98,7 @@ import {
   RULES,
   sharesAt,
   SPANS,
+  SPLITTER,
   status,
   stops,
   STUDIES,
@@ -108,6 +110,7 @@ import {
   unlocked,
   UNPACKER,
   wayShare,
+  waysOf,
   worthAt,
   type Yard,
 } from "@sequoia-leaf/factory";
@@ -122,6 +125,7 @@ import { shelf } from "../country/signs.ts";
 import { designRows, designsLit, factoryPrint } from "../designs/designs.ts";
 import { countedAt } from "../grown.ts";
 import { WORKS_KEYS } from "../keymap.ts";
+import { feeds } from "../kinds/carrier.ts";
 import { pageOf } from "../kinds/index.ts";
 import { layout, sendsAllBut, sortSide } from "../layout.ts";
 import { onRoadTo, stillAsked } from "../outposts/clearing-way.ts";
@@ -169,6 +173,7 @@ import {
   openedBy,
   outletOf,
   piecePurpose,
+  placed,
   recipeAt,
   tierRows,
 } from "./relations.ts";
@@ -297,12 +302,16 @@ function waysPrint(i: number): WaysPrint {
   const dir = isDir(d) ? d : 0;
   const sides = [dir, LEFT[dir], RIGHT[dir]];
   return {
+    tile: i,
+    fed: feeds(w, toward(w.land, i, BACK[dir]), i),
     arms: layout(w).arms[i] ?? 0,
     dir,
     tint: w.tint[i] ?? 0,
     shut: sides.map((_, n) => (((w.shut[i] ?? 0) >> n) & 1) === 1),
     ins: sides.map((_, n) => (((w.ins[i] ?? 0) >> n) & 1) === 1),
     led: sides.map((side) => takes(w, toward(w.land, i, side), i)),
+    // The neighbours stay put when the outlets turn or close.
+    beside: [0, 1, 2, 3].map((side) => placed(w, toward(w.land, i, side))),
     first: (w.first[i] ?? 0) - 1,
     shares: wayShares(sharesAt(w, i)),
   };
@@ -392,6 +401,7 @@ function standingPrint(i: number, k: Kind): StandingPrint {
   // grow the header by another paragraph and put Clock under the pointer.
   const worth = goods && studying !== null && st?.state === "working" ? researchWorth(studying) : null;
   const gathering = k === GATHERING ? gatheringAt(w, i) : null;
+  const split = k === SPLITTER ? { what: `Splits up to ${waysOf(k)} ways.`, next: "", mentions: [] } : null;
   const own = k === BOX || k === LOADING || k === CARTDOCK || k === UNPACKER;
   const cause = !own && st ? causeAt(w, i, st, flow) : null;
   const usual =
@@ -401,7 +411,7 @@ function standingPrint(i: number, k: Kind): StandingPrint {
         ? loadingAt(i)
         : k === CARTDOCK
           ? deliveryAt(w, i)
-          : gathering;
+          : (split ?? gathering);
   // A warning may change the next link but must never add or remove a slot on the card.
   const outletNamed = cause && !st?.missing?.length;
   const made =

@@ -15,6 +15,7 @@ import { freeGates } from "../src/outposts/gates.ts";
 import { linkFit } from "./link-fit.ts";
 import { makingThings } from "./makers.ts";
 import { orbitalYard } from "./orbit.ts";
+import { routesYard } from "./routing.ts";
 import { shootFirefox } from "./shot-firefox.ts";
 import { servePage, type Step } from "./shots.ts";
 import { beforeTenth, freePort, placeHome, serve, stage } from "./stage.ts";
@@ -41,6 +42,7 @@ interface Scene {
     | "bench"
     | "small"
     | "banks"
+    | "routing"
     | "makers"
     | "short"
     | "depot"
@@ -172,6 +174,7 @@ const beltInHand: Scene = {
 };
 
 const scenes: Record<string, Scene> = {
+  "splitter-lines": { ...lesson(-3, 0), stage: "routing" },
   "bench-tools": { ...lesson(-3, 0), stage: "makers" },
   "workshop-lanterns": { ...lesson(3, 0), stage: "makers" },
   "lesson-gatherer": lesson(-5, -3),
@@ -621,15 +624,17 @@ async function prepare(base: string, fixture: Scene["stage"] = "mid"): Promise<{
           ? depotYard()
           : fixture === "banks"
             ? smelterBanks()
-            : fixture === "makers"
-              ? makingThings()
-              : fixture === "bench"
-                ? blockedBench()
-                : fixture === "input"
-                  ? sideFeed()
-                  : gates
-                    ? F.create({ tier: gateTier, seed: 3 })
-                    : staged(fixture === "orders" ? "study" : fixture);
+            : fixture === "routing"
+              ? routesYard()
+              : fixture === "makers"
+                ? makingThings()
+                : fixture === "bench"
+                  ? blockedBench()
+                  : fixture === "input"
+                    ? sideFeed()
+                    : gates
+                      ? F.create({ tier: gateTier, seed: 3 })
+                      : staged(fixture === "orders" ? "study" : fixture);
   if (name === "first-pole") {
     fillHand(yard);
     yard.told = yard.done.length;
@@ -1349,6 +1354,7 @@ function steps(view: Scene, at: number, focus = ""): Step[] {
     (view.piece && view.piece !== "boiler") ||
     view.stage === "small" ||
     view.stage === "banks" ||
+    view.stage === "routing" ||
     view.stage === "makers" ||
     (view.stage === "depot" && !hasHall) ||
     view.stage === "bench" ||
