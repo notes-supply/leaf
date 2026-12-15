@@ -7,6 +7,7 @@ import { go, seconds } from "./ride.ts";
 import {
   along,
   bridged,
+  cartRoads,
   edgeLength,
   groundOf,
   GROUNDS,
@@ -583,6 +584,17 @@ describe("the world file", () => {
 });
 
 describe("the roads to the towns", () => {
+  it("draws the same road to each town and another gate when carts share searches", () => {
+    const road = cartRoads(world);
+    for (const [k, site] of world.sites.entries()) {
+      if (k % 4 !== 0) continue;
+      const far = world.sites[(k + 17) % world.sites.length];
+      for (const to of [...world.towns, far]) {
+        if (to) expect(road(site.node, to.node)).toEqual(route(world, site.node, to.node));
+      }
+    }
+  });
+
   it("reach every town from home sites' gates, each as long as the quickest way's edges", () => {
     for (const site of world.sites.filter((s, k) => s.kind === "home" && k % 12 === 0)) {
       const ways = townWays(world, site.node);

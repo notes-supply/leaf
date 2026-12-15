@@ -2,13 +2,15 @@
  * LEAF_FRAME_CASE=wide|sharp|fractional|laptop|fast|desk selects another screen. Chromium's
  * headless display runs at 60 Hz. Firefox also sets the compositor's refresh rate.
  * LEAF_FRAMES_MAP=1 fills a dozen neighbouring homes, pans at two pixels a tile and zooms back.
+ * LEAF_FRAMES_CARTS=1 puts four carts on three routes apiece from forty synthetic homes.
  * LEAF_FRAMES_ALLOCATIONS=1 counts new elements and canvas sizes during the visit.
  * LEAF_FRAMES_BUILD=1 places, turns and removes a splitter beside the working lines.
  * LEAF_FRAMES_LAPS=1 reports the most expensive work at each zoom step, even under 50 ms.
  * PROFILE=path with Firefox marks long frame intervals in its local profile.
  * LEAF_FRAMES_PLAY_ONLY=1 ends the measurement before the minute away. */
 /* oxlint-disable no-await-in-loop -- each move is a trusted input on the next frame */
-import { kind } from "@sequoia-leaf/factory";
+import { cartsMost, kind } from "@sequoia-leaf/factory";
+import { townWays, type World } from "@sequoia-leaf/world";
 
 import type { Journey } from "../../../packages/kit/tools/journey.ts";
 import { card, type Near, placed } from "./line.ts";
@@ -27,6 +29,31 @@ export function frameScreen(engine: string) {
   if (process.env.LEAF_GPU !== "610m") return { size: "1920x1080", dpr: 1, hz: 60 };
   for (const [k, v] of Object.entries(screens)) if (name === k) return v;
   throw Error("Unknown frame case " + name);
+}
+
+// The play server has no other yards shipping to town. Supply their timetables
+// with the very same gates, town squares and road lengths that the map uses.
+const HOMES = 40;
+const ROADS = 3;
+export function frameTraffic(world: World): string {
+  if (!process.env.LEAF_FRAMES_CARTS) return "";
+  const routes = world.sites
+    .filter((s) => s.kind === "home")
+    .slice(0, HOMES)
+    .flatMap((s) =>
+      townWays(world, s.node)
+        .flatMap((tiles, town) => {
+          if (tiles === null) return [];
+          const length = Math.round(tiles);
+          return [{ site: s.id, town, length, carts: Math.min(4, cartsMost(length)) }];
+        })
+        .toSorted((a, b) => a.length - b.length)
+        .slice(0, ROADS),
+    );
+  return `if (path === "/v1/game/world/carts" && reply.ok) {
+    const since = Date.now() - 60000;
+    return Response.json({ carts: ${JSON.stringify(routes)}.map((r, i) => ({...r, since: since - 1200 * i})) });
+  }`;
 }
 
 // The play server gets the original request. Keep just the frame measurements for this visit.
@@ -151,9 +178,13 @@ export async function frameVisit(j: Journey, near: Near, edit: () => Promise<voi
           "the busy yard on the requested screen",
           `win.worksPieces('Belt').length > 500 && win.worksPieces('Loading dock').length >= 12 && win.innerWidth===${w} && win.innerHeight===${h} && Math.abs(win.devicePixelRatio-${screen.dpr})<0.001`,
         );
+        if (process.env.LEAF_FRAMES_CARTS)
+          await j.until("the other yards' carts on the road", `win.worksCarts?.().routes === ${HOMES * ROADS}`);
         await j.tap("Smelter", await near(-4, 0));
         await j.until("the placed smelter", placed(kind("smelter")));
         if (reference) await Bun.sleep(2000);
+        if (process.env.LEAF_FRAMES_CARTS)
+          console.log("Carts on opening", JSON.stringify(await j.read("[win.worksCarts(), win.framePeaks?.near]")));
         if (process.env.LEAF_FRAMES_ALLOCATIONS)
           console.log("Created opening", JSON.stringify(await j.read("win.allocations()")));
         await j.input("key", "Escape");
@@ -172,7 +203,7 @@ export async function frameVisit(j: Journey, near: Near, edit: () => Promise<voi
           const at = Number(await j.read(pixels));
           if (at <= 4) break;
           await j.input("wheel", x, y, 100);
-          await j.until("the next step out", `${pixels}<${at}`);
+          await j.until(`the next step out from ${at} pixels`, `${pixels}<${at}`);
         }
         await j.until("the plan", pixels + "===4");
         await buffer(4);

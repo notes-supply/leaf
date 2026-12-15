@@ -227,7 +227,10 @@ function soonest(seconds: Float64Array, pending: number[]): number {
 
 /** The least time in a trap from node `from` to every node (seconds, Infinity where none), and the edge each is reached by (-1 for none). */
 export function reach(w: World, from: number): { readonly seconds: Float64Array; readonly via: Int32Array } {
-  const at = edgesAt(w);
+  return search(w, from, edgesAt(w));
+}
+
+function search(w: World, from: number, at: number[][], times?: number[]) {
   const seconds = new Float64Array(w.nodes.length).fill(Infinity);
   const via = new Int32Array(w.nodes.length).fill(-1);
   const pending: number[] = [];
@@ -238,7 +241,7 @@ export function reach(w: World, from: number): { readonly seconds: Float64Array;
       const e = w.edges[i];
       if (e === undefined) continue;
       const m = e.a === n ? e.b : e.a;
-      const t = here + edgeLength(e) / PACE[e.kind];
+      const t = here + (times?.[i] ?? edgeLength(e) / PACE[e.kind]);
       if (t < (seconds[m] ?? 0)) {
         if (seconds[m] === Infinity) pending.push(m);
         [seconds[m], via[m]] = [t, i];
@@ -251,6 +254,24 @@ export function reach(w: World, from: number): { readonly seconds: Float64Array;
 /** The quickest way from node `from` to node `to`, as edge indices in order; null where there is none. */
 export function route(w: World, from: number, to: number): number[] | null {
   return wayVia(w, reach(w, from).via, from, to);
+}
+
+/**
+ * The map draws carts from many gates along the same roads. Measure each
+ * edge once and keep one search per gate, with exactly `route`'s tie order.
+ */
+export function cartRoads(w: World): (from: number, to: number) => number[] | null {
+  const at = edgesAt(w);
+  const times = w.edges.map((e) => edgeLength(e) / PACE[e.kind]);
+  const gates = new Map<number, Int32Array>();
+  return (from, to) => {
+    let via = gates.get(from);
+    if (!via) {
+      via = search(w, from, at, times).via;
+      gates.set(from, via);
+    }
+    return wayVia(w, via, from, to);
+  };
 }
 
 /** The way to node `to` back along the edges each node is reached by (`reach`'s `via`) from node `from`; null where none reaches it. */
