@@ -391,6 +391,25 @@ export function partsIn(box: Box, bounds: Box, side = CELL): Box[] {
   return out;
 }
 
+/** The shader reads absolute art pixels. Draw adjacent new parts together, leaving
+ * the gaps alone: a part already drawn can have trees and buildings over it. */
+export function floorRects(parts: readonly Box[]): readonly Box[] {
+  if (parts.length < 2) return parts;
+  const rows: Box[] = [];
+  for (const p of parts) {
+    const r = rows.at(-1);
+    if (r && r.y === p.y && r.h === p.h && r.x + r.w === p.x) rows[rows.length - 1] = { ...r, w: r.w + p.w };
+    else rows.push(p);
+  }
+  const rects: Box[] = [];
+  for (const row of rows) {
+    const r = rects.at(-1);
+    if (r && r.x === row.x && r.w === row.w && r.y + r.h === row.y) rects[rects.length - 1] = { ...r, h: r.h + row.h };
+    else rects.push(row);
+  }
+  return rects;
+}
+
 /** The floor made on the card as one line of whose the land is: a layer as large as the ground, and the parts of it made. */
 interface Made {
   readonly layer: Layer;
@@ -610,24 +629,19 @@ export class ShaderGround implements GroundOnCard {
             part,
           );
       });
-      made.parts.add(keyOf(part));
-      made.bare.add(keyOf(part));
       return drawn;
     };
-    let n = 0;
-    for (const part of seen)
-      if (!made.parts.has(keyOf(part))) {
-        if (!floor(part)) return this.#unmade(made);
-        n++;
-      }
-    if (n > 0) lap("card floor");
+    // The queue holds visible parts or one margin part. Keep the original cells
+    // for invalidation and for the art that goes on top, even on a single draw.
+    const fresh = queue.filter((part) => !made.parts.has(keyOf(part)));
+    for (const rect of floorRects(fresh)) if (!floor(rect)) return this.#unmade(made);
+    for (const part of fresh) {
+      made.parts.add(keyOf(part));
+      made.bare.add(keyOf(part));
+    }
+    if (fresh.length > 0) lap("card floor");
     for (const [k, part] of queue.entries()) {
       if (k > 0 && performance.now() > until) break;
-      if (!made.parts.has(keyOf(part))) {
-        if (!floor(part)) return this.#unmade(made);
-        n++;
-        lap("card floor");
-      }
       // Give the art a turn to paint (`until`). Leave the part bare until every picture is whole.
       if (!this.#src.drawThings(NOWHERE, part, hands.cleared, until)) break;
       const shift = {
@@ -639,7 +653,7 @@ export class ShaderGround implements GroundOnCard {
     }
     made.layer.end();
     lap("floor art");
-    return n;
+    return fresh.length;
   }
 
   /** A floor the card could not make: let go of, and the page told. */

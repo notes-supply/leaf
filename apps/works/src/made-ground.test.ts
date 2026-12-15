@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 
 import type { Box } from "./ground-source.ts";
-import { nextAhead, partsIn, readBy } from "./made-ground.ts";
+import { floorRects, nextAhead, partsIn, readBy } from "./made-ground.ts";
 
 const f = Math.fround;
 /** The art pixel the floor's shaders give a frame's pixel `i` along one side (`ART_HERE`), in the card's 32-bit floats. */
@@ -41,6 +41,24 @@ test("the parts made for a view hold every art pixel of the ground its frame rea
   expect(missed((view, bounds) => partsIn(readBy(view), bounds))).toBe(0);
   // The view alone misses the art pixel past its edge that the camera's fraction reads: the sweep finds it.
   expect(missed(partsIn)).toBeGreaterThan(0);
+});
+
+test("the first floor draws together and a new view never paints over finished parts", () => {
+  const bounds = { x: -9, y: -3, w: 31, h: 14 };
+  const parts = partsIn(bounds, bounds, 4);
+  expect(floorRects(parts)).toEqual([bounds]);
+  const pixels = (boxes: readonly Box[]) => {
+    const hits = new Uint8Array(bounds.w * bounds.h);
+    for (const p of boxes)
+      for (let y = p.y; y < p.y + p.h; y++)
+        for (let x = p.x; x < p.x + p.w; x++) {
+          const i = (y - bounds.y) * bounds.w + x - bounds.x;
+          hits[i] = (hits[i] ?? 0) + 1;
+        }
+    return hits;
+  };
+  const fresh = parts.filter((p) => p.x < 0 || p.y > 5 || p.x > 16);
+  expect(pixels(floorRects(fresh))).toEqual(pixels(fresh));
 });
 
 test("nextAhead picks one nearest part inside the one-cell margin and skips land outside the ring", () => {
