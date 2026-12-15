@@ -5,6 +5,7 @@ import { OUTPOST_FLAT, outpostPrice, type Yard } from "@sequoia-leaf/factory";
 import type { Site, World } from "@sequoia-leaf/world";
 
 import { freePort } from "../../../packages/kit/tools/browser.ts";
+import { starting } from "../../../packages/kit/tools/journey.ts";
 
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null;
 
@@ -58,6 +59,33 @@ export async function beforeTenth(base: string, world: World): Promise<Site> {
   return target;
 }
 
+/** play.ts announces its own address after seeding the world and connecting
+ * the walkers. This works with old revisions too. Never relay its sign-in output. */
+export async function waitForPlay(output: ReadableStream<Uint8Array>, base: string, page: string, signal: AbortSignal) {
+  const ready = `Leaf is playing at ${base}/`;
+  const reader = output.getReader();
+  const decoder = new TextDecoder();
+  const abort = () => void reader.cancel();
+  signal.addEventListener("abort", abort, { once: true });
+  try {
+    let tail = "";
+    for (;;) {
+      signal.throwIfAborted();
+      const { done, value } = await reader.read();
+      if (done) throw Error("The play server stopped before it was ready");
+      tail += decoder.decode(value, { stream: true });
+      if (tail.includes(ready)) break;
+      tail = tail.slice(1 - ready.length);
+    }
+  } finally {
+    signal.removeEventListener("abort", abort);
+    reader.releaseLock();
+  }
+  starting("checking the page on the play server");
+  const response = await fetch(base + page, { method: "HEAD", signal });
+  if (!response.ok) throw Error(`The play server answered ${response.status} for ${page}`);
+}
+
 /** A play server on `site`'s pages; stopped by the returned function. */
 export async function serve(
   repo: string,
@@ -77,22 +105,17 @@ export async function serve(
       WORLD_OUTPOSTS: outposts ? "1" : "0",
       ...(writer ? { LEAF_JOURNEY_DB: writer.database, BUN_JSC_useStochasticMutatorScheduler: "0" } : {}),
     },
-    stdout: "ignore",
+    stdout: "pipe",
     stderr: writer ? "inherit" : "ignore",
   });
-  const up = Date.now();
-  while (
-    !(await fetch(base + page).then(
-      (r) => r.ok,
-      () => false,
-    ))
-  ) {
-    if (server.exitCode !== null || Date.now() - up > 60_000) {
-      server.kill();
-      await server.exited;
-      throw new Error("The play server did not come up");
-    }
-    await Bun.sleep(300);
+  const stop = async () => void (server.kill(), await server.exited);
+  const signal = AbortSignal.timeout(60_000);
+  try {
+    await waitForPlay(server.stdout, base, page, signal);
+    return { base, stop };
+  } catch (error) {
+    await stop();
+    if (signal.aborted) throw Error("The play server did not come up in 60 seconds", { cause: error });
+    throw error;
   }
-  return { base, stop: async () => void (server.kill(), await server.exited) };
 }
