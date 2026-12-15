@@ -80,6 +80,8 @@ export interface Layout {
   intoStop: number[];
   /** The lines power is carried on, four numbers each: where each end is made fast, across and down, in the yard's pixels. */
   wires: Int32Array;
+  /** The same lines by tile, so a card can follow them without looking over the yard. */
+  readonly pylons: ReadonlyMap<number, { readonly from: number; readonly to: readonly number[] }>;
   /** The fence, three numbers to a length of it: the corner of the edge it stands on, and 1 for one that runs across. */
   fences: Int32Array;
   /** The yard's gate (its site's, else where the line south from the depot meets the fence): the middle of its sill, the way out. */
@@ -122,10 +124,11 @@ export const armsAt = (y: Yard, i: number): Arms => pageOf(y.kind[i] ?? NONE)?.a
  * The lines last worked out, and what they were worked out from: the tiles of the pylons power
  * reached (and the land's width, which says where a tile is), the depot, and how far a pylon reaches. A layout worked out again for a belt keeps them.
  */
-let strung: { pylons: number[]; width: number; depot: string; reach: number; wires: Int32Array } | null = null;
+type Network = Pick<Layout, "wires" | "pylons">;
+let strung: { pylons: number[]; width: number; depot: string; reach: number; network: Network } | null = null;
 
 /** The lines power is carried on: from the depot to each pylon joined to it, each by its nearest joined neighbour. */
-function wires(y: Yard): Int32Array {
+function wires(y: Yard): Network {
   const W = y.land.w;
   const lit = litOf(y);
   const pylons: number[] = [];
@@ -140,7 +143,7 @@ function wires(y: Yard): Int32Array {
     s.pylons.length === pylons.length &&
     s.pylons.every((i, n) => pylons[n] === i)
   )
-    return s.wires;
+    return s.network;
   const tall = y.open.reach > 100;
   const link = squared(REACH.link, y.open.reach);
   const [cx, cy] = y.land.depot;
@@ -158,6 +161,7 @@ function wires(y: Yard): Int32Array {
   const n = nodes.length;
   const near = new Float64Array(n).fill(Infinity);
   const by = new Int32Array(n).fill(-1);
+  const posts = new Map<number, { from: number; to: number[] }>();
   const joined = new Uint8Array(n);
   const out: number[] = [];
   for (let j = 0; j >= 0;) {
@@ -180,10 +184,17 @@ function wires(y: Yard): Int32Array {
       if (joined[k] === 0 && (by[k] ?? -1) >= 0 && (j < 0 || (near[k] ?? 0) < (near[j] ?? 0))) j = k;
     const from = nodes[by[j] ?? -1];
     const to = nodes[j];
-    if (from && to) out.push(from.at.x, from.at.y, to.at.x, to.at.y);
+    if (from && to) {
+      out.push(from.at.x, from.at.y, to.at.x, to.at.y);
+      const source = from.y * W + from.x;
+      const tile = to.y * W + to.x;
+      posts.set(tile, { from: source, to: [] });
+      posts.get(source)?.to.push(tile);
+    }
   }
-  strung = { pylons, width: W, depot, reach: y.open.reach, wires: Int32Array.from(out) };
-  return strung.wires;
+  const network = { wires: Int32Array.from(out), pylons: posts };
+  strung = { pylons, width: W, depot, reach: y.open.reach, network };
+  return network;
 }
 
 /** The fence round what the yard owns, open at the gate where it stands on it, whichever way it faces, and where the lane goes through it. */
@@ -433,7 +444,7 @@ export function layout(y: Yard): Layout {
       ...indexTiles(y),
       waterTiles: water.tiles,
       waterRows: water.rows,
-      wires: wires(y),
+      ...wires(y),
       signs: signs(y, owned),
       owned,
     }),

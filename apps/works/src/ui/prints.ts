@@ -89,6 +89,7 @@ import {
   plotState,
   POWER,
   priceAt,
+  PYLON,
   ready,
   RECIPE,
   recipesFor,
@@ -162,6 +163,7 @@ import { groundOf } from "./ground.ts";
 import type { ClearingPrint, GroundPrint, PlotPrint } from "./land.ts";
 import { launchPrint } from "./launch.ts";
 import { flowOf, numbersOf, saysNumbers } from "./numbers.ts";
+import { pylonAt } from "./power.ts";
 import { clockRef, machineRef, nodeRef, orderRef, rocketUnlock, sharesRef } from "./refs.ts";
 import {
   armAt,
@@ -403,6 +405,7 @@ function standingPrint(i: number, k: Kind): StandingPrint {
   // The Studying row already names the project. Changing intake must not
   // grow the header by another paragraph and put Clock under the pointer.
   const worth = goods && studying !== null && st?.state === "working" ? researchWorth(studying) : null;
+  const pylon = k === PYLON ? pylonAt(w, i) : null;
   const gathering = k === GATHERING ? gatheringAt(w, i) : null;
   const junction =
     k === SORTER
@@ -432,7 +435,7 @@ function standingPrint(i: number, k: Kind): StandingPrint {
     ? armAt(w, i)
     : k === CRATE
       ? crateAt(w, i, !!cause)
-      : (usual ?? made ?? (k === UNPACKER || MIX_OF[k] ? piecePurpose(k) : null));
+      : (usual ?? made ?? (k === PYLON || k === UNPACKER || MIX_OF[k] ? piecePurpose(k) : null));
   // The deposit or recipe and effective rate have their own places even while stopped.
   const moving = arm ? asItem(h.also[r] ?? NONE) : null;
   const working =
@@ -453,7 +456,9 @@ function standingPrint(i: number, k: Kind): StandingPrint {
       facing: dirAt(w, i),
       ...(k === BOX ? { price: boxPrice(w, boxDesignAt(w, i)) } : {}),
     },
-    line: worth ? `Goods worth ${whole(worth.have)}\u00a0/\u00a0${whole(worth.of)}` : (working ?? st?.line ?? null),
+    line: worth
+      ? `Goods worth ${whole(worth.have)}\u00a0/\u00a0${whole(worth.of)}`
+      : (working ?? pylon?.line ?? st?.line ?? null),
     turns: takesTurns(w, i),
     trouble: st?.trouble ?? false,
     state: st?.state ?? null,
@@ -481,6 +486,7 @@ function standingPrint(i: number, k: Kind): StandingPrint {
     branch: sortSide(w, i),
     but: sendsAllBut(w, i),
     size: sizePrint(w, i, k),
+    ...(pylon ? { pylon } : {}),
     studying,
     research: researchOpen() && S.panel !== "research",
     raise: raise === null ? null : { to: grade + 1, cost: raise, enough: coins() >= raise },
