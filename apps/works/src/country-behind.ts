@@ -62,6 +62,8 @@ export const countryWorld = (): Grown | null => shown.world;
  * the country and that region's pictures have come.
  */
 export const countrySiteAt = (x: number, y: number): number | undefined => shown.country?.siteAt(x, y);
+/** The ground under a country tile outside the yard's own plots, once its region has come. */
+export const countryGroundAt = (x: number, y: number): number | undefined => shown.country?.groundAt(x, y);
 /** Once a region's ground arrives its plots are fixed, including after the country grows. */
 const streets = new WeakMap<Town, readonly MarketPlot[]>();
 export function streetOf(world: World, town: Town): readonly MarketPlot[] {
@@ -79,6 +81,8 @@ export const countrySiteIn = (at: number): SiteIn | null => shown.country?.siteI
 
 /** What the country's interface (`country/wired.ts`) asks of the drawing: whether the country is behind the yard, its marks over it, and what a site's plate says. */
 export const joined: {
+  /** The home whose orders the page shows, even when building at an outpost or visiting. */
+  home: () => Site | undefined;
   behind: () => boolean;
   over: (p: Painter, corner: Pt) => void;
   /** Drawn last of the frame, over the yard and the names (the trap). */
@@ -98,6 +102,7 @@ export const joined: {
   /** The marks painted into the country's kept tiles below 8 pixels a tile (`CountryView.bake`); null for none. */
   bake: Bake | null;
 } = {
+  home: () => undefined,
   behind: () => true,
   over: () => undefined,
   top: () => undefined,

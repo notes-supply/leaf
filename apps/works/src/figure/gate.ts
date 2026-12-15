@@ -31,6 +31,9 @@ import { IN_THE_WAY, WATER } from "@sequoia-leaf/land";
 
 import { type Gate, laneFor } from "../lane.ts";
 
+/** Room either side of the arch for the people coming for orders, in art pixels. */
+export const GATE_VERGE = 4.5 * TILE_PX;
+
 /** Why nothing may stand at a place on the fence. */
 export const FENCE = "fence";
 /** Why the trap may not stand at a place: inside the fence, on the yard's own land. */

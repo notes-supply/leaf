@@ -2,15 +2,12 @@
  * Whoever walks about the yard: a gnome come to the gate for a crate (Pipwick for his own orders,
  * in his blue hat; one of the town's gnomes for anybody else's), and the yard's own gnome who
  * carries a story order out. They are the yard's gnomes (`art/machines.ts`), never a member's
- * figure. They walk to and from your home's gate wherever you stand: when the page's places move
- * (another yard of yours runs, `origin.ts`), each stays where it is in the country, and so does
- * where it is going.
+ * figure. The gate, paths, walkers and flights all stay in home pixels. Only drawing and
+ * picking translate into the yard you are currently building in.
  */
 
 import type { Dir as Facing } from "@sequoia-leaf/kit/skin.ts";
 import type { Pt } from "@sequoia-leaf/kit/util.ts";
-
-import { onMove } from "./origin.ts";
 
 export interface Walker {
   name: string;
@@ -30,7 +27,11 @@ export interface Walker {
   say: string;
   sayFor: number;
   hop: number;
-  alpha: number;
+  /** Seconds before setting off, and the place kept for this caller until then. */
+  pause: number;
+  wait: Pt | null;
+  /** A trip all the way to the market can pass behind its stalls. */
+  hidden: ((p: Pt) => boolean) | null;
   /** The standing order they have come for, if any. */
   order: number;
   gone: boolean;
@@ -54,7 +55,9 @@ export function walker(name: string, hat: number, at: Pt, order = -1): Walker {
     say: "",
     sayFor: 0,
     hop: 0,
-    alpha: 0,
+    pause: 0,
+    wait: null,
+    hidden: null,
     order,
     gone: false,
   };
@@ -79,44 +82,41 @@ export function stepWalkers(dt: number): void {
   for (let n = walkers.length - 1; n >= 0; n--) {
     const w = walkers[n];
     if (!w) continue;
-    if (w.gone) {
-      w.alpha -= dt * 4;
-      if (w.alpha <= 0) walkers.splice(n, 1);
-      continue;
-    }
-    w.alpha = Math.min(1, w.alpha + dt * 4);
     if (w.hop > 0) w.hop = Math.max(0, w.hop - dt);
     if (w.sayFor > 0) {
       w.sayFor -= dt;
       if (w.sayFor <= 0) w.say = "";
     }
-    const to = w.path[0];
-    if (!to) {
-      w.moving = false;
-      continue;
-    }
+    const stride = w.speed * Math.max(0, dt - w.pause);
+    w.pause = Math.max(0, w.pause - dt);
+    if (stride > 0 && w.path.length) advance(w, stride);
+    if (w.gone) walkers.splice(n, 1);
+  }
+}
+
+/** Spend the whole stride even on a bend made of short pieces. */
+function advance(w: Walker, stride: number): void {
+  for (let to = w.path[0]; to; to = w.path[0]) {
     const dx = to.x - w.x;
     const dy = to.y - w.y;
     const d = Math.hypot(dx, dy);
-    const stride = w.speed * dt;
-    if (d <= stride) {
-      w.x = to.x;
-      w.y = to.y;
-      w.path.shift();
-      if (w.path.length === 0) {
-        w.moving = false;
-        const after = w.after;
-        w.after = null;
-        after?.();
-      }
-      continue;
+    w.walked += Math.min(stride, d);
+    if (d > stride) {
+      w.x += (dx / d) * stride;
+      w.y += (dy / d) * stride;
+      w.moving = true;
+      w.dir = Math.abs(dx) > Math.abs(dy) ? (dx < 0 ? 1 : 2) : dy < 0 ? 3 : 0;
+      return;
     }
-    w.x += (dx / d) * stride;
-    w.y += (dy / d) * stride;
-    w.walked += stride;
-    w.moving = true;
-    w.dir = Math.abs(dx) > Math.abs(dy) ? (dx < 0 ? 1 : 2) : dy < 0 ? 3 : 0;
+    w.x = to.x;
+    w.y = to.y;
+    w.path.shift();
+    stride -= d;
   }
+  w.moving = false;
+  const after = w.after;
+  w.after = null;
+  after?.();
 }
 
 /** A crate thrown from one spot to another: from the depot's door to whoever has come for it. */
@@ -128,19 +128,6 @@ export interface Flight {
   after: (() => void) | null;
 }
 export const flights: Flight[] = [];
-
-onMove((dx, dy) => {
-  const shift = (p: Pt): Pt => ({ x: p.x + dx, y: p.y + dy });
-  for (const w of walkers) {
-    w.x += dx;
-    w.y += dy;
-    w.path = w.path.map(shift);
-  }
-  for (const f of flights) {
-    f.from = shift(f.from);
-    f.to = shift(f.to);
-  }
-});
 
 export function toss(from: Pt, to: Pt, after: (() => void) | null = null): void {
   flights.push({ from, to, life: 0, ttl: 0.2 + Math.hypot(to.x - from.x, to.y - from.y) / 220, after });

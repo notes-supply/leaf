@@ -933,6 +933,7 @@ export async function openWorldUi(w: World, alone: () => void): Promise<void> {
   on.alone = alone;
   const capital = w.towns.find((t) => t.kind === "capital") ?? w.towns[0];
   // A yard played alone (`Later`) stands on no site: nothing of the country behind it, though a merge left it a site held.
+  joined.home = () => runningHome(w);
   joined.behind = () => !homeless.alone && !deckAt(S.site) && (mapShown() || runningHome(w) !== undefined);
   joined.over = over;
   joined.top = top;
