@@ -29,7 +29,7 @@ import {
 } from "@sequoia-leaf/factory";
 import { IN_THE_WAY, WATER } from "@sequoia-leaf/land";
 
-import { type Gate, laneFor } from "../lane.ts";
+import { type Gate, type Lane, laneFor, laneSteps } from "../lane.ts";
 
 /** Room either side of the arch for the people coming for orders, in art pixels. */
 export const GATE_VERGE = 4.5 * TILE_PX;
@@ -53,6 +53,21 @@ export function tellGate(land: Land, tx: number, ty: number): void {
   if (had?.[0] === tx && had[1] === ty) return;
   if (land.id === undefined) toldByLand.set(land, [tx, ty]);
   else toldById.set(land.id, [tx, ty]);
+}
+
+/** The yard can open before the country tells it where the gate stands.
+ * Trace the new lane while the map is arriving, leaving the gate and the
+ * visible layout alone. An edit or a newer answer takes precedence. */
+export function* prepareGate(y: Yard, tx: number, ty: number): Generator<void, Lane | undefined> {
+  const { land, rev } = y;
+  if (toldOf(land)) return;
+  const steps = laneSteps(y, siteGate(land, [tx, ty]));
+  while (y.rev === rev && !toldOf(land)) {
+    const next = steps.next();
+    if (next.done) return next.value;
+    yield;
+  }
+  return undefined;
 }
 
 /** The tile of the gate told for a land's site, or null where none was. */
