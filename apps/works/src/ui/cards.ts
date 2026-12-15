@@ -45,6 +45,7 @@ import {
   isItem,
   isMaker,
   isNode,
+  isRaw,
   type Item,
   ITEM_INFO,
   type Kind,
@@ -65,6 +66,7 @@ import {
   recipeSays,
   type Rocket,
   SPENT,
+  STOP,
   tierName,
   type Tool,
   TOOL_INFO,
@@ -97,7 +99,7 @@ import type { LoadSource } from "../sends/sources.ts";
 import { SHARES_BUTTON } from "../shares/names.ts";
 import { yardSfx } from "../sound.ts";
 import { armEnds, armPace } from "./arm.ts";
-import { offerRows, type Quote } from "./buyers.ts";
+import { offerRows, type Quote, wants } from "./buyers.ts";
 import { clearLineAction } from "./clear-line.ts";
 import type { CratePrint } from "./crate.ts";
 import { type DesignHands, designsCard, type DesignsPrint } from "./designs.ts";
@@ -124,8 +126,18 @@ import type { Flow } from "./numbers.ts";
 import { fitted, TOOL_ICON, yardIcon } from "./parts.ts";
 import { perkCard } from "./perks.ts";
 import type { Connection, PylonPrint } from "./power.ts";
-import { itemNames, itemRef, machineRef, nodeRef, pictureRef, recipeRef, stepRef, tierRef } from "./refs.ts";
-import type { Purpose } from "./relations.ts";
+import {
+  itemNames,
+  itemRef,
+  machineMention,
+  machineRef,
+  nodeRef,
+  pictureRef,
+  recipeRef,
+  stepRef,
+  tierRef,
+} from "./refs.ts";
+import type { ItemPurpose, Purpose } from "./relations.ts";
 import { signCard, type SignHands, type SignPrint } from "./signs.ts";
 import type { SorterPrint } from "./sorter.ts";
 import { type FarOutPrint, type MouthInPrint, wayBlocks, type WaysPrint } from "./splitter.ts";
@@ -149,8 +161,7 @@ export interface ItemPrint {
   readonly depotPay: number | null;
   /** Why the yard may not make it yet, or nothing. */
   readonly lock: string | null;
-  readonly purpose: Purpose | null;
-  readonly load: string | null;
+  readonly purpose: ItemPurpose;
   /** For a thing from the ground: each plot it lies in, how many tiles of it, and whether the plot is the yard's. */
   readonly found: readonly (readonly [Plot, number, boolean])[];
   /** The node in hand and the board's orders still asking for it, with how many they are owed. */
@@ -444,8 +455,6 @@ export interface Hands extends LandHands {
 
 // ---------- drawing a card from its print ----------
 
-const STEPS = ["From the ground", "Worked once", "Put together", "The guild's goods", "Takes the whole yard"];
-
 const nameOf = (k: number): string => KIND_INFO[k]?.name ?? "";
 /** A kind as a sentence starts with one: "A bench", "An assembler". */
 /** The class of the line on a standing piece's card that says how it stands: what the page measures to keep the card's size (`card.ts`). */
@@ -492,15 +501,22 @@ function itemCard(art: Art, p: ItemPrint, links: readonly Row[], hands: Hands): 
   const sources = madeRows(p);
   if (k === SPENT) sources.push({ label: "From", things: [{ ref: machineRef(REACTOR) }] });
   const uses = [{ label: "Asked for by", things: entries(p.asked) }, ...links, ...depositRows(p)];
-  const tag = p.depotPay === null ? "The depot and cart stops won't take this." : (STEPS[info?.step ?? 0] ?? "");
+  const { what, next, mentions } = p.purpose;
+  const sale = p.buyer && p.purpose.sale ? p.buyer : null;
+  // Keep the offer, cost and Send together ahead of a long ingredient list.
+  const offer = offerRows(p.buyer, hands.buyer, k).map((body) => ({ body }));
   return {
     ...itemFace(art, k),
-    ...(p.purpose && RECIPE[k] ? { glance: p.purpose.what } : { tag: p.purpose?.what ?? tag }),
-    ...(p.purpose ? { mentions: p.purpose.mentions } : {}),
-    brief: p.purpose?.what || recipeSays(k) || p.load || tag,
+    ...(sale ? {} : isRaw(k) ? { tag: what } : { glance: what }),
+    brief: sale ? wants(sale) : what,
     ...(p.depotPay === null
-      ? {}
+      ? {
+          mentions: [...mentions, machineMention(DEPOT), { name: "cart stops", ref: machineRef(STOP) }],
+          trouble: [...offer, { body: "The depot and cart stops won't take this." }],
+        }
       : {
+          mentions,
+          trouble: offer,
           aside: el(
             "span",
             "k-row k-tight",
@@ -519,12 +535,7 @@ function itemCard(art: Art, p: ItemPrint, links: readonly Row[], hands: Hands): 
     sections: sources
       .filter((r) => r.things.length)
       .map(({ label, things }) => ({ label, things, s: "things", look: "lines" })),
-    blocks: [
-      ...offerRows(p.buyer, hands.buyer).map((body) => ({ body })),
-      ...(p.purpose?.next ? [{ body: p.purpose.next }] : []),
-      ...(p.load === null ? [] : [{ body: p.load }]),
-      ...(p.lock && !links.length ? [{ body: `${p.lock}.` }] : []),
-    ],
+    blocks: [...(next ? [{ body: next }] : []), ...(p.lock && !links.length ? [{ body: `${p.lock}.` }] : [])],
     rows: uses.map(({ label, things }) => ({ label, things, look: "lines" })),
   };
 }

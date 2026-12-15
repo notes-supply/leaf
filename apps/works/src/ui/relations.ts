@@ -18,7 +18,6 @@ import {
   direction,
   DOES,
   feedingPieces,
-  FIRST_WANTED,
   forAt,
   gatheredAt,
   GATHERING,
@@ -36,13 +35,14 @@ import {
   ITEM_INFO,
   itemTier,
   type Kind,
+  kind,
   KIND_INFO,
   KIT,
   type Land,
   loadHolds,
   LOADING,
   locked,
-  MILL,
+  MINUTE,
   MIX_OF,
   nextOf,
   NONE,
@@ -53,6 +53,7 @@ import {
   RECIPE,
   type Recipe,
   RECIPES_N,
+  ROCKET_OF,
   ROCKETS_N,
   ROD,
   sortedWay,
@@ -70,7 +71,7 @@ import {
   type Yard,
 } from "@sequoia-leaf/factory";
 import type { Mention, Row } from "@sequoia-leaf/kit/card.ts";
-import { coinsText, tilesText } from "@sequoia-leaf/kit/say.ts";
+import { coinsText, tilesText, timeText } from "@sequoia-leaf/kit/say.ts";
 
 import { researchListed } from "../figure/reach.ts";
 import { feeds } from "../kinds/carrier.ts";
@@ -458,11 +459,51 @@ function useWords(n: Item, text: string): Purpose {
   return { what, next: text.slice(what.length).trim(), mentions };
 }
 
-export function itemPurpose(land: Land, open: Open, n: Item): Purpose | null {
-  // The lesson's Mill products lead to what uses them now, as in the tree.
-  const recipe = RECIPE[n];
-  if (recipe) return recipe.by === MILL && FIRST_WANTED[n] === 0 ? useWords(n, sentence(forAt(n, open.tier))) : null;
-  if (!isRaw(n)) return null;
+/** A good with no other use yet can lead with the actual buyer where there is one. */
+export interface ItemPurpose extends Purpose {
+  readonly sale?: true;
+}
+
+/** The same next use leads the goods card and the closest study view.
+ * A launch and a machine that takes a good without a recipe do not appear in forAt. */
+function productUse(land: Land, open: Open, n: Item): ItemPurpose {
+  const { uses, pieces, launches } = usesOf(land, open, n);
+  const many = ITEM_INFO[n]?.many ?? "";
+  const by = launches.length ? kind("launchpad") : pieces[0];
+  if (by !== undefined) {
+    const piece = machineMention(by);
+    const fuel = BURNS[by]?.fuels.find((f) => f.fuel === n);
+    const what = fuel
+      ? `Burns for ${timeText((60 * fuel.ticks) / MINUTE)} in the ${piece.name}.`
+      : launches.length
+        ? `Use at the ${piece.name}.`
+        : `The ${piece.name} takes ${many}.`;
+    return { what, next: "", mentions: [piece] };
+  }
+  if (uses.length) return useWords(n, sentence(forAt(n, open.tier)));
+  const depot = machineMention(DEPOT);
+  if (ROCKET_OF[n])
+    return { what: `Launching it counts as a delivery to the ${depot.name}.`, next: "", mentions: [depot] };
+  const wants = ALL_GOALS.find(
+    (g) => GOALS[g]?.kind === "commission" && listedGoal(open, g) && open.done[g] !== 1 && (GOALS[g]?.want[n] ?? 0) > 0,
+  );
+  if (wants !== undefined) {
+    const name = GOALS[wants]?.title ?? "";
+    return { what: `Used in “${name}”.`, next: "", mentions: [{ name, ref: nodeRef(wants) }] };
+  }
+  const tier = itemTier(n);
+  if (ITEM_INFO[n]?.unsold && tier > open.tier && tier < TIERS.length) return useWords(n, `Save it for tier ${tier}.`);
+  return { what: `Sell ${many} at the ${depot.name}.`, next: "", mentions: [depot], sale: true };
+}
+
+export function itemPurpose(land: Land, open: Open, n: Item): ItemPurpose {
+  const load = loadHolds(n);
+  if (load) {
+    const piece = machineMention(UNPACKER);
+    const good = ITEM_INFO[load.thing]?.many ?? "";
+    return useWords(n, `Use an ${piece.name} to get ${good}. ${forAt(load.thing, open.tier)}`);
+  }
+  if (!isRaw(n)) return productUse(land, open, n);
   const text = forAt(n, open.tier);
   const { uses, pieces } = usesOf(land, open, n);
   // Give the machine as well when the whole use fits in one recipe the member can make now.
@@ -480,20 +521,7 @@ export function studyPurpose(land: Land, open: Open, g: Goal, rewards: readonly 
   if (!info) return "";
   if (info.kind === "commission") return `Opens tier ${info.tier + 1}.`;
   const [first, more] = rewards;
-  if (first?.is === "recipe") {
-    const n = first.item;
-    const { uses, pieces, launches } = usesOf(land, open, n);
-    const many = ITEM_INFO[n]?.many ?? first.name;
-    if (launches.length) return `Launch pads take ${many}.`;
-    const by = pieces[0];
-    if (by !== undefined) return `The ${(KIND_INFO[by]?.name ?? "").toLowerCase()} takes ${many}.`;
-    if (uses.length) return sentence(forAt(n, open.tier));
-    const wants = ALL_GOALS.find(
-      (other) => isNode(other) && listedGoal(open, other) && (GOALS[other]?.want[n] ?? 0) > 0,
-    );
-    if (wants !== undefined) return `Used in “${GOALS[wants]?.title}”.`;
-    return `Sell ${many} at the depot.`;
-  }
+  if (first?.is === "recipe") return productUse(land, open, first.item).what;
   if (first?.is === "grade" && more && !carries(first.kind))
     return (
       "Speeds up " +
@@ -506,8 +534,9 @@ export function studyPurpose(land: Land, open: Open, g: Goal, rewards: readonly 
   return info.pay ? `Pays ${coinsText(info.pay)}.` : "";
 }
 
-export function itemRows(land: Land, open: Open, n: Item): Row[] {
+export function itemRows(land: Land, open: Open, n: Item, shown: readonly Mention[] = []): Row[] {
   const { uses, pieces, launches } = usesOf(land, open, n);
+  const other = pieces.filter((k) => !shown.some((m) => m.ref === machineRef(k)));
   const recipe = RECIPE[n];
   const beside = RECIPES_N.filter((r) => r.also === n && itemTier(r.out) <= open.tier);
   return [
@@ -521,7 +550,7 @@ export function itemRows(land: Land, open: Open, n: Item): Row[] {
           },
         ]
       : []),
-    ...(pieces.length ? [{ label: "Used by", things: pieces.map((k) => ({ ref: machineRef(k) })) }] : []),
+    ...(other.length ? [{ label: "Used by", things: other.map((k) => ({ ref: machineRef(k) })) }] : []),
     ...(launches.length
       ? [
           {

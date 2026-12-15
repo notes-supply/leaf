@@ -15,6 +15,7 @@ import { button, centre, type Journey, starting, watchPresses } from "../../../p
 import { POST_NAME } from "../src/country/passengers.ts";
 import { itemRef, machineRef, recipeRef } from "../src/ui/refs.ts";
 import { chargeVisit, chargeYard } from "./charge.ts";
+import { goods, goodsYard } from "./goods.ts";
 import { heatVisit, heatYard } from "./heat.ts";
 import { bring as bringOnPhone, lesson } from "./lesson.ts";
 import { link, pinned, placed } from "./line.ts";
@@ -33,6 +34,7 @@ const phoneVisit = process.env.LEAF_JOURNEY_PART === "phone";
 const crateVisit = process.env.LEAF_JOURNEY_PART === "crate";
 const millVisit = process.env.LEAF_JOURNEY_PART === "mill";
 const lessonVisit = process.env.LEAF_JOURNEY_PART === "lesson";
+const goodsVisit = process.env.LEAF_JOURNEY_PART === "goods";
 const makersVisit = process.env.LEAF_JOURNEY_PART === "makers";
 const routingVisit = process.env.LEAF_JOURNEY_PART === "routing";
 const charging = process.env.LEAF_JOURNEY_PART === "charge";
@@ -52,6 +54,7 @@ const phone = phoneVisit
         charging ||
         heatLines ||
         powerLines ||
+        goodsVisit ||
         makersVisit ||
         phoneTree ||
         buyersVisit
@@ -2588,6 +2591,7 @@ const visits = {
   heat: (j: Journey) => (heatLines ? heatVisit(j, (dx, dy) => nearDepot(j, dx, dy)) : Promise.resolve()),
   power: (j: Journey) => (powerLines ? powerVisit(j, (dx, dy) => nearDepot(j, dx, dy)) : Promise.resolve()),
   routing: (j: Journey) => (routingVisit ? routing(j, (dx, dy) => nearDepot(j, dx, dy)) : Promise.resolve()),
+  goods: (j: Journey) => (goodsVisit ? goods(j, (dx, dy) => nearDepot(j, dx, dy)) : Promise.resolve()),
   makers: (j: Journey) => (makersVisit ? makers(j, (dx, dy) => nearDepot(j, dx, dy)) : Promise.resolve()),
   stalls: (j: Journey) => (stallsVisit ? stalls(j, (dx, dy) => nearDepot(j, dx, dy)) : Promise.resolve()),
   buyers: (j: Journey) =>
@@ -2953,15 +2957,17 @@ if (import.meta.main) {
               ? heatYard()
               : powerLines
                 ? powerYard()
-                : makersVisit
-                  ? makingThings()
-                  : part === "keel"
-                    ? orbitalYard("keel")
-                    : part === "orbit"
-                      ? orbitalYard("last")
-                      : tier === null
-                        ? TESTER
-                        : F.create({ tier, seed: 3 });
+                : goodsVisit
+                  ? goodsYard()
+                  : makersVisit
+                    ? makingThings()
+                    : part === "keel"
+                      ? orbitalYard("keel")
+                      : part === "orbit"
+                        ? orbitalYard("last")
+                        : tier === null
+                          ? TESTER
+                          : F.create({ tier, seed: 3 });
     if (yard === TESTER) crossing(yard);
     if (!part || part === "reactor") (process.env.LEAF_JOURNEY_LIVE ? liveRods : reactorBlock)(yard);
     await stage(base, "works", [{ text: F.encode(yard) }]);

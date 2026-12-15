@@ -938,6 +938,45 @@
       .k-info .wide-ports .k-named[data-ref^="item:"] {
         white-space: nowrap;
       }
+      /* Keep the buyer, dock cost and Send together without shrinking sentences. */
+      .k-tip.k-info.pinned[data-kit-card^="item:"]:has(.trade-quote) {
+        --k-info-gap: var(--k-label-gap);
+        padding: var(--k-row-gap);
+        .k-info-block {
+          padding: var(--k-label-gap);
+        }
+        .k-info-glance,
+        .trade-quote {
+          line-height: var(--t-m);
+        }
+        .trade-quote .k-row {
+          gap: var(--k-label-gap);
+        }
+        /* The cue can sit just below Send. Keep the action above the scroll fade. */
+        .trade-quote .wide {
+          z-index: 1;
+        }
+        .k-info-head,
+        .k-info-main,
+        .k-info-stat {
+          gap: var(--k-label-gap);
+        }
+        .k-info-stats {
+          grid-template-columns: repeat(3, minmax(0, auto));
+          gap: var(--k-label-gap);
+        }
+        .k-info-pic {
+          padding: 0;
+          min-width: 44px;
+          min-height: 44px;
+        }
+      }
+      /* Keep a good with the comma or full stop that follows it. A long
+         commission title can still wrap as one link. */
+      .k-info[data-kit-card^="item:"] .k-info-glance .k-named:is([data-ref^="item:"], [data-ref^="machine:"]) {
+        display: inline;
+        white-space: nowrap;
+      }
       /* Keep the last name with its sentence when a use or a stoppage wraps. */
       .k-info[data-kit-card^="item:"] .k-info-glance,
       .k-info:has(.recipe-run) .k-info-glance,

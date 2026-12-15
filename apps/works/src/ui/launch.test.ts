@@ -111,12 +111,12 @@ test("its pips show the bars of the cell it holds ready, fill as it charges, and
 
 test("a charged cell's card and a rocket's name the charger and the launch pad before either is known", async () => {
   await opened(yard(8), 1_000);
-  expect(madeOf(TWO)).toEqual([
-    ["Charged from", [`${itemRef(CHARGED.plain)} `, `${itemRef(ONE)} `, `${itemRef(TWO)} `]],
-    ["In", [`${machineRef(CHARGER)} 60 /min`]],
-    ["Every 60 seconds it becomes", [`${itemRef(ONE)} `]],
+  expect(madeOf(TWO).map(([, things]) => things)).toEqual([
+    [`${itemRef(CHARGED.plain)} `, `${itemRef(ONE)} `, `${itemRef(TWO)} `],
+    [`${machineRef(CHARGER)} 60 /min`],
+    [`${itemRef(ONE)} Every 1 min`],
   ]);
-  expect(madeOf(ONE).at(-1)).toEqual(["Every 60 seconds it becomes", [`${itemRef(CHARGED.plain)} `]]);
+  expect(madeOf(ONE).at(-1)?.[1]).toEqual([`${itemRef(CHARGED.plain)} Every 1 min`]);
   expect(madeOf(item("rocket"))).toEqual([
     ["Launched with", [`${itemRef(HULL)} ×900`, `${itemRef(FUEL)} ×3,600`, `${itemRef(THREE)} ×1,000`]],
     ["From", [`${machineRef(PAD)} `]],

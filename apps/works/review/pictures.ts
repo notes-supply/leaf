@@ -13,6 +13,7 @@ import { readWorld } from "@sequoia-leaf/world";
 
 import { freeGates } from "../src/outposts/gates.ts";
 import { chargeYard } from "./charge.ts";
+import { boxes, goodsYard } from "./goods.ts";
 import { heatYard } from "./heat.ts";
 import { linkFit } from "./link-fit.ts";
 import { makingThings } from "./makers.ts";
@@ -49,6 +50,7 @@ interface Scene {
     | "charge"
     | "heat"
     | "power"
+    | "goods"
     | "makers"
     | "short"
     | "depot"
@@ -114,6 +116,11 @@ const lesson = (dx: number, dy: number, good?: F.Item, step = false): Scene => (
   `,
   visible: canvas,
 });
+
+function goodScene(name: keyof typeof boxes): Scene {
+  const [dx, dy] = boxes[name];
+  return { ...lesson(dx, dy, F.item(name)), stage: "goods" };
+}
 
 const picturePiece = (kind: string) =>
   name === "carts"
@@ -200,6 +207,12 @@ const scenes: Record<string, Scene> = {
   "wheel-dark": { ...lesson(12, 2), stage: "power" },
   "splitter-lines": { ...lesson(-3, 0), stage: "routing" },
   "sorter-lines": { ...lesson(-3, 2), stage: "routing" },
+  "goods-gear": goodScene("gear"),
+  "goods-hull": goodScene("hull"),
+  "goods-brass": goodScene("brass"),
+  "goods-pitch": goodScene("pitch"),
+  "goods-load": goodScene("deadfall20"),
+  "goods-cell": goodScene("charged3"),
   "bench-tools": { ...lesson(-3, 0), stage: "makers" },
   "workshop-lanterns": { ...lesson(3, 0), stage: "makers" },
   "lesson-gatherer": lesson(-5, -3),
@@ -430,6 +443,7 @@ const scenes: Record<string, Scene> = {
     open: (_, town) => `works.sendTo(); worksPickGate(${town})`,
     visible: ".c-picking .c-dock .c-goods",
   },
+  "goods-buyer": { page: "works", stage: "orders", open: (_, site) => `worksTownCard(${site})`, visible: ".c-builds" },
   town: { page: "works", stage: "orders", open: (_, site) => `worksTownCard(${site})`, visible: ".c-dock" },
   square: { page: "works", stage: "orders", open: (_, site) => `worksTownCard(${site})`, visible: ".c-dock" },
   keeper: { page: "works", stage: "orders", open: (_, site) => `worksTownCard(${site})`, visible: ".c-dock" },
@@ -659,15 +673,17 @@ async function prepare(base: string, fixture: Scene["stage"] = "mid"): Promise<{
                   ? heatYard()
                   : fixture === "power"
                     ? powerYard()
-                    : fixture === "makers"
-                      ? makingThings()
-                      : fixture === "bench"
-                        ? blockedBench()
-                        : fixture === "input"
-                          ? sideFeed()
-                          : gates
-                            ? F.create({ tier: gateTier, seed: 3 })
-                            : staged(fixture === "orders" ? "study" : fixture);
+                    : fixture === "goods"
+                      ? goodsYard()
+                      : fixture === "makers"
+                        ? makingThings()
+                        : fixture === "bench"
+                          ? blockedBench()
+                          : fixture === "input"
+                            ? sideFeed()
+                            : gates
+                              ? F.create({ tier: gateTier, seed: 3 })
+                              : staged(fixture === "orders" ? "study" : fixture);
   if (name === "first-pole") {
     fillHand(yard);
     yard.told = yard.done.length;
@@ -817,6 +833,7 @@ async function prepare(base: string, fixture: Scene["stage"] = "mid"): Promise<{
     await stage(base, "world", [{ built: { town: capital, sold: { glass: 10 } } }]);
     return { at: capital, focus: `worksCountryAt(${redwood.x + redwood.w - 0.75}, ${redwood.y})` };
   }
+  if (fixture === "goods") await stage(base, "orders", []);
   if (fixture === "orders") {
     const orders = await stage(base, "orders", []);
     if (!orders || typeof orders !== "object" || !("saltby" in orders) || typeof orders.saltby !== "number")
@@ -1395,6 +1412,7 @@ function steps(view: Scene, at: number, focus = ""): Step[] {
     view.stage === "charge" ||
     view.stage === "heat" ||
     view.stage === "power" ||
+    view.stage === "goods" ||
     view.stage === "makers" ||
     (view.stage === "depot" && !hasHall) ||
     view.stage === "bench" ||
@@ -1405,6 +1423,7 @@ function steps(view: Scene, at: number, focus = ""): Step[] {
     (view === recipe ||
       name === "outpost" ||
       view.lesson ||
+      name === "goods-buyer" ||
       name === "sale-sign" ||
       name === "mill-aim" ||
       name === "save-place" ||
@@ -1798,6 +1817,16 @@ function steps(view: Scene, at: number, focus = ""): Step[] {
     ...(name === "splitter" && w >= 660 ? [...press("Rotate"), ["wait", 400]] : []),
     ...(view.stage === "bench" ? turnBench(i === 0, w < 660) : []),
     ...(view.lesson ? lessonCard(view.lesson) : []),
+    ...(name === "goods-buyer"
+      ? [
+          tapElement(`document.querySelector('.c-builds [data-ref="item:${F.item("hull")}"]')`),
+          until(
+            `document.querySelector('${card}[data-kit-card="item:${F.item("hull")}"]')`,
+            "No card for Saltby's building good at " + w,
+          ),
+          ["wait", 300],
+        ]
+      : []),
     ...(name === "bench-lesson" ? [until('works.state().nudge === "bench"', "No Bench lesson")] : []),
     ...(view.stage === "depot" ? depotSteps(i === 0) : []),
     ...(name === "take-home" && i === 0
@@ -1859,6 +1888,9 @@ function steps(view: Scene, at: number, focus = ""): Step[] {
       ? []
       : [["eval", checkUndo(w) ? `(window.roomFit = ${measure}, true)` : measure]]),
     ...(!preview && process.env.LEAF_PICTURE_CARDS === "1" ? cardPictures(w) : []),
+    ...(name === "goods-buyer"
+      ? [...press("Saltby"), until('!document.querySelector(".k-info.pinned")', "Still on the good")]
+      : []),
     ...(name === "splitter-dock" && w < 660 ? turnSplitter() : []),
     ...(readsQuestion
       ? [
