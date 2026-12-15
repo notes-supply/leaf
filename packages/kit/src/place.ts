@@ -219,16 +219,17 @@ export function roomiest(
   const both = off.length ? fitsBeside(size, thing, room, ends) : null;
   if (off.length) {
     // Keep the side a full card took clear of the press, even when it needs to scroll.
-    const scroll = scrollingPlace(
-      size,
-      thing,
-      room,
-      [...ends, ...off.filter((b) => !b.reserve).map(around)],
-      both?.side,
-    );
+    const controls = off.filter((b) => !b.reserve).map(around);
+    const scroll = scrollingPlace(size, thing, room, [...ends, ...controls], both?.side);
     if (scroll) return scroll;
+    // The full footprint can leave no side wide enough. A linked card can
+    // use that space and still leave Back clear of the controls.
+    if (!both)
+      return (
+        fitsBeside(size, other, room, off) ?? scrollingPlace(size, other, room, controls) ?? beside(size, other, room)
+      );
   }
-  return both ?? fitsBeside(size, other, room, off) ?? beside(size, other, room);
+  return both ?? beside(size, other, room);
 }
 
 export function clear(

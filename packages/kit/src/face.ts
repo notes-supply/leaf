@@ -22,7 +22,7 @@ export interface Stat {
 
 export interface Block {
   readonly title?: string;
-  readonly note?: string;
+  readonly note?: string | Node;
   readonly body?: string | Node;
   /** Let the actions scroll before cutting a diagram into separate views. */
   readonly together?: boolean;
@@ -285,7 +285,7 @@ function statOf(s: Stat, h: Hands): HTMLElement {
 
 function blockOf(b: Block, d: Description, h: Hands): HTMLElement {
   const title = b.title ? el("b", "k-info-title", { text: b.title }) : null;
-  const note = b.note ? el("span", "k-info-note", { text: b.note }) : null;
+  const note = b.note ? el("span", "k-info-note", {}, b.note) : null;
   const body = b.body === undefined ? null : el("div", "k-read k-info-body", {}, ...prose(b.body, d, h));
   if (b.line) return el("div", `k-info-block line${b.lit ? " lit" : ""}`, {}, title, body, note);
   return el(

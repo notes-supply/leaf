@@ -1,0 +1,9 @@
+{
+  "id": "arm-card-links",
+  "at": "2026-12-15T02:24Z",
+  "title": "A placed Arm's card links its pickup and drop",
+  "lines": [
+    "The Arm card names the pieces at its pickup and drop, and you can follow each one. If a square is empty, it shows the direction and distance.",
+    "A separate line says what the Arm is waiting for or moving. The good picked under Only this item is a link too."
+  ]
+}

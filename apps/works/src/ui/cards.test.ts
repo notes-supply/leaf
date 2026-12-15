@@ -28,6 +28,7 @@ import {
   ITEM_INFO,
   LAND,
   landFrom,
+  LEAPFROG,
   litOf,
   MILL,
   MILLI,
@@ -38,6 +39,7 @@ import {
   refusal,
   reopen,
   setFirst,
+  setHop,
   setMouth,
   setRecipe,
   setSort,
@@ -178,6 +180,28 @@ describe("a card", () => {
     expect(before).toMatchObject({ line: "Waiting for planks and ingots to make tools.", perMinute: "30 /min" });
     expect(after).toMatchObject({ line: "Waiting for planks and ingots to make tools.", perMinute: "21 /min" });
     expect(cardKey(ref)).not.toBe(key);
+  });
+
+  test("an Arm follows both ends across a change of reach and a turn, even between matching belts", () => {
+    const y = create({ seed: 3, tier: 5 });
+    S.world = y;
+    const here = xy(0, 3);
+    const ref = tileRef(tileNear(0, 3));
+    expect(build(y, LEAPFROG, ...here, 0, Infinity).ok).toBe(true);
+    for (const x of [-4, -1, 2, 4]) expect(build(y, BELT, ...xy(x, 3), 0, Infinity).ok).toBe(true);
+    const west = tileRef(tileNear(-4, 3));
+    const east = tileRef(tileNear(4, 3));
+    expect(purposeLinks(ref)).toEqual([tileRef(tileNear(-1, 3)), tileRef(tileNear(2, 3))]);
+    expect(setHop(y, ...here, { pickup: 4, reach: 3, item: item("gear") })).toBe(true);
+    expect(purposeLinks(ref)).toEqual([west, east]);
+    const p = printOf(ref);
+    if (p?.card !== "standing") throw Error("No Arm");
+    expect(saidOf(p)).toContain(ITEM_INFO[item("gear")]?.many ?? "missing item");
+    expect(turn(y, ...here, 2)).toBe(true);
+    expect(purposeLinks(ref)).toEqual([east, west]);
+    // The north drop is on the far edge of the depot, not its own tile.
+    expect(turn(y, ...here, 3)).toBe(true);
+    expect(purposeLinks(ref)).toEqual([tileRef(tileNear(0, 0))]);
   });
 
   test("of a splitter prints each way shut and the way it puts first, and changes when another is put first", () => {

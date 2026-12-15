@@ -158,6 +158,7 @@ import { launchPrint } from "./launch.ts";
 import { flowOf, numbersOf, saysNumbers } from "./numbers.ts";
 import { clockRef, machineRef, nodeRef, orderRef, rocketUnlock, sharesRef } from "./refs.ts";
 import {
+  armAt,
   beltAt,
   gatheringAt,
   goalRows,
@@ -408,13 +409,16 @@ function standingPrint(i: number, k: Kind): StandingPrint {
         ? makingAt(k, flow?.out)
         : recipeAt(w, i, k, flow?.out, !!cause)
       : null;
-  const purpose = usual ?? made ?? (MIX_OF[k] ? piecePurpose(k) : null);
+  const purpose = arm ? armAt(w, i) : (usual ?? made ?? (MIX_OF[k] ? piecePurpose(k) : null));
   // The deposit or recipe and effective rate have their own places even while stopped.
+  const moving = arm ? asItem(h.also[r] ?? NONE) : null;
   const working =
-    (usual || made || MIX_OF[k]) && st?.state === "working"
+    (usual || made || MIX_OF[k] || arm) && st?.state === "working"
       ? rate.share < 1
         ? `Power is short. Working at ${Math.floor(rate.share * 100)}%.`
-        : "Working."
+        : moving === null
+          ? "Working."
+          : `Moving ${ITEM_INFO[moving]?.many}.`
       : null;
   return {
     card: "standing",

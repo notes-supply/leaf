@@ -15,6 +15,7 @@ import { button, centre, type Journey, starting, watchPresses } from "../../../p
 import { POST_NAME } from "../src/country/passengers.ts";
 import { itemRef, recipeRef } from "../src/ui/refs.ts";
 import { bring as bringOnPhone, lesson } from "./lesson.ts";
+import { link, pinned, placed } from "./line.ts";
 import { makers, makingThings } from "./makers.ts";
 import { orbitalYard } from "./orbit.ts";
 import { buildAndClock, buyPlot, phoneHistory } from "./phone-work.ts";
@@ -277,6 +278,27 @@ async function armAcross(j: Journey): Promise<void> {
   await close();
 }
 
+/** The belt and crate are four tiles away. The mill two tiles away is not the drop. */
+async function followArm(j: Journey): Promise<void> {
+  const base = await j.point('(({x,y})=>win.worksYardAt(x,y+3))(win.worksPieces("Depot")[0])');
+  await j.tap("Arm", base);
+  for (const [name, kind, n] of [
+    ["Pickup belt", F.BELT, 1],
+    ["Drop crate", F.CRATE, 2],
+  ] as const) {
+    await j.until("the Arm in the yard", placed(F.LEAPFROG));
+    const end = `document.querySelector('.k-info.pinned .arm-line > span:nth-child(${n}) [data-ref^="tile:"]')`;
+    const ref = await j.read(`${end}?.dataset.ref`);
+    if (typeof ref !== "string") throw Error("No link to the " + name);
+    await j.press(name, end);
+    await j.until(name, `${pinned(ref)} && ${placed(kind)}`);
+    if (kind === F.CRATE) await j.until("the delivered gear", crateHolds(F.item("gear")));
+    await j.press("Back", button("Back", ".k-info.pinned button"));
+  }
+  await j.until("back at the Arm", placed(F.LEAPFROG));
+  await j.press("Close", button("Close", ".k-info.pinned button"));
+}
+
 async function leapfrog(j: Journey): Promise<void> {
   const tile = (dx: number, dy: number) =>
     j.point(`(({x,y})=>win.worksYardAt(x+${dx},y+${dy}))(win.worksPieces("Depot")[0])`);
@@ -290,8 +312,8 @@ async function leapfrog(j: Journey): Promise<void> {
   await j.input("key", "Escape");
   await j.until("closed before Redo", '!document.querySelector(".k-info.pinned")');
   await j.press("Redo", button("Redo", "#yard-history button:enabled"));
-  const placed = await tile(0, 3);
-  await j.input("tap", placed.x, placed.y);
+  const baseAgain = await tile(0, 3);
+  await j.input("tap", baseAgain.x, baseAgain.y);
   await j.until("Redo takes from the near belt again", chosenPickup(1));
   await j.press("2 tiles ahead", armDrop(2));
   await j.until("drop at the mill", chosenDrop(2));
@@ -347,6 +369,12 @@ async function armSettings(j: Journey): Promise<void> {
   await j.press("Gear", armSlot("Gear"));
   await j.until("gears only", gear);
   await j.picture("arm-choice");
+  const selected = itemRef(F.item("gear"));
+  await j.press("Only this item", link(selected, ".k-info-note"));
+  await j.until("the selected good", pinned(selected));
+  await j.picture("arm-selected");
+  await j.press("Back", button("Back", ".k-info.pinned button"));
+  await j.until("back to the same Arm", `${chosenPickup(4)} && ${chosenDrop(4)} && ${gear}`);
   const rotate = centre(button("Rotate", ".k-info.pinned button"));
   const atTurn = await j.point(rotate);
   for (const dir of ["north", "east", "south", "west"]) {
@@ -2473,6 +2501,7 @@ const visits = {
       ["Undo removing the belt, then Redo", () => beltHistory(j)],
       ["Turn a splitter four times in place", () => turnPiece(j, "Splitter")],
       ["Set both ends in hand and take gears across two lines and a mill", () => armAcross(j)],
+      ["Follow the Arm to both ends of the crossing", () => followArm(j)],
       ["Undo the pickup and feed a mill over a second belt", () => leapfrog(j)],
       ["Set both ends to the neighbouring belts at full speed", () => armBeside(j)],
       ["Set reach and Only this item, Undo and take Another Arm", () => armSettings(j)],

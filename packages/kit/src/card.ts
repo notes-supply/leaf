@@ -418,8 +418,15 @@ function placeCard(card: HTMLElement, o: Open, how: "keep" | "follow" | "new"): 
 
 // A link vanishes when followed. Keep the next card off the press, including
 // when a canvas follows its piece without measuring the card again.
-const offPress = (o: Open, origin: Spot | null): Spot | null =>
-  o.avoid && origin && !origin.keep?.partner ? { ...origin, keep: { ...origin.keep, partner: o.avoid } } : origin;
+function offPress(o: Open, origin: Spot | null): Spot | null {
+  if (!o.avoid || !origin) return origin;
+  // An Arm already protects its base as well as its sweep. Keep that
+  // space with the other controls, giving the last press first claim.
+  const { partner, clear } = origin.keep ?? {};
+  const keep = { ...origin.keep, partner: o.avoid };
+  if (partner) keep.clear = () => [...(clear?.() ?? []), partner];
+  return { ...origin, keep };
+}
 
 function placeNow(card: HTMLElement, o: Open, how: "keep" | "follow" | "new"): boolean {
   const isSheet = card.classList.contains("sheet");
