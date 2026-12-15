@@ -755,6 +755,8 @@ interface Kept {
   readonly docks: string;
   readonly plots: string;
   readonly costs: Float32Array;
+  /** Costs when we traced the lane, before any harmless edits away from it. */
+  readonly traced: Float32Array;
 }
 
 const kept = new WeakMap<Yard, Kept>();
@@ -763,7 +765,7 @@ const recentLane = new WeakMap<Land, Kept>();
 /**
  * The yard's lane from `gate`, kept by the yard: worked out again only when it could come out otherwise
  * (the gate, the depot or the docks changed, a tile a way crosses got dearer, or a tile anywhere got
- * cheaper); else the lane it had, the very same value, so nothing drawn from it is made again.
+ * cheaper without restoring the original costs); else the very same lane, so nothing drawn from it is made again.
  */
 export function laneFor(y: Yard, gate: Gate): Lane {
   return atOnce(laneSteps(y, gate));
@@ -782,18 +784,20 @@ export function* laneSteps(y: Yard, gate: Gate): Generator<void, Lane> {
     .join();
   const plots = y.plots.join();
   const previous = had ?? recentLane.get(y.land);
-  // Only edits to this copy can use the off-path shortcut. A new copy must
-  // match every cost, each dock's outlet and every plot boundary.
-  const lane =
+  // Only edits to this copy can use the off-path shortcut. Lifting a piece
+  // can make tiles cheaper, but restoring the exact costs of the original
+  // search always yields the same lane, even on a fresh copy.
+  const reuse =
     previous &&
     previous.gate === gateKey &&
     previous.depot === depot &&
     previous.docks === docks &&
     previous.plots === plots &&
-    (had ? same(had, costs) : equalCosts(previous.costs, costs))
-      ? previous.lane
-      : yield* trace(y, gate, costs);
-  const made = { lane, rev: y.rev, gate: gateKey, depot, docks, plots, costs };
+    ((had ? same(had, costs) : equalCosts(previous.costs, costs)) ||
+      (previous.traced !== previous.costs && equalCosts(previous.traced, costs)));
+  const lane = reuse ? previous.lane : yield* trace(y, gate, costs);
+  const traced = reuse ? previous.traced : costs;
+  const made = { lane, rev: y.rev, gate: gateKey, depot, docks, plots, costs, traced };
   kept.set(y, made);
   recentLane.set(y.land, made);
   return lane;

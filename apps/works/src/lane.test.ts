@@ -77,7 +77,7 @@ describe("the yard's lane", () => {
     expect(underPieces(next, bent)).toBe(0);
   });
 
-  test("a piece put down away from it leaves the very same lane", () => {
+  test("a piece put down then lifted away from the lane leaves the very same lane", () => {
     const y = staged("hall");
     const gate = gateIn(y);
     const before = laneFor(y, gate);
@@ -86,6 +86,9 @@ describe("the yard's lane", () => {
     const done = give(y, { do: "build", kind: "crate", ...at(y, i), dir: 0 });
     expect("refused" in done).toBe(false);
     expect(laneFor(y, gate)).toBe(before);
+    expect("refused" in give(y, { do: "remove", ...at(y, i) })).toBe(false);
+    expect(laneFor(y, gate)).toBe(before);
+    expect(before).toEqual(makeLane(y, gate));
   });
 
   test("a piece put down on it bends it round the piece, near the piece alone, and never under it", () => {
