@@ -15,6 +15,8 @@ export interface Chip {
 export interface Stat {
   readonly label: string;
   readonly value: string;
+  /** Link a name inside the value when the row itself has no action. */
+  readonly mentions?: readonly Mention[];
   readonly mark?: "raised" | "lowered" | "cracked";
   readonly ref?: Ref;
   readonly hint?: string;
@@ -278,7 +280,7 @@ function statOf(s: Stat, h: Hands): HTMLElement {
     "k-info-stat",
     ref ? { type: "button" } : {},
     el("span", "k-label", { text: s.label }),
-    el("b", tone, { text: s.value }),
+    el("b", tone, {}, ...(s.mentions && !ref ? phraseOf(h, s.value, s.mentions).drawn : [s.value])),
   );
   if (ref) h.link(box, ref);
   return box;

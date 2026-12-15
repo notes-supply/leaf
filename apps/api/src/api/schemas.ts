@@ -320,6 +320,7 @@ export const PostBody = Schema.Struct({
 export const PostDone = Schema.Struct({ post: PostShown, paid: Schema.Int, marks: Schema.optional(Schema.Int) });
 
 export const TownsShown = Schema.Struct({
+  helpEarned: Schema.Int,
   signs: Signs,
   post: PostShown,
   towns: Schema.Array(

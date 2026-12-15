@@ -1,17 +1,40 @@
-import { MILLI } from "@sequoia-leaf/factory";
+import { helpLeft, MILLI, STUDY, type Yard } from "@sequoia-leaf/factory";
+import { type Description, mentions } from "@sequoia-leaf/kit/card.ts";
+import { el } from "@sequoia-leaf/kit/dom.ts";
 import { whole } from "@sequoia-leaf/kit/say.ts";
 
 import { paid } from "../sends/prices.ts";
+import { machineRef } from "./refs.ts";
 
 export const coins = (n: number) => `${whole(n)} ${n === 1 ? "Coin" : "Coins"}`;
 export const orderRate = { label: "On arrival", value: `${paid(MILLI)} each` };
-/** A small delivery can earn a fraction of a unit. The Study counts tenths too. */
-export const helpWorth = (n: number) => whole(Math.floor(n / 10)) + (n % 10 ? `.${n % 10}` : "");
-export const matching = (n: number) => `Town help doubles goods here. ${helpWorth(n)} worth left.`;
+/** Board receipts and the simulated yard arrive independently. Only the yard knows how much has been used. */
+export function helpBalance(home: Yard, awarded: number) {
+  const pending = awarded - home.townHelp.earned;
+  return pending > 0 ? { pending: true, worth: pending } : { pending: false, worth: helpLeft(home) };
+}
+
+/** All help on a receipt is stored in tenths. Keep even a part unit visible without rounding it up. */
+export const helpWorth = (n: number) => (n > 0 && n < 10 ? "<1" : whole(Math.floor(n / 10)));
+export const helpLine = "Town help doubles goods for a Study or plot clearing. 10 help turns 10 worth into 20.";
+const helpRef = "town-help:worth";
+export const helpNames = [
+  { name: "help", ref: helpRef },
+  { name: "Help", ref: helpRef },
+];
+export const helpLinks = (text: string) => mentions(text, helpNames);
+export const helpCard = (): Description => ({
+  name: "Town help",
+  blocks: [{ body: helpLine }],
+  mentions: [{ name: "Study", ref: machineRef(STUDY) }],
+});
+export const matching = (n: number) =>
+  el("span", "", {}, ...helpLinks(`Town help doubles goods here. ${helpWorth(n)} worth left.`));
 export const bonus = (n: number, help?: number) => coins(n) + (help ? ` + ${helpWorth(help)} help` : "");
 
-/** A more valuable mix can only raise this quote. */
-export const finishBonus = (n: number, help?: number) => (help ? `${coins(n)} · ${helpWorth(help)}+ help` : coins(n));
+/** The cheapest remaining mix is a lower bound. Keep a sub-unit quote separate from the exact receipt. */
+export const finishBonus = (n: number, help?: number) =>
+  help ? `${coins(n)} · ${whole(Math.floor(help / 10))}+ help` : coins(n);
 
 type Share = { now: number; most: number; help?: number; possible?: number };
 
@@ -27,7 +50,7 @@ export function townOffer(pays: { most: number; all: number; possible?: number }
 export function townPay(cartPay: number | undefined, share: Share) {
   return [
     ...(cartPay === undefined ? [] : [orderRate, { label: "Paid so far", value: coins(cartPay), receipt: cartPay }]),
-    { label: "When full", value: bonus(share.now, share.help) },
-    { label: "If you finish it", value: finishBonus(share.most, share.possible) },
+    { label: "When full", value: bonus(share.now, share.help), mentions: helpNames },
+    { label: "If you finish it", value: finishBonus(share.most, share.possible), mentions: helpNames },
   ];
 }

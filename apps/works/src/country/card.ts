@@ -149,7 +149,7 @@ export interface Country {
   readonly tier?: number;
   /** A home before the loading dock opens can send its spare depot goods to one order. */
   readonly depot?: { readonly pickup: { town: number; n: number } | null; readonly ways: readonly (number | null)[] };
-  readonly helpLeft?: number;
+  readonly help?: { readonly pending: boolean; readonly worth: number };
   /** A good's name as many of it ("pipes"); its own name where none is given. */
   readonly many?: (name: string) => string;
   /** Whether the board in the capital's hall has plaques: the capital's card opens it. */
@@ -875,7 +875,7 @@ function orderOf(b: Board, c: Country) {
     cartPay: o.cartPay,
     share: shareOf(o),
     paid: b.paid,
-    bank: c.helpLeft ?? 0,
+    bank: c.help ?? { pending: false, worth: 0 },
     collecting: !collect ? null : pickup?.town === b.town && pickup.n === o.n,
     other:
       collect && pickup && pickup.town !== b.town
