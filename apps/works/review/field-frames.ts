@@ -1,6 +1,9 @@
 /** LEAF_GPU=610m ./leaf journeys --part frames. Measure the same windows the page sends in play.
  * LEAF_FRAME_CASE=wide|sharp|fractional|laptop|fast|desk selects another screen. Chromium's
  * headless display runs at 60 Hz. Firefox also sets the compositor's refresh rate.
+ * LEAF_FRAMES_MAP=1 fills a dozen neighbouring homes, pans at two pixels a tile and zooms back.
+ * LEAF_FRAMES_ALLOCATIONS=1 counts new elements and canvas sizes during the visit.
+ * PROFILE=path with Firefox marks long frame intervals in its local profile.
  * LEAF_FRAMES_PLAY_ONLY=1 ends the measurement before the minute away. */
 /* oxlint-disable no-await-in-loop -- each move is a trusted input on the next frame */
 import { kind } from "@sequoia-leaf/factory";
@@ -26,6 +29,50 @@ export function frameScreen(engine: string) {
 
 // The play server gets the original request. Keep just the frame measurements for this visit.
 export const watchGaps = `if (window !== top) {
+  ${
+    process.env.PROFILE
+      ? `let previous = 0;
+  function observe(at) {
+    if (previous && at - previous > 40 && !document.hidden)
+      performance.mark("Works gap " + Math.round(at-previous) + " ms");
+    previous = at;
+    requestAnimationFrame(observe);
+  }
+  window.addEventListener("load", () => requestAnimationFrame(observe), {once:true});
+  window.addEventListener("wheel", () => performance.mark("Works wheel"), {passive:true});`
+      : ""
+  }
+  ${
+    process.env.LEAF_FRAMES_ALLOCATIONS
+      ? `const made = {nodes:{}, sizes:{}};
+  const count = (index, key) => { index[key] = (index[key] || 0) + 1; };
+  const paths = {};
+  const make = Document.prototype.createElement;
+  Document.prototype.createElement = function (tag, ...args) {
+    count(made.nodes, tag);
+    return make.call(this, tag, ...args);
+  };
+  const get = HTMLCanvasElement.prototype.getContext;
+  const seen = new WeakSet();
+  HTMLCanvasElement.prototype.getContext = function (...args) {
+    if (!seen.has(this)) {
+      const size = this.width + "x" + this.height;
+      count(made.sizes, size);
+      if (made.sizes[size] % 32 === 24) {
+        const frames = (new Error().stack || "").split(String.fromCharCode(10)).slice(1,8);
+        const names = frames.map(v => v.split("@")[0].split(" (")[0].trim()).filter(v=>v&&!v.includes(":"));
+        count(paths, size + " " + names.join(" "));
+      }
+      seen.add(this);
+    }
+    return get.apply(this, args);
+  };
+  window.allocations = () => {
+    const top = index => Object.entries(index).sort((a,b) => b[1]-a[1]).slice(0,12);
+    return [top(made.nodes), top(made.sizes), top(paths)];
+  };`
+      : ""
+  }
   const send = window.fetch;
   const windows = window.frameWindows = [];
   window.fetch = (...args) => {
@@ -85,6 +132,8 @@ export async function frameVisit(j: Journey, near: Near) {
         await j.tap("Smelter", await near(-4, 0));
         await j.until("the placed smelter", placed(kind("smelter")));
         if (reference) await Bun.sleep(2000);
+        if (process.env.LEAF_FRAMES_ALLOCATIONS)
+          console.log("Created opening", JSON.stringify(await j.read("win.allocations()")));
         await j.input("key", "Escape");
         await j.until("the closed card", `!document.querySelector("${card}")`);
         await j.input("down", x, y);
@@ -105,6 +154,24 @@ export async function frameVisit(j: Journey, near: Near) {
         await j.until("the plan", pixels + "===4");
         await buffer(4);
         if (reference) await Bun.sleep(2000);
+        if (process.env.LEAF_FRAMES_MAP) {
+          for (const at of [3, 2]) {
+            await j.input("wheel", x, y, 100);
+            await j.until("the next step out", `${pixels}===${at}`);
+            await buffer(at);
+          }
+          await j.until("the surrounding homes", "win.worksVisit().neighbours >= 4", 10_000);
+          if (reference) await Bun.sleep(1500);
+          console.log("Yards held around the plan", await j.read("win.worksVisit().neighbours"));
+          await j.input("down", x, y);
+          for (let i = 1; i <= 20; i++) await j.input("move", x + 20 * i, y + 5 * i);
+          await j.input("up", x + 400, y + 100);
+          for (const at of [3, 4]) {
+            await j.input("wheel", x, y, -100);
+            await j.until("the next step in", `${pixels}===${at}`);
+            await buffer(at);
+          }
+        }
         for (const at of [6, 8, 16]) {
           await j.input("wheel", x, y, -100);
           await j.until("the next step in", `${pixels}===${at}`);
@@ -113,7 +180,10 @@ export async function frameVisit(j: Journey, near: Near) {
       },
     ],
   ]);
+  if (process.env.LEAF_FRAMES_ALLOCATIONS)
+    console.log("Created through zoom", JSON.stringify(await j.read("win.allocations()")));
   if (!reference) return;
+  if (process.env.PROFILE) await j.read('win.performance.mark("Works tab switch").startTime');
   if (process.env.LEAF_FRAMES_PLAY_ONLY) {
     await j.input("away", 300);
     await results(j, 0, "open, card, pan and zoom");

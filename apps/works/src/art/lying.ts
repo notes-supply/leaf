@@ -5,11 +5,11 @@
  */
 import { item, type Land, RAW } from "@sequoia-leaf/factory";
 import { BARK, CREAM, EARTH, GOLD, GREEN, INK, PAPER, STONE } from "@sequoia-leaf/kit/palette.ts";
-import { ell, outlined, R } from "@sequoia-leaf/kit/pix.ts";
+import { ell, R } from "@sequoia-leaf/kit/pix.ts";
 import { type Ctx, hash, vnoise } from "@sequoia-leaf/kit/util.ts";
 
 import { TILE } from "./belts.ts";
-import { rock, stump } from "./nature.ts";
+import { rockPixel, stump } from "./nature.ts";
 import { CLAY, COAL, IRON, LILAC } from "./pal.ts";
 
 /** What lies in the ground and is drawn there: the six, tier 5's salvage, tier 6's tar, tier 7's star crystal and tier 9's coal, in the things' order. */
@@ -65,21 +65,49 @@ interface At {
   readonly b: number;
 }
 
+// The sheet holds hundreds of different rocks. Draw a rock and its four-neighbour
+// outline straight into its cut, without making and reading back two canvases per rock.
+// The largest including its ink is 14 by 11. Only a single synchronous stamp uses this.
+const dots = Array<string | null>(TILE * TILE);
+function stampRock(g: Ctx, x: number, y: number, w: number, h: number, seed: number, ramp: readonly string[]): void {
+  const pixel = rockPixel(w - 2, h - 2, seed, ramp);
+  dots.fill(null, 0, w * h);
+  for (let row = 1; row < h - 1; row++)
+    for (let col = 1; col < w - 1; col++) {
+      const colour = pixel(col - 1, row - 1);
+      if (colour === null) continue;
+      const i = row * w + col;
+      dots[i] = colour;
+      dots[i - 1] ??= INK;
+      dots[i + 1] ??= INK;
+      dots[i - w] ??= INK;
+      dots[i + w] ??= INK;
+    }
+  for (let row = 0; row < h; row++)
+    for (let col = 0; col < w;) {
+      const from = col;
+      const colour = dots[row * w + col++];
+      while (col < w && dots[row * w + col] === colour) col++;
+      if (colour) R(g, x + from, y + row, col - from, 1, colour);
+    }
+}
+
 /** A rock, and for ore its glints of gold; now and then a small one beside it. */
 function rocks(g: Ctx, { ox, oy, seed, a, b }: At, ore: boolean): void {
   const ramp = ore ? ORE_ROCK : STONE;
-  const big = outlined(rock(9 + Math.floor(a * 4), 7 + Math.floor(b * 3), seed, ramp), INK);
-  const bx = ox + Math.floor(a * (TILE - big.width));
-  const by = oy + 1 + Math.floor(b * (TILE - big.height - 3));
-  g.drawImage(big, bx, by);
+  const w = 11 + Math.floor(a * 4);
+  const h = 9 + Math.floor(b * 3);
+  const bx = ox + Math.floor(a * (TILE - w));
+  const by = oy + 1 + Math.floor(b * (TILE - h - 3));
+  stampRock(g, bx, by, w, h, seed, ramp);
   if (ore)
     for (let k = 0; k < 4; k++) {
-      const fx = bx + 2 + Math.floor(hash(seed, k, 93) * (big.width - 5));
-      const fy = by + 2 + Math.floor(hash(seed, k, 94) * (big.height - 5));
+      const fx = bx + 2 + Math.floor(hash(seed, k, 93) * (w - 5));
+      const fy = by + 2 + Math.floor(hash(seed, k, 94) * (h - 5));
       R(g, fx, fy, k % 2 ? 1 : 2, 1, k === 0 ? GOLD[2] : GOLD[1]);
       R(g, fx, fy + 1, 1, 1, GOLD[0]);
     }
-  if (b > 0.45) g.drawImage(outlined(rock(5, 4, seed + 3, ramp), INK), ox + Math.floor((1 - a) * 9), oy + 10);
+  if (b > 0.45) stampRock(g, ox + Math.floor((1 - a) * 9), oy + 10, 7, 6, seed + 3, ramp);
 }
 
 /** Salvage in the old workings: turned earth with a bent rail half out of it, a shard of glass and a scrap of copper. */

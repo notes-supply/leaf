@@ -1446,6 +1446,7 @@ export async function openWorldUi(w: World, alone: () => void): Promise<void> {
       tick: S.home.tick,
       reads: yardReads(),
       readCost: yardReadCost(),
+      neighbours: on.claims.claims.filter((c) => neighbourDrawn(c.site)).length,
       owner: owner && { x: owner.x, alpha: owner.alpha },
     };
   });

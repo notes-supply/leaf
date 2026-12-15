@@ -87,8 +87,15 @@ export const undergrowthPictures = (): Sprite[] => [
   fern(10, 322, [GREEN[0], GREEN[1], GREEN[2]]),
 ];
 
+// Only the two drips vary. Keep the six pictures with resin and the one without.
+const stumps = new Map<number, HTMLCanvasElement>();
 /** A cut stump with its rings showing; `drip` hangs amber resin down its side. */
 export function stump(seed: number, drip: boolean): HTMLCanvasElement {
+  const at = drip ? 2 + Math.floor(hash(seed, 1, 5) * 3) : 0;
+  const other = drip ? 7 + Math.floor(hash(seed, 2, 5) * 2) : 0;
+  const key = at * 10 + other;
+  const held = stumps.get(key);
+  if (held) return held;
   const { c, g } = makeCanvas(12, 11);
   R(g, 1, 4, 10, 6, BARK[2]);
   R(g, 0, 9, 12, 2, BARK[1]);
@@ -97,16 +104,16 @@ export function stump(seed: number, drip: boolean): HTMLCanvasElement {
   ell(g, 6, 3.5, 3.6, 2.2, GOLD[0]);
   R(g, 5, 3, 2, 1, BARK[3]);
   if (drip) {
-    const at = 2 + Math.floor(hash(seed, 1, 5) * 3);
     R(g, at, 5, 2, 1, GOLD[2]);
     R(g, at, 6, 1, 3, GOLD[1]);
     R(g, at + 1, 6, 1, 2, GOLD[1]);
     R(g, at, 9, 2, 1, GOLD[0]);
-    const other = 7 + Math.floor(hash(seed, 2, 5) * 2);
     R(g, other, 6, 1, 2, GOLD[1]);
     R(g, other, 8, 1, 1, GOLD[0]);
   }
-  return outlined(c, INK);
+  const pic = outlined(c, INK);
+  stumps.set(key, pic);
+  return pic;
 }
 
 const TRUNK_RAMP = ["#1c1019", "#2a1519", ...BARK];
