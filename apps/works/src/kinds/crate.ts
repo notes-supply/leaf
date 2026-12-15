@@ -27,7 +27,7 @@ export const crate: KindPage = {
   holdsOwn: true,
   empties: true,
   standing: {
-    said: (p) => (p.open ? "Lets items out." : "Keeps items in."),
+    said: (p) => (p.open ? "Open." : "Shut. Takes items in."),
     rows: (p) => {
       const { atOutlet } = p;
       const held = new Map(p.holding);

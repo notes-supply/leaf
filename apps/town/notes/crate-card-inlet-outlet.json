@@ -1,0 +1,10 @@
+{
+  "id": "crate-card-inlet-outlet",
+  "at": "2026-12-15T03:28Z",
+  "title": "A Crate card names its inlet and the item waiting at its outlet",
+  "lines": [
+    "Open a Crate in The Works and its card links the piece feeding it and the piece it hands items to.",
+    "If the last item can't leave, the card shows it and says which neighbour has no room. That item now counts in what the Crate holds.",
+    "On a short screen the lid stays above the item list, and Remove keeps its own bottom row."
+  ]
+}

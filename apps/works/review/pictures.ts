@@ -15,7 +15,7 @@ import { freeGates } from "../src/outposts/gates.ts";
 import { linkFit } from "./link-fit.ts";
 import { makingThings } from "./makers.ts";
 import { orbitalYard } from "./orbit.ts";
-import { routesYard } from "./routing.ts";
+import { backedUpCrate, routesYard } from "./routing.ts";
 import { shootFirefox } from "./shot-firefox.ts";
 import { servePage, type Step } from "./shots.ts";
 import { beforeTenth, freePort, placeHome, serve, stage } from "./stage.ts";
@@ -335,6 +335,7 @@ const scenes: Record<string, Scene> = {
   cartdock: { ...pieceScene("cartdock"), stage: "holding" },
   unpacker: { ...pieceScene("unpacker"), stage: "holding" },
   crate: pieceScene("crate"),
+  "crate-backup": pieceScene("crate"),
   arm: pieceScene("leapfrog"),
   "outpost-tier": {
     page: "tour",
@@ -675,6 +676,10 @@ async function prepare(base: string, fixture: Scene["stage"] = "mid"): Promise<{
     yard.item[tileNear(3, 0)] = F.item("stone");
   }
   if (scene?.piece === "mill") must(yard, { do: "build", kind: "mill", ...near(-2, 1), dir: 0 });
+  if (name === "crate-backup") {
+    backedUpCrate(yard);
+    F.stepTo(yard, yard.tick + 30);
+  }
   if (name === "crate") {
     // The closed feeder on the outer belt of the Arm crossing.
     must(yard, { do: "build", kind: "crate", ...near(-3, 4), dir: 3 });
@@ -1706,7 +1711,7 @@ function steps(view: Scene, at: number, focus = ""): Step[] {
           ],
         ]
       : []),
-    ...(view.piece === "crate" && i === 0
+    ...(name === "crate" && i === 0
       ? [
           ...press("Open it"),
           until(

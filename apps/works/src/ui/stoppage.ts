@@ -1,6 +1,7 @@
 /** A status describes this piece. Its links go to the actual neighbouring pieces, including
  * the first belt of a backed-up line. Each belt can have a different item on it. */
 import {
+  CRATE,
   direction,
   isKind,
   isMaker,
@@ -28,7 +29,7 @@ const list = new Intl.ListFormat("en-GB");
 const many = (n: Item) => ITEM_INFO[n]?.many ?? "";
 
 /** Qualify identical neighbours before making links. Two belts can even meet the same edge. */
-function neighbours(w: Yard, i: number, pieces: readonly number[]): Mention[] {
+export function neighbours(w: Yard, i: number, pieces: readonly number[]): Mention[] {
   const { step, w: width } = w.land;
   return pieces.flatMap((t) => {
     const k = w.kind[t] ?? NONE;
@@ -36,6 +37,9 @@ function neighbours(w: Yard, i: number, pieces: readonly number[]): Mention[] {
     const name = machineMention(k).name;
     const ref = tileRef(t);
     const same = pieces.filter((p) => w.kind[p] === k);
+    // A crate names the inlet and the outlet on separate lines. They can both be belts.
+    if (w.kind[i] === CRATE && same.every((p) => step.includes(p - i)))
+      return [{ ref, name: `${direction(step.indexOf(t - i))} ${name}` }];
     if (same.length === 1) return [{ ref, name }];
     if (same.every((p) => step.includes(p - i)))
       return [{ ref, name: `${name} to the ${direction(step.indexOf(t - i))}` }];
@@ -74,6 +78,7 @@ export function causeAt(w: Yard, i: number, st: Status, flow: Flow | null): Caus
     return { line: line + check, mentions };
   }
   if (st.waitingOut !== undefined && near.length) {
+    if (w.kind[i] === CRATE) return { line: `No room for ${goods} on the ${links}.`, mentions };
     const line = isMaker(w.kind[i] ?? NONE)
       ? `Made ${goods}. The\u00a0${links} ${near.length === 1 ? "has" : "have"} no room.`
       : `No room for ${goods}.${check}`;
