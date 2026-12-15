@@ -130,7 +130,13 @@ function windows(text: string, on: "generated" | "guild"): Map<string, Window> {
   writeFileSync(file, text);
   const child = Bun.spawnSync([process.execPath, `${import.meta.dir}/alloc.ts`, file, on], {
     // The compiler on the main thread, so it compiles at the same ticks every run, never in a window by chance.
-    env: { ...process.env, BUN_JSC_logGC: "1", BUN_JSC_useConcurrentJIT: "0" },
+    env: {
+      ...process.env,
+      BUN_JSC_logGC: "1",
+      BUN_JSC_useConcurrentJIT: "0",
+      // Only this scheduler logs the ca= byte counter between the two forced collections.
+      BUN_JSC_useStochasticMutatorScheduler: "1",
+    },
   });
   rmSync(file);
   const log = child.stderr.toString();

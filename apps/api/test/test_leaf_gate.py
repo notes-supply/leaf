@@ -12,6 +12,17 @@ from unittest.mock import patch
 GATE = runpy.run_path(str(Path(__file__).parents[1] / "scripts/leaf-gate.py"))
 
 
+class Job(unittest.TestCase):
+    def test_only_the_tool_collector_setting_reaches_snapshot_and_runner(self):
+        for options in ({}, {"tables": ["ledger"]}, {"preview": 1}):
+            job = GATE["job"]("image", "node", "ticket", **options)
+            pod = job["spec"]["template"]["spec"]
+            for container in pod["initContainers"] + pod["containers"]:
+                self.assertEqual(container["env"], [
+                    {"name": "BUN_JSC_useStochasticMutatorScheduler", "value": "0"},
+                ])
+
+
 class DryRun(unittest.TestCase):
     def setUp(self):
         self.root = Path(self.enterContext(tempfile.TemporaryDirectory()))

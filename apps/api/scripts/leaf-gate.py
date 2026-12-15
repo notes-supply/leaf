@@ -6,12 +6,14 @@ from contextlib import contextmanager
 import json
 from pathlib import Path
 import re
+import runpy
 import subprocess
 import sys
 import time
 import uuid
 
 ROOT = Path(__file__).resolve().parents[3]
+BUN = runpy.run_path(str(Path(__file__).with_name("bun-options.py")))["OPTIONS"]
 KUBE = ["kubectl", "--context", "thasus", "--request-timeout=20s", "-n", "leaf"]
 NAME = "leaf-gate"
 EXACT = "packages/factory/review/exact.ts"
@@ -238,6 +240,7 @@ def job(image, node, ticket, seconds=360, cores=4, *, preview=None, tables=None)
         return {
             "name": name, "image": image, "workingDir": "/work", "volumeMounts": mounts,
             "command": ["bun", "--smol", "-e", program],
+            "env": [{"name": key, "value": value} for key, value in BUN.items()],
             "resources": {
                 "requests": {"cpu": "250m", "memory": "256Mi"},
                 "limits": {"cpu": "500m" if reader else str(cores), "memory": "256Mi" if reader else "2Gi"},

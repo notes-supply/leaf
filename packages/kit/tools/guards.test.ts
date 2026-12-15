@@ -91,7 +91,13 @@ function repo() {
   const check = (which: string, env: Record<string, string> = {}, args: string[] = []): [boolean, string] => {
     const out = Bun.spawnSync([process.execPath, join(tools, `${which}.ts`), ...args], {
       cwd: dir,
-      env: { PATH: process.env.PATH ?? "", HOME: dir, TMPDIR: tmpdir(), ...env },
+      env: {
+        PATH: process.env.PATH ?? "",
+        HOME: dir,
+        TMPDIR: tmpdir(),
+        BUN_JSC_useStochasticMutatorScheduler: process.env.BUN_JSC_useStochasticMutatorScheduler,
+        ...env,
+      },
       stdout: "pipe",
       stderr: "pipe",
     });

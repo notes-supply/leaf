@@ -1,0 +1,5 @@
+# Bun 1.4.5 can wait forever for sleeping GC markers (oven-sh/bun#49314).
+# Set this before Bun starts. The factory allocation benchmark needs the
+# other scheduler's byte counter and selects it in its own child process.
+[env]
+BUN_JSC_useStochasticMutatorScheduler = "0"
