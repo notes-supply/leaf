@@ -203,7 +203,7 @@ export function studyMap(view: HTMLElement, life: Scope, actions: Actions) {
       place(closed, paper.lock, size, size);
     }
     if (mode !== "distant") fitNames(plane.className + density);
-    if (!still) settle = life.after(120, () => paint(true));
+    if (!still) settle = life.after(120, () => paint(true), "study map");
   }
   function apply(next: Camera, all = false, immediate = false): void {
     current = next;

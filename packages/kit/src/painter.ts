@@ -93,7 +93,7 @@ export class Painter {
     };
     this.#toCanvas = switchToCanvas;
     sc.on(this.#canvas, "webglcontextlost", () => {
-      cancel ??= sc.after(3000, switchToCanvas);
+      cancel ??= sc.after(3000, switchToCanvas, "canvas fallback");
     });
     card.broken(switchToCanvas);
     card.restored(() => {

@@ -77,19 +77,23 @@ export function watchPictures(sc: Scope, read: () => PageMemory): void {
   // Never wait on the browser while reporting an error. When only the async
   // API exists, sample ahead and keep just the latest total, never its breakdown.
   if (!perf.memory && globalThis.crossOriginIsolated && perf.measureUserAgentSpecificMemory) {
-    sc.every(60_000, () => {
-      if (pending || document.hidden || !perf.measureUserAgentSpecificMemory) return;
-      pending = true;
-      void (async () => {
-        try {
-          latest = (await perf.measureUserAgentSpecificMemory?.())?.bytes;
-        } catch {
-          latest = undefined;
-        } finally {
-          pending = false;
-        }
-      })();
-    });
+    sc.every(
+      60_000,
+      () => {
+        if (pending || document.hidden || !perf.measureUserAgentSpecificMemory) return;
+        pending = true;
+        void (async () => {
+          try {
+            latest = (await perf.measureUserAgentSpecificMemory?.())?.bytes;
+          } catch {
+            latest = undefined;
+          } finally {
+            pending = false;
+          }
+        })();
+      },
+      "memory",
+    );
   }
   sc.hold(
     watchMemory(() => {

@@ -423,11 +423,15 @@ function fingerDown(d: Down, t: { x: number; y: number }, when: number): void {
     presses.n++;
   }
   // A finger kept on a thing asks what it is (what rides a belt first): its card, pinned, even with a tool in hand.
-  d.hold.after(LONG_PRESS, () => {
-    if (d.moved || downs.get(d.id) !== d || isBare() || beyondYard() || mapShown()) return;
-    d.moved = true;
-    openCard(...onYard({ clientX: d.x, clientY: d.y }, t), true, d);
-  });
+  d.hold.after(
+    LONG_PRESS,
+    () => {
+      if (d.moved || downs.get(d.id) !== d || isBare() || beyondYard() || mapShown()) return;
+      d.moved = true;
+      openCard(...onYard({ clientX: d.x, clientY: d.y }, t), true, d);
+    },
+    "long press",
+  );
 }
 
 /** A mouse button goes down: the right takes away, the middle or an empty hand moves the view, else the hand's drag begins. */

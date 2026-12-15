@@ -307,21 +307,25 @@ export class Previews {
     const key = this.#key(site.n);
     if (this.#lands.has(key) || this.#making.get(key)?.closed === false) return;
     this.#making.set(key, life);
-    life.after(40, () => {
-      this.#making.delete(key);
-      const yard = this.#yard();
-      const { made: land, fault } = madeFor(region, site, yard);
-      this.#lands.set(key, land);
-      // A fault is said while the chooser is up, and the land made again the next time it is.
-      if (fault) life.hold(() => this.#lands.delete(key));
-      // Its record's id, worked out at once: a take is checked against it as Leaf answers, before the page opens again.
-      if (!("refused" in land))
-        void recordId(land.text).then((id) => {
-          this.#ids.set(land.land, id);
-          return id;
-        });
-      made();
-    });
+    life.after(
+      40,
+      () => {
+        this.#making.delete(key);
+        const yard = this.#yard();
+        const { made: land, fault } = madeFor(region, site, yard);
+        this.#lands.set(key, land);
+        // A fault is said while the chooser is up, and the land made again the next time it is.
+        if (fault) life.hold(() => this.#lands.delete(key));
+        // Its record's id, worked out at once: a take is checked against it as Leaf answers, before the page opens again.
+        if (!("refused" in land))
+          void recordId(land.text).then((id) => {
+            this.#ids.set(land.land, id);
+            return id;
+          });
+        made();
+      },
+      "site preview",
+    );
   }
 
   /** A land's record id, once worked out (a moment after the land is made). */

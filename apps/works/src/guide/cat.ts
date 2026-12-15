@@ -193,13 +193,21 @@ function watchCard(life: Scope, again: () => void): void {
 
 /** Blinks after a while, a few times a minute, by the cat's own timers. */
 function blinkSoon(life: Scope, b: HTMLElement): void {
-  life.after(9000 + Math.random() * 14_000, () => {
-    b.classList.add("blinking");
-    life.after(180, () => {
-      b.classList.remove("blinking");
-      blinkSoon(life, b);
-    });
-  });
+  life.after(
+    9000 + Math.random() * 14_000,
+    () => {
+      b.classList.add("blinking");
+      life.after(
+        180,
+        () => {
+          b.classList.remove("blinking");
+          blinkSoon(life, b);
+        },
+        "guide",
+      );
+    },
+    "guide",
+  );
 }
 
 /** Sets the cat down on the page: its two pictures (sitting, and blinking), its "?" until it is first tapped, and its tap. */
@@ -385,10 +393,14 @@ function light(find: () => HTMLElement | null): void {
     mark();
     life.observe(document.body, { childList: true, subtree: true }, mark);
   });
-  life.after(LIT_MS, () => {
-    find()?.classList.remove("cat-lit");
-    life.close();
-  });
+  life.after(
+    LIT_MS,
+    () => {
+      find()?.classList.remove("cat-lit");
+      life.close();
+    },
+    "guide",
+  );
 }
 
 /** The button on the card that is up whose words begin `label`. */

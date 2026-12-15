@@ -76,7 +76,7 @@ export function longPress(owner: Scope, target: Pressable, opts: PressOpts): (cl
     scope.on(target, "pointerup", lift);
     scope.on(target, "pointercancel", lift);
     scope.on(target, "pointerleave", lift);
-    scope.after(LONG_PRESS, () => to(target.isConnected ? { at: "asked", pointer: e.pointerId } : IDLE));
+    scope.after(LONG_PRESS, () => to(target.isConnected ? { at: "asked", pointer: e.pointerId } : IDLE), "long press");
     return { at: "held", pointer: e.pointerId, scope };
   };
   owner.on(target, "pointerdown", (e) => to(e.isPrimary && opts.starts(e) ? hold(e) : IDLE));

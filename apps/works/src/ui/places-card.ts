@@ -132,13 +132,17 @@ async function showPlaces(button: HTMLElement): Promise<void> {
 
 /** Leaf still working the drives out: asked again when it says, the list says them if it is still up. */
 function askAgain(seconds: number): void {
-  scope().after(seconds * 1000, () => {
-    if (shown()?.ref !== PLACES_REF) return;
-    void askPlaceDrives().then((drives) => {
-      held.drives = drives;
-      refresh();
-      if (drives.is === "coming") askAgain(drives.seconds);
-      return drives;
-    });
-  });
+  scope().after(
+    seconds * 1000,
+    () => {
+      if (shown()?.ref !== PLACES_REF) return;
+      void askPlaceDrives().then((drives) => {
+        held.drives = drives;
+        refresh();
+        if (drives.is === "coming") askAgain(drives.seconds);
+        return drives;
+      });
+    },
+    "places",
+  );
 }

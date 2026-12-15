@@ -223,7 +223,7 @@ export function offerHome(): void {
   offering.card = true;
   const show = (): void => {
     if (reading()) {
-      life.after(500, show);
+      life.after(500, show, "site offer");
       return;
     }
     if (asked) {
