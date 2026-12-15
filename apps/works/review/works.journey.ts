@@ -14,6 +14,7 @@ import { readWorld } from "@sequoia-leaf/world";
 import { button, centre, type Journey, starting, watchPresses } from "../../../packages/kit/tools/journey.ts";
 import { POST_NAME } from "../src/country/passengers.ts";
 import { itemRef, machineRef, recipeRef } from "../src/ui/refs.ts";
+import { chargeVisit, chargeYard } from "./charge.ts";
 import { heatVisit, heatYard } from "./heat.ts";
 import { bring as bringOnPhone, lesson } from "./lesson.ts";
 import { link, pinned, placed } from "./line.ts";
@@ -34,6 +35,7 @@ const millVisit = process.env.LEAF_JOURNEY_PART === "mill";
 const lessonVisit = process.env.LEAF_JOURNEY_PART === "lesson";
 const makersVisit = process.env.LEAF_JOURNEY_PART === "makers";
 const routingVisit = process.env.LEAF_JOURNEY_PART === "routing";
+const charging = process.env.LEAF_JOURNEY_PART === "charge";
 const heatLines = process.env.LEAF_JOURNEY_PART === "heat";
 const powerLines = process.env.LEAF_JOURNEY_PART === "power";
 const stallsVisit = process.env.LEAF_JOURNEY_PART === "stalls";
@@ -47,6 +49,7 @@ const phone = phoneVisit
         lessonVisit ||
         stallsVisit ||
         routingVisit ||
+        charging ||
         heatLines ||
         powerLines ||
         makersVisit ||
@@ -2568,6 +2571,7 @@ async function buyCarts(j: Journey): Promise<void> {
 // Each key gets a fresh Town, yard and browser in its own CI job. Add an independent
 // visit here. Only put rows together when they need what the earlier presses did.
 const visits = {
+  charge: (j: Journey) => (charging ? chargeVisit(j, (dx, dy) => nearDepot(j, dx, dy)) : Promise.resolve()),
   heat: (j: Journey) => (heatLines ? heatVisit(j, (dx, dy) => nearDepot(j, dx, dy)) : Promise.resolve()),
   power: (j: Journey) => (powerLines ? powerVisit(j, (dx, dy) => nearDepot(j, dx, dy)) : Promise.resolve()),
   routing: (j: Journey) => (routingVisit ? routing(j, (dx, dy) => nearDepot(j, dx, dy)) : Promise.resolve()),
@@ -2930,19 +2934,21 @@ if (import.meta.main) {
         ? banks()
         : routingVisit
           ? routesYard()
-          : heatLines
-            ? heatYard()
-            : powerLines
-              ? powerYard()
-              : makersVisit
-                ? makingThings()
-                : part === "keel"
-                  ? orbitalYard("keel")
-                  : part === "orbit"
-                    ? orbitalYard("last")
-                    : tier === null
-                      ? TESTER
-                      : F.create({ tier, seed: 3 });
+          : charging
+            ? chargeYard()
+            : heatLines
+              ? heatYard()
+              : powerLines
+                ? powerYard()
+                : makersVisit
+                  ? makingThings()
+                  : part === "keel"
+                    ? orbitalYard("keel")
+                    : part === "orbit"
+                      ? orbitalYard("last")
+                      : tier === null
+                        ? TESTER
+                        : F.create({ tier, seed: 3 });
     if (yard === TESTER) crossing(yard);
     if (!part || part === "reactor") (process.env.LEAF_JOURNEY_LIVE ? liveRods : reactorBlock)(yard);
     await stage(base, "works", [{ text: F.encode(yard) }]);

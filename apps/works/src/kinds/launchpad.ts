@@ -22,7 +22,6 @@ import {
   padAt,
   type PadReading,
   type Rocket,
-  secondsTo,
 } from "@sequoia-leaf/factory";
 import type { Action, Block, Row, Stat } from "@sequoia-leaf/kit/card.ts";
 import { lessMotion } from "@sequoia-leaf/kit/dom.ts";
@@ -126,7 +125,7 @@ function said(p: StandingPrint): Block[] {
     {
       body: pad.sustained
         ? "The Relay keeps cells charged in this pad."
-        : `Every charged cell loses a bar in ${secondsTo(l.toBeat)}.`,
+        : `Every charged cell loses a bar in ${l.untilBeat}.`,
     },
   ];
   const c = l.counted;
