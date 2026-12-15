@@ -32,8 +32,8 @@ export class Startup {
   private readonly pending = new Map<string, { at: number; route: string }>();
   private timer?: ReturnType<typeof setInterval>;
   private closed = false;
-  private firstInput = false;
-  private shot?: Promise<void>;
+  private savedAt = 0;
+  onStop?: () => void;
 
   private readonly dir: string;
   constructor(dir: string) {
@@ -77,9 +77,18 @@ export class Startup {
     }
   }
 
-  watch(read: (expression: string) => Promise<unknown>, capture: () => Promise<unknown>) {
+  frame(png: unknown) {
+    if (this.closed || typeof png !== "string" || Date.now() - this.savedAt < 500) return;
+    this.savedAt = Date.now();
+    const file = join(this.dir, "startup.png");
+    writeFileSync(file + ".tmp", Buffer.from(png, "base64"));
+    renameSync(file + ".tmp", file);
+    this.log({ screenshot: true });
+  }
+
+  watch(read: (expression: string) => Promise<unknown>, capture?: () => Promise<unknown>) {
     let reading = false,
-      last = 0;
+      shooting = false;
     const sample = () => {
       this.log({ pending: [...this.pending.values()], reading });
       if (!reading) {
@@ -93,19 +102,13 @@ export class Startup {
             reading = false;
           });
       }
-      if (!this.firstInput && !this.shot && Date.now() - last >= 10000) {
-        last = Date.now();
-        this.shot = capture()
-          .then((png) => {
-            if (typeof png !== "string") return this.log({ screenshot: false });
-            const file = join(this.dir, "startup.png");
-            writeFileSync(file + ".tmp", Buffer.from(png, "base64"));
-            renameSync(file + ".tmp", file);
-            return this.log({ screenshot: true });
-          })
+      if (capture && !shooting && Date.now() - this.savedAt >= 5000) {
+        shooting = true;
+        void capture()
+          .then((png) => this.frame(png))
           .catch(() => this.log({ screenshot: false }))
           .finally(() => {
-            delete this.shot;
+            shooting = false;
           });
       }
     };
@@ -114,16 +117,11 @@ export class Startup {
     sample();
   }
 
-  // CDP image capture can change mobile emulation during a tap. Stop
-  // taking screenshots before the first gesture. Page reads stay on through entry.
-  pressing() {
-    this.firstInput = true;
-    return this.shot;
-  }
-
   stop() {
+    if (this.closed) return;
     this.closed = true;
     clearInterval(this.timer);
+    this.onStop?.();
   }
 }
 

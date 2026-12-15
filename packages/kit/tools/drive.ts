@@ -152,6 +152,9 @@ let id = 0;
 const pending = new Map<number, (v: unknown) => void>();
 let journey: Journey | undefined;
 let fault: string | undefined;
+/** Where the screencast's frames go during startup or a `record` step. */
+const screencast: { frame: ((frame: Record<string, unknown>) => void) | null } = { frame: null };
+
 let loaded: (() => void) | undefined;
 ws.addEventListener("message", (e) => {
   const msg: unknown = JSON.parse(String(e.data));
@@ -223,16 +226,21 @@ if (siteDir) await send("Fetch.enable", { patterns: [{ urlPattern: `${new URL(ur
 if (visiting) {
   if (startup) {
     await send("Network.enable");
-    startup.watch(
-      async (expression) => {
-        const result = await send("Runtime.evaluate", { expression, returnByValue: true });
-        return isRecord(result) && isRecord(result.result) ? result.result.value : null;
-      },
-      async () => {
-        const shot = await send("Page.captureScreenshot", { format: "png" });
-        return isRecord(shot) ? shot.data : null;
-      },
-    );
+    // A CDP screenshot can straddle navigation or resize the emulated phone
+    // mid-tap. Keep frames the compositor already sends, without awaiting one.
+    screencast.frame = (frame) => {
+      void send("Page.screencastFrameAck", { sessionId: frame.sessionId });
+      startup?.frame(frame.data);
+    };
+    startup.onStop = () => {
+      void send("Page.stopScreencast");
+      screencast.frame = null;
+    };
+    void send("Page.startScreencast", { format: "png", maxWidth: 960, maxHeight: 960 });
+    startup.watch(async (expression) => {
+      const result = await send("Runtime.evaluate", { expression, returnByValue: true });
+      return isRecord(result) && isRecord(result.result) ? result.result.value : null;
+    });
   }
   const town = await townUrl(url);
   const ready = new Promise<void>((resolve) => {
@@ -353,9 +361,6 @@ async function lookTo(expression: string, want: number): Promise<void> {
   }
   console.log(JSON.stringify(at));
 }
-
-/** Where the screencast's frames go while a `record` step runs. */
-const screencast: { frame: ((frame: Record<string, unknown>) => void) | null } = { frame: null };
 
 /**
  * The page as it plays for `ms` (`["record", name, ms]`): its frames as JPEGs in `<out>/<name>/`, and
