@@ -7,6 +7,7 @@
 import { describe, expect, spyOn, test } from "bun:test";
 
 import {
+  ACROSS,
   addOutpost,
   ALL_GOALS,
   ALL_ITEMS,
@@ -126,6 +127,28 @@ test("the two smelters keep their purpose, but lead to different goods and to th
   expect(causeLinks(belt)).toEqual([tileRef(tileNear(0, 0)), itemRef(item("slag"))]);
   expect(causeLinks(east)).toEqual([itemRef(item("salvage")), tileRef(feed)]);
   expect(purposeLinks(tileRef(feed))).toContain(tileRef(tileNear(2, 3)));
+});
+
+test("a Joiner distinguishes its three feeds, the belt it sends to and an ordinary belt", () => {
+  const y = create({ tier: 7, seed: 3 });
+  S.world = y;
+  const i = put(y, "joiner", xy(-3, 0), 0);
+  const ref = tileRef(i);
+  const belt = machineRef(BELT);
+  expect(purposeLinks(ref)).toEqual([belt]);
+  const west = tileRef(put(y, "belt", xy(-4, 0), 0));
+  const north = tileRef(put(y, "belt", xy(-3, -1), 1));
+  const south = tileRef(put(y, "belt", xy(-3, 1), 3));
+  const east = tileRef(put(y, "belt", xy(-2, 0), 0));
+  expect(purposeLinks(ref)).toEqual([belt, south, west, north, east]);
+  expect(turn(y, ...xy(-3, -1), 0)).toBe(true);
+  expect(purposeLinks(ref)).toEqual([belt, south, west, east]);
+  expect(turn(y, ...xy(-3, 0), 1)).toBe(true);
+  y.item[i] = item("gear");
+  y.prog[i] = ACROSS;
+  until(y, y.tick + 20);
+  expect(purposeLinks(ref)).toEqual([belt, west]);
+  expect(causeLinks(i)).toContain(south);
 });
 
 test("the crate keeps the inlet and the outlet straight, including its last gear backed up on a belt", () => {

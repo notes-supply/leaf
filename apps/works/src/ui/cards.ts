@@ -47,6 +47,7 @@ import {
   isNode,
   type Item,
   ITEM_INFO,
+  JOINER,
   type Kind,
   KIND_INFO,
   LEAPFROG,
@@ -840,14 +841,15 @@ function standingCard(art: Art, p: StandingPrint, hands: Hands): Description {
   // On a backed-up line the receiver is the next link to follow. Put it
   // before the route back to the supplier, even on a short sheet.
   const heldBelt = k === BELT && p.cause !== null;
+  const ends = k === JOINER;
   const flow = p.flow ? flowNode(art, p.flow) : null;
   // Until the yard counts feeders, a Mill's two slots fit beside its state.
   const together = k === MILL && !p.flow?.parts.some((part) => part.perMinute !== null);
   const state =
-    recipe && purpose
+    (recipe || ends) && purpose
       ? el(
           "div",
-          "recipe-run",
+          ends ? "line-ends" : "recipe-run",
           {},
           el(
             "div",
@@ -868,7 +870,7 @@ function standingCard(art: Art, p: StandingPrint, hands: Hands): Description {
     stats: [...ownPace(ownPower(base.stats, p), p.flow, paceNow(own, p)), ...(own?.stats?.(p, hands) ?? [])],
     ...(purpose
       ? {
-          ...(recipe || heldBelt || !purpose.next
+          ...(recipe || ends || heldBelt || !purpose.next
             ? { glance: purpose.what }
             : { tag: purpose.what, glance: purpose.next }),
           mentions: purpose.mentions,
@@ -881,7 +883,7 @@ function standingCard(art: Art, p: StandingPrint, hands: Hands): Description {
             {
               body: state,
               together:
-                p.size || p.pylon || p.rods || p.launch?.charge || p.connection !== undefined
+                ends || p.size || p.pylon || p.rods || p.launch?.charge || p.connection !== undefined
                   ? ("from-top" as const)
                   : recipe || !!p.cause,
             },
