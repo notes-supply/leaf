@@ -972,7 +972,6 @@
           gap: var(--k-label-gap);
         }
         .k-info-stats {
-          grid-template-columns: repeat(3, minmax(0, auto));
           gap: var(--k-label-gap);
         }
         .k-info-pic {
@@ -980,6 +979,11 @@
           min-width: 44px;
           min-height: 44px;
         }
+      }
+      /* Keep the kit's two columns on a phone. A wide card can fit the
+         step, recipe, depot price and base worth on one line. */
+      .k-info[data-kit-card^="item:"]:not(.sheet) .k-info-stats:has(> :nth-child(4)) {
+        grid-template-columns: repeat(4, minmax(0, auto));
       }
       /* Keep a good with the comma or full stop that follows it. A long
          commission title can still wrap as one link. */

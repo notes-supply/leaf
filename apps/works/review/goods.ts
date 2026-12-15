@@ -2,6 +2,7 @@
 import * as F from "@sequoia-leaf/factory";
 import { crate } from "@sequoia-leaf/factory/test/launch.ts";
 import { xy } from "@sequoia-leaf/factory/test/near.ts";
+import { exact } from "@sequoia-leaf/kit/say.ts";
 
 import { button, centre, type Journey } from "../../../packages/kit/tools/journey.ts";
 import { itemRef, machineRef, recipeRef } from "../src/ui/refs.ts";
@@ -37,6 +38,17 @@ export async function goods(j: Journey, near: Near) {
     await reveal(j, stock);
     await j.press("The good in the crate", stock);
     await j.until("its use above the numbers", `${pinned(good)} && ${centre(link(target, ".k-info-glance"))}`);
+    const worth = exact(F.ITEM_INFO[F.item(name)]?.worth ?? 0);
+    if (
+      !(await j.read(`(() => {
+      const sheet = ${pinned(good)};
+      const heading = sheet.querySelector(".k-info-main");
+      const figures = sheet.querySelectorAll(".k-info-stat:not([data-ref]) b");
+      return heading.textContent === heading.querySelector(".k-name").textContent &&
+        figures.length === 1 && figures[0].textContent === ${JSON.stringify(worth)};
+    })()`))
+    )
+      throw Error(`Expected just the name above ${name} and its worth ${worth} with the figures`);
     if (name === "hull" || name === "gear") {
       const sell = `document.querySelector('${card} .trade-quote .wide')`;
       const buyer = `document.querySelector('${card} .trade-town')`;
@@ -102,6 +114,8 @@ export async function goods(j: Journey, near: Near) {
         const pad = machineRef(F.kind("launchpad"));
         await read("hull", pad);
         await follow(pad);
+        await back();
+        await follow(machineRef(F.DEPOT), ".k-info-stats");
         await close();
       },
     ],

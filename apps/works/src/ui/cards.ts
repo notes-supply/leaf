@@ -45,7 +45,6 @@ import {
   isItem,
   isMaker,
   isNode,
-  isRaw,
   type Item,
   ITEM_INFO,
   type Kind,
@@ -507,30 +506,19 @@ function itemCard(art: Art, p: ItemPrint, links: readonly Row[], hands: Hands): 
   const offer = offerRows(p.buyer, hands.buyer, k).map((body) => ({ body }));
   return {
     ...itemFace(art, k),
-    ...(sale ? {} : isRaw(k) ? { tag: what } : { glance: what }),
+    ...(sale ? {} : { glance: what }),
     brief: sale ? wants(sale) : what,
     ...(p.depotPay === null
       ? {
           mentions: [...mentions, machineMention(DEPOT), { name: "cart stops", ref: machineRef(STOP) }],
           trouble: [...offer, { body: "The depot and cart stops won't take this." }],
         }
-      : {
-          mentions,
-          trouble: offer,
-          aside: el(
-            "span",
-            "k-row k-tight",
-            {},
-            el("span", "k-label", { text: "Base worth" }),
-            amount("coin", exact(info?.worth ?? 0)),
-          ),
-        }),
+      : { mentions, trouble: offer }),
     stats: [
       { label: "Step", value: String(info?.step ?? 0), ref: stepRef(info?.step ?? 0) },
       ...(RECIPE[k] ? [{ label: "Recipe", value: "Show", ref: recipeRef(k) }] : []),
-      ...(p.depotPay === null
-        ? [{ label: "Base worth", value: exact(info?.worth ?? 0) }]
-        : [{ label: "Depot pays", value: exact(p.depotPay), ref: machineRef(DEPOT) }]),
+      ...(p.depotPay === null ? [] : [{ label: "Depot pays", value: exact(p.depotPay), ref: machineRef(DEPOT) }]),
+      { label: "Base worth", value: exact(info?.worth ?? 0) },
     ],
     sections: sources
       .filter((r) => r.things.length)
