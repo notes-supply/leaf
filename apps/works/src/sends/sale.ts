@@ -5,7 +5,7 @@ import { el } from "@sequoia-leaf/kit/dom.ts";
 import { whole } from "@sequoia-leaf/kit/say.ts";
 
 import { itemRef, machineMention } from "../ui/refs.ts";
-import { paid, type Sale } from "./prices.ts";
+import { paid, type Sale, unitPrice } from "./prices.ts";
 import { freeRoute } from "./road.ts";
 
 /** A price for a full cart of this one good, not all the goods together. */
@@ -13,7 +13,7 @@ function terms(s: Sale): string {
   const part =
     s.ordered > 0
       ? s.ordered < CART_HOLDS
-        ? `Order · ${whole(s.ordered)} at ${paid(MILLI)}, then ${paid(s.each)} each`
+        ? `Order · ${unitPrice(s, CART_HOLDS)}`
         : `Order · ${whole(s.left)} left at ${paid(MILLI)} each`
       : `${s.building ? "Building · " : ""}${paid(s.each)} each`;
   return s.onLine ? `On your line · ${part}` : part;

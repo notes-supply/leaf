@@ -67,8 +67,10 @@ test("a dock and a moving cart share the same order, including after an item cha
     {
       item: pipe,
       count: 16,
-      half: false,
-      price: 10 * F.MILLI + 6 * F.arrivalOf(pipe, home.open.tier) * F.TOWN_BUILDS.pays,
+      left: 10,
+      ordered: 10,
+      each: F.arrivalOf(pipe, home.open.tier) * F.TOWN_BUILDS.pays,
+      total: 10 * F.MILLI + 6 * F.arrivalOf(pipe, home.open.tier) * F.TOWN_BUILDS.pays,
     },
   ]);
   // The number waiting has not changed. Its contents have.
@@ -77,8 +79,10 @@ test("a dock and a moving cart share the same order, including after an item cha
   expect(selling(home, 1, moving())).toContainEqual({
     item: plank,
     count: 1,
-    half: true,
-    price: F.townSells(plank, home.open.tier),
+    left: 0,
+    ordered: 0,
+    each: F.townSells(plank, home.open.tier),
+    total: F.townSells(plank, home.open.tier),
   });
   F.shift(route, 1);
   F.push(route, F.ARRIVED, pipe);
