@@ -3,6 +3,8 @@
  * headless display runs at 60 Hz. Firefox also sets the compositor's refresh rate.
  * LEAF_FRAMES_MAP=1 fills a dozen neighbouring homes, pans at two pixels a tile and zooms back.
  * LEAF_FRAMES_ALLOCATIONS=1 counts new elements and canvas sizes during the visit.
+ * LEAF_FRAMES_BUILD=1 places, turns and removes a splitter beside the working lines.
+ * LEAF_FRAMES_LAPS=1 reports the most expensive work at each zoom step, even under 50 ms.
  * PROFILE=path with Firefox marks long frame intervals in its local profile.
  * LEAF_FRAMES_PLAY_ONLY=1 ends the measurement before the minute away. */
 /* oxlint-disable no-await-in-loop -- each move is a trusted input on the next frame */
@@ -40,6 +42,26 @@ export const watchGaps = `if (window !== top) {
   }
   window.addEventListener("load", () => requestAnimationFrame(observe), {once:true});
   window.addEventListener("wheel", () => performance.mark("Works wheel"), {passive:true});`
+      : ""
+  }
+  ${
+    process.env.LEAF_FRAMES_LAPS
+      ? `const peaks = window.framePeaks = {};
+  let last = 0;
+  function sample() {
+    const row = window.worksFrameParts?.();
+    if (row && row.at > last) {
+      last = row.at;
+      const step = row.px <= 8 ? String(row.px) : "near";
+      const times = peaks[step] ??= {};
+      for (const [part, ms] of Object.entries(row.ms)) {
+        if (part === "after" || part === "delivery" || ms < 0.5) continue;
+        times[part] = Math.max(times[part] || 0, Math.round(ms * 10)/10);
+      }
+    }
+    requestAnimationFrame(sample);
+  }
+  window.addEventListener("load", () => requestAnimationFrame(sample), {once:true});`
       : ""
   }
   ${
@@ -110,7 +132,7 @@ async function results(j: Journey, since: number, name: string) {
   }
 }
 
-export async function frameVisit(j: Journey, near: Near) {
+export async function frameVisit(j: Journey, near: Near, edit: () => Promise<void>) {
   const screen = frameScreen(process.env.LEAF_JOURNEY_ENGINE ?? "");
   const [w = 0, h = 0] = screen.size.split("x").map(Number);
   const x = Math.round(w / 2),
@@ -136,6 +158,7 @@ export async function frameVisit(j: Journey, near: Near) {
           console.log("Created opening", JSON.stringify(await j.read("win.allocations()")));
         await j.input("key", "Escape");
         await j.until("the closed card", `!document.querySelector("${card}")`);
+        if (process.env.LEAF_FRAMES_BUILD) await edit();
         await j.input("down", x, y);
         const n = reference ? 20 : 2;
         for (let i = 1; i <= n; i++) await j.input("move", x + Math.round((160 * i) / n), y + Math.round((80 * i) / n));
@@ -180,6 +203,8 @@ export async function frameVisit(j: Journey, near: Near) {
       },
     ],
   ]);
+  if (process.env.LEAF_FRAMES_LAPS)
+    console.log("Peak frame work by zoom", JSON.stringify(await j.read("win.framePeaks")));
   if (process.env.LEAF_FRAMES_ALLOCATIONS)
     console.log("Created through zoom", JSON.stringify(await j.read("win.allocations()")));
   if (!reference) return;
