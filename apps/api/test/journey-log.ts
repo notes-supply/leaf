@@ -6,7 +6,18 @@ import { HttpRouter, HttpServerRequest } from "effect/http";
 import { landWorkers } from "../src/workers/land.ts";
 import type { LogLine } from "./support.ts";
 
-const routes = new Set(["/v1/game/world/outposts", "/v1/game/play/works", "/v1/game/world"]);
+const routes = new Set([
+  "/v1/game/world/outposts",
+  "/v1/game/play/works",
+  "/v1/game/world",
+  "/v1/game/live",
+  "/play/town/",
+  "/test/play/works",
+  "/test/play/world",
+  "/test/play/orders",
+  "/test/play/town",
+  "/test/play/company",
+]);
 
 // Keep the evidence even if the driver kills the server mid-request. Never
 // copy the play server's sign-in links, credentials, raw URLs or request data.
@@ -28,8 +39,8 @@ export function journeyLog(path: string) {
     (serve) =>
       Effect.gen(function* () {
         const { method, url } = yield* HttpServerRequest.HttpServerRequest;
-        if (!url.startsWith("/v1/")) return yield* serve;
         const endpoint = url.split("?", 1)[0] ?? "";
+        if (!url.startsWith("/v1/") && !routes.has(endpoint)) return yield* serve;
         const route = routes.has(endpoint) ? endpoint : "other";
         const start = performance.now();
         write("request", { method, route });
