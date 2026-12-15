@@ -4,9 +4,38 @@ import { scope } from "@sequoia-leaf/kit/scope.ts";
 import { must } from "@sequoia-leaf/kit/util.ts";
 
 import { look } from "../src/camera.ts";
+import type { Box } from "../src/ground-source.ts";
+import { floorRects, partsIn } from "../src/made-ground.ts";
 import { picture } from "../src/picture.ts";
 import { S, toPage } from "../src/state.ts";
+import { YardFloor } from "../src/view/yard-ground.ts";
 import { aisle, row, start } from "./aisle.ts";
+
+/** Compare the floor alone, including the crowns and shadows crossing cell edges. */
+function checkFloor(): void {
+  const w = 1920,
+    h = 911;
+  const gl = must(new OffscreenCanvas(w, h).getContext("webgl2", { antialias: false }), "floor card");
+  const floor = new YardFloor();
+  const frame = { w, h, up: true, scale: 1, originX: 0, originY: 0, disc: [0, 0, -1] as const };
+  const box = { x: 64, y: 416, w, h };
+  const from = { cleared: (n: number) => n % 2 === 0, whose: "alternate", sited: true, wipe: true };
+  const read = (parts: readonly Box[]) => {
+    gl.clear(gl.COLOR_BUFFER_BIT);
+    for (const part of parts)
+      if (!floor.draw(gl, frame, S.world.land, from, box.x, box.y, part)) throw Error("No floor");
+    const pixels = new Uint8Array(w * h * 4);
+    gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
+    if (gl.getError() !== gl.NO_ERROR || !pixels.some(Boolean)) throw Error("No floor pixels");
+    return pixels;
+  };
+  const cells = partsIn(box, box);
+  for (const fresh of [cells, cells.filter((_, i) => i % 5 !== 1)]) {
+    const before = read(fresh);
+    const after = read(floorRects(fresh));
+    if (before.some((v, i) => v !== after[i])) throw Error("Joining parts changed the floor");
+  }
+}
 
 async function check(): Promise<string> {
   S.world = aisle();
@@ -68,6 +97,7 @@ async function check(): Promise<string> {
     }
     if (card && (card.isContextLost() || card.getError() !== card.NO_ERROR))
       throw new Error("WebGL failed during drawing");
+    if (card) checkFloor();
     return "ok";
   } finally {
     sc.close();
