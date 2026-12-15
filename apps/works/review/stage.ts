@@ -114,6 +114,8 @@ export async function serve(
     await waitForPlay(server.stdout, base, page, signal);
     return { base, stop };
   } catch (error) {
+    const code = error instanceof Error && "code" in error ? String(error.code) : "";
+    starting(`stopping after play server startup failed${/^[A-Z_]+$/.test(code) ? " (" + code + ")" : ""}`);
     await stop();
     if (signal.aborted) throw Error("The play server did not come up in 60 seconds", { cause: error });
     throw error;

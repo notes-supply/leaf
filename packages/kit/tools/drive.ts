@@ -4,6 +4,7 @@ import { resolve as fullPath } from "node:path";
 import { audit } from "./audit.ts";
 import { testBrowser } from "./browser.ts";
 import { gcStart } from "./gc.ts";
+import { startup } from "./journey-start.ts";
 import { Journey, starting, townUrl } from "./journey.ts";
 
 type Step =
@@ -155,6 +156,7 @@ let loaded: (() => void) | undefined;
 ws.addEventListener("message", (e) => {
   const msg: unknown = JSON.parse(String(e.data));
   if (!isRecord(msg)) return;
+  startup?.event(msg.method, msg.params);
   if (
     visiting &&
     ["Page.javascriptDialogOpening", "Runtime.exceptionThrown", "Inspector.targetCrashed"].includes(String(msg.method))
@@ -219,6 +221,19 @@ await metrics(width, height, Number(process.env["DRIVE_DPR"] ?? 1));
 if (init) await send("Performance.enable");
 if (siteDir) await send("Fetch.enable", { patterns: [{ urlPattern: `${new URL(url).origin}/*` }] });
 if (visiting) {
+  if (startup) {
+    await send("Network.enable");
+    startup.watch(
+      async (expression) => {
+        const result = await send("Runtime.evaluate", { expression, returnByValue: true });
+        return isRecord(result) && isRecord(result.result) ? result.result.value : null;
+      },
+      async () => {
+        const shot = await send("Page.captureScreenshot", { format: "png" });
+        return isRecord(shot) ? shot.data : null;
+      },
+    );
+  }
   const town = await townUrl(url);
   const ready = new Promise<void>((resolve) => {
     loaded = resolve;

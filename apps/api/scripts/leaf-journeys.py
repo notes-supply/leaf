@@ -20,6 +20,16 @@ def run_visit(command, engine, part, row, timeout, deadline, startup=60):
     # the browser and stop the private server and driver along with the plan.
     env = {**os.environ, "LEAF_JOURNEY_ROW": str(row)}
     stages = {Path(f"{row}.serving"): "loading the journey", Path(f"{row}.starting"): "launching the browser"}
+    evidence = os.getenv("LEAF_JOURNEY_EVIDENCE")
+    if evidence:
+        folder = (Path(evidence) / engine).resolve()
+        if not Path(evidence).is_absolute() or folder.is_relative_to(ROOT):
+            sys.exit("Give LEAF_JOURNEY_EVIDENCE an absolute scratch directory outside the checkout.")
+        folder.mkdir(parents=True, exist_ok=True)
+        for name in ("play.jsonl", "api.jsonl", "browser.jsonl", "startup.log"):
+            (folder / name).write_text("")
+        (folder / "startup.png").unlink(missing_ok=True)
+        env.update(LEAF_JOURNEY_EVIDENCE=str(folder), LEAF_JOURNEY_SERVER_LOG=str(folder / "api.jsonl"))
     started = time.monotonic()
     with subprocess.Popen(command, cwd=ROOT, env=env, start_new_session=True) as visit:
         # The driver creates this file at the first row. A cold browser can
@@ -30,7 +40,11 @@ def run_visit(command, engine, part, row, timeout, deadline, startup=60):
                 current = path.read_text() if path.exists() else ""
                 if current and current != stage:
                     stages[path] = current
-                    print(f"{engine} startup +{time.monotonic() - started:.1f}s {current}", flush=True)
+                    line = f"{engine} startup +{time.monotonic() - started:.1f}s {current}"
+                    print(line, flush=True)
+                    if evidence:
+                        with (folder / "startup.log").open("a") as out:
+                            print(round(time.time() * 1000), line, file=out)
             try:
                 return visit.wait(0.1)
             except subprocess.TimeoutExpired:

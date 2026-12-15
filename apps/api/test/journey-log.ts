@@ -1,4 +1,5 @@
 import { appendFileSync } from "node:fs";
+import { join } from "node:path";
 
 import { Cause, Effect, Exit } from "effect";
 import { HttpRouter, HttpServerRequest } from "effect/http";
@@ -22,8 +23,10 @@ const routes = new Set([
 // Keep the evidence even if the driver kills the server mid-request. Never
 // copy the play server's sign-in links, credentials, raw URLs or request data.
 export function journeyLog(path: string) {
-  const write = (event: string, fields: object) =>
-    appendFileSync(path, JSON.stringify({ at: Date.now(), event, ...fields }) + "\n");
+  const folder = process.env.LEAF_JOURNEY_EVIDENCE;
+  const play = folder ? join(folder, "play.jsonl") : path;
+  const write = (event: string, fields: object, dest = path) =>
+    appendFileSync(dest, JSON.stringify({ at: Date.now(), event, ...fields }) + "\n");
   function record({ message, annotations }: LogLine) {
     if (message === "http_slow" || message === "http_error") {
       // Observed logs the route template, never the member or site in the URL.
@@ -40,10 +43,13 @@ export function journeyLog(path: string) {
       Effect.gen(function* () {
         const { method, url } = yield* HttpServerRequest.HttpServerRequest;
         const endpoint = url.split("?", 1)[0] ?? "";
-        if (!url.startsWith("/v1/") && !routes.has(endpoint)) return yield* serve;
-        const route = routes.has(endpoint) ? endpoint : "other";
+        const api = endpoint.startsWith("/v1/");
+        if (!api && !routes.has(endpoint) && !(folder && (endpoint.startsWith("/play/") || endpoint === "/sign-in")))
+          return yield* serve;
+        const dest = api ? path : play;
+        const route = routes.has(endpoint) || endpoint === "/sign-in" ? endpoint : api ? "other" : "asset";
         const start = performance.now();
-        write("request", { method, route });
+        write("request", { method, route }, dest);
         return yield* serve.pipe(
           Effect.onExit((exit) =>
             Effect.sync(() => {
@@ -52,13 +58,17 @@ export function journeyLog(path: string) {
                 : Cause.hasInterruptsOnly(exit.cause)
                   ? "interrupted"
                   : "failed";
-              write("reply", {
-                method,
-                route,
-                status,
-                ms: Math.round(performance.now() - start),
-                ...landWorkers.status(),
-              });
+              write(
+                "reply",
+                {
+                  method,
+                  route,
+                  status,
+                  ms: Math.round(performance.now() - start),
+                  ...landWorkers.status(),
+                },
+                dest,
+              );
             }),
           ),
         );
