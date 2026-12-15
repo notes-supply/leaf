@@ -178,6 +178,7 @@ import {
   cartStopAt,
   gatheringAt,
   goalRows,
+  houseAt,
   itemPurpose,
   itemRows,
   makingAt,
@@ -425,7 +426,9 @@ function standingPrint(i: number, k: Kind): StandingPrint {
   const own = k === BOX || k === LOADING || k === CARTDOCK || k === UNPACKER;
   const stop = !own && st ? stoppage(w, i, st) : null;
   const launch = launchPrint(w, i, stop?.side === "in" ? stop.pieces : undefined);
-  const cart = k === STOP && st ? cartStopAt(w, i, st.line) : null;
+  const deck = k === HOUSE ? (deckAt(w.site)?.name ?? null) : null;
+  const receiver =
+    st && k === STOP ? cartStopAt(w, i, st.line) : st && k === HOUSE && !deck ? houseAt(w, i, st.line) : null;
   const study = STUDIES[k] ? studyAt(w, i, studying, goods, stop?.pieces) : null;
   const growing = GROW_OF[k] ? throughAt(w, i, k, stop?.side === "out") : null;
   const gathering = k === GATHERING ? gatheringAt(w, i) : null;
@@ -447,7 +450,7 @@ function standingPrint(i: number, k: Kind): StandingPrint {
             ? wheelAt(w, i)
             : launch?.charge
               ? chargePurpose
-              : (junction ?? growing ?? gathering ?? cart?.purpose ?? study);
+              : (junction ?? growing ?? gathering ?? receiver?.purpose ?? study);
   // A warning may change the next link but must never add or remove a slot on the card.
   const outletNamed = cause && !st?.missing?.length;
   const made =
@@ -491,7 +494,7 @@ function standingPrint(i: number, k: Kind): StandingPrint {
       ? `Goods worth ${whole(worth.have)}\u00a0/\u00a0${whole(worth.of)}`
       : (idleStudy ??
         working ??
-        cart?.line ??
+        receiver?.line ??
         pylon?.line ??
         generator?.line ??
         reactor?.line ??
@@ -502,7 +505,7 @@ function standingPrint(i: number, k: Kind): StandingPrint {
     trouble: st?.trouble ?? false,
     state: st?.state ?? null,
     burning,
-    ...(cart ? { inlets: cart.inlets } : {}),
+    ...(receiver ? { inlets: receiver.inlets } : {}),
     ...(burner ? { fuelFrom: burner.from } : {}),
     ...(generator ? { heatFrom: generator.sources } : {}),
     ...(reactor ? { rods: reactor.rods } : {}),
@@ -557,9 +560,7 @@ function standingPrint(i: number, k: Kind): StandingPrint {
     clocked: clockedPrint(i, k),
     ...sharesOn(i, k),
     // An outpost's house: what its clearing still asks for, and what the carts bring it.
-    ...(k === HOUSE
-      ? { house: { asks: stillAsked(w), road: onRoadTo(S.home, w.site), deck: deckAt(w.site)?.name ?? null } }
-      : {}),
+    ...(k === HOUSE ? { house: { asks: stillAsked(w), road: onRoadTo(S.home, w.site), deck } } : {}),
     visiting: S.visiting !== null,
   };
 }

@@ -45,6 +45,7 @@ interface Scene {
     | "mill"
     | "loading"
     | "cartdock"
+    | "house"
     | "unpacker";
   readonly stage?:
     | "first"
@@ -429,6 +430,7 @@ const scenes: Record<string, Scene> = {
   sorter: pieceScene("sorter"),
   "splitter-dock": pieceScene("splitter"),
   carts: { ...pieceScene("loading"), stage: "orders" },
+  "outpost-house": { ...pieceScene("house"), stage: "holding" },
   cartdock: { ...pieceScene("cartdock"), stage: "holding" },
   unpacker: { ...pieceScene("unpacker"), stage: "holding" },
   crate: pieceScene("crate"),
@@ -961,18 +963,43 @@ const tapElement = (target: string): Step => [
 ];
 const press = (label: string): Step[] => [until(button(label), "Missing " + label), tapElement(button(label))];
 
+function changeYard(gate: number, label: string, home: boolean): Step[] {
+  const target = `[...document.querySelectorAll(".c-dock .c-buttons button")].find(b=>!b.disabled && b.innerText.trim()==="${label}")`;
+  return [
+    ["eval", `(worksSeeSite(${gate}), true)`],
+    until(target, "No " + label),
+    tapElement(target),
+    until(`works.state().land.id ${home ? "===" : "!=="} window.homeLand`, "Still in the previous yard"),
+    ["eval", "(worksTownCard(-1),works.close(),true)"],
+  ];
+}
+
+function visitHouse(gate: number): Step[] {
+  return [
+    until("window.worksSeeSite && window.worksTownCard", "Country not ready"),
+    ["eval", "(window.homeLand = works.state().land.id, true)"],
+    ...changeYard(gate, "Build here", false),
+    [
+      "eval",
+      `(() => {
+       const [x,y] = works.state().land.depot;
+       const edges = [[-2,0],[0,-2],[2,0],[0,2]];
+       const placed = edges.some(([dx,dy],dir) => works.build("cartdock",x+dx,y+dy,dir));
+       if (!placed) throw Error("No room for a cart dock at the house");
+       const plot = works.forSale();
+       if (!plot) throw Error("No outpost plot to clear");
+       works.look(plot.x, plot.y);
+       return works.card(plot.x, plot.y);
+    })()`,
+    ],
+    ...press("Clear it"),
+    until('!document.querySelector(".k-info.pinned") || !' + button("Clear it"), "The plot did not start clearing"),
+    ["eval", "(works.close(), true)"],
+  ];
+}
+
 /** Set up one real route on both sides of the comparison. The first yard has already taken its gate. */
 function deliverToHome(gate: number): Step[] {
-  const changeYard = (label: string, home: boolean): Step[] => {
-    const target = `[...document.querySelectorAll(".c-dock .c-buttons button")].find(b=>!b.disabled && b.innerText.trim()==="${label}")`;
-    return [
-      ["eval", `(worksSeeSite(${gate}), true)`],
-      until(target, "No " + label),
-      tapElement(target),
-      until(`works.state().land.id ${home ? "===" : "!=="} window.homeLand`, "Still in the previous yard"),
-      ["eval", "(worksTownCard(-1),works.close(),true)"],
-    ];
-  };
   return [
     until("window.worksFreeTiles && window.worksSeeSite && window.worksTownCard", "Country not ready"),
     [
@@ -989,7 +1016,7 @@ function deliverToHome(gate: number): Step[] {
       return true;
     })()`,
     ],
-    ...changeYard("Build here", false),
+    ...changeYard(gate, "Build here", false),
     [
       "eval",
       `(() => {
@@ -1001,7 +1028,7 @@ function deliverToHome(gate: number): Step[] {
       return true;
     })()`,
     ],
-    ...changeYard("Build at home", true),
+    ...changeYard(gate, "Build at home", true),
   ];
 }
 
@@ -1553,6 +1580,7 @@ function steps(view: Scene, at: number, focus = ""): Step[] {
           ),
         ]
       : []),
+    ...(i === 0 && name === "outpost-house" ? visitHouse(at) : []),
     ...(i === 0 && (name === "cartdock" || name === "outpost" || name === "unpacker") ? deliverToHome(at) : []),
     ["eval", `(async()=>{${i && !reframe ? "" : focus + ";" + view.open(w < 660, at)};return true})()`],
     until(
@@ -1867,7 +1895,10 @@ function steps(view: Scene, at: number, focus = ""): Step[] {
     ...(view.piece && (i === 0 || reframe)
       ? [
           ["tapAt", `(() => {const {x,y}=${picturePiece(view.piece)};return window.openingTap = works.page(x,y)})()`],
-          until(button(view.piece === "sorter" ? "Rotate" : "Remove"), `${view.piece} card did not open`),
+          until(
+            button(view.piece === "house" ? "Show me how" : view.piece === "sorter" ? "Rotate" : "Remove"),
+            `${view.piece} card did not open`,
+          ),
           ["hoverAt", "({x:1,y:1})"],
           ["wait", 450],
         ]

@@ -58,6 +58,7 @@ import {
   STUDY,
   study,
   SWAP_EVERY,
+  takeClearing,
   TOOLS,
   TUNNEL,
   turn,
@@ -241,6 +242,32 @@ test("a pylon follows the wires in both directions and switches to the remaining
   expect(post(end).back).toEqual([tileRef(first)]);
   expect("refused" in play(y, { do: "remove", ...near(-3, 0), tick: y.tick })).toBe(false);
   expect(post(end)).toMatchObject({ back: [tileRef(tileNear(0, 0))], next: [], dark: true });
+});
+
+test("the house keeps its dock, links its clearing and lists the goods just once", () => {
+  const y = addOutpost(create({ tier: 7, seed: 3 }), LAND, 91001);
+  S.world = y;
+  const house = tileRef(at(y, ...y.land.depot));
+  const dock = tileRef(put(y, "cartdock", xy(-2, 0), 0));
+  const read = () => {
+    const p = printOf(house);
+    if (p?.card !== "standing" || !p.house) throw Error("No outpost house");
+    const refs = namedIn(saidOf(p), p.inlets ?? []).parts.flatMap((part) =>
+      typeof part === "string" ? [] : [part.ref],
+    );
+    return { refs, asks: p.house.asks };
+  };
+  expect(purposeLinks(house)).toEqual([machineRef(DEPOT)]);
+  expect(read()).toEqual({ refs: [dock], asks: null });
+  bought(y, "meadow");
+  const plot = plotOn(y.land, "workings");
+  expect(takeClearing(y, plot, "#1")).toBe(true);
+  expect(read().refs).toEqual([plotRef(plot), dock]);
+  expect(read().asks?.length).toBe(2);
+  y.clearing?.filled.set(y.clearing.want);
+  expect(read()).toEqual({ refs: [plotRef(plot), dock], asks: [] });
+  expect(turn(y, ...xy(-2, 0), 2)).toBe(true);
+  expect(read().refs).toEqual([plotRef(plot)]);
 });
 
 test("a pylon on an outpost leads back to the house", () => {

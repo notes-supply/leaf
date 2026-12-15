@@ -27,6 +27,7 @@ import {
   GROW_OF,
   hopPickup,
   hopReach,
+  HOUSE,
   isFolio,
   isItem,
   isKind,
@@ -344,6 +345,25 @@ export function studyAt(w: Yard, i: number, g: Goal | null, goods: boolean, supp
   const mentions = [...folios.flatMap(itemNames), ...feeds];
   if (g !== null) mentions.push({ ref: nodeRef(g), name: to });
   return { what: `Puts ${input}${from} toward ${to}.`, next: "", mentions };
+}
+
+/** The house accepts only what the current clearing still wants. The goods and
+ * the power figure already have their own rows. An orbital deck has an airlock. */
+export function houseAt(w: Yard, i: number, status: string) {
+  const purpose = piecePurpose(HOUSE);
+  const c = w.clearing;
+  const plot = c && w.land.plots[c.plot];
+  const still = c?.want.some((n, k) => n > (c.filled[k] ?? 0));
+  // Even between clearings a line can already be pointing into the house.
+  const feeds = still ? inletsAt(w, i) : neighbours(w, i, feedingPieces(w, i, ALL_ITEMS));
+  const names = list.format(feeds.map(({ name }) => "the " + name));
+  const connection = names ? ` Connected to ${names}.` : "";
+  const line = !plot
+    ? sentence(status) + connection
+    : still
+      ? `Takes deliveries for ${plot.name}${names ? " from " + names : ""}.`
+      : `Has everything for ${plot.name}.${connection}`;
+  return { purpose, inlets: plot ? [plotMention(plot), ...feeds] : feeds, line };
 }
 
 export function cartStopAt(w: Yard, i: number, what: string) {

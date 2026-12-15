@@ -1,20 +1,19 @@
 /**
  * An outpost's house on the page: nine tiles drawn as one building, its own picture (`art/house.ts`:
- * a lodge, not the depot; the scene draws it in the depot's place, `art/spark.ts`). Its card says what it does in the rules' own words (`KIND_INFO`'s `what`, under the rules'
- * line, which says what its clearing still asks for, or that it takes nothing until one is under way, or
- * that it has all it asks for): it powers the outpost, takes only what its clearing asks for, carted
- * from home, and sells nothing. First on it, what it still asks for and what the carts bring it now, then the whole way
- * from home to it (`WAY_SECTION`, whose second step is how a cart dock feeds it), with Show me how, which opens Fika's
+ * a lodge in the depot's place, `art/spark.ts`). Its purpose, clearing and suppliers come from `houseAt`.
+ * First what it still asks for and what the carts bring it now, then the whole way
+ * from home to it, with Show me how, which opens Fika's
  * answer with a Show me on each step. Under that, what giving the outpost up loses, said before its button, which asks
  * to be pressed again (`hands.giveUp`).
  */
-import { HOUSE, KIND_INFO } from "@sequoia-leaf/factory";
+import { CARTDOCK, HOUSE, KIND_INFO, LOADING } from "@sequoia-leaf/factory";
+import type { Mention } from "@sequoia-leaf/kit/card.ts";
 import type { Section } from "@sequoia-leaf/kit/face.ts";
 import { whole } from "@sequoia-leaf/kit/say.ts";
 
 import { houseSprite } from "../art/house.ts";
 import { type Goods, WAY_SECTION } from "../outposts/clearing-way.ts";
-import { itemRef } from "../ui/refs.ts";
+import { itemRef, machineRef } from "../ui/refs.ts";
 import type { KindPage } from "./kind.ts";
 
 /** What giving an outpost up loses, as the rules give one up (`giveUpOutpost`): said before it is done. */
@@ -26,6 +25,27 @@ const goodsSection = (label: string, goods: Goods | null): Section[] =>
   goods === null || goods.length === 0
     ? []
     : [{ s: "things", label, things: goods.map(([k, n]) => ({ ref: itemRef(k), note: whole(n) })) }];
+
+/** The same instructions as Show me how, with the two kinds of dock linked. */
+const way = (inlets: readonly Mention[] = []): Section => ({
+  ...WAY_SECTION,
+  lines: WAY_SECTION.lines.map(({ text }) => {
+    const refs = [];
+    for (const k of [CARTDOCK, LOADING]) {
+      const name = KIND_INFO[k]?.name;
+      if (!name || !text.includes(name.toLowerCase())) continue;
+      text = text.replace(name.toLowerCase(), name);
+      refs.push(inlets.find((m) => m.name === name.toLowerCase())?.ref ?? machineRef(k));
+    }
+    return { text, refs };
+  }),
+});
+
+const sales =
+  KIND_INFO[HOUSE]?.what
+    .split(/(?<=\.)\s/)
+    .at(-1)
+    ?.replace(": send", ". Send") ?? "";
 
 export const house: KindPage = {
   picture: () => houseSprite().c,
@@ -39,7 +59,7 @@ export const house: KindPage = {
         : [
             ...goodsSection("Still asks for", p.house?.asks ?? null),
             ...goodsSection("On the road", p.house?.road ?? null),
-            WAY_SECTION,
+            way(p.inlets),
           ],
     blocks: (p) =>
       p.house?.deck
@@ -48,7 +68,7 @@ export const house: KindPage = {
               body: "The airlock powers the deck. To send goods home, join a loading dock here to a cart dock at home.",
             },
           ]
-        : [{ body: KIND_INFO[HOUSE]?.what ?? "" }, { body: GIVING_UP }],
+        : [{ body: sales }, { body: GIVING_UP }],
     actions: (_art, p, hands) =>
       p.house?.deck
         ? [{ label: p.house.deck, look: "blue sm", on: () => hands.panel("orbit") }]
@@ -58,11 +78,11 @@ export const house: KindPage = {
         ? []
         : [
             {
-              label: "Give up this outpost",
+              label: "Give up outpost",
               look: "coral sm",
               hint: "Give up",
               about: GIVING_UP,
-              ask: { again: "No refund: press again", price: 0 },
+              ask: { again: "No refund. Give up?", price: 0 },
               on: () => hands.giveUp(),
             },
           ],

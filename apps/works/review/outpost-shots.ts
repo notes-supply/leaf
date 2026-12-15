@@ -189,7 +189,7 @@ const holding =
     does("worksShowHouse()"),
     wait(3_000),
     shot("house"),
-    press("Give up this outpost"),
+    press("Give up outpost"),
     wait(800),
     shot("give-up"),
   ];
