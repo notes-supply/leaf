@@ -2,7 +2,7 @@
 // for what is picked. The map draws itself and says what was pressed (`select`); this never measures it. Its look is `country.css`.
 import { POST, POST_RUNS, whole } from "@sequoia-leaf/core";
 import { sameSign, shopsAt } from "@sequoia-leaf/core/keepers.ts";
-import { itemNamed } from "@sequoia-leaf/factory";
+import { type Item, itemNamed } from "@sequoia-leaf/factory";
 import { link } from "@sequoia-leaf/kit/card.ts";
 import { el, icon, pic } from "@sequoia-leaf/kit/dom.ts";
 import { playerName } from "@sequoia-leaf/kit/name.ts";
@@ -147,7 +147,7 @@ function townRows(
         "div",
         "c-pair",
         {},
-        el("span", "c-good", {}, picture(g.item), g.name),
+        el("span", "c-good", { "data-item": String(itemNamed(g.item)) }, picture(g.item), g.name),
         el("span", "c-count", {}, `${whole(g.given)} / ${whole(g.want)}`),
         el("span", "k-s", {}, `you ${whole(g.yours)} / ${whole(g.cap)}`),
       ),
@@ -240,7 +240,7 @@ function postButtons(s: Shown, out: CountryOut): HTMLElement[] {
 }
 
 /** The interface in `root`; `draw` shows it as `s` says, as often as the page likes (each second while riding). */
-export function countryUi(root: HTMLElement, out: CountryOut): { draw(s: Shown): void; clear(): DOMRect[] } {
+export function countryUi(root: HTMLElement, out: CountryOut) {
   const line = el("div", "c-status k-plaque", { role: "status" });
   const body = el("div", "c-body k-scroll k-col");
   const details = el("div", "c-details k-scroll k-col");
@@ -609,5 +609,11 @@ export function countryUi(root: HTMLElement, out: CountryOut): { draw(s: Shown):
       .filter((e) => !e.hidden && e.isConnected)
       .map((e) => e.getBoundingClientRect())
       .filter((r) => r.width > 0);
-  return { draw, clear };
+  function showBuyer(item?: Item): void {
+    const order = body.querySelector(".c-orders");
+    order?.setAttribute("open", "");
+    const good = item === undefined ? null : body.querySelector(`.c-goods [data-item="${item}"]`);
+    (good ?? order?.querySelector("summary"))?.scrollIntoView({ block: "nearest" });
+  }
+  return { draw, clear, showBuyer };
 }

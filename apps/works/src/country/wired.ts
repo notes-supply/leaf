@@ -78,11 +78,13 @@ import { sendHooks } from "../sends/offering.ts";
 import { S } from "../state.ts";
 import { setTool } from "../tools.ts";
 import { coinsFrom, feed } from "../ui/notes.ts";
+import { closePanel } from "../ui/panels.ts";
 import { $, button } from "../ui/parts.ts";
 import { inWorld, OFF_WORLD, place, signsAt, YARD_ART_FROM, YARDS_FROM } from "../view/camera.ts";
 import { lookAt, worldAt, worldCamera, zoomTo } from "../world-camera.ts";
 import { worldKnown } from "../world-known.ts";
 import { yardReads } from "../yard.ts";
+import { townBuyers } from "./buyers.ts";
 import {
   type Board,
   type Claim,
@@ -112,7 +114,7 @@ import {
 } from "./card.ts";
 import { cartsShown, drawCarts, heardAll, ownCarts } from "./carts.ts";
 import { keepClaims, onClaims, refreshClaims as refresh } from "./claims.ts";
-import { countryUi, type Shown } from "./country.ts";
+import { countryUi } from "./country.ts";
 import { giftPictures } from "./gift.ts";
 import { HOME_COLOURS, homeColourOf } from "./home-colours.ts";
 import { townKite } from "./kites.ts";
@@ -179,7 +181,7 @@ const on: {
   trap: Trap;
   picked: Picked;
   view: View;
-  ui: { draw(s: Shown): void; clear(): DOMRect[] } | null;
+  ui: ReturnType<typeof countryUi> | null;
   second: number;
   yard: number;
   /** Whether Leaf's claims have been read since the page opened. */
@@ -1012,6 +1014,18 @@ export async function openWorldUi(w: World, alone: () => void): Promise<void> {
   });
   // A dock's route to a town says the same of its order as the map's card (`sends/docks.ts`).
   townOrderHooks.yours = (town) => pickHooks.pays(town);
+  // A buyer link only shows the price. Riding and sending still take their own press.
+  townBuyers.open = (place, item) => {
+    const town = on.world?.towns[place];
+    if (!town || activeYard.leaving) return;
+    closeCards();
+    closePanel();
+    closePick("stay");
+    if (!mapShown()) toMap();
+    pickCard({ town: town.id });
+    draw();
+    on.ui?.showBuyer(item);
+  };
   openHooks.find = findOutpost;
   Object.assign(findHooks, {
     world: () => on.world,
