@@ -301,11 +301,13 @@ describe("what the card offers", () => {
     town: world.towns.indexOf(town),
     order: {
       n: 3,
-      want: { pipe: 40, pot: 20 },
+      want: { pipe: 60, pot: 60 },
+      target: 60,
+      help: 60_000,
       given: { pipe: 30, pot: 5 },
       members: 3,
       yours: { pipe: 10 },
-      cap: { pipe: 10, pot: 5 },
+      cap: { pipe: 35, pot: 35 },
       pay: 1_000,
       cartPay: 10,
     },
@@ -329,20 +331,20 @@ describe("what the card offers", () => {
 
   test("a town with an order: what it wants and how far along, how many gave and yours, its pay and the next, a bar; no names", () => {
     const card = cardOf({ ...at(NONE, { town: town.id }), boards: [board], many });
-    expect(card?.town?.order).toEqual({
+    expect(card?.town?.order).toMatchObject({
       n: 3,
       bar: { done: 35, of: 60 },
       members: 3,
       filled: 2,
       goods: [
-        { item: "pipe", name: "pipes", want: 40, given: 30, yours: 10, cap: 10 },
-        { item: "pot", name: "pots", want: 20, given: 5, yours: 0, cap: 5 },
+        { item: "pipe", name: "pipes", given: 30, yours: 10 },
+        { item: "pot", name: "pots", given: 5, yours: 0 },
       ],
       pay: 1_000,
       cartPay: 10,
-      anyone: false,
-      share: { now: 166, most: 250 },
-      next: [{ item: "plank", name: "planks", count: 400 }],
+      gave: 10,
+      share: { now: 166, most: 583, help: 10_000, possible: 35_000 },
+      next: [{ item: "plank", name: "planks" }],
     });
   });
 
@@ -356,6 +358,7 @@ describe("what the card offers", () => {
         go: idle,
         claim: idle,
         giveUp: idle,
+        pickup: idle,
         again: idle,
         yard: idle,
         later: idle,

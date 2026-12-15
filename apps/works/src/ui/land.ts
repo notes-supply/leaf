@@ -14,6 +14,7 @@ import type { PlotWait } from "../queue.ts";
 import { yardIcon } from "./parts.ts";
 import { itemNames, itemRef, machineRef, plotMention, tierRef, tileRef } from "./refs.ts";
 import type { Purpose } from "./relations.ts";
+import { matching } from "./town-pay.ts";
 
 /** A tile with nothing on it that has a card: the stream, or a redwood. */
 export type GroundPrint =
@@ -66,6 +67,7 @@ export interface PlotPrint {
 
 /** A plot's clearing as its card prints it (`clearing.ts`). */
 export interface ClearingPrint {
+  readonly help?: number;
   readonly state: "to clear" | "clearing" | "cleared";
   /** What it wants, in words: "600 lanterns and 900 pipes". */
   readonly words: string;
@@ -228,6 +230,7 @@ function plotBlocks(p: PlotPrint, buys: boolean): Block[] {
     // Lined up, why it waits says why it is not for sale yet: once.
     ...(p.state === "not yet" && !p.lined?.waits ? [{ body: `${p.not ?? "Not for sale yet"}.` }] : []),
     ...clearingBlocks(p.clearing, p.price),
+    ...(p.clearing?.help ? [{ body: matching(p.clearing.help) }] : []),
     ...(p.lined?.waits ? [{ body: `${p.lined.waits.text}.` }] : []),
     ...(p.state !== "owned" && !buys && (p.clearing?.state !== "to clear" || p.clearing.cart)
       ? [{ body: `It costs ${coinsText(p.price)}.` }]

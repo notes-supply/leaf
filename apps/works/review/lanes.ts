@@ -20,17 +20,20 @@ import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { deflateSync } from "node:zlib";
 
-import { fits, holdsOn, landOr, yardNeeds, yardRule } from "@sequoia-leaf/country";
-import { type WorldGround, worldSiteGround } from "@sequoia-leaf/country/world";
+import { fits, holdsOn, landOr, outpostRule, yardNeeds, yardRule } from "@sequoia-leaf/country";
+import { gateSeams, type WorldGround, worldSiteGround } from "@sequoia-leaf/country/world";
 import * as F from "@sequoia-leaf/factory";
 import { give, staged } from "@sequoia-leaf/factory/test/yards.ts";
+import { Scope } from "@sequoia-leaf/kit/scope.ts";
 import { readWorld, type Site } from "@sequoia-leaf/world";
 import { readGrey } from "@sequoia-leaf/world/png";
 
 import { floorOf } from "../src/art/ground.ts";
+import { readForPlay } from "../src/catch-up.ts";
 import { gateOf, tellGate } from "../src/figure/gate.ts";
 import { costsOf, docksOf, type Lane, laneFor, laneMoved, laneTd, makeLane } from "../src/lane.ts";
 import { layout } from "../src/layout.ts";
+import { inSteps } from "../src/steps.ts";
 import { banks } from "./stalls.ts";
 
 const args = process.argv.slice(2);
@@ -232,6 +235,28 @@ function yardOn(site: Site, stage: (typeof STAGES)[number]): F.Yard | null {
   return y;
 }
 
+function firstTick(y: F.Yard): number {
+  const start = performance.now();
+  F.step(y);
+  return performance.now() - start;
+}
+
+// Include the same nine outposts as the visit through Town. Their lands
+// are already in hand when a tab wakes, but all their yards must be read.
+const outposts = reads
+  ? world.sites
+      .filter((site) => site.kind === "outpost" && site.name !== "Green Field")
+      .slice(0, F.OUTPOST_FLAT - 1)
+      .map((site) => {
+        const { kind, rich } = gateSeams(world, site);
+        const parts = landOr(worldSiteGround(ground, site, world.sites.indexOf(site)), outpostRule(kind, rich));
+        if ("refused" in parts) throw Error("The outpost did not fit");
+        const body = F.landText(parts);
+        const land = F.landFromRecord(body, new Bun.CryptoHasher("sha256").update(body).digest("hex"));
+        if (!land) throw Error("The outpost did not read back");
+        return { site, land };
+      })
+  : [];
 const homes = world.sites.filter((s) => s.kind === "home");
 const step = reads ? 1 : Math.max(1, Math.floor(homes.length / many));
 const results: Measured[] = [];
@@ -248,16 +273,30 @@ for (let k = 0, n = 0; k < homes.length && n < many; k += step) {
   const lane = makeLane(y, gate);
   const ms = performance.now() - t0;
   if (reads) {
+    const lands = new Map([[y.land.id ?? "", y.land]]);
+    for (const { site: gateSite, land } of outposts) {
+      F.addOutpost(y, land, gateSite.id);
+      lands.set(land.id ?? "", land);
+    }
     const text = F.encode(y);
     const start = performance.now();
     const first = layout(y);
     const drawn = performance.now();
-    const next = F.decode(text, y.land);
-    if (!next) throw Error("The staged yard did not read back");
+    const next = F.decode(text, lands);
+    if (!next || next.outposts.length !== outposts.length) throw Error("The staged yard did not read back");
     const took = performance.now();
     const again = layout(next);
     const done = performance.now();
     if (laneMoved(first.lane, again.lane)) throw Error("The lane moved on a read");
+    const reading = new Scope();
+    const slices: number[] = [];
+    // oxlint-disable-next-line no-await-in-loop -- time one read at a time, before the next site's work
+    const unpacked = await inSteps(readForPlay(text, lands), reading, (from, to) => slices.push(to - from));
+    reading.close();
+    if (!unpacked || F.encode(unpacked) !== F.encode(next)) throw Error("The read changed between turns");
+    const cold = firstTick(next);
+    const ready = firstTick(unpacked);
+    if (F.encode(unpacked) !== F.encode(next)) throw Error("The first tick changed after preparing the yard");
     console.log(
       "Site",
       site.id,
@@ -269,6 +308,14 @@ for (let k = 0, n = 0; k < homes.length && n < many; k += step) {
       (took - drawn).toFixed(2),
       "new layout",
       (done - took).toFixed(2),
+      "turns",
+      slices.length,
+      "longest",
+      Math.max(...slices).toFixed(2),
+      "first tick",
+      cold.toFixed(2),
+      "prepared",
+      ready.toFixed(2),
     );
   }
   // Steadiness: the same yard with a pylon put down away from the lane, then one on it.

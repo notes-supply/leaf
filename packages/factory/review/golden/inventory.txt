@@ -72,3 +72,4 @@ yard 41 stored/yard-v41-hop-choices.json
 yard 43 stored/yard-v43-redo.json
 yard 44 stored/yard-v44-arm-pickup.json
 yard 45 stored/yard-v45-arm-ends.json
+yard 46 stored/yard-v46-town-help.json

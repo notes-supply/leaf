@@ -9,6 +9,7 @@ import { sfx } from "@sequoia-leaf/kit/sound.ts";
 import { must } from "@sequoia-leaf/kit/util.ts";
 
 import { lookOf } from "../art/machines.ts";
+import { matching } from "../ui/town-pay.ts";
 import type { KindPage } from "./kind.ts";
 
 export const study: KindPage = {
@@ -29,6 +30,7 @@ export const study: KindPage = {
   pace: (k, grade, clock = 1) => ({ label: "Intake", value: perMinute(makes(k, grade, null) * clock) }),
   standing: {
     pace: (p) => (p.goods ? { label: "Intake", value: "At once" } : null),
+    blocks: (p) => (p.help ? [{ body: matching(p.help) }] : []),
     more: (_art, p, hands) => [
       {
         label: p.goods ? "Folios only" : "Takes goods",

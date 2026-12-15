@@ -9,6 +9,7 @@
 import { lessMotion } from "@sequoia-leaf/kit/dom.ts";
 import type { Stand, Town, World } from "@sequoia-leaf/world";
 
+import { flowerBox } from "../art/flowers.ts";
 import { townFlight } from "../art/kite.ts";
 import type { Machines } from "../art/machine-set.ts";
 import { postArt } from "../art/post.ts";
@@ -283,10 +284,12 @@ function postLife(
     const box = art.boxes[p.box];
     if (box) draw(box, p.x, p.y, 0, 27);
   }
+  const filled = post.filled ?? 0;
   for (const [i, s] of f.stalls.entries()) {
     if (post.marks < FESTIVAL[0].at) break;
     const x = s.x + s.w / 2;
     const y = s.y + s.h;
+    if (filled) draw(flowerBox(filled, i), x, y + 0.25, 0);
     draw(art.lanterns, x, y, 14, 53);
     if (post.marks >= FESTIVAL[1].at) draw(art.flags, x, y, 32);
     if (i >= post.marks - 1) break;

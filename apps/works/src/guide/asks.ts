@@ -304,6 +304,24 @@ const wants: Ask = {
   },
 };
 
+const fillTown: Ask = {
+  id: "fill-town",
+  ask: "fill a town order on my own?",
+  has: () => S.world.site === null && S.home.towns.orders.some((o) => o !== null),
+  about: (o) => kindOpen(o) === LOADING || (routeOpen(o)?.town ?? null) !== null,
+  opens: () => 0,
+  answer: () => ({
+    lines: [
+      sends()
+        ? "Pick a town on the map. Send any mix of the listed goods from a loading dock."
+        : "Pick a town on the map. Send spare goods from your depot for this order.",
+      "A full order plants flowers in the square. You earn Coins and town help for your share.",
+      "Town help doubles goods for a Study or plot clearing. 10 help turns 10 worth into 20.",
+    ],
+    show: { part: "body:not(.on-map) #corner .map-out, .on-map .c-order-toggle" },
+  }),
+};
+
 const full: Ask = {
   id: "full",
   ask: "sell for full price?",
@@ -898,6 +916,7 @@ export const ASKS: readonly Ask[] = [
   carts,
   send,
   wants,
+  fillTown,
   full,
   builds,
   outpost,

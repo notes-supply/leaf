@@ -212,7 +212,7 @@ describe("decode refuses whole", () => {
       "",
       "not json",
       "[]",
-      JSON.stringify({ ...rec, v: F.ARM_ENDS + 1 }),
+      JSON.stringify({ ...rec, v: F.TOWN_HELP + 1 }),
       JSON.stringify({ ...rec, v: 5 }),
       JSON.stringify({ ...rec, cells: undefined }),
       JSON.stringify({ ...rec, cells: "!!!!" }),
@@ -624,7 +624,11 @@ describe("the check", () => {
     y.built = [{ town: 1, sold: F.untally({ hull: 3 }, 9) }];
     // And a town's order, as Leaf tells it.
     const want = F.untally({ pipe: 40 }, 99);
-    y.towns = { names: ["Saltby"], ways: [900], orders: [{ n: 2, want, cap: F.capOf(want, 4), last: [] }] };
+    y.towns = {
+      names: ["Saltby"],
+      ways: [900],
+      orders: [{ n: 2, want, cap: want.map((n) => Math.ceil(n / 4)), last: [] }],
+    };
     // And a Study whose switch takes any goods (`Holders.goods`), mixed only where one is on.
     const spot = [...y.kind.keys()].find(
       (i) => y.kind[i] === F.NONE && F.refusal(y, F.STUDY, i % y.land.w, Math.floor(i / y.land.w), Infinity) === null,

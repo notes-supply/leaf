@@ -2,11 +2,13 @@ import { clamp, POST, POST_RUNS, postBox, whole } from "@sequoia-leaf/core";
 import { backTo, ruleNeeds, yardNeeds, yardRule } from "@sequoia-leaf/country";
 import {
   deckAt,
+  helpLeft,
   isItem,
   ITEM_INFO,
   itemName,
   itemNamed,
   KIND_INFO,
+  LOADING,
   NONE as NOTHING,
   pieceOf,
   yardAt,
@@ -83,10 +85,11 @@ import { openDockCard } from "../ui/card.ts";
 import { coinsFrom, feed } from "../ui/notes.ts";
 import { closePanel } from "../ui/panels.ts";
 import { $, button } from "../ui/parts.ts";
+import { helpWorth } from "../ui/town-pay.ts";
 import { inWorld, OFF_WORLD, place, signsAt, YARD_ART_FROM, YARDS_FROM } from "../view/camera.ts";
 import { lookAt, worldAt, worldCamera, zoomTo } from "../world-camera.ts";
 import { worldKnown } from "../world-known.ts";
-import { yardReads } from "../yard.ts";
+import { doNow, yardReadCost, yardReads } from "../yard.ts";
 import { townBuyers } from "./buyers.ts";
 import {
   type Board,
@@ -374,6 +377,15 @@ function draw(): void {
     receipt: on.receipt,
     stamp: on.stamp,
     tier: S.home.open.tier,
+    helpLeft: helpLeft(S.home),
+    ...(!S.home.open.kinds[LOADING] &&
+    !S.visiting &&
+    S.site === null &&
+    on.claims.mine !== null &&
+    !firstHome.on &&
+    !homeless.on
+      ? { depot: { pickup: S.home.townPickup, ways: S.home.towns.ways } }
+      : {}),
     many: manyOf,
     hall: hallOpens(),
     pick: pickShown(),
@@ -450,7 +462,8 @@ function sayPaid(w: World, boards: readonly Board[]): void {
     if (Number(keptText(key) ?? "0") >= b.paid.n) continue;
     keepText(key, String(b.paid.n));
     const name = w.towns[b.town]?.name ?? "A town";
-    feed(`${name}'s order is filled. Your share: ${whole(b.paid.coins)} Coins.`, "gold");
+    const help = b.paid.help ? ` and ${helpWorth(b.paid.help)} in town help` : "";
+    feed(`${name} filled order ${whole(b.paid.n)}. You earned ${whole(b.paid.coins)} Coins${help}.`, "gold");
   }
 }
 
@@ -1007,7 +1020,13 @@ export async function openWorldUi(w: World, alone: () => void): Promise<void> {
       const count = (goods: Readonly<Record<string, number>>): number =>
         Object.values(goods).reduce((a, b) => a + b, 0);
       return order
-        ? { all: order.pay, cartPay: order.cartPay, ...shareOf(order), gave: count(order.yours), may: count(order.cap) }
+        ? {
+            all: order.pay,
+            cartPay: order.cartPay,
+            ...shareOf(order),
+            gave: count(order.yours),
+            may: order.target === undefined ? count(order.cap) : order.target - count(order.given) + count(order.yours),
+          }
         : null;
     },
   });
@@ -1147,7 +1166,7 @@ export async function openWorldUi(w: World, alone: () => void): Promise<void> {
         const next = townKite(t, marks, on.boards[i], received);
         const kite = old?.n === next?.n && old?.tail === next?.tail ? old : next;
         if (kite !== old) kiteVersion++;
-        return [t.id, { received, marks, kite, ...landing }];
+        return [t.id, { received, marks, kite, filled: on.boards[i]?.filled ?? 0, ...landing }];
       }),
     );
   }
@@ -1217,6 +1236,14 @@ export async function openWorldUi(w: World, alone: () => void): Promise<void> {
     if (on.post?.riding) void sendPost(on.post.riding, pt, box);
   });
   on.ui = countryUi(root, life, {
+    pickup: (town, n, send) => {
+      const did = doNow({ do: "townPickup", town, n, send });
+      if ("refused" in did) {
+        feed(`${did.why}.`);
+        void refresh();
+      }
+      draw();
+    },
     select: (p) => {
       // While a dock picks a town, the card's close puts that town's card away.
       if (picking()) return unpick();
@@ -1415,7 +1442,12 @@ export async function openWorldUi(w: World, alone: () => void): Promise<void> {
   // A journey through a writer change follows the yard's clock and its owner's last visible pose.
   Reflect.set(globalThis, "worksVisit", () => {
     const owner = visibleOthers().find((f) => f.member.player === S.visiting?.id);
-    return { tick: S.home.tick, reads: yardReads(), owner: owner && { x: owner.x, alpha: owner.alpha } };
+    return {
+      tick: S.home.tick,
+      reads: yardReads(),
+      readCost: yardReadCost(),
+      owner: owner && { x: owner.x, alpha: owner.alpha },
+    };
   });
   Reflect.set(globalThis, "worksPieces", (name: string): { x: number; y: number }[] => {
     const y = S.world;

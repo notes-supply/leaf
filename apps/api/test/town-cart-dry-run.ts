@@ -17,8 +17,9 @@ const gifts = db.query<{ given: string; counted: number; cart_pay?: number }, [n
   "SELECT * FROM town_gifts WHERE town = ? AND n = ? AND player_id = ?",
 );
 const open = db
-  .query<{ town: number; n: number; want: string; givers: number; opened: number }, []>(
-    `SELECT o.town,o.n,o.want,o.givers,max(o.posted_at, coalesce(p.filled_at,0)) AS opened
+  .query<{ town: number; n: number; want: string; carried?: number; credited: number }, []>(
+    `SELECT o.*,
+      (SELECT coalesce(sum(g.counted),0) FROM town_gifts g WHERE g.town=o.town AND g.n=o.n) AS credited
    FROM town_orders o LEFT JOIN town_orders p ON p.town=o.town AND p.n=o.n-1
    WHERE o.filled_at IS NULL AND (o.n=1 OR p.filled_at IS NOT NULL)`,
   )
@@ -40,7 +41,6 @@ const totals = {
 const rows = db.query<{ state: string; player_id: string }, []>(
   "SELECT state, player_id FROM play_state WHERE game = 'works'",
 );
-const now = Date.now();
 for (const row of rows.iterate()) {
   totals.yards++;
   const lands = landsOf(row.state, new Map(F.landsNamed(row.state).map((id) => [id, land.get(id)?.body ?? ""])));
@@ -65,9 +65,8 @@ for (const row of rows.iterate()) {
       contributed = true;
       const had = gifts.get(o.town, o.n, row.player_id);
       const old = had ? { ...had, cartPay: had.cart_pay ?? 0 } : undefined;
-      const want = countsOf(o.want);
-      const cap = F.capAt(want, o.givers, o.opened, now + 3_600_000);
-      const result = cartReceipt(want, cap, gift.gave.slice(), old);
+      const { want } = F.poolOf(countsOf(o.want), o.carried ?? o.credited);
+      const result = cartReceipt(want, want, gift.gave.slice(), old);
       const prior = (old?.counted ?? 0) - (old?.cartPay ?? 0);
       if (result.coins < 0 || prior < 0) {
         totals.lost++;

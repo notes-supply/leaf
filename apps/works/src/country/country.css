@@ -377,8 +377,41 @@ body.on-map.c-picking #power * {
   flex-wrap: nowrap;
   gap: var(--k-inline-gap);
 }
-.c-offer > .k-col {
+.c-mix {
+  display: flex;
+  gap: var(--k-label-gap) var(--k-inline-gap);
+  align-items: center;
+}
+.c-mix .k-thing {
+  min-width: min-content;
+  flex: 1 1 min-content;
+  font: var(--f-ui);
+  flex-wrap: nowrap;
+  gap: var(--k-label-gap);
+}
+.c-split {
+  flex-wrap: wrap;
+  row-gap: 0;
+  font: var(--f-ui);
+  font-variant-numeric: tabular-nums;
+}
+.c-split b {
+  margin-left: auto;
   text-align: right;
+}
+.c-collect {
+  width: 100%;
+}
+.c-ledger {
+  border-block: var(--u) solid var(--k-edge);
+  padding-block: var(--k-label-gap);
+}
+.c-ledger .c-pair {
+  align-items: center;
+  flex-wrap: wrap;
+}
+.c-summary {
+  padding-block: var(--k-label-gap);
 }
 .c-offer b {
   font: var(--f-ui);
@@ -405,19 +438,20 @@ body.on-map.c-picking #power * {
   transform: rotate(90deg);
 }
 .c-post-buyers:has(.c-order-toggle[aria-expanded="false"]) :is(.c-goods, .c-builds),
-.c-orders:has(.c-order-toggle[aria-expanded="false"]) .c-receipt,
-.c-orders:has(.c-order-toggle[aria-expanded="false"]) .c-goods .c-pair {
+.c-orders:has(.c-order-toggle[aria-expanded="false"]) .c-receipt {
   display: none;
 }
-.c-receipt,
-.c-order-good .c-pair {
+.c-receipt {
   margin-block: var(--k-label-gap);
-}
-.c-order-good .c-pair {
-  flex-wrap: wrap;
 }
 @media (max-width: 760px) {
   /* Leave the gap between each 44px link clear for a second press on the sign. */
+  .c-purpose .k-col,
+  .c-buyers,
+  .c-orders .c-goods {
+    gap: 0;
+  }
+  .c-summary,
   .c-buyers,
   .c-builds > .c-pair {
     padding-block: 0;
@@ -433,16 +467,6 @@ body.on-map.c-picking #power * {
   .c-order-toggle {
     min-height: 44px;
   }
-}
-.c-pay {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  border-block: var(--u) solid var(--k-edge);
-  padding-block: var(--k-label-gap);
-}
-.c-pay .k-info-stat {
-  flex-direction: column;
-  gap: var(--k-label-gap);
 }
 .c-next {
   gap: var(--k-row-gap) var(--k-gutter);
