@@ -92,6 +92,20 @@ describe("the yard's lane", () => {
     expect(before).toEqual(makeLane(y, gate));
   });
 
+  test("lifting an existing piece off the path keeps the picture when the new search found the same ways", () => {
+    const y = staged("hall");
+    const gate = gateIn(y);
+    const i = freeOff(y, makeLane(y, gate), 4);
+    expect(i).toBeGreaterThanOrEqual(0);
+    expect("refused" in give(y, { do: "build", kind: "crate", ...at(y, i), dir: 0 })).toBe(false);
+    // The yard is first drawn with the crate already there. Removing it makes a tile cheaper.
+    const before = laneFor(y, gate);
+    expect("refused" in give(y, { do: "remove", ...at(y, i) })).toBe(false);
+    const after = laneFor(y, gate);
+    expect(after).toEqual(makeLane(y, gate));
+    expect(after === before).toBe(true);
+  });
+
   test("a piece put down on it bends it round the piece, near the piece alone, and never under it", () => {
     const y = staged("hall");
     const gate = gateIn(y);
