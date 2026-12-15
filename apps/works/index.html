@@ -1295,6 +1295,14 @@
           white-space: normal;
         }
       }
+      /* Taking a piece away always gets the whole last row, with the refund beside it. */
+      .k-tip.k-info.pinned .k-info-acts > .k-btn.remove-piece {
+        grid-column: 1 / -1;
+        min-inline-size: 100%;
+        flex-flow: row nowrap;
+        gap: var(--k-label-gap);
+        white-space: nowrap;
+      }
       /* Keep a three-part recipe in one line on the phone. The units go under their numbers. */
       .k-info.sheet .flow:has(.fl-in > :nth-child(3)) {
         &,
