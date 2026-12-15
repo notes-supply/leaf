@@ -343,7 +343,7 @@ export interface GroundOnCard {
    */
   ahead(view: Box, hands: Hands, until: number): boolean;
   layClearing(view: Box, land: Land, n: number, hands: Hands): void;
-  drop(): void;
+  drop(next?: GroundOnCard): void;
 }
 
 /** How large a part of the floor is made on the card at a time, in art pixels. */
@@ -396,6 +396,10 @@ export function partsIn(box: Box, bounds: Box, side = CELL): Box[] {
 /** The floor made on the card as one line of whose the land is: a layer as large as the ground, and the parts of it made. */
 interface Made {
   readonly layer: Layer;
+  /** The backing size can still include the forest margin after the country arrives. */
+  readonly w: number;
+  readonly h: number;
+  checked: boolean;
   readonly parts: Set<string>;
   /** The parts whose floor is made but not yet the pictures that stand on it. */
   readonly bare: Set<string>;
@@ -520,8 +524,29 @@ export class ShaderGround implements GroundOnCard {
     else this.#made.layClearing(view, land, n, hands);
   }
 
-  drop(): void {
+  drop(next?: GroundOnCard): void {
     this.#made.drop();
+    // When the country arrives the yard loses its forest margin. Keep the checked framebuffer,
+    // never its picture: asking the card about a new one would wait for the entire map draw.
+    if (
+      next instanceof ShaderGround &&
+      next.#p === this.#p &&
+      next.#src.land === this.#src.land &&
+      this.#by === this.#floor.makings &&
+      next.#lines.size === 0
+    ) {
+      const b = next.#src.bounds;
+      for (const [line, made] of this.#lines) {
+        if (!made.checked || made.w < b.w || made.h < b.h) continue;
+        this.#lines.delete(line);
+        made.parts.clear();
+        made.bare.clear();
+        made.lane = next.#src.lane;
+        next.#lines.set(line, made);
+        next.#by = this.#by;
+        break;
+      }
+    }
     for (const layer of this.#spare) layer.release();
     for (const line of this.#lines.keys()) this.#forget(line);
   }
@@ -545,6 +570,9 @@ export class ShaderGround implements GroundOnCard {
     const had = this.#lines.get(line);
     const made = had ?? {
       layer: this.#spare.pop() ?? this.#p.layer(),
+      w: b.w,
+      h: b.h,
+      checked: false,
       parts: new Set<string>(),
       bare: new Set<string>(),
       lane: this.#src.lane,
@@ -569,24 +597,25 @@ export class ShaderGround implements GroundOnCard {
     }
     if (queue.length === 0) return 0;
     // Cleared once, when it is first drawn into; after that each part is drawn over what is kept.
-    made.layer.begin(b.w, b.h, had ? null : undefined);
+    const kept = made.parts.size > 0;
+    made.layer.begin(made.w, made.h, kept ? null : undefined);
     lap("floor layer");
-    let checked = had !== undefined;
     const floor = (part: Box): boolean => {
       let drawn = false;
       this.#p.custom((card, frame) => {
         // WebGL2 promises textures 2048 a side, and a guild's land with its margins is wider: a card may refuse it.
-        if (!checked && card.checkFramebufferStatus(card.FRAMEBUFFER) !== card.FRAMEBUFFER_COMPLETE)
-          this.#floor.onCpu ??= `the card could not keep the ground (${b.w}×${b.h}) in one texture`;
-        if (!checked) lap("floor check");
-        checked = true;
+        if (!made.checked) {
+          made.checked = card.checkFramebufferStatus(card.FRAMEBUFFER) === card.FRAMEBUFFER_COMPLETE;
+          if (!made.checked) this.#floor.onCpu ??= `the card could not keep the ground (${b.w}×${b.h}) in one texture`;
+          lap("floor check");
+        }
         drawn =
           this.#floor.onCpu === null &&
           this.#floor.draw(
             card,
             frame,
             this.#src.land,
-            { cleared: hands.cleared, whose: line, sited: this.#src.sited, lane: made.lane, wipe: had !== undefined },
+            { cleared: hands.cleared, whose: line, sited: this.#src.sited, lane: made.lane, wipe: kept },
             b.x,
             b.y,
             part,
@@ -717,7 +746,7 @@ export function family(renderer: string): string {
 const made = new WeakMap<Ground, GroundOnCard>();
 export const floorMemory = (src: Ground | null) => (src ? made.get(src)?.memory : undefined);
 /** Lets go of what is kept of a ground's floor on the card (its parts' layers), as when the yard is drawn on another ground. */
-export const letFloorGo = (src: Ground): void => made.get(src)?.drop();
+export const letFloorGo = (src: Ground, next: GroundOnCard): void => made.get(src)?.drop(next);
 /** The ground on a painter, one for each ground as long as it is: on the card while the painter has one (not after it falls back to 2D), else made on the CPU. */
 export function madeFor(src: Ground, p: Painter): GroundOnCard {
   const { w, h } = src.bounds;
