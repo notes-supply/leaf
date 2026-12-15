@@ -254,6 +254,7 @@ export class Journey {
 
   private async send(step: Input, label: string): Promise<void> {
     this.check();
+    if (!this.actions && startup) await startup.pressing();
     await this.settle();
     const [kind, x, y] = step;
     if (kind === "tap" || kind === "down") {

@@ -32,6 +32,8 @@ export class Startup {
   private readonly pending = new Map<string, { at: number; route: string }>();
   private timer?: ReturnType<typeof setInterval>;
   private closed = false;
+  private firstInput = false;
+  private shot?: Promise<void>;
 
   private readonly dir: string;
   constructor(dir: string) {
@@ -77,33 +79,23 @@ export class Startup {
 
   watch(read: (expression: string) => Promise<unknown>, capture: () => Promise<unknown>) {
     let reading = false,
-      shooting = false,
-      last = 0,
-      previous = "";
+      last = 0;
     const sample = () => {
       this.log({ pending: [...this.pending.values()], reading });
       if (!reading) {
         reading = true;
         void read(state)
           .then(
-            (page) => {
-              if (record(page)) {
-                const stage = JSON.stringify([page.page, page.stage, !!page.works]);
-                if (previous && stage !== previous) last = 0;
-                previous = stage;
-              }
-              return this.log({ page });
-            },
+            (page) => this.log({ page }),
             () => this.log({ unreadable: true }),
           )
           .finally(() => {
             reading = false;
           });
       }
-      if (!shooting && Date.now() - last >= 10000) {
-        shooting = true;
+      if (!this.firstInput && !this.shot && Date.now() - last >= 10000) {
         last = Date.now();
-        void capture()
+        this.shot = capture()
           .then((png) => {
             if (typeof png !== "string") return this.log({ screenshot: false });
             const file = join(this.dir, "startup.png");
@@ -113,13 +105,20 @@ export class Startup {
           })
           .catch(() => this.log({ screenshot: false }))
           .finally(() => {
-            shooting = false;
+            delete this.shot;
           });
       }
     };
     this.timer = setInterval(sample, 1000);
     this.timer.unref();
     sample();
+  }
+
+  // CDP image capture can change mobile emulation during a tap. Stop
+  // taking screenshots before the first gesture. Page reads stay on through entry.
+  pressing() {
+    this.firstInput = true;
+    return this.shot;
   }
 
   stop() {
