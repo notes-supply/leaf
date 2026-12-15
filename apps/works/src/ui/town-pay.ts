@@ -11,7 +11,7 @@ export const matching = (n: number) => `Town help doubles goods here. ${helpWort
 export const bonus = (n: number, help?: number) => coins(n) + (help ? ` + ${helpWorth(help)} help` : "");
 
 /** A more valuable mix can only raise this quote. */
-export const finishBonus = (n: number, help?: number) => bonus(n, help) + (help ? " or more" : "");
+export const finishBonus = (n: number, help?: number) => (help ? `${coins(n)} · ${helpWorth(help)}+ help` : coins(n));
 
 type Share = { now: number; most: number; help?: number; possible?: number };
 
