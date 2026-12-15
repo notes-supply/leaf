@@ -630,6 +630,11 @@ async function prepare(base: string, fixture: Scene["stage"] = "mid"): Promise<{
   if (scene?.piece === "splitter") must(yard, { do: "build", kind: "splitter", ...near(-3, 3), dir: 0 });
   // Stage orders starts the Saltby carts a round and a half in the past.
   if (name === "carts") F.stepTo(yard, 12_000);
+  if (name === "send-to") {
+    // The line is stopped at the unjoined dock. This good is on neither of the buyer's lists.
+    must(yard, { do: "build", kind: "belt", ...near(3, 0), dir: 0 });
+    yard.item[tileNear(3, 0)] = F.item("stone");
+  }
   if (scene?.piece === "mill") must(yard, { do: "build", kind: "mill", ...near(-2, 1), dir: 0 });
   if (name === "crate") {
     // The closed feeder on the outer belt of the Arm crossing.
@@ -845,6 +850,7 @@ function turnSplitter(): Step[] {
 const readsQuestion = scene === landing && (await Bun.file(join(tree, "packages/kit/src/repeat.ts")).exists());
 const hasHopCard = name === "arm" && (await Bun.file(join(tree, "apps/works/src/ui/arm.ts")).exists());
 const hasQuote = name === "buyer" && (await Bun.file(join(tree, "apps/works/src/sends/road.ts")).exists());
+const hasPrices = name === "send-to" && (await Bun.file(join(tree, "apps/works/src/sends/sale.ts")).exists());
 /** From the receipt to the good, its timetable and the buyer. None of these presses dispatches a line. */
 function followQuote(): Step[] {
   const good = "document.querySelector('#letter .trade-quote [data-ref^=\"item:\"]')";
@@ -1560,6 +1566,22 @@ function steps(view: Scene, at: number, focus = ""): Step[] {
       : []),
     ...(checkUndo(w) ? tryCoveredUndo(w, h) : []),
     ...(hasQuote && i === widths.length - 1 ? followQuote() : []),
+    ...(hasPrices && i === widths.length - 1
+      ? [
+          tapElement(`document.querySelector('.c-picking .cart-sale [data-ref="item:${F.item("stone")}"]')`),
+          until(
+            `document.querySelector('.k-info.pinned[data-kit-card="item:${F.item("stone")}"]')`,
+            "No card for the waiting cargo",
+          ),
+          tapElement("document.querySelector('.k-info.pinned [aria-label=\"Close\"]')"),
+          until('document.querySelector(".c-picking .trade-town")', "Closing the good lost the dock"),
+          tapElement('document.querySelector(".c-picking .trade-town")'),
+          until(
+            '!document.querySelector(".c-picking") && document.querySelector(".c-dock .c-orders, .c-dock .c-builds")?.offsetHeight',
+            "No buyer card",
+          ),
+        ]
+      : []),
     ...(hasLand && name === "clearing"
       ? [
           [

@@ -13,17 +13,15 @@ import {
   MILLI,
   type Offer,
   RECIPE,
-  roundTrip,
   wayTo,
   type Yard,
 } from "@sequoia-leaf/factory";
 import { link, mentions } from "@sequoia-leaf/kit/card.ts";
 import { el } from "@sequoia-leaf/kit/dom.ts";
-import { coinsText, timeText, whole } from "@sequoia-leaf/kit/say.ts";
+import { coinsText, whole } from "@sequoia-leaf/kit/say.ts";
 
-import { townBuyers } from "../country/buyers.ts";
 import { cartValue, paid } from "../sends/prices.ts";
-import { roadRef } from "../sends/road.ts";
+import { freeRoute, townLink } from "../sends/road.ts";
 import { pictureOf } from "./goal.ts";
 import { button } from "./parts.ts";
 import { itemRef, machineMention } from "./refs.ts";
@@ -65,13 +63,7 @@ export function offerRows(q: Quote | null | undefined, send: (q: Quote) => void)
   if (!q) return [];
   const good = el("span", "k-named", { text: ITEM_INFO[q.item]?.many ?? "" });
   link(good, itemRef(q.item));
-  const town = el("button", "k-named trade-town", {
-    type: "button",
-    text: q.name,
-    onclick: () => townBuyers.open(q.town, q.item),
-  });
-  const road = el("span", "k-named", { text: "Free route" });
-  link(road, roadRef(q.length));
+  const town = townLink(q.name, q.town, q.item);
   const price = paid(q.each * MILLI);
   const terms =
     q.left === null
@@ -94,13 +86,7 @@ export function offerRows(q: Quote | null | undefined, send: (q: Quote) => void)
         el("b", "k-gold", { text: paid(q.cart.total) }),
       ),
       el("div", "", { text: q.left === null ? terms : `${terms} Bonus when the order fills.` }),
-      el(
-        "div",
-        "k-row k-wrap",
-        {},
-        el("span", "k-grow", {}, road),
-        el("span", "", { text: `${timeText(roundTrip(q.length))} round trip` }),
-      ),
+      freeRoute(q.length),
       el("div", "k-dim", {}, ...mentions(place, [machineMention(LOADING), machineMention(BELT)])),
       button("sm wide", [`Send to ${q.name}`], () => send(q)),
     ),

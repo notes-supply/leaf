@@ -33,7 +33,28 @@ export function cartValue(home: Yard, town: number, item: Item, count = CART_HOL
       : 0;
   const ordered = Math.min(count, left);
   const each = sale(home, town, item);
-  return { ordered, each, total: ordered * MILLI + (count - ordered) * each };
+  return { left, ordered, each, total: ordered * MILLI + (count - ordered) * each };
+}
+
+export type Sale = ReturnType<typeof cartValue> & {
+  readonly item: Item;
+  readonly onLine: boolean;
+  readonly building: boolean;
+};
+
+/** Price what's waiting at the mouth first, including goods the town did not ask for.
+ * A good on both lists still has one price for the whole cart. */
+export function cartSales(home: Yard, town: number, line: readonly Item[], wants: readonly Item[]): Sale[] {
+  const building = home.towns.builds?.[town] ?? [];
+  const goods: Sale[] = [];
+  for (const item of new Set([...line, ...wants, ...building]))
+    goods.push({
+      item,
+      onLine: line.includes(item),
+      building: building.includes(item),
+      ...cartValue(home, town, item),
+    });
+  return goods;
 }
 
 /** A fractional price is a price too. coinsText rounds it to a whole Coin. */

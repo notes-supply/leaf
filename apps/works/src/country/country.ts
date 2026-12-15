@@ -9,6 +9,8 @@ import { playerName } from "@sequoia-leaf/kit/name.ts";
 import type { Town } from "@sequoia-leaf/world";
 
 import { makeItems } from "../art/items.ts";
+import { townLink } from "../sends/road.ts";
+import { sellTo } from "../sends/sale.ts";
 import { itemRef } from "../ui/refs.ts";
 import { townPay } from "../ui/town-pay.ts";
 import {
@@ -359,7 +361,7 @@ export function countryUi(root: HTMLElement, out: CountryOut) {
           "div",
           "k-col",
           {},
-          el("h2", "k-title", {}, card.title),
+          el("h2", "k-title", {}, card.sale ? townLink(card.title, card.sale.town) : card.title),
           card.under
             ? el(
                 "div",
@@ -378,6 +380,7 @@ export function countryUi(root: HTMLElement, out: CountryOut) {
           icon("close"),
         ),
       ),
+      card.sale ? sellTo(card.sale.length, card.sale.goods) : null,
       ...card.lines.map((l) =>
         typeof l === "string"
           ? el("p", "k-read", {}, l)

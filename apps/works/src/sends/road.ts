@@ -1,11 +1,38 @@
 /** The timetable behind a route offered beside Send, before there is a dock. */
-import { CART_HOLDS, cartEvery, CARTS_FIRST, CARTS_WAIT, LOADING, roundTrip, TICK_MS } from "@sequoia-leaf/factory";
-import type { Description } from "@sequoia-leaf/kit/card.ts";
+import {
+  CART_HOLDS,
+  cartEvery,
+  CARTS_FIRST,
+  CARTS_WAIT,
+  type Item,
+  LOADING,
+  roundTrip,
+  TICK_MS,
+} from "@sequoia-leaf/factory";
+import { type Description, link } from "@sequoia-leaf/kit/card.ts";
+import { el } from "@sequoia-leaf/kit/dom.ts";
 import { tilesText, timeText, whole } from "@sequoia-leaf/kit/say.ts";
 
+import { townBuyers } from "../country/buyers.ts";
 import { machineMention } from "../ui/refs.ts";
 
 export const roadRef = (length: number): string => `road:${length}`;
+
+export function townLink(name: string, town: number, item?: Item): HTMLButtonElement {
+  return el("button", "k-named trade-town", { type: "button", text: name, onclick: () => townBuyers.open(town, item) });
+}
+
+export function freeRoute(length: number): HTMLElement {
+  const road = el("span", "k-named", { text: "Free route" });
+  link(road, roadRef(length));
+  return el(
+    "div",
+    "k-row k-wrap",
+    {},
+    el("span", "k-grow", {}, road),
+    el("span", "", {}, timeText(roundTrip(length)), el("span", "k-s k-dim", { text: " round trip" })),
+  );
+}
 
 export function roadCard(id: string): Description | null {
   const length = Number(id);

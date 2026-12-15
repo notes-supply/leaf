@@ -20,6 +20,7 @@ import {
   cartTotal,
   deckAt,
   holderOf,
+  isItem,
   type Item,
   ITEM_INFO,
   itemName,
@@ -34,6 +35,7 @@ import {
   sendsFrom,
   takes,
   TICK_MS,
+  toward,
   townAsks,
   townBuilds,
   townRefusal,
@@ -47,6 +49,7 @@ import {
 } from "@sequoia-leaf/factory";
 
 import type { PickTown, PickYard } from "../country/pick.ts";
+import { feeds } from "../kinds/carrier.ts";
 import type { DockView, RouteView, Stop } from "../kinds/route-card.ts";
 import { S } from "../state.ts";
 import { feed } from "../ui/notes.ts";
@@ -54,6 +57,7 @@ import { yourSite } from "../world-known.ts";
 import { coins, doNow } from "../yard.ts";
 import { nameWords } from "../yours.ts";
 import { dockChoice, dockPlace } from "./choice.ts";
+import { cartSales } from "./prices.ts";
 
 /** How many things ride a route's carts now. */
 const onRoad = (r: Route): number => {
@@ -89,6 +93,18 @@ function wantedOf(town: number): Item[] {
   return want === undefined ? [] : ALL_ITEMS.filter((k) => (want[k] ?? 0) > 0);
 }
 
+/** Before joining, the dock holds nothing. Look only at the four outlets pointing into it.
+ * The dock takes from every side, including the side it faces. */
+function atMouth(home: Yard, dock: number): Item[] {
+  const line: Item[] = [];
+  for (let side = 0; side < 4; side++) {
+    const from = toward(home.land, dock, side);
+    const item = home.item[from] ?? NONE;
+    if (isItem(item) && feeds(home, from, dock, true)) line.push(item);
+  }
+  return line;
+}
+
 /** The towns a cart from your home can reach, nearest first, and why the dock on tile (`x`, `y`) of the yard you build in may send to none (`sends/offering.ts`). */
 export function sendsOf(x: number, y: number): { towns: PickTown[]; refused: string | null } {
   const home = S.home;
@@ -104,11 +120,8 @@ export function sendsOf(x: number, y: number): { towns: PickTown[]; refused: str
         get wants() {
           return wantedOf(town);
         },
-        get words() {
-          return wantsOf(town);
-        },
-        get builds() {
-          return buildsOf(town);
+        get sales() {
+          return cartSales(S.home, town, atMouth(S.home, at(S.home, x, y)), wantedOf(town));
         },
       },
     ];
