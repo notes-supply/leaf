@@ -3,6 +3,84 @@ import { button, centre, type Journey } from "../../../packages/kit/tools/journe
 
 const mill = "(({x,y,w,h}) => win.worksScreenAt(x+w/2-2,y+h/2+1))(win.worksYardBox())";
 
+const more = 'document.getElementById("more-books")';
+
+/** A wide screen and versions before the phone drawer show every book directly. */
+export async function pressBook(j: Journey, label: string, target: string): Promise<void> {
+  if (await j.read(`Boolean(${more}?.offsetWidth)`)) await j.press("More", more);
+  await j.press(label, target);
+}
+
+/** Keep the direct actions under the same thumb, even when the drawer opens. */
+export async function phoneBooks(j: Journey): Promise<void> {
+  if (!(await j.read(`Boolean(${more})`))) return; // --ref before the drawer
+  await j.input("phone", 360, 640);
+  await j.until("More within reach", centre(more));
+  const at = await j.point(centre(more));
+  const drawer = 'document.querySelector("#book-drawer")';
+  await j.tap("More", at);
+  await j.until(
+    "the other books and their total",
+    `(() => {
+      const buttons = [...${drawer}.querySelectorAll('button')].filter(b => b.offsetWidth);
+      const n = buttons.reduce((n, b) => n + Number(b.dataset.n || 0), 0);
+      return buttons.length > 0 && n === Number(${more}.dataset.n || 0) && buttons.every(b => {
+        const r = b.getBoundingClientRect();
+        return b.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
+      });
+    })()`,
+  );
+  await j.picture("phone-books");
+  await j.tap("More again", at);
+  await j.until(
+    "the same button closed the drawer",
+    `!${drawer}.offsetWidth && ${more}.getAttribute("aria-expanded") === "false"`,
+  );
+  const borders = 'document.querySelector("[data-toggle=borders]")';
+  const before = await j.read(`${borders}.ariaPressed`);
+  if (typeof before !== "string") throw Error("No plot border setting");
+  await pressBook(j, "Plot borders", borders);
+  await j.until("borders changed in place", `${borders}.ariaPressed !== "${before}"`);
+  await j.press("Plot borders again", borders);
+  await j.until("borders restored", `${borders}.ariaPressed === "${before}"`);
+  await j.input("key", "Escape");
+  await j.until("drawer closed", `!${drawer}.offsetWidth`);
+  await j.press("More", more);
+  await j.input("key", "t");
+  await j.until(
+    "Top yards by key",
+    `!${drawer}.offsetWidth && document.querySelector('#panel[data-panel=board]:not([hidden])')`,
+  );
+  await j.input("key", "Escape");
+  await j.until("book closed", 'document.querySelector("#panel").hidden');
+  // At this height the research tree slides a project under the opening tap.
+  await pressBook(j, "Research", 'document.querySelector("button[data-book=research]")');
+  await j.until("research tree", 'document.querySelector(".study-chart")');
+  await j.input("key", "Escape");
+  await j.until("tree closed", 'document.querySelector("#panel").hidden');
+  await j.input("phone", 360, 800);
+}
+
+/** Use the tool shortcuts to bring the middle and both ends of a long strip into view. */
+export async function phoneTools(j: Journey): Promise<void> {
+  if (!(await j.read(`Boolean(${more})`))) return; // --ref before the phone changes
+  const row = 'document.getElementById("tools")';
+  async function fade(place: string, position: string) {
+    await j.until(place, `((r) => ${position} && win.getComputedStyle(r).maskImage !== "none")(${row})`);
+    return j.read(`win.getComputedStyle(${row}).maskImage`);
+  }
+  const first = await fade("first tool", "r.scrollLeft === 0");
+  await j.input("key", "0");
+  const middle = await fade("tools on either side", "r.scrollLeft > 0 && r.scrollLeft + r.clientWidth < r.scrollWidth");
+  await j.input("key", "c");
+  const last = await fade("Paint at the end", "r.scrollLeft + r.clientWidth === r.scrollWidth");
+  await j.picture("phone-strip-end");
+  await j.input("key", "1");
+  const back = await fade("first tool back in view", "r.scrollLeft === 0");
+  if (new Set([first, middle, last]).size !== 3 || first !== back) j.fail("The fade did not follow the tools");
+  await j.input("key", "Escape");
+}
+
 async function thumbButton(j: Journey, name: string, b = button(name, "#hand button")): Promise<void> {
   await j.until(`${name} within reach`, `${centre(b)} && ${b}.offsetHeight >= 44 && ${b}.offsetWidth >= 44`);
 }

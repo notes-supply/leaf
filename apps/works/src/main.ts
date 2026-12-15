@@ -203,6 +203,20 @@ function trackStrip(): HTMLElement {
   return visit.hidden ? $("track") : visit;
 }
 
+/** A long power count can reach under Redo. Clear it only where the
+ * count or the folded order's badge would actually touch the button. */
+function gaugeGap(purse: DOMRect, plaque: DOMRect): number {
+  if (window.innerWidth > 659 || window.innerHeight <= 500 || !plaque.width) return 0;
+  const keys = document.getElementById("yard-history")?.getBoundingClientRect();
+  if (!keys?.width) return 0;
+  const u = unit();
+  const gap = keys.bottom - purse.bottom;
+  if (plaque.right + 2 * u > keys.left) return Math.max(0, gap);
+  const tile = document.querySelector("#track > .pip:not([hidden])")?.getBoundingClientRect();
+  const lip = 4 * u;
+  return tile && tile.right + lip > keys.left ? Math.max(0, gap + lip + tile.height - plaque.height) : 0;
+}
+
 /** The bars round the screen, read: the top bar, the side column, what stands down the sides, the key, the dock. */
 function barsRead(): { top: DOMRect; dock: DOMRect; bars: Record<string, string> } {
   const top = $("top").getBoundingClientRect();
@@ -216,7 +230,9 @@ function barsRead(): { top: DOMRect; dock: DOMRect; bars: Record<string, string>
   const dock = $("dock").getBoundingClientRect();
   // The map's status line beside your Coins and power while a line of some length fits there, else under them,
   // never behind them (`country.css`: on an upright phone they give way to it).
-  const panels = [$("purse"), $("power")].map((e) => e.getBoundingClientRect());
+  const purse = $("purse").getBoundingClientRect();
+  const plaque = $("power").getBoundingClientRect();
+  const panels = [purse, plaque];
   const panelsRight = Math.max(...panels.map((r) => r.right));
   const side = sideLeft();
   const beside = side - panelsRight >= LINE_BESIDE * unit();
@@ -231,6 +247,7 @@ function barsRead(): { top: DOMRect; dock: DOMRect; bars: Record<string, string>
     top,
     dock,
     bars: {
+      "--gauge-gap": `${Math.ceil(gaugeGap(purse, plaque))}px`,
       "--linel": `${beside ? Math.round(panelsRight) : 0}px`,
       "--linet": `${beside ? 0 : Math.round(under)}px`,
       "--liner": `${Math.round(window.innerWidth - side)}px`,
@@ -328,7 +345,7 @@ const shown = (e: HTMLElement): boolean => shows(e, (x) => getComputedStyle(x).v
 function coach(n: Nudge | null): void {
   const box = $("coach");
   const part = n?.part;
-  const at =
+  let at =
     part === "tier" || part === "research"
       ? document.querySelector(`#books [data-book="${part}"]`)
       : part === "grades"
@@ -338,6 +355,7 @@ function coach(n: Nudge | null): void {
           : part === "ways"
             ? document.querySelector(".k-info .ways")
             : null;
+  if (part === "research" && at && !at.getClientRects().length) at = $("more-books");
   if (!n || !(at instanceof HTMLElement) || at.hidden || S.panel !== null) {
     box.hidden = true;
     return;

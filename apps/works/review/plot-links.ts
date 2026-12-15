@@ -4,9 +4,10 @@ import * as F from "@sequoia-leaf/factory";
 import { button, centre, type Journey } from "../../../packages/kit/tools/journey.ts";
 import { itemRef, machineRef } from "../src/ui/refs.ts";
 import { card, link, pinned, reveal } from "./line.ts";
+import { pressBook } from "./phone-work.ts";
 
 export async function inspectPlot(j: Journey) {
-  await j.press("The yard", 'document.querySelector("#books .bad:not([hidden])")');
+  await pressBook(j, "The yard", 'document.querySelector("#books .bad:not([hidden])")');
   await j.press("Land", button("Land", ".views [role=tab]"));
   // A home site numbers its plots and stream tiles when it takes the yard.
   const row = `.land-sale:has([data-ref="${itemRef(F.item("sand"))}"])`;
