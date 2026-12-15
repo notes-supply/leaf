@@ -1,0 +1,10 @@
+{
+  "id": "works-power-cards",
+  "at": "2026-12-15T07:11Z",
+  "title": "Power cards in The Works are easier to read",
+  "lines": [
+    "The Charger and Reactor cards now show their input rules in normal body text, with only the labels staying small.",
+    "The Generator, Boiler and Powerhouse list Power to, which opens the nearest connected pylon or depot. The Generator also shows Gives up to.",
+    "The Charger now says all charged cells lose 1 bar every minute, with the time left to the next loss."
+  ]
+}
