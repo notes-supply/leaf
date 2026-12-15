@@ -20,12 +20,13 @@
  * `Unlocks`.
  */
 import { ALL_ITEMS, type Counts, type Goal, GOALS, isNode, type Item, NODES, type Unlock } from "@sequoia-leaf/factory";
-import { face, link } from "@sequoia-leaf/kit/card.ts";
+import { face, link, mentions } from "@sequoia-leaf/kit/card.ts";
 import { el, icon } from "@sequoia-leaf/kit/dom.ts";
 import { coinsText, whole } from "@sequoia-leaf/kit/say.ts";
 
 import { fitted, pic } from "./parts.ts";
 import { giftRef, itemRef, nodeRef, tierRef, unlockRef } from "./refs.ts";
+import { commissionPurpose } from "./relations.ts";
 
 /** How many pixels of a picture a row's slot shows, and a head's. */
 const SLOT = { row: 14, head: 18 } as const;
@@ -303,11 +304,11 @@ function unlockLine(u: Unlock): Line {
 
 /**
  * What a goal unlocks, each as a thing with its picture and its card. A commission also opens the
- * next tier, which is the last row: by its number alone until it is open.
+ * next tier. Where the first line already links to that tier, leave it out here.
  */
-export function unlocks(g: Goal, gives: readonly Unlock[]): Listed | null {
+export function unlocks(g: Goal, gives: readonly Unlock[], { tierShown = false } = {}): Listed | null {
   const info = GOALS[g];
-  const next = info?.kind === "commission" ? [{ ref: tierRef(info.tier + 1) }] : [];
+  const next = !tierShown && info?.kind === "commission" ? [{ ref: tierRef(info.tier + 1) }] : [];
   return listed("Unlocks", [...gives.map(unlockLine), ...next]);
 }
 
@@ -423,16 +424,25 @@ export function nodeKind(g: Goal): string {
  * in hand: what kind of node it is and who asks, small; its head; its lists; and last and quietest,
  * what they say.
  */
-export function goalCard(g: Goal, side: Node | null, lists: readonly Listed[], note?: string | null): HTMLElement {
+export function goalCard(
+  g: Goal,
+  side: Node | null,
+  lists: readonly Listed[],
+  inHand: boolean,
+  note?: string | null,
+): HTMLElement {
   const node = NODES[g];
+  const ask = commissionPurpose(g, inHand);
+  const words = (s: string) => (ask ? mentions(s, ask.mentions) : [s]);
   return el(
     "div",
-    "k-card lit goal",
+    ask ? "k-card lit goal commission" : "k-card lit goal",
     {},
-    el("div", "k-label", { text: node ? `${nodeKind(g)} · from ${node.from}` : nodeKind(g) }),
+    el("div", "k-label", {}, ...words(ask?.from ?? (node ? `${nodeKind(g)} · from ${node.from}` : nodeKind(g)))),
     head(g, side),
-    note ? el("div", "k-d", { text: note }) : null,
+    ask ? el("div", "k-read", {}, ...words(`${ask.what} ${ask.next}`)) : null,
+    note ? el("div", "k-d", {}, ...words(note)) : null,
     ...lists.map((l) => l.node),
-    node ? el("div", "k-d", { text: node.say }) : null,
+    node ? el("div", "k-d", {}, ...words(node.say)) : null,
   );
 }

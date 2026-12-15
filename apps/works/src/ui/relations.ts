@@ -45,6 +45,7 @@ import {
   MINUTE,
   MIX_OF,
   nextOf,
+  NODES,
   NONE,
   type Open,
   pickupOf,
@@ -466,8 +467,9 @@ const list = new Intl.ListFormat("en-GB");
 const sentence = (s: string) => s.split(/(?<=\.)\s/)[0] ?? s;
 
 /** The words in forAt come from these three tables, including the first tier to use a deposit. */
+const goodNames = ALL_ITEMS.flatMap(itemNames);
 const names = [
-  ...ALL_ITEMS.flatMap(itemNames),
+  ...goodNames,
   ...ALL_KINDS.map(machineMention),
   ...TIERS.map((_, tier) => ({ name: `tier ${tier}`, ref: tierRef(tier) })),
 ];
@@ -547,11 +549,41 @@ export function itemPurpose(land: Land, open: Open, n: Item): ItemPurpose {
   return useWords(n, text);
 }
 
+const opensTier = (tier: number) => `Opens tier ${tier + 1}.`;
+
+/** The depot gives first claim to the commission in hand. A rocket counts at launch.
+ * The speaker can name other goods too. Only name the piece that actually delivers:
+ * "still on a shelf" has nothing to do with a Still. */
+export function commissionPurpose(g: Goal, inHand: boolean) {
+  const info = GOALS[g];
+  const node = NODES[g];
+  if (info?.kind !== "commission" || !node) return null;
+  const tier = `Tier ${info.tier}`;
+  const from = `${tier} commission · ${node.from}`;
+  const what = opensTier(info.tier);
+  const flight = ROCKETS_N.find((r) => (info.want[r.counts] ?? 0) > 0);
+  const place = machineMention(flight ? kind("launchpad") : DEPOT);
+  const next = flight
+    ? `Launch a ${flight.name.toLowerCase()} from the ${place.name}.`
+    : inHand
+      ? `The ${place.name} fills this first.`
+      : `Take it in hand, then deliver to the ${place.name}.`;
+  const words = `${next} ${node.say} ${node.gift?.line ?? ""}`;
+  const mentions = [
+    { name: tier, ref: tierRef(info.tier) },
+    { name: tier.toLowerCase(), ref: tierRef(info.tier) },
+    { name: `tier ${info.tier + 1}`, ref: tierRef(info.tier + 1) },
+    place,
+    ...goodNames.filter((m) => words.includes(m.name)),
+  ];
+  return { from, what, next, mentions };
+}
+
 /** The same uses as the goods card, without naming anything in a later tier. */
 export function studyPurpose(land: Land, open: Open, g: Goal, rewards: readonly Unlock[]): string {
   const info = GOALS[g];
   if (!info) return "";
-  if (info.kind === "commission") return `Opens tier ${info.tier + 1}.`;
+  if (info.kind === "commission") return opensTier(info.tier);
   const [first, more] = rewards;
   if (first?.is === "recipe") return productUse(land, open, first.item).what;
   if (first?.is === "grade" && more && !carries(first.kind))

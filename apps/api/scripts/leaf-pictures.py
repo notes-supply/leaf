@@ -154,6 +154,8 @@ def card_crop(measurements, size, ratio):
 def card_pair(file, sides, engine, w, size, ratio, font):
     frames = [directory / engine for _, directory in sides]
     boxes = [json.loads((d / f"card-{w}.json").read_text()) for d in frames]
+    if boxes[0].get("land") != boxes[1].get("land"):
+        raise RuntimeError(f"Different land on the two sides of {engine} at {w}px")
     width, height, left, top = card_crop(boxes, size, ratio)
     bottom = any(b["moved"] for b in boxes)
     args = ["magick", "-limit", "thread", "2", "-font", font, "-pointsize", "18",

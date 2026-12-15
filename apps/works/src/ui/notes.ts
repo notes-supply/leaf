@@ -1,7 +1,7 @@
 /** What the yard says in passing: the purse and Coins flying to it, a line of news, and the notice when the node in hand is finished. */
 
 import { type Goal, GOALS, isNode, LOADING, NODES } from "@sequoia-leaf/factory";
-import { shown } from "@sequoia-leaf/kit/card.ts";
+import { mentions, shown } from "@sequoia-leaf/kit/card.ts";
 import { dialogOpen } from "@sequoia-leaf/kit/dialog.ts";
 import { amount, el } from "@sequoia-leaf/kit/dom.ts";
 import { fly, type PurseBar, purseBar } from "@sequoia-leaf/kit/pursebar.ts";
@@ -14,9 +14,11 @@ import { setTool } from "../tools.ts";
 import { coins } from "../yard.ts";
 import { afterGoal, offerRows, wants } from "./buyers.ts";
 import { placeFeed } from "./feed-place.ts";
-import { head, leaves, some, unlocks } from "./goal.ts";
+import { head, leaves, some, unlocks, wantsIn } from "./goal.ts";
 import { $, button, pic, wantWords } from "./parts.ts";
-import { gives, nextUp, nextWords, savingPlans } from "./standing.ts";
+import { itemNames, nodeRef } from "./refs.ts";
+import { commissionPurpose } from "./relations.ts";
+import { gives, type Next, nextUp, nextWords, savingPlans } from "./standing.ts";
 
 let bar: PurseBar | null = null;
 
@@ -60,6 +62,7 @@ export function feed(text: string, tone: Tone = "gold"): void {
 
 /** The book owns one slot in the toolbar. Nothing arriving may open it or change a page being read. */
 interface Notice {
+  readonly commission?: boolean;
   readonly title: string;
   readonly line: string;
   readonly body: (close: () => void) => HTMLElement[];
@@ -101,7 +104,8 @@ export function noticeBook(body: HTMLElement, close: () => void): () => void {
   unread = 0;
   if (!delivered.length) body.append(el("p", "k-read", { text: "Notices from this visit will appear here." }));
   for (const note of delivered) {
-    body.append(el("section", "k-card goal", {}, el("div", "k-label", { text: note.title }), ...note.body(close)));
+    const style = note.commission ? "k-card goal commission" : "k-card goal";
+    body.append(el("section", style, {}, el("div", "k-label", { text: note.title }), ...note.body(close)));
   }
   return () => {};
 }
@@ -116,30 +120,42 @@ export function goalNotice(done: Goal, next: Goal | null): void {
   const node = isNode(done) ? NODES[done] : undefined;
   const title = node ? DONE[node.kind] : "Research known";
   const rewards = gives(done);
+  const ask = commissionPurpose(done, false);
   const then = next === null ? undefined : GOALS[next];
   const from = next === null ? undefined : NODES[next]?.from;
   const heading = node ? (then && from ? `Next, from ${from}` : "Next") : "The Study";
-  const step = node
-    ? then && from
+  const later = node && !(then && from) ? nextUp() : null;
+  const step = later
+    ? nextLine(later)
+    : node && then
       ? `${then.title}: ${wantWords(then.want)}.`
-      : nextLine()
-    : then
-      ? `Studied next: ${then.title}.`
-      : "Nothing is studied next. Choose in Research.";
+      : then
+        ? `Studied next: ${then.title}.`
+        : "Nothing is studied next. Choose in Research.";
+  const following = later?.is === "locked" ? later.goal : next;
+  const links =
+    ask && following !== null
+      ? [
+          { name: GOALS[following]?.title ?? "", ref: nodeRef(following) },
+          ...(then ? wantsIn(then.want).flatMap(([k]) => itemNames(k)) : []),
+        ]
+      : [];
   const buyer = afterGoal(S.world, done);
   if (buyer) feed(`${wants(buyer)}. See Notices.`, "leaf");
   pending.push({
     title,
+    commission: !!ask,
     line: buyer ? wants(buyer) : `${title}: ${info.title}.`,
     body: (close) => [
       head(done, info.pay > 0 ? amount("coin", `+${whole(info.pay)}`) : null),
+      ...(ask ? [el("div", "k-read", {}, ...mentions(ask.what, ask.mentions))] : []),
       ...offerRows(afterGoal(S.world, done), (q) => {
         close();
         setTool(LOADING, q);
       }),
-      ...some(unlocks(done, rewards), leaves(done)).map((l) => l.node),
+      ...some(unlocks(done, rewards, { tierShown: !!ask }), leaves(done)).map((l) => l.node),
       ...(rewards.some((u) => u.is === "blueprints") ? [el("p", "k-read", { text: savingPlans() })] : []),
-      el("div", "k-say", {}, el("b", "", { text: heading }), step),
+      el("div", "k-say", {}, el("b", "", { text: heading }), ...mentions(step, links)),
     ],
   });
 }
@@ -164,8 +180,8 @@ export function tellOpened(
 }
 
 /** With nothing in hand, what comes next in the corner's words, as one line: "Take a project. 3 ready." */
-function nextLine(): string {
-  const { title, line } = nextWords(nextUp());
+function nextLine(next: Next): string {
+  const { title, line } = nextWords(next);
   return `${title}. ${line.endsWith(".") ? line : `${line}.`}`;
 }
 

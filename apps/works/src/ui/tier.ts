@@ -224,7 +224,7 @@ export function tierScreen(body: HTMLElement): () => void {
         some(
           wants(want, () => S.world.got[g] ?? null, lock !== null),
           needs(waits, { given, begin: beginButton }),
-          unlocks(g, gives(g)),
+          unlocks(g, gives(g), { tierShown: true }),
           leaves(g),
         ),
       );
@@ -267,7 +267,7 @@ export function tierScreen(body: HTMLElement): () => void {
       );
     if (p.outposts) kids.push(outpostsCard(p.outposts));
     const c = p.commission;
-    if (c) kids.push(goalCard(c.goal, side(c, "Take in hand"), lists(c), p.wait));
+    if (c) kids.push(goalCard(c.goal, side(c, "Take in hand"), lists(c), p.hand === c.goal, p.wait));
     // Every project of the tiers open is done, and there is no next tier yet: it says so, first.
     else if (!p.orbit && p.projects.length === 0) {
       const end = nextWords({ is: "done" });

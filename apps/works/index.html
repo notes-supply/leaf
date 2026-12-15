@@ -430,9 +430,9 @@
       .land-list {
         min-height: 0;
       }
-      /* Reading a card from Land keeps the chooser behind it. Following or
-         returning from a link must never expose another action under the press. */
-      body.panel-open:has(> #panel .land-list):has(> .k-info.pinned)::after {
+      /* Keep the chooser behind its card. Following or returning from a
+         link must never expose another action under the press. */
+      body.panel-open:has(> #panel :is(.land-list, .goal.commission)):has(> .k-info.pinned)::after {
         content: "";
         position: fixed;
         inset: 0;
@@ -771,7 +771,8 @@
         background: none;
         text-decoration-color: var(--k-violet);
       }
-      :is(.k-paper, .k-say) .trade-quote .k-named {
+      :is(.k-paper, .k-say) .trade-quote .k-named,
+      .goal > .k-say .k-named {
         color: var(--k-ink);
       }
       /* What is counted takes only its own width, but for a bar, which takes room the name leaves. */
@@ -1943,9 +1944,15 @@
           --tools-height: calc(var(--overlap) * (var(--dockh, 0px) + var(--hand-row) + var(--u) * 14));
         }
       }
-      /* A title of two parts breaks between them, never inside one. */
+      /* Break between the parts of a title first. On a narrow phone even
+         the second part can be wider than the space beside Close. */
       #panel .k-title span {
-        white-space: nowrap;
+        display: inline-block;
+        max-width: 100%;
+        overflow-wrap: anywhere;
+      }
+      #panel > .k-head .k-title {
+        min-width: 0;
       }
       #panel.slide {
         animation: slide-in 0.18s ease-out;
@@ -3304,6 +3311,11 @@
        * as the screen, whatever the purse holds. The column stops above the line over the tools.
        */
       @media (max-width: 659px) and (min-height: 501px) {
+        /* Leave the opening tap on the blank end of the heading. The rows
+           still have the whole width for the order, its count and price. */
+        #panel[data-panel="orders"] > .k-head > .k-btn {
+          margin-inline-end: calc(var(--side) - var(--edge));
+        }
         #side {
           --at: calc(var(--toph, calc(var(--top) + var(--u) * 24)) + var(--u) * 3);
           position: fixed;

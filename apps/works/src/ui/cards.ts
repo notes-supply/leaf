@@ -136,7 +136,7 @@ import {
   stepRef,
   tierRef,
 } from "./refs.ts";
-import type { ItemPurpose, Purpose } from "./relations.ts";
+import { commissionPurpose, type ItemPurpose, type Purpose } from "./relations.ts";
 import { signCard, type SignHands, type SignPrint } from "./signs.ts";
 import type { SorterPrint } from "./sorter.ts";
 import { type FarOutPrint, type MouthInPrint, wayBlocks, type WaysPrint } from "./splitter.ts";
@@ -939,28 +939,35 @@ function nodeCard(p: NodePrint, hands: Hands): Description | null {
   // say whose each is.
   const [only, more] = p.gives;
   const says = node ? node.say : only && !more ? only.says : "";
+  const ask = commissionPurpose(g, p.inHand);
+  const status: Block[] = [];
+  if (p.done) status.push({ body: node ? "Done." : "Known." });
+  else if (p.inHand)
+    status.push({ body: ask ? `In hand. ${ask.next}` : "In hand: what reaches the depot goes to it first." });
+  else {
+    if (p.lock !== null) status.push({ body: lockChip(p.lock) });
+    if (ask) status.push({ body: ask.next });
+  }
   return {
     name: info.title,
     icon: goalPic(p),
-    tag: el("span", "", {}, node ? `${nodeKind(g)}, from ${node.from} ` : "Research ", thing(tierRef(info.tier))),
+    tag:
+      ask?.from ??
+      el("span", "", {}, node ? `${nodeKind(g)}, from ${node.from} ` : "Research ", thing(tierRef(info.tier))),
+    ...(ask ? { glance: ask.what, mentions: ask.mentions } : {}),
     brief: p.gives.length ? `Unlocks ${p.gives.map((u) => u.name).join(", ")}.` : says,
     ...(info.pay > 0 ? { aside: amount("coin", info.pay) } : {}),
     blocks: [
       ...offerRows(p.buyer, hands.buyer).map((body) => ({ body })),
-      ...(says === "" ? [] : [{ body: says }]),
-      ...(p.done
-        ? [{ body: node ? "Done." : "Known." }]
-        : p.inHand
-          ? [{ body: "In hand: what reaches the depot goes to it first." }]
-          : p.lock === null
-            ? []
-            : [{ body: lockChip(p.lock) }]),
+      ...(ask || !says ? [] : [{ body: says }]),
+      ...status,
       ...listBlocks(
         wantsGiven(p.wants, p.lock !== null),
         needs(p.needs, { given: () => p.studied }),
-        unlocks(g, p.gives),
+        unlocks(g, p.gives, { tierShown: !!ask }),
         leaves(g),
       ),
+      ...(ask && says ? [{ body: says }] : []),
     ],
     actions: p.visiting ? [] : actions,
   };
@@ -995,7 +1002,14 @@ const tierCard = (p: TierPrint): Description => ({
 /** What a finished goal leaves in the town. */
 function giftCard(p: GiftPrint): Description | null {
   const gift = NODES[p.goal]?.gift;
-  return gift ? { name: "In town", icon: yardIcon("town"), tag: gift.line } : null;
+  if (!gift) return null;
+  const ask = commissionPurpose(p.goal, false);
+  return {
+    name: "In town",
+    icon: yardIcon("town"),
+    tag: gift.line,
+    ...(ask ? { mentions: ask.mentions } : {}),
+  };
 }
 
 /** A clock's own card: the Clock section, under whose it is. Nothing, where the page has no section for it. */

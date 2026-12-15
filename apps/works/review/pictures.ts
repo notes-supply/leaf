@@ -13,6 +13,7 @@ import { readWorld } from "@sequoia-leaf/world";
 
 import { freeGates } from "../src/outposts/gates.ts";
 import { chargeYard } from "./charge.ts";
+import { oneBeltShort } from "./commissions.ts";
 import { boxes, goodsYard } from "./goods.ts";
 import { heatYard } from "./heat.ts";
 import { linkFit } from "./link-fit.ts";
@@ -29,7 +30,8 @@ type Size = readonly [number, number, number];
 type Page = "factory" | "clock" | "shares" | "tour" | "works";
 interface Scene {
   readonly page: Page;
-  readonly frame?: "#hand";
+  readonly frame?: "#hand" | "#panel";
+  readonly commission?: { readonly goal: F.Goal; readonly notice: boolean; readonly detail: boolean };
   readonly lesson?: { readonly dx: number; readonly dy: number; readonly good?: F.Item; readonly step?: boolean };
   readonly piece?:
     | "boiler"
@@ -143,6 +145,16 @@ function beltByTouch(built: boolean, grades = false): Scene {
   };
 }
 
+function commission(id: string, book: "tier" | "orders" | "notices" = "tier", detail = true): Scene {
+  return {
+    page: "tour",
+    ...(!detail ? { frame: "#panel" as const } : {}),
+    commission: { goal: F.goal(id), notice: book === "notices", detail },
+    open: () => `works.close(); works.open("${book}");`,
+    visible: `#panel [data-goal=${id}] .gh-what`,
+  };
+}
+
 const picturePiece = (kind: string) =>
   name === "carts"
     ? "window.stoneDock"
@@ -236,6 +248,14 @@ const scenes: Record<string, Scene> = {
   "goods-pitch": goodScene("pitch"),
   "goods-load": goodScene("deadfall20"),
   "goods-cell": goodScene("charged3"),
+  "commission-first": commission("banners"),
+  "commission-ready": commission("banners"),
+  "commission-waiting": commission("lanterns"),
+  "commission-launch": commission("launch"),
+  "commission-orders": commission("banners", "orders", false),
+  "commission-paid": commission("hall", "notices"),
+  "commission-receipt": commission("hall", "notices", false),
+  "commission-next": commission("banners", "notices", false),
   "bench-tools": { ...lesson(-3, 0), stage: "makers" },
   "workshop-lanterns": { ...lesson(3, 0), stage: "makers" },
   "lesson-gatherer": lesson(-5, -3),
@@ -400,12 +420,7 @@ const scenes: Record<string, Scene> = {
   "crate-end": pieceScene("crate"),
   "crate-backup": pieceScene("crate"),
   arm: pieceScene("leapfrog"),
-  "outpost-tier": {
-    page: "tour",
-    stage: "free",
-    open: () => 'works.close(); works.open("tier");',
-    visible: ".goal:has([data-goal=kits])",
-  },
+  "outpost-tier": { ...commission("kits", "tier", false), stage: "free" },
   "next-study": {
     page: "tour",
     open: () => 'works.close(); works.open("tier");',
@@ -657,9 +672,10 @@ async function prepare(base: string, fixture: Scene["stage"] = "mid"): Promise<{
   if (fixture === "first") return { at: 0 };
   const world = readWorld(await Bun.file(join(tree, "packages/world/data/world.json")).text());
   const gates = fixture === "free" || fixture === "holding";
-  const gateTier = name === "outpost-tier" ? 4 : name === "outpost" ? 5 : name === "tenth-gate" ? 9 : 7;
-  const studyTier =
-    name === "research-end" || name === "research-glass" || name === "research-clock"
+  const gateTier = name === "outpost" ? 5 : name === "tenth-gate" ? 9 : 7;
+  const studyTier = scene?.commission
+    ? (F.GOALS[scene.commission.goal]?.tier ?? null)
+    : name === "research-end" || name === "research-glass" || name === "research-clock"
       ? 10
       : name === "clerk" || name === "research-line" || route || name === "projects" || name.startsWith("plot-")
         ? 8
@@ -709,6 +725,16 @@ async function prepare(base: string, fixture: Scene["stage"] = "mid"): Promise<{
                             : gates
                               ? F.create({ tier: gateTier, seed: 3 })
                               : staged(fixture === "orders" ? "study" : fixture);
+  if (scene?.commission) {
+    // A home claimed before a yard first runs gets different plots. Keep
+    // both sides on the same land even when staging crosses that boundary.
+    F.stepTo(yard, 1);
+    if (scene.commission.notice) oneBeltShort(yard);
+  }
+  if (name === "commission-ready") {
+    const other = F.ALL_GOALS.find((g) => F.GOALS[g]?.kind === "project" && F.takeRefusal(yard, g) === null);
+    if (other === undefined || !F.takeNode(yard, other)) throw Error("No other project to take");
+  }
   if (name === "first-pole") {
     fillHand(yard);
     yard.told = yard.done.length;
@@ -858,7 +884,7 @@ async function prepare(base: string, fixture: Scene["stage"] = "mid"): Promise<{
     await stage(base, "world", [{ built: { town: capital, sold: { glass: 10 } } }]);
     return { at: capital, focus: `worksCountryAt(${redwood.x + redwood.w - 0.75}, ${redwood.y})` };
   }
-  if (fixture === "goods") await stage(base, "orders", []);
+  if (fixture === "goods" || scene?.commission?.notice) await stage(base, "orders", []);
   if (fixture === "orders") {
     const orders = await stage(base, "orders", []);
     if (!orders || typeof orders !== "object" || !("saltby" in orders) || typeof orders.saltby !== "number")
@@ -1345,7 +1371,7 @@ function cardPictures(w: number, frame = ".k-info.pinned"): Step[] {
           return {left, top, right, bottom};
         };
         const before = box();
-        const panes = () => [card(), ...card().querySelectorAll(".k-info-mid")];
+        const panes = () => [card(), ...card().querySelectorAll("${frame === "#panel" ? ":scope > .k-body" : ".k-info-mid"}")];
         const start = panes().map(p => p.scrollTop);
         const scroll = async end => {
           // A live count can replace the middle. Re-read it until the last
@@ -1372,7 +1398,8 @@ function cardPictures(w: number, frame = ".k-info.pinned"): Step[] {
         };
         window.restoreCardScroll = () => scroll(false);
         await scroll(true);
-        return {cardFit: innerWidth, before, end: box(), moved: panes().some((p,i) => p.scrollTop > start[i] + 1)};
+        const land = ${!!scene?.commission} ? works.state().land.id : undefined;
+        return {cardFit: innerWidth, land, before, end: box(), moved: panes().some((p,i) => p.scrollTop > start[i] + 1)};
       })()`,
     ],
     ["shot", `end-${w}`],
@@ -1428,6 +1455,7 @@ function steps(view: Scene, at: number, focus = ""): Step[] {
   const reframe =
     standalone ||
     view.frame ||
+    view.commission ||
     view === recipe ||
     name.startsWith("plot-") ||
     name === "room" ||
@@ -1453,6 +1481,7 @@ function steps(view: Scene, at: number, focus = ""): Step[] {
     (view.stage === "orders" && !rideToSaltby);
   return widths.flatMap(([w, h, r], i) => [
     (view === recipe ||
+      view.commission ||
       name.startsWith("plot-") ||
       name === "outpost" ||
       view.lesson ||
@@ -1482,6 +1511,23 @@ function steps(view: Scene, at: number, focus = ""): Step[] {
       "Page never opened",
     ),
     ["wait", standalone ? 350 : 900],
+    ...(view.commission?.notice && i === 0
+      ? [
+          [
+            "eval",
+            `(() => {
+              ${openDepot()}
+              const [x,y] = works.state().land.depot;
+              if (!works.build("belt",x-2,y,0)) throw Error("Cannot join the belt");
+              return true;
+            })()`,
+          ],
+          until(
+            'document.querySelector("#books [data-book=notices][data-n]")',
+            "The last good never reached the depot",
+          ),
+        ]
+      : []),
     ...(i === 0 && (name === "cartdock" || name === "outpost" || name === "unpacker") ? deliverToHome(at) : []),
     ["eval", `(async()=>{${i && !reframe ? "" : focus + ";" + view.open(w < 660, at)};return true})()`],
     until(
@@ -1866,6 +1912,16 @@ function steps(view: Scene, at: number, focus = ""): Step[] {
     ...(name === "splitter" && w >= 660 ? [...press("Rotate"), ["wait", 400]] : []),
     ...(view.stage === "bench" ? turnBench(i === 0, w < 660) : []),
     ...(view.lesson ? lessonCard(view.lesson) : []),
+    ...(view.commission?.detail
+      ? [
+          tapElement(`document.querySelector('${view.visible}')`),
+          until(
+            `document.querySelector('${card}[data-kit-card="node:${view.commission.goal}"]')`,
+            "No commission card",
+          ),
+          ["wait", 300],
+        ]
+      : []),
     ...(name === "goods-buyer"
       ? [
           tapElement(`document.querySelector('.c-builds [data-ref="item:${F.item("hull")}"]')`),
