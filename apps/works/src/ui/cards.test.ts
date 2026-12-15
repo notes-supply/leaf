@@ -221,6 +221,28 @@ test("a cold boiler links both fuels and its inlet, and keeps the feed in reach 
   expect(links()).toEqual([tileRef(belt)]);
 });
 
+test("a powerhouse takes fuel on either tile and finishes spirit before switching to pitch", () => {
+  const y = create({ tier: 7, seed: 3 });
+  S.world = y;
+  put(y, "pylon", xy(-3, 0), 0);
+  const fire = put(y, "powerhouse", xy(-5, -3), 0);
+  const feeder = put(y, "belt", xy(-6, -2), 0);
+  put(y, "belt", xy(-6, -3), 2);
+  const ref = tileRef(fire);
+  const pitch = item("pitch"),
+    spirit = item("spirit");
+  expect(purposeLinks(ref)).toEqual([itemRef(pitch), itemRef(item("creosote")), itemRef(spirit)]);
+  expect(printOf(ref)).toMatchObject({ state: "cold", fuelFrom: [{ ref: tileRef(feeder) }] });
+  fill(y, fire, spirit, 2);
+  until(y, 8);
+  fill(y, fire, pitch, 5);
+  // Let the card leave its cold state while the first spirit is still alight.
+  until(y, 18);
+  expect(printOf(ref)).toMatchObject({ state: "giving", burning: { fuel: spirit } });
+  until(y, 30);
+  expect(printOf(ref)).toMatchObject({ state: "giving", burning: { fuel: pitch } });
+});
+
 /** How many words Leaf has said on the purse in these tests: each newer than the last. */
 let words = 0;
 /** Leaf says the member's Coins are now `coins`. */
