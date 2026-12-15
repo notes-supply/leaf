@@ -918,6 +918,24 @@ describe("the cards of tiers 2 and 3", () => {
     coinsAre(0);
   });
 
+  test("a Cart stop leads to its own depot and only the lines that feed it", () => {
+    const y = create({ seed: 5, tier: 4 });
+    S.world = y;
+    const stop = tileRef(tileNear(-2, -3));
+    expect(build(y, STOP, ...xy(-2, -3), 0, Infinity).ok).toBe(true);
+    expect(build(y, BELT, ...xy(-3, -3), 0, Infinity).ok).toBe(true);
+    expect(build(y, BELT, ...xy(-2, -4), 3, Infinity).ok).toBe(true);
+    expect(purposeLinks(stop)).toEqual([tileRef(tileNear(0, 0))]);
+    expect(printOf(stop)).toMatchObject({
+      inlets: [{ ref: tileRef(tileNear(-3, -3)) }],
+      machine: { stops: [1, y.open.stops] },
+    });
+    expect("refused" in play(y, { do: "turn", ...near(-3, -3), dir: 2, tick: y.tick })).toBe(false);
+    expect(printOf(stop)).toMatchObject({ inlets: [] });
+    expect("refused" in play(y, { do: "remove", ...near(-2, -3), tick: y.tick })).toBe(false);
+    expect(printOf(machineRef(STOP))).toMatchObject({ stops: [0, y.open.stops] });
+  });
+
   test("of a sorter, a cart stop and a Study print what each is told and how it stands", () => {
     const y = create({ seed: 5, tier: 4 });
     build(y, SORTER, ...xy(-4, -3), 0, Infinity);

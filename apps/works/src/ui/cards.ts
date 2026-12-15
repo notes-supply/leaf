@@ -246,6 +246,8 @@ export interface StandingPrint extends SorterPrint, CratePrint {
   readonly flow: Flow | null;
   /** What this piece does on this tile, with its source item when gathering. */
   readonly purpose: (Purpose & { readonly item?: Item }) | null;
+  /** Placed pieces named in the current intake line. */
+  readonly inlets?: readonly Mention[];
   /** The load or shortfall and the placed pieces to follow from this side of the line. */
   readonly cause: Cause | null;
   /** A gatherer's tile as seams go: whether it stands on one, and what a load holds there; none off an outpost's seams. */
@@ -624,7 +626,7 @@ function takeUp(p: StandingPrint, hands: Hands): Action[] {
 /**
  * The line under a standing piece's name. What is wrong with it is the rules' to say, as the Trouble
  * list says it; a machine waiting for its parts, which it is short of is in its rows, not in a
- * sentence; a cart stop has its own words for the delivery.
+ * sentence.
  */
 export function saidOf(p: StandingPrint): string {
   if (p.cause) return p.cause.line;
@@ -648,6 +650,7 @@ function statusNames(p: StandingPrint, status: string): Mention[] {
     p.set,
   ]);
   const names: Mention[] = [...(p.cause?.mentions ?? [])];
+  if (p.inlets) names.push(...p.inlets);
   if (p.pylon) names.push(p.pylon.via);
   if (p.connection) names.push(p.connection.via);
   if (p.fuelFrom) names.push(...p.fuelFrom);

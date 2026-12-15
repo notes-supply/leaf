@@ -103,8 +103,8 @@ import {
   SPANS,
   SPLITTER,
   status,
+  STOP,
   stoppage,
-  stops,
   STUDIES,
   takes,
   takesTurns,
@@ -161,7 +161,7 @@ import type {
 } from "./cards.ts";
 import { sizePrint } from "./crate.ts";
 import { type DesignsPrint, forgetKey } from "./designs.ts";
-import { openTools } from "./dock.ts";
+import { openTools, stopsBuilt } from "./dock.ts";
 import { givenIn } from "./goal.ts";
 import { groundOf } from "./ground.ts";
 import { generatorAt, reactorAt } from "./heat.ts";
@@ -173,6 +173,7 @@ import { clockRef, machineRef, nodeRef, orderRef, rocketUnlock, sharesRef } from
 import {
   armAt,
   beltAt,
+  cartStopAt,
   gatheringAt,
   goalRows,
   itemPurpose,
@@ -296,7 +297,7 @@ function machinePrint(k: Kind, grade = 1, span = 0, clock = 1): MachinePrint {
     spare: grade > 1 ? 0 : (w.spare[k] ?? 0),
     // What it does a minute is its pace, on the card itself (`paceOf`).
     numbers: [],
-    stops: MOST[k] === "stops" ? [stops(w), w.open.stops] : null,
+    stops: MOST[k] === "stops" ? [stopsBuilt(w), w.open.stops] : null,
     rockets: padRockets(w.open),
   };
 }
@@ -420,6 +421,7 @@ function standingPrint(i: number, k: Kind): StandingPrint {
   const own = k === BOX || k === LOADING || k === CARTDOCK || k === UNPACKER;
   const stop = !own && st ? stoppage(w, i, st) : null;
   const launch = launchPrint(w, i, stop?.side === "in" ? stop.pieces : undefined);
+  const cart = k === STOP && st ? cartStopAt(w, i, st.line) : null;
   const gathering = k === GATHERING ? gatheringAt(w, i) : null;
   const junction =
     k === SORTER
@@ -439,7 +441,7 @@ function standingPrint(i: number, k: Kind): StandingPrint {
             ? wheelAt(w, i)
             : launch?.charge
               ? chargePurpose
-              : (junction ?? gathering);
+              : (junction ?? gathering ?? cart?.purpose);
   // A warning may change the next link but must never add or remove a slot on the card.
   const outletNamed = cause && !st?.missing?.length;
   const made =
@@ -480,11 +482,12 @@ function standingPrint(i: number, k: Kind): StandingPrint {
     },
     line: worth
       ? `Goods worth ${whole(worth.have)}\u00a0/\u00a0${whole(worth.of)}`
-      : (working ?? pylon?.line ?? generator?.line ?? reactor?.line ?? burner?.line ?? st?.line ?? null),
+      : (working ?? cart?.line ?? pylon?.line ?? generator?.line ?? reactor?.line ?? burner?.line ?? st?.line ?? null),
     turns: takesTurns(w, i),
     trouble: st?.trouble ?? false,
     state: st?.state ?? null,
     burning,
+    ...(cart ? { inlets: cart.inlets } : {}),
     ...(burner ? { fuelFrom: burner.from } : {}),
     ...(generator ? { heatFrom: generator.sources } : {}),
     ...(reactor ? { rods: reactor.rods } : {}),

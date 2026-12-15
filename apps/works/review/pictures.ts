@@ -20,7 +20,7 @@ import { linkFit } from "./link-fit.ts";
 import { makingThings } from "./makers.ts";
 import { orbitalYard } from "./orbit.ts";
 import { powerYard } from "./power.ts";
-import { backedUpCrate, joinerYard, routesYard } from "./routing.ts";
+import { backedUpCrate, cartStopLine, joinerYard, routesYard } from "./routing.ts";
 import { shootFirefox } from "./shot-firefox.ts";
 import { servePage, type Step } from "./shots.ts";
 import { beforeTenth, freePort, placeHome, serve, stage } from "./stage.ts";
@@ -242,6 +242,7 @@ const scenes: Record<string, Scene> = {
   wheel: { ...lesson(11, -5), stage: "power" },
   "wheel-dark": { ...lesson(12, 2), stage: "power" },
   "joiner-lines": { ...lesson(-3, 0), stage: "joiner" },
+  "cart-stop": { ...lesson(-3, -3), stage: "routing" },
   "splitter-lines": { ...lesson(-3, 0), stage: "routing" },
   "sorter-lines": { ...lesson(-3, 2), stage: "routing" },
   "goods-gear": goodScene("gear"),
@@ -735,6 +736,7 @@ async function prepare(base: string, fixture: Scene["stage"] = "mid"): Promise<{
     F.stepTo(yard, 1);
     if (scene.commission.notice) oneBeltShort(yard);
   }
+  if (name === "cart-stop") cartStopLine(yard);
   if (name === "commission-ready") {
     const other = F.ALL_GOALS.find((g) => F.GOALS[g]?.kind === "project" && F.takeRefusal(yard, g) === null);
     if (other === undefined || !F.takeNode(yard, other)) throw Error("No other project to take");

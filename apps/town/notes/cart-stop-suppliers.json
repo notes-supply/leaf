@@ -1,0 +1,6 @@
+{
+  "id": "cart-stop-suppliers",
+  "at": "2026-12-15T10:30Z",
+  "title": "Follow a Cart stop to the depot",
+  "lines": ["A Cart stop links its incoming lines and the depot. Tap a name to open that piece."]
+}

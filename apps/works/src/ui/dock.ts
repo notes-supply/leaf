@@ -29,6 +29,7 @@ import {
   numeral,
   priceOf,
   stops,
+  type Yard,
 } from "@sequoia-leaf/factory";
 import { link } from "@sequoia-leaf/kit/card.ts";
 import { amount, asking, asksAgain, el, icon, pressedTwice, type Spend } from "@sequoia-leaf/kit/dom.ts";
@@ -119,8 +120,17 @@ let messageUntil = 0;
 /** A price in a slot, which has room for five digits: from six, in thousands ("600k"). Its card says it in full. */
 const slotPrice = (cost: number): string => (cost < 100_000 ? String(cost) : `${Math.round(cost / 1000)}k`);
 
-/** How many cart stops stand, of how many may: what the stop's slot says in place of a price. */
-const stopsStand = (): { stand: number; may: number } => ({ stand: stops(S.world), may: S.world.open.stops });
+/** The slot and the card share one count until a command changes the yard. */
+const stopCounts = new WeakMap<Yard, { rev: number; stand: number }>();
+export function stopsBuilt(w: Yard): number {
+  const kept = stopCounts.get(w);
+  if (kept?.rev === w.rev) return kept.stand;
+  const stand = stops(w);
+  stopCounts.set(w, { rev: w.rev, stand });
+  return stand;
+}
+
+const stopsStand = (): { stand: number; may: number } => ({ stand: stopsBuilt(S.world), may: S.world.open.stops });
 
 /** The same slot carries tools in the yard and in buildings. */
 export function toolSlot(
