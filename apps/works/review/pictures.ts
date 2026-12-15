@@ -896,7 +896,7 @@ async function prepare(base: string, fixture: Scene["stage"] = "mid"): Promise<{
   // Give the plan fixed belt colours. The first loads can reach different tiles
   // before the view is held, even with both pictures stopped at the same hour.
   if (name === "map-plan") {
-    for (let i = 0; i < yard.kind.length; i++) if (yard.kind[i] === F.BELT) yard.tint[i] = 2;
+    for (let i = 0; i < yard.kind.length; i++) if (F.carries(yard.kind[i] ?? F.NONE)) yard.tint[i] = 2;
   }
   if (name === "buyer") {
     const hall = F.goal("hall");
