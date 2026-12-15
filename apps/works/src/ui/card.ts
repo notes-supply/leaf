@@ -537,6 +537,17 @@ export function refreshCard(): void {
 }
 
 type Pan = (dx: number, dy: number) => void;
+
+const sheetTileY = (style: CSSStyleDeclaration) => (Number.parseFloat(style.getPropertyValue("--sheet-top")) || 0) + 16;
+
+/** A route brings the camera as well as a card. Frame the dock where followCards would lift
+ * it before showing the sheet. Otherwise its buttons can move under a tap on the way home. */
+export function openDockCard(x: number, y: number, pan: Pan): void {
+  if (lastVia() === "touch" && sheetScreen())
+    pan(0, sheetTileY(getComputedStyle(document.body)) - toPage(x * TILE, y * TILE).y);
+  openCard(x, y);
+}
+
 type Scale = (z: number) => void;
 
 /** At the first tap, fit both ends clear of the books and the hand. Zoom
@@ -697,7 +708,7 @@ export function followCards(pan: Pan, scale: Scale): void {
       const here = box();
       const other = here.keep?.partner;
       const style = getComputedStyle(document.body);
-      const top = (Number.parseFloat(style.getPropertyValue("--sheet-top")) || 0) + 16;
+      const top = sheetTileY(style);
       let y = here.y;
       if (other) {
         const floor = window.innerHeight - (Number.parseFloat(style.getPropertyValue("--sheet-floor")) || 0);

@@ -24,7 +24,8 @@ type Page = "factory" | "clock" | "shares" | "tour" | "works";
 interface Scene {
   readonly page: Page;
   readonly lesson?: { readonly dx: number; readonly dy: number; readonly good?: F.Item; readonly step?: boolean };
-  readonly piece?: "boiler" | "sorter" | "launchpad" | "leapfrog" | "crate" | "splitter" | "mill" | "loading";
+  readonly piece?:
+    "boiler" | "sorter" | "launchpad" | "leapfrog" | "crate" | "splitter" | "mill" | "loading" | "cartdock";
   readonly stage?:
     | "first"
     | "bench"
@@ -96,7 +97,11 @@ const lesson = (dx: number, dy: number, good?: F.Item, step = false): Scene => (
 });
 
 const picturePiece = (kind: string) =>
-  name === "carts" ? "window.stoneDock" : `works.where('${name === "pad-belt" ? "belt" : kind}')[0]`;
+  name === "carts"
+    ? "window.stoneDock"
+    : name === "cartdock"
+      ? "window.drop"
+      : `works.where('${name === "pad-belt" ? "belt" : kind}')[0]`;
 
 const pieceScene = (kind: NonNullable<Scene["piece"]>): Scene => ({
   piece: kind,
@@ -310,6 +315,7 @@ const scenes: Record<string, Scene> = {
   sorter: pieceScene("sorter"),
   "splitter-dock": pieceScene("splitter"),
   carts: { ...pieceScene("loading"), stage: "orders" },
+  cartdock: { ...pieceScene("cartdock"), stage: "holding" },
   crate: pieceScene("crate"),
   arm: pieceScene("leapfrog"),
   "outpost-tier": {
@@ -805,6 +811,48 @@ const tapElement = (target: string): Step => [
 ];
 const press = (label: string): Step[] => [until(button(label), "Missing " + label), tapElement(button(label))];
 
+/** Set up one real route on both sides of the comparison. The first yard has already taken its gate. */
+function deliverToHome(gate: number): Step[] {
+  const changeYard = (label: string, home: boolean): Step[] => {
+    const target = `[...document.querySelectorAll(".c-dock .c-buttons button")].find(b=>!b.disabled && b.innerText.trim()==="${label}")`;
+    return [
+      ["eval", `(worksSeeSite(${gate}), true)`],
+      until(target, "No " + label),
+      tapElement(target),
+      until(`works.state().land.id ${home ? "===" : "!=="} window.homeLand`, "Still in the previous yard"),
+      ["eval", "(worksTownCard(-1),works.close(),true)"],
+    ];
+  };
+  return [
+    until("window.worksFreeTiles && window.worksSeeSite && window.worksTownCard", "Country not ready"),
+    [
+      "eval",
+      `(() => {
+      works.close(); works.pick(null);
+      window.homeLand = works.state().land.id;
+      const [{x,y},other]=worksFreeTiles(2);
+      if (!works.build("cartdock",other.x,other.y,0)) throw Error("No second cart dock");
+      window.drop = {x:x-1,y};
+      if (!works.build("cartdock",x-1,y,0) || !works.build("unpacker",x,y,0))
+        throw Error("No room for a cart dock facing an unpacker");
+      return true;
+    })()`,
+    ],
+    ...changeYard("Build here", false),
+    [
+      "eval",
+      `(() => {
+      const {x,y}=worksFreeTiles(1)[0];
+      if (!works.build("loading",x,y,0)) throw Error("Could not place loading dock");
+      const why = works.act({do:"join",x,y,to:null,tx:window.drop.x,ty:window.drop.y});
+      if (why) throw Error(why);
+      return true;
+    })()`,
+    ],
+    ...changeYard("Build at home", true),
+  ];
+}
+
 function lessonCard({ dx, dy, good, step }: NonNullable<Scene["lesson"]>): Step[] {
   const steps: Step[] = [
     ["tapAt", `(([x,y])=>works.page(x+${dx},y+${dy}))(works.state().land.depot)`],
@@ -881,6 +929,54 @@ function followQuote(): Step[] {
     until(town, "No buyer for this good"),
     tapElement(town),
     until('document.querySelector(".c-dock .c-orders, .c-dock .c-builds")?.offsetHeight', "No town prices"),
+  ];
+}
+/** Let the scroll reach the display before sending the touch. A layout read can see an
+ * off-screen link's new position before the browser updates the surface it hits. */
+function tapInCard(target: string): Step[] {
+  return [
+    [
+      "eval",
+      `new Promise(done=>{
+      const b=${target};
+      b.scrollIntoView({block:"center",behavior:"instant"});
+      requestAnimationFrame(()=>requestAnimationFrame(()=>done(true)));
+    })`,
+    ],
+    until(
+      `(() => {const b=${target}; if (!b) return false; const r=b.getBoundingClientRect();
+      return b.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));})()`,
+      "The link is covered",
+    ),
+    tapElement(target),
+  ];
+}
+
+const hasEnds = name === "cartdock" && (await Bun.file(join(tree, "apps/works/src/sends/ends.ts")).exists());
+/** Two docks stand at Home. The route leads out to the sender and back to the same tile. */
+function followDocks(): Step[] {
+  const pinned = "document.querySelector('.k-info.pinned')";
+  const timetable = `${pinned}?.querySelector('[data-ref^="carts:"]')`;
+  const send = `${pinned}?.querySelector('[data-dock="loading"]')`;
+  const receive = `${pinned}?.querySelector('[data-dock="arrival"]')`;
+  const hand = `${pinned}?.querySelector('.k-info-glance [data-ref^="tile:"]')`;
+  return [
+    until(`${timetable} && ${hand}`, "The cart dock lost its route or the Unpacker in front of it"),
+    ["eval", `(window.dropRef = ${pinned}.dataset.kitCard, window.receiver = ${hand}.dataset.ref, true)`],
+    ...tapInCard(timetable),
+    until(`${pinned}?.dataset.kitCard.startsWith("carts:") && ${send} && ${receive}`, "The route needs both docks"),
+    ...tapInCard(send),
+    until(
+      `works.state().land.id!==window.homeLand && ${pinned}?.dataset.kitCard.startsWith("tile:") && ${receive}`,
+      "The loading dock did not open at the outpost",
+    ),
+    ...tapInCard(receive),
+    until(
+      `works.state().land.id===window.homeLand && ${pinned}?.dataset.kitCard===window.dropRef && ${hand}`,
+      "The route came back to the wrong cart dock",
+    ),
+    ...tapInCard(hand),
+    until(`${pinned}?.dataset.kitCard===window.receiver`, "No Unpacker at the end of the route"),
   ];
 }
 const hasTrip = name === "carts" && (await Bun.file(join(tree, "apps/works/src/sends/trip.ts")).exists());
@@ -1148,6 +1244,7 @@ function steps(view: Scene, at: number, focus = ""): Step[] {
       "Page never opened",
     ),
     ["wait", standalone ? 350 : 900],
+    ...(i === 0 && name === "cartdock" ? deliverToHome(at) : []),
     ["eval", `(async()=>{${i && !reframe ? "" : focus + ";" + view.open(w < 660, at)};return true})()`],
     until(
       `[...document.querySelectorAll("${view.visible}")].some(e=>e.getBoundingClientRect().width>0)`,
@@ -1603,6 +1700,7 @@ function steps(view: Scene, at: number, focus = ""): Step[] {
     ...(checkUndo(w) ? tryCoveredUndo(w, h) : []),
     ...(hasQuote && i === widths.length - 1 ? followQuote() : []),
     ...(hasTrip && i === widths.length - 1 ? followCart() : []),
+    ...(hasEnds && (w === 1440 || w === 360) ? followDocks() : []),
     ...(hasPrices && i === widths.length - 1
       ? [
           tapElement(`document.querySelector('.c-picking .cart-sale [data-ref="item:${F.item("stone")}"]')`),

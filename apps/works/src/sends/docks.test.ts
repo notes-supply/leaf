@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
 import { addOutpost, at, CART_HOLDS, create, item, MILLI, townSells, untally } from "@sequoia-leaf/factory";
-import { LAND } from "@sequoia-leaf/factory/test/routed.ts";
+import { LAND, SITE } from "@sequoia-leaf/factory/test/routed.ts";
 import { must } from "@sequoia-leaf/factory/test/yards.ts";
 import { forgetLedger, fromLeaf } from "@sequoia-leaf/kit/purse.ts";
 import { readWorld } from "@sequoia-leaf/world";
@@ -11,6 +11,38 @@ import { readWorld } from "@sequoia-leaf/world";
 import { S } from "../state.ts";
 import { worldKnown } from "../world-known.ts";
 import { chooseCarts, dockView, joinsOf, sendsOf } from "./docks.ts";
+import { stillThere } from "./ends.ts";
+import { trip } from "./trip.ts";
+
+test("a free sender becomes a route to the chosen dock and follows a change of destination", () => {
+  const home = create({ seed: 3, tier: 5 });
+  const outpost = addOutpost(home, LAND, SITE);
+  home.towns = { ...home.towns, between: [{ a: null, b: SITE, length: 900 }] };
+  S.world = home;
+  const [dx, dy] = home.land.depot;
+  const x = dx - 4,
+    y = dy + 4;
+  for (const tx of [x, x + 1]) must(home, { do: "build", kind: "cartdock", x: tx, y, dir: 0 });
+  const dock = () => dockView(x, y, false);
+  expect(dock()).toMatchObject({ joined: null, loading: [] });
+  must(home, { do: "build", kind: "loading", x: 20, y: 18, site: SITE, dir: 0 });
+  const free = dock();
+  if (free.joined || !free.loading[0]) throw Error("The new sender is missing");
+  expect(stillThere(home, free.loading[0])).toBe(true);
+  must(home, { do: "join", site: SITE, x: 20, y: 18, to: null, tx: x, ty: y });
+  expect(stillThere(home, free.loading[0])).toBe(false);
+  const route = dock().joined;
+  if (!route?.ends) throw Error("The joined docks are missing");
+  const { from, to } = route.ends;
+  expect(from).toMatchObject({ site: SITE, tile: at(outpost, 20, 18) });
+  expect(to).toMatchObject({ site: null, tile: at(home, x, y) });
+  expect(trip(home, route.route)?.ends).toEqual(route.ends);
+  must(home, { do: "changeDock", route: route.route, tx: x + 1, ty: y, swap: null });
+  expect(stillThere(home, from)).toBe(true);
+  expect(stillThere(home, to)).toBe(false);
+  expect(dock()).toMatchObject({ joined: null, loading: [] });
+  expect(trip(home, route.route)?.ends?.to.tile).toBe(at(home, x + 1, y));
+});
 
 test("Max counts the till once and holds the quote until the member picks again", () => {
   const home = create({ seed: 3, tier: 3 });

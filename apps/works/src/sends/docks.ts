@@ -50,12 +50,13 @@ import { feeds } from "../kinds/carrier.ts";
 import type { DockView, RouteView, Stop } from "../kinds/route-card.ts";
 import { S } from "../state.ts";
 import { feed } from "../ui/notes.ts";
-import { yourSite } from "../world-known.ts";
+import { worldKnown, yourSite } from "../world-known.ts";
 import { coins, doNow } from "../yard.ts";
 import { nameWords } from "../yours.ts";
 import { freight, selling } from "./cargo.ts";
 import { dockChoice, dockPlace } from "./choice.ts";
 import { cartSales } from "./prices.ts";
+import { endOf, endsOf } from "./trip.ts";
 
 /** How many things ride a route's carts now. */
 const onRoad = (r: Route): number => {
@@ -148,11 +149,23 @@ export function joinsOf(x: number, y: number): { yards: PickYard[]; refused: str
   return { yards: out, refused: why === null ? null : `${why}.` };
 }
 
-/** Whether a yard has a loading dock standing with no route. */
-const freeLoading = (y: Yard): boolean =>
-  Array.from(y.kind.keys()).some(
-    (i) => y.kind[i] === LOADING && (y.part[i] ?? 0) === 0 && routeAt(y, i, true) === null,
-  );
+// A search for a free loading dock can cross the whole yard. Only a yard command can build,
+// move, remove or join one. Outpost commands also advance the home revision.
+const available = new WeakMap<Yard, { rev: number; world: typeof worldKnown.now; ends: ReturnType<typeof endOf>[] }>();
+
+function freeSenders(y: Yard) {
+  const { home } = S;
+  const was = available.get(y);
+  if (was && was.rev === home.rev && was.world === worldKnown.now) return was.ends;
+  const ends = yardsOf(home).flatMap((o) => {
+    if (o.site === y.site || ((deckAt(y.site) || deckAt(o.site)) && o.site !== null && y.site !== null)) return [];
+    for (let i = o.kind.indexOf(LOADING); i >= 0; i = o.kind.indexOf(LOADING, i + 1))
+      if (!o.part[i] && !routeAt(o, i, true)) return [endOf(o, i, null, true)];
+    return [];
+  });
+  available.set(y, { rev: home.rev, world: worldKnown.now, ends });
+  return ends;
+}
 
 /**
  * What stops the cart dock on tile `i` handing on (`Stop`): the thing in its hand, which the rules keep
@@ -196,12 +209,7 @@ export function dockView(x: number, y: number, load: boolean): DockView {
   const outpost = w.site !== null;
   const onDeck = !!deckAt(w.site);
   if (r === null) {
-    const loading = load
-      ? []
-      : yardsOf(S.home).filter(
-          (o) =>
-            o.site !== w.site && (!(onDeck || deckAt(o.site)) || o.site === null || w.site === null) && freeLoading(o),
-        );
+    const loading = load || S.visiting ? [] : freeSenders(w);
     const decks =
       !outpost && load
         ? S.home.outposts.flatMap((o) => {
@@ -212,14 +220,15 @@ export function dockView(x: number, y: number, load: boolean): DockView {
     return {
       ...(!load ? { landing: dockPlace(w, i) } : {}),
       joined: null,
-      loading: loading.map((o) => nameWords(o.site)),
+      loading,
       yards: S.home.outposts.length > decks.length,
       ...(decks.length ? { decks } : {}),
       ...(onDeck ? { onDeck } : {}),
       outpost,
     };
   }
-  const to = r.town === null ? yardAt(S.home, r.to) : null;
+  const ends = S.visiting ? null : endsOf(S.home, r);
+  const to = r.town === null && !ends ? yardAt(S.home, r.to) : null;
   const choice = S.cartOrder?.route === r.id && S.cartOrder.carts === r.carts ? S.cartOrder : null;
   const count = Math.min(choice?.count ?? 1, cartsMost(r.length) - r.carts);
   const price = cartTotal(r, count);
@@ -230,8 +239,14 @@ export function dockView(x: number, y: number, load: boolean): DockView {
     joined: {
       ...(deckAt(r.from) || deckAt(r.to) ? { hoist: true } : {}),
       route: r.id,
+      ...(ends ? { ends } : {}),
       ...(to ? { landing: dockPlace(to, r.drop) } : {}),
-      far: r.town !== null ? (S.home.towns.names[r.town] ?? "a town") : nameWords(load ? r.to : r.from),
+      far:
+        r.town !== null
+          ? (S.home.towns.names[r.town] ?? "a town")
+          : ends
+            ? (load ? ends.to : ends.from).yard
+            : nameWords(load ? r.to : r.from),
       town:
         r.town === null
           ? null

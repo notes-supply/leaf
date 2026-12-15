@@ -42,6 +42,7 @@ import {
   furthestStep,
   holdView,
   inset,
+  pan,
   releaseRide,
   restAt,
   restsShown,
@@ -74,9 +75,11 @@ import { openHooks, outpostsLive } from "../outposts/open.ts";
 import { bindYardPlace, locateYard } from "../outposts/view.ts";
 import { seamAt, seamCounts } from "../seams.ts";
 import { townOrderHooks } from "../sends/docks.ts";
+import { dockLinks, stillThere } from "../sends/ends.ts";
 import { sendHooks } from "../sends/offering.ts";
 import { S } from "../state.ts";
 import { setTool } from "../tools.ts";
+import { openDockCard } from "../ui/card.ts";
 import { coinsFrom, feed } from "../ui/notes.ts";
 import { closePanel } from "../ui/panels.ts";
 import { $, button } from "../ui/parts.ts";
@@ -1025,6 +1028,24 @@ export async function openWorldUi(w: World, alone: () => void): Promise<void> {
     pickCard({ town: town.id });
     draw();
     on.ui?.showBuyer(item);
+  };
+  // A route points to the exact building. Wait for the new yard's art before opening its card.
+  dockLinks.open = async (end) => {
+    if (S.visiting || S.alone || S.inInterior || activeYard.leaving || !stillThere(S.home, end)) return;
+    closeCards();
+    closePanel();
+    closePick("stay");
+    setTool(null);
+    if (on.picked !== null) {
+      pickCard(null);
+      draw();
+    }
+    if (S.world.site !== end.site) await buildOn(end.site);
+    if (S.world.site !== end.site || !stillThere(S.home, end) || activeYard.leaving) return;
+    const x = end.tile % S.world.land.w;
+    const y = Math.floor(end.tile / S.world.land.w);
+    frameAt(restAt(0).closest - 2, { x: (x + 0.5) * TILE, y: (y + 0.5) * TILE });
+    openDockCard(x, y, pan);
   };
   openHooks.find = findOutpost;
   Object.assign(findHooks, {
