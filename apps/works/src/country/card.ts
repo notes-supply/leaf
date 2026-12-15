@@ -1,17 +1,7 @@
 // What the country's interface says and offers, worked out from what the page knows: no DOM, no clock of its own.
 import { clamp, type PlayerName, whole } from "@sequoia-leaf/core";
 import { fits, suggestedHome } from "@sequoia-leaf/country";
-import {
-  countedOf,
-  FELL_FLAT,
-  FELLING,
-  GOALS,
-  HOME_ROOM,
-  item,
-  mostShareOf,
-  RISE_TOP,
-  untally,
-} from "@sequoia-leaf/factory";
+import { FELL_FLAT, FELLING, GOALS, HOME_ROOM, item, RISE_TOP, shareOf as split } from "@sequoia-leaf/factory";
 import { type Site, STAND, type Stand, type Town, type World } from "@sequoia-leaf/world";
 import { go, type Ride, seconds } from "@sequoia-leaf/world/ride";
 
@@ -59,14 +49,15 @@ export interface Board {
     readonly cap: Readonly<Record<string, number>>;
     readonly pay: number;
     readonly cartPay?: number;
-    /** Its first hours are over: any member may give all it still wants (none from a Leaf before it). */
-    readonly anyone?: boolean;
+    /** The goods share one target. Help is measured in tenths of worth. */
+    readonly target?: number;
+    readonly help?: number;
   } | null;
   readonly next: Readonly<Record<string, number>> | null;
   readonly filled: number;
   /** All goods credited to orders, including earlier ones. Absent on older boards. */
   readonly orderGoods?: number;
-  readonly paid: { readonly n: number; readonly coins: number } | null;
+  readonly paid: { readonly n: number; readonly coins: number; readonly help?: number } | null;
   /** How many of each good it builds with members have sold to its building for ever, and you (none from a Leaf before it). */
   readonly built?: { readonly all: Readonly<Record<string, number>>; readonly yours: Readonly<Record<string, number>> };
 }
@@ -151,6 +142,9 @@ export interface Country {
   readonly receipt?: PostReceipt | null;
   /** The home yard's tier sets what its building goods sell for. */
   readonly tier?: number;
+  /** A home before the loading dock opens can send its spare depot goods to one order. */
+  readonly depot?: { readonly pickup: { town: number; n: number } | null; readonly ways: readonly (number | null)[] };
+  readonly helpLeft?: number;
   /** A good's name as many of it ("pipes"); its own name where none is given. */
   readonly many?: (name: string) => string;
   /** Whether the board in the capital's hall has plaques: the capital's card opens it. */
@@ -833,41 +827,54 @@ function siteCard(c: Country, site: Site, asked: Asked): Card {
 const sum = (goods: Readonly<Record<string, number>>): number => Object.values(goods).reduce((a, b) => a + b, 0);
 
 /**
- * What an order pays this member when it fills (`mostShareOf`, the rule Leaf pays by): for what they have given, and
- * for all a member may give. Others may give past what it wants, so each is the most it pays, not a promise.
+ * Freeze the member's share as soon as the goods arrive. Others can fill the rest,
+ * but cannot dilute it. Older boards have separate ceilings for their goods.
  */
-export function shareOf(o: NonNullable<Board["order"]>): { now: number; most: number } {
-  const want = untally(o.want, 1e9);
-  const cap = untally(o.cap, 1e9);
-  const now = mostShareOf(want, o.pay, countedOf(want, cap, untally(o.yours, 1e9)));
-  const most = mostShareOf(want, o.pay, countedOf(want, cap, cap));
-  return { now, most };
+export function shareOf(o: NonNullable<Board["order"]>) {
+  const target = o.target ?? sum(o.want);
+  const gave =
+    o.target === undefined
+      ? Object.entries(o.yours).reduce((n, [k, v]) => n + Math.min(v, o.cap[k] ?? 0), 0)
+      : sum(o.yours);
+  const can = o.target === undefined ? sum(o.cap) : target - sum(o.given) + gave;
+  return {
+    now: split(o.pay, gave, target),
+    most: split(o.pay, can, target),
+    ...(o.help === undefined ? {} : { help: split(o.help, gave, target), possible: split(o.help, can, target) }),
+  };
 }
 
-/** A row per good, with the whole town's progress beside the member's. */
-function orderOf(b: Board, many: (name: string) => string) {
+/** One bar and one share, whichever goods were sent. */
+function orderOf(b: Board, c: Country) {
   const o = b.order;
   if (o === null) return null;
+  const many = c.many ?? ((name: string) => name);
+  const pickup = c.depot?.pickup;
+  const collect = c.depot && (c.depot.ways[b.town] ?? -1) >= 0;
   return {
+    town: b.town,
     n: o.n,
-    bar: { done: sum(o.given), of: sum(o.want) },
+    bar: { done: sum(o.given), of: o.target ?? sum(o.want) },
     members: o.members,
     filled: b.filled,
-    goods: Object.entries(o.want).map(([item, want]) => ({
-      item,
-      name: many(item),
-      want,
-      given: o.given[item] ?? 0,
-      yours: o.yours[item] ?? 0,
-      cap: o.cap[item] ?? 0,
+    gave: sum(o.yours),
+    goods: Object.keys(o.want).map((key) => ({
+      item: key,
+      name: many(key),
+      given: o.given[key] ?? 0,
+      yours: o.yours[key] ?? 0,
     })),
     pay: o.pay,
     cartPay: o.cartPay,
-    anyone: o.anyone === true,
     share: shareOf(o),
-    next: Object.entries(b.next ?? {})
-      .filter(([, n]) => n > 0)
-      .map(([item, count]) => ({ item, name: many(item), count })),
+    paid: b.paid,
+    bank: c.helpLeft ?? 0,
+    collecting: !collect ? null : pickup?.town === b.town && pickup.n === o.n,
+    other:
+      collect && pickup && pickup.town !== b.town
+        ? { name: c.world.towns[pickup.town]?.name ?? "", town: pickup.town }
+        : undefined,
+    next: Object.keys(b.next ?? {}).map((key) => ({ item: key, name: many(key) })),
   };
 }
 
@@ -911,7 +918,7 @@ function townCard(c: Country, town: Town): Card {
       away,
       riding: away > 0 && "ride" in c.trap && c.trap.ride.to === town.node,
       builds: buildingGoods(town, c.tier ?? 1),
-      order: board === undefined ? null : orderOf(board, c.many ?? ((name) => name)),
+      order: board === undefined ? null : orderOf(board, c),
       ...(post ? { post } : {}),
       ...(c.picked && "town" in c.picked && c.picked.viaPost ? { viaPost: true } : {}),
     },

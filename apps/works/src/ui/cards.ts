@@ -256,6 +256,7 @@ export interface StandingPrint extends SorterPrint, CratePrint {
   readonly set: Item | null;
   /** For a Study: the research being studied, and whether research's screen is there to open (not while it is the one open). */
   readonly studying: Goal | null;
+  readonly help?: number;
   readonly research: boolean;
   /** The grade it may be raised to where it stands, what that costs, and whether the Coins to hand cover it. */
   readonly raise: { readonly to: number; readonly cost: number; readonly enough: boolean } | null;

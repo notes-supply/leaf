@@ -77,6 +77,8 @@ export interface RouteView {
     readonly may: number;
     readonly now: number;
     readonly most: number;
+    readonly help?: number;
+    readonly possible?: number;
   } | null;
   readonly length: number;
   readonly carts: number;

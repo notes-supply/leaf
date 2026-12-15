@@ -566,7 +566,9 @@ async function townBuyers(j: Journey): Promise<void> {
   await visit("order good", order, String(await j.read(order + ".dataset.ref")));
   await visit("hull", builds, itemRef(F.item("hull")), "Saltby");
   await j.press("Order", 'document.querySelector(".c-order-toggle")');
-  await j.until("your limit on each good", centre('document.querySelector(".c-order-good .c-pair")'));
+  const study = `document.querySelector('.c-receipt [data-ref="${machineRef(F.STUDY)}"]')`;
+  await j.until("one total and the town help at the Study", centre(study));
+  await visit("Study", study, machineRef(F.STUDY));
   await j.picture("town-shares");
   await j.press("Close", button("Close", ".c-dock button"));
   for (const t of testWorld.towns) {

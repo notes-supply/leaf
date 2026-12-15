@@ -932,7 +932,11 @@ async function prepare(base: string, fixture: Scene["stage"] = "mid"): Promise<{
   }
   if (fixture === "goods" || scene?.commission?.notice) await stage(base, "orders", []);
   if (fixture === "orders") {
-    const orders = await stage(base, "orders", []);
+    const orders = await stage(
+      base,
+      "orders",
+      name === "square" ? [{ flowers: true }] : name === "town" ? [{ cart: true }] : [],
+    );
     if (!orders || typeof orders !== "object" || !("saltby" in orders) || typeof orders.saltby !== "number")
       throw new Error("Could not stage town orders");
     if (name === "carts") {

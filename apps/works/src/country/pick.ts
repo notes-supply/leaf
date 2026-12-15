@@ -58,6 +58,7 @@ export interface PickYard {
 export interface Pays {
   readonly all: number;
   readonly most: number;
+  readonly possible?: number;
   /** Your share for what you have given so far, in Coins; and the goods you have given, of the most you may. */
   readonly now: number;
   readonly cartPay?: number;
@@ -178,7 +179,7 @@ function cardFacts(t: PickTown, goods: readonly Sale[]): Fact[] {
   const pays = t.wants.length ? pickHooks.pays(t.town) : null;
   const built = goods.some((g) => g.building) ? pickHooks.built(t.town) : null;
   const facts: Fact[] = [];
-  if (pays) for (const { label, value } of townOffer({ all: pays.all, most: pays.most })) facts.push([label, value]);
+  if (pays) for (const { label, value } of townOffer(pays)) facts.push([label, value]);
   if (built) facts.push(["Built so far", whole(sumOf(built.all))], ["Yours", whole(sumOf(built.yours))]);
   facts.push(["Road", tilesText(t.length)], ["Carts to start", whole(CARTS_FIRST)]);
   return facts;
