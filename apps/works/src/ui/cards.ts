@@ -91,6 +91,7 @@ import { pageOf } from "../kinds/index.ts";
 import type { Standing } from "../kinds/kind.ts";
 import type { Goods } from "../outposts/clearing-way.ts";
 import type { SeamAt } from "../seams.ts";
+import type { LoadSource } from "../sends/sources.ts";
 import { SHARES_BUTTON } from "../shares/names.ts";
 import { yardSfx } from "../sound.ts";
 import { armEnds, armPace } from "./arm.ts";
@@ -114,6 +115,7 @@ import {
 } from "./goal.ts";
 import { groundCard, type GroundPrint, type LandHands, plotCard, type PlotPrint } from "./land.ts";
 import type { LaunchPrint } from "./launch.ts";
+import { unpacking } from "./loads.ts";
 import { depositRows, madeRows, stepCard } from "./made.ts";
 import type { Flow } from "./numbers.ts";
 import { fitted, TOOL_ICON, yardIcon } from "./parts.ts";
@@ -227,6 +229,8 @@ export interface StandingPrint extends SorterPrint, CratePrint {
   readonly cause: Cause | null;
   /** A gatherer's tile as seams go: whether it stands on one, and what a load holds there; none off an outpost's seams. */
   readonly seam: SeamAt | null;
+  /** Docks and seams that can feed this Unpacker. */
+  readonly loadSources?: readonly LoadSource[];
   readonly perMinute: string | null;
   /** How many it makes a minute now, as a number (`perMinute` says it): null where it makes nothing of its own. */
   readonly rate: number | null;
@@ -824,7 +828,9 @@ function standingCard(art: Art, p: StandingPrint, hands: Hands): Description {
           ),
           together ? flow : null,
         )
-      : said;
+      : p.loadSources
+        ? unpacking(said, p.loadSources, p.state === "idle")
+        : said;
   return {
     ...base,
     named,

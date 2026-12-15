@@ -1,0 +1,9 @@
+{
+  "id": "works-unpacker-sources",
+  "at": "2026-12-15T02:11Z",
+  "title": "Trace a load back to its dock",
+  "lines": [
+    "Press an Unpacker to see which cart docks can feed it.",
+    "Press a yard name to see the loading dock there, or the route to see its carts."
+  ]
+}
