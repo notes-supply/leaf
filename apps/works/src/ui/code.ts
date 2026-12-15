@@ -81,7 +81,7 @@ async function copyCode(slot: number): Promise<void> {
   yardSfx.pick();
   S.copied = slot;
   session.hold(forget);
-  session.after(COPIED_MS, forget);
+  session.after(COPIED_MS, forget, "copy notice");
   toolHooks.changed();
 }
 

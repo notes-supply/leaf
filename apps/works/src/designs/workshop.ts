@@ -390,11 +390,15 @@ export function workshop(art: Art, original: F.Design | null, returnToYard: (pla
     return "Outside · " + speed + "% · " + (status?.state === "working" ? "Running" : (status?.line ?? "Idle"));
   }
   if (from)
-    life.every(500, () => {
-      if (finishing || confirm || inspect || tool !== "Walk" || normalised) return;
-      const line = outsideStatus();
-      if (line && hint.textContent !== line) hint.textContent = line;
-    });
+    life.every(
+      500,
+      () => {
+        if (finishing || confirm || inspect || tool !== "Walk" || normalised) return;
+        const line = outsideStatus();
+        if (line && hint.textContent !== line) hint.textContent = line;
+      },
+      "workshop",
+    );
   /** The test is disposable. Editing the plan always starts a fresh count with full supplies. */
   function refresh(): void {
     confirm = false;

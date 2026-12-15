@@ -101,7 +101,7 @@ export function makeFlight(town: Town, latest: Kite) {
         link.href = href;
         link.download = download;
         link.click();
-        life.after(4000, release);
+        life.after(4000, release, "travel");
         sfx.paper();
       });
     },

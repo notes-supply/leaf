@@ -23,7 +23,7 @@ import { start, type Where } from "./live.ts";
 import { ask, outside } from "./net.ts";
 import type { Trouble } from "./play.ts";
 import type { LiveStatus } from "./realtime.ts";
-import { type Release, type Scope, scope } from "./scope.ts";
+import { type Release, type Scope, scope, timedTask } from "./scope.ts";
 
 // The version of each game's rules this page was built with, made as it was built.
 const RULES = fromMacro("rulesVersions", () => rulesVersions());
@@ -246,7 +246,7 @@ export function heardLive(status: LiveStatus): void {
   if (mine === null) return;
   if (status === "connecting" || status === "closed") {
     mine.liveTimer ??= setTimeout(
-      () => report("live", `Out of the live room for ${Math.round(mine.liveDownMs / 1000)} s`),
+      timedTask("live watch", () => report("live", `Out of the live room for ${Math.round(mine.liveDownMs / 1000)} s`)),
       mine.liveDownMs,
     );
     return;

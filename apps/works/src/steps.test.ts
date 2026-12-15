@@ -1,8 +1,8 @@
 import { describe, expect, test } from "bun:test";
 
-import { scope } from "@sequoia-leaf/kit/scope.ts";
+import { scope, watchTasks } from "@sequoia-leaf/kit/scope.ts";
 
-import { inSteps } from "./steps.ts";
+import { aTurn, inSteps } from "./steps.ts";
 
 /** Twenty steps of a millisecond each, noting in which task each ran: a task's end runs what it queued after it, which moves `task` on. */
 function* counted(task: { n: number; open: boolean }, ran: number[]): Generator<void, number> {
@@ -23,6 +23,18 @@ function* counted(task: { n: number; open: boolean }, ran: number[]): Generator<
 }
 
 describe("work done in steps", () => {
+  test("giving the browser a turn is distinct from a slow page timer", async () => {
+    const sc = scope();
+    const ran: string[] = [];
+    watchTasks(sc, (task) => ran.push(task));
+    try {
+      await aTurn(sc);
+      expect(ran).toEqual(["next turn"]);
+    } finally {
+      sc.close();
+    }
+  });
+
   test("on the page, makes what it makes at once, a few milliseconds at a time with turns between", async () => {
     const ran: number[] = [];
     const sc = scope();
