@@ -148,13 +148,14 @@ function fitsBeside(
   thing: Box,
   room: Room,
   off: readonly Box[],
+  first?: Side,
 ): Placed | null {
   const t = within(thing, room);
   const space = rooms(t, room);
   const area = (s: Side): number => space[s].w * space[s].h;
   const sides = (["above", "below", "right", "left"] as const)
     .filter((s) => space[s].w >= size.w && space[s].h >= size.h)
-    .toSorted((a, b) => area(b) - area(a));
+    .toSorted((a, b) => Number(b === first) - Number(a === first) || area(b) - area(a));
   for (const s of sides) {
     const p = slide(put(s, size, t, room, false), size, room, off);
     if (p !== null) return p;
@@ -164,6 +165,30 @@ function fitsBeside(
 
 /** Leave a gap for the frame and the brackets. */
 const around = (b: Box): Box => ({ x: b.x - GAP, y: b.y - GAP, w: b.w + 2 * GAP, h: b.h + 2 * GAP });
+
+/** A linked card can be taller than the gap between the top bar and tools. Keep Back
+ * off both. Try half a screen, then use the whole free interval for the scrolling card. */
+function scrollingPlace(
+  size: { w: number; h: number },
+  thing: Box,
+  room: Room,
+  off: Box[],
+  side?: Side,
+): Placed | null {
+  const h = Math.ceil(room.h / 2);
+  if (size.h <= h) return null;
+  const p = fitsBeside({ w: size.w, h }, thing, room, off, side);
+  if (!p) return null;
+  let top = EDGE;
+  let bottom = room.h - EDGE;
+  for (const b of [around(thing), ...off]) {
+    if (b.x + b.w <= p.x || p.x + size.w <= b.x) continue;
+    if (b.y + b.h <= p.y) top = Math.max(top, Math.ceil(b.y + b.h));
+    if (b.y >= p.y + h) bottom = Math.min(bottom, Math.floor(b.y));
+  }
+  const most = Math.min(size.h, bottom - top);
+  return { ...p, y: clamp(Math.round(p.y - (most - h) / 2), top, bottom - most), most };
+}
 
 export function roomiest(
   size: { readonly w: number; readonly h: number },
@@ -192,6 +217,17 @@ export function roomiest(
     return p;
   }
   const both = off.length ? fitsBeside(size, thing, room, ends) : null;
+  if (off.length) {
+    // Keep the side a full card took clear of the press, even when it needs to scroll.
+    const scroll = scrollingPlace(
+      size,
+      thing,
+      room,
+      [...ends, ...off.filter((b) => !b.reserve).map(around)],
+      both?.side,
+    );
+    if (scroll) return scroll;
+  }
   return both ?? fitsBeside(size, other, room, off) ?? beside(size, other, room);
 }
 

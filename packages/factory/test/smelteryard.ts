@@ -10,7 +10,8 @@
 import * as F from "../src/index.ts";
 import { learn } from "./goals.ts";
 import { bareLand } from "./land.ts";
-import { type At, pylons } from "./launch.ts";
+import { type At, crate as stockCrate, fill, pylons, until } from "./launch.ts";
+import { near, tileNear, xy } from "./near.ts";
 import { must } from "./yards.ts";
 
 const DEPOT: At = [26, 6];
@@ -23,6 +24,42 @@ const SALVAGE: readonly At[] = [
 export const SMELTS: At = [8, 6];
 /** Where the shut crate stands at the end of its metal's belt. */
 export const BIN: At = [20, 6];
+
+/** Two lines on the home map. The western one backed up when the depot refused slag.
+ * The eastern one ran out of salvage because its supply crate is shut. */
+export function smelterBanks(): F.Yard {
+  const y = F.create({ tier: 10, seed: 3 });
+  must(y, { do: "build", kind: "smelter", ...near(-4, 0), dir: 0 });
+  must(y, { do: "build", kind: "belt", ...near(-2, 0), dir: 0 });
+  y.holders.out[F.holderOf(y, tileNear(-4, 0))] = F.item("copper");
+  y.item[tileNear(-2, 0)] = F.item("slag");
+  y.prog[tileNear(-2, 0)] = F.ACROSS;
+  must(y, { do: "build", kind: "smelter", ...near(2, 0), dir: 0 });
+  must(y, { do: "build", kind: "belt", ...near(2, 2), dir: 3 });
+  must(y, { do: "build", kind: "crate", ...near(2, 3), dir: 3 });
+  must(y, { do: "crate", ...near(2, 3), open: false });
+  F.put(y.holders, F.holderOf(y, tileNear(2, 3)), F.item("salvage"));
+  // Two Assemblers feed the same grade VII belt from the side. Hold the
+  // line full even when the belt lets both machines take their turns.
+  const varnish = F.item("varnish");
+  stockCrate(y, xy(-2, -3), 2, varnish, y.open.crate, true);
+  for (let x = -1; x <= 3; x++) {
+    must(y, { do: "build", kind: "belt", ...near(x, -3), dir: 2, grade: 7 });
+    y.item[tileNear(x, -3)] = varnish;
+    y.prog[tileNear(x, -3)] = F.ACROSS;
+  }
+  const inputs = [F.item("spirit"), F.item("oil")];
+  for (const x of [-1, 3]) {
+    must(y, { do: "build", kind: "assembler", ...near(x, -5), dir: 1, grade: 3 });
+    must(y, { do: "recipe", ...near(x, -5), item: "varnish" });
+    for (const n of inputs) fill(y, tileNear(x, -5), n, 9);
+  }
+  until(y, y.tick + 200);
+  for (const x of [-1, 3]) for (const n of inputs) fill(y, tileNear(x, -5), n, 36);
+  y.history = [];
+  y.seen = F.here(y);
+  return y;
+}
 
 /** Builds a piece at grade III where it has a grade. */
 function build(y: F.Yard, kind: F.KindName, at: At, dir: number): void {

@@ -43,6 +43,10 @@ export interface Words {
   readonly missing?: readonly Item[];
   /** What it holds with nowhere to send it. */
   readonly stuck?: Item;
+  /** What can leave once there is room. A held status can outlive the load. */
+  readonly waitingOut?: Item;
+  /** The named load leaves by a separate by-product outlet. */
+  readonly byproduct?: boolean;
 }
 
 /** The commands that set something on a piece, by what each sets: each kind takes those it has (`Hooks.set`). */

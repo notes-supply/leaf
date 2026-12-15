@@ -12,7 +12,7 @@ const pinned = (ref: string) => `document.querySelector('${card}[data-kit-card="
 type Settle = (j: Journey, view: string) => Promise<void>;
 
 /** Leave the lesson's tracker and books clear. The lesson starts at the Bench site. */
-async function bring(j: Journey, tile: string, settle: Settle) {
+export async function bring(j: Journey, tile: string, settle: Settle) {
   for (let i = 0; i < 5; i++) {
     await settle(j, "lesson yard");
     const p = await j.point(tile);

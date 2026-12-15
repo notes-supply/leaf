@@ -64,7 +64,7 @@ import { coinsText } from "@sequoia-leaf/kit/say.ts";
 
 import { researchListed } from "../figure/reach.ts";
 import { feeds } from "../kinds/carrier.ts";
-import { partsWords, plural } from "./parts.ts";
+import { plural } from "./parts.ts";
 import {
   itemNames,
   itemRef,
@@ -265,9 +265,13 @@ function placed(w: Yard, i: number): Mention | null {
 // Clear this line already finds the connected carriers once per yard revision.
 // On an ordinary run of belts there is only one way out. After a join there
 // may be several ways in, so don't credit a single piece with feeding them all.
-const routes = new WeakMap<readonly number[], Purpose | null>();
+interface BeltRoute {
+  readonly from: Mention | null;
+  readonly to: Mention | null;
+}
+const routes = new WeakMap<readonly number[], BeltRoute | null>();
 
-function beltRoute(w: Yard, line: readonly number[]): Purpose | null {
+function beltRoute(w: Yard, line: readonly number[]): BeltRoute | null {
   if (line.some((t) => w.kind[t] !== BELT)) return null;
   let from: Mention | null = null;
   let to: Mention | null = null;
@@ -287,36 +291,44 @@ function beltRoute(w: Yard, line: readonly number[]): Purpose | null {
       if (w.kind[source] !== BELT) from = placed(w, source);
     }
   }
-  if (!from && !to) return null;
-  const what = sentence(KIND_INFO[BELT]?.what ?? "");
-  if (from && to && from.name !== to.name)
-    return { what, next: `From the ${from.name} to the ${to.name}.`, mentions: [from, to] };
-  if (to) return { what, next: `Feeds the ${to.name}.`, mentions: [to] };
-  return from && { what, next: `Takes from the ${from.name}.`, mentions: [from] };
+  return { from, to };
 }
 
 /** Splitters and Arms can send different goods different ways. Show the belt's own direction when there is no single route. */
-export function beltAt(w: Yard, i: number, line: readonly number[]): Purpose {
+export function beltAt(w: Yard, i: number, line: readonly number[], held = false): Purpose {
   if (!routes.has(line)) routes.set(line, beltRoute(w, line));
-  return (
-    routes.get(line) ?? {
-      what: sentence(KIND_INFO[BELT]?.what ?? ""),
-      next: `Faces ${direction(w.dir[i] ?? 0)}.`,
-      mentions: [],
-    }
-  );
+  const { from, to } = routes.get(line) ?? {};
+  const what = sentence(KIND_INFO[BELT]?.what ?? "");
+  // The held load's own line names the receiver. Don't say it feeds a depot refusing slag.
+  if (!held && to) {
+    if (from && from.name !== to.name)
+      return { what, next: `From the ${from.name} to the ${to.name}.`, mentions: [from, to] };
+    return { what, next: `Feeds the ${to.name}.`, mentions: [to] };
+  }
+  if (from) return { what, next: `From the ${from.name}.`, mentions: [from] };
+  return { what, next: held ? "" : `Faces ${direction(w.dir[i] ?? 0)}.`, mentions: [] };
+}
+
+const namesOf = (goods: readonly Item[]) => list.format(goods.map((n) => ITEM_INFO[n]?.many ?? ""));
+
+/** The recipe describes this machine even when its finished work cannot leave. */
+export function makingAt(k: Kind, out?: Item): Purpose {
+  const recipe = out === undefined ? null : RECIPE[out];
+  if (!recipe?.from.length) return piecePurpose(k);
+  const made = isItem(recipe.also) ? [recipe.out, recipe.also] : [recipe.out];
+  return {
+    what: `Turns ${namesOf(recipe.from)} into ${namesOf(made)}.`,
+    next: "",
+    mentions: [...recipe.from, ...made].flatMap(itemNames),
+  };
 }
 
 /** Before its first batch, a Mill can still explain what it does and which way it sends things. */
 export function millingAt(w: Yard, i: number, out?: Item): Purpose {
   const to = outletOf(w, i, out);
   const next = to ? `Feeds ${/^[aeiou]/.test(to.name) ? "an" : "a"} ${to.name}.` : `Faces ${direction(w.dir[i] ?? 0)}.`;
-  const mentions = to ? [to] : [];
-  const recipe = out === undefined ? null : RECIPE[out];
-  if (!recipe) return { what: sentence(KIND_INFO[MILL]?.what ?? ""), next, mentions };
-  const made = { ref: itemRef(recipe.out), name: ITEM_INFO[recipe.out]?.many ?? "" };
-  mentions.push(...recipe.from.flatMap(itemNames), made);
-  return { what: `Turns ${partsWords(recipe.out)} into ${made.name}.`, next, mentions };
+  const made = makingAt(MILL, out);
+  return { ...made, next, mentions: to ? [to, ...made.mentions] : made.mentions };
 }
 
 const list = new Intl.ListFormat("en-GB");

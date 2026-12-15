@@ -83,7 +83,7 @@ export function slow(k: Kit, y: Yard): string {
  * more sends from each way out that sends its finished thing (or, with `also`, its by-product), and
  * sends `n` (a way for one thing only sends that thing).
  */
-function sendings(k: Kit, y: Yard, i: number, n: Item, also: boolean): { from: number; to: number }[] {
+export function sendings(k: Kit, y: Yard, i: number, n: Item, also: boolean): { from: number; to: number }[] {
   const outlet = (from: number, to: number) => ({ from, to: k.receiver(y, from, to, n) });
   const outs = k.outsOf(y, i);
   if (outs.length > 0)
@@ -202,13 +202,14 @@ export function heldAs(k: Kit, y: Yard, i: number, out: Item): number {
  */
 export function heldWords(k: Kit, y: Yard, i: number, state: string, out: Item, until: string, also = false): Words {
   const way = wayFor(k, y, i, out, also);
+  const outlet = also ? { byproduct: true } : {};
   return state === "blocked"
-    ? { line: `Stopped: its ${many(k, out)} cannot leave at the ${way}. ${until}`, stuck: out }
-    : { line: `Waiting: no room for its ${many(k, out)} at the ${way}.` };
+    ? { line: `Stopped: its ${many(k, out)} cannot leave at the ${way}. ${until}`, stuck: out, ...outlet }
+    : { line: `Waiting: no room for its ${many(k, out)} at the ${way}.`, waitingOut: out, ...outlet };
 }
 
 /** The sink a thing held ready would go into and that never takes it, as named: "the depot", "the cart stop"; or nothing. */
-function refusingSink(k: Kit, y: Yard, i: number, n: Item, also: boolean): string | null {
+export function refusingSink(k: Kit, y: Yard, i: number, n: Item, also: boolean): string | null {
   if (k.ITEM_INFO[n]?.unsold !== true) return null;
   for (const { to } of sendings(k, y, i, n, also)) {
     const kind = to < 0 ? k.NONE : (y.kind[to] ?? k.NONE);

@@ -9,13 +9,14 @@ import { clockAt } from "./clocks.ts";
  */
 import { alight, fuelNow } from "./kinds/burner.ts";
 import { type Growth, growth } from "./kinds/grower.ts";
+import type { Words } from "./kinds/kind.ts";
 import type { Kit } from "./kinds/kit.ts";
 import { type PadReading, padReading, secondsTo } from "./kinds/launchpad.ts";
 import { RULES } from "./kinds/list.ts";
 import { holding as holdingOf, type MachineRate, rateOf, type State, STATES, TROUBLE } from "./kinds/say.ts";
 import { litAt } from "./power.ts";
 import { pieceOf } from "./sizes.ts";
-import { ALL_KINDS, isMaker, type Item, type Kind, NONE, type Recipe } from "./tables.ts";
+import { ALL_KINDS, isMaker, type Kind, NONE, type Recipe } from "./tables.ts";
 import { KIT, rewire } from "./wire.ts";
 import { type Counts, holderOf, type Yard } from "./yard.ts";
 
@@ -35,16 +36,9 @@ export const growthAt = (y: Yard, i: number): Growth => growth(KIT, y, pieceOf(y
  */
 export const padAt = (y: Yard, i: number): PadReading | null => padReading(KIT, y, pieceOf(y, i));
 
-export interface Status {
+export interface Status extends Words {
   readonly state: State;
-  readonly line: string;
   readonly trouble: boolean;
-  /** For a machine that has filled up with one part while it waits for another: the part to tip out. */
-  readonly spare?: Item;
-  /** What a machine is waiting for. */
-  readonly missing?: readonly Item[];
-  /** What it holds with nowhere to send it. */
-  readonly stuck?: Item;
 }
 
 /** What a holder's row holds, as words: "3 planks and 1 pot". */

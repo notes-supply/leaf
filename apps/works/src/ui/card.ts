@@ -39,6 +39,7 @@ import {
 } from "@sequoia-leaf/kit/card.ts";
 import { unask } from "@sequoia-leaf/kit/dom.ts";
 import { keepText, keptText } from "@sequoia-leaf/kit/keep.ts";
+import { CONTROLS } from "@sequoia-leaf/kit/keys.ts";
 import { sheetScreen, sheetsWhere } from "@sequoia-leaf/kit/measure.ts";
 import { loadPart } from "@sequoia-leaf/kit/part.ts";
 import { GAP, sheetMinimum } from "@sequoia-leaf/kit/place.ts";
@@ -415,7 +416,7 @@ export function pointTile(mouse: At, t: At, empty: boolean): void {
 }
 
 /** The tile a card was last asked for on, what it was asked about, and where the tile stood on the page when the card was last placed beside it. */
-const asked = { ref: "", x: 0, y: 0, at: { x: 0, y: 0, w: 0, h: 0 }, hud: -1 };
+const asked = { ref: "", x: 0, y: 0, at: { x: 0, y: 0, w: 0, h: 0 }, hud: -1, tap: null as At | null };
 
 /** Where the area Select has marked is on the page, a card beside it keeping clear of the HUD; nothing, with none marked. */
 function markBox(): Spot | null {
@@ -457,7 +458,7 @@ export function openCard(x: number, y: number, held = false, press?: At): boolea
     }
   }
   const b = tileBox(x, y, ref);
-  Object.assign(asked, { ref, x, y, at: b, hud: coverVersion() });
+  Object.assign(asked, { ref, x, y, at: b, hud: coverVersion(), tap: press ?? null });
   // A sale sign's board extends above and beside its post. Keep a thumb's
   // width clear at the press itself, wherever on the board it landed.
   if (press && ref.startsWith("plot:") && lastVia() === "touch" && sheetScreen())
@@ -629,6 +630,26 @@ function frameArm(card: HTMLElement, pan: Pan, scale: Scale): (() => void) | und
   };
 }
 
+/** Lifting a tile makes a longer sheet. Leave its links out of the original tap.
+ * The head and text move as one, so one reading gives the nearest clear gap
+ * above the link. Where the fixed buttons cover the tap, keep the original view. */
+function liftSheet(sheet: Element, spot: Spot, tap: At | null): boolean {
+  moveCard(canvasCard, spot);
+  if (!tap || spot.keep?.partner) return true;
+  const hit = document.elementFromPoint(tap.x, tap.y)?.closest(CONTROLS);
+  if (!hit || !sheet.contains(hit)) return true;
+  if (sheet.classList.contains("top") || hit.closest(".k-info-acts")) return false;
+  const links = [...sheet.querySelectorAll(CONTROLS)]
+    .map((e) => e.getBoundingClientRect())
+    .filter((r) => r.left <= tap.x && tap.x <= r.right)
+    .toSorted((a, b) => b.top - a.top);
+  let clear = tap.y;
+  for (const r of links) if (r.top <= clear && clear < r.bottom + GAP) clear = r.top - GAP;
+  const lower = sheet.getBoundingClientRect().top + tap.y - clear;
+  moveCard(canvasCard, { ...spot, h: Math.max(spot.h, lower - spot.y - GAP) });
+  return true;
+}
+
 /**
  * Keeps the yard in step with the cards: the tile whose card is pinned is marked on the yard, with a
  * tap. A finger's card is a sheet the kit keeps off its tile (along the bottom, or the top); where
@@ -651,6 +672,8 @@ export function followCards(pan: Pan, scale: Scale): void {
     if (now < 0) returnView?.();
     returnView = undefined;
     if (now < 0) return;
+    const tap = asked.ref === tileRef(now) ? asked.tap : null;
+    asked.tap = null;
     sfx.tap();
     own.frame(() => {
       if (S.picked !== now) return;
@@ -687,6 +710,11 @@ export function followCards(pan: Pan, scale: Scale): void {
       const cam = S.cam;
       const before = cam.y;
       pan(0, top - y);
+      if (!liftSheet(sheet, box(), tap)) {
+        pan(0, ((cam.y - before) * S.view.z) / S.view.dpr);
+        moveCard(canvasCard, here);
+        return;
+      }
       // When the order returns it would cover the piece we just lifted.
       // Put it back unless the player has moved, zoomed or changed yards.
       if (!other && before !== cam.y && style.getPropertyValue("--sheet-top") === style.getPropertyValue("--toph")) {
@@ -698,7 +726,6 @@ export function followCards(pan: Pan, scale: Scale): void {
             pan(0, ((lifted - before) * z) / dpr);
         };
       }
-      moveCard(canvasCard, box());
     });
   });
 }

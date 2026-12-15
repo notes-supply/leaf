@@ -75,5 +75,5 @@ export function carrierWords(k: Kit, y: Yard, i: number, state: string): Words {
   }
   if (state === "carrying") return { line: `Carrying ${many(k, n)}.` };
   if (state === "blocked") return { line: nowhere(k, y, i, n), stuck: n };
-  return { line: `${cap(many(k, n))} waiting to move on.` };
+  return { line: `${cap(many(k, n))} waiting to move on.`, waitingOut: n };
 }

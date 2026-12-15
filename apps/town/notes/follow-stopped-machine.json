@@ -1,0 +1,10 @@
+{
+  "id": "follow-stopped-machine",
+  "at": "2026-12-15T01:25Z",
+  "title": "A stopped machine's card links to the piece holding it up",
+  "lines": [
+    "Open a stopped machine in The Works and its card names the belt or piece in the way. Tap the underlined name to jump there.",
+    "A full Assembler now says it made varnish and the belt has no room. A depot that refuses slag says so.",
+    "Ask Fika how to see why a machine stopped and she will point at the line."
+  ]
+}

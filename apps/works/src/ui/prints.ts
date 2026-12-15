@@ -14,6 +14,7 @@ import {
   boxDesignAt,
   boxPrice,
   BURNS,
+  CARTDOCK,
   clearingState,
   clearingWant,
   clockAt,
@@ -53,6 +54,7 @@ import {
   isGraded,
   isItem,
   isKind,
+  isMaker,
   isNode,
   isPlot,
   isRaw,
@@ -104,6 +106,7 @@ import {
   toward,
   type Unlock,
   unlocked,
+  UNPACKER,
   wayShare,
   worthAt,
 } from "@sequoia-leaf/factory";
@@ -159,6 +162,7 @@ import {
   goalRows,
   itemPurpose,
   itemRows,
+  makingAt,
   millingAt,
   openedBy,
   piecePurpose,
@@ -179,6 +183,7 @@ import {
   tierOpen,
 } from "./standing.ts";
 import { steady } from "./steady.ts";
+import { causeAt } from "./stoppage.ts";
 
 /** A number read back out of a reference, if it is a whole one. */
 const numberIn = (id: string): number => (/^\d+$/.test(id) ? Number(id) : -1);
@@ -353,7 +358,7 @@ function standingPrint(i: number, k: Kind): StandingPrint {
   // How it stands, held steady (`steady.ts`): its words, its trouble and what its buttons are of do not change with the ticks.
   const told = status(w, i);
   const st = told && steady(w, i, told);
-  const flow = flowOf(w, i, saysNumbers(w));
+  const flow = flowOf(w, i, saysNumbers(w), st);
   const rate = machineRate(w, i);
   const h = w.holders;
   const r = holderOf(w, i);
@@ -372,17 +377,23 @@ function standingPrint(i: number, k: Kind): StandingPrint {
   // grow the header by another paragraph and put Clock under the pointer.
   const worth = goods && studying !== null && st?.state === "working" ? researchWorth(studying) : null;
   const gathering = k === GATHERING ? gatheringAt(w, i) : null;
-  const purpose =
+  const own = k === BOX || k === LOADING || k === CARTDOCK || k === UNPACKER;
+  const cause = !own && st ? causeAt(w, i, st) : null;
+  const usual =
     k === MILL
       ? millingAt(w, i, flow?.out)
       : k === BELT
-        ? beltAt(w, i, lineAt(i))
+        ? beltAt(w, i, lineAt(i), !!cause)
         : k === LOADING
           ? loadingAt(i)
           : gathering;
+  // A change of load or reach can clear a warning under the pointer. The kind
+  // decides which lines have a place on the card, never the current warning.
+  const made = !own && !usual && isMaker(k) ? makingAt(k, flow?.out) : null;
+  const purpose = usual ?? made ?? (MIX_OF[k] ? piecePurpose(k) : null);
   // The deposit or recipe and effective rate have their own places even while stopped.
   const working =
-    purpose && st?.state === "working"
+    (usual || made || MIX_OF[k]) && st?.state === "working"
       ? rate.share < 1
         ? `Power is short. Working at ${Math.floor(rate.share * 100)}%.`
         : "Working."
@@ -409,9 +420,9 @@ function standingPrint(i: number, k: Kind): StandingPrint {
     count: r < 0 ? 0 : (h.count[r] ?? 0),
     ...(atOutlet === null ? {} : { atOutlet }),
     making: making ? making.out : null,
-    // Its recipe as it is now, but whether it waits for its parts: that is as its status says, held steady with it.
-    flow: flow && st ? { ...flow, waiting: st.state === "waiting" || st.state === "starved" } : flow,
+    flow,
     purpose,
+    cause,
     seam: k === GATHERING ? seamAt(w.land, i) : null,
     ...madeNow(rate),
     numbers: saysNumbers(w) ? numbersOf(w, i) : [],

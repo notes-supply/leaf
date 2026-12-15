@@ -41,6 +41,7 @@ import {
   type Hop,
   type HopReach,
   isItem,
+  isMaker,
   isNode,
   type Item,
   ITEM_INFO,
@@ -50,6 +51,7 @@ import {
   loadHolds,
   makes,
   MILL,
+  MIX_OF,
   NODES,
   numeral,
   outsAs,
@@ -120,6 +122,7 @@ import type { Purpose } from "./relations.ts";
 import { signCard, type SignHands, type SignPrint } from "./signs.ts";
 import type { SorterPrint } from "./sorter.ts";
 import { type FarOutPrint, type MouthInPrint, wayBlocks, type WaysPrint } from "./splitter.ts";
+import type { Cause } from "./stoppage.ts";
 
 // ---------- prints: what each card shows of the yard and the purse ----------
 
@@ -219,6 +222,8 @@ export interface StandingPrint extends SorterPrint, CratePrint {
   readonly flow: Flow | null;
   /** What this piece does on this tile, with its source item when gathering. */
   readonly purpose: (Purpose & { readonly item?: Item }) | null;
+  /** The load or shortfall and the placed pieces to follow from this side of the line. */
+  readonly cause: Cause | null;
   /** A gatherer's tile as seams go: whether it stands on one, and what a load holds there; none off an outpost's seams. */
   readonly seam: SeamAt | null;
   readonly perMinute: string | null;
@@ -606,10 +611,10 @@ function takeUp(p: StandingPrint, hands: Hands): Action[] {
  * for either is of every sink or belt).
  */
 export function saidOf(p: StandingPrint): string {
+  if (p.cause) return p.cause.line;
   if (p.trouble && p.line !== null) return p.line;
   if (p.studying !== null && p.missing.length === 1 && p.missing[0] !== undefined)
     return `Waiting for ${many(p.missing[0])}.`;
-  if (p.flow?.waiting === true) return `Waiting to make ${many(p.flow.out)}.`;
   const k = p.machine.kind;
   return pageOf(k)?.standing?.said?.(p) ?? p.line ?? KIND_INFO[k]?.what ?? "";
 }
@@ -626,7 +631,7 @@ function statusNames(p: StandingPrint, status: string): Mention[] {
     p.making,
     p.set,
   ]);
-  const names: Mention[] = [];
+  const names: Mention[] = [...(p.cause?.mentions ?? [])];
   for (const n of goods) if (n != null) names.push(...itemNames(n));
   // The held status can still name a load that has passed the tile.
   if (p.machine.kind === BELT && p.state !== "idle")
@@ -718,7 +723,7 @@ function standingCard(art: Art, p: StandingPrint, hands: Hands): Description {
   if (p.frontInputs !== null)
     actions.push({
       label: p.frontInputs ? `Close ${direction(p.straight)} inputs` : "Take from every side",
-      look: "wood sm",
+      look: isMaker(k) || MIX_OF[k] ? "wood sm front-inputs" : "wood sm",
       about: "The outlets stay clear. The other three sides always take things in.",
       on: () => {
         if (hands.act({ do: "frontInputs", x, y, on: !p.frontInputs })) yardSfx.belt();
@@ -774,6 +779,8 @@ function standingCard(art: Art, p: StandingPrint, hands: Hands): Description {
   // tallest status has taken (`Hands.statusRoom`), so the card is one size whatever it says.
   const status = saidOf(p);
   const said = el("span", p.trouble ? `${STATUS} k-coral` : STATUS, {}, ...mentions(status, statusNames(p, status)));
+  if (p.cause) said.classList.add("cause");
+  if (k === BELT) said.classList.add("belt-run");
   const room = hands.statusRoom(x, y);
   if (room > 0) said.style.minHeight = `${room}px`;
   const named = el("span", "k-thing-name", { text: base.name });
@@ -782,7 +789,10 @@ function standingCard(art: Art, p: StandingPrint, hands: Hands): Description {
   const paidBack = !p.visiting && !p.factory && p.refund > 0 && p.refund === m.price;
   const purpose = p.purpose;
   const mill = k === MILL;
-  const flow = p.flow ? flowNode(art, p.flow, mill) : null;
+  // On a backed-up line the receiver is the next link to follow. Put it
+  // before the route back to the supplier, even on a short sheet.
+  const heldBelt = k === BELT && p.cause !== null;
+  const flow = p.flow ? flowNode(art, p.flow, mill || p.frontInputs !== null) : null;
   // Until the yard counts feeders, a Mill's two slots fit beside its state.
   const together = mill && !p.flow?.parts.some((part) => part.perMinute !== null);
   const state =
@@ -802,12 +812,18 @@ function standingCard(art: Art, p: StandingPrint, hands: Hands): Description {
     stats: [...ownPace(ownPower(base.stats, p), p.flow, paceNow(own, p)), ...(own?.stats?.(p, hands) ?? [])],
     ...(purpose
       ? {
-          ...(mill || !purpose.next ? { glance: purpose.what } : { tag: purpose.what, glance: purpose.next }),
+          ...(mill || heldBelt || !purpose.next
+            ? { glance: purpose.what }
+            : { tag: purpose.what, glance: purpose.next }),
           mentions: purpose.mentions,
         }
       : { tag: said }),
     // What a kind says is wrong with it comes first, straight under the status; the numbers and rows are under it.
-    trouble: [...(purpose ? [{ body: state, together: mill }] : []), ...(own?.trouble?.(p, hands) ?? [])],
+    trouble: [
+      ...(purpose ? [{ body: state, together: mill || !!p.cause }] : []),
+      ...(heldBelt && purpose?.next ? [{ body: purpose.next }] : []),
+      ...(own?.trouble?.(p, hands) ?? []),
+    ],
     blocks: [
       ...spareBlocks(m),
       ...inputs(p),

@@ -20,6 +20,7 @@ import {
   GATHERER,
   giveResearch,
   goal,
+  holderOf,
   isGraded,
   isRaw,
   type Item,
@@ -57,6 +58,7 @@ import {
   type Yard,
 } from "@sequoia-leaf/factory";
 import { near, tileNear, xy } from "@sequoia-leaf/factory/test/near.ts";
+import { smelterBanks } from "@sequoia-leaf/factory/test/smelteryard.ts";
 import { staged } from "@sequoia-leaf/factory/test/yards.ts";
 import { deck } from "@sequoia-leaf/kit/card.ts";
 import { namedIn } from "@sequoia-leaf/kit/face.ts";
@@ -66,6 +68,7 @@ import { depot } from "../kinds/depot.ts";
 import { study as studyPage } from "../kinds/study.ts";
 import { draws, S, tileTip } from "../state.ts";
 import { cardKey, itemRef, machineRef, nodeRef, orderRef, plotRef, tileRef } from "./card.ts";
+import { saidOf } from "./cards.ts";
 import { stepCard } from "./made.ts";
 import { printOf } from "./prints.ts";
 import { giftRef, stepRef, tierRef, toolRef, unlockRef } from "./refs.ts";
@@ -77,6 +80,42 @@ function purposeLinks(ref: string) {
   return namedIn(`${what} ${next}`, mentions).parts.flatMap((part) => (typeof part === "string" ? [] : [part.ref]));
 }
 const useLinks = (n: Item) => purposeLinks(itemRef(n));
+
+function causeLinks(i: number) {
+  const p = printOf(tileRef(i));
+  if (p?.card !== "standing" || !p.cause) throw Error(`No cause for ${i}`);
+  return namedIn(p.cause.line, p.cause.mentions).parts.flatMap((part) => (typeof part === "string" ? [] : [part.ref]));
+}
+
+test("the full Assembler has made its varnish and points to the belt, with neither input marked short", () => {
+  S.world = smelterBanks();
+  const machine = tileNear(-1, -5);
+  const holder = holderOf(S.world, machine);
+  expect(S.world.holders.out[holder]).toBe(item("varnish"));
+  expect(S.world.holders.more[holder]).toBe(8);
+  const p = printOf(tileRef(machine));
+  if (p?.card !== "standing") throw Error("No Assembler");
+  expect(p.flow?.parts.map(({ have }) => have)).toEqual([36, 36]);
+  expect(p.flow?.waiting).toBe(false);
+  expect(p.cause?.line).toBe(saidOf(p));
+  expect(causeLinks(machine)).toEqual([itemRef(item("varnish")), tileRef(tileNear(-1, -3))]);
+  expect(purposeLinks(tileRef(machine))).toEqual((["spirit", "oil", "varnish"] as const).map((n) => itemRef(item(n))));
+});
+
+test("the two smelters keep their purpose, but lead to different goods and to the actual neighbouring pieces", () => {
+  S.world = smelterBanks();
+  const west = tileNear(-4, 0);
+  const east = tileNear(2, 0);
+  const belt = tileNear(-2, 0);
+  const feed = tileNear(2, 2);
+  const mix = (["salvage", "copper", "ingot", "slag"] as const).map((n) => itemRef(item(n)));
+  expect(purposeLinks(tileRef(west))).toEqual(mix);
+  expect(purposeLinks(tileRef(east))).toEqual(mix);
+  expect(causeLinks(west)).toEqual([itemRef(item("copper")), tileRef(belt)]);
+  expect(causeLinks(belt)).toEqual([tileRef(tileNear(0, 0)), itemRef(item("slag"))]);
+  expect(causeLinks(east)).toEqual([itemRef(item("salvage")), tileRef(feed)]);
+  expect(purposeLinks(tileRef(feed))).toContain(tileRef(tileNear(2, 3)));
+});
 
 /** How many words Leaf has said on the purse in these tests: each newer than the last. */
 let words = 0;
