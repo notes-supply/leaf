@@ -333,6 +333,8 @@ export const TownsShown = Schema.Struct({
           members: Schema.Int,
           yours: Goods,
           cap: Goods,
+          limit: Schema.Int,
+          last: Schema.Array(Schema.String),
           pay: Schema.Int,
           cartPay: Schema.Int,
           target: Schema.Int,

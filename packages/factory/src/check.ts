@@ -36,6 +36,7 @@ import { waysOn } from "./pieces.ts";
 import { RETIRED_RESEARCH } from "./retired.ts";
 import { mixRoutes } from "./routes.ts";
 import { BLUEPRINTS_BEFORE, HALF_POWER, ITEM_COUNT, NODE_COUNT, NONE, SPAN_MOST, STUDY } from "./tables.ts";
+import { sendingTo } from "./towns.ts";
 import { type Counts, holderOf, type Holders, PIECE_PARTS, tunnelOf, type Tunnels, type Yard } from "./yard.ts";
 
 /** The kinds a kind's first four bits name: what every yard's check was taken over before kinds went past them. */
@@ -439,11 +440,12 @@ export function check(y: Yard): number {
     mix(b.town);
     mixTally(mix, b.sold);
   }
-  // Which order each town is on, as Leaf told the yard: a page still on another asks for Leaf's yard at once.
+  // An idle destination is a quote on the map. Only an order the yard can supply affects a tick.
   const { orders } = y.towns;
   for (let i = 0; i < orders.length; i++) {
     const o = orders[i];
     if (o === null || o === undefined) continue;
+    if (o.limit !== undefined && !sendingTo(y, i)) continue;
     mix(-9);
     mix(i);
     mix(o.n);

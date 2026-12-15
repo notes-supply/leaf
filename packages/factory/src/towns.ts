@@ -147,6 +147,23 @@ export function wayBetween(home: Yard, a: number | null, b: number | null): numb
   return null;
 }
 
+/** Only a cart route or an active pickup can change the yard on a town delivery. */
+export function sendingTo(home: Yard, town: number): boolean {
+  if (home.townPickup?.town === town) return true;
+  for (let i = 0; i < home.routes.length; i++) if (home.routes[i]?.town === town) return true;
+  return false;
+}
+
+/** Refresh an idle destination from Leaf's map. Live deliveries keep the order at the yard's tick. */
+export function hearTownOrder(home: Yard, town: number, order: WorldOrder): void {
+  const old = home.towns.orders[town];
+  if (!old || old.limit === undefined || order.limit === undefined || sendingTo(home, town)) return;
+  // A slow map response cannot bring back a filled order or increase the room left on it.
+  if (order.n < old.n || (order.n === old.n && order.limit >= old.limit)) return;
+  const fresh = orderFrom(order);
+  if (fresh) home.towns = { ...home.towns, orders: home.towns.orders.with(town, fresh) };
+}
+
 /** The towns as kept and as a page is shown them (`Keep.towns`): the roads between the player's yards only where it was told any. */
 export const townsKept = (t: Towns): Record<string, unknown> => ({
   names: t.names,
