@@ -150,7 +150,7 @@ export class Here {
     this.#do({ do: "claims", claims });
     this.#do({ do: "choices", answer: choices, now: outside.now() });
     const again = this.#c.again;
-    if (again !== null) life.after(again * 1000, () => void this.#ask());
+    if (again !== null) life.after(again * 1000, () => void this.#ask(), "site choice");
   }
 
   #do(e: Event): void {
@@ -275,7 +275,7 @@ export class Here {
     await takeSite({
       save: async () => ({ saved: true, letGo: () => {} }),
       take: (site) => homes.take(site),
-      wait: (seconds) => new Promise<void>((go) => life.after(seconds * 1000, go)),
+      wait: (seconds) => new Promise<void>((go) => life.after(seconds * 1000, go, "site take")),
       now: () => this.#c,
       do: (e) => this.#do(e),
     });

@@ -84,9 +84,13 @@ export function skyBook(body: HTMLElement, life: Scope, step: (by: number) => vo
     paint(g, lessMotion() ? 0 : (performance.now() - started) / 1000);
   };
   if (!lessMotion())
-    life.every(80, () => {
-      if (!document.hidden) draw();
-    });
+    life.every(
+      80,
+      () => {
+        if (!document.hidden) draw();
+      },
+      "islands",
+    );
 
   function show(owner: string, n: number, parts: readonly SkyChoice[], preview = "", arriving = false): void {
     name.textContent = islandName(n);

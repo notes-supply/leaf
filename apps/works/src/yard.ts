@@ -96,7 +96,7 @@ import { outside } from "@sequoia-leaf/kit/net.ts";
 import { type Answered, fitsBody, openPlay, type Play, type Trouble } from "@sequoia-leaf/kit/play.ts";
 import { balance } from "@sequoia-leaf/kit/purse.ts";
 import { joinVisit, type LiveRoom } from "@sequoia-leaf/kit/realtime.ts";
-import { scope } from "@sequoia-leaf/kit/scope.ts";
+import { scope, timedTask } from "@sequoia-leaf/kit/scope.ts";
 
 import { readForPlay, runOn } from "./catch-up.ts";
 import { showCatching } from "./catching.ts";
@@ -843,7 +843,7 @@ export function pendingEdit(): string | undefined {
 /** Resolves once nothing the page handed the kit is on its way. */
 export async function drained(): Promise<void> {
   if (!leafOf(link)?.waiting()) return;
-  await new Promise((resolve) => setTimeout(resolve, 10));
+  await new Promise<void>((resolve) => setTimeout(timedTask("save wait", resolve), 10));
   await drained();
 }
 
@@ -877,7 +877,7 @@ export async function again(): Promise<boolean> {
 export async function saveForHome(most: number): Promise<{ readonly saved: boolean; readonly letGo: () => void }> {
   forHome.held = true;
   const wait = scope().child();
-  const tooLate = new Promise<boolean>((end) => wait.after(most, () => end(false)));
+  const tooLate = new Promise<boolean>((end) => wait.after(most, () => end(false), "save wait"));
   const saved = await Promise.race([drained().then(() => true), tooLate]);
   wait.close();
   return {

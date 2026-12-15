@@ -71,7 +71,7 @@ export type Arrival =
   | { readonly at: "square"; readonly home: false; readonly yard: boolean };
 
 /** Waits so many seconds, on the page's clock. */
-const waitFor = (seconds: number): Promise<void> => new Promise((go) => scope().after(seconds * 1000, go));
+const waitFor = (seconds: number): Promise<void> => new Promise((go) => scope().after(seconds * 1000, go, "travel"));
 
 /** How many times Leaf is asked while it works out which sites are free (`coming`), before the page says it has no word. */
 const ASKS = 6;

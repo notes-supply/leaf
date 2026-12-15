@@ -6,7 +6,7 @@ import { inCall } from "./launch.ts";
 import { ask, isRecord, listen, type Listening, outside } from "./net.ts";
 import type { Trouble } from "./play.ts";
 import { asGuest, fromLeaf, leafSpending, onLeaf, said, watch } from "./purse.ts";
-import { scope, TAKEN } from "./scope.ts";
+import { scope, TAKEN, timedTask } from "./scope.ts";
 import { fromTown, inTown, leave, tell } from "./shell.ts";
 
 export interface Member {
@@ -317,7 +317,7 @@ export async function confirmSignedIn(): Promise<SessionCheck> {
   const first = await stillSignedIn();
   if (first !== "out") return first;
   await new Promise<void>((resolve) => {
-    scope().after(250, resolve);
+    scope().after(250, resolve, "live retry");
   });
   return stillSignedIn();
 }
@@ -336,10 +336,13 @@ export function followLeaf(
     "/v1/me/events/stream",
     (e) => {
       heard(e.type, e.data, e.id);
-      soon ??= setTimeout(() => {
-        soon = null;
-        if (member()?.id === following?.id) void refreshLeaf().then((m) => m && fresh(m));
-      }, NEWS_SETTLES);
+      soon ??= setTimeout(
+        timedTask("live update", () => {
+          soon = null;
+          if (member()?.id === following?.id) void refreshLeaf().then((m) => m && fresh(m));
+        }),
+        NEWS_SETTLES,
+      );
     },
     since === undefined ? {} : { after: since },
   );

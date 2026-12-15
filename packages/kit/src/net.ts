@@ -2,6 +2,7 @@ import { PURSE_HEADER, readBalances } from "@sequoia-leaf/core";
 
 import { inCall, withLaunch } from "./launch.ts";
 import { fromLeaf } from "./purse.ts";
+import { timedTask } from "./scope.ts";
 import { fromTown, inTown } from "./shell.ts";
 
 export interface LiveSocket {
@@ -266,7 +267,10 @@ export function listen(
     const url = last === null ? path : `${path}${path.includes("?") ? "&" : "?"}after=${last}`;
     const conn = new AbortController();
     current = conn;
-    let quiet = setTimeout(() => conn.abort(), outside.deadline);
+    let quiet = setTimeout(
+      timedTask("live retry", () => conn.abort()),
+      outside.deadline,
+    );
     try {
       const res = await outside.fetch(url, {
         credentials: "same-origin",
@@ -282,7 +286,10 @@ export function listen(
       const held = { rest: "" };
       for (;;) {
         clearTimeout(quiet);
-        quiet = setTimeout(() => conn.abort(), STREAM_QUIET);
+        quiet = setTimeout(
+          timedTask("live retry", () => conn.abort()),
+          STREAM_QUIET,
+        );
         // oxlint-disable-next-line no-await-in-loop -- a stream is read a piece at a time
         const { done, value } = await reader.read();
         if (done || stopped) return "again";
@@ -300,7 +307,10 @@ export function listen(
     timer = null;
     const next = await once();
     if (stopped || next === "done") return;
-    timer = setTimeout(() => void go(), backoff(STREAM_BACKOFF, tries++));
+    timer = setTimeout(
+      timedTask("live retry", () => void go()),
+      backoff(STREAM_BACKOFF, tries++),
+    );
   }
   void go();
   return {

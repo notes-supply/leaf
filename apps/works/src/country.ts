@@ -66,10 +66,10 @@ export interface PartsNet {
 export const leafNet = (scope: Scope): PartsNet => ({
   get: async (path) => {
     const stop = new AbortController();
-    const quiet = { release: scope.after(outside.deadline, () => stop.abort()) };
+    const quiet = { release: scope.after(outside.deadline, () => stop.abort(), "map request") };
     const again = (): void => {
       quiet.release();
-      quiet.release = scope.after(outside.deadline, () => stop.abort());
+      quiet.release = scope.after(outside.deadline, () => stop.abort(), "map request");
     };
     const answer = await outside.fetch(path, { signal: stop.signal }).finally(() => quiet.release());
     if (answer.body === null) return answer;
@@ -85,7 +85,7 @@ export const leafNet = (scope: Scope): PartsNet => ({
     );
     return new Response(body, { status: answer.status, statusText: answer.statusText, headers: answer.headers });
   },
-  after: (ms, fn) => void scope.after(ms, fn),
+  after: (ms, fn) => void scope.after(ms, fn, "map request"),
 });
 
 /** Waits the milliseconds given. */

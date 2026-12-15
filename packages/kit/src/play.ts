@@ -237,7 +237,7 @@ function pageIds(): { readonly next: () => string; readonly owns: (id: string) =
 }
 
 const json = (v: unknown): string => JSON.stringify(v);
-const wait = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
+const wait = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(timedTask("play retry", resolve), ms));
 
 interface Opening extends Catching {
   readonly player: string;
@@ -376,7 +376,10 @@ export async function openPlay<View, Command extends object, Note, Short = never
     if (next.at === "sending" && (was.at !== "sending" || was.batch !== next.batch)) {
       if (line.at === "sending" && line.batch === next.batch) void post(next.batch);
     } else if (next.at === "waiting" && was.at !== "waiting" && line === next) {
-      timer = setTimeout(() => move({ do: "again" }), backoff(retry, next.tries - 1));
+      timer = setTimeout(
+        timedTask("play retry", () => move({ do: "again" })),
+        backoff(retry, next.tries - 1),
+      );
     }
   }
 
@@ -572,7 +575,10 @@ export function waitingLook<T>(
   after = WAITING_AFTER,
 ): Promise<T> {
   if (!element) return answer;
-  const timer = setTimeout(() => element.classList.add("k-wait"), after);
+  const timer = setTimeout(
+    timedTask("play wait", () => element.classList.add("k-wait")),
+    after,
+  );
   return answer.finally(() => {
     clearTimeout(timer);
     element.classList.remove("k-wait");
