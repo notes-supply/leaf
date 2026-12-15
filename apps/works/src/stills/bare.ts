@@ -14,8 +14,10 @@ import { TILE } from "../art/belts.ts";
 import { glintsIn } from "../art/ground.ts";
 import type { Art, Under } from "../art/index.ts";
 import type { Sprite } from "../art/pal.ts";
+import { GATE_VERGE, siteGateOf } from "../figure/gate.ts";
 import { waterIndex } from "../layout.ts";
 import { CLEARS } from "../made-ground.ts";
+import { S } from "../state.ts";
 import { drawShades } from "../trees.ts";
 import { type FreeDrawn, freesShown, inSight } from "./drawn.ts";
 
@@ -49,6 +51,7 @@ export function standUnder(
   worn: Uint8Array | null = null,
 ): void {
   const { cx, cy, W, H } = v;
+  const gate = land === S.home.land ? siteGateOf(land) : null;
   for (let n = 0; n < land.plots.length; n++) {
     const plot = land.plots[n];
     if (!plot) continue;
@@ -58,7 +61,7 @@ export function standUnder(
     const py = plot.y * TILE - cy;
     if (px > W + 20 || py > H + 20 || px + plot.w * TILE < -20 || py + plot.h * TILE < -20) continue;
     const under = art.under[n];
-    if (under) standGrowth(art, under, c, v, stand, worn, land.w);
+    if (under) standGrowth(art, under, c, v, stand, worn, land.w, gate);
   }
 }
 
@@ -71,6 +74,7 @@ function standGrowth(
   stand: Stand,
   worn: Uint8Array | null,
   w: number,
+  gate: readonly [number, number] | null,
 ): void {
   const { cx, cy, W, H, lz, t } = v;
   for (let k = 0; k < under.x.length; k++) {
@@ -80,6 +84,8 @@ function standGrowth(
     const x = ux - cx;
     const y = uy - cy;
     if (x < -14 || x > W + 14 || y < -2 || y > H + 16) continue;
+    // Feet wear the short brush away at a held gate, as on the lane itself.
+    if (gate && (ux - gate[0] * TILE) ** 2 + (uy - gate[1] * TILE) ** 2 < GATE_VERGE ** 2) continue;
     if (worn !== null && worn[Math.floor((uy - 1) / TILE) * w + Math.floor(ux / TILE)] === 1) continue;
     if (c && Math.hypot(ux - c.x, uy - c.y) < (t - c.at) * CLEARS.speed) continue;
     const s = art.growth[under.pic[k] ?? 0];

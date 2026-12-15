@@ -85,7 +85,7 @@ interface Way {
 
 /** Each road worked out once, by site and far end (null: no road joins them). */
 const ways = new Map<string, Way | null>();
-function wayOf(w: World, r: Pick<CartRoute, "site" | "town" | "to">): Way | null {
+export function wayOf(w: World, r: Pick<CartRoute, "site" | "town" | "to">): Way | null {
   const key = r.town === null ? `${r.site}>${r.to}` : `${r.site}:${r.town}`;
   const kept = ways.get(key);
   if (kept !== undefined) return kept;
@@ -115,7 +115,7 @@ function wayOf(w: World, r: Pick<CartRoute, "site" | "town" | "to">): Way | null
 }
 
 /** Where a road is `s` tiles from the site's gate, and the way it heads toward the town there. */
-function pointOn(way: Way, s: number): { x: number; y: number; heading: number } {
+export function pointOn(way: Way, s: number): { x: number; y: number; heading: number } {
   const at = Math.max(0, Math.min(way.total, s));
   let k = way.edges.length - 1;
   while (k > 0 && (way.from[k] ?? 0) > at) k--;

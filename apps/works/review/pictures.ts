@@ -531,6 +531,7 @@ const scenes: Record<string, Scene> = {
     open: (_, site) => `await worksFindOutpost(); worksPickGate(${site})`,
     visible: ".c-dock .c-buttons button",
   },
+  callers: { page: "tour", stage: "holding", open: () => "", visible: canvas },
   outpost: { page: "tour", stage: "holding", open: (_, site) => `worksSeeSite(${site})`, visible: ".c-dock" },
   "outpost-refund": { page: "works", stage: "free", open: () => "", visible: canvas },
   research,
@@ -690,7 +691,7 @@ async function prepare(base: string, fixture: Scene["stage"] = "mid"): Promise<{
   if (fixture === "first") return { at: 0 };
   const world = readWorld(await Bun.file(join(tree, "packages/world/data/world.json")).text());
   const gates = fixture === "free" || fixture === "holding";
-  const gateTier = name === "outpost" ? 5 : name === "tenth-gate" ? 9 : 7;
+  const gateTier = name === "callers" ? 8 : name === "outpost" ? 5 : name === "tenth-gate" ? 9 : 7;
   const studyTier = scene?.commission
     ? (F.GOALS[scene.commission.goal]?.tier ?? null)
     : name === "research-end" || name === "research-glass" || name === "research-clock"
@@ -747,6 +748,12 @@ async function prepare(base: string, fixture: Scene["stage"] = "mid"): Promise<{
                                 : name === "side-orders"
                                   ? sideOrders()
                                   : staged(fixture === "orders" ? "study" : fixture);
+  if (name === "callers") {
+    if (process.env.LEAF_CARD_FRAMES) while (yard.board.length < 20) yard.board.push(F.fresh(yard, 3));
+    F.stepTo(yard, 90);
+    for (const o of yard.board) o.filled.set(o.want);
+    yard.seen = F.here(yard);
+  }
   if (name === "tunnel-in" || name === "tunnel-out") layTunnel(yard);
   if (scene?.commission) {
     // A home claimed before a yard first runs gets different plots. Keep
@@ -899,6 +906,20 @@ async function prepare(base: string, fixture: Scene["stage"] = "mid"): Promise<{
       const result = await stage(base, "world", [{ outpost: target.id, price: F.outpostPrice(0) }]);
       if (!result || typeof result !== "object" || !("is" in result) || result.is !== "done")
         throw new Error("Could not stage an outpost");
+      if (name === "callers") {
+        const second = freeGates(world, new Set([target.id]), undefined)[0];
+        if (!second) throw new Error("No second gate");
+        await stage(base, "world", [{ outpost: second.id, price: F.outpostPrice(1) }]);
+        const focus = `works.close(); works.hold(true); works.skip(25);
+          window.frameGate = (tile, offset) => {
+            const r = worksRests();
+            works.zoom(50); works.zoom(r.findLastIndex(x=>x<=tile) - r.length + 1);
+            worksCountryAt(${home.gate.x}, ${home.gate.y} + offset);
+          };
+          frameGate(${process.env.LEAF_CARD_FRAMES ? "innerWidth<660 ? 32 : 64, 0" : "innerWidth<660 ? 16 : 24, 9"});
+          ${process.env.LEAF_CARD_FRAMES ? "works.hold(false)" : ""}`;
+        return { at: home.id, focus };
+      }
     }
     return { at: target.id };
   }
@@ -1456,6 +1477,34 @@ function cardPictures(w: number, frame = ".k-info.pinned"): Step[] {
     ["eval", "window.restoreCardScroll()"],
   ];
 }
+
+/** On the new side play the approach, the hand-over and the walk home. Keep the frames
+ * as well when running the picture plan directly for a strip. */
+function gatePictures(w: number, index: number): Step[] {
+  const strips = process.env.LEAF_GATE_STRIPS;
+  if (index !== widths.length - 1 && !strips) return [];
+  const count = (process.env.LEAF_CARD_FRAMES ? 20 : 8) - (strips ? index : 0);
+  const leg = (part: string): Step[] =>
+    strips
+      ? [0, 1, 2, 3, 4, 5].flatMap((i) => [
+          ["eval", `worksGate.walk(${i ? 0.2 : 0})`],
+          ["wait", 100],
+          ["shot", `${part}-${w}-${i}`],
+        ])
+      : [["eval", "worksGate.walk(1.05)"]];
+  return [
+    ["eval", `worksGate.check(${count})`],
+    ["eval", "(works.hold(true),frameGate(innerWidth<660 ? 32 : 64, innerWidth<660 ? 1.75 : -1.5), true)"],
+    ["wait", 600],
+    ["eval", "worksGate.begin()"],
+    ...leg("arrive"),
+    ["eval", "worksGate.give()"],
+    ...leg("leave"),
+    ["eval", "worksGate.finish()"],
+  ];
+}
+
+const gateTour = name === "callers" && (await Bun.file(join(tree, "apps/works/review/callers.ts")).exists());
 
 function steps(view: Scene, at: number, focus = ""): Step[] {
   const fit = `(${textFit.toString()})(${name === "research-end" || name === "research-glass"},${linkFit.toString()})`;
@@ -2043,11 +2092,24 @@ function steps(view: Scene, at: number, focus = ""): Step[] {
           ),
         ]
       : []),
+    ...(measured && gateTour
+      ? [
+          ["eval", "works.player()"],
+          [
+            "eval",
+            `works.record(4000).then(({rows}) => ({
+        width: innerWidth, frames: rows.length, fps: 1000*rows.length/rows.reduce((n,r)=>n+r.dt,0),
+        max: Math.max(...rows.map(r=>r.dt)), over50: rows.filter(r=>r.dt>50).length, resting: rows.some(r=>r.resting), lowered: rows.some(r=>r.lowered)
+      }))`,
+          ],
+        ]
+      : []),
     ...(measured && !checkUndo(w) ? [["eval", measured]] : []),
     ["shot", `ui-${w}`],
     ...(preview || (measured && !checkUndo(w))
       ? []
       : [["eval", checkUndo(w) ? `(window.roomFit = ${measure}, true)` : measure]]),
+    ...(gateTour ? gatePictures(w, i) : []),
     ...(!preview && process.env.LEAF_PICTURE_CARDS === "1" ? cardPictures(w, view.frame) : []),
     ...(name === "goods-buyer"
       ? [...press("Saltby"), until('!document.querySelector(".k-info.pinned")', "Still on the good")]

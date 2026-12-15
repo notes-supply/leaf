@@ -8,6 +8,7 @@
  * and opened at `/play/works-tour/tour.html` on the play server on this machine.
  */
 import { page } from "../src/main.ts";
+import { installCallers } from "./callers.ts";
 import { installFrames } from "./frames.ts";
 import { installHandles } from "./handles.ts";
 
@@ -15,4 +16,5 @@ const p = await page;
 if (p) {
   installHandles(p);
   installFrames();
+  installCallers();
 }

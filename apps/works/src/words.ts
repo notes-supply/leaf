@@ -13,6 +13,7 @@ import { TILE } from "./art/belts.ts";
 import { plotWords } from "./borders.ts";
 import { inView } from "./camera.ts";
 import { floaters } from "./fx.ts";
+import { walkerOrigin } from "./gate-walk.ts";
 import { otherNameplates } from "./people.ts";
 import { wipes } from "./scene.ts";
 import { signpostTip } from "./square-press.ts";
@@ -77,11 +78,14 @@ interface Words {
 /** What the gnomes say, each in a bubble over its head; gives back what they show, for the key. */
 function sayings({ ctx, px, z, cx, cy, wide }: Words): string {
   let key = "";
+  const o = walkers.length ? walkerOrigin() : null;
+  if (!o) return key;
   for (const a of walkers) {
-    if (!a.say) continue;
-    const hx = Math.round((a.x - cx) * z);
-    const hy = Math.round((a.y - cy - 18 - (a.carrying ? 7 : 0)) * z);
-    const alpha = clamp(a.sayFor / 0.25, 0, 1) * a.alpha;
+    if (!a.say || a.hidden?.(a)) continue;
+    const hx = Math.round((o.x + a.x - cx) * z);
+    const hy = Math.round((o.y + a.y - cy - 18 - (a.carrying ? 7 : 0)) * z);
+    if (hx < 0 || hx >= wide || hy < 0 || hy >= ctx.canvas.height) continue;
+    const alpha = clamp(a.sayFor / 0.25, 0, 1);
     key += `|${a.say}|${hx},${hy},${alpha}`;
     todo.push(() => {
       const lines = wrap(ctx, a.say, 100 * px, px);
