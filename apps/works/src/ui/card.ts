@@ -37,7 +37,7 @@ import {
   type Spot,
   watch,
 } from "@sequoia-leaf/kit/card.ts";
-import { unask } from "@sequoia-leaf/kit/dom.ts";
+import { unask, unheld } from "@sequoia-leaf/kit/dom.ts";
 import { keepText, keptText } from "@sequoia-leaf/kit/keep.ts";
 import { CONTROLS } from "@sequoia-leaf/kit/keys.ts";
 import { sheetScreen, sheetsWhere } from "@sequoia-leaf/kit/measure.ts";
@@ -521,19 +521,21 @@ export function openDesigns(): boolean {
 }
 
 let lastKey = "";
-/**
- * The card that is up says again what its thing is, when what it prints has changed: never while its
- * Clock section is typed in or held, or a member is choosing a name from a list.
- */
-export function refreshCard(): void {
-  feedClock();
-  feedShares();
+// The click on release can change the print. Read its key when we can draw
+// it, or the next change back (such as reopening a crate) looks unchanged.
+const refreshPrint = unheld(() => {
   const key = cardKey(shown()?.ref ?? null);
   if (key === lastKey || clockBusy() || sharesBusy()) return;
   if (document.activeElement?.matches(".k-info select:is(:open, :active)")) return;
   lastKey = key;
   keepClock(refresh);
   keepStatusRoom();
+});
+
+export function refreshCard(): void {
+  feedClock();
+  feedShares();
+  refreshPrint();
 }
 
 type Pan = (dx: number, dy: number) => void;

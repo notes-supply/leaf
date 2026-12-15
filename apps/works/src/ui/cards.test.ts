@@ -4,7 +4,7 @@
  * card from its print reaches no yard. So a value that changes alone (a machine's rate as power runs
  * short, the Coins a plot still needs) changes what the card is kept by.
  */
-import { describe, expect, test } from "bun:test";
+import { describe, expect, spyOn, test } from "bun:test";
 
 import {
   addOutpost,
@@ -67,13 +67,15 @@ import { near, tileNear, xy } from "@sequoia-leaf/factory/test/near.ts";
 import { smelterBanks } from "@sequoia-leaf/factory/test/smelteryard.ts";
 import { bought, staged } from "@sequoia-leaf/factory/test/yards.ts";
 import { deck } from "@sequoia-leaf/kit/card.ts";
+import { pressHeld } from "@sequoia-leaf/kit/dom.ts";
 import { namedIn } from "@sequoia-leaf/kit/face.ts";
 import { fromLeaf } from "@sequoia-leaf/kit/purse.ts";
+import { aPage } from "@sequoia-leaf/kit/standin.ts";
 
 import { depot } from "../kinds/depot.ts";
 import { study as studyPage } from "../kinds/study.ts";
 import { draws, S, tileTip } from "../state.ts";
-import { cardKey, itemRef, machineRef, nodeRef, orderRef, plotRef, tileRef } from "./card.ts";
+import { cardKey, itemRef, machineRef, nodeRef, orderRef, plotRef, refreshCard, tileRef } from "./card.ts";
 import { saidOf } from "./cards.ts";
 import { stepCard } from "./made.ts";
 import { printOf } from "./prints.ts";
@@ -137,6 +139,40 @@ test("the crate keeps the inlet and the outlet straight, including its last gear
   expect(printOf(tileRef(i))).toMatchObject({ count: 0, atOutlet: gear });
   expect(purposeLinks(tileRef(i))).toEqual([tileRef(from)]);
   expect(causeLinks(i)).toEqual([itemRef(gear), tileRef(to)]);
+});
+
+test("a crate drawn on release still shows the next change of its lid", async () => {
+  const y = create({ tier: 7, seed: 3 });
+  S.world = y;
+  const ref = tileRef(crate(y, xy(-4, 0), 0, item("gear"), 1));
+  const lid = (open: boolean) =>
+    expect("refused" in play(y, { do: "crate", ...near(-4, 0), open, tick: y.tick })).toBe(false);
+  const page = aPage();
+  Object.defineProperty(globalThis, "window", { value: { innerWidth: 360 }, configurable: true });
+  let open: boolean | undefined;
+  const draw = spyOn(deck, "refresh").mockImplementation(() => {
+    const p = printOf(ref);
+    if (p?.card === "standing") open = p.open;
+  });
+  try {
+    deck.open = { stack: [ref], pinned: true, via: "touch", at: {}, from: {}, side: false, preview: false };
+    pressHeld({ pointerType: "touch", target: document.createElement("button") });
+    refreshCard();
+    expect(open).toBeUndefined();
+    pressHeld(null);
+    lid(false); // The click follows the lift, before the queued draw.
+    await Bun.sleep(1);
+    expect(open).toBe(false);
+    lid(true);
+    refreshCard();
+    expect(open).toBe(true);
+  } finally {
+    pressHeld(null);
+    deck.open = null;
+    draw.mockRestore();
+    Reflect.deleteProperty(globalThis, "window");
+    page.done();
+  }
 });
 
 test("a pylon follows the wires in both directions and switches to the remaining post when one goes", () => {
