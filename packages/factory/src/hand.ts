@@ -35,6 +35,7 @@ import { yardAt } from "./outposts.ts";
 import { keptPrint } from "./prints.ts";
 import { OWN } from "./sizes.ts";
 import { FIXED, NONE } from "./tables.ts";
+import { sendingTo } from "./towns.ts";
 import type { Yard } from "./yard.ts";
 
 /** One yard of a player's state (the home, or an outpost) as its owner has set it. */
@@ -75,7 +76,7 @@ export function handOf(y: Yard): string {
     ...(y.sky.flights ? [y.sky] : []),
     y.routes.map(routeOf),
     // The towns' orders as Leaf told them, which change what a town's route does.
-    y.towns.orders.map((o) => (o?.limit === undefined ? (o?.n ?? 0) : [o.n, o.limit])),
+    y.towns.orders.map((o, town) => (o?.limit === undefined ? (o?.n ?? 0) : sendingTo(y, town) ? [o.n, o.limit] : 0)),
     ...(y.townPickup ? [y.townPickup] : []),
     ...(y.townHelp.earned ? [y.townHelp.earned] : []),
   ]);

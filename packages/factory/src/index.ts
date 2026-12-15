@@ -181,6 +181,7 @@ export {
   orderLeft,
   gaveTo,
   type Gift,
+  hearTownOrder,
   NO_TOWNS,
   TOWN_ROUTES,
   type TownOrder,
