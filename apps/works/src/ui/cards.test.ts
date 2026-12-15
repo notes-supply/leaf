@@ -216,6 +216,27 @@ describe("a card", () => {
     expect(cardKey(ref)).not.toBe(key);
   });
 
+  test("a splitter keeps each neighbour on its own square when the outlets turn", () => {
+    const y = create({ seed: 3, tier: 7 });
+    S.world = y;
+    const atSplit = xy(-3, 0);
+    build(y, SPLITTER, ...atSplit, 0, Infinity);
+    for (const [x, z, dir] of [
+      [-2, 0, 0],
+      [-3, 1, 1],
+      [-4, 0, 0],
+      [-3, -1, 3],
+    ] as const)
+      expect(build(y, BELT, ...xy(x, z), dir, Infinity).ok).toBe(true);
+    const ref = tileRef(at(y, ...atSplit));
+    const beside = [tileNear(-2, 0), tileNear(-3, 1), tileNear(-4, 0), tileNear(-3, -1)].map((t) => ({
+      ref: tileRef(t),
+    }));
+    expect(printOf(ref)).toMatchObject({ ways: { fed: true, beside } });
+    expect(turn(y, ...atSplit, 1)).toBe(true);
+    expect(printOf(ref)).toMatchObject({ ways: { fed: false, beside } });
+  });
+
   test("of both tunnel mouths prints intake toggles and far exit with wide mouths, changes when toggled or turned, and is read-only while visiting", () => {
     // Without wide mouths (tier 5), neither mouth prints `mouthIn` or `farOut`.
     S.world = create({ seed: 5, tier: 5 });

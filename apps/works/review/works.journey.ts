@@ -20,6 +20,7 @@ import { makers, makingThings } from "./makers.ts";
 import { orbitalYard } from "./orbit.ts";
 import { buildAndClock, buyPlot, phoneHistory } from "./phone-work.ts";
 import { crossRelease, crossTogether, recording, togetherRecording } from "./rollout.ts";
+import { routesYard, routing } from "./routing.ts";
 import { beforeTenth, freePort, placeHome, serve, stage } from "./stage.ts";
 import { banks, stalls } from "./stalls.ts";
 
@@ -29,13 +30,14 @@ const crateVisit = process.env.LEAF_JOURNEY_PART === "crate";
 const millVisit = process.env.LEAF_JOURNEY_PART === "mill";
 const lessonVisit = process.env.LEAF_JOURNEY_PART === "lesson";
 const makersVisit = process.env.LEAF_JOURNEY_PART === "makers";
+const routingVisit = process.env.LEAF_JOURNEY_PART === "routing";
 const stallsVisit = process.env.LEAF_JOURNEY_PART === "stalls";
 const phoneTree = process.env.LEAF_JOURNEY_PART === "phone-tree";
 const phone = phoneVisit
   ? 360
   : Number(
       process.env.LEAF_JOURNEY_PHONE ??
-        (crateVisit || millVisit || lessonVisit || stallsVisit || makersVisit || phoneTree ? 360 : 0),
+        (crateVisit || millVisit || lessonVisit || stallsVisit || routingVisit || makersVisit || phoneTree ? 360 : 0),
     );
 const viewport = phone ? (phone === 360 ? "360x800" : "412x915") : "1920x1080";
 async function enter(j: Journey): Promise<void> {
@@ -2483,6 +2485,7 @@ async function buyCarts(j: Journey): Promise<void> {
 // Each key gets a fresh Town, yard and browser in its own CI job. Add an independent
 // visit here. Only put rows together when they need what the earlier presses did.
 const visits = {
+  routing: (j: Journey) => (routingVisit ? routing(j, (dx, dy) => nearDepot(j, dx, dy)) : Promise.resolve()),
   makers: (j: Journey) => (makersVisit ? makers(j, (dx, dy) => nearDepot(j, dx, dy)) : Promise.resolve()),
   stalls: (j: Journey) => (stallsVisit ? stalls(j, (dx, dy) => nearDepot(j, dx, dy)) : Promise.resolve()),
   lesson: (j: Journey) => (lessonVisit ? lesson(j, steadyCamera) : Promise.resolve()),
@@ -2830,15 +2833,17 @@ if (import.meta.main) {
       ? staged("small")
       : stallsVisit
         ? banks()
-        : makersVisit
-          ? makingThings()
-          : part === "keel"
-            ? orbitalYard("keel")
-            : part === "orbit"
-              ? orbitalYard("last")
-              : tier === null
-                ? TESTER
-                : F.create({ tier, seed: 3 });
+        : routingVisit
+          ? routesYard()
+          : makersVisit
+            ? makingThings()
+            : part === "keel"
+              ? orbitalYard("keel")
+              : part === "orbit"
+                ? orbitalYard("last")
+                : tier === null
+                  ? TESTER
+                  : F.create({ tier, seed: 3 });
     if (yard === TESTER) crossing(yard);
     if (!part || part === "reactor") (process.env.LEAF_JOURNEY_LIVE ? liveRods : reactorBlock)(yard);
     await stage(base, "works", [{ text: F.encode(yard) }]);

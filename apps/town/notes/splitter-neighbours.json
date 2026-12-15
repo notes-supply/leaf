@@ -1,0 +1,9 @@
+{
+  "id": "splitter-neighbours",
+  "at": "2026-12-15T02:51Z",
+  "title": "A Splitter's card links the pieces beside it",
+  "lines": [
+    "The Splitter card now names the piece on each side. Tap a name to open that neighbour.",
+    "Tap an outlet button to change just that way. The inlet shows which piece feeds the Splitter."
+  ]
+}
