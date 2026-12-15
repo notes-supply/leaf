@@ -16,6 +16,7 @@ import {
   REACTOR,
   type Status,
   type Stoppage,
+  STUDY,
   TUNNEL,
   type Yard,
 } from "@sequoia-leaf/factory";
@@ -79,6 +80,8 @@ export function causeAt(
   const check = links ? ` Check the ${links}.` : "";
   const goods = list.format(why.goods.map(many));
   if (why.side === "in") {
+    // The purpose already names the missing folios, suppliers and research.
+    if (w.kind[i] === STUDY) return { line: near.length ? "Waiting for a delivery." : "No line feeds it.", mentions };
     // All the parts are already named as links just above the state.
     if (
       flow &&

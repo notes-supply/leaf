@@ -445,6 +445,7 @@ const scenes: Record<string, Scene> = {
     open: () => 'works.close(); works.open("tier");',
     visible: ".goal:has([data-goal=lanterns]) .gl-end:has(.k-bar) .gl-n",
   },
+  "study-line": { ...lesson(-10, 0), stage: "study" },
   "study-goods": {
     page: "tour",
     stage: "hall",
@@ -1473,6 +1474,7 @@ function steps(view: Scene, at: number, focus = ""): Step[] {
   // phone sheet moves to the desktop edge, keeping the same server and yard.
   const reframe =
     standalone ||
+    view.lesson ||
     view.frame ||
     view.commission ||
     view === recipe ||

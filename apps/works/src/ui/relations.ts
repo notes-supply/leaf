@@ -18,6 +18,7 @@ import {
   direction,
   DOES,
   feedingPieces,
+  FOLIOS,
   forAt,
   gatheredAt,
   GATHERING,
@@ -324,6 +325,25 @@ export function placed(w: Yard, i: number): Mention | null {
 export function inletsAt(w: Yard, i: number): Mention[] {
   const goods = ALL_ITEMS.filter((n) => wantsItem(w, i, n));
   return neighbours(w, i, feedingPieces(w, i, goods));
+}
+
+/** The folios still wanted come from the research at the head of the line.
+ * Keep the same suppliers in place when the last folio runs out. */
+export function studyAt(w: Yard, i: number, g: Goal | null, goods: boolean, suppliers?: readonly number[]): Purpose {
+  const research = g === null ? null : GOALS[g];
+  const folios =
+    !goods && research && g !== null ? FOLIOS.filter((n) => (research.want[n] ?? 0) > (w.got[g]?.[n] ?? 0)) : [];
+  const input = goods
+    ? "goods"
+    : folios.length
+      ? list.format(folios.map((n) => ITEM_INFO[n]?.many ?? ""))
+      : DOES[STUDY]?.[1];
+  const feeds = folios.length ? neighbours(w, i, suppliers ?? feedingPieces(w, i, folios)) : inletsAt(w, i);
+  const from = feeds.length ? " from " + list.format(feeds.map(({ name }) => "the " + name)) : "";
+  const to = research?.title ?? "research";
+  const mentions = [...folios.flatMap(itemNames), ...feeds];
+  if (g !== null) mentions.push({ ref: nodeRef(g), name: to });
+  return { what: `Puts ${input}${from} toward ${to}.`, next: "", mentions };
 }
 
 export function cartStopAt(w: Yard, i: number, what: string) {

@@ -1473,6 +1473,18 @@
           white-space: normal;
         }
       }
+      /* Keep room for the longer list of folios when the Study takes goods instead. */
+      .k-info.pinned:has(.study-intake) .k-info-glance {
+        min-height: 2lh;
+      }
+      /* Both labels of the Study's switch get the same room. */
+      .k-tip.k-info.sheet .k-info-acts:has(.study-intake) {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        .study-intake {
+          min-height: calc(2lh + 2 * var(--k-label-gap) + 5 * var(--u));
+        }
+      }
       /* Taking a piece away always gets the whole last row, with the refund beside it. */
       .k-tip.k-info.pinned .k-info-acts > .k-btn.remove-piece {
         grid-column: 1 / -1;

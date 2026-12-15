@@ -38,6 +38,7 @@ import {
 } from "./routing.ts";
 import { beforeTenth, freePort, placeHome, serve, stage } from "./stage.ts";
 import { banks, stalls } from "./stalls.ts";
+import { inspectStudy } from "./study.ts";
 import { inspectTunnel, layTunnel } from "./tunnel.ts";
 
 const frame = 'document.querySelector("iframe.door-frame")';
@@ -49,6 +50,7 @@ const commissionsVisit = process.env.LEAF_JOURNEY_PART === "commissions";
 const crateVisit = process.env.LEAF_JOURNEY_PART === "crate";
 const millVisit = process.env.LEAF_JOURNEY_PART === "mill";
 const lessonVisit = process.env.LEAF_JOURNEY_PART === "lesson";
+const studyVisit = process.env.LEAF_JOURNEY_PART === "study";
 const goodsVisit = process.env.LEAF_JOURNEY_PART === "goods";
 const makersVisit = process.env.LEAF_JOURNEY_PART === "makers";
 const joinerVisit = process.env.LEAF_JOURNEY_PART === "joiner";
@@ -70,6 +72,7 @@ const phone = phoneVisit
         commissionsVisit ||
         millVisit ||
         lessonVisit ||
+        studyVisit ||
         stallsVisit ||
         joinerVisit ||
         cartStopVisit ||
@@ -100,7 +103,7 @@ async function enter(j: Journey): Promise<void> {
   await door(j);
   // The lessons and the first commission precede the Outposts notice.
   if (lessonVisit) await j.until("the lesson yard", 'win.worksPieces?.("Gatherer").length === 3');
-  else if (commissionsVisit || sideOrdersVisit)
+  else if (commissionsVisit || sideOrdersVisit || studyVisit)
     await j.until("the tier book", centre('document.querySelector("button[data-book=tier]")'));
   else await welcome(j);
 }
@@ -2652,6 +2655,10 @@ const visits = {
       ? j.rows([["Follow a town’s prices to its goods and loading dock", () => townBuyers(j)]])
       : Promise.resolve(),
   lesson: (j: Journey) => (lessonVisit ? lesson(j, steadyCamera) : Promise.resolve()),
+  study: (j: Journey) =>
+    studyVisit
+      ? j.rows([["Follow the Study's supply and research", () => inspectStudy(j, (dx, dy) => nearDepot(j, dx, dy))]])
+      : Promise.resolve(),
   mill: (j: Journey) =>
     millVisit ? j.rows([["Build a Mill and set its clock to half speed", () => buildAndClock(j)]]) : Promise.resolve(),
   crate: (j: Journey) =>
@@ -2999,8 +3006,9 @@ if (import.meta.main) {
     const base = server.base;
     const tier =
       part === "tenth" ? 9 : part === "outposts" ? 5 : plotsVisit || tunnelVisit ? 7 : commissionsVisit ? 1 : null;
-    const yard = lessonVisit
-      ? staged("small")
+    const early = lessonVisit || studyVisit;
+    const yard = early
+      ? staged(studyVisit ? "study" : "small")
       : stallsVisit
         ? banks()
         : routingVisit || cartStopVisit

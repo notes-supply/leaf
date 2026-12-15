@@ -67,6 +67,7 @@ import {
   type Rocket,
   SPENT,
   STOP,
+  STUDY,
   tierName,
   type Tool,
   TOOL_INFO,
@@ -127,17 +128,7 @@ import type { Flow } from "./numbers.ts";
 import { fitted, TOOL_ICON, yardIcon } from "./parts.ts";
 import { perkCard } from "./perks.ts";
 import type { Connection, PylonPrint } from "./power.ts";
-import {
-  itemNames,
-  itemRef,
-  machineMention,
-  machineRef,
-  nodeRef,
-  pictureRef,
-  recipeRef,
-  stepRef,
-  tierRef,
-} from "./refs.ts";
+import { itemNames, itemRef, machineMention, machineRef, pictureRef, recipeRef, stepRef, tierRef } from "./refs.ts";
 import { commissionPurpose, type ItemPurpose, type Purpose } from "./relations.ts";
 import { signCard, type SignHands, type SignPrint } from "./signs.ts";
 import type { SorterPrint } from "./sorter.ts";
@@ -632,8 +623,6 @@ function takeUp(p: StandingPrint, hands: Hands): Action[] {
 export function saidOf(p: StandingPrint): string {
   if (p.cause) return p.cause.line;
   if (p.trouble && p.line !== null) return p.line;
-  if (p.studying !== null && p.missing.length === 1 && p.missing[0] !== undefined)
-    return `Waiting for ${many(p.missing[0])}.`;
   const k = p.machine.kind;
   return pageOf(k)?.standing?.said?.(p) ?? p.line ?? KIND_INFO[k]?.what ?? "";
 }
@@ -673,7 +662,6 @@ function statusNames(p: StandingPrint, status: string): Mention[] {
       for (const name of [nameOf(k), nameOf(k).toLowerCase()])
         if (status.includes(name)) names.push({ ref: machineRef(k), name });
     }
-  if (p.studying !== null) names.push({ ref: nodeRef(p.studying), name: GOALS[p.studying]?.title ?? "" });
   return names;
 }
 
@@ -687,7 +675,8 @@ const paceNow = (own: Standing | undefined, p: StandingPrint): Stat | null => ow
 function heldRows(p: StandingPrint, k: Kind): Row[] {
   if (pageOf(k)?.holdsOwn === true) return [];
   const holding = p.holding.filter(([t]) => !p.flow?.parts.some((part) => part.item === t));
-  if (holding.length === 0) return [];
+  // The intake switch can send everything to research at once. Keep its row in place.
+  if (holding.length === 0) return k === STUDY ? [{ label: "Holds", things: [], empty: "Nothing" }] : [];
   const label = p.most !== null ? `Holds, of ${p.most}` : "Holds";
   return [{ label, things: holding.map(([t, c]) => ({ ref: itemRef(t), count: `×${c}` })) }];
 }
@@ -729,7 +718,6 @@ function standingCard(art: Art, p: StandingPrint, hands: Hands): Description {
   const holds = p.purpose?.item === undefined ? null : loadHolds(p.purpose.item);
   if (holds !== null)
     rows.push({ label: "Inside", things: [{ ref: itemRef(holds.thing), note: perMinute((p.rate ?? 0) * holds.n) }] });
-  if (p.studying !== null) rows.push({ label: "Studying", things: [{ ref: nodeRef(p.studying) }] });
   const page = pageOf(k);
   const own = page?.standing;
   rows.push(...(own?.rows?.(p) ?? []));
@@ -842,7 +830,7 @@ function standingCard(art: Art, p: StandingPrint, hands: Hands): Description {
   // On a backed-up line the receiver is the next link to follow. Put it
   // before the route back to the supplier, even on a short sheet.
   const heldBelt = k === BELT && p.cause !== null;
-  const ends = k === JOINER || k === TUNNEL;
+  const ends = k === JOINER || k === TUNNEL || k === STUDY;
   const flow = p.flow ? flowNode(art, p.flow) : null;
   // Until the yard counts feeders, a Mill's two slots fit beside its state.
   const together = k === MILL && !p.flow?.parts.some((part) => part.perMinute !== null);
