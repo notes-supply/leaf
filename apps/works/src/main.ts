@@ -113,12 +113,22 @@ const NEEDS_LEAF = "The Works needs the guild's server.";
 const NO_CANVAS = "This browser cannot draw the yard.";
 
 function refreshAll(): void {
+  refreshInterface();
+}
+
+/** Only a refresh from the running frame advances that frame's clock. */
+function refreshInterface(mark?: typeof lap): void {
   // What is aimed is said over the dock: of the yard as it is.
   keepAim();
+  mark?.("aim");
   refreshHud();
+  mark?.("hud");
   refreshDock();
+  mark?.("dock");
   refreshPanel();
+  mark?.("panel");
   refreshCard();
+  mark?.("card text");
 }
 
 /** The parts whose size `measure` reads: it reads them again whenever one of them changes size. */
@@ -810,7 +820,8 @@ async function boot(): Promise<Page | null> {
       // What a visited yard does is its owner's news: the visitor's purse and town are not told.
       if (news.length > 0 && !S.visiting) {
         onNews(news);
-        refreshAll();
+        lap("page");
+        refreshInterface(lap);
       }
     }
     lap("page");
@@ -822,11 +833,15 @@ async function boot(): Promise<Page | null> {
     ease(dt);
     lap("camera");
     stepInput(dt);
-    lap("input");
+    lap("figures");
     arrivals();
+    lap("page");
     nudges();
+    lap("lessons");
     tickNotes(dt);
+    lap("page");
     const p = power(S.world);
+    lap("power");
     murmur(S.t, Math.min(1, p.demand / 45) * p.pace);
     lap("page");
     slow -= dt;
@@ -835,8 +850,7 @@ async function boot(): Promise<Page | null> {
     if (!S.visiting) yardFirsts();
     atTheGate(letter.reading());
     lap("page");
-    refreshAll();
-    lap("hud");
+    refreshInterface(lap);
   }
 
   /** False while the page's first picture waits for its floor (`drawYard`). */

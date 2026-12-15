@@ -25,6 +25,7 @@ import worldOutposts from "../migrations/0073_world_outposts.ts";
 import ordersSized from "../migrations/0074_town_orders_sized.ts";
 import cartPay from "../migrations/0082_town_cart_pay.ts";
 import townHelp from "../migrations/0093_town_help.ts";
+import streetStart from "../migrations/0094_town_street.ts";
 import { CATCHUP_PACE, yardScope } from "../src/play/catching.ts";
 import { Coins } from "../src/play/coins.ts";
 import { yardEncoder } from "../src/play/copy.ts";
@@ -596,6 +597,7 @@ function replay(
         for (const row of rows) yield* sql`INSERT INTO ${sql(table)} ${sql.insert(row)}`;
       }
       if (!shared) yield* townHelp;
+      yield* streetStart;
     }),
   ).pipe(Layer.provideMerge(memory));
   const services = Layer.merge(WorldClaims.layer, TownOrders.layer).pipe(

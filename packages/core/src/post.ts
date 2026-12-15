@@ -3,8 +3,8 @@ export const POST = {
   runs: 9,
   boxes: ["Sun", "Moon", "Star"],
   pay: 120,
-  goodsPerMark: 10,
-  marksPerOrder: 9,
+  firstMark: 10,
+  morePerMark: 200,
 } as const;
 export const POST_RUNS = POST.runs;
 export const POST_PAY = POST.pay;
@@ -27,8 +27,12 @@ export function postTo(from: number, n: number, towns: number): number {
 /** The seal on the envelope names the matching box in the square. */
 export const postBox = (from: number, n: number): number => (from + n - 1) % POST.boxes.length;
 
-/** Paid order goods stay on the street once the next order opens. A part load
- * carries over, even across a sale to the building. A full order earns its own marks too. */
-export function postMarks(received: number, built: number, filled: number, orderGoods: number): number {
-  return received + Math.floor((built + orderGoods) / POST.goodsPerMark) + filled * POST.marksPerOrder;
+/** Each mark from goods costs one more cart than the last. Letters earn marks separately. */
+export const postGoods = (marks: number): number =>
+  POST.firstMark * marks + (POST.morePerMark * marks * (marks - 1)) / 2;
+
+/** Invert the sum above once, independent of how many loads the street has seen. */
+export function postMarks(received: number, goods: number): number {
+  const b = POST.morePerMark / 2 - POST.firstMark;
+  return received + Math.floor((b + Math.sqrt(b * b + 2 * POST.morePerMark * goods)) / POST.morePerMark);
 }

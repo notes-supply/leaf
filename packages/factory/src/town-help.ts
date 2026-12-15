@@ -1,16 +1,29 @@
 import { TOWN_ORDERS } from "./content/towns.ts";
-import { ASK, GOALS, RESEARCH_WORTH } from "./tables.ts";
+import { ALL_ITEMS, type Item, RESEARCH_WORTH } from "./tables.ts";
 import type { Gift } from "./towns.ts";
-import { counts, type Yard } from "./yard.ts";
+import { type Counts, counts, type Yard } from "./yard.ts";
 
-/** Match one per cent of the tier's research cost for a whole cart. Same tenths of worth as a Study. */
-const helpByTier: number[] = [];
-for (const [g, goal] of GOALS.entries()) {
-  helpByTier[goal.tier] = (helpByTier[goal.tier] ?? 0) + (ASK[g] ?? 0);
+/** A delivery uses the exact same tenths of worth as a Study, at every tier. */
+export const helpFor = (item: Item, n = 1): number => (RESEARCH_WORTH[item] ?? 0) * TOWN_ORDERS.helpPerWorth * n;
+
+/** Another cart can take some of the room while this one is on the road. Preserve the earlier
+ * receipt in full and credit just the accepted fraction of the last mix, rounded down once. */
+export function orderHelp(want: Counts, gave: Counts, counted: number, before?: Counts): number {
+  let banked = 0;
+  let worth = 0;
+  let cargo = 0;
+  let accepted = counted;
+  for (const k of ALL_ITEMS) {
+    const n = Math.min(want[k] ?? 0, gave[k] ?? 0);
+    if (!n) continue;
+    const kept = Math.min(n, before?.[k] ?? 0);
+    banked += helpFor(k, kept);
+    accepted -= kept;
+    cargo += n - kept;
+    worth += helpFor(k, n - kept);
+  }
+  return banked + (cargo ? Math.floor((worth * Math.min(cargo, Math.max(0, accepted))) / cargo) : 0);
 }
-
-export const helpFor = (tier: number): number =>
-  Math.floor(((helpByTier[Math.max(TOWN_ORDERS.studyTier, tier)] ?? 0) * TOWN_ORDERS.researchPercent) / 100);
 
 export const helpLeft = (y: Yard): number => y.townHelp.earned - y.townHelp.used;
 

@@ -4,7 +4,7 @@
  * in that same transaction, including contributors who are away. A later write can sell
  * goods already in transit, but cannot reopen a receipt or claim a second match.
  */
-import { type PlayerId, postMarks, type WorldOrder } from "@sequoia-leaf/core";
+import { type PlayerId, postGoods, postMarks, type WorldOrder } from "@sequoia-leaf/core";
 import * as F from "@sequoia-leaf/factory";
 import { Context, Effect, Layer, Option, Schema } from "effect";
 import { SqlClient, SqlSchema } from "effect/sql";
@@ -73,15 +73,18 @@ export interface TownShown {
     readonly pay: number;
     /** Coins already paid to you for goods on this order, separate from the bonus when full. */
     readonly cartPay: number;
-    /** One shared target and the worth this yard earns for a full order, in tenths. */
+    /** One shared target, the minimum help for a full load and the exact help for goods already counted. */
     readonly target: number;
     readonly help: number;
+    readonly helpGiven: number;
     readonly anyone: boolean;
   } | null;
   readonly next: Record<string, number> | null;
   readonly filled: number;
   /** Every order receipt, including closed orders. Late sales earn depot rates and never add to this count. */
   readonly orderGoods: number;
+  /** Keeps marks from before each step grew. Never paid out to a yard. */
+  readonly streetCredit: number;
   /** The Coins you were paid when this town's last order you gave to filled. */
   readonly paid: { readonly n: number; readonly coins: number; readonly help: number } | null;
   /** How many of each good it builds with members have sold to its building for ever (`all`), and you (`yours`). */
@@ -95,6 +98,7 @@ function offer(open: OpenRow) {
   const limit = Math.max(0, target - open.others);
   return {
     target,
+    want,
     order: { n: open.n, want: F.tally(want), cap: F.tally(want.map((n) => Math.min(n, limit))), limit, last },
   };
 }
@@ -131,6 +135,12 @@ export class TownOrders extends Context.Service<
       const sql = yield* SqlClient.SqlClient;
       const coins = yield* Coins;
       const regions = yield* WorldRegions;
+      const starts = yield* SqlSchema.findAll({
+        Request: Schema.Void,
+        Result: Schema.Struct({ town: Schema.Int, goods: Schema.Int, marks: Schema.Int }),
+        execute: () => sql`SELECT town, goods, marks FROM town_street_start`,
+      })(undefined).pipe(Effect.orDie);
+      const streetCredit = new Map(starts.map((s) => [s.town, postGoods(s.marks) - s.goods]));
       const orders = SqlSchema.findAll({
         Request: Schema.NullOr(PlayerUuid),
         Result: OpenRow,
@@ -165,15 +175,6 @@ export class TownOrders extends Context.Service<
           Effect.map((r) => r.earned),
           Effect.orDie,
         );
-      // The writer updates the standing before it tallies a gift. Earlier givers can be offline.
-      const level = SqlSchema.findOneOption({
-        Request: PlayerUuid,
-        Result: Schema.Struct({ tier: Schema.NullOr(Schema.Int) }),
-        execute: (player) => sql`SELECT CASE WHEN json_valid(also) THEN json_extract(also, '$.tier') END AS tier
-          FROM standings WHERE player_id=${player} AND game='works'`,
-      });
-      const helpFor = (player: PlayerId) =>
-        level(player).pipe(Effect.map((row) => F.helpFor(Option.getOrUndefined(row)?.tier ?? 0)));
       // An unchanged yard checks only its own receipt, even with thousands of contributors.
       const giftOf = SqlSchema.findOneOption({
         Request: Schema.Struct({ town: Schema.Int, n: Schema.Int, player: PlayerUuid }),
@@ -273,7 +274,7 @@ export class TownOrders extends Context.Service<
           now,
         );
       /** Fills an order: each member who gave paid by their share of what counted; the order after the next drawn. */
-      const fill = (o: OrderRow, gifts: readonly GiftRow[], now: number, sender: PlayerId, tier?: number) =>
+      const fill = (o: OrderRow, gifts: readonly GiftRow[], now: number, want: F.Counts, before?: GiftRow) =>
         Effect.gen(function* () {
           yield* sql`UPDATE town_orders SET filled_at = ${now} WHERE town = ${o.town} AND n = ${o.n}`;
           const total = gifts.reduce((n, g) => n + g.counted, 0);
@@ -281,8 +282,8 @@ export class TownOrders extends Context.Service<
             // An earlier contributor may not have opened the game since the town started paying for carts.
             if (g.counted > g.cartPay) yield* payCart(o, g.playerId, g.counted, g.counted - g.cartPay, now);
             const amount = F.shareOf(o.pay, g.counted, total);
-            const grant = sender === g.playerId && tier !== undefined ? F.helpFor(tier) : yield* helpFor(g.playerId);
-            const help = F.shareOf(grant, g.counted, total);
+            const earlier = before?.playerId === g.playerId ? countsOf(before.given) : undefined;
+            const help = F.orderHelp(want, countsOf(g.given), g.counted, earlier);
             if (amount > 0)
               yield* coins.post(
                 g.playerId,
@@ -396,33 +397,31 @@ export class TownOrders extends Context.Service<
               ON CONFLICT (town, n, player_id) DO UPDATE SET
                 given = excluded.given, counted = excluded.counted, cart_pay = excluded.cart_pay, at = excluded.at
             `;
-            if (counted + others >= target)
-              yield* fill(o, yield* giftsTo({ town: o.town, n: o.n }), now, player, card.value.tier);
+            if (counted + others >= target) yield* fill(o, yield* giftsTo({ town: o.town, n: o.n }), now, want, had);
           }
           yield* built(player, card.value.built ?? [], now);
         }).pipe(Effect.orDie);
 
       const street = SqlSchema.findOne({
         Request: Schema.Int,
-        Result: Schema.Struct({ built: Schema.Int, filled: Schema.Int, orderGoods: Schema.Int, received: Schema.Int }),
+        Result: Schema.Struct({ built: Schema.Int, orderGoods: Schema.Int, received: Schema.Int }),
         execute: (town) => sql`
           SELECT (SELECT coalesce(sum(sold), 0) FROM town_built WHERE town = ${town}) AS built,
             coalesce((SELECT received FROM post_received WHERE town = ${town}), 0) AS received,
-            (SELECT coalesce(sum(counted), 0) FROM town_gifts WHERE town = ${town}) AS orderGoods,
-            count(filled_at) AS filled
-          FROM town_orders WHERE town = ${town}
+            (SELECT coalesce(sum(counted), 0) FROM town_gifts WHERE town = ${town}) AS orderGoods
         `,
       });
       const marks = (town: number) =>
         street(town).pipe(
-          Effect.map(({ built: sold, filled, orderGoods, received }) => postMarks(received, sold, filled, orderGoods)),
+          Effect.map(({ built: sold, orderGoods, received }) =>
+            postMarks(received, sold + orderGoods + (streetCredit.get(town) ?? 0)),
+          ),
           Effect.orDie,
         );
 
       const shown = (player: PlayerId, now: number) =>
         Effect.gen(function* () {
           const rows = yield* boards(now, player);
-          const help = yield* helpFor(player);
           const gifts = yield* boardGifts(player);
           const credited = new Map((yield* trade(undefined)).map((r) => [r.town, r.goods]));
           const towns = regions.now()?.world.towns ?? [];
@@ -449,7 +448,10 @@ export class TownOrders extends Context.Service<
                       members: to.filter((g) => g.counted > 0).length,
                       yours: yours === undefined ? {} : F.tally(countsOf(yours.given)),
                       target: posted.target,
-                      help,
+                      help: Math.min(
+                        ...F.ALL_ITEMS.filter((k) => posted.want[k]).map((k) => F.helpFor(k, posted.target)),
+                      ),
+                      helpGiven: yours ? F.orderHelp(posted.want, countsOf(yours.given), yours.counted) : 0,
                       pay: open.pay,
                       cartPay: yours?.cartPay ?? 0,
                       anyone: true,
@@ -457,6 +459,7 @@ export class TownOrders extends Context.Service<
               next: next === undefined ? null : F.tally(F.poolOf(countsOf(next.want), next.carried).want),
               filled: (open?.n ?? 1) - 1,
               orderGoods: credited.get(place) ?? 0,
+              streetCredit: streetCredit.get(place) ?? 0,
               paid: paid === undefined ? null : { n: paid.n, coins: paid.paid ?? 0, help: paid.help },
               built: { all: builtAt(all, place), yours: builtAt(mine, place) },
             };

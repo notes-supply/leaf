@@ -1,5 +1,6 @@
 // What the country's interface says and offers, worked out from what the page knows: no DOM, no clock of its own.
 import { clamp, type PlayerName, whole } from "@sequoia-leaf/core";
+import { nextMark } from "@sequoia-leaf/core/keepers.ts";
 import { fits, suggestedHome } from "@sequoia-leaf/country";
 import { FELL_FLAT, FELLING, GOALS, HOME_ROOM, item, RISE_TOP, shareOf as split } from "@sequoia-leaf/factory";
 import { type Site, STAND, type Stand, type Town, type World } from "@sequoia-leaf/world";
@@ -54,11 +55,13 @@ export interface Board {
     /** The goods share one target. Help is measured in tenths of worth. */
     readonly target?: number;
     readonly help?: number;
+    readonly helpGiven?: number;
   } | null;
   readonly next: Readonly<Record<string, number>> | null;
   readonly filled: number;
   /** All goods credited to orders, including earlier ones. Absent on older boards. */
   readonly orderGoods?: number;
+  readonly streetCredit?: number;
   readonly paid: { readonly n: number; readonly coins: number; readonly help?: number } | null;
   /** How many of each good it builds with members have sold to its building for ever, and you (none from a Leaf before it). */
   readonly built?: { readonly all: Readonly<Record<string, number>>; readonly yours: Readonly<Record<string, number>> };
@@ -839,10 +842,11 @@ export function shareOf(o: NonNullable<Board["order"]>) {
       ? Object.entries(o.yours).reduce((n, [k, v]) => n + Math.min(v, o.cap[k] ?? 0), 0)
       : sum(o.yours);
   const can = o.target === undefined ? sum(o.cap) : target - sum(o.given) + gave;
+  const help = o.helpGiven ?? split(o.help ?? 0, gave, target);
   return {
     now: split(o.pay, gave, target),
     most: split(o.pay, can, target),
-    ...(o.help === undefined ? {} : { help: split(o.help, gave, target), possible: split(o.help, can, target) }),
+    ...(o.help === undefined ? {} : { help, possible: help + split(o.help, can - gave, target) }),
   };
 }
 
@@ -859,6 +863,7 @@ function orderOf(b: Board, c: Country) {
     bar: { done: sum(o.given), of: o.target ?? sum(o.want) },
     members: o.members,
     filled: b.filled,
+    nextMark: nextMark(b),
     gave: sum(o.yours),
     goods: Object.keys(o.want).map((key) => ({
       item: key,

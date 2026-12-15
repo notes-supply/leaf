@@ -192,7 +192,7 @@ export {
   wayBetween,
   wayTo,
 } from "./towns.ts";
-export { helpFor, helpLeft } from "./town-help.ts";
+export { helpFor, helpLeft, orderHelp } from "./town-help.ts";
 export { TOWN_BUILDS, TOWN_ORDERS } from "./content/towns.ts";
 export { madePerMinute } from "./planner.ts";
 export { tally, untally } from "./counted.ts";

@@ -1,4 +1,4 @@
-import { POST, postMarks } from "./post.ts";
+import { postGoods, postMarks } from "./post.ts";
 
 /** A street opens from the square outwards. A sign belongs to one trade in one town.
  * The positions are permanent, like the numbers of the towns. Append new trades at the end. */
@@ -37,7 +37,7 @@ const goods = (xs: Goods = {}) => Object.values(xs).reduce((a, b) => a + b, 0);
 
 interface Trade {
   readonly built?: { readonly all: Goods };
-  readonly filled: number;
+  readonly streetCredit?: number;
   readonly orderGoods?: number;
   readonly order: { readonly given: Goods } | null;
 }
@@ -45,9 +45,18 @@ interface Trade {
 /** Older boards tell us only the current order. */
 const ordered = (board?: Trade) => board?.orderGoods ?? goods(board?.order?.given);
 
+/** Goods in the street, including the credit that kept every existing mark at the change. */
+const delivered = (board?: Trade) => goods(board?.built?.all) + ordered(board) + (board?.streetCredit ?? 0);
+
 /** The same marks open a shop on the map and at its counter. */
 export function marksAt(board: Trade | undefined, received: number): number {
-  return postMarks(received, goods(board?.built?.all), board?.filled ?? 0, ordered(board));
+  return postMarks(received, delivered(board));
+}
+
+/** The next mark can be closer than the next shop. */
+export function nextMark(board?: Trade): number {
+  const total = delivered(board);
+  return postGoods(postMarks(0, total) + 1) - total;
 }
 
 /** The next keeper can open early from a mix of letters and goods, including a partial cart. */
@@ -57,8 +66,7 @@ export function nextShop(board: Trade | undefined, received: number, plots: numb
   const next = shop < plots ? SHOPS[shop] : undefined;
   if (!next) return null;
   const letters = next.at - marks;
-  const part = (goods(board?.built?.all) + ordered(board)) % POST.goodsPerMark;
-  return { shop, name: next.name, letters, goods: letters * POST.goodsPerMark - part };
+  return { shop, name: next.name, letters, goods: postGoods(next.at - received) - delivered(board) };
 }
 
 export function shopsAt(marks: number, plots: number): number {

@@ -289,7 +289,7 @@ function postLife(
     if (post.marks < FESTIVAL[0].at) break;
     const x = s.x + s.w / 2;
     const y = s.y + s.h;
-    if (filled) draw(flowerBox(filled, i), x, y + 0.25, 0);
+    if (filled) draw(flowerBox(filled, i, open), x, y + 0.25, 0);
     draw(art.lanterns, x, y, 14, 53);
     if (post.marks >= FESTIVAL[1].at) draw(art.flags, x, y, 32);
     if (i >= post.marks - 1) break;
