@@ -12,7 +12,7 @@ import {
   townSells,
   type Yard,
 } from "@sequoia-leaf/factory";
-import { exact } from "@sequoia-leaf/kit/say.ts";
+import { exact, whole } from "@sequoia-leaf/kit/say.ts";
 
 /** As in deliver, the depot buys the contents of a packed load. All sums stay in thousandths. */
 function sale(home: Yard, town: number, item: Item): number {
@@ -59,3 +59,9 @@ export function cartSales(home: Yard, town: number, line: readonly Item[], wants
 
 /** A fractional price is a price too. coinsText rounds it to a whole Coin. */
 export const paid = (milli: number): string => (milli === MILLI ? "1 Coin" : `${exact(milli / MILLI)} Coins`);
+
+/** The same good can earn two prices on one trip when the order fills. */
+export function unitPrice({ ordered, each }: ReturnType<typeof cartValue>, count: number): string {
+  if (ordered > 0 && ordered < count) return `${whole(ordered)} at ${paid(MILLI)}, then ${paid(each)} each`;
+  return `${paid(ordered ? MILLI : each)} each`;
+}

@@ -7,8 +7,6 @@ import {
   NONE,
   ringSize,
   type Route,
-  townAsks,
-  townBuilds,
   WAITING,
   type Yard,
 } from "@sequoia-leaf/factory";
@@ -72,7 +70,6 @@ export function selling(home: Yard, town: number, goods: readonly Freight[]) {
   return goods.map(({ item, waiting, aboard }) => ({
     item,
     count: waiting + aboard,
-    half: !townAsks(home, town, item) && !townBuilds(home, town, item),
-    price: cartValue(home, town, item, waiting + aboard).total,
+    ...cartValue(home, town, item, waiting + aboard),
   }));
 }

@@ -1453,7 +1453,8 @@ function steps(view: Scene, at: number, focus = ""): Step[] {
     ...(hasCartOrder
       ? [...press("Max"), until(button("Buy "), "The loading dock has no quote"), ["hoverAt", "({x:1,y:1})"]]
       : []),
-    ...(hasCartOrder && w === 360
+    // Show the buyer, prices and the fixed cart controls together on both phone sheets.
+    ...(hasCartOrder && w < 660
       ? [
           [
             "eval",
