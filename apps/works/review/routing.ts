@@ -28,12 +28,18 @@ export async function followCrate(j: Journey, near: Near) {
   if (typeof from !== "string" || typeof to !== "string" || from === to) throw Error("No separate belts");
   const here = await j.point(centre(shut));
   const reopen = button("Open it", card + " button");
-  await j.tap("Shut it", here);
-  await j.until("the gear held back", `${reopen} && !${outlet}`);
-  if (!(await j.read(`${reopen}.contains(document.elementFromPoint(${here.x},${here.y}))`)))
-    throw Error("The lid moved when the warning cleared");
-  await j.tap("Open it", here);
-  await j.until("the same belt without room", `${outlet}?.dataset.ref === "${to}"`);
+  // Reverse it again at the same spot. The draw after the first click must
+  // remember the lid as it stood after the click, not before.
+  const shutAndOpen = async () => {
+    await j.tap("Shut it", here);
+    await j.until("the gear held back", `${reopen} && !${outlet}`);
+    if (!(await j.read(`${reopen}.contains(document.elementFromPoint(${here.x},${here.y}))`)))
+      throw Error("The lid moved when the warning cleared");
+    await j.tap("Open it", here);
+    await j.until("the same belt without room", `${outlet}?.dataset.ref === "${to}"`);
+  };
+  await shutAndOpen();
+  await shutAndOpen();
   const follow = async (label: string, press: string, ref: string) => {
     await j.press(label, press);
     await j.until(label, pinned(ref));

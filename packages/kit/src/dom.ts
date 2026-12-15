@@ -20,6 +20,7 @@ export function pressHeld(down: Pick<PointerEvent, "pointerType" | "target"> | n
     (down.pointerType === "mouse" || (down.target instanceof Element && !!down.target.closest(CONTROLS)));
   if (held || owed.size === 0) return;
   page.after(0, () => {
+    if (held) return; // A new press began before this draw. Its lift will drain the queue.
     const due = [...owed];
     owed.clear();
     for (const fn of due) fn();

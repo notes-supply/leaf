@@ -462,6 +462,26 @@ describe("on a page, the second press is only on a button that shows the questio
 });
 
 describe("nothing is drawn again under a held button", () => {
+  test("a press before the queued draw keeps the button until its own click too", async () => {
+    let draws = 0;
+    const draw = unheld(() => {
+      draws++;
+    });
+    const down = { pointerType: "mouse", target: null };
+    pressHeld(down);
+    draw();
+    pressHeld(null);
+    pressHeld(down);
+    try {
+      await Bun.sleep(1);
+      expect(draws).toBe(0);
+    } finally {
+      pressHeld(null);
+    }
+    await Bun.sleep(1);
+    expect(draws).toBe(1);
+  });
+
   test("a part and a card wait for the button to lift, the card until after the click it ends in", async () => {
     let says = "a";
     const drawn: string[] = [];
