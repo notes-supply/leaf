@@ -128,6 +128,7 @@ import {
   type Plot,
   TINTS,
 } from "./tables.ts";
+import { townPickup } from "./towns.ts";
 import { type Buyer, dispatch } from "./trade.ts";
 import { placeYard } from "./whole.ts";
 import type { Yard } from "./yard.ts";
@@ -222,6 +223,7 @@ interface Carries
   boardBack: { readonly back: number };
   /** Sends the loading dock on the tile to a town by cart (`routes.ts`, `sendToTown`): the town by its place in the world's towns. */
   send: At & { readonly town: number };
+  townPickup: { readonly town: number; readonly n: number; readonly send: boolean };
   dispatch: At & Buyer & { readonly price: number };
   /**
    * Joins the loading dock on the tile to a cart dock in another of the player's yards by cart (`routes.ts`,
@@ -715,6 +717,15 @@ export const COMMANDS: { readonly [D in Name]: Spec<D> } = {
     read: (v, f) => (f.spot && whole(v.town, SITE_MOST) ? { do: "send", town: v.town, ...f.spot } : null),
     write: (a) => ({ town: a.town, ...spot(a) }),
     act: (y, a, _coins, no) => doneUnless(sendToTown(y.home ?? y, y.site, at(y, a.x, a.y), a.town), no),
+  },
+  townPickup: {
+    refused: "cannot_send",
+    read: (v) =>
+      whole(v.town, SITE_MOST) && whole(v.n, 1e9) && typeof v.send === "boolean"
+        ? { do: "townPickup", town: v.town, n: v.n, send: v.send }
+        : null,
+    write: (a) => ({ town: a.town, n: a.n, send: a.send }),
+    act: (y, a, _coins, no) => doneUnless(townPickup(y, a.town, a.n, a.send), no),
   },
   dispatch: {
     refused: "cannot_send",

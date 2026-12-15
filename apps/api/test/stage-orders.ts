@@ -1,9 +1,8 @@
 /**
  * The towns' orders on the play server (`play.ts`, `POST /test/play/orders`), for pictures: every yard on a home site
  * past tier 2's commission (the asker's and the neighbours') sends a loading dock to Saltby with sixteen carts already spread along the road, three
- * neighbours have given toward Saltby's order (two their whole share, one half of it), and the asker has a second dock
+ * neighbours have given different goods toward Saltby's order, and the asker has a second dock
  * whose cart carries stone, which no order asks for and sells for half. Answers Saltby's place and that dock's tile.
- * With `{ "anyone": true }`, Saltby's order opened seven hours ago, so it is open to all (`F.capAt`).
  */
 import type { PlayerId } from "@sequoia-leaf/core";
 import * as F from "@sequoia-leaf/factory";
@@ -42,18 +41,24 @@ export const stageOrders = (asker: PlayerId, ops: readonly unknown[] = []) =>
     const now = yield* Clock.currentTimeMillis;
     const saltby = world?.towns.findIndex((t) => t.name === "Saltby") ?? -1;
     if (world === undefined || saltby < 0) return { is: "no_saltby" };
-    const anyone = ops.some((op) => typeof op === "object" && op !== null && Reflect.get(op, "anyone") === true);
     const cart = ops.some((op) => typeof op === "object" && op !== null && Reflect.get(op, "cart") === true);
-    const first = yield* orders.told(now);
-    if (anyone && first[saltby])
-      yield* sql`
-        UPDATE town_orders SET posted_at = ${now - 7 * 60 * 60 * 1000} WHERE town = ${saltby} AND n = ${first[saltby].n}
-      `;
-    const told = anyone ? yield* orders.told(now) : first;
+    // Give the capital a row of planted stalls through the same settlement path as a delivery.
+    if (ops.some((op) => typeof op === "object" && op !== null && Reflect.get(op, "flowers") === true)) {
+      const town = world.towns.findIndex((t) => t.kind === "capital");
+      for (let i = 0; i < 8; i++) {
+        const open = (yield* orders.told(now, asker))[town];
+        if (!open) throw new Error("No capital order");
+        const [name] = Object.keys(open.want);
+        if (!name) throw new Error("Missing goods");
+        const gave = { [name]: open.limit };
+        yield* sql.withTransaction(orders.keep(asker, JSON.stringify({ gifts: [{ town, n: open.n, gave }] }), now));
+      }
+    }
+    const told = yield* orders.told(now);
     const order = told[saltby];
     if (order === null || order === undefined) return { is: "no_order" };
-    // Each member's share, as before the order opened to all.
-    const shares = (first[saltby] ?? order).cap;
+    const shares = order.want;
+    const choices = Object.keys(shares);
     let stone: { x: number; y: number } | null = null;
     let onArrival = 0;
     const held = yield* claims.all;
@@ -62,13 +67,12 @@ export const stageOrders = (asker: PlayerId, ops: readonly unknown[] = []) =>
         SELECT state, rev FROM play_state WHERE player_id = ${c.playerId} AND game = 'works'
       `;
       if (row === undefined) continue;
-      // Three neighbours have given: two their whole share, one half of it.
+      // The order still has room for a delivery by the member playing.
       if (c.playerId !== asker && k < 4) {
-        const share = k < 2 ? 1 : 0.5;
-        const gave = Object.fromEntries(
-          Object.entries(shares).map(([name, n]) => [name, Math.floor(Number(n) * share)]),
-        );
-        const counted = Object.values(gave).reduce((a, b) => a + b, 0);
+        const name = choices[k % choices.length];
+        if (!name) throw new Error("Missing order goods");
+        const counted = 12 + k * 5;
+        const gave = { [name]: counted };
         onArrival += counted;
         yield* sql`
           INSERT INTO town_gifts (town, n, player_id, given, counted, at)

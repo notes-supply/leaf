@@ -24,6 +24,7 @@ import townBuilt from "../migrations/0072_town_built.ts";
 import worldOutposts from "../migrations/0073_world_outposts.ts";
 import ordersSized from "../migrations/0074_town_orders_sized.ts";
 import cartPay from "../migrations/0082_town_cart_pay.ts";
+import townHelp from "../migrations/0093_town_help.ts";
 import { CATCHUP_PACE, yardScope } from "../src/play/catching.ts";
 import { Coins } from "../src/play/coins.ts";
 import { yardEncoder } from "../src/play/copy.ts";
@@ -96,6 +97,7 @@ const Header = Schema.Struct({
         given: Schema.String,
         counted: Schema.Int,
         cart_pay: Schema.optional(Schema.Int),
+        help: Schema.optional(Schema.Int),
         paid: Schema.NullOr(Schema.Int),
         late: Schema.Int,
         at: Schema.Int,
@@ -319,7 +321,7 @@ const finish = (player: PlayerId, lands: F.Lands, out: Outcome) =>
     }>`SELECT coalesce(max(id), 0) AS before FROM coin_entries`;
     for (const card of out.cards) yield* towns.keep(player, card.postcard, card.at);
     const built = yield* sql`SELECT town, thing, sold FROM town_built WHERE player_id=${player} ORDER BY town, thing`;
-    const gifts = yield* sql`SELECT town, n, player_id, given, counted, paid, late, cart_pay FROM town_gifts
+    const gifts = yield* sql`SELECT town, n, player_id, given, counted, paid, late, cart_pay, help FROM town_gifts
       WHERE (town, n) IN (SELECT town, n FROM town_gifts WHERE player_id = ${player})
       ORDER BY town, n, player_id`;
     const entries = yield* sql`SELECT player_id, key, amount FROM coin_entries WHERE id > ${before} ORDER BY key`;
@@ -498,12 +500,25 @@ const inspect = (home: Home, hour: boolean, totals: Totals, turn: Turn) =>
     yield* sql`SAVEPOINT home`;
     const towns = yield* TownOrders;
     const trading = accepted === "town";
-    const market = world === null ? null : { ...world, orders: yield* towns.told(at), builds: towns.builds() };
+    const market =
+      world === null
+        ? null
+        : {
+            ...world,
+            orders: yield* towns.told(at, player),
+            townHelp: yield* towns.earned(player),
+            builds: towns.builds(),
+          };
     const told = market === null ? given : { ...given, world: market };
     const sent = trading
       ? market
-      : ids.length > 1 && world?.between
-        ? { names: [], ways: [], between: world.between }
+      : (ids.length > 1 && world?.between) || (accepted === "gift" && market?.townHelp)
+        ? {
+            names: [],
+            ways: [],
+            ...(world?.between ? { between: world.between } : {}),
+            townHelp: market?.townHelp ?? 0,
+          }
         : undefined;
     totals.accepted++;
     if (clocked) totals.clockedAccepted++;
@@ -571,6 +586,7 @@ function replay(
       yield* townBuilt;
       yield* ordersSized;
       yield* cartPay;
+      yield* townHelp;
       // Outposts held, read as each yard is told its roads between gates (`WorldClaims.towns`): none on a lone home.
       yield* worldOutposts;
       for (const [table, rows] of Object.entries(tables)) {

@@ -74,6 +74,7 @@ export const VERSIONS: Readonly<Record<string, readonly number[]>> = {
     F.REDO,
     F.ARM_PICKUP,
     F.ARM_ENDS,
+    F.TOWN_HELP,
   ],
   cells: [F.VERSION, F.CLOCKED, F.SHARES_KEPT, F.BOXES, F.GOODS_STUDIED],
   standing: [1],
@@ -845,6 +846,16 @@ export function cases(seen: Seen): void {
   watch(seen, hop, "arm-pickup");
   sent(hop, { do: "hop", x: hx, y: hz, pickup: 4, reach: 0 });
   watch(seen, hop, "arm-ends");
+  const early = F.create({ seed: 5 });
+  const want = F.untally({ plank: 200, gear: 200 }, 200);
+  early.towns = {
+    names: ["Saltby"],
+    ways: [150],
+    orders: [{ n: 2, want, cap: want, limit: 190, last: [F.item("brick")] }],
+  };
+  early.townHelp = { earned: 800, used: 60 };
+  sent(early, { do: "townPickup", town: 0, n: 2, send: true });
+  watch(seen, early, "town-help");
   for (const part of PART_CASES) {
     const { y, read } = partYard(part);
     watch(seen, y, `part-${part.name}`, read);

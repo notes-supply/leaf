@@ -40,7 +40,6 @@ const totals = {
 const rows = db.query<{ state: string; player_id: string }, []>(
   "SELECT state, player_id FROM play_state WHERE game = 'works'",
 );
-const now = Date.now();
 for (const row of rows.iterate()) {
   totals.yards++;
   const lands = landsOf(row.state, new Map(F.landsNamed(row.state).map((id) => [id, land.get(id)?.body ?? ""])));
@@ -65,9 +64,8 @@ for (const row of rows.iterate()) {
       contributed = true;
       const had = gifts.get(o.town, o.n, row.player_id);
       const old = had ? { ...had, cartPay: had.cart_pay ?? 0 } : undefined;
-      const want = countsOf(o.want);
-      const cap = F.capAt(want, o.givers, o.opened, now + 3_600_000);
-      const result = cartReceipt(want, cap, gift.gave.slice(), old);
+      const { want } = F.poolOf(countsOf(o.want));
+      const result = cartReceipt(want, want, gift.gave.slice(), old);
       const prior = (old?.counted ?? 0) - (old?.cartPay ?? 0);
       if (result.coins < 0 || prior < 0) {
         totals.lost++;

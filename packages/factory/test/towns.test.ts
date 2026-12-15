@@ -129,7 +129,7 @@ describe("a route to a town", () => {
     ]);
     expect(back && F.check(back)).toBe(F.check(y));
     expect(F.keptLater(text)).toBe(false);
-    expect(F.keptLater(JSON.stringify({ ...JSON.parse(text), v: F.ARM_ENDS + 1 }))).toBe(true);
+    expect(F.keptLater(JSON.stringify({ ...JSON.parse(text), v: F.TOWN_HELP + 1 }))).toBe(true);
   });
 
   it("buys another cart by a command at the price shown, and refuses one at a price moved since", () => {
@@ -316,117 +316,125 @@ describe("a town's order", () => {
   });
 });
 
-/** A guild's active yards by the tier each has reached: `n` at each tier given. */
-const guildOf = (...at: (readonly [tier: number, n: number])[]): number[] =>
-  at.flatMap(([t, n]) => Array<number>(n).fill(t));
-
-describe("drawing an order", () => {
-  it("asks three goods the guild can make, one the town likes leading, each its part of 20 minutes of what the yards make, whole tens; the same every time", () => {
-    const tiers = guildOf([5, 20]);
-    const drawn = F.drawOrder({ town: 1, kind: "harbour", n: 1, tiers });
-    const goods = F.ALL_ITEMS.filter((k) => (drawn.want[k] ?? 0) > 0);
-    expect(goods.length).toBe(3);
-    expect(goods.some((k) => ["glass", "pot", "oil", "pipe"].includes(F.itemName(k)))).toBe(true);
-    expect(goods.every((k) => (drawn.want[k] ?? 0) % F.TOWN_ORDERS.step === 0)).toBe(true);
-    // The lead good (3 of 6 parts): 20 yards of tier 5, 20 minutes each, of what a yard of tier 5 makes of it.
-    const lead = goods.find((k) => ["glass", "pot", "oil", "pipe"].includes(F.itemName(k)));
-    if (lead === undefined) throw new Error("no liked good");
-    const made = 20 * F.TOWN_ORDERS.minutesPerYard * F.madePerMinute(5, lead);
-    const least = (F.TOWN_ORDERS.leastWorth / (F.ITEM_INFO[lead]?.worth ?? 1)) * (3 / 6);
-    expect(Math.abs((drawn.want[lead] ?? 0) - Math.max(made / 2, least))).toBeLessThanOrEqual(F.TOWN_ORDERS.step / 2);
-    const worth = goods.reduce((n, k) => n + (drawn.want[k] ?? 0) * (F.ITEM_INFO[k]?.worth ?? 0), 0);
-    expect([drawn.pay, drawn.givers]).toEqual([Math.round(worth * F.TOWN_ORDERS.payPerWorth), 4]);
-    expect(F.drawOrder({ town: 1, kind: "harbour", n: 1, tiers })).toEqual(drawn);
-    expect(F.drawOrder({ town: 1, kind: "harbour", n: 2, tiers })).not.toEqual(drawn);
-  });
-
-  it("is always one the guild can fill under the cap: its lead good half the active yards can make, every good as many as it takes members", () => {
-    const guilds = [
-      guildOf([1, 1]),
-      guildOf([2, 3]),
-      guildOf([1, 2], [9, 2]),
-      guildOf([0, 5], [3, 3], [8, 1]),
-      guildOf([2, 10], [10, 2]),
-      guildOf([3, 6], [5, 6], [7, 6]),
-      guildOf([1, 30], [6, 4]),
-      guildOf([4, 1], [5, 1], [6, 1], [7, 1], [8, 1], [9, 1]),
-      guildOf([2, 20], [4, 20], [6, 5]),
-      guildOf([0, 3]),
-      [],
-    ];
-    for (const tiers of guilds) {
-      const able = tiers.filter((t) => t > 0);
-      const yards = Math.max(1, able.length);
-      for (const [town, kind] of ["capital", "harbour", "crossing", "hills", "wood-edge", "open"].entries())
-        for (let n = 1; n <= 12; n++) {
-          const o = F.drawOrder({ town, kind, n, tiers });
-          const cap = F.capOf(o.want, o.givers);
-          expect(o.givers).toBe(Math.min(4, yards));
-          const goods = F.ALL_ITEMS.filter((k) => (o.want[k] ?? 0) > 0);
-          expect(goods.length).toBe(3);
-          const makers = goods.map((k) => (able.length === 0 ? 1 : F.yardsMaking(able, k)));
-          goods.forEach((k, i) => {
-            // Enough members make it to give all it wants, each no more than the cap.
-            expect(Math.min(makers[i] ?? 0, o.givers) * (cap[k] ?? 0)).toBeGreaterThanOrEqual(o.want[k] ?? 0);
-          });
-          // The lead good: one half the active yards make.
-          expect(Math.max(...makers)).toBeGreaterThanOrEqual(Math.min(yards, Math.ceil(yards / 2)));
-        }
+describe("one shared town order", () => {
+  it("can always be filled by a single starter mill, with two other choices and a different staple next", () => {
+    const start = F.makeable(F.create());
+    for (const [town, kind] of Object.keys(F.TOWN_ORDERS.likes).entries()) {
+      let last = -1;
+      for (let n = 1; n <= 24; n++) {
+        const drawn = F.drawOrder({ town, kind, n });
+        const pool = F.poolOf(drawn.want);
+        const goods = F.ALL_ITEMS.filter((k) => pool.want[k]);
+        const staple = goods.find((k) => start.includes(k));
+        expect(goods).toHaveLength(3);
+        expect(staple).toBeDefined();
+        expect(staple).not.toBe(last);
+        last = staple ?? -1;
+        expect(pool.target).toBe(F.CART_HOLDS);
+        expect(goods.every((k) => pool.want[k] === pool.target)).toBe(true);
+        expect(goods.some((k) => F.TOWN_ORDERS.likes[kind]?.includes(F.itemName(k)))).toBe(true);
+        expect(F.drawOrder({ town, kind, n })).toEqual(drawn);
+      }
     }
   });
 
-  it("is sized by what the active yards make: never below its least worth, larger with more yards and later tiers", () => {
-    const pay = (tiers: number[], n = 1) => F.drawOrder({ town: 0, kind: "capital", n, tiers }).pay;
-    const least = F.TOWN_ORDERS.leastWorth * F.TOWN_ORDERS.payPerWorth;
-    for (const tiers of [guildOf([2, 1]), guildOf([3, 1]), []]) {
-      expect(pay(tiers)).toBeGreaterThanOrEqual(least);
-      expect(pay(tiers)).toBeLessThan(1.1 * least);
+  it("counts either choice across one cart, sells the rest and stops quoting a full order", () => {
+    const { y, dock } = home();
+    const want = { gear: 200, plank: 200 };
+    const order = { n: 1, want, cap: want, limit: 42, last: [] };
+    F.FACTORY.advance(y, ctx(y.at, { names: TOWNS.names, ways: WAYS, orders: [null, order] }));
+    must(y, { do: "send", town: 1, x: dock[0], y: dock[1] });
+    const r = y.routes[0];
+    if (!r) throw Error("missing route");
+    for (let i = 0; i < 60; i++) F.push(r, F.WAITING, F.item(i < 21 ? "gear" : "plank"));
+    arrived(y, r);
+    expect(F.tally(F.gaveTo(y, 1, 1))).toEqual({ gear: 21, plank: 21 });
+    expect(y.depot[F.item("plank")]).toBe(18);
+    expect(F.buyerFor(y, [F.item("gear")])).toBeNull();
+    const back = F.decode(F.encode(y));
+    if (!back) throw Error("unreadable order");
+    expect(F.orderLeft(back, 1, F.item("plank"))).toBe(0);
+    expect(F.check(back)).toBe(F.check(y));
+  });
+
+  it("collects only surplus from a starter depot and never rolls a pickup into the next order", () => {
+    const y = F.create();
+    const want = { plank: 200, brick: 200 };
+    const world = { names: TOWNS.names, ways: WAYS, orders: [null, { n: 1, want, cap: want, limit: 200, last: [] }] };
+    F.FACTORY.advance(y, ctx(y.at, world));
+    const send = { do: "townPickup", town: 1, n: 1, send: true };
+    expect(give(y, { ...send, n: 2 })).toMatchObject({ refused: "cannot_send" });
+    must(y, send);
+    F.deliver(y, F.item("plank"), 22);
+    expect(y.open.done[F.goal("planks")]).toBe(1);
+    expect(F.tally(F.gaveTo(y, 1, 1))).toEqual({ plank: 10 });
+    const back = F.decode(F.encode(y));
+    if (!back) throw Error("unreadable pickup");
+    expect(F.check(back)).toBe(F.check(y));
+    must(back, { ...send, send: false });
+    F.deliver(back, F.item("plank"), 10);
+    expect(F.tally(F.gaveTo(back, 1, 1))).toEqual({ plank: 10 });
+    must(back, send);
+    F.deliver(back, F.item("plank"), 300);
+    expect(F.tally(F.gaveTo(back, 1, 1))).toEqual({ plank: 200 });
+    F.FACTORY.advance(
+      back,
+      ctx(back.at, { ...world, orders: [null, { n: 2, want, cap: want, limit: 200, last: [] }] }),
+    );
+    expect(back.townPickup).toBeNull();
+    F.deliver(back, F.item("plank"), 25);
+    expect(F.postcard(back).gifts).toEqual([{ town: 1, n: 1, gave: { plank: 200 } }]);
+    const grown = F.create({ tier: 3 });
+    F.FACTORY.advance(grown, ctx(grown.at, world));
+    expect(give(grown, send)).toMatchObject({ refused: "cannot_send" });
+  });
+
+  it("keeps every option on a large posted order and adds a mill good where needed", () => {
+    const pool = F.poolOf(F.untally({ wire: 8000, tool: 1000, pipe: 100 }, 1e6));
+    expect(pool.target).toBe(5 * F.CART_HOLDS);
+    expect(F.tally(pool.want)).toEqual({ plank: 1000, wire: 1000, tool: 1000, pipe: 1000 });
+  });
+
+  it("saves a proportional match from each tier and never finishes research with help alone", () => {
+    for (let tier = 0; tier < F.TIERS.length; tier++) {
+      const expected = F.ALL_GOALS.filter((g) => F.GOALS[g]?.tier === Math.max(3, tier)).reduce(
+        (n, g) => n + (F.ASK[g] ?? 0),
+        0,
+      );
+      expect(F.helpFor(tier)).toBe(Math.floor(expected / 100));
+      expect(F.shareOf(F.helpFor(tier), 50, 200)).toBe(Math.floor(expected / 400));
     }
-    for (let n = 1; n <= 6; n++) {
-      expect(pay(guildOf([7, 8]), n)).toBeGreaterThan(pay(guildOf([7, 2]), n));
-      expect(pay(guildOf([9, 4]), n)).toBeGreaterThan(pay(guildOf([5, 4]), n));
-    }
-    // The study's guess at Guild Town's active yards (MASSIVE.md section 5): far past the 4,000 Coins of the worth rule.
-    const guild = guildOf([1, 1], [2, 1], [3, 2], [4, 5], [5, 4], [6, 3], [8, 1], [9, 3]);
-    expect(pay(guild)).toBeGreaterThan(5 * 4_000);
-    // However large the guild, each good stays within what a yard reads.
-    const huge = F.drawOrder({ town: 0, kind: "capital", n: 1, tiers: guildOf([10, 100_000]) });
-    expect(Math.max(...huge.want)).toBeLessThanOrEqual(F.TOWN_ORDERS.mostEach);
-  });
-});
-
-describe("a member's share of an order", () => {
-  const order = (goods: Record<string, number>): F.Counts => F.untally(goods, 1e9);
-  const want = order({ ingot: 390, gear: 350, hamper: 230 });
-  const cap = F.capOf(want, 4);
-
-  it("is the cap for the order's first six hours; after that any member may give all it wants, so one member fills it", () => {
-    const opened = Date.UTC(2026, 11, 13, 9);
-    const hour = 60 * 60 * 1000;
-    expect(F.sharedUntil(opened)).toBe(opened + F.TOWN_ORDERS.shareHours * hour);
-    expect(F.capAt(want, 4, opened, opened)).toEqual(cap);
-    expect(F.capAt(want, 4, opened, opened + 6 * hour - 1)).toEqual(cap);
-    expect(F.capAt(want, 4, opened, opened + 6 * hour)).toEqual(want);
-    expect(F.countedOf(want, F.capAt(want, 4, opened, opened + 7 * hour), want)).toBe(970);
+    const y = F.create({ tier: 3 });
+    const help = F.helpFor(10);
+    const opening = ctx(y.at, { names: [], ways: [], townHelp: help });
+    F.FACTORY.advance(y, opening);
+    const g = F.goal("oilpress");
+    expect(F.study(y, g)).toBe(true);
+    expect(F.givenWorth(y.got[g])).toBe(0);
+    const k = F.item("timber");
+    expect(F.giveResearch(y, g, k, 10)).toBe(10);
+    expect(y.got[g]?.[k]).toBe(20);
+    const back = F.decode(F.encode(y));
+    if (!back) throw Error("unreadable research");
+    F.FACTORY.advance(back, opening);
+    expect(F.helpLeft(back)).toBe(help - 10 * (F.RESEARCH_WORTH[k] ?? 0));
+    expect(back.got[g]?.[k]).toBe(20);
+    expect(F.giveResearch(back, g, k, 90)).toBe(35);
+    expect(back.open.done[g]).toBe(1);
+    expect(F.helpLeft(back)).toBe(help - 45 * (F.RESEARCH_WORTH[k] ?? 0));
   });
 
-  it("counts each good the order wants up to the cap, and nothing it does not want", () => {
-    expect(F.countedOf(want, cap, order({ ingot: 120, gear: 10, plank: 500 }))).toBe(98 + 10);
-  });
-
-  it("pays a member their part of all that counted, rounded down, and nothing when nothing counted", () => {
-    expect(F.shareOf(1_400, 98, 970)).toBe(141);
-    expect(F.shareOf(1_400, 0, 970)).toBe(0);
-    expect(F.shareOf(1_400, 5, 0)).toBe(0);
-  });
-
-  it("is at most the share of all the order wants, the least that can count when it fills", () => {
-    expect(F.mostShareOf(want, 1_400, 98)).toBe(141);
-    expect(F.mostShareOf(want, 1_400, F.countedOf(want, cap, cap))).toBe(352);
-    // Four members each giving all they may fill it, and each is paid no more than that.
-    const total = 4 * F.countedOf(want, cap, cap);
-    expect(total).toBeGreaterThanOrEqual(970);
-    expect(F.shareOf(1_400, F.countedOf(want, cap, cap), total)).toBeLessThanOrEqual(352);
+  it("matches an outpost clearing from the same balance, never wasting a match on the last single good", () => {
+    const y = F.create({ tier: 5 });
+    const o = F.addOutpost(y, LAND, SITE);
+    const k = F.item("gear");
+    const plot = o.plots[0];
+    if (plot === undefined) throw Error("missing plot");
+    o.clearing = { plot, start: "#1", want: F.untally({ gear: 7 }, 7), filled: new Float64Array(F.ITEM_COUNT) };
+    F.FACTORY.advance(y, ctx(y.at, { names: [], ways: [], townHelp: 500 }));
+    expect(F.giveClearing(o, k, 10)).toBe(4);
+    expect(o.clearing.filled[k]).toBe(7);
+    expect(F.helpLeft(y)).toBe(500 - 3 * (F.RESEARCH_WORTH[k] ?? 0));
   });
 });
 

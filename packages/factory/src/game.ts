@@ -119,6 +119,9 @@ function runOn(y: Yard, now: number, more: () => boolean, c?: Command): boolean 
 function advance(y: Yard, ctx: Ctx): Yard {
   // These roads are for new routes. A shortcut through a new region must not reset carts already on the road.
   y.towns = townsFrom(y, ctx);
+  if (y.townPickup && y.towns.orders[y.townPickup.town]?.n !== y.townPickup.n) y.townPickup = null;
+  // A stale opening or a replay can neither grant a receipt twice nor spend it twice.
+  y.townHelp.earned = Math.max(y.townHelp.earned, ctx.world?.townHelp ?? 0);
   runOn(y, ctx.now, () => true);
   if (y.tick >= stillAt(y)) y.at = ctx.now;
   return y;

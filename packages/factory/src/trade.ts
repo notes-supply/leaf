@@ -6,7 +6,7 @@ import { arrivalOf } from "./orders.ts";
 import { sendToTown, townRefusal } from "./routes.ts";
 import { BELT, type Item, LOADING, locked, MILLI, NONE } from "./tables.ts";
 import { at } from "./tiles.ts";
-import { townBuilds, wayTo } from "./towns.ts";
+import { orderLeft, townBuilds, wayTo } from "./towns.ts";
 import type { Yard } from "./yard.ts";
 
 export interface Buyer {
@@ -28,8 +28,7 @@ function offerAt(y: Yard, town: number, item: Item): Offer | null {
   if (!name || wayTo(y, town) === null) return null;
   const order = y.towns.orders[town];
   if (order && (order.want[item] ?? 0) > 0) {
-    const given = y.gifts.find((g) => g.town === town && g.n === order.n)?.gave[item] ?? 0;
-    const left = (order.cap[item] ?? 0) - given;
+    const left = orderLeft(y, town, item);
     if (left > 0) return { town, name, item, order: order.n, left, each: 1 };
   }
   if (!townBuilds(y, town, item)) return null;

@@ -24,6 +24,7 @@ const Order = Schema.Struct({
   n: Schema.Int,
   want: Items,
   cap: Items,
+  limit: Schema.optionalKey(Schema.Int),
   last: Schema.Array(Schema.String),
 });
 const World = Schema.Struct({
@@ -39,6 +40,7 @@ const World = Schema.Struct({
     ),
   ),
   builds: Schema.optionalKey(Schema.Array(Schema.Array(Schema.String))),
+  townHelp: Schema.optionalKey(Schema.Int),
   orders: Schema.optionalKey(Schema.Array(Schema.NullOr(Order))),
 });
 

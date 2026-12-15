@@ -1,0 +1,27 @@
+{
+  "text": "{\"v\":46,\"land\":{\"w\":144,\"h\":108,\"x\":64,\"y\":48},\"seed\":5,\"tick\":0,\"charge\":0,\"at\":0,\"till\":0,\"bank\":0,\"told\":0,\"seen\":{\"tick\":0,\"till\":0,\"depot\":{}},\"plots\":[\"yard\"],\"done\":[],\"hand\":\"planks\",\"line\":[],\"got\":{\"planks\":{}},\"board\":[],\"serial\":0,\"handed\":0,\"swapAt\":0,\"depot\":{},\"sold\":0,\"paid\":0,\"cells\":\"AA==\",\"towns\":{\"names\":[\"Saltby\"],\"ways\":[150],\"orders\":[{\"n\":2,\"want\":{\"plank\":200,\"gear\":200},\"cap\":{\"plank\":200,\"gear\":200},\"limit\":190,\"last\":[\"brick\"]}]},\"townHelp\":{\"earned\":800,\"used\":60},\"townPickup\":{\"town\":0,\"n\":2}}",
+  "read": {
+    "coins": { "till": 0, "bank": 0, "paid": 0, "sold": 0, "handed": 0, "serial": 0 },
+    "told": 0,
+    "depot": [],
+    "seen": { "tick": 0, "till": 0, "depot": [] },
+    "plots": ["yard"],
+    "cleared": [],
+    "clearing": null,
+    "begun": 0,
+    "felled": [],
+    "spare": [
+      ["belt", 12],
+      ["gatherer", 1],
+      ["mill", 1]
+    ],
+    "goals": { "done": [], "hand": "planks", "queue": [], "line": [] },
+    "got": [],
+    "townHelp": { "earned": 800, "used": 60 },
+    "townPickup": { "town": 0, "n": 2 },
+    "board": { "orders": [], "swapAt": 0 },
+    "blueprints": { "open": 0, "kept": [] },
+    "away": null,
+    "pieces": []
+  }
+}

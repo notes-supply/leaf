@@ -221,6 +221,9 @@ const own = Schema.decodeUnknownOption(
           ]),
         ),
       ),
+      // A member can take up the last dock or stop collecting while their gift still awaits a fill.
+      gifts: Schema.optionalKey(Schema.Array(Schema.Unknown)),
+      townPickup: Schema.optionalKey(Schema.Struct({ town: Schema.Int, n: Schema.Int })),
       routes: Schema.optionalKey(Schema.Array(Schema.Struct({ town: Schema.optionalKey(Schema.Int) }))),
     }),
   ),
@@ -238,7 +241,8 @@ export function yardScope(state: string, ids: readonly string[]) {
     } else if (ids[next++] !== o.land) return;
   }
   if (next !== ids.length) return;
-  return routes.some((r) => r.town !== undefined) ? "town" : "own";
+  if (shape.townPickup || routes.some((r) => r.town !== undefined)) return "town";
+  return shape.gifts?.length ? "gift" : "own";
 }
 
 export const catchingUp = (m: Means) => {
@@ -284,14 +288,17 @@ export const catchingUp = (m: Means) => {
           const { state, dueAt } = found.value;
           const ids = early ? [] : played.needs(state);
           let trading = false;
+          let awaitingHelp = false;
           if (ids.length > 0) {
             if (played.id !== "works" || job.kind !== "tend" || dueAt === null || dueAt > job.at) return false;
             const scope = yardScope(state, ids);
             if (scope === undefined) return false;
             trading = scope === "town";
+            awaitingHelp = scope === "gift";
           }
           const { awards } = yield* m.store.given(player, false, job.at);
-          const world = trading || ids.length > 1 ? yield* m.worldFor(player, job.at, trading) : undefined;
+          const world =
+            trading || awaitingHelp || ids.length > 1 ? yield* m.worldFor(player, job.at, trading) : undefined;
           const room = yield* m.coins.room(player, job.at);
           const { guest } = found.value;
           const asking = {
