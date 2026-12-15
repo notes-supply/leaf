@@ -28,11 +28,11 @@ export function stillThere(home: Yard, end: DockEnd): boolean {
 
 export const dockLinks: { open(end: DockEnd): Promise<void> } = { open: () => Promise.resolve() };
 
-export function dockLink(end: DockEnd): HTMLButtonElement {
+export function dockLink(end: DockEnd, text = end.yard): HTMLButtonElement {
   const kind = KIND_INFO[end.load ? LOADING : CARTDOCK]?.name;
   return el("button", "k-named freight-end", {
     type: "button",
-    text: end.yard,
+    text,
     "aria-label": `Show ${kind} · ${end.yard} · ${end.where}`,
     "data-dock": end.load ? "loading" : "arrival",
     onclick: () => void dockLinks.open(end),

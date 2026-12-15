@@ -1,0 +1,9 @@
+{
+  "id": "works-freight-map",
+  "at": "2026-12-15T01:52Z",
+  "title": "Follow a load from your outpost",
+  "lines": [
+    "Press an outpost on the map to see what its seams hold and where its carts go.",
+    "Press a load to see what’s inside, or a yard name to find the cart dock there."
+  ]
+}

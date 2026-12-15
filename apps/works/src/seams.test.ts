@@ -30,6 +30,8 @@ test("a yard's seams by thing: those on plots it owns to work now, and all of th
   plot[2] = 255;
   const land: Land = { ...LAND, deposit, rich, plot };
   const owned = LAND.plots.map((p) => p.plot);
-  expect(seamCounts({ land, plots: owned })).toEqual([{ thing: item("ore"), now: 2, all: 3 }]);
+  const ore = { thing: item("ore"), load: item("ore30"), all: 3 };
+  expect(seamCounts({ land, plots: [] })).toEqual([{ ...ore, now: 0 }]);
+  expect(seamCounts({ land, plots: owned })).toEqual([{ ...ore, now: 2 }]);
   expect(seamCounts({ land: LAND, plots: owned })).toEqual([]);
 });

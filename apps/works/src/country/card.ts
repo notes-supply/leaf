@@ -16,6 +16,7 @@ import { type Site, STAND, type Stand, type Town, type World } from "@sequoia-le
 import { go, type Ride, seconds } from "@sequoia-leaf/world/ride";
 
 import { ROOM_TO_MOVE } from "../home/moving.ts";
+import type { Freight } from "../outposts/freight.ts";
 import type { Sale } from "../sends/prices.ts";
 import { type Post, postAt, type PostCard, type PostReceipt, type Run } from "./post.ts";
 
@@ -127,8 +128,8 @@ export interface Country {
     readonly building: number | null;
     /** Who holds a gate, by Leaf's last word (`outposts/calls.ts`); none for a free one. */
     readonly holder: (site: number) => string | null;
-    /** An outpost of yours's seam tiles as its card rows say them, by thing (to work now, and with every plot cleared). */
-    readonly seams?: (site: number) => readonly Fact[];
+    /** What this outpost gathers and where its loads go. */
+    readonly freight?: (site: number) => Freight | null;
   };
   /** A built yard that stands on no site yet (with the world open): the site suggested offers to move it there, or later. */
   readonly homeless?: boolean;
@@ -212,6 +213,7 @@ export interface Card {
   readonly said: string | null;
   readonly question: string | null;
   readonly buttons: readonly Button[];
+  readonly outpost?: { readonly town: number; readonly freight: Freight | null };
   /** One full cart of each good, before the loading dock is sent. */
   readonly sale?: { readonly town: number; readonly length: number; readonly goods: readonly Sale[] };
   /** The site whose land is shown on the card, as a yard made there would stand on it (a first home's). */
@@ -715,11 +717,10 @@ function siteCard(c: Country, site: Site, asked: Asked): Card {
       },
       { label: "Build at home", does: { home: true }, tone: "go", ...(building === null ? { off: true } : {}) },
     ];
-    const seams = c.outposts?.seams?.(site.id) ?? [];
+    const town = c.world.towns.findIndex((t) => t.id === site.town);
     return {
       ...card,
-      ...(seams.length === 0 ? {} : { facts: seams }),
-      lines: [...card.lines, "Put a gatherer on a seam. Belt its loads into a loading dock and press Send to…"],
+      outpost: { town, freight: c.outposts?.freight?.(site.id) ?? null },
       question: null,
       buttons: [...goButton(c, site.node, "Go"), ...build],
     };
