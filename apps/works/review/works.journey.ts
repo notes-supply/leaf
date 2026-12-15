@@ -16,6 +16,7 @@ import { POST_NAME } from "../src/country/passengers.ts";
 import { itemRef, machineRef, recipeRef } from "../src/ui/refs.ts";
 import { chargeVisit, chargeYard } from "./charge.ts";
 import { finishCommission, inspectCommission, inspectSideOrders, oneBeltShort, sideOrders } from "./commissions.ts";
+import { frameScreen, frameVisit, watchGaps } from "./field-frames.ts";
 import { goods, goodsYard } from "./goods.ts";
 import { growerLine, inspectGrower } from "./grower.ts";
 import { heatVisit, heatYard } from "./heat.ts";
@@ -91,6 +92,7 @@ const phone = phoneVisit
           ? 360
           : 0),
     );
+const framesVisit = process.env.LEAF_JOURNEY_PART === "frames";
 const viewport = phone ? (phone === 360 ? "360x800" : "412x915") : "1920x1080";
 async function enter(j: Journey): Promise<void> {
   // Aim after the letter rises. On a phone this used to put the dock's
@@ -2641,6 +2643,7 @@ async function buyCarts(j: Journey): Promise<void> {
 // Each key gets a fresh Town, yard and browser in its own CI job. Add an independent
 // visit here. Only put rows together when they need what the earlier presses did.
 const visits = {
+  frames: (j: Journey) => (framesVisit ? frameVisit(j, (dx, dy) => nearDepot(j, dx, dy)) : Promise.resolve()),
   "side-orders": (j: Journey) =>
     sideOrdersVisit ? j.rows([["Follow the goods on a side order", () => inspectSideOrders(j)]]) : Promise.resolve(),
   commissions: (j: Journey) =>
@@ -2962,6 +2965,7 @@ if (import.meta.main) {
     await Bun.write(
       init,
       `${writer ? (visiting || process.env.LEAF_JOURNEY_ROLL === "town" ? togetherRecording : recording) : ""}
+      ${framesVisit ? watchGaps : ""}
       (${watchPresses.toString()})();
       {
       const request = window.fetch;
@@ -3006,9 +3010,11 @@ if (import.meta.main) {
     }`,
     );
     const output = pictures ?? site;
+    const screen = framesVisit ? frameScreen(engine) : null;
+    const size = screen?.size ?? viewport;
     const args =
       engine === "firefox"
-        ? [join(import.meta.dir, "real-firefox.ts"), "-", "drive-home", viewport, "1", output]
+        ? [join(import.meta.dir, "real-firefox.ts"), "-", "drive-home", size, "1", output]
         : ["packages/kit/tools/drive.ts", "-", output, import.meta.path];
     return Bun.spawn([process.execPath, ...args], {
       ...(writer
@@ -3030,8 +3036,9 @@ if (import.meta.main) {
         ...(phone ? { LEAF_JOURNEY_PHONE: String(phone) } : {}),
         DRIVE_PACED: "1",
         DRIVE_INIT: init,
-        DRIVE_SIZE: viewport,
-        DRIVE_DPR: phone ? "2" : "1",
+        DRIVE_SIZE: size,
+        DRIVE_DPR: screen ? String(screen.dpr) : phone ? "2" : "1",
+        ...(screen && { REFRESH: String(screen.hz) }),
         PATH: `${process.env.HOME}/.cache/sequoia-rig/sway-local/bin:${process.env.PATH}`,
         ...(process.env.GITHUB_ACTIONS ? { DRIVE_ANGLE: "swiftshader" } : {}),
       },
@@ -3050,8 +3057,8 @@ if (import.meta.main) {
     const early = lessonVisit || studyVisit;
     const yard = early
       ? staged(studyVisit ? "study" : "small")
-      : stallsVisit
-        ? banks()
+      : stallsVisit || framesVisit
+        ? banks(framesVisit)
         : routingVisit || cartStopVisit || growerVisit
           ? routesYard()
           : charging
@@ -3098,7 +3105,7 @@ if (import.meta.main) {
       const town = world.towns.findIndex((t) => t.name === "Saltby");
       await stage(base, "world", [{ built: { town, sold: { glass: 21_869 - orders.onArrival } } }]);
     }
-    if (part === "tenth") await beforeTenth(base, world);
+    if (part === "tenth" || framesVisit) await beforeTenth(base, world);
     else await stage(base, "town", [{ coins: part === "keel" ? 25_000_000 : 1_000_000 }]);
     if (visiting) {
       await stage(base, "works", [{ text: F.encode({ ...yard, sold: 1_123_456_789 * F.MILLI }) }], crowdName(0));

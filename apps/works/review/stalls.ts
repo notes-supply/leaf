@@ -7,11 +7,19 @@ import { itemRef } from "../src/ui/refs.ts";
 import { card, link, type Near, next, open, pinned, placed } from "./line.ts";
 
 /** For the local frame proof surround the two banks with moving belts. Keep the same targets and taps. */
-export function banks(): F.Yard {
+export function banks(frames = false): F.Yard {
   const y = smelterBanks();
-  if (!process.env.SAY_FPS) return y;
+  if (!frames && !process.env.SAY_FPS) return y;
   for (const p of y.land.plots) if (p.ring === 1) y.plots.push(p.plot);
   const [dx, dz] = y.land.depot;
+  if (frames) {
+    // The paths to scattered docks are part of the layout, even on a silent yard.
+    for (let z = -20; z <= 20; z += 8)
+      for (let x = -20; x <= 20; x += 8) {
+        if (Math.abs(x) < 8 && Math.abs(z) < 8) continue;
+        F.build(y, F.LOADING, dx + x, dz + z, 0, Infinity);
+      }
+  }
   let count = 0;
   for (let z = dz - 24; z < dz + 24; z += 2)
     for (let x = dx - 24; x < dx + 24; x += 2) {

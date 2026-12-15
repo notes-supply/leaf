@@ -5,7 +5,9 @@
  * each yard, the measures a lane is held to, and a picture of its floor as the page paints it (`floorOf`) with
  * what stands as dark boxes, belts as grey, and the gate marked; then a sheet of all of them, the worst first.
  *
- *     bun apps/works/review/lanes.ts [out-dir] [--sites <n>]
+ *     bun apps/works/review/lanes.ts [out-dir] [--sites <n>] [--reads]
+ * With --reads, time the frames journey's yard on each site, before and after a fresh
+ * copy arrives. The regular pictures also check that the same lane is drawn.
  *
  * Measures: whether the trunk reached the depot's door; a branch for each dock; pixels of lane under what stands
  * (never more than its edge's wander: the lane runs between); the longest dead-straight run (points within 0.75
@@ -18,7 +20,7 @@ import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { deflateSync } from "node:zlib";
 
-import { fits, landOr, yardNeeds, yardRule } from "@sequoia-leaf/country";
+import { fits, holdsOn, landOr, yardNeeds, yardRule } from "@sequoia-leaf/country";
 import { type WorldGround, worldSiteGround } from "@sequoia-leaf/country/world";
 import * as F from "@sequoia-leaf/factory";
 import { give, staged } from "@sequoia-leaf/factory/test/yards.ts";
@@ -28,8 +30,13 @@ import { readGrey } from "@sequoia-leaf/world/png";
 import { floorOf } from "../src/art/ground.ts";
 import { gateOf, tellGate } from "../src/figure/gate.ts";
 import { costsOf, docksOf, type Lane, laneFor, laneMoved, laneTd, makeLane } from "../src/lane.ts";
+import { layout } from "../src/layout.ts";
+import { banks } from "./stalls.ts";
 
 const args = process.argv.slice(2);
+const reads = args.includes("--reads");
+if (reads) args.splice(args.indexOf("--reads"), 1);
+const busy = reads ? banks(true) : null;
 const sitesAt = args.indexOf("--sites");
 const many = sitesAt >= 0 ? Number(args.splice(sitesAt, 2)[1]) : 30;
 const out = resolve(args[0] ?? join(process.env["TMPDIR"] ?? "/tmp", "works-lanes"));
@@ -48,12 +55,18 @@ const ground: WorldGround = {
 /** A yard laid on a site's land as the claim route lays it, or null where it does not go. */
 function laidOn(y: F.Yard, site: Site): F.Yard | null {
   if (!fits(site, yardNeeds(y))) return null;
-  const parts = landOr(worldSiteGround(ground, site, world.sites.indexOf(site)), yardRule(y));
+  const rule = yardRule(y);
+  const parts = landOr(worldSiteGround(ground, site, world.sites.indexOf(site)), rule);
   if ("refused" in parts) return null;
   const body = F.landText(parts);
-  const land = F.landFromRecord(body, `site-${site.id}`);
+  const land = F.landFromRecord(body, new Bun.CryptoHasher("sha256").update(body).digest("hex"));
   if (land === null) return null;
-  const placed = F.placeOn(y, land);
+  const placed = F.placeOn(
+    y,
+    land,
+    holdsOn(rule.home?.built ?? null, parts),
+    y.routes.map((r) => r.length),
+  );
   return "refused" in placed ? null : placed.yard;
 }
 
@@ -211,16 +224,16 @@ const STAGES = ["new", "mid", "hall", "study", "gate", "large"] as const;
 
 /** A staged yard on a site, its gate told, its docks put down: made the same each time. */
 function yardOn(site: Site, stage: (typeof STAGES)[number]): F.Yard | null {
-  const y = laidOn(staged(stage), site);
+  const y = laidOn(busy ?? staged(stage), site);
   if (y === null) return null;
   const gt: [number, number] = [site.gate.x - site.x, site.gate.y - site.y];
   tellGate(y.land, gt[0], gt[1]);
-  if (stage !== "new") addDocks(y, gt, stage === "large" ? 5 : 3);
+  if (!busy && stage !== "new") addDocks(y, gt, stage === "large" ? 5 : 3);
   return y;
 }
 
 const homes = world.sites.filter((s) => s.kind === "home");
-const step = Math.max(1, Math.floor(homes.length / many));
+const step = reads ? 1 : Math.max(1, Math.floor(homes.length / many));
 const results: Measured[] = [];
 for (let k = 0, n = 0; k < homes.length && n < many; k += step) {
   const site = homes[k];
@@ -234,6 +247,30 @@ for (let k = 0, n = 0; k < homes.length && n < many; k += step) {
   const t0 = performance.now();
   const lane = makeLane(y, gate);
   const ms = performance.now() - t0;
+  if (reads) {
+    const text = F.encode(y);
+    const start = performance.now();
+    const first = layout(y);
+    const drawn = performance.now();
+    const next = F.decode(text, y.land);
+    if (!next) throw Error("The staged yard did not read back");
+    const took = performance.now();
+    const again = layout(next);
+    const done = performance.now();
+    if (laneMoved(first.lane, again.lane)) throw Error("The lane moved on a read");
+    console.log(
+      "Site",
+      site.id,
+      "docks",
+      docksOf(y).length,
+      "layout",
+      (drawn - start).toFixed(2),
+      "read",
+      (took - drawn).toFixed(2),
+      "new layout",
+      (done - took).toFixed(2),
+    );
+  }
   // Steadiness: the same yard with a pylon put down away from the lane, then one on it.
   const spots = spotsFor(y, lane);
   let steadyOff = true;
@@ -260,7 +297,7 @@ for (let k = 0, n = 0; k < homes.length && n < many; k += step) {
   }
   if (!offPut || !onPut) console.log(`${site.id} ${stage}: steadiness pieces put off ${offPut}, on ${onPut}`);
   results.push({
-    name: `${String(n).padStart(2, "0")}-${stage}-site${site.id}`,
+    name: `${String(n).padStart(2, "0")}-${reads ? "frames" : stage}-site${site.id}`,
     yard: y,
     lane,
     gate,
@@ -351,6 +388,7 @@ function picture(m: Measured): { w: number; h: number; px: Uint8Array } {
   return { w, h, px };
 }
 
+if (reads && !results.length) throw Error("No home could hold the busy yard");
 results.sort((a, b) => Number(a.reached) - Number(b.reached) || b.under - a.under || b.straight - a.straight);
 const lines = [
   "yard | reached | docks/branches | px under | straightest (tiles) | sharpest branch (deg) | ms | steady off | bend on (tiles) | bend ms",

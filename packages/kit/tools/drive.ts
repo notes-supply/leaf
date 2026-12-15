@@ -8,6 +8,7 @@ import { startup } from "./journey-start.ts";
 import { Journey, starting, townUrl } from "./journey.ts";
 
 type Step =
+  | ["away", number]
   | ["size" | "tap", number, number, number?]
   | ["wait", number]
   | ["phone", number, number]
@@ -435,6 +436,24 @@ async function tasks(): Promise<number> {
 
 async function run(step: Step): Promise<void> {
   switch (step[0]) {
+    case "away": {
+      // Focus emulation keeps an occluded document visible to the game.
+      await send("Emulation.setFocusEmulationEnabled", { enabled: false });
+      const blank = await send("Target.createTarget", { url: "about:blank" });
+      if (!isRecord(blank) || typeof blank.targetId !== "string") throw Error("No background tab");
+      try {
+        await send("Target.activateTarget", { targetId: blank.targetId });
+        const hidden = await send("Runtime.evaluate", { expression: "document.hidden", returnByValue: true });
+        if (!isRecord(hidden) || !isRecord(hidden.result) || !hidden.result.value)
+          throw Error("Game tab still visible");
+        await Bun.sleep(step[1]);
+      } finally {
+        await send("Target.closeTarget", { targetId: blank.targetId });
+        await send("Page.bringToFront");
+        await send("Emulation.setFocusEmulationEnabled", { enabled: true });
+      }
+      return;
+    }
     case "down":
     case "move":
     case "up":

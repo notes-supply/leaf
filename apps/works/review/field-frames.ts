@@ -1,0 +1,133 @@
+/** LEAF_GPU=610m ./leaf journeys --part frames. Measure the same windows the page sends in play.
+ * LEAF_FRAME_CASE=wide|sharp|fractional|laptop|fast selects another screen. Chromium's
+ * headless display runs at 60 Hz. Firefox also sets the compositor's refresh rate.
+ * LEAF_FRAMES_PLAY_ONLY=1 ends the measurement before the minute away. */
+/* oxlint-disable no-await-in-loop -- each move is a trusted input on the next frame */
+import { kind } from "@sequoia-leaf/factory";
+
+import type { Journey } from "../../../packages/kit/tools/journey.ts";
+import { card, type Near, placed } from "./line.ts";
+
+const screens = {
+  wide: { size: "3440x1305", dpr: 1, hz: 167 },
+  sharp: { size: "2048x1006", dpr: 2, hz: 60 },
+  fractional: { size: "3200x1588", dpr: 0.8, hz: 164 },
+  laptop: { size: "1920x953", dpr: 1, hz: 72 },
+  fast: { size: "1920x927", dpr: 1, hz: 164 },
+};
+
+export function frameScreen(engine: string) {
+  const name = process.env.LEAF_FRAME_CASE ?? (engine === "firefox" ? "wide" : "sharp");
+  if (process.env.LEAF_GPU !== "610m") return { size: "1920x1080", dpr: 1, hz: 60 };
+  for (const [k, v] of Object.entries(screens)) if (name === k) return v;
+  throw Error("Unknown frame case " + name);
+}
+
+// The play server gets the original request. Keep just the frame measurements for this visit.
+export const watchGaps = `if (window !== top) {
+  const send = window.fetch;
+  const windows = window.frameWindows = [];
+  window.fetch = (...args) => {
+    if(args[0] === "/v1/game/page-errors" && args[1]?.body) {
+      const row = JSON.parse(args[1].body);
+      if (row.kind === "slow" && row.page === "works") {
+        const { frames, watchedSeconds, worstGapMs, refreshHz, slow, works, focused, embedded } = row;
+        windows.push({frames, watchedSeconds, worstGapMs, refreshHz, slow, works, focused, embedded});
+      }
+    }
+    return send(...args);
+  };
+}`;
+
+const pixels = "Math.round((win.worksScreenAt(1,0).x-win.worksScreenAt(0,0).x)*win.devicePixelRatio*1000)/1000";
+const reference = process.env.LEAF_GPU === "610m";
+
+async function results(j: Journey, since: number, name: string) {
+  await j.until("the page's frame report after hiding the tab", `win.frameWindows.length > ${since}`);
+  const summary = await j.read(`(() => {
+    const rows = win.frameWindows.slice(${since});
+    return rows.map(({frames,watchedSeconds,worstGapMs,refreshHz,slow,works,focused,embedded}) => ({
+      seconds:+watchedSeconds.toFixed(2), frames, fps:+(frames/watchedSeconds).toFixed(2), refreshHz,
+      over50:slow[50],over250:slow[250],worst:+worstGapMs.toFixed(2),parts:works?.parts,
+      worstFrame:works?.worst, renderer:works?.renderer,focused,embedded
+    }));
+  })()`);
+  if (!Array.isArray(summary) || !summary.length) throw Error("No frame reports");
+  for (const row of summary) {
+    console.log("Field frames", name, JSON.stringify(row));
+    if (!row.embedded || row.renderer !== "hardware" || !row.frames)
+      throw Error("Expected Works on hardware inside Town");
+    if (row.over50 || Math.round(row.fps) < 60)
+      j.fail(`${name} ran at ${row.fps} fps with ${row.over50} gaps over 50 ms`);
+  }
+}
+
+export async function frameVisit(j: Journey, near: Near) {
+  const screen = frameScreen(process.env.LEAF_JOURNEY_ENGINE ?? "");
+  const [w = 0, h = 0] = screen.size.split("x").map(Number);
+  const x = Math.round(w / 2),
+    y = Math.round(h / 2);
+  const since = () => j.read("win.frameWindows.length").then(Number);
+  await j.rows([
+    [
+      "Open a smelter beside the loaded belts and drag the yard",
+      async () => {
+        await j.until(
+          "the busy yard on the requested screen",
+          `win.worksPieces('Belt').length > 500 && win.worksPieces('Loading dock').length >= 12 && win.innerWidth===${w} && win.innerHeight===${h} && Math.abs(win.devicePixelRatio-${screen.dpr})<0.001`,
+        );
+        await j.tap("Smelter", await near(-4, 0));
+        await j.until("the placed smelter", placed(kind("smelter")));
+        if (reference) await Bun.sleep(2000);
+        await j.input("key", "Escape");
+        await j.until("the closed card", `!document.querySelector("${card}")`);
+        await j.input("down", x, y);
+        const n = reference ? 20 : 2;
+        for (let i = 1; i <= n; i++) await j.input("move", x + Math.round((160 * i) / n), y + Math.round((80 * i) / n));
+        await j.input("up", x + 160, y + 80);
+      },
+    ],
+    [
+      "Zoom through the kept yard to the plan at four pixels a tile",
+      async () => {
+        for (let n = 0; n < 24; n++) {
+          const at = Number(await j.read(pixels));
+          if (at <= 4) break;
+          await j.input("wheel", x, y, 100);
+          await j.until("the next step out", `${pixels}<${at}`);
+        }
+        await j.until("the plan", pixels + "===4");
+        if (reference) await Bun.sleep(2000);
+        for (const at of [6, 8, 16]) {
+          await j.input("wheel", x, y, -100);
+          await j.until("the next step in", `${pixels}===${at}`);
+        }
+      },
+    ],
+  ]);
+  if (!reference) return;
+  if (process.env.LEAF_FRAMES_PLAY_ONLY) {
+    await j.input("away", 300);
+    await results(j, 0, "open, card, pan and zoom");
+    return;
+  }
+  await j.rows([
+    [
+      "Catch up after a minute in another tab",
+      async () => {
+        const tick = Number(await j.read("win.worksVisit().tick"));
+        const reads = Number(await j.read("win.worksVisit().reads"));
+        await j.input("away", 63_000);
+        const count = await since();
+        await results(j, 0, "open, card, pan and zoom");
+        // Firefox can advance at reduced rate in a hidden tab. Chrome stops entirely and
+        // normally takes a fresh copy. Both must show the elapsed minute on the yard's clock.
+        await j.until("the elapsed minute on the yard clock", `win.worksVisit().tick >= ${tick + 600}`, 10_000);
+        console.log("New yard reads on return", Number(await j.read("win.worksVisit().reads")) - reads);
+        await Bun.sleep(3500);
+        await j.input("away", 300);
+        await results(j, count, "return");
+      },
+    ],
+  ]);
+}
