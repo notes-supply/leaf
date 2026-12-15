@@ -124,7 +124,7 @@ describe("the mouse over the yard", () => {
       mouseTo(canvas, p.x, p.y);
       expect(hoverTiles(S.world)).toEqual([at(S.world, here.x, here.y), at(S.world, other.x, other.y)]);
       const box = tileBox(here.x, here.y, refAt(here.x, here.y) ?? "");
-      expect(box.keep?.partner).toEqual(tileBox(other.x, other.y));
+      expect(box.keep?.partner).toMatchObject(tileBox(other.x, other.y));
     }
   });
 

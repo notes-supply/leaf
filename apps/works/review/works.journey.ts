@@ -38,6 +38,7 @@ import {
 } from "./routing.ts";
 import { beforeTenth, freePort, placeHome, serve, stage } from "./stage.ts";
 import { banks, stalls } from "./stalls.ts";
+import { inspectTunnel, layTunnel } from "./tunnel.ts";
 
 const frame = 'document.querySelector("iframe.door-frame")';
 const buyersVisit = process.env.LEAF_JOURNEY_PART === "buyers";
@@ -55,6 +56,7 @@ const cartStopVisit = process.env.LEAF_JOURNEY_PART === "cart-stop";
 const routingVisit = process.env.LEAF_JOURNEY_PART === "routing";
 const charging = process.env.LEAF_JOURNEY_PART === "charge";
 const heatLines = process.env.LEAF_JOURNEY_PART === "heat";
+const tunnelVisit = process.env.LEAF_JOURNEY_PART === "tunnel";
 const powerLines = process.env.LEAF_JOURNEY_PART === "power";
 const stallsVisit = process.env.LEAF_JOURNEY_PART === "stalls";
 const phoneTree = process.env.LEAF_JOURNEY_PART === "phone-tree";
@@ -74,6 +76,7 @@ const phone = phoneVisit
         routingVisit ||
         charging ||
         heatLines ||
+        tunnelVisit ||
         powerLines ||
         goodsVisit ||
         makersVisit ||
@@ -2623,6 +2626,12 @@ const visits = {
     plotsVisit ? j.rows([["Check a plot's ground and what to build there", () => inspectPlot(j)]]) : Promise.resolve(),
   charge: (j: Journey) => (charging ? chargeVisit(j, (dx, dy) => nearDepot(j, dx, dy)) : Promise.resolve()),
   heat: (j: Journey) => (heatLines ? heatVisit(j, (dx, dy) => nearDepot(j, dx, dy)) : Promise.resolve()),
+  tunnel: (j: Journey) =>
+    tunnelVisit
+      ? j.rows([
+          ["Follow both mouths and switch their inputs", () => inspectTunnel(j, (dx, dy) => nearDepot(j, dx, dy))],
+        ])
+      : Promise.resolve(),
   power: (j: Journey) => (powerLines ? powerVisit(j, (dx, dy) => nearDepot(j, dx, dy)) : Promise.resolve()),
   joiner: (j: Journey) =>
     joinerVisit
@@ -2988,7 +2997,8 @@ if (import.meta.main) {
     server = await start();
     starting("staging the yard and its world");
     const base = server.base;
-    const tier = part === "tenth" ? 9 : part === "outposts" ? 5 : plotsVisit ? 7 : commissionsVisit ? 1 : null;
+    const tier =
+      part === "tenth" ? 9 : part === "outposts" ? 5 : plotsVisit || tunnelVisit ? 7 : commissionsVisit ? 1 : null;
     const yard = lessonVisit
       ? staged("small")
       : stallsVisit
@@ -3020,6 +3030,7 @@ if (import.meta.main) {
     if (commissionsVisit) oneBeltShort(yard);
     if (cartStopVisit) cartStopLine(yard);
     if (!part || part === "reactor") (process.env.LEAF_JOURNEY_LIVE ? liveRods : reactorBlock)(yard);
+    if (tunnelVisit) layTunnel(yard);
     await stage(base, "works", [{ text: F.encode(yard) }]);
     await placeHome(base, world, yard);
     if (

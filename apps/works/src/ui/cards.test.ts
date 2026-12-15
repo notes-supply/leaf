@@ -559,6 +559,30 @@ describe("a card", () => {
     expect(printOf(ref)).toMatchObject({ ways: { fed: false, beside } });
   });
 
+  test("a Tunnel follows both mouths, ignores a crossing and follows the turned exit", () => {
+    const y = create({ seed: 5, tier: 6 });
+    S.world = y;
+    expect(build(y, TUNNEL, ...xy(-6, -3), 0, Infinity, { span: 2 }).ok).toBe(true);
+    for (const [x, z, dir] of [
+      [-7, -3, 0],
+      [-4, -3, 1],
+      [-3, -4, 1],
+      [-2, -3, 0],
+      [-3, -2, 1],
+    ] as const)
+      expect(build(y, BELT, ...xy(x, z), dir, Infinity).ok).toBe(true);
+    const entrance = tileRef(tileNear(-6, -3));
+    const exit = tileRef(tileNear(-3, -3));
+    const north = tileRef(tileNear(-3, -4));
+    const east = tileRef(tileNear(-2, -3));
+    expect(purposeLinks(entrance)).toEqual([machineRef(BELT), tileRef(tileNear(-7, -3)), exit]);
+    expect(purposeLinks(exit)).toEqual([machineRef(BELT), entrance, north, east]);
+    expect(setMouth(y, ...xy(-3, -3), 3, false)).toBeNull();
+    expect(purposeLinks(exit)).toEqual([machineRef(BELT), entrance, east]);
+    expect(turn(y, ...xy(-3, -3), 1)).toBe(true);
+    expect(purposeLinks(exit)).toEqual([machineRef(BELT), entrance, tileRef(tileNear(-3, -2))]);
+  });
+
   test("of both tunnel mouths prints intake toggles and far exit with wide mouths, changes when toggled or turned, and is read-only while visiting", () => {
     // Without wide mouths (tier 5), neither mouth prints `mouthIn` or `farOut`.
     S.world = create({ seed: 5, tier: 5 });

@@ -68,8 +68,11 @@ test("turning a splitter keeps the shares and every spoken outlet on the same si
 describe("tunnel mouth card controls", () => {
   test("mouthInWays renders all four sides around the entrance and toggles In/Shut on click; visitor mode has no buttons", () => {
     const calls: [Dir, boolean][] = [];
-    const box = mouthInWays(art, 1, { arms: 0, dir: 0, tint: 0, open: [false, true, true, true] }, (dir, open) =>
-      calls.push([dir, open]),
+    const box = mouthInWays(
+      art,
+      1,
+      { tile: 1, arms: 0, dir: 0, tint: 0, open: [false, true, true, true] },
+      (dir, open) => calls.push([dir, open]),
     );
     const buttons = [...box.querySelectorAll("button")];
     expect(buttons.map((b) => [b.getAttribute("aria-label"), textOf(b)])).toEqual([
@@ -85,7 +88,7 @@ describe("tunnel mouth card controls", () => {
       [3, false],
     ]);
 
-    const visit = mouthInWays(art, 1, { arms: 0, dir: 0, tint: 0, open: [false, true, true, true] }, null);
+    const visit = mouthInWays(art, 1, { tile: 1, arms: 0, dir: 0, tint: 0, open: [false, true, true, true] }, null);
     expect(visit.querySelectorAll("button").length).toBe(0);
     expect([...visit.querySelectorAll("span")].map((s) => [s.getAttribute("aria-label"), textOf(s)])).toEqual([
       ["East: Shut", "Shut"],
@@ -101,7 +104,7 @@ describe("tunnel mouth card controls", () => {
     const box = farOutWays(
       art,
       1,
-      { arms: 0, dir: 0, out: 0, tint: 0, shut: [false, true, false] },
+      { tile: 1, arms: 0, dir: 0, out: 0, tint: 0, shut: [false, true, false] },
       (dir) => outs.push(dir),
       (dir, open) => ins.push([dir, open]),
     );
@@ -123,7 +126,13 @@ describe("tunnel mouth card controls", () => {
     ]);
     expect(outs).toEqual([3]);
 
-    const visit = farOutWays(art, 1, { arms: 0, dir: 0, out: 0, tint: 0, shut: [false, true, false] }, null, null);
+    const visit = farOutWays(
+      art,
+      1,
+      { tile: 1, arms: 0, dir: 0, out: 0, tint: 0, shut: [false, true, false] },
+      null,
+      null,
+    );
     expect(visit.querySelectorAll("button").length).toBe(0);
     expect([...visit.querySelectorAll("span")].map((s) => [s.getAttribute("aria-label"), textOf(s)])).toEqual([
       ["East: Out", "Out"],
@@ -145,7 +154,7 @@ describe("tunnel mouth card controls", () => {
         farOutWays(
           art,
           1,
-          { arms: 0, dir: 0, out, tint: 0, shut },
+          { tile: 1, arms: 0, dir: 0, out, tint: 0, shut },
           (dir) => outs.push(dir),
           (dir, open) => ins.push([dir, open]),
         ),

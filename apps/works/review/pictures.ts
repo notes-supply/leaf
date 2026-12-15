@@ -25,6 +25,7 @@ import { shootFirefox } from "./shot-firefox.ts";
 import { servePage, type Step } from "./shots.ts";
 import { beforeTenth, freePort, placeHome, serve, stage } from "./stage.ts";
 import { textFit } from "./text-fit.ts";
+import { layTunnel } from "./tunnel.ts";
 
 type Size = readonly [number, number, number];
 type Page = "factory" | "clock" | "shares" | "tour" | "works";
@@ -245,6 +246,8 @@ const scenes: Record<string, Scene> = {
   "cart-stop": { ...lesson(-3, -3), stage: "routing" },
   "splitter-lines": { ...lesson(-3, 0), stage: "routing" },
   "sorter-lines": { ...lesson(-3, 2), stage: "routing" },
+  "tunnel-in": { ...lesson(-5, -3), stage: "routing" },
+  "tunnel-out": { ...lesson(-2, -3), stage: "routing" },
   "goods-gear": goodScene("gear"),
   "goods-hull": goodScene("hull"),
   "goods-brass": goodScene("brass"),
@@ -739,6 +742,7 @@ async function prepare(base: string, fixture: Scene["stage"] = "mid"): Promise<{
                                 : name === "side-orders"
                                   ? sideOrders()
                                   : staged(fixture === "orders" ? "study" : fixture);
+  if (name === "tunnel-in" || name === "tunnel-out") layTunnel(yard);
   if (scene?.commission) {
     // A home claimed before a yard first runs gets different plots. Keep
     // both sides on the same land even when staging crosses that boundary.

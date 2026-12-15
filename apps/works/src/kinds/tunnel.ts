@@ -122,7 +122,7 @@ function mouthArms(y: Yard, i: number): Arms {
 /** The line under a standing tunnel's name: what its rules say, and for a far mouth fed from a side (wide mouths), that its ways take turns. */
 function said(p: StandingPrint): string {
   const line = p.line ?? KIND_INFO[TUNNEL]?.what ?? "";
-  return p.turns ? `${line} The tunnel and each side take turns.` : line;
+  return p.turns ? `${line} The lines take turns.` : line;
 }
 
 export const tunnel: KindPage = {
