@@ -3454,7 +3454,6 @@
         /* A tall hand can leave less than six slots. Scroll in the same
            column then, with room for badges just outside each button. */
         body:not(.in-hq, .hq-pending) :is(#side, #books) {
-          --lip: calc(var(--u) * 4);
           grid-auto-flow: row;
           grid-template-columns: calc(var(--u) * 20);
           grid-template-rows: none;
@@ -3468,10 +3467,10 @@
             overflow: visible;
           }
           body:not(.in-hq, .hq-pending) #books {
-            top: calc(var(--at) - var(--lip));
-            right: calc(var(--edge) - var(--lip));
-            padding-block: var(--lip);
-            padding-right: var(--lip);
+            top: calc(var(--at) - var(--k-inline-gap));
+            right: calc(var(--edge) - var(--k-inline-gap));
+            padding-block: var(--k-inline-gap);
+            padding-right: var(--k-inline-gap);
           }
         }
       }
@@ -3497,10 +3496,10 @@
           max-height: calc(100dvh - var(--sheet-floor, 0px) - var(--at) - var(--u) * 3);
         }
         body:not(.in-hq, .hq-pending) #side {
-          top: calc(var(--at) - var(--lip));
-          right: calc(var(--edge) - var(--lip));
-          padding-block: var(--lip);
-          padding-right: var(--lip);
+          top: calc(var(--at) - var(--k-inline-gap));
+          right: calc(var(--edge) - var(--k-inline-gap));
+          padding-block: var(--k-inline-gap);
+          padding-right: var(--k-inline-gap);
         }
         #books,
         #corner {
@@ -3538,7 +3537,7 @@
         #gauge {
           width: 100%;
           align-items: flex-end;
-          margin-top: var(--gauge-gap, 0px);
+          min-height: var(--gauge-height, 0px);
         }
       }
       /*

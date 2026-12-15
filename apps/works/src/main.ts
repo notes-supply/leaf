@@ -203,18 +203,18 @@ function trackStrip(): HTMLElement {
   return visit.hidden ? $("track") : visit;
 }
 
-/** A long power count can reach under Redo. Clear it only where the
- * count or the folded order's badge would actually touch the button. */
-function gaugeGap(purse: DOMRect, plaque: DOMRect): number {
+/** Power and the folded order sit at the bottom of their row. Give the
+ * row enough height to fit whichever part reaches under Redo. */
+function gaugeHeight(purse: DOMRect, plaque: DOMRect): number {
   if (window.innerWidth > 659 || window.innerHeight <= 500 || !plaque.width) return 0;
   const keys = document.getElementById("yard-history")?.getBoundingClientRect();
   if (!keys?.width) return 0;
   const u = unit();
-  const gap = keys.bottom - purse.bottom;
-  if (plaque.right + 2 * u > keys.left) return Math.max(0, gap);
+  const overhang = keys.bottom - purse.bottom;
+  if (plaque.right + 2 * u > keys.left) return Math.max(0, overhang + plaque.height);
   const tile = document.querySelector("#track > .pip:not([hidden])")?.getBoundingClientRect();
   const lip = 4 * u;
-  return tile && tile.right + lip > keys.left ? Math.max(0, gap + lip + tile.height - plaque.height) : 0;
+  return tile && tile.right + lip > keys.left ? Math.max(0, overhang + lip + tile.height) : 0;
 }
 
 /** The bars round the screen, read: the top bar, the side column, what stands down the sides, the key, the dock. */
@@ -247,7 +247,7 @@ function barsRead(): { top: DOMRect; dock: DOMRect; bars: Record<string, string>
     top,
     dock,
     bars: {
-      "--gauge-gap": `${Math.ceil(gaugeGap(purse, plaque))}px`,
+      "--gauge-height": `${Math.ceil(gaugeHeight(purse, plaque))}px`,
       "--linel": `${beside ? Math.round(panelsRight) : 0}px`,
       "--linet": `${beside ? 0 : Math.round(under)}px`,
       "--liner": `${Math.round(window.innerWidth - side)}px`,
