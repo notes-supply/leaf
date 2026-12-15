@@ -1,9 +1,10 @@
 /** A blueprint's layout as the line over the dock shows it (`dock.ts`): a small picture, a dot to a tile. */
-import { boxOf, DX, DY, type Land, type Piece, SPANS } from "@sequoia-leaf/factory";
+import { boxOf, DX, DY, type Land, LEAPFROG, type Piece, SPANS } from "@sequoia-leaf/factory";
 import { shown } from "@sequoia-leaf/kit/dom.ts";
 import { GOLD, INK } from "@sequoia-leaf/kit/palette.ts";
 import { makeCanvas } from "@sequoia-leaf/kit/util.ts";
 
+import { armMark } from "../art/arm.ts";
 import { pageOf } from "../kinds/index.ts";
 
 /** Largest drawn blueprint area in canvas pixels, leaving 1 pixel of ink on each side inside the fixed well. */
@@ -61,6 +62,10 @@ export function thumb(pieces: readonly Piece[], land: Land | null = null): HTMLC
     g.fillRect(x0, y0, Math.min(dw, c.width - 1 - x0), Math.min(dh, c.height - 1 - y0));
   }
   for (const p of pieces) {
+    if (p.kind === LEAPFROG && dot > 1) {
+      armMark(g, px(p.x), py(p.y), dot, p.dir);
+      continue;
+    }
     g.fillStyle = pageOf(p.kind)?.dot ?? "#cbb894";
     g.fillRect(px(p.x), py(p.y), dot, dot);
     if (SPANS[p.kind] === 1) {

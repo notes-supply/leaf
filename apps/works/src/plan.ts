@@ -22,10 +22,12 @@ import {
   ALL_KINDS,
   carries,
   FIXED,
+  isDir,
   isRaw,
   type Item,
   itemName,
   type Land,
+  LEAPFROG,
   LEN_MASK,
   LOOP_BIT,
   nextOf,
@@ -44,6 +46,7 @@ import type { Pen } from "@sequoia-leaf/kit/pix.ts";
 import { scope } from "@sequoia-leaf/kit/scope.ts";
 import { type Ctx, makeCanvas } from "@sequoia-leaf/kit/util.ts";
 
+import { armMark } from "./art/arm.ts";
 import { armAt, PAINTS } from "./art/belts.ts";
 import { pack } from "./art/ground.ts";
 import { HUE } from "./art/hues.ts";
@@ -413,7 +416,7 @@ export function kindOf(n: number): number {
 /**
  * A tile as one number: everything its picture is painted from. From the low bits: whose ground (2),
  * a plot's edges (2), water, a redwood, what lies in it (4, `liesOf`), what stands on it (5), a belt's
- * arms, which part of the depot, or a piece's middle lit (8), a line's paint or what it carries (7,
+ * arms, an Arm's direction, a part of the depot or a piece's middle lit (8), a line's paint or what it carries (7,
  * `lineField`), a tunnel under it (2).
  */
 function numberOf(s: Seen, y: Yard, L: Layout, i: number, depot: number, sited: boolean): number {
@@ -447,7 +450,8 @@ function numberOf(s: Seen, y: Yard, L: Layout, i: number, depot: number, sited: 
   } else if (FIXED[k] === 1) {
     const W = land.w;
     n |= ((i % W) - (depot % W) + 1 + (Math.floor(i / W) - Math.floor(depot / W) + 1) * 3) << 15;
-  } else n |= midLit(y, i, k) << 15;
+  } else if (k === LEAPFROG) n |= (y.dir[i] ?? 0) << 15;
+  else n |= midLit(y, i, k) << 15;
   return n >>> 0;
 }
 
@@ -571,6 +575,10 @@ function tile(g: TilePen, P: number, x: number, y: number, n: number): void {
       g.fillStyle = GOLD[1];
       g.fillRect(x, y, P, P);
     }
+    return;
+  }
+  if (kind === LEAPFROG && isDir(detail)) {
+    armMark(g, x, y, P, detail);
     return;
   }
   block(g, P, x, y, kind, detail === 1, dot);

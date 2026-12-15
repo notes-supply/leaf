@@ -2,7 +2,7 @@
  * suspended load, so a moving belt and the fingers meet on the same pixel. */
 import { ARM_DISTANCES, type ArmDistance, type Dir, DX, DY, type HopReach } from "@sequoia-leaf/factory";
 import { BARK, GOLD, INK, STONE } from "@sequoia-leaf/kit/palette.ts";
-import { bitmap, R } from "@sequoia-leaf/kit/pix.ts";
+import { bitmap, flipped, R } from "@sequoia-leaf/kit/pix.ts";
 import { type Ctx, makeCanvas, must } from "@sequoia-leaf/kit/util.ts";
 
 import { TILE } from "./belts.ts";
@@ -12,6 +12,28 @@ interface Pose extends Sprite {
   x: number;
   y: number;
   ground: number;
+}
+
+/** A plan has room for a five-pixel arrow, a three-pixel head, or just
+ * the gold edge the load leaves by. Keep each inside its own tile. */
+export function armMark(g: Pick<Ctx, "fillRect" | "fillStyle">, x: number, y: number, size: number, d: Dir): void {
+  const dx = DX[d];
+  const dy = DY[d];
+  g.fillStyle = INK;
+  g.fillRect(x, y, size, size);
+  g.fillStyle = GOLD[2];
+  if (size === 2) {
+    g.fillRect(x + Math.max(dx, 0), y + Math.max(dy, 0), dx ? 1 : 2, dy ? 1 : 2);
+    return;
+  }
+  const mid = Math.floor(size / 2);
+  const r = size >= 5 ? 2 : 1;
+  for (let a = r === 2 ? -2 : 0; a <= r; a++) {
+    const side = a < 0 ? 0 : r - a;
+    const w = dx ? 0 : side;
+    const h = dy ? 0 : side;
+    g.fillRect(x + mid + dx * a - w, y + mid + dy * a - h, 2 * w + 1, 2 * h + 1);
+  }
 }
 
 function boom(g: Ctx, x: number, y: number, ex: number, ey: number, lower: boolean) {
@@ -43,7 +65,9 @@ function boom(g: Ctx, x: number, y: number, ex: number, ey: number, lower: boole
 }
 
 export interface ArmArt {
-  readonly tool: HTMLCanvasElement;
+  readonly tool: readonly HTMLCanvasElement[];
+  readonly plate: readonly HTMLCanvasElement[];
+  readonly small: readonly HTMLCanvasElement[];
   readonly base: Sprite;
   readonly grip: HTMLCanvasElement;
   readonly free: HTMLCanvasElement;
@@ -52,7 +76,7 @@ export interface ArmArt {
 }
 
 export function* armArt(): Generator<void, ArmArt> {
-  const tool = bm(
+  const icon = bm(
     [
       "...oYYo........",
       "..oYssyooo.....",
@@ -74,6 +98,43 @@ export function* armArt(): Generator<void, ArmArt> {
     7,
     16,
   ).c;
+  // The brass arrow is inlaid in the fixed housing. The hand can be at
+  // either end of the stroke, so it never supplies the direction.
+  const plate: HTMLCanvasElement[] = [];
+  const small: HTMLCanvasElement[] = [];
+  const tool: HTMLCanvasElement[] = [];
+  const left = flipped(icon);
+  const arrow = bitmap(["...w...", "...wY..", "wwwYYY.", "YYYYYYY", "yyyYyy.", "...yy..", "...o..."], PAL);
+  for (const d of [0, 1, 2, 3] as const) {
+    const c = bitmap(
+      [
+        ".kstttttsk.",
+        "kskkkkkkksk",
+        "khkkkkkkkhk",
+        "khkkkkkkkhk",
+        "kSkkkkkkkSk",
+        "khkkkkkkkhk",
+        "khkkkkkkkhk",
+        "khkkkkkkkhk",
+        ".kkkkkkkkk.",
+      ],
+      PAL,
+    );
+    const g = must(c.getContext("2d"));
+    g.translate(5.5, 4.5);
+    g.rotate((d * Math.PI) / 2);
+    g.drawImage(arrow, -3.5, -3.5);
+    plate.push(c);
+    const slot = makeCanvas(19, 19);
+    slot.g.drawImage(d === 0 || d === 3 ? left : icon, 1, 0);
+    slot.g.drawImage(c, 4, 10);
+    tool.push(slot.c);
+    // At eight pixels a tile the yard is sampled two to one.
+    const far = makeCanvas(14, 14);
+    far.g.scale(2, 2);
+    armMark(far.g, 0, 0, 7, d);
+    small.push(far.c);
+  }
   const base = bm(
     [
       ".....hssh.....",
@@ -184,5 +245,5 @@ export function* armArt(): Generator<void, ArmArt> {
   const ends = ARM_DISTANCES.length;
   const stroke = (d: Dir, reach: HopReach, pickup: ArmDistance) =>
     must(strokes[(d * ends + pickup - 1) * ends + reach]);
-  return { tool, base, stroke, grip, free, shadow };
+  return { tool, plate, small, base, stroke, grip, free, shadow };
 }
