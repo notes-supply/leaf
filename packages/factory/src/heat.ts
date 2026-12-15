@@ -34,7 +34,7 @@ export interface Heat {
 }
 
 /** The pieces touching the piece on its own tile `i`: each by its own tile, once, in tile order. */
-function touching(y: Yard, i: number): number[] {
+export function touchingPieces(y: Yard, i: number): number[] {
   const own = piecesTiles(y, i);
   const out = new Set<number>();
   for (const t of own)
@@ -49,7 +49,7 @@ function touching(y: Yard, i: number): number[] {
 
 /** The reactors of `reactors` (their places) a piece touches. */
 function reactorsBy(y: Yard, i: number, place: ReadonlyMap<number, number>): number[] {
-  return touching(y, i).flatMap((p) => (y.kind[p] === REACTOR && place.has(p) ? [place.get(p) ?? 0] : []));
+  return touchingPieces(y, i).flatMap((p) => (y.kind[p] === REACTOR && place.has(p) ? [place.get(p) ?? 0] : []));
 }
 
 /** Lists, one after another, as a start for each and the whole run (`nearAt`, `near`). */

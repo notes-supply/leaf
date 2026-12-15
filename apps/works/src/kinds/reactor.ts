@@ -5,16 +5,35 @@
  * the brass pointer on its front, which shows one waiting. At dusk it lights the ground round it, more the hotter
  * it is. Far out, on the plan, it is nine tiles of firebrick with a lilac middle while a rod burns.
  */
-import { holderOf, item, REACTOR_INFO, type Yard } from "@sequoia-leaf/factory";
+import { direction, holderOf, REACTOR_INFO, ROD, SPENT, type Yard } from "@sequoia-leaf/factory";
+import type { Row } from "@sequoia-leaf/kit/card.ts";
 import { lessMotion } from "@sequoia-leaf/kit/dom.ts";
 import { hash } from "@sequoia-leaf/kit/util.ts";
 
 import { HULL, LILAC } from "../art/pal.ts";
 import { DIAL, GLOWS, reactorOf, reactorSmall, type ReactorState, VALVES } from "../art/reactor.ts";
 import { smoke } from "../fx.ts";
+import type { StandingPrint } from "../ui/cards.ts";
+import { itemRef } from "../ui/refs.ts";
 import type { KindPage } from "./kind.ts";
 
-const SPENT = item("spent");
+function rodRows(p: StandingPrint): Row[] {
+  const rods = p.rods;
+  if (!rods) return [];
+  const have = p.holding.find(([n]) => n === ROD)?.[1] ?? 0;
+  const rows: Row[] = [
+    {
+      label: "Holds",
+      things: [
+        { ref: itemRef(ROD), count: `${have} / ${REACTOR_INFO.rods}` },
+        { ref: itemRef(SPENT), count: `${rods.spent} / ${REACTOR_INFO.spentMost}` },
+      ],
+    },
+  ];
+  if (rods.generators.length > 1) rows.push({ label: "Heat goes to", things: rods.generators });
+  return rows;
+}
+
 /** Its firebrick, on the map and in a blueprint's picture. */
 const BRICK = ["#7a3a2e", "#4a2420"] as const;
 /** Its picture's size over its foot, for what rises from it. */
@@ -73,6 +92,16 @@ export const reactor: KindPage = {
     // Brighter the hotter it burns, and the more heat it holds.
     const share = Math.max((y.holders.fuel[r] ?? 0) / REACTOR_INFO.holds, glowOf(y, i) / (GLOWS - 1));
     out.push({ x, y: foot - 21, r: 22 + share * 12, power: 0.5 + share * 0.4, reach: false });
+  },
+  holdsOwn: true,
+  standing: {
+    rows: rodRows,
+    // Keep the row when a turn leaves the outlet pointing at an empty tile.
+    stats: ({ rods, cause, straight }) => [
+      rods?.to && !cause
+        ? { label: "Outlet", value: rods.to.name, ref: rods.to.ref }
+        : { label: "Outlet", value: direction(straight) },
+    ],
   },
   pointer: "holding",
   faces: true,

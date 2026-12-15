@@ -198,6 +198,35 @@ test("a waterwheel names the plot and loses its connection when the last post go
   expect(purposeLinks(ref)).toEqual([plot]);
 });
 
+test("the Reactor links an inlet and outlet on opposite edges and only generators sharing a side", () => {
+  const y = create({ tier: 7, seed: 3 });
+  S.world = y;
+  y.done = [...y.done, goal("reactor")];
+  reopen(y);
+  const i = put(y, "reactor", xy(-4, 0), 0);
+  const feed = put(y, "belt", xy(-6, 0), 0);
+  const out = put(y, "belt", xy(-2, 0), 0);
+  put(y, "generator", xy(-7, 2), 0);
+  const gen = put(y, "generator", xy(-4, 2), 0);
+  const ref = tileRef(i);
+  expect(purposeLinks(ref)).toEqual([itemRef(item("rod")), tileRef(gen)]);
+  const p = printOf(ref);
+  if (p?.card !== "standing" || !p.rods) throw Error("No rods");
+  expect(p.rods.to?.ref).toBe(tileRef(out));
+  expect(p.rods.names.find((m) => m.ref === tileRef(feed))?.name).not.toBe(p.rods.to?.name);
+  expect(
+    namedIn(saidOf(p), p.rods.names).parts.flatMap((part) => (typeof part === "string" ? [] : [part.ref])),
+  ).toEqual([itemRef(item("rod")), tileRef(feed)]);
+  const other = put(y, "generator", xy(-4, -3), 0);
+  const more = printOf(ref);
+  if (more?.card !== "standing" || !more.rods) throw Error("No rods");
+  expect(more.rods.generators.map((g) => g.ref)).toEqual([tileRef(other), tileRef(gen)]);
+  expect(new Set(more.rods.generators.map((g) => g.name)).size).toBe(2);
+  expect("refused" in play(y, { do: "remove", ...near(-2, 0), tick: y.tick })).toBe(false);
+  put(y, "belt", xy(-2, 0), 2);
+  expect(printOf(ref)).toMatchObject({ rods: { to: null } });
+});
+
 test("a cold boiler links both fuels and its inlet, and keeps the feed in reach as it starts burning", () => {
   const y = create({ tier: 7, seed: 3 });
   S.world = y;

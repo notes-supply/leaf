@@ -114,6 +114,7 @@ import {
   unlocks,
   wantsGiven,
 } from "./goal.ts";
+import type { Rods } from "./heat.ts";
 import { groundCard, type GroundPrint, type LandHands, plotCard, type PlotPrint } from "./land.ts";
 import type { LaunchPrint } from "./launch.ts";
 import { unpacking } from "./loads.ts";
@@ -208,6 +209,7 @@ export interface StandingPrint extends SorterPrint, CratePrint {
   readonly reach?: HopReach;
   readonly burning: Fuel | null;
   readonly fuelFrom?: readonly Mention[];
+  readonly rods?: Rods;
   /** What its condition says, and whether it is trouble; the state, the thing it is full of and those it waits for. */
   readonly line: string | null;
   /** Whether its ways in take turns: a joiner, a splitter with ways in, a tunnel's far mouth fed from a side (`takesTurns`). */
@@ -645,6 +647,7 @@ function statusNames(p: StandingPrint, status: string): Mention[] {
   if (p.pylon) names.push(p.pylon.via);
   if (p.connection) names.push(p.connection.via);
   if (p.fuelFrom) names.push(...p.fuelFrom);
+  if (p.rods) names.push(...p.rods.names);
   for (const n of goods) if (n != null) names.push(...itemNames(n));
   // The held status can still name a load that has passed the tile.
   if ((carries(p.machine.kind) || p.machine.kind === LEAPFROG) && p.state !== "idle")
@@ -684,7 +687,13 @@ function inputs(p: StandingPrint): Block[] {
   if (p.frontInputs === null) return [];
   const outs = outsAs(p.machine.kind, p.straight);
   const except = outs.length === 1 && outs[0] ? `the ${outs[0].name}` : "the outlets";
-  return [{ title: "Inputs", body: `All but ${p.frontInputs ? except : direction(p.straight)}` }];
+  return [
+    {
+      title: "Inputs",
+      ...(p.rods ? { line: true } : {}),
+      body: `All but ${p.frontInputs ? except : direction(p.straight)}`,
+    },
+  ];
 }
 
 /** A standing piece's own power in place of its kind's: at a clock other than 100%, what it draws and what a burner gives at it. */
@@ -738,7 +747,7 @@ function standingCard(art: Art, p: StandingPrint, hands: Hands): Description {
   if (p.frontInputs !== null)
     actions.push({
       label: p.frontInputs ? `Close ${direction(p.straight)} inputs` : "Take from every side",
-      look: isMaker(k) || MIX_OF[k] ? "wood sm front-inputs" : "wood sm",
+      look: isMaker(k) || MIX_OF[k] || p.rods ? "wood sm front-inputs" : "wood sm",
       about: "The outlets stay clear. The other three sides always take things in.",
       on: () => {
         if (hands.act({ do: "frontInputs", x, y, on: !p.frontInputs })) yardSfx.belt();
@@ -798,6 +807,7 @@ function standingCard(art: Art, p: StandingPrint, hands: Hands): Description {
   if (p.cause) said.classList.add("cause");
   if (p.size) said.classList.add("crate-lid");
   if (p.fuelFrom) said.classList.add("burn-order");
+  if (p.rods) said.classList.add("burn-order", "rod-run");
   if (k === BELT) said.classList.add("belt-run");
   // The distance or direction controls keep their place when a turn swaps neighbours.
   const report = route
@@ -816,7 +826,7 @@ function standingCard(art: Art, p: StandingPrint, hands: Hands): Description {
   const named = el("span", "k-thing-name", { text: base.name });
   if (!p.factory) link(named, machineRef(k, m.grade, m.span));
   // On a short sheet the same price is already on Remove and on the machine's own card.
-  const paidBack = !p.visiting && !p.factory && p.refund > 0 && p.refund === m.price;
+  const paidBack = !p.visiting && !p.factory && !p.rods && p.refund > 0 && p.refund === m.price;
   const purpose = route ? null : p.purpose;
   const recipe = isMaker(k) && p.frontInputs === null;
   // On a backed-up line the receiver is the next link to follow. Put it
@@ -862,7 +872,8 @@ function standingCard(art: Art, p: StandingPrint, hands: Hands): Description {
         ? [
             {
               body: state,
-              together: p.size || p.pylon || p.connection !== undefined ? ("from-top" as const) : recipe || !!p.cause,
+              together:
+                p.size || p.pylon || p.rods || p.connection !== undefined ? ("from-top" as const) : recipe || !!p.cause,
             },
           ]
         : []),

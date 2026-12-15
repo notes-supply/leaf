@@ -5,7 +5,7 @@ import { xy } from "@sequoia-leaf/factory/test/near.ts";
 
 import { button, centre, type Journey } from "../../../packages/kit/tools/journey.ts";
 import { itemRef } from "../src/ui/refs.ts";
-import { card, link, type Near, open, pinned, placed } from "./line.ts";
+import { card, link, type Near, open, pinned, placed, reveal } from "./line.ts";
 
 /** One gear on the north belt with nowhere to go and the next already out of stock. */
 export function backedUpCrate(y: F.Yard) {
@@ -75,22 +75,6 @@ async function splitter(j: Journey, near: Near) {
     .join(" && ");
   await j.picture("splitter-lines");
   await j.until("three outlets and their neighbours in reach", outlets + " && " + links);
-  // On Back the sheet can be shorter than the diagram to keep off the
-  // last press. Only then scroll to the next neighbour.
-  const reach = async (target: string) => {
-    const mid = `document.querySelector('${card} .k-info-mid')`;
-    const delta = await j.read(`(() => {
-      if (${centre(target)}) return 0;
-      const m = ${mid}, r = ${target}.getBoundingClientRect();
-      if (!m.querySelector(".k-info-acts")) return 0;
-      return Math.round(r.y + r.height / 2 - m.getBoundingClientRect().y - m.clientHeight / 2);
-    })()`);
-    if (typeof delta !== "number" || !delta) return;
-    // The card forwards a wheel over its heading to the middle. It stays
-    // put as names under the pointer move out of the way.
-    const at = await j.point(centre(`document.querySelector('${card} .k-info-head')`));
-    await j.input("wheel", at.x, at.y, delta);
-  };
   const followed = new Set<string>();
   const follow = async (name: string, kind: F.Kind) => {
     const target = neighbour(name);
@@ -98,7 +82,7 @@ async function splitter(j: Journey, near: Near) {
     if (typeof ref !== "string" || !ref.startsWith("tile:") || followed.has(ref))
       throw Error(`No separate link for ${name}`);
     followed.add(ref);
-    await reach(target);
+    await reveal(j, target);
     await j.press(name, target);
     await j.until(name, `${pinned(ref)} && ${placed(kind)}`);
     await j.press("Back", button("Back", card + " button"));
@@ -112,7 +96,7 @@ async function splitter(j: Journey, near: Near) {
   await follow("North crate", F.CRATE);
   await follow("East belt", F.BELT);
   const south = await follow("South belt", F.BELT);
-  await reach(toggle("North"));
+  await reveal(j, toggle("North"));
   await j.press("Put the crate first", toggle("North"));
   await j.until("the crate gets the first item", `${toggle("North")}?.getAttribute("aria-label")==="North: First"`);
   const here = await j.point(centre(toggle("North")));
