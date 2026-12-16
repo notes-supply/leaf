@@ -8,6 +8,16 @@
 .mill-bar[hidden] {
   display: none;
 }
+@media (max-width: 659px) and (min-height: 501px) {
+  /* Leave Undo and Redo their column, including on the smallest phones. */
+  .mill-bar > .k-btn {
+    padding-inline: var(--k-row-gap);
+    font: var(--f-read);
+  }
+  .mill-bar > .k-btn > :is(canvas, .k-i) {
+    display: none;
+  }
+}
 .mill-locator {
   display: block;
   image-rendering: pixelated;

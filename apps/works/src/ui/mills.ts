@@ -52,7 +52,9 @@ export function millBar(): () => void {
   tip(back, "Outside", () => "Return to the yard. Changes to this Factory are already saved.");
   tip(save, "Save layout", () => "Use your line in another Factory.");
   const bar = el("div", "mill-bar", {}, back, save);
-  $("bar").append(bar);
+  // Back sits over the purse when the yard returns. A second press there
+  // can never take a project or open another book.
+  $("bar").prepend(bar);
   return when(
     () => String(S.site),
     () => {
