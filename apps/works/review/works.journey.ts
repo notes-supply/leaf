@@ -1815,6 +1815,33 @@ async function copyFactory(j: Journey): Promise<void> {
   await j.input("size", 1920, 1080);
 }
 
+async function dismantleFactory(j: Journey): Promise<void> {
+  const count = 'win.worksPieces("Modular Machine").length';
+  const spot = await factoryTile(j, true);
+  await bring(j, spot);
+  await j.tap("Modular Machine", await j.point(tileAt(spot)));
+  const remove = 'document.querySelector(".k-info.pinned .remove-piece")';
+  const confirm = button("Remove anyway", ".dock-shade button");
+  await j.until("the machine card", remove);
+  await reveal(j, remove);
+  await j.press("Remove", remove);
+  await j.until("warn before losing goods", confirm);
+  await j.press("Cancel", button("Cancel", ".dock-shade button"));
+  await j.until("both machines stayed", `!${confirm} && ${count} === 2`);
+  if (!(await j.read(`Boolean(${remove})`))) await j.tap("Modular Machine", await j.point(tileAt(spot)));
+  await j.until("the machine card", remove);
+  await reveal(j, remove);
+  await j.press("Remove", remove);
+  await j.press("Remove anyway", confirm);
+  await j.until("one machine removed", `${count} === 1`);
+  await j.press("Undo", button("Undo", "#yard-history button:enabled"));
+  await j.until("the machine returned", `${count} === 2`);
+  await enterFactory(j, spot);
+  await j.until("the belts came back", 'win.worksPieces("Belt").length === 17');
+  await j.press("Outside", outside);
+  await j.until("back in the yard", `${count} === 2`);
+}
+
 /** A key opens the same building on a second visit. Door, repair and furniture
  * targets use the live canvas and the same art pixels as a pointer. */
 async function interiors(j: Journey, own: boolean): Promise<void> {
@@ -2967,6 +2994,7 @@ const visits = {
       ["Run a belt across, Undo, Redo and save the line", () => buildInside(j)],
       ["Read power and hourly rates for the open machine", () => readRates(j)],
       ["Place a copy, revise it and check the first on a phone", () => copyFactory(j)],
+      ["Cancel removal, confirm it and undo with the floor intact", () => dismantleFactory(j)],
     ]),
 };
 

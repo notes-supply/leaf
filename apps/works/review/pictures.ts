@@ -465,6 +465,11 @@ const scenes: Record<string, Scene> = {
   "factory-rates": factoryRoom("rates"),
   "factory-floor": factoryRoom("floor"),
   "factory-shell": factoryRoom("shell"),
+  "factory-remove": {
+    ...factoryRoom("shell"),
+    open: (phone) =>
+      `await factory.mill("shell",${phone}); document.querySelector(".k-info.pinned .remove-piece").click();`,
+  },
   "factory-wall": factoryRoom("wall"),
   "factory-revisions": factoryRoom("revisions"),
   "factory-return": factoryRoom("return"),

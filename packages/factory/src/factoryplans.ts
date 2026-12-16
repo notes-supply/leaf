@@ -6,7 +6,7 @@ import type { Spec } from "./commands.ts";
 import { DESIGNS_MOST } from "./content/machines.ts";
 import { done, priced } from "./did.ts";
 import { listOf, whole } from "./fields.ts";
-import { makeFactory, shellPrice } from "./floors.ts";
+import { factoryId, makeFactory, shellPrice } from "./floors.ts";
 import { yardAt, yardsOf } from "./outposts.ts";
 import { piecesAt, piecesOf, priceOf, printOf, stand } from "./pieces.ts";
 import { cleanName } from "./printname.ts";
@@ -16,7 +16,6 @@ import { everyTile, type YardPlan, yardPlan } from "./whole.ts";
 import { type Factory, type FactoryPlan, type Yard } from "./yard.ts";
 
 const positive = (v: unknown): v is number => whole(v, 0xffffffff) && v > 0;
-export const factoryId = (factory: Factory): number => -(factory.floor.site ?? 0);
 export const savedFactory = (y: Yard, id: number): FactoryPlan | undefined => y.factoryPlans.find((p) => p.id === id);
 export function factoryName(f: Factory): string {
   return savedFactory(f.yard, f.plan)?.name || KIND_INFO[f.yard.kind[f.tile] ?? NONE]?.name || "Modular Machine";
