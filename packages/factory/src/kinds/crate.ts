@@ -38,18 +38,25 @@ function pickMost(k: Kit, y: Yard, i: number, r: number, wire: Wire): void {
   k.roomBeside(y, i, wire.waiting);
 }
 
-/** An open crate lets out whatever it holds most of, looping to match a fast carrying line ahead. */
+/** A line sets its own pace. Adjacent crates and wall openings have no grade,
+ * so let them pass one tick of the yard's fastest unlocked belt between them.
+ * Other neighbours still get one offer. Every item needs room at the receiver. */
 function hands(k: Kit, y: Yard, i: number, wire: Wire): void {
   const h = y.holders;
   const r = k.holderOf(y, i);
-  if (h.open[r] === 0) return;
+  if (h.open[r] === 0 || (h.out[r] === k.NONE && h.count[r] === 0)) return;
   const to = k.ahead(y, i);
-  const maxSend = to >= 0 && k.carries(y.kind[to] ?? k.NONE) ? 8 : 1;
-  for (let sent = 0; sent < maxSend; sent++) {
-    if (sent > 0 && !k.carrierRoom(y, to, wire)) break;
-    pickMost(k, y, i, r, wire);
-    if (h.out[r] === k.NONE || !k.sendOut(y, i, r, wire)) break;
+  const target = y.kind[to] ?? k.NONE;
+  const line = k.carries(target);
+  let left = 1;
+  if (target === k.CRATE || target === k.HATCH || k.isFactory(target)) {
+    const grade = y.open.kinds[k.BELT] ?? 1;
+    left = Math.ceil((k.CARRY[grade] ?? k.ACROSS) / k.ACROSS);
   }
+  do {
+    pickMost(k, y, i, r, wire);
+    if (h.out[r] === k.NONE || !k.sendOut(y, i, r, wire)) return;
+  } while (line ? k.carrierRoom(y, to, wire) : --left > 0);
 }
 
 function condition(k: Kit, y: Yard, i: number): number {

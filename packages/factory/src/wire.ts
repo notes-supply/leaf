@@ -52,6 +52,7 @@ import {
   BELT,
   CARRIES,
   CARRY,
+  CRATE,
   DEADFALL,
   drawnAt,
   FIXED,
@@ -65,6 +66,7 @@ import {
   GROW_OF,
   HATCH,
   holdsMost,
+  isFactory,
   isFolio,
   isItem,
   isKind,
@@ -939,7 +941,10 @@ const whole = (v: unknown, most: number): number | null =>
  */
 export const KIT: Kit = {
   // The tables.
+  BELT,
+  CRATE,
   HATCH,
+  isFactory,
   NONE,
   ITEM_COUNT,
   ALL_ITEMS,
@@ -953,6 +958,7 @@ export const KIT: Kit = {
   DEADFALL,
   PACE,
   PACE_MOST,
+  CARRY,
   ACROSS,
   POWER,
   TOP,
