@@ -294,7 +294,7 @@ const scenes: Record<string, Scene> = {
   ...Object.fromEntries(
     [...roadViews.keys()].map((k) => [
       k,
-      { page: "works", stage: "orders", open: () => "", visible: canvas } satisfies Scene,
+      { page: "tour", stage: "orders", open: () => "", visible: canvas } satisfies Scene,
     ]),
   ),
   "powerhouse-cold": { ...lesson(-5, -3), stage: "power" },
@@ -1108,7 +1108,13 @@ async function prepare(base: string, fixture: Scene["stage"] = "mid"): Promise<{
       if (!town) throw Error("No road stop at " + road);
       const q = town.square;
       await stage(base, "world", [{ built: { town: town.id, sold: { glass: 269 } } }]);
-      return { at: town.id, focus: `worksCountryAt(${q.x + q.w / 2}, ${q.y + q.h / 2 - 2})` };
+      return {
+        at: town.id,
+        focus: `works.close();
+        const stops = worksRests();
+        works.zoom(50); works.zoom(stops.findLastIndex(x=>x<=28) - stops.length + 1);
+        worksCountryAt(${q.x + q.w / 2}, ${q.y + q.h / 2 - 1});`,
+      };
     }
     // The last good opens the dye shop and lights the first houses.
     const at =
