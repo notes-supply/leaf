@@ -140,10 +140,12 @@ body:is(.on-map, .far, .abroad, .yardless, .at-post, .at-gate, .in-hq, .hq-pendi
   border-spacing: 0;
   font-variant-numeric: tabular-nums;
 }
+:where(.mill-rates th) {
+  font: inherit;
+}
 .mill-rates :is(th, td) {
   text-align: right;
-  font-weight: normal;
-  padding-block: var(--u);
+  padding-block: var(--k-label-gap) 0;
 }
 .mill-rates :is(th, td) + :is(th, td) {
   padding-left: var(--k-label-gap);
@@ -160,7 +162,7 @@ body:is(.on-map, .far, .abroad, .yardless, .at-post, .at-gate, .in-hq, .hq-pendi
   border-bottom: var(--u) solid var(--k-edge);
 }
 .mill-rates .mill-way th {
-  padding-top: var(--k-label-gap);
+  padding-top: var(--k-row-gap);
 }
 .mill-openings {
   flex: none;
