@@ -318,6 +318,27 @@ class Ship(unittest.TestCase):
         self.ship(1, self.head)
         self.assertEqual((self.delays, len(self.merges)), (3, 1))
 
+    def test_queue_time_excludes_ci_reads_and_the_final_rollout_preflight(self):
+        ops = self.ship.__globals__
+        read = ops["read"]
+        now = 0
+
+        def advance(seconds):
+            nonlocal now
+            now += seconds
+
+        def delayed(*args, **kwargs):
+            advance(2)
+            return read(*args, **kwargs)
+
+        self.checks = ["PENDING"]
+        self.releases = [[{"id": 5, "status": "in_progress"}]]
+        with patch.dict(ops, read=delayed, before_merge=lambda: advance(25)), \
+                patch("time.monotonic", lambda: now), patch("time.sleep", advance):
+            self.ship(1, self.head)
+        row = json.loads(ops["history"](self.common, 1).read_text())
+        self.assertEqual((row["ci"], row["queued"]), (14, 12))
+
     def test_a_failure_under_the_lock_stops_the_merge(self):
         self.checks = ["SUCCESS", "FAILURE"]
         with self.assertRaises(SystemExit):

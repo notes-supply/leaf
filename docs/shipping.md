@@ -9,7 +9,7 @@
 
 Allow 15 minutes per CI run plus queue time. `--wait SECONDS` sets a single wait budget instead. `--wait 0` ships only if ready immediately. Rollbacks always ship alone on the main they gated. Fork authors must update their own branches.
 
-Use `./leaf ship --stats` from any worktree for the last 24 hours of verified PRs in this clone, including the median and worst times. The numbers are seconds spent before merge outside CI (queued), waiting on checks including retries (ci), and from merge to verified rollout (rollout). Rechecking a release does not count it twice.
+Use `./leaf ship --stats` from any worktree for the last 24 hours of verified PRs in this clone, including the median and worst times. The numbers are seconds in line after turning green (queued), waiting on checks including retries (ci), and from merge to verified rollout (rollout). Rechecking a release does not count it twice.
 
 Shipping needs Python 3, Git, an authenticated GitHub CLI with access to run Actions, and access to thasus. The commands read and merge only in notes-supply/leaf.
 

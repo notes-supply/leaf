@@ -3,7 +3,7 @@
 import argparse
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager, ExitStack
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 import fcntl
 import json
 import os
@@ -337,6 +337,12 @@ class Rider:
     branch: str = ""
     title: str = ""
     author: dict | None = None
+    queued: float = field(init=False)
+
+    def __post_init__(self):
+        # The queue ends when this ticket is picked up. Reading reviews,
+        # preparing Git objects and checking thasus are not time in line.
+        self.queued = max(0, time.monotonic() - self.started - self.ci)
 
     def live(self):
         try:
@@ -391,11 +397,11 @@ def save(common, row):
 def finish(common, rows, tip):
     # Record the mapping before waiting. A second ship of an intermediate
     # commit must follow the one push that actually started Release.
-    merged, now = time.time(), time.monotonic()
+    merged = time.time()
     records = []
     for rider, sha in rows:
         row = dict(number=rider.number, head=rider.head, commit=sha, tip=tip, merged=merged,
-                   queued=round(max(0, now - rider.started - rider.ci)), ci=round(rider.ci))
+                   queued=round(rider.queued), ci=round(rider.ci))
         save(common, row)
         records.append(row)
         print(f"Merged #{rider.number} {sha} in {tip}", flush=True)
@@ -761,9 +767,10 @@ def ship(number, expected, *, base=None, wait=None):
     requested = set()
     solo = bool(base) or wait == 0
     ci = 0
+    checking_since = None
 
     def pause(reason, *, checking=False):
-        nonlocal previous, ci
+        nonlocal previous, checking_since
         if reason != previous:
             print(f"#{number} waiting for {reason}", flush=True)
             previous = reason
@@ -771,9 +778,9 @@ def ship(number, expected, *, base=None, wait=None):
         left = deadline - now
         if left <= 0:
             sys.exit(f"Still waiting for {reason}. No merge requested.")
+        if checking and checking_since is None:
+            checking_since = started if mine is None else now
         time.sleep(min(left, 10))
-        if checking:
-            ci += time.monotonic() - now
 
     with ExitStack() as turn, (common / "leaf-ship.lock").open("a") as lock:
         while True:
@@ -815,7 +822,12 @@ def ship(number, expected, *, base=None, wait=None):
                     pause(pending(number, data, checks), checking=True)
                     continue
 
+            if checking_since is not None:
+                ci += time.monotonic() - checking_since
+                checking_since = None
             if mine is None:
+                if not ci:
+                    started = time.monotonic()
                 solo = solo or data["state"] == "MERGED" or data["isCrossRepository"]
                 entry = dict(number=number, head=expected, started=started, ci=ci,
                              until=deadline if wait is not None else None)
