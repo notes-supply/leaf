@@ -586,6 +586,31 @@ const placeOfKey = tileOfKey;
  */
 export const onTiles = (c: number, size: number, at: number): number => (Math.round(c * at - size / 2) + size / 2) / at;
 
+/**
+ * Where to paint the low-detail ground while the tiles fill. On the frame's own pixels, each missing run
+ * in a row is an exact rectangle. Join matching runs down the frame so a fresh zoom needs at most two
+ * draws (the end of the row in progress, then everything below). The ring may be entirely off screen.
+ */
+export function tileGaps(index: Int16Array, columns: number, x: number, y: number, w: number, h: number): Box[] {
+  const gaps: Box[] = [];
+  for (let i = 0; i < index.length; i++) {
+    if (index[i] !== -1) continue;
+    const col = i % columns;
+    const row = Math.floor(i / columns);
+    const left = Math.max(0, x + col * KEPT_SIDE);
+    const top = Math.max(0, y + row * KEPT_SIDE);
+    while ((i + 1) % columns !== 0 && index[i + 1] === -1) i++;
+    const right = Math.min(w, x + ((i % columns) + 1) * KEPT_SIDE);
+    const bottom = Math.min(h, y + (row + 1) * KEPT_SIDE);
+    if (right <= left || bottom <= top) continue;
+    const last = gaps.at(-1);
+    if (last && last.x === left && last.w === right - left && last.y + last.h === top)
+      gaps[gaps.length - 1] = { ...last, h: bottom - last.y };
+    else gaps.push({ x: left, y: top, w: right - left, h: bottom - top });
+  }
+  return gaps;
+}
+
 /** The most tiles made in a frame, as fast a card allows (`TileRate`). */
 const TILES_A_FRAME = 12;
 /**
@@ -1641,26 +1666,27 @@ export class CountryView {
       gl.viewport(0, 0, w, h);
     }
     this.complete = !index.includes(-1);
-    if (!this.complete) {
-      set(this.#tinted);
-      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
-    }
     this.#wasAt(cam);
     // Up to 16 pixels a tile, the frame on the tiles' pixels: a quad a tile where the card holds all in view (past it,
     // the land drawn back for each pixel, `KEPT`).
     if (at === cam.scale && holds && this.#tilesOn) {
-      this.#drawTiles(
-        k.tiles,
-        Math.round(cam.x * at - w / 2),
-        Math.round(cam.y * at - h / 2),
-        tx0,
-        ty0,
-        gw,
-        index,
-        w,
-        h,
-      );
+      const fx = Math.round(cam.x * at - w / 2);
+      const fy = Math.round(cam.y * at - h / 2);
+      if (!this.complete) {
+        // WORLD_POINT uses the frame's size and gl_FragCoord, so a smaller viewport only clips the work.
+        set(this.#tinted);
+        for (const r of tileGaps(index, gw, tx0 * KEPT_SIDE - fx, ty0 * KEPT_SIDE - fy, w, h)) {
+          gl.viewport(r.x, h - r.y - r.h, r.w, r.h);
+          gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+        }
+        gl.viewport(0, 0, w, h);
+      }
+      this.#drawTiles(k.tiles, fx, fy, tx0, ty0, gw, index, w, h);
       return true;
+    }
+    if (!this.complete) {
+      set(this.#tinted);
+      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
     }
     gl.activeTexture(gl.TEXTURE5);
     gl.bindTexture(gl.TEXTURE_2D, k.index);

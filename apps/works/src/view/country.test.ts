@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 
 import { SIZE } from "@sequoia-leaf/world";
 
-import { KEPT_SIDE, keptSpan, onTiles, TileRate } from "./country.ts";
+import { KEPT_SIDE, keptSpan, onTiles, tileGaps, TileRate } from "./country.ts";
 
 const f = Math.fround;
 /** The world point a frame's pixel `i` along one side reads (`WORLD_HERE`), in the card's 32-bit floats. */
@@ -57,6 +57,45 @@ test("below 16 pixels a tile, each pixel of the frame reads its own pixel of a t
           last = Math.floor(t);
         }
       }
+});
+
+const clipped = (a: number, size: number) => Math.max(0, Math.min(size, a + KEPT_SIDE) - Math.max(0, a));
+
+test("the fallback covers every missing pixel once and no finished tile, even with holes and clipped edges", () => {
+  const [w, h] = [389, 493];
+  // Every arrangement of a 3 by 3 view, including layer zero and a wholly offscreen border.
+  for (const [x, y] of [
+    [-197, -55],
+    [-KEPT_SIDE, -KEPT_SIDE],
+    [0, 0],
+  ] as const)
+    for (let mask = 0; mask < 512; mask++) {
+      const tiles = Int16Array.from({ length: 9 }, (_, i) => (mask & (1 << i) ? -1 : i));
+      const gaps = tileGaps(tiles, 3, x, y, w, h);
+      let missing = 0;
+      for (let i = 0; i < tiles.length; i++) {
+        const left = x + (i % 3) * KEPT_SIDE;
+        const top = y + Math.floor(i / 3) * KEPT_SIDE;
+        const area = tiles[i] === -1 ? clipped(left, w) * clipped(top, h) : 0;
+        missing += area;
+        let painted = 0;
+        for (const r of gaps) painted += clipped(left - r.x, r.w) * clipped(top - r.y, r.h);
+        expect(painted).toBe(area);
+      }
+      expect(gaps.reduce((sum, r) => sum + r.w * r.h, 0)).toBe(missing);
+    }
+});
+
+test("a fresh zoom fills the remaining rows in at most two draws and a side exposed by panning in one", () => {
+  const tiles = new Int16Array(35).fill(-1);
+  const gaps = () => tileGaps(tiles, 7, -168, -144, 1440, 900);
+  for (let i = 0; i < tiles.length; i++) {
+    expect(gaps().length).toBeLessThanOrEqual(2);
+    tiles[i] = i;
+  }
+  expect(gaps()).toEqual([]);
+  for (let i = 0; i < tiles.length; i += 7) tiles[i] = -1;
+  expect(gaps()).toEqual([{ x: 0, y: 0, w: KEPT_SIDE - 168, h: 900 }]);
 });
 
 test("a view on a 4K screen keeps its tiles and the ring round them at every step close in, 8 pixels a tile too", () => {
