@@ -13,7 +13,8 @@ const SLOTS = WINDOW + 1;
 interface Deliveries {
   second: number;
   used: number;
-  goods: Uint16Array;
+  readonly goods: Uint16Array;
+  readonly direct: Uint16Array;
 }
 
 export interface WallMeter {
@@ -26,35 +27,34 @@ export function followTraffic(f: Factory, was?: Factory): void {
   const same =
     was && was.floor.site === f.floor.site && was.yard.tick === f.yard.tick && was.ports.length === f.ports.length;
   // A wall passes at most one full queue per opening per tick. Reserve that
-  // space up front. A busy floor can send more directly through Cart stops.
+  // space up front and tally direct deliveries separately by item.
   const capacity = f.ports.length * HATCH_CAPACITY * SECOND;
   f.meter = (same && was.meter) || {
     from: f.yard.tick,
-    slots: Array.from({ length: SLOTS }, () => ({ second: -1, used: 0, goods: new Uint16Array(capacity) })),
+    slots: Array.from({ length: SLOTS }, () => ({
+      second: -1,
+      used: 0,
+      goods: new Uint16Array(capacity),
+      direct: new Uint16Array(ITEM_COUNT),
+    })),
   };
 }
 
-export function crossed(
-  meter: WallMeter,
-  tick: number,
-  port: DeliveryRate["port"],
-  inward: boolean,
-  item: number,
-): void {
+export function crossed(meter: WallMeter, tick: number, port: number | null, inward: boolean, item: number): void {
   const second = Math.floor((tick - meter.from - 1) / SECOND);
   const slot = meter.slots[second % SLOTS];
   if (!slot || !isItem(item)) return;
   if (slot.second !== second) {
     slot.second = second;
     slot.used = 0;
+    slot.direct.fill(0);
   }
-  if (slot.used === slot.goods.length) {
-    const larger = new Uint16Array(slot.used * 2);
-    larger.set(slot.goods);
-    slot.goods = larger;
+  if (port === null) {
+    slot.direct[item] = (slot.direct[item] ?? 0) + 1;
+    return;
   }
-  // Lane zero is a direct sale. Each wall has an outward and an inward lane.
-  const lane = port === "depot" ? 0 : (port + 1) * 2 + Number(inward);
+  // Lane zero is reserved for direct deliveries in the readout.
+  const lane = (port + 1) * 2 + Number(inward);
   slot.goods[slot.used++] = lane * ITEM_COUNT + item;
 }
 
@@ -76,6 +76,10 @@ export function trafficOf(f: Factory): { seconds: number; lines: DeliveryRate[] 
   for (let s = end - seconds; s < end; s++) {
     const slot = meter.slots[s % SLOTS];
     if (slot?.second !== s) continue;
+    for (let item = 0; item < ITEM_COUNT; item++) {
+      const n = slot.direct[item];
+      if (n) counts.set(item, (counts.get(item) ?? 0) + n);
+    }
     for (let i = 0; i < slot.used; i++) {
       const key = slot.goods[i] ?? 0;
       counts.set(key, (counts.get(key) ?? 0) + 1);

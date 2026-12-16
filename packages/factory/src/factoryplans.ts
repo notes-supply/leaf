@@ -66,7 +66,7 @@ export function factoryQuote(y: Yard, plan: FactoryPlan, targets: readonly Facto
   const pieces = piecesOf(plan.print.pieces, plan.print.clocks);
   // Update floors freeing stops first. Quote and apply in the same order, including at the cap.
   const next = pieces.filter((p) => MOST[p.kind] === "stops").length;
-  const floors = targets.map((f) => ({ f, before: localStops(f.floor) })).sort((a, b) => b.before - a.before);
+  const floors = targets.map((f) => ({ f, before: localStops(f.floor) })).toSorted((a, b) => b.before - a.before);
   let stopDelta = 0;
   for (const { f, before } of floors) {
     if (f.yard.kind[f.tile] !== plan.kind) return { why: "Choose a layout that fits this machine" };

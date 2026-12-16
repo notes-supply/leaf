@@ -26,7 +26,7 @@ export const stop = kind({
     give: (k, y, i, n) => {
       const f = y.inside;
       sell(k, f?.yard ?? y, i, n);
-      if (f?.meter) k.crossed(f.meter, y.tick, "depot", false, n);
+      if (f?.meter) k.crossed(f.meter, y.tick, null, false, n);
     },
     condition: () => as("giving"),
     words: () => ({ line: "Sends every item that reaches it to the depot." }),

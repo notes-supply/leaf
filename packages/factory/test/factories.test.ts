@@ -406,11 +406,11 @@ test("mixed inlets and outlets keep their edge and their order on every side aft
     }
 });
 
-describe("Cart stops in Modular Machines", () => {
-  function stop(y: F.Yard, x: number, z = 4) {
-    return { do: "build", kind: "stop", x, y: z, dir: 0, ...(y.site === null ? {} : { site: y.site }) };
-  }
+function stop(y: F.Yard, x: number, z = 4) {
+  return { do: "build", kind: "stop", x, y: z, dir: 0, ...(y.site === null ? {} : { site: y.site }) };
+}
 
+describe("Cart stops in Modular Machines", () => {
   test("a breaker sells through the home depot once, without an outside belt, and slag still needs a way out", () => {
     const y = designYard();
     put(y, "factory", 38, 15, 0);
