@@ -18,7 +18,7 @@ import { ROLL, TURNS_A_SECOND } from "../art/trap.ts";
 import { faceOf } from "../figure/trap-face.ts";
 import { S } from "../state.ts";
 import { type Camera, inWorld, toScreen } from "../view/camera.ts";
-import { INPUTS, program as link } from "../view/program.ts";
+import { INPUTS, program as link, uniforms } from "../view/program.ts";
 import { storage } from "../view/storage.ts";
 import { artReads } from "./trap.ts";
 
@@ -273,7 +273,7 @@ function onCard(gl: WebGL2RenderingContext): OnCard {
   gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, premultiplied);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
-  const ready: OnCard = { program, quad, art, at: (name) => gl.getUniformLocation(program, name) };
+  const ready: OnCard = { program, quad, art, at: uniforms(gl, program) };
   cards.set(gl, ready);
   return ready;
 }

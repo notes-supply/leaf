@@ -12,7 +12,7 @@ import { trunk } from "../art/nature.ts";
 import { DEEP, spr, type Sprite, tone } from "../art/pal.ts";
 import { atOnce } from "../steps.ts";
 import type { Camera } from "./camera.ts";
-import { INPUTS } from "./program.ts";
+import { INPUTS, uniforms } from "./program.ts";
 import { storage } from "./storage.ts";
 import { laidOver } from "./woods.ts";
 
@@ -213,11 +213,12 @@ export class Stands {
     const gl = this.#gl;
     const p = this.program;
     gl.useProgram(p);
-    gl.uniform2f(gl.getUniformLocation(p, "centre"), cam.x, cam.y);
-    gl.uniform1f(gl.getUniformLocation(p, "scale"), cam.scale);
-    gl.uniform2f(gl.getUniformLocation(p, "size"), w, h);
-    gl.uniform1i(gl.getUniformLocation(p, "height"), 2);
-    gl.uniform1i(gl.getUniformLocation(p, "atlas"), 7);
+    const loc = uniforms(gl, p);
+    gl.uniform2f(loc("centre"), cam.x, cam.y);
+    gl.uniform1f(loc("scale"), cam.scale);
+    gl.uniform2f(loc("size"), w, h);
+    gl.uniform1i(loc("height"), 2);
+    gl.uniform1i(loc("atlas"), 7);
     gl.activeTexture(gl.TEXTURE7);
     gl.bindTexture(gl.TEXTURE_2D, this.#atlas);
     gl.activeTexture(gl.TEXTURE0);

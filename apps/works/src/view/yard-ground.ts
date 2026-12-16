@@ -19,6 +19,7 @@ import type { Box, Cleared } from "../ground-source.ts";
 import { FAR, type Lane } from "../lane.ts";
 import { lap } from "../spent.ts";
 import { BUSH_IN, BUSH_OUT, BUSH_VERTEX, Bushes, HEDGE_PAINT, nearCleared, placeBushes, yardRow } from "./hedge.ts";
+import { uniforms } from "./program.ts";
 import { storage } from "./storage.ts";
 
 const vec3 = (hex: string): string =>
@@ -403,7 +404,6 @@ export class YardFloor {
   #near: { readonly land: Land; readonly near: Uint8Array } | null = null;
   /** The bushes' cells on the card. */
   #drawn: Bushes | null = null;
-  readonly #at = new Map<WebGLProgram, Map<string, WebGLUniformLocation | null>>();
 
   /**
    * As the picture opens. Where the card cannot say it is still compiling (Firefox) the floor is sent
@@ -487,7 +487,7 @@ export class YardFloor {
     gl.bindVertexArray(this.#vao);
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, "baked" in from ? from.baked : this.#tiles);
-    const at = this.#uniforms(gl, p);
+    const at = uniforms(gl, p);
     if ("baked" in from) {
       gl.uniform1i(at("kept"), 0);
       gl.uniform4i(at("cell"), from.cell.x, from.cell.y, from.cell.w, from.cell.h);
@@ -596,15 +596,6 @@ export class YardFloor {
   }
 
   /** On a yard on its site, its hedgerows over the floor just drawn, within `part` (art pixels), its tiles on unit 0. */
-  #uniforms(gl: WebGL2RenderingContext, p: WebGLProgram): (name: string) => WebGLUniformLocation | null {
-    const uniforms = this.#at.get(p) ?? new Map<string, WebGLUniformLocation | null>();
-    this.#at.set(p, uniforms);
-    return (name) => {
-      if (!uniforms.has(name)) uniforms.set(name, gl.getUniformLocation(p, name));
-      return uniforms.get(name) ?? null;
-    };
-  }
-
   #bushes(
     gl: WebGL2RenderingContext,
     p: WebGLProgram,
@@ -625,7 +616,7 @@ export class YardFloor {
       yardRow(land, near, this.#lane?.tiles),
     );
     if (placed.length === 0) return;
-    const at = this.#uniforms(gl, p);
+    const at = uniforms(gl, p);
     gl.uniform2f(at("corner"), x, y);
     gl.uniform1f(at("scale"), frame.scale);
     gl.uniform2f(at("origin"), frame.originX, frame.originY);
@@ -696,7 +687,6 @@ export class YardFloor {
     this.#link.sent(this.#sentAt, typeof document !== "undefined" && document.hidden);
     this.makings++;
     this.#gl = gl;
-    this.#at.clear();
     this.#whose = null;
     this.#near = null;
     this.#laneTex = null;

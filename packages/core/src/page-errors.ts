@@ -286,6 +286,7 @@ export const WORKS_PARTS = [
   "map trees",
   "map stands",
   "map textures",
+  "map tiles",
   "map draw",
   "map top",
   "after",

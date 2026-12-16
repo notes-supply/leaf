@@ -19,6 +19,7 @@ import { DEEP } from "../art/pal.ts";
 import { WOODS } from "../art/woods.ts";
 import type { Box, Cleared } from "../ground-source.ts";
 import type { Camera } from "./camera.ts";
+import { uniforms } from "./program.ts";
 import { storage } from "./storage.ts";
 
 const rgb = (hex: string): string =>
@@ -311,7 +312,7 @@ export class Hedges {
     const placed = placeBushes(x0, y0, x1, y1, this.#row);
     if (placed.length === 0) return;
     gl.useProgram(p);
-    const at = (name: string): WebGLUniformLocation | null => gl.getUniformLocation(p, name);
+    const at = uniforms(gl, p);
     gl.uniform2f(at("centre"), cam.x, cam.y);
     gl.uniform1f(at("scale"), cam.scale);
     gl.uniform2f(at("size"), w, h);

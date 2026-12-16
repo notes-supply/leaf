@@ -20,7 +20,7 @@ import { FAR_BLOCK, WIDE_BLOCK } from "../country/colours.ts";
 import type { Country, Pictures } from "../country/regions.ts";
 import { laySquares, squaresOf, townStands } from "../country/squares.ts";
 import { drawingFor } from "../resolution.ts";
-import { spent } from "../spent.ts";
+import { lap, spent } from "../spent.ts";
 import { atOnce, inSteps } from "../steps.ts";
 import { type Camera, toScreen } from "./camera.ts";
 import { Hedges } from "./hedge.ts";
@@ -36,7 +36,7 @@ import {
   tileKey,
   tileOfKey,
 } from "./kept-below.ts";
-import { INPUTS, program } from "./program.ts";
+import { INPUTS, program, uniforms } from "./program.ts";
 import { layRoads, MARK, Roads, type RoadShapes } from "./roads.ts";
 import { paintStands, type StandPictures, Stands } from "./stands.ts";
 import { mipBytes, storage } from "./storage.ts";
@@ -747,6 +747,7 @@ export function warmTerrain(p: Painter): void {
     gl.bindRenderbuffer(gl.RENDERBUFFER, null);
     const { vao, buffer } = quad(gl);
     gl.useProgram(look);
+    const loc = uniforms(gl, look);
     const paint = gl.createTexture();
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, paint);
@@ -757,10 +758,10 @@ export function warmTerrain(p: Painter): void {
     gl.texStorage2D(gl.TEXTURE_2D, 1, gl.R8UI, 1, 1);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
-    gl.uniform1i(gl.getUniformLocation(look, "ground"), 1);
-    gl.uniform1f(gl.getUniformLocation(look, "scale"), 1);
-    gl.uniform4f(gl.getUniformLocation(look, "extent"), 0, 0, 1, 1);
-    gl.uniform2f(gl.getUniformLocation(look, "size"), 1, 1);
+    gl.uniform1i(loc("ground"), 1);
+    gl.uniform1f(loc("scale"), 1);
+    gl.uniform4f(loc("extent"), 0, 0, 1, 1);
+    gl.uniform2f(loc("size"), 1, 1);
     gl.disable(gl.BLEND);
     gl.enable(gl.DEPTH_TEST);
     gl.clear(gl.DEPTH_BUFFER_BIT);
@@ -1411,31 +1412,31 @@ export class CountryView {
       this.#tilesLinked();
     }
     if (!this.#linked) return;
+    lap("map draw");
     this.#follow(cam, w, h);
     gl.viewport(0, 0, w, h);
     const holds = this.#holds(cam, w, h);
     this.#frame++;
     const set = (p: WebGLProgram, c: Camera = cam, cw = w, ch = h): void => {
       gl.useProgram(p);
+      const loc = uniforms(gl, p);
       // A kept view usually reads just one program. Sampler units stay with a program for its life.
       const last = this.#bound.get(p);
       if (last === undefined) {
-        ["ground", "tints", "height", "far"].forEach((name, unit) =>
-          gl.uniform1i(gl.getUniformLocation(p, name), unit),
-        );
-        gl.uniform1i(gl.getUniformLocation(p, "haze"), 9);
-        gl.uniform1i(gl.getUniformLocation(p, "wide"), 10);
+        ["ground", "tints", "height", "far"].forEach((name, unit) => gl.uniform1i(loc(name), unit));
+        gl.uniform1i(loc("haze"), 9);
+        gl.uniform1i(loc("wide"), 10);
       }
       if (last !== this.#frame) {
         this.#bound.set(p, this.#frame);
         const { extent } = this.#country;
-        gl.uniform2i(gl.getUniformLocation(p, "win"), this.#window[0], this.#window[1]);
-        gl.uniform1i(gl.getUniformLocation(p, "filled"), p === this.#far && !holds ? 0 : this.#filled);
-        gl.uniform4f(gl.getUniformLocation(p, "extent"), extent.x, extent.y, extent.w, extent.h);
+        gl.uniform2i(loc("win"), this.#window[0], this.#window[1]);
+        gl.uniform1i(loc("filled"), p === this.#far && !holds ? 0 : this.#filled);
+        gl.uniform4f(loc("extent"), extent.x, extent.y, extent.w, extent.h);
       }
-      gl.uniform2f(gl.getUniformLocation(p, "centre"), c.x, c.y);
-      gl.uniform1f(gl.getUniformLocation(p, "scale"), c.scale);
-      gl.uniform2f(gl.getUniformLocation(p, "size"), cw, ch);
+      gl.uniform2f(loc("centre"), c.x, c.y);
+      gl.uniform1f(loc("scale"), c.scale);
+      gl.uniform2f(loc("size"), cw, ch);
     };
     this.#textures.forEach((t, unit) => {
       gl.activeTexture(gl.TEXTURE0 + unit);
@@ -1446,6 +1447,7 @@ export class CountryView {
     // Past the squares the card holds, the land drawn back over the extent: made the first time a view reaches there.
     // Far out with any of the view past them, the whole view drawn from it, so no square's edge shows between the two.
     if (!holds) this.#wideOn();
+    lap("map textures");
     // Drawn from tiles kept, the map's marks painted in below 8 pixels a tile (made as it is drawn till they are);
     // live where they cannot be: close in, each tile its colour drawing back, and far out the map's.
     this.complete = true;
@@ -1458,7 +1460,7 @@ export class CountryView {
       const look = cam.scale < 1 ? this.#far : cam.scale < 8 ? this.#tinted : close;
       set(look);
       // Made as it is drawn, the ways keep to their tiles.
-      if (look === close) gl.uniform1i(gl.getUniformLocation(look, "laid"), 0);
+      if (look === close) gl.uniform1i(uniforms(gl, look)("laid"), 0);
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
       if (look === close) {
         this.#hedges.draw(cam, w, h);
@@ -1516,7 +1518,9 @@ export class CountryView {
     // step lets go of every tile kept and waits on the card.
     const ring = (gw + 2) * (gh + 2);
     const room = roomFor(w, h);
+    const before = this.#store.tiles;
     const k = this.#store.keep(ring <= MOST_LAYERS ? Math.max(ring, Math.min(room, MOST_LAYERS)) : gw * gh);
+    if (k !== before) lap("map textures");
     if (!k) return false;
     // One scale's tiles kept at a time: a step to another scale lets go of the last one's.
     if (this.#at !== at || this.#lowKey !== null) {
@@ -1560,7 +1564,7 @@ export class CountryView {
       const tile = keptBox(tx, ty, at);
       const look = this.#onSquare(tile.x, tile.y, tile.x + tile.w, tile.y + tile.h) ? this.#square : this.#close;
       set(look, c, KEPT_SIDE, KEPT_SIDE);
-      gl.uniform1i(gl.getUniformLocation(look, "laid"), 1);
+      gl.uniform1i(uniforms(gl, look)("laid"), 1);
       gl.bindVertexArray(this.#quad);
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
       // The hedgerows on the ground, where no way lies.
@@ -1600,6 +1604,7 @@ export class CountryView {
       k.at.set(keyOf(next.tx, next.ty), make(next.tx, next.ty));
     }
     if (made > 0) {
+      lap("map tiles");
       gl.bindFramebuffer(gl.FRAMEBUFFER, was);
       gl.viewport(0, 0, w, h);
     }
@@ -1634,10 +1639,11 @@ export class CountryView {
     gl.activeTexture(gl.TEXTURE0);
     const p = this.#kept;
     set(p, on);
-    gl.uniform1i(gl.getUniformLocation(p, "kept"), 4);
-    gl.uniform1i(gl.getUniformLocation(p, "index"), 5);
-    gl.uniform1f(gl.getUniformLocation(p, "tileScale"), at);
-    gl.uniform2i(gl.getUniformLocation(p, "first"), tx0, ty0);
+    const loc = uniforms(gl, p);
+    gl.uniform1i(loc("kept"), 4);
+    gl.uniform1i(loc("index"), 5);
+    gl.uniform1f(loc("tileScale"), at);
+    gl.uniform2i(loc("first"), tx0, ty0);
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
     return true;
   }
@@ -1661,7 +1667,9 @@ export class CountryView {
     const { tx0, tx1, ty0, ty1 } = v.span;
     const gw = tx1 - tx0 + 1;
     const gh = ty1 - ty0 + 1;
+    const before = this.#store.tiles;
     const k = this.#store.keep((gw + 2) * (gh + 2));
+    if (k !== before) lap("map textures");
     if (!k) return false;
     const wide = v.at < 1 && !holds;
     const now = performance.now();
@@ -1714,6 +1722,7 @@ export class CountryView {
       }
     }
     if (made > 0) {
+      lap("map tiles");
       gl.bindFramebuffer(gl.FRAMEBUFFER, was);
       gl.viewport(0, 0, w, h);
       gl.bindVertexArray(this.#quad);
@@ -1799,9 +1808,10 @@ export class CountryView {
     gl.activeTexture(gl.TEXTURE0);
     const p = this.#keptTiles;
     gl.useProgram(p);
-    gl.uniform1i(gl.getUniformLocation(p, "kept"), 4);
-    gl.uniform2i(gl.getUniformLocation(p, "first"), fx, fy);
-    gl.uniform2f(gl.getUniformLocation(p, "size"), w, h);
+    const loc = uniforms(gl, p);
+    gl.uniform1i(loc("kept"), 4);
+    gl.uniform2i(loc("first"), fx, fy);
+    gl.uniform2f(loc("size"), w, h);
     gl.bindVertexArray(this.#tileQuads);
     // Every pixel opaque, each drawn once: nothing under it read (the painter blends again after).
     gl.disable(gl.BLEND);
@@ -1846,8 +1856,9 @@ export class CountryView {
     gl.bindTexture(gl.TEXTURE_2D, k.made);
     gl.activeTexture(gl.TEXTURE0);
     set(this.#fade, c, KEPT_SIDE, KEPT_SIDE);
-    gl.uniform1i(gl.getUniformLocation(this.#fade, "made"), 7);
-    gl.uniform1f(gl.getUniformLocation(this.#fade, "detail"), detail);
+    const loc = uniforms(gl, this.#fade);
+    gl.uniform1i(loc("made"), 7);
+    gl.uniform1f(loc("detail"), detail);
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
   }
 

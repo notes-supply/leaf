@@ -31,3 +31,22 @@ export function program(gl: WebGL2RenderingContext, vs: string, fs: string): Web
   gl.linkProgram(p);
   return p;
 }
+
+type Locations = (name: string) => WebGLUniformLocation | null;
+const locations = new WeakMap<WebGLProgram, Locations>();
+
+/** Our programs link once. Ask on first use, after the link, and keep even an input the shader left out. */
+export function uniforms(gl: WebGL2RenderingContext, p: WebGLProgram): Locations {
+  const known = locations.get(p);
+  if (known) return known;
+  const found = new Map<string, WebGLUniformLocation | null>();
+  const at: Locations = (name) => {
+    const held = found.get(name);
+    if (held !== undefined) return held;
+    const where = gl.getUniformLocation(p, name);
+    found.set(name, where);
+    return where;
+  };
+  locations.set(p, at);
+  return at;
+}
