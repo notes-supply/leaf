@@ -464,17 +464,23 @@ export class CityPaint {
               [0, ry + 10],
               [-rx - 16, 0],
               [rx + 16, 0],
-              ...[-1, 1].flatMap((signX) =>
-                [-1, 1].flatMap((signY) => [1, 2, 3].map((n) => [signX * (rx + 9), signY * (ry * 2 * n + 2)])),
-              ),
             ]
           : [[0, -36 * win.k - ry]];
+        if (walk.map) {
+          const first = side || (x > win.w / 2 ? -1 : 1);
+          // Fan the boards out another column when a phone puts the whole high street under one sign.
+          for (let row = 0; row < 6; row++)
+            for (const offset of [first, -first, first * 2, -first * 2]) {
+              for (const dy of row ? [-1, 1] : [0])
+                candidates.push([offset * (rx + 14 * dpi), dy * (ry * 2 * row + 2)]);
+            }
+        }
         for (const [dx = 0, dy = 0] of candidates) {
-          const lx = Math.round(x + dx),
+          const lx = Math.round(Math.max(rx, Math.min(win.w - rx, x + dx))),
             ly = Math.round(y + dy);
           const cx = lx / win.k + win.left,
             cy = ly / win.k + win.top;
-          if (lx < rx || ly < ry || lx + rx > win.w || ly + ry > win.h) continue;
+          if (lx < rx - 1 || ly < ry || lx + rx > win.w + 1 || ly + ry > win.h) continue;
           if (walk.map && ((ly < 70 * dpi && lx - rx < 176 * dpi) || (ly < 210 * dpi && lx + rx > win.w - 65 * dpi)))
             continue;
           if (
