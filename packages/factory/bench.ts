@@ -282,8 +282,8 @@ function factories(): void {
         F.stepTo(y, y.tick + 64);
         times.push(((now() - start) * 1000) / 64);
       }
-      const made = delivered().map((n, j) => n - (first[j] ?? 0));
-      if (made.some((n) => !n || n !== made[0])) throw Error("A line was not flowing: " + made.join(","));
+      const perLane = delivered().map((n, j) => n - (first[j] ?? 0));
+      if (perLane.some((n) => !n || n !== perLane[0])) throw Error("A line was not flowing: " + perLane.join(","));
       const bytes = F.encode(y);
       const other = F.decode(bytes, y.land);
       if (!other || F.check(other) !== F.check(y)) throw Error("Lost a running line");
@@ -291,7 +291,7 @@ function factories(): void {
         count,
         size.side,
         count * size.side * size.w,
-        made[0],
+        perLane[0],
         fmt(times.toSorted((a, b) => a - b)[7] ?? 0),
         fmt(median(() => F.check(y), 250)),
         fmt(median(() => F.encode(y), 250)),

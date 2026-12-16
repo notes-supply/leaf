@@ -131,6 +131,24 @@ export const hatch = kind({
       return !!p && p.inner === to && p.inward && p.count > 0;
     },
     condition: (_k, y, i) => as(inside(y, i)?.count ? "carrying" : "idle"),
-    words: () => ({ line: "Run a belt towards the wall to send goods out, or away from it to bring them in." }),
+    words: (k, y, i) => {
+      const p = inside(y, i);
+      if (p) {
+        const n = p.count ? p.cargo[0] : y.item[p.inner];
+        if (n !== undefined && k.isItem(n)) {
+          const item = k.ITEM_INFO[n]?.name ?? "Goods";
+          return {
+            line:
+              item +
+              (p.count && !p.inward && p.count === p.cargo.length
+                ? " · Exit blocked"
+                : k.nextOf(y, p.inner) === p.wall
+                  ? " · Going out"
+                  : " · Coming in"),
+          };
+        }
+      }
+      return { line: "Belts carry goods both ways." };
+    },
   },
 });

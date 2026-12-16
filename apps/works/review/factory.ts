@@ -113,7 +113,7 @@ Object.assign(window, {
         window.works?.look(6, 13);
         openCard(0, 13);
       } else {
-        if (which === "revisions") {
+        if (which === "revisions" && !mill.plan) {
           const saved = F.act(
             mill.floor,
             { do: "saveFactory", name: "Gears", version: 0, price: 0, update: [] },

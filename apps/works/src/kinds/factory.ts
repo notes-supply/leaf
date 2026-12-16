@@ -129,7 +129,25 @@ function locator(m: MillPrint, follow?: (port: number) => void) {
       [tx, ty],
     ] as const;
   });
-  const button = el("button", "mill-follow", { type: "button" }, c);
+  const button = el(
+    "button",
+    "mill-follow",
+    {
+      type: "button",
+      onpointermove: (e) => {
+        if (e instanceof MouseEvent) highlight(nearest(e));
+      },
+      onpointerleave: () => highlight(m.pick),
+      onkeydown: (e) => {
+        if (!(e instanceof KeyboardEvent) || (e.key !== "ArrowLeft" && e.key !== "ArrowRight")) return;
+        e.preventDefault();
+        e.stopPropagation();
+        highlight(pick < 0 ? 0 : (pick + (e.key === "ArrowRight" ? 1 : -1) + ends.length) % ends.length);
+      },
+      onclick: (e) => follow?.(e instanceof MouseEvent && e.detail ? nearest(e) : pick),
+    },
+    c,
+  );
   function paint() {
     for (const [j, l] of m.lanes.entries()) {
       const use = j === pick;
@@ -180,14 +198,6 @@ function locator(m: MillPrint, follow?: (port: number) => void) {
     pick = port;
     paint();
   };
-  button.onpointermove = (e) => highlight(nearest(e));
-  button.onpointerleave = () => highlight(m.pick);
-  button.onkeydown = (e) => {
-    if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
-    e.preventDefault();
-    highlight(pick < 0 ? 0 : (pick + (e.key === "ArrowRight" ? 1 : -1) + ends.length) % ends.length);
-  };
-  button.onclick = (e) => follow(e.detail ? nearest(e) : pick);
   return { body: button, note };
 }
 

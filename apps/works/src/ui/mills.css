@@ -49,6 +49,12 @@
   align-items: center;
   gap: var(--k-row-gap);
 }
+.mill-check[hidden] {
+  display: none;
+}
+.mill-check small {
+  margin-left: auto;
+}
 .mill-check input {
   margin: 0;
   width: calc(8 * var(--u));

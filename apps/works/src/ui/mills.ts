@@ -26,6 +26,7 @@ import { yardSfx } from "../sound.ts";
 import { builds, S, toolHooks } from "../state.ts";
 import { setTool } from "../tools.ts";
 import { coins, doNow } from "../yard.ts";
+import { nameWords } from "../yours.ts";
 import { openToolBox } from "./code.ts";
 import { feed } from "./notes.ts";
 import { $, button, when, yardIcon } from "./parts.ts";
@@ -62,8 +63,19 @@ export function millBar(): () => void {
 
 function titleOf(f: Factory): string {
   const { yard, tile } = f;
+  return nameWords(yard.site) + " · " + (tile % yard.land.w) + ", " + Math.floor(tile / yard.land.w);
+}
+
+function matches(f: Factory, plan: FactoryPlan): boolean {
+  if (f.version !== plan.version) return false;
+  const print = floorPlan(f, "", false)?.print;
+  if (!print) return false;
+  const { pieces, clocks } = plan.print;
   return (
-    (yard.site === null ? "Home" : "Outpost") + " · " + (tile % yard.land.w) + ", " + Math.floor(tile / yard.land.w)
+    print.pieces.length === pieces.length &&
+    pieces.every((v, n) => print.pieces[n] === v) &&
+    print.clocks?.length === clocks?.length &&
+    (!clocks || clocks.every((v, n) => print.clocks?.[n] === v))
   );
 }
 
@@ -107,12 +119,25 @@ function saveLayout(): void {
     const toggle = el("summary", "", { text: "Update other copies" });
     const others = prior ? factoriesOf(w).filter((o) => o !== f && o.plan === prior.id) : [];
     const separate = check("Save as a new layout", update);
-    const rows = others.map((o) => ({ f: o, ...check(titleOf(o) + " · v" + o.version, update) }));
+    // A copy left behind on an earlier revision, or changed by hand, deserves an
+    // individual choice. Bulk updates only tick copies still matching the saved line.
+    const rows = others.map((o) => {
+      const changed = !prior || !matches(o, prior);
+      const row = check(titleOf(o), update);
+      if (changed)
+        row.label.append(
+          el("small", "k-s k-gold", { text: o.version !== prior?.version ? "v" + o.version : "Edited" }),
+        );
+      return { f: o, changed, ...row };
+    });
+    const alike = rows.filter((row) => !row.changed);
+    if (prior && prior.version !== f.version) separate.box.checked = true;
     const selected = () => (separate.box.checked ? [] : rows.filter((r) => r.box.checked).map((r) => r.f));
-    const all = check("All copies", () => {
-      for (const row of rows) row.box.checked = all.box.checked;
+    const all = check(alike.length === rows.length ? "All copies" : "All unchanged copies", () => {
+      for (const row of alike) row.box.checked = all.box.checked;
       update();
     });
+    all.label.hidden = alike.length < 2;
     details.append(toggle, all.label, ...rows.map((r) => r.label));
     let price = 0;
     const save = button("sm", ["Save"], () => {
@@ -148,13 +173,14 @@ function saveLayout(): void {
       const quote = factoryQuote(w, plan, chosen);
       price = quote.price ?? 0;
       details.hidden = rows.length === 0 || separate.box.checked;
-      all.box.checked = n === rows.length;
-      all.box.indeterminate = n > 0 && n < rows.length;
+      const same = alike.filter((row) => row.box.checked).length;
+      all.box.checked = same === alike.length;
+      all.box.indeterminate = same > 0 && same < alike.length;
       toggle.textContent = "Update other copies (" + n + "/" + rows.length + ")";
       refusal.textContent = quote.why ?? (price > coins() ? "Not enough Coins for these copies." : "");
       save.disabled = !!refusal.textContent;
       bill.textContent = n
-        ? spent(price) + " · Replaces the selected layouts and clears Undo."
+        ? spent(price) + " · Updates " + n + (n === 1 ? " copy" : " copies") + " and clears Undo."
         : others.length
           ? "Only this Factory changes. The other copies keep running."
           : "Place copies from Factory → Saved layouts.";
