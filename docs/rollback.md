@@ -4,7 +4,8 @@ Run `./leaf rollback SHA` with the main commit that introduced the problem. If s
 together, use the individual PR's squash SHA from `git log --first-parent origin/main`. Use
 `--no-note` for a dark change. The command applies the inverse to current main in Git's object
 store. The working tree and live database are untouched. It gates the resulting commit, opens a
-PR and uses the same shipping checks as `./leaf ship`.
+PR and uses the same shipping checks as `./leaf ship`. The rollback ships alone so the base
+that passed the gate stays fixed.
 
 Use `./leaf rollback SHA --rehearse` to build the inverse and run the live yard comparison without
 pushing a branch, opening a PR or merging. The full command rechecks main while holding the ship
