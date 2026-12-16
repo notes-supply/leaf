@@ -1,3 +1,4 @@
+import { stopsFor, wearAtStops } from "@sequoia-leaf/country/city/stops.ts";
 // The country by region on the page (`view/country.ts` draws it): the first region from the page's own files, each
 // region grown since from Leaf by its tag (`/v1/game/world/regions`), the world joined from them all, and each region's
 // pictures fetched and read only once one of its squares comes into view (`want`), off the page's thread
@@ -24,7 +25,6 @@ import {
 import { grey } from "../grey.ts";
 import { type Box, boxOfCells, cellKey, cellOf, cellsIn, extentOf, HAZE_CELL } from "./cells.ts";
 import { blockColours, blockSites, FAR_BLOCK, litColours, WIDE_BLOCK } from "./colours.ts";
-import { stopsFor, wearAtStops } from "./stops.ts";
 
 /**
  * A region's pictures as the page holds them: a byte a tile (ground; sites, 0 on none, else the site's place in its
@@ -219,7 +219,7 @@ export class Country {
       wilds: workers?.wilds ?? ((said: (id: number) => unknown[], moved?: Transferable[]) => wilds.ask(said, moved)),
       close: () => [files, wilds].forEach((a) => a.close()),
     };
-    const reading = asking.files((id) => ["files", id, ...first.urls, tints,stopsFor(first.file.towns)]);
+    const reading = asking.files((id) => ["files", id, ...first.urls, tints, stopsFor(first.file.towns)]);
     const g = await grown;
     const country = new Country([first.file, ...g.files], [first.urls, ...g.urls], tints, asking);
     const read = picturesOf(await reading) ?? (await here(first.urls));
@@ -504,7 +504,7 @@ export async function readPictures(urls: readonly string[], tints: Uint8Array, s
   const [ground, height, sites] = await Promise.all(urls.map((u) => grey(u)));
   if (!ground || !height || !sites) throw new Error("a region's pictures could not be read");
   const city = buildCity(ground, sites);
-  if(stops) wearAtStops(ground,sites,stops);
+  if (stops) wearAtStops(ground, sites, stops);
   const side = Math.round(Math.sqrt(ground.length));
   const n = side / WIDE_BLOCK;
   const wide = litColours(blockColours(ground, side, tints, WIDE_BLOCK), n, height, side / HEIGHT_STEP, WIDE_BLOCK);

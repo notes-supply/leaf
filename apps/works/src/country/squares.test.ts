@@ -33,7 +33,11 @@ test("each town's square is laid out from its own number: the same every time, a
     const at = sq.town.square;
     expect(layout(sq.stands, at)).toBe(layout(again[i]?.stands ?? [], at));
     seen.add(layout(sq.stands, at));
-    expect(sq.stands.some((s) => s.kind === "stall")).toBe(true);
+    if (sq.front) {
+      expect(sq.front.built.filter((s) => s.kind === "workplace")).toHaveLength(1);
+      expect(sq.front.built.filter((s) => s.kind === "house")).toHaveLength(2);
+      expect(sq.stands.some((s) => s.kind === "stall")).toBe(false);
+    } else expect(sq.stands.some((s) => s.kind === "stall")).toBe(true);
   }
   expect(seen.size).toBe(world.towns.length);
 });

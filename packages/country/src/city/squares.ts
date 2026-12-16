@@ -10,6 +10,8 @@ import { POST } from "@sequoia-leaf/core";
  */
 import { along, edgeLength, STAND, type Stand, type StandKind, type Town, type World } from "@sequoia-leaf/world";
 
+import { type Frontage, frontage, stopAt } from "./stops.ts";
+
 /** The post boxes stand on the south verge of the square, between the mouths of the roads.
  * Their order and which side gets the pair vary from town to town. */
 export function boxesAt(town: Town) {
@@ -60,6 +62,7 @@ const px = (v: number): number => Math.round(v * 16) / 16;
 /** A town's square as laid: what stands on it, what of the world file's it laid out again, where people sit, and the open places they stand in. */
 export interface Square {
   readonly town: Town;
+  readonly front: Frontage | undefined;
   readonly stands: readonly Stand[];
   readonly moved: readonly Stand[];
   /** Where the paths across it run, in tiles: the column and the row its ways cross it on, else its middle. */
@@ -147,7 +150,10 @@ function laid(town: Town, world: World, ways: (box: Box) => Spot[]): Square {
   ];
   const redwood = world.stands.find((s) => s.kind === "redwood" && inside(s, sq));
   const moved = world.stands.filter((s) => s.kind !== "redwood" && inside(s, sq));
-  const there = world.stands.filter((s) => !moved.includes(s) && near(coverOf(s), round, 0));
+  const stop = stopAt(town);
+  const front = stop && frontage(town, stop, world.stands);
+  const there = world.stands.filter((s) => !moved.includes(s) && !front?.old.includes(s) && near(coverOf(s), round, 0));
+  if (front) there.push(...front.built);
   const boxes = boxesAt(town).map((p) => ({ x: p.x - 0.55, y: p.y - 1.5, w: 1.1, h: 1.5 }));
   const taken: Stand[] = [];
   const counter = { n: 0 };
@@ -194,7 +200,9 @@ function laid(town: Town, world: World, ways: (box: Box) => Spot[]): Square {
     y: q < 2 ? sq.y + 2.5 + r() * (sq.h / 2 - 3.5) : cy + 2.5 + r() * (sq.h / 2 - 3.5),
   });
   const anywhere = (): Spot => ({ x: sq.x + 1.5 + r() * (sq.w - 3), y: sq.y + 2.5 + r() * (sq.h - 3.5) });
-  const holds = HOLDS[town.kind] ?? HOLDS_ELSE;
+  const holds = front
+    ? ({ stall: [0, 0], cart: [1, 1], bench: [1, 1], crates: [0, 1], clusters: [1, 1] } as const)
+    : (HOLDS[town.kind] ?? HOLDS_ELSE);
   // The well first (a square with none keeps none).
   const wells = moved.filter((s) => s.kind === "well");
   const well = wells.map((s) => put("well", s.look, anywhere, 1)).find((s) => s !== null) ?? null;
@@ -244,12 +252,12 @@ function laid(town: Town, world: World, ways: (box: Box) => Spot[]): Square {
     if (s) market.push(s);
   }
   // The sheds where the square has room left.
-  for (const s of moved.filter((m) => m.kind === "shed")) {
+  for (const s of moved.filter((m) => !front && m.kind === "shed")) {
     const shed = put("shed", s.look, anywhere, 1);
     if (shed) market.push(shed);
   }
   // Crates in clumps beside what they came off: stalls, carts, sheds; never along an edge.
-  const crates = moved.filter((s) => s.kind === "crates").length + many(holds.crates);
+  const crates = (front ? 0 : moved.filter((s) => s.kind === "crates").length) + many(holds.crates);
   for (let i = 0; i < crates && market.length > 0; i++)
     for (let tries = 0; tries < 4; tries++) {
       const host = market[Math.floor(r() * market.length)];
@@ -283,7 +291,7 @@ function laid(town: Town, world: World, ways: (box: Box) => Spot[]): Square {
     const probe: Stand = { kind: "bench", x: px(p.x - 1), y: px(p.y - 1), w: 2, h: 1, look: 0 };
     if (free(probe, 0.3) && open.every((o) => Math.hypot(o.x - p.x, o.y - p.y) > 1.6)) open.push({ x: p.x, y: p.y });
   }
-  return { town, stands: taken, moved, cross: { x: cx, y: cy }, seats, open };
+  return { town, front, stands: taken, moved, cross: { x: cx, y: cy }, seats, open };
 }
 
 const made = new WeakMap<World, readonly Square[]>();
@@ -316,6 +324,9 @@ export function squaresOf(world: World): readonly Square[] {
 /** What stands in the towns as drawn: the world file's stands, those on a square laid out again with what the square holds. */
 export function townStands(world: World): readonly Stand[] {
   const squares = squaresOf(world);
-  const moved = new Set(squares.flatMap((s) => s.moved));
-  return [...world.stands.filter((s) => !moved.has(s)), ...squares.flatMap((s) => s.stands)];
+  const moved = new Set(squares.flatMap((s) => [...s.moved, ...(s.front?.old ?? [])]));
+  return [
+    ...world.stands.filter((s) => !moved.has(s)),
+    ...squares.flatMap((s) => [...s.stands, ...(s.front?.built ?? [])]),
+  ];
 }

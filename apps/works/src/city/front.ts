@@ -1,7 +1,7 @@
 import { signOffset } from "@sequoia-leaf/country/city/green.ts";
 /** The same plank, stone foot, lantern, roof and ink rim as the houses round Guild Green. */
 import { BARK, CREAM, GOLD, INK, PAPER, STONE } from "@sequoia-leaf/kit/palette.ts";
-import { R, shingles } from "@sequoia-leaf/kit/pix.ts";
+import { R } from "@sequoia-leaf/kit/pix.ts";
 import { type Ctx, makeCanvas } from "@sequoia-leaf/kit/util.ts";
 import { type Building, shop } from "@sequoia-leaf/world/city";
 
@@ -9,7 +9,7 @@ import { ashlar, house } from "../art/country/sprites.ts";
 import { arch, lantern, planks, stones } from "../art/machines.ts";
 import { DARK, spr, type Sprite } from "../art/pal.ts";
 import { hanging } from "./signs.ts";
-import { dial, type Ramp, roofOf } from "./woodwork.ts";
+import { dial, roof, roofOf } from "./woodwork.ts";
 
 function pane(g: Ctx, x: number, y: number, w: number, h: number, lit: boolean): void {
   R(g, x - 1, y - 1, w + 2, h + 2, BARK[0]);
@@ -19,13 +19,6 @@ function pane(g: Ctx, x: number, y: number, w: number, h: number, lit: boolean):
   R(g, x, y + Math.floor(h / 2), w, 1, BARK[1]);
   R(g, x - 2, y + h + 1, w + 4, 2, BARK[2]);
   R(g, x - 2, y + h + 1, w + 4, 1, BARK[4]);
-}
-function roof(g: Ctx, x: number, y: number, w: number, h: number, c: Ramp, seed: number) {
-  const cut = Math.round(h * 0.32);
-  shingles(g, x, y, w, h, (j) => Math.round(cut * (1 - j / h)), c, seed);
-  R(g, x + cut, y - 2, w - 2 * cut, 2, BARK[1]);
-  R(g, x + cut, y - 2, w - 2 * cut, 1, BARK[3]);
-  R(g, x, y + h, w, 2, BARK[0]);
 }
 function stack(g: Ctx, x: number, y: number, seed: number) {
   stones(g, x, y, 9, 21, seed);

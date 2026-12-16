@@ -9,6 +9,7 @@
 import { lessMotion } from "@sequoia-leaf/kit/dom.ts";
 import type { Stand, Town, World } from "@sequoia-leaf/world";
 
+import { sails } from "../art/country/workplaces.ts";
 import { flowerBox } from "../art/flowers.ts";
 import { townFlight } from "../art/kite.ts";
 import type { Machines } from "../art/machine-set.ts";
@@ -55,6 +56,7 @@ interface Folk {
   readonly boxes: ReturnType<typeof boxesAt>;
   readonly stalls: readonly Stand[];
   readonly houses: readonly Stand[];
+  readonly work: Stand | undefined;
   readonly hidden: (p: Spot) => boolean;
   readonly open: readonly Spot[];
   /** Each group's own open places, none shared with another group's. */
@@ -121,11 +123,12 @@ function folkFor(world: World): FolkFor {
       visits.push(nearest);
     }
     const all = [...doors.map(({ p }) => p).filter((p) => !visits.includes(p)), ...open];
-    const houses = world.stands.filter((s) => near(town, s.x, s.y, 40) && s.kind === "house");
+    const houses = stands.filter((s) => s.kind === "house");
     const distance = (s: Stand) =>
       Math.hypot(s.x - town.square.x - town.square.w / 2, s.y - town.square.y - town.square.h / 2);
     houses.sort((a, b) => distance(a) - distance(b));
-    const most = MOST[town.kind] ?? MOST_ELSE;
+    const work = stands.find((s) => s.kind === "workplace");
+    const most = work ? 5 : (MOST[town.kind] ?? MOST_ELSE);
     // In the order they come out: two walk, two stand in a group, one sits, and again; groups of three, or two.
     let grouped = 0;
     const roles = Array.from({ length: most }, (_, k): Role => {
@@ -160,6 +163,7 @@ function folkFor(world: World): FolkFor {
       boxes: boxesAt(town),
       stalls: stands.filter((s) => s.kind === "stall"),
       houses,
+      work,
       hidden,
       open,
       spots,
@@ -369,6 +373,21 @@ export function townLife(
     const [a, b] = [onPage(sq.x - 48, sq.y - 48), onPage(sq.x + sq.w + 48, sq.y + sq.h + 48)];
     if (b.x < view.x || a.x > view.x + view.w || b.y < view.y || a.y > view.y + view.h) continue;
     const f = folkFor(world)(town, i);
+    if (f.work) {
+      const w = f.work;
+      const foot = onPage(w.x, w.y + w.h);
+      const x = seen(foot.x) - view.x,
+        y = seen(foot.y) - view.y;
+      if (w.look === 2) {
+        const wheel = sails(still ? 0 : t);
+        put(wheel, x + 44 - wheel.width / 2, y - 65 - wheel.height / 2, foot.y + 0.2);
+      }
+      if (w.look === 5) light(x + 87, y - 20, 34, 0.76);
+      if (!still && (w.look === 3 || w.look === 5) && t >= (puffs.get(w) ?? 0)) {
+        puffs.set(w, t + PUFF[0] + Math.random() * PUFF[1]);
+        smoke(foot.x + 90, foot.y - 101, SMOKE, 2);
+      }
+    }
     const post = posts.get(f.town.id);
     if (post)
       postLife(world, look, f, post, still ? 0 : t, (c, x, y, up, lamp, litFromTop) => {

@@ -1,3 +1,4 @@
+import { wearAtStops } from "@sequoia-leaf/country/city/stops.ts";
 /**
  * The page's country-files worker, built beside the page as `country-files.worker.js`: reads a region's three pictures
  * (ground, heights, sites) off the page's thread, so opening the country or a region coming into view never holds a
@@ -14,18 +15,22 @@ import { HEIGHT_STEP } from "@sequoia-leaf/world";
 import { buildCity } from "@sequoia-leaf/world/city";
 
 import { blockColours, blockSites, FAR_BLOCK, litColours, WIDE_BLOCK } from "./country/colours.ts";
-import { wearAtStops } from "./country/stops.ts";
 import { grey } from "./grey.ts";
 
 /** A region's pictures read, and its colours drawn back worked out, as an answer and the bytes it hands over. */
-async function files(id: number, urls: readonly string[], tints: Uint8Array, stops?:Int16Array): Promise<[unknown[], Transferable[]]> {
+async function files(
+  id: number,
+  urls: readonly string[],
+  tints: Uint8Array,
+  stops?: Int16Array,
+): Promise<[unknown[], Transferable[]]> {
   try {
     const [ground = new Uint8Array(), height = new Uint8Array(), sites = new Uint8Array()] = await Promise.all(
       urls.map((u) => grey(u)),
     );
     const side = Math.round(Math.sqrt(ground.length));
     const city = buildCity(ground, sites);
-    if(stops) wearAtStops(ground,sites,stops);
+    if (stops) wearAtStops(ground, sites, stops);
     const far = blockColours(ground, side, tints, FAR_BLOCK);
     const n = side / WIDE_BLOCK;
     const wide = litColours(blockColours(ground, side, tints, WIDE_BLOCK), n, height, side / HEIGHT_STEP, WIDE_BLOCK);
@@ -78,7 +83,12 @@ const answer = workerSide((said) => {
     kind === "heights" && urls.length === 1
       ? heights(id, urls[0] ?? "")
       : kind === "files" && urls.length === 3 && tints !== undefined
-        ? files(id, urls, tints,rest.find(u=>u instanceof Int16Array))
+        ? files(
+            id,
+            urls,
+            tints,
+            rest.find((u) => u instanceof Int16Array),
+          )
         : kind === "far" && urls.length === 3 && tints !== undefined
           ? farOf(id, urls, tints)
           : null;

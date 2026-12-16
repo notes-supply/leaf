@@ -281,7 +281,22 @@ const landBook: Scene = {
   visible: "#books .bad:not([hidden]), #more-books",
 };
 
+const roadViews = new Map([
+  ["wharf", "Saltby"],
+  ["stone-yard", "Stonebridge"],
+  ["windmill", "Windhill"],
+  ["sawmill", "Birchley"],
+  ["granary", "Cornton"],
+  ["bakehouse", "Wheatley"],
+  ["green", "Guild Town"],
+]);
 const scenes: Record<string, Scene> = {
+  ...Object.fromEntries(
+    [...roadViews.keys()].map((k) => [
+      k,
+      { page: "works", stage: "orders", open: () => "", visible: canvas } satisfies Scene,
+    ]),
+  ),
   "powerhouse-cold": { ...lesson(-5, -3), stage: "power" },
   "powerhouse-lit": { ...lesson(3, -3), stage: "power" },
   "charger-empty": { ...lesson(-4, 0), stage: "charge" },
@@ -1086,6 +1101,14 @@ async function prepare(base: string, fixture: Scene["stage"] = "mid"): Promise<{
       const given =
         name === "kites" && "onArrival" in orders && typeof orders.onArrival === "number" ? orders.onArrival : 0;
       await stage(base, "world", [{ built: { town: orders.saltby, sold: { glass: postGoods(2187) - given } } }]);
+    }
+    const road = roadViews.get(name);
+    if (road) {
+      const town = world.towns.find((t) => t.name === road);
+      if (!town) throw Error("No road stop at " + road);
+      const q = town.square;
+      await stage(base, "world", [{ built: { town: town.id, sold: { glass: 269 } } }]);
+      return { at: town.id, focus: `worksCountryAt(${q.x + q.w / 2}, ${q.y + q.h / 2 - 2})` };
     }
     // The last good opens the dye shop and lights the first houses.
     const at =
