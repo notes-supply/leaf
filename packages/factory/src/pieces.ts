@@ -576,7 +576,7 @@ export function clear(y: Yard, tiles: readonly number[]): Refund {
   const pieces = piecesAt(y, tiles);
   if (pieces.length === 0) return { ok: false, why: "There is nothing here to remove" };
   if (pieces.some((p) => filledFactory(y, at(y, p.x, p.y))))
-    return { ok: false, why: "Empty the Factory before taking it up" };
+    return { ok: false, why: "Empty the Modular Machine before taking it up" };
   let refund = 0;
   for (const p of pieces) {
     const did = remove(y, p.x, p.y);
@@ -587,7 +587,7 @@ export function clear(y: Yard, tiles: readonly number[]): Refund {
 
 // ---------- blueprints ----------
 
-export const saveFloorFirst = "Use Copy to include a Factory, or step inside and save its layout.";
+export const saveFloorFirst = "Use Copy to include a Modular Machine, or step inside and save its layout.";
 
 /** Why a set of pieces cannot be kept as a yard's blueprint in a place, or nothing if it can: each one, how many, and its box. */
 export function blueprintRefusal(open: Open, slot: number, pieces: readonly Piece[]): string | null {

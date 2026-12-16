@@ -180,12 +180,12 @@ export const boosted = (p: Piece): boolean => !!p.clock && p.clock.n > p.clock.d
 export function boxWhy(d: Design): string | null {
   if (d.made.stamp === "") return "Its design is still being measured";
   if (d.made.why !== undefined) return d.made.why;
-  return d.pieces.some(boosted) ? "Step inside and save a copy at 100% before placing another Factory" : null;
+  return d.pieces.some(boosted) ? "Step inside and save a copy at 100% before placing another Modular Machine" : null;
 }
 
 /** Why it cannot be set down: it does one of its player's designs, by its number. */
 function refusal(_k: Kit, y: Yard, _i: number, _d: number, lay: Lay): string | null {
-  if (lay.design === undefined) return "Choose the design the Factory does";
+  if (lay.design === undefined) return "Choose a design for the Modular Machine";
   const d = (y.home ?? y).designs.find((o) => o.id === lay.design);
   if (!d) return "There is no such design";
   // Saved and not yet measured (`designs.ts`'s `isMeasuring`), or measured to nothing: no box is set down to do it,
@@ -216,7 +216,7 @@ function keeps(k: Kit, _kind: number, v: Unchecked): Kept {
 export const box = kind({
   name: "box",
   info: {
-    name: "Factory",
+    name: "Modular Machine",
     cost: 0,
     draw: 0,
     gives: 0,
@@ -243,7 +243,7 @@ export const box = kind({
     flow,
     refusal,
     laid,
-    over: () => "A Factory stands here",
+    over: () => "A Modular Machine stands here",
     most,
     onto,
     keeps,

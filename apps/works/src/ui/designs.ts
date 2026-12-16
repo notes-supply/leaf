@@ -123,7 +123,7 @@ export function designsCard(p: DesignsPrint, hands: DesignHands): Description {
     tag: `${num(p.rows.length)} of ${num(p.most)} kept`,
     blocks:
       p.rows.length === 0
-        ? [{ body: "Place a Factory from the dock and step inside to build a new line." }]
+        ? [{ body: "Place a Modular Machine from the dock and step inside to build a new line." }]
         : p.rows.map((d) => designBlock(d, p.alone, hands)),
   };
 }

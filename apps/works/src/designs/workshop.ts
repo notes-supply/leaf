@@ -180,7 +180,9 @@ export function workshop(art: Art, original: F.Design | null, returnToYard: (pla
     {},
     pic(factorySmall()),
     el("b", "ws-name", {
-      text: original ? goods.charAt(0).toUpperCase() + goods.slice(1) || "Factory " + original.id : "New factory",
+      text: original
+        ? goods.charAt(0).toUpperCase() + goods.slice(1) || "Modular Machine " + original.id
+        : "New Modular Machine",
     }),
     el("span", "ws-size", { text: w - 2 + " × " + (h - 2) }),
   );
@@ -267,14 +269,14 @@ export function workshop(art: Art, original: F.Design | null, returnToYard: (pla
   const root = el(
     "section",
     "workshop",
-    { role: "dialog", "aria-label": "Factory workshop", "aria-modal": "true", tabindex: -1 },
+    { role: "dialog", "aria-label": "Modular Machine workshop", "aria-modal": "true", tabindex: -1 },
     header,
     stage,
     el("div", "ws-context", {}, hint, options),
     dock,
     more,
   );
-  view.c.setAttribute("aria-label", "Factory floor");
+  view.c.setAttribute("aria-label", "Modular Machine floor");
   enter(life, root);
   function refuse(why: string) {
     hint.textContent = why;
@@ -383,7 +385,7 @@ export function workshop(art: Art, original: F.Design | null, returnToYard: (pla
     if (!live || !original) return "";
     const y = S.world;
     const i = live.tile(y);
-    if (F.boxDesignAt(y, i) !== original.id) return "The Factory has moved.";
+    if (F.boxDesignAt(y, i) !== original.id) return "The Modular Machine has moved.";
     const clock = F.clockAt(y.holders, F.holderOf(y, i));
     const status = F.status(y, i);
     const speed = clock ? exact((clock.n * 100) / clock.d) : "100";

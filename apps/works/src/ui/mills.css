@@ -191,12 +191,7 @@ body:is(.on-map, .far, .abroad, .yardless, .at-post, .at-gate, .in-hq, .hq-pendi
 .mill-openings {
   flex: none;
 }
-.mill-bill {
-  color: var(--k-gold);
-  text-align: right;
-}
 .mill-lane,
-.mill-stepper,
 .mill-target:not([hidden]) {
   display: flex;
   align-items: center;
@@ -206,27 +201,16 @@ body:is(.on-map, .far, .abroad, .yardless, .at-post, .at-gate, .in-hq, .hq-pendi
 .mill-lane span:last-child {
   text-align: right;
 }
-.mill-stepper {
-  padding-top: var(--k-row-gap);
-  border-top: var(--u) solid var(--k-edge);
-}
-.mill-stepper button:first-child {
-  margin-left: auto;
-}
-#code .mill-stepper input,
 #code .mill-target input {
   width: calc(44 * var(--u));
   text-align: center;
   appearance: textfield;
-}
-#code .mill-target input {
   flex: 1;
   min-width: calc(37 * var(--u));
 }
 #code .mill-target select {
   max-width: 46%;
 }
-.mill-stepper input::-webkit-inner-spin-button,
 .mill-target input::-webkit-inner-spin-button {
   appearance: none;
 }

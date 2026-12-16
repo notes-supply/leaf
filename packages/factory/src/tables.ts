@@ -910,9 +910,9 @@ export function locked(open: Open, ask: Lock): string | null {
     // A box stands once designs are open (`Open.designs`), at its one grade.
     if (ask.build === BOX)
       return open.designs === null
-        ? "Factories open once tier 6's commission is finished"
+        ? "Modular Machines open once tier 6's commission is finished"
         : g > 1
-          ? "A Factory has one grade"
+          ? "A Modular Machine has one grade"
           : null;
     const top = open.kinds[ask.build] ?? 0;
     if (top === 0) return BUILD_LOCKS[ask.build] ?? `The ${kindWord(ask.build)} cannot be built`;

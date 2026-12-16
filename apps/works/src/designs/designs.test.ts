@@ -48,8 +48,8 @@ test("Forget says how many Factories stand before the press, and the rules refus
   const { y, gears } = factoryYard();
   expect([standsSaid(0), standsSaid(1), standsSaid(4)]).toEqual([
     null,
-    "1 Factory stands: take it up first",
-    "4 Factories stand: take them up first",
+    "1 Modular Machine stands: take it up first",
+    "4 Modular Machines stand: take them up first",
   ]);
   expect(F.forgetDesign(y, gears)).not.toBeNull();
   expect(designsOf(y).some((d) => d.id === gears)).toBe(true);

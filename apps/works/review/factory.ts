@@ -94,7 +94,7 @@ Object.assign(window, {
         openCard(38, 15);
       } else if (which === "wall") {
         const big = F.roomAtTile(y, F.at(y, 30, 17));
-        if (!big) throw Error("No 3×3 Factory");
+        if (!big) throw Error("No 3×3 Modular Machine");
         for (const [j, p] of big.ports.entries()) {
           if (p.side !== 2) continue;
           const lane = Math.floor(p.inner / big.floor.land.w);
@@ -348,7 +348,7 @@ Object.assign(window, {
       settle();
       const find = (): HTMLElement | undefined =>
         [...document.querySelectorAll<HTMLElement>("#catsay button")].find((b) =>
-          /make a Factory/.test(b.textContent ?? ""),
+          /build inside a Modular Machine/.test(b.textContent ?? ""),
         );
       if (!find())
         [...document.querySelectorAll<HTMLElement>("#catsay button")].find((b) => b.textContent === "More")?.click();

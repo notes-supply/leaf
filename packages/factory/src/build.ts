@@ -390,7 +390,8 @@ export function remove(y: Yard, x: number, z: number): Refund {
   const there = i < 0 ? NONE : (y.kind[i] ?? NONE);
   if (there === NONE) return { ok: false, why: "There is nothing here" };
   if (FIXED[there] === 1) return { ok: false, why: `The ${lower(there)} cannot be removed` };
-  if (isFactory(there) && filledFactory(y, i)) return { ok: false, why: "Empty the Factory before taking it up" };
+  if (isFactory(there) && filledFactory(y, i))
+    return { ok: false, why: "Empty the Modular Machine before taking it up" };
   const refund = worthAt(y, i);
   const free = y.free[i] === 1;
   // Both mouths of a tunnel go together.

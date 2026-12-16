@@ -132,7 +132,7 @@ export function anyCarrying(y: Yard): boolean {
 export function yardRefusal(y: Yard, plan: YardPlan, coins: number): string | null {
   const lock = locked(y.open, { use: "whole" });
   if (lock !== null) return lock;
-  if (plan.up.some((p) => filledFactory(y, at(y, p.x, p.y)))) return "Empty the Factory before taking it up";
+  if (plan.up.some((p) => filledFactory(y, at(y, p.x, p.y)))) return "Empty the Modular Machine before taking it up";
   const why = plan.why.find((r) => r !== null);
   if (why !== undefined) return why;
   const retimed = plan.stays.some(([i, c]) => !sameClock(clockAt(y.holders, holderOf(y, pieceOf(y, i))), c));

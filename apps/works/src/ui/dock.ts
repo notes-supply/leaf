@@ -640,7 +640,7 @@ function rowGroups(p: HandPrint): HTMLElement[] {
           button("sm", ["Saved layouts"], () => showLayouts()),
           ...(p.factory.name
             ? [
-                button("wood sm", ["Empty shell"], () => {
+                button("wood sm", ["Start empty"], () => {
                   S.factoryPlan = null;
                   setTool(p.kind);
                 }),

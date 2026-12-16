@@ -159,4 +159,4 @@ export const wasAwaited = (id: number): boolean => awaited.delete(id);
 export const standsSaid = (stand: number): string | null =>
   stand === 0
     ? null
-    : `${num(stand)} ${stand === 1 ? "Factory stands" : "Factories stand"}: take ${stand === 1 ? "it" : "them"} up first`;
+    : `${num(stand)} ${stand === 1 ? "Modular Machine stands" : "Modular Machines stand"}: take ${stand === 1 ? "it" : "them"} up first`;

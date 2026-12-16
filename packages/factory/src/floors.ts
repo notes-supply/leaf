@@ -22,7 +22,7 @@ export function factoryLand(kind: number, walls = true): Land {
   const prior = floors.get(key);
   if (prior) return prior;
   const room = floorSize(kind, walls);
-  if (!room) throw new Error("Missing Factory size");
+  if (!room) throw new Error("Missing Modular Machine size");
   const w = room.w + 2,
     h = room.h + 2,
     n = w * h;
@@ -35,7 +35,7 @@ export function factoryLand(kind: number, walls = true): Land {
     deposit: new Uint8Array(n).fill(NONE),
     water: new Uint8Array(n),
     trunk: new Uint8Array(n),
-    plots: [{ id: "yard", name: "Factory floor", why: "", price: 0, ring: 0, step: 0 }],
+    plots: [{ id: "yard", name: "Modular Machine floor", why: "", price: 0, ring: 0, step: 0 }],
     depot: [w >> 1, h >> 1],
     origin: [0, 0],
   });
@@ -68,13 +68,13 @@ export function floorArea(kind: number, walls = true): number {
 }
 
 export function factoryWhy(y: Yard, kind: number, extra = 0, walls = true): string | null {
-  if (y.inside && (isFactory(kind) || kind === BOX)) return "A Factory cannot go inside another Factory";
+  if (y.inside && (isFactory(kind) || kind === BOX)) return "Modular Machines cannot go inside one another";
   const size = floorSize(kind, walls);
   if (!size) return null;
   let cells = size.w * size.h + extra;
   for (const yard of yardsOf(y))
     for (const f of yard.factories.values()) cells += (f.floor.land.w - 2) * (f.floor.land.h - 2);
-  return cells > FACTORY_TILES ? "There is no more room for another Factory floor" : null;
+  return cells > FACTORY_TILES ? "There is no more room for another Modular Machine floor" : null;
 }
 
 export function filledFactory(y: Yard, tile: number): boolean {
@@ -85,7 +85,7 @@ export function filledFactory(y: Yard, tile: number): boolean {
 /** The wall openings run in the same order as the shell's local ports, even around a corner. */
 export function makeFactory(y: Yard, tile: number, kind: number, site: number, walls = true, paid = 0): Factory {
   const size = factorySize(kind);
-  if (!size || y.inside) throw new Error("A Factory needs an outside");
+  if (!size || y.inside) throw new Error("A Modular Machine needs an outside");
   const land = factoryLand(kind, walls);
   const floor = placeOf(y.home ?? y, { ...emptyPlace(land), site });
   const { w, h } = land;

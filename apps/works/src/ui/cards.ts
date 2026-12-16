@@ -811,7 +811,7 @@ function standingCard(art: Art, p: StandingPrint, hands: Hands): Description {
       after: p.refund > 0 ? amount("coin", `+${whole(p.refund)}`) : null,
       hint: "Remove",
       ...(p.mill
-        ? { about: "Take up an empty shell. Move keeps the whole Factory together." }
+        ? { about: "Empty it before removing it. Move keeps everything inside." }
         : p.free
           ? {}
           : { about: "Any items inside it are lost." }),
