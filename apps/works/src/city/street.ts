@@ -436,7 +436,8 @@ export class CityPaint {
       const time = walk?.clock?.() ?? t;
       for (const trader of this.#streets.traders) {
         const { who, y } = trader;
-        const x = trader.x + (trader.action === "work" ? trader.stop.side * 20 : 16);
+        const x =
+          trader.x + (trader.action === "work" ? trader.stop.side * 20 : trader.seller.place === "garden" ? -16 : 16);
         if (!seen(x, y, 36)) continue;
         const face =
           body && Math.abs(body.y - y) < 44 && Math.abs(body.x - x) < 54
