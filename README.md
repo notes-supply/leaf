@@ -196,7 +196,8 @@ equal severity it shows the latest example. Fixed server warnings come from this
 calls. Browser messages keep only recognised diagnostic words. Missing logs mean unknown.
 No exec, raw log lines or cluster writes.
 
-After a merge, `git fetch origin main` and run `./leaf status <merge-sha> --wait 180`. Exit 0 requires
+After a runtime change, `git fetch origin main` and run `./leaf status <merge-sha> --wait 180`.
+If Release kept the existing image, use the retained revision printed by `./leaf ship`. Exit 0 requires
 the signed source and applied artifact to agree, one ready pod running the pinned image and the requested
 commit or a descendant verified in local Git. A later commit can contain a revert. Omit the wait for a
 single read. To roll back, revert by PR after checking save and migration compatibility.
