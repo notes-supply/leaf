@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 
 import { playerId, type StreetInput, visitRoom } from "@sequoia-leaf/core";
-import { seedOf } from "@sequoia-leaf/core/poses.ts";
+import { seedOf, SIT } from "@sequoia-leaf/core/poses.ts";
 import { WEST_GATE } from "@sequoia-leaf/world/city";
 
 import { LiveClient } from "./live-client.ts";
@@ -79,6 +79,26 @@ test("two Works links meet on the street and on the same inn floor, with private
     press(one, { kind: "end" });
     await pass(200);
     expect(last(two)).toMatchObject({ others: [] });
+    press(two, { kind: "end" });
+    press(one, { kind: "begin" });
+    press(two, { kind: "begin" });
+    await pass(170);
+    const bench = { kind: "tap", x: x + 71, y: y - 10 } as const;
+    press(one, bench);
+    await pass(1900);
+    expect(last(one)).toMatchObject({ seat: { x: x + 71, y: y - 4 } });
+    expect(last(two)).toMatchObject({ others: [{ player: first, pose: SIT, x: x + 71, y: y - 4 }] });
+    press(two, bench);
+    await pass(1900);
+    expect(last(two)).toMatchObject({ seat: null, line: { object: true } });
+    press(one, { kind: "end" });
+    press(two, { kind: "close" });
+    press(two, bench);
+    await pass(300);
+    expect(last(two)).toMatchObject({ seat: { x: x + 71, y: y - 4 } });
+    press(two, { kind: "steer", x: 0, y: 1 });
+    await pass(200);
+    expect(last(two)).toMatchObject({ seat: null });
   } finally {
     one.close();
     two.close();

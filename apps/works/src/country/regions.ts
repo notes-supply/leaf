@@ -1,3 +1,4 @@
+import { stopsFor, wearAtStops } from "@sequoia-leaf/country/city/stops.ts";
 // The country by region on the page (`view/country.ts` draws it): the first region from the page's own files, each
 // region grown since from Leaf by its tag (`/v1/game/world/regions`), the world joined from them all, and each region's
 // pictures fetched and read only once one of its squares comes into view (`want`), off the page's thread
@@ -218,7 +219,7 @@ export class Country {
       wilds: workers?.wilds ?? ((said: (id: number) => unknown[], moved?: Transferable[]) => wilds.ask(said, moved)),
       close: () => [files, wilds].forEach((a) => a.close()),
     };
-    const reading = asking.files((id) => ["files", id, ...first.urls, tints]);
+    const reading = asking.files((id) => ["files", id, ...first.urls, tints, stopsFor(first.file.towns)]);
     const g = await grown;
     const country = new Country([first.file, ...g.files], [first.urls, ...g.urls], tints, asking);
     const read = picturesOf(await reading) ?? (await here(first.urls));
@@ -499,10 +500,11 @@ export async function grownRegions(): Promise<{ files: RegionFile[]; urls: [stri
 }
 
 /** A region's pictures read on the page's own thread, where no worker can (some 100 ms each on a phone). */
-export async function readPictures(urls: readonly string[], tints: Uint8Array): Promise<Pictures> {
+export async function readPictures(urls: readonly string[], tints: Uint8Array, stops?: Int16Array): Promise<Pictures> {
   const [ground, height, sites] = await Promise.all(urls.map((u) => grey(u)));
   if (!ground || !height || !sites) throw new Error("a region's pictures could not be read");
   const city = buildCity(ground, sites);
+  if (stops) wearAtStops(ground, sites, stops);
   const side = Math.round(Math.sqrt(ground.length));
   const n = side / WIDE_BLOCK;
   const wide = litColours(blockColours(ground, side, tints, WIDE_BLOCK), n, height, side / HEIGHT_STEP, WIDE_BLOCK);

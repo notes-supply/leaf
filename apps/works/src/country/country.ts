@@ -4,12 +4,11 @@ import { POST_RUNS, whole } from "@sequoia-leaf/core";
 import { sameSign, shopsAt } from "@sequoia-leaf/core/keepers.ts";
 import { type Item, ITEM_INFO, itemNamed, STUDY, TOWN_ORDERS } from "@sequoia-leaf/factory";
 import { markScroll, mentions, scrollCue, thing } from "@sequoia-leaf/kit/card.ts";
-import { el, icon, pic, unit } from "@sequoia-leaf/kit/dom.ts";
+import { el, icon, unit } from "@sequoia-leaf/kit/dom.ts";
 import { playerName } from "@sequoia-leaf/kit/name.ts";
 import type { Scope } from "@sequoia-leaf/kit/scope.ts";
 import type { Town } from "@sequoia-leaf/world";
 
-import { flowerBox } from "../art/flowers.ts";
 import { freightRows } from "../outposts/freight-card.ts";
 import { paid } from "../sends/prices.ts";
 import { townLink } from "../sends/road.ts";
@@ -185,12 +184,12 @@ const purpose = (p: typeof townPurpose) =>
     "div",
     "c-purpose k-row",
     {},
-    pic(flowerBox(1, 0, 0)),
+    icon("coin", 2),
     el(
       "div",
       "k-col k-tight",
       {},
-      el("span", "", {}, "Flowers for the square"),
+      el("span", "", {}, "Coins and town help"),
       el("p", "k-read", {}, ...mentions(p.what, p.mentions)),
     ),
   );

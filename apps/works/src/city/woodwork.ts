@@ -1,6 +1,6 @@
 /** Repeated details for a street front and the room behind it. Each brush works in art pixels. */
 import { BARK, CORAL, CREAM, GOLD, GREEN, INK, PAPER, SKY } from "@sequoia-leaf/kit/palette.ts";
-import { ell, R } from "@sequoia-leaf/kit/pix.ts";
+import { ell, R, shingles } from "@sequoia-leaf/kit/pix.ts";
 import { type Ctx, rng } from "@sequoia-leaf/kit/util.ts";
 import type { Building } from "@sequoia-leaf/world/city";
 
@@ -31,6 +31,13 @@ export function roofOf(lot: Building): Ramp {
     case "tower":
       return [moss, slate, tile, purple][(lot.ward + (lot.look % 2)) % 4] ?? tile;
   }
+}
+export function roof(g: Ctx, x: number, y: number, w: number, h: number, c: Ramp, seed: number) {
+  const cut = Math.round(h * 0.32);
+  shingles(g, x, y, w, h, (j) => Math.round(cut * (1 - j / h)), c, seed);
+  R(g, x + cut, y - 2, w - 2 * cut, 2, BARK[1]);
+  R(g, x + cut, y - 2, w - 2 * cut, 1, BARK[3]);
+  R(g, x, y + h, w, 2, BARK[0]);
 }
 export function line(g: Ctx, x: number, y: number, u: number, v: number, colour: string, width = 1): void {
   const n = Math.max(Math.abs(u - x), Math.abs(v - y), 1);

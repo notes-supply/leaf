@@ -3,7 +3,6 @@ import { bitmap, outlined, R } from "@sequoia-leaf/kit/pix.ts";
 import { makeCanvas } from "@sequoia-leaf/kit/util.ts";
 
 import { PASSENGERS } from "../country/passengers.ts";
-import { lantern } from "./machines.ts";
 import { CLAY, LILAC, PAL } from "./pal.ts";
 
 const SEALS = [
@@ -47,28 +46,6 @@ function letter(seal: HTMLCanvasElement): HTMLCanvasElement {
   return outlined(c, INK);
 }
 
-function garland(lit: boolean): HTMLCanvasElement {
-  const { c, g } = makeCanvas(29, 14);
-  for (let x = 0; x < 29; x++) {
-    const y = Math.round(Math.sin((x * Math.PI) / 28) * 5);
-    R(g, x, y, 1, 1, BARK[0]);
-    if (x % 9 !== 5) continue;
-    if (lit) {
-      R(g, x - 2, y + 2, 5, 5, GOLD[0]);
-      R(g, x - 1, y + 1, 3, 7, CLAY[1]);
-      R(g, x - 1, y + 2, 3, 5, GOLD[2]);
-      R(g, x, y + 3, 1, 3, CREAM);
-    } else {
-      const col = [CLAY[2], WATER[3], GOLD[2]][Math.floor(x / 9) % 3] ?? CREAM;
-      for (let d = 0; d < 6; d++) {
-        const half = Math.floor((5 - d) / 2);
-        R(g, x - half, y + 1 + d, 2 * half + 1, 1, col);
-      }
-    }
-  }
-  return outlined(c, INK);
-}
-
 function makePostArt() {
   const seals = SEALS.map((s) => bitmap(s, PAL));
   const steps = PASSENGERS.steps.map((s) => outlined(bitmap(s, PAL), INK));
@@ -79,16 +56,10 @@ function makePostArt() {
     if (steps[0]) g.drawImage(steps[0], 17, 14);
     return c;
   });
-  const { c, g } = makeCanvas(5, 8);
-  lantern(g, 0, 0, GOLD[2], CREAM);
   return {
     steps,
     letters,
     boxes: seals.map(mailbox),
-    lanterns: garland(true),
-    flags: garland(false),
-    lamp: outlined(c, INK),
-    carried: c,
   };
 }
 const kept: { art?: ReturnType<typeof makePostArt> } = {};

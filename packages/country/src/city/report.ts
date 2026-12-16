@@ -29,6 +29,7 @@ export interface StreetState extends Point {
   way: Dir;
   stopped: boolean;
   goal: Point | null;
+  seat: Point | null;
   stage: number;
   hat: Hat | null;
   tune: boolean;
@@ -47,6 +48,7 @@ export function report(w: Walk, seq: number, hall: boolean, others: readonly Vis
     way: body.way,
     stopped: body.standing,
     goal: body.goingTo,
+    seat: w.seat ? { x: w.seat.x, y: w.seat.y } : null,
     room: w.room?.use ?? null,
     floor: w.floor,
     stage: w.streets.stage,

@@ -283,7 +283,7 @@ function guildGreen(ground: Uint8Array, sites: Uint8Array): void {
       const walk = Math.min(circle, west, gate, y < -4 || y > 4 ? hall : Infinity) + wobble;
       const roots = Math.hypot(x * 0.68, y - 0.5) + wobble;
       if (roots > 3 && walk < 0.65) ground[n] = walk < -0.45 ? SETTS : PAVEMENT;
-      else if (kind === 3) ground[n] = VERGE;
+      else if (kind === 3 || (Math.abs(x) < 22 && Math.abs(y) < 17)) ground[n] = VERGE;
     }
 }
 
@@ -338,11 +338,12 @@ export function buildCity(ground: Uint8Array, sites: Uint8Array, seed = 3): Int1
         taken[key(i, j)] = 1;
       }
   };
+  let atGreen = false;
   const canBuild = (x: number, y: number, w: number, h: number) => {
     for (let j = y - 1; j < y + h + 1; j++)
       for (let i = x - 1; i < x + w + 1; i++) {
         if (
-          (Math.abs(i) < 29 && Math.abs(j) < 25) ||
+          (!atGreen && Math.abs(i) < 29 && Math.abs(j) < 25) ||
           !free(i, j) ||
           groundKind(ground[tile(i, j)]) === 5 ||
           taken[key(i, j)] === 2 ||
@@ -376,7 +377,8 @@ export function buildCity(ground: Uint8Array, sites: Uint8Array, seed = 3): Int1
         if (taken[k] === 1) continue;
         taken[k] = path ? 3 : 2;
         const at = tile(i, j);
-        if (ground[at] !== PAVEMENT) ground[at] = j === foot && Math.abs(i + 0.5 - cx) < 1.5 ? PAVEMENT : VERGE;
+        if (!path || ground[at] !== PAVEMENT)
+          ground[at] = j === foot && Math.abs(i + 0.5 - cx) < 1.5 ? PAVEMENT : VERGE;
       }
     return true;
   }
@@ -590,5 +592,19 @@ export function buildCity(ground: Uint8Array, sites: Uint8Array, seed = 3): Int1
     }
   }
   guildGreen(ground, sites);
+  // Fill the old shop row last, so rebuilding the centre never moves a door elsewhere.
+  atGreen = true;
+  add(-16, -12, 4, 4, "terrace", 2);
+  add(-10, -13, 6, 4, "terrace", 2);
+  add(11, -12, 6, 4, "terrace", 2);
+  add(17, -11, 4, 4, "terrace", 2);
+  add(-15, -5, 4, 4, "terrace", 2);
+  add(19, -4, 6, 5, "terrace", 3);
+  add(-18, 13, 6, 5, "terrace", 3);
+  add(-11, 12, 6, 4, "terrace", 2);
+  add(-5, 15, 4, 4, "terrace", 2);
+  add(4, 15, 4, 4, "terrace", 2);
+  add(10, 12, 4, 4, "terrace", 2);
+  add(18, 13, 6, 5, "terrace", 3);
   return Int16Array.from(lots);
 }

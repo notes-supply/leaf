@@ -154,7 +154,8 @@ export function* stretches({ site, gate, road, length }: Walk): Generator<Stretc
   leg.push(road(length));
   // As for the townsfolk, the awning hides whoever steps under it.
   const stands = squaresOf(world)[site.town]?.stands ?? [];
-  const stall = stands.find((s) => s.kind === "stall") ?? stands.find((s) => s.kind === "shed");
+  const stall =
+    stands.find((s) => s.kind === "stall" || s.kind === "pavilion") ?? stands.find((s) => s.kind === "shed");
   if (stall) {
     const x = (stall.x + stall.w / 2 - site.x) * TILE;
     const y = (stall.y + stall.h - site.y) * TILE;

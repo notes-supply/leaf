@@ -317,7 +317,7 @@ const fillTown: Ask = {
       sends()
         ? "Pick a town on the map. Send any mix of the listed goods from a loading dock."
         : "Pick a town on the map. Send spare goods from your depot for this order.",
-      "A full order plants flowers in the square. You earn Coins and town help for your share.",
+      "When the order fills, you earn Coins and town help for your share.",
       helpLine,
     ],
     show: { part: "body:not(.on-map) #corner .map-out, .on-map .c-order-toggle" },

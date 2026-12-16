@@ -59,16 +59,6 @@ export function nextMark(board?: Trade): number {
   return postGoods(postMarks(0, total) + 1) - total;
 }
 
-/** The next keeper can open early from a mix of letters and goods, including a partial cart. */
-export function nextShop(board: Trade | undefined, received: number, plots: number) {
-  const marks = marksAt(board, received);
-  const shop = shopsAt(marks, plots);
-  const next = shop < plots ? SHOPS[shop] : undefined;
-  if (!next) return null;
-  const letters = next.at - marks;
-  return { shop, name: next.name, letters, goods: postGoods(next.at - received) - delivered(board) };
-}
-
 export function shopsAt(marks: number, plots: number): number {
   let n = 0;
   for (const shop of SHOPS) {

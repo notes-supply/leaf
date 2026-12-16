@@ -15,6 +15,7 @@ interface Actions {
   at: (u: number, v: number) => Point;
   tap: (x: number, y: number) => void;
   project: (at: Point) => Point;
+  portrait: (who: string) => HTMLCanvasElement | undefined;
   hint: (x: number, y: number) => string;
 }
 
@@ -253,7 +254,7 @@ export function controls(life: Scope, parent: HTMLElement, walk: Walk, actions: 
           : floor === 1
             ? PLACES[walk.room.use].upstairs
             : "The rafters"
-        : at === "Open country"
+        : at === "Open country" || walk.roadside
           ? "The Works"
           : "Guild City";
     if (label.textContent !== at) label.textContent = at;
@@ -300,6 +301,9 @@ export function controls(life: Scope, parent: HTMLElement, walk: Walk, actions: 
       const lot = walk.streets.shops.find((s) => s.use === store);
       if (lot) route(PLACES[store].name, threshold(lot), () => walk.input({ kind: "route", index }));
     }
+    const counter = line.counter;
+    if (counter !== undefined && walk.streets.counter)
+      replies.append(button("Leave walk and open on map", () => walk.streets.counter?.(counter)));
     if (line.hall)
       route(line.routes ? "Guild hall" : "Walk to Guild hall", stepsOfHall, () => walk.input({ kind: "hall" }));
     if (line.place)
@@ -319,6 +323,8 @@ export function controls(life: Scope, parent: HTMLElement, walk: Walk, actions: 
         walk.input({ kind: "close" });
       }),
     );
+    const face = !line.object && actions.portrait(line.who);
+    if (face) meet.append(face);
     meet.append(el("strong", "", { text: line.who }), el("p", "", { text: line.text }), replies);
   }
   refresh();

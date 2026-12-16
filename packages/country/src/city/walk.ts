@@ -1,6 +1,6 @@
 import { clamp, type StreetInput } from "@sequoia-leaf/core";
 import { type Solid, TILE_PX as T } from "@sequoia-leaf/factory";
-import { type Point, type Stand } from "@sequoia-leaf/world";
+import { type Point, type Rect, type Stand, type Town } from "@sequoia-leaf/world";
 import {
   type Building,
   cityStage,
@@ -20,13 +20,16 @@ import { ALL_LAND, sliceBegins } from "../figure/asking.ts";
 import type { Footing } from "../figure/figure.ts";
 import { Walker } from "../figure/walker.ts";
 import { type Errand, Pauses } from "./errands.ts";
-import { board, signOffset, underfoot, well } from "./green.ts";
+import { benches, board, signOffset, underfoot, well } from "./green.ts";
 import {
+  atWork,
+  barrows,
   cityBoard,
   type CityOrder,
   directions,
   hostName,
   type Line,
+  localOrder,
   meet,
   passing,
   PLACES,
@@ -36,11 +39,14 @@ import {
 } from "./neighbours.ts";
 import { along, plan, wall } from "./plan.ts";
 import type { Visitor } from "./report.ts";
+import { boxesAt } from "./squares.ts";
+import { type Stop, STOPS } from "./stops.ts";
 
 export interface Land {
   readonly ground: (x: number, y: number) => number | undefined;
   readonly site: (x: number, y: number) => number | undefined;
   readonly stands: readonly Stand[];
+  readonly towns?: readonly Town[];
 }
 const distance = (dx: number, dy: number) => Math.hypot(dx, dy);
 const feet = (x: number, y: number) => ({ x: x * T, y: y * T });
@@ -59,7 +65,7 @@ const block = (x: number, y: number) => Math.floor(x / 32) + 65536 * Math.floor(
 /** Shared by the map, the camera and pathfinding. A search need only read the one neighbourhood it touches. */
 export class Streets {
   readonly pauses = new Pauses();
-  readonly residents = new Map<number, { home: Building; resident: Errand }>();
+  readonly residents = new Map<number, { home: Rect & { stage: number }; resident: Errand }>();
   readonly lots: readonly Building[];
   readonly shops: readonly Shop[];
   readonly centre: Point;
@@ -67,10 +73,14 @@ export class Streets {
   readonly #blocks = new Map<number, Building[]>();
   readonly #stands = new Set<number>();
   readonly #land: Land;
+  readonly occupied = new Set<Point>();
+  readonly traders: Trader[] = [];
   readonly signs: Landmark[] = [
     { ...notice, label: "Read the signpost", action: "signpost" },
     { x: WEST_GATE.x * T + well[0], y: WEST_GATE.y * T + well[1], label: "Listen at the well", action: "well" },
   ];
+  counter: ((id: number) => void) | null = null;
+  boards: readonly CityOrder[] = [];
   order?: CityOrder;
   hall: (() => void) | null = null;
   stage = 0;
@@ -100,39 +110,76 @@ export class Streets {
     }
     this.centre = feet((left + right) / 2, (top + bottom) / 2);
     this.size = { x: right - left, y: bottom - top };
+    for (const [x, y] of benches) this.signs.push(seatAt(WEST_GATE.x * T + x, WEST_GATE.y * T + y));
+    for (const town of land.towns ?? [])
+      for (const box of boxesAt(town)) {
+        this.signs.push({
+          ...feet(box.x, box.y),
+          action: "post",
+          box: box.name,
+          label: "Read the " + box.name + " box",
+          town,
+        });
+      }
     for (const a of land.stands) {
+      // A walker can pass under a crown or through low ferns.
+      if (a.kind === "grove") {
+        this.#stands.add(Math.floor(a.x + a.w / 2) + Math.floor(a.y + a.h - 0.25) * 65536);
+        continue;
+      }
+      if (a.kind === "stock" && a.look >= 6) continue;
       // The public square lays stalls between tiles. Use their painted feet, including the offset.
       for (let y = Math.round(a.y); y < Math.round(a.y) + a.h; y++)
         for (let x = Math.round(a.x); x < Math.round(a.x) + a.w; x++) this.#stands.add(x + y * 65536);
       const foot = feet(a.x + a.w / 2, a.y + a.h);
-      if (a.kind === "sign" || a.kind === "board" || a.kind === "well") {
-        const green = distance(foot.x - REDWOOD.x * T, foot.y - REDWOOD.y * T) < 550;
-        this.signs.push({
-          ...foot,
-          action: a.kind === "well" ? "well" : green ? "board" : "road",
-          label:
-            a.kind === "well"
-              ? "Listen at the well"
-              : a.kind === "board"
-                ? "Read the notice board"
-                : "Read the signpost",
-        });
+      const green = distance(foot.x - REDWOOD.x * T, foot.y - REDWOOD.y * T) < 550;
+      if (a.kind === "workplace") {
+        const stop = STOPS[a.look];
+        if (stop)
+          this.traders.push({
+            ...foot,
+            stop,
+            town: a.look + 1,
+            action: "work",
+            who: stop.hand,
+            label: "Talk to " + stop.hand,
+          });
+      } else if (a.kind === "pavilion") {
+        const seller = barrows[a.look];
+        if (seller)
+          this.traders.push({ ...foot, action: "stall", seller, who: seller.who, label: "Talk to " + seller.who });
+      } else if (a.kind === "bench") this.signs.push(seatAt(foot.x, foot.y));
+      else if (a.kind === "well") this.signs.push({ ...foot, action: "well", label: "Listen at the well" });
+      else if (a.kind === "sign" || a.kind === "board") {
+        const town = land.towns?.find(
+          ({ square: q }) => Math.abs(a.x - q.x - q.w / 2) < 25 && Math.abs(a.y - q.y - q.h / 2) < 25,
+        );
+        if (green) this.signs.push({ ...foot, action: "board", label: "Read the notice board" });
+        else if (town) this.signs.push({ ...foot, action: "road", town, label: "Read the " + town.name + " board" });
       }
     }
+  }
+  get towns(): readonly Town[] {
+    return this.#land.towns ?? [];
+  }
+  get furniture(): readonly Stand[] {
+    return this.#land.stands;
   }
   at(x: number, y: number): Building | undefined {
     return this.#blocks.get(block(x, y))?.find((l) => l.stage <= this.stage && inside(l, x, y));
   }
   /** The narrow alleys between rows stay open even after the last foundations are built. */
-  lane(x: number, y: number): boolean {
-    const g = this.#land.ground(x, y);
-    if (g === undefined || (g !== SETTS && g !== PAVEMENT && g !== VERGE && (g & 15) !== 5)) return false;
+  clear(x: number, y: number): boolean {
     return (
       !this.#stands.has(x + y * 65536) &&
-      this.#land.site(x, y) === 0 &&
       !this.#blocks.get(block(x, y))?.some((l) => inside(l, x, y)) &&
       !underfoot(x * T + 8, y * T + 8)
     );
+  }
+  lane(x: number, y: number): boolean {
+    const g = this.#land.ground(x, y);
+    if (g === undefined || (g !== SETTS && g !== PAVEMENT && g !== VERGE && (g & 15) !== 5)) return false;
+    return this.#land.site(x, y) === 0 && this.clear(x, y);
   }
   growingUnder(at: Point, orders: number): boolean {
     const next = cityStage(orders);
@@ -160,7 +207,17 @@ function roomWall(b: Shop, x: number, y: number, floor: number): boolean {
   return wall(plan(b, floor), x - b.x * T, y - b.y * T, floor > 0);
 }
 type Action = "talk" | "up" | "down" | "enter" | "leave" | "read";
-type Landmark = Point & { label: string; action: "hall" | "board" | "signpost" | "well" | "road" };
+type Trader = Point & { label: string; who: string } & (
+    { action: "work"; town: number; stop: Stop } | { action: "stall"; seller: (typeof barrows)[number] }
+  );
+type Landmark =
+  | Trader
+  | (Point & { label: string } & (
+        | { action: "hall" | "board" | "signpost" | "well" | "sit" }
+        | { action: "road"; town: Town }
+        | { action: "post"; box: string; town: Town }
+      ));
+const seatAt = (x: number, y: number): Landmark => ({ x, y, label: "Sit down", action: "sit" });
 export type Prompt = { label: string; action: Action; lot: Shop } | Landmark;
 const notice = { x: WEST_GATE.x * T + board[0], y: WEST_GATE.y * T + board[1] };
 export const stepsOfHall = feet(REDWOOD.x, REDWOOD.y - 10);
@@ -192,6 +249,7 @@ export class Walk {
   fromFloor = 0;
   landing = 1;
   conversation: Line | null = null;
+  seat: Point | null = null;
   caller: (Point & { resident: Errand; spoke: boolean }) | null = null;
   /** The live page predicts the walk, but only a server step can answer a visitor. */
   others: readonly Visitor[] = [];
@@ -239,11 +297,19 @@ export class Walk {
   get destination(): string {
     return this.#intent?.action === "enter" && this.body.going ? PLACES[this.#intent.lot.use].name : "";
   }
+  get roadside(): Stop | undefined {
+    const { x, y } = this.body;
+    for (const t of this.streets.traders)
+      if (t.action === "work" && Math.abs(x - t.x) < 32 * T && Math.abs(y - t.y) < 32 * T) return t.stop;
+    return undefined;
+  }
   get district(): string {
     const { x, y } = this.body.tile;
     const ward = wardAt(x, y);
     const w = WARDS[ward];
     if (this.room) return PLACES[this.room.use].name;
+    const stop = this.roadside;
+    if (stop) return stop.name + " " + stop.trade;
     if (!w || (REDWOOD.x + w.x - x) ** 2 + (REDWOOD.y + w.y - y) ** 2 > 180 ** 2) return "Open country";
     return w.name;
   }
@@ -260,9 +326,19 @@ export class Walk {
     const { x, y } = this.body;
     if (this.conversation) return null;
     if (!this.room) {
+      if (this.seat) return { ...this.seat, label: "Stand up", action: "sit" };
       if (distance(x - stepsOfHall.x, y - stepsOfHall.y) < 63) return hall;
-      const sign = this.streets.signs.find((s) => Math.abs(x - s.x) < 24 && Math.abs(y - s.y) < 24);
-      if (sign) return sign;
+      let best: Landmark | null = null,
+        range = 29;
+      for (const row of [this.streets.signs, this.streets.traders])
+        for (const p of row) {
+          const d = distance(x - p.x, y - p.y);
+          if (d < range) {
+            best = p;
+            range = d;
+          }
+        }
+      if (best) return best;
       const front = this.streets.shops.find(
         (s) => Math.abs(x - hangingX(s)) < 21 && Math.abs(y - (s.y + s.h) * T) < 27,
       );
@@ -347,8 +423,13 @@ export class Walk {
     this.#intent = null;
     this.body.put(at.x, at.y);
   }
+  #rise(): void {
+    if (this.seat) this.streets.occupied.delete(this.seat);
+    this.seat = null;
+  }
   steer(dx: number, dy: number, ago = 0): void {
     if (dx || dy) {
+      this.#rise();
       this.caller = null;
       this.#intent = null;
       this.conversation = null;
@@ -356,11 +437,13 @@ export class Walk {
     this.body.steer(dx, dy, ago);
   }
   stop(): void {
+    this.#rise();
     this.caller = null;
     this.#intent = null;
     this.body.halt();
   }
   go(p: Point): void {
+    this.#rise();
     this.caller = null;
     this.#intent = null;
     this.conversation = null;
@@ -393,8 +476,20 @@ export class Walk {
       }
       if (y >= (b.y + b.h) * T - 10 && !this.floor) return { action: "leave", lot: b, label: "Back outside" };
     } else {
-      const sign = this.streets.signs.find((p) => Math.abs(x - p.x) < 16 && Math.abs(y - p.y + 13) < 17);
-      if (sign) return sign;
+      const sign = this.streets.signs.find(
+        (p) => Math.abs(x - p.x) < 16 && y > p.y - (p.action === "sit" ? 14 : 31) && y < p.y + 4,
+      );
+      if (sign) {
+        if (sign.action === "sit" && this.seat && sign.x === this.seat.x && sign.y === this.seat.y)
+          return { ...sign, label: "Stand up", action: "sit" };
+        return sign;
+      }
+      const trader = this.streets.traders.find(
+        (p) =>
+          y < p.y + 9 &&
+          (p.action === "work" ? Math.abs(x - p.x) < 56 && y > p.y - 104 : Math.abs(x - p.x) < 32 && y > p.y - 62),
+      );
+      if (trader) return trader;
       if (Math.abs(x - stepsOfHall.x) < 33 && y <= stepsOfHall.y && y > stepsOfHall.y - 84) return hall;
       // The hanging boards project past the masonry. All ages keep them by the left window.
       const front = this.streets.shops.find(
@@ -417,6 +512,8 @@ export class Walk {
   }
   act(intent = this.prompt): void {
     if (!intent) return;
+    if (intent.action === "sit" && this.seat && this.seat.x === intent.x && this.seat.y === intent.y)
+      return this.#rise();
     if (!("lot" in intent)) {
       this.go({ x: intent.x, y: intent.y + (intent.action === "hall" ? 0 : 13) });
       this.#intent = intent;
@@ -500,20 +597,38 @@ export class Walk {
             case "signpost":
               this.conversation = directions(this.streets.order);
               break;
-            case "road": {
-              const east = b.x < REDWOOD.x * T,
-                north = b.y > REDWOOD.y * T;
+            case "sit":
+              if (this.streets.occupied.has(intent)) {
+                this.conversation = { who: "Bench", object: true, text: "Someone’s sitting here." };
+              } else {
+                this.streets.occupied.add(intent);
+                this.seat = intent;
+                b.way = 0;
+              }
+              break;
+            case "work":
+              this.conversation = atWork(intent.stop, intent.town, this.streets.boards[intent.town]);
+              break;
+            case "stall":
+              this.conversation = intent.seller;
+              break;
+            case "post":
               this.conversation = {
-                who: "Guild City",
+                who: intent.box + " box",
+                object: true,
                 text:
-                  "The road to Guild City runs " +
-                  (north ? "north" : "south") +
-                  (east ? "east" : "west") +
-                  ". Look for the redwood.",
+                  "Crab Post, " +
+                  intent.town.name +
+                  ". Match the seal on your letter to the box. Check the post counter for today’s passengers.",
+                counter: intent.town.id,
+              };
+              break;
+            case "road":
+              this.conversation = {
+                ...localOrder(intent.town.name, this.streets.boards[intent.town.id], intent.town.id),
                 hall: true,
               };
               break;
-            }
           }
         }
       }

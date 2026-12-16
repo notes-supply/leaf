@@ -247,6 +247,7 @@ function enter(store?: Store, level = 0) {
       x: ((p.x - left) * k * parent.clientWidth) / canvas.width,
       y: ((p.y - top) * k * parent.clientHeight) / canvas.height,
     }),
+    portrait: (who) => paint.portrait(walk, who),
     hint: (x, y) => paint.hint(walk, x, y),
     at: (u, v) => ({ x: left + (u * canvas.width) / k, y: top + (v * canvas.height) / k }),
   });

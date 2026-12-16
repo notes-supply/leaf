@@ -1,6 +1,7 @@
+import { POSE } from "@sequoia-leaf/core/poses.ts";
 import { type Errand, errands, neighbours } from "@sequoia-leaf/country/city/errands.ts";
 import { benches, board, lamps, trees, well as water } from "@sequoia-leaf/country/city/green.ts";
-import { type Hat, passer, PLACES } from "@sequoia-leaf/country/city/neighbours.ts";
+import { type Hat, hostName, passer, PLACES } from "@sequoia-leaf/country/city/neighbours.ts";
 import type { Visitor } from "@sequoia-leaf/country/city/report.ts";
 import { hostAt, type Streets, threshold, type Walk } from "@sequoia-leaf/country/city/walk.ts";
 import { CREAM, GOLD, GREEN, INK, PAPER, SKY } from "@sequoia-leaf/kit/palette.ts";
@@ -8,7 +9,7 @@ import { ell, R } from "@sequoia-leaf/kit/pix.ts";
 import { bake, type Body, type Dir, FOOT_X, FOOT_Y, lookFor, paintSkin, posed } from "@sequoia-leaf/kit/skin.ts";
 import { widthOf, write } from "@sequoia-leaf/kit/text.ts";
 import { type Ctx, makeCanvas } from "@sequoia-leaf/kit/util.ts";
-import { type Building, type Shop, shop, WEST_GATE } from "@sequoia-leaf/world/city";
+import { type Building, REDWOOD, type Shop, shop, WEST_GATE } from "@sequoia-leaf/world/city";
 
 import { bench, crates, lamp, sign, well } from "../art/country/sprites.ts";
 import { bush, fern } from "../art/nature.ts";
@@ -78,8 +79,33 @@ function small(l: Building): Sprite {
   for (let x = 3; x < w - 1; x += 5) R(g, x, h + 1, 2, 1, GOLD[1]);
   return { c, ax: w / 2 + 1, ay: h + 4 };
 }
+// An apron, cap or work shirt identifies the person on both sides of the counter.
+const outfits: Record<string, [string, string, "apron" | "scarf" | "belt" | "buttons"]> = {
+  Sid: ["#965240", PAPER[2], "apron"],
+  Pearl: [GREEN[2], PAPER[1], "apron"],
+  May: ["#634467", GOLD[1], "buttons"],
+  Ada: ["#3a5263", "#c57642", "scarf"],
+  Otis: ["#60443a", GOLD[1], "belt"],
+  Marley: ["#455778", PAPER[2], "apron"],
+  Rowan: ["#7f4036", "#cc8949", "belt"],
+  Ira: ["#62653e", GOLD[1], "scarf"],
+  Alba: ["#79384c", PAPER[2], "apron"],
+};
 function customer(id: string): Body {
   const look = lookFor(id);
+  const kit = outfits[id];
+  if (kit) {
+    [look.top, look.trim, look.detail] = kit;
+    look.style = id === "Sid" || id === "Marley" || id === "Ada" ? "cap" : "short";
+    look.sleeves = "short";
+    look.hair = id === "Pearl" || id === "Ira" ? WOOD[3] : WOOD[1];
+    look.light = WOOD[4];
+    if (id === "May") look.glasses = true;
+  } else if (neighbours.some((n) => n === id)) {
+    look.detail = id === "porter" || id === "weaver" ? "scarf" : id === "cook" || id === "baker" ? "apron" : "belt";
+    look.sleeves = "short";
+    look.trim = look.detail === "apron" ? PAPER[1] : GOLD[1];
+  }
   if (id === "inn1")
     Object.assign(look, { style: "cap", top: "#455778", detail: "apron", trim: "#b67648", hair: WOOD[2] });
   if (id === "garden0")
@@ -120,6 +146,19 @@ export class CityPaint {
     this.#bodies.set(id, made);
     return made;
   }
+  /** The person in a conversation has the same face and work clothes as on the street. */
+  portrait(walk: Walk, who: string): HTMLCanvasElement | undefined {
+    const id =
+      walk.room && hostName(walk.room.use, walk.floor) === who
+        ? walk.room.use + walk.floor
+        : (this.#streets.traders.find((a) => a.who === who)?.who ?? neighbours.find((n) => passer(n) === who));
+    if (!id) return;
+    const frame = posed(this.face(id), 0, POSE.stand);
+    if (!frame) return;
+    const { c, g } = makeCanvas(12, 14);
+    g.drawImage(frame, 0, -1);
+    return c;
+  }
   #house(l: Building, far: boolean, stage = this.#streets.stage): Sprite {
     const age = far ? 0 : ageOf(l, stage);
     const books = far ? this.#distant : this.#nearest[age];
@@ -137,6 +176,10 @@ export class CityPaint {
     }
     for (const id of ["traveller", ...neighbours, "inn0"]) {
       this.face(id);
+      yield;
+    }
+    for (const trader of this.#streets.traders) {
+      this.face(trader.who);
       yield;
     }
     yield* errands(this.#streets);
@@ -220,6 +263,9 @@ export class CityPaint {
         glow(x + (l.look % 6 === 1 ? -11 : 11), y - 14, 22, 0.63);
       } else glow(x, y - 20, 42, 0.42);
     }
+    for (const hand of this.#streets.traders)
+      if (hand.action === "stall") glow(hand.x - left - 24, hand.y - top - 30, 55, 1);
+    glow(REDWOOD.x * 16 - left, (REDWOOD.y - 11) * 16 - top - 20, 62, 0.93);
     for (const [dx, dy] of lamps) glow(WEST_GATE.x * 16 - left + dx, WEST_GATE.y * 16 - top + dy - 18, 49, 0.96);
   }
   #scene(p: Surface, win: Window) {
@@ -388,6 +434,22 @@ export class CityPaint {
     this.#labels.length = 0;
     if (close && !light) {
       const time = walk?.clock?.() ?? t;
+      for (const trader of this.#streets.traders) {
+        const { who, y } = trader;
+        const x =
+          trader.x + (trader.action === "work" ? trader.stop.side * 20 : trader.seller.place === "garden" ? -16 : 16);
+        if (!seen(x, y, 36)) continue;
+        const face =
+          body && Math.abs(body.y - y) < 44 && Math.abs(body.x - x) < 54
+            ? Math.abs(body.x - x) < 14
+              ? 0
+              : body.x < x
+                ? 1
+                : 2
+            : 0;
+        const pose = (time + who.charCodeAt(0) * 0.3) % 4.3 < 0.14 ? POSE.blink : POSE.stand;
+        actors.push({ y: y + 3, draw: () => person(who, x, y + 3, face, pose) });
+      }
       for (const { home, resident } of this.#streets.residents.values()) {
         if (
           home.stage > this.#streets.stage ||
@@ -419,9 +481,18 @@ export class CityPaint {
           goal.x,
           goal.y,
         );
+      const seat = walk.seat;
       actors.push({
-        y: walk.room ? Infinity : body.drawY,
-        draw: () => person("traveller", body.drawX, body.drawY - body.lift, body.way, body.pose, walk.visit.hat),
+        y: walk.room ? Infinity : seat ? seat.y + 1 : body.drawY,
+        draw: () =>
+          person(
+            "traveller",
+            seat?.x ?? body.drawX,
+            seat?.y ?? body.drawY - body.lift,
+            body.way,
+            seat ? POSE.sit : body.pose,
+            walk.visit.hat,
+          ),
       });
     }
     for (const actor of actors.toSorted((one, other) => one.y - other.y)) actor.draw();

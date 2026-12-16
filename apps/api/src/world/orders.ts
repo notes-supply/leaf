@@ -127,8 +127,8 @@ export class TownOrders extends Context.Service<
       player: PlayerId,
       now: number,
     ) => Effect.Effect<{ towns: readonly TownShown[]; helpEarned: number }>;
-    /** A single square as the keeper or a delivery sees it, without reading every town's board. */
-    readonly notice: (town: number) => Effect.Effect<CityOrder>;
+    /** Read all the public boards together, without posting any missing orders. */
+    readonly notices: Effect.Effect<readonly CityOrder[]>;
     readonly marks: (town: number) => Effect.Effect<number>;
     /** The goods each town of the world builds with, by the town's place, by name (`F.TOWN_BUILDS`), as a yard is told them. */
     readonly builds: () => readonly (readonly string[])[];
@@ -477,9 +477,9 @@ export class TownOrders extends Context.Service<
       const builds = () => (regions.now()?.world.towns ?? []).map((t) => F.buildsOfKind(t.kind));
 
       // Read the open order the loading dock sees. Looking at a sign never posts a new one.
-      const notice = (town: number) =>
-        orders(null).pipe(
-          Effect.map((rows): CityOrder => {
+      const notices = orders(null).pipe(
+        Effect.map((rows) =>
+          (regions.now()?.world.towns ?? []).map((_t, town): CityOrder => {
             const open = openOf(rows, town)[0];
             if (!open) return { filled: 0 };
             const { order, target } = offer(open);
@@ -491,9 +491,10 @@ export class TownOrders extends Context.Service<
             );
             return { filled: open.n - 1, goods, left: Math.max(0, target - open.others) };
           }),
-          Effect.orDie,
-        );
-      return TownOrders.of({ told, earned, keep, shown, marks, builds, notice });
+        ),
+        Effect.orDie,
+      );
+      return TownOrders.of({ told, earned, keep, shown, marks, builds, notices });
     }),
   );
 }

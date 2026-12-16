@@ -38,6 +38,7 @@ export async function makeCapital(country: Country, held: Scope): Promise<void> 
     ground: (x, y) => country.groundAt(x, y),
     site: (x, y) => country.siteAt(x, y),
     stands: townStands(country.world),
+    towns: country.world.towns,
   });
   const paint = new CityPaint(streets, yourLook);
   await inSteps(paint.prepare(), held);
@@ -53,7 +54,18 @@ export function drawCapital(p: Painter, corner: Pt): void {
     top = corner.y + place.y * 16;
   const w = p.canvas.width,
     h = p.canvas.height;
-  if (!walk && (left > 2400 * 16 || top > 2380 * 16 || left + w / k < 1380 * 16 || top + h / k < 1340 * 16)) return;
+  if (
+    !walk &&
+    (left > 2400 * 16 || top > 2380 * 16 || left + w / k < 1380 * 16 || top + h / k < 1340 * 16) &&
+    !streets.towns.some(
+      ({ square: q }) =>
+        q.x * 16 < left + w / k + 32 &&
+        q.y * 16 < top + h / k + 32 &&
+        (q.x + q.w) * 16 > left - 32 &&
+        (q.y + q.h) * 16 > top - 32,
+    )
+  )
+    return;
   paint.draw(p, { left, top, w, h, k }, performance.now() / 1000, walk);
 }
 

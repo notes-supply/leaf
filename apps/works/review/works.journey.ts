@@ -4,7 +4,7 @@ import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync } from "node:f
 import { homedir, tmpdir } from "node:os";
 import { dirname, isAbsolute, join, resolve } from "node:path";
 
-import { postGoods } from "@sequoia-leaf/core";
+import { POST_PAY, postGoods } from "@sequoia-leaf/core";
 import * as F from "@sequoia-leaf/factory";
 import { crowdName } from "@sequoia-leaf/factory/test/crowd.ts";
 import { benchBlock } from "@sequoia-leaf/factory/test/designed.ts";
@@ -784,7 +784,10 @@ async function returnToYard(j: Journey): Promise<void> {
 
 async function post(j: Journey): Promise<void> {
   await j.press(POST_NAME);
-  await j.until("the next shop on the town card", 'document.querySelector(".c-opening canvas")');
+  await j.until(
+    "the letter and its destination",
+    'document.querySelector(".c-envelope")?.innerText.includes("Saltby")',
+  );
   await j.picture("post-map");
   const order = 'document.querySelector(".c-order-toggle")';
   await j.press("Order", order);
@@ -833,9 +836,8 @@ async function post(j: Journey): Promise<void> {
   await j.press("Sun box");
   await j.until(
     "Saltby received the letter",
-    'document.querySelector(".c-post")?.innerText.includes("Arrivals 1") && !document.querySelector(".c-box")',
+    `document.querySelector(".c-post [role=status]")?.innerText.includes("+${whole(POST_PAY)}") && !document.querySelector(".c-box")`,
   );
-  await j.until("the delivery receipt", 'document.querySelector(".c-post [role=status]")');
   await j.picture("post-delivered", 1300);
 }
 

@@ -1,6 +1,7 @@
 import { CITY_STAGES, type Store } from "@sequoia-leaf/world/city";
 
 import type { Neighbour } from "./errands.ts";
+import type { Stop } from "./stops.ts";
 
 export const PLACES: Record<Store, { name: string; host: string; upstairs: string; guest: string }> = {
   inn: { name: "The Nightjar", host: "Nell", upstairs: "Guest rooms", guest: "Otto" },
@@ -26,6 +27,8 @@ export interface Line {
   readonly place?: Store;
   readonly hall?: boolean;
   readonly object?: boolean;
+  readonly echo?: boolean;
+  readonly counter?: number;
   readonly routes?: readonly Store[];
   readonly replies?: readonly [string, () => Line][];
 }
@@ -201,6 +204,75 @@ export interface CityOrder {
   goods?: string;
   left?: number;
 }
+const tales: Record<Stop["trade"], readonly [string, string, string]> = {
+  Wharf: [
+    "You’ve got dry boots. Stand on the coil of rope while I haul this in, would you?",
+    "What’s in the net?",
+    "Two perch and the same blue glove I threw back on Tuesday.",
+  ],
+  "Mason's yard": [
+    "Rest your hand on that block. You can feel the chisel before you hear it.",
+    "Where’s the stone going?",
+    "Guild hall. See the tiny leaf under the arch next time you go in? My mum carved the first one.",
+  ],
+  Windmill: [
+    "Mind the flour. I was wearing a blue shirt when I came in this morning.",
+    "Who gets the first sack?",
+    "Fern at First Loaf. I send a sack to Guild City, she sends back a loaf with both ends missing.",
+  ],
+  Sawmill: [
+    "We cut a plank for every step at the Nightjar. One of them came back.",
+    "The squeaky one?",
+    "Nell wanted it back by supper. Said nobody had come down for breakfast.",
+  ],
+  Granary: [
+    "Put your ear to the boards. Sounds like rain, doesn’t it?",
+    "Is it leaking?",
+    "That’s the grain settling. When it goes quiet we’ve got room for another cart.",
+  ],
+  Bakehouse: [
+    "The little rolls go in last. They’re for the drivers waiting outside.",
+    "How do you tell them apart?",
+    "A pinch of salt for the wharf. Two cuts for the sawmill. The burnt one’s mine.",
+  ],
+};
+export function localOrder(who: string, board: CityOrder | undefined, counter: number): Line {
+  const text =
+    board?.goods && board.left
+      ? `Send ${board.left} more ${board.left === 1 ? "good" : "goods"} by loading dock. Any mix of ${board.goods} will do.`
+      : "There’s no order on the board just now.";
+  return { who, object: true, text, counter };
+}
+export function atWork(stop: Stop, town: number, board: CityOrder | undefined): Line {
+  const who = stop.hand;
+  const [text, question, answer] = tales[stop.trade];
+  return {
+    who,
+    text,
+    replies: [
+      [question, () => ({ who, text: answer })],
+      ["What do you need?", () => localOrder(stop.name, board, town)],
+      [
+        "Which way to Guild City?",
+        () => ({ who, text: "Follow the carts back to the redwood. Guild hall is just behind it.", hall: true }),
+      ],
+    ],
+  };
+}
+
+export const barrows = [
+  { who: "Pearl", place: "garden", text: "Those are winter pears. Rue keeps the tree under glass up the hill." },
+  {
+    who: "Sid",
+    place: "bakery",
+    text: "Sold the last rye loaf to a cart driver. Fern will be taking another batch out at First Loaf.",
+  },
+  {
+    who: "May",
+    place: "books",
+    text: "Every book here has a map tucked inside. Finn draws them upstairs at Second Read.",
+  },
+] as const;
 const notices: Record<Store, string> = {
   inn: "Rooms by the night. Ask Nell at the desk. Please take muddy boots off before climbing the stairs.",
   kitchen: "Pip serves supper until the pot is empty. The long table’s upstairs.",
@@ -212,11 +284,12 @@ const notices: Record<Store, string> = {
   loft: "Ask Dove to see the homing pigeons. Close the loft door behind you.",
 };
 export function tradeSign(place: Store): Line {
-  return { who: PLACES[place].name, text: notices[place], place };
+  return { who: PLACES[place].name, text: notices[place], object: true, place };
 }
 export function directions(board?: CityOrder): Line {
   return {
     who: "West Gate",
+    object: true,
     text: "The inn is just ahead. Take the east road to the redwood and Guild hall.",
     hall: true,
     routes: ["tailor", "inn", "kitchen"],
@@ -225,6 +298,7 @@ export function directions(board?: CityOrder): Line {
         "Farther out",
         () => ({
           who: "Beyond West Gate",
+          object: true,
           text: "Take the hill road for the bookshop and the Glasshouse. Look for the clock east of the green.",
           routes: ["books", "garden", "bakery", "clock", "loft"],
         }),
@@ -238,12 +312,15 @@ export function wellEcho(visit: Visit): Line {
   return {
     who,
     object: true,
+    echo: true,
     text: "A bell sounds far below the water.",
     replies: [
       [
         "Sing into the well",
         () => ({
           who,
+          object: true,
+          echo: true,
           text: visit.tune
             ? "Low, high, low, home. The water gives all four notes back."
             : "Three notes come back. There’s a long silence where the fourth should be.",
@@ -256,7 +333,12 @@ export function wellEcho(visit: Visit): Line {
 /** Slates at West Gate and on the green read from the same public board as a loading dock. */
 export function cityBoard(board: CityOrder | undefined, atHall = false): Line {
   const who = atHall ? "Guild hall" : "West Gate";
-  if (!board) return { who, text: "The hall stands just north of the great redwood. Take the east road to the green." };
+  if (!board)
+    return {
+      who,
+      object: true,
+      text: "The hall stands just north of the great redwood. Take the east road to the green.",
+    };
   const next = CITY_STAGES.findIndex((n) => n > board.filled);
   const remaining = (CITY_STAGES[next] ?? board.filled) - board.filled;
   const building = ["", "the first brick houses", "electric lights", "the new glass towers"][next];
@@ -267,5 +349,5 @@ export function cityBoard(board: CityOrder | undefined, atHall = false): Line {
     board.goods && board.left
       ? `Send ${board.left} more goods by loading dock. Any mix of ${board.goods} will do.`
       : "";
-  return { who, text: [change, order].filter(Boolean).join(" "), hall: !atHall };
+  return { who, object: true, text: [change, order].filter(Boolean).join(" "), hall: !atHall };
 }

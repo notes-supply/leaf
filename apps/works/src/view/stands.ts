@@ -8,6 +8,7 @@ import { makeCanvas, vnoise } from "@sequoia-leaf/kit/util.ts";
 import { SIZE, STAND, type Stand, STAND_KINDS, type StandKind } from "@sequoia-leaf/world";
 
 import { townPictures } from "../art/country/sprites.ts";
+import { loadingBays } from "../art/country/workplaces.ts";
 import { trunk } from "../art/nature.ts";
 import { DEEP, spr, type Sprite, tone } from "../art/pal.ts";
 import { atOnce } from "../steps.ts";
@@ -57,7 +58,8 @@ export type StandPictures = Readonly<Record<StandKind, readonly Sprite[]>>;
 export function* paintStands(): Generator<void, StandPictures> {
   const town = yield* townPictures();
   yield;
-  return { ...town, redwood: [greatRedwood()] };
+  const stops = yield* loadingBays();
+  return { ...town, ...stops, redwood: [greatRedwood()] };
 }
 
 export const standPictures = (): StandPictures => atOnce(paintStands());

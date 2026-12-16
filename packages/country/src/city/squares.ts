@@ -9,6 +9,9 @@ import { POST } from "@sequoia-leaf/core";
  * pays nothing for them.
  */
 import { along, edgeLength, STAND, type Stand, type StandKind, type Town, type World } from "@sequoia-leaf/world";
+import { REDWOOD } from "@sequoia-leaf/world/city";
+
+import { type Frontage, frontage, stopAt } from "./stops.ts";
 
 /** The post boxes stand on the south verge of the square, between the mouths of the roads.
  * Their order and which side gets the pair vary from town to town. */
@@ -32,15 +35,10 @@ export interface Spot {
   readonly y: number;
 }
 
-/** Face out over the seat, leaving room beside you for a lantern. */
-export interface Seat extends Spot {
-  readonly left: boolean;
-}
-
 /** How many of each a town's square has, by the town's kind: at least and at most. */
 type Range = readonly [number, number];
 const HOLDS: Record<string, { stall: Range; cart: Range; bench: Range; crates: Range; clusters: Range }> = {
-  capital: { stall: [5, 8], cart: [1, 3], bench: [4, 5], crates: [3, 5], clusters: [2, 2] },
+  capital: { stall: [3, 3], cart: [1, 1], bench: [1, 2], crates: [1, 2], clusters: [2, 2] },
   harbour: { stall: [2, 4], cart: [0, 1], bench: [2, 3], crates: [3, 5], clusters: [1, 1] },
   crossing: { stall: [2, 3], cart: [2, 3], bench: [2, 3], crates: [1, 3], clusters: [1, 2] },
 };
@@ -57,15 +55,14 @@ const hash = (a: number, b: number, c: number): number => {
 /** A place snapped to the art's pixels. */
 const px = (v: number): number => Math.round(v * 16) / 16;
 
-/** A town's square as laid: what stands on it, what of the world file's it laid out again, where people sit, and the open places they stand in. */
+/** A town's square as laid: what stands on it, what of the world file's it laid out again, and where the roads cross. */
 export interface Square {
   readonly town: Town;
+  readonly front: Frontage | undefined;
   readonly stands: readonly Stand[];
   readonly moved: readonly Stand[];
   /** Where the paths across it run, in tiles: the column and the row its ways cross it on, else its middle. */
   readonly cross: Spot;
-  readonly seats: readonly Seat[];
-  readonly open: readonly Spot[];
 }
 
 /** A box of tiles. */
@@ -147,7 +144,34 @@ function laid(town: Town, world: World, ways: (box: Box) => Spot[]): Square {
   ];
   const redwood = world.stands.find((s) => s.kind === "redwood" && inside(s, sq));
   const moved = world.stands.filter((s) => s.kind !== "redwood" && inside(s, sq));
-  const there = world.stands.filter((s) => !moved.includes(s) && near(coverOf(s), round, 0));
+  if (redwood && town.kind === "capital" && sq.x + sq.w / 2 === REDWOOD.x && sq.y + sq.h / 2 === REDWOOD.y) {
+    for (const s of world.stands) {
+      if (
+        (s.kind === "house" || s.kind === "lamp" || s.kind === "crates") &&
+        Math.abs(s.x - REDWOOD.x) < 21 &&
+        Math.abs(s.y - REDWOOD.y) < 16 &&
+        !moved.includes(s)
+      )
+        moved.push(s);
+    }
+    const stands: Stand[] = [];
+    const putAt = (kind: StandKind, look: number, x: number, y: number) => {
+      const { w, h } = STAND[kind];
+      stands.push({ kind, look, x: REDWOOD.x + x - w / 2, y: REDWOOD.y + y - h, w, h });
+    };
+    // Two neighbouring canopies under the lime, and the bookseller across the green.
+    putAt("pavilion", 0, -11.25, -2.5);
+    putAt("pavilion", 1, -6.25, -5.75);
+    putAt("pavilion", 2, 7.625, -4.75);
+    putAt("cart", 0, 11.875, -6.75);
+    putAt("crates", 0, 12.25, -4.125);
+    putAt("trough", 0, 11.375, 2.25);
+    return { town, stands, moved, front: undefined, cross: { x: cx, y: cy } };
+  }
+  const stop = stopAt(town);
+  const front = stop && frontage(town, stop, world, ways({ x: sq.x - 10, y: sq.y - 10, w: sq.w + 20, h: sq.h + 20 }));
+  const there = world.stands.filter((s) => !moved.includes(s) && !front?.old.includes(s) && near(coverOf(s), round, 0));
+  if (front) there.push(...front.built);
   const boxes = boxesAt(town).map((p) => ({ x: p.x - 0.55, y: p.y - 1.5, w: 1.1, h: 1.5 }));
   const taken: Stand[] = [];
   const counter = { n: 0 };
@@ -194,7 +218,9 @@ function laid(town: Town, world: World, ways: (box: Box) => Spot[]): Square {
     y: q < 2 ? sq.y + 2.5 + r() * (sq.h / 2 - 3.5) : cy + 2.5 + r() * (sq.h / 2 - 3.5),
   });
   const anywhere = (): Spot => ({ x: sq.x + 1.5 + r() * (sq.w - 3), y: sq.y + 2.5 + r() * (sq.h - 3.5) });
-  const holds = HOLDS[town.kind] ?? HOLDS_ELSE;
+  const holds = front
+    ? ({ stall: [0, 0], cart: [1, 1], bench: [1, 1], crates: [0, 1], clusters: [1, 1] } as const)
+    : (HOLDS[town.kind] ?? HOLDS_ELSE);
   // The well first (a square with none keeps none).
   const wells = moved.filter((s) => s.kind === "well");
   const well = wells.map((s) => put("well", s.look, anywhere, 1)).find((s) => s !== null) ?? null;
@@ -244,12 +270,12 @@ function laid(town: Town, world: World, ways: (box: Box) => Spot[]): Square {
     if (s) market.push(s);
   }
   // The sheds where the square has room left.
-  for (const s of moved.filter((m) => m.kind === "shed")) {
+  for (const s of moved.filter((m) => !front && m.kind === "shed")) {
     const shed = put("shed", s.look, anywhere, 1);
     if (shed) market.push(shed);
   }
   // Crates in clumps beside what they came off: stalls, carts, sheds; never along an edge.
-  const crates = moved.filter((s) => s.kind === "crates").length + many(holds.crates);
+  const crates = (front ? 0 : moved.filter((s) => s.kind === "crates").length) + many(holds.crates);
   for (let i = 0; i < crates && market.length > 0; i++)
     for (let tries = 0; tries < 4; tries++) {
       const host = market[Math.floor(r() * market.length)];
@@ -262,28 +288,7 @@ function laid(town: Town, world: World, ways: (box: Box) => Spot[]): Square {
       if (put("crates", 0, beside, 0.1, 12)) break;
     }
   put("trough", 0, anywhere, 0.8);
-  // Who sits sits on a bench, or on the stones round the redwood.
-  const seats: Seat[] = taken.flatMap((s) =>
-    s.kind !== "bench"
-      ? []
-      : s.look >= 2
-        ? [{ x: s.x + 1, y: s.y + 0.8, left: s.look === 3 }]
-        : [
-            { x: s.x + 0.6, y: s.y + 0.9, left: true },
-            { x: s.x + 1.4, y: s.y + 0.9, left: false },
-          ],
-  );
-  if (redwood)
-    for (const dx of [-0.5, 1, 5, 6.5])
-      seats.push({ x: redwood.x + dx, y: redwood.y + redwood.h + 0.3, left: dx > redwood.w / 2 });
-  // The open places people stand about in: off everything, off the paths.
-  const open: Spot[] = [];
-  for (let k = 0; k < 300 && open.length < 24; k++) {
-    const p = anywhere();
-    const probe: Stand = { kind: "bench", x: px(p.x - 1), y: px(p.y - 1), w: 2, h: 1, look: 0 };
-    if (free(probe, 0.3) && open.every((o) => Math.hypot(o.x - p.x, o.y - p.y) > 1.6)) open.push({ x: p.x, y: p.y });
-  }
-  return { town, stands: taken, moved, cross: { x: cx, y: cy }, seats, open };
+  return { town, front, stands: taken, moved, cross: { x: cx, y: cy } };
 }
 
 const made = new WeakMap<World, readonly Square[]>();
@@ -316,6 +321,15 @@ export function squaresOf(world: World): readonly Square[] {
 /** What stands in the towns as drawn: the world file's stands, those on a square laid out again with what the square holds. */
 export function townStands(world: World): readonly Stand[] {
   const squares = squaresOf(world);
-  const moved = new Set(squares.flatMap((s) => s.moved));
-  return [...world.stands.filter((s) => !moved.has(s)), ...squares.flatMap((s) => s.stands)];
+  const moved = new Set<Stand>();
+  for (const sq of squares) {
+    for (const stand of sq.moved) moved.add(stand);
+    if (sq.front) for (const stand of sq.front.old) moved.add(stand);
+  }
+  const stands = world.stands.filter((s) => !moved.has(s));
+  for (const sq of squares) {
+    stands.push(...sq.stands);
+    if (sq.front) stands.push(...sq.front.built);
+  }
+  return stands;
 }

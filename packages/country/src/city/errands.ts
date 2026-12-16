@@ -4,6 +4,7 @@ import { type Dir, WALK } from "@sequoia-leaf/core/poses.ts";
 import type { Point } from "@sequoia-leaf/world";
 import { type Building, door, shop, WEST_GATE } from "@sequoia-leaf/world/city";
 
+import { hidesFolk } from "./squares.ts";
 import type { Streets } from "./walk.ts";
 
 const SIDE = 65536;
@@ -80,40 +81,121 @@ export class Errand {
   }
 }
 
-/** Collect neighbouring doors along the pavement. Don't send a resident to a house that isn't built yet. */
+const dirs = [1, SIDE, -1, -SIDE];
+/** Plan short visits once. At the markets the grid is local to the clearing, including
+ * in regions west and north of the original country. The same routes run on the server. */
+function errand(
+  d: Point,
+  seed: number,
+  id: number,
+  clear: (x: number, y: number) => boolean,
+  destination: (n: number, visited: number) => boolean | "finish",
+  origin: Point,
+): Errand | null {
+  if (!clear(d.x, d.y)) return null;
+  const start = key(d.x, d.y);
+  const prev = new Map([[start, -1]]);
+  const queue = [start];
+  let end = -1;
+  for (let i = 0; i < 190 && i < queue.length; i++) {
+    const n = must(queue[i]);
+    if (Math.abs((n % SIDE) - d.x) + Math.abs(Math.floor(n / SIDE) - d.y) >= 6) {
+      const doorHere = destination(n, queue.length);
+      if (doorHere) end = n;
+      if (doorHere === "finish") break;
+    }
+    for (let j = 0; j < 4; j++) {
+      const k = n + must(dirs[(j + seed) % 4]);
+      if (prev.has(k) || !clear(k % SIDE, Math.floor(k / SIDE))) continue;
+      prev.set(k, n);
+      queue.push(k);
+    }
+  }
+  if (end < 0) return null;
+  const steps: Point[] = [];
+  for (let n = end; n >= 0; n = prev.get(n) ?? -1) {
+    const p = tile(n);
+    steps.push({ x: p.x + origin.x * 16, y: p.y + origin.y * 16 });
+  }
+  return new Errand(steps.toReversed(), seed, id);
+}
+
+/** Homes, shops and working stops all send people out on the same street clock. */
 export function* errands(streets: Streets): Generator<void> {
   const doors = new Map(streets.lots.map((l) => [address(l), l]));
-  const dirs = [1, SIDE, -1, -SIDE];
+  const lane = (x: number, y: number) => streets.lane(x, y);
   for (const home of streets.lots) {
     const seed = home.x * 47 + home.y * 71 + home.look * 89;
     if (!shop(home) && seed % 5 > 1) continue;
     const d = door(home);
     if (Math.abs(d.x - WEST_GATE.x) < 18 && Math.abs(d.y - WEST_GATE.y) < 12 && !shop(home)) continue;
     yield;
-    if (!streets.lane(d.x, d.y)) continue;
-    const start = address(home);
-    const prev = new Map([[start, -1]]);
-    const queue = [start];
-    let end = 0;
-    // A block or two, including a bend around the back of a terrace.
-    for (let i = 0; i < 190 && i < queue.length; i++) {
-      const n = must(queue[i]);
-      const dest = doors.get(n);
-      if (dest && dest.stage <= home.stage && Math.abs((n % SIDE) - d.x) + Math.abs(Math.floor(n / SIDE) - d.y) >= 6) {
-        end = n;
-        if (queue.length >= 110 || shop(dest)) break;
-      }
-      for (let j = 0; j < 4; j++) {
-        const k = n + must(dirs[(j + seed) % 4]);
-        if (prev.has(k) || !streets.lane(k % SIDE, Math.floor(k / SIDE))) continue;
-        prev.set(k, n);
-        queue.push(k);
-      }
+    const resident = errand(
+      d,
+      seed,
+      address(home),
+      lane,
+      (n, visited) => {
+        const dest = doors.get(n);
+        if (!dest || dest.stage > home.stage) return false;
+        return visited >= 110 || shop(dest) ? "finish" : true;
+      },
+      { x: 0, y: 0 },
+    );
+    if (resident) streets.residents.set(resident.id, { home, resident });
+  }
+  for (const town of streets.towns) {
+    const q = town.square;
+    const furniture = streets.furniture.filter(
+      (s) => s.x + s.w > q.x && s.x < q.x + q.w && s.y + s.h >= q.y - 1 && s.y < q.y + q.h,
+    );
+    const behind = hidesFolk(furniture);
+    const clear = (x: number, y: number) =>
+      x >= 0 &&
+      y >= 0 &&
+      x < q.w &&
+      y < q.h &&
+      streets.clear(x + q.x, y + q.y) &&
+      !behind({ x: q.x + x + 0.5, y: q.y + y + 0.5 });
+    const calls = furniture
+      .filter(
+        (s) =>
+          s.kind === "well" ||
+          s.kind === "workplace" ||
+          s.kind === "cart" ||
+          s.kind === "board" ||
+          s.kind === "stall" ||
+          s.kind === "pavilion" ||
+          s.kind === "trough",
+      )
+      .map((s) => ({ x: Math.floor(s.x + s.w / 2) - q.x, y: Math.ceil(s.y + s.h) - q.y }))
+      .filter((p) => clear(p.x, p.y));
+    // The paths into the market bring walkers round both sides of the tree and past the post.
+    if (town.kind === "capital") {
+      for (const [x, y] of [
+        [4, 15],
+        [10, 17],
+        [20, 16],
+        [22, 9],
+        [7, 10],
+        [14, 1],
+      ] as const)
+        if (clear(x, y)) calls.push({ x, y });
     }
-    if (!end) continue;
-    const steps: Point[] = [];
-    for (let n = end; n >= 0; n = prev.get(n) ?? -1) steps.push(tile(n));
-    const resident = new Errand(steps.toReversed(), seed, start);
-    streets.residents.set(start, { home, resident });
+    const targets = new Set(calls.map((p) => key(p.x, p.y)));
+    for (const [i, d] of calls.entries()) {
+      yield;
+      const seed = town.id * 131 + i * 37;
+      const resident = errand(
+        d,
+        seed,
+        -1 - seed,
+        clear,
+        (n, visited) => targets.has(n) && (visited >= 120 ? "finish" : true),
+        q,
+      );
+      if (resident)
+        streets.residents.set(resident.id, { home: { x: q.x + d.x, y: q.y + d.y, w: 1, h: 0, stage: 0 }, resident });
+    }
   }
 }

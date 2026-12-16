@@ -281,7 +281,22 @@ const landBook: Scene = {
   visible: "#books .bad:not([hidden]), #more-books",
 };
 
+const roadViews = new Map([
+  ["wharf", "Saltby"],
+  ["stone-yard", "Stonebridge"],
+  ["windmill", "Windhill"],
+  ["sawmill", "Birchley"],
+  ["granary", "Cornton"],
+  ["bakehouse", "Wheatley"],
+  ["green", "Guild Town"],
+]);
 const scenes: Record<string, Scene> = {
+  ...Object.fromEntries(
+    [...roadViews.keys()].map((k) => [
+      k,
+      { page: "tour", stage: "orders", open: () => "", visible: canvas } satisfies Scene,
+    ]),
+  ),
   "powerhouse-cold": { ...lesson(-5, -3), stage: "power" },
   "powerhouse-lit": { ...lesson(3, -3), stage: "power" },
   "charger-empty": { ...lesson(-4, 0), stage: "charge" },
@@ -589,6 +604,7 @@ const scenes: Record<string, Scene> = {
     open: (_, site) => (hasCity ? "" : `worksTownCard(${site})`),
     visible: canvas,
   },
+  "city-market": { page: "works", stage: "orders", open: () => "", visible: canvas },
   "city-sign": { page: "works", stage: "orders", open: () => "", visible: canvas },
   "city-inn": {
     page: "works",
@@ -657,7 +673,9 @@ if (name === "--list") {
   console.log(Object.keys(scenes).join(" "));
   process.exit(0);
 }
-const cityVisit = name === "city" || name === "city-sign" || name === "city-inn" || name === "city-map";
+const cityMarket = name === "city-market";
+const hasCounters = cityMarket && (await Bun.file(join(tree, "apps/works/src/art/country/workplaces.ts")).exists());
+const cityVisit = cityMarket || name === "city" || name === "city-sign" || name === "city-inn" || name === "city-map";
 const hasCity = cityVisit && (await Bun.file(join(tree, "apps/works/src/city/visit.ts")).exists());
 const hallVisit = name === "town-hall" || name === "thanks-sign";
 const rideToSaltby = name === "keeper" || name === "kites";
@@ -1086,6 +1104,20 @@ async function prepare(base: string, fixture: Scene["stage"] = "mid"): Promise<{
       const given =
         name === "kites" && "onArrival" in orders && typeof orders.onArrival === "number" ? orders.onArrival : 0;
       await stage(base, "world", [{ built: { town: orders.saltby, sold: { glass: postGoods(2187) - given } } }]);
+    }
+    const road = roadViews.get(name);
+    if (road) {
+      const town = world.towns.find((t) => t.name === road);
+      if (!town) throw Error("No road stop at " + road);
+      const q = town.square;
+      await stage(base, "world", [{ built: { town: town.id, sold: { glass: 269 } } }]);
+      return {
+        at: town.id,
+        focus: `works.close();
+        const stops = worksRests();
+        works.zoom(50); works.zoom(stops.findLastIndex(x=>x<=28) - stops.length + 1);
+        worksCountryAt(${q.x + q.w / 2}, ${q.y + q.h / 2 - 1});`,
+      };
     }
     // The last good opens the dye shop and lights the first houses.
     const at =
@@ -1948,10 +1980,25 @@ function steps(view: Scene, at: number, focus = ""): Step[] {
           until('document.querySelector("body.walking .city-walk")?.offsetWidth', "Guild City closed"),
           ...(i === 0 ? [until('document.querySelector(".city-action")?.offsetWidth', "No welcome at the inn")] : []),
           ...(name === "city-map" && i === 0 ? [tapElement('document.querySelector(".city-atlas")')] : []),
-          ...(name === "city-sign" && i === 0
+          ...((name === "city-sign" || cityMarket) && i === 0
             ? [
                 ["tapAt", "worksScreenAt(1962.25,1816.125)"],
                 until('document.querySelector(".city-talk")?.offsetWidth', "Sign did not open"),
+              ]
+            : []),
+          ...(cityMarket && i === 0
+            ? [
+                tapElement('[...document.querySelectorAll(".city-route")].find(b=>b.innerText.includes("Guild hall"))'),
+                until("worksScreenAt(2009.75,1817.35).x<innerWidth*0.68", "Could not walk from the inn to the market"),
+                ["tapAt", "worksScreenAt(2009.75,1817.35)"],
+                ...(hasCounters
+                  ? [
+                      until(
+                        'document.querySelector(".city-talk")?.innerText.includes("Sid")',
+                        "The baker did not answer",
+                      ),
+                    ]
+                  : [["wait", 2300]]),
               ]
             : []),
           ...(name === "city-inn" && i === 0
