@@ -8,7 +8,7 @@ import { Streets, Walk } from "@sequoia-leaf/country/city/walk.ts";
 import { sliceBegins } from "@sequoia-leaf/country/figure/asking.ts";
 import { SIZE } from "@sequoia-leaf/world";
 import { buildCity, unpackCity } from "@sequoia-leaf/world/city";
-import { Duration, Effect, Schedule } from "effect";
+import { Effect } from "effect";
 
 import { TownOrders } from "../world/orders.ts";
 import { WorldRegions } from "../world/regions.ts";
@@ -65,9 +65,11 @@ const alive = 2000;
 export class Street {
   readonly #here = new Map<Player, Trip>();
   readonly streets: Streets;
+  readonly refresh: Effect.Effect<void>;
   #turn = 0;
-  constructor(streets: Streets) {
+  constructor(streets: Streets, refresh: Effect.Effect<void>) {
     this.streets = streets;
+    this.refresh = refresh;
   }
   get size(): number {
     return this.#here.size;
@@ -204,16 +206,9 @@ export const sharedStreet = Effect.gen(function* () {
   if (capital < 0) return null;
   const streets = survey(regions);
   if (!streets) return null;
-  const city = new Street(streets);
   const refresh = Effect.map(orders.notice(capital), (order) => {
     streets.order = order;
   });
   yield* refresh;
-  yield* Effect.forkScoped(
-    Effect.repeat(
-      Effect.suspend(() => (city.size ? refresh : Effect.void)),
-      Schedule.spaced(Duration.seconds(5)),
-    ),
-  );
-  return city;
+  return new Street(streets, refresh);
 });
