@@ -126,9 +126,15 @@ export async function dockQueue(j: Journey, near: Near) {
   const stats = `document.querySelector('${card} .k-info-stats')?.textContent`;
   await open(j, near, -2, 0, F.CARTDOCK);
   // The card is already open. Its route cannot change until the player opts in.
-  if (!(await j.read(`${choose} && ${stats}?.includes("Queue off")`)))
+  const limit = `[...document.querySelectorAll('${card} .k-info-stat')].find(row => row.querySelector(".k-label")?.textContent === "Dock exit limit")`;
+  if (
+    !(await j.read(
+      `${choose} && ${stats}?.includes("Queue off") && ${limit}?.querySelector("b")?.textContent === "10 items/s"`,
+    ))
+  )
     throw Error(
-      "Expected an older route at the Cart dock. Saw " + (await j.read(`document.querySelector('${card}')?.innerText`)),
+      "Expected an older route with a 10 items/s exit. Saw " +
+        (await j.read(`document.querySelector('${card}')?.innerText`)),
     );
   await reveal(j, choose);
   await j.press("Queue at dock", choose);

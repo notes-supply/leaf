@@ -10,6 +10,7 @@ import { Effect } from "effect";
 
 import streetStart from "../migrations/0094_town_street.ts";
 import { TownOrders } from "../src/world/orders.ts";
+import { stageOrders } from "./stage-orders.ts";
 import { fakeBackend, sessionOf, testLeaf } from "./support.ts";
 
 const T0 = Date.UTC(2026, 11, 11, 12);
@@ -145,6 +146,21 @@ async function open() {
   };
   return { leaf, clock, batch, sendMix, coins, towns, stored };
 }
+
+it("staging town deliveries in a new yard preserves an existing route and its goods through a reload", async () => {
+  const { leaf, sendMix, stored } = await open();
+  await sendMix(ada, MIX);
+  const original = (await stored(ada)).y?.routes[0];
+  if (!original) throw Error("No route before adding deliveries");
+  await leaf.run(stageOrders(ada.id));
+  const { y } = await stored(ada);
+  expect(y?.routes).toHaveLength(3);
+  expect(y?.routes[0]).toEqual(original);
+  const stone = y?.routes[2];
+  if (!stone) throw Error("No second delivery route");
+  expect(F.ringSize(stone, F.WAITING)).toBe(F.CART_HOLDS);
+  expect(F.ringSize(stone, 1)).toBe(120);
+});
 
 describe("a town's order", () => {
   it("fills from four members' carts, a quarter each, and pays each by their share; the next order takes its place", async () => {
