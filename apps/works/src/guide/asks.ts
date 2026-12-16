@@ -12,7 +12,6 @@
 import {
   ALL_KINDS,
   BOILER,
-  BOX,
   CART_HOLDS,
   CARTDOCK,
   cartEvery,
@@ -30,6 +29,7 @@ import {
   highest,
   HOUSE,
   isBare,
+  isFactory,
   isGraded,
   ITEM_INFO,
   keepsQueue,
@@ -458,7 +458,7 @@ const coal: Ask = {
 
 /** The outpost an answer about clearing there is about: the one you build in, else one clearing a plot, else the first. */
 function outpostOf(): Yard | null {
-  if (S.world.site !== null && !deckAt(S.world.site)) return S.world;
+  if (S.world.site !== null && !S.world.inside && !deckAt(S.world.site)) return S.world;
   return S.home.outposts.find((o) => o.clearing !== null) ?? S.home.outposts.find((o) => !deckAt(o.site)) ?? null;
 }
 
@@ -591,23 +591,18 @@ const faster: Ask = {
 
 const factories: Ask = {
   id: "factories",
-  ask: "make a Factory from my own machines?",
+  ask: "build inside a Factory?",
   has: () => S.visiting === null && designsLit(S.world),
-  about: (o) => kindOpen(o) === BOX,
+  about: (o) => isFactory(kindOpen(o) ?? -1),
   opens: () => 6,
-  answer: () => {
-    const room = S.world.open.designs;
-    return {
-      lines: [
-        "Take Select, then Designs and New factory. Or mark a block in your yard and press Save as a design.",
-        room
-          ? `It is measured once: up to ${num(room.w)} by ${num(room.h)} tiles, ${num(room.ins)} things in and ${num(room.outs)} out.`
-          : "It is measured once.",
-        "Place builds a 3 by 3 Factory for the price of its pieces. Step inside to test it and save a copy.",
-      ],
-      show: { part: '#dock [aria-label="Select"]' },
-    };
-  },
+  answer: () => ({
+    lines: [
+      "Place a Factory from the dock and press Step inside. Build as usual. Power comes through the brass socket in the floor.",
+      "Each opening connects to one spot outside. Run a belt away from the wall to bring goods in, or towards it to send them out.",
+      "Your changes stay here. Save a layout to place another copy or choose which copies to update.",
+    ],
+    show: S.world.inside ? null : { part: '#dock [aria-label="Factory"]' },
+  }),
 };
 
 const clearings: Ask = {

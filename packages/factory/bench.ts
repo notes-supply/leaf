@@ -1,5 +1,5 @@
 /**
- * What a yard costs: `bun bench.ts [--short] [--hours] [--lines] [--hops]`.
+ * What a yard costs: `bun bench.ts [--short] [--hours] [--lines] [--hops] [--factories]`.
  *
  * Yards made by the scale study's generator with commands: about 6,000 pieces on 112 by 84, and
  * about 10,000 on 160 by 120. Each is run 3,000 ticks first, as a yard in play would be kept.
@@ -18,6 +18,7 @@
 import { heapStats } from "bun:jsc";
 
 import * as F from "./src/index.ts";
+import { put } from "./test/designed.ts";
 import { generate } from "./test/gen.ts";
 import { ringOfGrowers } from "./test/growers.ts";
 import { bareLand, makeLand } from "./test/land.ts";
@@ -238,7 +239,71 @@ function hops(): void {
   }
 }
 
-if (process.argv.includes("--hops")) hops();
+/** Continuous real deliveries, with one belt per tile across the west and east walls.
+ * Every copy has two closed ends in the yard, so its neighbours cannot feed it. */
+function factories(): void {
+  const item = F.item("plank");
+  console.log("shells side belts delivery/lane tick/us check/ms save/ms read/ms held/bytes save/bytes");
+  for (const size of [F.FACTORY_SIZES[0], F.FACTORY_SIZES[2]])
+    for (const count of [1, 10, 50]) {
+      const y = F.create({ land: bareLand(66, 34, [], [31, 31]), tier: 9, seed: 1 });
+      const incoming: number[] = [];
+      for (let j = 0; j < 50; j++) {
+        const x = 4 + 6 * (j % 10),
+          z = 2 + 6 * Math.floor(j / 10);
+        put(y, "pylon", x, z + 2, 0);
+        if (j >= count) continue;
+        put(y, size.kind, x, z, 0);
+        const f = F.roomAtTile(y, F.at(y, x, z));
+        if (!f) throw Error("No floor");
+        for (const [k, p] of f.ports.entries()) {
+          if (p.side !== 2 && p.side !== 0) continue;
+          const t = F.outerTile(f, k) + (p.side === 2 ? -1 : 1);
+          const a = t % y.land.w,
+            b = Math.floor(t / y.land.w);
+          put(y, "crate", a, b, 0);
+          const r = F.holderOf(y, t);
+          if (p.side === 2) {
+            for (let i = 0; i < y.open.crate; i++) F.put(y.holders, r, item);
+            const lane = Math.floor(p.inner / f.floor.land.w);
+            for (let u = 1; u <= size.w; u++) put(f.floor, "belt", u, lane, 0);
+          } else {
+            F.setOpen(y, a, b, false);
+            incoming.push(r);
+          }
+        }
+      }
+      const delivered = () => incoming.map((r) => F.held(y.holders, r, item));
+      F.stepTo(y, y.tick + 200);
+      const first = delivered();
+      const times: number[] = [];
+      for (let i = 0; i < 15; i++) {
+        const start = now();
+        F.stepTo(y, y.tick + 64);
+        times.push(((now() - start) * 1000) / 64);
+      }
+      const perLane = delivered().map((n, j) => n - (first[j] ?? 0));
+      if (perLane.some((n) => !n || n !== perLane[0])) throw Error("A line was not flowing: " + perLane.join(","));
+      const bytes = F.encode(y);
+      const other = F.decode(bytes, y.land);
+      if (!other || F.check(other) !== F.check(y)) throw Error("Lost a running line");
+      console.log(
+        count,
+        size.side,
+        count * size.side * size.w,
+        perLane[0],
+        fmt(times.toSorted((a, b) => a - b)[7] ?? 0),
+        fmt(median(() => F.check(y), 250)),
+        fmt(median(() => F.encode(y), 250)),
+        fmt(median(() => F.decode(bytes, y.land), 250, 5)),
+        F.bytesHeld(y),
+        bytes.length,
+      );
+    }
+}
+
+if (process.argv.includes("--factories")) factories();
+else if (process.argv.includes("--hops")) hops();
 else {
   if (!process.argv.includes("--hours")) sizes();
   if (!process.argv.includes("--lines")) hours();

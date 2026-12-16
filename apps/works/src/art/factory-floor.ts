@@ -12,7 +12,7 @@ import { gear } from "./machines.ts";
 import { skyline } from "./skyline.ts";
 import { beacon, hazard, plate, steel, trim } from "./steel.ts";
 
-function deck(g: Ctx, w: number, h: number, hall: Hall, r: () => number) {
+function deck(g: Ctx, w: number, h: number, hall: Hall, r: () => number, live: boolean) {
   const { plate: colour, stripe, rim, lamp } = trim[hall];
   R(g, 0, 0, w, h, rim);
   for (let y = 16; y < h - 16; y += 32)
@@ -44,25 +44,30 @@ function deck(g: Ctx, w: number, h: number, hall: Hall, r: () => number) {
       for (let k = 3; k < 14; k += 3) R(g, x + 2, y + k, 11, 2, steel[0]);
       if ((x + y) % 48 === 0) R(g, x + 4, y + 1, 7, 1, lamp);
     }
-  const pad = 96,
-    low = Math.min(208, h - 16);
-  const mid = w / 2;
-  // Worn safety paint around the first work bay.
-  R(g, mid - pad, 18, pad * 2, low - 20, "#0c182e2f");
-  for (const s of [-1, 1]) {
-    g.save();
-    g.translate(mid, 0);
-    g.scale(s, 1);
-    R(g, pad - 4, 38, 2, low - 58, stripe + "44");
-    for (const y of [20, low - 26]) {
-      R(g, pad - 5, y, 4, 20, stripe + "ae");
-      hazard(g, pad - 34, y === 20 ? 20 : low - 10, 4, stripe);
+  if (live) {
+    // Leave the entire floor to the member. Mark only its outer corners.
+    for (const x of [18, w - 36]) for (const y of [17, h - 21]) hazard(g, x, y, 2, stripe);
+  } else {
+    const pad = 96,
+      low = Math.min(208, h - 16);
+    const mid = w / 2;
+    // Worn safety paint around the first work bay.
+    R(g, mid - pad, 18, pad * 2, low - 20, "#0c182e2f");
+    for (const s of [-1, 1]) {
+      g.save();
+      g.translate(mid, 0);
+      g.scale(s, 1);
+      R(g, pad - 4, 38, 2, low - 58, stripe + "44");
+      for (const y of [20, low - 26]) {
+        R(g, pad - 5, y, 4, 20, stripe + "ae");
+        hazard(g, pad - 34, y === 20 ? 20 : low - 10, 4, stripe);
+      }
+      for (let y = 32; y < h - 16; y += 64) {
+        R(g, mid - 25, y, 5, 39, rim);
+        for (let i = 0; i < 5; i++) R(g, mid - 24, y + 3 + i * 8, 3, 4, i === 1 ? lamp : stripe + "70");
+      }
+      g.restore();
     }
-    for (let y = 32; y < h - 16; y += 64) {
-      R(g, mid - 25, y, 5, 39, rim);
-      for (let i = 0; i < 5; i++) R(g, mid - 24, y + 3 + i * 8, 3, 4, i === 1 ? lamp : stripe + "70");
-    }
-    g.restore();
   }
   const depth = g.createLinearGradient(0, 0, 0, h);
   depth.addColorStop(0, "#140e209f");
@@ -102,14 +107,14 @@ function trench(g: Ctx, h: number, hall: Hall) {
   }
 }
 
-export function factoryFloor(w: number, h: number, hall: Hall, seed: number) {
+export function factoryFloor(w: number, h: number, hall: Hall, seed: number, live = false) {
   const { c, g } = backdrop(w, h);
   const width = w * TILE,
     height = h * TILE,
     mid = width / 2;
-  deck(g, width, height, hall, rng(seed));
+  deck(g, width, height, hall, rng(seed), live);
   skyline(g, width, hall, seed);
-  const { overhead, sunlight } = gantry(g, width, hall);
+  const { overhead, sunlight, lights } = gantry(g, width, hall);
   for (const s of [-1, 1]) {
     g.save();
     g.translate(s === 1 ? width : 0, 0);
@@ -118,14 +123,26 @@ export function factoryFloor(w: number, h: number, hall: Hall, seed: number) {
     g.restore();
   }
   for (let x = 0; x < width; x += 32) plate(g, x, height, 32, 10);
-  // A lit lift leading back to the yard.
-  R(g, mid - 20, height - 6, 40, 33, INK);
-  for (let i = 0; i < 6; i++) plate(g, mid - 16, height - 3 + i * 4, 32, 6);
-  for (const x of [mid - 22, mid + 16]) {
-    R(g, x, height - 8, 6, 36, steel[1]);
-    beacon(g, x + 3, height - 6, trim[hall].lamp);
+  if (live) {
+    const x = (w >> 1) * TILE + 8,
+      y = (h >> 1) * TILE + 8;
+    R(g, x - 6, y - 6, 12, 12, steel[1]);
+    R(g, x - 5, y - 5, 10, 10, steel[2]);
+    for (let i = 0; i < 4; i++) {
+      R(g, x - Math.floor(i / 2), y - 4 + i, 3, 1, CREAM);
+      R(g, x - Math.floor(i / 2), y + i, 2, 1, trim[hall].stripe);
+    }
+    for (let i = 0; i < width; i += 32) hazard(g, i + 8, height + 2, 2, trim[hall].stripe);
+  } else {
+    // A lit lift leading back to the yard.
+    R(g, mid - 20, height - 6, 40, 33, INK);
+    for (let i = 0; i < 6; i++) plate(g, mid - 16, height - 3 + i * 4, 32, 6);
+    for (const x of [mid - 22, mid + 16]) {
+      R(g, x, height - 8, 6, 36, steel[1]);
+      beacon(g, x + 3, height - 6, trim[hall].lamp);
+    }
+    hazard(g, mid - 16, height + 20, 4);
+    for (let i = 0; i < 6; i++) R(g, mid - 6 + i, height - 28 + i, 12 - i * 2, 1, CREAM);
   }
-  hazard(g, mid - 16, height + 20, 4);
-  for (let i = 0; i < 6; i++) R(g, mid - 6 + i, height - 28 + i, 12 - i * 2, 1, CREAM);
-  return { floor: c, overhead, sunlight };
+  return { floor: c, overhead, sunlight, lights };
 }

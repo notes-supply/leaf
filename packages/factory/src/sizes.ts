@@ -122,8 +122,10 @@ function facing(k: number, d: number): Facing {
     // A thing by its name, which the type holds to the things there are; one written past the type is
     // refused as the tables are built (`item` throws), never read as a way out for anything.
     const only = o.only === undefined ? NONE : item(o.only);
-    const name = outletName(d, h, o.at[1]);
-    return { dx: bx + cx, dy: by + cy, way: d, also: o.sends === "also", only, name };
+    const way = (d + (o.side ?? 0)) & 3;
+    const slot = way === 0 ? by : way === 1 ? bw - 1 - bx : way === 2 ? bh - 1 - by : bx;
+    const name = outletName(way, way & 1 ? bw : bh, slot);
+    return { dx: bx + cx, dy: by + cy, way, also: o.sends === "also", only, name };
   });
   return { dx, dy, takes, opened: [...opened].map(([when, bits]) => ({ when, takes: bits })), outs };
 }

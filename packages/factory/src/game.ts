@@ -193,7 +193,7 @@ const whole = (v: unknown, most: number): v is number =>
 export function readCommand(v: unknown): Command | null {
   if (!isRecord(v) || !whole(v.tick, 1e12)) return null;
   if (v.id !== undefined && !isId(v.id)) return null;
-  if (v.site !== undefined && !whole(v.site, SITE_MOST)) return null;
+  if (v.site !== undefined && !(typeof v.site === "number" && whole(Math.abs(v.site), SITE_MOST))) return null;
   const rest = readAct(v);
   return (
     rest && {

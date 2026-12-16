@@ -22,7 +22,7 @@
  * Which yards are yours and where is the places' one answer (`places.ts`), asked of Leaf again only
  * when the yards of the state change (an outpost taken or given up).
  */
-import { deckAt, type Land, type Yard, yardAt, yardsOf } from "@sequoia-leaf/factory";
+import { deckAt, KIND_INFO, type Land, NONE, savedFactory, type Yard, yardAt, yardsOf } from "@sequoia-leaf/factory";
 import type { Pt } from "@sequoia-leaf/kit/util.ts";
 
 import { TILE } from "./art/belts.ts";
@@ -114,6 +114,12 @@ const ANOTHER = "Another of your yards";
 /** What a yard of yours is called: "Home", or by its town ("Outpost in Stonehill", "Second outpost in Stonehill"); before the world has come, "Another of your yards". */
 export function nameWords(site: number | null): string {
   if (site === null) return "Home";
+  if (site < 0) {
+    const f = yardAt(S.home, site)?.inside;
+    if (!f) return "Factory";
+    const name = savedFactory(S.home, f.plan)?.name || KIND_INFO[f.yard.kind[f.tile] ?? NONE]?.name || "Factory";
+    return name + " · " + (f.tile % f.yard.land.w) + ", " + Math.floor(f.tile / f.yard.land.w);
+  }
   return deckAt(site)?.name ?? outpostNamed(site) ?? ANOTHER;
 }
 
@@ -133,7 +139,7 @@ function placeAt(places: readonly YourPlace[], at: Pt): YourPlace | null {
 export function stepYours(art: Art, feet: Pt | null): void {
   const c = countryside();
   held.art = art;
-  if (c === null || S.visiting !== null || S.alone || deckAt(S.site)) return;
+  if (c === null || S.visiting !== null || S.alone || S.world.inside || deckAt(S.site)) return;
   const places = placesNow();
   const under = feet === null ? null : placeAt(places, feet);
   // Off every land of yours, the yard you build in stays the one (or, gone, the home).

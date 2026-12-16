@@ -1,0 +1,135 @@
+.mill-bar {
+  display: grid;
+  grid-template-columns: calc(68 * var(--u)) max-content;
+  gap: var(--k-row-gap);
+  pointer-events: auto;
+  position: relative;
+  z-index: 1;
+}
+.mill-bar[hidden] {
+  display: none;
+}
+.mill-bar > :is(.mill-here, .k-btn:last-child) {
+  grid-area: 1 / 2;
+}
+.mill-bar.mill-outside > .k-btn:last-child {
+  visibility: hidden;
+}
+.mill-outside .k-i-back {
+  transform: scaleX(-1);
+}
+.mill-here {
+  position: absolute;
+  inset: 0;
+  padding-inline: var(--k-label-gap);
+  white-space: nowrap;
+  pointer-events: none;
+}
+.mill-here:not([hidden]) {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--k-label-gap);
+}
+.mill-here > :first-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+body:is(.on-map, .far, .abroad, .yardless, .at-post, .at-gate, .in-hq, .hq-pending) .mill-bar {
+  display: none;
+}
+@media (max-width: 659px) and (min-height: 501px) {
+  /* Leave Undo and Redo their column, including on the smallest phones. */
+  .mill-bar {
+    width: 100%;
+    grid-template-columns: calc(46 * var(--u)) max-content;
+    container: mill / inline-size;
+    pointer-events: none;
+  }
+  .mill-bar > .k-btn {
+    pointer-events: auto;
+    font: var(--f-read);
+  }
+  @container mill (width < 240px) {
+    .mill-detail {
+      display: none;
+    }
+  }
+  .mill-bar > .k-btn > :is(canvas, .k-i) {
+    display: none;
+  }
+}
+.mill-locator {
+  display: block;
+  image-rendering: pixelated;
+  margin-inline: auto;
+  width: min(100%, calc(100 * var(--u)));
+  height: auto;
+}
+#code .mill-plans,
+#code .mill-copies[open] {
+  flex: 0 1 auto;
+  min-height: calc(26 * var(--u));
+  overflow: auto;
+  max-height: 36dvh;
+  overscroll-behavior: contain;
+}
+.mill-plans .k-btn {
+  flex: none;
+  justify-content: flex-start;
+}
+.mill-plans .k-btn[aria-pressed="true"] {
+  outline: var(--u) solid var(--k-gold);
+  outline-offset: calc(-1 * var(--u));
+}
+.mill-plans span:first-of-type {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.mill-plans .k-s {
+  margin-left: auto;
+}
+.mill-check,
+.mill-copies summary {
+  cursor: pointer;
+  padding-block: var(--k-label-gap);
+}
+.mill-check {
+  display: flex;
+  align-items: center;
+  gap: var(--k-row-gap);
+}
+.mill-check[hidden] {
+  display: none;
+}
+.mill-check small {
+  margin-left: auto;
+}
+.mill-check input {
+  margin: 0;
+  width: calc(8 * var(--u));
+  height: calc(8 * var(--u));
+  accent-color: var(--k-gold);
+}
+
+.mill-follow {
+  display: block;
+  background: none;
+  border: none;
+  padding: 0;
+  width: min(100%, calc(100 * var(--u)));
+  margin-inline: auto;
+  cursor: pointer;
+}
+.mill-follow:focus-visible,
+.mill-follow:hover {
+  outline: var(--u) solid var(--k-gold);
+}
+.mill-note {
+  display: block;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

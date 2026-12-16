@@ -25,6 +25,7 @@ import {
   turn,
 } from "./build.ts";
 import { type Clock, clockAt, clockIn, hasClock, isFull, placeClocks } from "./clocks.ts";
+import { factoryWhy, filledFactory, floorArea, makeFactory } from "./floors.ts";
 import { RULES } from "./kinds/list.ts";
 import { join } from "./lines.ts";
 import { sharesAt } from "./shares.ts";
@@ -36,6 +37,7 @@ import {
   FRONT_INPUTS,
   gradeOf,
   highest,
+  isFactory,
   isGraded,
   isKind,
   type Item,
@@ -82,6 +84,8 @@ export interface Kept {
 
 /** A piece as it is asked for: what, on which tile, which way, and what it keeps. */
 export interface Piece extends Kept {
+  /** A direct copy takes the current layout, including unsaved edits. Never copy stock or work. */
+  readonly interior?: { readonly pieces: readonly Piece[]; readonly plan: number; readonly version: number };
   readonly kind: Kind;
   readonly x: number;
   readonly y: number;
@@ -212,7 +216,14 @@ export function piecesAt(y: Yard, tiles: readonly number[]): Piece[] {
     const near = at(y, x, z);
     const far = span < 0 ? t : span > 0 ? otherMouth(y, t) : -1;
     const kept = far >= 0 ? tunnelKept(y, near, far, k) : keptAt(y, t);
-    out.set(near, { kind: k, x, y: z, dir: d, span: Math.abs(span), ...kept });
+    const f = isFactory(k) && y.factories.get(t);
+    const piece: Piece = { kind: k, x, y: z, dir: d, span: Math.abs(span), ...kept };
+    if (f) {
+      if (!out.has(near)) {
+        const pieces = piecesAt(f.floor, Array.from(f.floor.kind.keys()));
+        out.set(near, { ...piece, interior: { pieces, plan: f.plan, version: f.version } });
+      }
+    } else out.set(near, piece);
   }
   return [...out.values()];
 }
@@ -270,10 +281,10 @@ function wholeIn(
  */
 export function priceOf(
   y: Yard,
-  pieces: readonly Pick<Piece, "kind" | "x" | "y" | "grade" | "span" | "design">[],
+  pieces: readonly Pick<Piece, "kind" | "x" | "y" | "grade" | "span" | "design" | "interior">[],
   bare = false,
+  spare = Uint8Array.from(y.spare),
 ): number {
-  const spare = Uint8Array.from(y.spare);
   let cost = 0;
   for (const p of pieces) {
     const t = bare ? -1 : at(y, p.x, p.y);
@@ -286,6 +297,8 @@ export function priceOf(
     if (there !== NONE && y.free[i] === 1) spare[there] = (spare[there] ?? 0) + 1;
     if ((spare[p.kind] ?? 0) > 0) spare[p.kind] = (spare[p.kind] ?? 0) - 1;
   }
+  // Shells are placed before their machines. Each spare can be used once across the whole copy.
+  for (const p of pieces) if (p.interior) cost += priceOf(y, p.interior.pieces, true, spare);
   return cost;
 }
 
@@ -325,13 +338,33 @@ export function refusals(
   const taken = new Set<number>();
   // Cart stops are counted as they are set down, with those already standing.
   let stopping = stops(y);
+  let extra = 0;
+  if (moving && y.factories.size) {
+    for (const [j, i] of moving.entries()) if (y.factories.has(i)) extra -= floorArea(lifted[j] ?? NONE);
+  }
   const out = pieces.map((p) => {
     const tiles = claims(y, p);
     const shared = tiles.some((i) => taken.has(i));
     for (const i of tiles) taken.add(i);
     if (moving && tiles.some((i) => i >= 0 && y.kind[i] !== NONE)) return "Something is here already";
     // A move keeps the very same Factory, including one whose design may no longer be placed.
-    const lay = paste ? { ...p, paste: true } : moving && p.kind === BOX ? { ...p, kept: true } : p;
+    if (isFactory(p.kind)) {
+      const room = factoryWhy(y, p.kind, extra);
+      if (room) return room;
+      extra += floorArea(p.kind);
+      if (!moving && p.interior?.pieces.length) {
+        const empty = makeFactory(y, 0, p.kind, 0);
+        const reason = refusals(empty.floor, p.interior.pieces, null, true).find((r) => r !== null);
+        if (reason) return reason;
+      }
+    }
+    const lay = isFactory(p.kind)
+      ? { ...p, paste, kept: true }
+      : paste
+        ? { ...p, paste: true }
+        : moving && p.kind === BOX
+          ? { ...p, kept: true }
+          : p;
     const why = refusal(y, p.kind, p.x, p.y, Infinity, p.dir, lay) ?? pieceRefusal(y.open, p);
     if (why === null && MOST[p.kind] === "stops" && y.kind[tiles[0] ?? -1] !== p.kind) {
       const most = locked(y.open, { stops: ++stopping });
@@ -419,6 +452,16 @@ export function stand(
   }
   join(y, laid);
   if (clocked) placeClocks(y, clocks);
+  for (const p of pieces) {
+    if (!p.interior) continue;
+    const f = y.factories.get(at(y, p.x, p.y));
+    if (!f) throw new Error("Missing floor for a placed copy");
+    const did = stand(f.floor, p.interior.pieces, Infinity);
+    if (!did.ok) throw new Error(did.why);
+    cost += did.cost;
+    f.plan = p.interior.plan;
+    f.version = p.interior.version;
+  }
   return { ok: true, cost };
 }
 
@@ -457,6 +500,8 @@ export function move(y: Yard, tiles: readonly number[], turns: number, x: number
   // A splitter's shares go with it, as its ways do: they are its own, whichever way it faces; and a box's design and what it made.
   const shared = left.map((i) => y.shares.get(i));
   const boxed = left.map((i) => y.boxes.get(i));
+  const factories = left.map((i) => y.factories.get(i));
+  for (const i of left) y.factories.delete(i);
   for (const i of left) y.shares.delete(i);
   for (const i of left) y.boxes.delete(i);
   for (const i of left) {
@@ -484,6 +529,11 @@ export function move(y: Yard, tiles: readonly number[], turns: number, x: number
     if (s) y.shares.set(i, s);
     const b = boxed[k];
     if (b) y.boxes.set(i, b);
+    const f = factories[k];
+    if (f) {
+      f.tile = i;
+      y.factories.set(i, f);
+    }
     y.dir[i] = ways[k] ?? y.dir[i] ?? 0;
     y.via[i] = 0;
     const r = holderOf(y, i);
@@ -511,6 +561,8 @@ export function copyOf(y: Yard, tiles: readonly number[], turns: number, x: numb
 export function clear(y: Yard, tiles: readonly number[]): Refund {
   const pieces = piecesAt(y, tiles);
   if (pieces.length === 0) return { ok: false, why: "There is nothing here to remove" };
+  if (pieces.some((p) => filledFactory(y, at(y, p.x, p.y))))
+    return { ok: false, why: "Empty the Factory before taking it up" };
   let refund = 0;
   for (const p of pieces) {
     const did = remove(y, p.x, p.y);
@@ -521,10 +573,13 @@ export function clear(y: Yard, tiles: readonly number[]): Refund {
 
 // ---------- blueprints ----------
 
+export const saveFloorFirst = "Use Copy to include a Factory, or step inside and save its layout.";
+
 /** Why a set of pieces cannot be kept as a yard's blueprint in a place, or nothing if it can: each one, how many, and its box. */
 export function blueprintRefusal(open: Open, slot: number, pieces: readonly Piece[]): string | null {
   if (pieces.length === 0) return "There is nothing here to save";
   const { w, h } = boxOf(pieces);
+  if (pieces.some((p) => p.interior?.pieces.length)) return saveFloorFirst;
   for (const p of pieces) {
     const why = pieceRefusal(open, p);
     if (why !== null) return why;

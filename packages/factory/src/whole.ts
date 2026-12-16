@@ -16,7 +16,18 @@ import { whole as said } from "@sequoia-leaf/core";
 
 import { at, clearCarrier, costOf, remove, type Spent, worthAt } from "./build.ts";
 import { type Clock, clockAt, hasClock, placeClocks, sameClock } from "./clocks.ts";
-import { type Piece, pieceRefusal, piecesAt, piecesOf, printOf, refusals, stand, tilesOf } from "./pieces.ts";
+import { filledFactory } from "./floors.ts";
+import {
+  type Piece,
+  pieceRefusal,
+  piecesAt,
+  piecesOf,
+  printOf,
+  refusals,
+  saveFloorFirst,
+  stand,
+  tilesOf,
+} from "./pieces.ts";
 import { pieceOf } from "./sizes.ts";
 import { locked, NONE, SPAN_MOST } from "./tables.ts";
 import { holderOf, type Print, type Yard } from "./yard.ts";
@@ -68,6 +79,7 @@ export function yardPlan(
   y: Yard,
   print: Print,
   plan: readonly Piece[] = piecesOf(print.pieces, print.clocks),
+  spare = Uint8Array.from(y.spare),
 ): YardPlan {
   const now = piecesAt(y, everyTile(y));
   const standing = new Map(now.map((p) => [at(y, p.x, p.y), p]));
@@ -82,7 +94,6 @@ export function yardPlan(
   const up = now.filter((p) => !stays.has(at(y, p.x, p.y)));
   const tiles = tilesOf(y, up);
   // As every piece would be priced in turn: what is taken up first, its pieces to hand back in hand.
-  const spare = Uint8Array.from(y.spare);
   let price = 0;
   for (const p of up) {
     const i = at(y, p.x, p.y);
@@ -110,6 +121,7 @@ export function anyCarrying(y: Yard): boolean {
 export function yardRefusal(y: Yard, plan: YardPlan, coins: number): string | null {
   const lock = locked(y.open, { use: "whole" });
   if (lock !== null) return lock;
+  if (plan.up.some((p) => filledFactory(y, at(y, p.x, p.y)))) return "Empty the Factory before taking it up";
   const why = plan.why.find((r) => r !== null);
   if (why !== undefined) return why;
   const retimed = plan.stays.some(([i, c]) => !sameClock(clockAt(y.holders, holderOf(y, pieceOf(y, i))), c));
@@ -140,6 +152,7 @@ export function saveYard(y: Yard, slot: number): string | null {
     locked(y.open, { use: "whole" }) ??
     locked(y.open, { blueprint: slot }) ??
     (pieces.length === 0 ? "There is nothing here to save" : null) ??
+    (pieces.some((p) => p.interior?.pieces.length) ? saveFloorFirst : null) ??
     pieces.map((p) => pieceRefusal(y.open, p)).find((r) => r !== null) ??
     null;
   // A plan of an outpost names it: its tiles are its land's (`outposts.ts`).

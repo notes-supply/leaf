@@ -211,5 +211,5 @@ export function gantry(g: Ctx, width: number, hall: Hall) {
       }
     }
   };
-  return { sunlight: sun.c, overhead };
+  return { sunlight: sun.c, overhead, lights: light };
 }

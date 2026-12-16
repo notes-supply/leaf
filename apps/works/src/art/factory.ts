@@ -240,3 +240,96 @@ export function factorySmall(): HTMLCanvasElement {
   g.drawImage(full, 0, 0, W / 2, H / 2);
   return c;
 }
+
+/** A working mill uses the same brick, north lights and chimney as an old measured Factory.
+ * One sawtooth and one loading door per tile. The outside stays small enough to see the lane behind. */
+const mills = new Map<string, Sprite>();
+export function mill(side: number, state: FactoryState, step: number): Sprite {
+  const frame = state === "work" ? step & 3 : 0;
+  const key = side + state + frame;
+  const prior = mills.get(key);
+  if (prior) return prior;
+  const w = side * 16;
+  const h = w + 14;
+  const { c, g } = makeCanvas(w, h);
+  const lit = state !== "off";
+  const glass = lit ? LIGHT : UNLIT;
+  g.save();
+  g.translate(w - W, 0);
+  stack(g, state, frame);
+  g.restore();
+  const eaves = side === 1 ? 18 : side === 2 ? 23 : EAVES;
+  const band = side === 1 ? CLAY : PURPLE;
+  brick(g, 0, eaves, w, h - eaves, 65);
+  for (let i = 0; i < side; i++) {
+    const x = i * 16;
+    g.save();
+    g.translate(x, 0);
+    g.scale(1, eaves / EAVES);
+    tooth(g, 0, glass);
+    g.restore();
+    R(g, x, eaves, 16, 1, INK);
+    R(g, x, eaves + 1, 16, 1, band[2]);
+    R(g, x, eaves + 2, 1, h - eaves - 2, STONE[1]);
+    R(g, x + 15, eaves + 2, 1, h - eaves - 2, STONE[0]);
+    const sill = h - 2;
+    const lintel = side === 1 ? sill - 7 : sill - 11;
+    if (side > 1) {
+      R(g, x + 3, eaves + 4, 10, lintel - eaves - 6, INK);
+      for (const a of [4, 7, 10]) {
+        R(g, x + a, eaves + 5, 2, lintel - eaves - 8, glass[0]);
+        R(g, x + a, eaves + 5, 2, 1, glass[1]);
+      }
+      if (side === 3) for (const d of [5, 10]) R(g, x + 3, eaves + 5 + d, 10, 1, INK);
+    }
+    arch(g, x + 2, lintel, 12, sill - lintel, INK);
+    arch(g, x + 3, lintel + 1, 10, sill - lintel - 1, lit ? BARK[3] : BARK[1]);
+    R(g, x + 4, lintel + 2, 8, sill - lintel - 2, DARK);
+    if (state === "work") {
+      R(g, x + 4, lintel + 2, 8, 2, GOLD[1]);
+      R(g, x + 5, lintel + 2, 6, 1, CREAM);
+      R(g, x + 4, sill - 1, 8, 1, BARK[2]);
+      R(g, x + 4 + frame * 2, sill - 2, 2, 2, STONE[2]);
+    } else {
+      for (let y = lintel + 2; y < sill - 1; y += 2) R(g, x + 4, y, 8, 1, BARK[2]);
+      R(g, x + 7, sill - 3, 2, 1, lit ? GOLD[1] : STONE[1]);
+    }
+    R(g, x, sill, 16, 2, STONE[0]);
+    R(g, x, sill, 16, 1, STONE[2]);
+    R(g, x + 5, sill, 6, 1, lit ? GOLD[1] : STONE[1]);
+  }
+  const made = spr(c, w >> 1, h);
+  mills.set(key, made);
+  return made;
+}
+
+const mouths = new Map<number, HTMLCanvasElement>();
+/** The recessed rollers at the other end of a lane, with one, two or three brass studs.
+ * The studs are in outside order, even after turning the mill. */
+export function mouth(d: number, n: number, blocked: boolean, large: boolean): HTMLCanvasElement {
+  const key = d + 4 * n + (blocked ? 16 : 0) + (large ? 32 : 0);
+  const kept = mouths.get(key);
+  if (kept) return kept;
+  const { c, g } = makeCanvas(16, 16);
+  g.translate(8, 8);
+  g.rotate((d * Math.PI) / 2);
+  if (large) {
+    R(g, -8, -8, 16, 16, INK);
+    R(g, -7, -7, 15, 14, STONE[0]);
+    R(g, -6, -5, 14, 10, DARK);
+    for (let i = -5; i < 8; i += 3) {
+      R(g, i, -4, 2, 8, STONE[0]);
+      R(g, i, -4, 1, 8, STONE[1]);
+    }
+    for (const y of [-7, 5]) {
+      R(g, -7, y, 15, 2, BARK[2]);
+      R(g, -6, y, 14, 1, GOLD[0]);
+      for (let j = -5; j < 8; j += 4) R(g, j, y, 2, 2, INK);
+    }
+  }
+  R(g, -(large ? 8 : 2), -5, large ? 4 : 4, 10, INK);
+  const x = large ? -7 : -1;
+  for (let j = 0; j <= n; j++) R(g, x, 3 * j - 1 - Math.floor(n * 1.5), 2, 2, blocked ? CLAY[2] : GOLD[2]);
+  mouths.set(key, c);
+  return c;
+}

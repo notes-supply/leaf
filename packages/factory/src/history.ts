@@ -60,10 +60,11 @@
 import type { CoinChange } from "@sequoia-leaf/core";
 
 import { boxRun } from "./boxes.ts";
-import { at, type Dir, insTo, isDir, otherMouth, tunnelExit } from "./build.ts";
+import { at, type Dir, insTo, isDir, occupied, otherMouth, tunnelExit } from "./build.ts";
 import { fromBase64, NEWER, type Newer, Reader, spanByte, spanOfByte, toBase64, Writer } from "./bytes.ts";
 import { type Clock, restoreClocks } from "./clocks.ts";
 import type { Act, ActOf } from "./commands.ts";
+import { factoryLand, makeFactory } from "./floors.ts";
 import { laterHop, savedHop } from "./kinds/hop.ts";
 import { SIDE_MOST } from "./land.ts";
 import { lineOf } from "./lines.ts";
@@ -86,7 +87,20 @@ import { legPiece } from "./route.ts";
 import { OWN, pieceOf, piecesTiles, tilesAt } from "./sizes.ts";
 import { stampsOf } from "./stamps.ts";
 import type { Steps } from "./steps.ts";
-import { BOX, FIXED, gradeOf, isKind, keptKind, type Kind, LEAPFROG, NONE, SHUTS, SPAN_MOST, SPANS } from "./tables.ts";
+import {
+  BOX,
+  FIXED,
+  gradeOf,
+  isFactory,
+  isKind,
+  keptKind,
+  type Kind,
+  LEAPFROG,
+  NONE,
+  SHUTS,
+  SPAN_MOST,
+  SPANS,
+} from "./tables.ts";
 import { ground } from "./tiles.ts";
 import {
   changed,
@@ -152,6 +166,13 @@ interface Setting {
   readonly span: number;
   readonly free: boolean;
   readonly kept: Kept;
+  /** A removed shell must regain the same floor. Earlier edits still name that site. */
+  readonly interior?: {
+    readonly id: number;
+    readonly plan: number;
+    readonly version: number;
+    readonly pieces: readonly Setting[];
+  };
 }
 
 /** An entry read back from its bytes. */
@@ -183,12 +204,21 @@ export interface Before {
 // ---------- settings ----------
 
 /** How the piece on a tile stands, as the player set it; null for none, or the depot. */
-function settingAt(y: Yard, i: number): Setting | null {
+function settingAt(y: Yard, i: number, contents = false): Setting | null {
   const k = y.kind[i] ?? NONE;
   const d = y.dir[i] ?? 0;
   // A piece of more than one tile stands as its own tile has it; its other tiles hold none of it.
   if (!isKind(k) || FIXED[k] === 1 || !isDir(d) || (y.part[i] !== 0 && y.part[i] !== OWN)) return null;
-  return { tile: i, kind: k, dir: d, span: y.span[i] ?? 0, free: y.free[i] === 1, kept: keptAt(y, i) };
+  const piece = { tile: i, kind: k, dir: d, span: y.span[i] ?? 0, free: y.free[i] === 1, kept: keptAt(y, i) };
+  const f = isFactory(k) && y.factories.get(i);
+  if (!f) return piece;
+  const pieces: Setting[] = [];
+  if (contents)
+    for (let t = 0; t < f.floor.kind.length; t++) {
+      const s = settingAt(f.floor, t);
+      if (s) pieces.push(s);
+    }
+  return { ...piece, interior: { id: -(f.floor.site ?? 0), plan: f.plan, version: f.version, pieces } };
 }
 
 /** A clock is put back by the Undo as a whole, once every other setting is (`restoreClocks`), never one setting at a time. */
@@ -274,6 +304,12 @@ function packSettings(o: Writer, was: readonly Setting[]): void {
     }
     // A box, last, the design it does (`boxes.ts`): every box has one, so it needs no part of its own.
     if (s.kind === BOX) o.varint(k.design ?? 0);
+    if (s.interior) {
+      o.varint(s.interior.id);
+      o.varint(s.interior.plan);
+      o.varint(s.interior.version);
+      packSettings(o, s.interior.pieces);
+    }
   }
 }
 
@@ -299,7 +335,7 @@ const standsBack = (kind: number, span: number): kind is Kind =>
  * kind or span this Leaf does not know. What it names is told to `seen` first, known here or not, for
  * what asks what a history names (`historyNamed`); and a part no reader here knows, as `NEWER`.
  */
-function readSetting(r: Reader, tile: number, seen?: Seen): Setting | null {
+function readSetting(r: Reader, tile: number, seen?: Seen, inside = false): Setting | null {
   const kd = r.byte();
   const f = kd & 128 ? r.byte() : 0;
   if (f > SETTING_PARTS) {
@@ -321,20 +357,29 @@ function readSetting(r: Reader, tile: number, seen?: Seen): Setting | null {
     { ...unpackWays(ways ?? 0), recipe, tint, grade, open: closed === undefined ? undefined : false, clock, design },
     kind,
   );
-  return { tile, kind, dir, span: spans, free: (kd & 64) !== 0, kept };
+  const piece = { tile, kind, dir, span: spans, free: (kd & 64) !== 0, kept };
+  if (!isFactory(kind)) return piece;
+  if (inside) return null;
+  const id = r.varint(),
+    plan = r.varint(),
+    version = r.varint();
+  const land = factoryLand(kind);
+  const pieces = readSettings(r, land.w * land.h, seen, true);
+  if (!id || !pieces || pieces.some((p) => p.kind === BOX || land.plot[p.tile] === NONE)) return null;
+  return { ...piece, interior: { id, plan, version, pieces } };
 }
 
 /** How pieces stood, read back, for a yard of so many tiles; null for bytes that are not pieces'. */
-function readSettings(r: Reader, tiles: number, seen?: Seen): Setting[] | null {
+function readSettings(r: Reader, tiles: number, seen?: Seen, inside = false): Setting[] | null {
   const n = r.varint();
   const out: Setting[] = [];
   for (let k = 0, tile = -1; k < Math.min(n, tiles) && !r.over; k++) {
     tile += r.varint() + 1;
-    const s = tile < tiles ? readSetting(r, tile, seen) : null;
+    const s = tile < tiles ? readSetting(r, tile, seen, inside) : null;
     if (!s) return null;
     out.push(s);
   }
-  return n > tiles || r.over || !r.done ? null : out;
+  return n > tiles || r.over || (!inside && !r.done) ? null : out;
 }
 
 // ---------- keeping ----------
@@ -664,7 +709,7 @@ export function historyNamed(kept: unknown, tiles: number): (Named | Newer)[] {
 
 /** An entry as `keptEntry` wrote it: the site of the outpost it is of (null for the home's) and its bytes; null for one that is not. */
 function keptBytes(b: unknown): { readonly site: number | null; readonly bytes: Uint8Array } | null {
-  const [, whose, text] = typeof b === "string" ? (/^(?:(\d{1,10}):)?([^:]*)$/.exec(b) ?? []) : [];
+  const [, whose, text] = typeof b === "string" ? (/^(?:(-?\d{1,10}):)?([^:]*)$/.exec(b) ?? []) : [];
   const bytes = text === undefined ? null : fromBase64(text);
   return bytes && { site: whose === undefined ? null : Number(whose), bytes };
 }
@@ -686,7 +731,10 @@ export function* historyOf(kept: unknown, stamp: unknown, home: Yard): Steps<Ent
     const on = e && yardAt(home, e.site);
     const named: Named[] = [];
     const seen = (p: Named | Newer): void => void (p !== NEWER && named.push(p));
-    if (!e || !on || !readEntry(e.bytes, on.kind.length, seen)) return [];
+    // A shell may itself be waiting in Undo or Redo. Its earlier edits become reachable
+    // again when the shell is put back. The actual floor bounds are checked by reverse.
+    const tiles = on?.kind.length ?? (e?.site && e.site < 0 ? SIDE_MOST * SIDE_MOST : 0);
+    if (!e || !tiles || !readEntry(e.bytes, tiles, seen)) return [];
     read.push(entry(e.bytes, named, e.site));
     if (read.length % 8 === 0) yield;
   }
@@ -761,6 +809,13 @@ function settingChanged(u: Undoing) {
 function fitsBack(y: Yard, u: Undoing): boolean {
   const kept = keptOn(u);
   const gone = goneFrom(y, u, kept);
+  if (!u.back && y.factories.size)
+    for (const t of gone) {
+      const f = y.factories.get(t);
+      if (!f) continue;
+      if (f.ports.some((p) => p.count)) return false;
+      for (let i = 0; i < f.floor.kind.length; i++) if (occupied(f.floor, i)) return false;
+    }
   const { w, h } = y.land;
   const taken = new Set<number>();
   return u.was.every((s) =>
@@ -779,6 +834,13 @@ function takeAway(y: Yard, t: number): void {
   const i = pieceOf(y, t);
   const k = y.kind[i] ?? NONE;
   if (y.free[i] === 1) y.spare[k] = (y.spare[k] ?? 0) + 1;
+  const f = y.factories.get(i);
+  if (f)
+    for (let t = 0; t < f.floor.kind.length; t++)
+      if (f.floor.free[t]) {
+        const kind = f.floor.kind[t] ?? NONE;
+        y.spare[kind] = (y.spare[kind] ?? 0) + 1;
+      }
   vacate(y, i);
 }
 
@@ -791,6 +853,17 @@ function takeAway(y: Yard, t: number): void {
  */
 function standBack(y: Yard, s: Setting, clocks: (readonly [number, Clock | null])[]): void {
   place(y, s.tile, s.kind, s.dir, s.kept.grade ?? 1);
+  if (s.interior) {
+    const { id, plan, version, pieces } = s.interior;
+    const f = makeFactory(y, s.tile, s.kind, -id, true);
+    if (y.factoryPlans.some((p) => p.id === plan)) {
+      f.plan = plan;
+      f.version = version;
+    }
+    const inside: [number, Clock | null][] = [];
+    for (const p of pieces) standBack(f.floor, p, inside);
+    restoreClocks(f.floor, inside);
+  }
   if (s.kind === BOX && s.kept.design !== undefined) y.boxes.set(s.tile, boxRun(y, s.kept.design));
   for (const part of SETTINGS) part.to(y, s.tile, part.of(s), s);
   if (s.kept.clock) clocks.push([s.tile, s.kept.clock]);
@@ -827,8 +900,8 @@ function putBack(y: Yard, u: Undoing): void {
 /** Take the opposite snapshot before lifting anything. The checksum and setting masks are written afterwards. */
 function inverse(y: Yard, u: Undoing, id: string): Undone {
   const { flags, tiles } = u;
-  const was = tiles.flatMap((i) => settingAt(y, i) ?? []);
   const up = goneFrom(y, u, keptOn(u));
+  const was = tiles.flatMap((i) => settingAt(y, i, !u.back && up.has(i)) ?? []);
   const box = u.back && boxOf(piecesAt(y, tiles));
   const back = u.back && box ? { turns: (4 - u.back.turns) & 3, x: box.x, y: box.y } : null;
   return { id, flags, tiles, was, up, back, coins: -u.coins };

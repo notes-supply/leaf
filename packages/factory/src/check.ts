@@ -411,6 +411,20 @@ export function check(y: Yard): number {
     mixLand(o, mix);
     mixPieces(o, mix);
   }
+  if (y.factorySerial) {
+    mix(-20);
+    mixNum(mix, y.factorySerial);
+    for (let j = 0; j < y.factoryPlans.length; j++) {
+      const plan = y.factoryPlans[j];
+      if (!plan) continue;
+      mixNum(mix, plan.id);
+      mixNum(mix, plan.version);
+      mix(plan.kind);
+      mixBytes(plan.print.pieces, mix);
+      const clocks = plan.print.clocks;
+      if (clocks) for (let k = 0; k < clocks.length; k++) mixNum(mix, clocks[k] ?? 0);
+    }
+  }
   mixRoutes(y, mix);
   if (y.townHelp.earned || y.townHelp.used) {
     mix(-15);
@@ -477,6 +491,20 @@ function mixPieces(y: Yard, mix: (v: number) => void): void {
       mix(-13);
       mixNum(mix, b.design);
       for (let m = 0; m < b.made.length; m++) mixNum(mix, b.made[m] ?? 0);
+    }
+    const f = y.factories.size ? y.factories.get(i) : undefined;
+    if (f) {
+      mix(-21);
+      mixNum(mix, f.floor.site ?? 0);
+      mixNum(mix, f.plan);
+      mixNum(mix, f.version);
+      for (let n = 0; n < f.ports.length; n++) {
+        const p = f.ports[n];
+        if (!p) continue;
+        mix(p.inward ? -p.count : p.count);
+        for (let j = 0; j < p.count; j++) mix(p.cargo[j] ?? NONE);
+      }
+      mixPieces(f.floor, mix);
     }
     const t = tunnelOf(y, i);
     if (t >= 0) {

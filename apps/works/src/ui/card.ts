@@ -82,6 +82,7 @@ import { coins, doNow, waitingForLeaf } from "../yard.ts";
 import { cardOf, type Face, type Hands, rowFace, STATUS } from "./cards.ts";
 import { clockBusy, clockNode, feedClock, keepClock } from "./clocks.ts";
 import { coverVersion, yardCardBoxes } from "./covers.ts";
+import { enterMill, leaveMill, showLayouts } from "./mills.ts";
 import { closePanel, openPanel } from "./panels.ts";
 import { facePrint, printOf, related } from "./prints.ts";
 import { clockRef, DESIGNS_REF, itemRef, machineRef, plotRef, tileRef } from "./refs.ts";
@@ -259,6 +260,20 @@ const HANDS: Hands = {
     const why = await chooseSign(s ? { action: "hang", ...s } : { action: "clear" });
     if (why) said(why);
     else sfx.clank();
+  },
+  mill: {
+    inside: (id, port) => {
+      closeCard();
+      void enterMill(id, port);
+    },
+    outside: (port) => {
+      closeCard();
+      void leaveMill(port);
+    },
+    replace: (id) => {
+      closeCard();
+      showLayouts(id);
+    },
   },
   design: {
     inside: (id, from) => void stepInside(id, from),

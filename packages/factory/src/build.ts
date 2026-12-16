@@ -8,6 +8,7 @@ import { coinsText } from "@sequoia-leaf/core";
 
 import { boxDesignAt, boxPrice } from "./boxes.ts";
 import { fellPriceAt } from "./content/plots.ts";
+import { factoryWhy, filledFactory, installFactory } from "./floors.ts";
 import { coverRefusal } from "./footprint.ts";
 import type { Hop } from "./kinds/hop.ts";
 import type { Setters } from "./kinds/kind.ts";
@@ -27,6 +28,7 @@ import {
   FIXED,
   FRONT_INPUTS,
   gradeOf,
+  isFactory,
   isKind,
   type Item,
   type Kind,
@@ -178,7 +180,7 @@ export function refusal(
   if (bad !== null) return bad;
   if (FIXED[k] === 1) return `There is only one ${lower(k)}`;
   const g = gradeOf(k, lay.grade);
-  const lock = locked(y.open, { build: k, grade: g });
+  const lock = locked(y.open, { build: k, grade: g }) ?? (lay.kept && !y.inside ? null : factoryWhy(y, k));
   if (lock !== null) return lock;
   const i = at(y, x, z);
   const there = y.kind[i] ?? NONE;
@@ -241,6 +243,7 @@ export function setDown(y: Yard, k: Kind, x: number, z: number, d: Dir, coins: n
     there === NONE ? null : { item: y.item[i] ?? NONE, prog: y.prog[i] ?? 0, via: y.via[i] ?? 0, tint: y.tint[i] ?? 0 };
   if (there !== NONE && y.free[i] === 1) y.spare[there] = (y.spare[there] ?? 0) + 1;
   place(y, i, k, d, g);
+  if (isFactory(k)) installFactory(y, i, k);
   if (FRONT_INPUTS[k]) y.ins[i] = 1;
   RULES[k]?.laid(KIT, y, i, lay);
   if ((y.spare[k] ?? 0) > 0) {
@@ -379,6 +382,7 @@ export function remove(y: Yard, x: number, z: number): Refund {
   const there = i < 0 ? NONE : (y.kind[i] ?? NONE);
   if (there === NONE) return { ok: false, why: "There is nothing here" };
   if (FIXED[there] === 1) return { ok: false, why: `The ${lower(there)} cannot be removed` };
+  if (isFactory(there) && filledFactory(y, i)) return { ok: false, why: "Empty the Factory before taking it up" };
   const refund = worthAt(y, i);
   const free = y.free[i] === 1;
   // Both mouths of a tunnel go together.
@@ -389,6 +393,15 @@ export function remove(y: Yard, x: number, z: number): Refund {
   if (REACHES[there] === 1) y.powered = false;
   if (free) y.spare[there] = (y.spare[there] ?? 0) + 1;
   return { ok: true, refund };
+}
+
+/** Removing a changed piece would normally tip out its stock. A layout swap has no
+ * permission to do that. Keep every unchanged piece, even in the middle of a recipe. */
+export function occupied(y: Yard, i: number): boolean {
+  if (carrying(y, i)) return true;
+  const h = y.holders,
+    r = holderOf(y, i);
+  return r >= 0 && (!!h.count[r] || !!h.work[r] || !!h.fuel[r] || h.out[r] !== NONE || h.also[r] !== NONE);
 }
 
 /** The recipes whose parts the machine on a tile keeps by it: the one it is told to make, or each it may make. */

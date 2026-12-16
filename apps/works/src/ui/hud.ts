@@ -45,6 +45,7 @@ import { abroadBar, trapWords } from "./abroad.ts";
 import { bookDrawer } from "./book-drawer.ts";
 import { foldedCard } from "./folds.ts";
 import { goalPicture, nodeKind, pictureOf, wants, wantsIn, wantsShort } from "./goal.ts";
+import { millBar, millName } from "./mills.ts";
 import { feed, noticeTip, unreadNotices } from "./notes.ts";
 import { destination, inOrbit, projectLabel, travel } from "./orbit.ts";
 import { closePanel, openPanel, type PanelId, togglePanel } from "./panels.ts";
@@ -78,7 +79,7 @@ export function plaquePrint(): {
   readonly yard: string | null;
 } {
   const p = power(S.world);
-  return { demand: p.demand, supply: p.supply, speed: p.speed, yard: standingIn() };
+  return { demand: p.demand, supply: p.supply, speed: p.speed, yard: millName() ?? standingIn() };
 }
 
 /** The power plaque's redraw, once it is up (`powerPlaque`). */
@@ -263,9 +264,10 @@ function tracker(): () => void {
     () => title,
     full,
     $("study"),
-    () => !sideways.matches,
+    () => !S.world.inside && !sideways.matches,
   );
   scope().on(sideways, "change", fold.again);
+  activeYard.use(() => fold.again());
   scope().on(fold.button, "click", () => hidePlan(firstLine(S.world)?.plan?.label ?? ""));
   $("track").append(full, fold.button, fold.tile);
   // Pointing (or a finger kept on it) shows the card of the node in hand, or of the goal waited on.
@@ -330,6 +332,7 @@ export const booksPrint = () => ({
   yard: hasViews(),
   out: out() !== null,
   deck: !!deckAt(S.site),
+  mill: !!S.world.inside,
   destination: destination()?.name,
   trapBusy: trapNow()?.busy === true,
   bordersOn: S.borders,
@@ -451,7 +454,8 @@ function bookButtons(gear: HTMLElement): () => void {
     researchBtn.hidden = !p.research;
     depotBtn.hidden = p.yard;
     yardBtn.hidden = !p.yard;
-    trapBtn.hidden = !p.out || p.deck;
+    trapBtn.hidden = !p.out || p.deck || p.mill;
+    bordersBtn.hidden = p.mill;
     if (orbit) {
       orbit.hidden = !p.destination;
       if (p.destination) {
@@ -558,6 +562,7 @@ export function initHud(gear: HTMLElement): void {
     ? [visitStrip(S.visiting), bookButtons(gear), rungBar()]
     : [
         powerPlaque(),
+        millBar(),
         tracker(),
         studyStrip(() => openPanel("research")),
         bookButtons(gear),

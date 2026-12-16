@@ -59,6 +59,7 @@ import { BEYOND, glintsIn, type Ground } from "./art/ground.ts";
 import { drawHops, hop, SILL } from "./art/hops.ts";
 import type { Art } from "./art/index.ts";
 import { DEPOT as DEPOT_ART, lookOf } from "./art/machines.ts";
+import { BEYOND_WALL, paintMill } from "./art/mill.ts";
 import type { Sprite } from "./art/pal.ts";
 import { enamelSign, signTag } from "./art/signs.ts";
 import { depotOf, depotWears, notesOn } from "./art/spark.ts";
@@ -649,13 +650,13 @@ export function drawYard(art: Art, now: Moment): boolean {
   const t = performance.now();
   if (drawnOn.asked < 0) drawnOn.asked = t;
   const deck = deckAt(w.site);
-  const waits = !deck && near && !drawnOn.once && t - drawnOn.asked < FIRST_WAIT_MS;
+  const waits = !w.inside && !deck && near && !drawnOn.once && t - drawnOn.asked < FIRST_WAIT_MS;
   if (waits && !madeFor(ground, g).ahead(view, hands, aheadUntil(t))) {
     lap("ahead");
     return false;
   }
   // Past the ground the picture is its colour; a plan is laid on nothing, and the page shows round it.
-  const clear = near ? BEYOND : null;
+  const clear = w.inside ? BEYOND_WALL : near ? BEYOND : null;
   if (!g.begin(clear, near ? plainFloor(g) : PLAIN_PLAN && S.view.z * TILE < YARD_ART_FROM)) return true;
   // Includes the painter's check of the card's outstanding fences.
   lap("card begin");
@@ -698,8 +699,8 @@ export function drawYard(art: Art, now: Moment): boolean {
     // (`stills/live-gate.ts`); those alive run on by the rules and are drawn by the layers yours is, their kept
     // pictures their floors alone; the rest the pictures kept of them, their light laid as one picture and their fires
     // smoking (`keptLook`). Your own other yards beside are alive always, and never run here: your state runs whole.
-    const theirs = neighboursIn(f.view);
-    const yours = yoursIn(f.view, now.lead);
+    const theirs = w.inside ? [] : neighboursIn(f.view);
+    const yours = w.inside ? [] : yoursIn(f.view, now.lead);
     const runs = liveNeighbours(
       resolution.fine && !resolution.lowered,
       g.behind,
@@ -720,11 +721,11 @@ export function drawYard(art: Art, now: Moment): boolean {
     lap("standing");
     lampLayer(f, others, live.length === 0 ? stills : stills.filter((d) => !live.includes(d)));
     lap("dusk");
-    overYard(g, w, cx, cy, W, H, S.borders, plotAsked(w));
+    if (!w.inside) overYard(g, w, cx, cy, W, H, S.borders, plotAsked(w));
     marksLayer(f);
     lap("marks");
     // Last, over the yard's own picture: the trap (`country/wired.ts`).
-    drawCountryTop(g, f.view);
+    if (!w.inside) drawCountryTop(g, f.view);
     lap("map top");
   } else {
     // Further out than a screen pixel for each of the yard's, the yard is its plan (`far.ts`), and the dusk is a
@@ -819,6 +820,10 @@ function floorLayer(
   // The first framebuffer check waits for every draw ahead of it. Bake onto the layer before
   // the country's first draw, then lay the finished floor over the country as usual.
   lap("floor");
+  if (f.w.inside) {
+    paintMill(g, f.w, cx, cy, S.t);
+    return;
+  }
   if (!deck) f.floor.prepare?.(view, hands);
   drawCountry(g, view);
   lap("map draw");
@@ -979,6 +984,7 @@ function listYard(f: Frame, trunks: () => void): void {
     piece(art, w, i, k, dirAt(w, i), w.grade[i] ?? 0, w.span[i] ?? 0, isOpenAt(w, i, k), x, y, now, 0);
   }
 
+  if (w.inside) return;
   // The depot, with whatever it wears.
   const { dx, dfoot } = depotAt(f);
   const dz = dfoot + cy - 1 + lz;
@@ -1096,7 +1102,7 @@ function lamps(f: Frame): void {
   const give = (l: Light): void => light(l.x - cx, l.y - cy, l.r, l.power, l.reach);
   eachLamp(w, L, f.view, now.pace, working, kiln, give);
   // The page's own lights (the country's, the trap's, people's), once: the running yard's frame gives them out.
-  if (stillNow.of === null) pageLights(f.view, f.art.ground, give);
+  if (!w.inside && stillNow.of === null) pageLights(f.view, f.art.ground, give);
 }
 
 /** Dusk over everything, on a layer of its own with every lamp and fire cut out of it; their warm glow; then the bits that glow. */
@@ -1136,7 +1142,7 @@ function marksLayer(f: Frame): void {
           for (let k = 0; k < TILE; k += 3) g.rect(tx * TILE - cx, ty * TILE - cy + k, 1, 1, GOLD[1]);
       }
   }
-  pinMark(g, w, cx, cy, dx - 24, dfoot - 48);
+  if (!w.inside) pinMark(g, w, cx, cy, dx - 24, dfoot - 48);
   for (const i of hoverTiles(w)) {
     if (FIXED[w.kind[i] ?? NONE] === 1) corners(g, dx - 24, dfoot - 48, 48, 48, GOLD[2], true);
     else corners(g, (i % land.w) * TILE - cx, Math.floor(i / land.w) * TILE - cy, TILE, TILE, GOLD[2], true);
@@ -1238,7 +1244,7 @@ function marksLayer(f: Frame): void {
     pixelRing(g, x, y, r, r, CORAL);
     pixelRing(g, x, y, r + 1, r + 1, SKY[4], 2);
   }
-  const nudged = tileNudge();
+  const nudged = S.trace && S.t < S.trace.until ? S.trace : tileNudge();
   if (nudged) {
     // The place a nudge is about: a gold ring that breathes.
     const x = nudged.x * TILE + 8 - cx;

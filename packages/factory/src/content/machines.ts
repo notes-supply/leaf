@@ -59,6 +59,17 @@ export const DESIGN_ROOMS = [
   { tier: 7, w: 24, h: 18, ins: 6, outs: 2 },
   { tier: 8, w: 32, h: 24, ins: 9, outs: 3 },
 ] as const;
+
+/** Each commission opens one more size. One connection crosses each tile of each face. */
+export const FACTORY_SIZES = [
+  { ...DESIGN_ROOMS[0], side: 1, kind: "factory" },
+  { ...DESIGN_ROOMS[1], side: 2, kind: "factory2" },
+  { ...DESIGN_ROOMS[2], side: 3, kind: "factory3" },
+] as const;
+/** Enough space in an opening for one tick of the fastest line. */
+export const HATCH_CAPACITY = Math.max(...GRADES.map((g) => Math.ceil(g.carry / ACROSS)));
+/** Bound the extra cells a single estate can bring into the tick and the save. */
+export const FACTORY_TILES = 65_536;
 /**
  * The kinds a design may hold, by name: those whose whole work is things in, things out and power
  * drawn. No gatherer, dock, stop, depot, launch pad, maker of power, crate or Study; a kind added

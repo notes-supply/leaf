@@ -53,6 +53,7 @@ export const buildAct = (kind: Kind, x: number, y: number): Act => ({
   ...(S.clock && hasClock(kind) ? { clock: S.clock } : {}),
   // A Factory does the design chosen for it.
   ...(kind === BOX && S.design !== null ? { design: S.design } : {}),
+  ...(S.factoryPlan?.kind === kind ? { design: S.factoryPlan.id, version: S.factoryPlan.version } : {}),
 });
 
 /** Laying a run of belt, and turning the belt it starts from to meet it, all of it or none. */

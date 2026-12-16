@@ -4,7 +4,7 @@ import { CAT_BLINK, CAT_SIT, CAT_SLEEP, CAT_WALK, catColours } from "@sequoia-le
 import { emotePicture } from "@sequoia-leaf/kit/emotes.ts";
 import { CREAM, GOLD, INK } from "@sequoia-leaf/kit/palette.ts";
 import { bitmap, ell, flipped, outlined, R } from "@sequoia-leaf/kit/pix.ts";
-import { type Ctx, rng } from "@sequoia-leaf/kit/util.ts";
+import { type Ctx, makeCanvas, rng } from "@sequoia-leaf/kit/util.ts";
 
 import { glow } from "./glow.ts";
 import type { Art } from "./index.ts";
@@ -127,13 +127,26 @@ export function sill(mid: number) {
     pet(t: number) {
       stroked = t;
     },
-    draw(g: Ctx, t: number, still: boolean) {
+    draw(
+      g:
+        | Ctx
+        | {
+            pic: (c: HTMLCanvasElement, x: number, y: number) => void;
+            rect: (x: number, y: number, w: number, h: number, colour: string) => void;
+          },
+      t: number,
+      still: boolean,
+    ) {
+      const put = (pic: HTMLCanvasElement, x: number, y: number) =>
+        "pic" in g ? g.pic(pic, x, y) : g.drawImage(pic, x, y);
       if (!still)
         for (const m of flakes) {
           const y = (t * m.pace * 9 + m.height) % 104;
           const u = Math.round(mid + m.x + y * 0.32 + Math.sin(t * m.pace) * 3);
           const v = Math.round(y - 10);
-          R(g, u, v, 1, 1, Math.sin(t * 2 + m.height) > 0.4 ? "#ffe69ec9" : "#efd39443");
+          const shade = Math.sin(t * 2 + m.height) > 0.4 ? "#ffe69ec9" : "#efd39443";
+          if ("pic" in g) g.rect(u, v, 1, 1, shade);
+          else R(g, u, v, 1, 1, shade);
         }
       const love = t - stroked;
       if (!still && love >= 1.4) walk += Math.min(0.1, t - previous);
@@ -155,9 +168,39 @@ export function sill(mid: number) {
         pose = blink;
       }
       const lift = still || love > 0.36 ? 0 : Math.round(Math.sin((love * Math.PI) / 0.36) * 4);
-      ell(g, x, -10, 6, 1, "#482631a0");
-      g.drawImage(pose, x - (pose.width >> 1), -9 - pose.height - lift);
-      if (love < 1.35) g.drawImage(emotePicture("heart"), x - 6, -33 - (still ? 0 : Math.round(love * 7)));
+      if ("pic" in g) g.rect(x - 5, -10, 11, 1, "#482631a0");
+      else ell(g, x, -10, 6, 1, "#482631a0");
+      put(pose, x - (pose.width >> 1), -9 - pose.height - lift);
+      if (love < 1.35) put(emotePicture("heart"), x - 6, -33 - (still ? 0 : Math.round(love * 7)));
     },
   };
+}
+
+/** A live conveyor mouth, with the same colours as its dots on the card. */
+const openings = new Map<number, HTMLCanvasElement>();
+export function roller(dir: F.Dir, input: boolean, t: number): HTMLCanvasElement {
+  const frame = Math.floor(t * 12) % 4;
+  const key = dir + 4 * Number(input) + 8 * frame;
+  const kept = openings.get(key);
+  if (kept) return kept;
+  const { c, g } = makeCanvas(16, 16);
+  hatch(g, 0, 0, dir, input, frame / 12);
+  openings.set(key, c);
+  return c;
+}
+
+const labels = new Map<number, HTMLCanvasElement>();
+export function laneLabel(lane: number, flow: "in" | "out" | null, blocked: boolean) {
+  const key = lane + (blocked ? 12 : flow === "in" ? 8 : flow === "out" ? 4 : 0);
+  const known = labels.get(key);
+  if (known) return known;
+  const { c, g } = makeCanvas(14, 14);
+  const rim = blocked ? "#ff6854" : flow === "in" ? aqua : flow === "out" ? GOLD[1] : CREAM;
+  R(g, 0, 2, 14, 10, INK);
+  R(g, 1, 0, 12, 14, INK);
+  R(g, 1, 2, 12, 10, "#332337");
+  R(g, 2, 1, 10, 1, rim);
+  for (let i = 0; i <= lane; i++) R(g, 6 + i * 3 - Math.floor(lane * 1.5), 12, 2, 1, rim);
+  labels.set(key, c);
+  return c;
 }

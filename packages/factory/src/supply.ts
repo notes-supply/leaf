@@ -11,7 +11,7 @@ import { RULES } from "./kinds/list.ts";
 import { litAt, litOf } from "./power.ts";
 import { OWN } from "./sizes.ts";
 import { ALL_KINDS, DRAW, GENERATOR, GIVES, type Kind, NONE, POWER } from "./tables.ts";
-import { KIT, type Power, power, rewire } from "./wire.ts";
+import { floorPace, KIT, type Power, power, rewire } from "./wire.ts";
 import type { Yard } from "./yard.ts";
 
 /** What stands of a kind that draws power: how many where power reaches and where it does not, the power those in reach draw, and the least and most one of them draws at its grade where power reaches it. */
@@ -58,9 +58,46 @@ const GIVERS: readonly Kind[] = ALL_KINDS.filter(
 );
 
 export function powerSummary(y: Yard): PowerSummary {
+  if (y.inside) return powerSummary(y.inside.yard);
   const p = power(y);
-  const t = tally(y);
+  const ground = localPower(y);
+  if (!y.factories.size) return { ...p, depot: y.open.depot, ...ground };
+  const draws = new Map(ground.draws.map((d) => [d.kind, d]));
+  const gives = new Map(ground.gives.map((g) => [g.kind, g]));
+  for (const f of y.factories.values()) {
+    const pace = floorPace(f);
+    const floor = localPower(f.floor);
+    for (const d of floor.draws) {
+      const was = draws.get(d.kind);
+      const least = d.each[0] * pace,
+        most = d.each[1] * pace;
+      const before = was?.each[0] ?? 0;
+      draws.set(d.kind, {
+        kind: d.kind,
+        lit: (was?.lit ?? 0) + (pace ? d.lit : 0),
+        dark: (was?.dark ?? 0) + d.dark + (pace ? 0 : d.lit),
+        drawn: (was?.drawn ?? 0) + d.drawn * pace,
+        each: [least && before ? Math.min(least, before) : least || before, Math.max(was?.each[1] ?? 0, most)],
+      });
+    }
+    for (const g of floor.gives) {
+      const was = gives.get(g.kind);
+      gives.set(g.kind, {
+        kind: g.kind,
+        burns: g.burns,
+        giving: (was?.giving ?? 0) + (pace ? g.giving : 0),
+        idle: (was?.idle ?? 0) + g.idle + (pace ? 0 : g.giving),
+        dark: (was?.dark ?? 0) + g.dark,
+        gives: (was?.gives ?? 0) + g.gives * pace,
+      });
+    }
+  }
+  return { ...p, depot: y.open.depot, draws: [...draws.values()], gives: [...gives.values()] };
+}
+
+function localPower(y: Yard): Pick<PowerSummary, "gives" | "draws"> {
   const wire = y.wire ?? rewire(y);
+  const t = tally(y);
   // A burner with a clock, by whether it gave at the last tick and what (`Paced.gave`); the rest of
   // what the supply has beyond what is always there, what burned of those with none.
   const { fired, gives: firedGives, gave } = wire.paced;
@@ -80,8 +117,6 @@ export function powerSummary(y: Yard): PowerSummary {
     if ((y.holders.fuel[KIT.holderOf(y, wire.heat.generators[g] ?? 0)] ?? 0) > 0) taking++;
   const burnt = burntBy(t, y.supply - wire.steady - byClocks - heat);
   return {
-    ...p,
-    depot: y.open.depot,
     gives: GIVERS.filter((k) => of(t.lit, k) + of(t.dark, k) > 0).map((k) => {
       // One out of reach is idle; one in reach with no heat to take is neither.
       if (k === GENERATOR)

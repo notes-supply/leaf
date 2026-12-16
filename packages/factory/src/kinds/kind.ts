@@ -101,9 +101,18 @@ export interface Hooks {
   /** Whether it takes the thing `n` at all, full or not. */
   readonly wants?: (k: Kit, y: Yard, i: number, n: number) => boolean;
   /** Whether it has room now for the thing `n`, handed it from its side `side`. */
-  readonly room?: (k: Kit, y: Yard, i: number, n: number, side: number, wire: Wire) => boolean;
+  readonly room?: (k: Kit, y: Yard, i: number, n: number, side: number, wire: Wire, tile?: number) => boolean;
   /** Takes the thing `n` in from its side `side`, `over` eighths past the edge of the tile it came from. */
-  readonly give?: (k: Kit, y: Yard, i: number, n: number, side: number, over: number, wire: Wire) => void;
+  readonly give?: (
+    k: Kit,
+    y: Yard,
+    i: number,
+    n: number,
+    side: number,
+    over: number,
+    wire: Wire,
+    tile?: number,
+  ) => void;
   /** Why it never takes the thing `n`, as a sentence, where it says more than that it does not (a launch pad: only charged cells). */
   readonly refuses?: (k: Kit, y: Yard, i: number, n: number) => string | null;
   /**
@@ -268,6 +277,8 @@ export interface Ports {
    */
   readonly out: readonly {
     readonly at: readonly [x: number, y: number];
+    /** Relative to the machine's front. */
+    readonly side?: number;
     readonly sends: "out" | "also";
     readonly only?: ItemName;
   }[];

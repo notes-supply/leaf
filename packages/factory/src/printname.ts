@@ -307,7 +307,7 @@ export function namesOnto(y: Yard, kept: unknown): void {
  * that the visitor's copy calls it by its place.
  */
 export function unnamed(a: Act): Act {
-  if (a.do === "namePrint") return { ...a, name: "" };
+  if (a.do === "namePrint" || a.do === "saveFactory") return { ...a, name: "" };
   if (a.do !== "saveBlueprint" && a.do !== "saveYard") return a;
   const { name: _, ...rest } = a;
   return rest;

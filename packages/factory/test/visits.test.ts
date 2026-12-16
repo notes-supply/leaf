@@ -8,7 +8,7 @@ import { describe, expect, test } from "bun:test";
 import type { Ctx } from "@sequoia-leaf/core";
 
 import * as F from "../src/index.ts";
-import { answerAsks } from "./designed.ts";
+import { answerAsks, designYard, factoryLine } from "./designed.ts";
 import { near } from "./near.ts";
 import {
   boardFilled,
@@ -350,6 +350,27 @@ describe("what a visitor is told", () => {
       // The batches did something: this is not a copy and a yard that both stood still; and a copy that heard late is rare.
       expect([done > 40, late <= 2]).toEqual([true, true]);
     }, 30_000);
+
+  test("a visitor sees both Factory floors change without learning a private layout name", () => {
+    const y = designYard();
+    y.at = at0;
+    const shown = F.readView(F.FACTORY.visit?.(y, ctx(at0)));
+    const copy = shown && F.decode(shown.yard, y.land);
+    if (!copy) throw Error("the visit does not read");
+    for (const command of factoryLine) {
+      const batch = leafBatch(y, [{ ...command, tick: 0 }], at0);
+      expect(batch.did).toHaveLength(1);
+      expect(JSON.stringify(batch.did)).not.toContain("West run");
+      for (const echo of batch.did) told.add(F.readCommand(echo)?.do ?? "");
+      const [mine, leafs, heard] = follow(copy, batch);
+      expect([heard, mine]).toEqual([true, leafs]);
+      if (command.do === "saveFactory") {
+        expect(y.factoryPlans[0]?.name).toBe("West run");
+        expect(JSON.stringify(F.FACTORY.visit?.(y, ctx(at0)))).not.toContain("West run");
+      }
+    }
+    for (const id of [-1, -2]) expect(F.yardAt(copy, id)?.kind.includes(F.BELT)).toBe(true);
+  });
 
   test("a visitor sees a spring change its reach and what it accepts", () => {
     const y = F.create({ seed: 3, tier: 5 });

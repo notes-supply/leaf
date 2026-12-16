@@ -16,6 +16,7 @@ import { charger } from "./charger.ts";
 import { cracker } from "./cracker.ts";
 import { crate } from "./crate.ts";
 import { depot } from "./depot.ts";
+import { factory, factory2, factory3, hatch } from "./factory.ts";
 import { furnace } from "./furnace.ts";
 import { gatherer } from "./gatherer.ts";
 import { generator } from "./generator.ts";
@@ -78,6 +79,10 @@ export const KIND_DEFS = [
   leapfrog,
   reactor,
   generator,
+  factory,
+  factory2,
+  factory3,
+  hatch,
 ] as const satisfies readonly KindDef[];
 export type KindName = (typeof KIND_DEFS)[number]["name"];
 

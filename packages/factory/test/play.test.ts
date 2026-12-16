@@ -5,6 +5,7 @@
 import { describe, expect, test } from "bun:test";
 
 import * as F from "../src/index.ts";
+import { designYard, factoryLine } from "./designed.ts";
 import { boardFilled, clearingFilled, clocksOpen, outpostless, Player, projectStart, withLaunches } from "./player.ts";
 import { generated } from "./yards.ts";
 
@@ -61,6 +62,10 @@ describe("random play", () => {
     test(`${name}: a refused command changes nothing, and the yard reads back as itself`, () => {
       new Player(start(), name.length * 7919, took, true).play(commandsFor(name));
     }, 90_000);
+
+  test("a yard with an edited Factory, a copy and one of every size plays on", () => {
+    new Player(designYard(), 7919, took, true).play(200, undefined, factoryLine);
+  });
 
   test("reached every kind of command and piece", () => {
     const keys = [

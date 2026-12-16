@@ -28,7 +28,7 @@ const boxes = scope().turns();
 const COPIED_MS = 2000;
 
 /** Opens the box named `title`, filled by `fill` for as long as it is up; Close, Escape and a change of what is held put it away. */
-function open(title: string, fill: (life: Scope, close: () => void) => HTMLElement[]): void {
+export function openToolBox(title: string, fill: (life: Scope, close: () => void) => HTMLElement[]): void {
   const root = $("code");
   const life = boxes({});
   const close = (): void => life.close();
@@ -46,7 +46,7 @@ function open(title: string, fill: (life: Scope, close: () => void) => HTMLEleme
 function showCode(code: string, name: string): void {
   const field = el("textarea", "k-field", { readonly: "", rows: 4, "aria-label": "Blueprint code" });
   field.value = code;
-  open(`Code for ${name}`, (life, close) => {
+  openToolBox(`Code for ${name}`, (life, close) => {
     life.on(field, "focus", () => field.setSelectionRange(0, field.value.length));
     return [field, el("div", "k-row end", {}, button("wood sm", ["Close"], close))];
   });
@@ -131,7 +131,7 @@ function askCode(): void {
     said(code === "" ? "" : why === null ? "Paste it in which place?" : `${why}.`, why !== null);
     places.replaceChildren(...(code !== "" && why === null ? pastePlaces(code, keep, draw) : []));
   };
-  open("Paste code", (life, close) => {
+  openToolBox("Paste code", (life, close) => {
     life.on(field, "input", draw);
     return [field, line, places, el("div", "k-row end", {}, button("wood sm", ["Cancel"], close))];
   });

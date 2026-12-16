@@ -254,7 +254,7 @@ export const homeless = { on: false, alone: false };
  * or laid over it, and a press on a site or a town off your land still asks what it is (`countryPress`).
  */
 export function mapShown(): boolean {
-  if (on.world === null || homeless.alone || deckAt(S.site)) return false;
+  if (on.world === null || homeless.alone || S.world.inside || deckAt(S.site)) return false;
   return firstHome.on || homeless.on || TILE * S.view.z < YARD_TOOLS_FROM;
 }
 
@@ -598,7 +598,7 @@ const mapButton: { now: HTMLButtonElement | null; words: HTMLElement | null } = 
 export function toMap(): void {
   const w = on.world;
   if (w === null || firstHome.on || homeless.on) return;
-  if (deckAt(S.site)) {
+  if (S.world.inside || deckAt(S.site)) {
     void buildOn(null).then(() => (S.site === null ? toMap() : undefined));
     return;
   }
@@ -664,7 +664,7 @@ function townAt(w: World, at: Pt): number | null {
  */
 export function countryPress(pageX: number, pageY: number): boolean {
   const w = on.world;
-  if (w === null || deckAt(S.site)) return false;
+  if (w === null || S.world.inside || deckAt(S.site)) return false;
   // A loading dock picking a town (`pick.ts`): every press on the map is the picker's.
   if (picking()) return pickPress(pageX, pageY);
   const at = worldAt(pageX, pageY);
@@ -956,7 +956,8 @@ export async function openWorldUi(
   const capital = w.towns.find((t) => t.kind === "capital") ?? w.towns[0];
   // A yard played alone (`Later`) stands on no site: nothing of the country behind it, though a merge left it a site held.
   joined.home = () => runningHome(w);
-  joined.behind = () => !homeless.alone && !deckAt(S.site) && (mapShown() || runningHome(w) !== undefined);
+  joined.behind = () =>
+    !homeless.alone && !S.world.inside && !deckAt(S.site) && (mapShown() || runningHome(w) !== undefined);
   joined.over = over;
   joined.top = top;
   // The labels made once for what they say (the world, the claims, what is picked, the zoom's plates and signs, a dock

@@ -212,7 +212,7 @@ describe("decode refuses whole", () => {
       "",
       "not json",
       "[]",
-      JSON.stringify({ ...rec, v: F.TOWN_HELP + 1 }),
+      JSON.stringify({ ...rec, v: F.FACTORY_FLOORS + 1 }),
       JSON.stringify({ ...rec, v: 5 }),
       JSON.stringify({ ...rec, cells: undefined }),
       JSON.stringify({ ...rec, cells: "!!!!" }),
@@ -467,6 +467,10 @@ const LEFT_OUT = new Set([
   "part",
   // A blueprint's name: a visitor is given none, and holds its copy to Leaf's check (`printname.ts`).
   "blueprints.0.name",
+  "factoryPlans.0.name",
+  // A floor layout is always whole and the back pointer to its shell is rebuilt from the grid.
+  "factoryPlans.0.print.whole",
+  "inside",
   // Both stacks are mixed in as bytes. The rest of an entry can be read from them.
   ...["history", "redo"].flatMap((stack) => ["id", "span", "top", "hop", "grade"].map((key) => `${stack}.0.${key}`)),
   "holders.size",
@@ -640,6 +644,16 @@ describe("the check", () => {
     // And a design kept (`designs.ts`).
     y.designs = [benchDesign()];
     y.designsMade = 1;
+    y.factorySerial = 1;
+    y.factoryPlans = [
+      {
+        id: 1,
+        name: "West run",
+        kind: F.FACTORY1,
+        version: 2,
+        print: F.printOf([{ kind: F.BELT, x: 1, y: 7, span: 0, dir: 0 }], true),
+      },
+    ];
     // And a plot being cleared, given something, and a plot cleared, as a yard past tier 4's commission has them (`and`).
     expect(unmixed(y, and())).toEqual([]);
     expect(

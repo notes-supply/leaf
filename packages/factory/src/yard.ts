@@ -203,6 +203,8 @@ export interface Paced {
 
 /** The yard's plumbing, worked out from what stands where (`wire.ts`, `transport.ts`). */
 export interface Wire {
+  /** Stable tile order, independent of the order the player built them in. */
+  readonly factories: readonly Factory[];
   /**
    * Tiles that hand things on, each after the tiles it hands to: each multi-tile belt segment
    * appears once at its head tile, and each tunnel once at its far mouth (`transport.ts`).
@@ -338,8 +340,46 @@ export interface Print {
   readonly name?: string;
 }
 
+export interface Opening {
+  /** The wall tile, its neighbour on the floor, and the face of that neighbour. */
+  readonly wall: number;
+  readonly inner: number;
+  readonly side: number;
+  readonly lane: number;
+  /** A short, ordered queue common to both ends of this one opening. */
+  readonly cargo: Uint8Array;
+  count: number;
+  inward: boolean;
+}
+
+/** Kept once per saved layout. A placed floor remembers which edition it started from. */
+export interface FactoryPlan {
+  readonly id: number;
+  readonly version: number;
+  readonly name: string;
+  readonly kind: Kind;
+  readonly print: Print;
+}
+
+export interface Factory {
+  plan: number;
+  version: number;
+  readonly yard: Yard;
+  tile: number;
+  readonly floor: Yard;
+  readonly ports: readonly Opening[];
+  /** Used only between the power and hand-off phases of one tick. */
+  running: boolean;
+}
+
 export interface Yard {
   readonly land: Land;
+  /** The live floors on this plot, keyed by their shell's own tile. */
+  readonly factories: Map<number, Factory>;
+  /** Present only on the other side of a shell. */
+  inside: Factory | null;
+  factorySerial: number;
+  factoryPlans: FactoryPlan[];
   /** What stands on each tile (`NONE` for nothing), and which way it sends things. */
   readonly kind: Uint8Array;
   readonly dir: Uint8Array;
@@ -584,6 +624,10 @@ export function reopen(y: Yard, outposts = (y.home ?? y).outposts.length): void 
   for (const p of [home, ...home.outposts]) {
     p.powered = false;
     changed(p);
+    for (const { floor } of p.factories.values()) {
+      floor.powered = false;
+      changed(floor);
+    }
   }
   y.rev++;
 }
@@ -857,6 +901,7 @@ function clearTile(y: Yard, i: number): void {
   y.span[i] = 0;
   y.shares.delete(i);
   y.boxes.delete(i);
+  y.factories.delete(i);
 }
 
 /** An Arm keeps its pickup in the bits a splitter uses for its shut ways. */
@@ -888,7 +933,12 @@ export function bytesHeld(y: Yard): number {
     if (ArrayBuffer.isView(v)) seen.add(v);
     else if (Array.isArray(v)) for (const part of v) walk(part);
     else if (typeof v === "object" && v !== null)
-      for (const [key, part] of Object.entries(v)) if (key !== "land" && key !== "home") walk(part);
+      for (const [key, part] of Object.entries(v)) {
+        if (key === "factories" && part instanceof Map) {
+          for (const f of part.values()) walk(f);
+        } else if (key !== "land" && key !== "home" && key !== "inside" && key !== "yard" && key !== "factories")
+          walk(part);
+      }
   };
   walk(y);
   let n = 0;

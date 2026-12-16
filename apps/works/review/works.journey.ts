@@ -1508,11 +1508,8 @@ async function factoryTile(j: Journey, standing = false): Promise<Tile> {
 const SLOT = `document.querySelector('#dock [aria-label="Factory"]')`;
 const said = 'document.querySelector("#hand .say")?.innerText.trim()';
 const line = (label: string): string => button(label, "#hand button");
-const card = '(document.querySelector(".k-info.pinned")?.innerText ?? "").replaceAll(/\\s+/g, " ")';
 const cardNamed = (name: string): string =>
   `document.querySelector(".k-info.pinned .k-name")?.innerText.trim() === ${JSON.stringify(name)}`;
-const startsWith = (words: string, root: string): string =>
-  `[...document.querySelectorAll(${JSON.stringify(root)})].filter(e => e.offsetWidth && e.innerText.trim().startsWith(${JSON.stringify(words)})).at(-1)`;
 const inHand = (tool: string): string => `${button(tool)}?.getAttribute("aria-pressed") === "true"`;
 
 /** Drags the yard, nothing in hand, until a tile is near the middle of what the interface leaves clear. */
@@ -1577,7 +1574,7 @@ async function fikaAsks(j: Journey): Promise<boolean> {
     await j.until("every question", `!(${more})`);
   }
   const asks = await j.read(
-    '[...document.querySelectorAll("#catsay button")].some(b => /make a Factory/.test(b.innerText))',
+    '[...document.querySelectorAll("#catsay button")].some(b => /inside a Factory/.test(b.innerText))',
   );
   await j.press("Never mind");
   await j.until("Fika put away", '!document.querySelector("#catsay button")');
@@ -1612,54 +1609,17 @@ async function light(j: Journey): Promise<void> {
   await j.until("the Factory's slot in the dock", SLOT);
   await bring(j, await benchTile(j));
   await j.press("Select");
-  await j.until("Designs on Select's line", line("Designs"));
+  await j.until("Select in hand", inHand("Select"));
+  if (await j.read(`Boolean(${line("Designs")})`)) throw Error("Factory belongs in the dock");
   await putAway(j);
   if (!(await fikaAsks(j))) throw Error("Fika has no question about Factories");
 }
 
-/** The block marked, the mouse moved from it onto Save as a design, and pressed: its row says measuring, then ready. */
-async function saveDesign(j: Journey): Promise<void> {
-  await markBlock(j);
-  const save = centre(line("Save as a design"));
-  await j.until("Save as a design on the line", save);
-  const start = await j.point(tileAt(await benchTile(j)));
-  const end = await j.point(save);
-  for (let i = 1; i <= 6; i++)
-    await j.input(
-      "hoverAt",
-      `({x:${Math.round(start.x + ((end.x - start.x) * i) / 6)},y:${Math.round(start.y + ((end.y - start.y) * i) / 6)}})`,
-    );
-  await j.until("Save as a design still under the mouse", save);
-  await j.input("tap", end.x, end.y);
-  await j.until(
-    "Designs, its row being measured",
-    `${cardNamed("Designs")} && ${card}.includes("Being measured. It can be placed once it is.")`,
-  );
-  await j.picture("factory-measuring");
-  await j.until(
-    "its row ready: Gears, 30 a minute, with Place",
-    `${card}.includes("Gears, 30 a minute") && (${startsWith("Place", ".dsg-acts button")})`,
-    45_000,
-  );
-  await j.until(
-    "the news of its measure",
-    'document.querySelector("#feed")?.innerText.includes("Gears, 30 a minute: ready in Designs.")',
-    3000,
-  );
-  await j.picture("factory-ready");
-}
-
-/** Designs opened from Select's line, Place, and a Factory set down where its ghost shows its ports. */
+/** Place the ordinary Factory tool on open ground, exactly like a bench. */
 async function placeFactory(j: Journey): Promise<void> {
-  await putAway(j);
   const spot = await factoryTile(j);
   await bring(j, spot);
-  await j.press("Select");
-  await j.press("Designs", line("Designs"));
-  await j.until("the designs listed", `${cardNamed("Designs")} && ${card}.includes("1 of 64 kept")`);
-  await j.press("Place", startsWith("Place", ".dsg-acts button"));
-  // When Place disappears the pointer can be over occupied ground. The
-  // instruction line correctly says why the Factory cannot go there.
+  await j.press("Factory", SLOT);
   await j.until("a Factory in hand", inHand("Factory"));
   const at = await j.point(tileAt(spot));
   await j.input("hoverAt", `({x:${at.x},y:${at.y}})`);
@@ -1676,8 +1636,8 @@ async function clockDown(j: Journey): Promise<void> {
   const at = await j.point(tileAt(await factoryTile(j, true)));
   await j.input("tap", at.x, at.y);
   await j.until(
-    "the Factory's card: what it makes and takes",
-    `${cardNamed("Factory")} && ${card}.includes("Makes Gear") && ${card}.includes("Takes Brick")`,
+    "the Factory card and both ends of each connection",
+    `${cardNamed("Factory")} && document.querySelector(".k-info.pinned .mill-locator")`,
   );
   await j.picture("factory-card");
   await j.press("Clock", 'document.querySelector(".k-info.pinned .clk-open")');
@@ -1701,104 +1661,95 @@ async function clockDown(j: Journey): Promise<void> {
   await j.until("the Clock put away", '!document.querySelector("#clock")');
 }
 
-/** Forget on the design while its Factory stands: the row says so before the press, and the press forgets nothing. */
-async function forgetRefused(j: Journey): Promise<void> {
-  const stands = "1 Factory stands: take it up first.";
-  await j.press("Select");
-  await j.press("Designs", line("Designs"));
-  const forget = startsWith("Forget", ".dsg-acts button");
-  await j.until(
-    "its row says a Factory stands, Forget dimmed",
-    `${card}.includes(${JSON.stringify(stands)}) && (${forget})?.classList.contains("off")`,
-  );
-  await j.press("Forget", forget);
-  await j.until("the refusal on the line", `${said} === ${JSON.stringify(stands)}`);
-  if (!(await j.read(`${card}.includes("Gears, 30 a minute")`)))
-    throw Error("The design was forgotten while its Factory stands");
-  await j.input("key", "Escape");
-  await j.until("the designs put away", `!(${cardNamed("Designs")})`);
+const enterFloor = button("Step inside", ".k-info.pinned button");
+const outside = button("Outside", ".mill-bar button");
+
+async function enterFactory(j: Journey, spot: Tile): Promise<void> {
+  if (!(await j.read(`Boolean(${enterFloor})`))) await j.tap("Factory", await j.point(tileAt(spot)));
+  await j.press("Step inside", enterFloor);
+  await j.until("the floor and its four wall openings", `(${outside}) && win.worksPieces("Wall opening").length === 4`);
+  if (await j.read(`Boolean(${SLOT})`)) throw Error("A Factory cannot be nested");
+  await steadyCamera(j, "Factory floor");
 }
 
-/** The Factory marked and saved as a design: refused in the rules' words, on the line and over the piece. */
-async function saveRefused(j: Journey): Promise<void> {
-  const factory = await factoryTile(j, true);
-  // A drag marks the pieces wholly inside it: across all nine tiles.
-  const from = await j.point(tileAt(factory, -1, -1));
-  const to = await j.point(tileAt(factory, 1, 1));
-  await j.input("down", from.x, from.y);
-  await j.input("move", Math.round((from.x + to.x) / 2), Math.round((from.y + to.y) / 2));
-  await j.input("move", to.x, to.y);
-  await j.input("up", to.x, to.y);
-  await j.until("the Factory marked", `${said}?.startsWith("1 piece")`);
-  await j.press("Save as a design", line("Save as a design"));
-  await j.until("the refusal on the line", `${said} === "A design cannot hold a Factory."`);
-  await j.picture("factory-refused");
-  await putAway(j);
+/** Follow a fresh Factory from the dock to its floor and back with a reusable line. */
+async function buildInside(j: Journey): Promise<void> {
+  const spot = await factoryTile(j, true);
+  await enterFactory(j, spot);
+  await j.picture("factory-empty");
+  const belts = 'win.worksPieces("Belt").length';
+  await j.press("Belt", button("Belt", "#dock button"));
+  const start = await j.point(tileAt({ x: 1, y: 7 }));
+  const mid = await j.point(tileAt({ x: 8, y: 7 }));
+  const end = await j.point(tileAt({ x: 16, y: 7 }));
+  await j.input("down", start.x, start.y);
+  await j.input("move", mid.x, mid.y);
+  await j.input("move", end.x, end.y);
+  await j.input("up", end.x, end.y);
+  await j.until("the belt reaches the opposite opening", `${belts} === 16`);
+  await j.input("key", "Escape");
+  const history = "#yard-history button:enabled";
+  await j.press("Undo", button("Undo", history));
+  await j.until("the belt run undone inside", `${belts} === 0`);
+  await j.press("Redo", button("Redo", history));
+  await j.until("the run restored", `${belts} === 16`);
+  await j.picture("factory-through");
+  await j.press("Save layout", button("Save layout", ".mill-bar button"));
+  await j.until("a layout name and preview", `document.querySelector('#code input[aria-label="Layout name"]')?.value`);
+  await j.picture("factory-save");
+  await j.press("Save", button("Save", "#code button:enabled"));
+  await j.until("layout saved", 'document.querySelector("#code").hidden');
+  await j.press("Outside", outside);
+  await j.until("back at the shell", `(${SLOT}) && !(${outside}) && win.worksPieces("Factory").length === 1`);
+  await steadyCamera(j, "yard");
+  await j.press("Inside", button("Inside", ".mill-bar button"));
+  await j.until("straight back to the same line", `(${outside}) && ${belts} === 16`);
+  await j.press("Outside", outside);
+  await j.until("the same yard again", `(${SLOT}) && !(${outside})`);
+  await steadyCamera(j, "yard");
 }
 
-async function workshop(j: Journey): Promise<void> {
-  const spot = await factoryTile(j);
-  await bring(j, spot);
-  await j.press("Select");
-  await j.press("Designs", line("Designs"));
-  await j.press("New factory");
-  await j.until("working floor", button("Try a gear line"));
-  await j.until("doors fully open", 'document.querySelector(".workshop")?.getAnimations().length === 0');
-  await j.picture("ui-workshop-empty");
-  await j.press("Try a gear line");
-  await j.until("a gear leaving the test line", 'document.querySelector(".ws-count canvas")');
-  await j.picture("ui-workshop");
-  await j.press("Pause test");
-  await j.press("Resume test");
-  await j.press("Save design");
-  const place = '[...document.querySelectorAll(".ws-finish button")].find(b => b.innerText.startsWith("Place"))';
-  await j.until("Leaf measured the design", place, 30000);
-  await j.picture("ui-workshop-ready");
-  await j.press("Place", place);
-  await j.until("the new Factory in hand", inHand("Factory"));
-  await j.picture("ui-workshop-place");
-  const atHome = await j.point(tileAt(spot));
-  await j.input("tap", atHome.x, atHome.y);
-  await j.until("another Factory set down", button("Undo: Factory"));
+/** A second placement must contain the actual floor. Editing it leaves the first running as it was. */
+async function copyFactory(j: Journey): Promise<void> {
+  const original = await factoryTile(j, true);
+  const target = await factoryTile(j);
+  await bring(j, target);
+  await j.press("Factory", SLOT);
+  await j.press("Saved layouts", line("Saved layouts"));
+  await j.until("the saved line", 'document.querySelector("#code .mill-plans button")');
+  await j.picture("factory-plans");
+  await j.press("Place", button("Place", "#code button:enabled"));
+  await j.until("copy in hand", `document.querySelector("#code").hidden && ${inHand("Factory")}`);
+  await j.tap("place a copy", await j.point(tileAt(target)));
+  await j.until("two Factories", 'win.worksPieces("Factory").length === 2');
   await j.input("key", "Escape");
-  await j.until("a free hand", `!(${inHand("Factory")})`);
-  await j.input("tap", atHome.x, atHome.y);
-  await j.press("Step inside", button("Step inside", ".k-info-acts button"));
-  await j.until(
-    "live yard status in the workshop",
-    'document.querySelector(".ws-hint")?.innerText.startsWith("Outside")',
-  );
-  await j.press("Test line", button("Test line", ".ws-options button"));
-  await j.until("a trial can run without connecting the yard", 'document.querySelector(".ws-count canvas")');
-  await j.press("Back to live", button("Back to live", ".ws-options button"));
-  await j.until(
-    "the original Factory has no exit stock",
-    'document.querySelector(".ws-count")?.innerText.trim() === "0"',
-  );
-  await j.press("Fit", button("Fit", ".ws-zoom button"));
-  await j.press("Line", button("Line", ".ws-zoom button"));
-  await j.press("More", button("More", ".ws-dock button"));
-  await j.until("workshop drawer", button("Mill", ".ws-more button"));
+  await enterFactory(j, target);
+  await j.until("the copied belts", 'win.worksPieces("Belt").length === 16');
+  await j.press("Bench", button("Bench", "#dock button"));
+  await j.tap("a local edit", await j.point(tileAt({ x: 7, y: 5 })));
+  await j.until("a new bench", 'win.worksPieces("Bench").length === 1');
   await j.input("key", "Escape");
-  await j.press("Belt", button("Belt", ".ws-tools button"));
-  const at = await j.point(centre('document.querySelector(".ws-stage")'));
-  await j.input("down", at.x - 260, at.y + 180);
-  await j.input("move", at.x - 160, at.y + 180);
-  await j.input("move", at.x + 120, at.y + 245);
-  await j.picture("ui-workshop-run");
-  await j.input("up", at.x + 120, at.y + 245);
-  await j.until("edit can be undone", button("Undo", ".workshop button:enabled"));
-  await j.until("the original is kept", button("Save copy", ".ws-head button:enabled"));
-  await j.press("Undo", button("Undo", ".workshop button"));
-  await j.until("one undo returns to the saved design", button("Place", ".ws-head button:enabled"));
-  await j.press("Redo", button("Redo", ".workshop button:enabled"));
-  await j.until("redo restores the edited copy", button("Save copy", ".ws-head button:enabled"));
-  await j.press("Undo", button("Undo", ".workshop button:enabled"));
-  await j.until("the original can be placed again", button("Place", ".ws-head button:enabled"));
-  await j.press("Leave");
-  await j.until("returned to the yard", '!document.querySelector(".workshop")');
-  // Leave already returns to the yard. Escape would open Settings over the tools.
-  await j.until("yard tools reachable after Leave", centre(button("Belt", "#dock button")));
+  await j.press("Save layout", button("Save layout", ".mill-bar button"));
+  await j.until(
+    "the first copy stays as it is unless selected",
+    'document.querySelector("#code .mill-copies:not([hidden]) input")?.checked === false',
+  );
+  await j.press("Save", button("Save", "#code button:enabled"));
+  await j.until("saved the revision", 'document.querySelector("#code").hidden');
+  await j.press("Outside", outside);
+  await j.until("back at both Factories", 'win.worksPieces("Factory").length === 2');
+  await bring(j, original);
+  await enterFactory(j, original);
+  await j.until(
+    "the original kept its line",
+    'win.worksPieces("Belt").length === 16 && !win.worksPieces("Bench").length',
+  );
+  await j.input("size", 390, 664);
+  await j.until("Outside on the phone", centre(outside));
+  await j.picture("factory-phone");
+  await j.press("Outside", outside);
+  await j.until("returned to the yard on a phone", 'win.worksPieces("Factory").length === 2');
+  await j.input("size", 1920, 1080);
 }
 
 /** A key opens the same building on a second visit. Door, repair and furniture
@@ -2944,13 +2895,11 @@ const visits = {
     j.rows([
       // Until they are offered: nothing of them at the Town's own address.
       ...(OFFERED ? [] : [["Nothing of Factories before they are offered", () => nothingOfFactories(j)] as const]),
-      ["Designs offered: the slot, Select's line, Fika's question", () => light(j)],
-      ["Mark a block, move to Save as a design: measuring, then ready", () => saveDesign(j)],
-      ["Designs, Place, and a Factory set down", () => placeFactory(j)],
-      ["The Factory's card, and its Clock moved down", () => clockDown(j)],
-      ["Forget is refused while it stands", () => forgetRefused(j)],
-      ["Saving a Factory is refused over the piece", () => saveRefused(j)],
-      ["Build, save, place and step inside a Factory", () => workshop(j)],
+      ["Factory in the dock, Fika explains the walls", () => light(j)],
+      ["Place a blank Factory from its slot", () => placeFactory(j)],
+      ["The Factory's clock only goes down", () => clockDown(j)],
+      ["Step inside, run a belt across, Undo, Redo and save the line", () => buildInside(j)],
+      ["Place a copy, revise it and check the first on a phone", () => copyFactory(j)],
     ]),
 };
 

@@ -11,6 +11,19 @@ export function designYard(tier = 9): F.Yard {
   return y;
 }
 
+/** A player lays a belt on the first floor and fits the saved line into the second.
+ * On a fresh yard the four shells take numbers 1 to 4, the shared layout takes 5. */
+export const factoryLine = [
+  { do: "build", kind: "factory", x: 31, y: 9, dir: 0 },
+  { do: "build", kind: "factory", x: 32, y: 9, dir: 1 },
+  { do: "build", kind: "factory2", x: 34, y: 9, dir: 2 },
+  { do: "build", kind: "factory3", x: 38, y: 9, dir: 3 },
+  { do: "build", site: -1, kind: "belt", x: 1, y: 7, dir: 0 },
+  { do: "saveFactory", site: -1, name: "West run", version: 0, update: [], price: 0 },
+  { do: "fitFactory", factory: 2, plan: 5, version: 1, price: 0 },
+  { do: "forgetFactory", plan: 5, version: 1 },
+] as const;
+
 /** Builds a piece, for nothing, or throws why not. */
 export function put(y: F.Yard, kind: F.KindName, x: number, z: number, d: number, grade = 1): void {
   const did = F.build(y, F.kind(kind), x, z, d as F.Dir, Infinity, { grade });
@@ -74,4 +87,28 @@ export function benchDesign(): F.Design {
   const d = y.designs[0];
   if (why !== null || !d) throw new Error(why ?? "no design");
   return d;
+}
+
+/** A live two-input Factory in the clear patch west of the depot. Both feeds
+ * start in the yard. Gears come out on the third wall into a yard crate. */
+export function gearMill(y: F.Yard): F.Factory {
+  put(y, "factory", 38, 15, 0);
+  const f = F.roomAtTile(y, F.at(y, 38, 15));
+  if (!f) throw new Error("Missing floor");
+  const { floor } = f;
+  for (let x = 1; x <= 16; x++) if (x !== 9) put(floor, "belt", x, 7, 0);
+  for (let z = 1; z < 7; z++) put(floor, "belt", 9, z, 1);
+  put(floor, "bench", 9, 7, 0);
+  tell(floor, 9, 7, "gear");
+  for (const [x, z, d, good] of [
+    [35, 15, 0, "brick"],
+    [38, 12, 1, "ingot"],
+  ] as const) {
+    put(y, "crate", x, z, d);
+    for (let n = 1; n < 3; n++) put(y, "belt", x + n * F.DX[d], z + n * F.DY[d], d);
+    for (let n = 0; n < 40; n++) F.put(y.holders, F.holderOf(y, F.at(y, x, z)), F.item(good));
+  }
+  put(y, "belt", 39, 15, 0);
+  put(y, "crate", 40, 15, 0);
+  return f;
 }

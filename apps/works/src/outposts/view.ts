@@ -46,7 +46,10 @@ export function bindYardView(
     const n = kept();
     if (openingZoom(n, zAt) !== n) zAt(0);
     measure();
-    if (arrive(me, art.ground)) {
+    if (S.world.inside) {
+      const { w, h } = S.world.land;
+      look((w * TILE) / 2, (h * TILE) / 2 - 32, true);
+    } else if (arrive(me, art.ground)) {
       life.hold(leave);
       track(0);
     } else {

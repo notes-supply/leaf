@@ -19,7 +19,7 @@ import { homeAt } from "./yours.ts";
 
 /** No people on the plan or specks on a high-density screen. Apply to words and presses too. */
 export function walkerOrigin(): Pt | null {
-  if (S.view.z < Math.max(1, S.view.dpr) || deckAt(S.site)) return null;
+  if (S.view.z < Math.max(1, S.view.dpr) || S.world.inside || deckAt(S.site)) return null;
   if (framing.map && !countryShown()) return null;
   if (!framing.map && S.site !== null) return null;
   return homeAt();

@@ -13,7 +13,7 @@
  * goes (`rail` gives a point along it, `clocked` the clock the rules hold), `button` gives a button's place by its words, and `cat` asks Fika.
  */
 import * as F from "@sequoia-leaf/factory";
-import { answerAsks } from "@sequoia-leaf/factory/test/designed.ts";
+import { answerAsks, gearMill, put } from "@sequoia-leaf/factory/test/designed.ts";
 import { fromLeaf } from "@sequoia-leaf/kit/purse.ts";
 
 import { CLOCK_BUTTON } from "../src/clock/names.ts";
@@ -21,6 +21,7 @@ import { noteTick } from "../src/counters.ts";
 import { S, tilePointed } from "../src/state.ts";
 import { aimAt, markEnd, markOver, markStart, place, setTool, takeAway } from "../src/tools.ts";
 import { closeCard, openCard } from "../src/ui/card.ts";
+import { enterMill, leaveMill } from "../src/ui/mills.ts";
 import { factoryYard, FREE, STANDS } from "../test/factory-yard.ts";
 import { installHandles } from "./handles.ts";
 
@@ -40,7 +41,7 @@ if (opened) installHandles(opened);
 /** The Factories kept fed and emptied by hand, as the rules' proof keeps them: every one under the pylons but the last of the gears. */
 const FED = [STANDS.gears[0], STANDS.gears[1], STANDS.coils].map(([x, z]) => F.at(made.y, x, z));
 function feed(): void {
-  const y = S.world;
+  const y = S.home;
   for (const t of FED) {
     const i = F.pieceOf(y, t);
     const run = y.boxes.get(i);
@@ -54,7 +55,7 @@ function feed(): void {
 }
 function tick(): void {
   feed();
-  F.stepTo(S.world, S.world.tick + 1);
+  F.stepTo(S.home, S.home.tick + 1);
   noteTick(S.world);
 }
 setInterval(() => {
@@ -72,6 +73,76 @@ const xz = (t: number): readonly [number, number] => [t % S.world.land.w, Math.f
 
 Object.assign(window, {
   factory: {
+    async mill(which: "floor" | "shell" | "wall" | "revisions" | "return", touch: boolean) {
+      closeCard();
+      setTool(null);
+      if (S.world.inside) await leaveMill();
+      const y = S.home;
+      let mill = F.roomAtTile(y, F.at(y, 38, 15));
+      if (!mill) {
+        mill = gearMill(y);
+        put(y, "factory2", 34, 18, 0);
+        put(y, "factory3", 30, 17, 1);
+        y.rev++;
+        F.stepTo(y, y.tick + 200);
+      }
+      if (touch) byFinger();
+      if (which === "shell") {
+        window.works?.zoom(3);
+        window.works?.look(37, 16);
+        openCard(38, 15);
+      } else if (which === "wall") {
+        const big = F.roomAtTile(y, F.at(y, 30, 17));
+        if (!big) throw Error("No 3×3 Factory");
+        for (const [j, p] of big.ports.entries()) {
+          if (p.side !== 2) continue;
+          const lane = Math.floor(p.inner / big.floor.land.w);
+          const t = F.outerTile(big, j) - y.land.w;
+          const a = t % y.land.w,
+            b = Math.floor(t / y.land.w);
+          put(y, "crate", a, b, 1);
+          const r = F.holderOf(y, t);
+          for (let n = 0; n < 200; n++)
+            F.put(y.holders, r, F.item(p.lane === 0 ? "ingot" : p.lane === 1 ? "brick" : "gear"));
+          for (let x = 1; x <= 32; x++) put(big.floor, "belt", x, lane, 0);
+        }
+        put(y, "pylon", 34, 14, 0);
+        y.rev++;
+        F.stepTo(y, y.tick + 150);
+        await enterMill(F.factoryId(big), -1);
+        window.works?.look(6, 13);
+        openCard(0, 13);
+      } else {
+        if (which === "revisions" && !mill.plan) {
+          const saved = F.act(
+            mill.floor,
+            { do: "saveFactory", name: "Gears", version: 0, price: 0, update: [] },
+            Infinity,
+          );
+          if ("refused" in saved) throw Error(saved.why);
+          for (let j = 0; j < 4; j++) {
+            const built = F.buildFactory(y, F.FACTORY1, 30 + j, 12, 0, mill.plan, Infinity, 1);
+            if (!built.ok) throw Error(built.why);
+          }
+          put(mill.floor, "bench", 6, 4, 0);
+          y.rev++;
+        }
+        await enterMill(F.factoryId(mill), -1);
+        if (which === "return") {
+          settle();
+          await leaveMill();
+          window.works?.zoom(3);
+          window.works?.look(37, 16);
+        }
+        if (which === "revisions") {
+          settle();
+          document.querySelector<HTMLButtonElement>(".mill-bar button:last-child")?.click();
+          document.querySelector("details.mill-copies")?.setAttribute("open", "");
+          document.querySelector<HTMLInputElement>("details.mill-copies label:nth-of-type(2) input")?.click();
+        }
+      }
+      settle();
+    },
     /** Walk through the commissions using the same designs. */
     tier(tier: number): void {
       S.world.open = F.openOf(F.goalsBelow(tier));

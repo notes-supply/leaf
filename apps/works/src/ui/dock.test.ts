@@ -13,9 +13,13 @@ import {
   build,
   CARTDOCK,
   create,
+  FACTORY1,
+  FACTORY2,
+  FACTORY3,
   type Goal,
   goal,
   goalsBelow,
+  isFactory,
   JOINER,
   type Kind,
   openOf,
@@ -130,9 +134,9 @@ test("a tool unlocked later goes after the others: none moves but to let the fou
   expect(swapped).not.toEqual(all);
   for (const order of [all, swapped]) {
     // In the end, every kind the page draws but the cart dock and the unpacker, which come with an outpost, not a goal,
-    // and the box, dark until boxes open (`Open.designs`).
+    // and the Factory sizes, gated together through `Open.designs`.
     expect(docked(order).toSorted((a, b) => a - b)).toEqual(
-      DRAWN.filter((k) => k !== CARTDOCK && k !== UNPACKER && k !== BOX).toSorted((a, b) => a - b),
+      DRAWN.filter((k) => k !== CARTDOCK && k !== UNPACKER && k !== BOX && !isFactory(k)).toSorted((a, b) => a - b),
     );
     for (let n = 0; n < order.length; n++) {
       const before = docked(order.slice(0, n));
@@ -142,6 +146,21 @@ test("a tool unlocked later goes after the others: none moves but to let the fou
       // The rest as they were, and anything new after them.
       expect(notOfLine(after).slice(0, notOfLine(before).length)).toEqual(notOfLine(before));
     }
+  }
+});
+
+test("Factories have one dock slot and only unlocked floor sizes in hand", async () => {
+  await opened();
+  for (const tier of [7, 8, 9]) {
+    S.world = create({ seed: 5, tier });
+    const kinds = Uint8Array.from(S.world.open.kinds);
+    kinds[BOX] = 1;
+    S.world.open = { ...S.world.open, kinds };
+    expect(openTools().filter(isFactory)).toEqual([FACTORY1]);
+    expect(openTools()).not.toContain(BOX);
+    setTool(FACTORY1);
+    expect(handPrint().factory?.sizes).toEqual([FACTORY1, FACTORY2, FACTORY3].slice(0, tier - 6));
+    setTool(null);
   }
 });
 

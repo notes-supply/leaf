@@ -64,7 +64,7 @@ export const coverReads = (): number => kept.reads;
  * The yard's tools, power and order step back on the far rungs.
  */
 const OVER_CANVAS =
-  "nav.rungs, #yard-history, #purse, #power, #track, #visit, #study, #side button, #dock, #hand, #abroad, .outline-key, #cat";
+  "nav.rungs, #yard-history, .mill-bar, #purse, #power, #track, #visit, #study, #side button, #dock, #hand, #abroad, .outline-key, #cat";
 
 /** Where the parts of the interface over the map show now, in CSS pixels; none that is not shown: what a place's card keeps clear of (`ui/place-card.ts`). */
 export function coverBoxes(): Cover[] {

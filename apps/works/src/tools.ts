@@ -16,6 +16,7 @@
  */
 
 import {
+  anotherFactory,
   at,
   BELT,
   boosted,
@@ -28,6 +29,7 @@ import {
   dispatchRefusal,
   DX,
   DY,
+  factoryPrice,
   FIXED,
   gradeOf,
   highest,
@@ -35,6 +37,7 @@ import {
   holderOf,
   hopPickup,
   hopReach,
+  isFactory,
   isGraded,
   isItem,
   isKind,
@@ -138,7 +141,7 @@ const dirOf = (i: number): Dir => {
  */
 export function usable(tool: Tool): boolean {
   const open = S.world.open;
-  if (tool === BOX && !designsLit(S.world)) return false;
+  if (builds(tool) && (tool === BOX || isFactory(tool)) && (S.world.inside || !designsLit(S.world))) return false;
   if (builds(tool)) return draws(tool) && locked(open, { build: tool }) === null;
   if (tool === "select") return locked(open, { use: "select" }) === null;
   if (tool === "paint") return locked(open, { use: "paint" }) === null;
@@ -152,6 +155,7 @@ export function setTool(tool: Tool, buyer?: Offer): void {
   // A Factory taken up with no design chosen for it: the member's designs are shown, to choose one.
   if (tool === BOX && S.design === null) return toolHooks.designs();
   if (tool !== BOX) S.design = null;
+  if (tool !== S.factoryPlan?.kind) S.factoryPlan = null;
   go({ do: "pick", tool, ...(buyer ? { buyer } : {}) });
   // Taking up a tool closes the card pinned open.
   if (tool !== null) closeCards();
@@ -261,9 +265,14 @@ function buildAim(kind: Kind, x: number, y: number): Aim {
   const raises = raisedOn(kind, i);
   // A Factory is asked for with the design chosen for it, as its build names it.
   const lay = kind === BOX && S.design !== null ? { grade, design: S.design } : { grade };
-  const why = reachOf(buildAct(kind, x, y)) ?? refusal(w, kind, x, y, coins(), S.dir, lay);
+  const plan = S.factoryPlan?.kind === kind ? S.factoryPlan : null;
+  const price = plan ? factoryPrice(w, plan) : priceAt(w, kind, x, y, grade);
+  const why =
+    reachOf(buildAct(kind, x, y)) ??
+    refusal(w, kind, x, y, coins(), S.dir, lay) ??
+    (plan && coins() < price ? "Not enough Coins for the machines inside" : null);
   return {
-    ...aimed(x, y, why, priceAt(w, kind, x, y, grade), far),
+    ...aimed(x, y, why, price, far),
     grade,
     ...(raises === undefined ? {} : { raises }),
   };
@@ -531,6 +540,10 @@ export function pickFrom(tx: number, ty: number): boolean {
   if (isGraded(k)) S.grades[k] = S.world.grade[i] ?? 1;
   // Another Factory does the design of the one it was picked from.
   if (k === BOX) S.design = boxDesignAt(S.world, i) ?? null;
+  if (isFactory(k)) {
+    const f = S.world.factories.get(i);
+    S.factoryPlan = f ? anotherFactory(f) : null;
+  }
   setTool(k);
   // Another stands at the clock of the piece it was picked from.
   S.clock = clockAt(S.world.holders, holderOf(S.world, i));

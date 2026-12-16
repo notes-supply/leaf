@@ -10,7 +10,7 @@
 import { GROW, type GrowInfo } from "./content/grow.ts";
 import { DEPOT_SHARES, ITEM, type ItemInfo, type ItemName, ITEMS, SEAM_SIZES, type Wants } from "./content/items.ts";
 import { ladderDone } from "./content/lines.ts";
-import { BLUEPRINT, BUFFER, DESIGN_ROOMS, GRADES, TICKS } from "./content/machines.ts";
+import { BLUEPRINT, BUFFER, DESIGN_ROOMS, FACTORY_SIZES, GRADES, TICKS } from "./content/machines.ts";
 export { ACROSS } from "./content/machines.ts";
 import { MIXES } from "./content/mixes.ts";
 import { NODES, START, type Tool, TOOLS, type Unlocks } from "./content/nodes.ts";
@@ -101,6 +101,12 @@ export const LEAPFROG = kind("leapfrog");
 /** The reactor and its generator (`heat.ts`), and what a reactor burns and leaves. */
 export const REACTOR = kind("reactor");
 export const GENERATOR = kind("generator");
+export const FACTORY1 = kind("factory");
+export const FACTORY2 = kind("factory2");
+export const FACTORY3 = kind("factory3");
+export const HATCH = kind("hatch");
+export const isFactory = (k: number): boolean => k === FACTORY1 || k === FACTORY2 || k === FACTORY3;
+export const factorySize = (k: number) => FACTORY_SIZES[k - FACTORY1];
 export const STUDY = kind("study");
 export const STOP = kind("stop");
 export const BREAKER = kind("breaker");
@@ -183,7 +189,12 @@ export const GRADED = flagOf((d) => d.graded);
 export const HOLDS = flagOf((d) => d.holds);
 export const SHUTS = flagOf((d) => d.shuts);
 /** Machines with room for an input beside an outlet. Other pieces keep their own rules for sides. */
-export const FRONT_INPUTS = flagOf((d) => d.ports?.out.length && d.ports.in.some(([, , side]) => side === 0));
+export const FRONT_INPUTS = flagOf(
+  (d) =>
+    d.ports?.out.length &&
+    !d.ports.out.some((o) => o.side !== undefined) &&
+    d.ports.in.some(([, , side]) => side === 0),
+);
 export const CARRIES = flagOf((d) => d.carries);
 /** The kinds with a line's colour, with their line (`LINED`) or alone; and those that hand by ways (ahead, left, right). */
 export const TINTED = flagOf((d) => d.tint);
@@ -858,7 +869,7 @@ const RECIPE_LOCKS = ALL_ITEMS.map((k) =>
 const kindWord = (k: Kind): string => (KIND_INFO[k]?.name ?? "").toLowerCase();
 const BUILD_LOCKS = ALL_KINDS.map((k) => {
   if (k === CARTDOCK || k === UNPACKER) return `Take an outpost to use the ${kindWord(k)}`;
-  if (FIXED[k] || k === BOX || START.kinds?.includes(kindName(k))) return null;
+  if (FIXED[k] || k === BOX || isFactory(k) || START.kinds?.includes(kindName(k))) return null;
   return opensWith((u) => u.kinds?.includes(kindName(k)));
 });
 // Goal order isn't grade order. A grant of grade III can also be the first way to build II.
@@ -897,6 +908,13 @@ export function locked(open: Open, ask: Lock): string | null {
   if ("build" in ask) {
     const g = gradeOf(ask.build, ask.grade);
     // A box stands once designs are open (`Open.designs`), at its one grade.
+    const size = factorySize(ask.build);
+    if (size)
+      return !open.designs || open.designs.upTo < size.tier
+        ? "Finish the tier " + size.tier + " commission to build this Factory"
+        : g > 1
+          ? "A Factory has one grade"
+          : null;
     if (ask.build === BOX)
       return open.designs === null
         ? "Factories open once tier 6's commission is finished"

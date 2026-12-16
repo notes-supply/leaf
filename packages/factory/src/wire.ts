@@ -63,6 +63,7 @@ import {
   GOALS,
   GRADED,
   GROW_OF,
+  HATCH,
   holdsMost,
   isFolio,
   isItem,
@@ -141,6 +142,7 @@ import {
   changed,
   counts,
   enough,
+  type Factory,
   held,
   hold,
   holderOf,
@@ -301,7 +303,7 @@ export function accepts(y: Yard, to: number, n: number, side: number, wire: Wire
     // The pair is already being offered in turn. Asking about the other
     // side again can reserve a place for a later item behind its sorter.
     if (flags & PAIRED || (k === BELT && !(flags & OPPOSED))) return carrierRoom(y, to, wire);
-    return ROOM[JOINER]?.(KIT, y, to, n, side, wire) ?? false;
+    return ROOM[JOINER]?.(KIT, y, to, n, side, wire, to) ?? false;
   }
   if (PLAIN[k] === 1) return carrierRoom(y, to, wire);
   // A piece of more than one tile takes on the tile handed to, by its ports (`Wire.taken`), and as itself.
@@ -312,7 +314,7 @@ export function accepts(y: Yard, to: number, n: number, side: number, wire: Wire
   // `makerRoom` already requires `takesUpTo > 0`, which strictly implies `makerWants`.
   if (takesIt === makerWants && roomFor === makerRoom) return makerRoom(KIT, y, own, n, side, wire);
   return (
-    takesIt !== undefined && roomFor !== undefined && takesIt(KIT, y, own, n) && roomFor(KIT, y, own, n, side, wire)
+    takesIt !== undefined && roomFor !== undefined && takesIt(KIT, y, own, n) && roomFor(KIT, y, own, n, side, wire, to)
   );
 }
 
@@ -335,7 +337,7 @@ function handTo(
     if (wire.taps && wire.taps[to] && pickedUp(y, to, n, wire)) return over;
     return handIntoCarrier(y, to, n, side, over, vFrom, fromWait, wire, deliveryOf(wire), depth);
   }
-  GIVE[k]?.(KIT, y, pieceOf(y, to), n, side, over, wire);
+  GIVE[k]?.(KIT, y, pieceOf(y, to), n, side, over, wire, to);
   return over;
 }
 
@@ -427,7 +429,7 @@ export function sendOut(y: Yard, i: number, r: number, wire: Wire): boolean {
 
 /** A holder offers its item to an adjacent tile or the Arm taking from
  * this outlet. Neither can fall through onto a belt crossed on the way. */
-function offer(y: Yard, to: number, n: number, side: number, wire: Wire): boolean {
+export function offer(y: Yard, to: number, n: number, side: number, wire: Wire): boolean {
   if (accepts(y, to, n, side, wire)) {
     handTo(y, to, n, side, 0, 0, true, wire, 0);
     return true;
@@ -696,7 +698,7 @@ export function* wireSteps(y: Yard): Steps<Wire> {
   const reactors: number[] = [];
   const generators: number[] = [];
   // Power in thousandths: a piece draws its kind's power once for each power its grade draws (`drawnAt`), on its clock's curve (`drawOf`).
-  let steady = y.open.depot * POWER;
+  let steady = y.inside ? 0 : y.open.depot * POWER;
   let demand = 0;
   for (let i = 0; i < n; i++) {
     const k = kind[i] ?? NONE;
@@ -768,6 +770,7 @@ export function* wireSteps(y: Yard): Steps<Wire> {
   yield;
   const recipes = ALL_KINDS.map((k) => recipesFor(y.open, k));
   const wire: Wire = {
+    factories: Array.from(y.factories.values()).toSorted((a, b) => a.tile - b.tile),
     ...transport,
     handSteps: handSteps(y, order, transport.nodeOf, transport.segCount),
     unpacking: kind.includes(UNPACKER) ? { sent: new Uint8Array(y.holders.size), powered: false } : null,
@@ -885,14 +888,32 @@ export interface Power {
   readonly speed: number;
 }
 
+/** An underclocked floor runs on a share of the ticks. Show its average draw,
+ * so the power meter doesn't flash on and off as the shell earns a tick. */
+export function floorPace(f: Factory): number {
+  const { yard, tile } = f;
+  if (!litBig(yard, yard.lit, tile)) return 0;
+  const r = holderOf(yard, tile);
+  return yard.holders.den[r] ? (yard.holders.num[r] ?? 0) / (yard.holders.den[r] ?? 1) : 1;
+}
+
 export function power(y: Yard): Power {
-  if (!y.wire) rewire(y);
-  const short = y.demand > y.supply;
+  if (y.inside) return power(y.inside.yard);
+  const wire = wireOf(y);
+  let { demand, supply } = y;
+  for (const f of wire.factories) {
+    const pace = floorPace(f);
+    if (!pace) continue;
+    const floor = wireOf(f.floor);
+    demand += floor.demand * pace;
+    supply += f.floor.supply * pace;
+  }
+  const short = demand > supply;
   return {
-    supply: y.supply / POWER,
-    demand: y.demand / POWER,
-    pace: short ? y.supply / y.demand : 1,
-    speed: short ? Math.floor((y.supply * 100) / y.demand) : 100,
+    supply: supply / POWER,
+    demand: demand / POWER,
+    pace: short ? supply / demand : 1,
+    speed: short ? Math.floor((supply * 100) / demand) : 100,
   };
 }
 
@@ -917,6 +938,7 @@ const whole = (v: unknown, most: number): number | null =>
  */
 export const KIT: Kit = {
   // The tables.
+  HATCH,
   NONE,
   ITEM_COUNT,
   ALL_ITEMS,

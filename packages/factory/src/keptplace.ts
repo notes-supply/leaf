@@ -17,7 +17,16 @@ import { chargeOf, keptCharge } from "./clocks.ts";
 import { deckAt } from "./content/projects.ts";
 import { tally, untally } from "./counted.ts";
 import { deckLand } from "./deck.ts";
-import { isLandId, type KeptLand, keptLandOf, keptOn, type Lands, piecesOn, tileOn } from "./keptland.ts";
+import {
+  isLandId,
+  type KeptLand,
+  keptLandOf,
+  keptOn,
+  type Lands,
+  piecesOn,
+  tileFromCorner,
+  tileOn,
+} from "./keptland.ts";
 import { type Land, plotName, plotNamed } from "./land.ts";
 import { keptNames, knownHere, regraded } from "./named.ts";
 import { emptyPlace, emptyYard } from "./newyard.ts";
@@ -29,6 +38,8 @@ import {
   type Goal,
   highest,
   HOLDS,
+  isFactory,
+  isItem,
   isKind,
   MILLI,
   NONE,
@@ -327,4 +338,89 @@ function outpostRead(
   const pieces = on && bytes ? unpackCells(bytes, on.w * on.h) : null;
   if (!on || !Array.isArray(pieces) || !knownHere(keptNames(o, pieces, [], on.w * on.h), land)) return null;
   return { site, land, on, pieces };
+}
+
+/** A shell is packed among the ordinary pieces. Its own record keeps a stable address, the
+ * machines on the other side and any goods already crossing the wall. */
+export function* keptFloors(home: Yard): Steps<Rec[]> {
+  const floors: Rec[] = [];
+  for (const y of [home, ...home.outposts]) {
+    for (const f of Array.from(y.factories.values()).toSorted((a, b) => a.tile - b.tile)) {
+      yield;
+      floors.push({
+        yard: y.site,
+        at: tileFromCorner(y.land, f.tile),
+        kind: y.kind[f.tile],
+        site: f.floor.site,
+        ...(f.plan > 0 ? { plan: f.plan, version: f.version } : {}),
+        cells: toBase64(yield* packCellSteps(f.floor)),
+        ports: f.ports.map((p) => (p.count ? [Number(p.inward)].concat(Array.from(p.cargo.subarray(0, p.count))) : [])),
+      });
+    }
+  }
+  return floors;
+}
+
+/** Missing or duplicate floors make the entire save unreadable. There is no fallback to an
+ * empty shell when a layout, a kind or a travelling item is unknown. */
+export function* floorsOnto(home: Yard, raw: Rec, studied: Goal | undefined): Steps<boolean> {
+  if (raw.factorySerial === undefined) return !home.factorySerial && raw.floors === undefined;
+  const serial = whole(raw.factorySerial, SITE_MOST);
+  if (!serial || !Array.isArray(raw.floors) || raw.floors.length !== home.factorySerial) return false;
+  const sites = new Set<number>();
+  let index = 0;
+  for (const y of [home, ...home.outposts]) {
+    for (const f of Array.from(y.factories.values()).toSorted((a, b) => a.tile - b.tile)) {
+      yield;
+      const o: unknown = raw.floors[index++];
+      if (
+        !isRec(o) ||
+        o.yard !== y.site ||
+        o.at !== tileFromCorner(y.land, f.tile) ||
+        o.kind !== y.kind[f.tile] ||
+        typeof o.site !== "number" ||
+        !whole(-o.site, serial) ||
+        sites.has(o.site) ||
+        typeof o.cells !== "string" ||
+        !Array.isArray(o.ports) ||
+        o.ports.length !== f.ports.length
+      )
+        return false;
+      sites.add(o.site);
+      if (o.plan !== undefined) {
+        const plan = home.factoryPlans.find((b) => b.id === o.plan && b.kind === o.kind);
+        if (!plan) return false;
+        const version = whole(o.version, plan.version);
+        if (!version) return false;
+        f.plan = plan.id;
+        f.version = version;
+      }
+      Object.assign(f.floor, { site: o.site });
+      const bytes = fromBase64(o.cells);
+      const pieces = bytes && unpackCells(bytes, f.floor.kind.length);
+      if (!Array.isArray(pieces) || pieces.some((p) => !isKind(p.kind) || isFactory(p.kind) || p.kind === BOX))
+        return false;
+      reserve(
+        f.floor,
+        pieces.filter((p) => HOLDS[p.kind] === 1).length,
+        pieces.filter((p) => (p.span ?? 0) > 0).length,
+      );
+      if ((yield* stand(f.floor, pieces, studied, false, false)) !== 0) return false;
+      if (pieces.some((p) => f.floor.kind[p.tile] !== p.kind)) return false;
+      for (let j = 0; j < f.ports.length; j++) {
+        const items: unknown = o.ports[j],
+          p = f.ports[j];
+        if (!p || !Array.isArray(items)) return false;
+        if (!items.length) continue;
+        if (items.length < 2 || items.length > 1 + p.cargo.length || (items[0] !== 0 && items[0] !== 1)) return false;
+        p.inward = items[0] === 1;
+        for (const n of items.slice(1)) {
+          if (typeof n !== "number" || !Number.isInteger(n) || !isItem(n)) return false;
+          p.cargo[p.count++] = n;
+        }
+      }
+    }
+  }
+  home.factorySerial = serial;
+  return true;
 }

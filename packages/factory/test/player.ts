@@ -521,12 +521,12 @@ export class Player {
    * Plays `n` commands, now and then a tick ahead or in the past, with ticks between; `after` is
    * shown the yard after each command and the ticks after it.
    */
-  play(n: number, after?: (y: F.Yard) => void): void {
+  play(n: number, after?: (y: F.Yard) => void, opening: readonly Rec[] = []): void {
     const y = this.y;
     for (let k = 0; k < n; k++) {
       const ahead = this.r() < 0.2 ? this.int(80) : 0;
       const tick = this.r() < 0.05 ? Math.max(0, y.tick - 1 - this.int(5)) : y.tick + ahead;
-      const c = F.readCommand({ ...this.command(), tick });
+      const c = F.readCommand({ ...(opening[k] ?? this.command()), tick });
       if (!c || noSuchPlot(c)) continue;
       // What the page would write for it reads back as the same command.
       expect(F.readCommand(JSON.parse(JSON.stringify(F.writeCommand(c))))).toEqual(c);
