@@ -82,8 +82,8 @@ def read(number, *, reviews=True):
           }
         }
     """.strip()))["data"]["repository"]["pullRequest"]
-    commit = data["commits"]["nodes"][0]["commit"]
-    checks = check_state(commit["statusCheckRollup"] or {})
+    nodes = data["commits"]["nodes"]
+    checks = check_state(nodes[0]["commit"]["statusCheckRollup"] or {}) if nodes else "MISSING"
     if not reviews:
         return data, checks
     findings = []
@@ -154,7 +154,10 @@ def validate(data, expected):
         sys.exit("Wrong base or head moved. Read the current PR.")
     if data["state"] == "MERGED":
         return
-    if data["commits"]["nodes"][0]["commit"]["oid"] != expected:
+    nodes = data["commits"]["nodes"]
+    if data["state"] == "CLOSED":
+        sys.exit("GitHub closed this PR without recording a merge. Check the commit on main.")
+    if not nodes or nodes[0]["commit"]["oid"] != expected:
         sys.exit("Head and checks disagree.")
     if data["state"] != "OPEN" or data["isDraft"] or data["reviewDecision"] in (
         "CHANGES_REQUESTED", "REVIEW_REQUIRED"
@@ -404,7 +407,7 @@ def finish(common, rows, tip):
                    queued=round(rider.queued), ci=round(rider.ci))
         save(common, row)
         records.append(row)
-        print(f"Merged #{rider.number} {sha} in {tip}", flush=True)
+        print(f"On main #{rider.number} {sha} in {tip}", flush=True)
     release = rollout(tip)
     verified = time.time()
     for row in records:
@@ -435,10 +438,15 @@ def has_findings(data):
     )
 
 
+def parallel(fn, items):
+    # Wait for every in-flight call, including on failure, before cleanup.
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        return list(pool.map(fn, items))
+
+
 def ready(riders):
     keep = []
-    with ThreadPoolExecutor(max_workers=4) as pool:
-        snapshots = list(pool.map(read, (r.number for r in riders)))
+    snapshots = parallel(read, (r.number for r in riders))
     for rider, (data, checks) in zip(riders, snapshots):
         if not rider.live():
             rider.reject("The caller left or ran out of time.")
@@ -500,26 +508,93 @@ def compose(main, riders, *, retry=False):
     return Candidate(rows, tree) if rows else None
 
 
+def push_refs(changes):
+    leases = [f"--force-with-lease=refs/heads/{branch}:{old}" for branch, old, _ in changes]
+    refs = [f"{new}:refs/heads/{branch}" for branch, _, new in changes]
+    run("git", "push", "--quiet", "--atomic", *leases, "origin", *refs)
+
+
+def set_base(rider, branch):
+    pr = api(f"pulls/{rider.number}", "--method", "PATCH", "-f", "base=" + branch)
+    if pr["base"]["ref"] != branch or pr["head"]["ref"] != rider.branch or pr["state"] != "open":
+        raise RuntimeError(f"#{rider.number} changed while preparing the group")
+
+
+def prepared(pair):
+    rider, sha = pair
+    for delay in (0, 1, 2, 4, 8):
+        if delay:
+            time.sleep(delay)
+        data, _ = read(rider.number)
+        commits = data["commits"]["nodes"]
+        if (data["baseRefName"] == "main" and data["headRefOid"] == sha
+                and commits and commits[0]["commit"]["oid"] == sha):
+            try:
+                validate(data, sha)
+            except SystemExit as error:
+                raise RuntimeError(f"#{rider.number} {error}") from error
+            if data["state"] == "OPEN" and data["headRefName"] == rider.branch and not has_findings(data):
+                return
+            break
+    raise RuntimeError(f"#{rider.number} did not confirm the prepared head on main")
+
+
 def publish(main, candidate):
-    # GitHub recognises an indirect merge when the PR tip becomes reachable
-    # from main. Advance main and put each PR at its own squash in ONE ref
-    # transaction. A push to *any* branch aborts the whole operation.
-    leases = ["--force-with-lease=refs/heads/main:" + main]
-    refs = [candidate.tip + ":refs/heads/main"]
+    # A simultaneous push to main and the PR heads closes the PRs with empty
+    # diffs. GitHub must see the squash heads *before* they reach main.
+    rows = candidate.rows
     if (run("git", "rev-parse", candidate.tip + "^{tree}") != candidate.tree
-            or run("git", "rev-parse", f"{candidate.tip}~{len(candidate.rows)}") != main):
+            or run("git", "rev-parse", f"{candidate.tip}~{len(rows)}") != main):
         raise RuntimeError("The proposed push differs from the checked tree or base")
-    for rider, sha in candidate.rows:
-        ref = "refs/heads/" + rider.branch
+    changes = []
+    for rider, sha in rows:
         run("git", "update-ref", f"refs/leaf-ship/original/{rider.number}/{rider.head}", rider.head)
-        leases.append(f"--force-with-lease={ref}:{rider.head}")
-        refs.append(f"{sha}:{ref}")
+        changes.append((rider.branch, rider.head, sha))
+
+    # Use a copy of the exact base during the one synchronize event. CI
+    # already checked the combined diff and the original PRs have their notes.
+    stage = "leaf-ship/prepare-" + uuid4().hex
+    push_refs([(stage, "", main)])
     try:
-        run("git", "push", "--quiet", "--atomic", *leases, "origin", *refs)
-    except subprocess.SubprocessError:
-        # A lost response is not a failed push.
-        if live_main() != candidate.tip:
-            raise
+        try:
+            parallel(lambda pair: set_base(pair[0], stage), rows)
+            push_refs(changes)
+        finally:
+            # Even a partial retarget must be undone. Never delete a base
+            # while there might still be a PR pointing at it.
+            parallel(lambda pair: set_base(pair[0], "main"), rows)
+            push_refs([(stage, main, "")])
+        parallel(prepared, rows)
+        if not all(r.live() for r, _ in rows):
+            raise RuntimeError("A caller left during publication")
+        # No PR ref should change here. Include their exact leases to reject
+        # a concurrent push when Git negotiates the update to main.
+        push_refs([("main", main, candidate.tip)] + [(b, sha, sha) for b, _, sha in changes])
+    except BaseException:
+        # A lost response is not a failed push. Otherwise put back only our
+        # own writes, without overwriting a builder who pushed in the meantime.
+        if live_main() == candidate.tip:
+            return
+        remote = run("git", "ls-remote", "--refs", "origin", *("refs/heads/" + b for b, _, _ in changes))
+        heads = {ref: sha for sha, ref in (line.split() for line in remote.splitlines())}
+        for branch, original, squash in changes:
+            if heads.get("refs/heads/" + branch) == squash:
+                try:
+                    push_refs([(branch, squash, original)])
+                except subprocess.SubprocessError:
+                    print(f"Could not restore {branch}. Original head {original}.", flush=True)
+        raise
+
+
+def confirmed(pair):
+    rider, sha = pair
+    try:
+        data, _ = read(rider.number, reviews=False)
+        if data["state"] == "MERGED" and data["headRefOid"] == sha:
+            return True
+    except (OSError, KeyError, ValueError, TypeError, subprocess.SubprocessError):
+        pass
+    return False
 
 
 @contextmanager
@@ -689,10 +764,14 @@ def batch(common, mine, lock):
             release = finish(common, winner.rows, winner.tip)
         except (Exception, SystemExit) as error:
             for rider, sha in winner.rows:
-                rider.tell(error=f"#{rider.number} merged {sha} in {winner.tip}. Rollout unverified. {error}")
+                rider.tell(error=f"#{rider.number} on main {sha} in {winner.tip}. Rollout unverified. {error}")
         else:
-            for rider, sha in winner.rows:
-                rider.tell(done=f"#{rider.number} merged {sha} in {winner.tip}. {release}")
+            for (rider, sha), merged in zip(winner.rows, parallel(confirmed, winner.rows)):
+                if merged:
+                    rider.tell(done=f"#{rider.number} merged {sha} in {winner.tip}. {release}")
+                else:
+                    rider.tell(error=f"#{rider.number} on main {sha} in {winner.tip}. {release}. "
+                                     f"GitHub did not confirm the PR merge. Check ./leaf read {rider.number}.")
     return True
 
 

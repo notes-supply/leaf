@@ -345,6 +345,15 @@ class Ship(unittest.TestCase):
             self.ship(1, self.head)
         self.assertFalse(self.merges)
 
+    def test_a_closed_pr_with_no_remaining_diff_still_reads_without_a_commit(self):
+        self.request.update(state="CLOSED", commits={"nodes": []})
+        data = json.dumps({"data": {"repository": {"pullRequest": self.request}}})
+        with patch.dict(self.ship.__globals__, run=lambda *a: data):
+            pr, checks = self.ship.__globals__["read"](1)
+        self.assertEqual((pr["state"], checks), ("CLOSED", "MISSING"))
+        with self.assertRaisesRegex(SystemExit, "closed"):
+            self.ship.__globals__["validate"](pr, self.head)
+
     def test_only_a_replaced_note_cancellation_can_be_dropped(self):
         state = self.ship.__globals__["check_state"]
         jobs = [{"name": "ci", "conclusion": "SUCCESS"}, {"name": "write", "conclusion": "CANCELLED"}]
@@ -547,6 +556,9 @@ class Group(unittest.TestCase):
         self.enterContext(patch.dict(self.ops, ROOT=self.local, read=self.read, api=self.api,
                                      before_merge=lambda: None, rollout=self.rollout))
         self.others = {}
+        self.bases = dict.fromkeys(self.heads, "main")
+        self.seen = set()
+        self.closed = None
         self.runs, self.rollouts, self.solo = [], [], []
         self.bad = self.finding = None
         self.during = lambda: None
@@ -555,11 +567,19 @@ class Group(unittest.TestCase):
     def read(self, n, *, reviews=True):
         head = self.git("rev-parse", f"pr-{n}")
         tree = self.git("rev-parse", head + "^{tree}")
+        # A simultaneous ref update closes the PR before GitHub records
+        # its new tip. Only a previously observed head counts as merged.
+        if head in self.git("rev-list", "main").splitlines():
+            merged = (n, head) in self.seen and self.closed != n
+            return dict(state="MERGED" if merged else "CLOSED", headRefOid=head,
+                        mergeCommit=dict(oid=head) if merged else None), "MISSING"
+        if self.bases[n] == "main":
+            self.seen.add((n, head))
         ci = dict(name="ci", conclusion="SUCCESS", steps=dict(nodes=[dict(name=self.ops["STAMP"] + tree)]))
         commit = dict(oid=head, statusCheckRollup=dict(contexts=dict(nodes=[ci])))
         author = dict(name=f"Builder {n}", email=f"builder{n}@example.org")
         threads = [dict(isResolved=False, isOutdated=False)] if n == self.finding else []
-        return dict(state="OPEN", headRefOid=head, headRefName=f"pr-{n}", baseRefName="main",
+        return dict(state="OPEN", headRefOid=head, headRefName=f"pr-{n}", baseRefName=self.bases[n],
                     isDraft=False, isCrossRepository=False, reviewDecision=None, title=f"Change {n}",
                     commits=dict(nodes=[dict(commit=commit)]), first=dict(nodes=[dict(commit=dict(author=author))]),
                     baseRef=dict(target=dict(oid=self.base)), baseRefOid=self.base, mergeable="MERGEABLE",
@@ -578,6 +598,10 @@ class Group(unittest.TestCase):
         if path == "pulls/1/merge":
             self.solo.append(path)
             return dict(merged=True, sha=self.heads[1])
+        if path.startswith("pulls/"):
+            n = int(path.split("/")[1])
+            self.bases[n] = args[-1].removeprefix("base=")
+            return dict(state="open", base=dict(ref=self.bases[n]), head=dict(ref=f"pr-{n}"))
         if path == "actions/workflows/ship.yml/dispatches":
             with (self.local / "leaf-ship.lock").open("a") as lock:
                 fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
@@ -631,6 +655,7 @@ class Group(unittest.TestCase):
                 self.assertIn(sha, self.result(n)["done"])
                 self.assertIn(tip, self.result(n)["done"])
         self.assertEqual(self.git("for-each-ref", "refs/heads/leaf-ship/"), "")
+        self.assertEqual(set(self.bases.values()), {"main"})
 
     def test_one_ci_tree_one_push_and_one_verified_release_for_three_squashes(self):
         self.shipped(1, 2, 3)
@@ -726,6 +751,31 @@ class Group(unittest.TestCase):
         self.assertEqual(self.git("rev-parse", "pr-2"), self.heads[2])
         self.assertEqual(self.git("show", "pr-3:last"), "push")
         self.assertEqual(self.solo, ["pulls/1/merge"])
+
+    def test_a_late_push_after_preparation_restores_other_heads_and_preserves_the_new_push(self):
+        push = self.ops["push_refs"]
+
+        def race(changes):
+            if changes[0][0] == "main":
+                self.change("pr-3", "last", "push", self.heads[3])
+            push(changes)
+
+        with patch.dict(self.ops, push_refs=race):
+            self.ship(1, self.heads[1])
+        self.assertEqual(self.git("rev-parse", "main"), self.base)
+        self.assertEqual(self.git("rev-parse", "pr-1"), self.heads[1])
+        self.assertEqual(self.git("rev-parse", "pr-2"), self.heads[2])
+        self.assertEqual(self.git("show", "pr-3:last"), "push")
+        self.assertEqual(set(self.bases.values()), {"main"})
+        self.assertEqual(self.solo, ["pulls/1/merge"])
+
+    def test_an_unconfirmed_merge_is_reported_only_to_that_caller_and_never_merged_again(self):
+        self.closed = 2
+        self.ship(1, self.heads[1])
+        self.assertIn("did not confirm", self.result(2)["error"])
+        self.assertIn("done", self.result(3))
+        self.assertEqual(self.rollouts, [self.git("rev-parse", "main")])
+        self.assertFalse(self.solo)
 
     def test_a_held_release_can_resume_at_the_shared_tip_from_an_earlier_squash(self):
         self.held = True
