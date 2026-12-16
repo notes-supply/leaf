@@ -494,6 +494,224 @@ class Ship(unittest.TestCase):
             self.assertEqual(ahead(third), "2")
 
 
+class Group(unittest.TestCase):
+    """Run the real queue and Git transport. Only GitHub and thasus are stand-ins."""
+
+    def git(self, *args, data="", local=False):
+        return subprocess.check_output(["git", "-C", self.local if local else self.remote, *args],
+                                       input=data, text=True).strip()
+
+    def change(self, branch, name, contents, parent):
+        blob = self.git("hash-object", "-w", "--stdin", data=contents)
+        tree = self.git("mktree", data=f"100644 blob {blob}\t{name}\n")
+        sha = self.git("commit-tree", tree, "-p", parent, "-m", contents)
+        self.git("update-ref", "refs/heads/" + branch, sha)
+        return sha
+
+    def setUp(self):
+        tmp = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.remote, self.local = tmp / "remote", tmp / "local"
+        for local in (True, False):
+            (self.local if local else self.remote).mkdir()
+            self.git("init", "--quiet", "--bare", local=local)
+            self.git("config", "user.name", "Ship test", local=local)
+            self.git("config", "user.email", "test@example.org", local=local)
+        self.git("remote", "add", "origin", str(self.remote), local=True)
+        self.base = self.git("commit-tree", self.git("mktree"), "-m", "root")
+        self.git("update-ref", "refs/heads/main", self.base)
+        self.heads = {n: self.change(f"pr-{n}", f"file-{n}", str(n), self.base) for n in (1, 2, 3)}
+        self.ship = runpy.run_path(str(Path(__file__).parents[1] / "scripts/leaf-ship.py"))["ship"]
+        self.ops = self.ship.__globals__
+        self.output = self.enterContext(contextlib.redirect_stdout(io.StringIO()))
+        self.enterContext(patch.dict(self.ops, ROOT=self.local, read=self.read, api=self.api,
+                                     before_merge=lambda: None, rollout=self.rollout))
+        self.others = {}
+        self.runs, self.rollouts, self.solo = [], [], []
+        self.bad = self.finding = None
+        self.during = lambda: None
+        self.missing_stamp = self.held = False
+
+    def read(self, n, *, reviews=True):
+        head = self.git("rev-parse", f"pr-{n}")
+        tree = self.git("rev-parse", head + "^{tree}")
+        ci = dict(name="ci", conclusion="SUCCESS", steps=dict(nodes=[dict(name=self.ops["STAMP"] + tree)]))
+        commit = dict(oid=head, statusCheckRollup=dict(contexts=dict(nodes=[ci])))
+        author = dict(name=f"Builder {n}", email=f"builder{n}@example.org")
+        threads = [dict(isResolved=False, isOutdated=False)] if n == self.finding else []
+        return dict(state="OPEN", headRefOid=head, headRefName=f"pr-{n}", baseRefName="main",
+                    isDraft=False, isCrossRepository=False, reviewDecision=None, title=f"Change {n}",
+                    commits=dict(nodes=[dict(commit=commit)]), first=dict(nodes=[dict(commit=dict(author=author))]),
+                    baseRef=dict(target=dict(oid=self.base)), baseRefOid=self.base, mergeable="MERGEABLE",
+                    potentialMergeCommit=dict(tree=dict(oid=tree), parents=dict(nodes=[dict(oid=self.base), dict(oid=head)])),
+                    reviewThreads=dict(nodes=threads, pageInfo=dict(hasNextPage=False))), "SUCCESS"
+
+    def api(self, path, *args):
+        if path.startswith("actions/workflows/release.yml"):
+            # Two more green callers enter while the first checks Release.
+            if not self.others:
+                for n in (2, 3):
+                    entry = dict(number=n, head=self.heads[n], started=self.ops["time"].monotonic() - 12 * n,
+                                 ci=0, until=None)
+                    self.others[n] = self.enterContext(self.ops["ticket"](self.local, n, entry))
+            return {"workflow_runs": []}
+        if path == "pulls/1/merge":
+            self.solo.append(path)
+            return dict(merged=True, sha=self.heads[1])
+        if path == "actions/workflows/ship.yml/dispatches":
+            with (self.local / "leaf-ship.lock").open("a") as lock:
+                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            fields = dict(arg.split("=", 1) for arg in args if "=" in arg)
+            self.run_head = self.git("rev-parse", fields["ref"])
+            self.jobs = []
+            trees = []
+            for sha in json.loads(fields["inputs[candidates]"]):
+                self.assertEqual(self.git("rev-parse", sha + "^1"), fields["inputs[base]"])
+                tree = self.git("rev-parse", sha + "^{tree}")
+                files = self.git("ls-tree", "--name-only", tree).splitlines()
+                trees.append(tree)
+                conclusion = "failure" if f"file-{self.bad}" in files else "success"
+                stamp = self.ops["STAMP"] + ("0" * 40 if self.missing_stamp else tree)
+                self.jobs.append(dict(name=f"check ({sha}) / ci", head_sha=self.run_head, conclusion=conclusion,
+                                      steps=[dict(name=stamp, conclusion=conclusion)]))
+            self.runs.append(trees)
+            if len(self.runs) == 1:
+                self.during()
+            return dict(workflow_run_id=len(self.runs))
+        if path == f"actions/runs/{len(self.runs)}":
+            failed = any(job["conclusion"] == "failure" for job in self.jobs)
+            return dict(head_sha=self.run_head, event="workflow_dispatch", path=".github/workflows/ship.yml",
+                        status="completed", conclusion="failure" if failed else "success", run_attempt=1)
+        self.assertIn("/attempts/1/jobs?", path)
+        return dict(jobs=self.jobs, total_count=len(self.jobs))
+
+    def rollout(self, tip):
+        self.rollouts.append(tip)
+        if self.held:
+            sys.exit("Release held")
+        return "Release verified " + tip
+
+    def result(self, number):
+        return json.loads(self.ops["reply"](self.others[number]).read_text())
+
+    def shipped(self, *numbers, base=None):
+        self.ship(1, self.heads[1])
+        tip = self.git("rev-parse", "main")
+        self.assertEqual(self.solo, [])
+        self.assertEqual(self.rollouts, [tip])
+        self.assertIn(self.git("rev-parse", "main^{tree}"), self.runs[-1])
+        commits = self.git("rev-list", "--reverse", (base or self.base) + "..main").splitlines()
+        self.assertEqual(len(commits), len(numbers))
+        for sha, n in zip(commits, numbers):
+            self.assertEqual(self.git("rev-parse", f"pr-{n}"), sha)
+            self.assertEqual(self.git("show", "-s", "--format=%an %s", sha), f"Builder {n} Change {n} (#{n})")
+            original = f"refs/leaf-ship/original/{n}/{self.heads[n]}"
+            self.assertEqual(self.git("rev-parse", original, local=True), self.heads[n])
+            if n != 1:
+                self.assertIn(sha, self.result(n)["done"])
+                self.assertIn(tip, self.result(n)["done"])
+        self.assertEqual(self.git("for-each-ref", "refs/heads/leaf-ship/"), "")
+
+    def test_one_ci_tree_one_push_and_one_verified_release_for_three_squashes(self):
+        self.shipped(1, 2, 3)
+        self.assertEqual(len(self.runs), 1)
+        self.assertEqual(self.git("ls-tree", "--name-only", "main").splitlines(), ["file-1", "file-2", "file-3"])
+        self.ops["stats"]()
+        self.assertIn("3 verified PRs", self.output.getvalue())
+
+    def test_red_middle_rider_costs_one_more_run_and_stays_open(self):
+        self.bad = 2
+        self.shipped(1, 3)
+        self.assertEqual([len(run) for run in self.runs], [1, 3])
+        self.assertEqual(self.git("rev-parse", "pr-2"), self.heads[2])
+        self.assertNotIn("file-2", self.git("ls-tree", "--name-only", "main"))
+        self.assertIn("actions/runs/1", self.result(2)["error"])
+
+    def test_red_queue_owner_finishes_the_other_ships_before_exiting(self):
+        self.bad = 1
+        with self.assertRaisesRegex(SystemExit, "passed without #1"):
+            self.ship(1, self.heads[1])
+        self.assertEqual(self.git("ls-tree", "--name-only", "main").splitlines(), ["file-2", "file-3"])
+        self.assertIn("done", self.result(2))
+        self.assertIn("done", self.result(3))
+
+    def test_conflicting_second_rider_leaves_before_ci(self):
+        self.heads[2] = self.change("pr-2", "file-1", "other", self.base)
+        self.shipped(1, 3)
+        self.assertEqual(len(self.runs), 1)
+        self.assertIn("Conflict", self.result(2)["error"])
+        self.assertEqual(self.git("show", "main:file-1"), "1")
+
+    def test_main_moving_mid_run_requires_a_new_proof_on_the_new_base(self):
+        def advance():
+            self.new = self.change("main", "new", "new", self.base)
+        self.during = advance
+        self.ship(1, self.heads[1])
+        self.assertEqual(len(self.runs), 2)
+        self.assertEqual(self.git("rev-parse", "main~3"), self.new)
+        self.assertEqual(self.git("show", "main:new"), "new")
+        self.assertEqual([self.git("rev-parse", "main^{tree}")], self.runs[-1])
+
+    def test_head_moving_mid_run_removes_only_that_rider_and_rechecks(self):
+        self.during = lambda: self.change("pr-2", "new", "new", self.heads[2])
+        self.shipped(1, 3)
+        self.assertEqual(len(self.runs), 2)
+        self.assertIn("head moved", self.result(2)["error"])
+        self.assertEqual(self.git("show", "pr-2:new"), "new")
+
+    def test_findings_arriving_in_shared_ci_go_back_to_the_builder(self):
+        self.during = lambda: setattr(self, "finding", 2)
+        self.shipped(1, 3)
+        self.assertIn("findings", self.result(2)["error"])
+
+    def test_a_green_run_with_the_wrong_tree_falls_back_for_every_caller(self):
+        self.missing_stamp = True
+        self.ship(1, self.heads[1])
+        self.assertEqual(self.solo, ["pulls/1/merge"])
+        self.assertEqual(self.git("rev-parse", "main"), self.base)
+        for n in (2, 3):
+            self.assertIn("one PR at a time", self.result(n)["fallback"])
+
+    def test_a_push_in_the_last_gap_rejects_all_ref_updates(self):
+        publish = self.ops["publish"]
+
+        def race(main, candidate):
+            self.change("pr-3", "last", "push", self.heads[3])
+            publish(main, candidate)
+
+        with patch.dict(self.ops, publish=race):
+            self.ship(1, self.heads[1])
+        self.assertEqual(self.git("rev-parse", "main"), self.base)
+        self.assertEqual(self.git("rev-parse", "pr-2"), self.heads[2])
+        self.assertEqual(self.git("show", "pr-3:last"), "push")
+        self.assertEqual(self.solo, ["pulls/1/merge"])
+
+    def test_a_held_release_can_resume_at_the_shared_tip_from_an_earlier_squash(self):
+        self.held = True
+        with self.assertRaisesRegex(SystemExit, "Rollout unverified"):
+            self.ship(1, self.heads[1])
+        tip = self.git("rev-parse", "main")
+        self.assertIn(tip, self.result(2)["error"])
+        self.held = False
+        merge = self.git("rev-parse", "main~2")
+        data = dict(state="MERGED", headRefOid=merge, mergeCommit=dict(oid=merge), baseRefName="main")
+        with patch.dict(self.ops, read=lambda *args, **kw: (data, "SUCCESS")):
+            self.ops["resume"](self.local, 1, self.heads[1], data)
+        self.assertEqual(self.rollouts, [tip, tip])
+        self.assertEqual(len(self.runs), 1)
+
+    def test_the_daily_report_counts_each_verified_pr_once_and_excludes_old_or_pending_rows(self):
+        for number, age in enumerate([1, 3, 5, 90000]):
+            row = dict(number=number, queued=age, ci=2 * age, rollout=age + 4, verified=self.ops["time"].time() - age)
+            self.ops["save"](self.local, row)
+            self.ops["save"](self.local, row)
+        self.ops["save"](self.local, dict(number=5, merged=9))
+        self.ops["stats"]()
+        output = self.output.getvalue()
+        self.assertIn("3 verified PRs", output)
+        self.assertIn("median queued=3 ci=6 rollout=7", output)
+        self.assertIn("worst queued=5 ci=10 rollout=9", output)
+
+
 class Refresh(unittest.TestCase):
     def test_only_the_expected_remote_head_can_gain_main(self):
         # Two bare repositories, so updating a branch cannot depend on a checkout.

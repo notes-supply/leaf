@@ -494,7 +494,8 @@ def main():
             "pictures": ("VIEW [--base REF] [--head REF]", "Compare one view at native size in both browsers"),
             "journeys": ("[--part NAME] [--ref REF]", "Play all Works visits or one from --list"),
             "preview": ("PR|REF [--outposts]", "Open a private Works rehearsal on localhost"),
-            "ship": ("PR FULL_HEAD_SHA [--wait SECONDS]", "Wait for green, merge once and verify the signed release"),
+            "ship": ("PR FULL_HEAD_SHA [--wait SECONDS]", "Ship green PRs together and verify the signed release"),
+            "ship --stats": ("", "Last 24 hours of queue, CI and rollout times"),
             "hold": ("[--by ROLE --why REASON --until UTC] [--all]", "Hold writer restarts or all releases"),
             "rush": ("", "Publish current main once"),
             "resume": ("", "Publish main and resume automatic promotion"),
@@ -502,7 +503,7 @@ def main():
             "flip": ("NAME on|off|default", "Set an outpost or growth override"),
         }
         for name, (usage, detail) in commands.items():
-            if name in ("status", "check") or name in tools:
+            if name in ("status", "check") or name.split()[0] in tools:
                 print(f"  {name:9} {usage:23} {detail}")
         print("\nUse ./leaf COMMAND --help for options.")
         return 0
