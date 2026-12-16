@@ -49,7 +49,6 @@ import {
   restAt,
   restsShown,
   takeTo,
-  zoomSteps,
 } from "../camera.ts";
 import {
   countryBaked,
@@ -508,15 +507,14 @@ const trapAt = (w: World): Pt =>
 /** A world point as the yard's pixels, for the camera. */
 const yardPx = (p: Pt): Pt => ({ x: (p.x - place.x) * TILE, y: (p.y - place.y) * TILE });
 
-/** The view taken, eased, to the nearest step at which the trap is drawn as art (`artReads`, `trap.ts`), over it as it rides; then it follows. */
+/** Follow the trap at the first live yard scale where the trap itself reads.
+ * The intermediate map stops show a held picture of the yard. */
 function toTrapArt(w: World): void {
-  let n = Math.max(zoomSteps(), 0);
-  while (n > furthestStep() && artReads(restAt(n - 1).scale)) n--;
-  while (n < restAt(0).closest && !artReads(restAt(n).scale)) n++;
-  if (on.post?.riding) {
-    while (n < restAt(0).closest && restAt(n).scale < 24) n++;
-  }
-  takeTo(n, () => yardPx(trapAt(w)), "ride");
+  const stops = restsShown();
+  const minimum = Math.max(TILE / S.view.dpr, on.post?.riding ? 24 : 0);
+  const i = stops.findIndex((px) => px >= minimum && artReads(px));
+  const step = furthestStep() + (i < 0 ? stops.length - 1 : i);
+  takeTo(step, () => yardPx(trapAt(w)), "ride");
 }
 
 /** Centre the three letter boxes as a group. Their spacing is asymmetric around the main road.

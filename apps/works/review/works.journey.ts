@@ -2930,7 +2930,6 @@ const visits = {
   reactor: (j: Journey) => j.rows([["Lay a generator by a burning reactor and read its power", () => reactor(j)]]),
   factory: (j: Journey) =>
     j.rows([
-      // Until they are offered: nothing of them at the Town's own address.
       ["Factory in the dock at the normal Town address, Fika explains the walls", () => factorySlot(j)],
       ["Place a blank Factory from its slot", () => placeFactory(j)],
       ["The Factory's clock only goes down", () => clockDown(j)],
