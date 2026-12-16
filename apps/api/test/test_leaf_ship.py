@@ -602,6 +602,9 @@ class Group(unittest.TestCase):
             n = int(path.split("/")[1])
             self.bases[n] = args[-1].removeprefix("base=")
             return dict(state="open", base=dict(ref=self.bases[n]), head=dict(ref=f"pr-{n}"))
+        if path.startswith("actions/workflows/note.yml/runs?"):
+            return dict(workflow_runs=[dict(display_title=base, head_sha=self.git("rev-parse", f"pr-{n}"))
+                                       for n, base in self.bases.items() if base.startswith("leaf-ship/prepare-")])
         if path == "actions/workflows/ship.yml/dispatches":
             with (self.local / "leaf-ship.lock").open("a") as lock:
                 fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
@@ -671,6 +674,39 @@ class Group(unittest.TestCase):
         with patch.dict(self.ops, busy_release=lambda: None, before_merge=join):
             self.shipped(1, 2, 3)
         self.assertEqual(len(self.runs), 1)
+
+    def test_waits_for_each_synchronize_on_the_temporary_base_before_restoring_main(self):
+        observed = []
+
+        def delayed(path, *args):
+            result = self.api(path, *args)
+            if path.startswith("actions/workflows/note.yml/runs?"):
+                observed.append(self.bases.copy())
+                if len(observed) == 1:
+                    result["workflow_runs"][1]["display_title"] = "leaf-ship/prepare-previous"
+            return result
+
+        with patch.dict(self.ops, api=delayed), patch("time.sleep"):
+            self.shipped(1, 2, 3)
+        self.assertEqual(len(observed), 2)
+        self.assertEqual(observed[0], observed[1])
+        self.assertNotIn("main", observed[1].values())
+
+    def test_missing_synchronize_restores_branches_and_falls_back_to_solo(self):
+        def missing(path, *args):
+            if path.startswith("actions/workflows/note.yml/runs?"):
+                return dict(workflow_runs=[])
+            return self.api(path, *args)
+
+        with patch.dict(self.ops, api=missing), patch("time.sleep"):
+            self.ship(1, self.heads[1])
+        self.assertEqual(self.solo, ["pulls/1/merge"])
+        self.assertEqual(self.git("rev-parse", "main"), self.base)
+        self.assertEqual(set(self.bases.values()), {"main"})
+        for n, head in self.heads.items():
+            self.assertEqual(self.git("rev-parse", f"pr-{n}"), head)
+        self.assertIn("did not acknowledge", self.result(2)["fallback"])
+        self.assertIn("one PR at a time", self.result(3)["fallback"])
 
     def test_red_middle_rider_costs_one_more_run_and_stays_open(self):
         self.bad = 2
