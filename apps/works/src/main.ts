@@ -40,6 +40,7 @@ import {
   cameraHooks,
   cardScale,
   ease,
+  fitFloor,
   inset,
   inView,
   look,
@@ -303,7 +304,14 @@ function sheetsRead(): {
   // Beside a small deck the power plaque may hang below the purse, clear of the grid.
   const stacked = (S.world.inside || deckAt(S.site)) && !narrow && track.right < window.innerWidth / 4;
   const roof = stacked ? Math.min(top.bottom, $("purse").getBoundingClientRect().bottom) : top.bottom;
-  const bottom = shown(handEl) ? hand.top : shown(abroad) ? abroad.getBoundingClientRect().top : window.innerHeight;
+  const bottom = shown(handEl)
+    ? hand.top
+    : shown(abroad)
+      ? abroad.getBoundingClientRect().top
+      : S.world.inside && dock.height
+        ? dock.top
+        : window.innerHeight;
+  const besideFloor = S.world.inside && column.bottom > roof && column.left > window.innerWidth * 0.6;
   // On the map, its status line across the top and a card picked on it (`country/country.ts`): docked across the foot
   // on a narrow screen, beside the map on a wide one. The world rests in what they leave free (`camera.ts`).
   const [status, picked] = [".c-status", ".c-dock"].map((q) => {
@@ -338,7 +346,11 @@ function sheetsRead(): {
         across(picked) ? window.innerHeight - (picked?.top ?? window.innerHeight) : 0,
       ),
       left: stacked ? track.right : 0,
-      right: picked !== undefined && !across(picked) ? Math.max(0, window.innerWidth - picked.left) : 0,
+      right: besideFloor
+        ? window.innerWidth - column.left
+        : picked !== undefined && !across(picked)
+          ? Math.max(0, window.innerWidth - picked.left)
+          : 0,
     },
   };
 }
@@ -722,6 +734,7 @@ async function boot(): Promise<Page | null> {
   const letter = letters(scope());
   Object.assign(inputHooks, { letter: () => letter.putAway(), reading: () => letter.reading() });
   // The yard's sheet goes to a place at once, so that a card can sit beside the piece there.
+  viewHooks.fitFloor = fitFloor;
   viewHooks.look = (x, y): void => look(x, y, true);
   // The map's line or card changed size: the camera rests again only where what they cover changed, not as the line's
   // words rewrap on a ride (`rest`).
@@ -736,7 +749,7 @@ async function boot(): Promise<Page | null> {
     measure();
     if (covered() !== was) rest();
   };
-  rungHooks.changed = (): void => (mapResized ? cameraHooks.remeasure() : measure());
+  rungHooks.changed = (): void => (mapResized || S.world.inside ? cameraHooks.remeasure() : measure());
   followCards(pan, cardScale);
 
   function fit(): void {

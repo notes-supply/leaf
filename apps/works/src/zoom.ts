@@ -1,10 +1,5 @@
-/**
- * How big the yard is drawn. The picture is a whole number of screen pixels to each of the yard's:
- * the size that suits the screen, and the steps over or under it the member has asked for. Past one
- * screen pixel for each of the yard's there are two steps more, where the yard is drawn as a plan
- * (`plan.ts`) at a whole number of screen pixels to a tile. The camera zooms within these steps,
- * and the screen's record keeps them, so neither asks for a step the other would not take.
- */
+/** Camera scales in device pixels per art pixel. Saved yard zooms are offsets
+ * from the screen's natural scale. The map adds its own stops past the yard. */
 
 import type { Yard } from "@sequoia-leaf/factory";
 import { clamp } from "@sequoia-leaf/kit/util.ts";
@@ -86,20 +81,42 @@ export function mapFar(cw: number, clear: number, side = SIZE): number[] {
   return [...out.filter((px) => px > whole), whole];
 }
 
-/**
- * With the country, the near rests in screen pixels to a yard's pixel, as Outworks' (`RESTS`): every whole number, and
- * under 3 a quarter or a half between, the yard's picture enlarged by the page there. A yard alone keeps whole steps.
- */
-const NEAR_RESTS = [1, 1.25, 1.5, 2, 2.5, 3, ...Array.from({ length: 37 }, (_, i) => i + 4)];
+// Eight steps per doubling at building scales. Land on whole pixels along
+// the way, and never jump more than 12.5% in one turn of the wheel.
+const NEAR_RESTS = Array.from({ length: 40 }, (_, i) => {
+  const scale = i + 1;
+  const count = scale < 2 ? 8 : scale < 4 ? 4 : scale < 8 ? 2 : 1;
+  return Array.from({ length: count }, (_, n) => scale + n / count);
+}).flat();
 
-/** The country's one ladder, furthest out first, in screen pixels to a yard's pixel: its far rests (`mapFar`), then the near ones in to `closest`. */
 export const countryRests = (far: readonly number[], closest: number): number[] => [
   ...far.map((px) => px / 16).toReversed(),
   ...NEAR_RESTS.filter((z) => z <= closest),
 ];
 
+/** A phone can shrink even the largest floor to fit. These are still live
+ * building scales, including below one pixel. Leave one tile either side
+ * of the floor and a little extra headroom for the high wall. */
+export function floorRests(w: number, h: number, width: number, height: number, closest: number) {
+  const fit = Math.min(width / ((w + 2) * 16), height / ((h + 3) * 16));
+  const rests = countryRests([], closest);
+  for (let z = 1; z > fit && z > 0.375;) {
+    z -= z > 0.5 ? 1 / 16 : 1 / 32;
+    rests.unshift(z);
+  }
+  const at = Math.max(
+    0,
+    rests.findLastIndex((z) => z <= fit),
+  );
+  return { rests, at, base: rests[at] ?? 1 };
+}
+
 /** Screen pixels to a yard's pixel at so many steps from `base` on a yard alone's ladder (`zoomFor`, `far` plan steps). */
-export const yardZoom = (base: number, steps: number, far: number): number => tilePx(zoomFor(base, steps, far)) / 16;
+export function yardZoom(base: number, steps: number, far: number): number {
+  const z = zoomFor(base, steps, far);
+  // A narrower screen may move a saved fractional zoom out onto the plan.
+  return z >= 1 ? z : tilePx(Math.round(z)) / 16;
+}
 
 /**
  * The kept zoom is the yard's: steps on a yard alone's ladder, as the member had it before the country. The country's
@@ -122,6 +139,7 @@ export function countryStepFor(
 
 /** The yard's step (from `base`, `far` plan steps) to keep for the country's zoom `z`: the furthest out drawn at `z` or closer. */
 export function yardStepFor(base: number, z: number, far: number): number {
+  if (z >= 1) return clamp(z - base, -ZOOM.out, ZOOM.in);
   for (let s = -ZOOM.out; s <= ZOOM.in; s++)
     if (yardZoom(base, s, far) >= z - 1e-9) return zoomFor(base, s, far) - base;
   return ZOOM.in;

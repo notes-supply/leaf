@@ -4,7 +4,7 @@
  * its land's corner at 0, 0; a world tile is 16 of them, and the land lies at `place` (`view/camera.ts`).
  */
 import { TILE } from "./art/belts.ts";
-import { inset, look, resize, setZoom, zoomSteps } from "./camera.ts";
+import { furthestStep, inset, look, resize, restsShown, setZoom } from "./camera.ts";
 import type { Box } from "./ground-source.ts";
 import { S, toYard } from "./state.ts";
 import { type Camera, place } from "./view/camera.ts";
@@ -28,16 +28,10 @@ export function lookAt(x: number, y: number, snap = false): void {
 
 /** The closest zoom step that shows the whole of `box` (world tiles) clear of the interface, or the furthest out, the view on its middle. */
 export function zoomTo(box: Box, snap = false): void {
-  const fits = (): boolean =>
-    box.w * TILE * S.view.z <= (innerWidth - inset.left - inset.right) * S.view.dpr &&
-    box.h * TILE * S.view.z <= (innerHeight - inset.top - inset.bottom) * S.view.dpr;
-  // From well in, a step out at a time: the camera keeps each step within its ladder (`resize`).
-  for (let n = zoomSteps() + 12; ;) {
-    setZoom(n);
-    resize();
-    const at = zoomSteps();
-    if (fits() || at > n) break;
-    n = at - 1;
-  }
+  const width = innerWidth - inset.left - inset.right;
+  const height = innerHeight - inset.top - inset.bottom;
+  const stop = restsShown().findLastIndex((scale) => box.w * scale <= width && box.h * scale <= height);
+  setZoom(furthestStep() + Math.max(0, stop));
+  resize();
   lookAt(box.x + box.w / 2, box.y + box.h / 2, snap);
 }

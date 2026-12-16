@@ -1650,11 +1650,37 @@ async function enterFactory(j: Journey, spot: Tile): Promise<void> {
   await steadyCamera(j, "Factory floor");
 }
 
+async function floorCamera(j: Journey): Promise<void> {
+  await enterFactory(j, await factoryTile(j, true));
+  await j.picture("factory-empty");
+  const wall = { x: 0, y: 7 };
+  const fit = Number(await j.read(scale));
+  const opening = await j.point(tileAt(wall));
+  await bring(j, wall);
+  const here = await j.point(tileAt(wall));
+  if (here.x - opening.x < 100) throw Error("The floor is pinned at its edge");
+  await j.input("wheel", here.x, here.y, -100);
+  await j.until("a closer look", `${scale} > ${fit}`);
+  await steadyCamera(j, "Factory zoom");
+  const close = Number(await j.read(scale));
+  const aimed = await j.point(tileAt(wall));
+  if (close > fit * 1.126 || Math.hypot(aimed.x - here.x, aimed.y - here.y) > 4)
+    throw Error("One wheel step skipped past the wall opening");
+  await j.press("Outside", outside);
+  await j.until("back at the shell", `(${SLOT}) && !(${outside})`);
+  await j.press("Inside", button("Inside", ".mill-bar button"));
+  await j.until("the same close-up", `(${outside}) && Math.abs(${scale}-${close}) < 0.001`);
+  await steadyCamera(j, "return inside");
+  const back = await j.point(tileAt(wall));
+  if (Math.hypot(aimed.x - back.x, aimed.y - back.y) > 2) throw Error("Lost the opening on return");
+  await j.press("Fit", button("Fit", ".mill-bar button"));
+  await j.until("the whole floor", `Math.abs(${scale}-${fit}) < 0.001`);
+  const reset = await j.point(tileAt(wall));
+  if (Math.hypot(opening.x - reset.x, opening.y - reset.y) > 2) throw Error("Fit missed the floor");
+}
+
 /** Follow a fresh Factory from the dock to its floor and back with a reusable line. */
 async function buildInside(j: Journey): Promise<void> {
-  const spot = await factoryTile(j, true);
-  await enterFactory(j, spot);
-  await j.picture("factory-empty");
   const belts = 'win.worksPieces("Belt").length';
   await j.press("Belt", button("Belt", "#dock button"));
   const start = await j.point(tileAt({ x: 1, y: 7 }));
@@ -2893,7 +2919,8 @@ const visits = {
       ["Factory in the dock at the normal Town address, Fika explains the walls", () => factorySlot(j)],
       ["Place a blank Factory from its slot", () => placeFactory(j)],
       ["The Factory's clock only goes down", () => clockDown(j)],
-      ["Step inside, run a belt across, Undo, Redo and save the line", () => buildInside(j)],
+      ["Step inside, pull a wall close, return to it and fit the floor", () => floorCamera(j)],
+      ["Run a belt across, Undo, Redo and save the line", () => buildInside(j)],
       ["Calculate the power, rates and price for two copies", () => priceLine(j)],
       ["Place a copy, revise it and check the first on a phone", () => copyFactory(j)],
     ]),

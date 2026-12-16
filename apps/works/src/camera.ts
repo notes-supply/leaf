@@ -1,7 +1,6 @@
 /**
- * Where the member is looking. The picture is always a whole number of screen pixels to each of
- * the yard's, so zooming goes in steps; the camera may travel as far as the forest that rings the
- * clearing, and a little further where the interface covers the edge of the screen.
+ * The view follows the yard's building scales down to the map. A Factory
+ * keeps drawing the working floor all the way out to its overview.
  *
  * In their own yard the view goes with the member's figure (`figure/follow.ts`): dragging it, or
  * sending it to a place, lets go; walking by the keys, or asking for it back, takes hold again. At the
@@ -23,16 +22,16 @@ import {
   boundCorner,
   countryRests,
   countryStepFor,
+  FAR,
   farSteps,
+  floorRests,
   keptStep,
   mapFar,
   markSize,
   natural,
   ownedSpan,
-  tilePx,
   yardStepFor,
   ZOOM,
-  zoomFor,
 } from "./zoom.ts";
 
 /** The view going with the member's figure. */
@@ -62,6 +61,8 @@ type Picture = Pick<HTMLCanvasElement, "width" | "height"> & { readonly style: P
 let ground: Box | null = null;
 /** Steps of zoom the member has asked for, over or under the size that suits the screen. */
 let steps = 0;
+/** Follow the whole floor across a phone turn only until the member moves the view. */
+let wholeFloor = false;
 /** A zoom kept as the yard's steps (`setYardZoom`), taken onto the country's ladder at its next sizing; null once taken. */
 // Keep the last fitted step too. Firefox can already have removed the frame at pagehide.
 const yardKept: { steps: number | null; fitted: number } = { steps: null, fitted: 0 };
@@ -71,7 +72,7 @@ let goal: Pt | null = null;
 
 const transform = { x: NaN, y: NaN, scale: NaN, f: 1 };
 /** Seconds a step of the country's zoom is eased over: one asked for, and one of many on the way somewhere (`takeTo`). */
-const ZOOM_EASE = 0.16;
+const ZOOM_EASE = 0.11;
 const TAKE_EASE = 0.07;
 /**
  * A step of the country's zoom eased on the page: the picture enlarged `from` to `to` times its own about the point
@@ -110,12 +111,21 @@ const remainder = { x: 0, y: 0 };
 function bound(still = false): void {
   if (!ground) return;
   const k = S.view.dpr / S.view.z;
-  S.cam.x = boundCorner(S.cam.x, ground.x, ground.w, S.view.w, inset.left * k, inset.right * k);
-  S.cam.y = boundCorner(S.cam.y, ground.y, ground.h, S.view.h, inset.top * k, inset.bottom * k);
+  if (S.world.inside) {
+    // Even when the room fits, bring a port on any wall to the middle
+    // of the work area. Never let the entire floor slip out of reach.
+    const m = middle();
+    const { w, h } = S.world.land;
+    S.cam.x = clamp(S.cam.x, 8 - m.x, w * 16 - 8 - m.x);
+    S.cam.y = clamp(S.cam.y, 8 - m.y, h * 16 - 8 - m.y);
+  } else {
+    S.cam.x = boundCorner(S.cam.x, ground.x, ground.w, S.view.w, inset.left * k, inset.right * k);
+    S.cam.y = boundCorner(S.cam.y, ground.y, ground.h, S.view.h, inset.top * k, inset.bottom * k);
+  }
   remainder.x = remainder.y = 0;
-  if (still && S.view.z >= 1) {
-    remainder.x = S.cam.x - Math.round(S.cam.x);
-    remainder.y = S.cam.y - Math.round(S.cam.y);
+  if (still) {
+    remainder.x = S.cam.x - eyeX();
+    remainder.y = S.cam.y - eyeY();
     S.cam.x -= remainder.x;
     S.cam.y -= remainder.y;
   }
@@ -126,7 +136,7 @@ function placePicture(): void {
   if (!canvas || !ground) return;
   const k = S.view.dpr / S.view.z;
   // A step of the plan is drawn a screen pixel to each of the picture's, so the picture is that much smaller than the view.
-  const z = Math.min(1, S.view.z);
+  const z = S.world.inside ? 1 : Math.min(1, S.view.z);
   // The picture lies over the part of the view that can have anything in it: its corner on a whole pixel of the screen.
   const scale = resolution.scale;
   corner.x = clamp(
@@ -140,8 +150,8 @@ function placePicture(): void {
     Math.max(0, Math.floor(S.view.h * z - canvas.height / scale)) / z,
   );
   // Enlarged by the page, each of its pixels to a whole number of the screen's, on a screen of any pixel ratio.
-  const x = (corner.x + (S.view.z >= 1 ? Math.floor(eyeX()) + resolution.offset(eyeX()) - eyeX() : 0)) / k;
-  const y = (corner.y + (S.view.z >= 1 ? Math.floor(eyeY()) + resolution.offset(eyeY()) - eyeY() : 0)) / k;
+  const x = (corner.x + (z === 1 ? Math.floor(eyeX()) + resolution.offset(eyeX()) - eyeX() : 0)) / k;
+  const y = (corner.y + (z === 1 ? Math.floor(eyeY()) + resolution.offset(eyeY()) - eyeY() : 0)) / k;
   const css = 1 / (k * z * scale);
   const e = eased.t < 1 ? eased.t * eased.t * (3 - 2 * eased.t) : 1;
   const f = eased.from * (eased.to / eased.from) ** e;
@@ -152,59 +162,42 @@ function placePicture(): void {
   canvas.style.transform = `${about}translate(${x}px, ${y}px) scale(${css})`;
 }
 
-/** Fits the picture to the window, keeping the middle of the view where it was. */
-/** The screen in device pixels, the size that suits it, and with the country its ladder of rests and where that size is on it. */
+/** Screen in device pixels and zoom stops, with the opening scale at index `at`. */
 function screen(): { dpr: number; cw: number; ch: number; base: number; clear: number; rests: number[]; at: number } {
   const dpr = window.devicePixelRatio || 1;
   const cw = Math.max(1, Math.round(window.innerWidth * dpr));
   const ch = Math.max(1, Math.round(window.innerHeight * dpr));
   const clear = ch - (inset.top + inset.bottom) * dpr;
-  // Open a deck with its rails and collectors in view. A phone still gets a finger-sized grid.
-  const deck = deckAt(S.site);
+  const width = cw - (inset.left + inset.right) * dpr;
+  if (S.world.inside) {
+    const { w, h } = S.world.land;
+    // At least the yard's close-up, and at least 96 CSS pixels per tile on a phone.
+    const closest = Math.max(natural(cw, ch) + ZOOM.in, Math.ceil(6 * dpr));
+    return { dpr, cw, ch, clear, ...floorRests(w, h, width, clear, closest) };
+  }
   const base =
-    S.world.inside && ground
-      ? Math.max(
-          1,
-          Math.round(dpr),
-          Math.round(Math.min((cw - (inset.left + inset.right) * dpr) / ground.w, clear / ground.h)),
-        )
-      : deck && ground
-        ? Math.max(1, Math.round(dpr), Math.round(Math.min(cw / ground.w, clear / ground.h)))
-        : natural(cw, ch);
-  const side = Math.max(madeBox.w, madeBox.h);
-  // Furthest out, the whole world fits what the interface leaves free, across and down.
-  const rests = framing.map
-    ? countryRests(mapFar(cw - (inset.left + inset.right) * dpr, clear, side), base + ZOOM.in)
-    : [];
+    deckAt(S.site) && ground
+      ? Math.max(1, Math.round(dpr), Math.round(Math.min(cw / ground.w, clear / ground.h)))
+      : natural(cw, ch);
+  const far = framing.map ? mapFar(width, clear, Math.max(madeBox.w, madeBox.h)) : FAR.slice(0, yardFar(cw, clear));
+  const rests = countryRests(far, base + ZOOM.in);
   return { dpr, cw, ch, base, clear, rests, at: rests.indexOf(base) };
 }
 
+/** Fits the picture to the window, keeping the middle of the view where it was. */
 export function resize(): void {
   if (!canvas || !ground) return;
   const { dpr, cw, ch, base, clear, rests, at } = screen();
   const mx = S.cam.x + S.view.w / 2;
   const my = S.cam.y + S.view.h / 2;
-  let z: number;
-  if (framing.map) {
-    // With the country, one ladder of rests from the whole of it in (`countryRests`), steps counted from the size that suits the screen.
-    // A zoom kept as the yard's is first the rest the yard alone drew, the yard itself at the furthest (`countryStepFor`).
-    if (yardKept.steps !== null)
-      steps = countryStepFor(rests, at, base, yardKept.steps, yardFar(cw, clear), YARD_AT_FURTHEST);
+  if (yardKept.steps !== null) {
+    steps = countryStepFor(rests, at, base, yardKept.steps, yardFar(cw, clear), framing.map ? YARD_AT_FURTHEST : 0);
     yardKept.steps = null;
-    const i = clamp(at + steps, 0, rests.length - 1);
-    steps = i - at;
-    z = rests[i] ?? 1;
-  } else {
-    // The plan's steps are there only for a yard the window does not show whole, clear of the interface.
-    const yard = ownedSpan(S.world);
-    steps = zoomFor(base, steps, farSteps(yard.w, yard.h, cw, clear)) - base;
-    z = tilePx(base + steps) / 16;
-    if (S.world.inside && z < 1) {
-      z = 1;
-      steps = 1 - base;
-    }
   }
-  if (framing.map && window.innerWidth > 0 && window.innerHeight > 0 && viewKept.now === null)
+  const i = clamp(at + steps, 0, rests.length - 1);
+  steps = i - at;
+  const z = rests[i] ?? 1;
+  if (!S.world.inside && window.innerWidth > 0 && window.innerHeight > 0 && viewKept.now === null)
     yardKept.fitted = yardStepFor(base, z, yardFar(cw, clear));
   S.view = { w: Math.ceil(cw / z), h: Math.ceil(ch / z), z, dpr };
   resolution.origin.x = resolution.origin.y = resolution.from.x = resolution.from.y = 0;
@@ -212,6 +205,14 @@ export function resize(): void {
   // A plan already draws one backing pixel per screen pixel. The rounded world
   // span below a pixel per art pixel can cover a fraction more than the screen.
   fitPicture(false, framing.map && z < 1 ? { w: cw, h: ch } : undefined);
+  if (S.world.inside && wholeFloor) {
+    const { w, h } = S.world.land;
+    // The high wall may take the spare room above the openings.
+    const extra = clamp((clear / z - h * 16) / 2 - 16, 0, 32);
+    look(w * 8, h * 8 - extra, true);
+    wholeFloor = true;
+    return;
+  }
   S.cam.x = mx - S.view.w / 2;
   S.cam.y = my - S.view.h / 2;
   bound();
@@ -228,8 +229,9 @@ export function rest(): void {
   if (!canvas || !ground) return;
   const { rests, at } = screen();
   // The ladder's far end moves with the free area: the view keeps the rest it stood on (`keptStep`).
-  if (framing.map) steps = keptStep(rests, at, S.view.z);
-  if (!framing.map || rests[clamp(at + steps, 0, rests.length - 1)] !== S.view.z) resize();
+  if (S.world.inside && wholeFloor) return fitFloor();
+  steps = keptStep(rests, at, S.view.z);
+  if (rests[clamp(at + steps, 0, rests.length - 1)] !== S.view.z) resize();
   else bound();
 }
 
@@ -240,7 +242,7 @@ export function rest(): void {
 function fitPicture(carry: boolean, plan?: { w: number; h: number }): void {
   if (ground === null) return;
   const z = S.view.z;
-  const small = Math.min(1, z);
+  const small = S.world.inside ? 1 : Math.min(1, z);
   const spare = z > 1 && (resolution.fine || carry) ? 1 : 0;
   const spill = framing.map || deckAt(S.site) || S.world.inside ? Infinity : SPILL * 2;
   const w = plan?.w ?? Math.ceil(Math.min(S.view.w + spare, ground.w + spill) * small);
@@ -281,6 +283,7 @@ function refit(lower: boolean): void {
 
 /** Moves the view by so many CSS pixels. */
 export function pan(dx: number, dy: number): void {
+  wholeFloor = false;
   taken.now = null;
   settle();
   const k = S.view.dpr / S.view.z;
@@ -291,24 +294,53 @@ export function pan(dx: number, dy: number): void {
   bound();
 }
 
-/** Zooms a step in or out, keeping the point of the page under the pointer where it is (going with the figure, nothing in hand, the figure). */
-export function zoom(by: number, pageX: number, pageY: number): boolean {
-  // Going with the member's figure and nothing in hand, it zooms about the figure instead, in this one
-  // step: the view goes on with the figure from where that leaves it, and nothing moves at the next
-  // frame. With a tool in hand it zooms about the pointer, as it always has, and lets go of the figure,
-  // as a drag does, so that what is aimed stays under the pointer.
+/** The wheel and pinch always point at the thing to keep under the cursor.
+ * With the keyboard, stay with the walker or use the centre between the bars. */
+export function zoom(by: number, pageX?: number, pageY?: number): boolean {
   taken.now = null;
-  const c = following() && S.tool === null ? youAt() : null;
-  if (!c) follow.letGo();
-  return zoomAbout(by, c ? toPage(c.x, c.y) : { x: pageX, y: pageY }, c !== null);
+  const c = pageX === undefined && following() && S.tool === null ? youAt() : null;
+  const about = c
+    ? toPage(c.x, c.y)
+    : {
+        x: pageX ?? (window.innerWidth + inset.left - inset.right) / 2,
+        y: pageY ?? (window.innerHeight + inset.top - inset.bottom) / 2,
+      };
+  const moved = zoomAbout(by, about, c !== null);
+  if (moved && !c) follow.letGo();
+  return moved;
+}
+
+/** One gesture can span several stops. Use their actual ratios, preserving
+ * the unused spread for the next pair of touch events. Pan has already
+ * followed the midpoint, so draw the requested size straight away. */
+export function pinchZoom(from: number, dist: number, x: number, y: number): number {
+  if (from <= 0 || dist <= 0) return dist;
+  const { rests, at } = screen();
+  const i = at + steps;
+  let next = i;
+  const target = (S.view.z * dist) / from;
+  // Cross a little past halfway to the next stop. A resting fingertip
+  // wavering a pixel at the midpoint must not flip between two sizes.
+  const by = target > S.view.z ? 1 : -1;
+  for (;;) {
+    const current = rests[next],
+      other = rests[next + by];
+    if (current === undefined || other === undefined || (target - current) / (other - current) < 0.6) break;
+    next += by;
+  }
+  const z = rests[next] ?? S.view.z;
+  const used = from * (z / S.view.z);
+  if (next !== i) stepAbout(next - i, { x, y }, false);
+  if ((next === 0 && target < z) || (next === rests.length - 1 && target > z)) return dist;
+  return used;
 }
 
 /** Steps `by` at once about a point of the screen (CSS pixels), which stays where it is; `withYou`, the view goes on with the figure from there. */
 function zoomAbout(by: number, about: Pt, withYou: boolean, over = ZOOM_EASE): boolean {
   settle();
-  if (framing.map && by === 1) {
+  if (canvas && (framing.map || S.world.inside) && by > 0) {
     const { rests, at } = screen();
-    const to = rests[clamp(at + steps + 1, 0, rests.length - 1)] ?? S.view.z;
+    const to = rests[clamp(at + steps + by, 0, rests.length - 1)] ?? S.view.z;
     if (to <= S.view.z) return false;
     Object.assign(eased, { from: 1, to: to / S.view.z, t: 0, over, x: about.x, y: about.y });
     eased.pending = () => void stepAbout(by, about, withYou);
@@ -316,7 +348,7 @@ function zoomAbout(by: number, about: Pt, withYou: boolean, over = ZOOM_EASE): b
   }
   const before = S.view.z;
   const moved = stepAbout(by, about, withYou);
-  if (framing.map && by === -1 && moved)
+  if ((framing.map || S.world.inside) && by < 0 && moved)
     Object.assign(eased, { from: before / S.view.z, to: 1, t: 0, over, x: about.x, y: about.y, pending: null });
   return moved;
 }
@@ -357,9 +389,20 @@ function takeStep(): void {
   const seen =
     p.x > inset.left && p.x < innerWidth - inset.right && p.y > inset.top && p.y < innerHeight - inset.bottom;
   const mid = { x: innerWidth / 2, y: innerHeight / 2 };
-  const by = Math.sign(t.step - steps);
-  // Out about the middle while the point is out of view; in about the point once it is in view.
-  const moved = by === 0 ? false : zoomAbout(seen ? by : -1, seen ? p : mid, false, TAKE_EASE);
+  // Group the finer building stops on a long trip. Map transitions still
+  // get a step of their own, and the final stop is always the one requested.
+  const distance = seen ? t.step - steps : -1;
+  let by = Math.sign(distance);
+  if (S.view.z >= 1 && by !== 0) {
+    const { rests, at } = screen();
+    const limit = seen ? Math.min(3, Math.abs(distance)) : 3;
+    while (Math.abs(by) < limit) {
+      const next = by + Math.sign(by);
+      if ((rests[at + steps + next] ?? 0) < 1) break;
+      by = next;
+    }
+  }
+  const moved = by !== 0 && zoomAbout(by, seen ? p : mid, false, TAKE_EASE);
   if (moved) return;
   // There, or as far out as the view goes with the point still out of view: the rest is a look, eased.
   const at = t.at();
@@ -372,9 +415,9 @@ function takeStep(): void {
 /** A step of zoom being eased in is taken now: before another, a drag, or once eased (`ease`). */
 function settle(): void {
   const p = eased.pending;
-  if (!p) return;
+  if (!p && eased.t === 1) return;
   Object.assign(eased, { from: 1, to: 1, t: 1, pending: null });
-  p();
+  p?.();
 }
 
 /** Steps `by` about a point of the screen at once, as `zoomAbout` says. */
@@ -384,6 +427,7 @@ function stepAbout(by: number, about: Pt, withYou: boolean): boolean {
   // From the camera as it is drawn, as the pointer and `toPage` read it: after a change of scale it may differ from `S.cam`.
   const wx = eyeX() + remainder.x + about.x * k0;
   const wy = eyeY() + remainder.y + about.y * k0;
+  wholeFloor = false;
   steps += by;
   resize();
   const k1 = S.view.dpr / S.view.z;
@@ -399,9 +443,13 @@ function stepAbout(by: number, about: Pt, withYou: boolean): boolean {
  * span in view. An open card stays in the yard, even on a narrow phone. */
 export function cardScale(z: number, about: Pt = { x: 0, y: 0 }): void {
   if (z === S.view.z) return;
-  const { base, rests, at } = screen();
-  const limit = Math.max(1, z);
-  const step = framing.map ? rests.findLastIndex((r) => r <= limit) - at : Math.floor(limit) - base;
+  const { rests, at } = screen();
+  const limit = Math.max(S.world.inside ? 0 : 1, z);
+  const step =
+    Math.max(
+      0,
+      rests.findLastIndex((r) => r <= limit),
+    ) - at;
   if (step === steps) return;
   settle();
   // As when zooming with a tool in hand, stay on the tile under the finger.
@@ -435,6 +483,7 @@ function middle(): Pt {
 
 /** Puts a point of the yard in the middle of what the interface leaves clear; eased unless `snap`. The view lets go of the member's figure. */
 export function look(x: number, y: number, snap = false): void {
+  wholeFloor = false;
   const m = middle();
   const to = { x: x - m.x, y: y - m.y };
   follow.letGo();
@@ -545,18 +594,37 @@ export function ease(dt: number): void {
   bound();
 }
 
-/** A trip through a wall may resize the canvas, or last through a phone turn. */
+/** Fit every wall in the space between the bars. Also cancels a wheel
+ * step still in flight, so it cannot undo the button on the next frame. */
+export function fitFloor(): void {
+  if (!S.world.inside) return;
+  taken.now = null;
+  Object.assign(eased, { from: 1, to: 1, t: 1, pending: null });
+  setYardZoom(0);
+  resize();
+}
+
+/** Remember the tile and scale, independent of any change in screen or
+ * toolbar size between visits. A fitted floor keeps fitting the screen. */
 export function rememberView(): () => void {
-  const before = steps;
-  const x = S.cam.x + S.view.w / 2,
-    y = S.cam.y + S.view.h / 2;
+  settle();
+  if (S.world.inside && wholeFloor) return fitFloor;
+  const withYou = following();
+  const z = S.view.z / S.view.dpr;
+  const x = eyeX() + remainder.x + S.view.w / 2;
+  const y = eyeY() + remainder.y + S.view.h / 2;
   return () => {
-    setZoom(before);
+    const { rests, at, dpr } = screen();
+    const target = z * dpr;
+    const i = rests.findIndex((r) => r >= target);
+    setZoom((i < 0 ? rests.length - 1 : i) - at);
     resize();
-    look(x, y, true);
     S.cam.x = x - S.view.w / 2;
     S.cam.y = y - S.view.h / 2;
-    bound();
+    goal = null;
+    bound(true);
+    if (withYou) follow.rebase(middleAt(), byNewWalk());
+    else follow.letGo();
   };
 }
 
@@ -564,6 +632,7 @@ export function rememberView(): () => void {
 export const zoomSteps = (): number => steps;
 export function setZoom(n: number): void {
   steps = Math.round(n);
+  wholeFloor = false;
   yardKept.steps = null;
 }
 
@@ -581,12 +650,13 @@ const yardFar = (cw: number, clear: number): number => {
 /** Opens at the zoom kept as the yard's steps (a yard alone's ladder): with the country, the rest the yard alone drew it at. */
 export function setYardZoom(n: number): void {
   steps = Math.round(n);
-  yardKept.steps = framing.map ? steps : null;
+  wholeFloor = !!S.world.inside;
+  yardKept.steps = wholeFloor ? null : n;
 }
 
 /** The zoom to keep as the yard's steps: with the country, the yard alone's step drawn at the rest stood at, or the nearest closer. A view kept to come back to (`keepView`) is the one kept. */
 export function yardZoomSteps(): number {
-  return framing.map ? yardKept.fitted : (viewKept.now?.steps ?? steps);
+  return canvas ? yardKept.fitted : (viewKept.now?.steps ?? steps);
 }
 
 /** The view as it stood before it was taken elsewhere for a while (`keepView`); null while none is kept. */
@@ -625,6 +695,7 @@ export function keepView(): () => void {
 activeYard.use((life) =>
   life.hold(() => {
     viewKept.now = null;
+    wholeFloor = false;
     taken.now = null;
     goal = null;
     Object.assign(eased, { from: 1, to: 1, t: 1, pending: null });

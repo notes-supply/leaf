@@ -8,7 +8,7 @@ import { fromLeaf } from "@sequoia-leaf/kit/purse.ts";
 import { makeCanvas, must } from "@sequoia-leaf/kit/util.ts";
 
 import { floorOf, MARGIN } from "../src/art/ground.ts";
-import { look, setZoom, zoom } from "../src/camera.ts";
+import { look, setYardZoom, zoom } from "../src/camera.ts";
 import { layout } from "../src/layout.ts";
 import { handsNow } from "../src/made-ground.ts";
 import { S } from "../src/state.ts";
@@ -22,7 +22,7 @@ page.hold(true, 0, 4000);
 const rgb = (hex: string): number[] => [1, 3, 5].map((i) => Number.parseInt(hex.slice(i, i + 2), 16));
 Object.assign(window, {
   yardLook(x: number, y: number, step: number): string {
-    setZoom(step);
+    setYardZoom(step);
     look(x, y, true);
     page.draw(4000);
     return `${S.view.z} ${S.world.land.w}x${S.world.land.h}`;

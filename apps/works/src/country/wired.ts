@@ -428,7 +428,7 @@ function seeYard(id: number): void {
     y: clamp(s.gate.y, y.y + Math.min(h, y.h) / 2, y.y + y.h - Math.min(h, y.h) / 2),
   };
   let n = restAt(0).closest;
-  while (n > -40 && (w * restAt(n).scale > room.w || h * restAt(n).scale > room.h)) n--;
+  while (n > furthestStep() && (w * restAt(n).scale > room.w || h * restAt(n).scale > room.h)) n--;
   // After Take, frame the depot even on a wide screen. It can sit right at the
   // edge of a homestead. Above a phone's sheet keep it at least a tile across.
   const land = s.kind === "outpost" ? yardAt(S.home, id)?.land : undefined;
@@ -511,7 +511,7 @@ const yardPx = (p: Pt): Pt => ({ x: (p.x - place.x) * TILE, y: (p.y - place.y) *
 /** The view taken, eased, to the nearest step at which the trap is drawn as art (`artReads`, `trap.ts`), over it as it rides; then it follows. */
 function toTrapArt(w: World): void {
   let n = Math.max(zoomSteps(), 0);
-  while (n > -40 && artReads(restAt(n - 1).scale)) n--;
+  while (n > furthestStep() && artReads(restAt(n - 1).scale)) n--;
   while (n < restAt(0).closest && !artReads(restAt(n).scale)) n++;
   if (on.post?.riding) {
     while (n < restAt(0).closest && restAt(n).scale < 24) n++;
@@ -531,7 +531,7 @@ function toSquare(town: Town, snap = false): void {
     48,
   );
   let n = restAt(0).closest;
-  while (n > -40 && restAt(n).scale > Math.max(16, room)) n--;
+  while (n > furthestStep() && restAt(n).scale > Math.max(16, room)) n--;
   // The boxes are painted at full art size, and each tap target needs at least 40 CSS pixels.
   while (n < restAt(0).closest && restAt(n).scale < Math.max(13, TILE / S.view.dpr)) n++;
   const at = () => yardPx({ x: (left + right) / 2, y: town.square.y + town.square.h - 3 });
@@ -564,7 +564,7 @@ function showShop(w: World, at: MarketAt): void {
   }
   const room = Math.min((innerWidth - inset.left - inset.right) / 8, (innerHeight - inset.top - inset.bottom) / 8, 64);
   let n = restAt(0).closest;
-  while (n > -40 && restAt(n).scale > Math.max(16, room)) n--;
+  while (n > furthestStep() && restAt(n).scale > Math.max(16, room)) n--;
   frameAt(n, yardPx({ x: plot.x + plot.w / 2, y: plot.y + plot.h / 2 }));
   on.shopCentre = viewCentre();
 }

@@ -3,7 +3,7 @@ import { BELT } from "@sequoia-leaf/factory";
 import { scope } from "@sequoia-leaf/kit/scope.ts";
 import { makeCanvas } from "@sequoia-leaf/kit/util.ts";
 
-import { look, lowerResolution, resize, restPicture, setZoom } from "../src/camera.ts";
+import { look, lowerResolution, resize, restPicture, setYardZoom } from "../src/camera.ts";
 import { you } from "../src/figure/you.ts";
 import type { Page } from "../src/main.ts";
 import { picture } from "../src/picture.ts";
@@ -52,7 +52,7 @@ export async function checkViewPixels(page: Page, z: number) {
   page.restaged(null);
   // Start at zero so a trouble badge from the yard that was open cannot have aged in this fixture.
   page.hold(true, 0, 0);
-  setZoom(z - natural(innerWidth * devicePixelRatio, innerHeight * devicePixelRatio));
+  setYardZoom(z - natural(innerWidth * devicePixelRatio, innerHeight * devicePixelRatio));
   resize();
   look(start * 16 + 8, row * 16 + 8, true);
   const sc = scope();

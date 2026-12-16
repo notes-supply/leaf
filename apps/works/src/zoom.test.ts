@@ -35,10 +35,9 @@ describe("the country's one ladder", () => {
   const far = mapFar(1600, 940);
   const rests = countryRests(far, 8);
 
-  test("close in, no rest is more than a quarter from the next, from the closest out to a screen pixel a yard's", () => {
+  test("a single wheel step grows the picture by at most one eighth at building scales", () => {
     const near = rests.filter((z) => z >= 1);
-    for (let i = 1; i < near.length; i++)
-      expect(((near[i] ?? 0) - (near[i - 1] ?? 0)) / (near[i] ?? 1)).toBeLessThanOrEqual(0.25);
+    for (let i = 1; i < near.length; i++) expect((near[i] ?? 0) / (near[i - 1] ?? 1)).toBeLessThanOrEqual(1.125);
     expect(near.at(-1)).toBe(8);
   });
 
@@ -124,8 +123,8 @@ describe("a yard opened in the country, its zoom kept as the yard's", () => {
       const there = z(countryStepFor(rests, at, base, kept, 1, 0.5));
       expect(yardStepFor(base, there, 1)).toBe(zoomFor(base, kept, 1) - base);
     }
-    // A rest between the yard alone's steps, or further out than they go, keeps the nearest closer: still the yard.
-    expect(yardZoom(base, yardStepFor(base, 1.25, 1), 1)).toBe(2);
+    for (const scale of rests.filter((z) => z >= 1))
+      expect(z(countryStepFor(rests, at, base, yardStepFor(base, scale, 1), 1, 0.5))).toBe(scale);
     expect(yardZoom(base, yardStepFor(base, rests[0] ?? 0, 1), 1)).toBe(0.5);
   });
 });

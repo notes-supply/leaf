@@ -406,7 +406,7 @@ function piece(
   onTile.ghost = ghost;
   // A neighbour's yard that stands lets nothing go; one that runs puffs at its own place, as yours does.
   onTile.still = stillNow.of?.d.runs === false;
-  onTile.half = S.view.z < 1;
+  onTile.half = S.view.z < 1 && !y.inside;
   onTile.own = stillNow.of === null;
   onTile.powered = !real || litAt(y, i);
   onTile.working = c >= 0 && c % TROUBLE === WORKING;
@@ -634,7 +634,7 @@ export function drawYard(art: Art, now: Moment): boolean {
   lap("view");
   const L: Layout = layout(w, lap);
   lap("layout");
-  const near = S.view.z >= 1;
+  const near = S.view.z >= 1 || !!w.inside;
   // On its site, with the country drawn round it, the yard is its land alone, to its edge, as a neighbour's is; till then,
   // and for good where the country cannot be drawn, the forest's floor.
   const ground = yardOnCountry(w.land) ? art.sited : art.ground;

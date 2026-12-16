@@ -1,6 +1,6 @@
 .mill-bar {
   display: grid;
-  grid-template-columns: calc(68 * var(--u)) max-content max-content;
+  grid-template-columns: calc(68 * var(--u)) repeat(3, max-content);
   gap: var(--k-row-gap);
   pointer-events: auto;
   position: relative;
@@ -10,7 +10,7 @@
   display: none;
 }
 .mill-bar > .mill-here {
-  grid-area: 1 / 2 / 2 / 4;
+  grid-area: 1 / 2 / 2 / 5;
 }
 .mill-bar.mill-outside > .k-btn:not(:first-child) {
   visibility: hidden;
@@ -42,7 +42,7 @@ body:is(.on-map, .far, .abroad, .yardless, .at-post, .at-gate, .in-hq, .hq-pendi
   /* Leave Undo and Redo their column, including on the smallest phones. */
   .mill-bar {
     width: 100%;
-    grid-template-columns: calc(46 * var(--u)) max-content max-content;
+    grid-template-columns: calc(46 * var(--u)) repeat(3, max-content);
     container: mill / inline-size;
     pointer-events: none;
   }

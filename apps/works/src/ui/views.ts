@@ -82,7 +82,10 @@ export const sheetTitle = (): string => standingIn() ?? (hasViews() ? "The yard"
 export const sheetIcon = (): Node => yardIcon(hasViews() ? "map" : "depot");
 
 /** What the sheet asks of the rest of the screen: to bring a point of the yard, in its pixels, to the middle of the view at once. */
-export const viewHooks: { look: (x: number, y: number) => void } = { look: () => {} };
+export const viewHooks: { look: (x: number, y: number) => void; fitFloor: () => void } = {
+  look: () => {},
+  fitFloor: () => {},
+};
 
 /**
  * Whether the sheet leaves the yard too little room to stay open while the yard is looked at: a full

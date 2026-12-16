@@ -572,7 +572,7 @@ export function initHud(gear: HTMLElement, art: Art): void {
     ? [visitStrip(S.visiting), bookButtons(gear), rungBar()]
     : [
         powerPlaque(),
-        millBar(art),
+        millBar(art, () => viewHooks.fitFloor()),
         tracker(),
         studyStrip(() => openPanel("research")),
         bookButtons(gear),
