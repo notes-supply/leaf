@@ -154,6 +154,7 @@ export function* errands(streets: Streets): Generator<void> {
           s.kind === "cart" ||
           s.kind === "board" ||
           s.kind === "stall" ||
+          s.kind === "pavilion" ||
           s.kind === "trough",
       )
       .map((s) => ({ x: Math.floor(s.x + s.w / 2) - q.x, y: Math.ceil(s.y + s.h) - q.y }))

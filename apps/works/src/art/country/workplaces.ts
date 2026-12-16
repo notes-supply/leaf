@@ -3,6 +3,7 @@ import { BARK, EARTH, GOLD, GREEN, INK, PAPER, STONE, WATER } from "@sequoia-lea
 import { ell, R } from "@sequoia-leaf/kit/pix.ts";
 import { type Ctx, makeCanvas } from "@sequoia-leaf/kit/util.ts";
 
+import { emblem } from "../../city/signs.ts";
 import { bar, lamp, line, planter, roof, windowPane } from "../../city/woodwork.ts";
 import { arch, gear, planks, stones } from "../machines.ts";
 import { bush, drawFern } from "../nature.ts";
@@ -346,6 +347,85 @@ function supplies(n: number): Sprite {
   return spr(c, 24, 47);
 }
 
+/** A folded canvas roof, the shop mark and a counter packed for market day. */
+function canopy(n: number): Sprite {
+  const { c, g } = makeCanvas(64, 64);
+  const cloth = n === 0 ? moss : n === 1 ? brick : plum;
+  ell(g, 31, 58, 31, 5, "#20121c82");
+  for (const x of [6, 53]) {
+    bar(g, x, 13, 5, 48);
+    R(g, x - 1, 58, 7, 4, STONE[0]);
+    R(g, x, 58, 5, 2, STONE[2]);
+  }
+  planks(g, 9, 24, 46, 26, 333 + n);
+  R(g, 10, 26, 44, 21, "#24152094");
+  bar(g, 7, 37, 49, 4);
+  planks(g, 4, 47, 56, 14, 349 + n);
+  bar(g, 2, 45, 60, 5);
+  for (const x of [5, 51]) bar(g, x, 49, 6, 12);
+  for (let i = 0; i < 16; i++) {
+    const dx = Math.round(6 * (1 - i / 15));
+    const wd = 62 - 2 * dx;
+    R(g, 1 + dx, i + 6, wd, 1, BARK[0]);
+    for (let j = 0; j < 7; j++) {
+      const a = 2 + dx + Math.round((j * (wd - 2)) / 7);
+      const b = 2 + dx + Math.round(((j + 1) * (wd - 2)) / 7);
+      const tint = j % 2 === 0 ? cloth : PAPER;
+      R(g, a, i + 6, b - a, 1, i < 3 ? tint[1] : tint[2]);
+      R(g, a, i + 6, 1, 1, tint[1]);
+      if (i === 15) {
+        R(g, a, 22, b - a, 4, tint[0]);
+        R(g, a + 1, 22, b - a - 2, 5, tint[1]);
+        R(g, a + 1, 22, b - a - 2, 2, tint[2]);
+      }
+    }
+  }
+  bar(g, 5, 3, 54, 4);
+  bar(g, 22, 6, 20, 16);
+  R(g, 24, 8, 16, 12, BARK[1]);
+  g.drawImage(emblem(n === 0 ? "garden" : n === 1 ? "bakery" : "books"), 26, 9);
+  lamp(g, 8, 32);
+  if (n === 0) {
+    for (const [x, y] of [
+      [17, 44],
+      [44, 41],
+      [54, 59],
+      [6, 59],
+    ] as const) {
+      R(g, x - 4, y - 8, 8, 9, CLAY[0]);
+      R(g, x - 2, y - 7, 5, 7, CLAY[1]);
+      R(g, x - 5, y - 9, 10, 3, GOLD[0]);
+      drawFern(g, x, y - 9, 11, GREEN, x * 7);
+      for (const d of [-3, 2]) ell(g, x + d, y - 16 + d, 2, 2, d < 0 ? GOLD[2] : PAPER[2]);
+    }
+    planter(g, 29, 44, 27);
+  } else if (n === 1) {
+    bread(g, 13, 46);
+    bread(g, 32, 45);
+    sack(g, 6, 61);
+    for (const x of [18, 31, 44]) ell(g, x, 35, 5, 2, GOLD[1]);
+  } else {
+    for (let i = 0; i < 12; i++) {
+      const x = 14 + i * 3;
+      const col = [moss, brick, slate, plum][(i * 7) % 4] ?? brick;
+      const h = 7 + ((i * 3) % 5);
+      R(g, x, 37 - h, 3, h, col[1]);
+      R(g, x, 38 - h, 1, h - 2, col[3]);
+      R(g, x, 35, 2, 1, GOLD[1]);
+    }
+    for (const [a, b] of [
+      [12, 45],
+      [40, 45],
+      [48, 61],
+    ] as const)
+      for (let j = 0; j < 3; j++) {
+        R(g, a + (j % 2), b - j * 4 - 4, 14, 4, j % 2 ? brick[1] : moss[1]);
+        R(g, a + 2, b - j * 4 - 3, 11, 2, PAPER[1]);
+      }
+  }
+  return spr(c, 32, 63);
+}
+
 export function* loadingBays() {
   const workplace: Sprite[] = [],
     stock: Sprite[] = [];
@@ -373,5 +453,5 @@ export function* loadingBays() {
     grove.push(draw());
     yield;
   }
-  return { workplace, stock, grove };
+  return { workplace, stock, grove, pavilion: [canopy(0), canopy(1), canopy(2)] };
 }

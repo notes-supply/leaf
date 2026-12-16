@@ -9,7 +9,7 @@ import { ell, R } from "@sequoia-leaf/kit/pix.ts";
 import { bake, type Body, type Dir, FOOT_X, FOOT_Y, lookFor, paintSkin, posed } from "@sequoia-leaf/kit/skin.ts";
 import { widthOf, write } from "@sequoia-leaf/kit/text.ts";
 import { type Ctx, makeCanvas } from "@sequoia-leaf/kit/util.ts";
-import { type Building, type Shop, shop, WEST_GATE } from "@sequoia-leaf/world/city";
+import { type Building, REDWOOD, type Shop, shop, WEST_GATE } from "@sequoia-leaf/world/city";
 
 import { bench, crates, lamp, sign, well } from "../art/country/sprites.ts";
 import { bush, fern } from "../art/nature.ts";
@@ -225,6 +225,9 @@ export class CityPaint {
         glow(x + (l.look % 6 === 1 ? -11 : 11), y - 14, 22, 0.63);
       } else glow(x, y - 20, 42, 0.42);
     }
+    for (const hand of this.#streets.traders)
+      if (hand.action === "stall") glow(hand.x - left - 24, hand.y - top - 30, 55, 1);
+    glow(REDWOOD.x * 16 - left, (REDWOOD.y - 11) * 16 - top - 20, 62, 0.93);
     for (const [dx, dy] of lamps) glow(WEST_GATE.x * 16 - left + dx, WEST_GATE.y * 16 - top + dy - 18, 49, 0.96);
   }
   #scene(p: Surface, win: Window) {

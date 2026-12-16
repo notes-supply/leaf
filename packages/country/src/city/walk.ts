@@ -121,7 +121,6 @@ export class Streets {
           town,
         });
       }
-    let stall = 0;
     for (const a of land.stands) {
       // A walker can pass under a crown or through low ferns.
       if (a.kind === "grove") {
@@ -145,8 +144,8 @@ export class Streets {
             who: stop.hand,
             label: "Talk to " + stop.hand,
           });
-      } else if (a.kind === "stall" && green) {
-        const seller = barrows[stall++];
+      } else if (a.kind === "pavilion") {
+        const seller = barrows[a.look];
         if (seller)
           this.traders.push({ ...foot, action: "stall", seller, who: seller.who, label: "Talk to " + seller.who });
       } else if (a.kind === "bench") this.signs.push(seatAt(foot.x, foot.y));
@@ -488,7 +487,7 @@ export class Walk {
       const trader = this.streets.traders.find(
         (p) =>
           y < p.y + 9 &&
-          (p.action === "work" ? Math.abs(x - p.x) < 56 && y > p.y - 104 : Math.abs(x - p.x) < 18 && y > p.y - 44),
+          (p.action === "work" ? Math.abs(x - p.x) < 56 && y > p.y - 104 : Math.abs(x - p.x) < 32 && y > p.y - 62),
       );
       if (trader) return trader;
       if (Math.abs(x - stepsOfHall.x) < 33 && y <= stepsOfHall.y && y > stepsOfHall.y - 84) return hall;

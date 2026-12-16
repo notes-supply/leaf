@@ -9,6 +9,7 @@ import { POST } from "@sequoia-leaf/core";
  * pays nothing for them.
  */
 import { along, edgeLength, STAND, type Stand, type StandKind, type Town, type World } from "@sequoia-leaf/world";
+import { REDWOOD } from "@sequoia-leaf/world/city";
 
 import { type Frontage, frontage, stopAt } from "./stops.ts";
 
@@ -143,6 +144,30 @@ function laid(town: Town, world: World, ways: (box: Box) => Spot[]): Square {
   ];
   const redwood = world.stands.find((s) => s.kind === "redwood" && inside(s, sq));
   const moved = world.stands.filter((s) => s.kind !== "redwood" && inside(s, sq));
+  if (redwood && town.kind === "capital" && sq.x + sq.w / 2 === REDWOOD.x && sq.y + sq.h / 2 === REDWOOD.y) {
+    for (const s of world.stands) {
+      if (
+        (s.kind === "house" || s.kind === "lamp" || s.kind === "crates") &&
+        Math.abs(s.x - REDWOOD.x) < 21 &&
+        Math.abs(s.y - REDWOOD.y) < 16 &&
+        !moved.includes(s)
+      )
+        moved.push(s);
+    }
+    const stands: Stand[] = [];
+    const putAt = (kind: StandKind, look: number, x: number, y: number) => {
+      const { w, h } = STAND[kind];
+      stands.push({ kind, look, x: REDWOOD.x + x - w / 2, y: REDWOOD.y + y - h, w, h });
+    };
+    // Two neighbouring canopies under the lime, and the bookseller across the green.
+    putAt("pavilion", 0, -11.25, -2.5);
+    putAt("pavilion", 1, -6.25, -5.75);
+    putAt("pavilion", 2, 7.625, -4.75);
+    putAt("cart", 0, 11.875, -6.75);
+    putAt("crates", 0, 12.25, -4.125);
+    putAt("trough", 0, 11.375, 2.25);
+    return { town, stands, moved, front: undefined, cross: { x: cx, y: cy } };
+  }
   const stop = stopAt(town);
   const front = stop && frontage(town, stop, world, ways({ x: sq.x - 10, y: sq.y - 10, w: sq.w + 20, h: sq.h + 20 }));
   const there = world.stands.filter((s) => !moved.includes(s) && !front?.old.includes(s) && near(coverOf(s), round, 0));

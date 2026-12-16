@@ -189,8 +189,11 @@ function townHall(): Sprite {
   }
   R(g, 16, 59, 32, 2, PAPER[2]);
   R(g, 16, 61, 32, 1, EARTH[0]);
-  R(g, 30, 50, 4, 5, GOLD[0]);
-  R(g, 31, 49, 2, 7, GOLD[1]);
+  // A leaf cut into the stone over the hall doors.
+  R(g, 29, 51, 6, 4, EARTH[1]);
+  R(g, 31, 50, 5, 3, GREEN[1]);
+  R(g, 29, 52, 5, 3, GREEN[2]);
+  for (let i = 0; i < 5; i++) R(g, 29 + i, 56 - i, 2, 1, GOLD[1]);
   arch(g, 25, 66, 14, 21, PAPER[2]);
   arch(g, 26, 67, 12, 20, "#3a1a1f");
   R(g, 27, 74, 10, 13, CLAY[0]);

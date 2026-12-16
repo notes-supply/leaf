@@ -39,7 +39,7 @@ test("each town's square is laid out from its own number: the same every time, a
       expect(sq.front.built.filter((s) => s.kind === "workplace")).toHaveLength(1);
       expect(sq.front.built.filter((s) => s.kind === "house")).toHaveLength(2);
       expect(sq.stands.some((s) => s.kind === "stall")).toBe(false);
-    } else expect(sq.stands.some((s) => s.kind === "stall")).toBe(true);
+    } else expect(sq.stands.some((s) => s.kind === "stall" || s.kind === "pavilion")).toBe(true);
   }
   expect(seen.size).toBe(world.towns.length);
 });
