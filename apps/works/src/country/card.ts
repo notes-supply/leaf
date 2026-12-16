@@ -152,7 +152,7 @@ export interface Country {
   readonly help?: { readonly pending: boolean; readonly worth: number };
   /** A good's name as many of it ("pipes"); its own name where none is given. */
   readonly many?: (name: string) => string;
-  /** Whether the board in the capital's hall has plaques: the capital's card opens it. */
+  /** Whether the town hall is open. */
   readonly hall?: boolean;
 }
 /** Whether a site has room for the member's yard as the move lays it: undefined till known, when only its box is judged. */
@@ -402,18 +402,12 @@ const coverOf = (s: Stand): Size & { readonly x: number; readonly y: number } =>
   h: s.h + STAND[s.kind].reach,
 });
 
-/** Whether a world point is on the capital's hall or on the notice board beside it, as drawn (`townStands`). */
+/** The hall itself, including its tower. The square's notice board belongs to the square. */
 export function onHall(stands: readonly Stand[], at: { readonly x: number; readonly y: number }): boolean {
   const hall = stands.find((s) => s.kind === "hall");
   if (hall === undefined) return false;
-  const beside = (s: Stand): boolean =>
-    s.kind === "board" &&
-    Math.abs(s.x + s.w / 2 - hall.x - hall.w / 2) <= 6 &&
-    Math.abs(s.y + s.h - hall.y - hall.h) <= 2;
-  return [hall, ...stands.filter(beside)].some((s) => {
-    const b = coverOf(s);
-    return at.x >= b.x && at.y >= b.y && at.x < b.x + b.w && at.y < b.y + b.h;
-  });
+  const b = coverOf(hall);
+  return at.x >= b.x && at.y >= b.y && at.x < b.x + b.w && at.y < b.y + b.h;
 }
 
 /**
