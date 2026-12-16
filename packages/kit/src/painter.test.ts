@@ -153,6 +153,30 @@ describe("the painter", () => {
     }
   });
 
+  test("shrinking a whole layer uses its full source, even when the filtering program cannot link", () => {
+    for (const refuses of [null, "compile", "link"] as const) {
+      const p = open();
+      const layer = p.layer();
+      p.begin(null);
+      layer.begin(128, 112);
+      layer.end();
+      card.refuses = refuses;
+      try {
+        p.shrink(layer, 7, 9, 120, 105);
+        const linked = card.programs;
+        p.shrink(layer, 127, 9, 120, 105);
+        p.end();
+        expect(card.programs).toBe(linked);
+        expect(card.batches.flatMap((b) => b.boxes).map((b) => [b.x, b.y, b.w, b.h, b.sw, b.sh])).toEqual([
+          [7, 9, 120, 105, 128, 112],
+          [127, 9, 120, 105, 128, 112],
+        ]);
+      } finally {
+        card.refuses = null;
+      }
+    }
+  });
+
   test("copies a picture to the atlas once, and draws it from where it was copied", () => {
     const p = open();
     const a = pic(16, 16);

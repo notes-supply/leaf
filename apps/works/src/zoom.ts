@@ -62,8 +62,8 @@ export function boundCorner(at: number, g0: number, g: number, view: number, bef
  */
 export const keptStep = (rests: readonly number[], at: number, z: number): number => Math.max(0, rests.indexOf(z)) - at;
 
-/** The map uses the same eight-pixel pictures of yards up to the
- * first live size. Give each whole tile size a stop over that range.
+/** Keep each tile a whole number of pixels across between the half-size
+ * pictures and the first live size so neighbouring pictures meet exactly.
  * Further out, keep the map's powers of two and three quarters of each. */
 export function mapFar(cw: number, clear: number, side = SIZE): number[] {
   // A closing iframe can already be smaller than its controls. A negative
