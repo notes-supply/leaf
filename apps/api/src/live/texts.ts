@@ -5,7 +5,7 @@ const Street = Schema.Struct({
   seq: Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 0x7fffffff })),
   input: Schema.Union([
     Schema.Struct({ kind: Schema.Literals(["begin", "end", "stop", "close", "use", "hall"]) }),
-    Schema.Struct({ kind: Schema.Literals(["tap", "steer"]), x: Schema.Finite, y: Schema.Finite }),
+    Schema.Struct({ kind: Schema.Literals(["tap", "steer", "wheel"]), x: Schema.Finite, y: Schema.Finite }),
     Schema.Struct({ kind: Schema.Literals(["reply", "route", "hail"]), index: Schema.Int }),
   ]),
 });

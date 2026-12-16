@@ -26,6 +26,9 @@ export interface Line {
   readonly text: string;
   readonly place?: Store;
   readonly hall?: boolean;
+  readonly garage?: boolean;
+  readonly ride?: boolean;
+  readonly paints?: boolean;
   readonly object?: boolean;
   readonly echo?: boolean;
   readonly counter?: number;
@@ -293,6 +296,7 @@ export function directions(board?: CityOrder): Line {
     text: "The inn is just ahead. Take the east road to the redwood and Guild hall.",
     hall: true,
     routes: ["tailor", "inn", "kitchen"],
+    garage: true,
     replies: [
       [
         "Farther out",

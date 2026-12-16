@@ -11,7 +11,7 @@ export const REDWOOD = { x: 2016, y: 1824 };
 export const WEST_GATE = { x: REDWOOD.x - 51, y: REDWOOD.y - 8 };
 export const STORES = ["inn", "tailor", "kitchen", "books", "clock", "garden", "loft", "bakery"] as const;
 export type Store = (typeof STORES)[number];
-export type Use = Store | "terrace" | "cottage" | "mill" | "tower";
+export type Use = Store | "terrace" | "cottage" | "mill" | "tower" | "garage";
 export interface Building extends Rect {
   readonly use: Use;
   readonly ward: number;
@@ -21,7 +21,7 @@ export interface Building extends Rect {
 }
 export type Shop = Building & { readonly use: Store };
 export const shop = (lot: Building): lot is Shop =>
-  lot.use !== "terrace" && lot.use !== "cottage" && lot.use !== "mill" && lot.use !== "tower";
+  lot.use !== "terrace" && lot.use !== "cottage" && lot.use !== "mill" && lot.use !== "tower" && lot.use !== "garage";
 export const door = (lot: Rect): Point => ({ x: lot.x + lot.w / 2, y: lot.y + lot.h });
 export const WARDS = [
   { name: "West Gate", x: -51, y: -8 },
@@ -263,7 +263,7 @@ const WAYS: readonly Course[] = [
 
 const tile = (x: number, y: number) => (y + REDWOOD.y) * SIZE + x + REDWOOD.x;
 const groundKind = (b: number | undefined) => (b ?? 4) & 15;
-const uses: readonly Use[] = [...STORES, "terrace", "cottage", "mill", "tower"];
+const uses: readonly Use[] = [...STORES, "terrace", "cottage", "mill", "tower", "garage"];
 
 /** The old market keeps its node, pitches and delivery road. The flags have worn away
  * between the stalls and around the roots. Three well-used walks cross the green. */
@@ -399,7 +399,7 @@ export function buildCity(ground: Uint8Array, sites: Uint8Array, seed = 3): Int1
   add(-37, -20, 6, 5, "terrace", 3);
   add(-32, -11, 4, 4, "terrace", 2);
   add(-55, 1, 6, 4, "terrace", 2);
-  add(-41, 2, 6, 4, "terrace", 2);
+  add(-41, 2, 6, 4, "garage", 1);
   // The footpaths at the old gate split round the pear trees on their way to the trade road.
   const gate: Course[] = [
     [

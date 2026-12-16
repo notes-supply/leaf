@@ -76,6 +76,9 @@ export function cityDoor(life: Scope, fromTown: boolean, choosing: boolean, leav
     let talking = walk.conversation;
     let heardChime = false;
     let seated = false;
+    let driving = false,
+      bumps = 0,
+      lastImpact = 0;
     const back = keepView();
     document.body.classList.add("walking");
     const street = () => {
@@ -140,6 +143,24 @@ export function cityDoor(life: Scope, fromTown: boolean, choosing: boolean, leav
       }
       streetLink.frame(dt);
       if (!walk.connecting) walk.step(dt);
+      if (driving !== !!walk.car?.driving) {
+        driving = !!walk.car?.driving;
+        if (!walk.connecting) {
+          sfx.knock();
+          if (driving && heard("kit.knocks")) {
+            tone(74, 0.2, { type: "triangle", vol: 0.085, slide: 1.75 });
+            tone(122, 0.32, { type: "triangle", vol: 0.065, slide: 0.58, at: 0.15 });
+          }
+        }
+      }
+      lastImpact -= dt;
+      if (bumps !== walk.drive.bumps) {
+        bumps = walk.drive.bumps;
+        if (lastImpact <= 0) {
+          sfx.knock();
+          lastImpact = 0.35;
+        }
+      }
       if (seated !== !!walk.seat) {
         seated = !!walk.seat;
         if (seated) sfx.rustle();
