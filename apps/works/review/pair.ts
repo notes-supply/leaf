@@ -35,10 +35,10 @@
  * sending to a town and its card (`offerViews`), Tester and another member having sold hull sections and steel hulls
  * to Saltby's building. Give each server `--regions <dir>:<n>` for a grown world's towns.
  * `dock-end` scrolls the right side to the end.
- * `--thanks` stages eleven invented plaques on the board in Guild Town's hall through the tuning route (the play server
+ * `--thanks` stages a sign with invented names in Guild Town's hall through the tuning route (the play server
  * as staff, `--admin`), and looks at the hall close in on both sides; then, on the PR's side alone, the board opened by
- * a press on the hall and scrolled to its end (desktop and phone), and from the capital's card, a plaque's See their
- * yard pressed (desktop).
+ * a press on the hall and scrolled to its end (desktop and phone), and from the capital's card, a name on the
+ * sign pressed (desktop).
  * `--titles` opens the founder's gift and Account settings, then a neighbour's home with and without a title,
  * pressing the title where there is one, on a desktop and a phone.
  * `--type` compares the kit's text in the Works, town and Critters, one browser per ref, a CSS pixel to a screen
@@ -74,7 +74,7 @@ import * as F from "@sequoia-leaf/factory";
 import { crowdName } from "@sequoia-leaf/factory/test/crowd.ts";
 import { docked, isStage, must, type Stage, staged, STAGES } from "@sequoia-leaf/factory/test/yards.ts";
 
-import { stage as stageGame } from "./stage.ts";
+import { stage as stageGame, stageThanks } from "./stage.ts";
 
 const args = process.argv.slice(2);
 /** A bare flag: whether it was given, taken out of the arguments. */
@@ -933,6 +933,10 @@ function thanksViews(world: WorldData, desk: { w: number; h: number; ratio: numb
   // On a phone the yard's lesson tip stands over the middle of the screen: the hall is looked at from north of it, so it
   // stands below the tip.
   const low = { x: door.x, y: hall.y - 8 };
+  const readSign = [
+    ["click", ".t-sign"],
+    ["wait", 500],
+  ];
   const pressHall = [
     ["tapAt", `worksScreenAt(${door.x}, ${door.y})`],
     ["wait", 1500],
@@ -942,7 +946,7 @@ function thanksViews(world: WorldData, desk: { w: number; h: number; ratio: numb
   const shut = [
     [
       "eval",
-      "(document.querySelector('.t-board .k-btn.coral')?.click(), document.querySelector('.c-dock .c-head button')?.click(), 'shut')",
+      "(document.querySelector('.t-board .k-btn.coral')?.click(), document.querySelector('.t-leave')?.click(), document.querySelector('.c-dock .c-head button')?.click(), 'shut')",
     ],
     ["wait", 500],
   ];
@@ -960,7 +964,7 @@ function thanksViews(world: WorldData, desk: { w: number; h: number; ratio: numb
       ...desk,
       mine: true,
       look: { ...above, scale: 16 },
-      acts: [...pressHall, up(true, "a press on the hall")],
+      acts: [...pressHall, up(false, "entering the hall"), ...readSign, up(true, "reading the sign")],
     },
     {
       name: "desk-board-last",
@@ -981,6 +985,7 @@ function thanksViews(world: WorldData, desk: { w: number; h: number; ratio: numb
         ["key", "Escape", "Escape"],
         ["wait", 500],
         up(false, "Escape"),
+        ["click", ".t-leave"],
         ["look", `worksCountryAt(${sq.x}, ${sq.y})`, 4],
         ["wait", 2500],
         ["tapAt", `worksScreenAt(${sq.x}, ${sq.y})`],
@@ -989,27 +994,28 @@ function thanksViews(world: WorldData, desk: { w: number; h: number; ratio: numb
     },
     {
       name: "desk-town-hall",
-      what: "Town hall pressed, a press outside the board, Town hall again",
+      what: "Enter the hall, read the sign, close it and read it again",
       ...desk,
       mine: true,
       acts: [
         ["tapAt", buttonAt("Town hall")],
         ["wait", 1000],
-        up(true, "Town hall"),
+        ...readSign,
+        up(true, "the sign"),
         ["tap", 40, desk.h / 2],
         ["wait", 500],
         up(false, "a press outside it"),
-        ["tapAt", buttonAt("Town hall")],
+        ...readSign,
         ["wait", 1500],
       ],
     },
     {
       name: "desk-see-yard",
-      what: "a plaque's See their yard pressed",
+      what: "a name on the sign pressed",
       ...desk,
       mine: true,
       acts: [
-        ["tapAt", buttonAt("See their yard")],
+        ["click", ".t-wall button"],
         ["wait", 6000],
       ],
     },
@@ -1027,7 +1033,8 @@ function thanksViews(world: WorldData, desk: { w: number; h: number; ratio: numb
         ["wait", 60],
         ["finger", "up", `worksScreenAt(${door.x}, ${door.y})`],
         ["wait", 1500],
-        up(true, "a finger on the hall"),
+        ...readSign,
+        up(true, "a finger on the sign"),
       ],
     },
     {
@@ -1041,86 +1048,6 @@ function thanksViews(world: WorldData, desk: { w: number; h: number; ratio: numb
       ],
     },
   ];
-}
-
-/** Eleven invented people and their invented messages, of 40 to 70 words. */
-const PLAQUES = [
-  [
-    "Tester One",
-    "You found the belt that ran backwards on the very first night and drew me a picture of it at two in the morning. That drawing is still pinned above my desk. Thank you for every bug you chased down, for every careful report, and for staying cheerful while the yard kept eating your planks for a whole week.",
-  ],
-  [
-    "Tester Two",
-    "Every time I broke the saving, you were the one who noticed first and told me exactly what you had done before it went wrong. Your reports were clearer than my own notes. The yard you built by the river is still the one I show people when they ask me what this game is about.",
-  ],
-  [
-    "Tester Three",
-    "You played on a phone the whole time, on a train, with one thumb, and never once complained about it. Half of the buttons are the size they are today because of you. Thank you for your patience while the map went black every single time your train went through a tunnel.",
-  ],
-  [
-    "Tester Four",
-    "You asked why the furnace could not take two kinds of ore at once, and I had no good answer, so now it can. Thank you for the questions that started long arguments, for the evenings spent testing the smelter until it finally behaved, and for laughing when it melted your best crates.",
-  ],
-  [
-    "Tester Five",
-    "You were here before there was a country to walk in, back when the yard was a grey box with one belt and a sad little depot. You kept coming back every week anyway. This board, this hall and the whole town around it exist because players like you did not give up on it.",
-  ],
-  [
-    "Tester Six",
-    "Your yard was the biggest anyone ever made, and it broke every single limit I had set. Thank you for finding them all, politely, one after another, with a screenshot each time. The page is faster today for everyone because you built something it simply could not draw, and then told me so kindly.",
-  ],
-  [
-    "Tester Seven",
-    "You wrote the guide that new players still read, with pictures and arrows and a joke on every page. You never asked for anything in return. Thank you for teaching the town how to play while I was still working it out myself, and for keeping the guide up to date after every change I made.",
-  ],
-  [
-    "Tester Eight",
-    "You tested every update within an hour of it going out, even the ones I shipped late at night by mistake. Thank you for the screenshots, the short videos, the long lists of what changed, and the kind words when something finally worked the way it should have worked from the start.",
-  ],
-  [
-    "Tester Nine",
-    "You noticed the lamps flickered at dusk when nobody else did, and you were right. Thank you for the sharp eyes, for the careful notes with times and places, and for checking the fix three times on three different screens before you said it was fine. The town is a little brighter because of you.",
-  ],
-  [
-    "Tester Ten",
-    "You kept the chat friendly when things went wrong, which was often, and late. People stayed because you made them feel welcome on their first day. Thank you for answering questions at every hour, for pointing everyone to the right place, and for never once making anyone feel silly for asking.",
-  ],
-  [
-    "Tester Eleven",
-    "You built a yard shaped like the guild's great tree and then asked whether the trees could grow back after felling. They can now. Thank you for the ideas, the sketches in the margins, and the many small suggestions that together made this place feel less like a game and more like a home.",
-  ],
-] as const;
-
-/** The board in the hall staged as staff (`--admin`): two plaques name neighbours with homes, one a member with none. */
-async function stageThanks(base: string): Promise<void> {
-  const seen: unknown = await (
-    await fetch(`${base}/v1/game/world`, { headers: { cookie: "seq_session=tester" } })
-  ).json();
-  const claims =
-    typeof seen === "object" && seen !== null && "claims" in seen && Array.isArray(seen.claims) ? seen.claims : [];
-  const mine = typeof seen === "object" && seen !== null && "mine" in seen ? seen.mine : null;
-  const others: string[] = claims.flatMap((c: unknown) =>
-    typeof c === "object" && c !== null && "player" in c && "site" in c && c.site !== mine ? [String(c.player)] : [],
-  );
-  const players: Record<number, string | undefined> = {
-    1: others[0],
-    4: "a0000000-0000-4000-8000-000000000011",
-    6: others[1],
-  };
-  const plaques = PLAQUES.map(([name, text], i) => {
-    const player = players[i];
-    return player === undefined ? { name, text } : { name, text, player };
-  });
-  const res = await fetch(`${base}/v1/game/admin/tuning/thanks`, {
-    method: "PUT",
-    headers: { authorization: "Bearer staff", "content-type": "application/json", origin: base },
-    body: JSON.stringify({
-      title: "Thank you, testers",
-      from: "A word from the builder to everyone who played the beta",
-      plaques,
-    }),
-  });
-  console.log(`thanks staged: ${res.status}`);
 }
 
 /** `--orders`: Saltby's card, its order staged, on the desktop and on a phone. */

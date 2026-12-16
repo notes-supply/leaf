@@ -13,8 +13,8 @@
   pointer-events: auto;
 }
 /* On the country (anywhere but over your own land close in) the yard's interface is put away, as `body.bare` puts it (`index.html`), all but the country and the item cards opened from its orders. */
-body.on-map > :not(canvas, .k-scrim, .c-root, .k-info),
-body.on-map > :not(canvas, .k-scrim, .c-root, .k-info) * {
+body.on-map > :not(canvas, .k-scrim, .c-root, .k-info, .t-hall),
+body.on-map > :not(canvas, .k-scrim, .c-root, .k-info, .t-hall) * {
   visibility: hidden !important;
   pointer-events: none !important;
 }
@@ -506,88 +506,89 @@ body.on-map.c-picking #power * {
   white-space: nowrap;
 }
 
-/*
- * The board in Guild Town's hall (`thanks.ts`): over the page, under the settings, a wall of plaques, a grid on a wide
- * screen and one column that scrolls on a phone. Each plaque is dark wood in the brass frame, its name on a brass plate.
- */
-.t-scrim {
+/* Above the square. The same room stays in view behind the open letter. */
+.hq.t-hall {
   z-index: 20;
 }
+.t-hall .t-floor {
+  position: absolute;
+  inset: calc(var(--top) + var(--u) * 24) 0 calc(var(--bottom) + var(--u) * 8);
+  cursor: default;
+}
+.t-hall .t-leave {
+  position: absolute;
+  top: calc(var(--top) + var(--k-row-gap));
+  left: var(--edge);
+}
+.t-sign {
+  position: absolute;
+  border: 0;
+  padding: 0;
+  background: none;
+  cursor: pointer;
+}
+.t-sign canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.t-sign:is(:hover, :focus-visible) {
+  filter: brightness(1.13);
+}
+.t-hall .t-scrim {
+  z-index: 1;
+  background: #1008199c;
+}
 .t-board {
-  display: flex;
-  flex-direction: column;
-  width: min(calc(var(--u) * 600), 100%);
-  max-height: calc(100dvh - var(--u) * 16);
+  width: min(100%, calc(var(--u) * 298));
   min-width: 0;
-}
-/* The head keeps its height, the title wrapping on a phone; the wall gives way under it. */
-.t-board > .k-head {
-  flex: none;
-}
-.t-head {
-  flex: 1 1 0;
-  min-width: 0;
-  gap: var(--k-label-gap);
-}
-.t-from {
-  margin: 0;
-  color: var(--k-dim);
-}
-/*
- * The hall's wall: upright boards behind the plaques. Its foot fades, so a plaque cut there reads as more to scroll;
- * the room under the last plaque lets it scroll clear of the fade.
- */
-.t-wall {
-  --fade: calc(var(--u) * 12);
-  flex: 1;
-  min-height: 0;
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(calc(var(--u) * 130), 1fr));
-  gap: var(--k-gutter);
-  padding: var(--k-gutter) 0 calc(var(--k-gutter) + var(--fade));
-  background:
-    repeating-linear-gradient(90deg, transparent 0 calc(var(--u) * 23), #0b071080 0 calc(var(--u) * 24)), var(--k-mid);
-  -webkit-mask-image: linear-gradient(#000 calc(100% - var(--fade)), transparent);
-  mask-image: linear-gradient(#000 calc(100% - var(--fade)), transparent);
-}
-.t-plaque {
-  border-image-source: var(--k-f-brass);
-  display: flex;
-  flex-direction: column;
-  gap: var(--k-inline-gap);
-  margin: 0;
-  padding: var(--k-label-gap) var(--k-label-gap) var(--k-row-gap);
-}
-.t-plate {
-  align-self: center;
-  max-width: 100%;
+  max-height: calc(100dvh - var(--top) - var(--bottom) - var(--k-gutter) * 2);
   box-sizing: border-box;
-  padding: var(--k-label-gap) var(--k-group-gap);
-  background: linear-gradient(#f6cf7a 0 var(--u), var(--k-brass) 0 calc(100% - var(--u)), #8a5a22 0);
-  box-shadow:
-    0 0 0 var(--u) var(--k-ink),
-    0 calc(var(--u) * 2) 0 var(--u) #0b071080;
-  color: var(--k-ink);
-  text-shadow: 0 var(--u) 0 #f6cf7a80;
-  text-align: center;
+  display: flex;
+  flex-direction: column;
+  padding: var(--k-group-gap) var(--k-gutter);
+}
+.t-board header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--k-row-gap);
+  padding-bottom: var(--k-row-gap);
+  border-bottom: var(--u) solid #c9aa72;
+}
+.t-board h2 {
   overflow-wrap: anywhere;
 }
-.t-said {
-  margin: 0;
-  color: var(--k-cream);
+.t-wall {
+  min-height: 0;
+  overscroll-behavior: contain;
+  padding-right: var(--k-row-gap);
 }
-.t-see {
-  align-self: flex-start;
-  margin-top: auto;
+.t-wall p {
+  margin: var(--k-group-gap) 0 0;
+  max-inline-size: none;
 }
-@media (max-width: 659px) {
-  .t-scrim {
-    padding: var(--k-row-gap);
-  }
-  .t-wall {
-    grid-template-columns: minmax(0, 1fr);
-    padding: var(--k-group-gap) 0 calc(var(--k-group-gap) + var(--fade));
-  }
+.t-name {
+  font: inherit;
+  color: #69355b;
+  margin-right: var(--k-label-gap);
+}
+button.t-name {
+  border: 0;
+  background: none;
+  padding: 0;
+  max-width: 100%;
+  text-decoration: underline;
+  text-underline-offset: var(--u);
+  cursor: pointer;
+}
+button.t-name:is(:hover, :focus-visible) {
+  color: #346030;
+}
+.t-wall .t-from {
+  text-align: right;
+  font: var(--f-name);
+  padding-bottom: var(--k-row-gap);
 }
 
 .dock-shade {

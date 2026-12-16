@@ -39,7 +39,7 @@ import {
   routesYard,
   routing,
 } from "./routing.ts";
-import { beforeTenth, freePort, placeHome, serve, stage } from "./stage.ts";
+import { beforeTenth, freePort, placeHome, serve, stage, stageThanks } from "./stage.ts";
 import { banks, stalls } from "./stalls.ts";
 import { inspectStudy } from "./study.ts";
 import { inspectTunnel, layTunnel } from "./tunnel.ts";
@@ -524,6 +524,34 @@ async function townSign(j: Journey): Promise<void> {
   await j.until(
     `${name}'s card`,
     `document.querySelector(".c-dock")?.innerText.trim().startsWith(${JSON.stringify(name)})`,
+  );
+  await j.press("Close", button("Close", ".c-dock button"));
+}
+
+async function hallSign(j: Journey): Promise<void> {
+  const capital = testWorld.towns.find((t) => t.kind === "capital");
+  if (!capital) throw Error("No capital");
+  const sign = `win.worksSigns().find(s => s.of.town === ${capital.id})`;
+  await j.until("Guild Town on the map", sign);
+  await j.tap(capital.name, await j.point(sign));
+  await j.press("Town hall", button("Town hall", ".c-dock button"));
+  await j.until(
+    "inside the hall before reading",
+    'document.querySelector(".t-sign")?.offsetWidth && !document.querySelector(".t-board")',
+  );
+  await j.picture("town-hall");
+  await j.press("Read the sign");
+  await j.until(
+    "one signed sheet",
+    'document.querySelectorAll(".t-board .t-name").length === 9 && document.querySelector(".t-from")',
+  );
+  await j.picture("thanks-sign");
+  await j.input("key", "Escape");
+  await j.until("still in the hall", 'document.querySelector(".t-hall") && !document.querySelector(".t-board")');
+  await j.press("Leave", button("Leave", ".t-hall button"));
+  await j.until(
+    "outside at the capital",
+    `!document.querySelector(".t-hall") && ${button("Town hall", ".c-dock button")}`,
   );
   await j.press("Close", button("Close", ".c-dock button"));
 }
@@ -2810,6 +2838,7 @@ const visits = {
       ["Yard", () => returnToYard(j)],
       ["The map again, as it first opens", () => map(j)],
       ["Press the middle of a town's sign", () => townSign(j)],
+      ["Step inside Guild Town’s hall and read the sign", () => hallSign(j)],
       ["Back to the yard from the map", () => returnToYard(j)],
       ["Select shows the plan room's twelve places", () => blueprintPlaces(j)],
     ]),
@@ -3020,12 +3049,19 @@ if (import.meta.main) {
   const visiting = process.env.LEAF_JOURNEY_ROLL === "visit";
   const tmp = process.env.LEAF_JOURNEY_ROLL ? mkdtempSync(join(tmpdir(), "works-change-")) : null;
   const writer = tmp ? { port: freePort(), database: join(tmp, "play.db") } : undefined;
+  const hall = !part || part === "yard";
   const start = () =>
     serve(
       repo,
       site,
       "/play/town/",
-      neighbours ? ["--crowd", String(neighbours)] : visiting || part === "keel" ? ["--crowd", "2"] : [],
+      hall
+        ? ["--admin"]
+        : neighbours
+          ? ["--crowd", String(neighbours)]
+          : visiting || part === "keel"
+            ? ["--crowd", "2"]
+            : [],
       true,
       writer,
     );
@@ -3171,6 +3207,7 @@ if (import.meta.main) {
     if (tunnelVisit) layTunnel(yard);
     await stage(base, "works", [{ text: F.encode(yard) }]);
     const home = await placeHome(base, world, yard);
+    if (hall) await stageThanks(base);
     if (neighbours) {
       const yards = [yard, staged("mid"), staged("small")].map((y) => ({ y, text: F.encode(y) }));
       const free = { ...world, sites: world.sites.filter((s) => s.id !== home.id) };

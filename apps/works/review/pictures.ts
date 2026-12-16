@@ -28,7 +28,7 @@ import { powerYard } from "./power.ts";
 import { backedUpCrate, cartStopLine, joinerYard, routesYard } from "./routing.ts";
 import { shootFirefox } from "./shot-firefox.ts";
 import { servePage, type Step } from "./shots.ts";
-import { beforeTenth, freePort, placeHome, serve, stage } from "./stage.ts";
+import { beforeTenth, freePort, placeHome, serve, stage, stageThanks } from "./stage.ts";
 import { cardRoom, textFit } from "./text-fit.ts";
 import { layTunnel } from "./tunnel.ts";
 
@@ -543,6 +543,8 @@ const scenes: Record<string, Scene> = {
   },
   "goods-buyer": { page: "works", stage: "orders", open: (_, site) => `worksTownCard(${site})`, visible: ".c-builds" },
   town: { page: "works", stage: "orders", open: (_, site) => `worksTownCard(${site})`, visible: ".c-dock" },
+  "town-hall": { page: "works", stage: "orders", open: (_, site) => `worksTownCard(${site})`, visible: ".c-dock" },
+  "thanks-sign": { page: "works", stage: "orders", open: (_, site) => `worksTownCard(${site})`, visible: ".c-dock" },
   square: { page: "works", stage: "orders", open: (_, site) => `worksTownCard(${site})`, visible: ".c-dock" },
   keeper: { page: "works", stage: "orders", open: (_, site) => `worksTownCard(${site})`, visible: ".c-dock" },
   kites: { page: "works", stage: "orders", open: (_, site) => `worksTownCard(${site})`, visible: ".c-dock" },
@@ -610,6 +612,7 @@ if (name === "--list") {
   console.log(Object.keys(scenes).join(" "));
   process.exit(0);
 }
+const hallVisit = name === "town-hall" || name === "thanks-sign";
 const rideToSaltby = name === "keeper" || name === "kites";
 const route = name === "research-route" || name === "research-road";
 const scene = scenes[name];
@@ -1034,7 +1037,7 @@ async function prepare(base: string, fixture: Scene["stage"] = "mid"): Promise<{
       await stage(base, "world", [{ built: { town: orders.saltby, sold: { glass: postGoods(2187) - given } } }]);
     }
     // The last good opens the dye shop and lights the first houses.
-    const at = name === "square" ? world.towns.findIndex((t) => t.kind === "capital") : orders.saltby;
+    const at = name === "square" || hallVisit ? world.towns.findIndex((t) => t.kind === "capital") : orders.saltby;
     const square = world.towns[at]?.square;
     if (!square) throw new Error("No square for the staged town");
     if (name === "square") await stage(base, "world", [{ built: { town: at, sold: { glass: 269 } } }]);
@@ -1055,7 +1058,7 @@ const button = (label: string) => {
   const selector =
     name === "take-home"
       ? ".c-buttons button"
-      : rideToSaltby || name === "outpost-refund"
+      : hallVisit || rideToSaltby || name === "outpost-refund"
         ? ".c-dock button"
         : name === "fika" || name === "outpost-fika"
           ? "#catsay button"
@@ -1367,6 +1370,7 @@ const hasOrbit =
  * first available room once and let it adapt as the screen changes size. */
 const hasKites = name === "kites" && (await Bun.file(join(tree, "apps/works/src/country/flight.ts")).exists());
 const hasJobs = name === "keeper" && (await Bun.file(join(tree, "apps/works/src/country/keeper.ts")).exists());
+const hasSign = hallVisit && (await Bun.file(join(tree, "apps/works/src/country/town-hall.ts")).exists());
 const hasHall = name === "headquarters" && (await Bun.file(join(tree, "apps/works/src/hq/headquarters.ts")).exists());
 const hasRefund =
   name === "outpost-refund" &&
@@ -1729,7 +1733,7 @@ function steps(view: Scene, at: number, focus = ""): Step[] {
     view.stage === "bench" ||
     view.stage === "input" ||
     view.stage === "holding" ||
-    (view.stage === "orders" && !rideToSaltby);
+    (view.stage === "orders" && !rideToSaltby && !hallVisit);
   return widths.flatMap(([w, h, r], i) => [
     (view === recipe ||
       view.commission ||
@@ -1737,6 +1741,7 @@ function steps(view: Scene, at: number, focus = ""): Step[] {
       name === "outpost" ||
       view === phonePlot ||
       view.lesson ||
+      hallVisit ||
       name === "goods-buyer" ||
       name === "sale-sign" ||
       name === "mill-aim" ||
@@ -1883,6 +1888,22 @@ function steps(view: Scene, at: number, focus = ""): Step[] {
             "No places to choose from",
           ),
           ["wait", 300],
+        ]
+      : []),
+    ...(hallVisit && i === 0
+      ? [
+          ...press("Town hall"),
+          until(
+            hasSign ? 'document.querySelector(".t-sign")?.offsetWidth' : 'document.querySelector(".t-board")',
+            "Town hall closed",
+          ),
+          ...(name === "thanks-sign" && hasSign
+            ? [
+                tapElement('document.querySelector(".t-sign")'),
+                until('document.querySelector(".t-board")', "No letter"),
+              ]
+            : []),
+          ["wait", 400],
         ]
       : []),
     ...(name === "kites" && i === 0
@@ -2404,10 +2425,11 @@ async function take(browser: string, url: string, plan: Step[]): Promise<void> {
 
 async function shoot(browser: string, view: Scene, url?: string): Promise<void> {
   if (url) return take(browser, entry === "factory" ? url + "?designs" : url, steps(view, 0));
-  const flags = name === "top-yards" ? ["--crowd", "1"] : [];
+  const flags = hallVisit ? ["--admin"] : name === "top-yards" ? ["--crowd", "1"] : [];
   const { base, stop } = await serve(tree, site, path, flags, view.stage === "free" || view.stage === "holding");
   try {
     const { at, focus } = await prepare(base, view.stage);
+    if (hallVisit) await stageThanks(base);
     await take(
       browser,
       `${base}/sign-in?return_to=${encodeURIComponent(base + path + (view === phonePlot ? "?designs" : ""))}`,

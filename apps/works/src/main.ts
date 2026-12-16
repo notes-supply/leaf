@@ -52,7 +52,7 @@ import {
   zooming,
 } from "./camera.ts";
 import { askCountry, countryFor, linkTerrain } from "./country-behind.ts";
-import { thanksUp } from "./country/thanks.ts";
+import { enterHall } from "./country/town-hall.ts";
 import { firstHome, homeless, openWorldUi, tickCountry } from "./country/wired.ts";
 import { atTheGate, callers, handOver, onNews, yardFirsts } from "./events.ts";
 import { planBytes } from "./far.ts";
@@ -656,7 +656,7 @@ async function openDrawing(params: URLSearchParams, held: Scope) {
       (world) => {
         camera(picture.canvas);
         // Put off ("Later"), a built yard on no site is played alone this open, as with no country.
-        return openWorldUi(world, () => {
+        return openWorldUi(world, enterHall, () => {
           country.on = false;
           camera(picture.canvas);
         });
@@ -718,7 +718,7 @@ async function boot(): Promise<Page | null> {
     refreshAll();
   };
   const letter = letters(scope());
-  Object.assign(inputHooks, { letter: () => letter.putAway(), reading: () => letter.reading() || thanksUp() });
+  Object.assign(inputHooks, { letter: () => letter.putAway(), reading: letter.reading });
   // The yard's sheet goes to a place at once, so that a card can sit beside the piece there.
   viewHooks.look = (x, y): void => look(x, y, true);
   // The map's line or card changed size: the camera rests again only where what they cover changed, not as the line's

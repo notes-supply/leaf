@@ -277,13 +277,13 @@ describe("what the card offers", () => {
     }
   });
 
-  test("the capital's card opens the board in its hall only while the board has plaques; no other town's", () => {
+  test("only the capital offers entry to the town hall while the sign is up", () => {
     expect(labels({ ...at(NONE, { town: capital.id }), hall: false })).toEqual(["Go to the square"]);
     expect(labels({ ...at(NONE, { town: capital.id }), hall: true })).toEqual(["Go to the square", "Town hall"]);
     expect(labels({ ...at(NONE, { town: town.id }), hall: true })).toEqual(["Go to the square"]);
   });
 
-  test("a press on the capital's hall or the notice board beside it is on the hall; on the houses beside them it is not", () => {
+  test("the capital's hall opens from its door or tower, leaving the outdoor board and houses alone", () => {
     const stands = townStands(world);
     const hall = stands.find((s) => s.kind === "hall") ?? expect.unreachable("the capital's hall");
     const middle = (s: { x: number; y: number; w: number; h: number }) => ({ x: s.x + s.w / 2, y: s.y + s.h / 2 });
@@ -292,7 +292,7 @@ describe("what the card offers", () => {
     expect(onHall(stands, { x: hall.x + hall.w / 2, y: hall.y - STAND.hall.reach + 0.5 })).toBeTrue();
     const near = (s: { x: number; y: number }) => Math.hypot(s.x - hall.x, s.y - hall.y) < 12;
     const board = stands.find((s) => s.kind === "board" && near(s)) ?? expect.unreachable("the hall's notice board");
-    expect(onHall(stands, middle(board))).toBeTrue();
+    expect(onHall(stands, middle(board))).toBeFalse();
     for (const house of stands.filter((s) => s.kind === "house" && near(s)))
       expect(onHall(stands, middle(house))).toBeFalse();
   });

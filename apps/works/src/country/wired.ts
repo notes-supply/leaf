@@ -151,7 +151,7 @@ import { hearSigns, shelf } from "./signs.ts";
 import { siteLands } from "./site-lands.ts";
 import { townStands } from "./squares.ts";
 import { standingTrap } from "./standing-trap.ts";
-import { openThanks, readThanks, type Thanks } from "./thanks.ts";
+import { readThanks, type Thanks } from "./thanks.ts";
 import { artReads, drawTrap } from "./trap.ts";
 
 const TRAP_KEY = "works.trap.v1";
@@ -187,6 +187,7 @@ const on: {
   boxes: ReturnType<typeof postBoxes> | null;
   /** The board in Guild Town's hall as Leaf last told it (`/v1/game/world/thanks`). */
   thanks: Thanks | null;
+  toHall(): void;
   trap: Trap;
   picked: Picked;
   view: View;
@@ -216,6 +217,7 @@ const on: {
   shopCentre: null,
   boxes: null,
   thanks: null,
+  toHall: () => {},
   trap: { at: 0 },
   picked: null,
   view: "yard",
@@ -404,13 +406,8 @@ function draw(): void {
   });
 }
 
-/** Whether the board in Guild Town's hall has plaques: with none, the hall opens nothing. */
+/** The sign is furnished by staff. */
 const hallOpens = (): boolean => (on.thanks?.plaques.length ?? 0) > 0;
-
-/** The board in the hall up, if it has plaques. */
-function toHall(): void {
-  if (on.thanks !== null && hallOpens()) openThanks(on.thanks, seeYard);
-}
 
 /** A new yard's homestead with its clearance (`yardNeeds`): what "See their yard" frames. */
 const HOMESTEAD = yardNeeds(null);
@@ -683,9 +680,9 @@ export function countryPress(pageX: number, pageY: number): boolean {
     if ("town" in sign) on.ui?.clearSign(pageX, pageY);
     return true;
   }
-  // Where the towns' things are drawn, the capital's hall and its notice board open the board in the hall.
+  // Enter the building at the same scale at which its front door is drawn.
   if (hallOpens() && TILE * S.view.z >= YARD_ART_FROM && onHall(townStands(w), at)) {
-    toHall();
+    on.toHall();
     return true;
   }
   const site = siteUnder(w, at);
@@ -945,10 +942,17 @@ function deliveryAt(w: World): Town | null {
 }
 
 /** Joins the interface to the page once the country's world is open, if Leaf has it open. */
-export async function openWorldUi(w: World, alone: () => void): Promise<void> {
+export async function openWorldUi(
+  w: World,
+  enterHall: (thanks: Thanks, see: (site: number) => void) => void,
+  alone: () => void,
+): Promise<void> {
   if (!worldOpen()) return;
   on.world = w;
   on.alone = alone;
+  on.toHall = () => {
+    if (on.thanks && hallOpens()) enterHall(on.thanks, seeYard);
+  };
   const capital = w.towns.find((t) => t.kind === "capital") ?? w.towns[0];
   // A yard played alone (`Later`) stands on no site: nothing of the country behind it, though a merge left it a site held.
   joined.home = () => runningHome(w);
@@ -1284,7 +1288,7 @@ export async function openWorldUi(w: World, alone: () => void): Promise<void> {
       toYard();
     },
     land: (site) => sited.land(site),
-    hall: toHall,
+    hall: on.toHall,
     send: pickSend,
     back: closePick,
     take: (site) => pickAct(site),

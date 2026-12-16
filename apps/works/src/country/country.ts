@@ -61,7 +61,7 @@ export interface CountryOut {
   gift(): { readonly banner: HTMLCanvasElement; readonly trap: HTMLCanvasElement };
   /** A site's land as a yard made there would stand on it, once made (a moment after it is first asked for); till then, or where it has none, what to say instead. */
   land(site: number): HTMLCanvasElement | string;
-  /** The board in the capital's hall up. */
+  /** Enter the town hall. */
   hall(): void;
   post(run: Run): void;
   readonly market: (at: MarketAt) => void;

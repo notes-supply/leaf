@@ -20,6 +20,7 @@ import {
   suite,
   survey,
   through,
+  townHall,
   WINGS,
 } from "./interiors.ts";
 
@@ -40,6 +41,13 @@ const one = (parent: number, door: "west" | "east" | "north") => ({
   shut: false,
   items: [],
   damage: [],
+});
+
+it("keeps the aisle from the town hall steps to the sign clear", () => {
+  const hall = townHall();
+  const plan = { rooms: [hall] };
+  expect(checkPlan(plan)).toBeNull();
+  for (let y = 0; y < hall.plot.h; y++) expect(canStand(plan, { room: 0, x: hall.entry.x, y })).toBeTrue();
 });
 
 describe("The office on a player's plot", () => {
