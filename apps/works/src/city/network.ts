@@ -62,6 +62,8 @@ export function state(v: unknown): v is StreetState {
   );
 }
 
+type Connection = Pick<LiveRoom, "send" | "serverNow" | "state">;
+
 interface Moving {
   to: Visitor;
   from: Point;
@@ -71,7 +73,7 @@ interface Moving {
 
 /** One live Works connection. Only directional input is coalesced, never a release, a tap or an answer. */
 export class StreetLink {
-  #room: LiveRoom | null = null;
+  #room: Connection | null = null;
   #walk: Walk | null = null;
   #seq = 0;
   #since = 0;
@@ -81,7 +83,7 @@ export class StreetLink {
   #steering = false;
   readonly #seen = new Map<string, Moving>();
 
-  attach(room: LiveRoom | null): void {
+  attach(room: Connection | null): void {
     this.#room = room;
     if (room?.state().at === "in") this.welcome();
   }

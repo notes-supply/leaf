@@ -77,9 +77,9 @@ export class WorldRegions extends Context.Service<
   {
     /** The world grown so far, while it is open; null while shut. */
     readonly now: () => Country | null;
-    /** A site of the world, while it is open. */
     /** Drawing and footing share the already decoded ground. Treat these arrays as immutable. */
     readonly terrain: (region: number) => WorldGround | undefined;
+    /** A site of the world, while it is open. */
     readonly site: (id: number) => Sited | undefined;
     /** Number of shop plots on a town's own ground, unchanged as regions grow. */
     readonly marketPlots: (town: number) => number;

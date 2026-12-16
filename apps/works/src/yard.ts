@@ -381,13 +381,13 @@ export async function openYard(
   if ("trouble" in opened) {
     // At the lobby door a new member can visit the city before choosing their first plot.
     if (opened.trouble === "no_yard" && opts.room && !S.visiting) {
-      streetLink.attach(
-        joinVisit("works", player, {
-          welcome: () => streetLink.welcome(),
-          street: (state) => streetLink.hear(state),
-          status: (s) => streetLink.status(s),
-        }),
-      );
+      const joined = joinVisit("works", player, {
+        welcome: () => streetLink.welcome(),
+        street: (state) => streetLink.hear(state),
+        status: (s) => streetLink.status(s),
+      });
+      streetLink.attach(joined);
+      enter({ do: "join", room: joined });
     }
     return opened.trouble;
   }
