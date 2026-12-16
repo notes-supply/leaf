@@ -1009,6 +1009,18 @@ export async function openWorldUi(
   });
   // A dock's route to a town says the same of its order as the map's card (`sends/docks.ts`).
   townOrderHooks.yours = (town) => pickHooks.pays(town);
+  if (city.streets && !firstHome.on && !homeless.on && !S.visiting)
+    city.streets.counter = (id) => {
+      const town = w.towns.find((t) => t.id === id);
+      if (!town || activeYard.leaving || S.inInterior) return;
+      city.end();
+      closeCards();
+      closePanel();
+      if (!mapShown()) toMap();
+      pickCard({ town: id });
+      draw();
+      toSquare(town);
+    };
   // A buyer link only shows the price. Riding and sending still take their own press.
   townBuyers.open = (place, item) => {
     const town = on.world?.towns[place];
@@ -1045,22 +1057,6 @@ export async function openWorldUi(
     home: () => (S.visiting ? undefined : w.sites.find((s) => s.id === on.claims.mine)),
     show: seeYard,
   });
-  // Homes held in each town, counted again only when the claims are read again.
-  const held = { for: on.claims, by: new Map<number, number>() };
-  const filled = (town: number) =>
-    on.boards.find((b) => b.town === w.towns.findIndex((t) => t.id === town))?.filled ?? 0;
-  joined.heldIn = (town) => {
-    if (held.for !== on.claims) {
-      held.for = on.claims;
-      held.by.clear();
-      for (const c of on.claims.claims) {
-        const t = w.sites.find((s) => s.id === c.site)?.town;
-        if (t !== undefined) held.by.set(t, (held.by.get(t) ?? 0) + 1);
-      }
-    }
-    // Each order a town has filled makes it livelier, as a home held there does.
-    return (held.by.get(town) ?? 0) + filled(town);
-  };
   joined.sign = (s) => {
     const claim = on.claims.claims.find((c) => c.site === s.id);
     return { text: signOf(s, on.claims, yourOutposts()), held: claim !== undefined, founder: claim?.founder === true };

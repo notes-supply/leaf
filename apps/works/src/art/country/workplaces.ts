@@ -124,7 +124,6 @@ function wharf(g: Ctx) {
   for (const x of [83, 102]) R(g, x, 66, 3, 12, BARK[0]);
   barrel(g, 14, 108);
   barrel(g, 79, 107);
-  lamp(g, 54, 83);
 }
 
 function mason(g: Ctx) {
@@ -146,7 +145,6 @@ function mason(g: Ctx) {
   for (const x of [22, 36]) R(g, x, 64, 2, 17, BARK[1]);
   for (const y of [97, 103]) stones(g, 4, y, 31, 6, y);
   stones(g, 85, 92, 24, 16, 80);
-  lamp(g, 49, 77);
 }
 
 function mill(g: Ctx) {
@@ -170,7 +168,6 @@ function mill(g: Ctx) {
   for (let x = 19; x < 73; x += 8) R(g, x, 61, 2, 11, BARK[2]);
   for (const x of [23, 62]) line(g, x, 73, x + (x < 44 ? 7 : -7), 81, BARK[1], 3);
   hatch(g, 44, 109, 22, 28);
-  lamp(g, 60, 88);
   sack(g, 21, 108);
   sack(g, 12, 110);
   sack(g, 80, 108);
@@ -237,7 +234,6 @@ function sawmill(g: Ctx) {
   ell(g, 73, 84, 2, 2, GOLD[0]);
   for (const y of [89, 95, 101]) bar(g, 41, y, 69, 6);
   logs(g, 6, 106);
-  lamp(g, 47, 75);
 }
 
 function granary(g: Ctx) {
@@ -269,7 +265,6 @@ function granary(g: Ctx) {
     planks(g, x, 75, 11, 32, x);
     for (const dy of [0, 7, 14, 21, 28]) R(g, x, 75 + dy, 11, 2, BARK[0]);
   }
-  lamp(g, 73, 79);
   sack(g, 14, 109);
   sack(g, 23, 107);
   sack(g, 94, 108);
@@ -302,9 +297,16 @@ function bakery(g: Ctx) {
   }
   bar(g, 69, 97, 37, 4);
   bread(g, 13, 107);
-  lamp(g, 43, 69);
 }
 
+export const lanterns = [
+  [54, 83],
+  [49, 77],
+  [60, 88],
+  [47, 75],
+  [73, 79],
+  [43, 69],
+] as const;
 const stops = [wharf, mason, mill, sawmill, granary, bakery];
 
 function supplies(n: number): Sprite {
@@ -347,9 +349,11 @@ function supplies(n: number): Sprite {
 export function* loadingBays() {
   const workplace: Sprite[] = [],
     stock: Sprite[] = [];
-  for (const draw of stops) {
+  for (const [i, draw] of stops.entries()) {
     const { c, g } = makeCanvas(112, 112);
     draw(g);
+    const fixture = lanterns[i];
+    if (fixture) lamp(g, fixture[0], fixture[1]);
     workplace.push(spr(c, 56, 110));
     yield;
   }

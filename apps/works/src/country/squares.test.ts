@@ -1,9 +1,11 @@
 import { expect, test } from "bun:test";
 
-import { along, edgeLength, readWorld, STAND, type Stand } from "@sequoia-leaf/world";
+import { errands } from "@sequoia-leaf/country/city/errands.ts";
+import { stopsFor, wearAtStops } from "@sequoia-leaf/country/city/stops.ts";
+import { Streets, Walk } from "@sequoia-leaf/country/city/walk.ts";
+import { along, edgeLength, readWorld, SIZE, STAND, type Stand } from "@sequoia-leaf/world";
 
-import { folkAt, folkOf } from "./life.ts";
-import { hidesFolk, squaresOf, waysThrough } from "./squares.ts";
+import { hidesFolk, squaresOf, townStands, waysThrough } from "./squares.ts";
 
 const text = await Bun.file(new URL("../../../../packages/world/data/world.json", import.meta.url)).text();
 const world = readWorld(text);
@@ -68,23 +70,86 @@ test("townsfolk pass behind the whole redwood and come out in front of it", () =
   expect(hidden({ x, y: tree.y + tree.h + 0.3 })).toBe(false);
 });
 
-test("in a full town every person resting has a visible seat to themselves", () => {
-  const squares = squaresOf(world);
-  for (const [i, f] of folkOf(world).entries()) {
-    const seats = squares[i]?.seats ?? [];
-    const used = new Set<string>();
-    for (let t = 0; t < 180; t += 10) {
-      const now = new Set<string>();
-      for (let k = 0; k < f.roles.length; k++) {
-        const p = folkAt(f, k, t);
-        if (!p?.sat) continue;
-        expect(f.hidden(p)).toBe(false);
-        const key = `${p.x},${p.y}`;
-        expect(now.has(key)).toBe(false);
-        now.add(key);
-        used.add(key);
-      }
+test("six roadside trades stay clear of all the plots and cart tracks", () => {
+  const ways = waysThrough(world);
+  const goods = new Set<number>();
+  for (const { front, town } of squaresOf(world)) {
+    if (!front) continue;
+    const q = town.square;
+    const traffic = ways({ x: q.x - 10, y: q.y - 10, w: q.w + 20, h: q.h + 20 });
+    for (const s of front.built) {
+      if (s.kind === "workplace") goods.add(s.look);
+      const b = cover(s);
+      expect(world.sites.some((o) => b.x < o.x + o.w && b.x + b.w > o.x && b.y < o.y + o.h && b.y + b.h > o.y)).toBe(
+        false,
+      );
+      if (s.kind === "stock" && s.look >= 6) continue;
+      const half = s.kind === "grove" ? 0.65 : s.w / 2;
+      expect(
+        traffic.some(
+          (p) => Math.abs(p.x - s.x - s.w / 2) < half + 0.6 && Math.abs(p.y - s.y - s.h / 2) < s.h / 2 + 0.6,
+        ),
+      ).toBe(false);
     }
-    expect(used).toEqual(new Set(seats.map((s) => `${s.x},${s.y}`)));
+  }
+  expect(goods.size).toBe(6);
+  const stops = stopsFor(world.towns);
+  const ground = new Uint8Array(SIZE * SIZE),
+    sites = new Uint8Array(SIZE * SIZE);
+  for (let i = 0; i < stops.length; i += 3) {
+    const n = (stops[i] ?? 0) + (stops[i + 1] ?? 0) * SIZE;
+    ground[n] = 3;
+    ground[n + 1] = 12;
+    sites[n + 1] = 9;
+    ground[n + 2] = 4;
+  }
+  wearAtStops(ground, sites, stops);
+  for (let i = 0; i < stops.length; i += 3) {
+    const n = (stops[i] ?? 0) + (stops[i + 1] ?? 0) * SIZE;
+    expect(ground[n]).not.toBe(3);
+    expect(ground[n + 1]).toBe(12);
+    expect(ground[n + 2]).toBe(4);
+  }
+});
+
+test("from every delivery road you can walk up to the people, signs, benches and public boxes", () => {
+  const streets = new Streets([], { site: () => 0, ground: () => 0, stands: townStands(world), towns: world.towns });
+  streets.boards = world.towns.map((t) => ({ filled: 2, goods: "timber", left: 1000 + t.id }));
+  for (const _ of errands(streets)) {
+    /* survey every street */
+  }
+  for (const { square: q, id } of world.towns) {
+    const start = { x: q.x + q.w / 2 + 0.5, y: q.y + q.h / 2 + 2.5 };
+    expect(
+      [...streets.residents.values()].some(
+        ({ home }) => Math.abs(home.x - start.x) < 24 && Math.abs(home.y - start.y) < 24,
+      ),
+    ).toBe(true);
+    const here = [...streets.traders, ...streets.signs].filter(
+      (a) => Math.abs(a.x / 16 - start.x) < 24 && Math.abs(a.y / 16 - start.y) < 24,
+    );
+    expect(here.filter((a) => a.action === "post")).toHaveLength(3);
+    if (id) expect(here.some((a) => a.action === "work")).toBe(true);
+    for (const a of here) {
+      const w = new Walk(streets, undefined, start);
+      expect(w.hit(a.x, a.y - 7)).toBe(a);
+      w.input({ kind: "tap", x: a.x, y: a.y - 7 });
+      expect(w.conversation).toBeNull();
+      for (let i = 0; i < 600; i++) {
+        w.step(1 / 60);
+        if (!w.body.going) break;
+      }
+      if (a.action === "sit") expect(w.seat).toMatchObject({ x: a.x, y: a.y });
+      else expect(w.conversation?.text).toBeTruthy();
+      if (a.action === "work") {
+        expect(w.conversation?.who).toBe(a.who);
+        w.input({ kind: "reply", index: 1 });
+      }
+      if (a.action === "work" || a.action === "road") {
+        expect(w.conversation?.text).toContain(String(1000 + id));
+        expect(w.conversation?.counter).toBe(id);
+      }
+      w.stop();
+    }
   }
 });

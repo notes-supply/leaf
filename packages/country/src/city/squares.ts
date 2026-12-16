@@ -34,15 +34,10 @@ export interface Spot {
   readonly y: number;
 }
 
-/** Face out over the seat, leaving room beside you for a lantern. */
-export interface Seat extends Spot {
-  readonly left: boolean;
-}
-
 /** How many of each a town's square has, by the town's kind: at least and at most. */
 type Range = readonly [number, number];
 const HOLDS: Record<string, { stall: Range; cart: Range; bench: Range; crates: Range; clusters: Range }> = {
-  capital: { stall: [5, 8], cart: [1, 3], bench: [4, 5], crates: [3, 5], clusters: [2, 2] },
+  capital: { stall: [3, 3], cart: [1, 1], bench: [1, 2], crates: [1, 2], clusters: [2, 2] },
   harbour: { stall: [2, 4], cart: [0, 1], bench: [2, 3], crates: [3, 5], clusters: [1, 1] },
   crossing: { stall: [2, 3], cart: [2, 3], bench: [2, 3], crates: [1, 3], clusters: [1, 2] },
 };
@@ -59,7 +54,7 @@ const hash = (a: number, b: number, c: number): number => {
 /** A place snapped to the art's pixels. */
 const px = (v: number): number => Math.round(v * 16) / 16;
 
-/** A town's square as laid: what stands on it, what of the world file's it laid out again, where people sit, and the open places they stand in. */
+/** A town's square as laid: what stands on it, what of the world file's it laid out again, and where the roads cross. */
 export interface Square {
   readonly town: Town;
   readonly front: Frontage | undefined;
@@ -67,8 +62,6 @@ export interface Square {
   readonly moved: readonly Stand[];
   /** Where the paths across it run, in tiles: the column and the row its ways cross it on, else its middle. */
   readonly cross: Spot;
-  readonly seats: readonly Seat[];
-  readonly open: readonly Spot[];
 }
 
 /** A box of tiles. */
@@ -151,8 +144,7 @@ function laid(town: Town, world: World, ways: (box: Box) => Spot[]): Square {
   const redwood = world.stands.find((s) => s.kind === "redwood" && inside(s, sq));
   const moved = world.stands.filter((s) => s.kind !== "redwood" && inside(s, sq));
   const stop = stopAt(town);
-  const front =
-    stop && frontage(town, stop, world.stands, ways({ x: sq.x - 10, y: sq.y - 10, w: sq.w + 20, h: sq.h + 20 }));
+  const front = stop && frontage(town, stop, world, ways({ x: sq.x - 10, y: sq.y - 10, w: sq.w + 20, h: sq.h + 20 }));
   const there = world.stands.filter((s) => !moved.includes(s) && !front?.old.includes(s) && near(coverOf(s), round, 0));
   if (front) there.push(...front.built);
   const boxes = boxesAt(town).map((p) => ({ x: p.x - 0.55, y: p.y - 1.5, w: 1.1, h: 1.5 }));
@@ -271,28 +263,7 @@ function laid(town: Town, world: World, ways: (box: Box) => Spot[]): Square {
       if (put("crates", 0, beside, 0.1, 12)) break;
     }
   put("trough", 0, anywhere, 0.8);
-  // Who sits sits on a bench, or on the stones round the redwood.
-  const seats: Seat[] = taken.flatMap((s) =>
-    s.kind !== "bench"
-      ? []
-      : s.look >= 2
-        ? [{ x: s.x + 1, y: s.y + 0.8, left: s.look === 3 }]
-        : [
-            { x: s.x + 0.6, y: s.y + 0.9, left: true },
-            { x: s.x + 1.4, y: s.y + 0.9, left: false },
-          ],
-  );
-  if (redwood)
-    for (const dx of [-0.5, 1, 5, 6.5])
-      seats.push({ x: redwood.x + dx, y: redwood.y + redwood.h + 0.3, left: dx > redwood.w / 2 });
-  // The open places people stand about in: off everything, off the paths.
-  const open: Spot[] = [];
-  for (let k = 0; k < 300 && open.length < 24; k++) {
-    const p = anywhere();
-    const probe: Stand = { kind: "bench", x: px(p.x - 1), y: px(p.y - 1), w: 2, h: 1, look: 0 };
-    if (free(probe, 0.3) && open.every((o) => Math.hypot(o.x - p.x, o.y - p.y) > 1.6)) open.push({ x: p.x, y: p.y });
-  }
-  return { town, front, stands: taken, moved, cross: { x: cx, y: cy }, seats, open };
+  return { town, front, stands: taken, moved, cross: { x: cx, y: cy } };
 }
 
 const made = new WeakMap<World, readonly Square[]>();
@@ -325,9 +296,15 @@ export function squaresOf(world: World): readonly Square[] {
 /** What stands in the towns as drawn: the world file's stands, those on a square laid out again with what the square holds. */
 export function townStands(world: World): readonly Stand[] {
   const squares = squaresOf(world);
-  const moved = new Set(squares.flatMap((s) => [...s.moved, ...(s.front?.old ?? [])]));
-  return [
-    ...world.stands.filter((s) => !moved.has(s)),
-    ...squares.flatMap((s) => [...s.stands, ...(s.front?.built ?? [])]),
-  ];
+  const moved = new Set<Stand>();
+  for (const sq of squares) {
+    for (const stand of sq.moved) moved.add(stand);
+    if (sq.front) for (const stand of sq.front.old) moved.add(stand);
+  }
+  const stands = world.stands.filter((s) => !moved.has(s));
+  for (const sq of squares) {
+    stands.push(...sq.stands);
+    if (sq.front) stands.push(...sq.front.built);
+  }
+  return stands;
 }

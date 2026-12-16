@@ -93,8 +93,6 @@ export const joined: {
   clear: () => readonly DOMRect[];
   /** What a site's signpost says, whether somebody holds it (its gate is drawn over the yard), and whether a founder does. */
   sign: (site: Site) => { readonly text: string; readonly held: boolean; readonly founder: boolean };
-  /** How many homes are held in a town (by its id), from the claims the page has read. */
-  heldIn: (town: number) => number;
   posts: ReadonlyMap<number, PostScene>;
   /** Drawn under the names, in the frame's pixels (`names`): a loading dock's way to a town (`country/pick.ts`). */
   under: (p: Painter, toScreen: (x: number, y: number) => Pt, unit: number) => void;
@@ -115,7 +113,6 @@ export const joined: {
   ],
   clear: () => [],
   sign: (site) => ({ text: site.name, held: false, founder: false }),
-  heldIn: () => 0,
   posts: new Map(),
   under: () => undefined,
   before: () => undefined,

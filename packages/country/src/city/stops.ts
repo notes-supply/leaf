@@ -1,7 +1,7 @@
 /** The roads in the first region come to a place of work in each direction.
  * The trade addresses are permanent. The next regions hold the outlying towns.
  */
-import { SIZE, STAND, type Stand, type Town } from "@sequoia-leaf/world";
+import { SIZE, STAND, type Stand, type Town, type World } from "@sequoia-leaf/world";
 import { PAVEMENT, SETTS, VERGE } from "@sequoia-leaf/world/city";
 
 export const STOPS = [
@@ -40,14 +40,9 @@ export interface Frontage {
 
 /** The old market and its ring road sit on a clearing. Keep one house either side of the
  * road, gather supplies by the workshop and let the woods come back into the unused yards. */
-export function frontage(
-  t: Town,
-  stop: Stop,
-  stands: readonly Stand[],
-  traffic: readonly { x: number; y: number }[],
-): Frontage {
+export function frontage(t: Town, stop: Stop, world: World, traffic: readonly { x: number; y: number }[]): Frontage {
   const q = t.square;
-  const old = stands.filter(
+  const old = world.stands.filter(
     (s) =>
       (s.kind === "house" || s.kind === "lamp" || s.kind === "crates") &&
       s.x >= q.x - 5 &&
@@ -74,12 +69,15 @@ export function frontage(
   const cx = q.x + 10,
     cy = q.y + 7;
   const put = (kind: Stand["kind"], look: number, x: number, y: number) => {
-    const { w, h } = STAND[kind];
-    built.push({ kind, look, x: cx + Math.round(x * 16) / 16 - w / 2, y: cy + Math.round(y * 16) / 16 - h, w, h });
+    const { w, h, reach } = STAND[kind];
+    const left = cx + Math.round(x * 16) / 16 - w / 2;
+    const top = cy + Math.round(y * 16) / 16 - h;
+    if (world.sites.some((s) => left < s.x + s.w && left + w > s.x && top - reach < s.y + s.h && top + h > s.y)) return;
+    built.push({ kind, look, x: left, y: top, w, h });
   };
   const side = stop.side;
-  put("stock", work.look, side * 9.85, -1.7);
-  put("stock", work.look, side * 12.2, -2.8);
+  put("stock", work.look, side * 10.65, -1.4);
+  put("stock", work.look, side * 14.15, -1.85);
   put("lamp", 0, side * 2.35, -1.7);
   put("lamp", 0, -side * 9.35, 5.7);
   // Broad drifts of trees leave a clear view of the trading floor and a path to the post.

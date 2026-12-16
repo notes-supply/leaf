@@ -19,6 +19,7 @@ function said(v: unknown): v is Spoken {
     typeof v.text === "string" &&
     (v.hall === undefined || typeof v.hall === "boolean") &&
     (v.object === undefined || typeof v.object === "boolean") &&
+    (v.counter === undefined || (number(v.counter) && Number.isInteger(v.counter))) &&
     (v.place === undefined || store(v.place)) &&
     (v.routes === undefined || (Array.isArray(v.routes) && v.routes.every(store))) &&
     (v.replies === undefined || (Array.isArray(v.replies) && v.replies.every((a) => typeof a === "string")))
@@ -43,6 +44,7 @@ export function state(v: unknown): v is StreetState {
     dir(v.way) &&
     typeof v.stopped === "boolean" &&
     (v.goal === null || point(v.goal)) &&
+    (v.seat === null || point(v.seat)) &&
     (v.room === null || store(v.room)) &&
     number(v.floor) &&
     v.floor >= 0 &&
@@ -179,6 +181,7 @@ export class StreetLink {
         if (!s.stopped && s.goal) w.body.goTo(w.solid, s.goal.x, s.goal.y);
       }
       if (s.stopped) w.body.way = s.way;
+      w.seat = s.seat;
       w.visit.hat = s.hat;
       w.visit.supper = s.supper;
       w.visit.tune = s.tune;

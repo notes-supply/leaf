@@ -1,3 +1,4 @@
+import { POSE } from "@sequoia-leaf/core/poses.ts";
 import { type Errand, errands, neighbours } from "@sequoia-leaf/country/city/errands.ts";
 import { benches, board, lamps, trees, well as water } from "@sequoia-leaf/country/city/green.ts";
 import { type Hat, passer, PLACES } from "@sequoia-leaf/country/city/neighbours.ts";
@@ -137,6 +138,10 @@ export class CityPaint {
     }
     for (const id of ["traveller", ...neighbours, "inn0"]) {
       this.face(id);
+      yield;
+    }
+    for (const trader of this.#streets.traders) {
+      this.face(trader.who);
       yield;
     }
     yield* errands(this.#streets);
@@ -388,6 +393,19 @@ export class CityPaint {
     this.#labels.length = 0;
     if (close && !light) {
       const time = walk?.clock?.() ?? t;
+      for (const { who, x, y } of this.#streets.traders) {
+        if (!seen(x, y, 36)) continue;
+        const face =
+          body && Math.abs(body.y - y) < 44 && Math.abs(body.x - x) < 54
+            ? Math.abs(body.x - x) < 14
+              ? 0
+              : body.x < x
+                ? 1
+                : 2
+            : 0;
+        const pose = (time + who.charCodeAt(0) * 0.3) % 4.3 < 0.14 ? POSE.blink : POSE.stand;
+        actors.push({ y: y + 3, draw: () => person(who, x, y + 3, face, pose) });
+      }
       for (const { home, resident } of this.#streets.residents.values()) {
         if (
           home.stage > this.#streets.stage ||
@@ -419,9 +437,18 @@ export class CityPaint {
           goal.x,
           goal.y,
         );
+      const seat = walk.seat;
       actors.push({
-        y: walk.room ? Infinity : body.drawY,
-        draw: () => person("traveller", body.drawX, body.drawY - body.lift, body.way, body.pose, walk.visit.hat),
+        y: walk.room ? Infinity : seat ? seat.y + 1 : body.drawY,
+        draw: () =>
+          person(
+            "traveller",
+            seat?.x ?? body.drawX,
+            seat?.y ?? body.drawY - body.lift,
+            body.way,
+            seat ? POSE.sit : body.pose,
+            walk.visit.hat,
+          ),
       });
     }
     for (const actor of actors.toSorted((one, other) => one.y - other.y)) actor.draw();

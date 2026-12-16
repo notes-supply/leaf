@@ -1,6 +1,6 @@
 /** A single walk per signed-in player. The existing Works link keeps hearing the yard while away. */
 import { NEAREST, type StreetInput, type StreetRequest, visitRoom } from "@sequoia-leaf/core";
-import { seedOf } from "@sequoia-leaf/core/poses.ts";
+import { seedOf, SIT } from "@sequoia-leaf/core/poses.ts";
 import { errands } from "@sequoia-leaf/country/city/errands.ts";
 import { report, type Visitor } from "@sequoia-leaf/country/city/report.ts";
 import { townStands } from "@sequoia-leaf/country/city/squares.ts";
@@ -35,6 +35,7 @@ export function survey(regions: WorldRegions["Service"]): Streets | null {
     ground: (x, y) => tile(x, y, false),
     site: (x, y) => tile(x, y, true),
     stands: townStands(country.world),
+    towns: country.world.towns,
   });
   // One route survey for the whole population. A passing resident is addressed by their own front door.
   for (const _ of errands(streets)) {
@@ -78,7 +79,10 @@ export class Street {
     return this.#here.has(p);
   }
   leave(p: Player): void {
-    if (!this.#here.delete(p)) return;
+    const old = this.#here.get(p);
+    if (!old) return;
+    old.walk.stop();
+    this.#here.delete(p);
     if (p.place.at === "room") p.place.room.abroad(p.place.occupant.member.id, false);
   }
   pause(p: Player): void {
@@ -151,12 +155,21 @@ export class Street {
       trip.presses.length = 0;
       walk.step(dt, true);
       if (!player.pipe) continue;
-      const { x, y, way, pose } = walk.body;
+      const { x, y } = walk.seat ?? walk.body;
+      const { way, pose } = walk.body;
       const id = block(x, y);
       const group = cells.get(id) ?? [];
       group.push({
         trip,
-        actor: { player: player.identity.playerId, seed: trip.seed, x, y, way, pose, hat: walk.visit.hat },
+        actor: {
+          player: player.identity.playerId,
+          seed: trip.seed,
+          x,
+          y,
+          way,
+          pose: walk.seat ? SIT : pose,
+          hat: walk.visit.hat,
+        },
       });
       cells.set(id, group);
     }
@@ -206,8 +219,10 @@ export const sharedStreet = Effect.gen(function* () {
   if (capital < 0) return null;
   const streets = survey(regions);
   if (!streets) return null;
-  const refresh = Effect.map(orders.notice(capital), (order) => {
-    streets.order = order;
+  const refresh = Effect.map(orders.notices, (boards) => {
+    streets.boards = boards;
+    const capitalOrder = boards[capital];
+    if (capitalOrder) streets.order = capitalOrder;
   });
   yield* refresh;
   return new Street(streets, refresh);
