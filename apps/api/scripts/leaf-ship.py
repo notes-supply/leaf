@@ -525,7 +525,7 @@ def unlocked(lock):
         fcntl.flock(lock, fcntl.LOCK_EX)
 
 
-def checked_trees(run_id, head, deadline):
+def checked_trees(run_id, head, expected, deadline):
     while True:
         job = api(f"actions/runs/{run_id}")
         if (job["head_sha"] != head or job["event"] != "workflow_dispatch"
@@ -539,16 +539,28 @@ def checked_trees(run_id, head, deadline):
         time.sleep(min(left, 10))
     if job["conclusion"] not in ("success", "failure"):
         raise RuntimeError("Shared CI " + str(job["conclusion"]))
-    results = {}
-    for check in jobs_for(run_id, job["run_attempt"]):
-        if check["head_sha"] != head or not check["name"].endswith(" / ci"):
-            continue
-        for step in check["steps"]:
-            if step["name"].startswith(STAMP) and step["conclusion"] == check["conclusion"] in ("success", "failure"):
-                results[step["name"][len(STAMP):]] = step["conclusion"]
-    if job["conclusion"] == "failure" and "failure" not in results.values():
-        raise RuntimeError("Shared run failed outside the candidates' CI jobs")
-    return results
+    # Actions can finish a workflow before its attempt's job list includes
+    # the last steps. Read that same attempt again, never rerun the tests.
+    for delay in (0, 2, 4, 8, 16):
+        if delay:
+            if time.monotonic() + delay >= deadline:
+                break
+            print(f"Waiting for the CI tree stamps on run {run_id}", flush=True)
+            time.sleep(delay)
+        results = {}
+        for check in jobs_for(run_id, job["run_attempt"]):
+            if check["head_sha"] != head or not check["name"].endswith(" / ci"):
+                continue
+            for step in check.get("steps", []):
+                if step["name"].startswith(STAMP) and step["conclusion"] == check["conclusion"] in ("success", "failure"):
+                    results[step["name"][len(STAMP):]] = step["conclusion"]
+        if results.keys() == expected:
+            if job["conclusion"] == "failure" and "failure" not in results.values():
+                raise RuntimeError("Shared run failed outside the candidates' CI jobs")
+            return results
+        if results.keys() - expected:
+            break
+    raise RuntimeError(f"No complete CI proof at https://github.com/{REPO}/actions/runs/{run_id}")
 
 
 def shared_ci(main, candidates, riders, lock):
@@ -572,13 +584,12 @@ def shared_ci(main, candidates, riders, lock):
                 run_id = result["workflow_run_id"]
                 url = f"https://github.com/{REPO}/actions/runs/{run_id}"
                 print("Shared CI", url, "for", *(f"#{r.number}" for r in riders), flush=True)
-                results = checked_trees(run_id, head, min(start + 900, riders[0].until or start + 900))
+                deadline = min(start + 900, riders[0].until or start + 900)
+                results = checked_trees(run_id, head, {c.tree for c in candidates}, deadline)
             finally:
                 elapsed = time.monotonic() - start
                 for rider in riders:
                     rider.ci += elapsed
-        if set(results) != {c.tree for c in candidates}:
-            raise RuntimeError(f"No complete CI proof at {url}")
         return next((c for c in candidates if results[c.tree] == "success"), None), url
     finally:
         try:
@@ -655,7 +666,8 @@ def batch(common, mine, lock):
         # Everything before the atomic push is disposable. Opt this entire
         # group out so the next ticket won't retry the same broken batch.
         reason = f"Shared ship failed ({error}). Falling back to one PR at a time."
-        print(reason, flush=True)
+        if not riders:
+            print(reason, flush=True)
         for rider in riders:
             if not reply(rider.path).exists():
                 rider.tell(fallback=reason, ci=rider.ci)

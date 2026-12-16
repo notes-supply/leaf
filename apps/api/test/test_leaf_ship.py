@@ -663,6 +663,19 @@ class Group(unittest.TestCase):
         self.shipped(1, 3)
         self.assertIn("findings", self.result(2)["error"])
 
+    def test_a_completed_run_can_precede_its_final_job_without_restarting_ci(self):
+        jobs = self.ops["jobs_for"]
+        calls = []
+
+        def arriving(run_id, attempt):
+            calls.append((run_id, attempt))
+            return [] if len(calls) == 1 else jobs(run_id, attempt)
+
+        with patch.dict(self.ops, jobs_for=arriving), patch("time.sleep"):
+            self.shipped(1, 2, 3)
+        self.assertEqual(len(self.runs), 1)
+        self.assertEqual(calls, [(1, 1), (1, 1)])
+
     def test_a_green_run_with_the_wrong_tree_falls_back_for_every_caller(self):
         self.missing_stamp = True
         self.ship(1, self.heads[1])
