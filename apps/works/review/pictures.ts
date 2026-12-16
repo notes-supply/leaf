@@ -79,6 +79,15 @@ interface Scene {
 
 const card = ".k-info.pinned";
 const canvas = "body > canvas:not(#words)";
+const yardAt = (tile: number): string => `
+  works.close(); works.pick(null);
+  works.hold(true, 0, 359.25);
+  const step = worksRests().findIndex(n => Math.abs(n * devicePixelRatio - ${tile}) < 0.001);
+  if (step < 0) throw Error("No ${tile}-pixel yard step");
+  works.zoom(-100);
+  works.zoom(step);
+  works.look(...works.state().land.depot);
+`;
 const factoryRoom = (view: "shell" | "floor" | "wall" | "revisions" | "return" | "rates"): Scene => ({
   page: "factory",
   open: (phone) =>
@@ -567,34 +576,8 @@ const scenes: Record<string, Scene> = {
   square: { page: "works", stage: "orders", open: (_, site) => `worksTownCard(${site})`, visible: ".c-dock" },
   keeper: { page: "works", stage: "orders", open: (_, site) => `worksTownCard(${site})`, visible: ".c-dock" },
   kites: { page: "works", stage: "orders", open: (_, site) => `worksTownCard(${site})`, visible: ".c-dock" },
-  "yard-zoom": {
-    page: "tour",
-    stage: "banks",
-    open: () => `
-      works.close(); works.pick(null);
-      works.hold(true, 0, 359.25);
-      const step = worksRests().findIndex(n => Math.abs(n * devicePixelRatio - 14) < 0.001);
-      if (step < 0) throw Error("No fourteen-pixel yard step");
-      works.zoom(-100);
-      works.zoom(step);
-      works.look(...works.state().land.depot);
-    `,
-    visible: canvas,
-  },
-  "map-plan": {
-    page: "tour",
-    stage: "study",
-    open: () => `
-      works.close(); works.pick(null);
-      works.hold(true, 0, 359.25);
-      const six = worksRests().findIndex(n => Math.abs(n * devicePixelRatio - 6) < 0.001);
-      if (six < 0) throw Error("No six-pixel map step");
-      works.zoom(-100);
-      works.zoom(six);
-      works.look(...works.state().land.depot);
-    `,
-    visible: canvas,
-  },
+  "yard-zoom": { page: "tour", stage: "banks", open: (phone) => yardAt(phone ? 15 : 14), visible: canvas },
+  "map-plan": { page: "tour", stage: "study", open: () => yardAt(6), visible: canvas },
   "map-home": {
     page: "works",
     stage: "free",

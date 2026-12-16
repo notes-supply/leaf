@@ -90,6 +90,7 @@ export function layNeighbours(
   bake: (d: StillDrawn, part: Box) => void,
   gone: (yard: Yard) => void,
   k = 1,
+  liveYard?: Yard,
 ): void {
   // Every stop between 8 and 16 pixels per tile shares one set of full-size pictures.
   // Enlarging the eight-pixel ones here would throw away three quarters of the artwork.
@@ -105,8 +106,10 @@ export function layNeighbours(
   }
   const keyOf = (d: StillDrawn): string => `${d.tag}@${scale}`;
   const shown = new Set(stills.map(keyOf));
+  // At 16 pixels the player's own yard goes live and leaves the list of stills.
+  // Keep its pictures for the trip back out. A build changes the tag before reuse.
   for (const [key, y] of kept)
-    if (y.scale === scale && !shown.has(key)) {
+    if (y.scale === scale && y.yard !== liveYard && !shown.has(key)) {
       for (const part of y.parts.values()) letGo(part);
       kept.delete(key);
       if (scale === 1) gone(y.yard);
@@ -145,10 +148,10 @@ export function layNeighbours(
       if (part === undefined) continue;
       part.used = clock.frame;
       const [x, y0] = [Math.round((ax + box.x - view.x) * k), Math.round((ay + box.y - view.y) * k)];
-      const w = box.w * scale;
-      const h = box.h * scale;
+      const w = box.w * k;
+      const h = box.h * k;
       if (k === scale) g.from(part.layer, 0, 0, w, h, x, y0);
-      else g.stretchFrom(part.layer, 0, 0, w, h, x, y0, box.w * k, box.h * k);
+      else g.shrink(part.layer, x, y0, w, h);
     }
   }
   trim();

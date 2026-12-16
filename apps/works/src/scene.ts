@@ -729,7 +729,7 @@ export function drawYard(art: Art, now: Moment): boolean {
     lap("map top");
   } else {
     // Further out than a screen pixel for each of the yard's, the yard is its plan (`far.ts`), and the dusk is a
-    // plain wash: its layer is let go of, unless the yards drawn back at the 8 step have light to cut out of it.
+    // plain wash: its layer is let go of, unless the yards drawn back from 8 to 15 pixels per tile have light to cut out of it.
     let duskLaid = false;
     showStills([]);
     // The country under it, its frame a screen pixel to a pixel out here; over the map, past 2 screen
@@ -752,8 +752,8 @@ export function drawYard(art: Art, now: Moment): boolean {
       lap("neighbours");
       const [dx, dy] = back?.at ?? drawPlan(g, w, L, corner.x, corner.y, [W, H], around);
       // One light over the country and every yard's plan: the yard's dusk close in, the map's daylight
-      // far out (`duskAt`). A yard alone, with no country, has its plan painted at dusk (`plan.ts`). At the 8
-      // step each yard's light, made once, is cut out of it, and its fires smoke (`keptLaid`, `keptSmoke`).
+      // far out (`duskAt`). A yard alone, with no country, has its plan painted at dusk (`plan.ts`). On a kept
+      // yard its light, made once, is cut out of it, and its fires smoke (`keptLaid`, `keptSmoke`).
       const laid = back ? keptLaid(back.f, back.stills, z, seen) : [];
       if (back) keptSmoke(back.stills, seen, S.t);
       lap(back ? "dusk" : "plan");
@@ -845,6 +845,8 @@ function floorLayer(
       if (!alive.has(d)) bakeStill(f, d, part);
     },
     letStillGo,
+    1,
+    f.w,
   );
   drawCountryNames(g, view);
   // Bought a moment ago: the cleared ground opens out from the signpost, over the forest's floor.

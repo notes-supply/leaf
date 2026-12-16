@@ -84,14 +84,15 @@ test("panning and zooming keep full detail above 8 pixels per tile and clip the 
     const d = yard(0, 47);
     groundOf(d.yard.land).drawThings = () => true;
     const baked: number[] = [];
-    const drawn: number[][] = [];
+    const drawn: [number, number, number, number][] = [];
     p.from = (_src, _sx, _sy, w, h, x, y) => void drawn.push([x, y, w, h]);
-    p.stretchFrom = (_src, _sx, _sy, sw, sh, x, y, w, h) => void drawn.push([x, y, w, h, sw, sh]);
+    p.shrink = (_src, x, y, w, h) => void drawn.push([x, y, w, h]);
+    const view = { x: 0, y: 0, w: 511, h: 255 };
     const show = (x: number, k = HALF_YARD) => {
       drawn.length = 0;
       layNeighbours(
         p,
-        { x, y: 0, w: 511, h: 255 },
+        { ...view, x },
         [d],
         (_d, box) => baked.push(box.x),
         () => {},
@@ -99,7 +100,7 @@ test("panning and zooming keep full detail above 8 pixels per tile and clip the 
       );
       return drawn;
     };
-    const first = [
+    const first: typeof drawn = [
       [0, 0, 128, 128],
       [128, 0, 128, 128],
     ];
@@ -113,35 +114,32 @@ test("panning and zooming keep full detail above 8 pixels per tile and clip the 
     expect(baked).toEqual([0, 256, 512]);
     // The full-size parts are eight tiles across. At the right edge only seven remain.
     for (let tile = 9; tile < 16; tile++) {
-      const row = (y: number) =>
+      const row = (y: number): typeof drawn =>
         [0, 8, 16, 24].map((x) => {
           const tiles = x === 24 ? 7 : 8;
-          return [x * tile, y * tile, tiles * tile, 8 * tile, tiles * 16, 128];
+          return [x * tile, y * tile, tiles * tile, 8 * tile];
         });
       const parts = show(256, tile / 16);
-      expect(parts.toSorted(([x, y], [a, b]) => (y ?? 0) - (b ?? 0) || (x ?? 0) - (a ?? 0))).toEqual([
-        ...row(0),
-        ...row(8),
-      ]);
+      expect(parts.toSorted(([x, y], [a, b]) => y - b || x - a)).toEqual([...row(0), ...row(8)]);
       expect(baked).toHaveLength(3 + 8);
     }
+    // At 16 the yard is drawn live. Crossing the boundary twice must not empty it again.
+    const empty = (k: number, live = false) =>
+      layNeighbours(
+        p,
+        view,
+        [],
+        () => {},
+        () => {},
+        k,
+        live ? d.yard : undefined,
+      );
+    empty(1, true);
+    expect(show(256, 15 / 16)).toHaveLength(8);
     expect(show(0)).toEqual(first);
     expect(baked).toHaveLength(3 + 8);
-    layNeighbours(
-      p,
-      { x: 0, y: 0, w: 511, h: 255 },
-      [],
-      () => {},
-      () => {},
-    );
-    layNeighbours(
-      p,
-      { x: 0, y: 0, w: 511, h: 255 },
-      [],
-      () => {},
-      () => {},
-      HALF_YARD,
-    );
+    empty(1);
+    empty(HALF_YARD);
   } finally {
     now.mockRestore();
     life.close();

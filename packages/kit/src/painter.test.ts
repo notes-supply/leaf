@@ -162,9 +162,9 @@ describe("the painter", () => {
       layer.end();
       card.refuses = refuses;
       try {
-        p.stretchFrom(layer, 0, 0, 128, 112, 7, 9, 120, 105);
+        p.shrink(layer, 7, 9, 120, 105);
         const linked = card.programs;
-        p.stretchFrom(layer, 0, 0, 128, 112, 127, 9, 120, 105);
+        p.shrink(layer, 127, 9, 120, 105);
         p.end();
         expect(card.programs).toBe(linked);
         expect(card.batches.flatMap((b) => b.boxes).map((b) => [b.x, b.y, b.w, b.h, b.sw, b.sh])).toEqual([

@@ -614,23 +614,17 @@ export class GlPainter {
     dh: number,
   ): void {
     const tex = "put" in src ? this.#sheets.get(src) : this.#layers.get(src);
+    if (tex) this.#box(tex, sx, sy, w, h, x, y, dw, dh, WHOLE, 1);
+  }
+
+  shrink(layer: Layer, x: number, y: number, w: number, h: number): void {
+    const tex = this.#layers.get(layer);
     if (!tex || this.#lost) return;
-    if (
-      !("put" in src) &&
-      !this.#onto &&
-      this.scale === 1 &&
-      this.#disc[2] < 0 &&
-      sx === 0 &&
-      sy === 0 &&
-      w === tex.w &&
-      h === tex.h &&
-      dw < w &&
-      dh < h
-    ) {
+    if (!this.#onto && this.scale === 1 && this.#disc[2] < 0 && w < tex.w && h < tex.h) {
       if (this.#reduced === undefined) this.#reduced = link(this.#gl, artVertex, reducedFragment);
-      if (this.#reduced) return this.#single(this.#reduced, tex, x, y, dw, dh, WHOLE, 1);
+      if (this.#reduced) return this.#single(this.#reduced, tex, x, y, w, h, WHOLE, 1);
     }
-    this.#box(tex, sx, sy, w, h, x, y, dw, dh, WHOLE, 1);
+    this.#box(tex, 0, 0, tex.w, tex.h, x, y, w, h, WHOLE, 1);
   }
 
   #size(l: Target, w: number, h: number): void {
