@@ -20,8 +20,8 @@ export const factoryId = (factory: Factory): number => -(factory.floor.site ?? 0
 export const savedFactory = (y: Yard, id: number): FactoryPlan | undefined => y.factoryPlans.find((p) => p.id === id);
 export function factoriesOf(y: Yard): Factory[] {
   return yardsOf(y)
-    .flatMap((yard) => [...yard.factories.values()])
-    .sort((a, b) => factoryId(a) - factoryId(b));
+    .flatMap((yard) => Array.from(yard.factories.values()))
+    .toSorted((a, b) => factoryId(a) - factoryId(b));
 }
 export function floorPlan(f: Factory, name: string, revision: boolean): FactoryPlan | null {
   const kind = f.yard.kind[f.tile] ?? NONE;
@@ -196,7 +196,7 @@ export const FACTORY_COMMANDS: { readonly [D in keyof FactoryCarries]: Spec<D> }
     act(y, a, coins, no) {
       const plan = savedFactory(y, a.plan);
       if (!plan || plan.version !== a.version) return no(noPlan);
-      const f = factoriesOf(y).find((f) => factoryId(f) === a.factory);
+      const f = factoriesOf(y).find((candidate) => factoryId(candidate) === a.factory);
       if (!f) return no(noFactory);
       const quote = factoryQuote(y, plan, [f]);
       if (quote.why !== null) return no(quote.why);

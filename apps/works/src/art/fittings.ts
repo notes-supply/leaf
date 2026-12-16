@@ -4,7 +4,7 @@ import { CAT_BLINK, CAT_SIT, CAT_SLEEP, CAT_WALK, catColours } from "@sequoia-le
 import { emotePicture } from "@sequoia-leaf/kit/emotes.ts";
 import { CREAM, GOLD, INK } from "@sequoia-leaf/kit/palette.ts";
 import { bitmap, ell, flipped, outlined, R } from "@sequoia-leaf/kit/pix.ts";
-import { type Ctx, rng } from "@sequoia-leaf/kit/util.ts";
+import { type Ctx, makeCanvas, rng } from "@sequoia-leaf/kit/util.ts";
 
 import { glow } from "./glow.ts";
 import type { Art } from "./index.ts";
@@ -174,4 +174,33 @@ export function sill(mid: number) {
       if (love < 1.35) put(emotePicture("heart"), x - 6, -33 - (still ? 0 : Math.round(love * 7)));
     },
   };
+}
+
+/** A live conveyor mouth, with the same colours as its dots on the card. */
+const openings = new Map<number, HTMLCanvasElement>();
+export function roller(dir: F.Dir, input: boolean, t: number): HTMLCanvasElement {
+  const frame = Math.floor(t * 12) % 4;
+  const key = dir + 4 * Number(input) + 8 * frame;
+  const kept = openings.get(key);
+  if (kept) return kept;
+  const { c, g } = makeCanvas(16, 16);
+  hatch(g, 0, 0, dir, input, frame / 12);
+  openings.set(key, c);
+  return c;
+}
+
+const labels = new Map<number, HTMLCanvasElement>();
+export function laneLabel(lane: number, flow: "in" | "out" | null, blocked: boolean) {
+  const key = lane + (blocked ? 12 : flow === "in" ? 8 : flow === "out" ? 4 : 0);
+  const known = labels.get(key);
+  if (known) return known;
+  const { c, g } = makeCanvas(14, 14);
+  const rim = blocked ? "#ff6854" : flow === "in" ? aqua : flow === "out" ? GOLD[1] : CREAM;
+  R(g, 0, 2, 14, 10, INK);
+  R(g, 1, 0, 12, 14, INK);
+  R(g, 1, 2, 12, 10, "#332337");
+  R(g, 2, 1, 10, 1, rim);
+  for (let i = 0; i <= lane; i++) R(g, 6 + i * 3 - Math.floor(lane * 1.5), 12, 2, 1, rim);
+  labels.set(key, c);
+  return c;
 }

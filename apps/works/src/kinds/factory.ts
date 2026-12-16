@@ -22,6 +22,7 @@ import { R } from "@sequoia-leaf/kit/pix.ts";
 import { makeCanvas } from "@sequoia-leaf/kit/util.ts";
 
 import { mill, mouth } from "../art/factory.ts";
+import { laneLabel, roller } from "../art/fittings.ts";
 import { CLAY, IRON, STEEL, TEAL } from "../art/pal.ts";
 import { waysOutOf } from "../big.ts";
 import type { KindPage } from "./kind.ts";
@@ -36,17 +37,17 @@ export function flowAt(f: Factory, p: Opening): "in" | "out" | null {
 
 export const compass = ["East", "South", "West", "North"];
 /** The outside lane number is the coordinate along the actual face, so it reverses on some turns. */
+function laneOf(f: Factory, p: Opening): number {
+  const d = f.yard.dir[f.tile] ?? 0;
+  const reversed = d === 2 || (d === 1 && !(p.side & 1)) || (d === 3 && !!(p.side & 1));
+  return reversed ? f.ports.length / 4 - 1 - p.lane : p.lane;
+}
 function lanesOf(f: Factory) {
   const y = f.yard;
   const ways = outsOf(y, f.tile);
-  const W = y.land.w;
   return f.ports.map((p, j) => {
-    const to = outerTile(f, j);
     const side = ways[j]?.way ?? p.side;
-    const run = side & 1 ? to % W : Math.floor(to / W);
-    const lane = ways.filter(
-      (o) => o.way === side && (side & 1 ? (f.tile % W) + o.dx : Math.floor(f.tile / W) + o.dy) < run,
-    ).length;
+    const lane = laneOf(f, p);
     return {
       side,
       lane,
@@ -66,7 +67,7 @@ export function millPrint(w: Yard, i: number, hover: { x: number; y: number } | 
   const lanes = lanesOf(f);
   const focus = w.inside ? (w.set[i] ?? -1) : lanes.findIndex((l) => l.jam);
   const nearby =
-    hover && !w.inside
+    hover && !w.inside && f.ports.length > 4
       ? f.ports.findIndex((p, j) => outerTile(f, j) === hover.x + hover.y * w.land.w && (p.count || lanes[j]?.flow))
       : -1;
   const pick = focus >= 0 ? focus : nearby;
@@ -179,7 +180,7 @@ function shell(side: number, dock: number): KindPage {
           const dx = DX[way.d] ?? 0,
             dy = DY[way.d] ?? 0;
           at.put(
-            mouth(way.d, p.lane, !p.inward && p.count === p.cargo.length, false),
+            mouth(way.d, laneOf(f, p), !p.inward && p.count === p.cargo.length, false),
             way.x - dx - 8,
             way.y - dy - 8,
             at.z + 0.4,
@@ -198,7 +199,7 @@ function shell(side: number, dock: number): KindPage {
         return m
           ? [
               { label: "Step inside", on: () => h.mill.inside(m.id, m.pick) },
-              { label: "Replace layout", look: "wood sm", disabled: !m.hasPlans, on: () => h.mill.replace(m.id) },
+              ...(m.hasPlans ? [{ label: "Replace layout", look: "wood sm", on: () => h.mill.replace(m.id) }] : []),
             ]
           : [];
       },
@@ -222,12 +223,23 @@ export const hatch: KindPage = {
     const f = y.inside;
     const p = f?.ports[y.set[at.i] ?? -1];
     if (!p || !f) return null;
-    at.put(mouth(at.d, p.lane, !p.inward && p.count === p.cargo.length, true), at.x, at.top, at.z, at.a);
-    const item = p.cargo[0] ?? NONE;
+    const lane = laneOf(f, p);
     const flow = flowAt(f, p);
-    const pic =
-      p.count && isItem(item) ? art.item(item) : flow ? art.m.pointerLit[(at.d + (flow === "in" ? 0 : 2)) & 3] : null;
-    if (pic) at.put(pic, at.cx - (pic.width >> 1), at.top + 8 - (pic.height >> 1), at.z + 0.5, at.a);
+    const jam = !p.inward && p.count === p.cargo.length;
+    const pic = flow
+      ? roller(flow === "in" ? at.d : ([2, 3, 0, 1] as const)[at.d], flow === "in", at.t)
+      : mouth(at.d, lane, false, true);
+    at.put(pic, at.x, at.top, at.z, at.a);
+    const item = p.count ? (p.cargo[0] ?? NONE) : (y.item[p.inner] ?? NONE);
+    const good = isItem(item) ? art.item(item) : null;
+    const x = at.cx - (DX[at.d] ?? 0) * 16,
+      top = at.top + 8 - (DY[at.d] ?? 0) * 16;
+    at.put(laneLabel(lane, flow, jam), x - 7, top - 7, at.z + 0.4, at.a);
+    if (good) at.put(good, x - (good.width >> 1), top - (good.height >> 1), at.z + 0.5, at.a);
+    else {
+      const pip = art.m.pointerLit[flow === "out" ? (at.d + 2) & 3 : at.d];
+      if (pip && flow) at.put(pip, x - (pip.width >> 1), top - (pip.height >> 1), at.z + 0.5, at.a);
+    }
     return null;
   },
   standing: {

@@ -83,7 +83,7 @@ Object.assign(window, {
         mill = gearMill(y);
         put(y, "factory2", 34, 18, 0);
         put(y, "factory3", 30, 17, 0);
-        F.changed(y);
+        y.rev++;
         F.stepTo(y, y.tick + 200);
       }
       if (touch) byFinger();

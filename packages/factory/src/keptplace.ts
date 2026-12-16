@@ -345,7 +345,7 @@ function outpostRead(
 export function* keptFloors(home: Yard): Steps<Rec[]> {
   const floors: Rec[] = [];
   for (const y of [home, ...home.outposts]) {
-    for (const f of [...y.factories.values()].sort((a, b) => a.tile - b.tile)) {
+    for (const f of Array.from(y.factories.values()).toSorted((a, b) => a.tile - b.tile)) {
       yield;
       floors.push({
         yard: y.site,
@@ -354,7 +354,7 @@ export function* keptFloors(home: Yard): Steps<Rec[]> {
         site: f.floor.site,
         ...(f.plan > 0 ? { plan: f.plan, version: f.version } : {}),
         cells: toBase64(yield* packCellSteps(f.floor)),
-        ports: f.ports.map((p) => (p.count ? [Number(p.inward), ...p.cargo.subarray(0, p.count)] : [])),
+        ports: f.ports.map((p) => (p.count ? [Number(p.inward)].concat(Array.from(p.cargo.subarray(0, p.count))) : [])),
       });
     }
   }
@@ -370,7 +370,7 @@ export function* floorsOnto(home: Yard, raw: Rec, studied: Goal | undefined): St
   const sites = new Set<number>();
   let index = 0;
   for (const y of [home, ...home.outposts]) {
-    for (const f of [...y.factories.values()].sort((a, b) => a.tile - b.tile)) {
+    for (const f of Array.from(y.factories.values()).toSorted((a, b) => a.tile - b.tile)) {
       yield;
       const o: unknown = raw.floors[index++];
       if (

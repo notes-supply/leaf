@@ -535,7 +535,7 @@ function standingPrint(i: number, k: Kind): StandingPrint {
     straight: dirAt(w, i),
     branch: sortSide(w, i),
     but: sendsAllBut(w, i),
-    size: sizePrint(w, i, k),
+    size: isFactory(k) ? null : sizePrint(w, i, k),
     ...(pylon ? { pylon } : {}),
     ...(connection !== undefined ? { connection } : {}),
     studying,

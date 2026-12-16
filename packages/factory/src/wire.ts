@@ -769,7 +769,7 @@ export function* wireSteps(y: Yard): Steps<Wire> {
   yield;
   const recipes = ALL_KINDS.map((k) => recipesFor(y.open, k));
   const wire: Wire = {
-    factories: [...y.factories.values()].sort((a, b) => a.tile - b.tile),
+    factories: Array.from(y.factories.values()).toSorted((a, b) => a.tile - b.tile),
     ...transport,
     handSteps: handSteps(y, order, transport.nodeOf, transport.segCount),
     unpacking: kind.includes(UNPACKER) ? { sent: new Uint8Array(y.holders.size), powered: false } : null,

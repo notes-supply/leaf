@@ -94,6 +94,7 @@ import { exact, perMinute, powerText, whole } from "@sequoia-leaf/kit/say.ts";
 import type { Art } from "../art/index.ts";
 import { CLOCK_BUTTON } from "../clock/names.ts";
 import type { FactoryPrint } from "../designs/designs.ts";
+import type { MillPrint } from "../kinds/factory.ts";
 import { pageOf } from "../kinds/index.ts";
 import type { Standing } from "../kinds/kind.ts";
 import type { Goods } from "../outposts/clearing-way.ts";
@@ -283,7 +284,7 @@ export interface StandingPrint extends SorterPrint, CratePrint {
   readonly clears: Load | null;
   /** For a Factory: its design by name, and what it makes, takes and draws at its clock. */
   readonly factory: FactoryPrint | null;
-  readonly mill?: import("../kinds/factory.ts").MillPrint | undefined;
+  readonly mill?: MillPrint | undefined;
   /** For an outpost's house: what its clearing still asks for (none while no plot there is being cleared), and what the carts bring it. */
   readonly house?: { readonly asks: Goods | null; readonly road: Goods; readonly deck: string | null };
   /** What taking it away gives back, and whether it was one of the pieces to hand. */
