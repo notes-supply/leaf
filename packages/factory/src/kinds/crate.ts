@@ -56,6 +56,8 @@ function hands(k: Kit, y: Yard, i: number, wire: Wire): void {
   do {
     pickMost(k, y, i, r, wire);
     if (h.out[r] === k.NONE || !k.sendOut(y, i, r, wire)) return;
+    // Filling the last place must not leave the next item waiting at the outlet.
+    if (target === k.CRATE && !room(k, y, to)) return;
   } while (line ? k.carrierRoom(y, to, wire) : --left > 0);
 }
 
