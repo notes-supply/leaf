@@ -91,7 +91,7 @@ const YARD: Checked[] = [
  * 20 no longer than two frames of a 60 a second screen; else, or with `SAY_FPS=1`, the numbers.
  */
 const FPS = `new Promise((said) => { const gaps = []; let last = 0; const frame = (t) => { if (last) gaps.push(t - last); last = t; if (gaps.length < 180) requestAnimationFrame(frame); else { const fps = Math.round((1000 * gaps.length) / gaps.reduce((a, b) => a + b, 0)); const late = gaps.sort((a, b) => a - b)[170]; said(${process.env.SAY_FPS === "1" ? "false" : "fps >= 50 && late <= 34"} ? "smooth" : fps + " frames a second, 19 in 20 within " + late.toFixed(1) + " ms"); } }; requestAnimationFrame(frame); })`;
-/** With `fps` (and `DRIVE_PACED=1`, on the weak card with `LEAF_GPU=610m`): bare ground, the block and its ring, and the whole yard, each held to smooth. */
+/** With `fps` (and `DRIVE_PACED=1`): bare ground, the block and its ring, and the whole yard, each held to smooth. */
 const SMOOTH: Checked[] = [
   ["size", 1440, 900],
   ["wait", 600],

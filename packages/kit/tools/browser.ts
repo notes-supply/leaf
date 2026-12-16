@@ -1,4 +1,13 @@
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 
@@ -20,16 +29,45 @@ type Options = {
   { engine: "chromium" } | { engine: "firefox"; kiosk?: boolean; prefs?: Record<string, string | number | boolean> }
 );
 
-/** The rig's integrated card. Render node numbers can swap across boots. */
-export function radeon610m(): string | undefined {
-  if (process.env.LEAF_GPU !== "610m") return;
-  const node = readdirSync("/sys/class/drm").find(
-    (name) =>
-      /^renderD\d+$/.test(name) &&
-      /^PCI_ID=1002:13c0$/im.test(readFileSync(join("/sys/class/drm", name, "device/uevent"), "utf8")),
-  );
-  if (!node) throw new Error("LEAF_GPU=610m needs the Radeon 610M on the Linux rig");
-  return join("/dev/dri", node);
+const NVIDIA_ICD = "/usr/share/vulkan/icd.d/nvidia_icd.json";
+
+/** Each render node, and whether it is the rig's Radeon 610M. None off Linux. */
+function renderNodes(): { node: string; weak: boolean }[] {
+  try {
+    return readdirSync("/sys/class/drm")
+      .filter((name) => /^renderD\d+$/.test(name))
+      .sort()
+      .map((name) => ({
+        node: join("/dev/dri", name),
+        weak: /^PCI_ID=1002:13c0$/im.test(readFileSync(join("/sys/class/drm", name, "device/uevent"), "utf8")),
+      }));
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * The rig's Radeon 610M is off limits. On 16 Dec 2026 the machine hard-froze as runs on it began,
+ * twice to the second, with nothing in the kernel log. No tool picks it, by name or by default.
+ */
+export function refuse610m(): void {
+  if (process.env.LEAF_GPU === "610m")
+    throw new Error(
+      "LEAF_GPU=610m is refused: runs on the Radeon 610M hard-froze the rig on 16 Dec. " +
+        "Drop it to draw on the other card, or set DRIVE_ANGLE=swiftshader to time a slow one.",
+    );
+}
+
+/** The card Sway draws on: `RENDER` if given, else the first that is not the 610M. Node numbers swap across boots. */
+export function renderNode(): string {
+  refuse610m();
+  const nodes = renderNodes();
+  const node = process.env.RENDER ?? nodes.find((n) => !n.weak)?.node;
+  if (!node) throw new Error("No card to draw on but the Radeon 610M: set DRIVE_ANGLE=swiftshader");
+  const real = existsSync(node) ? realpathSync(node) : node;
+  if (nodes.some((n) => n.weak && n.node === real))
+    throw new Error(`RENDER=${node} is the Radeon 610M, which is refused: it hard-froze the rig on 16 Dec`);
+  return node;
 }
 
 /** A fresh profile per launch. The driver owns the process and removes home after the browser exits. */
@@ -45,17 +83,13 @@ export function testBrowser(options: Options) {
     const downloads = env.LEAF_JOURNEY ? env.LEAF_JOURNEY_OUTPUT || home : null;
     const port = options.port === undefined ? freePort() : options.port;
     const args: string[] = [options.engine];
-    let flags = options.args ?? [];
-    // An explicit software or canvas test keeps its own renderer.
-    if (!flags.includes("--disable-gpu") && !flags.includes("--use-angle=swiftshader") && radeon610m()) {
-      env.DRI_PRIME = "1002:13c0";
-      if (options.engine === "chromium") {
-        // ANGLE otherwise prefers the discrete card, even when Sway uses the integrated one.
-        env.VK_DRIVER_FILES = "/usr/share/vulkan/icd.d/radeon_icd.json";
-        args.push("--use-angle=vulkan", "--enable-features=Vulkan");
-        flags = flags.filter((flag) => !flag.startsWith("--use-angle=") && flag !== "--enable-features=Vulkan");
-      }
-    }
+    const flags = options.args ?? [];
+    refuse610m();
+    // An explicit software or canvas test keeps its own renderer. On the rig, Vulkan would load the
+    // 610M's driver beside the discrete card's: give Chromium the discrete card's alone.
+    const hardware = !flags.includes("--disable-gpu") && !flags.includes("--use-angle=swiftshader");
+    if (hardware && options.engine === "chromium" && existsSync(NVIDIA_ICD) && renderNodes().some((n) => n.weak))
+      env.VK_DRIVER_FILES = NVIDIA_ICD;
     // Run the game's actual audio code, keeping sound off the shared desktop.
     if (options.engine === "chromium") {
       env.XDG_CONFIG_HOME = join(home, "config");

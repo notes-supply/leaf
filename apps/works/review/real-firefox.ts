@@ -10,7 +10,7 @@
  * Firefox did, one second in.
  *
  * - **The browser.** A sway of its own with wlroots' headless backend draws on the machine's graphics
- *   card (`RENDER`, a render node: `/dev/dri/renderD128` unless given), nothing on the desktop's screens,
+ *   card (`RENDER`, a render node: the first that is not the rig's Radeon 610M unless given), nothing on the desktop's screens,
  *   at `WxH` (2560x1440 unless given) and `REFRESH` frames a second (its own 60 unless given). In it a Firefox with a profile of its own (`MOZ_HEADLESS` unset,
  *   in kiosk mode, a CSS pixel to a screen pixel), driven over WebDriver BiDi in a tab of its own,
  *   which has the window's focus. Both go when it ends, however it ends (a command unanswered in its
@@ -79,7 +79,7 @@ import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSyn
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { radeon610m, testBrowser } from "../../../packages/kit/tools/browser.ts";
+import { renderNode, testBrowser } from "../../../packages/kit/tools/browser.ts";
 import { startup } from "../../../packages/kit/tools/journey-start.ts";
 import { type Input, Journey, starting, townUrl } from "../../../packages/kit/tools/journey.ts";
 import { type Asked, framesNotAsPlayers, notAsPlayers, type PlayerFacts, stateOf } from "./as-players.ts";
@@ -310,7 +310,7 @@ async function startBrowser(): Promise<{
         ? { WLR_RENDERER: "pixman" }
         : {
             WLR_RENDERER: "gles2",
-            WLR_RENDER_DRM_DEVICE: radeon610m() ?? process.env.RENDER ?? "/dev/dri/renderD128",
+            WLR_RENDER_DRM_DEVICE: renderNode(),
           }),
       WLR_LIBINPUT_NO_DEVICES: "1",
     }),

@@ -656,8 +656,8 @@ async function requireCard(): Promise<void> {
     returnByValue: true,
   });
   const name = isRecord(result) && isRecord(result.result) ? result.result.value : null;
-  if (process.env.LEAF_GPU === "610m" && (typeof name !== "string" || !/0x0*13c0\b|Radeon 610M/i.test(name)))
-    throw new Error(`Expected the Radeon 610M, got ${String(name)}`);
+  if (typeof name === "string" && /0x0*13c0\b|Radeon 610M/i.test(name))
+    throw new Error(`Chromium drew on the Radeon 610M (${name}), which is refused: it hard-froze the rig on 16 Dec`);
   if (
     typeof name !== "string" ||
     !name ||

@@ -1,5 +1,6 @@
-/** LEAF_GPU=610m ./leaf journeys --part frames. Measure the same windows the page sends in play.
- * LEAF_FRAME_CASE=wide|sharp|fractional|laptop|fast|desk selects another screen. Chromium's
+/** ./leaf journeys --part frames. Measure the same windows the page sends in play.
+ * The reference screens (LEAF_FRAME_CASE=wide|sharp|fractional|laptop|fast|desk) ran with LEAF_GPU=610m,
+ * which is refused since 16 Dec (`refuse610m` in kit's browser.ts): without it the screen is 1920x1080 at 60 Hz. Chromium's
  * headless display runs at 60 Hz. Firefox also sets the compositor's refresh rate.
  * LEAF_FRAMES_MAP=1 fills a dozen neighbouring homes, pans at two pixels a tile and zooms back.
  * LEAF_FRAMES_CARTS=1 puts four carts on three routes apiece from forty synthetic homes.
