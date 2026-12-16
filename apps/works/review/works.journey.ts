@@ -1630,7 +1630,7 @@ async function placeFactory(j: Journey): Promise<void> {
   );
   await j.picture("factory-ghost", 400);
   await j.input("tap", at.x, at.y);
-  await j.until("the Modular Machine set down", button("Undo: Modular Machine"));
+  await j.until("the Modular Machine set down", 'win.worksPieces("Modular Machine").length === 1');
   await j.input("key", "Escape");
   await j.until("nothing in hand", `!(${inHand("Modular Machine")})`);
 }
