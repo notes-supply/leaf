@@ -149,7 +149,10 @@ export function layNeighbours(
       if (part === undefined) continue;
       part.used = clock.frame;
       const [x, y0] = [(ax + box.x - view.x) * laid.k, (ay + box.y - view.y) * laid.k];
-      g.from(part.layer, 0, 0, box.w * laid.scale, box.h * laid.scale, x, y0);
+      const w = box.w * laid.scale;
+      const h = box.h * laid.scale;
+      if (laid.k === laid.scale) g.from(part.layer, 0, 0, w, h, x, y0);
+      else g.stretchFrom(part.layer, 0, 0, w, h, x, y0, box.w * laid.k, box.h * laid.k);
     }
   }
   trim();

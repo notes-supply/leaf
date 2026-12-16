@@ -111,7 +111,7 @@ export const TIER_7: readonly NodeInfo[] = [
     say: "The scholars heard something on the ridge, and it was not the gnomes. They want a dish to hear it with.",
     want: { dish: 1500, lattice: 6000, star: 2000 },
     pay: 80000,
-    unlocks: {},
+    unlocks: { kinds: ["factory2"] },
     needs: ["grower", "lattices", "starfolio", "dishes"],
     gift: { id: "ridge-dish", line: "A dish on the ridge listens to the sky." },
   },

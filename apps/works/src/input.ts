@@ -26,7 +26,7 @@ import { unlock } from "@sequoia-leaf/kit/sound.ts";
 
 import { petAt } from "./art/mill.ts";
 import { bareHooks, isBare, toggleBare, unbare } from "./bare.ts";
-import { cardScale, holdView, pan, releaseRide, track, zoom } from "./camera.ts";
+import { cardScale, fitFloor, holdView, pan, pinchZoom, releaseRide, track, zoom } from "./camera.ts";
 import { tickPick } from "./country/pick.ts";
 import { countryHome, countryPress, mapShown, toMap } from "./country/wired.ts";
 import { callerAt } from "./events.ts";
@@ -37,7 +37,6 @@ import { byNewWalk, halt, steerYou, stepYou, walkTo, you } from "./figure/you.ts
 import { aimOf } from "./hand.ts";
 import { WORKS_KEYS, type WorksAction } from "./keymap.ts";
 import { activeYard } from "./outposts/active.ts";
-import { pinched, wheeled } from "./pinch.ts";
 import { isWhole } from "./plans.ts";
 import { askedAt, onYard, pointSign, pressedSign, pressingNow, saleSigns } from "./press.ts";
 import { lap, spent } from "./spent.ts";
@@ -76,6 +75,7 @@ import { toggleBorders } from "./ui/hud.ts";
 import { closePanel, togglePanel } from "./ui/panels.ts";
 import { beyondYard, foldLadder } from "./ui/rungs.ts";
 import { hasViews, toggleView } from "./ui/views.ts";
+import { wheelSteps } from "./wheel.ts";
 
 /** What input asks of the rest of the screen. */
 export const inputHooks: {
@@ -108,8 +108,6 @@ function moveView(e: KeyboardEvent): void {
   e.preventDefault();
 }
 
-const zoomBy = (step: number): boolean => zoom(step, window.innerWidth / 2, window.innerHeight / 2);
-
 /** The piece pointed at, or else the one last picked, is the tool in hand. */
 function another(): void {
   const on =
@@ -125,11 +123,12 @@ const DOES: Readonly<Record<WorksAction, (e: KeyboardEvent, nth: number) => void
   right: moveView,
   home: (e) => {
     e.preventDefault();
-    if (!countryHome()) holdView(true);
+    if (S.world.inside) fitFloor();
+    else if (!countryHome()) holdView(true);
   },
   trap: callTrap,
-  zoomIn: () => zoomBy(1),
-  zoomOut: () => zoomBy(-1),
+  zoomIn: () => zoom(1),
+  zoomOut: () => zoom(-1),
   map: toMap,
   borders: toggleBorders,
   bare: toggleBare,
@@ -478,7 +477,7 @@ function fingerMoved(d: Down, dx: number, dy: number, when: number): void {
     pinch.cx = cx;
     pinch.cy = cy;
     // The picture goes in whole steps as the fingers spread or close (`camera.ts`).
-    pinch.d = pinched(pinch.d, dist, cx, cy);
+    pinch.d = pinchZoom(pinch.d, dist, cx, cy);
     return;
   }
   if (d.steer) d.steer.move(d.x, d.y, when);
@@ -573,12 +572,14 @@ export function initInput(canvas: InputSurface): void {
     if (e.pointerType !== "mouse") return;
     mouse = null;
   });
+  const wheel = wheelSteps();
   onInput(
     canvas,
     "wheel",
     (e) => {
       e.preventDefault();
-      wheeled(e.deltaY, e.clientX, e.clientY);
+      const by = wheel(e);
+      if (by) zoom(by, e.clientX, e.clientY);
     },
     { passive: false },
   );

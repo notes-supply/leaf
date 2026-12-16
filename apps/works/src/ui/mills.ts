@@ -56,7 +56,7 @@ export function millName(): string | null {
 
 /** Keep the two sides of the line one press apart while building in the yard.
  * The shortcut belongs to this visit and goes away with the shell or the yard. */
-export function millBar(art: Art): () => void {
+export function millBar(art: Art, fitFloor: () => void): () => void {
   let last = 0;
   const words = el("span");
   const back = button("wood sm", [icon("back"), words], () => {
@@ -78,7 +78,9 @@ export function millBar(art: Art): () => void {
   tip(save, "Save layout", () => "Use your line in another Factory.");
   const rates = button("wood sm", ["Rates"], () => showFactoryRates(art, last));
   tip(rates, "Factory rates", () => "See power, hourly deliveries and the cost of more copies.");
-  const bar = el("div", "mill-bar", {}, back, here, rates, save);
+  const fit = button("wood sm", ["Fit"], fitFloor);
+  tip(fit, "Fit the floor", () => "See all four walls. Space does the same.");
+  const bar = el("div", "mill-bar", {}, back, here, fit, rates, save);
   $("bar").prepend(bar);
   return when(
     () => S.site + "/" + (last ? S.home.rev : 0),
@@ -96,6 +98,7 @@ export function millBar(art: Art): () => void {
       bar.classList.toggle("mill-outside", !inside);
       back.dataset.toggle = "factory-" + last;
       words.textContent = inside ? "Outside" : "Inside";
+      back.setAttribute("aria-label", words.textContent);
       here.hidden = inside;
       name.textContent = floorName(f);
       place.textContent = positionOf(f);

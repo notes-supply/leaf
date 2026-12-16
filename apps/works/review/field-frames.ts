@@ -171,6 +171,21 @@ export async function frameVisit(j: Journey, near: Near, edit: () => Promise<voi
     const size = await j.read('(() => {const c=document.querySelector("#view");return c.width+"x"+c.height})()');
     if (size !== expected) j.fail(`At ${at} px the map resized the ${expected} buffer to ${String(size)}`);
   };
+  // Follow every wheel stop between the fixed sizes we measure. The
+  // number of turns depends on both the screen and the starting zoom.
+  const wheelTo = async (target: number) => {
+    const from = Number(await j.read(pixels));
+    const stops = await j.read("win.worksRests().map(px => Math.round(px * win.devicePixelRatio * 1000) / 1000)");
+    if (!Array.isArray(stops) || !stops.includes(target)) throw Error(`No zoom stop at ${target} px`);
+    const outward = target < from;
+    for (const at of outward ? stops.toReversed() : stops) {
+      if (typeof at !== "number" || (outward ? at >= from || at < target : at <= from || at > target)) continue;
+      await j.input("wheel", x, y, outward ? 100 : -100);
+      await j.until(`zoom to ${at} px per tile`, `${pixels}===${at}`);
+      if (at <= 16) await buffer(at);
+    }
+    await j.until(`the requested ${target} px view`, `${pixels}===${target}`);
+  };
   await j.rows([
     [
       "Open a smelter beside the loaded belts and drag the yard",
@@ -200,38 +215,18 @@ export async function frameVisit(j: Journey, near: Near, edit: () => Promise<voi
     [
       "Zoom through the kept yard to the plan at four pixels a tile",
       async () => {
-        for (let n = 0; n < 24; n++) {
-          const at = Number(await j.read(pixels));
-          if (at <= 4) break;
-          await j.input("wheel", x, y, 100);
-          await j.until(`the next step out from ${at} pixels`, `${pixels}<${at}`);
-        }
-        await j.until("the plan", pixels + "===4");
-        await buffer(4);
+        await wheelTo(4);
         if (reference) await Bun.sleep(2000);
         if (process.env.LEAF_FRAMES_MAP) {
-          for (const at of [3, 2]) {
-            await j.input("wheel", x, y, 100);
-            await j.until("the next step out", `${pixels}===${at}`);
-            await buffer(at);
-          }
+          await wheelTo(2);
           await j.until("the surrounding homes", "win.worksVisit().neighbours >= 4", 10_000);
           if (reference) await Bun.sleep(1500);
           console.log("Yards held around the plan", await j.read("win.worksVisit().neighbours"));
           await j.input("down", x, y);
           for (let i = 1; i <= 20; i++) await j.input("move", x + 20 * i, y + 5 * i);
           await j.input("up", x + 400, y + 100);
-          for (const at of [3, 4]) {
-            await j.input("wheel", x, y, -100);
-            await j.until("the next step in", `${pixels}===${at}`);
-            await buffer(at);
-          }
         }
-        for (const at of [6, 8, 16]) {
-          await j.input("wheel", x, y, -100);
-          await j.until("the next step in", `${pixels}===${at}`);
-          await buffer(at);
-        }
+        await wheelTo(16);
       },
     ],
   ]);
@@ -251,10 +246,7 @@ export async function frameVisit(j: Journey, near: Near, edit: () => Promise<voi
       "Catch up after a minute in another tab",
       async () => {
         if (process.env.LEAF_FRAMES_RESUME) {
-          for (const at of [20, 24, 32]) {
-            await j.input("wheel", x, y, -100);
-            await j.until("the next step in", `${pixels}===${at}`);
-          }
+          await wheelTo(32);
           // Watch the existing canvas across the real tab switch. A smaller
           // budget can stick, but a trip down and back to the same size is waste.
           await j.read(`(() => {

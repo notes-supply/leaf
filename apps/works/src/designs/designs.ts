@@ -5,12 +5,10 @@
  * tell two alike apart. Worked out from the yard alone; `ui/designs.ts` draws the list, `tools.ts` saves,
  * forgets and places.
  *
- * Dark until the rules unlock the Factory in the dock (`open.kinds`): `?designs` lights it for review
- * meanwhile, on the page's own address or the Town's, where the rules already let the yard keep designs
- * (`open.designs`).
+ * Only members keeping old designs and the review page need the measured design shelf.
+ * The live Factory tools use the ordinary commission unlocks.
  */
 import {
-  BOX,
   boxDesignAt,
   boxesOf,
   boxWhy,
@@ -30,12 +28,10 @@ import {
 import { aMinute, num } from "@sequoia-leaf/kit/say.ts";
 import { reviewed } from "@sequoia-leaf/kit/shell.ts";
 
-/** Whether designs and Factories are offered on this page: the rules let this yard keep designs, and its dock has the Factory or the page is lit for review. */
-export const designsLit = (y: Yard): boolean =>
-  y.open.designs !== null && ((y.open.kinds[BOX] ?? 0) > 0 || reviewed("designs"));
-
 /** A member's designs: their home's, wherever they build. */
 export const designsOf = (y: Yard): readonly Design[] => (y.home ?? y).designs;
+export const designsLit = (y: Yard): boolean =>
+  y.open.designs !== null && (designsOf(y).length > 0 || reviewed("designs"));
 
 const many = (item: Item): string => ITEM_INFO[item]?.many ?? "";
 /** Things in words, the first with a capital: "Coils and bulbs". */

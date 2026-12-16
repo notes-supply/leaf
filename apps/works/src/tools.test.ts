@@ -20,6 +20,7 @@ import {
   deliver,
   DEPOT,
   encode,
+  FACTORY1,
   farDir,
   FIXED,
   goal,
@@ -382,9 +383,13 @@ describe("the kinds this page draws", () => {
     expect([n >= 0, after.intoStop[n]]).toEqual([true, at(S.world, ...xy(-4, -5))]);
   });
 
-  test("the Factory is in the dock only where designs are offered, not as its commission is finished", async () => {
-    await opened(factoryYard().y);
-    expect([S.world.open.designs !== null, usable(BOX)]).toEqual([true, false]);
+  test("the Factory tool opens with the commission, and a member can still use their old designs", async () => {
+    await opened(yardAt(6));
+    expect(usable(FACTORY1)).toBe(false);
+    S.world = yardAt(7);
+    expect([usable(FACTORY1), usable(BOX)]).toEqual([true, false]);
+    S.world = factoryYard().y;
+    expect([usable(FACTORY1), usable(BOX)]).toEqual([true, true]);
   });
 
   for (const tier of [0, 1, 2])

@@ -198,7 +198,7 @@ export function parseScreen(text: string | null): Screen {
     if (Array.isArray(raw.taught))
       out.taught = raw.taught.filter((v): v is string => typeof v === "string").slice(0, 60);
     // As far in or out as the camera goes, and no further.
-    if (aZoom(raw.zoom)) out.zoom = Math.round(raw.zoom);
+    if (aZoom(raw.zoom)) out.zoom = raw.zoom;
     if (aZoom(raw.square)) out.square = Math.round(raw.square);
     if (raw.borders === true) out.borders = true;
     if (raw.autoHandOver === true) out.autoHandOver = true;

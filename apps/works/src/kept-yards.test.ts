@@ -86,7 +86,8 @@ test("the 8 pixel view keeps its centre-first pictures and clips the last part o
     const baked: number[] = [];
     const drawn: number[][] = [];
     p.from = (_src, _sx, _sy, w, h, x, y) => void drawn.push([x, y, w, h]);
-    const show = (x: number) => {
+    p.stretchFrom = (_src, _sx, _sy, _w, _h, x, y, w, h) => void drawn.push([x, y, w, h]);
+    const show = (x: number, k = DRAWN_BACK.k) => {
       drawn.length = 0;
       layNeighbours(
         p,
@@ -94,7 +95,7 @@ test("the 8 pixel view keeps its centre-first pictures and clips the last part o
         [d],
         (_d, box) => baked.push(box.x),
         () => {},
-        DRAWN_BACK,
+        { scale: DRAWN_BACK.scale, k },
       );
       return drawn;
     };
@@ -109,6 +110,14 @@ test("the 8 pixel view keeps its centre-first pictures and clips the last part o
       [0, 0, 128, 128],
     ]);
     expect(show(0)).toEqual(first);
+    // Every intermediate zoom uses the very same parts, without a gap
+    // between them or any overshoot on the last, clipped part.
+    for (let tile = 9; tile < 16; tile++) {
+      expect(show(256, tile / 16)).toEqual([
+        [16 * tile, 0, 15 * tile, 16 * tile],
+        [0, 0, 16 * tile, 16 * tile],
+      ]);
+    }
     expect(baked).toEqual([0, 256, 512]);
     layNeighbours(
       p,

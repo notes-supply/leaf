@@ -55,15 +55,11 @@ test("Forget says how many Factories stand before the press, and the rules refus
   expect(designsOf(y).some((d) => d.id === gears)).toBe(true);
 });
 
-test("designs are offered where the rules let the yard keep them and its dock has the Factory", () => {
+test("existing measured designs stay available to their owners alongside live Factories", () => {
   const { y } = factoryYard();
-  expect(y.open.designs).not.toBeNull();
-  // Dark until the rules unlock the Factory in a dock.
-  expect(designsLit(y)).toBe((y.open.kinds[F.BOX] ?? 0) > 0);
-  const kinds = Uint8Array.from(y.open.kinds);
-  kinds[F.BOX] = 1;
-  expect(designsLit({ ...y, open: { ...y.open, kinds } })).toBe(true);
-  expect(designsLit({ ...y, open: { ...y.open, kinds, designs: null } })).toBe(false);
+  expect(designsLit(y)).toBe(true);
+  expect(designsLit({ ...y, designs: [] })).toBe(false);
+  expect(designsLit({ ...y, open: { ...y.open, designs: null } })).toBe(false);
 });
 
 test("a design not yet measured is being measured, named by its number; one Leaf's measure refused says why", () => {

@@ -406,7 +406,7 @@ function piece(
   onTile.ghost = ghost;
   // A neighbour's yard that stands lets nothing go; one that runs puffs at its own place, as yours does.
   onTile.still = stillNow.of?.d.runs === false;
-  onTile.half = S.view.z < 1;
+  onTile.half = S.view.z < 1 && !y.inside;
   onTile.own = stillNow.of === null;
   onTile.powered = !real || litAt(y, i);
   onTile.working = c >= 0 && c % TROUBLE === WORKING;
@@ -634,7 +634,7 @@ export function drawYard(art: Art, now: Moment): boolean {
   lap("view");
   const L: Layout = layout(w, lap);
   lap("layout");
-  const near = S.view.z >= 1;
+  const near = S.view.z >= 1 || !!w.inside;
   // On its site, with the country drawn round it, the yard is its land alone, to its edge, as a neighbour's is; till then,
   // and for good where the country cannot be drawn, the forest's floor.
   const ground = yardOnCountry(w.land) ? art.sited : art.ground;
@@ -1409,8 +1409,11 @@ function yardsDrawnBack(o: {
   };
   const stills = [ownStill(w, art), ...stillsAround(seen)];
   lap("neighbours");
-  layNeighbours(o.g, seen, stills, (d, part) => bakeStill(f, d, part), letStillGo, DRAWN_BACK);
-  return { at: [-Math.round(seen.x * DRAWN_BACK.k), -Math.round(seen.y * DRAWN_BACK.k)], f, stills };
+  // Reuse the same eight-pixel parts at every intermediate stop. A
+  // whole number of pixels per tile keeps adjacent parts flush.
+  const k = S.view.z;
+  layNeighbours(o.g, seen, stills, (d, part) => bakeStill(f, d, part), letStillGo, { scale: DRAWN_BACK.scale, k });
+  return { at: [-Math.round(seen.x * k), -Math.round(seen.y * k)], f, stills };
 }
 
 /**

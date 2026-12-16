@@ -1482,8 +1482,6 @@ function testerYard(): F.Yard {
   return y;
 }
 const TESTER = testerYard();
-/** Whether the rules have unlocked the Factory for Tester's yard: until they do, nothing of designs may show at the Town's own address, and `?designs` lights them. */
-const OFFERED = (TESTER.open.kinds[F.BOX] ?? 0) > 0;
 
 interface Tile {
   readonly x: number;
@@ -1581,36 +1579,16 @@ async function fikaAsks(j: Journey): Promise<boolean> {
   return asks === true;
 }
 
-/** At the Town's own address, before Factories are offered: nothing of them in the dock, on Select's line, or asked of Fika. */
-async function nothingOfFactories(j: Journey): Promise<void> {
-  await markBlock(j);
-  const shown = await j.read(
-    `[${SLOT} ? "a slot in the dock" : "", (${line("Save as a design")}) ? "Save as a design" : ""].filter(Boolean).join(", ")`,
-  );
-  await j.input("key", "Escape");
-  await j.until("the mark put away", `!(${said}?.startsWith("4 pieces"))`);
-  const listed = await j.read(`Boolean(${line("Designs")})`);
-  await putAway(j);
-  const asked = await fikaAsks(j);
-  const leaks = [shown, listed ? "Designs" : "", asked ? "Fika's question" : ""].filter(Boolean).join(", ");
-  if (leaks !== "") throw Error(`Before Factories are offered the page shows: ${leaks}`);
-}
-
-/** `?designs` put on the Town's address, as a reviewer types it: the Works inside the door offers designs. */
-async function light(j: Journey): Promise<void> {
+/** A member enters from Town with the commission finished and no special URL. */
+async function factorySlot(j: Journey): Promise<void> {
   const close = button("Close", ".c-dock button");
   if (await j.read(`Boolean(${close})`)) await j.press("Close", close);
-  if (!OFFERED) {
-    j.inside = false;
-    await j.read('(history.replaceState(null, "", "?designs"), true)');
-    j.inside = true;
-  }
-  // The new slot changes the width of the dock. Aim at Select after it arrives.
   await j.until("the Factory's slot in the dock", SLOT);
-  await bring(j, await benchTile(j));
-  await j.press("Select");
-  await j.until("Select in hand", inHand("Select"));
-  if (await j.read(`Boolean(${line("Designs")})`)) throw Error("Factory belongs in the dock");
+  await markBlock(j);
+  if (await j.read(`Boolean(${line("Save as a design")})`)) throw Error("Factory belongs in the dock");
+  await j.input("key", "Escape");
+  await j.until("the mark put away", `!(${said}?.startsWith("4 pieces"))`);
+  if (await j.read(`Boolean(${line("Designs")})`)) throw Error("Select offers old designs");
   await putAway(j);
   if (!(await fikaAsks(j))) throw Error("Fika has no question about Factories");
 }
@@ -1672,11 +1650,37 @@ async function enterFactory(j: Journey, spot: Tile): Promise<void> {
   await steadyCamera(j, "Factory floor");
 }
 
+async function floorCamera(j: Journey): Promise<void> {
+  await enterFactory(j, await factoryTile(j, true));
+  await j.picture("factory-empty");
+  const wall = { x: 0, y: 7 };
+  const fit = Number(await j.read(scale));
+  const fitted = await j.point(tileAt(wall));
+  await bring(j, wall);
+  const here = await j.point(tileAt(wall));
+  if (here.x - fitted.x < 100) throw Error("The floor is pinned at its edge");
+  await j.input("wheel", here.x, here.y, -100);
+  await j.until("a closer look", `${scale} > ${fit}`);
+  await steadyCamera(j, "Factory zoom");
+  const close = Number(await j.read(scale));
+  const aimed = await j.point(tileAt(wall));
+  if (close > fit * 1.126 || Math.hypot(aimed.x - here.x, aimed.y - here.y) > 4)
+    throw Error("One wheel step skipped past the wall opening");
+  await j.press("Outside", outside);
+  await j.until("back at the shell", `(${SLOT}) && !(${outside})`);
+  await j.press("Inside", button("Inside", ".mill-bar button"));
+  await j.until("the same close-up", `(${outside}) && Math.abs(${scale}-${close}) < 0.001`);
+  await steadyCamera(j, "return inside");
+  const back = await j.point(tileAt(wall));
+  if (Math.hypot(aimed.x - back.x, aimed.y - back.y) > 2) throw Error("Lost the opening on return");
+  await j.press("Fit", button("Fit", ".mill-bar button"));
+  await j.until("the whole floor", `Math.abs(${scale}-${fit}) < 0.001`);
+  const reset = await j.point(tileAt(wall));
+  if (Math.hypot(fitted.x - reset.x, fitted.y - reset.y) > 2) throw Error("Fit missed the floor");
+}
+
 /** Follow a fresh Factory from the dock to its floor and back with a reusable line. */
 async function buildInside(j: Journey): Promise<void> {
-  const spot = await factoryTile(j, true);
-  await enterFactory(j, spot);
-  await j.picture("factory-empty");
   const belts = 'win.worksPieces("Belt").length';
   await j.press("Belt", button("Belt", "#dock button"));
   const start = await j.point(tileAt({ x: 1, y: 7 }));
@@ -1762,8 +1766,23 @@ async function copyFactory(j: Journey): Promise<void> {
     "the original kept its line",
     'win.worksPieces("Belt").length === 17 && !win.worksPieces("Bench").length',
   );
-  await j.input("size", 390, 664);
-  await j.until("Outside on the phone", centre(outside));
+  for (const [width, height] of [
+    [360, 640],
+    [390, 664],
+  ] as const) {
+    await j.input("size", width, height);
+    for (const action of ["Outside", "Fit", "Rates", "Save layout"])
+      await j.until(action + " reachable on the phone", centre(button(action, ".mill-bar button")));
+    await j.press("Fit", button("Fit", ".mill-bar button"));
+    await steadyCamera(j, "phone floor");
+    await j.until(
+      "both wall openings clear of the books",
+      `[0,18].every(x => {
+      const p = win.worksYardAt(x,7);
+      return document.elementFromPoint(p.x,p.y)?.tagName === "CANVAS";
+    })`,
+    );
+  }
   await j.picture("factory-phone");
   await j.press("Outside", outside);
   await j.until("returned to the yard on a phone", 'win.worksPieces("Factory").length === 2');
@@ -2911,12 +2930,11 @@ const visits = {
   reactor: (j: Journey) => j.rows([["Lay a generator by a burning reactor and read its power", () => reactor(j)]]),
   factory: (j: Journey) =>
     j.rows([
-      // Until they are offered: nothing of them at the Town's own address.
-      ...(OFFERED ? [] : [["Nothing of Factories before they are offered", () => nothingOfFactories(j)] as const]),
-      ["Factory in the dock, Fika explains the walls", () => light(j)],
+      ["Factory in the dock at the normal Town address, Fika explains the walls", () => factorySlot(j)],
       ["Place a blank Factory from its slot", () => placeFactory(j)],
       ["The Factory's clock only goes down", () => clockDown(j)],
-      ["Step inside, run a belt across, Undo, Redo and save the line", () => buildInside(j)],
+      ["Step inside, pull a wall close, return to it and fit the floor", () => floorCamera(j)],
+      ["Run a belt across, Undo, Redo and save the line", () => buildInside(j)],
       ["Calculate the power, rates and price for two copies", () => priceLine(j)],
       ["Place a copy, revise it and check the first on a phone", () => copyFactory(j)],
     ]),
