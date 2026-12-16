@@ -9,10 +9,10 @@ import { city } from "./capital.ts";
 import { controls } from "./controls.ts";
 import { Walk } from "./walk.ts";
 
-const fit = (want: number) => {
+const fit = (want: number, minimum = 16) => {
   let n = restAt(0).closest;
   const far = furthestStep();
-  while (n > far && restAt(n).scale > want && restAt(n - 1).scale >= 16) n--;
+  while (n > far && restAt(n).scale > want && restAt(n - 1).scale >= minimum) n--;
   return n;
 };
 
@@ -63,6 +63,7 @@ export function cityDoor(life: Scope, fromTown: boolean, choosing: boolean, leav
     let streetZoom = fit(Math.max(16, Math.min(innerWidth / 26, innerHeight / 17, 36)));
     frameAt(streetZoom, street());
     let zoomBy = 0;
+    let beforeMap = streetZoom;
     const refresh = controls(visit, document.body, walk, {
       home,
       goHome: () => {
@@ -72,6 +73,13 @@ export function cityDoor(life: Scope, fromTown: boolean, choosing: boolean, leav
       out: () => {
         visit.close();
         leave();
+      },
+      overview: (show) => {
+        if (show) beforeMap = zoomSteps();
+        zoomBy = 0;
+        const { x, y } = walk.streets.size;
+        const scale = Math.min((innerWidth - 40) / x, (innerHeight - 80) / y);
+        frameAt(show ? fit(scale, 0) : beforeMap, street());
       },
       tap: (x, y) => city.paint?.tap(walk, x, y),
       at: (u, v) => {

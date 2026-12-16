@@ -176,3 +176,12 @@ body.on-map.walking #power * {
   font-size: 23px;
   line-height: 1;
 }
+
+.city-walk .city-atlas {
+  position: absolute;
+  top: calc(var(--city-top) + 154px);
+  right: var(--city-side);
+  color: #ffda90;
+  font-size: 15px;
+  padding: 6px 9px;
+}

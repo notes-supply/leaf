@@ -10,6 +10,7 @@ interface Actions {
   goHome?: () => void;
   out?: () => void;
   zoom: (by: number) => void;
+  overview: (open: boolean) => void;
   at: (u: number, v: number) => Point;
   tap: (x: number, y: number) => void;
 }
@@ -45,9 +46,20 @@ export function controls(life: Scope, parent: HTMLElement, walk: Walk, actions: 
     b.setAttribute("aria-label", by > 0 ? "Zoom in" : "Zoom out");
     zoom.append(b);
   }
+  const toggleMap = () => {
+    if (walk.room) return;
+    if (!walk.map) {
+      walk.stop();
+      walk.conversation = null;
+    }
+    walk.map = !walk.map;
+    actions.overview(walk.map);
+  };
+  const map = button("Map", toggleMap, "city-atlas");
+  map.setAttribute("aria-keyshortcuts", "M");
   const prompt = button("", () => walk.act(), "city-action");
   const meet = el("div", "city-talk", { "aria-live": "polite" });
-  const root = el("div", "city-walk", { tabindex: "-1" }, where, links, zoom, prompt, meet);
+  const root = el("div", "city-walk", { tabindex: "-1" }, where, links, zoom, map, prompt, meet);
   parent.append(root);
   life.hold(() => root.remove());
   const keys = new Set<string>();
@@ -75,7 +87,9 @@ export function controls(life: Scope, parent: HTMLElement, walk: Walk, actions: 
       return;
     hush(e);
     if (e.repeat) return;
-    if (direction[k]) {
+    if (k === "m" || (k === "escape" && walk.map)) toggleMap();
+    else if (direction[k]) {
+      if (walk.map) toggleMap();
       keys.add(k);
       move();
     } else if (k === "escape") {
@@ -87,6 +101,7 @@ export function controls(life: Scope, parent: HTMLElement, walk: Walk, actions: 
       const reply = walk.conversation.replies?.[Number(k) - 1];
       if (reply) walk.conversation = reply[1]();
     } else if (k === " " || k === "enter" || k === "e") {
+      if (walk.map) return toggleMap();
       if (walk.conversation) walk.conversation = null;
       else walk.act();
     }
@@ -166,6 +181,7 @@ export function controls(life: Scope, parent: HTMLElement, walk: Walk, actions: 
       if (press.drag) walk.steer(0, 0);
       return;
     }
+    if (walk.map) toggleMap();
     press.drag = true;
     walk.steer(dx, dy);
   });
@@ -178,28 +194,34 @@ export function controls(life: Scope, parent: HTMLElement, walk: Walk, actions: 
       const box = root.getBoundingClientRect();
       const p = actions.at((e.clientX - box.x) / box.width, (e.clientY - box.y) / box.height);
       actions.tap(p.x, p.y);
+      if (walk.map) toggleMap();
     }
     press = null;
   });
   let before: Line | null = null;
   function refresh() {
-    const at = walk.district;
+    const mapText = walk.map ? "Back" : "Map";
+    if (map.textContent !== mapText) map.textContent = mapText;
+    if (map.hidden !== !!walk.reveal) map.hidden = !!walk.reveal;
+    const at = walk.map ? "Pick a street" : walk.destination || walk.district;
     const floor = walk.floor;
-    const district = walk.room
-      ? floor === 0
-        ? "Ground floor"
-        : floor === 1
-          ? PLACES[walk.room.use].upstairs
-          : "The rafters"
-      : at === "Open country"
-        ? "The Works"
-        : "Guild City";
+    const district = walk.destination
+      ? "Walking to"
+      : walk.room
+        ? floor === 0
+          ? "Ground floor"
+          : floor === 1
+            ? PLACES[walk.room.use].upstairs
+            : "The rafters"
+        : at === "Open country"
+          ? "The Works"
+          : "Guild City";
     if (label.textContent !== at) label.textContent = at;
     if (area.textContent !== district) area.textContent = district;
     const action = walk.prompt;
     const text = action?.label ?? "";
     if (prompt.textContent !== text) prompt.textContent = text;
-    const hide = !text || walk.body.going;
+    const hide = walk.map || !text || walk.body.going;
     if (prompt.hidden !== hide) prompt.hidden = hide;
     const line = walk.conversation;
     if (meet.hidden !== !line) meet.hidden = !line;

@@ -667,7 +667,7 @@ async function openDrawing(params: URLSearchParams, held: Scope) {
   // The country failing to open leaves the yard as it is without it, and says so.
   const arrival = cityDoor(
     held,
-    country.on && params.get("at") === "city" && !S.visiting && !deckAt(S.site) && !S.world.inside,
+    country.on && stage.on.p.webgl && params.get("at") === "city" && !S.visiting && !deckAt(S.site) && !S.world.inside,
     firstHome.on || homeless.on,
     toTown,
   );

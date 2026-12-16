@@ -15,6 +15,7 @@ import { front } from "./front.ts";
 import { benches, lamps, trees, well as water } from "./green.ts";
 import { type Hat, PLACES } from "./neighbours.ts";
 import { room } from "./rooms.ts";
+import { emblem } from "./signs.ts";
 import { bed, flagstones, verge } from "./verge.ts";
 import { hostAt, type Streets, threshold, type Walk } from "./walk.ts";
 import { roofOf, WOOD } from "./woodwork.ts";
@@ -285,6 +286,17 @@ export class CityPaint {
       )
         continue;
       if (far) {
+        if (k < 0.06) {
+          const leftEdge = Math.round((x - l.w * 8 - left) * k);
+          const base = Math.round((y - top) * k);
+          const width = Math.max(1, Math.round(l.w * 16 * k)),
+            height = Math.max(1, Math.round((l.h * 16 + 8) * k));
+          const ramp = roofOf(l);
+          p.rect(leftEdge, base - height, width, height, ramp[2]);
+          if (width > 1) p.rect(leftEdge, base - height, width, 1, ramp[3]);
+          if (height > 2) p.rect(leftEdge, base - 1, width - 1, 1, WOOD[4]);
+          continue;
+        }
         put(this.#house(l, true), x, y, 1, 8);
         continue;
       }
@@ -415,23 +427,69 @@ export class CityPaint {
         const x = (d.x - win.left) * win.k,
           y = (d.y - win.top) * win.k;
         if (x < -65 || y < 0 || x > win.w + 65 || y > win.h + 40) continue;
-        if (win.k < 0.04) continue;
-        const label = this.#keep("name/" + l.use, () => {
+        if (win.k < 0.04 && !walk.map) continue;
+        const size = walk.map && win.w >= 1080 ? 2 : 1;
+        const label = this.#keep("name/" + size + "/" + l.use, () => {
           const title = PLACES[l.use].name;
-          const w = widthOf(makeCanvas(1, 1).g, title) + 10;
-          const { c, g } = makeCanvas(w, 16);
-          R(g, 2, 1, w - 4, 14, "#170d24c4");
-          R(g, 0, 3, w, 10, "#170d246b");
-          write(g, title, w / 2, 3, { align: "center", edge: INK, colour: CREAM });
-          return { c, ax: w / 2, ay: 8 };
+          const w = widthOf(makeCanvas(1, 1).g, title) + 27;
+          const { c, g } = makeCanvas(w * size, 20 * size);
+          g.scale(size, size);
+          g.imageSmoothingEnabled = false;
+          R(g, 2, 0, w - 4, 20, INK);
+          R(g, 0, 2, w, 16, INK);
+          R(g, 2, 2, w - 4, 16, "#392738");
+          R(g, 2, 1, w - 4, 1, "#a17758");
+          R(g, 1, 2, 1, 16, "#805445");
+          R(g, 1, 18, w - 3, 1, "#533542");
+          g.drawImage(emblem(l.use), 4, 5);
+          write(g, title, 21, 5, { colour: CREAM });
+          return { c, ax: (w * size) / 2, ay: 10 * size };
         });
-        const cx = d.x,
-          cy = d.y - 36 - 10 / win.k;
-        const rx = (label.c.width / 2 + 3) / win.k,
-          ry = 11 / win.k;
-        if (this.#labels.some((a) => Math.abs(a.x - cx) < a.rx + rx && Math.abs(a.y - cy) < a.ry + ry)) continue;
-        this.#labels.push({ lot: l, x: cx, y: cy, rx, ry });
-        put(label, cx, cy, 1, 1 / win.k);
+        const rx = label.ax + 4,
+          ry = label.ay + 4;
+        // At map scale the three shops at the fork are only a few pixels apart.
+        // Leave their signboards attached to the right doors even on a narrow phone.
+        const side =
+          l.use === "books" || l.use === "tailor" || l.use === "bakery"
+            ? -1
+            : l.use === "clock" || l.use === "kitchen" || l.use === "garden"
+              ? 1
+              : 0;
+        const candidates = walk.map
+          ? [
+              [side * (rx + 12), side ? 0 : -ry - 10],
+              [0, -ry - 10],
+              [0, ry + 10],
+              [-rx - 16, 0],
+              [rx + 16, 0],
+              ...[-1, 1].flatMap((signX) =>
+                [-1, 1].flatMap((signY) => [1, 2, 3].map((n) => [signX * (rx + 9), signY * (ry * 2 * n + 2)])),
+              ),
+            ]
+          : [[0, -36 * win.k - ry]];
+        for (const [dx = 0, dy = 0] of candidates) {
+          const lx = Math.round(x + dx),
+            ly = Math.round(y + dy);
+          const cx = lx / win.k + win.left,
+            cy = ly / win.k + win.top;
+          if (lx < rx || ly < ry || lx + rx > win.w || ly + ry > win.h) continue;
+          if (walk.map && ((ly < 70 && lx - rx < 176) || (ly < 210 && lx + rx > win.w - 65))) continue;
+          if (
+            this.#labels.some((a) => Math.abs(a.x - cx) < a.rx + rx / win.k && Math.abs(a.y - cy) < a.ry + ry / win.k)
+          )
+            continue;
+          if (walk.map) {
+            const tx = Math.round(x),
+              ty = Math.round(y);
+            p.rect(Math.min(tx, lx), ty, Math.abs(tx - lx) + 1, 1, GOLD[1]);
+            p.rect(lx, Math.min(ty, ly), 1, Math.abs(ty - ly) + 1, GOLD[1]);
+            p.rect(tx - 2, ty - 2, 5, 5, INK);
+            p.rect(tx - 1, ty - 1, 3, 3, GOLD[1]);
+          }
+          this.#labels.push({ lot: l, x: cx, y: cy, rx: rx / win.k, ry: ry / win.k });
+          put(label, cx, cy, 1, 1 / win.k);
+          break;
+        }
       }
       if (win.k < 0.24) {
         const pin = this.#keep("pin", () =>

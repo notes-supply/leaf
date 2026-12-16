@@ -395,7 +395,7 @@ function draw(): void {
       : {}),
     many: manyOf,
     hall: hallOpens(),
-    walk: city.streets !== null && !S.visiting,
+    walk: city.streets !== null && countrySites() !== undefined && !S.visiting,
     pick: pickShown(),
     outposts: {
       live: outpostsLive(),
@@ -828,6 +828,7 @@ const marksSentTo = new WeakSet<Painter>();
 
 /** The marks and the picked site, over the country. */
 function over(p: Painter, corner: Pt): void {
+  if (city.walk) return;
   const w = on.world;
   if (w === null) return;
   const sites = countrySites();
@@ -1003,8 +1004,9 @@ export async function openWorldUi(
   // The marks painted into the country's kept tiles below 8 pixels a tile, the same as drawn over it, at the page's
   // pixels (the hatching's are the device's); before each frame, the tiles of any whose mark changed are made again.
   joined.bake = {
-    key: () => String(S.view.dpr),
+    key: () => (city.walk ? "street" : String(S.view.dpr)),
     draw: (gl, cam, fw, fh) => {
+      if (city.walk) return;
       const sites = countrySites();
       const world = on.world;
       if (sites === undefined || world === null) return;
@@ -1012,6 +1014,7 @@ export async function openWorldUi(
     },
   };
   joined.before = () => {
+    if (city.walk) return;
     const world = on.world;
     if (world === null) return;
     const { baked } = marksNow(world);

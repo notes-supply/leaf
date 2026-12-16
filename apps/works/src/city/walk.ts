@@ -47,6 +47,8 @@ const block = (x: number, y: number) => Math.floor(x / 32) + 65536 * Math.floor(
 export class Streets {
   readonly lots: readonly Building[];
   readonly shops: readonly Shop[];
+  readonly centre: Point;
+  readonly size: Point;
   readonly #blocks = new Map<number, Building[]>();
   readonly #stands = new Set<number>();
   readonly #land: Land;
@@ -55,7 +57,15 @@ export class Streets {
     this.lots = lots.toSorted((a, b) => a.y + a.h - b.y - b.h);
     this.shops = lots.filter(shop);
     this.#land = land;
+    let left = WEST_GATE.x,
+      top = WEST_GATE.y,
+      right = left,
+      bottom = top;
     for (const l of this.lots) {
+      left = Math.min(left, l.x);
+      top = Math.min(top, l.y);
+      right = Math.max(right, l.x + l.w);
+      bottom = Math.max(bottom, l.y + l.h);
       for (const k of new Set([
         block(l.x, l.y),
         block(l.x + l.w, l.y),
@@ -67,6 +77,8 @@ export class Streets {
         this.#blocks.set(k, entries);
       }
     }
+    this.centre = feet((left + right) / 2, (top + bottom) / 2);
+    this.size = { x: right - left, y: bottom - top };
     for (const a of land.stands)
       for (let y = a.y; y < a.y + a.h; y++) for (let x = a.x; x < a.x + a.w; x++) this.#stands.add(x + y * 65536);
   }
@@ -119,6 +131,7 @@ export class Walk {
   /** The outside remains in view while the front wall lifts and settles. */
   reveal: Shop | null = null;
   open = 0;
+  map = false;
   floor = 0;
   fromFloor = 0;
   landing = 1;
@@ -146,6 +159,7 @@ export class Walk {
   /** Keep a room steady while there is space to show it. When deliberately zoomed closer,
    * follow only as far as the nearest wall, so the walker is never lost behind a cut edge. */
   focus(w: number, h: number): Point {
+    if (this.map) return this.streets.centre;
     const { drawX: x, drawY: y } = this.body;
     const street = y - Math.min(49, h * 0.18);
     const b = this.reveal;
@@ -159,6 +173,9 @@ export class Walk {
       x: x + (clamp(x, mid - dx, mid + dx) - x) * t,
       y: street + (clamp(y - 11, centre - dy, centre + dy) - street) * t,
     };
+  }
+  get destination(): string {
+    return this.#intent?.action === "enter" && this.body.going ? PLACES[this.#intent.lot.use].name : "";
   }
   get district(): string {
     const { x, y } = this.body.tile;

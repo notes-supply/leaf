@@ -96,12 +96,13 @@ const emblems: Record<Store, readonly string[]> = {
   ],
 };
 
+export const emblem = (trade: Store) => bitmap(emblems[trade], { w: CREAM, k: INK, y: GOLD[1], o: CLAY[1] });
+
 export function hanging(g: Ctx, x: number, y: number, trade: Store): void {
   R(g, x - 10, y - 5, 24, 2, BARK[0]);
   for (const d of [-6, 6]) R(g, x + d, y - 4, 1, 6, GOLD[0]);
   R(g, x - 9, y, 19, 15, BARK[0]);
   R(g, x - 8, y + 1, 17, 13, BARK[2]);
   R(g, x - 8, y + 1, 17, 1, BARK[4]);
-  const mark = bitmap(emblems[trade], { w: CREAM, k: INK, y: GOLD[1], o: CLAY[1] });
-  g.drawImage(mark, x - 6, y + 3);
+  g.drawImage(emblem(trade), x - 6, y + 3);
 }

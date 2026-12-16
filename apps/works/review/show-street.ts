@@ -9,9 +9,9 @@ const get = (name: string) =>
 const ground = get("ground"),
   sites = get("sites");
 const lots = Array.from(buildCity(ground, sites));
-const side = 928,
-  x = REDWOOD.x - 592,
-  y = REDWOOD.y - 426;
+const side = 1568,
+  x = REDWOOD.x - 955,
+  y = REDWOOD.y - 747;
 const packed: number[] = [];
 let n = 0,
   last = 0;

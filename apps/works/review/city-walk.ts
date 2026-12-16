@@ -13,7 +13,7 @@ import { DUSK_COLOUR, duskAt } from "../src/lamplight.ts";
 import { inSteps } from "../src/steps.ts";
 
 declare const survey: {
-  start?: Store;
+  start?: Store | "map";
   floor?: number;
   stage?: number;
   lots: number[];
@@ -105,7 +105,11 @@ const colours = Uint32Array.from({ length: 256 }, (_, c) =>
           ? 0xff737b7d
           : 0xff39673a,
 );
-for (let i = 0; i < land.length; i++) rgb[i] = colours[land[i] ?? 0] ?? 0;
+for (let i = 0; i < land.length; i++) {
+  const c = land[i] ?? 0;
+  const shade = Math.floor(noise() * 13);
+  rgb[i] = (colours[c] ?? 0) + shade * 0x010101;
+}
 region.g.putImageData(overview, 0, 0);
 const shrubs = [tree(32, 27), tree(39, 81), tree(27, 3)];
 const chunks = new Map<number, HTMLCanvasElement>();
@@ -207,7 +211,20 @@ function enter(store?: Store, level = 0) {
     walk.conversation = null;
   }
   changed = true;
+  let beforeMap = zoom;
   refresh = controls(life, parent, walk, {
+    overview: (open) => {
+      if (open) beforeMap = zoom;
+      const { x, y } = streets.size;
+      const scale = Math.min((parent.clientWidth - 24) / x, (parent.clientHeight - 64) / y);
+      zoom = open
+        ? Math.max(
+            0,
+            scales.findLastIndex((s) => s * 16 <= scale),
+          )
+        : beforeMap;
+      changed = true;
+    },
     zoom: (by) => {
       zoom = Math.min(scales.length - 1, Math.max(0, zoom + by));
       changed = true;
@@ -269,7 +286,8 @@ main.on(age, "change", () => {
   parent.querySelector<HTMLElement>(".city-walk")?.focus();
   changed = true;
 });
-enter(survey.start, survey.floor);
+enter(survey.start === "map" ? undefined : survey.start, survey.floor);
+if (survey.start === "map") parent.querySelector<HTMLButtonElement>(".city-atlas")?.click();
 void fontsReady().then(() => {
   let last = 0,
     drawn = -1;
