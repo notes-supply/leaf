@@ -301,7 +301,7 @@ export function accepts(y: Yard, to: number, n: number, side: number, wire: Wire
     // The pair is already being offered in turn. Asking about the other
     // side again can reserve a place for a later item behind its sorter.
     if (flags & PAIRED || (k === BELT && !(flags & OPPOSED))) return carrierRoom(y, to, wire);
-    return ROOM[JOINER]?.(KIT, y, to, n, side, wire) ?? false;
+    return ROOM[JOINER]?.(KIT, y, to, n, side, wire, to) ?? false;
   }
   if (PLAIN[k] === 1) return carrierRoom(y, to, wire);
   // A piece of more than one tile takes on the tile handed to, by its ports (`Wire.taken`), and as itself.
@@ -312,7 +312,7 @@ export function accepts(y: Yard, to: number, n: number, side: number, wire: Wire
   // `makerRoom` already requires `takesUpTo > 0`, which strictly implies `makerWants`.
   if (takesIt === makerWants && roomFor === makerRoom) return makerRoom(KIT, y, own, n, side, wire);
   return (
-    takesIt !== undefined && roomFor !== undefined && takesIt(KIT, y, own, n) && roomFor(KIT, y, own, n, side, wire)
+    takesIt !== undefined && roomFor !== undefined && takesIt(KIT, y, own, n) && roomFor(KIT, y, own, n, side, wire, to)
   );
 }
 
@@ -335,7 +335,7 @@ function handTo(
     if (wire.taps && wire.taps[to] && pickedUp(y, to, n, wire)) return over;
     return handIntoCarrier(y, to, n, side, over, vFrom, fromWait, wire, deliveryOf(wire), depth);
   }
-  GIVE[k]?.(KIT, y, pieceOf(y, to), n, side, over, wire);
+  GIVE[k]?.(KIT, y, pieceOf(y, to), n, side, over, wire, to);
   return over;
 }
 
@@ -427,7 +427,7 @@ export function sendOut(y: Yard, i: number, r: number, wire: Wire): boolean {
 
 /** A holder offers its item to an adjacent tile or the Arm taking from
  * this outlet. Neither can fall through onto a belt crossed on the way. */
-function offer(y: Yard, to: number, n: number, side: number, wire: Wire): boolean {
+export function offer(y: Yard, to: number, n: number, side: number, wire: Wire): boolean {
   if (accepts(y, to, n, side, wire)) {
     handTo(y, to, n, side, 0, 0, true, wire, 0);
     return true;

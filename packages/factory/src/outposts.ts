@@ -73,9 +73,12 @@ const OUTPOST: object = Object.create(
  * Makes `own` an outpost of `home` and adds it after the home's others: its place as given (a new
  * one, or one copied), everything else the home's. Says the outpost.
  */
+export function placeOf(home: Yard, own: Omit<YardPlace, "home" | "outposts">): Yard {
+  return Object.assign(Object.create(OUTPOST), own, { home, outposts: [] });
+}
+
 export function outpostOf(home: Yard, own: Omit<YardPlace, "home" | "outposts">): Yard {
-  // The player's fields are the prototype's (`OUTPOST`): `own` brings only its place.
-  const outpost: Yard = Object.assign(Object.create(OUTPOST), own, { home, outposts: [] });
+  const outpost = placeOf(home, own);
   home.outposts.push(outpost);
   // With an outpost come the docks a cart route joins (`openFor`).
   home.open = openFor(home, home.outposts.length);
@@ -192,6 +195,11 @@ export function giveUpOutpost(home: Yard, site: number): string | null {
 /** The player's yard a command names by its site: the home for none, else that outpost, or none. */
 export function yardAt(home: Yard, site: number | null | undefined): Yard | null {
   if (site === null || site === undefined) return home;
+  if (site < 0) {
+    for (const yard of [home, ...home.outposts])
+      for (const { floor } of yard.factories.values()) if (floor.site === site) return floor;
+    return null;
+  }
   // A loop, not a search with a closure: the check asks it of every plan it mixes in.
   for (let k = 0; k < home.outposts.length; k++) if (home.outposts[k]?.site === site) return home.outposts[k] ?? null;
   return null;

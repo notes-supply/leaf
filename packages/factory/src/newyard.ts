@@ -20,6 +20,7 @@ import { counts, hold, holders, place, tunnels, type Yard } from "./yard.ts";
  * plots and clearing.
  */
 export const SHARED = [
+  "factorySerial",
   "seed",
   "tick",
   "at",
@@ -71,6 +72,8 @@ export type YardPlace = Omit<Yard, (typeof SHARED)[number]>;
 export function emptyPlace(land: Land): YardPlace {
   const n = land.w * land.h;
   return {
+    factories: new Map(),
+    inside: null,
     land,
     kind: new Uint8Array(n).fill(NONE),
     dir: new Uint8Array(n),
@@ -121,6 +124,7 @@ export function emptyYard(land: Land, tier = 0, depot = true): Yard {
   const projects = PROJECTS_OPEN ? newBook() : null;
   const y: Yard = {
     ...emptyPlace(land),
+    factorySerial: 0,
     seed: null,
     tick: 0,
     at: 0,
