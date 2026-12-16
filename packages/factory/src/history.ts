@@ -64,6 +64,7 @@ import { at, type Dir, insTo, isDir, otherMouth, tunnelExit } from "./build.ts";
 import { fromBase64, NEWER, type Newer, Reader, spanByte, spanOfByte, toBase64, Writer } from "./bytes.ts";
 import { type Clock, restoreClocks } from "./clocks.ts";
 import type { Act, ActOf } from "./commands.ts";
+import { filledFactory, installFactory } from "./floors.ts";
 import { laterHop, savedHop } from "./kinds/hop.ts";
 import { SIDE_MOST } from "./land.ts";
 import { lineOf } from "./lines.ts";
@@ -86,7 +87,20 @@ import { legPiece } from "./route.ts";
 import { OWN, pieceOf, piecesTiles, tilesAt } from "./sizes.ts";
 import { stampsOf } from "./stamps.ts";
 import type { Steps } from "./steps.ts";
-import { BOX, FIXED, gradeOf, isKind, keptKind, type Kind, LEAPFROG, NONE, SHUTS, SPAN_MOST, SPANS } from "./tables.ts";
+import {
+  BOX,
+  FIXED,
+  gradeOf,
+  isFactory,
+  isKind,
+  keptKind,
+  type Kind,
+  LEAPFROG,
+  NONE,
+  SHUTS,
+  SPAN_MOST,
+  SPANS,
+} from "./tables.ts";
 import { ground } from "./tiles.ts";
 import {
   changed,
@@ -664,7 +678,7 @@ export function historyNamed(kept: unknown, tiles: number): (Named | Newer)[] {
 
 /** An entry as `keptEntry` wrote it: the site of the outpost it is of (null for the home's) and its bytes; null for one that is not. */
 function keptBytes(b: unknown): { readonly site: number | null; readonly bytes: Uint8Array } | null {
-  const [, whose, text] = typeof b === "string" ? (/^(?:(\d{1,10}):)?([^:]*)$/.exec(b) ?? []) : [];
+  const [, whose, text] = typeof b === "string" ? (/^(?:(-?\d{1,10}):)?([^:]*)$/.exec(b) ?? []) : [];
   const bytes = text === undefined ? null : fromBase64(text);
   return bytes && { site: whose === undefined ? null : Number(whose), bytes };
 }
@@ -761,6 +775,7 @@ function settingChanged(u: Undoing) {
 function fitsBack(y: Yard, u: Undoing): boolean {
   const kept = keptOn(u);
   const gone = goneFrom(y, u, kept);
+  if (!u.back) for (const t of gone) if (filledFactory(y, t)) return false;
   const { w, h } = y.land;
   const taken = new Set<number>();
   return u.was.every((s) =>
@@ -791,6 +806,7 @@ function takeAway(y: Yard, t: number): void {
  */
 function standBack(y: Yard, s: Setting, clocks: (readonly [number, Clock | null])[]): void {
   place(y, s.tile, s.kind, s.dir, s.kept.grade ?? 1);
+  if (isFactory(s.kind)) installFactory(y, s.tile, s.kind);
   if (s.kind === BOX && s.kept.design !== undefined) y.boxes.set(s.tile, boxRun(y, s.kept.design));
   for (const part of SETTINGS) part.to(y, s.tile, part.of(s), s);
   if (s.kept.clock) clocks.push([s.tile, s.kept.clock]);

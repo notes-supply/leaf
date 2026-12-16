@@ -155,7 +155,10 @@ export function keptBlueprint(v: unknown): KeptBlueprint {
   const boxes = isRec(v) ? boxesOf(v.boxes) : [];
   const wide = all && v.wide === true;
   // A plan of an outpost's names its site (`OUTPOSTS`).
-  const site = all && typeof v.site === "number" && Number.isInteger(v.site) && v.site >= 0 ? v.site : undefined;
+  const site =
+    all && typeof v.site === "number" && Number.isInteger(v.site) && Math.abs(v.site) <= 0xffffffff
+      ? v.site
+      : undefined;
   return {
     pieces: typeof text === "string" ? unpackPrint(fromBase64(text), wide) : null,
     whole: all,

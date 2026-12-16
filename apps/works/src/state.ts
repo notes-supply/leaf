@@ -209,6 +209,8 @@ const yardFields = () => ({
   clock: null,
   hop: null,
   design: null,
+  factoryPlan: null,
+  trace: null,
   hover: null,
   cartOrder: null,
   brought: null,
@@ -280,6 +282,8 @@ export const S: {
   hop: Hop | null;
   /** The design the Factory in hand does (the rules' box), by its number: null with none chosen. */
   design: number | null;
+  factoryPlan: import("@sequoia-leaf/factory").FactoryPlan | null;
+  trace: { x: number; y: number; until: number } | null;
   /** The grade each kind of piece is built at when it is in hand, by kind: 0 for one never chosen, which is the first (`gradeInHand`). */
   grades: Uint8Array;
   /** The colour on the brush, 1 to 6, or 0 to take colour off: kept while the page is open. */

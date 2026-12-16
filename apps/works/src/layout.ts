@@ -149,7 +149,11 @@ function wires(y: Yard): Network {
   const link = squared(REACH.link, y.open.reach);
   const [cx, cy] = y.land.depot;
   const nodes: { x: number; y: number; at: Pt }[] = [
-    { x: cx, y: cy, at: { x: cx * TILE + 8 - 14, y: (cy - 1) * TILE - 8 } },
+    {
+      x: cx,
+      y: cy,
+      at: y.inside ? { x: cx * TILE + 8, y: cy * TILE + 8 } : { x: cx * TILE + 8 - 14, y: (cy - 1) * TILE - 8 },
+    },
   ];
   for (const i of pylons) {
     const x = i % W;

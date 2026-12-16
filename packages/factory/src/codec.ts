@@ -29,6 +29,7 @@ import { fromBase64, toBase64 } from "./bytes.ts";
 import { type KeptPiece, keptPieces, packCellSteps, packKept, unpackCells } from "./cells.ts";
 import { here } from "./clock.ts";
 import { chargeOf, keptCharge } from "./clocks.ts";
+import { DESIGNS_MOST } from "./content/machines.ts";
 import { NODES } from "./content/nodes.ts";
 import { PROJECTS_OPEN } from "./content/projects.ts";
 import { tally, untally } from "./counted.ts";
@@ -48,8 +49,10 @@ import {
 } from "./keptland.ts";
 import {
   felledTiles,
+  floorsOnto,
   keepsQueue,
   keptClearing,
+  keptFloors,
   keptOutposts,
   landOnto,
   outpostsOnto,
@@ -82,7 +85,7 @@ import {
 import { emptyYard } from "./newyard.ts";
 import { arrivalOf, fillBoard, goalsOnto } from "./orders.ts";
 import { boxOf, keptOf, type Piece, placed, printOf, unpackWays } from "./pieces.ts";
-import { keptNames as keptPrintNames, namesOnto } from "./printname.ts";
+import { cleanName, keptNames as keptPrintNames, namesOnto } from "./printname.ts";
 import { type KeptBlueprint, keptBlueprint, keptPrint } from "./prints.ts";
 import { newBook, readProjects } from "./projects.ts";
 import { retiredOf, toldKept } from "./retired.ts";
@@ -97,6 +100,7 @@ import {
   type Goal,
   goalNamed,
   GOALS,
+  isFactory,
   isGoal,
   isKind,
   itemNamed,
@@ -312,6 +316,8 @@ export const ARM_PICKUP = 44;
 export const ARM_ENDS = 45;
 /** Older readers must not forget a pickup or a match already used, or give each choice its own limit. */
 export const TOWN_HELP = 46;
+/** Each placed Factory owns a real floor and ordered cargo at each opening. */
+export const FACTORY_FLOORS = 47;
 /** Whether a state is kept as version 27 keeps one: its stores of power in thousandths (`CLOCKED`, `TOWN_BUILT`, `SHARES_KEPT`). */
 const inThousandths = (v: unknown): boolean =>
   v === CLOCKED ||
@@ -333,7 +339,8 @@ const inThousandths = (v: unknown): boolean =>
   v === REDO ||
   v === ARM_PICKUP ||
   v === ARM_ENDS ||
-  v === TOWN_HELP;
+  v === TOWN_HELP ||
+  v === FACTORY_FLOORS;
 /** The highest grade a Leaf of version 12 builds: a yard keeping one past it is kept as `FOURTH`. */
 const GRADE_AT_12 = 3;
 /** 10: a kind past 15 kept anywhere. It still reads; nothing keeps a yard as it now. */
@@ -419,6 +426,7 @@ export function* encodeSteps(y: Yard, keep: Keep = {}): Steps<string> {
   const townHelp =
     y.townHelp.earned > 0 || y.townPickup !== null || (toTown(y) && y.towns.orders.some((o) => o?.limit !== undefined));
   const clocked =
+    y.factorySerial > 0 ||
     townHelp ||
     y.redo.length > 0 ||
     y.projects !== null ||
@@ -454,6 +462,20 @@ export function* encodeSteps(y: Yard, keep: Keep = {}): Steps<string> {
                         : clocked
                           ? CLOCKED
                           : versionFor(y, rec, pieces ?? []);
+  if (y.factorySerial > 0)
+    return JSON.stringify({
+      v: FACTORY_FLOORS,
+      ...rec,
+      factorySerial: y.factorySerial,
+      floors: yield* keptFloors(y),
+      factoryPlans: y.factoryPlans.map(({ id, name, kind, version, print }) => ({
+        id,
+        kind,
+        version,
+        ...(keep.names === false ? {} : { name }),
+        print: keptPrint(print),
+      })),
+    });
   if (townHelp) return JSON.stringify({ v: TOWN_HELP, ...rec });
   if (hopping === "ends") return JSON.stringify({ v: ARM_ENDS, ...rec });
   if (hopping === "pickup") return JSON.stringify({ v: ARM_PICKUP, ...rec });
@@ -703,6 +725,7 @@ function firstPiece(v: unknown): KeptPiece | null {
 
 /** The versions this one reads as its own. */
 const READS: ReadonlySet<unknown> = new Set([
+  FACTORY_FLOORS,
   TOWN_HELP,
   ARM_ENDS,
   ARM_PICKUP,
@@ -1009,6 +1032,35 @@ function* vouchSteps(
   earn(y, yield* stand(y, pieces, studied, ungraded, preTransport));
   // Its outposts, each on its own land, before its board is filled and its history read (`OUTPOSTS`).
   if (!(yield* outpostsOnto(y, raw.outposts, lands, studied, inThousandths(raw.v)))) return null;
+  if (raw.factorySerial !== undefined) {
+    const serial = whole(raw.factorySerial, 0xffffffff);
+    if (
+      !serial ||
+      raw.v !== FACTORY_FLOORS ||
+      !Array.isArray(raw.factoryPlans) ||
+      raw.factoryPlans.length > DESIGNS_MOST
+    )
+      return null;
+    for (const p of raw.factoryPlans) {
+      if (!isRec(p)) return null;
+      const id = whole(p.id, serial),
+        kind = whole(p.kind, NONE),
+        version = whole(p.version, 0xffffffff);
+      if (
+        !id ||
+        y.factoryPlans.some((b) => b.id === id) ||
+        !version ||
+        kind === null ||
+        !isKind(kind) ||
+        !isFactory(kind)
+      )
+        return null;
+      const print = blueprint(keptBlueprint(p.print), false, false, [0, 0]);
+      if (!print?.whole || print.boxes || print.site !== undefined) return null;
+      y.factoryPlans.push({ id, kind, version, name: typeof p.name === "string" ? cleanName(p.name) : "", print });
+    }
+  }
+  if (!(yield* floorsOnto(y, raw, studied))) return null;
   yield;
   return yield* finished(y, raw, tick);
 }
@@ -1045,7 +1097,7 @@ function* finished(y: Yard, raw: Rec, tick: number): Steps<Yard | null> {
   // What Undo would undo, as kept: none for a yard kept before it had any, or under other rules or other lands.
   yield;
   y.history = yield* historyOf(raw.history, raw.stamp, y);
-  if (raw.v === REDO || raw.v === ARM_PICKUP || raw.v === ARM_ENDS || raw.v === TOWN_HELP)
+  if (raw.v === REDO || raw.v === ARM_PICKUP || raw.v === ARM_ENDS || raw.v === TOWN_HELP || raw.v === FACTORY_FLOORS)
     y.redo = yield* historyOf(raw.redo, raw.stamp, y);
   y.news = [];
   return y;

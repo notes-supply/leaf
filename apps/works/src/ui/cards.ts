@@ -283,6 +283,7 @@ export interface StandingPrint extends SorterPrint, CratePrint {
   readonly clears: Load | null;
   /** For a Factory: its design by name, and what it makes, takes and draws at its clock. */
   readonly factory: FactoryPrint | null;
+  readonly mill?: import("../kinds/factory.ts").MillPrint | undefined;
   /** For an outpost's house: what its clearing still asks for (none while no plot there is being cleared), and what the carts bring it. */
   readonly house?: { readonly asks: Goods | null; readonly road: Goods; readonly deck: string | null };
   /** What taking it away gives back, and whether it was one of the pieces to hand. */
@@ -446,6 +447,11 @@ export interface Hands extends LandHands {
   /** What the designs' card does: a Factory of one taken in hand, one forgotten (`tools.ts`). */
   readonly headquarters: () => void;
   readonly sign: SignHands;
+  readonly mill: {
+    inside: (id: number, port: number) => void;
+    outside: (port?: number) => void;
+    replace: (id: number) => void;
+  };
   readonly design: Pick<DesignHands, "inside" | "place" | "forget">;
 }
 

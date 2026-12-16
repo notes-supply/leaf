@@ -53,8 +53,8 @@ export function lampsIn(
   const depotX = dx * TILE + 8;
   const depotFoot = (dy + 2) * TILE;
   out.push({ x: depotX, y: depotFoot - 24, r: (REACH.depot / 100) * TILE * 1.2, power: lamp(pace), reach: true });
-  out.push({ x: depotX, y: depotFoot - 6, r: 34, power: 0.9, reach: false });
-  out.push({ x: gate.x - 6, y: gate.y - 14, r: 26, power: 0.75, reach: false });
+  if (!w.inside) out.push({ x: depotX, y: depotFoot - 6, r: 34, power: 0.9, reach: false });
+  if (!w.inside) out.push({ x: gate.x - 6, y: gate.y - 14, r: 26, power: 0.75, reach: false });
   const reach = ((REACH.pylon * w.open.reach) / 10_000) * TILE * 1.2;
   const m = Math.ceil(Math.max(reach, LAMP_MOST) / TILE) + 1;
   const powered = litOf(w);
@@ -119,9 +119,16 @@ export function eachLamp(
     if (lampInView(l, view)) emit(l);
   };
   emitIn({ x: depotX, y: depotFoot - 24, r: (REACH.depot / 100) * TILE * 1.2, power: bright, reach: true });
-  emitIn({ x: depotX, y: depotFoot - 6, r: 34, power: 0.9, reach: false });
+  if (!w.inside) emitIn({ x: depotX, y: depotFoot - 6, r: 34, power: 0.9, reach: false });
   const deck = deckAt(w.site);
-  if (deck) {
+  if (w.inside) {
+    const W = (land.w - 2) * TILE;
+    const bays = Math.round(W / 80);
+    for (let i = 0; i < bays; i++)
+      emitIn({ x: TILE + Math.floor(((i + 0.5) * W) / bays), y: TILE - 20, r: 66, power: 0.88, reach: false });
+    for (const x of [6, W + 26])
+      for (let y = TILE; y <= (land.h - 1) * TILE; y += 96) emitIn({ x, y, r: 36, power: 0.62, reach: false });
+  } else if (deck) {
     // The lamps hanging off the girders cast light without extending power.
     const W = deck.width * TILE;
     const H = deck.height * TILE;

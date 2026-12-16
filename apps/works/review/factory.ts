@@ -13,7 +13,7 @@
  * goes (`rail` gives a point along it, `clocked` the clock the rules hold), `button` gives a button's place by its words, and `cat` asks Fika.
  */
 import * as F from "@sequoia-leaf/factory";
-import { answerAsks } from "@sequoia-leaf/factory/test/designed.ts";
+import { answerAsks, gearMill, put } from "@sequoia-leaf/factory/test/designed.ts";
 import { fromLeaf } from "@sequoia-leaf/kit/purse.ts";
 
 import { CLOCK_BUTTON } from "../src/clock/names.ts";
@@ -21,6 +21,7 @@ import { noteTick } from "../src/counters.ts";
 import { S, tilePointed } from "../src/state.ts";
 import { aimAt, markEnd, markOver, markStart, place, setTool, takeAway } from "../src/tools.ts";
 import { closeCard, openCard } from "../src/ui/card.ts";
+import { enterMill, leaveMill } from "../src/ui/mills.ts";
 import { factoryYard, FREE, STANDS } from "../test/factory-yard.ts";
 import { installHandles } from "./handles.ts";
 
@@ -40,7 +41,7 @@ if (opened) installHandles(opened);
 /** The Factories kept fed and emptied by hand, as the rules' proof keeps them: every one under the pylons but the last of the gears. */
 const FED = [STANDS.gears[0], STANDS.gears[1], STANDS.coils].map(([x, z]) => F.at(made.y, x, z));
 function feed(): void {
-  const y = S.world;
+  const y = S.home;
   for (const t of FED) {
     const i = F.pieceOf(y, t);
     const run = y.boxes.get(i);
@@ -54,7 +55,7 @@ function feed(): void {
 }
 function tick(): void {
   feed();
-  F.stepTo(S.world, S.world.tick + 1);
+  F.stepTo(S.home, S.home.tick + 1);
   noteTick(S.world);
 }
 setInterval(() => {
@@ -72,6 +73,32 @@ const xz = (t: number): readonly [number, number] => [t % S.world.land.w, Math.f
 
 Object.assign(window, {
   factory: {
+    async mill(which: "floor" | "shell" | "wall", touch: boolean) {
+      closeCard();
+      setTool(null);
+      if (S.world.inside) await leaveMill();
+      const y = S.home;
+      let mill = F.roomAtTile(y, F.at(y, 38, 15));
+      if (!mill) {
+        mill = gearMill(y);
+        put(y, "factory2", 34, 18, 0);
+        put(y, "factory3", 30, 17, 0);
+        F.stepTo(y, y.tick + 200);
+      }
+      if (touch) byFinger();
+      if (which === "shell") {
+        window.works?.zoom(8);
+        window.works?.look(38, 16);
+        openCard(38, 15);
+      } else {
+        await enterMill(F.factoryId(mill), -1);
+        if (which === "wall") {
+          window.works?.look(3, 7);
+          openCard(0, 7);
+        }
+      }
+      settle();
+    },
     /** Walk through the commissions using the same designs. */
     tier(tier: number): void {
       S.world.open = F.openOf(F.goalsBelow(tier));

@@ -18,6 +18,7 @@ import { charger } from "./charger.ts";
 import { cracker } from "./cracker.ts";
 import { crate } from "./crate.ts";
 import { depot } from "./depot.ts";
+import { factory, factory2, factory3, hatch } from "./factory.ts";
 import { furnace } from "./furnace.ts";
 import { gatherer } from "./gatherer.ts";
 import { generator } from "./generator.ts";
@@ -75,6 +76,10 @@ export const PAGES: Readonly<Record<KindName, KindPage>> = {
   cartdock,
   unpacker,
   box,
+  factory,
+  factory2,
+  factory3,
+  hatch,
   leapfrog: arm,
   reactor,
   generator,

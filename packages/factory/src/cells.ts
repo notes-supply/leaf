@@ -53,6 +53,7 @@ import {
   FIXED,
   FRONT_INPUTS,
   type Goal,
+  isFactory,
   isItem,
   keptKind,
   NONE,
@@ -575,6 +576,7 @@ export function keptOnto(y: Yard, i: number, o: KeptPiece, studied: Goal | undef
  */
 function clockOnto(y: Yard, i: number, r: number, o: KeptPiece): void {
   const c = r >= 0 && hasClock(y.kind[i] ?? NONE) ? clockIn(o.clock) : null;
+  if (c && (isFactory(y.kind[i] ?? NONE) || y.kind[i] === BOX) && c.n > c.d) return;
   if (c === null || isFull(c)) return;
   const h = y.holders;
   h.num[r] = c.n;

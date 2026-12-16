@@ -1,0 +1,230 @@
+/** Both ends of the same lane. The notches identify a position across a face
+ * without putting twelve labels over a three-tile building. */
+import {
+  DX,
+  DY,
+  type Factory,
+  factoryId,
+  HATCH,
+  isItem,
+  nextOf,
+  NONE,
+  type Opening,
+  outerTile,
+  outsOf,
+  pieceOf,
+  savedFactory,
+  takes,
+  type Yard,
+} from "@sequoia-leaf/factory";
+import { GOLD, INK, PAPER } from "@sequoia-leaf/kit/palette.ts";
+import { R } from "@sequoia-leaf/kit/pix.ts";
+import { makeCanvas } from "@sequoia-leaf/kit/util.ts";
+
+import { mill, mouth } from "../art/factory.ts";
+import { CLAY, IRON, STEEL, TEAL } from "../art/pal.ts";
+import { waysOutOf } from "../big.ts";
+import type { KindPage } from "./kind.ts";
+
+export function flowAt(f: Factory, p: Opening): "in" | "out" | null {
+  if (p.count) return p.inward ? "in" : "out";
+  const y = f.floor;
+  const i = pieceOf(y, p.inner);
+  if (i >= 0 && y.kind[i] !== NONE && nextOf(y, i) === p.wall) return "out";
+  return takes(y, p.inner, p.wall) ? "in" : null;
+}
+
+export const compass = ["East", "South", "West", "North"];
+/** The outside lane number is the coordinate along the actual face, so it reverses on some turns. */
+function lanesOf(f: Factory) {
+  const y = f.yard;
+  const ways = outsOf(y, f.tile);
+  const W = y.land.w;
+  return f.ports.map((p, j) => {
+    const to = outerTile(f, j);
+    const side = ways[j]?.way ?? p.side;
+    const run = side & 1 ? to % W : Math.floor(to / W);
+    const lane = ways.filter(
+      (o) => o.way === side && (side & 1 ? (f.tile % W) + o.dx : Math.floor(f.tile / W) + o.dy) < run,
+    ).length;
+    return {
+      side,
+      lane,
+      x: p.wall % f.floor.land.w,
+      y: Math.floor(p.wall / f.floor.land.w),
+      flow: flowAt(f, p),
+      jam: p.count === p.cargo.length,
+    };
+  });
+}
+
+export function millPrint(w: Yard, i: number, hover: { x: number; y: number } | null) {
+  const f = w.inside ?? w.factories.get(i);
+  if (!f) return;
+  const plan = savedFactory(w, f.plan);
+  const kind = f.yard.kind[f.tile];
+  const lanes = lanesOf(f);
+  const focus = w.inside ? (w.set[i] ?? -1) : lanes.findIndex((l) => l.jam);
+  const nearby =
+    hover && !w.inside
+      ? f.ports.findIndex((p, j) => outerTile(f, j) === hover.x + hover.y * w.land.w && (p.count || lanes[j]?.flow))
+      : -1;
+  const pick = focus >= 0 ? focus : nearby;
+  const { land } = f.floor;
+  const pieces: number[] = [];
+  for (let n = 0; n < f.floor.kind.length; n++)
+    if (f.floor.kind[n] !== NONE && f.floor.kind[n] !== HATCH) pieces.push(n);
+  return {
+    id: factoryId(f),
+    name: plan?.name ?? "",
+    hasPlans: w.factoryPlans.some((p) => p.kind === kind),
+    version: f.version,
+    lanes,
+    pick,
+    pieces,
+    w: land.w,
+    h: land.h,
+  };
+}
+export type MillPrint = NonNullable<ReturnType<typeof millPrint>>;
+
+/** A locator for the card, in floor order and yard order. It reads only the print,
+ * so the two ends of the selected lane stay paired on a pinned card. */
+function locator(m: MillPrint): HTMLCanvasElement {
+  const { c, g } = makeCanvas(150, 64);
+  const size = m.lanes.length / 4;
+  R(g, 0, 0, c.width, c.height, IRON[0]);
+  R(g, 10, 12, 40, 40, INK);
+  R(g, 12, 14, 36, 36, IRON[3]);
+  for (let a = 1; a < size; a++) {
+    R(g, 12 + (36 * a) / size, 14, 1, 36, IRON[1]);
+    R(g, 12, 14 + (36 * a) / size, 36, 1, IRON[1]);
+  }
+  const scale = 48 / (m.h - 2);
+  R(g, 74, 6, 68, 52, INK);
+  R(g, 76, 8, 64, 48, IRON[2]);
+  for (const i of m.pieces) {
+    R(
+      g,
+      76 + Math.floor(((i % m.w) - 1) * scale),
+      8 + Math.floor((Math.floor(i / m.w) - 1) * scale),
+      Math.floor(scale),
+      Math.floor(scale),
+      STEEL[2],
+    );
+  }
+  for (const i of [0, 1, 2]) R(g, 57 + 4 * i, 31, 2, 2, STEEL[1]);
+  for (const [j, l] of m.lanes.entries()) {
+    const use = j === m.pick;
+    const x = 30 + (DX[l.side] ?? 0) * 20 + (l.side & 1 ? ((l.lane + 0.5) * 36) / size - 18 : 0);
+    const y = 32 + (DY[l.side] ?? 0) * 20 + (l.side & 1 ? 0 : ((l.lane + 0.5) * 36) / size - 18);
+    const tx = 76 + Math.floor((l.x - 0.5) * scale);
+    const ty = 8 + Math.floor((l.y - 0.5) * scale);
+    for (const [a, b] of [
+      [x, y],
+      [tx, ty],
+    ] as const) {
+      R(g, a - 3, b - 3, 7, 7, use ? PAPER[1] : INK);
+      R(
+        g,
+        a - 2,
+        b - 2,
+        5,
+        5,
+        l.jam ? CLAY[2] : use ? GOLD[1] : l.flow === "in" ? TEAL : l.flow === "out" ? GOLD[0] : IRON[4],
+      );
+      if (use) R(g, a - 1, b - 1, 3, 3, INK);
+    }
+  }
+  c.setAttribute("aria-label", "Outside on the left, floor on the right");
+  c.className = "mill-locator";
+  return c;
+}
+
+const mouthName = (m: MillPrint) => {
+  const at = m.lanes[m.pick];
+  return at
+    ? compass[at.side] +
+        " wall" +
+        (m.lanes.length > 4 ? " · " + (at.lane + 1) : "") +
+        (at.jam ? " · Backed up" : at.flow === "in" ? " · In" : at.flow === "out" ? " · Out" : "")
+    : "";
+};
+
+function shell(side: number, dock: number): KindPage {
+  return {
+    picture: () => mill(side, "wait", 0).c,
+    draw(art, y, at) {
+      const f = at.real ? y.factories.get(at.i) : undefined;
+      const state = !at.powered ? "off" : at.working || f?.ports.some((p) => p.count) ? "work" : "wait";
+      const s = mill(side, state, Math.floor(at.t * 5));
+      at.stand(s, at.cx, at.foot, at.z, at.a);
+      if (f) {
+        const ways = waysOutOf(at, y.kind[at.i] ?? NONE, at.d);
+        for (let j = 0; j < f.ports.length; j++) {
+          const p = f.ports[j],
+            way = ways[j];
+          if (!p || !way) continue;
+          const flow = flowAt(f, p);
+          if (!flow) continue;
+          const dx = DX[way.d] ?? 0,
+            dy = DY[way.d] ?? 0;
+          at.put(
+            mouth(way.d, p.lane, p.count === p.cargo.length, false),
+            way.x - dx - 8,
+            way.y - dy - 8,
+            at.z + 0.4,
+            at.a,
+          );
+          const pic = art.m.pointer[(way.d + (flow === "in" ? 2 : 0)) & 3];
+          if (pic) at.put(pic, way.x + dx * 4 - (pic.width >> 1), way.y + dy * 4 - (pic.height >> 1), at.z + 0.5, at.a);
+        }
+      }
+      return at.foot - s.ay;
+    },
+    lamps: (_y, _i, x, foot, at, out) => out.push({ x, y: foot - 6, r: 18, power: at.bright * 0.5, reach: false }),
+    standing: {
+      actions: (_art, p, h) => {
+        const m = p.mill;
+        return m
+          ? [
+              { label: "Step inside", on: () => h.mill.inside(m.id, m.pick) },
+              { label: "Replace layout", look: "wood sm", disabled: !m.hasPlans, on: () => h.mill.replace(m.id) },
+            ]
+          : [];
+      },
+      blocks: (p) =>
+        p.mill ? [{ body: locator(p.mill), note: mouthName(p.mill) || p.mill.name || "Outside and inside" }] : [],
+    },
+    faces: true,
+    map: [IRON[4], IRON[1]],
+    dot: GOLD[0],
+    dock,
+  };
+}
+
+export const factory = shell(1, 28);
+export const factory2 = shell(2, 28.1);
+export const factory3 = shell(3, 28.2);
+
+export const hatch: KindPage = {
+  picture: () => mouth(0, 0, false, true),
+  draw(art, y, at) {
+    const f = y.inside;
+    const p = f?.ports[y.set[at.i] ?? -1];
+    if (!p || !f) return null;
+    at.put(mouth(at.d, p.lane, p.count === p.cargo.length, true), at.x, at.top, at.z, at.a);
+    const item = p.cargo[0] ?? NONE;
+    const flow = flowAt(f, p);
+    const pic =
+      p.count && isItem(item) ? art.item(item) : flow ? art.m.pointerLit[(at.d + (flow === "in" ? 0 : 2)) & 3] : null;
+    if (pic) at.put(pic, at.cx - (pic.width >> 1), at.top + 8 - (pic.height >> 1), at.z + 0.5, at.a);
+    return null;
+  },
+  standing: {
+    actions: (_art, p, h) => (p.mill ? [{ label: "See outside", on: () => h.mill.outside(p.mill?.pick) }] : []),
+    blocks: (p) => (p.mill ? [{ body: locator(p.mill), note: mouthName(p.mill) }] : []),
+  },
+  map: [GOLD[1], IRON[0]],
+  dot: GOLD[1],
+};

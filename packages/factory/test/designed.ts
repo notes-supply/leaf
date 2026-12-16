@@ -75,3 +75,27 @@ export function benchDesign(): F.Design {
   if (why !== null || !d) throw new Error(why ?? "no design");
   return d;
 }
+
+/** A live two-input Factory in the clear patch west of the depot. Both feeds
+ * start in the yard. Gears come out on the third wall into a yard crate. */
+export function gearMill(y: F.Yard): F.Factory {
+  put(y, "factory", 38, 15, 0);
+  const f = F.roomAtTile(y, F.at(y, 38, 15));
+  if (!f) throw new Error("Missing floor");
+  const { floor } = f;
+  for (let x = 1; x <= 16; x++) if (x !== 9) put(floor, "belt", x, 7, 0);
+  for (let z = 1; z < 7; z++) put(floor, "belt", 9, z, 1);
+  put(floor, "bench", 9, 7, 0);
+  tell(floor, 9, 7, "gear");
+  for (const [x, z, d, good] of [
+    [35, 15, 0, "brick"],
+    [38, 12, 1, "ingot"],
+  ] as const) {
+    put(y, "crate", x, z, d);
+    for (let n = 1; n < 3; n++) put(y, "belt", x + n * F.DX[d], z + n * F.DY[d], d);
+    for (let n = 0; n < 40; n++) F.put(y.holders, F.holderOf(y, F.at(y, x, z)), F.item(good));
+  }
+  put(y, "belt", 39, 15, 0);
+  put(y, "crate", 40, 15, 0);
+  return f;
+}

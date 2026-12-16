@@ -24,6 +24,7 @@ import {
   GATHERING,
   givesAt,
   holderOf,
+  isFactory,
   loadHolds,
   locked,
   NONE,
@@ -150,7 +151,7 @@ export function clockView(
     slots: { free: Math.max(0, y.open.slots - slotsUsed(y)), of: y.open.slots },
     under: gate(y.open.underclock, "underclock"),
     // The shared clock must fit every piece in the selection, including its Factories.
-    ...(own.some((i) => y.kind[i] === BOX)
+    ...(own.some((i) => y.kind[i] === BOX || isFactory(y.kind[i] ?? NONE))
       ? { above: { open: false, by: null }, most: 100 }
       : { above: gate(y.open.overclock, "overclock") }),
     // The command's own two refusals, in its order: what is not unlocked, then the slots. A clock every piece has already is no change, and none.

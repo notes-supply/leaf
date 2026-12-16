@@ -25,6 +25,7 @@ import {
   turn,
 } from "./build.ts";
 import { type Clock, clockAt, clockIn, hasClock, isFull, placeClocks } from "./clocks.ts";
+import { filledFactory } from "./floors.ts";
 import { RULES } from "./kinds/list.ts";
 import { join } from "./lines.ts";
 import { sharesAt } from "./shares.ts";
@@ -457,6 +458,8 @@ export function move(y: Yard, tiles: readonly number[], turns: number, x: number
   // A splitter's shares go with it, as its ways do: they are its own, whichever way it faces; and a box's design and what it made.
   const shared = left.map((i) => y.shares.get(i));
   const boxed = left.map((i) => y.boxes.get(i));
+  const factories = left.map((i) => y.factories.get(i));
+  for (const i of left) y.factories.delete(i);
   for (const i of left) y.shares.delete(i);
   for (const i of left) y.boxes.delete(i);
   for (const i of left) {
@@ -484,6 +487,11 @@ export function move(y: Yard, tiles: readonly number[], turns: number, x: number
     if (s) y.shares.set(i, s);
     const b = boxed[k];
     if (b) y.boxes.set(i, b);
+    const f = factories[k];
+    if (f) {
+      f.tile = i;
+      y.factories.set(i, f);
+    }
     y.dir[i] = ways[k] ?? y.dir[i] ?? 0;
     y.via[i] = 0;
     const r = holderOf(y, i);
@@ -511,6 +519,8 @@ export function copyOf(y: Yard, tiles: readonly number[], turns: number, x: numb
 export function clear(y: Yard, tiles: readonly number[]): Refund {
   const pieces = piecesAt(y, tiles);
   if (pieces.length === 0) return { ok: false, why: "There is nothing here to remove" };
+  if (pieces.some((p) => filledFactory(y, at(y, p.x, p.y))))
+    return { ok: false, why: "Empty the Factory before taking it up" };
   let refund = 0;
   for (const p of pieces) {
     const did = remove(y, p.x, p.y);

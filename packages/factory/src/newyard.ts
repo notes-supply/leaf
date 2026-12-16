@@ -21,6 +21,7 @@ import { counts, hold, holders, place, tunnels, type Yard } from "./yard.ts";
  */
 export const SHARED = [
   "factorySerial",
+  "factoryPlans",
   "seed",
   "tick",
   "at",
@@ -125,6 +126,7 @@ export function emptyYard(land: Land, tier = 0, depot = true): Yard {
   const y: Yard = {
     ...emptyPlace(land),
     factorySerial: 0,
+    factoryPlans: [],
     seed: null,
     tick: 0,
     at: 0,

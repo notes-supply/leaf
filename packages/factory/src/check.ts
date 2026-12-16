@@ -411,6 +411,17 @@ export function check(y: Yard): number {
     mixLand(o, mix);
     mixPieces(o, mix);
   }
+  if (y.factorySerial) {
+    mix(-20);
+    mixNum(mix, y.factorySerial);
+    for (const plan of y.factoryPlans) {
+      mixNum(mix, plan.id);
+      mixNum(mix, plan.version);
+      mix(plan.kind);
+      mixBytes(plan.print.pieces, mix);
+      if (plan.print.clocks) for (const n of plan.print.clocks) mixNum(mix, n);
+    }
+  }
   mixRoutes(y, mix);
   if (y.townHelp.earned || y.townHelp.used) {
     mix(-15);
@@ -477,6 +488,18 @@ function mixPieces(y: Yard, mix: (v: number) => void): void {
       mix(-13);
       mixNum(mix, b.design);
       for (let m = 0; m < b.made.length; m++) mixNum(mix, b.made[m] ?? 0);
+    }
+    const f = y.factories.size ? y.factories.get(i) : undefined;
+    if (f) {
+      mix(-21);
+      mixNum(mix, f.floor.site ?? 0);
+      mixNum(mix, f.plan);
+      mixNum(mix, f.version);
+      for (const p of f.ports) {
+        mix(p.inward ? -p.count : p.count);
+        for (let j = 0; j < p.count; j++) mix(p.cargo[j] ?? NONE);
+      }
+      mixPieces(f.floor, mix);
     }
     const t = tunnelOf(y, i);
     if (t >= 0) {

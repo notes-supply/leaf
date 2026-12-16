@@ -43,6 +43,7 @@ import {
   goodsText,
   GROW_OF,
   hasClock,
+  HATCH,
   held,
   helpLeft,
   highest,
@@ -52,6 +53,7 @@ import {
   HOUSE,
   isBare,
   isDir,
+  isFactory,
   isFilled,
   isFull,
   isGoal,
@@ -135,6 +137,7 @@ import { countedAt } from "../grown.ts";
 import { WORKS_KEYS } from "../keymap.ts";
 import { burnerAt } from "../kinds/burner.ts";
 import { feeds } from "../kinds/carrier.ts";
+import { millPrint } from "../kinds/factory.ts";
 import { pageOf } from "../kinds/index.ts";
 import { layout, sendsAllBut, sortSide } from "../layout.ts";
 import { onRoadTo, stillAsked } from "../outposts/clearing-way.ts";
@@ -549,6 +552,7 @@ function standingPrint(i: number, k: Kind): StandingPrint {
     move: usable("select"),
     clears: clearsAt(i),
     factory: k === BOX ? factoryPrint(w, i) : null,
+    ...(isFactory(k) || k === HATCH ? { mill: millPrint(w, i, S.hover) } : {}),
     refund: worthAt(w, i),
     free: w.free[i] === 1,
     // A piece whose ways out its card presses, a step at a time (a splitter's).

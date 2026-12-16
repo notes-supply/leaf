@@ -28,17 +28,17 @@ function* prepare(land: Parameters<typeof artOf>[0]): Generator<void> {
 }
 
 export async function buildOn(site: number | null): Promise<void> {
-  if (S.visiting !== null || S.alone || activeYard.leaving) return;
+  if (S.visiting !== null || activeYard.leaving) return;
   const current = activeYard.request();
 
   const yard = yardAt(S.home, site);
-  if (!yard) return;
+  if (!yard || (S.alone && !yard.inside && !S.world.inside)) return;
   const life = scope();
   try {
     await inSteps(prepare(yard.land), life);
     if (!current() || yardAt(S.home, site)?.land !== yard.land) return;
     activeYard.enter(site);
-    keepBuildsOn(member(), site);
+    if (!S.alone) keepBuildsOn(member(), site);
   } finally {
     life.close();
   }

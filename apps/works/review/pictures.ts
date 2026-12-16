@@ -78,6 +78,18 @@ interface Scene {
 
 const card = ".k-info.pinned";
 const canvas = "body > canvas:not(#words)";
+const factoryRoom = (view: "shell" | "floor" | "wall"): Scene => ({
+  page: "factory",
+  open: (phone) =>
+    "if(factory.mill){await factory.mill(" +
+    JSON.stringify(view) +
+    "," +
+    phone +
+    ");}else{" +
+    scenes.interior?.open(phone, 0) +
+    "}",
+  visible: canvas,
+});
 const machine = (name: string, open: boolean): Scene => ({
   page: "clock",
   open: (phone) => `clock.stage({slots:6}); clock.card("${name}",${phone}); ${open ? "clock.open()" : ""}`,
@@ -440,6 +452,9 @@ const scenes: Record<string, Scene> = {
     `,
     visible: canvas,
   },
+  "factory-floor": factoryRoom("floor"),
+  "factory-shell": factoryRoom("shell"),
+  "factory-wall": factoryRoom("wall"),
   interior: {
     page: "factory",
     open: (phone) => `document.querySelector(".workshop .ws-head > button")?.click();

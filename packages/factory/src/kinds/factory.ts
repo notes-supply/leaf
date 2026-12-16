@@ -40,10 +40,11 @@ function input(k: Kit, y: Yard, i: number, side: number, tile: number): Opening 
 
 function ready(k: Kit, y: Yard, i: number, to: number): boolean {
   const f = y.factories.get(i);
-  if (f) for (let j = 0; j < f.ports.length; j++) {
-    const p = f.ports[j];
-    if (p && !p.inward && p.count && k.portTo(y, i, j) === to) return true;
-  }
+  if (f)
+    for (let j = 0; j < f.ports.length; j++) {
+      const p = f.ports[j];
+      if (p && !p.inward && p.count && k.portTo(y, i, j) === to) return true;
+    }
   return false;
 }
 
@@ -53,8 +54,8 @@ function condition(k: Kit, y: Yard, i: number, lit: boolean): number {
   if (!lit) return as("unpowered", true);
   if (!f) return as("idle");
   if (blocked(f)) return as("blocked", true);
-  if (f.ports.some(p => p.count)) return as("carrying");
-  return as(f.floor.kind.some(t => t !== k.NONE && t !== k.HATCH) ? "working" : "idle");
+  if (f.ports.some((p) => p.count)) return as("carrying");
+  return as(f.floor.kind.some((t) => t !== k.NONE && t !== k.HATCH) ? "working" : "idle");
 }
 
 type Size = (typeof FACTORY_SIZES)[number];
@@ -68,7 +69,12 @@ function shell<N extends Size["kind"]>(size: Size & { kind: N }): KindDef<N> {
       cost: 0,
       draw: 0,
       gives: 0,
-      what: "Build on a " + w + "×" + h + " floor inside. Belts at the walls connect to the same sides outside. Shares power with the yard.",
+      what:
+        "Build on a " +
+        w +
+        "×" +
+        h +
+        " floor inside. Belts at the walls connect to the same sides outside. Shares power with the yard.",
     },
     graded: true,
     holds: true,
@@ -80,12 +86,12 @@ function shell<N extends Size["kind"]>(size: Size & { kind: N }): KindDef<N> {
     rules: {
       sides: () => 15,
       wants: () => true,
-      room: (k,y,i,_n,way,_wire,tile) => !!input(k,y,i,way,tile),
-      give: (k,y,i,n,way,_over,_wire,tile) => push(outside(k,y,i,tile,way),n,true),
+      room: (k, y, i, _n, way, _wire, tile = i) => !!input(k, y, i, way, tile),
+      give: (k, y, i, n, way, _over, _wire, tile = i) => push(outside(k, y, i, tile, way), n, true),
       ready,
       condition,
-      words(k,y,i,state) {
-        if (state === "unpowered") return {line: NO_POWER};
+      words(k, y, i, state) {
+        if (state === "unpowered") return { line: NO_POWER };
         const f = y.factories.get(i);
         const p = f && blocked(f);
         const n = p?.cargo[0];
@@ -105,20 +111,25 @@ export const factory3 = shell(FACTORY_SIZES[2]);
 /** The other end of the very same queue. Its only neighbour is the tile on the floor. */
 export const hatch = kind({
   name: "hatch",
-  info: { name: "Wall opening", cost: 0, gives: 0, draw: 0,
-    what: "Point a belt at the wall to send goods out. Run it away from the wall to bring goods in." },
+  info: {
+    name: "Wall opening",
+    cost: 0,
+    gives: 0,
+    draw: 0,
+    what: "Point a belt at the wall to send goods out. Run it away from the wall to bring goods in.",
+  },
   fixed: true,
   rules: {
-    sides: (_k,y,i) => 1 << (y.dir[i] ?? 0),
-    next: (_k,y,i) => inside(y,i)?.inner ?? -1,
+    sides: (_k, y, i) => 1 << (y.dir[i] ?? 0),
+    next: (_k, y, i) => inside(y, i)?.inner ?? -1,
     wants: () => true,
-    room: (_k,y,i) => space(inside(y,i),false),
-    give: (_k,y,i,n) => push(inside(y,i),n,false),
-    ready: (_k,y,i,to) => {
-      const p = inside(y,i);
+    room: (_k, y, i) => space(inside(y, i), false),
+    give: (_k, y, i, n) => push(inside(y, i), n, false),
+    ready: (_k, y, i, to) => {
+      const p = inside(y, i);
       return !!p && p.inner === to && p.inward && p.count > 0;
     },
-    condition: (_k,y,i) => as(inside(y,i)?.count ? "carrying" : "idle"),
-    words: () => ({line: "Run a belt towards the wall to send goods out, or away from it to bring them in."}),
+    condition: (_k, y, i) => as(inside(y, i)?.count ? "carrying" : "idle"),
+    words: () => ({ line: "Run a belt towards the wall to send goods out, or away from it to bring them in." }),
   },
 });

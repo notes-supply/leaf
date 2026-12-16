@@ -63,6 +63,7 @@ import {
   GOALS,
   GRADED,
   GROW_OF,
+  HATCH,
   holdsMost,
   isFolio,
   isItem,
@@ -696,7 +697,7 @@ export function* wireSteps(y: Yard): Steps<Wire> {
   const reactors: number[] = [];
   const generators: number[] = [];
   // Power in thousandths: a piece draws its kind's power once for each power its grade draws (`drawnAt`), on its clock's curve (`drawOf`).
-  let steady = y.open.depot * POWER;
+  let steady = y.inside ? 0 : y.open.depot * POWER;
   let demand = 0;
   for (let i = 0; i < n; i++) {
     const k = kind[i] ?? NONE;
@@ -768,6 +769,7 @@ export function* wireSteps(y: Yard): Steps<Wire> {
   yield;
   const recipes = ALL_KINDS.map((k) => recipesFor(y.open, k));
   const wire: Wire = {
+    factories: [...y.factories.values()].sort((a, b) => a.tile - b.tile),
     ...transport,
     handSteps: handSteps(y, order, transport.nodeOf, transport.segCount),
     unpacking: kind.includes(UNPACKER) ? { sent: new Uint8Array(y.holders.size), powered: false } : null,
@@ -886,6 +888,7 @@ export interface Power {
 }
 
 export function power(y: Yard): Power {
+  if (y.inside) return power(y.inside.yard);
   if (!y.wire) rewire(y);
   const short = y.demand > y.supply;
   return {
@@ -917,6 +920,7 @@ const whole = (v: unknown, most: number): number | null =>
  */
 export const KIT: Kit = {
   // The tables.
+  HATCH,
   NONE,
   ITEM_COUNT,
   ALL_ITEMS,

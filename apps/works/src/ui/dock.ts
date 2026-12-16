@@ -16,8 +16,10 @@ import {
   boxPrice,
   costOf,
   deckAt,
+  factoryPrice,
   GATHERING,
   highest,
+  isFactory,
   isGraded,
   item,
   ITEM_INFO,
@@ -40,7 +42,6 @@ import { tip } from "@sequoia-leaf/kit/tip.ts";
 import { PAINTS } from "../art/belts.ts";
 import type { Art } from "../art/index.ts";
 import { bare } from "../art/meeting.ts";
-import { designsLit } from "../designs/designs.ts";
 import type { Stage } from "../hand.ts";
 import { turns, WORKS_KEYS, type WorksAction } from "../keymap.ts";
 import { flips, pageOf } from "../kinds/index.ts";
@@ -84,7 +85,6 @@ import {
   flip,
   hold,
   rotate,
-  saveMarkedAsDesign,
   setGrade,
   setTool,
   stepHistory,
@@ -102,6 +102,7 @@ import { copyButton, pasteButton } from "./code.ts";
 import { coversMoved } from "./covers.ts";
 import { awayButton, builtLine, fingerLine, putsAway } from "./finger.ts";
 import { historyButtons } from "./history.ts";
+import { showLayouts } from "./mills.ts";
 import { heldName, keepTyping, lineHead } from "./naming.ts";
 import { $, button, fitted, iconButton, shows, when, type YardIcon, yardIcon } from "./parts.ts";
 import { binButton, keepAskingInView, type Place, placeButton, placesOf, yardButtons } from "./places.ts";
@@ -110,7 +111,7 @@ import { binButton, keepAskingInView, type Place, placeButton, placesOf, yardBut
 export const TOOLS: readonly Kind[] = DRAWN;
 
 /** The tools the yard may build, in dock order. */
-export const openTools = (): Kind[] => dockOrder(S.world.done).filter(usable);
+export const openTools = (): Kind[] => dockOrder(S.world.done).filter((k) => k !== BOX && usable(k));
 
 /** Tools seen in the dock before, so that a new one can make an entrance. */
 let known: Set<Kind | "select" | "paint"> | null = null;
@@ -161,7 +162,12 @@ function slotFor(art: Art, k: Kind, fresh: boolean): HTMLElement {
   // At the grade chosen for it: its picture, its price, and its card.
   const grade = gradeInHand(k);
   // A Factory costs what the design chosen for it costs: with none chosen, its slot names no price.
-  const cost = k === BOX ? boxPrice(S.world, S.design ?? undefined) : costOf(S.world, k, grade);
+  const cost =
+    S.factoryPlan?.kind === k
+      ? factoryPrice(S.world, S.factoryPlan)
+      : k === BOX
+        ? boxPrice(S.world, S.design ?? undefined)
+        : costOf(S.world, k, grade);
   const { stand, may } = stopsStand();
   // No more of a kind may stand: its slot is off, and says so when pressed.
   const limited = MOST[k] === "stops";
@@ -388,9 +394,7 @@ interface HandPrint {
   /** Move, Copy, Remove and Save, for an area marked. */
   readonly acting: boolean;
   readonly save: boolean;
-  /** Save as a design, for an area marked, and Designs with Select and nothing marked: where designs are offered (`designs/designs.ts`). */
-  readonly design: boolean;
-  readonly designs: boolean;
+  readonly factory: { name: string; legacy: boolean } | null;
   /** Clock, for an area marked with a piece that has one, in a yard that may set clocks: its card (`card.ts`'s `openMarked`). */
   readonly clock: boolean;
   /** Upgrade, for an area marked or with nothing marked the whole yard (`all`): its price, and whether it asks to be pressed again; and Upgrade belts beside it. */
@@ -491,8 +495,8 @@ export function handPrint(): HandPrint {
     place: yardPress(),
     acting,
     save: acting && S.world.open.blueprints > 0,
-    design: acting && designsLit(S.world),
-    designs: tool === "select" && !acting && S.visiting === null && designsLit(S.world),
+    factory:
+      builds(tool) && isFactory(tool) ? { name: S.factoryPlan?.name ?? "", legacy: S.world.designs.length > 0 } : null,
     clock: acting && markedClocks(),
     upgrade: upgradeOf(stage),
     turn: builds(tool) || turnsInHand(g),
@@ -605,7 +609,20 @@ function rowGroups(p: HandPrint): HTMLElement[] {
   const wide = [
     ...(p.upgrade ? [upgradeButton(p.upgrade), ...beltsButton(p.upgrade.belts)] : []),
     ...yardButtons(p.saveYard, p.place),
-    ...(p.designs ? [button("sm", ["Designs"], () => void openDesigns())] : []),
+    ...(p.factory
+      ? [
+          button("sm", ["Saved layouts"], () => showLayouts()),
+          ...(p.factory.name
+            ? [
+                button("wood sm", ["Empty shell"], () => {
+                  S.factoryPlan = null;
+                  setTool(p.kind);
+                }),
+              ]
+            : []),
+        ]
+      : []),
+    ...(p.factory?.legacy ? [button("wood sm", ["Old designs"], () => void openDesigns())] : []),
     ...pasteButton(p.paste),
   ];
   const marked: Node[] = p.acting
@@ -614,7 +631,6 @@ function rowGroups(p: HandPrint): HTMLElement[] {
         action("Copy", "paint", () => hold("copy")),
         action("Remove", "clear", clearMark),
         ...(p.save ? [button("sm save-mark", ["Save"], askSave)] : []),
-        ...(p.design ? [button("sm", ["Save as a design"], () => void saveMarkedAsDesign())] : []),
         ...(p.clock ? [button("sm", ["Clock"], () => void openMarked())] : []),
       ]
     : [];
@@ -689,7 +705,7 @@ export function initDock(art: Art, life: Scope): void {
   });
   dockKey = when(
     () =>
-      `${openTools().join()}|${usable("select")}|${usable("paint")}|${S.tool}|${S.tool === LEAPFROG ? S.dir : 0}|${S.design}|${S.nudge?.tool}|${openTools()
+      `${openTools().join()}|${usable("select")}|${usable("paint")}|${S.tool}|${S.tool === LEAPFROG ? S.dir : 0}|${S.design}|${S.factoryPlan?.id}|${S.nudge?.tool}|${openTools()
         .map((k) => `${gradeInHand(k)}:${costOf(S.world, k, gradeInHand(k))}`)
         .join()}|${openTools().some((k) => MOST[k] === "stops") ? `${stopsStand().stand}/${stopsStand().may}` : ""}`,
     () => {

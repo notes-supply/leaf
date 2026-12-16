@@ -352,9 +352,20 @@ export interface Opening {
   inward: boolean;
 }
 
+/** Kept once per saved layout. A placed floor remembers which edition it started from. */
+export interface FactoryPlan {
+  readonly id: number;
+  readonly version: number;
+  readonly name: string;
+  readonly kind: Kind;
+  readonly print: Print;
+}
+
 export interface Factory {
+  plan: number;
+  version: number;
   readonly yard: Yard;
-  readonly tile: number;
+  tile: number;
   readonly floor: Yard;
   readonly ports: readonly Opening[];
   /** Used only between the power and hand-off phases of one tick. */
@@ -368,6 +379,7 @@ export interface Yard {
   /** Present only on the other side of a shell. */
   inside: Factory | null;
   factorySerial: number;
+  factoryPlans: FactoryPlan[];
   /** What stands on each tile (`NONE` for nothing), and which way it sends things. */
   readonly kind: Uint8Array;
   readonly dir: Uint8Array;
@@ -921,7 +933,12 @@ export function bytesHeld(y: Yard): number {
     if (ArrayBuffer.isView(v)) seen.add(v);
     else if (Array.isArray(v)) for (const part of v) walk(part);
     else if (typeof v === "object" && v !== null)
-      for (const [key, part] of Object.entries(v)) if (key !== "land" && key !== "home") walk(part);
+      for (const [key, part] of Object.entries(v)) {
+        if (key === "factories" && part instanceof Map) {
+          for (const f of part.values()) walk(f);
+        } else if (key !== "land" && key !== "home" && key !== "inside" && key !== "yard" && key !== "factories")
+          walk(part);
+      }
   };
   walk(y);
   let n = 0;

@@ -162,9 +162,11 @@ function screen(): { dpr: number; cw: number; ch: number; base: number; clear: n
   // Open a deck with its rails and collectors in view. A phone still gets a finger-sized grid.
   const deck = deckAt(S.site);
   const base =
-    deck && ground
-      ? Math.max(1, Math.round(dpr), Math.round(Math.min(cw / ground.w, clear / ground.h)))
-      : natural(cw, ch);
+    S.world.inside && ground
+      ? Math.max(Math.round(1.7 * dpr), Math.floor(Math.min(cw / ground.w, clear / ground.h)))
+      : deck && ground
+        ? Math.max(1, Math.round(dpr), Math.round(Math.min(cw / ground.w, clear / ground.h)))
+        : natural(cw, ch);
   const side = Math.max(madeBox.w, madeBox.h);
   // Furthest out, the whole world fits what the interface leaves free, across and down.
   const rests = framing.map
@@ -193,6 +195,10 @@ export function resize(): void {
     const yard = ownedSpan(S.world);
     steps = zoomFor(base, steps, farSteps(yard.w, yard.h, cw, clear)) - base;
     z = tilePx(base + steps) / 16;
+    if (S.world.inside && z < 1) {
+      z = 1;
+      steps = 1 - base;
+    }
   }
   if (framing.map && window.innerWidth > 0 && window.innerHeight > 0 && viewKept.now === null)
     yardKept.fitted = yardStepFor(base, z, yardFar(cw, clear));
@@ -232,7 +238,7 @@ function fitPicture(carry: boolean, plan?: { w: number; h: number }): void {
   const z = S.view.z;
   const small = Math.min(1, z);
   const spare = z > 1 && (resolution.fine || carry) ? 1 : 0;
-  const spill = framing.map || deckAt(S.site) ? Infinity : SPILL * 2;
+  const spill = framing.map || deckAt(S.site) || S.world.inside ? Infinity : SPILL * 2;
   const w = plan?.w ?? Math.ceil(Math.min(S.view.w + spare, ground.w + spill) * small);
   const h = plan?.h ?? Math.ceil(Math.min(S.view.h + spare, ground.h + spill) * small);
   resolution.fit(z, w * h);

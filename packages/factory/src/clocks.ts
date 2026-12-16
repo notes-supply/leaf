@@ -27,7 +27,18 @@
 import { BURNS } from "./burns.ts";
 import { RULES } from "./kinds/list.ts";
 import { pieceOf } from "./sizes.ts";
-import { ALL_GOALS, ALL_KINDS, BOX, drawnAt, type Goal, GOALS, HALF_POWER, isGraded, NONE } from "./tables.ts";
+import {
+  ALL_GOALS,
+  ALL_KINDS,
+  BOX,
+  drawnAt,
+  type Goal,
+  GOALS,
+  HALF_POWER,
+  isFactory,
+  isGraded,
+  NONE,
+} from "./tables.ts";
 import { changed, holderOf, type Holders, type Yard } from "./yard.ts";
 
 /** A clock as a fraction of 100%, in its lowest terms: 1/1 is 100%, which no piece keeps. */
@@ -45,7 +56,7 @@ export const SLOT_POINTS = 50;
 
 /** Whether a kind has a clock: one that works at its grade's pace, or burns for power. */
 const CLOCKS = Uint8Array.from(ALL_KINDS, (k) =>
-  (RULES[k]?.work !== null && isGraded(k)) || BURNS[k] !== null ? 1 : 0,
+  isFactory(k) || (RULES[k]?.work !== null && isGraded(k)) || BURNS[k] !== null ? 1 : 0,
 );
 export const hasClock = (k: number): boolean => CLOCKS[k] === 1;
 
@@ -117,6 +128,13 @@ export const slotsFor = (c: Clock | null): number =>
 
 /** The overclock slots a yard's pieces use, as they stand. */
 export function slotsUsed(y: Yard): number {
+  const parent = y.inside?.yard ?? y;
+  let used = ownSlots(parent);
+  for (const f of parent.factories.values()) used += ownSlots(f.floor);
+  return used;
+}
+
+function ownSlots(y: Yard): number {
   const h = y.holders;
   let used = 0;
   for (let r = 0; r < h.size; r++) used += slotsFor(clockAt(h, r));
@@ -194,7 +212,8 @@ export const clocksRefusal = (y: Yard, tiles: readonly number[], c: Clock): stri
  */
 export function eachRefusal(y: Yard, asked: readonly (readonly [number, Clock])[]): string | null {
   if (asked.length === 0) return "There is nothing here with a clock";
-  if (asked.some(([i, c]) => y.kind[i] === BOX && c.n > c.d)) return "A Factory runs at 100% at most";
+  if (asked.some(([i, c]) => (y.kind[i] === BOX || isFactory(y.kind[i] ?? NONE)) && c.n > c.d))
+    return "A Factory runs at 100% at most";
   const h = y.holders;
   if (asked.every(([i, c]) => sameClock(clockAt(h, holderOf(y, i)), c))) return "That is its clock already";
   const used = slotsUsed(y);
@@ -285,7 +304,7 @@ export function placeClocks(y: Yard, asked: readonly (readonly [number, Clock | 
   for (const [tile, asks] of asked) {
     const i = tile >= 0 && tile < y.kind.length ? pieceOf(y, tile) : -1;
     // A box runs at 100% at most: asked more, it runs at 100%.
-    const c = y.kind[i] === BOX && asks !== null && asks.n > asks.d ? null : asks;
+    const c = (y.kind[i] === BOX || isFactory(y.kind[i] ?? NONE)) && asks !== null && asks.n > asks.d ? null : asks;
     const r = i < 0 || !hasClock(y.kind[i] ?? NONE) ? -1 : holderOf(y, i);
     const now = r < 0 ? null : clockAt(h, r);
     if (r < 0 || sameClock(now, c)) continue;

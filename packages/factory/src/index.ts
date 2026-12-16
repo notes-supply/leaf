@@ -72,6 +72,7 @@ export {
   ARM_PICKUP,
   ARM_ENDS,
   TOWN_HELP,
+  FACTORY_FLOORS,
   SKY_ISLANDS,
   LARGE_TOTALS,
   GOODS_STUDIED,
@@ -262,6 +263,10 @@ export { type Leg, legKind, legPiece, legSpan, route } from "./route.ts";
 export * from "./status.ts";
 export * from "./stoppage.ts";
 export * from "./tables.ts";
+export * from "./floors.ts";
+export { FACTORY_SIZES } from "./content/machines.ts";
+export * from "./factoryplans.ts";
+export type { Factory, Opening, FactoryPlan } from "./yard.ts";
 export { step } from "./tick.ts";
 export { LEN_MASK, LOOP_BIT } from "./transport.ts";
 export * from "./unlocks.ts";

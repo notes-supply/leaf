@@ -1,0 +1,55 @@
+.mill-bar {
+  display: flex;
+  gap: var(--k-row-gap);
+  pointer-events: auto;
+}
+.mill-bar[hidden] {
+  display: none;
+}
+.mill-locator {
+  display: block;
+  image-rendering: pixelated;
+  margin-inline: auto;
+  width: min(100%, calc(100 * var(--u)));
+  height: auto;
+}
+#code .mill-plans,
+#code .mill-copies[open] {
+  flex: 0 1 auto;
+  min-height: calc(26 * var(--u));
+  overflow: auto;
+  max-height: 36dvh;
+  overscroll-behavior: contain;
+}
+.mill-plans .k-btn {
+  flex: none;
+  justify-content: flex-start;
+}
+.mill-plans .k-btn[aria-pressed="true"] {
+  outline: var(--u) solid var(--gold);
+  outline-offset: calc(-1 * var(--u));
+}
+.mill-plans span:first-of-type {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.mill-plans .k-s {
+  margin-left: auto;
+}
+.mill-check,
+.mill-copies summary {
+  cursor: pointer;
+  padding-block: var(--k-label-gap);
+}
+.mill-check {
+  display: flex;
+  align-items: center;
+  gap: var(--k-row-gap);
+}
+.mill-check input {
+  margin: 0;
+  width: calc(8 * var(--u));
+  height: calc(8 * var(--u));
+  accent-color: var(--gold);
+}

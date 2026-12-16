@@ -1,0 +1,312 @@
+/** A Factory is another yard to build on. Only travelling through the wall and
+ * deciding where a layout should go are specific to this machine. */
+import {
+  cleanName,
+  factoriesOf,
+  type Factory,
+  factoryId,
+  type FactoryPlan,
+  factoryPrice,
+  factoryQuote,
+  factorySize,
+  floorPlan,
+  isFactory,
+  KIND_INFO,
+  NONE,
+  outerTile,
+  piecesOf,
+  PRINT_NAMES,
+  savedFactory,
+  type Yard,
+  yardAt,
+} from "@sequoia-leaf/factory";
+import { el, icon } from "@sequoia-leaf/kit/dom.ts";
+import { coinsText } from "@sequoia-leaf/kit/say.ts";
+import { tip } from "@sequoia-leaf/kit/tip.ts";
+
+import { TILE } from "../art/belts.ts";
+import { look, resize, setZoom, zoomSteps } from "../camera.ts";
+import { buildOn } from "../outposts/building.ts";
+import { yardSfx } from "../sound.ts";
+import { builds, S, toolHooks } from "../state.ts";
+import { setTool } from "../tools.ts";
+import { coins, doNow } from "../yard.ts";
+import { openToolBox } from "./code.ts";
+import { feed } from "./notes.ts";
+import { $, button, when, yardIcon } from "./parts.ts";
+import { thumb } from "./thumb.ts";
+
+const returnTo: { view?: { site: number | null; steps: number; x: number; y: number } } = {};
+
+function trace(y: Yard, t: number): void {
+  const x = t % y.land.w,
+    z = Math.floor(t / y.land.w);
+  S.trace = { x, y: z, until: S.t + 3 };
+  look(x * TILE + 8, z * TILE + 8, true);
+}
+
+export async function enterMill(id: number, port: number): Promise<void> {
+  if (S.world.inside) return;
+  const f = yardAt(S.home, -id)?.inside;
+  if (!f || f.yard !== S.world) return;
+  returnTo.view = { site: S.site, steps: zoomSteps(), x: S.cam.x + S.view.w / 2, y: S.cam.y + S.view.h / 2 };
+  await buildOn(-id);
+  if (S.site !== -id) return;
+  yardSfx.turn();
+  const p = f.ports[port];
+  if (p) trace(f.floor, p.wall);
+}
+
+export async function leaveMill(port?: number): Promise<void> {
+  const f = S.world.inside;
+  if (!f) return;
+  const { site } = f.yard;
+  const past = returnTo.view;
+  await buildOn(site);
+  if (S.site !== site) return;
+  delete returnTo.view;
+  yardSfx.turn();
+  if (past?.site === site) {
+    setZoom(past.steps);
+    resize();
+  }
+  if (port !== undefined && port >= 0) trace(f.yard, outerTile(f, port));
+  else if (past?.site === site) {
+    look(past.x, past.y, true);
+    S.cam.x = past.x - S.view.w / 2;
+    S.cam.y = past.y - S.view.h / 2;
+  } else trace(f.yard, f.tile);
+}
+
+export function millName(): string | null {
+  const f = S.world.inside;
+  return f ? (savedFactory(S.world, f.plan)?.name ?? KIND_INFO[f.yard.kind[f.tile] ?? NONE]?.name ?? "Factory") : null;
+}
+
+export function millBar(): () => void {
+  const back = button("wood sm", [icon("back"), "Outside"], () => void leaveMill());
+  const save = button("sm", [yardIcon("projects"), "Save layout"], saveLayout);
+  tip(back, "Outside", () => "Return to the yard. Changes to this Factory are already saved.");
+  tip(save, "Save layout", () => "Use your line in another Factory.");
+  const bar = el("div", "mill-bar", {}, back, save);
+  $("bar").append(bar);
+  return when(
+    () => String(S.site),
+    () => {
+      bar.hidden = !S.world.inside;
+    },
+  );
+}
+
+function titleOf(f: Factory): string {
+  const { yard, tile } = f;
+  return (
+    (yard.site === null ? "Home" : "Outpost") + " · " + (tile % yard.land.w) + ", " + Math.floor(tile / yard.land.w)
+  );
+}
+
+const check = (text: string, change: () => void) => {
+  const box = el("input", "", { type: "checkbox", onchange: change });
+  const label = el("label", "mill-check", {}, box, text);
+  return { box, label };
+};
+const issue = () => el("div", "say bad", { role: "status" });
+const warn = (host: HTMLElement, why: string): void => {
+  host.textContent = why;
+  yardSfx.no();
+};
+const spent = (n: number) => (n > 0 ? coinsText(n) : n < 0 ? coinsText(-n) + " back" : "No cost");
+
+function saveLayout(): void {
+  const w = S.world;
+  const f = w.inside;
+  if (!f) return;
+  const prior = savedFactory(w, f.plan);
+  const plan = floorPlan(f, "", !!prior);
+  const name = prior?.name ?? "Factory " + (w.factoryPlans.length + 1);
+  openToolBox("Save layout", (_life, close) => {
+    const cancel = button("wood sm", ["Close"], close);
+    if (!plan)
+      return [
+        el("p", "", { text: "Build your first line here, then save it to place more copies." }),
+        el("div", "k-row end", {}, cancel),
+      ];
+    const field = el("input", "k-field", {
+      type: "text",
+      "aria-label": "Layout name",
+      value: name,
+      maxlength: PRINT_NAMES.most,
+    });
+    field.addEventListener("focus", () => field.select(), { once: true });
+    const shown = el("div", "k-row", {}, thumb(piecesOf(plan.print.pieces, plan.print.clocks)), field);
+    const refusal = issue();
+    const bill = el("div", "k-s k-dim", { role: "status" });
+    const details = el("details", "mill-copies");
+    const toggle = el("summary", "", { text: "Update other copies" });
+    const others = prior ? factoriesOf(w).filter((o) => o !== f && o.plan === prior.id) : [];
+    const separate = check("Save as a new layout", update);
+    const rows = others.map((o) => ({ f: o, ...check(titleOf(o) + " · v" + o.version, update) }));
+    const selected = () => (separate.box.checked ? [] : rows.filter((r) => r.box.checked).map((r) => r.f));
+    const all = check("All copies", () => {
+      for (const row of rows) row.box.checked = all.box.checked;
+      update();
+    });
+    details.append(toggle, all.label, ...rows.map((r) => r.label));
+    let price = 0;
+    const save = button("sm", ["Save"], () => {
+      const title = cleanName(field.value);
+      if (!title) return warn(refusal, "Give this layout a name.");
+      const targets = selected();
+      const did = doNow({
+        do: "saveFactory",
+        name: title,
+        version: separate.box.checked ? 0 : (prior?.version ?? 0),
+        update: targets.map(factoryId),
+        price,
+      });
+      if ("refused" in did) return warn(refusal, did.why);
+      close();
+      yardSfx.plan();
+      feed(
+        targets.length
+          ? "Saved " +
+              title +
+              " and updated " +
+              targets.length +
+              " other " +
+              (targets.length === 1 ? "copy." : "copies.")
+          : "Saved " + title + ".",
+      );
+      toolHooks.changed();
+    });
+    function update(): void {
+      if (!plan) return;
+      const chosen = selected();
+      const n = chosen.length;
+      const quote = factoryQuote(w, plan, chosen);
+      price = quote.price ?? 0;
+      details.hidden = rows.length === 0 || separate.box.checked;
+      all.box.checked = n === rows.length;
+      all.box.indeterminate = n > 0 && n < rows.length;
+      toggle.textContent = "Update other copies (" + n + "/" + rows.length + ")";
+      refusal.textContent = quote.why ?? (price > coins() ? "Not enough Coins for these copies." : "");
+      save.disabled = !!refusal.textContent;
+      bill.textContent = n
+        ? spent(price) + " · Replaces the selected layouts and clears Undo."
+        : others.length
+          ? "Only this Factory changes. The other copies keep running."
+          : "Place copies from Factory → Saved layouts.";
+    }
+    update();
+    return [
+      shown,
+      ...(prior ? [separate.label] : []),
+      details,
+      bill,
+      refusal,
+      el("div", "k-row end", {}, cancel, save),
+    ];
+  });
+}
+
+/** The same shelf places a copy or swaps the inside of a standing Factory. A price
+ * always belongs to the revision and the exact operation the member sees. */
+export function showLayouts(id?: number): void {
+  const y = S.world;
+  const f = id === undefined ? null : yardAt(S.home, -id)?.inside;
+  if (id !== undefined && f?.yard !== y) return;
+  const k = f ? y.kind[f.tile] : builds(S.tool) ? S.tool : NONE;
+  if (k === undefined || !isFactory(k)) return;
+  const size = factorySize(k);
+  if (!size) return;
+  const plans = y.factoryPlans.filter((p) => p.kind === k);
+  openToolBox(f ? "Replace layout" : "Saved layouts", (_life, close) => {
+    const cancel = button("wood sm", ["Close"], close);
+    if (!plans.length)
+      return [
+        el("p", "", {
+          text:
+            "Place this " + size.side + "×" + size.side + " Factory, step inside and save a layout to find it here.",
+        }),
+        el("div", "k-row end", {}, cancel),
+      ];
+    const list = el("div", "k-col mill-plans");
+    const bill = el("div", "k-s k-dim");
+    const refusal = issue();
+    const rows = new Map<FactoryPlan, HTMLButtonElement>();
+    let selected = plans.find((p) => p.id === (f?.plan ?? S.factoryPlan?.id)) ?? plans[0];
+    let price = 0;
+    const use = button("sm", [f ? "Replace" : "Place"], () => {
+      if (!selected) return;
+      if (f) {
+        const did = doNow({
+          do: "fitFactory",
+          factory: factoryId(f),
+          plan: selected.id,
+          version: selected.version,
+          price,
+        });
+        if ("refused" in did) return warn(refusal, did.why);
+        close();
+        yardSfx.plan();
+        feed("Fitted " + selected.name + ".");
+        toolHooks.changed();
+      } else {
+        close();
+        S.factoryPlan = selected;
+        setTool(selected.kind);
+      }
+    });
+    const forget = button("wood sm", ["Forget"], () => {
+      if (!selected) return;
+      const plan = selected;
+      openToolBox("Forget " + plan.name + "?", (_hold, back) => {
+        const error = issue();
+        return [
+          el("p", "", { text: "All placed copies keep their machines and goods." }),
+          error,
+          el(
+            "div",
+            "k-row",
+            {},
+            button("sm", ["Forget layout"], () => {
+              const did = doNow({ do: "forgetFactory", plan: plan.id, version: plan.version });
+              if ("refused" in did) return warn(error, did.why);
+              if (S.factoryPlan?.id === plan.id) S.factoryPlan = null;
+              back();
+              toolHooks.changed();
+            }),
+            button("wood sm", ["Keep"], back),
+          ),
+        ];
+      });
+    });
+    function choose(plan: FactoryPlan): void {
+      selected = plan;
+      for (const [p, row] of rows) row.setAttribute("aria-pressed", String(p === plan));
+      const quote = f ? factoryQuote(y, plan, [f]) : { price: factoryPrice(y, plan), why: null };
+      price = quote.price ?? 0;
+      const why = quote.why ?? (price > coins() ? "Not enough Coins for these machines." : "");
+      use.disabled = !!why;
+      bill.textContent =
+        spent(price) + (f ? " · Keeps the shell and belts outside. Clears Undo." : " · Each copy runs on its own.");
+      refusal.textContent = why;
+    }
+    for (const plan of plans) {
+      const pieces = piecesOf(plan.print.pieces, plan.print.clocks);
+      const row = button(
+        "wood sm",
+        [
+          thumb(pieces),
+          el("span", "", { text: plan.name }),
+          el("span", "k-s k-dim", { text: pieces.length + " pieces · v" + plan.version }),
+        ],
+        () => choose(plan),
+      );
+      rows.set(plan, row);
+      list.append(row);
+    }
+    if (selected) choose(selected);
+    return [list, bill, refusal, el("div", "k-row end", {}, forget, cancel, use)];
+  });
+}

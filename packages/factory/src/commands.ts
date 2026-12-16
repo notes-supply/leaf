@@ -53,6 +53,7 @@ import { CRATE_COMMANDS, type CrateCarries } from "./crates.ts";
 import { DESIGN_COMMANDS, type DesignCarries } from "./designcommands.ts";
 import { printPieces } from "./designs.ts";
 import { type Did, done, doneUnless, payIn, priced, refunded, spent, type Turned } from "./did.ts";
+import { buildFactory, FACTORY_COMMANDS, type FactoryCarries } from "./factoryplans.ts";
 import {
   type At,
   type Fields,
@@ -116,6 +117,7 @@ import {
   BOX,
   type Goal,
   GOALS,
+  isFactory,
   type Item,
   itemName,
   type Kind,
@@ -140,6 +142,7 @@ interface Carries
     CrateCarries,
     StudyCarries,
     PrintCarries,
+    FactoryCarries,
     DesignCarries,
     ProjectCarries,
     TrackCarries,
@@ -154,6 +157,7 @@ interface Carries
       readonly clock?: Clock;
       /** For a box, the design it does, by its number (`boxes.ts`). */
       readonly design?: number;
+      readonly version?: number;
     };
   lay: { readonly legs: readonly Leg[]; readonly turn?: At & { readonly dir: Dir } };
   stand: { readonly pieces: readonly Piece[] };
@@ -326,7 +330,19 @@ export const COMMANDS: { readonly [D in Name]: Spec<D> } = {
       const hop = k === LEAPFROG ? readHop(v, f) : {};
       const clock = v.clock === undefined ? undefined : clockIn(v.clock);
       // A box names the design it does.
-      const design = k === BOX && whole(v.design, DESIGN_ID_MOST) ? { design: v.design } : {};
+      const modular = k !== null && isFactory(k);
+      if (
+        modular &&
+        v.design !== undefined &&
+        (!whole(v.design, 0xffffffff) || !v.design || !whole(v.version, 0xffffffff) || !v.version)
+      )
+        return null;
+      const design =
+        modular && typeof v.design === "number" && typeof v.version === "number"
+          ? { design: v.design, version: v.version }
+          : k === BOX && whole(v.design, DESIGN_ID_MOST)
+            ? { design: v.design }
+            : {};
       return f.spot && k !== null && isDir(v.dir) && grade !== null && clock !== null && hop !== null
         ? {
             do: "build",
@@ -350,16 +366,20 @@ export const COMMANDS: { readonly [D in Name]: Spec<D> } = {
       ...writeHop(a),
       ...(a.clock === undefined ? {} : { clock: { n: a.clock.n, d: a.clock.d } }),
       ...(a.design === undefined ? {} : { design: a.design }),
+      ...(a.version === undefined ? {} : { version: a.version }),
     }),
     act: (y, a, coins, no) => {
-      const did = build(y, a.kind, a.x, a.y, a.dir, coins, {
-        grade: a.grade,
-        ...(a.right === undefined ? {} : { right: a.right }),
-        ...(a.pickup === undefined ? {} : { pickup: a.pickup }),
-        ...(a.reach === undefined ? {} : { reach: a.reach }),
-        ...(a.item === undefined ? {} : { item: a.item }),
-        ...(a.design === undefined ? {} : { design: a.design }),
-      });
+      const did =
+        isFactory(a.kind) && a.design !== undefined
+          ? buildFactory(y, a.kind, a.x, a.y, a.dir, a.design, coins, a.version)
+          : build(y, a.kind, a.x, a.y, a.dir, coins, {
+              grade: a.grade,
+              ...(a.right === undefined ? {} : { right: a.right }),
+              ...(a.pickup === undefined ? {} : { pickup: a.pickup }),
+              ...(a.reach === undefined ? {} : { reach: a.reach }),
+              ...(a.item === undefined ? {} : { item: a.item }),
+              ...(a.design === undefined ? {} : { design: a.design }),
+            });
       if (did.ok && a.clock) placeClocks(y, [[at(y, a.x, a.y), a.clock]]);
       return did.ok ? done(priced(y, did.cost, REASON.build)) : no(did.why);
     },
@@ -466,6 +486,7 @@ export const COMMANDS: { readonly [D in Name]: Spec<D> } = {
     write: ({ tiles, raise, price }) => ({ tiles: tilesOnWire(tiles), ...raiseWire(raise), price }),
     act: (y, a, coins, no) => spent(y, upgradeAs(y, a.tiles, a.price, coins, a.raise), REASON.upgrade, no),
   },
+  ...FACTORY_COMMANDS,
   ...PRINT_COMMANDS,
   ...DESIGN_COMMANDS,
   turn: {

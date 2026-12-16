@@ -54,6 +54,7 @@ import { heatOn } from "./heat.ts";
 import { RULES } from "./kinds/list.ts";
 import { begin, finish, work as make } from "./kinds/maker.ts";
 import { moveCarts } from "./routes.ts";
+import { lit, outsOf } from "./sizes.ts";
 import { ITEM_COUNT, NONE, PACE, RECIPE, TIMES_MOST, timesOf } from "./tables.ts";
 import { otherMouth } from "./tiles.ts";
 import {
@@ -67,8 +68,21 @@ import {
   stepSegment,
   stepTunnel,
 } from "./transport.ts";
-import { deliveryOf, JUNCTION, KIT, OUTPUT, rewire, roomAt, SEGMENT, sendOut, stepTile } from "./wire.ts";
-import { holderOf, type Holders, take, type Wire, type Yard } from "./yard.ts";
+import {
+  deliveryOf,
+  JUNCTION,
+  KIT,
+  offer,
+  OUTPUT,
+  portTo,
+  rewire,
+  roomAt,
+  SEGMENT,
+  sendOut,
+  stepTile,
+  wireOf,
+} from "./wire.ts";
+import { type Factory, holderOf, type Holders, take, type Wire, type Yard } from "./yard.ts";
 
 /**
  * Each kind's steps, by its number: in work and in handing on. A step many kinds share (a
@@ -103,7 +117,58 @@ export function step(y: Yard): void {
 
 /** One yard's part of a tick, at the tick its clock now says. */
 function run(y: Yard, wire: Wire, waiting: Uint8Array): void {
-  const works = power(y, wire, waiting);
+  let supply = generate(y, wire, waiting);
+  let demand = wire.demand;
+  const floors = wire.factories;
+  for (let j = 0; j < floors.length; j++) {
+    const f = floors[j];
+    if (!f) continue;
+    const i = f.tile;
+    const r = holderOf(y, i);
+    f.running = lit(y, y.lit, i) === 1 && (!y.holders.den[r] || earn(y.holders, r, 1) > 0);
+    if (!f.running) continue;
+    const room = wireOf(f.floor);
+    supply += generate(f.floor, room, waitingOf(f.floor, room));
+    demand += room.demand;
+  }
+  y.supply = supply;
+  y.demand = demand;
+  const store = y.charge + supply;
+  const works = store >= demand;
+  y.charge = supply >= demand ? 0 : works ? store - demand : store;
+  runPieces(y, wire, waiting, works);
+  for (let j = 0; j < floors.length; j++) {
+    const f = floors[j];
+    if (!f?.running) continue;
+    // Research can change the available recipes during the parent's tick.
+    const room = wireOf(f.floor);
+    runPieces(f.floor, room, room.waiting, works);
+    passWall(f, wire, room);
+  }
+}
+
+/** Finish both yards' normal deliveries before offering anything across the wall.
+ * Either end may be blocked. Only release the sender when its cargo actually moved. */
+function passWall(f: Factory, outside: Wire, inside: Wire): void {
+  const edges = outsOf(f.yard, f.tile);
+  for (let j = 0; j < f.ports.length; j++) {
+    const p = f.ports[j];
+    if (!p?.count) continue;
+    const y = p.inward ? f.floor : f.yard;
+    const wire = p.inward ? inside : outside;
+    const to = p.inward ? p.inner : portTo(y, f.tile, j);
+    const side = p.inward ? p.side : ((edges[j]?.way ?? 0) + 2) & 3;
+    let sent = 0;
+    while (sent < p.count && offer(y, to, p.cargo[sent] ?? NONE, side, wire)) sent++;
+    if (sent === 0) continue;
+    p.cargo.copyWithin(0, sent, p.count);
+    p.count -= sent;
+    roomAt(f.yard, f.tile, outside.waiting);
+    roomAt(f.floor, p.wall, inside.waiting);
+  }
+}
+
+function runPieces(y: Yard, wire: Wire, waiting: Uint8Array, works: boolean): void {
   if (works) {
     working(y, wire);
     if (wire.paced.clocked.length > 0) clocked(y, wire);
@@ -119,7 +184,7 @@ function run(y: Yard, wire: Wire, waiting: Uint8Array): void {
  * the last piece has burned out it takes another (`takeFuel`), and gives its power each tick one
  * burns. What there is is set against what is drawn. Says whether the pieces that work work this tick.
  */
-function power(y: Yard, wire: Wire, waiting: Uint8Array): boolean {
+function generate(y: Yard, wire: Wire, waiting: Uint8Array): number {
   let supply = wire.steady;
   const h = y.holders;
   const burners = wire.paced.burners;
@@ -136,12 +201,7 @@ function power(y: Yard, wire: Wire, waiting: Uint8Array): boolean {
   }
   if (wire.paced.fired.length > 0) supply += fire(y, wire, waiting);
   if (wire.heat.reactors.length > 0 || wire.heat.generators.length > 0) supply += heatOn(y, wire.heat, waiting);
-  y.supply = supply;
-  const demand = wire.demand;
-  const store = y.charge + supply;
-  const works = store >= demand;
-  y.charge = supply >= demand ? 0 : works ? store - demand : store;
-  return works;
+  return supply;
 }
 
 /**
