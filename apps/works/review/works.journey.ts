@@ -1702,6 +1702,11 @@ async function buildInside(j: Journey): Promise<void> {
   await j.press("Outside", outside);
   await j.until("back at the shell", `(${SLOT}) && !(${outside}) && win.worksPieces("Factory").length === 1`);
   await steadyCamera(j, "yard");
+  await j.press("Inside", button("Inside", ".mill-bar button"));
+  await j.until("straight back to the same line", `(${outside}) && ${belts} === 16`);
+  await j.press("Outside", outside);
+  await j.until("the same yard again", `(${SLOT}) && !(${outside})`);
+  await steadyCamera(j, "yard");
 }
 
 /** A second placement must contain the actual floor. Editing it leaves the first running as it was. */

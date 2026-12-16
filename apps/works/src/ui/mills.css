@@ -1,5 +1,6 @@
 .mill-bar {
-  display: flex;
+  display: grid;
+  grid-template-columns: calc(68 * var(--u)) max-content;
   gap: var(--k-row-gap);
   pointer-events: auto;
   position: relative;
@@ -8,10 +9,40 @@
 .mill-bar[hidden] {
   display: none;
 }
+.mill-bar > :is(.mill-here, .k-btn:last-child) {
+  grid-area: 1 / 2;
+}
+.mill-bar.mill-outside > .k-btn:last-child {
+  visibility: hidden;
+}
+.mill-outside .k-i-back {
+  transform: scaleX(-1);
+}
+.mill-here {
+  position: absolute;
+  inset: 0;
+  padding-inline: var(--k-label-gap);
+  white-space: nowrap;
+  pointer-events: none;
+}
+.mill-here:not([hidden]) {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--k-label-gap);
+}
+.mill-here > :first-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+body:is(.on-map, .far, .abroad, .yardless, .at-post, .at-gate, .in-hq, .hq-pending) .mill-bar {
+  display: none;
+}
 @media (max-width: 659px) and (min-height: 501px) {
   /* Leave Undo and Redo their column, including on the smallest phones. */
   .mill-bar {
     width: 100%;
+    grid-template-columns: calc(46 * var(--u)) max-content;
     container: mill / inline-size;
     pointer-events: none;
   }

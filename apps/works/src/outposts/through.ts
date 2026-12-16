@@ -8,7 +8,11 @@ import { yardSfx } from "../sound.ts";
 import { S } from "../state.ts";
 import { buildOn } from "./building.ts";
 
-const returnTo: { view?: { site: number | null; restore: () => void } } = {};
+interface Place {
+  site: number | null;
+  restore: () => void;
+}
+const returnTo: { outside?: Place; inside?: Place } = {};
 
 function trace(y: Yard, t: number): void {
   const x = t % y.land.w,
@@ -21,10 +25,12 @@ export async function stepIn(id: number, port: number): Promise<void> {
   if (S.world.inside) return;
   const f = yardAt(S.home, -id)?.inside;
   if (!f || f.yard !== S.world) return;
-  returnTo.view = { site: S.site, restore: rememberView() };
+  returnTo.outside = { site: S.site, restore: rememberView() };
   await buildOn(-id);
   if (S.site !== -id) return;
   yardSfx.turn();
+  S.trace = null;
+  if (returnTo.inside?.site === -id) returnTo.inside.restore();
   const p = f.ports[port];
   if (p) trace(f.floor, p.wall);
 }
@@ -33,10 +39,12 @@ export async function stepOut(port?: number): Promise<void> {
   const f = S.world.inside;
   if (!f) return;
   const { site } = f.yard;
-  const past = returnTo.view;
+  const past = returnTo.outside;
+  returnTo.inside = { site: S.site, restore: rememberView() };
   await buildOn(site);
   if (S.site !== site) return;
-  delete returnTo.view;
+  S.trace = null;
+  delete returnTo.outside;
   yardSfx.turn();
   if (past?.site === site) past.restore();
   if (port !== undefined && port >= 0) trace(f.yard, outerTile(f, port));

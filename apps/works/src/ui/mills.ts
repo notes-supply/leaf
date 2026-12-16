@@ -41,33 +41,71 @@ export async function leaveMill(port?: number): Promise<void> {
   await stepOut(port);
 }
 
-export function millName(): string | null {
-  const f = S.world.inside;
-  return f ? (savedFactory(S.world, f.plan)?.name ?? KIND_INFO[f.yard.kind[f.tile] ?? NONE]?.name ?? "Factory") : null;
+function floorName(f: Factory): string {
+  return savedFactory(f.yard, f.plan)?.name || KIND_INFO[f.yard.kind[f.tile] ?? NONE]?.name || "Factory";
 }
 
+export function millName(): string | null {
+  const f = S.world.inside;
+  return f ? floorName(f) : null;
+}
+
+/** Keep the two sides of the line one press apart while building in the yard.
+ * The shortcut belongs to this visit and goes away with the shell or the yard. */
 export function millBar(): () => void {
-  const back = button("wood sm", [icon("back"), "Outside"], () => void leaveMill());
+  let last = 0;
+  const words = el("span");
+  const back = button("wood sm", [icon("back"), words], () => {
+    if (S.world.inside) void leaveMill();
+    else if (last) void enterMill(last, -1);
+  });
   const label = el("span", "", {}, "Save", el("span", "mill-detail", { text: " layout" }));
   const save = button("sm", [yardIcon("projects"), label], saveLayout);
   save.setAttribute("aria-label", "Save layout");
-  tip(back, "Outside", () => "Return to the yard. Changes to this Factory are already saved.");
+  const name = el("span");
+  const place = el("span", "k-gold");
+  const here = el("span", "mill-here k-plaque k-s", {}, name, place);
+  let where = "";
+  tip(
+    back,
+    () => words.textContent ?? "",
+    () => where,
+  );
   tip(save, "Save layout", () => "Use your line in another Factory.");
-  const bar = el("div", "mill-bar", {}, back, save);
-  // Back sits over the purse when the yard returns. A second press there
-  // can never take a project or open another book.
+  const bar = el("div", "mill-bar", {}, back, here, save);
   $("bar").prepend(bar);
   return when(
-    () => String(S.site),
+    () => S.site + "/" + (last ? S.home.rev : 0),
     () => {
-      bar.hidden = !S.world.inside;
+      const w = S.world;
+      const f = w.inside ?? (last ? yardAt(S.home, -last)?.inside : null);
+      if (!f || (!w.inside && f.yard !== w)) {
+        bar.hidden = true;
+        last = 0;
+        return;
+      }
+      last = factoryId(f);
+      const inside = !!w.inside;
+      bar.hidden = false;
+      bar.classList.toggle("mill-outside", !inside);
+      back.dataset.toggle = "factory-" + last;
+      words.textContent = inside ? "Outside" : "Inside";
+      here.hidden = inside;
+      name.textContent = floorName(f);
+      place.textContent = positionOf(f);
+      where = inside
+        ? "Return to the yard. Changes here are already saved."
+        : "Back to " + floorName(f) + " · " + titleOf(f);
     },
   );
 }
 
+function positionOf({ yard, tile }: Factory): string {
+  return (tile % yard.land.w) + ", " + Math.floor(tile / yard.land.w);
+}
+
 function titleOf(f: Factory): string {
-  const { yard, tile } = f;
-  return nameWords(yard.site) + " · " + (tile % yard.land.w) + ", " + Math.floor(tile / yard.land.w);
+  return nameWords(f.yard.site) + " · " + positionOf(f);
 }
 
 function matches(f: Factory, plan: FactoryPlan): boolean {

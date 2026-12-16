@@ -73,7 +73,7 @@ const xz = (t: number): readonly [number, number] => [t % S.world.land.w, Math.f
 
 Object.assign(window, {
   factory: {
-    async mill(which: "floor" | "shell" | "wall" | "revisions", touch: boolean) {
+    async mill(which: "floor" | "shell" | "wall" | "revisions" | "return", touch: boolean) {
       closeCard();
       setTool(null);
       if (S.world.inside) await leaveMill();
@@ -128,6 +128,12 @@ Object.assign(window, {
           y.rev++;
         }
         await enterMill(F.factoryId(mill), -1);
+        if (which === "return") {
+          settle();
+          await leaveMill();
+          window.works?.zoom(3);
+          window.works?.look(37, 16);
+        }
         if (which === "revisions") {
           settle();
           document.querySelector<HTMLButtonElement>(".mill-bar button:last-child")?.click();
