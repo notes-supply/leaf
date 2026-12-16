@@ -13,9 +13,10 @@ Use `./leaf ship --stats` from any worktree for the last 24 hours of verified PR
 
 Shipping needs Python 3, Git, an authenticated GitHub CLI with access to run Actions, and access to thasus. The commands read and merge only in notes-supply/leaf.
 
-## Group several merges
+## Hold automatic publication
 
-Automatic publication is immediate. For a memory watch run
+Green PRs ship together automatically. A hold delays publication across separate pushes to main.
+For a memory watch run
 `./leaf hold --by "performance lead" --why "memory watch" --until 11:43:44`.
 The deadline is the next occurrence of that UTC time. Defaults are the Git name, "batching releases"
 and 30 minutes. Use public wording. The marker branch stores the label and reason in a commit.
