@@ -520,6 +520,24 @@ def set_base(rider, branch):
         raise RuntimeError(f"#{rider.number} changed while preparing the group")
 
 
+def synchronized(stage, rows):
+    # GitHub can deliver synchronize several seconds after accepting the
+    # push. Restoring main too soon starts another CI run for each squash.
+    # Patch note skips both jobs on the temporary base and names that base
+    # only for this event. Check every head in one request, without a runner.
+    missing = {sha for _, sha in rows}
+    for delay in (0, 2, 3, 5, 10, 20):
+        if delay:
+            time.sleep(delay)
+        runs = api("actions/workflows/note.yml/runs?event=pull_request&status=skipped"
+                   "&exclude_pull_requests=true&per_page=100")["workflow_runs"]
+        missing.difference_update(run["head_sha"] for run in runs if run["display_title"] == stage)
+        if not missing:
+            return
+    numbers = ", ".join(f"#{r.number}" for r, sha in rows if sha in missing)
+    raise RuntimeError(f"GitHub did not acknowledge the prepared heads for {numbers}")
+
+
 def prepared(pair):
     rider, sha = pair
     for delay in (0, 1, 2, 4, 8):
@@ -559,6 +577,7 @@ def publish(main, candidate):
         try:
             parallel(lambda pair: set_base(pair[0], stage), rows)
             push_refs(changes)
+            synchronized(stage, rows)
         finally:
             # Even a partial retarget must be undone. Never delete a base
             # while there might still be a PR pointing at it.
