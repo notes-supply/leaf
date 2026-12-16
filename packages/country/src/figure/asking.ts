@@ -50,6 +50,8 @@ export type Search<T> = Generator<Ask, T, void>;
 export const SEARCH_MS = 3;
 
 /** When the searches must stop now, on the page's clock; this frame's share, and how much of it they have taken; and which frame it is. */
+// The page and the server use the same monotonic time budget. No DOM types in the walking rules.
+declare const performance: { now(): number };
 const slice = { until: Number.POSITIVE_INFINITY, share: SEARCH_MS, taken: 0, frame: 0 };
 
 /** The searches' share of this frame begins (as the movers are stepped), and the land read for them (`land`) is needed afresh. */

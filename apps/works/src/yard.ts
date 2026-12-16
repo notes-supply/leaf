@@ -100,6 +100,7 @@ import { scope, timedTask } from "@sequoia-leaf/kit/scope.ts";
 
 import { readForPlay, runOn } from "./catch-up.ts";
 import { showCatching } from "./catching.ts";
+import { streetLink } from "./city/network.ts";
 import { commanded, keepCounts } from "./counters.ts";
 import { attachLive, detachLive, onLiveJoined, onLiveLeft, onLiveStatus, onLiveWelcome } from "./figure/others.ts";
 import { beyondReach } from "./figure/reach.ts";
@@ -377,7 +378,19 @@ export async function openYard(
     },
   );
   showCatching(null);
-  if ("trouble" in opened) return opened.trouble;
+  if ("trouble" in opened) {
+    // At the lobby door a new member can visit the city before choosing their first plot.
+    if (opened.trouble === "no_yard" && opts.room && !S.visiting) {
+      const joined = joinVisit("works", player, {
+        welcome: () => streetLink.welcome(),
+        street: (state) => streetLink.hear(state),
+        status: (s) => streetLink.status(s),
+      });
+      streetLink.attach(joined);
+      enter({ do: "join", room: joined });
+    }
+    return opened.trouble;
+  }
   // A yard on a land of its own is read with its land's record: fetched first (`lands.ts`).
   const landed = await fetchLands(opened.state.yard);
   if (landed) await prepareRead(opened.state);
@@ -419,9 +432,11 @@ function listen(of: string): void {
   const joined = joinVisit("works", of, {
     welcome: (youId, _room, roster, restarted) => {
       onLiveWelcome(youId, roster, restarted);
+      streetLink.welcome();
       enter({ do: "welcome" });
       watchingYard();
     },
+    street: (state) => streetLink.hear(state),
     joined: onLiveJoined,
     left: onLiveLeft,
     did: hearDid,
@@ -430,9 +445,11 @@ function listen(of: string): void {
     changed: () => giveWay(),
     status: (status) => {
       onLiveStatus(status);
+      streetLink.status(status);
       enter({ do: "status", status });
     },
   });
+  streetLink.attach(joined);
   attachLive(joined);
   enter({ do: "join", room: joined });
 }
@@ -933,6 +950,7 @@ export function letGo(): void {
  */
 export function leaveRoom(): void {
   if (room.is !== "out") room.room.close();
+  streetLink.attach(null);
   detachLive();
   enter({ do: "leave" });
 }

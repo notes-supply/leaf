@@ -1,3 +1,5 @@
+import { GAIT } from "@sequoia-leaf/country/figure/feel.ts";
+import { FACING, Figure, type Footing } from "@sequoia-leaf/country/figure/figure.ts";
 /**
  * A figure as it moves (`Figure`), and the player's own (`Character`). Walking is the town's walking:
  * its pace, the length of its step, a start and a stop that take no time, a hop when it is put aside.
@@ -13,11 +15,9 @@
  */
 import { blocked, freed, kept, type Place, RUN, type Solid, SUB, TILE_PX, unsound, WALK } from "@sequoia-leaf/factory";
 
-import { GAIT } from "./feel.ts";
-import { FACING, Figure, type Footing } from "./figure.ts";
 import { findWay, WAY_MOST } from "./way.ts";
 
-export { Figure, type Footing } from "./figure.ts";
+export { Figure, type Footing } from "@sequoia-leaf/country/figure/figure.ts";
 
 /** Frames of getting nowhere after which a way is looked for again, and after which it is given up. */
 const LOST_AGAIN = 2;

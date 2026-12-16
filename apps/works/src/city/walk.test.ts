@@ -1,9 +1,8 @@
 import { expect, test } from "bun:test";
 
+import { Errand } from "@sequoia-leaf/country/city/errands.ts";
+import { hostAt, stairs, Streets, threshold, Walk } from "@sequoia-leaf/country/city/walk.ts";
 import { type Building, type Shop, STORES, WEST_GATE } from "@sequoia-leaf/world/city";
-
-import { Errand } from "./errands.ts";
-import { hostAt, stairs, Streets, threshold, Walk } from "./walk.ts";
 
 const inn: Shop = {
   x: WEST_GATE.x - 5,
@@ -138,8 +137,10 @@ test("a passer-by waits for you to come over, offers directions and goes on agai
   const walk = new Walk(street());
   const from = { x: walk.body.x + 70, y: walk.body.y };
   const path = new Errand([from, { x: from.x + 16, y: from.y }], 0);
-  const a = path.pose(0.1, true);
-  expect(path.pose(10.1, true)).toEqual(a);
+  const { pauses } = walk.streets;
+  pauses.hold(path.id, 0.1);
+  const a = path.pose(0.1, pauses.by.get(path.id));
+  expect(path.pose(10.1, pauses.by.get(path.id))).toEqual(a);
   walk.hail(path, a.x, a.y);
   expect(walk.conversation).toBeNull();
   play(walk);
@@ -147,8 +148,9 @@ test("a passer-by waits for you to come over, offers directions and goes on agai
   expect(walk.caller?.resident).toBe(path);
   walk.follow();
   expect(walk.caller).toBeNull();
-  expect(path.pose(10.1, false).x).toBeCloseTo(a.x, 3);
-  expect(path.pose(10.2, false).x).toBeGreaterThan(a.x);
+  pauses.release(10.1, () => false);
+  expect(path.pose(10.1, pauses.by.get(path.id)).x).toBeCloseTo(a.x, 3);
+  expect(path.pose(10.2, pauses.by.get(path.id)).x).toBeGreaterThan(a.x);
   play(walk, 3);
   expect(walk.room).toBe(inn);
 });

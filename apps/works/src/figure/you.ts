@@ -1,3 +1,5 @@
+import { SHADE, WALKS } from "@sequoia-leaf/country/figure/feel.ts";
+import { Walker } from "@sequoia-leaf/country/figure/walker.ts";
 /**
  * You: the player's own figure in their own yard, drawn from their own skin (the kit's figure, as
  * the town draws them), standing at the depot's door when the Works opens. You walk it round the
@@ -17,10 +19,8 @@ import type { YardGround } from "../ground-source.ts";
 import { S, seenFrom } from "../state.ts";
 import { Character } from "./character.ts";
 import { dot, Dust, floorOf } from "./dust.ts";
-import { SHADE, WALKS } from "./feel.ts";
 import { notYou } from "./found.ts";
 import type { Ground } from "./reins.ts";
-import { Walker } from "./walker.ts";
 import { squaresOf } from "./way.ts";
 
 /** Your figure: today's walk in a yard alone, or the new one (`WALKS`), as in the country. */

@@ -1,3 +1,4 @@
+import { moverWaits } from "@sequoia-leaf/country/figure/asking.ts";
 /**
  * The page's land workers (`land.worker.ts`): as many as the machine has cores to spare, up to four
  * (two on a small one), each with the country's region opened on the parts the page fetched and told
@@ -16,7 +17,6 @@ import { type PageWorker, startWorker } from "@sequoia-leaf/kit/worker.ts";
 
 import type { Standing } from "../art/country/standing.ts";
 import type { CountryRegion } from "../country.ts";
-import { moverWaits } from "../figure/asking.ts";
 import { BLOCK as FEET_BLOCK, type Packed } from "../figure/feet.ts";
 import { blockTiles } from "./blockpaint.ts";
 import { CROSS_REACH } from "./crossings.ts";

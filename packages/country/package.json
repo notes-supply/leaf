@@ -5,6 +5,8 @@
   "exports": {
     ".": "./src/index.ts",
     "./ground": "./src/ground.ts",
+    "./city/*": "./src/city/*",
+    "./figure/*": "./src/figure/*",
     "./world": "./src/world.ts"
   },
   "dependencies": {

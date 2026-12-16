@@ -1,4 +1,4 @@
-import { POST, POST_RUNS, postBox, postTo } from "@sequoia-leaf/core";
+import { POST_RUNS, postBox, postTo } from "@sequoia-leaf/core";
 import { marksAt, nextShop, SHOPS } from "@sequoia-leaf/core/keepers.ts";
 import { kiteBook } from "@sequoia-leaf/core/kites.ts";
 import { isRecord } from "@sequoia-leaf/kit/net.ts";
@@ -43,21 +43,7 @@ export const FESTIVAL = [
   { at: streetAt(0), name: "Street lights" },
 ] as const;
 
-/** The post boxes stand on the south verge of the square, between the mouths of the roads.
- * Their order and which side gets the pair vary from town to town. */
-export function boxesAt(town: Town) {
-  const q = town.square;
-  const side = town.id % 2 === 0 ? 1 : -1;
-  return POST.boxes.map((name, box) => {
-    const i = (town.id + box) % POST.boxes.length;
-    return {
-      box,
-      name,
-      x: q.x + q.w / 2 + side * (i === 0 ? -3.75 : i === 1 ? 3.25 : 6.5),
-      y: q.y + q.h - (i === 0 ? 0.875 : i === 1 ? 1.125 : 0.5) - (town.kind === "capital" ? 1 : 0),
-    };
-  });
-}
+export { boxesAt } from "@sequoia-leaf/country/city/squares.ts";
 
 export interface PostReceipt {
   readonly town: number;

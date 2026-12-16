@@ -1,4 +1,13 @@
 import { placeWay } from "@sequoia-leaf/country";
+import {
+  ALL_LAND,
+  drain,
+  type LandAsk,
+  landAt,
+  type Search,
+  settled,
+  spent,
+} from "@sequoia-leaf/country/figure/asking.ts";
 /**
  * Where a tap in the country sends you. A place near by is gone to as in a yard, by a way found
  * round whatever is solid (`way.ts`), but within a bounded search (`COUNTRY_MOST` squares), never
@@ -15,7 +24,6 @@ import { freed, type Place, type Solid } from "@sequoia-leaf/factory";
 import { type Region, withoutNeedles } from "@sequoia-leaf/land";
 
 import { fromCountry, toCountry } from "../origin.ts";
-import { ALL_LAND, drain, type LandAsk, landAt, type Search, settled, spent } from "./asking.ts";
 
 /**
  * The most squares one search in the country looks at: a way round anything within about ten tiles

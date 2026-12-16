@@ -12,7 +12,7 @@
  * trap read only as an angle. A drag due east is the key east, number for number (the movement lab
  * holds this, `lab-scenes.ts`).
  */
-import { FINGER } from "./feel.ts";
+import { FINGER } from "@sequoia-leaf/country/figure/feel.ts";
 
 /** A way asked: none (0, 0), or any way, of any length. */
 export interface Held {

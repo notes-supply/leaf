@@ -15,14 +15,6 @@
  * goes by a solid of its own: the yard's fence with its gate shut, so it never comes inside.
  */
 import { PIXEL_UNITS } from "@sequoia-leaf/core";
-import { blocked, freed, type Place, type Solid, SQUARE, standOn, unsound } from "@sequoia-leaf/factory";
-import type { CountryLive, Mode } from "@sequoia-leaf/kit/country.ts";
-import { Flag } from "@sequoia-leaf/kit/realtime.ts";
-import type { Body } from "@sequoia-leaf/kit/skin.ts";
-import { type Region, roadsOf } from "@sequoia-leaf/land";
-
-import type { Light } from "../lamplight.ts";
-import { toCountry } from "../origin.ts";
 import {
   ALL_LAND,
   drain,
@@ -35,19 +27,27 @@ import {
   sliceBegins,
   sliceResumes,
   Wanted,
-} from "./asking.ts";
+} from "@sequoia-leaf/country/figure/asking.ts";
+import { HOP, VIEW } from "@sequoia-leaf/country/figure/feel.ts";
+import { STEP, Ticks } from "@sequoia-leaf/country/figure/ticks.ts";
+import { Walker } from "@sequoia-leaf/country/figure/walker.ts";
+import { blocked, freed, type Place, type Solid, SQUARE, standOn, unsound } from "@sequoia-leaf/factory";
+import type { CountryLive, Mode } from "@sequoia-leaf/kit/country.ts";
+import { Flag } from "@sequoia-leaf/kit/realtime.ts";
+import type { Body } from "@sequoia-leaf/kit/skin.ts";
+import { type Region, roadsOf } from "@sequoia-leaf/land";
+
+import type { Light } from "../lamplight.ts";
+import { toCountry } from "../origin.ts";
 import { type At, drawBody, drawTrap, trapLights } from "./drawn.ts";
 import { dot, Dust, type Floor } from "./dust.ts";
-import { HOP, VIEW } from "./feel.ts";
 import { within } from "./follow.ts";
 import { type Lines, regionLines } from "./lines.ts";
 import type { Ground } from "./reins.ts";
 import { COUNTRY_MOST, roadStopsTo } from "./route.ts";
-import { STEP, Ticks } from "./ticks.ts";
 import { sideOf } from "./trap-face.ts";
 import { SAME_PLACE, Sending } from "./trap-sent.ts";
 import { Trap } from "./trap.ts";
-import { Walker } from "./walker.ts";
 import { wayTo } from "./way.ts";
 import { type Put, ringOf } from "./you.ts";
 

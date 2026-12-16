@@ -3,7 +3,7 @@
  * rests, as the town's figures do; and what its feet did (`Footing`), for whoever makes the sounds and
  * the dust. Today's walk (`character.ts`) and the new one (`walker.ts`) move it.
  */
-import { type Dir, POSE, RUN as RUNNING, WALK as WALKING } from "@sequoia-leaf/kit/skin.ts";
+import { type Dir, POSE, RUN as RUNNING, WALK as WALKING } from "@sequoia-leaf/core/poses.ts";
 
 import { GAIT, HOP, REST } from "./feel.ts";
 

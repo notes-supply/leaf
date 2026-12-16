@@ -5,9 +5,9 @@
  */
 import { describe, expect, test } from "bun:test";
 
+import { ALL_LAND, drain } from "@sequoia-leaf/country/figure/asking.ts";
 import { type Place, type Solid, standOn } from "@sequoia-leaf/factory";
 
-import { ALL_LAND, drain } from "./asking.ts";
 import { wayToAny } from "./way.ts";
 
 const OPEN: Solid = { version: () => 0, at: () => null };

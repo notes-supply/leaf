@@ -8,6 +8,7 @@
     "./keepers.ts": "./src/keepers.ts",
     "./kites.ts": "./src/kites.ts",
     "./page-errors.ts": "./src/page-errors.ts",
+    "./poses.ts": "./src/poses.ts",
     "./plane.ts": "./src/plane.ts",
     "./review/*": "./review/*",
     "./build/rules.ts": {

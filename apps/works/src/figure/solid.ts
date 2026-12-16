@@ -1,3 +1,4 @@
+import { type LandAsk, landCame, NOT_YET } from "@sequoia-leaf/country/figure/asking.ts";
 /**
  * What is solid in the country, on the page: the `Solid` a figure walks and a trap is driven by
  * there, by the Works' own walking rule (`footing.ts`), in the page's places (`origin.ts`). Solid is
@@ -23,7 +24,6 @@ import type { Solid } from "@sequoia-leaf/factory";
 import { EDGE, IN_THE_WAY, REGION, type Region, type TileBox, WATER } from "@sequoia-leaf/land";
 
 import { onMove, origin } from "../origin.ts";
-import { type LandAsk, landCame, NOT_YET } from "./asking.ts";
 import { BLOCK, type Block, blockOf, BLOCKS, CLEAR, FEET_ON, type Packed, PX, unpackFeet } from "./feet.ts";
 
 /** Who makes a block of feet off the page's thread (the land's workers, `map/pool.ts`): the block packed, or null where none could. */

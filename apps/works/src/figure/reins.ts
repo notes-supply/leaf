@@ -15,7 +15,8 @@
  * lane's, also on road ground that is no way's (a town's square); leaving every way, that pace is kept
  * for a breath, and then it is the open ground's.
  */
-import { arcPace, DRIVE } from "./feel.ts";
+import { arcPace, DRIVE } from "@sequoia-leaf/country/figure/feel.ts";
+
 import { along, type Line, type Lines, type Near } from "./lines.ts";
 
 /** The ground the trap is on, by its pace. */

@@ -53,6 +53,7 @@ import { Pipe } from "./pipe.ts";
 import { NOWHERE, Player } from "./player.ts";
 import { LivePlayers } from "./players.ts";
 import { Rooms, wearing } from "./room.ts";
+import { sharedStreet } from "./street.ts";
 import { talking } from "./talk.ts";
 import { readText } from "./texts.ts";
 import { ticking } from "./tick.ts";
@@ -225,6 +226,7 @@ export class Live extends Context.Service<
       const watchers = yield* Watchers;
       const tallies = yield* Tallies;
       const rooms = new Rooms();
+      const city = yield* sharedStreet;
       const livePlayers = yield* LivePlayers;
       const players = livePlayers.held;
       const counts = new LiveCounts();
@@ -280,6 +282,7 @@ export class Live extends Context.Service<
 
       const leave = (p: Player, now: number): void => {
         const was = p.place;
+        city?.leave(p);
         p.place = NOWHERE;
         if (was.at !== "room") return;
         const { room, occupant } = was;
@@ -342,15 +345,21 @@ export class Live extends Context.Service<
         const { place } = p;
         const move = place.at === "room" ? place.room.read(frame) : decodeMove(frame);
         if (!move || !p.moves.take(now)) return strike(p, now);
+        if (city?.walking(p)) return;
         if (place.at === "room" && place.room.move(place.occupant.member.id, move.seq, move.motion, now)) acted(p, now);
       };
       const take = (p: Player, frame: string | Uint8Array, now: number): void => {
         if (typeof frame !== "string") return moved(p, frame, now);
         counts.minute.textsIn++;
-        const message = frame.length > MOST_TEXT || !p.texts.take(now) ? Option.none() : readText(frame);
+        const message = frame.length > MOST_TEXT ? Option.none() : readText(frame);
         if (Option.isNone(message)) return strike(p, now);
         const m = message.value;
+        if (!(m.t === "street" ? p.moves : p.texts).take(now)) return strike(p, now);
         switch (m.t) {
+          case "street":
+            city?.take(p, m, now);
+            if (city?.walking(p)) acted(p, now);
+            return;
           case "ping":
             return void p.send(say({ t: "pong", c: m.c, s: now }));
           case "about":
@@ -382,7 +391,7 @@ export class Live extends Context.Service<
         p.place.room.act(p.place.occupant.member.id, kind, arg);
       };
 
-      yield* ticking(rooms, counts);
+      yield* ticking(rooms, counts, city);
 
       const graceEnds = (p: Player, grace: Grace) =>
         Effect.sleep(Duration.millis(tuning.graceMs)).pipe(
@@ -438,6 +447,7 @@ export class Live extends Context.Service<
                   leave(p, now);
                   return Effect.void;
                 }
+                city?.pause(p);
                 if (p.place.at === "room") p.place.room.halt(p.place.occupant.member.id);
                 return Effect.asVoid(Effect.forkIn(graceEnds(p, after.grace), lives));
               }),

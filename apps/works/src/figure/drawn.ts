@@ -1,3 +1,4 @@
+import { SHADE } from "@sequoia-leaf/country/figure/feel.ts";
 /**
  * Somebody drawn among what stands (`Put`, as `you.ts` lists pictures): a figure on foot, with the
  * shade under it; and a pony trap, its two layers a row behind its driver and a row before them, the
@@ -11,7 +12,6 @@ import { makeCanvas } from "@sequoia-leaf/kit/util.ts";
 
 import { trapLook } from "../art/trap.ts";
 import type { Light } from "../lamplight.ts";
-import { SHADE } from "./feel.ts";
 import { notYou } from "./found.ts";
 import { angleOf, type Face, sideOf } from "./trap-face.ts";
 import { type Put, shadeOf } from "./you.ts";

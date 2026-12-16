@@ -1,3 +1,4 @@
+import { WALKS } from "@sequoia-leaf/country/figure/feel.ts";
 /**
  * The movement lab in a yard alone (`lab.ts`): the page's own entry with this file in place of
  * `src/main.ts`, built as `bench.ts` and `motion.ts` are, on the aisle yard (`aisle.ts`: a row of
@@ -19,7 +20,6 @@ import { FOOT_X, FOOT_Y } from "@sequoia-leaf/kit/skin.ts";
 import { must } from "@sequoia-leaf/kit/util.ts";
 
 import { holdView, look } from "../src/camera.ts";
-import { WALKS } from "../src/figure/feel.ts";
 import { comeIn, drawYou, walkTo } from "../src/figure/you.ts";
 import { picture } from "../src/picture.ts";
 import { resolution } from "../src/resolution.ts";

@@ -1,7 +1,17 @@
 import { Schema } from "effect";
 
+const Street = Schema.Struct({
+  t: Schema.Literal("street"),
+  seq: Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 0x7fffffff })),
+  input: Schema.Union([
+    Schema.Struct({ kind: Schema.Literals(["begin", "end", "stop", "close", "use", "hall"]) }),
+    Schema.Struct({ kind: Schema.Literals(["tap", "steer"]), x: Schema.Finite, y: Schema.Finite }),
+    Schema.Struct({ kind: Schema.Literals(["reply", "route", "hail"]), index: Schema.Int }),
+  ]),
+});
 const ToServerJson = Schema.fromJsonString(
   Schema.Union([
+    Street,
     Schema.Struct({ t: Schema.Literal("join"), room: Schema.String }),
     Schema.Struct({ t: Schema.Literal("leave") }),
     Schema.Struct({ t: Schema.Literal("act"), kind: Schema.String, arg: Schema.String }),

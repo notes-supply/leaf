@@ -1,3 +1,4 @@
+import { signOffset } from "@sequoia-leaf/country/city/green.ts";
 /** A street acquires layers. Some neighbours keep their cottages, some put steam heat under a
  * brick shell, others build out in steel and glass. The door and the stairs never move. */
 import { BARK, CREAM, GOLD, GREEN, INK, PAPER, STONE } from "@sequoia-leaf/kit/palette.ts";
@@ -7,7 +8,6 @@ import { type Building, shop } from "@sequoia-leaf/world/city";
 
 import { arch, planks, stones } from "../art/machines.ts";
 import { CLAY, HULL, IRON, spr, type Sprite, STEEL, TEAL } from "../art/pal.ts";
-import { signOffset } from "./green.ts";
 import { hanging } from "./signs.ts";
 import { dial, line, planter, roofOf } from "./woodwork.ts";
 

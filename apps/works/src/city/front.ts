@@ -1,3 +1,4 @@
+import { signOffset } from "@sequoia-leaf/country/city/green.ts";
 /** The same plank, stone foot, lantern, roof and ink rim as the houses round Guild Green. */
 import { BARK, CREAM, GOLD, INK, PAPER, STONE } from "@sequoia-leaf/kit/palette.ts";
 import { R, shingles } from "@sequoia-leaf/kit/pix.ts";
@@ -7,7 +8,6 @@ import { type Building, shop } from "@sequoia-leaf/world/city";
 import { ashlar, house } from "../art/country/sprites.ts";
 import { arch, lantern, planks, stones } from "../art/machines.ts";
 import { DARK, spr, type Sprite } from "../art/pal.ts";
-import { signOffset } from "./green.ts";
 import { hanging } from "./signs.ts";
 import { dial, type Ramp, roofOf } from "./woodwork.ts";
 

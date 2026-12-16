@@ -5,6 +5,7 @@
  */
 import { describe, expect, test } from "bun:test";
 
+import { GAIT } from "@sequoia-leaf/country/figure/feel.ts";
 import {
   build as built,
   create,
@@ -22,7 +23,6 @@ import {
 
 import { Character, type Footing } from "./character.ts";
 import { Dust, trodden } from "./dust.ts";
-import { GAIT } from "./feel.ts";
 import { Follow } from "./follow.ts";
 import { findWay } from "./way.ts";
 

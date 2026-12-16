@@ -1,15 +1,15 @@
+import { type Dir, seedOf } from "@sequoia-leaf/core/poses.ts";
+
 import { CREAM, INK, SKY } from "./palette.ts";
 import { flipped, outlineInPlace, R, rgb } from "./pix.ts";
 import { strongTones, type Tone } from "./tones.ts";
 import { makeCanvas } from "./util.ts";
 
-export type Dir = 0 | 1 | 2 | 3;
+export { type Dir, POSE, RUN, SIT, WALK } from "@sequoia-leaf/core/poses.ts";
 export const FRAME_W = 12;
 export const FRAME_H = 24;
 export const FOOT_X = 6;
 export const FOOT_Y = 22;
-export const WALK = [0, 1, 0, 2] as const;
-export const SIT = 3;
 
 export interface Body {
   frames: HTMLCanvasElement[][];
@@ -144,8 +144,6 @@ const STANCES: readonly Stance[] = [
   { ...still, shut: true },
 ];
 
-export const POSE = { stand: 0, stepA: 1, stepB: 2, sit: 3, runA: 4, runB: 5, air: 6, breath: 7, blink: 8 } as const;
-export const RUN = [POSE.air, POSE.runA, POSE.air, POSE.runB] as const;
 const POSES = STANCES.length;
 const BAKED = 4;
 
@@ -400,16 +398,11 @@ const TOPS = ["#b84d84", "#2f8a8a", "#5a296e", "#4b8c4a", "#6f3826", "#3a3340", 
 const LEGS = ["#3d2050", "#2f5c34", "#593d29", "#2e2e36", "#243a66"] as const;
 const STYLES = ["short", "long", "hood", "cap"] as const;
 
-const seedOf = (name: string): number => {
-  let h = 2166136261;
-  for (let i = 0; i < name.length; i++) h = Math.imul(h ^ name.charCodeAt(i), 16777619);
-  return h >>> 0;
-};
 const from = <T>(list: readonly T[], seed: number, shift: number, or: T): T =>
   list[(seed >>> shift) % list.length] ?? or;
 
-export function lookFor(name: string): Look {
-  const s = seedOf(name);
+export function lookFor(name: string | number): Look {
+  const s = typeof name === "number" ? name : seedOf(name);
   const hair = from(HAIR, s, 3, "#6f3826");
   return {
     skin: from(SKINS, s, 0, "#eec39a"),

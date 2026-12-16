@@ -1,3 +1,14 @@
+import {
+  ALL_LAND,
+  clearAlong,
+  drain,
+  type LandAsk,
+  landAt,
+  REACH,
+  type Search,
+  spent,
+} from "@sequoia-leaf/country/figure/asking.ts";
+import { Course } from "@sequoia-leaf/country/figure/course.ts";
 /**
  * A way planned for the pony trap going somewhere by itself (`trap.ts`): along its stops in turn,
  * straight where the trap's own room is clear, else round whatever is solid by a search that keeps that
@@ -7,8 +18,6 @@
 import { type Place, type Solid, unsound } from "@sequoia-leaf/factory";
 import { IN_THE_WAY } from "@sequoia-leaf/land";
 
-import { ALL_LAND, clearAlong, drain, type LandAsk, landAt, REACH, type Search, spent } from "./asking.ts";
-import { Course } from "./course.ts";
 import { wayTo } from "./way.ts";
 
 /** The room a trap's way keeps from what is solid, in pixels: more than a walker's feet, so it never brushes a trunk. */

@@ -11,7 +11,7 @@ describe("figures past the most kept", () => {
     const baked: string[] = [];
     const skins = new Skins<string>(MOST, PER_FRAME, {
       look: (name) => {
-        baked.push(name ?? "plain");
+        baked.push(String(name ?? "plain"));
         return `look of ${name ?? "nobody"}`;
       },
       own: () => {},

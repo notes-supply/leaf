@@ -77,6 +77,8 @@ export class WorldRegions extends Context.Service<
   {
     /** The world grown so far, while it is open; null while shut. */
     readonly now: () => Country | null;
+    /** Drawing and footing share the already decoded ground. Treat these arrays as immutable. */
+    readonly terrain: (region: number) => WorldGround | undefined;
     /** A site of the world, while it is open. */
     readonly site: (id: number) => Sited | undefined;
     /** Number of shop plots on a town's own ground, unchanged as regions grow. */
@@ -154,6 +156,10 @@ export class WorldRegions extends Context.Service<
       };
       return WorldRegions.of({
         marketPlots,
+        terrain: (n) => {
+          const region = country?.regions[n];
+          return region && groundOf(region, n);
+        },
         now: () => country,
         site: (id) => country?.sited.get(id),
         ground: ({ site, region: n }) => {

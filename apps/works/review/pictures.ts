@@ -2503,7 +2503,14 @@ async function take(browser: string, url: string, plan: Step[]): Promise<void> {
 
 async function shoot(browser: string, view: Scene, url?: string): Promise<void> {
   if (url) return take(browser, entry === "factory" ? url + "?designs" : url, steps(view, 0));
-  const flags = hallVisit ? ["--admin"] : name === "top-yards" ? ["--crowd", "1"] : [];
+  const sharedInn = name === "city-inn" && (await Bun.file(join(tree, "apps/api/src/live/street.ts")).exists());
+  const flags = sharedInn
+    ? ["--inn", "--crowd", "1"]
+    : hallVisit
+      ? ["--admin"]
+      : name === "top-yards"
+        ? ["--crowd", "1"]
+        : [];
   const { base, stop } = await serve(tree, site, path, flags, view.stage === "free" || view.stage === "holding");
   try {
     const { at, focus } = await prepare(base, view.stage);

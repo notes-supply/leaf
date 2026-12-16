@@ -1,3 +1,4 @@
+import { Streets, threshold, Walk } from "@sequoia-leaf/country/city/walk.ts";
 // A walk over the generated first region. The game supplies the streets, cutaways, controls and people.
 // Here the ground comes from sixteen reusable edge shapes, so there is no per-pixel work in the loop.
 import { Scope } from "@sequoia-leaf/kit/scope.ts";
@@ -8,7 +9,6 @@ import { PAVEMENT, SETTS, type Store, unpackCity, VERGE } from "@sequoia-leaf/wo
 import { tree } from "../src/art/woods.ts";
 import { controls } from "../src/city/controls.ts";
 import { CityPaint, type Surface } from "../src/city/street.ts";
-import { Streets, threshold, Walk } from "../src/city/walk.ts";
 import { DUSK_COLOUR, duskAt } from "../src/lamplight.ts";
 import { inSteps } from "../src/steps.ts";
 
@@ -199,6 +199,7 @@ function enter(store?: Store, level = 0) {
   const b = streets.shops.find((l) => l.use === store);
   const d = b ? threshold(b) : null;
   walk = new Walk(streets, undefined, d ? { x: d.x / 16, y: d.y / 16 + 1 } : undefined);
+  walk.clock = () => performance.now() / 1000;
   streetZoom = parent.clientWidth >= 580 ? 7 : 6;
   zoom = b ? 9 : streetZoom;
   if (b) {

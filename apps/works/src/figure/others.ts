@@ -162,7 +162,7 @@ function stepFellows(room: LiveRoom | null, dt: number, dropped: boolean): void 
         f.way = clampDir(m.facing);
         f.pose = clampPose(m.pose);
         f.up = (m.flags & FLAG_HOP) !== 0;
-        f.seen = true;
+        f.seen = (m.flags & Flag.InCountry) === 0;
       }
     }
     if (f.leaving) {
