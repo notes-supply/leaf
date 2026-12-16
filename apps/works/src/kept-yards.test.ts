@@ -7,7 +7,7 @@ import { scope } from "@sequoia-leaf/kit/scope.ts";
 import { FakeCard, standInCanvases } from "@sequoia-leaf/kit/standin-gl.ts";
 import { must } from "@sequoia-leaf/kit/util.ts";
 
-import { DRAWN_BACK, groundOf, layNeighbours } from "./kept-yards.ts";
+import { groundOf, HALF_YARD, layNeighbours } from "./kept-yards.ts";
 import { floorOn } from "./made-ground.ts";
 import { origin } from "./origin.ts";
 import type { StillDrawn } from "./stills/drawn.ts";
@@ -55,7 +55,7 @@ test("once the first yard spends the frame the next yard waits, including its la
         stills,
         () => {},
         () => {},
-        DRAWN_BACK,
+        HALF_YARD,
       );
     frame([a, b]);
     expect(reads).toBe(0);
@@ -69,7 +69,7 @@ test("once the first yard spends the frame the next yard waits, including its la
   }
 });
 
-test("the 8 pixel view keeps its centre-first pictures and clips the last part on a pan", () => {
+test("panning and zooming keep full detail above 8 pixels per tile and clip the last part without seams", () => {
   const stop = standInCanvases(new FakeCard());
   const life = scope();
   const now = spyOn(performance, "now").mockReturnValue(0);
@@ -86,8 +86,8 @@ test("the 8 pixel view keeps its centre-first pictures and clips the last part o
     const baked: number[] = [];
     const drawn: number[][] = [];
     p.from = (_src, _sx, _sy, w, h, x, y) => void drawn.push([x, y, w, h]);
-    p.stretchFrom = (_src, _sx, _sy, _w, _h, x, y, w, h) => void drawn.push([x, y, w, h]);
-    const show = (x: number, k = DRAWN_BACK.k) => {
+    p.stretchFrom = (_src, _sx, _sy, sw, sh, x, y, w, h) => void drawn.push([x, y, w, h, sw, sh]);
+    const show = (x: number, k = HALF_YARD) => {
       drawn.length = 0;
       layNeighbours(
         p,
@@ -95,7 +95,7 @@ test("the 8 pixel view keeps its centre-first pictures and clips the last part o
         [d],
         (_d, box) => baked.push(box.x),
         () => {},
-        { scale: DRAWN_BACK.scale, k },
+        k,
       );
       return drawn;
     };
@@ -110,22 +110,37 @@ test("the 8 pixel view keeps its centre-first pictures and clips the last part o
       [0, 0, 128, 128],
     ]);
     expect(show(0)).toEqual(first);
-    // Every intermediate zoom uses the very same parts, without a gap
-    // between them or any overshoot on the last, clipped part.
-    for (let tile = 9; tile < 16; tile++) {
-      expect(show(256, tile / 16)).toEqual([
-        [16 * tile, 0, 15 * tile, 16 * tile],
-        [0, 0, 16 * tile, 16 * tile],
-      ]);
-    }
     expect(baked).toEqual([0, 256, 512]);
+    // The full-size parts are eight tiles across. At the right edge only seven remain.
+    for (let tile = 9; tile < 16; tile++) {
+      const row = (y: number) =>
+        [0, 8, 16, 24].map((x) => {
+          const tiles = x === 24 ? 7 : 8;
+          return [x * tile, y * tile, tiles * tile, 8 * tile, tiles * 16, 128];
+        });
+      const parts = show(256, tile / 16);
+      expect(parts.toSorted(([x, y], [a, b]) => (y ?? 0) - (b ?? 0) || (x ?? 0) - (a ?? 0))).toEqual([
+        ...row(0),
+        ...row(8),
+      ]);
+      expect(baked).toHaveLength(3 + 8);
+    }
+    expect(show(0)).toEqual(first);
+    expect(baked).toHaveLength(3 + 8);
     layNeighbours(
       p,
       { x: 0, y: 0, w: 511, h: 255 },
       [],
       () => {},
       () => {},
-      DRAWN_BACK,
+    );
+    layNeighbours(
+      p,
+      { x: 0, y: 0, w: 511, h: 255 },
+      [],
+      () => {},
+      () => {},
+      HALF_YARD,
     );
   } finally {
     now.mockRestore();

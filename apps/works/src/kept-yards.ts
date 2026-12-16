@@ -5,7 +5,7 @@
  * still (`bake`), within a few milliseconds a frame; a frame lays the parts made, a picture each.
  * Nothing of a neighbour is worked out again each frame. A yard's parts are let go when its still is
  * (its revision moved, or it went out of sight), and past as many as are kept, those longest unseen.
- * At the Map's 8 step the parts are made at that scale (`DRAWN_BACK`): each a picture of 128 pixels
+ * At the Map's 8 step the parts are made at half scale: each a picture of 128 pixels
  * holding 256 art pixels a side, the yard drawn back as the country is, four times the land a part.
  */
 import type { Land, Yard } from "@sequoia-leaf/factory";
@@ -27,15 +27,8 @@ const SIDE = 128;
 /** How many parts are kept at most, 64 KB each, at either scale (40 MB). */
 const KEPT = 640;
 
-/** How a yard's parts are made and laid: their pixels to an art pixel, and the frame's pixels to the page's. */
-export interface Laid {
-  readonly scale: number;
-  readonly k: number;
-}
-/** Close in: a part's pixel an art pixel, laid on the page's pixels. */
-const CLOSE: Laid = { scale: 1, k: 1 };
-/** At the 8 step: a part's pixel two art pixels, laid on the frame's, a screen pixel each. */
-export const DRAWN_BACK: Laid = { scale: 0.5, k: 0.5 };
+/** Only use half-size art when each of its pixels fits in one screen pixel. */
+export const HALF_YARD = 0.5;
 
 /** How large a square of a part has the pictures that stand on its floor made ahead (`ready`), in art pixels. */
 const AHEAD = 32;
@@ -67,7 +60,7 @@ function ordered(seen: Box, land: Land, scale: number): Order {
   return { seen, parts };
 }
 
-/** Each still's parts at a scale, by its tag and that scale (`Laid`). */
+/** Each still's parts at a scale, by its tag and that scale. */
 const kept = new Map<
   string,
   {
@@ -86,7 +79,7 @@ const heard = new WeakSet<Painter>();
 
 /**
  * Lays the neighbours' yards (`stills`, nearest first) that meet `view` (the page's pixels), making
- * what of them is not made yet as the frame's time allows, as `laid` says. `bake` draws a part's pieces,
+ * what of them is not made yet as the frame's time allows, at `k` screen pixels per art pixel. `bake` draws a part's pieces,
  * `gone` lets go what the scene keeps of a yard no longer shown. Parts made at another scale are kept
  * as they are, to be laid again at their step, or let go as the longest unseen.
  */
@@ -96,8 +89,11 @@ export function layNeighbours(
   stills: readonly StillDrawn[],
   bake: (d: StillDrawn, part: Box) => void,
   gone: (yard: Yard) => void,
-  laid: Laid = CLOSE,
+  k = 1,
 ): void {
+  // Every stop between 8 and 16 pixels per tile shares one set of full-size pictures.
+  // Enlarging the eight-pixel ones here would throw away three quarters of the artwork.
+  const scale = k <= HALF_YARD ? HALF_YARD : 1;
   clock.frame++;
   clock.squares = 0;
   if (!heard.has(g)) {
@@ -107,13 +103,13 @@ export function layNeighbours(
       kept.clear();
     });
   }
-  const keyOf = (d: StillDrawn): string => `${d.tag}@${laid.scale}`;
+  const keyOf = (d: StillDrawn): string => `${d.tag}@${scale}`;
   const shown = new Set(stills.map(keyOf));
   for (const [key, y] of kept)
-    if (y.scale === laid.scale && !shown.has(key)) {
+    if (y.scale === scale && !shown.has(key)) {
       for (const part of y.parts.values()) letGo(part);
       kept.delete(key);
-      if (laid.scale === 1) gone(y.yard);
+      if (scale === 1) gone(y.yard);
     }
   const o = origin();
   const until = performance.now() + MAKE_MS;
@@ -125,7 +121,7 @@ export function layNeighbours(
     const seen = { x: view.x - ax, y: view.y - ay, w: view.w + 1, h: view.h + 1 };
     const y = kept.get(keyOf(d)) ?? {
       yard: d.yard,
-      scale: laid.scale,
+      scale,
       parts: new Map<string, Part>(),
       ahead: new Map<string, number | "ready">(),
       order: null,
@@ -134,25 +130,25 @@ export function layNeighbours(
     if (y.ahead.size === 0 && clock.squares > 0 && performance.now() >= until) continue;
     const was = y.order?.seen;
     if (!y.order || !was || was.x !== seen.x || was.y !== seen.y || was.w !== seen.w || was.h !== seen.h)
-      y.order = ordered(seen, land, laid.scale);
+      y.order = ordered(seen, land, scale);
     for (const { box, key } of y.order.parts) {
       let part = y.parts.get(key);
       // The pictures that stand on its floor first, a few squares a frame: made for the first time, they are most of a part's cost.
       if (part === undefined && !ahead(d, box, key, y.ahead, until)) continue;
       if (part === undefined && (made === 0 || performance.now() < until)) {
         const layer = spare.pop() ?? g.layer();
-        if (make(g, layer, d, box, bake, laid.scale)) {
+        if (make(g, layer, d, box, bake, scale)) {
           y.parts.set(key, (part = { layer, used: 0 }));
           made++;
         } else spare.push(layer);
       }
       if (part === undefined) continue;
       part.used = clock.frame;
-      const [x, y0] = [(ax + box.x - view.x) * laid.k, (ay + box.y - view.y) * laid.k];
-      const w = box.w * laid.scale;
-      const h = box.h * laid.scale;
-      if (laid.k === laid.scale) g.from(part.layer, 0, 0, w, h, x, y0);
-      else g.stretchFrom(part.layer, 0, 0, w, h, x, y0, box.w * laid.k, box.h * laid.k);
+      const [x, y0] = [Math.round((ax + box.x - view.x) * k), Math.round((ay + box.y - view.y) * k)];
+      const w = box.w * scale;
+      const h = box.h * scale;
+      if (k === scale) g.from(part.layer, 0, 0, w, h, x, y0);
+      else g.stretchFrom(part.layer, 0, 0, w, h, x, y0, box.w * k, box.h * k);
     }
   }
   trim();
@@ -233,7 +229,7 @@ function floorFromArt(g: Painter, ground: Ground, box: Box, cleared: Cleared): v
   const { c, g: art } = makeCanvas(box.w, box.h);
   const painting = ground.painting(art, box, cleared);
   while (painting.next().done !== true);
-  const side = SIDE / DRAWN_BACK.scale;
+  const side = SIDE / HALF_YARD;
   const sheet = cpuSheets.get(g) ?? g.sheet(side, side, () => cpuSheets.delete(g));
   cpuSheets.set(g, sheet);
   sheet.put(c, 0, 0);

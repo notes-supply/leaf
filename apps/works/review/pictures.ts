@@ -29,6 +29,7 @@ import { backedUpCrate, cartStopLine, joinerYard, routesYard } from "./routing.t
 import { shootFirefox } from "./shot-firefox.ts";
 import { servePage, type Step } from "./shots.ts";
 import { beforeTenth, freePort, placeHome, serve, stage, stageThanks } from "./stage.ts";
+import { banks } from "./stalls.ts";
 import { cardRoom, textFit } from "./text-fit.ts";
 import { layTunnel } from "./tunnel.ts";
 
@@ -566,6 +567,20 @@ const scenes: Record<string, Scene> = {
   square: { page: "works", stage: "orders", open: (_, site) => `worksTownCard(${site})`, visible: ".c-dock" },
   keeper: { page: "works", stage: "orders", open: (_, site) => `worksTownCard(${site})`, visible: ".c-dock" },
   kites: { page: "works", stage: "orders", open: (_, site) => `worksTownCard(${site})`, visible: ".c-dock" },
+  "yard-zoom": {
+    page: "tour",
+    stage: "banks",
+    open: () => `
+      works.close(); works.pick(null);
+      works.hold(true, 0, 359.25);
+      const step = worksRests().findIndex(n => Math.abs(n * devicePixelRatio - 14) < 0.001);
+      if (step < 0) throw Error("No fourteen-pixel yard step");
+      works.zoom(-100);
+      works.zoom(step);
+      works.look(...works.state().land.depot);
+    `,
+    visible: canvas,
+  },
   "map-plan": {
     page: "tour",
     stage: "study",
@@ -804,7 +819,9 @@ async function prepare(base: string, fixture: Scene["stage"] = "mid"): Promise<{
         : fixture === "depot"
           ? depotYard()
           : fixture === "banks" || scene === phonePlot
-            ? smelterBanks()
+            ? name === "yard-zoom"
+              ? banks(true)
+              : smelterBanks()
             : fixture === "routing"
               ? routesYard()
               : fixture === "charge"
@@ -972,7 +989,7 @@ async function prepare(base: string, fixture: Scene["stage"] = "mid"): Promise<{
   }
   // Give the plan fixed belt colours. The first loads can reach different tiles
   // before the view is held, even with both pictures stopped at the same hour.
-  if (name === "map-plan") {
+  if (name === "map-plan" || name === "yard-zoom") {
     for (let i = 0; i < yard.kind.length; i++) if (F.carries(yard.kind[i] ?? F.NONE)) yard.tint[i] = 2;
   }
   if (name === "buyer") {
