@@ -226,7 +226,7 @@ export class Street {
               others.push(actor);
             }
           }
-      walk.parked = parked.length > NEAREST ? parked.sort((a, b) => d(a) - d(b)).slice(0, NEAREST) : parked;
+      walk.parked = parked.length > NEAREST ? parked.toSorted((a, b) => d(a) - d(b)).slice(0, NEAREST) : parked;
       others.sort((a, b) => d(a) - d(b));
       if (others.length > NEAREST) others.length = NEAREST;
       const frame = JSON.stringify({

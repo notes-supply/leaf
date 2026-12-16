@@ -1181,7 +1181,7 @@ const tapElement = (target: string): Step => [
 ];
 const streetPress = (label: string): Step[] => {
   const target = `[...document.querySelectorAll(".city-replies button")].find(b=>b.innerText.trim()==="${label}")`;
-  return [until(target, "No " + label), tapElement(target)];
+  return [until(target, "No " + label), ["wait", 560], tapElement(target)];
 };
 const press = (label: string): Step[] => [until(button(label), "Missing " + label), tapElement(button(label))];
 
@@ -2020,7 +2020,10 @@ function steps(view: Scene, at: number, focus = ""): Step[] {
                     ? [
                         ...streetPress("Marigold"),
                         ...streetPress("Drive buggy"),
-                        ["wait", 1700],
+                        until(
+                          'document.querySelector(".city-action")?.innerText.includes("Park")',
+                          "Did not sit in the buggy",
+                        ),
                       ]
                     : []),
                 ]
