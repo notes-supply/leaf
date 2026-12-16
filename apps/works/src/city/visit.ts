@@ -2,7 +2,18 @@ import { el } from "@sequoia-leaf/kit/dom.ts";
 import type { Scope } from "@sequoia-leaf/kit/scope.ts";
 import { heard, note, sfx, tone } from "@sequoia-leaf/kit/sound.ts";
 
-import { frameAt, framedPoint, frameZoom, furthestStep, inset, keepView, look, restAt, zoomSteps } from "../camera.ts";
+import {
+  frameAt,
+  framedPoint,
+  frameZoom,
+  furthestStep,
+  inset,
+  keepView,
+  look,
+  restAt,
+  restsShown,
+  zoomSteps,
+} from "../camera.ts";
 import { S, toYard } from "../state.ts";
 import { place } from "../view/camera.ts";
 import { city } from "./capital.ts";
@@ -10,10 +21,19 @@ import { controls } from "./controls.ts";
 import { Walk } from "./walk.ts";
 
 const fit = (want: number, minimum = 16) => {
-  let n = restAt(0).closest;
+  const stops = restsShown();
   const far = furthestStep();
-  while (n > far && restAt(n).scale > want && restAt(n - 1).scale >= minimum) n--;
-  return n;
+  const first = Math.max(
+    0,
+    stops.findIndex((px) => px >= minimum),
+  );
+  return (
+    far +
+    Math.max(
+      first,
+      stops.findLastIndex((px) => px <= want),
+    )
+  );
 };
 
 /** The frame still opens on time on a slow connection. Home always works, even while the country loads. */
@@ -64,6 +84,15 @@ export function cityDoor(life: Scope, fromTown: boolean, choosing: boolean, leav
     frameAt(streetZoom, street());
     let zoomBy = 0;
     let beforeMap = streetZoom;
+    const mapScale = () => {
+      const { x, y } = walk.streets.size;
+      return fit(Math.min((innerWidth - 40) / x, (innerHeight - 80) / y), 0);
+    };
+    const indoor = (b: { w: number; h: number }) =>
+      fit(Math.min((innerWidth - 44) / (b.w + 1), (innerHeight - 126) / (b.h + 2), 64));
+    visit.on(window, "resize", () => {
+      if (walk.map || walk.room) frameAt(walk.room ? indoor(walk.room) : mapScale(), street());
+    });
     const refresh = controls(visit, document.body, walk, {
       home,
       goHome: () => {
@@ -77,9 +106,7 @@ export function cityDoor(life: Scope, fromTown: boolean, choosing: boolean, leav
       overview: (show) => {
         if (show) beforeMap = zoomSteps();
         zoomBy = 0;
-        const { x, y } = walk.streets.size;
-        const scale = Math.min((innerWidth - 40) / x, (innerHeight - 80) / y);
-        frameAt(show ? fit(scale, 0) : beforeMap, street());
+        frameAt(show ? mapScale() : beforeMap, street());
       },
       tap: (x, y) => city.paint?.tap(walk, x, y),
       at: (u, v) => {
@@ -113,9 +140,9 @@ export function cityDoor(life: Scope, fromTown: boolean, choosing: boolean, leav
         if (b) {
           sfx.ding();
           streetZoom = zoomSteps();
-          const indoor = fit(Math.min((innerWidth - 44) / (b.w + 1), (innerHeight - 126) / (b.h + 2), 64));
-          if (restAt(streetZoom).scale < 10) frameAt(indoor, street());
-          else frameZoom(indoor, 0.28);
+          const target = indoor(b);
+          if (restAt(streetZoom).scale < 10) frameAt(target, street());
+          else frameZoom(target, 0.28);
         } else if (restAt(streetZoom).scale < 10) frameAt(streetZoom, street());
         else frameZoom(streetZoom, 0.27);
       }

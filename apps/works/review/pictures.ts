@@ -1932,7 +1932,8 @@ function steps(view: Scene, at: number, focus = ""): Step[] {
       : []),
     ...(hasCity
       ? [
-          until('document.querySelector(".city-action")?.offsetWidth', "Guild City closed"),
+          until('document.querySelector("body.walking .city-walk")?.offsetWidth', "Guild City closed"),
+          ...(i === 0 ? [until('document.querySelector(".city-action")?.offsetWidth', "No welcome at the inn")] : []),
           ...(name === "city-map" && i === 0 ? [tapElement('document.querySelector(".city-atlas")')] : []),
           ...(name === "city-inn" && i === 0
             ? [
