@@ -23,6 +23,7 @@ import {
   COAL_BURN,
   deckAt,
   drawAt,
+  FACTORY1,
   GOALS,
   groundOutposts,
   hasClock,
@@ -70,7 +71,6 @@ import { folk } from "@sequoia-leaf/town/folk.ts";
 
 import { forSale } from "../borders.ts";
 import { CLOCK_BUTTON, PERCENT_ID } from "../clock/names.ts";
-import { designsLit } from "../designs/designs.ts";
 import { out } from "../figure/out.ts";
 import { ROOM_TO_MOVE } from "../home/moving.ts";
 import { offered } from "../home/offer.ts";
@@ -593,7 +593,7 @@ const faster: Ask = {
 const factories: Ask = {
   id: "factories",
   ask: "build inside a Factory?",
-  has: () => S.visiting === null && designsLit(S.world),
+  has: () => S.visiting === null && locked(S.world.open, { build: FACTORY1 }) === null,
   about: (o) => isFactory(kindOpen(o) ?? -1),
   opens: () => 6,
   answer: () => ({

@@ -42,7 +42,7 @@ export const TIER_6: readonly NodeInfo[] = [
     say: "The long road is mud from the gate to the ridge. Carts go in. Some come out.",
     want: { tarmac: 2000, sleeper: 4000, varnish: 6000 },
     pay: 30000,
-    unlocks: { land: 6 },
+    unlocks: { kinds: ["factory"], land: 6 },
     needs: ["cracker", "tarring", "sleepers", "varnishing"],
     gift: { id: "tar-road", line: "A tarred road runs from the gate to the ridge. Carts go in. All of them come out." },
   },

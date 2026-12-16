@@ -869,7 +869,7 @@ const RECIPE_LOCKS = ALL_ITEMS.map((k) =>
 const kindWord = (k: Kind): string => (KIND_INFO[k]?.name ?? "").toLowerCase();
 const BUILD_LOCKS = ALL_KINDS.map((k) => {
   if (k === CARTDOCK || k === UNPACKER) return `Take an outpost to use the ${kindWord(k)}`;
-  if (FIXED[k] || k === BOX || isFactory(k) || START.kinds?.includes(kindName(k))) return null;
+  if (FIXED[k] || k === BOX || START.kinds?.includes(kindName(k))) return null;
   return opensWith((u) => u.kinds?.includes(kindName(k)));
 });
 // Goal order isn't grade order. A grant of grade III can also be the first way to build II.
@@ -908,13 +908,6 @@ export function locked(open: Open, ask: Lock): string | null {
   if ("build" in ask) {
     const g = gradeOf(ask.build, ask.grade);
     // A box stands once designs are open (`Open.designs`), at its one grade.
-    const size = factorySize(ask.build);
-    if (size)
-      return !open.designs || open.designs.upTo < size.tier
-        ? "Finish the tier " + size.tier + " commission to build this Factory"
-        : g > 1
-          ? "A Factory has one grade"
-          : null;
     if (ask.build === BOX)
       return open.designs === null
         ? "Factories open once tier 6's commission is finished"

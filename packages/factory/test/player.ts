@@ -160,8 +160,10 @@ export class Player {
     // name everything: so that it changes no play it was not open in.
     const home = y.home ?? y;
     const docks = this.every || home.outposts.length > 0;
+    // Factory builds require a quote. factoryLine plays all sizes separately
+    // so they do not disturb the seeded commands for ordinary pieces.
     const open = F.ALL_KINDS.filter(
-      (k) => (y.open.kinds[k] ?? 0) > 0 && (k !== F.LOADING || docks) && k !== F.LEAPFROG,
+      (k) => (y.open.kinds[k] ?? 0) > 0 && (k !== F.LOADING || docks) && k !== F.LEAPFROG && !F.isFactory(k),
     );
     // Try the new piece on the first yard that can build it, then keep
     // the seeded draws for older pieces (including the rare Factory swap).

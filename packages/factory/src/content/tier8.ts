@@ -120,7 +120,7 @@ export const TIER_8: readonly NodeInfo[] = [
     say: "The dish heard something further off than the far camp. The guild has always answered with a beacon.",
     want: { rocket: 1 },
     pay: 250000,
-    unlocks: { crate: 3072 },
+    unlocks: { kinds: ["factory3"], crate: 3072 },
     needs: ["launchpad", "testfiring"],
     gift: { id: "sky-beacon", line: "A light from the Works crosses the town's sky." },
   },

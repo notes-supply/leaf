@@ -140,9 +140,9 @@ test("a tool unlocked later goes after the others: none moves but to let the fou
   expect(swapped).not.toEqual(all);
   for (const order of [all, swapped]) {
     // In the end, every kind the page draws but the cart dock and the unpacker, which come with an outpost, not a goal,
-    // and the Factory sizes, gated together through `Open.designs`.
+    // and the old design tool, which has no slot.
     expect(docked(order).toSorted((a, b) => a - b)).toEqual(
-      DRAWN.filter((k) => k !== CARTDOCK && k !== UNPACKER && k !== BOX && !isFactory(k)).toSorted((a, b) => a - b),
+      DRAWN.filter((k) => k !== CARTDOCK && k !== UNPACKER && k !== BOX).toSorted((a, b) => a - b),
     );
     for (let n = 0; n < order.length; n++) {
       const before = docked(order.slice(0, n));
@@ -155,17 +155,12 @@ test("a tool unlocked later goes after the others: none moves but to let the fou
   }
 });
 
-function openFactories(): void {
-  const kinds = Uint8Array.from(S.world.open.kinds);
-  kinds[BOX] = 1;
-  S.world.open = { ...S.world.open, kinds };
-}
-
 test("Factories have one dock slot and only unlocked floor sizes in hand", async () => {
   await opened();
+  S.world = create({ seed: 5, tier: 6 });
+  expect(openTools().some(isFactory)).toBe(false);
   for (const tier of [7, 8, 9]) {
     S.world = create({ seed: 5, tier });
-    openFactories();
     expect(openTools().filter(isFactory)).toEqual([FACTORY1]);
     expect(openTools()).not.toContain(BOX);
     setTool(FACTORY1);
@@ -178,7 +173,6 @@ test("dock, Another and group copy offer the same prices as the Factory calculat
   await page();
   performance.now = () => 4000; // Past the life of a previous notice on the page.
   S.world = designYard();
-  openFactories();
   const mill = gearMill(S.world);
   setTool(FACTORY1);
   expect(line()).toContain(coinsText(60_000));

@@ -41,6 +41,11 @@ describe("Factories with live floors", () => {
       const y = designYard(size.tier);
       expect(F.locked(y.open, { build: F.kind(size.kind) })).not.toBeNull();
       const open = designYard(size.tier + 1);
+      const kind = F.kind(size.kind);
+      const commission = open.done.find((g) => F.GOALS[g]?.tier === size.tier && F.GOALS[g]?.kind === "commission");
+      if (commission === undefined) throw new Error("Missing commission");
+      expect(F.unlockedBy(commission, open.land)).toContainEqual(expect.objectContaining({ is: "kind", kind }));
+      expect([y.open.kinds[kind], open.open.kinds[kind]]).toEqual([0, 1]);
       put(open, size.kind, 38, 15, 0);
       const f = inside(open);
       expect([f.floor.land.w - 2, f.floor.land.h - 2]).toEqual([size.w, size.h]);

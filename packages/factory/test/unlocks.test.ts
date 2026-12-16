@@ -218,6 +218,7 @@ describe("what is unlocked", () => {
     // and third rings (two at least, to reach it), which have raised every price: no base is said, and
     // each plot's sign says what it costs.
     expect(F.unlockedBy(F.goal("roadbed"), F.LAND)).toEqual([
+      expect.objectContaining({ is: "kind", kind: F.FACTORY1 }),
       {
         is: "land",
         plots: F.LAND.plots

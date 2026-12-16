@@ -1482,8 +1482,6 @@ function testerYard(): F.Yard {
   return y;
 }
 const TESTER = testerYard();
-/** Whether the rules have unlocked the Factory for Tester's yard: until they do, nothing of designs may show at the Town's own address, and `?designs` lights them. */
-const OFFERED = (TESTER.open.kinds[F.BOX] ?? 0) > 0;
 
 interface Tile {
   readonly x: number;
@@ -1581,36 +1579,16 @@ async function fikaAsks(j: Journey): Promise<boolean> {
   return asks === true;
 }
 
-/** At the Town's own address, before Factories are offered: nothing of them in the dock, on Select's line, or asked of Fika. */
-async function nothingOfFactories(j: Journey): Promise<void> {
-  await markBlock(j);
-  const shown = await j.read(
-    `[${SLOT} ? "a slot in the dock" : "", (${line("Save as a design")}) ? "Save as a design" : ""].filter(Boolean).join(", ")`,
-  );
-  await j.input("key", "Escape");
-  await j.until("the mark put away", `!(${said}?.startsWith("4 pieces"))`);
-  const listed = await j.read(`Boolean(${line("Designs")})`);
-  await putAway(j);
-  const asked = await fikaAsks(j);
-  const leaks = [shown, listed ? "Designs" : "", asked ? "Fika's question" : ""].filter(Boolean).join(", ");
-  if (leaks !== "") throw Error(`Before Factories are offered the page shows: ${leaks}`);
-}
-
-/** `?designs` put on the Town's address, as a reviewer types it: the Works inside the door offers designs. */
-async function light(j: Journey): Promise<void> {
+/** A member enters from Town with the commission finished and no special URL. */
+async function factorySlot(j: Journey): Promise<void> {
   const close = button("Close", ".c-dock button");
   if (await j.read(`Boolean(${close})`)) await j.press("Close", close);
-  if (!OFFERED) {
-    j.inside = false;
-    await j.read('(history.replaceState(null, "", "?designs"), true)');
-    j.inside = true;
-  }
-  // The new slot changes the width of the dock. Aim at Select after it arrives.
   await j.until("the Factory's slot in the dock", SLOT);
-  await bring(j, await benchTile(j));
-  await j.press("Select");
-  await j.until("Select in hand", inHand("Select"));
-  if (await j.read(`Boolean(${line("Designs")})`)) throw Error("Factory belongs in the dock");
+  await markBlock(j);
+  if (await j.read(`Boolean(${line("Save as a design")})`)) throw Error("Factory belongs in the dock");
+  await j.input("key", "Escape");
+  await j.until("the mark put away", `!(${said}?.startsWith("4 pieces"))`);
+  if (await j.read(`Boolean(${line("Designs")})`)) throw Error("Select offers old designs");
   await putAway(j);
   if (!(await fikaAsks(j))) throw Error("Fika has no question about Factories");
 }
@@ -2912,8 +2890,7 @@ const visits = {
   factory: (j: Journey) =>
     j.rows([
       // Until they are offered: nothing of them at the Town's own address.
-      ...(OFFERED ? [] : [["Nothing of Factories before they are offered", () => nothingOfFactories(j)] as const]),
-      ["Factory in the dock, Fika explains the walls", () => light(j)],
+      ["Factory in the dock at the normal Town address, Fika explains the walls", () => factorySlot(j)],
       ["Place a blank Factory from its slot", () => placeFactory(j)],
       ["The Factory's clock only goes down", () => clockDown(j)],
       ["Step inside, run a belt across, Undo, Redo and save the line", () => buildInside(j)],
