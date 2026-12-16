@@ -9,6 +9,7 @@
     <title>The Works</title>
     <link rel="stylesheet" href="../../packages/kit/src/kit.css" />
     <link rel="stylesheet" href="./src/country/country.css" />
+    <link rel="stylesheet" href="./src/city/walk.css" />
     <link rel="stylesheet" href="./src/clock/clock.css" />
     <link rel="stylesheet" href="./src/ui/research.css" />
     <link rel="stylesheet" href="./src/shares/shares.css" />
@@ -2801,8 +2802,8 @@
         display: none;
       }
       /* On the map, where the yard's interface is put away (`country/country.css`), the cat stays; with the interface hidden (H), not. */
-      body.on-map:not(.bare) :is(#cat, #catsay),
-      body.on-map:not(.bare) :is(#cat, #catsay) * {
+      body.on-map:not(.bare, .walking) :is(#cat, #catsay),
+      body.on-map:not(.bare, .walking) :is(#cat, #catsay) * {
         visibility: visible !important;
         pointer-events: auto !important;
       }

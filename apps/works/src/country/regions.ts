@@ -7,6 +7,7 @@ import { askText, isRecord } from "@sequoia-leaf/kit/net.ts";
 import { Scope } from "@sequoia-leaf/kit/scope.ts";
 import { type PageWorker, startWorker } from "@sequoia-leaf/kit/worker.ts";
 import { HEIGHT_STEP } from "@sequoia-leaf/world";
+import { buildCity } from "@sequoia-leaf/world/city";
 import {
   cellsOf,
   type Grown,
@@ -30,6 +31,7 @@ import { blockColours, blockSites, FAR_BLOCK, litColours, WIDE_BLOCK } from "./c
  * `WIDE_BLOCK`.
  */
 export interface Pictures {
+  readonly city?: Int16Array;
   readonly ground: Uint8Array;
   readonly height: Uint8Array;
   readonly sites: Uint8Array;
@@ -140,7 +142,10 @@ const bytes = (v: unknown): Uint8Array | null => (v instanceof Uint8Array ? v : 
 export function picturesOf(said: readonly unknown[] | null): Pictures | null {
   if (said === null || said[0] !== "files") return null;
   const [ground, height, sites, far, wide, blocks] = said.slice(2).map(bytes);
-  return ground && height && sites && far && wide && blocks ? { ground, height, sites, far, wide, blocks } : null;
+  const city = said[8];
+  return ground && height && sites && far && wide && blocks
+    ? { ground, height, sites, far, wide, blocks, ...(city instanceof Int16Array ? { city } : {}) }
+    : null;
 }
 
 /** Tiles round a view whose squares are fetched ahead of it, so a drag finds the next region read. */
@@ -497,9 +502,10 @@ export async function grownRegions(): Promise<{ files: RegionFile[]; urls: [stri
 export async function readPictures(urls: readonly string[], tints: Uint8Array): Promise<Pictures> {
   const [ground, height, sites] = await Promise.all(urls.map((u) => grey(u)));
   if (!ground || !height || !sites) throw new Error("a region's pictures could not be read");
+  const city = buildCity(ground, sites);
   const side = Math.round(Math.sqrt(ground.length));
   const n = side / WIDE_BLOCK;
   const wide = litColours(blockColours(ground, side, tints, WIDE_BLOCK), n, height, side / HEIGHT_STEP, WIDE_BLOCK);
   const blocks = blockSites(sites, side, WIDE_BLOCK);
-  return { ground, height, sites, far: blockColours(ground, side, tints, FAR_BLOCK), wide, blocks };
+  return { city, ground, height, sites, far: blockColours(ground, side, tints, FAR_BLOCK), wide, blocks };
 }

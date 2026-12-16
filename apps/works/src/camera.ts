@@ -381,6 +381,16 @@ export function frameAt(step: number, at: Pt): void {
   look(at.x, at.y, true);
 }
 
+/** Ease the view about the centre while the caller keeps following its own subject. */
+export function frameZoom(step: number, over: number): void {
+  settle();
+  if (step !== steps) zoomAbout(step - steps, { x: innerWidth / 2, y: innerHeight / 2 }, false, over);
+}
+/** Screen point before the temporary scale of an easing zoom around the centre. */
+export function framedPoint(x: number, y: number): Pt {
+  return { x: eased.x + (x - eased.x) / transform.f, y: eased.y + (y - eased.y) / transform.f };
+}
+
 /** A ride is just one possible camera destination. It owns no second follow loop. */
 export function releaseRide(): void {
   if (taken.now?.there === "ride") taken.now = null;

@@ -1,0 +1,188 @@
+import { expect, test } from "bun:test";
+
+import { type Building, type Shop, STORES, WEST_GATE } from "@sequoia-leaf/world/city";
+
+import { Errand } from "./errands.ts";
+import { hostAt, stairs, Streets, threshold, Walk } from "./walk.ts";
+
+const inn: Shop = {
+  x: WEST_GATE.x - 5,
+  y: WEST_GATE.y - 13,
+  w: 10,
+  h: 8,
+  ward: 0,
+  floors: 3,
+  use: "inn",
+  look: 1,
+  stage: 0,
+};
+const later: Building = { ...inn, y: WEST_GATE.y + 2, stage: 1, use: "terrace" };
+const street = () => new Streets([inn, later], { site: () => 0, ground: () => 0, stands: [] });
+function play(w: Walk, seconds = 2) {
+  for (let i = 0; i < 60 * seconds; i++) w.step(1 / 60);
+}
+test("a person walks freely in the country, through a real door, back out and round the walls", () => {
+  const w = new Walk(street());
+  const d = threshold(inn);
+  w.steer(0, -1);
+  play(w, 0.6);
+  expect(w.room).toBeNull();
+  const before = w.body.y;
+  play(w, 0.25);
+  expect(w.room).toBe(inn);
+  expect(before - w.body.y).toBeCloseTo(28, 0);
+  w.steer(0, 1);
+  play(w, 1);
+  expect(w.room).toBeNull();
+  expect(w.body.y).toBeGreaterThan(d.y);
+  w.steer(0, 0);
+  w.go({ x: d.x - 38, y: d.y + 12 });
+  play(w);
+  w.steer(0, -1);
+  play(w, 0.5);
+  expect(w.room).toBeNull();
+  expect(w.body.y).toBeGreaterThanOrEqual(d.y);
+});
+test("a tap walks to the innkeeper and both flights, each room keeps its own people and way home", () => {
+  const w = new Walk(street());
+  const d = threshold(inn),
+    h = hostAt(inn),
+    s = stairs(inn);
+  w.tap(d.x, d.y - 22);
+  play(w);
+  expect(w.room).toBe(inn);
+  w.tap(h.x, h.y - 8);
+  play(w);
+  expect(w.conversation?.who).toBe("Nell");
+  w.tap(h.x, h.y);
+  expect(w.conversation).toBeNull();
+  for (const [floor, name] of [
+    [1, "Otto"],
+    [2, "Bea"],
+  ] as const) {
+    w.tap(s.x, s.y - 14);
+    play(w);
+    expect(w.floor).toBe(floor);
+    const guest = hostAt(inn, floor);
+    w.tap(guest.x, guest.y);
+    play(w);
+    expect(w.conversation?.who).toBe(name);
+    w.conversation = null;
+  }
+  w.go({ x: d.x, y: d.y + 15 });
+  play(w);
+  expect(w.room).toBe(inn);
+  for (const floor of [1, 0]) {
+    w.tap(s.x, s.y + 12);
+    play(w);
+    expect(w.floor).toBe(floor);
+  }
+  w.tap(d.x, d.y + 12);
+  play(w);
+  expect(w.room).toBeNull();
+  expect(w.body.x).toBe(d.x);
+});
+test("the next street waits for a walker to step clear of the new foundations", () => {
+  const s = street();
+  const w = new Walk(s);
+  w.steer(0, 1);
+  play(w, 1);
+  s.filled(3, w.body);
+  expect(s.stage).toBe(0);
+  w.steer(1, 0);
+  play(w, 2);
+  s.filled(3, w.body);
+  expect(s.stage).toBe(1);
+});
+
+for (const use of STORES) {
+  test("the door, each host and both directions on the stairs at " + use, () => {
+    const width = ["kitchen", "tailor", "bakery", "clock"].includes(use) ? 8 : 10;
+    const b = {
+      ...inn,
+      use,
+      x: WEST_GATE.x - width / 2,
+      w: width,
+      floors: ["inn", "loft", "clock"].includes(use) ? 3 : 2,
+    };
+    const walk = new Walk(new Streets([b], { site: () => 0, ground: () => 0, stands: [] }));
+    const d = threshold(b),
+      s = stairs(b);
+    walk.act();
+    play(walk);
+    expect(walk.room).toBe(b);
+    for (let n = 0; n < b.floors; n++) {
+      if (n) {
+        walk.tap(s.x, s.y - 10);
+        play(walk);
+        expect(walk.floor).toBe(n);
+      }
+      const person = hostAt(b, n);
+      walk.tap(person.x, person.y - 6);
+      play(walk);
+      expect(walk.conversation?.who).toBeTruthy();
+      walk.conversation = null;
+    }
+    for (let n = b.floors - 2; n >= 0; n--) {
+      walk.tap(s.x, s.y + 12);
+      play(walk);
+      expect(walk.floor).toBe(n);
+    }
+    walk.tap(d.x, d.y + 12);
+    play(walk);
+    expect(walk.room).toBeNull();
+  });
+}
+
+test("a passer-by waits for you to come over, offers directions and goes on again", () => {
+  const walk = new Walk(street());
+  const from = { x: walk.body.x + 70, y: walk.body.y };
+  const path = new Errand([from, { x: from.x + 16, y: from.y }], 0);
+  const a = path.pose(0.1, true);
+  expect(path.pose(10.1, true)).toEqual(a);
+  walk.hail(path, a.x, a.y);
+  expect(walk.conversation).toBeNull();
+  play(walk);
+  expect(walk.conversation?.place).toBe("inn");
+  expect(walk.caller?.resident).toBe(path);
+  walk.follow();
+  expect(walk.caller).toBeNull();
+  expect(path.pose(10.1, false).x).toBeCloseTo(a.x, 3);
+  expect(path.pose(10.2, false).x).toBeGreaterThan(a.x);
+  play(walk, 3);
+  expect(walk.room).toBe(inn);
+});
+
+test("a bank and a member's plot both stop a walk out of town", () => {
+  for (const kind of [4, 7, 8, 10, "plot"]) {
+    const streets = new Streets([], {
+      ground: (x) => (typeof kind === "number" && x > WEST_GATE.x + 1 ? kind : 0),
+      site: (x) => (kind === "plot" && x > WEST_GATE.x + 1 ? 1 : 0),
+      stands: [],
+    });
+    const w = new Walk(streets);
+    w.steer(1, 0);
+    play(w, 1);
+    expect(w.body.tile.x).toBe(WEST_GATE.x + 1);
+  }
+});
+
+test("the gate shows the shared order and the walk to the hall ends on its own step", () => {
+  const net = street();
+  net.order = { filled: 2, goods: "planks", left: 17 };
+  let visits = 0;
+  net.hall = () => {
+    visits++;
+  };
+  const walk = new Walk(net);
+  walk.tap(walk.body.x - 44, walk.body.y + 9);
+  play(walk);
+  expect(walk.conversation?.text).toContain("17");
+  expect(walk.conversation?.hall).toBe(true);
+  walk.toHall();
+  expect(visits).toBe(0);
+  play(walk, 11);
+  expect(visits).toBe(1);
+  expect(walk.body.tile.x).toBe(2016);
+  expect(walk.body.tile.y).toBe(1814);
+});

@@ -368,6 +368,7 @@ describe("what the card offers", () => {
         gift: idle,
         land: idle,
         hall: idle,
+        walk: idle,
         post: idle,
         market: idle,
         plots: idle,

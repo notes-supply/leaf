@@ -134,8 +134,9 @@ export function lamplight(
   t: number,
   shift: number,
   laid: readonly LightLaid[] = [],
+  ambient: readonly [number, number, number, number] = DUSK,
 ): void {
-  dusk.begin(W, H, DUSK);
+  dusk.begin(W, H, ambient);
   g.blend("cut");
   for (let k = 0; k < n; k++) {
     const l = lights[k];
