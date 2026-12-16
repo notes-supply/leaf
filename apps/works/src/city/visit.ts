@@ -1,7 +1,7 @@
 import { el } from "@sequoia-leaf/kit/dom.ts";
 import type { Scope } from "@sequoia-leaf/kit/scope.ts";
 
-import { frameAt, inset, keepView, look, restAt, zoomSteps } from "../camera.ts";
+import { frameAt, furthestStep, inset, keepView, look, restAt, zoomSteps } from "../camera.ts";
 import { S, toYard } from "../state.ts";
 import { place } from "../view/camera.ts";
 import { city } from "./capital.ts";
@@ -46,15 +46,16 @@ export function cityDoor(life: Scope, fromTown: boolean, choosing: boolean, leav
           walk.body.drawY -
           place.y * 16 +
           ((inset.top - inset.bottom) * k) / 2 -
-          (1 - t) * Math.min(78, S.view.h * 0.245) -
+          (1 - t) * Math.min(49, S.view.h * 0.18) -
           t * 18,
       };
     };
     const closest = restAt(0).closest;
     let n = closest;
-    const want = Math.max(24, Math.min(innerWidth / 13, innerHeight / 11, 54));
-    while (n > -40 && restAt(n).scale > want && restAt(n - 1).scale >= 20) n--;
+    const want = Math.max(16, Math.min(innerWidth / 26, innerHeight / 17, 36));
+    while (n > -40 && restAt(n).scale > want && restAt(n - 1).scale >= 16) n--;
     frameAt(n, street());
+    let zoomBy = 0;
     const refresh = controls(visit, document.body, walk, {
       home,
       goHome: () => visit.close(),
@@ -67,11 +68,15 @@ export function cityDoor(life: Scope, fromTown: boolean, choosing: boolean, leav
         return { x: p.x + place.x * 16, y: p.y + place.y * 16 };
       },
       zoom: (by) => {
-        const target = Math.min(restAt(0).closest, zoomSteps() + by);
-        if (restAt(target).scale >= 16) frameAt(target, street());
+        zoomBy += by;
       },
     });
     city.tick = (dt) => {
+      if (zoomBy) {
+        const target = Math.max(furthestStep(), Math.min(restAt(0).closest, zoomSteps() + zoomBy));
+        if (target !== zoomSteps()) frameAt(target, street());
+        zoomBy = 0;
+      }
       walk.step(dt);
       const p = street();
       look(p.x, p.y, true);

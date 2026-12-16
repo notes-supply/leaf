@@ -162,3 +162,17 @@ body.on-map.walking #power * {
   visibility: hidden !important;
   pointer-events: none !important;
 }
+.city-zoom {
+  display: grid;
+  gap: 5px;
+  position: absolute;
+  right: var(--city-side);
+  top: calc(var(--city-top) + 56px);
+}
+.city-walk .city-zoom button {
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  font-size: 23px;
+  line-height: 1;
+}

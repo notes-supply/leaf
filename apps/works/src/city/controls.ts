@@ -14,6 +14,10 @@ interface Actions {
 }
 
 const button = (text: string, go: () => void, cls = "") => el("button", cls, { type: "button", text, onclick: go });
+function hush(e: Event) {
+  e.stopImmediatePropagation();
+  e.preventDefault();
+}
 const direction: Readonly<Record<string, readonly [number, number]>> = {
   w: [0, -1],
   a: [-1, 0],
@@ -34,9 +38,15 @@ export function controls(life: Scope, parent: HTMLElement, walk: Walk, actions: 
   const links = el("div", "city-links");
   if (actions.goHome) links.append(button(actions.home ?? "My yard", actions.goHome, "city-home"));
   if (actions.out) links.append(button("Lobby", actions.out));
+  const zoom = el("div", "city-zoom");
+  for (const by of [1, -1]) {
+    const b = button(by > 0 ? "+" : "−", () => actions.zoom(by));
+    b.setAttribute("aria-label", by > 0 ? "Zoom in" : "Zoom out");
+    zoom.append(b);
+  }
   const prompt = button("", () => walk.act(), "city-action");
   const meet = el("div", "city-talk", { "aria-live": "polite" });
-  const root = el("div", "city-walk", { tabindex: "-1" }, where, links, prompt, meet);
+  const root = el("div", "city-walk", { tabindex: "-1" }, where, links, zoom, prompt, meet);
   parent.append(root);
   life.hold(() => root.remove());
   const keys = new Set<string>();
@@ -51,10 +61,6 @@ export function controls(life: Scope, parent: HTMLElement, walk: Walk, actions: 
       }
     }
     walk.steer(dx, dy);
-  };
-  const hush = (e: Event) => {
-    e.stopImmediatePropagation();
-    e.preventDefault();
   };
   const keydown = (e: KeyboardEvent) => {
     if (e.altKey || e.ctrlKey || e.metaKey || e.key === "Tab") return;
@@ -96,7 +102,13 @@ export function controls(life: Scope, parent: HTMLElement, walk: Walk, actions: 
     { capture: true },
   );
   let press: { x: number; y: number; id: number; drag: boolean } | null = null;
+  const touches = new Map<number, { x: number; y: number }>();
+  let span = 0;
+  let wheel = 0,
+    lastWheel = 0;
   const clear = () => {
+    touches.clear();
+    span = 0;
     press = null;
     keys.clear();
     walk.stop();
@@ -107,17 +119,45 @@ export function controls(life: Scope, parent: HTMLElement, walk: Walk, actions: 
     "wheel",
     (e) => {
       hush(e);
-      if (e.deltaY) actions.zoom(-Math.sign(e.deltaY));
+      if (e.timeStamp - lastWheel > 160 || e.deltaY * wheel < 0) wheel = 0;
+      lastWheel = e.timeStamp;
+      wheel += e.deltaY * (e.deltaMode ? 30 : e.ctrlKey ? 5 : 1);
+      if (Math.abs(wheel) >= 44) {
+        actions.zoom(-Math.sign(wheel));
+        wheel = 0;
+      }
     },
     { passive: false },
   );
   life.on(root, "pointerdown", (e) => {
-    if (press || e.button !== 0 || e.target !== root) return;
+    if (e.button !== 0 || e.target !== root) return;
     root.focus({ preventScroll: true });
     root.setPointerCapture(e.pointerId);
+    touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (touches.size > 1) {
+      if (press?.drag) move();
+      press = null;
+      const first = touches.values().next().value;
+      span = first ? Math.hypot(first.x - e.clientX, first.y - e.clientY) : 0;
+      return;
+    }
     press = { id: e.pointerId, x: e.clientX, y: e.clientY, drag: false };
   });
   life.on(root, "pointermove", (e) => {
+    const pt = touches.get(e.pointerId);
+    if (!pt) return;
+    pt.x = e.clientX;
+    pt.y = e.clientY;
+    if (touches.size === 2) {
+      const [a, b] = touches.values();
+      if (!a || !b) return;
+      const dist = Math.hypot(a.x - b.x, a.y - b.y);
+      if (span > 0 && (dist > span * 1.28 || dist < span * 0.78)) {
+        actions.zoom(dist > span ? 1 : -1);
+        span = dist;
+      }
+      return;
+    }
     if (press?.id !== e.pointerId) return;
     const dx = e.clientX - press.x,
       dy = e.clientY - press.y;
@@ -130,6 +170,7 @@ export function controls(life: Scope, parent: HTMLElement, walk: Walk, actions: 
   });
   life.on(root, "pointercancel", clear);
   life.on(root, "pointerup", (e) => {
+    touches.delete(e.pointerId);
     if (press?.id !== e.pointerId) return;
     if (press.drag) move();
     else {
@@ -155,17 +196,18 @@ export function controls(life: Scope, parent: HTMLElement, walk: Walk, actions: 
     const action = walk.prompt;
     const text = action?.label ?? "";
     if (prompt.textContent !== text) prompt.textContent = text;
-    prompt.hidden = !text || walk.body.going;
+    const hide = !text || walk.body.going;
+    if (prompt.hidden !== hide) prompt.hidden = hide;
     const line = walk.conversation;
-    meet.hidden = !line;
+    if (meet.hidden !== !line) meet.hidden = !line;
     if (line === before) return;
     before = line;
     meet.replaceChildren();
     if (!line) return;
     const replies = el("div", "city-replies");
-    for (const [text, reply] of line.replies ?? [])
+    for (const [answer, reply] of line.replies ?? [])
       replies.append(
-        button(text, () => {
+        button(answer, () => {
           walk.conversation = reply();
         }),
       );

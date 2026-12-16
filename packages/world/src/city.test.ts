@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 
 import { readGrey } from "../tools/png.ts";
-import { buildCity, cityStage, door, PAVEMENT, SETTS, shop, STORES, unpackCity, WEST_GATE } from "./city.ts";
+import { buildCity, cityStage, door, PAVEMENT, SETTS, shop, STORES, unpackCity, VERGE, WEST_GATE } from "./city.ts";
 import { SIZE } from "./world.ts";
 
 const bytes = (name: string) => readGrey(readFileSync(new URL(`../data/${name}.png`, import.meta.url))).bytes;
@@ -18,8 +18,8 @@ test("walking streets join the inn to every door without crossing a property, bl
       rows
         .filter(shop)
         .map((l) => l.use)
-        .sort(),
-    ).toEqual([...STORES].sort());
+        .toSorted(),
+    ).toEqual([...STORES].toSorted());
     expect(rows.length).toBeGreaterThan(200);
     const open = new Set<number>();
     for (let y = 1380; y < 2330; y++)
@@ -28,17 +28,17 @@ test("walking streets join the inn to every door without crossing a property, bl
           b = picture[n];
         if (b !== ground[n] && (sites[n] !== 0 || [4, 5, 7, 8, 10].includes((ground[n] ?? 0) & 15)))
           throw new Error(`lost land at ${x},${y} in ${seed}`);
-        if (!sites[n] && (b === PAVEMENT || b === SETTS || ((b ?? 0) & 15) === 5)) open.add(n);
+        if (!sites[n] && (b === PAVEMENT || b === SETTS || b === VERGE || ((b ?? 0) & 15) === 5)) open.add(n);
       }
     for (const l of rows)
       for (let y = l.y; y < l.y + l.h; y++)
         for (let x = l.x; x < l.x + l.w; x++) {
           const n = index(x, y);
-          if (!open.delete(n) || picture[n] !== PAVEMENT) throw new Error(`overlap at ${x},${y}`);
+          if (!open.delete(n) || picture[n] !== VERGE) throw new Error(`overlap at ${x},${y}`);
         }
     const seen = new Set([index(WEST_GATE.x, WEST_GATE.y)]);
     for (const i of seen) for (const d of [-SIZE, -1, 1, SIZE]) if (open.has(i + d)) seen.add(i + d);
-    const lost = rows.filter((l) => !seen.has(index(door(l).x, door(l).y)));
+    const lost = rows.filter((l) => !seen.has(index(Math.floor(door(l).x), door(l).y)));
     if (lost.length) throw new Error(`${seed}: ${lost.length} unreachable, first ${JSON.stringify(lost[0])}`);
   }
 });

@@ -1,14 +1,14 @@
 import { expect, test } from "bun:test";
 
-import { type Building, type Shop, WEST_GATE } from "@sequoia-leaf/world/city";
+import { type Building, type Shop, STORES, WEST_GATE } from "@sequoia-leaf/world/city";
 
 import { hostAt, stairs, Streets, threshold, Walk } from "./walk.ts";
 
 const inn: Shop = {
-  x: WEST_GATE.x - 7,
-  y: WEST_GATE.y - 14,
-  w: 14,
-  h: 10,
+  x: WEST_GATE.x - 5,
+  y: WEST_GATE.y - 13,
+  w: 10,
+  h: 8,
   ward: 0,
   floors: 3,
   use: "inn",
@@ -24,7 +24,7 @@ test("a person walks freely in the country, through a real door, back out and ro
   const w = new Walk(street());
   const d = threshold(inn);
   w.steer(0, -1);
-  play(w, 0.5);
+  play(w, 0.6);
   expect(w.room).toBeNull();
   const before = w.body.y;
   play(w, 0.25);
@@ -62,7 +62,8 @@ test("a tap walks to the innkeeper and both flights, each room keeps its own peo
     w.tap(s.x, s.y - 14);
     play(w);
     expect(w.floor).toBe(floor);
-    w.tap(h.x, h.y);
+    const guest = hostAt(inn, floor);
+    w.tap(guest.x, guest.y);
     play(w);
     expect(w.conversation?.who).toBe(name);
     w.conversation = null;
@@ -92,3 +93,42 @@ test("the next street waits for a walker to step clear of the new foundations", 
   s.filled(3, w.body);
   expect(s.stage).toBe(1);
 });
+
+for (const use of STORES) {
+  test("the door, each host and both directions on the stairs at " + use, () => {
+    const width = ["kitchen", "tailor", "bakery", "clock"].includes(use) ? 8 : 10;
+    const b = {
+      ...inn,
+      use,
+      x: WEST_GATE.x - width / 2,
+      w: width,
+      floors: ["inn", "loft", "clock"].includes(use) ? 3 : 2,
+    };
+    const walk = new Walk(new Streets([b], { site: () => 0, ground: () => 0, stands: [] }));
+    const d = threshold(b),
+      s = stairs(b);
+    walk.act();
+    play(walk);
+    expect(walk.room).toBe(b);
+    for (let n = 0; n < b.floors; n++) {
+      if (n) {
+        walk.tap(s.x, s.y - 10);
+        play(walk);
+        expect(walk.floor).toBe(n);
+      }
+      const person = hostAt(b, n);
+      walk.tap(person.x, person.y - 6);
+      play(walk);
+      expect(walk.conversation?.who).toBeTruthy();
+      walk.conversation = null;
+    }
+    for (let n = b.floors - 2; n >= 0; n--) {
+      walk.tap(s.x, s.y + 12);
+      play(walk);
+      expect(walk.floor).toBe(n);
+    }
+    walk.tap(d.x, d.y + 12);
+    play(walk);
+    expect(walk.room).toBeNull();
+  });
+}

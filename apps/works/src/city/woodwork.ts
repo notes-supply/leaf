@@ -4,14 +4,13 @@ import { ell, R } from "@sequoia-leaf/kit/pix.ts";
 import { type Ctx, rng } from "@sequoia-leaf/kit/util.ts";
 import type { Building } from "@sequoia-leaf/world/city";
 
+import { ROOFS } from "../art/country/sprites.ts";
 import { CLAY, IRON, LILAC, STEEL } from "../art/pal.ts";
 
-export const WOOD = ["#291825", "#462632", "#633436", "#854438", "#ae6545", "#d8935c"] as const;
+export const WOOD = [...BARK, GOLD[0]] as const;
 export type Ramp = readonly [string, string, string, string];
-const moss = ["#1d3031", "#2e5046", "#46705a", "#73a06b"] as const;
-const slate = ["#222333", "#30384e", "#445671", "#697f96"] as const;
-const tile = ["#43222b", "#763334", "#9f4437", "#cd6744"] as const;
-const wine = ["#331f33", "#5e2a41", "#883b54", "#be5b64"] as const;
+const [purple, tile, moss] = ROOFS;
+const slate = [STEEL[0], STEEL[1], STEEL[2], STEEL[3]] as const;
 export function roofOf(lot: Building): Ramp {
   switch (lot.use) {
     case "kitchen":
@@ -23,12 +22,14 @@ export function roofOf(lot: Building): Ramp {
       return moss;
     case "inn":
     case "books":
-      return wine;
+      return purple;
     case "clock":
     case "loft":
       return slate;
-    default:
-      return [moss, slate, tile, wine][(lot.ward + (lot.look % 2)) % 4] ?? tile;
+    case "cottage":
+    case "terrace":
+    case "tower":
+      return [moss, slate, tile, purple][(lot.ward + (lot.look % 2)) % 4] ?? tile;
   }
 }
 export function line(g: Ctx, x: number, y: number, u: number, v: number, colour: string, width = 1): void {
@@ -59,7 +60,12 @@ export function boards(g: Ctx, x: number, y: number, w: number, h: number, wide 
   }
 }
 export function pool(g: Ctx, x: number, y: number, r: number): void {
-  for (let j = 5; j > 0; j--) ell(g, x, y, (r * j) / 5, (r * j) / 6, j === 1 ? "#ffbb4736" : "#ffad3e10");
+  const light = g.createRadialGradient(x, y, 0, x, y, r);
+  light.addColorStop(0, "#ffd47863");
+  light.addColorStop(0.38, "#ffb74a30");
+  light.addColorStop(1, "#ffac4000");
+  g.fillStyle = light;
+  g.fillRect(x - r, y - r, 2 * r, 2 * r);
 }
 export function lamp(g: Ctx, x: number, y: number): void {
   R(g, x - 1, y - 7, 3, 12, INK);

@@ -45,3 +45,24 @@ export function drawCapital(p: Painter, corner: Pt, filled: number): void {
   if (!walk && (left > 2400 * 16 || top > 2380 * 16 || left + w / k < 1380 * 16 || top + h / k < 1340 * 16)) return;
   paint.draw(p, { left, top, w, h, k }, performance.now() / 1000, walk);
 }
+
+export function cityLights(
+  corner: Pt,
+  w: number,
+  h: number,
+  light: (x: number, y: number, r: number, power: number) => void,
+): void {
+  city.paint?.lights(corner.x + place.x * 16, corner.y + place.y * 16, w, h, light);
+}
+
+export function overCapital(p: Painter, corner: Pt): void {
+  if (!city.walk || !city.paint) return;
+  const left = corner.x + place.x * 16,
+    top = corner.y + place.y * 16;
+  city.paint.over(
+    p,
+    { left, top, w: p.canvas.width, h: p.canvas.height, k: framing.k },
+    performance.now() / 1000,
+    city.walk,
+  );
+}

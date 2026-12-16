@@ -64,10 +64,10 @@ function fallen(seed: number): Sprite {
 }
 
 /** The roofs a house may have: the town's purple, fired clay, and moss. */
-const ROOFS = [PURPLE, [CLAY[0], CLAY[0], CLAY[1], CLAY[2]], [GREEN[0], GREEN[1], GREEN[2], GREEN[3]]] as const;
+export const ROOFS = [PURPLE, [CLAY[0], CLAY[0], CLAY[1], CLAY[2]], [GREEN[0], GREEN[1], GREEN[2], GREEN[3]]] as const;
 
 /** A house: plank walls on a stone foot under a shingled roof, a door, a lit window and a chimney. */
-function house(look: number): Sprite {
+export function house(look: number): Sprite {
   const w = 40 + (look % 2) * 8;
   const { c, g } = makeCanvas(w, 46);
   planks(g, 2, 24, w - 4, 18, 61 + look);
@@ -97,7 +97,7 @@ function house(look: number): Sprite {
 }
 
 /** Dressed sandstone in courses of blocks, each course set half a block on from the one under it, lit along its tops. */
-function ashlar(g: Ctx, x: number, y: number, w: number, h: number, seed: number): void {
+export function ashlar(g: Ctx, x: number, y: number, w: number, h: number, seed: number): void {
   R(g, x, y, w, h, EARTH[1]);
   for (let r = 0; r * 4 < h; r++) {
     const by = y + r * 4;
@@ -219,7 +219,7 @@ function townHall(): Sprite {
 }
 
 /** The well: a ring of stone with a little roof over its rope. */
-function well(): Sprite {
+export function well(): Sprite {
   const { c, g } = makeCanvas(22, 30);
   R(g, 3, 6, 2, 18, BARK[2]);
   R(g, 17, 6, 2, 18, BARK[2]);
@@ -233,7 +233,7 @@ function well(): Sprite {
 }
 
 /** A signpost: two boards on a post, pointing down two of the roads. */
-function sign(): Sprite {
+export function sign(): Sprite {
   const { c, g } = makeCanvas(20, 26);
   R(g, 9, 2, 2, 24, BARK[2]);
   R(g, 9, 2, 1, 24, BARK[4]);
@@ -271,7 +271,7 @@ function board(): Sprite {
 }
 
 /** A lamp on a post: the Works' lantern, lit. */
-function lamp(): Sprite {
+export function lamp(): Sprite {
   const { c, g } = makeCanvas(7, 22);
   R(g, 3, 6, 1, 16, BARK[1]);
   R(g, 2, 20, 3, 2, STONE[1]);
@@ -280,7 +280,7 @@ function lamp(): Sprite {
 }
 
 /** A stack of the Works' crates: two side by side and one stood on them. */
-function crates(): Sprite {
+export function crates(): Sprite {
   const [big, small, open] = [crate(true, false), crate(false, false), crate(false, true)];
   const { c, g } = makeCanvas(30, 30);
   g.drawImage(big.c, 0, 30 - big.c.height);
@@ -405,7 +405,7 @@ function benchSide(east: boolean): Sprite {
 }
 
 /** A bench: a plank seat and back on two stone feet. */
-function bench(): Sprite {
+export function bench(): Sprite {
   const { c, g } = makeCanvas(28, 14);
   R(g, 2, 2, 24, 3, BARK[2]);
   R(g, 2, 2, 24, 1, BARK[4]);

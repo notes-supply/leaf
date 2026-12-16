@@ -142,11 +142,11 @@ async function cityWalk(j: Journey): Promise<void> {
   await j.press("Close", button("Close", ".city-talk button"));
   // The click goes to the stairs inside the inn in country coordinates.
   const at = (x: number, y: number) => `win.worksScreenAt(${x},${y})`;
-  await j.tap("Climb to the guest rooms", await j.point(at(1972.3, 1817.5)));
+  await j.tap("Climb to the guest rooms", await j.point(at(1968.3, 1805.5)));
   await j.until("the guest rooms", 'document.querySelector(".city-where span")?.textContent==="Guest rooms"');
-  await j.press("Downstairs");
+  await j.tap("Walk down the stairs", await j.point(at(1968.3, 1807.1)));
   await j.until("back on the ground floor", 'document.querySelector(".city-where span")?.textContent==="Ground floor"');
-  await j.tap("Step out of the Nightjar", await j.point(at(1967, 1826)));
+  await j.tap("Step out of the Nightjar", await j.point(at(1965, 1812)));
   await j.until("back outside", centre(button("Enter The Nightjar", ".city-walk button")));
   await j.press("My yard", button("My yard", ".city-walk button"));
   await welcome(j);
@@ -585,7 +585,7 @@ async function townPickup(j: Journey): Promise<void> {
   await j.press("Show me", button("Show me", "#catsay button"));
   await j.until("Fika points to the map", 'document.querySelector(".map-out.cat-lit")');
   await map(j);
-  const sign = 'win.worksSigns().find(s => s.text === "Guild Town")';
+  const sign = 'win.worksSigns().find(s => s.text === "Guild City")';
   await j.until("the capital on the map", sign);
   await j.tap("Guild Town", await j.point(sign));
   const pickup = 'document.querySelector(".c-collect")';
@@ -912,7 +912,7 @@ async function market(j: Journey): Promise<void> {
   await j.until("the shop the letter opened", 'document.querySelector(".c-post")?.innerText.includes("Ice cream")');
   await j.until(
     "Guild Town stamp on the first page",
-    'document.querySelector(".c-album [data-ink=colour] figcaption")?.innerText === "Guild Town" && document.querySelectorAll(".c-album [data-ink=colour]").length === 1',
+    'document.querySelector(".c-album [data-ink=colour] figcaption")?.innerText === "Guild City" && document.querySelectorAll(".c-album [data-ink=colour]").length === 1',
   );
   await j.picture("market-phone", 600);
   await j.press("Next shop", button("Next shop", tabs));

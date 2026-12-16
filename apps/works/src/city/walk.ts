@@ -6,7 +6,9 @@ import { type Building, cityStage, door, type Shop, shop, wardAt, WARDS, WEST_GA
 import { ALL_LAND, sliceBegins } from "../figure/asking.ts";
 import type { Footing } from "../figure/figure.ts";
 import { Walker } from "../figure/walker.ts";
+import { underfoot } from "./green.ts";
 import { type Line, meet, PLACES, type Visit } from "./neighbours.ts";
+import { along, plan, wall } from "./plan.ts";
 
 export interface Land {
   readonly ground: (x: number, y: number) => number | undefined;
@@ -16,8 +18,14 @@ export interface Land {
 const distance = (dx: number, dy: number) => Math.hypot(dx, dy);
 const feet = (x: number, y: number) => ({ x: x * T, y: y * T });
 export const threshold = (b: Building) => feet(door(b).x, door(b).y);
-export const hostAt = (b: Shop) => feet(b.x + b.w / 2 - 1.6, b.y + 3.25);
-export const stairs = (b: Shop) => feet(b.x + b.w - 1.7, b.y + 3);
+export function hostAt(b: Shop, floor = 0): Point {
+  const p = plan(b, floor);
+  return { x: b.x * T + along(p, p.host), y: b.y * T + 52 };
+}
+export function stairs(b: Shop): Point {
+  const p = plan(b, 0);
+  return { x: b.x * T + along(p, p.stairs), y: b.y * T + 48 };
+}
 const inside = (b: Building, x: number, y: number) => x >= b.x && x < b.x + b.w && y >= b.y && y < b.y + b.h;
 const block = (x: number, y: number) => Math.floor(x / 32) + 65536 * Math.floor(y / 32);
 
@@ -67,18 +75,7 @@ export class Streets {
 
 /** A building occupies the same tiles inside and out. Its door is a gap in its front wall, never a teleport. */
 function roomWall(b: Shop, x: number, y: number, floor: number): boolean {
-  const u = x - b.x * T,
-    v = y - b.y * T;
-  const w = b.w * T,
-    h = b.h * T;
-  if (u < 7 || u >= w - 7 || v < 16) return true;
-  if (v >= h - 10) return floor > 0 || Math.abs(u - w / 2) > 12;
-  if (v < 39 && u < w - 48) return true;
-  if (floor === 0) {
-    if (v >= 60 && v < 75 && u >= w / 2 - 49 && u <= w / 2 + 12) return true;
-    if (u < 36 && v > h - 50 && v < h - 20) return true;
-  } else if (u < 58 && v < 80) return true;
-  return false;
+  return wall(plan(b, floor), x - b.x * T, y - b.y * T, floor > 0);
 }
 type Action = "talk" | "up" | "down" | "enter" | "leave";
 interface Prompt {
@@ -114,6 +111,7 @@ export class Walk {
       at: (x, y) => {
         if (this.floor && this.room && !inside(this.room, x / T, y / T)) return "wall";
         const b = streets.at(x / T, y / T);
+        if (!b && underfoot(x, y)) return "trunk";
         if (!b) return streets.ground(Math.floor(x / T), Math.floor(y / T));
         return shop(b) && !roomWall(b, x, y, this.floor) ? null : "wall";
       },
@@ -178,11 +176,11 @@ export class Walk {
     }
     const b = this.room;
     if (b) {
-      const h = hostAt(b),
+      const h = hostAt(b, this.floor),
         s = stairs(b);
       if (distance(x - h.x, y + 8 - h.y) < 25 || (!this.floor && Math.abs(x - h.x) < 37 && Math.abs(y - h.y) < 26))
         return this.act({ action: "talk", lot: b, label: "" });
-      if (Math.abs(x - s.x) < 23 && Math.abs(y - s.y) < 33)
+      if (Math.abs(x - s.x) < 18 && Math.abs(y - s.y) < 33)
         return this.act({
           action: this.floor && (this.floor === b.floors - 1 || y > s.y) ? "down" : "up",
           lot: b,
@@ -199,7 +197,7 @@ export class Walk {
     if (!intent) return;
     const { action, lot } = intent;
     const d = threshold(lot),
-      h = hostAt(lot),
+      h = hostAt(lot, this.floor),
       s = stairs(lot);
     const target =
       action === "talk"
@@ -219,8 +217,8 @@ export class Walk {
     this.landing = 0;
     this.#revision++;
     const s = stairs(this.room);
-    this.body.put(s.x, s.y + 3);
-    this.body.way = by === 1 ? 3 : 0;
+    this.body.put(s.x, s.y + 14);
+    this.body.way = 0;
   }
   step(dt: number): void {
     const b = this.body;
@@ -232,7 +230,10 @@ export class Walk {
     this.open = clamp(this.open + (this.room ? 1 : -1) * dt * 5, 0, 1);
     if (!this.open) this.reveal = null;
     this.landing = Math.min(1, this.landing + dt * 4);
-    if (!this.room) return;
+    if (!this.room) {
+      if (!b.going) this.#intent = null;
+      return;
+    }
     const s = stairs(this.room);
     const onStairs = Math.abs(b.x - s.x) < 15;
     if (!onStairs || b.y > s.y + 32) this.#stairLock = false;
@@ -240,7 +241,7 @@ export class Walk {
     if (intent && this.room === intent.lot && !b.going) {
       this.#intent = null;
       if (intent.action === "talk") {
-        const at = hostAt(this.room);
+        const at = hostAt(this.room, this.floor);
         if (distance(b.x - at.x, b.y - at.y) < 48) {
           b.way = 3;
           this.conversation = meet(this.visit, this.room.use, this.floor, this.streets.stage);
@@ -248,8 +249,8 @@ export class Walk {
       } else if (onStairs && Math.abs(b.y - s.y) < 16 && (intent.action === "up" || intent.action === "down"))
         this.#takeStairs(intent.action === "up" ? 1 : -1);
     } else if (!intent && onStairs && !this.#stairLock && this.landing === 1) {
-      if (b.y < s.y - 14 && b.way === 3) this.#takeStairs(1);
-      else if (this.floor && b.y > s.y + 15 && b.y < s.y + 29 && b.way === 0) this.#takeStairs(-1);
+      if (b.y < s.y - 12 && b.way === 3) this.#takeStairs(this.floor + 1 === this.room.floors ? -1 : 1);
+      else if (this.floor && b.y > s.y + 15 && b.y < s.y + 24 && b.way === 0) this.#takeStairs(-1);
     }
   }
 }

@@ -65,6 +65,7 @@ import { enamelSign, signTag } from "./art/signs.ts";
 import { depotOf, depotWears, notesOn } from "./art/spark.ts";
 import { aimBox, boxIn, drawnFrom, heldIn, inletsOn, markCovers, pointersOn } from "./big.ts";
 import { overYard, planOutlines } from "./borders.ts";
+import { city, cityLights } from "./city/capital.ts";
 import {
   countryShown,
   drawCountry,
@@ -1106,13 +1107,15 @@ function lamps(f: Frame): void {
 }
 
 /** Dusk over everything, on a layer of its own with every lamp and fire cut out of it; their warm glow; then the bits that glow. */
+const STREET_DUSK = [10 / 255, 4 / 255, 16 / 255, 82 / 255] as const;
 function lampLayer(f: Frame, others: readonly Still[], kept: readonly StillDrawn[]): void {
   const { g, W, H, cx, cy } = f;
   lamps(f);
+  if (!f.w.inside && countryShown()) cityLights(f.view, W, H, light);
   for (const o of others) asStill(o, lamps);
   const laid = keptLaid(f, kept, 1, f.view);
   keptSmoke(kept, f.view, S.t);
-  lamplight(g, f.dusk, W, H, lights, lit, S.t, corner.x, laid);
+  lamplight(g, f.dusk, W, H, lights, lit, S.t, corner.x, laid, city.walk ? STREET_DUSK : DUSK);
   for (const b of bits) {
     if (!b.glow) continue;
     const a = clamp((b.ttl - b.life) / (b.ttl * 0.5), 0, 1);

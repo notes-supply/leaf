@@ -18,7 +18,7 @@ import { TILE } from "./art/belts.ts";
 import { gatePost, gateSign, signBounds, signPost, signSize } from "./art/gate-sign.ts";
 import { gate } from "./art/machines.ts";
 import type { Sprite } from "./art/pal.ts";
-import { city, drawCapital, makeCapital } from "./city/capital.ts";
+import { city, drawCapital, makeCapital, overCapital } from "./city/capital.ts";
 import {
   type Box,
   type Label,
@@ -276,6 +276,7 @@ export const countryShown = (): boolean => shown.view?.ready() === true && joine
 /** What is drawn over everything else of the frame (`joined.top`), the picture's corner at `corner`. */
 export function drawCountryTop(p: Painter, corner: Pt): void {
   if (shown.view?.ready() === true && joined.behind()) joined.top(p, corner);
+  overCapital(p, corner);
 }
 
 /** The country's name plates over the yards on their sites (`drawCountry` lays the country under them); out where the yard is its plan, its signposts too. */
