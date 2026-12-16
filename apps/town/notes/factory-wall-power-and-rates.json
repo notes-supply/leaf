@@ -1,0 +1,10 @@
+{
+  "id": "factory-wall-power-and-rates",
+  "at": "2026-12-16T14:35Z",
+  "title": "Factories get wall power, bigger floors, a Rates window and shell prices",
+  "lines": [
+    "New Factory floors are 17×13, 25×19 and 33×25, and the walls carry power seven tiles in. Older floors and saved layouts keep their power socket.",
+    "Shells cost 30,000, 150,000 and 500,000 Works Coins. Each paid shell you still have doubles the next price of that size. Moves are free, and an empty shell refunds what you paid.",
+    "Press Rates on a Factory to see power and hourly deliveries through each opening. Set a target per hour to see how many copies it takes and what they cost."
+  ]
+}
