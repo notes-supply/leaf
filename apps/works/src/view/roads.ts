@@ -1,7 +1,7 @@
 /**
  * The country's ways close in, drawn from the centre lines the graph publishes (`world.edges`), not from their road
  * tiles: each piece of a way (a straight, or an arc cut into short ones) a quad about it, its fragments half the way's
- * width either side of the line at art-pixel precision, the edge a pixel or two in by noise along it. Laid into the
+ * width either side of the line at art-pixel precision. The worn path drifts inside this strip. Laid into the
  * kept tiles after the ground, which draws a road tile as the ground it was laid over (`ROAD_UNDER`), and before the
  * woods and stands, in two passes so that where ways meet their edges join: every way's rim, then every surface over
  * the rims. Where ways meet a round of the widest fills the corner. A road has two ruts and a worn crown, a lane a
@@ -140,14 +140,15 @@ void main() {
   float hw = round ? g.z : HALF[style];
   // Across the line (d), the point of the line beside the pixel (on), and how far along it (along).
   float d, along = 0.0;
-  vec2 on, q = p - g.xy;
+  vec2 on, normal = vec2(0.0), q = p - g.xy;
   if (m.x == 0.0) {
     vec2 v = g.zw - g.xy;
     float len = length(v);
     vec2 u = v / max(len, 1e-6);
     float t = dot(q, u);
     if (t < 0.0 || t > len) discard;
-    d = u.x * q.y - u.y * q.x;
+    normal = vec2(-u.y, u.x);
+    d = dot(q, normal);
     on = g.xy + u * t;
     along = dot(p, u);
   } else if (m.x == 1.0) {
@@ -156,30 +157,42 @@ void main() {
     float rel = atan(dm.x * q.y - dm.y * q.x, dot(dm, q));
     if (abs(rel) > h + 1e-5) discard;
     d = r - g.z;
-    on = g.xy + q / max(r, 1e-6) * g.z;
+    normal = q / max(r, 1e-6);
+    on = g.xy + normal * g.z;
     along = (mid + rel) * g.z;
   } else {
     d = length(q);
     on = g.xy + q / max(d, 1e-6) * hw;
   }
-  // The edge a pixel or two in, by noise along the line, each side its own; the surface a pixel inside the rim. More
-  // than six pixels in, a pixel is inside whatever the noise and clear of the edge's verge and rails: the rims' pass has
-  // nothing there, the surfaces' no edge to find.
-  float ad = abs(d), w = hw - (pass == 1 ? 1.0 / 16.0 : 0.0);
-  bool deep = ad < hw - 6.0 / 16.0;
+  // Sample the wheel track in world space. Projecting on the normal keeps a bend continuous
+  // where a straight meets an arc, even if the next piece was surveyed in the other direction.
+  if (pass == 0 && abs(d) < hw - 1.0) discard;
+  bool bridge = !round && overWater(on);
+  float margin = 0.0;
+  if (!bridge && style > 0) {
+    margin = style == 2 ? 0.375 : 0.15625;
+    if (!round) {
+      vec2 drift = vec2(vnoise(on.x / 7.0, on.y / 9.0, 407), vnoise(on.x / 9.0, on.y / 7.0, 409)) - 0.5;
+      // The projection is at most sqrt(0.5). Even on the outside of a turn, stay inside the road.
+      d -= dot(normal, drift) * 1.4 * margin;
+    }
+  }
+  float ad = abs(d), w = hw - margin - (pass == 1 ? 1.0 / 16.0 : 0.0);
+  bool deep = ad < w - (pass == 0 ? 4.0 : 10.0) / 16.0;
   if (pass == 0 && deep) discard;
   if (!deep) {
-    vec2 e = on * 16.0;
-    w -= floor(vnoise(e.x / 9.0, e.y / 9.0, d < 0.0 ? 401 : 402) * 2.99) / 16.0;
+    vec2 e = margin > 0.0 ? a : on * 16.0;
+    int seed = margin == 0.0 && d >= 0.0 ? 402 : 401;
+    float fray = margin > 0.0 ? 3.99 : 2.99;
+    w -= floor(vnoise(e.x / 9.0, e.y / 9.0, seed) * fray) / 16.0;
     if (ad >= w) discard;
     // The rims alone in the first pass: every surface covers the rest of its way in the second.
     if (pass == 0 && ad < w - 1.0 / 16.0) discard;
   }
-  bool bridge = !round && overWater(on);
   vec3 c;
   ivec2 ai = ivec2(a);
   float px = ad * 16.0, edge = (w - ad) * 16.0;
-  if (pass == 0) c = bridge ? BARK[0] : mix(EARTH[0], DEEP[1], 0.3);
+  if (pass == 0) c = bridge ? BARK[0] : style == 0 ? mix(EARTH[0], DEEP[1], 0.3) : mix(EARTH[0], GREEN[1], 0.52);
   else if (bridge) {
     // Planks across the way, a dark gap between, rails along its sides with a post every tile.
     float sx = along * 16.0, k = floor(sx / 4.0);
@@ -188,17 +201,26 @@ void main() {
     else c = hash(int(k), 0, 91) > 0.5 ? BARK[2] : BARK[3];
     if (edge >= 2.0 && edge < 3.0) c = mix(c, BARK[0], 0.5);
   } else {
-    c = vnoise(a.x / 15.0, a.y / 8.0, 41) > 0.62 ? EARTH[2] : EARTH[1];
+    float wear = vnoise(a.x / 15.0, a.y / 8.0, 41);
+    c = wear > 0.62 ? EARTH[2] : EARTH[1];
     if (style == 2 && !round) {
-      // Two ruts, darker, a little wider here and there; a worn crown between, grass in its very middle.
-      float rut = hw * 16.0 * 0.45, wide = vnoise(along * 16.0 / 7.0, d < 0.0 ? 1.0 : 2.0, 47) > 0.6 ? 2.5 : 1.5;
-      if (abs(px - rut) < wide) c = mix(EARTH[0], EARTH[1], 0.3);
-      else if (px < rut - 3.0 && vnoise(a.x / 9.0, a.y / 9.0, 48) > 0.55) c = EARTH[2];
-      if (px < 2.0 && hash(ai.x >> 1, ai.y >> 1, 49) > 0.9) c = GREEN[1];
+      // A broken pair of ruts. The dry stretches lose their dark centres and the grass comes back.
+      float rut = abs(px - 11.5 - 2.0 * wear);
+      float grain = hash(ai.x >> 1, ai.y >> 1, 49);
+      if (rut < 1.3 + wear + grain && wear < 0.72) c = mix(EARTH[0], EARTH[1], 0.24 + 0.8 * wear);
+      else if (rut < 4.0 && grain > 0.42) c = mix(c, EARTH[2], 0.48);
+      else if (px < 3.0 && wear < 0.34) c = mix(c, GREEN[1], grain > 0.8 ? 0.65 : 0.28);
     } else if (style == 1 && !round && px < 4.0 && vnoise(a.x / 7.0, a.y / 7.0, 52) > 0.45) c = EARTH[2];
     else if (style == 0) c = hash(ai.x, ai.y >> 1, 44) > 0.96 ? EARTH[2] : EARTH[1];
     // The verge creeping in at the edge, a stone now and then.
-    if (edge < 2.0 && hash(ai.x, ai.y, 50) > 0.6) c = mix(c, GREEN[1], 0.45);
+    if (style == 0) {
+      if (edge < 2.0 && hash(ai.x, ai.y, 50) > 0.6) c = mix(c, GREEN[1], 0.45);
+    } else if (edge < 5.0 + wear * 2.0) {
+      float grass = hash(ai.x, ai.y, 50);
+      if (edge < 1.0 + 2.0 * wear + 2.8 * grass) c = mix(c, GREEN[1], grass > 0.67 ? 0.72 : 0.38);
+      int leaf = tuft(ai.x, ai.y);
+      if (leaf != 0) c = leaf < 0 ? GREEN[0] : GREEN[3];
+    }
     if (hash(ai.x >> 1, ai.y, 43) > 0.994) c = STONE[1];
   }
   colour = vec4(c * lightAt(p), bridge ? ${MARK.bridge} : ${MARK.road});
