@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 
 import type { StreetRequest } from "@sequoia-leaf/core";
+import { apron, motor } from "@sequoia-leaf/country/city/buggy.ts";
 import { report } from "@sequoia-leaf/country/city/report.ts";
 import { Streets, Walk } from "@sequoia-leaf/country/city/walk.ts";
 import { WEST_GATE } from "@sequoia-leaf/world/city";
@@ -71,4 +72,48 @@ test("the page waits for a new welcome and can only ask for the answers on the c
   ]);
   link.leave();
   expect(sent.at(-1)?.input.kind).toBe("end");
+});
+
+test("steering predicts the same trip between reports, only Leaf can put the driver on foot", () => {
+  const link = new StreetLink(),
+    page = walk(),
+    server = walk();
+  let seq = 0,
+    clock = 1000;
+  link.attach({
+    state: () => ({ at: "in" }),
+    serverNow: () => clock,
+    send: (m) => {
+      if (m.t !== "street") return;
+      seq = m.seq;
+      server.input(m.input);
+    },
+  });
+  const car = (server.car = motor(apron("Juniper")));
+  car.driving = true;
+  server.step(0);
+  link.enter(page);
+  const hear = () => link.hear(structuredClone(report(server, seq, false, [], 0, clock)));
+  hear();
+  page.input({ kind: "wheel", x: 0, y: -1 });
+  for (let i = 0; i < 15; i++) {
+    server.step(1 / 15);
+    for (let n = 0; n < 4; n++) page.step(1 / 60);
+    expect(page.body.x).toBeCloseTo(server.body.x);
+    clock += 1000 / 15;
+    hear();
+  }
+  expect(page.body.x).toBeGreaterThan(apron("Juniper").x + 100);
+  page.input({ kind: "use" });
+  for (let i = 0; i < 4; i++) {
+    server.step(0.25);
+    page.step(0.25);
+  }
+  expect(page.car?.driving).toBe(true);
+  expect(server.car.driving).toBe(false);
+  hear();
+  expect(page.car).toEqual(server.car);
+  expect(page.body.y).toBe(server.body.y);
+  link.status("closed");
+  expect(page.car).toBeNull();
 });

@@ -7,6 +7,8 @@ import { create, encode } from "@sequoia-leaf/factory";
 import { ESTATE_YARD, readWorld, type Site } from "@sequoia-leaf/world";
 import { readRegion } from "@sequoia-leaf/world/regions";
 
+import { placeHome } from "./stage.ts";
+
 const YARDS = 46;
 const capacity = (sites: readonly Site[]) => sites.filter((s) => s.kind === "home").length;
 
@@ -57,10 +59,15 @@ async function hold(base: string, op: unknown): Promise<void> {
 /** Keep Tester on the same capital estate across both yard sizes. */
 async function own(base: string, yard: "small" | "large" | "buggy"): Promise<void> {
   const world = readWorld(await (await ask(base, "/v1/game/world/regions/0/world.json")).text());
+  if (yard === "buggy") {
+    const driver = create({ tier: 8, seed: 3 });
+    await (await ask(base, "/test/play/works", { text: encode(driver) })).text();
+    await placeHome(base, world, driver);
+    return;
+  }
   const home = world.sites.find((s) => s.kind === "home" && s.town === 0 && roomy(s, ESTATE_YARD));
   if (!home) throw new Error("No capital estate fits the largest yard");
-  const staged = yard === "buggy" ? { text: encode(create({ tier: 8, seed: 3 })) } : { yard };
-  await (await ask(base, "/test/play/works", staged)).text();
+  await (await ask(base, "/test/play/works", { yard })).text();
   await hold(base, { home: home.id });
 }
 
