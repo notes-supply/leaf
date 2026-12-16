@@ -88,6 +88,19 @@ test("a full receiving line holds the fleet to its capacity, then drains every l
   expect(route(y).sizes.every((n) => n === 0)).toBe(true);
 });
 
+test("switching the queue changes both yards for a running viewer, but unloading it does not", () => {
+  const { y } = player(160, true);
+  const r = route(y);
+  delete r.queued;
+  const hands = () => [F.handOf(y), F.yardHandOf(y, null), F.yardHandOf(y, SITE)];
+  const old = hands();
+  must(y, { do: "queueAtDock", route: r.id, site: SITE });
+  const enabled = hands();
+  expect(enabled.map((h, i) => h !== old[i])).toEqual([true, true, true]);
+  run(y, r.since + F.oneWay(r.length) + 10);
+  expect(hands()).toEqual(enabled);
+});
+
 test("an older route keeps its timetable until its owner chooses the queue at either end", () => {
   const { y } = player(160, true);
   const r = route(y);

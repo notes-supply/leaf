@@ -60,8 +60,19 @@ function setOf(y: Yard): unknown[] {
   return [y.land.id ?? keptLandOf(y.land), y.site, y.plots, cleared, null, null, [...y.felled], pieces, lined];
 }
 
-/** A cart route as Leaf and its owner set it (`routes.ts`): its ends (a town's, for one to a town), length, carts and timetable; not what rides it. */
-const routeOf = (r: Route): unknown[] => [r.from, r.load, r.to, r.drop, r.town, r.length, r.carts, r.since, r.phase];
+/** The owner sets whether loads can queue. Which loads have arrived changes as the yard runs. */
+const routeOf = (r: Route): unknown[] => [
+  r.from,
+  r.load,
+  r.to,
+  r.drop,
+  r.town,
+  r.length,
+  r.carts,
+  r.since,
+  r.phase,
+  ...(r.queued ? [true] : []),
+];
 
 /** Everything of a player's state that a command or Leaf changes and a tick does not, as text. */
 export function handOf(y: Yard): string {
