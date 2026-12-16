@@ -1,6 +1,7 @@
 import { type AboutChange, readAboutChange } from "./about.ts";
 import { type GameId, gameId } from "./games.ts";
 import { parsePlayerId, type PlayerId } from "./player.ts";
+import type { StreetRequest } from "./street.ts";
 import { HELD, type Held, type Line } from "./talk.ts";
 
 export const LIVE_PATH = "/v1/game/live";
@@ -25,6 +26,7 @@ export const Op = { Move: 1, Snapshot: 2 } as const;
 
 export const Flag = {
   Moving: 1,
+  InCountry: 128,
 } as const;
 
 export interface Motion {
@@ -163,6 +165,7 @@ export function isAct(kind: string, arg: string): boolean {
 }
 
 export type ToServer =
+  | StreetRequest
   | { t: "join"; room: string }
   | { t: "leave" }
   | { t: "act"; kind: string; arg: string }
@@ -196,6 +199,7 @@ export const CLOSE = {
 export const reconnects = (code: number): boolean => code !== CLOSE.replaced && code !== CLOSE.signedOut;
 
 export type ToClient =
+  | { t: "street"; state: unknown }
   | {
       t: "welcome";
       v: number;
@@ -390,6 +394,8 @@ export function readToClient(text: string): ToClient | null {
       return num(v.id) ? { t: "left", id: v.id } : null;
     case "act":
       return num(v.id) && str(v.kind) && str(v.arg) ? { t: "act", id: v.id, kind: v.kind, arg: v.arg } : null;
+    case "street":
+      return { t: "street", state: v.state };
     case "pong":
       return num(v.c) && num(v.s) ? { t: "pong", c: v.c, s: v.s } : null;
     case "about":

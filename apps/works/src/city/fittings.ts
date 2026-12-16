@@ -1,3 +1,4 @@
+import type { Fixture } from "@sequoia-leaf/country/city/plan.ts";
 /** The stock, tools and furniture of the public rooms. Every piece has a footprint in the plan. */
 import { CREAM, GOLD, GREEN, INK, PAPER, SKY } from "@sequoia-leaf/kit/palette.ts";
 import { ell, R } from "@sequoia-leaf/kit/pix.ts";
@@ -5,7 +6,6 @@ import type { Ctx } from "@sequoia-leaf/kit/util.ts";
 import type { Shop } from "@sequoia-leaf/world/city";
 
 import { CLAY, IRON, LILAC, STEEL } from "../art/pal.ts";
-import type { Fixture } from "./plan.ts";
 import { bar, boards, bookshelf, dial, lamp, line, planter, roofOf, WOOD } from "./woodwork.ts";
 
 function meal(g: Ctx, x: number, y: number): void {

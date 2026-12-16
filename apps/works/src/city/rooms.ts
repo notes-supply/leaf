@@ -1,3 +1,4 @@
+import { type Plan, plan } from "@sequoia-leaf/country/city/plan.ts";
 /** A room is painted from the same footprint the walker tests. Coordinates start at the back wall. */
 import { CREAM, GOLD, GREEN, INK, PAPER, SKY, STONE } from "@sequoia-leaf/kit/palette.ts";
 import { ell, R } from "@sequoia-leaf/kit/pix.ts";
@@ -7,7 +8,6 @@ import type { Shop } from "@sequoia-leaf/world/city";
 import { CLAY, HULL, IRON, type Sprite, STEEL, TEAL } from "../art/pal.ts";
 import type { Age } from "./ages.ts";
 import { fitting, loaf, pigeon } from "./fittings.ts";
-import { type Plan, plan } from "./plan.ts";
 import {
   bar,
   boards,

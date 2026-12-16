@@ -5,6 +5,7 @@
  */
 import { afterEach, describe, expect, jest, test } from "bun:test";
 
+import { WALKS } from "@sequoia-leaf/country/figure/feel.ts";
 import { at, BELT, build, check, CRATE, create, DEPOT, NONE, TUNNEL, type Yard } from "@sequoia-leaf/factory";
 import { near, xy } from "@sequoia-leaf/factory/test/near.ts";
 import { deck } from "@sequoia-leaf/kit/card.ts";
@@ -13,7 +14,6 @@ import { noKeysHeld } from "@sequoia-leaf/kit/keys.ts";
 import { LONG_PRESS } from "@sequoia-leaf/kit/press.ts";
 
 import { ctx, type FakeLeaf, isRecord, opened, until, useFakeLeaf } from "../test/fake-leaf.ts";
-import { WALKS } from "./figure/feel.ts";
 import { leave, placeYou, you } from "./figure/you.ts";
 import { aimOf } from "./hand.ts";
 import { WORKS_KEYS } from "./keymap.ts";

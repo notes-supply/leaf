@@ -1,9 +1,8 @@
+import { type Line, PLACES } from "@sequoia-leaf/country/city/neighbours.ts";
+import { above, stepsOfHall, threshold, type Walk } from "@sequoia-leaf/country/city/walk.ts";
 import { el } from "@sequoia-leaf/kit/dom.ts";
 import type { Scope } from "@sequoia-leaf/kit/scope.ts";
 import type { Point } from "@sequoia-leaf/world";
-
-import { type Line, PLACES } from "./neighbours.ts";
-import { above, stepsOfHall, threshold, type Walk } from "./walk.ts";
 
 interface Actions {
   home?: string;
@@ -54,8 +53,7 @@ export function controls(life: Scope, parent: HTMLElement, walk: Walk, actions: 
   const toggleMap = (keep = false) => {
     if (walk.room) return;
     if (!walk.map) {
-      walk.stop();
-      walk.conversation = null;
+      walk.input({ kind: "stop" });
     }
     keys.clear();
     walk.map = !walk.map;
@@ -64,7 +62,7 @@ export function controls(life: Scope, parent: HTMLElement, walk: Walk, actions: 
   const map = button("Map", () => toggleMap(), "city-atlas");
   map.setAttribute("aria-keyshortcuts", "M");
   links.append(zoom, map);
-  const prompt = button("", () => walk.act(), "city-action");
+  const prompt = button("", () => walk.input({ kind: "use" }), "city-action");
   prompt.setAttribute("aria-keyshortcuts", "E");
   const meet = el("div", "city-talk", { "aria-live": "polite" });
   const hint = el("div", "city-hint", { hidden: true });
@@ -81,7 +79,7 @@ export function controls(life: Scope, parent: HTMLElement, walk: Walk, actions: 
         dy += d[1];
       }
     }
-    if (!walk.map) walk.steer(dx, dy);
+    if (!walk.map) walk.input({ kind: "steer", x: dx, y: dy });
     else if (dt && (dx || dy)) {
       const by = (dt * -520) / Math.hypot(dx, dy);
       actions.pan(dx * by, dy * by);
@@ -105,17 +103,17 @@ export function controls(life: Scope, parent: HTMLElement, walk: Walk, actions: 
       keys.add(k);
       move();
     } else if (k === "escape") {
-      if (walk.conversation) walk.conversation = null;
+      if (walk.conversation) walk.input({ kind: "close" });
       else actions.goHome?.();
     } else if (k === "+" || k === "=") actions.zoom(1);
     else if (k === "-") actions.zoom(-1);
     else if (walk.conversation && Number(k) > 0) {
       const reply = walk.conversation.replies?.[Number(k) - 1];
-      if (reply) walk.conversation = reply[1]();
+      if (reply) walk.input({ kind: "reply", index: Number(k) - 1 });
     } else if (k === " " || k === "enter" || k === "e") {
       if (walk.map) return toggleMap();
-      if (walk.conversation) walk.conversation = null;
-      else walk.act();
+      if (walk.conversation) walk.input({ kind: "close" });
+      else walk.input({ kind: "use" });
     }
   };
   life.on(window, "keydown", keydown, { capture: true });
@@ -141,7 +139,7 @@ export function controls(life: Scope, parent: HTMLElement, walk: Walk, actions: 
     span = 0;
     press = null;
     keys.clear();
-    walk.stop();
+    walk.input({ kind: "stop" });
   };
   life.on(window, "blur", clear);
   life.on(
@@ -209,7 +207,7 @@ export function controls(life: Scope, parent: HTMLElement, walk: Walk, actions: 
     if (!press.drag && !moved) return;
     if (!walk.room && !walk.map && actions.far()) toggleMap(true);
     if (walk.map) actions.pan(press.drag ? mx : dx, press.drag ? my : dy);
-    else walk.steer(moved ? dx : 0, moved ? dy : 0);
+    else walk.input({ kind: "steer", x: moved ? dx : 0, y: moved ? dy : 0 });
     press.drag = true;
   });
   life.on(root, "pointerleave", () => {
@@ -241,7 +239,11 @@ export function controls(life: Scope, parent: HTMLElement, walk: Walk, actions: 
     const mapText = walk.map ? "Back" : "Map";
     if (map.textContent !== mapText) map.textContent = mapText;
     if (map.hidden !== !!walk.reveal) map.hidden = !!walk.reveal;
-    const at = walk.map ? "Drag to explore" : walk.destination || walk.district;
+    const at = walk.connecting
+      ? "Joining the street…"
+      : walk.map
+        ? "Drag to explore"
+        : walk.destination || walk.district;
     const floor = walk.floor;
     const district = walk.destination
       ? "Walking to"
@@ -256,7 +258,7 @@ export function controls(life: Scope, parent: HTMLElement, walk: Walk, actions: 
           : "Guild City";
     if (label.textContent !== at) label.textContent = at;
     if (area.textContent !== district) area.textContent = district;
-    const action = walk.map || walk.body.going ? null : walk.prompt;
+    const action = walk.connecting || walk.map || walk.body.going ? null : walk.prompt;
     const text = action?.label ?? "";
     if (prompt.textContent !== text) prompt.textContent = text;
     const hide = !text;
@@ -288,32 +290,33 @@ export function controls(life: Scope, parent: HTMLElement, walk: Walk, actions: 
     if (!line) return;
     const replies = el("div", "city-replies");
     meet.classList.toggle("city-directions", !!line.routes);
-    const route = (name: string, at: Point, go: () => void) => {
+    const route = (name: string, target: Point, go: () => void) => {
       const item = button(name, go, "city-route");
-      const angle = Math.atan2(at.y - walk.body.y, at.x - walk.body.x);
+      const angle = Math.atan2(target.y - walk.body.y, target.x - walk.body.x);
       item.style.setProperty("--bearing", Math.round((angle * 4) / Math.PI) * 45 + "deg");
       replies.append(item);
     };
-    for (const store of line.routes ?? []) {
+    for (const [index, store] of (line.routes ?? []).entries()) {
       const lot = walk.streets.shops.find((s) => s.use === store);
-      if (lot) route(PLACES[store].name, threshold(lot), () => walk.follow(store));
+      if (lot) route(PLACES[store].name, threshold(lot), () => walk.input({ kind: "route", index }));
     }
-    if (line.hall) route(line.routes ? "Guild hall" : "Walk to Guild hall", stepsOfHall, () => walk.toHall());
+    if (line.hall)
+      route(line.routes ? "Guild hall" : "Walk to Guild hall", stepsOfHall, () => walk.input({ kind: "hall" }));
     if (line.place)
       replies.append(
         button((line.who === PLACES[line.place].name ? "Enter " : "Walk to ") + PLACES[line.place].name, () =>
-          walk.follow(),
+          walk.input({ kind: "route", index: 0 }),
         ),
       );
-    for (const [answer, reply] of line.replies ?? [])
+    for (const [index, [answer]] of (line.replies ?? []).entries())
       replies.append(
         button(answer, () => {
-          walk.conversation = reply();
+          walk.input({ kind: "reply", index });
         }),
       );
     replies.append(
       button(line.replies && !line.routes && !line.object ? "See you" : "Close", () => {
-        walk.conversation = null;
+        walk.input({ kind: "close" });
       }),
     );
     meet.append(el("strong", "", { text: line.who }), el("p", "", { text: line.text }), replies);

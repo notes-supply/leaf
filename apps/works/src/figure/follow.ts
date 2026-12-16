@@ -1,3 +1,4 @@
+import { VIEW } from "@sequoia-leaf/country/figure/feel.ts";
 /**
  * The view going with the player's figure, as the town's does: eased, and the same at any frame rate.
  * Dragging the view looks round without moving the figure, and a view that was dragged stays where it
@@ -11,8 +12,6 @@
  * where the middle of the view goes. Places are in the yard's pixels.
  */
 import type { Place } from "@sequoia-leaf/factory";
-
-import { VIEW } from "./feel.ts";
 
 /**
  * A look ahead (`look`, from the mover) kept within the clear part of the view, `half` of it across

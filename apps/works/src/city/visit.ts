@@ -1,3 +1,4 @@
+import { Walk } from "@sequoia-leaf/country/city/walk.ts";
 import { el } from "@sequoia-leaf/kit/dom.ts";
 import type { Scope } from "@sequoia-leaf/kit/scope.ts";
 import { heard, note, sfx, tone } from "@sequoia-leaf/kit/sound.ts";
@@ -20,7 +21,7 @@ import { S, toPage, toYard } from "../state.ts";
 import { place } from "../view/camera.ts";
 import { city } from "./capital.ts";
 import { controls } from "./controls.ts";
-import { Walk } from "./walk.ts";
+import { streetLink } from "./network.ts";
 
 const fit = (want: number, minimum = 16) => {
   const stops = restsShown();
@@ -70,6 +71,8 @@ export function cityDoor(life: Scope, fromTown: boolean, choosing: boolean, leav
       bump: () => sfx.knock(),
       aside() {},
     }));
+    streetLink.enter(walk);
+    let room = walk.room;
     let talking = walk.conversation;
     let heardChime = false;
     const back = keepView();
@@ -133,8 +136,8 @@ export function cityDoor(life: Scope, fromTown: boolean, choosing: boolean, leav
         if (target !== zoomSteps()) frameAt(target, street());
         zoomBy = 0;
       }
-      const room = walk.room;
-      walk.step(dt);
+      streetLink.frame(dt);
+      if (!walk.connecting) walk.step(dt);
       if (talking !== walk.conversation) {
         talking = walk.conversation;
         if (talking) sfx.talk(162 + (talking.who.charCodeAt(0) % 11) * 19, talking.text.length / 8);
@@ -145,6 +148,7 @@ export function cityDoor(life: Scope, fromTown: boolean, choosing: boolean, leav
           for (const [i, n] of [0, 7, 3, 0].entries()) tone(note(n), 0.86, { vol: 0.065, type: "sine", at: i * 0.32 });
       }
       if (walk.room !== room) {
+        room = walk.room;
         const b = walk.room;
         if (b) {
           sfx.ding();
@@ -163,6 +167,7 @@ export function cityDoor(life: Scope, fromTown: boolean, choosing: boolean, leav
     };
     city.tick(0);
     visit.hold(() => {
+      streetLink.leave();
       city.walk = null;
       city.tick = () => {};
       city.end = () => {};

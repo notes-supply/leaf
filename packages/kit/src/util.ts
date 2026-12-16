@@ -1,13 +1,8 @@
-import type { Rect } from "@sequoia-leaf/core";
+import { must, type Rect } from "@sequoia-leaf/core";
 
-export { clamp, hash, type Pt, type Rect, vnoise } from "@sequoia-leaf/core";
+export { clamp, hash, must, type Pt, type Rect, vnoise } from "@sequoia-leaf/core";
 
 export type Ctx = CanvasRenderingContext2D;
-
-export function must<T>(v: T | null | undefined, what = "value"): T {
-  if (v === null || v === undefined) throw new Error(`missing ${what}`);
-  return v;
-}
 
 /**
  * Where canvases come from: the page's document, or, for the pictures Leaf draws off the page (the Discord videos,

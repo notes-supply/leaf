@@ -1,3 +1,4 @@
+import { Streets, type Walk } from "@sequoia-leaf/country/city/walk.ts";
 /** The streets the country shows at every scale. The Works page owns the walk and the camera. */
 import type { Painter } from "@sequoia-leaf/kit/painter.ts";
 import type { Scope } from "@sequoia-leaf/kit/scope.ts";
@@ -10,7 +11,6 @@ import { yourLook } from "../figure/you.ts";
 import { inSteps } from "../steps.ts";
 import { framing, place } from "../view/camera.ts";
 import { CityPaint } from "./street.ts";
-import { Streets, type Walk } from "./walk.ts";
 
 interface Capital {
   streets: Streets | null;
@@ -47,7 +47,7 @@ export async function makeCapital(country: Country, held: Scope): Promise<void> 
 export function drawCapital(p: Painter, corner: Pt): void {
   const { paint, streets, walk } = city;
   if (!paint || !streets) return;
-  if (streets.order) streets.filled(streets.order.filled, walk?.body);
+  if (streets.order && !walk?.send) streets.filled(streets.order.filled, walk?.body);
   const k = framing.k;
   const left = corner.x + place.x * 16,
     top = corner.y + place.y * 16;

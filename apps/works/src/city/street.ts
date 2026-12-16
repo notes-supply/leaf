@@ -1,3 +1,8 @@
+import { type Errand, errands, neighbours } from "@sequoia-leaf/country/city/errands.ts";
+import { benches, board, lamps, trees, well as water } from "@sequoia-leaf/country/city/green.ts";
+import { type Hat, passer, PLACES } from "@sequoia-leaf/country/city/neighbours.ts";
+import type { Visitor } from "@sequoia-leaf/country/city/report.ts";
+import { hostAt, type Streets, threshold, type Walk } from "@sequoia-leaf/country/city/walk.ts";
 import { CREAM, GOLD, GREEN, INK, PAPER, SKY } from "@sequoia-leaf/kit/palette.ts";
 import { ell, R } from "@sequoia-leaf/kit/pix.ts";
 import { bake, type Body, type Dir, FOOT_X, FOOT_Y, lookFor, paintSkin, posed } from "@sequoia-leaf/kit/skin.ts";
@@ -9,15 +14,12 @@ import { bench, crates, lamp, sign, well } from "../art/country/sprites.ts";
 import { bush, fern } from "../art/nature.ts";
 import { type Sprite } from "../art/pal.ts";
 import { birch, giant, tree } from "../art/woods.ts";
+import { SKINS } from "../figure/skins.ts";
 import { ageOf, laterFront } from "./ages.ts";
-import { type Errand, errands, neighbours } from "./errands.ts";
 import { front } from "./front.ts";
-import { benches, board, lamps, trees, well as water } from "./green.ts";
-import { type Hat, passer, PLACES } from "./neighbours.ts";
 import { room } from "./rooms.ts";
 import { emblem } from "./signs.ts";
 import { bed, flagstones, verge } from "./verge.ts";
-import { hostAt, type Streets, threshold, type Walk } from "./walk.ts";
 import { roofOf, WOOD } from "./woodwork.ts";
 
 export interface Surface {
@@ -163,9 +165,13 @@ export class CityPaint {
   }
   tap(walk: Walk, x: number, y: number): void {
     const target = this.#hit(walk, x, y);
-    if (!target) return walk.tap(x, y);
-    if ("resident" in target) return walk.hail(target.resident, target.x, target.y);
-    walk.act(target);
+    if (!target) return walk.input({ kind: "tap", x, y });
+    if ("resident" in target) return walk.input({ kind: "hail", index: target.resident.id });
+    if (target.action === "enter") {
+      const door = threshold(target.lot);
+      return walk.input({ kind: "tap", x: door.x, y: door.y - 8 });
+    }
+    walk.input({ kind: "tap", x, y });
   }
   // Keep the depth order across blocks. Refill only when the camera leaves the spare strip.
   #nearby(left: number, top: number, right: number, bottom: number): readonly Building[] {
@@ -224,8 +230,17 @@ export class CityPaint {
         v = Math.round((y - top - s.ay * scale) * k);
       p.stretch(s.c, u, v, s.c.width * k * scale, s.c.height * k * scale, a);
     };
-    const person = (name: string, x: number, y: number, dir: Dir, pose: number, wear?: Hat | null, opacity = 1) => {
-      const frame = posed((name === "traveller" && this.#mine()) || this.face(name), dir, pose);
+    const person = (
+      name: string,
+      x: number,
+      y: number,
+      dir: Dir,
+      pose: number,
+      wear?: Hat | null,
+      opacity = 1,
+      visitor?: Body,
+    ) => {
+      const frame = posed(visitor || (name === "traveller" && this.#mine()) || this.face(name), dir, pose);
       if (!frame) return;
       put(this.#keep("shade", shadow), x, y, opacity);
       put({ c: frame, ax: FOOT_X, ay: FOOT_Y }, x, y, opacity);
@@ -237,7 +252,11 @@ export class CityPaint {
           opacity,
         );
     };
-    return { put, person };
+    const visitor = (a: Visitor, opacity = 1) => {
+      const skin = SKINS.of(a.player, a.seed) ?? SKINS.plain();
+      if (skin) person("", a.x, a.y, a.way, a.pose, a.hat, opacity, skin);
+    };
+    return { put, person, visitor };
   }
   draw(p: Surface, win: Window, t: number, walk: Walk | null): void {
     const { left, top, w, h, k } = win,
@@ -246,7 +265,7 @@ export class CityPaint {
     const far = k < 0.24;
     const close = k >= 0.64;
     const actors: Item[] = [];
-    const { put, person } = this.#scene(p, win);
+    const { put, person, visitor } = this.#scene(p, win);
     const seen = (x: number, y: number, r: number) => x > left - r && x < right + r && y > top - r && y < bottom + r;
     const body = walk?.body;
     const object = (key: string, make: () => Sprite, x: number, y: number) => {
@@ -376,13 +395,20 @@ export class CityPaint {
         )
           continue;
         const waiting = walk?.caller?.resident === resident && (!walk.caller.spoke || !!walk.conversation);
-        const { x, y, dir, pose } = resident.pose(t, waiting);
+        const visit = waiting ? walk?.caller : null;
+        const { x, y, dir, pose } = visit
+          ? { x: visit.x, y: visit.y, dir: 0 as const, pose: 0 }
+          : resident.pose(walk?.clock?.() ?? t, false);
         if (!seen(x, y, 32)) continue;
         if (walk) this.#people.push({ resident, x, y });
         actors.push({ y, draw: () => person(resident.who, x, y, dir, pose) });
       }
     }
+    if (walk?.others.length) SKINS.frame();
     if (body && walk && !light && !far) {
+      for (const other of walk.others) {
+        if (seen(other.x, other.y, 32)) actors.push({ y: other.y, draw: () => visitor(other) });
+      }
       const goal = body.goingTo;
       if (goal)
         put(
@@ -407,7 +433,7 @@ export class CityPaint {
 
   /** Room walls, the people indoors and their lights share one exposure, independent of the street's dusk. */
   over(p: Surface, win: Window, t: number, walk: Walk): void {
-    const { put, person } = this.#scene(p, win);
+    const { put, person, visitor } = this.#scene(p, win);
     const { body } = walk;
     const light = walk.reveal;
     if (win.k < 0.64) {
@@ -530,6 +556,8 @@ export class CityPaint {
       drawRoom(f, landing, (landing - 1) * offset * 20);
     }
 
+    if (walk.room) for (const other of walk.others) if (other.y <= body.drawY) visitor(other, openness);
     person("traveller", body.drawX, body.drawY - body.lift, body.way, body.pose, walk.visit.hat);
+    if (walk.room) for (const other of walk.others) if (other.y > body.drawY) visitor(other, openness);
   }
 }

@@ -1,9 +1,8 @@
 import { expect, test } from "bun:test";
 
+import { Errand } from "@sequoia-leaf/country/city/errands.ts";
+import { hostAt, stairs, Streets, threshold, Walk } from "@sequoia-leaf/country/city/walk.ts";
 import { type Building, type Shop, STORES, WEST_GATE } from "@sequoia-leaf/world/city";
-
-import { Errand } from "./errands.ts";
-import { hostAt, stairs, Streets, threshold, Walk } from "./walk.ts";
 
 const inn: Shop = {
   x: WEST_GATE.x - 5,

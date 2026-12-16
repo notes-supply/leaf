@@ -8,7 +8,8 @@
  *
  * Nothing here draws or reads the page: it runs in Bun (`lab-run.ts`, the tests) and in the page alike.
  */
-import { FINGER } from "../src/figure/feel.ts";
+import { FINGER } from "@sequoia-leaf/country/figure/feel.ts";
+
 import { Finger, type Held } from "../src/figure/finger.ts";
 
 /** A place, in the country's pixels or on the screen. */

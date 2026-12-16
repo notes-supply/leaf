@@ -1,3 +1,7 @@
+import { ALL_LAND, drain, type LandAsk, type Search, Wanted } from "@sequoia-leaf/country/figure/asking.ts";
+import type { Course, Rounding } from "@sequoia-leaf/country/figure/course.ts";
+import { arcPace, DRIVE, turnAt } from "@sequoia-leaf/country/figure/feel.ts";
+import { Steering, STEP, Ticks } from "@sequoia-leaf/country/figure/ticks.ts";
 /**
  * The pony trap as it is driven, by the page's model of moving (`ticks.ts`: fixed steps, drawn between
  * the last two). Its numbers are `DRIVE` (`feel.ts`).
@@ -23,12 +27,8 @@
 import { blocked, type Place, type Solid, SQUARE, unsound } from "@sequoia-leaf/factory";
 
 import { ROLL, TURNS_A_SECOND } from "../art/trap.ts";
-import { ALL_LAND, drain, type LandAsk, type Search, Wanted } from "./asking.ts";
-import type { Course, Rounding } from "./course.ts";
-import { arcPace, DRIVE, turnAt } from "./feel.ts";
 import type { Lines } from "./lines.ts";
 import { type Asking, type Ground, Reins } from "./reins.ts";
-import { Steering, STEP, Ticks } from "./ticks.ts";
 import { type Face, faceOf } from "./trap-face.ts";
 import { aimAhead, brakedFrom, CUT, headingOf, type Rail, railOn, trapRounding } from "./trap-rail.ts";
 import type { Found, Onward, OnWay, Planned, Route } from "./trap-way.ts";

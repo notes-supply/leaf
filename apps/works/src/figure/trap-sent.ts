@@ -1,3 +1,4 @@
+import type { LandAsk, Search } from "@sequoia-leaf/country/figure/asking.ts";
 /**
  * Where the pony trap is sent, and the way it goes there by (`abroad.ts`: a press, Home, a place of
  * yours): straight or round what is near; else by the lanes and roads (`roadStopsTo`: your town's
@@ -9,7 +10,6 @@
 import type { Place, Solid } from "@sequoia-leaf/factory";
 import type { Region } from "@sequoia-leaf/land";
 
-import type { LandAsk, Search } from "./asking.ts";
 import { COUNTRY_MOST, type RoadStops, roadStopsTo } from "./route.ts";
 import { type Found, TRAP_ROOM, trapWayTo } from "./trap-way.ts";
 import { NEAREST, STUCK, type Trap } from "./trap.ts";

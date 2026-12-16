@@ -1,6 +1,6 @@
+import { must } from "@sequoia-leaf/core";
 /** Short visits between real doors. Survey the lanes once, then only advance the people in view. */
-import { type Dir, WALK } from "@sequoia-leaf/kit/skin.ts";
-import { must } from "@sequoia-leaf/kit/util.ts";
+import { type Dir, WALK } from "@sequoia-leaf/core/poses.ts";
 import type { Point } from "@sequoia-leaf/world";
 import { type Building, door, shop, WEST_GATE } from "@sequoia-leaf/world/city";
 
@@ -18,9 +18,11 @@ export class Errand {
   readonly steps: readonly Point[];
   readonly pace: number;
   readonly offset: number;
+  readonly id: number;
   #waiting = 0;
   #delay = 0;
-  constructor(steps: readonly Point[], seed: number) {
+  constructor(steps: readonly Point[], seed: number, id = seed) {
+    this.id = id;
     this.who = neighbours[seed % neighbours.length] ?? "porter";
     this.steps = steps;
     this.pace = 2.45 + (seed % 11) * 0.13;
@@ -83,6 +85,8 @@ export function* errands(streets: Streets, routes: Map<Building, Errand>): Gener
     if (!end) continue;
     const steps: Point[] = [];
     for (let n = end; n >= 0; n = prev.get(n) ?? -1) steps.push(tile(n));
-    routes.set(home, new Errand(steps.toReversed(), seed));
+    const resident = new Errand(steps.toReversed(), seed, start);
+    routes.set(home, resident);
+    streets.residents.set(start, { home, resident });
   }
 }

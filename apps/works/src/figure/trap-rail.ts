@@ -1,3 +1,6 @@
+import type { Course, Rounding } from "@sequoia-leaf/country/figure/course.ts";
+import { DRIVE } from "@sequoia-leaf/country/figure/feel.ts";
+import { STEP } from "@sequoia-leaf/country/figure/ticks.ts";
 /**
  * The pony trap on its way's line, driven by itself (`trap.ts`, `#rails`): the line with its corners
  * rounded on arcs the trap can drive at the pace it has there, each kept clear of what stands by it
@@ -5,9 +8,6 @@
  */
 import type { Place, Solid } from "@sequoia-leaf/factory";
 
-import type { Course, Rounding } from "./course.ts";
-import { DRIVE } from "./feel.ts";
-import { STEP } from "./ticks.ts";
 import { TRAP_ROOM } from "./trap-way.ts";
 
 /**

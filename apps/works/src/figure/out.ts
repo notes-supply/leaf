@@ -1,4 +1,7 @@
 import { playerId, visitRoom } from "@sequoia-leaf/core";
+import { ALL_LAND, type LandAsk, type Search } from "@sequoia-leaf/country/figure/asking.ts";
+import { HOP } from "@sequoia-leaf/country/figure/feel.ts";
+import { known } from "@sequoia-leaf/country/figure/walker.ts";
 /**
  * You out of your gate: on a yard on its site, your figure is the country's (`abroad.ts`), walked by
  * the site's solids (`gate.ts`: the yard's inside its fence, wild land and the country outside it,
@@ -43,18 +46,15 @@ import { giveWay, hearDid, watchingYard } from "../yard.ts";
 import { homeAt } from "../yours.ts";
 import { drivenRoad } from "../zoom.ts";
 import { Abroad } from "./abroad.ts";
-import { ALL_LAND, type LandAsk, type Search } from "./asking.ts";
 import { type Claim, claimsIn, whoseAt } from "./claims.ts";
 import { Crowd } from "./crowd.ts";
 import { floorOf } from "./dust.ts";
-import { HOP } from "./feel.ts";
 import { drawThrough, headMark, markOver } from "./found.ts";
 import { type Beside, INSIDE, outsideGate, type SiteSolids, siteSolids } from "./gate.ts";
 import type { Ground } from "./reins.ts";
 import { COUNTRY_MOST } from "./route.ts";
 import { inDoorway, type TownGate, townGate } from "./square.ts";
 import { Trip } from "./trip.ts";
-import { known } from "./walker.ts";
 import { doorOf, goesOut, type Put } from "./you.ts";
 
 /** How far apart two places are, in pixels. */

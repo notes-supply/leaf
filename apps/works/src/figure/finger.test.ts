@@ -5,13 +5,13 @@
  */
 import { describe, expect, test } from "bun:test";
 
+import { FINGER } from "@sequoia-leaf/country/figure/feel.ts";
+import { Walker } from "@sequoia-leaf/country/figure/walker.ts";
 import type { Solid } from "@sequoia-leaf/factory";
 
-import { FINGER } from "./feel.ts";
 import { Finger } from "./finger.ts";
 import { linesOf } from "./lines.ts";
 import { Trap } from "./trap.ts";
-import { Walker } from "./walker.ts";
 
 const OPEN: Solid = { version: () => 0, at: () => null };
 const NONE = { step: () => {}, pullUp: () => {}, bump: () => {}, aside: () => {} };

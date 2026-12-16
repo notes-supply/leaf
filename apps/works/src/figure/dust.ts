@@ -1,3 +1,4 @@
+import { type Raised, UNDERFOOT } from "@sequoia-leaf/country/figure/feel.ts";
 /**
  * What your feet meet: dust or blades of grass by the ground underfoot, at a walk, a run and pulling
  * up (`UNDERFOOT` in `feel.ts`), a puff where you bump into something or are put aside, and the step's
@@ -15,7 +16,6 @@ import { sfx } from "@sequoia-leaf/kit/sound.ts";
 import { makeCanvas } from "@sequoia-leaf/kit/util.ts";
 
 import type { YardGround } from "../ground-source.ts";
-import { type Raised, UNDERFOOT } from "./feel.ts";
 import { notYou } from "./found.ts";
 
 /** The most bits alive at once. */

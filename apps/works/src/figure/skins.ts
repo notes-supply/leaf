@@ -21,7 +21,7 @@ export const PER_FRAME = 4;
 
 /** How a look is baked for a name (or the plain one, for none), and how somebody's own skin is asked for (it comes later, or never). */
 export interface Makers<B> {
-  readonly look: (name: string | null) => B;
+  readonly look: (name: string | number | null) => B;
   readonly own: (player: string, come: (body: B) => void) => void;
 }
 
@@ -73,7 +73,7 @@ export class Skins<B = Body> {
   }
 
   /** Somebody's figure to draw now, kept as drawn this frame; null while they wait (above). */
-  of(player: string, name: string): B | null {
+  of(player: string, name: string | number): B | null {
     const had = this.#kept.get(player);
     if (had !== undefined) {
       had.drawn = this.#frame;

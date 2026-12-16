@@ -1,4 +1,5 @@
 import { entrance, townHall } from "@sequoia-leaf/core/interiors.ts";
+import { FACING } from "@sequoia-leaf/country/figure/figure.ts";
 import { dialog } from "@sequoia-leaf/kit/dialog.ts";
 import { el, icon, lessMotion } from "@sequoia-leaf/kit/dom.ts";
 import { scope } from "@sequoia-leaf/kit/scope.ts";
@@ -7,7 +8,6 @@ import { makeCanvas } from "@sequoia-leaf/kit/util.ts";
 
 import { TILE } from "../art/belts.ts";
 import { thanksSign } from "../art/thanks-sign.ts";
-import { FACING } from "../figure/figure.ts";
 import { lens } from "../hq/lens.ts";
 import { scene } from "../hq/scene.ts";
 import { storey } from "../hq/storey.ts";
