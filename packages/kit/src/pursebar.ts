@@ -76,11 +76,11 @@ export function fly(what: Flier, from: Pt, to: Pt, count: number, each: ((i: num
   for (let i = 0; i < count; i++) {
     const c = el("div", "k-flier", {}, typeof what === "string" ? icon(what) : what());
     document.body.append(c);
-    const { width, height } = c.getBoundingClientRect();
     const midX = (from.x + to.x) / 2 + (Math.random() - 0.5) * 90;
     const midY = Math.min(from.y, to.y) - 24 - Math.random() * 46;
+    // Centre on the flier's own box before scaling it. Reading it after every append lays out the page per coin.
     const tr = (x: number, y: number, s: number): string =>
-      `translate(${x - width / 2}px, ${y - height / 2}px) scale(${s})`;
+      `translate(${x}px, ${y}px) translate(-50%, -50%) scale(${s})`;
     const anim = c.animate(
       [
         { transform: tr(from.x, from.y, 0.5), opacity: 0 },
