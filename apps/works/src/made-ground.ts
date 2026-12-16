@@ -40,6 +40,9 @@ export function handsOf(plots: number, cleared: Cleared, clearing: readonly numb
   return { cleared, clearing, whose };
 }
 
+// The layout replaces this array when ownership changes. A clearing can change the floor with the same array.
+const settled = new WeakMap<readonly boolean[], Hands>();
+
 /**
  * Whose the land is this frame, from the yard's layout and the plots being cleared (`S.clearing`).
  * A clearing is drawn only while its plot is the yard's: one that is not (Leaf refused the purchase
@@ -50,11 +53,19 @@ export function handsNow(
   clearing: Map<Plot, unknown>,
 ): Hands {
   const { plots } = L.yard.land;
-  plots.forEach((plot, n) => {
-    if (clearing.has(plot.plot) && L.owned[n] !== true) clearing.delete(plot.plot);
+  const { owned } = L;
+  if (clearing.size === 0) {
+    let hands = settled.get(owned);
+    if (!hands) settled.set(owned, (hands = handsOf(plots.length, (n) => owned[n] === true)));
+    return hands;
+  }
+  const now: number[] = [];
+  plots.forEach(({ plot }, n) => {
+    if (!clearing.has(plot)) return;
+    if (owned[n]) now.push(n);
+    else clearing.delete(plot);
   });
-  const now = plots.flatMap((plot, n) => (clearing.has(plot.plot) ? [n] : []));
-  return handsOf(plots.length, (n) => L.owned[n] === true && !now.includes(n), now);
+  return handsOf(plots.length, (n) => owned[n] === true && !now.includes(n), now);
 }
 
 interface Part extends Box {
