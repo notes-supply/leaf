@@ -10,11 +10,13 @@ import {
   inset,
   keepView,
   look,
+  pan,
   restAt,
   restsShown,
+  zoom,
   zoomSteps,
 } from "../camera.ts";
-import { S, toYard } from "../state.ts";
+import { S, toPage, toYard } from "../state.ts";
 import { place } from "../view/camera.ts";
 import { city } from "./capital.ts";
 import { controls } from "./controls.ts";
@@ -91,7 +93,7 @@ export function cityDoor(life: Scope, fromTown: boolean, choosing: boolean, leav
     const indoor = (b: { w: number; h: number }) =>
       fit(Math.min((innerWidth - 44) / (b.w + 1), (innerHeight - 126) / (b.h + 2), 64));
     visit.on(window, "resize", () => {
-      if (walk.map || walk.room) frameAt(walk.room ? indoor(walk.room) : mapScale(), street());
+      if (walk.room) frameAt(indoor(walk.room), street());
     });
     const refresh = controls(visit, document.body, walk, {
       home,
@@ -103,19 +105,24 @@ export function cityDoor(life: Scope, fromTown: boolean, choosing: boolean, leav
         visit.close();
         leave();
       },
-      overview: (show) => {
+      overview: (show, keep) => {
         if (show) beforeMap = zoomSteps();
         zoomBy = 0;
-        frameAt(show ? mapScale() : beforeMap, street());
+        if (!keep) frameAt(show ? mapScale() : beforeMap, street());
       },
+      pan,
+      far: () => S.view.z / S.view.dpr < 0.75,
       tap: (x, y) => city.paint?.tap(walk, x, y),
+      project: (p) => toPage(p.x - place.x * 16, p.y - place.y * 16),
+      hint: (x, y) => city.paint?.hint(walk, x, y) ?? "",
       at: (u, v) => {
         const { x, y } = framedPoint(u * innerWidth, v * innerHeight);
         const p = toYard(x, y);
         return { x: p.x + place.x * 16, y: p.y + place.y * 16 };
       },
-      zoom: (by) => {
-        zoomBy += by;
+      zoom: (by, x, y) => {
+        if (walk.map) zoom(by, x ?? innerWidth / 2, y ?? innerHeight / 2);
+        else zoomBy += by;
       },
     });
     city.end = () => visit.close();
@@ -148,9 +155,11 @@ export function cityDoor(life: Scope, fromTown: boolean, choosing: boolean, leav
         } else if (restAt(streetZoom).scale < 10) frameAt(streetZoom, street());
         else frameZoom(streetZoom, 0.27);
       }
-      const p = street();
-      look(p.x, p.y, true);
-      refresh();
+      if (!walk.map) {
+        const p = street();
+        look(p.x, p.y, true);
+      }
+      refresh(dt);
     };
     city.tick(0);
     visit.hold(() => {

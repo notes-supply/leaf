@@ -189,7 +189,9 @@ let zoom = 7,
 let streetZoom = 7;
 let life = new Scope();
 let walk = new Walk(streets);
-let refresh = () => {};
+let refresh = (_dt: number) => {};
+let panX = 0,
+  panY = 0;
 let changed = true;
 function enter(store?: Store, level = 0) {
   life.close();
@@ -213,8 +215,18 @@ function enter(store?: Store, level = 0) {
   changed = true;
   let beforeMap = zoom;
   refresh = controls(life, parent, walk, {
-    overview: (open) => {
+    pan: (dx, dy) => {
+      const scale = scales[zoom] ?? 1;
+      panX -= dx / scale;
+      panY -= dy / scale;
+    },
+    far: () => (scales[zoom] ?? 1) < 0.75,
+    overview: (open, keep) => {
       if (open) beforeMap = zoom;
+      const at = walk.focus(canvas.width / k, canvas.height / k);
+      panX = keep ? left + canvas.width / (2 * k) - at.x : 0;
+      panY = keep ? top + canvas.height / (2 * k) - at.y : 0;
+      if (keep) return;
       const { x, y } = streets.size;
       const scale = Math.min((parent.clientWidth - 24) / x, (parent.clientHeight - 64) / y);
       zoom = open
@@ -230,6 +242,11 @@ function enter(store?: Store, level = 0) {
       changed = true;
     },
     tap: (x, y) => paint.tap(walk, x, y),
+    project: (p) => ({
+      x: ((p.x - left) * k * parent.clientWidth) / canvas.width,
+      y: ((p.y - top) * k * parent.clientHeight) / canvas.height,
+    }),
+    hint: (x, y) => paint.hint(walk, x, y),
     at: (u, v) => ({ x: left + (u * canvas.width) / k, y: top + (v * canvas.height) / k }),
   });
 }
@@ -247,8 +264,8 @@ function frame(t: number) {
   const w = canvas.width,
     h = canvas.height;
   const at = walk.focus(w / k, h / k);
-  left = Math.round(at.x - w / (2 * k));
-  top = Math.round(at.y - h / (2 * k));
+  left = Math.round(at.x + (walk.map ? panX : 0) - w / (2 * k));
+  top = Math.round(at.y + (walk.map ? panY : 0) - h / (2 * k));
   if (k < 0.4) {
     g.fillStyle = "#223626";
     g.fillRect(0, 0, w, h);
@@ -303,7 +320,7 @@ void fontsReady().then(() => {
     }
     if (changed || moving || previous !== walk.conversation || now - drawn > (walk.room ? 350 : 60)) {
       frame(now / 1000);
-      refresh();
+      refresh(Math.min(0.06, (now - drawn) / 1000));
       drawn = now;
       previous = walk.conversation;
     }

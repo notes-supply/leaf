@@ -3,16 +3,20 @@ import type { Scope } from "@sequoia-leaf/kit/scope.ts";
 import type { Point } from "@sequoia-leaf/world";
 
 import { type Line, PLACES } from "./neighbours.ts";
-import type { Walk } from "./walk.ts";
+import { above, stepsOfHall, threshold, type Walk } from "./walk.ts";
 
 interface Actions {
   home?: string;
   goHome?: () => void;
   out?: () => void;
-  zoom: (by: number) => void;
-  overview: (open: boolean) => void;
+  zoom: (by: number, x?: number, y?: number) => void;
+  overview: (open: boolean, keep: boolean) => void;
+  pan: (dx: number, dy: number) => void;
+  far: () => boolean;
   at: (u: number, v: number) => Point;
   tap: (x: number, y: number) => void;
+  project: (at: Point) => Point;
+  hint: (x: number, y: number) => string;
 }
 
 const button = (text: string, go: () => void, cls = "") => el("button", cls, { type: "button", text, onclick: go });
@@ -46,25 +50,28 @@ export function controls(life: Scope, parent: HTMLElement, walk: Walk, actions: 
     b.setAttribute("aria-label", by > 0 ? "Zoom in" : "Zoom out");
     zoom.append(b);
   }
-  const toggleMap = () => {
+  const keys = new Set<string>();
+  const toggleMap = (keep = false) => {
     if (walk.room) return;
     if (!walk.map) {
       walk.stop();
       walk.conversation = null;
     }
+    keys.clear();
     walk.map = !walk.map;
-    actions.overview(walk.map);
+    actions.overview(walk.map, keep);
   };
-  const map = button("Map", toggleMap, "city-atlas");
+  const map = button("Map", () => toggleMap(), "city-atlas");
   map.setAttribute("aria-keyshortcuts", "M");
   links.append(zoom, map);
   const prompt = button("", () => walk.act(), "city-action");
+  prompt.setAttribute("aria-keyshortcuts", "E");
   const meet = el("div", "city-talk", { "aria-live": "polite" });
-  const root = el("div", "city-walk", { tabindex: "-1" }, where, links, prompt, meet);
+  const hint = el("div", "city-hint", { hidden: true });
+  const root = el("div", "city-walk", { tabindex: "-1" }, where, links, prompt, meet, hint);
   parent.append(root);
   life.hold(() => root.remove());
-  const keys = new Set<string>();
-  const move = () => {
+  const move = (dt = 0) => {
     let dx = 0,
       dy = 0;
     for (const key of keys) {
@@ -74,7 +81,11 @@ export function controls(life: Scope, parent: HTMLElement, walk: Walk, actions: 
         dy += d[1];
       }
     }
-    walk.steer(dx, dy);
+    if (!walk.map) walk.steer(dx, dy);
+    else if (dt && (dx || dy)) {
+      const by = (dt * -520) / Math.hypot(dx, dy);
+      actions.pan(dx * by, dy * by);
+    }
   };
   const keydown = (e: KeyboardEvent) => {
     if (root.inert || e.target instanceof HTMLSelectElement || e.altKey || e.ctrlKey || e.metaKey || e.key === "Tab")
@@ -91,7 +102,6 @@ export function controls(life: Scope, parent: HTMLElement, walk: Walk, actions: 
     if (e.repeat) return;
     if (k === "m" || (k === "escape" && walk.map)) toggleMap();
     else if (direction[k]) {
-      if (walk.map) toggleMap();
       keys.add(k);
       move();
     } else if (k === "escape") {
@@ -121,10 +131,12 @@ export function controls(life: Scope, parent: HTMLElement, walk: Walk, actions: 
   );
   let press: { x: number; y: number; id: number; drag: boolean } | null = null;
   const touches = new Map<number, { x: number; y: number }>();
+  let hover: Point | null = null;
   let span = 0;
   let wheel = 0,
     lastWheel = 0;
   const clear = () => {
+    hover = null;
     touches.clear();
     span = 0;
     press = null;
@@ -141,7 +153,7 @@ export function controls(life: Scope, parent: HTMLElement, walk: Walk, actions: 
       lastWheel = e.timeStamp;
       wheel += e.deltaY * (e.deltaMode ? 30 : e.ctrlKey ? 5 : 1);
       if (Math.abs(wheel) >= 44) {
-        actions.zoom(-Math.sign(wheel));
+        actions.zoom(-Math.sign(wheel), e.clientX, e.clientY);
         wheel = 0;
       }
     },
@@ -163,15 +175,29 @@ export function controls(life: Scope, parent: HTMLElement, walk: Walk, actions: 
   });
   life.on(root, "pointermove", (e) => {
     const pt = touches.get(e.pointerId);
-    if (!pt) return;
+    hover = null;
+    if (!pt) {
+      if (e.target === root && e.pointerType !== "touch") {
+        const box = root.getBoundingClientRect();
+        const x = e.clientX - box.x,
+          y = e.clientY - box.y;
+        hover = { x: x / box.width, y: y / box.height };
+        hint.style.left = Math.max(100, Math.min(box.width - 100, x)) + "px";
+        hint.style.top = (y > 56 ? y - 44 : y + 22) + "px";
+      }
+      return;
+    }
+    const mx = e.clientX - pt.x,
+      my = e.clientY - pt.y;
     pt.x = e.clientX;
     pt.y = e.clientY;
     if (touches.size === 2) {
       const [a, b] = touches.values();
       if (!a || !b) return;
       const dist = Math.hypot(a.x - b.x, a.y - b.y);
+      if (walk.map) actions.pan(mx / 2, my / 2);
       if (span > 0 && (dist > span * 1.28 || dist < span * 0.78)) {
-        actions.zoom(dist > span ? 1 : -1);
+        actions.zoom(dist > span ? 1 : -1, (a.x + b.x) / 2, (a.y + b.y) / 2);
         span = dist;
       }
       return;
@@ -179,13 +205,15 @@ export function controls(life: Scope, parent: HTMLElement, walk: Walk, actions: 
     if (press?.id !== e.pointerId) return;
     const dx = e.clientX - press.x,
       dy = e.clientY - press.y;
-    if (Math.hypot(dx, dy) < 8) {
-      if (press.drag) walk.steer(0, 0);
-      return;
-    }
-    if (walk.map) toggleMap();
+    const moved = Math.hypot(dx, dy) >= 8;
+    if (!press.drag && !moved) return;
+    if (!walk.room && !walk.map && actions.far()) toggleMap(true);
+    if (walk.map) actions.pan(press.drag ? mx : dx, press.drag ? my : dy);
+    else walk.steer(moved ? dx : 0, moved ? dy : 0);
     press.drag = true;
-    walk.steer(dx, dy);
+  });
+  life.on(root, "pointerleave", () => {
+    hover = null;
   });
   life.on(root, "pointercancel", clear);
   life.on(root, "pointerup", (e) => {
@@ -201,11 +229,19 @@ export function controls(life: Scope, parent: HTMLElement, walk: Walk, actions: 
     press = null;
   });
   let before: Line | null = null;
-  function refresh() {
+  function refresh(dt = 0) {
+    if (walk.map && keys.size) move(dt);
+    const point = hover && !press && !walk.conversation ? actions.at(hover.x, hover.y) : null;
+    const caption = point ? actions.hint(point.x, point.y) : "";
+    if (hint.textContent !== caption) hint.textContent = caption;
+    if (hint.hidden !== !caption) hint.hidden = !caption;
+    const hand = walk.map || (!walk.room && actions.far());
+    const cursor = caption ? "pointer" : hand ? (press?.drag ? "grabbing" : "grab") : "crosshair";
+    if (root.style.cursor !== cursor) root.style.cursor = cursor;
     const mapText = walk.map ? "Back" : "Map";
     if (map.textContent !== mapText) map.textContent = mapText;
     if (map.hidden !== !!walk.reveal) map.hidden = !!walk.reveal;
-    const at = walk.map ? "Pick a street" : walk.destination || walk.district;
+    const at = walk.map ? "Drag to explore" : walk.destination || walk.district;
     const floor = walk.floor;
     const district = walk.destination
       ? "Walking to"
@@ -225,6 +261,25 @@ export function controls(life: Scope, parent: HTMLElement, walk: Walk, actions: 
     if (prompt.textContent !== text) prompt.textContent = text;
     const hide = !text;
     if (prompt.hidden !== hide) prompt.hidden = hide;
+    if (action) {
+      // Keep the action on the object while walking outside. In a room the stair, counter and
+      // exit are a few steps apart, so leave a clear view of the floor.
+      const pin = !hand && !walk.room ? actions.project(above(action)) : null;
+      const anchored =
+        pin &&
+        pin.y > 112 &&
+        pin.y < innerHeight - 8 &&
+        pin.x > 0 &&
+        pin.x < innerWidth &&
+        (pin.y > 233 || pin.x < innerWidth - 244);
+      const left = anchored ? Math.round(Math.max(120, Math.min(innerWidth - 120, pin.x))) + "px" : "";
+      const bottom = anchored ? innerHeight - Math.round(pin.y) + "px" : "";
+      if (prompt.style.left !== left) {
+        prompt.style.left = left;
+        prompt.classList.toggle("city-anchor", !!anchored);
+      }
+      if (prompt.style.bottom !== bottom) prompt.style.bottom = bottom;
+    }
     const line = walk.conversation;
     if (meet.hidden !== !line) meet.hidden = !line;
     if (line === before) return;
@@ -232,8 +287,24 @@ export function controls(life: Scope, parent: HTMLElement, walk: Walk, actions: 
     meet.replaceChildren();
     if (!line) return;
     const replies = el("div", "city-replies");
-    if (line.hall) replies.append(button("Walk to Guild hall", () => walk.toHall()));
-    if (line.place) replies.append(button("Walk to " + PLACES[line.place].name, () => walk.follow()));
+    meet.classList.toggle("city-directions", !!line.routes);
+    const route = (name: string, at: Point, go: () => void) => {
+      const item = button(name, go, "city-route");
+      const angle = Math.atan2(at.y - walk.body.y, at.x - walk.body.x);
+      item.style.setProperty("--bearing", Math.round((angle * 4) / Math.PI) * 45 + "deg");
+      replies.append(item);
+    };
+    for (const store of line.routes ?? []) {
+      const lot = walk.streets.shops.find((s) => s.use === store);
+      if (lot) route(PLACES[store].name, threshold(lot), () => walk.follow(store));
+    }
+    if (line.hall) route(line.routes ? "Guild hall" : "Walk to Guild hall", stepsOfHall, () => walk.toHall());
+    if (line.place)
+      replies.append(
+        button((line.who === PLACES[line.place].name ? "Enter " : "Walk to ") + PLACES[line.place].name, () =>
+          walk.follow(),
+        ),
+      );
     for (const [answer, reply] of line.replies ?? [])
       replies.append(
         button(answer, () => {
@@ -241,7 +312,7 @@ export function controls(life: Scope, parent: HTMLElement, walk: Walk, actions: 
         }),
       );
     replies.append(
-      button(line.replies ? "See you" : "Close", () => {
+      button(line.replies && !line.routes && !line.object ? "See you" : "Close", () => {
         walk.conversation = null;
       }),
     );

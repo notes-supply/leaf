@@ -13,7 +13,7 @@ import { ageOf, laterFront } from "./ages.ts";
 import { type Errand, errands, neighbours } from "./errands.ts";
 import { front } from "./front.ts";
 import { benches, board, lamps, trees, well as water } from "./green.ts";
-import { type Hat, PLACES } from "./neighbours.ts";
+import { type Hat, passer, PLACES } from "./neighbours.ts";
 import { room } from "./rooms.ts";
 import { emblem } from "./signs.ts";
 import { bed, flagstones, verge } from "./verge.ts";
@@ -78,16 +78,6 @@ function small(l: Building): Sprite {
 }
 function customer(id: string): Body {
   const look = lookFor(id);
-  if (id === "traveller")
-    Object.assign(look, {
-      style: "short",
-      top: "#44768a",
-      detail: "scarf",
-      trim: GOLD[1],
-      legs: "#302638",
-      hair: "#4d2729",
-      light: "#895043",
-    });
   if (id === "inn1")
     Object.assign(look, { style: "cap", top: "#455778", detail: "apron", trim: "#b67648", hair: WOOD[2] });
   if (id === "garden0")
@@ -110,7 +100,9 @@ export class CityPaint {
   readonly #labels: { lot: Shop; label: Sprite; x: number; y: number; rx: number; ry: number }[] = [];
   #onScreen: readonly Building[] = [];
   #bounds = { left: 0, top: 0, right: 0, bottom: 0 };
-  constructor(streets: Streets) {
+  readonly #mine: () => Body | null;
+  constructor(streets: Streets, mine: () => Body | null = () => null) {
+    this.#mine = mine;
     this.#streets = streets;
   }
   #keep(id: string, make: () => Sprite): Sprite {
@@ -156,14 +148,24 @@ export class CityPaint {
     }
   }
   /** Hit the same sign or neighbour that was painted, even during a camera change. */
-  tap(walk: Walk, x: number, y: number): void {
-    if (!walk.room && !walk.conversation) {
+  #hit(walk: Walk, x: number, y: number) {
+    if (walk.conversation) return null;
+    if (!walk.room) {
       const tag = this.#labels.find((a) => Math.abs(x - a.x) < a.rx && Math.abs(y - a.y) < a.ry);
-      if (tag) return walk.act({ action: "enter", lot: tag.lot, label: "" });
+      if (tag) return { action: "enter" as const, lot: tag.lot, label: "Walk to " + PLACES[tag.lot.use].name };
       const who = this.#people.find((a) => Math.abs(x - a.x) < 11 && Math.abs(y - a.y + 10) < 14);
-      if (who) return walk.hail(who.resident, who.x, who.y);
+      if (who) return { ...who, label: "Talk to " + passer(who.resident.who) };
     }
-    walk.tap(x, y);
+    return walk.hit(x, y);
+  }
+  hint(walk: Walk, x: number, y: number): string {
+    return this.#hit(walk, x, y)?.label ?? "";
+  }
+  tap(walk: Walk, x: number, y: number): void {
+    const target = this.#hit(walk, x, y);
+    if (!target) return walk.tap(x, y);
+    if ("resident" in target) return walk.hail(target.resident, target.x, target.y);
+    walk.act(target);
   }
   // Keep the depth order across blocks. Refill only when the camera leaves the spare strip.
   #nearby(left: number, top: number, right: number, bottom: number): readonly Building[] {
@@ -223,24 +225,10 @@ export class CityPaint {
       p.stretch(s.c, u, v, s.c.width * k * scale, s.c.height * k * scale, a);
     };
     const person = (name: string, x: number, y: number, dir: Dir, pose: number, wear?: Hat | null, opacity = 1) => {
-      const frame = posed(this.face(name), dir, pose);
+      const frame = posed((name === "traveller" && this.#mine()) || this.face(name), dir, pose);
       if (!frame) return;
       put(this.#keep("shade", shadow), x, y, opacity);
       put({ c: frame, ax: FOOT_X, ay: FOOT_Y }, x, y, opacity);
-      if (name === "traveller" && dir === 3) {
-        put(
-          this.#keep("scarf", () =>
-            icon((g) => {
-              R(g, 12, 15, 8, 2, SKY[5]);
-              R(g, 13, 16, 2, 6, SKY[5]);
-              R(g, 13, 20, 2, 1, GOLD[1]);
-            }),
-          ),
-          x,
-          y - 12,
-          opacity,
-        );
-      }
       if (wear)
         put(
           this.#keep(wear, () => hat(wear)),
@@ -481,7 +469,7 @@ export class CityPaint {
           const cx = lx / win.k + win.left,
             cy = ly / win.k + win.top;
           if (lx < rx - 1 || ly < ry || lx + rx > win.w + 1 || ly + ry > win.h) continue;
-          if (walk.map && ((ly < 70 * dpi && lx - rx < 176 * dpi) || (ly < 210 * dpi && lx + rx > win.w - 65 * dpi)))
+          if (walk.map && ((ly < 70 * dpi && lx - rx < 176 * dpi) || (ly < 210 * dpi && lx + rx > win.w - 124 * dpi)))
             continue;
           if (
             this.#labels.some((a) => Math.abs(a.x - cx) < a.rx + rx / win.k && Math.abs(a.y - cy) < a.ry + ry / win.k)

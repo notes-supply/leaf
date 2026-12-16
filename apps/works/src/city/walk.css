@@ -113,6 +113,20 @@ body.walking > :not(#view, .city-walk, #meter, .k-scrim, .t-hall) * {
   overflow: auto;
   cursor: default;
 }
+.city-hint {
+  position: absolute;
+  translate: -50% 0;
+  pointer-events: none;
+  padding: var(--k-row-gap) var(--k-group-gap);
+  background: #312331;
+  border: 2px solid #986d47;
+  box-shadow: 0 2px #1a0f1e;
+  border-radius: 4px;
+  color: #ffda90;
+  font: var(--f-ui);
+  max-width: 180px;
+  width: max-content;
+}
 .city-talk strong {
   font: var(--f-name);
   color: #ffd98a;
@@ -171,4 +185,46 @@ body.on-map.walking #power * {
 }
 .city-walk[inert] {
   visibility: hidden;
+}
+
+.city-action.city-anchor::after {
+  content: "";
+  position: absolute;
+  left: calc(50% - 6px);
+  bottom: -7px;
+  width: 12px;
+  height: 7px;
+  clip-path: polygon(0 0, 100% 0, 50% 100%);
+  background: #d99751;
+}
+@media (hover: hover) and (pointer: fine) {
+  .city-action::before {
+    content: "E";
+    color: #ffda90;
+    background: #211620;
+    padding: var(--k-label-gap) var(--k-row-gap);
+    margin-right: var(--k-inline-gap);
+    box-shadow: inset 0 -2px #6c4a43;
+  }
+}
+.city-directions .city-route {
+  color: #ffe4a8;
+  background: #633d2c;
+  box-shadow:
+    inset 0 0 0 2px #94603e,
+    0 3px #1a0f1e;
+}
+.city-route::before {
+  content: "";
+  display: inline-block;
+  vertical-align: middle;
+  width: 14px;
+  height: 14px;
+  margin-right: var(--k-row-gap);
+  rotate: var(--bearing);
+  background: #ffce71;
+  clip-path: polygon(0 36%, 55% 36%, 55% 0, 100% 50%, 55% 100%, 55% 64%, 0 64%);
+}
+.city-directions .city-route:hover {
+  background: #835439;
 }

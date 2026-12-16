@@ -7,6 +7,7 @@ import { type Building, shop } from "@sequoia-leaf/world/city";
 import { ashlar, house } from "../art/country/sprites.ts";
 import { arch, lantern, planks, stones } from "../art/machines.ts";
 import { DARK, spr, type Sprite } from "../art/pal.ts";
+import { signOffset } from "./green.ts";
 import { hanging } from "./signs.ts";
 import { dial, type Ramp, roofOf } from "./woodwork.ts";
 
@@ -111,7 +112,7 @@ export function front(l: Building): Sprite {
         R(g, x + 6 * j, h - 30, 6, 3, j % 2 ? PAPER[0] : c[1]);
       }
     }
-    hanging(g, start - 3, h - 34, l.use);
+    hanging(g, signOffset(l), h - 34, l.use);
     R(g, mid - 16, h, 32, 3, STONE[1]);
     R(g, mid - 16, h, 32, 1, STONE[3]);
   }

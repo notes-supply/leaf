@@ -1,0 +1,11 @@
+{
+  "id": "guild-city-map-and-signs",
+  "at": "2026-12-16T18:01Z",
+  "title": "Guild City map pans and zooms, signs and the well can be read",
+  "lines": [
+    "Drag the map or use the arrow keys while it is open. Pinch or use the wheel to zoom where you point.",
+    "Hover or press E on shop signs, the signpost, the notice board and the well. The signpost at West Gate has buttons that walk you to each shop.",
+    "You now walk Guild City as your own yard figure."
+  ],
+  "post": "now"
+}

@@ -5,6 +5,8 @@ import type { Pt } from "@sequoia-leaf/kit/util.ts";
 import { unpackCity } from "@sequoia-leaf/world/city";
 
 import type { Country } from "../country/regions.ts";
+import { townStands } from "../country/squares.ts";
+import { yourLook } from "../figure/you.ts";
 import { inSteps } from "../steps.ts";
 import { framing, place } from "../view/camera.ts";
 import { CityPaint } from "./street.ts";
@@ -35,9 +37,9 @@ export async function makeCapital(country: Country, held: Scope): Promise<void> 
   const streets = new Streets(unpackCity(bytes), {
     ground: (x, y) => country.groundAt(x, y),
     site: (x, y) => country.siteAt(x, y),
-    stands: country.world.stands,
+    stands: townStands(country.world),
   });
-  const paint = new CityPaint(streets);
+  const paint = new CityPaint(streets, yourLook);
   await inSteps(paint.prepare(), held);
   city.paint = paint;
   city.streets = streets;
